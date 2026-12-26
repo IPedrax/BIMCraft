@@ -1807,7 +1807,7 @@ fn view_into(
     d: &mut Drawing,
     m: &Model,
     work: &Work,
-    scene: &mut Option<view3d::Scene>,
+    scene: &mut Option<(crate::graphics::Plants, view3d::Scene)>,
     id: crate::ids::Guid,
     view: View,
     (ox, oy): (f32, f32),
@@ -1860,7 +1860,12 @@ fn view_into(
         Some(Element::View3D(v)) => {
             let look = Look::of(m, id);
             let cam = view3d::camera_of(m, v, view.scale, ROOM * DENSITY, &look);
-            let mut img = scene.get_or_insert_with(|| view3d::Scene::new(m)).render_in(&cam, &[], &look);
+            // One scene for the sheet's 3D views, made again for one that draws its plants another way.
+            let plants = v.graphics.plants;
+            if scene.as_ref().is_some_and(|(drawn, _)| *drawn != plants) {
+                *scene = None;
+            }
+            let mut img = scene.get_or_insert_with(|| (plants, view3d::Scene::with_plants(m, plants))).1.render_in(&cam, &[], &look);
             // What its section box cuts, filled.
             if look.section_box().is_some() {
                 img.capped(&cam, &view3d::CapSource::new(m).caps_in(m, m.elements.id(id), &look), &[], &look);

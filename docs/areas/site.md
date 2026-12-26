@@ -15,8 +15,10 @@ The desktop's Site tab (`ui-egui/src/site/`), as Revit's Massing & Site:
 - **Model Site**: Toposolid (its boundary sketched on the plan's level, or clicked **By Points**, the type Properties
   shows), Create from Import (a points file or a drawing the project holds, from any view: its box picks the level that
   hosts it and, for a points file, its Positioning: Center to Center, or By Shared Coordinates with Acquire), and
-  Import Toposurface > From LandXML… ([toposurfaces](#toposurfaces), [LandXML](landxml.md)).
-- **Modify Site**: Property Line, Sub-Divide (its Sub-Divide Offset on the Properties palette while it sketches), Simplify
+  [Flat Contours](#ground-from-flat-contours) (a drawing's contours that have no heights), and
+  Import Toposurface > From LandXML…, From Point Cloud… or From Elevation Data… ([toposurfaces](#toposurfaces),
+  [LandXML](landxml.md), [a point cloud's ground](#ground-from-a-point-cloud), [elevation data](#terrain-from-elevation-data)).
+- **Modify Site**: Property Line, [Site Check](#what-may-be-built-on-a-property), Sub-Divide (its Sub-Divide Offset on the Properties palette while it sketches), Simplify
   Surface and Label Contours (the last three on the one toposolid selected; a label line is picked with Tab and deleted
   with Delete), [Graded Region](#graded-region), [Excavate](#excavate) and Remove Excavation. Edit Boundary is the Mode panel's, as a
   floor's; Modify | Toposolids has Shape Editing's Modify Sub Elements, Add Point, Add or Remove Point, Add Split Line and Reset Shape, as a
@@ -144,8 +146,13 @@ column's outline from base to top, another toposolid's as it stands uncut, a com
 (`excavate::less`): where a prism reaches into it, what is left is the slab under the prism and the slab over it, both
 between planes still, so a cut ground is slabs as an uncut one is, and its volume, its 3D mesh and its IFC body follow
 with no solid modeller. What is cut out is the cutter's own solid, as Revit's is: the ground over a floor buried in it
-stays. `excavation_m3` is what the cutters take (a sub-division's adds what its offset digs). A plan draws the pits'
-edges (`excavate::outlines`): where a cutter opens the top.
+stays. `excavation_m3` is what the cutters take (a sub-division's adds what its offset digs): every kind of them, walls and
+foundations as well as floors. Properties shows it as Excavation once something digs in the toposolid, and a schedule of
+toposolids has the field. A graded region's Cut is another figure, surface against surface ([Cut and Fill](#cut-and-fill)),
+and no cutter moves it. A plan draws the pits'
+edges (`excavate::outlines`): where a cutter opens the top. The contours and folding lines plans and the 3D view draw stop
+there (`contours::shown`, `topo::folds_shown`, by `excavate::Pits`), and no label is written over a pit; what `contours`
+tells is the ground's own, whole.
 
 A dig never opens through the ground's bottom (`excavate::deepened`, before the cut). Where a cutter's lowest point lies
 at the bottom of the slab over it or under it, that slab is carried down under the cutter's outline grown by the type's
@@ -160,7 +167,11 @@ each side, between the corners of the slabs beside it and the places their heigh
 neighbour covers. A pit's sides are whole however the slabs round it were cut (the sides of the pieces a cut leaves meet
 it part of the way along), and two flush pieces of one top still draw nothing between them. A section box caps the
 ground (`view3d::caps`): its slabs are prisms there, each in the layer of its type it lies in and filled with that
-layer's material's cut pattern, and the seams between slabs of one layer are left out of the cap's outline.
+layer's material's cut pattern, and the seams between slabs of one layer are left out of the cap's outline: all of an
+edge that another slab's runs along, though the two are not the same edge (`caps::without_seams`). A layer cut by one face
+of the box is one cap number (`CapTri::cap`) however many slabs it is in: the desktop's graphics card inks a line wherever
+two numbers meet, which the software renderer doesn't, so look at a cap on the card too. Beside a pit the slabs stand at different heights, and only
+what no other covers is an edge.
 
 **Cut Geometry** works with the ground both ways (`commands/cut_geometry.rs`): `cut_geometry {target: toposolid,
 cutter}` takes any element that excavates and adds it to `excavated_by` without `open` (its solid cut out, the earth
@@ -190,11 +201,17 @@ Two flags change what a cutter takes, each a list of cutters kept beside `excava
 
 **`slope`** (percent, 1 to 1000) is another thing: no cutter is kept, the ground itself is reshaped
 (`excavate::sloped`). Under each element named the ground is set to its underside (cut, and filled too with `fill`), and
-from the element's outline it rises or falls at `slope` until it meets the ground as it lies (it daylights), found by
-marching out from each corner and along each edge and bisecting to within a micron; where it reaches the toposolid's
-edge first it ends there at the graded height. The points are the tool's: an inner ring at the outline, an outer ring
-where the slope runs out, fold lines round both and between them. Refused: `open` with `slope`, an element that stands
-off the toposolid, and a slope that does not meet the ground within 200 m. What it does is an edit of the top, undone
+from the element's outline it rises or falls at `slope` until it meets the ground as it lies (it daylights). Each edge of
+the outline has one side, a flat plane `slope` steep square to that edge (`site/sloped.rs`). The sides are a roof's slopes
+the other way up and come from the same straight skeleton (`skeleton.rs`), whatever the outline's shape: two meet in a hip at an outer
+corner and in a valley at an inner one, and an edge its neighbours close in front of ends there; under an element that
+falls, an edge's side is still `slope` steep across it. On level ground the slopes so come up in the outline grown by
+the depth over the slope, its sides straight and its corners mitred. An element whose underside is of several planes is
+one digging a piece, the lowest of their sides holding (with `fill`, the highest), and so are several elements dug at once.
+The points and split lines are the tool's, where the new top folds and nowhere else: round the outline, along each
+hip and valley, where the sides come up through each flat piece of the ground, and where two diggings meet. Where a side
+reaches the toposolid's edge first it ends there at the graded height. Refused: `open` with `slope`, an element that
+stands off the toposolid, one whose underside is steeper than the slope, and a slope that does not meet the ground within 200 m. What it does is an edit of the top, undone
 with Undo and not with Remove Excavation.
 
 On the desktop Site > Modify Site (and Modify | Toposolids) has **Excavate**, lit once one toposolid is selected
@@ -302,7 +319,7 @@ is kept as imported: Create Toposolid from it to edit the ground"), and `modify`
 Smooth Shading and material, never its points.
 
 - **Made by** `toposurface {points, triangles?, breaklines?, name?, source?, interval?}`, which every importer goes
-  through (`toposurface::make`): [`landxml_import`](landxml.md) and IFC terrain today. Without `triangles` the points
+  through (`toposurface::make`): [`landxml_import`](landxml.md), IFC terrain, a point cloud and elevation data. Without `triangles` the points
   are triangulated, `breaklines` along triangles' edges (20,000 points at most that way). Up to 500,000 points.
 - **Checked** (`toposurface::check`): triangles name points it has, each has area in plan, and none lies over another
   in plan ("Toposurface X has triangles N and M overlapping in plan"; found through a grid, two that share an edge or a
@@ -329,6 +346,41 @@ Smooth Shading and material, never its points.
 
 Guesses, to revisit: a toposurface has no contour labels and no Contour Display rows (it has no type), so its
 subcategories are three, not a toposolid's four; its material is typed by name in Properties.
+
+## Ground from a point cloud
+
+`toposurface_from_cloud {cloud, classes?, spacing?, boundary?, method?, name?}` (`site/scanned.rs`; Site > Import Toposurface >
+From Point Cloud) makes a toposurface of a placed scan's ground, where the cloud stands.
+
+- **Which points**: a LAS or LAZ file says what each point lies on, and class 2, Ground, is read unless `classes` names others.
+  A scan nobody classified is refused until `classes: null` says to read every point. The reply counts the points of each class.
+- **Thinned**: one point is kept in each square of `spacing` mm (1000), the lowest in it, or by `method: "median"` the middle one
+  by height, which a stray low point doesn't pull down. Up to 160,000 are kept, more than a toposolid holds; past that the
+  refusal names a spacing that would do.
+- **A big scan** has its points in its index, not in the project: the index is read whole when it is at hand. When it isn't, the
+  top the project holds is read and the reply's `of` says how many points there are.
+- **Triangulated** within the hull of its points (`triangulation::scattered`), so a notch in the survey's edge is bridged: give a
+  `boundary` to leave it out.
+
+Classes are kept with the scan ([point clouds](point-clouds.md#classes)).
+
+## Terrain from elevation data
+
+`fetch_elevation {bbox? | radius?, spacing?, zero?, name?}` (`site/heights.rs`; Site > Import Toposurface > From Elevation Data)
+fetches the ground's heights round the site from open data and makes a toposurface of them, through the same hook and under the same
+rules as `fetch_osm` ([geofetch](geofetch.md#the-grounds-heights)). It is for context, not a survey: most of the world has a
+height about every 30 m, and trees and roofs may be in them.
+
+- **Where**: the site needs a map system and a place (Manage > Location); one with none is given it in the box, in the same undo
+  step. At most 25 km².
+- **How fine**: a height every `spacing` mm (20,000: 1 km² makes 2,601 points), read between the four heights round it.
+- **How high**: the data's heights are above the sea. `zero: "site"` takes the site's own height from them; `"ground"` makes the
+  ground at the project's origin the project's zero. Unless told, it is the site's where the site has one. The reply says which
+  height above the sea is zero, and the site's own height is never changed.
+- **Credit**: the project's information keeps it (Data Attribution), and the box and the reply show the sources' own words.
+
+`toposurface_from_heights {grid: {origin_lonlat, step, rows, cols, heights}, …}` makes one of heights from anywhere, a grid of
+degrees with metres above the sea (null leaves a hole), and needs no network.
 
 ## Surface tools
 
@@ -442,20 +494,47 @@ A curb is an element of the **`curb`** category (`site/curb.rs`): a run, as a be
   `web` and `flange` or by `radius`) and **`lift`**, its Vertical Offset: how far its top stands over the edge it is
   placed on. Changing a type's `lift` moves its curbs by as much. A new project has a square, a splayed, a half battered
   and a bullnose one and a flush edging.
-- **`curb {start, end | points, …}`** draws curbs as `beam` draws beams.
-- **`curb {host, edges?, type?}`** stands curbs along edges of the outline of a hardscape, a floor, a toposolid or a
-  sub-division (`edges` counted from 0 round the outline counter-clockwise; all that have none when left out): outside
-  the edge and against it, mitred where two curbed edges meet, its top the host's top there plus `lift`, in as many
-  pieces as the top has slopes along the edge. An edge that has one is refused. `remove: true` takes the curbs along
-  those edges away. A curb is not hosted: it stays where it was put when the host changes.
+- **One element, one sweep.** A curb's line may bend as often as it likes (`Run::curb`, a `CurbLine`: the points between
+  its ends, whether it closes, its host and edges, whether it is turned over). `curb::Swept` carries the section along it
+  as a railing's rail is ([railings](levels-walls-roofs.md)): each stretch mitred on the plane halving each bend, so its
+  corners are the very ones the next stretch starts in, but the section kept upright and a line allowed to close. So a
+  corner has no notch, a curve cut into facets has no faces across it, and the 3D view shades it as one surface. A turn
+  too sharp to mitre (past about 143 degrees) ends each stretch square. A straight curb drawn free has no `CurbLine` and is
+  the run it always was; so is each curb of a file from before this, which stays in the pieces it was made in until it is
+  taken off and put on again.
+- **`curb {points, closed?, …}`** draws one along the points. Points that start where a free curb of the type ends, at its
+  height, make that one longer, and close it when they come back to its start: so the window's Draw, a click at a time,
+  makes one curb.
+- **`curb {host, edges?, type?}`** stands curbs along edges of a hardscape, a floor, a toposolid or a sub-division: its
+  outline's and those of the holes in it (`edges` counted from 0 round the outline counter-clockwise, then on round each
+  hole of its `openings` clockwise, so the host is always to the left; all that have none when left out): off the host,
+  outside its outline or inside its hole, and against the edge, its top the host's top there plus `lift`, a point wherever that changes slope. Edges beside each
+  other with the same type have one curb; an edge put beside a curb makes it longer, and one between two makes them one (the
+  lower id stays). Where another type goes on round a corner each is cut on the plane halving it (`CurbLine::before`,
+  `after`). An edge that has one is refused. `remove: true` takes the curbs off those edges: one that loses an edge from its
+  middle is two.
+- **It follows its host** (`curb::follow`, run by the engine after each command, once the hardscapes are laid): on the same
+  edges, laid along them as they are now, at the top as it is now. Moved, turned, mirrored or reshaped with as many
+  corners, an outline has the same edges. Drawn again (Edit Boundary, `modify {boundary}`), or with other corners, its edges
+  are found again (`curb::carried`): those still on an old edge's line are that edge; what lies between two of these is what
+  lay between them, by its place along; an edge a corner is put in is curbed on both sides of it; paving along a line keeps
+  its two sides and its two ends. A hole is the hole it was by its place among them, or, where there are more or fewer or
+  they are drawn again, by where it lies (`curb::same_holes`). A curb whose edges are gone goes, as with a hole filled in. Moved by itself, or its host deleted, it is a curb drawn
+  free from then on, where it lies. A copy made with its host is on the copy; one made without it is free.
+- **`flip {ids}`** mirrors it where it stands: its line stays and its section is turned over about it, so its splay, batter
+  or rounded corner is on its other side. It is refused where the section is the same either way round. An edge added beside
+  a curb turned over goes on turned over.
 - A plan draws a curb seen from above whatever the view range, as it draws the ground, its top in its material at fine
-  detail; sections and the 3D view cut and show its shape; IFC writes it as an `IfcMember` (user defined, `CURB`) with
-  its section's outline as the profile; schedules list curbs by type and length.
+  detail; sections and the 3D view cut and show its shape; IFC writes it as an `IfcMember` (user defined, `CURB`), a
+  straight one with its section's outline as the profile, one that bends as the closed surface it is drawn with; schedules list curbs by type and length.
 
 In the window: Site > Surface > **Curb**. Its Options Bar has **Draw** (a line, click by click, as a beam), **Add to
 Edges** (each click on an edge stands a curb of the type in Properties along it; the edge under the cursor lights up)
-and **Remove from Edges**. Type Properties has Shape, Width, Height, Vertical Offset, the splay's or the corner's
-sizes, and Material.
+and **Remove from Edges**. On a curve, which an outline holds as short straight edges, one click takes all of it
+(`curb::curve_at`: edges going on that turn under 30 degrees each and are about as long). **Space** mirrors the curbs
+selected. Type Properties has Shape, Width, Height, Vertical Offset, the splay's or the corner's
+sizes, and Material. The Type Selector shows each curb type's section beside its name, and Shape is picked from pictures of
+the four (`ui-egui/src/site/curb_pick.rs`, drawn from `curb::section`).
 
 ## The site tools in the 3D view
 
@@ -472,6 +551,52 @@ The Site tab's tools work in the 3D view as in a plan (`ui-egui/src/site/in3d.rs
 - Excavate picks what digs there, and Shape Editing's tools were there already.
 
 Not in the 3D view: Analysis Legend (a legend belongs to a plan) and the stormwater display, which are a plan's.
+
+## What may be built on a property
+
+A property line can say what may be built inside it, and `site_check` (`site/limits.rs`) holds what is built to it.
+
+**The limits** are fields of the [property line](property-boundaries.md), set by `property_line` and `modify`:
+
+- `setbacks {front, side, rear, per_edge}`, mm, and `edge_roles`, what each edge faces: `front`, `side` (the default) or
+  `rear`. `per_edge` gives an edge a setback of its own. When the number of corners changes, both lists go.
+- `max_height` over `height_base` (project z; the property's level unless given).
+- `max_coverage_pct`, the building's footprint of the site's area, and `max_far`, the floor area ratio.
+
+What a property doesn't say comes from its architectural code's `zoning` section
+([building codes](building-codes.md#zoning)); the generic code has none, so nothing is limited until someone says so.
+
+**The buildable area** is the property less a strip along each edge as wide as its setback (`overlay.rs` cuts them out), so a
+concave plot, and one the setbacks cut in two, come out right. With a height limit it is a **volume**. A view draws both, the
+area dashed in a plan and the volume see-through in 3D, once `graphics {view, buildable: true}` or Visibility/Graphics >
+Property Lines > Buildable Area turns it on. It is no building: it stretches no level, moves no camera while hidden and is not in
+IFC.
+
+**The name and area** in the middle of a property are optional: `label: false` leaves them out of one property (Show Name and
+Area in Properties), and Visibility/Graphics > Property Lines > Name and Area out of one view.
+
+**`site_check {property_line?, ignore?}`** answers for each property: `site_area_m2`, `buildable` (rings), `buildable_m2`,
+`buildable_m3`, `footprint_m2`, `coverage_pct`, `gross_floor_area_m2`, `storeys`, `far`, `height`, `ground` (the ground's average
+height along the boundary) and `issues`, each with the elements' ids, how far (`by`), where (`at`) and which `edge`:
+
+| Kind | What it says |
+|---|---|
+| `outside_property`, `over_setback` | a part of an element is past the line, or in a setback |
+| `underground_outside_property`, `underground_over_setback` | the same, of an element that lies wholly under the base: often allowed |
+| `over_height`, `over_coverage`, `over_far` | more than the limit |
+| `setback_under_code` | the property's own setback is less than its code's |
+
+It checks the 3D shape of each element, not its axis: a roof's eaves over the line are found. What it leaves out: the
+ground, plants, linked models, the city's masses from OpenStreetMap, what is demolished, and what `ignore` names (ids or
+categories: walls that are fences).
+
+How the figures are made: the footprint is the walls, floors, columns and masses that rise over the base, and the floors of
+the storeys whose walls do, as one shape; eaves are not in it. A storey's floor area goes to its walls' outer faces. A level
+with floors and no walls (a roof deck) and a storey most of which lies under the base (a basement) are not counted. Local
+rules differ on all of these: the figures are for design, not for a permit.
+
+In the window: **Site > Modify Site > Site Check** (`ui-egui/src/site/limits.rs`) picks a property, draws it with its edges by
+what they face, takes the limits, and lists the issues, each with Show. The selected property's Properties have the limits too.
 
 ## Paths and curbs on sub-divisions
 
@@ -585,16 +710,25 @@ The plant library, the project's plant databases and the planting category have 
 
 ## Fast edits
 
-What one point's edit costs on a big survey is measured by `timing_of_one_point_edits_on_big_surveys` (an ignored test,
-run by hand in a release build: `cargo test --release -p bimcraft-core --lib -- --ignored timing_of_one_point_edits
---nocapture`). A shaped top's triangulation in plan is kept by what it is made of there (`Model::triangulated`,
-`Derived::top_plan`: its outline, holes, points' places and split lines, never a height), so the check after a command and
-the drawing after it triangulate once between them, and a point raised or lowered triangulates nothing anew. Contours are
-cut from the top's pieces in about a millisecond for ten thousand points, and are drawn while Modify Sub Elements is on,
-as at any time: the plan is the core's drawing, which no tool hides.
+One point of a survey of thousands is edited as quickly as one of a dozen: under 50 ms on 18,769 points in a release
+build, the move, the plan's top and its contours together (`a_point_move_on_19k_points_takes_under_50_ms_in_release`, an
+ignored test, since it measures; `timing_of_one_point_edits_on_big_surveys` prints the parts for several sizes. Both by hand:
+`cargo test --release -p bimcraft-core --lib -- --ignored --nocapture <name>`).
 
-Not done yet: re-triangulating only round the point that changed, and a drag's preview without a command a frame. At
-9,800 points a point's move is 0.27 s as a command and 0.13 s to rebuild the top's pieces, where the aim is under 50 ms.
+- **Only what the edit touches is triangulated again** (`triangulation::Net`). A large top's triangulation is kept with its
+  neighbours (`Derived::net`). A point moved, added or taken out, or a split line changed, opens the triangles round it and
+  closes them again; `Net::edited` gives up, and the top is triangulated whole, where the outline changed or more than one
+  point in 20 did. The result is the one a whole rebuild makes, triangle for triangle
+  (`local_retriangulation_equals_a_full_rebuild`, 300 random edits).
+- **A height changed triangulates nothing**: a top's triangulation in plan is kept by its outline, holes, points' places and
+  split lines (`Model::triangulated`), and its planes by its heights too (`Model::kept_planes`).
+- **The command names only what changed**: `edit_shape {id, change: [{from: [x, y], at?, z?, remove?}]}`, so a move doesn't
+  carry the whole survey there and back.
+- **A drag shows what it would leave**: while a point is held, in plan and in 3D, the creases and the contours it changes are
+  drawn where they would be, only those that change (`ShapeCache`, `crates/ui-egui/src/shape.rs`), and letting go is one
+  command.
+- **Crowded marks thin out**: past 300 points in sight none but the selected has its height written beside it, and the dots
+  shrink and the creases go as the points come closer on the screen, so a survey seen whole still shows its contours.
 
 ## Simplify
 
@@ -627,6 +761,30 @@ dropped: [{at, z, median}]}`). Left out, or null, every point is kept, so a scri
 what it did. On the desktop Create from Import has Drop outliers, ticked as it comes, and says afterwards how many it
 left out and where the first of them stood.
 
+## Ground from flat contours
+
+Most surveys come as a drawing whose contours are all drawn at 0, the main ones on one layer and those between on another, the
+main ones broken where their height is written. `flat_contours` (`site/flat.rs`) gives them heights by lines drawn across them:
+the first contour a line crosses is at its `start`, and each after it one `interval` higher, or lower with `falls`.
+
+- **Which lines are one contour**: pieces of a layer that touch end to end, and two that face each other across up to `gap` mm
+  (5,000), what a height written in the line takes.
+- **Tops and bottoms**: where a line crosses one contour twice running, or comes to one whose height is known, it went over a top
+  or through a bottom, and counts the other way. Two different contours of one height with none between (a pass, a valley between
+  two hills) can't be told from a slope: end the line there and draw another.
+- **Checks**: the main contours stand at whole multiples of `major_every` intervals. Where all are off by as much, `shift` says
+  how much every start is off; where one is, a contour is missing beside it. Lines that disagree are `issues`, with the place.
+- **Ground**: `toposolid_import {import, layers, flat: {interval, major_layers, lines, zero}}` makes it. `zero` is the survey's
+  height that the project's zero stands at. A contour no line reached is left out, and the reply says how many.
+
+In the window (`ui-egui/src/site/flat.rs`): **Site > Model Site > Flat Contours**, or the link in Create from Import. It guesses
+the layers from their names (`flat::guess`: major, main, index; minor, sub, intermediate), draws the contours in the box, and a
+line dragged across them colours each by its height at once. Those left grey have none. A line that starts on a contour with a
+height starts at that height.
+
+`tools/contours/flat_contours.py` makes the drawing the tests read (`crates/core/tests/files/flat-contours.dxf`): made-up ground,
+in metres, its layers and breaks as offices draw them. The tests hold the ground made to the ground it was drawn from.
+
 ## Edit Boundary and Smooth Shading
 
 `edit_boundary` takes a toposolid as a floor: its outline sketched again, one ring. The points inside stay; each new corner
@@ -643,7 +801,7 @@ toposolids come with their own setting, so a smooth one is smooth in the host's 
 
 What a landscape plugin adds to Revit, as commands of the core (`site/analysis.rs`, `ground.rs`, `scatter.rs`,
 `numbering.rs`, `retaining.rs`; tests in `landscape_tests.rs`). Each is made of what the project already has, so what it
-makes are ordinary components, groups, walls and railings, and each call is one Undo step. `ground_at`, `scatter`,
+makes are ordinary components, groups, walls and railings (a hedge is an element of its own), and each call is one Undo step. `ground_at`, `scatter`,
 `hedge` and `retaining_wall` are the site plan's commands (its WP17, WP26 and WP22), with what each adds to its contract
 said below.
 
@@ -652,8 +810,8 @@ selected: Terrain Analysis over the toposolids selected, or every ground with no
 box: on the left what colours the plan and shows rain water, the old Analysis list; on the right the ground's totals,
 both tables side by side, read again with the breaks typed, and the cut and fill of a graded region),
 Scatter over the one toposolid or sub-division selected, Number over the selection in the order it was selected, and
-Step Walls over the walls selected (`retaining_wall`'s `walls`, with `step` and `bottom: stepped`). `ground_at`, `hedge`
-and numbering `along` a line are the commands' alone so far.
+Step Walls over the walls selected (`retaining_wall`'s `walls`, with `step` and `bottom: stepped`). `ground_at` and
+numbering `along` a line are the commands' alone so far.
 
 ### Terrain analysis
 
@@ -691,12 +849,25 @@ refused before it is counted.
 
 ### Hedge
 
-`hedge {line, plant, spacing | density, rows?, stagger?, rotate?}` places components in rows along a line: a hedge, a
-road's trees, lamps down a path. One every `spacing`, or `density` of them a metre, from the line's start to its end (a
-place on a corner takes the leg that reaches it); up to three `rows` a spacing apart with the middle of them on the
-line, every other one half a place on with `stagger`; `rotate: along` turns each the way the line runs there. They are
-one model group named `Hedge – <plant>`. Until the Planting category is there (the plan's WP23), `plant` is a family's
-name or `{family, type}`.
+`hedge {line, plant, spacing | density, rows?, stagger?, rotate?, age?, planted_height?, …}` makes a hedge
+(`Element::Hedge`, `site/hedge.rs`): one element, a line planted in rows. A plant every `spacing`, or `density` of them a
+metre, from the line's start to its end (a place on a corner takes the leg that reaches it; a line that comes back to its
+start has one plant there); up to three `rows` a spacing apart with the middle of them on the line, every other one half
+a place on with `stagger`; `rotate: along` turns each the way the line runs there, `random` each its own way by `seed`.
+
+Its plants are not elements. As a planting area's, they are worked out from the hedge's own values each time
+(`hedge::bed`, a `planting::Bed`, which is what plans, 3D views, IFC, the season and the planting schedule read of either),
+so changing its line, plant, spacing or rows, by `hedge {id, …}` or `modify`, moves them all. They stand on `host`, the
+toposolid its line is over unless told otherwise (`ground: false`, on the level; `ground: true` with an `id`, the one under
+it now), and follow it when it is reshaped. A hedge holds 2,000 plants at most. `hedge {id, bake: true}` makes them
+components in one model group named as the hedge, or `Hedge – <family> <type>`, and removes it. In IFC it is an
+`IfcGeographicElement` (`Hedge`, set `BIMCraft_Hedge`) made of its plants.
+
+On the desktop Site > Hedge sketches one. Selected, Properties has its plant, spacing, rows, stagger, rotation, age and
+planted height, and Modify's Hedge panel has **Edit Line** (its line redrawn, as a railing's path) and **Bake**.
+
+What is no plant in rows (a road's lamps: `plant` a family of another category) is placed as single components in one model
+group named `Hedge – <family>`, as `scatter` places them. Hedges of projects made before are such groups and stay so.
 
 ### Numbering
 

@@ -47,6 +47,11 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
             out.extend(axes(c.at, c.angle, t.width.max(t.depth) / 2.0));
             out
         }
+        Element::Curb(crate::model::Run { curb: Some(_), .. }) => crate::site::curb::Swept::of(m, e).map_or_else(Vec::new, |b| {
+            let mut out: Vec<Line> = b.rings().iter().flat_map(|ring| path(ring, true)).collect();
+            out.extend(b.lines());
+            out
+        }),
         crate::model::run_arm!(r) => {
             let mut out = m.run_geom(e).map_or_else(Vec::new, |g| {
                 if g.vertical() && g.round { axes(r.start, 0.0, g.width / 2.0) } else { path(&g.footprint(), true) }
@@ -90,6 +95,7 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         Element::RoomSeparator(r) => vec![(r.start, r.end)],
         Element::PropertyLine(pl) => geom::ring_edges(&pl.points).collect(),
         Element::PlantingArea(a) => geom::ring_edges(&a.boundary).collect(),
+        Element::Hedge(h) => path(&h.line, false),
         // Its outline's edges, which another element lines up with and which line up with another.
         Element::ScopeBox(b) => geom::ring_edges(&b.outline).collect(),
         Element::Section(s) | Element::Elevation(s) => vec![(s.start, s.end)],

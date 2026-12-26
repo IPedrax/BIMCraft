@@ -24,6 +24,9 @@ pub mod bima;
 pub mod bimc;
 pub mod bounds;
 pub mod bridge;
+pub mod browser;
+#[cfg(test)]
+mod browser_tests;
 pub mod building_demand;
 pub mod cad;
 #[cfg(test)]
@@ -75,6 +78,8 @@ mod cowork_tests;
 pub mod crosscheck;
 pub mod crs;
 mod csg;
+#[cfg(test)]
+mod curb_tests;
 pub mod curtain;
 #[cfg(test)]
 mod curtain_grid_tests;
@@ -295,6 +300,8 @@ mod link_dims_tests;
 mod links_tests;
 pub mod loads;
 #[cfg(test)]
+mod low_poly_tests;
+#[cfg(test)]
 mod macro_files_tests;
 pub mod map;
 #[cfg(test)]
@@ -326,6 +333,7 @@ mod origin_tests;
 pub mod osm;
 #[cfg(test)]
 mod osm_import_tests;
+pub mod overlay;
 pub mod paint;
 pub mod panel_schedule;
 #[cfg(test)]

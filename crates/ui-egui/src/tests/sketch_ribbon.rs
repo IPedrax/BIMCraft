@@ -279,3 +279,41 @@ fn define_slope_off_makes_every_line_of_a_chain_picked_a_gables_edge() {
     assert_eq!(r.gables, gables.iter().enumerate().filter(|(_, g)| **g).map(|(k, _)| k).collect::<Vec<_>>(), "the short ends stand");
     assert!(r.sketch.iter().all(|l| l.picked.is_some_and(|p| p.offset == 500.0)), "each line still its wall's, 500 out: {:?}", r.sketch);
 }
+
+/// A sketch's own tab is no tab to hide: with Modify's box cleared by a preset, Mode, Draw and Pick Walls' panels are all there.
+#[test]
+fn a_sketch_keeps_its_panels_with_the_modify_tab_hidden_by_its_box() {
+    let mut h = wide(BOX);
+    h.state_mut().tabs_hidden.insert("Modify".into());
+    h.run();
+    tool(&mut h, "Roof");
+    for name in ["Cancel Edit Mode", "Finish Edit Mode", "Line"] {
+        assert!(h.query_by_label(name).is_some(), "{name}");
+    }
+    press(&mut h, "Pick Walls");
+    assert!(h.query_by_label("Define Slope").is_some() && h.query_by_label("Extend Into Wall").is_some());
+}
+
+/// The Archicad-style workspace has no ribbon: its Design menu lists what runs along a roof's eaves, and the toolbox holds the
+/// sketch's Mode panel, Slope and Create Roof with it.
+#[test]
+fn the_archicad_workspace_has_the_eave_tools_and_the_sketchs_panels() {
+    let mut h = bimcraft(HOUSE);
+    h.state_mut().change_profile(crate::style::Profile::Archicad);
+    h.run();
+    press(&mut h, "Design");
+    for name in ["Roof: Soffit", "Roof: Fascia", "Roof: Gutter", "Roof: Downspout"] {
+        assert!(h.query_all_by_label(name).next().is_some(), "{name}");
+    }
+    key(&mut h, Key::Escape);
+    h.state_mut().set_tool(Tool::Roof);
+    h.run();
+    assert!(h.state().sketch.is_some());
+    h.state_mut().set_tool(Tool::SketchPick);
+    h.run();
+    for name in ["Define Slope", "Extend Into Wall", "Finish Edit Mode"] {
+        assert!(h.query_all_by_label(name).next().is_some(), "{name}");
+    }
+    press(&mut h, "Cancel Edit Mode");
+    assert!(h.state().sketch.is_none());
+}

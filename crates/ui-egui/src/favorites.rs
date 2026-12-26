@@ -109,7 +109,7 @@ impl BimApp {
                 }
             }
         }
-        let r = Modal::new(UiId::unique("favorites"), t("Favorites")).width(540.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("favorites"), t("Favorites")).icon(crate::icons::Icon::Favorite).width(540.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(RichText::new(t("Kept for every project: add one to this project with a click.")).color(pal().muted));
                 ui.add_space(6.0);
@@ -142,7 +142,7 @@ impl BimApp {
                                     if ui.button(t("Remove")).clicked() {
                                         act = Some(("delete", "material", name.clone()));
                                     }
-                                    if ui.button(t("Add to Project")).clicked() {
+                                    if ui.add(crate::popup::primary(t("Add to Project"))).clicked() {
                                         act = Some(("load", "material", name.clone()));
                                     }
                                 });
@@ -174,7 +174,7 @@ impl BimApp {
                                     if ui.button(t("Remove")).clicked() {
                                         act = Some(("delete", "family", name.clone()));
                                     }
-                                    if ui.button(t("Add to Project")).clicked() {
+                                    if ui.add(crate::popup::primary(t("Add to Project"))).clicked() {
                                         act = Some(("load", "family", name.clone()));
                                     }
                                 });

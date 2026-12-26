@@ -421,6 +421,11 @@ pub(crate) struct Components<'a> {
     envelopes: BTreeMap<Key, Option<[[f64; 3]; 2]>>,
     /// Each piece's corners, each once, by geometry: what a tilted copy's heights and outline in plan are found from.
     corners: BTreeMap<Key, Vec<Vec<[f64; 3]>>>,
+    /// The plant family's plants as a 3D view shows them, lighter ones at Coarse and Medium with the whole one.
+    shown: BTreeMap<Key, Vec<Piece>>,
+    /// How the 3D view asked for draws its plants, and their low-poly shapes where it draws them so.
+    pub(crate) plants: crate::graphics::Plants,
+    low: BTreeMap<Key, Option<Arc<crate::plants::lowpoly::Low>>>,
 }
 
 /// The visible region used to decide which components to refine.
@@ -525,7 +530,15 @@ impl<'a> Components<'a> {
             extremes: BTreeMap::new(),
             envelopes: BTreeMap::new(),
             corners: BTreeMap::new(),
+            shown: BTreeMap::new(),
+            plants: Default::default(),
+            low: BTreeMap::new(),
         }
+    }
+
+    /// For a 3D view that draws its plants as `plants` says.
+    pub(crate) fn with_plants(model: &'a Model, plants: crate::graphics::Plants) -> Self {
+        Self { plants, ..Self::new(model) }
     }
 
     /// For a plan drawn through `view`: what it shows built at the [`Fineness`] its scale asks for.
@@ -839,8 +852,21 @@ impl<'a> Components<'a> {
     }
 
     /// Its pieces where it is placed, as the 3D view draws them ([`crate::hosting::Placement::solid`]): no outline in plan.
+    /// Component `c` as a low-poly plant in its own axes ([`crate::plants::lowpoly::local`]), made once for each shape; none
+    /// where it has no such look.
+    pub(crate) fn low_poly(&mut self, c: &Component) -> Option<Arc<crate::plants::lowpoly::Low>> {
+        let (key, model) = (self.key(c), self.model);
+        self.low.entry(key).or_insert_with(|| crate::plants::lowpoly::local(model, c).map(Arc::new)).clone()
+    }
+
+    /// Its solids where it stands, as a 3D view shows them ([`Model::component_shown_pieces`]).
     pub(crate) fn solids(&mut self, c: &Component) -> Vec<Piece> {
         let placed = self.model.component_placement(c);
+        if self.model.families.get(&c.family).is_some_and(crate::plants::generic::draws) {
+            let (key, model) = (self.key(c), self.model);
+            let shown = self.shown.entry(key).or_insert_with(|| model.component_shown_pieces(c));
+            return shown.iter().map(|pc| placed.solid(pc)).collect();
+        }
         self.local(c).iter().map(|pc| placed.solid(pc)).collect()
     }
 

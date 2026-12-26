@@ -202,7 +202,7 @@ impl FamilyEditor {
         let rows = d.rows(&own, base);
         let dictionaries: Vec<(String, String)> = base.dictionaries.iter().map(|(n, r)| (n.clone(), r.path.clone())).collect();
         let (mut ok, mut cancel) = (false, false);
-        let r = Modal::new(UiId::unique("family-edit-label"), t("Edit Label")).width(980.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-edit-label"), t("Edit Label")).icon(crate::icons::Icon::Tag).width(980.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {

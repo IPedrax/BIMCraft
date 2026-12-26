@@ -93,6 +93,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                 let offset = micron(mm(a[2]) - mm(elevation));
                 let end = micron(mm(b[2]) - mm(elevation));
                 Ok(Run {
+                    curb: None,
                     imported: None,
                     type_name,
                     level,

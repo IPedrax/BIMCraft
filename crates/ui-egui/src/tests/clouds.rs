@@ -622,7 +622,9 @@ fn rebuild_index_builds_on_a_thread_of_its_own_in_the_reading_box_and_comes_in_a
     while h.state().cloud_reading.is_some() {
         assert!(h.query_by_label("Rebuilding the index of survey").is_some(), "the progress box shows while it's built");
         assert_eq!(id(&h), before);
-        h.run();
+        // One frame at a time: `run()` keeps repainting for the animated progress bar and would hit its
+        // step cap on a slow machine before the worker thread finishes.
+        h.step();
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     h.run();

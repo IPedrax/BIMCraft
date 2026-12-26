@@ -371,6 +371,10 @@ msgstr ""
 msgid "Estimated Demand (VA)"
 msgstr ""
 
+#: crates/core/src/schedule.rs:916
+msgid "Excavation"
+msgstr ""
+
 #: crates/core/src/phasing.rs:117
 msgid "Existing"
 msgstr "Existant"
@@ -1328,6 +1332,10 @@ msgstr "Té"
 
 #: crates/core/src/site/path.rs:842
 msgid "Terrace"
+msgstr ""
+
+#: crates/core/src/site/heights.rs:295
+msgid "Terrain"
 msgstr ""
 
 #: crates/core/src/family.rs:4407

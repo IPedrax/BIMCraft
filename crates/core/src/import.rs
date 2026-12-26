@@ -3943,6 +3943,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             .map(clip)
             .unwrap_or_default();
         let run = Run {
+            curb: None,
             imported: None,
             type_name,
             level,
@@ -5205,7 +5206,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 .or_else(|| levels.first().map(|(id, _)| *id))
                 .map(Guid::of_id)
                 .unwrap_or_default();
-            let pid = m.insert(Element::PropertyLine(crate::model::PropertyLine { name, level, points }));
+            let pid = m.insert(Element::PropertyLine(crate::model::PropertyLine::new(name, level, points)));
             if let Some(guid) = value(1, k).and_then(Guid::parse).filter(|g| g.pending().is_none()) {
                 plot_guids.insert(pid, guid.as_u128());
             }

@@ -344,6 +344,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// (`Family::plants`), and a project may hold plant databases (`Model::plant_databases`). A build that reads up to 21 refuses
 /// a file of 22 as newer, and an earlier build of 22 would leave each of them out (or refuse the field), draw the ground whole,
 /// uncut and without its plants, and lose them on save; a file of 21 holds none of them and needs no step.
+/// 22 also: a plant of a database may have no mature height (`Entry::mature_height`, null). An earlier build of 22 refuses such
+/// a plant; a file of 21 holds no plants, and needs no step.
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
 /// 22 also: a fascia may run up a gable's edge, its lower ends cut as `Fascia::rake_cut` and `rake_cut_offset` say. An earlier
@@ -371,6 +373,15 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// (`Roof::surface_patterns`), and a floor's, a ceiling's, a toposolid's or a filled region's pattern may be locked to a line
 /// (`pattern_lock`), a ceiling's laid as theirs are. An earlier build of 22 would leave these out, the pattern staying where it
 /// lies; a file without one needs no step.
+/// 22 also: a property line may have limits to what is built on it (`setbacks`, `edge_roles`, `max_height`, `height_base`,
+/// `max_coverage_pct`, `max_far`) and may leave out its name and area (`label`). An earlier build of 22 leaves these out.
+/// 22 also: a scan keeps what its points were classified as (`classes`); an earlier build of 22 leaves them out, listed as such.
+/// 22 also: a plant of a planting area's mix may have an age or a planted height (`PlantShare::age`, `planted_height`), and a
+/// view a season (`Graphics::season`). An earlier build of 22 leaves them out and says so: the plants full grown, the view in
+/// leaf; a file without them needs no step.
+/// 22 also: a curb may bend, close, stand along a host's edges and be turned over (`Run::curb`). A build that reads up to 21
+/// refuses a file of 22 as newer, and an earlier build of 22 would leave that out and draw a straight curb from its start to its
+/// end; a file without it holds straight curbs, which stay as they are, and needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -493,7 +504,8 @@ pub struct RoomSeparator {
     pub end: P2,
 }
 
-/// A named, simple closed property boundary in a level's plan. Points exclude the repeated closing corner.
+/// A named, simple closed property boundary in a level's plan. Points exclude the repeated closing corner. What may be built on
+/// it is its own, or the project's code's where it says nothing ([`crate::site::limits`]).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PropertyLine {
@@ -501,6 +513,44 @@ pub struct PropertyLine {
     pub name: String,
     pub level: Guid,
     pub points: Vec<P2>,
+    /// Whether plans write its name and area in its middle.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub label: bool,
+    /// How far a building stands back from its edges.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setbacks: Option<crate::site::limits::Setbacks>,
+    /// What each edge faces, in the order of the corners it starts from; none, every edge is a side.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub edge_roles: Vec<crate::site::limits::EdgeRole>,
+    /// The highest a building may stand over `height_base`, mm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_height: Option<f64>,
+    /// The elevation its height is measured from, mm; none, its level's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height_base: Option<f64>,
+    /// The most of it a building may cover, percent, and the most floor area for each square metre of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_coverage_pct: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_far: Option<f64>,
+}
+
+impl PropertyLine {
+    /// One with no limits of its own.
+    pub fn new(name: String, level: Guid, points: Vec<P2>) -> PropertyLine {
+        PropertyLine {
+            name,
+            level,
+            points,
+            label: true,
+            setbacks: None,
+            edge_roles: Vec::new(),
+            max_height: None,
+            height_base: None,
+            max_coverage_pct: None,
+            max_far: None,
+        }
+    }
 }
 
 /// One plant of a planting area's mix: a planting family's type, and the share of the area's plants that are of it, %.
@@ -511,6 +561,11 @@ pub struct PlantShare {
     #[serde(rename = "type")]
     pub type_name: String,
     pub share: f64,
+    /// How old each is drawn, years, and the height each is planted at, mm, which wins over an age; none, full grown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub age: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planted_height: Option<f64>,
 }
 
 /// A planting area: a boundary in a level's plan planted with a mix of plants at a density. Its plants are not kept:
@@ -534,6 +589,58 @@ pub struct PlantingArea {
     pub density: f64,
     #[serde(default)]
     pub seed: u64,
+}
+
+/// How each plant of a hedge is turned: as its family is drawn, each its own way, or the way the line runs under it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HedgeTurn {
+    #[default]
+    None,
+    Random,
+    Along,
+}
+
+/// A hedge: a line in a level's plan planted in rows with one plant. Its plants are not kept: where each stands is worked
+/// out ([`crate::site::hedge::bed`]), and they are drawn and counted from that.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Hedge {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    pub level: Guid,
+    /// What it runs along; one that ends where it begins goes round.
+    pub line: Vec<P2>,
+    /// The toposolid its plants stand on; none, they stand `offset` over its level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<Guid>,
+    /// How far its plants stand over their ground, or over its level, mm.
+    #[serde(default)]
+    pub offset: f64,
+    /// The planting family and the type of it that it is planted with.
+    pub family: String,
+    #[serde(rename = "type")]
+    pub type_name: String,
+    /// How old each is drawn, years, and the height each is planted at, mm, which wins over an age; none, full grown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub age: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planted_height: Option<f64>,
+    /// How far apart its plants stand along the line, and its rows from each other, mm.
+    pub spacing: f64,
+    #[serde(default = "one_row")]
+    pub rows: u64,
+    /// Every other row half a place on.
+    #[serde(default)]
+    pub stagger: bool,
+    #[serde(default)]
+    pub rotate: HedgeTurn,
+    #[serde(default)]
+    pub seed: u64,
+}
+
+fn one_row() -> u64 {
+    1
 }
 
 /// A solid topographic element, Revit's Toposolid: a boundary on a level, a thickness under its top, and a top shaped by
@@ -2966,6 +3073,37 @@ pub struct Run {
     /// geometry again. Only a beam, a pipe, a duct or a cable tray carries one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub imported: Option<ImportedShape>,
+    /// A curb's line, where it is more than one straight stretch drawn free ([`CurbLine`]). Only a curb has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub curb: Option<Box<CurbLine>>,
+}
+
+/// What a curb's line is past its run's two ends ([`crate::site::curb`]): the points it bends at, and the edges of a host it
+/// stands along. It is one element however often it bends, its section mitred at each point.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CurbLine {
+    /// The points between its start and its end, in order: x, y, and how much higher than its start's height.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bends: Vec<[f64; 3]>,
+    /// Whether its end goes on to its start.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub closed: bool,
+    /// Turned over where it stands: its section mirrored about its line.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub flip: bool,
+    /// The floor, hardscape or toposolid it stands along, which it follows, and which of its edges, in order along it: its
+    /// outline's, counted from 0 counter-clockwise, then those of each hole in it, clockwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub host: Option<Guid>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub edges: Vec<usize>,
+    /// A point the curb before it on its host runs from, and one the curb after it runs to, where that is one of another type:
+    /// its end is cut on the plane halving the corner between them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub before: Option<P2>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub after: Option<P2>,
 }
 
 /// A family's type placed: at `at` on `level`, `offset` mm up from it, turned `angle` degrees
@@ -4098,7 +4236,14 @@ macro_rules! visit_refs {
                 f(& $($m)? v.sheet);
                 f(& $($m)? v.view);
             }
-            run_arm!(r) => f(& $($m)? r.level),
+            run_arm!(r) => {
+                f(& $($m)? r.level);
+                if let Some(l) = & $($m)? r.curb
+                    && let Some(g) = & $($m)? l.host
+                {
+                    f(g)
+                }
+            }
             Element::Nested(n) => {
                 f(& $($m)? n.host);
                 f(& $($m)? n.level);
@@ -4172,6 +4317,12 @@ macro_rules! visit_refs {
                 f(& $($m)? a.level);
                 if let Some(h) = & $($m)? a.host {
                     f(h);
+                }
+            }
+            Element::Hedge(h) => {
+                f(& $($m)? h.level);
+                if let Some(g) = & $($m)? h.host {
+                    f(g);
                 }
             }
             Element::Toposolid(t) => {
@@ -4566,6 +4717,8 @@ pub enum Element {
     /// A planting area: a boundary planted with a mix of plants, each worked out and none kept.
     #[serde(rename = "plantingarea")]
     PlantingArea(PlantingArea),
+    /// A hedge: a line planted in rows, its plants worked out and none kept.
+    Hedge(Hedge),
     Dimension(Dimension),
     /// A dimension in a 3D view, between points or edges of the model.
     Dimension3D(Dimension3D),
@@ -4966,7 +5119,7 @@ impl Element {
             Element::Room(_) => "room",
             Element::RoomSeparator(_) => "roomseparator",
             Element::PropertyLine(_) => "propertyline",
-            Element::PlantingArea(_) => "planting",
+            Element::PlantingArea(_) | Element::Hedge(_) => "planting",
             Element::Rebar(_) => "rebar",
             Element::Dimension(_) => "dimension",
             Element::Dimension3D(_) => "dimension3d",
@@ -6829,6 +6982,12 @@ pub struct Model {
     /// Its publishing sets, by name: print sets in folders, each written as a format, published together.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub publish_sets: BTreeMap<String, crate::publish::PublishSet>,
+    /// How the Project Browser is organized: by parameters or in folders ([`crate::browser`]).
+    #[serde(default, skip_serializing_if = "crate::browser::Organization::is_default")]
+    pub browser: crate::browser::Organization,
+    /// The browser organization schemes, by name: library entries.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub browser_schemes: BTreeMap<String, crate::browser::Scheme>,
     /// The view it opens on, as Revit's Starting View, and where that view was framed (`starting_view.rs`). None: the
     /// desktop opens on the lowest level's plan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7470,6 +7629,8 @@ impl Model {
             reinforcement: BTreeMap::new(),
             print_sets: BTreeMap::new(),
             publish_sets: BTreeMap::new(),
+            browser: Default::default(),
+            browser_schemes: BTreeMap::new(),
             starting_view: None,
             plant_databases: Vec::new(),
             voltages: crate::electrical::voltages(),
@@ -8070,6 +8231,26 @@ impl Model {
     pub fn component_local_pieces(&self, c: &Component) -> Vec<Piece> {
         let own = self.component_family_pieces(c);
         crate::project_geometry::cut_pieces(self, c, &own).ok().flatten().unwrap_or(own)
+    }
+
+    /// Component `c`'s solids as a 3D view shows them: [`Model::component_local_pieces`], and for a plant of the plant
+    /// family three shapes, each shown at its own detail level: the whole one at Fine, and lighter ones at Medium and Coarse
+    /// ([`crate::plants::generic::LIGHTER`]). What is exported, measured and cut is always the whole one.
+    pub(crate) fn component_shown_pieces(&self, c: &Component) -> Vec<Piece> {
+        let whole = self.component_local_pieces(c);
+        if !c.void_cuts.is_empty() || !self.families.get(&c.family).is_some_and(crate::plants::generic::draws) {
+            return whole;
+        }
+        use crate::family::visibility::Visibility;
+        let none = Visibility { coarse: false, medium: false, fine: false, ..Visibility::default() };
+        let at =
+            |pieces: Vec<Piece>, own: Visibility| pieces.into_iter().map(move |p| Piece { vis: Visibility::both(p.vis, Some(own)), ..p });
+        let [coarse, medium] =
+            crate::plants::generic::LIGHTER.map(|chords| crate::family::fineness::sparse(chords, || self.component_family_pieces(c)));
+        at(whole, Visibility { fine: true, ..none })
+            .chain(at(medium, Visibility { medium: true, ..none }))
+            .chain(at(coarse, Visibility { coarse: true, ..none }))
+            .collect()
     }
 
     /// The shared family shape, before occurrence-specific project cuts.
@@ -9253,10 +9434,13 @@ impl Model {
         })
     }
 
-    /// What a level stretches over without an extent of its own: every solid, grid and CAD drawing in plan,
+    /// What a level stretches over without an extent of its own: every solid (but what may be built on a property), grid and
+    /// CAD drawing in plan,
     /// [`LEVEL_PAST`] past them. Scans count only when those are absent (10 m each way of the origin in an empty project).
     pub fn model_extent(&self) -> [P2; 2] {
-        self.model_extent_of(crate::view3d::solids(self).iter().flat_map(|s| s.corners()).map(|p| P2(p[0], p[1])))
+        let solids = crate::view3d::solids(self);
+        let built = solids.iter().filter(|s| s.part() != crate::site::limits::VOLUME_PART);
+        self.model_extent_of(built.flat_map(|s| s.corners()).map(|p| P2(p[0], p[1])))
     }
 
     /// [`Model::model_extent`], of `corners`, in plan: those of [`crate::view3d::solids`] of this model, or the points
@@ -10375,6 +10559,7 @@ impl Model {
             Element::RoomSeparator(rs) => Some(rs.level),
             Element::PropertyLine(pl) => Some(pl.level),
             Element::PlantingArea(a) => Some(a.level),
+            Element::Hedge(h) => Some(h.level),
             Element::Rebar(rb) => Some(rb.level),
             Element::Dimension(d) => Some(d.level),
             Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => Some(c.level),
@@ -11642,9 +11827,9 @@ impl Model {
     /// pieces. A shape that doesn't triangulate (a file's; a command's is checked) leaves the floor as it would be without.
     pub fn floor_faces(&self, f: &Floor) -> Vec<(Vec<P2>, walls::Plane)> {
         if !f.shape.is_empty()
-            && let Ok(planes) = self.shape_planes(f)
+            && let Ok(planes) = self.kept_planes(f).as_ref()
         {
-            return planes.into_iter().flat_map(|(loops, plane)| solid(&loops, &[]).into_iter().map(move |r| (r, plane))).collect();
+            return planes.iter().flat_map(|(loops, plane)| solid(loops, &[]).into_iter().map(move |r| (r, *plane))).collect();
         }
         let top = self.floor_top(f);
         solid(&[ccw(&f.boundary)], &f.openings).into_iter().map(|ring| (ring, top)).collect()
@@ -11654,11 +11839,38 @@ impl Model {
     /// 0.01 mm) made one. Each plane is the loops round it, its outline counter-clockwise first and then its holes
     /// clockwise; a plane whose edges don't make such loops (it touches itself at a corner) stays its triangles.
     pub fn shape_planes(&self, f: &Floor) -> Result<Vec<Slope>, String> {
-        let (t, lifted, planes) = self.shape_mesh(f, &f.openings)?;
-        let at = |i: usize| lifted.get(i).copied().unwrap_or_default();
-        Ok(crate::triangulation::merge(&t, &planes, &|plane: &walls::Plane, i: usize| {
-            (plane.at(P2(at(i)[0], at(i)[1])) - at(i)[2]).abs() <= 0.01
-        }))
+        self.kept_planes(f).as_ref().clone()
+    }
+
+    /// [`shape_planes`](Self::shape_planes), kept by all they are made of ([`crate::derived::Derived::planes`]).
+    pub(crate) fn kept_planes(&self, f: &Floor) -> crate::derived::KeptPlanes {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        let (_, plan) = Model::shape_stamp(f, &f.openings);
+        let top = self.floor_top(f);
+        (plan, top.g.0.to_bits(), top.g.1.to_bits(), top.z.to_bits()).hash(&mut h);
+        f.shape.points.iter().for_each(|p| p.z.to_bits().hash(&mut h));
+        self.derived.planes(h.finish(), || {
+            let (t, lifted, planes) = self.shape_mesh(f, &f.openings)?;
+            let at = |i: usize| lifted.get(i).copied().unwrap_or_default();
+            Ok(crate::triangulation::merge(&t, &planes, &|plane: &walls::Plane, i: usize| {
+                (plane.at(P2(at(i)[0], at(i)[1])) - at(i)[2]).abs() <= 0.01
+            }))
+        })
+    }
+
+    /// How high floor `f`'s top lies at places on it, for many asked in a row: at a point of its shape its own height, found
+    /// by its place, and elsewhere by the plane over it.
+    pub fn shape_tops<'a>(&'a self, f: &'a Floor) -> impl Fn(P2) -> f64 + 'a {
+        let top = self.floor_top(f);
+        let planes = self.kept_planes(f);
+        let mut points: Vec<(P2, f64)> = if planes.is_ok() { f.shape.points.iter().map(|p| (p.at, p.z)).collect() } else { Vec::new() };
+        points.sort_by(|a, b| a.0.0.total_cmp(&b.0.0));
+        move |q: P2| {
+            let from = points.partition_point(|(p, _)| p.0 < q.0 - TOL);
+            let beside = points.iter().skip(from).take_while(|(p, _)| p.0 <= q.0 + TOL).find(|(p, _)| p.dist(q) <= TOL);
+            top.at(q) + beside.map_or_else(|| self.shape_height(f, q), |(_, z)| *z)
+        }
     }
 
     /// A shaped floor's slab as one closed solid: its top's planes (`shape_planes`), under them the same planes
@@ -11795,6 +12007,23 @@ impl Model {
     /// corners and its split lines as edges), kept by what it is made of there ([`crate::derived::Derived::top_plan`]): the
     /// heights are no part of it, so a point raised or lowered triangulates nothing anew.
     pub(crate) fn triangulated(&self, f: &Floor, openings: &[Vec<P2>]) -> crate::derived::KeptPlan {
+        let (frame, plan) = Model::shape_stamp(f, openings);
+        self.derived.top_plan(plan, || {
+            let points: Vec<P2> = f.shape.points.iter().map(|p| p.at).collect();
+            let lines: Vec<(P2, P2)> = f.shape.lines.iter().map(|l| (l.a, l.b)).collect();
+            self.derived
+                .net(
+                    frame,
+                    |net| net.edited(&f.boundary, openings, &points, &lines),
+                    || crate::triangulation::Net::new(&f.boundary, openings, &points, &lines),
+                )
+                .map(|net| net.triangulation())
+        })
+    }
+
+    /// The stamps of what a shaped top's triangulation in plan is made of: its outline and `openings`, and with them its
+    /// points' places and its split lines.
+    fn shape_stamp(f: &Floor, openings: &[Vec<P2>]) -> (u64, u64) {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         let at = |h: &mut std::collections::hash_map::DefaultHasher, q: &P2| (q.0.to_bits(), q.1.to_bits()).hash(h);
@@ -11803,6 +12032,8 @@ impl Model {
             0xB0u8.hash(&mut h);
             ring.iter().for_each(|q| at(&mut h, q));
         }
+        (f.boundary.len(), openings.len()).hash(&mut h);
+        let frame = h.finish();
         0xB1u8.hash(&mut h);
         f.shape.points.iter().for_each(|p| at(&mut h, &p.at));
         0xB2u8.hash(&mut h);
@@ -11810,19 +12041,20 @@ impl Model {
             at(&mut h, &l.a);
             at(&mut h, &l.b);
         }
-        (f.boundary.len(), openings.len(), f.shape.points.len(), f.shape.lines.len()).hash(&mut h);
-        self.derived.top_plan(h.finish(), || {
-            let points: Vec<P2> = f.shape.points.iter().map(|p| p.at).collect();
-            let lines: Vec<(P2, P2)> = f.shape.lines.iter().map(|l| (l.a, l.b)).collect();
-            crate::triangulation::constrained(&f.boundary, openings, &points, &lines)
-        })
+        (f.shape.points.len(), f.shape.lines.len()).hash(&mut h);
+        (frame, h.finish())
     }
 
     fn shape_mesh(&self, f: &Floor, openings: &[Vec<P2>]) -> Result<ShapeMesh, String> {
         let t = self.triangulated(f, openings).as_ref().clone()?;
         let top = self.floor_top(f);
+        // The points west to east: a corner's is among the few beside it.
+        let mut points: Vec<(P2, f64)> = f.shape.points.iter().map(|p| (p.at, p.z)).collect();
+        points.sort_by(|a, b| a.0.0.total_cmp(&b.0.0));
         let height = |q: P2| {
-            f.shape.points.iter().filter(|p| p.at.dist(q) <= TOL).min_by(|a, b| a.at.dist(q).total_cmp(&b.at.dist(q))).map_or(0.0, |p| p.z)
+            let from = points.partition_point(|(p, _)| p.0 < q.0 - TOL);
+            let near = points.iter().skip(from).take_while(|(p, _)| p.0 <= q.0 + TOL).filter(|(p, _)| p.dist(q) <= TOL);
+            near.min_by(|a, b| a.0.dist(q).total_cmp(&b.0.dist(q))).map_or(0.0, |(_, z)| *z)
         };
         let lifted: Vec<[f64; 3]> = t.points.iter().map(|&q| [q.0, q.1, top.at(q) + height(q)]).collect();
         let at = |i: usize| lifted.get(i).copied().unwrap_or_default();
@@ -11839,10 +12071,11 @@ impl Model {
             return Vec::new();
         }
         let key = |p: [f64; 3]| [p[0], p[1], p[2]].map(|v| (v * 100.0).round() as i64);
-        let mut seen = BTreeSet::new();
+        let mut seen = std::collections::HashSet::new();
         let mut creases = Vec::new();
-        for (loops, plane) in self.shape_planes(f).unwrap_or_default() {
-            for ring in &loops {
+        let kept = self.kept_planes(f);
+        for (loops, plane) in kept.as_ref().as_deref().unwrap_or_default() {
+            for ring in loops {
                 for (a, b) in geom::ring_edges(ring) {
                     let (a, b) = ([a.0, a.1, plane.at(a)], [b.0, b.1, plane.at(b)]);
                     let k = if key(a) <= key(b) { (key(a), key(b)) } else { (key(b), key(a)) };
@@ -11875,8 +12108,13 @@ impl Model {
             return 0.0;
         }
         let top = self.floor_top(f);
-        let near = |r: &[P2]| geom::contains(r, q) || geom::ring_edges(r).any(|(a, b)| geom::dist_to_segment(q, a, b) <= TOL);
-        self.floor_faces(f).iter().find(|(r, _)| near(r)).map_or(0.0, |(_, plane)| plane.at(q) - top.at(q))
+        let edge = |r: &[P2]| geom::ring_edges(r).any(|(a, b)| geom::dist_to_segment(q, a, b) <= TOL);
+        let over = |(loops, _): &&Slope| {
+            let Some((outline, holes)) = loops.split_first() else { return false };
+            (geom::contains(outline, q) || edge(outline)) && !holes.iter().any(|h| geom::contains(h, q) && !edge(h))
+        };
+        let planes = self.kept_planes(f);
+        planes.as_ref().as_deref().unwrap_or_default().iter().find(over).map_or(0.0, |(_, plane)| plane.at(q) - top.at(q))
     }
 
     /// A shaped floor's points with the heights shape editing labels them with in plan: each above (negative, below) the
@@ -12040,9 +12278,12 @@ impl Model {
         self.types.runs.get(e.category())?.get(&e.run()?.type_name)
     }
 
-    /// A run worked out: its ends and its section. None for another element, or a type it doesn't have.
+    /// A run worked out: its ends and its section. None for another element, a type it doesn't have, or a curb with a line of
+    /// its own ([`crate::site::curb::Swept`]).
     pub fn run_geom(&self, e: &Element) -> Option<crate::runs::Geom> {
-        Some(crate::runs::Geom::of(self, e.run()?, self.run_type(e)?))
+        let r = e.run()?;
+        r.curb.is_none().then_some(())?;
+        Some(crate::runs::Geom::of(self, r, self.run_type(e)?))
     }
 
     /// A column's outline in plan (a structural column's, a footing's): its rectangle turned to its angle, or a round one's
@@ -12353,6 +12594,8 @@ impl Model {
             Element::NorthArrow(n) => Some(n.at),
             Element::PropertyLine(pl) => Some(geom::centroid(&pl.points)),
             Element::PlantingArea(a) => Some(geom::centroid(&a.boundary)),
+            Element::Hedge(h) => h.line.first().zip(h.line.get(1)).map(|(a, b)| (*a + *b) * 0.5),
+            e @ Element::Curb(Run { curb: Some(_), .. }) => crate::site::curb::Swept::of(self, e)?.middle().map(|(p, _)| p),
             run_arm!(r) => middle(r.start, r.end),
             Element::Stair(s) => Some(s.start),
             Element::Ramp(r) => Some(r.start),
@@ -12387,6 +12630,7 @@ impl Model {
             }
             Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => Some(c.angle),
             Element::Component(c) => Some(c.angle),
+            e @ Element::Curb(Run { curb: Some(_), .. }) => crate::site::curb::Swept::of(self, e)?.middle().and_then(|(_, way)| of(way)),
             run_arm!(r) => of(r.end - r.start),
             _ => None,
         }
@@ -14327,6 +14571,17 @@ impl Model {
         for (n, p) in &self.publish_sets {
             p.check(n)?;
         }
+        if self.browser_schemes.len() > crate::browser::MAX_SCHEMES {
+            return Err(format!(
+                "the project has {} browser organization schemes; it holds up to {}",
+                self.browser_schemes.len(),
+                crate::browser::MAX_SCHEMES
+            ));
+        }
+        for (n, s) in &self.browser_schemes {
+            s.check(n)?;
+        }
+        self.browser.check(self)?;
         if let Some(v) = &self.starting_view {
             v.check().map_err(|e| format!("the starting view: {e}"))?;
         }
@@ -15353,6 +15608,7 @@ impl Model {
                     return Err(format!("{who}: a property line needs a name"));
                 }
                 crate::site::check(&who, &pl.points)?;
+                crate::site::limits::check(&who, pl)?;
             }
             Element::PlantingArea(a) => {
                 level_ok(a.level)?;
@@ -15360,6 +15616,11 @@ impl Model {
                 text(&who, "name", &a.name)?;
                 crate::site::check(&who, &a.boundary)?;
                 crate::site::planting::check(self, &who, a)?;
+            }
+            Element::Hedge(h) => {
+                level_ok(h.level)?;
+                text(&who, "name", &h.name)?;
+                crate::site::hedge::check(self, &who, h)?;
             }
             Element::Toposolid(t) => {
                 point(&format!("{who} pattern origin"), t.pattern_origin)?;
@@ -16661,7 +16922,14 @@ impl Model {
                     coord(&format!("{who} end_offset"), o)?;
                 }
                 text(&who, "system", &r.system)?;
-                crate::runs::check(&who, category, &crate::runs::Geom::of(self, r, t))?;
+                if r.curb.is_some() {
+                    if !matches!(e, Element::Curb(_)) {
+                        return Err(format!("{who}: only a curb has a `curb` line, not a {category}"));
+                    }
+                    crate::site::curb::check(&who, self, r)?;
+                } else {
+                    crate::runs::check(&who, category, &crate::runs::Geom::of(self, r, t))?;
+                }
             }
             Element::Stair(st) => {
                 if !st.type_name.is_empty() {
@@ -17394,6 +17662,8 @@ impl Model {
             reinforcement,
             print_sets,
             publish_sets,
+            browser,
+            browser_schemes,
             starting_view,
             plant_databases,
             voltages,
@@ -17466,6 +17736,8 @@ impl Model {
             && *reinforcement == o.reinforcement
             && *print_sets == o.print_sets
             && *publish_sets == o.publish_sets
+            && *browser == o.browser
+            && *browser_schemes == o.browser_schemes
             && *starting_view == o.starting_view
             && *plant_databases == o.plant_databases
             && *voltages == o.voltages

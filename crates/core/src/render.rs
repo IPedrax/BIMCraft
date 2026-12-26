@@ -76,6 +76,10 @@ pub(crate) const SCOPE_BOX: Rgb = Rgb(112, 80, 160);
 const SCOPE_BOX_DASH: [f32; 4] = [12.0, 3.0, 2.0, 3.0];
 /// Room for grid bubbles and the view title around the drawing, px.
 const MARGIN: f64 = 70.0;
+/// The size of the lettering of marks, bubbles and tags, px: the DTG's smallest label.
+const LABEL: f32 = 11.0;
+/// The radius of a door tag's corners, px.
+const TAG_RADIUS: f32 = 4.0;
 
 /// What a primitive draws of its element, for the view's overrides: lines and fills in projection
 /// (what lies below the cut plane, beyond a section's line, annotation) or where the view cuts
@@ -1267,8 +1271,12 @@ fn seen_below(m: &Model, elements: &[(Id, &Element)], r: &PlanRange, look: &Look
                     }
                     (walls::outline_in(m, id, index), top)
                 }
-                // A curb is seen with the ground it edges, which the plan draws whole however high or low it lies.
+                // A curb is seen with the ground it edges, which the plan draws whole however high or low it lies. One with a line
+                // of its own: its outer outline, what is inside it drawn from its pieces.
                 Element::Curb(_) => {
+                    if let Some(b) = crate::site::curb::Swept::of(m, e) {
+                        return Some((id, b.rings().into_iter().next()?, b.z_span().1));
+                    }
                     let (outline, _, top) = stands(m, id, e, index)?;
                     return Some((id, outline, top));
                 }
@@ -1459,6 +1467,7 @@ fn plan_filter<'a>(
             Element::RoomSeparator(x) => x.level == level,
             Element::PropertyLine(pl) => pl.level == level,
             Element::PlantingArea(a) => a.level == level,
+            Element::Hedge(h) => h.level == level,
             Element::Rebar(_) => m.level_of(e) == Some(level),
             Element::Ceiling(_) => false,
             // A 3D view's own dimension shows in no plan.
@@ -2254,6 +2263,9 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
             Element::RoomSeparator(rs) if rs.level == level => extent.extend([rs.start, rs.end]),
             Element::PropertyLine(pl) if pl.level == level => extent.extend(&pl.points),
             Element::PlantingArea(a) if a.level == level => extent.extend(&a.boundary),
+            Element::Hedge(h) if h.level == level => {
+                extent.extend(crate::site::hedge::bed(h).places.iter().map(|p| p.at).chain(h.line.iter().copied()))
+            }
             Element::Dimension(dm) if m.annotation_in(e, key, false) => extent.push(dm.at),
             Element::Section(v) | Element::Elevation(v) => extent.extend([v.start, v.end].into_iter().chain(v.mark)),
             Element::Tag(t) if m.annotation_in(e, key, false) => extent.extend(m.tag_anchor(t).map(|a| a + t.offset)),
@@ -2271,7 +2283,10 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
                 }
             }
             Element::Railing(rl) if m.level_of(e) == Some(level) => extent.extend(stairs::railing(m, rl).into_iter().map(|(p, _)| p)),
-            crate::model::run_arm!(_) if m.level_of(e) == Some(level) => extent.extend(crate::runs::outline_in(m, *id, index)),
+            crate::model::run_arm!(_) if m.level_of(e) == Some(level) => match crate::site::curb::Swept::of(m, e) {
+                Some(b) => extent.extend(b.rings().into_iter().flatten()),
+                None => extent.extend(crate::runs::outline_in(m, *id, index)),
+            },
             Element::Roof(r) if r.level == level || m.level_above(level) == Some(r.level) => extent.extend(m.roof_outline(r)),
             Element::Text(n) if m.annotation_in(e, key, false) => extent.extend([Some(n.at), n.leader].into_iter().flatten()),
             Element::Annotation(a) if m.annotation_in(e, key, false) => {
@@ -2323,6 +2338,9 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
             }
         }
         crate::model::run_arm!(_) => {
+            for ring in crate::site::curb::Swept::of(m, e).map(|b| b.rings()).unwrap_or_default() {
+                d.line(&ring, Pen::HEAVY, INK, true);
+            }
             if let Some(g) = m.run_geom(e) {
                 // What is already in the model joins as the plan draws it; an element a tool previews before
                 // creating it has no neighbours yet and takes its plain rectangle.
@@ -3525,7 +3543,7 @@ fn section_picture_of_in(m: &Model, w: &SectionWork, id: impl Key, view: View, p
     // Its twin, which tests hold it to: the picture of the whole scene.
     #[cfg(test)]
     if twins() {
-        let whole = if fine.is_some() { Scene::section_whole(m, work, (&cam, &clip, fine), &look) } else { Scene::new(m) };
+        let whole = if fine.is_some() { Scene::section_whole(m, work, (&cam, &clip, fine), &look) } else { Scene::of_sections(m) };
         if let Err(e) = picture.same_as(&whole.cut_detailed(&cam, &clip, tints, &look, &detail)) {
             panic!("a section's picture from what can show in it isn't the whole scene's: {e}");
         }
@@ -5665,7 +5683,7 @@ pub(crate) fn plan_raw(
                 for (a, b) in crate::site::excavate::outlines(m, t) {
                     d.line(&[a, b], BY_CATEGORY, FAINT, false);
                 }
-                for c in crate::site::contours::lines(m, t) {
+                for c in crate::site::contours::shown(m, t) {
                     // Over the cut plane the ground is cut, not seen: no contour of it there.
                     if !topo_subs(c.sub.key()) || cut_at.is_some_and(|z| c.z >= z) {
                         continue;
@@ -5679,7 +5697,7 @@ pub(crate) fn plan_raw(
                 // Its folding lines: where its top's planes meet, inside its outline; none with Smooth Shading.
                 if topo_subs("toposolidfolding") {
                     d.sub(Some("toposolidfolding"));
-                    for [a, b] in crate::site::topo::folds(m, t) {
+                    for [a, b] in crate::site::topo::folds_shown(m, t) {
                         d.line(&[P2(a[0], a[1]), P2(b[0], b[1])], BY_CATEGORY, FAINT, false);
                     }
                     d.sub(None);
@@ -5899,7 +5917,14 @@ pub(crate) fn plan_raw(
             // its type's line style where it names one.
             if let Some(plant) = m.plant_marks(c, m.guid(id)) {
                 let style = m.families.get(&c.family).and_then(|f| crate::plants::generic::line_style(f, &c.type_name));
-                plant_marks(&mut d, m, plant, style, &|s| resolved.hides(s), false);
+                let bloom = resolved.season.and_then(|month| {
+                    let f = m.families.get(&c.family)?;
+                    let color = crate::site::season::flower(m, f, &c.type_name, month)?;
+                    let spread = crate::plants::generic::bucket(crate::plants::generic::shown(m, f, c)?.spread);
+                    let at = m.component_placement(c).origin;
+                    Some((color, P2(at[0], at[1]), spread))
+                });
+                plant_marks(&mut d, m, plant, style, &|s| resolved.hides(s), false, bloom);
             } else {
                 let shown = m.component_marks_in(c, d.detail);
                 marks(&mut d, m, &shown);
@@ -5911,8 +5936,12 @@ pub(crate) fn plan_raw(
     for (id, o, top) in seen_below(m, mine, &range, &look, index).into_iter().filter(|_| !up) {
         d.drawing(Some(id));
         d.owner = Some(id);
+        // A curb with a line of its own is filled stretch by stretch, and outlined on both sides where it closes.
+        let swept = m.elements.get(id).and_then(|e| crate::site::curb::Swept::of(m, e));
+        let rings = swept.as_ref().map_or_else(|| vec![o.clone()], |b| b.rings());
         if !look.no_fill(id, false) {
-            let replaced = override_patterns(&mut d, m, std::slice::from_ref(&o), false, (P2(0.0, 0.0), 0.0));
+            let pieces = swept.as_ref().map_or_else(|| vec![o.clone()], |b| b.pieces());
+            let replaced = override_patterns(&mut d, m, &pieces, false, (P2(0.0, 0.0), 0.0));
             // A curb's top in its material, as the paving and the ground beside it show theirs.
             if !replaced
                 && d.detail == Detail::Fine
@@ -5920,8 +5949,11 @@ pub(crate) fn plan_raw(
                 && let Some(x) = m.types.runs.get("curb").and_then(|t| t.get(&run.type_name)).and_then(|t| m.materials.get(&t.material))
             {
                 let [r, g, b] = x.color;
-                d.fill(std::slice::from_ref(&o), Rgb(r, g, b));
-                material_surface(&mut d, m, x, &o, FAINT, (P2(0.0, 0.0), 0.0));
+                // Not by its rings: a canvas fills each ring of a fill by itself, and the inner one is what the curb goes round.
+                d.fill(&pieces, Rgb(r, g, b));
+                for piece in &pieces {
+                    material_surface(&mut d, m, x, piece, FAINT, (P2(0.0, 0.0), 0.0));
+                }
             }
         }
         // Past the bottom, in the underlay: lightened with the rest of it. A curb is the ground's, drawn as it is.
@@ -5929,7 +5961,9 @@ pub(crate) fn plan_raw(
             underlay.insert(id);
         }
         let ink = INK;
-        d.line(&o, BY_CATEGORY, ink, true);
+        for ring in &rings {
+            d.line(ring, BY_CATEGORY, ink, true);
+        }
         // A door or window rising past a wall's top notches it: the notch's sides, seen from above.
         if matches!(m.elements.get(id), Some(Element::Wall(_))) {
             for side in walls::notches(m, id) {
@@ -6482,8 +6516,26 @@ pub(crate) fn plan_raw(
                     }
                 }
             }
-            Element::PropertyLine(pl) if pl.level == level => property_outline(&mut d, pl),
-            Element::PlantingArea(a) if a.level == level => planting_area(&mut d, m, id, a, &|sub| resolved.hides(sub)),
+            Element::PropertyLine(pl) if pl.level == level => {
+                property_outline(&mut d, pl);
+                if !resolved.hides(crate::site::limits::BUILDABLE) {
+                    d.sub(Some(crate::site::limits::BUILDABLE));
+                    let l = crate::site::limits::of(m, pl);
+                    for r in crate::site::limits::buildable(&pl.points, &l.setbacks) {
+                        for ring in std::iter::once(&r.outer).chain(&r.holes) {
+                            let px = ring.iter().map(|p| d.view.px(*p)).collect();
+                            let dash = d.dash(&DASHED);
+                            d.stroke(px, BY_CATEGORY, INK, dash, true);
+                        }
+                    }
+                    d.sub(None);
+                }
+            }
+            Element::PlantingArea(crate::model::PlantingArea { level: on, .. }) | Element::Hedge(crate::model::Hedge { level: on, .. })
+                if *on == level =>
+            {
+                bed(&mut d, m, id, e, &|sub| resolved.hides(sub), resolved.season);
+            }
             // A framing member: its section where the cut plane passes through it, else what it covers in plan. A materialized
             // member is a real beam, so its outline is solid: the dashed line in a plan is a framing system's contour, not its
             // members.
@@ -6603,7 +6655,11 @@ pub(crate) fn plan_raw(
             whole = true;
             d.drawing(Some(id));
             d.owner = Some(id);
-            property_label(&mut d, m, pl, &room_labels);
+            if pl.label && !resolved.hides(crate::site::limits::LABEL) {
+                d.sub(Some(crate::site::limits::LABEL));
+                property_label(&mut d, m, pl, &room_labels);
+                d.sub(None);
+            }
         }
     }
     // The images drawn in front of the model.
@@ -6858,8 +6914,21 @@ fn plant_marks(
     style: Option<&str>,
     hides: &dyn Fn(&str) -> bool,
     dense: bool,
+    bloom: Option<(Rgb, P2, f64)>,
 ) {
     use crate::plants::symbol;
+    // In bloom in the view's season: a pale round of its flowers' colour, as wide as its canopy, under its symbol.
+    if let Some((color, at, spread)) = bloom.filter(|_| !dense && !hides(symbol::CANOPY)) {
+        d.sub(Some(symbol::CANOPY));
+        let spread = 0.94 * spread;
+        let ring: Vec<P2> = (0..48)
+            .map(|i| {
+                let (sin, cos) = (f64::from(i) * std::f64::consts::TAU / 48.0).sin_cos();
+                P2(at.0 + spread / 2.0 * cos, at.1 + spread / 2.0 * sin)
+            })
+            .collect();
+        d.fill(&[ring], crate::site::season::pale(color));
+    }
     let st = style.and_then(|n| m.line_styles.get(n));
     if let Some(n) = style.filter(|_| st.is_none()) {
         note_once(d, format!("a plant type's line style `{n}` is no line style of the project's: its lines are drawn as Planting's"));
@@ -6880,32 +6949,38 @@ fn plant_marks(
     d.sub(None);
 }
 
-/// A planting area in its level's plan: its edge dashed, and each of its plants its type's symbol where it stands, as a
+/// A planting area or a hedge, `e`, in its level's plan: the area's edge dashed or the hedge's line, and each of its plants its type's symbol where it stands, as a
 /// placed plant's is drawn; an area of more than [`crate::site::planting::MAX_OUTLINES`] plants draws them all as
 /// circles, and one of more than [`crate::site::planting::MAX_CIRCLES`] each plant's middle mark alone.
-fn planting_area(d: &mut Drawing, m: &Model, id: Id, a: &crate::model::PlantingArea, hides: &dyn Fn(&str) -> bool) {
+fn bed(d: &mut Drawing, m: &Model, id: Id, e: &Element, hides: &dyn Fn(&str) -> bool, season: Option<u8>) {
     use crate::plants::{generic, symbol};
-    d.dashed(&a.boundary, BY_CATEGORY, INK, true);
-    let places = crate::site::planting::places(a);
+    let Some(a) = crate::site::planting::Bed::of(e) else { return };
+    match e {
+        Element::PlantingArea(a) => d.dashed(&a.boundary, BY_CATEGORY, INK, true),
+        Element::Hedge(h) => d.dashed(&h.line, BY_CATEGORY, INK, false),
+        _ => {}
+    }
+    let places = &a.places;
     let own = m.guid(id);
     let dense = places.len() > crate::site::planting::MAX_CIRCLES;
     let many = places.len() > crate::site::planting::MAX_OUTLINES;
-    // Each plant of the mix: its symbol, how wide, how thick its trunk, its line style.
-    type Look<'a> = (&'static str, f64, f64, Option<&'a str>);
+    // Each plant of the mix: its symbol, how wide, how thick its trunk, its line style, its flowers in the view's season.
+    type Look<'a> = (&'static str, f64, f64, Option<&'a str>, Option<Rgb>);
     let kinds: Vec<Option<Look>> = a
         .mix
         .iter()
         .map(|s| {
             let f = m.families.get(&s.family)?;
-            let ((height, spread), _, _) = generic::mature(m, f, &s.type_name);
+            let (height, spread) = crate::site::planting::size(m, a.level, s)?;
             let symbol = if many || !generic::draws(f) { symbol::SYMBOLS[0] } else { generic::plan_symbol(f, &s.type_name) };
             let trunk = generic::model_said(f, &s.type_name).and_then(|(_, g)| g.trunk).map_or(0.0, |(_, r)| 2.0 * r * height);
             let spread = if generic::grows(f) { generic::bucket(spread) } else { 500.0 };
-            Some((symbol, spread, trunk, generic::line_style(f, &s.type_name)))
+            let bloom = season.and_then(|month| crate::site::season::flower(m, f, &s.type_name, month));
+            Some((symbol, spread, trunk, generic::line_style(f, &s.type_name), bloom))
         })
         .collect();
     for (i, place) in places.iter().enumerate() {
-        let Some(Some((symbol, spread, trunk, style))) = kinds.get(place.of) else { continue };
+        let Some(Some((symbol, spread, trunk, style, bloom))) = kinds.get(place.of) else { continue };
         let seed = crate::site::planting::seed_of(own, i).as_u128();
         let (sin, cos) = place.angle.to_radians().sin_cos();
         let put = |q: P2| P2(place.at.0 + q.0 * cos - q.1 * sin, place.at.1 + q.0 * sin + q.1 * cos);
@@ -6913,7 +6988,7 @@ fn planting_area(d: &mut Drawing, m: &Model, id: Id, a: &crate::model::PlantingA
             .into_iter()
             .map(|(k, sub, c)| (k.map(put), sub, c))
             .collect();
-        plant_marks(d, m, plant, *style, hides, dense);
+        plant_marks(d, m, plant, *style, hides, dense, bloom.map(|c| (c, place.at, *spread)));
     }
 }
 
@@ -10753,11 +10828,12 @@ fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, anch
     let text = m.tag_text_with(t, rooms);
     let (x, y) = d.view.px(head);
     let from = d.prims.len();
-    let (w, h) = ((font::width(&text, 10.0) / 2.0 + 5.0).max(8.0), 8.0);
-    let local = if matches!(m.elements.get(t.host), Some(Element::Window(_))) {
-        vec![(-w - 4.0, 0.0), (-w, -h), (w, -h), (w + 4.0, 0.0), (w, h), (-w, h)]
-    } else {
-        vec![(-w, -h), (w, -h), (w, h), (-w, h)]
+    let (w, h) = ((font::width(&text, LABEL) / 2.0 + 5.0).max(8.0), 8.0);
+    let local = match m.elements.get(t.host) {
+        Some(Element::Window(_)) => vec![(-w - 4.0, 0.0), (-w, -h), (w, -h), (w + 4.0, 0.0), (w, h), (-w, h)],
+        // A door's box has a small radius on its corners.
+        Some(Element::Door(_)) => rounded_box(-w, -h, w, h, TAG_RADIUS),
+        _ => vec![(-w, -h), (w, -h), (w, h), (-w, h)],
     };
     // Counter-clockwise on a screen whose y runs down.
     let (s, c) = sin_cos_degrees(turn);
@@ -10767,7 +10843,7 @@ fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, anch
     if matches!(m.elements.get(t.host), Some(Element::Door(_) | Element::Window(_))) {
         d.stroke(ring, Pen::PROJECTION, INK, None, true);
     }
-    d.text_turned(&text, (x, y), 10.0, -(turn.to_radians() as f32), INK);
+    d.text_turned(&text, (x, y), LABEL, -(turn.to_radians() as f32), INK);
     d.grow(from, (x, y));
 }
 
@@ -10817,6 +10893,20 @@ fn framing_callout(d: &mut Drawing, m: &Model, t: &Tag, [a, b]: [P2; 2]) {
     d.push(Prim::Fill { rings: vec![vec![corner(-w, -h), corner(w, -h), corner(w, h), corner(-w, h)]], color: PAPER });
     d.text_turned(&text, at, 10.0, angle, INK);
     d.grow(from, mid);
+}
+
+/// A rectangle with each corner rounded to radius `r` (px), as a closed ring of points.
+fn rounded_box(x0: f32, y0: f32, x1: f32, y1: f32, r: f32) -> Vec<(f32, f32)> {
+    let r = r.min((x1 - x0) / 2.0).min((y1 - y0) / 2.0).max(0.0);
+    let mut ring = Vec::with_capacity(4 * 5);
+    // Each corner's centre and the angle its arc starts at, going round clockwise on screen (y down).
+    for (cx, cy, start) in [(x1 - r, y0 + r, -PI / 2.0), (x1 - r, y1 - r, 0.0), (x0 + r, y1 - r, PI / 2.0), (x0 + r, y0 + r, PI)] {
+        for i in 0..=4 {
+            let t = start + f64::from(i) * PI / 8.0;
+            ring.push((cx + r * t.cos() as f32, cy + r * t.sin() as f32));
+        }
+    }
+    ring
 }
 
 /// A circuit in the plan of its board's level: its home run, a dashed line from its first device toward the board (up to 800 mm,
@@ -12267,7 +12357,8 @@ component {"family":"Cutter","at":[0,0]}"#,
         // The door's tag, a box outside the wall (the door swings in). The window faces its wall's
         // exterior side, its left: this house is drawn counter-clockwise, so that's in, and so is its tag.
         let (x, y) = d.view.px(P2(2000.0, -500.0));
-        assert!(dark((x, y - 8.0)), "the top of the door tag's box");
+        // The box is 8 px up from its head, times the annotation's size at this scale (`d.k`, under 1 where the plan is small).
+        assert!(dark((x, y - 8.0 * d.k)), "the top of the door tag's box");
         assert_eq!(d.pick((x, y), 2.0), Some(100011));
         assert_eq!(d.pick(d.view.px(P2(7500.0, 3000.0)), 2.0), Some(100012));
     }

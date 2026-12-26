@@ -4,16 +4,24 @@ Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the
 
 The Project Browser (`browser.rs`) builds its tree as `Node`s and draws it through its tab (`browser::Tab`) and its search
 (`browser::spans`, wildcards and all, a pure function with its tests): a new kind of entry is a `Node` in `browser_tree`.
-A model schedule is also a drag source (`browser::DragSchedule`): dragged from Schedules/Quantities onto the open sheet it is
-dropped at the pointer (`paper.rs`, `BimApp::drop_schedule`), which previews its own table's frame and runs `place` there, so the
-built-in schedule becomes the project's, a project schedule is placed as it is, the new viewport is selected and one undo step
-undoes it. While it moves over the paper its corners snap, within `SNAP` screen pixels, to the sheet border's, the title
-block's and the schedules already on the sheet's corners (`sheet::border_frame`, `sheet::title_frame`,
-`paper::schedule_target`, `paper::placed_schedule_frames`), and the frame is previewed and placed at the snapped middle; a
-small square marks the corner it took. A release off the paper changes nothing; with no sheet open the status says to open
-one. Panel schedules and reinforcement details are not drag sources.
+Its views, sheets and schedules come from the core's organization (`bimcraft_core::browser::organize`, the
+[organization](#the-project-browsers-organization) below): `row_leaf` turns each of the core's rows into a `Node`. A row is
+drawn by `browser::tree_row`, not egui's selectable label, which pads an unhovered row one stroke less than a hovered one and
+so moved its name as the pointer came over it; the row's icon goes in front of its name, muted while what it stands for is on
+no sheet and in the accent once it is (`browser::on_sheet`). A sheet has no icon but a `+` (`paint_plus`) that unfolds the
+views and schedules placed on it (`browser::placed`); a double click on one of those opens the view itself, not the sheet.
 
-It is a list too: a click picks the row and opens it, Ctrl adds or takes one, Shift takes the run from the last pick, and
+A view or a schedule is also a drag source (`browser::BrowserDrag`, its `place` a `DragPlace`): dragged onto the open sheet it is
+dropped at the pointer (`paper.rs`, `BimApp::drop_on_sheet`), which previews its frame and runs `place` there, so the
+built-in schedule becomes the project's, a project schedule or a view is placed as it is, the new viewport is selected and one
+undo step undoes it. A level's ceiling plan goes once it is a view of its own; panel schedules and reinforcement details are
+not drag sources. While a schedule moves over the paper its corners snap, within `SNAP` screen pixels, to the sheet
+border's, the title block's and the schedules already on the sheet's corners (`sheet::border_frame`, `sheet::title_frame`,
+`paper::place_target`, `paper::placed_schedule_frames`), and the frame is previewed and placed at the snapped middle; a
+small square marks the corner it took. A view goes where it is let go. A release off the paper changes nothing; with no sheet
+open the status says to open one.
+
+It is a list too: a click picks the row (a view, a sheet or a schedule opens on a double click), Ctrl adds or takes one, Shift takes the run from the last pick, and
 the picked rows (`BrowserSel`) stay picked while views open. With the browser the last clicked, Delete (Del, or Backspace on
 a Mac) takes the picked rows and never the view's selection behind them; anywhere else it deletes the view's selection as
 before. Elements go in one `delete`, types and families through `delete_type`, all in one `Session::transaction`, so Undo is
@@ -22,12 +30,59 @@ type says Delete Type, a family Delete Family, a link Delete); `{3D}`, the seven
 none. A right click outside the picked rows picks the one clicked first, as a list does; a click on empty space lets the
 picking go. A field or a dialog takes the key first, and a hidden palette keeps no focus.
 
+The browser rows are a keyboard list too: ArrowDown/ArrowUp and Home/End move the picked row over the rows the current
+tab, search and folded groups leave visible, without opening a view, and scroll the row into sight; Enter runs the picked
+row's action (a view, schedule or sheet opens, a type's action runs, a link or element is selected). `BimApp::browser_rows`
+keeps the pickable rows drawn last (`browser::VisibleRow`, in display order); `BimApp::browser_step`, `browser_edge` and
+`browser_open_selected` move and open them from `BimApp::keys`, before the shortcuts, while `browser_focus` is set. A search
+field, a rename editor, a dialog or a manual tool keeps Enter; with the tool in Modify and no field focused, Enter opens the
+row. A folder or a family is no row of the list: the arrows pass it, and with one clicked last Enter opens nothing. A view placed
+on an unfolded sheet has a row there and one among the views, so `BimApp::browser_cursor` keeps which of them the cursor is on.
+
+A family's row in the Project Browser (Families, and All) sits inside the group of its category (`Family::category`):
+every family of `Model::families` is listed under its category's group, and hosted door and window families
+(`Casement Window`, `Single Door`, …) share the `Doors` and `Windows` groups with those categories' system types;
+annotation families sit under `Generic Annotation`, title blocks under `Title Blocks`, and the other categories under
+their own names (`Furniture`, `Plumbing Fixtures`, `Generic Components`, …). The category groups are listed
+alphabetically and hold their families alphabetically, with no family at the top level. A family's row has **Edit Family**
+and **Save Family As…** first in its right-click menu, before Rename and Delete Family; system families and type rows have
+neither. Edit Family opens the family's document in the Family Editor (`edit_family`), bringing forward the one already
+open with its draft kept. Save Family As… writes the project's definition of the family (not an open draft) to a `.bimf`
+file picked in the system's save dialog: the snapshot is taken when the item is chosen, and the file is written locally
+when the dialog answers, so the project, its history, active tab and open drafts stay as they were
+([families](families.md)).
+
 A row that names something (a level, a view, a schedule, a sheet, a family or a type) also carries a `browser::Ren`, which
 survives the tree being built again each frame. F2 (or the row's Rename, with `F2` shown) opens a `TextEdit` in the row
 over its name, for the row last clicked, whose accent bar marks it even when several are picked. Enter saves it as one undo
 step, Esc cancels, and losing the focus saves what the command takes and cancels what it refuses, saying why in the row or
 the status line. With the browser the last clicked, F2 is handled before the shortcuts, so a tool's F2 binding (Floor Plan)
 does not take it; with no row to rename it falls through, and F2 opens the Floor Plan as its Keyboard Shortcut says.
+
+### The Project Browser's organization
+
+As Revit's Browser Organization and Archicad's View Map, the project (`Model::browser`, `bimcraft_core::browser`) organizes
+the browser's three trees, views, sheets and schedules, one of two ways, the same for all three (`browser::Mode`). By
+parameters (the default), each tree is grouped by the scheme in force for it: a library entry (`Model::browser_schemes`,
+`library::Kind::BrowserScheme`) of up to six levels, each a field and optionally its first n characters (a sheet number's
+discipline letter); none in force, views and schedules are grouped by type as the browser always was (a callout under the
+view it is of) and sheets are one list. By hand, each tree has folders (`browser::Folder`, a part with an id and a GUID, nested
+up to 16 deep) that hold rows as `browser::Item`s by GUID; a level's own plan is held by its level's GUID, `{3D}` and the
+standard schedules by name, and a row finds its folder by any of its names (`Row::aliases`), so a rename that makes a level's
+plan a view of its own keeps it in its folder. A row no folder holds is at the top of its tree, after the folders, which is
+where a new view lands; a view deleted leaves its folder (`Model::prune_browser`, after every command).
+
+Turned to folders (`browser_organization {mode: "folders"}`), the grouping in force becomes the folders (`browser::to_folders`,
+named in the project's language); turned back to parameters, the folders go and every tree is grouped by its default again.
+The commands are `browser_organization`, `browser_scheme`, `browser_folder` (make, rename, delete: what a deleted folder held
+goes up to its parent) and `browser_move` (rows and folders into a folder or to the top), all checked in
+`Organization::check`. In the window, every row's and group's right-click menu has Browser Organization… (`browser_org.rs`),
+which picks the mode (it warns that going back to parameters takes the folders away), the scheme in force for each tree, and
+edits schemes: New (grouped as the one in force to begin with), Delete, the name and the levels; OK runs it all as one undo
+step, the schemes first, so the grouping picked is the one that becomes folders. Organized by hand, a folder row has an open
+or closed folder for its toggle (`paint_folder`) and its own menu (New Folder, Rename, which is F2's, Delete Folder); the top
+of a tree has New Folder; rows and folders drag onto a folder or the top of their tree (`BimApp::drop_target`), a picked row
+taking the other picked rows along.
 `BimApp::browser_ren` is the row F2 renames and `browser_edit` the name being edited. The picks follow a rename, so Delete
 never acts on a name that is gone, and Delete on a renamed level plan still takes the level. The command is `rename`
 ([schedules](schedules.md), [families](families.md), [views and graphics](views-and-graphics.md)); a family's type and a
@@ -109,9 +164,8 @@ a zoom; the 3D view, sheets and schedules have none. The part the view shows is 
 drag begun on the outline takes the view with it, one begun beside it moves the view there first. `tests/minimap.rs` clicks and drags
 it in both profiles (`Minimap::screen` is where a model point is on it).
 
-View > Dark Mode opens a small theme menu: As the System, Light, Dark, or Dark UI, Light Canvas. The same choices are in
-Settings > User Interface. The last choice keeps plans, ceiling plans, sections, elevations and 3D views on a light background
-while the interface stays dark; sheets stay white paper in every mode. `Settings::light_canvas` is saved alongside `theme`
+View > Dark Mode and Settings > User Interface offer the same themes. **Dark UI, Light Canvas** keeps plans, ceiling plans,
+sections, elevations and 3D views on a light background while the interface stays dark. Sheets stay white in every mode. `Settings::light_canvas` is saved alongside `theme`
 in `settings.json`, defaults to false for older files, and is only read with the dark theme (`Settings::from_json` drops it from
 any other, so a hand-edited file never leaves the menu with no choice picked). `style::dark` chooses interface colours;
 `style::canvas_dark` controls canvas ink, fill and background conversion, and the section/3D image cache keys. Both software
@@ -401,7 +455,11 @@ A selected grid's ends are grips by the same code: a drag lengthens, shortens or
 A click is made where the button was, not where the hand has got to. egui reads a click's position, and what lay under it, from the
 pointer's last position in the frame, and counts two clicks in a frame as one, so a hand that moves on in the time between frames
 (fast drawing) would click elsewhere, or once: `BimApp::pace` (run by `raw_input_hook`, with `show` asking for the frame that takes
-the rest) cuts a window's events after each button press or release, and tests hand events over through `deliver`. egui also takes a
+the rest) cuts a window's events after a complete click — a press and its release with no movement past egui's click distance stay
+in one frame, so a slow frame doesn't time the click past egui's click limit — or after the first button event of a drag or a
+flick; tests hand events over through `deliver`. On slow frames `BimApp` stretches egui's `max_click_duration` to 2.5 frame
+intervals (at most 5 s, back to egui's default on a fast render) so a press and release that do land in different frames still
+count as a click. egui also takes a
 press and release more than six points apart for no click (a drag, if a frame falls between), which a hand clicking on the move
 makes, so for every tool but Modify that is a click where the button went down (`BimApp::clicked_at`, where the plan, sections and
 sheets take their clicks), and what lay under it is read there (`under_at`), not where the hand has got to. In Modify a drag is its
@@ -523,10 +581,13 @@ queued), and the pan's frames alternated between about 1050 ms and 50 to 90 ms, 
 `main` reads the adapter's type when the window comes up (`pacing::software`: type `Cpu`, or a known rasterizer's name), the log's
 `window up:` line names it (`(Dx12, Cpu, software rendering, …)`), and `BimApp::software_rendering` says so once on the status bar and on
 Settings > Performance. On a software adapter the surface is Fifo with one frame in flight (`pacing::surface_for`: Mailbox renders frames
-only to throw them away), and the pacer paces frames by their cost (`Pacer::every_for`): a running average of the time from one frame's
-start to the next (a gap of over 1.5 s is a pause, not a cost), and frames no closer than that over `BUDGET` (0.5), so a 400 ms frame is
-followed by 400 ms of rest, never more than a second. Input that comes meanwhile is gathered into the next frame, and `BimApp::pace`
-still cuts it after a click, so a click lands where it was made. Settings > Performance > Frame rate limit (Automatic, 60, 30, 15, 10;
+only to throw them away), and the pacer paces frames by their work (`Pacer::took`, `Pacer::every_for`): a running average of
+the frame's own pass and drawing, never the wait before it (so the wait can't feed back and grow the interval; a gap of over
+1.5 s is a pause, not a cost), and frames no closer than that over `BUDGET` (0.5), so a 400 ms frame is followed by 400 ms of
+rest, never more than a second. A frame that brings pointer or keyboard input skips the software adapter's budget wait (the
+monitor's interval and the user's Limit still hold), so a click is answered in one pass rather than after the rest. Input that
+comes meanwhile is gathered into the next frame, and `BimApp::pace` still cuts it after a click, so a click lands where it was
+made. Settings > Performance > Frame rate limit (Automatic, 60, 30, 15, 10;
 `frame_limit` in `settings.json`, `pacing::Limit`) caps the rate on any adapter; on Linux, where vsync paces a card, a limit makes the
 pacer wait too (`Pacer::active`). `BIMCRAFT_SOFTWARE=1` draws on a software adapter anyway (DirectX 12's WARP on Windows; on Linux
 lavapipe where Mesa has it), to reproduce a machine with no card, or for a user whose driver is broken; like `WGPU_BACKEND` it is never
@@ -585,6 +646,28 @@ state and its commands: the project's own types and a family's in `properties.rs
 pattern's … opens the Patterns tab. The dialogs are one width, and the table's body one height where the window has room, known from the first frame:
 a body that fitted its rows grew over a few frames, and a click meant for one row landed on the next. A refusal is said in the dialog.
 
+### Archicad profile
+
+Choose **File > Settings > User Interface > Archicad**. The project keeps its units, language and names.
+The menu bar opens BIMCraft's command panels. **Tools** includes the other disciplines, plugins and keyboard settings.
+The next row has file, editing and view commands. The Info Box below it follows the tool or selection.
+Use the type picker to change type and the button beside it to edit the type. The toolbox on the left has folding groups. **Marquee** starts a selection
+rectangle on the plan even over an element. **Pointer** restores picking and dragging.
+
+The Navigator includes the mini-map and the same Browser Organization, view icons and sheet placement as the other profiles.
+The default project map lists stories from top to bottom. Custom grouping and manual folders follow the project.
+Search filters the tree. Double-click a view to open it and use
+the tabs to switch or close views. The default 3D tab accompanies a single plan on first entry. The properties
+palette sits below the Navigator. Drag the divider to give it more room. The view controls sit below the drawing.
+Choose **Floating** or **Compact** in Settings. The profile uses the shared theme and accent colours.
+Pick a preset from the presets menu on the title bar. Use **Edit Tools** to choose toolbox and toolbar buttons.
+**Done** saves the changes in the active preset.
+The family editor keeps its own ribbon.
+
+The settings file stores this palette arrangement separately from the one shared by BIMCraft and Rev.
+**Reset Palette Layout** restores the current profile's panels. See [keyboard shortcuts](shortcuts.md) for the
+automatic switch and manual overrides. The profile changes the workspace only. File formats are unchanged.
+
 BIMCraft's tools and Find. BIMCraft has no ribbon: its tools are the Tools palette (`dock::Palette::Tools`, `BimApp::tool_column`), a
 palette like the others, so it docks on any side, floats and closes, and the settings file keeps where (one a file from before it never
 named docks first on the left). Down its left a rail of the ribbon's tabs (`TABS`, each with an icon); beside it, as rows under their panels'
@@ -595,15 +678,21 @@ layout (`Docking::default`) is the Tools palette on the left and Properties over
 Inspector and the Navigator (`Palette::label`); Rev resets to Revit's (`Docking::revit`). Find (`find.rs`, Ctrl+K in both profiles, and a
 button on BIMCraft's title bar) lists every action a shortcut can be given (`shortcuts::ACTIONS`, with its keys) and every view the browser
 opens (`BimApp::openable`), by every word typed (`find::matches`); Enter takes the first, a click the one clicked, Escape or a click beside it
-closes it. Keyboard shortcuts are the same in both profiles. The tests of what the tools do drive Rev's ribbon (`app` is Rev's, with Revit's
+closes it. BIMCraft and Rev share keyboard shortcuts. The tests of what the tools do drive Rev's ribbon (`app` is Rev's, with Revit's
 layout); BIMCraft's own chrome is tested through `bimcraft` (`tests/profile.rs`, `tests/look.rs`, `tests/smallest.rs`).
 
 The profiles differ in looks only: every feature one has, the other has too, the way its look shows it (Find is a wide button on
-BIMCraft's title bar and an icon among Rev's; the tools are the Tools palette or the ribbon). Scale, Edit Tools and presets (`presets.rs`)
-are window settings in `settings.json`, never in a project, and work the same on both. The project's scale (`presets::Scale`: Sketch,
-Studio, Team, Team the default so nobody loses a tool) leaves out panels and tools a project doesn't need yet (`Scale::hides`, by English
-name: below Team design options, links and inquiry, in Sketch also sheets, phasing and view templates); a chip on the title bar of both
-profiles switches it at any time and lists the presets with the one applied ticked, Edit Tools and Manage Presets. Edit Tools turns every
+BIMCraft's title bar and an icon among Rev's; the tools are the Tools palette or the ribbon). Disciplines, Edit Tools and presets (`presets.rs`)
+are window settings in `settings.json`, never in a project, and work the same on both. The discipline (`presets::Discipline`:
+Architecture, MEP, Structural, Landscape, Team; Team, with everything, the default so nobody loses a tool) says which tabs the window
+starts with: every one has Architecture, Insert, Annotate, View, Manage and the rest of what all use, and leaves out the other
+disciplines' (`DISCIPLINE_TABS`, by the tab's English name; a tab not listed there is everyone's, so a new discipline's tab adds its
+line). A chip on the title bar of every profile switches it at any time and lists the user's presets with the one applied ticked, Edit
+Tools and Manage Presets. What is left out is `tabs_hidden`, by `BimApp::tab_name`: Edit Tools puts a box beside every tab (on the ribbon
+and the Tools palette's rail; the Archicad workspace, whose tabs are menus and groups, lists them at the top of the toolbox), which takes
+the tab out or brings it back, the last one excepted. Picking a discipline starts from its own tabs again; a preset of the user's keeps
+theirs. A tab taken out while it is open gives way to the first that is shown (`leave_hidden_tab`), and Find still has its tools.
+Edit Tools turns every
 tool, a ribbon button or a
 palette row, into a box to tick (`edit_tool`): a click ticks or clears it and takes no tool, and what is cleared is `tools_hidden`, left
 out of the ribbon and the palette (Find still lists it). A panel's name is a box too: clearing it hides the whole panel, in either profile,
@@ -611,8 +700,7 @@ and keeps its tools in Edit Tools and Find; what is cleared is `panels_hidden`, 
 `tab:plugin:<name>/<panel>`). A right click on a panel's name — on the ribbon, on a folded panel's button, in Edit Tools or in the Tools
 palette — opens the panels menu (`ribbon::panel_menu`): the tab's panels, ticked while they are shown, then **Other Tabs** with every
 other tab's, a plugin's or a family document's. A tick hides or shows the panel at once, through the same `panels_hidden` and the same
-queue as Edit Tools' boxes; the menu stays open to change several, and closes when the panel it hangs from goes. A panel the project's
-scale leaves out is listed unticked and disabled, with a tooltip. The menu changes the window, not a preset: **Done**, **Update from
+queue as Edit Tools' boxes; the menu stays open to change several, and closes when the panel it hangs from goes. The menu changes the window, not a preset: **Done**, **Update from
 Current Layout** or **Save Preset** keeps it. Both the menu and the preset editor list the panels from `BimApp::panel_groups`. A palette's dock
 header (or a tab of a stack of palettes, and a floating palette's title) takes the same right click: its menu lists every palette the window
 knows (`Palette::known`), ticked while it is open, and a tick closes or opens it at once through `Docking::show`, as View > User Interface's
@@ -621,30 +709,39 @@ this menu, Settings, the app bar's Palettes menu, View > User Interface and the 
 the ribbon in Rev and the left column in BIMCraft, not a palette. `Palette::switchable` is that list. Tools has no close box either, and
 BIMCraft keeps it in the layout whatever a file or a preset said: a layout that closed it has it back on the next frame, as the ribbon is
 always there; **Reset Palette Layout** remains for the palettes that do close. A tab every panel of which is hidden says so, with a button that brings them all back. **Done** in Edit
-Tools keeps the palette layout, the panels and the tools in the preset the window wears (the one ticked in the Project scale chip); with
-no preset chosen it changes the window only and says so. The ribbon and the
-palette read both through `ribbon::tool_rules` and `ribbon::panel_rules`, set each frame; `ribbon::panel` leaves out a panel the scale or
+Tools keeps the palette layout, the panels and the tools in the preset the window wears (the one ticked in the presets menu); with
+no preset of the user's chosen it changes the window only and says so. The ribbon and the
+palette read both through `ribbon::tool_rules` and `ribbon::panel_rules`, set each frame; `ribbon::panel` leaves out a panel
 the user does, `big_button`, `small_button`, `stacked_button` and `list_row` a tool. A preset (`presets::Preset`) keeps, by name, where the
-palettes are and which are closed, the panels and tools shown, the profile, the scale and the layout; reading a preset's palettes keeps
+palettes are and which are closed, the tabs, panels and tools shown, the profile, the discipline and the layout; reading a preset's palettes keeps
 exactly the set it was saved with (`Policy::Preset`), so a palette added by a later version stays closed in an old preset, while the
-window's own layout (`Policy::Live`) still opens it. Applying a preset puts its profile first, then its layout, panels, tools and scale.
+window's own layout (`Policy::Live`) still opens it. Applying a preset puts its profile first, then its layout, tabs, panels, tools and discipline.
 Settings > User Interface > Presets saves the layout now under a name, uses, edits or deletes one, shows every tool and every panel again,
-and edits a preset's profile, palettes, panels and scale without touching the window until Use. A preset's **Reset to Standard View**
+and edits a preset's profile, palettes, tabs, panels and discipline without touching the window until Use. A preset's **Reset to Standard View**
 resets its content (the standard layout of its profile, no hidden panels or tools, Team, floating), keeping its name, its place and its
 profile; the window's own **Reset Palette Layout** is a separate action: the standard docking of its profile, every panel and every tool
-shown again, the project's scale untouched. A settings file's presets are read as hostile: unnamed, over-long
+shown again, the discipline's tabs untouched. A settings file's presets are read as hostile: unnamed, over-long
 or repeated ones are left out, 32 at most; a preset from before profiles were kept in them leaves the window's profile alone when applied.
 Rev's ribbon never draws the Tools palette, but the palette stays in the layout as the user's intent: switching profiles no longer
 rewrites the saved palettes or the presets.
 
-Themes, the same in both profiles. The window follows the system's light or dark until the user picks (Settings > User Interface >
-Theme, or View > Dark Mode); beside the profile's own light, dark and dark-with-a-light-canvas are three presets, dark ones (`style::Scheme`:
-Dracula, after the open theme of that name, Midnight and AMOLED), and an accent colour of the user's own over any of them. `style::palette`
+Both profiles start in BIMCraft blue and follow the system's light or dark mode. Settings > User Interface > Theme and
+View > Dark Mode offer Light, Dark and Dark UI with a Light Canvas. DTG Light and DTG Dark are optional palettes, alongside
+the dark presets Dracula, Midnight and AMOLED. All accept the user's colour overrides. Primary buttons use white semibold
+labels on a deeper BIMCraft blue. With a custom accent, the label switches between black and white for contrast.
+The Family Types preview, selected parameters and selected materials use the current palette. The drawing keeps its own
+grid and selection colours. `style::palette`
 works out the frame's colours from the profile, light or dark, the scheme and the accent, `style::follow` puts them in force each frame (and
 the widgets' look once they change) and `pal()` returns them, by value. An accent (`with_accent`) is the fills and strokes, a quarter of it
 over the card for what is picked, and its lettering stepped toward the text's colour until it holds 4.5:1 on every ground it is read on, so
 any accent stays legible; the contrast test runs every theme and an accent of every kind on each. The drawing keeps its own colours
 (`canvas_pal`). `settings.json` keeps the scheme and the accent beside the theme.
+
+The desktop dialogs share a title area, a scrollable body and an action row that stays in reach in a short window.
+[Family Types](../images/studio-family-types.png) shows a preview beside the parameter table.
+[Materials](../images/studio-materials.png) keeps the library, properties and preview together.
+[Settings](../images/studio-settings.png) groups preferences by page.
+[Type Properties](../images/studio-type-properties.png) groups the fields by purpose.
 
 Own colours over any theme, the same in both profiles. Beside the accent, Settings > User Interface > Theme takes a panel colour, a
 canvas colour and a text colour of the user's own (`style::Look::panel_colour`, `canvas_colour`, `text_colour`), each with a Reset
@@ -743,7 +840,7 @@ that stops following one has its own settings back as they were. The bar's Visib
 its own), lists <None> and the templates of the view's kind (`listed`), and a pick is one `graphics {template}`. Its Save as field makes one from
 the view as it is that controls only what it shows and its phase (`SET`: categories, filters, phase with its phase filter; `template {from,
 controls}`), and the view follows it, the two in one transaction and one undo step; a name a template has already is said and makes nothing, as
-`template` would change that one. The Sketch scale leaves the menu out with View Templates, and a long name is cut short on the bar. The bar
+`template` would change that one. A long name is cut short on the bar. The bar
 runs onto a second row where the view is narrower than it, never under the palettes beside the view: its rows run down, so `footer.rs` starts
 it as high as it was tall the frame before, and its foot stays on the view's.
 
@@ -914,8 +1011,16 @@ undo snapshot: the command's label and the elements it made and took away, by ca
 or Delete Door (else the label). A click runs `undo` or `redo` with `count`.
 
 Several projects and family documents can be open at once, in any order: `projects.rs` keeps each background project's session, view tabs, selection, undo history and autosave as an `OpenProject`, all sharing the window's one row of view tabs (`BimApp::tabs`, each tab remembering its owning project or family; a new, opened or sample project adds its tab rather than replacing the one in front, and family documents stay open across switches). A family's Load into Project asks which open project takes it when several are open. The row is always a single line: when tabs don't fit, a `•••` tab at the end lists the hidden tabs by name. Right-clicking a tab offers the Group Tabs checkbox: grouped, a project's tabs sit next to each other (reordered when grouping turns on) and new tabs open within their project's group; ungrouped, new tabs open last. In the floating layout each group is its own little card; in the compact layout groups are separated by a wider gap. Settings > User Interface > Tabs (`tabcolors.rs`) has the Enable colored tabs switch, the Group Tabs checkbox (also on a tab's right-click menu) and Tab Colors…, which opens the properties window of up to ten colours (Tab 1 Color, Tab 2 Color, …), each with its own switch; while on, the tabs of open projects and families are tinted in opening order with the colours turned on, and the choice is kept in `settings.json`. An untouched blank first project gives way to the first project opened or started, and closing a project's last tab closes the project (the last one goes back to the start page). Tabs. Ribbon and view tabs are pills (`tab_button_with`): the open one in the accent's soft tint, a contextual one solid green
-when open and tinted green when not. A view's × is part of its tab (`tab_button_with`'s `room`). The ribbon's tab row scrolls
-sideways with the wheel in a window too narrow for it.
+when open and tinted green when not. A view's × is part of its tab (`tab_button_with`'s `room`). The ribbon's tab row stays one
+line: when the tabs do not fit, chevrons at the row's edges scroll it by one tab (`‹`/`›`, from the left edge and before the
+fold button, inactive at the end they point to), a `•••` button before the fold button lists the tabs not wholly in view in row
+order, and the wheel over the row scrolls sideways (vertical wheel right/left, Shift+wheel and horizontal trackpads as they
+come, consumed so the view below stays put). The active tab is scrolled minimally into view on any choice, shortcut,
+contextual tab, plugin tab or resize, and a tab reached with Tab/Shift+Tab is brought into view and activated with Enter/Space.
+When every tab fits, there are no chevrons, no `•••`, no extra gap and no scroll offset; its position is ephemeral window state,
+never kept in settings or the project. A tab taken out by its box in Edit Tools (`tabs_hidden`) is none of the row's: the `•••`
+button, **More tabs**, lists only tabs scrolled out of view, and "hidden" is said only of a tab taken out. In Edit Tools the row
+has every tab with its box, part of the tab's width, and the chevrons reach them all.
 
 The look. `style.rs` holds the tokens: the palettes, light and dark, with a dark app bar; the
 card frame (`style::card`: 8 px corners, a hairline border and a soft shadow, standing `GAP` off the edges it's told to); IBM Plex Sans
@@ -973,8 +1078,9 @@ macOS keeps its own.
 
 The least a window can be is `window::MIN_SIZE`, 900 by 560 points (`main` gives it as the window's minimum), and nothing runs under, over or
 past anything else there (`tests/smallest.rs`, in the window's real geometry): the app bar's title sits between the quick access and the
-caption buttons, in the window's middle if it fits there and cut short with an ellipsis if not; the ribbon's tab row scrolls, and a tab just
-picked (a contextual tab comes last of all) is scrolled into view; the Options Bar wraps to a second line, and a view's navigation bar
+caption buttons, in the window's middle if it fits there and cut short with an ellipsis if not; the ribbon's tab row scrolls with
+its overflow chevrons, More tabs `•••` menu and wheel, the fold button stays in reach at its right, and a tab just picked (a
+contextual tab comes last of all) is scrolled minimally into view; the Options Bar wraps to a second line, and a view's navigation bar
 steps under it where a drop-down (which doesn't wrap) still reaches over it (`BimApp::nav_corner`); and a stack of palettes standing over another leaves it `dock::LAST_MIN`, so its last card never runs under the status bar,
 even when the window was brought down from a taller one. Nothing is fitted to a size below that: the window is asked not to go there.
 
@@ -1342,6 +1448,26 @@ command's `signs` parameter, because the printed drawing depends on them) win wh
 labels take the Length format's signs, else their own convention (`+3.600`, `±0.000` for a spot elevation, unsigned for a level
 label), and fields take their quantity's format. Rounding comes before the sign (`-0.0004` m at three places is `±0.000`).
 Changing them is one command, so Undo is one step.
+
+## The welcome
+
+A newcomer is met by six pages over the window (`welcome.rs`): what BIMCraft is, with links to the website, the wiki and its
+contribution page; the layout; the colours; the preset (a discipline); the shortcuts and the orbit key; and where to change all of
+it later. Next is the only button, the dots under the page go to any page, and the × closes it.
+
+- **When:** the desktop's `main` opens it when there is no settings file (`settings::first_run`), never for `--bench`. A damaged file,
+  or a folder that cannot be read, is not a newcomer's.
+- **Live:** a pick changes the window at once, through what Settings uses (`change_profile`, `pick_theme`, `pick_discipline`), and the
+  start page is put away until the end. Shortcuts follow the layout until the user picks a set.
+- **In the main window**, undimmed (`popup::Modal::over_the_window`), never a window of its own as other dialogs are on the desktop:
+  opened while the main window is still coming up, that one came out behind it on Linux.
+- **What it leaves:** nothing is saved while it is open (`keep_settings`). Get started keeps the choices; the × (or Escape) puts back
+  what the window had, the defaults. Either writes the settings file, changed or not, so it does not return. A window closed
+  half-way has answered nothing, and meets the welcome again.
+- **Its pictures** are drawn in code: the logo building itself (`house`, after `assets/app-icon/bimcraft.svg`), and the layouts and
+  themes in small (`window`, in `style::palette`'s colours). The animation ends, so an idle welcome asks for no frames.
+- **To look at it:** `BIMCRAFT_WELCOME_DUMP=<folder> cargo test -p bimcraft-ui-egui --lib welcome_screenshots`. To meet it again, move
+  `settings.json` away.
 
 ## Benchmarking the window
 

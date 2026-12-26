@@ -760,12 +760,15 @@ pub static ALL: &[Command] = &[
         "edit_shape",
         ui_msg!("Modify Sub Elements"),
         &[],
-        "{id, points?: [{at: [x,y], z, id?}, …], lines?: [{a: [x,y], b: [x,y], id?}, …], absolute?} gives a floor's top, or a \
+        "{id, points?: [{at: [x,y], z, id?}, …], lines?: [{a: [x,y], b: [x,y], id?}, …], change?: [{from: [x,y], at?: [x,y], \
+         z?, remove?}, …], absolute?} gives a floor's top, or a \
          flat roof's by footprint (its underside following), its shape anew, all at once: points `z` mm above (negative, below) where its top would be without them (with `absolute`, \
          at that elevation), and split lines it folds along, between which it's flat triangles, merged where neighbours lie \
          in one plane: falls to drains, ridges, valleys. Its outline's and openings' corners stay at 0 unless a point is \
          there; a line's end that is no point and no corner becomes a point at the height the top has there. Sent back with \
-         its `id`, a point or a line keeps it. A shaped floor has no slope arrow, a shaped roof no `slope`. Without `points` or `lines`, gives the \
+         its `id`, a point or a line keeps it. A shaped floor has no slope arrow, a shaped roof no `slope`. `change` instead alters only the points it names by where \
+         they are (`from`), a toposolid's too: moved to `at` with the split lines that end there, set to `z`, or with `remove` taken off \
+         with those lines; the rest stays, so one point of a survey's thousands is quick to move. Without any of them, gives the \
          shape: its points and lines with their ids, its corners at their heights, how many planes (`faces`) and its top's \
          lowest and highest (`top`, mm above zero)",
         edit_shape,
@@ -1009,10 +1012,17 @@ pub static ALL: &[Command] = &[
         "property_line",
         ui_msg!("Property Line"),
         &[],
-        "{points: [[x,y],…] | sketch: lines as a floor's, name?, level?} a named closed property boundary (mm), on the lowest \
+        "{points: [[x,y],…] | sketch: lines as a floor's, name?, level?, label?, setbacks?, edge_roles?, max_height?, height_base?, \
+         max_coverage_pct?, max_far?} a named closed property boundary (mm), on the lowest \
          level unless given; a sketch is solved into one ring, as Massing > Property Line draws it. \
          A repeated closing point is accepted. The outline must be simple, without crossings, spikes or repeated corners. \
-         Plans draw a dash-dot boundary with its name and area. `elements` gives area_m2, perimeter_m and segments \
+         Plans draw a dash-dot boundary with its name and area (`label: false` leaves the text out of every plan; `graphics \
+         {hide: [propertylabel]}` out of one). What may be built on it: `setbacks` {front?, side?, rear?, per_edge?: [mm | null, …]} \
+         mm from its edges, `edge_roles` [front|side|rear, …] what each edge faces (edge 1 runs from the first corner to the \
+         second; a side unless given), `max_height` mm over `height_base` (an elevation; its level's unless given), \
+         `max_coverage_pct` and `max_far`; what is left out is the architectural code's `zoning`, if it has any. All of these \
+         change with `modify` too, null for none; a boundary given other corners there loses its `edge_roles` and `per_edge` \
+         unless they come with it. `graphics {buildable: true}` shows what they leave to build on, `site_check` checks it. `elements` gives area_m2, perimeter_m and segments \
          (length in mm, bearing in survey quadrants, azimuth clockwise from north: the map's, turned by the georeference's \
          `rotation`; without one, the project's +y). Schedules list name, area and perimeter. \
          IFC writes closed curves in the site's FootPrint. Returns id, name, area_m2",
@@ -1126,6 +1136,42 @@ pub static ALL: &[Command] = &[
         crate::site::analysis::terrain_analysis,
     ),
     other(
+        "flat_contours",
+        ui_msg!("Flat Contours"),
+        "{import: id, interval, lines?: [{line: [[x, y],…], start, falls?},…], layers?: [name,…], major_layers?: [name,…], \
+         major_every?, gap?, zero?} the heights of the contours of placed drawing `import` (a cadimport) that is flat: every \
+         line drawn at 0, as many surveys come. Each of `lines` is drawn across contours, in the project's coordinates: the \
+         first it crosses is at `start` (mm, the survey's height), and each after it `interval` mm higher, or lower with \
+         `falls: true`. Where it crosses one contour twice running, or comes to one it or another line knows, it went over a \
+         top or through a bottom, and goes on the other way; where a slope turns between two different contours of one height \
+         (a pass, a valley), end the line there and draw another. `layers` hold the contours (every layer unless given) and \
+         `major_layers` the main ones, every `major_every`th (5): they are checked to stand at whole multiples. Pieces of a \
+         layer that touch, or face each other across up to `gap` mm (5000: a height written in the line), are one contour. \
+         Changes nothing. Returns contours, major, set, unset, unset_at: [[x, y],…], heights: [{z, contours, major}], shift \
+         (what every start seems to be off by, by the main contours, or null), issue_count and issues: [{at, message}]. Then \
+         `toposolid_import {import, layers, flat: {interval, lines, …}}` makes the ground, the survey's height `zero` (mm, 0) \
+         at the project's zero",
+        crate::site::flat::flat_contours,
+    ),
+    other(
+        "site_check",
+        ui_msg!("Site Check"),
+        "{property_line?: id, ignore?: [id | category, …]} what is built on each property line (or on one) against what may be: \
+         its setbacks, height, coverage and floor area ratio, its own or the architectural code's `zoning`. Every wall, floor, \
+         roof, column, stair, component and mass is read as the 3D view has it, but for the ground, plants, reinforcement, \
+         linked models, what is demolished, masses read from OpenStreetMap, and what `ignore` names (fences, say). Each is \
+         checked against the property most of it stands on, or the nearest. Returns ok and `properties`, each {id, name, \
+         site_area_m2, buildable: [{outer, holes, area_m2}], buildable_m2, buildable_m3 (up to the height limit, null without \
+         one), footprint_m2 (walls, floors and columns that rise over the base, as one shape; eaves don't count), \
+         coverage_pct, gross_floor_area_m2 (each storey's floors and walls to their outer faces, a level with no walls left \
+         out, basements not counted), storeys: [{level, name, area_m2, counted}], far, height (mm over the base), elements, \
+         ground (its mean elevation along the boundary, null with none), limits (those in force), issue_count, issues: [{kind, \
+         ids, message, by?, at?, edge?}]}; `kind` is over_setback, outside_property, over_height, over_coverage, over_far or \
+         setback_under_code, and underground_over_setback or underground_outside_property for what lies under the base. \
+         A rule of thumb for design, not a permit: codes differ on what counts",
+        crate::site::limits::site_check,
+    ),
+    other(
         "ground_at",
         ui_msg!("Ground Height"),
         "{at: [x, y] | points: [[x, y],…], id?} the ground at a point, or at each of several: the top of the toposolid, \
@@ -1146,7 +1192,7 @@ pub static ALL: &[Command] = &[
          types link, kept as they were then so the project reads the same on any build. With nothing, lists them and the \
          library (its version, its plants by habit, its sources' licences); with `name` alone, that database's plants. A \
          plant is {botanical, habit (tree_round|tree_oval|tree_conical|tree_columnar|tree_weeping|tree_spreading|palm|shrub|\
-         shrub_dwarf|climber|perennial|grass|fern|groundcover|succulent|bulb|annual|aquatic|vegetable|herb), mature_height: \
+         shrub_dwarf|climber|perennial|grass|fern|groundcover|succulent|bulb|annual|aquatic|vegetable|herb), mature_height?: \
          [from, to] (mm), synonyms?, family?, common?: {language: name}, leaf?: evergreen|semi_evergreen|deciduous, \
          mature_spread?, years_to_mature?, growth_rate?: slow|moderate|fast, water_need?: very_low|low|moderate|high|aquatic, \
          water_mm_week?, min_temp_c?, hardiness_zone?, light?: [full_sun|part_shade|shade], soil?, ph?: [from, to], \
@@ -1187,11 +1233,13 @@ pub static ALL: &[Command] = &[
         "planting_area",
         ui_msg!("Planting Area"),
         &[],
-        "{boundary | sketch, mix | plant, density | spacing, seed?, host?, level?, offset?, name?} or {id, …, bake?} a planting area: \
-         `boundary` [[x, y], …] (or `sketch`, lines as a floor's, of one loop) planted with `mix` [{family, type?, share?}, …], planting families' types (`plant` makes a \
+        "{boundary | sketch, mix | plant, density | spacing, age?, planted_height?, seed?, host?, level?, offset?, name?} or {id, …, bake?} a planting area: \
+         `boundary` [[x, y], …] (or `sketch`, lines as a floor's, of one loop) planted with `mix` [{family, type?, share?, age?, planted_height?}, …], planting families' types (`plant` makes a \
          plant's) with the share of the plants each has, %, 100 together (shares left out split what the others leave; \
          `plant`, a family's name or {family, type?}, is a mix of one), at `density` plants a m² (0.01 to 100) or \
-         `spacing` mm between them. Its plants are not elements: where each stands is worked out from `seed` (1), the same \
+         `spacing` mm between them. `age` (years) or `planted_height` (mm, which wins) draws a plant as it stands then, not full \
+         grown: said in the mix, of that plant (one type may be there at several ages); said of the area, of every plant whose \
+         mix says neither, and with `id` and no mix of all of them, null for full grown. Its plants are not elements: where each stands is worked out from `seed` (1), the same \
          each time, no two nearer than 0.7 of the spacing, as many of each plant as its share gives to within one; plans \
          draw each one's symbol (the simple one over 400 plants), 3D views each one's shape (one mass as tall as the plants \
          over 2000), and a planting schedule counts them by plant. On `host`, a toposolid, they stand on its top and the \
@@ -1391,13 +1439,19 @@ pub static ALL: &[Command] = &[
         ui_msg!("Hedge"),
         &[],
         "{line: [[x,y],…], plant: family | {family, type?}, spacing? | density?, rows?, stagger?, rotate?: \
-         none|random|along, seed?, host?, level?, offset?, ground?} components in rows along a line: a hedge, a road's \
-         trees, lamps down a path. One every `spacing` mm, or `density` of them a metre, from the line's start to its \
+         none|random|along, age?, planted_height?, seed?, host?, ground?, level?, offset?, name?, bake?, places?} or {id, …} a hedge: a line \
+         planted in rows, one element. A plant every `spacing` mm, or `density` of them a metre, from the line's start to its \
          end; `rows` 1 to 3, a spacing apart with the middle of them on the line, every other one half a place on with \
-         `stagger`. `rotate` along turns each the way the line runs there, random each its own way (`seed`, 1). Each \
-         stands on the ground under it (`host`'s only, when given) plus `offset` mm, as `scatter`'s do. Up to 2000 a \
-         call, in one model group named Hedge – <plant>; one Undo step. Returns ids, count, by, group and group_name",
-        crate::site::scatter::hedge,
+         `stagger`. `rotate` along turns each the way the line runs there, random each its own way (`seed`, 1). `age` (years) or \
+         `planted_height` (mm) draws them as they stand then; 0 or null, full grown. Its plants are not elements: they are worked \
+         out from these, drawn in plans and 3D views, counted by a planting schedule, and up to 2000. They stand on `host`, a \
+         toposolid, by default the one its line is over (`ground: false`, none), else on `level`; `offset` mm over either. With `id` \
+         it changes that hedge, any of the above (`modify` does too, `line`, `family`, `type`, `spacing`, `rows` and the rest its \
+         fields): `host: null` takes it off its ground, `ground: true` puts it on the one under it. `bake: true` makes its plants \
+         components, each to be edited by itself, in one model group, and removes the hedge. Returns the hedge: {id, length, \
+         count, …}, with `places` where each stands. What is no plant (`plant` a family of another category: a road's lamps) is \
+         placed as single components in one model group named Hedge – <family>: ids, count, by, group and group_name",
+        crate::site::hedge::hedge,
     ),
     edit(
         "number",
@@ -1472,19 +1526,25 @@ pub static ALL: &[Command] = &[
         "curb",
         ui_msg!("Curb"),
         &[],
-        "{points: [[x,y],…], closed?, type?, level?, offset?, end_offset?, justify?} curbs (kerbs) drawn as a beam is: one \
-         for each segment, of a curb `type` (the project's first when not given), `offset` the height of its top over \
-         `level` (`end_offset`, of its far end, for one that slopes). Or {host, edges?: [i,…], type?} curbs along the edges \
-         of `host`'s outline, a floor's, a hardscape's or a toposolid's (a sub-division's too): edge i runs from corner i \
-         to the next, counted from 0; without `edges`, every edge that has none yet. Each stands outside the edge, against \
-         it, its top the host's top there raised by its type's Vertical Offset (`lift`), in as many pieces as the host's \
-         top has slopes along the edge, mitred where two meet at a corner. They are elements of their own, of the `curb` \
-         category (Visibility/Graphics, Object Styles, schedules), and stay where they were placed when the host changes. \
-         {host, edges?, remove: true} deletes the curbs that lie along those edges (every edge's without `edges`). A curb \
+        "{points: [[x,y],…], closed?, type?, level?, offset?, end_offset?, justify?} a curb (kerb) along the points: one \
+         element, mitred where it bends, of a curb `type` (the project's first when not given), `offset` the height of its \
+         top over `level` (`end_offset`, of its far end, for one of 2 points that slopes). Points that start where a curb of \
+         the type ends, drawn free at that height, make that one longer (its id is returned), and closed when they come back \
+         to its start. Or {host, edges?: [i,…], type?} curbs along the edges \
+         of `host`, a floor, a hardscape or a toposolid (a sub-division too): edge i runs from corner i of its outline \
+         to the next, counted from 0, and those of each hole in it (its `openings`) are counted on from there; without `edges`, \
+         every edge that has none yet. Each stands off the host (outside its outline, inside its hole) and against the edge, \
+         its top the host's top there raised by its type's Vertical Offset (`lift`). Edges beside each other with the same \
+         type have one curb, its section swept along them all and mitred at each corner; an edge put beside a curb makes that \
+         one longer. They are elements of their own, of the `curb` category (Visibility/Graphics, Object Styles, schedules), \
+         and follow their host: its edges, its top and its deletion, after which they stay as curbs drawn free. One moved by \
+         itself is off its host from then on; `flip` mirrors its section where it stands. \
+         {host, edges?, remove: true} takes the curbs off those edges (every edge's without `edges`), which leaves what is \
+         along the others. A curb \
          type (`type {category: curb, name, width, depth, material?, shape?: square|splayed|half_battered|bullnose, web?, \
          flange?, radius?, lift?}`) is its section: `width` across by `depth` deep; a splayed or half battered one's top \
          corner on the paving's side is cut `web` across and `flange` down, a bullnose's rounded by `radius`; changing \
-         `lift` moves the curbs of the type by as much. Returns ids (made), and with `host`: host, edges and removed",
+         `lift` moves the curbs of the type by as much. Returns ids (made or changed), and with `host`: host, edges and removed (the curbs deleted)",
         crate::site::curb::curb,
     ),
     edit(
@@ -1528,14 +1588,16 @@ pub static ALL: &[Command] = &[
         ui_msg!("Create from Import"),
         &[],
         "{file? | text?, order?: xyz|yxz|pnezd|penzd, units?: mm|cm|m|in|ft, position?: center|origin|shared, at?: [x, y], acquire?, \
-         import?, layers?: [name,…], boundary?: [[x,y],…], simplify?, ignore_loops_under?, outliers?: {k?, sigma?}, type?, level?, \
-         name?} Revit's Toposolid > \
+         import?, layers?: [name,…], flat?: {interval, lines, major_layers?, major_every?, gap?, zero?}, boundary?: [[x,y],…], \
+         simplify?, ignore_loops_under?, outliers?: {k?, sigma?}, type?, level?, name?} Revit's Toposolid > \
          Create from Import: a toposolid from a survey. \
          From a points file (`file`, a path, or its `text`): a point a line, its numbers apart by commas, semicolons, tabs or \
          spaces, in `order` (x, y, z: `xyz`; a surveyor's point number, northing, easting, elevation and description: `pnezd`), \
          in `units` (m by default); lines that aren't a point (a header, a comment) are left out. Or from placed drawing \
          `import` (a cadimport whose drawing has elevations: `elements` says which layers have them), its points, contours and \
-         breaklines, of `layers` only when given: where the drawing is placed. A points file's `position`: center (the default: \
+         breaklines, of `layers` only when given: where the drawing is placed. A drawing whose contours are all flat at 0 takes \
+         `flat`, their heights as `flat_contours` works them out (try it there first); a contour no line reaches is left out, \
+         and the reply's `flat` says what `flat_contours` would. A points file's `position`: center (the default: \
          its middle on `at`, the origin unless given, and its lowest point on `level`, its shape kept), origin (its coordinates \
          the project's, moved by `at`) or shared (its coordinates the site's, a survey's: it goes where the active location puts \
          them, turned to match, whichever `level` hosts it; `acquire: true` first sets the location from it, so its middle lands \
@@ -1565,10 +1627,12 @@ pub static ALL: &[Command] = &[
          stay, so a cut is taken away exactly. A cutter deleted is forgotten. With `slope` (percent, 1 to 1000: 50 is 1 up \
          for 2 along) it is a sloped excavation instead, an edit of the ground and no cut kept: the toposolid's top is \
          reshaped with points and split lines, level with each element's underside under it and from its outline out a \
-         side at that slope until it meets the ground as it lay (or the ground's edge); only where the ground is higher, \
+         side at that slope until it meets the ground as it lay (or the ground's edge), one flat side for each edge, two \
+         meeting in a straight line from the corner; only where the ground is higher, \
          unless `fill` brings it up under them too. `undo` takes it back, `remove` does not. Refused: a sub-division \
          (excavate its toposolid), a toposolid by itself or by its own sub-division, `open` with `slope`, a sloped \
-         excavation by an element partly off the toposolid, and a side that would run past 200 m. Returns id, \
+         excavation by an element partly off the toposolid or with an underside steeper than `slope`, and a side that \
+         would run past 200 m. Returns id, \
          excavated_by, dug_open, filled_under, excavation_m3 (what the cutters take out), fill_m3 and volume_m3; sloped: \
          id, sloped, slope, fill, by, points (added), moved (the ground's own points re-set), lowered and raised (places \
          round the outlines where the ground was cut, filled), faces and top",
@@ -1604,6 +1668,49 @@ pub static ALL: &[Command] = &[
          points. It is not edited: `toposolid_from_toposurface` makes ground to work with. The importers make one this \
          way (`landxml_import`). Returns id, name, points, triangles, breaklines, area_m2, top [lowest, highest] and source",
         crate::site::toposurface::toposurface,
+    ),
+    edit(
+        "toposurface_from_cloud",
+        ui_msg!("Toposurface from Point Cloud"),
+        &[],
+        "{cloud, classes?: [2], spacing?: 1000, boundary?: [[x,y],…], method?: lowest | median, name?} a toposurface of a \
+         placed point cloud's ground, where the cloud stands: `cloud` is its id, or its scan's name. `classes` are the \
+         LAS classes to read, 2 (Ground) unless given: 0 never classified, 1 unassigned, 2 ground, 3 to 5 low, medium and \
+         high vegetation, 6 building, 7 noise, 9 water, 11 road surface; null reads every point. Refused where the \
+         scan has no classification and `classes` isn't null. One point is kept in each square of `spacing` mm: the \
+         `lowest` in it (the default), or its `median` in height, which a stray low point doesn't pull down. `boundary` reads \
+         only the points inside it. Up to 160,000 points are kept: past that a wider `spacing` that would do is told. A big \
+         scan's index is read whole when it is at hand. The surface is kept as it is; `toposolid_from_toposurface` makes ground to edit from \
+         it. Returns id, name, points, triangles, area_m2, top, read (the points read), used (of the classes and inside \
+         the boundary), classes [{class, name, points}] in what was read, and `of`, the scan's points, where only part was at hand",
+        crate::site::scanned::toposurface_from_cloud,
+    ),
+    edit(
+        "toposurface_from_heights",
+        ui_msg!("Toposurface from Heights"),
+        &[],
+        "{grid: {origin_lonlat: [lon, lat], step: [degrees east, degrees north], rows, cols, heights: [m | null, …]}, zero?: site \
+         | ground, name?, source?, attribution?} a toposurface of heights on a grid of longitude and latitude, where the \
+         site's place on Earth puts them (`location` with `crs`, `latitude` and `longitude`): `heights` in metres above \
+         the sea, row after row from the south, each from the west, `origin_lonlat` the south-west one; null leaves a hole. \
+         Up to 160,000. `zero` says which height is the project's zero: site, the site's own height (the default where it \
+         has one), or ground, the ground's at the project's origin (the default where the site's height is 0). \
+         `attribution` is a credit the data is owed, kept in the project's information (Data Attribution). Returns id, \
+         name, points, triangles, area_m2, top, zero and zero_height_m, the height above the sea that is the project's zero",
+        crate::site::heights::toposurface_from_heights,
+    ),
+    edit(
+        "fetch_elevation",
+        ui_msg!("Terrain from Elevation Data"),
+        &[],
+        "{bbox? | radius?, spacing?: 20000, zero?: site | ground, name?} fetches the ground's heights of an area from open elevation \
+         data (Terrain Tiles on AWS) and makes a toposurface of them, as `toposurface_from_heights` does: `bbox` [south, west, north, east] \
+         degrees, or `radius` metres each way round the project's origin (1000 by default); at most 25 km², a height every \
+         `spacing` mm. It is for context, not for a survey: most of the world's data has a height about every 30 m, some \
+         countries' every 10 m or finer, and trees and roofs may be in it. The project's site must have a map system and a place. \
+         Needs a build with network access (the desktop app has it). The reply is `toposurface_from_heights`', with \
+         `fetched` {bbox, area_km2, zoom, tiles, cached} and the credits the data asks for",
+        crate::site::heights::fetch_elevation,
     ),
     edit_files(
         "landxml_import",
@@ -1903,6 +2010,52 @@ pub static ALL: &[Command] = &[
          exported together, in the order given. `views` gives the whole list (a new set needs it, empty or not), `add` and \
          `remove` change it. A view deleted leaves every set. Without `name`, lists the sets, each its views' ids and titles",
         print_set,
+    ),
+    edit(
+        "browser_organization",
+        ui_msg!("Browser Organization"),
+        &[],
+        "{mode?: \"parameters\" | \"folders\", views?: scheme name or null, sheets?: ..., schedules?: ...} how the Project \
+         Browser organizes its three trees, as Revit's Browser Organization and Archicad's View Map. `parameters` groups each \
+         tree by the scheme in force for it (`browser_scheme`; null, the default: views and schedules by type, sheets one \
+         list); `folders` is by hand (`browser_folder`, `browser_move`), the same for all three. Turned to folders, the grouping \
+         in force becomes the folders; turned back to parameters, the folders go and every tree is grouped by its default again \
+         (the reply says `reset`). A row no folder holds is at the top of its tree, where a new view lands. Without parameters, \
+         the organization: the mode, each tree's scheme and folders (each {id, guid, name, folders, items}), and the schemes",
+        crate::browser::run::browser_organization,
+    ),
+    edit(
+        "browser_scheme",
+        ui_msg!("Browser Organization Scheme"),
+        &[],
+        "{name?, tree?: \"views\" | \"sheets\" | \"schedules\", by?: [field or {by: field, chars?: n}, …], rename?, delete?: true} \
+         a named way to group one tree of the Project Browser, outermost first, up to six levels; `chars` groups by a value's \
+         first n characters (a sheet number's discipline letter). Views group by type, level, scale, detail, template, phase, \
+         sheet or name; sheets by number, name, size, title_block or {field: \"a title block field\"}; schedules by type, \
+         category, sheet or name. A new scheme needs `tree`; `browser_organization {views: name}` puts it in force. Deleted, a \
+         tree it organized is grouped by its default. Without `name`, lists the schemes",
+        crate::browser::run::browser_scheme,
+    ),
+    edit(
+        "browser_folder",
+        ui_msg!("Browser Folder"),
+        &[],
+        "{tree?, name?, in?: folder, folder?: id, GUID or path (\"Plans/Level 1\", with `tree`), rename?, delete?: true} a folder \
+         of the Project Browser organized by hand (`browser_organization {mode: \"folders\"}` first): `name` makes one at the top \
+         of `tree` or `in` another; `folder` with `rename` renames it, with `delete` takes it away, what it held going up to the \
+         folder it was in (a folder of the same name there joins it). Folder names have no `/` and are unique side by side. \
+         Without parameters, the organization",
+        crate::browser::run::browser_folder,
+    ),
+    edit(
+        "browser_move",
+        ui_msg!("Move to Folder"),
+        &[],
+        "{views?: [id, GUID, {ceiling: level or plan view}, \"{3D}\", a schedule every project has by name or category, a view's \
+         name or a sheet's number, …], folders?: [folder, …], to: folder or null, tree?} puts rows and folders of the Project \
+         Browser into folder `to`, or with null at the top of their tree, out of whichever folder held them; a folder takes what \
+         is in it along, and never goes into itself. Each stays in its own tree: views, sheets or schedules",
+        crate::browser::run::browser_move,
     ),
     edit(
         "starting_view",
@@ -3557,12 +3710,13 @@ pub static ALL: &[Command] = &[
         "flip",
         ui_msg!("Flip"),
         &[],
-        "{ids: [wall | stair | door | window, …], hand?, facing?, cycle?} turns walls round about their location lines, as Revit's \
+        "{ids: [wall | stair | door | window | curb, …], hand?, facing?, cycle?} turns walls round about their location lines, as Revit's \
          flip arrows do: their exterior sides go to the other side, their doors and windows stay where they are. A stair climbs the \
          other way: from where its top was, down the same runs, landings and winders, to where its foot was. A door or a window in \
          `ids` turns over as `hand` (the hinge) or `facing` (the side it opens to or faces) says, or by `cycle`: `hand` steps a \
          door's four Opens positions, `facing` turns its face, `auto` turns each opening by what it can flip (a swing door's hand, a \
-         window's face); a sliding or fixed door flips nothing. One call is one Undo step. Returns {flipped: [id,…], states: {id: \
+         window's face); a sliding or fixed door flips nothing. A curb stays where it is, its section \
+         mirrored: its splay, batter or rounded corner is on its other side. One call is one Undo step. Returns {flipped: [id,…], states: {id: \
          {hand, facing}}}",
         flip,
     ),
@@ -5004,7 +5158,12 @@ pub static ALL: &[Command] = &[
          the bands in force, and `legend {view, at, kind: surface_analysis}` lists them), flow?: {arrows?, valleys?, sinks?, spacing?} | null (where stormwater runs, \
          drawn in a plan as `flow` works it out: an arrow down the slope at each point of a grid `spacing` mm apart, 10 mm on the view's paper \
          without one; the valleys, a heavier line; the sinks, a circle with a cross and the area of the water that stands there; in the \
-         subcategories Flow Arrows, Valleys and Sinks of toposolids, which a view may hide or restyle), reset?: true} what a view hides and how it draws the rest, as Revit's Visibility/Graphics does; with \
+         subcategories Flow Arrows, Valleys and Sinks of toposolids, which a view may hide or restyle), season?: 1..12 | null (the month \
+         the view's plants are drawn in: each that blooms then has its canopy in its flowers' colour, in 3D and as a pale round \
+         in a plan), buildable?: true|false (what may be built on each property line: a dashed line in a plan, and in 3D a \
+         see-through volume up to its height limit; the subcategory `propertybuildable`), plants?: none | simple | low_poly | null (how a 3D view draws its plants, planting areas and hedges: not at all, as the plant \
+         family's simple shapes, or as low-poly ones of flat facets, which only Hidden Line outlines; a plan, a section and IFC keep the simple \
+         ones), reset?: true} what a view hides and how it draws the rest, as Revit's Visibility/Graphics does; with \
          none of those, the view's settings as they are. A category hidden (walls, floors, rooms, grids, dimensions, levels…, \
          in any case, singular or plural) leaves all its elements out of that view, and `hide_elements` the elements given. \
          `hide_groups` and `show_groups` take group instance ids and expand each group into its participants, setting or \
@@ -6654,6 +6813,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             }
         }
         Element::PlantingArea(a) => crate::site::planting::told(m, a, &mut extra),
+        Element::Hedge(h) => crate::site::hedge::told(m, h, &mut extra),
         Element::PropertyLine(pl) => {
             extra.insert("area_m2".into(), json!(m2(geom::area(&pl.points).abs())));
             extra.insert("perimeter_m".into(), json!((geom::perimeter(&pl.points) / 10.0).round() / 100.0));
@@ -6857,6 +7017,20 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                     // shortcut: a beam of no material is weighed as steel too, until materials carry a density.
                     let steel = t.material.is_empty() || t.material == m.language.word("Metal");
                     steel_take_off(&mut extra, pr, (t.width, t.depth), g.length(), steel);
+                }
+            }
+            if let Element::Curb(r) = e {
+                // The points its line runs through, each with its height over its level; and what it stands along.
+                extra.insert("points".into(), json!(crate::site::curb::points(r).iter().map(|p| p.map(hundredth)).collect::<Vec<_>>()));
+                extra.insert("host".into(), json!(r.curb.as_ref().and_then(|l| l.host).and_then(|g| m.elements.id(g))));
+                if let (Some(t), Some(b)) = (m.run_type(e), crate::site::curb::Swept::of(m, e)) {
+                    extra.insert("width".into(), json!(t.width));
+                    extra.insert("depth".into(), json!(t.depth));
+                    extra.insert("round".into(), json!(false));
+                    extra.insert("length".into(), json!(hundredth(b.length())));
+                    if let Some(pr) = &t.profile {
+                        steel_take_off(&mut extra, pr, (t.width, t.depth), b.length(), false);
+                    }
                 }
             }
         }
@@ -9381,8 +9555,19 @@ fn merged_override(c: &str, what: &str, from: Option<&Override>, patch: &Value) 
 /// categories' and its filters' alone.
 fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: bool, view: Option<Id>) -> Result<(), String> {
     let given = |k: &str| !absent(p.get(k));
-    let views_own =
-        ["hide_elements", "show_elements", "hide_groups", "show_groups", "elements", "layers", "orientation", "surface_analysis", "flow"];
+    let views_own = [
+        "hide_elements",
+        "show_elements",
+        "hide_groups",
+        "show_groups",
+        "elements",
+        "layers",
+        "orientation",
+        "surface_analysis",
+        "flow",
+        "season",
+        "plants",
+    ];
     if of_template && let Some(k) = views_own.iter().find(|k| given(k)).or(p.get("template").map(|_| &"template")) {
         return Err(bad(c, format!("`{k}` is a view's own; a template holds categories, filters, a phase and design options")));
     }
@@ -9394,7 +9579,7 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
     };
     let controlled = template_then.as_ref().and_then(|n| m.view_templates.get(n));
     let follows = |group: Group| controlled.filter(|t| t.controls.contains(&group)).map(|_| template_then.clone().unwrap_or_default());
-    let touches_categories = ["hide", "show", "categories"].iter().any(|k| given(k));
+    let touches_categories = ["hide", "show", "categories", "buildable"].iter().any(|k| given(k));
     let touches_filters = given("filters");
     let touches_phase = p.get("phase").is_some() || p.get("phase_filter").is_some();
     let touches_options = given("options");
@@ -9428,6 +9613,24 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
             shown.check().map_err(|e| bad(c, e))?;
             g.flow = shown.any().then_some(shown);
         }
+    }
+    // The month its plants are drawn in, or null for none.
+    match p.get("season") {
+        None => {}
+        Some(Value::Null) => g.season = None,
+        Some(v) => match v.as_u64().and_then(|n| u8::try_from(n).ok()).filter(|n| (1..=12).contains(n)) {
+            Some(n) => g.season = Some(n),
+            None => return Err(bad(c, format!("`season` is a month, 1 to 12, or null for none, not {v}"))),
+        },
+    }
+    // How its plants are drawn, or null for as ever.
+    match p.get("plants") {
+        None => {}
+        Some(Value::Null) => g.plants = Default::default(),
+        Some(v) => match crate::graphics::Plants::ALL.into_iter().find(|x| v.as_str() == Some(x.key())) {
+            Some(plants) => g.plants = plants,
+            None => return Err(bad(c, format!("`plants` is none, simple or low_poly, or null for simple, not {v}"))),
+        },
     }
     // Analysis colours: given whole, or null for none. Its elements are named by id and kept by GUID.
     match p.get("surface_analysis") {
@@ -9464,6 +9667,13 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
         Some(Value::String(o)) if o == "true_north" || o == "true" => g.orientation = graphics::Orientation::TrueNorth,
         Some(v) => return Err(bad(c, format!("`orientation` is project_north or true_north, not {v}"))),
         None => {}
+    }
+    // What may be built on a property: shown or hidden, a subcategory by its short name.
+    if given("buildable") {
+        let shown = flag(c, p, "buildable")?;
+        let o = g.categories.entry(crate::site::limits::BUILDABLE.into()).or_default();
+        (o.hidden, o.shown) = (false, shown);
+        g.categories.retain(|_, o| !o.is_empty());
     }
     if let Some(patch) = p.get("background_grid") {
         if patch.is_null() {
@@ -9677,6 +9887,11 @@ fn view_graphics(s: &mut Session, p: &Value) -> R {
             .ok_or_else(|| bad(c, format!("{} isn't a plan, a section, an elevation or a 3D view", view_title(m, v))))?,
         None => Graphics::default(),
     };
+    if p.get("plants").is_some_and(|v| !v.is_null())
+        && let Some(v) = view.filter(|v| !matches!(m.elements.get(*v), Some(Element::View3D(_))))
+    {
+        return Err(bad(c, format!("`plants` is how a 3D view draws its plants, and {} is no 3D view", view_title(m, v))));
+    }
     let mut g = was.clone();
     edit_graphics(c, m, p, &mut g, false, view)?;
     if g != was
@@ -9709,6 +9924,9 @@ fn view_graphics(s: &mut Session, p: &Value) -> R {
     reply["controlled"] = json!(controlled);
     reply["surface_analysis"] = g.surface_analysis.as_ref().map_or(Value::Null, |a| crate::site::colours::told(m, a));
     reply["flow"] = json!(g.flow);
+    reply["season"] = json!(g.season);
+    reply["buildable"] = json!(!in_force.hides(crate::site::limits::BUILDABLE));
+    reply["plants"] = json!(g.plants);
     // A legend of its bands in the view lists them as they are now.
     if g.surface_analysis != was.surface_analysis
         && let Some(v) = view
@@ -14836,7 +15054,8 @@ fn grid(s: &mut Session, p: &Value) -> R {
 
 fn property_line(s: &mut Session, p: &Value) -> R {
     let c = "property_line";
-    only(c, p, &["points", "sketch", "name", "level"])?;
+    let limits = ["label", "setbacks", "edge_roles", "max_height", "height_base", "max_coverage_pct", "max_far"];
+    only(c, p, &[&["points", "sketch", "name", "level"][..], &limits].concat())?;
     let m = &s.model;
     let level = level_param(c, m, p, "level")?;
     // Sketched (the desktop's Property Line tool), the boundary is its lines solved; a property is one ring.
@@ -14865,7 +15084,13 @@ fn property_line(s: &mut Session, p: &Value) -> R {
         }
     };
     let area = m2(geom::area(&pts).abs());
-    let id = s.model_mut().insert(Element::PropertyLine(PropertyLine { name: name.clone(), level, points: pts }));
+    // What may be built on it, read as the element's own fields are.
+    let mut made = serde_json::to_value(PropertyLine::new(name.clone(), level, pts)).map_err(|e| bad(c, e))?;
+    if let Some(o) = made.as_object_mut() {
+        o.extend(limits.iter().filter_map(|k| Some((k.to_string(), p.get(*k).filter(|v| !v.is_null())?.clone()))));
+    }
+    let made: PropertyLine = serde_json::from_value(made).map_err(|e| bad(c, e))?;
+    let id = s.model_mut().insert(Element::PropertyLine(made));
     Ok(json!({"id": id, "name": name, "area_m2": area}))
 }
 
@@ -16761,12 +16986,12 @@ fn flip(s: &mut Session, p: &Value) -> R {
     if cycle.is_some() && (hand.is_some() || facing.is_some()) {
         return Err(bad(c, "`cycle` turns an opening by its own rule, so it takes neither `hand` nor `facing`"));
     }
-    let stair = |id: &Id| matches!(m.elements.get(id), Some(Element::Stair(_) | Element::Ramp(_)));
+    let stair = |id: &Id| matches!(m.elements.get(id), Some(Element::Stair(_) | Element::Ramp(_) | Element::Curb(_)));
     let walls: Vec<Id> = ids.iter().copied().filter(|id| m.wall(*id).is_some()).collect();
     let openings: Vec<Id> = ids.iter().copied().filter(|id| m.wall(*id).is_none() && !stair(id)).collect();
     if let Some(id) = openings.iter().find(|id| m.elements.get(**id).is_none_or(|e| m.opening_flips(e).is_none())) {
         let what = m.elements.get(*id).map_or("nothing", Element::category);
-        return Err(bad(c, format!("{what} {id} isn't a wall, a stair, a ramp, a door or a window")));
+        return Err(bad(c, format!("{what} {id} isn't a wall, a stair, a ramp, a curb, a door or a window")));
     }
     // What each opening can turn: a flag it doesn't have is refused, and one given without `cycle` needs its own.
     let mut capable: BTreeMap<Id, Flips> = BTreeMap::new();
@@ -16807,6 +17032,17 @@ fn flip(s: &mut Session, p: &Value) -> R {
             _ => None,
         })
         .collect();
+    let curbs = ids
+        .iter()
+        .filter_map(|id| match m.elements.get(id) {
+            Some(Element::Curb(r)) => match crate::site::curb::flipped(m, *id, r) {
+                Ok(r) => Some(Ok((*id, r))),
+                // Among others, one there is nothing to flip of is left as it is.
+                Err(e) => (ids.len() == 1).then(|| Err(bad(c, e))),
+            },
+            _ => None,
+        })
+        .collect::<Result<Vec<_>, String>>()?;
     let lengths: BTreeMap<Guid, f64> = walls.iter().filter_map(|id| Some((m.guid(*id), Axis::of(m.wall(*id)?).length()))).collect();
     let opening_guids: BTreeSet<_> = carried.iter().map(|&id| m.guid(id)).collect();
     let mut dimensions = Vec::new();
@@ -16855,6 +17091,11 @@ fn flip(s: &mut Session, p: &Value) -> R {
     for (id, st) in flipped {
         if let Some(Element::Stair(old)) = m.elements.get_mut(id) {
             *old = st;
+        }
+    }
+    for (id, r) in curbs {
+        if let Some(Element::Curb(old)) = m.elements.get_mut(id) {
+            *old = r;
         }
     }
     // A ramp climbs the other way along what was drawn.
@@ -18200,7 +18441,7 @@ fn import_osm(s: &mut Session, p: &Value) -> R {
 
 /// The box a fetch is for: `bbox`, or `radius` metres each way round the project's origin (`DEFAULT_FETCH_RADIUS_M` when neither is
 /// given), and small enough. The project must be placed, as what is fetched is placed in it.
-fn fetch_bbox(c: &str, p: &Value, m: &Model) -> Result<crate::geo::Bbox, String> {
+pub(crate) fn fetch_bbox(c: &str, p: &Value, m: &Model) -> Result<crate::geo::Bbox, String> {
     use crate::geo::{Bbox, DEFAULT_FETCH_RADIUS_M};
     let origin = crate::geo::Projector::of(m).and_then(|p| p.origin()).map_err(|why| bad(c, why))?;
     let bbox = match (p.get("bbox").filter(|v| !v.is_null()), p.get("radius").filter(|v| !v.is_null())) {
@@ -18283,7 +18524,7 @@ const DATA_ATTRIBUTION: &str = "Data Attribution";
 
 /// `credit` added to the project's [`DATA_ATTRIBUTION`] (declared for the project, its information made if it has none), unless
 /// it names `who` already; what else it says stays.
-fn credit_data(m: &mut Model, credit: &str, who: &str) -> Result<(), String> {
+pub(crate) fn credit_data(m: &mut Model, credit: &str, who: &str) -> Result<(), String> {
     declare_text(m, DATA_ATTRIBUTION, crate::project_info::CATEGORY)?;
     let id = match m.project_info() {
         Some((id, _)) => id,
@@ -22152,6 +22393,7 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
             [a, b] => Element::of_run(
                 category,
                 crate::model::Run {
+                    curb: None,
                     imported: None,
                     type_name: type_name.clone(),
                     level,
@@ -23374,22 +23616,97 @@ fn shape_faces(m: &Model, f: &Floor) -> usize {
 
 /// A floor's top at its lowest and its highest, mm above the project's zero, to the hundredth.
 fn top_range(m: &Model, f: &Floor) -> Value {
-    let (lo, hi) = m
-        .floor_faces(f)
-        .iter()
-        .flat_map(|(ring, plane)| ring.iter().map(move |q| plane.at(*q)))
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)));
+    let span = |(lo, hi): (f64, f64), z: f64| (f64::min(lo, z), f64::max(hi, z));
+    let none = (f64::INFINITY, f64::NEG_INFINITY);
+    let kept = m.kept_planes(f);
+    let (lo, hi) = match kept.as_ref() {
+        // Its corners are its planes': no need to cut them into pieces first.
+        Ok(planes) if !f.shape.is_empty() => {
+            planes.iter().flat_map(|(loops, plane)| loops.iter().flatten().map(move |q| plane.at(*q))).fold(none, span)
+        }
+        _ => m.floor_faces(f).iter().flat_map(|(ring, plane)| ring.iter().map(move |q| plane.at(*q))).fold(none, span),
+    };
     json!([hundredth(lo), hundredth(hi)])
+}
+
+/// One point's change as `edit_shape` takes it.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChangeIn {
+    from: P2,
+    at: Option<P2>,
+    z: Option<f64>,
+    #[serde(default)]
+    remove: bool,
+}
+
+/// `f`'s shape with only the points `change` names changed: each moved to `at` with the split lines ending there, to height
+/// `z`, or taken off with the lines that ended at it (a corner of the outline keeps its lines).
+fn change_shape(c: &str, m: &Model, f: &mut Floor, change: Vec<ChangeIn>, absolute: bool) -> Result<(), String> {
+    let top = m.floor_top(f);
+    let corners: Vec<P2> = f.boundary.iter().chain(f.openings.iter().flatten()).copied().collect();
+    for x in change {
+        let here = |q: P2| q.dist(x.from) <= TOL;
+        let corner = corners.iter().any(|q| here(*q));
+        let Some(k) = f.shape.points.iter().position(|p| here(p.at)) else {
+            // A corner with no point of its own takes a height as a new point.
+            match (corner, x.z, x.at, x.remove) {
+                (true, Some(z), None, false) => {
+                    let z = height(c, z)? - if absolute { top.at(x.from) } else { 0.0 };
+                    f.shape.points.push(crate::model::ShapePoint { at: x.from, z, ..Default::default() });
+                    continue;
+                }
+                _ => return Err(bad(c, format!("`change`: no point of the shape is at {:?}", x.from))),
+            }
+        };
+        if x.remove {
+            if x.at.is_some() || x.z.is_some() {
+                return Err(bad(c, "`change`: a point removed takes no `at` or `z`"));
+            }
+            f.shape.points.remove(k);
+            if !corner {
+                f.shape.lines.retain(|l| !here(l.a) && !here(l.b));
+            }
+            continue;
+        }
+        let to = x.at.unwrap_or(x.from);
+        let z = x.z.map(|z| height(c, z)).transpose()?;
+        if let Some(p) = f.shape.points.get_mut(k) {
+            // Its height over the unshaped top stays, unless one is given.
+            p.at = to;
+            p.z = z.map_or(p.z, |z| if absolute { z - top.at(to) } else { z });
+        }
+        if x.at.is_some() {
+            for l in &mut f.shape.lines {
+                for end in [&mut l.a, &mut l.b] {
+                    if here(*end) {
+                        *end = to;
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The established tools' shape editing, all at once: a floor's points and split lines given anew, as `edit_boundary`
 /// gives an outline. Asked with neither, says what the shape is.
 fn edit_shape(s: &mut Session, p: &Value) -> R {
     let c = "edit_shape";
-    let (id, f) = shaped_floor(c, s, p, &["id", "points", "lines", "absolute"])?;
+    let (id, mut f) = shaped_floor(c, s, p, &["id", "points", "lines", "absolute", "change"])?;
     let m = &s.model;
+    let change: Vec<ChangeIn> = shaped(c, p, "change", "a list of {from: [x, y], at?: [x, y], z?, remove?}")?.unwrap_or_default();
     if absent(p.get("points")) && absent(p.get("lines")) {
-        return Ok(shape_reply(m, id, &f));
+        if absent(p.get("change")) {
+            return Ok(shape_reply(m, id, &f));
+        }
+        change_shape(c, m, &mut f, change, flag(c, p, "absolute")?)?;
+        let reply = json!({"id": id, "faces": shape_faces(m, &f), "top": top_range(m, &f)});
+        put_shape(s, id, f.shape);
+        return Ok(reply);
+    }
+    if !change.is_empty() {
+        return Err(bad(c, "give `change`, or the whole shape as `points` and `lines`, not both"));
     }
     let absolute = flag(c, p, "absolute")?;
     let given: Vec<PointIn> = shaped(c, p, "points", "a list of {at: [x, y], z, id?}")?.unwrap_or_default();
@@ -27872,6 +28189,8 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 for e in m.elements.values_mut() {
                     if let Element::Curb(r) = e
                         && r.type_name == name
+                        // One along a host's edges is laid there again.
+                        && r.curb.as_ref().is_none_or(|l| l.host.is_none())
                     {
                         r.offset += rise;
                         r.end_offset = r.end_offset.map(|z| z + rise);
@@ -28792,6 +29111,15 @@ fn modify(s: &mut Session, p: &Value) -> R {
         }
         let mut v = serde_json::to_value(e).map_err(|e| bad(c, e))?;
         let obj = v.as_object_mut().ok_or_else(|| bad(c, format!("element {id} can't be edited")))?;
+        // A property line given another number of corners has other edges: what was said of each goes, unless it is said anew.
+        if let Element::PropertyLine(pl) = e
+            && fields.get("points").and_then(Value::as_array).is_some_and(|a| a.len() != pl.points.len())
+        {
+            obj.remove("edge_roles");
+            if let Some(s) = obj.get_mut("setbacks").and_then(Value::as_object_mut) {
+                s.remove("per_edge");
+            }
+        }
         for (k, val) in fields {
             let val = match k.as_str() {
                 "id" | "ids" | "roof_slope_mode" | "allow_eave_change" => continue,
@@ -29167,6 +29495,7 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
     if let Some(lines) = e.sketch_mut() {
         lines.iter_mut().for_each(|l| *l = l.map(f));
     }
+    let curb = matches!(e, Element::Curb(_));
     match &mut e {
         Element::Level(_) => return Err(bad(c, format!("level {id} has no place in plan; change its elevation, or add a level"))),
         Element::Sheet(_) => return Err(bad(c, format!("sheet {id} has no place in plan; move the views on it"))),
@@ -29294,6 +29623,8 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             }
         }
         // A run keeps its heights at its ends; its section is the same either way round.
+        // A curb's sides differ, so its mirror image runs the other way.
+        crate::model::run_arm!(r) if curb => crate::site::curb::moved(r, f, mo.mirror),
         crate::model::run_arm!(r) => (r.start, r.end) = (f(r.start), f(r.end)),
         // A shared nested instance goes with its host, worked out again from it; never on its own.
         Element::Nested(n) => {
@@ -29407,6 +29738,7 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
         Element::RoomSeparator(rs) => (rs.start, rs.end) = (f(rs.start), f(rs.end)),
         Element::PropertyLine(pl) => pl.points.iter_mut().for_each(|q| *q = f(*q)),
         Element::PlantingArea(a) => a.boundary.iter_mut().for_each(|q| *q = f(*q)),
+        Element::Hedge(h) => h.line.iter_mut().for_each(|q| *q = f(*q)),
         // Its corners go in plan, at the heights they have; its triangles are read either way round.
         Element::Toposurface(t) => t.points.iter_mut().for_each(|p| {
             let q = f(P2(p[0], p[1]));
@@ -29727,7 +30059,7 @@ fn hosted_openings(m: &Model, hosts: &BTreeSet<Guid>) -> Vec<Id> {
 
 /// An error naming the pinned elements among `ids`, which command `c` would `verb`; a command that changes where an
 /// element is calls this before it touches the model.
-fn refuse_pinned(c: &str, m: &Model, ids: &[Id], verb: &str) -> Result<(), String> {
+pub(crate) fn refuse_pinned(c: &str, m: &Model, ids: &[Id], verb: &str) -> Result<(), String> {
     let mut pinned: Vec<Id> = ids.iter().copied().filter(|id| m.is_pinned(*id)).collect();
     pinned.sort_unstable();
     pinned.dedup();
@@ -30324,6 +30656,8 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
             e => copies.push((id, e)),
         }
     }
+    // A curb after the floor it is on, whose copy it is put on.
+    copies.sort_by_key(|(_, e)| matches!(e, Element::Curb(_)));
     let hosted: Vec<(Id, Element)> = m
         .elements
         .iter()
@@ -30373,6 +30707,12 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
                     Element::Room(r) => Some(r.number.as_str()),
                     _ => None,
                 }))
+            }
+            // On the copy of its host; without one, `curb::follow` makes it a curb drawn free.
+            Element::Curb(r) => {
+                if let Some(l) = r.curb.as_deref_mut() {
+                    l.host = l.host.map(|h| hosts.get(&h).copied().unwrap_or(h));
+                }
             }
             Element::Railing(r) => {
                 r.host = r.host.map(|h| hosts.get(&h).copied().unwrap_or(h));

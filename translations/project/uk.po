@@ -371,6 +371,10 @@ msgstr "Розрахунковий струм (А)"
 msgid "Estimated Demand (VA)"
 msgstr "Розрахункове навантаження (ВА)"
 
+#: crates/core/src/schedule.rs:916
+msgid "Excavation"
+msgstr "Розробка грунту"
+
 #: crates/core/src/phasing.rs:117
 msgid "Existing"
 msgstr "Існуючий"
@@ -1330,6 +1334,10 @@ msgstr "Трійник"
 msgid "Terrace"
 msgstr "Тераса"
 
+#: crates/core/src/site/heights.rs:295
+msgid "Terrain"
+msgstr "Рельєф"
+
 #: crates/core/src/family.rs:4407
 #: crates/core/src/takeoff.rs:320
 msgid "Thickness"
@@ -1538,4 +1546,3 @@ msgstr "Так"
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
 msgstr "просторовий"
-

@@ -929,7 +929,12 @@ pub(crate) fn color(c: Rgb) -> Color32 {
     if let Some(ground) = crate::style::canvas_ground().filter(|_| c == render::PAPER) {
         return ground;
     }
-    if !crate::style::canvas_dark() {
+    color_on(c, crate::style::canvas_dark())
+}
+
+/// `c` on a light canvas or a dark one, whatever the window's is.
+pub(crate) fn color_on(c: Rgb, dark: bool) -> Color32 {
+    if !dark {
         return Color32::from_rgb(c.0, c.1, c.2);
     }
     let (r, g, b) = (i32::from(c.0), i32::from(c.1), i32::from(c.2));
@@ -3220,7 +3225,7 @@ impl BimApp {
         {
             let o = (o.x - rect.min.x, o.y - rect.min.y);
             self.canvas.prior = None;
-            self.canvas.drag = Some(if outline_walls {
+            self.canvas.drag = Some(if outline_walls || self.ac.marquee {
                 Drag::Box(o)
             } else {
                 match d.pick(o, PICK) {
@@ -3867,6 +3872,10 @@ impl BimApp {
 
     /// The navigation bar of view `id`, at its top right as in Revit: fit, zoom in, zoom out.
     pub(crate) fn nav_bar(&mut self, ui: &mut Ui, rect: Rect, id: Id) {
+        // The Archicad workspace puts navigation on the view control bar, where one exists.
+        if crate::style::archicad() && self.graphic_view().is_some() {
+            return;
+        }
         let bar = Rect::from_min_size(self.nav_corner(rect), vec2(32.0, 80.0));
         ui.painter_at(rect).rect(bar, 6.0, pal().surface, Stroke::new(1.0, pal().border), StrokeKind::Inside);
         ui.scope_builder(UiBuilder::new().max_rect(bar.shrink(3.0)).layout(Layout::top_down(Align::Center)), |ui| {
@@ -6356,7 +6365,10 @@ impl BimApp {
         let m = &self.session.model;
         match (self.selection.as_slice(), &self.tool) {
             (&[id], Tool::Modify)
-                if m.wall(id).is_some() || m.run_of(id).is_some() || matches!(m.elements.get(id), Some(Element::Grid(_))) =>
+                if m.wall(id).is_some()
+                    // A curb along a host's edges, or bent, has no two ends to pull.
+                    || m.run_of(id).is_some_and(|r| r.curb.is_none())
+                    || matches!(m.elements.get(id), Some(Element::Grid(_))) =>
             {
                 Some(id)
             }
@@ -7519,9 +7531,10 @@ impl BimApp {
             }
             // A member with no start shows none; with one, the member itself, below.
             Tool::Member(pl) if pl.start.is_none() => start_of(&self.tool),
-            // Curb's edges: the edge a click would take, lit.
-            Tool::CurbEdges(_) => {
-                if let Some((_, _, a, b)) = self.curb_edge_at(sc.v.mm(q), 2.0 * f64::from(PICK) / sc.v.scale) {
+            // Curb's edges: the edges a click would take, lit.
+            Tool::CurbEdges(remove) => {
+                let found = self.curb_edges_at(sc.v.mm(q), 2.0 * f64::from(PICK) / sc.v.scale, *remove);
+                for (a, b) in found.into_iter().flat_map(|x| x.lines) {
                     p.line_segment([sc.screen(a), sc.screen(b)], egui::Stroke::new(4.0, canvas_pal().accent));
                 }
                 return;
@@ -8403,14 +8416,21 @@ impl BimApp {
             return true;
         }
         if let Some(id) = floor {
-            self.edit_shape(id, &f.shape.moved(from, to));
+            self.change_shape(id, &[serde_json::json!({"from": [from.0, from.1], "at": [to.0, to.1]})]);
         }
         true
     }
 
     /// While a floor is shaped, each of its points' heights beside it, as the Options Bar's Elevation reads them (relative,
     /// or with Absolute above the level); under Modify Sub Elements, a grip on each, the one held at the cursor.
-    pub(crate) fn shape_overlay(&mut self, ui: &mut Ui, m: &Model, view: &bimcraft_core::render::View, rect: Rect, level: Id) {
+    pub(crate) fn shape_overlay(
+        &mut self,
+        ui: &mut Ui,
+        m: &std::sync::Arc<Model>,
+        view: &bimcraft_core::render::View,
+        rect: Rect,
+        level: Id,
+    ) {
         self.shape_label_rects.clear();
         // Toposolid By Points: the points clicked as crosses with their heights, and the outline they would make.
         if let Tool::ToposolidPoints { points, .. } = &self.tool {
@@ -8420,7 +8440,7 @@ impl BimApp {
             self.toposolid_points_overlay(ui, m, view, rect, level, &points);
             return;
         }
-        let Some(f) = self.shaping().and_then(|id| m.shapeable(id).ok()) else {
+        let Some((id, f)) = self.shaping().and_then(|id| Some((id, m.shapeable(id).ok()?))) else {
             self.shape_label_edit = None;
             self.shape_picked.clear();
             return;
@@ -8437,7 +8457,8 @@ impl BimApp {
             .map(|q| self.snap(m, level, view, (q.x - rect.min.x, q.y - rect.min.y), &[], false).at);
         // Its points, edges, split lines and creases as edit mode colours them; the grip under the cursor lit, the selection
         // thick.
-        let marks = crate::shape::marks(m, f);
+        let kept = self.shape_cache.marks(m, id, f);
+        let marks = &kept.marks;
         let hover = ui.input(|i| i.pointer.hover_pos()).filter(|h| rect.contains(*h));
         // Under Modify Sub Elements, what a click there would pick, a point or an edge; under the others, the point.
         let lit = hover.filter(|_| self.shape_grip.is_none()).and_then(|h| {
@@ -8451,14 +8472,25 @@ impl BimApp {
         });
         // Modify Sub Elements' selection, shown only while it's on.
         let picked = if self.tool == Tool::ModifySubElements { self.shape_picked.clone() } else { Vec::new() };
-        crate::shape::draw_marks(&p, &marks, |a| at(P2(a[0], a[1])), &picked, lit);
-        // The creases the drag would leave, dashed over the ones there are.
-        for [a, b] in self.shape_preview.as_ref().map(|f| m.shape_creases(f)).unwrap_or_default() {
-            p.extend(egui::Shape::dashed_line(&[at(P2(a[0], a[1])), at(P2(b[0], b[1]))], Stroke::new(1.5, pal().accent), 6.0, 4.0));
+        crate::shape::draw_marks(&p, marks, |a| at(P2(a[0], a[1])), &picked, lit);
+        // The creases the drag would leave where they'd be others, dashed over the ones there are, and the contours.
+        if let Some(held) = self.shape_preview.clone() {
+            let kept = self.shape_cache.change(m, id, &kept, &held);
+            for [a, b] in &kept.change.creases {
+                p.extend(egui::Shape::dashed_line(&[at(P2(a[0], a[1])), at(P2(b[0], b[1]))], Stroke::new(1.5, pal().accent), 6.0, 4.0));
+            }
+            for [a, b] in &kept.change.contours {
+                p.line_segment([at(P2(a[0], a[1])), at(P2(b[0], b[1]))], Stroke::new(2.0, pal().accent));
+            }
         }
         // Each point's height beside it, and the selection's (an edge's at its middle): a click on one types it. A point held
         // follows the cursor.
-        let mut labels: Vec<(P2, Vec<P2>)> = f.shape.points.iter().map(|x| (x.at, vec![x.at])).collect();
+        // Only those in sight, and none but the selection's and the one held when they are too many to read.
+        let mut labels: Vec<(P2, Vec<P2>)> =
+            f.shape.points.iter().filter(|x| rect.expand(40.0).contains(at(x.at))).map(|x| (x.at, vec![x.at])).collect();
+        if labels.len() > crate::shape::LABELS {
+            labels.retain(|(q, _)| self.shape_grip.is_some_and(|g| g.dist(*q) <= TOL));
+        }
         for s in picked {
             if !labels.iter().any(|(q, _)| q.dist(s.at()) <= TOL) {
                 labels.push((s.at(), s.ends()));
