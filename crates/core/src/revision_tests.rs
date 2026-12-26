@@ -367,13 +367,14 @@ fn a_revision_typed_for_a_sheet_shows_until_the_sheet_has_one_of_the_list() {
     run(&mut s, "modify", json!({"id": sheet, "revision": "P2"}));
     let said = |s: &mut Session| {
         let id = s.model.sheet_numbered("A1").expect("A1");
-        let listed = run(s, "schedule", json!({"category": "sheet", "fields": ["Revision", "Current Revision"]}))["rows"][0].clone();
+        let listed =
+            run(s, "schedule", json!({"category": "sheet", "fields": ["Number", "Revision", "Current Revision"]}))["rows"][0].clone();
         (field(s, "A1", "Revision"), crate::commands::element_json(&s.model, id)["revision"].clone(), listed)
     };
-    assert_eq!(said(&mut s), ("P2".into(), json!("P2"), json!(["P2", null])));
+    assert_eq!(said(&mut s), ("P2".into(), json!("P2"), json!(["A1", "P2", null])));
     let a = revision(&mut s, "a");
     run(&mut s, "revision", json!({"id": a, "add_to": ["A1"]}));
-    assert_eq!(said(&mut s), ("1".into(), json!("1"), json!(["1", "1"])));
+    assert_eq!(said(&mut s), ("1".into(), json!("1"), json!(["A1", "1", "1"])));
     // Another text is refused, saying where to change it; what it says already, and none, are not.
     let e = refused(&mut s, "modify", json!({"id": sheet, "revision": "P3"}));
     assert!(e.contains("sheet_revisions") && e.contains("`1`"), "{e}");
@@ -382,7 +383,7 @@ fn a_revision_typed_for_a_sheet_shows_until_the_sheet_has_one_of_the_list() {
     let mut s = session(read(&s.model));
     assert_eq!(s.model.sheet(sheet).expect("A1").revision, "P2");
     run(&mut s, "revision", json!({"id": a, "remove_from": ["A1"]}));
-    assert_eq!(said(&mut s), ("P2".into(), json!("P2"), json!(["P2", null])));
+    assert_eq!(said(&mut s), ("P2".into(), json!("P2"), json!(["A1", "P2", null])));
     run(&mut s, "modify", json!({"id": sheet, "revision": "P3"}));
     assert_eq!(field(&s, "A1", "Revision"), "P3");
     run(&mut s, "revision", json!({"id": a, "add_to": ["A1"]}));
