@@ -5527,8 +5527,19 @@ impl BimApp {
             self.status = Status { text: e, error: true, folders: Vec::new() };
         } else if let Some(split) = change {
             self.run("modify", json!({"id": id, "split": split}));
-        } else if let Some(sheet) = on {
-            self.run("place", json!({"sheet": sheet, "continues": id}));
+        } else if let Some(sheet) = on
+            && let Some(reply) = self.run("place", json!({"sheet": sheet, "continues": id}))
+        {
+            let number = self.session.model.sheet(sheet).map(|s| s.number.clone()).unwrap_or_default();
+            let left = reply["rows_left"].as_u64().unwrap_or(0);
+            let text = if let Some(warning) = reply["warning"].as_str() {
+                format!("{}: {warning}", tf(msg!("Continued on sheet {}"), &[&number]))
+            } else if left > 0 {
+                tf(msg!("Sheet {} is full, and rows are left over: {}. Continue it from there."), &[&number, &left.to_string()])
+            } else {
+                tf(msg!("Continued on sheet {}"), &[&number])
+            };
+            self.status = Status { text, error: false, folders: Vec::new() };
         }
     }
 

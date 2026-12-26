@@ -172,7 +172,8 @@ fn a_schedule_on_a_sheet_is_split_and_goes_on_on_the_next_from_properties() {
         })
         .collect();
     assert_eq!(on, [false, true]);
-    assert!(h.query_by_label("Continued on sheet A2").is_some());
+    assert!(h.query_all_by_label("Continued on sheet A2").next().is_some());
+    assert_eq!(h.state().status.text, "Continued on sheet A2");
     assert!(h.query_by_label_contains("no sheet").is_none(), "the next holds all that is left");
 }
 
