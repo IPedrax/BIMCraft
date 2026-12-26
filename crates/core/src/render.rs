@@ -4100,6 +4100,31 @@ fn section_base_cancellable(
             }
         }
     }
+    // A wall sweep's profile's symbolic lines, where the line cuts the sweep square to its run (Revit's lines a profile
+    // draws but never builds: a cornice's blocking): over its cut, in its line style, or the projection pen without one.
+    if cut_at_line {
+        for (wall, _) in section_walls(m, &lookup, &v, first, last) {
+            if !look.shows(wall) {
+                continue;
+            }
+            let lines = walls::sweeps::symbolic(m, wall, v.start, u, None);
+            if lines.is_empty() {
+                continue;
+            }
+            d.owner = Some(wall);
+            for l in lines {
+                match l.style.as_ref().and_then(|name| m.line_styles.get(name)) {
+                    Some(style) => {
+                        let style = crate::lines::LineStyle { color: l.color.unwrap_or(style.color), ..style.clone() };
+                        let pts = l.pts.iter().map(|p| d.view.px(*p)).collect();
+                        d.styled(m, &style, pts, false);
+                    }
+                    None => d.line(&l.pts, Pen::PROJECTION, l.color.map_or(INK, |[r, g, b]| Rgb(r, g, b)), false),
+                }
+            }
+        }
+        d.owner = None;
+    }
     // Each layer of a compound floor, roof or ceiling it cuts: its material's cut pattern, a thin
     // line between each two, parallel to its faces.
     let coarse = d.detail == Detail::Coarse;

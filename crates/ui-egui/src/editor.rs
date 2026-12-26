@@ -3,6 +3,7 @@
 //! Every change to the project is a `family` command, so it's checked, and undone, like any other.
 
 mod association;
+pub(crate) mod cad_dialog;
 pub(crate) mod clipboard;
 pub(crate) mod code_window;
 pub(crate) mod connector_marks;
@@ -14,6 +15,7 @@ mod drag_move;
 pub(crate) mod edit_label;
 pub(crate) mod exists;
 mod extrusion;
+pub(crate) use extrusion::LinesOf;
 mod find_replace;
 pub(crate) mod groups;
 pub(crate) mod handle_params;
@@ -758,6 +760,11 @@ pub(crate) struct FamilyEditor {
     purging: Option<purge::Purging>,
     /// Annotate > Find/Replace, open.
     find_replace: Option<find_replace::FindReplace>,
+    /// Insert > Import CAD's dialog, open on a drawing: what each of its layers becomes.
+    pub(crate) cad_dialog: Option<cad_dialog::CadDialog>,
+    /// A profile's outline lines picked one by one (Modify | Lines takes those), with the selection they were picked into:
+    /// once the selection is another, the outline is taken whole again (`picked_outline_lines`).
+    outline_picks: Option<(Vec<select_box::Picked>, Vec<bimcraft_core::ids::Guid>)>,
     pub(crate) nested_instances: Vec<bimcraft_core::family::NestedInstance>,
     /// Create > Component, on: the nested family and type a click places.
     pub(crate) placing: Option<(String, String)>,
@@ -856,6 +863,8 @@ pub(crate) struct Asked {
     pub(crate) save_in_place: bool,
     pub(crate) favorite: bool,
     pub(crate) load: bool,
+    /// Insert > Import CAD: a DXF asked for and exploded into the draft, as its profile's lines (true) or symbolic lines.
+    pub(crate) import_cad: Option<bool>,
     /// The document's own Undo and Redo, done when the frame ends.
     pub(crate) undo: bool,
     pub(crate) redo: bool,
@@ -982,6 +991,8 @@ impl FamilyEditor {
             nested: f.nested.clone(),
             purging: None,
             find_replace: None,
+            cad_dialog: None,
+            outline_picks: None,
             nested_instances: f.nested_instances.clone(),
             placing: None,
             into_host: false,
@@ -1488,7 +1499,7 @@ pub(super) fn ghosted(f: &Family, values: &BTreeMap<String, bimcraft_core::famil
 }
 
 /// The categories a family may be of, in the order they're offered.
-pub(crate) const CATEGORIES: [Category; 24] = [
+pub(crate) const CATEGORIES: [Category; 25] = [
     Category::Furniture,
     Category::Casework,
     Category::Plumbing,
@@ -1509,6 +1520,7 @@ pub(crate) const CATEGORIES: [Category; 24] = [
     Category::Site,
     Category::Lighting,
     Category::Generic,
+    Category::Profile,
     Category::Door,
     Category::Window,
     Category::Annotation,
@@ -1522,6 +1534,17 @@ pub(crate) enum Template {
     Of(Category),
     DetailItem { line_based: bool },
 }
+
+/// The templates a new profile starts from, as Revit's New Family offers its profile templates: the core's
+/// [`bimcraft_core::family::PROFILE_TEMPLATES`], their names marked for translation. Profile alone is blank.
+pub(crate) const PROFILE_TEMPLATES: [&str; 6] = [
+    msg!("Profile"),
+    msg!("Profile - Hosted"),
+    msg!("Profile - Mullion"),
+    msg!("Profile - Rail"),
+    msg!("Profile - Reveal"),
+    msg!("Profile - Stair Nosing"),
+];
 
 /// What a paper family's one view (its plan) goes by in its tab, its title and the Project Browser.
 pub(crate) fn paper_view_name(c: Category) -> &'static str {
@@ -2240,7 +2263,12 @@ impl BimApp {
 
     /// Open the Family Editor on a new family from `template`: a category's, or a detail item's (Revit's Detail Item and
     /// Detail Item line based templates, the second placed by two points, its instance `Length` the distance between them).
+    /// A profile's is its blank one ([`BimApp::new_profile`]).
     pub(crate) fn new_family_from(&mut self, template: Template) {
+        if template == Template::Of(Category::Profile) {
+            self.new_profile(PROFILE_TEMPLATES[0]);
+            return;
+        }
         let (mut editor, category) = match template {
             Template::Of(category) => (FamilyEditor::blank(category), category),
             Template::DetailItem { line_based } => (FamilyEditor::blank_detail(line_based), Category::Annotation),
@@ -2252,6 +2280,16 @@ impl BimApp {
             editor = FamilyEditor::of(t("New Family"), &f);
             editor.original = None;
         }
+        editor.name = self.next_family_name();
+        self.open_family_document(editor, None);
+    }
+
+    /// Open the Family Editor on a new profile family from `template` (one of [`PROFILE_TEMPLATES`]): its notes on the centre
+    /// planes and no outline, as the core's `template` makes it.
+    pub(crate) fn new_profile(&mut self, template: &str) {
+        let Ok(family) = bimcraft_core::family::profile::template_family(template) else { return };
+        let mut editor = FamilyEditor::of(t("New Family"), &family);
+        editor.original = None;
         editor.name = self.next_family_name();
         self.open_family_document(editor, None);
     }
@@ -2334,6 +2372,24 @@ impl BimApp {
                     if row.double_clicked() {
                         ok = true;
                     }
+                    // Profiles go on to their templates, under the category: Profile alone is blank.
+                    if template == Template::Of(Category::Profile) && picked == template {
+                        for template in PROFILE_TEMPLATES {
+                            let row = ui
+                                .horizontal(|ui| {
+                                    ui.add_space(18.0);
+                                    ui.selectable_label(self.new_profile_template == template, t(template))
+                                })
+                                .inner;
+                            if row.clicked() {
+                                self.new_profile_template = template;
+                            }
+                            if row.double_clicked() {
+                                self.new_profile_template = template;
+                                ok = true;
+                            }
+                        }
+                    }
                 }
             });
             crate::popup::footer(ui, |ui| {
@@ -2346,7 +2402,11 @@ impl BimApp {
         if ok {
             self.new_family_dialog = None;
             let home = self.home.shown;
-            self.new_family_from(picked);
+            if picked == Template::Of(Category::Profile) {
+                self.new_profile(self.new_profile_template);
+            } else {
+                self.new_family_from(picked);
+            }
             if home {
                 self.family_from_start_page();
             }
@@ -2470,6 +2530,10 @@ impl BimApp {
             self.family_manage(&mut ed, m, doc);
         }
         let base = Arc::clone(&self.session.model);
+        if ask.import_cad.is_some() {
+            let dialog = rfd::AsyncFileDialog::new().add_filter(t("DXF drawing"), &["dxf"]);
+            self.ask_file(ctx, dialog, false, move |app, path| app.open_cad_dialog(doc, path));
+        }
         let Asked {
             capture: capture_context,
             place: place_adaptive,

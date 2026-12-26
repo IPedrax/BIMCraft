@@ -2858,6 +2858,10 @@ msgstr "Rotazione automatica"
 msgid "Auto-Detect"
 msgstr "Rilevamento automatico"
 
+#: crates/ui-egui/src/editor/cad_dialog.rs:133
+msgid "Auto-Detect ({})"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:280
 #: crates/ui-egui/src/sectiontypes.rs:55
 #: crates/ui-egui/src/sectiontypes.rs:56
@@ -4126,6 +4130,10 @@ msgstr "Annulla modalità di modifica"
 msgid "Cancel Edit Mode: drop the lines, keep it as it was"
 msgstr "Annulla modalità di modifica: scarta le linee e lascia com'era"
 
+#: crates/ui-egui/src/editor/sketch.rs:2000
+msgid "Cancel Edit Mode: drop the lines, keep the outline as it was"
+msgstr ""
+
 #: crates/ui-egui/src/editor/sketch.rs:2094
 msgid "Cancel Edit Mode: the path as it was, back to the sweep"
 msgstr ""
@@ -5042,6 +5050,10 @@ msgstr "Clicca una polilinea o una spline dove va un vertice."
 #: crates/ui-egui/src/lib.rs:9336
 msgid "Click a polyline's corner or a spline's point to take it out."
 msgstr "Clicca un angolo di una polilinea o un punto di una spline per eliminarlo."
+
+#: crates/ui-egui/src/editor/document.rs:2397
+msgid "Click a profile line, a symbolic line, a reference plane or a dimension to select it, Ctrl to add, Shift to take away; drag from nothing to box (left to right a window, right to left a crossing)."
+msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:2458
 msgid "Click a reference line: the work plane it was sketched in. Esc goes back to the dialog."
@@ -6704,6 +6716,18 @@ msgstr "Converti linee"
 msgid "Convert Lines: make the selected folding lines split lines, so the top keeps folding along them"
 msgstr "Converti linee: trasforma le linee di piega selezionate in linee di piegatura, così la superficie superiore continua a piegarsi lungo di esse"
 
+#: crates/ui-egui/src/editor/document.rs:3237
+msgid "Convert Lines: profile lines become symbolic profile lines (drawn where a sweep is cut square, never built), and symbolic ones profile lines"
+msgstr ""
+
+#: crates/ui-egui/src/editor/extrusion.rs:126
+msgid "Convert Lines: select a profile line or a symbolic line first"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1381
+msgid "Convert Lines: {} made symbolic profile lines, {} made profile lines"
+msgstr ""
+
 #: crates/core/src/commands.rs:3956
 #: crates/ui-egui/src/draw.rs:1234
 msgid "Convert Spline"
@@ -7813,6 +7837,10 @@ msgstr "DISEGNA"
 msgid "DRAW: redraw the outline, along the walls picked or every wall"
 msgstr "DISEGNA: ridisegna il contorno, lungo i muri scelti o lungo tutti i muri"
 
+#: crates/ui-egui/src/editor.rs:2295
+msgid "DXF drawing"
+msgstr ""
+
 #: crates/ui-egui/src/settings.rs:724
 #: crates/ui-rune/src/messages.rs:103
 msgid "Dark"
@@ -8888,6 +8916,10 @@ msgstr "Dominio"
 msgid "Don't"
 msgstr "No"
 
+#: crates/ui-egui/src/editor/cad_dialog.rs:32
+msgid "Don't Import"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:10308
 #: crates/ui-rune/src/ui/guard.rs:69
 msgid "Don't Save"
@@ -9064,6 +9096,10 @@ msgstr ""
 msgid "Drag a selected form's arrows to move its sides and ends; click a form, a nested instance, a reference plane, a reference line or a dimension to select it, Ctrl to add, Shift to take away; drag from nothing to box."
 msgstr ""
 
+#: crates/ui-egui/src/editor/document.rs:2394
+msgid "Drag a selected line's arrow to move it; click a profile line or a symbolic line to pick it, Ctrl to add, Shift to take away; drag from nothing to box."
+msgstr ""
+
 #: crates/ui-egui/src/codes.rs:892
 msgid "Drag to change the order"
 msgstr "Trascina per cambiare l'ordine"
@@ -9220,6 +9256,10 @@ msgstr "Disegno"
 
 #: crates/ui-egui/src/editor/options.rs:28
 msgid "Drawing Area"
+msgstr ""
+
+#: crates/core/src/commands.rs:564
+msgid "Drawing Layers"
 msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:664
@@ -9646,6 +9686,10 @@ msgstr ""
 #: crates/ui-egui/src/fillpatterns.rs:622
 msgid "Edit Lines"
 msgstr "Modifica linee"
+
+#: crates/ui-egui/src/editor/document.rs:3241
+msgid "Edit Lines: draw the profile's lines again in a sketch, Finish making them its outline"
+msgstr ""
 
 #: crates/ui-egui/src/phasing.rs:535
 msgid "Edit Option"
@@ -11209,6 +11253,10 @@ msgstr "Fine modalità di modifica: le linee, chiuse in contorni, diventano la f
 #: crates/ui-egui/src/sketch.rs:1646
 msgid "Finish Edit Mode: the lines, closed into loops, become the outline and its holes"
 msgstr "Fine modalità di modifica: le linee, chiuse in contorni, diventano il contorno e i suoi fori"
+
+#: crates/ui-egui/src/editor/sketch.rs:1999
+msgid "Finish Edit Mode: the lines, closed into loops, become the profile's outline"
+msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:2093
 msgid "Finish Edit Mode: the path, lines and arcs end to end, back to the sweep"
@@ -13379,6 +13427,10 @@ msgstr "Importa modello 3D: gli oggetti di un file OBJ o glTF importati nel prog
 msgid "Import All…"
 msgstr "Importa tutto…"
 
+#: crates/ui-egui/src/editor/cad_dialog.rs:110
+msgid "Import As"
+msgstr ""
+
 #: crates/core/src/commands.rs:285
 msgid "Import Assets"
 msgstr ""
@@ -13396,6 +13448,22 @@ msgstr "Importa CAD"
 #: crates/ui-egui/src/lib.rs:7449
 msgid "Import CAD: a DWG or DXF drawing brought into the project, drawn under the model in the plans of a level, its layers, colours and linetypes kept, and snapped to"
 msgstr "Importa CAD: un disegno DWG o DXF portato nel progetto, disegnato sotto il modello nelle piante di un piano, mantenendo layer, colori e tipi di linea, e con agganci"
+
+#: crates/ui-egui/src/editor/document.rs:1029
+msgid "Import CAD: a DXF's layers brought in as symbolic lines"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1026
+msgid "Import CAD: a DXF's layers brought in, each as profile lines (the outline, which builds) or symbolic lines (drawn where a sweep is cut square, never built)"
+msgstr ""
+
+#: crates/ui-egui/src/editor/cad_dialog.rs:173
+msgid "Import CAD: every layer is left out; choose what one becomes"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:2944
+msgid "Import CAD: {} lines brought in"
+msgstr ""
 
 #: crates/ui-egui/src/materials.rs:910
 msgid "Import CSV…"
@@ -13480,6 +13548,10 @@ msgstr "Importa da {}"
 #: crates/ui-egui/src/cad.rs:109
 msgid "Import units"
 msgstr "Unità di importazione"
+
+#: crates/ui-egui/src/editor/cad_dialog.rs:132
+msgid "Import units:"
+msgstr ""
 
 #: crates/ui-egui/src/shortcuts.rs:3846
 msgid "Import {}"
@@ -14593,6 +14665,10 @@ msgstr "Layer di ogni disegno mostrati da questa vista"
 msgid "Layers, top down"
 msgstr "Strati, dall'alto in basso"
 
+#: crates/ui-egui/src/editor/cad_dialog.rs:106
+msgid "Layers:"
+msgstr ""
+
 #: crates/ui-egui/src/array.rs:231
 #: crates/ui-egui/src/array.rs:908
 #: crates/ui-egui/src/editor/groups.rs:399
@@ -15106,6 +15182,10 @@ msgstr "Linea {}"
 msgid "Line: a line between each two points clicked"
 msgstr "Linea: una linea tra ogni coppia di punti cliccati"
 
+#: crates/ui-egui/src/editor/document.rs:3143
+msgid "Line: draw lines in the plan, in the Subcategory beside it: profile lines, or symbolic profile lines"
+msgstr ""
+
 #: crates/ui-egui/src/editor/document.rs:1589
 msgid "Line: lines and arcs drawn with the Draw panel's shapes, in the Line Style chosen"
 msgstr ""
@@ -15125,6 +15205,10 @@ msgstr "Quota lineare: scegli punti finali (estremità e angoli dei muri, estrem
 #: crates/ui-rune/src/messages.rs:204
 msgid "Lines"
 msgstr "Linee"
+
+#: crates/ui-egui/src/editor/document.rs:3270
+msgid "Lines ({})"
+msgstr ""
 
 #: crates/ui-egui/src/script.rs:66
 msgid "Lines after it run on the opened project and are not tried here."
@@ -20786,6 +20870,10 @@ msgstr ""
 msgid "Place:"
 msgstr "Inserisci:"
 
+#: crates/ui-egui/src/editor/cad_dialog.rs:146
+msgid "Placed origin to origin. Profile lines are the outline a sweep builds; symbolic lines are drawn where a sweep is cut square and never built."
+msgstr ""
+
 #: crates/ui-egui/src/editor/options.rs:174
 msgid "Placed by two points, its Length the distance between them: the template it was made from decides."
 msgstr ""
@@ -21480,6 +21568,26 @@ msgstr ""
 msgid "Profile"
 msgstr "Profilo"
 
+#: crates/ui-egui/src/editor.rs:1432
+msgid "Profile - Hosted"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1433
+msgid "Profile - Mullion"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1434
+msgid "Profile - Rail"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1435
+msgid "Profile - Reveal"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1436
+msgid "Profile - Stair Nosing"
+msgstr ""
+
 #: crates/ui-egui/src/editor/extrusion.rs:216
 #: crates/ui-egui/src/editor/sketch.rs:2071
 #: crates/ui-egui/src/editor/sketch.rs:2152
@@ -21501,6 +21609,12 @@ msgstr "Profilo 2"
 #: crates/ui-egui/src/editor/sketch.rs:2155
 msgid "Profile 2: sketch the profile at the path's end, square to it"
 msgstr "Profilo 2: disegna il profilo alla fine del percorso, perpendicolare ad esso"
+
+#: crates/ui-egui/src/editor/cad_dialog.rs:30
+#: crates/ui-egui/src/editor/document.rs:1802
+#: crates/ui-egui/src/editor/sketch.rs:2298
+msgid "Profile Lines"
+msgstr ""
 
 #: crates/ui-egui/src/orbit/sweeps.rs:152
 msgid "Profile:"
@@ -26820,6 +26934,11 @@ msgstr ""
 msgid "Subcategory"
 msgstr "Sottocategoria"
 
+#: crates/ui-egui/src/editor/document.rs:3179
+#: crates/ui-egui/src/editor/document.rs:3197
+msgid "Subcategory:"
+msgstr ""
+
 #: crates/ui-egui/src/background_grid.rs:161
 #: crates/ui-egui/src/footer.rs:482
 msgid "Subgrid"
@@ -27160,6 +27279,20 @@ msgstr "Arco simbolico"
 #: crates/ui-rune/src/family/props/symbol.rs:39
 msgid "Symbolic Line"
 msgstr "Linea simbolica"
+
+#: crates/ui-egui/src/editor/cad_dialog.rs:31
+msgid "Symbolic Lines"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1798
+#: crates/ui-egui/src/editor/document.rs:3216
+#: crates/ui-egui/src/editor/document.rs:3285
+msgid "Symbolic Profile Lines"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1800
+msgid "Symbolic Profile Lines and Text"
+msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:951
 msgid "Symbolic Line: lines and arcs on the work plane that the family's elevations draw, not part of its forms (a window's opening lines, a door's panels), drawn with the Draw panel's shapes"
@@ -27625,6 +27758,10 @@ msgstr "Testo: IBM Plex Sans (incluso). Il testo si riduce per stare nel suo seg
 #: crates/ui-egui/src/editor/document.rs:962
 msgid "Text: a label the family's plans draw"
 msgstr "Testo: un'etichetta che disegnano le piante della famiglia"
+
+#: crates/ui-egui/src/editor/document.rs:3165
+msgid "Text: click where a note goes in the profile's plan, then type it in Properties; a sweep's section doesn't draw it"
+msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:1593
 msgid "Text: click where plain text goes, then type it in Properties"
@@ -28351,6 +28488,10 @@ msgstr "Le linee non si incontrano: sono parallele, oppure il cerchio di un arco
 #: crates/ui-egui/src/display.rs:72
 msgid "The lines where the surfaces meet"
 msgstr "Le linee dove le superfici si incontrano"
+
+#: crates/ui-egui/src/editor/sketch.rs:2300
+msgid "The lines, closed into loops, become the profile's outline: what a sweep builds."
+msgstr ""
 
 #: crates/ui-egui/src/editor/dimensions.rs:1430
 msgid "The lock on segment {} went: it is two segments now."
@@ -33821,6 +33962,12 @@ msgstr "la famiglia non ha la forma {}"
 msgid "the family has no parameter `{}`"
 msgstr "la famiglia non ha il parametro `{}`"
 
+#: crates/ui-egui/src/editor/cad_dialog.rs:194
+#: crates/ui-egui/src/editor/extrusion.rs:118
+#: crates/ui-egui/src/editor/extrusion.rs:129
+msgid "the family {} is gone"
+msgstr ""
+
 #: crates/ui-egui/src/editor/measure.rs:96
 #: crates/ui-egui/src/editor/sketch.rs:829
 #: crates/ui-rune/src/family/sketch/finish.rs:242
@@ -34405,6 +34552,10 @@ msgstr "{} h fa"
 
 #: crates/ui-egui/src/canvas.rs:8590
 msgid "{} has no void that cuts a host. Give it one in the Family Editor (a void that cuts the host, or both), then cut."
+msgstr ""
+
+#: crates/ui-egui/src/editor/cad_dialog.rs:85
+msgid "{} has nothing to bring in"
 msgstr ""
 
 #: crates/ui-egui/src/cowork.rs:302

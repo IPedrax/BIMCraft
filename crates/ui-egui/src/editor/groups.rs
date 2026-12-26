@@ -93,9 +93,11 @@ impl FamilyEditor {
         self.selection.apply(&members, super::select_box::How::Replace);
     }
 
-    /// What a group may hold of what is selected: its symbols, forms and nested instances.
+    /// What a group may hold of what is selected: its symbols, forms and nested instances. A profile's outline, edited as its
+    /// twin's one form, is lines a sweep builds, never a part of a group.
     pub(crate) fn picked_parts(&self) -> Vec<Picked> {
-        let part = |p: &Picked| matches!(p, Picked::Symbol(_) | Picked::Form(_) | Picked::Nested(_)) && self.holds(*p);
+        let outline = |p: &Picked| self.category == bimcraft_core::family::Category::Profile && matches!(p, Picked::Form(_));
+        let part = |p: &Picked| matches!(p, Picked::Symbol(_) | Picked::Form(_) | Picked::Nested(_)) && !outline(p) && self.holds(*p);
         self.selection.items().iter().copied().filter(part).collect()
     }
 
