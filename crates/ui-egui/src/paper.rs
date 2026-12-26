@@ -172,7 +172,7 @@ impl BimApp {
         let sheet_rect = Rect::from_two_pos(at.origin, rect.min + vec2(view.px(P2(size.0, 0.0)).0, view.px(P2(size.0, 0.0)).1));
         p.rect(sheet_rect, 0.0, Color32::WHITE, Stroke::new(1.0, pal().border), StrokeKind::Outside);
         paint(&p, at, &d, &self.selection, hovered, self.thin, &pictures);
-        self.image_frames(&p, rect, &view, hovered);
+        self.image_frames(&p, rect, &view, id, hovered);
         crate::cowork::paint_plan(&p, &self.cowork, &self.cowork_seen, &model, ("sheet", id), rect, &view, (&d, at));
         // A schedule being dragged: the frame it would take at the pointer, at its own size, snapped
         // by its corners to the sheet border's or the title block's when one is near.

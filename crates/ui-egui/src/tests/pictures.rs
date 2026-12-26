@@ -226,6 +226,22 @@ fn a_large_picture_is_sent_whole_only_once_a_view_zooms_in_on_it() {
     assert_eq!(h.state().pictures.uploads, 2, "kept zoomed out");
 }
 
+#[test]
+fn a_picture_selected_in_one_view_is_framed_and_gripped_in_no_other() {
+    let mut h = app(&format!("{BOX}\nsheet {{\"name\": \"Site\"}}"));
+    let sheet = ids(&h, "sheet")[0];
+    hover(&mut h, P2(3000.0, 2000.0));
+    paste(&mut h, 96, 48);
+    let picked = h.state().selection.clone();
+    assert!(h.state().image_gripped(LEVEL).is_some());
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    assert_eq!(h.state().selection, picked, "the selection is every view's");
+    assert!(h.state().image_gripped(sheet).is_none());
+    paste(&mut h, 96, 48);
+    assert!(h.state().image_gripped(sheet).is_some() && h.state().image_gripped(LEVEL).is_none());
+}
+
 /// A made-up house's plan and its sheet with a picture pasted, to look at: `BIMCRAFT_PICTURES_DUMP=<folder>`, in both layouts, light and
 /// dark. `BIMCRAFT_PICTURES_FILE`, a PNG or JPEG to paste.
 #[test]
