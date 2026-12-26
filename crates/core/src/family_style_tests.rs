@@ -27,6 +27,45 @@ fn tag() -> Value {
 }
 
 #[test]
+fn the_object_styles_picker_only_restricts_patterns_used_by_subcategories() {
+    let long = "x".repeat(crate::subcategory::MAX_NAME + 1);
+    let mut s = Session::new();
+    let mut lamp = json!({
+        "name": "Lamp", "category": "lighting", "types": {"A": {}},
+        "line_patterns": {long.clone(): [{"dash": 2}, {"space": 1}]},
+        "subcategories": [{"name": "Lens"}]
+    });
+    run(&mut s, "family", lamp.clone());
+    lamp["subcategories"][0]["pattern"] = json!(long);
+    assert!(s.execute("family", &lamp).unwrap_err().contains("one line"));
+    let mut paper = tag();
+    paper["subcategories"] = json!([{"name": "Lens"}]);
+    assert!(s.execute("family", &paper).unwrap_err().contains("does not support custom subcategories"));
+}
+
+#[test]
+fn a_line_style_and_a_subcategory_use_the_same_family_pattern_table() {
+    let mut s = Session::new();
+    let stroke = json!([{"dash": 2}, {"space": 1}]);
+    let lamp = json!({
+        "name": "Lamp", "category": "lighting", "types": {"A": {}},
+        "line_styles": {"Red Dash": {"pen": 3, "pattern": "Tick"}},
+        "subcategories": [{"name": "Lens", "pattern": "Lens Dash"}],
+        "symbols": [{"line": [[0, 0], [10, 0]], "style": "Red Dash", "subcategory": "Lens"}],
+        "line_patterns": {"Tick": stroke, "Lens Dash": stroke, "Spare": stroke}
+    });
+    run(&mut s, "family", lamp);
+    let back = crate::model::Model::read(&s.model.to_json().unwrap()).unwrap().0;
+    assert_eq!(back.line_styles["Red Dash"].pattern.as_deref(), Some("Tick"));
+    assert_eq!(back.object_style("lighting:lens").pattern.as_deref(), Some("Lens Dash"));
+    for name in ["Tick", "Lens Dash"] {
+        assert_eq!(back.line_patterns[name], back.families["Lamp"].line_patterns[name]);
+    }
+    assert!(back.families["Lamp"].line_patterns.contains_key("Spare"));
+    assert!(!back.line_patterns.contains_key("Spare"));
+}
+
+#[test]
 fn a_family_carries_its_own_styles_and_loading_it_brings_the_ones_it_uses_into_the_project() {
     let mut s = Session::new();
     let r = run(&mut s, "family", tag());

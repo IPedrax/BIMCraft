@@ -8952,6 +8952,7 @@ mod family_sketch_dimensions;
 mod family_sketch_locks;
 mod family_snaps;
 mod family_styles;
+mod family_subcategories;
 mod family_sweep_modes;
 mod family_sweep_profile;
 mod family_tabs;

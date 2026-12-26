@@ -23324,6 +23324,10 @@ msgstr ""
 msgid "Row {}: {}: `{}` is not a length"
 msgstr ""
 
+#: crates/ui-egui/src/objectstyles.rs:32
+msgid "Rows with Delete are this family's own subcategories: they change the family, and are added to the project's when it is loaded."
+msgstr ""
+
 #: crates/ui-egui/src/table_edit.rs:324
 msgid "Rows:"
 msgstr "Rijen:"
