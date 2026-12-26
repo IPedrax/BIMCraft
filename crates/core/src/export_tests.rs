@@ -485,3 +485,20 @@ fn a_print_set_holds_views_and_sheets_by_guid_and_exports_as_one_pdf() {
     assert!(!s.model.print_sets.contains_key("Issue A"));
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// A 3D view is a picture, which a DXF doesn't hold: it says so, in place of an empty drawing reported as written; the plans
+/// asked for beside it are written.
+#[test]
+fn a_3d_view_isnt_written_as_an_empty_dxf() {
+    let mut s = project();
+    run(&mut s, "perspective", json!({"view": "{3D}"}));
+    let dir = folder("dxf-3d");
+    let path = dir.join("view.dxf");
+    let e = s.execute("export", &json!({"format": "dxf", "view": "{3D}", "path": path})).unwrap_err();
+    assert!(e.contains("{3D}") && e.contains("a 3D view is a picture"), "{e}");
+    assert!(!path.exists());
+    let r = run(&mut s, "export", json!({"format": "dxf", "views": ["Level 1", "{3D}"], "folder": dir}));
+    assert_eq!(written(&r, &dir).len(), 1, "{r}");
+    assert_eq!(r["failed"].as_array().map(Vec::len), Some(1), "{r}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
