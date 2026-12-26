@@ -270,7 +270,6 @@ fn rows(category: &str) -> &'static [Row] {
     match category {
         "wall" => &[
             (msg!("Constraints"), "location", msg!("Location Line"), LocationLine),
-            ("Constraints", "join", "Allow Join", Flag),
             ("Constraints", "level", msg!("Base Constraint"), Level),
             ("Constraints", "base_offset", msg!("Base Offset"), Length),
             ("Constraints", "attach_base", msg!("Base is Attached"), Attached),
@@ -280,6 +279,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Constraints", "attach_top", msg!("Top is Attached"), Attached),
             ("Constraints", "room_bounding", msg!("Room Bounding"), Flag),
             ("Constraints", "room_area", msg!("Area Measured At"), WallAreaChoice),
+            ("Constraints", "join", "Allow Join", Flag),
             ("Constraints", "slant", msg!("Angle From Vertical"), Number),
             ("Dimensions", "length", "Length", LengthShown),
             ("Dimensions", "thickness", "Thickness", LengthShown),
