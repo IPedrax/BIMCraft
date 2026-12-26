@@ -7,6 +7,7 @@
 
 use bimcraft_i18n::{msg, ui_msg};
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::f64::consts::{PI, TAU};
 use std::sync::Arc;
@@ -76,8 +77,9 @@ pub const CEILING_HEIGHT: f64 = 2600.0;
 /// The steepest slope a floor or a roof may have, degrees.
 pub const MAX_SLOPE: f64 = 75.0;
 /// The version of the project file this build writes, and the newest it reads. 24: a wall may carry phase-versioned
-/// composition snapshots (`compositions`: layers and an anchor per phase, finishes only — the structure stays the
-/// type's); a file of 23 has none and needs no migration, and a build that reads up to 23 refuses a wall holding one
+/// composition snapshots (`compositions`: layers per phase — the structure stands where it was
+/// drawn and may be thickened in a retrofit, the finishes accommodate themselves around it, and
+/// only demolishing the structure is refused, as that demolishes the wall whole); a file of 23 has none and needs no migration, and a build that reads up to 23 refuses a wall holding one
 /// (walls deny unknown fields) rather than dropping it. 23: shafts carry phase parameters, a legacy
 /// floor-patch compatibility field (`shaft_exclusions`), and a floor may carry phase-versioned composition snapshots
 /// (`compositions`: layers, top offset and framing per phase); a file of 22 has none of these and needs no migration. 22: a
@@ -1174,67 +1176,35 @@ impl Pattern {
     ];
 }
 
-/// What a wall composition snapshot holds still while its finishes change: the line the
-/// snapshot's build-up is placed from, so a wall grows or shrinks to either side as the
-/// project decides, the way a floor snapshot's `top_offset` places its top. The faces and
-/// the core are held where the wall's type and location line put them — a wall drawn on its
-/// centreline gaining an interior finish does not push its exterior face out by half the
-/// finish, as growing about the centreline would.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum WallAnchor {
-    /// The wall's own location line, as without a snapshot: the build-up sits about it the
-    /// way the type's does, so a thicker composition grows as the location line dictates.
-    #[default]
-    LocationLine,
-    /// The exterior finish face stays where the type and location line put it; the wall
-    /// grows or shrinks toward its interior.
-    ExteriorFace,
-    /// The interior finish face stays; the wall grows or shrinks toward its exterior.
-    InteriorFace,
-    /// The structural core stays (its centre, and with the structure kept, both its faces);
-    /// finishes grow or shrink outward from it on either side.
-    Core,
+/// The `anchor` a wall composition snapshot briefly carried while this was a draft: what
+/// the user picked to hold still while the finishes changed. It asked the wrong question —
+/// the wall is already drawn, its structure stands where it stands, and a new finish
+/// accommodates itself around it — so there is no choice any more and the core always
+/// stays. A file written by that draft still reads: the field is taken in and dropped,
+/// never written back, and its snapshot resolves with the core standing, as every
+/// snapshot does now.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct LegacyWallAnchor;
+
+impl Serialize for LegacyWallAnchor {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_none()
+    }
 }
 
-impl WallAnchor {
-    pub const ALL: [WallAnchor; 4] = [WallAnchor::LocationLine, WallAnchor::ExteriorFace, WallAnchor::InteriorFace, WallAnchor::Core];
-
-    /// Its name in commands and files.
-    pub fn name(self) -> &'static str {
-        match self {
-            WallAnchor::LocationLine => "location-line",
-            WallAnchor::ExteriorFace => "exterior-face",
-            WallAnchor::InteriorFace => "interior-face",
-            WallAnchor::Core => "core",
-        }
-    }
-
-    /// As a menu names it.
-    pub fn label(self) -> &'static str {
-        match self {
-            WallAnchor::LocationLine => ui_msg!("Wall location line"),
-            WallAnchor::ExteriorFace => ui_msg!("Exterior face fixed"),
-            WallAnchor::InteriorFace => ui_msg!("Interior face fixed"),
-            WallAnchor::Core => ui_msg!("Core fixed"),
-        }
-    }
-
-    pub fn from_name(name: &str) -> Option<WallAnchor> {
-        let n = name.trim().to_ascii_lowercase().replace('_', "-");
-        WallAnchor::ALL.into_iter().find(|a| a.name() == n)
-    }
-
-    fn is_location_line(&self) -> bool {
-        *self == WallAnchor::LocationLine
+impl<'de> Deserialize<'de> for LegacyWallAnchor {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        serde::de::IgnoredAny::deserialize(deserializer)?;
+        Ok(LegacyWallAnchor)
     }
 }
 
 /// A complete, immutable-in-history snapshot of a wall's compound build-up at a project
-/// phase, as [`FloorComposition`] is a floor's. Only the finishes may differ from the
-/// type's: the structure layers are the type's own, kept — changing the structure is
-/// demolishing the wall whole and building another, which phases already say of the
-/// element itself, not of a snapshot.
+/// phase, as [`FloorComposition`] is a floor's. The finishes may come and go and the
+/// structure layers may be thickened or change material, as a retrofit does; what a
+/// snapshot may not do is demolish, drop or add a structure layer — demolishing the
+/// structure is demolishing the wall whole and building another, which phases already
+/// say of the element itself, not of a snapshot.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WallComposition {
@@ -1246,15 +1216,38 @@ pub struct WallComposition {
     /// simply no longer carries it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layers: Vec<Layer>,
-    /// What stays still while the finishes change ([`WallAnchor`]); the location line
-    /// unless the project says a face or the core is the fixed one.
-    #[serde(default, skip_serializing_if = "WallAnchor::is_location_line")]
-    pub anchor: WallAnchor,
+    /// Read and dropped, never written: see [`LegacyWallAnchor`].
+    #[serde(default, skip_serializing)]
+    pub anchor: LegacyWallAnchor,
 }
 
-/// The structure layers of a build-up: what a wall snapshot must keep of its type's.
-fn structure_of(layers: &[Layer]) -> Vec<(&str, f64)> {
-    layers.iter().filter(|l| l.function == Function::Structure).map(|l| (l.material.as_str(), l.thickness)).collect()
+impl WallComposition {
+    /// A snapshot of `layers` taking effect in `phase`. There is nothing else to decide:
+    /// the structure stands where the wall was drawn and the finishes accommodate
+    /// themselves around it, growing or shrinking to their own side.
+    pub fn new(phase: String, layers: Vec<Layer>) -> WallComposition {
+        WallComposition { phase, layers, anchor: LegacyWallAnchor }
+    }
+}
+
+/// The structure layers of a build-up, by the flags a snapshot may not change: how many
+/// there are is what it must keep of its type's, while their material and thickness may
+/// be adjusted in a retrofit.
+fn structure_of(layers: &[Layer]) -> Vec<(bool, bool)> {
+    layers.iter().filter(|l| l.function == Function::Structure).map(|l| (l.framed, l.variable)).collect()
+}
+
+/// The layers of a snapshot as they stand in `phase`: in the snapshot's own phase, all of
+/// them, a demolished layer at its real thickness with the demolished override; inherited
+/// into a later phase, without the demolished ones — what was marked to come down in that
+/// phase does not stand in the next, whether or not anyone wrote a new snapshot there.
+/// Writing one there that carries a like layer again is a new finish, and stands.
+fn layers_standing<'a>(snapshot_phase: &str, phase: &str, layers: &'a [Layer]) -> Cow<'a, [Layer]> {
+    if snapshot_phase == phase || !layers.iter().any(|l| l.demolished) {
+        Cow::Borrowed(layers)
+    } else {
+        Cow::Owned(layers.iter().filter(|l| !l.demolished).cloned().collect())
+    }
 }
 
 impl Wall {
@@ -1269,11 +1262,13 @@ impl Wall {
             .map(|(_, c)| c)
     }
 
-    /// The build-up effective in `phase`, or the type's when no snapshot applies there.
-    pub fn composition_at<'a>(&'a self, phases: &[String], phase: &str, wall_type: &'a WallType) -> &'a [Layer] {
+    /// The build-up effective in `phase`, or the type's when no snapshot applies there: a
+    /// demolished layer stands in its snapshot's phase and is gone from later ones
+    /// ([`layers_standing`]).
+    pub fn composition_at<'a>(&'a self, phases: &[String], phase: &str, wall_type: &'a WallType) -> Cow<'a, [Layer]> {
         match self.snapshot_at(phases, phase) {
-            Some(c) => &c.layers,
-            None => &wall_type.layers,
+            Some(c) => layers_standing(&c.phase, phase, &c.layers),
+            None => Cow::Borrowed(&wall_type.layers),
         }
     }
 
@@ -1285,37 +1280,42 @@ impl Wall {
         if layers.is_empty() && self.snapshot_at(phases, phase).is_none() {
             vec![Layer { function: Function::Structure, material: String::new(), thickness: wall_type.thickness, ..Default::default() }]
         } else {
-            layers.to_vec()
+            layers.into_owned()
         }
     }
 
     /// Why `composition` may not be this wall's snapshot against `wall_type`, if it may not:
-    /// a curtain wall has no layers to version, and the structure is the type's, kept —
-    /// a snapshot that changes, drops, adds or demolishes a structure layer is refused,
-    /// because altering the structure demolishes the wall whole.
+    /// a curtain wall has no layers to version, and the structure may be adjusted but not
+    /// demolished — a snapshot that drops, adds or demolishes a structure layer is
+    /// refused, because demolishing the structure demolishes the wall whole. Thickening
+    /// a structure layer or changing its material is a retrofit, and is allowed, as
+    /// adding substrates and finishes around it is.
     pub fn composition_refusal(&self, wall_type: &WallType, composition: &WallComposition) -> Option<String> {
         if wall_type.curtain.is_some() {
             return Some("a curtain wall has no layer composition to version by phase".into());
-        }
-        let kept = if wall_type.layers.is_empty() { vec![("", wall_type.thickness)] } else { structure_of(&wall_type.layers) };
-        let held = structure_of(&composition.layers);
-        let same = kept.len() == held.len() && kept.iter().zip(&held).all(|(a, b)| a.0 == b.0 && (a.1 - b.1).abs() <= TOL);
-        if !same {
-            return Some(
-                "a wall composition snapshot keeps the type's structure layers; changing the structure demolishes the wall whole".into(),
-            );
         }
         if composition.layers.iter().any(|l| l.function == Function::Structure && l.demolished) {
             return Some(
                 "a structure layer cannot be demolished in a snapshot; demolishing the structure demolishes the wall whole".into(),
             );
         }
+        let kept = if wall_type.layers.is_empty() { vec![(false, false)] } else { structure_of(&wall_type.layers) };
+        let held = structure_of(&composition.layers);
+        if kept != held {
+            return Some(
+                "a wall composition snapshot keeps the type's structure layers, adjusting their material or thickness only; adding or dropping one demolishes the wall whole"
+                    .into(),
+            );
+        }
+        if composition.layers.iter().any(|l| l.function == Function::Structure && (!l.thickness.is_finite() || l.thickness <= TOL)) {
+            return Some("a structure layer cannot be thinned away in a snapshot; that demolishes the wall whole".into());
+        }
         None
     }
 
     /// Adds or replaces the complete snapshot for one phase, preserving every other phase.
-    /// Refuses an unknown phase, a curtain wall and a snapshot that changes the structure
-    /// ([`Wall::composition_refusal`]).
+    /// Refuses an unknown phase, a curtain wall and a snapshot that demolishes, drops or
+    /// adds a structure layer ([`Wall::composition_refusal`]).
     pub fn set_composition(&mut self, phases: &[String], wall_type: &WallType, composition: WallComposition) -> Result<(), String> {
         let at = phases
             .iter()
@@ -1439,12 +1439,16 @@ impl Floor {
             .map(|(_, c)| c)
     }
 
-    /// The build-up effective in `phase`, or the legacy type build-up when no snapshot applies.
-    /// The returned layers are borrowed: resolving a view never mutates the floor or its history.
-    pub fn composition_at<'a>(&'a self, phases: &[String], phase: &str, floor_type: &'a FloorType) -> (&'a [Layer], Option<&'a str>) {
+    /// The build-up effective in `phase`, or the legacy type build-up when no snapshot applies:
+    /// a demolished layer stands in its snapshot's phase and is gone from later ones
+    /// ([`layers_standing`]). Resolving a view never mutates the floor or its history.
+    pub fn composition_at<'a>(&'a self, phases: &[String], phase: &str, floor_type: &'a FloorType) -> (Cow<'a, [Layer]>, Option<&'a str>) {
         match self.snapshot_at(phases, phase) {
-            Some(c) => (&c.layers, c.framing.as_deref().or(self.framing.as_deref()).or(floor_type.framing.as_deref())),
-            None => (&floor_type.layers, self.framing.as_deref().or(floor_type.framing.as_deref())),
+            Some(c) => (
+                layers_standing(&c.phase, phase, &c.layers),
+                c.framing.as_deref().or(self.framing.as_deref()).or(floor_type.framing.as_deref()),
+            ),
+            None => (Cow::Borrowed(&floor_type.layers), self.framing.as_deref().or(floor_type.framing.as_deref())),
         }
     }
 
@@ -1457,7 +1461,7 @@ impl Floor {
         if layers.is_empty() && self.snapshot_at(phases, phase).is_none() {
             vec![Layer { function: Function::Structure, material: String::new(), thickness: floor_type.thickness, ..Default::default() }]
         } else {
-            layers.to_vec()
+            layers.into_owned()
         }
     }
 
@@ -9476,7 +9480,7 @@ impl Model {
     /// else its type's thickness, exactly as before snapshots.
     pub fn wall_thickness_at(&self, w: &Wall, phase: Option<&str>) -> f64 {
         match self.wall_snapshot_at(w, phase) {
-            Some(c) => c.layers.iter().map(|l| l.thickness.max(0.0)).sum(),
+            Some(_) => self.wall_layers_at(w, phase).iter().map(|l| l.thickness.max(0.0)).sum(),
             None => self.types.wall.get(&w.type_name).map_or(0.0, |t| t.thickness),
         }
     }
@@ -11283,8 +11287,27 @@ impl Model {
     /// its level plus the offset the composition in force there defines (`top_offset`, else the
     /// floor's own `offset`); or through there at its slope arrow's tail, rising `slope` degrees
     /// toward its head.
+    /// A floor's top offset over its level in `phase` (none: last phase): the snapshot in
+    /// force there's, else the floor's own — less what a demolished top layer took with
+    /// it when that snapshot is inherited past its phase ([`layers_standing`]): demolished
+    /// from the top down, the top falls by what came off it, to the first layer standing.
+    pub fn floor_top_offset_at(&self, f: &Floor, phase: Option<&str>) -> f64 {
+        let mut offset = self.floor_snapshot_at(f, phase).and_then(|c| c.top_offset).unwrap_or(f.offset);
+        if let (Some(c), Some(at)) = (self.floor_snapshot_at(f, phase), self.floor_phase(phase))
+            && c.phase != at
+        {
+            for layer in &c.layers {
+                if !layer.demolished {
+                    break;
+                }
+                offset -= layer.thickness.max(0.0);
+            }
+        }
+        offset
+    }
+
     pub fn floor_top_at(&self, f: &Floor, phase: Option<&str>) -> walls::Plane {
-        let offset = self.floor_snapshot_at(f, phase).and_then(|c| c.top_offset).unwrap_or(f.offset);
+        let offset = self.floor_top_offset_at(f, phase);
         let z = self.elevation(f.level) + offset;
         match f.arrow {
             Some([tail, head]) if f.slope != 0.0 && tail.dist(head) > 0.0 => {
@@ -11331,9 +11354,9 @@ impl Model {
     /// A floor's layers in `phase` (none: last phase): the latest instance snapshot at or before
     /// that phase, falling back to the shared type for legacy floors. The shared type is never
     /// modified by an instance edit.
-    pub fn floor_layers_at<'a>(&'a self, f: &'a Floor, phase: Option<&str>) -> &'a [Layer] {
-        let Some(ty) = self.types.floor.get(&f.type_name) else { return &[] };
-        self.floor_phase(phase).map_or(&ty.layers, |phase| f.composition_at(&self.phases, phase, ty).0)
+    pub fn floor_layers_at<'a>(&'a self, f: &'a Floor, phase: Option<&str>) -> Cow<'a, [Layer]> {
+        let Some(ty) = self.types.floor.get(&f.type_name) else { return Cow::Borrowed(&[]) };
+        self.floor_phase(phase).map_or(Cow::Borrowed(&ty.layers), |phase| f.composition_at(&self.phases, phase, ty).0)
     }
 
     /// The composition snapshot in force for wall `w` in `phase` (none: last phase).
@@ -11344,9 +11367,9 @@ impl Model {
     /// A wall's layers in `phase` (none: last phase), exterior side in: the latest
     /// instance snapshot at or before that phase, falling back to the shared type for a
     /// wall without one. The shared type is never modified by an instance edit.
-    pub fn wall_layers_at<'a>(&'a self, w: &'a Wall, phase: Option<&str>) -> &'a [Layer] {
-        let Some(ty) = self.types.wall.get(&w.type_name) else { return &[] };
-        self.floor_phase(phase).map_or(&ty.layers, |phase| w.composition_at(&self.phases, phase, ty))
+    pub fn wall_layers_at<'a>(&'a self, w: &'a Wall, phase: Option<&str>) -> Cow<'a, [Layer]> {
+        let Some(ty) = self.types.wall.get(&w.type_name) else { return Cow::Borrowed(&[]) };
+        self.floor_phase(phase).map_or(Cow::Borrowed(&ty.layers), |phase| w.composition_at(&self.phases, phase, ty))
     }
 
     /// The layers a wall has marked demolished in `phase` (none: last phase), each with
@@ -11356,6 +11379,9 @@ impl Model {
     /// override, and the next phase's composition simply no longer carries it.
     pub fn wall_demolished_layers_at(&self, w: &Wall, phase: Option<&str>) -> Vec<(Layer, f64)> {
         let Some(snapshot) = self.wall_snapshot_at(w, phase) else { return Vec::new() };
+        if self.floor_phase(phase) != Some(snapshot.phase.as_str()) {
+            return Vec::new();
+        }
         let mut inside = 0.0;
         let mut out = Vec::new();
         for layer in &snapshot.layers {
@@ -11377,6 +11403,9 @@ impl Model {
     /// takeoff read this; the model itself is the snapshot as written.
     pub fn floor_demolished_layers_at(&self, f: &Floor, phase: Option<&str>) -> Vec<(Layer, f64)> {
         let Some(snapshot) = self.floor_snapshot_at(f, phase) else { return Vec::new() };
+        if self.floor_phase(phase) != Some(snapshot.phase.as_str()) {
+            return Vec::new();
+        }
         let top = snapshot.top_offset.unwrap_or(f.offset);
         let mut above = 0.0;
         let mut out = Vec::new();
@@ -11395,7 +11424,7 @@ impl Model {
     /// the shared FloorType thickness remains authoritative.
     pub fn floor_depth_at(&self, f: &Floor, phase: Option<&str>) -> f64 {
         let depth = match self.floor_snapshot_at(f, phase) {
-            Some(c) => c.layers.iter().map(|layer| layer.thickness.max(0.0)).sum(),
+            Some(_) => self.floor_layers_at(f, phase).iter().map(|layer| layer.thickness.max(0.0)).sum(),
             None => self.types.floor.get(&f.type_name).map_or(0.0, |t| t.thickness),
         };
         depth / f.slope.to_radians().cos()
@@ -11412,7 +11441,7 @@ impl Model {
         if f.shape.is_empty() {
             return None;
         }
-        let v = Variable::of(self.floor_layers_at(f, phase))?;
+        let v = Variable::of(&self.floor_layers_at(f, phase))?;
         let top = self.floor_top_at(f, phase);
         Some((walls::Plane { z: top.z - self.floor_depth_at(f, phase), ..top }, v))
     }
@@ -13857,8 +13886,8 @@ impl Model {
             }
         }
         // A wall composition snapshot naming a phase or material the project no longer has,
-        // changing the structure it must keep, or sitting on a curtain wall: said so it can
-        // be fixed, as a floor's is above.
+        // demolishing or dropping the structure it must keep, or sitting on a curtain wall:
+        // said so it can be fixed, as a floor's is above.
         for (id, e) in self.elements.iter() {
             let Element::Wall(w) = e else { continue };
             let mut seen: BTreeSet<&str> = BTreeSet::new();

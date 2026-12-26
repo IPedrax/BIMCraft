@@ -401,12 +401,16 @@ pub fn check(m: &Model, t: &Takeoff) -> Result<(), String> {
 }
 
 /// The layers of a wall, a floor, a roof or a ceiling, and its type's name.
-fn layers_of<'a>(m: &'a Model, e: &'a Element) -> Option<(&'static str, &'a str, &'a [Layer])> {
+fn layers_of<'a>(m: &'a Model, e: &'a Element) -> Option<(&'static str, &'a str, std::borrow::Cow<'a, [Layer]>)> {
     match e {
         Element::Wall(w) => m.types.wall.get(&w.type_name).map(|_| ("wall", w.type_name.as_str(), m.wall_layers_at(w, None))), // no view: the last phase
         Element::Floor(f) => m.types.floor.get(&f.type_name).map(|_| ("floor", f.type_name.as_str(), m.floor_layers_at(f, None))), // no view: the last phase's composition
-        Element::Roof(r) => m.types.roof.get(&r.type_name).map(|t| ("roof", r.type_name.as_str(), &t.layers[..])),
-        Element::Ceiling(c) => m.types.ceiling.get(&c.type_name).map(|t| ("ceiling", c.type_name.as_str(), &t.layers[..])),
+        Element::Roof(r) => {
+            m.types.roof.get(&r.type_name).map(|t| ("roof", r.type_name.as_str(), std::borrow::Cow::Borrowed(&t.layers[..])))
+        }
+        Element::Ceiling(c) => {
+            m.types.ceiling.get(&c.type_name).map(|t| ("ceiling", c.type_name.as_str(), std::borrow::Cow::Borrowed(&t.layers[..])))
+        }
         _ => None,
     }
 }
@@ -544,7 +548,7 @@ pub fn eval(m: &Model, t: &Takeoff) -> Result<Eval, String> {
             sum.ids.insert(*id);
         }
         let area_m2 = area.net / 1e6;
-        for layer in layers {
+        for layer in layers.iter() {
             // A floor layer marked demolished in the last phase's composition is work coming
             // down, not material standing: it is not counted here, and its recorded state is
             // what distinguishes demolition from a modelling correction.

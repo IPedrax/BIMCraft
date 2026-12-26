@@ -3831,13 +3831,13 @@ fn layers_of_omitting(m: &Model, s: Solid, shafts_not_cutting: Option<&BTreeSet<
     // so 3D paints that layer with the demolished override and the rest of the element as
     // it stands. The split above already cut it at its layers; only the marked layer's
     // pieces are tagged, at their real thickness. A floor's and a wall's alike.
-    let demolished_layers: &[Layer] = match out.first().and_then(|(solid, _)| m.elements.get(solid.owner())) {
+    let demolished_layers = match out.first().and_then(|(solid, _)| m.elements.get(solid.owner())) {
         Some(Element::Floor(f)) => m.floor_layers_at(f, phase),
         Some(Element::Wall(w)) => m.wall_layers_at(w, phase),
-        _ => &[],
+        _ => std::borrow::Cow::Borrowed(&[][..]),
     };
     {
-        let layers = demolished_layers;
+        let layers = &demolished_layers;
         if layers.iter().any(|l| l.demolished) {
             for (solid, k) in &mut out {
                 if k.and_then(|k| layers.get(k)).is_some_and(|l| l.demolished) {
@@ -3865,12 +3865,12 @@ fn layers_of_omitting_inner(
     }
     let layers = match m.elements.get(s.owner()) {
         // A wall drawn in its imported shape is in that shape's materials already.
-        Some(e) if e.imported().is_some() && crate::imported::live(m, s.owner()).is_some() => &[],
+        Some(e) if e.imported().is_some() && crate::imported::live(m, s.owner()).is_some() => std::borrow::Cow::Borrowed(&[][..]),
         Some(Element::Wall(w)) => m.wall_layers_at(w, phase),
         Some(Element::Floor(f)) => m.floor_layers_at(f, phase),
-        Some(Element::Roof(r)) => m.type_layers("roof", &r.type_name),
-        Some(Element::Ceiling(c)) => m.type_layers("ceiling", &c.type_name),
-        _ => &[],
+        Some(Element::Roof(r)) => std::borrow::Cow::Borrowed(m.type_layers("roof", &r.type_name)),
+        Some(Element::Ceiling(c)) => std::borrow::Cow::Borrowed(m.type_layers("ceiling", &c.type_name)),
+        _ => std::borrow::Cow::Borrowed(&[][..]),
     };
     let total: f64 = layers.iter().map(|l| l.thickness).sum();
     if total <= 0.0 {
@@ -3907,7 +3907,7 @@ fn layers_of_omitting_inner(
         // its top, those below it level over its underside, and the variable one between.
         Solid::Prism { owner, color, tex, ring, bottom, top, curve: None, part, vis } if let Some(v) = m.variable_under(owner) => {
             let depth = top.z - bottom.z;
-            let b = crate::model::Variable::bounds(Some(v), layers, depth);
+            let b = crate::model::Variable::bounds(Some(v), &layers, depth);
             // Where layer `k` starts, from the top down: over the variable layer, under the top; under it, over the bottom.
             let at = |k: usize| {
                 let from_top = b.get(k).copied().unwrap_or(depth);

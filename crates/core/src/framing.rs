@@ -553,9 +553,9 @@ pub(crate) fn framed_layer(layers: &[crate::model::Layer]) -> Option<usize> {
 pub(crate) fn structure(m: &Model, w: &Wall) -> Option<(usize, [f64; 2])> {
     m.types.wall.get(&w.type_name)?;
     // The composition in force in the last phase: a finish added before the structure
-    // shifts its index, and the members stand in the structure as it then lies. The
-    // structure itself is the type's, kept between phases.
-    let k = framed_layer(m.wall_layers_at(w, None))?;
+    // shifts its index, and the members stand in the structure as it then lies, thickened
+    // or not.
+    let k = framed_layer(&m.wall_layers_at(w, None))?;
     let b = walls::boundaries(m, w);
     Some((k, [*b.get(k + 1)?, *b.get(k)?]))
 }

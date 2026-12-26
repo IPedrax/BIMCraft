@@ -17,7 +17,7 @@ pub(crate) use index::{Index, RunsNear, reach};
 
 use crate::curves::Curve;
 use crate::geom::{self, P2};
-use crate::model::{Element, Function, Guid, Id, Layer, Location, Model, Opening, TOL, Wall, WallAnchor};
+use crate::model::{Element, Function, Guid, Id, Layer, Location, Model, Opening, TOL, Wall};
 
 /// A wall's location line, from its start to its end: straight, or an arc.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -200,27 +200,32 @@ fn core_range(layers: &[Layer]) -> Option<(f64, f64)> {
 
 /// How far to the left of its location line a wall's exterior face lies in `phase` (none:
 /// the last phase). Without a snapshot in force there, its type and location line put it,
-/// as always. With one, the snapshot's anchor says what stays still while its finishes
-/// change: the location line (the build-up sits about it as the type's does), a finish
-/// face, or the core — the face or core held where the type and location line put it, so
-/// the wall grows or shrinks to either side as the project decided, never by half a
-/// finish on both faces because the wall happened to be drawn on its centreline.
+/// as always. With one, the wall as drawn is the reference and there is nothing to pick:
+/// the core stands where the type and location line put it, and the finishes accommodate
+/// themselves around it — a finish added outside grows outward from the standing
+/// exterior face, one added inside grows inward, and a finish that thickens or thins
+/// moves only its own face. The wall itself is never displaced by its new finish,
+/// whatever line it was drawn on. A structure thickened in a retrofit grows about the
+/// core's centre, to both sides, the finishes riding its faces out; a wall drawn on a
+/// core face keeps that face instead and grows to the other side, as its location line
+/// says. A type with no layers holds only its thickness, which is its structure, as
+/// the editor seeds it.
 pub fn exterior_offset(m: &Model, w: &Wall, phase: Option<&str>) -> f64 {
     let Some(t) = m.types.wall.get(&w.type_name) else { return m.wall_thickness_at(w, phase) / 2.0 };
     let standing = depth(t.thickness, &t.layers, w.location);
-    let Some(snapshot) = m.wall_snapshot_at(w, phase) else { return standing };
-    let thickness: f64 = snapshot.layers.iter().map(|l| l.thickness.max(0.0)).sum();
-    match snapshot.anchor {
-        WallAnchor::LocationLine => depth(thickness, &snapshot.layers, w.location),
-        WallAnchor::ExteriorFace => standing,
-        WallAnchor::InteriorFace => standing - t.thickness + thickness,
-        WallAnchor::Core => {
-            // The core's centre held where the type put it; without a core in either
-            // build-up, the whole wall is its core, as `depth` reads it.
-            let held = core_range(&t.layers).unwrap_or((0.0, t.thickness));
-            let core = core_range(&snapshot.layers).unwrap_or((0.0, thickness));
-            standing - (held.0 + held.1) / 2.0 + (core.0 + core.1) / 2.0
-        }
+    if m.wall_snapshot_at(w, phase).is_none() {
+        return standing;
+    }
+    let held = core_range(&t.layers).unwrap_or((0.0, t.thickness));
+    // The layers standing in this phase: a finish demolished in an earlier one is gone,
+    // and the wall shrinks from that side, the core unmoved.
+    let standing_layers = m.wall_layers_at(w, phase);
+    let thickness: f64 = standing_layers.iter().map(|l| l.thickness.max(0.0)).sum();
+    let core = core_range(&standing_layers).unwrap_or((0.0, thickness));
+    match w.location {
+        Location::ExteriorCore => standing - held.0 + core.0,
+        Location::InteriorCore => standing - held.1 + core.1,
+        _ => standing - (held.0 + held.1) / 2.0 + (core.0 + core.1) / 2.0,
     }
 }
 
@@ -234,7 +239,7 @@ pub fn boundaries_at(m: &Model, w: &Wall, phase: Option<&str>) -> Vec<f64> {
     let ext = exterior_offset(m, w, phase);
     let mut out = vec![ext];
     let mut at = ext;
-    for l in layers {
+    for l in layers.iter() {
         at -= l.thickness;
         out.push(at);
     }
@@ -394,10 +399,10 @@ pub fn core_faces(m: &Model, w: &Wall) -> Option<(f64, f64)> {
 }
 
 /// [`core_faces`] in `phase` (none: the last phase): the core of the composition in
-/// force there, placed by its anchor.
+/// force there, standing where the wall was drawn.
 pub fn core_faces_in_phase(m: &Model, w: &Wall, phase: Option<&str>) -> Option<(f64, f64)> {
     m.types.wall.get(&w.type_name)?;
-    let (c0, c1) = core_range(m.wall_layers_at(w, phase))?;
+    let (c0, c1) = core_range(&m.wall_layers_at(w, phase))?;
     let ext = exterior_offset(m, w, phase);
     Some((ext - c0, ext - c1))
 }

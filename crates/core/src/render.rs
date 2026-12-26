@@ -4094,7 +4094,7 @@ fn section_base_cancellable(
         // A slanted wall's layers lean across the section with it.
         if w.slant != 0.0 && w.slant.is_finite() {
             let cut = cuts.get(&wall).map_or(&[][..], Vec::as_slice);
-            leaning_layers(&mut d, m, (wall, w), layers, (v.start, u), cut, look.phase());
+            leaning_layers(&mut d, m, (wall, w), &layers, (v.start, u), cut, look.phase());
             continue;
         }
         let geometry = walls::layer_geometry_in_phase(m, wall, None, look.phase());
@@ -4158,7 +4158,7 @@ fn section_base_cancellable(
                 }
             }
         }
-        for line in shown_interfaces(&geometry, layers, &look) {
+        for line in shown_interfaces(&geometry, &layers, &look) {
             for seg in line.windows(2) {
                 let &[p, q] = seg else { continue };
                 let Some(x) = geom::line_intersection(v.start, v.end, p, q).filter(|x| geom::dist_to_segment(*x, p, q) < 1e-6) else {
@@ -4361,8 +4361,8 @@ fn section_base_cancellable(
         }
         let layers = match m.elements.get(owner) {
             Some(Element::Floor(f)) => m.floor_layers_at(f, look.phase()),
-            Some(Element::Roof(r)) => m.type_layers("roof", &r.type_name),
-            Some(Element::Ceiling(c)) => m.type_layers("ceiling", &c.type_name),
+            Some(Element::Roof(r)) => std::borrow::Cow::Borrowed(m.type_layers("roof", &r.type_name)),
+            Some(Element::Ceiling(c)) => std::borrow::Cow::Borrowed(m.type_layers("ceiling", &c.type_name)),
             _ => continue,
         };
         let total: f64 = layers.iter().map(|l| l.thickness).sum();
@@ -4387,7 +4387,7 @@ fn section_base_cancellable(
                 if zhi - zlo <= 1e-6 {
                     continue;
                 }
-                let bounds = crate::model::Variable::bounds(variable, layers, zhi - zlo);
+                let bounds = crate::model::Variable::bounds(variable, &layers, zhi - zlo);
                 for (k, layer) in layers.iter().enumerate() {
                     let (Some(&down_top), Some(&down_bottom)) = (bounds.get(k), bounds.get(k + 1)) else { continue };
                     let (top, bottom) = (zhi - down_top, zhi - down_bottom);
@@ -4415,7 +4415,7 @@ fn section_base_cancellable(
             // Where each layer starts down from the top at each end.
             let down = |top: P2, bottom: P2| {
                 let depth = top.1 - bottom.1;
-                crate::model::Variable::bounds(variable, layers, depth)
+                crate::model::Variable::bounds(variable, &layers, depth)
                     .into_iter()
                     .map(|x| if depth.abs() > 1e-9 { top + (bottom - top) * (x / depth) } else { top })
                     .collect::<Vec<P2>>()
@@ -6485,7 +6485,7 @@ pub(crate) fn plan_raw(
         }
         // The lines between the layers are detail, as the hatching is: a cut's weight is its outline's.
         d.part(Part::Pattern);
-        for line in shown_interfaces(&geometry, layers, &look) {
+        for line in shown_interfaces(&geometry, &layers, &look) {
             for part in lines_outside_columns(line, &columns) {
                 d.line(&part, Pen::PROJECTION, INK, false);
             }

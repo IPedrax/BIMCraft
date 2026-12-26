@@ -74,21 +74,26 @@ impl Layers {
         owner: Id,
         cuts: &'a BTreeMap<Id, Vec<Vec<P2>>>,
         phase: Option<&str>,
-    ) -> Vec<(&'a str, &'a [P2])> {
-        let own: Vec<(&str, &[P2])> =
-            self.rings.iter().filter(|(o, ..)| *o == owner).map(|(_, mat, r)| (mat.as_str(), r.as_slice())).collect();
+    ) -> Vec<(std::borrow::Cow<'a, str>, &'a [P2])> {
+        let own: Vec<(std::borrow::Cow<'a, str>, &[P2])> = self
+            .rings
+            .iter()
+            .filter(|(o, ..)| *o == owner)
+            .map(|(_, mat, r)| (std::borrow::Cow::Borrowed(mat.as_str()), r.as_slice()))
+            .collect();
         if !own.is_empty() {
             return own;
         }
         let layers = match m.elements.get(owner) {
             Some(Element::Wall(w)) => m.wall_layers_at(w, phase),
             Some(Element::Floor(f)) => m.floor_layers_at(f, phase),
-            Some(Element::Roof(r)) => m.type_layers("roof", &r.type_name),
-            Some(Element::Ceiling(c)) => m.type_layers("ceiling", &c.type_name),
-            _ => &[],
+            Some(Element::Roof(r)) => std::borrow::Cow::Borrowed(m.type_layers("roof", &r.type_name)),
+            Some(Element::Ceiling(c)) => std::borrow::Cow::Borrowed(m.type_layers("ceiling", &c.type_name)),
+            _ => std::borrow::Cow::Borrowed(&[][..]),
         };
-        let material = layers.iter().find(|l| l.function == Function::Structure).or(layers.first()).map_or("", |l| l.material.as_str());
-        cuts.get(&owner).into_iter().flatten().map(|r| (material, r.as_slice())).collect()
+        let material =
+            layers.iter().find(|l| l.function == Function::Structure).or(layers.first()).map_or_else(String::new, |l| l.material.clone());
+        cuts.get(&owner).into_iter().flatten().map(|r| (std::borrow::Cow::Owned(material.clone()), r.as_slice())).collect()
     }
 }
 
@@ -132,7 +137,7 @@ pub(super) fn seams(
                     #[cfg(test)]
                     WORK.with(|w| w.set(w.get() + 1));
                     let Some((other, _)) = against.and_then(|k| theirs.get(k)) else { continue };
-                    if alike(m, (a, material), (b, other)) {
+                    if alike(m, (a, &material), (b, other)) {
                         continue;
                     }
                     match runs.last_mut() {

@@ -18,7 +18,7 @@ use bimcraft_core::family::{Kind as Holds, Under, Val};
 use bimcraft_core::library::Kind as LibKind;
 use bimcraft_core::model::{
     Element, Function, Guid, Id, Layer, Location, MAX_PAPER, MIN_PAPER, Model, PAPER_SIZES, ParameterKind, ProjectParameter, RoomArea,
-    Scope, WallAnchor, WallArea, named_paper, paper as paper_mm,
+    Scope, WallArea, named_paper, paper as paper_mm,
 };
 use bimcraft_core::rooms::Rooms;
 use bimcraft_core::schedule::{self, Field, Filter, Op, Sort};
@@ -3392,6 +3392,7 @@ impl BimApp {
             self.graphics_now().phase.filter(|p| model.phases.contains(p)).or_else(|| model.phases.last().cloned()).unwrap_or_default();
         let layers = floor.seeded_layers(&model.phases, &phase, floor_type);
         let top_offset = floor.snapshot_at(&model.phases, &phase).and_then(|c| c.top_offset);
+        let effective_top = model.floor_top_offset_at(floor, Some(&phase));
         let open_key = UiId::unique(("floor-instance-composition-open", id));
         let phase_key = UiId::unique(("floor-instance-composition-phase", id));
         let layers_key = UiId::unique(("floor-instance-composition-layers", id));
@@ -3400,7 +3401,7 @@ impl BimApp {
             data.insert_temp(open_key, true);
             data.insert_temp(phase_key, phase);
             data.insert_temp(layers_key, layers);
-            data.insert_temp(top_key, (top_offset.is_some(), top_offset.unwrap_or(floor.offset)));
+            data.insert_temp(top_key, (top_offset.is_some() || effective_top != floor.offset, effective_top));
         });
     }
 
@@ -3427,7 +3428,8 @@ impl BimApp {
             .unwrap_or_else(|| floor.seeded_layers(&model.phases, &phase, floor_type));
         let seed_top = |phase: &str| {
             let top = floor.snapshot_at(&model.phases, phase).and_then(|c| c.top_offset);
-            (top.is_some(), top.unwrap_or(floor.offset))
+            let effective = model.floor_top_offset_at(floor, Some(phase));
+            (top.is_some() || effective != floor.offset, effective)
         };
         let mut top = ctx.data(|data| data.get_temp::<(bool, f64)>(top_key)).unwrap_or_else(|| seed_top(&phase));
         let mut apply = false;
@@ -3660,20 +3662,20 @@ impl BimApp {
         let phase =
             self.graphics_now().phase.filter(|p| model.phases.contains(p)).or_else(|| model.phases.last().cloned()).unwrap_or_default();
         let layers = wall.seeded_layers(&model.phases, &phase, wall_type);
-        let anchor = wall.snapshot_at(&model.phases, &phase).map_or(WallAnchor::LocationLine, |c| c.anchor);
         ctx.data_mut(|data| {
             data.insert_temp(UiId::unique(("wall-instance-composition-open", id)), true);
             data.insert_temp(UiId::unique(("wall-instance-composition-phase", id)), phase);
             data.insert_temp(UiId::unique(("wall-instance-composition-layers", id)), layers);
-            data.insert_temp(UiId::unique(("wall-instance-composition-anchor", id)), anchor);
         });
     }
 
     /// A modal editor for one wall occurrence, as the floor's is: the command writes a
     /// phase snapshot to this wall only, leaving the shared WallType untouched. Only
-    /// the finishes vary — the structure layers are the type's, kept, and shown locked;
-    /// changing the structure demolishes the wall whole, which phases already say of
-    /// the element itself. The anchor says what stays still while the finishes change.
+    /// the finishes vary and the structure may be thickened, as a retrofit does; only
+    /// demolishing it is refused, as that demolishes the wall whole, which phases
+    /// already say of the element itself. There is no line to pick: the wall is already
+    /// drawn, its structure stands where it stands, and a new finish accommodates
+    /// itself around it, growing to its own side.
     fn wall_instance_composition_dialog(&mut self, ctx: &Context, model: &Model, id: Id) {
         let Some(Element::Wall(wall)) = model.elements.get(id) else { return };
         let Some(wall_type) = model.types.wall.get(&wall.type_name) else { return };
@@ -3683,7 +3685,6 @@ impl BimApp {
         let open_key = UiId::unique(("wall-instance-composition-open", id));
         let phase_key = UiId::unique(("wall-instance-composition-phase", id));
         let layers_key = UiId::unique(("wall-instance-composition-layers", id));
-        let anchor_key = UiId::unique(("wall-instance-composition-anchor", id));
         let mut open = ctx.data(|data| data.get_temp::<bool>(open_key)).unwrap_or(false);
         if !open {
             return;
@@ -3693,14 +3694,8 @@ impl BimApp {
             .filter(|p| model.phases.contains(p))
             .or_else(|| model.phases.last().cloned())
             .unwrap_or_default();
-        let seed = |phase: &str| {
-            (
-                wall.seeded_layers(&model.phases, phase, wall_type),
-                wall.snapshot_at(&model.phases, phase).map_or(WallAnchor::LocationLine, |c| c.anchor),
-            )
-        };
-        let mut layers = ctx.data(|data| data.get_temp::<Vec<Layer>>(layers_key)).unwrap_or_else(|| seed(&phase).0);
-        let mut anchor = ctx.data(|data| data.get_temp::<WallAnchor>(anchor_key)).unwrap_or_else(|| seed(&phase).1);
+        let seed = |phase: &str| wall.seeded_layers(&model.phases, phase, wall_type);
+        let mut layers = ctx.data(|data| data.get_temp::<Vec<Layer>>(layers_key)).unwrap_or_else(|| seed(&phase));
         let mut apply = false;
         let mut cancel = false;
         let mut phase_changed = false;
@@ -3725,7 +3720,7 @@ impl BimApp {
                         phase_changed = previous != phase;
                     });
                     if phase_changed {
-                        (layers, anchor) = seed(&phase);
+                        layers = seed(&phase);
                     }
                     let is_custom = wall.snapshot_at(&model.phases, &phase).is_some();
                     ui.label(
@@ -3738,23 +3733,9 @@ impl BimApp {
                         .color(pal().muted),
                     );
                     ui.separator();
-                    // What stays still while the finishes change: without it, a wall drawn on its
-                    // centreline gaining an interior lining would push its exterior face out by
-                    // half the lining.
-                    ui.horizontal(|ui| {
-                        ui.label(t("Keep fixed"));
-                        egui::ComboBox::from_id_salt(("wall-instance-composition-anchor", id)).selected_text(t(anchor.label())).show_ui(
-                            ui,
-                            |ui| {
-                                for candidate in WallAnchor::ALL {
-                                    ui.selectable_value(&mut anchor, candidate, t(candidate.label()));
-                                }
-                            },
-                        );
-                    });
                     ui.label(
                         RichText::new(t(
-                            "Layers run from the exterior face in. The structure is the type's and is kept; only finishes vary by phase.",
+                            "Layers run from the exterior face in. The wall stands where it was drawn: a new finish grows to its own side, and the structure may be thickened but not demolished.",
                         ))
                         .small()
                         .color(pal().muted),
@@ -3775,9 +3756,15 @@ impl BimApp {
                             ui.label(RichText::new(t("Demolish")).color(pal().muted));
                             ui.label("");
                             ui.end_row();
+                            let structure_flags: Vec<bool> =
+                                layers.iter().map(|layer| layer.function == Function::Structure).collect();
                             for (index, layer) in layers.iter_mut().enumerate() {
-                                let structure = layer.function == Function::Structure;
-                                ui.add_enabled_ui(!structure, |ui| {
+                                let structure = structure_flags[index];
+                                {
+                                    // Every layer's function, material and thickness are
+                                    // editable, the structure's included, as a retrofit
+                                    // adjusts them; only Demolish and Remove are
+                                    // disabled on the structure, below.
                                     let c = egui::ComboBox::from_id_salt(("instance-wall-function", id, index))
                                         .selected_text(match layer.function {
                                             Function::Structure => t("Structure"),
@@ -3789,9 +3776,6 @@ impl BimApp {
                                         .width(110.0)
                                         .show_ui(ui, |ui| {
                                             for function in Function::ALL {
-                                                if function == Function::Structure {
-                                                    continue;
-                                                }
                                                 let label = match function {
                                                     Function::Structure => t("Structure"),
                                                     Function::Substrate => t("Substrate"),
@@ -3803,8 +3787,8 @@ impl BimApp {
                                             }
                                         });
                                     c.response.labelled_by(function.id);
-                                });
-                                ui.add_enabled_ui(!structure, |ui| {
+                                }
+                                {
                                     let c = egui::ComboBox::from_id_salt(("instance-wall-material", id, index))
                                         .selected_text(if layer.material.is_empty() { t("(none)") } else { layer.material.as_str() })
                                         .width(150.0)
@@ -3815,34 +3799,46 @@ impl BimApp {
                                             }
                                         });
                                     c.response.labelled_by(material.id);
-                                });
-                                ui.add_enabled_ui(!structure, |ui| {
-                                    ui.add_sized([70.0, 20.0], egui::DragValue::new(&mut layer.thickness).speed(0.5).range(0.0..=5000.0))
-                                        .labelled_by(thickness.id);
-                                });
+                                }
+                                ui.add_sized([70.0, 20.0], egui::DragValue::new(&mut layer.thickness).speed(0.5).range(0.0..=5000.0))
+                                    .labelled_by(thickness.id);
                                 let demolish = if layer.demolished {
                                     RichText::new(t("Demolish")).color(ui.visuals().error_fg_color).strong()
                                 } else {
                                     RichText::new(t("Demolish")).color(pal().muted)
                                 };
-                                ui.add_enabled_ui(!structure, |ui| {
+                                if structure {
+                                    ui.add_enabled(
+                                        false,
+                                        egui::Checkbox::new(&mut layer.demolished, RichText::new(t("Demolish")).color(pal().muted)),
+                                    )
+                                    .on_disabled_hover_text(t(
+                                        "The structure cannot be demolished in a phase; demolishing it demolishes the wall whole",
+                                    ));
+                                } else {
                                     ui.push_id(("instance-wall-demolish", id, index), |ui| ui.checkbox(&mut layer.demolished, demolish))
                                         .inner
                                         .on_hover_text(t("Demolished in this phase: shown in red here, gone from the next phase"));
-                                });
+                                }
                                 ui.horizontal(|ui| {
-                                    if ui.add_enabled(index > 0, egui::Button::new("↑").small()).on_hover_text(t("Move layer up")).clicked()
-                                    {
+                                    // The positioning arrows stay enabled on every row,
+                                    // the structure's included: where a layer sits in
+                                    // the build-up is the project's to arrange.
+                                    let can_up = index > 0;
+                                    let can_down = index < last;
+                                    if ui.add_enabled(can_up, egui::Button::new("↑").small()).on_hover_text(t("Move layer up")).clicked() {
                                         move_up = Some(index);
                                     }
-                                    if ui
-                                        .add_enabled(index < last, egui::Button::new("↓").small())
-                                        .on_hover_text(t("Move layer down"))
-                                        .clicked()
+                                    if ui.add_enabled(can_down, egui::Button::new("↓").small()).on_hover_text(t("Move layer down")).clicked()
                                     {
                                         move_down = Some(index);
                                     }
-                                    if ui.add_enabled(last > 0 && !structure, egui::Button::new(t("Remove")).small()).clicked() {
+                                    let remove_button = ui.add_enabled(last > 0 && !structure, egui::Button::new(t("Remove")).small());
+                                    if structure {
+                                        remove_button.on_disabled_hover_text(t(
+                                            "The structure cannot be removed in a phase; demolishing it demolishes the wall whole",
+                                        ));
+                                    } else if remove_button.clicked() {
                                         remove = Some(index);
                                     }
                                 });
@@ -3875,7 +3871,6 @@ impl BimApp {
                             } else {
                                 wall_type.layers.clone()
                             };
-                            anchor = WallAnchor::LocationLine;
                         }
                     });
                     ui.separator();
@@ -3899,11 +3894,10 @@ impl BimApp {
             if open && !cancel && !apply {
                 data.insert_temp(phase_key, phase.clone());
                 data.insert_temp(layers_key, layers.clone());
-                data.insert_temp(anchor_key, anchor);
             }
         });
         if apply && !phase.is_empty() {
-            self.run("wall_composition", json!({"id": id, "phase": phase, "layers": layers, "anchor": anchor.name()}));
+            self.run("wall_composition", json!({"id": id, "phase": phase, "layers": layers}));
             ctx.data_mut(|data| data.insert_temp(open_key, false));
         }
     }

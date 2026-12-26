@@ -1,7 +1,7 @@
 //! A default Butt for a pair of compound walls at a square corner: the finishes wrap
 //! round the structure of the wall they meet, however many of them a phase's composition
 //! carries, instead of every layer mitring on the diagonal. The structure is one layer
-//! (a wall snapshot keeps the type's structure, so it is the same in every phase); the
+//! (a wall snapshot keeps the type's structure layers, thickened or not); the
 //! finishes either side of it may be any number, and the two walls need not carry the
 //! same ones — a finish one wall gains in a renovation and its neighbour does not still
 //! ends on the neighbour's face, as it does on site.
@@ -22,7 +22,7 @@ pub(super) struct Butt {
 
 /// A wall's build-up in `phase` where a compound corner can share it: one structure
 /// layer with finishes either side of it, every layer real and named, on its centreline.
-fn corner_layers<'a>(m: &'a Model, a: &Arm, reach: f64, phase: Option<&str>) -> Option<(&'a [Layer], usize)> {
+fn corner_layers<'a>(m: &'a Model, a: &Arm, reach: f64, phase: Option<&str>) -> Option<(std::borrow::Cow<'a, [Layer]>, usize)> {
     let w = m.wall(a.id)?;
     let layers = m.wall_layers_at(w, phase);
     let core = layers.iter().position(|l| l.function == Function::Structure)?;
@@ -80,7 +80,7 @@ pub(super) fn corner(m: &Model, me: &Arm, other: &Arm, phase: Option<&str>) -> O
     // clockwise side against the other's counterclockwise, and the other way round.
     // Which of a wall's sides is clockwise depends on which end leaves the node.
     let cw_is_exterior = |a: &Arm| a.at_end;
-    let agree = |my_exterior: bool| sides_agree(&side_layers(mine, my_core, my_exterior), &side_layers(theirs, their_core, !my_exterior));
+    let agree = |my_exterior: bool| sides_agree(&side_layers(&mine, my_core, my_exterior), &side_layers(&theirs, their_core, !my_exterior));
     if !agree(cw_is_exterior(me)) || !agree(!cw_is_exterior(me)) {
         return None;
     }
@@ -100,7 +100,7 @@ pub(super) fn corner(m: &Model, me: &Arm, other: &Arm, phase: Option<&str>) -> O
         }
         out
     };
-    let my_bounds = bounds(mine);
+    let my_bounds = bounds(&mine);
     let my_total = *my_bounds.last()?;
     // A boundary's turn on one side of the corner: where my boundary line crosses the
     // neighbour's line for the boundary at the same distance from the core on the
@@ -112,7 +112,7 @@ pub(super) fn corner(m: &Model, me: &Arm, other: &Arm, phase: Option<&str>) -> O
         let exterior = cw_side == cw_is_exterior(me);
         let from_core = if exterior { my_bounds[my_core] - my_bounds[k] } else { my_bounds[k] - my_bounds[my_core + 1] };
         // The neighbour's side that meets it, and how thick its finishes there are.
-        let their_side: f64 = side_layers(theirs, their_core, !exterior).iter().map(|l| l.thickness).sum();
+        let their_side: f64 = side_layers(&theirs, their_core, !exterior).iter().map(|l| l.thickness).sum();
         let into_theirs = (their_side - from_core).max(0.0);
         if cw_side {
             // My boundary line, `d` in from my clockwise face; the neighbour's line

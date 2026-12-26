@@ -58,7 +58,7 @@ const NUDGE: f64 = 1e-4;
 /// index, and its underside and top, absolute. The layers are that phase's composition's.
 pub(crate) fn structure_at(m: &Model, f: &Floor, phase: Option<&str>) -> Option<(usize, [f64; 2])> {
     let layers = m.floor_layers_at(f, phase);
-    let k = super::framed_layer(layers)?;
+    let k = super::framed_layer(&layers)?;
     let z = heights_at(m, f, phase);
     Some((k, [*z.get(k + 1)?, *z.get(k)?]))
 }
@@ -479,7 +479,8 @@ pub fn floor_at(m: &Model, id: Id, phase: Option<&str>) -> Result<Option<Framing
     let Some(name) = m.floor_framing_at(f, phase) else { return Ok(None) };
     check_at(m, f, phase)?;
     let (Some(t), Some((k, [z0, z1]))) = (m.types.framing.get(name), structure_at(m, f, phase)) else { return Ok(None) };
-    let layer = m.floor_layers_at(f, phase).get(k);
+    let layers = m.floor_layers_at(f, phase);
+    let layer = layers.get(k);
     let (origin, x) = frame(f);
     let y = x.perp();
     let local = |q: P2| P2((q - origin).dot(x), (q - origin).dot(y));

@@ -30,7 +30,7 @@ use crate::model::{
     PARAMETER_CATEGORIES, ParameterKind, Pattern, PatternLayer, Perspective, PlanView, PliesAxis, PointCloud, ProjectParameter,
     PropertyLine, Railing, RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule,
     Scope, Section, SectionBox, Shaft, Sheet, SheetOrientation, Side, Spot, Stair, SystemKind, TOL, Tag, TagOrientation, Toposolid,
-    Unbound, View3D, Viewport, Wall, WallAnchor, WallArea, WallComposition, WallType, heading,
+    Unbound, View3D, Viewport, Wall, WallArea, WallComposition, WallType, heading,
 };
 use crate::paint;
 use crate::phasing;
@@ -642,7 +642,7 @@ pub static ALL: &[Command] = &[
         "wall_composition",
         ui_msg!("Wall Composition"),
         &[],
-        "{id, phase?, layers?, anchor?} reads or changes the complete layer build-up of an existing wall instance in one phase, without replacing the Wall element. `phase` defaults to the session's current phase, or the project's last phase. `layers` is the complete exterior-to-interior list [{function?, material, thickness, framed?, demolished?}], not a partial patch; omit it to read the effective composition. Earlier phase snapshots are preserved. Thicknesses are mm. Only the finishes may differ from the type's: the structure layers are kept, and a snapshot that changes, drops, adds or demolishes one is refused — altering the structure demolishes the wall whole. A curtain wall has no layer composition and is refused. A layer with `demolished: true` stays in that phase's build-up at its real thickness, drawn with the demolished override; the next phase's composition simply no longer carries it. Adding a finish needs no demolition mark and no intermediate phase. `anchor` is what stays still while the finishes change: location-line (the default, the wall grows as its location line dictates), exterior-face, interior-face or core (that face, or the core, stays where the type and location line put it, and the wall grows or shrinks to the other side or outward from the core). Returns the same wall id, phase, anchor and resulting layers",
+        "{id, phase?, layers?} reads or changes the complete layer build-up of an existing wall instance in one phase, without replacing the Wall element. `phase` defaults to the session's current phase, or the project's last phase. `layers` is the complete exterior-to-interior list [{function?, material, thickness, framed?, demolished?}], not a partial patch; omit it to read the effective composition. Earlier phase snapshots are preserved. Thicknesses are mm. The finishes may come and go and a structure layer may be thickened or change material, as a retrofit does; a snapshot that drops, adds or demolishes a structure layer is refused — demolishing the structure demolishes the wall whole. A curtain wall has no layer composition and is refused. A layer with `demolished: true` stays in that phase's build-up at its real thickness, drawn with the demolished override; the next phase's composition simply no longer carries it. Adding a finish needs no demolition mark and no intermediate phase. The wall as drawn is the reference: the structure stands where it stands and the finishes accommodate themselves around it, a finish added outside growing outward and one added inside growing inward, so the wall is never displaced by its new finish; a thickened structure grows about its core's centre, or from the core face the wall was drawn on. Returns the same wall id, phase and resulting layers",
         wall_composition,
     )
     .menu("Architecture > Wall"),
@@ -16744,10 +16744,11 @@ fn floor(s: &mut Session, p: &Value) -> R {
 
 /// `wall_composition`: a wall instance's build-up in one phase, as `floor_composition` is a
 /// floor's. Reading answers the composition in force there; writing stores the complete
-/// snapshot for that phase, finishes only — the structure is the type's, kept.
+/// snapshot for that phase — finishes as the project decides, the structure adjustable
+/// but never demolished, dropped or added.
 fn wall_composition(s: &mut Session, p: &Value) -> R {
     let c = "wall_composition";
-    only(c, p, &["id", "phase", "layers", "anchor"])?;
+    only(c, p, &["id", "phase", "layers"])?;
     let id_value = p.get("id").ok_or_else(|| bad(c, "`id` is required"))?;
     let id = element_id(c, &s.model, id_value)?;
     let wall = match s.model.elements.get(id) {
@@ -16763,27 +16764,16 @@ fn wall_composition(s: &mut Session, p: &Value) -> R {
     }
     let type_name = wall.type_name.clone();
     let wall_type = s.model.types.wall.get(&type_name).ok_or_else(|| bad(c, format!("wall type `{type_name}` does not exist")))?.clone();
-    if wall_type.curtain.is_some() && (p.get("layers").is_some() || p.get("anchor").is_some()) {
+    if wall_type.curtain.is_some() && p.get("layers").is_some() {
         return Err(bad(c, "a curtain wall has no layer composition to version by phase"));
     }
-    let anchor_given = match name_opt(c, p, "anchor")? {
-        None => None,
-        Some(name) => Some(
-            WallAnchor::from_name(&name)
-                .ok_or_else(|| bad(c, format!("unknown anchor `{name}`; anchors: location-line, exterior-face, interior-face, core")))?,
-        ),
-    };
-    if p.get("layers").is_some() || anchor_given.is_some() {
+    if p.get("layers").is_some() {
         let current = match s.model.elements.get(id) {
             Some(Element::Wall(w)) => w,
             _ => return Err(bad(c, format!("no wall {id}"))),
         };
-        let layers: Vec<Layer> = match p.get("layers") {
-            Some(value) => {
-                serde_json::from_value(value.clone()).map_err(|e| bad(c, format!("`layers` must be a list of layer objects: {e}")))?
-            }
-            None => current.composition_at(&s.model.phases, &phase, &wall_type).to_vec(),
-        };
+        let layers: Vec<Layer> =
+            serde_json::from_value(p["layers"].clone()).map_err(|e| bad(c, format!("`layers` must be a list of layer objects: {e}")))?;
         if layers.len() > crate::model::MAX_LAYERS {
             return Err(bad(c, format!("a wall composition holds at most {} layers", crate::model::MAX_LAYERS)));
         }
@@ -16792,8 +16782,6 @@ fn wall_composition(s: &mut Session, p: &Value) -> R {
                 return Err(bad(c, format!("layer {} has an invalid thickness; use a finite non-negative value in mm", i + 1)));
             }
         }
-        let anchor = anchor_given
-            .unwrap_or_else(|| current.snapshot_at(&s.model.phases, &phase).map_or(WallAnchor::LocationLine, |snapshot| snapshot.anchor));
         // Applying what already stands there writes no snapshot: a wall that inherits its
         // type keeps inheriting it, and an unchanged snapshot stays the one it was.
         let same_layer = |a: &Layer, b: &Layer| {
@@ -16805,13 +16793,11 @@ fn wall_composition(s: &mut Session, p: &Value) -> R {
                 && a.demolished == b.demolished
         };
         let seeded = current.seeded_layers(&s.model.phases, &phase, &wall_type);
-        let standing_anchor = current.snapshot_at(&s.model.phases, &phase).map_or(WallAnchor::LocationLine, |snapshot| snapshot.anchor);
-        let unchanged =
-            layers.len() == seeded.len() && layers.iter().zip(&seeded).all(|(a, b)| same_layer(a, b)) && anchor == standing_anchor;
+        let unchanged = layers.len() == seeded.len() && layers.iter().zip(&seeded).all(|(a, b)| same_layer(a, b));
         if unchanged {
             return wall_composition_reply(s, id, &phase);
         }
-        let composition = WallComposition { phase: phase.clone(), layers, anchor };
+        let composition = WallComposition::new(phase.clone(), layers);
         if let Some(why) = current.composition_refusal(&wall_type, &composition) {
             return Err(bad(c, why));
         }
@@ -16834,8 +16820,7 @@ fn wall_composition_reply(s: &Session, id: Id, phase: &str) -> R {
     };
     let wall_type = m.types.wall.get(&wall.type_name).ok_or_else(|| bad(c, format!("wall type `{}` does not exist", wall.type_name)))?;
     let layers = wall.composition_at(&m.phases, phase, wall_type);
-    let anchor = wall.snapshot_at(&m.phases, phase).map_or(WallAnchor::LocationLine, |snapshot| snapshot.anchor);
-    Ok(json!({"id": id, "phase": phase, "type": wall.type_name, "anchor": anchor.name(), "layers": layers,
+    Ok(json!({"id": id, "phase": phase, "type": wall.type_name, "layers": layers,
         "thickness": m.wall_thickness_at(wall, Some(phase)), "history": wall.compositions}))
 }
 
@@ -16932,9 +16917,10 @@ fn floor_composition(s: &mut Session, p: &Value) -> R {
                 s.model.types.floor.get(&type_name).ok_or_else(|| bad(c, format!("floor type `{type_name}` does not exist")))?;
             current.seeded_layers(&s.model.phases, &phase, floor_type)
         };
-        let standing_top = current.snapshot_at(&s.model.phases, &phase).and_then(|snapshot| snapshot.top_offset);
-        let unchanged =
-            layers.len() == seeded.len() && layers.iter().zip(&seeded).all(|(a, b)| same_layer(a, b)) && top_offset == standing_top;
+        let standing_top = s.model.floor_top_offset_at(current, Some(&phase));
+        let unchanged = layers.len() == seeded.len()
+            && layers.iter().zip(&seeded).all(|(a, b)| same_layer(a, b))
+            && top_offset.is_none_or(|top| top == standing_top);
         if unchanged {
             return floor_composition_reply(s, id, &phase);
         }
@@ -16963,7 +16949,7 @@ fn floor_composition_reply(s: &Session, id: Id, phase: &str) -> R {
     let snapshot = floor.snapshot_at(&m.phases, phase);
     let top_offset = snapshot.and_then(|snapshot| snapshot.top_offset);
     Ok(json!({"id": id, "phase": phase, "type": floor.type_name, "framing": framing, "layers": layers,
-        "top_offset": top_offset.unwrap_or(floor.offset), "top_offset_inherited": top_offset.is_none(),
+        "top_offset": m.floor_top_offset_at(floor, Some(phase)), "top_offset_inherited": top_offset.is_none(),
         "history": floor.compositions}))
 }
 

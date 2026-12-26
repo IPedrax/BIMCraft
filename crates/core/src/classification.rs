@@ -1264,9 +1264,9 @@ fn materials_of(m: &Model, e: &Element) -> Vec<String> {
         // A floor's materials are its last phase's composition's, where it has one.
         let layers = match e {
             Element::Floor(f) => m.floor_layers_at(f, None),
-            _ => m.type_layers(e.category(), &name),
+            _ => std::borrow::Cow::Borrowed(m.type_layers(e.category(), &name)),
         };
-        for l in layers {
+        for l in layers.iter() {
             if !l.material.is_empty() && !out.contains(&l.material) {
                 out.push(l.material.clone());
             }
