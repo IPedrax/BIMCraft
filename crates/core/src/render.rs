@@ -7513,13 +7513,13 @@ fn plan_raw_capturing<'m>(
         // again with it.
         Some(mut kept) => {
             kept.extend(layered(cut_outlines(m, mine, range.cut, &look, index, Some(d.detail))));
-            kept.extend(family_columns(mine, &mut components));
+            kept.extend(family_columns(mine, components));
             kept.sort_by_key(|(id, _)| *id);
             kept
         }
         None => {
             let mut all = layered(cut_outlines(m, &elements, range.cut, &look, index, Some(d.detail)));
-            let of_families = family_columns(&elements, &mut components);
+            let of_families = family_columns(&elements, components);
             if !of_families.is_empty() {
                 all.extend(of_families);
                 all.sort_by_key(|(id, _)| *id);

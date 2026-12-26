@@ -93,7 +93,7 @@ impl FlipArrow {
             (-neck, -barb),
             (-HALF, 0.0),
         ];
-        Mark::Line(outline.map(|(a, b)| at + u * a + n * b).to_vec())
+        Mark::Line { pts: outline.map(|(a, b)| at + u * a + n * b).to_vec(), style: None }
     }
 }
 

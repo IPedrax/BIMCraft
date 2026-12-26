@@ -206,7 +206,7 @@ fn arrows(s: &Session, id: u64) -> Vec<(FlipWay, [i64; 2])> {
 fn mark(s: &Session, id: u64) -> Vec<[i64; 2]> {
     let Element::Component(c) = &s.model.elements[&id] else { panic!("no component {id}") };
     let marks = s.model.component_marks(c);
-    let Some((Mark::Line(pts), _)) = marks.first() else { panic!("no line") };
+    let Some((Mark::Line { pts, .. }, _, _)) = marks.first() else { panic!("no line") };
     pts.iter().map(|p| [p.0.round() as i64, p.1.round() as i64]).collect()
 }
 
@@ -366,5 +366,5 @@ fn flip_arrows_are_in_no_drawing_and_a_file_keeps_them() {
     let values = f.values("A", &Default::default()).unwrap();
     assert_eq!(f.symbol_mark(1, &values, None).unwrap(), None);
     f.samples = true;
-    assert!(matches!(f.symbol_mark(1, &values, None).unwrap(), Some(Mark::Line(_))));
+    assert!(matches!(f.symbol_mark(1, &values, None).unwrap(), Some(Mark::Line { .. })));
 }

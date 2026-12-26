@@ -330,7 +330,7 @@ impl Family {
         if level(&on) {
             return Ok(Vec::new());
         }
-        let Some((Mark::Line(pts), subcategory, color)) = self.symbol_drawn(i, values, None, read)? else { return Ok(Vec::new()) };
+        let Some((Mark::Line { pts, .. }, subcategory, color)) = self.symbol_drawn(i, values, None, read)? else { return Ok(Vec::new()) };
         let visibility = sym.visibility.unwrap_or(visibility::SYMBOL_DEFAULT);
         let style: Option<Arc<str>> = sym.style.as_deref().map(Arc::from);
         let line = |w: &[crate::geom::P2]| {

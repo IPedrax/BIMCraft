@@ -25223,6 +25223,8 @@ fn column_of_family(m: &Model, p: &Value, family: String, level: Guid, at: P2) -
         top_level,
         top_offset: num(c, p, "top_offset")?.unwrap_or(0.0),
         face_paint: Vec::new(),
+        fitting: None,
+        in_box: None,
     };
     // As tall as its levels make it, so a tool's preview is what the click makes.
     if let Some(rise) = m.column_rise(&made).filter(|r| *r > 0.0) {
