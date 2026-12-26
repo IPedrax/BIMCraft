@@ -164,7 +164,7 @@ impl BimApp {
             );
             if big_button(ui, Icon::Frame, "Framing System", self.framing_system_open(), tip).clicked() {
                 let editing = matches!(
-                    self.selection.as_slice().first().and_then(|id| self.session.model.elements.get(*id)),
+                    self.selection.first().and_then(|id| self.session.model.elements.get(*id)),
                     Some(Element::FramingSystem(_))
                 );
                 if editing {
