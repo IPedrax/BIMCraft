@@ -14,6 +14,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::cad::{Cad, Colors};
+use crate::classification::keynotes::tags as keynotes;
 use crate::cloud::Cloud;
 use crate::family::{Family, Piece};
 pub use crate::fills::FilledRegion;
@@ -2788,6 +2789,10 @@ pub struct Tag {
     /// (its layer deleted, its host of a type without one like it) is kept so, saying nothing, and names it again should it come back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<Guid>,
+    /// The number and the place of a keynote that names no element: a note on what to do there. Its `host` and its `view` are then the
+    /// view it is in, a level for its own plan.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<keynotes::Note>,
     /// In its plan's reflected ceiling plan rather than its floor plan.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ceiling: bool,
@@ -2886,6 +2891,7 @@ impl Tag {
             "door" | "window" | "rebar" => msg!("Mark"),
             // What has no type says what it is called, or how it climbs.
             "room" | "toposolid" | "toposurface" | "propertyline" | "mass" | "material" => msg!("Name"),
+            "keynote" => keynotes::NUMBER,
             "stair" => msg!("Risers"),
             "ramp" => msg!("Slope"),
             _ => msg!("Type"),
@@ -8555,6 +8561,9 @@ impl Model {
         let was = m.format;
         m.migrate();
         m.names_from_file();
+        // A file may hold a material's value of a parameter it doesn't have, which is left out: once its picks are named, for what they pick
+        // to be there.
+        crate::materials::tidy(&mut m);
         // A detail group of a file of 20 had no members of its own, its type's being drawn in its place (FORMAT 21, with model
         // groups): its members are made, elements of its view where it drew them, once its type is named.
         if was <= 20 {
@@ -8642,9 +8651,7 @@ impl Model {
         // 22 to 27 (schedules' formula units, key tables, checks and snapshots, rooms not placed, column schedules, photos) has
         // none either: a file of 22 holds none of them.
         self.codes_from_386();
-        // A material's patterns behind its foreground and its parameters need no step: a file without them has none. A file
-        // may hold a value of a parameter it doesn't have, which is left out.
-        crate::materials::tidy(self);
+        // A material's patterns behind its foreground and its parameters need no step: a file without them has none.
         // A material's `density` and `mass_per_m2` (FORMAT 21) need no step either: a file without them is weighed by the
         // density its name says it has, as the starter library weighs one.
         for (name, material) in self.materials.iter_mut() {
@@ -10434,6 +10441,7 @@ impl Model {
             Element::Roof(r) => Some(r.level),
             // The one it was placed on, else the one it stands on.
             Element::Door(_) | Element::Window(_) => self.opening_level(e),
+            Element::Tag(t) if t.note.is_some() => self.plan_level(t.host).map(|l| self.guid(l)),
             Element::Tag(t) => self.elements.get(t.host).filter(|h| !matches!(h, Element::Tag(_))).and_then(|h| self.level_of(h)),
             // On the board's level: its plan is where it is drawn.
             Element::Circuit(c) => self.elements.get(c.panel).filter(|h| matches!(h, Element::Component(_))).and_then(|h| self.level_of(h)),
@@ -12076,8 +12084,11 @@ impl Model {
     }
 
     /// Where tag `t` points, in its view: in a plan, its host's [`Model::anchor`]; in a section, an elevation or a detail of
-    /// one, its host's [`Model::tag_point`] in that view's drawing plane (along its line, and up).
+    /// one, its host's [`Model::tag_point`] in that view's drawing plane (along its line, and up); a note on a place, that place.
     pub fn tag_anchor(&self, t: &Tag) -> Option<P2> {
+        if let Some(note) = &t.note {
+            return Some(note.at);
+        }
         match t.view.filter(|v| self.vertical_view(*v)) {
             Some(v) => Some(crate::drawing_plane::DrawingPlane::of(self, v)?.project(self.tagged_point(t)?)),
             None => self.tagged_unit(t).and_then(|u| self.unit_middle(t.host, &u)).or_else(|| self.anchor(t.host)),
@@ -12142,6 +12153,8 @@ impl Model {
     pub fn tag_rest(&self, t: &Tag) -> P2 {
         match self.elements.get(t.host) {
             _ if self.tags_material(t) => self.material_rest(t),
+            // Clear of the spot it is a note on, with room for its leader to be seen.
+            _ if t.note.is_some() => P2(400.0, 400.0),
             _ if !t.view.is_some_and(|v| self.vertical_view(v)) => self.tag_offset(t.host),
             Some(Element::Door(_) | Element::Window(_)) => P2(0.0, 0.0),
             _ => P2(400.0, 400.0),
@@ -14307,7 +14320,8 @@ impl Model {
             }
             p.check_ifc().map_err(|e| format!("{who}: {e}"))?;
             if p.scope == Scope::Type {
-                if let Some(c) = p.categories.iter().find(|c| crate::parameters::TYPELESS.contains(&c.as_str())) {
+                let keynote = p.categories.iter().any(|c| c == crate::materials::CATEGORY) && keynotes::of_notes(self, n, p);
+                if let Some(c) = p.categories.iter().find(|c| crate::parameters::typeless(c, keynote)) {
                     return Err(format!(
                         "{who}: {c}s have no types, so it can't be a type parameter for them; make it an instance parameter or take {c} off"
                     ));
@@ -16876,7 +16890,13 @@ impl Model {
                 let Some(host) = self.elements.get(t.host) else {
                     return Err(format!("{who}: element {} doesn't exist", t.host));
                 };
-                if let Some(v) = t.view.filter(|v| self.vertical_view(*v)) {
+                if let Some(note) = &t.note {
+                    self.check_place_note(t, note).map_err(|e| format!("{who}: {e}"))?;
+                } else if t.view == Some(t.host) {
+                    return Err(format!(
+                        "{who}: a note on a place names no element, so it can't go without its `note`; delete it, or give it another"
+                    ));
+                } else if let Some(v) = t.view.filter(|v| self.vertical_view(*v)) {
                     // A section, an elevation or a detail of one: in its drawing plane, never a ceiling plan's.
                     if t.ceiling {
                         return Err(format!("{who}: view {} is a section or an elevation, which has no ceiling plan", self.shown(v)));
@@ -16901,7 +16921,7 @@ impl Model {
                     }
                 }
                 // A door or window whose wall is gone is the wall's to complain of; anything else needs a place in a plan.
-                if !matches!(host, Element::Door(_) | Element::Window(_)) && self.anchor(t.host).is_none() {
+                if t.note.is_none() && !matches!(host, Element::Door(_) | Element::Window(_)) && self.anchor(t.host).is_none() {
                     return Err(format!(
                         "{who}: tags name what has a place in a plan (doors, windows, walls, columns, floors, rooms and the like), not {} {}",
                         host.category(),
@@ -16927,10 +16947,14 @@ impl Model {
                 match &t.type_name {
                     Some(name) => {
                         let ty = known(&who, name, &self.tag_types)?;
-                        if t.part.is_some() && ty.of != crate::tag_parts::KIND {
-                            return Err(format!("{who}: it names a layer, so its type is for a material, not `{name}`, for a {}", ty.of));
+                        let note = ty.of == crate::tag_parts::KIND || ty.of == keynotes::KIND;
+                        if t.part.is_some() && !note {
+                            return Err(format!(
+                                "{who}: it names a layer, so its type is for a material or a keynote, not `{name}`, for a {}",
+                                ty.of
+                            ));
                         }
-                        if ty.of != host.category() && ty.of != crate::tag_parts::KIND && !self.tag_kinds(t.host).contains(&ty.of) {
+                        if ty.of != host.category() && !note && !self.tag_kinds(t.host).contains(&ty.of) {
                             return Err(format!("{who}: tag type `{name}` is for a {}, not {} {}", ty.of, host.category(), t.host));
                         }
                         if t.label.is_some() {
@@ -17324,7 +17348,7 @@ fn size(what: &str, v: f64) -> Result<(), String> {
     if v > 0.0 { Ok(()) } else { Err(format!("{what} must be above zero, got {v}")) }
 }
 
-fn point(who: &str, p: P2) -> Result<(), String> {
+pub(crate) fn point(who: &str, p: P2) -> Result<(), String> {
     coord(&format!("{who} x"), p.0)?;
     coord(&format!("{who} y"), p.1)
 }

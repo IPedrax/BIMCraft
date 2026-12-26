@@ -721,12 +721,20 @@ msgstr ""
 msgid "Key Value"
 msgstr ""
 
+#: crates/core/src/tag_types.rs:1138
+msgid "Keynote"
+msgstr ""
+
 #: crates/core/src/classification/keynotes.rs:134
 msgid "Keynote Group"
 msgstr ""
 
 #: crates/core/src/classification/keynotes.rs:133
 msgid "Keynote Text"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:1141
+msgid "Keynote with Text"
 msgstr ""
 
 #: crates/core/src/fixtures.rs:143
@@ -1778,3 +1786,6 @@ msgstr ""
 #: crates/core/src/sheet.rs:618
 #~ msgid "SCALE AS INDICATED"
 #~ msgstr "MASSSTAB WIE ANGEGEBEN"
+#: crates/core/src/keynotes.rs:98
+#~ msgid "The number of the note in the project's keynotes that says what this is"
+#~ msgstr ""

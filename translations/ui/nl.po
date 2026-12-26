@@ -83,6 +83,10 @@ msgstr "(ref.) alleen ter referentie: nog geen enkele controle gebruikt deze"
 msgid "(standard)"
 msgstr ""
 
+#: crates/ui-egui/src/keynote_list.rs:131
+msgid "(top)"
+msgstr ""
+
 #: crates/ui-egui/src/key_tables.rs:795
 msgid "({} rows not in the file will go)"
 msgstr ""
@@ -747,6 +751,18 @@ msgstr "Een nieuw type, een kopie van het getoonde type"
 #: crates/ui-egui/src/plugins.rs:935
 msgid "A new version is ready: press Check for update to enable Update now."
 msgstr "Er is een nieuwe versie klaar: klik op Controleren op updates om Nu bijwerken in te schakelen."
+
+#: crates/ui-egui/src/keynote_list.rs:287
+msgid "A note keeps its number. To take it out, pick the whole row and press Delete."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_list.rs:214
+msgid "A note needs a number. To take {} out, right-click its row."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:68
+msgid "A note on this place"
+msgstr ""
 
 #: crates/ui-egui/src/key_tables.rs:58
 msgid "A number goes here."
@@ -3614,6 +3630,10 @@ msgstr "Onderverdeelinrichting"
 msgid "Break"
 msgstr ""
 
+#: crates/ui-egui/src/tagtypes.rs:517
+msgid "Break Long Lines"
+msgstr ""
+
 #: crates/core/src/model.rs:7335
 msgid "Brick"
 msgstr "Baksteen"
@@ -4492,6 +4512,10 @@ msgstr ""
 msgid "Cells whose value is 0 are left empty."
 msgstr ""
 
+#: crates/ui-egui/src/tagtypes.rs:523
+msgid "Center"
+msgstr ""
+
 #: crates/ui-egui/src/adaptive_editor.rs:273
 #: crates/ui-rune/src/messages.rs:58
 msgid "Center (Front/Back)"
@@ -4606,6 +4630,15 @@ msgstr "Basisniveau wijzigen"
 #: crates/ui-egui/src/pyaddins.rs:480
 msgid "Change Folder…"
 msgstr "Map wijzigen…"
+
+#: crates/core/src/commands.rs:2788
+#: crates/ui-egui/src/keynote_tool.rs:272
+msgid "Change Keynote"
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:124
+msgid "Change Keynote…"
+msgstr ""
 
 #: crates/ui-egui/src/cells.rs:651
 msgid "Change Kind…"
@@ -4912,6 +4945,10 @@ msgstr "Kies een thema, ook een donkere interface met een lichte tekenruimte"
 msgid "Choose folder"
 msgstr "Map kiezen"
 
+#: crates/ui-egui/src/cells.rs:750
+msgid "Choose from the list"
+msgstr ""
+
 #: crates/ui-egui/src/site/toposurface.rs:211
 msgid "Choose the LandXML file."
 msgstr ""
@@ -5142,6 +5179,10 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:9413
 msgid "Click a layer of a cut wall, floor, ceiling or roof, or a face in an elevation, to tag its material."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9493
+msgid "Click a layer or an element to number it. Tab switches between the layer and the whole element."
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:9268
@@ -5732,6 +5773,10 @@ msgstr "Klik op het andere einde."
 msgid "Click the path's next point. Enter finishes, Esc cancels."
 msgstr "Klik op het volgende punt van het pad. Enter beëindigt, Esc annuleert."
 
+#: crates/ui-egui/src/lib.rs:9492
+msgid "Click the place the note is about."
+msgstr ""
+
 #: crates/ui-egui/src/editor/document.rs:2284
 msgid "Click the point it turns about: where two planes cross, a line's end, a point of a sketch, or anywhere."
 msgstr "Klik op het punt waar het om draait: waar twee vlakken kruisen, het uiteinde van een lijn, een punt van een schets, of waar dan ook."
@@ -5834,6 +5879,10 @@ msgstr "Klik op het tweede punt van het werkvlak."
 #: crates/ui-egui/src/workplane.rs:592
 msgid "Click the work plane's third point."
 msgstr "Klik op het derde punt van het werkvlak."
+
+#: crates/ui-egui/src/keynote_list.rs:144
+msgid "Click to add a note"
+msgstr ""
 
 #: crates/ui-egui/src/key_tables.rs:1197
 msgid "Click to add a row"
@@ -9810,6 +9859,10 @@ msgstr "Hosts bewerken"
 msgid "Edit Hosts: pick the stairs, ramps, floors, roofs and toposolids the railing stands on"
 msgstr "Hosts bewerken: kies de trappen, hellingbanen, vloeren, daken en toposolids waarop de leuning staat"
 
+#: crates/ui-egui/src/keynote_tool.rs:109
+msgid "Edit Keynotes…"
+msgstr ""
+
 #: crates/ui-egui/src/editor/edit_label.rs:205
 #: crates/ui-egui/src/editor.rs:1739
 msgid "Edit Label"
@@ -10448,6 +10501,18 @@ msgstr ""
 
 #: crates/ui-egui/src/schedgrid/exchange.rs:52
 msgid "Every cell"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:86
+msgid "Every keynote on this element shows {}, in every view."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:80
+msgid "Every keynote on this material shows {}, in every view."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:83
+msgid "Every keynote on this type shows {}, in every view."
 msgstr ""
 
 #: crates/ui-egui/src/site/landscape.rs:594
@@ -12513,6 +12578,15 @@ msgstr ""
 msgid "Give the selection this code"
 msgstr "Deze code aan de selectie geven"
 
+#: crates/ui-egui/src/keynote_tool.rs:86
+msgid "Give this number to this element"
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:80
+#: crates/ui-egui/src/keynote_tool.rs:83
+msgid "Give this number to “{}” everywhere"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:911
 msgid "Gives every dimension the standard's dimension type, puts its level heads and spot elevation types into the project, refuses another dimension type while it is on, and keeps that state with the project."
 msgstr "Geeft elke maatlijn het maatlijntype van de norm, zet de niveaukoppen en hoogtepeiltypen ervan in het project, weigert een ander maatlijntype zolang dit aan staat, en bewaart die toestand bij het project."
@@ -14388,6 +14462,10 @@ msgstr "Poer (FI): klik waar de poer komt"
 msgid "Isometric"
 msgstr ""
 
+#: crates/ui-egui/src/keynote_tool.rs:306
+msgid "It becomes a note on this spot and no longer follows the element. The others are unchanged."
+msgstr ""
+
 #: crates/ui-egui/src/editor/modify.rs:1802
 msgid "It can't be offset by so much: an arc or a circle would close up."
 msgstr "Zo ver kan het niet verschoven worden: een boog of cirkel zou dichtklappen."
@@ -14675,6 +14753,10 @@ msgstr "Uitlijning"
 msgid "Justification:"
 msgstr "Uitlijning:"
 
+#: crates/ui-egui/src/keynote_list.rs:174
+msgid "Keep"
+msgstr ""
+
 #: crates/ui-egui/src/parameters.rs:1446
 #: crates/ui-egui/src/parameters.rs:1459
 msgid "Keep Both"
@@ -14800,6 +14882,13 @@ msgstr "Toetsenbordvoorinstellingen"
 msgid "Keyboard shortcuts applied."
 msgstr "Sneltoetsen toegepast."
 
+#: crates/core/src/tag_types.rs:1138
+#: crates/ui-egui/src/keynote_tool.rs:272
+#: crates/ui-egui/src/lib.rs:3137
+#: crates/ui-egui/src/lib.rs:7191
+msgid "Keynote"
+msgstr ""
+
 #: crates/core/src/classification/keynotes.rs:134
 msgid "Keynote Group"
 msgstr ""
@@ -14810,6 +14899,14 @@ msgstr ""
 
 #: crates/core/src/classification/keynotes.rs:133
 msgid "Keynote Text"
+msgstr ""
+
+#: crates/core/src/tag_types.rs:1141
+msgid "Keynote with Text"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7189
+msgid "Keynote: click a layer or an element to number it from the project's keynotes, or pick a note in the Options Bar and click the place it is about"
 msgstr ""
 
 #: crates/ui-rune/src/keys.rs:161
@@ -15878,8 +15975,16 @@ msgstr "In project laden en sluiten: het project neemt de familie over en de fam
 msgid "Load into Project: the project takes the family as it is here, and the family stays open"
 msgstr "In project laden: het project neemt de familie over zoals ze hier is, en de familie blijft open"
 
+#: crates/ui-egui/src/keynote_tool.rs:231
+msgid "Load or Write Keynotes…"
+msgstr ""
+
 #: crates/ui-egui/src/orbit/sweeps.rs:122
 msgid "Load or make a profile family first (Family Editor, category Profile)."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:202
+msgid "Load your keynotes here, or write them, then number the drawing."
 msgstr ""
 
 #: crates/ui-egui/src/editor/exists.rs:393
@@ -16547,6 +16652,10 @@ msgstr "Materiaalstaat…"
 #: crates/ui-egui/src/materials.rs:711
 msgid "Material preview"
 msgstr "Voorbeeld van het materiaal"
+
+#: crates/ui-egui/src/keynote_tool.rs:65
+msgid "Material “{}”"
+msgstr ""
 
 #: crates/ui-egui/src/editor.rs:1344
 msgid "Material(s) not in the project's library, drawn in a plain stand-in: {}. Add them in Manage > Materials."
@@ -18825,6 +18934,10 @@ msgstr "Elke trede in de plattegrond nummeren, van onder naar boven."
 msgid "Number of Poles"
 msgstr "Aantal polen"
 
+#: crates/ui-egui/src/keynote_tool.rs:244
+msgid "Number the element, not the layer under the pointer. Tab switches between them."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:8766
 msgid "Number:"
 msgstr "Nummer:"
@@ -19308,6 +19421,10 @@ msgstr "Alleen de eerste rijen worden getoond."
 msgid "Only the selected elements"
 msgstr "Alleen de geselecteerde elementen"
 
+#: crates/ui-egui/src/keynote_tool.rs:305
+msgid "Only this keynote"
+msgstr ""
+
 #: crates/ui-egui/src/dimtypes.rs:180
 #: crates/ui-egui/src/spots.rs:334
 #: crates/ui-egui/src/standards.rs:533
@@ -19554,6 +19671,10 @@ msgstr "Of een eigen kop:"
 #: crates/ui-egui/src/classification.rs:715
 msgid "Or paste an answer:"
 msgstr "Of plak een antwoord:"
+
+#: crates/ui-egui/src/keynote_list.rs:102
+msgid "Or write them here. A number changed here changes on everything that has it."
+msgstr ""
 
 #: crates/ui-egui/src/settings.rs:1012
 msgid "Orbit with the primary button and"
@@ -25021,6 +25142,10 @@ msgstr "Zoeken op code of naam"
 msgid "Search fonts"
 msgstr "Lettertypes zoeken"
 
+#: crates/ui-egui/src/keynote_list.rs:106
+msgid "Search keynotes"
+msgstr ""
+
 #: crates/ui-egui/src/materials.rs:392
 msgid "Search materials"
 msgstr "Materialen zoeken"
@@ -28369,6 +28494,10 @@ msgstr "Tekst"
 msgid "Text (TX): type the note in the Options Bar, then click where it goes"
 msgstr "Tekst (TX): typ de notitie in de optiebalk en klik waar ze komt"
 
+#: crates/ui-egui/src/tagtypes.rs:524
+msgid "Text Alignment"
+msgstr ""
+
 #: crates/ui-egui/src/dimtypes.rs:178
 #: crates/ui-egui/src/spots.rs:332
 msgid "Text Background"
@@ -29484,6 +29613,10 @@ msgstr "Het project heeft geen vulpatronen."
 msgid "The project has no framing rule yet: Frame makes one."
 msgstr ""
 
+#: crates/ui-egui/src/keynote_tool.rs:230
+msgid "The project has no keynotes yet."
+msgstr ""
+
 #: crates/ui-egui/src/coordinates.rs:811
 msgid "The project has no linked model or CAD drawing."
 msgstr "Het project heeft geen gekoppeld model of gekoppelde CAD-tekening."
@@ -30032,6 +30165,11 @@ msgstr ""
 msgid "There is a key {} already."
 msgstr ""
 
+#: crates/ui-egui/src/keynote_list.rs:212
+#: crates/ui-egui/src/keynote_list.rs:215
+msgid "There is a keynote {} already."
+msgstr ""
+
 #: crates/ui-egui/src/key_tables.rs:235
 msgid "There is a parameter {} already, so the list in Properties is still {}, and schedules now head its columns {} and the column's name."
 msgstr ""
@@ -30080,6 +30218,10 @@ msgstr "Er is geen familie {} in het project"
 #: crates/ui-rune/src/family/sketch/finish.rs:291
 msgid "There is no family."
 msgstr "Er is geen familie."
+
+#: crates/ui-egui/src/keynote_list.rs:219
+msgid "There is no keynote {}. Pick one from the list."
+msgstr ""
 
 #: crates/ui-egui/src/site/planting.rs:225
 msgid "There is no plant type to plant it with: use Place Plant > From Database first."
@@ -30309,6 +30451,10 @@ msgstr "Deze deur heeft geen draairichting om om te keren. Klik op een wand om z
 msgid "This edge is locked: unlock it to drag it."
 msgstr "Deze rand is vergrendeld: ontgrendel hem om hem te verslepen."
 
+#: crates/ui-egui/src/keynote_tool.rs:67
+msgid "This element"
+msgstr ""
+
 #: crates/core/src/schedule/cells.rs:49
 msgid "This element has no such field"
 msgstr ""
@@ -30341,6 +30487,10 @@ msgstr "Deze trapsteek is te hoog zonder bordes. Voeg een bordes toe. Vereiste b
 #: crates/ui-egui/src/publisher.rs:965
 msgid "This format has no settings."
 msgstr "Dit formaat heeft geen instellingen."
+
+#: crates/ui-egui/src/keynote_tool.rs:280
+msgid "This has no type or material to keep a number."
+msgstr ""
 
 #: crates/ui-egui/src/shortcuts.rs:3924
 msgid "This is a help file to read. Use .bks, .txt or .json to import."
@@ -32823,6 +32973,10 @@ msgstr ""
 msgid "What High Contrast Point Clouds, on the view control bar, draws a view's scans in"
 msgstr "Waarin Puntenwolken met hoog contrast, op de weergavebalk, de scans van een weergave tekent"
 
+#: crates/ui-egui/src/keynote_tool.rs:248
+msgid "What Is Under the Pointer"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:8395
 msgid "What a grouped row shows when its cells hold different values. It affects grouped schedules only: when Itemize every instance is on in Sorting/Grouping, every row is one element."
 msgstr ""
@@ -33104,6 +33258,10 @@ msgstr ""
 msgid "Whoever has a key of their own always uses it. Off, one who has none uses a key a guest lends"
 msgstr "Wie een eigen sleutel heeft, gebruikt die altijd. Uit: wie er geen heeft, gebruikt een sleutel die een gast uitleent"
 
+#: crates/ui-egui/src/keynote_tool.rs:243
+msgid "Whole Element"
+msgstr ""
+
 #: crates/ui-egui/src/key_tables.rs:37
 msgid "Whole Number"
 msgstr ""
@@ -33183,6 +33341,10 @@ msgstr "Breedtefactor"
 
 #: crates/ui-egui/src/schedgrid.rs:1165
 msgid "Width of {}"
+msgstr ""
+
+#: crates/ui-egui/src/tagtypes.rs:521
+msgid "Width on Paper"
 msgstr ""
 
 #: crates/ui-egui/src/draw.rs:761
@@ -35301,6 +35463,10 @@ msgstr "{} gecontroleerd"
 msgid "{} clashes"
 msgstr "{} conflicten"
 
+#: crates/ui-egui/src/classification.rs:408
+msgid "{} codes"
+msgstr ""
+
 #: crates/ui-egui/src/classification.rs:261
 msgid "{} codes loaded into {}."
 msgstr "{} codes geladen in {}."
@@ -35472,6 +35638,14 @@ msgstr "{} kreeg {}."
 msgid "{} h ago"
 msgstr "{} u geleden"
 
+#: crates/ui-egui/src/keynote_tool.rs:71
+msgid "{} has keynote number {}."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_tool.rs:72
+msgid "{} has no keynote number yet."
+msgstr ""
+
 #: crates/ui-egui/src/canvas.rs:8431
 msgid "{} has no void that cuts a host. Give it one in the Family Editor (a void that cuts the host, or both), then cut."
 msgstr ""
@@ -35558,6 +35732,10 @@ msgstr "{} bewerkt dit: het is even van hen"
 
 #: crates/ui-egui/src/key_tables.rs:937
 msgid "{} is in Properties now."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_list.rs:162
+msgid "{} is in use ({}). What has it keeps its number and text."
 msgstr ""
 
 #: crates/ui-egui/src/cowork.rs:544
@@ -35760,6 +35938,14 @@ msgstr ""
 
 #: crates/ui-egui/src/site/stormwater.rs:331
 msgid "{} m² of ground in all."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_list.rs:165
+msgid "{} notes are in use ({}). What has them keeps their numbers and text."
+msgstr ""
+
+#: crates/ui-egui/src/keynote_list.rs:281
+msgid "{} notes pasted."
 msgstr ""
 
 #: crates/ui-egui/src/editor/edit_label.rs:104
@@ -36028,6 +36214,10 @@ msgstr "{} type {}"
 #: crates/ui-egui/src/asset_manager.rs:74
 msgid "{} type {}, {}"
 msgstr "{} type {}, {}"
+
+#: crates/ui-egui/src/keynote_tool.rs:66
+msgid "{} type “{}”"
+msgstr ""
 
 #: crates/ui-rune/src/app/actions.rs:110
 msgid "{} unframed."
@@ -36487,6 +36677,10 @@ msgstr "“{}” toegewezen aan “{}”."
 #: crates/ui-egui/src/shortcuts.rs:2643
 msgid "“{}” is a built-in preset's name"
 msgstr "“{}” is de naam van een ingebouwde voorinstelling"
+
+#: crates/ui-egui/src/keynote_tool.rs:238
+msgid "“{}” is a parameter of another kind here. Rename it in Project Parameters to number elements."
+msgstr ""
 
 #: crates/ui-egui/src/shortcuts.rs:3800
 msgid "“{}” is already assigned to “{}”."

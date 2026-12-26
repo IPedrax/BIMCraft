@@ -99,6 +99,11 @@ pub struct DictionaryRef {
 /// The categories whose elements have no type: a type parameter can't be for them. A room's type is its room type.
 pub const TYPELESS: [&str; 5] = ["stair", "ramp", "mass", "project", "material"];
 
+/// Whether a type parameter can't be for `category`. A material has no type, but holds a `keynote` beside types that do, by its own GUID.
+pub fn typeless(category: &str, keynote: bool) -> bool {
+    TYPELESS.contains(&category) && !(keynote && category == crate::materials::CATEGORY)
+}
+
 /// The category of project parameters a family's elements are.
 pub fn family_category(c: Category) -> &'static str {
     match c {
@@ -144,10 +149,11 @@ pub fn value_of<'a>(m: &Model, e: &'a Element, name: &str, p: &'a ProjectParamet
     }
 }
 
-/// The category of parameters the library's type entry `kind` and `name` is for.
+/// The category of parameters the library's type entry `kind` and `name` is for, or a material's.
 pub(crate) fn category_of_type(m: &Model, kind: &LibKind, name: &str) -> Option<String> {
     match kind {
         LibKind::Type(c) => Some(c.clone()),
+        LibKind::Material => Some(crate::materials::CATEGORY.to_string()),
         LibKind::FamilyType => {
             let (family, _) = name.split_once(": ")?;
             Some(family_category(m.families.get(family)?.category).to_string())
@@ -658,9 +664,10 @@ pub fn plan(m: &Model, rows: &[Definition], choices: &Choices) -> Vec<Planned> {
                 one.categories = cats.into_iter().collect();
             }
         }
+        let keynote = row.guid.is_some_and(crate::classification::keynotes::tags::is_guid);
         if one.status != "conflict"
             && one.scope == Scope::Type
-            && let Some(c) = one.categories.iter().find(|c| TYPELESS.contains(&c.as_str()))
+            && let Some(c) = one.categories.iter().find(|c| typeless(c, keynote))
         {
             let note = format!("{c}s have no types: make it an instance parameter, or take {c} off");
             one.status = "conflict";

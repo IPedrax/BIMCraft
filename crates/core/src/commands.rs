@@ -1946,9 +1946,9 @@ pub static ALL: &[Command] = &[
         "key_table_import",
         ui_msg!("Import Key Table"),
         &[],
-        "{path, name?, replace?: true, check?: true} a key table read from a .csv or an .xlsx: the first column is the key, the others by their \
+        "{path, name?, replace?: true, check?: true} a key table read from a .csv or an .xlsx, or a .txt or .tsv with tabs between its columns: the first column is the key, the others by their \
          headings, a unit in parentheses (`Width (ft)`) being what its numbers are in. Rows are matched by key: changed, added, and with \
-         `replace` the ones not in the file taken out. A heading the table hasn't is a new column. Without `name`, the file's name. \
+         `replace` the ones not in the file taken out. A heading the table hasn't is a new column. A text file for `Keynotes` needs no headings: a number, its `Text` and, if any, its `Parent`. Without `name`, the file's name. \
          Returns how many rows were added, changed and unchanged, and those refused with why; with `check`, that alone, nothing changed",
         crate::key_tables::import,
         Files::Read,
@@ -2788,7 +2788,7 @@ pub static ALL: &[Command] = &[
         "tag",
         ui_msg!("Tag by Category"),
         &["TG"],
-        "{ids?: [id,…], label?, type?, level?, view?, ceiling?, category?, offset?: [dx, dy], leader?, orientation?, material?: true, at?: [x, y], layer?} tags elements with a field of theirs: a door's or \
+        "{ids?: [id,…], label?, type?, level?, view?, ceiling?, category?, offset?: [dx, dy], leader?, orientation?, material?: true, keynote?: true, key?, note?, at?: [x, y], layer?} tags elements with a field of theirs: a door's or \
          window's mark, a room's, terrain's or mass's name, a stair's risers, a ramp's slope, else the type, or `label`, any field its category's schedule has (`Height`, `Area`, a \
          project parameter); doors, windows, walls, columns, components, floors, ceilings, roofs, toposolids, rooms, runs, stairs, railings, masses and bars. `offset` \
          mm from the point it names (beside the wall for a door or window, else up and right); without ids, every door and window \
@@ -2814,7 +2814,12 @@ pub static ALL: &[Command] = &[
          layer. It says the material's name, or what a tag type for `material` says of it (`Mark`, `Description`, a project parameter of \
          materials). Its leader ends in the middle of its layer. Of a type changed or swapped, it names the layer of the same function and \
          material, else the only one of the material, or of the function; else it says nothing until its layer is back: the reply's `now_names` \
-         lists those that say something else now",
+         lists those that say something else now. \
+         `keynote: true` tags `ids` with their keynote: the layer or the trim at `at`, or `layer`, with its material's; with neither, the \
+         element, with its type's, else its material's. The list is the project's keynote table (`classification_table`, `system` keynote). What a \
+         tag says is its type's, of `keynote`: `Keynote Number` and `Keynote Title`, its words. `key`, a number of the list, is given to that type or material first. The reply's `keynotes` are the numbers, null where there is none yet. \
+         `note` with `at` and no elements is a keynote of a place, what to do there: number `note` of the list, at point `at` of the plan (`level`, \
+         `ceiling`) or of `view`; `modify {id, note: {key, at}}` changes either. Its number out of the list, it keeps it and its words",
         tag,
     ),
     edit(
@@ -2827,6 +2832,16 @@ pub static ALL: &[Command] = &[
          `ceiling: true`, its ceiling plan). A tag someone put where it is stays, unless `moved: true`. New tags are placed so by `tag`. Returns \
          `arranged`, those that went elsewhere, and `crowded`, those with no clear spot, left where their type puts them",
         tag_arrange,
+    ),
+    edit(
+        "keynote",
+        ui_msg!("Change Keynote"),
+        &[],
+        "{id, key, here?: true} gives the number `key` of the project's keynotes to what keynote tag `id` names: its material's or its type's, \
+         so every tag of that says it, or the tag's own where it is a note on a place. `here: true` leaves those as they are: the tag \
+         becomes a note on the place it points at, saying `key` there alone. Returns what has the number now (`of`: type, material, element or \
+         place, and its `name`) and how many `tags` say it by that. `tag` with `keynote: true` takes `key` too, for what it tags",
+        keynote_change,
     ),
     other(
         "tag_check",
@@ -2843,7 +2858,7 @@ pub static ALL: &[Command] = &[
         "tag_type",
         ui_msg!("Tag Types"),
         &[],
-        "{name?, of?, like?, rename?, delete?: true, parts?, text_type?, shape?, background?, position?, gap?, orientation?, leader?, leader_arrowhead?, arrowhead_size?, whole_unit?, default?, starters?: true} a tag type of \
+        "{name?, of?, like?, rename?, delete?: true, parts?, text_type?, shape?, background?, position?, gap?, orientation?, leader?, leader_arrowhead?, arrowhead_size?, whole_unit?, width?, align?, default?, starters?: true} a tag type of \
          the project's: `of` the kind its tags name (door, window, wall, room, floor, component…, or component/plumbing and the \
          other family categories for components of those families alone, or multicategory for all of them, with the fields of a multi-category schedule and any project parameter one of them has), `parts` what they say, in order: \
          [{parameter, prefix?, suffix?, break?, text_type?}], each a field a schedule of `of` has or a project parameter, the words before \
@@ -2854,7 +2869,8 @@ pub static ALL: &[Command] = &[
          they name (beside, as a tag of no type goes; above is up in the view, or, for a tag whose orientation is model, up from its words), \
          `orientation` how a new tag of it lies, and `leader` auto|always|never: auto, once it is moved clear by hand. `leader_arrowhead` \
          filled|filled_wide|empty|dot|empty_dot|none (none) ends its leaders, `arrowhead_size` mm on paper (2.5). \
-         `whole_unit: true`, of windows: one tag for all the windows joined with the one it is on, at their middle. A \
+         `whole_unit: true`, of windows: one tag for all the windows joined with the one it is on, at their middle. \
+         `width` mm on paper: a longer line goes on in the next (null, none does), and `align` left|center|right how lines stand. A \
          new one starts as `like` says, else as a tag of no type draws. `rename` renames it, its tags following; `delete` takes it \
          away while no tag is of it. `default: true` makes it the type new tags of its kind take. `starters: true` alone gives the \
          project the starter types it lacks and makes them the defaults of kinds that have none, as a new project has them. Without \
@@ -3385,12 +3401,16 @@ pub static ALL: &[Command] = &[
         "classification_table",
         ui_msg!("Load Classification Table"),
         &[],
-        "{path, system, table?, name?, edition?, prefix?, dry_run?} a classification table read into the project from its .csv or \
+        "{path | rows, system, table?, name?, edition?, prefix?, remove_rows?, dry_run?} a classification table read into the project from its .csv or \
          .xlsx (columns by heading: Code or Number, Title or Description, Parent optional; or the first two), kept in the project. \
          `table` is the system's key (Ss, Pr, 23, 3E…); `system` custom with a `name` loads a table of your own, and `system` keynote the office's keynotes \
          (a text file of key, text and the key above parted by tabs; or .csv, .xlsx). A file holding \
          several tables is cut to the one asked (`prefix`, by default the key when its codes begin with it). Again with a newer \
-         edition replaces it: `dry_run` says what it adds, removes and retitles. {name, remove: true} takes it out",
+         edition replaces it: `dry_run` says what it adds, removes and retitles. {name, remove: true} takes it out. \
+         In place of a file, `rows` writes a table of your own or the office's keynotes here, one there is changed: [{code, title?, parent?, \
+         was?}], each a new row or the one of its code, `parent` the code it is under (null, none) and `was` the code it had, which what holds it \
+         follows; `remove_rows: [codes]` takes rows out, and what holds them keeps its number and its words (`still_used` counts them). A file \
+         loaded over rows written here replaces them",
         crate::classification::load_table,
         Files::Read,
     ),
@@ -7151,6 +7171,12 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
                 extra.insert("material_from".into(), json!(named.as_ref().map(|(_, from)| from.name())));
                 extra.insert("layer".into(), json!(m.tagged_layer(t).map(|l| l.id)));
                 extra.insert("leader_to".into(), json!(m.tag_anchor(t).map(|a| m.tag_end(t, a))));
+            }
+            if m.tags_keynote(t) {
+                let named = m.tagged_keynote(t);
+                extra.insert("keynote".into(), json!(named.map(|k| k.number)));
+                extra.insert("keynote_title".into(), json!(named.and_then(|k| k.title)));
+                extra.insert("keynote_from".into(), json!(named.map(|k| k.from.name())));
             }
             // The way its lettering lies, and a Model tag's turn in the model: its own, else its host's direction.
             extra.insert("orientation".into(), json!(t.orientation));
@@ -19342,6 +19368,9 @@ fn tag(s: &mut Session, p: &Value) -> R {
             "orientation",
             "type",
             "material",
+            "keynote",
+            "note",
+            "key",
             "at",
             "layer",
         ],
@@ -19404,6 +19433,7 @@ fn tag(s: &mut Session, p: &Value) -> R {
             found: false,
             by_view: false,
             part: None,
+            note: None,
             label: label.clone(),
         };
         if tag.type_name.is_none() && tag.offset.is_none() {
@@ -19411,13 +19441,33 @@ fn tag(s: &mut Session, p: &Value) -> R {
         }
         tag
     };
+    // A keynote's of a place, naming its number itself.
+    if let Some(key) = string(c, p, "note")? {
+        if flag(c, p, "material")? || label.is_some() || ["ids", "id", "category", "layer"].iter().any(|k| !absent(p.get(*k))) {
+            return Err(bad(
+                c,
+                "`note` is a keynote of a place: give it with `at`, and without elements, `category`, `layer`, `material` or `label`",
+            ));
+        }
+        return place_note(s, p, key.trim(), (type_name, None, leader, orientation, offset));
+    }
+    // A keynote's: of a layer or a trim, or of the element.
+    if flag(c, p, "keynote")? || typed.is_some_and(|t| t.of == keynotes::tags::KIND) {
+        if flag(c, p, "material")? || label.is_some() {
+            return Err(bad(c, "a keynote's tag is of a type for keynotes, without `material` and `label`"));
+        }
+        return note_tag(s, p, keynotes::tags::KIND, (type_name, label, leader, orientation, offset));
+    }
+    if !absent(p.get("key")) {
+        return Err(bad(c, "`key` is the number `keynote: true` gives what it tags; a note on a place is `note` with `at`"));
+    }
     // A material's: of one layer, or of a face.
     let of_material = flag(c, p, "material")? || !absent(p.get("layer")) || typed.is_some_and(|t| t.of == crate::tag_parts::KIND);
     if of_material {
-        return material_tag(s, p, (type_name, label, leader, orientation, offset));
+        return note_tag(s, p, crate::tag_parts::KIND, (type_name, label, leader, orientation, offset));
     }
     if !absent(p.get("at")) {
-        return Err(bad(c, "`at` is the point a material's tag names: give `material: true` with it"));
+        return Err(bad(c, "`at` is the point a material's or a keynote's tag names: give `material: true` or `keynote: true` with it"));
     }
     // In a section, an elevation or a detail of one: tags in its drawing plane, of what it sees.
     if !absent(p.get("view")) {
@@ -19440,7 +19490,7 @@ fn tag(s: &mut Session, p: &Value) -> R {
                 .elements
                 .values()
                 .filter_map(|e| match e {
-                    Element::Tag(t) if t.view.is_some_and(|tv| m.same(tv, v)) && !m.tags_material(t) => Some(t),
+                    Element::Tag(t) if t.view.is_some_and(|tv| m.same(tv, v)) && !m.tags_note(t) => Some(t),
                     _ => None,
                 })
                 .flat_map(|t| m.tag_names(t))
@@ -19518,32 +19568,110 @@ fn tag(s: &mut Session, p: &Value) -> R {
 /// What a tag is told to be: its type, its label, whether it has a leader, how it lies and where its words are.
 type TagAsked = (Option<String>, Option<String>, Option<bool>, Option<TagOrientation>, Option<P2>);
 
-/// `tag` of the materials of `ids`: the layer the view cuts at `at`, or `layer`; with neither, the face the view shows.
-fn material_tag(s: &mut Session, p: &Value, (type_name, label, leader, orientation, offset): TagAsked) -> R {
-    use crate::tag_parts::KIND;
+/// The view a note's tag goes in, by `level` and `ceiling` or, a section, an elevation or a detail of one, by `view`: the tag's own
+/// `view`, `ceiling`, and the view it shows in.
+fn note_view(c: &str, m: &Model, p: &Value) -> Result<(Option<Guid>, bool, Guid), String> {
+    if absent(p.get("view")) {
+        let (level, view) = annotation_plan_param(c, m, p, "level")?;
+        return Ok((view, ceiling_param(c, m, p, view.unwrap_or(level))?, view.unwrap_or(level)));
+    }
+    let v = view_param(c, m, p, false)?;
+    if !m.vertical_view(v) || !absent(p.get("level")) {
+        return Err(bad(c, "give `view` (a section, an elevation or a detail of one) or `level` (a plan)"));
+    }
+    Ok((Some(m.guid(v)), false, m.guid(v)))
+}
+
+/// `tag` of place `at`, saying number `key` of the project's keynotes.
+fn place_note(s: &mut Session, p: &Value, key: &str, (type_name, _, leader, orientation, offset): TagAsked) -> R {
     let c = "tag";
     let m = &s.model;
-    let hosts = ids_param(c, m, p)?;
-    let (view, ceiling, shown) = if absent(p.get("view")) {
-        let (level, view) = annotation_plan_param(c, m, p, "level")?;
-        (view, ceiling_param(c, m, p, view.unwrap_or(level))?, view.unwrap_or(level))
-    } else {
-        let v = view_param(c, m, p, false)?;
-        if !m.vertical_view(v) || !absent(p.get("level")) {
-            return Err(bad(c, "give `view` (a section, an elevation or a detail of one) or `level` (a plan)"));
-        }
-        if let Some(unseen) = hosts.iter().find(|id| !m.tag_seen_in(v, **id)) {
-            let name = m.view_name(v).unwrap_or_default();
-            return Err(bad(c, format!("{name} doesn't see element {unseen}: tag what lies inside its line, depth and crop")));
-        }
-        (Some(m.guid(v)), false, m.guid(v))
+    let (_, ceiling, shown) = note_view(c, m, p)?;
+    let at = point_opt(c, p, "at")?.ok_or_else(|| bad(c, "`note` needs `at`, the point of the view it is a note on"))?;
+    let row = m.keynote_row(key).map_err(|e| bad(c, e))?.clone();
+    let type_name = keynote_type(c, m, p, type_name)?;
+    let tag = Tag {
+        host: shown,
+        view: Some(shown),
+        part: None,
+        note: Some(keynotes::tags::Note { key: row.code.clone(), title: row.title, at: micron(at) }),
+        ceiling,
+        orientation: m.new_tag_orientation(Some(&type_name), orientation),
+        offset,
+        type_name: Some(type_name),
+        leader,
+        leader_bend: None,
+        leader_end: None,
+        leader_side: None,
+        found: false,
+        by_view: false,
+        label: None,
     };
-    if let Some(t) = type_name.as_ref().and_then(|n| m.tag_types.get(n)).filter(|t| t.of != KIND) {
-        return Err(bad(c, format!("tag type `{}` is for a {}, not a material", type_name.unwrap_or_default(), t.of)));
+    let m = s.model_mut();
+    let id = m.insert(Element::Tag(tag));
+    let (_, crowded) = crate::tag_spots::arrange(m, &[id], false);
+    let mut reply = json!({"ids": [id], "keynotes": [row.code]});
+    of_which_list(m, &mut reply);
+    if !crowded.is_empty() {
+        reply["crowded"] = json!(crowded);
     }
-    // No type asked for with `type: null` or a label.
+    Ok(reply)
+}
+
+/// Where the project has more than one list of keynotes, the one `reply` is of.
+fn of_which_list(m: &Model, reply: &mut Value) {
+    let lists = m.classification.tables.values().filter(|t| t.system == keynotes::KEYNOTE).count();
+    if let Some((name, _)) = keynotes::tags::list(m).filter(|_| lists > 1) {
+        reply["list"] = json!(name);
+    }
+}
+
+/// The type a new keynote tag takes: `asked`, one for keynotes, else the project's default for them.
+fn keynote_type(c: &str, m: &Model, p: &Value, asked: Option<String>) -> Result<String, String> {
+    let of = keynotes::tags::KIND;
+    match asked {
+        Some(n) => match m.tag_types.get(&n).filter(|t| t.of != of) {
+            Some(t) => Err(bad(c, format!("tag type `{n}` is for a {}, not a {of}", t.of))),
+            None => Ok(n),
+        },
+        None if p.get("type").is_some_and(Value::is_null) => {
+            Err(bad(c, "a keynote tag needs a type for keynotes: leave `type` out for the default one"))
+        }
+        None => m.tag_defaults.get(of).filter(|_| p.get("type").is_none()).cloned().ok_or_else(|| {
+            bad(c, "there's no tag type for keynotes: `tag_type {starters: true}` makes them, or `tag_type {name, of: \"keynote\"}` one")
+        }),
+    }
+}
+
+/// `tag` of the materials or the keynotes (`of`) of `ids`: the layer the view cuts at `at`, or `layer`; with neither, the face the view shows
+/// or, a keynote's, the element.
+fn note_tag(s: &mut Session, p: &Value, of: &str, (type_name, label, leader, orientation, offset): TagAsked) -> R {
+    let c = "tag";
+    let keynote = of == keynotes::tags::KIND;
+    let row = match if keynote { string(c, p, "key")? } else { None } {
+        Some(key) => {
+            let row = s.model.keynote_row(key.trim()).map_err(|e| bad(c, e))?.clone();
+            keynotes::tags::ready(s).map_err(|e| bad(c, e))?;
+            Some(row)
+        }
+        None => None,
+    };
+    let m = &s.model;
+    let hosts = ids_param(c, m, p)?;
+    let (view, ceiling, shown) = note_view(c, m, p)?;
+    if !absent(p.get("view"))
+        && let Some(unseen) = hosts.iter().find(|id| !m.tag_seen_in(shown, **id))
+    {
+        let name = m.view_name(shown).unwrap_or_default();
+        return Err(bad(c, format!("{name} doesn't see element {unseen}: tag what lies inside its line, depth and crop")));
+    }
+    if let Some(t) = type_name.as_ref().and_then(|n| m.tag_types.get(n)).filter(|t| t.of != of) {
+        return Err(bad(c, format!("tag type `{}` is for a {}, not a {of}", type_name.unwrap_or_default(), t.of)));
+    }
     let type_name = match type_name {
-        None if label.is_none() && p.get("type").is_none() => m.tag_defaults.get(KIND).cloned(),
+        None if keynote => Some(keynote_type(c, m, p, None)?),
+        // No type asked for with `type: null` or a label.
+        None if label.is_none() && p.get("type").is_none() => m.tag_defaults.get(of).cloned(),
         t => t,
     };
     let at = point_opt(c, p, "at")?;
@@ -19560,6 +19688,7 @@ fn material_tag(s: &mut Session, p: &Value, (type_name, label, leader, orientati
             host: m.guid(host),
             view,
             part: None,
+            note: None,
             ceiling,
             orientation: m.new_tag_orientation(type_name.as_ref(), orientation),
             offset: None,
@@ -19572,25 +19701,85 @@ fn material_tag(s: &mut Session, p: &Value, (type_name, label, leader, orientati
             by_view: false,
             label: label.clone(),
         };
-        let mut tag = m.material_tag(tag, shown, at, layer).map_err(|e| bad(c, e))?;
+        let made = if keynote { m.keynote_tag(tag, shown, at, layer) } else { m.material_tag(tag, shown, at, layer) };
+        let mut tag = made.map_err(|e| bad(c, e))?;
+        if keynote && m.tagged_keynote(&tag).is_none() && m.keynote_keeper(&tag).is_none() {
+            return Err(bad(
+                c,
+                keynotes::tags::in_the_way(m).map_or_else(|| keynotes::tags::NO_KEEPER.into(), |n| keynotes::tags::why_not(&n)),
+            ));
+        }
         tag.offset = offset.or_else(|| tag.type_name.is_none().then(|| m.tag_rest(&tag)));
         tags.push(tag);
     }
     let m = s.model_mut();
+    if let Some(row) = row {
+        for t in &tags {
+            m.give_keynote(t, &row).map_err(|e| bad(c, e))?;
+        }
+    }
     let ids: Vec<Id> = tags.into_iter().map(|t| m.insert(Element::Tag(t))).collect();
     let (_, crowded) = crate::tag_spots::arrange(m, &ids, false);
     let says: Vec<Option<String>> = ids
         .iter()
         .map(|id| match m.elements.get(*id) {
+            Some(Element::Tag(t)) if keynote => m.tagged_keynote(t).map(|k| k.number.to_string()),
             Some(Element::Tag(t)) => m.tagged_material(t).map(|(name, _)| name),
             _ => None,
         })
         .collect();
-    let mut reply = json!({"ids": ids, "materials": says});
+    let mut reply = json!({"ids": ids, if keynote { "keynotes" } else { "materials" }: says});
+    if keynote {
+        of_which_list(m, &mut reply);
+    }
     if !crowded.is_empty() {
         reply["crowded"] = json!(crowded);
     }
     Ok(reply)
+}
+
+fn keynote_change(s: &mut Session, p: &Value) -> R {
+    let c = "keynote";
+    only(c, p, &["id", "key", "here"])?;
+    let m = &s.model;
+    let id = p.get("id").filter(|v| !v.is_null()).ok_or_else(|| bad(c, "give `id`, a keynote tag")).and_then(|v| element_id(c, m, v))?;
+    let key = string(c, p, "key")?.map(|k| k.trim().to_string()).ok_or_else(|| bad(c, "give `key`, a number of the project's keynotes"))?;
+    let tag = match m.elements.get(id) {
+        Some(Element::Tag(t)) if m.tags_keynote(t) => t.clone(),
+        _ => return Err(bad(c, format!("element {id} isn't a keynote tag"))),
+    };
+    let row = m.keynote_row(&key).map_err(|e| bad(c, e))?.clone();
+    let key = row.code.clone();
+    if tag.note.is_some() || flag(c, p, "here")? {
+        let mut new = match &tag.note {
+            Some(_) => tag,
+            None => m.keynote_here(&tag, &row).ok_or_else(|| bad(c, format!("tag {id} points at no place")))?,
+        };
+        if let Some(n) = &mut new.note {
+            (n.key, n.title) = (row.code, row.title);
+        }
+        if let Some(Element::Tag(t)) = s.model_mut().elements.get_mut(id) {
+            *t = new;
+        }
+        return Ok(json!({"id": id, "keynote": key, "of": "place", "name": null, "tags": 1}));
+    }
+    keynotes::tags::ready(s).map_err(|e| bad(c, e))?;
+    let keeper = s.model_mut().give_keynote(&tag, &row).map_err(|e| bad(c, e))?;
+    let mut reply = kept_keynote(&s.model, id, &key, &keeper);
+    of_which_list(&s.model, &mut reply);
+    Ok(reply)
+}
+
+/// What keeps number `key`, which tag `id` says, as `keynote` replies.
+fn kept_keynote(m: &Model, id: Id, key: &str, keeper: &keynotes::tags::Keeper) -> Value {
+    use keynotes::tags::Keeper;
+    let (of, name) = match keeper {
+        Keeper::Element(id) => ("element", json!(id)),
+        Keeper::Type(_, _, name) => ("type", json!(name)),
+        Keeper::Material(name) => ("material", json!(name)),
+        Keeper::Place => ("place", Value::Null),
+    };
+    json!({"id": id, "keynote": key, "of": of, "name": name, "tags": m.keynotes_kept_by(keeper)})
 }
 
 fn tag_check(s: &mut Session, p: &Value) -> R {
@@ -19701,6 +19890,8 @@ fn tag_type(s: &mut Session, p: &Value) -> R {
             "leader_arrowhead",
             "arrowhead_size",
             "whole_unit",
+            "width",
+            "align",
             "default",
             "starters",
         ],
@@ -19765,10 +19956,12 @@ fn tag_type(s: &mut Session, p: &Value) -> R {
             "leader_arrowhead",
             "arrowhead_size",
             "whole_unit",
+            "width",
+            "align",
         ] {
             match p.get(key) {
                 None => {}
-                Some(Value::Null) if key != "text_type" => {}
+                Some(Value::Null) if !["text_type", "width"].contains(&key) => {}
                 Some(value) => {
                     o.insert(key.into(), value.clone());
                 }
@@ -24286,7 +24479,12 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
     for mut e in notes {
         match &mut e {
             Element::Dimension(d) => d.view = Some(guid),
-            Element::Tag(t) => t.view = Some(guid),
+            Element::Tag(t) => {
+                t.view = Some(guid);
+                if t.note.is_some() {
+                    t.host = guid;
+                }
+            }
             Element::Text(n) => n.view = guid,
             Element::NorthArrow(n) => n.view = guid,
             Element::Spot(sp) => sp.view = guid,
@@ -25087,7 +25285,10 @@ fn material(s: &mut Session, p: &Value) -> R {
             return Err(bad(c, format!("the library already has `{copy}`")));
         }
         m.materials.insert(copy.clone(), mat.clone());
-        return Ok(json!({"name": copy, "material": mat}));
+        for (n, v) in crate::materials::values(m, &name).into_iter().filter(|(n, _)| !mat.parameters.contains_key(n)) {
+            crate::materials::give(m, &copy, &n, v).map_err(|e| bad(c, e))?;
+        }
+        return Ok(material_told(m, &copy, &mat));
     }
     if flag(c, p, "delete")? {
         if !m.materials.contains_key(&name) {
@@ -25180,11 +25381,11 @@ fn material(s: &mut Session, p: &Value) -> R {
             }
         }
     }
-    match p.get("parameters") {
-        None | Some(Value::Null) => {}
+    let by_guid = match p.get("parameters") {
+        None | Some(Value::Null) => Vec::new(),
         Some(Value::Object(values)) => crate::materials::set_values(m, &mut mat, values).map_err(|e| bad(c, e))?,
         Some(v) => return Err(bad(c, format!("`parameters` is {{name: value}}, not {v}"))),
-    }
+    };
     let name = match string(c, p, "rename")? {
         Some(to) => {
             let to = to.trim().to_string();
@@ -25203,8 +25404,21 @@ fn material(s: &mut Session, p: &Value) -> R {
         None => name,
     };
     m.materials.insert(name.clone(), mat.clone());
+    for (n, v) in keynotes::tags::with_words(m, by_guid) {
+        crate::materials::give(m, &name, &n, v).map_err(|e| bad(c, e))?;
+    }
     prune_images(m);
-    Ok(json!({"name": name, "material": mat}))
+    Ok(material_told(m, &name, &mat))
+}
+
+/// Material `name`, `mat`, as `material` replies, with what it holds by its GUID among its parameters.
+fn material_told(m: &Model, name: &str, mat: &crate::model::Material) -> Value {
+    let mut told = json!({"name": name, "material": mat});
+    let values = crate::materials::values(m, name);
+    if values.len() > mat.parameters.len() {
+        told["material"]["parameters"] = json!(values);
+    }
+    told
 }
 
 /// Take unused pictures and their PDF page data out of the project.
@@ -29109,6 +29323,13 @@ fn modify(s: &mut Session, p: &Value) -> R {
             }
         }
         let mut e2 = serde_json::from_value::<Element>(v).map_err(|e| bad(c, format!("element {id}: {e}")))?;
+        // A note on a place given another number says that one's words.
+        if fields.contains_key("note")
+            && let Element::Tag(Tag { note: Some(note), .. }) = &mut e2
+        {
+            let was = if let Element::Tag(t) = e { t.note.as_ref() } else { None };
+            m.settle_note(note, was).map_err(|e| bad(c, format!("tag {id}: {e}")))?;
+        }
         // A Framing System put on another of its types takes the type's kind and rule; its contour and members stay.
         if let (Element::FramingSystem(old), Element::FramingSystem(new)) = (e, &mut e2)
             && (old.type_name != new.type_name || fields.contains_key("type"))
@@ -29874,6 +30095,11 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
                     e.iter_mut().for_each(flat);
                 }
             }
+        }
+        // A note on a place goes with what is moved with it; by itself its words alone do, as any tag's. A copy's is another place: see
+        // `duplicate`.
+        Element::Tag(Tag { note: Some(note), .. }) if with.iter().any(|id| !matches!(m.elements.get(*id), Some(Element::Tag(_)))) => {
+            note.at = micron(f(note.at));
         }
         // A tag's place hangs on its door or window's: see `relocate` and `duplicate`.
         Element::Tag(_) => {}
@@ -30812,7 +31038,13 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
                     }
                 }
             }
-            Element::Tag(t) => t.host = hosts.get(&t.host).copied().unwrap_or(t.host),
+            Element::Tag(t) => {
+                t.host = hosts.get(&t.host).copied().unwrap_or(t.host);
+                // A copied note is one on the place it comes to.
+                if let (Some(note), Some(Element::Tag(Tag { note: Some(was), .. }))) = (&mut t.note, m.elements.get(from)) {
+                    note.at = micron((mo.map)(was.at));
+                }
+            }
             Element::Spot(sp) => sp.host = sp.host.map(|h| hosts.get(&h).copied().unwrap_or(h)),
             _ => {}
         }

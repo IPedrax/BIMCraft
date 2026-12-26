@@ -276,7 +276,7 @@ fn every_system_says_what_it_fills_and_none_ships_a_table() {
             assert!(
                 made.definitions
                     .iter()
-                    .all(|d| d.categories.iter().all(|c| d.scope != Some(Scope::Type) || !parameters::TYPELESS.contains(&c.as_str())))
+                    .all(|d| d.categories.iter().all(|c| d.scope != Some(Scope::Type) || !parameters::typeless(c, sys.id == "keynote")))
             );
         }
     }

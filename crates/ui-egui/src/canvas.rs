@@ -2986,7 +2986,11 @@ impl BimApp {
             self.drawing.armed = true;
             self.drawing.selected = true;
         }
+        if tabbed && self.tool == Tool::Keynote && self.keynote_of_place().is_none() {
+            self.keynote_whole = !self.keynote_whole;
+        }
         let material = self.material_tag_in_hand(key);
+        let keynote = (self.tool == Tool::Keynote && self.keynote_of_place().is_none()).then_some(self.keynote_whole);
         let c = &mut self.canvas;
         // How near the cursor a dimension's reference line must be, mm.
         let near = 2.0 * f64::from(PICK) / view.scale;
@@ -3086,6 +3090,13 @@ impl BimApp {
                     .into_iter()
                     .filter(|id| !matches!(model.elements.get(id), Some(Element::Tag(_))))
                     .find(|id| crate::tagtypes::material_tag_at(&model, &material, *id, key, view.mm(q)).is_ok()),
+                // What has a number, or something to keep one.
+                Tool::Keynote => keynote.and_then(|whole| {
+                    let on = |id: &Id| crate::keynote_tool::keynote_at(&model, &material, *id, key, view.mm(q), whole).is_some();
+                    let under = d.pick_all(q, PICK);
+                    let found = under.iter().copied().find(on);
+                    found.or_else(|| under.into_iter().find(|id| crate::keynote_tool::is_detail(&model, *id)))
+                }),
                 // A linked model's element (its link gives the coordinates) or a CAD drawing.
                 Tool::Acquire => d
                     .pick_all(q, PICK)
@@ -3244,6 +3255,14 @@ impl BimApp {
             self.open_3d(Some(id));
             return;
         }
+        // On a keynote, its number.
+        if response.double_clicked()
+            && self.tool == Tool::Modify
+            && let Some(id) = hovered.filter(|id| matches!(model.elements.get(*id), Some(Element::Tag(t)) if model.tags_keynote(t)))
+        {
+            self.change_keynote(id);
+            return;
+        }
         if response.double_clicked()
             && !writing
             && let Some(id) = hovered.filter(|id| crate::notes::is_note(&model, *id))
@@ -3384,8 +3403,9 @@ impl BimApp {
             draw::Picked::Sketch(_) => None,
         }));
         let sketch_trim = self.sketch.is_some() && matches!(self.tool, Tool::Trim(_) | Tool::TrimTo { .. });
-        // Material Tag lights the layer alone.
-        let painted_hover = if matches!(self.tool, Tool::Align(_) | Tool::MaterialTag) || sketch_trim {
+        // Material Tag lights the layer alone, and so does Keynote where it numbers one.
+        let layer = local.is_some_and(|q| self.lights_a_layer(hovered, key, view.mm(q)));
+        let painted_hover = if matches!(self.tool, Tool::Align(_)) || layer || sketch_trim {
             None
         } else {
             crate::curtain::tinted_hover(&model, &self.selection, hovered)
@@ -4793,6 +4813,7 @@ impl BimApp {
                     self.place_material_tag(id, key, v.mm(at));
                 }
             }
+            Tool::Keynote => self.keynote_click(hovered, key, v.mm(at)),
             // The selected walls, onto the roof or floor picked; then Modify, the walls still selected.
             Tool::Attach => {
                 if let Some(id) = hovered {
@@ -7691,6 +7712,15 @@ impl BimApp {
                 }
                 return;
             }
+            Tool::Keynote => {
+                if let Some(tag) = self.keynote_previewed(hovered, key, v.mm(q)) {
+                    if let Some(id) = hovered.filter(|_| tag.part.is_some()) {
+                        light_layer(p, sc.d, sc.place, id, cursor);
+                    }
+                    sketched(&Element::Tag(self.tag_placed(tag)));
+                }
+                return;
+            }
             Tool::Tag => {
                 if let Some(id) = hovered {
                     let type_name = self.tag_type_for(id);
@@ -7708,6 +7738,7 @@ impl BimApp {
                         leader_side: None,
                         found: false,
                         by_view: false,
+                        note: None,
                         part: None,
                         label,
                     })));

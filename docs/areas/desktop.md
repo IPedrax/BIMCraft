@@ -663,6 +663,23 @@ that say something else now (`now_names`). A layer taken out and put back later 
 never the element's own tag: Tag All and Tag as You Draw don't count it. A wall's sweeps and a roof's fascias are tagged the same way, `Tag.part` being the sweep's or
 the fascia's own GUID, and the leader ends on the piece shown there (`tag_parts::trim_at`, `trim_end`). The Material Tag tool lights the layer under the cursor.
 
+Keynote tags (`classification/keynotes/tags.rs`, `tests/keynotes.rs`): a number on the drawing that the office's [keynotes](classification.md#keynotes) explain.
+`tag {keynote: true}` with `at` or `layer` is of a layer or a trim, as a material tag is, and says its material's keynote; with neither it is
+of the element, and says its type's, else its material's (`Model::tagged_keynote`). Tag types for them are of the kind `keynote`, whose fields
+are `Keynote Number` and `Keynote Title` whatever the project's parameters are renamed to; the starters are Keynote (the number in a hexagon)
+and Keynote with Text. Like a material's it is never the element's own tag (`Model::tags_note`). A tag type's `width` breaks its long lines
+(`TagType::wrapped`) and its `align` says how they stand; any kind may have them.
+A keynote of a place (`tag {note, at}`, `tags::Note`) names no element but a number of the list itself: `Tag::note` holds that, its words and its
+point, and its `host` and its `view` are the view it is in, a level for its own plan. Moved alone its words go, with something else its
+place does, and a copy has its own. `keynote {id, key}` changes a tag's number where it is kept (`Model::keynote_keeper`: the material, the
+type, or the note itself), so in every tag of that; `here: true` makes that one tag a note on the place it points at. An element's number goes
+to its type, though it reads its material's until then. The next number given makes the parameters where there are none (`tags::ready`);
+another parameter of that name is in the way, which the list, the commands and the Options Bar say (`tags::in_the_way`). The window's (`keynote_tool.rs`): the Keynote tool numbers the
+layer under the pointer, the whole element after Tab, or, with a number picked in the Options Bar's Note, the place clicked. What has no number
+is asked for one, and a double click on a tag asks for another; both say whose it is and how many tags say it. Without a list the tool opens
+the Classification Manager on the keynotes, where they are loaded or written (`keynote_list.rs`), in the grid Key Tables has
+(`cells.rs`), sorted by number under what each is grouped under.
+
 A tag's `orientation` is Revit's (issue 873): `horizontal`, the default and what a file without one holds; `vertical`, a quarter turn
 counter-clockwise; or `model`, along what it names (`Model::tag_direction`: a door's or window's wall at the opening, a curved one's tangent, a
 wall's or a run's line, a column's or component's angle), turning as that turns. Horizontal and Vertical are the view's, so a plan turned to true

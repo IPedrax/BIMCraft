@@ -4795,7 +4795,9 @@ fn cut_traces(d: &mut Drawing, names: &[[f32; 4]]) {
 /// tool shows before the click. None where the view doesn't see what it names.
 pub fn section_tag_sketch(m: &Model, id: Id, view: View, t: &Tag) -> Option<Drawing> {
     m.section_geometry(id)?;
-    m.elements.id(t.host).filter(|h| m.tag_seen_in(id, *h))?;
+    if t.note.is_none() {
+        m.elements.id(t.host).filter(|h| m.tag_seen_in(id, *h))?;
+    }
     let anchor = m.tag_anchor(t)?;
     let mut d = Drawing::new(view);
     d.owner = Some(m.next_id);
@@ -4863,7 +4865,10 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
                 detail_mark(&mut d, dv);
             }
             // A tag of what the view sees, pointing at it in the view's drawing plane.
-            Element::Tag(t) if t.view.is_some_and(|v| m.same(v, id)) && m.elements.id(t.host).is_some_and(|h| m.tag_seen_in(id, h)) => {
+            Element::Tag(t)
+                if t.view.is_some_and(|v| m.same(v, id))
+                    && (t.note.is_some() || m.elements.id(t.host).is_some_and(|h| m.tag_seen_in(id, h))) =>
+            {
                 if let Some(anchor) = m.tag_anchor(t) {
                     let rooms = rooms.get_or_insert_with(|| crate::rooms::Rooms::new(m));
                     tag_at(&mut d, m, t, rooms, (anchor, tag_turn(m, t, 0.0)), false);
@@ -6829,7 +6834,7 @@ pub(crate) fn plan_raw(
             Element::Dimension(dm) if m.annotation_in(e, key, up) && inside(dm.at) => dimension(&mut d, m, dm),
             Element::Tag(t)
                 if m.annotation_in(e, key, up)
-                    && m.elements.id(t.host).is_some_and(shown)
+                    && (t.note.is_some() || m.elements.id(t.host).is_some_and(shown))
                     && m.tag_head(t).is_some_and(|(_, head)| inside(head)) =>
             {
                 tag(&mut d, m, t, &rooms, false)
@@ -10498,12 +10503,17 @@ pub(crate) fn align_lines(layout: &mut crate::text::Layout, align: crate::family
 }
 
 fn wrap_text(t: &crate::text::TextType, text: &str, width: f64) -> String {
+    wrap_by(text, width, |line| crate::text::layout(t, line, &[]).width)
+}
+
+/// `text` in lines no longer than `width` as `long` measures one, parted between words; a word longer than that has a line of its own.
+pub(crate) fn wrap_by(text: &str, width: f64, long: impl Fn(&str) -> f64) -> String {
     let mut out = String::new();
     for paragraph in text.split('\n') {
         let mut line = String::new();
         for word in paragraph.split_whitespace() {
             let candidate = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
-            if !line.is_empty() && crate::text::layout(t, &candidate, &[]).width > width {
+            if !line.is_empty() && long(&candidate) > width {
                 out.push_str(&line);
                 out.push('\n');
                 line = word.to_string();
@@ -10956,6 +10966,12 @@ fn typed_tag(
         d.stroke(ring, Pen::PROJECTION, ink, None, true);
     }
     let angle = -(turn.to_radians() as f32);
+    // Where a line `w` wide starts in lines as wide as `all`, from their middle.
+    let left = |w: f32, all: f32| match ty.align {
+        crate::family::Align::Left => -all / 2.0,
+        crate::family::Align::Center => -w / 2.0,
+        crate::family::Align::Right => all / 2.0 - w,
+    };
     match &laid {
         Lettering::One(l) => {
             let top_left = at((-(l.width as f32) * K / 2.0, -(l.height as f32) * K / 2.0));
@@ -10964,14 +10980,15 @@ fn typed_tag(
         Lettering::Lines(stack) => {
             for line in &stack.lines {
                 let top = (line.top - stack.height / 2.0) as f32 * K;
+                let x0 = left(line.width as f32 * K, stack.width as f32 * K);
                 match &line.typed {
                     Some((l, [r, g, b])) => {
-                        let top_left = at((-(line.width as f32) * K / 2.0, top));
+                        let top_left = at((x0, top));
                         lettering(d, l, NoteFrame { at: top_left, k: K, angle }, Rgb(*r, *g, *b));
                     }
                     None => {
                         let size = crate::tag_types::SIZE as f32;
-                        d.text_turned(&line.text, at((0.0, top + size / 2.0)), size, angle, ink);
+                        d.text_turned(&line.text, at((x0 + line.width as f32 * K / 2.0, top + size / 2.0)), size, angle, ink);
                     }
                 }
             }
@@ -10980,8 +10997,10 @@ fn typed_tag(
             let rows: Vec<&str> = words.text.split('\n').collect();
             let (size, pitch) = (crate::tag_types::SIZE as f32, crate::tag_types::PITCH as f32);
             let first = -pitch * (rows.len().saturating_sub(1)) as f32 / 2.0;
+            let all = rows.iter().map(|r| font::width(r, size)).fold(0.0, f32::max);
             for (i, row) in rows.iter().enumerate() {
-                d.text_turned(row, at((0.0, first + pitch * i as f32)), size, angle, ink);
+                let w = font::width(row, size);
+                d.text_turned(row, at((left(w, all) + w / 2.0, first + pitch * i as f32)), size, angle, ink);
             }
         }
     }

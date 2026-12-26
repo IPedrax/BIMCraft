@@ -566,7 +566,9 @@ impl<'a> Scene<'a> {
                 }
                 // The rest is a plan's: a section has none of it.
                 _ if !plan => {}
-                Element::Tag(t) if in_either(m, e, view) && m.elements.id(t.host).is_some_and(|id| look.shows(id)) => {
+                Element::Tag(t)
+                    if in_either(m, e, view) && (t.note.is_some() || m.elements.id(t.host).is_some_and(|id| look.shows(id))) =>
+                {
                     if let Some((host, head)) = m.tag_head(t) {
                         s.points.push((head, Kind::Anchor, of));
                         // Typed, its leader comes as its type says too; what it says is kept.

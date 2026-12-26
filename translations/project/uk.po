@@ -718,6 +718,10 @@ msgstr "Ключ"
 msgid "Key Value"
 msgstr "Значення ключа"
 
+#: crates/core/src/tag_types.rs:1138
+msgid "Keynote"
+msgstr "Ключова примітка"
+
 #: crates/core/src/classification/keynotes.rs:134
 msgid "Keynote Group"
 msgstr "Група ключових приміток"
@@ -725,6 +729,10 @@ msgstr "Група ключових приміток"
 #: crates/core/src/classification/keynotes.rs:133
 msgid "Keynote Text"
 msgstr "Текст ключової примітки"
+
+#: crates/core/src/tag_types.rs:1141
+msgid "Keynote with Text"
+msgstr "Ключова примітка з текстом"
 
 #: crates/core/src/fixtures.rs:143
 msgid "Kitchen Sink"
@@ -1753,3 +1761,7 @@ msgstr "Так"
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
 msgstr "просторовий"
+
+#: crates/core/src/keynotes.rs:98
+#~ msgid "The number of the note in the project's keynotes that says what this is"
+#~ msgstr "Номер примітки у списку ключових приміток проєкту, яка пояснює, що це"

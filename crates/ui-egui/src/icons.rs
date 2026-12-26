@@ -91,6 +91,7 @@ icon_names! {
     Dimension,
     Tag,
     MaterialTag,
+    Keynote,
     TagAll,
     ArrangeTags,
     CheckTags,
@@ -891,6 +892,17 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             if !compact {
                 g.line(&[(3.0, 18.5), (21.0, 18.5)]);
                 g.line(&[(12.0, 6.5), (18.0, 6.5)]);
+            }
+        }
+        Icon::Keynote => {
+            // A number in a hexagon, its line to a dot, and the note beside.
+            g.closed(&[(5.0, 3.0), (12.0, 3.0), (15.0, 8.0), (12.0, 13.0), (5.0, 13.0), (2.0, 8.0)]);
+            g.line(&[(7.0, 6.5), (9.0, 5.5), (9.0, 10.5)]);
+            g.line(&[(8.5, 13.0), (8.5, 21.0)]);
+            g.line(&[(7.0, 21.0), (10.0, 21.0)]);
+            if !compact {
+                g.line(&[(17.0, 6.0), (22.0, 6.0)]);
+                g.line(&[(17.0, 10.0), (22.0, 10.0)]);
             }
         }
         Icon::TagAll => {
@@ -2747,6 +2759,7 @@ mod tests {
             Icon::Equipment,
             Icon::Rack,
             Icon::MaterialTag,
+            Icon::Keynote,
             Icon::TagAll,
             Icon::ArrangeTags,
             Icon::CheckTags,
