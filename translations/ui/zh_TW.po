@@ -15564,6 +15564,10 @@ msgstr "體量樓層"
 msgid "Mass Floors (MF): a floor at each level the selected masses cross"
 msgstr "體量樓層 (MF)：在所選體量穿過的每個標高處創建一個樓層"
 
+#: crates/ui-egui/src/materials.rs:888
+msgid "Mass per m² (kg/m²)"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:2289
 msgid "Massing"
 msgstr "體量建模"
@@ -15623,6 +15627,14 @@ msgstr "已符合屬性：將類型“{}”應用於 {} 個元素"
 #: crates/ui-rune/src/ui/types.rs:174
 msgid "Material"
 msgstr "材質"
+
+#: crates/core/src/schedule.rs:911
+msgid "Material Density"
+msgstr ""
+
+#: crates/core/src/schedule.rs:912
+msgid "Material Grade"
+msgstr ""
 
 #: crates/core/src/commands.rs:1784
 msgid "Material Takeoff"
@@ -19321,6 +19333,10 @@ msgstr "階段化"
 #: crates/ui-egui/src/lib.rs:7652
 msgid "Phasing (PH): the project's phases in order, the phase filters that show them, and how a filter draws each"
 msgstr "階段化 (PH)：項目的各個階段（按順序）、顯示它們的階段過濾器，以及過濾器如何繪製各階段"
+
+#: crates/ui-egui/src/materials.rs:884
+msgid "Physical"
+msgstr ""
 
 #: crates/ui-egui/src/fillpatterns.rs:984
 msgid "Pick Again"

@@ -675,6 +675,14 @@ msgstr "Khối lượng (kg)"
 msgid "Material"
 msgstr "Vật liệu"
 
+#: crates/core/src/schedule.rs:911
+msgid "Material Density"
+msgstr ""
+
+#: crates/core/src/schedule.rs:912
+msgid "Material Grade"
+msgstr ""
+
 #: crates/core/src/takeoff.rs:89
 msgid "Material Takeoff"
 msgstr "Bóc tách khối lượng vật liệu"

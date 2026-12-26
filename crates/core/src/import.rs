@@ -2328,6 +2328,51 @@ fn material_colours(r: &Reader, ids: &[u64]) -> HashMap<String, ([u8; 3], u8)> {
     out
 }
 
+#[derive(Default)]
+struct MaterialProps {
+    density: Option<f64>,
+    mass_per_m2: Option<f64>,
+    grade: Option<String>,
+}
+
+/// Physical properties carried on materials via IFCMATERIALPROPERTIES: density (kg/m³),
+/// mass per area (kg/m²), and structural grade or strength class.
+fn material_properties(r: &Reader, ids: &[u64]) -> HashMap<String, MaterialProps> {
+    let mut out: HashMap<String, MaterialProps> = HashMap::new();
+    for e in ids.iter().filter_map(|id| r.get(*id)).filter(|e| e.name == "IFCMATERIALPROPERTIES") {
+        let Some(name) = r.at(e.args.get(3)).and_then(|m| text(m.args.first())).map(clip) else { continue };
+        let entry = out.entry(name).or_default();
+        for pid in refs(e.args.get(2)) {
+            let Some(p) = r.get(pid).filter(|p| p.name == "IFCPROPERTYSINGLEVALUE") else { continue };
+            let Some(prop_name) = text(p.args.first()) else { continue };
+            let number = |v: Option<&V>| match v {
+                Some(V::Typed(_, inner)) => real(Some(inner)),
+                other => real(other),
+            };
+            match prop_name {
+                "MassDensity" => {
+                    if let Some(v) = number(p.args.get(2)).filter(|v| v.is_finite() && (0.0..=crate::takeoff::MAX_DENSITY).contains(v)) {
+                        entry.density = Some(v);
+                    }
+                }
+                "MassPerArea" => {
+                    if let Some(v) = number(p.args.get(2)).filter(|v| v.is_finite() && (0.0..=crate::takeoff::MAX_MASS_PER_M2).contains(v))
+                    {
+                        entry.mass_per_m2 = Some(v);
+                    }
+                }
+                "Grade" | "StrengthClass" => {
+                    if let Some(v) = text(p.args.get(2)).map(str::trim).filter(|s| !s.is_empty()) {
+                        entry.grade = Some(clip(v));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
 /// The colour `styles` shade with, and how see-through they make it, percent (a shading's or rendering's second argument, 1 for
 /// clear): in IFC2x3 through style assignments; a surface style's, its
 /// shading's or its rendering's.
@@ -5777,6 +5822,19 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         if let Some(x) = m.materials.get_mut(&name) {
             x.color = colour;
             x.transparency = clear;
+        }
+    }
+    for (name, props) in material_properties(&r, &named(&["IFCMATERIALPROPERTIES"])) {
+        if let Some(x) = m.materials.get_mut(&name) {
+            if let Some(d) = props.density {
+                x.density = d;
+            }
+            if let Some(ma) = props.mass_per_m2 {
+                x.mass_per_m2 = ma;
+            }
+            if let Some(g) = props.grade {
+                x.grade = Some(g);
+            }
         }
     }
     // Where it lies on a map, where the file says and the project can keep it.

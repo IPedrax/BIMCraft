@@ -675,6 +675,14 @@ msgstr "Masa (kg)"
 msgid "Material"
 msgstr "Materiał"
 
+#: crates/core/src/schedule.rs:911
+msgid "Material Density"
+msgstr ""
+
+#: crates/core/src/schedule.rs:912
+msgid "Material Grade"
+msgstr ""
+
 #: crates/core/src/takeoff.rs:89
 msgid "Material Takeoff"
 msgstr "Inwentaryzacja materiałów"
