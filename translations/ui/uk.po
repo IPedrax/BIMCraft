@@ -2991,7 +2991,7 @@ msgstr ""
 msgid "Area Lines"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:282
+#: crates/ui-egui/src/properties.rs:281
 msgid "Area Measured At"
 msgstr "Площа, виміряна в"
 
@@ -3858,7 +3858,7 @@ msgstr "База"
 msgid "Base Cabinet"
 msgstr "Нижня шафа"
 
-#: crates/ui-egui/src/properties.rs:274
+#: crates/ui-egui/src/properties.rs:273
 #: crates/ui-rune/src/props/table.rs:17
 msgid "Base Constraint"
 msgstr "Базове обмеження"
@@ -3875,7 +3875,7 @@ msgid "Base Level"
 msgstr "Базовий рівень"
 
 #: crates/core/src/schedule.rs:1001
-#: crates/ui-egui/src/properties.rs:275
+#: crates/ui-egui/src/properties.rs:274
 #: crates/ui-egui/src/properties.rs:729
 #: crates/ui-rune/src/props/table.rs:18
 #: crates/ui-rune/src/props/table.rs:339
@@ -3887,7 +3887,7 @@ msgstr "Базовий зсув"
 msgid "Base code"
 msgstr "Базовий код"
 
-#: crates/ui-egui/src/properties.rs:276
+#: crates/ui-egui/src/properties.rs:275
 #: crates/ui-rune/src/props/table.rs:19
 msgid "Base is Attached"
 msgstr "База прикріплена"
@@ -28247,7 +28247,7 @@ msgstr "Розрахунок площі приміщення: де вимірю�
 msgid "Room Areas"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:281
+#: crates/ui-egui/src/properties.rs:280
 #: crates/ui-egui/src/properties.rs:673
 #: crates/ui-rune/src/props/table.rs:24
 #: crates/ui-rune/src/props/table.rs:283
@@ -36019,7 +36019,7 @@ msgstr "Топ"
 msgid "Top (sky)"
 msgstr "Топ (с)"
 
-#: crates/ui-egui/src/properties.rs:277
+#: crates/ui-egui/src/properties.rs:276
 #: crates/ui-rune/src/props/table.rs:20
 msgid "Top Constraint"
 msgstr "Топ Концентрат"
@@ -36036,7 +36036,7 @@ msgid "Top Margin"
 msgstr ""
 
 #: crates/core/src/schedule.rs:1003
-#: crates/ui-egui/src/properties.rs:278
+#: crates/ui-egui/src/properties.rs:277
 #: crates/ui-egui/src/properties.rs:730
 #: crates/ui-rune/src/props/table.rs:21
 #: crates/ui-rune/src/props/table.rs:340
@@ -36078,7 +36078,7 @@ msgstr "Топ бари"
 msgid "Top ends turned down"
 msgstr "Верхні кінці звернулися"
 
-#: crates/ui-egui/src/properties.rs:280
+#: crates/ui-egui/src/properties.rs:279
 #: crates/ui-rune/src/props/table.rs:23
 msgid "Top is Attached"
 msgstr "Топ кріпиться"
@@ -36872,7 +36872,7 @@ msgstr "Без класифікації"
 msgid "Unconnected"
 msgstr "Зʼєднання"
 
-#: crates/ui-egui/src/properties.rs:279
+#: crates/ui-egui/src/properties.rs:278
 #: crates/ui-rune/src/props/table.rs:22
 msgid "Unconnected Height"
 msgstr "Незʼєднання висоти"

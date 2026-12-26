@@ -2991,7 +2991,7 @@ msgstr ""
 msgid "Area Lines"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:282
+#: crates/ui-egui/src/properties.rs:281
 msgid "Area Measured At"
 msgstr ""
 
@@ -3858,7 +3858,7 @@ msgstr "Base"
 msgid "Base Cabinet"
 msgstr "Mueble bajo"
 
-#: crates/ui-egui/src/properties.rs:274
+#: crates/ui-egui/src/properties.rs:273
 #: crates/ui-rune/src/props/table.rs:17
 msgid "Base Constraint"
 msgstr "Restricción de base"
@@ -3875,7 +3875,7 @@ msgid "Base Level"
 msgstr "Nivel de base"
 
 #: crates/core/src/schedule.rs:1001
-#: crates/ui-egui/src/properties.rs:275
+#: crates/ui-egui/src/properties.rs:274
 #: crates/ui-egui/src/properties.rs:729
 #: crates/ui-rune/src/props/table.rs:18
 #: crates/ui-rune/src/props/table.rs:339
@@ -3887,7 +3887,7 @@ msgstr "Desfase de base"
 msgid "Base code"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:276
+#: crates/ui-egui/src/properties.rs:275
 #: crates/ui-rune/src/props/table.rs:19
 msgid "Base is Attached"
 msgstr "Base unida"
@@ -28247,7 +28247,7 @@ msgstr "Cálculo de área de la habitación: dónde se miden las áreas de las h
 msgid "Room Areas"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:281
+#: crates/ui-egui/src/properties.rs:280
 #: crates/ui-egui/src/properties.rs:673
 #: crates/ui-rune/src/props/table.rs:24
 #: crates/ui-rune/src/props/table.rs:283
@@ -36019,7 +36019,7 @@ msgstr "Superior"
 msgid "Top (sky)"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:277
+#: crates/ui-egui/src/properties.rs:276
 #: crates/ui-rune/src/props/table.rs:20
 msgid "Top Constraint"
 msgstr "Restricción superior"
@@ -36036,7 +36036,7 @@ msgid "Top Margin"
 msgstr ""
 
 #: crates/core/src/schedule.rs:1003
-#: crates/ui-egui/src/properties.rs:278
+#: crates/ui-egui/src/properties.rs:277
 #: crates/ui-egui/src/properties.rs:730
 #: crates/ui-rune/src/props/table.rs:21
 #: crates/ui-rune/src/props/table.rs:340
@@ -36078,7 +36078,7 @@ msgstr "Barras superiores"
 msgid "Top ends turned down"
 msgstr "Extremos superiores doblados hacia abajo"
 
-#: crates/ui-egui/src/properties.rs:280
+#: crates/ui-egui/src/properties.rs:279
 #: crates/ui-rune/src/props/table.rs:23
 msgid "Top is Attached"
 msgstr "Parte superior unida"
@@ -36872,7 +36872,7 @@ msgstr ""
 msgid "Unconnected"
 msgstr "No conectada"
 
-#: crates/ui-egui/src/properties.rs:279
+#: crates/ui-egui/src/properties.rs:278
 #: crates/ui-rune/src/props/table.rs:22
 msgid "Unconnected Height"
 msgstr "Altura no conectada"

@@ -2991,7 +2991,7 @@ msgstr ""
 msgid "Area Lines"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:282
+#: crates/ui-egui/src/properties.rs:281
 msgid "Area Measured At"
 msgstr ""
 
@@ -3858,7 +3858,7 @@ msgstr "Chân"
 msgid "Base Cabinet"
 msgstr "Tủ bếp dưới"
 
-#: crates/ui-egui/src/properties.rs:274
+#: crates/ui-egui/src/properties.rs:273
 #: crates/ui-rune/src/props/table.rs:17
 msgid "Base Constraint"
 msgstr "Ràng buộc chân"
@@ -3875,7 +3875,7 @@ msgid "Base Level"
 msgstr "Tầng chân"
 
 #: crates/core/src/schedule.rs:1001
-#: crates/ui-egui/src/properties.rs:275
+#: crates/ui-egui/src/properties.rs:274
 #: crates/ui-egui/src/properties.rs:729
 #: crates/ui-rune/src/props/table.rs:18
 #: crates/ui-rune/src/props/table.rs:339
@@ -3887,7 +3887,7 @@ msgstr "Độ lệch chân"
 msgid "Base code"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:276
+#: crates/ui-egui/src/properties.rs:275
 #: crates/ui-rune/src/props/table.rs:19
 msgid "Base is Attached"
 msgstr "Chân được gắn"
@@ -28247,7 +28247,7 @@ msgstr "Cách tính diện tích phòng: nơi đo diện tích phòng; hiện l�
 msgid "Room Areas"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:281
+#: crates/ui-egui/src/properties.rs:280
 #: crates/ui-egui/src/properties.rs:673
 #: crates/ui-rune/src/props/table.rs:24
 #: crates/ui-rune/src/props/table.rs:283
@@ -36019,7 +36019,7 @@ msgstr "Đỉnh"
 msgid "Top (sky)"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:277
+#: crates/ui-egui/src/properties.rs:276
 #: crates/ui-rune/src/props/table.rs:20
 msgid "Top Constraint"
 msgstr "Ràng buộc đỉnh"
@@ -36036,7 +36036,7 @@ msgid "Top Margin"
 msgstr ""
 
 #: crates/core/src/schedule.rs:1003
-#: crates/ui-egui/src/properties.rs:278
+#: crates/ui-egui/src/properties.rs:277
 #: crates/ui-egui/src/properties.rs:730
 #: crates/ui-rune/src/props/table.rs:21
 #: crates/ui-rune/src/props/table.rs:340
@@ -36078,7 +36078,7 @@ msgstr "Thép lớp trên"
 msgid "Top ends turned down"
 msgstr "Đầu trên uốn xuống"
 
-#: crates/ui-egui/src/properties.rs:280
+#: crates/ui-egui/src/properties.rs:279
 #: crates/ui-rune/src/props/table.rs:23
 msgid "Top is Attached"
 msgstr "Đỉnh được gắn"
@@ -36872,7 +36872,7 @@ msgstr ""
 msgid "Unconnected"
 msgstr "Không liên kết"
 
-#: crates/ui-egui/src/properties.rs:279
+#: crates/ui-egui/src/properties.rs:278
 #: crates/ui-rune/src/props/table.rs:22
 msgid "Unconnected Height"
 msgstr "Chiều cao không liên kết"
