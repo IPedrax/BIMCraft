@@ -75,9 +75,10 @@ pub const CEILING_CUT: f64 = 2300.0;
 pub const CEILING_HEIGHT: f64 = 2600.0;
 /// The steepest slope a floor or a roof may have, degrees.
 pub const MAX_SLOPE: f64 = 75.0;
-/// The version of the project file this build writes, and the newest it reads. 23: shafts carry phase parameters, a legacy
+/// The version of the project file this build writes, and the newest it reads. 25: shafts carry phase parameters, a legacy
 /// floor-patch compatibility field (`shaft_exclusions`), and a floor may carry phase-versioned composition snapshots
-/// (`compositions`: layers, top offset and framing per phase); a file of 22 has none of these and needs no migration. 22: a
+/// (`compositions`: layers, top offset and framing per phase); a file of 22 has none of these and needs no migration. 23 and 24 are
+/// another change's, which this build doesn't hold: a file of either is read as one of 25, what it doesn't know left out and listed. 22: a
 /// viewport may be turned on its sheet (`angle`, degrees counter-clockwise about its `at`); a build that reads up to 20 would leave `angle` out as a
 /// field it doesn't know and draw the view straight, not say "saved by a newer BIMCraft". Nothing in a file of 21
 /// changes, its viewports all being at 0°. 19: a schedule may be of sheets, the
@@ -350,7 +351,7 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// uncut and without its plants, and lose them on save; a file of 21 holds none of them and needs no step.
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
-pub const FORMAT: u32 = 23;
+pub const FORMAT: u32 = 25;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
