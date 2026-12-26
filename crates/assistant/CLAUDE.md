@@ -6,6 +6,8 @@ the project open in the window through the commands, and the second code that re
 (`assistant.rs` there); the core, the CLI and the MCP server do not depend on this crate, and a test in `crates/update` reads every
 manifest for that and for `ureq`. How it works for the user, and what it sends where: [the assistant](../../docs/areas/assistant.md).
 
+Modules: `anthropic.rs`, `openai.rs`, `gemini.rs`, `openrouter.rs` the provider clients (pure: a conversation to a request, a reply to a `Reply`); `net.rs` HTTPS to the four API hosts; `seal.rs` the saved key, scrambled under a secret built in; `tools.rs` the model's tools, run through `bridge::run`; `chat.rs` the turn loop on a `Session`; `testing.rs` a fake network. The Classification Manager asks through `complete` too.
+
 What comes from the network is hostile, and what goes out is the user's:
 
 - A reply is read up to `MAX_REPLY` and parsed leniently; one that is not what the provider documents is an `Err` for the chat to show,

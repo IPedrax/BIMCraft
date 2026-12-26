@@ -124,7 +124,7 @@ One line per module: what it owns. Read its file and the named write-ups in `doc
 - The spatial core ([plan](docs/spatial-core-plan.md); each module in [crates/core/CLAUDE.md](crates/core/CLAUDE.md)): `derived.rs`, `rooms.rs`, `shared.rs`, `bounds.rs`, `family/bounds.rs`, `ids/revisions.rs`, `view3d/update.rs`, `view3d/fragments.rs`, `oracle_tests.rs`, `crosscheck.rs`.
 - `symbol_set.rs`: symbol sets, plan symbols `symbol_set` loads on demand (IEC 60617's, `data/iec-60617-symbols.json`; [families](docs/areas/families.md)).
 - `materials.rs`, `ral.rs`, `standard_colors.rs`: [materials](docs/areas/materials.md).
-- The sizing and checking commands, each by its standard ([structure and MEP](docs/areas/structure-and-mep.md)): `hydrant.rs` (`hydrant_size`), `loads.rs` (`load_points`), `dr.rs` (`dr_check`), `bath.rs` (`bath_volumes`), `demand.rs` (`demand`; `entrance.rs`, other utilities' categories as data), `building_demand.rs` (`building_demand`), `dps.rs` (`dps_check`), `conduit.rs` (`conduit_fill`), `nbr5410.rs` (`circuit`), `storm.rs` (`storm_size`), `drainage.rs` (`drain_size`, `vent_size`); their rules are the project's building codes' (`data/codes/`).
+- The sizing and checking commands, each by its standard, a module each, listed in [structure and MEP](docs/areas/structure-and-mep.md#sizing-and-checking-modules); their rules are the project's building codes' (`data/codes/`).
 - `water.rs`, `reservoir.rs`: `water_size`, cold water by NBR 5626, and `reservoir_size`, its reservation. `plumbing.rs`: the fixtures library, a section of the plumbing code, which they and `drain_size` read.
 - `network.rs`: the `network` command, the pipe network worked out from pipes' ends and pipe connectors, never stored (nodes, edges, open ends, warnings).
 - `panel_schedule.rs`, `sheet/panel.rs`: panel schedules, drawn on sheets.
@@ -148,13 +148,13 @@ PyAddins, the user's scripts: [notes](crates/pyaddins/CLAUDE.md), [area](docs/ar
 
 `crates/update` (the updater; notes and its module map: [crates/update/CLAUDE.md](crates/update/CLAUDE.md); area: [updates](docs/areas/updates.md)).
 
-`crates/assistant` (`bimcraft-assistant`, the AI chat, which the core never depends on; notes: [crates/assistant/CLAUDE.md](crates/assistant/CLAUDE.md); area: [the assistant](docs/areas/assistant.md)): `anthropic.rs`, `openai.rs`, `gemini.rs`, `openrouter.rs` the provider clients (pure: a conversation to a request, a reply to a `Reply`); `net.rs` HTTPS to the four API hosts; `seal.rs` the saved key, scrambled under a secret built in; `tools.rs` the model's tools, run through `bridge::run`; `chat.rs` the turn loop on a `Session`; `testing.rs` a fake network. The Classification Manager asks through `complete` too.
+`crates/assistant` (`bimcraft-assistant`, the AI chat, which the core never depends on; notes: [crates/assistant/CLAUDE.md](crates/assistant/CLAUDE.md); area: [the assistant](docs/areas/assistant.md)); its module map is in its notes.
 
 `crates/cowork` (`bimcraft-cowork`, Co-Work's transport, which the core never depends on; notes: [crates/cowork/CLAUDE.md](crates/cowork/CLAUDE.md); area: [Co-Work](docs/areas/cowork.md)); its module map is in its notes.
 
 `crates/dwg` (`bimcraft-dwg`, the DWG bridge, which the core never depends on; notes: [crates/dwg/CLAUDE.md](crates/dwg/CLAUDE.md); area: [CAD import](docs/areas/cad-import.md)): a DWG as the DXF the core reads, through acadrust (MPL-2.0, unmodified), in a child process of the app.
 
-`crates/rvt` (the Revit file reader, Apache-2.0 only; notes: [crates/rvt/CLAUDE.md](crates/rvt/CLAUDE.md); area: [Revit files](docs/areas/revit-import.md)): one module for each part of a file (`container`, `gzip`, `records`, `schema`, `inventory`, `graphics`, `shapes`: a family's shape) and for each element kind it imports (`walls`, `floors`, `roofs`, `columns`, `openings`, `rooms`, `pipes`, `ducts`, `framing`, `generic`), joined by `import.rs`.
+`crates/rvt` (the Revit file reader, Apache-2.0 only; notes: [crates/rvt/CLAUDE.md](crates/rvt/CLAUDE.md); area: [Revit files](docs/areas/revit-import.md)); its modules are in its notes.
 
 `crates/ui-rune` (Rune, not shipped yet): [notes](crates/ui-rune/CLAUDE.md), [area](docs/areas/rune-ui.md), [tools](docs/areas/rune-ui-tools.md), [dialogs](docs/areas/rune-ui-dialogs.md), [properties](docs/areas/rune-ui-properties.md), [views](docs/areas/rune-ui-views.md), [families](docs/areas/rune-family-editor.md).
 
