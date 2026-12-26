@@ -163,6 +163,30 @@ mod tests {
     }
 
     #[test]
+    fn how_a_slope_s_pattern_lies_goes_with_the_roof_that_says_it() {
+        let mut s = Session::new();
+        let ids = roofs(&mut s);
+        hold(&s, &ids);
+        let lie = |s: &Session| format!("{:?}", s.model.roof_slopes_kept(ids[0] as crate::model::Id));
+        let mut was = vec![lie(&s)];
+        for (command, p) in [
+            ("move_pattern", json!({"id": ids[0], "edge": 0, "by": [130, 40]})),
+            ("rotate_pattern", json!({"id": ids[0], "edge": 0, "about": [8000, 1000], "angle": 30})),
+            ("modify", json!({"id": ids[0], "surface_patterns": [{"edge": 1, "start": [50, 20], "angle": 10}]})),
+        ] {
+            s.execute(command, &p).unwrap_or_else(|e| panic!("{command} {p}: {e}"));
+            hold(&s, &ids);
+            assert_ne!(was.last(), Some(&lie(&s)), "{command} {p} changed nothing");
+            was.push(lie(&s));
+        }
+        while was.pop().is_some() && !was.is_empty() {
+            s.execute("undo", &json!({})).unwrap();
+            hold(&s, &ids);
+            assert_eq!(was.last(), Some(&lie(&s)), "undone");
+        }
+    }
+
+    #[test]
     fn a_plan_drawn_after_an_edit_of_something_else_works_no_roof_out_again() {
         let mut s = Session::new();
         let [_, _, far] = roofs(&mut s);
