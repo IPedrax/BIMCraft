@@ -113,6 +113,31 @@ mod tests {
     }
 
     #[test]
+    fn a_continuation_takes_the_blocks_its_sheet_has_room_for_and_the_rest_goes_on() {
+        let (mut s, schedule, sheet) = walls(90);
+        let mut last = id(&run(&mut s, "place", json!({"sheet": sheet, "view": schedule, "split": {"height": 60, "blocks": 1}})));
+        let mut sheets = 1;
+        loop {
+            let next = id(&run(&mut s, "sheet", json!({"name": format!("More {sheets}")})));
+            let on = run(&mut s, "place", json!({"sheet": next, "continues": last}));
+            assert!(on.get("warning").is_none(), "{on}");
+            assert_eq!(split::past_edge(&s.model, id(&on)), Some((0, 0)), "all of it on the paper");
+            (last, sheets) = (id(&on), sheets + 1);
+            assert_eq!(split::lost(&s.model, next).is_empty(), on["lines_left"] == 0, "what has no room is said");
+            if on["lines_left"] == 0 {
+                break;
+            }
+            assert!(sheets < 20);
+        }
+        assert!(sheets > 2, "too many for one sheet");
+        // Pushed past the edge, its rows are on no sheet.
+        run(&mut s, "move", json!({"ids": [last], "by": [5000, 0]}));
+        let on = viewport(&s, last).sheet;
+        let (_, lost) = split::lost(&s.model, on)[0];
+        assert_eq!(lost.lines, shown(&s, last).1.iter().sum::<usize>());
+    }
+
+    #[test]
     fn a_heading_never_ends_a_block() {
         let (mut s, schedule, sheet) = walls(6);
         run(&mut s, "schedule", json!({"name": "Walls", "sort": [{"field": "Mark", "header": true}]}));

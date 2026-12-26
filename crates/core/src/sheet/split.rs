@@ -254,10 +254,64 @@ pub fn left(m: &Model, id: impl crate::ids::Key) -> Option<Left> {
     Some(placed(m, vp, split_of(m, vp)?).left(next(m, m.guid(id))))
 }
 
-/// The viewports on `sheet` that leave rows, group headings or totals no viewport carries on, so they are on no sheet.
+/// How many of the rows viewport `id` shows, and of its lines, reach past its sheet's paper; none, where it splits nothing.
+pub fn past_edge(m: &Model, id: impl crate::ids::Key) -> Option<(usize, usize)> {
+    let Some(Element::Viewport(vp)) = m.elements.get(id) else { return None };
+    let paper = m.sheet_paper(vp.sheet)?;
+    let (wide, tall) = size(m, vp)?;
+    let (sin, cos) = crate::render::sin_cos_degrees(vp.angle);
+    let (sin, cos) = (f64::from(sin), f64::from(cos));
+    // Half a millimetre over is no row lost.
+    let slack = 0.5;
+    let on_paper = |x: f32, y: f32| {
+        let (dx, dy) = ((f64::from(x) - f64::from(wide) / 2.0) / DENSITY, (f64::from(tall) / 2.0 - f64::from(y)) / DENSITY);
+        let (px, py) = (vp.at.0 + dx * cos - dy * sin, vp.at.1 + dx * sin + dy * cos);
+        (-slack..=paper.0 + slack).contains(&px) && (-slack..=paper.1 + slack).contains(&py)
+    };
+    let (mut rows, mut lines) = (0, 0);
+    for (part, (x, y)) in placed(m, vp, split_of(m, vp)?).parts() {
+        let right = x + table_size(&part).0 as f32;
+        let mut top = y + part.title_row + part.head;
+        for (height, kind) in part.row_heights.iter().zip(&part.kinds) {
+            let bottom = top + height;
+            if ![(x, top), (right, top), (x, bottom), (right, bottom)].iter().all(|(x, y)| on_paper(*x, *y)) {
+                lines += 1;
+                rows += usize::from(matches!(kind, Reading::Cells(_)));
+            }
+            top = bottom;
+        }
+    }
+    Some((rows, lines))
+}
+
+/// The viewports on `sheet` with rows, group headings or totals on no sheet, and how many: what no viewport carries on, and what
+/// reaches past the paper.
 pub fn lost(m: &Model, sheet: impl crate::ids::Key) -> Vec<(Id, Left)> {
-    let of = |id: Id| left(m, id).filter(|l| l.lines > 0 && l.next.is_none()).map(|l| (id, l));
+    let of = |id: Id| {
+        let mut lost = left(m, id)?;
+        if lost.next.is_some() {
+            (lost.rows, lost.lines) = (0, 0);
+        }
+        let (rows, lines) = past_edge(m, id)?;
+        (lost.rows, lost.lines) = (lost.rows + rows, lost.lines + lines);
+        (lost.lines > 0).then_some((id, lost))
+    };
     m.on_sheet(sheet).into_iter().filter_map(of).collect()
+}
+
+/// `split` with the most blocks sheet `sheet` has room for, and where they go, for a viewport `on` that carries another on: as many
+/// as its rows take where they all fit. None, where not one block finds room.
+pub fn fitted(m: &Model, on: &Viewport) -> Option<(Split, crate::geom::P2)> {
+    let split = on.split?;
+    let holds = |blocks: Option<u32>| {
+        let split = Split { blocks, ..split };
+        let on = Viewport { split: Some(split), ..on.clone() };
+        let (at, holds) = super::clear_spot(m, on.sheet, super::viewport_size(m, &on)?, on.angle);
+        holds.then_some((split, at))
+    };
+    let all = Viewport { split: Some(Split { blocks: None, ..split }), ..on.clone() };
+    let most = u32::try_from(placed(m, &all, split_of(m, &all)?).blocks.len()).ok()?;
+    holds(None).or_else(|| (1..most).rev().find_map(|n| holds(Some(n))))
 }
 
 /// How many rows, group headings and totals each block of viewport `id` shows, and how many come before the first of them on the
@@ -346,8 +400,8 @@ pub(super) fn note_lost(d: &mut Drawing, m: &Model, sheet: impl crate::ids::Key)
         let Some(Element::Schedule(sc)) = m.elements.get(vp.view) else { continue };
         if d.notes.len() < 32 {
             d.notes.push(format!(
-                "`{}` is not all on sheets: {} rows and {} group headings and totals are on none; `place` them with `continues`: {id}, \
-                 or give viewport {id}'s `split` no number of `blocks`",
+                "`{}` is not all on sheets: {} rows and {} group headings and totals of viewport {id} are left \
+                 over or past the paper's edge; `place` what is left over with `continues`: {id}",
                 sc.name,
                 left.rows,
                 left.lines - left.rows

@@ -141,7 +141,7 @@ pub(super) fn headings(ui: &mut Ui, lay: &Lay, shown: &Shown, view: &mut View, a
             }
             if shown.open {
                 r.context_menu(|ui| {
-                    if ui.button(t(msg!("Heading Above…"))).clicked() {
+                    if ui.button(t(msg!("Rename…"))).clicked() {
                         view.above = Some((from, to, says.clone()));
                         ui.close();
                     }

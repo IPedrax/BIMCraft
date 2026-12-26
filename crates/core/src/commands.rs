@@ -2888,7 +2888,7 @@ pub static ALL: &[Command] = &[
          again: each up to `height` mm tall, title and headings with it, up to `blocks` of them, `gap` mm apart (5 by default); with \
          `blocks` alone they are as even as they come. The reply's `blocks` counts each one's lines (rows, group headings and totals). What a `height` and `blocks` leave over, `rows_left` counts, and `lines_left` with its group headings and totals; a viewport of \
          the same schedule placed with `continues`, the id of the one it carries on, shows it, on that sheet or another, in blocks as tall \
-         and as many as it takes unless told otherwise; its `view` may be left out. `modify` changes `split` (null undoes it). A schedule (Room Schedule, Door Schedule…) or the 3D view ({3D}, seen from \
+         and as many as it takes, or as the sheet has room for, unless told otherwise; its `view` may be left out. `modify` changes `split` (null undoes it). A schedule (Room Schedule, Door Schedule…) or the 3D view ({3D}, seen from \
          `azimuth` and `elevation` degrees) comes to be as it's first placed",
         place,
     ),
@@ -24395,8 +24395,8 @@ fn place(s: &mut Session, p: &Value) -> R {
     let scale = num(c, p, "scale")?;
     let angle = angle_param(c, p, "angle")?.map_or(0.0, crate::model::normalize_angle);
     let at = point_opt(c, p, "at")?;
-    // A viewport that carries another on shows its schedule, in blocks as tall unless told another, and as many as its rows take:
-    // told how many, it could leave some on no sheet.
+    // A viewport that carries another on shows its schedule, in blocks as tall unless told another, and as many as its rows take,
+    // or as its sheet has room for.
     let before = match p.get("continues").filter(|v| !v.is_null()) {
         None => None,
         Some(v) => {
@@ -24407,7 +24407,7 @@ fn place(s: &mut Session, p: &Value) -> R {
             }
         }
     };
-    let split: Option<sheet::split::Split> = match p.get("split") {
+    let mut split: Option<sheet::split::Split> = match p.get("split") {
         None => before.as_ref().and_then(|(_, vp)| vp.split).map(|s| sheet::split::Split { blocks: None, ..s }),
         Some(Value::Null) => None,
         Some(v) => Some(serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`split`: {e}")))?),
@@ -24464,6 +24464,13 @@ fn place(s: &mut Session, p: &Value) -> R {
     let own = scale.is_none();
     let scale = scale.unwrap_or_else(|| sheet::default_scale(&s.model, sheet, view, angle, &style));
     let mut past = None;
+    let mut at = at;
+    if at.is_none() && continues.is_some() && p.get("split").is_none() {
+        let on = Viewport { split, continues, ..Viewport::plain(s.model.guid(sheet), s.model.guid(view), scale, angle) };
+        if let Some((as_fits, there)) = sheet::split::fitted(&s.model, &on) {
+            (split, at) = (Some(as_fits), Some(there));
+        }
+    }
     let at = match at {
         Some(at) => at,
         None if split.is_some() || continues.is_some() => {
@@ -24519,6 +24526,10 @@ fn place(s: &mut Session, p: &Value) -> R {
         "id": id, "at": at, "scale": scale, "angle": angle,
         "title_visible": title_visible, "title_offset": title_offset, "title_margin": title_margin,
         "title_type": title_type_out, "title_text": title_text,
+    });
+    let warning = warning.or_else(|| {
+        let (rows, lines) = sheet::split::past_edge(&s.model, id).filter(|(_, lines)| *lines > 0)?;
+        Some(format!("{rows} rows and {} group headings and totals reach past the paper: give `at` or fewer `blocks`", lines - rows))
     });
     if let Some(w) = warning {
         out["warning"] = json!(w);
