@@ -21,7 +21,7 @@ use crate::engine::Session;
 use crate::family::{self, Category};
 use crate::ids::Guid;
 use crate::library::{Entry, Kind as LibKind};
-use crate::model::{Element, MAX_TEXT, Model, PARAMETER_CATEGORIES, ParameterKind, ProjectParameter, Scope};
+use crate::model::{Element, MAX_COORD, MAX_TEXT, Model, PARAMETER_CATEGORIES, ParameterKind, ProjectParameter, Scope};
 
 type R = Result<Value, String>;
 
