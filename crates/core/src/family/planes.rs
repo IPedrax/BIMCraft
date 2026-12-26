@@ -127,7 +127,7 @@ impl PlaneRef {
         }
     }
 
-    fn guid_mut(&mut self) -> &mut Guid {
+    pub(super) fn guid_mut(&mut self) -> &mut Guid {
         match self {
             PlaneRef::Plane(g) | PlaneRef::Line(g, _) => g,
         }
@@ -519,7 +519,8 @@ impl Family {
 
     /// Its forms, lines and adaptive points drawn on the plane or line `guid`: `form 2`, `line 1`, ``adaptive point `p3` ``.
     pub fn hosted_on(&self, guid: Guid) -> Vec<String> {
-        let forms = self.forms.iter().enumerate().filter(|(_, f)| f.host.guid() == guid).map(|(i, _)| format!("form {}", i + 1));
+        let forms =
+            self.forms.iter().enumerate().filter(|(_, f)| f.host.guid() == guid || f.names(guid)).map(|(i, _)| format!("form {}", i + 1));
         let lines = self.lines.iter().enumerate().filter(|(_, l)| l.host.guid() == guid).map(|(i, _)| format!("line {}", i + 1));
         let model = self.model_lines.iter().enumerate().filter(|(_, l)| l.host.guid() == guid);
         let lines = lines.chain(model.map(|(i, _)| format!("model line {}", i + 1)));
@@ -539,7 +540,7 @@ impl Family {
                 *g = *to;
             }
         };
-        self.forms.iter_mut().for_each(|f| follow(&mut f.host));
+        self.forms.iter_mut().for_each(|f| f.hosts_mut(&mut |h| follow(h)));
         self.lines.iter_mut().for_each(|l| follow(&mut l.host));
         self.model_lines.iter_mut().for_each(|l| follow(&mut l.host));
         self.nested_instances.iter_mut().for_each(|n| follow(&mut n.host));
@@ -561,11 +562,20 @@ impl Family {
                 *g = *found;
             }
         };
-        self.forms.iter_mut().for_each(|f| resolve(&mut f.host));
+        self.forms.iter_mut().for_each(|f| f.hosts_mut(&mut |h| resolve(h)));
         self.lines.iter_mut().for_each(|l| resolve(&mut l.host));
         self.model_lines.iter_mut().for_each(|l| resolve(&mut l.host));
         self.nested_instances.iter_mut().for_each(|n| resolve(&mut n.host));
         self.adaptive.iter_mut().for_each(|d| d.work_planes_mut(&mut |h| resolve(h)));
+        // A path's legs name forms, their lines and reference lines too.
+        if self.forms.iter().any(Form::routed) {
+            let forms = self.forms.iter().map(|f| (f.id, f.guid));
+            let drawn = self.sketch_lines().map(|l| (l.id, l.guid)).chain(self.forms.iter().flat_map(Form::legs).map(|l| (l.id, l.guid)));
+            let named: BTreeMap<Id, Guid> =
+                forms.chain(drawn).chain(lines).filter(|(id, g)| !crate::ids::unset(id) && !g.is_nil()).collect();
+            let to = |g: Guid| g.pending().and_then(|id| named.get(&id).copied()).unwrap_or(g);
+            self.forms.iter_mut().filter_map(|f| f.sweep.as_mut()).for_each(|s| s.rename_followed(&to));
+        }
         self.resolve_dimension_refs(&[]);
     }
 

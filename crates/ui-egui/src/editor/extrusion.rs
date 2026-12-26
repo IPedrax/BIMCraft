@@ -211,16 +211,22 @@ impl BimApp {
             if kind.swept() {
                 let lines = |n: usize| tf("Sketch, {} lines and arcs", &[&n.to_string()]);
                 let sweep = f.original.sweep.clone().unwrap_or_default();
-                let mut rows = vec![(msg!("Path"), f.original.sketch.len())];
-                if kind == FormKind::SweptBlend {
-                    rows.push((msg!("Profile 1"), sweep.profile.len()));
-                    rows.push((msg!("Profile 2"), sweep.end.len()));
-                } else {
-                    rows.push((msg!("Profile"), sweep.profile.len()));
+                let path = match sweep.path.len() {
+                    0 => lines(f.original.sketch.len()),
+                    n => tf("Edges picked: {}", &[&n.to_string()]),
+                };
+                let mut rows = vec![(msg!("Path"), path)];
+                // One taken from a profile family has a group of its own (`family_sweep_properties`).
+                let blends = kind == FormKind::SweptBlend;
+                if sweep.family.is_none() {
+                    rows.push((if blends { msg!("Profile 1") } else { msg!("Profile") }, lines(sweep.profile.len())));
                 }
-                for (label, n) in rows {
+                if blends && sweep.end_family.is_none() {
+                    rows.push((msg!("Profile 2"), lines(sweep.end.len())));
+                }
+                for (label, said) in rows {
                     ui.label(t(label));
-                    ui.label(RichText::new(lines(n)).color(pal().muted));
+                    ui.label(RichText::new(said).color(pal().muted));
                     ui.end_row();
                 }
             } else {
@@ -231,6 +237,9 @@ impl BimApp {
             ui.label(&host);
             ui.end_row();
         });
+        // A sweep's profile, taken from a profile family.
+        self.family_sweep_properties(ui, ed, i);
+        let Some(f) = ed.forms.get_mut(i) else { return };
         group(ui, msg!("Graphics"), |ui| {
             visible = visible_row(ui, &mut f.visible, t("Visible").to_string(), &values);
             // F8: Family Element Visibility Settings.

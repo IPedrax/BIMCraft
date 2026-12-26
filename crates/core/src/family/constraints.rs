@@ -821,10 +821,10 @@ struct Layout {
     profiles: Vec<Frame>,
 }
 
-/// The sketch of `form` read for `values` ([`Layout`]).
+/// The sketch of `form` of `family` read for `values` ([`Layout`]).
 fn layout<'a>(
+    family: &'a Family,
     form: &'a Form,
-    host: Option<&Frame>,
     values: &BTreeMap<String, Val>,
     read: &mut HashMap<&'a str, Result<Node, String>>,
     meter: &mut Meter,
@@ -834,10 +834,7 @@ fn layout<'a>(
         return Err(format!("its sketch has {count} lines, more than {}", 4 * sketch::MAX_SKETCH));
     }
     meter.spend(16 * count as u64 + 1)?;
-    let mut out = Layout::default();
-    if let Some(host) = host {
-        out.profiles = super::forms::profile_frames(form, host, &mut |e| number(e, values, read));
-    }
+    let mut out = Layout { profiles: family.profile_planes(form, values, read), ..Layout::default() };
     // A Blend's base and top (F6) are two groups: a vertex of one never joins one of the other.
     let mut grid: HashMap<(usize, i64, i64), Vec<usize>> = HashMap::new();
     let cell = |p: P2| ((p.0 / TOL).floor() as i64, (p.1 / TOL).floor() as i64);
@@ -1035,8 +1032,7 @@ impl<'f> Problem<'f> {
                 && !layouts.contains_key(&i)
             {
                 let form: &'f Form = &family.forms[i];
-                let host = family.frame(&form.host).ok();
-                layouts.insert(i, layout(form, host.as_ref(), values, read, meter).map_err(|e| format!("form {}: {e}", i + 1))?);
+                layouts.insert(i, layout(family, form, values, read, meter).map_err(|e| format!("form {}: {e}", i + 1))?);
             }
         }
         Ok(Problem { layouts, ..Problem::bare(family) })
@@ -2003,11 +1999,9 @@ impl Family {
                 && !problem.layouts.contains_key(&i)
                 && let Some(form) = self.forms.get(i)
             {
-                let host = self.frame(&form.host).ok();
-                problem.layouts.insert(
-                    i,
-                    layout(form, host.as_ref(), values, &mut read, meter).map_err(|e| Unsat::from(format!("form {}: {e}", i + 1)))?,
-                );
+                problem
+                    .layouts
+                    .insert(i, layout(self, form, values, &mut read, meter).map_err(|e| Unsat::from(format!("form {}: {e}", i + 1)))?);
             }
         }
         // What may move: what a constraint or a pin holds, in the dimensions' order.
@@ -3361,7 +3355,7 @@ pub fn sketch_faces(flexed: &Family, values: &BTreeMap<String, Val>, st: &views:
             continue;
         }
         let Ok(host) = flexed.frame(&form.host) else { continue };
-        let profiles = super::forms::profile_frames(form, &host, &mut |e| number(e, values, &mut read));
+        let profiles = flexed.profile_planes(form, values, &mut read);
         let host_flat = parallel(host.z, eye);
         // A side face seen edge on is an extrusion's alone: a blend's sides lean, a sweep's follow its path.
         let edge = dot(host.z, eye).abs() <= PARALLEL && form.kind() == super::forms::FormKind::Extrusion;
@@ -3444,7 +3438,7 @@ pub fn sketch_circles(flexed: &Family, values: &BTreeMap<String, Val>, st: &view
             continue;
         }
         let Ok(host) = flexed.frame(&form.host) else { continue };
-        let profiles = super::forms::profile_frames(form, &host, &mut |e| number(e, values, &mut read));
+        let profiles = flexed.profile_planes(form, values, &mut read);
         for (k, l) in form.plane_lines().enumerate().filter(|(_, l)| !l.guid.is_nil()) {
             // On its host, or a profile's line on its own plane: seen flat.
             let group = form.plane_group(k);

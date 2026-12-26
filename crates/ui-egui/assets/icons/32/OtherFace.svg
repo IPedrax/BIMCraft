@@ -1,0 +1,13 @@
+<svg width="32" height="32" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<title>OtherFace</title>
+<g fill="none" stroke="#353535" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 38 L46 22 L36 8 L4 24 Z" fill="#f4f4f2" stroke-width="1.0" />
+<path d="M12 38 L46 22 L46 40 L12 56 Z" fill="#dededc" stroke-width="1.0" />
+<path d="M24 32.35 L33 28.12 L33 37.12 L24 41.35 Z" fill="none" stroke-width="1.4" stroke-dasharray="2.4 2.4" />
+<path d="M24 32.35 L33 28.12 L28 21.12 L19.5 25.38 Z" fill="#c9d6e6" stroke-width="1.4" />
+<path d="M4 24 L36 8 L46 22 L46 40 L12 56 L12 38 Z" stroke-width="1.6" />
+<path d="M12 38 L46 22" stroke-width="1.6" />
+<path d="M38 14 C54 10 60 26 50 36" stroke-width="2.0" />
+<path d="M56.5 33.5 L50 36 L50.5 29" stroke-width="2.0" />
+</g>
+</svg>

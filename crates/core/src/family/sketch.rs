@@ -127,18 +127,12 @@ impl FormLine {
 
     /// Its numbers, each once.
     pub fn exprs(&self) -> Vec<&Expr> {
-        match &self.curve {
-            FormCurve::Line { start, end, turn } => start.iter().chain(end).chain(turn).collect(),
-            FormCurve::Circle { centre, radius } => centre.iter().chain([radius]).collect(),
-        }
+        self.curve.exprs()
     }
 
     /// Its numbers, each once, to change.
     pub fn exprs_mut(&mut self) -> Vec<&mut Expr> {
-        match &mut self.curve {
-            FormCurve::Line { start, end, turn } => start.iter_mut().chain(end.iter_mut()).chain(turn.iter_mut()).collect(),
-            FormCurve::Circle { centre, radius } => centre.iter_mut().chain([radius]).collect(),
-        }
+        self.curve.exprs_mut()
     }
 
     /// Its points (its ends, a circle's centre) mapped by `f`; a mirroring `f` (`flip`) turns an arc the other way.
@@ -157,10 +151,33 @@ impl FormLine {
     /// It as the project's sketches draw it, its numbers read by `num`: a line, an arc, or a circle. Refused where a number
     /// can't be read, or what it comes to is no line.
     pub fn curve<'a>(&'a self, num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>) -> Result<SketchLine, String> {
+        Ok(SketchLine { id: self.id, guid: self.guid, ..SketchLine::from(self.curve.drawn(num)?) })
+    }
+}
+
+impl FormCurve {
+    /// Its numbers, each once.
+    pub fn exprs(&self) -> Vec<&Expr> {
+        match self {
+            FormCurve::Line { start, end, turn } => start.iter().chain(end).chain(turn).collect(),
+            FormCurve::Circle { centre, radius } => centre.iter().chain([radius]).collect(),
+        }
+    }
+
+    /// Its numbers, each once, to change.
+    pub fn exprs_mut(&mut self) -> Vec<&mut Expr> {
+        match self {
+            FormCurve::Line { start, end, turn } => start.iter_mut().chain(end.iter_mut()).chain(turn.iter_mut()).collect(),
+            FormCurve::Circle { centre, radius } => centre.iter_mut().chain([radius]).collect(),
+        }
+    }
+
+    /// The line, arc or circle its numbers, read by `num`, make ([`FormLine::curve`]).
+    pub fn drawn<'a>(&'a self, num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>) -> Result<crate::curves::Curve, String> {
         let pt = |p: &'a [Expr; 2], num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>| -> Result<P2, String> {
             Ok(P2(num(&p[0])?, num(&p[1])?))
         };
-        let curve = match &self.curve {
+        let curve = match self {
             FormCurve::Line { start, end, turn } => {
                 let (a, b) = (pt(start, num)?, pt(end, num)?);
                 let turn = match turn {
@@ -182,7 +199,7 @@ impl FormLine {
                 crate::curves::Curve::Circle { centre: c, radius: r }
             }
         };
-        Ok(SketchLine { id: self.id, guid: self.guid, ..SketchLine::from(curve) })
+        Ok(curve)
     }
 }
 
@@ -396,6 +413,11 @@ impl Form {
         if let (Some(s), Some(o)) = (self.sweep.as_mut(), old.sweep.as_ref()) {
             keep(&mut s.profile, &o.profile);
             keep(&mut s.end, &o.end);
+            for (l, o) in s.path.iter_mut().zip(&o.path) {
+                if crate::ids::unset(&l.id) && l.guid.is_nil() {
+                    (l.id, l.guid) = (o.id, o.guid);
+                }
+            }
         }
     }
 
