@@ -118,6 +118,12 @@ impl Default for View {
 }
 
 impl View {
+    /// Whether a cell is being typed in.
+    #[cfg(test)]
+    pub(crate) fn typing(&self) -> bool {
+        self.edit.is_some()
+    }
+
     /// The range picked: its first and last row, and its first and last column.
     pub(crate) fn range(&self) -> Option<[(usize, usize); 2]> {
         let (r, c) = self.at?;
@@ -318,6 +324,12 @@ impl Lay {
         self.row_after(y).saturating_sub(1)
     }
 
+    /// The cell under `p`: none over the totals under the last row or a group's heading or totals, which are no row.
+    fn cell_at(&self, p: Pos2) -> Option<(usize, usize)> {
+        let r = self.row_at(p.y);
+        (self.rows > 0 && (self.down(r).0..self.down(r).1).contains(&p.y)).then(|| (r, self.column_at(p.x)))
+    }
+
     fn column_at(&self, x: f32) -> usize {
         let frozen = x < self.held();
         let from = if frozen { self.clip.left() } else { self.origin.x } + self.gutter;
@@ -353,11 +365,13 @@ fn write(ui: &Ui, rect: Rect, sight: Rect, text: &str, size: f32, color: Color32
         Alignment::Center => rect.center().x - galley.size().x / 2.0,
         Alignment::Right => rect.right() - pad - galley.size().x,
     };
-    let at = pos2(x, rect.center().y - galley.size().y / 2.0);
+    // On whole pixels, and bold by whole pixels more, so it is as bold at every zoom.
+    let dots = ui.ctx().pixels_per_point();
+    let at = pos2((x * dots).round() / dots, rect.center().y - galley.size().y / 2.0);
     let whole = !galley.elided;
     let painter = ui.painter().with_clip_rect(sight.intersect(rect).intersect(ui.clip_rect()));
     if bold {
-        painter.galley(at + vec2(0.5, 0.0), Arc::clone(&galley), color);
+        painter.galley(at + vec2((size * dots / 20.0).round().max(1.0) / dots, 0.0), Arc::clone(&galley), color);
     }
     painter.galley(at, galley, color);
     whole
@@ -948,7 +962,7 @@ impl BimApp {
             }
             self.schedule_body(ui, &lay, shown, reads, view);
             self.schedule_pointer(ui, &lay, shown, &cells, view, asked);
-            if cells.double_clicked() && !self.passive {
+            if cells.double_clicked() && !self.passive && cells.interact_pointer_pos().and_then(|p| lay.cell_at(p)).is_some() {
                 edit::begin(shown, reads, view, None, asked);
             }
             cells.context_menu(|ui| {
@@ -1108,9 +1122,7 @@ impl BimApp {
             return;
         }
         let last = lay.columns().saturating_sub(1);
-        // The totals under the last row, and the groups' headings and totals, are no row to pick.
-        let on =
-            |p: Pos2| Some(lay.row_at(p.y)).filter(|r| (lay.down(*r).0..lay.down(*r).1).contains(&p.y)).map(|r| (r, lay.column_at(p.x)));
+        let on = |p: Pos2| lay.cell_at(p);
         let whole = |p: Pos2| p.x < lay.clip.left() + lay.gutter;
         if cells.hovered() {
             ui.ctx().set_cursor_icon(CursorIcon::Cell);
@@ -1139,6 +1151,7 @@ impl BimApp {
             (view.at, view.to) = if whole(p) { (Some((r, 0)), (r, last)) } else { (Some((r, c)), (r, c)) };
         }
         if cells.dragged_by(egui::PointerButton::Primary)
+            && ui.input(|i| i.pointer.press_origin()).and_then(on).is_some()
             && let Some(p) = cells.interact_pointer_pos()
         {
             let to = (

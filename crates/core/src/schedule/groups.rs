@@ -142,7 +142,7 @@ pub(super) fn bands(
 }
 
 /// What `band` says, in the project's language: its group's value, a number's or a yes or no's after its field's name; a
-/// footer's after the word for a total, where it has one; and how many it is of, where it says so or has nothing else to say.
+/// footer's after the word for a total; and how many it is of, where it says so or has nothing else to say.
 pub fn said(m: &Model, band: &Band) -> String {
     let word = |w: &'static str| m.language.word(w).to_string();
     let show =
@@ -156,7 +156,7 @@ pub fn said(m: &Model, band: &Band) -> String {
         if band.kind == Kind::Text { value } else { format!("{}: {value}", m.language.word(&band.field)) }
     };
     let sums = band.cells.iter().any(|v| !v.is_null());
-    let named = if band.footer && sums { format!("{} {value}", word(bimcraft_i18n::msg!("Total"))) } else { value };
+    let named = if band.footer { format!("{} {value}", word(bimcraft_i18n::msg!("Total"))) } else { value };
     if band.counted || (band.footer && !sums) { format!("{named} ({})", band.count) } else { named }
 }
 

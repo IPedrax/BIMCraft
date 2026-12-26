@@ -59,7 +59,8 @@ pub(super) fn draw(ui: &mut Ui, lay: &Lay, shown: &Shown, reads: &Reads, view: &
         if label.is_positive() {
             write(ui, label, sight, &says, 13.0 * k, text, Alignment::Left, true);
         }
-        ui.painter().hline(area.x_range(), area.bottom(), rule);
+        // Inside it, or the next group's heading would cover it.
+        ui.painter().hline(area.x_range(), area.bottom() - 0.5, rule);
         let about = ui.interact(area, ui.scope_id().with(("group", i)), Sense::hover());
         about.widget_info(|| WidgetInfo::labeled(Role::Label, true, &said));
     }
@@ -137,6 +138,18 @@ pub(super) fn headings(ui: &mut Ui, lay: &Lay, shown: &Shown, view: &mut View, a
             r.widget_info(|| WidgetInfo::labeled(Role::ColumnHeader, true, t(&says)));
             if r.double_clicked() && shown.open {
                 view.above = Some((from, to, says.clone()));
+            }
+            if shown.open {
+                r.context_menu(|ui| {
+                    if ui.button(t(msg!("Heading Above…"))).clicked() {
+                        view.above = Some((from, to, says.clone()));
+                        ui.close();
+                    }
+                    if ui.button(t(msg!("Remove"))).clicked() {
+                        asked.change = written(shown, from, to, "");
+                        ui.close();
+                    }
+                });
             }
         }
     }

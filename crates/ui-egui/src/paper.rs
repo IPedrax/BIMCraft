@@ -10,8 +10,9 @@ use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_core::render::{Drawing, Prim, View};
 use bimcraft_core::schedule;
-use bimcraft_core::sheet::{self, DENSITY};
+use bimcraft_core::sheet::{self, DENSITY, split};
 use bimcraft_core::texture::Picture;
+use bimcraft_i18n::msg;
 use egui::{
     Color32, ColorImage, PointerButton, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureId, TextureOptions, Ui, vec2,
 };
@@ -19,7 +20,7 @@ use serde_json::json;
 
 use crate::browser::DragSchedule;
 use crate::canvas::{PICK, Place, SNAP, click_modifiers, paint};
-use crate::lang::tf;
+use crate::lang::{t, tf};
 use crate::style::pal;
 use crate::{BimApp, SCHEDULES, Sheet, Status, Tool};
 
@@ -38,14 +39,27 @@ pub struct Papers {
     drawn: Option<(Arc<Model>, Id, Arc<Drawing>)>,
     pictures: Vec<TextureHandle>,
     photos: Photos,
+    /// The viewports whose schedules go on past every sheet, and what each leaves over.
+    lost: Vec<(Id, split::Left)>,
     drag: Option<P2>,
     title_drag: Option<TitleDrag>,
     /// The rebar detail on screen between frames: drawn once a change, as a sheet is.
     pub(crate) detail: Option<(Arc<Model>, Id, Arc<Drawing>)>,
 }
 
+/// What viewport's `left` over says: how many rows are on no sheet or, where every row is on one, that group headings or totals are.
+pub(crate) fn left_over(left: split::Left) -> String {
+    if left.rows > 0 {
+        tf(msg!("Rows on no sheet: {}"), &[&left.rows.to_string()])
+    } else {
+        t(msg!("The last totals are on no sheet")).to_string()
+    }
+}
+
 /// The most pixels a side a sheet's photo is drawn from: one 30 mm wide, sharp zoomed in to four times its size.
 const PHOTO: f32 = 512.0;
+/// The ink of a warning on the paper, which is white whatever the window's look.
+const LOST: Color32 = Color32::from_rgb(0xCC, 0x20, 0x20);
 
 /// The photos of the sheet on screen, on the graphics card: each picture sent once, however many cells show it, and kept
 /// through edits while the sheet shows it.
@@ -124,6 +138,7 @@ impl BimApp {
                     _ => None,
                 })
                 .collect();
+            papers.lost = split::lost(&model, id);
             papers.drawn = Some((Arc::clone(&model), id, Arc::new(d)));
         }
         let Some((_, _, d)) = &papers.drawn else { return };
@@ -189,6 +204,16 @@ impl BimApp {
         let sheet_rect = Rect::from_two_pos(at.origin, rect.min + vec2(view.px(P2(size.0, 0.0)).0, view.px(P2(size.0, 0.0)).1));
         p.rect(sheet_rect, 0.0, Color32::WHITE, Stroke::new(1.0, pal().border), StrokeKind::Outside);
         paint(&p, at, &d, &self.selection, hovered, self.thin, &pictures);
+        // Rows on no sheet are said under their schedule, on screen and never on paper.
+        for (vp, left) in &self.paper.lost {
+            let Some(corners) = sheet::corners(&model, *vp) else { continue };
+            let (x, y) = corners.iter().fold((f64::MAX, f64::MAX), |(x, y), q| (x.min(q.0), y.min(q.1)));
+            let at = rect.min + vec2(view.px(P2(x, y)).0, view.px(P2(x, y)).1 + 4.0);
+            let said = left_over(*left);
+            let drawn = p.text(at, egui::Align2::LEFT_TOP, &said, egui::FontId::proportional(13.0), LOST);
+            ui.interact(drawn, ui.scope_id().with(("left over", *vp)), Sense::hover())
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
+        }
         crate::cowork::paint_plan(&p, &self.cowork, &self.cowork_seen, &model, ("sheet", id), rect, &view, (&d, at));
         // A schedule being dragged: the frame it would take at the pointer, at its own size, snapped
         // by its corners to the sheet border's or the title block's when one is near.

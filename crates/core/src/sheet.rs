@@ -2272,6 +2272,7 @@ pub(crate) fn draw_traced(m: &Model, id: impl Key) -> Option<(Drawing, Vec<(usiz
     let mut scene = None;
     let mut drawn = Vec::new();
     let work = Work::new();
+    split::note_lost(&mut d, m, guid);
     for (vid, vp) in views {
         let Some((view, (ox, oy))) = frame_in(m, &work, vid) else { continue };
         d.own(Some(vid));

@@ -229,12 +229,35 @@ pub(super) fn draw(d: &mut Drawing, m: &Model, vp: &Viewport, (x, y): (f32, f32)
     true
 }
 
-/// How many of its schedule's rows, group headings and totals viewport `id` leaves for one that carries it on, and which does.
-pub fn left(m: &Model, id: impl crate::ids::Key) -> Option<(usize, Option<Id>)> {
+/// What a viewport leaves of its schedule for one that carries it on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Left {
+    /// The elements' rows left over.
+    pub rows: usize,
+    /// Those, and the group headings and totals.
+    pub lines: usize,
+    /// The viewport that carries it on.
+    pub next: Option<Id>,
+}
+
+impl Placed {
+    fn left(&self, next: Option<Id>) -> Left {
+        let from = self.blocks.last().map_or(0, |b| b.end);
+        let over = self.table.kinds.get(from..).unwrap_or_default();
+        Left { rows: over.iter().filter(|k| matches!(k, Reading::Cells(_))).count(), lines: over.len(), next }
+    }
+}
+
+/// What viewport `id` leaves over, and which carries it on; none, where it splits nothing.
+pub fn left(m: &Model, id: impl crate::ids::Key) -> Option<Left> {
     let Some(Element::Viewport(vp)) = m.elements.get(id) else { return None };
-    let placed = placed(m, vp, split_of(m, vp)?);
-    let left = placed.table.row_heights.len() - placed.blocks.last().map_or(0, |b| b.end);
-    Some((left, next(m, m.guid(id))))
+    Some(placed(m, vp, split_of(m, vp)?).left(next(m, m.guid(id))))
+}
+
+/// The viewports on `sheet` that leave rows, group headings or totals no viewport carries on, so they are on no sheet.
+pub fn lost(m: &Model, sheet: impl crate::ids::Key) -> Vec<(Id, Left)> {
+    let of = |id: Id| left(m, id).filter(|l| l.lines > 0 && l.next.is_none()).map(|l| (id, l));
+    m.on_sheet(sheet).into_iter().filter_map(of).collect()
 }
 
 /// How many rows, group headings and totals each block of viewport `id` shows, and how many come before the first of them on the
@@ -314,4 +337,21 @@ pub(crate) fn check(m: &Model, id: Guid, vp: &Viewport) -> Result<(), String> {
         };
     }
     Ok(())
+}
+
+/// Notes in `sheet`'s drawing what of its schedules is on no sheet.
+pub(super) fn note_lost(d: &mut Drawing, m: &Model, sheet: impl crate::ids::Key) {
+    for (id, left) in lost(m, sheet) {
+        let Some(Element::Viewport(vp)) = m.elements.get(id) else { continue };
+        let Some(Element::Schedule(sc)) = m.elements.get(vp.view) else { continue };
+        if d.notes.len() < 32 {
+            d.notes.push(format!(
+                "`{}` is not all on sheets: {} rows and {} group headings and totals are on none; `place` them with `continues`: {id}, \
+                 or give viewport {id}'s `split` no number of `blocks`",
+                sc.name,
+                left.rows,
+                left.lines - left.rows
+            ));
+        }
+    }
 }
