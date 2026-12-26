@@ -15,11 +15,11 @@ msgstr "BELİRTİLDİĞİ GİBİ"
 msgid "Above"
 msgstr ""
 
-#: crates/core/src/commands.rs:4617
+#: crates/core/src/commands.rs:4629
 msgid "Add Starter Fascias"
 msgstr ""
 
-#: crates/core/src/commands.rs:4668
+#: crates/core/src/commands.rs:4680
 msgid "Add Starter Gutters"
 msgstr ""
 
@@ -68,7 +68,7 @@ msgstr ""
 msgid "Area Summary"
 msgstr ""
 
-#: crates/core/src/family.rs:5164
+#: crates/core/src/family.rs:5193
 msgid "Arm Width"
 msgstr "Kolçak Genişliği"
 
@@ -92,11 +92,11 @@ msgstr ""
 msgid "Bark"
 msgstr ""
 
-#: crates/core/src/family.rs:5208
+#: crates/core/src/family.rs:5237
 msgid "Base Cabinet"
 msgstr "Alt Dolap"
 
-#: crates/core/src/family.rs:5262
+#: crates/core/src/family.rs:5291
 msgid "Bathtub"
 msgstr "Küvet"
 
@@ -113,7 +113,7 @@ msgstr "Kiriş"
 msgid "Beam Tag"
 msgstr ""
 
-#: crates/core/src/family.rs:5149
+#: crates/core/src/family.rs:5178
 msgid "Bed"
 msgstr "Yatak"
 
@@ -217,7 +217,7 @@ msgstr ""
 msgid "Cable Tray Vertical Outside Bend"
 msgstr ""
 
-#: crates/core/src/commands.rs:11870
+#: crates/core/src/commands.rs:11867
 msgid "Camera"
 msgstr "Kamera"
 
@@ -225,7 +225,7 @@ msgstr "Kamera"
 msgid "Carrier"
 msgstr ""
 
-#: crates/core/src/family.rs:5456
+#: crates/core/src/family.rs:5485
 msgid "Casement Window"
 msgstr "Kanatlı Pencere"
 
@@ -270,7 +270,7 @@ msgstr "Eksen Çizgileri"
 msgid "Ceramic tile"
 msgstr "Seramik Karo"
 
-#: crates/core/src/family.rs:5134
+#: crates/core/src/family.rs:5163
 msgid "Chair"
 msgstr "Sandalye"
 
@@ -313,7 +313,7 @@ msgstr "Bileşen"
 msgid "Component Tag"
 msgstr ""
 
-#: crates/core/src/family.rs:5073
+#: crates/core/src/family.rs:5102
 msgid "Concrete"
 msgstr "Beton"
 
@@ -366,12 +366,12 @@ msgstr "Bağlı Yük (VA)"
 msgid "Copper"
 msgstr "Bakır"
 
-#: crates/core/src/commands.rs:4713
-#: crates/core/src/commands.rs:27942
+#: crates/core/src/commands.rs:4726
+#: crates/core/src/commands.rs:27939
 msgid "Copy"
 msgstr "Kopyala"
 
-#: crates/core/src/commands.rs:4722
+#: crates/core/src/commands.rs:4735
 msgid "Copy to Clipboard"
 msgstr "Panoya Kopyala"
 
@@ -405,7 +405,7 @@ msgstr ""
 msgid "Cut and Fill"
 msgstr ""
 
-#: crates/core/src/commands.rs:4732
+#: crates/core/src/commands.rs:4745
 msgid "Cut to Clipboard"
 msgstr "Panoya Kes"
 
@@ -453,11 +453,11 @@ msgstr "Yıkım"
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:27788
+#: crates/core/src/commands.rs:27785
 msgid "Dependent"
 msgstr "Bağımlı"
 
-#: crates/core/src/family.rs:5071
+#: crates/core/src/family.rs:5100
 #: crates/core/src/schedule.rs:1408
 msgid "Depth"
 msgstr "Derinlik"
@@ -472,12 +472,12 @@ msgstr ""
 msgid "Description"
 msgstr "Açıklama"
 
-#: crates/core/src/family.rs:5180
+#: crates/core/src/family.rs:5209
 msgid "Desk"
 msgstr "Çalışma Masası"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:27407
+#: crates/core/src/commands.rs:27404
 msgid "Detail"
 msgstr "Detay"
 
@@ -514,7 +514,7 @@ msgstr "Dağıtım Panosu"
 msgid "Distribution System"
 msgstr "Dağıtım Sistemi"
 
-#: crates/core/src/commands.rs:22802
+#: crates/core/src/commands.rs:22799
 #: crates/core/src/table.rs:1107
 #: crates/core/src/tag_types.rs:596
 msgid "Door"
@@ -532,7 +532,7 @@ msgstr ""
 msgid "Dot"
 msgstr "Nokta"
 
-#: crates/core/src/family.rs:5363
+#: crates/core/src/family.rs:5392
 msgid "Double Door"
 msgstr "Çift Kanatlı Kapı"
 
@@ -592,9 +592,9 @@ msgstr "Aydınlatma Tesisatı"
 msgid "Electrical Power"
 msgstr "Kuvvet Tesisatı"
 
-#: crates/core/src/commands.rs:27121
-#: crates/core/src/commands.rs:27151
-#: crates/core/src/commands.rs:35295
+#: crates/core/src/commands.rs:27118
+#: crates/core/src/commands.rs:27148
+#: crates/core/src/commands.rs:35292
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Görünüş"
@@ -617,7 +617,7 @@ msgstr ""
 msgid "Existing"
 msgstr "Mevcut"
 
-#: crates/core/src/family.rs:5073
+#: crates/core/src/family.rs:5102
 msgid "Fabric"
 msgstr "Kumaş"
 
@@ -639,7 +639,7 @@ msgstr ""
 msgid "Fixed"
 msgstr "Sabit"
 
-#: crates/core/src/family.rs:5431
+#: crates/core/src/family.rs:5460
 msgid "Fixed Window"
 msgstr "Sabit Pencere"
 
@@ -690,15 +690,15 @@ msgstr "Temel"
 msgid "Formwork Area"
 msgstr "Kalıp Alanı"
 
-#: crates/core/src/family.rs:5303
+#: crates/core/src/family.rs:5332
 msgid "Frame Depth"
 msgstr "Kasa Derinliği"
 
-#: crates/core/src/family.rs:5305
+#: crates/core/src/family.rs:5334
 msgid "Frame Material"
 msgstr "Kasa Malzemesi"
 
-#: crates/core/src/family.rs:5303
+#: crates/core/src/family.rs:5332
 msgid "Frame Width"
 msgstr "Kasa Genişliği"
 
@@ -722,7 +722,7 @@ msgstr ""
 msgid "Gate Valve"
 msgstr "Sürgülü Vana"
 
-#: crates/core/src/family.rs:5305
+#: crates/core/src/family.rs:5334
 #: crates/core/src/model.rs:6628
 #: crates/core/src/view3d.rs:4179
 msgid "Glass"
@@ -838,7 +838,7 @@ msgstr ""
 msgid "Head Height"
 msgstr ""
 
-#: crates/core/src/family.rs:5142
+#: crates/core/src/family.rs:5171
 msgid "Headboard Height"
 msgstr "Yatak Başlığı Yüksekliği"
 
@@ -941,7 +941,7 @@ msgstr "Anahtar"
 msgid "Kitchen Sink"
 msgstr "Mutfak Evyesi"
 
-#: crates/core/src/family.rs:5305
+#: crates/core/src/family.rs:5334
 msgid "Leaf Material"
 msgstr "Kanat Malzemesi"
 
@@ -949,7 +949,7 @@ msgstr "Kanat Malzemesi"
 msgid "Leaf Retention"
 msgstr ""
 
-#: crates/core/src/family.rs:5303
+#: crates/core/src/family.rs:5332
 msgid "Leaf Thickness"
 msgstr "Kanat Kalınlığı"
 
@@ -957,15 +957,15 @@ msgstr "Kanat Kalınlığı"
 msgid "Left"
 msgstr ""
 
-#: crates/core/src/family.rs:5072
+#: crates/core/src/family.rs:5101
 msgid "Leg Width"
 msgstr "Ayak Genişliği"
 
-#: crates/core/src/family.rs:5071
+#: crates/core/src/family.rs:5100
 msgid "Length"
 msgstr "Uzunluk"
 
-#: crates/core/src/commands.rs:15049
+#: crates/core/src/commands.rs:15046
 #: crates/core/src/model.rs:9041
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
@@ -1041,7 +1041,7 @@ msgstr "İşaret"
 msgid "Masking"
 msgstr "Maskeleme"
 
-#: crates/core/src/commands.rs:19324
+#: crates/core/src/commands.rs:19321
 #: crates/core/src/schedule.rs:1763
 #: crates/core/src/tag_types.rs:622
 msgid "Mass"
@@ -1098,10 +1098,10 @@ msgstr "Orta Kalınlıkta Çizgiler"
 msgid "Membrane"
 msgstr "Membran"
 
-#: crates/core/src/commands.rs:8048
-#: crates/core/src/commands.rs:32832
+#: crates/core/src/commands.rs:8061
+#: crates/core/src/commands.rs:32829
 #: crates/core/src/curtain.rs:336
-#: crates/core/src/family.rs:5305
+#: crates/core/src/family.rs:5334
 #: crates/core/src/model.rs:11409
 #: crates/core/src/quantities.rs:112
 msgid "Metal"
@@ -1111,15 +1111,15 @@ msgstr "Metal"
 msgid "Minimum Temperature"
 msgstr ""
 
-#: crates/core/src/commands.rs:4625
+#: crates/core/src/commands.rs:4637
 msgid "Modify Fascia"
 msgstr ""
 
-#: crates/core/src/commands.rs:4677
+#: crates/core/src/commands.rs:4689
 msgid "Modify Gutter"
 msgstr ""
 
-#: crates/core/src/commands.rs:4505
+#: crates/core/src/commands.rs:4517
 msgid "Modify Returns"
 msgstr ""
 
@@ -1277,7 +1277,7 @@ msgstr "Pano"
 msgid "Part"
 msgstr ""
 
-#: crates/core/src/commands.rs:4740
+#: crates/core/src/commands.rs:4753
 msgid "Paste"
 msgstr "Yapıştır"
 
@@ -1388,7 +1388,7 @@ msgstr "Plan Alanı"
 msgid "Plant Family"
 msgstr ""
 
-#: crates/core/src/commands.rs:10302
+#: crates/core/src/commands.rs:10299
 msgid "Plant List"
 msgstr ""
 
@@ -1417,7 +1417,7 @@ msgstr ""
 msgid "Poles"
 msgstr "Kutup Sayısı"
 
-#: crates/core/src/family.rs:5073
+#: crates/core/src/family.rs:5102
 msgid "Porcelain"
 msgstr "Porselen"
 
@@ -1437,9 +1437,9 @@ msgstr ""
 msgid "Profile"
 msgstr "Profil"
 
-#: crates/core/src/commands.rs:8690
-#: crates/core/src/commands.rs:8745
-#: crates/core/src/engine.rs:1839
+#: crates/core/src/commands.rs:8687
+#: crates/core/src/commands.rs:8742
+#: crates/core/src/engine.rs:1840
 msgid "Project"
 msgstr "Proje"
 
@@ -1447,7 +1447,7 @@ msgstr "Proje"
 msgid "Project Name"
 msgstr ""
 
-#: crates/core/src/commands.rs:16674
+#: crates/core/src/commands.rs:16671
 #: crates/core/src/tag_types.rs:610
 msgid "Property Line"
 msgstr "Parsel Sınırı"
@@ -1555,19 +1555,19 @@ msgstr ""
 msgid "Rectangular to Round Transition"
 msgstr ""
 
-#: crates/core/src/commands.rs:4636
+#: crates/core/src/commands.rs:4648
 msgid "Remove Fascia"
 msgstr ""
 
-#: crates/core/src/commands.rs:4688
+#: crates/core/src/commands.rs:4700
 msgid "Remove Gutter"
 msgstr ""
 
-#: crates/core/src/commands.rs:4577
+#: crates/core/src/commands.rs:4589
 msgid "Remove Wall Reveal"
 msgstr ""
 
-#: crates/core/src/commands.rs:4540
+#: crates/core/src/commands.rs:4552
 msgid "Remove Wall Sweep"
 msgstr ""
 
@@ -1624,19 +1624,19 @@ msgstr ""
 msgid "Roof tiles"
 msgstr "Kiremit"
 
-#: crates/core/src/commands.rs:4696
+#: crates/core/src/commands.rs:4708
 msgid "Roof: Downspout"
 msgstr ""
 
-#: crates/core/src/commands.rs:4585
+#: crates/core/src/commands.rs:4597
 msgid "Roof: Fascia"
 msgstr ""
 
-#: crates/core/src/commands.rs:4644
+#: crates/core/src/commands.rs:4656
 msgid "Roof: Gutter"
 msgstr ""
 
-#: crates/core/src/commands.rs:20765
+#: crates/core/src/commands.rs:20762
 #: crates/core/src/tag_types.rs:598
 msgid "Room"
 msgstr "Mahal"
@@ -1745,12 +1745,12 @@ msgstr "Kapsam Kutusu"
 msgid "Screed"
 msgstr "Şap"
 
-#: crates/core/src/family.rs:5072
+#: crates/core/src/family.rs:5101
 msgid "Seat Height"
 msgstr "Oturma Yüksekliği"
 
-#: crates/core/src/commands.rs:27007
-#: crates/core/src/commands.rs:35294
+#: crates/core/src/commands.rs:27004
+#: crates/core/src/commands.rs:35291
 #: crates/core/src/schedule.rs:1732
 #: crates/core/src/schedule.rs:1760
 msgid "Section"
@@ -1871,7 +1871,7 @@ msgstr "Dış Cephe Kaplaması"
 msgid "Sill"
 msgstr "Denizlik"
 
-#: crates/core/src/family.rs:5341
+#: crates/core/src/family.rs:5370
 msgid "Single Door"
 msgstr "Tek Kanatlı Kapı"
 
@@ -1885,11 +1885,11 @@ msgstr ""
 msgid "Sliding"
 msgstr "Sürme"
 
-#: crates/core/src/family.rs:5390
+#: crates/core/src/family.rs:5419
 msgid "Sliding Door"
 msgstr "Sürme Kapı"
 
-#: crates/core/src/family.rs:5487
+#: crates/core/src/family.rs:5516
 msgid "Sliding Window"
 msgstr "Sürme Pencere"
 
@@ -1904,7 +1904,7 @@ msgstr "Eğim"
 msgid "Slot"
 msgstr "Devre Yuvası"
 
-#: crates/core/src/family.rs:5166
+#: crates/core/src/family.rs:5195
 msgid "Sofa"
 msgstr "Kanepe"
 
@@ -2005,7 +2005,7 @@ msgstr ""
 msgid "Switch"
 msgstr "Anahtar"
 
-#: crates/core/src/family.rs:5113
+#: crates/core/src/family.rs:5142
 msgid "Table"
 msgstr "Masa"
 
@@ -2017,7 +2017,7 @@ msgstr "Te"
 msgid "Terrace"
 msgstr ""
 
-#: crates/core/src/family.rs:5072
+#: crates/core/src/family.rs:5101
 #: crates/core/src/takeoff.rs:320
 msgid "Thickness"
 msgstr "Kalınlık"
@@ -2034,7 +2034,7 @@ msgstr "Trifaze Priz"
 msgid "Tile 300"
 msgstr "Karo 300"
 
-#: crates/core/src/family.rs:5073
+#: crates/core/src/family.rs:5102
 #: crates/core/src/fascia/starters.rs:46
 msgid "Timber"
 msgstr "Kereste"
@@ -2043,7 +2043,7 @@ msgstr "Kereste"
 msgid "Title Block"
 msgstr ""
 
-#: crates/core/src/commands.rs:16947
+#: crates/core/src/commands.rs:16944
 #: crates/core/src/site/graded.rs:100
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -2137,7 +2137,7 @@ msgstr ""
 msgid "Unit Width"
 msgstr ""
 
-#: crates/core/src/commands.rs:28336
+#: crates/core/src/commands.rs:28333
 msgid "Unnamed"
 msgstr "Adsız"
 
@@ -2181,7 +2181,7 @@ msgstr "Hacim"
 msgid "Volume (m³)"
 msgstr "Hacim (m³)"
 
-#: crates/core/src/family.rs:5222
+#: crates/core/src/family.rs:5251
 msgid "WC"
 msgstr "WC"
 
@@ -2190,11 +2190,11 @@ msgstr "WC"
 msgid "Wall"
 msgstr "Duvar"
 
-#: crates/core/src/commands.rs:4549
+#: crates/core/src/commands.rs:4561
 msgid "Wall Reveal"
 msgstr ""
 
-#: crates/core/src/commands.rs:4567
+#: crates/core/src/commands.rs:4579
 msgid "Wall Reveal Properties"
 msgstr ""
 
@@ -2202,15 +2202,15 @@ msgstr ""
 msgid "Wall Schedule"
 msgstr "Duvar Çizelgesi"
 
-#: crates/core/src/commands.rs:4486
+#: crates/core/src/commands.rs:4498
 msgid "Wall Sweep"
 msgstr ""
 
-#: crates/core/src/commands.rs:4518
+#: crates/core/src/commands.rs:4530
 msgid "Wall Sweep Ends"
 msgstr ""
 
-#: crates/core/src/commands.rs:4527
+#: crates/core/src/commands.rs:4539
 msgid "Wall Sweep Properties"
 msgstr ""
 
@@ -2218,11 +2218,11 @@ msgstr ""
 msgid "Wall Tag"
 msgstr ""
 
-#: crates/core/src/family.rs:5194
+#: crates/core/src/family.rs:5223
 msgid "Wardrobe"
 msgstr "Gardırop"
 
-#: crates/core/src/family.rs:5241
+#: crates/core/src/family.rs:5270
 msgid "Washbasin"
 msgstr "Lavabo"
 
@@ -2279,7 +2279,7 @@ msgstr "Genişlik"
 msgid "Width 2"
 msgstr ""
 
-#: crates/core/src/commands.rs:22802
+#: crates/core/src/commands.rs:22799
 #: crates/core/src/table.rs:1107
 #: crates/core/src/tag_types.rs:597
 msgid "Window"
@@ -2317,7 +2317,7 @@ msgstr "İletken"
 msgid "Wood"
 msgstr "Ahşap"
 
-#: crates/core/src/family.rs:5206
+#: crates/core/src/family.rs:5235
 msgid "Worktop"
 msgstr "Tezgâh"
 
@@ -2343,82 +2343,6 @@ msgstr ""
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
 msgstr "mekânsal"
-
-#: crates/core/src/title_starters.rs:76
-msgid "Address"
-msgstr "Adres"
-
-#: crates/core/src/title_starters.rs:45
-#: crates/core/src/title_starters.rs:126
-msgid "Approved by"
-msgstr "Onaylayan"
-
-#: crates/core/src/title_starters.rs:65
-#: crates/core/src/title_starters.rs:85
-#: crates/core/src/title_starters.rs:126
-msgid "Checked by"
-msgstr "Kontrol Eden"
-
-#: crates/core/src/title_starters.rs:35
-#: crates/core/src/title_starters.rs:57
-#: crates/core/src/title_starters.rs:75
-msgid "Client"
-msgstr "İşveren"
-
-#: crates/core/src/title_starters.rs:44
-msgid "Created by"
-msgstr "Oluşturan"
-
-#: crates/core/src/family/title_block.rs:276
-msgid "Default Title Block"
-msgstr "Varsayılan Antet Bloğu"
-
-#: crates/core/src/title_starters.rs:64
-#: crates/core/src/title_starters.rs:84
-msgid "Drawn by"
-msgstr "Çizen"
-
-#: crates/core/src/title_starters.rs:36
-msgid "Organization"
-msgstr "Kuruluş"
-
-#: crates/core/src/title_starters.rs:46
-#: crates/core/src/title_starters.rs:69
-#: crates/core/src/title_starters.rs:86
-msgid "Page"
-msgstr "Sayfa"
-
-#: crates/core/src/family/title_block.rs:283
-msgid "Portrait"
-msgstr "Dikey"
-
-#: crates/core/src/title_starters.rs:56
-msgid "Project no."
-msgstr "Proje No."
-
-#: crates/core/src/title_starters.rs:43
-#: crates/core/src/title_starters.rs:67
-#: crates/core/src/title_starters.rs:83
-msgid "Rev."
-msgstr "Rev."
-
-#: crates/core/src/title_starters.rs:40
-#: crates/core/src/title_starters.rs:80
-msgid "Sheet"
-msgstr "Pafta"
-
-#: crates/core/src/title_starters.rs:68
-msgid "Sheet no."
-msgstr "Pafta No."
-
-#: crates/core/src/title_starters.rs:60
-msgid "Sheet title"
-msgstr "Pafta Başlığı"
-
-#: crates/core/src/title_starters.rs:36
-#: crates/core/src/title_starters.rs:76
-msgid "Title"
-msgstr "Başlık"
 
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Address"
@@ -3209,6 +3133,66 @@ msgstr "Başlık"
 #: crates/core/src/type_mark.rs:77
 #~ msgid "What there is to say of this one"
 #~ msgstr ""
+#: crates/core/src/title_starters.rs:76
+#~ msgid "Address"
+#~ msgstr "Adres"
+#: crates/core/src/title_starters.rs:45
+#: crates/core/src/title_starters.rs:126
+#~ msgid "Approved by"
+#~ msgstr "Onaylayan"
+#: crates/core/src/title_starters.rs:65
+#: crates/core/src/title_starters.rs:85
+#: crates/core/src/title_starters.rs:126
+#~ msgid "Checked by"
+#~ msgstr "Kontrol Eden"
+#: crates/core/src/title_starters.rs:35
+#: crates/core/src/title_starters.rs:57
+#: crates/core/src/title_starters.rs:75
+#~ msgid "Client"
+#~ msgstr "İşveren"
+#: crates/core/src/title_starters.rs:44
+#~ msgid "Created by"
+#~ msgstr "Oluşturan"
+#: crates/core/src/family/title_block.rs:276
+#~ msgid "Default Title Block"
+#~ msgstr "Varsayılan Antet Bloğu"
+#: crates/core/src/title_starters.rs:64
+#: crates/core/src/title_starters.rs:84
+#~ msgid "Drawn by"
+#~ msgstr "Çizen"
+#: crates/core/src/title_starters.rs:36
+#~ msgid "Organization"
+#~ msgstr "Kuruluş"
+#: crates/core/src/title_starters.rs:46
+#: crates/core/src/title_starters.rs:69
+#: crates/core/src/title_starters.rs:86
+#~ msgid "Page"
+#~ msgstr "Sayfa"
+#: crates/core/src/family/title_block.rs:283
+#~ msgid "Portrait"
+#~ msgstr "Dikey"
+#: crates/core/src/title_starters.rs:56
+#~ msgid "Project no."
+#~ msgstr "Proje No."
+#: crates/core/src/title_starters.rs:43
+#: crates/core/src/title_starters.rs:67
+#: crates/core/src/title_starters.rs:83
+#~ msgid "Rev."
+#~ msgstr "Rev."
+#: crates/core/src/title_starters.rs:40
+#: crates/core/src/title_starters.rs:80
+#~ msgid "Sheet"
+#~ msgstr "Pafta"
+#: crates/core/src/title_starters.rs:68
+#~ msgid "Sheet no."
+#~ msgstr "Pafta No."
+#: crates/core/src/title_starters.rs:60
+#~ msgid "Sheet title"
+#~ msgstr "Pafta Başlığı"
+#: crates/core/src/title_starters.rs:36
+#: crates/core/src/title_starters.rs:76
+#~ msgid "Title"
+#~ msgstr "Başlık"
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Address"
 #~ msgstr "Adres"
