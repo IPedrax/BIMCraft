@@ -4299,7 +4299,7 @@ msgstr "Керамічна плитка"
 #: crates/ui-egui/src/editor/sketch.rs:1890
 #: crates/ui-egui/src/lib.rs:8897
 #: crates/ui-egui/src/linestyles.rs:443
-#: crates/ui-egui/src/structure.rs:294
+#: crates/ui-egui/src/structure.rs:292
 #: crates/ui-rune/src/ui/family/sketch.rs:207
 msgid "Chain"
 msgstr "ланцюг"
@@ -4536,7 +4536,7 @@ msgstr "Перевірив"
 msgid "Checking for updates…"
 msgstr "Перевірка оновлень…"
 
-#: crates/core/src/commands.rs:7407
+#: crates/core/src/commands.rs:7392
 #: crates/core/src/import.rs:5835
 msgid "Checking the model"
 msgstr "Перевірка моделі"
@@ -8037,7 +8037,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr "Щільність: `{}` не кг/м³"
 
-#: crates/core/src/commands.rs:23227
+#: crates/core/src/commands.rs:23212
 msgid "Dependent"
 msgstr "Залежний"
 
@@ -8143,7 +8143,7 @@ msgstr "Відʼєднайте верх/основу"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Відʼєднайте верх/основу: вершини та основи стін і колон знову належать"
 
-#: crates/core/src/commands.rs:23020
+#: crates/core/src/commands.rs:23005
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -11499,7 +11499,7 @@ msgstr "Формула {}"
 msgid "Formwork Area"
 msgstr "Площа опалубки"
 
-#: crates/ui-egui/src/structure.rs:189
+#: crates/ui-egui/src/structure.rs:187
 msgid "Foundation"
 msgstr "фундамент"
 
@@ -13611,7 +13611,7 @@ msgstr "Ізолювати елемент (HI)"
 msgid "Isolated Footing"
 msgstr "Ізольована опора"
 
-#: crates/ui-egui/src/structure.rs:191
+#: crates/ui-egui/src/structure.rs:189
 msgid "Isolated Footing (FI): click where the footing goes"
 msgstr "Ізольована опора (FI): клацніть там, де йде опора"
 
@@ -13875,7 +13875,7 @@ msgstr "Просто зараз"
 msgid "Justification"
 msgstr "Обґрунтування"
 
-#: crates/ui-egui/src/structure.rs:278
+#: crates/ui-egui/src/structure.rs:276
 msgid "Justification:"
 msgstr "Обґрунтування:"
 
@@ -15792,7 +15792,7 @@ msgid "Medium Lines"
 msgstr "Середні лінії"
 
 #: crates/ui-egui/src/framing_ui.rs:847
-#: crates/ui-egui/src/structure.rs:185
+#: crates/ui-egui/src/structure.rs:183
 #: crates/ui-rune/src/props/table.rs:109
 msgid "Members"
 msgstr "Члени"
@@ -15803,7 +15803,7 @@ msgstr "Члени"
 msgid "Members ({})"
 msgstr "Члени ({})"
 
-#: crates/ui-egui/src/structure.rs:183
+#: crates/ui-egui/src/structure.rs:181
 msgid "Members: the selected framed wall's, floor's or roof's members and cut list, a Framing System's members, or a Framing Member's data; Copy takes the tables"
 msgstr "Члени: вибрані каркасні елементи стіни, підлоги чи даху та список вирізів, елементи каркасної системи або дані каркасного елемента; Копія займає столи"
 
@@ -18088,7 +18088,7 @@ msgstr "Зміщення використовує опорні площини т
 #: crates/ui-egui/src/lib.rs:8877
 #: crates/ui-egui/src/properties.rs:3536
 #: crates/ui-egui/src/sketch.rs:1983
-#: crates/ui-egui/src/structure.rs:288
+#: crates/ui-egui/src/structure.rs:286
 #: crates/ui-rune/src/messages.rs:262
 msgid "Offset:"
 msgstr "Зсув:"
@@ -20112,14 +20112,14 @@ msgid "Place Lighting Fixture"
 msgstr "Розмістити освітлювальний прилад"
 
 #: crates/ui-egui/src/browser.rs:1687
-#: crates/ui-egui/src/structure.rs:179
+#: crates/ui-egui/src/structure.rs:177
 #: crates/ui-rune/src/discipline/framing_system.rs:266
 #: crates/ui-rune/src/props/panel.rs:400
 #: crates/ui-rune/src/props/table.rs:112
 msgid "Place Members"
 msgstr "Місце членів"
 
-#: crates/ui-egui/src/structure.rs:177
+#: crates/ui-egui/src/structure.rs:175
 msgid "Place Members: make or change framing members by key, as `framing_members` does; the selected member's values are filled in"
 msgstr "Розмістити члени: створювати або змінювати кадрові елементи за ключем, як це робить `framing_members`; значення вибраного члена заповнюються"
 
@@ -20382,7 +20382,7 @@ msgstr ""
 msgid "Plant Library: Sources and Licences"
 msgstr ""
 
-#: crates/core/src/commands.rs:8634
+#: crates/core/src/commands.rs:8619
 msgid "Plant List"
 msgstr ""
 
@@ -21190,7 +21190,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr "Властивості над браузером проєктів ліворуч, усі панелі та інструменти показано знову, як спочатку"
 
 #: crates/core/src/commands.rs:1007
-#: crates/core/src/commands.rs:14593
+#: crates/core/src/commands.rs:14578
 #: crates/ui-egui/src/site/toposolid.rs:111
 msgid "Property Line"
 msgstr "Межа ділянки"
@@ -21612,8 +21612,8 @@ msgstr ""
 msgid "Reading the IFC file"
 msgstr "Читання файлу IFC"
 
-#: crates/core/src/commands.rs:7339
-#: crates/core/src/commands.rs:7364
+#: crates/core/src/commands.rs:7324
+#: crates/core/src/commands.rs:7349
 msgid "Reading the file"
 msgstr "Читання файлу"
 
@@ -24164,14 +24164,14 @@ msgstr "Виберіть основний штамп: його власні па
 msgid "Select the toposolid it lies on first"
 msgstr ""
 
-#: crates/ui-egui/src/structure.rs:225
+#: crates/ui-egui/src/structure.rs:223
 #: crates/ui-rune/src/app/actions.rs:104
 #: crates/ui-rune/src/app/framing.rs:318
 #: crates/ui-rune/src/app/framing.rs:346
 msgid "Select the walls, floors or roofs to frame first."
 msgstr "Спочатку виберіть стіни, підлоги або дахи, для яких потрібно створити каркас."
 
-#: crates/ui-egui/src/structure.rs:259
+#: crates/ui-egui/src/structure.rs:257
 msgid "Select the walls, floors or roofs to remove framing from first."
 msgstr "Виберіть стіни, підлоги або дахи, щоб видалити обрамлення з першого."
 
@@ -28664,7 +28664,7 @@ msgstr "Вони слідують курсора над робочою площ�
 msgid "Thickness"
 msgstr "Товщина"
 
-#: crates/ui-egui/src/structure.rs:313
+#: crates/ui-egui/src/structure.rs:311
 msgid "Thickness:"
 msgstr "Товщина:"
 
@@ -29215,8 +29215,8 @@ msgstr "Кращий рівень"
 msgid "Top Offset"
 msgstr "Топ офсет"
 
-#: crates/ui-egui/src/structure.rs:291
-#: crates/ui-egui/src/structure.rs:315
+#: crates/ui-egui/src/structure.rs:289
+#: crates/ui-egui/src/structure.rs:313
 msgid "Top Offset:"
 msgstr "Топ офсет:"
 
@@ -29308,7 +29308,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr "Топологія: {} ({} трикутники)"
 
 #: crates/core/src/commands.rs:1057
-#: crates/core/src/commands.rs:14676
+#: crates/core/src/commands.rs:14661
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -30130,11 +30130,11 @@ msgstr "Розблокувати"
 msgid "Unlock alignment"
 msgstr "Розблокування"
 
-#: crates/core/src/commands.rs:23600
+#: crates/core/src/commands.rs:23585
 msgid "Unnamed"
 msgstr "Без назви"
 
-#: crates/core/src/commands.rs:7381
+#: crates/core/src/commands.rs:7366
 msgid "Unpacking the project"
 msgstr "Розпакування проєкту"
 
@@ -30939,7 +30939,7 @@ msgstr "Компонент стін:"
 msgid "Wall Footing"
 msgstr "Настінні ножиці"
 
-#: crates/ui-egui/src/structure.rs:195
+#: crates/ui-egui/src/structure.rs:193
 msgid "Wall Footing (FW): click its start and its end, or a chain of clicks, under a wall"
 msgstr "Wall Footing (FW): натисніть його початок і його кінець, або ланцюг кліків, під стінкою"
 
@@ -31054,7 +31054,7 @@ msgid "Warnings"
 msgstr "Попередження"
 
 #: crates/ui-egui/src/site/stormwater.rs:371
-#: crates/ui-egui/src/structure.rs:247
+#: crates/ui-egui/src/structure.rs:245
 msgid "Warnings ({}):"
 msgstr "Попередження ({}):"
 
@@ -32397,7 +32397,7 @@ msgstr "Коди"
 msgid "code or title"
 msgstr "Код або назва"
 
-#: crates/ui-egui/src/structure.rs:418
+#: crates/ui-egui/src/structure.rs:416
 msgid "column: {}"
 msgstr "колонка: {}"
 
@@ -33556,11 +33556,11 @@ msgstr "{} файли, введені в якості однієї станці�
 msgid "{} findings in {} elements"
 msgstr "{} знахідки в {} елементи"
 
-#: crates/ui-egui/src/structure.rs:241
+#: crates/ui-egui/src/structure.rs:239
 msgid "{} floors and {} roofs framed as {}: {} members."
 msgstr "{} підлог і {} дахів закаркасовано як {}: {} елементів."
 
-#: crates/ui-egui/src/structure.rs:237
+#: crates/ui-egui/src/structure.rs:235
 msgid "{} floors framed as {}: {} members."
 msgstr "{}Публічні підлоги як {}: {} членів."
 
@@ -34007,7 +34007,7 @@ msgstr "{} р."
 msgid "{} redefined from lines"
 msgstr "{} Визначено з рядків"
 
-#: crates/ui-egui/src/structure.rs:238
+#: crates/ui-egui/src/structure.rs:236
 msgid "{} roofs framed as {}: {} members."
 msgstr "{} дахи обрамлені як {}: {} членів."
 
@@ -34145,15 +34145,15 @@ msgstr "{} переглядів і аркушів, в одному файлі"
 msgid "{} walls"
 msgstr "{} стіни"
 
-#: crates/ui-egui/src/structure.rs:239
+#: crates/ui-egui/src/structure.rs:237
 msgid "{} walls and {} floors framed as {}: {} members."
 msgstr "{} стіни і {} підлогові рамки як {}: {} членів."
 
-#: crates/ui-egui/src/structure.rs:240
+#: crates/ui-egui/src/structure.rs:238
 msgid "{} walls and {} roofs framed as {}: {} members."
 msgstr "{} стіни і {} дахи, обрамлені як {}: {} членів."
 
-#: crates/ui-egui/src/structure.rs:236
+#: crates/ui-egui/src/structure.rs:234
 msgid "{} walls framed as {}: {} members."
 msgstr "{} стіни обрамлені як {}: {} членів."
 
@@ -34161,7 +34161,7 @@ msgstr "{} стіни обрамлені як {}: {} членів."
 msgid "{} walls, {} floors and {} roofs"
 msgstr "{} стіни, {} підлоги і {} дахи"
 
-#: crates/ui-egui/src/structure.rs:242
+#: crates/ui-egui/src/structure.rs:240
 msgid "{} walls, {} floors and {} roofs framed as {}: {} members."
 msgstr "{} стін, {} підлог і {} дахів закаркасовано як {}: {} елементів."
 
@@ -34333,8 +34333,8 @@ msgstr "{}: Це поле обовʼязково"
 msgid "{}: Type"
 msgstr "{}: Тип"
 
-#: crates/ui-egui/src/structure.rs:323
-#: crates/ui-egui/src/structure.rs:345
+#: crates/ui-egui/src/structure.rs:321
+#: crates/ui-egui/src/structure.rs:343
 msgid "{}: `{}` is not a height"
 msgstr "{}: `{}`' не висота"
 
@@ -34503,7 +34503,7 @@ msgid "{}: valid"
 msgstr "{}: діє"
 
 #: crates/ui-egui/src/favorites.rs:171
-#: crates/ui-egui/src/structure.rs:339
+#: crates/ui-egui/src/structure.rs:337
 #: crates/ui-rune/src/discipline/codecheck.rs:626
 msgid "{}: {}"
 msgstr "{}: {}"
