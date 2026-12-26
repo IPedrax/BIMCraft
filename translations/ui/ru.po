@@ -14210,6 +14210,10 @@ msgstr "Метка:"
 msgid "Label: click where a label reading a parameter goes"
 msgstr "Укажите место метки со значением параметра"
 
+#: crates/ui-egui/src/editor/nested.rs:440
+msgid "Labelled by {}"
+msgstr ""
+
 #: crates/ui-egui/src/site/surface.rs:236
 msgid "Laid on the ground with {} points"
 msgstr ""

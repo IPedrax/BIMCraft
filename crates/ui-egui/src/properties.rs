@@ -1400,6 +1400,47 @@ pub(crate) fn combo(ui: &mut Ui, salt: (Id, &str), label: UiId, current: &str, o
     picked
 }
 
+/// A family type parameter's value as people read it: `Family : Type`, or `<None>`.
+pub(crate) fn choice_said(v: &Value) -> String {
+    match (v.get("family").and_then(Value::as_str), v.get("type").and_then(Value::as_str)) {
+        (Some(f), Some(t)) => format!("{f} : {t}"),
+        _ => t("<None>").to_string(),
+    }
+}
+
+/// A drop-down of a family type parameter's choices (T24): `<None>`, then each family it may pick with each of its types
+/// (`Family::choices`), shown as `Family : Type`. The value picked, `{"family", "type"}` or null, if one other than `current`
+/// was.
+pub(crate) fn choice_combo(
+    ui: &mut Ui,
+    salt: impl std::hash::Hash + std::fmt::Debug,
+    label: Option<&str>,
+    current: &Value,
+    choices: &[(String, String)],
+) -> (egui::Response, Option<Value>) {
+    let mut picked = None;
+    let mut options = vec![Value::Null];
+    options.extend(choices.iter().map(|(f, ty)| json!({"family": f, "type": ty})));
+    let c = ComboBox::from_id_salt(salt).selected_text(choice_said(current)).width(ui.available_width()).truncate().show_ui(ui, |ui| {
+        for o in &options {
+            if ui.selectable_label(o == current, choice_said(o)).clicked() && o != current {
+                picked = Some(o.clone());
+            }
+        }
+    });
+    // Named by its row's label; what it holds is its value, as a field's is.
+    let shown = choice_said(current);
+    let enabled = ui.is_enabled();
+    c.response.widget_info(|| {
+        let mut info = WidgetInfo::new(Role::ComboBox);
+        info.enabled = enabled;
+        info.label = label.map(str::to_owned);
+        info.current_text_value = Some(shown.clone());
+        info
+    });
+    (c.response, picked)
+}
+
 /// [`combo`] of line styles: each row with a sample of the line its style draws (`linestyles::style_row`); `options` that
 /// aren't a style (Invisible) have none.
 fn style_combo(ui: &mut Ui, salt: (Id, &str), label: UiId, current: &str, options: &[String], model: &Model) -> Option<String> {
@@ -4265,7 +4306,7 @@ impl BimApp {
                     let own =
                         |p: &&bimcraft_core::family::Parameter| p.instance && matches!(p.group(), Under::Group(x) if x.label() == group);
                     let params: Vec<_> = family.parameters.iter().filter(own).collect();
-                    if let Some(c) = self.component_rows(ui, id, values, &params, &f, &materials) {
+                    if let Some(c) = self.component_rows(ui, id, family, values, &params, &f, &materials) {
                         component_change = Some(c);
                     }
                 }
@@ -4901,7 +4942,7 @@ impl BimApp {
                 continue;
             }
             grid(ui, ("component", id, group), |ui| {
-                if let Some(c) = self.component_rows(ui, id, &values, &params, &fmt, &materials) {
+                if let Some(c) = self.component_rows(ui, id, f, &values, &params, &fmt, &materials) {
                     change = Some(c);
                 }
             });
@@ -4925,6 +4966,7 @@ impl BimApp {
         &mut self,
         ui: &mut Ui,
         id: Id,
+        family: &bimcraft_core::family::Family,
         values: &[Value],
         params: &[&bimcraft_core::family::Parameter],
         fmt: &Format,
@@ -4952,15 +4994,20 @@ impl BimApp {
             match p.kind {
                 // What a formula works out, or a reporting parameter reads: shown, not typed.
                 _ if p.formula.is_some() || p.reporting => {
-                    let text = if p.kind == Holds::Currency { currency_shown(&val, fmt) } else { shown(kind, &val, fmt) };
+                    let text = match p.kind {
+                        Holds::Currency => currency_shown(&val, fmt),
+                        Holds::FamilyType => choice_said(&val),
+                        _ => shown(kind, &val, fmt),
+                    };
                     ui.label(RichText::new(text).color(pal().muted));
                 }
-                // A family and a type it nests, read only: `Family : Type`.
                 Holds::FamilyType => {
-                    let said = serde_json::from_value::<bimcraft_core::family::Val>(val.clone())
-                        .map(|v| bimcraft_core::family::said_choice(&v))
-                        .unwrap_or_default();
-                    ui.label(RichText::new(said).color(pal().muted));
+                    let choices = family.choices(p.of.unwrap_or_default());
+                    let (response, picked) = choice_combo(ui, ("component-choice", id, &p.name), None, &val, &choices);
+                    response.labelled_by(name.id);
+                    if let Some(v) = picked {
+                        change = Some((p.name.clone(), Ok(v)));
+                    }
                 }
                 Holds::Image => {
                     let pictures = &self.session.model.images;
@@ -6299,7 +6346,8 @@ pub(crate) struct FamilyDialog {
     plant_typed: Vec<(&'static str, String, String)>,
     /// Pictures browsed for in this dialog, installed when the type is applied.
     images: BTreeMap<String, bimcraft_core::texture::Picture>,
-    /// Each multiline text, image and currency field as the dialog opened: one left as it was keeps the family's value.
+    /// Each multiline text, image, currency and family type (T24) field as the dialog opened: one OK leaves as it was isn't
+    /// sent, and keeps the family's value.
     opened: BTreeMap<String, String>,
 }
 
@@ -6330,7 +6378,10 @@ impl FamilyDialog {
                     Some(Val::Currency(n)) if p.formula.is_some() => currency_shown(&json!(n), &Format::of(m, show_units)),
                     Some(Val::Currency(n)) => n.to_string(),
                     Some(Val::Empty) => String::new(),
-                    Some(v @ Val::Choice { .. }) => bimcraft_core::family::said_choice(v),
+                    // A family type as `{"family", "type"}` written out (T24); blank for none.
+                    Some(v @ Val::Choice { .. }) => {
+                        v.chosen().map(|(a, b)| json!({"family": a, "type": b}).to_string()).unwrap_or_default()
+                    }
                     None => String::new(),
                 };
                 f.parameters
@@ -6365,7 +6416,7 @@ impl FamilyDialog {
             .collect();
         let opened = fields
             .iter()
-            .filter(|f| matches!(f.1, Holds::MultilineText | Holds::Image | Holds::Currency))
+            .filter(|f| matches!(f.1, Holds::MultilineText | Holds::Image | Holds::Currency | Holds::FamilyType))
             .map(|f| (f.0.clone(), f.2.clone()))
             .collect();
         FamilyDialog {
@@ -6394,12 +6445,14 @@ impl FamilyDialog {
     /// aren't what they hold.
     fn params(&self, name: &str, units: Units) -> Result<Value, String> {
         let mut set = serde_json::Map::new();
-        for (key, kind, typed, _, _, original) in self.fields.iter().filter(|f| !f.3 && f.1 != Holds::FamilyType) {
-            // A note, a picture or a price left as the type had it stays inherited from the family.
+        for (key, kind, typed, _, _, original) in self.fields.iter().filter(|f| !f.3) {
+            // A note, a picture, a price or a family type left as the type had it stays inherited from the family; a copy
+            // to a new type is sent it.
             if name == self.name && self.opened.get(key) == Some(typed) {
                 continue;
             }
             let v = match kind {
+                Holds::FamilyType => crate::editor::text_choice(typed),
                 Holds::Length => json!(
                     original
                         .as_ref()
@@ -6413,7 +6466,7 @@ impl FamilyDialog {
                     json!(number(typed).ok_or_else(|| tf("{}: `{}` is not a number", &[key, typed]))?)
                 }
                 Holds::YesNo => json!(typed == "1"),
-                Holds::Material | Holds::Text | Holds::Url | Holds::FamilyType | Holds::MultilineText => json!(typed),
+                Holds::Material | Holds::Text | Holds::Url | Holds::MultilineText => json!(typed),
                 Holds::Currency => json!(bimcraft_core::family::Currency::parse(typed)?),
                 Holds::Image if typed.is_empty() => Value::Null,
                 Holds::Image => json!(typed),
@@ -6465,6 +6518,7 @@ impl BimApp {
                             use bimcraft_core::plants::generic::{MODEL, PLAN_LINE_STYLE, PLAN_SYMBOL};
                             match kind {
                                 // What a formula works out, shown as Revit greys it.
+                                Holds::FamilyType if *computed => tb.shown(key, &choice_said(&crate::editor::text_choice(typed))),
                                 _ if *computed => tb.shown(key, typed),
                                 _ if plant && key == MODEL => {
                                     tb.row(t("3D Model"), |ui, l| crate::plant_pick::model_combo(ui, "type", l, typed));
@@ -6522,7 +6576,16 @@ impl BimApp {
                                 Holds::Angle => tb.text(key, typed, if d.show_units { "°" } else { "" }),
                                 Holds::Area => tb.text(key, typed, if d.show_units { model.units.area(0.0).1 } else { "" }),
                                 Holds::Volume => tb.text(key, typed, if d.show_units { model.units.volume(0.0).1 } else { "" }),
-                                Holds::FamilyType => tb.shown(key, typed),
+                                Holds::FamilyType => {
+                                    let choices = model
+                                        .families
+                                        .get(&d.family)
+                                        .and_then(|f| {
+                                            f.parameters.iter().find(|p| p.name == *key).map(|p| f.choices(p.of.unwrap_or_default()))
+                                        })
+                                        .unwrap_or_default();
+                                    tb.choice(key, typed, &choices);
+                                }
                                 Holds::Number | Holds::Integer | Holds::Text | Holds::Url | Holds::Currency => tb.text(key, typed, ""),
                             }
                         }

@@ -835,9 +835,7 @@ impl PickGeometry {
 
     /// Parts with an edge the view shows near the point, in order of distance to the closest stroke.
     pub fn edges_at(&self, st: &Staged, which: Which, at: P2, reach: f64) -> Vec<Part> {
-        self.forms(st, which)
-            .map(|drawn| drawn.edges_near(st, which, at, reach, |part| !self.hidden.contains(&part)))
-            .unwrap_or_default()
+        self.forms(st, which).map(|drawn| drawn.edges_near(st, which, at, reach, |part| !self.hidden.contains(&part))).unwrap_or_default()
     }
 
     /// The hovered part's edges as the view shows them; its own, where nearer parts conceal them all.

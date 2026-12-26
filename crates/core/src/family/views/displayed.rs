@@ -69,8 +69,9 @@ impl DisplayedForms {
     /// What view `which` would draw of `family` (sized by `values`), for a view that keeps nothing of what it drew (a
     /// ceiling plan): each form's solid within its heights, and each nested instance as the view draws it.
     pub(super) fn undrawn(family: &Family, values: &BTreeMap<String, Val>, st: &Staged, which: Which) -> Self {
-        let solids =
-            family.build_indexed(&super::super::kernel::MeshKernel, values, &mut HashMap::new(), &mut Default::default()).unwrap_or_default();
+        let solids = family
+            .build_indexed(&super::super::kernel::MeshKernel, values, &mut HashMap::new(), &mut Default::default())
+            .unwrap_or_default();
         let forms = solids.into_iter().filter(|(_, p)| in_view_range(p, st, which)).map(|(i, p)| (Part::Form(i), p.tris));
         let nested = (0..family.nested_instances.len()).map(|i| (Part::Nested(i), nested_drawn(family, values, st, which, i)));
         let pieces = forms

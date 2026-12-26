@@ -374,6 +374,8 @@ pub(crate) struct Associating {
     pub(crate) label: String,
     pub(crate) chosen: Option<String>,
     pub(crate) new: Option<(String, bool)>,
+    /// A family type's category (T24): only the family's family type parameters of it are offered.
+    pub(crate) of: Option<bimcraft_core::family::Category>,
 }
 
 /// A parameter New Parameter adds to the family: its name, what it holds, whether each instance has its own, and its value
@@ -523,7 +525,7 @@ fn material_row(ui: &mut Ui, material: &mut String, values: &BTreeMap<String, Va
 /// Associate Family Parameter, opening on `field` of `id`: tied already to one of `params`, that one is chosen.
 pub(crate) fn associating(id: &str, field: Field, kind: Holds, label: &str, now: Option<&str>, params: &[(String, Holds)]) -> Associating {
     let chosen = now.filter(|n| params.iter().any(|(p, k)| p == n && *k == kind)).map(String::from);
-    Associating { id: id.to_string(), field, kind, label: label.to_string(), chosen, new: None }
+    Associating { id: id.to_string(), field, kind, label: label.to_string(), chosen, new: None, of: None }
 }
 
 /// The name a measurement's value goes by in Properties, as Revit's.
@@ -714,9 +716,10 @@ pub(crate) fn associate(
     ctx: &egui::Context,
     a: &mut Associating,
     d: &mut dyn Tied,
-    params: &[(String, Holds)],
+    params: &[(&str, Holds, Option<bimcraft_core::family::Category>)],
     values: &BTreeMap<String, Val>,
 ) -> (bool, Option<NewParameter>) {
+    let of = a.of;
     let (mut done, mut add, mut ok, mut cancel) = (false, None, false, false);
     let title = if a.new.is_some() { t("Parameter Properties") } else { t("Associate Family Parameter") };
     let r = crate::popup::Modal::new(egui::Id::unique("associate-family-parameter"), title).width(380.0).show(ctx, |ui| {
@@ -737,7 +740,7 @@ pub(crate) fn associate(
                     ui.end_row();
                 });
                 let name = name.trim();
-                if params.iter().any(|(p, _)| p == name) {
+                if params.iter().any(|(p, ..)| *p == name) {
                     ui.colored_label(ui.visuals().error_fg_color, tf("The family has a parameter named {} already.", &[name]));
                 }
             } else {
@@ -750,9 +753,11 @@ pub(crate) fn associate(
                     if ui.selectable_label(a.chosen.is_none(), t("<None>")).clicked() {
                         a.chosen = None;
                     }
-                    for (name, _) in params.iter().filter(|(_, k)| *k == a.kind) {
-                        if ui.selectable_label(a.chosen.as_ref() == Some(name), name.as_str()).clicked() {
-                            a.chosen = Some(name.clone());
+                    for &(name, _, _) in
+                        params.iter().filter(|(_, kind, category)| *kind == a.kind && (a.kind != Holds::FamilyType || *category == of))
+                    {
+                        if ui.selectable_label(a.chosen.as_deref() == Some(name), name).clicked() {
+                            a.chosen = Some(name.to_string());
                         }
                     }
                 });
@@ -772,7 +777,7 @@ pub(crate) fn associate(
         // Parameter Properties: OK adds the parameter, chosen; Cancel goes back to the list.
         Some((typed, instance)) => {
             let name = typed.trim().to_string();
-            if ok && !name.is_empty() && !params.iter().any(|(p, _)| *p == name) {
+            if ok && !name.is_empty() && !params.iter().any(|(p, ..)| *p == name) {
                 add = Some(NewParameter { name: name.clone(), kind: a.kind, instance, value: d.value_now(a, values) });
                 a.chosen = Some(name);
             } else if !(cancel || r.should_close()) {
