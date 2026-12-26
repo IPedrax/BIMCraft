@@ -233,7 +233,7 @@ The places a map system is found by (assets/map/places.tsv) are Natural Earth's
 places, their names and positions only. Made with Natural Earth.
 
 ==============================================================================
-Pictures: jpeg-encoder and zune-jpegxl
+Pictures: jpeg-encoder, zune-jpegxl and image-webp
 ==============================================================================
 
 The core (bimcraft-core) writes JPEG and JPEG XL pictures of views and sheets
@@ -243,6 +243,11 @@ through two crates, unmodified:
     https://crates.io/crates/jpeg-encoder/0.7.1
   zune-jpegxl   MIT OR Apache-2.0 OR Zlib    JPEG XL, lossless
     https://crates.io/crates/zune-jpegxl/0.5.2
+
+and reads WebP pictures brought into a project through a third, unmodified:
+
+  image-webp    MIT OR Apache-2.0            WebP
+    https://crates.io/crates/image-webp/0.2.4
 
 This software is based in part on the work of the Independent JPEG Group.
 jpeg-encoder's forward DCT (src/fdct.rs, src/avx2/fdct.rs) is ported from

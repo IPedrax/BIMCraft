@@ -8379,7 +8379,7 @@ impl Camera {
         let (dx, dy) = (e.0 - o.0, e.1 - o.1);
         let shown = dx * dx + dy * dy;
         // Less than a twentieth of a pixel for 100 m: square to the picture.
-        (axis < 3 && shown > (0.05 / 1e5f64).powi(2)).then(|| ((to.0 - from.0) * dx + (to.1 - from.1) * dy) / shown)
+        (axis < 3 && shown > (0.05 / 1e5f64).powi(2)).then_some(((to.0 - from.0) * dx + (to.1 - from.1) * dy) / shown)
     }
 
     fn project_xy(&self, p: P3) -> (f64, f64) {
@@ -8601,6 +8601,17 @@ impl Image {
     /// paper. Where a background shows.
     pub fn empty_at(&self, i: usize) -> bool {
         self.hit.get(i).is_none_or(|t| *t == u32::MAX) && self.rgba.get(i * 4..i * 4 + 3) == Some(&[PAPER.0, PAPER.1, PAPER.2][..])
+    }
+
+    /// Clears the paper round the model, so what is painted under the picture shows there.
+    pub fn clear_paper(&mut self) {
+        for i in 0..self.rgba.len() / 4 {
+            if self.empty_at(i)
+                && let Some(px) = self.rgba.get_mut(i * 4..i * 4 + 4)
+            {
+                px.fill(0);
+            }
+        }
     }
 
     /// The picture's pixel at view point `(x, y)`: the view's coordinates, which a scaled picture maps to its own.

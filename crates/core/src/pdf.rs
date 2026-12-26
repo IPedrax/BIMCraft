@@ -219,7 +219,7 @@ fn image(width: u32, height: u32, rgba: &[u8], opaque: bool) -> Option<Image> {
         return None;
     }
     let pixels = rgba.as_chunks::<4>().0;
-    let clear = pixels.iter().any(|[.., a]| *a < 255);
+    let clear = clear(rgba);
     let over_white = |c: u8, a: u8| ((u16::from(c) * u16::from(a) + 255 * (255 - u16::from(a))) / 255) as u8;
     let rgb: Vec<u8> = if clear && opaque {
         pixels.iter().flat_map(|[r, g, b, a]| [over_white(*r, *a), over_white(*g, *a), over_white(*b, *a)]).collect()
@@ -231,6 +231,56 @@ fn image(width: u32, height: u32, rgba: &[u8], opaque: bool) -> Option<Image> {
     (width, height, &rgb, &alpha).hash(&mut h);
     let pixels = Pixels { size: (width, height), rgb: Arc::new(rgb), alpha: alpha.map(Arc::new), hash: h.finish() };
     Image::from_custom(pixels, false).ok()
+}
+
+/// The dots to an inch a photo prints at, where it has them.
+const PHOTO_DPI: f64 = 300.0;
+
+/// Photo `p`, drawn `size` pixels of `mm` each, as a JPEG as fine as it prints; none where the drawing's own pixels are as fine.
+fn finer(p: &crate::render::Full, size: (u32, u32), mm: f64) -> Option<Image> {
+    let (w, h) = p.picture.size();
+    let [l, t, r, b] = p.part;
+    let (w, h) = (w as f64 * (r - l).abs(), h as f64 * (b - t).abs());
+    let most = (w / f64::from(size.0)).min(h / f64::from(size.1));
+    let by = (mm / 25.4 * PHOTO_DPI).min(most);
+    if by.is_nan() || by <= 1.0 {
+        return None;
+    }
+    let px = |n: u32| (f64::from(n) * by).round().clamp(1.0, 65_535.0) as u16;
+    let (w, h) = (px(size.0), px(size.1));
+    let rgba = p.rgba(w.into(), h.into());
+    let mut file = Vec::new();
+    jpeg_encoder::Encoder::new(&mut file, 90).encode(&rgba, w, h, jpeg_encoder::ColorType::Rgba).ok()?;
+    Image::from_jpeg(file.into(), false).ok()
+}
+
+/// Whether any of the pixels of `rgba` is see-through.
+fn clear(rgba: &[u8]) -> bool {
+    rgba.as_chunks::<4>().0.iter().any(|[.., a]| *a < 255)
+}
+
+/// A placed picture, drawn `size` pixels of `mm` each: its own pixels, as many as print, a PNG's as they are; and where on the
+/// image it lies, 0 to 1 across and down (the image may reach a part of a pixel past it).
+fn placed(p: &crate::render::Full, size: (u32, u32), mm: f64, opaque: bool) -> Option<(Image, [f64; 4])> {
+    let there = p.there()?;
+    let [l, t, r, b] = there;
+    // What it is cut to is the page's path, so a photo stays a JPEG, which has nothing see-through.
+    let p = crate::render::Full { cut: None, ..p.clone().within((l, t), (r, b)) };
+    let (pw, ph) = p.picture.size();
+    let px = |of: usize, share: f64, drawn: u32, shown: f64| {
+        let print = f64::from(drawn) * shown * mm / 25.4 * PHOTO_DPI;
+        (of as f64 * share.abs()).min(print).round().clamp(1.0, 65_535.0) as u16
+    };
+    let (w, h) = (px(pw, p.part[2] - p.part[0], size.0, r - l), px(ph, p.part[3] - p.part[1], size.1, b - t));
+    let rgba = p.rgba(w.into(), h.into());
+    let image = if p.picture.is_jpeg() {
+        let mut file = Vec::new();
+        jpeg_encoder::Encoder::new(&mut file, 90).encode(&rgba, w, h, jpeg_encoder::ColorType::Rgba).ok()?;
+        Image::from_jpeg(file.into(), false).ok()?
+    } else {
+        image(w.into(), h.into(), &rgba, opaque)?
+    };
+    Some((image, there))
 }
 
 fn colour(c: Rgb) -> krilla::color::rgb::Color {
@@ -302,15 +352,43 @@ fn draw(surface: &mut Surface, d: &Drawing, place: Option<Place>, opaque: bool) 
                 }));
                 surface.draw_path(&path);
             }
-            Prim::Image { at, width, height, rgba, angle, .. } => {
-                let (Some(img), Some(size)) = (image(*width, *height, rgba, opaque), Size::from_wh(*width as f32, *height as f32)) else {
+            Prim::Image { at, width, height, rgba, angle, full, .. } => {
+                let (img, [x0, y0, x1, y1]) = match full {
+                    Some(p) if rgba.is_empty() => match placed(p, (*width, *height), k, opaque) {
+                        Some((img, there)) => (Some(img), there),
+                        None => continue,
+                    },
+                    None if opaque && *angle == 0.0 && clear(rgba) => {
+                        let flat = d.under_image(i, (*at, *width, *height), rgba);
+                        (image(*width, *height, flat.as_deref().unwrap_or(rgba), opaque), [0.0, 0.0, 1.0, 1.0])
+                    }
+                    _ => {
+                        let fine = full.as_ref().and_then(|p| finer(p, (*width, *height), k));
+                        (fine.or_else(|| image(*width, *height, rgba, opaque)), [0.0, 0.0, 1.0, 1.0])
+                    }
+                };
+                let (w, h) = (f64::from(*width), f64::from(*height));
+                let (Some(img), Some(size)) = (img, Size::from_wh(((x1 - x0) * w) as f32, ((y1 - y0) * h) as f32)) else {
                     continue;
                 };
                 surface.push_transform(&Transform::from_translate(at.0, at.1));
                 if angle.is_finite() && *angle != 0.0 {
                     surface.push_transform(&Transform::from_rotate_at(angle.to_degrees(), *width as f32 / 2.0, *height as f32 / 2.0));
                 }
+                let ring = full
+                    .as_ref()
+                    .and_then(|f| f.cut.as_ref())
+                    .map(|ring| ring.iter().map(|(x, y)| ((x * w) as f32, (y * h) as f32)).collect::<Vec<_>>());
+                let ring = ring.and_then(|ring| path(&[&ring], true));
+                if let Some(ring) = &ring {
+                    surface.push_clip_path(ring, &FillRule::NonZero);
+                }
+                surface.push_transform(&Transform::from_translate((x0 * w) as f32, (y0 * h) as f32));
                 surface.draw_image(img, size);
+                surface.pop();
+                if ring.is_some() {
+                    surface.pop();
+                }
                 if angle.is_finite() && *angle != 0.0 {
                     surface.pop();
                 }
@@ -449,6 +527,22 @@ mod tests {
     use crate::engine::Session;
 
     #[test]
+    fn a_page_with_nothing_see_through_shows_the_picture_under_a_clear_one() {
+        let png = tiny_skia::Pixmap::from_vec([220, 20, 20, 255].repeat(16), tiny_skia::IntSize::from_wh(4, 4).unwrap()).unwrap();
+        let red = crate::texture::Picture::import("red", &png.encode_png().unwrap()).unwrap();
+        let mut d = Drawing::new(crate::render::View { angle: 0.0, scale: 1.0, cx: 10.0, cy: 10.0, width: 20, height: 20 });
+        let over = |rgba| Prim::Image { at: (5.0, 5.0), width: 2, height: 1, rgba, ink: false, angle: 0.0, full: None };
+        let half = vec![0, 0, 0, 0, 10, 20, 30, 255];
+        d.push(over(half.clone()));
+        assert!(d.under_image(0, ((5.0, 5.0), 2, 1), &half).is_none(), "nothing under it");
+        d.prims.clear();
+        let full = Some(crate::render::Full::whole(red));
+        d.push(Prim::Image { at: (0.0, 0.0), width: 20, height: 20, rgba: Vec::new(), ink: false, angle: 0.0, full });
+        d.push(over(half.clone()));
+        assert_eq!(d.under_image(1, ((5.0, 5.0), 2, 1), &half).unwrap(), [220, 20, 20, 255, 10, 20, 30, 255]);
+    }
+
+    #[test]
     fn text_carrier_sheet_pdf_matches_flattened_fallback() {
         let mut s = Session::new();
         s.script(
@@ -581,7 +675,15 @@ mod tests {
     #[test]
     fn a_picture_with_clear_parts_keeps_its_mask_but_not_in_pdf_a_1() {
         let mut d = Drawing::new(crate::render::View { angle: 0.0, scale: 1.0, cx: 0.0, cy: 0.0, width: 10, height: 10 });
-        d.push(Prim::Image { at: (0.0, 0.0), width: 2, height: 1, rgba: vec![255, 0, 0, 255, 0, 0, 0, 0], ink: false, angle: 0.0 });
+        d.push(Prim::Image {
+            at: (0.0, 0.0),
+            width: 2,
+            height: 1,
+            rgba: vec![255, 0, 0, 255, 0, 0, 0, 0],
+            ink: false,
+            angle: 0.0,
+            full: None,
+        });
         let mask = |archive| {
             let bytes = document(&[Page::new(&d, P2(10.0, 10.0))], &Settings { archive, ..Settings::default() }).unwrap();
             bytes.windows(6).any(|w| w == b"/SMask")

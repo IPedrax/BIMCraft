@@ -241,8 +241,8 @@ fn a_plan_paints_the_scan_it_sees() {
     std::fs::write(&path, floor).unwrap();
     let mut h = app(&format!("{HOUSE}\npoint_cloud {}", json!({"path": path, "origin": "file"})));
     h.run();
-    let loaded = h.state().canvas.drawing.pictures.as_ref().map(|(_, t)| t.len());
-    assert_eq!(loaded, Some(1), "the scan's picture is on the card");
+    let loaded = h.state().canvas.drawing.pictures.textures().len();
+    assert_eq!(loaded, 1, "the scan's picture is on the card");
 }
 
 #[test]

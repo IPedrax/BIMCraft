@@ -1,7 +1,7 @@
 //! Textures: what a material's surfaces look like in the 3D view. A pattern drawn in code (bricks,
-//! boards, concrete…) or a picture the user adds (a PNG or a JPEG), laid on a face at its real size in
-//! millimetres, turned and moved as its material says. A picture is kept in the project as a PNG, so
-//! a project carries its own textures.
+//! boards, concrete…) or a picture the user adds (a PNG, a JPEG or a WebP), laid on a face at its real size in
+//! millimetres, turned and moved as its material says. A picture is kept in the project as a PNG or a JPEG, which every
+//! version reads, so a project carries its own textures; one a camera took on its side comes in upright.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -15,7 +15,7 @@ use crate::model::{MAX_COORD, MAX_TEXT, mix};
 use crate::render::Rgb;
 
 /// Pictures one project may hold: the five of the starter library's Grass, Gravel, Wood, Paving and Water among them.
-pub const MAX_IMAGES: usize = 32;
+pub const MAX_IMAGES: usize = 256;
 /// The longest side a material's picture is kept at, px: a larger one is halved down to it.
 pub const MAX_SIDE: usize = 1024;
 /// The longest side a picture placed in a view is kept at, px: a drawing needs more than a texture does.
@@ -23,6 +23,10 @@ pub const MAX_PLACED_SIDE: usize = 4096;
 /// What a file may be before it's refused: bytes, and pixels.
 pub const MAX_BYTES: usize = 32 << 20;
 const MAX_PIXELS: u64 = 16_000_000;
+/// What a file brought in may have, a phone's or a camera's photo whole; it is halved down to [`MAX_PIXELS`] at most.
+const MAX_IMPORT_PIXELS: u64 = 64_000_000;
+/// The longest side a file brought in may have, px.
+const MAX_IMPORT_SIDE: usize = 16_384;
 /// A picture an image fill is made of, smaller than a texture's, since a plan draws it pixel by pixel: the longest side it is
 /// kept at, px, and the largest file taken.
 pub const FILL_MAX_SIDE: usize = 512;
@@ -196,7 +200,7 @@ impl Level {
 
     /// Half its size each way, a pixel the average of the four it covers.
     fn halved(&self) -> Level {
-        let (w, h) = ((self.w / 2).max(1), (self.h / 2).max(1));
+        let (w, h) = halved((self.w, self.h));
         let mut rgb = Vec::with_capacity(w * h * 3);
         for y in 0..h {
             for x in 0..w {
@@ -229,7 +233,9 @@ fn chain(base: Level) -> Vec<Level> {
 pub struct Picture {
     name: String,
     png: Arc<Vec<u8>>,
-    levels: Arc<Vec<Level>>,
+    size: (usize, usize),
+    /// Its pixels, read from the file the first time they are asked for: a project of many photos holds only those it has shown.
+    levels: Arc<OnceLock<Arc<Vec<Level>>>>,
 }
 
 impl std::fmt::Debug for Picture {
@@ -258,8 +264,11 @@ impl TryFrom<PictureFile> for Picture {
 
     fn try_from(f: PictureFile) -> Result<Picture, String> {
         let bytes = unbase64(&f.png).ok_or("a picture's data isn't base64")?;
-        let base = decode(&bytes).map_err(|e| format!("picture `{}`: {e}", f.name))?;
-        Ok(Picture { name: f.name, png: Arc::new(bytes), levels: Arc::new(chain(shrunk_to(base, MAX_SIDE))) })
+        let (mut w, mut h) = measured(&bytes).map_err(|e| format!("picture `{}`: {e}", f.name))?;
+        while !fits((w, h), MAX_PLACED_SIDE) {
+            (w, h) = halved((w, h));
+        }
+        Ok(Picture { name: f.name, png: Arc::new(bytes), size: (w, h), levels: Arc::default() })
     }
 }
 
@@ -275,32 +284,42 @@ impl<'de> Deserialize<'de> for Picture {
     }
 }
 
+/// Levels of `base` read already.
+fn held(base: Level) -> Arc<OnceLock<Arc<Vec<Level>>>> {
+    Arc::new(OnceLock::from(Arc::new(chain(base))))
+}
+
 impl Picture {
+    /// Its levels, finest first, from as large as it was taken in: a placed one's are a drawing's, and [`Sampler`] looks a
+    /// texture up in those a texture has. A project's file says only its size when it opens ([`measured`]): one spoilt after that is white.
+    fn levels(&self) -> &Arc<Vec<Level>> {
+        self.levels.get_or_init(|| {
+            let base = decode(&self.png).map(|b| shrunk_to(b, MAX_PLACED_SIDE));
+            Arc::new(chain(base.unwrap_or_else(|_| Level { w: 1, h: 1, rgb: vec![255; 3] })))
+        })
+    }
+
     /// A picture named `name` from the bytes of a PNG or a JPEG file, for a material's texture; refused if it's neither, or too
     /// big to hold. It's kept at most [`MAX_SIDE`] px a side.
     pub fn import(name: &str, bytes: &[u8]) -> Result<Picture, String> {
         Picture::import_at(name, bytes, MAX_SIDE)
     }
 
-    /// [`Picture::import`], kept at most `side` px a side. A file that fits is kept as it came, byte for byte: a JPEG stays
-    /// a JPEG, as small as it was. One halved to fit is written again as what it was, a JPEG (at quality 90) or a PNG.
+    /// [`Picture::import`], kept at most `side` px a side. A PNG or a JPEG that fits is kept as it came, byte for byte: a JPEG
+    /// stays a JPEG, as small as it was. One halved to fit or turned upright is written again as what it was, a JPEG (at
+    /// quality 90) or a PNG; a WebP always is, a lossy one as a JPEG.
     pub fn import_at(name: &str, bytes: &[u8], side: usize) -> Result<Picture, String> {
-        let full = decode(bytes)?;
-        let whole = full.w.max(full.h) <= side;
+        let Brought { level: full, as_it_came, lossy } = bring(bytes)?;
+        let whole = as_it_came && fits((full.w, full.h), side);
         let base = shrunk_to(full, side);
         let file = if whole {
             bytes.to_vec()
-        } else if is_jpeg(bytes) {
-            let (w, h) = (u16::try_from(base.w).map_err(|_| "it's too wide")?, u16::try_from(base.h).map_err(|_| "it's too tall")?);
-            let mut out = Vec::new();
-            jpeg_encoder::Encoder::new(&mut out, 90).encode(&base.rgb, w, h, jpeg_encoder::ColorType::Rgb).map_err(|e| e.to_string())?;
-            out
+        } else if lossy {
+            jpeg(&base)?
         } else {
-            let rgba: Vec<u8> = base.rgb.as_chunks::<3>().0.iter().flat_map(|p| [p[0], p[1], p[2], 255]).collect();
-            let size = tiny_skia::IntSize::from_wh(base.w as u32, base.h as u32).ok_or("it has no size")?;
-            tiny_skia::Pixmap::from_vec(rgba, size).ok_or("it has no size")?.encode_png().map_err(|e| e.to_string())?
+            png(&base)?
         };
-        Ok(Picture { name: name.chars().take(MAX_TEXT).collect(), png: Arc::new(file), levels: Arc::new(chain(base)) })
+        Ok(Picture { name: name.chars().take(MAX_TEXT).collect(), png: Arc::new(file), size: (base.w, base.h), levels: held(base) })
     }
 
     /// The same, kept at most `side` px a side ([`MAX_SIDE`] at most): an image fill's at [`FILL_MAX_SIDE`].
@@ -328,12 +347,13 @@ impl Picture {
             return Picture::import(name, &file);
         }
         let base = decode(&file)?;
-        Ok(Picture { name: name.chars().take(MAX_TEXT).collect(), png: Arc::new(file), levels: Arc::new(chain(shrunk(base))) })
+        let base = shrunk(base);
+        Ok(Picture { name: name.chars().take(MAX_TEXT).collect(), png: Arc::new(file), size: (base.w, base.h), levels: held(base) })
     }
 
     /// Its pixels at its full size: its width and height, px, and their red, green and blue, row by row from the top.
     pub fn pixels(&self) -> (usize, usize, &[u8]) {
-        self.levels.first().map_or((0, 0, &[][..]), |l| (l.w, l.h, &l.rgb[..]))
+        self.levels().first().map_or((0, 0, &[][..]), |l| (l.w, l.h, &l.rgb[..]))
     }
 
     /// The file it is kept as: a PNG, or a JPEG as it came.
@@ -351,7 +371,7 @@ impl Picture {
             return Some(hit);
         }
         let base = decode(bytes).ok().filter(|l| l.w.max(l.h) <= FILL_MAX_SIDE)?;
-        let picture = Picture { name: name.into(), png: Arc::new(bytes.to_vec()), levels: Arc::new(chain(base)) };
+        let picture = Picture { name: name.into(), png: Arc::new(bytes.to_vec()), size: (base.w, base.h), levels: held(base) };
         if let Ok(mut r) = read.lock() {
             r.insert(name, picture.clone());
         }
@@ -364,14 +384,14 @@ impl Picture {
 
     /// Its width and height, px.
     pub fn size(&self) -> (usize, usize) {
-        self.levels.first().map_or((0, 0), |l| (l.w, l.h))
+        self.size
     }
 
     /// Its pixels scaled to `w` by `h` px as straight RGBA, all opaque (a picture is kept over white): taken from the smallest
     /// level at least that wide, each pixel the blend of the four nearest.
     pub fn rgba(&self, w: u32, h: u32) -> Vec<u8> {
         let (w, h) = (w.max(1) as usize, h.max(1) as usize);
-        let Some(level) = self.levels.iter().rev().find(|l| l.w >= w).or_else(|| self.levels.first()) else {
+        let Some(level) = self.levels().iter().rev().find(|l| l.w >= w).or_else(|| self.levels().first()) else {
             return vec![255; w * h * 4];
         };
         let (lw, lh) = (level.w.max(1), level.h.max(1));
@@ -413,12 +433,135 @@ fn shrunk(level: Level) -> Level {
     shrunk_to(level, MAX_PLACED_SIDE)
 }
 
-/// `level` halved down until neither side is longer than `side`.
+/// Half of `w` by `h` px each way, a pixel at least.
+fn halved((w, h): (usize, usize)) -> (usize, usize) {
+    ((w / 2).max(1), (h / 2).max(1))
+}
+
+/// Whether `w` by `h` px is no longer than `side` either way, and no more pixels than a project's picture has.
+fn fits((w, h): (usize, usize), side: usize) -> bool {
+    w.max(h) <= side.max(1) && w as u64 * h as u64 <= MAX_PIXELS
+}
+
+/// `level` halved down until neither side is longer than `side`, nor its pixels more than a project's picture has.
 fn shrunk_to(mut level: Level, side: usize) -> Level {
-    while level.w.max(level.h) > side.max(1) {
+    while !fits((level.w, level.h), side) {
         level = level.halved();
     }
     level
+}
+
+/// `level` as a camera's `orientation` says to look at it (Exif's, 1 to 8): turned by quarters, mirrored or both.
+fn upright(level: Level, orientation: u16) -> Level {
+    if !(2..=8).contains(&orientation) {
+        return level;
+    }
+    let Level { w, h, rgb } = level;
+    // From 5 on its rows are the picture's columns.
+    let (nw, nh) = if orientation >= 5 { (h, w) } else { (w, h) };
+    let mut out = Vec::with_capacity(rgb.len());
+    for y in 0..nh {
+        for x in 0..nw {
+            let (sx, sy) = match orientation {
+                2 => (w - 1 - x, y),
+                3 => (w - 1 - x, h - 1 - y),
+                4 => (x, h - 1 - y),
+                5 => (y, x),
+                6 => (y, h - 1 - x),
+                7 => (w - 1 - y, h - 1 - x),
+                _ => (w - 1 - y, x),
+            };
+            let at = (sy * w + sx) * 3;
+            out.extend_from_slice(rgb.get(at..at + 3).unwrap_or(&[255; 3]));
+        }
+    }
+    Level { w: nw, h: nh, rgb: out }
+}
+
+/// The orientation Exif data gives (its first directory's tag 0x0112), from its TIFF header on; 1, as it is, where it gives none.
+fn orientation(exif: &[u8]) -> u16 {
+    let exif = exif.strip_prefix(b"Exif\0\0").unwrap_or(exif);
+    let read = || -> Option<u16> {
+        let big = match exif.get(..4)? {
+            b"MM\0*" => true,
+            b"II*\0" => false,
+            _ => return None,
+        };
+        let two = |at: usize| {
+            let b = <[u8; 2]>::try_from(exif.get(at..at.checked_add(2)?)?).ok()?;
+            Some(if big { u16::from_be_bytes(b) } else { u16::from_le_bytes(b) })
+        };
+        let b = <[u8; 4]>::try_from(exif.get(4..8)?).ok()?;
+        let first = usize::try_from(if big { u32::from_be_bytes(b) } else { u32::from_le_bytes(b) }).ok()?;
+        (0..usize::from(two(first)?)).find_map(|i| {
+            let entry = first.checked_add(2 + i * 12)?;
+            // One number of two bytes, held where a longer value's place would be.
+            (two(entry)? == 0x0112 && two(entry.checked_add(2)?)? == 3).then(|| two(entry.checked_add(8)?))?
+        })
+    };
+    read().filter(|o| (1..=8).contains(o)).unwrap_or(1)
+}
+
+/// A file brought in: its pixels, upright; whether its bytes are what a project keeps, as they came; and whether it lost
+/// detail to be small already, so a JPEG of it is fit to keep.
+struct Brought {
+    level: Level,
+    as_it_came: bool,
+    lossy: bool,
+}
+
+/// The pixels of a picture file the user brings in: a PNG, a JPEG or a WebP, larger than a project's own may be.
+fn bring(bytes: &[u8]) -> Result<Brought, String> {
+    if is_webp(bytes) {
+        let (level, lossy, turn) = webp(bytes)?;
+        return Ok(Brought { level: upright(level, turn), as_it_came: false, lossy });
+    }
+    let (level, turn) = decode_to(bytes, MAX_IMPORT_PIXELS)?;
+    Ok(Brought { level: upright(level, turn), as_it_came: turn == 1, lossy: is_jpeg(bytes) })
+}
+
+/// Whether `bytes` are a WebP's.
+fn is_webp(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP")
+}
+
+/// A WebP's pixels over white (a moving one's first picture), whether it is a lossy one, and its orientation.
+fn webp(bytes: &[u8]) -> Result<(Level, bool, u16), String> {
+    if bytes.len() > MAX_BYTES {
+        return Err(format!("it's {} bytes; up to {MAX_BYTES}", bytes.len()));
+    }
+    let no = |e: image_webp::DecodingError| format!("it isn't a WebP BIMCraft can read: {e}");
+    let mut decoder = image_webp::WebPDecoder::new(std::io::Cursor::new(bytes)).map_err(no)?;
+    let (w, h) = decoder.dimensions();
+    too_big(w.into(), h.into(), MAX_IMPORT_PIXELS)?;
+    decoder.set_memory_limit(MAX_BYTES);
+    let turn = decoder.exif_metadata().ok().flatten().map_or(1, |e| orientation(&e));
+    let (lossy, clear) = (decoder.is_lossy(), decoder.has_alpha());
+    let mut pixels = vec![0; decoder.output_buffer_size().ok_or("it's too large")?];
+    decoder.read_image(&mut pixels).map_err(no)?;
+    if clear {
+        let over = |c: u8, a: u8| ((u16::from(c) * u16::from(a) + 255 * (255 - u16::from(a))) / 255) as u8;
+        pixels = pixels.as_chunks::<4>().0.iter().flat_map(|[r, g, b, a]| [over(*r, *a), over(*g, *a), over(*b, *a)]).collect();
+    }
+    let (w, h) = (w as usize, h as usize);
+    if pixels.len() != w * h * 3 {
+        return Err("it isn't a WebP BIMCraft can read".into());
+    }
+    Ok((Level { w, h, rgb: pixels }, lossy, turn))
+}
+
+/// What a file of a kind BIMCraft doesn't read is, for the reason to say what to do about it.
+fn foreign(bytes: &[u8]) -> String {
+    let brand = bytes.get(4..8).filter(|b| *b == b"ftyp").and_then(|_| bytes.get(8..12));
+    let kind = match brand {
+        Some(b"heic" | b"heix" | b"heim" | b"heis" | b"hevc" | b"mif1" | b"msf1") => "a HEIC photo",
+        Some(b"avif" | b"avis") => "an AVIF picture",
+        _ if bytes.starts_with(b"GIF8") => "a GIF picture",
+        _ if bytes.starts_with(b"BM") => "a BMP picture",
+        _ if bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*") => "a TIFF picture",
+        _ => return "it's neither a PNG, a JPEG nor a WebP".into(),
+    };
+    format!("it's {kind}, which BIMCraft can't read: save it as a JPEG or a PNG and bring that in")
 }
 
 /// Whether `bytes` are a JPEG's.
@@ -427,24 +570,73 @@ fn is_jpeg(bytes: &[u8]) -> bool {
 }
 
 /// Whether `w` by `h` px is a size to take.
-fn too_big(w: u64, h: u64) -> Result<(), String> {
-    if w == 0 || h == 0 || w * h > MAX_PIXELS {
-        return Err(format!("it's {w} by {h} px; a picture has up to {MAX_PIXELS} pixels"));
+fn too_big(w: u64, h: u64, most: u64) -> Result<(), String> {
+    if w == 0 || h == 0 || w.saturating_mul(h) > most {
+        return Err(format!("it's {w} by {h} px; a picture has up to {most} pixels"));
     }
-    Ok(())
+    // A size a project keeps is always read: what the program ships with, and a file's own, don't wait on free memory.
+    if w * h <= MAX_PIXELS {
+        return Ok(());
+    }
+    // Its pixels twice over, as four bytes and as three, while it is read and halved.
+    let need = w * h * 7;
+    match crate::memory::free() {
+        Some(free) if need > free => Err(format!("it needs about {} of memory, more than is free", crate::memory::bytes(need))),
+        _ => Ok(()),
+    }
 }
 
-/// The pixels of a PNG or a JPEG, as RGB.
-fn decode(bytes: &[u8]) -> Result<Level, String> {
+/// The first bytes of a PNG.
+const PNG: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+
+/// The size PNG `bytes` says it has, right after its signature and its first chunk's length and name.
+fn png_size(bytes: &[u8]) -> Result<(u64, u64), String> {
+    let size = bytes.get(16..24).ok_or("it's cut short")?;
+    let word = |i: usize| u64::from(u32::from_be_bytes([size[i], size[i + 1], size[i + 2], size[i + 3]]));
+    Ok((word(0), word(4)))
+}
+
+type Jpeg<'a> = JpegDecoder<ZCursor<&'a [u8]>>;
+
+/// JPEG `bytes`, read up to its pixels, and the size it says it has.
+fn jpeg_header(bytes: &[u8]) -> Result<(Jpeg<'_>, usize, usize), String> {
+    let options = DecoderOptions::default().set_max_width(MAX_IMPORT_SIDE).set_max_height(MAX_IMPORT_SIDE);
+    let mut decoder = JpegDecoder::new_with_options(ZCursor::new(bytes), options);
+    decoder.decode_headers().map_err(|e| format!("it isn't a JPEG BIMCraft can read: {e:?}"))?;
+    let (w, h) = decoder.dimensions().ok_or("it has no size")?;
+    Ok((decoder, w, h))
+}
+
+/// The size of a PNG or a JPEG a project keeps, from the start of its file: its pixels wait until it is shown.
+fn measured(bytes: &[u8]) -> Result<(usize, usize), String> {
     if bytes.len() > MAX_BYTES {
         return Err(format!("it's {} bytes; up to {MAX_BYTES}", bytes.len()));
     }
-    if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
-        // The size is in the header, right after the signature and the chunk's length and name: checked before
-        // the decoder makes room for it.
-        let size = bytes.get(16..24).ok_or("it's cut short")?;
-        let word = |i: usize| u64::from(u32::from_be_bytes([size[i], size[i + 1], size[i + 2], size[i + 3]]));
-        too_big(word(0), word(4))?;
+    let (w, h) = if bytes.starts_with(&PNG) {
+        png_size(bytes)?
+    } else if is_jpeg(bytes) {
+        jpeg_header(bytes).map(|(_, w, h)| (w as u64, h as u64))?
+    } else {
+        return Err(foreign(bytes));
+    };
+    too_big(w, h, MAX_PIXELS)?;
+    Ok((w as usize, h as usize))
+}
+
+/// The pixels of a PNG or a JPEG a project keeps, as RGB, as they lie in the file.
+fn decode(bytes: &[u8]) -> Result<Level, String> {
+    decode_to(bytes, MAX_PIXELS).map(|(level, _)| level)
+}
+
+/// The pixels of a PNG or a JPEG of up to `most` pixels, as RGB, and the orientation a camera gave it (1, as it is).
+fn decode_to(bytes: &[u8], most: u64) -> Result<(Level, u16), String> {
+    if bytes.len() > MAX_BYTES {
+        return Err(format!("it's {} bytes; up to {MAX_BYTES}", bytes.len()));
+    }
+    if bytes.starts_with(&PNG) {
+        // Checked before the decoder makes room for it.
+        let (w, h) = png_size(bytes)?;
+        too_big(w, h, most)?;
         let pixmap = tiny_skia::Pixmap::decode_png(bytes).map_err(|e| format!("it isn't a PNG BIMCraft can read: {e}"))?;
         // Over white where it lets it through: its pixels are premultiplied.
         let rgb = pixmap
@@ -457,21 +649,58 @@ fn decode(bytes: &[u8]) -> Result<Level, String> {
                 [p[0].saturating_add(clear), p[1].saturating_add(clear), p[2].saturating_add(clear)]
             })
             .collect();
-        Ok(Level { w: pixmap.width() as usize, h: pixmap.height() as usize, rgb })
-    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        let options = DecoderOptions::default().set_max_width(8192).set_max_height(8192);
-        let mut decoder = JpegDecoder::new_with_options(ZCursor::new(bytes), options);
-        decoder.decode_headers().map_err(|e| format!("it isn't a JPEG BIMCraft can read: {e:?}"))?;
-        let (w, h) = decoder.dimensions().ok_or("it has no size")?;
-        too_big(w as u64, h as u64)?;
+        Ok((Level { w: pixmap.width() as usize, h: pixmap.height() as usize, rgb }, 1))
+    } else if is_jpeg(bytes) {
+        let (mut decoder, w, h) = jpeg_header(bytes)?;
+        too_big(w as u64, h as u64, most)?;
+        let turn = decoder.exif().map_or(1, |e| orientation(e));
         let rgb = decoder.decode().map_err(|e| format!("it isn't a JPEG BIMCraft can read: {e:?}"))?;
         if rgb.len() != w * h * 3 {
             return Err("it isn't a JPEG of colour BIMCraft can read".into());
         }
-        Ok(Level { w, h, rgb })
+        Ok((Level { w, h, rgb }, turn))
     } else {
-        Err("it's neither a PNG nor a JPEG".into())
+        Err(foreign(bytes))
     }
+}
+
+/// The JPEG of `w` by `h` px of straight RGBA over white, halved until it is at most `side` px a side.
+pub(crate) fn jpeg_of(w: usize, h: usize, rgba: &[u8], side: usize) -> Result<Vec<u8>, String> {
+    jpeg(&over_white(w, h, rgba, side)?)
+}
+
+/// [`jpeg_of`] as a PNG where that is at most `most` bytes: over white too, as a project's pictures have nothing see-through.
+pub(crate) fn file_of(w: usize, h: usize, rgba: &[u8], side: usize, most: usize) -> Result<Vec<u8>, String> {
+    let base = over_white(w, h, rgba, side)?;
+    let png = png(&base)?;
+    if png.len() <= most { Ok(png) } else { jpeg(&base) }
+}
+
+/// `w` by `h` px of straight RGBA over white, halved until it is at most `side` px a side.
+fn over_white(w: usize, h: usize, rgba: &[u8], side: usize) -> Result<Level, String> {
+    if w == 0 || h == 0 || w.checked_mul(h).and_then(|n| n.checked_mul(4)) != Some(rgba.len()) {
+        return Err(format!("{} bytes aren't a picture of {w} x {h}", rgba.len()));
+    }
+    let over = |p: &[u8; 4]| {
+        let a = u32::from(p[3]);
+        [p[0], p[1], p[2]].map(|c| ((u32::from(c) * a + 255 * (255 - a) + 127) / 255) as u8)
+    };
+    Ok(shrunk_to(Level { w, h, rgb: rgba.as_chunks::<4>().0.iter().flat_map(over).collect() }, side))
+}
+
+/// `of` as a PNG file.
+fn png(of: &Level) -> Result<Vec<u8>, String> {
+    let rgba: Vec<u8> = of.rgb.as_chunks::<3>().0.iter().flat_map(|p| [p[0], p[1], p[2], 255]).collect();
+    let size = tiny_skia::IntSize::from_wh(of.w as u32, of.h as u32).ok_or("it has no size")?;
+    tiny_skia::Pixmap::from_vec(rgba, size).ok_or("it has no size")?.encode_png().map_err(|e| e.to_string())
+}
+
+/// `of` as a JPEG file at quality 90.
+fn jpeg(of: &Level) -> Result<Vec<u8>, String> {
+    let (w, h) = (u16::try_from(of.w).map_err(|_| "it's too wide")?, u16::try_from(of.h).map_err(|_| "it's too tall")?);
+    let mut out = Vec::new();
+    jpeg_encoder::Encoder::new(&mut out, 90).encode(&of.rgb, w, h, jpeg_encoder::ColorType::Rgb).map_err(|e| e.to_string())?;
+    Ok(out)
 }
 
 /// Bytes from standard base64, or none if it isn't.
@@ -662,7 +891,9 @@ pub fn level_for(texel: f64, foot: f64, count: usize) -> usize {
 /// A texture ready to look up: what colour a point `(u, v)` of a face's plane, in mm, shows.
 #[derive(Clone)]
 pub struct Sampler {
-    levels: Arc<Vec<Level>>,
+    all: Arc<Vec<Level>>,
+    /// Which of them is the finest it looks up in: the first of [`MAX_SIDE`] px a side at most, whatever a picture is kept at.
+    finest: usize,
     size: [f64; 2],
     turn: (f64, f64),
     offset: [f64; 2],
@@ -674,13 +905,25 @@ impl Sampler {
     /// `texture` over a material of `color`, of a picture `images` holds; none for one that can't be: a picture it hasn't.
     pub fn new(texture: &Texture, color: [u8; 3], images: &BTreeMap<String, Picture>) -> Option<Sampler> {
         let levels = match texture.kind {
-            Kind::Image => Arc::clone(&images.get(&texture.image)?.levels),
+            Kind::Image => Arc::clone(images.get(&texture.image)?.levels()),
             kind => pattern(kind, color),
         };
-        let base = levels.first()?;
+        let finest = levels.iter().position(|l| fits((l.w, l.h), MAX_SIDE))?;
+        let base = levels.get(finest)?;
         let texel = (texture.size[0] / base.w as f64).max(texture.size[1] / base.h as f64);
         let (s, c) = texture.angle.to_radians().sin_cos();
-        (texel.is_finite() && texel > 0.0).then_some(Sampler { levels, size: texture.size, turn: (s, c), offset: texture.offset, texel })
+        (texel.is_finite() && texel > 0.0).then_some(Sampler {
+            all: levels,
+            finest,
+            size: texture.size,
+            turn: (s, c),
+            offset: texture.offset,
+            texel,
+        })
+    }
+
+    fn levels(&self) -> &[Level] {
+        self.all.get(self.finest..).unwrap_or_default()
     }
 
     /// The colour at `(u, v)` mm over its face, for a pixel that covers `foot` mm of it: the coarser level of the picture
@@ -690,19 +933,19 @@ impl Sampler {
         let (x, y) = (x * self.turn.1 + y * self.turn.0, y * self.turn.1 - x * self.turn.0);
         let (fu, fv) = (x / self.size[0], -y / self.size[1]);
         let (fu, fv) = (fu - fu.floor(), fv - fv.floor());
-        let Some(l) = self.levels.get(self.level_for(foot)) else { return Rgb(128, 128, 128) };
+        let Some(l) = self.levels().get(self.level_for(foot)) else { return Rgb(128, 128, 128) };
         let [r, g, b] = l.bilinear(fu, fv);
         Rgb(r.clamp(0.0, 255.0) as u8, g.clamp(0.0, 255.0) as u8, b.clamp(0.0, 255.0) as u8)
     }
 
     /// The level of the mip chain a pixel that covers `foot` mm of the face looks up in.
     pub fn level_for(&self, foot: f64) -> usize {
-        level_for(self.texel, foot, self.levels.len())
+        level_for(self.texel, foot, self.levels().len())
     }
 
     /// Its colour on average: its coarsest level's one pixel.
     pub fn average(&self) -> Rgb {
-        match self.levels.last().and_then(|l| l.rgb.get(..3)) {
+        match self.levels().last().and_then(|l| l.rgb.get(..3)) {
             Some(&[r, g, b]) => Rgb(r, g, b),
             _ => Rgb(128, 128, 128),
         }
@@ -715,7 +958,7 @@ impl Sampler {
             turn: self.turn,
             offset: self.offset,
             texel: self.texel,
-            levels: self.levels.iter().map(|l| (l.w, l.h, l.rgb.as_slice())).collect(),
+            levels: self.levels().iter().map(|l| (l.w, l.h, l.rgb.as_slice())).collect(),
         }
     }
 
@@ -835,13 +1078,13 @@ mod tests {
         let from_jpeg = Picture::import("grad", JPEG).unwrap();
         assert_eq!(from_jpeg.size(), (16, 8));
         // What it holds: red rising across it, green down it (a JPEG is lossy, so to within a few levels).
-        let (a, b) = (from_jpeg.levels[0].at(0, 0), from_jpeg.levels[0].at(15, 7));
+        let (a, b) = (from_jpeg.levels()[0].at(0, 0), from_jpeg.levels()[0].at(15, 7));
         for (got, want) in a.iter().chain(&b).zip([0.0, 40.0, 200.0, 240.0, 180.0, 80.0]) {
             assert!((got - want).abs() < 12.0, "{a:?} {b:?}");
         }
         // Over white where a PNG lets it through: a pixel of 50 premultiplied and half clear shows 50 and the half of 255 under it.
         let clear = Picture::import("clear", &png(2, 2, [50, 50, 50, 128])).unwrap();
-        assert!((clear.levels[0].at(0, 0)[0] - 177.0).abs() < 3.0, "{:?}", clear.levels[0].at(0, 0));
+        assert!((clear.levels()[0].at(0, 0)[0] - 177.0).abs() < 3.0, "{:?}", clear.levels()[0].at(0, 0));
         // A picture goes in a project file as its PNG and comes back the same; its id is the same for the same bytes.
         let text = serde_json::to_string(&from_jpeg).unwrap();
         let back: Picture = serde_json::from_str(&text).unwrap();
@@ -861,6 +1104,91 @@ mod tests {
         assert!(t.check(&images).unwrap_err().contains("only a texture of a picture"));
     }
 
+    /// The colours of a picture's four quarters, as red (1) or blue (0), from its top left; white is 9.
+    fn quarters(p: &Picture) -> [u8; 4] {
+        let (w, h, rgb) = p.pixels();
+        [(w / 4, h / 4), (w * 3 / 4, h / 4), (w / 4, h * 3 / 4), (w * 3 / 4, h * 3 / 4)].map(|(x, y)| {
+            let at = (y * w + x) * 3;
+            match rgb[at..at + 3] {
+                [r, g, b] if r > 240 && g > 240 && b > 240 => 9,
+                [r, _, b] => u8::from(r > b),
+                _ => 7,
+            }
+        })
+    }
+
+    #[test]
+    fn a_webp_comes_in_as_a_file_every_version_reads() {
+        for (bytes, jpeg, looks) in [
+            (&include_bytes!("../testdata/corner.webp")[..], true, [1, 0, 0, 0]),
+            (&include_bytes!("../testdata/corner-lossless.webp")[..], false, [1, 0, 0, 0]),
+            (&include_bytes!("../testdata/corner-clear.webp")[..], false, [1, 0, 0, 9]),
+        ] {
+            let p = Picture::import("corner", bytes).unwrap();
+            assert_eq!((p.size(), p.is_jpeg(), quarters(&p)), ((32, 16), jpeg, looks));
+            let again: Picture = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
+            assert_eq!((again.size(), quarters(&again)), ((32, 16), looks));
+        }
+        // Cut short anywhere, it is refused or read, never a crash.
+        let whole = include_bytes!("../testdata/corner.webp");
+        for n in 0..whole.len() {
+            let _ = Picture::import("cut", &whole[..n]);
+        }
+    }
+
+    #[test]
+    fn a_photo_taken_on_its_side_comes_in_upright() {
+        for bytes in [&include_bytes!("../testdata/corner-turned.jpg")[..], &include_bytes!("../testdata/corner-turned.webp")[..]] {
+            let p = Picture::import("turned", bytes).unwrap();
+            assert_eq!((p.size(), quarters(&p)), ((32, 16), [1, 0, 0, 0]));
+            // What is kept lies upright itself, for a version that doesn't look which way up it is.
+            assert_eq!(decode(p.file()).map(|l| (l.w, l.h)), Ok((32, 16)));
+        }
+        // Each way a camera is held, against where its first pixel goes.
+        let level = || Level { w: 2, h: 1, rgb: vec![1, 1, 1, 2, 2, 2] };
+        for (o, w, first) in [(1, 2, 1), (2, 2, 2), (3, 2, 2), (4, 2, 1), (5, 1, 1), (6, 1, 1), (7, 1, 2), (8, 1, 2), (99, 2, 1)] {
+            let l = upright(level(), o);
+            assert_eq!((l.w, l.rgb[0]), (w, first), "{o}");
+        }
+        for exif in [&b""[..], b"II*\0", b"II*\0\xff\xff\xff\xff", b"MM\0*\0\0\0\x08\xff\xff", b"Exif\0\0MM\0*\0\0\0\x08\0\x01\x01\x12"] {
+            assert_eq!(orientation(exif), 1);
+        }
+    }
+
+    #[test]
+    fn a_projects_pictures_are_read_from_their_files_when_they_are_first_shown() {
+        let come = Picture::import("red", &png(8, 4, [200, 10, 10, 255])).unwrap();
+        let kept: Picture = serde_json::from_str(&serde_json::to_string(&come).unwrap()).unwrap();
+        assert_eq!((kept.size(), kept.levels.get().is_none()), ((8, 4), true));
+        assert_eq!(kept.rgba(2, 1), come.rgba(2, 1));
+        assert!(kept.clone().levels.get().is_some(), "and once for every copy of it");
+    }
+
+    #[test]
+    fn a_placed_picture_is_read_back_whole_and_a_texture_of_it_is_a_textures_size() {
+        let come = Picture::import_at("shot", &png(1600, 800, [200, 10, 10, 255]), MAX_PLACED_SIDE).unwrap();
+        let kept: Picture = serde_json::from_str(&serde_json::to_string(&come).unwrap()).unwrap();
+        assert_eq!((kept.size(), kept.levels()[0].w), ((1600, 800), 1600));
+        let mut t = Texture::new(Kind::Image);
+        (t.image, t.size) = (kept.id(), [800.0, 400.0]);
+        let images = BTreeMap::from([(kept.id(), kept)]);
+        let s = Sampler::new(&t, [0; 3], &images).unwrap();
+        assert_eq!((s.plan().levels[0].0, s.plan().levels[0].1, s.texel), (800, 400, 1.0));
+        assert_eq!(s.at(10.0, 10.0, 1.0), Rgb(200, 10, 10));
+    }
+
+    #[test]
+    fn a_phones_large_photo_comes_in_halved() {
+        let (w, h) = (5712usize, 4284usize);
+        let mut file = Vec::new();
+        jpeg_encoder::Encoder::new(&mut file, 60).encode(&vec![90; w * h * 3], w as u16, h as u16, jpeg_encoder::ColorType::Rgb).unwrap();
+        let placed = Picture::import_at("photo", &file, MAX_PLACED_SIDE).unwrap();
+        assert_eq!((placed.size(), placed.is_jpeg()), ((2856, 2142), true));
+        // Square, it fits its side and still has more pixels than a project's file may.
+        let square = shrunk_to(Level { w: 4096, h: 4096, rgb: vec![0; 4096 * 4096 * 3] }, MAX_PLACED_SIDE);
+        assert_eq!((square.w, square.h), (2048, 2048));
+    }
+
     #[test]
     fn hostile_pictures_and_textures_are_refused_and_never_crash_it() {
         let ok = png(4, 4, [1, 2, 3, 255]);
@@ -871,7 +1199,9 @@ mod tests {
         let mut empty = ok.clone();
         empty[16..24].copy_from_slice(&[0; 8]);
         for (bytes, says) in [
-            (b"GIF89a....".to_vec(), "neither"),
+            (b"GIF89a....".to_vec(), "GIF"),
+            (b"\0\0\0\x18ftypheic\0\0\0\0".to_vec(), "HEIC"),
+            (b"RIFF\x10\0\0\0WEBPVP8 ".to_vec(), "WebP"),
             (Vec::new(), "neither"),
             (ok[..12].to_vec(), "cut short"),
             (ok[..30].to_vec(), "PNG"),
@@ -887,6 +1217,10 @@ mod tests {
         for text in [r#"{"name": "x", "png": "!!!"}"#, r#"{"name": "x", "png": "AAAA"}"#, r#"{"name": "x"}"#] {
             assert!(serde_json::from_str::<Picture>(text).is_err(), "{text}");
         }
+        // One whose pixels turn out spoilt when it is first shown is white.
+        let cut = format!(r#"{{"name": "x", "png": "{}"}}"#, crate::commands::base64(&ok[..30]));
+        let cut: Picture = serde_json::from_str(&cut).unwrap();
+        assert_eq!((cut.size(), cut.rgba(1, 1)), ((4, 4), vec![255; 4]));
         // A tile that's no size, a turn that's no number: said, and a sampler is never made of one.
         for (size, angle) in [([0.0, 10.0], 0.0), ([f64::NAN, 10.0], 0.0), ([10.0, 2e6], 0.0), ([10.0, 10.0], f64::INFINITY)] {
             let t = Texture { size, angle, ..Texture::new(Kind::Brick) };

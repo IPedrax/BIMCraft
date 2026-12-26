@@ -123,6 +123,14 @@ pub fn users(m: &Model) -> BTreeMap<(Kind, String), Vec<User>> {
             add(&Kind::Material, &x.material, User::Type { category: category.into(), name: name.clone(), what: "material".into() });
         }
     }
+    for (parameter, p) in m.parameters.iter() {
+        for (g, v) in &p.type_values {
+            if let (Some(id), Some((_, entry))) = (crate::photos::id_of(v), m.library.by_guid(*g)) {
+                let category = crate::parameters::category_of_type(m, &entry.kind, &entry.name).unwrap_or_default();
+                add(&Kind::Picture, id, User::Type { category, name: entry.name.clone(), what: parameter.clone() });
+            }
+        }
+    }
     for (name, f) in m.families.iter() {
         f.clone().material_refs_mut(&mut |mat| add(&Kind::Material, mat, User::Family(name.clone())));
     }

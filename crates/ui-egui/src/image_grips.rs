@@ -1,19 +1,43 @@
-//! A selected image's grips in a plan: a square at each corner. A drag from one resizes it about the corner across from it,
-//! keeping its aspect, and on release runs `modify {width, at}`.
+//! A selected image's grips in a plan, on a sheet or in a section: a square at each corner, which resizes it about the corner across
+//! from it, keeping its aspect; a bar on each edge, which crops it; and a round one over its top, which turns it. The image as the drag
+//! leaves it is outlined meanwhile, and on release one `modify` makes it so. In a section, where nothing else is dragged, a drag from
+//! an image moves it.
 
 use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Id};
-use egui::{Painter, PointerButton, Rect, Response, Stroke, StrokeKind, Ui, vec2};
-use serde_json::json;
+use bimcraft_core::model::{Element, Id, Model, PlacedImage};
+use bimcraft_core::render::View;
+use egui::{Painter, PointerButton, Pos2, Rect, Response, Stroke, StrokeKind, Ui, vec2};
+use serde_json::{Value, json};
 
 use crate::style::{canvas_pal, pal};
 use crate::{BimApp, Tool};
 
 /// How strong the tint over a selected or hovered image is: light, so what it draws reads through.
 const TINT: f32 = 0.14;
+/// How near a grip a press takes it, and how far over the image's top the one that turns it stands, points.
+const NEAR: f32 = 8.0;
+const OVER: f32 = 24.0;
+/// How large an image stands on screen, points, for its edges to have grips too.
+const ROOMY: f32 = 48.0;
+/// The angles a turn stops at, and how near one it does, degrees.
+const STOP: f64 = 15.0;
+const STOPS: f64 = 3.0;
+
+/// What a drag holds of an image.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Grip {
+    /// A corner, in the turn of [`PlacedImage::corners`]: its size.
+    Corner(usize),
+    /// An edge, its left, top, right or bottom: its crop.
+    Edge(usize),
+    /// Its angle.
+    Turn,
+    /// The point of its view it was taken at: its place.
+    Move(P2),
+}
 
 /// An image's corners in plan, in turn: lower left, lower right, upper right, upper left.
-fn corners(lo: P2, hi: P2) -> [P2; 4] {
+pub(crate) fn corners(lo: P2, hi: P2) -> [P2; 4] {
     [lo, P2(hi.0, lo.1), hi, P2(lo.0, hi.1)]
 }
 
@@ -33,100 +57,174 @@ pub(crate) fn resized(lo: P2, hi: P2, k: usize, to: P2, aspect: f64) -> Option<(
     Some((width, P2(fixed.0 + sx * width / 2.0, fixed.1 + sy * height / 2.0)))
 }
 
+/// Whether view `key`, a plan, a section or a sheet, shows `im`. The selection is every view's, so one selected may be another's.
+fn shown_in(m: &Model, im: &PlacedImage, key: Id) -> bool {
+    match im.view {
+        Some(view) => m.elements.id(view) == Some(key),
+        None => im.level.is_some_and(|level| m.plan_level(key).is_some_and(|l| m.elements.id(level) == Some(l))),
+    }
+}
+
+/// `im` as a drag of its `grip` to `to`, a point of its view, leaves it.
+fn dragged(m: &Model, im: &PlacedImage, grip: Grip, to: P2) -> Option<PlacedImage> {
+    let h = im.height(m).filter(|h| *h > 0.0)?;
+    match grip {
+        Grip::Move(from) => Some(PlacedImage { at: im.at + (to - from), ..im.clone() }),
+        Grip::Edge(side) => im.cropped(m, Some(im.crop_to(side, im.unplace(h, to))?)),
+        Grip::Turn => {
+            let d = to - im.at;
+            if d.0.hypot(d.1) <= f64::EPSILON {
+                return None;
+            }
+            // Its top looks to the pointer: to a degree, and square, half square and the rest without a care.
+            let angle = d.1.atan2(d.0).to_degrees() - 90.0;
+            let stop = (angle / STOP).round() * STOP;
+            let angle = if (angle - stop).abs() <= STOPS { stop } else { angle.round() };
+            Some(PlacedImage { angle: if angle <= -180.0 { angle + 360.0 } else { angle }, ..im.clone() })
+        }
+        Grip::Corner(k) => {
+            // As it lies before it is turned.
+            let half = P2(im.width / 2.0, h / 2.0);
+            let (lo, hi) = (im.at - half, im.at + half);
+            let (s, t) = im.unplace(h, to);
+            let (width, mid) = resized(lo, hi, k, P2(lo.0 + s * im.width, hi.1 - t * h), im.width / h)?;
+            Some(PlacedImage { width, at: im.place(h, ((mid.0 - lo.0) / im.width, (hi.1 - mid.1) / h)), ..im.clone() })
+        }
+    }
+}
+
+/// What of `im` its drag changed to `now`, for `modify`.
+fn changes(id: Id, grip: Grip, now: &PlacedImage) -> Value {
+    match grip {
+        Grip::Move(_) => json!({"id": id, "at": now.at}),
+        Grip::Turn => json!({"id": id, "angle": now.angle}),
+        Grip::Corner(_) => json!({"id": id, "width": now.width, "at": now.at}),
+        Grip::Edge(_) => json!({"id": id, "crop": now.crop}),
+    }
+}
+
+/// Where the grips of an image whose corners are at `c` on screen stand: its corners, its edges' middles where it is large enough
+/// for them, and over its top.
+fn grips(c: [Pos2; 4]) -> Vec<(Grip, Pos2)> {
+    let [ll, lr, ur, ul] = c;
+    let mut out: Vec<(Grip, Pos2)> = c.iter().enumerate().map(|(k, q)| (Grip::Corner(k), *q)).collect();
+    for (side, a, b) in [(0, ll, ul), (1, ul, ur), (2, ur, lr), (3, lr, ll)] {
+        if a.distance(b) >= ROOMY {
+            out.push((Grip::Edge(side), a + (b - a) * 0.5));
+        }
+    }
+    let up = ul - ll;
+    let up = if up.length() > 0.0 { up.normalized() } else { vec2(0.0, -1.0) };
+    out.push((Grip::Turn, ul + (ur - ul) * 0.5 + up * OVER));
+    out
+}
+
 impl BimApp {
-    /// The image selected alone, with Modify, and its corners: what has grips.
-    pub(crate) fn image_gripped(&self) -> Option<(Id, P2, P2)> {
+    /// The image selected alone, with Modify, where view `key` shows it: what has grips.
+    pub(crate) fn image_gripped(&self, key: Id) -> Option<(Id, &PlacedImage)> {
         let m = &self.session.model;
         match (self.selection.as_slice(), &self.tool) {
             (&[id], Tool::Modify) => match m.elements.get(id) {
-                Some(Element::Image(im)) => im.bounds(m).map(|[lo, hi]| (id, lo, hi)),
+                Some(Element::Image(im)) if shown_in(m, im, key) => Some((id, im)),
                 _ => None,
             },
             _ => None,
         }
     }
 
-    /// A drag from a corner of the selected image: held while it goes, and on release the image resized to where it stopped.
-    pub(crate) fn image_grip_drag(&mut self, ui: &Ui, response: &Response, rect: Rect, view: &bimcraft_core::render::View) {
-        let Some((id, lo, hi)) = self.image_gripped() else {
-            self.image_grip = None;
-            return;
-        };
-        let at = |q: P2| {
-            let (x, y) = view.px(q);
-            rect.min + vec2(x, y)
-        };
+    /// Where the grips of the selected image are on screen, in a view at `rect`.
+    pub(crate) fn image_grip_spots(&self, rect: Rect, view: &View, key: Id) -> Vec<(Grip, Pos2)> {
+        let corners = self.image_gripped(key).and_then(|(_, im)| im.corners(&self.session.model));
+        corners.map_or_else(Vec::new, |c| grips(c.map(|q| on_screen(rect, view, q))))
+    }
+
+    /// A drag from a grip of the selected image: held while it goes, and on release the image as it left it. `body` is the
+    /// element a drag that began this frame is on, where a drag from an image moves it.
+    pub(crate) fn image_grip_drag(&mut self, ui: &Ui, response: &Response, rect: Rect, view: &View, key: Id, body: Option<Id>) {
         if response.drag_started_by(PointerButton::Primary)
+            && self.tool == Tool::Modify
             && let Some(o) = ui.input(|i| i.pointer.press_origin())
-            && let Some(k) = corners(lo, hi).iter().position(|c| at(*c).distance(o) <= 8.0)
         {
-            self.image_grip = Some((id, k));
+            let near = self.image_grip_spots(rect, view, key).into_iter().find(|(_, q)| q.distance(o) <= NEAR);
+            let m = &self.session.model;
+            let on = body.filter(|id| matches!(m.elements.get(*id), Some(Element::Image(im)) if shown_in(m, im, key)));
+            if let (Some((grip, _)), Some((id, _))) = (near, self.image_gripped(key)) {
+                self.image_grip = Some((id, grip));
+            } else if let Some(id) = on {
+                self.selection = vec![id];
+                self.image_grip = Some((id, Grip::Move(view.mm((o.x - rect.min.x, o.y - rect.min.y)))));
+            }
         }
-        let Some((held, k)) = self.image_grip else { return };
-        if held != id {
+        let Some((held, grip)) = self.image_grip else { return };
+        let Some((id, im)) = self.image_gripped(key).filter(|(id, _)| *id == held) else {
             self.image_grip = None;
             return;
-        }
+        };
         if response.drag_stopped() {
+            let to = ui.input(|i| i.pointer.latest_pos()).map(|q| view.mm((q.x - rect.min.x, q.y - rect.min.y)));
+            let now = to.and_then(|to| dragged(&self.session.model, im, grip, to)).filter(|now| now != im);
             self.image_grip = None;
-            if let Some(q) = ui.input(|i| i.pointer.latest_pos()) {
-                let to = view.mm((q.x - rect.min.x, q.y - rect.min.y));
-                let aspect = (hi.0 - lo.0) / (hi.1 - lo.1);
-                if let Some((width, mid)) = resized(lo, hi, k, to, aspect) {
-                    self.run("modify", json!({"id": id, "width": width, "at": [mid.0, mid.1]}));
-                }
+            if let Some(now) = now {
+                self.run("modify", changes(id, grip, &now));
             }
         }
     }
 
     /// Every selected or hovered image washed with a light tint, over its whole page, and a selected one outlined, so its edges
     /// show: its own colours are kept (the drawing doesn't light what a picture draws, `Part::Picture`), so it still reads.
-    pub(crate) fn image_frames(&self, p: &Painter, rect: Rect, view: &bimcraft_core::render::View, hovered: Option<Id>) {
+    pub(crate) fn image_frames(&self, p: &Painter, rect: Rect, view: &View, key: Id, hovered: Option<Id>) {
         let m = &self.session.model;
         let lit = self.selection.iter().map(|id| (*id, true)).chain(hovered.filter(|h| !self.selection.contains(h)).map(|h| (h, false)));
         for (id, selected) in lit {
             let Some(Element::Image(im)) = m.elements.get(id) else { continue };
-            let Some([lo, hi]) = im.bounds(m) else { continue };
-            let ring: Vec<egui::Pos2> = corners(lo, hi)
-                .iter()
-                .map(|q| {
-                    let (x, y) = view.px(*q);
-                    rect.min + vec2(x, y)
-                })
-                .collect();
+            let Some(corners) = im.corners(m).filter(|_| shown_in(m, im, key)) else { continue };
+            let ring = corners.map(|q| on_screen(rect, view, q)).to_vec();
             let (colour, line) = if selected { (canvas_pal().accent, 1.5) } else { (canvas_pal().hover, 0.0) };
             let stroke = if selected { Stroke::new(line, colour) } else { Stroke::NONE };
             p.add(egui::Shape::convex_polygon(ring, colour.gamma_multiply(TINT), stroke));
         }
     }
 
-    /// The selected image's corner grips, and while one is dragged, the outline it would take.
-    pub(crate) fn image_grip_overlay(&self, ui: &Ui, p: &Painter, rect: Rect, view: &bimcraft_core::render::View) {
-        let Some((id, lo, hi)) = self.image_gripped() else { return };
-        let at = |q: P2| {
-            let (x, y) = view.px(q);
-            rect.min + vec2(x, y)
-        };
-        let (mut lo2, mut hi2) = (lo, hi);
-        let live = self.image_grip.filter(|(held, _)| *held == id).map(|(_, k)| k);
-        if let (Some(k), Some(q)) = (live, ui.input(|i| i.pointer.latest_pos())) {
-            let to = view.mm((q.x - rect.min.x, q.y - rect.min.y));
-            if let Some((w, mid)) = resized(lo, hi, k, to, (hi.0 - lo.0) / (hi.1 - lo.1)) {
-                let h = w * (hi.1 - lo.1) / (hi.0 - lo.0);
-                (lo2, hi2) = (P2(mid.0 - w / 2.0, mid.1 - h / 2.0), P2(mid.0 + w / 2.0, mid.1 + h / 2.0));
-                let c = corners(lo2, hi2).map(at);
-                for i in 0..4 {
-                    p.line_segment([c[i], c[(i + 1) % 4]], Stroke::new(1.5, pal().accent));
+    /// The selected image's grips, and while one is dragged, the outline it would take.
+    pub(crate) fn image_grip_overlay(&self, ui: &Ui, p: &Painter, rect: Rect, view: &View, key: Id) {
+        let Some((id, im)) = self.image_gripped(key) else { return };
+        let m = &self.session.model;
+        let live = self.image_grip.filter(|(held, _)| *held == id).map(|(_, grip)| grip);
+        let to = ui.input(|i| i.pointer.latest_pos()).map(|q| view.mm((q.x - rect.min.x, q.y - rect.min.y)));
+        let now = live.zip(to).and_then(|(grip, to)| dragged(m, im, grip, to));
+        let Some(corners) = now.as_ref().unwrap_or(im).corners(m) else { return };
+        let c = corners.map(|q| on_screen(rect, view, q));
+        let accent = Stroke::new(1.5, pal().accent);
+        if now.is_some() {
+            p.add(egui::Shape::closed_line(c.to_vec(), accent));
+        }
+        let along = (c[1] - c[0]).normalized();
+        for (grip, q) in grips(c) {
+            let fill = if live == Some(grip) { pal().accent } else { canvas_pal().surface };
+            match grip {
+                Grip::Corner(_) | Grip::Move(_) => {
+                    let r = Rect::from_center_size(q, vec2(9.0, 9.0));
+                    p.rect_filled(r, 1.0, fill);
+                    p.rect_stroke(r, 1.0, accent, StrokeKind::Middle);
+                }
+                Grip::Edge(side) => {
+                    let long = if side % 2 == 0 { along.rot90() } else { along };
+                    let (a, b) = (long * 7.0, long.rot90() * 2.5);
+                    p.add(egui::Shape::convex_polygon(vec![q - a - b, q + a - b, q + a + b, q - a + b], fill, accent));
+                }
+                Grip::Turn => {
+                    p.line_segment([c[3] + (c[2] - c[3]) * 0.5, q], accent);
+                    p.circle(q, 5.0, fill, accent);
                 }
             }
         }
-        for (i, c) in corners(lo2, hi2).into_iter().enumerate() {
-            let r = Rect::from_center_size(at(c), vec2(9.0, 9.0));
-            let held = live == Some(i);
-            p.rect_filled(r, 1.0, if held { pal().accent } else { canvas_pal().surface });
-            p.rect_stroke(r, 1.0, Stroke::new(1.5, pal().accent), StrokeKind::Middle);
-        }
     }
+}
+
+/// Where `q`, a point of `view` shown at `rect`, is on screen.
+fn on_screen(rect: Rect, view: &View, q: P2) -> Pos2 {
+    let (x, y) = view.px(q);
+    rect.min + vec2(x, y)
 }
 
 #[cfg(test)]

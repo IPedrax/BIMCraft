@@ -164,23 +164,30 @@ impl Drawing {
                         keep(&mut d, i, Prim::Fill { rings, color: *color });
                     }
                 }
-                Prim::Image { at, width, height, rgba, ink, angle } => {
+                Prim::Image { at, width, height, rgba, ink, angle, full } if angle.is_finite() && *angle != 0.0 => {
+                    let cut = Prim::cut_turned((*at, *width, *height, *angle), rgba, full, (lo, hi));
+                    if let Some((rgba, full)) = cut {
+                        keep(
+                            &mut d,
+                            i,
+                            Prim::Image { at: shift(*at), width: *width, height: *height, rgba, ink: *ink, angle: *angle, full },
+                        );
+                    }
+                }
+                Prim::Image { at, width, height, rgba, ink, angle, full } => {
                     // The picture's pixels inside, whole ones.
                     let x0 = (lo.0 - at.0).floor().max(0.0) as u32;
                     let y0 = (lo.1 - at.1).floor().max(0.0) as u32;
                     let x1 = ((hi.0 - at.0).ceil().max(0.0) as u32).min(*width);
                     let y1 = ((hi.1 - at.1).ceil().max(0.0) as u32).min(*height);
-                    if x0 >= x1 || y0 >= y1 || rgba.len() != (*width as usize) * (*height as usize) * 4 {
+                    let drawn = rgba.is_empty() && full.is_some();
+                    if x0 >= x1 || y0 >= y1 || !drawn && rgba.len() != (*width as usize) * (*height as usize) * 4 {
                         continue;
                     }
                     let (w, h) = (x1 - x0, y1 - y0);
-                    let mut px = Vec::with_capacity((w * h * 4) as usize);
-                    for row in y0..y1 {
-                        let start = ((row * width + x0) * 4) as usize;
-                        px.extend_from_slice(rgba.get(start..start + (w * 4) as usize).unwrap_or_default());
-                    }
+                    let (px, full) = Prim::image_part((*width, *height), rgba, full.clone(), (x0, y0), (x1, y1));
                     let at = shift((at.0 + x0 as f32, at.1 + y0 as f32));
-                    keep(&mut d, i, Prim::Image { at, width: w, height: h, rgba: px, ink: *ink, angle: *angle });
+                    keep(&mut d, i, Prim::Image { at, width: w, height: h, rgba: px, ink: *ink, angle: *angle, full });
                 }
             }
         }

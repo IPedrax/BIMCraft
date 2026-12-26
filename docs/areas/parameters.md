@@ -26,6 +26,12 @@ decision, 2026-11-03). The window says which before Apply, and undo brings them 
 (`type_value_rows`, for the types with such a dialog); Properties shows only instance parameters. A type duplicated in that dialog keeps
 its values (`copy_to`).
 
+## Picks
+
+A parameter of kind `key` holds a row of a [key table](schedules.md#your-own-tables), named by its `table`. Everything else of it is a
+parameter's: its categories, its scope, groups, IFC (as text). A dictionary or a parameter table writes it as text, since the
+table stays in the project; one read back over it leaves it the pick it is.
+
 ## In groups
 
 As Revit's Values are aligned per group type and Values can vary by group instance: `vary_by_group` on an instance parameter

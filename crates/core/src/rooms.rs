@@ -20,6 +20,8 @@ use crate::model::{
 };
 use crate::walls::Index;
 
+pub mod unplaced;
+
 /// What a level's rooms are found among, at one measure.
 pub(crate) struct Plan {
     /// The loops its room-bounding lines make.
