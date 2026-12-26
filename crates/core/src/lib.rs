@@ -42,7 +42,9 @@ pub mod cad;
 mod cad_tests;
 #[cfg(test)]
 mod camera_view_tests;
+pub mod capabilities;
 mod carrier_fill;
+pub mod catalog;
 #[cfg(test)]
 mod ceiling_plan_tests;
 pub mod central;
@@ -497,6 +499,7 @@ mod scale_tests;
 #[cfg(test)]
 mod scene_memory_tests;
 pub mod schedule;
+pub mod schema;
 pub mod scope_box;
 #[cfg(test)]
 mod scope_box_tests;
@@ -579,6 +582,7 @@ pub mod units;
 mod units_tests;
 #[cfg(test)]
 mod unplaced_room_tests;
+mod used_by;
 #[cfg(test)]
 mod vertical_tools_tests;
 pub mod view3d;
@@ -624,6 +628,8 @@ pub use commands::{
 
 #[cfg(test)]
 mod connector_tests;
+#[cfg(test)]
+mod delete_type_tests;
 #[cfg(test)]
 mod detail_tests;
 #[cfg(test)]

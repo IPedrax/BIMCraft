@@ -242,6 +242,12 @@ someone reads the official text. The Ukrainian technical standard for drawings (
 is a separate mechanism, under Manage > Technical Standards, and is not changed by this code. In its file the names of DBN and
 DSTU are Latin, never Cyrillic; the names of rooms stay Ukrainian, so a room called `Спальня` is held to the bedroom's rules.
 
+**Vietnam.** `architectural/qcvn-04-2021.json` (apartments) and `qcvn-06-2022.json` (fire safety), `structural/tcvn-5574-2018.json`,
+`electrical/qcvn-12-2014.json`, `mechanical/tcvn-5687-2024.json` and `plumbing/tcvn-4513-4474.json` are typed from public summaries:
+every source says `unchecked` until someone reads the official text, and a stair's or a door's rule without a clause is a
+practice, not a requirement (a test in `codes/tests.rs` asks every rule for its source). The drawing standard, TCVN 5671 / 5570,
+is `standards/vn.rs`.
+
 Stairs, what they check and why: [an advanced stair tool](../stair-tool-plan.md). Their geometry and commands:
 [levels, walls and roofs](levels-walls-roofs.md). The plumbing commands and the concrete check:
 [structure and MEP](structure-and-mep.md).

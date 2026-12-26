@@ -358,23 +358,25 @@ impl Model {
         });
         w.plain(Kind::LineStyle, line_styles, |x, f| x.pattern.iter_mut().for_each(|p| f(&Kind::LinePattern, p)));
         w.each(Kind::GridType, grid_types, |x, f| {
-            heading_family(&mut x.heading.family, f);
+            heading_family(&mut x.heading.family, HEADING, f);
             x.line_pattern.iter_mut().for_each(|p| f(Slot::PLAIN, &Kind::LinePattern, p));
         });
         w.each(Kind::SectionType, section_types, |x, f| {
-            [&mut x.heading.family, &mut x.start_family, &mut x.end_family].into_iter().for_each(|h| heading_family(h, f));
+            heading_family(&mut x.heading.family, HEADING, f);
+            heading_family(&mut x.start_family, "start family", f);
+            heading_family(&mut x.end_family, "end family", f);
         });
-        w.each(Kind::ElevationType, elevation_types, |x, f| heading_family(&mut x.heading.family, f));
-        w.each(Kind::LevelType, level_types, |x, f| heading_family(&mut x.heading.family, f));
-        w.each(Kind::SpotElevationType, spot_elevation_types, |x, f| heading_family(&mut x.heading.family, f));
-        w.each(Kind::ViewportType, viewport_types, |x, f| heading_family(&mut x.title_family, f));
+        w.each(Kind::ElevationType, elevation_types, |x, f| heading_family(&mut x.heading.family, HEADING, f));
+        w.each(Kind::LevelType, level_types, |x, f| heading_family(&mut x.heading.family, HEADING, f));
+        w.each(Kind::SpotElevationType, spot_elevation_types, |x, f| heading_family(&mut x.heading.family, HEADING, f));
+        w.each(Kind::ViewportType, viewport_types, |x, f| heading_family(&mut x.title_family, "title family", f));
         w.each(Kind::TagType, tag_types, |x, f| {
             for p in &mut x.parts {
                 f(Slot::PLAIN, &Kind::Parameter, &mut p.parameter);
                 p.text_type.iter_mut().for_each(|t| f(Slot::PLAIN, &Kind::TextType, t));
             }
             x.text_type.iter_mut().for_each(|t| f(Slot::PLAIN, &Kind::TextType, t));
-            heading_family(&mut x.family, f);
+            heading_family(&mut x.family, "tag family", f);
         });
         w.plain(Kind::AreaType, area_types, |x, f| f(&Kind::AreaSet, &mut x.set));
         w.plain(Kind::ViewTemplate, view_templates, |x, f| graphics_refs(&mut x.graphics, f));
@@ -410,7 +412,7 @@ impl Model {
             entries.for_each(|e| f(&Kind::PrintSet, &mut e.print_set));
         });
         w.plain(Kind::DistributionSystem, distribution_systems, |x, f| x.voltages_mut().for_each(|v| f(&Kind::Voltage, v)));
-        w.plain(Kind::Standard, standards, standard_names);
+        w.each(Kind::Standard, standards, standard_names);
         w.project("classification", |f| classification.lib_refs_mut(f));
         w.project("tag types", |f| tag_defaults.values_mut().for_each(|t| f(&Kind::TagType, t)));
         w.project("project browser", |f| {
@@ -434,36 +436,42 @@ impl Model {
     }
 }
 
-/// The annotation family a head, a mark or a viewport's title is drawn with, and its type, which files hold as it is.
-fn heading_family(heading: &mut Option<crate::headings::HeadingFamily>, f: &mut Sink) {
+/// The part of a type its heading's family is on.
+const HEADING: &str = "heading family";
+
+/// The annotation family a head, a mark or a viewport's title is drawn with, and its type, which files hold as it is: `part` is
+/// which of them.
+fn heading_family(heading: &mut Option<crate::headings::HeadingFamily>, part: &'static str, f: &mut Sink) {
     let Some(h) = heading else { return };
     if let Some(t) = &mut h.type_name {
         let mut full = format!("{}: {t}", h.family);
-        f(Slot::by_name(""), &Kind::FamilyType, &mut full);
+        f(Slot::by_name(part), &Kind::FamilyType, &mut full);
         if let Some(now) = full.strip_prefix(&format!("{}: ", h.family)) {
             *t = now.to_string();
         }
     }
-    f(Slot::PLAIN, &Kind::Family, &mut h.family);
+    f(Slot::on(part), &Kind::Family, &mut h.family);
 }
 
 /// What a standard's own definition names.
-fn standard_names(definition: &mut crate::standards::StandardDefinition, f: &mut dyn FnMut(&Kind, &mut String)) {
+fn standard_names(definition: &mut crate::standards::StandardDefinition, f: &mut Sink) {
     if let Some(custom) = definition.base.as_mut().and_then(|base| base.custom.as_mut()) {
-        f(&Kind::Standard, custom);
+        f(Slot::on("base"), &Kind::Standard, custom);
     }
-    rekey_names(&mut definition.level_heads, &Kind::LevelType, f);
-    rekey_names(&mut definition.spot_elevations, &Kind::SpotElevationType, f);
-    rekey_names(&mut definition.section_types, &Kind::SectionType, f);
-    rekey_names(&mut definition.elevation_types, &Kind::ElevationType, f);
-    rekey_names(&mut definition.text_types, &Kind::TextType, f);
-    rekey_names(&mut definition.annotation_families, &Kind::Family, f);
-    let headings = (definition.section_types.values_mut().map(|t| &mut t.heading))
-        .chain(definition.elevation_types.values_mut().map(|t| &mut t.heading))
-        .chain(definition.level_heads.values_mut().map(|t| &mut t.heading))
-        .chain(definition.spot_elevations.values_mut().map(|t| &mut t.heading));
-    for family in headings.filter_map(|h| h.family.as_mut()) {
-        f(&Kind::Family, &mut family.family);
+    rekey_names(&mut definition.level_heads, &Kind::LevelType, &mut |k, n| f(Slot::on("level type"), k, n));
+    rekey_names(&mut definition.spot_elevations, &Kind::SpotElevationType, &mut |k, n| f(Slot::on("spot elevation type"), k, n));
+    rekey_names(&mut definition.section_types, &Kind::SectionType, &mut |k, n| f(Slot::on("section type"), k, n));
+    rekey_names(&mut definition.elevation_types, &Kind::ElevationType, &mut |k, n| f(Slot::on("elevation type"), k, n));
+    rekey_names(&mut definition.text_types, &Kind::TextType, &mut |k, n| f(Slot::on("text type"), k, n));
+    rekey_names(&mut definition.annotation_families, &Kind::Family, &mut |k, n| f(Slot::on("annotation family"), k, n));
+    let headings = (definition.section_types.values_mut().map(|t| ("section type's heading family", &mut t.heading)))
+        .chain(definition.elevation_types.values_mut().map(|t| ("elevation type's heading family", &mut t.heading)))
+        .chain(definition.level_heads.values_mut().map(|t| ("level type's heading family", &mut t.heading)))
+        .chain(definition.spot_elevations.values_mut().map(|t| ("spot elevation type's heading family", &mut t.heading)));
+    for (part, heading) in headings {
+        if let Some(family) = heading.family.as_mut() {
+            f(Slot::on(part), &Kind::Family, &mut family.family);
+        }
     }
 }
 

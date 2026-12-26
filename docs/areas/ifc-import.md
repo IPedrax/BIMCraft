@@ -186,7 +186,8 @@ goes back out where it came from (#223).
   that names the element's own `Pset_*Common` goes in the one the export writes for it (with `LoadBearing` and `Status`), so an
   element never has two sets of a name. A category's values of a name come in one set, the first; the same property in another set
   on the same category is left out and listed. What the export writes itself (`ifc::own_property`: a common set's `LoadBearing`
-  and `Status`, a device's poles, power factor and voltage) is the export's, and a set BIMCraft reads into fields of its own
+  and `Status`, a device's poles, power factor and voltage) is the export's. Walls preserve `Pset_WallCommon.LoadBearing`
+  as a Yes/No project parameter. A set BIMCraft reads into fields of its own
   (`BIMCraft_*`, `RoomSeparation`, `Project Parameters`) isn't a parameter's (`ifc::foreign_set`). A property renamed to be a
   parameter's name (`Cargas (G2)`) goes to `Project Parameters`, since it couldn't go back by its own.
 - **A type's sets** (`HasPropertySets` of the type object): its occurrences' values, unless they hold their own of the name.

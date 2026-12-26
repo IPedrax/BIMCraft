@@ -17663,7 +17663,7 @@ impl Model {
                         ) => {}
                         Some(other) => {
                             return Err(format!(
-                                "{who}: {} {} is no host for bars; a beam, a column, a footing or a floor is",
+                                "{who}: {} {} is no host for bars; a beam, a column, a footing, a strip footing or a floor is",
                                 other.category(),
                                 self.shown(h)
                             ));
@@ -17721,7 +17721,7 @@ impl Model {
                     };
                     if let Some(why) = why {
                         return Err(format!(
-                            "{who}: {why} shape can't be edited; reset its profile (`modify {{id, profile: []}}`) or make it straight, upright and unattached first"
+                            "{who}: {why} shape can't be edited; reset its profile (`modify {{id, profile: []}}`) or make it straight, upright and unattached first (a curtain wall may stay attached)"
                         ));
                     }
                     if w.profile.len() > MAX_POINTS || w.profile.iter().map(Vec::len).sum::<usize>() > MAX_POINTS {
