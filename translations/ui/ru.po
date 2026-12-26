@@ -4537,7 +4537,7 @@ msgid "Checking for updates…"
 msgstr "Проверка обновлений…"
 
 #: crates/core/src/commands.rs:7392
-#: crates/core/src/import.rs:5835
+#: crates/core/src/import.rs:5839
 msgid "Checking the model"
 msgstr "Проверка модели"
 
@@ -19280,7 +19280,7 @@ msgstr "Стадия сноса"
 msgid "Phase Filter"
 msgstr "Фильтр стадий"
 
-#: crates/core/src/ifc.rs:3760
+#: crates/core/src/ifc.rs:3763
 msgid "Phase Filters"
 msgstr "Фильтры стадий"
 
