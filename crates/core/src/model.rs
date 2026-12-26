@@ -2473,6 +2473,9 @@ pub struct Schedule {
     /// The word left of the summed fields in the totals row; the language's "Total" without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total_label: Option<String>,
+    /// Its totals row left out, where its groups' own totals (`Sort::footer`) are what it is read for.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_grand_total: bool,
     /// What its cells are held to; those that fail are marked in the window, and on sheets with `checks_on_sheet`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checks: Vec<crate::schedule::check::Check>,
@@ -3794,6 +3797,34 @@ pub struct Viewport {
     /// it isn't the default, one of FORMAT 22's.
     #[serde(default = "default_title_text", skip_serializing_if = "is_default_title_text")]
     pub title_text: String,
+    /// A schedule's rows in blocks side by side ([`crate::sheet::split`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split: Option<crate::sheet::split::Split>,
+    /// The viewport of the same schedule whose rows this one carries on, from the first that one leaves over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub continues: Option<Guid>,
+}
+
+impl Viewport {
+    /// `view` at the middle of nowhere on `sheet`, as one placed with nothing said is.
+    pub fn plain(sheet: Guid, view: Guid, scale: f64, angle: f64) -> Viewport {
+        Viewport {
+            sheet,
+            view,
+            at: P2(0.0, 0.0),
+            scale,
+            angle,
+            follow_scale: true,
+            detail_number: None,
+            title_visible: true,
+            title_offset: P2(0.0, 0.0),
+            title_margin: TITLE_MARGIN,
+            title_type: None,
+            title_text: default_title_text(),
+            split: None,
+            continues: None,
+        }
+    }
 }
 
 /// `degrees` brought into `[0, 360)`, counter-clockwise: what a viewport's `angle` is kept as. A number that isn't
@@ -3955,6 +3986,7 @@ macro_rules! visit_refs {
             Element::Viewport(v) => {
                 f(& $($m)? v.sheet);
                 f(& $($m)? v.view);
+                if let Some(g) = & $($m)? v.continues { f(g) }
             }
             run_arm!(r) => f(& $($m)? r.level),
             Element::Nested(n) => {
@@ -16462,8 +16494,10 @@ impl Model {
                 {
                     return Err(format!("{who}: a schedule's title is its first row; it has no viewport title to set"));
                 }
+                crate::sheet::split::check(self, self.guid(id), v).map_err(|e| format!("{who}: {e}"))?;
                 if untitled {
-                    if !tables_placed.insert((v.view, v.sheet)) {
+                    // One that carries another on may stand beside it.
+                    if v.continues.is_none() && !tables_placed.insert((v.view, v.sheet)) {
                         return Err(format!("{who}: {name} is on sheet {} already; a schedule goes once on a sheet", sheet.number));
                     }
                 } else if let Some(other) = placed.insert(v.view, v.sheet) {

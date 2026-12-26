@@ -98,8 +98,8 @@ fn tidy(x: f64) -> f64 {
 /// A column's heading with its unit.
 fn titled(m: &Model, c: &Column) -> String {
     match unit(m, c.kind).1 {
-        "" => c.heading.clone(),
-        u => format!("{} ({u})", c.heading),
+        "" => c.full_heading(),
+        u => format!("{} ({u})", c.full_heading()),
     }
 }
 

@@ -398,6 +398,46 @@ further back than the window's opening. What can't be taken stays in red until p
 renamed and its picks follow. Use On… makes the pick's parameter; Properties and Type Properties give a pick a drop-down
 (`key_tables::pick_list`), with what its row says under it; a click on Used by selects what picks the row (`key_tables::picking`). Schedule Properties marks such fields with the pick they come by.
 
+## Groups, their headings and totals
+
+A sort field may head and close the groups it makes (`Sort::header`, `footer`, `count`; up to four fields do). The heading and the
+totals of a group are **bands** (`schedule/groups.rs`): they stand between a table's rows (`Table::bands`, each with the row it is
+before) and are never among them. So a row stays its elements', and typing, checks, snapshots, Find, Excel and formulas read the
+same rows with groups or without. `Table::lines` reads both down the page. A footer adds up what the grand total does, of its
+group's elements, also where `grouped` makes one row of several of them; `Schedule::no_grand_total` leaves out the row at the end.
+`groups::said` words a band: a text by itself, a number after its field's name, `Mark: none` for an empty one, `Total` before a
+footer that adds something up, and how many elements it is of.
+
+- **Kept:** the bands are made with the table and kept with it (`rows.rs`): an edit that changes one row groups the rows again and makes
+  no other row, and turning a 3D view makes nothing.
+- **On a sheet** (`sheet.rs`, `Reading`): a heading stands across the table in the headings' lettering, bold, a step in for each group
+  round it; a footer has its totals under their columns and says what they are of over the columns before them. The rules between
+  columns stop where a text stands across them. The stripes go by the elements' rows.
+- **In the grid** (`schedgrid/groups.rs`): lines that can't be picked or typed in; the arrows go over them. Selected Only hides them.
+- **In files** (`groups::laid_out`): `path` and `export` write them as rows of their own. The workbook that is edited in Excel and
+  read back (`exchange.rs`) has none: its rows are the elements'.
+
+`Field::over` is a heading over a column's own; columns side by side that say the same share it. A file with one row of headings
+has both in one (`Column::full_heading`).
+
+## A long schedule on sheets
+
+A viewport of a schedule may split it (`Viewport::split`, `sheet/split.rs`): blocks of rows side by side, each under the headings,
+the title over the first. `height` is the tallest a block may be, `blocks` how many there are at most, `gap` how far apart they
+stand. `blocks` alone gives the least height that takes every row, so the blocks are about as tall as each other; `height` alone,
+as many blocks as it takes; with both, some rows may be left over, and another viewport of the schedule **continues** it
+(`Viewport::continues`), on the same sheet or another. Only the split is stored. Which rows a block holds is worked out from the
+kept table as the sheet is drawn, so a row added on the first sheet moves the last one of it to the next.
+
+- A block has one row at least, and never ends on a group's heading.
+- A schedule still stands once on a sheet; what continues it may stand there too. `Model::check` holds the chain: the same schedule,
+  one continuation each, never round, and only of a viewport that may leave rows over (`height` and `blocks`). A schedule that
+  lists what its sheet's plans show (`visible_in: sheet`) has no continuation.
+- Deleting a viewport ties what continued it to the one before.
+- `place` answers with `rows_left`; Properties shows it, with Continue on Sheet.
+
+`duplicate_view` duplicates a schedule: all it is, on no sheet. The copy of one every project has is no category's standard.
+
 ## Formatting on sheets
 
 A schedule's `Schedule` holds its formatting: `text_type` (a text type of the project's: its title, headings and cells
@@ -572,8 +612,7 @@ own fields — Show title for Title, Wrap text/Row stripe for Cells, the legacy 
 zones and the Default Text Type untouched; **Reset Table** resets the five row heights and cell padding; **Reset Lines**
 resets all line rules, the title's frame lines and the fallback border line style and width.
 
-Not part of this model yet: splitting a long table into side-by-side column blocks on a sheet, fitting a table to the
-sheet's width, hiding a placed schedule only on sheets, subtotal rows between grouped rows, date formats (schedules have
+Not part of this model yet: fitting a table to the sheet's width, hiding a placed schedule only on sheets, date formats (schedules have
 no date fields), per-column unit overrides (project units apply; `show_units` toggles the unit's display), and deleting
 or renaming named styles.
 

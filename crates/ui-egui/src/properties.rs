@@ -3177,6 +3177,7 @@ impl BimApp {
                 self.sheet_title_block(ui, &model, &ids);
                 self.viewport_title_properties(ui, &model, &ids);
                 self.viewport_rotation(ui, &model, &ids);
+                self.schedule_split(ui, &model, &ids);
                 self.element_phasing(ui, &model, &ids);
             });
         }
@@ -5411,6 +5412,124 @@ impl BimApp {
                 }
             }
         });
+    }
+
+    /// How a schedule on a sheet splits its rows: how many blocks stand side by side, how tall one may be, how far they stand
+    /// apart; and, of what they leave over, where it goes on.
+    fn schedule_split(&mut self, ui: &mut Ui, model: &Model, ids: &[Id]) {
+        use bimcraft_core::sheet::split;
+        let &[id] = ids else { return };
+        let Some(Element::Viewport(vp)) = model.elements.get(id) else { return };
+        if !matches!(model.elements.get(vp.view), Some(Element::Schedule(_))) {
+            return;
+        }
+        let group = msg!("Split Schedule");
+        let open = !self.collapsed.contains(group);
+        if group_header(ui, t(group), open) && !self.collapsed.remove(group) {
+            self.collapsed.insert(group);
+        }
+        if !open {
+            return;
+        }
+        let units = model.units;
+        let now = vp.split;
+        let mut change: Option<Value> = None;
+        let mut wrong: Option<String> = None;
+        // What is typed in one of them, with the other two as they are; a split of neither blocks nor a height is none.
+        let told = |blocks: Option<u32>, height: Option<f64>, gap: Option<f64>| {
+            if blocks.is_none() && height.is_none() {
+                return Value::Null;
+            }
+            let mut v = json!({});
+            if let Some(n) = blocks {
+                v["blocks"] = json!(n);
+            }
+            if let Some(h) = height {
+                v["height"] = json!(h);
+            }
+            if let Some(g) = gap {
+                v["gap"] = json!(g);
+            }
+            v
+        };
+        let (blocks, height, gap) = (now.and_then(|s| s.blocks), now.and_then(|s| s.height), now.map(|s| s.gap));
+        grid(ui, ("schedule-split", id), |ui| {
+            let l =
+                ui.label(t(msg!("Blocks"))).on_hover_text(t(msg!("How many blocks of rows stand side by side, each under the headings.")));
+            let shown = blocks.map(|n| n.to_string()).unwrap_or_default();
+            if let Some(typed) = self.field(ui, id, "split_blocks", shown, l.id, t(msg!("as many as it takes"))) {
+                match typed.trim() {
+                    "" => change = Some(told(None, height, gap)),
+                    typed => match typed.parse::<u32>() {
+                        Ok(n) => change = Some(told(Some(n).filter(|n| *n != 1 || height.is_some()), height, gap)),
+                        Err(_) => wrong = Some(tf("`{}` is not a whole number", &[typed])),
+                    },
+                }
+            }
+            ui.end_row();
+            let l = ui
+                .label(t(msg!("Block Height")))
+                .on_hover_text(t(msg!("The tallest a block may be on paper, its title and headings with it.")));
+            let shown = height.map(|h| units.length(h)).unwrap_or_default();
+            if let Some(typed) = self.field(ui, id, "split_height", shown, l.id, t(msg!("as tall as it takes"))) {
+                match typed.trim() {
+                    "" => change = Some(told(blocks, None, gap)),
+                    typed => match units.parse(typed) {
+                        Some(h) => change = Some(told(blocks, Some(h), gap)),
+                        None => wrong = Some(tf("`{}` is not a length", &[typed])),
+                    },
+                }
+            }
+            ui.end_row();
+            if now.is_some() {
+                let l = ui.label(t(msg!("Between Blocks")));
+                if let Some(typed) = self.field(ui, id, "split_gap", gap.map(|g| units.length(g)).unwrap_or_default(), l.id, "") {
+                    match units.parse(typed.trim()) {
+                        Some(g) => change = Some(told(blocks, height, Some(g))),
+                        None => wrong = Some(tf("`{}` is not a length", &[typed.trim()])),
+                    }
+                }
+                ui.end_row();
+            }
+        });
+        let mut on: Option<Id> = None;
+        if let Some((left, next)) = split::left(model, id) {
+            let place = |v: Id| match model.elements.get(v) {
+                Some(Element::Viewport(v)) => model.sheet(v.sheet).map(|s| s.number.clone()),
+                _ => None,
+            };
+            if let Some(sheet) = vp.continues.and_then(|up| place(model.elements.id(up)?)) {
+                ui.label(tf(msg!("Continued from sheet {}"), &[&sheet]));
+            }
+            match next.and_then(place) {
+                Some(sheet) => {
+                    ui.label(tf(msg!("Continued on sheet {}"), &[&sheet]));
+                }
+                None if left > 0 && vp.split.is_some_and(|s| s.leaves()) => {
+                    let said = tf(msg!("Rows left over: {}"), &[&left.to_string()]);
+                    ui.label(RichText::new(said).color(pal().error));
+                    ui.menu_button(t(msg!("Continue on Sheet")), |ui| {
+                        ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                            for sheet in model.sheets() {
+                                let Some(s) = model.sheet(sheet) else { continue };
+                                if ui.button(format!("{} - {}", s.number, t(&s.name))).clicked() {
+                                    on = Some(sheet);
+                                    ui.close();
+                                }
+                            }
+                        });
+                    });
+                }
+                None => {}
+            }
+        }
+        if let Some(e) = wrong {
+            self.status = Status { text: e, error: true, folders: Vec::new() };
+        } else if let Some(split) = change {
+            self.run("modify", json!({"id": id, "split": split}));
+        } else if let Some(sheet) = on {
+            self.run("place", json!({"sheet": sheet, "continues": id}));
+        }
     }
 
     /// A viewport's title: whether it shows, its text type (with Edit Type…), all the formatting of that text type
@@ -7909,6 +8028,20 @@ impl BimApp {
                                     gone = Some(i);
                                 }
                                 ui.end_row();
+                                // What its groups say: over their rows, under them, and how many elements they are of.
+                                ui.label("");
+                                ui.horizontal(|ui| {
+                                    let tip = msg!("A line over the rows that share this value, which says it.");
+                                    edited |= ui.checkbox(&mut s.header, t(msg!("Header"))).on_hover_text(t(tip)).changed();
+                                    let tip = msg!("A line under them with their totals, of the fields that are totalled.");
+                                    edited |= ui.checkbox(&mut s.footer, t(msg!("Footer"))).on_hover_text(t(tip)).changed();
+                                });
+                                ui.add_enabled_ui(s.header || s.footer, |ui| {
+                                    let tip = msg!("How many elements the group has, after its name.");
+                                    edited |= ui.checkbox(&mut s.count, t(msg!("Show count"))).on_hover_text(t(tip)).changed();
+                                });
+                                s.count &= s.header || s.footer;
+                                ui.end_row();
                             }
                             if let Some(i) = gone {
                                 sort.remove(i);
@@ -7918,7 +8051,7 @@ impl BimApp {
                         if ui.button(t("Add Sort")).clicked()
                             && let Some(first) = fields.first()
                         {
-                            sort.push(Sort { field: first.name.clone(), descending: false });
+                            sort.push(Sort { field: first.name.clone(), ..Sort::default() });
                             edited = true;
                         }
                         if edited {
@@ -7928,6 +8061,11 @@ impl BimApp {
                         let mut every = !sc.grouped;
                         if ui.checkbox(&mut every, t("Itemize every instance")).changed() {
                             change = Some(json!({"grouped": !every}));
+                        }
+                        let mut grand = !sc.no_grand_total;
+                        let r = ui.checkbox(&mut grand, t(msg!("Grand totals")));
+                        if r.on_hover_text(t(msg!("The totals of every row, at the end. Fields are totalled in Formatting."))).changed() {
+                            change = Some(json!({"grand_total": grand}));
                         }
                         let mut shown = sc.calculate == schedule::Calculate::Shown;
                         let r = ui.checkbox(&mut shown, t("Calculate with the numbers shown"));
@@ -8051,6 +8189,17 @@ impl BimApp {
                                                 let typed = typed.trim();
                                                 fields[i].heading =
                                                     (!typed.is_empty() && typed != fields[i].name).then(|| typed.to_string());
+                                                change = Some(json!({"fields": fields}));
+                                            }
+                                            ui.end_row();
+
+                                            let l = ui.label(t(msg!("Heading Above"))).on_hover_text(t(msg!(
+                                                "A heading over this one. Columns side by side with the same one share it."
+                                            )));
+                                            let now = fields[i].over.clone().unwrap_or_default();
+                                            if let Some(typed) = self.field(ui, key, &format!("format-over.{i}"), now, l.id, "") {
+                                                let typed = typed.trim();
+                                                fields[i].over = (!typed.is_empty()).then(|| typed.to_string());
                                                 change = Some(json!({"fields": fields}));
                                             }
                                             ui.end_row();

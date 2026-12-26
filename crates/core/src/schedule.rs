@@ -652,6 +652,9 @@ pub struct Field {
     /// Its column's heading, when it isn't its name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heading: Option<String>,
+    /// A heading over its own, which the columns beside it that say the same share.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub over: Option<String>,
     /// Summed in a totals row under the rows, and over each group.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub total: bool,
@@ -806,12 +809,22 @@ fn alone(group: &u8) -> bool {
     *group == 0
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Sort {
     pub field: String,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub descending: bool,
+    /// Whether each run of rows that share this field's value, and those of the sort fields before it, starts under a heading
+    /// that says it ([`groups`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub header: bool,
+    /// Whether each such run ends in a row of its totals.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub footer: bool,
+    /// Whether its heading and its footer say how many elements it is of.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub count: bool,
 }
 
 /// The most fields, filters or sort fields a schedule has.
@@ -826,6 +839,8 @@ pub struct Column {
     /// The field's name (not its heading), for conditional formats and named styles.
     pub field: String,
     pub heading: String,
+    /// The heading it shares with the columns beside it, over its own.
+    pub over: Option<String>,
     pub kind: Kind,
     pub alignment: Alignment,
     pub cell_orientation: HeadingOrientation,
@@ -869,6 +884,8 @@ pub struct Table {
     pub ids: Vec<Vec<Id>>,
     /// Its total fields' sums, each under its column, `null` under the rest; none without one.
     pub totals: Option<Vec<Value>>,
+    /// Its groups' headings and footers, in the order they stand down the page.
+    pub bands: Vec<groups::Band>,
 }
 
 /// What a table is of: a schedule element, or one every project has, by its category.
@@ -2068,6 +2085,9 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
         if f.heading.as_ref().is_some_and(|h| h.chars().count() > MAX_TEXT) {
             return Err(format!("field `{}`: a heading is up to {MAX_TEXT} characters", f.name));
         }
+        if f.over.as_ref().is_some_and(|h| h.trim().is_empty() || h.chars().count() > MAX_TEXT || h.contains(['\n', '\r'])) {
+            return Err(format!("field `{}`: the heading `over` its own is one line, of up to {MAX_TEXT} characters", f.name));
+        }
         match &f.formula {
             None if !kinds.contains_key(f.name.as_str()) => return Err(unknown(&f.name)),
             None if f.kind.is_some() => {
@@ -2232,6 +2252,7 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
     if let Some(s) = sc.sort.iter().find(|s| !kinds.contains_key(s.field.as_str())) {
         return Err(format!("sorting: {}", unknown(&s.field)));
     }
+    groups::sound(&sc.sort)?;
     Ok(())
 }
 
@@ -3279,6 +3300,7 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
             Column {
                 field: f.name.clone(),
                 heading: f.heading.clone().unwrap_or_else(|| f.name.clone()),
+                over: f.over.clone(),
                 kind: match f.formula {
                     Some(_) => f.kind.unwrap_or_default(),
                     None => available.iter().find(|(n, _)| *n == f.name).map_or(Kind::Text, |(_, k)| *k),
@@ -3330,21 +3352,35 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
     }
     let summed = |f: &Field| f.total || (f.formula.is_none() && f.name == "Count");
     let counted = |f: &Field, v: &Value| by.counted(m, &f.name, v.clone());
-    let totals = fields.iter().any(|f| f.total || f.middle).then(|| {
-        fields
-            .iter()
-            .enumerate()
-            .map(|(i, f)| {
-                if f.total {
-                    sum(rows.iter().filter_map(|r| r.cells.get(i)).map(|v| counted(f, v)))
-                } else if f.middle {
-                    average(rows.iter().filter_map(|r| r.cells.get(i)).map(|v| counted(f, v)))
-                } else {
-                    Value::Null
-                }
-            })
-            .collect()
-    });
+    let totalled = |rows: &[Arc<rows::Made>], i: usize, f: &Field| {
+        let column = rows.iter().filter_map(|r| r.cells.get(i)).map(|v| counted(f, v));
+        if f.total {
+            sum(column)
+        } else if f.middle {
+            average(column)
+        } else {
+            Value::Null
+        }
+    };
+    let totals = (!sc.no_grand_total && fields.iter().any(|f| f.total || f.middle))
+        .then(|| fields.iter().enumerate().map(|(i, f)| totalled(&rows, i, f)).collect());
+    let mut bands = Vec::new();
+    if groups::any(&sc.sort) {
+        // Which row each element's comes to: its own, or its group's.
+        let mut at = Vec::with_capacity(rows.len());
+        for (i, r) in rows.iter().enumerate() {
+            let before = i.checked_sub(1).and_then(|b| Some((*at.get(b)?, rows.get(b)?)));
+            at.push(before.map_or(0, |(n, b)| if sc.grouped && b.groups_with(r) { n } else { n + 1 }));
+        }
+        let about = |n: &str| {
+            let f = fields.iter().find(|f| f.name == n);
+            let heading = f.and_then(|f| f.heading.clone()).unwrap_or_else(|| n.to_string());
+            (heading, kind_of(n).unwrap_or_default(), f.and_then(|f| f.format.clone()))
+        };
+        let footed =
+            |rows: &[Arc<rows::Made>]| fields.iter().enumerate().filter(|(_, f)| !f.hidden).map(|(i, f)| totalled(rows, i, f)).collect();
+        bands = groups::bands(&sc.sort, &rows, &at, &about, &footed);
+    }
     let (rows, ids) = if sc.grouped {
         let mut groups: Vec<Vec<&rows::Made>> = Vec::new();
         for made in &rows {
@@ -3397,7 +3433,7 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
         rows = rows.iter().map(|row| shown.iter().map(|&i| row.get(i).cloned().unwrap_or(Value::Null)).collect()).collect();
         totals = totals.map(|totals| shown.iter().map(|&i| totals.get(i).cloned().unwrap_or(Value::Null)).collect());
     }
-    Ok(Table { columns, rows, ids, totals })
+    Ok(Table { columns, rows, ids, totals, bands })
 }
 
 /// Schedule `sc`'s table for a file in the project's units: its cells the numbers they show, where it calculates with
@@ -3471,6 +3507,16 @@ fn holds(op: Op, value: &Value, v: &Value, kind: Option<Kind>, units: Units) -> 
         Op::GreaterOrEqual => order() != Ordering::Less,
         Op::Less => order() == Ordering::Less,
         Op::LessOrEqual => order() != Ordering::Greater,
+    }
+}
+
+impl Column {
+    /// Its heading after the one over it, as a file with one row of headings has it.
+    pub fn full_heading(&self) -> String {
+        match &self.over {
+            Some(over) => format!("{over} {}", self.heading),
+            None => self.heading.clone(),
+        }
     }
 }
 
@@ -3832,14 +3878,16 @@ impl FileUnits {
 
     /// A column's heading: its unit in parentheses after a length's, an area's and a volume's.
     fn heading(&self, c: &Column) -> String {
-        let Some((units, display)) = &self.project else { return heading(Units::Millimetres, c) };
+        let Some((units, display)) = &self.project else {
+            return heading(Units::Millimetres, &Column { heading: c.full_heading(), ..c.clone() });
+        };
         let unit = match c.kind {
             Kind::Length => units.counted().1,
             Kind::Area => display.area(*units, 0.0).1,
             Kind::Volume => display.volume(*units, 0.0).1,
-            _ => return c.heading.clone(),
+            _ => return c.full_heading(),
         };
-        format!(ui_msg!("{} ({})"), c.heading, unit)
+        format!(ui_msg!("{} ({})"), c.full_heading(), unit)
     }
 
     /// A cell's value, in the unit its heading names.
@@ -3941,6 +3989,7 @@ fn cells(t: &Table, units: &FileUnits) -> (Vec<String>, Vec<Vec<crate::xlsx::Cel
     (headings, rows)
 }
 
+pub mod groups;
 pub mod reckon;
 
 #[cfg(test)]
@@ -4118,6 +4167,7 @@ mod tests {
             rows: vec![vec![json!("=1+1"), json!(-5.0)], vec![json!("@SUM(A1)"), json!(5.0)]],
             ids: Vec::new(),
             totals: None,
+            bands: Vec::new(),
         };
         assert_eq!(to_csv(&t, &FileUnits::metric()), "Name,Offset\n'=1+1,-5.0\n'@SUM(A1),5.0\n");
     }
@@ -4166,7 +4216,7 @@ mod tests {
     fn a_multi_category_schedule_filters_groups_and_totals_as_any_other() {
         let m = house().model;
         let mut sc = multi(&[], &["Category", "Type", "Count"]);
-        sc.sort = vec![Sort { field: "Category".into(), descending: false }];
+        sc.sort = vec![Sort { field: "Category".into(), ..Sort::default() }];
         sc.grouped = true;
         let t = table(&m, &sc).unwrap();
         assert_eq!(
@@ -4192,7 +4242,7 @@ mod tests {
         .unwrap();
         let mut sc = multi(&["wall"], &["Type", "Material"]);
         sc.grouped = true;
-        sc.sort = vec![Sort { field: "Type".into(), descending: false }];
+        sc.sort = vec![Sort { field: "Type".into(), ..Sort::default() }];
         let t = table(&s.model, &sc).unwrap();
         let material = |ty: &str| t.rows.iter().find(|r| r[0] == ty).map(|r| r[1].clone());
         assert_eq!(material("Cavity"), Some(json!("Concrete block")), "its structure layer's");
@@ -4220,6 +4270,7 @@ mod tests {
             rows: vec![vec![json!("A, B"), json!(1.5)], vec![json!("say \"hi\""), Value::Null]],
             ids: Vec::new(),
             totals: Some(vec![Value::Null, json!(1.5)]),
+            bands: Vec::new(),
         };
         assert_eq!(to_csv(&t, &FileUnits::metric()), "Name,Area (m²)\n\"A, B\",1.5\n\"say \"\"hi\"\"\",\n,1.5\n");
     }

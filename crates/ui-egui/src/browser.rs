@@ -254,6 +254,8 @@ enum Act {
     Place(String, String),
     /// A view's right-click menu: a duplicate of it, in a mode of the command's.
     Duplicate(Id, &'static str),
+    /// A duplicate of the schedule on this page.
+    DuplicateSchedule(Sheet),
     /// A right-click menu's Delete: what the browser's selection holds goes, as Delete takes it.
     DeleteSel,
     /// A right-click menu's command, with its parameters: Delete Type.
@@ -711,6 +713,7 @@ impl BimApp {
                 self.set_tool(Tool::Component);
             }
             Some(Act::Duplicate(view, mode)) => self.duplicate_view_of(view, mode),
+            Some(Act::DuplicateSchedule(schedule)) => self.duplicate_schedule(schedule),
             Some(Act::Underlay(source)) => self.show_as_underlay(source),
             Some(Act::DeleteSel) => self.browser_delete(),
             Some(Act::Do(command, params)) => {
@@ -1651,11 +1654,15 @@ impl BimApp {
                     (Some(_), sc) => sc.name,
                     (None, _) => t(name).to_string(),
                 };
-                self.view_leaf(&name, Sheet::Schedule(cat)).renamed(Ren::BuiltinSchedule(cat)).not_deletable()
+                let menu = vec![(msg!("Duplicate"), Act::DuplicateSchedule(Sheet::Schedule(cat)))];
+                self.view_leaf(&name, Sheet::Schedule(cat)).renamed(Ren::BuiltinSchedule(cat)).not_deletable().with_menu(menu)
             })
             .collect();
         // The project's own have a right-click Delete; the seven every project has stay.
-        kids.extend(self.schedules().into_iter().map(|(id, name)| self.view_leaf(name, Sheet::Table(id)).renamed(Ren::View(id))));
+        kids.extend(self.schedules().into_iter().map(|(id, name)| {
+            let menu = vec![(msg!("Duplicate"), Act::DuplicateSchedule(Sheet::Table(id)))];
+            self.view_leaf(name, Sheet::Table(id)).renamed(Ren::View(id)).with_menu(menu)
+        }));
         // The panel schedules of the distribution boards.
         let panels = self.panel_schedules();
         if !panels.is_empty() {

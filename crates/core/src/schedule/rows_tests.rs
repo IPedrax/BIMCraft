@@ -13,7 +13,7 @@ use crate::sample::tower::{Plate, tower_on};
 fn full(cat: &str) -> Schedule {
     let own = if cat == MULTI { super::SHARED.2 } else { super::own(cat).1 };
     let fields: Vec<Field> = own.iter().map(|(n, _, _)| Field { name: n.to_string(), ..Field::default() }).collect();
-    let sort = own.last().map(|(n, _, _)| Sort { field: n.to_string(), descending: false }).into_iter().collect();
+    let sort = own.last().map(|(n, _, _)| Sort { field: n.to_string(), ..Sort::default() }).into_iter().collect();
     Schedule { name: cat.into(), of: cat.into(), fields, sort, ..Schedule::default() }
 }
 

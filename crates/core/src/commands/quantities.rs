@@ -212,6 +212,7 @@ pub(super) fn quantities(s: &mut Session, p: &Value) -> R {
             })
             .collect();
         let table = schedule::Table {
+            bands: Vec::new(),
             columns: columns.iter().map(|(h, k)| column(h, *k)).collect(),
             ids: vec![Vec::new(); table_rows.len()],
             rows: table_rows,

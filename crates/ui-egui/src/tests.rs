@@ -5444,7 +5444,7 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     assert_eq!(schedule(&h).calculate, bimcraft_core::schedule::Calculate::Exact);
     pick(&mut h, Role::CheckBox, "Calculate with the numbers shown");
     let s = schedule(&h);
-    assert_eq!((s.sort, s.grouped), (vec![Sort { field: "Area".into(), descending: true }], true));
+    assert_eq!((s.sort, s.grouped), (vec![Sort { field: "Area".into(), descending: true, ..Sort::default() }], true));
     press(&mut h, "Close");
     // The view: the room its filter keeps, its cost, and the totals.
     assert!(h.query_by_label("Living").is_some() && h.query_by_label("Kitchen").is_none());
@@ -7883,6 +7883,7 @@ mod rooms;
 mod run_script_shortcut;
 mod scale;
 mod schedgrid;
+mod schedgroups;
 mod scope_boxes;
 mod section_box;
 mod shape3d;

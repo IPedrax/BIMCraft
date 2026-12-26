@@ -7182,9 +7182,28 @@ impl BimApp {
     /// Duplicate View (DP): a new plan view of the plan on screen (`mode` as the command says), opened as the kind of plan it
     /// was made from.
     pub(crate) fn duplicate_plan(&mut self, mode: &'static str) {
+        if matches!(self.sheet, Sheet::Schedule(_) | Sheet::Table(_)) {
+            return self.duplicate_schedule(self.sheet);
+        }
         match self.plan_key() {
             Some(key) => self.duplicate_view_of(key, mode),
             None => self.status = Status { text: t("Duplicate View: open a plan first").into(), error: true, folders: Vec::new() },
+        }
+    }
+
+    /// A duplicate of the schedule on page `of`, opened: the same fields, filters, sorting and look.
+    pub(crate) fn duplicate_schedule(&mut self, of: Sheet) {
+        let view = match of {
+            Sheet::Table(id) => json!(id),
+            Sheet::Schedule(cat) => match schedule::standard(&self.session.model, cat) {
+                (Some(id), _) => json!(id),
+                // One every project has, unchanged so far, goes by its name.
+                (None, _) => json!(SCHEDULES.iter().find(|(c, _)| *c == cat).map(|(_, name)| *name)),
+            },
+            _ => return,
+        };
+        if let Some(id) = self.run("duplicate_view", json!({"view": view})).and_then(|r| r["id"].as_u64()) {
+            self.open_sheet(Sheet::Table(id));
         }
     }
 
@@ -7265,12 +7284,15 @@ impl BimApp {
             let tip = msg!(
                 "Duplicate View (DP): a new plan of this level with its own annotation; with detailing, it starts with this plan's; as a dependent, it follows this plan's range and graphics"
             );
-            let r = ui.add_enabled_ui(self.plan_key().is_some(), |ui| big_button(ui, Icon::Copy, "Duplicate View", false, tip)).inner;
+            // A schedule has no annotation to take along, and none that depend on it.
+            let table = matches!(self.sheet, Sheet::Schedule(_) | Sheet::Table(_));
+            let on = table || self.plan_key().is_some();
+            let r = ui.add_enabled_ui(on, |ui| big_button(ui, Icon::Copy, "Duplicate View", false, tip)).inner;
             ribbon::choices(ui, &r, false, |ui| {
                 for (label, mode) in
                     [("Duplicate", "duplicate"), ("Duplicate with Detailing", "detailing"), ("Duplicate as Dependent", "dependent")]
                 {
-                    if ui.button(t(label)).clicked() {
+                    if ui.add_enabled(!table || mode == "duplicate", egui::Button::new(t(label))).clicked() {
                         self.duplicate_plan(mode);
                     }
                 }
