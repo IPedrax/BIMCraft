@@ -316,6 +316,7 @@ pub struct Owner {
     pub transparency: u8,
     /// The element's pattern frame as the card takes it: where its surface pattern starts (x, y) and its turn's sine and
     /// cosine, so a ground's top is textured on the plan's axes, as the processor draws it ([`crate::view3d::basis`]).
+    /// All zero for anything else (a roof, a wall): its texture runs along its own face.
     pub frame: [f32; 4],
 }
 
@@ -780,9 +781,12 @@ impl Mesh {
                 return n;
             }
             let n = *owners.entry(key).or_insert_with(|| {
-                let [ox, oy, turn] = frames.get(&id).copied().unwrap_or([0.0, 0.0, 0.0]);
-                let (sin, cos) = turn.to_radians().sin_cos();
-                mesh.owners.push(Owner { id, edge, transparency: alpha, frame: [ox as f32, oy as f32, sin as f32, cos as f32] });
+                // No ground (no pattern frame): a zero turn, which the shader reads as "its own face's axes".
+                let frame = frames.get(&id).map_or([0.0; 4], |&[ox, oy, turn]| {
+                    let (sin, cos) = turn.to_radians().sin_cos();
+                    [ox as f32, oy as f32, sin as f32, cos as f32]
+                });
+                mesh.owners.push(Owner { id, edge, transparency: alpha, frame });
                 mesh.owners.len() as u32
             });
             last = Some((key, n));

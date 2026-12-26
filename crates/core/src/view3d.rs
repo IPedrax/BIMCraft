@@ -4805,12 +4805,13 @@ fn pattern_frames(m: &Model) -> BTreeMap<Id, [f64; 3]> {
 }
 
 /// Two unit vectors across a triangle's plane, the way a texture's across and up lie on it, and the triangle's normal. A
-/// face that lies flat, or gently enough (a ground's), takes the plan's own: east and north, so one paving runs unbroken
-/// across a fold, as the pattern a plan draws does. Any steeper face, a wall's or a pitch past [`PAVED`], has across level
-/// (to the right of someone looking at it) and up going up it.
-fn basis(t: &Tri, turn: f64) -> [P3; 3] {
+/// ground's face (`frame`: a floor's or a toposolid's pattern turn, degrees) that lies flat, or gently enough, takes the
+/// plan's own: east and north, so one paving runs unbroken across a fold, as the pattern a plan draws does. Any other
+/// face, a wall's, a roof's at any pitch, or a ground's past [`PAVED`], has across level (to the right of someone looking
+/// at it) and up going up it, so a hip roof's courses run along each face's own eave.
+fn basis(t: &Tri, frame: Option<f64>) -> [P3; 3] {
     let n = unit(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0])));
-    if n[2] > PAVED {
+    if let Some(turn) = frame.filter(|_| n[2] > PAVED) {
         // The plan's axes, turned by the element's pattern angle: degrees counter-clockwise, as `fill_pattern` draws it.
         let (s, c) = turn.to_radians().sin_cos();
         return [[c, s, 0.0], [-s, c, 0.0], n];
@@ -7032,12 +7033,13 @@ impl Scene {
             if !plain && colour(&tri) != tri.color {
                 return None;
             }
-            let [ox, oy, turn] = self.frames.get(&tri.owner).copied().unwrap_or([0.0, 0.0, 0.0]);
-            let [across, up, n] = basis(&tri, turn);
+            let frame = self.frames.get(&tri.owner).copied();
+            let [ox, oy] = frame.map_or([0.0, 0.0], |[x, y, _]| [x, y]);
+            let [across, up, n] = basis(&tri, frame.map(|[_, _, turn]| turn));
             let (x, y) = ((k % w) as f64 + 0.5, (k / w) as f64 + 0.5);
             let at = cam.point_at((x, y), f64::from(z));
             // A ground's pattern starts where a plan's does; a wall's or a roof's is anchored to the world.
-            let p = if n[2] > PAVED { [at[0] - ox, at[1] - oy, at[2]] } else { at };
+            let p = if frame.is_some() && n[2] > PAVED { [at[0] - ox, at[1] - oy, at[2]] } else { at };
             Some(sampler.at(dot(p, across), dot(p, up), foot))
         };
         // What triangle `t` shows at pixel `k`, whose surface is `depths` there: a curve's, the blend of its corners' lighting; a
@@ -9131,16 +9133,31 @@ mod tests {
         let flat = tri([[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0], [0.0, 1000.0, 0.0]]);
         // 30° up: still a ground, so the same plan's axes, and one paving over both.
         let graded = tri([[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0], [0.0, 1000.0, 577.0]]);
-        assert_eq!(basis(&flat, 0.0)[..2], basis(&graded, 0.0)[..2], "a graded ground takes the plan's axes");
+        assert_eq!(basis(&flat, Some(0.0))[..2], basis(&graded, Some(0.0))[..2], "a graded ground takes the plan's axes");
         // A wall's face keeps its own: across level in it, up it.
         let wall = tri([[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0], [0.0, 0.0, 1000.0]]);
-        assert_ne!(basis(&flat, 0.0)[..2], basis(&wall, 0.0)[..2], "a wall's courses run level along it");
+        assert_ne!(basis(&flat, Some(0.0))[..2], basis(&wall, Some(0.0))[..2], "a wall's courses run level along it");
         // Turned by the element's pattern angle, degrees counter-clockwise, as `fill_pattern` draws it: the across axis
         // goes from east to north-east at 45°, and a wall is untouched by it.
-        let [across, up, _] = basis(&flat, 45.0);
+        let [across, up, _] = basis(&flat, Some(45.0));
         assert!(across[0] > 0.70 && across[1] > 0.70 && across[2] == 0.0, "{across:?}");
         assert!(up[0] < -0.70 && up[1] > 0.70, "{up:?}");
-        assert_eq!(basis(&wall, 45.0), basis(&wall, 0.0), "a wall's texture is the world's, not the pattern's");
+        assert_eq!(basis(&wall, Some(45.0)), basis(&wall, Some(0.0)), "a wall's texture is the world's, not the pattern's");
+    }
+
+    #[test]
+    fn a_roofs_courses_run_along_each_faces_eave_on_every_side_of_a_hip() {
+        let tri = |p: [P3; 3]| Tri { p, owner: 100000, color: Rgb(0, 0, 0), tex: 0, curve: None, face: None, vis: 0, part: 0, paint: 0 };
+        // An 8/12 hip's front face (eave along x) and its east face (eave along y): no ground, so no pattern frame.
+        let front = tri([[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0], [500.0, 500.0, 333.3]]);
+        let east = tri([[1000.0, 0.0, 0.0], [1000.0, 1000.0, 0.0], [500.0, 500.0, 333.3]]);
+        let [a, _, _] = basis(&front, None);
+        assert!(a[0].abs() > 0.99, "the front face's courses run along x: {a:?}");
+        let [a, up, _] = basis(&east, None);
+        assert!(a[1].abs() > 0.99 && a[2].abs() < 1e-9, "the east face's courses run along its eave, y: {a:?}");
+        assert!(up[2] > 0.5, "and up goes up the slope: {up:?}");
+        // The same slope on a ground keeps the plan's axes, so one paving runs over its folds.
+        assert_eq!(basis(&east, Some(0.0))[..2], basis(&front, Some(0.0))[..2]);
     }
 
     #[test]
@@ -10242,6 +10259,53 @@ mod tests {
         }
         for x in [4750.0, 5750.0, 6750.0] {
             assert!(colour(x) < -80, "{x}: blue");
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_hip_roofs_texture_runs_along_the_eave_of_its_end_faces_too() {
+        let mut s = house();
+        let path = halves("hip");
+        // An 8/12 hip over the house, made of a material whose picture is red where across is under 500 from a metre's mark.
+        s.script(&format!(
+            r##"material {{"name": "Stripes", "color": "#808080", "texture": {{"kind": "image", "path": {path:?}, "size": [1000, 1000]}}}}
+               type {{"category": "roof", "name": "Striped", "layers": [{{"material": "Stripes", "thickness": 50}}]}}
+               roof {{"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "slope": 33.69, "overhang": 0, "type": "Striped"}}"##
+        ))
+        .unwrap();
+        let (id, roof) =
+            s.model.elements.iter().find_map(|(id, e)| if let Element::Roof(r) = e { Some((*id, r.clone())) } else { None }).unwrap();
+        let eave = s.model.roof_eave_height(&roof);
+        let scene = Scene::new(&s.model);
+        let far = scene.fit(AZIMUTH, ELEVATION, 1600, 1200);
+        let img = scene.render(&far, &[]);
+        // A point on the roof's top, `d` in from the eave at x 8000 (the east face) or y 0 (the south face): the top lies a
+        // layer over the eave, so it is lifted that much and a little.
+        let red = |p: P3| {
+            let (px, py) = at(&far, p);
+            let c = img.color(px, py);
+            assert_eq!(img.pick(px, py), Some(id), "the roof at {p:?}");
+            i32::from(c.0) - i32::from(c.2)
+        };
+        let up = |d: f64| eave + d * 8.0 / 12.0 + 60.0;
+        // The east face: courses along its eave, which runs north, so the picture's halves change going along it...
+        for y in [2250.0, 3250.0] {
+            assert!(red([7250.0, y, up(750.0)]) > 40, "east face, y {y}: red");
+        }
+        for y in [2750.0, 3750.0] {
+            assert!(red([7250.0, y, up(750.0)]) < -40, "east face, y {y}: blue, as courses run along its eave, not up it");
+        }
+        // ... and not going up it.
+        for d in [500.0, 1250.0] {
+            assert!(red([8000.0 - d, 2250.0, up(d)]) > 40, "east face, {d} up: red");
+        }
+        // The south face, as before: along its eave, east.
+        for x in [3250.0, 4250.0] {
+            assert!(red([x, 750.0, up(750.0)]) > 40, "south face, x {x}: red");
+        }
+        for x in [3750.0, 4750.0] {
+            assert!(red([x, 750.0, up(750.0)]) < -40, "south face, x {x}: blue");
         }
         std::fs::remove_file(path).unwrap();
     }
