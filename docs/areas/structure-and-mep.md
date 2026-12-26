@@ -238,6 +238,13 @@ pipe connectors is no electrical device; IFC ports (`IfcDistributionPort`) come 
 from before reads as it did; file format 18 is the one that has these connectors, so a build that reads up to 17 refuses a
 project saved by this one, saying it is from a newer BIMCraft, instead of failing on a `pipe` connector it doesn't know.
 
+**Ducts, trays and conduits** (`family/connector_section.rs`): `kind` `duct`, `tray` or `conduit` is placed as a pipe is, with a
+`shape` (`round` the default, `rect`, `oval`) and, not round, a `width` and a `depth` instead of a `size`. Each kind has domains of
+its own (`Domain::of`): a pipe's are also `irrigation`, `fire`, `recirculation`, `hydronic_supply`, `hydronic_return`,
+`refrigerant` and `other`; a duct's `supply_air`, `return_air`, `exhaust_air`, `outside_air` and `other`; a tray's and a conduit's `power`,
+`data`, `control` and `other`. A family has up to `MAX_CONNECTORS` (32). The families of [the family library](family-library.md)
+carry them wherever a service joins; nothing routes to them yet.
+
 **The pipe network** (`network.rs`, the `network` command; piece 3 of #169) is worked out from the model each time it is asked
 for and never stored, as wall joins are, so it can't go stale and changes no file. Pipes' centre-line ends and the components'
 pipe connectors within `tolerance` (1 mm by default) are one node; a node on another pipe's length, away from its ends, splits

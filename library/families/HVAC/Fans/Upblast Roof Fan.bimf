@@ -1,0 +1,247 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "depth": "Throat",
+   "direction": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "domain": "exhaust_air",
+   "flow": "in",
+   "guid": "0deb7893-a257-45eb-a93d-a566981def27",
+   "id": 998521,
+   "kind": "duct",
+   "load_va": 0.0,
+   "name": "Exhaust air",
+   "poles": 1,
+   "power_factor": 1.0,
+   "shape": "rect",
+   "voltage": 0.0,
+   "width": "Throat"
+  },
+  {
+   "at": [
+    "Throat / 2 + 90",
+    0.0,
+    "Curb Height + 15"
+   ],
+   "classification": "equipment",
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "guid": "8622c100-1bfa-4df4-88ac-f77289593840",
+   "id": 998520,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 1,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\n\n// ---- the family ----\nlet h = p.Height;\nlet o = [];\nlet k = p.Curb_Height;\nlet s = p.Throat / 2.0;\no.push(extrude(rect(-s - 75, -s - 75, s + 75, s + 75).hole(rect(-s - 25, -s - 25, s + 25, s + 25)), 0, k).material(\"Galvanized Steel\"));\no.push(bx(-s - 90, -s - 90, k, s + 90, s + 90, k + 30).material(p.Metal_Material));\n\nlet r = p.Diameter / 2.0;\nlet z = k + 30;\n// the bowl opens upward and throws the air clear of the roof; the motor stands in it under a cap\no.push(lathe([[s * 0.95, z], [s * 0.9, z + h * 0.14], [r * 0.8, z + h * 0.27], [r * 0.97, z + h * 0.42], [r, z + h * 0.86], [r * 1.04, z + h * 0.9], [r * 1.04, z + h * 0.93], [r * 0.97, z + h * 0.93], [r * 0.93, z + h * 0.45], [r * 0.75, z + h * 0.32], [s * 0.6, z + h * 0.3]]).material(p.Metal_Material));\no.push(lathe([[r * 0.66, z + h * 0.40], [r * 0.66, z + h * 0.44], [r * 0.5, z + h * 0.5], [r * 0.42, z + h * 0.55], [r * 0.42, z + h * 0.9], [r * 0.34, z + h * 0.98], [r * 0.1, z + h]]).material(p.Metal_Material));\nfor a in 0..4 { o.push(bx(r * 0.4, -8, z + h * 0.5, r * 0.96, 8, z + h * 0.56).rotate_z(a * 90 + 45).material(\"Galvanized Steel\")); }\nfor i in 0..6 { o.push(cyl(0, 0, 4, r * 0.36, r * 0.43).rotate_y(90).rotate_z(i * 60).move(0, 0, z + h * 0.72).material(\"Black Steel\")); }\no\n",
+   "from": 0.0,
+   "guid": "664849d9-c95b-45af-b530-6cde8b004412",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998519,
+   "to": 0.0
+  },
+  {
+   "code": "fn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Exhaust air\no.push(mt(port([0, 0, 0], [0, 0, -1], p.Curb_Height, rect(-(p.Throat) / 2.0 - 0, -(p.Throat) / 2.0 - 0, (p.Throat) / 2.0 + 0, (p.Throat) / 2.0 + 0), rect(-(p.Throat) / 2.0 - 20, -(p.Throat) / 2.0 - 20, (p.Throat) / 2.0 + 20, (p.Throat) / 2.0 + 20)), \"Galvanized Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "571eb110-8b27-4ba6-a429-b07bdad13e44",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998518,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCFAN",
+  "predefined": "CENTRIFUGALBACKWARDINCLINEDCURVED"
+ },
+ "name": "Upblast Roof Fan",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Throat",
+   "value": 400
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Diameter",
+   "value": 800
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 580
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Curb Height",
+   "value": 300
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Metal Material",
+   "value": "Brushed Steel"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 230
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 550
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "250": {
+   "Diameter": 560,
+   "Height": 430,
+   "Load": 180,
+   "Throat": 250
+  },
+  "400": {},
+  "600": {
+   "Diameter": 1150,
+   "Height": 780,
+   "Load": 1500,
+   "Throat": 600
+  },
+  "900": {
+   "Diameter": 1650,
+   "Height": 1050,
+   "Load": 4000,
+   "Throat": 900
+  }
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  }
+ }
+}

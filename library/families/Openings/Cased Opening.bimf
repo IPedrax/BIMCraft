@@ -1,0 +1,247 @@
+{
+ "category": "door",
+ "forms": [
+  {
+   "code": "fn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\n// Jambs and head round an opening w wide and h tall: open at the floor\nfn jambs(w, h, f, y0, y1) {\n    slab(polygon([[-w / 2, 0], [-w / 2 + f, 0], [-w / 2 + f, h - f], [w / 2 - f, h - f], [w / 2 - f, 0], [w / 2, 0], [w / 2, h], [-w / 2, h]]), y0, y1)\n}\n// The casings on the wall's two faces, c wide and k thick, lapping the frame\nfn casings(w, h, c, k, t) {\n    let a = w / 2 - 8;\n    let u = polygon([[-a - c, 0], [-a, 0], [-a, h - 8], [a, h - 8], [a, 0], [a + c, 0], [a + c, h - 8 + c], [-a - c, h - 8 + c]]);\n    [slab(u, t / 2, t / 2 + k), slab(u, -t / 2 - k, -t / 2)]\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet t = p.Wall_Thickness;\nlet o = [];\nlet f = p.Frame_Width;\no.push(jambs(w, h, f, -t / 2, t / 2).material(p.Frame_Material));\nif p.Casing_Width > 0 { o.push(mt(casings(w, h, p.Casing_Width, 15, t), p.Frame_Material)); }\no\n",
+   "from": 0.0,
+   "guid": "ebec8c04-cc17-4a85-9605-0dd3ea869abe",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998279,
+   "to": 0.0,
+   "visibility": {
+    "plan": false
+   }
+  }
+ ],
+ "name": "Cased Opening",
+ "operation": "fixed",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1200
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 2200
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Sill Height",
+   "value": 0
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Frame Width",
+   "value": 22
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Casing Width",
+   "value": 80
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "White Lacquer"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "48c33891-6cb7-4d3b-bf29-63d3dc1cfa65",
+   "id": 998283,
+   "line": [
+    [
+     "-Width / 2",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2",
+     "Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "e4af0824-8b1d-414c-8836-0173e8bf6ae2",
+   "id": 998282,
+   "line": [
+    [
+     "Width / 2 - Frame Width",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "Width / 2",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "Width / 2",
+     "Wall Thickness / 2"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "4232df86-5937-47bc-a183-df35ca609a59",
+   "id": 998281,
+   "line": [
+    [
+     "-Width / 2",
+     "Wall Thickness / 2"
+    ],
+    [
+     "Width / 2",
+     "Wall Thickness / 2"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  },
+  {
+   "guid": "14ca31d9-49ae-4478-bd44-0a969f7171af",
+   "id": 998280,
+   "line": [
+    [
+     "-Width / 2",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "Width / 2",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "1200 x 2200": {},
+  "2000 x 2300 Oak": {
+   "Frame Material": "Oak",
+   "Height": 2300,
+   "Width": 2000
+  },
+  "900 x 2100": {
+   "Height": 2100,
+   "Width": 900
+  }
+ },
+ "materials": {
+  "Oak": {
+   "color": [
+    201,
+    166,
+    118
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

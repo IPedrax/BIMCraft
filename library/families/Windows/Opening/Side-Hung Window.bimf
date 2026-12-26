@@ -1,0 +1,558 @@
+{
+ "category": "window",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\n// A window's ring from (x0, z0) to (x1, z1), f wide, between y0 and y1\nfn ring(x0, z0, x1, z1, f, y0, y1) { slab(rect(x0, z0, x1, z1).hole(rect(x0 + f, z0 + f, x1 - f, z1 - f)), y0, y1) }\n// A sash: its ring, a sealed unit of two panes and their spacer\nfn sash(x0, z0, x1, z1, f, y0, y1, frame, glass) {\n    let m = (y0 + y1) / 2.0;\n    let u = f - 8;\n    [ring(x0, z0, x1, z1, f, y0, y1).material(frame), bx(x0 + u, m - 12, z0 + u, x1 - u, m - 8, z1 - u).material(glass),\n        bx(x0 + u, m + 8, z0 + u, x1 - u, m + 12, z1 - u).material(glass), ring(x0 + u, z0 + u, x1 - u, z1 - u, 10, m - 8, m + 8).material(frame)]\n}\n// The sills: outside sloping past the wall's face, and a board inside\nfn sills(w, t, y0, y1, out, inside) {\n    let q = [];\n    q.push(extrude(polygon([[y1, 0], [t / 2 + 40, -8], [t / 2 + 40, -32], [t / 2 + 34, -32], [t / 2 + 34, -13], [y1, -5]]), w).rotate_x(90).rotate_z(90).move(-w / 2, 0, 5).material(out));\n    if t / 2 + y0 > 5 { q.push(bx(-w / 2 - 30, -t / 2 - 45, -25, w / 2 + 30, -t / 2, 0).material(inside)); q.push(bx(-w / 2, -t / 2, -25, w / 2, y0, 0).material(inside)); }\n    q\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet t = p.Wall_Thickness;\nlet o = [];\nlet f = p.Frame_Width;\nlet y1 = t / 2 - min(p.Setback, t / 3);\nlet y0 = y1 - min(p.Frame_Depth, t);\nlet m = (y0 + y1) / 2;\no.push(sills(w, t, y0, y1, p.Sill_Material, p.Frame_Material));\no.push(ring(-w / 2, 0, w / 2, h, f, y0, y1).material(p.Frame_Material));\n\nlet n = max(min(p.Sashes, 4), 1);\nlet c = (w - 2 * f - 6) / (n * 1.0);\nfor i in 0..n {\n    let x0 = -w / 2 + f + 3 + c * i + if i > 0 { 2 } else { 0 };\n    let x1 = -w / 2 + f + 3 + c * (i + 1) - if i < n - 1 { 2 } else { 0 };\n    o.push(sash(x0, f + 3, x1, h - f - 3, 58, m - 28, m + 34, p.Frame_Material, p.Glass_Material));\n    let hx = if i % 2 == 0 { x1 - 29 } else { x0 + 29 };\no.push(mt([bx(hx - 13, m - 40, h / 2 - 40, hx + 13, m - 28, h / 2 + 40), bx(hx - 9, m - 62, h / 2 - 110, hx + 9, m - 48, h / 2 + 10), bx(hx - 7, m - 50, h / 2 - 7, hx + 7, m - 38, h / 2 + 7)], p.Handle_Material));\n}\no\n",
+   "from": 0.0,
+   "guid": "404bc1eb-afd9-4472-b3dc-3bd42fd6e44d",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998242,
+   "to": 0.0,
+   "visibility": {
+    "plan": false
+   }
+  }
+ ],
+ "name": "Side-Hung Window",
+ "operation": "swing",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1200
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 1400
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Sill Height",
+   "value": 900
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Frame Width",
+   "value": 55
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Frame Depth",
+   "value": 80
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Setback",
+   "value": 70
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Sashes",
+   "value": 2
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "White Lacquer"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Glass Material",
+   "value": "Clear Glass"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Sill Material",
+   "value": "Pale Stone"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Handle Material",
+   "value": "Brushed Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "6b4f34cf-4f17-4cee-8765-82ec86119288",
+   "id": 998258,
+   "line": [
+    [
+     "-Width / 2",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness)"
+    ],
+    [
+     "Width / 2",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness)"
+    ],
+    [
+     "Width / 2",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3)"
+    ],
+    [
+     "-Width / 2",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3)"
+    ],
+    [
+     "-Width / 2",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness)"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "a85daa4c-42ae-4b30-bf33-049e26393b3f",
+   "id": 998257,
+   "line": [
+    [
+     "-Width / 2 - 30",
+     "-Wall Thickness / 2 - 45"
+    ],
+    [
+     "Width / 2 + 30",
+     "-Wall Thickness / 2 - 45"
+    ],
+    [
+     "Width / 2 + 30",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "351ba4b8-e699-4964-828c-5338a779b096",
+   "id": 998256,
+   "line": [
+    [
+     "-Width / 2 - 30",
+     "-Wall Thickness / 2 - 45"
+    ],
+    [
+     "-Width / 2 - 30",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "a8121ff2-a506-49fd-9f59-c978dfac08ab",
+   "id": 998255,
+   "line": [
+    [
+     "-Width / 2",
+     "Wall Thickness / 2 + 40"
+    ],
+    [
+     "Width / 2",
+     "Wall Thickness / 2 + 40"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "de63f0a1-4c00-44ba-98b9-059986c564b6",
+   "id": 998254,
+   "line": [
+    [
+     "Width / 2",
+     "Wall Thickness / 2"
+    ],
+    [
+     "Width / 2",
+     "Wall Thickness / 2 + 40"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "e8e0a37b-8c83-41bf-b0e9-0cda513d87e3",
+   "id": 998253,
+   "line": [
+    [
+     "-Width / 2",
+     "Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2",
+     "Wall Thickness / 2 + 40"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "d8e00c9a-6675-4880-95b5-f6a225208096",
+   "id": 998252,
+   "line": [
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + min(Frame Depth, Wall Thickness) / 2 + 10"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + min(Frame Depth, Wall Thickness) / 2 + 10"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "4079498b-2a22-484a-a6fe-31ec9d5c0f8c",
+   "id": 998251,
+   "line": [
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + min(Frame Depth, Wall Thickness) / 2 - 10"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + min(Frame Depth, Wall Thickness) / 2 - 10"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "a3b2f88a-c7a6-4b60-b468-742b51837c34",
+   "id": 998250,
+   "line": [
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness)"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3)"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "92c2c2fc-d175-46bc-b92c-9e13890e4a72",
+   "id": 998249,
+   "line": [
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness)"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3)"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "24034a70-30e0-4952-8599-50c3af09588d",
+   "id": 998248,
+   "line": [
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 1 / 2 - 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + 12"
+    ],
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 1 / 2 + 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + 12"
+    ],
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 1 / 2 + 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - 4"
+    ],
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 1 / 2 - 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - 4"
+    ],
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 1 / 2 - 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + 12"
+    ]
+   ],
+   "visibility": {},
+   "visible": "Sashes = 2"
+  },
+  {
+   "guid": "e2563510-3e36-4041-b6fc-5e230a6cb05d",
+   "id": 998247,
+   "line": [
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 1 / 3 - 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + 12"
+    ],
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 1 / 3 + 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + 12"
+    ],
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 1 / 3 + 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - 4"
+    ],
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 1 / 3 - 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - 4"
+    ],
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 1 / 3 - 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + 12"
+    ]
+   ],
+   "visibility": {},
+   "visible": "Sashes = 3"
+  },
+  {
+   "guid": "3cdf7a52-da49-49b7-beb3-b6246593ce6b",
+   "id": 998246,
+   "line": [
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 2 / 3 - 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + 12"
+    ],
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 2 / 3 + 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + 12"
+    ],
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 2 / 3 + 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - 4"
+    ],
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 2 / 3 - 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - 4"
+    ],
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 2 / 3 - 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + 12"
+    ]
+   ],
+   "visibility": {},
+   "visible": "Sashes = 3"
+  },
+  {
+   "guid": "9b85dca3-c0dd-449a-875b-bee8c4ae82fd",
+   "id": 998245,
+   "line": [
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 1 / 4 - 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + 12"
+    ],
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 1 / 4 + 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + 12"
+    ],
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 1 / 4 + 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - 4"
+    ],
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 1 / 4 - 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - 4"
+    ],
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 1 / 4 - 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + 12"
+    ]
+   ],
+   "visibility": {},
+   "visible": "Sashes = 4"
+  },
+  {
+   "guid": "f7c23d7f-2608-4b7c-a40b-2cdf2438a401",
+   "id": 998244,
+   "line": [
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 2 / 4 - 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + 12"
+    ],
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 2 / 4 + 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + 12"
+    ],
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 2 / 4 + 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - 4"
+    ],
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 2 / 4 - 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - 4"
+    ],
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 2 / 4 - 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + 12"
+    ]
+   ],
+   "visibility": {},
+   "visible": "Sashes = 4"
+  },
+  {
+   "guid": "6ae46cd7-5c4d-4447-9ec6-946c0ba86a80",
+   "id": 998243,
+   "line": [
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 3 / 4 - 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + 12"
+    ],
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 3 / 4 + 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + 12"
+    ],
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 3 / 4 + 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - 4"
+    ],
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 3 / 4 - 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - 4"
+    ],
+    [
+     "-Width / 2 + Frame Width + (Width - 2 * Frame Width) * 3 / 4 - 40",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + 12"
+    ]
+   ],
+   "visibility": {},
+   "visible": "Sashes = 4"
+  }
+ ],
+ "types": {
+  "Oak Two Sash 1200 x 1400": {
+   "Frame Material": "Oak"
+  },
+  "One Sash 700 x 1200": {
+   "Height": 1200,
+   "Sashes": 1,
+   "Sill Height": 1100,
+   "Width": 700
+  },
+  "Three Sash 1800 x 1400": {
+   "Sashes": 3,
+   "Width": 1800
+  },
+  "Two Sash 1200 x 1400": {}
+ },
+ "materials": {
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Clear Glass": {
+   "color": [
+    178,
+    206,
+    222
+   ],
+   "transparency": 70
+  },
+  "Oak": {
+   "color": [
+    201,
+    166,
+    118
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  },
+  "Pale Stone": {
+   "color": [
+    228,
+    225,
+    218
+   ]
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

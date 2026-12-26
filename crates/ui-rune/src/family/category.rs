@@ -3,7 +3,7 @@
 
 use bimcraft_core::family::Category;
 
-pub const CATEGORIES: [Category; 20] = [
+pub const CATEGORIES: [Category; 29] = [
     Category::Furniture,
     Category::Casework,
     Category::Plumbing,
@@ -20,6 +20,15 @@ pub const CATEGORIES: [Category; 20] = [
     Category::VoiceOutlet,
     Category::PatchPanel,
     Category::Rack,
+    Category::Column,
+    Category::StructuralColumn,
+    Category::Beam,
+    Category::Mechanical,
+    Category::Specialty,
+    Category::AudioVisual,
+    Category::FireProtection,
+    Category::FireAlarm,
+    Category::Entourage,
     Category::Lighting,
     Category::Generic,
     Category::Door,
@@ -48,6 +57,15 @@ pub fn label(c: Category) -> &'static str {
         // Not offered in New Family yet: Rune has no planting tools.
         Category::Planting => "Planting",
         Category::Site => "Site",
+        Category::Column => "Columns",
+        Category::StructuralColumn => "Structural Columns",
+        Category::Beam => "Beams",
+        Category::Mechanical => "Mechanical Equipment",
+        Category::Specialty => "Specialty Equipment",
+        Category::AudioVisual => "Audio Visual Devices",
+        Category::FireProtection => "Fire Protection",
+        Category::FireAlarm => "Fire Alarm Devices",
+        Category::Entourage => "Entourage",
         Category::Lighting => "Lighting",
         Category::Generic => "Generic",
         Category::Door => "Door",
@@ -71,6 +89,6 @@ mod tests {
             assert!(!label(*c).is_empty());
             assert!(!CATEGORIES[..i].contains(c), "{c:?} twice");
         }
-        assert_eq!(CATEGORIES.len(), 20);
+        assert_eq!(CATEGORIES.len(), 29);
     }
 }

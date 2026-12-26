@@ -1,0 +1,310 @@
+{
+ "category": "door",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\n// Jambs and head round an opening w wide and h tall: open at the floor\nfn jambs(w, h, f, y0, y1) {\n    slab(polygon([[-w / 2, 0], [-w / 2 + f, 0], [-w / 2 + f, h - f], [w / 2 - f, h - f], [w / 2 - f, 0], [w / 2, 0], [w / 2, h], [-w / 2, h]]), y0, y1)\n}\n// The casings on the wall's two faces, c wide and k thick, lapping the frame\nfn casings(w, h, c, k, t) {\n    let a = w / 2 - 8;\n    let u = polygon([[-a - c, 0], [-a, 0], [-a, h - 8], [a, h - 8], [a, 0], [a + c, 0], [a + c, h - 8 + c], [-a - c, h - 8 + c]]);\n    [slab(u, t / 2, t / 2 + k), slab(u, -t / 2 - k, -t / 2)]\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet t = p.Wall_Thickness;\nlet o = [];\nlet f = p.Frame_Width;\no.push(jambs(w, h, f, -t / 2, t / 2).material(p.Frame_Material));\nif p.Casing_Width > 0 { o.push(mt(casings(w, h, p.Casing_Width, 15, t), p.Frame_Material)); }\n\nlet k = p.Leaf_Thickness;\nlet a = w - 2 * f - 6;\nlet b = h - f - 8;\n\no.push(bx(-a / 2, -k / 2, 5, a / 2, k / 2, 5 + b).material(p.Leaf_Material));\nlet n = 5;\nfor i in 1..n { for y in [-k / 2 - 2, k / 2] { o.push(bx(-a / 2 + 12, y, 5 + b * i / n - 5, a / 2 - 12, y + 2, 5 + b * i / n + 5).material(p.Handle_Material)); } }\nfor y in [-k / 2 - 40, k / 2 + 15] { o.push(bx(a / 2 - 130, y, 450, a / 2 - 90, y + 25, b - 450).material(p.Handle_Material)); for z in [560, b - 560] { o.push(bx(a / 2 - 120, min(y + 25, k / 2 - 1), z, a / 2 - 100, max(y, -k / 2 + 1), z + 20).material(p.Handle_Material)); } }\no\n",
+   "from": 0.0,
+   "guid": "1459d922-5742-4eeb-9311-354e9a8b6d0d",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998333,
+   "to": 0.0,
+   "visibility": {
+    "plan": false
+   }
+  }
+ ],
+ "name": "Pivot Front Door",
+ "operation": "swing",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1500
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 2700
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Sill Height",
+   "value": 0
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Frame Width",
+   "value": 50
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Casing Width",
+   "value": 0
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Leaf Thickness",
+   "value": 80
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Pivot",
+   "value": 350
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Black Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Leaf Material",
+   "value": "Walnut"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Handle Material",
+   "value": "Brass"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "f5195dba-2b76-4c6e-bc43-918536b97c40",
+   "id": 998338,
+   "line": [
+    [
+     "-Width / 2",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2",
+     "Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "f116066a-e975-4cb3-affe-6bd0c3901c50",
+   "id": 998337,
+   "line": [
+    [
+     "Width / 2 - Frame Width",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "Width / 2",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "Width / 2",
+     "Wall Thickness / 2"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "106a4c21-162d-4d5d-bbd8-bdd0e373d445",
+   "id": 998336,
+   "line": [
+    [
+     "-Width / 2 + Frame Width + Pivot - 40",
+     "-Pivot"
+    ],
+    [
+     "-Width / 2 + Frame Width + Pivot + 40",
+     "-Pivot"
+    ],
+    [
+     "-Width / 2 + Frame Width + Pivot + 40",
+     "(Width - 2 * Frame Width) - Pivot"
+    ],
+    [
+     "-Width / 2 + Frame Width + Pivot - 40",
+     "(Width - 2 * Frame Width) - Pivot"
+    ],
+    [
+     "-Width / 2 + Frame Width + Pivot - 40",
+     "-Pivot"
+    ]
+   ],
+   "subcategory": "Opening",
+   "visibility": {}
+  },
+  {
+   "arc": {
+    "centre": [
+     "-Width / 2 + Frame Width + Pivot",
+     "0"
+    ],
+    "from": 0.0,
+    "radius": "(Width - 2 * Frame Width) - Pivot",
+    "to": 90.0
+   },
+   "guid": "bb64c06b-f042-4cf1-b9f9-28eb18d96043",
+   "id": 998335,
+   "subcategory": "Opening",
+   "visibility": {}
+  },
+  {
+   "arc": {
+    "centre": [
+     "-Width / 2 + Frame Width + Pivot",
+     "0"
+    ],
+    "from": 180.0,
+    "radius": "Pivot",
+    "to": 270.0
+   },
+   "guid": "31c050b7-644f-491f-baa2-dda45364da0f",
+   "id": 998334,
+   "subcategory": "Opening",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "1300 x 2400": {
+   "Height": 2400,
+   "Pivot": 300,
+   "Width": 1300
+  },
+  "1500 x 2700": {},
+  "Dark 1500 x 2700": {
+   "Leaf Material": "Black Ash"
+  }
+ },
+ "materials": {
+  "Black Ash": {
+   "color": [
+    52,
+    48,
+    46
+   ]
+  },
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Brass": {
+   "color": [
+    190,
+    154,
+    86
+   ]
+  },
+  "Walnut": {
+   "color": [
+    110,
+    76,
+    52
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  }
+ }
+}

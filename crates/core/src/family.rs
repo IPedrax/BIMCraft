@@ -23,6 +23,7 @@ pub mod annotation;
 mod bounds;
 pub mod clipboard;
 pub mod code;
+pub mod connector_section;
 pub mod constraints;
 pub mod cutting;
 pub mod faces;
@@ -40,6 +41,7 @@ pub mod profile;
 pub mod purge;
 pub(crate) mod reload;
 pub mod select;
+mod silhouette;
 pub mod sketch;
 pub mod styles;
 pub mod title_block;
@@ -129,6 +131,23 @@ pub enum Category {
     Planting,
     /// What stands on a site and is no building: a bench, a bollard, a bin, a boulder.
     Site,
+    /// A column that carries nothing as far as BIMCraft knows: a decorative one, a cladding.
+    Column,
+    StructuralColumn,
+    /// A beam, a joist, a truss: Revit's Structural Framing.
+    Beam,
+    /// What heats, cools and ventilates: a boiler, a radiator, a heat pump, a chimney.
+    Mechanical,
+    /// What is fixed or stands ready for a use of its own: a kitchen appliance, a ladder, a grab rail, a treadmill.
+    Specialty,
+    /// A television, a loudspeaker.
+    AudioVisual,
+    /// A fire extinguisher, a hose reel.
+    FireProtection,
+    /// A smoke detector, a call point.
+    FireAlarm,
+    /// What gives a drawing its scale and is no part of the building: a car, a bicycle.
+    Entourage,
     Door,
     Window,
     /// A two-dimensional annotation family: lines, fills, text and labels in millimetres, placed on a sheet or a flat
@@ -178,6 +197,20 @@ impl Category {
         Category::Site,
     ];
 
+    /// The categories a component may be of beside [`Category::PLACED`]'s, which an IFC import doesn't sort products into: it
+    /// reads their classes as a column or a beam of its own, else as a generic family that remembers its class.
+    pub const SORTED: [Category; 9] = [
+        Category::Column,
+        Category::StructuralColumn,
+        Category::Beam,
+        Category::Mechanical,
+        Category::Specialty,
+        Category::AudioVisual,
+        Category::FireProtection,
+        Category::FireAlarm,
+        Category::Entourage,
+    ];
+
     /// Whether a section cuts a family of it, poché where its plane passes through a form: what is built into the
     /// building (a door, a window, casework, equipment, a generic model) is; what stands in a room or on a wall (furniture,
     /// fixtures, devices, light fittings) is shown beyond the line and never cut.
@@ -190,6 +223,9 @@ impl Category {
                 | Category::Generic
                 | Category::Equipment
                 | Category::Rack
+                | Category::Column
+                | Category::StructuralColumn
+                | Category::Beam
                 | Category::PipeFitting
                 | Category::PipeAccessory
         )
@@ -221,6 +257,14 @@ impl Category {
             // type a reader can filter on. What stands on a site is furniture of no listed kind.
             Category::Planting => ("IFCGEOGRAPHICELEMENT", ".USERDEFINED.", Some("Planting")),
             Category::Site => ("IFCFURNITURE", OPEN, None),
+            Category::Column | Category::StructuralColumn => ("IFCCOLUMN", ".COLUMN.", None),
+            Category::Beam => ("IFCBEAM", ".BEAM.", None),
+            Category::Mechanical => ("IFCUNITARYEQUIPMENT", OPEN, None),
+            Category::Specialty => ("IFCBUILDINGELEMENTPROXY", ".USERDEFINED.", Some("SpecialtyEquipment")),
+            Category::AudioVisual => ("IFCAUDIOVISUALAPPLIANCE", OPEN, None),
+            Category::FireProtection => ("IFCBUILDINGELEMENTPROXY", ".USERDEFINED.", Some("FireProtection")),
+            Category::FireAlarm => ("IFCSENSOR", OPEN, None),
+            Category::Entourage => ("IFCBUILDINGELEMENTPROXY", ".USERDEFINED.", Some("Entourage")),
             Category::Generic | Category::Door | Category::Window => ("IFCBUILDINGELEMENTPROXY", OPEN, None),
             // Annotation is no product and never reaches IFC; the empty class says so where a caller asks.
             Category::Annotation | Category::TitleBlock | Category::Profile => ("", "", None),
@@ -945,12 +989,13 @@ impl VAlign {
 
 /// A mark a family's plan draws in its own axes, sized by its parameters: the polyline of a `line` or an `arc`, a solid
 /// disc, a label: its anchor, which is placed with the component, and its lettering, which never is (it is drawn upright,
-/// by [`lettering`], wherever it ends up); or a component's fill: its rings, nested as a drafting filled region's are, the fill
+/// by [`lettering`], wherever it ends up); a `line` or an `arc` in a line style of the project's; or a component's fill: its rings, nested as a drafting filled region's are, the fill
 /// pattern it names (none, solid) and where the pattern starts and which way its x runs (the family's origin and x axis,
 /// placed with the component, so the pattern turns with it).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mark {
     Line(Vec<P2>),
+    Styled { pts: Vec<P2>, style: String },
     Dot { centre: P2, radius: f64 },
     Label { at: P2, height: f64, text: String, align: Align },
     Fill { rings: Vec<Vec<P2>>, pattern: Option<String>, origin: P2, x: P2 },
@@ -965,6 +1010,7 @@ impl Mark {
     pub fn map(&self, f: impl Fn(P2) -> P2) -> Mark {
         match self {
             Mark::Line(pts) => Mark::Line(pts.iter().map(|p| f(*p)).collect()),
+            Mark::Styled { pts, style } => Mark::Styled { pts: pts.iter().map(|p| f(*p)).collect(), style: style.clone() },
             Mark::Dot { centre, radius } => Mark::Dot { centre: f(*centre), radius: *radius },
             Mark::Label { at, height, text, align } => Mark::Label { at: f(*at), height: *height, text: text.clone(), align: *align },
             Mark::Fill { rings, pattern, origin, x } => Mark::Fill {
@@ -976,10 +1022,18 @@ impl Mark {
         }
     }
 
+    /// The polyline of a `line` or an `arc`, in a line style or not.
+    pub fn polyline(&self) -> Option<&[P2]> {
+        match self {
+            Mark::Line(pts) | Mark::Styled { pts, .. } => Some(pts),
+            _ => None,
+        }
+    }
+
     /// The points it is drawn through or from: a line's, a dot's centre, a label's anchor, a fill's rings'.
     pub fn points(&self) -> Vec<P2> {
         match self {
-            Mark::Line(pts) => pts.clone(),
+            Mark::Line(pts) | Mark::Styled { pts, .. } => pts.clone(),
             Mark::Dot { centre, .. } => vec![*centre],
             Mark::Label { at, .. } => vec![*at],
             Mark::Fill { rings, .. } => rings.iter().flatten().copied().collect(),
@@ -1045,8 +1099,8 @@ pub struct Symbol {
     pub visibility: Option<Visibility>,
 }
 
-/// What a connector joins: `power` carries a load, `switch` only switches one, `pipe` joins a pipe of its `domain`, `data`
-/// a data cable and `earthing` an earthing conductor.
+/// What a connector joins: `power` carries a load, `switch` only switches one, `pipe` joins a pipe of its `domain`, `duct`
+/// a duct, `tray` a cable tray, `conduit` a conduit, `data` a data cable and `earthing` an earthing conductor.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ConnectorKind {
@@ -1056,6 +1110,9 @@ pub enum ConnectorKind {
     Pipe,
     Data,
     Earthing,
+    Duct,
+    Tray,
+    Conduit,
 }
 
 impl ConnectorKind {
@@ -1063,11 +1120,33 @@ impl ConnectorKind {
     pub fn electrical(self) -> bool {
         matches!(self, ConnectorKind::Power | ConnectorKind::Switch)
     }
+
+    /// Whether it joins a run (a pipe, a duct, a cable tray or a conduit), so it faces a way and has a section.
+    pub fn routed(self) -> bool {
+        matches!(self, ConnectorKind::Pipe | ConnectorKind::Duct | ConnectorKind::Tray | ConnectorKind::Conduit)
+    }
+
+    /// Its connector's word, as a file spells it.
+    pub fn word(self) -> &'static str {
+        match self {
+            ConnectorKind::Power => "power",
+            ConnectorKind::Switch => "switch",
+            ConnectorKind::Pipe => "pipe",
+            ConnectorKind::Data => "data",
+            ConnectorKind::Earthing => "earthing",
+            ConnectorKind::Duct => "duct",
+            ConnectorKind::Tray => "tray",
+            ConnectorKind::Conduit => "conduit",
+        }
+    }
 }
 
-/// What a pipe connector carries: cold or hot water, waste (sewage), vent, storm water or gas.
+/// What a pipe's, a duct's, a tray's or a conduit's connector carries. A pipe's: cold or hot water, hot water's
+/// recirculation, waste (sewage), vent, storm water, gas, irrigation or fire water, the water that heats or cools (hydronic)
+/// on its way out and back, or refrigerant; a duct's: supply, return, exhaust or
+/// outside air; a tray's or a conduit's: power, data or control cables. Any of them may be `other`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub enum Domain {
     Cold,
     Hot,
@@ -1075,6 +1154,73 @@ pub enum Domain {
     Vent,
     Storm,
     Gas,
+    Irrigation,
+    Fire,
+    Recirculation,
+    HydronicSupply,
+    HydronicReturn,
+    Refrigerant,
+    SupplyAir,
+    ReturnAir,
+    ExhaustAir,
+    OutsideAir,
+    Power,
+    Data,
+    Control,
+    Other,
+}
+
+impl Domain {
+    /// The domains a connector of `kind` may carry, in the order they are offered; none for a kind that carries no domain.
+    pub fn of(kind: ConnectorKind) -> &'static [Domain] {
+        use Domain::*;
+        match kind {
+            ConnectorKind::Pipe => {
+                &[Cold, Hot, Waste, Vent, Storm, Gas, Irrigation, Fire, Recirculation, HydronicSupply, HydronicReturn, Refrigerant, Other]
+            }
+            ConnectorKind::Duct => &[SupplyAir, ReturnAir, ExhaustAir, OutsideAir, Other],
+            ConnectorKind::Tray | ConnectorKind::Conduit => &[Power, Data, Control, Other],
+            _ => &[],
+        }
+    }
+
+    /// Its word, as a file spells it.
+    pub fn word(self) -> &'static str {
+        use Domain::*;
+        match self {
+            Cold => "cold",
+            Hot => "hot",
+            Waste => "waste",
+            Vent => "vent",
+            Storm => "storm",
+            Gas => "gas",
+            Irrigation => "irrigation",
+            Fire => "fire",
+            Recirculation => "recirculation",
+            HydronicSupply => "hydronic_supply",
+            HydronicReturn => "hydronic_return",
+            Refrigerant => "refrigerant",
+            SupplyAir => "supply_air",
+            ReturnAir => "return_air",
+            ExhaustAir => "exhaust_air",
+            OutsideAir => "outside_air",
+            Power => "power",
+            Data => "data",
+            Control => "control",
+            Other => "other",
+        }
+    }
+}
+
+/// A duct's or a cable tray's connector's section: round (sized by `size`, its diameter), rectangular or oval (sized by
+/// `width` and `depth`). A pipe's and a conduit's are round.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ConnectorShape {
+    #[default]
+    Round,
+    Rect,
+    Oval,
 }
 
 /// Which way what it carries goes through it: into the family (`in`, as water into a basin), out of it (`out`, as waste
@@ -1145,7 +1291,8 @@ pub struct Connector {
     /// How a `power` connector shares its load, or `switch`; the other kinds have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub system: Option<ConnectorSystem>,
-    /// What a `pipe` connector carries; none on a pipe fitting or accessory, which takes its pipe's.
+    /// What a `pipe`, `duct`, `tray` or `conduit` connector carries ([`Domain::of`]); none on a fitting or an accessory,
+    /// which takes its run's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub domain: Option<Domain>,
     #[serde(default, skip_serializing_if = "Flow::is_both")]
@@ -1156,9 +1303,18 @@ pub struct Connector {
     /// The way it faces, out of the family, in its axes: any length but none. A `pipe` connector has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direction: Option<[Expr; 3]>,
-    /// Its size, mm: a pipe connector's nominal diameter, which it has.
+    /// Its size, mm: a pipe's or a conduit's connector's nominal diameter, which it has, and a round duct's or tray's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<Expr>,
+    /// A duct's or a tray's connector's section: round (the default) has a `size`, rectangular and oval a `width` and a
+    /// `depth`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<ConnectorShape>,
+    /// A rectangular or an oval connector's width and depth, mm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<Expr>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub depth: Option<Expr>,
     #[serde(default = "one_pole")]
     pub poles: u8,
     /// Volts.
@@ -1198,8 +1354,12 @@ pub struct ConnectorValues {
     pub at: Option<[f64; 3]>,
     /// A unit vector, in the family's axes.
     pub direction: Option<[f64; 3]>,
-    /// mm.
+    /// mm: a round connector's diameter.
     pub size: Option<f64>,
+    pub shape: ConnectorShape,
+    /// mm: a rectangular or an oval connector's.
+    pub width: Option<f64>,
+    pub depth: Option<f64>,
     pub poles: u8,
     pub voltage: f64,
     /// The whole load, VA: the phases' sum.
@@ -1863,7 +2023,7 @@ pub const MAX_TRIANGLES: usize = 100_000;
 pub const MAX_PARAMETERS: usize = 64;
 pub const MAX_FORMS: usize = 256;
 pub const MAX_SYMBOLS: usize = 64;
-pub const MAX_CONNECTORS: usize = 8;
+pub const MAX_CONNECTORS: usize = 32;
 /// The highest voltage and load a connector may hold: far past any real device, short of overflow.
 pub const MAX_VOLTAGE: f64 = 1.0e5;
 pub const MAX_LOAD_VA: f64 = 1.0e9;
@@ -2850,10 +3010,13 @@ impl Family {
         (class.into(), kind.unwrap_or(predefined).into(), object.map(Cow::Borrowed))
     }
 
-    /// The IFC class it remembers, where it is a generic family: what its components go out as; or a profile family's
-    /// Export to IFC As: what the sweeps of it go out as.
+    /// The IFC class it remembers, where it is a generic family or of a category that holds products of many classes
+    /// ([`Category::SORTED`]): what its components go out as; or a profile family's Export to IFC As: what the sweeps of it
+    /// go out as.
     pub fn remembered(&self) -> Option<&IfcClass> {
-        self.ifc.as_ref().filter(|_| matches!(self.category, Category::Generic | Category::Profile))
+        self.ifc
+            .as_ref()
+            .filter(|_| matches!(self.category, Category::Generic | Category::Profile) || Category::SORTED.contains(&self.category))
     }
 
     /// Whether it's sound: its parameters named once each, so formulas can say them, and holding
@@ -3226,12 +3389,28 @@ impl Family {
             if c.classification.chars().count() > MAX_TEXT || c.name.chars().count() > MAX_TEXT {
                 return Err(format!("{who}: its name or classification is longer than {MAX_TEXT} characters"));
             }
-            let placed = c.at.iter().flatten().chain(c.direction.iter().flatten()).chain(c.size.iter());
+            let placed = c.at.iter().flatten().chain(c.direction.iter().flatten()).chain(c.size.iter()).chain(&c.width).chain(&c.depth);
             if placed.into_iter().any(long) {
                 return Err(format!("{who}: a formula of it is longer than {MAX_FORMULA} characters"));
             }
-            if c.kind != ConnectorKind::Pipe && c.domain.is_some() {
-                return Err(format!("{who}: a `domain` is a pipe connector's: cold, hot, waste, vent, storm or gas"));
+            let kind = c.kind.word();
+            let domains = || Domain::of(c.kind).iter().map(|d| d.word()).collect::<Vec<_>>().join(", ");
+            match (c.kind.routed(), c.domain) {
+                (false, Some(_)) => {
+                    return Err(format!(
+                        "{who}: a `domain` is a pipe's, a duct's, a tray's or a conduit's connector's, not a {kind} one's"
+                    ));
+                }
+                (true, Some(d)) if !Domain::of(c.kind).contains(&d) => {
+                    return Err(format!("{who}: a {kind} connector's domain is one of {}, not {}", domains(), d.word()));
+                }
+                _ => {}
+            }
+            if !matches!(c.kind, ConnectorKind::Duct | ConnectorKind::Tray) && (c.shape.is_some() || c.width.is_some() || c.depth.is_some())
+            {
+                return Err(format!(
+                    "{who}: a `shape`, a `width` and a `depth` are a duct's or a tray's connector's; a {kind} one is round, its `size` its diameter"
+                ));
             }
             if c.kind.electrical() {
                 if c.flow != Flow::Both {
@@ -3251,17 +3430,37 @@ impl Family {
                     return Err(format!("{who}: only a power connector carries a load; leave `load_va` out"));
                 }
             }
-            if c.kind == ConnectorKind::Pipe {
-                // A fitting's or a valve's takes the domain of the pipe it joins, as its system is the pipe's.
-                if c.domain.is_none() && !matches!(self.category, Category::PipeFitting | Category::PipeAccessory) {
-                    return Err(format!(
-                        "{who}: a pipe connector needs its `domain`: cold, hot, waste, vent, storm or gas (only a pipe fitting's or accessory's takes its pipe's)"
-                    ));
+            if c.kind.routed() {
+                // A fitting's or a valve's takes the domain of the pipe it joins, as its system is the pipe's. A tray's and a
+                // conduit's may carry none: a tray carries power and data side by side.
+                let pipe = c.kind == ConnectorKind::Pipe;
+                let fitting = pipe && matches!(self.category, Category::PipeFitting | Category::PipeAccessory);
+                if c.domain.is_none() && (pipe || c.kind == ConnectorKind::Duct) && !fitting {
+                    let but = if pipe { " (only a pipe fitting's or accessory's takes its pipe's)" } else { "" };
+                    return Err(format!("{who}: a {kind} connector needs its `domain`: {}{but}", domains()));
                 }
-                if c.direction.is_none() || c.size.is_none() {
-                    return Err(format!(
-                        "{who}: a pipe connector needs its `direction` (the way the pipe leaves it) and its `size` (DN, mm)"
-                    ));
+                if c.direction.is_none() {
+                    return Err(format!("{who}: a {kind} connector needs its `direction`, the way the {kind} leaves it"));
+                }
+                match c.shape.unwrap_or_default() {
+                    ConnectorShape::Round => {
+                        if c.size.is_none() {
+                            return Err(format!("{who}: a round {kind} connector needs its `size`, its diameter (mm)"));
+                        }
+                        if c.width.is_some() || c.depth.is_some() {
+                            return Err(format!(
+                                "{who}: a round {kind} connector takes a `size`, its diameter, not a `width` or a `depth`"
+                            ));
+                        }
+                    }
+                    ConnectorShape::Rect | ConnectorShape::Oval => {
+                        if c.width.is_none() || c.depth.is_none() {
+                            return Err(format!("{who}: a rectangular or an oval connector needs its `width` and its `depth` (mm)"));
+                        }
+                        if c.size.is_some() {
+                            return Err(format!("{who}: a rectangular or an oval connector takes a `width` and a `depth`, not a `size`"));
+                        }
+                    }
                 }
             }
             let loads: &[Expr] = match &c.load_va {
@@ -3355,16 +3554,16 @@ impl Family {
                     Some(d.map(|x| x / len))
                 }
             };
-            let size = match &c.size {
-                None => None,
-                Some(e) => {
-                    let x = number(e, &values, &mut read).map_err(|e| said("size", e))?;
-                    if x <= 0.0 || x > MAX_CONNECTOR_SIZE {
-                        return Err(format!("{who}: its size is {x} mm; it takes more than 0 and up to {MAX_CONNECTOR_SIZE}"));
-                    }
-                    Some(x)
+            let mut sizes = [None; 3];
+            for (k, (what, e)) in [("size", &c.size), ("width", &c.width), ("depth", &c.depth)].into_iter().enumerate() {
+                let Some(e) = e else { continue };
+                let x = number(e, &values, &mut read).map_err(|e| said(what, e))?;
+                if x <= 0.0 || x > MAX_CONNECTOR_SIZE {
+                    return Err(format!("{who}: its {what} is {x} mm; it takes more than 0 and up to {MAX_CONNECTOR_SIZE}"));
                 }
-            };
+                sizes[k] = Some(x);
+            }
+            let [size, width, depth] = sizes;
             out.push(ConnectorValues {
                 id: c.id,
                 guid: c.guid,
@@ -3376,6 +3575,9 @@ impl Family {
                 at,
                 direction,
                 size,
+                shape: c.shape.unwrap_or_default(),
+                width,
+                depth,
                 poles: c.poles,
                 voltage,
                 load_va: by_phase.iter().sum(),
@@ -3500,7 +3702,10 @@ impl Family {
         values: &BTreeMap<String, Val>,
         detail: Option<crate::graphics::Detail>,
     ) -> Result<Option<Mark>, String> {
-        Ok(self.symbol_read(i, values, detail, &mut HashMap::new())?.map(|(mark, ..)| mark))
+        Ok(self.symbol_read(i, values, detail, &mut HashMap::new())?.map(|(mark, ..)| match mark {
+            Mark::Styled { pts, .. } => Mark::Line(pts),
+            mark => mark,
+        }))
     }
 
     /// [`Family::symbol_mark`] with its subcategory, `read` holding the formulas read already.
@@ -3598,7 +3803,12 @@ impl Family {
                 P2(centre.0 + r * c, centre.1 + r * s)
             }));
         }
-        Ok(Some((Mark::Line(pts), sub, color)))
+        // An annotation family's style is `annotation::marks`' to give, on paper.
+        let mark = match &sym.style {
+            Some(style) if !self.is_paper() => Mark::Styled { pts, style: style.clone() },
+            _ => Mark::Line(pts),
+        };
+        Ok(Some((mark, sub, color)))
     }
 
     /// Its visible forms' solids, sized by `values`, less what their cutters remove; `read`, its formulas as
@@ -3870,7 +4080,14 @@ impl Family {
             }
             bodies = vec![(all, material)];
         }
-        bodies.into_iter().map(|(tris, m)| Ok(Piece { vis: form.visibility, form: form.guid, ..mesh(&tris, m)? })).collect()
+        bodies
+            .into_iter()
+            .map(|(tris, m)| {
+                let piece = mesh(&tris, m)?;
+                let (outline, holes) = silhouette::outline(&tris);
+                Ok(Piece { vis: form.visibility, form: form.guid, outline, holes, ..piece })
+            })
+            .collect()
     }
 
     /// Where each of its forms lies, sized by `values`, before any void cuts it: its place in

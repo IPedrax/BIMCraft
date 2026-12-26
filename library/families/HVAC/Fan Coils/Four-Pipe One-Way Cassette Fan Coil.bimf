@@ -1,0 +1,447 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    "Width / 2 - 25",
+    "Depth * 0.22",
+    "Ceiling Height + 150"
+   ],
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "hydronic_supply",
+   "flow": "in",
+   "guid": "7c2a53b6-4a10-4a9d-9e37-73fb7e543e3c",
+   "id": 998542,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Chilled water supply",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 20.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Width / 2 - 25",
+    "Depth * 0.08",
+    "Ceiling Height + 110"
+   ],
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "hydronic_return",
+   "flow": "out",
+   "guid": "0821e2a6-7d82-47b4-8cfa-5a4f18498bab",
+   "id": 998541,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Chilled water return",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 20.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Width / 2 - 25",
+    "-Depth * 0.08",
+    "Ceiling Height + 150"
+   ],
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "hydronic_supply",
+   "flow": "in",
+   "guid": "c836610e-7750-4db3-b1d5-594a4a47809d",
+   "id": 998540,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Heating water supply",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 15.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Width / 2 - 25",
+    "-Depth * 0.22",
+    "Ceiling Height + 110"
+   ],
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "hydronic_return",
+   "flow": "out",
+   "guid": "a331e09a-2ff2-4af6-9866-6be1a5296e5a",
+   "id": 998539,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Heating water return",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 15.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Width / 2 - 25",
+    "Depth * 0.33",
+    "Ceiling Height + 190"
+   ],
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "waste",
+   "flow": "out",
+   "guid": "e0058bc6-9eb0-403b-9dc7-ae30c55b8929",
+   "id": 998538,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Condensate",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 25.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Width / 2 - 75",
+    "-Depth * 0.33",
+    "Ceiling Height + 60"
+   ],
+   "classification": "equipment",
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "guid": "ec4c6e10-6a07-49c5-a277-9d4910323395",
+   "id": 998537,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 1,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n// the panel under the ceiling, its middle a grille\nfn face(a, b, c, skin) {\n    [stack([rr(-a + 14, -b + 14, a - 14, b - 14, 20, c - 26), rr(-a, -b, a, b, 24, c - 14), rr(-a, -b, a, b, 24, c)]).material(skin)]\n}\nfn grille(a, b, c) { let q = [bx(-a, -b, c - 28, a, b, c - 24).material(\"White Steel\")]; let n = 9; for i in 0..n { let y = -b + (i + 0.5) * 2 * b / n; q.push(bx(-a + 12, y - 4, c - 31, a - 12, y + 4, c - 28).material(\"Cast Iron\")); } q }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet o = [];\nlet c = p.Ceiling_Height;\nlet v = p.Body_Height;\n\nlet a = w / 2;\nlet b = d / 2;\no.push(bx(-a + 75, -b + 30, c, a - 75, b - 30, c + v).material(p.Body_Material));\no.push(face(a, b, c, p.Panel_Material));\no.push(bx(-a + 70, -b + 30, c - 29, a - 70, -b + 95, c - 20).material(\"Screen\"));\no.push(bx(-a + 72, -8, -2, a - 72, 52, 2).rotate_x(-18).move(0, -b + 38, c - 28).material(p.Panel_Material));\no.push(grille(a - 90, b - 100, c).map(|s| s.move(0, 55, 0)));\no\n",
+   "from": 0.0,
+   "guid": "88b77c33-0cf4-4939-8ecb-3ecdacae3cd7",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998536,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Chilled water supply\no.push(mt(port([p.Width / 2.0 - 25, p.Depth * 0.22, p.Ceiling_Height + 150], [1, 0, 0], 55, ngon(20 / 2.0, 24), ngon(20 / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Chilled water return\no.push(mt(port([p.Width / 2.0 - 25, p.Depth * 0.08, p.Ceiling_Height + 110], [1, 0, 0], 55, ngon(20 / 2.0, 24), ngon(20 / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Heating water supply\no.push(mt(port([p.Width / 2.0 - 25, -p.Depth * 0.08, p.Ceiling_Height + 150], [1, 0, 0], 55, ngon(15 / 2.0, 24), ngon(15 / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Heating water return\no.push(mt(port([p.Width / 2.0 - 25, -p.Depth * 0.22, p.Ceiling_Height + 110], [1, 0, 0], 55, ngon(15 / 2.0, 24), ngon(15 / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Condensate\no.push(mt(port([p.Width / 2.0 - 25, p.Depth * 0.33, p.Ceiling_Height + 190], [1, 0, 0], 55, ngon(25 / 2.0, 24), ngon(25 / 2.0 + 5, 24)), \"White Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "50ec9ab2-8f09-41c9-8723-4a1607b2c86a",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998535,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCUNITARYEQUIPMENT",
+  "predefined": "AIRCONDITIONINGUNIT"
+ },
+ "name": "Four-Pipe One-Way Cassette Fan Coil",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1100
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 470
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Ceiling Height",
+   "value": 2700
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Body Height",
+   "value": 200
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Panel Material",
+   "value": "White Lacquer"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Body Material",
+   "value": "Galvanized Steel"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 230
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 45
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "4d5d4a8b-5edb-42fa-90fb-b3af5a653dba",
+   "id": 998546,
+   "line": [
+    [
+     "-(Width / 2)",
+     "-(Depth / 2)"
+    ],
+    [
+     "Width / 2",
+     "-(Depth / 2)"
+    ],
+    [
+     "Width / 2",
+     "Depth / 2"
+    ],
+    [
+     "-(Width / 2)",
+     "Depth / 2"
+    ],
+    [
+     "-(Width / 2)",
+     "-(Depth / 2)"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  },
+  {
+   "guid": "03cc2630-c9c3-476f-b4a8-2bae5db4aec9",
+   "id": 998545,
+   "line": [
+    [
+     "-Width / 2 + 70",
+     "-Depth / 2 + 30"
+    ],
+    [
+     "Width / 2 - 70",
+     "-Depth / 2 + 30"
+    ],
+    [
+     "Width / 2 - 70",
+     "-Depth / 2 + 95"
+    ],
+    [
+     "-Width / 2 + 70",
+     "-Depth / 2 + 95"
+    ],
+    [
+     "-Width / 2 + 70",
+     "-Depth / 2 + 30"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  },
+  {
+   "guid": "38ada13a-35ac-432e-b3dc-ec56b70bffab",
+   "id": 998544,
+   "line": [
+    [
+     "0",
+     "-Depth / 2"
+    ],
+    [
+     "0",
+     "-Depth / 2 - 180"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  },
+  {
+   "guid": "74f4cef3-3eb8-42af-b33f-3cb4c017c7f4",
+   "id": 998543,
+   "line": [
+    [
+     "-40",
+     "-Depth / 2 - 130"
+    ],
+    [
+     "0",
+     "-Depth / 2 - 180"
+    ],
+    [
+     "40",
+     "-Depth / 2 - 130"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "1100": {},
+  "1350": {
+   "Load": 70,
+   "Width": 1350
+  },
+  "850": {
+   "Width": 850
+  }
+ },
+ "materials": {
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Cast Iron": {
+   "color": [
+    62,
+    63,
+    66
+   ]
+  },
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Screen": {
+   "color": [
+    26,
+    28,
+    32
+   ]
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  },
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
+   ]
+  }
+ }
+}

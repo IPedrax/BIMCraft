@@ -1,0 +1,441 @@
+{
+ "category": "door",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\n// Solids of a list, or one: moved, turned, mirrored, of a material\nfn mv(s, x, y, z) { if type_of(s) == \"array\" { s.map(|q| mv(q, x, y, z)) } else { s.move(x, y, z) } }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\n// Jambs and head round an opening w wide and h tall: open at the floor\nfn jambs(w, h, f, y0, y1) {\n    slab(polygon([[-w / 2, 0], [-w / 2 + f, 0], [-w / 2 + f, h - f], [w / 2 - f, h - f], [w / 2 - f, 0], [w / 2, 0], [w / 2, h], [-w / 2, h]]), y0, y1)\n}\n// A leaf from x 0 to w, z 0 to h and y -t to 0. Each cell is [x0, z0, x1, z1, thickness, glass?], set in the leaf's middle\nfn leaf(w, h, t, cells, wood, glass) {\n    let o = rect(w, h);\n    for c in cells { o = o.hole(rect(c[0], c[1], c[2], c[3])); }\n    let q = [slab(o, -t, 0).material(wood)];\n    for c in cells {\n        let m = if c[5] { glass } else { wood };\n        q.push(bx(c[0], -t / 2 - c[4] / 2.0, c[1], c[2], -t / 2 + c[4] / 2.0, c[3]).material(m));\n        if !c[5] && c[4] > 14 && c[2] - c[0] > 120 {\n            q.push(bx(c[0] + 35, -t / 2 - c[4] / 2.0 - 5, c[1] + 35, c[2] - 35, -t / 2 + c[4] / 2.0 + 5, c[3] - 35).material(wood));\n        }\n    }\n    q\n}\n// An upright bar handle on both faces\nfn bars(x, z0, z1, t) {\n    let q = [];\n    for s in [1, -1] {\n        let y = if s == 1 { 0 } else { -t };\n        q.push(cyl(x, y + s * 55, 14, z0, z1));\n        for z in [z0 + 120, z1 - 120] { q.push(rod([[x, y, z], [x, y + s * 55, z]], 8)); }\n    }\n    q\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet t = p.Wall_Thickness;\nlet o = [];\nlet f = p.Frame_Width;\nlet k = p.Leaf_Thickness;\nlet y0 = -t / 2;\nlet y1 = min(t / 2, y0 + 110);\nlet e = min(p.Sidelight_Width * 1.0, (w - 700) / 2.0);\nlet tr = max(p.Transom_Height, 0);\nlet m = if tr > f * 2 { h - tr } else { h };\no.push(jambs(w, h, f, y0, y1).material(p.Frame_Material));\nlet x = w / 2 - e;\nfor s in [-1, 1] {\n    o.push(bx(min(s * x, s * (x - f)), y0, 0, max(s * x, s * (x - f)), y1, m - f).material(p.Frame_Material));\n    o.push(bx(min(s * x, s * (w / 2 - f)), y0, 0, max(s * x, s * (w / 2 - f)), y1, 120).material(p.Frame_Material));\n    for y in [y0 + 40, y0 + 62] { o.push(bx(min(s * x, s * (w / 2 - f)), y, 120, max(s * x, s * (w / 2 - f)), y + 6, m - f).material(p.Glass_Material)); }\n}\nif tr > f * 2 { o.push(bx(-w / 2 + f, y0, m - f, w / 2 - f, y1, m).material(p.Frame_Material)); for y in [y0 + 40, y0 + 62] { o.push(bx(-w / 2 + f, y, m, w / 2 - f, y + 6, h - f).material(p.Glass_Material)); } }\nlet a = 2 * (x - f) - 6;\nlet b = m - f - 8;\no.push(mv(leaf(a, b, k, [], p.Leaf_Material, p.Glass_Material), -a / 2, y0 + k, 5));\nlet n = floor(b / 260).to_int();\nfor i in 1..n { o.push(bx(-a / 2 + 10, y0 + k, 5 + i * b / n - 4, a / 2 - 10, y0 + k + 3, 5 + i * b / n + 4).material(p.Frame_Material)); }\no.push(mt(mv(bars(a - 80, 400, 1700, k), -a / 2, y0 + k, 0), p.Handle_Material));\no\n",
+   "from": 0.0,
+   "guid": "793c0b62-9e82-4614-bb7d-a140b9516238",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998353,
+   "to": 0.0,
+   "visibility": {
+    "plan": false
+   }
+  }
+ ],
+ "name": "Front Door with Sidelights",
+ "operation": "swing",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1600
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 2500
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Sill Height",
+   "value": 0
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Frame Width",
+   "value": 60
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Casing Width",
+   "value": 0
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Leaf Thickness",
+   "value": 68
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Sidelight Width",
+   "value": 350
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Transom Height",
+   "value": 350
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Black Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Leaf Material",
+   "value": "Oak"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Glass Material",
+   "value": "Clear Glass"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Handle Material",
+   "value": "Black Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "c8640ab3-ae65-48f5-b62d-086bf0d3bbba",
+   "id": 998363,
+   "line": [
+    [
+     "-Width / 2",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "min(Wall Thickness / 2, -Wall Thickness / 2 + 110)"
+    ],
+    [
+     "-Width / 2",
+     "min(Wall Thickness / 2, -Wall Thickness / 2 + 110)"
+    ],
+    [
+     "-Width / 2",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "465215f4-11b8-4ec2-b973-66b8472f3fcf",
+   "id": 998362,
+   "line": [
+    [
+     "Width / 2 - Frame Width",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "Width / 2",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "Width / 2",
+     "min(Wall Thickness / 2, -Wall Thickness / 2 + 110)"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "min(Wall Thickness / 2, -Wall Thickness / 2 + 110)"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "29ba1be8-9cbd-46a0-b80b-61dbb0054358",
+   "id": 998361,
+   "line": [
+    [
+     "-Width / 2 + min(Sidelight Width, (Width - 700) / 2)",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 + min(Sidelight Width, (Width - 700) / 2) + Frame Width",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 + min(Sidelight Width, (Width - 700) / 2) + Frame Width",
+     "min(Wall Thickness / 2, -Wall Thickness / 2 + 110)"
+    ],
+    [
+     "-Width / 2 + min(Sidelight Width, (Width - 700) / 2)",
+     "min(Wall Thickness / 2, -Wall Thickness / 2 + 110)"
+    ],
+    [
+     "-Width / 2 + min(Sidelight Width, (Width - 700) / 2)",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "fb2988d4-556c-42e9-83d9-61387f08e946",
+   "id": 998360,
+   "line": [
+    [
+     "Width / 2 - min(Sidelight Width, (Width - 700) / 2) - Frame Width",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "Width / 2 - min(Sidelight Width, (Width - 700) / 2)",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "Width / 2 - min(Sidelight Width, (Width - 700) / 2)",
+     "min(Wall Thickness / 2, -Wall Thickness / 2 + 110)"
+    ],
+    [
+     "Width / 2 - min(Sidelight Width, (Width - 700) / 2) - Frame Width",
+     "min(Wall Thickness / 2, -Wall Thickness / 2 + 110)"
+    ],
+    [
+     "Width / 2 - min(Sidelight Width, (Width - 700) / 2) - Frame Width",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "e7ea857f-c069-42a9-a01c-a61286ba30b8",
+   "id": 998359,
+   "line": [
+    [
+     "-Width / 2 + Frame Width",
+     "-Wall Thickness / 2 + 43"
+    ],
+    [
+     "-Width / 2 + min(Sidelight Width, (Width - 700) / 2)",
+     "-Wall Thickness / 2 + 43"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "3689e818-1601-4ebf-94bb-fa67d73befdf",
+   "id": 998358,
+   "line": [
+    [
+     "-Width / 2 + Frame Width",
+     "-Wall Thickness / 2 + 65"
+    ],
+    [
+     "-Width / 2 + min(Sidelight Width, (Width - 700) / 2)",
+     "-Wall Thickness / 2 + 65"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "eb4df907-d8fb-4694-9ac5-e4b93efa709b",
+   "id": 998357,
+   "line": [
+    [
+     "Width / 2 - min(Sidelight Width, (Width - 700) / 2)",
+     "-Wall Thickness / 2 + 43"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "-Wall Thickness / 2 + 43"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "71aacd3f-02aa-4e56-92b9-6f2dedf28b28",
+   "id": 998356,
+   "line": [
+    [
+     "Width / 2 - min(Sidelight Width, (Width - 700) / 2)",
+     "-Wall Thickness / 2 + 65"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "-Wall Thickness / 2 + 65"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "f2f6d16c-e442-4d48-a0cd-2f1f80369247",
+   "id": 998355,
+   "line": [
+    [
+     "-Width / 2 + min(Sidelight Width, (Width - 700) / 2) + Frame Width",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 + min(Sidelight Width, (Width - 700) / 2) + Frame Width",
+     "-Wall Thickness / 2 + -1 * (Width - 2 * min(Sidelight Width, (Width - 700) / 2) - 2 * Frame Width)"
+    ],
+    [
+     "-Width / 2 + min(Sidelight Width, (Width - 700) / 2) + Frame Width + 1 * Leaf Thickness",
+     "-Wall Thickness / 2 + -1 * (Width - 2 * min(Sidelight Width, (Width - 700) / 2) - 2 * Frame Width)"
+    ],
+    [
+     "-Width / 2 + min(Sidelight Width, (Width - 700) / 2) + Frame Width + 1 * Leaf Thickness",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 + min(Sidelight Width, (Width - 700) / 2) + Frame Width",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "subcategory": "Opening",
+   "visibility": {}
+  },
+  {
+   "arc": {
+    "centre": [
+     "-Width / 2 + min(Sidelight Width, (Width - 700) / 2) + Frame Width",
+     "-Wall Thickness / 2"
+    ],
+    "from": 270.0,
+    "radius": "Width - 2 * min(Sidelight Width, (Width - 700) / 2) - 2 * Frame Width",
+    "to": 360.0
+   },
+   "guid": "37d8aea9-f6d6-420d-82de-abbbade34d1d",
+   "id": 998354,
+   "subcategory": "Opening",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "1600 x 2150": {
+   "Height": 2150,
+   "Transom Height": 0
+  },
+  "1600 x 2500": {},
+  "2000 x 2500": {
+   "Sidelight Width": 500,
+   "Width": 2000
+  },
+  "Sage 1600 x 2500": {
+   "Frame Material": "White Lacquer",
+   "Handle Material": "Brass",
+   "Leaf Material": "Sage Lacquer"
+  }
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Brass": {
+   "color": [
+    190,
+    154,
+    86
+   ]
+  },
+  "Clear Glass": {
+   "color": [
+    178,
+    206,
+    222
+   ],
+   "transparency": 70
+  },
+  "Oak": {
+   "color": [
+    201,
+    166,
+    118
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  },
+  "Sage Lacquer": {
+   "color": [
+    142,
+    158,
+    137
+   ]
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

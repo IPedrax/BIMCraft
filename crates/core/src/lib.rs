@@ -134,6 +134,9 @@ mod family_face_tests;
 mod family_fineness_tests;
 #[cfg(test)]
 mod family_label_tests;
+pub mod family_library;
+#[cfg(test)]
+mod family_library_tests;
 #[cfg(test)]
 mod family_model_line_view_tests;
 #[cfg(test)]

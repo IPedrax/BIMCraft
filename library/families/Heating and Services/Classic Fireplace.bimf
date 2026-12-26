@@ -1,0 +1,271 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    0.0,
+    0.0,
+    "Opening Height - 100"
+   ],
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "domain": "exhaust_air",
+   "flow": "out",
+   "guid": "0d9d4728-aff8-446c-9c9f-dad6500bb139",
+   "id": 998399,
+   "kind": "duct",
+   "load_va": 0.0,
+   "name": "Flue",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 200.0,
+   "voltage": 0.0
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet a = p.Opening_Width / 2;\nlet b = p.Opening_Height;\nfor s in [-1, 1] {\n    o.push(bx(min(s * a, s * (w / 2 - 40)), -d + 60, 40, max(s * a, s * (w / 2 - 40)), 0, h - 60).material(p.Surround_Material));\n    let x = s * (a + (w / 2 - 40 - a) / 2);\n    let e = (w / 2 - 40 - a) / 2;\n    // fluted pilasters\n    o.push(bx(x - e + 10, -d + 25, 40, x + e - 10, -d + 60, 190).material(p.Surround_Material));\n    for i in 0..5 { o.push(cyl(x + (i - 2) * (e * 0.34), -d + 58, e * 0.13, 190, h - 260).material(p.Surround_Material)); }\n    o.push(bx(x - e + 10, -d + 25, h - 260, x + e - 10, -d + 60, h - 60).material(p.Surround_Material));\n}\no.push(bx(-a, -d + 60, b + 40, a, 0, h - 60).material(p.Surround_Material));\no.push(bx(-w / 2 + 20, -d + 5, h - 90, w / 2 - 20, 0, h - 45).material(p.Surround_Material));\no.push(bx(-w / 2, -d - 40, h - 45, w / 2, 0, h).material(p.Surround_Material));\no.push(bx(-a, -20, 40, a, 0, b + 40).material(p.Lining_Material));\no.push(bx(-w / 2, -d - 350, 0, w / 2, 0, 40).material(p.Hearth_Material));\nif p.Fire {\n    for i in 0..5 { o.push(bx(-a * 0.55 + i * a * 0.27, -d + 90, 130, -a * 0.55 + i * a * 0.27 + 14, -60, 145).material(\"Cast Iron\")); }\n    for q in [[-70, 0], [30, 14], [-20, 28]] { o.push(cyl(0, 0, 38, -a * 0.5, a * 0.5).rotate_y(90).rotate_z(q[1]).move(0, -d / 2 + q[0] * 0.6, 185 + abs(q[1]) * 2.4).material(\"Walnut\")); }\n    for i in 0..5 { o.push(lathe([[30, 0], [44, 60], [22, 150 + (i * 3 % 4) * 30], [2, 230 + (i * 3 % 4) * 35]]).move(-a * 0.42 + i * a * 0.21, -d / 2, 240).material(\"Flame\")); }\n}\no\n",
+   "from": 0.0,
+   "guid": "a19fa9e0-ba09-4430-ae1a-66c7a0d9c29b",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998398,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Flue\no.push(mt(port([0, 0, p.Opening_Height - 100], [0, 1, 0], 15, ngon(200 / 2.0, 24), ngon(200 / 2.0 + 12, 24)), \"Galvanized Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "6a9ffa93-2f17-4394-b2f4-f3cb5b2cda65",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998397,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCSPACEHEATER",
+  "predefined": "NOTDEFINED"
+ },
+ "name": "Classic Fireplace",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1500
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 300
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 1200
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Opening Width",
+   "value": 800
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Opening Height",
+   "value": 750
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Surround Material",
+   "value": "Pale Stone"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Lining Material",
+   "value": "Firebrick"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Hearth Material",
+   "value": "Dark Stone"
+  },
+  {
+   "group": "visibility",
+   "kind": "yesno",
+   "name": "Fire",
+   "value": true
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "1300 White": {
+   "Opening Height": 700,
+   "Opening Width": 650,
+   "Surround Material": "White Lacquer",
+   "Width": 1300
+  },
+  "1500 Stone": {},
+  "1800 Dark": {
+   "Height": 1300,
+   "Opening Width": 1000,
+   "Surround Material": "Dark Stone",
+   "Width": 1800
+  }
+ },
+ "materials": {
+  "Cast Iron": {
+   "color": [
+    62,
+    63,
+    66
+   ]
+  },
+  "Dark Stone": {
+   "color": [
+    74,
+    76,
+    80
+   ]
+  },
+  "Firebrick": {
+   "color": [
+    158,
+    88,
+    66
+   ],
+   "texture": {
+    "kind": "brick",
+    "size": [
+     250,
+     150
+    ]
+   }
+  },
+  "Flame": {
+   "color": [
+    236,
+    138,
+    52
+   ]
+  },
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Pale Stone": {
+   "color": [
+    228,
+    225,
+    218
+   ]
+  },
+  "Walnut": {
+   "color": [
+    110,
+    76,
+    52
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

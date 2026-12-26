@@ -1,0 +1,303 @@
+{
+ "category": "door",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\n// Solids of a list, or one: moved, turned, mirrored, of a material\nfn mv(s, x, y, z) { if type_of(s) == \"array\" { s.map(|q| mv(q, x, y, z)) } else { s.move(x, y, z) } }\nfn my(s) { if type_of(s) == \"array\" { s.map(|q| my(q)) } else { s.mirror_y() } }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\n// Jambs and head round an opening w wide and h tall: open at the floor\nfn jambs(w, h, f, y0, y1) {\n    slab(polygon([[-w / 2, 0], [-w / 2 + f, 0], [-w / 2 + f, h - f], [w / 2 - f, h - f], [w / 2 - f, 0], [w / 2, 0], [w / 2, h], [-w / 2, h]]), y0, y1)\n}\n// The casings on the wall's two faces, c wide and k thick, lapping the frame\nfn casings(w, h, c, k, t) {\n    let a = w / 2 - 8;\n    let u = polygon([[-a - c, 0], [-a, 0], [-a, h - 8], [a, h - 8], [a, 0], [a + c, 0], [a + c, h - 8 + c], [-a - c, h - 8 + c]]);\n    [slab(u, t / 2, t / 2 + k), slab(u, -t / 2 - k, -t / 2)]\n}\n// Its strike's stop, behind a leaf as thick as lt that is flush with the outer face\nfn stops(w, h, f, lt, t) { jambs(w - 2 * f, h - f, 12, t / 2 - lt - 30, t / 2 - lt - 3) }\n// A leaf from x 0 to w, z 0 to h and y -t to 0. Each cell is [x0, z0, x1, z1, thickness, glass?], set in the leaf's middle\nfn leaf(w, h, t, cells, wood, glass) {\n    let o = rect(w, h);\n    for c in cells { o = o.hole(rect(c[0], c[1], c[2], c[3])); }\n    let q = [slab(o, -t, 0).material(wood)];\n    for c in cells {\n        let m = if c[5] { glass } else { wood };\n        q.push(bx(c[0], -t / 2 - c[4] / 2.0, c[1], c[2], -t / 2 + c[4] / 2.0, c[3]).material(m));\n        if !c[5] && c[4] > 14 && c[2] - c[0] > 120 {\n            q.push(bx(c[0] + 35, -t / 2 - c[4] / 2.0 - 5, c[1] + 35, c[2] - 35, -t / 2 + c[4] / 2.0 + 5, c[3] - 35).material(wood));\n        }\n    }\n    q\n}\n// An upright bar handle on both faces\nfn bars(x, z0, z1, t) {\n    let q = [];\n    for s in [1, -1] {\n        let y = if s == 1 { 0 } else { -t };\n        q.push(cyl(x, y + s * 55, 14, z0, z1));\n        for z in [z0 + 120, z1 - 120] { q.push(rod([[x, y, z], [x, y + s * 55, z]], 8)); }\n    }\n    q\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet t = p.Wall_Thickness;\nlet o = [];\nlet f = p.Frame_Width;\no.push(jambs(w, h, f, -t / 2, t / 2).material(p.Frame_Material));\nif p.Casing_Width > 0 { o.push(mt(casings(w, h, p.Casing_Width, 15, t), p.Frame_Material)); }\no.push(stops(w, h, f, p.Leaf_Thickness, t).material(p.Frame_Material));\n\nlet k = p.Leaf_Thickness;\nlet a = w - 2 * f - 6;\nlet b = h - f - 8;\nlet cells = [];\n\no.push(mv(leaf(a, b, k, cells, p.Leaf_Material, \"Clear Glass\"), -a / 2, t / 2, 5));\n\nlet n = max(floor((a - 20) / max(p.Slat_Width, 20)).to_int(), 1);\nlet e = (a - 20.0) / n;\nfor i in 0..n { o.push(bx(-a / 2 + 10 + e * i + 4, t / 2 - k - 14, 15, -a / 2 + 10 + e * (i + 1) - 4, t / 2 - k, b - 5).material(p.Leaf_Material)); }\no.push(mt(mv(bars(a - 90, 300, 1750, k + 14), -a / 2, t / 2, 0), p.Handle_Material));\no = my(o);\no\n",
+   "from": 0.0,
+   "guid": "4d27b1a2-fa75-4502-8710-bc85336a53b1",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998384,
+   "to": 0.0,
+   "visibility": {
+    "plan": false
+   }
+  }
+ ],
+ "name": "Slatted Front Door",
+ "operation": "swing",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1000
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 2100
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Sill Height",
+   "value": 0
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Frame Width",
+   "value": 45
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Casing Width",
+   "value": 60
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Leaf Thickness",
+   "value": 68
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Slat Width",
+   "value": 75
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Black Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Leaf Material",
+   "value": "Oak"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Handle Material",
+   "value": "Black Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "63297ebc-67be-41e5-9cf6-5642aa77a97c",
+   "id": 998388,
+   "line": [
+    [
+     "-Width / 2",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2",
+     "Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "001ee524-7a9a-463e-bb93-4c2c570ab159",
+   "id": 998387,
+   "line": [
+    [
+     "Width / 2 - Frame Width",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "Width / 2",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "Width / 2",
+     "Wall Thickness / 2"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "4a3c55f6-c290-48ec-bc66-79a76c4eb710",
+   "id": 998386,
+   "line": [
+    [
+     "-Width / 2 + Frame Width",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "-Wall Thickness / 2 + -1 * (Width - 2 * Frame Width)"
+    ],
+    [
+     "-Width / 2 + Frame Width + 1 * Leaf Thickness",
+     "-Wall Thickness / 2 + -1 * (Width - 2 * Frame Width)"
+    ],
+    [
+     "-Width / 2 + Frame Width + 1 * Leaf Thickness",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "subcategory": "Opening",
+   "visibility": {}
+  },
+  {
+   "arc": {
+    "centre": [
+     "-Width / 2 + Frame Width",
+     "-Wall Thickness / 2"
+    ],
+    "from": 270.0,
+    "radius": "Width - 2 * Frame Width",
+    "to": 360.0
+   },
+   "guid": "03054280-977a-4c60-b21d-ffe2b9affbb3",
+   "id": 998385,
+   "subcategory": "Opening",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "1000 x 2100": {},
+  "1100 x 2400": {
+   "Height": 2400,
+   "Width": 1100
+  },
+  "Black Ash 1000": {
+   "Handle Material": "Brass",
+   "Leaf Material": "Black Ash"
+  }
+ },
+ "materials": {
+  "Black Ash": {
+   "color": [
+    52,
+    48,
+    46
+   ]
+  },
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Brass": {
+   "color": [
+    190,
+    154,
+    86
+   ]
+  },
+  "Clear Glass": {
+   "color": [
+    178,
+    206,
+    222
+   ],
+   "transparency": 70
+  },
+  "Oak": {
+   "color": [
+    201,
+    166,
+    118
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  }
+ }
+}

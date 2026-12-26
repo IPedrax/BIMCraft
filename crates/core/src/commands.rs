@@ -3263,7 +3263,8 @@ pub static ALL: &[Command] = &[
         "family",
         ui_msg!("Load Family"),
         &[],
-        "{name?, category?: furniture|casework|plumbing|lighting|generic|door|window|profile, parameters?: [{name, kind?: length|number|\
+        "{name?, category?: furniture|casework|plumbing|lighting|mechanical|specialty|audiovisual|fireprotection|firealarm|entourage|planting|site|column|\
+         structuralcolumn|beam|generic|door|window|profile, parameters?: [{name, kind?: length|number|\
          integer|angle|area|volume|yesno|material|text|url|familytype, instance?, value?, formula?, group?: constraints|\
          construction|dimensions|graphics|identity-data|materials-and-finishes|text|visibility|electrical|mechanical|plumbing|\
          structural|data|other, shared?: guid, reporting?, of?: category}], parameter?: {name, rename?, …a parameter's \
@@ -3306,8 +3307,8 @@ pub static ALL: &[Command] = &[
          drain: floor_drain|floor_waste|roof_drain; pipefitting: bend|tee|cross|transition|coupling; \"\" clears it), \
          ifc?: {class, predefined?, object_type?} | null (the IFC class a generic family's components go out as, which one \
          opened from IFC remembers: `IFCPLATE`, `CURTAIN_PANEL`; one IFC4 lacks goes out as a proxy that names it), \
-         connectors?: [{kind: power|switch|pipe|data|earthing, name?, system?: power-balanced|power-unbalanced|switch, \
-         domain?: cold|hot|waste|vent|storm|gas, flow?: in|out|both, at?: [x, y, z], direction?: [x, y, z], size?, poles?: 1-3, \
+         connectors?: [{kind: power|switch|pipe|duct|tray|conduit|data|earthing, name?, system?: power-balanced|power-unbalanced|switch, \
+         domain?, flow?: in|out|both, at?: [x, y, z], direction?: [x, y, z], size?, shape?: round|rect|oval, width?, depth?, poles?: 1-3, \
          voltage?, load_va?, power_factor?, classification?}], adaptive?: {nodes, preview?} | null, options?: {work_plane_based?, always_vertical?, cut_with_voids_when_loaded?, \
          shared?, room_calculation_point?: [x, y, z] | null, cut_in_views?: true|false|null, omniclass?: {number, title?} | \
          null} (Revit's Family Category and Parameters: each given merged over what it has, `null` back to its default; \
@@ -3432,11 +3433,15 @@ pub static ALL: &[Command] = &[
          refused), `voltage` in volts, `load_va` in VA (a number or a formula over its parameters, so each type has its load; \
          `power-unbalanced` may take a list, one load for each pole), `power_factor` over 0 up to 1, and its `classification` \
          (`lighting`…); a `switch` connector carries no load; both have a `system`. A `pipe` connector is where a pipe \
-         meets the family: its `domain` (cold or hot water, waste, vent, storm, gas), its `flow` (`in` as water into a basin, `out` as \
+         meets the family: its `domain` (cold|hot|waste|vent|storm|gas|irrigation|fire|recirculation|hydronic_supply|hydronic_return|\
+         refrigerant|other: hydronic is the water that heats or cools), its `flow` (`in` as water into a basin, `out` as \
          waste from a WC, `both` the default), `at` (where it is, mm, in the family's axes: x along it, y to its left, z up from its \
-         base), `direction` (the way the pipe leaves it, any length but none) and `size` (its DN, mm); a `data` or `earthing` \
+         base), `direction` (the way the pipe leaves it, any length but none) and `size` (its DN, mm); a `duct` one is the same with \
+         the air's `domain` (supply_air|return_air|exhaust_air|outside_air|other) and a `shape`, `round` (the default, by its `size`), \
+         `rect` or `oval` (by `width` and `depth`, the width level across the way it faces; along x where it faces up or down); a `tray` \
+         one is as a duct's and a `conduit` one as a pipe's, both with a `domain` of power|data|control|other or none; a `data` or `earthing` \
          connector has `at` and may have `direction` and `size`; an electrical one may have `at` and `direction`. Each of `at`, \
-         `direction` and `size` is a number or a formula over the family's parameters. A component reports them as \
+         `direction`, `size`, `width` and `depth` is a number or a formula over the family's parameters. A component reports them as \
          `connectors` in `elements`, with `at` and `direction` in the model, where it stands; a \
          lighting, outlet or switch family without one counts as zero load, which `inspect` warns of; `connectors` replace \
          their own, as `parameters`, `forms` and `symbols` do. The `symbols` of a family of any category are what its plan \
@@ -3459,6 +3464,18 @@ pub static ALL: &[Command] = &[
         Files::Conditional,
     )
     .menu("Manage > Family Editor"),
+    other_files(
+        "family_library",
+        ui_msg!("Insert Family"),
+        "{folder?, query?, path?} the families BIMCraft comes with, or those under the folder `path`: files in folders, none of \
+         them in the project until loaded. Lists `families`, each its `name`, `folder` (`Seating/Chairs`), `category`, `types` \
+         and `path`, and every one of the library's `folders`; `folder` keeps those in it and in its own folders, `query` those \
+         whose name, folder or types hold every word of it. Look at one with `render` {file: its path, bare: true}, load it \
+         with `family` {path}, and place it with `component`, `door` or `window`",
+        family_library,
+        Files::Read,
+    )
+    .menu("Insert > Insert Family"),
     edit(
         "symbol_set",
         ui_msg!("Load Symbol Set"),
@@ -4685,12 +4702,14 @@ pub static ALL: &[Command] = &[
     other_files(
         "render",
         ui_msg!("Render"),
-        "{family?, type?, mode?: 3d|plan|elevation, wall_thickness?, view?: a level's, section's or elevation's name or id, a sheet's \
+        "{family?, file?, bare?, type?, mode?: 3d|plan|elevation, wall_thickness?, view?: a level's, section's or elevation's name or id, a sheet's \
          number, or {3D}, ceiling?, width?, height?, path?, \
          azimuth?, elevation?, eye_elevation?} a family on its own with `family` — its `type` (the first by default) standing in a \
          model of its own, in a wall `wall_thickness` mm thick (200) if it's a door's or a window's, nothing of this project's \
          touched or left behind: `3d` (as seen from the south-east), `plan` (what its symbols draw) or `elevation` (front-on, \
-         as seen from the north), a PNG as `pngBase64` or at `path`. Without it: a level's floor plan (with `ceiling`, its \
+         as seen from the north), a PNG as `pngBase64` or at `path`. `file` draws the family in a family file instead, which \
+         the project needn't have (`family_library` lists those BIMCraft comes with). `bare`: true draws the family alone, \
+         filling the picture, with no level or floor, its elevation and 3D view from its front. Without a family: a level's floor plan (with `ceiling`, its \
          reflected ceiling plan, looking up from 2300 mm), a section, an elevation, a sheet (at 5 px a paper mm), or the 3D view seen from \
          `azimuth` degrees round from east (counter-clockwise) and `elevation` degrees up (by default from the south-east, \
          30° up), fitted; in perspective (see `perspective`) through its lens, and with `eye_elevation` from an eye that high \
@@ -8250,10 +8269,31 @@ fn png_reply(c: &str, p: &Value, png: Vec<u8>, mut info: Value) -> R {
 /// mm thick if it's a door's or a window's, on a floor of its own footprint if it isn't — and that
 /// model drawn by [`render_view`]. Nothing of this project's is touched and nothing is left in it:
 /// what a preview costs the project is nothing, no element and no undo step.
+///
+/// With `file` it is the family in that file, which the project needn't have, in the materials the file brings; `bare`
+/// draws the family alone, filling the picture: no level, no floor under it, and only as much wall as shows its opening.
 fn family_preview(s: &mut Session, p: &Value) -> R {
     let c = "render";
-    let name = string(c, p, "family")?.ok_or_else(|| bad(c, "`family` is required: the family to draw"))?;
-    let family = s.model.families.get(&name).ok_or_else(|| bad(c, format!("there's no family `{name}`; `inspect` lists them")))?.clone();
+    let bare = flag(c, p, "bare")?;
+    let (name, family, brought) = match string(c, p, "file")? {
+        Some(file) => {
+            if p.get("family").is_some_and(|v| !v.is_null()) {
+                return Err(bad(c, "`family` or `file`, not both: the family drawn is one of the project's or a file's"));
+            }
+            let (family, name, brought) = family_source(c, &json!({"path": file}))?;
+            (name.unwrap_or_default(), family, brought)
+        }
+        None => {
+            let name = string(c, p, "family")?.ok_or_else(|| bad(c, "`family` is required: the family to draw"))?;
+            let family =
+                s.model.families.get(&name).ok_or_else(|| bad(c, format!("there's no family `{name}`; `inspect` lists them")))?.clone();
+            (name, family, BTreeMap::new())
+        }
+    };
+    // A family of the project's is sound already; a file's is checked as loading it would.
+    if p.get("file").is_some_and(|v| !v.is_null()) {
+        family.check(&|_| true).map_err(|e| bad(c, format!("family `{name}`: {e}")))?;
+    }
     let ty = string(c, p, "type")?.unwrap_or_else(|| family.types.keys().next().cloned().unwrap_or_default());
     if ty.is_empty() {
         return Err(bad(c, format!("family `{name}` has no type to draw")));
@@ -8299,6 +8339,7 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
             (shown.drawing_area, shown.folding_marks) = (None, true);
         }
         m.families.insert(name.clone(), shown);
+        crate::family_library::bring_materials(m, &name, &brought);
         m.adopt_materials();
     }
     let made = |r: R, what: &str| r.map_err(|e| bad(c, format!("{what}: {e}")));
@@ -8306,8 +8347,9 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
         // A wall as thick as asked, long and tall enough for the opening to stand whole in it.
         let width = number(crate::family::WIDTH).unwrap_or(1000.0);
         let height = number(crate::family::HEIGHT).unwrap_or(2100.0);
-        let span = (width * 2.0 + 1000.0).max(4000.0);
-        let tall = (height + 900.0).max(3000.0);
+        let sill = number(crate::family::SILL).unwrap_or(0.0);
+        let (span, tall) =
+            if bare { (width + 700.0, sill + height + 350.0) } else { ((width * 2.0 + 1000.0).max(4000.0), (height + 900.0).max(3000.0)) };
         made(
             scratch.execute("type", &json!({"category": "wall", "name": "Family Preview Wall", "thickness": wall})),
             "a wall of that thickness",
@@ -8360,14 +8402,19 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
         box_ = [box_[0] - ox, box_[1] - oy, box_[2] - ox, box_[3] - oy];
         let pad = 500.0;
         let (x0, y0, x1, y1) = (box_[0] - pad, box_[1] - pad, box_[2] + pad, box_[3] + pad);
-        made(scratch.execute("floor", &json!({"boundary": [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]})), "a floor under it")?;
+        if !bare {
+            made(scratch.execute("floor", &json!({"boundary": [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]})), "a floor under it")?;
+        }
         made(scratch.execute("component", &json!({"family": name, "type": ty, "at": [0.0, 0.0]})), "the component")?;
+    }
+    if bare && !family.is_paper() {
+        return bare_preview(c, p, &scratch.model, family.category.hosted(), json!({"family": name, "type": ty, "mode": mode}));
     }
     // What the picture is of, without what the preview doesn't take: `render` draws this model,
     // from where the mode asks.
     let mut q = p.clone();
     if let Some(o) = q.as_object_mut() {
-        for key in ["family", "mode", "type", "wall_thickness", "ceiling", "eye_elevation"] {
+        for key in ["family", "file", "bare", "mode", "type", "wall_thickness", "ceiling", "eye_elevation"] {
             o.remove(key);
         }
         match mode.as_str() {
@@ -8399,11 +8446,41 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
     Ok(reply)
 }
 
+/// The one family of scratch model `m` alone, filling the picture: `mode` `plan`, from the front (`elevation`: a hosted
+/// one's exterior, any other's front, toward -y) or in 3D, from the front and a little above.
+fn bare_preview(c: &str, p: &Value, m: &Model, hosted: bool, mut info: Value) -> R {
+    let side = |key: &str, default: usize| count_opt(c, p, key, default).map(|n| n.clamp(16, view3d::MAX_SIDE as usize) as u32);
+    let (w, h) = (side("width", 800)?, side("height", 600)?);
+    let mode = info["mode"].as_str().unwrap_or("3d").to_string();
+    let png = if mode == "plan" {
+        let level = m.levels().first().map(|(id, _)| *id).ok_or_else(|| bad(c, "there's no level to draw"))?;
+        render::png(&render::bare_plan(m, level, w, h))?
+    } else {
+        let front = if hosted { 90.0 } else { -90.0 };
+        let (round, up) = if mode == "elevation" { (front, 0.0) } else { (front + 32.0, 24.0) };
+        let azimuth = num(c, p, "azimuth")?.unwrap_or(round);
+        let up = num(c, p, "elevation")?.unwrap_or(up);
+        view3d::Scene::new(m).alone(azimuth, up, w, h).png().map_err(|e| bad(c, e))?
+    };
+    info["width"] = json!(w);
+    info["height"] = json!(h);
+    info["view"] = info["family"].clone();
+    info["kind"] = json!(format!("family {mode} preview"));
+    png_reply(c, p, png, info)
+}
+
+/// The PNG [`family_preview`] makes of `p`, over no project.
+pub(crate) fn family_png(p: &Value) -> Result<Vec<u8>, String> {
+    let reply = family_preview(&mut Session::new(), p)?;
+    let text = reply["pngBase64"].as_str().ok_or_else(|| "the family has no picture".to_string())?;
+    crate::texture::unbase64(text).ok_or_else(|| "the picture can't be read".to_string())
+}
+
 fn render_view(s: &mut Session, p: &Value) -> R {
     let c = "render";
     // A family on its own, in a model of its own: this project isn't touched by it. `mode` and the
     // rest say so too, for a reply that means a family's preview but forgot to name one.
-    if ["family", "type", "mode", "wall_thickness"].iter().any(|k| p.get(*k).is_some_and(|v| !v.is_null())) {
+    if ["family", "file", "type", "mode", "wall_thickness"].iter().any(|k| p.get(*k).is_some_and(|v| !v.is_null())) {
         return family_preview(s, p);
     }
     // What its links build is in the picture.
@@ -24739,6 +24816,8 @@ struct Patches {
     dimensions_dropped: usize,
     /// Parameters `parameter` renamed, from and to.
     params_renamed: Vec<(String, String)>,
+    /// The materials what was loaded brings, by name.
+    materials: BTreeMap<String, crate::model::Material>,
     /// What changes the components of the family: values moved onto them or off them, renamed, taken away.
     component_ops: Vec<ComponentOp>,
     /// Nested families loaded (by name), taken away; nested instances replaced (how many), patched, added, deleted.
@@ -24981,7 +25060,9 @@ fn delete_parameter(
 
 /// A family to load from `v`: `{path}` (a family file) or `{definition}` (a family as a file holds it), read strictly; and
 /// the name it gives itself (`name`, else the file's, else the file's stem).
-fn family_source(c: &str, v: &Value) -> Result<(crate::family::Family, Option<String>), String> {
+/// The materials the source brings come with it ([`crate::family_library::take_materials`]).
+#[allow(clippy::type_complexity)]
+fn family_source(c: &str, v: &Value) -> Result<(crate::family::Family, Option<String>, BTreeMap<String, crate::model::Material>), String> {
     let path = v.get("path").filter(|x| !x.is_null());
     let definition = v.get("definition").filter(|x| !x.is_null());
     let (mut fields, stem) = match (path, definition) {
@@ -25004,9 +25085,10 @@ fn family_source(c: &str, v: &Value) -> Result<(crate::family::Family, Option<St
         (None, None) => return Err(bad(c, "the family to load: its `path` or its `definition`")),
     };
     let own = fields.remove("name").and_then(|n| n.as_str().map(str::to_string));
+    let materials = crate::family_library::take_materials(&mut fields);
     let family = serde_json::from_value(Value::Object(fields)).map_err(|e| bad(c, format!("the family loaded: {e}")))?;
     let name = v.get("name").and_then(Value::as_str).map(str::to_string).or(own).or(stem);
-    Ok((family, name))
+    Ok((family, name, materials))
 }
 
 /// The answers to "Shared Family Already Loaded" a command gives: `{name: "project" | "family"}`.
@@ -25032,7 +25114,8 @@ fn nested_edits(c: &str, name: &str, f: &mut crate::family::Family, p: &Value, p
         if !v.is_object() {
             return Err(bad(c, "`nest` is {path | definition, name?, overwrite?, shared_nested?}: a family loaded into this one"));
         }
-        let (incoming, given) = family_source(c, v)?;
+        let (incoming, given, materials) = family_source(c, v)?;
+        patches.materials.extend(materials);
         let nested_name = given.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
         let nested_name = nested_name.ok_or_else(|| bad(c, "`nest` needs the nested family's `name`"))?;
         if nested_name == name || incoming.nests(name) {
@@ -25270,10 +25353,14 @@ fn family(s: &mut Session, p: &Value) -> R {
                 return Err(bad(c, "`definition` is a family as a family file holds it, an object"));
             };
             let own = fields.remove("name");
+            let materials = fields.remove("materials");
             serde_json::from_value::<crate::family::Family>(Value::Object(fields.clone()))
                 .map_err(|e| bad(c, format!("`definition`: {e}")))?;
             if let Some(own) = own {
                 fields.insert("name".into(), own);
+            }
+            if let Some(materials) = materials {
+                fields.insert("materials".into(), materials);
             }
             Some((fields, Value::Null, None))
         }
@@ -25282,7 +25369,9 @@ fn family(s: &mut Session, p: &Value) -> R {
     let loading = loaded.is_some();
     // What a file at `path` holds that isn't a family's: left out, as older files keep opening, and said in `warnings`.
     let mut left_out: Vec<String> = Vec::new();
+    let mut brought = BTreeMap::new();
     if let Some((mut fields, stem, file)) = loaded {
+        brought = crate::family_library::take_materials(&mut fields);
         let name = p.get("name").filter(|v| !v.is_null()).cloned().or_else(|| fields.remove("name")).unwrap_or(stem);
         if !name.as_str().is_some_and(|n| !n.trim().is_empty()) {
             return Err(bad(c, "`name` must be a nonempty family name"));
@@ -25871,7 +25960,8 @@ fn family(s: &mut Session, p: &Value) -> R {
     // The instances inside what it nests, each by a GUID of its own, which the elements of shared ones are named by (T6b).
     f.give_inner_guids();
     // Every error of what it comes to, each addressed to what has it, and every warning of it.
-    let (errors, mut warnings) = f.problems(&|m| s.model.materials.contains_key(m));
+    brought.extend(std::mem::take(&mut patches.materials));
+    let (errors, mut warnings) = f.problems(&|m| s.model.materials.contains_key(m) || brought.contains_key(m));
     warnings.extend(left_out);
     if !errors.is_empty() {
         // What it's worth knowing comes with what stops it: an author fixes both at once, and a
@@ -25902,10 +25992,11 @@ fn family(s: &mut Session, p: &Value) -> R {
         if overwrite.is_some() {
             reload_parameter_names(m, &to, &f)?;
         }
-        let brought: Vec<&crate::family::Family> =
+        let families: Vec<&crate::family::Family> =
             std::iter::once(&f).chain(shared_takes.iter().filter(|(n, _)| *n != to).map(|(_, d)| d)).collect();
-        *said = crate::family::styles::bring_in(m, &to, &brought);
+        *said = crate::family::styles::bring_in(m, &to, &families);
         m.families.insert(to.clone(), f.clone());
+        crate::family_library::bring_materials(m, &to, &brought);
         for (shared, definition) in &shared_takes {
             if *shared != to {
                 reload_parameter_names(m, shared, definition)?;
@@ -26178,6 +26269,29 @@ fn shown(key: &Value) -> String {
         Value::String(s) => s.clone(),
         v => v.to_string(),
     }
+}
+
+fn family_library(_: &mut Session, p: &Value) -> R {
+    use crate::family_library as library;
+    let c = "family_library";
+    let root = match string(c, p, "path")? {
+        Some(path) => PathBuf::from(path),
+        None => library::folder().ok_or_else(|| bad(c, "this BIMCraft came without its family library; give a folder's `path`"))?,
+    };
+    if !root.is_dir() {
+        return Err(bad(c, format!("{} isn't a folder", root.display())));
+    }
+    let all = library::list(&root);
+    let mut folders: Vec<&str> = all.iter().map(|e| e.folder.as_str()).filter(|f| !f.is_empty()).collect();
+    folders.dedup();
+    let folder = string(c, p, "folder")?.map(|f| f.trim_matches('/').to_string()).unwrap_or_default();
+    let query = string(c, p, "query")?.unwrap_or_default();
+    let families: Vec<Value> = all
+        .iter()
+        .filter(|e| e.within(&folder) && e.matches(&query))
+        .map(|e| json!({"name": e.name, "folder": e.folder, "category": e.category, "types": e.types, "path": e.path.to_string_lossy()}))
+        .collect();
+    Ok(json!({"path": root.to_string_lossy(), "folders": folders, "families": families}))
 }
 
 fn symbol_set(s: &mut Session, p: &Value) -> R {
@@ -26682,11 +26796,17 @@ fn connector_json((c, at, direction): &crate::family::PlacedConnector) -> Value 
     if let Some(d) = c.domain {
         o["domain"] = json!(d);
     }
-    if c.kind == crate::family::ConnectorKind::Pipe || c.flow != crate::family::Flow::Both {
+    if c.kind.routed() || c.flow != crate::family::Flow::Both {
         o["flow"] = json!(c.flow);
     }
     if let Some(x) = c.size {
         o["size"] = json!(x);
+    }
+    // A duct's or a tray's section, where it isn't round.
+    if c.shape != crate::family::ConnectorShape::Round {
+        o["shape"] = json!(c.shape);
+        o["width"] = json!(c.width);
+        o["depth"] = json!(c.depth);
     }
     if let Some(p) = at {
         o["at"] = json!(p);
