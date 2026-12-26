@@ -14,6 +14,7 @@ use std::sync::Arc;
 use bimcraft_core::curtain::MullionPosition;
 use bimcraft_core::dims::{self, Signs};
 use bimcraft_core::element_json_with;
+use bimcraft_core::family::profile::Choice;
 use bimcraft_core::family::{Kind as Holds, Under, Val};
 use bimcraft_core::library::Kind as LibKind;
 use bimcraft_core::model::{
@@ -882,17 +883,6 @@ fn type_rows(category: &str) -> &'static [(&'static str, &'static str, &'static 
         ],
         _ => &[],
     }
-}
-
-/// A profile family's type as a mullion type's Profile row shows it.
-fn profile_label(family: &str, type_name: &str) -> String {
-    format!("{family} : {type_name}")
-}
-
-/// The profile families' types a mullion type may take, as its Profile row lists them. Revit lists those of Profile Usage
-/// Mullion only; BimCraft's profiles have no usage, so every profile family's types.
-fn mullion_profiles(m: &Model) -> Vec<String> {
-    m.families.iter().filter(|(_, f)| f.is_profile()).flat_map(|(name, f)| f.types.keys().map(move |t| profile_label(name, t))).collect()
 }
 
 fn icon(category: &str) -> Icon {
@@ -1770,9 +1760,9 @@ pub(crate) struct TypeDialog {
     auto_rotation: Option<bool>,
     /// A curb type's section shape, as `type` names it; none for the rest.
     curb_shape: Option<&'static str>,
-    /// A mullion type's Profile, as picked and as it was: "" for the rectangle (Revit's Default), else a profile family's type
-    /// as "Family : Type" ([`mullion_profiles`]). None for the rest.
-    pub(crate) mullion_profile: Option<(String, String)>,
+    /// A mullion type's Profile, as picked and as it was: none for the rectangle (Revit's Default), else
+    /// one of the project's profiles ([`crate::profile_pick::Profiles`]). None for the rest.
+    pub(crate) mullion_profile: Option<(Option<Choice>, Option<Choice>)>,
     /// A mullion type's Position (Revit's), as picked and as it was. None for the rest.
     pub(crate) mullion_position: Option<(MullionPosition, MullionPosition)>,
     /// A new name being typed, for a duplicate or a rename.
@@ -1786,8 +1776,9 @@ pub(crate) struct TypeDialog {
     /// A run type's section: whether it is round (then it has a diameter and no depth) and what it is made of ("" for nothing).
     /// A curtain panel's or a mullion's too, which is never round.
     shape: Option<(bool, String)>,
-    /// A fascia type's profile, as `Family : Type` (Revit's Fascia type's Profile); its material is `shape`'s.
-    pub(crate) fascia_profile: Option<String>,
+    /// A fascia type's profile, one of the project's profiles, none until one is picked (Revit's Fascia type's Profile); its
+    /// material is `shape`'s.
+    pub(crate) fascia_profile: Option<Option<Choice>>,
     /// A room type's own: its rooms' floor and ceiling, and their colour on plans.
     pub(crate) room: Option<RoomRows>,
     /// A framing type's own: its spacing, plates, openings, joins, material and stock.
@@ -2396,8 +2387,10 @@ impl TypeDialog {
         let auto_rotation = (category == "cornermullion").then(|| m.types.corner_mullion.get(&name).is_some_and(|t| t.auto_rotation));
         let mullion_profile = (category == "mullion").then(|| {
             let now = match m.types.mullion.get(&name).map(|t| &t.profile) {
-                Some(bimcraft_core::curtain::MullionProfile::Family { family, type_name }) => profile_label(family, type_name),
-                _ => String::new(),
+                Some(bimcraft_core::curtain::MullionProfile::Family { family, type_name }) => {
+                    Some(Choice::new(family.as_str(), type_name.as_str()))
+                }
+                _ => None,
             };
             (now.clone(), now)
         });
@@ -2420,8 +2413,8 @@ impl TypeDialog {
             "fascia" => Some((false, m.types.fascia.get(&name).map(|t| t.material.clone()).unwrap_or_default())),
             _ => shape,
         };
-        let fascia_profile = (category == "fascia")
-            .then(|| m.types.fascia.get(&name).map(|t| format!("{} : {}", t.profile, t.profile_type)).unwrap_or_default());
+        let fascia_profile =
+            (category == "fascia").then(|| m.types.fascia.get(&name).map(|t| Choice::new(t.profile.as_str(), t.profile_type.as_str())));
         let curtain =
             (category == "wall").then(|| m.types.wall.get(&name)).flatten().and_then(|t| t.curtain.clone().map(|l| (l, t.thickness)));
         let railing = (category == "railing").then(|| m.types.railing.get(&name).cloned()).flatten();
@@ -2562,13 +2555,13 @@ impl TypeDialog {
             p["auto_rotation"] = json!(on);
         }
         // A mullion's Profile: a profile family's type in place of a width and depth, or back to the rectangle they make.
-        let profiled = self.mullion_profile.as_ref().is_some_and(|(now, _)| !now.is_empty());
+        let profiled = self.mullion_profile.as_ref().is_some_and(|(now, _)| now.is_some());
         if let Some((now, was)) = &self.mullion_profile
             && (copy || now != was || profiled)
         {
-            p["profile"] = match now.split_once(" : ") {
-                Some((family, type_name)) if profiled => json!({"family": family, "type": type_name}),
-                _ => Value::Null,
+            p["profile"] = match now {
+                Some(c) => json!({"family": c.family, "type": c.type_name}),
+                None => Value::Null,
             };
         }
         if let Some((now, was)) = self.mullion_position
@@ -2634,9 +2627,9 @@ impl TypeDialog {
             p["shape"] = json!(shape);
         }
         if let Some(profile) = &self.fascia_profile {
-            let (family, ty) = profile.split_once(" : ").ok_or_else(|| t("Pick the fascia's Profile").to_string())?;
-            p["profile"] = json!(family);
-            p["profile_type"] = json!(ty);
+            let c = profile.as_ref().ok_or_else(|| t("Pick the fascia's Profile").to_string())?;
+            p["profile"] = json!(c.family);
+            p["profile_type"] = json!(c.type_name);
         }
         if let Some(room) = &self.room {
             room.params(&mut p, units)?;
@@ -5674,7 +5667,9 @@ impl BimApp {
                 let monolithic = d.category == "stair"
                     && d.fields.iter().find(|f| f.1 == "waist").and_then(|f| model.units.parse(&f.3)).is_some_and(|w| w > 0.0);
                 let slanted = d.stair.as_ref().is_some_and(|s| s.slanted());
-                let profiled = d.mullion_profile.as_ref().is_some_and(|(now, _)| !now.is_empty());
+                let profiled = d.mullion_profile.as_ref().is_some_and(|(now, _)| now.is_some());
+                // Listed only for a type with a Profile row.
+                let profiles = (d.mullion_profile.is_some() || d.fascia_profile.is_some()).then(|| crate::profile_pick::Profiles::of(&model));
                 let unused = |key: &str| -> Option<&'static str> {
                     if profiled && matches!(key, "width" | "depth") {
                         return Some(msg!("Set by the profile: the box round its outline"));
@@ -5731,13 +5726,12 @@ impl BimApp {
                         // family's type.
                         if g == "Construction"
                             && let Some((now, _)) = &mut d.mullion_profile
+                            && let Some(profiles) = &profiles
                         {
-                            let default = t(msg!("Default (Rectangular)")).to_string();
-                            let options: Vec<String> = std::iter::once(default.clone()).chain(mullion_profiles(&model)).collect();
-                            let shown = if now.is_empty() { default.clone() } else { now.clone() };
+                            let default = t(msg!("Default (Rectangular)"));
                             tb.row(t("Profile"), |ui, l| {
-                                if let Some(n) = combo(ui, (0, "mullion-profile"), l, &shown, &options) {
-                                    *now = if n == default { String::new() } else { n };
+                                if let Some(picked) = profiles.row(ui, (0, "mullion-profile"), l, now.as_ref(), Some(default)) {
+                                    *now = picked;
                                 }
                             });
                         }
@@ -5791,12 +5785,13 @@ impl BimApp {
                         }
                         if g == "Construction"
                             && let Some(profile) = &mut d.fascia_profile
+                            && let Some(profiles) = &profiles
                         {
-                            let profiles: Vec<String> = bimcraft_core::walls::sweeps::profiles(&model)
-                                .into_iter()
-                                .flat_map(|(f, types)| types.into_iter().map(move |ty| format!("{f} : {ty}")))
-                                .collect();
-                            tb.pick(t("Profile"), profile, &profiles);
+                            tb.row(t("Profile"), |ui, l| {
+                                if let Some(picked) = profiles.row(ui, (0, "fascia-profile"), l, profile.as_ref(), None) {
+                                    *profile = picked;
+                                }
+                            });
                         }
                         if g == "Construction"
                             && let Some((_, thickness)) = &d.curtain
