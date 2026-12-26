@@ -186,24 +186,50 @@ fn derive(a: &PlantingArea) -> Vec<Place> {
     at.into_iter().zip(of).map(|(at, of)| Place { at, of, angle: (rng.unit() * 3600.0).floor() / 10.0 }).collect()
 }
 
-/// Area `a`'s plants as the components they would be: each of its family and type, on the area's ground where it is on
-/// one, else at its height over its level.
-pub fn plants(m: &Model, a: &PlantingArea) -> Vec<Component> {
+/// What the views, a schedule and an export need of an element whose plants are worked out and not kept, a planting area
+/// or a hedge ([`crate::site::hedge`]): the plants it is planted with, and where each stands.
+#[derive(Clone, Debug)]
+pub struct Bed {
+    pub name: String,
+    pub level: Guid,
+    /// The toposolid they stand on.
+    pub host: Option<Guid>,
+    pub offset: f64,
+    pub mix: Vec<PlantShare>,
+    pub places: Arc<Vec<Place>>,
+}
+
+impl Bed {
+    /// What `e` is planted with, when it is one of these.
+    pub fn of(e: &Element) -> Option<Bed> {
+        match e {
+            Element::PlantingArea(a) => {
+                Some(Bed { name: a.name.clone(), level: a.level, host: a.host, offset: a.offset, mix: a.mix.clone(), places: places(a) })
+            }
+            Element::Hedge(h) => Some(crate::site::hedge::bed(h)),
+            _ => None,
+        }
+    }
+}
+
+/// Bed `a`'s plants as the components they would be: each of its family and type, on its ground where it is on one, else at its
+/// height over its level. As many as its places, in their order.
+pub fn plants(m: &Model, a: &Bed) -> Vec<Component> {
     let base = m.elevation(a.level);
     let ground = a.host.and_then(|g| m.elements.id(g)).map(|id| Ground::of(m, Some(id)));
-    places(a)
+    a.places
         .iter()
         .filter_map(|p| {
             let share = a.mix.get(p.of)?;
             let z = ground.as_ref().and_then(|g| g.height(p.at)).map_or(a.offset, |z| z - base + a.offset);
-            Some(Component { at: p.at, angle: p.angle, offset: z, ..one(m, a, share) })
+            Some(Component { at: p.at, angle: p.angle, offset: z, ..one(m, a.level, share) })
         })
         .collect()
 }
 
-/// A plant of `share` of area `a`'s mix as the component it would be, standing at the project's zero: its family and type,
+/// A plant of `share` of a mix as the component it would be, standing on `level` at the project's zero: its family and type,
 /// and its age or planted height where the share says one and its family has the parameter.
-pub fn one(m: &Model, a: &PlantingArea, share: &PlantShare) -> Component {
+pub fn one(m: &Model, level: Guid, share: &PlantShare) -> Component {
     let f = m.families.get(&share.family);
     let has = |name: &str| f.is_some_and(|f| f.parameters.iter().any(|p| p.name == name));
     let params = [(generic::AGE, share.age), (generic::PLANTED_HEIGHT, share.planted_height)]
@@ -214,10 +240,10 @@ pub fn one(m: &Model, a: &PlantingArea, share: &PlantShare) -> Component {
         adaptive: None,
         family: share.family.clone(),
         type_name: share.type_name.clone(),
-        level: a.level,
+        level,
         at: P2(0.0, 0.0),
         angle: 0.0,
-        offset: a.offset,
+        offset: 0.0,
         mirrored: false,
         tilt: None,
         params,
@@ -229,9 +255,9 @@ pub fn one(m: &Model, a: &PlantingArea, share: &PlantShare) -> Component {
 }
 
 /// How high and how wide a plant of `share` is drawn, mm: at its age or its planted height, else its mature size.
-pub fn size(m: &Model, a: &PlantingArea, share: &PlantShare) -> Option<(f64, f64)> {
+pub fn size(m: &Model, level: Guid, share: &PlantShare) -> Option<(f64, f64)> {
     let f = m.families.get(&share.family)?;
-    Some(match generic::shown(m, f, &one(m, a, share)) {
+    Some(match generic::shown(m, f, &one(m, level, share)) {
         Some(s) => (s.height, s.spread),
         None => generic::mature(m, f, &share.type_name).0,
     })
@@ -269,7 +295,7 @@ pub fn check(m: &Model, who: &str, a: &PlantingArea) -> Result<(), String> {
         if a.mix.iter().take(i).any(alike) {
             return Err(format!("{who}: `{}: {}` is in its mix twice: give it one share", s.family, s.type_name));
         }
-        generic::check_component(&format!("{who}: `{}: {}`", s.family, s.type_name), f, &one(m, a, s))?;
+        generic::check_component(&format!("{who}: `{}: {}`", s.family, s.type_name), f, &one(m, a.level, s))?;
     }
     let total: f64 = a.mix.iter().map(|s| s.share).sum();
     if (total - 100.0).abs() > SHARE_SLACK {
@@ -313,7 +339,7 @@ pub fn told(m: &Model, a: &PlantingArea, extra: &mut serde_json::Map<String, Val
 }
 
 /// A number of `v` over 0, `key` of command `c`: none where it is left out, null or 0, which says none.
-fn said(c: &str, key: &str, v: Option<&Value>) -> Result<Option<f64>, String> {
+pub(crate) fn said(c: &str, key: &str, v: Option<&Value>) -> Result<Option<f64>, String> {
     match v {
         v if absent(v) => Ok(None),
         Some(v) => match v.as_f64().filter(|x| x.is_finite() && *x >= 0.0) {
@@ -518,7 +544,12 @@ pub fn planting_area(s: &mut Session, p: &Value) -> Result<Value, String> {
         return Err(bad(c, format!("{who} would hold {n} plants: lower its density or split it (an area holds up to {MAX_PLANTS})")));
     }
     if bake {
-        return baked(s, c, id, area);
+        let first = area.mix.first().map_or("", |x| x.type_name.as_str());
+        let label = format!("Planting – {first}");
+        return match Bed::of(&Element::PlantingArea(area)) {
+            Some(bed) => baked(s, c, id, &bed, &label),
+            None => Err(bad(c, "the area holds no plant to make")),
+        };
     }
     let id = match id {
         Some(id) => {
@@ -532,30 +563,33 @@ pub fn planting_area(s: &mut Session, p: &Value) -> Result<Value, String> {
     let m = &s.model;
     let mut out = crate::commands::element_json(m, id);
     if flag(c, p, "places")?
-        && let Some(Element::PlantingArea(a)) = m.elements.get(id)
+        && let Some(bed) = m.elements.get(id).and_then(Bed::of)
         && let Some(o) = out.as_object_mut()
     {
-        let all: Vec<Value> = places(a)
-            .iter()
-            .map(|q| json!({"at": [crate::commands::hundredth(q.at.0), crate::commands::hundredth(q.at.1)], "of": q.of, "angle": q.angle}))
-            .collect();
-        o.insert("places".into(), json!(all));
+        o.insert("places".into(), places_json(&bed));
     }
     Ok(out)
 }
 
-/// The area's plants made components, in one model group, and the area itself gone: each is from then on its own.
-fn baked(s: &mut Session, c: &str, id: Option<Id>, area: PlantingArea) -> Result<Value, String> {
-    let all = plants(&s.model, &area);
+/// Where each of `bed`'s plants stands, as a command tells it.
+pub(crate) fn places_json(bed: &Bed) -> Value {
+    let h = crate::commands::hundredth;
+    bed.places.iter().map(|q| json!({"at": [h(q.at.0), h(q.at.1)], "of": q.of, "angle": q.angle})).collect()
+}
+
+/// `bed`'s plants made components, in one model group named as it is, else `label`, and the element itself gone: each is
+/// from then on its own.
+pub(crate) fn baked(s: &mut Session, c: &str, id: Option<Id>, area: &Bed, label: &str) -> Result<Value, String> {
+    let all = plants(&s.model, area);
     if all.is_empty() {
-        return Err(bad(c, "the area holds no plant to make: its density leaves it none"));
+        return Err(bad(c, "it holds no plant to make: it is planted too thinly for its size"));
     }
     if all.len() > crate::site::scatter::MAX_SCATTER * 5 {
         let n = all.len();
         return Err(bad(
             c,
             format!(
-                "{n} plants are more than the {} one call makes components of: bake a smaller area",
+                "{n} plants are more than the {} one call makes components of: bake a smaller one",
                 crate::site::scatter::MAX_SCATTER * 5
             ),
         ));
@@ -574,8 +608,7 @@ fn baked(s: &mut Session, c: &str, id: Option<Id>, area: PlantingArea) -> Result
         let r = run_component(s, &p)?;
         ids.push(serde_json::from_value(r["id"].clone()).map_err(|_| bad(c, "a component came back with no id"))?);
     }
-    let first = area.mix.first().map_or("", |x| x.type_name.as_str());
-    let wanted = if area.name.is_empty() { format!("Planting – {first}") } else { area.name.clone() };
+    let wanted = if area.name.is_empty() { label.to_string() } else { area.name.clone() };
     let name = crate::groups::commands::free_model_name(&s.model, &wanted);
     let g = crate::groups::commands::create_group(s, &json!({"ids": ids, "name": name, "level": area.level}))?;
     Ok(json!({"baked": true, "ids": ids, "count": ids.len(), "group": g["id"], "group_name": name}))

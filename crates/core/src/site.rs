@@ -16,6 +16,7 @@ pub mod graded;
 pub mod ground;
 pub mod hardscape;
 pub mod heights;
+pub mod hedge;
 pub mod import;
 pub mod landxml;
 pub mod limits;

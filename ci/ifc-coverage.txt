@@ -121,3 +121,4 @@ beam {"points":[[0,41500],[8000,41500]],"type":"3-2x10","level":100000,"offset":
 frame {"id":"@rafted"}
 # A planting area of two plants, one at an age: an element made of its plants, their shapes mapped.
 planting_area {"name": "Grove", "boundary": [[30000,0],[45000,0],[45000,10000],[30000,10000]], "density": 0.1, "mix": [{"family": "Plant", "type": "Generic Tree", "share": 40, "age": 8}, {"family": "Plant", "type": "Generic Shrub", "share": 60}]}
+hedge {"name": "East Hedge", "line": [[30000,-3000],[45000,-3000]], "plant": {"family": "Plant", "type": "Generic Shrub"}, "spacing": 1000, "rows": 2, "stagger": true}

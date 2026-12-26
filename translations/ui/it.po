@@ -1558,6 +1558,10 @@ msgstr "Contro {}"
 msgid "Age"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:230
+msgid "Age (years)"
+msgstr ""
+
 #: crates/ui-egui/src/site/planting.rs:231
 #: crates/ui-egui/src/site/planting.rs:432
 msgid "Age (years):"
@@ -1873,6 +1877,10 @@ msgstr ""
 #: crates/ui-rune/src/messages.rs:23
 msgid "Along depth"
 msgstr "Lungo la profondità"
+
+#: crates/ui-egui/src/properties.rs:228
+msgid "Along the Line"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:3409
 msgid "Along the reference line; height above the roof base."
@@ -3030,6 +3038,10 @@ msgstr ""
 
 #: crates/ui-egui/src/site/planting.rs:468
 msgid "Bake"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:175
+msgid "Bake: its plants made single plants in one group, each to be moved or changed by itself; the hedge goes"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4715
@@ -9475,6 +9487,10 @@ msgstr "Modifica gruppo: cambia i suoi membri; Termina cambia ogni gruppo del su
 msgid "Edit Group: only the group's members can be picked and changed; the rest is greyed. Finish Edit Group keeps it."
 msgstr "Modifica gruppo: solo i membri del gruppo si possono scegliere e cambiare; il resto è in grigio. Termina modifica gruppo conserva le modifiche."
 
+#: crates/ui-egui/src/sketch.rs:204
+msgid "Edit Hedge Line"
+msgstr ""
+
 #: crates/ui-egui/src/railingtype.rs:745
 msgid "Edit Hosts"
 msgstr ""
@@ -9486,6 +9502,14 @@ msgstr ""
 #: crates/ui-egui/src/editor/edit_label.rs:205
 #: crates/ui-egui/src/editor.rs:1739
 msgid "Edit Label"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:172
+msgid "Edit Line"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:171
+msgid "Edit Line: draw the line the hedge runs along again; its plants follow"
 msgstr ""
 
 #: crates/ui-egui/src/fillpatterns.rs:527
@@ -12622,6 +12646,10 @@ msgid "Hedge"
 msgstr ""
 
 #: crates/ui-egui/src/site/planting.rs:147
+msgid "Hedge: draw a line and plants stand along it, as far apart and in as many rows as the Options Bar says, on the ground under it. It is one element: select it to change its plant, its spacing and its rows in Properties, or to draw its line again"
+msgstr ""
+
+#: crates/ui-egui/src/site/planting.rs:147
 msgid "Hedge: draw a line and plants stand along it, as far apart and in as many rows as the Options Bar says. They are single plants in one group, each on the ground under it"
 msgstr ""
 
@@ -15517,6 +15545,10 @@ msgstr "Ricerca di sessioni su questa rete…"
 #: crates/ui-egui/src/clouds.rs:546
 #: crates/ui-egui/src/site/stormwater.rs:20
 msgid "Low"
+msgstr ""
+
+#: crates/core/src/graphics.rs:824
+msgid "Low Poly"
 msgstr ""
 
 #: crates/core/src/site/scanned.rs:43
@@ -18785,6 +18817,10 @@ msgstr "Apri una vista di quel tipo ({}) per crearne un modello."
 msgid "Open publishing sets and export their print sets"
 msgstr "Apri i set di pubblicazione ed esporta i loro set di stampa"
 
+#: crates/ui-egui/src/site/planting.rs:234
+msgid "Open the 3D view first"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:7210
 msgid "Open the default 3D view"
 msgstr "Apri la vista 3D predefinita"
@@ -20886,6 +20922,10 @@ msgstr ""
 msgid "Planting Area: draw a boundary and it is planted with the plant picked for Place Plant, as many a square metre as the Options Bar says. Its plants are worked out, not placed one by one; Bake in Properties makes them single plants"
 msgstr ""
 
+#: crates/ui-egui/src/site/planting.rs:224
+msgid "Plants: how this 3D view draws its plants, planting areas and hedges. None leaves them out; Simple is their plain shapes; Low Poly is shapes of flat facets with no outlines, but in Hidden Line. Nothing in the project changes"
+msgstr ""
+
 #: crates/core/src/fixtures.rs:288
 msgid "Plaster"
 msgstr "Intonaco"
@@ -21973,6 +22013,10 @@ msgstr "Eseguite {} righe come un unico passo di annullamento. {}"
 
 #: crates/ui-egui/src/script.rs:80
 msgid "Ran {} lines in {} parts: {}."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:228
+msgid "Random"
 msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:847
@@ -23690,6 +23734,10 @@ msgstr ""
 msgid "Row {}: {}: `{}` is not a length"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:222
+msgid "Rows"
+msgstr ""
+
 #: crates/ui-egui/src/site/planting.rs:265
 #: crates/ui-egui/src/table_edit.rs:324
 msgid "Rows:"
@@ -25386,6 +25434,10 @@ msgstr "Davanzale bloccato: {}"
 #: crates/ui-egui/src/orbit/placement.rs:147
 msgid "Sill: {}"
 msgstr "Davanzale: {}"
+
+#: crates/core/src/graphics.rs:823
+msgid "Simple"
+msgstr ""
 
 #: crates/ui-egui/src/fillpatterns.rs:610
 msgid "Simple Lines"

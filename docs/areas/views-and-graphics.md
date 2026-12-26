@@ -709,7 +709,8 @@ scan's points in the same pass as the surfaces, so a pixel a point covers is ask
 nothing for ambient shadows, as the processor, which finds both before its points are drawn, has it: the two can differ only under
 a point. Hidden Line on the card draws its edges whatever `edges` says, as the processor's does. Cast shadows
 from a sun are not drawn yet. The desktop's dialog (`display.rs`) opens by GD and from the view control bar's Visual Style
-menu, alike in both looks of the window, and runs the command on the 3D view on screen.
+menu, alike in both looks of the window, and runs the command on the 3D view on screen. Low-poly plants are never outlined
+in Shaded ([planting](planting.md#low-poly-plants)).
 
 The 3D scene can be exported as glTF 2.0 binary, for Blender and other viewers (`gltf.rs`: `save` to a `.glb`, which the CLI's `--save` and
 `convert` and the MCP server reach too, and File > Export > 3D Scene as glTF in both profiles). It writes the triangles of `Scene::facets`,

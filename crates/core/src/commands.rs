@@ -1413,14 +1413,19 @@ pub static ALL: &[Command] = &[
         ui_msg!("Hedge"),
         &[],
         "{line: [[x,y],…], plant: family | {family, type?}, spacing? | density?, rows?, stagger?, rotate?: \
-         none|random|along, age?, planted_height?, seed?, host?, level?, offset?, ground?} components in rows along a line: a hedge, a road's \
-         trees, lamps down a path. One every `spacing` mm, or `density` of them a metre, from the line's start to its \
+         none|random|along, age?, planted_height?, seed?, host?, ground?, level?, offset?, name?, bake?, places?} or {id, …} a hedge: a line \
+         planted in rows, one element. A plant every `spacing` mm, or `density` of them a metre, from the line's start to its \
          end; `rows` 1 to 3, a spacing apart with the middle of them on the line, every other one half a place on with \
-         `stagger`. `rotate` along turns each the way the line runs there, random each its own way (`seed`, 1). `age` (years) or `planted_height` (mm) \
-         draws plants as they stand then. Each \
-         stands on the ground under it (`host`'s only, when given) plus `offset` mm, as `scatter`'s do. Up to 2000 a \
-         call, in one model group named Hedge – <plant>; one Undo step. Returns ids, count, by, group and group_name",
-        crate::site::scatter::hedge,
+         `stagger`. `rotate` along turns each the way the line runs there, random each its own way (`seed`, 1). `age` (years) or \
+         `planted_height` (mm) draws them as they stand then; 0 or null, full grown. Its plants are not elements: they are worked \
+         out from these, drawn in plans and 3D views, counted by a planting schedule, and up to 2000. They stand on `host`, a \
+         toposolid, by default the one its line is over (`ground: false`, none), else on `level`; `offset` mm over either. With `id` \
+         it changes that hedge, any of the above (`modify` does too, `line`, `family`, `type`, `spacing`, `rows` and the rest its \
+         fields): `host: null` takes it off its ground, `ground: true` puts it on the one under it. `bake: true` makes its plants \
+         components, each to be edited by itself, in one model group, and removes the hedge. Returns the hedge: {id, length, \
+         count, …}, with `places` where each stands. What is no plant (`plant` a family of another category: a road's lamps) is \
+         placed as single components in one model group named Hedge – <family>: ids, count, by, group and group_name",
+        crate::site::hedge::hedge,
     ),
     edit(
         "number",
@@ -4919,7 +4924,9 @@ pub static ALL: &[Command] = &[
          subcategories Flow Arrows, Valleys and Sinks of toposolids, which a view may hide or restyle), season?: 1..12 | null (the month \
          the view's plants are drawn in: each that blooms then has its canopy in its flowers' colour, in 3D and as a pale round \
          in a plan), buildable?: true|false (what may be built on each property line: a dashed line in a plan, and in 3D a \
-         see-through volume up to its height limit; the subcategory `propertybuildable`), reset?: true} what a view hides and how it draws the rest, as Revit's Visibility/Graphics does; with \
+         see-through volume up to its height limit; the subcategory `propertybuildable`), plants?: none | simple | low_poly | null (how a 3D view draws its plants, planting areas and hedges: not at all, as the plant \
+         family's simple shapes, or as low-poly ones of flat facets, which only Hidden Line outlines; a plan, a section and IFC keep the simple \
+         ones), reset?: true} what a view hides and how it draws the rest, as Revit's Visibility/Graphics does; with \
          none of those, the view's settings as they are. A category hidden (walls, floors, rooms, grids, dimensions, levels…, \
          in any case, singular or plural) leaves all its elements out of that view, and `hide_elements` the elements given. \
          `hide_groups` and `show_groups` take group instance ids and expand each group into its participants, setting or \
@@ -6569,6 +6576,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             }
         }
         Element::PlantingArea(a) => crate::site::planting::told(m, a, &mut extra),
+        Element::Hedge(h) => crate::site::hedge::told(m, h, &mut extra),
         Element::PropertyLine(pl) => {
             extra.insert("area_m2".into(), json!(m2(geom::area(&pl.points).abs())));
             extra.insert("perimeter_m".into(), json!((geom::perimeter(&pl.points) / 10.0).round() / 100.0));
@@ -9227,6 +9235,7 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
         "surface_analysis",
         "flow",
         "season",
+        "plants",
     ];
     if of_template && let Some(k) = views_own.iter().find(|k| given(k)).or(p.get("template").map(|_| &"template")) {
         return Err(bad(c, format!("`{k}` is a view's own; a template holds categories, filters, a phase and design options")));
@@ -9281,6 +9290,15 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
         Some(v) => match v.as_u64().and_then(|n| u8::try_from(n).ok()).filter(|n| (1..=12).contains(n)) {
             Some(n) => g.season = Some(n),
             None => return Err(bad(c, format!("`season` is a month, 1 to 12, or null for none, not {v}"))),
+        },
+    }
+    // How its plants are drawn, or null for as ever.
+    match p.get("plants") {
+        None => {}
+        Some(Value::Null) => g.plants = Default::default(),
+        Some(v) => match crate::graphics::Plants::ALL.into_iter().find(|x| v.as_str() == Some(x.key())) {
+            Some(plants) => g.plants = plants,
+            None => return Err(bad(c, format!("`plants` is none, simple or low_poly, or null for simple, not {v}"))),
         },
     }
     // Analysis colours: given whole, or null for none. Its elements are named by id and kept by GUID.
@@ -9538,6 +9556,11 @@ fn view_graphics(s: &mut Session, p: &Value) -> R {
             .ok_or_else(|| bad(c, format!("{} isn't a plan, a section, an elevation or a 3D view", view_title(m, v))))?,
         None => Graphics::default(),
     };
+    if p.get("plants").is_some_and(|v| !v.is_null())
+        && let Some(v) = view.filter(|v| !matches!(m.elements.get(*v), Some(Element::View3D(_))))
+    {
+        return Err(bad(c, format!("`plants` is how a 3D view draws its plants, and {} is no 3D view", view_title(m, v))));
+    }
     let mut g = was.clone();
     edit_graphics(c, m, p, &mut g, false, view)?;
     if g != was
@@ -9572,6 +9595,7 @@ fn view_graphics(s: &mut Session, p: &Value) -> R {
     reply["flow"] = json!(g.flow);
     reply["season"] = json!(g.season);
     reply["buildable"] = json!(!in_force.hides(crate::site::limits::BUILDABLE));
+    reply["plants"] = json!(g.plants);
     // A legend of its bands in the view lists them as they are now.
     if g.surface_analysis != was.surface_analysis
         && let Some(v) = view
@@ -28689,6 +28713,7 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
         Element::RoomSeparator(rs) => (rs.start, rs.end) = (f(rs.start), f(rs.end)),
         Element::PropertyLine(pl) => pl.points.iter_mut().for_each(|q| *q = f(*q)),
         Element::PlantingArea(a) => a.boundary.iter_mut().for_each(|q| *q = f(*q)),
+        Element::Hedge(h) => h.line.iter_mut().for_each(|q| *q = f(*q)),
         // Its corners go in plan, at the heights they have; its triangles are read either way round.
         Element::Toposurface(t) => t.points.iter_mut().for_each(|p| {
             let q = f(P2(p[0], p[1]));
