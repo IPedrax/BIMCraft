@@ -12,7 +12,7 @@ use std::sync::{Arc, OnceLock};
 use bimcraft_core::model::Id;
 use bimcraft_core::render::Rgb;
 use bimcraft_core::view3d::gpu::{Instance, Mesh, Owner, Patched, Vertex, Visible};
-use bimcraft_core::view3d::{Camera, Caps, MAX_SIDE, PlaneMark};
+use bimcraft_core::view3d::{Camera, Caps, MAX_SIDE, PlaneMark, SOFT_PLANE};
 use eframe::egui_wgpu::{RenderState, wgpu};
 use egui::TextureId;
 
@@ -820,9 +820,9 @@ fn spans(per: u64, range: std::ops::Range<u64>) -> Vec<(usize, std::ops::Range<u
 /// The bytes of a buffer, 32-bit words as the card's byte order has them.
 type Words = Vec<u8>;
 
-/// The first plane number a section box's cap takes, each its own from here up: past any the scene numbers, short of a scan's
-/// point's (`DOT_PLANE` in `gpu.wgsl`).
-const CAP_PLANE: u32 = 0x8000_0000;
+/// The first plane number a section box's cap takes, each its own from here up: past any the scene numbers, short of
+/// [`SOFT_PLANE`], the bit of a surface that is never outlined, which a cap is not.
+const CAP_PLANE: u32 = SOFT_PLANE / 2;
 
 /// A point of a scan's index's node on the card (see `view3d::NodeDots`): its place in the node as three 16-bit numbers in two
 /// words, and its colour.
@@ -948,7 +948,7 @@ fn cap_bytes(mesh: &Mesh, caps: &Caps) -> Words {
         let owner = owners.get(&t.owner).copied().unwrap_or(0);
         let normal = t.normal.map(|v| v as f32);
         let color = u32::from(t.color.0) | u32::from(t.color.1) << 8 | u32::from(t.color.2) << 16;
-        let plane = CAP_PLANE.saturating_add(t.cap).min(u32::MAX - 1);
+        let plane = CAP_PLANE.saturating_add(t.cap).min(SOFT_PLANE - 1);
         for p in t.p {
             let at = std::array::from_fn::<f32, 3, _>(|i| (p[i] - mesh.origin[i]) as f32);
             put(&mut bytes, &at);
