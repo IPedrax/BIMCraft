@@ -323,7 +323,7 @@ fn a_part_drawn_while_the_group_is_edited_repeats_with_it_and_3d_shows_every_ite
     super::family_views::view(&mut h, None);
     assert_eq!(editor(&h).problem(), None);
     // Clicked in {3D}, one of its forms takes the group.
-    h.state_mut().active_family_mut().unwrap().click_3d(Some(bimcraft_core::family::views::Part::Form(1)));
+    h.state_mut().active_family_mut().unwrap().click_select(Some(Picked::Form(1)), egui::Modifiers::NONE);
     assert_eq!(picked(&h), [Picked::Form(0), Picked::Form(1)]);
 }
 

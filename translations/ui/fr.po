@@ -468,6 +468,10 @@ msgstr ""
 msgid "A dimension keeps two references at least: delete it to take it away."
 msgstr ""
 
+#: crates/ui-egui/src/editor/typed.rs:367
+msgid "A dimension or a lock sets this length: unlock it, or change its parameter in Family Types."
+msgstr ""
+
 #: crates/ui-egui/src/editor/extrusion.rs:258
 msgid "A dimension sets it: unlock it to change it here."
 msgstr "Une cote le définit: la déverrouiller pour le modifier ici."
@@ -632,6 +636,10 @@ msgstr "Une ligne ne peut pas être dessinée: deux de ses points sont confondus
 
 #: crates/ui-egui/src/properties.rs:8637
 msgid "A line style of the project draws this rule in: its pen, colour and dash pattern. Use all-lines style follows the Border Line Style above."
+msgstr ""
+
+#: crates/ui-egui/src/editor/typed.rs:402
+msgid "A line's length has to be over 0."
 msgstr ""
 
 #: crates/ui-egui/src/editor/options.rs:147
@@ -905,6 +913,14 @@ msgstr ""
 
 #: crates/ui-egui/src/properties.rs:6544
 msgid "A structural grid near the cursor lends its own line and direction; off, grids cast nothing"
+msgstr ""
+
+#: crates/ui-egui/src/editor/nested.rs:191
+msgid "A sweep of the family takes its profile from {}: give it another first."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:189
+msgid "A swept blend runs between two single outlines: this profile has holes or several."
 msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:2062
@@ -2793,6 +2809,10 @@ msgstr ""
 
 #: crates/ui-egui/src/site/landscape.rs:584
 msgid "At random"
+msgstr ""
+
+#: crates/ui-egui/src/editor/typed.rs:369
+msgid "At that length a line next to this one would have none left."
 msgstr ""
 
 #: crates/core/src/codes/checks.rs:304
@@ -5011,6 +5031,10 @@ msgstr "Cliquer sur un sol, un toit, un escalier ou un mur: la cote d'altitude i
 #: crates/ui-egui/src/editor/document.rs:2615
 msgid "Click a form or a nested instance to select it. A drag or Shift and the middle button orbit, the middle button pans, the wheel zooms."
 msgstr "Cliquer sur une forme ou une instance imbriquée pour la sélectionner. Un glissement ou Maj et le bouton du milieu font tourner la vue, le bouton du milieu fait un panoramique, la molette zoome."
+
+#: crates/ui-egui/src/editor/sketch.rs:1973
+msgid "Click a form's edge or a reference line to follow it, again to let it go; Tab takes the whole edge of a face. They join end to end; then Finish Edit Mode."
+msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:2611
 msgid "Click a form, a nested instance, a reference plane, a reference line or a dimension to select it, Ctrl to add, Shift to take away; drag from nothing to box (left to right a window, right to left a crossing); drag a selected plane to move it, a grip to turn or stretch."
@@ -7591,6 +7615,12 @@ msgstr ""
 msgid "Curb: an edging of its own type and shape. Draw it as a line, or use Add to Edges on the Options Bar and click the edges of a hardscape, a floor or a toposolid"
 msgstr ""
 
+#: crates/ui-egui/src/editor.rs:388
+#: crates/ui-egui/src/parameters.rs:47
+#: crates/ui-rune/src/family/props/associate.rs:47
+msgid "Currency"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:5104
 msgid "Current"
 msgstr ""
@@ -9602,6 +9632,14 @@ msgstr ""
 msgid "Edge {}"
 msgstr ""
 
+#: crates/ui-egui/src/editor/extrusion.rs:250
+msgid "Edges picked: {}"
+msgstr ""
+
+#: crates/ui-egui/src/editor/path_edges.rs:142
+msgid "Edges: {}"
+msgstr ""
+
 #: crates/ui-egui/src/browser.rs:1679
 #: crates/ui-egui/src/browser.rs:1681
 #: crates/ui-egui/src/editor/document.rs:3451
@@ -9796,8 +9834,28 @@ msgstr ""
 msgid "Edit Profile"
 msgstr "Modifier le profil"
 
+#: crates/ui-egui/src/editor/sketch.rs:2242
+msgid "Edit Profile 1"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:2243
+msgid "Edit Profile 1: sketch the profile at the path's start, square to it"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:2247
+msgid "Edit Profile 2"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:2248
+msgid "Edit Profile 2: sketch the profile at the path's end, square to it"
+msgstr ""
+
 #: crates/ui-egui/src/sketch.rs:1656
 msgid "Edit Profile: change the extrusion roof's open profile on its upright plane"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:2231
+msgid "Edit Profile: open the profile picked over this family; its Load into Family loads it back here"
 msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:2155
@@ -11318,6 +11376,10 @@ msgstr ""
 msgid "Finish Edit Mode: make the toposolid of the points clicked, at their heights"
 msgstr ""
 
+#: crates/ui-egui/src/editor/sketch.rs:2171
+msgid "Finish Edit Mode: the edges picked, end to end, become the path"
+msgstr ""
+
 #: crates/ui-egui/src/editor/sketch.rs:2114
 msgid "Finish Edit Mode: the lines, closed into loops, become the form"
 msgstr "Terminer le mode de modification: les lignes, fermées en boucles, deviennent la forme"
@@ -11572,6 +11634,27 @@ msgstr "Inverser l'orientation"
 #: crates/ui-rune/src/props/table.rs:45
 msgid "Flip Hand"
 msgstr "Inverser la main"
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:512
+msgid "Flip Profile 1"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:512
+msgid "Flip Profile 1: turned over, to stand out the other side of the path"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:513
+msgid "Flip Profile 2"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:513
+msgid "Flip Profile 2: turned over, to stand out the other side of the path"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:474
+#: crates/ui-egui/src/editor/sweep_profile.rs:511
+msgid "Flip: the profile turned over, to stand out the other side of the path"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:623
 #: crates/ui-egui/src/properties.rs:4396
@@ -11890,6 +11973,10 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/cutting.rs:207
 msgid "Form {} now cuts form {}."
+msgstr ""
+
+#: crates/ui-egui/src/editor/path_edges.rs:445
+msgid "Form {}'s path follows what is picked: delete it too, or give it another path first. To hide the form it follows, turn its Visible off."
 msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:533
@@ -13109,6 +13196,10 @@ msgstr ""
 msgid "Horizontal Mullions"
 msgstr ""
 
+#: crates/ui-egui/src/editor/sweep_profile.rs:470
+msgid "Horizontal Offset"
+msgstr ""
+
 #: crates/ui-egui/src/orbit/fascias.rs:325
 msgid "Horizontal Profile Offset"
 msgstr ""
@@ -13207,6 +13298,10 @@ msgstr ""
 
 #: crates/ui-egui/src/stairtype.rs:327
 msgid "How deep the stringer down the middle is."
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1066
+msgid "How far apart the coordinate grid's points are (1 mm by default)"
 msgstr ""
 
 #: crates/ui-egui/src/editor.rs:1060
@@ -13804,12 +13899,20 @@ msgstr ""
 msgid "In the library, not elements to select: {}"
 msgstr "Dans la bibliothèque, pas des éléments à sélectionner: {}"
 
+#: crates/ui-egui/src/editor/sweep_profile.rs:409
+msgid "In the project"
+msgstr ""
+
 #: crates/ui-egui/src/assistant.rs:633
 msgid "In this Co-Work session your messages, and what the assistant reads of the project, go to the provider of the key each turn runs on: yours when you have one, else one lent to you. The palette says whose."
 msgstr "Dans cette session Co-Work, vos messages et ce que l'assistant lit du projet vont au fournisseur de la clé utilisée à chaque tour: la vôtre si vous en avez une, sinon une clé prêtée. La palette indique laquelle."
 
 #: crates/ui-rune/src/ui/assistant.rs:50
 msgid "In this Co-Work session your messages, and what the assistant reads of the project, go to the provider of the key each turn runs on: yours when you have one, else one lent to you. The panel says whose."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:399
+msgid "In this family"
 msgstr ""
 
 #: crates/ui-egui/src/cad.rs:132
@@ -14635,6 +14738,10 @@ msgstr "Étiquette:"
 
 #: crates/ui-egui/src/editor/document.rs:1652
 msgid "Label: click where a label reading a parameter goes"
+msgstr ""
+
+#: crates/ui-egui/src/editor/nested.rs:530
+msgid "Labelled by {}"
 msgstr ""
 
 #: crates/ui-egui/src/site/surface.rs:236
@@ -15505,6 +15612,14 @@ msgstr ""
 
 #: crates/ui-egui/src/classification.rs:446
 msgid "Load Parameters"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:526
+msgid "Load Profile"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:525
+msgid "Load Profile: a profile family's file, loaded into this family and swept"
 msgstr ""
 
 #: crates/core/src/panel_schedule.rs:407
@@ -17051,6 +17166,10 @@ msgstr "Modifier | Extrusion par chemin"
 msgid "Modify | Sweep > Edit Profile"
 msgstr "Modifier | Extrusion par chemin > Modifier le profil"
 
+#: crates/ui-egui/src/editor/sketch.rs:359
+msgid "Modify | Sweep > Pick Edges"
+msgstr ""
+
 #: crates/ui-egui/src/editor/sketch.rs:325
 #: crates/ui-rune/src/messages.rs:244
 msgid "Modify | Sweep > Sketch Path"
@@ -17071,6 +17190,10 @@ msgstr "Modifier | Raccord par chemin > Modifier le profil 1"
 #: crates/ui-rune/src/messages.rs:247
 msgid "Modify | Swept Blend > Edit Profile 2"
 msgstr "Modifier | Raccord par chemin > Modifier le profil 2"
+
+#: crates/ui-egui/src/editor/sketch.rs:360
+msgid "Modify | Swept Blend > Pick Edges"
+msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:327
 #: crates/ui-rune/src/messages.rs:248
@@ -17256,6 +17379,10 @@ msgstr ""
 msgid "Move: what is selected, from a point clicked to another"
 msgstr ""
 
+#: crates/ui-egui/src/editor/handles3d.rs:264
+msgid "Moved {}"
+msgstr ""
+
 #: crates/ui-egui/src/editor/handles3d.rs:263
 #: crates/ui-rune/src/family/handles.rs:116
 msgid "Moved {} mm"
@@ -17303,6 +17430,12 @@ msgstr "Sélection multiple"
 #: crates/ui-egui/src/editor/document.rs:1861
 #: crates/ui-rune/src/family/props.rs:296
 msgid "Multi-Select ({})"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:387
+#: crates/ui-egui/src/parameters.rs:45
+#: crates/ui-rune/src/family/props/associate.rs:45
+msgid "Multiline Text"
 msgstr ""
 
 #: crates/ui-egui/src/editor/modify.rs:559
@@ -19278,6 +19411,18 @@ msgstr "Guides orthogonaux"
 msgid "Other"
 msgstr "Autre"
 
+#: crates/ui-egui/src/editor/path_edges.rs:479
+msgid "Other Face"
+msgstr ""
+
+#: crates/ui-egui/src/editor/path_edges.rs:480
+msgid "Other Face: for a path that starts along a form's edge. Pick Edges first."
+msgstr ""
+
+#: crates/ui-egui/src/editor/path_edges.rs:477
+msgid "Other Face: stand the profile on the other face that meets along the first edge picked"
+msgstr ""
+
 #: crates/ui-egui/src/ribbon.rs:226
 msgid "Other Tabs"
 msgstr ""
@@ -20032,6 +20177,14 @@ msgstr "Phasage (PH): les phases du projet dans l'ordre, les filtres de phase qu
 #: crates/ui-egui/src/fillpatterns.rs:1046
 msgid "Pick Again"
 msgstr "Choisir à nouveau"
+
+#: crates/ui-egui/src/editor/sketch.rs:2226
+msgid "Pick Edges"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:2224
+msgid "Pick Edges: pick edges of the family's forms, or reference lines, for the path to follow over any planes as they change"
+msgstr ""
 
 #: crates/core/src/draw.rs:119
 #: crates/ui-egui/src/editor/document.rs:3583
@@ -21761,6 +21914,10 @@ msgstr "Profil 1: esquisser le profil au début du chemin, perpendiculaire à ce
 #: crates/ui-rune/src/family/sketch/finish.rs:137
 msgid "Profile 2"
 msgstr "Profil 2"
+
+#: crates/ui-egui/src/editor/path_edges.rs:149
+msgid "Profile turned up to {}°"
+msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:2164
 msgid "Profile 2: sketch the profile at the path's end, square to it"
@@ -24050,6 +24207,10 @@ msgstr ""
 msgid "Row {}: {}: `{}` is not a length"
 msgstr ""
 
+#: crates/ui-egui/src/objectstyles.rs:32
+msgid "Rows with Delete are this family's own subcategories: they change the family, and are added to the project's when it is loaded."
+msgstr ""
+
 #: crates/ui-egui/src/array.rs:955
 #: crates/ui-egui/src/editor/groups.rs:704
 msgid "Rows"
@@ -24854,6 +25015,30 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:2664
 msgid "Select Previous"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:493
+msgid "Select Profile"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:497
+msgid "Select Profile 1"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:498
+msgid "Select Profile 1: start from a profile family, of this family or the project, or the profile drawn with Edit Profile 1"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:501
+msgid "Select Profile 2"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:502
+msgid "Select Profile 2: end at a profile family, of this family or the project, or the profile drawn with Edit Profile 2"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:494
+msgid "Select Profile: sweep a profile family, from this family or the project, or the profile drawn with Edit Profile"
 msgstr ""
 
 #: crates/ui-egui/src/reinforce.rs:421
@@ -25911,6 +26096,18 @@ msgstr "Plafond esquissé: esquisser le contour du plafond, et ses ouvertures é
 #: crates/ui-rune/src/messages.rs:335
 msgid "Sketch Path"
 msgstr "Esquisser le chemin"
+
+#: crates/ui-egui/src/editor/sketch.rs:1962
+msgid "Sketch Path, Pick Path or Pick Edges for the path, Edit Profile 1 and Edit Profile 2 for its ends; Finish Edit Mode makes the swept blend."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1968
+msgid "Sketch Path, Pick Path or Pick Edges for the path, Edit Profile for the profile; Finish Edit Mode makes the sweep."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1966
+msgid "Sketch Path, Pick Path or Pick Edges for the path, then Finish Edit Mode. A plan sees the picked profile on edge: {3D} or an elevation shows it."
+msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:1921
 msgid "Sketch Path or Pick Path for the path, Edit Profile for the profile; Finish Edit Mode makes the sweep."
@@ -27339,12 +27536,20 @@ msgstr "Extrusion par chemin: esquisser ou sélectionner un chemin sur le plan d
 msgid "Sweeps"
 msgstr ""
 
+#: crates/ui-egui/src/editor/exists.rs:467
+msgid "Sweeps of this family that use it, and change with it: {}"
+msgstr ""
+
 #: crates/ui-egui/src/editor/document.rs:854
 #: crates/ui-egui/src/editor/sketch.rs:2140
 #: crates/ui-egui/src/editor/sketch.rs:2401
 #: crates/ui-egui/src/editor.rs:255
 #: crates/ui-rune/src/family/props/form.rs:22
 msgid "Swept Blend"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:868
+msgid "Swept Blend: a path with two ends, and a profile at each, one turning into the other along it"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:853
@@ -28829,6 +29034,10 @@ msgstr ""
 msgid "The path can't be swept along: {}"
 msgstr "Le chemin ne peut pas être suivi: {}"
 
+#: crates/ui-egui/src/editor/path_edges.rs:147
+msgid "The path leaves its first plane, so further on the profile stands turned off the faces that meet there. It is carried from the first edge picked, without twisting."
+msgstr ""
+
 #: crates/ui-egui/src/editor/work_plane.rs:287
 msgid "The path's plane"
 msgstr ""
@@ -28931,6 +29140,10 @@ msgstr ""
 #: crates/ui-rune/src/family/sketch/finish.rs:101
 msgid "The profile crosses the axis line: draw it to one side of the axis."
 msgstr "Le profil croise la ligne d'axe: le tracer d'un seul côté de l'axe."
+
+#: crates/ui-egui/src/editor/sketch.rs:1955
+msgid "The profile stands turned off the faces further along: Other Face lays it flat all the way."
+msgstr ""
 
 #: crates/ui-egui/src/editor/work_plane.rs:288
 msgid "The profile's plane"
@@ -29100,6 +29313,18 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:6626
 msgid "The project's toposurfaces and toposolids, or those selected, as LandXML surfaces"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:602
+msgid "The project's {} differs from this family's copy: pick it in the list to take it."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:414
+msgid "The project's, which differs from this family's: it takes that one's place"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:416
+msgid "The project's: a copy of it goes into this family"
 msgstr ""
 
 #: crates/ui-egui/src/coordinates.rs:860
@@ -29285,6 +29510,10 @@ msgstr ""
 #: crates/ui-rune/src/family/sketch/finish.rs:48
 msgid "The sketch has too many lines."
 msgstr "L'esquisse a trop de lignes."
+
+#: crates/ui-egui/src/editor/sketch.rs:2456
+msgid "The sketched profile was replaced by {}: Undo brings it back."
+msgstr ""
 
 #: crates/ui-egui/src/pyaddins.rs:1076
 #: crates/ui-rune/src/discipline/pyaddins.rs:432
@@ -33867,6 +34096,11 @@ msgstr "est inférieur à"
 msgid "is less than or equal to"
 msgstr "est inférieur ou égal à"
 
+#: crates/ui-egui/src/editor/sketch.rs:260
+#: crates/ui-rune/src/family/sketch/finish.rs:121
+msgid "it closes, and a swept blend needs two ends, one for each profile: leave a line or an edge out."
+msgstr ""
+
 #: crates/ui-egui/src/links.rs:102
 msgid "its active one"
 msgstr ""
@@ -34039,6 +34273,10 @@ msgstr "filtre de phase"
 
 #: crates/ui-egui/src/asset_manager.rs:84
 msgid "phase override {}"
+msgstr ""
+
+#: crates/ui-egui/src/editor/path_edges.rs:108
+msgid "pick at least one edge."
 msgstr ""
 
 #: crates/core/src/library.rs:105
@@ -34845,6 +35083,13 @@ msgstr "{} suivent le modèle de vue {}: les modifier à cet endroit."
 msgid "{} follows its wall, which comes down in {}: take the wall back instead"
 msgstr "{} suit son mur, démoli en {}: annuler plutôt la démolition du mur"
 
+#: crates/ui-egui/src/editor/drag_move.rs:191
+#: crates/ui-egui/src/editor/modify.rs:584
+#: crates/ui-rune/src/family/tools/edit.rs:143
+#: crates/ui-rune/src/family/tools/edit.rs:220
+msgid "{} follows other parts of the family: take those along, or edit its path."
+msgstr ""
+
 #: crates/ui-rune/src/app/framing.rs:361
 #: crates/ui-rune/src/discipline/frame_rule.rs:79
 msgid "{} framed as {}: {} members."
@@ -35044,6 +35289,10 @@ msgstr ""
 msgid "{} isn't a parameter of the family: no drag sets it."
 msgstr ""
 
+#: crates/ui-egui/src/editor/sweep_profile.rs:649
+msgid "{} isn't a profile family with an outline: nothing was loaded"
+msgstr ""
+
 #: crates/ui-egui/src/editor/work_plane.rs:298
 msgid "{} isn't parallel to this view. Open a view that shows it flat:"
 msgstr "{} n'est pas parallèle à cette vue. Ouvrir une vue qui le montre à plat:"
@@ -35161,6 +35410,10 @@ msgstr ""
 
 #: crates/ui-egui/src/site/stormwater.rs:331
 msgid "{} m² of ground in all."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sweep_profile.rs:353
+msgid "{} no longer has {}, which sweeps of this family set ({}): they follow its types now."
 msgstr ""
 
 #: crates/ui-egui/src/editor/edit_label.rs:108

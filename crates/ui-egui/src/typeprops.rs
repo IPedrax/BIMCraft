@@ -17,7 +17,7 @@ use crate::style::{dialog_room, dialog_row, pal, semibold};
 /// Every Type Properties dialog's width, so that each looks the same, and a layered type's layers fit.
 pub(crate) const WIDTH: f32 = 580.0;
 
-/// How tall a row of the table is.
+/// The minimum height of a row of the table.
 const ROW: f32 = 26.0;
 
 /// How tall the table's body is, where the window has room, as Revit's is: every Type Properties dialog is one size, whatever
@@ -252,20 +252,10 @@ impl Table<'_> {
         if !self.open {
             return None;
         }
-        let r = Rect::from_min_size(self.ui.cursor().min, vec2(self.ui.available_width(), ROW));
-        self.ui.advance_cursor_after_rect(r);
+        let mut r = Rect::from_min_size(self.ui.cursor().min, vec2(self.ui.available_width(), ROW));
         let x = r.left() + self.split;
-        match self.rows.last_mut() {
-            Some((_, end)) if (*end - r.top()).abs() < 0.5 => *end = r.bottom(),
-            _ => self.rows.push((r.top(), r.bottom())),
-        }
-        if self.lit.iter().any(|l| l == label) {
-            self.ui.painter().rect_filled(r, 2.0, pal().accent.gamma_multiply(0.22));
-            if std::mem::take(&mut self.seek) {
-                self.ui.scroll_to_rect(r, Some(Align::Center));
-            }
-        }
-        self.ui.painter().line_segment([r.left_bottom(), r.right_bottom()], Stroke::new(1.0, pal().border.gamma_multiply(0.6)));
+        // Where a found row is lit, under what the row draws.
+        let lit = self.ui.painter().add(egui::Shape::Noop);
         let name = Rect::from_x_y_ranges(r.left() + 8.0..=x - 6.0, r.y_range());
         let row_no = self.row_no;
         self.row_no += 1;
@@ -287,7 +277,22 @@ impl Table<'_> {
         if !self.enabled {
             child.disable();
         }
-        Some(value(&mut child, l.id))
+        let result = value(&mut child, l.id);
+        // A value taller than a row, such as a multiline note, makes its row taller.
+        r.max.y = r.bottom().max(child.min_rect().bottom() + 2.0);
+        self.ui.advance_cursor_after_rect(r);
+        match self.rows.last_mut() {
+            Some((_, end)) if (*end - r.top()).abs() < 0.5 => *end = r.bottom(),
+            _ => self.rows.push((r.top(), r.bottom())),
+        }
+        if self.lit.iter().any(|l| l == label) {
+            self.ui.painter().set(lit, egui::epaint::RectShape::filled(r, 2.0, pal().accent.gamma_multiply(0.22)));
+            if std::mem::take(&mut self.seek) {
+                self.ui.scroll_to_rect(r, Some(Align::Center));
+            }
+        }
+        self.ui.painter().line_segment([r.left_bottom(), r.right_bottom()], Stroke::new(1.0, pal().border.gamma_multiply(0.6)));
+        Some(result)
     }
 
     /// A row across both columns, for what a pair of them can't hold: a type's layers, a sample.
@@ -357,6 +362,20 @@ impl Table<'_> {
             // A checkbox without text names itself "" for screen readers: give it its row's name.
             r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, now, label));
             r.labelled_by(l)
+        });
+    }
+
+    /// A row picking a family type parameter's value (T24) among `choices`: `typed` its `{"family", "type"}` written out, blank
+    /// for none.
+    pub(crate) fn choice(&mut self, label: &str, typed: &mut String, choices: &[(String, String)]) {
+        let salt = self.salt;
+        self.row(label, |ui, l| {
+            let now = crate::editor::text_choice(typed);
+            let (response, picked) = crate::properties::choice_combo(ui, (salt.value(), label), None, &now, choices);
+            response.labelled_by(l);
+            if let Some(v) = picked {
+                *typed = crate::editor::choice_text(&v);
+            }
         });
     }
 

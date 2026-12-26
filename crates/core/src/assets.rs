@@ -49,6 +49,8 @@ pub enum User {
     FillType(String),
     LineStyle(String),
     GridType(String),
+    /// A row of Object Styles, by its category's key.
+    ObjectStyle(String),
     ViewTemplate(String),
     /// A named schedule style's appearance or field formatting.
     ScheduleStyle(String),
@@ -72,6 +74,7 @@ impl User {
             User::FillType(n) => json!({"kind": "fill_type", "name": n}),
             User::LineStyle(n) => json!({"kind": "line_style", "name": n}),
             User::GridType(n) => json!({"kind": "grid_type", "name": n}),
+            User::ObjectStyle(c) => json!({"kind": "object_style", "category": c}),
             User::ViewTemplate(n) => json!({"kind": "view_template", "name": n}),
             User::ScheduleStyle(n) => json!({"kind": "schedule_style", "name": n}),
             User::Group(n) => json!({"kind": "group", "name": n}),
@@ -125,6 +128,30 @@ pub fn users(m: &Model) -> BTreeMap<(Kind, String), Vec<User>> {
     }
     for (name, f) in m.families.iter() {
         f.clone().material_refs_mut(&mut |mat| add(&Kind::Material, mat, User::Family(name.clone())));
+        // The pictures its image parameters' values name, its nested families' too.
+        f.clone().image_refs_mut(&mut |id| add(&Kind::Picture, id, User::Family(name.clone())));
+    }
+    // The pictures a component's own image values name, placed or kept in a group to be placed again.
+    let pictures = |e: &crate::model::Element| -> Vec<String> {
+        let (Some((family, _)), Some(params)) = (e.family(), e.params()) else { return Vec::new() };
+        let Some(f) = m.families.get(family) else { return Vec::new() };
+        f.parameters
+            .iter()
+            .filter(|p| p.kind == crate::family::Kind::Image)
+            .filter_map(|p| params.get(&p.name).and_then(serde_json::Value::as_str).map(String::from))
+            .collect()
+    };
+    for (id, e) in m.elements.iter() {
+        for picture in pictures(e) {
+            add(&Kind::Picture, &picture, User::Element(*id));
+        }
+    }
+    for (name, g) in m.detail_groups.iter().chain(m.model_groups.iter()) {
+        for member in &g.members {
+            for picture in pictures(&member.element) {
+                add(&Kind::Picture, &picture, User::Group(name.clone()));
+            }
+        }
     }
     for (name, x) in m.materials.iter() {
         if let Some(tx) = &x.texture {
@@ -147,6 +174,11 @@ pub fn users(m: &Model) -> BTreeMap<(Kind, String), Vec<User>> {
     for (name, x) in &m.grid_types {
         if let Some(p) = &x.line_pattern {
             add(&Kind::LinePattern, p, User::GridType(name.clone()));
+        }
+    }
+    for (category, x) in &m.object_styles {
+        if let Some(p) = &x.pattern {
+            add(&Kind::LinePattern, p, User::ObjectStyle(category.clone()));
         }
     }
     for (name, vt) in &m.view_templates {
@@ -290,6 +322,7 @@ fn describe(u: &User, m: &Model) -> String {
         User::FillType(n) => format!("fill type {n}"),
         User::LineStyle(n) => format!("line style {n}"),
         User::GridType(n) => format!("grid type {n}"),
+        User::ObjectStyle(c) => format!("object style {c}"),
         User::ViewTemplate(n) => format!("view template {n}"),
         User::ScheduleStyle(n) => format!("schedule style {n}"),
         User::Group(n) => format!("group {n}"),

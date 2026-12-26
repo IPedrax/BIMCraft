@@ -3100,7 +3100,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Shared Parameters"),
         &[],
         "{path, action?: list|create|add_group|add|load|export, group?, name?, guid?, kind?: length|number|integer|angle|area|\
-         volume|yesno|material|text|url|familytype, of?: category, description?, visible?, modifiable?, family?, instance?, \
+         volume|yesno|material|text|multilinetext|image|currency|url|familytype, of?: category, description?, visible?, modifiable?, family?, instance?, \
          under?: constraints|construction|dimensions|graphics|identity-data|materials-and-finishes|text|visibility|electrical|\
          mechanical|plumbing|structural|data|other, replace?} a shared parameters file, as Revit's Manage > Shared Parameters \
          keeps one: a plain-text file of the user's own at `path` (given on every call; it is never part of the project), in \
@@ -3262,7 +3262,7 @@ pub static ALL: &[Command] = &[
         "family_parameter_add",
         ui_msg!("Add Family Parameters"),
         &[],
-        "{families: [..], parameters: [{name, kind?: length|number|angle|yesno|material|text, instance?: true, value?, formula?, group?, \
+        "{families: [..], parameters: [{name, kind?: length|number|angle|yesno|material|text|multilinetext|image|currency, instance?: true, value?, formula?, group?, \
          definition?: GUID}]} new parameters added to each family, all or none. A type parameter's `value` is every type's until a type \
          sets its own. `definition` ties it to a dictionary's or a project parameter's GUID, so a family's and the project's are one \
          parameter. A name a family has already is skipped and listed",
@@ -3403,7 +3403,7 @@ pub static ALL: &[Command] = &[
          Profile - Mullion|Profile - Rail|Profile - Reveal|Profile - Stair Nosing (a new profile family started as Revit's profile \
          templates start one: no outline, and notes on the centre planes saying where the host, wall, mullion centre, rail or \
          tread is, text a sweep's section never draws), parameters?: [{name, kind?: length|number|\
-         integer|angle|area|volume|yesno|material|text|url|familytype, instance?, value?, formula?, group?: constraints|\
+         integer|angle|area|volume|yesno|material|text|multilinetext|image|currency|url|familytype, instance?, value?, formula?, group?: constraints|\
          construction|dimensions|graphics|identity-data|materials-and-finishes|text|visibility|electrical|mechanical|plumbing|\
          structural|data|other, shared?: guid, reporting?, of?: category}], parameter?: {name, rename?, …a parameter's \
          fields}, delete_parameter?: [name, …], types?: {type: {parameter: value}}, forms?: [{host?: {plane: guid} | {line: guid, face: \
@@ -3411,16 +3411,31 @@ pub static ALL: &[Command] = &[
          profile?: [[a, b], …], circle?: {centre: [a, b], radius}, axis?: [[a, b], [a, b]], from?, to, material?, visible?, visibility?, \
          void?, top?: [sketch lines] (a Blend: `sketch` its base at `from`, `top` its top at `to`, each one closed loop in the \
          host plane's axes), sweep?: {profile?: [sketch lines], end?: [sketch lines], family?: {family, type, params?: {parameter: value | \
-         formula}, offset?: [x, y], angle?, flip?}} (a Sweep: `sketch` is its path, a chain of \
+         formula}, offset?: [x, y], angle?, flip?}, end_family?: {as `family`}, path?: [{edge: {form: guid, between: [face, face], after?: face}} | \
+         {line: a reference line's guid} | {on: {plane: guid} | {line, face}, start, end, turn?} | {on, centre, radius}, …], on_face?: face} (a Sweep: `sketch` is its path, a chain of \
          lines and arcs, open or closed, or one circle, and `profile` its profile drawn square to the path, x to the right \
          looking along it and y the host's normal; or `family`, a profile family it nests (`nest`) in place of `profile`: \
          its type and parameters, its origin moved by `offset` on the profile plane, turned `angle` degrees, `flip` mirrored \
-         across its y axis first; with `end`, a Swept Blend: a path of one line or arc, `profile` at its start \
-         and `end` at its end, one loop each), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
+         across its y axis first; with `end`, a Swept Blend: an open path, `profile` at its start \
+         and `end` (or `end_family`, a profile family again) at its end, one loop each, changing evenly along it; `path`, in place of `sketch`, a path that \
+         may leave its plane, its legs end to end: the edge of another form where two of its faces meet (faces as `paint` names \
+         them: `start`, `end`, {side: a sketch line's guid}, …; `after`, the face before it round the first, where they meet twice), \
+         followed as that form is resized, shown or not, a reference line, or lines drawn on planes of their own; on an edge the \
+         profile's y points out of `on_face`, else the first of `between`, and its x out past the edge), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
          on: Edit Vertices' Twist), code?: a script (Model by Code: its shape made by the code from the family's parameters, \
-         in place of a sketch; see `model_by_code`)}], profile?: [sketch lines] (a profile family's cross-section: closed loops in its x and y, \
-         its origin what a sweep places, the host's face along y and the shape toward +x), symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}, host?: {plane: guid} | {line: guid, face}, seen_from?: both|front|back}], form?: {id | guid, …a \
-         form's fields}, text_types?: {name: {font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, \
+         in place of a sketch; see `model_by_code`), subcategory? (solid forms only)}], profile?: [sketch lines] (a profile family's cross-section: closed loops in its x and y, \
+         its origin what a sweep places, the host's face along y and the shape toward +x), symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | \
+         text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, \
+         parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | \
+         dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], \
+         subcategory?, visible?, visibility?: {coarse?, medium?, fine?}, host?: {plane: guid} | {line: guid, face}, \
+         seen_from?: both|front|back}], \
+         subcategories?: [{name, projection?: pen, cut?: pen, color?: [r, g, b], pattern?: name}] (its own \
+         subcategories, named by the `subcategory` of symbols and solid forms. On load the project keeps its style for a name it already has. \
+         `pattern` names one of the family's `line_patterns`, with solid as the default), \
+         line_patterns?: {name: [{dash: mm} | {space: mm} | \"dot\", …], …} (its own named line patterns. On load the project \
+         adds the patterns the family uses and keeps its definitions for names it already has), \
+         text_types?: {name: {font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, \
          border_offset?, border_pen?}} (an annotation family's own text types, the whole map replaced: a text's `text_type` \
          names one, else the project's of that name; its size is the text's height), groups?: [{guid?, name, symbols?: [guid, …], \
          forms?: [guid, …], instances?: [guid, …]}] (Create Group: symbols by GUID, groups of one name one type; or 3D parts, \
@@ -3432,7 +3447,7 @@ pub static ALL: &[Command] = &[
          spaces the items evenly over the reach with neither end taken, from where the parts are drawn, the count may be 0. \
          A linear one may give `spacing` {most: length} (as few as stand no more than it apart, centre to centre) or {least: \
          length} in place of `count`, with `fit` last, last_space or between: how many then follows the reach), \
-         symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
+         form?: {id | guid, …a form's fields}, symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
          paint?: {form: id | guid, face: key | null, material: name | null} (the face of the form whose key is `face` \
          (\"start\", \"end\", \"all\", {\"side\": line GUID}, {\"side\": L, \"along\": path line}, {\"top_side\": T}, {\"edge\": i}, \
          {\"cut\": cutter GUID, \"face\": its key}) painted a material of the library or a material parameter, over the form's \
@@ -3573,7 +3588,8 @@ pub static ALL: &[Command] = &[
          across it, 0 in the middle of the wall and + toward its exterior, z up from the sill), it must have length parameters \
          `Width` and `Height` (the opening it makes; `Sill Height` is an opening's default sill), and its formulas read \
          `Wall Thickness`, the wall's. Sizes are mm, or \
-         formulas over its parameters as Revit's are: `Width / 2`, `if(Depth > 600, 4, 2)`, with + - * / ^, < > = <= >=, if, \
+         formulas over its parameters as Revit's are: `Width / 2`, `if(Depth > 600, 4, 2)`, a number in mm or with its unit \
+         (`3 cm`, `Width - 3 1/2\"`, `2'-6\"`), with + - * / ^, < > = <= >=, if, \
          and, or, not, min, max, abs, sqrt, round, roundup, rounddown (a number within a billionth of a whole one is that one), sin, cos, tan (degrees). A parameter is each type's, or \
          with `instance` each component's. `types` merges into its types (a null takes one away); `parameters` and `forms` \
          replace its own; `material` is a material's name or a material parameter's; `visible` a yes/no parameter or formula. \
@@ -4463,15 +4479,19 @@ pub static ALL: &[Command] = &[
         "object_styles",
         ui_msg!("Object Styles"),
         &[],
-        "{categories?: {category: {projection?: pen, cut?: pen}, …}, reset?: true} the project's object styles, as Revit's \
+        "{categories?: {category: {projection?: pen, cut?: pen, color?: colour, pattern?: name}, …}, reset?: true} the project's object styles, as set in \
          Manage > Object Styles: the pen (0, a hairline, to 16) each model category draws its lines in where it is seen \
          (`projection`) and where a view cuts it (`cut`), in every plan and section; a view's Visibility/Graphics overrides \
          them. A category given keeps the pen it isn't given. The rest of an element's lines keep their own: a compound \
          wall's layers, a door's jambs, a stair's walk line. `reset` goes back to what a project starts with (cut pen 10 and \
          seen pen 4; a door's and a window's cut 6, a railing seen 6, a mass 4 both). Without either, it says each model \
          category's, `own` whether the project has set it apart. A door's and a window's subcategory `dooropening` and \
-         `windowopening` (the swing, the opening lines) are rows too, drawing in their category's pens until given their own. Under \
-         a built-in technical standard the categories it names are read-only: `custom_standard` makes a copy",
+         `windowopening` (the swing, the opening lines) are rows too, drawing in their category's pens until given their own, \
+         and so is each subcategory a family brought (`lighting:lens`, its category's key and its name in lower case, \
+         listed with its `name`). `color` ([r, g, b] or \"#rrggbb\", null for ink) and `pattern` (one of the project's line \
+         patterns by name, as `line_pattern` lists them; Solid or null for none) draw a category's lines so; a line with a \
+         colour of its own keeps it. Under a built-in technical standard the categories it names are read-only: \
+         `custom_standard` makes a copy",
         object_styles,
     )
     .menu("Manage > Object Styles"),
@@ -7327,7 +7347,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
 
 /// Project and family files this large or larger (a project's JSON, inflated) are refused when nothing measures memory
 /// (`memory.rs`): about 8 GB to read. The annotated 100-storey reference tower is about 340 MB of JSON.
-const MAX_FILE: u64 = 1 << 30;
+pub(crate) const MAX_FILE: u64 = 1 << 30;
 
 /// IFC files this large or larger are refused when nothing measures memory. Reading one peaks at about 12 to 14 times its size
 /// ([`memory::IFC`]), so one just under 512 MiB stays under about 8 GB.
@@ -9266,7 +9286,7 @@ fn refresh_takeoff(s: &mut Session, p: &Value) -> R {
 }
 
 /// A list of category names, as `key` gives them: each as views draw it.
-fn drawn_categories(c: &str, p: &Value, key: &str) -> Result<Vec<String>, String> {
+fn drawn_categories(c: &str, m: &Model, p: &Value, key: &str) -> Result<Vec<String>, String> {
     let list = match p.get(key) {
         v if absent(v) => return Ok(Vec::new()),
         Some(Value::Array(a)) if a.len() <= graphics::MAX_ENTRIES => a,
@@ -9274,12 +9294,16 @@ fn drawn_categories(c: &str, p: &Value, key: &str) -> Result<Vec<String>, String
         None => return Ok(Vec::new()),
     };
     list.iter()
-        .map(|v| v.as_str().ok_or_else(|| bad(c, format!("`{key}`: {v} is not a category"))).and_then(|n| drawn_category(c, n)))
+        .map(|v| v.as_str().ok_or_else(|| bad(c, format!("`{key}`: {v} is not a category"))).and_then(|n| drawn_category(c, m, n)))
         .collect()
 }
 
-/// The category `given` names, if views draw it.
-fn drawn_category(c: &str, given: &str) -> Result<String, String> {
+/// The category `given` names, if views draw it: a subcategory a family brought by its key (`lighting:lens`), in any case.
+fn drawn_category(c: &str, m: &Model, given: &str) -> Result<String, String> {
+    let own = given.trim().to_lowercase();
+    if m.subcategory(&own).is_some() {
+        return Ok(own);
+    }
     let name = category(given);
     if graphics::drawn(&name) {
         Ok(name)
@@ -9469,12 +9493,12 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
             return Err(bad(c, "`background_grid` is an object, or null to restore defaults"));
         }
     }
-    for name in drawn_categories(c, p, "hide")? {
+    for name in drawn_categories(c, m, p, "hide")? {
         let o = g.categories.entry(name).or_default();
         (o.hidden, o.shown) = (true, false);
     }
     // A subcategory off unless shown is shown by saying so.
-    for name in drawn_categories(c, p, "show")? {
+    for name in drawn_categories(c, m, p, "show")? {
         let o = g.categories.entry(name.clone()).or_default();
         // Rooms are off in a 3D view unless shown there; shown, a plan draws them as it would.
         (o.hidden, o.shown) = (false, graphics::off_unless_shown(&name) || graphics::OFF_IN_3D.contains(&name.as_str()));
@@ -9509,7 +9533,7 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
         v if absent(v) => {}
         Some(Value::Object(o)) if o.len() <= graphics::MAX_ENTRIES => {
             for (name, patch) in o {
-                let name = drawn_category(c, name)?;
+                let name = drawn_category(c, m, name)?;
                 let over = if patch.is_null() {
                     Override::default()
                 } else {
@@ -26013,6 +26037,8 @@ fn patch_parameter(
                     .iter()
                     .map(|v| match v {
                         crate::family::Val::Number(x) => x.to_string(),
+                        crate::family::Val::Currency(x) => x.to_string(),
+                        crate::family::Val::Empty => String::new(),
                         crate::family::Val::Text(t) => format!("`{t}`"),
                         v @ crate::family::Val::Choice { .. } => format!("`{}`", crate::family::said_choice(v)),
                     })
@@ -26103,11 +26129,7 @@ fn family_source(c: &str, v: &Value) -> Result<(crate::family::Family, Option<St
         (Some(_), Some(_)) => return Err(bad(c, "`path` or `definition`, not both: the family loaded comes from one")),
         (Some(path), None) => {
             let path = PathBuf::from(path.as_str().ok_or_else(|| bad(c, "`path` is a file's path"))?);
-            let size = std::fs::metadata(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?.len();
-            if size >= MAX_FILE {
-                return Err(bad(c, format!("{} is too large ({size} bytes)", path.display())));
-            }
-            let text = std::fs::read_to_string(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
+            let text = crate::files::read_family_text(&path).map_err(|e| bad(c, e))?;
             let loaded: Value = serde_json::from_str(&text).map_err(|e| bad(c, format!("{} is not a family: {e}", path.display())))?;
             let Value::Object(fields) = loaded else {
                 return Err(bad(c, format!("{} is not a family: it isn't an object", path.display())));
@@ -26409,11 +26431,7 @@ fn family_body(s: &mut Session, p: &Value) -> R {
     let loaded = match (path, definition) {
         (Some(path), _) => {
             let path = PathBuf::from(path);
-            let size = std::fs::metadata(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?.len();
-            if size >= MAX_FILE {
-                return Err(bad(c, format!("{} is too large ({size} bytes)", path.display())));
-            }
-            let text = std::fs::read_to_string(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
+            let text = crate::files::read_family_text(&path).map_err(|e| bad(c, e))?;
             let loaded: Value = serde_json::from_str(&text).map_err(|e| bad(c, format!("{} is not a family: {e}", path.display())))?;
             let Value::Object(fields) = loaded else {
                 return Err(bad(c, format!("{} is not a family: it isn't an object", path.display())));
@@ -26457,10 +26475,12 @@ fn family_body(s: &mut Session, p: &Value) -> R {
             "kind",
             "ifc",
             "parameters",
+            "images",
             "types",
             "forms",
             "profile",
             "symbols",
+            "subcategories",
             "operation",
             "connectors",
             "adaptive",
@@ -26571,7 +26591,7 @@ fn family_body(s: &mut Session, p: &Value) -> R {
         if flag(c, &p, "dry_run")? {
             return Ok(json!({"name": name, "dry_run": true, "ok": true, "path": file, "saved": false}));
         }
-        let mut v = serde_json::to_value(f).map_err(|e| bad(c, e))?;
+        let mut v = serde_json::to_value(f.portable(&s.model.images)).map_err(|e| bad(c, e))?;
         v["name"] = json!(name);
         let text = serde_json::to_string_pretty(&v).map_err(|e| bad(c, e))?;
         std::fs::write(&file, text).map_err(|e| bad(c, format!("{file}: {e}")))?;
@@ -26621,9 +26641,11 @@ fn family_body(s: &mut Session, p: &Value) -> R {
         "kind",
         "ifc",
         "parameters",
+        "images",
         "forms",
         "profile",
         "symbols",
+        "subcategories",
         "operation",
         "connectors",
         "adaptive",
@@ -26703,7 +26725,7 @@ fn family_body(s: &mut Session, p: &Value) -> R {
                 let mut out = json!({"guid": x.guid, "id": x.id, "from": x.from, "to": x.to, "sketch": sketch});
                 if let Some(sw) = &x.sweep {
                     let mut profiles = vec![listed(&sw.profile)];
-                    if !sw.end.is_empty() {
+                    if sw.blends() {
                         profiles.push(listed(&sw.end));
                     }
                     out["profiles"] = json!(profiles);
@@ -26738,6 +26760,9 @@ fn family_body(s: &mut Session, p: &Value) -> R {
     let mut f = if overwrite.is_some() { Default::default() } else { was.clone().unwrap_or_default() };
     let field = |key: &str, e: serde_json::Error| bad(c, format!("`{key}`: {e}"));
     let mut patches = Patches::default();
+    if let Some(v) = p.get("images") {
+        f.images = texture::deserialize_images(v).map_err(|e| field("images", e))?;
+    }
     if let Some(v) = p.get("category").filter(|v| !v.is_null()) {
         f.category = serde_json::from_value(v.clone()).map_err(|e| field("category", e))?;
     }
@@ -26877,6 +26902,9 @@ fn family_body(s: &mut Session, p: &Value) -> R {
         // A label with parts says them as its `value`, for a build from before parts.
         f.settle_labels();
     }
+    if let Some(v) = p.get("subcategories").filter(|v| !v.is_null()) {
+        f.subcategories = serde_json::from_value(v.clone()).map_err(|e| field("subcategories", e))?;
+    }
     // One form or one symbol of the family, patched by its `id` or its `guid`: its fields merged over
     // what that one holds, a `null` taking one away, its place and its id and GUID kept. Whole lists,
     // `forms` and `symbols`, replace as they always have; these only touch the one they name.
@@ -26895,6 +26923,7 @@ fn family_body(s: &mut Session, p: &Value) -> R {
     patches.dimensions_dropped += f.forget_lines_gone(&forms_were);
     patches.dimensions_dropped += f.forget_profile_lines_gone(&profile_were);
     if let Some(list) = p.get("delete_form").and_then(Value::as_array) {
+        let were: Vec<Guid> = f.forms.iter().map(|x| x.guid).collect();
         for v in list {
             let at = part_at(c, &mut f.forms, v, "form", &name)?;
             let gone = f.forms.remove(at);
@@ -26908,6 +26937,16 @@ fn family_body(s: &mut Session, p: &Value) -> R {
         }
         // A form gone is gone from its group, as a symbol is.
         f.prune_groups();
+        // One a sweep that stays follows can't go from under it, by the places the forms had.
+        let place = |g: Guid| were.iter().position(|w| *w == g).map_or(0, |i| i + 1);
+        let gone = |g: &Guid| !f.forms.iter().any(|x| x.guid == *g) && were.contains(g);
+        if let Some((sweep, form)) = f.forms.iter().find_map(|x| Some((x.guid, x.followed().into_iter().find(gone)?))) {
+            return Err(format!(
+                "family `{name}`: form {} can't be deleted: form {}'s path follows its edges. Delete that sweep too, or give it another path",
+                place(form),
+                place(sweep)
+            ));
+        }
     }
     // Its dimensions: the whole list replaced, one patched by its id or GUID (one given neither is added), some taken away.
     // A reporting parameter is one dimension's: a label that makes it two is refused, while one a file brings stays (it
@@ -27054,6 +27093,16 @@ fn family_body(s: &mut Session, p: &Value) -> R {
         let mut types = serde_json::to_value(&f.types).map_err(|e| bad(c, e))?;
         merge(&mut types, v);
         f.types = serde_json::from_value(types).map_err(|e| field("types", e))?;
+        // Clearing an image is an explicit empty picture, even if the family supplies a default.
+        for (ty, patch) in v.as_object().into_iter().flatten() {
+            if let Some(set) = f.types.get_mut(ty) {
+                for p in f.parameters.iter().filter(|p| p.kind == crate::family::Kind::Image) {
+                    if patch.get(&p.name).is_some_and(Value::is_null) {
+                        set.insert(p.name.clone(), Value::Null);
+                    }
+                }
+            }
+        }
     }
     // Renaming, checked before the model is touched: onto a name another family has, refused.
     let rename = match string(c, &p, "rename")? {
@@ -27079,6 +27128,9 @@ fn family_body(s: &mut Session, p: &Value) -> R {
     f.fill_labels(was.as_ref());
     // The instances inside what it nests, each by a GUID of its own, which the elements of shared ones are named by (T6b).
     f.give_inner_guids();
+    f.normalize_parameters().map_err(|e| bad(c, e))?;
+    let mut imported = BTreeMap::new();
+    f.take_pictures(&mut imported).map_err(|e| bad(c, e))?;
     // Every error of what it comes to, each addressed to what has it, and every warning of it.
     let (errors, mut warnings) = f.problems(&|m| s.model.materials.contains_key(m));
     warnings.extend(left_out);
@@ -27100,6 +27152,13 @@ fn family_body(s: &mut Session, p: &Value) -> R {
         let (takes, asked) = crate::family::nested::try_reconcile_shared(&mut f, &to, &has, &answers).map_err(|e| bad(c, e))?;
         shared_takes = takes;
         patches.shared_asked.extend(asked);
+    }
+    f.check_images(|id| s.model.images.contains_key(id) || imported.contains_key(id)).map_err(|e| bad(c, e))?;
+    let mut referenced = BTreeSet::new();
+    f.image_ids(&mut referenced);
+    imported.retain(|id, _| referenced.contains(id.as_str()) && !s.model.images.contains_key(id));
+    if s.model.images.len() + imported.len() > crate::texture::MAX_IMAGES {
+        return Err(bad(c, format!("the project holds up to {} pictures", crate::texture::MAX_IMAGES)));
     }
     if f.shared {
         shared_takes.push((to.clone(), f.clone()));
@@ -27124,6 +27183,9 @@ fn family_body(s: &mut Session, p: &Value) -> R {
                 family.try_replace_shared(shared, definition)?;
             }
         }
+        // The line patterns it uses (its nested families' too) that the project hasn't got by name come with it; one it has
+        // keeps the project's definition, as its subcategories keep the project's style; one it only carries stays out.
+        m.merge_line_patterns(&f);
         Ok(())
     };
     if dry {
@@ -27131,6 +27193,7 @@ fn family_body(s: &mut Session, p: &Value) -> R {
             (loading || bringing) && shared_takes.iter().any(|(n, def)| s.model.families.get(n).is_some_and(|was| was != def));
         if overwrite.is_some() || shared_replacement {
             let mut preview = (*s.model).clone();
+            preview.images.extend(imported.clone());
             install(&mut preview, &mut Vec::new()).map_err(|e| bad(c, e))?;
             preview.sync_library();
             preview.check().map_err(|e| bad(c, e))?;
@@ -27150,6 +27213,7 @@ fn family_body(s: &mut Session, p: &Value) -> R {
         return Ok(reply);
     }
     let m = s.model_mut();
+    m.images.extend(imported);
     for (from, to) in &patches.params_renamed {
         m.library.renamed(&LibKind::FamilyParameter, &format!("{name}: {from}"), &format!("{name}: {to}"));
     }
@@ -27220,6 +27284,8 @@ fn family_reply(name: &str, f: &crate::family::Family, warnings: &[String]) -> V
 fn val(v: &crate::family::Val) -> Value {
     match v {
         crate::family::Val::Number(x) => json!(x),
+        crate::family::Val::Currency(x) => json!(x),
+        crate::family::Val::Empty => Value::Null,
         crate::family::Val::Text(t) => json!(t),
         v @ crate::family::Val::Choice { .. } => v.chosen().map_or(Value::Null, |(f, t)| json!({"family": f, "type": t})),
     }
@@ -27828,7 +27894,9 @@ fn favorite(s: &mut Session, p: &Value) -> R {
                         material.bring_into(m, n).map_err(|e| bad(c, e))?;
                     }
                 }
-                m.families.insert(as_name.clone(), entry.family.clone());
+                let mut family = entry.family.clone();
+                family.intern_pictures(&mut m.images).map_err(|e| bad(c, e))?;
+                m.families.insert(as_name.clone(), family);
                 m.adopt_materials();
             }
             Ok(json!({"loaded": as_name, "kind": kind}))
@@ -29079,6 +29147,7 @@ fn modify(s: &mut Session, p: &Value) -> R {
     let ids = with_hosts_carried(m, &ids_param(c, m, p)?);
     nested_apart(c, m, &ids, "change")?;
     let mut edited = Vec::new();
+    let mut pictures = BTreeMap::new();
     let mut rescaled = Vec::new();
     // Footings the command changes itself, and the ones that follow their wall's base as it goes up or down.
     let moving_footings: Vec<Id> =
@@ -29279,6 +29348,27 @@ fn modify(s: &mut Session, p: &Value) -> R {
             let isometric = (view.azimuth + 45.0).abs() <= 1e-2 && (view.elevation - isometric_elevation).abs() <= 1e-2;
             view.axonometric = Some(if isometric { Axonometric::Isometric } else { Axonometric::Free });
         }
+        if let Some((family, _)) = e2.family()
+            && let Some(family) = m.families.get(family)
+            && let Some(params) = e2.params_mut()
+        {
+            for p in family.parameters.iter().filter(|p| p.kind == crate::family::Kind::Image) {
+                if fields.get("params").and_then(|v| v.get(&p.name)).is_some_and(Value::is_null) {
+                    // A cleared instance picture stays empty even if the family supplies a default.
+                    params.insert(p.name.clone(), Value::Null);
+                }
+                if let Some(v) = params.get_mut(&p.name)
+                    && v.is_object()
+                {
+                    let picture: crate::texture::Picture = serde_json::from_value(v.take()).map_err(|err| bad(c, err))?;
+                    let key = picture.id();
+                    *v = json!(key);
+                    if !m.images.contains_key(&key) {
+                        pictures.entry(key).or_insert(picture);
+                    }
+                }
+            }
+        }
         // A note's new text keeps its runs on what didn't change, unless it is given runs of its own.
         if let (Element::Text(old), Element::Text(n)) = (e, &mut e2)
             && old.text != n.text
@@ -29362,6 +29452,7 @@ fn modify(s: &mut Session, p: &Value) -> R {
         _ => None,
     });
     let m = s.model_mut();
+    m.images.extend(pictures);
     for (id, e) in edited {
         m.elements.insert(id, e);
     }
@@ -35125,6 +35216,9 @@ fn line_pattern(s: &mut Session, p: &Value) -> R {
         if let Some((user, _)) = m.grid_types.iter().find(|(_, t)| t.line_pattern.as_deref() == Some(&*name)) {
             return Err(bad(c, format!("`{name}` is grid type `{user}`'s pattern; give it another first")));
         }
+        if let Some((user, _)) = m.object_styles.iter().find(|(_, st)| st.pattern.as_deref() == Some(&*name)) {
+            return Err(bad(c, format!("`{name}` is object style `{user}`'s pattern; give it another first")));
+        }
         m.line_patterns.remove(&name);
         return Ok(json!({"deleted": name}));
     }
@@ -35729,13 +35823,27 @@ fn line_weights(s: &mut Session, p: &Value) -> R {
     Ok(json!({"model": model, "annotation": lw.annotation, "own": m.line_weights.is_some()}))
 }
 
+/// The key of the Object Styles row `given` names: a subcategory a family brought by its key in any case, else as given.
+fn styles_key(m: &Model, given: &str) -> String {
+    let own = given.trim().to_lowercase();
+    if m.subcategory(&own).is_some() { own } else { given.to_string() }
+}
+
 fn object_styles(s: &mut Session, p: &Value) -> R {
-    /// What a category is given: a pen or both.
+    /// What a category is given: a pen or both, a colour (null: ink) and a line pattern (null or `solid`: solid).
     #[derive(serde::Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Given {
         projection: Option<crate::pen::Pen>,
         cut: Option<crate::pen::Pen>,
+        #[serde(default, deserialize_with = "given_value")]
+        color: Option<Value>,
+        #[serde(default, deserialize_with = "given_value")]
+        pattern: Option<Value>,
+    }
+    /// A value given, null too (which takes it away), apart from one not given.
+    fn given_value<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Value>, D::Error> {
+        <Value as serde::Deserialize>::deserialize(d).map(Some)
     }
     let c = "object_styles";
     let reset = match p.get("reset") {
@@ -35744,10 +35852,9 @@ fn object_styles(s: &mut Session, p: &Value) -> R {
         Some(v) => return Err(bad(c, format!("`reset` is true or false, not {v}"))),
     };
     let given: Option<BTreeMap<String, Given>> = match p.get("categories").filter(|v| !v.is_null()) {
-        Some(v) => Some(
-            serde_json::from_value(v.clone())
-                .map_err(|e| bad(c, format!("`categories` is {{category: {{projection?: pen, cut?: pen}}, …}}: {e}")))?,
-        ),
+        Some(v) => Some(serde_json::from_value(v.clone()).map_err(|e| {
+            bad(c, format!("`categories` is {{category: {{projection?: pen, cut?: pen, color?: colour, pattern?: name}}, …}}: {e}"))
+        })?),
         None => None,
     };
     if s.model.standard_locked() {
@@ -35773,16 +35880,43 @@ fn object_styles(s: &mut Session, p: &Value) -> R {
         }
         s.model_mut().standard_object_styles_reset();
     } else if let Some(given) = given {
-        let touched: Vec<String> = given.keys().cloned().collect();
         let mut styles = s.model.object_styles.clone();
         // `component` first: the family categories given with it are given on top of it, in whatever order they came.
-        let mut given: Vec<(String, Given)> = given.into_iter().collect();
+        let mut given: Vec<(String, Given)> = given.into_iter().map(|(cat, g)| (styles_key(&s.model, &cat), g)).collect();
         given.sort_by_key(|(cat, _)| cat != graphics::COMPONENT);
+        let touched: Vec<String> = given.iter().map(|(cat, _)| cat.clone()).collect();
         for (cat, g) in given {
-            crate::styles::known(&cat).map_err(|e| bad(c, e))?;
-            let was = styles.get(&cat).copied().unwrap_or_else(|| crate::styles::inherited(&styles, &cat));
-            let style = crate::styles::ObjectStyle { projection: g.projection.unwrap_or(was.projection), cut: g.cut.unwrap_or(was.cut) };
-            style.check(&cat).map_err(|e| bad(c, e))?;
+            crate::styles::known_in(&s.model, &cat).map_err(|e| bad(c, e))?;
+            let was = styles.get(&cat).cloned().unwrap_or_else(|| crate::styles::inherited(&styles, &cat));
+            let color = match &g.color {
+                None => was.color,
+                Some(Value::Null) => None,
+                Some(v) => Some(colour(v).ok_or_else(|| bad(c, format!("`{cat}` color: {v} isn't a colour: [r, g, b] or \"#rrggbb\"")))?),
+            };
+            let pattern = match &g.pattern {
+                None => was.pattern.clone(),
+                Some(Value::Null) => None,
+                Some(Value::String(n)) if n.trim().eq_ignore_ascii_case(crate::lines::SOLID) => None,
+                Some(Value::String(n)) if s.model.line_patterns.contains_key(n.trim()) => Some(n.trim().to_string()),
+                Some(v) => {
+                    let there: Vec<&str> = s.model.line_patterns.keys().map(String::as_str).collect();
+                    return Err(bad(
+                        c,
+                        format!(
+                            "`{cat}` pattern: {v} isn't one of the project's line patterns: {}, {}",
+                            crate::lines::SOLID,
+                            there.join(", ")
+                        ),
+                    ));
+                }
+            };
+            let style = crate::styles::ObjectStyle {
+                projection: g.projection.unwrap_or(was.projection),
+                cut: g.cut.unwrap_or(was.cut),
+                color,
+                pattern,
+            };
+            style.check(&cat, &s.model.line_patterns).map_err(|e| bad(c, e))?;
             // A category given what it starts with has nothing of its own to keep, unless `component` says another.
             if style == crate::styles::inherited(&styles, &cat) {
                 styles.remove(&cat);
@@ -35794,20 +35928,34 @@ fn object_styles(s: &mut Session, p: &Value) -> R {
             s.model_mut().object_styles = styles;
             let model = s.model_mut();
             for category in touched {
-                let style = model.object_styles.get(&category).copied();
+                let style = model.object_styles.get(&category).cloned();
                 model.standard_object_style_changed(&category, style);
             }
         }
     }
     let m = &s.model;
+    // A family's subcategories after their category's built-in ones, each under its category.
     let all: Vec<Value> = crate::graphics::MODEL
         .iter()
         .copied()
         .chain(crate::styles::model_subs())
         .chain(crate::graphics::CURTAIN_PARTS)
-        .map(|cat| {
-            let st = m.object_style(cat);
-            json!({"category": cat, "projection": st.projection, "cut": st.cut, "own": m.object_styles.contains_key(cat)})
+        .map(|cat| (cat.to_string(), None))
+        .chain(m.subcategories.iter().map(|sub| (sub.key(), Some(sub.name.as_str()))))
+        .map(|(cat, name)| {
+            let st = m.object_style(&cat);
+            let own = m.object_styles.contains_key(&cat);
+            let mut row = json!({"category": cat, "projection": st.projection, "cut": st.cut, "own": own});
+            if let Some(name) = name {
+                row["name"] = json!(name);
+            }
+            if let Some(color) = st.color {
+                row["color"] = json!(color);
+            }
+            if let Some(pattern) = st.pattern {
+                row["pattern"] = json!(pattern);
+            }
+            row
         })
         .collect();
     Ok(json!({"categories": all}))

@@ -121,7 +121,7 @@ struct Changes {
 settings!(
     [
         format, name, uid, units, decimals, language, room_area, room_area_default, halftone, types, materials, parameters, dictionaries, parameter_map, classification, view_filters, view_templates, schedule_styles, phases, phase_filters,
-        phase_overrides, option_sets, line_weights, standard, codes, object_styles, line_patterns, line_styles, fill_patterns,
+        phase_overrides, option_sets, line_weights, standard, codes, object_styles, subcategories, line_patterns, line_styles, fill_patterns,
         region_types, text_types, viewport_types, dimension_types, spot_coordinate_types, grid_types, detail_groups, model_groups, title_blocks,
         title_values, reinforcement, print_sets, publish_sets, starting_view, plant_databases, voltages, distribution_systems, wire_types, georeference,
         spatial_guids, pinned, demand_factors, coordinates, library, signs, rounding, display, standards, adopt_dimension_types,

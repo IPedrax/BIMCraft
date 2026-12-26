@@ -81,6 +81,7 @@ pub mod icons;
 mod image_grips;
 mod inquiry;
 pub mod lang;
+mod length;
 mod levelheads;
 mod leveltypes;
 mod linestyles;
@@ -1364,6 +1365,8 @@ pub struct BimApp {
     autosave: autosave::State,
     /// The palette field being typed in: element, field, text so far.
     edit: Option<(Id, String, String)>,
+    property_picture: editor::parameter_image::Picker,
+    property_notes: HashMap<egui::Id, (u64, String)>,
     /// The Level tool's elevation and name, as typed in the Options Bar.
     new_level: (String, String),
     /// The letters typed without a modifier, for the two- and three-key sequences (`WA` for Wall): one waits for the next
@@ -2693,6 +2696,8 @@ impl BimApp {
             minimap: minimap::Minimap::default(),
             paper: paper::Papers::default(),
             edit: None,
+            property_picture: Default::default(),
+            property_notes: HashMap::new(),
             new_level: (String::new(), String::new()),
             typed: String::new(),
             typed_at: 0.0,
@@ -3276,6 +3281,9 @@ impl BimApp {
         let ctx = ui.ctx().clone();
         self.card.watch_window(&ctx);
         self.in_frame = true;
+        let frame_nr = ctx.cumulative_frame_nr();
+        self.property_picture.advance(frame_nr);
+        self.property_notes.retain(|_, (seen, _)| frame_nr.saturating_sub(*seen) <= 1);
         // What `pace` held is for the next frame, which a window with nothing new to say won't run.
         if !self.held.is_empty() {
             ctx.request_repaint();
@@ -3330,6 +3338,7 @@ impl BimApp {
         self.keys(&ctx);
         self.family_keys(&ctx);
         self.os_requests(&ctx);
+        length::follow(self.session.model.units);
         self.dialog_answered(&ctx);
         self.watch_window(&ctx);
         let view = self.view_title(self.sheet);
@@ -5568,6 +5577,9 @@ impl BimApp {
             self.set_tool(Tool::Modify);
         }
         if self.sheet != sheet && (matches!(self.sheet, Sheet::Family(..)) || matches!(sheet, Sheet::Family(..))) {
+            if let Some(ed) = self.active_family_mut() {
+                ed.views.clear_stack();
+            }
             self.snap_once = None;
             self.typed.clear();
         }
@@ -9779,10 +9791,16 @@ impl BimApp {
                 }
                 self.option_selector(ui);
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    let candidate =
-                        (self.tool == Tool::Modify && matches!(self.sheet, Sheet::View3D | Sheet::Section(_)) && !self.canvas.chain_active)
-                            .then(|| self.project_tab.label(&self.session.model))
-                            .flatten();
+                    let candidate = if let Some(ed) = self.active_family() {
+                        ed.lit_name()
+                    } else if self.tool == Tool::Modify
+                        && matches!(self.sheet, Sheet::View3D | Sheet::Section(_))
+                        && !self.canvas.chain_active
+                    {
+                        self.project_tab.label(&self.session.model)
+                    } else {
+                        None
+                    };
                     let text = candidate.as_deref().unwrap_or_else(|| t(self.prompt()));
                     ui.add(egui::Label::new(RichText::new(text).color(pal().muted)).truncate());
                 });

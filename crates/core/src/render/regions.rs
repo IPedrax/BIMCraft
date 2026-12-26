@@ -386,7 +386,7 @@ fn sources(d: &Drawing, m: &Model, picture: Option<(Vec<Prim>, bool)>) -> (Sourc
         // the box it reaches, which an area's clip asks first.
         let pen = pen.map(|p| {
             let st = style_of(m, *owner, None);
-            if p == BY_CATEGORY { if *part == Part::Cut { st.cut } else { st.projection } } else { p }
+            if crate::styles::by_category(p) { if *part == Part::Cut { st.cut } else { st.projection } } else { p }
         });
         let stroke = match (prim, pen) {
             (Prim::Line { width, .. }, None) => *width,

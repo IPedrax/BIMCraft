@@ -34,6 +34,12 @@ use crate::walls;
 
 pub use crate::ids::{Changed, Elements, FIRST_ID, Guid, Id, Key};
 
+#[cfg(test)]
+thread_local! {
+    /// How many times a door's or a window's placed pieces were built ([`Model::opening_pieces`]), for a test to count.
+    pub(crate) static PLACED_OPENING_BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// A line in plan, through two points.
 pub type Line = (P2, P2);
 
@@ -265,7 +271,7 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// plan (`ceiling`); a build that reads up to 20 would leave it out and draw it in the floor plan, as issue 681 found. A
 /// section's or an elevation's dimension may measure to what the view sees edge on of a wall, a floor, a ceiling, a column, a
 /// door or a window, its top and bottom new faces (`Face::Top`, `Face::Bottom`); a build that reads up to 20 would drop it. A file
-/// of 23 needs no step: it holds none of them.
+/// of 20 needs no step: it holds none of them.
 /// 21 also holds true-north arrows in plans. Older project files have none.
 /// 21 also: a material's `density` (kg/m³) and `mass_per_m2` (kg/m², for a sheet), which a material takeoff weighs it by, and a
 /// schedule's `takeoff` spec (a schedule of `takeoff`, counting layers rather than elements). A file of 20 holds neither, and
@@ -274,6 +280,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 21 also: a component family's symbol may be a `fill` (filled solid or with a fill `pattern`), and any symbol may draw in a
 /// `color` of its own; a build that reads up to 20 would leave `color` out as a field it doesn't know, drawing the symbol in
 /// the element's colour, and refuse a component's fill. A file of 20 needs no step: it holds neither.
+/// 21 also: a family may define subcategories of its own (`subcategories`), merged into the project's (`subcategories`), and
+/// carry line patterns of its own (`line_patterns`), which its subcategories name; an object style may hold a `color` and a
+/// `pattern`, one of the project's line patterns by name. These fields default to empty or absent in a file of 20.
+/// 21 also: a family's solid form may name the subcategory it is drawn in (`subcategory`), as a symbol may. A file of 20
+/// needs no step because its forms name none.
 /// 22: a sheet's title block is a title block family placed on it (an `annotation` of a family of the `title_block`
 /// category, at the paper's origin), and its paper that family type's; a sheet may hold values of project parameters
 /// (`params`), which may be for sheets and title blocks. The project's own title blocks (`title_blocks`), their project
@@ -286,6 +297,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a family may be a profile family (`category: profile`, its `profile` lines), a family's Sweep may take its profile
 /// from one it nests (`sweep.family`), and a wall may carry sweeps of one (`Wall::sweeps`); a build that reads up to 21 would
 /// refuse the category and leave the others out as fields it doesn't know. A file of 21 needs no step: it holds none.
+/// 22 also: a family's sweep may follow a path of legs (`sweep.path`: other forms' edges, reference lines, lines on planes of
+/// their own; `sweep.on_face`), and a swept blend may take its second profile from a family (`sweep.end_family`). Readers
+/// through 21 refuse a file of 22 as newer. An earlier reader of 22 lists the fields as left out, and has then a sweep with no
+/// path, or a plain sweep of the first profile. A swept blend's path may also be several lines, which an earlier reader of 22
+/// refuses ("a swept blend's path is one line or one arc"). A file of 21 needs no step: it holds none.
 /// 22 also: families can hold straight model lines (`model_lines`). A dimension can measure to a line
 /// (`{"model_line": guid}`) or to an end (with `point`). Readers through 21 refuse a file of 22 as newer.
 /// An earlier reader of 22 lists `model_lines` as left out and loses them on save. It refuses a file with
@@ -364,6 +380,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a view may say what of its annotation shows past its crop region (`annotation_crop` on a level, a plan view, a
 /// section, an elevation and a detail). An earlier build of 22 lists it as left out and draws the view's annotation as it did; a file
 /// without it draws as before and needs no step.
+/// 22 also: a family's formula may say feet and inches (`Width - 3 1/2"`). An earlier build of 22 refuses such a formula; a file
+/// of 21 holds none, reads as it did and needs no step.
 /// 23: sheets have types (`types.sheet`), and a sheet's title block is its type's: a sheet names its `type`, which says the
 /// title block family type (`title_block`) placed on its sheets. A sheet has no `size` or `orientation`: its paper is its title
 /// block's, and a sheet with none is as big as what is on it. A sheet holds its built-in parameters (`created_by`,
@@ -383,7 +401,12 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// plan and loses the plane on save; a file of 23 holds none and needs no step.
 /// 24 also: a family's group may hold `forms` and `instances`, and its array a `host` plane and a `fit` of `between` (`family/groups.rs`),
 /// all left out of a file where there are none; a file without them needs no step.
-pub const FORMAT: u32 = 24;
+/// 25 is #1002's, which this build doesn't hold: a file of 25 is read as one of 26 is, what this build doesn't know left out.
+/// 26: a family parameter may hold multiline text, an image or a currency amount (`multilinetext`, `image` and
+/// `currency`), and a standalone family file may carry the pictures its image parameters name (`images`, left out when empty).
+/// A build that reads up to 25 refuses a file of 26 as newer, where it would otherwise fail on a parameter kind it doesn't
+/// know. A file of 22 holds none of them and needs no step.
+pub const FORMAT: u32 = 26;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -6612,7 +6635,7 @@ pub struct Model {
     #[serde(default)]
     pub materials: Shared<BTreeMap<String, Material>>,
     /// The pictures its materials' textures are made of, by id.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", deserialize_with = "crate::texture::deserialize_images")]
     pub images: BTreeMap<String, Picture>,
     /// The PDFs' pages its images place, drawn as lines and fills: by the id of the picture of each in `images`, which an
     /// older version, leaving this out of a file, shows instead.
@@ -6692,6 +6715,10 @@ pub struct Model {
     /// has set apart from what a project starts with ([`Model::object_style`]).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub object_styles: BTreeMap<String, crate::styles::ObjectStyle>,
+    /// The subcategories its families brought, each of a family's category (Lighting Fixtures > Lens): merged in when a
+    /// family is loaded or reloaded ([`Model::merge_subcategories`]), their styles among [`Model::object_styles`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subcategories: Vec<crate::subcategory::Subcategory>,
     /// Its line patterns, by name: graphic segments along a centerline, mm on paper.
     #[serde(default = "lines::default_patterns")]
     pub line_patterns: BTreeMap<String, LinePattern>,
@@ -7349,7 +7376,10 @@ impl Model {
         }
         if object_styles {
             for (category, style) in &definition.object_styles {
-                self.object_styles.insert(category.clone(), *style);
+                // A line pattern the project hasn't got by name is drawn solid.
+                let mut style = style.clone();
+                style.pattern = style.pattern.filter(|p| self.line_patterns.contains_key(p));
+                self.object_styles.insert(category.clone(), style);
             }
         }
         // Under a built-in standard a family of the project's with a different definition is kept, and the heading that
@@ -7542,6 +7572,7 @@ impl Model {
             stair_rules: None,
             building_codes: Vec::new(),
             object_styles: BTreeMap::new(),
+            subcategories: Vec::new(),
             line_patterns: lines::patterns(language),
             line_styles: lines::styles(language),
             fill_patterns: fills::patterns(language),
@@ -8041,6 +8072,12 @@ impl Model {
             if p.reporting {
                 return Err(format!("{who}: `{k}` is a reporting parameter: its dimension says what it is, and nothing sets it"));
             }
+            if p.kind == crate::family::Kind::Image
+                && let Some(id) = v.as_str()
+                && !self.images.contains_key(id)
+            {
+                return Err(format!("{who}: image `{id}` is missing from the picture library"));
+            }
             // A family type, a family it nests of its category (T24).
             f.choice_ok(p, v).map_err(|e| format!("{who}: {e}"))?;
             // A pivot's swing within its limits (F7d).
@@ -8187,14 +8224,14 @@ impl Model {
     }
 
     /// Component `c`'s plan marks in the model: its family's symbols in its own axes, mirrored if it is, turned and moved to
-    /// where it stands, each with the colour its symbol gives it (none, the component's). A label is lettered upright in the
+    /// where it stands. Each mark keeps its symbol's subcategory and colour when given. A label is lettered upright in the
     /// family's axes, so it turns (and mirrors) with the component.
-    pub fn component_marks(&self, c: &Component) -> Vec<(crate::family::Mark, Option<[u8; 3]>)> {
+    pub fn component_marks(&self, c: &Component) -> Vec<crate::family::Tagged> {
         self.component_marks_at(c, None)
     }
 
     /// [`Model::component_marks`] that a plan at detail level `detail` draws ([`crate::family::Family::marks_in`]).
-    pub fn component_marks_in(&self, c: &Component, detail: crate::graphics::Detail) -> Vec<(crate::family::Mark, Option<[u8; 3]>)> {
+    pub fn component_marks_in(&self, c: &Component, detail: crate::graphics::Detail) -> Vec<crate::family::Tagged> {
         self.component_marks_at(c, Some(detail))
     }
 
@@ -8222,11 +8259,11 @@ impl Model {
         Some(marks.into_iter().map(|(k, sub, color)| (k.map(place), sub, color)).collect())
     }
 
-    fn component_marks_at(&self, c: &Component, detail: Option<crate::graphics::Detail>) -> Vec<(crate::family::Mark, Option<[u8; 3]>)> {
+    fn component_marks_at(&self, c: &Component, detail: Option<crate::graphics::Detail>) -> Vec<crate::family::Tagged> {
         let Some(f) = self.families.get(&c.family) else { return Vec::new() };
         // A plant's symbol is drawn in code: here with no GUID to vary it by, which reaches as far.
         if let Some(marks) = self.plant_marks(c, Guid::default()) {
-            return marks.into_iter().map(|(k, _, color)| (k, color)).collect();
+            return marks;
         }
         // Its own symbols, and those of the nested instances standing upright on its level planes.
         if f.symbols.is_empty() && f.nested_instances.is_empty() {
@@ -8253,7 +8290,7 @@ impl Model {
             let p = placed.place([q.0 + by.0, flip * (q.1 + by.1), 0.0]);
             P2(p[0], p[1])
         };
-        marks.iter().map(|(k, _, color)| (k.map(place), *color)).collect()
+        marks.iter().map(|(k, sub, color)| (k.map(place), *sub, *color)).collect()
     }
 
     /// Where component `c`'s plan symbols have their origin, when its Symbol Offset ([`crate::family::SYMBOL_OFFSET_X`]) moves
@@ -8871,6 +8908,8 @@ impl Model {
     /// (`1` is `100000`, `7` is `100006`).
     pub fn migrate(&mut self) {
         // 21 to 22 (Ukrainian as a project's language) has no step: a file of 21 holds none.
+        // 24 to 26 (multiline text, image and currency family parameters) has no step: a file of 24 holds none. 25 is #1002's,
+        // which this build does not hold.
         self.codes_from_386();
         // A material's patterns behind its foreground and its parameters need no step: a file without them has none. A file
         // may hold a value of a parameter it doesn't have, which is left out.
@@ -9200,7 +9239,7 @@ impl Model {
         // A file from before grid types holds none of the grid line patterns either: those its starter types draw in are
         // added. Its `grid_types` are filled from the starter set on reading, so it is the format that tells it apart. One
         // of the same name stays as it is.
-        if self.format < FORMAT {
+        if self.format < 21 {
             for (name, pattern) in crate::lines::grid_patterns(self.language) {
                 self.line_patterns.entry(name).or_insert(pattern);
             }
@@ -9272,13 +9311,25 @@ impl Model {
     }
 
     fn resolve_in(&mut self, among: Option<BTreeSet<Id>>) {
-        let pending = |e: &Element| e.refs().iter().any(|g| g.pending().is_some());
-        let ids: Vec<Id> = match among {
-            Some(touched) => touched.into_iter().filter(|id| self.elements.get(*id).is_some_and(pending)).collect(),
-            None => self.elements.iter().filter(|(_, e)| pending(e)).map(|(id, _)| *id).collect(),
+        let edits = |id: Id, e: &Element| {
+            let values = e
+                .family()
+                .and_then(|(name, _)| self.families.get(name))
+                .zip(e.params())
+                .map_or_else(Vec::new, |(family, params)| family.normalize_overrides(params));
+            (!values.is_empty() || e.refs().iter().any(|g| g.pending().is_some())).then_some((id, values))
         };
-        for id in ids {
+        let changes: Vec<_> = match among {
+            Some(touched) => touched.into_iter().filter_map(|id| edits(id, self.elements.get(id)?)).collect(),
+            None => self.elements.iter().filter_map(|(id, e)| edits(*id, e)).collect(),
+        };
+        for (id, values) in changes {
             let Some(mut e) = self.elements.get(id).cloned() else { continue };
+            if !values.is_empty()
+                && let Some(params) = e.params_mut()
+            {
+                params.extend(values);
+            }
             e.refs_mut(&mut |g| {
                 if let Some(guid) = g.pending().and_then(|i| self.elements.guid(i)) {
                     *g = guid;
@@ -10377,6 +10428,8 @@ impl Model {
     /// outline seen from above, and what it reaches from and to, over the level.
     pub fn opening_pieces(&self, e: &Element) -> Vec<Piece> {
         let (Element::Door(o) | Element::Window(o)) = e else { return Vec::new() };
+        #[cfg(test)]
+        PLACED_OPENING_BUILDS.set(PLACED_OPENING_BUILDS.get() + 1);
         let (Some((pieces, _)), Some(placed)) = (self.opening_local(e), self.opening_placement(o)) else { return Vec::new() };
         pieces.iter().map(|pc| placed.piece(pc)).collect()
     }
@@ -13879,6 +13932,14 @@ impl Model {
                 t.line_pattern = None;
             }
         }
+        for (n, st) in &mut self.object_styles {
+            if let Some(p) = &st.pattern
+                && !self.line_patterns.contains_key(p)
+            {
+                warnings.push(format!("object style `{n}`: line pattern `{p}` was replaced with {}", lines::SOLID));
+                st.pattern = None;
+            }
+        }
         warnings
     }
 
@@ -14009,9 +14070,12 @@ impl Model {
             }
         }
         self.codes.check()?;
+        self.check_subcategories()?;
         for (c, style) in &self.object_styles {
-            crate::styles::known_standard(c)?;
-            style.check(c)?;
+            if self.subcategory(c).is_none() {
+                crate::styles::known_standard(c)?;
+            }
+            style.check(c, &self.line_patterns)?;
         }
         for (n, p) in &self.line_patterns {
             if n.eq_ignore_ascii_case(lines::SOLID) {
@@ -14292,6 +14356,7 @@ impl Model {
             }
         }
         for (n, f) in &self.families {
+            f.check_images(|id| self.images.contains_key(id)).map_err(|e| format!("family `{n}`: {e}"))?;
             text(&format!("family `{n}`"), "name", n)?;
             if n.trim().is_empty() {
                 return Err("a family needs a name".into());
@@ -17063,6 +17128,7 @@ impl Model {
             stair_rules: _,
             building_codes: _,
             object_styles,
+            subcategories,
             line_patterns,
             line_styles,
             fill_patterns,
@@ -17136,6 +17202,7 @@ impl Model {
             && *adopt_dimension_types == o.adopt_dimension_types
             && *codes == o.codes
             && *object_styles == o.object_styles
+            && *subcategories == o.subcategories
             && *line_patterns == o.line_patterns
             && *line_styles == o.line_styles
             && *fill_patterns == o.fill_patterns

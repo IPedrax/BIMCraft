@@ -30,6 +30,25 @@ pub const SAVED: [&str; 2] = [PROJECT, TEMPLATE];
 /// What a family dialog lists, the one Save Family writes first.
 pub const FAMILIES: [&str; 2] = [FAMILY, OLD_FAMILY];
 
+/// Read a standalone family definition using the same byte limit for project commands and the desktop editor.
+pub fn read_family_text(path: &Path) -> Result<String, String> {
+    use std::io::Read;
+    let limit = crate::commands::MAX_FILE;
+    let err = |e: std::io::Error| format!("{}: {e}", path.display());
+    let file = std::fs::File::open(path).map_err(err)?;
+    let size = file.metadata().map_err(err)?.len();
+    let too_large = |bytes: u64| format!("{} is too large ({bytes} bytes)", path.display());
+    if size >= limit {
+        return Err(too_large(size));
+    }
+    let mut text = String::new();
+    let read = file.take(limit).read_to_string(&mut text).map_err(err)? as u64;
+    if read == limit {
+        return Err(too_large(read));
+    }
+    Ok(text)
+}
+
 fn has<S: AsRef<str>>(path: &Path, extensions: &[S]) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| extensions.iter().any(|x| e.eq_ignore_ascii_case(x.as_ref())))
 }

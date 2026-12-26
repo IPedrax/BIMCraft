@@ -269,6 +269,40 @@ impl Serialize for Picture {
     }
 }
 
+/// A file may contain at most the project's picture limit. Refuse an extra entry before decoding its pixels.
+pub(crate) fn deserialize_images<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<String, Picture>, D::Error> {
+    use serde::de::{Error, MapAccess, Visitor};
+
+    struct Pictures;
+    impl<'de> Visitor<'de> for Pictures {
+        type Value = BTreeMap<String, Picture>;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("embedded pictures keyed by content ID")
+        }
+
+        fn visit_map<A: MapAccess<'de>>(self, mut entries: A) -> Result<Self::Value, A::Error> {
+            let limit = || A::Error::custom(format!("the file holds more than {MAX_IMAGES} pictures"));
+            if entries.size_hint().is_some_and(|count| count > MAX_IMAGES) {
+                return Err(limit());
+            }
+            let mut pictures = BTreeMap::new();
+            while let Some(key) = entries.next_key::<String>()? {
+                if pictures.len() == MAX_IMAGES {
+                    return Err(limit());
+                }
+                if pictures.contains_key(&key) {
+                    return Err(A::Error::custom(format!("duplicate picture `{key}`")));
+                }
+                pictures.insert(key, entries.next_value()?);
+            }
+            Ok(pictures)
+        }
+    }
+
+    d.deserialize_map(Pictures)
+}
+
 impl<'de> Deserialize<'de> for Picture {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Picture, D::Error> {
         Picture::try_from(PictureFile::deserialize(d)?).map_err(serde::de::Error::custom)
@@ -360,6 +394,12 @@ impl Picture {
 
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// A small RGB mip level for a picture selector.
+    pub fn thumbnail(&self) -> Option<([usize; 2], &[u8])> {
+        let level = self.levels.iter().find(|l| l.w.max(l.h) <= 64)?;
+        Some(([level.w, level.h], &level.rgb))
     }
 
     /// Its width and height, px.

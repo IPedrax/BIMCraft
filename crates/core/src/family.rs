@@ -17,6 +17,7 @@ use crate::font;
 use crate::geom::P2;
 use crate::ids::Guid;
 use crate::model::{MAX_COORD, MAX_TEXT};
+use crate::units::{FOOT, INCH};
 use crate::view3d::{P3, add, cross, dot, mul};
 
 pub mod annotation;
@@ -30,6 +31,7 @@ pub mod faces;
 pub mod forms;
 pub mod groups;
 pub mod handles;
+mod imperial;
 pub(crate) mod kernel;
 #[cfg(test)]
 mod kernel_tests;
@@ -37,10 +39,13 @@ pub mod nested;
 pub mod options;
 mod origin;
 mod paint;
+mod parameter_values;
+pub use parameter_values::{Currency, multiline};
 mod planes;
 pub mod profile;
 pub mod purge;
 pub(crate) mod reload;
+pub mod route;
 pub mod select;
 pub mod sketch;
 pub mod styles;
@@ -54,6 +59,7 @@ pub(crate) use validate::check_family_edits;
 
 pub mod fineness;
 pub use fineness::Fineness;
+pub use imperial::say_lengths;
 
 pub use constraints::{
     DimKind, DimRef, DimView, Extent, FamilyDimension, MAX_DIMENSIONS, MAX_SWING, Pivot, PivotAt, PivotFrom, PivotMark, PivotPoint,
@@ -386,6 +392,9 @@ pub enum Kind {
     Material,
     /// Words, up to [`MAX_TEXT`] characters: no formula reads them, and none works them out.
     Text,
+    MultilineText,
+    Image,
+    Currency,
     /// A whole number; a formula's result is rounded half away from zero.
     Integer,
     /// Square millimetres, as a formula over lengths in mm works it out; schedules and labels show m².
@@ -402,7 +411,7 @@ pub enum Kind {
 impl Kind {
     /// Whether its values are words (a material's name, text, a URL, a family type), which no formula reads or works out.
     pub fn text(self) -> bool {
-        matches!(self, Kind::Material | Kind::Text | Kind::Url | Kind::FamilyType)
+        matches!(self, Kind::Material | Kind::Text | Kind::MultilineText | Kind::Image | Kind::Url | Kind::FamilyType)
     }
 
     /// What it holds, as messages say: `a length`, `text`.
@@ -414,6 +423,9 @@ impl Kind {
             Kind::YesNo => "yes or no",
             Kind::Material => "a material",
             Kind::Text => "text",
+            Kind::MultilineText => "multiline text",
+            Kind::Image => "an image",
+            Kind::Currency => "a currency amount",
             Kind::Integer => "a whole number",
             Kind::Area => "an area",
             Kind::Volume => "a volume",
@@ -1426,6 +1438,12 @@ pub struct Form {
     /// What a void cuts (F10d): none, [`Cuts::Both`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cuts: Option<Cuts>,
+    /// The subcategory of its family's category it is drawn in, as a symbol's ([`Symbol::subcategory`]): one of its
+    /// category's built-in ones or of the family's own, by name in any case. Its lines take that subcategory's object style
+    /// and a view's row of it, and a view that hides it leaves this form out. None, the category itself; a void has none,
+    /// as it is never drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subcategory: Option<String>,
     /// Additional cutters by GUID: a solid form, or a form-cutting void listed before this solid ([`cutting`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cut_by: Vec<crate::ids::Guid>,
@@ -1544,6 +1562,8 @@ struct FormIn {
     #[serde(default)]
     cuts: Option<Cuts>,
     #[serde(default)]
+    subcategory: Option<String>,
+    #[serde(default)]
     cut_by: Vec<crate::ids::Guid>,
     #[serde(default)]
     uncut_by: Vec<crate::ids::Guid>,
@@ -1602,6 +1622,7 @@ impl TryFrom<FormIn> for Form {
             twist: f.twist,
             visibility: f.visibility,
             cuts: f.cuts,
+            subcategory: f.subcategory,
             cut_by: f.cut_by,
             uncut_by: f.uncut_by,
             joined_by: f.joined_by,
@@ -1643,6 +1664,9 @@ pub struct Family {
     pub ifc: Option<IfcClass>,
     #[serde(default)]
     pub parameters: Vec<Parameter>,
+    /// Pictures embedded in a standalone family. In a project, these are interned in its picture table.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", deserialize_with = "crate::texture::deserialize_images")]
+    pub images: BTreeMap<String, crate::texture::Picture>,
     #[serde(default)]
     pub types: BTreeMap<String, BTreeMap<String, Value>>,
     /// A planting family's types' plants, by the type's name: the plant of the database each is, or the values typed
@@ -1672,6 +1696,10 @@ pub struct Family {
     /// What its plan draws besides its forms: lines, arcs, labels and dots of its own, in any category.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub symbols: Vec<Symbol>,
+    /// The subcategories of its category it defines, each with the pens, colour and pattern it starts with in a project
+    /// ([`crate::subcategory`]): its symbols may be drawn in them as in its category's built-in ones.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subcategories: Vec<crate::subcategory::FamilySubcategory>,
     /// How a door's or a window's leaves open, which IFC and schedules say; none, a door swings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operation: Option<crate::model::Operation>,
@@ -1735,6 +1763,8 @@ pub struct Family {
     /// none of their name; where it has, the project's is used, and a warning says so where the family's differs.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub line_styles: BTreeMap<String, crate::lines::LineStyle>,
+    /// Both line styles and subcategories name patterns in this table. On load, the project keeps its own definition
+    /// of an existing name and takes only the patterns used by the family.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub line_patterns: BTreeMap<String, crate::lines::LinePattern>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -1769,6 +1799,7 @@ impl Default for Family {
             kind: None,
             ifc: None,
             parameters: Vec::new(),
+            images: BTreeMap::new(),
             types: BTreeMap::new(),
             plants: BTreeMap::new(),
             planes: datums(),
@@ -1778,6 +1809,7 @@ impl Default for Family {
             profile: Vec::new(),
             dimensions: Vec::new(),
             symbols: Vec::new(),
+            subcategories: Vec::new(),
             operation: None,
             connectors: Vec::new(),
             work_plane_based: false,
@@ -1865,6 +1897,8 @@ impl IfcClass {
 pub enum Val {
     Number(f64),
     Text(String),
+    Currency(Currency),
+    Empty,
     Choice {
         family: String,
         #[serde(rename = "type")]
@@ -1878,6 +1912,8 @@ pub enum Val {
 enum ChoiceTrialInput {
     Number(u64),
     Text(String),
+    Currency(Currency),
+    Empty,
     Choice(String, String),
 }
 
@@ -1886,6 +1922,8 @@ impl From<Val> for ChoiceTrialInput {
         match value {
             Val::Number(n) => Self::Number(n.to_bits()),
             Val::Text(text) => Self::Text(text),
+            Val::Currency(amount) => Self::Currency(amount),
+            Val::Empty => Self::Empty,
             Val::Choice { family, type_name } => Self::Choice(family, type_name),
         }
     }
@@ -1931,6 +1969,8 @@ pub struct Piece {
     pub round: bool,
     /// Its form's Visibility Settings (and a nested instance's over them): where views draw it. None, as a file of 17 drew it.
     pub vis: Option<Visibility>,
+    /// The subcategory key its form is drawn in ([`Family::subcategory_key`]); none, its family's category.
+    pub sub: Option<&'static str>,
     /// The shared nested instance it is part of (T6b), as the GUIDs of the nested instances from the family's down to it: an
     /// element of its own in a project ([`crate::nested_elements`]). Empty for the family's own forms and what a nested
     /// instance that isn't shared absorbs.
@@ -2046,18 +2086,25 @@ pub const MAX_TYPES: usize = 1000;
 pub const MAX_FORMULA: usize = 1024;
 
 /// The units a number in a formula may be given in, each with what one of it is in the family's own: lengths in mm, areas in
-/// mm², volumes in mm³. An angle's `°` (or `º`) is a degree, as angles already are.
-const UNITS: [(&str, f64); 10] = [
-    ("mm", 1.0),
-    ("cm", 10.0),
-    ("dm", 100.0),
-    ("m", 1000.0),
-    ("mm²", 1.0),
-    ("cm²", 100.0),
-    ("m²", 1.0e6),
-    ("mm³", 1.0),
-    ("cm³", 1000.0),
-    ("m³", 1.0e9),
+/// mm², volumes in mm³, and what it makes the number: a length 1, an area 2, a volume 3. An angle's `°` (or `º`) is a degree,
+/// as angles already are; feet and inches also take their marks (`imperial.rs`).
+const UNITS: [(&str, f64, u8); 16] = [
+    ("mm", 1.0, 1),
+    ("cm", 10.0, 1),
+    ("dm", 100.0, 1),
+    ("m", 1000.0, 1),
+    ("in", INCH, 1),
+    ("ft", FOOT, 1),
+    ("mm²", 1.0, 2),
+    ("cm²", 100.0, 2),
+    ("m²", 1.0e6, 2),
+    ("in²", INCH * INCH, 2),
+    ("ft²", FOOT * FOOT, 2),
+    ("mm³", 1.0, 3),
+    ("cm³", 1000.0, 3),
+    ("m³", 1.0e9, 3),
+    ("in³", INCH * INCH * INCH, 3),
+    ("ft³", FOOT * FOOT * FOOT, 3),
 ];
 
 /// How long the word at the start of `chars` is (a letter, then letters, digits and `_`, `²` and `³` among them); none when
@@ -2069,7 +2116,8 @@ fn unit_word(chars: &[char]) -> Option<usize> {
 
 /// A formula, read.
 pub(crate) enum Node {
-    Number(f64),
+    /// A number, and what its unit makes it: 0 none, 1 a length, 2 an area, 3 a volume.
+    Number(f64, u8),
     Name(String),
     Minus(Box<Node>),
     /// A sum's or a product's first term, then each operator and term after it: flat, so a long one
@@ -2084,9 +2132,25 @@ struct Reader {
     chars: Vec<char>,
     at: usize,
     depth: usize,
+    /// Where each number read ends, in order; none for one that says its unit.
+    numbers: Vec<Option<usize>>,
 }
 
 impl Reader {
+    fn new(formula: &str) -> Reader {
+        Reader { chars: formula.chars().collect(), at: 0, depth: 0, numbers: Vec::new() }
+    }
+
+    /// The formula from its first character to its last; or why it doesn't read, with where it stopped: a character of it
+    /// counted from 1, since what can't be read is worth pointing at, not only naming.
+    fn whole(&mut self) -> Result<Node, String> {
+        let node = self.compare().map_err(|e| format!("{e} (character {})", self.at + 1))?;
+        match self.peek() {
+            Some(c) => Err(format!("`{c}` follows where it should end (character {})", self.at + 1)),
+            None => Ok(node),
+        }
+    }
+
     fn peek(&mut self) -> Option<char> {
         while self.chars.get(self.at).is_some_and(|c| c.is_whitespace()) {
             self.at += 1;
@@ -2106,27 +2170,49 @@ impl Reader {
         if self.depth > MAX_DEPTH { Err(format!("it's nested too deep (more than {MAX_DEPTH} levels)")) } else { Ok(()) }
     }
 
-    /// The unit a number just read is given in, as what one of it is in the family's own (mm, mm², mm³, degrees); none, 1.
+    /// The unit a number just read is given in, as what one of it is in the family's own (mm, mm², mm³, degrees), and what it
+    /// makes the number (`UNITS`); none, 1.
     /// A word after a number is a unit or nothing a formula may say, since a number is never followed by a name.
-    fn unit(&mut self) -> Result<f64, String> {
+    fn unit(&mut self) -> Result<(f64, u8), String> {
         let start = self.at;
-        let Some(c) = self.peek() else { return Ok(1.0) };
+        let Some(c) = self.peek() else { return Ok((1.0, 0)) };
         if matches!(c, '°' | 'º') {
             self.at += 1;
-            return Ok(1.0);
+            return Ok((1.0, 0));
+        }
+        if let Some((x, end)) = imperial::mark(&self.chars, start) {
+            self.at = end;
+            return Ok((x, 1));
         }
         let Some(len) = unit_word(self.chars.get(self.at..).unwrap_or_default()) else {
             self.at = start;
-            return Ok(1.0);
+            return Ok((1.0, 0));
         };
         let word: String = self.chars.get(self.at..self.at + len).unwrap_or_default().iter().collect();
-        match UNITS.iter().find(|(u, _)| *u == word) {
-            Some((_, x)) => {
+        match UNITS.iter().find(|(u, ..)| *u == word) {
+            Some((_, x, d)) => {
                 self.at += len;
-                Ok(*x)
+                Ok((*x, *d))
             }
-            None => Err(format!("`{word}` isn't a unit a number takes: {}", UNITS.map(|(u, _)| u).join(", "))),
+            None => Err(format!("`{word}` isn't a unit a number takes: {}", UNITS.map(|(u, ..)| u).join(", "))),
         }
+    }
+
+    /// The number `x` just read, in the unit after it.
+    fn united(&mut self, x: f64) -> Result<Node, String> {
+        let end = self.at;
+        let (unit, d) = self.unit()?;
+        if self.at > end {
+            return Ok(self.number(x * unit, d));
+        }
+        self.numbers.push(Some(end));
+        Ok(Node::Number(x, 0))
+    }
+
+    /// A number that says its unit.
+    fn number(&mut self, x: f64, d: u8) -> Node {
+        self.numbers.push(None);
+        Node::Number(x, d)
     }
 
     fn compare(&mut self) -> Result<Node, String> {
@@ -2208,6 +2294,10 @@ impl Reader {
             }
             Some(c) if c.is_ascii_digit() || c == '.' => {
                 let start = self.at;
+                if let Some(q) = imperial::quantity(&self.chars, start)? {
+                    self.at = q.end;
+                    return if q.length { Ok(self.number(q.x, 1)) } else { self.united(q.x) };
+                }
                 while self.chars.get(self.at).is_some_and(|c| c.is_ascii_digit() || *c == '.') {
                     self.at += 1;
                 }
@@ -2223,7 +2313,7 @@ impl Reader {
                 }
                 let text: String = self.chars.get(start..self.at).unwrap_or_default().iter().collect();
                 let x: f64 = text.parse().map_err(|_| format!("`{text}` isn't a number"))?;
-                Ok(Node::Number(x * self.unit()?))
+                self.united(x)
             }
             // A name may hold spaces, as Revit's do: `Leg Height`.
             Some(c) if c.is_alphabetic() || c == '_' => {
@@ -2262,7 +2352,7 @@ fn truth(b: bool) -> f64 {
 /// Node `n`'s value: its names' from `get`; an `if` works out only the branch it takes.
 fn value(n: &Node, get: &mut dyn FnMut(&str) -> Result<f64, String>) -> Result<f64, String> {
     Ok(match n {
-        Node::Number(x) => *x,
+        Node::Number(x, _) => *x,
         Node::Name(name) => get(name)?,
         Node::Minus(a) => -value(a, get)?,
         Node::Chain(first, rest) => {
@@ -2355,7 +2445,7 @@ const FUNCTIONS: &str =
 pub fn names(formula: &str) -> Result<Vec<String>, String> {
     fn walk(n: &Node, out: &mut Vec<String>) -> Result<(), String> {
         match n {
-            Node::Number(_) => {}
+            Node::Number(..) => {}
             Node::Name(name) if !out.contains(name) => out.push(name.clone()),
             Node::Name(_) => {}
             Node::Minus(a) => walk(a, out)?,
@@ -2404,17 +2494,7 @@ fn parse(formula: &str) -> Result<Node, String> {
     if formula.trim().is_empty() {
         return Err("a formula is empty".into());
     }
-    let mut r = Reader { chars: formula.chars().collect(), at: 0, depth: 0 };
-    // Where it stopped, a character of the formula counted from 1: what can't be read is worth
-    // pointing at, not only naming.
-    let node = match r.compare() {
-        Ok(node) => node,
-        Err(e) => return Err(format!("formula `{formula}`: {e} (character {})", r.at + 1)),
-    };
-    match r.peek() {
-        Some(c) => Err(format!("formula `{formula}`: `{c}` follows where it should end (character {})", r.at + 1)),
-        None => Ok(node),
-    }
+    Reader::new(formula).whole().map_err(|e| format!("formula `{formula}`: {e}"))
 }
 
 /// `formula`, read as `node`, worked out: a number, or why it isn't one.
@@ -2441,10 +2521,25 @@ pub(crate) fn not_a_parameter(name: &str, parameters: &[Parameter]) -> String {
     format!("the following is not a valid parameter: {name}. Note that parameter names are case sensitive{near}.")
 }
 
+fn computed_value(kind: Kind, number: f64) -> Result<Val, String> {
+    Ok(match kind {
+        Kind::Currency => Val::Currency(Currency::rounded(number)?),
+        Kind::Integer => Val::Number(number.round()),
+        _ => Val::Number(number),
+    })
+}
+
 /// A stored value read as parameter `p` holds it.
 pub(crate) fn read(p: &Parameter, v: &Value) -> Result<Val, String> {
     let bad = |what: &str| format!("parameter `{}` holds {what}, not {v}", p.name);
     match p.kind {
+        Kind::MultilineText => match v {
+            Value::Null => Ok(Val::Text(String::new())),
+            Value::String(s) => multiline(s).map(Val::Text),
+            _ => Err(bad("multiline text")),
+        },
+        Kind::Image => parameter_values::image_value(v).map(|s| s.map_or(Val::Empty, |k| Val::Text(k.to_string()))),
+        Kind::Currency => Currency::from_value(v).map(Val::Currency).map_err(|e| format!("parameter `{}`: {e}", p.name)),
         Kind::Material => match v {
             Value::String(s) => Ok(Val::Text(s.clone())),
             Value::Null => Ok(Val::Text(String::new())),
@@ -2514,6 +2609,7 @@ fn choice_node<'a>(n: &'a Node, get: &mut dyn FnMut(&str) -> Result<Val, String>
             [c, a, b] => {
                 let x = value(c, &mut |n: &str| match get(n)? {
                     Val::Number(x) => Ok(x),
+                    Val::Currency(n) => Ok(n.number()),
                     _ => Err(format!("`{n}` isn't a number")),
                 })?;
                 choice_node(if x != 0.0 { a } else { b }, get)
@@ -2770,7 +2866,7 @@ impl Family {
                 form.code = code::renamed(&form.code, old, new, &names);
             }
             form.all_lines_mut().flat_map(sketch::FormLine::exprs_mut).for_each(&mut expr);
-            form.sweep.iter_mut().flat_map(|s| s.family.iter_mut()).flat_map(profile::ProfileUse::exprs_mut).for_each(&mut expr);
+            form.sweep.iter_mut().flat_map(forms::Swept::exprs_mut).for_each(&mut expr);
             [&mut form.from, &mut form.to].into_iter().for_each(&mut expr);
             form.visible.iter_mut().for_each(&mut expr);
             if form.material == old {
@@ -3010,11 +3106,23 @@ impl Family {
                 path.pop();
                 v.map_err(|e| format!("parameter `{name}`: {e}"))?
             }
+            // A currency reference carries its stored decimal intact. Arithmetic still uses the numeric formula evaluator.
+            Some(f)
+                if p.kind == Kind::Currency
+                    && nameable(f.trim())
+                    && self.parameters.iter().any(|q| q.kind == Kind::Currency && q.name == f.trim()) =>
+            {
+                path.push(name.to_string());
+                let result = self.resolve(f.trim(), set, instance, done, path);
+                path.pop();
+                result.map_err(|e| format!("parameter `{name}`: {e}"))?
+            }
             Some(f) => {
                 path.push(name.to_string());
                 let x = eval(f, &mut |n: &str| match self.resolve(n, set, instance, done, path)? {
                     Val::Number(x) => Ok(x),
-                    Val::Text(_) | Val::Choice { .. } => {
+                    Val::Currency(n) => Ok(n.number()),
+                    Val::Text(_) | Val::Empty | Val::Choice { .. } => {
                         let kind = self.parameters.iter().find(|q| q.name == n).map_or(Kind::Material, |q| q.kind);
                         Err(format!("`{n}` is {}, not a number", kind.said()))
                     }
@@ -3022,7 +3130,7 @@ impl Family {
                 path.pop();
                 let x = x.map_err(|e| format!("parameter `{name}`: {e}"))?;
                 // A whole number's formula rounds half away from zero, as Revit's does.
-                Val::Number(if p.kind == Kind::Integer { x.round() } else { x })
+                computed_value(p.kind, x)?
             }
             None => read(p, if p.instance { instance.get(name) } else { set.get(name) }.unwrap_or(&p.value))?,
         };
@@ -3228,8 +3336,9 @@ impl Family {
         self.check_choices()?;
         for (i, form) in self.forms.iter().enumerate() {
             let who = format!("form {}", i + 1);
-            let ways =
-                usize::from(form.boundary().next().is_some()) + usize::from(!form.mesh.is_empty()) + usize::from(!form.code.is_empty());
+            let ways = usize::from(form.boundary().next().is_some() || form.routed())
+                + usize::from(!form.mesh.is_empty())
+                + usize::from(!form.code.is_empty());
             if ways != 1 {
                 return Err(format!("{who}: it takes a `sketch` (or its `profile` or `circle`), a `mesh` or `code`, one of them"));
             }
@@ -3250,7 +3359,7 @@ impl Family {
                 material_ok(&who, &form.material)?;
             }
             self.check_paint(form, &who, &material_ok)?;
-            let used = form.sweep.iter().flat_map(|s| s.family.iter()).flat_map(profile::ProfileUse::exprs);
+            let used = form.sweep.iter().flat_map(forms::Swept::exprs);
             let mut exprs =
                 form.all_lines().flat_map(sketch::FormLine::exprs).chain([&form.from, &form.to]).chain(&form.visible).chain(used);
             if exprs.any(|e| matches!(e, Expr::Formula(f) if long(f))) {
@@ -3258,6 +3367,7 @@ impl Family {
             }
         }
         cutting::check_cutting(&self.forms)?;
+        self.check_routes()?;
         if let Some(definition) = &self.adaptive {
             for node in &definition.nodes {
                 if node.is_form()
@@ -3292,19 +3402,33 @@ impl Family {
                 }
             }
         }
+        crate::subcategory::check_family(self.category.graphics_category(), &self.subcategories, &self.line_patterns)?;
+        // A symbol's or a form's subcategory: one of its category's built-in ones, or of its own.
+        let not_a_subcategory = |who: String, name: &str| {
+            let parent = self.category.graphics_category();
+            let has: Vec<&str> =
+                crate::graphics::subcategories(parent).map(|s| s.name).chain(self.subcategories.iter().map(|s| s.name.as_str())).collect();
+            let shown: String = name.chars().take(40).collect();
+            format!(
+                "{who}: its subcategory `{shown}` isn't one of its category's ({}); leave it out to draw it in the category",
+                if has.is_empty() { "it has none".to_string() } else { has.join(", ") }
+            )
+        };
         let model_styles = self.model_lines.iter().enumerate().map(|(i, l)| ("model line", i, &l.subcategory));
         let symbol_styles = self.symbols.iter().enumerate().map(|(i, y)| ("symbol", i, &y.subcategory));
         for (part, i, subcategory) in model_styles.chain(symbol_styles) {
             let Some(name) = subcategory else { continue };
             if self.subcategory_key(name).is_none() {
-                let parent = self.category.graphics_category();
-                let has: Vec<&str> = crate::graphics::subcategories(parent).map(|s| s.name).collect();
-                let shown: String = name.chars().take(40).collect();
-                return Err(format!(
-                    "{part} {}: its subcategory `{shown}` isn't one of its category's ({}); leave it out to draw it in the category",
-                    i + 1,
-                    if has.is_empty() { "it has none".to_string() } else { has.join(", ") }
-                ));
+                return Err(not_a_subcategory(format!("{part} {}", i + 1), name));
+            }
+        }
+        for (i, form) in self.forms.iter().enumerate() {
+            let Some(name) = &form.subcategory else { continue };
+            if form.void {
+                return Err(format!("form {}: a void is never drawn, so it has no subcategory; leave it out", i + 1));
+            }
+            if self.subcategory_key(name).is_none() {
+                return Err(not_a_subcategory(format!("form {}", i + 1), name));
             }
         }
         let symbol_exprs = self.symbols.iter().flat_map(|y| {
@@ -3650,11 +3774,19 @@ impl Family {
         Ok(self.marks_tagged(values)?.into_iter().map(|(m, ..)| m).collect())
     }
 
-    /// The subcategory key (`dooropening`) a symbol naming `name` is drawn in: the one of its category's subcategories that
-    /// is called so, in any case; none for a name its category has none of.
+    /// The subcategory key (`dooropening`, `lighting:lens`) a symbol naming `name` is drawn in: the one of its category's
+    /// subcategories that is called so, in any case, else the one of its own ([`Family::subcategories`]); none for a name
+    /// neither has.
     pub fn subcategory_key(&self, name: &str) -> Option<&'static str> {
         let parent = self.category.graphics_category();
-        crate::graphics::subcategories(parent).find(|s| s.name.eq_ignore_ascii_case(name.trim())).map(|s| s.key)
+        if let Some(s) = crate::graphics::subcategories(parent).find(|s| s.name.eq_ignore_ascii_case(name.trim())) {
+            return Some(s.key);
+        }
+        let wanted = name.trim().to_lowercase();
+        self.subcategories
+            .iter()
+            .any(|s| s.name.trim().to_lowercase() == wanted)
+            .then(|| crate::subcategory::intern(&crate::subcategory::key(parent, name)))
     }
 
     /// [`Family::marks`], each with the subcategory key it is drawn in (none, its category).
@@ -4083,6 +4215,17 @@ impl Family {
         {
             return Ok(Vec::new());
         }
+        self.shape(form, values, read)
+    }
+
+    /// [`Family::mesh_form`]'s solids whether its `visible` shows it or not: what a sweep's path follows ([`route`]).
+    fn shape<'a>(
+        &'a self,
+        form: &'a Form,
+        values: &BTreeMap<String, Val>,
+        read: &mut HashMap<&'a str, Result<Node, String>>,
+    ) -> Result<Vec<Piece>, String> {
+        let mut num = |e: &'a Expr| number(e, values, read);
         let material = match values.get(&form.material) {
             Some(Val::Text(m)) => m.clone(),
             _ => form.material.clone(),
@@ -4094,14 +4237,15 @@ impl Family {
             mesh(&form.mesh, material)?
         } else if form.kind() != forms::FormKind::Extrusion && form.kind() != forms::FormKind::Revolve {
             let frame = self.frame(&form.host).map_err(|e| format!("its host: {e}"))?;
-            let given = match form.sweep.as_ref().and_then(|s| s.family.as_ref()) {
-                Some(u) => Some(self.used_profile(u, values)?),
-                None => None,
-            };
-            let (made, plan) = forms::build(form, &frame, &mut num, given)?.unwrap_or_default();
+            let route = if form.routed() { Some(self.route(form, values, read)?) } else { None };
+            let given = |u: Option<&profile::ProfileUse>| u.map(|u| self.used_loops(u, values)).transpose();
+            let sweep = form.sweep.as_ref();
+            let given = [given(sweep.and_then(|s| s.family.as_ref()))?, given(sweep.and_then(|s| s.end_family.as_ref()))?];
+            let mut num = |e: &'a Expr| number(e, values, read);
+            let (made, plan) = forms::build(form, &frame, route.as_ref(), &mut num, given)?.unwrap_or_default();
             let kernel::Mesh { tris, faces, keys, .. } = made;
             let (bottom, top) = heights(&tris);
-            // Seen from above: a sweep on a level plane, the band it covers; else the hull of what it builds.
+            // Seen from above: what a sweep covers along its path; else the hull of what it builds.
             let (outline, holes) =
                 plan.unwrap_or_else(|| (crate::geom::hull(tris.iter().flatten().map(|p| P2(p[0], p[1])).collect()), Vec::new()));
             Piece {
@@ -4120,6 +4264,7 @@ impl Family {
                 paint: Vec::new(),
                 form: crate::ids::Guid::default(),
                 path: Vec::new(),
+                sub: None,
             }
         } else {
             let (regions, edges) = form.loops_tagged(&mut num)?;
@@ -4154,6 +4299,7 @@ impl Family {
                         paint: Vec::new(),
                         form: crate::ids::Guid::default(),
                         path: Vec::new(),
+                        sub: None,
                     }
                 }
                 None => {
@@ -4186,11 +4332,13 @@ impl Family {
                         paint: Vec::new(),
                         form: crate::ids::Guid::default(),
                         path: Vec::new(),
+                        sub: None,
                     }
                 }
             }
         };
-        let mut piece = Piece { vis: form.visibility, form: form.guid, ..piece };
+        let sub = form.subcategory.as_deref().filter(|_| !form.void).and_then(|n| self.subcategory_key(n));
+        let mut piece = Piece { vis: form.visibility, form: form.guid, sub, ..piece };
         // It names only the faces it has: a full turn's ends, say, out.
         faces::prune(&mut piece.faces, &mut piece.keys);
         Ok(vec![piece])
@@ -4237,7 +4385,8 @@ impl Family {
             }
             bodies = vec![(all, material)];
         }
-        bodies.into_iter().map(|(tris, m)| Ok(Piece { vis: form.visibility, form: form.guid, ..mesh(&tris, m)? })).collect()
+        let sub = form.subcategory.as_deref().filter(|_| !form.void).and_then(|n| self.subcategory_key(n));
+        bodies.into_iter().map(|(tris, m)| Ok(Piece { vis: form.visibility, form: form.guid, sub, ..mesh(&tris, m)? })).collect()
     }
 
     /// Where each of its forms lies, sized by `values`, before any void cuts it: its place in
@@ -4477,6 +4626,8 @@ fn said_text_in(
                 out.push_str(plain.trim_end_matches('0').trim_end_matches('.'));
             }
             Some(Val::Text(t)) => out.push_str(t),
+            Some(Val::Currency(n)) => out.push_str(&n.to_string()),
+            Some(Val::Empty) => {}
             Some(v @ Val::Choice { .. }) => out.push_str(&said_choice(v)),
             None if placeholder => out.push_str(&format!("{{{name}}}")),
             None => return Err(format!("its text reads `{{{name}}}`, which isn't one of the family's parameters")),
@@ -4523,7 +4674,8 @@ fn number<'a>(e: &'a Expr, values: &BTreeMap<String, Val>, read: &mut HashMap<&'
         Expr::Formula(f) => match read.entry(f.as_str()).or_insert_with(|| parse(f)) {
             Ok(node) => worked(f, node, &mut |n: &str| match values.get(n) {
                 Some(Val::Number(x)) => Ok(*x),
-                Some(Val::Text(_)) => Err(format!("`{n}` is words (a material, text, a URL), not a number")),
+                Some(Val::Currency(n)) => Ok(n.number()),
+                Some(Val::Empty | Val::Text(_)) => Err(format!("`{n}` is words (a material, text, a URL), not a number")),
                 Some(Val::Choice { .. }) => Err(format!("`{n}` is a family type, not a number")),
                 None => Err(format!("`{n}` isn't one of its parameters")),
             })?,
@@ -4766,6 +4918,7 @@ fn mesh(tris: &[[P3; 3]], material: String) -> Result<Piece, String> {
         paint: Vec::new(),
         form: crate::ids::Guid::default(),
         path: Vec::new(),
+        sub: None,
     })
 }
 
@@ -5671,5 +5824,22 @@ mod tests {
             .check(&|_| true)
             .unwrap_err();
         assert!(e.contains("balanced"), "{e}");
+    }
+
+    #[test]
+    fn bound_choice_trial_keys_keep_exact_currency_and_empty_images_distinct() {
+        use std::collections::HashSet;
+
+        let lower = Currency::parse("922337203685477.5806").unwrap();
+        let upper = Currency::parse("922337203685477.5807").unwrap();
+        assert_ne!(lower, upper);
+        assert_eq!(lower.number().to_bits(), upper.number().to_bits());
+        let prices = HashSet::from([lower, upper].map(|price| ChoiceTrialInput::from(Val::Currency(price))));
+        assert_eq!(prices.len(), 2, "exact prices need separate trial keys even when their numeric projections coincide");
+
+        let empty_image = ChoiceTrialInput::from(Val::Empty);
+        let zero = ChoiceTrialInput::from(Val::Number(0.0));
+        let empty_text = ChoiceTrialInput::from(Val::Text(String::new()));
+        assert_eq!(HashSet::from([empty_image, zero, empty_text]).len(), 3);
     }
 }
