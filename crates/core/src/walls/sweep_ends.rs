@@ -108,8 +108,8 @@ fn sweep_ends(m: &Model, id: Id, w: &Wall, i_sweep: usize, s: &WallSweep) -> Vec
     let Some(run) = sweeps::run(m, id, w, s, None) else { return Vec::new() };
     let length = run.length();
     let z = m.base_z(w) + s.height;
-    let before = sweeps::meeting(m, id, s, z, run.at(0.0), true, None);
-    let after = sweeps::meeting(m, id, s, z, run.at(length), false, None);
+    let before = sweeps::meeting(m, id, s, z, run.at(0.0), true, None, None);
+    let after = sweeps::meeting(m, id, s, z, run.at(length), false, None, None);
     // The run's start is the wall's end on the exterior face, its start on the interior.
     let (kind_a, kind_b) = match s.face {
         SweepFace::Exterior => (EndKind::End, EndKind::Start),
@@ -145,7 +145,7 @@ fn sweep_ends(m: &Model, id: Id, w: &Wall, i_sweep: usize, s: &WallSweep) -> Vec
     };
     let (first, last) = (offset(kind_a).max(0.0), length - offset(kind_b).max(0.0));
     let mut out = Vec::new();
-    for (t0, t1) in sweeps::pieces(m, id, w, run, (z + bottom, z + top), None) {
+    for (t0, t1) in sweeps::pieces(m, id, w, run, (z + bottom, z + top), None, None) {
         let (t0, t1) = (t0.max(first), t1.min(last));
         if t1 - t0 <= TOL {
             continue;

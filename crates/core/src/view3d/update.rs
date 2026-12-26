@@ -58,10 +58,15 @@ impl Scene {
         let own = view.and_then(|id| crate::graphics::graphics_of(after, id)).cloned().unwrap_or_default();
         let omitted = crate::graphics::omitted_by_phase(after, &own);
         let shafts_not_cutting = crate::graphics::shafts_not_cutting(after, &own);
-        // A phase change also re-reads every floor's composition, which no element edit names: the whole scene.
+        // A phase change also re-reads every floor's and wall's composition, which no element edit names: the whole scene.
         let own_before = view.and_then(|id| crate::graphics::graphics_of(before, id)).cloned().unwrap_or_default();
         let phase_changed = crate::graphics::phase_of(before, &own_before) != crate::graphics::phase_of(after, &own)
-            && [before, after].iter().any(|m| m.elements.values().any(|e| matches!(e, Element::Floor(f) if !f.compositions.is_empty())));
+            && [before, after].iter().any(|m| {
+                m.elements.values().any(|e| {
+                    matches!(e, Element::Floor(f) if !f.compositions.is_empty())
+                        || matches!(e, Element::Wall(w) if !w.compositions.is_empty())
+                })
+            });
         if self.geometry_view != view || omitted != self.omitted_by_phase || shafts_not_cutting != self.shafts_not_cutting || phase_changed
         {
             return Scene::new_for_view_cancellable(after, view, cancelled);

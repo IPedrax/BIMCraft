@@ -3466,10 +3466,23 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         }
         w.add(format!("IFCMATERIALLAYERSET(({}),{},$)", refs(&ids), s(name)))
     };
-    let mut sets: BTreeMap<&str, u64> = BTreeMap::new();
-    let used: BTreeSet<&str> = placed.keys().filter_map(|id| m.wall(*id)).map(|wl| wl.type_name.as_str()).collect();
-    for (name, t) in m.types.wall.iter().filter(|(name, t)| !t.layers.is_empty() && used.contains(name.as_str())) {
-        sets.insert(name, layer_set(&mut w, name, &t.layers));
+    // A wall's set is its composition in force in the last phase (its type's, where it
+    // has no snapshot): walls of one type whose finishes differ by phase group by the
+    // composition they end with, as compound floors group below.
+    type WallUses<'a> = BTreeMap<(&'a str, String, String), (Vec<Layer>, Vec<u64>)>;
+    let mut wall_uses: WallUses<'_> = BTreeMap::new();
+    for (id, (ent, _)) in &placed {
+        let Some(wl) = m.wall(*id) else { continue };
+        let layers = m.wall_layers_at(wl, None);
+        if layers.is_empty() {
+            continue;
+        }
+        let key = serde_json::to_string(layers).unwrap_or_default();
+        wall_uses
+            .entry((wl.type_name.as_str(), real(walls::faces(m, wl).0), key))
+            .or_insert_with(|| (layers.to_vec(), Vec::new()))
+            .1
+            .push(*ent);
     }
     // A compound floor's set, from its top down, for each composition in force in the last phase (its type's, where it
     // has none) and how high its top is over its level; a roof's or a ceiling's set as it is.
@@ -3505,14 +3518,16 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         let relating = if cat == "floor" { w.add(format!("IFCMATERIALLAYERSETUSAGE(#{set},.AXIS3.,.NEGATIVE.,{offset},$)")) } else { set };
         w.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,({}),#{relating})", w.guid(SLAB_MATERIALS, k as u64), refs(&ents)));
     }
-    let mut uses: BTreeMap<(&str, String), Vec<u64>> = BTreeMap::new();
-    for (id, (ent, _)) in &placed {
-        if let Some(wl) = m.wall(*id).filter(|wl| sets.contains_key(wl.type_name.as_str())) {
-            uses.entry((wl.type_name.as_str(), real(walls::faces(m, wl).0))).or_default().push(*ent);
-        }
-    }
-    for (k, ((name, offset), ents)) in uses.into_iter().enumerate() {
-        let Some(set) = sets.get(name) else { continue };
+    let mut wall_sets: BTreeMap<(&str, String), u64> = BTreeMap::new();
+    for (k, ((name, offset, key), (layers, ents))) in wall_uses.into_iter().enumerate() {
+        let set = match wall_sets.get(&(name, key.clone())) {
+            Some(set) => *set,
+            None => {
+                let set = layer_set(&mut w, name, &layers);
+                wall_sets.insert((name, key), set);
+                set
+            }
+        };
         let usage = w.add(format!("IFCMATERIALLAYERSETUSAGE(#{set},.AXIS2.,.NEGATIVE.,{offset},$)"));
         w.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,({}),#{usage})", w.guid(MATERIALS, k as u64), refs(&ents)));
     }

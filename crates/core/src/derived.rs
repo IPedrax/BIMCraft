@@ -811,7 +811,7 @@ type KeptBox = (
 type KeptShafts = (u64, u64, Arc<Vec<ShaftReach>>);
 type KeptFlows = (u64, u64, HashMap<u64, Arc<crate::site::flow::Net>>);
 type KeptIndex = (u64, u64, crate::shared::Identity<crate::model::Types>, Arc<crate::walls::Index>);
-type KeptPlans = (u64, u64, HashMap<(Guid, crate::model::RoomArea, crate::model::WallArea), Arc<crate::rooms::Plan>>);
+type KeptPlans = (u64, u64, HashMap<(Guid, crate::model::RoomArea, crate::model::WallArea, Option<String>), Arc<crate::rooms::Plan>>);
 type KeptTables = (u64, u64, HashMap<crate::schedule::TableKey, Arc<crate::schedule::Table>>);
 /// A dimension's direction and its references' places along it, from its line's point.
 pub(crate) type Anchors = Arc<(crate::geom::P2, Vec<f64>)>;
@@ -940,7 +940,7 @@ impl Derived {
     pub(crate) fn room_plan(
         &self,
         elements: &Elements,
-        key: (Guid, crate::model::RoomArea, crate::model::WallArea),
+        key: (Guid, crate::model::RoomArea, crate::model::WallArea, Option<String>),
         make: impl FnOnce() -> crate::rooms::Plan,
     ) -> Arc<crate::rooms::Plan> {
         let (token, version) = elements.state();

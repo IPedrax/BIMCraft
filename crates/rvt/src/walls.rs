@@ -400,6 +400,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                 framing_edits: Vec::new(),
                 imported: None,
                 sweeps: Vec::new(),
+                compositions: Vec::new(),
             };
             let note = if tid == 0 {
                 "no_type".to_string()

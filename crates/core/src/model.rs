@@ -75,7 +75,10 @@ pub const CEILING_CUT: f64 = 2300.0;
 pub const CEILING_HEIGHT: f64 = 2600.0;
 /// The steepest slope a floor or a roof may have, degrees.
 pub const MAX_SLOPE: f64 = 75.0;
-/// The version of the project file this build writes, and the newest it reads. 23: shafts carry phase parameters, a legacy
+/// The version of the project file this build writes, and the newest it reads. 24: a wall may carry phase-versioned
+/// composition snapshots (`compositions`: layers and an anchor per phase, finishes only — the structure stays the
+/// type's); a file of 23 has none and needs no migration, and a build that reads up to 23 refuses a wall holding one
+/// (walls deny unknown fields) rather than dropping it. 23: shafts carry phase parameters, a legacy
 /// floor-patch compatibility field (`shaft_exclusions`), and a floor may carry phase-versioned composition snapshots
 /// (`compositions`: layers, top offset and framing per phase); a file of 22 has none of these and needs no migration. 22: a
 /// viewport may be turned on its sheet (`angle`, degrees counter-clockwise about its `at`); a build that reads up to 20 would leave `angle` out as a
@@ -348,7 +351,7 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// uncut and without its plants, and lose them on save; a file of 21 holds none of them and needs no step.
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
-pub const FORMAT: u32 = 23;
+pub const FORMAT: u32 = 24;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -771,6 +774,10 @@ pub struct Wall {
     /// Its sweeps (Revit's Wall Sweep): profile families' cross-sections carried along its faces ([`crate::walls::sweeps`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sweeps: Vec<crate::walls::sweeps::WallSweep>,
+    /// Complete, phase-versioned compound build-ups ([`WallComposition`]). Empty on a wall that
+    /// has never had one, which uses its WallType in every phase exactly as before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub compositions: Vec<WallComposition>,
 }
 
 /// An element's shape as another program drew it: its triangles in the model's axes, mm, by the material each is in, and the key
@@ -983,10 +990,10 @@ pub struct Layer {
     /// type at most. None marked, the thickest.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub framed: bool,
-    /// Marked to be demolished in the phase of the floor composition snapshot holding it: the
+    /// Marked to be demolished in the phase of the composition snapshot holding it (a floor's or a wall's): the
     /// layer stays in that phase's build-up, at its real thickness and level, drawn with the
     /// demolished override as a demolished element is, and the next phase's composition simply
-    /// no longer carries it. Only meaningful in a floor's instance composition; a type's layers
+    /// no longer carries it. Only meaningful in an instance composition; a type's layers
     /// are never demolished. Absent in files written before it, which read as not demolished.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub demolished: bool,
@@ -1165,6 +1172,166 @@ impl Pattern {
         Pattern::Concrete,
         Pattern::Insulation,
     ];
+}
+
+/// What a wall composition snapshot holds still while its finishes change: the line the
+/// snapshot's build-up is placed from, so a wall grows or shrinks to either side as the
+/// project decides, the way a floor snapshot's `top_offset` places its top. The faces and
+/// the core are held where the wall's type and location line put them — a wall drawn on its
+/// centreline gaining an interior finish does not push its exterior face out by half the
+/// finish, as growing about the centreline would.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum WallAnchor {
+    /// The wall's own location line, as without a snapshot: the build-up sits about it the
+    /// way the type's does, so a thicker composition grows as the location line dictates.
+    #[default]
+    LocationLine,
+    /// The exterior finish face stays where the type and location line put it; the wall
+    /// grows or shrinks toward its interior.
+    ExteriorFace,
+    /// The interior finish face stays; the wall grows or shrinks toward its exterior.
+    InteriorFace,
+    /// The structural core stays (its centre, and with the structure kept, both its faces);
+    /// finishes grow or shrink outward from it on either side.
+    Core,
+}
+
+impl WallAnchor {
+    pub const ALL: [WallAnchor; 4] = [WallAnchor::LocationLine, WallAnchor::ExteriorFace, WallAnchor::InteriorFace, WallAnchor::Core];
+
+    /// Its name in commands and files.
+    pub fn name(self) -> &'static str {
+        match self {
+            WallAnchor::LocationLine => "location-line",
+            WallAnchor::ExteriorFace => "exterior-face",
+            WallAnchor::InteriorFace => "interior-face",
+            WallAnchor::Core => "core",
+        }
+    }
+
+    /// As a menu names it.
+    pub fn label(self) -> &'static str {
+        match self {
+            WallAnchor::LocationLine => ui_msg!("Wall location line"),
+            WallAnchor::ExteriorFace => ui_msg!("Exterior face fixed"),
+            WallAnchor::InteriorFace => ui_msg!("Interior face fixed"),
+            WallAnchor::Core => ui_msg!("Core fixed"),
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<WallAnchor> {
+        let n = name.trim().to_ascii_lowercase().replace('_', "-");
+        WallAnchor::ALL.into_iter().find(|a| a.name() == n)
+    }
+
+    fn is_location_line(&self) -> bool {
+        *self == WallAnchor::LocationLine
+    }
+}
+
+/// A complete, immutable-in-history snapshot of a wall's compound build-up at a project
+/// phase, as [`FloorComposition`] is a floor's. Only the finishes may differ from the
+/// type's: the structure layers are the type's own, kept — changing the structure is
+/// demolishing the wall whole and building another, which phases already say of the
+/// element itself, not of a snapshot.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WallComposition {
+    /// The exact project phase name at which this composition becomes effective.
+    pub phase: String,
+    /// Layers from the exterior side in, copied from the applied type and then edited for
+    /// this phase. A layer marked `demolished` stays in this phase's build-up at its real
+    /// thickness, drawn with the demolished override, and the next phase's composition
+    /// simply no longer carries it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layers: Vec<Layer>,
+    /// What stays still while the finishes change ([`WallAnchor`]); the location line
+    /// unless the project says a face or the core is the fixed one.
+    #[serde(default, skip_serializing_if = "WallAnchor::is_location_line")]
+    pub anchor: WallAnchor,
+}
+
+/// The structure layers of a build-up: what a wall snapshot must keep of its type's.
+fn structure_of(layers: &[Layer]) -> Vec<(&str, f64)> {
+    layers.iter().filter(|l| l.function == Function::Structure).map(|l| (l.material.as_str(), l.thickness)).collect()
+}
+
+impl Wall {
+    /// The snapshot in force in `phase`: the latest one made at or before it, none before the first.
+    pub fn snapshot_at<'a>(&'a self, phases: &[String], phase: &str) -> Option<&'a WallComposition> {
+        let at = phases.iter().position(|p| p == phase)?;
+        self.compositions
+            .iter()
+            .filter_map(|c| phases.iter().position(|p| p == &c.phase).map(|i| (i, c)))
+            .filter(|(i, _)| *i <= at)
+            .max_by_key(|(i, _)| *i)
+            .map(|(_, c)| c)
+    }
+
+    /// The build-up effective in `phase`, or the type's when no snapshot applies there.
+    pub fn composition_at<'a>(&'a self, phases: &[String], phase: &str, wall_type: &'a WallType) -> &'a [Layer] {
+        match self.snapshot_at(phases, phase) {
+            Some(c) => &c.layers,
+            None => &wall_type.layers,
+        }
+    }
+
+    /// The build-up an editor starts from in `phase`: the snapshot effective there, else the
+    /// type's layers, else — a type that holds only its thickness — one structure layer as
+    /// thick as the type, of no material, as Edit Type shows it.
+    pub fn seeded_layers(&self, phases: &[String], phase: &str, wall_type: &WallType) -> Vec<Layer> {
+        let layers = self.composition_at(phases, phase, wall_type);
+        if layers.is_empty() && self.snapshot_at(phases, phase).is_none() {
+            vec![Layer { function: Function::Structure, material: String::new(), thickness: wall_type.thickness, ..Default::default() }]
+        } else {
+            layers.to_vec()
+        }
+    }
+
+    /// Why `composition` may not be this wall's snapshot against `wall_type`, if it may not:
+    /// a curtain wall has no layers to version, and the structure is the type's, kept —
+    /// a snapshot that changes, drops, adds or demolishes a structure layer is refused,
+    /// because altering the structure demolishes the wall whole.
+    pub fn composition_refusal(&self, wall_type: &WallType, composition: &WallComposition) -> Option<String> {
+        if wall_type.curtain.is_some() {
+            return Some("a curtain wall has no layer composition to version by phase".into());
+        }
+        let kept = if wall_type.layers.is_empty() { vec![("", wall_type.thickness)] } else { structure_of(&wall_type.layers) };
+        let held = structure_of(&composition.layers);
+        let same = kept.len() == held.len() && kept.iter().zip(&held).all(|(a, b)| a.0 == b.0 && (a.1 - b.1).abs() <= TOL);
+        if !same {
+            return Some(
+                "a wall composition snapshot keeps the type's structure layers; changing the structure demolishes the wall whole".into(),
+            );
+        }
+        if composition.layers.iter().any(|l| l.function == Function::Structure && l.demolished) {
+            return Some(
+                "a structure layer cannot be demolished in a snapshot; demolishing the structure demolishes the wall whole".into(),
+            );
+        }
+        None
+    }
+
+    /// Adds or replaces the complete snapshot for one phase, preserving every other phase.
+    /// Refuses an unknown phase, a curtain wall and a snapshot that changes the structure
+    /// ([`Wall::composition_refusal`]).
+    pub fn set_composition(&mut self, phases: &[String], wall_type: &WallType, composition: WallComposition) -> Result<(), String> {
+        let at = phases
+            .iter()
+            .position(|p| p == &composition.phase)
+            .ok_or_else(|| format!("unknown wall composition phase `{}`", composition.phase))?;
+        if let Some(why) = self.composition_refusal(wall_type, &composition) {
+            return Err(why);
+        }
+        if let Some(existing) = self.compositions.iter_mut().find(|c| c.phase == composition.phase) {
+            *existing = composition;
+        } else {
+            self.compositions.push(composition);
+        }
+        self.compositions.sort_by_key(|c| phases.iter().position(|p| p == &c.phase).unwrap_or(at));
+        Ok(())
+    }
 }
 
 /// A complete, immutable-in-history snapshot of a floor's compound build-up at a project phase.
@@ -9298,8 +9465,20 @@ impl Model {
         found
     }
 
+    /// A wall's thickness in the project's last phase: the model-wide state quantities,
+    /// takeoff and IFC report, as a floor's depth is. A view asks
+    /// [`Model::wall_thickness_at`] for its own phase.
     pub fn thickness(&self, w: &Wall) -> f64 {
-        self.types.wall.get(&w.type_name).map_or(0.0, |t| t.thickness)
+        self.wall_thickness_at(w, None)
+    }
+
+    /// A wall's thickness in `phase` (none: last phase): its snapshot's layers there,
+    /// else its type's thickness, exactly as before snapshots.
+    pub fn wall_thickness_at(&self, w: &Wall, phase: Option<&str>) -> f64 {
+        match self.wall_snapshot_at(w, phase) {
+            Some(c) => c.layers.iter().map(|l| l.thickness.max(0.0)).sum(),
+            None => self.types.wall.get(&w.type_name).map_or(0.0, |t| t.thickness),
+        }
     }
 
     /// Its base by its level and offset, whatever it's attached to: where its doors' and windows'
@@ -9744,6 +9923,13 @@ impl Model {
     /// The size of a door or window and its default sill: its type's, or its family's `Width`, `Height` and
     /// `Sill Height` for the type it is, in its wall, with the values it holds of its own; or why it has none.
     pub fn opening_dims(&self, e: &Element) -> Result<OpeningType, String> {
+        self.opening_dims_in_phase(e, None)
+    }
+
+    /// [`Model::opening_dims`] in `phase` (none: the last phase): a family door or window
+    /// is sized in the wall as that phase has it, following its new thickness as a real
+    /// renovation's door follows the finish laid round it.
+    pub fn opening_dims_in_phase(&self, e: &Element, phase: Option<&str>) -> Result<OpeningType, String> {
         let (Element::Door(o) | Element::Window(o)) = e else { return Err(format!("{} isn't a door or a window", e.category())) };
         let is_door = matches!(e, Element::Door(_));
         // A panel opening takes the clear box of its curtain wall cell (ТЗ-082), whatever its type's size.
@@ -9770,7 +9956,7 @@ impl Model {
         if Some(f.category) != e.hosted_category() {
             return Err(format!("family `{name}` isn't a {} family", e.category()));
         }
-        let wall = self.wall(o.host).map_or(crate::family::DEFAULT_WALL, |w| self.thickness(w));
+        let wall = self.wall(o.host).map_or(crate::family::DEFAULT_WALL, |w| self.wall_thickness_at(w, phase));
         let values = f.values_in(&o.type_name, &o.params, wall)?;
         let number = |key: &str| match values.get(key) {
             Some(crate::family::Val::Number(x)) => Some(*x),
@@ -9823,6 +10009,11 @@ impl Model {
         self.opening_dims(e).ok()
     }
 
+    /// [`Model::opening_type`] in `phase` (none: the last phase).
+    pub fn opening_type_in_phase(&self, e: &Element, phase: Option<&str>) -> Option<OpeningType> {
+        self.opening_dims_in_phase(e, phase).ok()
+    }
+
     /// The hole a door or a window cuts in its wall, when the cut plane at height `cut` passes through it: what a plan or
     /// a section shows of the opening at that height, and nothing for a window whose sill is over the plane or a door
     /// whose head is under it. None too when its wall or its type is gone.
@@ -9837,7 +10028,12 @@ impl Model {
     /// the family stands by its origin there ([`Model::opening_placement`]); while the datums define the origin, that is the
     /// middle of the opening.
     pub fn opening_frame(&self, o: &Opening) -> Option<(P2, P2, f64)> {
-        let placed = self.opening_placement(o)?;
+        self.opening_frame_in_phase(o, None)
+    }
+
+    /// [`Model::opening_frame`] in `phase` (none: the last phase).
+    pub fn opening_frame_in_phase(&self, o: &Opening, phase: Option<&str>) -> Option<(P2, P2, f64)> {
+        let placed = self.opening_placement_in_phase(o, phase)?;
         let u = placed.axes[0];
         Some((P2(placed.origin[0], placed.origin[1]), P2(u[0], u[1]), placed.origin[2]))
     }
@@ -9849,12 +10045,18 @@ impl Model {
     /// has leant to at its sill, its z leaning with the wall ([`Model::opening_lean`]), so it stays in the wall all the way up;
     /// a vertical one stands upright where the wall has leant to halfway up it.
     pub fn opening_placement(&self, o: &Opening) -> Option<crate::hosting::Placement> {
-        self.opening_placement_as(o, o.slanted)
+        self.opening_placement_as(o, o.slanted, None)
+    }
+
+    /// [`Model::opening_placement`] in `phase` (none: the last phase): the opening stands
+    /// in the middle of its wall as that phase has it.
+    pub fn opening_placement_in_phase(&self, o: &Opening, phase: Option<&str>) -> Option<crate::hosting::Placement> {
+        self.opening_placement_as(o, o.slanted, phase)
     }
 
     /// [`Model::opening_placement`] for `o` slanted or not: slanted, what its voids stand in, leaning with the wall so they cut
     /// it the same whichever way the opening stands.
-    fn opening_placement_as(&self, o: &Opening, slanted: bool) -> Option<crate::hosting::Placement> {
+    fn opening_placement_as(&self, o: &Opening, slanted: bool, phase: Option<&str>) -> Option<crate::hosting::Placement> {
         let w = self.wall(o.host)?;
         // A curtain panel opening stands on the grid plane, filling its cell (ТЗ-082).
         if let Some([u0, u1, v0, _]) = self.opening_cell_box(o) {
@@ -9874,7 +10076,7 @@ impl Model {
         let sill = self.own_base(w) + o.sill;
         let across = if slanted || w.slant == 0.0 { sill } else { sill + self.opening_rise(o) / 2.0 };
         let axis = walls::Axis::of(w);
-        let (at, u) = (axis.at(o.offset, walls::centre(self, w) + walls::lean(self, w, across)), axis.tangent(o.offset));
+        let (at, u) = (axis.at(o.offset, walls::centre_in_phase(self, w, phase) + walls::lean(self, w, across)), axis.tangent(o.offset));
         let n = u.perp();
         let lean = if slanted { self.host_lean(o) } else { 0.0 };
         let insertion = [at.0, at.1, sill];
@@ -9943,25 +10145,36 @@ impl Model {
     /// Project-owned industrial doors use the same pieces for their generated equipment; none for an ordinary project type
     /// or a family that doesn't build.
     pub fn opening_local(&self, e: &Element) -> Option<(Vec<Piece>, Vec<crate::family::Tagged>)> {
-        self.opening_local_at(e, None)
+        self.opening_local_at(e, None, None)
+    }
+
+    /// [`Model::opening_local`] in `phase` (none: the last phase): the family is built
+    /// for the wall's thickness there.
+    pub fn opening_local_in_phase(&self, e: &Element, phase: Option<&str>) -> Option<(Vec<Piece>, Vec<crate::family::Tagged>)> {
+        self.opening_local_at(e, None, phase)
     }
 
     /// [`Model::opening_local`], its marks those a plan at `detail` draws if it says.
-    fn opening_local_at(&self, e: &Element, detail: Option<crate::graphics::Detail>) -> Option<(Vec<Piece>, Vec<crate::family::Tagged>)> {
+    fn opening_local_at(
+        &self,
+        e: &Element,
+        detail: Option<crate::graphics::Detail>,
+        phase: Option<&str>,
+    ) -> Option<(Vec<Piece>, Vec<crate::family::Tagged>)> {
         let (Element::Door(o) | Element::Window(o)) = e else { return None };
         let (pieces, marks) = if let Some(name) = &o.family {
             let f = self.families.get(name)?;
             let wall = self.wall(o.host)?;
-            let values = f.values_seeded(&o.type_name, &o.params, self.thickness(wall), &self.opening_seeds(o)).ok()?;
+            let values = f.values_seeded(&o.type_name, &o.params, self.wall_thickness_at(wall, phase), &self.opening_seeds(o)).ok()?;
             let marks = match detail {
                 Some(d) => f.marks_in(&values, d),
                 None => f.marks_tagged(&values),
             };
             (f.pieces(&values).ok()?, marks.ok()?)
         } else {
-            let t = self.opening_type(e)?;
+            let t = self.opening_type_in_phase(e, phase)?;
             let operation = t.operation.filter(|op| matches!(e, Element::Door(_)) && op.industrial())?;
-            let face = self.thickness(self.wall(o.host)?) / 2.0;
+            let face = self.wall_thickness_at(self.wall(o.host)?, phase) / 2.0;
             (crate::doors::pieces(operation, t.width, t.height, face, self.language.word("Metal")).ok()?, Vec::new())
         };
         let (fx, fy) = (if o.flip_hand { -1.0 } else { 1.0 }, if o.flip_facing { -1.0 } else { 1.0 });
@@ -9992,6 +10205,11 @@ impl Model {
     /// axes turned out with the opening's flips as [`Model::opening_local`]'s solids are; none for one that isn't of a family,
     /// has none, or doesn't build, whose wall the rectangle of its width and height cuts.
     pub fn opening_voids_local(&self, e: &Element) -> Vec<Vec<[crate::view3d::P3; 3]>> {
+        self.opening_voids_local_in_phase(e, None)
+    }
+
+    /// [`Model::opening_voids_local`] in `phase` (none: the last phase).
+    pub fn opening_voids_local_in_phase(&self, e: &Element, phase: Option<&str>) -> Vec<Vec<[crate::view3d::P3; 3]>> {
         let (Element::Door(o) | Element::Window(o)) = e else { return Vec::new() };
         // A panel opening fills a cell; there is no wall there to cut.
         if o.cell.is_some() {
@@ -10002,7 +10220,9 @@ impl Model {
             return Vec::new();
         }
         let Some(w) = self.wall(o.host) else { return Vec::new() };
-        let Ok(voids) = f.values_seeded(&o.type_name, &o.params, self.thickness(w), &self.opening_seeds(o)).and_then(|v| f.host_voids(&v))
+        let Ok(voids) = f
+            .values_seeded(&o.type_name, &o.params, self.wall_thickness_at(w, phase), &self.opening_seeds(o))
+            .and_then(|v| f.host_voids(&v))
         else {
             return Vec::new();
         };
@@ -10019,33 +10239,52 @@ impl Model {
 
     /// [`Model::opening_voids_local`] where the opening stands, in the model's own axes.
     pub fn opening_voids(&self, e: &Element) -> Vec<Vec<[crate::view3d::P3; 3]>> {
+        self.opening_voids_in_phase(e, None)
+    }
+
+    /// [`Model::opening_voids`] in `phase` (none: the last phase).
+    pub fn opening_voids_in_phase(&self, e: &Element, phase: Option<&str>) -> Vec<Vec<[crate::view3d::P3; 3]>> {
         let (Element::Door(o) | Element::Window(o)) = e else { return Vec::new() };
-        let Some(placed) = self.opening_placement_as(o, true) else { return Vec::new() };
-        self.opening_voids_local(e).into_iter().map(|v| v.iter().map(|t| t.map(|p| placed.place(p))).collect()).collect()
+        let Some(placed) = self.opening_placement_as(o, true, phase) else { return Vec::new() };
+        self.opening_voids_local_in_phase(e, phase).into_iter().map(|v| v.iter().map(|t| t.map(|p| placed.place(p))).collect()).collect()
     }
 
     /// A door's or window's family's solids where it stands, in the model's own axes: each form's triangles, its
     /// outline seen from above, and what it reaches from and to, over the level.
     pub fn opening_pieces(&self, e: &Element) -> Vec<Piece> {
+        self.opening_pieces_in_phase(e, None)
+    }
+
+    /// [`Model::opening_pieces`] in `phase` (none: the last phase).
+    pub fn opening_pieces_in_phase(&self, e: &Element, phase: Option<&str>) -> Vec<Piece> {
         let (Element::Door(o) | Element::Window(o)) = e else { return Vec::new() };
-        let (Some((pieces, _)), Some(placed)) = (self.opening_local(e), self.opening_placement(o)) else { return Vec::new() };
+        let (Some((pieces, _)), Some(placed)) = (self.opening_local_in_phase(e, phase), self.opening_placement_in_phase(o, phase)) else {
+            return Vec::new();
+        };
         pieces.iter().map(|pc| placed.piece(pc)).collect()
     }
 
     /// The marks a door's or window's family draws in plan, where it stands, each with the subcategory it is drawn in
     /// (`dooropening`; none, its category).
     pub fn opening_marks(&self, e: &Element) -> Vec<crate::family::Tagged> {
-        self.opening_marks_at(e, None)
+        self.opening_marks_at(e, None, None)
     }
 
     /// [`Model::opening_marks`] that a plan at detail level `detail` draws ([`crate::family::Family::marks_in`]).
     pub fn opening_marks_in(&self, e: &Element, detail: crate::graphics::Detail) -> Vec<crate::family::Tagged> {
-        self.opening_marks_at(e, Some(detail))
+        self.opening_marks_at(e, Some(detail), None)
     }
 
-    fn opening_marks_at(&self, e: &Element, detail: Option<crate::graphics::Detail>) -> Vec<crate::family::Tagged> {
+    /// [`Model::opening_marks_in`] in `phase` (none: the last phase).
+    pub fn opening_marks_in_phase(&self, e: &Element, detail: crate::graphics::Detail, phase: Option<&str>) -> Vec<crate::family::Tagged> {
+        self.opening_marks_at(e, Some(detail), phase)
+    }
+
+    fn opening_marks_at(&self, e: &Element, detail: Option<crate::graphics::Detail>, phase: Option<&str>) -> Vec<crate::family::Tagged> {
         let (Element::Door(o) | Element::Window(o)) = e else { return Vec::new() };
-        let (Some((_, marks)), Some(placed)) = (self.opening_local_at(e, detail), self.opening_placement(o)) else { return Vec::new() };
+        let (Some((_, marks)), Some(placed)) = (self.opening_local_at(e, detail, phase), self.opening_placement_in_phase(o, phase)) else {
+            return Vec::new();
+        };
         let place = |q: P2| {
             let p = placed.place([q.0, q.1, 0.0]);
             P2(p[0], p[1])
@@ -10056,7 +10295,17 @@ impl Model {
     /// The model lines (FE-15) a door's or window's family draws in a plan at `detail`, in the model where it stands (flipped
     /// and placed as its marks are; a plan draws those its range reaches), each with the subcategory key it is drawn in.
     pub fn opening_model_lines(&self, e: &Element, detail: crate::graphics::Detail) -> Vec<crate::family::TaggedModelLine> {
-        self.opening_model_line_parts(e)
+        self.opening_model_lines_in_phase(e, detail, None)
+    }
+
+    /// [`Model::opening_model_lines`] in `phase` (none: the last phase).
+    pub fn opening_model_lines_in_phase(
+        &self,
+        e: &Element,
+        detail: crate::graphics::Detail,
+        phase: Option<&str>,
+    ) -> Vec<crate::family::TaggedModelLine> {
+        self.opening_model_line_parts_in_phase(e, phase)
             .into_iter()
             .filter(|(_, vis, _)| vis.is_none_or(|v| v.at(detail) && v.plan && !v.only_when_cut))
             .map(|(ends, _, sub)| (ends, sub))
@@ -10065,13 +10314,19 @@ impl Model {
 
     /// A wall-hosted family's resolved lines in world coordinates, including its slant, flips and insertion origin.
     pub(crate) fn opening_model_line_parts(&self, e: &Element) -> Vec<crate::family::ModelLinePart> {
+        self.opening_model_line_parts_in_phase(e, None)
+    }
+
+    /// [`Model::opening_model_line_parts`] in `phase` (none: the last phase): the family
+    /// is sized and placed in the wall as that phase has it.
+    pub(crate) fn opening_model_line_parts_in_phase(&self, e: &Element, phase: Option<&str>) -> Vec<crate::family::ModelLinePart> {
         let (Element::Door(o) | Element::Window(o)) = e else { return Vec::new() };
         let Some(f) = o.family.as_ref().and_then(|n| self.families.get(n)) else { return Vec::new() };
         if f.model_lines.is_empty() {
             return Vec::new();
         }
-        let Some(thickness) = self.wall(o.host).map(|w| self.thickness(w)) else { return Vec::new() };
-        let Some(placed) = self.opening_placement(o) else { return Vec::new() };
+        let Some(thickness) = self.wall(o.host).map(|w| self.wall_thickness_at(w, phase)) else { return Vec::new() };
+        let Some(placed) = self.opening_placement_in_phase(o, phase) else { return Vec::new() };
         // Kept as a component's are, by what its family's values are made of: its type, its own values and its wall's thickness.
         let key = (
             o.family.clone().unwrap_or_default(),
@@ -11079,6 +11334,37 @@ impl Model {
     pub fn floor_layers_at<'a>(&'a self, f: &'a Floor, phase: Option<&str>) -> &'a [Layer] {
         let Some(ty) = self.types.floor.get(&f.type_name) else { return &[] };
         self.floor_phase(phase).map_or(&ty.layers, |phase| f.composition_at(&self.phases, phase, ty).0)
+    }
+
+    /// The composition snapshot in force for wall `w` in `phase` (none: last phase).
+    pub fn wall_snapshot_at<'a>(&'a self, w: &'a Wall, phase: Option<&str>) -> Option<&'a WallComposition> {
+        w.snapshot_at(&self.phases, self.floor_phase(phase)?)
+    }
+
+    /// A wall's layers in `phase` (none: last phase), exterior side in: the latest
+    /// instance snapshot at or before that phase, falling back to the shared type for a
+    /// wall without one. The shared type is never modified by an instance edit.
+    pub fn wall_layers_at<'a>(&'a self, w: &'a Wall, phase: Option<&str>) -> &'a [Layer] {
+        let Some(ty) = self.types.wall.get(&w.type_name) else { return &[] };
+        self.floor_phase(phase).map_or(&ty.layers, |phase| w.composition_at(&self.phases, phase, ty))
+    }
+
+    /// The layers a wall has marked demolished in `phase` (none: last phase), each with
+    /// how far its exterior side lies in from the wall's exterior face there, mm. As a
+    /// floor's ([`Model::floor_demolished_layers_at`]), demolition is explicit: the layer
+    /// stays in that phase's build-up at its real thickness, drawn with the demolished
+    /// override, and the next phase's composition simply no longer carries it.
+    pub fn wall_demolished_layers_at(&self, w: &Wall, phase: Option<&str>) -> Vec<(Layer, f64)> {
+        let Some(snapshot) = self.wall_snapshot_at(w, phase) else { return Vec::new() };
+        let mut inside = 0.0;
+        let mut out = Vec::new();
+        for layer in &snapshot.layers {
+            if layer.demolished {
+                out.push((layer.clone(), inside));
+            }
+            inside += layer.thickness.max(0.0);
+        }
+        out
     }
 
     /// The layers a floor has marked demolished in `phase` (none: last phase): those the
@@ -13004,7 +13290,14 @@ impl Model {
 
     /// [`Model::bounding_lines`], the walls' joins found through `index`, or among every wall without one.
     pub(crate) fn bounding_lines_in(&self, level: impl Key, index: Option<&walls::Index>) -> Vec<(P2, P2)> {
-        let walls = self.wall_segments(&level, index, true);
+        self.bounding_lines_in_phase(level, index, None)
+    }
+
+    /// [`Model::bounding_lines_in`], the walls as the compositions in force in `phase`
+    /// have them (`None`: the last phase): a centre line is the centre of the build-up
+    /// then, so a finish added on one side moves it as the wall's faces move.
+    pub(crate) fn bounding_lines_in_phase(&self, level: impl Key, index: Option<&walls::Index>, phase: Option<&str>) -> Vec<(P2, P2)> {
+        let walls = self.wall_segments_in_phase(&level, index, true, phase);
         let mut lines: Vec<(P2, P2)> = walls.iter().map(|s| (s.start, s.end)).collect();
         for (a, b) in self.separators(level) {
             let (start, end) = (to_centre(b, a, &walls), to_centre(a, b, &walls));
@@ -13024,7 +13317,7 @@ impl Model {
 
     /// Centre lines of the walls that bound the rooms of `level`, arcs as chords.
     pub fn wall_lines(&self, level: impl Key) -> Vec<(P2, P2)> {
-        self.wall_segments(&level, Some(&walls::Index::new(self)), false).into_iter().map(|s| (s.start, s.end)).collect()
+        self.wall_segments_in_phase(&level, Some(&walls::Index::new(self)), false, None).into_iter().map(|s| (s.start, s.end)).collect()
     }
 
     /// The walls that bound the rooms of `level` (with `rooms`, those whose Room Bounding is on), by id.
@@ -13041,7 +13334,7 @@ impl Model {
     /// The segments of [`Model::wall_lines`], each with half its wall's thickness and its eligible straight-wall end caps.
     /// With `rooms`, of the walls whose Room Bounding is on.
     /// Each wall's line found on its own, on every core.
-    fn wall_segments(&self, level: &impl Key, index: Option<&walls::Index>, rooms: bool) -> Vec<WallSegment> {
+    fn wall_segments_in_phase(&self, level: &impl Key, index: Option<&walls::Index>, rooms: bool, phase: Option<&str>) -> Vec<WallSegment> {
         use rayon::prelude::*;
         let level = self.guid(*level);
         let keep = |w: &Wall| self.bounding(w, level) && (!rooms || w.room_bounding);
@@ -13049,13 +13342,13 @@ impl Model {
             .bounding_walls(&level, rooms)
             .filter_map(|id| {
                 let wall = self.wall(id)?;
-                Some((id, self.thickness(wall) / 2.0, wall.arc == 0.0))
+                Some((id, self.wall_thickness_at(wall, phase) / 2.0, wall.arc == 0.0))
             })
             .collect();
         let each: Vec<Vec<WallSegment>> = walls
             .into_par_iter()
             .map(|(id, half, straight)| {
-                let line = walls::centre_line_filtered(self, id, index, &keep);
+                let line = walls::centre_line_filtered_in_phase(self, id, index, &keep, phase);
                 line.windows(2)
                     .enumerate()
                     .filter_map(|(i, s)| {
@@ -13081,9 +13374,21 @@ impl Model {
 
     /// [`Model::face_lines`] (with `rooms`, of the walls whose Room Bounding is on), the walls' joins found through `index`.
     pub(crate) fn face_lines_in(&self, level: impl Key, index: Option<&walls::Index>, rooms: bool) -> Vec<(P2, P2)> {
+        self.face_lines_in_phase(level, index, rooms, None)
+    }
+
+    /// [`Model::face_lines_in`], the finished faces of the compositions in force in
+    /// `phase` (`None`: the last phase): what a room's area is measured to in that phase.
+    pub(crate) fn face_lines_in_phase(
+        &self,
+        level: impl Key,
+        index: Option<&walls::Index>,
+        rooms: bool,
+        phase: Option<&str>,
+    ) -> Vec<(P2, P2)> {
         let keep = |w: &Wall| self.bounding(w, level) && (!rooms || w.room_bounding);
         self.bounding_walls(&level, rooms)
-            .flat_map(|id| geom::ring_edges(&walls::outline_filtered(self, id, index, &keep)).collect::<Vec<_>>())
+            .flat_map(|id| geom::ring_edges(&walls::outline_filtered_in_phase(self, id, index, &keep, phase)).collect::<Vec<_>>())
             .collect()
     }
 
@@ -13116,12 +13421,25 @@ impl Model {
         self.room_bound(r, at).ok()
     }
 
+    /// [`Model::room_region_at`], measured to the walls as the compositions in force
+    /// in `phase` have them (`None`: the last phase): the finished face then, so a
+    /// lining added in a later phase takes its thickness out of the room's area there
+    /// and not before.
+    pub fn room_region_in_phase(&self, r: &Room, at: RoomArea, phase: Option<&str>) -> Option<Region> {
+        self.room_bound_in_phase(r, at, phase).ok()
+    }
+
     /// A room's boundary measured at `at`, or why it has none. A frozen room's is the one it keeps, found from nothing; else
     /// the loop round its point, unless a room placed before it already has its point in that loop: two rooms can't share a
     /// space, so the later is left unbounded, as Revit's redundant room. To ask about many rooms, ask one
     /// [`Rooms`](crate::rooms::Rooms).
     pub fn room_bound(&self, r: &Room, at: RoomArea) -> Result<Region, Unbound> {
         crate::rooms::Rooms::new(self).bound(r, at)
+    }
+
+    /// [`Model::room_bound`] in `phase` (`None`: the last phase).
+    pub fn room_bound_in_phase(&self, r: &Room, at: RoomArea, phase: Option<&str>) -> Result<Region, Unbound> {
+        crate::rooms::Rooms::new(self).bound_in_phase(r, at, phase)
     }
 
     /// The room on `r`'s level, placed before it (of a lower id; any, for a room not yet in the model), whose point lies in
@@ -13134,6 +13452,11 @@ impl Model {
     /// [`UNBOUNDED_ROOM`] mm a side round its point, as Revit shows a room in no enclosed region. Whether it is bounded.
     pub fn room_outline(&self, r: &Room) -> (Vec<P2>, bool) {
         crate::rooms::Rooms::new(self).outline(r)
+    }
+
+    /// [`Model::room_outline`] in `phase` (`None`: the last phase).
+    pub fn room_outline_in_phase(&self, r: &Room, phase: Option<&str>) -> (Vec<P2>, bool) {
+        crate::rooms::Rooms::new(self).outline_in_phase(r, phase)
     }
 
     /// The room-bounding wall whose body a room's point lies in, when rooms are measured at `at` the finish faces. There the
@@ -13210,15 +13533,26 @@ impl Model {
 
     /// [`Model::room_lines`], the walls' joins found through `index`, or among every wall without one.
     pub(crate) fn room_lines_in(&self, level: impl Key, at: RoomArea, index: Option<&walls::Index>) -> Vec<(P2, P2)> {
+        self.room_lines_in_phase(level, at, index, None)
+    }
+
+    /// [`Model::room_lines_in`] in `phase` (`None`: the last phase).
+    pub(crate) fn room_lines_in_phase(
+        &self,
+        level: impl Key,
+        at: RoomArea,
+        index: Option<&walls::Index>,
+        phase: Option<&str>,
+    ) -> Vec<(P2, P2)> {
         let level = self.guid(level);
         let mut lines = match at {
-            RoomArea::Centre => self.bounding_lines_in(level, index),
+            RoomArea::Centre => self.bounding_lines_in_phase(level, index, phase),
             RoomArea::Finish => {
-                let mut lines = self.face_lines_in(level, index, true);
+                let mut lines = self.face_lines_in_phase(level, index, true, phase);
                 lines.extend(self.separators(level));
                 lines
             }
-            RoomArea::Wall => return self.each_wall_room_lines_in(level, index),
+            RoomArea::Wall => return self.each_wall_room_lines_in_phase(level, index, phase),
         };
         for o in self.bounding_columns(level) {
             lines.extend(geom::ring_edges(&o));
@@ -13229,7 +13563,13 @@ impl Model {
     /// The rings of the room-bounding walls of `level` that measure rooms at `at`: what a plan keeps to tell a point in a
     /// wall from a point in a room. `Finish` is every wall at its finish face, whatever the project's setting; `Wall` is
     /// the walls whose own way is the finish; `Centre` closes none.
-    pub(crate) fn room_rings_in(&self, level: impl Key, at: RoomArea, index: Option<&walls::Index>) -> Vec<(Id, Vec<P2>)> {
+    pub(crate) fn room_rings_in_phase(
+        &self,
+        level: impl Key,
+        at: RoomArea,
+        index: Option<&walls::Index>,
+        phase: Option<&str>,
+    ) -> Vec<(Id, Vec<P2>)> {
         let level = self.guid(level);
         use rayon::prelude::*;
         let keep = |w: &Wall| self.bounding(w, level) && w.room_bounding;
@@ -13241,7 +13581,7 @@ impl Model {
                 RoomArea::Wall => self.wall(*id).is_some_and(|w| self.each_wall_area(w) == WallArea::Finish),
             })
             .collect();
-        ids.into_par_iter().map(|id| (id, walls::outline_filtered(self, id, index, &keep))).collect()
+        ids.into_par_iter().map(|id| (id, walls::outline_filtered_in_phase(self, id, index, &keep, phase))).collect()
     }
 
     /// The lines rooms of `level` are found among when each wall says how it measures: a centre line for a wall measured
@@ -13250,7 +13590,7 @@ impl Model {
     /// A finish face is run on to the chosen boundary of the wall it meets — a neighbour's centre line or its finish face —
     /// so a mixed corner closes as one corner and not a step. Room separation lines, drawn to a face, are run on to the
     /// chosen boundary of the wall they reach too.
-    fn each_wall_room_lines_in(&self, level: Guid, index: Option<&walls::Index>) -> Vec<(P2, P2)> {
+    fn each_wall_room_lines_in_phase(&self, level: Guid, index: Option<&walls::Index>, phase: Option<&str>) -> Vec<(P2, P2)> {
         let keep = |w: &Wall| self.bounding(w, level) && w.room_bounding;
         // Every chosen boundary, and the half-thickness of the wall it belongs to: what a face or a separator runs to.
         let mut lines: Vec<(P2, P2)> = Vec::new();
@@ -13259,10 +13599,10 @@ impl Model {
         let mut half = 0.0_f64;
         for id in self.bounding_walls(&level, true) {
             let Some(w) = self.wall(id) else { continue };
-            half = half.max(self.thickness(w) / 2.0);
+            half = half.max(self.wall_thickness_at(w, phase) / 2.0);
             match self.each_wall_area(w) {
                 WallArea::Centre => {
-                    for seg in walls::centre_line_filtered(self, id, index, &keep).windows(2) {
+                    for seg in walls::centre_line_filtered_in_phase(self, id, index, &keep, phase).windows(2) {
                         if let [a, b] = seg {
                             lines.push((*a, *b));
                             chosen.push((*a, *b));
@@ -13270,11 +13610,11 @@ impl Model {
                     }
                 }
                 WallArea::Finish => {
-                    let ring = walls::outline_filtered(self, id, index, &keep);
+                    let ring = walls::outline_filtered_in_phase(self, id, index, &keep, phase);
                     let axis = (w.arc == 0.0).then(|| (w.end - w.start).unit());
                     for (a, b) in geom::ring_edges(&ring) {
                         let i = lines.len();
-                        let long_enough = a.dist(b) > self.thickness(w) * 0.5;
+                        let long_enough = a.dist(b) > self.wall_thickness_at(w, phase) * 0.5;
                         let face = axis.is_some_and(|axis| long_enough && (b - a).unit().cross(axis).abs() <= 1e-9);
                         lines.push((a, b));
                         if face {
@@ -13510,6 +13850,44 @@ impl Model {
                     if !layer.material.is_empty() && !self.materials.contains_key(&layer.material) {
                         out.push(format!(
                             "floor {id}'s composition for phase `{}` names material `{}`, which the project no longer has",
+                            c.phase, layer.material
+                        ));
+                    }
+                }
+            }
+        }
+        // A wall composition snapshot naming a phase or material the project no longer has,
+        // changing the structure it must keep, or sitting on a curtain wall: said so it can
+        // be fixed, as a floor's is above.
+        for (id, e) in self.elements.iter() {
+            let Element::Wall(w) = e else { continue };
+            let mut seen: BTreeSet<&str> = BTreeSet::new();
+            for c in &w.compositions {
+                if !self.phases.iter().any(|p| p == &c.phase) {
+                    out.push(format!(
+                        "wall {id} has a composition for phase `{}`, which the project no longer has: it never applies; \
+                         edit the wall's composition in a current phase or restore the phase",
+                        c.phase
+                    ));
+                }
+                if !seen.insert(c.phase.as_str()) {
+                    out.push(format!("wall {id} has two compositions for phase `{}`: only the later one in the file can apply", c.phase));
+                }
+                if let Some(ty) = self.types.wall.get(&w.type_name)
+                    && let Some(why) = w.composition_refusal(ty, c)
+                {
+                    out.push(format!("wall {id}'s composition for phase `{}`: {why}", c.phase));
+                }
+                for layer in &c.layers {
+                    if !layer.thickness.is_finite() || layer.thickness < 0.0 {
+                        out.push(format!(
+                            "wall {id}'s composition for phase `{}` has a layer of `{}` with invalid thickness {}",
+                            c.phase, layer.material, layer.thickness
+                        ));
+                    }
+                    if !layer.material.is_empty() && !self.materials.contains_key(&layer.material) {
+                        out.push(format!(
+                            "wall {id}'s composition for phase `{}` names material `{}`, which the project no longer has",
                             c.phase, layer.material
                         ));
                     }
@@ -17506,7 +17884,7 @@ mod tests {
         if let Some(Element::Wall(w)) = m.elements.get_mut(id) {
             w.arc = 90.0;
         }
-        let segments = m.wall_segments(&level, None, true);
+        let segments = m.wall_segments_in_phase(&level, None, true, None);
         assert!(segments.len() > 3);
         let s = &segments[1];
         let (a, b, half) = (s.start, s.end, s.half);
@@ -17542,6 +17920,7 @@ mod tests {
             framing_edits: Vec::new(),
             imported: None,
             sweeps: Vec::new(),
+            compositions: Vec::new(),
         })
     }
 

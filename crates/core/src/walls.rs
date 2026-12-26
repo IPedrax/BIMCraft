@@ -17,7 +17,7 @@ pub(crate) use index::{Index, RunsNear, reach};
 
 use crate::curves::Curve;
 use crate::geom::{self, P2};
-use crate::model::{Element, Function, Guid, Id, Layer, Location, Model, Opening, TOL, Wall};
+use crate::model::{Element, Function, Guid, Id, Layer, Location, Model, Opening, TOL, Wall, WallAnchor};
 
 /// A wall's location line, from its start to its end: straight, or an arc.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -184,28 +184,81 @@ pub fn depth(thickness: f64, layers: &[Layer], loc: Location) -> f64 {
     }
 }
 
-/// Where a wall's faces and its layers' boundaries lie: mm to the left of its location line, from
-/// its exterior face to its interior one.
-pub fn boundaries(m: &Model, w: &Wall) -> Vec<f64> {
+/// The core of a build-up: how far in from its exterior face its first structure layer
+/// starts and its last ends; none without a structure layer.
+fn core_range(layers: &[Layer]) -> Option<(f64, f64)> {
+    let mut core: Option<(f64, f64)> = None;
+    let mut at = 0.0;
+    for l in layers {
+        if l.function == Function::Structure {
+            core = Some((core.map_or(at, |c| c.0), at + l.thickness));
+        }
+        at += l.thickness;
+    }
+    core
+}
+
+/// How far to the left of its location line a wall's exterior face lies in `phase` (none:
+/// the last phase). Without a snapshot in force there, its type and location line put it,
+/// as always. With one, the snapshot's anchor says what stays still while its finishes
+/// change: the location line (the build-up sits about it as the type's does), a finish
+/// face, or the core — the face or core held where the type and location line put it, so
+/// the wall grows or shrinks to either side as the project decided, never by half a
+/// finish on both faces because the wall happened to be drawn on its centreline.
+pub fn exterior_offset(m: &Model, w: &Wall, phase: Option<&str>) -> f64 {
+    let Some(t) = m.types.wall.get(&w.type_name) else { return m.wall_thickness_at(w, phase) / 2.0 };
+    let standing = depth(t.thickness, &t.layers, w.location);
+    let Some(snapshot) = m.wall_snapshot_at(w, phase) else { return standing };
+    let thickness: f64 = snapshot.layers.iter().map(|l| l.thickness.max(0.0)).sum();
+    match snapshot.anchor {
+        WallAnchor::LocationLine => depth(thickness, &snapshot.layers, w.location),
+        WallAnchor::ExteriorFace => standing,
+        WallAnchor::InteriorFace => standing - t.thickness + thickness,
+        WallAnchor::Core => {
+            // The core's centre held where the type put it; without a core in either
+            // build-up, the whole wall is its core, as `depth` reads it.
+            let held = core_range(&t.layers).unwrap_or((0.0, t.thickness));
+            let core = core_range(&snapshot.layers).unwrap_or((0.0, thickness));
+            standing - (held.0 + held.1) / 2.0 + (core.0 + core.1) / 2.0
+        }
+    }
+}
+
+/// Where a wall's faces and its layers' boundaries lie in `phase` (none: the last phase):
+/// mm to the left of its location line, from its exterior face to its interior one. The
+/// layers are the composition in force there ([`Model::wall_layers_at`]); a wall without
+/// a snapshot there is its type's, exactly as before.
+pub fn boundaries_at(m: &Model, w: &Wall, phase: Option<&str>) -> Vec<f64> {
     let Some(t) = m.types.wall.get(&w.type_name) else { return vec![0.0, 0.0] };
-    let ext = depth(t.thickness, &t.layers, w.location);
+    let layers = m.wall_layers_at(w, phase);
+    let ext = exterior_offset(m, w, phase);
     let mut out = vec![ext];
     let mut at = ext;
-    for l in &t.layers {
+    for l in layers {
         at -= l.thickness;
         out.push(at);
     }
-    if t.layers.is_empty() {
+    if layers.is_empty() {
         out.push(ext - t.thickness);
     }
     out
 }
 
-/// A wall's exterior and interior faces: how far to the left of its location line they lie.
+/// [`boundaries_at`] in the project's last phase: the model-wide state.
+pub fn boundaries(m: &Model, w: &Wall) -> Vec<f64> {
+    boundaries_at(m, w, None)
+}
+
+/// A wall's exterior and interior faces in `phase` (none: the last phase): how far to
+/// the left of its location line they lie.
+pub fn faces_in_phase(m: &Model, w: &Wall, phase: Option<&str>) -> (f64, f64) {
+    let ext = exterior_offset(m, w, phase);
+    (ext, ext - m.wall_thickness_at(w, phase))
+}
+
+/// A wall's exterior and interior faces in the project's last phase.
 pub fn faces(m: &Model, w: &Wall) -> (f64, f64) {
-    let t = m.thickness(w);
-    let ext = m.types.wall.get(&w.type_name).map_or(t / 2.0, |ty| depth(t, &ty.layers, w.location));
-    (ext, ext - t)
+    faces_in_phase(m, w, None)
 }
 
 /// Farther up or down than anything stands, mm: the open end of a band of height.
@@ -225,7 +278,12 @@ pub fn lean(m: &Model, w: &Wall, z: f64) -> f64 {
 /// [`faces`] at height `z`: a slanted wall's moved over as it leans, and as much wider across in plan as a slope across it
 /// is longer than the thickness. Without a height, or upright, its faces.
 pub fn faces_at(m: &Model, w: &Wall, z: Option<f64>) -> (f64, f64) {
-    let (ext, int) = faces(m, w);
+    faces_at_in_phase(m, w, z, None)
+}
+
+/// [`faces_at`] in `phase` (none: the last phase).
+pub fn faces_at_in_phase(m: &Model, w: &Wall, z: Option<f64>, phase: Option<&str>) -> (f64, f64) {
+    let (ext, int) = faces_in_phase(m, w, phase);
     match z {
         Some(z) if w.slant != 0.0 && w.slant.is_finite() => {
             let wide = 1.0 / w.slant.clamp(-MAX_SLANT, MAX_SLANT).to_radians().cos();
@@ -238,7 +296,12 @@ pub fn faces_at(m: &Model, w: &Wall, z: Option<f64>) -> (f64, f64) {
 
 /// How far to the left of its location line a wall's centre line lies.
 pub fn centre(m: &Model, w: &Wall) -> f64 {
-    let (ext, int) = faces(m, w);
+    centre_in_phase(m, w, None)
+}
+
+/// [`centre`] in `phase` (none: the last phase).
+pub fn centre_in_phase(m: &Model, w: &Wall, phase: Option<&str>) -> f64 {
+    let (ext, int) = faces_in_phase(m, w, phase);
     (ext + int) / 2.0
 }
 
@@ -327,28 +390,31 @@ impl Face {
 /// The faces of a wall's structural core: how far to the left of its location line the core's exterior and interior
 /// faces lie; none for a wall type with no structural layer.
 pub fn core_faces(m: &Model, w: &Wall) -> Option<(f64, f64)> {
-    let t = m.types.wall.get(&w.type_name)?;
-    let mut core: Option<(f64, f64)> = None;
-    let mut at = 0.0;
-    for l in &t.layers {
-        if l.function == Function::Structure {
-            core = Some((core.map_or(at, |c| c.0), at + l.thickness));
-        }
-        at += l.thickness;
-    }
-    let (c0, c1) = core?;
-    let ext = depth(t.thickness, &t.layers, w.location);
+    core_faces_in_phase(m, w, None)
+}
+
+/// [`core_faces`] in `phase` (none: the last phase): the core of the composition in
+/// force there, placed by its anchor.
+pub fn core_faces_in_phase(m: &Model, w: &Wall, phase: Option<&str>) -> Option<(f64, f64)> {
+    m.types.wall.get(&w.type_name)?;
+    let (c0, c1) = core_range(m.wall_layers_at(w, phase))?;
+    let ext = exterior_offset(m, w, phase);
     Some((ext - c0, ext - c1))
 }
 
 /// How far to the left of a wall's location line a face lies; none for a core face of a wall that has no core.
 pub fn face_offset(m: &Model, w: &Wall, face: Face) -> Option<f64> {
+    face_offset_in_phase(m, w, face, None)
+}
+
+/// [`face_offset`] in `phase` (none: the last phase).
+pub fn face_offset_in_phase(m: &Model, w: &Wall, face: Face, phase: Option<&str>) -> Option<f64> {
     match face {
-        Face::Centre => Some(centre(m, w)),
-        Face::ExteriorFinish => Some(faces(m, w).0),
-        Face::InteriorFinish => Some(faces(m, w).1),
-        Face::ExteriorCore => core_faces(m, w).map(|c| c.0),
-        Face::InteriorCore => core_faces(m, w).map(|c| c.1),
+        Face::Centre => Some(centre_in_phase(m, w, phase)),
+        Face::ExteriorFinish => Some(faces_in_phase(m, w, phase).0),
+        Face::InteriorFinish => Some(faces_in_phase(m, w, phase).1),
+        Face::ExteriorCore => core_faces_in_phase(m, w, phase).map(|c| c.0),
+        Face::InteriorCore => core_faces_in_phase(m, w, phase).map(|c| c.1),
     }
 }
 
@@ -361,22 +427,28 @@ pub fn face_line(m: &Model, id: Id, face: Face, offset: f64) -> Option<Curve> {
 
 /// [`face_line`], its joins found through `index` when there is one.
 pub(crate) fn face_line_in(m: &Model, id: Id, face: Face, offset: f64, index: Option<&Index>) -> Option<Curve> {
+    face_line_in_phase(m, id, face, offset, index, None)
+}
+
+/// [`face_line_in`] in `phase` (none: the last phase): the face of the composition in
+/// force there, its corner shared as that phase's layers share it.
+pub(crate) fn face_line_in_phase(m: &Model, id: Id, face: Face, offset: f64, index: Option<&Index>, phase: Option<&str>) -> Option<Curve> {
     let w = m.wall(id)?;
-    let base = face_offset(m, w, face).or_else(|| match face {
-        Face::ExteriorCore => face_offset(m, w, Face::ExteriorFinish),
-        Face::InteriorCore => face_offset(m, w, Face::InteriorFinish),
+    let base = face_offset_in_phase(m, w, face, phase).or_else(|| match face {
+        Face::ExteriorCore => face_offset_in_phase(m, w, Face::ExteriorFinish, phase),
+        Face::InteriorCore => face_offset_in_phase(m, w, Face::InteriorFinish, phase),
         _ => None,
     })?;
     let at = base + face.away(offset);
     let axis = Axis::of(w);
     // A face that is one of the layers' boundaries keeps the corner a compound type shares; any other line is cut
     // where the wall's cap crosses it.
-    if let Some(k) = boundaries(m, w).iter().position(|o| (*o - at).abs() <= 1e-9) {
-        let line = layer_geometry(m, id, index).lines.get(k).cloned()?;
+    if let Some(k) = boundaries_at(m, w, phase).iter().position(|o| (*o - at).abs() <= 1e-9) {
+        let line = layer_geometry_in_phase(m, id, index, phase).lines.get(k).cloned()?;
         return curve_of(&axis, line, at);
     }
     let len = axis.length();
-    let ends = [end_geometry(m, id, false, index, &|_| true, None), end_geometry(m, id, true, index, &|_| true, None)];
+    let ends = [end_geometry(m, id, false, index, &|_| true, None, phase), end_geometry(m, id, true, index, &|_| true, None, phase)];
     let mut line = axis.points(0.0, len, at);
     if line.len() < 2 {
         return None;
@@ -411,7 +483,7 @@ pub(crate) fn joined_at(m: &Model, id: Id, at_end: bool, index: Option<&Index>) 
     if !w.join {
         return false;
     }
-    let (arms, _) = arms(m, id, at_end, index, &|_| true, true, None);
+    let (arms, _) = arms(m, id, at_end, index, &|_| true, true, None, None);
     arms.iter().any(|a| a.id != id)
 }
 
@@ -432,7 +504,17 @@ pub(crate) fn joined_perpendicular_in(m: &Model, id: Id, at_end: bool, index: Op
     let near: Vec<Id> = match index {
         Some(index) => index.neighbours_at(id, node),
         None => {
-            let thickest = m.types.wall.values().map(|t| t.thickness).filter(|t| t.is_finite()).fold(0.0, f64::max);
+            let thickest = m
+                .types
+                .wall
+                .values()
+                .map(|t| t.thickness)
+                .chain(m.elements.values().filter_map(|e| match e {
+                    Element::Wall(w) => Some(m.wall_thickness_at(w, None)),
+                    _ => None,
+                }))
+                .filter(|t| t.is_finite())
+                .fold(0.0, f64::max);
             let at = ([node.0, node.1, node.0, node.1], m.base_z(w), m.top_z(w));
             m.lookup().walls_near_at(&[at], thickest + 1.0).into_iter().collect()
         }
@@ -450,7 +532,7 @@ pub(crate) fn joined_perpendicular_in(m: &Model, id: Id, at_end: bool, index: Op
 /// The other walls joined to wall `id` at its start (or `at_end`, its end), each once, and whether it ends there on the
 /// side of one of them (a tee).
 pub(crate) fn joined(m: &Model, id: Id, at_end: bool) -> (Vec<Id>, bool) {
-    let (arms, through) = arms(m, id, at_end, None, &|_| true, true, None);
+    let (arms, through) = arms(m, id, at_end, None, &|_| true, true, None, None);
     let mut others: Vec<Id> = arms.iter().map(|a| a.id).filter(|o| *o != id).collect();
     others.sort_unstable();
     others.dedup();
@@ -479,9 +561,10 @@ pub(crate) struct Arm {
 
 /// Wall `w` leaving the node at its start, or with `at_end`, at its end.
 /// At height `z`, a slanted wall's faces are where it has leant to there ([`faces_at`]); without one, at its base.
-pub(crate) fn arm_at(m: &Model, id: Id, w: &Wall, at_end: bool, mine: bool, z: Option<f64>) -> Arm {
+/// The same, in `phase` (none: the last phase): its faces are the composition's there.
+pub(crate) fn arm_at_in_phase(m: &Model, id: Id, w: &Wall, at_end: bool, mine: bool, z: Option<f64>, phase: Option<&str>) -> Arm {
     let axis = Axis::of(w);
-    let (ext, int) = faces_at(m, w, z);
+    let (ext, int) = faces_at_in_phase(m, w, z, phase);
     let s = if at_end { axis.length() } else { 0.0 };
     let t = axis.tangent(s);
     // Leaving from its end, it goes back: its interior face is on the counter-clockwise side.
@@ -501,10 +584,10 @@ pub(crate) fn arm_at(m: &Model, id: Id, w: &Wall, at_end: bool, mine: bool, z: O
 }
 
 /// The line across wall `w` at its start (or `at_end`, its end), from its interior face to its exterior at its foot.
-fn end_across(m: &Model, w: &Wall, at_end: bool) -> (P2, P2) {
+fn end_across(m: &Model, w: &Wall, at_end: bool, phase: Option<&str>) -> (P2, P2) {
     let ax = Axis::of(w);
     let s = if at_end { ax.length() } else { 0.0 };
-    let (ext, int) = faces(m, w);
+    let (ext, int) = faces_in_phase(m, w, phase);
     (ax.at(s, int), ax.at(s, ext))
 }
 
@@ -513,11 +596,16 @@ fn end_across(m: &Model, w: &Wall, at_end: bool) -> (P2, P2) {
 /// line's end leaves the other's, and the lines across their ends still cross where the two lines met. Of walls running on
 /// from each other, the line across one's end lies on the other's.
 pub(crate) fn ends_meet(m: &Model, w: &Wall, at_end: bool, o: &Wall, o_end: bool) -> bool {
+    ends_meet_in_phase(m, w, at_end, o, o_end, None)
+}
+
+/// [`ends_meet`] in `phase` (none: the last phase).
+pub(crate) fn ends_meet_in_phase(m: &Model, w: &Wall, at_end: bool, o: &Wall, o_end: bool, phase: Option<&str>) -> bool {
     let (p, q) = (if at_end { w.end } else { w.start }, if o_end { o.end } else { o.start });
     if p.dist(q) <= TOL {
         return true;
     }
-    let ((a0, a1), (b0, b1)) = (end_across(m, w, at_end), end_across(m, o, o_end));
+    let ((a0, a1), (b0, b1)) = (end_across(m, w, at_end, phase), end_across(m, o, o_end, phase));
     let on = |c: P2, (x, y): (P2, P2)| geom::dist_to_segment(c, x, y) <= TOL;
     match geom::line_intersection(a0, a1, b0, b1) {
         Some(c) => on(c, (a0, a1)) && on(c, (b0, b1)),
@@ -538,6 +626,7 @@ pub(crate) fn ends_meet(m: &Model, w: &Wall, at_end: bool, o: &Wall, o_end: bool
 /// among them: those ending there, and a wall it ends on, both ways from where it does. Whether it
 /// ends on one, too. With `physical`, respect Allow Join; plain-wall centre-line boundaries meet regardless.
 /// At height `z`, slanted walls' faces are where they lean to there; without one, at their bases.
+#[allow(clippy::too_many_arguments)]
 fn arms(
     m: &Model,
     id: Id,
@@ -546,10 +635,11 @@ fn arms(
     keep: &impl Fn(&Wall) -> bool,
     physical: bool,
     z: Option<f64>,
+    phase: Option<&str>,
 ) -> (Vec<Arm>, bool) {
     let Some(w) = m.wall(id) else { return (Vec::new(), false) };
     let node = if at_end { w.end } else { w.start };
-    let mut arms = vec![arm_at(m, id, w, at_end, true, z)];
+    let mut arms = vec![arm_at_in_phase(m, id, w, at_end, true, z, phase)];
     // A wall standing in a curtain wall's cell joins nothing, and nothing it.
     if w.panel_of.is_some() {
         return (arms, false);
@@ -568,7 +658,17 @@ fn arms(
         // The walls whose location lines come within the thickest wall's thickness of the node (those that end at it,
         // and those it ends on: the node within their thickness), of heights it overlaps (only those join it).
         None => {
-            let thickest = m.types.wall.values().map(|t| t.thickness).filter(|t| t.is_finite()).fold(0.0, f64::max);
+            let thickest = m
+                .types
+                .wall
+                .values()
+                .map(|t| t.thickness)
+                .chain(m.elements.values().filter_map(|e| match e {
+                    Element::Wall(w) => Some(m.wall_thickness_at(w, None)),
+                    _ => None,
+                }))
+                .filter(|t| t.is_finite())
+                .fold(0.0, f64::max);
             let at = ([node.0, node.1, node.0, node.1], m.base_z(w), m.top_z(w));
             let near = m.lookup().walls_near_at(&[at], thickest + 1.0);
             Box::new(near.into_iter().filter_map(|id| Some((id, m.wall(id)?))))
@@ -580,13 +680,13 @@ fn arms(
         if other == id || !keep(o) || o.panel_of.is_some() {
             continue;
         }
-        if ends_meet(m, w, at_end, o, false) {
+        if ends_meet_in_phase(m, w, at_end, o, false, phase) {
             if joins(o) {
-                arms.push(Arm { butts: butts(o), ..arm_at(m, other, o, false, false, z) });
+                arms.push(Arm { butts: butts(o), ..arm_at_in_phase(m, other, o, false, false, z, phase) });
             }
-        } else if ends_meet(m, w, at_end, o, true) {
+        } else if ends_meet_in_phase(m, w, at_end, o, true, phase) {
             if joins(o) {
-                arms.push(Arm { butts: butts(o), ..arm_at(m, other, o, true, false, z) });
+                arms.push(Arm { butts: butts(o), ..arm_at_in_phase(m, other, o, true, false, z, phase) });
             }
         } else {
             // A wall it ends on: the node within its thickness, between its ends.
@@ -594,8 +694,8 @@ fn arms(
             // way up; its faces are where they have leant to.
             let ax = Axis::of(o);
             let (s, across) = ax.project(node);
-            let (foot_ext, foot_int) = faces(m, o);
-            let (ext, int) = faces_at(m, o, z);
+            let (foot_ext, foot_int) = faces_in_phase(m, o, phase);
+            let (ext, int) = faces_at_in_phase(m, o, z, phase);
             if s > TOL
                 && s < ax.length() - TOL
                 && (foot_int - TOL..=foot_ext + TOL).contains(&across)
@@ -648,7 +748,13 @@ pub fn cap(m: &Model, id: Id, at_end: bool) -> Vec<P2> {
 }
 
 fn cap_in(m: &Model, id: Id, at_end: bool, index: Option<&Index>) -> Vec<P2> {
-    end_geometry(m, id, at_end, index, &|_| true, None).outline
+    cap_in_phase(m, id, at_end, index, None)
+}
+
+/// [`cap`] in `phase` (none: the last phase): the corner resolved with both walls'
+/// compositions in force there.
+pub(crate) fn cap_in_phase(m: &Model, id: Id, at_end: bool, index: Option<&Index>, phase: Option<&str>) -> Vec<P2> {
+    end_geometry(m, id, at_end, index, &|_| true, None, phase).outline
 }
 
 #[derive(Default)]
@@ -664,9 +770,17 @@ impl WallEnd {
 }
 
 /// [`cap`] and how a compound corner shares it, joined only to walls `keep` keeps.
-fn end_geometry(m: &Model, id: Id, at_end: bool, index: Option<&Index>, keep: &impl Fn(&Wall) -> bool, z: Option<f64>) -> WallEnd {
+fn end_geometry(
+    m: &Model,
+    id: Id,
+    at_end: bool,
+    index: Option<&Index>,
+    keep: &impl Fn(&Wall) -> bool,
+    z: Option<f64>,
+    phase: Option<&str>,
+) -> WallEnd {
     let Some(w) = m.wall(id) else { return WallEnd::default() };
-    let (arms, through) = arms(m, id, at_end, index, keep, true, z);
+    let (arms, through) = arms(m, id, at_end, index, keep, true, z, phase);
     let (against, arms): (Vec<Arm>, Vec<Arm>) = arms.into_iter().partition(|a| a.butts);
     let n = arms.len();
     let Some(i) = arms.iter().position(|a| a.id == id) else { return WallEnd::default() };
@@ -690,7 +804,7 @@ fn end_geometry(m: &Model, id: Id, at_end: bool, index: Option<&Index>, keep: &i
         && !through
         && upright(me.id)
         && upright(next.id)
-        && let Some(end) = compound::corner(m, me, next)
+        && let Some(end) = compound::corner(m, me, next, phase)
     {
         return end;
     }
@@ -766,25 +880,30 @@ pub fn cap_at(m: &Model, id: Id, at_end: bool, z: f64) -> Vec<P2> {
 }
 
 pub(crate) fn cap_at_in(m: &Model, id: Id, at_end: bool, index: Option<&Index>, z: f64) -> Vec<P2> {
-    cap_with(m, id, at_end, index, z, z)
+    cap_with(m, id, at_end, index, z, z, None)
+}
+
+/// [`cap_at_in`] in `phase` (none: the last phase).
+pub(crate) fn cap_at_in_phase(m: &Model, id: Id, at_end: bool, index: Option<&Index>, z: f64, phase: Option<&str>) -> Vec<P2> {
+    cap_with(m, id, at_end, index, z, z, phase)
 }
 
 /// The cap at height `z`, joined to the walls standing at height `standing`: in a band of height whose joins are the same, its
 /// cap at each of its two ends, the same points moved as the walls lean.
-pub(crate) fn cap_with(m: &Model, id: Id, at_end: bool, index: Option<&Index>, z: f64, standing: f64) -> Vec<P2> {
+pub(crate) fn cap_with(m: &Model, id: Id, at_end: bool, index: Option<&Index>, z: f64, standing: f64, phase: Option<&str>) -> Vec<P2> {
     let stands = |o: &Wall| m.base_z(o) <= standing && standing < m.top_z(o);
     // Most ends join only walls standing at every height they do: their cap is the whole one.
-    let (all_arms, _) = arms(m, id, at_end, index, &|_| true, true, Some(z));
+    let (all_arms, _) = arms(m, id, at_end, index, &|_| true, true, Some(z), phase);
     let missing = all_arms.iter().filter(|a| a.id != id && !m.wall(a.id).is_some_and(stands)).count();
-    let full = end_geometry(m, id, at_end, index, &|_| true, Some(z));
+    let full = end_geometry(m, id, at_end, index, &|_| true, Some(z), phase);
     let Some(w) = m.wall(id).filter(|_| missing > 0) else { return full.outline };
     // The arms left where some stop: an arm is a wall's end, or a wall it ends on twice (once each way).
     let here = all_arms.iter().filter(|a| a.id == id || m.wall(a.id).is_some_and(stands)).filter(|a| !a.butts).count();
     if here >= 2 {
-        return end_geometry(m, id, at_end, index, &stands, Some(z)).outline;
+        return end_geometry(m, id, at_end, index, &stands, Some(z), phase).outline;
     }
     // Free here: square, out to the farthest the corner below reaches (back from the way it leaves the node).
-    let me = arm_at(m, id, w, at_end, true, Some(z));
+    let me = arm_at_in_phase(m, id, w, at_end, true, Some(z), phase);
     let reach = full.outline.iter().map(|p| (*p - me.centre).dot(me.way)).fold(f64::INFINITY, f64::min);
     let reach = if reach.is_finite() { reach } else { 0.0 };
     vec![me.cw + me.way * reach, me.ccw + me.way * reach]
@@ -800,7 +919,7 @@ pub(crate) fn cap_heights(m: &Model, id: Id, index: Option<&Index>) -> Vec<f64> 
     let (lo, hi) = (m.base_z(w), m.top_z(w));
     let mut zs = Vec::new();
     for at_end in [false, true] {
-        let (arms, _) = arms(m, id, at_end, index, &|_| true, true, None);
+        let (arms, _) = arms(m, id, at_end, index, &|_| true, true, None, None);
         for a in arms.iter().filter(|a| a.id != id && a.id != 0) {
             let Some(o) = m.wall(a.id) else { continue };
             for z in [m.base_z(o), m.top_z(o)] {
@@ -817,9 +936,10 @@ pub(crate) fn cap_heights(m: &Model, id: Id, index: Option<&Index>) -> Vec<f64> 
 
 /// What a plan cutting at height `z` cuts of wall `id`: its outline there ([`outline_at`]), in parts where an edited profile
 /// leaves it only some stretches at that height.
-pub(crate) fn plan_cut(m: &Model, id: Id, index: Option<&Index>, z: f64) -> Vec<Vec<P2>> {
+/// The same, in `phase` (none: the last phase).
+pub(crate) fn plan_cut_in_phase(m: &Model, id: Id, index: Option<&Index>, z: f64, phase: Option<&str>) -> Vec<Vec<P2>> {
     let Some(w) = m.wall(id) else { return Vec::new() };
-    profile::clip(w, z - m.own_base(w), &outline_at_in(m, id, index, z))
+    profile::clip(w, z - m.own_base(w), &outline_at_in_phase(m, id, index, z, phase))
 }
 
 /// Wall `id`'s outline at height `z`: [`outline`], its caps as [`cap_at`] has them there.
@@ -828,17 +948,22 @@ pub fn outline_at(m: &Model, id: Id, z: f64) -> Vec<P2> {
 }
 
 pub(crate) fn outline_at_in(m: &Model, id: Id, index: Option<&Index>, z: f64) -> Vec<P2> {
+    outline_at_in_phase(m, id, index, z, None)
+}
+
+/// [`outline_at_in`] in `phase` (none: the last phase).
+pub(crate) fn outline_at_in_phase(m: &Model, id: Id, index: Option<&Index>, z: f64, phase: Option<&str>) -> Vec<P2> {
     let Some(w) = m.wall(id) else { return Vec::new() };
     let axis = Axis::of(w);
-    let (ext, int) = faces_at(m, w, Some(z));
+    let (ext, int) = faces_at_in_phase(m, w, Some(z), phase);
     let len = axis.length();
     let between = |pts: Vec<P2>| {
         let n = pts.len();
         pts.into_iter().skip(1).take(n.saturating_sub(2))
     };
-    let mut ring = cap_at_in(m, id, false, index, z);
+    let mut ring = cap_at_in_phase(m, id, false, index, z, phase);
     ring.extend(between(axis.points(0.0, len, ext)));
-    ring.extend(cap_at_in(m, id, true, index, z));
+    ring.extend(cap_at_in_phase(m, id, true, index, z, phase));
     ring.extend(between(axis.points(len, 0.0, int)));
     ring.dedup_by(|a, b| a.dist(*b) < 1e-6);
     ring
@@ -858,11 +983,23 @@ pub(crate) fn centre_line_in(m: &Model, id: Id, index: Option<&Index>) -> Vec<P2
 
 /// A centre line joined only to walls kept by the caller, such as those bounding a level at its computation height.
 pub(crate) fn centre_line_filtered(m: &Model, id: Id, index: Option<&Index>, keep: &impl Fn(&Wall) -> bool) -> Vec<P2> {
+    centre_line_filtered_in_phase(m, id, index, keep, None)
+}
+
+/// [`centre_line_filtered`] in `phase` (none: the last phase): the centre of the
+/// composition in force there, so rooms measured to it follow the phase's finishes.
+pub(crate) fn centre_line_filtered_in_phase(
+    m: &Model,
+    id: Id,
+    index: Option<&Index>,
+    keep: &impl Fn(&Wall) -> bool,
+    phase: Option<&str>,
+) -> Vec<P2> {
     let Some(w) = m.wall(id) else { return Vec::new() };
     let axis = Axis::of(w);
-    let mut line = axis.points(0.0, axis.length(), centre(m, w));
+    let mut line = axis.points(0.0, axis.length(), centre_in_phase(m, w, phase));
     for at_end in [false, true] {
-        let (arms, _) = arms(m, id, at_end, index, keep, false, None);
+        let (arms, _) = arms(m, id, at_end, index, keep, false, None, phase);
         let Some(me) = arms.iter().find(|a| a.id == id) else { continue };
         let reach = 2.0 * arms.iter().map(|a| a.thick).fold(1.0, f64::max);
         let crossing = arms
@@ -889,17 +1026,28 @@ pub(crate) fn outline_in(m: &Model, id: Id, index: Option<&Index>) -> Vec<P2> {
 
 /// An outline whose caps join only walls kept by the caller; physical wall geometry still uses every overlapping wall.
 pub(crate) fn outline_filtered(m: &Model, id: Id, index: Option<&Index>, keep: &impl Fn(&Wall) -> bool) -> Vec<P2> {
+    outline_filtered_in_phase(m, id, index, keep, None)
+}
+
+/// [`outline_filtered`] in `phase` (none: the last phase).
+pub(crate) fn outline_filtered_in_phase(
+    m: &Model,
+    id: Id,
+    index: Option<&Index>,
+    keep: &impl Fn(&Wall) -> bool,
+    phase: Option<&str>,
+) -> Vec<P2> {
     let Some(w) = m.wall(id) else { return Vec::new() };
     let axis = Axis::of(w);
-    let (ext, int) = faces(m, w);
+    let (ext, int) = faces_in_phase(m, w, phase);
     let len = axis.length();
     let between = |pts: Vec<P2>| {
         let n = pts.len();
         pts.into_iter().skip(1).take(n.saturating_sub(2))
     };
-    let mut ring = end_geometry(m, id, false, index, keep, None).outline;
+    let mut ring = end_geometry(m, id, false, index, keep, None, phase).outline;
     ring.extend(between(axis.points(0.0, len, ext)));
-    ring.extend(end_geometry(m, id, true, index, keep, None).outline);
+    ring.extend(end_geometry(m, id, true, index, keep, None, phase).outline);
     ring.extend(between(axis.points(len, 0.0, int)));
     ring.dedup_by(|a, b| a.dist(*b) < 1e-6);
     ring
@@ -941,18 +1089,26 @@ impl LayerGeometry {
         self.butt.iter().any(Option::is_some)
     }
 
+    /// How many layer boundaries turn at each end's compound corner, where there is one.
+    #[cfg(test)]
+    pub(crate) fn compound_turns(&self) -> [Option<usize>; 2] {
+        self.butt.each_ref().map(|b| b.as_ref().map(|b| b.turns.len()))
+    }
+
     pub(crate) fn band(&self, k: usize) -> Vec<P2> {
         let a = &self.lines[k];
         let b = &self.lines[k + 1];
         let mut ring: Vec<_> = a.iter().chain(b.iter().rev()).copied().collect();
-        if k == 1 {
-            let n = ring.len();
-            if let Some(start) = &self.butt[0] {
-                [ring[0], ring[n - 1]] = start.core;
-            }
-            if let Some(end) = &self.butt[1] {
-                [ring[a.len() - 1], ring[a.len()]] = end.core;
-            }
+        let n = ring.len();
+        if let Some(start) = &self.butt[0]
+            && k == start.core_band
+        {
+            [ring[0], ring[n - 1]] = start.core;
+        }
+        if let Some(end) = &self.butt[1]
+            && k == end.core_band
+        {
+            [ring[a.len() - 1], ring[a.len()]] = end.core;
         }
         ring
     }
@@ -971,16 +1127,27 @@ pub(crate) fn layer_geometry(m: &Model, id: Id, index: Option<&Index>) -> LayerG
     layer_geometry_at(m, id, index, None)
 }
 
+/// [`layer_geometry`] in `phase` (none: the last phase).
+pub(crate) fn layer_geometry_in_phase(m: &Model, id: Id, index: Option<&Index>, phase: Option<&str>) -> LayerGeometry {
+    layer_geometry_at_in_phase(m, id, index, None, phase)
+}
+
 /// [`layer_geometry`] at height `z`, its ends as [`cap_at`] has them there; at every height, without one.
 pub(crate) fn layer_geometry_at(m: &Model, id: Id, index: Option<&Index>, z: Option<f64>) -> LayerGeometry {
+    layer_geometry_at_in_phase(m, id, index, z, None)
+}
+
+/// [`layer_geometry_at`] in `phase` (none: the last phase): the boundaries of the
+/// composition in force there, turning at corners resolved in that phase.
+pub(crate) fn layer_geometry_at_in_phase(m: &Model, id: Id, index: Option<&Index>, z: Option<f64>, phase: Option<&str>) -> LayerGeometry {
     let Some(w) = m.wall(id) else { return LayerGeometry::default() };
     let axis = Axis::of(w);
     let len = axis.length();
     let end = |at_end: bool| {
-        let whole = end_geometry(m, id, at_end, index, &|_| true, z);
+        let whole = end_geometry(m, id, at_end, index, &|_| true, z, phase);
         match z {
             Some(z) => {
-                let here = cap_at_in(m, id, at_end, index, z);
+                let here = cap_at_in_phase(m, id, at_end, index, z, phase);
                 if here == whole.outline { whole } else { WallEnd::plain(here) }
             }
             None => whole,
@@ -988,11 +1155,11 @@ pub(crate) fn layer_geometry_at(m: &Model, id: Id, index: Option<&Index>, z: Opt
     };
     let ends = [end(false), end(true)];
     // A slanted wall's layers lean with its faces.
-    let (ext, _) = faces(m, w);
-    let (ext_z, int_z) = faces_at(m, w, z);
-    let thick = m.thickness(w);
+    let (ext, _) = faces_in_phase(m, w, phase);
+    let (ext_z, int_z) = faces_at_in_phase(m, w, z, phase);
+    let thick = m.wall_thickness_at(w, phase);
     let wide = if thick > 0.0 { (ext_z - int_z) / thick } else { 1.0 };
-    let lines = boundaries(m, w)
+    let lines = boundaries_at(m, w, phase)
         .into_iter()
         .map(|off| ext_z - (ext - off) * wide)
         .enumerate()
@@ -1001,8 +1168,8 @@ pub(crate) fn layer_geometry_at(m: &Model, id: Id, index: Option<&Index>, z: Opt
             for (i, end) in ends.iter().enumerate() {
                 let last = line.len() - 1;
                 line[if i == 0 { 0 } else { last }] = match &end.butt {
-                    Some(b) => b.turns[k],
-                    None => on_cap(&axis, &end.outline, i == 1, off),
+                    Some(b) if k < b.turns.len() => b.turns[k],
+                    _ => on_cap(&axis, &end.outline, i == 1, off),
                 };
             }
             line
@@ -1293,11 +1460,16 @@ pub struct Hole {
 /// The hole `o` cuts in wall `w`: its type's width either side of its middle and its height above its bottom
 /// (`Model::opening_middle`). Which jamb a leaf is hinged on, and which way it opens, is the opening's, not the hole's.
 pub fn hole(m: &Model, w: &Wall, e: &Element, o: &Opening) -> Option<Hole> {
+    hole_in_phase(m, w, e, o, None)
+}
+
+/// [`hole`] in `phase` (none: the last phase).
+pub fn hole_in_phase(m: &Model, w: &Wall, e: &Element, o: &Opening, phase: Option<&str>) -> Option<Hole> {
     // A panel opening fills a curtain wall cell; no wall stands there to cut.
     if o.cell.is_some() {
         return None;
     }
-    let t = m.opening_type(e)?;
+    let t = m.opening_type_in_phase(e, phase)?;
     let (middle, sill) = m.opening_middle(o);
     let bottom = m.own_base(w) + sill;
     Some(Hole { s0: middle - t.width / 2.0, s1: middle + t.width / 2.0, bottom, top: bottom + t.height })
@@ -1384,12 +1556,19 @@ pub fn prisms(m: &Model, id: Id, openings: bool) -> Vec<Prism> {
 }
 
 pub(crate) fn prisms_in(m: &Model, id: Id, openings: bool, index: Option<&Index>) -> Vec<Prism> {
-    prisms_holed(m, id, openings, true, index)
+    prisms_in_phase(m, id, openings, index, None)
+}
+
+/// [`prisms_in`] in `phase` (none: the last phase): the solid is the composition in
+/// force there, faces, caps and corners alike.
+pub(crate) fn prisms_in_phase(m: &Model, id: Id, openings: bool, index: Option<&Index>, phase: Option<&str>) -> Vec<Prism> {
+    prisms_holed(m, id, openings, true, index, phase)
 }
 
 /// [`prisms_in`], every opening its rectangle, voids or none: what stands where cutting by the voids fails.
-pub(crate) fn prisms_rect_in(m: &Model, id: Id, index: Option<&Index>) -> Vec<Prism> {
-    prisms_holed(m, id, true, false, index)
+/// The same, in `phase` (none: the last phase).
+pub(crate) fn prisms_rect_in_phase(m: &Model, id: Id, index: Option<&Index>, phase: Option<&str>) -> Vec<Prism> {
+    prisms_holed(m, id, true, false, index, phase)
 }
 
 /// The doors and windows in wall `id`, in order of id: the openings `index` lists in it, or the wall's referrers in the
@@ -1414,16 +1593,22 @@ fn openings_of<'a>(m: &'a Model, id: Id, index: Option<&'a Index>) -> Box<dyn It
 /// openings whose families have their own, which cut the wall in their shape in place of a rectangle; and those of the
 /// components on its faces ([`Model::hosted_voids`]).
 pub(crate) fn host_voids_in(m: &Model, id: Id, index: Option<&Index>) -> Vec<Vec<[crate::view3d::P3; 3]>> {
-    let mut out: Vec<_> = openings_of(m, id, index).flat_map(|e| m.opening_voids(e)).collect();
+    host_voids_in_phase(m, id, index, None)
+}
+
+/// [`host_voids_in`] in `phase` (none: the last phase): the voids are cut for the
+/// wall's thickness there.
+pub(crate) fn host_voids_in_phase(m: &Model, id: Id, index: Option<&Index>, phase: Option<&str>) -> Vec<Vec<[crate::view3d::P3; 3]>> {
+    let mut out: Vec<_> = openings_of(m, id, index).flat_map(|e| m.opening_voids_in_phase(e, phase)).collect();
     out.extend(m.hosted_voids(id).into_iter().flat_map(|(_, v)| v));
     out
 }
 
-fn prisms_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&Index>) -> Vec<Prism> {
+fn prisms_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&Index>, phase: Option<&str>) -> Vec<Prism> {
     let Some(w) = m.wall(id) else { return Vec::new() };
     let guid = m.guid(id);
     let axis = Axis::of(w);
-    let (ext, int) = faces(m, w);
+    let (ext, int) = faces_in_phase(m, w, phase);
     let len = axis.length();
     // The openings: along the wall, and up it; one whose voids cut the wall leaves its rectangle to them.
     let candidates: Box<dyn Iterator<Item = &Element> + '_> =
@@ -1431,7 +1616,7 @@ fn prisms_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&
     let holes: Vec<Hole> = candidates
         .filter_map(|e| match e {
             Element::Door(o) | Element::Window(o) if o.host == guid => {
-                if voided && !m.opening_voids_local(e).is_empty() {
+                if voided && !m.opening_voids_local_in_phase(e, phase).is_empty() {
                     return None;
                 }
                 hole(m, w, e, o)
@@ -1445,7 +1630,7 @@ fn prisms_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&
     cuts.extend(profile::stations(w).into_iter().filter(|s| *s > 0.0 && *s < len));
     cuts.sort_by(f64::total_cmp);
     cuts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
-    let (start, end) = (cap_in(m, id, false, index), cap_in(m, id, true, index));
+    let (start, end) = (cap_in_phase(m, id, false, index, phase), cap_in_phase(m, id, true, index, phase));
     // Where a wall it joins stops within its height, its ends change there: each band of height its own caps.
     let bands = cap_heights(m, id, index);
     let (base, top) = bounds(m, w);
@@ -1455,7 +1640,7 @@ fn prisms_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&
         let &[a, b] = pair else { continue };
         let ring_at = |z: Option<f64>| {
             let cap = |at_end: bool, whole: &Vec<P2>| match z {
-                Some(z) if !bands.is_empty() => cap_at_in(m, id, at_end, index, z),
+                Some(z) if !bands.is_empty() => cap_at_in_phase(m, id, at_end, index, z, phase),
                 _ => whole.clone(),
             };
             let mut ring = if a <= 0.0 { cap(false, &start) } else { vec![axis.at(a, int), axis.at(a, ext)] };

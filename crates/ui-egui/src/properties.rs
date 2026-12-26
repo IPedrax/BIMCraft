@@ -18,7 +18,7 @@ use bimcraft_core::family::{Kind as Holds, Under, Val};
 use bimcraft_core::library::Kind as LibKind;
 use bimcraft_core::model::{
     Element, Function, Guid, Id, Layer, Location, MAX_PAPER, MIN_PAPER, Model, PAPER_SIZES, ParameterKind, ProjectParameter, RoomArea,
-    Scope, WallArea, named_paper, paper as paper_mm,
+    Scope, WallAnchor, WallArea, named_paper, paper as paper_mm,
 };
 use bimcraft_core::rooms::Rooms;
 use bimcraft_core::schedule::{self, Field, Filter, Op, Sort};
@@ -3048,12 +3048,22 @@ impl BimApp {
             Subject::Element(id) if matches!(model.elements.get(id), Some(Element::Floor(_))) => Some(id),
             _ => None,
         };
+        // A wall's likewise, unless it is a curtain wall: it has no layers to version.
+        let wall_id = match subject {
+            Subject::Element(id) if matches!(model.elements.get(id), Some(Element::Wall(w)) if !curtain_type(&model, &w.type_name)) => {
+                Some(id)
+            }
+            _ => None,
+        };
         ui.horizontal(|ui| {
             if categories.len() < 2 {
                 ui.label(&filter);
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if floor_id.is_none() && ui.add_enabled(self.type_subject().is_some(), Button::new(t("Edit Type"))).clicked() {
+                if floor_id.is_none()
+                    && wall_id.is_none()
+                    && ui.add_enabled(self.type_subject().is_some(), Button::new(t("Edit Type"))).clicked()
+                {
                     self.edit_type();
                 }
                 // Of several categories, the filter is a drop-down of them, as Revit's is: one picked is what the palette shows
@@ -3078,11 +3088,15 @@ impl BimApp {
                 }
             });
         });
-        if let Some(id) = floor_id {
+        if let Some(id) = floor_id.or(wall_id) {
             ui.horizontal(|ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui.button(t("Edit Instance Composition…")).clicked() {
-                        self.open_floor_instance_composition(ui.ctx(), &model, id);
+                        if floor_id.is_some() {
+                            self.open_floor_instance_composition(ui.ctx(), &model, id);
+                        } else {
+                            self.open_wall_instance_composition(ui.ctx(), &model, id);
+                        }
                     }
                     if ui.add_enabled(self.type_subject().is_some(), Button::new(t("Edit Type"))).clicked() {
                         self.edit_type();
@@ -3175,6 +3189,11 @@ impl BimApp {
             && matches!(model.elements.get(id), Some(Element::Floor(_)))
         {
             self.floor_instance_composition_dialog(ui.ctx(), &model, id);
+        }
+        if let Subject::Element(id) = subject
+            && matches!(model.elements.get(id), Some(Element::Wall(_)))
+        {
+            self.wall_instance_composition_dialog(ui.ctx(), &model, id);
         }
         ui.add_space(8.0);
         ui.with_layout(Layout::right_to_left(Align::Min), apply);
@@ -3627,6 +3646,264 @@ impl BimApp {
         if apply && !phase.is_empty() {
             let top_offset = if top.0 { json!(top.1) } else { json!(null) };
             self.run("floor_composition", json!({"id": id, "phase": phase, "layers": layers, "top_offset": top_offset}));
+            ctx.data_mut(|data| data.insert_temp(open_key, false));
+        }
+    }
+
+    /// Opens the wall instance composition dialog, seeded from the effective build-up at the active phase.
+    fn open_wall_instance_composition(&mut self, ctx: &Context, model: &Model, id: Id) {
+        let Some(Element::Wall(wall)) = model.elements.get(id) else { return };
+        let Some(wall_type) = model.types.wall.get(&wall.type_name) else { return };
+        if wall_type.curtain.is_some() {
+            return;
+        }
+        let phase =
+            self.graphics_now().phase.filter(|p| model.phases.contains(p)).or_else(|| model.phases.last().cloned()).unwrap_or_default();
+        let layers = wall.seeded_layers(&model.phases, &phase, wall_type);
+        let anchor = wall.snapshot_at(&model.phases, &phase).map_or(WallAnchor::LocationLine, |c| c.anchor);
+        ctx.data_mut(|data| {
+            data.insert_temp(UiId::unique(("wall-instance-composition-open", id)), true);
+            data.insert_temp(UiId::unique(("wall-instance-composition-phase", id)), phase);
+            data.insert_temp(UiId::unique(("wall-instance-composition-layers", id)), layers);
+            data.insert_temp(UiId::unique(("wall-instance-composition-anchor", id)), anchor);
+        });
+    }
+
+    /// A modal editor for one wall occurrence, as the floor's is: the command writes a
+    /// phase snapshot to this wall only, leaving the shared WallType untouched. Only
+    /// the finishes vary — the structure layers are the type's, kept, and shown locked;
+    /// changing the structure demolishes the wall whole, which phases already say of
+    /// the element itself. The anchor says what stays still while the finishes change.
+    fn wall_instance_composition_dialog(&mut self, ctx: &Context, model: &Model, id: Id) {
+        let Some(Element::Wall(wall)) = model.elements.get(id) else { return };
+        let Some(wall_type) = model.types.wall.get(&wall.type_name) else { return };
+        if wall_type.curtain.is_some() {
+            return;
+        }
+        let open_key = UiId::unique(("wall-instance-composition-open", id));
+        let phase_key = UiId::unique(("wall-instance-composition-phase", id));
+        let layers_key = UiId::unique(("wall-instance-composition-layers", id));
+        let anchor_key = UiId::unique(("wall-instance-composition-anchor", id));
+        let mut open = ctx.data(|data| data.get_temp::<bool>(open_key)).unwrap_or(false);
+        if !open {
+            return;
+        }
+        let mut phase = ctx
+            .data(|data| data.get_temp::<String>(phase_key))
+            .filter(|p| model.phases.contains(p))
+            .or_else(|| model.phases.last().cloned())
+            .unwrap_or_default();
+        let seed = |phase: &str| {
+            (
+                wall.seeded_layers(&model.phases, phase, wall_type),
+                wall.snapshot_at(&model.phases, phase).map_or(WallAnchor::LocationLine, |c| c.anchor),
+            )
+        };
+        let mut layers = ctx.data(|data| data.get_temp::<Vec<Layer>>(layers_key)).unwrap_or_else(|| seed(&phase).0);
+        let mut anchor = ctx.data(|data| data.get_temp::<WallAnchor>(anchor_key)).unwrap_or_else(|| seed(&phase).1);
+        let mut apply = false;
+        let mut cancel = false;
+        let mut phase_changed = false;
+
+        let modal = Modal::new(UiId::unique(("wall-instance-composition-window", id)), t("Instance Wall Composition")).width(560.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(RichText::new(tf("Wall ID: {}", &[&id.to_string()])).strong());
+                    ui.label(tf("Type: {} (shared type is not modified)", &[&wall.type_name]));
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        ui.label(t("Apply from phase"));
+                        let previous = phase.clone();
+                        egui::ComboBox::from_id_salt(("wall-instance-composition-phase", id))
+                            .selected_text(if phase.is_empty() { t("No phase") } else { phase.as_str() })
+                            .show_ui(ui, |ui| {
+                                for candidate in &model.phases {
+                                    ui.selectable_value(&mut phase, candidate.clone(), candidate);
+                                }
+                            });
+                        phase_changed = previous != phase;
+                    });
+                    if phase_changed {
+                        (layers, anchor) = seed(&phase);
+                    }
+                    let is_custom = wall.snapshot_at(&model.phases, &phase).is_some();
+                    ui.label(
+                        RichText::new(if is_custom {
+                            t("Instance-specific composition")
+                        } else {
+                            t("Inherited from Wall Type until applied")
+                        })
+                        .small()
+                        .color(pal().muted),
+                    );
+                    ui.separator();
+                    // What stays still while the finishes change: without it, a wall drawn on its
+                    // centreline gaining an interior lining would push its exterior face out by
+                    // half the lining.
+                    ui.horizontal(|ui| {
+                        ui.label(t("Keep fixed"));
+                        egui::ComboBox::from_id_salt(("wall-instance-composition-anchor", id)).selected_text(t(anchor.label())).show_ui(
+                            ui,
+                            |ui| {
+                                for candidate in WallAnchor::ALL {
+                                    ui.selectable_value(&mut anchor, candidate, t(candidate.label()));
+                                }
+                            },
+                        );
+                    });
+                    ui.label(
+                        RichText::new(t(
+                            "Layers run from the exterior face in. The structure is the type's and is kept; only finishes vary by phase.",
+                        ))
+                        .small()
+                        .color(pal().muted),
+                    );
+                    ui.separator();
+                    if layers.is_empty() {
+                        ui.label(t("No layers. Add a layer to define this wall build-up."));
+                    }
+                    let mut remove = None;
+                    let mut move_up = None;
+                    let mut move_down = None;
+                    let last = layers.len().saturating_sub(1);
+                    ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                        egui::Grid::new(("instance-wall-layers", id)).num_columns(5).striped(true).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
+                            let function = ui.label(RichText::new(t("Function")).color(pal().muted));
+                            let material = ui.label(RichText::new(t("Material")).color(pal().muted));
+                            let thickness = ui.label(RichText::new(t("Thickness (mm)")).color(pal().muted));
+                            ui.label(RichText::new(t("Demolish")).color(pal().muted));
+                            ui.label("");
+                            ui.end_row();
+                            for (index, layer) in layers.iter_mut().enumerate() {
+                                let structure = layer.function == Function::Structure;
+                                ui.add_enabled_ui(!structure, |ui| {
+                                    let c = egui::ComboBox::from_id_salt(("instance-wall-function", id, index))
+                                        .selected_text(match layer.function {
+                                            Function::Structure => t("Structure"),
+                                            Function::Substrate => t("Substrate"),
+                                            Function::Thermal => t("Thermal"),
+                                            Function::Membrane => t("Membrane"),
+                                            Function::Finish => t("Finish"),
+                                        })
+                                        .width(110.0)
+                                        .show_ui(ui, |ui| {
+                                            for function in Function::ALL {
+                                                if function == Function::Structure {
+                                                    continue;
+                                                }
+                                                let label = match function {
+                                                    Function::Structure => t("Structure"),
+                                                    Function::Substrate => t("Substrate"),
+                                                    Function::Thermal => t("Thermal"),
+                                                    Function::Membrane => t("Membrane"),
+                                                    Function::Finish => t("Finish"),
+                                                };
+                                                ui.selectable_value(&mut layer.function, function, label);
+                                            }
+                                        });
+                                    c.response.labelled_by(function.id);
+                                });
+                                ui.add_enabled_ui(!structure, |ui| {
+                                    let c = egui::ComboBox::from_id_salt(("instance-wall-material", id, index))
+                                        .selected_text(if layer.material.is_empty() { t("(none)") } else { layer.material.as_str() })
+                                        .width(150.0)
+                                        .show_ui(ui, |ui| {
+                                            ui.selectable_value(&mut layer.material, String::new(), t("(none)"));
+                                            for material in model.materials.keys() {
+                                                ui.selectable_value(&mut layer.material, material.clone(), material);
+                                            }
+                                        });
+                                    c.response.labelled_by(material.id);
+                                });
+                                ui.add_enabled_ui(!structure, |ui| {
+                                    ui.add_sized([70.0, 20.0], egui::DragValue::new(&mut layer.thickness).speed(0.5).range(0.0..=5000.0))
+                                        .labelled_by(thickness.id);
+                                });
+                                let demolish = if layer.demolished {
+                                    RichText::new(t("Demolish")).color(ui.visuals().error_fg_color).strong()
+                                } else {
+                                    RichText::new(t("Demolish")).color(pal().muted)
+                                };
+                                ui.add_enabled_ui(!structure, |ui| {
+                                    ui.push_id(("instance-wall-demolish", id, index), |ui| ui.checkbox(&mut layer.demolished, demolish))
+                                        .inner
+                                        .on_hover_text(t("Demolished in this phase: shown in red here, gone from the next phase"));
+                                });
+                                ui.horizontal(|ui| {
+                                    if ui.add_enabled(index > 0, egui::Button::new("↑").small()).on_hover_text(t("Move layer up")).clicked()
+                                    {
+                                        move_up = Some(index);
+                                    }
+                                    if ui
+                                        .add_enabled(index < last, egui::Button::new("↓").small())
+                                        .on_hover_text(t("Move layer down"))
+                                        .clicked()
+                                    {
+                                        move_down = Some(index);
+                                    }
+                                    if ui.add_enabled(last > 0 && !structure, egui::Button::new(t("Remove")).small()).clicked() {
+                                        remove = Some(index);
+                                    }
+                                });
+                                ui.end_row();
+                            }
+                        });
+                    });
+                    if let Some(index) = remove.filter(|i| *i < layers.len()) {
+                        layers.remove(index);
+                    }
+                    if let Some(index) = move_up.filter(|i| *i > 0 && *i < layers.len()) {
+                        layers.swap(index, index - 1);
+                    }
+                    if let Some(index) = move_down.filter(|i| *i + 1 < layers.len()) {
+                        layers.swap(index, index + 1);
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.button(t("Add Layer")).clicked() {
+                            let material = model.materials.keys().next().cloned().unwrap_or_else(|| "New Material".into());
+                            layers.push(Layer { function: Function::Finish, material, thickness: 10.0, ..Default::default() });
+                        }
+                        if ui.button(t("Restore Wall Type composition")).clicked() {
+                            layers = if wall_type.layers.is_empty() {
+                                vec![Layer {
+                                    function: Function::Structure,
+                                    material: String::new(),
+                                    thickness: wall_type.thickness,
+                                    ..Default::default()
+                                }]
+                            } else {
+                                wall_type.layers.clone()
+                            };
+                            anchor = WallAnchor::LocationLine;
+                        }
+                    });
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        if ui.button(t("Cancel")).clicked() {
+                            cancel = true;
+                        }
+                        if ui.button(t("Apply to this phase")).clicked() {
+                            apply = true;
+                        }
+                    });
+                });
+            },
+        );
+        if modal.should_close() {
+            cancel = true;
+        }
+        open = open && !cancel;
+        ctx.data_mut(|data| {
+            data.insert_temp(open_key, open && !cancel && !apply);
+            if open && !cancel && !apply {
+                data.insert_temp(phase_key, phase.clone());
+                data.insert_temp(layers_key, layers.clone());
+                data.insert_temp(anchor_key, anchor);
+            }
+        });
+        if apply && !phase.is_empty() {
+            self.run("wall_composition", json!({"id": id, "phase": phase, "layers": layers, "anchor": anchor.name()}));
             ctx.data_mut(|data| data.insert_temp(open_key, false));
         }
     }

@@ -456,7 +456,10 @@ pub(crate) fn holds_phase(m: &Model, session: Option<&str>, name: &str) -> bool 
         || !holders(m, DEMOLISHED, name).is_empty()
         || (m.phases.first().map(String::as_str) == Some(name)
             && m.elements.values().any(|e| e.params().is_some() && value(m, e, CREATED).is_none()))
-        || m.elements.values().any(|e| matches!(e, Element::Floor(f) if f.compositions.iter().any(|c| c.phase == name)))
+        || m.elements.values().any(|e| {
+            matches!(e, Element::Floor(f) if f.compositions.iter().any(|c| c.phase == name))
+                || m.elements.values().any(|e| matches!(e, Element::Wall(w) if w.compositions.iter().any(|c| c.phase == name)))
+        })
         || m.elements.values().any(|e| crate::graphics::graphics_of_element(e).is_some_and(|g| g.phase.as_deref() == Some(name)))
         || m.view_templates.values().any(|t| t.graphics.phase.as_deref() == Some(name))
 }
@@ -482,9 +485,21 @@ pub(crate) fn move_phase(m: &mut Model, from: &str, to: Option<&str>) {
             t.graphics.phase = Some(to.into());
         }
     }
-    // A floor's composition snapshots follow their phase; one landing on a phase that already
-    // has a snapshot replaces it, as it was the build-up in force from `from` on.
+    // A floor's and a wall's composition snapshots follow their phase; one landing on a
+    // phase that already has a snapshot replaces it, as it was the build-up in force from
+    // `from` on.
     for e in m.elements.values_mut() {
+        if let Element::Wall(w) = e {
+            if w.compositions.iter().any(|c| c.phase == from) {
+                w.compositions.retain(|c| c.phase != to);
+                for c in w.compositions.iter_mut().filter(|c| c.phase == from) {
+                    c.phase = to.into();
+                }
+                let phases = m.phases.clone();
+                w.compositions.sort_by_key(|c| phases.iter().position(|p| p == &c.phase).unwrap_or(usize::MAX));
+            }
+            continue;
+        }
         let Element::Floor(f) = e else { continue };
         if f.compositions.iter().any(|c| c.phase == from) {
             f.compositions.retain(|c| c.phase != to);
@@ -1845,5 +1860,269 @@ mod tests {
             .expect("the existing floor is cut");
         let inside = (at.0 + 20.0, at.1 + 2.0);
         assert_eq!(d.pick(inside, 4.0), Some(existing), "the pick takes the floor with the bricks");
+    }
+
+    /// The Exterior - 300mm build-up, outside in, as a command takes it.
+    fn exterior_layers() -> Value {
+        json!([
+            {"function": "finish", "material": "Brick", "thickness": 100},
+            {"function": "thermal", "material": "Insulation", "thickness": 50},
+            {"function": "structure", "material": "Concrete block", "thickness": 140},
+            {"function": "finish", "material": "Plaster", "thickness": 10}
+        ])
+    }
+
+    fn wall_of(s: &Session, id: u64) -> crate::model::Wall {
+        match s.model.elements.get(id) {
+            Some(Element::Wall(w)) => w.clone(),
+            _ => panic!("wall {id}"),
+        }
+    }
+
+    fn faces(s: &Session, id: u64, phase: &str) -> (f64, f64) {
+        crate::walls::faces_in_phase(&s.model, &wall_of(s, id), Some(phase))
+    }
+
+    /// Fabio's case, 26/12/2026: a wall drawn on its centreline gains a 15 mm interior
+    /// lining in the renovation. Anchored on its exterior face, that face does not move
+    /// and the lining takes its 15 mm inside; unanchored, the location line dictates and
+    /// both faces move by half. Before the snapshot, and with no snapshot at all, the
+    /// wall is exactly as it was.
+    #[test]
+    fn a_centre_wall_gaining_an_interior_lining_keeps_its_exterior_face_when_anchored() {
+        let mut s = Session::new();
+        let ids = run(
+            &mut s,
+            "wall",
+            json!({"points": [[0, 0], [8000, 0], [0, 3000], [8000, 3000], [0, 6000], [8000, 6000]], "type": "Exterior - 300mm"}),
+        )["ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_u64().unwrap())
+            .collect::<Vec<_>>();
+        // Three separate walls would need three commands; the points above make segments
+        // of one run, so take the first three segments as the three cases.
+        let (anchored, plain, untouched) = (ids[0], ids[1], ids[2]);
+        let mut lined = exterior_layers();
+        lined.as_array_mut().unwrap().push(json!({"function": "finish", "material": "Ceramic tile", "thickness": 15}));
+        run(&mut s, "wall_composition", json!({"id": anchored, "phase": "New Construction", "layers": lined, "anchor": "exterior-face"}));
+        run(&mut s, "wall_composition", json!({"id": plain, "phase": "New Construction", "layers": lined}));
+
+        for phase in ["Existing", "Demolition"] {
+            assert_eq!(faces(&s, anchored, phase), (150.0, -150.0), "before the snapshot, as drawn ({phase})");
+            assert_eq!(faces(&s, plain, phase), (150.0, -150.0), "before the snapshot, as drawn ({phase})");
+        }
+        assert_eq!(faces(&s, anchored, "New Construction"), (150.0, -165.0), "the exterior face stays, the lining goes inside");
+        assert_eq!(faces(&s, plain, "New Construction"), (157.5, -157.5), "no anchor: the centreline dictates, both faces move by half");
+        for phase in ["Existing", "Demolition", "New Construction"] {
+            assert_eq!(faces(&s, untouched, phase), (150.0, -150.0), "no snapshot, as today ({phase})");
+            assert_eq!(s.model.wall_thickness_at(&wall_of(&s, untouched), Some(phase)), 300.0);
+        }
+        assert_eq!(s.model.wall_thickness_at(&wall_of(&s, anchored), Some("New Construction")), 315.0);
+        assert_eq!(s.model.thickness(&wall_of(&s, anchored)), 315.0, "no view: the last phase");
+
+        // Applying the composition in force unchanged writes no snapshot.
+        run(&mut s, "wall_composition", json!({"id": untouched, "phase": "New Construction", "layers": exterior_layers()}));
+        assert!(wall_of(&s, untouched).compositions.is_empty(), "unchanged, it keeps inheriting its type");
+
+        // Renaming and combining phases carries the snapshots.
+        run(&mut s, "phase", json!({"name": "New Construction", "rename": "Works"}));
+        assert_eq!(wall_of(&s, anchored).compositions[0].phase, "Works");
+        run(&mut s, "phase", json!({"name": "Works", "delete": true, "into": "Demolition"}));
+        assert_eq!(wall_of(&s, anchored).compositions[0].phase, "Demolition");
+        assert_eq!(faces(&s, anchored, "Demolition"), (150.0, -165.0));
+    }
+
+    #[test]
+    fn interior_face_and_core_anchors_hold_what_they_name() {
+        let mut s = Session::new();
+        let mut ids = Vec::new();
+        for y in [0, 3000] {
+            ids.push(run(&mut s, "wall", json!({"points": [[0, y], [8000, y]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap());
+        }
+        // An exterior finish added, interior face fixed: it grows outward only.
+        let mut clad = vec![json!({"function": "finish", "material": "Ceramic tile", "thickness": 20})];
+        clad.extend(exterior_layers().as_array().unwrap().iter().cloned());
+        run(&mut s, "wall_composition", json!({"id": ids[0], "phase": "New Construction", "layers": clad, "anchor": "interior-face"}));
+        assert_eq!(faces(&s, ids[0], "New Construction"), (170.0, -150.0));
+        // Finishes both sides, core fixed: the core's faces stay where the type put them
+        // (150 - 100 - 50 = 0 and 0 - 140 = -140), the finishes grow outward from it.
+        let mut both = vec![json!({"function": "finish", "material": "Ceramic tile", "thickness": 20})];
+        both.extend(exterior_layers().as_array().unwrap().iter().cloned());
+        both.push(json!({"function": "finish", "material": "Ceramic tile", "thickness": 15}));
+        run(&mut s, "wall_composition", json!({"id": ids[1], "phase": "New Construction", "layers": both, "anchor": "core"}));
+        assert_eq!(faces(&s, ids[1], "New Construction"), (170.0, -165.0));
+        let bounds = crate::walls::boundaries_at(&s.model, &wall_of(&s, ids[1]), Some("New Construction"));
+        assert_eq!((bounds[3], bounds[4]), (0.0, -140.0), "the core stands where it stood");
+    }
+
+    #[test]
+    fn a_wall_snapshot_keeps_the_structure_and_a_curtain_wall_has_none() {
+        let mut s = Session::new();
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
+        let mut changed = exterior_layers();
+        changed[2]["thickness"] = json!(200);
+        let e = s.execute("wall_composition", &json!({"id": wall, "phase": "New Construction", "layers": changed})).unwrap_err();
+        assert!(e.contains("structure"), "{e}");
+        let mut dropped = exterior_layers();
+        dropped.as_array_mut().unwrap().remove(2);
+        assert!(s.execute("wall_composition", &json!({"id": wall, "phase": "New Construction", "layers": dropped})).is_err());
+        let mut demolished = exterior_layers();
+        demolished[2]["demolished"] = json!(true);
+        assert!(s.execute("wall_composition", &json!({"id": wall, "phase": "Demolition", "layers": demolished})).is_err());
+        assert!(wall_of(&s, wall).compositions.is_empty(), "nothing was written");
+
+        let curtain = run(&mut s, "wall", json!({"points": [[0, 3000], [8000, 3000]], "type": "Curtain Wall"}))["ids"][0].as_u64().unwrap();
+        let e =
+            s.execute("wall_composition", &json!({"id": curtain, "phase": "New Construction", "layers": exterior_layers()})).unwrap_err();
+        assert!(e.contains("curtain"), "{e}");
+    }
+
+    /// The corner resolves with both walls' compositions in the view's phase, and the
+    /// compound corner (the finish wrapping the neighbour's structure) extends to the
+    /// added layer instead of falling back to a mitre.
+    #[test]
+    fn a_corner_resolves_with_both_compositions_and_stays_compound_with_an_added_layer() {
+        let mut s = Session::new();
+        let ids = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000]], "type": "Exterior - 300mm"}))["ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_u64().unwrap())
+            .collect::<Vec<_>>();
+        let geometry = |s: &Session, phase: &str| crate::walls::layer_geometry_in_phase(&s.model, ids[0], None, Some(phase));
+        let before = geometry(&s, "Existing");
+        assert_eq!(before.lines.len(), 5, "four layers, five boundaries");
+        assert!(before.compound_turns().contains(&Some(5)), "compound before");
+
+        let mut lined = exterior_layers();
+        lined.as_array_mut().unwrap().push(json!({"function": "finish", "material": "Ceramic tile", "thickness": 15}));
+        for id in &ids {
+            run(&mut s, "wall_composition", json!({"id": id, "phase": "New Construction", "layers": lined, "anchor": "exterior-face"}));
+        }
+        assert_eq!(geometry(&s, "Existing").lines.len(), 5, "the earlier phase keeps its corner");
+        let after = geometry(&s, "New Construction");
+        assert_eq!(after.lines.len(), 6, "the added lining is a layer of the corner");
+        assert!(after.compound_turns().contains(&Some(6)), "still compound with five layers, not a mitre: {:?}", after.compound_turns());
+    }
+
+    /// A finish marked demolished stays in the Demolition build-up at its real thickness
+    /// and is marked in plan, section and 3D, only that layer; the next phase's
+    /// composition no longer carries it and nothing is marked.
+    #[test]
+    fn a_wall_layer_marked_demolished_is_shown_red_in_that_phase_only() {
+        let mut s = Session::new();
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
+        let mut marked = exterior_layers();
+        marked[3]["demolished"] = json!(true);
+        run(&mut s, "wall_composition", json!({"id": wall, "phase": "Demolition", "layers": marked}));
+        let mut bare = exterior_layers();
+        bare.as_array_mut().unwrap().pop();
+        run(&mut s, "wall_composition", json!({"id": wall, "phase": "New Construction", "layers": bare}));
+        assert_eq!(s.model.wall_thickness_at(&wall_of(&s, wall), Some("Demolition")), 300.0, "at its real thickness");
+        assert_eq!(s.model.wall_thickness_at(&wall_of(&s, wall), Some("New Construction")), 290.0, "gone after");
+
+        let wash = Rgb(241, 201, 198);
+        let washed = |s: &Session| {
+            owned(&plan(s, 100000), wall).iter().any(|p| matches!(p, crate::render::Prim::Fill { color, .. } if *color == wash))
+        };
+        run(&mut s, "graphics", json!({"view": 100000, "phase": "Existing", "phase_filter": "Show Previous + Demolished"}));
+        assert!(!washed(&s), "the existing plan shows the plaster standing");
+        run(&mut s, "graphics", json!({"view": 100000, "phase": "Demolition"}));
+        assert!(washed(&s), "the demolition plan washes the marked layer's band");
+        run(&mut s, "graphics", json!({"view": 100000, "phase": "New Construction"}));
+        assert!(!washed(&s), "after the demolition nothing is marked");
+
+        // In section the same band is washed, and only there.
+        let section = run(&mut s, "section", json!({"start": [4000, -3000], "end": [4000, 3000]}))["id"].as_u64().unwrap();
+        run(&mut s, "graphics", json!({"view": section, "phase": "Demolition"}));
+        let view = crate::render::section_fit(&s.model, section, 1200, 800);
+        let d = crate::render::section(&s.model, section, view);
+        assert!(
+            d.paint_prims()
+                .any(|(i, p)| d.owners[i] == Some(wall) && matches!(p, crate::render::Prim::Fill { color, .. } if *color == wash)),
+            "the demolition section washes the marked layer"
+        );
+
+        // In 3D only the marked layer is red: the plaster band, y in [-150, -140].
+        run(&mut s, "graphics", json!({"view": "{3D}", "phase": "Demolition", "phase_filter": "Show Previous + Demolished"}));
+        let scene = crate::view3d::Scene::new_for_view(&s.model, s.model.default_3d());
+        let look = crate::graphics::Look::of_3d(&s.model);
+        let red = Rgb(200, 40, 30);
+        let facets: Vec<_> = scene.facets(&look).filter(|f| f.owner == wall).collect();
+        let red_facets: Vec<_> = facets.iter().filter(|f| f.color == red).collect();
+        assert!(!red_facets.is_empty(), "the marked layer is red in 3D");
+        assert!(
+            red_facets.iter().all(|f| f.corners.iter().all(|q| (-150.001..=-139.999).contains(&q[1]))),
+            "only the plaster band is red: {:?}",
+            red_facets.iter().flat_map(|f| f.corners.map(|q| q[1])).collect::<Vec<_>>()
+        );
+    }
+
+    /// A hosted door follows the wall's thickness in the view's phase, and a room's area
+    /// is measured to the finished face of that phase.
+    #[test]
+    fn a_door_and_a_room_follow_the_finished_face_of_the_phase() {
+        let mut s = Session::new();
+        let ids = run(
+            &mut s,
+            "wall",
+            json!({"points": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], "closed": true, "type": "Exterior - 300mm"}),
+        )["ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_u64().unwrap())
+            .collect::<Vec<_>>();
+        let door = run(&mut s, "door", json!({"wall": ids[0], "offset": 2000}))["id"].as_u64().unwrap();
+        let room = run(&mut s, "room", json!({"point": [2000, 1500]}))["id"].as_u64().unwrap();
+        run(&mut s, "room_area", json!({"at": "finish"}));
+        // Every wall gains a 15 mm interior lining, exterior faces fixed: the room loses
+        // 15 mm on each side, as the real room does.
+        let mut lined = exterior_layers();
+        lined.as_array_mut().unwrap().push(json!({"function": "finish", "material": "Ceramic tile", "thickness": 15}));
+        for id in &ids {
+            run(&mut s, "wall_composition", json!({"id": id, "phase": "New Construction", "layers": lined, "anchor": "exterior-face"}));
+        }
+        let area = |s: &Session, phase: &str| {
+            let Some(Element::Room(r)) = s.model.elements.get(room) else { panic!("room") };
+            s.model.room_region_in_phase(r, crate::model::RoomArea::Finish, Some(phase)).map(|g| g.area() / 1e6)
+        };
+        assert_eq!(area(&s, "Existing"), Some(9.99), "(4000 - 300) x (3000 - 300)");
+        let after = area(&s, "New Construction").unwrap();
+        assert!((after - 3.67 * 2.67).abs() < 0.001, "15 mm of lining each side: {after}");
+
+        // The door's pieces stand in the wall as the phase has it: across it, they reach
+        // the new interior face in New Construction and not before.
+        let across = |s: &Session, phase: &str| {
+            let e = s.model.elements.get(door).unwrap();
+            s.model.opening_pieces_in_phase(e, Some(phase)).iter().flat_map(|p| p.outline.iter().map(|q| q.1)).fold(f64::INFINITY, f64::min)
+        };
+        assert!(across(&s, "New Construction") < across(&s, "Existing"), "the door follows the lining");
+    }
+
+    #[test]
+    fn wall_snapshots_are_saved_and_an_old_file_reads_without_them() {
+        let mut s = Session::new();
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
+        let mut lined = exterior_layers();
+        lined.as_array_mut().unwrap().push(json!({"function": "finish", "material": "Ceramic tile", "thickness": 15}));
+        run(&mut s, "wall_composition", json!({"id": wall, "phase": "New Construction", "layers": lined, "anchor": "exterior-face"}));
+        let path = std::env::temp_dir().join(format!("bimcraft-wall-phase-{}.bimcraft", std::process::id()));
+        run(&mut s, "save", json!({"path": path.to_str().unwrap()}));
+        let mut t = Session::new();
+        run(&mut t, "open", json!({"path": path.to_str().unwrap()}));
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(wall_of(&t, wall).compositions, wall_of(&s, wall).compositions);
+        assert_eq!(faces(&t, wall, "New Construction"), (150.0, -165.0));
+
+        // A file of the format before wall snapshots: no compositions field, read as none.
+        let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+        file["format"] = json!(23);
+        file["elements"][wall.to_string()].as_object_mut().unwrap().remove("compositions");
+        let (back, _) = crate::model::Model::read(&file.to_string()).unwrap();
+        let Some(Element::Wall(w)) = back.elements.get(wall) else { panic!("wall") };
+        assert!(w.compositions.is_empty());
     }
 }

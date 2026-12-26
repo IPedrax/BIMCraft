@@ -367,7 +367,7 @@ impl Piece {
 /// The layers of `owner`'s type (a floor's: its composition in `phase`), which a piece's layer is the place of.
 fn layers_of<'a>(m: &'a Model, owner: Id, phase: Option<&str>) -> &'a [Layer] {
     match m.elements.get(owner) {
-        Some(Element::Wall(w)) => m.type_layers("wall", &w.type_name),
+        Some(Element::Wall(w)) => m.wall_layers_at(w, phase),
         Some(Element::Floor(f)) => m.floor_layers_at(f, phase),
         Some(Element::Roof(r)) => m.type_layers("roof", &r.type_name),
         Some(Element::Ceiling(c)) => m.type_layers("ceiling", &c.type_name),
