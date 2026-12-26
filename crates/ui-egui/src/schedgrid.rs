@@ -82,6 +82,8 @@ pub(crate) struct View {
     marks: Option<Arc<checks::Marks>>,
     /// The grid's own place among what may have the keyboard.
     keys: Option<UiId>,
+    /// How far it is scrolled on the next frame, so that what was under the pointer stays there as it zooms.
+    scroll: Option<egui::Vec2>,
 }
 
 impl Default for View {
@@ -106,6 +108,7 @@ impl Default for View {
             menu_at: None,
             marks: None,
             keys: None,
+            scroll: None,
         }
     }
 }
@@ -866,11 +869,18 @@ impl BimApp {
         let totals = usize::from(table.totals.is_some());
         let content =
             vec2(gutter + edges.last().copied().unwrap_or(0.0) + 24.0, head + shown.rows.len() as f32 * row + totals as f32 * foot + 24.0);
+        let sight = ui.available_size();
         let source = ScrollSource { drag: DragScroll::Never, ..ScrollSource::default() };
         let grid = ui.scope_id().with("schedule grid");
         view.keys = Some(grid);
         let mut rect = Rect::NOTHING;
-        ScrollArea::both().id_salt("schedule scroll").auto_shrink([false, false]).scroll_source(source).show_viewport(ui, |ui, _| {
+        let mut area = ScrollArea::both().id_salt("schedule scroll").auto_shrink([false, false]).scroll_source(source);
+        if let Some(to) = view.scroll.take() {
+            // The scroll area still has the size from before the zoom, and would spring back to it.
+            ui.spacing_mut().scroll.kinetic.rubber_band = false;
+            area = area.scroll_offset(to.min(content - sight).max(egui::Vec2::ZERO));
+        }
+        area.show_viewport(ui, |ui, _| {
             ui.set_min_size(content);
             let origin = ui.min_rect().min;
             let lay = Lay { clip: ui.clip_rect(), origin, edges, frozen, rows: shown.rows.len(), row, foot, head, gutter };
@@ -895,6 +905,7 @@ impl BimApp {
                 shown.cell_menu(ui, view, asked);
                 context::menu_body(ui, groups, levels, &mut asked.action);
             });
+            zoom(ui, &lay, view);
             if !self.passive {
                 edit::handle(ui, &cells, &lay, shown, reads, view, asked);
                 edit::field(ui, &cells, &lay, shown, view, asked);
@@ -1214,15 +1225,24 @@ fn arrow(ui: &Ui, at: Pos2, half: f32, down: bool, color: Color32) {
     ui.painter().add(egui::Shape::convex_polygon(points, color, Stroke::NONE));
 }
 
+/// Ctrl with the wheel, or a pinch, anywhere over the grid: it zooms about the pointer, the cell under it staying there. Zoom to
+/// Fit (Ctrl+0) puts it back.
+fn zoom(ui: &Ui, lay: &Lay, view: &mut View) {
+    let (by, at) = ui.input(|i| (i.zoom_delta(), i.pointer.hover_pos()));
+    let Some(at) = at.filter(|_| by != 1.0 && ui.rect_contains_pointer(lay.clip)) else { return };
+    let zoom = (view.zoom * by).clamp(*ZOOM.start(), *ZOOM.end());
+    let by = zoom / view.zoom;
+    // Over the headings, or the columns that stay, there is nothing that scrolls that way to keep in its place.
+    let from = lay.clip.min;
+    let at = pos2(if at.x < lay.held() { from.x } else { at.x }, if at.y < from.y + lay.head { from.y } else { at.y });
+    view.scroll = Some((at - lay.origin) * by - (at - from));
+    view.zoom = zoom;
+    ui.ctx().request_repaint();
+}
+
 /// The keys the grid takes while it has them: arrows, Tab, Home, End and the Page keys move the cell, with Shift the range's
-/// corner; Ctrl+A takes every cell, Escape lets go; Ctrl with the wheel zooms, and Zoom to Fit (Ctrl+0) puts it back.
+/// corner; Ctrl+A takes every cell, Escape lets go.
 fn keys(ui: &mut Ui, cells: &Response, lay: &Lay, shown: &Shown, view: &mut View, asked: &mut Asked) {
-    if cells.contains_pointer() || cells.has_focus() {
-        let zoom = ui.input(|i| i.zoom_delta());
-        if zoom != 1.0 {
-            view.zoom = (view.zoom * zoom).clamp(*ZOOM.start(), *ZOOM.end());
-        }
-    }
     if !cells.has_focus() || lay.rows == 0 || view.rename.is_some() || view.edit.is_some() {
         return;
     }
