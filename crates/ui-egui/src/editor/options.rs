@@ -26,6 +26,7 @@ pub(crate) const OMNICLASS_TITLE: &str = msg!("OmniClass Title");
 pub(crate) const DEFAULT_ELEVATION: &str = msg!("Default Elevation");
 pub(crate) const FOLDING_MARKS: &str = msg!("Folding Marks");
 pub(crate) const DRAWING_AREA: &str = msg!("Drawing Area");
+pub(crate) const LINE_BASED: &str = msg!("Line Based");
 
 /// The options as the document holds them: a flag each, the room calculation point (its coordinates numbers, mm, or formulas a
 /// file brought), the override of the category's rule for sections, the OmniClass number and title as typed, and the
@@ -38,6 +39,8 @@ pub(crate) struct OptionsText {
     pub(crate) text_upright: bool,
     /// An annotation family's labels turn with the instance, but a half-turn is flipped back to read.
     pub(crate) text_rotates: bool,
+    /// A detail item's: placed by two points, its `Length` the distance between them. Its template decides, as Revit's does.
+    pub(crate) line_based: bool,
     pub(crate) work_plane_based: bool,
     pub(crate) always_vertical: bool,
     pub(crate) cut_with_voids_when_loaded: bool,
@@ -62,6 +65,7 @@ impl OptionsText {
             scale_with_view: f.scale_with_view,
             text_upright: f.text_upright,
             text_rotates: f.text_rotates,
+            line_based: f.line_based,
             work_plane_based: f.work_plane_based,
             always_vertical: f.always_vertical,
             cut_with_voids_when_loaded: f.cut_with_voids_when_loaded,
@@ -82,6 +86,7 @@ impl OptionsText {
         f.scale_with_view = self.scale_with_view;
         f.text_upright = self.text_upright;
         f.text_rotates = self.text_rotates;
+        f.line_based = self.line_based;
         f.work_plane_based = self.work_plane_based;
         f.always_vertical = self.always_vertical;
         f.cut_with_voids_when_loaded = self.cut_with_voids_when_loaded;
@@ -131,10 +136,17 @@ pub(crate) fn rows(ui: &mut Ui, o: &mut OptionsText, category: Category, units: 
         }
         return;
     }
-    // An annotation family's own: a paper millimetre at 1:100 is 100 millimetres in the model.
-    if category.is_annotation() {
-        tick(ui, SCALE_WITH_VIEW, &mut o.scale_with_view, true)
-            .on_hover_text(t("On: 1 × 1 at 1:100 becomes 100 × 100 in the model. Off: it stays 1 × 1 in the model."));
+    // An annotation family's own: a paper millimetre at 1:100 is 100 millimetres in the model. Off, it is a detail item,
+    // drawn at the model's size; a line-based one stays so.
+    if category.is_symbol() {
+        if category.is_annotation() {
+            let enabled = !o.line_based;
+            tick(ui, SCALE_WITH_VIEW, &mut o.scale_with_view, enabled)
+                .on_hover_text(t("On: 1 × 1 at 1:100 becomes 100 × 100 in the model. Off: it stays 1 × 1 in the model, a detail item."))
+                .on_disabled_hover_text(t(
+                    "A line-based detail item is drawn at the model's size, its Length the distance between its points.",
+                ));
+        }
         ui.label(t("Text Rotation"));
         let upright = t("Upright").to_string();
         let rotates = t("Rotate with Family").to_string();
@@ -154,6 +166,13 @@ pub(crate) fn rows(ui: &mut Ui, o: &mut OptionsText, category: Category, units: 
         o.text_upright = picked == upright;
         o.text_rotates = picked == rotates;
         ui.end_row();
+    }
+    // A detail item's template decides it (File > New > Family > Detail Item line based), shown and never changed here.
+    if category.is_annotation() && !o.scale_with_view {
+        let mut line = o.line_based;
+        tick(ui, LINE_BASED, &mut line, false).on_disabled_hover_text(t(
+            "Placed by two points, its Length the distance between them: the template it was made from decides.",
+        ));
     }
     let hosted = category.hosted();
     // A door's or a window's family can't be one, though one a file made so can still be turned off.

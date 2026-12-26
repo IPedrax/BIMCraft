@@ -82,6 +82,7 @@ impl Family {
             DimRef::LinePoint(..) | DimRef::Point(..) | DimRef::ModelLinePoint(..) => {
                 Err(Unsat::from("Align takes a plane or a line: a point faces no way to turn onto the reference".to_string()))
             }
+            DimRef::Symbol(..) => Err(Unsat::from("Align moves a symbol in its plan view".to_string())),
             DimRef::Sketch(..) | DimRef::Form(..) => {
                 Err(Unsat::from("Align turns a plane or a line onto the reference; a form's face must be parallel to it".to_string()))
             }

@@ -270,6 +270,8 @@ pub struct DetailLine {
     pub cloud: Option<f64>,
     /// A revision cloud's revision, as it's issued: "Rev 2", "B".
     pub revision: Option<String>,
+    /// Its place in its view's draw order among detail elements (`arrange`): higher draws over lower; 0, as placed.
+    pub order: i32,
 }
 
 crate::curve_struct! {
@@ -287,6 +289,8 @@ crate::curve_struct! {
         cloud: Option<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         revision: Option<String>,
+        #[serde(default, skip_serializing_if = "crate::model::is_zero_order")]
+        order: i32,
     }
 }
 
@@ -302,6 +306,7 @@ impl TryFrom<RawDetailLine> for DetailLine {
             centre_mark: r.centre_mark,
             cloud: r.cloud,
             revision: r.revision,
+            order: r.order,
         })
     }
 }
@@ -316,6 +321,7 @@ impl From<DetailLine> for RawDetailLine {
             centre_mark: l.centre_mark,
             cloud: l.cloud,
             revision: l.revision,
+            order: l.order,
             ..RawDetailLine::default()
         };
         r.set(&l.curve);

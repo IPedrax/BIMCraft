@@ -194,6 +194,52 @@ pub fn constrained(outline: &[P2], holes: &[Vec<P2>], points: &[P2], lines: &[(P
     Ok(Triangulation { points: pts, triangles })
 }
 
+/// The most a region is scaled up to be triangulated: enough to bring [`TOL`] down to the shortest line a sketch may have
+/// (`sketch::JOIN`).
+const MAX_SCALE: f64 = TOL / crate::sketch::JOIN;
+
+/// What lies inside `outline` and outside `holes`, as pieces to fill or build on: the outline as it is when nothing cuts it,
+/// else the constrained triangulation's triangles. They meet corner to corner, so no crack shows between them where they're
+/// filled, and none is left out for being thin. A region with corners nearer than ten times [`TOL`] is triangulated scaled
+/// up first (as far as [`MAX_ACROSS`] lets it, at most [`MAX_SCALE`]), so a detail down to `sketch::JOIN` keeps its shape;
+/// any other, as it is first and scaled up when that's refused. Where the triangles still miss some of the area (a hole
+/// over or along the outline's edge, more than [`MAX_CORNERS`] corners), the outline cut by each hole in turn
+/// (`walls::minus`), which leaves slivers round finely curved holes and leaves out those under a square millimetre.
+pub fn pieces(outline: &[P2], holes: &[Vec<P2>]) -> Vec<Vec<P2>> {
+    if holes.is_empty() {
+        return vec![outline.to_vec()];
+    }
+    let rings = || std::iter::once(outline).chain(holes.iter().map(Vec::as_slice));
+    let (lo, hi) = rings().flatten().fold((P2(f64::INFINITY, f64::INFINITY), P2(f64::NEG_INFINITY, f64::NEG_INFINITY)), |(lo, hi), p| {
+        (P2(lo.0.min(p.0), lo.1.min(p.1)), P2(hi.0.max(p.0), hi.1.max(p.1)))
+    });
+    let across = (hi.0 - lo.0).max(hi.1 - lo.1);
+    // A power of ten, so the corners scaled stay as round as they were.
+    let most = if across > 0.0 { (MAX_ACROSS / 10.0 / across).clamp(1.0, MAX_SCALE) } else { 1.0 };
+    let most = 10f64.powi(most.log10().floor() as i32);
+    let fine = rings().flat_map(geom::ring_edges).any(|(a, b)| a.dist(b) < 10.0 * TOL);
+    let scales = if fine { [most, 1.0] } else { [1.0, most] };
+    let whole = geom::area(outline).abs() - holes.iter().map(|h| geom::area(h).abs()).sum::<f64>();
+    for (n, &k) in scales.iter().enumerate() {
+        if n > 0 && k == scales[0] {
+            break;
+        }
+        let there = |p: &P2| P2((p.0 - lo.0) * k, (p.1 - lo.1) * k);
+        let back = |p: P2| P2(lo.0 + p.0 / k, lo.1 + p.1 / k);
+        let scaled: Vec<Vec<P2>> = holes.iter().map(|h| h.iter().map(there).collect()).collect();
+        let Ok(t) = constrained(&outline.iter().map(there).collect::<Vec<_>>(), &scaled, &[], &[]) else { continue };
+        let points: Vec<P2> = t.points.iter().map(|p| back(*p)).collect();
+        let corner = |i: usize| points.get(i).copied().unwrap_or_default();
+        let tris: Vec<Vec<P2>> = t.triangles.iter().map(|k| k.map(corner).to_vec()).collect();
+        let area: f64 = tris.iter().map(|r| geom::area(r).abs()).sum();
+        // As near as the original's millimetre squared, in the region's own units.
+        if (area - whole).abs() <= (1.0 + whole.abs() * k * k * 1e-9) / (k * k) {
+            return tris;
+        }
+    }
+    holes.iter().fold(vec![outline.to_vec()], |parts, hole| crate::walls::minus(&parts, hole))
+}
+
 /// The triangles of `t` made into fewer pieces where neighbours lie in one plane: two that share an edge are one when
 /// `on(plane, corner)` holds for each one's plane and each corner of the other. Each piece is the loops round it in
 /// plan, its outline counter-clockwise first and then its holes clockwise, with its first triangle's plane (`planes`
@@ -1025,5 +1071,50 @@ mod tests {
         for (a, b) in lines {
             assert!(!crossed(&t, a, b));
         }
+    }
+
+    /// A region's pieces as [`pieces`] gives them, from the sketch solver: their area the region's, and every edge inside
+    /// it a whole edge of two of them, corner to corner, so no crack or sliver shows between them where a fill is drawn.
+    fn seamless(lines: &[crate::sketch::SketchLine]) {
+        let profile = crate::sketch::solve(lines).expect("it closes");
+        for r in &profile.regions {
+            let ps = pieces(&r.outer, &r.holes);
+            let got: f64 = ps.iter().map(|p| geom::area(p).abs()).sum();
+            let want = region(&r.outer, &r.holes);
+            assert!((got - want).abs() <= want * 1e-9, "pieces cover {got} mm², the region {want} mm²");
+            // An edge along the outline or a hole: both its ends on one of theirs (the triangulation's corners are on a grid).
+            let near = want.sqrt() * 1e-6;
+            let rim = |a: P2, b: P2| {
+                std::iter::once(&r.outer)
+                    .chain(&r.holes)
+                    .flat_map(|ring| geom::ring_edges(ring))
+                    .any(|(p, q)| geom::dist_to_segment(a, p, q) <= near && geom::dist_to_segment(b, p, q) <= near)
+            };
+            let all: Vec<(P2, P2)> = ps.iter().flat_map(|p| geom::ring_edges(p).collect::<Vec<_>>()).collect();
+            let set: HashSet<_> = all.iter().map(|&(a, b)| key(a, b)).collect();
+            for &(a, b) in &all {
+                assert!(rim(a, b) || set.contains(&key(b, a)), "an edge inside the region has no twin: a T-junction");
+            }
+        }
+    }
+
+    fn key(a: P2, b: P2) -> (u64, u64, u64, u64) {
+        (a.0.to_bits(), a.1.to_bits(), b.0.to_bits(), b.1.to_bits())
+    }
+
+    fn square_with_round_hole(side: f64, radius: f64) -> Vec<crate::sketch::SketchLine> {
+        let mut lines: Vec<crate::sketch::SketchLine> =
+            geom::ring_edges(&rect(0.0, 0.0, side, side)).map(|(a, b)| crate::sketch::SketchLine::new(a, b)).collect();
+        let centre = P2(side / 2.0, side / 2.0);
+        lines.push(crate::curves::Curve::Circle { centre, radius }.into());
+        lines
+    }
+
+    #[test]
+    fn a_region_with_a_round_hole_is_filled_without_cracks_or_dropped_slivers() {
+        seamless(&square_with_round_hole(300.0, 100.0));
+        seamless(&square_with_round_hole(300.0, 149.0));
+        // A detail far under the triangulation's millimetre: a 0.6 mm square round a 0.3 mm circle.
+        seamless(&square_with_round_hole(0.6, 0.15));
     }
 }
