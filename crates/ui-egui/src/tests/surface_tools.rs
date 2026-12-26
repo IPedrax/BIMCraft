@@ -321,6 +321,37 @@ fn a_ground_points_drag_shows_its_contours_live_and_changes_that_point_alone() {
     assert!(h.state().shape_preview.is_none());
 }
 
+/// A held drag beside an open pit: its contours stop at the pit's edge, as the plan's and the model's do.
+#[test]
+fn a_held_drag_draws_no_contour_over_an_open_pit() {
+    let (mut h, id) = on_slope();
+    let slab = json!({"boundary": [[5500, 3000], [7000, 3000], [7000, 4500], [5500, 4500]], "offset": -1000});
+    let slab = h.state_mut().session.execute("floor", &slab).unwrap()["id"].clone();
+    h.state_mut().session.execute("excavate", &json!({"id": id, "by": [slab], "open": true})).unwrap();
+    h.state_mut().selection = vec![id];
+    h.run();
+    topmost(&mut h, "Modify | Toposolids");
+    press(&mut h, "Modify Sub Elements");
+    let b = hold(&mut h, P2(5000.0, 5000.0), P2(6000.0, 5600.0));
+    let over_the_pit = |a: P2, b: P2| {
+        (1..20).any(|k| {
+            let q = a + (b - a) * (f64::from(k) / 20.0);
+            (5510.0..6990.0).contains(&q.0) && (3010.0..4490.0).contains(&q.1)
+        })
+    };
+    // The ground's own contours, whole, would run over it as the point is held.
+    let shape = h.state().shape_preview.as_ref().expect("held").shape.clone();
+    let m = &h.state().session.model;
+    let Some(Element::Toposolid(t)) = m.elements.get(id) else { panic!("no ground") };
+    let held = bimcraft_core::model::Toposolid { shape, ..t.clone() };
+    let whole = bimcraft_core::site::contours::lines(m, &held);
+    assert!(whole.iter().flat_map(|c| &c.lines).any(|(a, b)| over_the_pit(*a, *b)));
+    let change = h.state().shape_cache.shown().expect("what the drag changes");
+    assert!(!change.contours.is_empty());
+    assert!(!change.contours.iter().any(|[a, b]| over_the_pit(P2(a[0], a[1]), P2(b[0], b[1]))), "{:?}", change.contours);
+    let_go(&mut h, b);
+}
+
 /// Edit mode on a survey of thousands of points, and a drag held on it: with `BIMCRAFT_SITE_DUMP` set to a folder.
 #[test]
 fn big_survey_screenshots() {

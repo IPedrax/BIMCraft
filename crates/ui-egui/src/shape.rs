@@ -285,11 +285,12 @@ fn fresh(old: &[[P3; 2]], new: Vec<[P3; 2]>) -> Vec<[P3; 2]> {
     left
 }
 
-/// The contour lines of toposolid `id` as `f` shapes it, in the model; none for a floor or a roof.
+/// The contour lines of toposolid `id` as `f` shapes it, in the model, where a view draws them: none over an open pit, and none
+/// for a floor or a roof.
 fn contour_lines(m: &Model, id: Id, f: &Floor) -> Vec<[P3; 2]> {
     let Some(Element::Toposolid(t)) = m.elements.get(id) else { return Vec::new() };
     let t = bimcraft_core::model::Toposolid { shape: f.shape.clone(), ..t.clone() };
-    bimcraft_core::site::contours::lines(m, &t)
+    bimcraft_core::site::contours::shown(m, &t)
         .into_iter()
         .flat_map(|c| c.lines.into_iter().map(move |(a, b)| [[a.0, a.1, c.z], [b.0, b.1, c.z]]))
         .collect()
