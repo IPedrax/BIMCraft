@@ -7566,8 +7566,8 @@ msgstr "Цилиндр"
 msgid "Cyrillic Upper"
 msgstr "Прописные кириллические буквы"
 
-#: crates/core/src/render.rs:8712
-#: crates/core/src/render.rs:9228
+#: crates/core/src/render.rs:8716
+#: crates/core/src/render.rs:9232
 msgid "DN"
 msgstr "ВНИЗ"
 
@@ -29933,8 +29933,8 @@ msgstr "Типы через запятую (пусто — все):"
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:8712
-#: crates/core/src/render.rs:9228
+#: crates/core/src/render.rs:8716
+#: crates/core/src/render.rs:9232
 msgid "UP"
 msgstr "ВВЕРХ"
 

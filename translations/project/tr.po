@@ -91,7 +91,7 @@ msgstr "Kategori"
 msgid "Ceiling Luminaire"
 msgstr "Tavan Armatürü"
 
-#: crates/core/src/render.rs:6721
+#: crates/core/src/render.rs:6725
 msgid "Ceiling Plan"
 msgstr "Tavan Planı"
 
@@ -194,8 +194,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr "Panoya Kes"
 
-#: crates/core/src/render.rs:8712
-#: crates/core/src/render.rs:9228
+#: crates/core/src/render.rs:8716
+#: crates/core/src/render.rs:9232
 msgid "DN"
 msgstr "AŞAĞI"
 
@@ -1282,8 +1282,8 @@ msgstr "Açma Akımı"
 msgid "Type"
 msgstr "Tip"
 
-#: crates/core/src/render.rs:8712
-#: crates/core/src/render.rs:9228
+#: crates/core/src/render.rs:8716
+#: crates/core/src/render.rs:9232
 msgid "UP"
 msgstr "YUKARI"
 

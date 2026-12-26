@@ -604,6 +604,71 @@ pub fn cuts_of(m: &Model, g: Guid) -> Vec<Id> {
     m.rare(CATEGORY).into_iter().filter(|id| matches!(m.elements.get(*id), Some(Element::DormerCut(c)) if c.roof == g)).collect()
 }
 
+/// The line from `a` to `b` in the runs `keep` holds of: it is asked in the middle of each part `rings` divide it into.
+fn runs_where<'a>(a: P2, b: P2, rings: impl Iterator<Item = &'a Vec<P2>>, keep: impl Fn(P2) -> bool) -> Vec<(P2, P2)> {
+    let mut at: Vec<f64> = rings.flat_map(|r| geom::ring_edges(r)).filter_map(|(c, d)| geom::crossing(a, b, c, d)).collect();
+    at.extend([0.0, 1.0]);
+    at.retain(|t| (0.0..=1.0).contains(t));
+    at.sort_by(f64::total_cmp);
+    let point = |t: f64| a + (b - a) * t;
+    at.iter()
+        .zip(at.iter().skip(1))
+        .filter(|(t, u)| *u - *t > 1e-9 && keep(point((*t + *u) * 0.5)))
+        .map(|(t, u)| (point(*t), point(*u)))
+        .collect()
+}
+
+/// `ring`, a face or the outline of roof `r`, as a plan draws it: in open runs that leave out the roof's edge where a cut runs
+/// out through it. None where nothing breaks it.
+pub(crate) fn broken_edge(r: &Roof, ring: &[P2]) -> Option<Vec<Vec<P2>>> {
+    if r.dormer_cuts.is_empty() || r.extrusion.is_some() {
+        return None;
+    }
+    let edges: Vec<(P2, P2)> = r.edges().collect();
+    let on_edge = |q: P2| edges.iter().any(|(c, d)| geom::dist_to_segment(q, *c, *d) <= ALONG);
+    let cut = |q: P2| r.dormer_cuts.iter().any(|h| geom::contains(h, q)) && on_edge(q);
+    let (mut runs, mut broken): (Vec<Vec<P2>>, bool) = (Vec::new(), false);
+    for (a, b) in geom::ring_edges(ring).filter(|(a, b)| a.dist(*b) > 1e-6) {
+        let kept = runs_where(a, b, r.dormer_cuts.iter(), |q| !cut(q));
+        broken |= kept.iter().map(|(a, b)| a.dist(*b)).sum::<f64>() < a.dist(b) - TOL;
+        for (a, b) in kept {
+            match runs.last_mut().filter(|run| run.last().is_some_and(|q| q.dist(a) <= 1e-6)) {
+                Some(run) => run.push(b),
+                None => runs.push(vec![a, b]),
+            }
+        }
+    }
+    broken.then_some(runs)
+}
+
+/// The sides of the notches in roof `g`'s edges that show in a plan: from the edge up to where the dormer's own roof is over them.
+pub(crate) fn notch_sides(m: &Model, g: Guid) -> Vec<(P2, P2)> {
+    let Some(Element::Roof(r)) = m.elements.get(g) else { return Vec::new() };
+    if r.dormer_cuts.is_empty() || r.extrusion.is_some() {
+        return Vec::new();
+    }
+    let edges: Vec<(P2, P2)> = r.edges().collect();
+    let along = |a: P2, b: P2| edges.iter().any(|(c, d)| [a, b].iter().all(|q| geom::dist_to_segment(*q, *c, *d) <= PAST_EDGE + ALONG));
+    let over: Vec<Vec<P2>> = cuts_of(m, g)
+        .into_iter()
+        .filter_map(|id| match m.elements.get(id) {
+            Some(Element::DormerCut(c)) => m.elements.get(c.dormer),
+            _ => None,
+        })
+        .filter_map(|e| match e {
+            Element::Roof(d) => Some(m.roof_outline(d)),
+            _ => None,
+        })
+        .collect();
+    r.dormer_cuts
+        .iter()
+        .filter(|h| geom::ring_edges(h).any(|(a, b)| along(a, b)))
+        .flat_map(|h| geom::ring_edges(h).filter(|(a, b)| !along(*a, *b)).collect::<Vec<_>>())
+        .flat_map(|(a, b)| runs_where(a, b, over.iter(), |q| !over.iter().any(|o| geom::contains(o, q))))
+        .filter(|(a, b)| a.dist(*b) > PAST_EDGE + ALONG)
+        .collect()
+}
+
 /// The elements `ids` to copy, with the cut of each dormer whose roof and walls are all among them. A cut without its dormer
 /// isn't copied: it would open the roof twice in one place.
 pub(crate) fn copied_with(m: &Model, mut ids: Vec<Id>) -> Result<Vec<Id>, String> {
@@ -720,13 +785,14 @@ pub(crate) fn keep(s: &mut Session, before: &Model, redrawn: bool) -> Result<(),
             Ok(hole) => {
                 // An edit may not open a side that was closed. A wall deleted takes its side with it, and one a file holds open
                 // already stops nothing.
-                if let (Some(Element::DormerCut(old)), Some(open)) = (before.elements.get(*id), still_open(m, &next, &hole))
+                if let (Some(Element::DormerCut(old)), Some(_)) = (before.elements.get(*id), still_open(m, &next, &hole))
                     && old.walls.len() == next.walls.len()
                     && solve(before, old).is_ok_and(|was| still_open(before, old, &was).is_none())
                 {
                     return Err(format!(
-                        "this would break {}: {open}. Move the dormer's walls and roof together, or edit or delete the cut first",
-                        named(m, m.guid(*id))
+                        "this would leave dormer cut {} open on a side no wall or roof line closes. Move the dormer's walls and roof \
+                         together, or edit or delete the cut first",
+                        m.shown(m.guid(*id))
                     ));
                 }
                 next.outline = hole.rings;
@@ -740,8 +806,8 @@ pub(crate) fn keep(s: &mut Session, before: &Model, redrawn: bool) -> Result<(),
                 Some(Element::DormerCut(old)) if solve(before, old).is_err() => continue,
                 _ => {
                     return Err(format!(
-                        "this would break {}: {why}. Edit or delete the cut first, then make the change",
-                        named(m, m.guid(*id))
+                        "this would break dormer cut {}: {why}. Edit or delete the cut first, then make the change",
+                        m.shown(m.guid(*id))
                     ));
                 }
             },

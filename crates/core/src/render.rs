@@ -6524,9 +6524,13 @@ pub(crate) fn plan_raw(
                     roof(&mut d, m, id, r, look.no_fill(id, false), Some(&omitted));
                 } else if range.cut < eave && eave <= range.top {
                     for ring in std::iter::once(&m.roof_outline(r)).chain(&r.courtyards) {
-                        let pts = ring.iter().map(|p| d.view.px(*p)).collect();
-                        let dash = d.dash(&DASHED);
-                        d.stroke(pts, BY_CATEGORY, INK, dash, true);
+                        let runs = crate::dormer_cut::broken_edge(r, ring);
+                        let closed = runs.is_none();
+                        for run in runs.unwrap_or_else(|| vec![ring.clone()]) {
+                            let pts = run.iter().map(|p| d.view.px(*p)).collect();
+                            let dash = d.dash(&DASHED);
+                            d.stroke(pts, BY_CATEGORY, INK, dash, closed);
+                        }
                     }
                 }
             }
@@ -9331,16 +9335,28 @@ fn roof(d: &mut Drawing, m: &Model, id: Id, r: &Roof, no_fill: bool, omitted: Op
         if !no_fill {
             override_patterns(d, m, std::slice::from_ref(&f), false, (P2(0.0, 0.0), 0.0));
         }
-        d.line(&f, BY_CATEGORY, if shaped { FAINT } else { INK }, true);
+        roof_ring(d, r, &f, if shaped { FAINT } else { INK });
     }
     if shaped {
         for ring in std::iter::once(&r.boundary).chain(&r.courtyards) {
-            d.line(ring, BY_CATEGORY, INK, true);
+            roof_ring(d, r, ring, INK);
         }
+    }
+    // A wall dormer's notch in its eave: its sides, out from under the dormer's roof.
+    for (a, b) in crate::dormer_cut::notch_sides(m, m.guid(id)) {
+        d.line(&[a, b], BY_CATEGORY, INK, false);
     }
     // The holes the voids of what is on its faces cut it with, where they are just under its top (T16b).
     for ring in slab_holes(m, id, crate::hosting::FaceRole::Top, omitted) {
         d.line(&ring, BY_CATEGORY, INK, true);
+    }
+}
+
+/// A ring of roof `r`, its edge broken where a dormer cut runs out through it.
+fn roof_ring(d: &mut Drawing, r: &Roof, ring: &[P2], ink: Rgb) {
+    match crate::dormer_cut::broken_edge(r, ring) {
+        Some(runs) => runs.iter().for_each(|run| d.line(run, BY_CATEGORY, ink, false)),
+        None => d.line(ring, BY_CATEGORY, ink, true),
     }
 }
 

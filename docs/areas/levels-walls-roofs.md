@@ -759,8 +759,9 @@ window asks for those lines to be clicked too, as it does for the walls. A cut i
 roofs' and walls' contextual tab.
 
 What it doesn't do: a wall dormer moved up the roof keeps its notch out to the eave, in front of a front wall that isn't one of its
-picks; deleting a cheek opens that side without a word; a slanted wall bounds the hole by its face at its base; a cut can't be put in a group; a plan draws nothing new for
-one, as it draws no roof opening.
+picks; deleting a cheek opens that side without a word; a slanted wall bounds the hole by its face at its base; a cut can't be put in a group; a plan draws no
+hole inside a roof, as it draws no roof opening. A notch it does draw: the eave is broken there, with the notch's sides out to where the
+dormer's roof is over them (`broken_edge`, `notch_sides`).
 
 ## Framing members
 
