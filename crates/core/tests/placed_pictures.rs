@@ -426,8 +426,8 @@ mod tests {
         assert_eq!((lo, hi), (P2(-1000.0, -1000.0), P2(1200.0, 1100.0)), "its extent takes the picture in");
         assert_eq!([50.0, 150.0, 400.0].map(|x| in_drafting(&s, id, P2(x, 50.0))), [RED, BLUE, WHITE]);
         // A solid region over it, until it is brought to the front.
-        let square = json!([[0, 0], [100, 0], [100, 100], [0, 100]]);
-        run(&mut s, "filled_region", json!({"view": id, "points": square, "type": "Solid Black"}));
+        let square = json!([[[0, 0], [100, 0]], [[100, 0], [100, 100]], [[100, 100], [0, 100]], [[0, 100], [0, 0]]]);
+        run(&mut s, "filled_region", json!({"view": id, "sketch": square}));
         assert_ne!(in_drafting(&s, id, P2(50.0, 50.0)), RED);
         run(&mut s, "modify", json!({"id": v["id"], "front": true}));
         assert_eq!(in_drafting(&s, id, P2(50.0, 50.0)), RED);
@@ -466,6 +466,7 @@ mod tests {
     #[test]
     fn a_reference_callout_has_no_drawing_to_put_a_picture_in() {
         let mut s = Session::new();
+        run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true}));
         let id = run(&mut s, "drafting_view", json!({"name": "Eave"}))["id"].clone();
         let mark = json!({"parent": "Level 1", "region": [[1000, 1000], [3000, 3000]], "drafting": id});
         let mark = run(&mut s, "detail_view", mark)["id"].clone();
