@@ -484,7 +484,7 @@ msgstr ""
 msgid "A dictionary is a file of parameter definitions that projects can share. Load one, then choose the active one to work with below."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:6684
+#: crates/ui-egui/src/canvas.rs:6687
 msgid "A dimension has two references at least."
 msgstr ""
 
@@ -1558,7 +1558,7 @@ msgstr ""
 msgid "Add/Remove Segments"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4198
+#: crates/ui-egui/src/canvas.rs:4201
 msgid "Add/Remove Segments works in a 3D view."
 msgstr ""
 
@@ -4393,7 +4393,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "吸頂燈"
 
-#: crates/ui-egui/src/canvas.rs:3465
+#: crates/ui-egui/src/canvas.rs:3468
 #: crates/ui-egui/src/properties.rs:3733
 #: crates/ui-rune/src/views.rs:358
 msgid "Ceiling Plan"
@@ -4548,7 +4548,7 @@ msgstr ""
 msgid "Centre Stringer Width (Optional)"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8356
+#: crates/ui-egui/src/canvas.rs:8359
 msgid "Centreline"
 msgstr ""
 
@@ -5149,7 +5149,7 @@ msgstr ""
 msgid "Click a painted face to take its paint off."
 msgstr "單擊已上漆的面以去除其油漆。"
 
-#: crates/ui-egui/src/canvas.rs:4258
+#: crates/ui-egui/src/canvas.rs:4261
 msgid "Click a panel of the curtain wall to put the opening in."
 msgstr ""
 
@@ -5244,7 +5244,7 @@ msgstr ""
 msgid "Click a stair or a ramp for a railing down each side, or the start of a path."
 msgstr "單擊樓梯或坡道，在兩側各創建一道欄杆扶手；或單擊路徑的起點。"
 
-#: crates/ui-egui/src/canvas.rs:4284
+#: crates/ui-egui/src/canvas.rs:4287
 #: crates/ui-egui/src/lib.rs:9656
 msgid "Click a straight wall, a line or a slab's edge for the elevation to look at."
 msgstr ""
@@ -5351,7 +5351,7 @@ msgstr ""
 msgid "Click away from the origin."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5138
+#: crates/ui-egui/src/canvas.rs:5141
 msgid "Click both ends of each riser. A stair needs two risers at least."
 msgstr ""
 
@@ -6040,7 +6040,7 @@ msgstr ""
 msgid "Click where the north arrow goes. Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5577
+#: crates/ui-egui/src/canvas.rs:5580
 msgid "Click where the note goes: its top left corner."
 msgstr ""
 
@@ -7914,8 +7914,8 @@ msgstr "圓柱體"
 msgid "Cyrillic Upper"
 msgstr ""
 
-#: crates/core/src/render.rs:9137
-#: crates/core/src/render.rs:9653
+#: crates/core/src/render.rs:9296
+#: crates/core/src/render.rs:9812
 msgid "DN"
 msgstr "下"
 
@@ -8441,7 +8441,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:24072
+#: crates/core/src/commands.rs:24081
 msgid "Dependent"
 msgstr "相關"
 
@@ -8547,7 +8547,7 @@ msgstr "分離頂部/底部"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:23766
+#: crates/core/src/commands.rs:23775
 #: crates/ui-egui/src/draw.rs:743
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -8788,12 +8788,12 @@ msgstr ""
 msgid "Dimension label {} sets this end: change it in Family Types."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:6449
+#: crates/ui-egui/src/canvas.rs:6452
 msgid "Dimension text"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:6458
-#: crates/ui-egui/src/canvas.rs:6520
+#: crates/ui-egui/src/canvas.rs:6461
+#: crates/ui-egui/src/canvas.rs:6523
 msgid "Dimension {}"
 msgstr "尺寸標注 {}"
 
@@ -9142,7 +9142,7 @@ msgstr "正在下載 BIMCraft {}…"
 msgid "Downloads and checks the update; BIMCraft then closes, updates and starts again."
 msgstr "下載並校驗更新；隨後 BIMCraft 會關閉、更新並重新啟動。"
 
-#: crates/core/src/commands.rs:23833
+#: crates/core/src/commands.rs:23842
 #: crates/ui-egui/src/fillpatterns.rs:547
 msgid "Drafting"
 msgstr "繪圖"
@@ -10113,7 +10113,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:2816
 #: crates/core/src/site/colours.rs:51
-#: crates/ui-egui/src/canvas.rs:7449
+#: crates/ui-egui/src/canvas.rs:7452
 #: crates/ui-egui/src/clouds.rs:516
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:793
@@ -10371,7 +10371,7 @@ msgstr ""
 msgid "Envelope and Energy"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:6614
+#: crates/ui-egui/src/canvas.rs:6617
 msgid "Equal"
 msgstr "相等"
 
@@ -10755,7 +10755,7 @@ msgstr "範圍"
 msgid "Exterior"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8354
+#: crates/ui-egui/src/canvas.rs:8357
 #: crates/ui-egui/src/sketch.rs:112
 msgid "Exterior Face"
 msgstr ""
@@ -14088,7 +14088,7 @@ msgstr ""
 msgid "Insert from File"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:7301
+#: crates/ui-egui/src/canvas.rs:7304
 #: crates/ui-egui/src/stairgrips.rs:152
 msgid "Inside the rules"
 msgstr ""
@@ -14215,7 +14215,7 @@ msgstr "界面縮放"
 msgid "Interior"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8355
+#: crates/ui-egui/src/canvas.rs:8358
 #: crates/ui-egui/src/sketch.rs:111
 msgid "Interior Face"
 msgstr ""
@@ -14580,7 +14580,7 @@ msgstr "合併為多段線"
 msgid "Join into Polyline (PJ): the lines selected, meeting end to end, become one polyline"
 msgstr "合併為多段線 (PJ)：首尾相接的選定線合併為一條多段線"
 
-#: crates/ui-egui/src/canvas.rs:4505
+#: crates/ui-egui/src/canvas.rs:4508
 msgid "Joined: {} cuts {}."
 msgstr ""
 
@@ -15954,7 +15954,7 @@ msgstr ""
 msgid "Lock Tread Depth: keep every tread the same depth. Turn it off to let each flight stretch or squeeze its treads, within the rules, so it ends exactly where you click."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:6800
+#: crates/ui-egui/src/canvas.rs:6803
 msgid "Lock alignment"
 msgstr "鎖定對齊"
 
@@ -15962,11 +15962,11 @@ msgstr "鎖定對齊"
 msgid "Lock locks a line picked with no Offset, in a plan or an elevation"
 msgstr "鎖定僅鎖定在無偏移時拾取的線，適用於平面或立面"
 
-#: crates/ui-egui/src/canvas.rs:6413
+#: crates/ui-egui/src/canvas.rs:6416
 msgid "Lock segment {}"
 msgstr "鎖定第 {} 段"
 
-#: crates/ui-egui/src/canvas.rs:6426
+#: crates/ui-egui/src/canvas.rs:6429
 msgid "Lock segment {} at its length, so what it measures to moves together"
 msgstr ""
 
@@ -15978,7 +15978,7 @@ msgstr "鎖定：每條拾取的線都鎖定到其拾取來源上，如同“對
 msgid "Lock: the dimensions this parameter labels keep its value when planes are dragged"
 msgstr "鎖定：拖動平面時，此參數所標記的尺寸標注保持其值"
 
-#: crates/ui-egui/src/canvas.rs:6779
+#: crates/ui-egui/src/canvas.rs:6782
 msgid "Locked segment {}"
 msgstr "已鎖定第 {} 段"
 
@@ -16124,7 +16124,7 @@ msgstr ""
 msgid "Make Checked Type"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:6874
+#: crates/ui-egui/src/canvas.rs:6877
 msgid "Make Dimension Permanent"
 msgstr ""
 
@@ -17034,7 +17034,7 @@ msgstr ""
 msgid "Modify Returns"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4195
+#: crates/ui-egui/src/canvas.rs:4198
 msgid "Modify Returns and Add/Remove Walls work in a 3D view."
 msgstr ""
 
@@ -17515,7 +17515,7 @@ msgstr ""
 msgid "N/S"
 msgstr ""
 
-#: crates/core/src/render.rs:6796
+#: crates/core/src/render.rs:6955
 msgid "NOT ENCLOSED"
 msgstr "未封閉"
 
@@ -17903,7 +17903,7 @@ msgstr "由線創建的新圖案"
 msgid "New pitch: {}°"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:7361
+#: crates/ui-egui/src/canvas.rs:7364
 msgid "New point: {}"
 msgstr ""
 
@@ -19587,13 +19587,13 @@ msgstr ""
 msgid "Outline Offset: a number in {}"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:7302
+#: crates/ui-egui/src/canvas.rs:7305
 #: crates/ui-egui/src/properties.rs:4038
 #: crates/ui-egui/src/stairgrips.rs:153
 msgid "Outside 1 rule"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:7303
+#: crates/ui-egui/src/canvas.rs:7306
 #: crates/ui-egui/src/properties.rs:4038
 #: crates/ui-egui/src/stairgrips.rs:154
 msgid "Outside {} rules"
@@ -20045,7 +20045,7 @@ msgstr ""
 msgid "Paste: click where the copies go; Esc cancels."
 msgstr ""
 
-#: crates/core/src/commands.rs:14633
+#: crates/core/src/commands.rs:14642
 msgid "Pasted picture"
 msgstr "貼上的圖片"
 
@@ -20300,7 +20300,7 @@ msgstr "重新拾取"
 msgid "Pick Faces"
 msgstr "拾取面"
 
-#: crates/ui-egui/src/canvas.rs:4308
+#: crates/ui-egui/src/canvas.rs:4311
 msgid "Pick Faces: click a face of a mass"
 msgstr "拾取面：請單擊體量的一個面"
 
@@ -22067,8 +22067,8 @@ msgstr ""
 msgid "Project Name"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:7586
-#: crates/ui-egui/src/canvas.rs:7598
+#: crates/ui-egui/src/canvas.rs:7589
+#: crates/ui-egui/src/canvas.rs:7601
 #: crates/ui-egui/src/graphics.rs:742
 #: crates/ui-rune/src/messages.rs:295
 msgid "Project North"
@@ -22203,7 +22203,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:1045
-#: crates/core/src/commands.rs:15140
+#: crates/core/src/commands.rs:15149
 #: crates/ui-egui/src/site/toposolid.rs:111
 msgid "Property Line"
 msgstr ""
@@ -22353,7 +22353,7 @@ msgstr ""
 msgid "Quotes"
 msgstr ""
 
-#: crates/core/src/render.rs:6796
+#: crates/core/src/render.rs:6955
 msgid "REDUNDANT"
 msgstr "冗餘"
 
@@ -23989,7 +23989,7 @@ msgstr ""
 msgid "Roof: Fascia"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4188
+#: crates/ui-egui/src/canvas.rs:4191
 msgid "Roof: Fascia places in a 3D view: open one and click a roof's eave."
 msgstr ""
 
@@ -25077,7 +25077,7 @@ msgstr "段 {} 間距"
 msgid "Segment {} Text"
 msgstr "段 {} 文字"
 
-#: crates/ui-egui/src/canvas.rs:6424
+#: crates/ui-egui/src/canvas.rs:6427
 msgid "Segment {} is locked at its length: what it measures to moves together. Click to unlock it"
 msgstr ""
 
@@ -26411,15 +26411,15 @@ msgstr ""
 msgid "Snap Right"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8198
+#: crates/ui-egui/src/canvas.rs:8201
 msgid "Snap reference cleared"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8197
+#: crates/ui-egui/src/canvas.rs:8200
 msgid "Snap reference marked"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8199
+#: crates/ui-egui/src/canvas.rs:8202
 msgid "Snap reference moved"
 msgstr ""
 
@@ -27222,7 +27222,7 @@ msgstr ""
 msgid "Step in"
 msgstr "內縮量"
 
-#: crates/ui-egui/src/canvas.rs:7273
+#: crates/ui-egui/src/canvas.rs:7276
 msgid "Step {} of {} - {}"
 msgstr ""
 
@@ -27705,7 +27705,7 @@ msgstr ""
 msgid "Switch Join Order: click the form it is joined to. Esc lets the first form go."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4506
+#: crates/ui-egui/src/canvas.rs:4509
 msgid "Switched: {} now cuts {}."
 msgstr ""
 
@@ -27921,7 +27921,7 @@ msgstr ""
 msgid "Tab: select the chain, Shift+Tab: previous"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:7313
+#: crates/ui-egui/src/canvas.rs:7316
 msgid "Tab: {} risers of {}, treads {}"
 msgstr ""
 
@@ -28138,7 +28138,7 @@ msgstr "臨時隔離圖元"
 msgid "Temporary dimension"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:6342
+#: crates/ui-egui/src/canvas.rs:6345
 msgid "Temporary dimension {}"
 msgstr "臨時尺寸標注 {}"
 
@@ -28431,7 +28431,7 @@ msgstr ""
 msgid "That symbol is gone."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8551
+#: crates/ui-egui/src/canvas.rs:8554
 msgid "That would close a loop of joins, each cutting the next: {}. Join these two the other way round, or unjoin one of the loop first."
 msgstr ""
 
@@ -28656,19 +28656,19 @@ msgstr ""
 msgid "The colours of the view house in the corner of the 3D views."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8576
+#: crates/ui-egui/src/canvas.rs:8579
 msgid "The component cuts this wall already."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8578
+#: crates/ui-egui/src/canvas.rs:8581
 msgid "The component doesn't cut this wall: there is nothing to uncut."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8574
+#: crates/ui-egui/src/canvas.rs:8577
 msgid "The component stands on a face of this wall and cuts it already."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8572
+#: crates/ui-egui/src/canvas.rs:8575
 msgid "The component's voids don't reach the wall. Move it so they pass into the wall, then cut."
 msgstr ""
 
@@ -29084,7 +29084,7 @@ msgstr ""
 msgid "The numbers each standard sets (margins, folds, pens) came with a contribution and have not been checked against the standards named."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8556
+#: crates/ui-egui/src/canvas.rs:8559
 msgid "The one to cut is joined to {} that cut it already, the most there may be. Unjoin one of them first."
 msgstr ""
 
@@ -29753,7 +29753,7 @@ msgstr ""
 msgid "The whole project: {}"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5098
+#: crates/ui-egui/src/canvas.rs:5101
 msgid "The width \"{}\" isn't a length. Type a number, such as 1200."
 msgstr ""
 
@@ -29972,15 +29972,15 @@ msgstr "將這些圖案導出為 PAT 檔案（實心除外）"
 msgid "These rooms have floors or ceilings connected to them. Delete those too, or keep them as ordinary floors and ceilings?"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8544
+#: crates/ui-egui/src/canvas.rs:8547
 msgid "These two are joined already. Switch Join Order changes which cuts which."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8546
+#: crates/ui-egui/src/canvas.rs:8549
 msgid "These two aren't joined."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8542
+#: crates/ui-egui/src/canvas.rs:8545
 msgid "These two don't meet. Move one so they overlap or share a face, then join them."
 msgstr ""
 
@@ -30689,7 +30689,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:1095
-#: crates/core/src/commands.rs:15223
+#: crates/core/src/commands.rs:15232
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -30915,8 +30915,8 @@ msgstr ""
 msgid "Trip"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:7587
-#: crates/ui-egui/src/canvas.rs:7599
+#: crates/ui-egui/src/canvas.rs:7590
+#: crates/ui-egui/src/canvas.rs:7602
 #: crates/ui-egui/src/graphics.rs:743
 #: crates/ui-rune/src/messages.rs:377
 msgid "True North"
@@ -30962,7 +30962,7 @@ msgstr "關閉捕捉替換"
 msgid "Turn the underlay about a point picked in the view"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:6306
+#: crates/ui-egui/src/canvas.rs:6309
 msgid "Turn the wall about its {}: {}"
 msgstr "繞牆的{}旋轉牆：{}"
 
@@ -31231,8 +31231,8 @@ msgstr ""
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:9137
-#: crates/core/src/render.rs:9653
+#: crates/core/src/render.rs:9296
+#: crates/core/src/render.rs:9812
 msgid "UP"
 msgstr "上"
 
@@ -31478,7 +31478,7 @@ msgstr ""
 msgid "Unjoin Geometry: click the form it is joined to. Esc lets the first form go."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4507
+#: crates/ui-egui/src/canvas.rs:4510
 msgid "Unjoined: {} and {}."
 msgstr ""
 
@@ -31533,11 +31533,11 @@ msgstr ""
 msgid "Unlock"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:6757
+#: crates/ui-egui/src/canvas.rs:6760
 msgid "Unlock alignment"
 msgstr "解鎖對齊"
 
-#: crates/core/src/commands.rs:24495
+#: crates/core/src/commands.rs:24504
 msgid "Unnamed"
 msgstr "未命名"
 
@@ -32471,7 +32471,7 @@ msgstr ""
 msgid "Wall: Sweep"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4181
+#: crates/ui-egui/src/canvas.rs:4184
 msgid "Wall: Sweep places in a 3D view, a section or an elevation: open one and click a wall."
 msgstr ""
 
@@ -33399,7 +33399,7 @@ msgstr ""
 msgid "Zoom"
 msgstr "縮放"
 
-#: crates/ui-egui/src/canvas.rs:3710
+#: crates/ui-egui/src/canvas.rs:3713
 #: crates/ui-rune/src/ui/topbar.rs:99
 msgid "Zoom In"
 msgstr "放大"
@@ -33413,7 +33413,7 @@ msgstr ""
 msgid "Zoom In Region: drag a rectangle over the view to fit it. Esc cancels."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:3713
+#: crates/ui-egui/src/canvas.rs:3716
 #: crates/ui-rune/src/ui/topbar.rs:100
 msgid "Zoom Out"
 msgstr "縮小"
@@ -33433,7 +33433,7 @@ msgstr ""
 #: crates/core/src/shortcuts.rs:28
 #: crates/core/src/shortcuts.rs:29
 #: crates/core/src/shortcuts.rs:30
-#: crates/ui-egui/src/canvas.rs:3707
+#: crates/ui-egui/src/canvas.rs:3710
 #: crates/ui-egui/src/editor/document.rs:2040
 #: crates/ui-egui/src/orbit.rs:4137
 #: crates/ui-egui/src/view_house.rs:1010
@@ -33468,13 +33468,13 @@ msgstr "`{}` 不是有效的高度"
 
 #: crates/ui-egui/src/camera.rs:168
 #: crates/ui-egui/src/camera.rs:185
-#: crates/ui-egui/src/canvas.rs:5855
-#: crates/ui-egui/src/canvas.rs:6465
-#: crates/ui-egui/src/canvas.rs:6524
-#: crates/ui-egui/src/canvas.rs:6905
-#: crates/ui-egui/src/canvas.rs:6922
-#: crates/ui-egui/src/canvas.rs:7039
-#: crates/ui-egui/src/canvas.rs:7061
+#: crates/ui-egui/src/canvas.rs:5858
+#: crates/ui-egui/src/canvas.rs:6468
+#: crates/ui-egui/src/canvas.rs:6527
+#: crates/ui-egui/src/canvas.rs:6908
+#: crates/ui-egui/src/canvas.rs:6925
+#: crates/ui-egui/src/canvas.rs:7042
+#: crates/ui-egui/src/canvas.rs:7064
 #: crates/ui-egui/src/curtain.rs:171
 #: crates/ui-egui/src/curtain.rs:185
 #: crates/ui-egui/src/draw.rs:337
@@ -33602,8 +33602,8 @@ msgid "`{}` is not a {}"
 msgstr ""
 
 #: crates/ui-egui/src/camera.rs:139
-#: crates/ui-egui/src/canvas.rs:5859
-#: crates/ui-egui/src/canvas.rs:6333
+#: crates/ui-egui/src/canvas.rs:5862
+#: crates/ui-egui/src/canvas.rs:6336
 #: crates/ui-egui/src/curtain.rs:187
 #: crates/ui-egui/src/properties.rs:1141
 #: crates/ui-egui/src/properties.rs:1205
@@ -33708,7 +33708,7 @@ msgstr "族需要一個類型"
 msgid "a field, such as Type or Height"
 msgstr "一個字段，例如類型或高度"
 
-#: crates/ui-egui/src/canvas.rs:4165
+#: crates/ui-egui/src/canvas.rs:4168
 msgid "a horizontal grid is placed in a section, an elevation or the 3D view"
 msgstr ""
 
@@ -33746,7 +33746,7 @@ msgstr "點由三個長度組成：`x, y, z`"
 msgid "a scale such as 50"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4156
+#: crates/ui-egui/src/canvas.rs:4159
 msgid "a segment is picked in a section, an elevation or the 3D view"
 msgstr ""
 
@@ -33876,11 +33876,11 @@ msgstr "圓"
 msgid "click a level line"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4671
+#: crates/ui-egui/src/canvas.rs:4674
 msgid "click a level line in a section or an elevation"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5051
+#: crates/ui-egui/src/canvas.rs:5054
 msgid "click its line's end"
 msgstr "單擊其直線的終點"
 
@@ -33900,20 +33900,20 @@ msgstr "請在樓板的頂面上單擊"
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5270
+#: crates/ui-egui/src/canvas.rs:5273
 msgid "click the middle of its foot"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5195
-#: crates/ui-egui/src/canvas.rs:5290
+#: crates/ui-egui/src/canvas.rs:5198
+#: crates/ui-egui/src/canvas.rs:5293
 msgid "click where its first stretch ends"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5075
+#: crates/ui-egui/src/canvas.rs:5078
 msgid "click where its run ends"
 msgstr "單擊其梯段終點"
 
-#: crates/ui-egui/src/canvas.rs:5251
+#: crates/ui-egui/src/canvas.rs:5254
 msgid "click where the ramp starts"
 msgstr ""
 
@@ -33986,7 +33986,7 @@ msgstr "結尾不是"
 msgid "does not equal"
 msgstr "不等於"
 
-#: crates/ui-egui/src/canvas.rs:4912
+#: crates/ui-egui/src/canvas.rs:4915
 msgid "dormer: the width `{}`, the height `{}` and the slope `{}` must be numbers"
 msgstr "老虎窗：寬度 `{}`、高度 `{}` 和坡度 `{}` 必須是數字"
 
@@ -34182,7 +34182,7 @@ msgstr ""
 msgid "location"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5563
+#: crates/ui-egui/src/canvas.rs:5566
 msgid "mass: {}"
 msgstr "體量：{}"
 
@@ -34286,12 +34286,12 @@ msgstr ""
 msgid "not read: {}"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:4531
-#: crates/ui-egui/src/canvas.rs:5678
+#: crates/ui-egui/src/canvas.rs:4534
+#: crates/ui-egui/src/canvas.rs:5681
 msgid "offset: `{}` is not a distance"
 msgstr "偏移：`{}` 不是有效的距離"
 
-#: crates/ui-egui/src/canvas.rs:5674
+#: crates/ui-egui/src/canvas.rs:5677
 msgid "offset: it offsets straight walls"
 msgstr "偏移：僅可偏移直牆"
 
@@ -34361,19 +34361,19 @@ msgstr ""
 msgid "publishing set"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5245
+#: crates/ui-egui/src/canvas.rs:5248
 msgid "ramp: `{}` is not a slope from 1 to 50%"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5246
+#: crates/ui-egui/src/canvas.rs:5249
 msgid "ramp: `{}` is not a width"
 msgstr "坡道：`{}` 不是有效的寬度"
 
-#: crates/ui-egui/src/canvas.rs:5273
+#: crates/ui-egui/src/canvas.rs:5276
 msgid "ramp: its centre is {} from its middle line at least, half its width"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5247
+#: crates/ui-egui/src/canvas.rs:5250
 msgid "ramp: {}"
 msgstr "坡道：{}"
 
@@ -34389,7 +34389,7 @@ msgstr ""
 msgid "requirement"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5052
+#: crates/ui-egui/src/canvas.rs:5055
 msgid "roof: `{}` is not a slope"
 msgstr "屋頂：`{}` 不是有效的坡度"
 
@@ -34512,7 +34512,7 @@ msgstr ""
 msgid "shaft: {}"
 msgstr "豎井：{}"
 
-#: crates/ui-egui/src/canvas.rs:4997
+#: crates/ui-egui/src/canvas.rs:5000
 msgid "slope arrow: `{}` is not a slope"
 msgstr "坡度箭頭：`{}` 不是有效的坡度"
 
@@ -34532,11 +34532,11 @@ msgstr "西南"
 msgid "spline"
 msgstr "樣條曲線"
 
-#: crates/ui-egui/src/canvas.rs:5154
+#: crates/ui-egui/src/canvas.rs:5157
 msgid "stair: its centre is {} from its middle line at least, half its width"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:5103
+#: crates/ui-egui/src/canvas.rs:5106
 msgid "stair: {}"
 msgstr ""
 
@@ -34594,7 +34594,7 @@ msgstr ""
 msgid "the next free name"
 msgstr "下一個可用名稱"
 
-#: crates/ui-egui/src/canvas.rs:7036
+#: crates/ui-egui/src/canvas.rs:7039
 #: crates/ui-rune/src/tempdim.rs:142
 msgid "the opening has to stay on its wall"
 msgstr "洞口必須保留在其所在的牆上"
@@ -34742,7 +34742,7 @@ msgstr "電壓"
 msgid "voltages"
 msgstr "電壓"
 
-#: crates/ui-egui/src/canvas.rs:5997
+#: crates/ui-egui/src/canvas.rs:6000
 msgid "wall: {}"
 msgstr "牆：{}"
 
@@ -35177,7 +35177,7 @@ msgstr ""
 msgid "{} h ago"
 msgstr "{} 小時前"
 
-#: crates/ui-egui/src/canvas.rs:8570
+#: crates/ui-egui/src/canvas.rs:8573
 msgid "{} has no void that cuts a host. Give it one in the Family Editor (a void that cuts the host, or both), then cut."
 msgstr ""
 
@@ -35212,7 +35212,7 @@ msgstr "{} 現在主持工作階段：其他人已轉到那裡"
 msgid "{} in · {} out · {} total"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8534
+#: crates/ui-egui/src/canvas.rs:8537
 msgid "{} is a curtain wall: its panels and mullions can't be joined or cut."
 msgstr ""
 
@@ -35355,7 +35355,7 @@ msgstr "{} 與此視圖不平行。請開啟一個正對顯示它的視圖："
 msgid "{} isn't scaled: Scale takes reference planes and reference lines; a form is sized by its dimensions and parameters."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8568
+#: crates/ui-egui/src/canvas.rs:8571
 msgid "{} isn't set to Cut with Voids When Loaded. Turn it on in the family's Family Category and Parameters, then cut."
 msgstr ""
 
@@ -35487,16 +35487,16 @@ msgstr ""
 msgid "{} of {} pages ({} × {})"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:7276
+#: crates/ui-egui/src/canvas.rs:7279
 #: crates/ui-egui/src/stairgrips.rs:140
 msgid "{} of {} risers"
 msgstr "{} 個踢面（共 {} 個）"
 
-#: crates/ui-egui/src/canvas.rs:7288
+#: crates/ui-egui/src/canvas.rs:7291
 msgid "{} of {} up, at {}"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8359
+#: crates/ui-egui/src/canvas.rs:8362
 #: crates/ui-egui/src/orbit.rs:3552
 msgid "{} of {} {}"
 msgstr "{}：{} {}"
@@ -35659,7 +35659,7 @@ msgstr "已選擇 {}。"
 msgid "{} solids, {} triangles"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8533
+#: crates/ui-egui/src/canvas.rs:8536
 msgid "{} stands in a curtain wall's panel: it can't be joined or cut."
 msgstr ""
 
