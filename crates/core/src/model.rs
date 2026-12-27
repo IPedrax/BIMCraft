@@ -7561,15 +7561,27 @@ pub struct PanelPart {
     pub side_gap: f64,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub material: String,
+    /// Welded wires in place of a sheet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mesh: Option<WireMesh>,
     /// Its values of the project's type parameters for panels (`railingpanel`), by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
 }
 
+/// A panel of welded wires, each `wire` thick, their middles `across` apart along the railing and `up` apart up it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WireMesh {
+    pub wire: f64,
+    pub across: f64,
+    pub up: f64,
+}
+
 impl PanelPart {
     /// The names it holds of library entries.
     pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
-        let PanelPart { thickness: _, offset: _, bottom: _, top: _, top_gap: _, side_gap: _, material, params: _ } = self;
+        let PanelPart { thickness: _, offset: _, bottom: _, top: _, top_gap: _, side_gap: _, material, mesh: _, params: _ } = self;
         crate::names::material(material, crate::names::Slot::on("panel"), f);
     }
 }

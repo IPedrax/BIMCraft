@@ -1,5 +1,6 @@
 //! The starter library: what a new project starts with, for a project that lacks it, and a project file of the user's own read
-//! the same way. A tool puts its starter types and families in [`Model::new_in`] and nowhere else, and they are here; it needs
+//! the same way. A tool puts its starter types and families in [`Model::new_in`] and nowhere else, and they are here (all but those only some projects
+//! want, as the railings of public stairs, which [`own`] adds); it needs
 //! no command of its own for a project from before them. [`own`] is that new project; [`list`] says what it holds and what a project has of it; [`add`] brings in what is asked for and what that needs
 //! (a type's materials and profile, a material's pictures and patterns), as Insert from File does (`insert.rs`), and nothing
 //! else.
@@ -91,6 +92,8 @@ pub struct Added {
 /// BIMCraft's own library in `language`: a new project.
 pub fn own(language: Language) -> Library {
     let mut m = Model::new_in("", language);
+    // What is for some projects only is offered, and not started with.
+    crate::railings::starters::add(&mut m, language);
     m.sync_library();
     Library { model: Arc::new(m), own: true }
 }

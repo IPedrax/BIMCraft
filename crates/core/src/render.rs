@@ -11116,7 +11116,7 @@ fn railing_storey(
     // Posts, balusters and panels first; over the cut plane none of them shows (a railing seen from above is its rails).
     for part in &parts {
         match &part.piece {
-            crate::railings::Piece::Prism(ring, bottom, _) => {
+            crate::railings::Piece::Prism(ring, bottom, _) | crate::railings::Piece::Mesh { sheet: (ring, bottom, _), .. } => {
                 let low = ring.iter().map(|q| bottom.at(*q)).fold(f64::MAX, f64::min);
                 if low < cut {
                     draw(d, ring.clone(), true, false);
@@ -11133,7 +11133,10 @@ fn railing_storey(
     // before them, under them.
     for part in parts.iter().filter(|p| p.bracket).chain(parts.iter().filter(|p| !p.bracket)) {
         match &part.piece {
-            crate::railings::Piece::Prism(..) | crate::railings::Piece::Tube(_) | crate::railings::Piece::Upright(_) => {}
+            crate::railings::Piece::Prism(..)
+            | crate::railings::Piece::Tube(_)
+            | crate::railings::Piece::Upright(_)
+            | crate::railings::Piece::Mesh { .. } => {}
             crate::railings::Piece::Sweep { path, width, .. } => {
                 // Each stretch's two sides, and its ends across.
                 let half = width / 2.0;
