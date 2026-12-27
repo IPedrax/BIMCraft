@@ -20,7 +20,7 @@ pub fn along_wall(m: &Model, host: Id, side: Side) -> bool {
     };
     let out = if side == Side::Left { 1.0 } else { -1.0 };
     let edges: Vec<Vec<(P2, f64)>> = layouts.iter().map(|l| crate::stairs::offset(&l.walk, out * l.width / 2.0)).collect();
-    let near: Vec<(&crate::model::Wall, (f64, f64), (f64, f64))> = m
+    let near: Vec<(&crate::model::Wall, _, _)> = m
         .elements
         .values()
         .filter_map(|e| if let Element::Wall(w) = e { Some((w, crate::walls::faces(m, w), crate::walls::heights(m, w))) } else { None })
