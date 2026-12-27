@@ -2930,7 +2930,10 @@ pub static ALL: &[Command] = &[
          nosing, returned with it; `nosing_profile` and `cove_profile`, each {family, type} of a profile family (null: the shape the sizes give), \
          draw them instead: the nosing's origin at the tread's top on the riser's finished face, its family's `Thickness` parameter set to the tread's, \
          the cove's origin under the tread on that face, both drawn to the right; how far they reach sets `nosing` (`cover_nosing` over a cover), `nosing_return` where it is over 0 and \
-         `nosing_cove`; `nosing_material` and `cove_material` theirs, \"\" for the tread's and the riser's; `arrow` \
+         `nosing_cove`; `nosing_material` and `cove_material` theirs, \"\" for the tread's and the riser's; `pan`, a steel pan stair between closed stringers: \
+         the thickness of the sheet its treads and landings are pans of, filled with `fill_material` up to `tread_thickness` in all, its risers \
+         plate `riser_thickness` thick leaning out by `nosing` (0: solid treads); `stringer_web` and `stringer_flange`, both given, make \
+         closed side stringers channels with their toes out, inside `stringer_width` by `stringer_depth`; `arrow` \
          \"open\", \"filled\", \"hollow\", \"tick\" or \"none\", the head of the walk line in plan; `walk_start` \"none\", \"dot\" or \
          \"circle\", the mark at its foot; `cut_mark` \"zigzag\", \"double\", \"straight\" or \"wave\", the break mark; `walk_rounded` true to round the \
          walk line's corners at a landing); with none it is solid down to its level. \
@@ -34149,6 +34152,10 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 nosing_material: string(c, p, "nosing_material")?.unwrap_or(old.nosing_material),
                 cove_profile: drawn("cove_profile", old.cove_profile)?,
                 cove_material: string(c, p, "cove_material")?.unwrap_or(old.cove_material),
+                pan: part("pan", old.pan)?,
+                fill_material: string(c, p, "fill_material")?.unwrap_or(old.fill_material),
+                stringer_web: part("stringer_web", old.stringer_web)?,
+                stringer_flange: part("stringer_flange", old.stringer_flange)?,
                 arrow: match p.get("arrow") {
                     v if absent(v) => old.arrow,
                     Some(v) => serde_json::from_value(v.clone())
