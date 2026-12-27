@@ -148,7 +148,12 @@ fn sort(e: &Element) -> Result<Sort, &'static str> {
     Ok(match e {
         Element::Level(_) => return Err("a level is added in a section or an elevation, not pasted"),
         Element::Sheet(_) | Element::Viewport(_) => return Err("a sheet and its views are duplicated in the Project Browser"),
-        Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::ColumnSchedule(_) | Element::PlanView(_) => {
+        Element::Schedule(_)
+        | Element::PanelSchedule(_)
+        | Element::RebarDetail(_)
+        | Element::ColumnSchedule(_)
+        | Element::PlanView(_)
+        | Element::DraftingView(_) => {
             return Err("a view is duplicated in the Project Browser");
         }
         Element::View3D(v) if v.camera.is_none() => return Err("a 3D view is duplicated in the Project Browser"),
@@ -159,6 +164,7 @@ fn sort(e: &Element) -> Result<Sort, &'static str> {
         Element::Text(_)
         | Element::Annotation(_)
         | Element::Table(_)
+        | Element::GraphicLegend(_)
         | Element::Spot(_)
         | Element::NorthArrow(_)
         | Element::DetailLine(_)
@@ -226,6 +232,7 @@ fn into_view(e: &mut Element, view: Guid, frame: &Frame) {
         Element::Text(Note { view: v, .. })
         | Element::Annotation(crate::model::Annotation { view: v, .. })
         | Element::Table(crate::table::Table { view: v, .. })
+        | Element::GraphicLegend(crate::table::GraphicLegend { view: v, .. })
         | Element::NorthArrow(crate::model::NorthArrow { view: v, .. })
         | Element::Spot(Spot { view: v, .. })
         | Element::DetailLine(DetailLine { view: v, .. })
@@ -241,7 +248,8 @@ fn into_view(e: &mut Element, view: Guid, frame: &Frame) {
 fn taken(m: &Model, ids: &[Id]) -> Result<(BTreeSet<Id>, Vec<String>), String> {
     let mut take = BTreeSet::new();
     let mut left_out = Vec::new();
-    for &id in ids {
+    // A valve box brings the valves standing in it.
+    for id in crate::irrigation::boxes::with_valves(m, ids) {
         let e = m.elements.get(id).ok_or_else(|| format!("no element {id}"))?;
         // A tag on a shared nested instance names an element no file holds: it stays.
         if let Element::Tag(t) = e
@@ -893,6 +901,9 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
             joins.retain(&copied);
         }
         crate::fills::lock::copied(&mut e, |g| copied(g).then_some(*g));
+        if let Element::Component(c) = &mut e {
+            c.in_box = c.in_box.filter(|b| copied(&b.of));
+        }
         // Whatever else it points at must be copied with it or be this project's.
         if let Some(g) = e.refs().into_iter().find(|g| !copied(g) && !to.elements.contains_key(*g)) {
             leave(
@@ -919,6 +930,7 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
     let made = crate::insert::insert(to, &src, &ids)?;
     let pasted: Vec<Id> = ids.iter().filter_map(|id| made.ids.get(id).copied()).collect();
     renumber(to, &pasted);
+    crate::irrigation::boxes::renamed(to, &pasted);
     left_out.extend(made.left_out);
     Ok(Pasted { ids: pasted, left_out })
 }

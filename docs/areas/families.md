@@ -384,7 +384,7 @@ F2 and Rename use is `rename`: `{family, rename}` goes through `family {rename}`
 and the nested references follow) and `{family, type, rename}` or `{category, type, rename}` through `rename_type`, its reply
 normalized to `{kind, from, to}`. After a rename the window follows them in `BimApp::component` and `BimApp::types`, so the
 Component tool and the Type Selector never place a name that is gone; a family open in the Family Editor is the project's
-family renamed, and the document stays as it is. A type or a family goes with `delete_type` (one entry, refused while an element uses it, and for the last type of a category or of a family: a
+family renamed, and the document stays as it is. A type or a family goes with `delete_type` (one entry, refused while something uses it, naming the users: an element's category and id with its family, type, level and position, or the type heading, standard, type or group that holds it, up to five and then `and N more`; Select by ID finds an element by its id; and for the last type of a category or of a family: a
 tool needs one to place) and `purge` (every entry of the kinds asked that nothing uses). Use is what `Model::lib_refs_mut` visits, the one place
 that names every reference to a library entry: `Model::library_uses` counts them on a copy of the model, `Model::unused_entries` is one pass of
 what purge takes out (each category keeps its default's type, else its first; a family that goes takes its types), the command repeats it
@@ -2897,6 +2897,7 @@ planes, components hosted on them or on faces (Place on Face), and where a compo
 - `family/elevation.rs`: symbols on upright planes, which elevations and sections draw.
 - `family/origin.rs`: its origin, the insertion point it stands by, and its instances kept where they stand when it moves (O1).
 - `flips.rs` (beside `family.rs`): flip arrows: which ways a door, a window or a component turns over, where its arrows stand, and a component's turn ([flip arrows](#flip-arrows)).
+- `family/connector_section.rs`: a routed connector's section, the outline of what joins it square to the way it faces ([routing](routing.md#shaped-connectors-and-the-fitting-categories)).
 - `family/options.rs`: Family Category and Parameters' options.
 - `family/styles.rs`: a family's own line styles, line patterns, fill patterns and filled region types, brought into a project when it is loaded ([annotation families](annotation-families.md#styles-a-family-carries)).
 - `family/revision_table.rs`: the table of a sheet's revisions a title block draws ([revisions](revisions.md)).

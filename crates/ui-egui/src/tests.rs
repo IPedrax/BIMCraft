@@ -138,6 +138,10 @@ fn press_accesskit(h: &mut Harness<BimApp>, label: &str) {
 }
 
 fn click_named(h: &mut Harness<BimApp>, label: &str, accesskit: bool) {
+    // In a window just resized, a label is where it stood before until the next frame lays it out again.
+    if h.input().screen_rect.is_some_and(|r| r != h.ctx.content_rect()) {
+        h.run();
+    }
     // A dialog is as tall as its window lets it be, so a control may lie below its form's edge: scrolled to, as a user would.
     named_node(h, label).scroll_to_me();
     h.run();
@@ -997,7 +1001,7 @@ fn a_flick_on_a_sheets_view_selects_it_and_does_not_move_it() {
     // New Sheet: the title block picked, the project's first.
     press(&mut h, "OK");
     press(&mut h, "View");
-    press(&mut h, "Place View");
+    press_in_panel(&mut h, "Sheet Composition", "Place View");
     press(&mut h, "Floor Plan: Level 1");
     let vp = ids(&h, "viewport")[0];
     let at = field(&h, vp, "at");
@@ -3214,7 +3218,7 @@ fn sheets_take_views_from_the_view_tab_and_viewports_move_and_open() {
     assert_eq!(h.query_all_by_label("A101 - Unnamed").count(), 2, "its entry in the browser, and its tab");
     // Place View offers the views on no sheet yet.
     press(&mut h, "View");
-    press(&mut h, "Place View");
+    press_in_panel(&mut h, "Sheet Composition", "Place View");
     press(&mut h, "Floor Plan: Level 1");
     let vp = ids(&h, "viewport");
     assert_eq!((vp.len(), field(&h, vp[0], "view")), (1, json!(100000)));
@@ -3237,11 +3241,11 @@ fn place_view_offers_a_schedule_on_every_sheet_but_those_it_is_on() {
         press(h, "Sheet");
         press(h, "OK");
         press(h, "View");
-        press(h, "Place View");
+        press_in_panel(h, "Sheet Composition", "Place View");
     };
     new_sheet(&mut h);
     press(&mut h, "Schedule: Door Schedule");
-    press(&mut h, "Place View");
+    press_in_panel(&mut h, "Sheet Composition", "Place View");
     assert!(h.query_by_label("Schedule: Door Schedule").is_none(), "it's on this sheet");
     press(&mut h, "Floor Plan: Level 1");
     // On the second sheet the schedule is offered again, the plan not.
@@ -3261,7 +3265,7 @@ fn a_viewport_follows_its_views_scale_until_it_is_given_one() {
     press(&mut h, "OK");
     let sheet = ids(&h, "sheet")[0];
     press(&mut h, "View");
-    press(&mut h, "Place View");
+    press_in_panel(&mut h, "Sheet Composition", "Place View");
     press(&mut h, "Floor Plan: Level 1");
     let vp = ids(&h, "viewport")[0];
     let size = |h: &Harness<BimApp>| field(h, vp, "size");
@@ -3952,7 +3956,7 @@ fn place_view_menu_keeps_long_view_titles_separate_on_the_sheet() {
     press(&mut h, "OK");
     for name in &names {
         press(&mut h, "View");
-        press(&mut h, "Place View");
+        press_in_panel(&mut h, "Sheet Composition", "Place View");
         press(&mut h, &format!("Floor Plan: {name}"));
     }
     let viewports = ids(&h, "viewport");
@@ -3988,14 +3992,14 @@ fn place_view_puts_schedules_and_the_3d_view_on_sheets() {
     press(&mut h, "OK");
     for view in ["Schedule: Room Schedule", "3D View: {3D}"] {
         press(&mut h, "View");
-        press(&mut h, "Place View");
+        press_in_panel(&mut h, "Sheet Composition", "Place View");
         press(&mut h, view);
     }
     let (schedules, views) = (ids(&h, "schedule"), ids(&h, "view3d"));
     assert_eq!((schedules.len(), views.len(), ids(&h, "viewport").len()), (1, 1, 2));
     // Placed, they're no longer offered.
     press(&mut h, "View");
-    press(&mut h, "Place View");
+    press_in_panel(&mut h, "Sheet Composition", "Place View");
     assert!(h.query_by_label("Schedule: Room Schedule").is_none() && h.query_by_label("Schedule: Door Schedule").is_some());
     key(&mut h, Key::Escape);
     // A double click on the schedule opens it.
@@ -4686,6 +4690,9 @@ fn the_component_tool_places_a_familys_type_that_space_turns() {
     tool(&mut h, "Component");
     assert!(h.query_by_label("Modify | Place Component").is_some());
     press(&mut h, "Type Selector");
+    // The list holds every family's types: this one lies under its fold.
+    h.get_by_label("Bed: 900 x 2000").scroll_to_me();
+    h.run();
     press(&mut h, "Bed: 900 x 2000");
     // A quarter turn before it goes down, as Revit's Space gives.
     key(&mut h, Key::Space);
@@ -4710,7 +4717,8 @@ fn the_component_tool_places_a_familys_type_that_space_turns() {
 
 #[test]
 fn rotate_turns_a_component_about_its_own_point() {
-    let mut h = app(&format!("{BOX}\ncomponent {{\"family\": \"WC\", \"at\": [4000, 5850]}}"));
+    // Wide: a fixture's Modify tab has its Routing panel (Connect Into) too, which folds Rotate into a list at 1280.
+    let mut h = wide(&format!("{BOX}\ncomponent {{\"family\": \"WC\", \"at\": [4000, 5850]}}"));
     let c = ids(&h, "component")[0];
     click(&mut h, P2(4000.0, 5670.0));
     assert_eq!(h.state().selection, [c]);
@@ -5213,26 +5221,32 @@ fn dormers_go_where_a_roof_slope_is_clicked() {
 }
 
 #[test]
-fn gable_edge_stands_a_roof_edge_upright_and_slopes_it_again() {
+fn no_slope_and_defines_slope_set_the_roof_edge_clicked() {
     let mut h = app(&format!("{BOX}\nroof {{}}"));
-    // The roof, by its edge overhead in Level 1's plan, then Shape Editing's Gable Edge.
+    // The roof, by its edge overhead in Level 1's plan, then Shape Editing's No Slope.
     click(&mut h, P2(-600.0, 3000.0));
     let roof = ids(&h, "roof")[0];
     assert_eq!(h.state().selection, vec![roof]);
-    press(&mut h, "Gable Edge");
-    // Its east end and its west end, upright; the east one again, sloping.
+    press(&mut h, "No Slope");
+    // Its east end and its west end, twice clicked and still without a slope; the east one, sloping again.
+    click(&mut h, P2(8600.0, 3000.0));
     click(&mut h, P2(8600.0, 3000.0));
     click(&mut h, P2(-600.0, 3000.0));
     assert_eq!(field(&h, roof, "gables"), json!([1, 3]));
+    press(&mut h, "Defines Slope");
     click(&mut h, P2(8600.0, 3000.0));
     assert_eq!(field(&h, roof, "gables"), json!([3]));
-    assert_eq!((h.state().selection.as_slice(), &h.state().tool), (&[roof][..], &Tool::GableEdge), "the roof stays selected");
+    assert_eq!(
+        (h.state().selection.as_slice(), &h.state().tool),
+        (&[roof][..], &Tool::RoofEdge { slopes: true }),
+        "the roof stays selected"
+    );
     // A courtyard's edges are the roof's too, numbered on after the outline's.
     let court = r#"roof {"boundary": [[20000, 0], [30000, 0], [30000, 8000], [20000, 8000]], "courtyards": [[[23000, 3000], [27000, 3000], [27000, 5000], [23000, 5000]]]}"#;
     let mut h = app(&format!("{BOX}\n{court}"));
     click(&mut h, P2(20000.0, 4000.0));
     let roof = ids(&h, "roof")[0];
-    press(&mut h, "Gable Edge");
+    press(&mut h, "No Slope");
     click(&mut h, P2(25000.0, 3000.0));
     assert_eq!(field(&h, roof, "gables"), json!([4]));
 }
@@ -5427,8 +5441,8 @@ fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
     assert_eq!(
         categories.len(),
-        49,
-        "with Downspouts, Fascias, Gutters, Soffits, Wall Sweeps, Keynotes, Areas, Revisions and Revision Clouds"
+        57,
+        "with Downspouts, Fascias, Gutters, Soffits, Wall Sweeps, Keynotes, Areas, Revisions, Revision Clouds and the four carriers' fittings and irrigation's pipes, sprinklers, valves and zones"
     );
     assert!(categories.contains(&"wallsweep"));
     assert_eq!(categories.first().copied(), Some("area"));
@@ -5624,7 +5638,7 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     // New Sheet: the title block picked, the project's first.
     press(&mut h, "OK");
     press(&mut h, "View");
-    press(&mut h, "Place View");
+    press_in_panel(&mut h, "Sheet Composition", "Place View");
     press(&mut h, "Schedule: Room Areas");
     let vp = ids(&h, "viewport")[0];
     let at = field(&h, vp, "at");
@@ -8416,6 +8430,7 @@ mod codes;
 mod column_families;
 mod column_schedule;
 mod component_paint;
+mod connectors;
 mod contour;
 mod control;
 mod coordinates;
@@ -8446,12 +8461,14 @@ mod framing_floors;
 mod framing_members;
 mod framing_roofs;
 mod gpu;
+mod graphic_schedule;
 mod graphics;
 mod groups;
 mod guides;
 mod gutter;
 mod hardscape;
 mod inspector;
+mod irrigation;
 mod join_roofs;
 mod key_tables;
 mod keynotes;
@@ -8510,6 +8527,8 @@ mod revit;
 mod ribbon_fit;
 mod ribbon_tabs;
 mod rooms;
+mod route_draw;
+mod routing;
 mod run_script_shortcut;
 mod scale;
 mod schedgrid;
