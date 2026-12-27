@@ -7,6 +7,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::room_plan::{Zone, anchor_in_zone, occupied, rect_box, zones_overlap};
+use crate::model::WallFunction;
+
 use super::*;
 
 const END_OFFSETS: [f64; 6] = [600.0, 1000.0, 1400.0, 1800.0, 2200.0, 2600.0];
@@ -172,6 +174,21 @@ struct AxisSegment {
 }
 
 /// Whether the infinite line through `p` along unit direction `u` crosses the closed rectangle `[min_x, min_y, max_x, max_y]`.
+/// The face of wall `wall` at boundary `k` of `walls::boundaries` (0 exterior, `n` interior), in the
+/// layer-GUID face names the model uses now.
+fn boundary_face(m: &Model, wall: Guid, k: u32) -> Face {
+    let Some(Element::Wall(w)) = m.elements.id(wall).and_then(|id| m.elements.get(id)) else { return Face::Left };
+    let n = walls::boundaries(m, w).len().saturating_sub(1) as u32;
+    if k == 0 {
+        return Face::Left;
+    }
+    if k >= n {
+        return Face::Right;
+    }
+    let layers = m.types.wall.get(&w.type_name).map(|t| t.layers.as_slice()).unwrap_or_default();
+    if (k as usize) < layers.len() { Face::Layer(layers[k as usize].guid) } else { Face::Right }
+}
+
 fn line_hits_rect(p: P2, u: P2, rect: [f64; 4]) -> bool {
     let [min_x, min_y, max_x, max_y] = rect;
     let slab = |origin: f64, dir: f64, lo: f64, hi: f64| -> Option<(f64, f64)> {
@@ -485,7 +502,7 @@ pub(crate) fn analyze(m: &Model, level: Guid) -> Analysis {
         }
         let anchor = match e {
             Element::Text(n) => Some(n.at),
-            Element::Tag(t) => m.anchor(t.host).map(|a| a + t.offset),
+            Element::Tag(t) => m.anchor(t.host).map(|a| a + t.offset.unwrap_or_default()),
             Element::Dimension(d) => Some(d.at),
             Element::Spot(sp) => Some(sp.at),
             Element::Annotation(a) => Some(a.at),
@@ -556,7 +573,7 @@ pub(crate) fn plan_with(m: &Model, analysis: &Analysis, cache: &ModelCache, opti
             let at_end = info.axis.start.dist(center) <= info.axis.end.dist(center);
             let station = |d: f64| if at_end { info.length + d } else { -d };
 
-            let refs: Vec<Reference> = (0..=n).map(|k| Reference::line(info.guid, Face::Layer(k as u32))).collect();
+            let refs: Vec<Reference> = (0..=n).map(|k| Reference::line(info.guid, boundary_face(m, info.guid, k as u32))).collect();
             let expected: Vec<f64> = (0..n).map(|k| (bs[k] - bs[k + 1]).abs()).collect();
             let candidates: Vec<Candidate> = END_OFFSETS
                 .iter()
@@ -588,7 +605,10 @@ pub(crate) fn plan_with(m: &Model, analysis: &Analysis, cache: &ModelCache, opti
                 failure: "",
             });
 
-            let thick_refs = vec![Reference::line(info.guid, Face::Layer(0)), Reference::line(info.guid, Face::Layer(n as u32))];
+            let thick_refs = vec![
+                Reference::line(info.guid, boundary_face(m, info.guid, 0)),
+                Reference::line(info.guid, boundary_face(m, info.guid, n as u32)),
+            ];
             let thick_candidates: Vec<Candidate> = END_OFFSETS
                 .iter()
                 .map(|&d| {
@@ -766,7 +786,10 @@ pub(crate) fn plan_with(m: &Model, analysis: &Analysis, cache: &ModelCache, opti
                     continue;
                 }
                 let mid = (off_a + off_b) / 2.0;
-                let refs = vec![Reference::line(a.guid, Face::Layer(a.layer)), Reference::line(b.guid, Face::Layer(b.layer))];
+                let refs = vec![
+                    Reference::line(a.guid, boundary_face(m, a.guid, a.layer)),
+                    Reference::line(b.guid, boundary_face(m, b.guid, b.layer)),
+                ];
                 let dir = normal;
                 let candidates: Vec<Candidate> = OFFSET_DISTANCES
                     .iter()
@@ -793,7 +816,7 @@ pub(crate) fn plan_with(m: &Model, analysis: &Analysis, cache: &ModelCache, opti
     }
 
     if options.overall {
-        let ref_of = |p: &PointRef| Reference { id: p.id, face: Face::Layer(p.layer), point: Some(p.end), link: None };
+        let ref_of = |p: &PointRef| Reference { id: p.id, face: boundary_face(m, p.id, p.layer), point: Some(p.end), link: None };
         let pick_min_x = points
             .iter()
             .filter(|p| (p.point.0 - min_x).abs() <= TIE_TOL)

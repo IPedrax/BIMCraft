@@ -79,7 +79,7 @@ fn listed(t: &ViewTemplate, kind: ViewKind) -> bool {
 const SET: [Group; 3] = [Group::Categories, Group::Filters, Group::Phase];
 
 /// The settings of a template, Revit's order: how it draws, what it shows, then its range and phase.
-const ORDER: [Group; 10] = [
+const ORDER: [Group; 11] = [
     Group::Scale,
     Group::Detail,
     Group::Style,
@@ -90,6 +90,7 @@ const ORDER: [Group; 10] = [
     Group::Phase,
     Group::BackgroundGrid,
     Group::Stairs,
+    Group::Tags,
 ];
 
 /// The `template` command's parameters that turn `was` into `now`: none for no difference.
@@ -136,6 +137,9 @@ fn patch(was: &ViewTemplate, now: &ViewTemplate) -> Option<serde_json::Map<Strin
     if a.stairs != b.stairs {
         p.insert("stairs".into(), json!(b.stairs));
     }
+    if a.tag_new != b.tag_new {
+        p.insert("tag_new".into(), json!(b.tag_new));
+    }
     (!p.is_empty()).then_some(p)
 }
 
@@ -161,6 +165,8 @@ enum Ask {
     Grid,
     /// Stair Display for it.
     Stairs,
+    /// Tag as You Draw for it.
+    Tags,
 }
 
 impl TemplatesDialog {
@@ -198,13 +204,9 @@ impl BimApp {
 
     /// The view control bar's Visibility Set: the view templates a view of its kind can follow, to switch it between at a
     /// click (`graphics {template}`), and <None>, its own settings, which following one leaves as they were. Save as makes one
-    /// from the view as it is, of what it shows and its phase ([`SET`]), and the view follows it: one undo step. Left out
-    /// where the project's scale leaves out view templates.
+    /// from the view as it is, of what it shows and its phase ([`SET`]), and the view follows it: one undo step.
     pub(crate) fn visibility_sets(&mut self, ui: &mut Ui) {
         let (Some(view), Some(kind)) = (self.graphic_view(), self.view_kind()) else { return };
-        if crate::ribbon::scale_hides("View Templates") {
-            return;
-        }
         let m = Arc::clone(&self.session.model);
         let now = self.graphics_now().template;
         let tip = msg!("Visibility Set: the view template this view follows, to switch what it shows at a click; <None> for its own");
@@ -299,7 +301,11 @@ impl BimApp {
     /// The View Templates dialog, while it's open. Visibility/Graphics, opened on one of its templates, stands in its place
     /// until it closes.
     pub(crate) fn templates_window(&mut self, ctx: &Context) {
-        if self.vg_dialog.as_ref().is_some_and(VgDialog::of_template) || self.template_grid_open() || self.template_stairs_open() {
+        if self.vg_dialog.as_ref().is_some_and(VgDialog::of_template)
+            || self.template_grid_open()
+            || self.template_stairs_open()
+            || self.template_tag_drawn_open()
+        {
             return;
         }
         let Some(mut d) = self.templates_dialog.take() else { return };
@@ -309,31 +315,34 @@ impl BimApp {
         let title = if d.assign.is_some() { t("Assign View Template") } else { t("View Templates") };
         let (mut ok, mut cancel, mut apply, mut ask) = (false, false, false, None::<Ask>);
         let over = d.range.is_some();
-        let r = Modal::new(UiId::unique("view-templates"), title).width(WIDTH).closable(!over).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(4.0);
-                ui.horizontal_top(|ui| {
-                    ui.vertical(|ui| {
-                        ui.set_width(LIST);
-                        ask = list(ui, &mut d, &model, here, view.is_some());
+        let r = Modal::new(UiId::unique("view-templates"), title).icon(crate::icons::Icon::Template).width(WIDTH).closable(!over).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.add_space(4.0);
+                    ui.horizontal_top(|ui| {
+                        ui.vertical(|ui| {
+                            ui.set_width(LIST);
+                            ask = list(ui, &mut d, &model, here, view.is_some());
+                        });
+                        ui.add_space(12.0);
+                        ui.vertical(|ui| {
+                            if let Some(a) = settings(ui, &mut d, &model) {
+                                ask = Some(a);
+                            }
+                        });
                     });
-                    ui.add_space(12.0);
-                    ui.vertical(|ui| {
-                        if let Some(a) = settings(ui, &mut d, &model) {
-                            ask = Some(a);
-                        }
-                    });
+                    crate::typeprops::error(ui, d.error.as_deref());
                 });
-                crate::typeprops::error(ui, d.error.as_deref());
-            });
-            crate::popup::footer(ui, |ui| {
-                if over {
-                    ui.allocate_space(vec2(ui.available_width(), ui.spacing().interact_size.y));
-                } else {
-                    (ok, cancel, apply) = crate::typeprops::foot(ui);
-                }
-            });
-        });
+                crate::popup::footer(ui, |ui| {
+                    if over {
+                        ui.allocate_space(vec2(ui.available_width(), ui.spacing().interact_size.y));
+                    } else {
+                        (ok, cancel, apply) = crate::typeprops::foot(ui);
+                    }
+                });
+            },
+        );
         range_window(ctx, &mut d, &model);
         match ask {
             Some(Ask::New(name)) => {
@@ -392,6 +401,13 @@ impl BimApp {
                     && let Some(t) = d.current(&model)
                 {
                     self.open_template_stair_display(name, t.graphics.stairs);
+                }
+            }
+            Some(Ask::Tags) => {
+                if let Some(name) = d.picked.clone()
+                    && let Some(t) = d.current(&model)
+                {
+                    self.open_template_tag_drawn(name, t.graphics.tag_new);
                 }
             }
             None => {}
@@ -711,6 +727,7 @@ fn group_rows(rows: &mut Rows, g: Group, now: &mut ViewTemplate, m: &Model) -> O
         Group::Range => rows.edit(t("View Range"), include, Ask::Range),
         Group::BackgroundGrid => rows.edit(t("Background Grids"), include, Ask::Grid),
         Group::Stairs => rows.edit(t("Stair Display"), include, Ask::Stairs),
+        Group::Tags => rows.edit(t("Tag as You Draw"), include, Ask::Tags),
         Group::Phase => {
             let none = t("<None>").to_string();
             rows.row(t("Phase Filter"), include, |ui, l| {
@@ -749,22 +766,23 @@ fn group_rows(rows: &mut Rows, g: Group, now: &mut ViewTemplate, m: &Model) -> O
 fn range_window(ctx: &Context, d: &mut TemplatesDialog, m: &Model) {
     let Some(mut form) = d.range.take() else { return };
     let (mut ok, mut cancel) = (false, false);
-    let r = Modal::new(UiId::unique("view-template-range"), t("View Range")).width(600.0).show(ctx, |ui| {
-        crate::popup::body(ui, |ui| {
-            form.show(ui, m);
-            if let Some(e) = &d.error {
-                ui.add_space(6.0);
-                ui.label(RichText::new(e).color(pal().error));
-            }
-        });
-        crate::popup::footer(ui, |ui| {
-            ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                let size = vec2(76.0, 0.0);
-                cancel = ui.add(Button::new(t("Cancel")).min_size(size)).clicked();
-                ok = ui.add(Button::new(t("OK")).min_size(size)).clicked();
+    let r =
+        Modal::new(UiId::unique("view-template-range"), t("View Range")).icon(crate::icons::Icon::Template).width(600.0).show(ctx, |ui| {
+            crate::popup::body(ui, |ui| {
+                form.show(ui, m);
+                if let Some(e) = &d.error {
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(e).color(pal().error));
+                }
+            });
+            crate::popup::footer(ui, |ui| {
+                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                    let size = vec2(76.0, 0.0);
+                    cancel = ui.add(Button::new(t("Cancel")).min_size(size)).clicked();
+                    ok = ui.add(crate::popup::primary(t("OK")).min_size(size)).clicked();
+                });
             });
         });
-    });
     let mut keep = !(ok || cancel || r.should_close());
     if ok {
         match form.range(m) {

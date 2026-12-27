@@ -606,6 +606,9 @@ impl BimApp {
                 self.desktop_context()
             } else if busy && matches!(request, Request::Lifecycle { .. }) {
                 Err("a plugin script is running; wait for it to finish before saving, creating or opening a project".into())
+            } else if self.central.is_some() {
+                self.made_in();
+                crate::central::inspect(&mut self.session, &request)
             } else if matches!(&request, Request::Lifecycle { action: Lifecycle::Open, file: Some(file), .. } if crate::revit::is_revit(file))
             {
                 self.open_lifecycle_revit(&request)

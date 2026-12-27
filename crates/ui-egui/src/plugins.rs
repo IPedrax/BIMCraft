@@ -139,6 +139,8 @@ pub(crate) struct PluginReport {
     warnings: Vec<String>,
     /// Copy was pressed: its button says so.
     copied: bool,
+    /// Why the last Save of this report failed, shown inside the dialog and cleared by the next try or a successful save.
+    save_error: Option<String>,
 }
 
 impl PluginReport {
@@ -161,7 +163,7 @@ impl PluginReport {
                 }
             },
         };
-        PluginReport { title, text: text.to_string(), format, serial, parsed, warnings, copied: false }
+        PluginReport { title, text: text.to_string(), format, serial, parsed, warnings, copied: false, save_error: None }
     }
 
     /// The report's source, as the plugin wrote it (cut to the limit): what Copy puts on the clipboard.
@@ -753,7 +755,7 @@ impl BimApp {
 
     /// Keeps a script's last report on disk as Markdown so the panel's Last report button can reopen it later.
     /// Tries each candidate folder until one is writable; a failure here never fails the script that produced the report.
-    pub(crate) fn save_plugin_report(&self, plugin: &str, row: &str, text: &str) {
+    pub(crate) fn save_last_plugin_report(&self, plugin: &str, row: &str, text: &str) {
         const MAX_REPORT: usize = 2 << 20;
         if text.len() > MAX_REPORT {
             return;
@@ -1000,7 +1002,7 @@ impl BimApp {
                 match report_parts(report) {
                     Ok((text, format)) => {
                         if let Some(row) = &row {
-                            self.save_plugin_report(plugin, row, &text);
+                            self.save_last_plugin_report(plugin, row, &text);
                         }
                         self.open_plugin_report(label, &text, format);
                     }
@@ -1015,45 +1017,104 @@ impl BimApp {
     /// opened project drops it with the model it was about.
     pub(crate) fn plugin_report_window(&mut self, ctx: &Context) {
         let Some(report) = self.plugin_report.as_ref() else { return };
-        let (mut close, mut copy) = (false, false);
-        let r = Modal::new(UiId::unique("plugin-report"), report.title.clone()).width(680.0).show(ctx, |ui| {
-            crate::popup::body_salted(ui, ("plugin-report-body", report.serial), |ui| {
-                ui.add_space(6.0);
-                for warning in &report.warnings {
-                    ui.add(Label::new(RichText::new(warning).color(pal().error)).selectable(true));
-                    ui.add_space(4.0);
-                }
-                match (report.format, report.parsed.as_ref()) {
-                    (ReportFormat::Markdown, Some(document)) => markdown::show(ui, document),
-                    _ => {
-                        for line in report.text.lines() {
-                            if line.is_empty() {
-                                ui.add_space(6.0);
-                            } else {
-                                ui.add(Label::new(RichText::new(line).monospace()).selectable(true));
+        let source = report.source().to_string();
+        let (mut close, mut copy, mut save) = (false, false, false);
+        let r =
+            Modal::new(UiId::unique("plugin-report"), report.title.clone()).icon(crate::icons::Icon::Code).width(680.0).show(ctx, |ui| {
+                crate::popup::body_salted_xy(ui, ("plugin-report-body", report.serial), |ui| {
+                    ui.add_space(6.0);
+                    if let Some(why) = &report.save_error {
+                        ui.add(Label::new(RichText::new(why).color(pal().error)).selectable(true));
+                        ui.add_space(4.0);
+                    }
+                    for warning in &report.warnings {
+                        ui.add(Label::new(RichText::new(warning).color(pal().error)).selectable(true));
+                        ui.add_space(4.0);
+                    }
+                    match (report.format, report.parsed.as_ref()) {
+                        (ReportFormat::Markdown, Some(document)) => markdown::show(ui, document),
+                        _ => {
+                            for line in report.text.lines() {
+                                if line.is_empty() {
+                                    ui.add_space(6.0);
+                                } else {
+                                    ui.add(
+                                        Label::new(RichText::new(line).monospace()).selectable(true).wrap_mode(egui::TextWrapMode::Extend),
+                                    );
+                                }
                             }
                         }
                     }
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    close = ui.button(t("Close")).clicked();
-                    copy = ui.button(t(if report.copied { msg!("Copied") } else { msg!("Copy") })).clicked();
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        close = ui.button(t("Close")).clicked();
+                        copy = ui.button(t(if report.copied { msg!("Copied") } else { msg!("Copy") })).clicked();
+                        save = ui.button(t("Save")).clicked();
+                    });
                 });
             });
-        });
+        let file_dialog_open = self.dialog.is_some();
+        if save {
+            self.save_plugin_report(ctx);
+        }
         if copy {
-            ctx.copy_text(report.source().to_string());
+            ctx.copy_text(source);
             // The button says it was pressed in the next frame, which nothing else asks for.
             ctx.request_repaint();
         }
         if let Some(report) = self.plugin_report.as_mut() {
             report.copied |= copy;
         }
-        if close || r.should_close() {
+        if close || (!file_dialog_open && r.should_close()) {
             self.plugin_report = None;
         }
+    }
+
+    /// The report dialog's Save: asks the system where to write, then writes the source as it is (UTF-8, no BOM, no
+    /// closing newline added), with the extension its format gives. Nothing changes in the project.
+    pub(crate) fn save_plugin_report(&mut self, ctx: &Context) {
+        let Some(report) = self.plugin_report.as_ref() else { return };
+        let (source, format, serial, title) = (report.source().to_string(), report.format, report.serial, report.title.clone());
+        if let Some(report) = self.plugin_report.as_mut() {
+            report.save_error = None;
+        }
+        let (ext, filter) = match format {
+            ReportFormat::Markdown => ("md", t("Markdown (*.md)")),
+            ReportFormat::Text => ("txt", t("Text (*.txt)")),
+        };
+        let dialog = rfd::AsyncFileDialog::new()
+            .set_title(t("Save Report"))
+            .set_file_name(bimcraft_core::files::report_name(&title, ext))
+            .add_filter(filter, &[ext]);
+        ctx.request_repaint();
+        self.ask_file(ctx, dialog, true, move |app, path| {
+            let path = bimcraft_core::files::named(path, &[ext]);
+            match std::fs::write(&path, source.as_bytes()) {
+                Ok(()) => {
+                    app.status =
+                        crate::Status { text: tf("Written to {}", &[&path.display().to_string()]), error: false, folders: Vec::new() };
+                    if let Some(report) = app.plugin_report.as_mut()
+                        && report.serial == serial
+                    {
+                        report.save_error = None;
+                    }
+                }
+                Err(e) => {
+                    let why = tf("Couldn't save the report: {}", &[&e.to_string()]);
+                    let mut shown = false;
+                    if let Some(report) = app.plugin_report.as_mut()
+                        && report.serial == serial
+                    {
+                        report.save_error = Some(why.clone());
+                        shown = true;
+                    }
+                    if !shown {
+                        app.status = crate::Status { text: why, error: true, folders: Vec::new() };
+                    }
+                }
+            }
+        });
     }
 
     /// A plugin's modal list of rows: title, message, local search, rows with previews, badges, optional forms and
@@ -1349,7 +1410,7 @@ impl BimApp {
         let Some(mut dialog) = self.plugin_settings_open.clone() else { return };
         let model = self.session.model.clone();
         let (mut save, mut close, mut choose, mut run) = (false, false, None, None);
-        let r = Modal::new(UiId::unique("plugin-settings"), dialog.title.clone()).width(460.0).popup_room(220.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("plugin-settings"), dialog.title.clone()).width(460.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if !dialog.description.is_empty() {
                     ui.label(RichText::new(&dialog.description).color(pal().muted));

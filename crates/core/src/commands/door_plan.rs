@@ -4,6 +4,8 @@
 //! `Dimension`, and places the line clear of annotations and solids.
 
 use super::room_plan::{Zone, anchor_in_zone, occupied, rect_box};
+use crate::model::WallFunction;
+
 use super::*;
 
 const PARALLEL_TOL: f64 = 0.01;
@@ -90,7 +92,7 @@ fn annotation_anchors(m: &Model, level: Guid, exclude: Option<Id>) -> Vec<P2> {
         }
         let anchor = match e {
             Element::Text(n) => Some(n.at),
-            Element::Tag(t) => m.anchor(t.host).map(|a| a + t.offset),
+            Element::Tag(t) => m.anchor(t.host).map(|a| a + t.offset.unwrap_or_default()),
             Element::Dimension(d) => Some(d.at),
             Element::Spot(sp) => Some(sp.at),
             Element::Annotation(a) => Some(a.at),

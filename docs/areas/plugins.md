@@ -805,6 +805,14 @@ writable) and shows a **Last report** button in the expanded row to reopen it in
   one line; the function call itself doesn't fail.
 - A report may be up to 256 KiB. A longer text is cut at a character boundary, and the window shows a warning at the
   top.
+- `Save` opens the system's save dialog and writes the same source text (UTF-8 without BOM, no added
+  closing newline, including the 256 KiB cut) to a file: `.md` for Markdown and `.txt` for text. The suggested
+  name comes from the report's title (forbidden characters replaced with `-`, spaces and dots at the edges
+  trimmed, length limited to 80 characters, empty result `report`; a path without an extension or with an
+  alien extension gets the format's). Cancelling the system dialog does nothing. Success writes
+  `Written to <path>` in the status bar and leaves the dialog open; a write error shows inside the dialog
+  (`Couldn't save the report: <reason>`) and clears on the next try or success. Saving a report is an action
+  of the window: the project, Undo and Recent aren't touched.
 - `Copy` puts the source text in the clipboard (for Markdown, the source Markdown), not what is drawn, so it can be
   pasted into an editor.
 - `Close`, Escape and the × in the corner close the window; the report is not editable.

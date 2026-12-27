@@ -410,8 +410,10 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                 slant: 0.0,
                 profile: Vec::new(),
                 framing_edits: Vec::new(),
+                surface_patterns: Default::default(),
                 imported: None,
                 sweeps: Vec::new(),
+                reveals: Vec::new(),
             };
             let note = if tid == 0 {
                 "no_type".to_string()

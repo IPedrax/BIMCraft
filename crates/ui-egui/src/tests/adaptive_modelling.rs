@@ -431,6 +431,20 @@ fn a_point_clicked_near_another_snaps_onto_it_as_in_revit() {
     );
 }
 
+/// The modeller with a point at the origin and one 2000 mm east of it, Modify in hand and nothing selected.
+pub(super) fn two_points() -> Harness<'static, BimApp> {
+    let mut h = modelling();
+    tool(&mut h, "Point");
+    click_model(&mut h, [0., 0., 0.], Modifiers::NONE);
+    click_model(&mut h, [2000., 0., 0.], Modifiers::NONE);
+    tool(&mut h, "Modify");
+    if let Some(ed) = h.state_mut().active_family_mut() {
+        ed.modeller.selection.clear();
+    }
+    h.run();
+    h
+}
+
 #[test]
 fn a_box_dragged_selects_what_is_inside_it_or_what_it_touches_as_in_revit() {
     let mut h = modelling();
@@ -530,7 +544,8 @@ fn move_copy_and_rotate_take_the_selection_from_two_clicks_as_in_revit() {
 fn parameter(h: &Harness<BimApp>, name: &str) -> Option<f64> {
     match h.state().active_family()?.values().get(name)? {
         bimcraft_core::family::Val::Number(x) => Some(*x),
-        bimcraft_core::family::Val::Text(_) | bimcraft_core::family::Val::Choice { .. } => None,
+        bimcraft_core::family::Val::Currency(amount) => Some(amount.number()),
+        bimcraft_core::family::Val::Text(_) | bimcraft_core::family::Val::Choice { .. } | bimcraft_core::family::Val::Empty => None,
     }
 }
 

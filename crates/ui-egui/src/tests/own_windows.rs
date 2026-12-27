@@ -19,7 +19,7 @@ thread_local! {
 
 /// Windows of the app's own open as they do on the desktop: each runs its frame inside the main window's, as eframe's
 /// immediate viewports do, with the events sent to it ([`send`]).
-fn own_windows(h: &mut Harness<BimApp>) {
+pub(super) fn own_windows(h: &mut Harness<BimApp>) {
     h.ctx.set_embed_viewports(false);
     renderer();
     h.run();
@@ -49,6 +49,11 @@ fn renderer() {
         PASSES.with(|p| p.borrow_mut().insert(ids.this, out.platform_output.num_completed_passes));
         out.textures_delta.clear();
     });
+}
+
+/// The titles of the windows of the app's own shown so far.
+pub(super) fn shown() -> Vec<String> {
+    SHOWN.with(|s| s.borrow().values().map(|v| v.0.clone()).collect())
 }
 
 /// The window of the app's own whose title is `title`.

@@ -59,7 +59,7 @@ https://github.com/user-attachments/assets/46488109-fdc4-4ce5-a6bd-92b3b95af16c
   </tr>
   <tr>
     <td><sub><b>Your look.</b> Light, Dark, Midnight, Dracula and more, with your own accent and panel colours.</sub></td>
-    <td><sub><b>Two profiles.</b> Revit's ribbon, or BIMCraft's own: a Tools palette, the Inspector and the Navigator.</sub></td>
+    <td><sub><b>Three profiles.</b> Choose BIMCraft's palettes, the Rev ribbon or the Archicad-style toolbox, Info Box and Navigator.</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/images/screenshots/edit-tools.png" alt="The ribbon in Edit Tools mode: every tool with a check box to keep or hide it, and Done at the right"></td>
@@ -358,9 +358,8 @@ crates/core            bimcraft-core: everything but the front ends; no UI
   render.rs, font.rs   plans, reflected ceiling plans, sections and elevations as display lists drawn to SVG, PNG or a
                        canvas, cropped to their crop regions, in our own stroke lettering and materials' patterns
   view3d.rs            the 3D view: the model as solids, drawn with a depth buffer, shaded and edged; picking
-  sheet.rs, pdf.rs     sheets: the title block, the views on them at their scales, schedules as tables, notes; PDF
-  titleblock.rs        title blocks of the project's own: lines, fills and lettering with fields, filled in; read from DXF
-  title_starters.rs    ready-made title blocks (ISO 7200, ASME Y14.1, NBR 16752) a project loads with `title_block {starter}`
+  sheet.rs, pdf.rs     sheets: their types and title block families, the views on them at their scales, schedules as tables,
+                       notes; PDF
   snap.rs              snapping: where a picked point lands (ends, middles, crossings, perpendiculars, angle guides) and the
                        ruler's numbers, so every front end agrees
   schedule.rs, ifc.rs  schedules: fields, calculated ones, filters, sorting, grouping and totals, and CSV or XLSX; IFC4 export

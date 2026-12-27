@@ -748,6 +748,8 @@ pub(super) fn component_place(s: &mut Session, p: &Value) -> R {
     for (at, angle) in positions {
         let comp = Component {
             tilt: None,
+            top_level: None,
+            top_offset: 0.0,
             adaptive: None,
             family: family_name.clone(),
             type_name: type_name.clone(),

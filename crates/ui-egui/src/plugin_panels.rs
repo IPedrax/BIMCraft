@@ -828,7 +828,7 @@ impl BimApp {
                         }
                         if !continues && !job.report.is_empty() {
                             if let Some(row) = job.row.as_deref().or_else(|| job.params.get("row").and_then(Value::as_str)) {
-                                self.save_plugin_report(&job.plugin, row, &job.report);
+                                self.save_last_plugin_report(&job.plugin, row, &job.report);
                             }
                             let title = dock::plugin_palettes()
                                 .into_iter()

@@ -1,0 +1,136 @@
+diff a/crates/core/src/model.rs b/crates/core/src/model.rs	(rejected hunks)
+@@ -309,6 +309,8 @@ pub const MAX_SLOPE: f64 = 75.0;
+ /// Readers through 21 refuse a file of 22 as newer. Earlier project readers of 22 list these fields as
+ /// left out and apply only the order rule. Saving in those builds loses the explicit relationships.
+ /// See `family::cutting` for validation and cutter order.
++/// 22 also: a dimension may carry a script `marker` (`marker`, up to 64 characters, not drawn); earlier readers of 22 list
++/// it as left out and lose it on save.
+ /// 22 also: a viewport's title is on its own (`title_visible`, `title_offset`, `title_margin`, `title_type`, `title_text`): hidden,
+ /// moved from its base place, spaced, lettered in one of the project's text types and written as a template of `{Parameter}`
+ /// values of its view (`{View Name}` by default); an earlier build of 22 would refuse one with those fields (unknown
+@@ -1738,6 +1746,9 @@ pub enum Face {
+     /// dimension measures to them ([`crate::drawing_plane::reference`]). New in file format 21.
+     Top,
+     Bottom,
++    /// A boundary between a wall's layers, counted from its left (exterior) face to its right one: 0 is the exterior
++    /// face, `n` the interior face of an `n`-layer wall (1 without layers). New in file format 22 (additive).
++    Layer(u32),
+ }
+ 
+ impl Face {
+@@ -1773,6 +1784,7 @@ impl Face {
+             Face::Plane(_) => "reference plane",
+             Face::Top => "top",
+             Face::Bottom => "bottom",
++            Face::Layer(_) => "layer boundary",
+         }
+     }
+ }
+@@ -2234,7 +2268,7 @@ impl PlacedImage {
+         {
+             return Some(self.width * ph / pw);
+         }
+-        (w > 0).then(|| self.width * h as f64 / w as f64)
++        (w > 0).then_some(self.width * h as f64 / w as f64)
+     }
+ 
+     /// Its corners, lower left and upper right, in plan.
+@@ -4775,6 +4857,9 @@ pub struct WallType {
+     /// ([`crate::framing`]) in the layer marked `framed`, which is kept as thick as the framing type's `depth`. None, not framed.
+     #[serde(default, skip_serializing_if = "Option::is_none")]
+     pub framing: Option<String>,
++    /// Its Wall Function; `Generic` when not set. New in file format 22 (additive).
++    #[serde(default, skip_serializing_if = "is_generic_function")]
++    pub function: WallFunction,
+ }
+ 
+ /// A floor type: how thick its floors are and, a compound one, its layers from the top down.
+@@ -11764,6 +11856,7 @@ impl Model {
+             Face::Right => (c.at - v * d - u * w, c.at - v * d + u * w),
+             Face::Start => (c.at - u * w - v * d, c.at - u * w + v * d),
+             Face::End => (c.at + u * w - v * d, c.at + u * w + v * d),
++            Face::Layer(_) => return Err(format!("only a wall has layer faces, and {} {id} is a column", e.category())),
+             Face::Edge(_) | Face::Plane(_) | Face::Top | Face::Bottom => {
+                 return Err(format!("column {id} has no numbered edges or reference planes; measure to its centre lines or faces"));
+             }
+@@ -11834,6 +11927,13 @@ impl Model {
+                     Face::Centre => (axis.at(a, (ext + int) / 2.0), axis.at(b, (ext + int) / 2.0)),
+                     Face::Left => (axis.at(a, ext), axis.at(b, ext)),
+                     Face::Right => (axis.at(a, int), axis.at(b, int)),
++                    Face::Layer(k) => {
++                        let bs = walls::boundaries(self, w);
++                        let Some(&off) = bs.get(k as usize) else {
++                            return Err(format!("wall {} has no layer boundary {k}; it has {} layer(s)", r.id, bs.len() - 1));
++                        };
++                        (axis.at(0.0, off), axis.at(axis.length(), off))
++                    }
+                     Face::Start => (axis.at(a, int), axis.at(a, ext)),
+                     Face::End => (axis.at(b, int), axis.at(b, ext)),
+                     Face::Across | Face::Edge(_) | Face::Plane(_) | Face::Top | Face::Bottom => {
+@@ -11851,7 +11951,14 @@ impl Model {
+                     Face::Centre => middle,
+                     Face::Start => middle - t.width / 2.0,
+                     Face::End => middle + t.width / 2.0,
+-                    Face::Left | Face::Right | Face::Across | Face::Edge(_) | Face::Plane(_) | Face::Top | Face::Bottom => {
++                    Face::Left
++                    | Face::Right
++                    | Face::Across
++                    | Face::Edge(_)
++                    | Face::Plane(_)
++                    | Face::Top
++                    | Face::Bottom
++                    | Face::Layer(_) => {
+                         return Err(format!("{what} has a centre and two jambs, start and end; measure to one of those"));
+                     }
+                 };
+@@ -11873,9 +11980,14 @@ impl Model {
+                     Face::Centre => Ok((a, b)),
+                     Face::Start => Ok((a - n, a + n)),
+                     Face::End => Ok((b - n, b + n)),
+-                    Face::Left | Face::Right | Face::Across | Face::Edge(_) | Face::Plane(_) | Face::Top | Face::Bottom => {
+-                        Err(format!("detail line {} has a line and two ends; measure to one of those", r.id))
+-                    }
++                    Face::Left
++                    | Face::Right
++                    | Face::Across
++                    | Face::Edge(_)
++                    | Face::Plane(_)
++                    | Face::Top
++                    | Face::Bottom
++                    | Face::Layer(_) => Err(format!("detail line {} has a line and two ends; measure to one of those", r.id)),
+                 }
+             }
+             (Some(e), _) => Err(format!("{} {} isn't a wall, a door, a window, a column, a grid or a detail line", e.category(), r.id)),
+@@ -11894,12 +12006,22 @@ impl Model {
+         let Some(end) = r.point else { return Err(format!("{} {} is measured to as a line", self.cat(r.id), self.shown(r.id))) };
+         let pick = |(a, b): Line| if end == End::Start { a } else { b };
+         match (self.elements.get(r.id), r.face) {
+-            (Some(Element::Wall(w)), face @ (Face::Centre | Face::Left | Face::Right)) => {
++            (Some(Element::Wall(w)), face @ (Face::Centre | Face::Left | Face::Right | Face::Layer(_))) => {
+                 let axis = walls::Axis::of(w);
+                 let (ext, int) = walls::faces(self, w);
+                 let off = match face {
+                     Face::Left => ext,
+                     Face::Right => int,
++                    Face::Layer(k) => {
++                        if axis.radius().is_some() {
++                            return Err(format!("wall {}'s faces are arcs; measure to its start or its end, or its radius", r.id));
++                        }
++                        let bs = walls::boundaries(self, w);
++                        let Some(&off) = bs.get(k as usize) else {
++                            return Err(format!("wall {} has no layer boundary {k}; it has {} layer(s)", r.id, bs.len() - 1));
++                        };
++                        return Ok(pick((axis.at(0.0, off), axis.at(axis.length(), off))));
++                    }
+                     _ => (ext + int) / 2.0,
+                 };
+                 if face == Face::Centre || axis.radius().is_some() {
+@@ -12170,7 +12293,7 @@ impl Model {
+                     Face::Left => ext,
+                     Face::Right => int,
+                     Face::Centre => (ext + int) / 2.0,
+-                    Face::Start | Face::End | Face::Across | Face::Edge(_) | Face::Plane(_) | Face::Top | Face::Bottom => {
++                    Face::Start | Face::End | Face::Across | Face::Edge(_) | Face::Plane(_) | Face::Top | Face::Bottom | Face::Layer(_) => {
+                         return Err(format!("wall {}'s ends are straight; {what}", r.id));
+                     }
+                 };

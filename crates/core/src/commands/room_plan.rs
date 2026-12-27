@@ -602,7 +602,7 @@ fn annotation_anchors(m: &Model, level: Guid, outline: &[P2]) -> Vec<P2> {
         }
         let anchor = match e {
             Element::Text(n) => Some(n.at),
-            Element::Tag(t) => m.anchor(t.host).map(|a| a + t.offset),
+            Element::Tag(t) => m.anchor(t.host).map(|a| a + t.offset.unwrap_or_default()),
             Element::Dimension(d) => Some(d.at),
             Element::Spot(sp) => Some(sp.at),
             Element::Annotation(a) => Some(a.at),

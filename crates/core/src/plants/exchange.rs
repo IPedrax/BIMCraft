@@ -95,8 +95,8 @@ pub fn record(e: &Entry) -> (BTreeMap<&'static str, String>, &BTreeMap<String, S
     put("family", e.family.clone());
     put("habit", Some(e.habit.clone()));
     put("leaf", e.leaf.clone());
-    put("height_min", Some(num(e.mature_height[0])));
-    put("height_max", Some(num(e.mature_height[1])));
+    put("height_min", e.mature_height.map(|h| num(h[0])));
+    put("height_max", e.mature_height.map(|h| num(h[1])));
     put("spread_min", e.mature_spread.map(|s| num(s[0])));
     put("spread_max", e.mature_spread.map(|s| num(s[1])));
     put("years_to_mature", e.years_to_mature.map(num));
@@ -176,7 +176,7 @@ pub fn from_record(
         common,
         habit: text("habit").ok_or("it has no `habit`")?.to_string(),
         leaf: text("leaf").map(str::to_string),
-        mature_height: range("height_min", "height_max")?.ok_or("it has no height: `height_min` and `height_max`, mm")?,
+        mature_height: range("height_min", "height_max")?,
         mature_spread: range("spread_min", "spread_max")?,
         years_to_mature: num("years_to_mature")?,
         growth_rate: text("growth_rate").map(str::to_string),
@@ -278,6 +278,25 @@ pub fn read_csv(text: &str) -> Read {
     out
 }
 
+/// The line of each place in a file, counted on from the last one asked: counted from the file's start for each of its
+/// plants, the whole library took minutes to read.
+struct Lines<'a> {
+    text: &'a [u8],
+    at: usize,
+    line: usize,
+}
+
+impl Lines<'_> {
+    fn of(&mut self, place: usize) -> usize {
+        if place < self.at {
+            (self.at, self.line) = (0, 1);
+        }
+        self.line += self.text.get(self.at..place).unwrap_or_default().iter().filter(|b| **b == b'\n').count();
+        self.at = place;
+        self.line
+    }
+}
+
 /// An XML file read: `<plant-database name="…"><plant botanical="…" habit="…" …><common lang="en">…</common>
 /// <synonym>…</synonym><source field="…">…</source></plant>…</plant-database>`, a plant's attributes [`COLUMNS`].
 pub fn read_xml(text: &str) -> Result<Read, String> {
@@ -287,8 +306,9 @@ pub fn read_xml(text: &str) -> Result<Read, String> {
         return Err(format!("its root is <{}>, not <plant-database>", root.tag_name().name()));
     }
     let mut out = Read { name: root.attribute("name").map(str::to_string), ..Read::default() };
+    let mut lines = Lines { text: text.as_bytes(), at: 0, line: 1 };
     for node in root.children().filter(roxmltree::Node::is_element) {
-        let line = doc.text_pos_at(node.range().start).row as usize;
+        let line = lines.of(node.range().start);
         if node.tag_name().name() != "plant" {
             // What a file says of itself (its sources, its licences) is its own; anything else is left out and said.
             if !matches!(node.tag_name().name(), "sources" | "licence" | "license" | "note") {
@@ -316,7 +336,7 @@ pub fn read_xml(text: &str) -> Result<Read, String> {
                 ("source", _, Some(field)) if !said.is_empty() => {
                     sources.insert(field.to_string(), said);
                 }
-                (other, _, _) => out.left_out.push(format!("<{other}> at line {}", doc.text_pos_at(child.range().start).row)),
+                (other, _, _) => out.left_out.push(format!("<{other}> at line {}", lines.of(child.range().start))),
             }
         }
         if !synonyms.is_empty() {
@@ -396,7 +416,7 @@ fn blank() -> Entry {
         common: BTreeMap::new(),
         habit: String::new(),
         leaf: None,
-        mature_height: [0.0, 0.0],
+        mature_height: None,
         mature_spread: None,
         years_to_mature: None,
         growth_rate: None,
@@ -489,5 +509,19 @@ pub fn write(format: Format, name: &str, entries: &[&Entry], notes: &BTreeMap<St
             out.push_str("</plant-database>\n");
             out
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_place_in_a_plant_file_is_on_its_line() {
+        let mut lines = Lines { text: b"a\nb\n\nc", at: 0, line: 1 };
+        // On, and back again.
+        assert_eq!([0, 2, 5, 5, 2, 0].map(|at| lines.of(at)), [1, 2, 4, 4, 2, 1]);
+        // Past the end: the last line known, and no crash.
+        assert_eq!(lines.of(99), 1);
     }
 }
