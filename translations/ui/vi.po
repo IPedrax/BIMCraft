@@ -3292,11 +3292,11 @@ msgstr "Với tư cách khách, cho những người chưa có khóa AI mượn 
 msgid "As in the Pattern"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:1545
+#: crates/ui-egui/src/railingtype.rs:1548
 msgid "As in the Type"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:1478
+#: crates/ui-egui/src/railingtype.rs:1481
 msgid "As in the type"
 msgstr ""
 
@@ -4910,12 +4910,12 @@ msgstr ""
 msgid "By the view's scale"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:1400
-#: crates/ui-egui/src/railingtype.rs:1520
+#: crates/ui-egui/src/railingtype.rs:1403
+#: crates/ui-egui/src/railingtype.rs:1523
 msgid "By type"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:1518
+#: crates/ui-egui/src/railingtype.rs:1521
 msgid "By type ({})"
 msgstr ""
 
@@ -5558,7 +5558,7 @@ msgstr "Tìm theo tên danh mục:"
 msgid "Category:"
 msgstr "Danh mục:"
 
-#: crates/ui-egui/src/railingtype.rs:1463
+#: crates/ui-egui/src/railingtype.rs:1466
 msgid "Category: Railings > {}, in IFC {}"
 msgstr ""
 
@@ -9537,7 +9537,7 @@ msgid "Curved"
 msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:559
-#: crates/ui-egui/src/railingtype.rs:1420
+#: crates/ui-egui/src/railingtype.rs:1423
 msgid "Curved fitting"
 msgstr ""
 
@@ -10228,7 +10228,7 @@ msgstr "Xóa đỉnh: nhấp vào góc của đường đa tuyến hoặc điể
 msgid "Delete Wire Type"
 msgstr "Xóa loại dây"
 
-#: crates/ui-egui/src/railingtype.rs:1542
+#: crates/ui-egui/src/railingtype.rs:1545
 msgid "Delete from Pattern"
 msgstr ""
 
@@ -13190,12 +13190,12 @@ msgid "Extend Into Wall: the line runs on the wall's core face, not its finish f
 msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:569
-#: crates/ui-egui/src/railingtype.rs:1499
+#: crates/ui-egui/src/railingtype.rs:1502
 msgid "Extend at the end"
 msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:568
-#: crates/ui-egui/src/railingtype.rs:1498
+#: crates/ui-egui/src/railingtype.rs:1501
 msgid "Extend at the start"
 msgstr ""
 
@@ -14136,7 +14136,7 @@ msgid "Fitting"
 msgstr ""
 
 #: crates/core/src/commands.rs:6848
-#: crates/ui-egui/src/railingtype.rs:1421
+#: crates/ui-egui/src/railingtype.rs:1424
 msgid "Fittings"
 msgstr ""
 
@@ -16067,7 +16067,7 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:1106
 #: crates/ui-egui/src/properties.rs:1113
 #: crates/ui-egui/src/properties.rs:6950
-#: crates/ui-egui/src/railingtype.rs:1475
+#: crates/ui-egui/src/railingtype.rs:1478
 #: crates/ui-egui/src/site/limits.rs:504
 #: crates/ui-rune/src/options.rs:411
 msgid "Height"
@@ -18547,7 +18547,7 @@ msgstr ""
 msgid "Landing {}"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:1398
+#: crates/ui-egui/src/railingtype.rs:1400
 msgid "Landing {} at {}"
 msgstr ""
 
@@ -20402,7 +20402,7 @@ msgstr "Đã sao chép thuộc tính: áp dụng kiểu “{}” cho {} cấu ki
 #: crates/ui-egui/src/railingtype.rs:455
 #: crates/ui-egui/src/railingtype.rs:740
 #: crates/ui-egui/src/railingtype.rs:776
-#: crates/ui-egui/src/railingtype.rs:1512
+#: crates/ui-egui/src/railingtype.rs:1515
 #: crates/ui-rune/src/discipline/framing_members.rs:248
 #: crates/ui-rune/src/discipline/framing_system.rs:263
 #: crates/ui-rune/src/ui/types.rs:130
@@ -20953,7 +20953,7 @@ msgid "Missing"
 msgstr "Thiếu tệp"
 
 #: crates/ui-egui/src/railingtype.rs:560
-#: crates/ui-egui/src/railingtype.rs:1420
+#: crates/ui-egui/src/railingtype.rs:1423
 msgid "Mitered"
 msgstr ""
 
@@ -21639,7 +21639,7 @@ msgstr ""
 msgid "Move: what is selected, from a point clicked to another"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:1488
+#: crates/ui-egui/src/railingtype.rs:1491
 msgid "Moved along the railing"
 msgstr ""
 
@@ -22785,7 +22785,7 @@ msgstr ""
 #: crates/ui-egui/src/pyaddins.rs:908
 #: crates/ui-egui/src/railingtype.rs:339
 #: crates/ui-egui/src/railingtype.rs:373
-#: crates/ui-egui/src/railingtype.rs:1514
+#: crates/ui-egui/src/railingtype.rs:1517
 #: crates/ui-egui/src/reinforce.rs:550
 #: crates/ui-egui/src/reinforce.rs:552
 #: crates/ui-egui/src/revisions.rs:137
@@ -26985,7 +26985,7 @@ msgstr ""
 msgid "Presets"
 msgstr "Thiết lập sẵn"
 
-#: crates/ui-egui/src/railingtype.rs:1451
+#: crates/ui-egui/src/railingtype.rs:1454
 msgid "Press Tab over a part to pick it alone."
 msgstr ""
 
@@ -27494,7 +27494,7 @@ msgstr "Đã dọn {} mục không dùng."
 msgid "Purpose"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:1442
+#: crates/ui-egui/src/railingtype.rs:1445
 msgid "Put Back Deleted Parts ({})"
 msgstr ""
 
@@ -27694,7 +27694,7 @@ msgstr ""
 
 #: crates/core/src/graphics.rs:267
 #: crates/ui-egui/src/railingtype.rs:332
-#: crates/ui-egui/src/railingtype.rs:1419
+#: crates/ui-egui/src/railingtype.rs:1422
 msgid "Rails"
 msgstr ""
 
@@ -40134,7 +40134,7 @@ msgid "Wall of a boundary line is gone: the line stays as drawn."
 msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:505
-msgid "Wall to the rail's middle"
+msgid "Wall to rail center"
 msgstr ""
 
 #: crates/ui-egui/src/orbit/reveals.rs:259
@@ -40878,14 +40878,6 @@ msgstr ""
 msgid "Wire Guard"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:758
-msgid "Wire Spacing Across"
-msgstr ""
-
-#: crates/ui-egui/src/railingtype.rs:759
-msgid "Wire Spacing Up"
-msgstr ""
-
 #: crates/core/src/codes.rs:607
 #: crates/core/src/commands.rs:2580
 #: crates/ui-egui/src/electrical.rs:21
@@ -40906,6 +40898,14 @@ msgstr "Vật liệu dây"
 #: crates/ui-rune/src/discipline/electrical.rs:464
 msgid "Wire note"
 msgstr "Ghi chú dây"
+
+#: crates/ui-egui/src/railingtype.rs:758
+msgid "Wire spacing across"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:759
+msgid "Wire spacing up"
+msgstr ""
 
 #: crates/ui-egui/src/electrical.rs:435
 #: crates/ui-rune/src/discipline/electrical.rs:462
@@ -56390,4 +56390,13 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/lib.rs:10349
 #~ msgid "Up the middle:"
+#~ msgstr ""
+#: crates/ui-egui/src/railingtype.rs:505
+#~ msgid "Wall to the rail's middle"
+#~ msgstr ""
+#: crates/ui-egui/src/railingtype.rs:758
+#~ msgid "Wire Spacing Across"
+#~ msgstr ""
+#: crates/ui-egui/src/railingtype.rs:759
+#~ msgid "Wire Spacing Up"
 #~ msgstr ""

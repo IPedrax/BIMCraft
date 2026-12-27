@@ -359,7 +359,7 @@ fn a_rail_is_made_a_handrail_on_brackets_that_runs_on_past_its_stair() {
     choose(&mut h, "Neither", "Handrail");
     assert!(h.query_by_label("Bracket spacing").is_none(), "its bracket's rows once it has one");
     choose(&mut h, "No brackets", "Brackets off a wall");
-    assert!(h.query_by_label("Wall to the rail's middle").is_some());
+    assert!(h.query_by_label("Wall to rail center").is_some());
     choose(&mut h, "Stops with the stair", "Runs on, then into the wall");
     press(&mut h, "Apply");
     let r = rail(&h);
@@ -525,7 +525,7 @@ fn railing_controls_shots() {
             press(&mut h, "+ Panel");
             h.get_all_by_role(Role::CheckBox).next_back().unwrap().click_accesskit();
             h.run();
-            h.get_by_label("Wire Spacing Up").scroll_to_me();
+            h.get_by_label("Wire spacing up").scroll_to_me();
             shot(&mut h, "edit-mesh");
         }
     }
