@@ -1118,6 +1118,43 @@ Revit has default shortcuts for Trim/Extend to Corner (TR), Offset (OF), Fillet 
 Spline, Edit Boundary, line patterns and styles or fill patterns, which have none here. Explode Polyline is EX, ours (PX is
 the desktop's Plumbing Fixture).
 
+## Dormer cuts
+
+`dormer_cut {roof, dormer, walls, edges?}` opens a main roof under a dormer modeled with ordinary walls and an ordinary roof
+(`dormer_cut.rs`). The hole is the part of `roof` that lies where the dormer roof's underside is over the main roof's top, so up the
+slope it ends along the lines the two roofs meet in, clipped by a face of each wall in `walls`: `{wall, face, core?, offset?}`,
+`face` `inside` or `outside` the dormer (or `exterior-finish` and the rest, as stored), `offset` mm past that face. The faces run on
+until they meet. `edges` names edges of the main roof the hole runs out through, notching the eave (a wall dormer), or `{edge,
+offset}` to stop short of one; a fascia and a gutter on such an edge
+stop each side of the notch (`past_notches`), the gutter closed by its end caps, and a downspout hung there goes to the nearer end. It goes plumb through the roof. A hole with a
+side nothing bounds is refused, naming the side, and so are a wall no side of the hole lies along, the two roofs the wrong way
+round (`roof` wholly under `dormer`) and a second cut of the same roofs at the same walls. The dormer's roof is joined to the main roof if it isn't yet (`join: false` leaves it).
+The built-in `dormer` command is a different thing: it makes its own walls and roof and a fixed opening.
+
+The cut is an element (category `dormercut`, id and GUID) holding both roofs, its walls and edges by GUID, and the outline it last
+made; the roof it opens keeps the outlines of all its cuts, joined where they touch, in `Roof::dormer_cuts`. Whatever reads a roof's
+openings (its faces, solids, framing, quantities, IFC, the 3D mesh) goes through `Roof::holes()`. `dormer_cut::keep` works a cut out
+again after a command that touched one of its roofs, its walls or a level, and never otherwise: turning a view or an edit elsewhere
+solves nothing (`SOLVED` counts them in a test). An edit that leaves a cut nothing to cut, or a side of its hole open that was
+closed (the front wall dragged back past the hole's peak), is refused, naming the cut and what stops it. A wall flipped keeps the hole on the side of the dormer it was
+picked on: `keep` turns its stored face over where the wall's side toward the dormer changed (`inner_faces`). The dormer's roof is parted
+along the main roof's slopes only, never along the hole, so a plan draws it as without the cut. Deleting either roof or the last of its walls deletes the cut; deleting one of several walls keeps the rest. Copying or mirroring
+the dormer's roof and walls together copies its cut, tied to the copies.
+
+In the window, Dormer Cut (`crates/ui-egui/src/dormercut.rs`) is under Dormer: the button's name opens its drop-down. What a click
+would take, in a plan or the 3D view, and what the picks make is `dormer_cut/pick.rs`: the two roofs (either order), then every side: walls on the side clicked, the
+sloped lines the roofs meet in, the eave. Such a line is the dormer roof's underside on the main roof's top, hidden inside the
+dormer's roof, so a click on the valley that shows, a roof's thickness out, takes it too (`Picking::valleys`). Space turns the next
+wall alone to its other side. Nothing is picked for the user. The engine always ends the hole where the roofs meet; the
+window asks for those lines to be clicked too, as it does for the walls. Finish and Cancel are the ribbon's Mode panel, or the Options Bar's
+first two where the ribbon doesn't show them, as a sketch's (`mode_panel`, `mode_chips`). A cut is selected in 3D by its outline, or from its
+roofs' and walls' contextual tab.
+
+What it doesn't do: a wall dormer moved up the roof keeps its notch out to the eave, in front of a front wall that isn't one of its
+picks; deleting a cheek opens that side without a word; a slanted wall bounds the hole by its face at its base; a cut can't be put in a group; a plan draws no
+hole inside a roof, as it draws no roof opening. A notch it does draw: the eave is broken there, with the notch's sides out to where the
+dormer's roof is over them (`broken_edge`, `notch_sides`).
+
 ## Framing members
 
 A wall, floor or roof whose framing is worked out by `frame` holds no member of its own (`framing.rs`); a plugin that needs

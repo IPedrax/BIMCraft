@@ -690,6 +690,8 @@ pub struct Canvas {
     lifted: Option<(Pos2, bool)>,
     /// A press on a connector's mark, till the button comes up: the run begun there is drawn by the drag (`connectors.rs`).
     pub(crate) pull: crate::connectors::Pull,
+    /// The view's navigation bar as it was drawn last: a press there is its buttons'.
+    pub(crate) bar: Rect,
     /// The frame (its input's time) in which a floating view was made the active one by a press or the wheel over it
     /// ([`BimApp::wake_floating`]): that press and that wheel are the view's, though its widget is a frame too new to have
     /// been hit by them.
@@ -774,6 +776,7 @@ impl Default for Canvas {
             press: None,
             lifted: None,
             pull: crate::connectors::Pull::default(),
+            bar: Rect::NOTHING,
             woke: None,
             prior: None,
             found: Cell::new(None),
@@ -1007,6 +1010,8 @@ impl Canvas {
     /// when, and on a release, whether it came up within [`QUICK`].
     pub(crate) fn track(&mut self, ui: &Ui, response: &Response) {
         self.over_view = response.hovered();
+        // A press on the navigation bar's buttons is theirs. egui gives the view under them the drag, and so the press.
+        let bar = std::mem::replace(&mut self.bar, Rect::NOTHING);
         let (pressed, released, now) = ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_released(), i.time));
         if pressed && response.is_pointer_button_down_on() {
             self.press = ui.input(|i| i.pointer.press_origin()).map(|at| (at, now));
@@ -1014,6 +1019,7 @@ impl Canvas {
             // A press and its release in one frame leave egui no origin: where the pointer pressed is.
             self.press = ui.input(|i| i.pointer.press_origin().or_else(|| i.pointer.interact_pos())).map(|at| (at, now));
         }
+        self.press = self.press.filter(|(at, _)| !bar.contains(*at));
         if !released && !ui.input(|i| i.pointer.primary_down()) {
             self.pull = crate::connectors::Pull::default();
         }
@@ -4063,6 +4069,7 @@ impl BimApp {
         // the press for a click, which the hand may have left by the time the button came up.
         // (Modify, here, is what is drawn nearest; Tab cycles through what is under the cursor.)
         let tool = self.tool.clone();
+        let dormer_sides = self.dormer_cut.picks.has_roofs();
         // Walls' Outline open: with Ctrl the wall under the pointer is what a click picks for it; without it the
         // sketch's lines are picked as Modify picks them.
         let outline_walls = self.outline_pending && (mods.ctrl || mods.command);
@@ -4199,6 +4206,7 @@ impl BimApp {
                 }
                 Tool::Dormer => model.roof_at(level, view.mm(q)),
                 Tool::RoofEdge { .. } if !sketching => model.roof_edge(level, view.mm(q), f64::from(PICK) / view.scale).map(|(id, _)| id),
+                Tool::DormerCut => d.pick_all(q, PICK).into_iter().find(|id| dormer_sides && model.wall(*id).is_some()),
                 Tool::Railing(path) if path.is_empty() => {
                     d.pick_all(q, PICK).into_iter().find(|id| matches!(model.elements.get(id), Some(Element::Stair(_) | Element::Ramp(_))))
                 }
@@ -4232,6 +4240,7 @@ impl BimApp {
             Some(sk) => sk.pick_chain.iter().map(|(id, _)| *id).collect(),
             None => c.chain_members(),
         };
+        self.dormer_hover_plan(level, local.map(|q| view.mm(q)), hovered, 1.0 / view.scale);
 
         // While a note is written here, the pointer is its editor's.
         let writing = self.writing_in(key);
@@ -4843,6 +4852,7 @@ impl BimApp {
                 self.sketch_preview(&p, &view, rect.min, q, c, hovered);
             }
         }
+        self.paint_dormer_cut(&p, &|q| pos(rect.min, view.px(P2(q[0], q[1]))));
         p.extend(crop);
         p.extend(callout);
         let lit: Vec<Id> = hovered.iter().chain(&self.selection).copied().collect();
@@ -5199,6 +5209,7 @@ impl BimApp {
             return;
         }
         let bar = Rect::from_min_size(self.nav_corner(rect), vec2(32.0, 80.0));
+        self.canvas.bar = bar;
         ui.painter_at(rect).rect(bar, 6.0, pal().surface, Stroke::new(1.0, pal().border), StrokeKind::Inside);
         ui.scope_builder(UiBuilder::new().max_rect(bar.shrink(3.0)).layout(Layout::top_down(Align::Center)), |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
@@ -6624,6 +6635,10 @@ impl BimApp {
                 }
             }
             // On the roof's slope under the cursor, as the Options Bar says.
+            Tool::DormerCut => {
+                let on = hovered.is_some() || m.roof_at(level, v.mm(at)).is_some();
+                self.dormer_cut_click(on);
+            }
             Tool::Dormer => {
                 match (
                     hovered,

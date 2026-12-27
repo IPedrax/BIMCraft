@@ -1185,6 +1185,14 @@ impl Session {
                     if crate::groups::keep(self, &before, first_new)? && !self.model.library_in_step() {
                         self.model_mut().sync_library();
                     }
+                    // The holes of the dormer cuts whose roofs or walls ended up changed, worked out last, from where they stand.
+                    let left_out = crate::dormer_cut::keep(self, &before, redrawn)?;
+                    // A copy whose cut couldn't come with it doesn't say it did.
+                    if !left_out.is_empty()
+                        && let Some(ids) = v.get_mut("ids").and_then(Value::as_array_mut)
+                    {
+                        ids.retain(|x| !x.as_u64().is_some_and(|x| left_out.contains(&x)));
+                    }
                     // Area lines go where the walls they were taken from went.
                     v = crate::commands::follow_area_lines(self, &before, v);
                     // Fittings at the joints the command touched (`routing::solve`): placed, changed or taken away, and the

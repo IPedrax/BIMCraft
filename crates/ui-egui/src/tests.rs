@@ -8445,6 +8445,7 @@ mod dims3d;
 mod display;
 mod dock;
 mod dock_policy;
+mod dormer_cut;
 mod downspout;
 mod draw;
 mod electrical;

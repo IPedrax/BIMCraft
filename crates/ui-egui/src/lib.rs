@@ -45,6 +45,7 @@ mod dialog;
 mod dimtypes;
 mod display;
 mod dock;
+mod dormercut;
 mod draw;
 mod editor;
 mod electrical;
@@ -529,6 +530,8 @@ pub enum Tool {
     },
     /// Edit Slopes: the selected ceiling's boundary edge clicked slopes; the edge picked, whose slope the Options Bar shows.
     CeilingSlopes(Option<usize>),
+    /// Dormer Cut: the main roof, the dormer's roof, then each side of the hole (`dormercut.rs`).
+    DormerCut,
     /// Join Roofs: the selected roof runs into the roof clicked, ending where it meets that one's top.
     JoinRoofs,
     /// Attach the selected walls' tops (or, as the Options Bar says, their bases) to the roof or
@@ -1236,6 +1239,8 @@ pub struct BimApp {
     dormer_width: String,
     dormer_height: String,
     dormer_window: bool,
+    /// Dormer Cut's picks and Options Bar (`dormercut.rs`).
+    dormer_cut: dormercut::DormerCutting,
     /// Stairs and ramps made with a railing down each side; the Ramp tool's top, width and slope.
     railings: bool,
     ramp_top: Option<Option<Id>>,
@@ -2946,6 +2951,7 @@ impl BimApp {
             dormer_width: units.length(1600.0),
             dormer_height: units.length(1200.0),
             dormer_window: true,
+            dormer_cut: Default::default(),
             railings: true,
             ramp_top: Some(None),
             ramp_height: units.length(600.0),
@@ -3656,6 +3662,7 @@ impl BimApp {
             Tool::Roof => Some(msg!("Create Roof Footprint")),
             Tool::ExtrusionRoof(_) => Some(msg!("Create Extrusion Roof")),
             Tool::Dormer => Some("Dormer"),
+            Tool::DormerCut => Some(dormercut::CUT_TOOL),
             Tool::Floor => Some(msg!("Create Floor")),
             Tool::Ceiling => Some(msg!("Place Ceiling")),
             Tool::Shaft(_) => Some(msg!("Create Shaft Opening")),
@@ -4646,6 +4653,10 @@ impl BimApp {
             enter = false;
         }
         // Excavate's picking ends with Enter, as with Finish Picking.
+        if enter && self.tool == Tool::DormerCut {
+            self.dormer_cut_finish();
+            enter = false;
+        }
         if enter && matches!(self.tool, Tool::Excavate(..)) {
             self.excavate_picked();
             enter = false;
@@ -4769,6 +4780,11 @@ impl BimApp {
             self.undo_chain_point();
             backspace = false;
         }
+        // Backspace in Dormer Cut takes its last pick back.
+        if backspace && self.tool == Tool::DormerCut {
+            self.dormer_cut_back();
+            backspace = false;
+        }
         // Backspace while a dimension is being picked takes its last reference out.
         if backspace
             && self.typed_length.is_empty()
@@ -4866,6 +4882,10 @@ impl BimApp {
         // Space while Pick Walls is on: its line goes to the other face of the wall.
         if matches!(self.tool, Tool::SketchPick) && pressed(Modifiers::NONE, Key::Space) {
             self.pick_flip = !self.pick_flip;
+        }
+        // Space in Dormer Cut takes a wall on its other side.
+        if self.tool == Tool::DormerCut && pressed(Modifiers::NONE, Key::Space) {
+            self.dormer_cut.flip = !self.dormer_cut.flip;
         }
         // And on area lines' Pick Walls.
         if self.tool == Tool::AreaWalls && pressed(Modifiers::NONE, Key::Space) {
@@ -5533,6 +5553,9 @@ impl BimApp {
             (self.orbit.chain, self.orbit.chain_done) = (Vec::new(), None);
         }
         self.snap_once = None;
+        if tool == Tool::DormerCut {
+            self.dormer_cut_begin();
+        }
         self.from_snap = None;
         // Another tool places from its centre again; the same one keeps what the menu chose.
         if std::mem::discriminant(&tool) != std::mem::discriminant(&self.tool) {
@@ -6095,6 +6118,9 @@ impl BimApp {
         if self.cancel_roof_edge_edit() {
             return;
         }
+        if self.dormer_cut_escape() {
+            return;
+        }
         // Place Fascia, Place Gutter and Place Wall Sweep: the first Esc ends the run being placed and keeps the tool (the
         // next click starts another, as after Restart), the second goes back to Modify, as Revit's two Esc presses do.
         let run = match self.tool {
@@ -6593,6 +6619,7 @@ impl BimApp {
                     | Tool::Copy(_)
                     | Tool::Rotate { .. }
                     | Tool::Mirror { .. }
+                    | Tool::DormerCut
             ),
             Sheet::Paper(_) => self.tool == Tool::Text,
             _ => false,
@@ -8086,8 +8113,18 @@ impl BimApp {
     fn model_tool(&mut self, ui: &mut Ui, icon: Icon, label: &str, tip: &str, tool: &Tool) {
         // In the panel's list and the palette only: the ribbon has no width to spare for it, and the Wall tool's Type
         // Selector offers the same types.
-        let listed =
-            [CURTAIN_TOOL, SWEEP_TOOL, REVEAL_TOOL, FASCIA_TOOL, GUTTER_TOOL, SOFFIT_TOOL, DOWNSPOUT_TOOL, EXTRUSION_TOOL].contains(&label);
+        let listed = [
+            CURTAIN_TOOL,
+            SWEEP_TOOL,
+            REVEAL_TOOL,
+            FASCIA_TOOL,
+            GUTTER_TOOL,
+            SOFFIT_TOOL,
+            DOWNSPOUT_TOOL,
+            EXTRUSION_TOOL,
+            dormercut::CUT_TOOL,
+        ]
+        .contains(&label);
         if listed && !ribbon::listing() {
             return;
         }
@@ -8104,6 +8141,10 @@ impl BimApp {
         }
         // Roof drops down its kinds the same way, as Revit's Roof button does: by Footprint, by Extrusion, and what runs along its eaves.
         if label == "Roof" && !ribbon::listing() && self.roof_drop_down(ui, &r) {
+            return;
+        }
+        // Dormer's are the one-click dormer and Dormer Cut.
+        if label == "Dormer" && !ribbon::listing() && self.dormer_drop_down(ui, &r) {
             return;
         }
         if r.clicked() {
@@ -8407,12 +8448,8 @@ impl BimApp {
                     msg!("Shaft Opening: click two opposite corners; it cuts the floors, ceilings and roofs it passes through"),
                     Tool::Shaft(None),
                 ),
-                (
-                    Icon::Dormer,
-                    "Dormer",
-                    msg!("Dormer: click a roof's slope where its front wall goes; the roof opens under it"),
-                    Tool::Dormer,
-                ),
+                (Icon::Dormer, "Dormer", dormercut::DORMER_TIP, Tool::Dormer),
+                (Icon::DormerCut, dormercut::CUT_TOOL, dormercut::CUT_TIP, Tool::DormerCut),
             ],
         );
         // Datum, and the Work Plane's Set and Ref Plane beside its levels and grids, as Revit's Work Plane panel has them.
@@ -9814,6 +9851,7 @@ impl BimApp {
         self.sweep_panels(ui);
         self.reveal_panels(ui);
         self.fascia_panels(ui);
+        self.dormer_cut_panel(ui);
         self.gutter_panels(ui);
         self.generate_layout_panel(ui);
         self.routing_panel(ui);
@@ -10473,6 +10511,7 @@ impl BimApp {
                     .labelled_by(l.id);
                     ui.checkbox(&mut self.dormer_window, t("Window"));
                 }
+                Tool::DormerCut => self.dormer_cut_options(ui),
                 Tool::Level => self.level_options(ui),
                 Tool::Move(_) | Tool::Copy(_) | Tool::Rotate { .. } | Tool::Mirror { .. } => self.transform_options(ui),
                 Tool::Align(_) => {
@@ -11113,6 +11152,7 @@ impl BimApp {
                 );
             }
             (Sheet::Section(_), Tool::Fascia) => return msg!("Roof: Fascia works in 3D views: open one from the Project Browser."),
+            (Sheet::View3D, Tool::DormerCut) => return self.dormer_cut_prompt(),
             (Sheet::View3D, Tool::Gutter) => {
                 return msg!(
                     "Point to a roof's eave edge or a fascia's edge: it lights where the gutter will hang. Click to add it, click one that has it to take it off; Esc ends."
@@ -11490,6 +11530,7 @@ impl BimApp {
                 msg!("Click the line's end: the profile rises from it at the Options Bar's slope.")
             }
             Tool::ExtrusionRoof(_) => msg!("Click how far across the roof is swept, to either side of the line. Esc cancels."),
+            Tool::DormerCut => self.dormer_cut_prompt(),
             Tool::Dormer => msg!("Click a roof's slope where the dormer's front wall goes, across the slope."),
             Tool::RoofEdge { slopes: true } => msg!("Click an edge of a roof's footprint: it raises a slope again."),
             Tool::RoofEdge { slopes: false } => {

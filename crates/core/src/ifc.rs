@@ -3694,6 +3694,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     // ProjectedArea stays the gross plan of the schema: its openings are filled, as GrossArea fills them.
                     let mut gross_roof = r.clone();
                     gross_roof.openings.clear();
+                    gross_roof.dormer_cuts.clear();
                     let projected: f64 = m.roof_faces(&gross_roof).map_or(0.0, |faces| {
                         faces
                             .iter()

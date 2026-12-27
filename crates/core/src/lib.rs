@@ -120,6 +120,9 @@ mod detail_order_tests;
 pub mod dims;
 pub mod dims3d;
 mod doors;
+pub mod dormer_cut;
+#[cfg(test)]
+mod dormer_cut_tests;
 pub mod downspout;
 #[cfg(test)]
 mod downspout_tests;

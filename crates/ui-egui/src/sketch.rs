@@ -830,15 +830,9 @@ fn soffit_lines(sk: &Sketch, shut: bool) -> Vec<usize> {
 /// on the location line, the side of an earlier pick of the same wall, and the interior side when there is none. `core`
 /// takes the core face rather than the finish.
 pub(crate) fn picked_face(m: &Model, id: Id, w: &Wall, at: P2, picks: &BTreeMap<usize, Pick>, core: bool, flip: bool) -> Face {
-    let side = Axis::of(w).project(at).1;
-    let centre = walls::centre(m, w);
-    let left = if (side - centre).abs() <= TOL {
-        picks.iter().rev().find(|(_, p)| p.wall == id).is_none_or(|(_, p)| !matches!(p.face, Face::InteriorFinish | Face::InteriorCore))
-    } else {
-        side > centre
-    };
-    let face = (if left { Face::ExteriorFinish } else { Face::InteriorFinish }).with_core(core);
-    if flip { face.flipped() } else { face }
+    let earlier = picks.iter().rev().find(|(_, p)| p.wall == id);
+    let exterior = earlier.is_none_or(|(_, p)| !matches!(p.face, Face::InteriorFinish | Face::InteriorCore));
+    walls::picked_face(m, w, at, exterior, core, flip)
 }
 
 /// What a picked line's face is called, for the status bar and a tooltip: `Core — interior, Offset 0`.
@@ -2043,7 +2037,8 @@ impl BimApp {
         let unloaded = !sketching && self.tool == Tool::Modify && family.is_none() && self.nested_family_unloaded();
         // Edit Slopes on a ceiling: the way out of it.
         let sloping = !sketching && matches!(self.tool, Tool::CeilingSlopes(_));
-        if !sketching && !points && !sloping && !boundary && !profile && !placing && family.is_none() && !unloaded {
+        let cutting = self.tool == Tool::DormerCut;
+        if !sketching && !points && !sloping && !cutting && !boundary && !profile && !placing && family.is_none() && !unloaded {
             return;
         }
         // A sketch's Mode is the tab's first panel on the ribbon, as Revit's: Cancel's X over Finish's check.
@@ -2074,7 +2069,7 @@ impl BimApp {
         }
         // Pushed to the right end by the room the rest leaves: its width as it was last drawn.
         ribbon::push_right(ui, self.mode_width);
-        if (sketching || points || sloping) && !ribbon::listing() {
+        if (sketching || points || sloping || cutting) && !ribbon::listing() {
             self.mode_shown = ui.ctx().cumulative_pass_nr();
         }
         let drawn = ui.scope(|ui| {
@@ -2088,6 +2083,15 @@ impl BimApp {
                     let tip = "Cancel Edit Mode: drop the points, make nothing";
                     if inked_button(ui, Icon::Close, "Cancel Edit Mode", false, tip, Some(pal().error)).clicked() {
                         self.cancel_toposolid_points();
+                    }
+                } else if cutting {
+                    let tip = msg!("Finish Edit Mode: cut the main roof along the sides picked. Enter does the same");
+                    if inked_button(ui, Icon::Check, "Finish Edit Mode", false, tip, Some(pal().context)).clicked() {
+                        self.dormer_cut_finish();
+                    }
+                    let tip = msg!("Cancel Edit Mode: drop the picks, leave the roof as it was");
+                    if inked_button(ui, Icon::Close, "Cancel Edit Mode", false, tip, Some(pal().error)).clicked() {
+                        self.dormer_cut_cancel();
                     }
                 } else if sketching {
                     let tip = if self.editing_roof_profile() {
@@ -2382,7 +2386,8 @@ impl BimApp {
         let group = self.editing_group().is_some();
         let hosts = self.railing_hosts.is_some();
         let sloping = matches!(self.tool, Tool::CeilingSlopes(_));
-        if self.sketch.is_none() && !points && !group && !hosts && !sloping {
+        let cutting = self.tool == Tool::DormerCut;
+        if self.sketch.is_none() && !points && !group && !hosts && !sloping && !cutting {
             return;
         }
         // The ribbon's own pair is enough while it shows: a second pair under it would be noise.
@@ -2398,6 +2403,15 @@ impl BimApp {
             let tip = msg!("Cancel Edit Mode: drop what was sketched, keep the model as it was");
             if mode_chip(ui, Icon::Close, msg!("Cancel"), msg!("Cancel Sketch"), cancel, tip).clicked() {
                 if points { self.cancel_toposolid_points() } else { self.cancel_sketch() }
+            }
+        } else if cutting {
+            let tip = msg!("Finish Edit Mode: cut the main roof along the sides picked. Enter does the same");
+            if mode_chip(ui, Icon::Check, msg!("Finish"), msg!("Finish Dormer Cut"), finish, tip).clicked() {
+                self.dormer_cut_finish();
+            }
+            let tip = msg!("Cancel Edit Mode: drop the picks, leave the roof as it was");
+            if mode_chip(ui, Icon::Close, msg!("Cancel"), msg!("Cancel Dormer Cut"), cancel, tip).clicked() {
+                self.dormer_cut_cancel();
             }
         } else if group {
             let tip = msg!("Finish Edit Group: the group's type becomes what it now is");

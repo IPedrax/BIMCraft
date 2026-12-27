@@ -5316,6 +5316,10 @@ msgstr ""
 msgid "Cancel"
 msgstr "İptal"
 
+#: crates/ui-egui/src/sketch.rs:2401
+msgid "Cancel Dormer Cut"
+msgstr ""
+
 #: crates/ui-egui/src/editor/groups.rs:1060
 #: crates/ui-egui/src/groups.rs:359
 #: crates/ui-rune/src/messages.rs:56
@@ -5338,6 +5342,11 @@ msgstr "Düzenleme Kipini İptal Et: çizgileri atın, eski hâlinde kalsın"
 
 #: crates/ui-egui/src/editor/sketch.rs:2296
 msgid "Cancel Edit Mode: drop the lines, keep the outline as it was"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:2085
+#: crates/ui-egui/src/sketch.rs:2400
+msgid "Cancel Edit Mode: drop the picks, leave the roof as it was"
 msgstr ""
 
 #: crates/ui-egui/src/sketch.rs:2391
@@ -6767,6 +6776,10 @@ msgstr "Başlangıç noktasından uzağa tıklayın."
 msgid "Click both ends of each riser. A stair needs two risers at least."
 msgstr "Her basamağın iki ucuna tıklayın. Bir merdiven en az iki basamak gerektirir."
 
+#: crates/ui-egui/src/dormercut.rs:156
+msgid "Click each dormer wall on the side the main roof stops at, inside or outside. Space takes the other side. Esc twice cancels."
+msgstr ""
+
 #: crates/ui-egui/src/site/hardscape.rs:169
 msgid "Click each edge that gets a curb. The curb's type is the one in Properties. Esc ends."
 msgstr ""
@@ -6988,6 +7001,10 @@ msgstr "Helezon merdivenin etrafında sarılacağı merkeze tıklayın."
 msgid "Click the centre."
 msgstr "Merkeze tıklayın."
 
+#: crates/ui-egui/src/dormercut.rs:151
+msgid "Click the dormer's roof. Esc twice cancels."
+msgstr ""
+
 #: crates/ui-egui/src/draw.rs:820
 msgid "Click the ellipse's centre."
 msgstr "Elipsin merkezine tıklayın."
@@ -7086,6 +7103,10 @@ msgstr "Çizginin ucuna tıklayın; sonraki orada başlar. İlk noktaya yeniden 
 msgid "Click the line's next point; each click places a line. Esc ends the chain."
 msgstr "Çizginin sonraki noktasına tıklayın; her tıklama bir çizgi yerleştirir. Esc zinciri bitirir."
 
+#: crates/ui-egui/src/dormercut.rs:149
+msgid "Click the main roof, the one to cut."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:11387
 msgid "Click the middle of its foot: it winds round the centre from there until it reaches its top."
 msgstr "Ayağının ortasına tıklayın: üstüne varana kadar buradan merkez etrafında sarılır."
@@ -7134,6 +7155,10 @@ msgstr "Karşı köşeye tıklayın: şaft, üst kotuna kadar döşeme, tavan ve
 #: crates/ui-egui/src/draw.rs:824
 msgid "Click the other end."
 msgstr "Öbür uca tıklayın."
+
+#: crates/ui-egui/src/dormercut.rs:160
+msgid "Click the other walls, then the sloped lines where the two roofs meet, and the main roof's eave if the dormer breaks through it."
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:11401
 msgid "Click the path's next point. Enter finishes, Esc cancels."
@@ -9761,6 +9786,10 @@ msgstr "Panoya Kes"
 msgid "Cut to Clipboard (Ctrl+X): the selection, taken away to paste elsewhere"
 msgstr "Panoya Kes (Ctrl+X): seçim, başka bir yere yapıştırmak için kaldırılır"
 
+#: crates/ui-egui/src/dormercut.rs:317
+msgid "Cut to:"
+msgstr ""
+
 #: crates/ui-egui/src/editor/options.rs:19
 #: crates/ui-rune/src/messages.rs:103
 msgid "Cut with Voids When Loaded"
@@ -11162,6 +11191,19 @@ msgstr "Girişlerde kapılar"
 msgid "Dormer"
 msgstr "Çatı Penceresi"
 
+#: crates/core/src/commands.rs:2781
+#: crates/ui-egui/src/dormercut.rs:29
+msgid "Dormer Cut"
+msgstr ""
+
+#: crates/ui-egui/src/dormercut.rs:31
+msgid "Dormer Cut: open a main roof under a dormer of your own walls and roof; click the main roof, the dormer's roof, then each side of the hole"
+msgstr ""
+
+#: crates/ui-egui/src/dormercut.rs:418
+msgid "Dormer Roof"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:8359
 msgid "Dormer: click a roof's slope where its front wall goes; the roof opens under it"
 msgstr "Çatı Penceresi: ön duvarının geleceği çatı eğimine tıklayın; çatı altında açılır"
@@ -11927,6 +11969,10 @@ msgstr "Doğu, kuzey (mm)"
 msgid "Eave height is unchanged."
 msgstr "Saçak yüksekliği değişmez."
 
+#: crates/ui-egui/src/dormercut.rs:480
+msgid "Eaves"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:5513
 msgid "Eaves move down {}."
 msgstr "Saçaklar {} alçalır."
@@ -12034,6 +12080,15 @@ msgstr "Ölçü Referanslarını Düzenle"
 #: crates/ui-egui/src/lib.rs:9365
 msgid "Edit Dimension References: click a picked reference to take it out, another element to add it; click away places the line. Enter confirms, Esc cancels"
 msgstr "Ölçü Referanslarını Düzenle: seçili bir referansı çıkarmak için ona, eklemek için başka bir elemana tıklayın; boş bir yere tıklamak çizgiyi yerleştirir. Enter onaylar, Esc iptal eder"
+
+#: crates/ui-egui/src/context.rs:162
+#: crates/ui-egui/src/dormercut.rs:307
+msgid "Edit Dormer Cut"
+msgstr ""
+
+#: crates/ui-egui/src/dormercut.rs:306
+msgid "Edit Dormer Cut: pick the sides of the hole again"
+msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:2045
 #: crates/ui-egui/src/editor/extrusion.rs:577
@@ -13339,6 +13394,14 @@ msgstr ""
 msgid "Face = triangle index + barycentric coordinates; edge/vertex = native mesh index."
 msgstr "Yüz = üçgen dizini + barisentrik koordinatlar; kenar/köşe = özgün ağ dizini."
 
+#: crates/ui-egui/src/dormercut.rs:321
+msgid "Face of Core"
+msgstr ""
+
+#: crates/ui-egui/src/dormercut.rs:319
+msgid "Face of Finish"
+msgstr ""
+
 #: crates/ui-egui/src/site/limits.rs:429
 msgid "Faces"
 msgstr ""
@@ -13966,6 +14029,10 @@ msgstr "İnce"
 msgid "Finish"
 msgstr "Bitir"
 
+#: crates/ui-egui/src/sketch.rs:2397
+msgid "Finish Dormer Cut"
+msgstr ""
+
 #: crates/ui-egui/src/context.rs:133
 #: crates/ui-rune/src/messages.rs:145
 msgid "Finish Drawing"
@@ -13994,6 +14061,11 @@ msgstr "Düzenleme Kipini Bitir"
 #: crates/ui-egui/src/sketch.rs:2092
 msgid "Finish Edit Mode: apply the open profile to the extrusion roof"
 msgstr "Düzenleme Kipini Bitir: açık profili ekstrüzyon çatıya uygula"
+
+#: crates/ui-egui/src/sketch.rs:2081
+#: crates/ui-egui/src/sketch.rs:2396
+msgid "Finish Edit Mode: cut the main roof along the sides picked. Enter does the same"
+msgstr ""
 
 #: crates/ui-egui/src/sketch.rs:2082
 msgid "Finish Edit Mode: make the toposolid of the points clicked, at their heights"
@@ -16605,6 +16677,10 @@ msgstr ""
 msgid "How far its top is over the level"
 msgstr ""
 
+#: crates/ui-egui/src/dormercut.rs:325
+msgid "How far past the face the next wall you click stops the roof"
+msgstr ""
+
 #: crates/ui-egui/src/curtain.rs:382
 msgid "How far the columns in this row are shifted along"
 msgstr "Bu satırdaki sütunların boyunca ne kadar kaydırıldığı"
@@ -17480,6 +17556,14 @@ msgstr ""
 #: crates/ui-egui/src/stairgrips.rs:154
 msgid "Inside the rules"
 msgstr "Kuralların içinde"
+
+#: crates/ui-egui/src/dormercut.rs:507
+msgid "Inside, Core"
+msgstr ""
+
+#: crates/ui-egui/src/dormercut.rs:505
+msgid "Inside, Finish"
+msgstr ""
 
 #: crates/core/src/commands.rs:6233
 msgid "Inspect"
@@ -20048,6 +20132,10 @@ msgstr ""
 #: crates/ui-rune/src/props/extras.rs:165
 msgid "Main Model"
 msgstr "Ana Model"
+
+#: crates/ui-egui/src/dormercut.rs:418
+msgid "Main Roof"
+msgstr ""
 
 #: crates/ui-egui/src/site/flat.rs:43
 msgid "Main contours"
@@ -24376,6 +24464,10 @@ msgstr "Dışarı"
 msgid "Out of date: the project has revision {}, the file has {}"
 msgstr "Güncel değil: projede revizyon {}, dosyada {} var"
 
+#: crates/ui-egui/src/dormercut.rs:483
+msgid "Out through edge {} of the main roof"
+msgstr ""
+
 #: crates/core/src/codes.rs:670
 msgid "Outdoor air by use, per person and per area, default occupancies and exhaust rates."
 msgstr "Kullanıma göre, kişi başına ve alan başına dış hava, varsayılan doluluklar ve egzoz debileri."
@@ -24436,6 +24528,14 @@ msgstr ""
 #: crates/ui-egui/src/stairgrips.rs:156
 msgid "Outside {} rules"
 msgstr "{} kuralın dışında"
+
+#: crates/ui-egui/src/dormercut.rs:508
+msgid "Outside, Core"
+msgstr ""
+
+#: crates/ui-egui/src/dormercut.rs:506
+msgid "Outside, Finish"
+msgstr ""
 
 #: crates/ui-egui/src/editor/connectors.rs:339
 msgid "Oval"
@@ -33739,6 +33839,10 @@ msgstr ""
 msgid "Stop the script running"
 msgstr "Çalışan betiği durdur"
 
+#: crates/ui-egui/src/dormercut.rs:485
+msgid "Stops {} short of it"
+msgstr ""
+
 #: crates/ui-egui/src/site/shell.rs:54
 msgid "Storey height"
 msgstr "Kat yüksekliği"
@@ -35439,6 +35543,14 @@ msgstr "Geçerli proje şuraya kaydedilirdi: {}."
 msgid "The cursor in shared coordinates: the active location's east and north, in the map system's unit"
 msgstr "Paylaşılan koordinatlarda imleç: etkin konumun doğusu ve kuzeyi, harita sisteminin biriminde"
 
+#: crates/ui-egui/src/dormercut.rs:153
+msgid "The cut is closed: Enter, Finish or a click on empty space cuts the roof. Click a pick again to take it out."
+msgstr ""
+
+#: crates/ui-egui/src/dormercut.rs:191
+msgid "The cut is still open on the sides lit in red: click {}."
+msgstr ""
+
 #: crates/ui-egui/src/viewrange.rs:171
 #: crates/ui-rune/src/discipline/viewrange.rs:216
 msgid "The cut plane is always over the plan's own level. Top ≥ Cut Plane ≥ Bottom ≥ View Depth."
@@ -35884,6 +35996,14 @@ msgstr ""
 
 #: crates/ui-egui/src/site/flat.rs:439
 msgid "The main contours are checked to stand at whole multiples"
+msgstr ""
+
+#: crates/ui-egui/src/dormercut.rs:320
+msgid "The main roof stops at the face of the wall's studs"
+msgstr ""
+
+#: crates/ui-egui/src/dormercut.rs:318
+msgid "The main roof stops at the wall's finished face"
 msgstr ""
 
 #: crates/ui-egui/src/plants.rs:149
@@ -40206,6 +40326,10 @@ msgstr "Bir sınır çizgisinin duvarı artık yok: çizgi çizildiği gibi kal�
 msgid "Wall {} can't take the groove there: {}"
 msgstr ""
 
+#: crates/ui-egui/src/dormercut.rs:437
+msgid "Wall {} of {}"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:2711
 msgid "Wall: Reveal"
 msgstr ""
@@ -41741,6 +41865,10 @@ msgstr ""
 msgid "a datum stays: it can't be deleted"
 msgstr "bir referans kalır: silinemez"
 
+#: crates/ui-egui/src/dormercut.rs:183
+msgid "a dormer wall"
+msgstr ""
+
 #: crates/ui-egui/src/editor.rs:1536
 msgid "a family needs a name"
 msgstr "ailenin bir adı olmalı"
@@ -42779,6 +42907,10 @@ msgstr "form artık yok"
 msgid "the line can't go while {} is drawn on it"
 msgstr "üzerine {} çizili olduğu sürece çizgi kaldırılamaz"
 
+#: crates/ui-egui/src/dormercut.rs:186
+msgid "the main roof's edge, or a wall short of it"
+msgstr ""
+
 #: crates/ui-egui/src/workplane.rs:548
 msgid "the model has no levels"
 msgstr "modelde kat yok"
@@ -42823,6 +42955,10 @@ msgstr "seçim"
 #: crates/ui-rune/src/app/groups.rs:122
 msgid "the selection holds model elements and a view's annotation: select one kind and try again"
 msgstr "seçimde model elemanları ve bir görünümün notları var: tek bir türü seçip yeniden deneyin"
+
+#: crates/ui-egui/src/dormercut.rs:189
+msgid "the sloped line where the two roofs meet"
+msgstr ""
 
 #: crates/ui-egui/src/editor/measure.rs:111
 msgid "the symbol is gone"
@@ -44913,6 +45049,11 @@ msgctxt "category"
 msgid "Door"
 msgstr "Kapı"
 
+#: crates/ui-egui/src/lang.rs:354
+msgctxt "category"
+msgid "Dormer Cut"
+msgstr ""
+
 #: crates/ui-egui/src/lang.rs:447
 #: crates/ui-rune/src/props/names.rs:84
 msgctxt "category"
@@ -45603,6 +45744,11 @@ msgstr "Ölçüler"
 msgctxt "category-plural"
 msgid "Doors"
 msgstr "Kapılar"
+
+#: crates/ui-egui/src/lang.rs:354
+msgctxt "category-plural"
+msgid "Dormer Cuts"
+msgstr ""
 
 #: crates/ui-egui/src/lang.rs:447
 #: crates/ui-rune/src/props/names.rs:84
