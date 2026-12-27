@@ -71,8 +71,7 @@ How do I make a roof with its soffits, fascias, gutters and dormers?
 
 How do I make stairs, ramps and railings, and check a stair against the building code?
 
-- Commands: `stair`, `stair_sketch`, `stair_opening`, `stair_solve`, `stair_check`, `stair_storeys`, `stair_numbers`, `stair_display`, `ramp`, `railing`, `railing_hosts`, `railing_part`
-- Commands: `stair`, `stair_sketch`, `stair_opening`, `stair_solve`, `stair_check`, `stair_dimensions`, `stair_storeys`, `stair_display`, `ramp`, `railing`, `railing_hosts`, `railing_part`
+- Commands: `stair`, `stair_sketch`, `stair_opening`, `stair_solve`, `stair_check`, `stair_dimensions`, `stair_storeys`, `stair_numbers`, `stair_display`, `ramp`, `railing`, `railing_hosts`, `railing_part`
 - Docs: `docs/areas/levels-walls-roofs.md`, `docs/areas/building-codes.md`
 
 ## levels-and-grids
