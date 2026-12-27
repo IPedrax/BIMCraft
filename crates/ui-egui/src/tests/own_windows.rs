@@ -295,7 +295,7 @@ fn a_list_in_a_dialog_of_its_own_neither_stretches_it_nor_shrinks_it() {
     let frame = || {
         let input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1400.0, 1000.0))), ..RawInput::default() };
         let mut out = ctx.run_ui(input, |ui| {
-            let _ = crate::popup::Modal::new(dialog, "Settings").width(300.0).show(ui.ctx(), |ui| {
+            let _ = crate::popup::Modal::new(dialog, "Settings").width(300.0).popup_room(220.0).show(ui.ctx(), |ui| {
                 ui.label("Mode");
                 let r = egui::ComboBox::from_id_salt("mode").width(220.0).selected_text("embedded").show_ui(ui, |ui| {
                     for i in 0..20 {

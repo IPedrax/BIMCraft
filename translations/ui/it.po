@@ -7655,7 +7655,7 @@ msgstr "In senso orario"
 #: crates/ui-egui/src/plugins.rs:1054
 #: crates/ui-egui/src/plugins.rs:1343
 #: crates/ui-egui/src/plugins.rs:1641
-#: crates/ui-egui/src/popup.rs:291
+#: crates/ui-egui/src/popup.rs:303
 #: crates/ui-egui/src/properties.rs:7886
 #: crates/ui-egui/src/properties.rs:10557
 #: crates/ui-egui/src/publisher.rs:482
@@ -7746,7 +7746,7 @@ msgstr "Chiudi senza caricare"
 msgid "Close Without Saving"
 msgstr ""
 
-#: crates/ui-egui/src/popup.rs:289
+#: crates/ui-egui/src/popup.rs:301
 msgid "Close dialog"
 msgstr "Chiudi finestra"
 
