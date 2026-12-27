@@ -25,7 +25,8 @@ use crate::rooms::Rooms;
 pub(super) struct Key {
     number: Option<f64>,
     lower: String,
-    text: String,
+    /// What the row says of it.
+    pub(super) text: String,
 }
 
 impl Key {
@@ -49,11 +50,18 @@ impl Key {
 #[derive(Debug)]
 pub(super) struct Made {
     pub(super) id: Id,
+    /// The other elements it lists: the windows of its unit, where a schedule has one row for windows joined into one. None in a row kept.
+    pub(super) with: Vec<Id>,
     pub(super) cells: Vec<Value>,
     pub(super) keys: Vec<Key>,
 }
 
 impl Made {
+    /// The elements it lists.
+    pub(super) fn ids(&self) -> impl Iterator<Item = Id> + '_ {
+        std::iter::once(self.id).chain(self.with.iter().copied())
+    }
+
     /// Whether the two come together where rows are grouped.
     pub(super) fn groups_with(&self, other: &Made) -> bool {
         self.keys.iter().zip(&other.keys).all(|(a, b)| a.order(b) == Ordering::Equal)
@@ -64,6 +72,8 @@ impl Made {
 pub(super) struct Maker<'a> {
     pub(super) m: &'a Model,
     pub(super) sc: &'a Schedule,
+    /// The sheet it is on, which a schedule of revisions lists those of.
+    pub(super) on: Option<Id>,
     pub(super) cat: &'a str,
     pub(super) fields: &'a [Field],
     /// Its formulas, what its category's fields hold, and the numbers it calculates with.
@@ -74,20 +84,32 @@ pub(super) struct Maker<'a> {
 
 /// Whether each row of a schedule of `cat` is one element's.
 fn plain(cat: &str) -> bool {
-    !matches!(cat, "curtainpanel" | "mullion" | "fascia" | "wallsweep" | "framingmember" | "planting" | "massfloor" | KEYNOTE)
+    !matches!(
+        cat,
+        "curtainpanel"
+            | "mullion"
+            | "fascia"
+            | "gutter"
+            | "wallsweep"
+            | "framingmember"
+            | "planting"
+            | "massfloor"
+            | KEYNOTE
+            | crate::revisions::LIST
+    )
 }
 
 /// The elements `sc` of `cat` has rows of, in order of id, before its filters: those a row is of a part of too.
 pub(super) fn stand_for(m: &Model, sc: &Schedule, cat: &str) -> Vec<Id> {
     if !plain(cat) {
-        return sources(m, cat).into_iter().map(|(id, ..)| id).collect();
+        return sources(m, cat, None).into_iter().map(|(id, ..)| id).collect();
     }
     if cat == MULTI {
         let cats = listed(sc);
         let cats: BTreeSet<&str> = cats.iter().map(String::as_str).collect();
-        return m.elements.iter().filter(|(_, e)| cats.contains(e.category())).map(|(id, _)| *id).collect();
+        return m.elements.iter().filter(|(_, e)| cats.contains(m.filed_category(e))).map(|(id, _)| *id).collect();
     }
-    m.elements.iter().filter(|(_, e)| e.category() == cat).map(|(id, _)| *id).collect()
+    m.elements.iter().filter(|(_, e)| m.filed_category(e) == cat).map(|(id, _)| *id).collect()
 }
 
 /// How many elements' rows a core makes at a time; fewer than this are made on one.
@@ -107,7 +129,7 @@ impl Maker<'_> {
         own.chain(sorted).chain(read).filter(|n| !self.by.formulas.contains_key(n.as_str())).collect()
     }
 
-    fn kind(&self, name: &str) -> Option<Kind> {
+    pub(super) fn kind(&self, name: &str) -> Option<Kind> {
         self.by.formulas.get(name).map(|f| f.kind).or_else(|| self.by.kinds.get(name).copied())
     }
 
@@ -117,9 +139,17 @@ impl Maker<'_> {
         if !self.sc.matching.keeps(&self.sc.filters, |f| keeps(f, &row.get(&f.field), self.kind(&f.field), self.m.units)) {
             return None;
         }
-        let cells = self.fields.iter().map(|f| row.get(&f.name)).collect();
+        let mut cells: Vec<Value> = self.fields.iter().map(|f| row.get(&f.name)).collect();
+        // An area with no loop round it says so, and so does each total it would be in. A second area in a loop counts nothing.
+        if matches!(e, Element::Area(_)) && row.json.get("shares_loop_with").is_none() {
+            for (f, v) in self.fields.iter().zip(&mut cells) {
+                if v.is_null() && super::of_area(self.cat, f) {
+                    *v = Value::String(crate::areas::open_word(self.m));
+                }
+            }
+        }
         let keys = self.sort.iter().map(|(n, _)| Key::of(&alike(self.kind(n), &sorts_as(self.m, self.cat, n, row.get(n))))).collect();
-        Some(Made { id, cells, keys })
+        Some(Made { id, with: Vec::new(), cells, keys })
     }
 
     /// The rows of elements `ids`, in their order, on every core where they are many.
@@ -153,11 +183,12 @@ impl Maker<'_> {
     /// Whether element `id` is one it has a row of, before its filters.
     fn has(&self, id: Id) -> bool {
         let Some(e) = self.m.elements.get(id) else { return false };
-        if self.cat == MULTI { listed(self.sc).iter().any(|c| c == e.category()) } else { e.category() == self.cat }
+        let cat = self.m.filed_category(e);
+        if self.cat == MULTI { listed(self.sc).iter().any(|c| c == cat) } else { cat == self.cat }
     }
 
     /// How row `a` stands to `b`, by its sort fields alone.
-    fn order(&self, a: &Made, b: &Made) -> Ordering {
+    pub(super) fn order(&self, a: &Made, b: &Made) -> Ordering {
         for ((_, down), (x, y)) in self.sort.iter().zip(a.keys.iter().zip(&b.keys)) {
             let o = x.order(y);
             if o != Ordering::Equal {
@@ -172,7 +203,7 @@ impl Maker<'_> {
         let mut rows = if self.plain() {
             self.of(&self.elements())
         } else {
-            sources(self.m, self.cat).into_iter().filter_map(|(id, e, json)| self.row(id, e, json).map(Arc::new)).collect()
+            sources(self.m, self.cat, self.on).into_iter().filter_map(|(id, e, json)| self.row(id, e, json).map(Arc::new)).collect()
         };
         rows.sort_by(|a, b| self.order(a, b));
         rows
@@ -226,7 +257,7 @@ pub(crate) struct Store {
     settled: HashMap<TableKey, Settled>,
 }
 
-/// The table of a schedule whose rows aren't one element's each (a material takeoff, wall sweeps, fascias), and what it is of.
+/// The table of a schedule that reads more than its elements (a material takeoff, wall sweeps, fascias, gutters, areas), and what it is of.
 struct Settled {
     sc: Schedule,
     /// What it lists no more than, where that is what plans show.
@@ -252,6 +283,11 @@ fn changed(m: &Model, before: &Model) -> BTreeSet<Id> {
 /// [`depends::reached`], of a schedule of `cat`: a keynote legend says which of its elements are tagged, so a tag reaches it too.
 fn still(m: &Model, before: &Model, cat: &str, reach: Reach, changed: &BTreeSet<Id>) -> Option<BTreeSet<Id>> {
     let tag = |id: &Id| [before, m].into_iter().any(|m| matches!(m.elements.get(*id), Some(Element::Tag(_))));
+    // A sheet's scale is its viewports', and its revisions are those of the clouds it shows: anything drawn may reach a schedule
+    // of sheets, of clouds or of revisions.
+    if matches!(cat, "sheet" | crate::revisions::CLOUD | crate::revisions::LIST) && !changed.is_empty() {
+        return None;
+    }
     if cat == KEYNOTE && changed.iter().any(tag) {
         return None;
     }
@@ -354,8 +390,8 @@ pub(super) fn table(m: &Model, key: &TableKey, sc: &Schedule, on: Option<Id>) ->
     {
         let whole = super::table_on(m, sc, on)?;
         assert_eq!(
-            (&made.rows, &made.ids, &made.totals),
-            (&whole.rows, &whole.ids, &whole.totals),
+            (&made.rows, &made.ids, &made.totals, &made.footers),
+            (&whole.rows, &whole.ids, &whole.totals, &whole.footers),
             "the kept rows of {} are not the table's",
             sc.name
         );

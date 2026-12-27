@@ -36,6 +36,7 @@ const DRAWN: &[&str] = &[
     "rebardetail",
     "region",
     "repeatingdetail",
+    crate::revisions::CLOUD,
     "schedule",
     "section",
     "spot",
@@ -92,6 +93,7 @@ fn near(m: &Model, cat: &str, name: &str) -> bool {
         _ => {
             m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == cat))
                 || crate::type_mark::unset(m, cat, name)
+                || crate::window_units::unset(m, cat, name)
                 || crate::key_tables::look(m, cat, name).is_some()
                 || super::families(m, cat).any(|f| f.parameters.iter().any(|p| p.name == name))
         }
@@ -100,13 +102,31 @@ fn near(m: &Model, cat: &str, name: &str) -> bool {
 
 /// How far field `name` of an element of `cat` reads.
 fn field(m: &Model, cat: &str, name: &str) -> Reach {
+    // A unit is its wall's windows that touch.
+    if cat == "window" && crate::window_units::is_named(name) {
+        return Reach::Whole;
+    }
     let from = own(cat).1.iter().chain(own(MULTI).1).find(|(n, _, _)| *n == name).map(|(_, _, from)| from);
+    // A window's unit is the windows beside it in its wall.
+    if crate::window_units::fields(m, cat).any(|(n, _)| n == name) {
+        return Reach::Whole;
+    }
     match from {
         None if near(m, cat, name) => Reach::Near,
         None if super::finish(m, cat, name).is_some() => Reach::Storey,
         None => Reach::Whole,
         Some(
-            From::Level | From::Count | From::Param | From::Category | From::Material | From::Flag(_) | From::Placed | From::Operation,
+            From::Level
+            | From::TopLevel
+            | From::Count
+            | From::Param
+            | From::Category
+            | From::Material
+            | From::MaterialDensity
+            | From::MaterialGrade
+            | From::Flag(_)
+            | From::Placed
+            | From::Operation,
         ) => Reach::Near,
         Some(From::FamilyArea(_)) => Reach::Near,
         Some(From::Ref(k)) if matches!(*k, "host" | "host_element" | "supply_from") => Reach::Near,
@@ -124,8 +144,10 @@ fn field(m: &Model, cat: &str, name: &str) -> Reach {
 /// How far an element of `cat`'s value `key` of its JSON reads.
 fn key(cat: &str, key: &str) -> Reach {
     match key {
-        "id" | "type" | "family" | "mark" | "name" | "offset" | "system" | "sill" | "width" | "depth" | "height" | "length"
-        | "thickness" => Reach::Near,
+        // What a wall's layers weigh is of its solid; a section's weight is its length's.
+        "weight_kg" if cat == "wall" => Reach::Wall,
+        "id" | "type" | "family" | "mark" | "name" | "offset" | "base_offset" | "top_offset" | "system" | "sill" | "width" | "depth"
+        | "height" | "length" | "thickness" => Reach::Near,
         "profile" | "section_area_cm2" | "weight_kg_m" | "weight_kg" => Reach::Near,
         "work_plane" | "offset_from_host" | "distribution_system" | "mains" | "slots" => Reach::Near,
         "shared_east" | "shared_north" | "shared_elevation" => Reach::Near,
@@ -154,6 +176,7 @@ fn only_its_plan(a: &Level, b: &Level) -> bool {
     let plan = Level {
         crop: b.crop,
         crop_visible: b.crop_visible,
+        annotation_crop: b.annotation_crop,
         graphics: b.graphics.clone(),
         section_box: b.section_box,
         underlay: b.underlay.clone(),

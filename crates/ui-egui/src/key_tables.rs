@@ -11,8 +11,8 @@ use bimcraft_core::model::{Model, PARAMETER_CATEGORIES, ParameterKind, Scope};
 use bimcraft_i18n::msg;
 use egui::text::{CCursor, CCursorRange};
 use egui::{
-    Align, Button, Color32, ComboBox, Context, Id as UiId, Key, KeyboardShortcut, Label, Layout, Modifiers, PopupCloseBehavior, RichText,
-    Role, ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui, WidgetInfo, vec2,
+    Align, Button, ComboBox, Context, Id as UiId, Key, KeyboardShortcut, Label, Layout, Modifiers, PopupCloseBehavior, RichText, Role,
+    ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui, WidgetInfo, vec2,
 };
 use serde_json::{Value, json};
 
@@ -294,7 +294,7 @@ impl BimApp {
         }
         let (mut did, mut picked, mut small, mut close) = (Vec::new(), None, None, false);
         let (mut import, mut export, mut remove, mut back) = (false, false, false, None);
-        let r = Modal::new(UiId::unique("key-tables"), t("Key Tables")).width(SIZE.x).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("key-tables"), t("Key Tables")).icon(crate::icons::Icon::KeyTables).width(SIZE.x).show(ctx, |ui| {
             if d.small.is_none() && !d.cells.editing() {
                 let shortcut = |mods, key| KeyboardShortcut::new(mods, key);
                 ui.input_mut(|i| {
@@ -689,7 +689,7 @@ impl BimApp {
             Small::Import { .. } => t("Import Key Table"),
         };
         let (mut ok, mut cancel, mut chosen) = (false, false, false);
-        let r = Modal::new(UiId::unique("key-tables-small"), title).width(400.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("key-tables-small"), title).icon(crate::icons::Icon::KeyTables).width(400.0).show(ctx, |ui| {
             popup::body_salted(ui, "key-tables-small-body", |ui| {
                 ui.add_space(6.0);
                 match &mut small {
@@ -802,12 +802,11 @@ impl BimApp {
                         match looked {
                             Some((.., Ok(r))) => {
                                 let left = refused(r);
-                                ui.horizontal_wrapped(|ui| {
-                                    ui.label(expected(r));
-                                    if !left.is_empty() && ui.link(t(if *show { msg!("Hide") } else { msg!("Show…") })).clicked() {
-                                        *show = !*show;
-                                    }
-                                });
+                                ui.label(expected(r));
+                                // On a line of its own: beside the words it could wrap in two, half of it nowhere to click.
+                                if !left.is_empty() && ui.link(t(if *show { msg!("Hide") } else { msg!("Show…") })).clicked() {
+                                    *show = !*show;
+                                }
                                 if *show {
                                     ScrollArea::vertical().id_salt("key-import-left").max_height(110.0).show(ui, |ui| {
                                         ui.set_width(ui.available_width());
@@ -838,7 +837,7 @@ impl BimApp {
                         Small::Delete { .. } => t("Delete"),
                         _ => t("OK"),
                     };
-                    let r = ui.add_enabled(ready, Button::new(label));
+                    let r = ui.add_enabled(ready, popup::primary(label));
                     // Enter does it, where nothing is typed.
                     if chosen || (matches!(small, Small::Delete { .. } | Small::Import { .. }) && ready && opened(ui, r.id)) {
                         r.request_focus();
@@ -1136,11 +1135,7 @@ fn right(ui: &mut Ui, d: &mut KeyTablesDialog, m: &Model, table: &KeyTable, did:
         ui.label(RichText::new(&d.picked).strong());
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             // The next step for a table nothing picks from.
-            let button = if picks.is_empty() {
-                Button::new(RichText::new(t("Use On…")).color(Color32::WHITE).strong()).fill(pal().accent)
-            } else {
-                Button::new(t("Use On…"))
-            };
+            let button = if picks.is_empty() { popup::primary(t("Use On…")) } else { Button::new(t("Use On…")) };
             if ui.add(button).on_hover_text(t("Choose what picks from this table: rooms, doors and so on")).clicked() {
                 let name = free(&d.picked, |n| m.parameters.contains_key(n));
                 *small = Some(Small::PickOn { name, scope: Scope::Instance, categories: BTreeSet::new(), error: None });
@@ -1196,6 +1191,9 @@ fn right(ui: &mut Ui, d: &mut KeyTablesDialog, m: &Model, table: &KeyTable, did:
         refused: &refused,
         tail: t("Click to add a row"),
         live: d.small.is_none(),
+        fixed: false,
+        tree: None,
+        picks: None,
     };
     let foot = if d.show_left { 110.0 } else { 26.0 };
     let size = vec2(ui.available_width(), (ui.available_height() - foot).max(80.0));
@@ -1245,10 +1243,39 @@ pub(crate) fn pick_list(
 ) -> Option<Picked> {
     let none = KeyTable::default();
     let found = m.key_tables.get(table).unwrap_or(&none);
+    let first = found.columns.first();
+    let beside = |r: &key_tables::Row| {
+        first.map_or_else(String::new, |c| match r.values.get(&c.name) {
+            Some(v) if c.kind == ParameterKind::YesNo => t(if v == &json!(true) { "Yes" } else { "No" }).to_string(),
+            v => said(m, c.kind, v),
+        })
+    };
+    let rows = || found.in_order().into_iter().map(|(k, r)| (k.as_str(), beside(r))).collect();
+    let words = Words { label, nothing: t("(none)"), edit: edit.then(|| t("Edit Table…")) };
+    pick_row(ui, salt, (found.rows.len(), &rows), now, varies, &words)
+}
+
+/// What a list to pick from is called, what it says for nothing picked, and its last line, which goes to the list itself.
+pub(crate) struct Words<'a> {
+    pub(crate) label: &'a str,
+    pub(crate) nothing: &'a str,
+    pub(crate) edit: Option<&'a str>,
+}
+
+/// [`pick_list`] of any rows: how many there are, and each one's key and what is said beside it, asked while the list is open.
+pub(crate) fn pick_row<'a>(
+    ui: &mut Ui,
+    salt: impl std::hash::Hash + std::fmt::Debug,
+    (count, rows): (usize, &dyn Fn() -> Vec<(&'a str, String)>),
+    now: Option<&str>,
+    varies: bool,
+    words: &Words<'_>,
+) -> Option<Picked> {
+    let nothing = words.nothing;
     let shown = match now {
         _ if varies => RichText::new(t("<varies>")).color(pal().muted),
         Some(k) => RichText::new(k),
-        None => RichText::new(t("(none)")).color(pal().muted),
+        None => RichText::new(nothing).color(pal().muted),
     };
     let salt = UiId::unique(("key-pick", salt));
     let mut out = None;
@@ -1265,7 +1292,7 @@ pub(crate) fn pick_list(
             // The row the arrows are on, which Enter takes: the first one found, once something is typed.
             let mut at = ui.data(|d| d.get_temp::<Option<usize>>(search_id)).flatten();
             let (mut moved, mut enter) = (0i32, false);
-            if found.rows.len() > UNSEARCHED {
+            if count > UNSEARCHED {
                 ui.input_mut(|i| {
                     moved = i.count_and_consume_key(Modifiers::NONE, Key::ArrowDown) as i32
                         - i.count_and_consume_key(Modifiers::NONE, Key::ArrowUp) as i32;
@@ -1285,20 +1312,11 @@ pub(crate) fn pick_list(
                 search.clear();
             }
             let find = search.trim().to_lowercase();
-            if find.is_empty() && ui.selectable_label(now.is_none() && !varies, RichText::new(t("(none)")).color(pal().muted)).clicked() {
+            if find.is_empty() && ui.selectable_label(now.is_none() && !varies, RichText::new(nothing).color(pal().muted)).clicked() {
                 out = Some(Picked::Nothing);
             }
-            let first = found.columns.first();
-            let rows = found.in_order();
-            let beside = |r: &key_tables::Row| {
-                first.map_or_else(String::new, |c| match r.values.get(&c.name) {
-                    Some(v) if c.kind == ParameterKind::YesNo => t(if v == &json!(true) { "Yes" } else { "No" }).to_string(),
-                    v => said(m, c.kind, v),
-                })
-            };
-            let found: Vec<_> = rows
+            let found: Vec<(&str, String)> = rows()
                 .into_iter()
-                .map(|(k, r)| (k, beside(r)))
                 .filter(|(k, b)| find.is_empty() || k.to_lowercase().contains(&find) || b.to_lowercase().contains(&find))
                 .collect();
             let last = found.len().min(LISTED);
@@ -1308,12 +1326,12 @@ pub(crate) fn pick_list(
             at = at.filter(|a| *a < last);
             ui.data_mut(|d| d.insert_temp(search_id, at));
             if enter && let Some((k, _)) = at.and_then(|a| found.get(a)) {
-                out = Some(Picked::Key((*k).clone()));
+                out = Some(Picked::Key(k.to_string()));
             }
             for (i, (k, beside)) in found.iter().take(LISTED).enumerate() {
-                let on = now == Some(k.as_str());
+                let on = now == Some(*k);
                 let weak = RichText::new(beside).color(pal().muted);
-                let row = Button::selectable(on, (k.as_str(), egui::Atom::grow(), weak)).min_size(vec2(ui.available_width(), 0.0));
+                let row = Button::selectable(on, (*k, egui::Atom::grow(), weak)).min_size(vec2(ui.available_width(), 0.0));
                 let r = ui.add(row);
                 if at == Some(i) {
                     ui.painter().rect_stroke(r.rect, 3.0, Stroke::new(1.0, pal().accent_ink), StrokeKind::Inside);
@@ -1321,17 +1339,17 @@ pub(crate) fn pick_list(
                         r.scroll_to_me(None);
                     }
                 }
-                r.widget_info(|| WidgetInfo::selected(Role::Button, true, on, k.as_str()));
+                r.widget_info(|| WidgetInfo::selected(Role::Button, true, on, *k));
                 if r.clicked() {
-                    out = Some(Picked::Key((*k).clone()));
+                    out = Some(Picked::Key(k.to_string()));
                 }
             }
             if found.len() > LISTED {
                 ui.label(RichText::new(tf("{} more: type to find one", &[&(found.len() - LISTED).to_string()])).color(pal().muted));
             }
-            if edit {
+            if let Some(edit) = words.edit {
                 ui.separator();
-                if ui.selectable_label(false, t("Edit Table…")).clicked() {
+                if ui.selectable_label(false, edit).clicked() {
                     out = Some(Picked::EditTable);
                 }
             }
@@ -1341,7 +1359,7 @@ pub(crate) fn pick_list(
             }
         });
     r.response.widget_info(|| {
-        let mut info = WidgetInfo::labeled(Role::ComboBox, true, label);
+        let mut info = WidgetInfo::labeled(Role::ComboBox, true, words.label);
         info.current_text_value = Some(now.unwrap_or_default().to_string());
         info
     });

@@ -100,6 +100,7 @@ fn spot_coordinate_types_take_every_arrowhead_and_refuse_what_cant_be_drawn() {
     let mut s = Session::new();
     for (name, a) in [
         ("filled", Arrowhead::Filled),
+        ("filled_wide", Arrowhead::FilledWide),
         ("empty", Arrowhead::Empty),
         ("dot", Arrowhead::Dot),
         ("empty_dot", Arrowhead::EmptyDot),
@@ -190,9 +191,14 @@ fn each_arrowhead_draws_its_own_shape_at_the_point() {
         let (r, g, b) = pixel(png, at);
         u32::from(r) + u32::from(g) + u32::from(b) < 450
     };
-    for (a, arrow, dot) in
-        [("filled", true, false), ("empty", false, false), ("dot", false, true), ("empty_dot", false, false), ("none", false, false)]
-    {
+    for (a, arrow, dot) in [
+        ("filled", true, false),
+        ("filled_wide", true, false),
+        ("empty", false, false),
+        ("dot", false, true),
+        ("empty_dot", false, false),
+        ("none", false, false),
+    ] {
         let mut s = Session::new();
         run(
             &mut s,

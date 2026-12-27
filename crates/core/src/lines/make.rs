@@ -167,7 +167,7 @@ fn pieces(m: &Model, ids: &[Id]) -> Result<(Vec<[P2; 2]>, f64), String> {
             return Err("the lines are in different views; a pattern's lines are all in one".into());
         }
         view = Some(l.view);
-        let pts = l.drawn();
+        let pts = l.drawn(m);
         points = points.saturating_add(pts.len());
         if points > MAX_POINTS {
             return Err(format!("the lines have more than {MAX_POINTS} points between them"));
