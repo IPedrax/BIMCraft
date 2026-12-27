@@ -430,6 +430,8 @@ mod quantities_tests;
 #[cfg(test)]
 mod rafter_cut_tests;
 #[cfg(test)]
+mod railing_check_tests;
+#[cfg(test)]
 mod railing_family_tests;
 #[cfg(test)]
 mod railing_profile_tests;
