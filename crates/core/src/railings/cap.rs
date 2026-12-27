@@ -13,6 +13,25 @@ use crate::view3d::P3;
 /// How many sides a cap has round its post.
 const SIDES: usize = 32;
 
+/// `places` along a line `len` long, those of a run of them nearer to each other than a cap `wide` made one at its middle, or at
+/// the line's end where it reaches that.
+pub(super) fn shared(places: Vec<f64>, wide: f64, len: f64) -> Vec<f64> {
+    let mut runs: Vec<(f64, f64)> = Vec::with_capacity(places.len());
+    for s in places {
+        match runs.last_mut() {
+            Some(run) if s - run.1 < wide => run.1 = s,
+            _ => runs.push((s, s)),
+        }
+    }
+    runs.into_iter()
+        .map(|(a, b)| match (a, b) {
+            (a, _) if a < 1.0 => a,
+            (_, b) if b > len - 1.0 => b,
+            (a, b) => (a + b) / 2.0,
+        })
+        .collect()
+}
+
 /// `line` with each end of it that has a post (`posts`: how far along they are) level over the rail's cap there: as high as
 /// the line is where the cap, and the easing past it where the rail is `curved`, ends. One that steps or turns nearer than that
 /// stays as it is.
@@ -93,7 +112,10 @@ fn area(ring: &[(f64, f64)]) -> f64 {
 /// The right half of `ring` (across, up), moved out so it reaches `radius` and turned round the upright axis: flat between
 /// the axis and where the half starts.
 fn turned(ring: &[(f64, f64)], radius: f64) -> Option<family::Piece> {
-    let wide = ring.iter().map(|q| q.0).fold(f64::MIN, f64::max);
+    // About its own middle, wherever it is drawn.
+    let (left, right) = ring.iter().fold((f64::MAX, f64::MIN), |(lo, hi), q| (lo.min(q.0), hi.max(q.0)));
+    let (middle, wide) = ((left + right) / 2.0, (right - left) / 2.0);
+    let ring: Vec<(f64, f64)> = ring.iter().map(|q| (q.0 - middle, q.1)).collect();
     if ring.len() < 3 || wide <= 1e-6 || radius < wide - 1e-6 {
         return None;
     }
