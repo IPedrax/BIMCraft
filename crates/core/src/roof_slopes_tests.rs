@@ -627,3 +627,25 @@ fn a_thick_roof_over_a_narrow_notch_falls_back_to_the_plumb_cut() {
     let plain: f64 = s.model.roof_faces(r).unwrap().iter().map(|(l, p)| crate::geom::area(&l[0]).abs() * s.model.roof_rise(r, p)).sum();
     assert!((q.volume - plain).abs() < plain * 1e-9, "{} against {plain}", q.volume);
 }
+
+#[test]
+fn an_edge_without_a_slope_raises_no_plane_and_a_sheds_high_edge_is_level_and_goes_to_ifc_as_a_shed() {
+    let mut s = Session::new();
+    // Only the south edge slopes: the other three raise none, so the roof is a shed up to its high north edge.
+    let id = run(&mut s, "roof", json!({"boundary": rect(), "slope": 30, "gables": [1, 2, 3]}))["id"].as_u64().unwrap();
+    let g = pitches(&s, id);
+    assert!(g.len() == 1 && near(g[0], tan(30.0)), "{g:?}");
+    let high = 3000.0 + 5999.0 * tan(30.0) + 300.0 / 30f64.to_radians().cos();
+    assert!(near(top(&s, id, 100.0, 5999.0), high), "{}", top(&s, id, 100.0, 5999.0));
+    assert!(near(top(&s, id, 7900.0, 5999.0), high), "{}", top(&s, id, 7900.0, 5999.0));
+    // Its high edge raised and sloped again makes a gable, all four a hip.
+    let kind = |s: &Session| {
+        let file = crate::ifc::export(&s.model);
+        [".SHED_ROOF.", ".GABLE_ROOF.", ".HIP_ROOF."].into_iter().filter(|k| file.contains(k)).collect::<Vec<_>>()
+    };
+    assert_eq!(kind(&s), [".SHED_ROOF."]);
+    run(&mut s, "modify", json!({"id": id, "gables": [1, 3]}));
+    assert_eq!(kind(&s), [".GABLE_ROOF."]);
+    run(&mut s, "modify", json!({"id": id, "gables": []}));
+    assert_eq!(kind(&s), [".HIP_ROOF."]);
+}

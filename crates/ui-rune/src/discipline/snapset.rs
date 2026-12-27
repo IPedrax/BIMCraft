@@ -30,7 +30,7 @@ const KINDS: [Snap; 10] = [
 /// The switch of `kind`, or none for a kind that has no switch.
 fn switch(s: &mut Snaps, kind: Snap) -> Option<&mut bool> {
     Some(match kind {
-        Snap::Endpoint => &mut s.endpoint,
+        Snap::Endpoint | Snap::Connector => &mut s.endpoint,
         Snap::Midpoint => &mut s.midpoint,
         Snap::Intersection => &mut s.intersection,
         Snap::Centre => &mut s.centre,
