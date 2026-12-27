@@ -980,9 +980,15 @@ stringers a type's `pan` makes its treads and landings pans of steel sheet that 
 the fill has a role of its own, `Role::Fill`, so 3D, sections and IFC give it its material). In Type Properties a steel pan stair is a Construction
 of its own, Steel Pan on Stringers (`stairtype.rs`): it shows the pan's, the plate's and the channels' rows and the Fill Material,
 leaves out the rows a pan has nothing for, and OK sends `construction` stringers with the sides closed and those sizes at 0; another
-Construction sends `pan` 0. The dialog's Contrast Strip group holds the strip's width and, once it has one, its setback, material and the first-and-last-step tick box. Number Stairs is in the Circulation panel's list and the Tools palette (`BimApp::number_stairs`); Dimension Stair is on Modify | Stairs and in a selected stair's right-click menu, in a plan, a section or an elevation (`BimApp::dimension_stair`); and a dimension's Properties have Show Steps where `stairs::measure::countable` says it has steps to count. A type's `strip_width` puts a contrast strip on every tread's and landing's front edge, `strip_setback` back from it, or with
+Construction sends `pan` 0. A type's `strip_width` puts a contrast strip on every tread's and landing's front edge, `strip_setback` back from it, or with
 `strip_ends` on each flight's first and last step only (`stairs/strip.rs`): a thin solid (`Role::Strip`) of its `strip_material`,
-stopped between closed stringers, which plans draw as its two lines and IFC gives as a covering. `stairs::landing_stringers` leaves out the
+stopped between closed stringers, which plans draw as its two lines and IFC gives as a covering.
+The dialog's Contrast Strip group holds the strip's width and, once it has one, its setback, material and the first-and-last-
+step tick box. Number Stairs is in the Circulation panel's list and the Tools palette (`BimApp::number_stairs`); Dimension
+Stair is on Modify | Stairs and in a selected stair's right-click menu, in a plan, a section or an elevation
+(`BimApp::dimension_stair`); and a dimension's Properties have Show Steps where `stairs::measure::countable` says it has
+steps to count.
+`stairs::landing_stringers` leaves out the
 stretch of a landing's edge a flight meets, and mitres corners. A landing over
 an open side has its stringer under it, and the nosing and the cove go on round its edge there in one piece with the front the
 flight climbs onto, as far as the next flight (`stairs/trim.rs`, `fronts`; the cove where `landing_stringers` gives it a board
