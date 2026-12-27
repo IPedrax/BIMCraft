@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>GroundFromCloud</title>
+<g transform="translate(-0.04 0.0) scale(0.6700)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4.6 5h.01" stroke-width="2.6"/>
+<path d="M9.4 3.4h.01" stroke-width="2.6"/>
+<path d="M14.4 6h.01" stroke-width="2.6"/>
+<path d="M19 4.2h.01" stroke-width="2.6"/>
+<path d="M2.8 15.2 8.5 11.8 14 14.2 21 11V20.3H2.8Z" fill="#ffffff"/>
+</g>
+</g>
+</svg>

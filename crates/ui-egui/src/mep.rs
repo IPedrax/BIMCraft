@@ -5,6 +5,7 @@
 
 use bimcraft_i18n::msg;
 
+use bimcraft_core::codes::Discipline;
 use bimcraft_core::family::Category;
 use egui::Ui;
 
@@ -156,7 +157,7 @@ pub(crate) fn kinds(key: &str) -> &'static [Category] {
 
 impl BimApp {
     /// A panel's buttons: icon, label, tooltip and the tool each picks.
-    fn buttons(&mut self, ui: &mut Ui, tools: &[(Icon, &str, &str, Tool)]) {
+    pub(crate) fn buttons(&mut self, ui: &mut Ui, tools: &[(Icon, &str, &str, Tool)]) {
         for (icon, label, tip, tool) in tools {
             if big_button(ui, *icon, label, same_tool(&self.tool, tool), tip).clicked() {
                 self.set_tool(tool.clone());
@@ -235,7 +236,23 @@ impl BimApp {
                 Tool::Run("wire", None),
             );
             self.buttons(ui, &[conduit, tray, wire]);
+            let tip = msg!(
+                "Cable Tray & Conduit Settings: the sizes trays and conduits come in and the systems they serve, in the electrical code of Manage > Building Codes"
+            );
+            let keys = ["cable_tray_segments", "cable_tray_systems", "conduit_segments", "conduit_systems"];
+            self.settings_button(ui, Icon::CableTray, "Cable Tray & Conduit Settings", tip, Discipline::Electrical, &keys);
         });
+    }
+
+    /// A discipline's settings button: it opens Manage > Building Codes on the first of `keys`, the sections of its tab that
+    /// hold the settings, and is lit while the window shows one of them.
+    pub(crate) fn settings_button(&mut self, ui: &mut Ui, icon: Icon, label: &str, tip: &str, d: Discipline, keys: &[&str]) {
+        let open = self.codes_dialog.as_ref().is_some_and(|c| c.on_section(d, keys));
+        if big_button(ui, icon, label, open, tip).clicked()
+            && let Some(first) = keys.first()
+        {
+            self.codes_dialog = Some(crate::codes::CodesDialog::at_section(&self.session.model, d, first));
+        }
     }
 
     /// The Data tab (lógica, dados e voz, NBR 14565): its outlets, its rack and panels, and the trays and cabling between.
@@ -304,6 +321,32 @@ impl BimApp {
                 Tool::Run("pipe", None),
             );
             self.buttons(ui, &[pipe, Self::fixture_button("plumbing"), Self::fixture_button("fitting"), Self::fixture_button("accessory")]);
+            let tip = msg!(
+                "Pipe Settings: the pipe segments (materials and their sizes) and the pipe systems, in the plumbing code of Manage > Building Codes"
+            );
+            self.settings_button(ui, Icon::Pipe, "Pipe Settings", tip, Discipline::Plumbing, &["pipe_segments", "pipe_systems"]);
+            self.show_disconnects_button(ui);
+        });
+    }
+
+    /// The HVAC tab: the duct tool (DU) and its settings, the mechanical code's sections.
+    pub(crate) fn hvac_tab(&mut self, ui: &mut Ui) {
+        self.tools(ui, "Select", &[(Icon::Modify, "Modify", "Modify (MD): select elements", Tool::Modify)]);
+        panel(ui, msg!("Ducts"), |ui| {
+            let duct = (
+                Icon::Duct,
+                "Duct",
+                msg!(
+                    "Duct (DU): click its start and its end; a chain of clicks makes a duct for each step, its fittings shown before the click"
+                ),
+                Tool::Run("duct", None),
+            );
+            self.buttons(ui, &[duct]);
+            let tip = msg!(
+                "Duct Settings: the duct segments (round and rectangular sizes) and the duct systems, in the mechanical code of Manage > Building Codes"
+            );
+            self.settings_button(ui, Icon::Duct, "Duct Settings", tip, Discipline::Mechanical, &["duct_segments", "duct_systems"]);
+            self.show_disconnects_button(ui);
         });
     }
 }

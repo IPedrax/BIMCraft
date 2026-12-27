@@ -90,22 +90,29 @@ impl Lang {
         matches!(self, Lang::Chinese | Lang::TraditionalChinese)
     }
 
+    /// The project catalog this interface language maps to, or `None` when the language is interface-only (Turkish and Chinese have no
+    /// project catalog yet, so drawings stay in English).
+    pub fn project_catalog(self) -> Option<Language> {
+        match self {
+            Lang::Turkish | Lang::Chinese | Lang::TraditionalChinese => None,
+            Lang::English => Some(Language::English),
+            Lang::Portuguese => Some(Language::Portuguese),
+            Lang::Spanish => Some(Language::Spanish),
+            Lang::Polish => Some(Language::Polish),
+            Lang::Czech => Some(Language::Czech),
+            Lang::French => Some(Language::French),
+            Lang::German => Some(Language::German),
+            Lang::Dutch => Some(Language::Dutch),
+            Lang::Italian => Some(Language::Italian),
+            Lang::Vietnamese => Some(Language::Vietnamese),
+            Lang::Russian => Some(Language::Russian),
+            Lang::Ukrainian => Some(Language::Ukrainian),
+        }
+    }
+
     /// The project language that goes with it, which new projects are named in: Turkish and Chinese, either kind, have none, so English.
     pub fn project(self) -> Language {
-        match self {
-            Lang::English | Lang::Turkish | Lang::Chinese | Lang::TraditionalChinese => Language::English,
-            Lang::Portuguese => Language::Portuguese,
-            Lang::Spanish => Language::Spanish,
-            Lang::Polish => Language::Polish,
-            Lang::Czech => Language::Czech,
-            Lang::French => Language::French,
-            Lang::German => Language::German,
-            Lang::Dutch => Language::Dutch,
-            Lang::Italian => Language::Italian,
-            Lang::Vietnamese => Language::Vietnamese,
-            Lang::Russian => Language::Russian,
-            Lang::Ukrainian => Language::Ukrainian,
-        }
+        self.project_catalog().unwrap_or(Language::English)
     }
 
     /// Its code in the settings file: en, pt, es, pl, vi, ru, tr, zh, zh_TW (also the name of its catalog).
@@ -322,10 +329,23 @@ fn fold_latin(c: char) -> char {
     }
 }
 
+/// Element `id`'s category name in the interface: table annotations keep their own kinds' names (`Graphic Schedule`, `Legend`,
+/// `Note Block`) rather than the shared `table` category's.
+pub fn element_category(model: &bimcraft_core::model::Model, id: bimcraft_core::model::Id, several: bool) -> String {
+    match model.elements.get(id) {
+        Some(bimcraft_core::model::Element::Table(table)) if table.kind == bimcraft_core::table::TableKind::GraphicSchedule => {
+            return t(if several { "Graphic Schedules" } else { "Graphic Schedule" }).to_string();
+        }
+        _ => {}
+    }
+    category(model.elements.get(id).map_or("element", |e| bimcraft_core::graphics::named_category(model, e)), several)
+}
+
 /// An element category's name, of one (`Wall`) or of several (`Walls`).
 pub fn category(category: &str, several: bool) -> String {
     let (one, many) = match category {
         "wall" => (msg!("category", "Wall"), msg!("category-plural", "Walls")),
+        "keynote" => (msg!("category", "Keynote"), msg!("category-plural", "Keynotes")),
         "wallsweep" => return t(if several { "Wall Sweeps" } else { "Wall Sweep" }).to_string(),
         "door" => (msg!("category", "Door"), msg!("category-plural", "Doors")),
         "window" => (msg!("category", "Window"), msg!("category-plural", "Windows")),
@@ -336,6 +356,7 @@ pub fn category(category: &str, several: bool) -> String {
         "dimension" => (msg!("category", "Dimension"), msg!("category-plural", "Dimensions")),
         "tag" => (msg!("category", "Tag"), msg!("category-plural", "Tags")),
         "section" => (msg!("category", "Section"), msg!("category-plural", "Sections")),
+        "drafting" => (msg!("category", "Drafting View"), msg!("category-plural", "Drafting Views")),
         "elevation" => (msg!("category", "Elevation"), msg!("category-plural", "Elevations")),
         "camera" => (msg!("category", "Camera"), msg!("category-plural", "Cameras")),
         "sheet" => (msg!("category", "Sheet"), msg!("category-plural", "Sheets")),
@@ -343,6 +364,8 @@ pub fn category(category: &str, several: bool) -> String {
         "viewport" => (msg!("category", "Viewport"), msg!("category-plural", "Viewports")),
         "column" => (msg!("category", "Column"), msg!("category-plural", "Columns")),
         "fascia" => (msg!("category", "Fascia"), msg!("category-plural", "Fascias")),
+        "downspout" => (msg!("category", "Downspout"), msg!("category-plural", "Downspouts")),
+        "gutter" => (msg!("category", "Gutter"), msg!("category-plural", "Gutters")),
         "component" => (msg!("category", "Component"), msg!("category-plural", "Components")),
         "furniture" => (msg!("category", "Furniture"), msg!("category-plural", "Furniture")),
         "casework" => (msg!("category", "Casework"), msg!("category-plural", "Casework")),
@@ -350,6 +373,10 @@ pub fn category(category: &str, several: bool) -> String {
         "drain" => (msg!("category", "Drain"), msg!("category-plural", "Drains")),
         "pipefitting" => (msg!("category", "Pipe Fitting"), msg!("category-plural", "Pipe Fittings")),
         "pipeaccessory" => (msg!("category", "Pipe Accessory"), msg!("category-plural", "Pipe Accessories")),
+        "ductfitting" => (msg!("category", "Duct Fitting"), msg!("category-plural", "Duct Fittings")),
+        "ductaccessory" => (msg!("category", "Duct Accessory"), msg!("category-plural", "Duct Accessories")),
+        "cabletrayfitting" => (msg!("category", "Cable Tray Fitting"), msg!("category-plural", "Cable Tray Fittings")),
+        "conduitfitting" => (msg!("category", "Conduit Fitting"), msg!("category-plural", "Conduit Fittings")),
         "equipment" => (msg!("category", "Electrical Equipment"), msg!("category-plural", "Electrical Equipment")),
         "outlet" => (msg!("category", "Outlet"), msg!("category-plural", "Outlets")),
         "switch" => (msg!("category", "Switch"), msg!("category-plural", "Switches")),
@@ -362,11 +389,18 @@ pub fn category(category: &str, several: bool) -> String {
         "voiceoutlet" => (msg!("category", "Voice Outlet"), msg!("category-plural", "Voice Outlets")),
         "patchpanel" => (msg!("category", "Patch Panel"), msg!("category-plural", "Patch Panels")),
         "rack" => (msg!("category", "Rack"), msg!("category-plural", "Racks")),
+        "mechanical" => (msg!("category", "Mechanical Equipment"), msg!("category-plural", "Mechanical Equipment")),
+        "specialty" => (msg!("category", "Specialty Equipment"), msg!("category-plural", "Specialty Equipment")),
+        "audiovisual" => (msg!("category", "Audio Visual Device"), msg!("category-plural", "Audio Visual Devices")),
+        "fireprotection" => (msg!("category", "Fire Protection"), msg!("category-plural", "Fire Protection")),
+        "firealarm" => (msg!("category", "Fire Alarm Device"), msg!("category-plural", "Fire Alarm Devices")),
+        "entourage" => (msg!("category", "Entourage"), msg!("category-plural", "Entourage")),
         "planting" => (msg!("category", "Plant"), msg!("category-plural", "Planting")),
         "site" => (msg!("category", "Site"), msg!("category-plural", "Site")),
         "stair" => (msg!("category", "Stair"), msg!("category-plural", "Stairs")),
         "roof" => (msg!("category", "Roof"), msg!("category-plural", "Roofs")),
         "ceiling" => (msg!("category", "Ceiling"), msg!("category-plural", "Ceilings")),
+        "soffit" => (msg!("category", "Roof Soffit"), msg!("category-plural", "Roof Soffits")),
         "shaft" => (msg!("category", "Shaft Opening"), msg!("category-plural", "Shaft Openings")),
         "mass" => (msg!("category", "Mass"), msg!("category-plural", "Masses")),
         "material" => (msg!("category", "Material"), msg!("category-plural", "Materials")),
@@ -376,21 +410,33 @@ pub fn category(category: &str, several: bool) -> String {
         "massfloor" => (msg!("category", "Mass Floor"), msg!("category-plural", "Mass Floors")),
         // A type category, not an element's: its types under Families, Type Properties' system family.
         "framing" => (msg!("category", "Framing"), msg!("category-plural", "Framing Types")),
+        "framingsystem" => (msg!("category", "Framing System"), msg!("category-plural", "Framing Systems")),
         "framingmember" => (msg!("category", "Framing Member"), msg!("category-plural", "Framing Members")),
         "structuralframing" => (msg!("category", "Structural Framing"), msg!("category-plural", "Structural Framing")),
         "ramp" => (msg!("category", "Ramp"), msg!("category-plural", "Ramps")),
         "railing" => (msg!("category", "Railing"), msg!("category-plural", "Railings")),
+        "railingrail" => (msg!("category", "Railing Rail"), msg!("category-plural", "Railing Rails")),
+        "railingpost" => (msg!("category", "Railing Post"), msg!("category-plural", "Railing Posts")),
+        "railingbaluster" => (msg!("category", "Railing Baluster"), msg!("category-plural", "Railing Balusters")),
+        "railingpanel" => (msg!("category", "Railing Panel"), msg!("category-plural", "Railing Panels")),
         "propertyline" => (msg!("category", "Property Line"), msg!("category-plural", "Property Lines")),
         "curtainpanel" => (msg!("category", "Curtain Panel"), msg!("category-plural", "Curtain Panels")),
         "mullion" => (msg!("category", "Mullion"), msg!("category-plural", "Mullions")),
         "cornermullion" => (msg!("category", "Corner Mullion"), msg!("category-plural", "Corner Mullions")),
         "roomseparator" => (msg!("category", "Room Separator"), msg!("category-plural", "Room Separators")),
+        "area" => (msg!("category", "Area"), msg!("category-plural", "Areas")),
+        "arealine" => (msg!("category", "Area Line"), msg!("category-plural", "Area Lines")),
         "beam" => (msg!("category", "Beam"), msg!("category-plural", "Beams")),
         "structuralcolumn" => (msg!("category", "Structural Column"), msg!("category-plural", "Structural Columns")),
         "rebar" => (msg!("category", "Rebar"), msg!("category-plural", "Rebar")),
         "footing" => (msg!("category", "Footing"), msg!("category-plural", "Footings")),
         "stripfooting" => (msg!("category", "Strip Footing"), msg!("category-plural", "Strip Footings")),
         "pipe" => (msg!("category", "Pipe"), msg!("category-plural", "Pipes")),
+        "irrigationpipe" => (msg!("category", "Irrigation Pipe"), msg!("category-plural", "Irrigation Pipes")),
+        "irrigationsprinkler" => (msg!("category", "Irrigation Sprinkler"), msg!("category-plural", "Irrigation Sprinklers")),
+        "irrigationvalve" => (msg!("category", "Irrigation Valve"), msg!("category-plural", "Irrigation Valves")),
+        // A schedule's category alone: a row for each zone.
+        "irrigationzone" => (msg!("category", "Irrigation Zone"), msg!("category-plural", "Irrigation Zones")),
         "duct" => (msg!("category", "Duct"), msg!("category-plural", "Ducts")),
         "conduit" => (msg!("category", "Conduit"), msg!("category-plural", "Conduits")),
         "cabletray" => (msg!("category", "Cable Tray"), msg!("category-plural", "Cable Trays")),
@@ -402,9 +448,13 @@ pub fn category(category: &str, several: bool) -> String {
         "groundconductor" => (msg!("category", "Earthing Conductor"), msg!("category-plural", "Earthing Conductors")),
         "text" => (msg!("category", "Text Note"), msg!("category-plural", "Text Notes")),
         "table" => (msg!("category", "TextTable"), msg!("category-plural", "TextTables")),
+        "graphiclegend" => (msg!("category", "Graphic Legend"), msg!("category-plural", "Graphic Legends")),
         "line" => (msg!("category", "Detail Line"), msg!("category-plural", "Lines")),
+        "revision" => (msg!("category", "Revision"), msg!("category-plural", "Revisions")),
+        "revisioncloud" => (msg!("category", "Revision Cloud"), msg!("category-plural", "Revision Clouds")),
         "spot" => (msg!("category", "Spot Elevation"), msg!("category-plural", "Spot Elevations")),
         "spotcoordinate" => (msg!("category", "Spot Coordinate"), msg!("category-plural", "Spot Coordinates")),
+        "detailitem" => (msg!("category", "Detail Item"), msg!("category-plural", "Detail Items")),
         "northarrow" => (msg!("category", "North Arrow"), msg!("category-plural", "North Arrows")),
         "scopebox" => (msg!("category", "Scope Box"), msg!("category-plural", "Scope Boxes")),
         "schedule" => (msg!("category", "Schedule"), msg!("category-plural", "Schedules")),

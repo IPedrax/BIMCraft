@@ -1,0 +1,186 @@
+{
+ "category": "beam",
+ "forms": [
+  {
+   "code": "// Solids of a list, or one: moved, turned, mirrored, of a material\nfn mv(s, x, y, z) { if type_of(s) == \"array\" { s.map(|q| mv(q, x, y, z)) } else { s.move(x, y, z) } }\n// A section drawn in y (across) and z (up, its top at 0), run along x from -l / 2 to l / 2\nfn run(profile, l) { extrude(profile, l).rotate_x(90).rotate_z(90).move(-l / 2, 0, 0) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet o = [];\nlet a = w / 2;\nlet t = p.Web / 2;\no.push(run(polygon([[-t, -d], [t, -d], [t, -p.Flange], [a, -p.Flange], [a, 0], [-a, 0], [-a, -p.Flange], [-t, -p.Flange]]), p.Length).material(p.Steel_Material));\n\no = mv(o, 0, 0, p.Top_Height);\no\n",
+   "from": 0.0,
+   "guid": "066ccaed-01d3-41b9-b460-fa3fd3ed0bc3",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997920,
+   "to": 0.0,
+   "visibility": {
+    "plan": false
+   }
+  }
+ ],
+ "name": "Tee Beam",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 150
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 150
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Web",
+   "value": 9
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Flange",
+   "value": 12
+  },
+  {
+   "group": "dimensions",
+   "instance": true,
+   "kind": "length",
+   "name": "Top Height",
+   "value": 3000
+  },
+  {
+   "group": "dimensions",
+   "instance": true,
+   "kind": "length",
+   "name": "Length",
+   "value": 3000
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Steel Material",
+   "value": "Galvanized Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "36f0b777-8ab4-49e0-9808-804c0d2d421a",
+   "id": 997921,
+   "line": [
+    [
+     "-Length / 2",
+     "-Width / 2"
+    ],
+    [
+     "Length / 2",
+     "-Width / 2"
+    ],
+    [
+     "Length / 2",
+     "Width / 2"
+    ],
+    [
+     "-Length / 2",
+     "Width / 2"
+    ],
+    [
+     "-Length / 2",
+     "-Width / 2"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "T 100": {
+   "Depth": 100,
+   "Flange": 9,
+   "Web": 8,
+   "Width": 100
+  },
+  "T 150": {}
+ },
+ "materials": {
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  }
+ }
+}

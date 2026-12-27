@@ -161,8 +161,11 @@ impl StartingView {
             }
             Opens::Section { view } => {
                 let id = m.elements.id(*view)?;
-                matches!(m.elements.get(id), Some(Element::Section(_) | Element::Elevation(_) | Element::DetailView(_)))
-                    .then_some(Open::Section(id))
+                matches!(
+                    m.elements.get(id),
+                    Some(Element::Section(_) | Element::Elevation(_) | Element::DetailView(_) | Element::DraftingView(_))
+                )
+                .then_some(Open::Section(id))
             }
             Opens::Sheet { view } => {
                 let id = m.elements.id(*view)?;
@@ -170,8 +173,11 @@ impl StartingView {
             }
             Opens::Table { view } => {
                 let id = m.elements.id(*view)?;
-                matches!(m.elements.get(id), Some(Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_)))
-                    .then_some(Open::Table(id))
+                matches!(
+                    m.elements.get(id),
+                    Some(Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::ColumnSchedule(_))
+                )
+                .then_some(Open::Table(id))
             }
             Opens::Schedule { category } => {
                 crate::schedule::VIEWS.iter().find(|(c, _)| *c == category.as_str()).map(|(c, _)| Open::Schedule(c))
@@ -258,11 +264,17 @@ pub(crate) fn run(s: &mut Session, p: &Value) -> Result<Value, String> {
             let ok = match kind {
                 "plan" | "ceiling" => s.model.plan_level(id).is_some(),
                 "section" => {
-                    matches!(s.model.elements.get(id), Some(Element::Section(_) | Element::Elevation(_) | Element::DetailView(_)))
+                    matches!(
+                        s.model.elements.get(id),
+                        Some(Element::Section(_) | Element::Elevation(_) | Element::DetailView(_) | Element::DraftingView(_))
+                    )
                 }
                 "sheet" => s.model.sheet(id).is_some(),
                 "table" => {
-                    matches!(s.model.elements.get(id), Some(Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_)))
+                    matches!(
+                        s.model.elements.get(id),
+                        Some(Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::ColumnSchedule(_))
+                    )
                 }
                 _ => false,
             };

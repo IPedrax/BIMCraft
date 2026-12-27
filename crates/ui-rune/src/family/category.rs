@@ -3,7 +3,7 @@
 
 use bimcraft_core::family::Category;
 
-pub const CATEGORIES: [Category; 20] = [
+pub const CATEGORIES: [Category; 28] = [
     Category::Furniture,
     Category::Casework,
     Category::Plumbing,
@@ -20,6 +20,14 @@ pub const CATEGORIES: [Category; 20] = [
     Category::VoiceOutlet,
     Category::PatchPanel,
     Category::Rack,
+    Category::StructuralColumn,
+    Category::Beam,
+    Category::Mechanical,
+    Category::Specialty,
+    Category::AudioVisual,
+    Category::FireProtection,
+    Category::FireAlarm,
+    Category::Entourage,
     Category::Lighting,
     Category::Generic,
     Category::Door,
@@ -35,6 +43,13 @@ pub fn label(c: Category) -> &'static str {
         Category::Drain => "Drains",
         Category::PipeFitting => "Pipe Fittings",
         Category::PipeAccessory => "Pipe Accessories",
+        Category::DuctFitting => "Duct Fittings",
+        Category::DuctAccessory => "Duct Accessories",
+        Category::CableTrayFitting => "Cable Tray Fittings",
+        Category::ConduitFitting => "Conduit Fittings",
+        // Not offered yet: Rune has no irrigation tools.
+        Category::IrrigationSprinkler => "Irrigation Sprinklers",
+        Category::IrrigationValve => "Irrigation Valves",
         Category::Equipment => "Electrical Equipment",
         Category::Outlet => "Outlets",
         Category::Switch => "Switches",
@@ -48,6 +63,16 @@ pub fn label(c: Category) -> &'static str {
         // Not offered in New Family yet: Rune has no planting tools.
         Category::Planting => "Planting",
         Category::Site => "Site",
+        // Not offered yet: Rune's Column tool places the project's own types only.
+        Category::Column => "Columns",
+        Category::StructuralColumn => "Structural Columns",
+        Category::Beam => "Beams",
+        Category::Mechanical => "Mechanical Equipment",
+        Category::Specialty => "Specialty Equipment",
+        Category::AudioVisual => "Audio Visual Devices",
+        Category::FireProtection => "Fire Protection",
+        Category::FireAlarm => "Fire Alarm Devices",
+        Category::Entourage => "Entourage",
         Category::Lighting => "Lighting",
         Category::Generic => "Generic",
         Category::Door => "Door",
@@ -58,6 +83,7 @@ pub fn label(c: Category) -> &'static str {
         Category::TitleBlock => "Title Block",
         // Not offered either: a profile is drawn as sketch lines, which Rune's family editor doesn't edit yet.
         Category::Profile => "Profile",
+        Category::Baluster => "Balusters and Newels",
     }
 }
 
@@ -71,6 +97,6 @@ mod tests {
             assert!(!label(*c).is_empty());
             assert!(!CATEGORIES[..i].contains(c), "{c:?} twice");
         }
-        assert_eq!(CATEGORIES.len(), 20);
+        assert_eq!(CATEGORIES.len(), 28);
     }
 }

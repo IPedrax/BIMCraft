@@ -54,10 +54,37 @@ fn model_categories_hold_each_family_category_and_no_component_row() {
         assert_eq!(named, json!(key));
         assert!(COMPONENTS.contains(&key), "{key}");
     }
+    // A column's and a beam's share the row of the project's own.
+    for c in crate::family::Category::SORTED {
+        let key = super::component_category(c).unwrap();
+        assert_eq!(serde_json::to_value(c).unwrap(), json!(key));
+        assert!(MODEL.contains(&key), "{key}");
+        assert_eq!(COMPONENTS.contains(&key), !["column", "structuralcolumn", "beam"].contains(&key), "{key}");
+    }
     // A door's or a window's family is placed in a wall, as a door or a window: it is no component.
     assert!(super::component_category(crate::family::Category::Door).is_none());
     assert!(super::component_category(crate::family::Category::Window).is_none());
-    assert_eq!(COMPONENTS.len(), 20);
+    assert_eq!(COMPONENTS.len(), 32);
+}
+
+/// A column's family is a Column to the views, the filter and the schedules, and goes to IFC as one.
+#[test]
+fn a_column_familys_component_is_a_column_wherever_its_category_is_named() {
+    let mut s = Session::new();
+    house(&mut s);
+    let form = json!([{"code": "box(300, 300, 3000)"}]);
+    run(&mut s, "family", json!({"name": "Post", "category": "structuralcolumn", "types": {"A": {}}, "forms": form}));
+    let post = place(&mut s, "Post", [2000.0, 2000.0]);
+    let sofa = place(&mut s, "Desk", [4000.0, 2000.0]);
+    let e = s.model.elements.get(post).unwrap();
+    assert_eq!(super::category_of(&s.model, e), "structuralcolumn");
+    assert_eq!(super::named_category(&s.model, e), "structuralcolumn");
+    let by = crate::selection::groups(&s.model, &[post, sofa], crate::selection::CATEGORY);
+    assert_eq!(by.iter().map(|g| g.value.as_str()).collect::<Vec<_>>(), ["furniture", "structuralcolumn"]);
+    run(&mut s, "graphics", json!({"view": 100000, "hide": ["structuralcolumn"]}));
+    assert!(!shown(&s, 100000, post) && shown(&s, 100000, sofa));
+    let ifc = crate::ifc::export(&s.model);
+    assert!(ifc.contains("IFCCOLUMN(") && ifc.contains(".COLUMN."), "a column in IFC");
 }
 
 #[test]
@@ -173,7 +200,7 @@ fn object_styles_has_a_row_for_each_family_category_and_component_sets_them_all(
         ]
     );
     assert!(COMPONENTS.iter().all(|c| rows.contains(c)) && !rows.contains(&COMPONENT));
-    let start = ObjectStyle { projection: Pen::PROJECTION, cut: Pen::CUT };
+    let start = ObjectStyle::pens(Pen::PROJECTION, Pen::CUT);
     assert_eq!(s.model.object_style("lighting"), start);
     // A weight set once, for a category.
     s.execute("object_styles", &json!({"categories": {"lighting": {"projection": 2}}})).unwrap();
@@ -181,13 +208,13 @@ fn object_styles_has_a_row_for_each_family_category_and_component_sets_them_all(
     assert_eq!(s.model.object_style("outlet"), start);
     // `component` names every one of them that has none of its own, as it did when it was the only row.
     s.execute("object_styles", &json!({"categories": {"component": {"projection": 6, "cut": 7}}})).unwrap();
-    assert_eq!(s.model.object_style("outlet"), ObjectStyle { projection: Pen(6), cut: Pen(7) });
-    assert_eq!(s.model.object_style("lighting"), ObjectStyle { projection: Pen(2), cut: Pen::CUT }, "its own row prevails");
-    assert_eq!(s.model.object_style("wall"), ObjectStyle { projection: Pen::PROJECTION, cut: Pen::CUT });
+    assert_eq!(s.model.object_style("outlet"), ObjectStyle::pens(Pen(6), Pen(7)));
+    assert_eq!(s.model.object_style("lighting"), ObjectStyle::pens(Pen(2), Pen::CUT), "its own row prevails");
+    assert_eq!(s.model.object_style("wall"), ObjectStyle::pens(Pen::PROJECTION, Pen::CUT));
     // A category given what it starts with, while `component` says another, keeps saying it.
     s.execute("object_styles", &json!({"categories": {"switch": {"projection": 4, "cut": 10}}})).unwrap();
     assert_eq!(s.model.object_style("switch"), start);
-    assert_eq!(s.model.object_style("outlet"), ObjectStyle { projection: Pen(6), cut: Pen(7) });
+    assert_eq!(s.model.object_style("outlet"), ObjectStyle::pens(Pen(6), Pen(7)));
     let (m, _) = Model::read(&s.model.to_json().unwrap()).unwrap();
     assert_eq!(m.object_styles, s.model.object_styles);
     s.execute("object_styles", &json!({"reset": true})).unwrap();
@@ -261,7 +288,7 @@ fn a_project_saved_before_the_split_opens_and_draws_unchanged() {
     let look = Look::of(&s.model, 100000);
     for id in ids {
         assert_eq!(look.edge(id, black), Rgb(200, 0, 0), "{id}");
-        assert_eq!(s.model.object_style_of(s.model.elements.get(id).unwrap()), ObjectStyle { projection: Pen(2), cut: Pen(3) });
+        assert_eq!(s.model.object_style_of(s.model.elements.get(id).unwrap()), ObjectStyle::pens(Pen(2), Pen(3)));
     }
     // The template that hides `component` hides every one in the view that follows it.
     assert!(ids.iter().all(|id| !shown(&s, 100001, *id)));

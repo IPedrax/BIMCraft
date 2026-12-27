@@ -30,6 +30,7 @@ use crate::walls::{self, Axis, Plane, Prism};
 pub mod edit;
 pub mod floor;
 pub mod roof;
+pub mod tags;
 
 /// The framing type `frame` makes when the project has none: 2x4 studs 16 inches apart.
 pub const DEFAULT_TYPE: &str = "2x4 @ 406";
@@ -90,6 +91,9 @@ pub struct Header {
     pub plies: u32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flat: bool,
+    /// What a framing plan calls a header of this rule (`2x10`); none, its section as sawn. Read by its tag (`(2) 2x10 HDR`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<String>,
 }
 
 fn one() -> u32 {
@@ -158,6 +162,16 @@ pub struct FramingType {
     /// The section each role's members take in a Framing System (stud, joist, rafter…): the rule's own, by role.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub sections: BTreeMap<String, crate::model::MemberSection>,
+    /// What a framing plan calls its members (`2x10`), as a Revit beam type's name is what its tags and a beam system's span
+    /// tag read; none, the section as sawn in the project's units. Read by tags and callouts ([`label`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<String>,
+    /// The members' species (`DF-L`, `SPF`, `C24`'s wood) and grade (`No.2`), as a framing plan writes them after the size
+    /// (`2x10 DF-L No.2`): text the engineer gives, never a table of design values.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub species: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grade: Option<String>,
 }
 
 impl Default for FramingType {
@@ -175,8 +189,8 @@ impl Default for FramingType {
             window_rough: [25.0, 13.0],
             door_rough: [50.0, 41.0],
             headers: vec![
-                Header { up_to: Some(1250.0), depth: 184.0, plies: 2, flat: false },
-                Header { up_to: None, depth: 235.0, plies: 2, flat: false },
+                Header { up_to: Some(1250.0), depth: 184.0, plies: 2, flat: false, size: None },
+                Header { up_to: None, depth: 235.0, plies: 2, flat: false, size: None },
             ],
             sill_plates: 1,
             corner: Corner::ThreeStud,
@@ -191,6 +205,9 @@ impl Default for FramingType {
             ridge: true,
             direction: None,
             sections: BTreeMap::new(),
+            size: None,
+            species: None,
+            grade: None,
         }
     }
 }
@@ -442,6 +459,42 @@ impl Framing {
 }
 
 impl FramingType {
+    /// The names it holds of library entries.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let FramingType {
+            spacing: _,
+            layout: _,
+            thickness: _,
+            depth: _,
+            material,
+            bottom_plates: _,
+            top_plates: _,
+            kings: _,
+            jacks: _,
+            window_rough: _,
+            door_rough: _,
+            headers: _,
+            sill_plates: _,
+            corner: _,
+            tee: _,
+            blocking: _,
+            stock: _,
+            rim: _,
+            lap: _,
+            bridging: _,
+            trimmers: _,
+            under_partitions: _,
+            ridge: _,
+            direction: _,
+            sections,
+            size: _,
+            species: _,
+            grade: _,
+        } = self;
+        material.iter_mut().for_each(|m| crate::names::material(m, crate::names::Slot::MATERIAL, f));
+        sections.values_mut().for_each(|x| x.names_mut(f));
+    }
+
     /// North American light framing: 2x4s (38 x 89) 16 inches (406.4 mm) on centre, a double top plate, 2x headers,
     /// lumber in 8 to 20 foot stock. The default, in `material`.
     pub fn american(material: Option<String>) -> FramingType {
@@ -466,13 +519,23 @@ impl FramingType {
             material,
             top_plates: 1,
             headers: vec![
-                Header { up_to: Some(1250.0), depth: 200.0, plies: 2, flat: false },
-                Header { up_to: None, depth: 240.0, plies: 2, flat: false },
+                Header { up_to: Some(1250.0), depth: 200.0, plies: 2, flat: false, size: None },
+                Header { up_to: None, depth: 240.0, plies: 2, flat: false, size: None },
             ],
             stock: vec![5000.0, 13000.0],
             ..FramingType::default()
         }
     }
+}
+
+/// The header rule a rough opening `width` wide takes: the first whose `up_to` holds it, else the last.
+pub(crate) fn header_rule(t: &FramingType, width: f64) -> Option<&Header> {
+    t.headers.iter().find(|h| h.up_to.is_none_or(|u| u >= width - EPS)).or(t.headers.last())
+}
+
+/// How far a header runs past its rough opening at each end: over the jacks there.
+pub(crate) fn header_bearing(t: &FramingType) -> f64 {
+    f64::from(t.jacks) * t.thickness
 }
 
 /// A cut list row's members alike: role, section and length to the millimetre, and plies.
@@ -573,6 +636,17 @@ pub(crate) fn material_of(m: &Model, id: Id) -> Option<&str> {
     }
 }
 
+/// The type of wall, floor or roof `id` where it has no structure layer for members to stand in, which framing it needs.
+pub fn unframeable_type(m: &Model, id: Id) -> Option<&str> {
+    let (category, name) = match m.elements.get(id)? {
+        Element::Wall(w) => ("wall", &w.type_name),
+        Element::Floor(f) => ("floor", &f.type_name),
+        Element::Roof(r) => ("roof", &r.type_name),
+        _ => return None,
+    };
+    framed_layer(m.type_layers(category, name)).is_none().then_some(name)
+}
+
 /// A framing type's own rules, which `Model::check` asks of each.
 pub(crate) fn check_type(m: &Model, name: &str, t: &FramingType) -> Result<(), String> {
     let who = format!("framing type `{name}`");
@@ -584,6 +658,16 @@ pub(crate) fn check_type(m: &Model, name: &str, t: &FramingType) -> Result<(), S
     };
     within("thickness (mm)", t.thickness, 10.0, 300.0)?;
     within("depth (mm)", t.depth, 10.0, 1000.0)?;
+    for (what, text, like) in [("size", &t.size, "`2x10`"), ("species", &t.species, "`DF-L`"), ("grade", &t.grade, "`No.2`")]
+        .into_iter()
+        .chain(t.headers.iter().map(|h| ("header size", &h.size, "`2x10`")))
+    {
+        if let Some(x) = text
+            && (x.trim().is_empty() || x.chars().count() > crate::model::MAX_TEXT)
+        {
+            return Err(format!("{who}: its {what} is text of 1 to {} characters, as {like}", crate::model::MAX_TEXT));
+        }
+    }
     within("spacing (mm)", t.spacing, 0.0, 3000.0)?;
     if t.spacing <= t.thickness {
         return Err(format!("{who}: its studs {} mm apart must be farther apart than they are thick ({} mm)", t.spacing, t.thickness));
@@ -891,19 +975,35 @@ fn tees(m: &Model, id: Id, w: &Wall, mid: f64) -> Vec<(Guid, [f64; 2], bool)> {
 /// Wall `id`'s framing, its members' edits laid over it ([`edit`]): none when it isn't a framed wall; an error when it can't be
 /// framed, as `Model::check` says. Kept with the model until its elements or types change (`Derived::framing`).
 pub fn wall(m: &Model, id: Id) -> Result<Option<Arc<Framing>>, String> {
-    m.derived.framing(m, id, || {
-        let mut f = unedited(m, id)?;
-        if let (Some(f), Some(w)) = (f.as_mut(), m.wall(id))
-            && let Some((_, layer)) = structure(m, w)
-        {
-            edit::apply(f, &w.framing_edits, layer);
-        }
-        Ok(f)
-    })
+    m.derived.framing(m, id, || edited(m, id, &|_| false))
+}
+
+/// [`wall`] in a view whose phase leaves out the elements `omitted` says: laid out round the doors and windows the view has.
+pub(crate) fn wall_omitting(m: &Model, id: Id, omitted: &dyn Fn(Id) -> bool) -> Result<Option<Arc<Framing>>, String> {
+    let guid = m.guid(id);
+    let hosted = |o: Id| matches!(m.elements.get(o), Some(Element::Door(op) | Element::Window(op)) if op.host == guid);
+    if m.lookup().referrers(&guid).any(|o| omitted(o) && hosted(o)) {
+        return edited(m, id, omitted).map(|f| f.map(Arc::new));
+    }
+    wall(m, id)
+}
+
+fn edited(m: &Model, id: Id, omitted: &dyn Fn(Id) -> bool) -> Result<Option<Framing>, String> {
+    let mut f = laid_out(m, id, omitted)?;
+    if let (Some(f), Some(w)) = (f.as_mut(), m.wall(id))
+        && let Some((_, layer)) = structure(m, w)
+    {
+        edit::apply(f, &w.framing_edits, layer);
+    }
+    Ok(f)
 }
 
 /// Wall `id`'s framing as its type lays it out, before its members' edits ([`edit`]).
 pub(crate) fn unedited(m: &Model, id: Id) -> Result<Option<Framing>, String> {
+    laid_out(m, id, &|_| false)
+}
+
+fn laid_out(m: &Model, id: Id, omitted: &dyn Fn(Id) -> bool) -> Result<Option<Framing>, String> {
     let Some(w) = m.wall(id) else { return Ok(None) };
     let Some(name) = m.wall_framing(w) else { return Ok(None) };
     check(m, w)?;
@@ -966,6 +1066,7 @@ pub(crate) fn unedited(m: &Model, id: Id) -> Result<Option<Framing>, String> {
     let mut roughs: Vec<Rough> = m
         .lookup()
         .referrers(&guid)
+        .filter(|o| !omitted(*o))
         .filter_map(|o| {
             let e = m.elements.get(o)?;
             let (Element::Door(op) | Element::Window(op)) = e else { return None };
@@ -1106,9 +1207,8 @@ pub(crate) fn unedited(m: &Model, id: Id) -> Result<Option<Framing>, String> {
     for r in &roughs {
         let what = if r.door { "door" } else { "window" };
         let span = [r.left - (jacks + kings) * th, r.right + (jacks + kings) * th];
-        let width = r.right - r.left;
-        let Some(wanted) = t.headers.iter().find(|h| h.up_to.is_none_or(|u| u >= width - EPS)).or(t.headers.last()) else { continue };
-        let ends = [r.left - jacks * th, r.right + jacks * th];
+        let Some(wanted) = header_rule(t, r.right - r.left) else { continue };
+        let ends = [r.left - header_bearing(t), r.right + header_bearing(t)];
         let sill_under = r.bottom - f64::from(t.sill_plates) * th;
         let why = if span[0] < a - EPS || span[1] > b + EPS {
             Some("its kings and jacks would run past the framed end of the wall".to_string())
@@ -1614,7 +1714,8 @@ pub(crate) fn unframe(s: &mut Session, p: &Value) -> Result<Value, String> {
 /// `framing`: a framed host's members and its cut list.
 pub(crate) fn query(s: &mut Session, p: &Value) -> Result<Value, String> {
     let c = "framing";
-    crate::commands::only(c, p, &["id"])?;
+    crate::commands::only(c, p, &["id", "include_plies"])?;
+    let include_plies = crate::commands::flag(c, p, "include_plies")?;
     let m = &s.model;
     let ids = hosts_of(c, m, p)?;
     let [id] = ids[..] else { return Err(bad(c, "`id`, one wall, floor or roof, is required")) };
@@ -1630,8 +1731,21 @@ pub(crate) fn query(s: &mut Session, p: &Value) -> Result<Value, String> {
         "origin": [f.origin.0, f.origin.1], "x_axis": [f.x_axis.0, f.x_axis.1], "depth_axis": [f.depth_axis().0, f.depth_axis().1],
         "members": f.members.iter().map(|m| member_json(&f, m)).collect::<Vec<_>>(), "cut_list": cuts, "warnings": f.warnings,
     });
-    if let Some(w) = m.wall(id).filter(|w| !w.framing_edits.is_empty()) {
-        out["edits"] = serde_json::to_value(&w.framing_edits).unwrap_or(Value::Null);
+    if include_plies {
+        // Use the same physical pieces as the views. A ply has no element identity of its own.
+        let mut pieces = Vec::new();
+        for member in &f.members {
+            for (index, ply) in edit::plies(member).into_iter().enumerate() {
+                let mut row = member_json(&f, &ply);
+                row["ply"] = json!(index);
+                row["corners"] = json!(edit::corners(&f, &ply).map(|p| p.map(mm)));
+                pieces.push(row);
+            }
+        }
+        out["pieces"] = Value::Array(pieces);
+    }
+    if let Some(edits) = edit::edits_of(m, id).filter(|e| !e.is_empty()) {
+        out["edits"] = serde_json::to_value(edits).unwrap_or(Value::Null);
     }
     if let Some(span) = f.span {
         let supports: Vec<Id> = f.supports.iter().filter_map(|g| m.elements.id(*g)).collect();

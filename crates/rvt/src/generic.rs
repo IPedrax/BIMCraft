@@ -75,8 +75,8 @@ const FRAMES: &[i64] = &[crate::framing::OST_STRUCTURAL_FRAMING];
 pub(crate) const KINDS: [(i64, &str, Category, &str, Shape); 40] = [
     (-2_008_049, "Pipe Fittings", Category::PipeFitting, "pipe fitting", Shape::Envelope),
     (-2_008_055, "Pipe Accessories", Category::PipeAccessory, "pipe accessory", Shape::Envelope),
-    (-2_008_010, "Duct Fittings", Category::Generic, "duct fitting", Shape::Envelope),
-    (-2_008_016, "Duct Accessories", Category::Generic, "duct accessory", Shape::Envelope),
+    (-2_008_010, "Duct Fittings", Category::DuctFitting, "duct fitting", Shape::Envelope),
+    (-2_008_016, "Duct Accessories", Category::DuctAccessory, "duct accessory", Shape::Envelope),
     (-2_008_020, "Flex Ducts", Category::Generic, "flex duct", Shape::Envelope),
     (-2_008_013, "Air Terminals", Category::Generic, "air terminal", Shape::Envelope),
     (-2_008_099, "Sprinklers", Category::Generic, "sprinkler", Shape::Envelope),
@@ -90,8 +90,8 @@ pub(crate) const KINDS: [(i64, &str, Category, &str, Shape); 40] = [
     (-2_000_080, "Furniture", Category::Furniture, "furniture item", Shape::Envelope),
     (-2_001_000, "Casework", Category::Casework, "casework item", Shape::Envelope),
     (-2_001_350, "Specialty Equipment", Category::Generic, "specialty equipment item", Shape::Envelope),
-    (-2_008_126, "Cable Tray Fittings", Category::Generic, "cable tray fitting", Shape::Envelope),
-    (-2_008_128, "Conduit Fittings", Category::Generic, "conduit fitting", Shape::Envelope),
+    (-2_008_126, "Cable Tray Fittings", Category::CableTrayFitting, "cable tray fitting", Shape::Envelope),
+    (-2_008_128, "Conduit Fittings", Category::ConduitFitting, "conduit fitting", Shape::Envelope),
     (-2_001_360, "Planting", Category::Generic, "plant", Shape::Envelope),
     (-2_001_370, "Entourage", Category::Generic, "entourage item", Shape::Envelope),
     (-2_001_180, "Parking", Category::Generic, "parking item", Shape::Envelope),
@@ -119,12 +119,16 @@ pub(crate) const KINDS: [(i64, &str, Category, &str, Shape); 40] = [
 /// The categories whose elements are no body: Revit's id, what one and many are called in the notes, and why. A space (`OST_MEPSpaces`)
 /// is the air of the room it is in, which Revit draws in no 3D view; its graphics draw that air as a solid, from floor to floor,
 /// that would hide the pipes, ducts and fittings in it.
-pub(crate) const NO_BODY: [(i64, &str, &str, &str); 1] = [(
-    -2_003_600,
-    "space",
-    "spaces",
-    "it is a space, the air of the room it is in, which Revit draws in no 3D view: as a body it would hide what runs through it",
-)];
+pub(crate) const NO_BODY: [(i64, &str, &str, &str); 2] = [
+    (
+        -2_003_600,
+        "space",
+        "spaces",
+        "it is a space, the air of the room it is in, which Revit draws in no 3D view: as a body it would hide what runs through it",
+    ),
+    // A reveal (`OST_Reveals`) is a cut, not a body: Revit draws it as the wall less its profile. Reveals aren't read yet.
+    (crate::sweeps::OST_REVEALS, "reveal", "reveals", "reveals aren't read yet: a reveal is cut from its wall, and has no body of its own"),
+];
 
 /// A category the table has no name for: its elements come in as boxes named by its id. Every category with a reader is named.
 fn by_id(category: i64) -> bool {
@@ -698,7 +702,13 @@ fn boxes(
         Scope::Unnamed(k) => Some(k),
         _ => None,
     };
-    let records = || f.of_category(category).filter(move |r| if let Scope::Only(o) = scope { o.contains(&r.id) } else { true });
+    let swept = cx.swept.clone();
+    let swept = &swept;
+    let records = || {
+        f.of_category(category)
+            .filter(move |r| !swept.contains(&r.id))
+            .filter(move |r| if let Scope::Only(o) = scope { o.contains(&r.id) } else { true })
+    };
     let (box_so, turned_so, flat) = if known.is_some() {
         (
             "comes in as a box of its record's box: its category has no name here, and its shape and its connectors are not read",
@@ -877,7 +887,13 @@ fn boxes(
                 host: None,
                 panel: None,
                 void_cuts: Vec::new(),
+                top_level: None,
+                top_offset: 0.0,
                 face_paint: Vec::new(),
+                // A Revit fitting comes in as one placed by hand (its connectors not read): the solver leaves it and its joints
+                // alone, and schedules list it with its carrier's fittings.
+                fitting: kind.fitting_of().map(|_| bimcraft_core::routing::FittingOf::default()),
+                in_box: None,
             })
         })();
         match built {

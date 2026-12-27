@@ -45,12 +45,18 @@ changes. A copy is a new element: a new id and a new GUID. IFC writes the GUID a
 - **The library** (`library.rs`): each type, material, picture, family, parameter, view filter and template, phase, phase
   filter, option set and option is an `Entry` of `Model::library`, its id counting down from `LAST_ID` (999999) in the same id
   space. Code names entries as it always has; a file holds their GUIDs (`Model::to_json`, `names_from_file`). A new name
-  reference goes in `Element::lib_refs_mut` or `Model::lib_refs_mut`; a new kind of entry in `Kind` and `library_names` (and
+  reference goes in *Names* below; a new kind of entry in `Kind` and `library_names` (and
   `copy_definition` for Insert from File); a new rename calls `Library::renamed`. `Model::sync_library` (after every command)
   gives new entries theirs. A family's types and parameters are entries (`family: name`), so a component's type and instance
   values are GUIDs in a file; inside a family, its parts name its parameters as its formulas do.
+- **Names** (`names.rs`): one list of every name the model holds of a library entry, each with who holds it
+  (`Model::names_mut`; `Model::entry_names_mut` for one entry's). Renames, deletes, Purge Unused, the Asset Manager, Insert from
+  File and project files all read it, so a new tool needs no code in any of them. A type says what it names in its own
+  `names_mut`, which takes it apart in full: a new field doesn't compile until it says there whether it is a name. An element's
+  names go in `Element::names_mut`, a setting's in `Model::names_mut`. A name added to something files already hold is
+  `Slot::by_name`, since an older version can't read a GUID there. Then give `tests/library_names.rs` a row.
 - **Parts** hold their own `id` and `guid` (`Layer`, `Form`, `Symbol`; the `HasPart` trait, listed in `Library::parts` by
-  `parts_now`). An edit that gives a list again keeps them by place (`keep_parts`); the sync gives new ones (and a copy, which
+  `parts_now`). An edit that gives a list again keeps them by place (`keep_parts`), a type's layers by what they are (`keep_layers`); the sync gives new ones (and a copy, which
   holds another's, its own; the one that held it before keeps it). A new kind of part implements `HasPart` and goes in
   `parts_now`, `sync_parts` and `forget_parts`.
 
@@ -61,7 +67,13 @@ changes. A copy is a new element: a new id and a new GUID. IFC writes the GUID a
 | Levels, walls, floors, roofs, ceilings, shafts, stairs | [levels, walls and roofs](../../docs/areas/levels-walls-roofs.md) |
 | Building codes, their rules and checks (fast and spatial) | [building codes](../../docs/areas/building-codes.md) |
 | Plans, sections, 3D, visibility and graphics, templates, scale and detail | [views and graphics](../../docs/areas/views-and-graphics.md), [performance](../../docs/performance.md) |
+| Tags in sections and elevations, and what Tag All leaves out there (`tag_sight.rs`) | [the desktop](../../docs/areas/desktop.md) |
 | Schedules and project parameters | [schedules](../../docs/areas/schedules.md), [parameters](../../docs/areas/parameters.md) |
+| Windows joined into one, and the fields that read them (`window_units.rs`) | [schedules](../../docs/areas/schedules.md) |
+| The parameters every project has: Type Mark, Mark and Comments (`type_mark.rs`) | [schedules](../../docs/areas/schedules.md) |
+| Formulas that know lengths, areas and volumes (`schedule/reckon.rs`), a project's own tables looked up by a pick (`key_tables.rs`) | [schedules](../../docs/areas/schedules.md) |
+| Sizes written as window and door tags letter them, 3⁰5⁰ (`size_text.rs`) | [schedules](../../docs/areas/schedules.md) |
+| Tag types: what tags say and how they draw (`tag_types.rs`); tags that lose what they name find another (`tag_hosts.rs`); clear spots for tags, and the check of them (`tag_spots.rs`); views that tag what is drawn in them (`tag_drawn.rs`); tags of a layer or a face, saying its material (`tag_parts.rs`); keynotes: their tags, what holds a number and what follows the list (`classification/keynotes/tags.rs`) | [the desktop](../../docs/areas/desktop.md) |
 | Phases and design options | [phasing](../../docs/areas/phasing.md) |
 | Masses and what they make | [masses](../../docs/areas/massing.md) |
 | Families, forms, materials, textures, paint, favorites | [families](../../docs/areas/families.md) |
@@ -73,8 +85,8 @@ changes. A copy is a new element: a new id and a new GUID. IFC writes the GUID a
 | OpenStreetMap buildings, their shells, fetching buildings | [OSM import](../../docs/areas/osm-import.md), [geofetch](../../docs/areas/geofetch.md), [masses](../../docs/areas/massing.md#building-shell) |
 | Autosave and recovery | [autosave](../../docs/autosave.md) |
 | The `.glb` for the browser (`viewable.rs`, `save` with `viewer: true`) and `web/viewer` | [web viewer](../../docs/areas/web-viewer.md) |
-| The site: toposolids, toposurfaces, paths, stormwater (`site/`) | [the site](../../docs/areas/site.md), [LandXML](../../docs/areas/landxml.md) |
-| Planting: the plant library (`plants.rs`, made by `tools/plants/`), the project's plant databases, search and files (`plants/database.rs`, `exchange.rs`, `commands.rs`), a planting type's plant and its parameters (`plants/params.rs`), the generic plant families and a plant's shown size (`plants/generic.rs`, `growth.rs`), their plan symbols (`plants/symbol.rs`), planting areas (`site/planting.rs`) and the planting schedule's rows (`plants/schedule.rs`) | [planting](../../docs/areas/planting.md) |
+| The site: toposolids, toposurfaces, paths, stormwater (`site/`), heights for flat contours (`site/flat.rs`), what may be built on a property (`site/limits.rs`, on `overlay.rs`: regions cut and joined) | [the site](../../docs/areas/site.md), [LandXML](../../docs/areas/landxml.md) |
+| Planting: the plant library (`plants.rs`, made by `tools/plants/`), the project's plant databases, search and files (`plants/database.rs`, `exchange.rs`, `commands.rs`), a planting type's plant and its parameters (`plants/params.rs`), the generic plant families and a plant's shown size (`plants/generic.rs`, `growth.rs`), their plan symbols (`plants/symbol.rs`), their low-poly shapes in 3D views (`plants/lowpoly.rs`; tests in `low_poly_tests.rs`), planting areas (`site/planting.rs`), hedges (`site/hedge.rs`) and the planting schedule's rows (`plants/schedule.rs`) | [planting](../../docs/areas/planting.md) |
 
 ## Testing
 
@@ -110,15 +122,89 @@ The core caches what it works out from the model and keeps the whole computation
 
 - `derived.rs`: what elements point at, both ways, the walls by plan tile and height, components and runs by height band, the
   kinds a project has few of, components by level and plan tile, and each level's room plan, each schedule's table, each
-  dimension's snap anchors and each level's tags of no view kept for the elements' state (a command's copy makes them
-  again). The lookup is brought up to date by what changed (`Model::lookup`).
+  dimension's snap anchors, each level's outlines round its walls (area lines), each level's tags of no view and what tags of
+  a type say and where they stand kept for the elements' state (a command's copy makes them again); and large tops' planes and
+  triangulations, which an edit changes only where it touches. The lookup is brought up to date by what changed (`Model::lookup`). Walls with reveals cut (`grooved`) are kept by
+  what went into the cut, compared whole, and shared by a model's copies.
+- `derived/roofs.rs`: each roof's heights and its slab's pieces, which a plan asks of every roof it shows at each draw
+  (`Model::roof_heights`, `Model::roof_prisms_kept`), kept until the roof, its level, the roof it joins, that one's level or a
+  type changes. The model's copies share them. A drawing pass that needs every roof reads these, never `roof_prisms`.
+- `derived/roofs.rs`: each roof's heights and its slab's pieces, which a plan asks of every roof it shows at each draw
+  (`Model::roof_heights`, `Model::roof_prisms_kept`), kept until the roof, its level, the roof it joins, that one's level or a
+  type changes. The model's copies share them. A drawing pass that needs every roof reads these, never `roof_prisms`.
 - `walls/index.rs`: the walls and runs by plan tile and height, kept with the model (`Model::wall_index`) and brought up to
   date from the one before by what a command changed (`Index::updated`); in tests held to the index made of every element.
-- `rooms.rs`: rooms' boundaries, each level's found once for the model, its plan kept with `derived`. `shared.rs`: copy-on-write
+- `routing/ports.rs`: the ports of pipes, ducts, trays and conduits (runs' ends and components' connectors) by millimetre
+  cell, kept with the model (`Model::ports`, keyed by the elements, the types, the codes and the families) and brought up to date by what a command changed (`Ports::updated`); in
+  tests held to the ports made of every element. `routing::ports::dirty` is the joints an edit touched: what routing solves
+  after a command, never a scan of the model ([routing](../../docs/areas/routing.md)). `routing/graph.rs`: one carrier's
+  network (nodes, edges through fittings, groups, open ends, warnings), worked out on request; `network.rs` answers with it.
+- `irrigation/`: irrigation pipes, a run category of the routing carrier `Pipe`: `irrigation/follow.rs`, a run following the
+  ground at a depth (`Run::follow`, its ends and 3D line worked out from the ground, the runs a ground edit moves, its
+  checks and fold warnings); `irrigation/drip.rs`, drip lines (`RunType::drip`, the code's `drip_lines`, a run's flow);
+  `irrigation/head.rs`, a sprinkler's throw, arc and flow, its `Sector` and its check; `irrigation/starters.rs`, the sprinkler
+  families, a type for each of the code's `sprinkler_heads`; `irrigation/coverage.rs`, what heads water of a piece of ground;
+  `irrigation/symbol.rs`, heads' and valves' plan symbols at a size on paper, throw and coverage; `irrigation/boxes.rs`, a valve
+  box's valves (`Component::in_box`), the step after each command that keeps their number and places (`keep`), and what doesn't fit (`tight`); `irrigation/zones.rs`, sources, valves, zones and what each pipe carries, worked out and kept (`Model::irrigation`); `irrigation/stands.rs`, heads and
+  sources joined to the pipe they stand over; `irrigation/check.rs`, each zone against its source, velocity and pressure;
+  `irrigation/colours.rs`, a view's irrigation by zone, valve, size or flow; `irrigation/runtime.rs`, how long each zone
+  waters and the zone schedule's rows; `irrigation/commands.rs`, `sprinkler`, `coverage`, `valve`, `irrigation_check`,
+  `irrigation_schedule` and `irrigation_size`
+  ([irrigation](../../docs/areas/irrigation.md)).
+- `routing/offered.rs`: the connectors a placed component offers a run, what a view marks and draws from
+  ([routing](../../docs/areas/routing.md#connectors-of-a-component)).
+- `routing/contract.rs`: the fitting contract (`Family::routing`), which `Family::check` holds a fitting family to by working it
+  out at two sizes and two angles. `routing/starters.rs`: the built-in fittings for the four carriers, which keep it
+  ([routing](../../docs/areas/routing.md#the-fitting-contract)).
+- `routing/solve.rs`: the solver: each joint classified, its fitting selected by the preference and placed (tilted where its
+  frame isn't level), runs split at tees, what doesn't fit warned of; `solve::keep` after every undoable command (engine,
+  after `groups::keep`) over the dirty joints and their runs' far ends, held in tests to `solve_all` (nothing more to do).
+  `routing/fitting.rs`: `Component::fitting` (`FittingOf`: the run each connector joins, `auto`, `kept_type`) and the cut
+  ends a run is drawn, scheduled and exported between (`fitting::cuts`, `drawn`, `cut_length`), found through the lookup's
+  referrers ([routing](../../docs/areas/routing.md#the-solver)). `commands/fittings.rs`: `fittings`, `fitting`, `cap_open_ends`.
+- `routing/tools.rs`: what a front end draws with: a draw tool's preview (its command run on a copy), a fitting's `+`/`−`
+  grips, the open ends Show Disconnects marks, a type's sizes and what a start point inherits. `commands/connect.rs`:
+  `connect`, Revit's Connect Into ([routing](../../docs/areas/routing.md#the-desktop-drawing-with-fittings)).
+- `routing/system.rs`: the system a run is of, its type's, its colour, and a type's insulation
+  ([routing](../../docs/areas/routing.md#systems-and-their-colours)). `routing/shape.rs`: what a run and a tray's fitting look
+  like in 3D by detail level: hollow, solid, a ladder, a line; the insulation's shell. `routing/draw.rs`: drawing in any view:
+  what a click lands on, the height it starts at, the riser a changed offset makes
+  ([routing](../../docs/areas/routing.md#drawing-in-every-view)).
+- Auto-routing ([routing](../../docs/areas/routing.md#auto-routing-route-and-generate-layout)): `routing/astar.rs` A* on a
+  grid of cells round a route's ends, obstacles grown by the run's half size and clearance, walls crossed at a cost, bends
+  counted; `routing/layout.rs` Generate Layout's network, perimeter and intersections solutions. `commands/route.rs`:
+  `route` and `generate_layout` (with `avoid`, a tree grown by the search), and the way `connect` takes.
+- The pipe layer ([routing](../../docs/areas/routing.md#the-pipe-layer-slope-drainage-fittings-and-sizing-on-the-model)):
+  `routing/dwv.rs` the plumbing code's fittings by direction (`fittings_by_orientation`) and least slopes (`pipe_slopes`);
+  `routing/slope.rs` a pipe's fall, the least-slope check and `slope`'s re-grading; `routing/sizing.rs` a system's pipes as a
+  tree from its start, sized by `water_size`, `drain_size`, `vent_size` and `storm_size` given `system`, and `apply`.
+- The duct, tray and conduit layers ([routing](../../docs/areas/routing.md#ducts-trays-and-conduits)): `routing/carriers.rs`
+  the codes' duct fittings (elbow ratios, transition angle), tray bend radii and conduit bend radii, a run's roll, a conduit
+  landing on a tray (`landing`) and a conduit bent in the run (`bends`).
+  `commands/pipe_layer.rs`: `slope` and those commands' system mode.
+- Drawing and exchange ([routing](../../docs/areas/routing.md#in-plan-one-line-or-two-rises-and-drops-crossings)):
+  `routing/display.rs` single or double line by detail level, rise and drop (`leaves`), the project's `routing_settings`
+  (`Model::routing_settings`) and where a lower run breaks (`split`, `band`, `crossing`), drawn by `render::routed_runs`;
+  `routing/exchange.rs` the model's ports and which are joined, written by `ifc::ports` and read back into a fitting's `joins`
+  by `import.rs`; `routing::fitting::described` a fitting's Part, Size, Angle, System and Carrier for schedules (by carrier:
+  `pipefitting`…). `commands/routing_display.rs`: `routing_settings`.
+- `column_schedule.rs`: the graphical column schedule: columns by place, their locations by the grid lines, its choices; `sheet/columns.rs` draws it ([schedules](../../docs/areas/schedules.md#graphical-column-schedules)).
+- `rooms.rs`: rooms' boundaries, each level's found once for the model, its plan kept with `derived`. `rooms/unplaced.rs`: rooms not placed yet, added, placed and taken off their plans ([schedules](../../docs/areas/schedules.md#rooms-not-placed-yet)). `shared.rs`: copy-on-write
   geometry definitions and allocation identities.
 - `ids/revisions.rs`: runtime revision columns. `bounds.rs`: byte-budgeted conservative primitive bounds. `family/bounds.rs`:
   conservative form envelopes without triangulation.
 - `view3d/update.rs`: a scene brought up to date by what an edit changed. `view3d/patch.rs`, `view3d/gpu/patch.rs`: an edit's patch over a scene and its card mesh, drawn and picked over them until the scene is made whole ([3D acceleration](../../docs/3d-acceleration-plan.md#an-edit-drawn-as-a-patch-2026-12-17)). `view3d/fragments.rs`: bounded primitive fragment reuse. `view3d/screen.rs`: what is near a pixel, for snapping in 3D (the Measure tool, a 3D dimension): a hierarchy over the scene's triangles, walked nearest first ([performance](../../docs/performance.md#the-measure-tool-on-a-big-3d-view-and-a-sections-pan-and-zoom-on-the-card-2026-12-06)).
+- `schedule/cells.rs`: `schedule_edit`, a schedule's cells written where their values are kept ([schedules](../../docs/areas/schedules.md#typing-in-the-grid)).
+- `photos.rs`: pictures as parameters' values (`image`), the `picture` command, and the column of photos a schedule gets ([schedules](../../docs/areas/schedules.md#photos-in-cells)).
+- `schedule/exchange.rs`: `schedule_export` and `schedule_import`, schedules to a spreadsheet and back by GUID ([schedules](../../docs/areas/schedules.md#to-a-spreadsheet-and-back)). `xlsx/book.rs`: workbooks of several sheets, with looks, drop-downs and locked cells, written and read.
+- `classification/keynotes.rs`: the office's keynotes read as a classification table, and a keynote legend's rows ([classification](../../docs/areas/classification.md#keynotes)). `classification/keynote_links.rs`: a
+  linked file's keynotes used here, edited, and synced back into it one by one ([linked keynotes](../../docs/areas/classification.md#a-linked-files-keynotes)).
+- `schedule/check.rs`, `schedule/snapshot.rs`: what a schedule's cells are held to (`schedule_check`), and what changed since a snapshot or from another file (`schedule_snapshot`, `schedule_compare`) ([schedules](../../docs/areas/schedules.md#checks-and-what-changed-since-an-issue)).
+- `schedule/rows.rs`: a schedule's rows kept between edits and across undo, shared by the model's copies: an edit makes again the
+  rows it reaches and puts them back in their order. `schedule/depends.rs`: how far each field reads (`Reach`). A new field reads
+  the whole model until it is listed there, which is slow and never wrong. `rows_tests.rs` edits at random and holds every
+  category's kept table to `schedule::table`, as `rows::table` does in every test.
+- `render/family_elevation.rs`: the family editor's elevation renderer and the scene geometry it supplies for picking.
 - `oracle_tests.rs`: random edits checked against the full computation: of walls and what is in them (`edit`), of 2D (`edit_2d`) and
   of the other kinds (`edit_more`: 3D dimensions and cameras, shapes, roofs, schedules, bars, symbols).
   `crosscheck.rs`: a project described for Revit, and Revit's numbers compared with ours ([schedules](../../docs/areas/schedules.md)).

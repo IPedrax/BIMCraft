@@ -21,6 +21,7 @@ pub(super) struct Layers {
     /// What a section's picture shows, as runs of its pixels, when whoever draws the section has the picture to hand in, and
     /// whether it showed more than [`MAX_RUNS`] of them.
     runs: Option<(Vec<Prim>, bool)>,
+    pub(super) picture_owners: Option<Vec<(usize, Option<Id>)>>,
     /// What may keep ink above a region, found when one first asks.
     model: Option<Sources>,
     masks: Vec<Mask>,
@@ -87,6 +88,10 @@ impl Layers {
         self.end
     }
 
+    pub(super) fn section(&self) -> Option<Id> {
+        self.section
+    }
+
     /// Whether the model layer was finished before the regions.
     pub(super) fn on(&self) -> bool {
         self.on
@@ -99,6 +104,14 @@ impl Layers {
     /// The picture this drawing's section is over, drawn through `view` or at a multiple of it (a screen's pixels): its ink.
     pub(super) fn picture(&mut self, image: &Image, view: View) {
         self.runs = Some(runs(image, view));
+    }
+
+    /// Run the scan pixels through the same clipping as these already styled vector paths.
+    pub(super) fn projected(&mut self, image: &Image, view: View, lines: &[Prim]) {
+        let (mut ink, cut) = runs(image, view);
+        ink.extend_from_slice(lines);
+        self.runs = Some((ink, cut));
+        self.picture_owners = Some(Vec::new());
     }
 }
 
@@ -144,6 +157,7 @@ struct Ink {
     owner: Option<Id>,
     part: Part,
     pen: Option<Pen>,
+    cap: crate::lines::LineCap,
 }
 
 /// What may keep ink above a region, in the order a region keeps it: the picture's ink, then the model layer's lines and
@@ -210,14 +224,14 @@ pub(super) fn foreground(d: &mut Drawing, m: &Model, rings: &[Vec<P2>]) {
     let Some(area) = Area::new(rings, &d.regions.masks) else { return };
     let (owner, view) = (d.owner, d.view);
     let Some(sources) = d.regions.model.as_mut() else { return };
-    let mut restored: Vec<Ink> = Vec::new();
+    let mut restored = Vec::new();
     for k in sources.grid.near((area.lo, area.hi), sources.of.len()) {
         let Some((source, stroke, made)) = sources.of.get_mut(k) else { continue };
-        let ink = match (made, source) {
+        let ink = match (made, &*source) {
             (Some(ink), _) => ink,
             (made, Source::Prim(i)) => made.insert(visible_one(
                 d.prims.as_slice(),
-                (&d.owners, &d.parts, &d.pens),
+                (&d.owners, &d.parts, &d.pens, &d.caps),
                 view,
                 m,
                 (&sources.covers, &sources.cover_grid),
@@ -226,9 +240,16 @@ pub(super) fn foreground(d: &mut Drawing, m: &Model, rings: &[Vec<P2>]) {
             (_, Source::Picture) => continue,
         };
         for ink in ink.iter() {
+            let picture = d.regions.picture_owners.is_some() && matches!(source, Source::Picture);
             // A section's picture is no element's: its ink is the region's now, as its pattern is.
             let (owner, part) = if ink.owner.is_some() { (ink.owner, ink.part) } else { (owner, Part::Pattern) };
-            restored.extend(area.clip(&ink.prim, view, *stroke).into_iter().map(|prim| Ink { prim, owner, part, pen: ink.pen }));
+            for prim in area.clip(&ink.prim, view, *stroke) {
+                // Don't dress resolved picture ink in the region's graphics (including halftone).
+                if let Some(owners) = d.regions.picture_owners.as_mut().filter(|_| picture) {
+                    owners.push((d.prims.len() + restored.len(), owner));
+                }
+                restored.push(Ink { prim, owner: if picture { None } else { owner }, part, pen: ink.pen, cap: ink.cap });
+            }
         }
     }
     // Its twin, which tests hold it to: every ink of the model layer worked out and clipped, the same lines and fills in the
@@ -241,7 +262,14 @@ pub(super) fn foreground(d: &mut Drawing, m: &Model, rings: &[Vec<P2>]) {
                 let fresh;
                 let ink: &[Ink] = match source {
                     Source::Prim(i) => {
-                        fresh = visible_one(&d.prims, (&d.owners, &d.parts, &d.pens), view, m, (&sources.covers, &sources.cover_grid), *i);
+                        fresh = visible_one(
+                            &d.prims,
+                            (&d.owners, &d.parts, &d.pens, &d.caps),
+                            view,
+                            m,
+                            (&sources.covers, &sources.cover_grid),
+                            *i,
+                        );
                         &fresh
                     }
                     Source::Picture => made.as_deref().unwrap_or_default(),
@@ -254,7 +282,7 @@ pub(super) fn foreground(d: &mut Drawing, m: &Model, rings: &[Vec<P2>]) {
         assert!(every == kept, "a region keeps other ink through the grid than among all of it");
     }
     for ink in restored {
-        keep(d, ink.prim, ink.owner, ink.part, ink.pen);
+        keep(d, ink.prim, ink.owner, ink.part, ink.pen, ink.cap);
     }
 }
 
@@ -360,7 +388,7 @@ fn sources(d: &Drawing, m: &Model, picture: Option<(Vec<Prim>, bool)>) -> (Sourc
         (None, Some(section)) => {
             #[cfg(test)]
             PICTURES.with(|n| n.set(n.get() + 1));
-            section_image(m, &Scene::new(m), section, d.view, &[]).map(|image| runs(&image, d.view)).unwrap_or_default()
+            section_image(m, &Scene::of_sections(m), section, d.view, &[]).map(|image| runs(&image, d.view)).unwrap_or_default()
         }
         (None, None) => (Vec::new(), false),
     };
@@ -375,7 +403,11 @@ fn sources(d: &Drawing, m: &Model, picture: Option<(Vec<Prim>, bool)>) -> (Sourc
         for prim in parts {
             let stroke = if let Prim::Line { width, .. } = &prim { *width } else { 0.0 };
             boxes.push(reach(&prim, d.view, stroke));
-            of.push((Source::Picture, stroke, Some(vec![Ink { prim, owner: None, part: Part::Projection, pen: None }])));
+            of.push((
+                Source::Picture,
+                stroke,
+                Some(vec![Ink { prim, owner: None, part: Part::Projection, pen: None, cap: crate::lines::LineCap::Round }]),
+            ));
         }
     }
     for (i, (((prim, owner), part), pen)) in d.prims.iter().zip(&d.owners).zip(&d.parts).zip(&d.pens).take(end).enumerate() {
@@ -386,7 +418,7 @@ fn sources(d: &Drawing, m: &Model, picture: Option<(Vec<Prim>, bool)>) -> (Sourc
         // the box it reaches, which an area's clip asks first.
         let pen = pen.map(|p| {
             let st = style_of(m, *owner, None);
-            if p == BY_CATEGORY { if *part == Part::Cut { st.cut } else { st.projection } } else { p }
+            if crate::styles::by_category(p) { if *part == Part::Cut { st.cut } else { st.projection } } else { p }
         });
         let stroke = match (prim, pen) {
             (Prim::Line { width, .. }, None) => *width,
@@ -424,10 +456,12 @@ fn near_covers<'a>(covers: &'a [Cover], grid: &Grid, extent: Option<Extent>) -> 
     extent.map_or_else(Vec::new, |e| grid.near(e, covers.len()).into_iter().filter_map(|k| covers.get(k)).collect())
 }
 
+type PrimMeta<'a> = (&'a [Option<Id>], &'a [Part], &'a [Option<Pen>], &'a [crate::lines::LineCap]);
+
 /// The visible ink of the model layer's primitive `i`: the parts of it no fill of another element drawn after it covers.
 fn visible_one(
     prims: &[Prim],
-    (owners, parts, pens): (&[Option<Id>], &[Part], &[Option<Pen>]),
+    (owners, parts, pens, caps): PrimMeta<'_>,
     view: View,
     m: &Model,
     (covers, grid): (&[Cover], &Grid),
@@ -436,6 +470,7 @@ fn visible_one(
     let (Some(prim), Some(owner), Some(part), Some(pen)) = (prims.get(i), owners.get(i), parts.get(i), pens.get(i)) else {
         return Vec::new();
     };
+    let cap = caps.get(i).copied().unwrap_or_default();
     if !keeps_ink(m, prim, *owner, *part) {
         return Vec::new();
     }
@@ -447,7 +482,7 @@ fn visible_one(
             break;
         }
     }
-    out.into_iter().map(|prim| Ink { prim, owner: *owner, part: *part, pen: *pen }).collect()
+    out.into_iter().map(|prim| Ink { prim, owner: *owner, part: *part, pen: *pen, cap }).collect()
 }
 
 /// A box: its lowest corner and its highest.

@@ -40,14 +40,35 @@ pub(crate) struct Key {
     own: Option<Revision>,
     levels: [Option<Revision>; 2],
     shape: Shape,
-    /// A component's own adaptive frames, hashed: its box follows its points, as the other component caches key on them.
+    /// A component's own adaptive frames, hashed: its box follows its points, as the other component caches key on them. Of a
+    /// run that follows the ground, its line.
     adaptive: Option<u64>,
+    /// How thick the insulation round it is: a run's type's, a fitting's runs'.
+    insulation: u64,
+}
+
+/// How thick the insulation round element `e` is, mm: 0, none.
+fn insulation(m: &Model, e: &crate::model::Element) -> f64 {
+    let own = match e {
+        crate::model::Element::Component(c) => m.fitting_insulation(c).map(|(_, i)| i.thickness),
+        _ => m.run_insulation(e).map(|i| i.thickness),
+    };
+    own.unwrap_or(0.0)
+}
+
+/// `x` as the key holds it.
+fn hashed(x: &impl serde::Serialize) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    serde_json::to_string(x).unwrap_or_default().hash(&mut h);
+    h.finish()
 }
 
 impl Key {
     pub(crate) fn of(m: &Model, id: Id) -> Self {
-        let mut key = Self { own: m.elements.revision(id), levels: [None; 2], shape: Shape::Other, adaptive: None };
+        let mut key = Self { own: m.elements.revision(id), levels: [None; 2], shape: Shape::Other, adaptive: None, insulation: 0 };
         let Some(e) = m.elements.get(id) else { return key };
+        key.insulation = insulation(m, e).to_bits();
         if let Some(c) = e.column() {
             key.levels = [m.elements.revision(c.level), c.top_level.and_then(|id| m.elements.revision(id))];
             key.shape = m.column_type(e).map_or(Shape::Missing, |t| Shape::Column {
@@ -57,19 +78,19 @@ impl Key {
             });
         } else if let Some(r) = e.run() {
             key.levels[0] = m.elements.revision(r.level);
+            // Following the ground, its box is its line's, which its ground moves.
+            key.adaptive = r.follow.as_ref().map(|_| hashed(&crate::irrigation::follow::path(m, id, e)));
             key.shape = m.run_type(e).map_or(Shape::Missing, |t| Shape::Run {
-                dimensions: [t.width.to_bits(), t.depth.to_bits()],
-                round: t.round,
+                dimensions: {
+                    let sec = m.run_section(r, t);
+                    [sec.width.to_bits(), sec.depth.to_bits()]
+                },
+                round: m.run_section(r, t).round,
                 profile: t.profile.as_ref().map(|p| p.geometry_key()),
             });
         } else if let crate::model::Element::Component(c) = e {
             key.levels[0] = m.elements.revision(c.level);
-            key.adaptive = c.adaptive.as_ref().map(|a| {
-                use std::hash::{Hash, Hasher};
-                let mut h = std::collections::hash_map::DefaultHasher::new();
-                serde_json::to_string(a).unwrap_or_default().hash(&mut h);
-                h.finish()
-            });
+            key.adaptive = c.adaptive.as_ref().map(hashed);
         }
         key
     }
@@ -201,10 +222,21 @@ pub(crate) fn primitive(m: &Model, id: Id) -> Bounds {
         let top = lo + (hi - lo);
         return padded(m.column_outline(e).into_iter().flat_map(|p| [[p.0, p.1, lo], [p.0, p.1, top]]));
     }
-    if e.run().is_some() {
+    if let Some(r) = e.run() {
+        if let Some(b) = crate::site::curb::Swept::of(m, e) {
+            return padded(b.mesh().0.into_iter().flatten());
+        }
         let Some(g) = m.run_geom(e) else { return Bounds::Unknown };
+        let g = g.extended(r.start_extension.max(0.0), r.end_extension.max(0.0));
         if g.width <= 0.0 || g.depth <= 0.0 {
             return Bounds::Unknown;
+        }
+        // Its insulation's shell is round it.
+        let shell = 2.0 * insulation(m, e);
+        let g = crate::runs::Geom { width: g.width + shell, depth: g.depth + shell, ..g };
+        if let Some(path) = crate::irrigation::follow::path(m, id, e) {
+            // Mitred at a fold, it reaches past its radius there: by no more than its radius again.
+            return padded(path.into_iter().flat_map(|p| [p.map(|x| x - g.width), p.map(|x| x + g.width)]));
         }
         // Steel sections have upright ends, enclosed by prism(); plain round runs use tube().
         if g.round && m.run_type(e).is_some_and(|t| t.profile.is_none()) {
@@ -233,17 +265,22 @@ pub(crate) fn primitive(m: &Model, id: Id) -> Bounds {
             }),
             None => family.conservative_bounds(&values),
         };
-        let Some(bounds) = local else { return Bounds::Unknown };
-        return place_component(m, c, bounds);
+        let Some([lo, hi]) = local else { return Bounds::Unknown };
+        // A corner of an insulated fitting's shell stands off its body by no more than twice the thickness.
+        let shell = 2.0 * insulation(m, e);
+        return place_component(m, c, [lo.map(|x| x - shell), hi.map(|x| x + shell)]);
     }
     Bounds::Unknown
 }
 
 pub(crate) fn place_component(m: &Model, c: &crate::model::Component, bounds: [P3; 2]) -> Bounds {
-    let placed = m.component_placement(c);
+    place_box(&m.component_placement(c), bounds, c.mirrored)
+}
+
+pub(crate) fn place_box(placed: &crate::hosting::Placement, bounds: [P3; 2], mirrored: bool) -> Bounds {
     padded((0..8).map(|k| {
         let [x, y, z] = [bounds[k & 1][0], bounds[(k >> 1) & 1][1], bounds[(k >> 2) & 1][2]];
-        placed.place([x, if c.mirrored { -y } else { y }, z])
+        placed.place([x, if mirrored { -y } else { y }, z])
     }))
 }
 
@@ -315,7 +352,19 @@ mod tests {
             }
             m.types.runs.entry("pipe".into()).or_default().insert(
                 "Probe".into(),
-                RunType { width: 400.0, depth: 180.0, round, material: String::new(), profile: None, clear_section: None, lift: 0.0 },
+                RunType {
+                    routing: None,
+                    width: 400.0,
+                    depth: 180.0,
+                    round,
+                    material: String::new(),
+                    profile: None,
+                    clear_section: None,
+                    system: String::new(),
+                    insulation: None,
+                    lift: 0.0,
+                    drip: None,
+                },
             );
             for end in [P2(1000.0, 0.0), P2(-1000.0, 370.0), P2(0.0, 0.0), P2(0.5, 0.0), P2(1.01, 0.0)] {
                 for end_offset in [Some(10000.0), Some(-400.0), None] {
@@ -323,6 +372,12 @@ mod tests {
                         m.elements.insert(
                             id,
                             Element::Pipe(Run {
+                                curb: None,
+                                size: None,
+                                roll: 0.0,
+                                slope_arrow: true,
+                                follow: None,
+                                drip: None,
                                 imported: None,
                                 type_name: "Probe".into(),
                                 level,
@@ -330,6 +385,8 @@ mod tests {
                                 end,
                                 offset: 100.0,
                                 end_offset,
+                                start_extension: 0.0,
+                                end_extension: 0.0,
                                 justify,
                                 join: true,
                                 system: String::new(),

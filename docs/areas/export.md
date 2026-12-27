@@ -79,11 +79,13 @@ Viewpoint positions use the IFC internal origin. On opening a viewpoint, BIMCraf
 and host component visibility. It lists unknown or ambiguous component references. Camera roll, linked visibility overrides,
 clipping planes, colours and issue editing are outside the current viewer.
 
-The tests are in `export_tests.rs` (through the commands) and in each format's file, through what it writes. A DXF is read
+The tests are in `export_tests.rs` (through the commands) and in each format's file, through what it writes. In a DXF the paper behind a tag, a dimension's text, a view's head or a masking region, and inside a note's hollow arrowhead, is a WIPEOUT (`line.rs`'s `MASKS`), so it
+hides what is under it in a CAD program too, an imported drawing's lines among it; the file asks for no frame round one. A DXF is read
 back with `dxf.rs`, a JPEG XL is decoded pixel for pixel, and a zip is opened. Outside the tests, the DXF was checked with
 ezdxf's audit, IFC4.3 and IFC2x3 with IfcOpenShell (CI validates `coverage-4x3.ifc`, `house-2x3.ifc` and
 `coverage-2x3.ifc`), and ODS by opening it in LibreOffice.
 
+- **OpenDocument spreadsheets** (`ods.rs`): a schedule as one.
 - **IFC2x3** (`ifc/v2x3.rs`) is the IFC4 writer's file turned as it is written: `Step::add` passes each entity through
   `v2x3::downgrade`, so an element kind added to the writer goes out in IFC2x3 with no code of its own. `v2x3/table.rs`
   (made by `ci/ifc2x3_table.py` from the two schemas IfcOpenShell carries; run it again when the writer names a new
@@ -121,6 +123,16 @@ ezdxf's audit, IFC4.3 and IFC2x3 with IfcOpenShell (CI validates `coverage-4x3.i
   (PDF/A-4 and ordinary PDF 2.0 have XMP only). Left out or `null`, they stay `BIMCraft` and `BIMCraft <version>`;
   an empty or whitespace-only string omits the entry; any other string is used as given. These options also belong to
   a publishing entry's `options.pdf` and are saved only when set.
+
+  **Vector projected edges** (`pdf.vector_projected_edges` in `export`) traces the visible edges of sections and elevations
+  placed on sheets as vector lines, details of them too (`render::section_trace`). The lines families draw over their solids
+  (model lines and the symbols of `family/elevation.rs`) are lines as well, the surface patterns stay the drawing's own, and a
+  view longer than the largest picture is traced in the parts its picture is drawn in. The viewport's title, the sheet type's
+  title block and 3D views are as in any PDF. It starts unchecked, is disabled for raster PDF, and isn't saved in a publishing set.
+  With it on, the PDF can differ from the screen and PNG. A sampled gap to another element reads as an outline; a coplanar
+  joint with no surface change is missing, and reveals under about 0.2 mm on paper can disappear. Pens come from the
+  category of the surface in front; subcategories need passing through to the tracer once forms can name them (#472). A
+  viewport too busy to trace stops its sheet's export with an error that names it.
 
   For example, from the CLI:
 
@@ -174,8 +186,10 @@ ezdxf's audit, IFC4.3 and IFC2x3 with IfcOpenShell (CI validates `coverage-4x3.i
   entry. Pages are all, a range, or Custom, a list typed. The preview draws every page, numbers each in light grey when
   there are several, greys those outside the range and draws the drawing on each with `canvas::paint`, in the colours
   and lines the setup asks for (`formats::styled`). The preview's drawing is made on a thread of its own and kept while
-  the source and the project stay the same. Under the form, the dialog says how many pages it makes, their size and the
-  scale.
+  the source, the project and the effective Vector projected edges setting stay the same. Its pictures (`render::Prim::Image`, including a sheet's 3D viewport and
+  section/elevation pictures) are drawn from the same `Drawing` as the export through `canvas::load_pictures`, uploaded
+  once per display setup and kept until the source, model, region, colours or hairlines change or the dialog closes.
+  Under the form, the dialog says how many pages it makes, their size and the scale.
 - **Export…** asks for the file in the system's dialog, then writes it with `worker.rs`. The job runs on a thread of its
   own, on a snapshot of the project, so editing goes on. The status bar shows a progress bar with Cancel Export.
   `poll_export` puts what was written, what wasn't and why, and whether it was cancelled in the status box. The folder the

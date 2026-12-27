@@ -26,6 +26,7 @@ pub fn unknown<'de, T: de::Deserialize<'de>>(v: &Value) -> Vec<String> {
 /// this BIMCraft doesn't know, which the strict reading refuses.
 pub fn element(category: &str, v: &Value) -> Vec<String> {
     use crate::model::*;
+    use crate::soffit::Soffit;
     macro_rules! kinds {
         ($($name:literal => $t:ty),* $(,)?) => {
             match category {
@@ -36,17 +37,18 @@ pub fn element(category: &str, v: &Value) -> Vec<String> {
     }
     kinds! {
         "level" => Level, "grid" => Grid, "refplane" => ReferencePlane, "wall" => Wall, "floor" => Floor, "ceiling" => Ceiling, "shaft" => Shaft,
-        "mass" => Mass, "toposolid" => Toposolid, "toposurface" => crate::site::toposurface::Toposurface, "door" => Opening, "window" => Opening, "room" => Room, "roomseparator" => RoomSeparator, "plantingarea" => crate::model::PlantingArea, "propertyline" => PropertyLine, "dimension" => Dimension, "dimension3d" => Dimension3D, "tag" => Tag,
+        "mass" => Mass, "toposolid" => Toposolid, "soffit" => Soffit, "downspout" => crate::downspout::Downspout, "toposurface" => crate::site::toposurface::Toposurface, "door" => Opening, "window" => Opening, "room" => Room, "unplacedroom" => crate::rooms::unplaced::UnplacedRoom, "roomseparator" => RoomSeparator, "area" => crate::areas::Area, "arealine" => crate::areas::AreaLine, "plantingarea" => crate::model::PlantingArea, "hedge" => crate::model::Hedge, "propertyline" => PropertyLine, "dimension" => Dimension, "dimension3d" => Dimension3D, "tag" => Tag,
         "section" => Section, "elevation" => Section, "sheet" => Sheet, "viewport" => Viewport, "column" => Column,
         "structuralcolumn" => Column, "footing" => Column, "beam" => Run, "stripfooting" => Run, "pipe" => Run, "duct" => Run,
         "conduit" => Run, "cabletray" => Run, "wire" => Run, "downconductor" => Run, "groundconductor" => Run,
-        "cable" => Run, "curb" => Run, "rebar" => Rebar, "component" => Component, "nested" => crate::nested_elements::NestedElement, "stair" => Stair, "ramp" => Ramp, "railing" => Railing, "roof" => Roof,
-        "text" => Note, "table" => crate::table::Table, "line" => DetailLine, "region" => FilledRegion, "detailgroup" => DetailGroup, "modelgroup" => ModelGroup, "repeatingdetail" => RepeatingDetail, "spot" => Spot, "schedule" => Schedule, "view3d" => View3D,
+        "cable" => Run, "curb" => Run, "irrigationpipe" => Run, "rebar" => Rebar, "component" => Component, "nested" => crate::nested_elements::NestedElement, "stair" => Stair, "ramp" => Ramp, "railing" => Railing, "roof" => Roof,
+        "text" => Note, "table" => crate::table::Table, "graphiclegend" => crate::table::GraphicLegend, "line" => DetailLine, "region" => FilledRegion, "detailgroup" => DetailGroup, "modelgroup" => ModelGroup, "array" => crate::array::Array, "repeatingdetail" => RepeatingDetail, "spot" => Spot, "schedule" => Schedule, "view3d" => View3D,
         "annotation" => Annotation,
-        "planview" => PlanView, "detail" => DetailView, "link" => Link, "pointcloud" => PointCloud, "cadimport" => CadImport, "image" => PlacedImage, "northarrow" => NorthArrow, "scopebox" => crate::scope_box::ScopeBox,
+        "planview" => PlanView, "detail" => DetailView, "drafting" => DraftingView, "link" => Link, "pointcloud" => PointCloud, "cadimport" => CadImport, "image" => PlacedImage, "northarrow" => NorthArrow, "scopebox" => crate::scope_box::ScopeBox,
         "circuit" => crate::electrical::Circuit,
         "panelschedule" => crate::panel_schedule::PanelSchedule,
         "rebardetail" => crate::rebar_detail::RebarDetail,
+        "columnschedule" => crate::column_schedule::ColumnSchedule,
         "project" => crate::project_info::ProjectInfo,
         "structuralframing" => FramingMember,
         "framingsystem" => FramingSystem,

@@ -34,6 +34,7 @@ pub(crate) fn title(tool: &Tool) -> Option<&'static str> {
         Tool::Run("groundconductor", _) => Some(msg!("Place Earthing Conductor")),
         Tool::Run("cable", _) => Some(msg!("Place Cabling")),
         Tool::Run("curb", _) => Some(msg!("Place Curb")),
+        Tool::Run("irrigationpipe", _) => Some(msg!("Place Irrigation Pipe")),
         Tool::Run(_, _) => Some(msg!("Place Wall Footing")),
         Tool::Member(_) => Some(msg!("Place Framing Member")),
         Tool::Stand("structuralcolumn") => Some(msg!("Place Structural Column")),
@@ -163,10 +164,10 @@ impl BimApp {
                 "Framing System: draw a new system's contour in sketch mode (Finish then opens its dialog), or change the selected one"
             );
             if big_button(ui, Icon::Frame, "Framing System", self.framing_system_open(), tip).clicked() {
-                let editing = matches!(
-                    self.selection.as_slice().first().and_then(|id| self.session.model.elements.get(*id)),
-                    Some(Element::FramingSystem(_))
-                );
+                // A system that is selected is changed; without one, a new one is drawn.
+                let elements = &self.session.model.elements;
+                let picked = self.selection.first().and_then(|id| elements.get(*id));
+                let editing = matches!(picked, Some(Element::FramingSystem(_)));
                 if editing {
                     self.open_framing_system();
                 } else {
@@ -217,12 +218,25 @@ impl BimApp {
         (walls.into_iter().chain(floors).chain(roofs).collect(), n)
     }
 
+    /// Whether one of `hosts` is of a type with no structure layer to frame, said in the window's words: what to tick, not the
+    /// command to run.
+    pub(crate) fn refuse_unframed(&mut self, hosts: &[Id]) -> bool {
+        let model = std::sync::Arc::clone(&self.session.model);
+        let Some(name) = hosts.iter().find_map(|id| bimcraft_core::framing::unframeable_type(&model, *id)) else { return false };
+        let text = tf("`{}` has no layer to frame. Click Edit Type and tick Framed on its structure layer.", &[name]);
+        self.status = Status { text, error: true, folders: Vec::new() };
+        true
+    }
+
     /// Structure > Frame: the selected walls, floors and roofs framed by `ty`, else by the project's default framing type (made
     /// when it has none), as one step.
     pub(crate) fn frame_selection(&mut self, ty: Option<&str>) {
         let (hosts, [walls, floors, roofs]) = self.selected_hosts();
         if hosts.is_empty() {
             self.status = Status { text: t("Select the walls, floors or roofs to frame first.").into(), error: true, folders: Vec::new() };
+            return;
+        }
+        if self.refuse_unframed(&hosts) {
             return;
         }
         let mut p = json!({"ids": hosts});
@@ -292,6 +306,10 @@ impl BimApp {
             ui.add(TextEdit::singleline(&mut self.footing_top).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
         }
         ui.checkbox(&mut self.chain, t("Chain"));
+        if category == bimcraft_core::irrigation::PIPE {
+            self.irrigation_options(ui);
+        }
+        self.routed_options(ui, category);
     }
 
     /// The Options Bar of a standing tool: a structural column's height; a footing's thickness and where its top is.
@@ -328,7 +346,9 @@ impl BimApp {
         } else {
             p["offset"] = json!(height(&self.footing_top)?);
         }
-        Ok(self.typed(category, p))
+        let mut p = self.typed(category, p);
+        self.routed_params(m, category, level, a, &mut p)?;
+        Ok(p)
     }
 
     /// The parameters a standing thing made at `at` on `level` has, from the Options Bar; `lift` mm over the level, where it
@@ -405,18 +425,29 @@ impl BimApp {
     /// A click of the Column tool at `at`: an architectural column on `level`, its base `base` mm over it (on a face in the 3D
     /// view), as high as the Options Bar says.
     pub(crate) fn place_column(&mut self, level: Id, at: P2, base: f64) {
-        match top_params(&self.session.model, level, self.column_top, &self.column_height) {
-            Ok(mut p) => {
-                p["at"] = json!([at.0, at.1]);
-                p["level"] = json!(level);
-                if base != 0.0 {
-                    p["base_offset"] = json!(base);
-                }
-                let p = self.typed("column", p);
+        match self.column_params(&self.session.model, level, at, base) {
+            Ok(p) => {
                 self.run("column", p);
             }
             Err(e) => self.status = Status { text: tf("column: {}", &[&e]), error: true, folders: Vec::new() },
         }
+    }
+
+    /// The `column` command's parameters for a click of the Column tool at `at`: of the type picked, one of the project's own
+    /// or a column family's.
+    fn column_params(&self, m: &Model, level: Id, at: P2, base: f64) -> Result<Value, String> {
+        let mut p = top_params(m, level, self.column_top, &self.column_height)?;
+        p["at"] = json!([at.0, at.1]);
+        p["level"] = json!(level);
+        if base != 0.0 {
+            p["base_offset"] = json!(base);
+        }
+        Ok(self.typed("column", p))
+    }
+
+    /// The column a click of the Column tool at `at` would put down.
+    pub(crate) fn column_sketch(&self, m: &Model, level: Id, at: P2) -> Option<Element> {
+        self.column_params(m, level, at, 0.0).ok().and_then(|p| stood_of(m, &p, "column").ok())
     }
 
     /// What a click would make with the run's tool, its start picked, the end at `b`; none while the Options Bar says what

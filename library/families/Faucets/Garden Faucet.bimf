@@ -1,0 +1,187 @@
+{
+ "category": "plumbing",
+ "connectors": [
+  {
+   "at": [
+    0.0,
+    0.0,
+    "Mounting Height"
+   ],
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "domain": "cold",
+   "flow": "in",
+   "guid": "3aa6fc01-95b4-4f09-9bd6-055c6a3b4833",
+   "id": 998652,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Cold water",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 20.0,
+   "voltage": 0.0
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\nfn boss(x, z, r, y0, y1) { cyl(0, 0, r, 0, y1 - y0).rotate_x(90).move(x, -y0, z) }\n\n// ---- the family ----\nlet o = [];\nlet z = p.Mounting_Height;\nlet r = p.Reach;\no.push(boss(0, z, 28, 0, 8).material(p.Metal_Material));\no.push(rod([[0, 0, z], [0, -r * 0.65, z], [0, -r, z - r * 0.3], [0, -r, z - r * 0.62]], 12).material(p.Metal_Material));\no.push(cyl(0, -r, 16, z - r * 0.62 - 22, z - r * 0.62).material(p.Metal_Material));\no.push(cyl(0, -r * 0.5, 13, z, z + 44).material(p.Metal_Material));\no.push(extrude(ngon(34, 24).hole(ngon(25, 24)), 9).move(0, -r * 0.5, z + 44).material(p.Wheel_Material));\nfor a in [0, 90] { o.push(bx(-26, -4, z + 45, 26, 4, z + 52).rotate_z(a).move(0, -r * 0.5, 0).material(p.Wheel_Material)); }\no\n",
+   "from": 0.0,
+   "guid": "b33c912b-528a-4441-bc5c-967912399415",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998651,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Cold water\no.push(mt(port([0, 0, p.Mounting_Height], [0, 1, 0], 8, ngon(20 / 2.0, 24), ngon(20 / 2.0 + 5, 24)), \"Brushed Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "3f597046-cca0-4471-8a94-e14be7d77ba6",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998650,
+   "to": 0.0
+  }
+ ],
+ "name": "Garden Faucet",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Mounting Height",
+   "value": 700
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Reach",
+   "value": 110
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Metal Material",
+   "value": "Brass"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Wheel Material",
+   "value": "Signal Red"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "Black": {
+   "Metal Material": "Black Steel",
+   "Wheel Material": "Black Steel"
+  },
+  "Brass": {}
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Brass": {
+   "color": [
+    190,
+    154,
+    86
+   ]
+  },
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Signal Red": {
+   "color": [
+    186,
+    44,
+    40
+   ]
+  }
+ }
+}

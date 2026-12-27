@@ -433,6 +433,9 @@ impl BimApp {
                 Some(id),
                 m.section(id).is_some(),
             ),
+            crate::Sheet::Drafting(id) => {
+                ("drafting", Some(id), matches!(m.elements.get(id), Some(bimcraft_core::model::Element::DraftingView(_))))
+            }
             crate::Sheet::Paper(id) => ("sheet", Some(id), m.sheet(id).is_some()),
             crate::Sheet::Schedule(category) => ("schedule", bimcraft_core::schedule::standard(m, category).0, true),
             crate::Sheet::Table(id) => {
@@ -506,6 +509,9 @@ impl BimApp {
             }
             let result = if matches!(request, Request::Context) {
                 self.desktop_context()
+            } else if self.central.is_some() {
+                self.made_in();
+                crate::central::inspect(&mut self.session, &request)
             } else if matches!(&request, Request::Lifecycle { action: Lifecycle::Open, file: Some(file), .. } if crate::revit::is_revit(file))
             {
                 self.open_lifecycle_revit(&request)

@@ -22,7 +22,7 @@ use crate::graphics::controlled_note;
 use crate::icons::Icon;
 use crate::lang::{t, tf};
 use crate::style::pal;
-use crate::{BimApp, Sheet, Status, small_button};
+use crate::{BimApp, Sheet, Status, icon_button, small_button};
 
 /// What Revit draws round a view that is hiding or isolating for now.
 pub(crate) const FRAME: Color32 = Color32::from_rgb(0, 190, 220);
@@ -96,7 +96,7 @@ fn shadowed(base: &Arc<Model>, sheet: Sheet, three_d: Option<Id>, temp: &Temp) -
             let source = base.elements.id(base.plan_source(l)).unwrap_or(l);
             (json!(source), Some(source))
         }
-        Sheet::Section(s) => (json!(s), Some(s)),
+        Sheet::Section(s) | Sheet::Drafting(s) => (json!(s), Some(s)),
         Sheet::View3D => (three_d.map_or_else(|| json!("{3D}"), |id| json!(id)), three_d.or_else(|| base.default_3d())),
         Sheet::Paper(_) | Sheet::Schedule(_) | Sheet::Table(_) | Sheet::Family(..) => return Ok(Arc::clone(base)),
     };
@@ -384,6 +384,21 @@ impl BimApp {
                     // Onto a second row where the view is narrower than the bar, never under the palettes beside it.
                     ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
+                    if crate::style::archicad() {
+                        if self.sheet == Sheet::View3D && icon_button(ui, Icon::View3D, "Home View").clicked() {
+                            self.home3d();
+                        }
+                        if icon_button(ui, Icon::ZoomIn, "Zoom In").clicked() {
+                            self.zoom_view(1.25);
+                        }
+                        if icon_button(ui, Icon::ZoomOut, "Zoom Out").clicked() {
+                            self.zoom_view(0.8);
+                        }
+                        if icon_button(ui, Icon::Fit, "Zoom to Fit").clicked() {
+                            self.fit();
+                        }
+                        ui.separator();
+                    }
                     match (self.graphic_view(), self.sheet == Sheet::View3D) {
                         (Some(view), false) => self.scale_and_detail(ui, &view),
                         (_, true) => {

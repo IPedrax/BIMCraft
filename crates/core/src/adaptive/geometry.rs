@@ -90,6 +90,7 @@ impl Mesh {
             paint: Vec::new(),
             form: crate::ids::Guid::default(),
             path: Vec::new(),
+            sub: None,
         }
     }
     pub fn face_frame(&self, index: usize, barycentric: P3) -> Result<Frame, String> {

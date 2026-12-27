@@ -16,9 +16,9 @@ face set, a mapped item, a box, a boolean result's first operand (and its second
 rest that BIMCraft builds:
 
 - **Turned** (`IfcRevolvedAreaSolid`, tapered as its first profile): the profile turned about its axis in 32 steps a turn,
-  its holes cut in convex pieces as an extrusion's. A positive angle turns it as IfcOpenShell does, against the right hand
-  about the axis (about y, from x toward z): the IFC page couldn't be read from here, and IfcOpenShell is what exporters
-  are checked against (it agreed on volume and bounds, `import::shapes` and `ifc_geometry_tests.rs`).
+  its holes cut in convex pieces as an extrusion's. A positive angle turns it as the right hand turns
+  about the axis (about y, from z toward x), as IFC4.3 says: clockwise, looking along the axis. IfcOpenShell does the same
+  where the file gives its plane angle unit; without one it reads the angle otherwise, so check with a file that has it.
 - **Swept along a curve** (`IfcFixedReferenceSweptAreaSolid`, `IfcSurfaceCurveSweptAreaSolid` on a plane): the profile square
   to the curve, its x toward the fixed direction or the plane's normal, as ISO 10303-42 lays a swept area. Along a polyline
   each segment's ring is mitred at the bends, and a bend that turns back on itself ends one piece; along a curve drawn as
@@ -143,6 +143,12 @@ coordinate system. Other native wall constraints (such as height and top offsets
 this set does not preserve all native parameters.
 The native project schema and file format are unchanged.
 
+## Ports and fittings
+
+A fitting read (a component of a pipe, duct, cable tray or conduit fitting category) takes `fitting` with `auto` false, so the
+solver leaves it alone, and its `joins` from the ports its product nests and the `IfcRelConnectsPorts` that join them; its
+family takes a connector at each port where it has none: [routing](routing.md#exchange-ports).
+
 ## Georeference
 
 Where a project lies on a map is `Model::georeference` (`model::Georeference`): a projected coordinate reference system by its
@@ -186,7 +192,8 @@ goes back out where it came from (#223).
   that names the element's own `Pset_*Common` goes in the one the export writes for it (with `LoadBearing` and `Status`), so an
   element never has two sets of a name. A category's values of a name come in one set, the first; the same property in another set
   on the same category is left out and listed. What the export writes itself (`ifc::own_property`: a common set's `LoadBearing`
-  and `Status`, a device's poles, power factor and voltage) is the export's, and a set BIMCraft reads into fields of its own
+  and `Status`, a device's poles, power factor and voltage) is the export's. Walls preserve `Pset_WallCommon.LoadBearing`
+  as a Yes/No project parameter. A set BIMCraft reads into fields of its own
   (`BIMCraft_*`, `RoomSeparation`, `Project Parameters`) isn't a parameter's (`ifc::foreign_set`). A property renamed to be a
   parameter's name (`Cargas (G2)`) goes to `Project Parameters`, since it couldn't go back by its own.
 - **A type's sets** (`HasPropertySets` of the type object): its occurrences' values, unless they hold their own of the name.

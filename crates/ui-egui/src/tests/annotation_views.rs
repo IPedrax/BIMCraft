@@ -27,6 +27,20 @@ fn in_view(h: &Harness<BimApp>, id: Id, view: Id, ceiling: bool, what: &str) {
     assert!(m.annotation_in(e, view, ceiling), "{what} {id} is drawn in the view it was made in");
 }
 
+/// How many lines the last frame painted in a preview's ink.
+fn sketched(h: &Harness<BimApp>) -> usize {
+    fn walk(s: &egui::Shape, n: &mut usize) {
+        match s {
+            egui::Shape::Path(p) if p.stroke.color == egui::epaint::ColorMode::Solid(crate::style::pal().accent) => *n += 1,
+            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, n)),
+            _ => {}
+        }
+    }
+    let mut n = 0;
+    h.output().shapes.iter().for_each(|c| walk(&c.shape, &mut n));
+    n
+}
+
 fn tool(h: &mut Harness<BimApp>, t: Tool) {
     h.state_mut().set_tool(t);
     h.run();
@@ -92,6 +106,27 @@ fn annotate(h: &mut Harness<BimApp>, view: Id, ceiling: bool, plan: bool, label:
         click(h, P2(9000.0, top / 2.0));
         key(h, Key::Escape);
         in_view(h, made(h, "dimension", &before), view, ceiling, &format!("{label}: dimension"));
+        // A tag on the south wall, which both see (issue 894): its head where the click is, as Revit's.
+        let before = ids(h, "tag");
+        tool(h, Tool::Tag);
+        // Its own prompt, not the plans-only one.
+        let prompt = h.state().prompt();
+        assert!(prompt.contains("tag it here") && !prompt.contains("plan views"), "{label}: {prompt}");
+        // Over the wall, the tag a click would place is sketched there; over empty paper, nothing is.
+        h.hover_at(h.state().screen(P2(2000.0, 1500.0)));
+        h.run();
+        let over = sketched(h);
+        h.hover_at(h.state().screen(P2(2000.0, 9000.0)));
+        h.run();
+        assert!(over > sketched(h), "{label}: a preview over the wall");
+        click(h, P2(2000.0, 1500.0));
+        key(h, Key::Escape);
+        let tag = made(h, "tag", &before);
+        in_view(h, tag, view, ceiling, &format!("{label}: tag"));
+        let m = &h.state().session.model;
+        let Some(Element::Tag(t)) = m.elements.get(tag) else { panic!("{label}: {tag} is no tag") };
+        let head = m.tag_head(t).map(|(_, head)| head).unwrap_or_else(|| panic!("{label}: the tag points nowhere"));
+        assert!(head.dist(P2(2000.0, 1500.0)) < 50.0, "{label}: the tag's head {head:?} is where the click was");
     }
 }
 
@@ -144,6 +179,35 @@ fn a_detail_line_a_note_and_a_tag_in_a_callout_of_a_plan_are_the_callouts() {
     click(&mut h, P2(2000.0, 3000.0));
     key(&mut h, Key::Escape);
     in_view(&h, made(&h, "tag", &before), callout, false, "callout: tag");
+}
+
+#[test]
+fn the_graphic_legend_button_places_one_doors_elevation_in_a_drafting_view() {
+    let mut h = app("");
+    let view = h.state_mut().run("drafting_view", json!({"name": "Scheme", "scale": 1})).and_then(|r| r["id"].as_u64()).unwrap_or_default();
+    h.state_mut().open_sheet(Sheet::Drafting(view));
+    h.run();
+    press(&mut h, "Annotate");
+    press_in_panel(&mut h, "Text", "Graphic Legend");
+    assert_eq!(h.state().tool, Tool::GraphicLegend);
+    h.state_mut().place_graphic_legend_in_view(view, P2(100.0, 200.0));
+    h.run();
+    let legend = h
+        .state()
+        .session
+        .model
+        .elements
+        .values()
+        .find_map(|e| match e {
+            Element::GraphicLegend(g) => Some(g),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no graphic legend placed: {}", h.state().status.text));
+    assert_eq!(legend.category, "door");
+    assert_eq!((legend.at.0, legend.at.1), (100.0, 200.0));
+    assert!(matches!(h.state().session.model.elements.get(h.state().selection[0]), Some(Element::GraphicLegend(_))));
+    assert_eq!(h.state().tool, Tool::Modify);
+    assert!(h.state().table_edit.is_none(), "it is an elevation scheme, not a table");
 }
 
 #[test]

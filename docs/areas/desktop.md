@@ -4,23 +4,56 @@ Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the
 
 The Project Browser (`browser.rs`) builds its tree as `Node`s and draws it through its tab (`browser::Tab`) and its search
 (`browser::spans`, wildcards and all, a pure function with its tests): a new kind of entry is a `Node` in `browser_tree`.
-A model schedule is also a drag source (`browser::DragSchedule`): dragged from Schedules/Quantities onto the open sheet it is
-dropped at the pointer (`paper.rs`, `BimApp::drop_schedule`), which previews its own table's frame and runs `place` there, so the
-built-in schedule becomes the project's, a project schedule is placed as it is, the new viewport is selected and one undo step
-undoes it. While it moves over the paper its corners snap, within `SNAP` screen pixels, to the sheet border's, the title
-block's and the schedules already on the sheet's corners (`sheet::border_frame`, `sheet::title_frame`,
-`paper::schedule_target`, `paper::placed_schedule_frames`), and the frame is previewed and placed at the snapped middle; a
-small square marks the corner it took. A release off the paper changes nothing; with no sheet open the status says to open
-one. Panel schedules and reinforcement details are not drag sources.
+Its views, sheets and schedules come from the core's organization (`bimcraft_core::browser::organize`, the
+[organization](#the-project-browsers-organization) below): `row_leaf` turns each of the core's rows into a `Node`. A row is
+drawn by `browser::tree_row`, not egui's selectable label, which pads an unhovered row one stroke less than a hovered one and
+so moved its name as the pointer came over it; the row's icon goes in front of its name, muted while what it stands for is on
+no sheet and in the accent once it is (`browser::on_sheet`). A sheet has no icon but a `+` (`paint_plus`) that unfolds the
+views and schedules placed on it (`browser::placed`), then what is drawn on it in 2D (`browser::drawn_on`: its tables, then its
+notes, symbols, regions and detail lines; not its title block); a double click on a view opens it, not the sheet, and a click on
+something 2D selects it.
 
-It is a list too: a click picks the row and opens it, Ctrl adds or takes one, Shift takes the run from the last pick, and
+A view or a schedule is also a drag source (`browser::BrowserDrag`, its `place` a `DragPlace`): dragged onto the open sheet it is
+dropped at the pointer (`paper.rs`, `BimApp::drop_on_sheet`), which previews its frame and runs `place` there, so the
+built-in schedule becomes the project's, a project schedule or a view is placed as it is, the new viewport is selected and one
+undo step undoes it. A level's ceiling plan goes once it is a view of its own; panel schedules and reinforcement details are
+not drag sources. While a schedule moves over the paper its corners snap, within `SNAP` screen pixels, to the sheet
+border's, the title block's and the schedules already on the sheet's corners (`sheet::border_frame`, `sheet::title_frame`,
+`paper::place_target`, `paper::placed_schedule_frames`), and the frame is previewed and placed at the snapped middle; a
+small square marks the corner it took. A view goes where it is let go. A release off the paper changes nothing; with no sheet
+open the status says to open one.
+
+It is a list too: a click picks the row (a view, a sheet or a schedule opens on a double click), Ctrl adds or takes one, Shift takes the run from the last pick, and
 the picked rows (`BrowserSel`) stay picked while views open. With the browser the last clicked, Delete (Del, or Backspace on
 a Mac) takes the picked rows and never the view's selection behind them; anywhere else it deletes the view's selection as
 before. Elements go in one `delete`, types and families through `delete_type`, all in one `Session::transaction`, so Undo is
-one step and a used type rolls the whole batch back. Every row that can be deleted has Delete in its right-click menu (a
+one step and a used type rolls the whole batch back: its refusal names the users (an element's category, id, family, type,
+level and position, or the heading, standard or group that holds it), and Select by ID finds an element by the id it says. Every row that can be deleted has Delete in its right-click menu (a
 type says Delete Type, a family Delete Family, a link Delete); `{3D}`, the seven standard schedules, groups and headers have
 none. A right click outside the picked rows picks the one clicked first, as a list does; a click on empty space lets the
 picking go. A field or a dialog takes the key first, and a hidden palette keeps no focus.
+
+The browser rows are a keyboard list too: ArrowDown/ArrowUp and Home/End move the picked row over the rows the current
+tab, search and folded groups leave visible, without opening a view, and scroll the row into sight; Enter runs the picked
+row's action (a view, schedule or sheet opens, a type's action runs, a link or element is selected). `BimApp::browser_rows`
+keeps the pickable rows drawn last (`browser::VisibleRow`, in display order); `BimApp::browser_step`, `browser_edge` and
+`browser_open_selected` move and open them from `BimApp::keys`, before the shortcuts, while `browser_focus` is set. A search
+field, a rename editor, a dialog or a manual tool keeps Enter; with the tool in Modify and no field focused, Enter opens the
+row. A folder or a family is no row of the list: the arrows pass it, and with one clicked last Enter opens nothing. A view placed
+on an unfolded sheet has a row there and one among the views, so `BimApp::browser_cursor` keeps which of them the cursor is on.
+
+A family's row in the Project Browser (Families, and All) sits inside the group of its category (`Family::category`):
+every family of `Model::families` is listed under its category's group, and hosted door and window families
+(`Casement Window`, `Single Door`, …) share the `Doors` and `Windows` groups with those categories' system types;
+annotation families sit under `Generic Annotation`, title blocks under `Title Blocks`, and the other categories under
+their own names (`Furniture`, `Plumbing Fixtures`, `Generic Components`, …). The category groups are listed
+alphabetically and hold their families alphabetically, with no family at the top level. A family's row has **Edit Family**
+and **Save Family As…** first in its right-click menu, before Rename and Delete Family; system families and type rows have
+neither. Edit Family opens the family's document in the Family Editor (`edit_family`), bringing forward the one already
+open with its draft kept. Save Family As… writes the project's definition of the family (not an open draft) to a `.bimf`
+file picked in the system's save dialog: the snapshot is taken when the item is chosen, and the file is written locally
+when the dialog answers, so the project, its history, active tab and open drafts stay as they were
+([families](families.md)).
 
 A row that names something (a level, a view, a schedule, a sheet, a family or a type) also carries a `browser::Ren`, which
 survives the tree being built again each frame. F2 (or the row's Rename, with `F2` shown) opens a `TextEdit` in the row
@@ -28,6 +61,31 @@ over its name, for the row last clicked, whose accent bar marks it even when sev
 step, Esc cancels, and losing the focus saves what the command takes and cancels what it refuses, saying why in the row or
 the status line. With the browser the last clicked, F2 is handled before the shortcuts, so a tool's F2 binding (Floor Plan)
 does not take it; with no row to rename it falls through, and F2 opens the Floor Plan as its Keyboard Shortcut says.
+
+### The Project Browser's organization
+
+As Revit's Browser Organization and Archicad's View Map, the project (`Model::browser`, `bimcraft_core::browser`) organizes
+the browser's three trees, views, sheets and schedules, one of two ways, the same for all three (`browser::Mode`). By
+parameters (the default), each tree is grouped by the scheme in force for it: a library entry (`Model::browser_schemes`,
+`library::Kind::BrowserScheme`) of up to six levels, each a field and optionally its first n characters (a sheet number's
+discipline letter); none in force, views and schedules are grouped by type as the browser always was (a callout under the
+view it is of) and sheets are one list. By hand, each tree has folders (`browser::Folder`, a part with an id and a GUID, nested
+up to 16 deep) that hold rows as `browser::Item`s by GUID; a level's own plan is held by its level's GUID, `{3D}` and the
+standard schedules by name, and a row finds its folder by any of its names (`Row::aliases`), so a rename that makes a level's
+plan a view of its own keeps it in its folder. A row no folder holds is at the top of its tree, after the folders, which is
+where a new view lands; a view deleted leaves its folder (`Model::prune_browser`, after every command).
+
+Turned to folders (`browser_organization {mode: "folders"}`), the grouping in force becomes the folders (`browser::to_folders`,
+named in the project's language); turned back to parameters, the folders go and every tree is grouped by its default again.
+The commands are `browser_organization`, `browser_scheme`, `browser_folder` (make, rename, delete: what a deleted folder held
+goes up to its parent) and `browser_move` (rows and folders into a folder or to the top), all checked in
+`Organization::check`. In the window, every row's and group's right-click menu has Browser Organization… (`browser_org.rs`),
+which picks the mode (it warns that going back to parameters takes the folders away), the scheme in force for each tree, and
+edits schemes: New (grouped as the one in force to begin with), Delete, the name and the levels; OK runs it all as one undo
+step, the schemes first, so the grouping picked is the one that becomes folders. Organized by hand, a folder row has an open
+or closed folder for its toggle (`paint_folder`) and its own menu (New Folder, Rename, which is F2's, Delete Folder); the top
+of a tree has New Folder; rows and folders drag onto a folder or the top of their tree (`BimApp::drop_target`), a picked row
+taking the other picked rows along.
 `BimApp::browser_ren` is the row F2 renames and `browser_edit` the name being edited. The picks follow a rename, so Delete
 never acts on a name that is gone, and Delete on a renamed level plan still takes the level. The command is `rename`
 ([schedules](schedules.md), [families](families.md), [views and graphics](views-and-graphics.md)); a family's type and a
@@ -109,9 +167,8 @@ a zoom; the 3D view, sheets and schedules have none. The part the view shows is 
 drag begun on the outline takes the view with it, one begun beside it moves the view there first. `tests/minimap.rs` clicks and drags
 it in both profiles (`Minimap::screen` is where a model point is on it).
 
-View > Dark Mode opens a small theme menu: As the System, Light, Dark, or Dark UI, Light Canvas. The same choices are in
-Settings > User Interface. The last choice keeps plans, ceiling plans, sections, elevations and 3D views on a light background
-while the interface stays dark; sheets stay white paper in every mode. `Settings::light_canvas` is saved alongside `theme`
+View > Dark Mode and Settings > User Interface offer the same themes. **Dark UI, Light Canvas** keeps plans, ceiling plans,
+sections, elevations and 3D views on a light background while the interface stays dark. Sheets stay white in every mode. `Settings::light_canvas` is saved alongside `theme`
 in `settings.json`, defaults to false for older files, and is only read with the dark theme (`Settings::from_json` drops it from
 any other, so a hand-edited file never leaves the menu with no choice picked). `style::dark` chooses interface colours;
 `style::canvas_dark` controls canvas ink, fill and background conversion, and the section/3D image cache keys. Both software
@@ -138,7 +195,7 @@ handler nests a run loop in it, and on macOS a drag reaching the window meanwhil
 (issue 43). The dialog (`rfd::AsyncFileDialog`) is begun on the window's thread, where AppKit wants it and where a sheet does not
 block, and waited for on a thread of its own; `ask_file` is given what to do with the path, and `BimApp::dialog_answered` does it in a later frame (a cancel does nothing; one dialog is open at a time). A step
 that goes on after a save (the unsaved-changes prompt's Save) is that `then`. A file dropped on the window is queued in
-`opens`, as one the system asked for. A test hands the app a `Dialog` whose answer it sends itself (`tests/dialog.rs`).
+`opens`, as one the system asked for, but a family dropped on a project, which is loaded into it ([the family library](family-library.md)). A test hands the app a `Dialog` whose answer it sends itself (`tests/dialog.rs`).
 
 An ask made while the window is drawn is queued and begun at the frame's end (`BimApp::start_dialogs`), where the frame's
 `eframe::Frame` is known: the dialog is parented with `rfd::AsyncFileDialog::set_parent`, so the window manager keeps it above
@@ -229,12 +286,18 @@ command on a scratch `Session`, made once for each model and each setting. A too
 still reads `session.model`. What may be hidden, for the moment or for good (Hide in View, Override Graphics by element), is what
 `graphics::draws` says views draw, a camera view's mark on a plan among it, and its category is `graphics::category_of`'s (`camera`,
 Cameras). The Door and Window tools preview with `opening_of`, which the `door` and `window` commands insert too, so a
-sketch is the element the click makes (`render::sketch`). When placing a single-swing door in plan, Space swaps its hinge jamb
-and moving the pointer across the wall centre swaps its facing; a window's face follows the pointer's side, and Space turns it over.
-A click takes the pending hinge or face and the next one starts as placed. With doors or windows selected, Space turns every one it
-can: a swing door steps through the four Opens pictures in Inspector order, a window turns its face, and a sliding or fixed door
-is left alone. Walls in the selection turn as Space always did, and each press is one `flip` and one Undo step. A door's or a window's
-flip capabilities are `Model::opening_flips`, from its operation; the flip arrows on the plan do the same. With nothing in the
+sketch is the element the click makes (`render::sketch`). When placing a door in plan, Space turns it left/right (a swing door's hinge jamb) and moving the pointer across the wall centre
+swaps the side it opens to; a window's face follows the pointer's side, and Space turns it over, then left/right with it.
+A click takes the pending flips and the next one starts as placed (`BimApp::place_space`). With doors or windows selected, Space
+turns every one it can through all it can turn: a swing door through the four Opens pictures in Inspector order, a window its face
+first. Walls in the selection turn as Space always did, and each press is one `flip` and one Undo step.
+
+A door, a window or a component selected alone with Modify shows its flip arrows on the plan (`flips.rs`): `Model::flip_arrows`
+says where each stands and which way it points, and which ways there are is its family's
+([families](families.md#flip-arrows)). A click runs one `flip`; a drag begun on one does nothing. They keep their size on the
+screen, move apart where they would run together zoomed out, and are drawn over the kept picture, so selecting redraws no plan;
+nothing prints them. A pinned element shows none, nor do several selected, an element the view doesn't draw, or an elevation or
+the 3D view. A component keeps Space for its quarter turn and turns over about its insertion point. With nothing in the
 selection to flip, Space gives what is taken up again a quarter turn, as Revit's does (`BimApp::space_turn`, issue 470): while the
 selection is dragged it turns as it goes, about the one component's or column's own point or else the point it was taken by
 (`Canvas::moving_from`), and the drag goes on with it turned; not dragged, one component or column selected turns where it stands.
@@ -278,7 +341,10 @@ leaves the model as it was. Invalid geometry leaves the draft and reference inta
 
 A sketch line picked alone in Modify has a small palette over a plan at its middle (`BimApp::edge_palette`, both profiles): Add
 Vertex (which no panel offers while sketching), Split Element, Offset and Trim/Extend to Corner, each starting its tool. Edit Profile
-and a sketch in the 3D view have none: the ribbon has the same tools. The sketch's contextual ribbon includes Align, Trim/Extend to Corner, Trim/Extend Single/Multiple Elements, Split and
+and a sketch in the 3D view have none: the ribbon has the same tools. To find Edit Profile in the interface, select one straight,
+upright wall (a curtain wall may be attached), open the Modify tab and its Modify | Walls contextual tab: the Mode panel has Edit
+Profile and, once the wall is shaped, Reset Profile. The command catalog names the same menu (`edit_profile`, menu `Modify | Walls`);
+`schema {category: "wall"}` and `capabilities {topic: "profile"}` describe it for agents. The sketch's contextual ribbon includes Align, Trim/Extend to Corner, Trim/Extend Single/Multiple Elements, Split and
 Offset. Trim highlights sketch candidates and keeps its first pick lit; its prompt says which line to pick and to click
 the part to keep. A failed trim leaves that first pick available for another target; a successful edit clears the error.
 Multiple Trim keeps the boundary across successive target edits while that indexed line is unchanged, and drops it if
@@ -331,6 +397,39 @@ points go at their own size, stairs and ramps moved whole, section and elevation
 The plan's preview draws what it scales grown about the point (`ghost_of` with the factor, the percentage's at the cursor, the
 length's as typed). What the core leaves out goes in the status bar, each with why. The 3D view and sheets show nothing it
 takes, so it says so there.
+
+In a floor or ceiling plan, a straight wall or detail line, a door, a window, a column, a component or a ruler can take
+its next point from a **local origin**, as Vertex BD's Set Local Origin does. Press **O** over a point (the usual snaps
+find it), or choose **Snap From** in the right-click menu and click it: the point becomes the origin, marked with a cross
+in a ring, and nothing is placed. Its table opens at once (`canvas::OriginTable`), the keys in X, as a panel of its own:
+first at the drawing area's top right, clear of the preview, then wherever it is dragged by its title. It holds X, Y and
+Z (only the axes in the view's plane take a value: Z is greyed in a plan), a length and an angle in
+degrees counter-clockwise from east. X and Y place the point by coordinates from the origin; a length (with its angle, 0
+by default) places it by polar coordinates. Typing either polar field disables X and Y. With only an angle, the pointer
+moves the point along the bearing and a click places it there; typing a length fixes the point and Enter places it.
+A tick on an axis keeps the point on the ticked axes alone: the other fields
+grey out, and the pointer, clicked, moves along them only. A number alone is in the project's units, one with a unit
+suffix in that. Tab steps the fields, Enter places the point, Escape lets the origin go and keeps any points already
+placed; a click with nothing typed or ticked places where it is as always. The status bar shows the cursor's dx, dy from
+the origin, or from the point picked last.
+
+While a wall, a door, a window, a column or a component is being placed, the right-click menu's **Place by Start**,
+**Place by Centre** and **Place by End** choose which point of it lands where it is clicked or typed (`canvas::Anchor`):
+a door's or a window's jamb toward its wall's start, its middle, or the other jamb; a column's or a component's extent along
+its own axis, or its insertion point; a wall's exterior finish face, centre line or interior finish face (its Location Line).
+Another tool starts from the centre again. With a local origin set, a door's or a window's preview stands where the
+origin's table puts it (redrawn as its numbers change), and its temporary dimension runs from the origin to the point the
+menu chose, along its wall, rather than from the wall's ends. Placing a door or a window, the table opens with the keys in
+Length, and the dimension's number is a field: what is typed overwrites it, and the opening's chosen point goes that far
+from the origin along the straight wall the pointer was last on, toward the side the pointer was; Enter places it. Columns and components preview at the table's point as
+well, with a temporary dimension from the origin to the chosen start, centre or end. Once a straight wall's start is
+picked, its outline follows the table's target at the selected wall type's thickness and location line. The origin's
+table has the same choice as three buttons along its top, a bar with its start, middle or end marked. Beside them, **Align to Wall** turns
+the table's X along the wall at the origin (from its start to its end) and Y square to it, on its left, for a slanted
+wall: X, Y, the ticks and the angle are the turned axes', and the origin's cross turns with them. For one wall, pressing
+again restores east; where walls meet in different directions, the button opens a menu with each wall's ID and angle,
+and an **East** option to reset the axes.
+
 Revit's Quadrants (SQ) and Tangents (ST) are snaps of their own, in Manage > Snaps with the rest. The desktop's `BimApp::snap` gives
 it the reach in px (`SNAP`, `PICK`) and the snaps in force (Manage > Snaps, kept while the window is open, or for one point
 a shortcut's override: `snap_once`, `Snaps::only`, `Snaps::none`); `found` and
@@ -366,7 +465,11 @@ and the status bar says `Chain: 4 lines`, with the keys that step and take it. A
 a candidate too: when one is nearest, `Tab` steps to the next element beneath it as before and the hovered one closes the
 cycle, so `Tab` reaches both the chain and what lies beneath it, and the old order of the elements underneath is kept. A chain cut at the cap (`CHAIN_MAX`, 512
 lines) says so rather than looking whole. A click or Enter takes the whole chain (Ctrl adds, Shift removes); `Esc`, a click
-or the pointer leaving it lets the light go, the selection untouched. Without `Tab` a click still takes one line. A marked wall is that same line: `Q` and a rest mark exactly what the tag names, and one
+or the pointer leaving it lets the light go, the selection untouched. Without `Tab` a click still takes one line. In a sketch's
+Pick Walls, `Tab` lights the chain of walls joined end to end with the wall under the pointer, at any angle, as Revit's
+"Chain of walls or lines" (`bimcraft_core::chain::wall_chain`, `Sketch::pick_chain`): it stops where three or more walls meet and goes
+round once when they close. A click takes a line on every wall in it, joined at the corners, each on the side of the chain
+the click was on (inside or outside a room); a second `Tab`, `Esc` or the pointer leaving it goes back to one wall. A marked wall is that same line: `Q` and a rest mark exactly what the tag names, and one
 wall lends one edge pin — marking another of its faces moves the pin (`Marked::Moved`) rather than spending a second of
 the three — while a point marked at a corner is a reference of its own. A marked edge lends its own line (a `Collinear`
 guide, "On Line"), its direction parallel or square, and its middle; a marked point lends its X and Y and the directions
@@ -397,7 +500,11 @@ A selected grid's ends are grips by the same code: a drag lengthens, shortens or
 A click is made where the button was, not where the hand has got to. egui reads a click's position, and what lay under it, from the
 pointer's last position in the frame, and counts two clicks in a frame as one, so a hand that moves on in the time between frames
 (fast drawing) would click elsewhere, or once: `BimApp::pace` (run by `raw_input_hook`, with `show` asking for the frame that takes
-the rest) cuts a window's events after each button press or release, and tests hand events over through `deliver`. egui also takes a
+the rest) cuts a window's events after a complete click — a press and its release with no movement past egui's click distance stay
+in one frame, so a slow frame doesn't time the click past egui's click limit — or after the first button event of a drag or a
+flick; tests hand events over through `deliver`. On slow frames `BimApp` stretches egui's `max_click_duration` to 2.5 frame
+intervals (at most 5 s, back to egui's default on a fast render) so a press and release that do land in different frames still
+count as a click. egui also takes a
 press and release more than six points apart for no click (a drag, if a frame falls between), which a hand clicking on the move
 makes, so for every tool but Modify that is a click where the button went down (`BimApp::clicked_at`, where the plan, sections and
 sheets take their clicks), and what lay under it is read there (`under_at`), not where the hand has got to. In Modify a drag is its
@@ -406,34 +513,86 @@ finished (`Canvas::quick`, `BimApp::finish_drag`: grips, crop regions, a sheet's
 that drag's start replaced comes back (`BimApp::grab`) for the click to pick from. A slower press is the drag it is. In the 3D view
 a captured window or wall placement drag commits even when quick; another quick press is a click, and a camera the hand turned
 meanwhile goes back (`Orbit::before`). There, as in Revit, Shift and the middle button orbit, round the point under the pointer,
-and the middle button alone pans. Alt (Option on a Mac) and the primary button are the middle button, which a Mac's trackpad and
+and the middle button alone pans. With something selected the orbit turns about the middle of the selection's box instead, so
+what is being worked on stays where it is in the picture (`Scene::orbit_pivot`, asked once as the drag begins and kept in
+`Orbit::about`); a selection whose middle is out of the picture, off to a side or behind the eye, is passed over and the point
+under the pointer serves, since turning about a point out of sight would swing the view away. Alt (Option on a Mac) and the primary button are the middle button, which a Mac's trackpad and
 mouse don't have (`Orbit::navigate`, issue 459). The user's orbit key — Settings > Graphics, ⌘ on a Mac by default — and the primary
 button turn the view, one key, for the same reason a trackpad can't make the middle button's Shift-and-middle gesture
 (`OrbitModifier`). A primary drag alone never moves the camera: in Modify an uncaptured drag is a
-selection box, as in a plan, adding to the selection with Shift held (the family editor's views have no box, so there it still orbits, `Orbit::hand_orbits`); it takes levels by what of
+selection box, as in a plan, adding to the selection with Ctrl held and taking from it with Shift (the family editor's views have no box, so there it still orbits, `Orbit::hand_orbits`); it takes levels by what of
 them is drawn, the far edges of each plane and its head (`Orbit::select`, drawn by `canvas::box_shapes`), which picks what `Scene::in_box` finds: from the left what lies wholly
-inside, from the right what it touches, by where the model is rather than what's in front, so what's behind is boxed too.
+inside, from the right what it touches, by where the model is rather than what's in front, so what's behind is boxed too. What is drawn as lines (a component's model lines, a ground's contours)
+is boxed by them, as the section box leaves them.
+While a selection box is dragged, what letting it go there would change is lit in the hover colour, in every view that boxes: what
+it adds to the selection, or with Shift what it takes away (in a sketch in a plan Shift adds, as Ctrl does), a group by its members
+and, in a railing's Edit Hosts, the one host it picks (`canvas::box_lights`). Each view finds it with what the release calls
+(`Drawing::in_box`, `Scene::in_box`, a family's `in_box`), so the preview and the selection can't differ, and asks again only when
+the box, the camera or what is shown changed. It is lit once the button has been down longer than a click takes (`Canvas::holds`); in a
+family's views and the adaptive modeller, as soon as the box is dragged past the few pixels a click may move, asked each frame.
+
+A camera view picked alone in Modify shows the camera's two drag grips on its plan: a square at its eye and a circle at its
+target, with the dashed line between them highlighted (`render::camera_part_at`, one of `render::CameraPart`'s `Eye`,
+`Target` or `Line`). Dragging the eye square moves only the camera's eye in plan, keeping its height and the target, so the
+camera turns toward the old target; dragging the target circle moves only the target, keeping the eye, its height and the
+view's direction from the eye; dragging the line between them moves both points by the same vector in plan, keeping their
+heights and relative placement. The nodes win within their reach (`CAMERA_NODE_REACH`, 8 px; the nearer node, the target on
+a tie), then the inner part of the line within `CAMERA_LINE_REACH` (5 px), then the ordinary plan pick; only a camera
+selected alone shows grips and drags this way, while the body, lens and name never start a move or a box (a click, double
+click and right-click menu work as before, and a hidden or other-level camera has no zones). A node drag snaps as a point of
+the plan does (`snap_without`, never to its own camera), with Shift squaring it off the fixed point, temporary alignment
+guides and the snap marker; a line drag snaps its press and pointer like Modify's move, Shift squaring the offset. A
+finished drag runs one `move`: `{"end": "eye"}` or `{"end": "target"}` for a node, no `end` for the line, so one Undo step
+puts it back; Escape cancels the drag without a command, and the preview marker and grips are the window's overlay only,
+never part of the plan's drawing or export.
 
 On a sheet, Rotate (RO) turns the selected viewports and sheet notes about the middle of the selection (a viewport's
 `at`): the Options Bar's Angle and Enter, or two clicks, give the angle; Place Centre moves the centre; Space and
 Shift+Space turn ±90° and keep the tool. Properties shows a viewport's Rotation as a number and as 0°, 90°, 180° and
 270°.
 
-A viewport's title is set in Properties under Viewport Title: Title Text is its one-line template, `{View Name}` by default,
-where `{View Name}`, `{View Scale}`, `{Detail Level}`, `{Visual Style}`, `{Rotation}`, the view's own parameters (`Number`,
-`Type`, `Parent View`, `Detail Number`…) and the project's parameters for its category are filled with the view's values (a
-`{…}` no parameter names stays as written; hovering the field lists every parameter available to that viewport and its
-current value); Show Title hides it for that viewport; Title Text Type picks
-are the same ones Text Type Properties opens for a text note (colour, border, font, size, bold, italic, underline, width
-factor and any setting added to a text type), drawn from one shared `TextType` descriptor and `textformat::text_format_controls`.
-Editing a project type changes it for every note and title on it; editing the Built-in title makes a free "View Title"
-text type from the built-in look and puts the viewports on it, one Undo step. Edit Type… opens the same Text Type Properties
-dialog. Title Margin (mm, 0 or more, 12 by default) is the gap from the turned frame's left bound to the title, and Title
-Offset X/Y move the title by hand from its base place (or drag the title itself on the sheet in Modify; only the title
-moves, the viewport stays, one Undo). The core's `sheet::title_plan`/`title_bounds` (and `TitleStyle`, `sheet::title_text`,
-`sheet::title_parameters`) measure, fill and place the title for drawing, automatic placement, off-sheet warnings, picking
-and dragging alike. A section viewport with a `detail_number` keeps its old number prefix while its template is still
-`{View Name}`; an explicit template uses `{Detail Number}` or `{Number}`.
+A viewport's title settings belong to its viewport type (`viewport_types`, `ViewportType`; a project starts with
+`Title and Scale`, and the `viewport_type` command lists, creates, changes, renames and deletes types as library entries of
+`Kind::ViewportType`): a viewport's `type` picks one, the Type Selector moves the selection to another, and Edit Type… opens
+Viewport Type Properties (Duplicate, Rename, OK, Apply, one Undo per dialog action), where a change reaches every viewport
+of the type. Title Text is the type's one-line template, `{View Name}` by default, where `{View Name}`, `{View Scale}`,
+`{Detail Level}`, `{Visual Style}`, `{Rotation}`, the view's own parameters (`Number`, `Type`, `Parent View`, `Detail
+Number`…) and the project's parameters for its category are filled with the view's values (a `{…}` no parameter names stays
+as written; hovering the field lists every parameter available to that viewport and its current value); Show Title
+(`title_visible`) hides it, Show Scale (`title_scale_visible`) hides its automatic scale line (1 : n) under the rule
+without hiding the name or the rule, Show Rule (`title_rule_visible`) hides the line under the name, Title Alignment
+(`title_alignment`) puts the name and its automatic scale at the rule's left end, centre or right end (each aligned to that
+edge or centre), Title Rule Extra (mm, 0 or more, 10 by default, `title_rule_extra`) is how much wider than the name the
+rule is, and Title Margin (mm, 0 or more, 12 by default, `title_margin`) is the gap from the turned frame's left bound to
+the title. The title's lettering formatting is the type's own `title_format`: font, size, bold, italic, underline, width
+factor, letter spacing, colour, border, border offset and border pen, edited by the same controls Text Type Properties
+shows for a text note (drawn from one shared `TextType` descriptor and `textformat::text_format_controls`); none, the
+built-in single-stroke lettering. Editing the formatting changes the viewport type, so every viewport of it follows and no
+project text type is created or shared; a legacy `title_type` naming a project text type is accepted by the legacy command
+and copied from old files into `title_format` when the project is read, never stored on the type or viewport. The title's
+position is the viewport instance's: Title Offset X/Y (`title_offset`, paper mm, `[0, 0]` by default) is its manual shift
+of the title from the base place in both axes (+x right, +y up), shown in the selected viewport's Properties under
+Viewport Title. Typing them there or dragging the title itself on the sheet in Modify changes only that viewport's
+`title_offset`, so the viewport stays and the other viewports of its type keep their titles, one Undo. Every other title
+setting, standard or annotation family, belongs to its viewport type and is edited only in Viewport Type Properties (Edit
+Type) — the viewport's Properties has no other title controls, only Title Offset X/Y. Title Source (`title_source`, `standard`
+by default) picks what draws the title: Standard
+uses the controls above; Annotation Family hides those standard title controls and opens Title Family (`title_family`, an
+annotation family of the project), Family Type, Family Offset X/Y and a field for each of the family's instance text
+parameters. Each parameter is bound to a template of the view's title values (`{View Name}`, `{View Scale}`,
+`{Detail Level}`, `{Visual Style}`, `{Rotation}`, `{Detail Number}`, `{Number}`, `{Type}`, `{Parent View}`, the view's own
+parameters and the project's parameters for its category; a parameter named like Name or Title, Scale, Number or Type is
+bound by default). The annotation family is drawn as the title at the title's base place plus its offset, horizontal on the
+sheet, its labels reading the bound values (and `{View Name}`… directly); switching back to Standard keeps the family and
+shows the standard title again. A viewport itself keeps its sheet, view, place (`at`), scale, angle, follow-scale flag,
+detail number and title offset. Old projects' per-viewport styling `title_*` fields are moved into viewport types when the
+file is opened while each viewport's `title_offset` stays its own (a type-level offset written by a brief earlier build is
+given to its viewports on read); the old flat `place`/`modify` title fields still work: they pick the type with those
+settings or make one for the viewports edited, never changing another viewport's type, while `title_offset` edits only the
+selected viewports' own positions. The core's `sheet::title_plan`/`title_bounds` (and
+`TitleStyle::of(&model, vp)`, `sheet::title_text`, `sheet::title_parameters`) measure, fill and place the title for
+drawing, automatic placement, off-sheet warnings, picking and dragging alike. A section viewport with a `detail_number` keeps
+its old number prefix while its template is still `{View Name}`; an explicit template uses `{Detail Number}` or `{Number}`.
 
 In Modify the arrow keys nudge the selection, as Revit's do (`BimApp::nudge_keys`, issue 529): right, left, up or down on screen in a
 plan or a ceiling plan however it is turned, along its line or up in a section or an elevation (`move` with its `view`). A step is
@@ -445,9 +604,17 @@ model (`spacemouse.rs`): the cap pans, pulling it toward you zooms in, twisting 
 it raises or lowers the eye, about the middle of the picture, while the window has focus. Like the hand it moves only the active
 view, and only a 3D one: plans, sections and sheets it leaves alone, and a 3D view drawn beside the active one too. A camera
 view's position is written back once the cap rests, and wheel turns 3DxWare may make of the cap are ignored while it moves. The
-desktop app starts its reader (`BimApp::space_mouse`, Windows only for now), which reads the device's HID reports itself (with
-3DxWare running too, while its profile for BIMCraft passes the axes on as `HIDMultiAxis_*`), the axes found in its report
-descriptor (`spacemouse/descriptor.rs`). With `BIMCRAFT_SPACEMOUSE_LOG=<file>` the reader logs what it found and every report.
+desktop app starts its reader (`BimApp::space_mouse`, on Windows and Linux). On Windows it reads the device's HID reports itself
+(with 3DxWare running too, while its profile for BIMCraft passes the axes on as `HIDMultiAxis_*`), the axes found in its report
+descriptor (`spacemouse/descriptor.rs`). On Linux it reads spacenavd, the open-source driver FreeCAD and Blender use
+(`spacemouse/spnav.rs`): the daemon's Unix socket (`$SPNAV_SOCKET`, else `$XDG_RUNTIME_DIR/spnav.sock`, else
+`/var/run/spnav.sock`, as libspnav looks), in its protocol 0, each event eight 32-bit integers. spacenavd gives every device's
+axes in one frame (X right, Y up, Z away from the user, ±500 at full deflection), and its settings (`/etc/spnavrc`, spnavcfg:
+sensitivity, dead zone, inverted or swapped axes) apply to BIMCraft as to every other client; the reader only moves them to
+its own frame. A cap held still sends nothing there, so a reading holds until the next event, and a return to rest comes as
+zeros. Buttons are left to the daemon. Without a daemon the reader looks again every two seconds and the cap does nothing;
+when the daemon goes, the cap is at rest. With `BIMCRAFT_SPACEMOUSE_LOG=<file>` the reader logs what it found and every report
+or event.
 
 A window selected alone in Modify has a contrasting perimeter and its mark above the head in 3D.
 Dragging its body slides it along and up its straight host wall. Shift holds the sill at its starting height,
@@ -519,10 +686,13 @@ queued), and the pan's frames alternated between about 1050 ms and 50 to 90 ms, 
 `main` reads the adapter's type when the window comes up (`pacing::software`: type `Cpu`, or a known rasterizer's name), the log's
 `window up:` line names it (`(Dx12, Cpu, software rendering, …)`), and `BimApp::software_rendering` says so once on the status bar and on
 Settings > Performance. On a software adapter the surface is Fifo with one frame in flight (`pacing::surface_for`: Mailbox renders frames
-only to throw them away), and the pacer paces frames by their cost (`Pacer::every_for`): a running average of the time from one frame's
-start to the next (a gap of over 1.5 s is a pause, not a cost), and frames no closer than that over `BUDGET` (0.5), so a 400 ms frame is
-followed by 400 ms of rest, never more than a second. Input that comes meanwhile is gathered into the next frame, and `BimApp::pace`
-still cuts it after a click, so a click lands where it was made. Settings > Performance > Frame rate limit (Automatic, 60, 30, 15, 10;
+only to throw them away), and the pacer paces frames by their work (`Pacer::took`, `Pacer::every_for`): a running average of
+the frame's own pass and drawing, never the wait before it (so the wait can't feed back and grow the interval; a gap of over
+1.5 s is a pause, not a cost), and frames no closer than that over `BUDGET` (0.5), so a 400 ms frame is followed by 400 ms of
+rest, never more than a second. A frame that brings pointer or keyboard input skips the software adapter's budget wait (the
+monitor's interval and the user's Limit still hold), so a click is answered in one pass rather than after the rest. Input that
+comes meanwhile is gathered into the next frame, and `BimApp::pace` still cuts it after a click, so a click lands where it was
+made. Settings > Performance > Frame rate limit (Automatic, 60, 30, 15, 10;
 `frame_limit` in `settings.json`, `pacing::Limit`) caps the rate on any adapter; on Linux, where vsync paces a card, a limit makes the
 pacer wait too (`Pacer::active`). `BIMCRAFT_SOFTWARE=1` draws on a software adapter anyway (DirectX 12's WARP on Windows; on Linux
 lavapipe where Mesa has it), to reproduce a machine with no card, or for a user whose driver is broken; like `WGPU_BACKEND` it is never
@@ -554,22 +724,162 @@ is the processor's, as in the tests. `tests/software.rs` draws the start page, t
 both and compares the pixels.
 
 Tags. A `Tag` names an element at a `host` by a `label`: the name of one of the fields its category's schedule has (`schedule::field_text` reads it
-as the schedule shows it, in the project's units), or, with none, the category's usual one (`Tag::usual`: a door's or window's `Mark`, a room's `Name`, else
+as the schedule shows it, in the project's units), or, with none, the category's usual one (`Tag::usual`: a door's or window's `Mark`, a room's or an area's `Name`, else
 the `Type`), `?` while that has no value. The host is anything `Model::anchor` finds a point for (a door or window's centre, the middle of a wall's or a run's
 centre line, a column's, a component's or a room's point, the centre of a floor's, ceiling's or roof's outline, a stair's or ramp's start): a new kind of host is an arm there,
 and `Model::check` refuses a tag whose host has none, or whose `label` isn't a field of it, saying which fields there are. A tag sits `offset` mm from that point (`Model::tag_offset`),
 is drawn in plans only (a door's in a box, a window's in a hexagon, any other's as plain text, with a leader line when it has one), follows its host, and goes
-with it. The Tag tool picks whatever `anchor` finds a point for, and the Options Bar's Label field is the `label` the click passes on; Tag All (`tag` without `ids`)
-still takes doors and windows unless given a `category`.
+with it. The Tag tool picks whatever `anchor` finds a point for, or, with nothing under the pointer, the room whose floor it is
+(`Model::room_to_tag`), and the Options Bar's Label field is the `label` the click passes on; Tag All opens
+a dialog (`TagAllDialog`) listing each kind the plan shows with how many have no tag in it (`tag_types::untagged`), doors and windows ticked;
+`tag` without `ids` takes doors and windows unless given a `category`, or a list of them.
+
+A tag may be of a tag type (`tag_types.rs`, `Model::tag_types`, the `tag_type` command), for one category: `parts`, the fields it
+says in order with words before and after each and line breaks between (one without a value is left out with its words), the text
+type it is lettered in (a line in one of its own when the part that starts it names one, `LabelPart::text_type`: `Lettering::Lines` stacks
+them, centred, each in the middle of its own line's space), its shape (none, box, hexagon or circle) and a solid or clear background. A new type draws what a tag of
+no type draws. Edit Type on a tag opens Tag Type Properties (`tagtypes.rs`; on one of no type it starts one), the Type Selector
+lists No Type and the types for what the selected tags name, and picked while the Tag tool is on, a type goes on what it is for.
+Such a tag holds no `offset` until it is moved by hand: `Model::tag_head` says where any tag stands, and every reader goes through
+it. It writes nothing when it moves, turns or is copied with what it names (`place_tag`), and `modify {offset: null}` puts it back.
+
+Where a type puts its tags is its `position`: `beside`, where a tag of no type goes, or `above`, `centered`, `below`, `left` or
+`right`, `gap` mm on paper clear of what they name. `Model::tag_usual_place` works it out, kept for one state of the model with what the tag says (`Derived::typed_tag`) and never saved, from the tag, its host's own
+plan box (`tag_reach`: a wall's faces and length, an opening's stretch of wall and what its door's leaf sweeps or its family draws off it, a family's bounds; a room or a floor is a point), its type and its plan's scale and
+turn, and from nothing else drawn there. Up is up in the view, but for a tag whose Orientation is Model, whose own up it is. `orientation` is
+how a new tag of the type starts; the Tag tool's Options Bar says By Type, or another for the tags to come. `leader` is `auto` (once
+moved by hand clear of its host), `always` or `never`; a tag's own `leader`, true or false, wins over its type's (Leader Line in Properties: By Type, Yes or No). Dragging a tag to
+within 1.5 mm on paper of where its type puts it snaps it there, marked with a ringed cross, and let go it holds no `offset` again
+(`Model::tag_home`); Put Tag Back in its menu does the same from anywhere. `move` and the arrow keys never do.
+A room with a tag in a plan, drawn or hidden, gives up its own label there, name, number and area, and says only that it is not
+enclosed or redundant, which no tag says; the label, in pixels of the screen and not mm of paper, has a switch, Rooms > Label
+(`roomlabel`). Such a room is selected by Tab on its tag, or Select Room in the tag's menu.
+Tags don't make room for each other yet, and a
+viewport at another scale than its view's keeps each tag where the view has it, so the gap on paper is that much more or less.
+
+A tag may have words of its own round what it says (`prefix`, `suffix`, `above`, `below`; Before, After, Above and Below in Properties, as a
+dimension's text): `TYP.` after one number, `VERIFY IN FIELD` under another, its type and every other tag as they were. They
+stand outside its shape, which stays the size its label asks, so one mark reads the same across a sheet: before and after on the label's
+baseline, over and under centred on it, in the type's lettering (`tag_types::Outside`). A tag of no shape has them among its lines. Where
+one beside the shape is in the leader's way, it leaves from that word's outer end, level at first, as a note's does; past one over or under, it
+leaves another side or turns a corner. A tag stands clear of what it names by its words too.
+A tag with nothing to say still says so, without them.
+Schedules, legends and the keynote list never read them.
+
+A leader is straight unless the tag says otherwise: `leader_bend` bends it, `leader_end` ends it off the point the tag names, both mm
+from that point as `offset` is, so they go with the element and stay when the tag alone is dragged; `leader_side` is the side of the
+words it leaves from. One bent or ended by hand is drawn however near the tag stands (`never` draws none), and putting the tag back clears
+all three (`settle_tag`). Mirrored or turned with its element, it keeps its shape, and leaves from the side that is there now
+(`place_tag`). Its type ends it with `leader_arrowhead`, the spot coordinates' own list and drawing (none by default), `arrowhead_size` mm
+on paper. `render::tag_leader` gives a front end the line it draws; the desktop puts three grips on it (`tagleader.rs`): the end, which
+snaps and attaches again on its element's point, the middle, which bends it and lets go of a bend near the straight line, and the words.
+
+Each kind of element has a default tag type (`Model::tag_defaults`): a category, or, for components, `component/` and the family's
+category before plain `component` (`Model::tag_kinds`). A new tag takes its element's (`Model::default_tag_type`) unless it is given a
+`type` (null for none) or a `label`; new projects start with a type for each common kind (`load_starters`, also `tag_type {starters:
+true}`), each drawing what a tag of no type draws, and two more for rooms: Room Name and Area, and Room Name, Number and Area, on the
+middle of the room, the name larger. A project saved before there were tag types has none, and its tags stay as they were.
+With the Tag tool, a type picked in the Type Selector goes on the elements it is for, the others get their default; "By Category" gives
+all theirs. A component swapped for a family of another category has its tag put on that kind's default in the same step, with a warning
+(`tag_types::keep`).
+
+A window type with `whole_unit` (One Tag for Joined Windows in its Type Properties) names every window joined with the one it is on
+(`window_units.rs`): the tag stands off the middle of them all, a plan or an elevation tagged by kind gives each unit one, and each window of
+it counts as tagged. The starters Window Size ("(3) 3⁰5⁰") and Window Size, Overall ("9⁰5⁰") are such types. A tag is neither added nor
+taken away when a move joins or parts windows: Check Tags lists what that leaves twice tagged or without a tag.
+
+A type `of` `multicategory` is for elements of any kind that is tagged, and its fields are a multi-category schedule's (Category, Type,
+Mark…) and any project parameter one of its kinds has, left out by the others (`tag_types::fields`). Its Category is the kind's name in the
+project's language. It is offered beside each kind's own types and, over a selection of tags of several kinds, alone; as a default it serves the kinds
+that have none. The starter Multi-Category Tag is one, and no default.
+
+A tag that loses what it names finds another (`tag_hosts.rs`): one of the same category and level, shown in the tag's plan and of its type's
+kind, that is on the page where its leader ended, else where the point it named was. One there already (a wall drawn twice) takes it in
+the same command. Otherwise the tag goes with its element and the undo step remembers it (`Step.tags`), so a window placed where one was
+deleted has its tag back, with its GUID, type, view and words in place, for as long as that delete could be undone; no tag without a host is ever in
+the model or a file. A tag deleted itself stays deleted, an element tagged in that plan already gets no second one, and the reply lists
+what was given (`retagged`), which the desktop says in its status line. `modify {host}` gives a tag another element, its words where they
+are; dropping its leader's end on another of the kind does that (`Model::tag_host_at`), lit while dragged. A tag pasted without its element
+names the one it comes to (`tag_hosts::pasted`), and so does one copied alone, which with nothing of the kind there is another of the same
+element's (`tag_hosts::landed`). A leader's bend and end go round with a door, window or component turned or flipped where it
+stands (`tag_hosts::turn`).
+
+A new tag of a type whose place is taken goes to the first clear spot (`tag_spots.rs`): the other sides of what it names, its middle, then
+the sides again with room for one more tag between, and for two. By a wall or a run it slides along the two sides before it goes past an end,
+where it would read as another's (`Model::tag_spots`); and of tags placed together, those of doors, windows and other things at a point
+come first, then walls and runs, then rooms (`tag_spots::arrange`). What is in the way is read from the plan itself, drawn as it prints and only near
+the tags (`render::draw_just`): all lettering, other tags' boxes, doors, windows, columns and components, the heads of marks, and the crop's edge; walls' lines
+and hatching read under a tag. A spot found is an `offset` with `found: true`, which `tag_arrange` (Arrange Tags) may change again and a drag
+clears; an `offset` someone gave stays, unless the tag is among those selected (`moved: true`). It is worked out when a tag is placed or arranged, never while
+drawing; the Tag tool's preview keeps the spot it found until the tag or the model changes (`BimApp::tag_placed`). `tag_check` (Check Tags,
+`tagcheck.rs`) lists a plan's tags that lie over lettering, say nothing, are cut by the crop or whose leader ends off what they name, and, apart from the
+count, what has no tag among the kinds the plan tags (a room says its own label then, and the line says so) and what two tags of one type name.
+The Tag tool offers no second tag on a room that has one (`Model::room_has_tag`).
+
+What can be tagged is what has a point in a plan (`Model::anchor`): a railing's and a bar's is halfway along its line, a mass's its middle.
+A shaft, with no field to show, isn't one.
+
+Tag as You Draw (`tag_drawn.rs`, `tagdrawn.rs`): a plan names kinds (`Graphics.tag_new`, `graphics {tag_new}`), or its view template does
+(`controls: tags`), and what a command makes of them on its level, drawn in whichever view, has a tag in that plan in the same step: the kind's
+default type (or the one named beside the kind) at the first clear spot. It answers changes and keeps no state true: an element made, a kind
+ticked (which tags what is there), a view made. So a tag deleted stays deleted, and what comes into sight otherwise is for Tag All. What the plan
+shows is asked of its range, graphics and crop (`render::shown_in_plan`), as Tag All asks, without drawing it. A tag so placed is `by_view`
+until someone moves or changes it (`tag_drawn::touched`; arranging doesn't count, and a copy is the copier's); unticking its kind, or a
+template that doesn't tick it, takes those away and no others. It runs after the groups' and the tags' own `keep`, so an instance's door
+placed again and a window put where another was have one tag. Opening and inserting files tag nothing. For a few tags the spots are looked for in what
+stands by them alone (`tag_spots::by`, `render::draw_only`), all of it but walls, so that whatever comes to letter in a plan is kept clear of; found
+through the lookup, so a door costs the same on a large storey; tests hold it to
+the whole plan's.
+
+Material tags (`tag_parts.rs`, `tag_parts_tests.rs`; the window's in `tagtypes.rs`): `tag {material: true, at}` names the layer a plan or a section cuts at `at`
+(`Model::layer_at`: a ray through the host's own layered solids, so it is the layer drawn there; a point off them means the nearest within a millimetre on paper, one farther off is
+refused), or `layer` by id or GUID; where the view cuts none of its layers, which for a wall is never in a plan, the face it
+sees: its paint, its outermost layer on that side, or what all of the element is made of (`Model::tagged_material`). `Tag.part` is the layer's GUID, and what it says is
+read each time, never kept. Its leader ends in the middle of the layer, however thick the layer grows (`Model::tag_end`), and its words stand off the nearer side of the
+element, tags of one wall in a column (`beside_material`). With another type on the host, the tag goes to the layer of the same material and function, else the only one
+of its material (of two alike, the one as far through the assembly), as it does when the tag is given another host; else it keeps the GUID, says nothing, is flagged as any empty tag, and names it again when the layer is back (`tag_parts::keep`). Any reply lists the tags
+that say something else now (`now_names`). A layer taken out and put back later is a new layer, which its old tag doesn't name. Its types are of the kind `material` (`tag_type {of: "material"}`), whose fields are the material's own and its parameters. It is
+never the element's own tag: Tag All and Tag as You Draw don't count it. A wall's sweeps and a roof's fascias are tagged the same way, `Tag.part` being the sweep's or
+the fascia's own GUID, and the leader ends on the piece shown there (`tag_parts::trim_at`, `trim_end`). The Material Tag tool lights the layer under the cursor.
+
+Keynote tags (`classification/keynotes/tags.rs`, `tests/keynotes.rs`): a number on the drawing that the office's [keynotes](classification.md#keynotes) explain.
+`tag {keynote: true}` with `at` or `layer` is of a layer or a trim, as a material tag is, and says its material's keynote; with neither it is
+of the element, and says its type's, else its material's (`Model::tagged_keynote`). Tag types for them are of the kind `keynote`, whose fields
+are `Keynote Number` and `Keynote Title` whatever the project's parameters are renamed to; the starters are Keynote (the number in a hexagon)
+and Keynote with Text. Like a material's it is never the element's own tag (`Model::tags_note`). A tag type's `width` breaks its long lines
+(`TagType::wrapped`) and its `align` says how they stand; any kind may have them.
+A keynote of a place (`tag {note, at}`, `tags::Note`) names no element but a number of the list itself: `Tag::note` holds that, its words and its
+point, and its `host` and its `view` are the view it is in, a level for its own plan. Moved alone its words go, with something else its
+place does, and a copy has its own. `keynote {id, key}` changes a tag's number where it is kept (`Model::keynote_keeper`: the material, the
+type, or the note itself), so in every tag of that; `here: true` makes that one tag a note on the place it points at. An element's number goes
+to its type, though it reads its material's until then. The next number given makes the parameters where there are none (`tags::ready`);
+another parameter of that name is in the way, which the list, the commands and the Options Bar say (`tags::in_the_way`). The window's (`keynote_tool.rs`): the Keynote tool numbers the
+layer under the pointer, the whole element after Tab, or, with a number picked in the Options Bar's Note, the place clicked. What has no number
+is asked for one, and a double click on a tag asks for another; both say whose it is and how many tags say it. Without a list the tool opens
+the Classification Manager on the keynotes, where they are loaded or written (`keynote_list.rs`), in the grid Key Tables has
+(`cells.rs`), sorted by number under what each is grouped under.
 
 A tag's `orientation` is Revit's (issue 873): `horizontal`, the default and what a file without one holds; `vertical`, a quarter turn
 counter-clockwise; or `model`, along what it names (`Model::tag_direction`: a door's or window's wall at the opening, a curved one's tangent, a
 wall's or a run's line, a column's or component's angle), turning as that turns. Horizontal and Vertical are the view's, so a plan turned to true
 north reads them level and upright; Model turns with the view. `render::tag_turn` works the turn out for every caller and keeps the lettering
-readable from the bottom or the right (`upright`), never upside down; the box or hexagon turns with it, and picking hits the turned box. Revit's
+readable from the bottom or the right (`upright`), never upside down, and one within a degree of vertical always reads from the bottom up; the box or hexagon turns with it, and picking hits the turned box. Revit's
 family switch Rotate with Component is the same thing here, since tags have no families. What runs no way (a room, a floor) reads level, and
 `tag`'s reply warns of it. Revit's free Angle is not built: Model and readable lettering cover the issue. The Tag tool's Options Bar has
 Orientation, Properties has it under Graphics, and Space switches Horizontal and Vertical in the Tag tool and on a selection of tags only.
+
+A tag may be in a section, an elevation or a detail of one (issue 894): `Tag.view` names it (`Model::vertical_view`), and its `offset`
+is in that view's drawing plane (along the line from its start, and up), as its notes and spots are. It points at `Model::tag_point`,
+its host's middle in the model (a door's or window's half way up its opening, a wall's half way up it, a column's, a run's, a component's
+box's), which `Model::tag_anchor` puts in the view; `move` and a host's move work on that, so the tag goes with its host. It is drawn in
+`render::section_finish` alone, and only while the view sees its host (`Model::tag_seen_in`: along the line, between the clips, in the
+crop, and shown by the view's graphics); a callout of the section is its own view and has its own tags, as Revit's views do. `tag {view}`
+tags what the view sees, refusing what it doesn't, and Tag All there takes the doors and windows (or `category`) it sees with no tag in
+it, but none a reader can't see (`tag_sight.rs`, from the view's hidden-line picture): hidden behind something, or a door or window
+edge-on; `ids`, or a click, still tags those. A door's or window's tag sits on it by default. Horizontal and Vertical are as in a plan; Model lies along a run's slope as the view
+sees it, and level for the rest. The Tag tool works in a section's or elevation's canvas (`section.rs`): a click on an element tags it there. Before
+the click the tag it would place is sketched with its head at the cursor, words, box and leader alike (`render::section_tag_sketch`, which
+draws that one tag only, so its cost doesn't grow with the project); nothing is sketched over what the view doesn't see.
 
 Type Properties (`typeprops.rs`). Every kind of type opens in one dialog, after Revit's: the shared title bar, then `head` (Family, shown and not picked, and
 Type, with Duplicate… and Rename… beside it; either opens a Name row under it, Enter or its button doing it), then `table` (Parameter and Value
@@ -581,25 +891,54 @@ state and its commands: the project's own types and a family's in `properties.rs
 pattern's … opens the Patterns tab. The dialogs are one width, and the table's body one height where the window has room, known from the first frame:
 a body that fitted its rows grew over a few frames, and a click meant for one row landed on the next. A refusal is said in the dialog.
 
+### Archicad profile
+
+Choose **File > Settings > User Interface > Archicad**. The project keeps its units, language and names.
+The menu bar opens BIMCraft's command panels. **Tools** includes the other disciplines, plugins and keyboard settings.
+The next row has file, editing and view commands. The Info Box below it follows the tool or selection.
+Use the type picker to change type and the button beside it to edit the type. The toolbox on the left has folding groups. **Marquee** starts a selection
+rectangle on the plan even over an element. **Pointer** restores picking and dragging.
+
+The Navigator includes the mini-map and the same Browser Organization, view icons and sheet placement as the other profiles.
+The default project map lists stories from top to bottom. Custom grouping and manual folders follow the project.
+Search filters the tree. Double-click a view to open it and use
+the tabs to switch or close views. The default 3D tab accompanies a single plan on first entry. The properties
+palette sits below the Navigator. Drag the divider to give it more room. The view controls sit below the drawing.
+Choose **Floating** or **Compact** in Settings. The profile uses the shared theme and accent colours.
+Pick a preset from the presets menu on the title bar. Use **Edit Tools** to choose toolbox and toolbar buttons.
+**Done** saves the changes in the active preset.
+The family editor keeps its own ribbon.
+
+The settings file stores this palette arrangement separately from the one shared by BIMCraft and Rev.
+**Reset Palette Layout** restores the current profile's panels. See [keyboard shortcuts](shortcuts.md) for the
+automatic switch and manual overrides. The profile changes the workspace only. File formats are unchanged.
+
 BIMCraft's tools and Find. BIMCraft has no ribbon: its tools are the Tools palette (`dock::Palette::Tools`, `BimApp::tool_column`), a
 palette like the others, so it docks on any side, floats and closes, and the settings file keeps where (one a file from before it never
 named docks first on the left). Down its left a rail of the ribbon's tabs (`TABS`, each with an icon); beside it, as rows under their panels'
 names (`ribbon::rows`, which draws a tab's own panel code in the list mode a folded panel uses), the Select panel once
 (`ribbon::skip_select`), the contextual tab's rows named for the tool in hand or the selection, and the open tab's. The rows scroll both ways
-and never widen the column. Rev never shows the palette (`show` puts it away each frame) and BIMCraft brings it back. BIMCraft's default
+and never widen the column. Rev never shows the palette (`show` puts it away each frame) and BIMCraft brings it back. A family's tab
+never draws it either (`drawn_stack`): its tools work on the project, and the family document has a ribbon of its own. BIMCraft's default
 layout (`Docking::default`) is the Tools palette on the left and Properties over the Project Browser on the right, which BIMCraft calls the
 Inspector and the Navigator (`Palette::label`); Rev resets to Revit's (`Docking::revit`). Find (`find.rs`, Ctrl+K in both profiles, and a
 button on BIMCraft's title bar) lists every action a shortcut can be given (`shortcuts::ACTIONS`, with its keys) and every view the browser
 opens (`BimApp::openable`), by every word typed (`find::matches`); Enter takes the first, a click the one clicked, Escape or a click beside it
-closes it. Keyboard shortcuts are the same in both profiles. The tests of what the tools do drive Rev's ribbon (`app` is Rev's, with Revit's
+closes it. BIMCraft and Rev share keyboard shortcuts. The tests of what the tools do drive Rev's ribbon (`app` is Rev's, with Revit's
 layout); BIMCraft's own chrome is tested through `bimcraft` (`tests/profile.rs`, `tests/look.rs`, `tests/smallest.rs`).
 
 The profiles differ in looks only: every feature one has, the other has too, the way its look shows it (Find is a wide button on
-BIMCraft's title bar and an icon among Rev's; the tools are the Tools palette or the ribbon). Scale, Edit Tools and presets (`presets.rs`)
-are window settings in `settings.json`, never in a project, and work the same on both. The project's scale (`presets::Scale`: Sketch,
-Studio, Team, Team the default so nobody loses a tool) leaves out panels and tools a project doesn't need yet (`Scale::hides`, by English
-name: below Team design options, links and inquiry, in Sketch also sheets, phasing and view templates); a chip on the title bar of both
-profiles switches it at any time and lists the presets with the one applied ticked, Edit Tools and Manage Presets. Edit Tools turns every
+BIMCraft's title bar and an icon among Rev's; the tools are the Tools palette or the ribbon). Disciplines, Edit Tools and presets (`presets.rs`)
+are window settings in `settings.json`, never in a project, and work the same on both. The discipline (`presets::Discipline`:
+Architecture, MEP, Structural, Landscape, Team; Team, with everything, the default so nobody loses a tool) says which tabs the window
+starts with: every one has Architecture, Insert, Annotate, View, Manage and the rest of what all use, and leaves out the other
+disciplines' (`DISCIPLINE_TABS`, by the tab's English name; a tab not listed there is everyone's, so a new discipline's tab adds its
+line). A chip on the title bar of every profile switches it at any time and lists the user's presets with the one applied ticked, Edit
+Tools and Manage Presets. What is left out is `tabs_hidden`, by `BimApp::tab_name`: Edit Tools puts a box beside every tab (on the ribbon
+and the Tools palette's rail; the Archicad workspace, whose tabs are menus and groups, lists them at the top of the toolbox), which takes
+the tab out or brings it back, the last one excepted. Picking a discipline starts from its own tabs again; a preset of the user's keeps
+theirs. A tab taken out while it is open gives way to the first that is shown (`leave_hidden_tab`), and Find still has its tools.
+Edit Tools turns every
 tool, a ribbon button or a
 palette row, into a box to tick (`edit_tool`): a click ticks or clears it and takes no tool, and what is cleared is `tools_hidden`, left
 out of the ribbon and the palette (Find still lists it). A panel's name is a box too: clearing it hides the whole panel, in either profile,
@@ -607,8 +946,7 @@ and keeps its tools in Edit Tools and Find; what is cleared is `panels_hidden`, 
 `tab:plugin:<name>/<panel>`). A right click on a panel's name — on the ribbon, on a folded panel's button, in Edit Tools or in the Tools
 palette — opens the panels menu (`ribbon::panel_menu`): the tab's panels, ticked while they are shown, then **Other Tabs** with every
 other tab's, a plugin's or a family document's. A tick hides or shows the panel at once, through the same `panels_hidden` and the same
-queue as Edit Tools' boxes; the menu stays open to change several, and closes when the panel it hangs from goes. A panel the project's
-scale leaves out is listed unticked and disabled, with a tooltip. The menu changes the window, not a preset: **Done**, **Update from
+queue as Edit Tools' boxes; the menu stays open to change several, and closes when the panel it hangs from goes. The menu changes the window, not a preset: **Done**, **Update from
 Current Layout** or **Save Preset** keeps it. Both the menu and the preset editor list the panels from `BimApp::panel_groups`. A palette's dock
 header (or a tab of a stack of palettes, and a floating palette's title) takes the same right click: its menu lists every palette the window
 knows (`Palette::known`), ticked while it is open, and a tick closes or opens it at once through `Docking::show`, as View > User Interface's
@@ -617,30 +955,39 @@ this menu, Settings, the app bar's Palettes menu, View > User Interface and the 
 the ribbon in Rev and the left column in BIMCraft, not a palette. `Palette::switchable` is that list. Tools has no close box either, and
 BIMCraft keeps it in the layout whatever a file or a preset said: a layout that closed it has it back on the next frame, as the ribbon is
 always there; **Reset Palette Layout** remains for the palettes that do close. A tab every panel of which is hidden says so, with a button that brings them all back. **Done** in Edit
-Tools keeps the palette layout, the panels and the tools in the preset the window wears (the one ticked in the Project scale chip); with
-no preset chosen it changes the window only and says so. The ribbon and the
-palette read both through `ribbon::tool_rules` and `ribbon::panel_rules`, set each frame; `ribbon::panel` leaves out a panel the scale or
+Tools keeps the palette layout, the panels and the tools in the preset the window wears (the one ticked in the presets menu); with
+no preset of the user's chosen it changes the window only and says so. The ribbon and the
+palette read both through `ribbon::tool_rules` and `ribbon::panel_rules`, set each frame; `ribbon::panel` leaves out a panel
 the user does, `big_button`, `small_button`, `stacked_button` and `list_row` a tool. A preset (`presets::Preset`) keeps, by name, where the
-palettes are and which are closed, the panels and tools shown, the profile, the scale and the layout; reading a preset's palettes keeps
+palettes are and which are closed, the tabs, panels and tools shown, the profile, the discipline and the layout; reading a preset's palettes keeps
 exactly the set it was saved with (`Policy::Preset`), so a palette added by a later version stays closed in an old preset, while the
-window's own layout (`Policy::Live`) still opens it. Applying a preset puts its profile first, then its layout, panels, tools and scale.
+window's own layout (`Policy::Live`) still opens it. Applying a preset puts its profile first, then its layout, tabs, panels, tools and discipline.
 Settings > User Interface > Presets saves the layout now under a name, uses, edits or deletes one, shows every tool and every panel again,
-and edits a preset's profile, palettes, panels and scale without touching the window until Use. A preset's **Reset to Standard View**
+and edits a preset's profile, palettes, tabs, panels and discipline without touching the window until Use. A preset's **Reset to Standard View**
 resets its content (the standard layout of its profile, no hidden panels or tools, Team, floating), keeping its name, its place and its
 profile; the window's own **Reset Palette Layout** is a separate action: the standard docking of its profile, every panel and every tool
-shown again, the project's scale untouched. A settings file's presets are read as hostile: unnamed, over-long
+shown again, the discipline's tabs untouched. A settings file's presets are read as hostile: unnamed, over-long
 or repeated ones are left out, 32 at most; a preset from before profiles were kept in them leaves the window's profile alone when applied.
 Rev's ribbon never draws the Tools palette, but the palette stays in the layout as the user's intent: switching profiles no longer
 rewrites the saved palettes or the presets.
 
-Themes, the same in both profiles. The window follows the system's light or dark until the user picks (Settings > User Interface >
-Theme, or View > Dark Mode); beside the profile's own light, dark and dark-with-a-light-canvas are three presets, dark ones (`style::Scheme`:
-Dracula, after the open theme of that name, Midnight and AMOLED), and an accent colour of the user's own over any of them. `style::palette`
+Both profiles start in BIMCraft blue and follow the system's light or dark mode. Settings > User Interface > Theme and
+View > Dark Mode offer Light, Dark and Dark UI with a Light Canvas. DTG Light and DTG Dark are optional palettes, alongside
+the dark presets Dracula, Midnight and AMOLED. All accept the user's colour overrides. Primary buttons use white semibold
+labels on a deeper BIMCraft blue. With a custom accent, the label switches between black and white for contrast.
+The Family Types preview, selected parameters and selected materials use the current palette. The drawing keeps its own
+grid and selection colours. `style::palette`
 works out the frame's colours from the profile, light or dark, the scheme and the accent, `style::follow` puts them in force each frame (and
 the widgets' look once they change) and `pal()` returns them, by value. An accent (`with_accent`) is the fills and strokes, a quarter of it
 over the card for what is picked, and its lettering stepped toward the text's colour until it holds 4.5:1 on every ground it is read on, so
 any accent stays legible; the contrast test runs every theme and an accent of every kind on each. The drawing keeps its own colours
 (`canvas_pal`). `settings.json` keeps the scheme and the accent beside the theme.
+
+The desktop dialogs share a title area, a scrollable body and an action row that stays in reach in a short window.
+[Family Types](../images/studio-family-types.png) shows a preview beside the parameter table.
+[Materials](../images/studio-materials.png) keeps the library, properties and preview together.
+[Settings](../images/studio-settings.png) groups preferences by page.
+[Type Properties](../images/studio-type-properties.png) groups the fields by purpose.
 
 Own colours over any theme, the same in both profiles. Beside the accent, Settings > User Interface > Theme takes a panel colour, a
 canvas colour and a text colour of the user's own (`style::Look::panel_colour`, `canvas_colour`, `text_colour`), each with a Reset
@@ -665,7 +1012,7 @@ type without layers as one band. A wall's run from its exterior face to its inte
 dashed where it runs (`walls::depth`, the core's own rule) and named under it; a click on the picture sets the line nearest it, through
 `modify`. A floor's, a roof's or a ceiling's run from the top down. Under it, for doors that swing, which way they open (`opening_picker`): four
 plans of a door in its wall (as placed, hand flipped, facing flipped, both), the one the selected doors share lit, a click setting
-their `flip_hand` and `flip_facing` through `flip`; a door whose leaves slide, fold or stay put has no such pictures. A room's colour on plans is its type's, so it is set in the room type's Type Properties
+their `flip_hand` and `flip_facing` through `flip`; a door whose leaves slide, fold or stay put, or whose family turns one way alone, has no such pictures. A room's colour on plans is its type's, so it is set in the room type's Type Properties
 (`properties::RoomRows`, Edit Type with a room selected): under Floor and Ceiling, the floor type and the ceiling type its rooms have
 of their own (None first) and each one's offset from the room's level; under Graphics, Colour on plans and its swatches or any other
 colour (`RoomType::colour`, red, green and blue, none for no fill), which plans draw as a fill of each of its rooms' regions behind
@@ -702,11 +1049,8 @@ Properties' filter. With a selection of several categories, the line under the T
 and edits, the selection staying as it is: `BimApp::palette_ids` is the selection narrowed to it, and the palette's subject, the Type
 Selector, Edit Type (from the palette, the ribbon or the right-click menu) and every edit the palette sends read it, never the selection.
 `palette_filter` keeps the selection it was picked for, so a new selection starts it over.
-A sheet's **Size** and **Orientation** are drop-downs in Properties, not typed strings: every named paper and `Custom…`; and
-`Landscape` or `Portrait`, with the paper it gives shown beneath (`297 × 210 mm`). `Custom…` shows Width and Height, numbers in mm
-from 100 to 1219.2, and writes a `width x height` size when one is typed; `BimApp::sheet_custom` keeps the chosen sheet custom while
-its size is still a named one. Landscape is the default and is left out of the file; Portrait swaps the paper's sides and leaves the
-views at their paper coordinates. Each change is one `modify`, so one Undo.
+A sheet has no Size or Orientation in Properties: its paper is its sheet type's title block's, shown read-only
+([views and graphics](views-and-graphics.md)).
 What the palette reads of its elements, `element_json`, it reads several times a frame (the Type Selector, the rows, a family's
 parameters), and a component's says the room it stands in, which costs its level's room boundaries: `BimApp::elements_json` keeps
 each element's for the model it was found in (`palette_json`, by a `Weak<Model>` as the canvas keeps room outlines) and finds what it
@@ -739,7 +1083,7 @@ that stops following one has its own settings back as they were. The bar's Visib
 its own), lists <None> and the templates of the view's kind (`listed`), and a pick is one `graphics {template}`. Its Save as field makes one from
 the view as it is that controls only what it shows and its phase (`SET`: categories, filters, phase with its phase filter; `template {from,
 controls}`), and the view follows it, the two in one transaction and one undo step; a name a template has already is said and makes nothing, as
-`template` would change that one. The Sketch scale leaves the menu out with View Templates, and a long name is cut short on the bar. The bar
+`template` would change that one. A long name is cut short on the bar. The bar
 runs onto a second row where the view is narrower than it, never under the palettes beside the view: its rows run down, so `footer.rs` starts
 it as high as it was tall the frame before, and its foot stays on the view's.
 
@@ -910,8 +1254,16 @@ undo snapshot: the command's label and the elements it made and took away, by ca
 or Delete Door (else the label). A click runs `undo` or `redo` with `count`.
 
 Several projects and family documents can be open at once, in any order: `projects.rs` keeps each background project's session, view tabs, selection, undo history and autosave as an `OpenProject`, all sharing the window's one row of view tabs (`BimApp::tabs`, each tab remembering its owning project or family; a new, opened or sample project adds its tab rather than replacing the one in front, and family documents stay open across switches). A family's Load into Project asks which open project takes it when several are open. The row is always a single line: when tabs don't fit, a `•••` tab at the end lists the hidden tabs by name. Right-clicking a tab offers the Group Tabs checkbox: grouped, a project's tabs sit next to each other (reordered when grouping turns on) and new tabs open within their project's group; ungrouped, new tabs open last. In the floating layout each group is its own little card; in the compact layout groups are separated by a wider gap. Settings > User Interface > Tabs (`tabcolors.rs`) has the Enable colored tabs switch, the Group Tabs checkbox (also on a tab's right-click menu) and Tab Colors…, which opens the properties window of up to ten colours (Tab 1 Color, Tab 2 Color, …), each with its own switch; while on, the tabs of open projects and families are tinted in opening order with the colours turned on, and the choice is kept in `settings.json`. An untouched blank first project gives way to the first project opened or started, and closing a project's last tab closes the project (the last one goes back to the start page). Tabs. Ribbon and view tabs are pills (`tab_button_with`): the open one in the accent's soft tint, a contextual one solid green
-when open and tinted green when not. A view's × is part of its tab (`tab_button_with`'s `room`). The ribbon's tab row scrolls
-sideways with the wheel in a window too narrow for it.
+when open and tinted green when not. A view's × is part of its tab (`tab_button_with`'s `room`). The ribbon's tab row stays one
+line: when the tabs do not fit, chevrons at the row's edges scroll it by one tab (`‹`/`›`, from the left edge and before the
+fold button, inactive at the end they point to), a `•••` button before the fold button lists the tabs not wholly in view in row
+order, and the wheel over the row scrolls sideways (vertical wheel right/left, Shift+wheel and horizontal trackpads as they
+come, consumed so the view below stays put). The active tab is scrolled minimally into view on any choice, shortcut,
+contextual tab, plugin tab or resize, and a tab reached with Tab/Shift+Tab is brought into view and activated with Enter/Space.
+When every tab fits, there are no chevrons, no `•••`, no extra gap and no scroll offset; its position is ephemeral window state,
+never kept in settings or the project. A tab taken out by its box in Edit Tools (`tabs_hidden`) is none of the row's: the `•••`
+button, **More tabs**, lists only tabs scrolled out of view, and "hidden" is said only of a tab taken out. In Edit Tools the row
+has every tab with its box, part of the tab's width, and the chevrons reach them all.
 
 The look. `style.rs` holds the tokens: the palettes, light and dark, with a dark app bar; the
 card frame (`style::card`: 8 px corners, a hairline border and a soft shadow, standing `GAP` off the edges it's told to); IBM Plex Sans
@@ -932,7 +1284,9 @@ on a schedule row in an inactive window both activates that window and picks wha
 activates it. A pick made on a schedule row is applied once, after every view has drawn (`BimApp::pending_pick`), so the plan,
 the section and the 3D view all show it in the same frame. The Options Bar (`BimApp::options_bar`) floats over the view's top left, an `Area` above it, while there's something on it (a
 contextual tab's name, a tool's options): coming and going it takes no room, so the view never moves under a drag when a selection
-fills it, and a click on it never reaches the view. File > Settings > Layout picks Floating (the cards) or Compact (`BimApp::compact`, kept in `settings.json` as
+fills it, and a click on it never reaches the view. While a sketch, a toposolid's points, Edit Group or a railing's Edit Hosts (Finish alone) is open it starts with Finish and Cancel
+(`BimApp::mode_chips`) in the Tools palette's layout, where the palette's own pair moves with the list over it; under the ribbon it has them
+only while the ribbon doesn't show its Mode panel (`mode_shown`). File > Settings > Layout picks Floating (the cards) or Compact (`BimApp::compact`, kept in `settings.json` as
 `layout`): the same pieces flush to the edges and square, the view's tabs and its control bar strips above and below it, `style::gap` and `style::card` reading it each frame (`style::follow`, given the `Look` the user kept: Compact and the Light Canvas).
 Text holds 4.5:1 and a focus ring or an icon 3:1 on what it sits on, in both themes (`style::tests` computes WCAG's ratio for every pair the
 window draws): `accent` is for fills, strokes and the drawing, `accent_ink` for the accent as text, an icon or a focus ring
@@ -969,8 +1323,9 @@ macOS keeps its own.
 
 The least a window can be is `window::MIN_SIZE`, 900 by 560 points (`main` gives it as the window's minimum), and nothing runs under, over or
 past anything else there (`tests/smallest.rs`, in the window's real geometry): the app bar's title sits between the quick access and the
-caption buttons, in the window's middle if it fits there and cut short with an ellipsis if not; the ribbon's tab row scrolls, and a tab just
-picked (a contextual tab comes last of all) is scrolled into view; the Options Bar wraps to a second line, and a view's navigation bar
+caption buttons, in the window's middle if it fits there and cut short with an ellipsis if not; the ribbon's tab row scrolls with
+its overflow chevrons, More tabs `•••` menu and wheel, the fold button stays in reach at its right, and a tab just picked (a
+contextual tab comes last of all) is scrolled minimally into view; the Options Bar wraps to a second line, and a view's navigation bar
 steps under it where a drop-down (which doesn't wrap) still reaches over it (`BimApp::nav_corner`); and a stack of palettes standing over another leaves it `dock::LAST_MIN`, so its last card never runs under the status bar,
 even when the window was brought down from a taller one. Nothing is fitted to a size below that: the window is asked not to go there.
 
@@ -980,7 +1335,8 @@ wide for the window makes room from the right, on the last frame's widths (`ribb
 over to its list (`ribbon::handed_over`: counted, not drawn), and when one tool left isn't room enough it folds to one button that lists
 them all, and the panel before it is asked; what still doesn't fit scrolls sideways. A panel drawn with `ribbon::yielding` is asked
 first and hands over all but its first tool at most (the family document's Model and Datum, whose last tools are greyed, not in
-BIMCraft yet); one drawn with `ribbon::kept` is asked last, once every other has folded (the family document's Family Editor, Load
+BIMCraft yet), or all but the first few it names with `ribbon::yielding_past` (Room & Area keeps Room and Room Separator, so a
+window too narrow for the area tools lists them and leaves every other panel as it was); one drawn with `ribbon::kept` is asked last, once every other has folded (the family document's Family Editor, Load
 into Project). Once every panel has made what room it can, `ribbon::tab` asks no frame more. A tool that drops a list of choices down (Project
 Units, Schedules, Duplicate View...) goes through `ribbon::choices`, never `Popup::menu` on its own button: egui keeps one
 popup open, so a popup of a row's own closes the panel's list that holds the row, and with it itself. In a list the choices are a
@@ -1035,7 +1391,7 @@ fill pattern's families are open they share the room with the list, half each. L
 note at the least window and asks that every button lie inside it. The room is worked out from the heights of the rows, not measured after layout, so a label that wraps
 in a language with long words can take a row or two more than it reserved: the dialog then scrolls a little instead of fitting exactly.
 
-Manage > Technical Standards (`standards.rs`) shows a built-in standard (NBR, ISO, ANSI, EU, JIS, UA — DSTU B A.2.4-4:2009) as a preset that is read-only: its
+Manage > Technical Standards (`standards.rs`) shows a built-in standard (NBR, ISO, ANSI, EU, JIS, UA — DSTU B A.2.4-4:2009, VN — TCVN 5671 / 5570) as a preset that is read-only: its
 tabs say what it sets, the badge says `Built-in — read-only`, and Duplicate… makes a copy of the project's, either from the preset or
 from what the project draws now (Start from the project's current settings), and switches to it. A standard of the project's is
 edited in the same tabs: Overview (region, governing body, references, description, projection, default units), Line Weights, Sheets &
@@ -1079,7 +1435,7 @@ apart with Ungroup and made again with Create Group cannot take its old name (th
 detail groups and repeating details are placed in plans only; Properties' Group row is read only. Pick Lines and the polygons are Draw-panel tools that make
 curves, not commands, so an agent draws the curves they would make. A sketch's Trim, Offset, Split, Fillet, Join, Vertex and Convert Spline (`sketch_modify` and its neighbours
 in `draw.rs`) act on the sketch the window holds with the core's `draw` and `curves` functions and are not commands, so the CLI and MCP cannot reach them. The Align tool on a
-pattern asks `Model::align_pattern` where the pattern then starts and sends the answer through `modify`, saying the core's refusal when it gives one. The patterns list is not virtualized: rows off the screen paint
+pattern sends `align_pattern`, saying the core's refusal when it gives one. The patterns list is not virtualized: rows off the screen paint
 no swatch, but each still lays out its widgets. A sketch's Ctrl+Z takes back at most the last 100 changes (`sketch::UNDO`); an older one is forgotten. The window tells a replaced project by its `uid`, so
 `open` of the very file the window already holds, put in the session's place by a script or an embedder, is not noticed: the file keeps its `uid`, and a sketch or a dialog's draft survives it
 (the core's `Session` counts its replacements in a private `resets`; a public reader of that count would let the window see this one too).
@@ -1116,12 +1472,32 @@ corners at joined ends no longer leave it short. Tab over a dimension chain step
 A dimension selected also offers Edit Dimension References on the Modify tab, as its right-click menu does: a click on a picked reference
 takes it out, a click on another face, axis or corner of the same element adds it (faces are independent), a click in the open confirms
 and leaves the edit (Enter too), and Esc cancels. Tab over an element steps through its faces, axes and corners, highlighting the reference a click would
-bind, while creating a chain or editing one (`dimension_references`). Dragging a dimension moves it only square to its line (`dragged`
-projects onto the line's normal); it never slides along itself.
+bind, while creating a chain or editing one (`dimension_references`). In a floor or reflected ceiling plan, select an aligned or linear
+dimension with free segments to see grips at its witness points and ticks. Drag a grip to an element endpoint, midpoint or
+compatible edge; over a wall, the line Prefer names, its core's faces among them, or any line right under the pointer. A
+locked, equal or pinned dimension and a group's (outside Edit Group) have no grips. The highlighted reference and the preview show the new measurement before release. Dropping in empty space or
+pressing Esc leaves the reference as it was. A midpoint follows its element as the element moves or changes size. A drag from
+the dimension line between its witness grips still moves the line along its normal. In a 3D view, selected aligned dimensions
+also show witness grips for retargeting to model vertices, edges or edge midpoints. They use snap coordinates in world space,
+as newly placed 3D dimensions do.
 
 In the app bar beside Settings, the AI button (`BimApp::agents_toggle`) is Settings > Agents' Let agents work on this project, for a
 quick switch, and is lit while it is on. Finish and Cancel Edit Mode wear green and red, in any theme, through the palette's `context`
-and `error` (`inked_button`). The Line Style lists show a sample of each style (`linestyles::style_row`): the Options Bar's, Properties', and the patterns of the
+and `error` (`inked_button`). On the ribbon a sketch's tab reads as Revit's does, left to right: Mode first, Cancel Edit Mode over Finish
+Edit Mode (`BimApp::mode_panel`, `sketch::mode_button`; in the Tools palette they keep their place at the list's end), then Draw, whose
+shapes stand in a gallery five across and three down in a darker well, the rest two scroll arrows away (`ribbon::gallery`,
+`Drawing::gallery_top`; a list shows them all). While Pick Walls is on, its options come to the ribbon as panels
+(`BimApp::pick_walls_panels`, `pick_on_ribbon`) and leave the Options Bar: a soffit's and a floor's Set Offset (Extend Into Wall, which measures from the
+core's face and not the finish's, and Offset), a roof footprint's Slope (Define Slope: whether the lines picked from now on, and the ones
+selected, slope) and Create Roof (Extend Into Wall, Overhang, from the same face). Pick Roof Edges brings none. A sketched roof's lines are
+its edges: Finish sends `overhang` 0 and the sketch's Options Bar has no Overhang of its own, Pick Walls' Overhang being what sets a line out
+from its wall (the Roof tool that takes its outline from walls keeps its Overhang). A roof whose lines were all picked with one Overhang
+is the exception, as Revit's: Finish sends the lines on their walls' faces and that Overhang as the roof's own (`picked_overhang`), so the
+roof meets its walls at its base height and its eaves hang lower. Lines picked with overhangs that differ stay the roof's edges, at its
+base height, and the status bar says so, until a roof's edges have overhangs of their own. A picked line run on to its neighbour's at a
+corner is still its wall's pick (`forget_moved_picks`). In the Tools palette Pick Walls' options stay on the
+Options Bar. A button's tooltip written as "Name: what it does" shows the name in bold over the description (`tooltip` in `lib.rs`); any
+other tip shows as written. The Line Style lists show a sample of each style (`linestyles::style_row`): the Options Bar's, Properties', and the patterns of the
 Line Styles dialog and Visibility/Graphics' dashes (`sample_row`). A padlock open is hollow with its shackle swung clear; shut, it is
 filled; its tooltip says what it does. The Type Selector's list is as
 wide as the selector, a long name cut short and whole in its tooltip; wall types show their layers by share and material
@@ -1130,10 +1506,11 @@ wide as the selector, a long name cut short and whole in its tooltip; wall types
 **Edit roof pitches** in the selected footprint roof's Properties enters a pitch-only selection mode in plan/3D.
 `roof_edges.rs` maps numbered eaves to their source planes, draws edge/plane outlines with the canvas palette in
 both 3D painters, and shows an explicit selection count. Ctrl/Command-click toggles edges; Shift-click removes.
-The ordinary whole-element hover/selection is suppressed. Selected pitch stages changes; all pending edge numbers
-are listed before Apply pitches sends one shared `modify` command. Cancel/Escape discards them. The mode ends on
+The ordinary whole-element hover/selection is suppressed. A table lists each sloping edge with its pitch and its plate offset;
+clicking its row picks it, as does clicking the edge or its "Edge n" name in the view. Selected pitch and Selected plate offset
+stage changes; all pending edge numbers are listed before Apply pitches sends one shared `modify` command. Cancel/Escape discards them. The mode ends on
 another tool, unsupported view, external selection or model revision. Undo/Redo asks to Apply/Cancel first. Geometry
-updates after Apply; Edit Boundary remains the way to change slope definition or footprint geometry.
+updates after Apply; Defines Slope there turns the picked edges' slopes off or on, and Edit Boundary changes the footprint.
 
 Roof footprint pitches: selecting several sketch lines with Ctrl-click or a selection box shares Defines Slope and
 Slope in Properties. Mixed definitions show an indeterminate checkbox (click enables all); differing overrides show
@@ -1181,6 +1558,20 @@ Fetch is off. **Pick on Map** (`site/map.rs`), in the area box's box of degrees,
 threads, only the tiles in view; the credit in the corner): drag to draw the box (Move map turns a drag back into a move; the wheel pressed
 or the right button always moves), wheel or double click to zoom about the pointer, Go to (a pair pasted from a map). The site's place is
 marked. With no fetcher or no tile, the map is its lines of latitude and longitude. The tests (`tests/site.rs`) use a fake fetcher.
+
+## Pipes, ducts, cable trays and conduits
+
+Their tools draw with fittings shown before the click: the elbow, tee or reducer the click would place is worked out by
+the click's own command on a copy of the model (`routing::tools::preview`) and drawn as the run is. The Options Bar adds Size
+(the type's routing preference's sizes), Slope (pipes), Inherit Elevation, Inherit Size and Tag on Placement. They draw in
+plans, sections, elevations and the 3D view, on its active work plane (`route_draw.rs`;
+[routing](routing.md#drawing-in-every-view)); ducts have the HVAC tab. A component's
+connectors snap as connectors. A selected fitting shows Revit's `+` and `−`; Show Disconnects marks open ends; the Routing
+panel of a selection holds Connect Into, Cap Open Ends, Reapply Type, Change Slope (its slope typed in the Options Bar) and
+Routing Preferences; Type Properties has the type's System Type and insulation, Properties a pipe's Slope Arrow. The window's part
+is `routing.rs`; what it does is in [routing](routing.md#the-desktop-drawing-with-fittings). Components selected with connectors offer Generate Layout,
+a panel of its own that pages through the core's solutions over the plan and builds the one shown (`generate_layout.rs`;
+[routing](routing.md#auto-routing-route-and-generate-layout)).
 
 ## Background grids
 
@@ -1269,6 +1660,12 @@ Other model creation/modification tools still use their supported plan/3D workfl
 
 ## Lengths in fields
 
+A new length's box is `length::model` (`length.rs`), or `length::paper` for a size on a sheet (a text's height, a tick), which is in
+inches in a feet project and in millimetres in any other; the Family Editor's are. Both show and take the project's units: `3' 6"`,
+`3'-6 1/2"`, `3-1/2"`, `3/32`; what is typed is read on Enter or when the box is left, never key by key, and a box left as it was
+keeps its value whole. `length::follow` tells them the open project's units each frame. A box that keeps its text as typed (the
+Options Bar's Offset in the Family Editor) is tidied by `length::tidy` once it is left.
+
 A dialog that fills a field from the model and reads every field back when OK or Apply is pressed (Type Properties, a room type's
 offsets, a stair type's rules, Edit Pattern, a view range, Reinforce, a project parameter's value, a family's type parameters)
 fills a length with `Units::field`, never `Units::length`. `length` is what drawings show, rounded (3 mm in metres is `0.00`), so
@@ -1295,6 +1692,14 @@ An unchanged Apply/OK skips the type command, so one Undo reaches the real edit.
 existing `type`, `family` and `type_parameter` commands. Instance/project-parameter change-only controls retain their existing
 paths. Family Editor, the separate stair-rule table and other dialogs are outside this bounded staging repair.
 
+## The selection and the right-click menu
+
+The selection is the model's, not a view's: opening any view (a plan, a section, the 3D view, a sheet, a schedule) keeps it
+(`BimApp::open_sheet`), each view shows it, and a schedule's rows (`schedule::Table::ids`, `elements` in the command's output)
+highlight what's selected and pick what they list.
+Every view has the right-click menu of `context.rs`: an item is an `Action`, offered by `context_items` and done by
+`act`.
+
 ## Units in values and signs
 
 **Manage > Project Units** (UN) opens Revit's dialog: a discipline (Common), a table of the kinds of value a project shows —
@@ -1311,7 +1716,8 @@ project, so saving and opening a project does not depend on it; signs are the pr
 format's own options (`Show units in values`, `Show + for positive values`, `Show ± for zero`, `Sign after the number`,
 `Text by the sign`, `Suppress trailing 0's`, `Suppress 0 feet`, `Use digit grouping`, `Suppress spaces`, `Unit symbol`), kept
 with the project; every quantity's format has its own
-`Rounding` (`10`, `100`, `1000`, `1`, `0.0`, `0.00`, …) and places after the point. The table's
+`Rounding` (`10`, `100`, `1000`, `1`, `0.0`, `0.00`, …) and places after the point. `Suppress 0 feet` on Length is read by
+dimensions too, in every view (`Model::dimension_length`): `0'-7"` is drawn `7"`, and `5'-0"` stays. The table's
 `Decimal symbol/digit grouping` picks how numbers write their point and grouped thousands (`123,456,789.00`, `123.456.789,00`,
 `123 456 789.00` or `123456789.00`). Fields that only commit on change keep `Units::field`'s exactness; read-only values use `Units::length_to` and the project's `Model::area` and
 `Model::volume_shown`.
@@ -1323,6 +1729,26 @@ command's `signs` parameter, because the printed drawing depends on them) win wh
 labels take the Length format's signs, else their own convention (`+3.600`, `±0.000` for a spot elevation, unsigned for a level
 label), and fields take their quantity's format. Rounding comes before the sign (`-0.0004` m at three places is `±0.000`).
 Changing them is one command, so Undo is one step.
+
+## The welcome
+
+A newcomer is met by six pages over the window (`welcome.rs`): what BIMCraft is, with links to the website, the wiki and its
+contribution page; the layout; the colours; the preset (a discipline); the shortcuts and the orbit key; and where to change all of
+it later. Next is the only button, the dots under the page go to any page, and the × closes it.
+
+- **When:** the desktop's `main` opens it when there is no settings file (`settings::first_run`), never for `--bench`. A damaged file,
+  or a folder that cannot be read, is not a newcomer's.
+- **Live:** a pick changes the window at once, through what Settings uses (`change_profile`, `pick_theme`, `pick_discipline`), and the
+  start page is put away until the end. Shortcuts follow the layout until the user picks a set.
+- **In the main window**, undimmed (`popup::Modal::over_the_window`), never a window of its own as other dialogs are on the desktop:
+  opened while the main window is still coming up, that one came out behind it on Linux.
+- **What it leaves:** nothing is saved while it is open (`keep_settings`). Get started keeps the choices; the × (or Escape) puts back
+  what the window had, the defaults. Either writes the settings file, changed or not, so it does not return. A window closed
+  half-way has answered nothing, and meets the welcome again.
+- **Its pictures** are drawn in code: the logo building itself (`house`, after `assets/app-icon/bimcraft.svg`), and the layouts and
+  themes in small (`window`, in `style::palette`'s colours). The animation ends, so an idle welcome asks for no frames.
+- **To look at it:** `BIMCRAFT_WELCOME_DUMP=<folder> cargo test -p bimcraft-ui-egui --lib welcome_screenshots`. To meet it again, move
+  `settings.json` away.
 
 ## Benchmarking the window
 
@@ -1421,3 +1847,16 @@ whose file is gone marked "(not found)", and Add… (at the end), Remove (the en
 File > Save As is a submenu, as Revit's: **Project…** (Ctrl+Shift+S, as before) and **Template…**, which asks for a `.bimt` and
 lists it. A `.bimt` typed in the project's dialog saves a template the same way, and what waited on the save (closing, New)
 waits on, the project still being unsaved.
+
+## Finishing and repeating tools
+
+Place Wall Sweep, Place Fascia and Place Gutter end as Revit's do (checked in Revit 2027,
+`bimcraft-contribution/interactions/gap-list.md`): a click on nothing pickable places nothing and goes back to Modify
+(`BimApp::finish_placing`), and the sweep's aim is dropped as soon as the pointer leaves every wall, so it never lands on the
+last wall hovered. The first `Esc` ends the run being placed (`fascia_current`, `gutter_current`, the sweep's held height)
+and keeps the tool; the next one leaves it.
+
+A placing tool started (one with a `Place …` or `Create …` contextual tab, `BimApp::place_title`) goes first in
+`recent_tools`, once, at most five. The view's right-click menu offers `Repeat [Place Wall]` and `Recent Commands`, its list
+newest first, and `Enter` in Modify with nothing selected, Tab-lit or typed starts the last tool again, as Revit's Repeat.
+Inside a sketch neither is offered.

@@ -232,7 +232,7 @@ impl Query {
             && has(&e.uses, &self.uses)
             && has(&e.native, &self.region)
             && self.min_temp_c.is_none_or(|t| e.min_temp_c.is_some_and(|bears| bears <= t))
-            && self.height.is_none_or(|[lo, hi]| e.mature_height[1] >= lo && e.mature_height[0] <= hi)
+            && self.height.is_none_or(|[lo, hi]| e.mature_height.is_some_and(|h| h[1] >= lo && h[0] <= hi))
             && fold(&self.text).split_whitespace().all(|word| names.contains(word))
     }
 }

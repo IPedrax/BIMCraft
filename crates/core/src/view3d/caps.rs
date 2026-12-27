@@ -6,8 +6,8 @@
 use std::sync::{Arc, Mutex};
 
 use super::{
-    Camera, EDGE, Image, P3, SLAB, Solid, VisualStyle, add, cross, dot, layered_with, mix, mul, outline, solids_cancellable_for_view, sub,
-    unit, weighed,
+    Camera, EDGE, Image, P3, SLAB, Solid, VisualStyle, cross, dot, layered_with_omitting, mix, mul, outline, solids_cancellable_for_view,
+    sub, unit, weighed,
 };
 use crate::geom::{self, P2};
 use crate::graphics::{Detail, Look};
@@ -38,7 +38,8 @@ pub struct CapSource {
 }
 
 /// A triangle of a cap: its corners (wound so that its face turns out of the box), the element it cuts, the colour it is filled with, the box's face it is on (its normal, out
-/// of the box) and which cap it is of, each its own plane, so an edge shows between two.
+/// of the box) and which cap it is of, each its own plane, so an edge shows between two: what is cut in pieces that are one
+/// (the ground's slabs in a layer) is one cap.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CapTri {
     pub p: [P3; 3],
@@ -95,7 +96,12 @@ fn level(s: &Solid, z: f64) -> Vec<Vec<P2>> {
             geom::clip(&geom::clip(&plan, |q| z - s.z_at(q).0), |q| s.z_at(q).1 - z)
         }
         Solid::Prism { ring, bottom, top, .. } => geom::clip(&geom::clip(ring, |q| z - bottom.at(q)), |q| top.at(q) - z),
+        // Cut where it is, a hole in it a hole (a curb all round a floor); one that isn't closed, by what surrounds the cut.
         Solid::Mesh { tris, cut: true, .. } => {
+            let rings = crate::family::views::plan_cut(tris, z);
+            if !rings.is_empty() {
+                return rings;
+            }
             let mut pts = Vec::new();
             for [a, b, c] in tris {
                 for (x, y) in [(a, b), (b, c), (c, a)] {
@@ -148,6 +154,8 @@ impl CapSource {
     /// [`CapSource::new_for_view`], given up when `cancelled` says so.
     pub fn new_for_view_cancellable(m: &Model, view: Option<Id>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<CapSource> {
         let mut pieces = Vec::new();
+        let own = view.or(m.default_3d()).and_then(|id| crate::graphics::graphics_of(m, id)).cloned().unwrap_or_default();
+        let shafts_not_cutting = crate::graphics::shafts_not_cutting(m, &own);
         for solid in solids_cancellable_for_view(m, view, cancelled)? {
             if cancelled() {
                 return None;
@@ -160,7 +168,7 @@ impl CapSource {
             if matches!(m.elements.get(owner), Some(Element::Toposolid(_))) && matches!(solid, Solid::Mesh { .. }) {
                 continue;
             }
-            for (solid, layer) in layered_with(m, solid) {
+            for (solid, layer) in layered_with_omitting(m, solid, Some(&shafts_not_cutting), crate::graphics::phase_of(m, &own)) {
                 let corners = solid.corners();
                 let Some((lo, hi)) = corners.iter().fold(None, |b: Option<(P3, P3)>, p| {
                     let (lo, hi) = b.unwrap_or((*p, *p));
@@ -233,7 +241,10 @@ impl CapSource {
             return out;
         }
         let plain = look.is_plain();
-        let mut seams: Vec<(Id, Option<usize>, [P3; 2])> = Vec::new();
+        let mut seams: Vec<Outline> = Vec::new();
+        // The caps numbered so far, and those made of more than one piece: whose, in which layer, of which part, on which face.
+        let mut count = 0u32;
+        let mut whole: std::collections::BTreeMap<_, u32> = std::collections::BTreeMap::new();
         for axis in 0..3 {
             let (a, b) = plane_of(axis);
             for (at, out_of_box) in [(lo[axis], -1.0), (hi[axis], 1.0)] {
@@ -245,8 +256,7 @@ impl CapSource {
                     // A framing member, or a wall's layer of a function the view hides (Walls > Finish), as the view shows it.
                     let vis = p.solid.vis();
                     let member = crate::family::visibility::framing(vis);
-                    let tagged = crate::family::visibility::framing(vis).is_some() || crate::family::visibility::layer(vis).is_some();
-                    if (!plain && !look.shows(owner)) || (tagged && !look.forms_show(vis, true)) {
+                    if (!plain && !look.shows(owner)) || !look.forms_show(vis, true) {
                         continue;
                     }
                     let ring = [(P2(1.0, 0.0), lo[a]), (P2(-1.0, 0.0), -hi[a]), (P2(0.0, 1.0), lo[b]), (P2(0.0, -1.0), -hi[b])]
@@ -256,15 +266,32 @@ impl CapSource {
                         continue;
                     }
                     let ring: Vec<P2> = if geom::area(&ring) < 0.0 { ring.into_iter().rev().collect() } else { ring };
-                    let layer: Option<&Layer> = p.layer.and_then(|k| layers_of(m, owner).get(k));
+                    let layer: Option<&Layer> = p.layer.and_then(|k| layers_of(m, owner, look.phase()).get(k));
                     // A framing member's in the framing type's material, where it has one of its own.
                     let framing = member.filter(|m| *m).and(layer).zip(crate::framing::material_of(m, owner));
                     let own = framing.map(|(l, material)| Layer { material: material.to_string(), ..l.clone() });
                     let layer = own.as_ref().or(layer);
                     let u = if axis == 2 { p.along } else { P2(1.0, 0.0) };
                     let (base, strokes) = crate::render::cap_fill(m, look, (owner, layer), &ring, u, (n, detail));
-                    let color = base.unwrap_or_else(|| if plain { p.solid_color() } else { look.cut_fill(owner, p.solid_color()) });
-                    let cap = out.tris.len() as u32;
+                    // A layer marked demolished in the view's phase is capped in the demolished
+                    // override's cut colour, as a section bands it; the rest of the floor as it stands.
+                    let demolished = layer.is_some_and(|l| l.demolished) && matches!(m.elements.get(owner), Some(Element::Floor(_)));
+                    let color = if demolished && !plain {
+                        look.demolished()
+                            .and_then(|o| o.cut.fill.or(o.cut.color))
+                            .map_or_else(|| look.cut_fill(owner, p.solid_color()), |[r, g, b]| Rgb(r, g, b))
+                    } else {
+                        base.unwrap_or_else(|| if plain { p.solid_color() } else { look.cut_fill(owner, p.solid_color()) })
+                    };
+                    // What is cut in pieces that are one (the ground's slabs, a mesh's cut round a hole) is one cap, outlined as one.
+                    let ground = matches!(m.elements.get(owner), Some(Element::Toposolid(_)));
+                    let part = if ground { None } else { Some(*i) };
+                    let mut number = || {
+                        count = count.saturating_add(1);
+                        count
+                    };
+                    let one = ground || matches!(p.solid, Solid::Mesh { .. });
+                    let cap = if one { *whole.entry((owner, p.layer, part, axis, at.to_bits())).or_insert_with(number) } else { number() };
                     let at3 = |q: P2| lift(axis, at, q);
                     for [x, y, z] in geom::triangulate(&ring) {
                         let (Some(x), Some(y), Some(z)) = (ring.get(x), ring.get(y), ring.get(z)) else { continue };
@@ -273,16 +300,23 @@ impl CapSource {
                         let p = if dot(cross(sub(y, x), sub(z, x)), normal) < 0.0 { [x, z, y] } else { [x, y, z] };
                         out.tris.push(CapTri { p, owner, color, normal, cap });
                     }
-                    let edge = if plain { EDGE } else { look.edge(owner, EDGE) };
-                    if matches!(m.elements.get(owner), Some(Element::Toposolid(_))) {
-                        seams.extend(geom::ring_edges(&ring).map(|(x, y)| (owner, p.layer, [at3(x), at3(y)])));
+                    let edge = if demolished && !plain {
+                        look.demolished().and_then(|o| o.cut.color).map_or_else(|| look.edge(owner, EDGE), |[r, g, b]| Rgb(r, g, b))
+                    } else if plain {
+                        EDGE
+                    } else {
+                        look.edge(owner, EDGE)
+                    };
+                    if one {
+                        seams.push(Outline { owner, layer: p.layer, part, face: (axis, at), edge, ring: ring.clone() });
+                    } else {
+                        out.lines.extend(geom::ring_edges(&ring).map(|(x, y)| ([at3(x), at3(y)], edge, owner)));
                     }
-                    out.lines.extend(geom::ring_edges(&ring).map(|(x, y)| ([at3(x), at3(y)], edge, owner)));
                     out.lines.extend(strokes.into_iter().map(|([x, y], c)| ([at3(x), at3(y)], c, owner)));
                 }
             }
         }
-        out.lines = without_seams(std::mem::take(&mut out.lines), &seams);
+        out.lines.extend(without_seams(&seams));
         out
     }
 }
@@ -320,23 +354,86 @@ fn ground_pieces(m: &Model, id: Id, t: &crate::model::Toposolid) -> Vec<Piece> {
     out
 }
 
-/// `lines` less the seams inside one element's cut: a stretch two of its cut pieces in one layer both have along their
-/// edges, which the ground's slabs leave between them, is no edge of what is cut.
-fn without_seams(lines: Vec<([P3; 2], Rgb, Id)>, seams: &[(Id, Option<usize>, [P3; 2])]) -> Vec<([P3; 2], Rgb, Id)> {
-    if seams.is_empty() {
-        return lines;
+/// A piece of an element's cut to be outlined with its others: whose it is, in which layer, on which face of the box (square
+/// to an axis, at a place along it), the colour of its outline, and its ring there, counter-clockwise.
+struct Outline {
+    owner: Id,
+    layer: Option<usize>,
+    /// Which of the element's solids it is of, where each is outlined by itself.
+    part: Option<usize>,
+    face: (usize, f64),
+    edge: Rgb,
+    ring: Vec<P2>,
+}
+
+/// How far apart two edges on one line may lie and still be along each other, mm.
+const ALONG: f64 = 0.1;
+
+/// The outlines of `pieces`, less the seams inside one element's cut in one layer: wherever the edge of one piece runs along
+/// another's, the cut goes on past it and it is no edge. They need not be the same edge: at an excavation the ground's slabs
+/// stand side by side at different heights, and only what of an edge no other piece covers is drawn.
+fn without_seams(pieces: &[Outline]) -> Vec<([P3; 2], Rgb, Id)> {
+    let mut groups: std::collections::BTreeMap<_, Vec<&Outline>> = std::collections::BTreeMap::new();
+    for p in pieces {
+        groups.entry((p.owner, p.layer, p.part, p.face.0, p.face.1.to_bits())).or_default().push(p);
     }
-    // A stretch to a tenth of a millimetre, its ends in order.
-    type Stretch = ([i64; 3], [i64; 3]);
-    let key = |p: P3| p.map(|v| (v * 10.0).round() as i64);
-    let pair = |[a, b]: [P3; 2]| -> Stretch { if key(a) <= key(b) { (key(a), key(b)) } else { (key(b), key(a)) } };
-    let mut count: std::collections::HashMap<(Id, Option<usize>, Stretch), usize> = std::collections::HashMap::new();
-    for (owner, layer, seg) in seams {
-        *count.entry((*owner, *layer, pair(*seg))).or_default() += 1;
+    let mut out = Vec::new();
+    for group in groups.into_values() {
+        // Every edge, by where it starts along the plane's first axis, so that each is held only to those beside it.
+        let mut edges: Vec<(P2, P2, &Outline)> = group
+            .iter()
+            .flat_map(|o| geom::ring_edges(&o.ring).map(move |(a, b)| (a, b, *o)))
+            .filter(|(a, b, _)| a.dist(*b) > 1e-6)
+            .collect();
+        edges.sort_by(|x, y| x.0.0.min(x.1.0).total_cmp(&y.0.0.min(y.1.0)));
+        let mut covered: Vec<Vec<(f64, f64)>> = vec![Vec::new(); edges.len()];
+        // The edges that may still reach the next one along the axis.
+        let mut open: Vec<usize> = Vec::new();
+        for j in 0..edges.len() {
+            let Some(&(c, d, _)) = edges.get(j) else { continue };
+            let from = c.0.min(d.0);
+            open.retain(|i| edges.get(*i).is_some_and(|(a, b, _)| a.0.max(b.0) >= from - ALONG));
+            for &i in &open {
+                let Some(&(a, b, _)) = edges.get(i) else { continue };
+                for (k, e, f) in [(i, (a, b), (c, d)), (j, (c, d), (a, b))] {
+                    if let (Some(span), Some(list)) = (shared(e, f), covered.get_mut(k)) {
+                        list.push(span);
+                    }
+                }
+            }
+            open.push(j);
+        }
+        for ((a, b, o), mut spans) in edges.into_iter().zip(covered) {
+            let (len, u) = (a.dist(b), (b - a).unit());
+            spans.sort_by(|x, y| x.0.total_cmp(&y.0));
+            let mut at = 0.0;
+            for (from, to) in spans.into_iter().chain([(len, len)]) {
+                if from - at > ALONG {
+                    out.push(([a + u * at, a + u * from].map(|q| lift(o.face.0, o.face.1, q)), o.edge, o.owner));
+                }
+                at = f64::max(at, to);
+            }
+        }
     }
-    let shared: std::collections::HashSet<(Id, Stretch)> =
-        count.into_iter().filter(|(_, n)| *n >= 2).map(|((owner, _, seg), _)| (owner, seg)).collect();
-    lines.into_iter().filter(|(seg, _, owner)| !shared.contains(&(*owner, pair(*seg)))).collect()
+    out
+}
+
+/// The stretch of edge a–b, as distances from a, that edge c–d runs along the other way, as two pieces side by side have the
+/// edge between them. None where it doesn't.
+fn shared((a, b): (P2, P2), (c, d): (P2, P2)) -> Option<(f64, f64)> {
+    let (len, u) = (a.dist(b), (b - a).unit());
+    let (s, t) = ((d - a).dot(u), (c - a).dot(u));
+    if t - s <= 1e-9 {
+        return None;
+    }
+    let (from, to) = (s.max(0.0), t.min(len));
+    if to - from <= 1e-6 {
+        return None;
+    }
+    // How far c–d is from the line of a–b where the stretch starts and where it ends.
+    let (at_s, at_t) = (u.cross(d - a), u.cross(c - a));
+    let off = |x: f64| (at_s + (at_t - at_s) * (x - s) / (t - s)).abs();
+    (off(from) <= ALONG && off(to) <= ALONG).then_some((from, to))
 }
 
 impl Piece {
@@ -347,11 +444,11 @@ impl Piece {
     }
 }
 
-/// The layers of `owner`'s type, which a piece's layer is the place of.
-fn layers_of(m: &Model, owner: Id) -> &[Layer] {
+/// The layers of `owner`'s type (a floor's: its composition in `phase`), which a piece's layer is the place of.
+fn layers_of<'a>(m: &'a Model, owner: Id, phase: Option<&str>) -> &'a [Layer] {
     match m.elements.get(owner) {
         Some(Element::Wall(w)) => m.type_layers("wall", &w.type_name),
-        Some(Element::Floor(f)) => m.type_layers("floor", &f.type_name),
+        Some(Element::Floor(f)) => m.floor_layers_at(f, phase),
         Some(Element::Roof(r)) => m.type_layers("roof", &r.type_name),
         Some(Element::Ceiling(c)) => m.type_layers("ceiling", &c.type_name),
         Some(Element::Toposolid(t)) => m.type_layers("toposolid", &t.type_name),
@@ -369,13 +466,13 @@ impl Image {
             return;
         }
         let flat = look.style() != VisualStyle::Shaded;
-        let (back, right, up) = cam.axes();
+        let (back, ..) = cam.axes();
         let eye = cam.eye();
-        let light = unit(add(add(mul(right, -0.35), mul(up, 0.55)), mul(back, 0.75)));
+        let shade = super::light::Shade::new(look.lit(), cam);
         let lit = |n: P3, at: P3| {
             let toward = eye.map_or(back, |e| sub(e, at));
             let n = if dot(n, toward) < 0.0 { mul(n, -1.0) } else { n };
-            0.62 + 0.38 * dot(n, light).max(0.0)
+            shade.of(n)
         };
         let paint = |c: Rgb, k: f64| {
             let v = |x: u8| (f64::from(x) * k).round() as u8;
@@ -399,7 +496,13 @@ impl Image {
             };
             let face = unit(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0])));
             let n = if dot(face, t.normal) < 0.0 { mul(face, -1.0) } else { face };
-            let color = tinted(t.owner, if flat { PAPER } else { paint(t.color, lit(n, t.p[0])) });
+            let base = if flat { PAPER } else { paint(t.color, lit(n, t.p[0])) };
+            let color = tinted(t.owner, base);
+            // Seen from the side the camera is on, for the shadow cast on it.
+            let seen = {
+                let toward = eye.map_or(back, |e| sub(e, t.p[0]));
+                if dot(n, toward) < 0.0 { mul(n, -1.0) } else { n }
+            };
             let (parts, count) = project.in_front(&t.p);
             for part in parts.iter().take(count) {
                 let [a, b, c] = weighed(&t.p, part).map(|p| project.at(p));
@@ -427,6 +530,14 @@ impl Image {
                             && z > *d
                         {
                             (*d, *s) = (z, slot);
+                            // A cap takes the shadow cast on it, as the faces round it do.
+                            let color = match self.cast.as_deref() {
+                                Some(map) => {
+                                    let p = super::shadow::on_plane(cam, (x, y), z, t.p[0], face);
+                                    tinted(t.owner, paint(base, map.leaves(&shade, flat, p, seen)))
+                                }
+                                None => color,
+                            };
                             rgb.copy_from_slice(&[color.0, color.1, color.2]);
                         }
                     }

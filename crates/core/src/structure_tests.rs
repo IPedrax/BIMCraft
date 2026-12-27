@@ -719,13 +719,17 @@ fn a_project_whose_run_type_is_round_and_not_as_deep_as_it_is_wide_is_refused() 
     let mut m = (*s.model).clone();
     assert_eq!(m.check(), Ok(()));
     let t = crate::model::RunType {
+        routing: None,
         width: 100.0,
         depth: 200.0,
         round: true,
         material: String::new(),
         profile: None,
         clear_section: None,
+        system: String::new(),
+        insulation: None,
         lift: 0.0,
+        drip: None,
     };
     m.types.runs.entry("beam".into()).or_default().insert("Odd".into(), t);
     assert!(m.check().unwrap_err().contains("round section"), "{:?}", m.check());
