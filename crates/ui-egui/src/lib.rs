@@ -89,6 +89,7 @@ mod graphics;
 mod graphicsched;
 mod gridtypes;
 mod groups;
+mod guardcheck;
 mod guide_refs;
 mod headingui;
 pub mod icons;
@@ -1670,6 +1671,7 @@ pub struct BimApp {
     options_dialog: Option<phasing::OptionsDialog>,
     purge_dialog: Option<purge::PurgeDialog>,
     tag_check: Option<tagcheck::TagCheck>,
+    guard_check: Option<guardcheck::GuardCheck>,
     pub(crate) manage_links: Option<manage_links::ManageLinks>,
     coordination: Option<coordination::Coordination>,
     pub(crate) asset_manager: Option<asset_manager::AssetManager>,
@@ -3174,6 +3176,7 @@ impl BimApp {
             options_dialog: None,
             purge_dialog: None,
             tag_check: None,
+            guard_check: None,
             manage_links: None,
             coordination: None,
             asset_manager: None,
@@ -9166,6 +9169,12 @@ impl BimApp {
                 self.codes_dialog = Some(codes::CodesDialog::new(&self.session.model));
             }
             let tip = msg!(
+                "Check Guards: list the edges people could fall from with nothing along them, the stairs and ramps short of a guard or a handrail, and the railings outside the building code"
+            );
+            if big_button(ui, Icon::Railing, "Check Guards", self.guard_check.is_some(), tip).clicked() {
+                self.open_guard_check();
+            }
+            let tip = msg!(
                 "Plant Database: BIMCraft's plant library and the project's own plants; search by any name, give a plant to a planting type, import and export"
             );
             if big_button(ui, Icon::Tree, "Plant Database", self.plants_dialog.is_some(), tip).clicked() {
@@ -12040,6 +12049,7 @@ impl BimApp {
         self.tag_all_window(ctx);
         self.keynote_window(ctx);
         self.tag_check_window(ctx);
+        self.guard_check_window(ctx);
         self.section_type_window(ctx);
         self.elevation_type_window(ctx);
         self.curtain_editor_window(ctx);

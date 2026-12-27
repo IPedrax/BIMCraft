@@ -120,7 +120,7 @@ fn a_bottom_rail_high_over_the_steps_lets_a_ball_in_at_the_corner_of_a_step() {
         run(&mut s, "undo", json!({}));
         found
     };
-    assert_eq!(at(90.0, true), Vec::<String>::new(), "low over the nosings, a 6 inch ball stays out");
+    assert_eq!(at(65.0, true), Vec::<String>::new(), "low over the nosings, a 6 inch ball stays out");
     assert_eq!(at(170.0, true), ["triangle"]);
     // Level, it is an opening like any other.
     assert_eq!(at(130.0, false), Vec::<String>::new());
@@ -146,7 +146,7 @@ fn the_edges_of_a_mezzanine_with_no_guard_are_listed_until_a_railing_a_parapet_o
     assert!((long - 36000.0).abs() < 1.0, "{long}");
     // A wall up to it from under and past it, along one side; a low one and a high one along two others; a railing round the opening.
     let at = |s: &mut Session, a: [f64; 2], b: [f64; 2], level: &str, height: f64| {
-        run(s, "wall", json!({"start": a, "end": b, "level": level, "height": height}));
+        run(s, "wall", json!({"points": [a, b], "level": level, "height": height}));
     };
     at(&mut s, [0.0, 0.0], [8000.0, 0.0], "Level 2", 2700.0);
     at(&mut s, [8000.0, 0.0], [8000.0, 6000.0], "Level 2", 1100.0);

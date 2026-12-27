@@ -372,3 +372,26 @@ fn a_rail_is_made_a_handrail_on_brackets_that_runs_on_past_its_stair() {
     press(&mut h, "Apply");
     assert_eq!(rail(&h).run_on.unwrap().ends, bimcraft_core::model::RailEnd::Open);
 }
+
+#[test]
+fn check_guards_lists_an_open_edge_and_a_click_goes_to_it() {
+    let mut h = app(BOX);
+    let ring = json!([[20000, 0], [24000, 0], [24000, 4000], [20000, 4000]]);
+    h.state_mut().run("floor", json!({"level": "Level 2", "boundary": ring}));
+    let floor = *ids(&h, "floor").last().unwrap();
+    press(&mut h, "Manage");
+    press(&mut h, "Check Guards");
+    h.run();
+    let rows: Vec<_> = h.get_all_by_label_contains("Level 2: 4000 mm of edge over a drop of").map(|n| n.rect()).collect();
+    assert_eq!(rows.len(), 4, "its four sides");
+    h.get_all_by_label_contains("Level 2: 4000 mm of edge over a drop of").next().unwrap().click();
+    h.run();
+    assert_eq!(h.state().selection, vec![floor]);
+    let level = h.state().session.model.levels().iter().find(|(_, l)| l.name == "Level 2").unwrap().0;
+    assert!(h.state().sheet == crate::Sheet::Plan(level));
+    // A railing round it, and nothing is left to say of it.
+    let round = json!([[20000, 0], [24000, 0], [24000, 4000], [20000, 4000], [20000, 0]]);
+    h.state_mut().run("railing", json!({"level": "Level 2", "path": round}));
+    h.run();
+    assert!(h.query_by_label_contains("of edge over a drop").is_none());
+}
