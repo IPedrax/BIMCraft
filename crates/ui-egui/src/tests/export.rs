@@ -72,6 +72,168 @@ fn ctrl_p_opens_the_export_dialog_on_the_plan_and_export_writes_the_pdf_on_a_thr
     assert_eq!(h.state().export_dialog.as_ref().unwrap().options.page.scale, bimcraft_core::export::page::Scale::Fit);
 }
 
+const SHEET_3D: &str = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
+sheet {"number": "A101", "name": "3D Sheet"}
+place {"sheet": "A101", "view": "{3D}", "at": [100, 100], "scale": 100}"#;
+
+/// The textures the app uploaded, kept whole so the preview's pictures can be read back.
+#[derive(Clone, Default)]
+struct PreviewPictures(Arc<std::sync::Mutex<Vec<(egui::TextureId, egui::ColorImage)>>>);
+
+impl egui_kittest::TestRenderer for PreviewPictures {
+    fn handle_delta(&mut self, delta: &mut egui::TexturesDelta) {
+        let mut kept = self.0.lock().unwrap();
+        for (id, deltas) in &delta.set {
+            for d in deltas.iter().filter(|d| d.pos.is_none()) {
+                let egui::ImageData::Color(image) = &d.image;
+                kept.push((*id, (**image).clone()));
+            }
+        }
+        delta.clear();
+    }
+
+    fn render(&mut self, _: &egui::Context, _: &egui::FullOutput) -> Result<image::RgbaImage, String> {
+        Err("this renderer only keeps pictures".into())
+    }
+}
+
+fn export_harness(script: &str) -> (Harness<'static, BimApp>, PreviewPictures) {
+    let mut s = Session::new();
+    s.script(script).unwrap();
+    s.mark_saved();
+    let mut app = BimApp::new(s);
+    (app.profile, app.docking) = (crate::style::Profile::Rev, crate::dock::Docking::revit());
+    let pictures = PreviewPictures::default();
+    // Without the checks of names and glyphs, as every harness of the window (`harness_in`).
+    let mut h = Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
+        .with_size([1280.0, 800.0])
+        .with_max_steps(32)
+        .with_step_dt(0.25)
+        .renderer(pictures.clone())
+        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+    h.run();
+    (h, pictures)
+}
+
+/// The uploaded preview textures still owned by the app, named `"export preview picture"`.
+fn preview_pictures(h: &Harness<BimApp>, pictures: &PreviewPictures) -> Vec<(egui::TextureId, egui::ColorImage)> {
+    let manager = h.ctx.tex_manager();
+    let read = manager.read();
+    pictures
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(id, _)| read.meta(*id).is_some_and(|m| m.name == "export preview picture"))
+        .cloned()
+        .collect()
+}
+
+/// The preview's textured meshes using `texture`, as their screen rectangle and first vertex's tint.
+fn preview_meshes(h: &Harness<BimApp>, texture: egui::TextureId) -> Vec<(egui::Rect, egui::Color32)> {
+    fn walk(shape: &egui::Shape, texture: egui::TextureId, out: &mut Vec<(egui::Rect, egui::Color32)>) {
+        match shape {
+            egui::Shape::Mesh(m) if m.texture_id == texture && !m.vertices.is_empty() => {
+                let rect = egui::Rect::from_points(&m.vertices.iter().map(|v| v.pos).collect::<Vec<_>>());
+                out.push((rect, m.vertices[0].color));
+            }
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, texture, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in &h.output().shapes {
+        walk(&clipped.shape, texture, &mut out);
+    }
+    out
+}
+
+fn wait_for_preview(h: &mut Harness<BimApp>) {
+    let start = std::time::Instant::now();
+    while !h.state().export_dialog.as_ref().is_some_and(|d| d.preview_ready()) {
+        assert!(start.elapsed() < Duration::from_secs(120), "the preview never came: {}", h.state().status.text);
+        h.step();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    h.run();
+}
+
+#[test]
+fn the_export_preview_shows_the_3d_viewport_of_a_sheet() {
+    let (mut h, pictures) = export_harness(SHEET_3D);
+    let sheet = h.state().session.model.sheets()[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    h.state_mut().open_export(Some("pdf"));
+    h.step();
+    wait_for_preview(&mut h);
+    let loaded = preview_pictures(&h, &pictures);
+    let (id, image) = loaded.last().expect("the preview uploaded the sheet's picture");
+    assert!(image.resolution()[0] > 0 && image.resolution()[1] > 0);
+    assert!(image.pixels().iter().any(|p| p.a() == 255 && (p.r() < 250 || p.g() < 250 || p.b() < 250)), "the 3D view has drawn pixels");
+    let meshes = preview_meshes(&h, *id);
+    assert!(!meshes.is_empty(), "the preview draws the picture with its texture");
+    assert!(meshes.iter().all(|(r, tint)| r.width() > 0.0 && r.height() > 0.0 && *tint == egui::Color32::WHITE));
+}
+
+#[test]
+fn the_export_preview_shows_a_standalone_3d_view_as_a_picture() {
+    // The project's own {3D}, made once its camera is set: one never made isn't a view to export.
+    let script = format!("{BOX}\ncamera {{\"view\": \"{{3D}}\", \"eye\": [-6000, -9000, 6000], \"target\": [4000, 3000, 1500]}}");
+    let (mut h, pictures) = export_harness(&script);
+    h.state_mut().open_sheet(Sheet::View3D);
+    h.run();
+    h.state_mut().open_export(Some("pdf"));
+    assert!(h.state().export_dialog.is_some(), "the standalone 3D view opens the export dialog");
+    h.step();
+    wait_for_preview(&mut h);
+    let loaded = preview_pictures(&h, &pictures);
+    let (id, _) = loaded.last().expect("the preview uploaded the 3D view's picture");
+    assert!(!preview_meshes(&h, *id).is_empty());
+}
+
+#[test]
+fn the_export_preview_keeps_pictures_between_frames_and_reloads_them_for_the_setup() {
+    let (mut h, pictures) = export_harness(SHEET_3D);
+    let sheet = h.state().session.model.sheets()[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    h.state_mut().open_export(Some("pdf"));
+    h.step();
+    wait_for_preview(&mut h);
+    let first = preview_pictures(&h, &pictures).last().cloned().expect("the picture was uploaded");
+    let uploads = pictures.0.lock().unwrap().len();
+    for _ in 0..5 {
+        h.step();
+    }
+    assert_eq!(pictures.0.lock().unwrap().len(), uploads, "an unchanged preview uploads no texture again");
+    assert!(!preview_meshes(&h, first.0).is_empty());
+    // Greyscale reloads the picture from the styled drawing.
+    pick(&mut h, Role::RadioButton, "Greyscale");
+    let grey = preview_pictures(&h, &pictures).last().cloned().expect("the grey picture was uploaded");
+    assert_ne!(grey.0, first.0, "the colour texture was replaced");
+    assert!(grey.1.pixels().iter().all(|p| p.r() == p.g() && p.g() == p.b()), "every grey pixel has r == g == b");
+    assert!(preview_meshes(&h, first.0).is_empty(), "the old texture is no longer drawn");
+    assert!(!preview_meshes(&h, grey.0).is_empty());
+    // A model change rebuilds the drawing and uploads the new picture.
+    h.state_mut()
+        .session
+        .execute("wall", &json!({"points": [[-12000,-12000],[-4000,-12000],[-4000,-4000],[-12000,-4000]], "closed": true}))
+        .unwrap();
+    h.step();
+    wait_for_preview(&mut h);
+    let changed = preview_pictures(&h, &pictures).last().cloned().expect("the changed picture was uploaded");
+    assert_ne!(changed.0, grey.0, "model changes reload the texture");
+    assert!(changed.1.resolution() != grey.1.resolution() || changed.1.pixels() != grey.1.pixels(), "the picture follows the edited model");
+    assert!(!preview_meshes(&h, changed.0).is_empty());
+    // Closing the dialog releases the textures.
+    h.state_mut().export_dialog = None;
+    h.run();
+    assert!(preview_pictures(&h, &pictures).is_empty(), "the textures are released with the dialog");
+}
+
 #[test]
 fn a_cancelled_export_writes_nothing_more_and_says_so() {
     let mut h = app(SAMPLE);
@@ -292,7 +454,63 @@ fn pdf_creator_and_producer_can_be_set_omitted_and_reset_in_the_dialog() {
     assert_eq!(h.state().export_dialog.as_ref().unwrap().options.pdf.producer.as_deref(), Some(""));
 }
 
-/// The PDF Settings form in both profiles and three looks, saved only when BIMCRAFT_PDF_DUMP names a folder.
+#[test]
+fn vector_projected_edges_are_opt_in_and_the_preview_follows_pdf_content() {
+    use bimcraft_core::render::Prim;
+    use egui::accesskit::Toggled;
+
+    let mut h = app(r#"
+        roof {"extrusion":{"line":[[0,0],[8000,0]],"profile":[[-500,0],[3000,2000],[8500,0]],"from":0,"to":2700}}
+        object_styles {"categories":{"roof":{"projection":12}}}
+        section {"name":"Bay","start":[-900,-1000],"end":[8900,-1000]}
+        sheet {"name":"Views","title_block":"none"}
+        place {"sheet":"A101","view":"Bay","at":[120,150],"scale":50}
+    "#);
+    let sheet = h.state().session.model.sheets()[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.state_mut().open_export(Some("pdf"));
+    h.run();
+    let label = "Vector projected edges";
+    let node = h.get_by_role_and_label(Role::CheckBox, label);
+    assert_eq!(node.accesskit_node().toggled(), Some(Toggled::False));
+    assert!(!node.accesskit_node().is_disabled());
+    let traced = |app: &BimApp, want: bool| {
+        app.export_dialog.as_ref().and_then(|d| d.preview_drawing()).is_some_and(|d| {
+            // The roof's projection pen at 1 : 50 (0.59 mm), absent from the legacy picture.
+            d.prims.iter().any(|p| matches!(p, Prim::Line { width, .. } if (*width - 2.95).abs() < 0.001)) == want
+        })
+    };
+    until(&mut h, |app| traced(app, false));
+    pick(&mut h, Role::CheckBox, label);
+    until(&mut h, |app| traced(app, true));
+    pick(&mut h, Role::RadioButton, "Raster");
+    assert!(h.get_by_role_and_label(Role::CheckBox, label).accesskit_node().is_disabled());
+    until(&mut h, |app| traced(app, false));
+    pick(&mut h, Role::RadioButton, "Vector");
+    until(&mut h, |app| traced(app, true));
+    pick(&mut h, Role::CheckBox, label);
+    until(&mut h, |app| traced(app, false));
+
+    pick(&mut h, Role::CheckBox, label);
+    let page = h.state().export_dialog.as_ref().unwrap().options.page.clone();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("dialog.pdf");
+    press(&mut h, "Export…");
+    answer(&mut h, &path);
+    until(&mut h, |app| !app.exporting());
+    let pdf = std::fs::read(path).unwrap();
+    let path = dir.path().join("command.pdf");
+    h.state_mut()
+        .session
+        .execute("export", &json!({"path": path, "format": "pdf", "view": "A101", "page": page, "pdf": {"vector_projected_edges": true}}))
+        .unwrap();
+    assert!(pdf == std::fs::read(path).unwrap(), "the dialog and the command should write the same traced PDF");
+    h.state_mut().open_export(Some("pdf"));
+    h.run();
+    assert_eq!(h.get_by_role_and_label(Role::CheckBox, label).accesskit_node().toggled(), Some(Toggled::False));
+}
+
+/// The Export and PDF Settings forms in both profiles and three looks, saved only when BIMCRAFT_PDF_DUMP names a folder.
 #[test]
 fn pdf_settings_screenshots() {
     let Ok(folder) = std::env::var("BIMCRAFT_PDF_DUMP") else { return };
@@ -304,8 +522,33 @@ fn pdf_settings_screenshots() {
             h.state_mut().light_canvas = light_canvas;
             h.key_press_modifiers(Modifiers::COMMAND, Key::P);
             h.run();
+            until(&mut h, |app| app.export_dialog.as_ref().is_some_and(|d| d.preview_ready()));
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("export-{profile:?}-{look}.png"))).unwrap();
             press(&mut h, "PDF Settings…");
             h.render().unwrap().save(std::path::Path::new(&folder).join(format!("pdf-{profile:?}-{look}.png"))).unwrap();
         }
     }
+}
+
+#[test]
+fn the_export_preview_shows_a_pasted_picture_from_the_one_texture_and_grey_where_it_prints_so() {
+    let (mut h, pictures) = export_harness("sheet {\"name\": \"Site\"}");
+    let sheet = h.state().session.model.sheets()[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    h.event(Event::PasteImage(Arc::new(egui::ColorImage::filled([96, 48], egui::Color32::from_rgb(200, 30, 30)))));
+    h.run();
+    let sent = h.state().pictures.uploads;
+    assert_eq!(sent, 1);
+    h.state_mut().open_export(Some("pdf"));
+    h.step();
+    wait_for_preview(&mut h);
+    assert_eq!(h.state().pictures.uploads, sent, "the texture the sheet has");
+    assert!(preview_pictures(&h, &pictures).is_empty());
+    h.state_mut().export_dialog.as_mut().unwrap().options.page.colour = bimcraft_core::export::page::Colour::Grey;
+    h.run();
+    let loaded = preview_pictures(&h, &pictures);
+    let (id, image) = loaded.last().expect("one of the preview's own");
+    assert!(image.pixels().iter().all(|p| p.r() == p.g() && p.g() == p.b() && p.r() > 50 && p.r() < 120), "{:?}", image.pixels().first());
+    assert!(!preview_meshes(&h, *id).is_empty());
 }

@@ -1,0 +1,204 @@
+{
+ "code": "ro-na",
+ "discipline": "structural",
+ "name": "Romania (SR EN National Annexes)",
+ "edition": "SR EN 1992-1-1:2004/NB:2008",
+ "region": "România",
+ "amends": "eurocode",
+ "references": [
+  "SR EN 1992-1-1:2004/NB:2008, Eurocod 2: Proiectarea structurilor de beton, Partea 1-1: Reguli generale și reguli pentru clădiri, Anexa națională (ASRO), pages 7, 18, 19 and 20",
+  "NP 112-2014, Normativ privind proiectarea fundațiilor de suprafață (MDLPA), pages 45 and 65"
+ ],
+ "note": "Romania's National Annex to EN 1992-1-1:2004 over the Eurocode's recommended values, holding only what it changes and a check reads: Δc_dev of 5 mm for a slab, 10 mm for the rest (4.4.1.3 (1)P), a column's bars at least 12 mm and 0.4 % of the section (9.5.2 (1) and (2)), its stirrups at most min(15 φ of the thinnest bar, the smaller side, 300 mm) apart (9.5.3 (3)), and a slab's main bars at most min(2 h, 250 mm) apart (9.3.1.1 (3)), a footing's main bars at least 10 mm (9.8.2.1 (1)); and NP 112-2014's mesh on a footing's bottom, a strip footing's bars across it too: 10 mm at least, 100 to 250 mm apart, hooked up by d (II.6.1.1 (3) a, II.7.6 (3) a). The rest is the recommended values there: the partial factors (γc 1.5, γs 1.15), c_min,b, the structural classes and c_min,dur (Tables 4.3N and 4.4N), k1 = 40 and k2 = 75 mm on the ground, k1 = 1 and k2 = 5 mm between bars (8.2), φlarge = 32 mm (8.8), the beams' limits of 9.2. Not here, as nothing reads them yet: fyk at most 500 MPa (3.2.2 (3)), C50/60 at most where the structure takes earthquakes unless its ductility is shown (3.1.2 (2)P), a beam's stirrup legs at most min(0.75 d, 350 mm) apart across it (9.2.2 (8)), a slab's secondary bars min(3 h, 350 mm) apart and min(1.5 h, 200 mm) and min(2.5 h, 300 mm) where loads are concentrated or the moment is greatest (9.3.1.1 (3)), and a column's least steel from its load, 0.10 NEd / fyd (9.5.2 (2)). The cover rule holds the Eurocode's whole, since an amendment replaces a rule whole. The seismic rules of P100-1 are a code of their own, over these.",
+ "sections": {
+  "concrete": {
+   "cover": {
+    "method": "computed",
+    "structural_class": 4,
+    "c_min_dur": {
+     "X0": [
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      15.0,
+      20.0
+     ],
+     "XC1": [
+      10.0,
+      10.0,
+      10.0,
+      15.0,
+      20.0,
+      25.0
+     ],
+     "XC2": [
+      10.0,
+      15.0,
+      20.0,
+      25.0,
+      30.0,
+      35.0
+     ],
+     "XC3": [
+      10.0,
+      15.0,
+      20.0,
+      25.0,
+      30.0,
+      35.0
+     ],
+     "XC4": [
+      15.0,
+      20.0,
+      25.0,
+      30.0,
+      35.0,
+      40.0
+     ],
+     "XD1": [
+      20.0,
+      25.0,
+      30.0,
+      35.0,
+      40.0,
+      45.0
+     ],
+     "XS1": [
+      20.0,
+      25.0,
+      30.0,
+      35.0,
+      40.0,
+      45.0
+     ],
+     "XD2": [
+      25.0,
+      30.0,
+      35.0,
+      40.0,
+      45.0,
+      50.0
+     ],
+     "XS2": [
+      25.0,
+      30.0,
+      35.0,
+      40.0,
+      45.0,
+      50.0
+     ],
+     "XD3": [
+      30.0,
+      35.0,
+      40.0,
+      45.0,
+      50.0,
+      55.0
+     ],
+     "XS3": [
+      30.0,
+      35.0,
+      40.0,
+      45.0,
+      50.0,
+      55.0
+     ]
+    },
+    "class_down_fck": {
+     "X0": 30.0,
+     "XC1": 30.0,
+     "XC2": 35.0,
+     "XC3": 35.0,
+     "XC4": 40.0,
+     "XD1": 40.0,
+     "XS1": 40.0,
+     "XD2": 40.0,
+     "XS2": 45.0,
+     "XD3": 45.0,
+     "XS3": 45.0
+    },
+    "class_down_slab": 1,
+    "c_min_b": 1.0,
+    "large_aggregate": {
+     "over": 32.0,
+     "add": 5.0
+    },
+    "c_min": 10.0,
+    "dc_dur_gamma": 0.0,
+    "dc_dur_st": 0.0,
+    "dc_dur_add": 0.0,
+    "dc_dev": 10.0,
+    "dc_dev_slab": 5.0
+   },
+   "column": {
+    "bar_dia_min": 12.0,
+    "bars_min_rect": 4,
+    "bars_min_round": 4,
+    "ratio_min": 0.004,
+    "ratio_max": 0.04,
+    "stirrup_dia_min": 6.0,
+    "stirrup_bar_ratio": 4.0,
+    "stirrup_spacing_max": 300.0,
+    "stirrup_spacing_bars": 15.0,
+    "stirrup_spacing_thinnest": true
+   },
+   "floor": {
+    "spacing_thickness": 2.0,
+    "spacing_max": 250.0
+   },
+   "footing": {
+    "bar_dia_min": 10.0
+   },
+   "footing_net": {
+    "standard": "NP 112-2014",
+    "item": "II.6.1.1 (3) a",
+    "bar_dia_min": 10.0,
+    "spacing_min": 100.0,
+    "spacing_max": 250.0,
+    "hook_d": 1.0,
+    "along_item": "II.7.6 (3) b"
+   }
+  }
+ },
+ "sources": {
+  "concrete.cover": {
+   "doc": "nb",
+   "item": "4.4.1.3 (1)P (page 7): Δc_dev = 10 mm for every member but slabs, 5 mm for slabs, with no condition; 4.4.1.3 (3) (page 7): the recommended reductions of 4.3N and 4.4N under quality control, a project's choice; 4.4.1.2 (3) to (8) (pages 5 to 7): the recommended c_min,b, structural classes, c_min,dur and Δc_dur",
+   "page": "5-7"
+  },
+  "concrete.column": {
+   "doc": "nb",
+   "item": "9.5.2 (1) φmin = 12 mm; 9.5.2 (2) (9.12N RO) As,min at least 0.004 Ac; 9.5.3 (3) s_cl,tmax = min(15 φ of the thinnest bar, the smaller side, 300 mm); 9.5.2 (3) As,max = 0.04 Ac recommended",
+   "page": "19"
+  },
+  "concrete.floor": {
+   "doc": "nb",
+   "item": "9.3.1.1 (3): main bars s_max,slabs = 2 h ≤ 250 mm",
+   "page": "18"
+  },
+  "concrete.footing": {
+   "doc": "nb",
+   "item": "9.8.2.1 (1): φmin = 10 mm for the main bars of a footing under columns or walls",
+   "page": "20"
+  },
+  "concrete.footing_net": {
+   "doc": "np112",
+   "item": "II.6.1.1 (3) a: the mesh on a footing's bottom, bars of 10 mm at least, 100 to 250 mm apart, their ends hooked up by d at least; II.7.6 (3) a (page 65): a strip footing's bars across it follow II.6, and (3) b its bars along it under a concrete wall follow II.7.5.2 (2), a foundation beam's",
+   "page": "45",
+   "note": "Where the top cover doesn't let a hook reach d, it is checked to reach as far as the cover lets it: a reading, since the text gives d alone, and what design practice draws (a strip footing's bars across it as a U whose legs rise to the top cover)."
+  }
+ },
+ "documents": {
+  "nb": {
+   "title": "SR EN 1992-1-1:2004/NB:2008",
+   "edition": "2008",
+   "publisher": "ASRO"
+  },
+  "np112": {
+   "title": "NP 112-2014, Normativ privind proiectarea fundațiilor de suprafață",
+   "edition": "2014",
+   "publisher": "MDLPA"
+  }
+ }
+}
