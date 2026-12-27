@@ -592,6 +592,7 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// leave a zone valve's place in its valve box (`Component::in_box`) out. A file of 39 needs no step: it holds none.
 /// 46: a dimension measures to a stair's lines by name, in a section or an elevation too (`Face::Stair`), and reads its steps
 /// (`Dimension::steps`); a build that reads up to 45 would refuse the reference. A file of 45 needs no step: it holds none.
+/// (41 to 45 are other branches'.)
 pub const FORMAT: u32 = 46;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
