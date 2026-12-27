@@ -913,13 +913,13 @@ impl BimApp {
             let screen = |q: (f64, f64)| at.pos(frame.px(q));
             let [x0, y0, x1, y1] = l.frame(0.5 * l.size);
             let corners: Vec<Pos2> = [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)].into_iter().map(screen).collect();
-            let ink = if part == id { pal.accent } else { pal.muted };
+            let ink = if part == id { pal.accent } else { pal.muted.gamma_multiply(0.5) };
             p.extend(Shape::dashed_line(&corners, Stroke::new(1.0, ink), 4.0, 3.0));
             if let Some(from) = last {
                 run_arrow(p, from, screen((x0, y0)), pal.muted);
             }
             let left = l.column_left(l.lines.last().map_or(0, |l| l.column));
-            last = Some(screen((left + 0.5 * l.column_width.unwrap_or(l.width), y1)));
+            last = Some(screen((left + 0.5 * l.column_width.unwrap_or(l.width), y1)) + vec2(0.0, 4.0));
         }
     }
 
