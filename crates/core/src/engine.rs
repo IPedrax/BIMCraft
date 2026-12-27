@@ -1030,6 +1030,17 @@ impl Session {
                     if !labels.is_empty() {
                         crate::symbol_set::write_labels(self.model_mut(), labels);
                     }
+                    // What a hand changed of a railing stays where it stood when the railing's path is redrawn.
+                    if let crate::ids::Changed::Ids(changed) = self.model.changed_since(&before) {
+                        let changed: Vec<Id> = changed.into_iter().collect();
+                        let kept = crate::railings::redrawn(&self.model, &before, &changed);
+                        if !kept.is_empty() {
+                            let m = self.model_mut();
+                            for (id, rl) in kept {
+                                m.elements.insert(id, Element::Railing(rl));
+                            }
+                        }
+                    }
                     // The drawings of sections on sheets stay put when their level heads take another room, whatever changed it. A
                     // viewport another person is editing is left alone, rather than the command refused.
                     let still = crate::sheet::keep_still(&before, &self.model);
