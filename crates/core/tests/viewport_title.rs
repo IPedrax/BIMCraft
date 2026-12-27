@@ -322,6 +322,7 @@ mod tests {
             italic: true,
             underline: true,
             width_factor: 1.2,
+            all_caps: true,
             letter_spacing: 1.5,
             color: [1, 2, 3],
             border: true,

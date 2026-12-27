@@ -470,6 +470,9 @@ const TOOL_COMMANDS: &[&str] = &[
 ];
 
 const DIALOG_COMMANDS: &[&str] = &[
+    "check_spelling",
+    "spelling_words",
+    "find_replace",
     "link",
     "purge",
     "units",

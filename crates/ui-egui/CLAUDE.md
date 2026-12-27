@@ -114,7 +114,7 @@ One line per module: what it owns. Read the module's file and, for the areas it 
   cards, Convert), the site's points in Properties and the 3D view, and Rotate Project North's tool ([coordinates](../../docs/areas/coordinates.md)).
   `spots.rs`: the Spot Coordinate tool's type and Spot Coordinate Type Properties.
   `leveltypes.rs`: Spot Elevation and Level Type Properties, which Edit Type opens for a spot elevation or a level.
-  `tagtypes.rs`: Tag Type Properties, which Edit Type opens for a tag. `tagleader.rs`: the grips of a selected tag's leader. `tagcheck.rs`: Check Tags. `keynote_tool.rs`: the Keynote tool and the dialog that asks for a number. `keynote_list.rs`: the keynotes typed in the Classification Manager.
+  `tagtypes.rs`: Tag Type Properties, which Edit Type opens for a tag. `tagleader.rs`: the grips of a selected tag's leader. `tagcheck.rs`: Check Tags. `find_replace.rs`, `spelling.rs`: the project's Find/Replace and Spelling, windows that stay open beside the drawing. `keynote_tool.rs`: the Keynote tool and the dialog that asks for a number. `keynote_list.rs`: the keynotes typed in the Classification Manager.
   `levelheads.rs`: the tick boxes, jog button and jog points at a selected level's ends in a section or an elevation.
   `sectiontypes.rs`: Section and Elevation Type Properties, which Edit Type opens for a section or an elevation.
   `headingui.rs`: the Heading group they share with Spot Elevation and Level Type Properties: annotation family, type, offsets, Parameter Links, label.

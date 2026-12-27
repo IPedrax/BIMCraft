@@ -52,6 +52,7 @@ mod favorites;
 mod fillpatterns;
 mod filter;
 mod find;
+mod find_replace;
 mod finishes;
 mod flips;
 mod fly;
@@ -164,6 +165,7 @@ mod sketch;
 mod sketch3d;
 pub mod software;
 pub mod spacemouse;
+mod spelling;
 mod spots;
 mod standards;
 mod start;
@@ -1686,6 +1688,10 @@ pub struct BimApp {
     pub(crate) place_loaded: Option<String>,
     /// Family files picked or dropped, being loaded into the project one after another.
     pub(crate) family_files: Option<Box<family_files::FamilyFiles>>,
+    /// Annotate > Spelling, while open.
+    pub(crate) spelling: Option<spelling::Spelling>,
+    /// Annotate > Find/Replace, while open.
+    pub(crate) find_replace: Option<find_replace::FindReplace>,
     /// Manage > Settings > Select by ID, while open.
     select_by_id: Option<inquiry::SelectById>,
     /// A change of type that would make walls on a line inside them curtain walls, waiting on which face to put the line on.
@@ -3190,6 +3196,8 @@ impl BimApp {
             family_browser: None,
             place_loaded: None,
             family_files: None,
+            find_replace: None,
+            spelling: None,
             select_by_id: None,
             curtain_location: None,
             run_script: None,
@@ -8503,22 +8511,31 @@ impl BimApp {
         self.dimension_panel(ui);
         self.detail_panel(ui);
         self.region_panel(ui);
-        self.tools(
-            ui,
-            "Text",
-            &[
-                (Icon::Text, "Text", msg!("Text (TX): type the note in the Options Bar, then click where it goes"), Tool::Text),
-                (Icon::Schedule, "TextTable", msg!("TextTable: click a sheet, then edit its Markdown table"), Tool::Table),
-                (Icon::Legend, "Legend", msg!("Legend: click a sheet to list a category's types with a sample beside each"), Tool::Legend),
-                (
-                    Icon::GraphicLegend,
-                    "Graphic Legend",
-                    msg!("Graphic Legend: click in a drafting view to place the front elevation of the door or window in the Options Bar"),
-                    Tool::GraphicLegend,
-                ),
-                (Icon::Text, "Note Block", msg!("Note Block: click a sheet to write a numbered list of notes"), Tool::NoteBlock),
-            ],
-        );
+        let tools: Tools = &[
+            (Icon::Text, "Text", msg!("Text (TX): type the note in the Options Bar, then click where it goes"), Tool::Text),
+            (Icon::Schedule, "TextTable", msg!("TextTable: click a sheet, then edit its Markdown table"), Tool::Table),
+            (Icon::Legend, "Legend", msg!("Legend: click a sheet to list a category's types with a sample beside each"), Tool::Legend),
+            (
+                Icon::GraphicLegend,
+                "Graphic Legend",
+                msg!("Graphic Legend: click in a drafting view to place the front elevation of the door or window in the Options Bar"),
+                Tool::GraphicLegend,
+            ),
+            (Icon::Text, "Note Block", msg!("Note Block: click a sheet to write a numbered list of notes"), Tool::NoteBlock),
+        ];
+        panel(ui, "Text", |ui| {
+            for (icon, label, tip, tool) in tools {
+                self.model_tool(ui, *icon, label, tip, tool);
+            }
+            let tip = msg!("Find/Replace: find words in the project's notes, dimensions, tables, rooms and sheets, and replace them");
+            if big_button(ui, Icon::Search, msg!("Find/Replace"), self.find_replace.is_some(), tip).clicked() {
+                self.open_find_replace();
+            }
+            let tip = msg!("Spelling: check the words typed in the project against the dictionary, and change them");
+            if big_button(ui, Icon::CheckTags, msg!("Spelling"), self.spelling.is_some(), tip).clicked() {
+                self.open_spelling();
+            }
+        });
         self.tools(
             ui,
             "Measure",
@@ -12062,6 +12079,8 @@ impl BimApp {
         }
         self.import_cad_window(ctx);
         self.link_window(ctx);
+        self.find_replace_window(ctx);
+        self.spelling_window(ctx);
         self.select_by_id_window(ctx);
         self.run_script_window(ctx);
         self.work_plane_window(ctx);

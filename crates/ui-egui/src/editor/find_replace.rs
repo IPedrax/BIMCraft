@@ -4,8 +4,8 @@
 //! braces (`{Width}`, a parameter) is never found nor changed. It has no key in a family yet: the project's FR is Filled Region.
 
 use bimcraft_core::family::Label;
+use bimcraft_core::text::find::replaced;
 use egui::{Align, Context, Id as UiId, Layout, TextEdit};
-use unicode_general_category::{GeneralCategory, get_general_category};
 
 use super::select_box::Picked;
 use super::{FamilyEditor, Part};
@@ -25,48 +25,6 @@ pub(crate) struct FindReplace {
 pub(crate) struct Said {
     pub(crate) text: String,
     pub(crate) error: bool,
-}
-
-/// `text` with each `find` in it (as `case` and `whole` say) replaced by `with`, and how many were; none of what is in braces.
-pub(crate) fn replaced(text: &str, find: &str, with: &str, case: bool, whole: bool) -> (String, usize) {
-    if find.is_empty() {
-        return (text.to_string(), 0);
-    }
-    let chars: Vec<char> = text.chars().collect();
-    let wanted: Vec<char> = find.chars().collect();
-    let same = |a: char, b: char| if case { a == b } else { a.to_lowercase().eq(b.to_lowercase()) };
-    let word = |c: char| c.is_alphanumeric() || c == '_';
-    let mark = |c: char| {
-        matches!(get_general_category(c), GeneralCategory::NonspacingMark | GeneralCategory::SpacingMark | GeneralCategory::EnclosingMark)
-    };
-    let whole_word = |start: usize, end: usize| {
-        // Marks before the match inherit their base's boundary. A mark just after it still belongs to the matched text.
-        let previous = chars[..start].iter().rev().copied().find(|&c| !mark(c));
-        !previous.is_some_and(word) && !chars.get(end).is_some_and(|&c| word(c) || mark(c))
-    };
-    let (mut out, mut count, mut i, mut depth) = (String::new(), 0, 0, 0usize);
-    while i < chars.len() {
-        let c = chars[i];
-        if depth == 0
-            && i + wanted.len() <= chars.len()
-            && wanted.iter().zip(&chars[i..]).all(|(w, c)| same(*w, *c))
-            && !chars[i..i + wanted.len()].contains(&'{')
-            && (!whole || whole_word(i, i + wanted.len()))
-        {
-            out.push_str(with);
-            count += 1;
-            i += wanted.len();
-            continue;
-        }
-        match c {
-            '{' => depth += 1,
-            '}' => depth = depth.saturating_sub(1),
-            _ => {}
-        }
-        out.push(c);
-        i += 1;
-    }
-    (out, count)
 }
 
 impl FamilyEditor {
@@ -161,47 +119,5 @@ impl FamilyEditor {
             self.find_replace = Some(d);
         }
         said
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::replaced;
-
-    #[test]
-    fn whole_word_replacement_keeps_combining_marks_with_their_letters() {
-        let labels = "cafe\u{301} café cafe, cafeteria cafe\u{301}bar {cafe}";
-        assert_eq!(replaced(labels, "cafe", "lift", false, true), ("cafe\u{301} café lift, cafeteria cafe\u{301}bar {cafe}".into(), 1));
-        assert_eq!(replaced(labels, "bar", "lift", false, true), (labels.into(), 0));
-        assert_eq!(replaced("cafe\u{301}", "cafe\u{301}", "lift", true, true), ("lift".into(), 1));
-        assert_eq!(replaced("cafeteria", "cafe", "lift", true, false), ("liftteria".into(), 1));
-    }
-
-    #[test]
-    fn whole_words_can_follow_marks_on_separators() {
-        for sign in ["≠", "=\u{338}", "⚠", "⚠\u{fe0e}", "⚠\u{fe0f}"] {
-            let input = format!("{sign}Door Door{sign} {sign}Doorway");
-            assert_eq!(replaced(&input, "Door", "Gate", true, true), (format!("{sign}Gate Gate{sign} {sign}Doorway"), 2));
-            assert_eq!(replaced(&input, "Door", "Gate", true, false), (format!("{sign}Gate Gate{sign} {sign}Gateway"), 3));
-        }
-        let input = "a\u{301}\u{fe0f}Door";
-        assert_eq!(replaced(input, "Door", "Gate", true, true), (input.into(), 0));
-    }
-
-    #[test]
-    fn replaced_finds_as_asked_and_never_in_braces() {
-        assert_eq!(replaced("Door A", "door", "Gate", false, true), ("Gate A".into(), 1));
-        assert_eq!(replaced("Door A", "door", "Gate", true, true), ("Door A".into(), 0));
-        assert_eq!(replaced("Doorway", "Door", "Gate", false, true), ("Doorway".into(), 0));
-        assert_eq!(replaced("Doorway", "Door", "Gate", false, false), ("Gateway".into(), 1));
-        assert_eq!(replaced("Door {Door Width}", "Door", "Gate", false, false), ("Gate {Door Width}".into(), 1));
-        assert_eq!(replaced("aaa", "aa", "b", true, false), ("ba".into(), 1));
-        assert_eq!(replaced("x", "", "b", true, false), ("x".into(), 0));
-        assert_eq!(replaced("Ünïcode ünïcode", "ÜNÏCODE", "u", false, true), ("u u".into(), 2));
-        // An underscore or a digit is part of a word: no whole word there.
-        assert_eq!(replaced("a_Door Door1 Door", "Door", "X", true, true), ("a_Door Door1 X".into(), 1));
-        assert_eq!(replaced("a_Door Door1 Door", "Door", "X", true, false), ("a_X X1 X".into(), 3));
-        // A brace already in the text stays where it is, and what follows it past the closing one is found again.
-        assert_eq!(replaced("{Door} Door", "Door", "X", true, true), ("{Door} X".into(), 1));
     }
 }

@@ -406,6 +406,27 @@ initial or a year stays as it is. Bold turns the note's Override Formatting on. 
 through `arboard` (`notes::system_clipboard`), as egui hands over plain text only; on Wayland, where that finds none, the plain text's numbers do.
 What comes in is hostile: its size, elements, rules and tags are capped, and any text at all gives a note's text or none.
 
+**Words are found and replaced across a project** (`text/find.rs`, the `find_replace` command): in text notes, what is typed at
+dimensions, note blocks, text tables and table headings, room names and sheet names, everywhere, in one view or in the elements
+given. A note's lists and bold stay, and what comes in is lettered as the first character it replaces; words of notes that carry on
+are found in the one that shows them. Annotate > Find/Replace (`find_replace.rs`) lists them as they are typed, beside the drawing and not over
+the whole window; a click on a row opens the view or sheet and selects the text, Enter goes to the next, and Replace and Replace All
+are the command. The list is found again only when the project or what is asked changed. The Family Editor has a dialog of its own.
+
+**Spelling is checked** (`text/spell.rs`, `check_spelling`) against SCOWL's English word lists up to level 60 (a list with a free
+licence, in `NOTICE`; no spelling library, as those looked at are MPL-2.0 or unclear), about 420 words of building (`data/spelling/building.txt`, a line
+each: add what is missing there) and the project's own (`Model::spelling_words`, the `spelling_words` command). `data/spelling/make.py` makes the
+packed list, which is unpacked the first time a word is looked up. American spelling is right in a project of feet or inches, both in
+others, or as asked; the dictionary is English alone, so a project in another language is checked only when `english` says so. Words
+in capitals are checked too, but not those of up to four letters (GWB, TYP), nor what has a digit, a web address or a name like BIMCraft.
+Suggestions are the words one or two letters away, the commonest first, and first of all the same letters in another order or
+other vowels between the same consonants. Annotate > Spelling (`spelling.rs`) lists the words, with Change, Change All, Ignore and Add to
+Dictionary; it changes them with `find_replace`.
+
+**A text type may be all capitals** (`TextType::all_caps`, All Caps in its properties): notes, tags and labels of it are drawn in capitals
+and keep their text as it was typed, so taking it off brings the small letters back, and find and spelling read what was typed. A
+letter whose capital is two (ß) stays as it is.
+
 **A note carries on in others** (`text/flow.rs`): the first of a run holds the text and lists the rest (`Note::then`); each of
 those has no text of its own, points back at the first (`continues`) and knows which it is (`part`), so a note is laid out from
 itself alone (`flow::layout`), in any view or on any sheet, with what those before it have no room for in their

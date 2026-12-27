@@ -1307,3 +1307,110 @@ fn any_html_is_read_without_harm() {
     from_html(&"<a \"".repeat(200_000));
     from_html(&"<div>".repeat(200_000));
 }
+
+#[test]
+fn words_are_found_and_replaced_in_every_kind_of_text_and_a_note_keeps_its_lists_and_bold() {
+    let set = json!([{"from": 1, "to": 3, "list": "number"}]);
+    let bold = json!([{"from": 6, "to": 12, "bold": true}]);
+    let (mut s, a) =
+        with_note("Paint\nMaster suite\nThe MASTER bath", "2.5mm", json!({"paragraphs": set, "runs": bold, "override_format": true}));
+    let sheet = id_of(&run(&mut s, "sheet", json!({"number": "A1", "name": "Master Plan"})));
+    let on = id_of(&run(&mut s, "text", json!({"text": "Masterpiece", "at": [10, 10], "view": "A1"})));
+    let find = |s: &mut Session, p: Value| {
+        let r = run(s, "find_replace", p);
+        let ids: Vec<Id> = r["texts"].as_array().unwrap().iter().map(|t| t["id"].as_u64().unwrap()).collect();
+        (r["found"].as_u64().unwrap(), ids)
+    };
+    let before = s.model.clone();
+    let mut all = vec![a, sheet, on];
+    all.sort_unstable();
+    assert_eq!(find(&mut s, json!({"find": "master"})), (4, all));
+    assert_eq!(find(&mut s, json!({"find": "master", "whole": true, "in": ["notes"]})), (2, vec![a]));
+    assert_eq!(find(&mut s, json!({"find": "MASTER", "case": true})), (1, vec![a]));
+    assert_eq!(find(&mut s, json!({"find": "master", "view": "A1"})).0, 2);
+    assert_eq!(find(&mut s, json!({"find": "master", "ids": [on]})), (1, vec![on]));
+    assert!(s.model.elements.iter().eq(before.elements.iter()), "finding changes nothing");
+    let steps = s.history().len();
+    assert_eq!(run(&mut s, "find_replace", json!({"find": "master", "with": "Primary", "whole": true}))["replaced"], 3);
+    assert_eq!(s.history().len(), steps + 1);
+    let n = note(&s, a);
+    assert_eq!(n.text, "Paint\nPrimary suite\nThe Primary bath");
+    assert_eq!((n.runs.len(), n.runs[0].from, n.runs[0].to, n.paragraphs[0].to), (1, 6, 13, 3), "bold on the word, the list as it was");
+    assert!(matches!(s.model.elements.get(sheet), Some(Element::Sheet(x)) if x.name == "Primary Plan"));
+    assert_eq!(note(&s, on).text, "Masterpiece");
+    assert_eq!(run(&mut s, "find_replace", json!({"find": "zzz", "with": "a"}))["replaced"], 0);
+    for bad in
+        [json!({}), json!({"find": ""}), json!({"find": "a\nb"}), json!({"find": "a", "in": ["walls"]}), json!({"find": "a", "with": 3})]
+    {
+        err(&mut s, "find_replace", bad);
+    }
+    // All of a note taken out leaves none: refused, and nothing is changed.
+    assert!(err(&mut s, "find_replace", json!({"find": "Masterpiece", "with": ""})).contains("needs text"));
+}
+
+#[test]
+fn words_are_found_in_the_note_of_a_run_that_shows_them() {
+    let (mut s, a, b) = carried();
+    let of = |s: &mut Session, p: Value| {
+        run(s, "find_replace", p)["texts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| (t["id"].as_u64().unwrap(), t["count"].as_u64().unwrap()))
+            .collect::<Vec<_>>()
+    };
+    let got = of(&mut s, json!({"find": "item"}));
+    assert_eq!((got[0].0, got[1].0, got[0].1 + got[1].1), (a, b, 12));
+    run(&mut s, "find_replace", json!({"find": "Item", "with": "Note", "ids": [b]}));
+    let two = said(&s, &[a, b]);
+    assert!(two[0].iter().skip(1).all(|l| l.contains("Item")) && two[1].iter().all(|l| l.contains("Note")), "{two:?}");
+}
+
+#[test]
+fn a_type_of_all_capitals_draws_capitals_and_keeps_the_text_as_typed() {
+    let (mut s, id) = with_note("Verify é ß 2x4", "2.5mm", json!({}));
+    let wide = render::note_layout(&s.model, &note(&s, id)).width;
+    run(&mut s, "text_type", json!({"name": "2.5mm", "all_caps": true}));
+    let l = render::note_layout(&s.model, &note(&s, id));
+    assert_eq!(l.lines[0].chars.iter().map(|c| c.ch).collect::<String>(), "VERIFY É ß 2X4");
+    assert!(l.width > wide && note(&s, id).text == "Verify é ß 2x4");
+    let back = Model::from_json(&s.model.to_json().unwrap()).unwrap();
+    assert!(back.text_types["2.5mm"].all_caps);
+    run(&mut s, "text_type", json!({"name": "2.5mm", "all_caps": false}));
+    assert_eq!(render::note_layout(&s.model, &note(&s, id)).width, wide);
+}
+
+#[test]
+fn misspelled_words_are_listed_where_asked_and_the_projects_own_are_right() {
+    let (mut s, id) = with_note("Contracter to recieve muntins, recieve ADAAG", "2.5mm", json!({}));
+    run(&mut s, "sheet", json!({"number": "A1", "name": "Detials"}));
+    let words = |v: Value| {
+        v["words"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| (w["word"].as_str().unwrap().to_string(), w["count"].as_u64().unwrap()))
+            .collect::<Vec<_>>()
+    };
+    let steps = s.history().len();
+    let all = run(&mut s, "check_spelling", json!({}));
+    let mut found = words(all);
+    found.sort();
+    let is = |w: &str, n: u64| (w.to_string(), n);
+    assert_eq!(found, [is("ADAAG", 1), is("Contracter", 1), is("Detials", 1), is("recieve", 2)]);
+    assert_eq!(words(run(&mut s, "check_spelling", json!({"in": ["sheets"]}))), [is("Detials", 1)]);
+    assert_eq!(s.history().len(), steps);
+    run(&mut s, "spelling_words", json!({"add": ["Adaag"]}));
+    assert_eq!(words(run(&mut s, "check_spelling", json!({"ids": [id]}))), [is("Contracter", 1), is("recieve", 2)]);
+    let back = Model::from_json(&s.model.to_json().unwrap()).unwrap();
+    assert!(back.spelling_words.contains("Adaag"));
+    run(&mut s, "spelling_words", json!({"remove": ["Adaag"]}));
+    assert!(s.model.spelling_words.is_empty());
+    assert!(
+        s.execute("spelling_words", &json!({"add": ["two words"]})).is_err()
+            && s.execute("spelling_words", &json!({"remove": ["nope"]})).is_err()
+    );
+    assert!(s.execute("check_spelling", &json!({"english": "scots"})).is_err());
+    s.model_mut().language = crate::language::Language::French;
+    assert!(s.execute("check_spelling", &json!({})).is_err() && s.execute("check_spelling", &json!({"english": "both"})).is_ok());
+}

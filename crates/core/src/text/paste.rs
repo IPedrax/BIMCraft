@@ -165,7 +165,9 @@ pub fn from_text(text: &str) -> Pasted {
     // More than a note can hold is cut before it is read.
     let text: String = text.replace("\r\n", "\n").replace('\r', "\n").chars().take(MAX_NOTE + 1).collect();
     type Item<'a> = (Vec<(List, u32)>, bool, &'a str);
-    let item = |line: &str| -> Option<(Vec<(List, u32)>, bool, usize)> {
+    /// The numbers and bullets a line begins with, whether a tab follows them, and where its own words begin.
+    type Start = (Vec<(List, u32)>, bool, usize);
+    let item = |line: &str| -> Option<Start> {
         let start = line.len() - line.trim_start().len();
         let rest = &line[start..];
         let end = rest.find(['\t', ' '])?;
@@ -215,7 +217,7 @@ pub fn from_text(text: &str) -> Pasted {
         paras.push(Para {
             chars: plain(body),
             format: ParagraphFormat { list: Some(list), level: level as u8, ..ParagraphFormat::default() },
-            number: Some(n).filter(|_| list != List::Bullet),
+            number: (list != List::Bullet).then_some(n),
             kept: true,
         });
     }
@@ -606,7 +608,7 @@ impl Reader {
         match choose(&mark(&text), self.last[i]) {
             Some((list, n)) => {
                 p.format = ParagraphFormat { list: Some(list), level: i as u8, ..ParagraphFormat::default() };
-                p.number = Some(n).filter(|_| list != List::Bullet);
+                p.number = (list != List::Bullet).then_some(n);
                 self.last[i] = Some((list, n));
                 self.last[i + 1..].fill(None);
             }
@@ -734,7 +736,7 @@ impl Reader {
             });
             self.now = Some(Para {
                 format: ParagraphFormat { list: Some(kind), level, ..ParagraphFormat::default() },
-                number: Some(n).filter(|_| kind != List::Bullet),
+                number: (kind != List::Bullet).then_some(n),
                 ..Para::default()
             });
         }

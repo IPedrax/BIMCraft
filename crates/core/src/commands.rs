@@ -3287,16 +3287,48 @@ pub static ALL: &[Command] = &[
         viewport_type,
     ),
     edit(
+        "find_replace",
+        ui_msg!("Find/Replace"),
+        &[],
+        "{find, with?, case?: bool, whole?: bool, in?: [notes|dimensions|tables|rooms|sheets, …], view?, ids?: [id, …]} finds words in the \
+         text typed in the project: text notes, what is typed at dimensions, note blocks, text tables and table headings, room names \
+         and sheet names (all, or those `in` names), everywhere, or in `view` or elements `ids` alone. Any case unless `case`; \
+         with `whole`, whole words alone. Without `with` it changes nothing and lists each `texts` {id, kind, view, count, text: the \
+         words round the first} and how many are `found`; with `with` (\"\" takes them out) it replaces them all and says how \
+         many it `replaced`. A note's lists and bold stay as they are",
+        find_replace,
+    ),
+    other(
+        "check_spelling",
+        ui_msg!("Check Spelling"),
+        "{in?: [notes|dimensions|tables|rooms|sheets, …], view?, ids?: [id, …], english?: american|british|both, suggest?: word} lists the \
+         `words` typed in the project that no dictionary holds, each {word, count, suggestions}, and changes nothing: put another in its \
+         place with `find_replace` {find, with, case: true, whole: true}. Where it looks is as `find_replace`'s. `english` is \
+         american by default in a project of feet or inches, both in others; the dictionary is English alone, so in a project of another \
+         language `english` must be said. Words of building are in it, and the project's own (`spelling_words`); what has a digit, \
+         a web address and capitals of up to four letters (GWB, TYP) are passed over. With `suggest` it only says whether that word is \
+         `right` and what is near it",
+        check_spelling,
+    ),
+    edit(
+        "spelling_words",
+        ui_msg!("Project Dictionary"),
+        &[],
+        "{add?: [word, …], remove?: [word, …]} puts words in the project's own dictionary or takes them out: `check_spelling` takes them \
+         as right whatever their case. Without either it lists its `words`",
+        spelling_words,
+    ),
+    edit(
         "text_type",
         ui_msg!("Text Types"),
         &[],
-        "{name?, font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, line_spacing?, paragraph_spacing?, color?, border?, border_offset?, \
+        "{name?, font?, size?, bold?, italic?, underline?, all_caps?, width_factor?, letter_spacing?, line_spacing?, paragraph_spacing?, color?, border?, border_offset?, \
          border_pen?, leader_arrowhead?, arrowhead_size?, like?, rename?, delete?: true} a text type of the project's: its `font`, any the system has, or one \
          BIMCraft carries (IBM Plex Sans, IBM Plex Mono, BIMCraft Lettering: single-stroke capitals); Arial, the default, \
          letters on any system (where it isn't installed, Liberation Sans, Arimo, Helvetica or the like stands in, else IBM \
          Plex Sans), and a font a file names that this system hasn't is stood in for likewise. Its capitals' height on paper \
          (`size`, mm, 2.5 for a new one), bold, italic and underlined or not (a family's own bold and italic faces where it has \
-         them), `width_factor` (1: as the font draws it), `letter_spacing` (mm on paper added after every character of a \
+         them), `all_caps` (every letter drawn as a capital, the text kept as typed), `width_factor` (1: as the font draws it), `letter_spacing` (mm on paper added after every character of a \
          line except the last; 0, from -2 to 20, negative tightens), `line_spacing` (1: how far apart its lines stand, times the usual, 0.5 to 5), \
          `paragraph_spacing` (mm on paper more after each line break; 0, up to 100), its colour (\"#rrggbb\" or [r, g, b], black unless \
          told), and whether a border is drawn round its notes, `border_offset` mm on paper out from their text (where a \
@@ -24418,6 +24450,115 @@ fn check_text_type_name(c: &str, raw: &str) -> Result<String, String> {
     Ok(name.to_string())
 }
 
+type TextScope = (Vec<crate::text::find::Kind>, Option<Id>, Option<BTreeSet<Id>>);
+
+/// Whose text a command looks in: the kinds `in`, `view` alone, `ids` alone.
+fn text_scope(c: &str, m: &Model, p: &Value) -> Result<TextScope, String> {
+    use crate::text::find::Kind;
+    let kinds = match p.get("in") {
+        v if absent(v) => Kind::ALL.to_vec(),
+        Some(Value::Array(a)) if !a.is_empty() => a
+            .iter()
+            .map(|v| Kind::ALL.into_iter().find(|k| v.as_str() == Some(k.key())))
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| bad(c, format!("`in` is some of {}", Kind::ALL.map(Kind::key).join(", "))))?,
+        _ => return Err(bad(c, format!("`in` is some of {}", Kind::ALL.map(Kind::key).join(", ")))),
+    };
+    let ids = match p.get("ids") {
+        v if absent(v) => None,
+        Some(Value::Array(a)) if a.len() <= MAX_POINTS => Some(a.iter().map(|v| element_id(c, m, v)).collect::<Result<BTreeSet<Id>, _>>()?),
+        _ => return Err(bad(c, "`ids` is [id, …]")),
+    };
+    let view = if absent(p.get("view")) { None } else { Some(view_param(c, m, p, true)?) };
+    Ok((kinds, view, ids))
+}
+
+fn find_replace(s: &mut Session, p: &Value) -> R {
+    use crate::text::find::{MAX_FIND, Query, hits, replace};
+    let c = "find_replace";
+    only(c, p, &["find", "with", "case", "whole", "in", "view", "ids"])?;
+    let line = |k: &str| match p.get(k) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(t)) if t.chars().count() <= MAX_FIND && !t.contains(|c: char| c.is_control() && c != '\t') => {
+            Ok(Some(t.clone()))
+        }
+        Some(_) => Err(bad(c, format!("`{k}` is text on one line, at most {MAX_FIND} characters"))),
+    };
+    let find = line("find")?.filter(|t| !t.is_empty()).ok_or_else(|| bad(c, "`find` is required: the words to find"))?;
+    let with = line("with")?;
+    let m = &s.model;
+    let (kinds, view, ids) = text_scope(c, m, p)?;
+    let q = Query { find, case: flag(c, p, "case")?, whole: flag(c, p, "whole")?, kinds, view, ids };
+    if let Some(with) = with {
+        // A command that changes nothing leaves no step to undo.
+        let any = !hits(m, &q).is_empty();
+        let n = if any { replace(s.model_mut(), &q, &with) } else { 0 };
+        return Ok(json!({"replaced": n}));
+    }
+    let found = hits(m, &q);
+    let total: usize = found.iter().map(|h| h.count).sum();
+    let texts: Vec<Value> = found
+        .iter()
+        .take(MAX_POINTS)
+        .map(|h| json!({"id": h.shown, "kind": h.kind.key(), "view": h.view, "count": h.count, "text": h.snippet}))
+        .collect();
+    Ok(json!({"found": total, "texts": texts}))
+}
+
+/// Which English a spelling command asks for: the project's own where it names none.
+fn english_param(c: &str, m: &Model, p: &Value) -> Result<crate::text::spell::English, String> {
+    use crate::text::spell::English;
+    if absent(p.get("english")) {
+        return English::of(m)
+            .ok_or_else(|| bad(c, "the dictionary is English and this project's language is not: say `english` to check it so"));
+    }
+    English::ALL
+        .into_iter()
+        .find(|e| p.get("english").and_then(Value::as_str) == Some(e.key()))
+        .ok_or_else(|| bad(c, format!("`english` is {}", English::ALL.map(English::key).join(", "))))
+}
+
+fn check_spelling(s: &mut Session, p: &Value) -> R {
+    use crate::text::{find::Query, spell};
+    let c = "check_spelling";
+    only(c, p, &["in", "view", "ids", "english", "suggest"])?;
+    let m = &s.model;
+    let english = english_param(c, m, p)?;
+    if let Some(word) = p.get("suggest").filter(|v| !v.is_null()) {
+        let word = word.as_str().ok_or_else(|| bad(c, "`suggest` is a word"))?;
+        return Ok(json!({"right": spell::right(m, word, english), "suggestions": spell::suggest(word, english)}));
+    }
+    let (kinds, view, ids) = text_scope(c, m, p)?;
+    let found = spell::misspelled(m, &Query { kinds, view, ids, ..Query::default() }, english);
+    let words: Vec<Value> =
+        found.iter().map(|(word, count)| json!({"word": word, "count": count, "suggestions": spell::suggest(word, english)})).collect();
+    Ok(json!({"words": words}))
+}
+
+fn spelling_words(s: &mut Session, p: &Value) -> R {
+    let c = "spelling_words";
+    only(c, p, &["add", "remove"])?;
+    let list = |k: &str| match p.get(k) {
+        v if absent(v) => Ok(Vec::new()),
+        Some(Value::Array(a)) if a.len() <= crate::text::spell::MAX_WORDS => a
+            .iter()
+            .map(|v| v.as_str().map(|w| w.trim().replace('’', "'")))
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| bad(c, format!("`{k}` is a list of words"))),
+        _ => Err(bad(c, format!("`{k}` is a list of words"))),
+    };
+    let (add, remove) = (list("add")?, list("remove")?);
+    if let Some(w) = remove.iter().find(|w| !s.model.spelling_words.contains(*w)) {
+        return Err(bad(c, format!("`{w}` is not one of the project's words")));
+    }
+    if !(add.is_empty() && remove.is_empty()) {
+        let words = &mut s.model_mut().spelling_words;
+        words.retain(|w| !remove.contains(w));
+        words.extend(add);
+    }
+    Ok(json!({"words": s.model.spelling_words}))
+}
+
 fn text_type(s: &mut Session, p: &Value) -> R {
     let c = "text_type";
     let keys = [
@@ -24426,6 +24567,7 @@ fn text_type(s: &mut Session, p: &Value) -> R {
         "bold",
         "italic",
         "underline",
+        "all_caps",
         "width_factor",
         "letter_spacing",
         "line_spacing",
@@ -24537,7 +24679,13 @@ fn text_type(s: &mut Session, p: &Value) -> R {
             *slot = x;
         }
     }
-    for (key, slot) in [("bold", &mut t.bold), ("italic", &mut t.italic), ("underline", &mut t.underline), ("border", &mut t.border)] {
+    for (key, slot) in [
+        ("bold", &mut t.bold),
+        ("italic", &mut t.italic),
+        ("underline", &mut t.underline),
+        ("all_caps", &mut t.all_caps),
+        ("border", &mut t.border),
+    ] {
         if !absent(p.get(key)) {
             *slot = flag(c, p, key)?;
         }

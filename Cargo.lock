@@ -552,6 +552,7 @@ dependencies = [
  "tempfile",
  "tiny-skia",
  "ttf-parser",
+ "unicode-general-category",
  "zip",
  "zune-core",
  "zune-jpeg",
@@ -673,7 +674,6 @@ dependencies = [
  "softbuffer",
  "sys-locale",
  "tempfile",
- "unicode-general-category",
 ]
 
 [[package]]
