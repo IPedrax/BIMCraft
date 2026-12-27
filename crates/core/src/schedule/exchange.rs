@@ -8,6 +8,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 
 use super::cells::{self, typed};
+use super::groups::{self, Line};
 use super::{Alignment, Column, Kind, Show, Table, cell_look, field_value_with, shown_formatted, table_kept};
 use crate::commands::{bad, flag, only, string};
 use crate::engine::Session;
@@ -257,12 +258,47 @@ fn sheet(m: &Model, view: Option<Id>, sc: &Schedule, t: &Table, number: usize, m
         Alignment::Left => matches!(kind, Kind::Text | Kind::YesNo | Kind::Image).then_some("left"),
     };
     let keys = keys(m, t);
+    // Its rows as the sheet has them, its groups' headings and totals among them, and where each row stands there.
+    let lines = t.lines();
+    let mut stand = vec![0usize; t.rows.len()];
+    for (at, line) in lines.iter().enumerate() {
+        if let Line::Row(r) = line
+            && let Some(s) = stand.get_mut(*r)
+        {
+            *s = at;
+        }
+    }
     // Each photo over its cell, its name, which is what comes back, under it.
-    let photos: Vec<book::Placed> =
-        crate::photos::in_table(m, t).iter().map(|((r, c), picture)| out.place(picture, r + 1, c + 1)).collect();
+    let photos: Vec<book::Placed> = (crate::photos::in_table(m, t).iter())
+        .filter_map(|((r, c), picture)| Some(out.place(picture, stand.get(*r)? + 1, c + 1)))
+        .collect();
     let pictured: BTreeSet<(usize, usize)> = photos.iter().map(|p| (p.row, p.col)).collect();
     let heights: BTreeMap<usize, f64> = photos.iter().map(|p| (p.row, book::PICTURE_ROW)).collect();
-    for (r, ((row, ids), key)) in t.rows.iter().zip(&t.ids).zip(&keys).enumerate() {
+    let total_row = |cells: Vec<Cell>, out: &mut Book| -> Vec<Put> {
+        let put = |(i, (cell, c)): (usize, (Cell, &Column))| {
+            let style = out.style(Style {
+                bold: true,
+                fill: sc.appearance.total.background,
+                across: across(c.total_alignment, c.kind),
+                format: formats.get(i).cloned().unwrap_or_default(),
+                ..Style::default()
+            });
+            Put { cell, formula: None, style }
+        };
+        std::iter::once(wrote(TOTAL)).chain(cells.into_iter().zip(&t.columns).enumerate().map(put)).collect()
+    };
+    for (at, line) in lines.iter().enumerate() {
+        let r = match line {
+            Line::Row(r) => *r,
+            // A group's heading or totals: nothing to type in, and nothing to read back.
+            Line::Band(b) => {
+                let said = t.bands.get(*b).map(|b| groups::row(m, &t.columns, b)).unwrap_or_default();
+                let cells = said.iter().zip(&units).map(|(v, u)| told(m.language, u.0, v)).collect();
+                rows.push(total_row(cells, out));
+                continue;
+            }
+        };
+        let (Some(row), Some(ids), Some(key)) = (t.rows.get(r), t.ids.get(r), keys.get(r)) else { continue };
         let e = ids.first().and_then(|id| m.elements.get(*id));
         let mut line = vec![wrote(key.clone())];
         let mut said = vec![wrote("row"), wrote(key.clone())];
@@ -287,12 +323,12 @@ fn sheet(m: &Model, view: Option<Id>, sc: &Schedule, t: &Table, number: usize, m
                 wrap: matches!(&cell, Cell::Text(t) if t.contains('\n')),
                 format: formats.get(i).cloned().unwrap_or_default(),
                 open,
-                low: pictured.contains(&(r + 1, i + 1)),
+                low: pictured.contains(&(at + 1, i + 1)),
                 ..Style::default()
             });
             if let (true, Some(e), Some(id), Some(runs)) = (open, e, ids.first(), stretches.get_mut(i)) {
                 let (list, only) = offered
-                    .entry((e.category().to_string(), e.family().map(|(f, _)| f.to_string()), c.field.clone()))
+                    .entry((m.filed_category(e).to_string(), e.family().map(|(f, _)| f.to_string()), c.field.clone()))
                     .or_insert_with(|| {
                         if c.kind == Kind::YesNo {
                             (["Yes", "No"].map(|w| m.language.word(w).to_string()).to_vec(), true)
@@ -302,8 +338,8 @@ fn sheet(m: &Model, view: Option<Id>, sc: &Schedule, t: &Table, number: usize, m
                     });
                 let room = runs.len() < MAX_STRETCHES;
                 match runs.last_mut() {
-                    Some((_, to, l, _)) if *to + 1 == r && l == list => *to = r,
-                    _ if !list.is_empty() && room => runs.push((r, r, list.clone(), *only)),
+                    Some((_, to, l, _)) if *to + 1 == at && l == list => *to = at,
+                    _ if !list.is_empty() && room => runs.push((at, at, list.clone(), *only)),
                     _ => {}
                 }
             }
@@ -323,7 +359,7 @@ fn sheet(m: &Model, view: Option<Id>, sc: &Schedule, t: &Table, number: usize, m
     let mut choices = Vec::new();
     for (i, runs) in stretches.iter().enumerate() {
         // Rows sorted in the spreadsheet leave their drop-downs behind: only a column of one list insists on it.
-        let one = matches!(runs.as_slice(), [(0, to, ..)] if to + 1 == t.rows.len());
+        let one = matches!(runs.as_slice(), [(0, to, ..)] if to + 1 == lines.len());
         for (from, to, list, only) in runs {
             if let Some(source) = lists.source(list) {
                 let cells = format!("{}:{}", book::place(from + 1, i + 1), book::place(to + 1, i + 1));
@@ -331,20 +367,13 @@ fn sheet(m: &Model, view: Option<Id>, sc: &Schedule, t: &Table, number: usize, m
             }
         }
     }
-    let filter = (!t.rows.is_empty()).then(|| format!("A1:{}", book::place(t.rows.len(), t.columns.len())));
+    let filter = (!t.rows.is_empty()).then(|| format!("A1:{}", book::place(lines.len(), t.columns.len())));
     if let Some(sums) = totals(m, sc, t) {
-        let mut line = vec![wrote(TOTAL)];
-        for (i, (cell, c)) in sums.into_iter().zip(&t.columns).enumerate() {
-            let style = out.style(Style {
-                bold: true,
-                fill: sc.appearance.total.background,
-                across: across(c.total_alignment, c.kind),
-                format: formats.get(i).cloned().unwrap_or_default(),
-                ..Style::default()
-            });
-            // Added up in the spreadsheet too, where its column's cells are what the total adds.
-            let added = match cell {
-                Cell::Number(sum) => {
+        let mut line = total_row(sums, out);
+        for (i, put) in line.iter_mut().skip(1).enumerate() {
+            // Added up in the spreadsheet too, where its column's cells are what the total adds: with groups' totals among them, not.
+            put.formula = match put.cell {
+                Cell::Number(sum) if t.bands.is_empty() => {
                     let of = |r: &Vec<Value>| r.get(i).and_then(Value::as_f64).unwrap_or(0.0) / units.get(i).map_or(1.0, |u| u.0);
                     let cells: f64 = t.rows.iter().map(of).sum();
                     (!t.rows.is_empty() && (cells - sum).abs() <= 1e-6 * sum.abs().max(1.0))
@@ -352,7 +381,6 @@ fn sheet(m: &Model, view: Option<Id>, sc: &Schedule, t: &Table, number: usize, m
                 }
                 _ => None,
             };
-            line.push(Put { cell, formula: added, style });
         }
         rows.push(line);
     }
@@ -507,8 +535,14 @@ fn text_file(c: &str, m: &Model, sc: &Schedule, t: &Table, p: &Value, txt: bool)
             text(told(m.language, unit(m, c.kind).0, v))
         }
     };
-    for (row, key) in t.rows.iter().zip(keys(m, t)) {
-        line(guids.then_some(key).into_iter().chain(t.columns.iter().zip(row).map(|(c, v)| said(c, v))).collect());
+    let keys = keys(m, t);
+    for l in t.lines() {
+        let (key, row) = match l {
+            Line::Row(r) => (keys.get(r).cloned(), t.rows.get(r).cloned()),
+            Line::Band(b) => (Some(TOTAL.to_string()), t.bands.get(b).map(|b| groups::row(m, &t.columns, b))),
+        };
+        let cells = row.unwrap_or_default();
+        line(guids.then(|| key.unwrap_or_default()).into_iter().chain(t.columns.iter().zip(&cells).map(|(c, v)| said(c, v))).collect());
     }
     if sums && let Some(row) = totals(m, sc, t) {
         line(guids.then(|| TOTAL.to_string()).into_iter().chain(row.into_iter().map(text)).collect());

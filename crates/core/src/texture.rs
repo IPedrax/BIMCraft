@@ -278,6 +278,40 @@ impl Serialize for Picture {
     }
 }
 
+/// A file may contain at most the project's picture limit. Refuse an extra entry before decoding its pixels.
+pub(crate) fn deserialize_images<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<String, Picture>, D::Error> {
+    use serde::de::{Error, MapAccess, Visitor};
+
+    struct Pictures;
+    impl<'de> Visitor<'de> for Pictures {
+        type Value = BTreeMap<String, Picture>;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("embedded pictures keyed by content ID")
+        }
+
+        fn visit_map<A: MapAccess<'de>>(self, mut entries: A) -> Result<Self::Value, A::Error> {
+            let limit = || A::Error::custom(format!("the file holds more than {MAX_IMAGES} pictures"));
+            if entries.size_hint().is_some_and(|count| count > MAX_IMAGES) {
+                return Err(limit());
+            }
+            let mut pictures = BTreeMap::new();
+            while let Some(key) = entries.next_key::<String>()? {
+                if pictures.len() == MAX_IMAGES {
+                    return Err(limit());
+                }
+                if pictures.contains_key(&key) {
+                    return Err(A::Error::custom(format!("duplicate picture `{key}`")));
+                }
+                pictures.insert(key, entries.next_value()?);
+            }
+            Ok(pictures)
+        }
+    }
+
+    d.deserialize_map(Pictures)
+}
+
 impl<'de> Deserialize<'de> for Picture {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Picture, D::Error> {
         Picture::try_from(PictureFile::deserialize(d)?).map_err(serde::de::Error::custom)
@@ -381,6 +415,12 @@ impl Picture {
 
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// A small RGB mip level for a picture selector.
+    pub fn thumbnail(&self) -> Option<([usize; 2], &[u8])> {
+        let level = self.levels().iter().find(|l| l.w.max(l.h) <= 64)?;
+        Some(([level.w, level.h], &level.rgb))
     }
 
     /// Its width and height, px.
@@ -817,8 +857,8 @@ fn shade(kind: Kind, color: [f64; 3], x: f64, y: f64) -> [f64; 3] {
             let thread = if (cx + cy) as i64 % 2 == 0 { 1.0 - (fy - 0.5).abs() * 2.0 } else { 1.0 - (fx - 0.5).abs() * 2.0 };
             scale(color, (0.78 + 0.3 * thread) * (0.97 + 0.06 * noise(15, u, v, 128, 128)))
         }
-        // Brushed: fine streaks along it.
-        Kind::Metal => scale(color, (0.84 + 0.2 * noise(16, u, v, 2, 160)) * (0.97 + 0.06 * hash(17, x as i64, y as i64))),
+        // Brushed: fine streaks along it, faint, as strong ones make copper look like wood.
+        Kind::Metal => scale(color, (0.96 + 0.05 * noise(16, u, v, 2, 160)) * (0.985 + 0.03 * hash(17, x as i64, y as i64))),
         Kind::Insulation => scale(color, (0.78 + 0.32 * fbm(18, u, v, 20, 20, 3)) * (0.94 + 0.12 * noise(19, u, v, 4, 90))),
         Kind::Image => [128.0; 3],
     }

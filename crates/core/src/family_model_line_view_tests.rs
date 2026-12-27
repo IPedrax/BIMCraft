@@ -399,3 +399,95 @@ fn a_zoomed_plan_keeps_a_model_line_far_outside_its_refined_forms() {
     assert_eq!(render::draw_near(&s.model, 100000, view).pick(at, 2.), Some(owner));
     assert!(render::plan_shows(&s.model, 100000).contains(&P2(41000., 0.)));
 }
+
+#[test]
+fn a_box_in_3d_takes_a_component_by_its_model_lines_as_by_its_surfaces() {
+    let mut s = Session::new();
+    let id = placed(&mut s, Value::Null);
+    let cam = camera();
+    let takes = |s: &Session, corners: &[[f64; 3]], crossing: bool| {
+        let on: Vec<(f64, f64)> = corners.iter().map(|p| cam.project(*p)).map(|(x, y, _)| (x, y)).collect();
+        let lo = on.iter().fold((f64::MAX, f64::MAX), |a, p| (a.0.min(p.0), a.1.min(p.1)));
+        let hi = on.iter().fold((f64::MIN, f64::MIN), |a, p| (a.0.max(p.0), a.1.max(p.1)));
+        let (a, b) = ((lo.0 - 5.0, lo.1 - 5.0), (hi.0 + 5.0, hi.1 + 5.0));
+        Scene::new(&s.model).in_box(&cam, a, b, crossing, &Look::of_3d(&s.model)).contains(&id)
+    };
+    let form = [[0.0, 0.0, 0.0], [100.0, 0.0, 0.0], [0.0, 50.0, 0.0], [100.0, 50.0, 10.0]];
+    // A crossing over the line's middle takes it, clear of the family's form; off both, nothing.
+    assert!(takes(&s, &[MIDDLE], true));
+    assert!(!takes(&s, &[[-600.0, 0.0, 900.0]], true));
+    // A window takes it round the form and the line, not round one of them.
+    assert!(takes(&s, &[&form[..], &[FROM, TO]].concat(), false));
+    assert!(!takes(&s, &[FROM, TO], false), "its form lies outside");
+    assert!(!takes(&s, &form, false), "its line lies outside");
+    // Of a line the view doesn't draw, nothing: the form alone counts.
+    run(&mut s, "delete", json!({"ids": [id]}));
+    let mut s = Session::new();
+    let hidden = placed(&mut s, json!({"only_when_cut": true}));
+    assert_eq!(hidden, id);
+    assert!(!takes(&s, &[MIDDLE], true));
+    assert!(takes(&s, &form, false));
+}
+
+#[test]
+fn a_box_in_3d_takes_a_component_that_is_all_lines() {
+    let mut s = Session::new();
+    let line = json!({"start": FROM, "end": TO, "host": {"plane": CENTER_FRONT_BACK.to_string()}});
+    run(&mut s, "family", json!({"name": "L", "category": "generic", "types": {"A": {}}, "model_lines": [line]}));
+    let id = id_of(run(&mut s, "component", json!({"family": "L", "at": [0, 0]})));
+    let (scene, look, cam) = (Scene::new(&s.model), Look::of_3d(&s.model), camera());
+    let ((ax, ay, _), (bx, by, _)) = (cam.project(FROM), cam.project(TO));
+    let (lo, hi) = ((ax.min(bx) - 5.0, ay.min(by) - 5.0), (ax.max(bx) + 5.0, ay.max(by) + 5.0));
+    assert!(scene.in_box(&cam, lo, hi, false, &look).contains(&id), "a window round it");
+    let (x, y, _) = cam.project(MIDDLE);
+    assert!(scene.in_box(&cam, (x - 3.0, y - 3.0), (x + 3.0, y + 3.0), true, &look).contains(&id), "a crossing over it");
+    assert!(!scene.in_box(&cam, (x - 3.0, y - 3.0), (x + 3.0, y + 3.0), false, &look).contains(&id), "a window holding part of it");
+}
+
+/// The pixels `by` round what `cam` shows of `corners`, as a selection box's.
+fn round(cam: &Camera, corners: &[[f64; 3]], by: f64) -> ((f64, f64), (f64, f64)) {
+    let on: Vec<(f64, f64)> = corners.iter().map(|p| cam.project(*p)).map(|(x, y, _)| (x, y)).collect();
+    let lo = on.iter().fold((f64::MAX, f64::MAX), |a, p| (a.0.min(p.0), a.1.min(p.1)));
+    let hi = on.iter().fold((f64::MIN, f64::MIN), |a, p| (a.0.max(p.0), a.1.max(p.1)));
+    ((lo.0 - by, lo.1 - by), (hi.0 + by, hi.1 + by))
+}
+
+/// A component that is one line, from `FROM` to `TO`: its id.
+fn lone_line(s: &mut Session) -> Id {
+    let line = json!({"start": FROM, "end": TO, "host": {"plane": CENTER_FRONT_BACK.to_string()}});
+    run(s, "family", json!({"name": "L", "category": "generic", "types": {"A": {}}, "model_lines": [line]}));
+    id_of(run(s, "component", json!({"family": "L", "at": [0, 0]})))
+}
+
+#[test]
+fn a_box_in_3d_takes_a_line_by_what_the_section_box_leaves_of_it() {
+    let mut s = Session::new();
+    let id = lone_line(&mut s);
+    let takes = |s: &Session, corners: &[[f64; 3]], crossing| {
+        let (a, b) = round(&camera(), corners, 5.0);
+        Scene::new(&s.model).in_box(&camera(), a, b, crossing, &Look::of_3d(&s.model)).contains(&id)
+    };
+    let (low, high) = ([-750.0, 0.0, 350.0], [-400.0, 0.0, 700.0]);
+    assert!(takes(&s, &[low], true) && takes(&s, &[high], true));
+    // Its lower half kept: what is cut away is not there to be boxed.
+    run(&mut s, "section_box", json!({"view": "{3D}", "min": [-2000, -2000, -100], "max": [2000, 2000, 450]}));
+    assert!(takes(&s, &[low], true), "the half left");
+    assert!(!takes(&s, &[high], true), "not the half cut away");
+    assert!(takes(&s, &[FROM, [-650.0, 0.0, 450.0]], false), "a window round what is left holds it all");
+    // All of it cut away.
+    run(&mut s, "section_box", json!({"view": "{3D}", "min": [-2000, -2000, -100], "max": [2000, 2000, 100]}));
+    assert!(!takes(&s, &[FROM, TO], true) && !takes(&s, &[FROM, TO], false));
+}
+
+#[test]
+fn a_box_in_3d_takes_a_line_that_runs_past_the_eye() {
+    let mut s = Session::new();
+    let id = lone_line(&mut s);
+    // In perspective from the west, the eye between its ends.
+    let cam = Camera { azimuth: 180.0, elevation: 0.0, scale: 1.0, target: TO, lens: Some(24.0), ..camera() };
+    assert!(!cam.project(FROM).0.is_finite() && cam.project(TO).0.is_finite());
+    let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+    let (a, b) = round(&cam, &[[-400.0, 0.0, 700.0]], 3.0);
+    assert!(scene.in_box(&cam, a, b, true, &look).contains(&id), "a crossing over what shows of it");
+    assert!(!scene.in_box(&cam, a, b, false, &look).contains(&id), "a window holding part of it");
+}

@@ -84,7 +84,7 @@ impl Kept {
             of: category(&sc.of),
             name: sc.name.clone(),
             columns: t.columns.iter().map(|c| KeptColumn { field: c.field.clone(), kind: c.kind }).collect(),
-            rows: t.ids.iter().zip(&t.rows).map(|(ids, row)| (ids.iter().map(|id| m.guid(*id)).collect(), row.clone())).collect(),
+            rows: (t.ids.iter().zip(&t.rows)).map(|(ids, row)| (ids.iter().map(|id| m.guid(*id)).collect(), row.clone())).collect(),
         }
     }
 
@@ -154,7 +154,7 @@ pub enum Stand {
 /// What changed from one table to another.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Comparison {
-    /// Each row of the later table, in order.
+    /// Each row of the later table, in order; a group's totals always say the same.
     pub rows: Vec<Stand>,
     /// The rows of the earlier one that are no more.
     pub removed: Vec<usize>,

@@ -254,14 +254,19 @@ pub fn problems(m: &Model, view: Option<Id>, sc: &Schedule, table: &Table) -> Re
     }
     let (of, at) = read_as(m, sc);
     let key = TableKey::Checked(Box::new(key_of(m, view, sc)));
-    let read: Arc<Table> = m.derived.kept_table(&m.elements, key.clone(), || rows::table(m, &key, &of, None))?;
+    let read: Arc<Table> = if super::reads_types(sc) {
+        rows::settled(m, &key, &of, None)?
+    } else {
+        m.derived.kept_table(&m.elements, key.clone(), || rows::table(m, &key, &of, None))?
+    };
     let row_of = places(table, &read);
     let mut found: BTreeMap<(usize, usize), Problem> = BTreeMap::new();
     for (i, c) in sc.checks.iter().enumerate() {
         let Some(&column) = at.get(i) else { continue };
         let kind = read.columns.get(column).map(|x| x.kind);
         let value = |r: usize| read.rows.get(r).and_then(|row| row.get(column)).unwrap_or(&Value::Null);
-        let empty = |v: &Value| v.is_null() || v.as_str().is_some_and(|t| t.trim().is_empty());
+        // A word where a number goes (an area that isn't enclosed) says there is none.
+        let empty = |v: &Value| v.is_null() || v.as_str().is_some_and(|t| t.trim().is_empty() || kind.is_some_and(|k| !k.worded()));
         let fails: Vec<usize> = if c.rule == Rule::Unique {
             twice(m, &c.field, &read, &value)
         } else {

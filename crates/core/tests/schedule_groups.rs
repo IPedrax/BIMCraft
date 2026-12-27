@@ -123,6 +123,31 @@ mod tests {
     }
 
     #[test]
+    fn a_spreadsheet_has_the_groups_lines_and_reads_only_the_rows_between_them() {
+        let mut s = walls();
+        let sort = json!([{"field": "Mark", "header": true, "footer": true}, "Length"]);
+        schedule(&mut s, sort, json!({}));
+        let dir = tempfile::tempdir().unwrap();
+        for file in ["walls.xlsx", "walls.csv"] {
+            let path = dir.path().join(file);
+            run(&mut s, "schedule_export", json!({"path": path, "schedules": ["Walls"]}));
+            let out = run(&mut s, "schedule_import", json!({"path": path, "schedule": "Walls"}));
+            for nothing in ["changed", "conflicts", "refused", "gone", "new_rows"] {
+                assert_eq!(out[nothing], json!([]), "{file}: {out}");
+            }
+        }
+        // `total` keys the groups' lines and the grand total: heading A, its three rows, its totals, and B's.
+        let path = dir.path().join("walls.csv");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let own: Vec<bool> = text.lines().skip(1).map(|l| !l.starts_with("total,")).collect();
+        assert_eq!(own, [false, true, true, true, false, false, true, false, false], "{text}");
+        // Every line of A typed over: what its three walls say is read, and what names their group isn't.
+        std::fs::write(&path, text.replace(",A,", ",D,").replace(",Total B,", ",Total C,")).unwrap();
+        let out = run(&mut s, "schedule_import", json!({"path": path, "schedule": "Walls"}));
+        assert_eq!((out["changed"].as_array().unwrap().len(), &out["refused"]), (3, &json!([])), "{out}");
+    }
+
+    #[test]
     fn what_groups_nothing_is_refused() {
         let mut s = walls();
         let p = |sort: Value| json!({"name": "Walls", "category": "wall", "fields": ["Mark", "Length"], "sort": sort});

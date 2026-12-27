@@ -204,7 +204,8 @@ impl Reads<'_> {
 
     fn total_of(&self, c: &Column, v: &Value) -> String {
         let text = self.value(c, c.total_format.as_ref().or(c.format.as_ref()), v);
-        let text = schedule::affixed(c.total_prefix.as_deref(), c.total_suffix.as_deref(), text);
+        // A label isn't a sum: it takes no prefix, as on the sheet.
+        let text = if v.is_string() { text } else { schedule::affixed(c.total_prefix.as_deref(), c.total_suffix.as_deref(), text) };
         if self.cased { schedule::in_case(&text, c.total_case) } else { text }
     }
 
@@ -391,7 +392,9 @@ fn widths(ui: &Ui, view: &mut View, table: &Arc<Table>, reads: &Reads) -> Vec<f3
             if c.kind == Kind::Image {
                 return (measure(&reads.heading(c)) + 18.0 + 2.0 * PAD).clamp(photos::WIDTH, *FIT.end());
             }
-            let cells = table.rows.iter().step_by(step).filter_map(|r| r.get(i)).map(|v| reads.cell(c, v));
+            let feet = table.bands.iter().filter_map(|b| b.cells.get(i)).filter(|v| !v.is_null()).take(FITTED);
+            let cells = table.rows.iter().step_by(step).filter_map(|row| Some(reads.cell(c, row.get(i)?)));
+            let cells = cells.chain(feet.map(|v| reads.total_of(c, v)));
             let total = table.totals.iter().filter_map(|r| r.get(i)).map(|v| reads.total(i, c, v));
             let longest = cells.chain(total).max_by_key(|s| s.chars().count()).unwrap_or_default();
             // Its heading leaves room for the button beside it.
@@ -688,19 +691,28 @@ impl BimApp {
             if hidden { schedule::table_with_hidden(m, id, sc) } else { schedule::table_kept(m, id, sc) }
         };
         let made = look(&model, &sc, view.hidden);
-        let (groups, levels) = (self.context_items(), self.level_choices());
+        let (groups, lists) = (self.context_items(), self.menu_lists());
         let mut asked = Asked::default();
         Frame::new().fill(pal().surface).inner_margin(egui::Margin { left: 12, right: 6, top: 10, bottom: 4 }).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             let ground = ui.interact(ui.max_rect(), ui.scope_id().with("schedule menu"), Sense::click());
-            context::menu(&ground, &groups, &levels, &mut asked.action);
+            context::menu(&ground, &groups, &lists, &mut asked.action);
             let mut table_rect = Rect::NOTHING;
             let table = made.as_ref().ok().cloned();
             let marks = checks::Marks::of(&model, id, &sc, table.as_ref(), &mut view);
             self.schedule_bar(ui, &sc, &mut view, table.as_deref(), &mut asked);
             // Its own page lists everything; its sheets, less.
             if sc.visible_in.as_ref().is_some_and(schedule::VisibleIn::is_sheet) {
-                ui.label(RichText::new(t("On a sheet, this lists only what that sheet's plans show.")).color(pal().muted));
+                let said = if sc.category() == "keynote" {
+                    t("On a sheet, this lists only the notes tagged in that sheet's views.")
+                } else {
+                    t("On a sheet, this lists only what that sheet's plans show.")
+                };
+                ui.label(RichText::new(said).color(pal().muted));
+            }
+            // A schedule of areas whose walls moved since says so before its numbers are read.
+            if sc.category() == "area" {
+                self.areas_moved_note(ui, &sc);
             }
             // A column just added is in the table drawn now: the table kept for this state of the project is this frame's.
             let added = self.schedule_note(ui, &sc).then(|| self.shown_schedule()).flatten();
@@ -744,7 +756,7 @@ impl BimApp {
                     let below = 22.0;
                     let size = vec2(ui.available_width(), (ui.available_height() - below).max(60.0));
                     ui.allocate_ui(size, |ui| {
-                        table_rect = self.schedule_cells(ui, &shown, &reads, &mut view, &mut asked, &groups, &levels);
+                        table_rect = self.schedule_cells(ui, &shown, &reads, &mut view, &mut asked, &groups, &lists);
                     });
                     if asked.replace {
                         asked.set.extend(edit::replace(&shown, &reads, &view.find, &view.replace));
@@ -892,7 +904,7 @@ impl BimApp {
         view: &mut View,
         asked: &mut Asked,
         groups: &[Vec<context::Item>],
-        levels: &context::Levels,
+        lists: &context::Lists,
     ) -> Rect {
         let table = shown.table;
         let k = view.zoom;
@@ -967,7 +979,7 @@ impl BimApp {
             }
             cells.context_menu(|ui| {
                 shown.cell_menu(ui, view, asked);
-                context::menu_body(ui, groups, levels, &mut asked.action);
+                context::menu_body(ui, groups, lists, &mut asked.action);
             });
             zoom(ui, &lay, view);
             if !self.passive {

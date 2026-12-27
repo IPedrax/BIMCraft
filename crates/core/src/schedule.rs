@@ -66,7 +66,8 @@ impl Kind {
     }
 }
 
-/// The plans a schedule lists what they show of, and nothing else ([`crate::render::shown_in_plan`]).
+/// The plans a schedule lists what they show of, and nothing else ([`crate::render::shown_in_plan`]); of a keynote legend, the views
+/// ([`may_list`]) it lists the notes tagged in.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum VisibleIn {
@@ -842,6 +843,8 @@ pub struct Column {
     /// The heading it shares with the columns beside it, over its own.
     pub over: Option<String>,
     pub kind: Kind,
+    /// The word its heading writes its unit as, where that isn't the unit's own.
+    pub unit: Option<String>,
     pub alignment: Alignment,
     pub cell_orientation: HeadingOrientation,
     pub vertical_alignment: VerticalAlignment,
@@ -905,7 +908,7 @@ pub(crate) enum TableKey {
 
 /// The schedules every project has, as views: each one's category, and its name. Each is the
 /// project's own once it's placed on a sheet or changed.
-pub const VIEWS: [(&str, &str); 7] = [
+pub const VIEWS: [(&str, &str); 8] = [
     ("room", msg!("Room Schedule")),
     ("door", msg!("Door Schedule")),
     ("window", msg!("Window Schedule")),
@@ -913,6 +916,7 @@ pub const VIEWS: [(&str, &str); 7] = [
     ("floor", msg!("Floor Schedule")),
     ("level", msg!("Level Schedule")),
     ("sheet", msg!("Sheet List")),
+    (crate::revisions::LIST, msg!("Revision Schedule")),
 ];
 
 /// One of the schedules every project has, by its name (in any of the languages, in any case) or,
@@ -974,6 +978,8 @@ enum From {
     /// The id of the element it points at under a key (by GUID in its JSON).
     Ref(&'static str),
     Level,
+    /// The level its top is held to; blank where it is held to none.
+    TopLevel,
     Metres(&'static str),
     PathLength,
     Count,
@@ -992,6 +998,10 @@ enum From {
     /// What its element is made of: its type's structure layer's material (or its thickest's), a run's type's, or a
     /// family's first material parameter's.
     Material,
+    /// The density (kg/m³) of its element's primary material, when set (> 0).
+    MaterialDensity,
+    /// The structural grade or strength class of its element's primary material, when set.
+    MaterialGrade,
     /// Its element's own category's field of the same name, holding the same; for an area, a wall's length by its
     /// height, a door's or a window's width by its height, a roof's plan area.
     Shared,
@@ -1003,6 +1013,9 @@ const ID: Own = ("Id", Kind::Number, From::Key("id"));
 const TYPE: Own = ("Type", Kind::Text, From::Key("type"));
 const FAMILY: Own = (msg!("Family"), Kind::Text, From::Key("family"));
 const LEVEL: Own = ("Level", Kind::Text, From::Level);
+const BASE_OFFSET: Own = (msg!("Base Offset"), Kind::Length, From::Key("base_offset"));
+const TOP_LEVEL: Own = (msg!("Top Level"), Kind::Text, From::TopLevel);
+const TOP_OFFSET: Own = (msg!("Top Offset"), Kind::Length, From::Key("top_offset"));
 const AREA: Own = (msg!("Area"), Kind::Area, From::Key("area_m2"));
 const OPENINGS_AREA: Own = (msg!("Openings Area"), Kind::Area, From::Key("openings_area_m2"));
 const OPENING_AREA: Own = (msg!("Opening Area"), Kind::Area, From::FamilyArea(crate::family::OPENING_AREA));
@@ -1028,6 +1041,8 @@ const PROFILE: Own = (msg!("Profile"), Kind::Text, From::Key("profile"));
 const SECTION_AREA: Own = (msg!("Section Area"), Kind::Number, From::Key("section_area_cm2"));
 const WEIGHT_PER_METRE: Own = (msg!("Weight per Metre"), Kind::Number, From::Key("weight_kg_m"));
 const WEIGHT: Own = (msg!("Weight"), Kind::Number, From::Key("weight_kg"));
+const MATERIAL_DENSITY: Own = (msg!("Material Density"), Kind::Number, From::MaterialDensity);
+const MATERIAL_GRADE: Own = (msg!("Material Grade"), Kind::Text, From::MaterialGrade);
 
 /// The room a component stands in (`room_number`, `room_name` in its JSON), as Revit's Room: Number and Room: Name.
 const ROOM_NUMBER: Own = (msg!("Room Number"), Kind::Text, From::Key("room_number"));
@@ -1036,6 +1051,8 @@ const VOLUME: Own = (msg!("Volume"), Kind::Volume, From::Key("volume_m3"));
 /// A graded toposolid's earthworks against the ground it was graded from (`site::cutfill`).
 const CUT: Own = (msg!("Cut"), Kind::Volume, From::Key("cut_m3"));
 const FILL: Own = (msg!("Fill"), Kind::Volume, From::Key("fill_m3"));
+/// What a toposolid's cutters (floors, walls, foundations) take out of it, and what is brought in under them (`site::excavate`).
+const EXCAVATION: Own = (msg!("Excavation"), Kind::Volume, From::Key("excavation_m3"));
 const NET_CUT_FILL: Own = (msg!("Net Cut/Fill"), Kind::Volume, From::Key("net_cut_fill_m3"));
 /// The formwork a member needs (`quantities`), in m², the weight of the bars it hosts, kg, and that over its volume, kg/m³.
 const FORMWORK: Own = (msg!("Formwork Area"), Kind::Area, From::Key("formwork_m2"));
@@ -1067,6 +1084,9 @@ const SHARED: (&str, usize, &[Own]) = (
         (msg!("Area"), Kind::Area, From::Shared),
         OPENINGS_AREA,
         (msg!("Material"), Kind::Text, From::Material),
+        MATERIAL_DENSITY,
+        MATERIAL_GRADE,
+        WEIGHT,
         ID,
         (crate::type_mark::MARK, Kind::Text, From::Shared),
         NAME,
@@ -1085,6 +1105,23 @@ const SHARED: (&str, usize, &[Own]) = (
 /// Each category's own fields, and how many of them, from the first, its schedule shows unless it
 /// chooses.
 const OWN: &[(&str, usize, &[Own])] = &[
+    (
+        "area",
+        5,
+        &[
+            // As its set first spelled it, so a name in other capitals is no other row.
+            ("Name", Kind::Text, From::Key("spelled")),
+            TYPE,
+            LEVEL,
+            AREA,
+            (msg!("Perimeter"), Kind::Length, From::Metres("perimeter_m")),
+            (msg!("Area Set"), Kind::Text, From::Key("set")),
+            (msg!("Total Group"), Kind::Text, From::Key("group")),
+            (msg!("Comments"), Kind::Text, From::Key("comments")),
+            COUNT,
+            ID,
+        ],
+    ),
     ("propertyline", 4, &[NAME, LEVEL, AREA, (msg!("Perimeter"), Kind::Length, From::Metres("perimeter_m")), COUNT]),
     (
         "room",
@@ -1132,7 +1169,24 @@ const OWN: &[(&str, usize, &[Own])] = &[
     (
         "wall",
         6,
-        &[ID, TYPE, LEVEL, LENGTH, HEIGHT, THICKNESS, AREA, OPENINGS_AREA, VOLUME, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION],
+        &[
+            ID,
+            TYPE,
+            LEVEL,
+            LENGTH,
+            HEIGHT,
+            THICKNESS,
+            AREA,
+            OPENINGS_AREA,
+            VOLUME,
+            WEIGHT,
+            MATERIAL_DENSITY,
+            MATERIAL_GRADE,
+            COUNT,
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
     ),
     // A keynote legend: a row for each element whose type has a keynote, grouped by its key.
     (
@@ -1150,11 +1204,29 @@ const OWN: &[(&str, usize, &[Own])] = &[
         ],
     ),
     ("wallsweep", 6, &[HOST_WALL, PROFILE, TYPE, LEVEL, LENGTH, VOLUME, ID, COUNT]),
+    // The project's revisions, a row each in the list's order; on a sheet, that sheet's.
+    (
+        crate::revisions::LIST,
+        3,
+        &[
+            (msg!("Number"), Kind::Text, From::Key("number")),
+            (msg!("Date"), Kind::Text, From::Key("date")),
+            (msg!("Description"), Kind::Text, From::Key("description")),
+            (msg!("Sequence"), Kind::Number, From::Key("sequence")),
+            (ui_msg!("Issued"), Kind::YesNo, From::Flag("issued")),
+            (ui_msg!("Issued To"), Kind::Text, From::Key("issued_to")),
+            (ui_msg!("Issued By"), Kind::Text, From::Key("issued_by")),
+            COUNT,
+        ],
+    ),
     // A curtain wall's parts have no ids of their own: `host` is its wall, what picking a row selects.
     ("curtainpanel", 5, &[TYPE, WIDTH, HEIGHT, AREA, HOST_WALL, THICKNESS, COUNT]),
     ("mullion", 3, &[TYPE, LENGTH, HOST_WALL, COUNT]),
     // A roof's fascias (Revit's Roofs > Fascias), a row each.
     ("fascia", 4, &[TYPE, LENGTH, MARK, ("Roof", Kind::Number, From::Key("roof")), LEVEL, COUNT]),
+    // A roof's gutters (Revit's Roofs > Gutters), a row each.
+    ("gutter", 4, &[TYPE, LENGTH, MARK, ("Roof", Kind::Number, From::Key("roof")), LEVEL, COUNT]),
+    ("downspout", 5, &[ID, TYPE, LEVEL, OFFSET, LENGTH, MARK, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
     (
         "floor",
         5,
@@ -1173,6 +1245,9 @@ const OWN: &[(&str, usize, &[Own])] = &[
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
             VOLUME,
+            WEIGHT,
+            MATERIAL_DENSITY,
+            MATERIAL_GRADE,
             FORMWORK,
             REBAR_WEIGHT,
             REBAR_RATIO,
@@ -1196,6 +1271,9 @@ const OWN: &[(&str, usize, &[Own])] = &[
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
             VOLUME,
+            WEIGHT,
+            MATERIAL_DENSITY,
+            MATERIAL_GRADE,
             FORMWORK,
             REBAR_WEIGHT,
             REBAR_RATIO,
@@ -1203,6 +1281,27 @@ const OWN: &[(&str, usize, &[Own])] = &[
     ),
     (
         "ceiling",
+        5,
+        &[
+            ID,
+            TYPE,
+            LEVEL,
+            OFFSET,
+            AREA,
+            THICKNESS,
+            OPENINGS_AREA,
+            VOLUME,
+            WEIGHT,
+            MATERIAL_DENSITY,
+            MATERIAL_GRADE,
+            COUNT,
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
+    ),
+    (
+        "soffit",
         5,
         &[ID, TYPE, LEVEL, OFFSET, AREA, THICKNESS, OPENINGS_AREA, VOLUME, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION],
     ),
@@ -1222,6 +1321,7 @@ const OWN: &[(&str, usize, &[Own])] = &[
             CUT,
             FILL,
             NET_CUT_FILL,
+            EXCAVATION,
             (msg!("Path Length"), Kind::Length, From::Metres("path_m")),
             (msg!("Curb Length"), Kind::Length, From::Metres("curb_m")),
         ],
@@ -1244,6 +1344,9 @@ const OWN: &[(&str, usize, &[Own])] = &[
             AREA,
             OPENINGS_AREA,
             VOLUME,
+            WEIGHT,
+            MATERIAL_DENSITY,
+            MATERIAL_GRADE,
             OFFSET,
             COUNT,
             PHASE_CREATED,
@@ -1262,9 +1365,13 @@ const OWN: &[(&str, usize, &[Own])] = &[
             ("Depth", Kind::Length, From::Key("depth")),
             HEIGHT,
             COUNT,
+            FAMILY,
             PHASE_CREATED,
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
+            BASE_OFFSET,
+            TOP_LEVEL,
+            TOP_OFFSET,
             SHARED_EAST,
             SHARED_NORTH,
             SHARED_ELEVATION,
@@ -1292,6 +1399,9 @@ const OWN: &[(&str, usize, &[Own])] = &[
             SECTION_AREA,
             WEIGHT_PER_METRE,
             WEIGHT,
+            BASE_OFFSET,
+            TOP_LEVEL,
+            TOP_OFFSET,
             SHARED_EAST,
             SHARED_NORTH,
             SHARED_ELEVATION,
@@ -1343,6 +1453,8 @@ const OWN: &[(&str, usize, &[Own])] = &[
             SECTION_AREA,
             WEIGHT_PER_METRE,
             WEIGHT,
+            MATERIAL_DENSITY,
+            MATERIAL_GRADE,
             VOLUME,
             FORMWORK,
             REBAR_WEIGHT,
@@ -1383,6 +1495,10 @@ const OWN: &[(&str, usize, &[Own])] = &[
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
             VOLUME,
+            WEIGHT_PER_METRE,
+            WEIGHT,
+            MATERIAL_DENSITY,
+            MATERIAL_GRADE,
             FORMWORK,
             REBAR_WEIGHT,
             REBAR_RATIO,
@@ -1632,6 +1748,15 @@ const OWN: &[(&str, usize, &[Own])] = &[
             PHASE_CREATED,
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
+            // What a framing plan and a header schedule call it: its size as named (`2x10`), species, grade, plies and mark,
+            // and a header's opening and its length (Revit's framing schedules say Length; Length here is every member's cut length).
+            (msg!("Size"), Kind::Text, From::Key("size")),
+            (msg!("Species"), Kind::Text, From::Key("species")),
+            (msg!("Grade"), Kind::Text, From::Key("grade")),
+            (msg!("Plies"), Kind::Number, From::Key("plies")),
+            (msg!("Mark"), Kind::Text, From::Key("mark")),
+            (msg!("Opening"), Kind::Text, From::Key("opening")),
+            (msg!("Header Length"), Kind::Length, From::Key("width")),
         ],
     ),
     (
@@ -1661,7 +1786,52 @@ const OWN: &[(&str, usize, &[Own])] = &[
             (msg!("Building Story"), Kind::YesNo, From::Flag("building_story")),
         ],
     ),
-    ("sheet", 2, &[("Number", Kind::Text, From::Key("number")), NAME]),
+    // A sheet's built-in parameters (`model::SHEET_FIELDS`), its Scale its views' or its override, and its sheet type's title
+    // block. Its Revision is the last of its revisions, or the text typed for it where it has none (`Model::sheet_revision`).
+    (
+        "sheet",
+        2,
+        &[
+            ("Number", Kind::Text, From::Key("number")),
+            NAME,
+            TYPE,
+            (msg!("Scale"), Kind::Text, From::Key("scale")),
+            (msg!("Created By"), Kind::Text, From::Key("created_by")),
+            (msg!("Approved By"), Kind::Text, From::Key("approved_by")),
+            (msg!("Revision"), Kind::Text, From::Key("revision")),
+            (msg!("Date"), Kind::Text, From::Key("date")),
+            (msg!("Scale Override"), Kind::Text, From::Key("scale_override")),
+            // The last of its revisions, as a title block's labels name it.
+            ("Current Revision", Kind::Text, From::Key("current_revision")),
+            ("Current Revision Date", Kind::Text, From::Key("current_revision_date")),
+            ("Current Revision Description", Kind::Text, From::Key("current_revision_description")),
+            ("Current Revision Issued To", Kind::Text, From::Key("current_revision_issued_to")),
+            ("Current Revision Issued By", Kind::Text, From::Key("current_revision_issued_by")),
+            // Its sheet type's, read only: `Family: Type`, or nothing.
+            (msg!("Title Block"), Kind::Text, From::Key("title_block")),
+        ],
+    ),
+    // The revision clouds of the project's own views and sheets, never a linked model's.
+    (
+        crate::revisions::CLOUD,
+        4,
+        &[
+            (ui_msg!("Revision"), Kind::Text, From::Key("revision_number")),
+            (ui_msg!("Revision Description"), Kind::Text, From::Key("revision_description")),
+            (msg!("Sheet Number"), Kind::Text, From::Key("sheet_number")),
+            (msg!("Comments"), Kind::Text, From::Key("comments")),
+            (ui_msg!("Revision Date"), Kind::Text, From::Key("revision_date")),
+            (ui_msg!("Issued To"), Kind::Text, From::Key("issued_to")),
+            (ui_msg!("Issued By"), Kind::Text, From::Key("issued_by")),
+            MARK,
+            (msg!("Sheet Name"), Kind::Text, From::Key("sheet_name")),
+            (msg!("View Name"), Kind::Text, From::Key("view_name")),
+            ("Line Style", Kind::Text, From::Key("style")),
+            LENGTH,
+            ID,
+            COUNT,
+        ],
+    ),
 ];
 
 /// The fields of what schedules aren't of: annotation and views, what Filter on a selection goes by
@@ -1699,16 +1869,20 @@ pub fn built() -> Vec<&'static str> {
             !matches!(
                 *c,
                 "room"
+                    | "area"
                     | "level"
                     | "mass"
                     | "massfloor"
                     | "framingmember"
                     | "wallsweep"
                     | "fascia"
+                    | "gutter"
                     | "propertyline"
                     | "planting"
                     | "sheet"
                     | "keynote"
+                    | crate::revisions::LIST
+                    | crate::revisions::CLOUD
             )
         })
         .collect()
@@ -1749,7 +1923,7 @@ pub(crate) fn head_height(m: &Model, cat: &str, name: &str) -> bool {
 pub const FROM_LEVEL: &str = msg!("Elevation from Level");
 
 /// The categories it is a field of beside components, whose own field it is.
-const OVER_LEVEL: [&str; 36] = [
+const OVER_LEVEL: [&str; 39] = [
     "propertyline",
     "room",
     "door",
@@ -1759,6 +1933,9 @@ const OVER_LEVEL: [&str; 36] = [
     "curtainpanel",
     "mullion",
     "fascia",
+    "gutter",
+    "downspout",
+    "soffit",
     "floor",
     "hardscape",
     "ceiling",
@@ -1805,7 +1982,7 @@ pub(crate) fn worked_out(m: &Model, cat: &str, name: &str) -> bool {
 }
 
 /// What a schedule's column of a parameter of `kind` holds.
-fn held(kind: ParameterKind) -> Kind {
+pub(crate) fn held(kind: ParameterKind) -> Kind {
     match kind {
         ParameterKind::Text | ParameterKind::Key => Kind::Text,
         ParameterKind::Number | ParameterKind::Integer | ParameterKind::Angle => Kind::Number,
@@ -1817,11 +1994,12 @@ fn held(kind: ParameterKind) -> Kind {
     }
 }
 
-/// The families whose parameters are fields of category `cat`: any for components, those of doors for doors and of windows
-/// for windows.
+/// The families whose parameters are fields of category `cat`: any for components, those of columns for
+/// columns, of doors for doors and of windows for windows.
 fn families<'a>(m: &'a Model, cat: &'a str) -> impl Iterator<Item = &'a family::Family> + 'a {
     m.families.values().filter(move |f| match cat {
         "component" => true,
+        "column" => f.category == family::Category::Column,
         "door" => f.category == family::Category::Door,
         "window" => f.category == family::Category::Window,
         _ => false,
@@ -1850,6 +2028,12 @@ fn taken(m: &Model, cat: &str, name: &str) -> bool {
 /// Category `cat`'s fields, each once, with what it holds: its own, then the project parameters
 /// for it and, for components, doors and windows, the parameters of their families.
 pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
+    // A material's own, which a tag of it says.
+    if cat == crate::materials::CATEGORY {
+        let built_in = crate::materials::BUILT_IN.iter().map(|(n, k, _)| (n.to_string(), held(*k)));
+        let project = m.parameters.iter().filter(|(_, p)| p.categories.iter().any(|c| c == cat)).map(|(n, p)| (n.clone(), held(p.kind)));
+        return std::iter::once((crate::tag_parts::NAME.to_string(), Kind::Text)).chain(built_in).chain(project).collect();
+    }
     let mut out: Vec<(String, Kind)> = own(cat).1.iter().map(|(n, k, _)| (n.to_string(), *k)).collect();
     let mut seen: BTreeSet<String> = out.iter().map(|(n, _)| n.clone()).collect();
     let mut add = |n: &str, k: Kind| {
@@ -1868,11 +2052,17 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
             &p.name,
             match p.kind {
                 family::Kind::Length => Kind::Length,
-                family::Kind::Number | family::Kind::Angle | family::Kind::Integer => Kind::Number,
+                // A price is a number here, so a schedule sorts and totals it.
+                family::Kind::Number | family::Kind::Angle | family::Kind::Integer | family::Kind::Currency => Kind::Number,
                 family::Kind::Volume => Kind::Volume,
                 family::Kind::Area => Kind::Area,
                 family::Kind::YesNo => Kind::YesNo,
-                family::Kind::Material | family::Kind::Text | family::Kind::Url | family::Kind::FamilyType => Kind::Text,
+                family::Kind::Material
+                | family::Kind::Text
+                | family::Kind::MultilineText
+                | family::Kind::Image
+                | family::Kind::Url
+                | family::Kind::FamilyType => Kind::Text,
             },
         );
     }
@@ -1881,6 +2071,12 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
     }
     if head_height(m, cat, HEAD_HEIGHT) {
         add(HEAD_HEIGHT, Kind::Length);
+    }
+    for (n, k) in crate::window_units::fields(m, cat) {
+        add(n, k);
+    }
+    if crate::window_units::unset(m, cat, crate::window_units::WINDOW_UNIT) {
+        add(crate::window_units::WINDOW_UNIT, Kind::Text);
     }
     for g in crate::type_mark::unset_of(m, cat) {
         add(g.name, Kind::Text);
@@ -1894,6 +2090,17 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
     out
 }
 
+/// What element `id` is made of, as a schedule's Material has it: its structure layer's, its type's or its family's; none where it says
+/// none.
+pub(crate) fn material_of(m: &Model, id: impl crate::ids::Key) -> Option<String> {
+    let id = m.elements.id(id)?;
+    let e = m.elements.get(id)?;
+    let by = Reckoning::default();
+    let json = element_facts_of(m, id, &Rooms::new(m), Parts { told: false, quantities: false });
+    let row = Row { m, e, cat: m.filed_category(e), json, by: &by, done: BTreeMap::new() };
+    row.material().as_str().map(String::from)
+}
+
 /// Field `name` of element `id` as its category's schedule shows it (a length or an area in the project's units, a yes or no as
 /// `Yes` or `No`): what a tag shows. None where the element has no such field, or no value for it.
 pub fn field_text(m: &Model, id: impl crate::ids::Key, name: &str) -> Option<String> {
@@ -1902,12 +2109,15 @@ pub fn field_text(m: &Model, id: impl crate::ids::Key, name: &str) -> Option<Str
 
 /// Field `name` of element `id`, and what it holds, as its category's schedule works it out: a
 /// length in mm, an area in m², a yes or no as a boolean. None where the element has no such
-/// field, or no value for it.
+/// field, or no value for it. One its own category lacks is a multi-category schedule's, such as `Category`, where it has it.
 pub(crate) fn field_value_with(m: &Model, id: impl crate::ids::Key, name: &str, rooms: &Rooms) -> Option<(Kind, Value)> {
     let id = m.elements.id(id)?;
     let e = m.elements.get(id)?;
-    let cat = e.category();
-    let kind = fields(m, cat).into_iter().find(|(n, _)| n == name)?.1;
+    let of = |cat: &str| fields(m, cat).into_iter().find(|(n, _)| n == name).map(|(_, kind)| kind);
+    let (cat, kind) = match of(m.filed_category(e)) {
+        Some(kind) => (m.filed_category(e), kind),
+        None => (MULTI, of(MULTI)?),
+    };
     let by = Reckoning::default();
     let parts = Parts { told: false, quantities: measured(name) };
     let mut row = Row { m, e, cat, json: element_facts_of(m, id, rooms, parts), by: &by, done: BTreeMap::new() };
@@ -1929,6 +2139,36 @@ pub fn field_text_with(m: &Model, id: impl crate::ids::Key, name: &str, rooms: &
         return Some(ramp_slope(m, percent));
     }
     Some(shown_to(m.units, m.decimals, kind, &v))
+}
+
+/// [`field_text_with`] as words of their own say it, with no heading over them: an area or a volume with its unit, unless the
+/// project's units leave it off.
+pub(crate) fn field_said_with(m: &Model, id: impl crate::ids::Key, name: &str, rooms: &Rooms) -> Option<String> {
+    let id = m.elements.id(id)?;
+    match field_value_with(m, id, name, rooms)? {
+        // A room that isn't enclosed has none; the plan says so at the room.
+        (Kind::Area | Kind::Volume, v) if v.as_f64() == Some(0.0) && matches!(m.elements.get(id), Some(Element::Room(_))) => None,
+        // An area as its plan's label reads.
+        (Kind::Area, v) if name == "Area" && v.is_number() && matches!(m.elements.get(id), Some(Element::Area(_))) => {
+            Some(crate::areas::shown(m, v.as_f64().unwrap_or(0.0) * 1e6))
+        }
+        (Kind::Area, v) if v.is_number() => Some(area_said(m, v.as_f64().unwrap_or(0.0) * 1e6)),
+        (kind @ (Kind::Area | Kind::Volume), v) => {
+            let show = Show { units: m.units, display: &m.display, decimals: m.decimals, show_units: true, signs: None, rounding: None };
+            Some(shown_style(show, kind, &v))
+        }
+        _ => field_text_with(m, id, name, rooms),
+    }
+}
+
+/// An area of `mm2` as words of their own say it, a room's label and a tag of it alike: in the project's unit, and as its Area
+/// format writes it (Project Units: `129.17 ft²`, `129 SF`).
+pub(crate) fn area_said(m: &Model, mm2: f64) -> String {
+    let options = m.display.options(crate::units::Quantity::Area);
+    let (area, unit) = m.area(mm2);
+    let number = format!("{:.*}", usize::from(options.decimals.unwrap_or(2)), options.round_value(area));
+    let number = m.display.decimal_style.apply(options.without_trailing_zeros(number), options.digit_grouping);
+    if options.show_units == Some(false) { number } else { options.with_unit(number, unit) }
 }
 
 /// A ramp's slope with its unit: as the project's units show slopes where they say (degrees or percent), else 1 : 12 in feet
@@ -1972,7 +2212,7 @@ pub(crate) fn holding(k: Kind) -> &'static str {
 
 /// Whether a plan shows any `cat`, so a schedule of them may list only what plans show ([`VisibleIn`]).
 pub fn shows_in_plans(cat: &str) -> bool {
-    !matches!(cat, "takeoff" | "sheet" | "level" | "circuit")
+    !matches!(cat, "takeoff" | "sheet" | "level" | "circuit" | crate::revisions::LIST | crate::revisions::CLOUD)
 }
 
 /// What is wrong with schedule `sc` listing only what `v`'s plans show.
@@ -1985,6 +2225,8 @@ fn check_visible_in(m: &Model, sc: &Schedule, v: &VisibleIn) -> Result<(), Strin
                 "takeoff" => "quantities of materials",
                 "sheet" => "sheets",
                 "level" => "levels",
+                crate::revisions::LIST => "revisions",
+                crate::revisions::CLOUD => "annotation",
                 _ => "circuits",
             }
         ));
@@ -1997,11 +2239,19 @@ fn check_visible_in(m: &Model, sc: &Schedule, v: &VisibleIn) -> Result<(), Strin
         if !m.elements.contains_key(*g) {
             return Err(format!("`visible_in`: view {g} doesn't exist"));
         }
-        if !is_plan(m, *g) {
+        if !may_list(m, &cat, *g) {
             let id = m.elements.id(*g).unwrap_or_default();
-            return Err(format!(
-                "`visible_in`: element {id} isn't a plan; a schedule lists what floor plans, ceiling plans and details of them show"
-            ));
+            return Err(if cat == keynotes::KEYNOTE {
+                format!(
+                    "`visible_in`: element {id} isn't a view with tags; a keynote legend lists the notes of plans, sections, elevations \
+                     and details of them"
+                )
+            } else {
+                format!(
+                    "`visible_in`: element {id} isn't a plan; a schedule lists what floor plans, ceiling plans and details of them show, \
+                     as a section or an elevation sees through the building"
+                )
+            });
         }
         if views[..i].contains(g) {
             return Err(format!("`visible_in` names view {} twice", m.elements.id(*g).unwrap_or_default()));
@@ -2044,6 +2294,9 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
         return crate::takeoff::check(m, t);
     }
     let cat = category(&sc.of);
+    if sc.by_unit && cat != "window" {
+        return Err(format!("`by_unit` is of windows joined into one, not of `{}`", sc.of));
+    }
     if own(&cat).1.is_empty() {
         return Err(format!("there's no schedule of `{}`; there are schedules of: {}, {MULTI}", sc.of, categories().join(", ")));
     }
@@ -2056,7 +2309,20 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
     if !sc.categories.is_empty() {
         let there: Vec<&str> = categories()
             .into_iter()
-            .filter(|c| !matches!(*c, "massfloor" | "framingmember" | "wallsweep" | "fascia" | "sheet" | "keynote"))
+            .filter(|c| {
+                !matches!(
+                    *c,
+                    "massfloor"
+                        | "framingmember"
+                        | "wallsweep"
+                        | "fascia"
+                        | "gutter"
+                        | "sheet"
+                        | "keynote"
+                        | crate::revisions::LIST
+                        | crate::revisions::CLOUD
+                )
+            })
             .collect();
         if let Some(c) = sc.categories.iter().find(|c| !there.contains(&category(c).as_str())) {
             return Err(format!("`{c}` isn't a category a multi-category schedule lists; there are: {}", there.join(", ")));
@@ -2561,8 +2827,9 @@ pub fn picks(m: &Model, cats: &[String], rules: &[Filter]) -> BTreeSet<Id> {
     let rooms = Rooms::new(m);
     let parts = Parts { told: false, quantities: rules.iter().any(|f| measured(&f.field)) };
     for (&id, e) in &m.elements {
-        let Some(of) = kinds.get(e.category()) else { continue };
-        let mut row = Row { m, e, cat: e.category(), json: element_facts_of(m, id, &rooms, parts), by: &by, done: BTreeMap::new() };
+        let cat = m.filed_category(e);
+        let Some(of) = kinds.get(cat) else { continue };
+        let mut row = Row { m, e, cat, json: element_facts_of(m, id, &rooms, parts), by: &by, done: BTreeMap::new() };
         if rules.iter().all(|f| keeps(f, &row.get(&f.field), of.get(&f.field).copied(), m.units)) {
             out.insert(id);
         }
@@ -2740,6 +3007,12 @@ impl Row<'_> {
     /// Field `name` as a formula reads it: the number its cell shows, where the schedule calculates with those.
     fn read(&mut self, name: &str, path: &mut Vec<String>) -> Value {
         let v = self.value(name, path);
+        // An area's cell shows it rounded before its column's format does.
+        let own = self.cat == "area" && name == "Area" && self.by.shown.is_some() && !self.by.formulas.contains_key(name);
+        let v = match v.as_f64().filter(|_| own) {
+            Some(m2) => rounded_area(self.m, m2),
+            None => v,
+        };
         self.by.counted(self.m, name, v)
     }
 
@@ -2771,13 +3044,15 @@ impl Row<'_> {
                     Some(v) => v.clone(),
                     None => Value::Null,
                 },
+                // An area no loop closes round has no number, which is no zero.
+                From::Key(k) if matches!(self.e, Element::Area(_)) && j.get(k).is_none_or(Value::is_null) => Value::Null,
                 From::Key(k) => serde_json::json!(measured(k)),
                 From::Ref(k) => {
                     let to = j.get(k).and_then(|g| serde_json::from_value::<crate::model::Guid>(g.clone()).ok());
                     serde_json::json!(to.and_then(|g| m.elements.id(g)).map_or(0.0, |id| id as f64))
                 }
-                From::Level => j
-                    .get("level")
+                From::Level | From::TopLevel => j
+                    .get(if matches!(from, From::Level) { "level" } else { "top_level" })
                     .and_then(|l| serde_json::from_value::<crate::model::Guid>(l.clone()).ok())
                     .and_then(|l| m.level(l))
                     .map_or(Value::Null, |l| Value::String(l.name.clone())),
@@ -2801,8 +3076,20 @@ impl Row<'_> {
                     _ if name == phasing::CREATED => m.phases.first().map_or(Value::Null, |p| Value::String(p.clone())),
                     _ => Value::Null,
                 },
-                From::Category => Value::String(self.e.category().to_string()),
+                From::Category => Value::String(crate::graphics::named_category(m, self.e).to_string()),
                 From::Material => self.material(),
+                From::MaterialDensity => self
+                    .material_name()
+                    .and_then(|n| m.materials.get(&n))
+                    .map(|mat| mat.density)
+                    .filter(|&d| d > 0.0)
+                    .map_or(Value::Null, |d| serde_json::json!(fine(d))),
+                From::MaterialGrade => self
+                    .material_name()
+                    .and_then(|n| m.materials.get(&n))
+                    .and_then(|mat| mat.grade.as_deref())
+                    .filter(|g| !g.is_empty())
+                    .map_or(Value::Null, |g| Value::String(g.to_string())),
                 From::FamilyArea(k) => {
                     j.get("values").and_then(|v| v.get(k)).and_then(Value::as_f64).map_or(Value::Null, |x| serde_json::json!(fine(x / 1e6)))
                 }
@@ -2817,6 +3104,13 @@ impl Row<'_> {
                 // A family's areas and volumes are in mm² and mm³; schedules show m² and m³.
                 (family::Kind::Area, Some(x)) => serde_json::json!(fine(x / 1e6)),
                 (family::Kind::Volume, Some(x)) => serde_json::json!(fine(x / 1e9)),
+                // A price, its exact decimal as a number; a picture, by the name it came in with.
+                (family::Kind::Currency, _) => {
+                    v.as_str().and_then(|a| family::Currency::parse(a).ok()).map_or(Value::Null, |a| serde_json::json!(a.number()))
+                }
+                (family::Kind::Image, _) => {
+                    v.as_str().and_then(|k| m.images.get(k)).map_or(Value::Null, |p| Value::String(p.name().to_string()))
+                }
                 // A family type (T24) as `Family : Type`.
                 (family::Kind::FamilyType, _) => match (v.get("family").and_then(Value::as_str), v.get("type").and_then(Value::as_str)) {
                     (Some(f), Some(t)) => Value::String(format!("{f} : {t}")),
@@ -2860,12 +3154,15 @@ impl Row<'_> {
         if head_height(m, cat, name) {
             return j.get("head_height").cloned().unwrap_or(Value::Null);
         }
+        if crate::window_units::fields(m, cat).any(|(n, _)| n == name) {
+            return j.get("id").and_then(Value::as_u64).map_or(Value::Null, |id| m.window_unit_field(id, name));
+        }
         Value::Null
     }
 
     /// Field `name`, holding `kind`, as its element's own category has it; else an area worked out from its sizes.
     fn shared(&self, name: &str, kind: Kind, exact: bool) -> Value {
-        let cat = self.e.category();
+        let cat = self.m.filed_category(self.e);
         if own(cat).1.iter().any(|(n, k, _)| *n == name && *k == kind) {
             return self.field_of(cat, name, exact);
         }
@@ -2887,20 +3184,26 @@ impl Row<'_> {
         }
     }
 
-    /// What its element is made of: its type's structure layer's material, or its thickest's; a run's type's; or its
-    /// family's first material parameter's value. `null` where it says none.
-    fn material(&self) -> Value {
+    /// What its element is made of: its structure layer's material, or its thickest's (a floor's of its own composition, the
+    /// others' of their type); a run's type's; or its family's first material parameter's value.
+    fn material_name(&self) -> Option<String> {
         let (m, e) = (self.m, self.e);
         let ty = self.json.get("type").and_then(Value::as_str).unwrap_or_default();
         let layers = match e.category() {
-            "wall" => m.types.wall.get(ty).map(|t| &t.layers),
-            "floor" | "hardscape" => m.types.floor.get(ty).map(|t| &t.layers),
-            "roof" => m.types.roof.get(ty).map(|t| &t.layers),
-            "ceiling" => m.types.ceiling.get(ty).map(|t| &t.layers),
-            "toposolid" => m.types.toposolid.get(ty).map(|t| &t.layers),
+            "wall" => m.types.wall.get(ty).map(|t| t.layers.as_slice()),
+            // A floor's in the last phase, which may be its own composition and not its type's.
+            "floor" | "hardscape" => match e {
+                Element::Floor(f) => Some(m.floor_layers_at(f, None)),
+                _ => None,
+            },
+            "roof" => m.types.roof.get(ty).map(|t| t.layers.as_slice()),
+            "ceiling" => m.types.ceiling.get(ty).map(|t| t.layers.as_slice()),
+            "soffit" => m.types.soffit.get(ty).map(|t| t.layers.as_slice()),
+            "toposolid" => m.types.toposolid.get(ty).map(|t| t.layers.as_slice()),
             _ => None,
         };
-        let named = |l: &&crate::model::Layer| !l.material.trim().is_empty();
+        // Not one that comes down in that phase.
+        let named = |l: &&crate::model::Layer| !l.material.trim().is_empty() && !l.demolished;
         let name = match layers {
             Some(ls) => ls
                 .iter()
@@ -2919,7 +3222,11 @@ impl Row<'_> {
                 _ => None,
             },
         };
-        name.filter(|n| !n.trim().is_empty()).map_or(Value::Null, Value::String)
+        name.filter(|n| !n.trim().is_empty())
+    }
+
+    fn material(&self) -> Value {
+        self.material_name().map_or(Value::Null, Value::String)
     }
 }
 
@@ -2950,7 +3257,10 @@ fn alike(kind: Option<Kind>, v: &Value) -> Value {
 /// What schedule `sc` of category `cat` has a row for, each with its JSON: an element of the category, or of the categories
 /// a multi-category one lists. Of mass floors, a mass at each level it crosses, with its floor area there, its perimeter
 /// and the volume up to the next such level or its top.
-fn sources<'a>(m: &'a Model, cat: &str) -> Vec<(Id, &'a Element, Value)> {
+fn sources<'a>(m: &'a Model, cat: &str, on: Option<Id>) -> Vec<(Id, &'a Element, Value)> {
+    if cat == crate::revisions::LIST {
+        return revisions(m, on);
+    }
     if matches!(cat, "curtainpanel" | "mullion") {
         return curtain_parts(m, cat);
     }
@@ -2959,6 +3269,9 @@ fn sources<'a>(m: &'a Model, cat: &str) -> Vec<(Id, &'a Element, Value)> {
     }
     if cat == keynotes::KEYNOTE {
         return keynotes::rows(m);
+    }
+    if cat == "gutter" {
+        return gutters(m);
     }
     if cat == "wallsweep" {
         return wall_sweeps(m);
@@ -2990,6 +3303,24 @@ fn sources<'a>(m: &'a Model, cat: &str) -> Vec<(Id, &'a Element, Value)> {
     out
 }
 
+/// A row for each of the project's revisions, in the list's order, or of those sheet `on` has; each by its own id. A revision
+/// is no element, and nothing of a row of them reads the one it comes with.
+fn revisions(m: &Model, on: Option<Id>) -> Vec<(Id, &Element, Value)> {
+    let Some((_, any)) = m.elements.iter().next() else { return Vec::new() };
+    let numbers = on.map_or_else(|| m.revision_numbers(), |s| m.revision_numbers_on(s));
+    let on: Option<BTreeSet<usize>> = on.map(|s| m.revisions_on(s).into_iter().collect());
+    let listed = m.revisions.iter().enumerate().filter(|(i, _)| on.as_ref().is_none_or(|on| on.contains(i)));
+    listed
+        .map(|(i, r)| {
+            let json = serde_json::json!({
+                "sequence": i + 1, "number": numbers.get(i), "date": r.date, "description": r.description, "issued": r.issued,
+                "issued_to": r.issued_to, "issued_by": r.issued_by,
+            });
+            (r.id, any, json)
+        })
+        .collect()
+}
+
 /// A row for each fascia of the project's roofs: its type, length along its origin, mark and roof.
 fn fascias(m: &Model) -> Vec<(Id, &Element, Value)> {
     let mut out = Vec::new();
@@ -2998,6 +3329,22 @@ fn fascias(m: &Model) -> Vec<(Id, &Element, Value)> {
         for (n, f) in r.fascias.iter().enumerate() {
             let json = serde_json::json!({
                 "id": f.id, "type": f.type_name, "length": crate::fascia::length(m, id, n), "mark": f.mark, "roof": id,
+                "level": r.level,
+            });
+            out.push((id, e, json));
+        }
+    }
+    out
+}
+
+/// A row for each gutter of the project's roofs: its type, length along its eaves, mark and roof.
+fn gutters(m: &Model) -> Vec<(Id, &Element, Value)> {
+    let mut out = Vec::new();
+    for id in m.rare("roof") {
+        let Some(e @ Element::Roof(r)) = m.elements.get(id) else { continue };
+        for (n, g) in r.gutters.iter().enumerate() {
+            let json = serde_json::json!({
+                "id": g.id, "type": g.type_name, "length": crate::gutter::length(m, id, n), "mark": g.mark, "roof": id,
                 "level": r.level,
             });
             out.push((id, e, json));
@@ -3066,9 +3413,10 @@ pub fn table_kept(m: &Model, view: Option<Id>, sc: &Schedule) -> Result<Arc<Tabl
     table_kept_on(m, view, sc, None)
 }
 
-/// [`table_kept`] as sheet `on` has it: another table there only for one that lists what its sheet's plans show.
+/// [`table_kept`] as sheet `on` has it: another table there only for one that lists what its sheet's plans show,
+/// or its sheet's revisions.
 pub fn table_kept_on(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Result<Arc<Table>, String> {
-    let on = on.filter(|_| sc.visible_in.as_ref().is_some_and(VisibleIn::is_sheet));
+    let on = on.filter(|_| sc.by_sheet() || sc.visible_in.as_ref().is_some_and(VisibleIn::is_sheet));
     // Its rows are the schedule's, whatever sheet asks: what the sheet's plans don't show is left out of them after.
     let own = key_of(m, view, sc);
     let key = match (view, on) {
@@ -3084,11 +3432,16 @@ pub fn table_kept_on(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>)
 }
 
 /// Whether an edit of a type or a material reaches schedule `sc` other than through the elements' state its table is kept by: a
-/// takeoff reads the materials' densities and the types' layers, a sweep and a fascia their profile's family and their type,
-/// a keynote legend its table and the tags.
+/// takeoff reads the materials' densities and the types' layers, a sweep, a fascia and a gutter their profile's family and their type,
+/// a keynote legend its table and the tags, areas their types' sets and total groups.
+/// The project's revisions are no elements either, and what a cloud or a sheet says of them follows the list.
 /// [`rows::settled`] is told of it.
 fn reads_types(sc: &Schedule) -> bool {
-    sc.takeoff.is_some() || matches!(category(&sc.of).as_str(), "wallsweep" | "fascia" | keynotes::KEYNOTE)
+    sc.takeoff.is_some()
+        || matches!(
+            category(&sc.of).as_str(),
+            "wallsweep" | "fascia" | "gutter" | "area" | "sheet" | keynotes::KEYNOTE | crate::revisions::LIST | crate::revisions::CLOUD
+        )
 }
 
 fn key_of(m: &Model, view: Option<Id>, sc: &Schedule) -> TableKey {
@@ -3125,7 +3478,8 @@ fn measured(name: &str) -> bool {
 }
 
 /// The values of an element's JSON [`measured`] says.
-const MEASURED: &[&str] = &["area_m2", "openings_area_m2", "plan_area_m2", "volume_m3", "formwork_m2", "rebar_kg", "rebar_ratio"];
+const MEASURED: &[&str] =
+    &["area_m2", "openings_area_m2", "plan_area_m2", "volume_m3", "weight_kg", "formwork_m2", "rebar_kg", "rebar_ratio"];
 
 /// A row for each member of each framed wall, floor and roof, each its host's: what the member is, its section as sawn (`38 x 89`,
 /// a header of two plies `2 x 38 x 184`, in mm whatever the project's units), its cut length to the millimetre and the stock
@@ -3142,7 +3496,22 @@ fn framing_members(m: &Model) -> Vec<(Id, &Element, Value)> {
             _ => continue,
         };
         let Ok(Some(f)) = crate::framing::of(m, id) else { continue };
+        let ft = m.types.framing.get(&f.type_name);
+        let text = |x: &Option<String>| x.as_deref().map_or(Value::Null, |x| Value::String(x.trim().to_string()));
         for member in &f.members {
+            // A wall's header is keyed by its opening's GUID (`<guid>/header`): that opening, and the header's length as its width.
+            let opening = (member.role == crate::framing::Role::Header)
+                .then(|| member.key.strip_suffix("/header"))
+                .flatten()
+                .and_then(|g| serde_json::from_value::<crate::model::Guid>(Value::String(g.to_string())).ok())
+                .and_then(|g| match m.elements.get(g) {
+                    // As people know it: its mark, else its type's name.
+                    Some(Element::Door(o) | Element::Window(o)) => {
+                        Some(if o.mark.trim().is_empty() { o.type_name.clone() } else { o.mark.trim().to_string() })
+                    }
+                    _ => None,
+                });
+            let mark = crate::framing::edit::of(m, id, &member.key).and_then(|e| e.mark.clone());
             let [t, d] = member.section;
             let section = match member.plies {
                 1 => format!("{} x {}", number(t), number(d)),
@@ -3156,6 +3525,9 @@ fn framing_members(m: &Model) -> Vec<(Id, &Element, Value)> {
                     "id": id, "host": f.host, "host_type": type_name, "framing_type": f.type_name, "role": member.role.name(),
                     "section": section, "length": length, "stock": crate::framing::stock(member.length, &f.stock), "level": level,
                     "key": member.key,
+                    "size": crate::framing::tags::size_text_plain(m, &f, member), "species": ft.map_or(Value::Null, |t| text(&t.species)),
+                    "grade": ft.map_or(Value::Null, |t| text(&t.grade)), "plies": member.plies, "mark": mark,
+                    "opening": opening, "width": opening.map(|_| length),
                 }),
             ));
         }
@@ -3201,12 +3573,12 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
     table_on(m, sc, None)
 }
 
-/// The plans on sheet `sheet`, in the order of its views.
-fn plans_on(m: &Model, sheet: Id) -> Vec<crate::ids::Guid> {
+/// The views on sheet `sheet` that a schedule of `cat` may list what they show of ([`may_list`]), in their order.
+fn views_on(m: &Model, sheet: Id, cat: &str) -> Vec<crate::ids::Guid> {
     m.on_sheet(sheet)
         .into_iter()
         .filter_map(|id| match m.elements.get(id) {
-            Some(Element::Viewport(v)) if m.same(v.sheet, sheet) && is_plan(m, v.view) => Some(v.view),
+            Some(Element::Viewport(v)) if m.same(v.sheet, sheet) && may_list(m, cat, v.view) => Some(v.view),
             _ => None,
         })
         .collect()
@@ -3218,19 +3590,30 @@ pub fn is_plan(m: &Model, view: impl crate::ids::Key) -> bool {
         && m.plan_level(view).is_some()
 }
 
-/// What `sc` lists no more than, on sheet `on`: what its plans show, each element once; none where it lists everything.
+/// Whether a schedule of `cat` may list only what `view` shows: a plan; or, of a keynote legend, any view tags are put in, as a tag is
+/// put in one view by hand, where a section sees elements through the building.
+pub fn may_list(m: &Model, cat: &str, view: impl crate::ids::Key) -> bool {
+    let view = m.guid(view);
+    is_plan(m, view) || cat == keynotes::KEYNOTE && m.vertical_view(view)
+}
+
+/// What `sc` lists no more than, on sheet `on`: what its plans show, each element once, or of a keynote legend what the tags its views
+/// letter say; none where it lists everything.
 fn listed_only(m: &Model, sc: &Schedule, on: Option<Id>) -> Option<BTreeSet<Id>> {
-    let shown = |view: crate::ids::Guid, up: bool| (*crate::render::shown_in_plan(m, view, up)).clone();
-    match sc.visible_in.as_ref()? {
-        VisibleIn::Sheet(_) => Some(plans_on(m, on?).into_iter().flat_map(|v| shown(v, false)).collect()),
-        VisibleIn::Views(views) => Some(
-            views
-                .iter()
-                .filter(|v| is_plan(m, **v))
-                .flat_map(|v| shown(*v, matches!(m.elements.get(*v), Some(Element::PlanView(p)) if p.ceiling)))
-                .collect(),
-        ),
+    let cat = category(&sc.of);
+    let views: Vec<(crate::ids::Guid, bool)> = match sc.visible_in.as_ref()? {
+        // A sheet draws every plan on it as a floor plan.
+        VisibleIn::Sheet(_) => views_on(m, on?, &cat).into_iter().map(|v| (v, false)).collect(),
+        VisibleIn::Views(views) => views
+            .iter()
+            .filter(|v| may_list(m, &cat, **v))
+            .map(|v| (*v, matches!(m.elements.get(*v), Some(Element::PlanView(p)) if p.ceiling)))
+            .collect(),
+    };
+    if cat == keynotes::KEYNOTE {
+        return Some(keynotes::notes(m).lettered_in(m, views));
     }
+    Some(views.into_iter().flat_map(|(v, up)| (*crate::render::shown_in_plan(m, v, up)).clone()).collect())
 }
 
 /// What to say, on screen and never on paper, of schedule `sc` on sheet `on` where the plans it lists what they show of show
@@ -3242,13 +3625,18 @@ pub fn nothing_shown(m: &Model, sc: &Schedule, on: Option<Id>) -> Option<String>
         return None;
     }
     let said = &sc.name;
+    let legend = cat == keynotes::KEYNOTE;
     Some(match sc.visible_in.as_ref()? {
+        VisibleIn::Sheet(_) if legend => {
+            format!("`{said}` lists only the notes tagged on its sheet, and no keynote is tagged in the views on this sheet")
+        }
+        VisibleIn::Views(_) if legend => format!("`{said}` lists only the notes tagged in the views it names, and none is tagged there"),
         VisibleIn::Sheet(_) => format!("`{said}` lists only what the plans on its sheet show, and no plan on this sheet shows any of it"),
         VisibleIn::Views(_) => format!("`{said}` lists only what the views it names show, and they show none of it"),
     })
 }
 
-/// [`table`] as sheet `on` has it, where it lists only what the sheet's plans show.
+/// [`table`] as sheet `on` has it, where it lists only what the sheet's plans show; of revisions, that sheet's alone.
 pub fn table_on(m: &Model, sc: &Schedule, on: Option<Id>) -> Result<Table, String> {
     table_of(m, sc, on, &mut |maker| maker.all())
 }
@@ -3305,6 +3693,8 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
                     Some(_) => f.kind.unwrap_or_default(),
                     None => available.iter().find(|(n, _)| *n == f.name).map_or(Kind::Text, |(_, k)| *k),
                 },
+                // An area's labels and its schedule say one unit.
+                unit: (cat == "area" && f.formula.is_none() && f.name == "Area").then(|| crate::areas::unit(m)),
                 alignment: cell_alignment,
                 cell_orientation,
                 vertical_alignment: f.vertical_alignment.unwrap_or(default_cell_vertical),
@@ -3336,34 +3726,47 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
         })
         .collect();
     let kind_of = |n: &str| by.formulas.get(n).map(|f| f.kind).or_else(|| available.iter().find(|(a, _)| a == n).map(|(_, k)| *k));
+    // An area is shown rounded, by the one rule its plan's label and every total go by ([`crate::areas`]).
+    let areas: Vec<usize> = (0..fields.len()).filter(|i| fields.get(*i).is_some_and(|f| of_area(&cat, f))).collect();
     let sort: Vec<(&str, bool)> = match (sc.sort.is_empty(), sc.grouped, fields.first()) {
         // A framing schedule grouped with no sort fields is the cut list: one row per role, section and length.
         (true, true, Some(_)) if cat == "structuralframing" => {
             vec![("Role", false), ("Section", false), ("Length", false)]
         }
+        // Revisions stay in the list's order.
+        (true, _, _) if cat == crate::revisions::LIST => Vec::new(),
         (true, false, Some(first)) => vec![(first.name.as_str(), false)],
         _ => sc.sort.iter().map(|s| (s.field.as_str(), s.descending)).collect(),
     };
     // Each element its filters keep: its cells, its sort fields' values, and itself.
-    let mut rows = made(&rows::Maker { m, sc, cat: &cat, fields: &fields, by: &by, sort: &sort });
+    let maker = rows::Maker { m, sc, on, cat: &cat, fields: &fields, by: &by, sort: &sort };
+    let mut rows = made(&maker);
     // A row that is a part of an element (a curtain wall's panel, a roof's fascia) is listed with it.
     if let Some(only) = listed_only(m, sc, on) {
         rows.retain(|r| only.contains(&r.id));
     }
+    if sc.by_unit {
+        rows = by_unit(&maker, rows);
+    }
     let summed = |f: &Field| f.total || (f.formula.is_none() && f.name == "Count");
     let counted = |f: &Field, v: &Value| by.counted(m, &f.name, v.clone());
-    let totalled = |rows: &[Arc<rows::Made>], i: usize, f: &Field| {
-        let column = rows.iter().filter_map(|r| r.cells.get(i)).map(|v| counted(f, v));
-        if f.total {
-            sum(column)
-        } else if f.middle {
-            average(column)
-        } else {
-            Value::Null
-        }
+    // Areas in m², added as areas are: each rounded, as its label reads.
+    let area_total = |f: &Field, column: &mut dyn Iterator<Item = &Value>| -> Value {
+        let column: Vec<&Value> = column.collect();
+        open_area(m, column.iter().copied()).unwrap_or_else(|| {
+            let parts: Vec<Value> = column.into_iter().filter_map(|v| Some(counted(f, &rounded_area(m, v.as_f64()?)))).collect();
+            if parts.is_empty() { Value::Null } else { sum(parts.into_iter()) }
+        })
     };
-    let totals = (!sc.no_grand_total && fields.iter().any(|f| f.total || f.middle))
-        .then(|| fields.iter().enumerate().map(|(i, f)| totalled(&rows, i, f)).collect());
+    let totals = (!sc.no_grand_total && fields.iter().any(|f| f.total || f.middle)).then(|| {
+        let column = |i: usize, f: &Field| rows.iter().filter_map(|r| r.cells.get(i)).map(|v| counted(f, v)).collect::<Vec<_>>();
+        let of = |(i, f): (usize, &Field)| match (f.total, f.middle) {
+            (true, _) => sum(column(i, f).into_iter()),
+            (false, true) => average(column(i, f).into_iter()),
+            _ => Value::Null,
+        };
+        fields.iter().enumerate().map(of).collect()
+    });
     let mut bands = Vec::new();
     if groups::any(&sc.sort) {
         // Which row each element's comes to: its own, or its group's.
@@ -3377,6 +3780,21 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
             let heading = f.and_then(|f| f.heading.clone()).unwrap_or_else(|| n.to_string());
             (heading, kind_of(n).unwrap_or_default(), f.and_then(|f| f.format.clone()))
         };
+        // A group's totals, as its rows would show them were they one: areas as they are rounded, and one that is open said.
+        let totalled = |rows: &[Arc<rows::Made>], i: usize, f: &Field| {
+            let mut column = rows.iter().filter_map(|r| r.cells.get(i));
+            if f.middle && !f.total {
+                average(column.map(|v| counted(f, v)))
+            } else if areas.contains(&i) && f.total {
+                area_total(f, &mut column)
+            } else if summed(f) && cat == "area" {
+                sum_known(m, column.map(|v| counted(f, v)))
+            } else if summed(f) {
+                sum(column.map(|v| counted(f, v)))
+            } else {
+                Value::Null
+            }
+        };
         let footed =
             |rows: &[Arc<rows::Made>]| fields.iter().enumerate().filter(|(_, f)| !f.hidden).map(|(i, f)| totalled(rows, i, f)).collect();
         bands = groups::bands(&sc.sort, &rows, &at, &about, &footed);
@@ -3389,7 +3807,7 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
                 _ => groups.push(vec![made]),
             }
         }
-        let ids = groups.iter().map(|g| g.iter().map(|r| r.id).collect()).collect();
+        let ids: Vec<Vec<Id>> = groups.iter().map(|g| g.iter().flat_map(|r| r.ids()).collect()).collect();
         let kinds: Vec<Option<Kind>> = fields.iter().map(|f| kind_of(&f.name)).collect();
         let rows: Vec<Vec<Value>> = groups
             .into_iter()
@@ -3401,6 +3819,11 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
                         let column = g.iter().filter_map(|r| r.cells.get(i));
                         if f.middle {
                             average(column.map(|v| counted(f, v)))
+                        } else if areas.contains(&i) && f.total {
+                            area_total(f, &mut { column })
+                        } else if summed(f) && cat == "area" {
+                            // What is worked out from an open area isn't known, and isn't nothing.
+                            sum_known(m, column.map(|v| counted(f, v)))
                         } else if summed(f) {
                             sum(column.map(|v| counted(f, v)))
                         } else {
@@ -3423,17 +3846,51 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
             .collect();
         (rows, ids)
     } else {
-        rows.iter().map(|r| (r.cells.clone(), vec![r.id])).unzip()
+        let cells = |r: &rows::Made| -> Vec<Value> {
+            let shown = |(i, v): (usize, &Value)| match v.as_f64().filter(|_| areas.contains(&i)) {
+                Some(m2) => rounded_area(m, m2),
+                None => v.clone(),
+            };
+            r.cells.iter().enumerate().map(shown).collect()
+        };
+        rows.iter().map(|r| (cells(r), r.ids().collect())).unzip()
+    };
+    // A revision's row picks its clouds.
+    let ids: Vec<Vec<Id>> = if cat == crate::revisions::LIST {
+        let clouds =
+            |id: &Id| m.revisions.iter().find(|r| r.id == *id).map_or_else(Vec::new, |r| m.clouds_of(r.guid, on.map(|s| m.guid(s))));
+        ids.iter().map(|row: &Vec<Id>| row.iter().flat_map(clouds).collect()).collect()
+    } else {
+        ids
     };
     let shown: Vec<usize> = fields.iter().enumerate().filter(|(_, f)| !f.hidden).map(|(i, _)| i).collect();
     let (mut columns, mut rows) = (columns, rows);
     let mut totals: Option<Vec<Value>> = totals;
+    // The grand total of areas adds the rows as they are shown.
+    if let Some(totals) = &mut totals {
+        for &i in areas.iter().filter(|i| fields.get(**i).is_some_and(|f| f.total)) {
+            if let Some(v) = totals.get_mut(i) {
+                let column = || rows.iter().filter_map(|r: &Vec<Value>| r.get(i));
+                *v = open_area(m, column()).unwrap_or_else(|| sum(column().map(|v| fields.get(i).map_or(Value::Null, |f| counted(f, v)))));
+            }
+        }
+    }
     if shown.len() < fields.len() {
         columns = shown.iter().map(|&i| columns[i].clone()).collect();
         rows = rows.iter().map(|row| shown.iter().map(|&i| row.get(i).cloned().unwrap_or(Value::Null)).collect()).collect();
         totals = totals.map(|totals| shown.iter().map(|&i| totals.get(i).cloned().unwrap_or(Value::Null)).collect());
     }
     Ok(Table { columns, rows, ids, totals, bands })
+}
+
+/// Whether `f` is the area of an area, in a schedule of `cat`: a column shown and added rounded ([`crate::areas::rounded`]).
+fn of_area(cat: &str, f: &Field) -> bool {
+    cat == "area" && f.formula.is_none() && f.name == "Area"
+}
+
+/// An area of `m2` as an area plan's label rounds it.
+fn rounded_area(m: &Model, m2: f64) -> Value {
+    serde_json::json!(fine(crate::areas::rounded(m, m2 * 1e6) / 1e6))
 }
 
 /// Schedule `sc`'s table for a file in the project's units: its cells the numbers they show, where it calculates with
@@ -3461,6 +3918,23 @@ fn sorts_as(m: &Model, cat: &str, name: &str, v: Value) -> Value {
 /// The numbers among `values`, summed.
 fn sum(values: impl Iterator<Item = Value>) -> Value {
     serde_json::json!(fine(values.filter_map(|v| v.as_f64()).sum::<f64>()))
+}
+
+/// [`crate::areas::open_word`] where one of an areas column's `values` is it: the column's total is that, not the rest.
+fn open_area<'a>(m: &Model, values: impl Iterator<Item = &'a Value>) -> Option<Value> {
+    let mut words = values.filter_map(Value::as_str).peekable();
+    words.peek()?;
+    let open = crate::areas::open_word(m);
+    words.any(|w| w == open).then_some(Value::String(open))
+}
+
+/// [`sum`], but nothing where none of `values` is a number: what isn't known is no zero. An open area among them is the total ([`open_area`]).
+fn sum_known(m: &Model, values: impl Iterator<Item = Value>) -> Value {
+    let values: Vec<Value> = values.collect();
+    if let Some(word) = open_area(m, values.iter()) {
+        return word;
+    }
+    if values.iter().any(Value::is_number) { sum(values.into_iter()) } else { Value::Null }
 }
 
 /// The arithmetic mean of the numbers among `values`; null when there are none.
@@ -3562,7 +4036,7 @@ pub fn heading_shown(units: Units, display: &crate::units::DisplayUnits, show: U
         },
         _ => None,
     };
-    match unit {
+    match unit.map(|u| column.unit.as_deref().unwrap_or(u)) {
         Some(unit) => format!(ui_msg!("{} ({})"), heading, unit),
         None => heading,
     }
@@ -3859,6 +4333,49 @@ fn cell(v: &Value) -> String {
     }
 }
 
+/// `rows` of windows, with those of one unit made one: what is the unit's, or alike in its windows, is said once; a totalled field adds
+/// them up, but Count, which counts the unit; and what differs says so. It sorts as the first of them.
+fn by_unit(maker: &rows::Maker, rows: Vec<Arc<rows::Made>>) -> Vec<Arc<rows::Made>> {
+    let (m, by) = (maker.m, maker.by);
+    let mut units: BTreeMap<Id, Vec<Arc<rows::Made>>> = BTreeMap::new();
+    for row in rows {
+        let first = m.window_unit(row.id).and_then(|u| u.members.first().copied()).unwrap_or(row.id);
+        units.entry(first).or_default().push(row);
+    }
+    let kinds: Vec<Option<Kind>> = maker.fields.iter().map(|f| maker.kind(&f.name)).collect();
+    let one = |(first, mut rows): (Id, Vec<Arc<rows::Made>>)| {
+        // The unit's first window where the filters keep it, else the first they do.
+        rows.sort_by_key(|r| r.id != first);
+        let cells = (maker.fields.iter().enumerate())
+            .map(|(i, f)| {
+                let mut column = rows.iter().filter_map(|r| r.cells.get(i));
+                let own = f.formula.is_none() && (f.name == "Count" || crate::window_units::is_field(m, &f.name));
+                if !own && f.total {
+                    return sum(column.map(|v| by.counted(m, &f.name, v.clone())));
+                }
+                if !own && f.middle {
+                    return average(column.map(|v| by.counted(m, &f.name, v.clone())));
+                }
+                let first = column.next().cloned().unwrap_or(Value::Null);
+                if own || column.all(|v| natural(&alike(kinds[i], v), &alike(kinds[i], &first)) == Ordering::Equal) {
+                    return first;
+                }
+                Value::String(match &f.varies {
+                    Some(Varies::Custom(text)) => text.clone(),
+                    _ => "<varies>".into(),
+                })
+            })
+            .collect();
+        let (id, keys, heads) =
+            rows.first().map(|r| (r.id, r.keys.clone(), r.heads.clone())).unwrap_or_else(|| (first, Vec::new(), Vec::new()));
+        let with = rows.iter().skip(1).map(|r| r.id).collect();
+        Arc::new(rows::Made { id, with, cells, keys, heads })
+    };
+    let mut rows: Vec<Arc<rows::Made>> = units.into_iter().map(one).collect();
+    rows.sort_by(|a, b| maker.order(a, b));
+    rows
+}
+
 /// The units a schedule's file is written in.
 pub struct FileUnits {
     /// The project's lengths, and its own areas and volumes; none, millimetres, m² and m³ as commands tell them.
@@ -3992,6 +4509,8 @@ fn cells(t: &Table, units: &FileUnits) -> (Vec<String>, Vec<Vec<crate::xlsx::Cel
 pub mod groups;
 pub mod reckon;
 
+#[cfg(test)]
+mod area_tests;
 #[cfg(test)]
 mod head_tests;
 #[cfg(test)]
@@ -4160,6 +4679,7 @@ mod tests {
     #[test]
     fn csv_leaves_no_text_a_spreadsheet_would_take_for_a_formula() {
         let t = Table {
+            bands: Vec::new(),
             columns: vec![
                 Column { heading: "Name".into(), kind: Kind::Text, ..Column::default() },
                 Column { heading: "Offset".into(), kind: Kind::Length, ..Column::default() },
@@ -4167,7 +4687,6 @@ mod tests {
             rows: vec![vec![json!("=1+1"), json!(-5.0)], vec![json!("@SUM(A1)"), json!(5.0)]],
             ids: Vec::new(),
             totals: None,
-            bands: Vec::new(),
         };
         assert_eq!(to_csv(&t, &FileUnits::metric()), "Name,Offset\n'=1+1,-5.0\n'@SUM(A1),5.0\n");
     }
@@ -4266,11 +4785,11 @@ mod tests {
     fn csv_quotes_the_cells_that_need_it_and_ends_with_the_totals() {
         let column = |h: &str, kind| Column { heading: h.into(), kind, ..Column::default() };
         let t = Table {
+            bands: Vec::new(),
             columns: vec![column("Name", Kind::Text), column("Area", Kind::Area)],
             rows: vec![vec![json!("A, B"), json!(1.5)], vec![json!("say \"hi\""), Value::Null]],
             ids: Vec::new(),
             totals: Some(vec![Value::Null, json!(1.5)]),
-            bands: Vec::new(),
         };
         assert_eq!(to_csv(&t, &FileUnits::metric()), "Name,Area (m²)\n\"A, B\",1.5\n\"say \"\"hi\"\"\",\n,1.5\n");
     }
