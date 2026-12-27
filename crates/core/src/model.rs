@@ -2356,7 +2356,7 @@ pub struct Clearance {
 
 /// The nearest of `lines` from `at` going `toward` (a unit vector), as far as each runs; a line `at` stands on is no
 /// distance away, so the next one counts.
-fn nearest(lines: &[(Reference, Line)], at: P2, toward: P2) -> Option<Clearance> {
+pub(crate) fn nearest(lines: &[(Reference, Line)], at: P2, toward: P2) -> Option<Clearance> {
     lines
         .iter()
         .filter_map(|&(to, (a, b))| {
@@ -15117,7 +15117,7 @@ impl Model {
     /// dimensions measure to. A selected wall's are found on every frame, so they are looked for among the grids and the
     /// walls whose heights may reach the plan's cut, from the lookup when it is made (not every element of a tower), in
     /// order of id as among every element.
-    fn plan_lines(&self, level: impl Key) -> Vec<(Reference, Line)> {
+    pub(crate) fn plan_lines(&self, level: impl Key) -> Vec<(Reference, Line)> {
         let line = |guid: Guid, e: &Element| match e {
             Element::Grid(g) => Some((Reference::line(guid, Face::Centre), (g.start, g.end))),
             Element::Wall(w) if self.straight_at(w, level) => {

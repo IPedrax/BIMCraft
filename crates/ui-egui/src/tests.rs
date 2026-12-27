@@ -2116,10 +2116,11 @@ fn typing_a_length_puts_the_next_point_that_far_toward_the_cursor() {
 fn a_selected_walls_temporary_dimension_sets_its_length() {
     let mut h = app(BOX);
     click(&mut h, P2(4000.0, 0.0));
-    h.get_by_label("Temporary dimension 8000").click();
+    // Between the faces of the walls joined to it, 200 thick: 7800 of its 8000.
+    h.get_by_label("Temporary dimension 7800").click();
     h.run();
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
-    h.event(Event::Text("9000".into()));
+    h.event(Event::Text("8800".into()));
     h.run();
     key(&mut h, Key::Enter);
     // Both ends of the south wall are joined: both move evenly, and the walls joined there follow.
@@ -2134,11 +2135,513 @@ fn a_selected_walls_temporary_dimension_to_a_parallel_wall_moves_it() {
     let mid = ids(&h, "wall")[4];
     click(&mut h, P2(4000.0, 2500.0));
     assert_eq!(h.state().selection, [mid]);
-    // Centre line to centre line, square to it (#281): 2500 to the south wall, 3500 to the north one.
-    assert!(h.query_by_label("Temporary dimension 3500").is_some());
-    retype_dimension(&mut h, "2500", "2800");
+    // Between the faces, square to it: 2500 to the south wall less 100 and 50, 3500 to the north one less the same.
+    assert!(h.query_by_label("Temporary dimension 3350").is_some());
+    retype_dimension(&mut h, "2350", "2650");
     assert_eq!((field(&h, mid, "start"), field(&h, mid, "end")), (json!([0.0, 2800.0]), json!([8000.0, 2800.0])));
-    assert!(h.query_by_label("Temporary dimension 3200").is_some(), "the other side follows");
+    assert!(h.query_by_label("Temporary dimension 3050").is_some(), "the other side follows");
+}
+
+/// Whether the selection shows a temporary dimension of `n`.
+fn reads(h: &Harness<BimApp>, n: &str) -> bool {
+    h.query_all_by_label(&format!("Temporary dimension {n}")).next().is_some()
+}
+
+/// Where the grip of witness line `n` is, on reference `at`: 1 and 2 are the left dimension's, its own end then the far one, 3
+/// and 4 the right one's.
+fn witness(h: &Harness<BimApp>, n: usize, at: &str) -> Pos2 {
+    h.get_by_label(&format!("Witness line {n}: {at}")).rect().center()
+}
+
+/// Presses the grip of witness line `n` and drags it to `to`, the button still down.
+fn take_witness(h: &mut Harness<BimApp>, n: usize, at: &str, to: P2) {
+    let (from, to) = (witness(h, n, at), h.state().screen(to));
+    h.hover_at(from);
+    h.run();
+    h.event(Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    h.run();
+    for t in [0.25, 0.5, 0.75, 1.0] {
+        h.hover_at(from + (to - from) * t);
+        h.run();
+    }
+}
+
+fn let_go(h: &mut Harness<BimApp>, at: P2) {
+    let pos = h.state().screen(at);
+    h.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    h.run();
+}
+
+/// Upright walls at x 0, 3000 and 8000 between two level ones, all 100 thick, and grid A along the middle one.
+const THREE: &str = r#"wall {"points": [[0,0],[8000,0]], "type": "Interior - 100mm"}
+wall {"points": [[0,6000],[8000,6000]], "type": "Interior - 100mm"}
+wall {"points": [[0,0],[0,6000]], "type": "Interior - 100mm"}
+wall {"points": [[3000,0],[3000,6000]], "type": "Interior - 100mm"}
+wall {"points": [[8000,0],[8000,6000]], "type": "Interior - 100mm"}
+grid {"name": "A", "start": [3000,-1000], "end": [3000,7000]}"#;
+
+/// [`THREE`] with its middle wall selected, by its body clear of the grid's line.
+fn three() -> (Harness<'static, BimApp>, Id) {
+    let mut h = app(THREE);
+    let mid = ids(&h, "wall")[3];
+    h.state_mut().selection = vec![mid];
+    h.run();
+    (h, mid)
+}
+
+#[test]
+fn a_walls_four_witness_grips_go_through_its_faces_by_clicks_and_change_nothing() {
+    let (mut h, mid) = three();
+    let steps = h.state().session.history().len();
+    assert!(reads(&h, "2900") && reads(&h, "4900"), "clear, though a grid runs along it");
+    let spots: Vec<Pos2> = (1..=4).map(|n| witness(&h, n, "Wall Face")).collect();
+    for (i, a) in spots.iter().enumerate() {
+        assert!(spots.iter().skip(i + 1).all(|b| a.distance(*b) > 12.0), "{spots:?}");
+    }
+    let hit = |h: &mut Harness<BimApp>, n: usize, at: &str| {
+        let pos = witness(h, n, at);
+        h.hover_at(pos);
+        h.run();
+        for pressed in [true, false] {
+            h.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        }
+        h.run();
+    };
+    for (n, was, other, next) in [
+        (1, "Wall Face", "4900", "2950"),
+        (1, "Wall Centreline", "4900", "2900"),
+        (2, "Wall Face", "4900", "2950"),
+        (2, "Wall Centreline", "4900", "3000"),
+        (2, "Wall Face", "4900", "2900"),
+        (3, "Wall Face", "2900", "4950"),
+        (4, "Wall Face", "2900", "5000"),
+    ] {
+        hit(&mut h, n, was);
+        assert!(reads(&h, next) && reads(&h, other), "{n} from {was}: {next}");
+    }
+    assert_eq!(h.state().selection, [mid], "a grip keeps the selection");
+    assert_eq!(h.state().session.history().len(), steps, "and changes nothing in the project");
+    // Let go of and selected again, it opens where each side's ends were last put: the west's on faces, the east's on centre lines.
+    h.state_mut().selection.clear();
+    h.run();
+    h.state_mut().selection = vec![mid];
+    h.run();
+    assert!(reads(&h, "2900") && reads(&h, "5000"));
+}
+
+#[test]
+fn a_walls_witness_lines_open_where_they_were_last_put_in_the_next_session_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let settings = dir.path().join("settings.json");
+    std::fs::write(&settings, "{}").unwrap();
+    let select = |h: &mut Harness<BimApp>, wall: usize| {
+        h.state_mut().selection = vec![ids(h, "wall")[wall]];
+        h.run();
+    };
+    let mut h = rooms(4);
+    h.state_mut().use_settings(settings.clone());
+    h.run();
+    // Up the middle: an end of its length to the outer wall's centre line, both faces of a wall between to its own; the rest stay.
+    h.get_by_label("Length witness line 1: Wall Face").click();
+    h.run();
+    by_wall_between(&mut h, true);
+    h.get_by_label("Length witness line 2: Wall Face").click();
+    h.run();
+    assert!(reads(&h, "4000") && reads(&h, "2900") && reads(&h, "3350"), "what is picked is that end's alone");
+    // The wall square to it, then: its length opens on the centre line at that end alone, 5850 between the faces.
+    select(&mut h, 5);
+    assert!(reads(&h, "5900"), "its length");
+    assert!(reads(&h, "3850") && reads(&h, "2850"), "the ones across it are another kind of end");
+    h.get_by_label("Witness line 2: Wall Face").click();
+    h.run();
+    select(&mut h, 6);
+    assert!(reads(&h, "3450") && reads(&h, "3350"), "north, to the outer wall's centre line as last put there; south, to its face");
+    let kept: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&settings).unwrap()).unwrap();
+    assert_eq!(
+        kept["witness_lines"],
+        json!({"wall": {"own": ["near", "near"], "far": ["centre", "near"], "end": [["near", "centre"], ["near", "near"]], "between": "centre"}}),
+        "{kept}"
+    );
+    let mut again = app(ROOMS);
+    again.state_mut().use_settings(settings);
+    select(&mut again, 6);
+    assert!(reads(&again, "3450") && reads(&again, "3950"));
+}
+
+#[test]
+fn a_witness_line_goes_on_to_a_walls_core_and_a_permanent_dimension_from_it_measures_to_the_core() {
+    // The second wall's south face is 2850 from the first's, its core 10 farther; the third is all core.
+    let mut h = app(
+        r#"type {"category": "wall", "name": "Cored", "layers": [{"function": "finish", "thickness": 100}, {"function": "structure", "thickness": 190}, {"function": "finish", "thickness": 10}]}
+wall {"points": [[0,0],[6000,0]], "type": "Interior - 100mm"}
+wall {"points": [[0,3050],[6000,3050]], "type": "Cored"}
+wall {"points": [[0,-3000],[6000,-3000]], "type": "Interior - 100mm"}"#,
+    );
+    let walls = ids(&h, "wall");
+    h.state_mut().selection = vec![walls[0]];
+    h.run();
+    assert!(reads(&h, "2850") && reads(&h, "2900"));
+    h.get_by_label("Witness line 2: Wall Face").click();
+    h.run();
+    assert!(reads(&h, "2860"), "the core's face comes after the finish");
+    witness(&h, 2, "Core Face");
+    assert_eq!(permanent(&mut h, "2860", "Make Dimension Permanent: 2860"), json!([2860.0]));
+    let made = ids(&h, "dimension")[0];
+    assert_eq!(field(&h, made, "refs")[1]["face"], json!("core-right"));
+    // From the third wall, the first has no core of its own to go to: its face.
+    h.state_mut().selection = vec![walls[2]];
+    h.run();
+    assert!(reads(&h, "2900"));
+    // The cored wall's own grip goes through all five, with nothing on its other side.
+    h.state_mut().selection = vec![walls[1]];
+    h.run();
+    for (n, next) in [("Wall Face", "Core Face"), ("Core Face", "Wall Centreline"), ("Wall Centreline", "Core Face")] {
+        let at = h.query_all(egui_kittest::kittest::By::new().label_contains("Witness line ")).filter_map(|x| x.accesskit_node().label());
+        let at: Vec<String> = at.filter(|l| l.ends_with(n)).collect();
+        h.get_by_label(at.first().unwrap_or_else(|| panic!("no {n}"))).click();
+        h.run();
+        let number = at[0].split(':').next().unwrap().to_string();
+        assert!(h.query_by_label(&format!("{number}: {next}")).is_some(), "{n} to {next}");
+    }
+}
+
+#[test]
+fn a_dimension_made_permanent_stands_clear_of_the_wall_and_isnt_said_twice() {
+    for zoomed in [false, true] {
+        for wall in [4, 5, 6, 0] {
+            let mut h = rooms(wall);
+            if zoomed {
+                h.set_size(vec2(1600.0, 1000.0));
+                h.run();
+                press(&mut h, "Zoom to Fit");
+            }
+            // Each number once: made permanent it isn't temporary any more, unless it is one to type.
+            let shown = |h: &Harness<BimApp>| -> Vec<String> {
+                h.query_all(egui_kittest::kittest::By::new().label_contains("Temporary dimension "))
+                    .filter_map(|x| x.accesskit_node().label().or_else(|| x.accesskit_node().value()))
+                    .collect()
+            };
+            let mut all: Vec<String> =
+                shown(&h).iter().filter_map(|l| l.strip_prefix("Temporary dimension ").map(str::to_string)).collect();
+            all.sort();
+            all.dedup();
+            for n in all {
+                let name = if h.query_by_label("Make Dimension Permanent").is_some()
+                    && !h.query_all_by_label(&format!("Make Dimension Permanent: {n}")).any(|_| true)
+                {
+                    "Make Dimension Permanent".to_string()
+                } else {
+                    format!("Make Dimension Permanent: {n}")
+                };
+                let before = shown(&h).len();
+                permanent(&mut h, &n, &name);
+                // Off the button, where a broken length shows its whole.
+                h.hover_at(pos2(5.0, 5.0));
+                h.run();
+                assert!(shown(&h).len() < before || wall == 0, "{n} of wall {wall} is said twice");
+            }
+            let m = h.state().session.model.clone();
+            for d in ids(&h, "dimension") {
+                let dim = dimensions::dimension(&h, d);
+                let (n, at) = m.stations(&dim);
+                for pair in at.windows(2) {
+                    // Its number, 2.5 mm high 1 mm off its line at 1 : 100, four figures long.
+                    let middle = dim.at + n * ((pair[0].0 + pair[1].0) / 2.0);
+                    for along in [-250.0, 0.0, 250.0] {
+                        for up in [0.0, 100.0, 225.0, 350.0] {
+                            let p = middle + n * along + n.perp() * up;
+                            if pair[1].0 - pair[0].0 < 600.0 {
+                                continue;
+                            }
+                            for w in ids(&h, "wall") {
+                                let wall = m.wall(w).unwrap();
+                                let off = bimcraft_core::geom::dist_to_segment(p, wall.start, wall.end);
+                                assert!(off > m.thickness(wall) / 2.0, "dimension at {:?} lies on wall {w}: {off}", dim.at);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_witness_grip_dragged_to_another_reference_keeps_it_through_a_typed_length_undo_and_redo() {
+    let (mut h, mid) = three();
+    let steps = h.state().session.history().len();
+    // The left dimension's far grip, from the west wall to the east wall's far face: 8050 less 2950, from its west face.
+    take_witness(&mut h, 2, "Wall Face", P2(8060.0, 1500.0));
+    assert!(reads(&h, "5100"), "seen before it is let go");
+    let_go(&mut h, P2(8060.0, 1500.0));
+    assert!(reads(&h, "5100"));
+    assert_eq!((h.state().selection.clone(), h.state().session.history().len()), (vec![mid], steps));
+    retype_dimension(&mut h, "5100", "4100");
+    assert_eq!(field(&h, mid, "start"), json!([4000.0, 0.0]));
+    assert!(reads(&h, "4100") && reads(&h, "3900"), "both follow, and what was picked stays");
+    let grid = ids(&h, "grid")[0];
+    assert_eq!(field(&h, grid, "start"), json!([3000.0, -1000.0]), "what it is measured to stays");
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run();
+    assert_eq!(field(&h, mid, "start"), json!([3000.0, 0.0]));
+    assert!(reads(&h, "5100") && reads(&h, "4900"));
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Y);
+    h.run();
+    assert_eq!(field(&h, mid, "start"), json!([4000.0, 0.0]));
+    assert!(reads(&h, "4100"));
+    // Let go in the open, and dropped by Esc, it stays where it was.
+    take_witness(&mut h, 2, "Wall Face", P2(6000.0, 1500.0));
+    let_go(&mut h, P2(6000.0, 1500.0));
+    assert!(reads(&h, "4100"));
+    take_witness(&mut h, 2, "Wall Face", P2(0.0, 1500.0));
+    key(&mut h, Key::Escape);
+    let_go(&mut h, P2(0.0, 1500.0));
+    assert!(reads(&h, "4100"));
+    assert_eq!(h.state().selection, [mid]);
+}
+
+#[test]
+fn a_wall_moved_off_its_grid_is_measured_on_both_sides_to_what_it_was_till_it_is_selected_again() {
+    let (mut h, mid) = three();
+    assert!(reads(&h, "2900") && reads(&h, "4900"));
+    retype_dimension(&mut h, "4900", "4000");
+    assert_eq!(field(&h, mid, "start"), json!([3900.0, 0.0]));
+    assert!(reads(&h, "3800") && !reads(&h, "850"), "to the west wall still, not to the grid the wall was on");
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run();
+    assert!(reads(&h, "2900") && reads(&h, "4900"));
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Y);
+    h.run();
+    assert!(reads(&h, "3800") && reads(&h, "4000"));
+    // Selected again, it opens to the wall next to it, not to the grid nearer to it.
+    for selection in [vec![], vec![mid]] {
+        h.state_mut().selection = selection;
+        h.run();
+    }
+    assert!(reads(&h, "3800") && !reads(&h, "850") && reads(&h, "4000"));
+}
+
+#[test]
+fn a_witness_line_put_on_a_grid_leaves_it_by_a_drag_near_a_wall_and_by_a_click() {
+    let (mut h, _) = three();
+    retype_dimension(&mut h, "4900", "2900");
+    // The wall is 2000 off its grid. Its left dimension's far end to the grid, and back to the west wall by a drag let go near it.
+    take_witness(&mut h, 2, "Wall Face", P2(3000.0, 1500.0));
+    let_go(&mut h, P2(3000.0, 1500.0));
+    assert!(h.query_by_label("Witness line 2: Grid A").is_some() && reads(&h, "1950"));
+    let near = 20_000.0 / f64::from(h.state().screen(P2(1000.0, 0.0)).x - h.state().screen(P2(0.0, 0.0)).x);
+    take_witness(&mut h, 2, "Grid A", P2(50.0 + near, 1500.0));
+    assert!(reads(&h, "4900"), "caught near the wall, before it is over it");
+    let_go(&mut h, P2(50.0 + near, 1500.0));
+    assert!(reads(&h, "4900"));
+    // Again, and by a click.
+    take_witness(&mut h, 2, "Wall Face", P2(3000.0, 1500.0));
+    let_go(&mut h, P2(3000.0, 1500.0));
+    h.get_by_label("Witness line 2: Grid A").click();
+    h.run();
+    assert!(reads(&h, "4900"));
+}
+
+#[test]
+fn tab_takes_a_dragged_witness_line_from_a_wall_to_the_grid_that_lies_on_it() {
+    let mut h = app(THREE);
+    let west = ids(&h, "wall")[2];
+    h.state_mut().selection = vec![west];
+    h.run();
+    // To the middle wall from the west one, drawn up the page: its right dimension.
+    take_witness(&mut h, 4, "Wall Face", P2(3000.0, 1500.0));
+    assert!(h.query_by_label("Witness line 4: Wall Centreline").is_some(), "the wall first");
+    key(&mut h, Key::Tab);
+    assert!(h.query_by_label("Witness line 4: Grid A").is_some());
+    let_go(&mut h, P2(3000.0, 1500.0));
+    assert!(h.query_by_label("Witness line 4: Grid A").is_some() && reads(&h, "2950"));
+}
+
+#[test]
+fn a_wall_on_a_grid_is_zero_from_it_once_that_is_picked_and_a_typed_length_takes_it_off() {
+    let (mut h, mid) = three();
+    // Its left dimension, to the grid under it, from its centre line.
+    take_witness(&mut h, 2, "Wall Face", P2(3000.0, 1500.0));
+    assert!(h.query_by_label("Witness line 2: Grid A").is_some(), "the wall itself is no reference for its far end");
+    let_go(&mut h, P2(3000.0, 1500.0));
+    assert!(reads(&h, "50"));
+    h.get_by_label("Witness line 1: Wall Face").click();
+    h.run();
+    assert!(reads(&h, "0") && reads(&h, "4900"));
+    retype_dimension(&mut h, "0", "100");
+    // The dimension was the one to its left, which is west: the grid is now 100 west of it.
+    assert_eq!(field(&h, mid, "start"), json!([3100.0, 0.0]));
+    assert!(reads(&h, "100") && reads(&h, "4800"));
+    retype_dimension(&mut h, "100", "0");
+    assert_eq!(field(&h, mid, "start"), json!([3000.0, 0.0]), "and back onto it");
+    assert!(reads(&h, "0"));
+}
+
+/// A house of 200 thick walls, 10000 by 7000, its rooms' walls 100: one up the middle at x 6000, met from the west at 4000 and
+/// from the east at 3500.
+const ROOMS: &str = r#"wall {"points": [[0,0],[10000,0],[10000,7000],[0,7000]], "closed": true}
+wall {"points": [[6000,0],[6000,7000]], "type": "Interior - 100mm"}
+wall {"points": [[0,4000],[6000,4000]], "type": "Interior - 100mm"}
+wall {"points": [[6000,3500],[10000,3500]], "type": "Interior - 100mm"}"#;
+
+fn rooms(wall: usize) -> Harness<'static, BimApp> {
+    let mut h = app(ROOMS);
+    let id = ids(&h, "wall")[wall];
+    h.state_mut().selection = vec![id];
+    h.run();
+    h
+}
+
+/// Rests the pointer where a wall meets the one up the middle of [`ROOMS`], from the west or the east: its grip shows.
+fn by_wall_between(h: &mut Harness<BimApp>, west: bool) {
+    let at = h.state().screen(if west { P2(5700.0, 4000.0) } else { P2(6300.0, 3500.0) });
+    h.hover_at(at);
+    h.run();
+}
+
+/// Hovers the number `n` and presses the button under it named `name`; what the dimension it makes says.
+fn permanent(h: &mut Harness<BimApp>, n: &str, name: &str) -> serde_json::Value {
+    let number = h.query_all_by_label(&format!("Temporary dimension {n}")).next().map(|x| x.rect().center());
+    h.hover_at(number.unwrap_or_else(|| panic!("no {n}")));
+    h.run();
+    let was = ids(h, "dimension");
+    let pos = h.query_all_by_label(name).next().unwrap_or_else(|| panic!("no {name}")).rect().center();
+    h.hover_at(pos);
+    h.run();
+    for pressed in [true, false] {
+        h.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+    }
+    h.run();
+    let made: Vec<Id> = ids(h, "dimension").into_iter().filter(|d| !was.contains(d)).collect();
+    assert_eq!(made.len(), 1, "{name}: {}", h.state().status.text);
+    let d = dimensions::dimension(h, made[0]);
+    assert!(d.locked.is_empty() && !d.equal, "it holds nothing");
+    field(h, made[0], "values")
+}
+
+#[test]
+fn a_walls_length_shows_the_rooms_on_either_side_and_its_grips_stop_at_a_middle_walls_centre_line() {
+    let mut h = rooms(4);
+    for n in ["3850", "2850", "3350", "5850", "3850"] {
+        assert!(reads(&h, n), "{n}");
+    }
+    let hit = |h: &mut Harness<BimApp>, n: usize, at: &str| {
+        h.get_by_label(&format!("Length witness line {n}: {at}")).click();
+        h.run();
+    };
+    // West, from the south: the south wall, the kitchen wall, the north wall. The kitchen's two faces go to its centre line at once.
+    by_wall_between(&mut h, true);
+    hit(&mut h, 2, "Wall Face");
+    assert!(reads(&h, "3900") && reads(&h, "2900"));
+    by_wall_between(&mut h, false);
+    let thick = h.query_all_by_label("Temporary dimension 100").count();
+    assert_eq!(thick, 1, "the east wall's alone: the west one is measured at its centre line");
+    // No two grips lie on each other, those of the dimensions across it clear of the ones along it.
+    let grips: Vec<egui::Pos2> =
+        h.query_all(egui_kittest::kittest::By::new().label_contains("itness line")).map(|x| x.rect().center()).collect();
+    assert!(grips.len() >= 9, "{}", grips.len());
+    for (i, a) in grips.iter().enumerate() {
+        for b in grips.iter().skip(i + 1) {
+            assert!(a.distance(*b) >= 12.0, "{a} {b}");
+        }
+    }
+    h.state_mut().selection.clear();
+    h.run();
+    // An outer wall, seen from inside: its end goes through all three of the wall that closes it. The middle wall's stand on its centre line, as last put.
+    let south = ids(&h, "wall")[0];
+    h.state_mut().selection = vec![south];
+    h.run();
+    assert!(reads(&h, "5900") && reads(&h, "3900"));
+    hit(&mut h, 1, "Wall Face");
+    assert!(reads(&h, "6000"));
+    hit(&mut h, 1, "Wall Centreline");
+    assert!(reads(&h, "6100"));
+    hit(&mut h, 1, "Wall Face");
+    assert!(reads(&h, "5900"));
+    // Nor does its one dimension across stop at its centre line: to the kitchen wall, from its three.
+    let own = if h.query_by_label("Witness line 1: Wall Face").is_some() { 1 } else { 3 };
+    for (at, n) in [("Wall Face", "3950"), ("Wall Centreline", "4050"), ("Wall Face", "3850")] {
+        h.get_by_label(&format!("Witness line {own}: {at}")).click();
+        h.run();
+        assert!(reads(&h, n), "{n}");
+    }
+}
+
+#[test]
+fn every_temporary_dimension_of_a_wall_is_made_permanent_on_the_references_it_shows() {
+    // The kitchen wall, level: its length, and what is over and under it.
+    let mut h = rooms(5);
+    assert_eq!(permanent(&mut h, "5850", "Make Dimension Permanent"), json!([5850.0]));
+    assert_eq!(permanent(&mut h, "3850", "Make Dimension Permanent: 3850"), json!([3850.0]));
+    assert_eq!(permanent(&mut h, "2850", "Make Dimension Permanent: 2850"), json!([2850.0]));
+    // The one up the middle: across, one stretch along, the whole, and all of them as one.
+    let mut h = rooms(4);
+    assert_eq!(permanent(&mut h, "5850", "Make Dimension Permanent: 5850"), json!([5850.0]));
+    assert_eq!(permanent(&mut h, "2850", "Make Dimension Permanent: 2850"), json!([2850.0]));
+    assert_eq!(permanent(&mut h, "3350", "Make Dimension Permanent: 6800"), json!([6800.0]));
+    by_wall_between(&mut h, true);
+    assert_eq!(permanent(&mut h, "100", "Make All Its Dimensions Permanent"), json!([3850.0, 100.0, 2850.0]));
+    // They follow: the kitchen wall 500 up.
+    let kitchen = ids(&h, "wall")[5];
+    h.state_mut().run("move", json!({"ids": [kitchen], "by": [0, 500]}));
+    h.run();
+    let last = ids(&h, "dimension").into_iter().max().unwrap();
+    assert_eq!(field(&h, last, "values"), json!([4350.0, 100.0, 2350.0]));
+}
+
+#[test]
+fn a_length_that_ends_on_other_walls_sides_or_is_broken_is_shown_not_typed() {
+    let mut h = rooms(5);
+    h.get_by_label("Temporary dimension 5850").click();
+    h.run();
+    assert!(h.state().dim_edit.is_none(), "its own length moves neither wall it ends on");
+    assert_eq!(h.state().selection.len(), 1);
+    let mut h = rooms(4);
+    h.get_by_label("Temporary dimension 2850").click();
+    h.run();
+    assert!(h.state().dim_edit.is_none());
+}
+
+#[test]
+fn a_wall_whose_ends_turn_opposite_ways_has_a_length_to_type_on_each_side() {
+    // A Z: the wall at its start goes off to its left and is 200 thick, the one at its end to its right and 100.
+    let script = r#"wall {"points": [[0,0],[6000,0]], "type": "Interior - 100mm"}
+wall {"points": [[0,0],[0,3000]], "type": "Generic - 200mm"}
+wall {"points": [[6000,0],[6000,-3000]], "type": "Interior - 100mm"}"#;
+    // From the first's inner face to the second's outer one, and from its outer face to the inner one.
+    for (was, now, long) in [("5950", "6050", 6100.0), ("6050", "6250", 6200.0)] {
+        let mut h = app(script);
+        let wall = ids(&h, "wall")[0];
+        h.state_mut().selection = vec![wall];
+        h.run();
+        assert!(reads(&h, "5950") && reads(&h, "6050"));
+        retype_dimension(&mut h, was, now);
+        let (a, b) = walls(&h)[0];
+        assert_eq!(a.dist(b), long, "{was}");
+    }
+}
+
+#[test]
+fn a_pinned_wall_stays_and_a_joined_one_moves_with_its_openings_and_the_walls_that_meet_it() {
+    // A T: the wall from the south one to the north, with a door in it, and a stub that ends on it.
+    let script = format!(
+        "{THREE}\nwall {{\"points\": [[3000,2200],[5000,2200]], \"type\": \"Interior - 100mm\"}}\ndoor {{\"at\": [3000, 1200]}}\nwindow {{\"at\": [3000, 3800]}}"
+    );
+    let mut h = app(&script);
+    let (mid, stub, door) = (ids(&h, "wall")[3], ids(&h, "wall")[5], ids(&h, "door")[0]);
+    h.state_mut().selection = vec![mid];
+    h.run();
+    retype_dimension(&mut h, "2900", "2400");
+    assert_eq!(field(&h, mid, "start"), json!([2500.0, 0.0]));
+    assert_eq!(field(&h, stub, "start"), json!([2500.0, 2200.0]), "the wall that ends on it follows");
+    assert_eq!(field(&h, door, "at"), json!([2500.0, 1200.0]), "and so does its door");
+    let window = ids(&h, "window")[0];
+    assert_eq!(field(&h, window, "at"), json!([2500.0, 3800.0]), "and its window");
+    h.state_mut().run("pin", json!({"ids": [mid]}));
+    h.run();
+    retype_dimension(&mut h, "2400", "2900");
+    assert_eq!(field(&h, mid, "start"), json!([2500.0, 0.0]));
+    assert!(h.state().status.error, "and it says why");
 }
 
 #[test]
@@ -10127,4 +10630,206 @@ fn a_door_taken_down_with_demolish_is_replaced_by_one_placed_where_it_was() {
     assert_eq!(ids(&h, "door").len(), 2);
     let status = h.state().status.clone();
     assert!(status.error && status.text.contains("overlap"), "{status:?}");
+}
+
+#[test]
+fn tab_on_a_witness_grip_shows_the_next_line_and_a_click_takes_it() {
+    let (mut h, _) = three();
+    let at = witness(&h, 2, "Wall Face");
+    h.hover_at(at);
+    h.run();
+    h.key_press(Key::Tab);
+    h.run();
+    assert!(reads(&h, "2900"), "shown, not taken");
+    for pressed in [true, false] {
+        h.event(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+    }
+    h.run();
+    assert!(reads(&h, "2950"), "taken");
+    // Left alone, what Tab showed is forgotten.
+    let at = witness(&h, 2, "Wall Centreline");
+    h.hover_at(at);
+    h.run();
+    h.key_press(Key::Tab);
+    h.run();
+    h.hover_at(pos2(5.0, 5.0));
+    h.run();
+    assert!(!h.state().canvas.witness_stepped() && reads(&h, "2950"));
+}
+
+#[test]
+fn a_witness_grip_clicked_is_the_pointers_till_it_moves_though_the_grip_goes_on_to_its_line() {
+    let mut h = rooms(4);
+    let wall = h.state().selection.clone();
+    let grip = |h: &Harness<BimApp>, at: &str| h.query_by_label(&format!("Length witness line 1: {at}")).is_some();
+    let pos = h.get_by_label("Length witness line 1: Wall Face").rect().center();
+    let press = |h: &mut Harness<BimApp>| {
+        for pressed in [true, false] {
+            h.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        }
+        h.run();
+    };
+    h.hover_at(pos);
+    h.run();
+    press(&mut h);
+    assert!(grip(&h, "Wall Centreline"));
+    h.key_press(Key::Tab);
+    h.run();
+    assert!(h.state().canvas.witness_stepped(), "Tab is still its own");
+    press(&mut h);
+    assert!(reads(&h, "4050") && h.state().selection == wall, "the far face, and nothing else was clicked");
+    press(&mut h);
+    assert!(!reads(&h, "4050") && grip(&h, "Wall Face") && h.state().selection == wall, "and round to the near one");
+    // Once the pointer goes, only a grip under it is.
+    press(&mut h);
+    h.hover_at(pos + vec2(40.0, -40.0));
+    h.run();
+    h.key_press(Key::Tab);
+    h.run();
+    assert!(!h.state().canvas.witness_stepped());
+}
+
+#[test]
+fn a_wall_between_has_one_grip_by_the_pointer_for_its_two_faces() {
+    let mut h = rooms(4);
+    let near = h.state().screen(P2(5800.0, 4000.0));
+    assert!(h.query_by_label("Length witness line 2: Wall Face").is_none(), "not till the pointer is by it");
+    h.hover_at(near);
+    h.run();
+    let thick = |h: &Harness<BimApp>| h.query_all_by_label("Temporary dimension 100").count();
+    assert_eq!(thick(&h), 2, "its own, and that of the wall on the other side");
+    h.get_by_label("Length witness line 2: Wall Face").click();
+    h.run();
+    assert!(reads(&h, "3900") && reads(&h, "2900") && thick(&h) == 1, "both faces went to its centre line");
+}
+
+#[test]
+fn a_broken_lengths_whole_shows_its_buttons_with_the_pointer_on_it_and_doesnt_move() {
+    let mut h = rooms(4);
+    let whole = |h: &Harness<BimApp>| -> Vec<egui::Rect> { h.query_all_by_label("Temporary dimension 6800").map(|x| x.rect()).collect() };
+    let was = whole(&h);
+    assert_eq!(was.len(), 2, "one on each side, the pointer nowhere near");
+    for r in &was {
+        h.hover_at(r.center());
+        h.run();
+        assert_eq!(whole(&h), was);
+        let all: Vec<Pos2> = h.query_all_by_label("Make All Its Dimensions Permanent").map(|x| x.rect().center()).collect();
+        let pos = all.into_iter().min_by(|a, b| a.distance(r.center()).total_cmp(&b.distance(r.center()))).unwrap();
+        h.hover_at(pos);
+        h.run();
+        assert_eq!(whole(&h), was, "nor as the pointer goes on to the button");
+    }
+}
+
+#[test]
+fn nothing_under_the_pointer_lights_while_a_witness_grip_is_dragged() {
+    let (mut h, _) = three();
+    // The south wall as it looks away from the pointer, which rests on its other end.
+    let look = |h: &mut Harness<BimApp>| -> Vec<[u8; 4]> {
+        let at = h.state().screen(P2(6500.0, 0.0)) * h.ctx.pixels_per_point();
+        let shot = h.render().unwrap();
+        let spots = (-6..=6).flat_map(|x| (-6..=6).map(move |y| (x, y)));
+        spots.map(|(x, y)| shot.get_pixel((at.x as i32 + x) as u32, (at.y as i32 + y) as u32).0).collect()
+    };
+    let level = P2(1500.0, 0.0);
+    h.hover_at(pos2(5.0, 5.0));
+    h.run();
+    let plain = look(&mut h);
+    hover(&mut h, level);
+    assert_ne!(look(&mut h), plain, "it lights otherwise");
+    take_witness(&mut h, 2, "Wall Face", level);
+    assert_eq!(look(&mut h), plain);
+    let_go(&mut h, level);
+}
+
+#[test]
+fn a_walls_temporary_dimensions_keep_their_place_on_the_plan_and_all_stay_as_it_is_zoomed() {
+    let mut h = rooms(4);
+    // Every number, and how far up the plan it is, in mm; those across the wall are said a few pixels off their line.
+    let places = |h: &Harness<BimApp>| -> Vec<(String, f64)> {
+        let (low, high) = (h.state().screen(P2(0.0, 0.0)).y, h.state().screen(P2(0.0, 1000.0)).y);
+        let px = f64::from(low - high) / 1000.0;
+        let found = h.query_all(egui_kittest::kittest::By::new().label_contains("Temporary dimension "));
+        found
+            .map(|x| {
+                let n = x.accesskit_node().label().or_else(|| x.accesskit_node().value()).unwrap();
+                let east = x.rect().center().x > h.state().screen(P2(6000.0, 0.0)).x;
+                let off = if n.ends_with("5850") || n.ends_with("3850") && east { 11.0 } else { 0.0 };
+                (n, (f64::from(low - x.rect().center().y) - off) / px)
+            })
+            .collect()
+    };
+    h.hover_at(pos2(5.0, 5.0));
+    h.run();
+    let was = places(&h);
+    assert!(was.len() >= 10, "{was:?}");
+    for zoom in ["Zoom In", "Zoom In", "Zoom In", "Zoom Out", "Zoom Out", "Zoom Out"] {
+        press(&mut h, zoom);
+        // Over the wall as well as off it: nothing comes or goes with the pointer.
+        for at in [P2(6300.0, 3500.0), P2(6500.0, 2000.0), P2(5700.0, 4000.0)] {
+            hover(&mut h, at);
+            let now = places(&h);
+            assert_eq!(now.len(), was.len(), "{zoom}: {now:?}");
+            for ((n, a), (m, b)) in was.iter().zip(&now) {
+                assert!(n == m && (a - b).abs() < 60.0, "{zoom}: {n} at {a}, then {m} at {b}");
+            }
+        }
+    }
+}
+
+#[test]
+fn tab_with_a_witness_grip_held_goes_through_all_the_walls_lines_in_the_order_they_stand() {
+    let mut h = app(r#"wall {"points": [[0,3000],[6000,3000]], "type": "Exterior - 300mm"}
+wall {"points": [[0,0],[6000,0]], "type": "Interior - 100mm"}
+wall {"points": [[0,-3000],[6000,-3000]], "type": "Interior - 100mm"}"#);
+    h.state_mut().selection = vec![ids(&h, "wall")[1]];
+    h.run();
+    let grip = h.query_all(egui_kittest::kittest::By::new().label_contains("Witness line 2: ")).next().unwrap().rect().center();
+    h.hover_at(grip);
+    h.run();
+    h.event(Event::PointerButton { pos: grip, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    h.run();
+    for k in [4.0, 7.0] {
+        h.hover_at(grip + vec2(k, 0.0));
+        h.run();
+    }
+    let under = h.state().canvas.cycled();
+    let name = |h: &Harness<BimApp>| {
+        h.query_all(egui_kittest::kittest::By::new().label_contains("Witness line 2: ")).next().unwrap().accesskit_node().label().unwrap()
+    };
+    let mut seen = vec![];
+    for _ in 0..6 {
+        seen.push((
+            h.query_all(egui_kittest::kittest::By::new().label_contains("Temporary dimension "))
+                .filter_map(|x| x.accesskit_node().label().or_else(|| x.accesskit_node().value()))
+                .filter(|l| l != "Temporary dimension 2900" && !l.ends_with(" 6000"))
+                .collect::<Vec<_>>(),
+            name(&h),
+        ));
+        h.key_press(Key::Tab);
+        h.run();
+    }
+    let at: Vec<&str> = seen.iter().map(|(_, n)| n.trim_start_matches("Witness line 2: ")).collect();
+    let out = ["Wall Face", "Core Face", "Wall Centreline", "Layer Face", "Wall Face", "Wall Face"];
+    let back = ["Wall Face", "Layer Face", "Wall Centreline", "Core Face", "Wall Face", "Wall Face"];
+    assert!(at == out || at == back, "{seen:?}");
+    assert_eq!(h.state().canvas.cycled(), under, "nothing under the pointer is stepped to");
+}
+
+#[test]
+fn two_temporary_dimensions_that_say_the_same_from_one_line_are_each_made_permanent() {
+    let mut h = app(r#"wall {"points": [[0,3000],[6000,3000]], "type": "Interior - 100mm"}
+wall {"points": [[0,0],[6000,0]], "type": "Interior - 100mm"}
+wall {"points": [[0,-3000],[6000,-3000]], "type": "Interior - 100mm"}"#);
+    h.state_mut().selection = vec![ids(&h, "wall")[1]];
+    h.run();
+    for n in [1, 3] {
+        h.get_by_label(&format!("Witness line {n}: Wall Face")).click();
+        h.run();
+    }
+    for _ in 0..2 {
+        assert_eq!(permanent(&mut h, "2950", "Make Dimension Permanent: 2950"), json!([2950.0]));
+    }
+    let to: Vec<_> = ids(&h, "dimension").into_iter().map(|d| field(&h, d, "refs")[1]["id"].clone()).collect();
+    assert_ne!(to[0], to[1]);
 }

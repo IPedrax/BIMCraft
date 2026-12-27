@@ -313,9 +313,41 @@ door or window lands on it (`Model::centred`): the click sends that `offset`, th
 A selected column or component, and the Column and Component tools' sketches, show up to four: how far it stands from the nearest wall centre
 line or grid east, north, west and south (`Model::clearances`, which finds them in the core; `standing_dimensions` draws them); a typed one runs
 `move` by the difference along that way.
-A selected straight wall shows, besides its length, how far its centre line stands from the nearest parallel wall centre line or grid on
-each side, square to it from its middle (`Model::wall_clearances`; `wall_dimensions` draws them a little along it): a typed one moves the
-wall by the difference, the walls joined to it stretching (`move`).
+A selected straight wall shows, besides its length, the clear distance to the nearest parallel wall on each side, square to it from
+its middle (`Model::wall_placings`; `canvas/witness.rs` draws them an eighth of its length along it): from its near face to the other's, or to the nearest
+grid's line where a side has no wall. A typed length moves the wall by the difference, the walls
+joined to it stretching (`move`); what it is measured to stays. While the wall is selected both go on measuring to what they opened on,
+though a grid or a wall comes nearer, as long as that is still on its side of the wall (`Model::on_its_side`); selected again, the wall's
+open to the nearest. They keep their place on the plan as it is zoomed, and go while the wall itself is dragged.
+
+Each end has a grip, a ring by the dimension on the line it measures to. A click takes it on through its wall's lines in the order they
+stand: the near face, the layers' boundaries, the core's faces, the centre line, the far face and round again, lines that lie together once
+(`Model::placing_references`); from anything but a wall it goes to the wall that side opens to. With a dimension on either side, the wall's
+own two stop at its centre line, so they never pass each other. Tab with the pointer on a grip marks and names the next line (Wall Face,
+Core Face, Layer Face, Wall Centreline) without changing the dimension, and a click takes it; the pointer gone, or Esc, forgets it
+(`witness_tab`). The grip a click sends on to its line stays the pointer's while that rests where it was, so clicks and Tabs go on.
+
+A drag takes the wall's own end to another of its lines, and the far end to a parallel line of anything on the plan that has one: a wall, a
+grid, a door, a window, a column, a detail line, a component by its family's references. The ring follows the pointer, the walls and grids
+it may go to are faintly marked (`Model::placing_marks`), and what is near the pointer catches it, marked and named (Grid A) before it is
+let go; let go in the open it stays where it was. A wall or a grid within reach is taken before what stands against it
+(`Model::placings_under`). Tab meanwhile goes on through the lines under the pointer in their order, and Esc drops the drag. Nothing else
+under the pointer lights. Two references picked so may lie on each other: that dimension reads 0, and a length typed there takes the wall
+off, away from the side the dimension is on.
+
+A pick is the window's (`Canvas::witnesses`), never the project's, and lasts while the wall is selected. What each kind of end was last put
+on (`placing::Habit`) is where the next wall's dimensions open, in any project, and the settings file keeps it (`witness_lines`): the wall's
+own end and the wall measured to, each side of the plan by itself (`Model::keep_placing`), the walls that close its length, each end on each
+side by itself (`Model::keep_closing`), and those that meet it between. A boundary of layers isn't kept, as the next wall may have none.
+
+The wall's length is shown as the rooms along it have it (`Model::wall_chains`): on each side, between the faces of the walls that close it
+there, broken at both faces of every wall that meets it on that side; one line where both sides say the same, the inside alone for an outer
+wall, the wall's own end where nothing closes it. Doors and windows don't break it. The walls that close it have grips as the others do. A
+wall that meets it between has one for both its references, no farther than its centre line, seen with the pointer by it. Past a broken
+length its whole is drawn. Every number is at the middle of what it says, a wall's thickness farther out, whatever else is drawn there: a
+temporary dimension keeps clear of nothing, so it neither moves nor goes as the plan is zoomed or the pointer moves, but for one too short
+on the screen to be read. Made permanent, it stands clear of the walls. A number's buttons show with the pointer on it.
+
 The Text tool's Leader (Options Bar) makes the first click the point the note's leader reaches and the next the note's top left corner,
 in a plan, a section or on a sheet (`write_note`); Esc between them forgets the first. Leader Type, beside it, is how that leader runs:
 Straight, Two Segment (a shoulder level with the note, its lettering's height long, then to the point) or Curved, an arc bowing from
@@ -1461,11 +1493,16 @@ its EQ control appears over the middle of the chain. Selected, an aligned or lin
 a padlock under each segment (open while the segment is free, shut while locked), which a click locks or unlocks, and the EQ over the chain, struck through until a click makes it
 equal or not — its ends staying, the inner references spreading evenly; a value typed into an equal chain makes every segment it. A
 placed dimension's references are changed from the right-click menu's Edit Dimension References or the Modify tab's button (`dimension
-{id, refs, at}`): a picked reference clicked is taken out, another face, axis or corner added, and Enter confirms. A selected wall's
-temporary length dimension (`temporary_dimension`) has a dimension-line button under its number that makes it a permanent dimension between
-the wall's ends or, where an end is joined to a perpendicular wall, between those walls' centre lines (`walls::joined_perpendicular`; a
-wall merely near it isn't a join), so changing it moves that whole wall; typing its number resizes the wall through `wall_length`: both free
-ends or both joined ends move evenly, one joined moves its free end alone. A dimension measured along one wall resizes it wherever its references stand — side
+{id, refs, at}`): a picked reference clicked is taken out, another face, axis or corner added, and Enter confirms. Each of a selected
+straight wall's temporary dimensions has a dimension-line button under its number, seen with the pointer by it, that makes it a permanent
+dimension on the references it shows, locking nothing; by the whole of a broken length, one makes the whole permanent and another the broken
+one, as one dimension. It stands where the temporary one is, or as far off as it takes for its line and its numbers, at the view's scale, to
+be clear of the wall and of those that meet it (`Model::dimension_room`, `Model::clear_along`). A temporary dimension the view has a
+permanent one of (`Model::dimension_between`) keeps its grips alone; a length to type goes to the wall's other side. A length ends on the
+faces of the walls that close it (a wall merely near it doesn't), so changing the permanent one moves that whole wall. Typing an unbroken
+length resizes the wall by the difference through `wall_length`: both free ends or both joined ends move evenly, one joined moves its free
+end alone. One that ends on the side of a wall that runs on, or a broken one, is shown and not typed. A dimension measured along one wall
+resizes it wherever its references stand — side
 faces, corner handles, end faces or a mix — the wall being nudged until the measured value is reached (`dimension_value`), so face
 corners at joined ends no longer leave it short. Tab over a dimension chain steps through its segments, a click picks one, and Delete takes only that segment out
 (`dimension_segment`): the chains either side stay on their own references, the left keeping the dimension and the right becoming a new one.

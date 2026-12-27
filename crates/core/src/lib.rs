@@ -400,6 +400,9 @@ pub mod pick_walls;
 #[cfg(test)]
 mod pick_walls_tests;
 pub mod places;
+pub mod placing;
+#[cfg(test)]
+mod placing_tests;
 #[cfg(test)]
 mod plan_index_tests;
 #[cfg(test)]

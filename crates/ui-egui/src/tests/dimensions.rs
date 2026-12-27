@@ -4,7 +4,7 @@
 
 use super::*;
 
-fn dimension(h: &Harness<BimApp>, id: Id) -> bimcraft_core::model::Dimension {
+pub(super) fn dimension(h: &Harness<BimApp>, id: Id) -> bimcraft_core::model::Dimension {
     match h.state().session.model.elements.get(id) {
         Some(Element::Dimension(d)) => d.clone(),
         e => panic!("{id} is {e:?}"),
@@ -544,10 +544,10 @@ wall {"points": [[4000, 0], [4000, 3000]]}"#;
     let mut h = app(script);
     let walls = ids(&h, "wall");
     click(&mut h, P2(2000.0, 0.0));
-    h.get_by_label("Temporary dimension 4000").click();
+    h.get_by_label("Temporary dimension 3800").click();
     h.run();
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
-    h.event(Event::Text("6000".into()));
+    h.event(Event::Text("5800".into()));
     h.run();
     key(&mut h, Key::Enter);
     assert_eq!(field(&h, walls[0], "start"), json!([-1000.0, 0.0]), "{}", h.state().status.text);
@@ -627,13 +627,14 @@ fn a_permanent_dimension_at_a_joined_end_measures_to_the_perpendicular_wall() {
     let mut sides = vec![walls[1], walls[3]];
     sides.sort();
     assert_eq!(refs, sides, "the dimension measures to the perpendicular walls");
+    assert_eq!(field(&h, d, "values"), json!([7800.0]), "between their faces, 200 thick");
     // Changing it moves the whole east wall, which stays square, and the west wall stays put.
-    h.state_mut().run("dimension_value", json!({"id": d, "value": 9000}));
+    h.state_mut().run("dimension_value", json!({"id": d, "value": 8800}));
     h.run();
     assert_eq!(field(&h, walls[1], "start"), json!([9000.0, 0.0]), "{}", h.state().status.text);
     assert_eq!(field(&h, walls[1], "end"), json!([9000.0, 6000.0]), "the whole wall moved and stays square");
     assert_eq!(field(&h, walls[3], "start"), json!([0.0, 6000.0]), "the west wall stayed");
-    assert_eq!(field(&h, d, "values"), json!([9000.0]));
+    assert_eq!(field(&h, d, "values"), json!([8800.0]));
 }
 
 #[test]

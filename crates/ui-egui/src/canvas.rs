@@ -187,6 +187,7 @@ struct Camera {
 }
 
 mod dimension_drag;
+mod witness;
 
 /// A drag of one selected camera's mark: a node grip or the line between eye and target. `base` is the snapped press
 /// point of a line drag; `to` is the last valid camera the drag would leave.
@@ -678,6 +679,8 @@ pub struct Canvas {
     grip: Option<(Id, bool)>,
     /// A dimension's number being dragged to a place of its own.
     pub(crate) dimension_text_drag: Option<DimensionTextDrag>,
+    /// The selected wall's temporary dimensions: the references picked for them, and the grip being dragged.
+    pub(crate) witnesses: witness::Witnesses,
     /// A part of the selected section or elevation being dragged in plan: the view, the part (its line, an end, its far
     /// clip) and the model point it was taken at.
     view_grip: Option<(Id, bimcraft_core::elevation::Part, P2)>,
@@ -776,6 +779,7 @@ impl Default for Canvas {
             callout_mark_drag: None,
             grip: None,
             dimension_text_drag: None,
+            witnesses: witness::Witnesses::default(),
             view_grip: None,
             stair_grip: None,
             stair_part: None,
@@ -2138,30 +2142,6 @@ pub(crate) fn opening_dimensions(p: &Painter, m: &Model, v: &View, o: &bimcraft_
         .into_iter()
         .filter(|(s, e)| screen(*s).distance(screen(*e)) >= 24.0)
         .map(|(s, e)| (dimension_line(p, screen(s), screen(e), n, off), m.length(s.dist(e)), s.dist(e)))
-        .collect()
-}
-
-/// A straight wall's temporary dimensions to the nearest parallel wall or grid on its left and its right
-/// (`Model::wall_clearances`), drawn on `p` square to it a little along it from its middle: which side, where its number
-/// goes, its text and the clearance. None for a curved wall, a side with no such line, or a span too short to draw.
-pub(crate) fn wall_dimensions(p: &Painter, m: &Model, v: &View, id: Id) -> Vec<(usize, Pos2, String, Clearance)> {
-    let Some(w) = m.wall(id) else { return Vec::new() };
-    let origin = p.clip_rect().min;
-    let screen = |q: P2| pos(origin, v.px(q));
-    let along = screen(w.end) - screen(w.start);
-    if along.length() < 24.0 {
-        return Vec::new();
-    }
-    let side = along / along.length();
-    m.wall_clearances(id)
-        .into_iter()
-        .enumerate()
-        .filter_map(|(n, c)| Some((n, c?)))
-        .filter(|(_, c)| screen(c.from).distance(screen(c.from + c.toward * c.distance)) >= 24.0)
-        .map(|(n, c)| {
-            let (a, b) = (screen(c.from), screen(c.from + c.toward * c.distance));
-            (n, dimension_line(p, a, b, side, 36.0), m.length(c.distance), c)
-        })
         .collect()
 }
 
@@ -3781,6 +3761,9 @@ impl BimApp {
         // Shift+Tab is the backwards step, whichever way the key reached the canvas.
         let shift_tab = face;
         let tabbed = std::mem::take(&mut self.tab_cycle) || tab || (face && !chain);
+        // On a temporary dimension's grip, Tab is the grip's.
+        let tabbed = !self.witness_tab(ui, tabbed) && tabbed;
+        let c = &mut self.canvas;
         // Drawing a stair outside the rules, Tab takes the nearest stair that fits: its riser, tread and width. That Tab is the
         // stair's, not a wall face's.
         let mut stair_tabbed = false;
@@ -4216,7 +4199,8 @@ impl BimApp {
             (_, Some(q)) => under_at(q),
             _ => None,
         }
-        .filter(|_| self.roof_edge_edit.is_none());
+        // A witness line's grip being dragged marks what it goes to itself.
+        .filter(|_| self.roof_edge_edit.is_none() && !c.witnesses.held());
         // A selected camera's grips and line are over the plan: hovered, they keep the camera under the pointer.
         let camera_hover = match (self.tool == Tool::Modify && !self.outline_pending, local) {
             (true, Some(q)) => camera_gripped_view(
@@ -4275,6 +4259,7 @@ impl BimApp {
         let dragged = self.shape_grip_drag(ui, &response, rect, &view, level) || dragged;
         let ceiling = matches!(self.sheet, Sheet::Ceiling(_));
         let dragged = self.dimension_text_drag(ui, &response, rect, &view, key, ceiling, &model) || dragged;
+        let dragged = self.witness_drag(ui, &response, rect, &view, &d) || dragged;
         // A drag from an element moves the selection; from empty floor, it draws a selection box. Walls' Outline's open
         // panel takes every drag as a box over the walls it picks.
         // Underlay Settings' Move or Rotate is picking here: the view's own clicks and drags wait.
@@ -4293,6 +4278,7 @@ impl BimApp {
             && self.canvas.callout_drag.is_none()
             && self.canvas.callout_mark_drag.is_none()
             && self.canvas.grip.is_none()
+            && !self.canvas.witnesses.held()
             && self.canvas.view_grip.is_none()
             && self.canvas.stair_grip.is_none()
             && self.drawing.grip.is_none()
@@ -9001,6 +8987,7 @@ impl BimApp {
     /// follow), an opening slides along its wall.
     fn temporary_dimension(&mut self, ui: &mut Ui, m: &Model, v: &View, rect: Rect) {
         self.over_dimension_control = false;
+        self.witnesses_track();
         let &[id] = self.selection.as_slice() else {
             // A sketched roof edge's numbers keep what is being typed, with no element selected.
             if self.sketch.is_none() {
@@ -9025,6 +9012,10 @@ impl BimApp {
             _ => {}
         }
         let Some(w) = m.wall(id) else { return };
+        if w.arc == 0.0 {
+            self.wall_witnesses(ui, m, v, rect, id);
+            return;
+        }
         let (a, b) = (pos(rect.min, v.px(w.start)), pos(rect.min, v.px(w.end)));
         let along = b - a;
         if along.length() < 24.0 {
@@ -9056,60 +9047,10 @@ impl BimApp {
         let text = m.length(length);
         let size = p.layout_no_wrap(text.clone(), FontId::proportional(12.0), pal().accent).size() + vec2(10.0, 4.0);
         let number = Rect::from_center_size(middle, size);
-        // Under the number, a small dimension-line button makes the temporary dimension a real one: a dimension between
-        // the wall's ends, where the temporary line is. A curved wall's length along its arc is no aligned dimension's.
-        if w.arc == 0.0 {
-            let icon = Rect::from_center_size(middle + vec2(0.0, size.y / 2.0 + 10.0), vec2(22.0, 16.0));
-            let r = ui.interact(icon, ui.scope_id().with(("permanent dimension", id)), Sense::click());
-            if r.hovered() {
-                self.over_dimension_control = true;
-            }
-            r.widget_info(|| WidgetInfo::labeled(Role::Button, true, t("Make Dimension Permanent")));
-            let ink = if r.hovered() { pal().hover } else { pal().accent_ink };
-            p.rect_filled(icon, 3.0, pal().surface);
-            p.rect_stroke(icon, 3.0, Stroke::new(1.0, ink), StrokeKind::Inside);
-            let y = icon.center().y;
-            let (left, right) = (icon.left() + 4.0, icon.right() - 4.0);
-            p.line_segment([pos2(left, y), pos2(right, y)], Stroke::new(1.0, ink));
-            for x in [left, right] {
-                p.line_segment([pos2(x, y - 3.0), pos2(x, y + 3.0)], Stroke::new(1.0, ink));
-            }
-            if r.clicked() {
-                let at = v.mm((icon.center().x - rect.min.x, icon.center().y - rect.min.y));
-                // A perpendicular wall joined at an end is what the dimension is measured to there: changing it moves
-                // that whole wall, not just its joined end (which would leave it out of square).
-                let start = walls::joined_perpendicular(m, id, false);
-                let end = walls::joined_perpendicular(m, id, true);
-                let refs = match (start, end) {
-                    (Some(a), Some(b)) if a != b => json!([{"id": a}, {"id": b}]),
-                    (Some(a), None) => json!([{"id": a}, {"id": id, "point": "end"}]),
-                    (None, Some(b)) => json!([{"id": id, "point": "start"}, {"id": b}]),
-                    _ => json!([{"id": id, "point": "start"}, {"id": id, "point": "end"}]),
-                };
-                self.run("dimension", json!({"refs": refs, "at": point(at)}));
-            }
-        }
         if let Some(typed) = self.dimension_number(ui, number, (id, 0), &text) {
             match typed.map(|t| (m.units.parse(&t), t)) {
                 Some((Some(len), _)) if len > 0.0 => {
                     self.run("wall_length", json!({"id": id, "value": len}));
-                }
-                Some((_, typed)) => {
-                    self.status = Status { text: tf("`{}` is not a length", &[typed.trim()]), error: true, folders: Vec::new() }
-                }
-                None => {}
-            }
-        }
-        // To the nearest parallel wall or grid either side: a length typed there moves the wall square to itself.
-        for (n, middle, text, c) in wall_dimensions(&p, m, v, id) {
-            let size = p.layout_no_wrap(text.clone(), FontId::proportional(12.0), pal().accent).size() + vec2(10.0, 4.0);
-            let Some(typed) = self.dimension_number(ui, Rect::from_center_size(middle, size), (id, n + 1), &text) else { continue };
-            match typed.map(|t| (m.units.parse(&t), t)) {
-                Some((Some(len), _)) if len > 0.0 => {
-                    let by = c.toward * (c.distance - len);
-                    if by.length() > 1e-6 {
-                        self.run("move", json!({"ids": [id], "by": point(by)}));
-                    }
                 }
                 Some((_, typed)) => {
                     self.status = Status { text: tf("`{}` is not a length", &[typed.trim()]), error: true, folders: Vec::new() }
