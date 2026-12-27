@@ -8527,14 +8527,16 @@ impl BimApp {
             for (icon, label, tip, tool) in tools {
                 self.model_tool(ui, *icon, label, tip, tool);
             }
-            let tip = msg!("Find/Replace: find words in the project's notes, dimensions, tables, rooms and sheets, and replace them");
-            if big_button(ui, Icon::Search, msg!("Find/Replace"), self.find_replace.is_some(), tip).clicked() {
-                self.open_find_replace();
-            }
-            let tip = msg!("Spelling: check the words typed in the project against the dictionary, and change them");
-            if big_button(ui, Icon::CheckTags, msg!("Spelling"), self.spelling.is_some(), tip).clicked() {
-                self.open_spelling();
-            }
+            stacked(ui, |ui| {
+                let tip = msg!("Find/Replace: find words in the project's notes, dimensions, tables, rooms and sheets, and replace them");
+                if stacked_button(ui, Icon::Search, msg!("Find/Replace"), self.find_replace.is_some(), tip).clicked() {
+                    self.open_find_replace();
+                }
+                let tip = msg!("Spelling: check the words typed in the project against the dictionary, and change them");
+                if stacked_button(ui, Icon::Spelling, msg!("Spelling"), self.spelling.is_some(), tip).clicked() {
+                    self.open_spelling();
+                }
+            });
         });
         self.tools(
             ui,
