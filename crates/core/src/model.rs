@@ -616,7 +616,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// top (`close_top`). An older build would draw each storey's up the whole stair. A file of before holds neither.
 /// 55: a railing's panel may be wires welded to a mesh (`PanelPart::mesh`), a solid sheet to an older build. A file of before
 /// holds none.
-pub const FORMAT: u32 = 55;
+/// 56: the building code has a `guards` section, and more rules in `handrails`, which an older build would refuse or leave out
+/// of a project's own rules. A file of before takes them from its code.
+pub const FORMAT: u32 = 56;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
