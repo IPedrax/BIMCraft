@@ -670,7 +670,7 @@ msgstr ""
 msgid "A filter is made in View > Filters"
 msgstr "Создайте фильтр в меню «Вид → Фильтры»"
 
-#: crates/ui-egui/src/stairtype.rs:457
+#: crates/ui-egui/src/stairtype.rs:473
 msgid "A finish laid over the treads and risers, such as stone or timber. Risers are measured from finish to finish."
 msgstr "Облицовка проступей и подступенков, например камнем или деревом. Высота ступени измеряется между чистовыми поверхностями."
 
@@ -1060,7 +1060,7 @@ msgstr ""
 msgid "A row needs a key."
 msgstr ""
 
-#: crates/ui-egui/src/stairtype.rs:691
+#: crates/ui-egui/src/stairtype.rs:707
 #: crates/ui-rune/src/discipline/stairtype.rs:412
 msgid "A rule ticked is this type's own. One not ticked is the building code's ({}), where it has one."
 msgstr "Отмеченные правила задаются для этого типа. Для остальных используются требования строительных норм ({}), если они предусмотрены."
@@ -4095,7 +4095,7 @@ msgstr ""
 msgid "Before the column above it here"
 msgstr ""
 
-#: crates/ui-egui/src/stairtype.rs:447
+#: crates/ui-egui/src/stairtype.rs:463
 #: crates/ui-rune/src/messages.rs:41
 msgid "Begin with Riser"
 msgstr "Начинать с подступенка"
@@ -4292,7 +4292,7 @@ msgstr ""
 msgid "Both sides"
 msgstr ""
 
-#: crates/ui-egui/src/stairtype.rs:397
+#: crates/ui-egui/src/stairtype.rs:406
 msgid "Both sides are closed stringers. A steel pan stair has no tread return, no cove under the nosing and no riser finish."
 msgstr ""
 
@@ -5390,8 +5390,8 @@ msgstr ""
 msgid "Carrier"
 msgstr ""
 
-#: crates/ui-egui/src/stairtype.rs:403
-#: crates/ui-egui/src/stairtype.rs:431
+#: crates/ui-egui/src/stairtype.rs:419
+#: crates/ui-egui/src/stairtype.rs:447
 msgid "Carry the stringers on round the free edges of each landing, so a landing is framed like its flights."
 msgstr "Продолжить косоуры вдоль свободных краёв каждой площадки, чтобы обрамить её так же, как марши."
 
@@ -5714,22 +5714,24 @@ msgstr ""
 msgid "Centre Lines"
 msgstr "Осевые линии"
 
-#: crates/ui-egui/src/stairtype.rs:444
+#: crates/ui-egui/src/stairtype.rs:460
 #: crates/ui-rune/src/messages.rs:62
 msgid "Centre Post Diameter"
 msgstr "Диаметр центральной стойки"
 
-#: crates/ui-egui/src/stairtype.rs:427
+#: crates/ui-egui/src/stairtype.rs:415
+#: crates/ui-egui/src/stairtype.rs:443
 #: crates/ui-rune/src/messages.rs:63
 msgid "Centre Stringer Depth"
 msgstr "Высота центрального косоура"
 
-#: crates/ui-egui/src/stairtype.rs:425
+#: crates/ui-egui/src/stairtype.rs:441
 #: crates/ui-rune/src/messages.rs:64
 msgid "Centre Stringer Width"
 msgstr "Ширина центрального косоура"
 
-#: crates/ui-egui/src/stairtype.rs:425
+#: crates/ui-egui/src/stairtype.rs:412
+#: crates/ui-egui/src/stairtype.rs:441
 #: crates/ui-rune/src/messages.rs:65
 msgid "Centre Stringer Width (Optional)"
 msgstr "Ширина центрального косоура (необязательно)"
@@ -5871,13 +5873,17 @@ msgid "Changes to groups are made in Edit Group. This change would make a group 
 msgstr "Группа станет отличаться от других экземпляров своего типа. Вносите изменения командой «Изменить группу»."
 
 #: crates/ui-egui/src/properties.rs:1115
-#: crates/ui-egui/src/stairtype.rs:522
+#: crates/ui-egui/src/stairtype.rs:538
 msgid "Channel Flange Thickness"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:1114
-#: crates/ui-egui/src/stairtype.rs:516
+#: crates/ui-egui/src/stairtype.rs:532
 msgid "Channel Web Thickness"
+msgstr ""
+
+#: crates/ui-egui/src/stairtype.rs:284
+msgid "Channel stringers need both a Channel Web Thickness and a Channel Flange Thickness. Give both, or leave both at 0 for solid stringers."
 msgstr ""
 
 #: crates/ui-egui/src/plugins.rs:979
@@ -8375,8 +8381,8 @@ msgstr "Нарушены зависимости. {} не позволяет пе
 
 #: crates/core/src/family.rs:612
 #: crates/ui-egui/src/properties.rs:1082
-#: crates/ui-egui/src/stairtype.rs:368
-#: crates/ui-egui/src/stairtype.rs:529
+#: crates/ui-egui/src/stairtype.rs:372
+#: crates/ui-egui/src/stairtype.rs:545
 msgid "Construction"
 msgstr "Конструкция"
 
@@ -8968,7 +8974,7 @@ msgid "Country"
 msgstr "Страна"
 
 #: crates/ui-egui/src/properties.rs:1118
-#: crates/ui-egui/src/stairtype.rs:413
+#: crates/ui-egui/src/stairtype.rs:429
 msgid "Cove Under Nosing"
 msgstr ""
 
@@ -9583,8 +9589,8 @@ msgstr "Линии сечения"
 msgid "Cut List"
 msgstr "Ведомость раскроя"
 
-#: crates/ui-egui/src/stairtype.rs:504
-#: crates/ui-egui/src/stairtype.rs:809
+#: crates/ui-egui/src/stairtype.rs:520
+#: crates/ui-egui/src/stairtype.rs:825
 #: crates/ui-rune/src/messages.rs:101
 msgid "Cut Mark"
 msgstr "Линия разрыва"
@@ -12604,7 +12610,7 @@ msgstr ""
 msgid "End the Co-Work session?"
 msgstr "Завершить сеанс Co-Work?"
 
-#: crates/ui-egui/src/stairtype.rs:452
+#: crates/ui-egui/src/stairtype.rs:468
 #: crates/ui-rune/src/messages.rs:134
 msgid "End with Riser"
 msgstr "Заканчивать подступенком"
@@ -13547,7 +13553,7 @@ msgstr "Заливка"
 msgid "Fill Down"
 msgstr ""
 
-#: crates/ui-egui/src/stairtype.rs:472
+#: crates/ui-egui/src/stairtype.rs:488
 msgid "Fill Material"
 msgstr ""
 
@@ -13582,8 +13588,8 @@ msgstr "Типы заливки"
 msgid "Fill color"
 msgstr "Цвет заливки"
 
-#: crates/ui-egui/src/stairtype.rs:495
-#: crates/ui-egui/src/stairtype.rs:800
+#: crates/ui-egui/src/stairtype.rs:511
+#: crates/ui-egui/src/stairtype.rs:816
 #: crates/ui-rune/src/messages.rs:144
 msgid "Fill of the Visible Part"
 msgstr "Заливка видимой части"
@@ -13843,7 +13849,7 @@ msgstr "Завершить"
 msgid "Finish Drawing"
 msgstr "Завершить построение"
 
-#: crates/ui-egui/src/stairtype.rs:466
+#: crates/ui-egui/src/stairtype.rs:482
 #: crates/ui-rune/src/messages.rs:146
 msgid "Finish Edge Profile"
 msgstr "Профиль кромки отделки"
@@ -13918,12 +13924,12 @@ msgstr "Завершить редактирование группы"
 msgid "Finish Hosts"
 msgstr ""
 
-#: crates/ui-egui/src/stairtype.rs:468
+#: crates/ui-egui/src/stairtype.rs:484
 #: crates/ui-rune/src/messages.rs:148
 msgid "Finish Material"
 msgstr "Материал отделки"
 
-#: crates/ui-egui/src/stairtype.rs:462
+#: crates/ui-egui/src/stairtype.rs:478
 #: crates/ui-rune/src/messages.rs:149
 msgid "Finish Nosing"
 msgstr "Выступ облицовки"
@@ -13932,7 +13938,7 @@ msgstr "Выступ облицовки"
 msgid "Finish Picking"
 msgstr ""
 
-#: crates/ui-egui/src/stairtype.rs:464
+#: crates/ui-egui/src/stairtype.rs:480
 #: crates/ui-rune/src/messages.rs:150
 msgid "Finish Side Overhang"
 msgstr "Боковой свес облицовки"
@@ -13970,7 +13976,7 @@ msgstr "Сначала завершите или отмените эскиз. Л
 msgid "Finish the current operation before opening a central model."
 msgstr ""
 
-#: crates/ui-egui/src/stairtype.rs:454
+#: crates/ui-egui/src/stairtype.rs:470
 msgid "Finish with a riser onto the floor above. Off, the last tread is level with that floor."
 msgstr "Завершить лестницу подступенком у верхнего этажа. Если отключить параметр, последняя проступь окажется вровень с полом этажа."
 
@@ -13993,7 +13999,7 @@ msgstr "Обновить тип группы по текущему состав�
 
 #: crates/core/src/graphics.rs:255
 #: crates/ui-egui/src/properties.rs:1084
-#: crates/ui-egui/src/stairtype.rs:456
+#: crates/ui-egui/src/stairtype.rs:472
 msgid "Finishes"
 msgstr "Отделка"
 
@@ -14348,8 +14354,8 @@ msgstr "Смещение перекрытия"
 msgid "Floor Plan"
 msgstr "План этажа"
 
-#: crates/ui-egui/src/stairtype.rs:480
-#: crates/ui-egui/src/stairtype.rs:785
+#: crates/ui-egui/src/stairtype.rs:496
+#: crates/ui-egui/src/stairtype.rs:801
 msgid "Floor Plan Display"
 msgstr "Отображение на плане этажа"
 
@@ -14619,15 +14625,15 @@ msgstr "Например: {}"
 msgid "For kinds with no default tag type of their own."
 msgstr ""
 
-#: crates/ui-egui/src/stairtype.rs:444
+#: crates/ui-egui/src/stairtype.rs:460
 msgid "For spiral stairs: the post at the centre. Leave it at 0 for none."
 msgstr "Диаметр стойки в центре винтовой лестницы. Укажите 0, чтобы убрать стойку."
 
-#: crates/ui-egui/src/stairtype.rs:523
+#: crates/ui-egui/src/stairtype.rs:539
 msgid "For steel channel stringers: how thick the top and bottom flanges are. Leave it and the web at 0 for a solid stringer."
 msgstr ""
 
-#: crates/ui-egui/src/stairtype.rs:517
+#: crates/ui-egui/src/stairtype.rs:533
 msgid "For steel channel stringers: how thick the web is, against the treads. Leave it and the flange at 0 for a solid stringer."
 msgstr ""
 
@@ -15448,8 +15454,8 @@ msgstr ""
 #: crates/ui-egui/src/graphics.rs:693
 #: crates/ui-egui/src/materials.rs:589
 #: crates/ui-egui/src/properties.rs:2817
-#: crates/ui-egui/src/stairtype.rs:479
-#: crates/ui-egui/src/stairtype.rs:784
+#: crates/ui-egui/src/stairtype.rs:495
+#: crates/ui-egui/src/stairtype.rs:800
 #: crates/ui-rune/src/discipline/ramptype.rs:159
 msgid "Graphics"
 msgstr "Графика"
@@ -16084,8 +16090,8 @@ msgstr ""
 msgid "Hidden Line"
 msgstr "Скрытые линии"
 
-#: crates/ui-egui/src/stairtype.rs:493
-#: crates/ui-egui/src/stairtype.rs:798
+#: crates/ui-egui/src/stairtype.rs:509
+#: crates/ui-egui/src/stairtype.rs:814
 #: crates/ui-rune/src/messages.rs:170
 msgid "Hidden Line Style"
 msgstr "Стиль невидимых линий"
@@ -16380,11 +16386,11 @@ msgstr "Методика энергоснабжающей организации
 msgid "How a utility works out one unit's demand, and the supply category it gives for the load or demand."
 msgstr "Методика расчёта нагрузки отдельного потребителя и определения категории подключения по установленной или расчётной мощности."
 
-#: crates/ui-egui/src/stairtype.rs:512
+#: crates/ui-egui/src/stairtype.rs:528
 msgid "How deep each side stringer is, measured square to the slope."
 msgstr "Высота каждого бокового косоура по нормали к наклону марша."
 
-#: crates/ui-egui/src/stairtype.rs:392
+#: crates/ui-egui/src/stairtype.rs:396
 msgid "How deep each tread is in all: the pan and the fill in it together."
 msgstr ""
 
@@ -16400,7 +16406,8 @@ msgstr ""
 msgid "How deep the box is, from its lid to its foot. Blank, 150 mm under its pipes"
 msgstr ""
 
-#: crates/ui-egui/src/stairtype.rs:427
+#: crates/ui-egui/src/stairtype.rs:415
+#: crates/ui-egui/src/stairtype.rs:443
 msgid "How deep the stringer down the middle is."
 msgstr "Высота центрального косоура."
 
@@ -16416,19 +16423,19 @@ msgstr ""
 msgid "How far apart the plants stand along the line, and the rows from each other"
 msgstr ""
 
-#: crates/ui-egui/src/stairtype.rs:382
+#: crates/ui-egui/src/stairtype.rs:386
 msgid "How far each riser leans back from the front edge of the tread above it."
 msgstr "Отступ подступенка назад от передней кромки вышележащей проступи."
 
-#: crates/ui-egui/src/stairtype.rs:395
+#: crates/ui-egui/src/stairtype.rs:404
 msgid "How far each riser plate leans out, to the front edge of the tread above it."
 msgstr ""
 
-#: crates/ui-egui/src/stairtype.rs:409
+#: crates/ui-egui/src/stairtype.rs:425
 msgid "How far each tread reaches out over the riser below it."
 msgstr "Выступ каждой проступи за подступенок под ней."
 
-#: crates/ui-egui/src/stairtype.rs:441
+#: crates/ui-egui/src/stairtype.rs:457
 msgid "How far each tread stands out past an open side, its nosing carried round that end. 0 for flush."
 msgstr ""
 
@@ -16452,11 +16459,11 @@ msgstr "Смещение столбцов вдоль ряда"
 msgid "How far the rows in this column are shifted up"
 msgstr "Смещение рядов вверх в этом столбце"
 
-#: crates/ui-egui/src/stairtype.rs:464
+#: crates/ui-egui/src/stairtype.rs:480
 msgid "How far the tread finish stands out past an open side."
 msgstr "Выступ облицовки проступи за открытый боковой край."
 
-#: crates/ui-egui/src/stairtype.rs:462
+#: crates/ui-egui/src/stairtype.rs:478
 msgid "How far the tread finish stands out past the riser finish below it."
 msgstr "Выступ облицовки проступи за облицовку подступенка под ней."
 
@@ -16468,7 +16475,7 @@ msgstr ""
 msgid "How full a conduit may be, the conduits makers sell, and the outside size of each cable."
 msgstr "Допустимое заполнение труб, доступные типоразмеры труб и наружные размеры кабелей."
 
-#: crates/ui-egui/src/stairtype.rs:414
+#: crates/ui-egui/src/stairtype.rs:430
 msgid "How high and deep the cove under the nosing is, against the riser. It is returned with the nosing. 0 for none."
 msgstr ""
 
@@ -16543,11 +16550,11 @@ msgstr ""
 msgid "How old the plant is drawn: it grows to its full size over its years to maturity. Blank or 0 draws it full grown"
 msgstr ""
 
-#: crates/ui-egui/src/stairtype.rs:784
+#: crates/ui-egui/src/stairtype.rs:800
 msgid "How plans draw ramps of this type."
 msgstr "Отображение пандусов этого типа на планах."
 
-#: crates/ui-egui/src/stairtype.rs:479
+#: crates/ui-egui/src/stairtype.rs:495
 msgid "How plans draw stairs of this type. A view can override this in Visibility/Graphics."
 msgstr "Отображение лестниц этого типа на планах. Для отдельного вида настройку можно изменить в разделе «Видимость/Графика»."
 
@@ -16575,35 +16582,35 @@ msgstr "Настройка группировки видов, листов и с
 msgid "How the rails connect at a landing, and how the railing shows on plans, are in Type Properties."
 msgstr "Соединение ригелей на площадке и отображение ограждения на планах задаются в свойствах типа."
 
-#: crates/ui-egui/src/stairtype.rs:408
+#: crates/ui-egui/src/stairtype.rs:424
 msgid "How thick each riser board is. Leave it at 0 for open risers."
 msgstr "Толщина доски подступенка. Для открытых ступеней укажите 0."
 
-#: crates/ui-egui/src/stairtype.rs:511
+#: crates/ui-egui/src/stairtype.rs:527
 msgid "How thick each side stringer is. A channel's: how far its flanges reach."
 msgstr ""
 
-#: crates/ui-egui/src/stairtype.rs:407
+#: crates/ui-egui/src/stairtype.rs:423
 msgid "How thick each tread is."
 msgstr "Толщина каждой проступи."
 
-#: crates/ui-egui/src/stairtype.rs:458
+#: crates/ui-egui/src/stairtype.rs:474
 msgid "How thick the finish on each tread and landing is. 0 for none."
 msgstr "Толщина облицовки проступей и площадок. Без облицовки — 0."
 
-#: crates/ui-egui/src/stairtype.rs:460
+#: crates/ui-egui/src/stairtype.rs:476
 msgid "How thick the finish on the face of each riser is. 0 for none."
 msgstr "Толщина облицовки лицевой стороны подступенка. Без облицовки — 0."
 
-#: crates/ui-egui/src/stairtype.rs:374
+#: crates/ui-egui/src/stairtype.rs:378
 msgid "How thick the slab under the steps is, measured square to its slope."
 msgstr "Толщина плиты под ступенями по нормали к её поверхности."
 
-#: crates/ui-egui/src/stairtype.rs:394
-msgid "How thick the steel plate of each riser is."
+#: crates/ui-egui/src/stairtype.rs:402
+msgid "How thick the steel plate of each riser is. Leave it at 0 for open risers."
 msgstr ""
 
-#: crates/ui-egui/src/stairtype.rs:387
+#: crates/ui-egui/src/stairtype.rs:391
 msgid "How thick the steel sheet of each tread's and landing's pan is."
 msgstr ""
 
@@ -16619,7 +16626,8 @@ msgstr "Ширина марша после площадки. Оставьте п
 msgid "How wide the stair is. Change it between clicks to give the next flight or landing its own width."
 msgstr "Ширина лестницы. Измените её между щелчками для следующего марша или площадки."
 
-#: crates/ui-egui/src/stairtype.rs:426
+#: crates/ui-egui/src/stairtype.rs:413
+#: crates/ui-egui/src/stairtype.rs:442
 msgid "How wide the stringer down the middle is. Leave it at 0 for none."
 msgstr "Ширина центрального косоура. Укажите 0, чтобы убрать косоур."
 
@@ -18728,11 +18736,11 @@ msgstr ""
 msgid "Left Margin"
 msgstr ""
 
-#: crates/ui-egui/src/stairtype.rs:417
+#: crates/ui-egui/src/stairtype.rs:433
 msgid "Left Side"
 msgstr ""
 
-#: crates/ui-egui/src/stairtype.rs:420
+#: crates/ui-egui/src/stairtype.rs:436
 msgid "Left and right are as you walk up. An open side's stringer is cut under the treads, which run out over it. A stair can have the two the other way round: Swap Stringer Sides in its properties."
 msgstr ""
 
@@ -19259,8 +19267,8 @@ msgstr ""
 msgid "Lines after it run on the opened project and are not tried here."
 msgstr "Следующие строки будут выполнены в открытом проекте. Здесь они не проверяются."
 
-#: crates/ui-egui/src/stairtype.rs:490
-#: crates/ui-egui/src/stairtype.rs:795
+#: crates/ui-egui/src/stairtype.rs:506
+#: crates/ui-egui/src/stairtype.rs:811
 msgid "Lines and Fill"
 msgstr "Линии и заливка"
 
@@ -20362,7 +20370,7 @@ msgstr "Материал:"
 #: crates/ui-egui/src/editor/document.rs:1135
 #: crates/ui-egui/src/lib.rs:9071
 #: crates/ui-egui/src/materials.rs:1326
-#: crates/ui-egui/src/stairtype.rs:469
+#: crates/ui-egui/src/stairtype.rs:485
 #: crates/ui-egui/src/steel.rs:397
 #: crates/ui-egui/src/structure.rs:126
 msgid "Materials"
@@ -20872,7 +20880,7 @@ msgstr "Режим"
 #: crates/ui-egui/src/export/mod.rs:163
 #: crates/ui-egui/src/fillpatterns.rs:595
 #: crates/ui-egui/src/lib.rs:10414
-#: crates/ui-egui/src/stairtype.rs:367
+#: crates/ui-egui/src/stairtype.rs:371
 #: crates/ui-egui/src/tagtypes.rs:596
 #: crates/ui-rune/src/discipline/framing_system.rs:272
 #: crates/ui-rune/src/discipline/stairtype.rs:456
@@ -22775,8 +22783,8 @@ msgstr "Стрелка севера"
 msgid "North Arrow: click in a plan to place an arrow pointing to true north"
 msgstr "Щёлкните на плане для размещения стрелки истинного севера"
 
-#: crates/ui-egui/src/stairtype.rs:395
-#: crates/ui-egui/src/stairtype.rs:409
+#: crates/ui-egui/src/stairtype.rs:404
+#: crates/ui-egui/src/stairtype.rs:425
 #: crates/ui-rune/src/messages.rs:261
 msgid "Nosing"
 msgstr "Выступ проступи"
@@ -23143,7 +23151,7 @@ msgstr "Номер"
 msgid "Number Elements"
 msgstr ""
 
-#: crates/ui-egui/src/stairtype.rs:505
+#: crates/ui-egui/src/stairtype.rs:521
 msgid "Number each tread in plan, from the bottom up."
 msgstr "Нумеровать ступени на плане снизу вверх."
 
@@ -24425,11 +24433,11 @@ msgid "Palettes"
 msgstr "Палитры"
 
 #: crates/ui-egui/src/properties.rs:1116
-#: crates/ui-egui/src/stairtype.rs:387
+#: crates/ui-egui/src/stairtype.rs:391
 msgid "Pan Thickness"
 msgstr ""
 
-#: crates/ui-egui/src/stairtype.rs:291
+#: crates/ui-egui/src/stairtype.rs:295
 msgid "Pan Thickness: give the sheet of the pans a thickness, more than 0"
 msgstr ""
 
@@ -29226,7 +29234,7 @@ msgstr ""
 msgid "Right Margin"
 msgstr ""
 
-#: crates/ui-egui/src/stairtype.rs:418
+#: crates/ui-egui/src/stairtype.rs:434
 msgid "Right Side"
 msgstr ""
 
@@ -29267,7 +29275,7 @@ msgstr ""
 msgid "Riser Cover Thickness"
 msgstr "Толщина облицовки подступенка"
 
-#: crates/ui-egui/src/stairtype.rs:460
+#: crates/ui-egui/src/stairtype.rs:476
 #: crates/ui-rune/src/messages.rs:308
 msgid "Riser Finish Thickness"
 msgstr "Толщина отделки подступенка"
@@ -29276,17 +29284,17 @@ msgstr "Толщина отделки подступенка"
 msgid "Riser Height"
 msgstr "Высота подступенка"
 
-#: crates/ui-egui/src/stairtype.rs:394
+#: crates/ui-egui/src/stairtype.rs:401
 msgid "Riser Plate Thickness"
 msgstr ""
 
-#: crates/ui-egui/src/stairtype.rs:381
+#: crates/ui-egui/src/stairtype.rs:385
 #: crates/ui-rune/src/messages.rs:309
 msgid "Riser Slant"
 msgstr "Наклон подступенка"
 
 #: crates/ui-egui/src/properties.rs:1110
-#: crates/ui-egui/src/stairtype.rs:408
+#: crates/ui-egui/src/stairtype.rs:424
 #: crates/ui-rune/src/messages.rs:310
 msgid "Riser Thickness"
 msgstr "Толщина подступенка"
@@ -29801,11 +29809,11 @@ msgstr ""
 msgid "Round at corners"
 msgstr "Скруглять углы"
 
-#: crates/ui-egui/src/stairtype.rs:502
+#: crates/ui-egui/src/stairtype.rs:518
 msgid "Round the walk line's corners where it turns on a landing, instead of turning them square."
 msgstr "Скруглять углы линии хода на поворотах площадки."
 
-#: crates/ui-egui/src/stairtype.rs:807
+#: crates/ui-egui/src/stairtype.rs:823
 msgid "Round the walk line's corners where it turns, instead of turning them square."
 msgstr "Скруглять углы линии хода на поворотах."
 
@@ -29818,8 +29826,8 @@ msgstr ""
 msgid "Round where the slope changes"
 msgstr "Скруглять в местах изменения уклона"
 
-#: crates/ui-egui/src/stairtype.rs:500
-#: crates/ui-egui/src/stairtype.rs:805
+#: crates/ui-egui/src/stairtype.rs:516
+#: crates/ui-egui/src/stairtype.rs:821
 #: crates/ui-rune/src/messages.rs:319
 msgid "Rounded Walk Line"
 msgstr "Скруглённая линия хода"
@@ -29975,7 +29983,7 @@ msgstr ""
 msgid "Rule"
 msgstr "Правило"
 
-#: crates/ui-egui/src/stairtype.rs:474
+#: crates/ui-egui/src/stairtype.rs:490
 #: crates/ui-rune/src/discipline/stairtype.rs:457
 msgid "Rules and Standards"
 msgstr "Правила и нормы"
@@ -32283,7 +32291,7 @@ msgstr "Версия {} пропущена. Будут предлагаться 
 msgid "Sky"
 msgstr "Небо"
 
-#: crates/ui-egui/src/stairtype.rs:374
+#: crates/ui-egui/src/stairtype.rs:378
 #: crates/ui-rune/src/messages.rs:339
 msgid "Slab Thickness"
 msgstr "Толщина плиты"
@@ -32588,12 +32596,12 @@ msgstr "Сплошная заливка"
 msgid "Solid Form"
 msgstr "Твердотельная форма"
 
-#: crates/ui-egui/src/stairtype.rs:783
+#: crates/ui-egui/src/stairtype.rs:799
 #: crates/ui-rune/src/messages.rs:341
 msgid "Solid Material"
 msgstr "Материал сплошной части"
 
-#: crates/ui-egui/src/stairtype.rs:780
+#: crates/ui-egui/src/stairtype.rs:796
 msgid "Solid all the way down to its level, as Revit's Shape: Solid. Off, it is a slab of the layers above under its slope."
 msgstr "Сплошное тело до уровня основания, как в режиме Revit «Сплошное тело». При отключении создаётся плита из указанных слоёв с заданным уклоном."
 
@@ -32601,7 +32609,7 @@ msgstr "Сплошное тело до уровня основания, как �
 msgid "Solid fill"
 msgstr "Сплошная заливка"
 
-#: crates/ui-egui/src/stairtype.rs:778
+#: crates/ui-egui/src/stairtype.rs:794
 #: crates/ui-rune/src/messages.rs:342
 msgid "Solid to Level"
 msgstr "Сплошное заполнение до уровня"
@@ -33245,7 +33253,7 @@ msgstr ""
 msgid "Start the project's coordinates over: they become the model's own again, with no offset and no turn. Nothing in the model moves, and linked models stay exactly where they are, even when their file isn't loaded. You are asked to confirm first."
 msgstr "Вернуть координаты проекта к внутренним координатам модели без сдвига и поворота. Геометрия и связанные модели останутся на месте, даже если файлы связей не загружены. Потребуется подтверждение."
 
-#: crates/ui-egui/src/stairtype.rs:449
+#: crates/ui-egui/src/stairtype.rs:465
 msgid "Start with a riser at the bottom. Off, the stair starts with a tread level with the floor."
 msgstr "Начинать лестницу с подступенка. Если отключить параметр, первая проступь окажется вровень с полом."
 
@@ -33372,7 +33380,7 @@ msgstr ""
 msgid "Step 3 of 3: click where the new point goes. It gets the height of the straight line between your two points at that place. Click again for more points; Esc picks two new points."
 msgstr ""
 
-#: crates/ui-egui/src/stairtype.rs:376
+#: crates/ui-egui/src/stairtype.rs:380
 #: crates/ui-rune/src/messages.rs:348
 msgid "Step Profile"
 msgstr "Профиль ступени"
@@ -33409,7 +33417,7 @@ msgid "Stepped with the top"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:9580
-#: crates/ui-egui/src/stairtype.rs:445
+#: crates/ui-egui/src/stairtype.rs:461
 msgid "Steps"
 msgstr "Ступени"
 
@@ -33534,19 +33542,19 @@ msgid "Stretch over the view"
 msgstr "Растянуть на весь вид"
 
 #: crates/ui-egui/src/properties.rs:1113
-#: crates/ui-egui/src/stairtype.rs:512
+#: crates/ui-egui/src/stairtype.rs:528
 #: crates/ui-rune/src/messages.rs:353
 msgid "Stringer Depth"
 msgstr "Высота косоура"
 
 #: crates/ui-egui/src/properties.rs:1112
-#: crates/ui-egui/src/stairtype.rs:511
+#: crates/ui-egui/src/stairtype.rs:527
 #: crates/ui-rune/src/messages.rs:354
 msgid "Stringer Width"
 msgstr "Ширина косоура"
 
-#: crates/ui-egui/src/stairtype.rs:401
-#: crates/ui-egui/src/stairtype.rs:429
+#: crates/ui-egui/src/stairtype.rs:417
+#: crates/ui-egui/src/stairtype.rs:445
 #: crates/ui-rune/src/messages.rs:355
 msgid "Stringers Round Landings"
 msgstr "Косоуры по периметру площадок"
@@ -33592,12 +33600,12 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:4075
 #: crates/ui-egui/src/properties.rs:4085
 #: crates/ui-egui/src/properties.rs:6936
-#: crates/ui-egui/src/stairtype.rs:776
+#: crates/ui-egui/src/stairtype.rs:792
 #: crates/ui-rune/src/discipline/ramptype.rs:158
 msgid "Structure"
 msgstr "Конструкции"
 
-#: crates/ui-egui/src/stairtype.rs:470
+#: crates/ui-egui/src/stairtype.rs:486
 #: crates/ui-rune/src/messages.rs:356
 msgid "Structure Material"
 msgstr "Материал конструкции"
@@ -34051,8 +34059,8 @@ msgstr ""
 #: crates/core/src/family/select.rs:101
 #: crates/ui-egui/src/editor/document.rs:2060
 #: crates/ui-egui/src/mep.rs:211
-#: crates/ui-egui/src/stairtype.rs:496
-#: crates/ui-egui/src/stairtype.rs:801
+#: crates/ui-egui/src/stairtype.rs:512
+#: crates/ui-egui/src/stairtype.rs:817
 msgid "Symbols"
 msgstr "Условные обозначения"
 
@@ -37907,28 +37915,28 @@ msgstr "Проступь"
 msgid "Tread Cover Thickness"
 msgstr "Толщина облицовки проступи"
 
-#: crates/ui-egui/src/stairtype.rs:458
+#: crates/ui-egui/src/stairtype.rs:474
 #: crates/ui-rune/src/messages.rs:377
 msgid "Tread Finish Thickness"
 msgstr "Толщина отделки проступи"
 
 #: crates/core/src/graphics.rs:258
-#: crates/ui-egui/src/stairtype.rs:505
+#: crates/ui-egui/src/stairtype.rs:521
 msgid "Tread Numbers"
 msgstr "Номера ступеней"
 
 #: crates/ui-egui/src/properties.rs:1117
-#: crates/ui-egui/src/stairtype.rs:440
+#: crates/ui-egui/src/stairtype.rs:456
 msgid "Tread Return"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:1109
-#: crates/ui-egui/src/stairtype.rs:407
+#: crates/ui-egui/src/stairtype.rs:423
 #: crates/ui-rune/src/messages.rs:378
 msgid "Tread Thickness"
 msgstr "Толщина проступи"
 
-#: crates/ui-egui/src/stairtype.rs:391
+#: crates/ui-egui/src/stairtype.rs:395
 msgid "Tread Thickness (Pan and Fill)"
 msgstr ""
 
@@ -39551,8 +39559,8 @@ msgstr "Настроить отображение категорий на тек
 msgid "Visible"
 msgstr "Видимость"
 
-#: crates/ui-egui/src/stairtype.rs:492
-#: crates/ui-egui/src/stairtype.rs:797
+#: crates/ui-egui/src/stairtype.rs:508
+#: crates/ui-egui/src/stairtype.rs:813
 #: crates/ui-rune/src/messages.rs:388
 msgid "Visible Line Style"
 msgstr "Стиль видимых линий"
@@ -39746,14 +39754,14 @@ msgstr "W A S D — движение, Q — вверх, E — вниз, мышь
 msgid "WC"
 msgstr "Унитаз"
 
-#: crates/ui-egui/src/stairtype.rs:497
-#: crates/ui-egui/src/stairtype.rs:802
+#: crates/ui-egui/src/stairtype.rs:513
+#: crates/ui-egui/src/stairtype.rs:818
 #: crates/ui-rune/src/messages.rs:397
 msgid "Walk Line Arrow"
 msgstr "Стрелка линии хода"
 
-#: crates/ui-egui/src/stairtype.rs:498
-#: crates/ui-egui/src/stairtype.rs:803
+#: crates/ui-egui/src/stairtype.rs:514
+#: crates/ui-egui/src/stairtype.rs:819
 #: crates/ui-rune/src/messages.rs:398
 msgid "Walk Line Start"
 msgstr "Начало линии хода"
@@ -40195,7 +40203,7 @@ msgstr ""
 msgid "What the points read of scans' indexes may take while views draw them. Auto takes a share of the memory that's free"
 msgstr "Объём памяти для точек, считанных из индексов сканов при отрисовке видов. Автоматический режим использует часть свободной памяти"
 
-#: crates/ui-egui/src/stairtype.rs:367
+#: crates/ui-egui/src/stairtype.rs:371
 msgid "What the stair is built of, its sizes and the rules it is checked against."
 msgstr "Конструкция лестницы, её размеры и правила проверки."
 
@@ -42009,13 +42017,13 @@ msgid "material {}"
 msgstr "материал «{}»"
 
 #: crates/ui-egui/src/codes.rs:1316
-#: crates/ui-egui/src/stairtype.rs:704
+#: crates/ui-egui/src/stairtype.rs:720
 #: crates/ui-rune/src/discipline/stairtype.rs:422
 msgid "max."
 msgstr "макс."
 
 #: crates/ui-egui/src/codes.rs:1316
-#: crates/ui-egui/src/stairtype.rs:704
+#: crates/ui-egui/src/stairtype.rs:720
 #: crates/ui-rune/src/discipline/stairtype.rs:422
 msgid "min."
 msgstr "мин."
@@ -46356,3 +46364,6 @@ msgstr ""
 #: crates/ui-egui/src/stairtype.rs:341
 #~ msgid "How thick each side stringer is."
 #~ msgstr "Толщина каждого бокового косоура."
+#: crates/ui-egui/src/stairtype.rs:394
+#~ msgid "How thick the steel plate of each riser is."
+#~ msgstr ""
