@@ -1078,18 +1078,15 @@ fn a_right_click_on_a_witness_lines_grip_offers_to_delete_that_line() {
     press(&mut h, "Delete Witness Line");
     let after = dimension(&h, id);
     assert_eq!(after.refs, [before.refs[0], before.refs[2]], "{}", h.state().status.text);
-    // Off a grip the menu doesn't have it; and with two lines left it can't be chosen.
+    // Off a grip the menu doesn't have it; nor with two lines left.
     let line = h.state().screen(P2(6500.0, -1500.0));
     right_click_at(&mut h, line);
     assert!(h.query_by_label("Delete Witness Line").is_none());
     key(&mut h, Key::Escape);
     let at = h.state().screen(witness_tick(&h, id, 0));
     right_click_at(&mut h, at);
-    if let Some(item) = h.query_by_label("Delete Witness Line") {
-        item.click();
-    }
-    h.run();
-    assert_eq!(dimension(&h, id).refs, after.refs);
+    assert!(h.query_by_label("Edit Dimension References").is_some());
+    assert!(h.query_by_label("Delete Witness Line").is_none());
 }
 
 fn witness_tick(h: &Harness<BimApp>, id: Id, i: usize) -> P2 {
@@ -1181,18 +1178,106 @@ wall {"points": [[4000, 0], [4000, 3000]]}"#);
     assert!(ids(&h, "dimension").is_empty(), "one pick isn't a dimension yet");
 }
 
+#[test]
+fn finish_and_cancel_stand_in_the_options_bar_while_references_are_edited() {
+    for finish in [true, false] {
+        let mut h = app(THREE_LINES);
+        let id = ids(&h, "dimension")[0];
+        assert!(h.query_by_label("Finish References").is_none());
+        h.state_mut().selection = vec![id];
+        h.state_mut().start_dimension_refs_edit();
+        h.run();
+        click(&mut h, P2(9000.0, 1000.0));
+        press(&mut h, if finish { "Finish References" } else { "Cancel References" });
+        assert!(h.state().dimension_refs_edit.is_none());
+        assert_eq!(dimension(&h, id).refs.len(), if finish { 2 } else { 3 }, "{}", h.state().status.text);
+    }
+}
+
+/// A box of two layered walls and a section across them, open.
+fn section_across() -> Harness<'static, BimApp> {
+    let mut h = app(r#"wall {"points": [[0, 0], [0, 4000]], "type": "Exterior - 300mm"}
+wall {"points": [[5000, 0], [5000, 4000]], "type": "Exterior - 300mm"}
+section {"start": [-1000, 2000], "end": [6000, 2000]}"#);
+    let across = ids(&h, "section")[0];
+    h.state_mut().open_sheet(Sheet::Section(across));
+    h.state_mut().set_tool(Tool::Dimension(DimMode::Aligned, Vec::new()));
+    h.run();
+    h
+}
+
+#[test]
+fn a_section_takes_the_line_prefer_names_and_tab_reaches_the_others() {
+    use bimcraft_core::dims::Prefer;
+    use bimcraft_core::model::Face;
+    let faces = |h: &Harness<BimApp>| match &h.state().tool {
+        Tool::Dimension(_, refs) => refs.iter().map(|r| r.face).collect::<Vec<_>>(),
+        t => panic!("{t:?}"),
+    };
+    // On the wall's exterior face, wherever that is: Prefer's line all the same.
+    for (prefer, want) in [(Prefer::WallFaces, Face::Left), (Prefer::CoreCentre, Face::CoreCentre), (Prefer::WallCentrelines, Face::Centre)]
+    {
+        let mut h = section_across();
+        h.state_mut().dim_prefer = prefer;
+        click(&mut h, P2(853.0, 1500.0));
+        assert_eq!(faces(&h), [want]);
+    }
+    let mut h = section_across();
+    click(&mut h, P2(853.0, 1500.0));
+    assert!(matches!(faces(&h)[..], [Face::CoreLeft | Face::CoreRight]), "{:?}", faces(&h));
+    // The line picked, clicked again, is taken out.
+    click(&mut h, P2(1000.0, 1500.0));
+    assert!(faces(&h).is_empty(), "{:?}", faces(&h));
+    // One Tab: the face under the pointer.
+    hover(&mut h, P2(853.0, 1500.0));
+    key(&mut h, Key::Tab);
+    click(&mut h, P2(853.0, 1500.0));
+    assert_eq!(faces(&h), [Face::Left]);
+}
+
+#[test]
+fn the_eq_button_steps_aside_for_a_witness_lines_grip() {
+    let mut h = app(THREE_LINES);
+    let id = ids(&h, "dimension")[0];
+    // The middle line in the middle of the string, so its grip comes down under the button.
+    let lines = ids(&h, "line");
+    h.state_mut().run("move", json!({"ids": [lines[1]], "by": [500, 0]}));
+    h.state_mut().selection = vec![id];
+    h.run();
+    let tick = h.state().screen(witness_line(&h, id, 1).0);
+    let from = h.state().screen(witness_line(&h, id, 1).1);
+    drag_screen(&mut h, from, tick - egui::vec2(0.0, 30.0), PointerButton::Primary);
+    h.run();
+    let eq = h.get_by_label("Equal").rect();
+    let grip = h.state().screen(witness_line(&h, id, 1).1);
+    assert!((grip - (tick - egui::vec2(0.0, 30.0))).length() < 2.0, "{grip:?} {tick:?}");
+    assert!(!eq.contains(grip), "{eq:?} {grip:?}");
+    // It is taken again.
+    drag_screen(&mut h, grip, tick - egui::vec2(0.0, 60.0), PointerButton::Primary);
+    assert!((h.state().screen(witness_line(&h, id, 1).1).y - (tick.y - 60.0)).abs() < 2.0);
+}
+
 /// What a dimension's grips, its menu and its references being edited look like, for a person to look at:
 /// `BIMCRAFT_WITNESS_DUMP=<folder>` writes them, light and dark.
 #[test]
 fn witness_line_screenshots() {
     let Ok(folder) = std::env::var("BIMCRAFT_WITNESS_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
-    for (look, theme) in [("light", egui::Theme::Light), ("dark", egui::Theme::Dark)] {
-        let mut h = app(r#"@west = wall {"points": [[0, 0], [0, 3000]], "type": "Exterior - 300mm"}
+    type Build = fn(&str) -> Harness<'static, BimApp>;
+    let looks: [(&str, Build, egui::Theme); 4] = [
+        ("light", app, egui::Theme::Light),
+        ("dark", app, egui::Theme::Dark),
+        ("palette-light", bimcraft, egui::Theme::Light),
+        ("palette-dark", bimcraft, egui::Theme::Dark),
+    ];
+    for (look, build, theme) in looks {
+        let mut h = build(
+            r#"@west = wall {"points": [[0, 0], [0, 3000]], "type": "Exterior - 300mm"}
 @north = wall {"points": [[0, 3000], [5000, 3000]], "type": "Exterior - 300mm"}
 @east = wall {"points": [[5000, 3000], [5000, 0]], "type": "Exterior - 300mm"}
 @w = window {"host": "@north.ids.0", "at": [2500, 3000]}
-@d = dimension {"refs": [{"id": "@west.ids.0", "face": "core-left"}, {"id": "@w.id"}, {"id": "@east.ids.0", "face": "core-left"}], "at": [2500, 4100]}"#);
+@d = dimension {"refs": [{"id": "@west.ids.0", "face": "core-left"}, {"id": "@w.id"}, {"id": "@east.ids.0", "face": "core-left"}], "at": [2500, 4100]}"#,
+        );
         h.set_pixels_per_point(2.0);
         h.run();
         h.set_size(egui::vec2(1400.0, 850.0));

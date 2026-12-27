@@ -91,7 +91,16 @@ impl BimApp {
         self.tab_cycle = false;
         match self.tool.clone() {
             Tool::Dimension(mode, mut refs) => {
-                let candidate = raw.and_then(|q| hovered.and_then(|h| drawing_plane::pick(m, guid, h, q, near, &refs)));
+                let under = raw.zip(hovered).map(|(q, h)| (h, drawing_plane::picks(m, guid, h, q, near, &refs, self.dim_prefer)));
+                // The one Tab reached, while the pointer stays where it can be picked.
+                let tabbed = std::mem::take(&mut self.canvas.reference_tab);
+                let held = self.dimension_reference_hover.filter(|(h, r)| under.as_ref().is_some_and(|(u, c)| u == h && c.contains(r)));
+                self.dimension_reference_hover = held;
+                if tabbed && let Some((h, c)) = under.as_ref().filter(|(_, c)| !c.is_empty()) {
+                    let now = held.and_then(|(_, r)| c.iter().position(|x| *x == r)).unwrap_or(0);
+                    self.dimension_reference_hover = Some((*h, c[(now + 1) % c.len()]));
+                }
+                let candidate = self.dimension_reference_hover.map(|(_, r)| r).or_else(|| under.and_then(|(_, c)| c.first().copied()));
                 for r in refs.iter().chain(candidate.iter()) {
                     if let Ok((a, b)) = drawing_plane::reference(m, Some(guid), r) {
                         if r.point.is_some() {
@@ -111,6 +120,7 @@ impl BimApp {
                 }
                 if clicked.is_some() {
                     if let Some(r) = candidate {
+                        self.dimension_reference_hover = None;
                         if let Some(i) = refs.iter().position(|a| *a == r) {
                             refs.remove(i);
                         } else {

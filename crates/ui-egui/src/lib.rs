@@ -10104,7 +10104,8 @@ impl BimApp {
             ui.set_min_height(24.0);
             // Finish and Cancel first, so they stand in one place whatever is sketched.
             self.mode_chips(ui);
-            if let Some(name) = self.context()
+            let mode = self.dimension_refs_edit.is_some().then(|| t("Edit Dimension References").to_string());
+            if let Some(name) = mode.or_else(|| self.context())
                 && (!style::archicad() || ui.available_width() > 760.)
             {
                 // Painted: the tab already names it for screen readers.
@@ -10578,7 +10579,7 @@ impl BimApp {
             .response
             .labelled_by(l.id)
             .on_hover_text(t("The line of a wall a click anywhere over it measures to. Tab steps to its other lines: its faces, \
-                 its core's and its layers'."));
+                 its core's and its layers'. With a dimension selected, it is what a witness line's grip dragged over a wall takes."));
         self.dim_prefer = prefer;
     }
 
@@ -11087,9 +11088,7 @@ impl BimApp {
             return prompt;
         }
         if self.dimension_refs_edit.is_some() {
-            return msg!(
-                "Click a face, an axis or a corner to add it, the same one again to take it out; Tab steps over the references of the element under the cursor. Enter or the button confirms, Esc cancels."
-            );
+            return msg!("Click a reference to add it, or one it has to take it out. Tab steps through them.");
         }
         match &self.tool {
             Tool::Table => msg!("Click a sheet to place a TextTable, then edit its Markdown table."),

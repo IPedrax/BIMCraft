@@ -2368,14 +2368,15 @@ impl BimApp {
         });
     }
 
-    /// Finish and Cancel at the Options Bar's start while a sketch (or a toposolid's points), Edit Group or a railing's Edit
-    /// Hosts is open. In the Tools palette's layout always, since the palette's own pair moves with the list over it; in the
+    /// Finish and Cancel at the Options Bar's start while a sketch (or a toposolid's points), Edit Group, a railing's Edit
+    /// Hosts or Edit Dimension References is open. In the Tools palette's layout always, since the palette's own pair moves with the list over it; in the
     /// ribbon's only while the ribbon doesn't show its own panel for it (another tab is open, or it is folded away).
     pub(crate) fn mode_chips(&mut self, ui: &mut Ui) {
         let points = matches!(self.tool, Tool::ToposolidPoints { .. });
         let group = self.editing_group().is_some();
         let hosts = self.railing_hosts.is_some();
-        if self.sketch.is_none() && !points && !group && !hosts {
+        let refs = self.dimension_refs_edit.is_some();
+        if self.sketch.is_none() && !points && !group && !hosts && !refs {
             return;
         }
         // The ribbon's own pair is enough while it shows: a second pair under it would be noise.
@@ -2412,6 +2413,15 @@ impl BimApp {
             if mode_chip(ui, Icon::Check, msg!("Finish"), msg!("Finish Hosts"), finish, tip).clicked() {
                 self.railing_hosts = None;
                 self.selection = vec![edit.railing];
+            }
+        } else if refs {
+            let tip = msg!("Finish: the dimension measures to what is lit");
+            if mode_chip(ui, Icon::Check, msg!("Finish"), msg!("Finish References"), finish, tip).clicked() {
+                self.commit_dimension_refs();
+            }
+            let tip = msg!("Cancel: the dimension as it was");
+            if mode_chip(ui, Icon::Close, msg!("Cancel"), msg!("Cancel References"), cancel, tip).clicked() {
+                self.cancel_dimension_refs();
             }
         }
         ui.add_space(4.0);

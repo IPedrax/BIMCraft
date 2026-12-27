@@ -40,7 +40,7 @@ impl Canvas {
 }
 
 /// A grip of a selected dimension's witness line.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Grip {
     /// Where it meets the dimension line: dragged onto something else, it measures to that.
     Target,
@@ -139,6 +139,7 @@ pub(super) fn retargets(
                 (true, false) if near => 2,
                 // Reached by Tab alone.
                 (true, false) if !matches!(r.face, Face::Start | Face::End) => 3,
+                (false, _) if across_whole(m, id) => 3,
                 _ => continue,
             };
             choices.push((rank, distance, r, (a, b)));
@@ -236,12 +237,11 @@ impl BimApp {
         self.run("dimension", json!({"id": id, "refs": refs}));
     }
 
-    /// Whether the right-click menu, opened on a witness line's grip, may take that line out: two others are left.
-    pub(crate) fn witness_line_in_menu(&self) -> Option<bool> {
-        let (id, of) = self.canvas.witness_menu?;
-        match self.session.model.elements.get(id) {
-            Some(Element::Dimension(d)) if self.selection.as_slice() == [id] && d.refs.contains(&of) => Some(d.refs.len() > 2),
-            _ => None,
-        }
+    /// Whether the right-click menu was opened on the grip of a witness line it may take out: two others are left.
+    pub(crate) fn witness_line_in_menu(&self) -> bool {
+        self.canvas.witness_menu.is_some_and(|(id, of)| {
+            self.selection.as_slice() == [id]
+                && matches!(self.session.model.elements.get(id), Some(Element::Dimension(d)) if d.refs.len() > 2 && d.refs.contains(&of))
+        })
     }
 }
