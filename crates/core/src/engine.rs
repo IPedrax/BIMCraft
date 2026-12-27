@@ -57,6 +57,14 @@ pub struct Command {
     /// touches the disk with some parameters says [`Files::Conditional`] here and decides in
     /// [`touches_files`].
     pub files: Files,
+    /// Words the command is searched by; English here, other languages in `translations/<lang>.json`.
+    pub keywords: &'static [&'static str],
+    /// Task phrases, with spaces, that users and agents write when they look for the command.
+    pub phrases: &'static [&'static str],
+    /// Commands that do the same thing or are needed together with this one.
+    pub see_also: &'static [&'static str],
+    /// The version the command first appeared in.
+    pub since: &'static str,
 }
 
 /// What a command does with the disk. A plugin call may only reach the disk when its plugin is given the
@@ -89,16 +97,28 @@ impl Files {
 impl Command {
     /// The same command, reached from a menu: `edit("family", …).menu("Manage > Family Editor")`.
     pub const fn menu(self, menu: &'static str) -> Command {
-        Command {
-            id: self.id,
-            label: self.label,
-            aliases: self.aliases,
-            params: self.params,
-            run: self.run,
-            undoable: self.undoable,
-            menu: Some(menu),
-            files: self.files,
-        }
+        Command { menu: Some(menu), ..self }
+    }
+
+    pub const fn keywords(self, keywords: &'static [&'static str]) -> Command {
+        Command { keywords, ..self }
+    }
+
+    pub const fn phrases(self, phrases: &'static [&'static str]) -> Command {
+        Command { phrases, ..self }
+    }
+
+    pub const fn see_also(self, see_also: &'static [&'static str]) -> Command {
+        Command { see_also, ..self }
+    }
+
+    pub const fn since(self, since: &'static str) -> Command {
+        Command { since, ..self }
+    }
+
+    /// Its Revit-style shortcut, if it has one.
+    pub fn shortcut(&self) -> Option<&'static str> {
+        self.aliases.first().copied()
     }
 }
 
@@ -316,7 +336,18 @@ pub fn catalog() -> Value {
     commands()
         .iter()
         .map(|c| {
-            let mut entry = json!({"id": c.id, "label": c.label, "aliases": c.aliases, "params": c.params, "menu": c.menu});
+            let keywords = crate::catalog::keywords_of(c);
+            let mut entry = json!({
+                "id": c.id,
+                "label": c.label,
+                "aliases": c.aliases,
+                "params": c.params,
+                "menu": c.menu,
+                "keywords": keywords,
+                "phrases": c.phrases,
+                "see_also": c.see_also,
+                "since": c.since,
+            });
             if let Some(files) = c.files.as_str() {
                 entry["files"] = json!(files);
             }
@@ -754,9 +785,21 @@ impl Session {
     pub fn catalog(&self) -> Value {
         let mut all = catalog();
         if let (Some(list), false) = (all.as_array_mut(), self.external.is_empty()) {
-            list.extend(self.external.iter().map(
-                |c| json!({"id": c.id, "label": c.label, "aliases": c.aliases, "params": c.params, "menu": c.menu, "plugin": c.plugin}),
-            ));
+            list.extend(self.external.iter().map(|c| {
+                let keywords: Vec<&str> = c.id.split('_').filter(|w| !w.is_empty()).collect();
+                json!({
+                    "id": c.id,
+                    "label": c.label,
+                    "aliases": c.aliases,
+                    "params": c.params,
+                    "menu": c.menu,
+                    "plugin": c.plugin,
+                    "keywords": keywords,
+                    "phrases": [],
+                    "see_also": [],
+                    "since": "1.0",
+                })
+            }));
         }
         all
     }
@@ -1129,6 +1172,10 @@ impl Session {
                     }
                     // An array's items held to it: gone ones leave places, moved ones move or respace it.
                     crate::array::keep(self, &before)?;
+                    // A valve box has the valves it asks for, each in its place, whatever moved, resized or recounted it.
+                    if !REPLACES.contains(&cmd.id) {
+                        crate::irrigation::boxes::keep(self, &before)?;
+                    }
                     // A pattern locked to a line goes where that is now, after all that may move it.
                     crate::fills::side::keep(self, &before);
                     crate::fills::slope::keep(self, &before, redrawn, &followed_roofs)?;
@@ -1140,6 +1187,26 @@ impl Session {
                     }
                     // Area lines go where the walls they were taken from went.
                     v = crate::commands::follow_area_lines(self, &before, v);
+                    // Fittings at the joints the command touched (`routing::solve`): placed, changed or taken away, and the
+                    // runs a branch ends on split at its tee.
+                    let fitted = crate::routing::solve::keep(self, &before)?;
+                    if (!fitted.is_empty() || !fitted.warnings.is_empty())
+                        && let Some(o) = v.as_object_mut()
+                        && !o.contains_key("fittings")
+                    {
+                        o.insert("fittings".into(), fitted.json());
+                    }
+                    // Tests hold that to what solving every joint makes: nothing more to do.
+                    #[cfg(test)]
+                    if crate::routing::solve::active(&self.model) && crate::routing::solve::any_routed(&self.model) {
+                        let mut whole = (*self.model).clone();
+                        let more = crate::routing::solve::solve_all(&mut whole);
+                        assert!(
+                            more.is_empty(),
+                            "the fittings solved where `{}` reached aren't as solving every joint makes them: {more:?}",
+                            cmd.id
+                        );
+                    }
                     // A sheet's title block is its sheet type's: placed, changed or taken off as the command changed either.
                     let unkept = crate::sheet::title_blocks_unkept(&self.model, &before);
                     if !unkept.is_empty() {

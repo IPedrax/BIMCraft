@@ -82,7 +82,7 @@ would: a compound element's layer lines, an opening's jambs and glass, a stair's
 holds only the categories set apart from `styles::default_of` (which draws as before: cut pen 10, seen pen 4). What's next on this
 foundation: annotation categories' object styles and subcategories, viewports as windows onto their views, and printing.
 
-**Technical standards.** A project follows a built-in standard (NBR, ISO, ANSI, EU, JIS and UA — DSTU B A.2.4-4:2009:
+**Technical standards.** A project follows a built-in standard (NBR, ISO, ANSI, EU, JIS, UA — DSTU B A.2.4-4:2009 — and VN — TCVN 5671 / 5570, `standards/vn.rs`:
 `standards.rs`, `TechnicalStandard`), one of its own (`Model.standards`, a `StandardDefinition`), or none, which means ISO. A
 built-in standard is a preset of the code and is read-only in a project: its line weights, object styles, sheet margins,
 and the level heads, spot elevations, section and elevation types and text types it owns (`level_types`,
@@ -431,6 +431,13 @@ a plan clears the voids' slice at its cut plane within the wall's faces (`render
 symbols, medium its patterns (`cut_layer`, a floor's `surface`), fine draws as before. In the 3D view `Look::style` picks how
 `Scene::picture` draws: shaded as ever, hidden line as a section's picture is (paper faces, edges), wireframe by `Scene::edges` (where
 surfaces meet at an angle or end, found once) drawn through the faces; a pixel within two of a line picks its element.
+
+The 3D end grips of a straight, upright wall display its length during a drag. In open space the length rounds about the fixed
+end, retaining the pointer's bearing. Multiples of 100 mm and 1000 mm temporarily hold the length, with a wider capture and
+release range at 1000 mm. Alignment to a visible neighbour's end or extended axis, and the set clearance from a nearby wall
+face, take precedence and use the exact landing. A guide marks the wall reference while it holds. Manage > Snaps > 3D Wall
+End Drag sets the length step (10 mm by default, zero to disable rounding) and the clearance (zero disables clearance).
+Ending a 3D wall-end drag that would add or remove a wall join leaves the model as it was.
 
 The processor's picture is made at a **scale** (`view3d::PictureScale`): `Full` at rest, and `Half` while the camera moves — a drag,
 the wheel, a pinch, the 3D mouse, a selection box or a section box's grip (`Orbit::paint`, from whether `Orbit::navigate` settled).
@@ -1495,7 +1502,15 @@ draws nothing of it): the window shows each locked segment's shut padlock whethe
 lock's padlock beside where its lines meet, which a click unlocks (deletes). Format 15 holds them; 14 would read one as a dimension of
 nothing.
 `render/dimensions.rs` draws them all as the type says (`Ink`: its lines, ticks and witness lines, and its numbers laid out by `crate::text`
-over the paper where the background is opaque).
+over the paper where the background is opaque). A number wider than the segment between its witness lines moves past the outer witness
+line of the dimension string (the nearest one, the right on a tie; further out if another narrow number is already there), on paper
+millimetres, as a narrow dimension at its scale needs; a number that fits stays between its witness lines. `auto_text_outside` (true by
+default, the `dimension` command and Properties' Move Narrow Text Outside) turns that off per dimension, keeping every number between its
+witness lines as before. Any number may also be dragged to a place of its own in a plan or a section/elevation: grab it with
+Modify and drag it, and `dimension_text {id, segment, offset: [dx, dy]}` puts it there by command (model mm in the view's plane from its natural place;
+`offset: null` clears it). `SegmentText::offset` keeps it; a number farther than `text_offset + 1.5 * text_size` paper mm from its
+segment's centre on the dimension line draws a leader line from that centre to the number's edge, as Revit's moved dimension text does,
+and the core's `render::dimension_text_places` gives the front end where each number stands for its overlay and drag.
 
 A 3D view has dimensions of its own (`Element::Dimension3D`, the `dimension_3d` command; `dims3d.rs`), as Revit's aligned dimension in a 3D
 view: two references (`Ref3`), each a point of the model or a point on an edge (its two ends with it), and a point its line passes through,
@@ -1599,7 +1614,9 @@ title fields (only its `title_offset`) and `ViewportType` holds its formatting o
 When no candidate fits, placement continues right of the other views, off the paper without stacking them. Give `at` to choose
 a position yourself; existing viewports are not rearranged. Whenever a view or its title reaches past the paper, `place` still
 places it and says so in its reply's `warning` (`sheet::off_paper`). A schedule dragged on a sheet snaps to the corners of the
-title block's lines (`sheet::title_corners`).
+title block's lines (`sheet::title_corners`). Moving a table annotation or a placed schedule (including a Graphic Schedule) on
+a sheet snaps it the same way: `paper::snap_drag` snaps its corners to the title block's lines' ends/corners and to the
+corners of the other tables and schedules on the sheet, marking the snapped corner.
 
 **Older projects.** A file of FORMAT 22 (title block families placed on sheets) opens with a sheet type for each title block
 its sheets have (`sheet::types_of_22`), named after the title block's type (`Family: Type` when that name is taken), and
@@ -1695,6 +1712,74 @@ placed by `place` as any view, is titled with its name and scale and prints to P
 itself (`detail plan` or `detail section`). The Project Browser lists Callouts in the **Callouts** group; a detail of a
 plan opens as a plan, and a detail of a section as a section.
 
+## Drafting views and Replace View
+
+A **Drafting View** (`drafting_view`, `model::DraftingView`, category `drafting`) is a drawing of the project's own: a sheet
+in its own 2D coordinates, in millimetres at 1 : 1, showing no model. In the interface it is **View > Create > Drafting
+View**, and the browser lists it in the **Drafting Views** group. The model keeps its name, scale (1 to 100000, 1 by default),
+optional crop (`crop`, south-west and north-east corners in its own coordinates; absent, everything drawn with a metre
+round it) and number (`DR-01`, `DR-02`, …). `elements` gives `kind: "drafting"` and the crop.
+
+The browser's organisation (`browser.rs`) has it as `RowKind::Drafting`, a type of view like the others. On the desktop its
+annotation symbols and detail items are the Component tool's: Annotate > Annotation Symbol and Detail Component start it, as in a
+plan. Pasting into a drafting view is still to come.
+
+Its coordinates are its own: `Model::plan_level` is none, `render::view_angle` is 0, and `drawing_plane::DrawingPlane::of`
+gives the identity plane (x right, y up, the origin at 0, 0), so the existing annotation works unchanged. `detail_line`,
+`filled_region`, `text`, `dimension`, `repeating_detail`, `detail_group`, `annotation` and `detail_component` name it in `view`
+and are in its millimetres, stacked in its draw order (`arrange`) as a section's are; a
+dimension measures its own detail lines (or points), because there is no model to measure. `render::drafting` (and
+`render::drafting_at` for a sheet) draws its annotation alone; `render::drafting_extent` gives its crop, else the bounds of
+what is drawn with a margin, and an empty view keeps a ten-metre sheet round its origin. `render::drafting_fit` fits it into
+a picture, as `render {view}` and the canvas do.
+
+`place` puts it on a sheet as any view; `sheet::framing_in` frames it by its extent, the viewport is titled with its name and
+scale (1 : n), and it prints to PNG/PDF/SVG with the sheet. IFC and glTF leave it out: it has no geometry. `duplicate_view`
+copies the view and all annotation whose `view` is it, with a new number; `crop {view}` crops it or, with `region: null`,
+shows everything again; what the copies measure, tag or group is the copy's own; `scale` changes its 1 : n as a Callout's, and its viewports follow when they do.
+
+**Replace View** (Revit's Replace View on Sheet) is `replace_view {sheet?, view, with, delete_source?}`. It changes only
+`Viewport::view`: the viewport keeps its place, turn, scale policy and detail number (a section's number is taken afresh
+when it has none), and a `warning` says when the two views' paper sizes part or the new one reaches past the paper. The
+replaced view stays in the project, unplaced, with its annotation, unless `delete_source` and nothing else holds it (no
+other sheet, no reference callout opening it). One command is one undo step.
+
+A **reference callout** (`detail_view {parent, region, drafting}`) is a mark on a plan, section or elevation that opens an
+existing drafting view instead of making a fragment: `DetailView::target` holds it, `render::detail_extent` gives none (it
+has no drawing of its own), `place` refuses it, its name is the target's, its number its own. Deleting the mark leaves the
+drafting view; deleting the drafting view takes its marks. This is Revit's **Reference Other View**, limited in this version
+to drafting views.
+
+`Table`, `Legend` and `Note Block` can be placed in a drafting view: their `view` is the drafting view, their `at` is in
+its millimetres, `render::drafting` draws them with the view's annotation and `render::drafting_extent` includes each
+table's full rectangle (`table::size` times the view's scale), not just its top-left corner, so crop, fit and sheet framing
+cover the whole table. A **Graphic Schedule** (`graphic_schedule`) is a schedule view (`Element::Schedule` with `graphic`)
+listed under **Graphic Schedules** in the Project Browser: it lists door or window types with each type's vector front
+elevation drawn from the family's forms (`table::TypeGraphic`, `fit_graphic`), one image per row, with configurable columns
+(`Type`, `Family`, `Width`, `Height`, `Sill`, `Operation`) and per-column widths. It is created from **View > Schedules >
+Graphic Schedule** in the Project Browser (no dialog, not on a sheet yet), opened in its view tab, and dragged onto a
+sheet (or placed with `place`) as a schedule, with the same snapping to title-block lines and other schedules.
+**Edit Graphic Schedule…** in Properties opens the editor (Category and columns as drop-downs, types as checkboxes, a
+Heading and width for every column, separate wide Title and Graphic heading rows, and Row Height controlling the rows);
+the same button is over the schedule's view, which shows the drawing a sheet has of it. See [Schedules and quantities](schedules.md#graphic-schedule).
+
+A **Graphic Legend** (`graphic_legend`, `Element::GraphicLegend`, category `graphiclegend`) is a single door's or window's
+front elevation in a drafting view, not a table: its family's forms projected to the front view at actual size in the view's
+millimetres about `at` (the middle of the opening's bottom), with an optional title lettered below. It lives only in a
+drafting view; the Annotate > Text panel's **Graphic Legend** tool places the type chosen in the Options Bar, whose narrow
+Category and Type drop-downs are only as wide as their widest name; the category defaults to Door's starter family type
+(`Single Door`, which draws its frame and handles, rather than a project type's plain rectangle). The command takes `view`,
+`at`, `category`, `type?` and `title?`. Selecting a Graphic Legend shows its Type Selector in Properties: a drop-down of
+the door and window types grouped under Door and Window; picking one changes its category and type through
+`graphic_legend {id, category, type}`. Its title is a parameter of the legend (Identity Data > Title in Properties, changed by
+`modify`), not a dialog; there is no separate Edit button. Its font is another parameter (Graphics > Font, `title_font`, a
+drop-down of `text::families()`; empty means BIMCraft Lettering) and is drawn with `text::layout`/`render::lettering`. The
+title may insert parameters in braces — `{FamilyName}`, `{FamilyType}`, `{Category}`, `{Width}`, `{Height}`, `{Sill}`,
+`{Operation}` and the family's parameters such as `{Frame Width}` or `{Leaf Thickness}` (case-insensitive, spaces optional); hovering the
+Title field lists every token with its current value, and the drawn title is expanded (`table::graphic_legend_title`). It
+is picked, moved, copied, duplicated with its view, exported and printed with the drafting view; deleting the view deletes
+its legends.
+
 ## Elevations that look at a reference
 
 The Elevation tool asks for something to look at (`elevation.rs`): a straight wall, a line (a detail line, a grid, a line of a
@@ -1730,6 +1815,11 @@ far clip is on (`depth`, Properties' Far Clip Offset), the line it sees as far a
 them, dashed. `elevation::grips` says what can be held: a round grip at each end of the line only while the view is
 cropped (uncropped the line moves and doesn't stretch, since the view then shows everything along it), and a pair of arrows in
 the middle of the far clip line.
+
+A view's label in plan (a section's head text and sheet reference, an elevation's name behind its mark) moves by `label_offset`
+mm on paper, x right and y up: `section` and `elevation` take it, `modify` and Properties' Label Offset change it, and a view
+without one draws as before. The plan's extent includes the shifted label, so a sheet frames and places the view with it whole;
+an elevation mark's box (`elevation_mark_box`) does too.
 
 Each part moves through `move` with the part as its `end` (`elevation::Part`, worked out by `elevation::dragged`, which the
 desktop also draws its preview from): `start` and `end` go along the line and no shorter than `SHORTEST` (what is noted in

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::Element;
-use bimcraft_core::render::{Prim, View};
+use bimcraft_core::render::{Prim, Rgb, View};
 use bimcraft_core::texture::{MAX_PLACED_SIDE, Picture};
 use bimcraft_core::{graphics, photos};
 use bimcraft_i18n::msg;
@@ -37,6 +37,19 @@ pub(crate) fn side(p: &Prim, k: f64) -> Option<(&Picture, u32)> {
     let whole = |shown: u32, from: f64, to: f64| f64::from(shown) * k / (to - from).abs().max(f64::MIN_POSITIVE);
     let larger = whole(*width, l, r).max(whole(*height, t, b));
     Some((&full.picture, if larger > f64::from(PLACED) { MAX_PLACED_SIDE as u32 } else { PLACED }))
+}
+
+/// `picture` whole and without its colours, at most `side` pixels a side.
+pub(crate) fn grey(picture: &Picture, side: u32) -> ColorImage {
+    let (w, h) = picture.size();
+    let to = (f64::from(side) / w.max(h).max(1) as f64).min(1.0);
+    let size = [w, h].map(|n| (n as f64 * to).round().max(1.0) as usize);
+    let mut rgba = picture.rgba(size[0] as u32, size[1] as u32);
+    for px in rgba.as_chunks_mut::<4>().0 {
+        let Rgb(r, g, b) = Rgb(px[0], px[1], px[2]).grey();
+        (px[0], px[1], px[2]) = (r, g, b);
+    }
+    ColorImage::from_rgba_unmultiplied(size, &rgba)
 }
 
 /// One picture on the graphics card.
