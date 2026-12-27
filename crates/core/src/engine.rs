@@ -1021,6 +1021,8 @@ impl Session {
                 // A cloud's revision, given as text, is one of the project's list.
                 if cmd.undoable && !REPLACES.contains(&cmd.id) {
                     crate::revisions::settle(self, &before);
+                    // Notes that carry on in others, whatever was done to one of them.
+                    crate::text::flow::settle(self, &before);
                 }
                 // A symbol-set device's circuit label follows its circuits, whatever changed them (`circuit`, `modify`, `delete`
                 // of a circuit or of the board that takes them): here, after `resolve` gives the circuits' devices as GUIDs, once
@@ -1406,6 +1408,7 @@ impl Session {
                     self.model_mut().prune_publish_sets();
                 }
                 crate::revisions::settle(self, &before);
+                crate::text::flow::settle(self, &before);
                 crate::revisions::guard(&before, &self.model)?;
                 self.model_mut().sync_library();
                 if let Some(c) = self.model.nested_changes_since(Some(&*before)) {

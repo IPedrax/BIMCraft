@@ -972,3 +972,140 @@ fn a_note_set_in_what_it_cant_be_laid_out_in_is_refused() {
         err(&mut s, "text", p);
     }
 }
+
+/// Twelve numbered items under a heading, ten lines to a column, carried on in a second note.
+fn carried() -> (Session, Id, Id) {
+    let text = std::iter::once("GENERAL".to_string()).chain((1..=12).map(|i| format!("Item {i}"))).collect::<Vec<_>>().join("\n");
+    let (mut s, id) =
+        with_note(&text, "2.5mm", json!({"width": 50, "column_height": 24, "paragraphs": [{"from": 1, "to": 13, "list": "number"}]}));
+    let next = run(&mut s, "text", json!({"continues": id, "at": [9000, 0]}))["id"].as_u64().unwrap();
+    (s, id, next)
+}
+
+/// Each note's lines, first to last.
+fn said(s: &Session, ids: &[Id]) -> Vec<Vec<String>> {
+    let of = |id: &Id| {
+        let n = note(s, *id);
+        let chars: Vec<char> = crate::text::flow::story(&s.model, &n).text.chars().collect();
+        let l = render::note_layout(&s.model, &n);
+        l.lines
+            .iter()
+            .map(|l| {
+                let mark: String = l.mark.iter().map(|c| c.ch).collect();
+                format!("{mark} {}", chars[l.start..l.end].iter().collect::<String>()).trim().to_string()
+            })
+            .collect()
+    };
+    ids.iter().map(of).collect()
+}
+
+#[test]
+fn a_note_carries_on_in_another_with_its_numbers_and_every_line_is_in_one_of_them() {
+    let (mut s, a, b) = carried();
+    let two = said(&s, &[a, b]);
+    assert_eq!((two[0].len(), two[0][5].as_str()), (6, "5. Item 5"), "{two:?}");
+    assert_eq!((two[1].len(), two[1][0].as_str(), two[1][6].as_str()), (7, "6. Item 6", "12. Item 12"));
+    assert_eq!(render::note_layout(&s.model, &note(&s, b)).lines[0].top, 0.0);
+    // An item put in at the top moves one over; a third note takes what the second has no room for.
+    let more = note(&s, a).text.replacen("\nItem 1\n", "\nNew\nItem 1\n", 1);
+    run(&mut s, "modify", json!({"id": a, "text": more}));
+    assert_eq!(said(&s, &[a, b])[1][0], "5. Item 5", "the heading and the line under it are in no list");
+    let c = run(&mut s, "text", json!({"continues": b, "at": [18000, 0], "width": 30}))["id"].as_u64().unwrap();
+    let three = said(&s, &[a, b, c]);
+    assert_eq!(three.iter().map(Vec::len).sum::<usize>(), 14, "{three:?}");
+    assert!(three.iter().all(|t| !t.is_empty()));
+    assert_eq!((note(&s, c).width, note(&s, c).part, note(&s, a).then.len()), (Some(30.0), 2, 2));
+    // One put in after the first goes between them.
+    let d = run(&mut s, "text", json!({"continues": a, "at": [0, 9000], "column_height": 5}))["id"].as_u64().unwrap();
+    assert_eq!(crate::text::flow::run_of(&s.model, c), [a, d, b, c]);
+    assert_eq!(said(&s, &[a, d, b, c]).concat(), three.concat());
+    // It lives through its file.
+    let back = Model::read(&s.model.to_json().unwrap()).unwrap().0;
+    assert_eq!(back.check(), Ok(()));
+    assert_eq!(back.elements.get(b), s.model.elements.get(b));
+}
+
+#[test]
+fn a_line_broken_between_two_notes_goes_on_at_the_width_of_the_second() {
+    let words = "Contractor shall verify all dimensions and conditions at the site before starting any of the work shown here";
+    let set = json!([{"from": 0, "to": 1, "list": "number"}]);
+    let (mut s, a) = with_note(words, "2.5mm", json!({"width": 40, "column_height": 8, "paragraphs": set}));
+    let b = run(&mut s, "text", json!({"continues": a, "at": [9000, 0], "width": 90}))["id"].as_u64().unwrap();
+    let l = [a, b].map(|id| render::note_layout(&s.model, &note(&s, id)));
+    assert_eq!((l[0].lines.len(), l[0].next, l[1].from), (2, Some(l[1].lines[0].start), l[1].lines[0].start));
+    assert!(l[1].lines[0].mark.is_empty() && l[1].lines[0].left == l[0].lines[1].left, "under the item's text");
+    assert!(l[1].lines[0].width > 40.0);
+    assert_eq!(said(&s, &[a, b]).concat().join(" ").replace("  ", " "), format!("1. {words}"));
+}
+
+#[test]
+fn an_item_goes_over_to_the_next_note_whole_unless_it_is_taller_than_the_note() {
+    let item = "Contractor shall verify all dimensions at the site";
+    let set = json!([{"from": 0, "to": 3, "list": "number"}]);
+    // Two lines to an item, and room for three lines.
+    let (mut s, a) = with_note(&[item; 3].join("\n"), "2.5mm", json!({"width": 50, "column_height": 12, "paragraphs": set}));
+    let b = run(&mut s, "text", json!({"continues": a, "at": [9000, 0]}))["id"].as_u64().unwrap();
+    let got = said(&s, &[a, b]);
+    assert_eq!((got[0].len(), got[1].len()), (2, 4), "{got:?}");
+    assert!(got[1][0].starts_with("2. "), "{got:?}");
+    // One alone taller than the note breaks inside.
+    run(&mut s, "modify", json!({"id": a, "column_height": 5}));
+    let got = said(&s, &[a, b]);
+    assert_eq!((got[0].len(), got[1].len()), (1, 5), "{got:?}");
+}
+
+/// A plan drawn again after an edit (held in tests to the whole plan) draws the notes after the one edited too.
+#[test]
+fn a_plan_drawn_again_draws_every_note_of_the_run_an_edit_moves() {
+    let (mut s, _, b) = carried();
+    run(&mut s, "modify", json!({"id": b, "column_height": 12}));
+    let c = run(&mut s, "text", json!({"continues": b, "at": [18000, 0]}))["id"].as_u64().unwrap();
+    let (level, view) = (100_000, render::plan_fit(&s.model, 100_000, 1200, 800, false));
+    let (_, kept) = render::draw_near_kept(&s.model, level, view, false, None);
+    let was = said(&s, &[c]);
+    run(&mut s, "modify", json!({"id": b, "column_height": 18}));
+    render::draw_near_kept(&s.model, level, view, false, Some(kept));
+    assert_ne!(said(&s, &[c]), was);
+}
+
+#[test]
+fn what_is_done_to_one_of_a_run_of_notes_holds_for_the_run() {
+    let (mut s, a, b) = carried();
+    // Its text, type and spacing are said to any of them.
+    let text = note(&s, a).text;
+    run(&mut s, "modify", json!({"id": b, "text": format!("{text}\nItem 13"), "type": "5mm"}));
+    assert_eq!(note(&s, a).text, format!("{text}\nItem 13"));
+    assert_eq!((note(&s, a).type_name.as_str(), note(&s, b).text.as_str()), ("5mm", ""));
+    assert_eq!(said(&s, &[a, b])[1].last().unwrap(), "13. Item 13", "its lists are kept");
+    run(&mut s, "modify", json!({"id": b, "type": "2.5mm", "line_spacing": 1.2}));
+    assert_eq!((note(&s, a).line_spacing, note(&s, a).type_name.as_str()), (Some(1.2), "2.5mm"));
+    run(&mut s, "undo", json!({}));
+    // The first deleted leaves the text to the next.
+    let all = note(&s, a).text;
+    run(&mut s, "delete", json!({"ids": [a]}));
+    assert_eq!((note(&s, b).text, note(&s, b).linked()), (all.clone(), false));
+    run(&mut s, "undo", json!({}));
+    // The other deleted gives back what it showed.
+    run(&mut s, "delete", json!({"ids": [b]}));
+    assert_eq!((note(&s, a).text, note(&s, a).linked()), (all, false));
+    assert_eq!(said(&s, &[a])[0].len(), 14);
+    // What makes no sense is refused in words.
+    assert!(err(&mut s, "text", json!({"continues": a, "text": "x", "at": [0, 0]})).contains("leave `text` out"));
+    assert!(err(&mut s, "text", json!({"continues": 12, "at": [0, 0]})).contains("12"));
+}
+
+#[test]
+fn copies_of_a_run_of_notes_are_a_run_and_a_copy_of_one_says_what_it_shows() {
+    let (mut s, a, b) = carried();
+    let two = said(&s, &[a, b]);
+    let ids = |v: &serde_json::Value| v["ids"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap()).collect::<Vec<_>>();
+    let made = ids(&run(&mut s, "copy", json!({"ids": [a, b], "by": [0, 20000]})));
+    assert_eq!(said(&s, &made), two);
+    assert!(note(&s, made[1]).continues == Some(s.model.guid(made[0])));
+    for (one, says) in [(a, &two[0]), (b, &two[1])] {
+        let made = ids(&run(&mut s, "copy", json!({"ids": [one], "by": [0, 40000]})));
+        assert!(!note(&s, made[0]).linked());
+        assert_eq!(&said(&s, &made)[0], says, "as it is there, numbers and all");
+    }
+    assert_eq!(said(&s, &[a, b]), two, "and the run is as it was");
+}

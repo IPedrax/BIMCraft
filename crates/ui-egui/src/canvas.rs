@@ -7311,6 +7311,10 @@ impl BimApp {
     /// The Text tool's click: a note saying what the Options Bar says, its top left at `at` in
     /// view `view` (a plan's level, a section, an elevation or a sheet).
     pub(crate) fn write_note(&mut self, view: Id, at: P2) {
+        if let Some(after) = self.note_after {
+            self.place_continued(after, view, at);
+            return;
+        }
         // With Leader, the first click is the point the leader reaches, the next where the note goes.
         let leader = match self.note_arrow.take() {
             Some((v, arrow)) if self.note_leader && v == view => Some(arrow),

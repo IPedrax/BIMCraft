@@ -198,7 +198,11 @@ fn relevant(e: &Value, key: &str) -> bool {
         // (A beam's and a run's offsets of the same names are from their levels.)
         (_, "start_offset" | "end_offset") if matches!(e["category"].as_str(), Some("grid" | "level")) => !e["scope_box"].is_null(),
         // A note's columns have a gap and a height once there are two.
-        (_, "column_gap" | "column_height") if e["category"] == "text" => e["columns"].as_f64().is_some_and(|n| n > 1.0),
+        (_, "column_gap") if e["category"] == "text" => e["columns"].as_f64().is_some_and(|n| n > 1.0),
+        // Nor has one that doesn't carry on in another a height.
+        (_, "column_height") if e["category"] == "text" => e["columns"].as_f64().is_some_and(|n| n > 1.0) || e["shows"].is_string(),
+        // One that carries another's text on has none of its own to type.
+        (_, "text") if e["category"] == "text" => e["continues"].is_null(),
         // An annotation crop is of a cropped view.
         (_, k) if k.starts_with("annotation_crop.") => crops(e),
         // An oblique parallel view is not turned by azimuth/elevation: it has its own oblique angle and scale instead.

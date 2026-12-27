@@ -13,6 +13,7 @@ use crate::popup::Modal;
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, LeaderKind, Model, Note};
 use bimcraft_core::render::{self, Drawing};
+use bimcraft_core::text::flow;
 use bimcraft_core::text::paragraphs::{self, List, MAX_LEVEL, ParagraphFormat};
 use bimcraft_core::text::{self, Format, Layout, Style, TextType};
 use bimcraft_i18n::msg;
@@ -22,7 +23,7 @@ use serde_json::{Value, json};
 use crate::canvas::{Place, paint};
 use crate::icons::Icon;
 use crate::lang::{t, tf};
-use crate::style::canvas_pal;
+use crate::style::{Palette, lit_pal, pal};
 use crate::typeprops::{self, Head, Naming};
 use crate::{BimApp, Status};
 
@@ -42,6 +43,8 @@ pub(crate) struct NoteEdit {
     pub id: Option<Id>,
     /// The view it is in.
     pub view: Id,
+    /// Where it is written in a note that carries its text on: that one, `id` being the first, which holds the text.
+    pub place: Option<Id>,
     pub note: Note,
     pub chars: Vec<char>,
     pub formats: Vec<Format>,
@@ -71,6 +74,7 @@ impl NoteEdit {
             anchor: 0,
             drag: false,
             grip: None,
+            place: None,
         }
     }
 
@@ -80,20 +84,36 @@ impl NoteEdit {
         let note = Note::new(bimcraft_core::ids::Guid::default(), P2(0.0, 0.0), String::new(), String::new());
         let chars: Vec<char> = text.chars().collect();
         let (formats, paras) = (vec![Format::default(); chars.len()], vec![ParagraphFormat::default(); paragraphs::count(text)]);
-        let mut e = NoteEdit { id: None, view: 0, note, chars, formats, paras, caret: 0, anchor: 0, drag: false, grip: None };
+        let mut e = NoteEdit { id: None, view: 0, note, chars, formats, paras, caret: 0, anchor: 0, drag: false, grip: None, place: None };
         e.select_all();
         e
     }
 
     /// Note `id` of `m`, its whole text selected, as Revit opens one.
     pub(crate) fn of(m: &Model, id: Id) -> Option<NoteEdit> {
-        let Some(Element::Text(n)) = m.elements.get(id) else { return None };
-        let view = m.elements.id(n.view)?;
+        let Some(Element::Text(shown)) = m.elements.get(id) else { return None };
+        let view = m.elements.id(shown.view)?;
+        let place = shown.continues.is_some().then_some(id);
+        let id = shown.continues.map_or(Some(id), |g| m.elements.id(g))?;
+        let n = flow::story(m, shown);
         let chars: Vec<char> = n.text.chars().collect();
         let formats = text::formats(&n.runs, chars.len());
-        let end = chars.len();
+        // All of it, or what the note opened shows.
+        let (from, end) = if shown.linked() { flow::shown(m, shown) } else { (0, chars.len()) };
         let paras = paragraphs::formats(&n.paragraphs, paragraphs::count(&n.text));
-        Some(NoteEdit { id: Some(id), view, note: n.clone(), chars, formats, paras, caret: end, anchor: 0, drag: false, grip: None })
+        Some(NoteEdit {
+            id: Some(id),
+            view,
+            note: n.clone(),
+            chars,
+            formats,
+            paras,
+            caret: end,
+            anchor: from,
+            drag: false,
+            grip: None,
+            place,
+        })
     }
 
     pub(crate) fn text(&self) -> String {
@@ -375,19 +395,90 @@ impl NoteEdit {
 
 impl BimApp {
     /// Note `n` laid out, kept while it and its type are as they were: a view asks for the same one frame after frame.
-    fn note_laid(&mut self, n: &Note) -> Arc<Layout> {
-        let kind = self.session.model.text_types.get(&n.type_name).cloned().unwrap_or_default();
-        if let Some(i) = self.note_layouts.iter().position(|(was, t, _)| was == n && *t == kind) {
-            self.note_layouts.swap(0, i);
+    fn note_laid(&mut self, m: &Model, n: &Note) -> Arc<Layout> {
+        let kind = m.text_types.get(&flow::story(m, n).type_name).cloned().unwrap_or_default();
+        // One that carries on from others is laid out as they leave it.
+        let of = flow::up_to(m, n);
+        if let Some(i) = self.note_layouts.iter().position(|(was, t, _)| was.iter().eq(of.iter().copied()) && *t == kind) {
+            self.note_layouts[..=i].rotate_right(1);
             if let Some((_, _, l)) = self.note_layouts.first() {
                 return Arc::clone(l);
             }
         }
-        let l = Arc::new(render::note_layout(&self.session.model, n));
-        // The note, and as a drag is making it.
-        self.note_layouts.truncate(1);
-        self.note_layouts.insert(0, (n.clone(), kind, Arc::clone(&l)));
+        let l = Arc::new(render::note_layout(m, n));
+        // The note, and as a drag is making it; with each other of its run, framed beside it.
+        self.note_layouts.truncate(1 + flow::story(m, n).then.len());
+        self.note_layouts.insert(0, (of.into_iter().cloned().collect(), kind, Arc::clone(&l)));
         l
+    }
+
+    /// The project with the note being written as it stands, and that note as it is shown where it is written: itself, or the
+    /// one that carries its text on. The project is the session's but for a run of notes, and kept while nothing changes.
+    fn note_written(&mut self) -> Option<(Arc<Model>, Note)> {
+        let e = self.note_edit.as_ref()?;
+        let (draft, id, place) = (e.draft(), e.id, e.place);
+        let now = &self.session.model;
+        let Some(id) = id.filter(|_| draft.linked()) else { return Some((Arc::clone(now), draft)) };
+        let kept = self.note_model.as_ref().filter(|(of, n, _)| Arc::ptr_eq(of, now) && *n == draft).map(|(_, _, m)| Arc::clone(m));
+        let m = kept.unwrap_or_else(|| flow::with(now, id, &draft));
+        self.note_model = Some((Arc::clone(now), draft.clone(), Arc::clone(&m)));
+        let shown = match place.and_then(|p| m.elements.get(p)) {
+            Some(Element::Text(n)) => n.clone(),
+            _ => draft,
+        };
+        Some((m, shown))
+    }
+
+    /// The note being written followed to where its caret is, when the text has moved it into another note of the run: there
+    /// where that is in the same view, else the status bar says where.
+    fn follow_caret(&mut self) {
+        let Some((m, shown)) = self.note_written() else { return };
+        if !shown.linked() {
+            return;
+        }
+        let l = self.note_laid(&m, &shown);
+        let Some(e) = self.note_edit.as_mut() else { return };
+        let Some(head) = e.id else { return };
+        if e.caret >= l.from && l.next.is_none_or(|n| e.caret < n) {
+            return;
+        }
+        let holds = |id: &Id| match m.elements.get(*id) {
+            Some(Element::Text(n)) => {
+                let l = render::note_layout(&m, n);
+                (e.caret >= l.from && l.next.is_none_or(|x| e.caret < x)).then(|| (*id, m.elements.id(n.view)))
+            }
+            _ => None,
+        };
+        let Some((id, view)) = flow::run_of(&m, head).iter().find_map(holds) else { return };
+        if view == Some(e.view) {
+            e.place = (id != head).then_some(id);
+        } else if let Some(v) = view {
+            let text = tf("The text goes on in {}", &[m.view_name(v).unwrap_or_default()]);
+            self.status = Status { text, error: false, folders: Vec::new() };
+        }
+    }
+
+    /// Continue in Another Note: the next click, in this view or another, places the note that carries note `id`'s text on.
+    pub(crate) fn continue_note(&mut self, id: Id) {
+        self.finish_note();
+        self.set_tool(crate::Tool::Text);
+        self.note_after = Some(id);
+        self.status = Status {
+            text: t("Click where the text goes on: in this view, or open another sheet or view first. Esc cancels.").into(),
+            error: false,
+            folders: Vec::new(),
+        };
+    }
+
+    /// The click of Continue in Another Note, in view `view` at `at`. The note placed is selected, its grips ready.
+    pub(crate) fn place_continued(&mut self, after: Id, view: Id, at: P2) {
+        let made = self.run("text", json!({"continues": after, "view": view, "at": [at.0, at.1]}));
+        if let Some(id) = made.and_then(|v| v["id"].as_u64()) {
+            self.set_tool(crate::Tool::Modify);
+            self.selection = vec![id];
+        } else {
+            self.note_after = Some(after);
+        }
     }
 
     /// The text type the Text tool writes in: the one picked in the Type Selector, while the project has it, else 2.5mm.
@@ -424,6 +515,7 @@ impl BimApp {
         self.finish_note();
         self.note_edit = NoteEdit::of(&self.session.model, id);
         if let Some(e) = &self.note_edit {
+            let id = e.place.unwrap_or(id);
             let listed = e.paras.iter().any(|f| f.list.is_some());
             self.selection = vec![id];
             if listed {
@@ -459,7 +551,7 @@ impl BimApp {
 
     /// The note being written's id while it is drawn: its own, or the one it will have.
     pub(crate) fn writing(&self) -> Option<Id> {
-        self.note_edit.as_ref().map(|e| e.id.unwrap_or(self.session.model.next_id))
+        self.note_edit.as_ref().map(|e| e.place.or(e.id).unwrap_or(self.session.model.next_id))
     }
 
     /// The type a note being written is lettered in.
@@ -470,9 +562,10 @@ impl BimApp {
     /// The keys while a note is being written: typing, the caret, the selection, the clipboard, its formatting, and
     /// finishing. They are the editor's alone.
     pub(crate) fn note_keys(&mut self, ctx: &Context) {
+        let Some((m, shown)) = self.note_written() else { return };
+        let layout = self.note_laid(&m, &shown);
         let Some(mut e) = self.note_edit.take() else { return };
         let base = self.edited_type(&e).style();
-        let layout = self.note_laid(&e.draft());
         let events = ctx.input_mut(|i| {
             let (mine, rest): (Vec<Event>, Vec<Event>) = std::mem::take(&mut i.events)
                 .into_iter()
@@ -484,6 +577,7 @@ impl BimApp {
         if events.iter().any(|ev| matches!(ev, Event::Key { key: Key::Tab, .. })) {
             ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
         }
+        let typed = !events.is_empty();
         let mut finish = false;
         let mut hint = None;
         for ev in events {
@@ -532,6 +626,9 @@ impl BimApp {
             }
         }
         self.note_edit = Some(e);
+        if typed {
+            self.follow_caret();
+        }
         if let Some(h) = hint {
             self.status = Status { text: h.into(), error: true, folders: Vec::new() };
         }
@@ -543,29 +640,33 @@ impl BimApp {
     /// The note being written in view `view`, over drawing `d` shown at `at` in `p`: the note as it will be, its selection
     /// and caret, and what the pointer does to them. A press outside it finishes it.
     pub(crate) fn note_canvas(&mut self, ui: &Ui, response: &Response, p: &egui::Painter, at: Place, d: &Drawing) {
-        let model = std::sync::Arc::clone(&self.session.model);
         let Some(id) = self.writing() else { return };
-        let Some(draft) = self.note_edit.as_ref().map(NoteEdit::draft) else { return };
+        let Some((model, draft)) = self.note_written() else { return };
         let shown = render::sketch(&model, d.view, id, &Element::Text(draft.clone()));
         paint(p, Place { hide: None, ..at }, &shown, &[], None, self.thin, &[]);
         let frame = shown.note_frame(&draft);
-        let layout = self.note_laid(&draft);
+        let layout = self.note_laid(&model, &draft);
         let Some(e) = self.note_edit.as_mut() else { return };
+        let pal = note_pal(&model, e.view);
         let screen = |q: (f64, f64)| at.pos(frame.px(q));
         // Its box, a dashed frame round what it says.
         let [l, top, r, b] = layout.frame(0.5 * layout.size);
         let corners: Vec<Pos2> = [(l, top), (r, top), (r, b), (l, b), (l, top)].into_iter().map(screen).collect();
-        p.extend(Shape::dashed_line(&corners, Stroke::new(1.0, canvas_pal().accent), 4.0, 3.0));
+        p.extend(Shape::dashed_line(&corners, Stroke::new(1.0, pal.accent), 4.0, 3.0));
         let (a, z) = e.range();
         for [x0, y0, x1, y1] in layout.boxes(a, z) {
             let quad = vec![screen((x0, y0)), screen((x1, y0)), screen((x1, y1)), screen((x0, y1))];
-            p.add(Shape::convex_polygon(quad, canvas_pal().accent.gamma_multiply(0.3), Stroke::NONE));
+            p.add(Shape::convex_polygon(quad, pal.accent.gamma_multiply(0.3), Stroke::NONE));
         }
-        for g in Grip::of(&layout) {
-            grip_square(p, screen(g.place(&draft, &layout)), e.grip == Some(g));
+        // One that carries on from another is written there; its own width and height wait until it is only selected.
+        let grips = if e.place.is_some() { Vec::new() } else { Grip::of(&draft, &layout) };
+        for g in &grips {
+            grip_square(p, pal, screen(g.place(&draft, &layout)), e.grip == Some(*g));
         }
-        let (x, y0, y1) = layout.caret(e.caret);
-        p.line_segment([screen((x, y0)), screen((x, y1))], Stroke::new(1.5, canvas_pal().accent));
+        if e.caret >= layout.from && layout.next.is_none_or(|n| e.caret < n) {
+            let (x, y0, y1) = layout.caret(e.caret);
+            p.line_segment([screen((x, y0)), screen((x, y1))], Stroke::new(1.5, pal.accent));
+        }
         // The pointer: a press in it puts the caret (Shift: takes the selection to it), a drag selects, a double click
         // takes a word; a press outside it finishes it.
         let inside = |q: (f64, f64)| q.0 >= l && q.0 <= r && q.1 >= top && q.1 <= b;
@@ -583,7 +684,7 @@ impl BimApp {
             && response.hovered()
             && let Some(q) = pos
         {
-            e.grip = Grip::of(&layout).into_iter().find(|g| screen(g.place(&draft, &layout)).distance(q) <= REACH);
+            e.grip = grips.into_iter().find(|g| screen(g.place(&draft, &layout)).distance(q) <= REACH);
         }
         if let Some(g) = e.grip {
             match local.filter(|_| down) {
@@ -731,9 +832,9 @@ pub(crate) enum Grip {
 }
 
 impl Grip {
-    /// Those a note laid out as `l` has: a note of one column is as high as what it says.
-    pub(crate) fn of(l: &Layout) -> Vec<Grip> {
-        if l.columns > 1 { vec![Grip::Width, Grip::Height] } else { vec![Grip::Width] }
+    /// Those note `n` laid out as `l` has: a note of one column is as high as what it says, unless it carries on in another.
+    pub(crate) fn of(n: &Note, l: &Layout) -> Vec<Grip> {
+        if l.columns > 1 || n.linked() { vec![Grip::Width, Grip::Height] } else { vec![Grip::Width] }
     }
 
     /// Where it stands on note `n` laid out as `l`, in the layout's mm: the foot's at the height the note says its columns
@@ -771,13 +872,82 @@ impl Grip {
 }
 
 /// A grip painted at `at`.
-fn grip_square(p: &egui::Painter, at: Pos2, held: bool) {
+fn grip_square(p: &egui::Painter, pal: &Palette, at: Pos2, held: bool) {
     let r = egui::Rect::from_center_size(at, vec2(9.0, 9.0));
-    p.rect_filled(r, 1.0, if held { canvas_pal().accent } else { canvas_pal().surface });
-    p.rect_stroke(r, 1.0, Stroke::new(1.5, canvas_pal().accent), egui::StrokeKind::Middle);
+    p.rect_filled(r, 1.0, if held { pal.accent } else { pal.surface });
+    p.rect_stroke(r, 1.0, Stroke::new(1.5, pal.accent), egui::StrokeKind::Middle);
+}
+
+/// The colours a note's frame and grips are drawn in: on a sheet, its paper's.
+fn note_pal(m: &Model, view: Id) -> &'static Palette {
+    lit_pal(m.sheet(view).is_some())
+}
+
+/// An arrow from where one note's text leaves to just short of the next note's corner, `to`.
+fn run_arrow(p: &egui::Painter, from: Pos2, to: Pos2, ink: egui::Color32) {
+    let along = to - from;
+    if along.length() < 16.0 {
+        return;
+    }
+    let u = along.normalized();
+    let (tip, side) = (to - 6.0 * u, 3.5 * u.rot90());
+    let back = tip - 9.0 * u;
+    p.line_segment([from, back], Stroke::new(1.0, ink));
+    p.add(Shape::convex_polygon(vec![tip, back + side, back - side], ink, Stroke::NONE));
 }
 
 impl BimApp {
+    /// The run of selected note `id` in view `view`: a frame round each note of it there, one with nothing left to show too, the
+    /// others' grey, and an arrow from the foot of each, where its text leaves, to the top of the next.
+    fn note_run(&mut self, p: &egui::Painter, at: Place, d: &Drawing, m: &Model, id: Id, view: Id) {
+        let pal = note_pal(m, view);
+        let mut last: Option<Pos2> = None;
+        for part in flow::run_of(m, id) {
+            let Some(Element::Text(n)) = m.elements.get(part) else { continue };
+            if !m.same(n.view, view) {
+                last = None;
+                continue;
+            }
+            let l = self.note_laid(m, n);
+            let frame = d.note_frame(n);
+            let screen = |q: (f64, f64)| at.pos(frame.px(q));
+            let [x0, y0, x1, y1] = l.frame(0.5 * l.size);
+            let corners: Vec<Pos2> = [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)].into_iter().map(screen).collect();
+            let ink = if part == id { pal.accent } else { pal.muted };
+            p.extend(Shape::dashed_line(&corners, Stroke::new(1.0, ink), 4.0, 3.0));
+            if let Some(from) = last {
+                run_arrow(p, from, screen((x0, y0)), pal.muted);
+            }
+            let left = l.column_left(l.lines.last().map_or(0, |l| l.column));
+            last = Some(screen((left + 0.5 * l.column_width.unwrap_or(l.width), y1)));
+        }
+    }
+
+    /// The Options Bar with a note selected: Continue in Another Note, and which of its run it is.
+    pub(crate) fn note_selected_options(&mut self, ui: &mut Ui) {
+        let &[id] = self.selection.as_slice() else { return };
+        if !is_note(&self.session.model, id) {
+            return;
+        }
+        let run = flow::run_of(&self.session.model, id);
+        if run.len() > 1
+            && let Some(i) = run.iter().position(|x| *x == id)
+        {
+            ui.label(RichText::new(tf("Note {} of {}", &[&(i + 1).to_string(), &run.len().to_string()])).color(pal().muted))
+                .on_hover_text(t("The frames and arrows round these notes are on the screen only and never print"));
+            let tip = t("Take this note away; the one before it shows its text again");
+            if i > 0 && ui.button(t("Join with Previous Note")).on_hover_text(tip).clicked() {
+                self.run("delete", json!({"ids": [id]}));
+                self.selection = vec![run[i - 1]];
+                return;
+            }
+        }
+        let tip = t("Place a note that shows what this one has no room for, here or on another sheet; the numbering goes on");
+        if ui.button(t("Continue in Another Note")).on_hover_text(tip).clicked() {
+            self.continue_note(id);
+        }
+    }
+
     /// A drag that begins on a grip of the selected note, where the view's last picture had it, takes hold of it. Called before
     /// the view's other drags, which wait while `note_grip` is held.
     pub(crate) fn note_grip_press(&mut self, ui: &Ui, response: &Response) {
@@ -807,14 +977,18 @@ impl BimApp {
             return;
         };
         let frame = d.note_frame(n);
-        let layout = self.note_laid(n);
+        let pal = note_pal(&model, view);
+        let layout = self.note_laid(&model, n);
         let screen = |q: (f64, f64)| at.pos(frame.px(q));
-        self.note_grips_at = Grip::of(&layout).into_iter().map(|g| (g, screen(g.place(n, &layout)))).collect();
+        if n.linked() {
+            self.note_run(p, at, d, &model, id, view);
+        }
+        self.note_grips_at = Grip::of(n, &layout).into_iter().map(|g| (g, screen(g.place(n, &layout)))).collect();
         let pointer = ui.input(|i| i.pointer.latest_pos()).map(|q| frame.mm(((q.x - at.origin.x) / at.k, (q.y - at.origin.y) / at.k)));
         let (Some(g), Some(to)) = (self.note_grip, pointer) else {
             let hover = ui.input(|i| i.pointer.hover_pos()).filter(|_| response.hovered());
             for (g, at) in &self.note_grips_at {
-                grip_square(p, *at, false);
+                grip_square(p, pal, *at, false);
                 if hover.is_some_and(|q| q.distance(*at) <= REACH) {
                     response.clone().on_hover_text_at_pointer(g.tip());
                 }
@@ -834,14 +1008,15 @@ impl BimApp {
             self.note_grip = None;
             return;
         }
+        let model = flow::with(&model, id, &pulled);
         let shown = render::sketch(&model, d.view, id, &Element::Text(pulled.clone()));
         paint(p, Place { hide: None, ..at }, &shown, &[], None, self.thin, &[]);
-        let now = self.note_laid(&pulled);
+        let now = self.note_laid(&model, &pulled);
         let [l, top, r, b] = now.frame(0.5 * now.size);
         let corners: Vec<Pos2> = [(l, top), (r, top), (r, b), (l, b), (l, top)].into_iter().map(screen).collect();
-        p.extend(Shape::dashed_line(&corners, Stroke::new(1.0, canvas_pal().accent), 4.0, 3.0));
-        for g2 in Grip::of(&now) {
-            grip_square(p, screen(g2.place(&pulled, &now)), g2 == g);
+        p.extend(Shape::dashed_line(&corners, Stroke::new(1.0, pal.accent), 4.0, 3.0));
+        for g2 in Grip::of(&pulled, &now) {
+            grip_square(p, pal, screen(g2.place(&pulled, &now)), g2 == g);
         }
     }
 }

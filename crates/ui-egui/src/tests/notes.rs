@@ -327,6 +327,55 @@ fn a_notes_side_and_foot_are_dragged_to_its_columns_width_and_height() {
     assert_eq!(kept(&h), was);
 }
 
+/// Continue in Another Note: a click places the note the rest goes in, both are written in as one text, and the caret goes over
+/// with what is typed.
+#[test]
+fn a_note_is_continued_in_another_with_a_click_and_written_across_both() {
+    let words = (1..=8).map(|i| format!("Item {i}")).collect::<Vec<_>>().join("\\n");
+    let script = format!(
+        "{BOX}\ntext {{\"text\": \"{words}\", \"at\": [1000, 5000], \"width\": 30, \"paragraphs\": [{{\"from\": 0, \"to\": 8, \"list\": \"number\"}}]}}"
+    );
+    let mut h = app_at(&script, 0.05);
+    let first = ids(&h, "text")[0];
+    click(&mut h, P2(1900.0, 4900.0));
+    assert_eq!(h.state().selection, vec![first]);
+    let steps = h.state().session.history().len();
+    press(&mut h, "Continue in Another Note");
+    click(&mut h, P2(5000.0, 5000.0));
+    let second = ids(&h, "text")[1];
+    assert_eq!((h.state().selection.clone(), h.state().tool.clone()), (vec![second], Tool::Modify), "{}", h.state().status.text);
+    assert_eq!(h.state().session.history().len(), steps + 1);
+    let text = |h: &Harness<BimApp>| note(h, first).text;
+    let shown = |h: &Harness<BimApp>, id: Id| bimcraft_core::text::flow::shown_text(&h.state().session.model, &note(h, id));
+    assert_eq!(
+        (shown(&h, first).as_str(), shown(&h, second).as_str()),
+        ("Item 1\nItem 2\nItem 3\nItem 4", "Item 5\nItem 6\nItem 7\nItem 8")
+    );
+    // Written in the second, it is the one text.
+    double_click(&mut h, P2(5900.0, 4900.0));
+    let e = h.state().note_edit.clone().unwrap();
+    assert_eq!((e.id, e.place, e.selected().as_str()), (Some(first), Some(second), "Item 5\nItem 6\nItem 7\nItem 8"));
+    key(&mut h, Key::End);
+    typed(&mut h, " and more");
+    h.state_mut().finish_note();
+    assert!(text(&h).ends_with("Item 8 and more"), "{}", text(&h));
+    // An item written at the foot of the first goes over to the second, and the caret with it.
+    double_click(&mut h, P2(1900.0, 4900.0));
+    h.state_mut().note_edit.as_mut().unwrap().put(27, false);
+    assert_eq!(h.state().note_edit.as_ref().unwrap().place, None);
+    key(&mut h, Key::Enter);
+    typed(&mut h, "New");
+    assert_eq!(h.state().note_edit.as_ref().unwrap().place, Some(second));
+    h.state_mut().finish_note();
+    assert!(shown(&h, second).starts_with("New\nItem 5"), "{}", text(&h));
+    // The second joined with the first again, that says it all.
+    h.state_mut().selection = vec![second];
+    h.run();
+    press(&mut h, "Join with Previous Note");
+    assert_eq!((h.state().selection.clone(), ids(&h, "text").len()), (vec![first], 1));
+    assert_eq!(shown(&h, first), text(&h));
+}
+
 /// Properties: a note's columns, width and spacing, blank as its type says.
 #[test]
 fn properties_set_a_notes_columns_and_spacing() {
@@ -395,5 +444,34 @@ fn note_list_shots() {
         h.get_by_label("List").click();
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("note-list-{name}.png"))).unwrap();
+    }
+}
+
+/// A run of notes in the two layouts, light and dark, for looking at.
+#[test]
+#[ignore = "writes pictures to BIMCRAFT_SHOTS"]
+fn note_run_shots() {
+    use crate::style::Profile;
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let words =
+        (1..=14).map(|i| format!("General note {i}, long enough to take a second line of the note")).collect::<Vec<_>>().join("\\n");
+    let script = format!(
+        "{BOX}\nsheet {{\"number\": \"A0.1\", \"name\": \"General Notes\"}}\n@a = text {{\"text\": \"{words}\", \"view\": \"A0.1\", \"at\": \
+         [40, 260], \"width\": 75, \"column_height\": 70, \"paragraphs\": [{{\"from\": 0, \"to\": 14, \"list\": \"number\"}}]}}\n\
+         @b = text {{\"continues\": \"@a\", \"view\": \"A0.1\", \"at\": [130, 200], \"width\": 75, \"column_height\": 30}}\n\
+         text {{\"continues\": \"@b\", \"view\": \"A0.1\", \"at\": [220, 140], \"width\": 75}}"
+    );
+    for (name, profile, dark) in [("rev-light", Profile::Rev, false), ("bimcraft-dark", Profile::BimCraft, true)] {
+        let mut h = super::software::drawn(&script, profile, dark, false);
+        let sheet = ids(&h, "sheet")[0];
+        h.state_mut().open_sheet(Sheet::Paper(sheet));
+        let second = ids(&h, "text")[1];
+        h.state_mut().selection = vec![second];
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("note-run-{name}.png"))).unwrap();
+        h.state_mut().edit_note(second);
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("note-run-writing-{name}.png"))).unwrap();
     }
 }
