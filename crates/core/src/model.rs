@@ -599,7 +599,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// lines unbroken and unnumbered, and lose the rest on save. An older file needs no step: it holds none.
 ///
 /// 52: a text note may carry on in others (`Note::then`, `continues`, `part`), which have no text of their own; a build that
-/// reads up to 51 refuses a note without text. An older file needs no step: it holds none.
+/// reads up to 51 refuses a note without text. A text type may be all capitals (`all_caps`), and a project
+/// has words of its own (`spelling_words`). An older file needs no step: it holds none.
 pub const FORMAT: u32 = 52;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -8344,6 +8345,9 @@ pub struct Model {
     /// desktop opens on the lowest level's plan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub starting_view: Option<crate::starting_view::StartingView>,
+    /// The project's own words, which Check Spelling takes as right whatever their case ([`crate::text::spell`]).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub spelling_words: BTreeSet<String>,
     /// Its plant databases: plants a user brought in or copied from the shipped library to change, and those of the
     /// library its types link, kept as they were ([`crate::plants`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -9176,6 +9180,7 @@ impl Model {
             browser: Default::default(),
             browser_schemes: BTreeMap::new(),
             starting_view: None,
+            spelling_words: BTreeSet::new(),
             plant_databases: Vec::new(),
             voltages: crate::electrical::voltages(),
             distribution_systems: crate::electrical::distribution_systems(),
@@ -16920,6 +16925,7 @@ impl Model {
             s.check(n)?;
         }
         self.browser.check(self)?;
+        crate::text::spell::check_words(&self.spelling_words)?;
         if let Some(v) = &self.starting_view {
             v.check().map_err(|e| format!("the starting view: {e}"))?;
         }
@@ -20321,6 +20327,7 @@ impl Model {
             browser,
             browser_schemes,
             starting_view,
+            spelling_words,
             plant_databases,
             voltages,
             distribution_systems,
@@ -20408,6 +20415,7 @@ impl Model {
             && *browser == o.browser
             && *browser_schemes == o.browser_schemes
             && *starting_view == o.starting_view
+            && *spelling_words == o.spelling_words
             && *plant_databases == o.plant_databases
             && *voltages == o.voltages
             && *distribution_systems == o.distribution_systems

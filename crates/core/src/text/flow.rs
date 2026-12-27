@@ -25,6 +25,9 @@ pub fn story<'a>(m: &'a Model, n: &'a Note) -> &'a Note {
     n.continues.and_then(|g| note(m, g)).unwrap_or(n)
 }
 
+/// How a note of a run is set: its width, how many columns, the gap between them and their height.
+type Columns = (Option<f64>, u32, Option<f64>, Option<f64>);
+
 /// What a run is laid out by: its text's type, the note that holds it, and how each of its notes is set.
 #[derive(PartialEq)]
 struct Key {
@@ -34,7 +37,7 @@ struct Key {
     paragraphs: Vec<Paragraphs>,
     override_format: bool,
     spacing: (Option<f64>, Option<f64>),
-    notes: Vec<(Option<f64>, u32, Option<f64>, Option<f64>)>,
+    notes: Vec<Columns>,
 }
 
 impl Key {
@@ -51,7 +54,7 @@ impl Key {
             && self.kind == *kind
     }
 
-    fn of_note(n: &Note) -> (Option<f64>, u32, Option<f64>, Option<f64>) {
+    fn of_note(n: &Note) -> Columns {
         (n.width, n.columns, n.column_gap, n.column_height)
     }
 }

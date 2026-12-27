@@ -16,9 +16,11 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
+pub mod find;
 pub mod flow;
 pub mod paragraphs;
 pub mod paste;
+pub mod spell;
 pub mod system;
 
 use crate::language::Language;
@@ -200,6 +202,9 @@ pub struct TextType {
     pub italic: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub underline: bool,
+    /// Every letter drawn as a capital, the text itself as it was typed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub all_caps: bool,
     #[serde(default = "one", skip_serializing_if = "is_one")]
     pub width_factor: f64,
     /// Extra advance after every character but the last on a line, mm on paper.
@@ -270,6 +275,7 @@ impl Default for TextType {
             bold: false,
             italic: false,
             underline: false,
+            all_caps: false,
             width_factor: 1.0,
             letter_spacing: 0.0,
             line_spacing: 1.0,
@@ -341,6 +347,7 @@ impl TextType {
             bold,
             italic,
             underline,
+            all_caps,
             width_factor,
             letter_spacing,
             line_spacing,
@@ -359,6 +366,7 @@ impl TextType {
             bold,
             italic,
             underline,
+            all_caps,
             width_factor,
             letter_spacing,
             line_spacing,
@@ -387,6 +395,7 @@ pub enum TextTypeFieldKind {
     Bold,
     Italic,
     Underline,
+    AllCaps,
     WidthFactor,
     LetterSpacing,
     LineSpacing,
@@ -425,6 +434,7 @@ impl TextTypeField {
             TextTypeFieldKind::Bold => "bold",
             TextTypeFieldKind::Italic => "italic",
             TextTypeFieldKind::Underline => "underline",
+            TextTypeFieldKind::AllCaps => "all_caps",
             TextTypeFieldKind::WidthFactor => "width_factor",
             TextTypeFieldKind::LetterSpacing => "letter_spacing",
             TextTypeFieldKind::LineSpacing => "line_spacing",
@@ -538,6 +548,16 @@ pub const TEXT_TYPE_FIELDS: &[TextTypeField] = &[
         kind: TextTypeFieldKind::Underline,
         group: "Text",
         label: "Underline",
+        min: 0.0,
+        max: 0.0,
+        speed: 0.0,
+        decimals: 0,
+        mm: false,
+    },
+    TextTypeField {
+        kind: TextTypeFieldKind::AllCaps,
+        group: "Text",
+        label: "All Caps",
         min: 0.0,
         max: 0.0,
         speed: 0.0,
@@ -1163,6 +1183,7 @@ pub fn layout_block(t: &TextType, text: &str, styles: &[Style], b: &Block) -> La
         let mut before = None;
         let mut chars: Vec<Placed> = Vec::with_capacity(line.len());
         for (index, (byte, ch)) in (start..).zip(line.char_indices().skip(start - begin)) {
+            let ch = if t.all_caps { capital(ch) } else { ch };
             let style = styles.get(index).copied().unwrap_or_default();
             let face = faces.of(style);
             let mut shape = shape(&face, ch);
@@ -1278,6 +1299,15 @@ pub fn layout_block(t: &TextType, text: &str, styles: &[Style], b: &Block) -> La
         column_gap: gap,
         from: b.from,
         next,
+    }
+}
+
+/// `c` as a capital, where one letter is.
+fn capital(c: char) -> char {
+    let mut up = c.to_uppercase();
+    match (up.next(), up.next()) {
+        (Some(u), None) => u,
+        _ => c,
     }
 }
 

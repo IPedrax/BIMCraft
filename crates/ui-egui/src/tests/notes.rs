@@ -523,3 +523,96 @@ fn note_run_shots() {
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("note-run-writing-{name}.png"))).unwrap();
     }
 }
+
+/// Annotate > Find/Replace: the list as it is typed, a click that opens the sheet a text is on, Replace on it alone, then Replace All.
+#[test]
+fn find_replace_lists_each_text_goes_to_it_and_replaces_one_or_all() {
+    let script = format!(
+        "{BOX}\nsheet {{\"number\": \"A1\", \"name\": \"Master Plan\"}}\ntext {{\"text\": \"Master bath\", \"at\": [1000, 5000]}}\n\
+         text {{\"text\": \"See master plan\", \"view\": \"A1\", \"at\": [40, 200]}}"
+    );
+    let mut h = app(&script);
+    let (sheet, notes) = (ids(&h, "sheet")[0], ids(&h, "text"));
+    press(&mut h, "Annotate");
+    press_in_panel(&mut h, "Text", "Find/Replace");
+    h.state_mut().find_replace.as_mut().unwrap().find = "master".into();
+    h.state_mut().find_replace.as_mut().unwrap().with = "Primary".into();
+    h.run();
+    assert!(h.query_by_label("Found 3 in 3 texts. Click one to see it.").is_some());
+    h.get_by_label_contains("See master plan").click();
+    h.run();
+    assert_eq!((h.state().sheet, h.state().selection.clone()), (Sheet::Paper(sheet), vec![notes[1]]));
+    h.get_by_label("Replace").click();
+    h.run();
+    assert_eq!((note(&h, notes[1]).text.as_str(), note(&h, notes[0]).text.as_str()), ("See Primary plan", "Master bath"));
+    let steps = h.state().session.history().len();
+    h.get_by_label("Replace All").click();
+    h.run();
+    assert_eq!((note(&h, notes[0]).text.as_str(), h.state().session.history().len()), ("Primary bath", steps + 1));
+    assert_eq!(h.state().session.model.sheet(sheet).unwrap().name, "Primary Plan");
+    assert!(h.query_by_label("Not found.").is_some());
+    h.get_by_label("Close").click();
+    h.run();
+    assert!(h.state().find_replace.is_none());
+}
+
+/// Find/Replace with a few texts found, for looking at.
+#[test]
+#[ignore = "writes pictures to BIMCRAFT_SHOTS"]
+fn find_replace_shots() {
+    use crate::style::Profile;
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let script = format!(
+        "{BOX}\nsheet {{\"number\": \"A0.1\", \"name\": \"Master Suite Notes\"}}\ntext {{\"text\": \"Master bath: tile to 7 feet\", \"at\": [1000, 5000]}}\n\
+         text {{\"text\": \"Contractor shall verify all dimensions in the master bedroom and the master bath before starting any work\", \
+         \"view\": \"A0.1\", \"at\": [40, 200], \"width\": 90}}"
+    );
+    for (name, profile, dark) in [("rev-light", Profile::Rev, false), ("bimcraft-dark", Profile::BimCraft, true)] {
+        let mut h = super::software::drawn(&script, profile, dark, false);
+        h.state_mut().open_find_replace();
+        h.state_mut().find_replace.as_mut().unwrap().find = "master".into();
+        h.state_mut().find_replace.as_mut().unwrap().with = "primary".into();
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("find-replace-{name}.png"))).unwrap();
+        h.state_mut().find_replace = None;
+        h.state_mut().run("text", serde_json::json!({"text": "Contracter to recieve muntins, recieve wokr", "at": [1000, 3000]}));
+        h.state_mut().open_spelling();
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("spelling-{name}.png"))).unwrap();
+    }
+}
+
+/// Annotate > Spelling: a word picked with its suggestion ready, Change All, Add to Dictionary and Ignore, till none is left.
+#[test]
+fn spelling_changes_adds_and_ignores_the_words_no_dictionary_holds() {
+    let script = format!(
+        "{BOX}\ntext {{\"text\": \"Contractor to recieve muntins\", \"at\": [1000, 5000]}}\n\
+         text {{\"text\": \"Recieve Halbrook doors, recieve wokr\", \"at\": [1000, 3000]}}"
+    );
+    let mut h = app(&script);
+    let notes = ids(&h, "text");
+    press(&mut h, "Annotate");
+    press_in_panel(&mut h, "Text", "Spelling");
+    let word = |h: &Harness<BimApp>| h.state().spelling.as_ref().unwrap().word.clone();
+    assert_eq!(word(&h).as_deref(), Some("recieve"));
+    h.get_by_label("Change All").click();
+    h.run();
+    assert_eq!(note(&h, notes[0]).text, "Contractor to receive muntins");
+    assert_eq!(note(&h, notes[1]).text, "Recieve Halbrook doors, receive wokr");
+    assert_eq!((word(&h).as_deref(), h.state().selection.clone()), (Some("Recieve"), vec![notes[1]]));
+    h.get_by_label("Change").click();
+    h.run();
+    assert_eq!(word(&h).as_deref(), Some("Halbrook"));
+    h.get_by_label("Add to Dictionary").click();
+    h.run();
+    assert!(h.state().session.model.spelling_words.contains("Halbrook"));
+    assert_eq!(word(&h).as_deref(), Some("wokr"));
+    h.get_by_label("Ignore").click();
+    h.run();
+    assert!(word(&h).is_none() && h.query_by_label("No misspelled words.").is_some());
+    assert_eq!(note(&h, notes[1]).text, "Receive Halbrook doors, receive wokr");
+    h.get_by_label("Close").click();
+    h.run();
+    assert!(h.state().spelling.is_none());
+}

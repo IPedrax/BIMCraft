@@ -211,7 +211,7 @@ round top, a ring on its axis, a tube, a horn, a solid in dots), and a selected 
 On a family's tabs a panel's name lists its tools only while some are out of sight (handed over or folded to make room): with
 every tool on the ribbon it is painted, and no button (`ribbon::panel`, on a `family:` tab only; a project's panels keep theirs).
 Undo and Redo are the document's own (`Draft`), and never undo the project.
-Find/Replace, beside Text on Annotate's Detail panel (`editor/find_replace.rs`), works on the family's text: Find and Replace
+Find/Replace, beside Text on Annotate's Detail panel (`editor/find_replace.rs`; the replacing is the core's `text::find::replaced`), works on the family's text: Find and Replace
 with, Match case, Match whole word only; Find All selects the texts it is found in, Replace All replaces it in every one, the dialog's visit one step of the history. What a text names in braces (`{Width}`, a parameter) is
 neither found nor changed. It has no key in a family yet (the project's FR is Filled Region); Find lists it.
 Family Types is Revit's (`editor/types_dialog.rs`): Type name, a drop-down of the types with New Type (a name asked, the type
