@@ -1,0 +1,197 @@
+{
+ "category": "specialty",
+ "connectors": [
+  {
+   "at": [
+    0.0,
+    0.0,
+    200.0
+   ],
+   "classification": "equipment",
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "guid": "3d00f0c5-4be8-4b15-a80b-a13fec0c0cbf",
+   "id": 998369,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 1,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A leg of radius r0 at the floor and r1 at the top, leaning from a to b\nfn leg(a, b, r0, r1) { let s = loft(ngon(r0, 20), ngon(r1, 20).move(b[0] - a[0], b[1] - a[1]), b[2] - a[2]); s.move(a[0], a[1], a[2]) }\n// A cabinet's front from (x0, z0) to (x1, z1), standing before y, with a shadow gap round it\nfn front(x0, z0, x1, z1, y) { bx(x0 + 2, y - 19, z0 + 2, x1 - 2, y, z1 - 2) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet z = h - p.Tank_Height;\no.push(bx(-w / 2, -d + 20, 0, w / 2, 0, z).material(p.Cabinet_Material));\nfor s in [-1, 1] { o.push(front(min(0, s * w / 2), 0, max(0, s * w / 2), z, -d + 20).material(p.Cabinet_Material)); }\no.push(bx(-w / 2 + 8, -d + 28, z + 8, w / 2 - 8, -8, z + 50).material(\"Sand\"));\no.push(bx(-w / 2 + 8, -d + 28, z + 50, w / 2 - 8, -8, h - 60).material(\"Pool Water\"));\no.push(bx(-w / 2, -d + 20, z, w / 2, -d + 28, h - 20).material(\"Clear Glass\"));\nfor x in [-w / 2, w / 2 - 8] { o.push(bx(x, -d + 28, z, x + 8, 0, h - 20).material(\"Clear Glass\")); }\no.push(bx(-w / 2, -d + 20, h - 35, w / 2, 0, h).material(p.Cabinet_Material));\nfor q in [[-0.3, 0.45], [-0.22, 0.3], [0.25, 0.5], [0.33, 0.35]] { for s in [-1, 0, 1] { o.push(leg([q[0] * w, -d / 2, z + 50], [q[0] * w + s * 45, -d / 2 + s * 20, z + 50 + q[1] * p.Tank_Height], 9, 2).material(\"Leaves\")); } }\no\n",
+   "from": 0.0,
+   "guid": "ab509185-249e-47a8-abdf-bdd61b06f649",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998368,
+   "to": 0.0
+  }
+ ],
+ "name": "Aquarium",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1000
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 400
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 1300
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Tank Height",
+   "value": 500
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Cabinet Material",
+   "value": "Black Ash"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 230
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 150
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "1000": {},
+  "1500": {
+   "Depth": 500,
+   "Tank Height": 600,
+   "Width": 1500
+  }
+ },
+ "materials": {
+  "Black Ash": {
+   "color": [
+    52,
+    48,
+    46
+   ]
+  },
+  "Clear Glass": {
+   "color": [
+    178,
+    206,
+    222
+   ],
+   "transparency": 70
+  },
+  "Leaves": {
+   "color": [
+    92,
+    124,
+    78
+   ]
+  },
+  "Pool Water": {
+   "color": [
+    96,
+    176,
+    194
+   ],
+   "transparency": 40
+  },
+  "Sand": {
+   "color": [
+    222,
+    200,
+    156
+   ]
+  }
+ }
+}

@@ -4,24 +4,24 @@ use crate::lang::{t, tf};
 use bimcraft_core::adaptive::{self, Constrained, Definition, Evaluated, Frame, Host, Operation, OrientsTo, Placement, PointType, Show};
 use bimcraft_core::family::{Expr, Kind as Holds, Val};
 use bimcraft_i18n::msg;
-use egui::{ComboBox, DragValue, RichText, Role, TextEdit, Ui, WidgetInfo};
+use egui::{ComboBox, DragValue, Role, TextEdit, Ui, WidgetInfo};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 /// Where a point is, mm.
 fn position(ui: &mut Ui, value: &mut Frame) {
     ui.horizontal(|ui| {
-        ui.label(t("Position (mm)"));
+        ui.label(t("Position"));
         for v in &mut value.origin {
-            ui.add(DragValue::new(v).speed(5.));
+            ui.add(crate::length::model(v, -bimcraft_core::model::MAX_COORD..=bimcraft_core::model::MAX_COORD));
         }
     });
 }
 fn frame(ui: &mut Ui, value: &mut Frame) {
     ui.horizontal(|ui| {
-        ui.label(t("Position (mm)"));
+        ui.label(t("Position"));
         for v in &mut value.origin {
-            ui.add(DragValue::new(v).speed(5.));
+            ui.add(crate::length::model(v, -bimcraft_core::model::MAX_COORD..=bimcraft_core::model::MAX_COORD));
         }
     });
     let mut delta = [0.; 3];
@@ -226,7 +226,7 @@ pub(crate) fn show(
     });
     let report = d.evaluate(values, &d.preview);
     ui.separator();
-    ui.label(RichText::new(t("Evaluation and host references")).strong());
+    crate::style::section(ui, t("Evaluation and host references"));
     for id in &report.order {
         ui.collapsing(tf("{}: valid", &[id]), |ui| {
             if let Some(Evaluated::Point { frame }) = report.values.get(id) {
@@ -343,6 +343,12 @@ pub(crate) enum Slot {
     Radius,
     /// A text's Rotation.
     Rotation,
+    /// A revision table's row height.
+    Row,
+    /// A revision table's height, User Defined.
+    Tall,
+    /// The width of a revision table's column, by its place.
+    Column(usize),
 }
 
 /// What Associate Family Parameter ties a row of: an adaptive definition's element, or a family's own forms.
@@ -374,6 +380,8 @@ pub(crate) struct Associating {
     pub(crate) label: String,
     pub(crate) chosen: Option<String>,
     pub(crate) new: Option<(String, bool)>,
+    /// A family type's category (T24): only the family's family type parameters of it are offered.
+    pub(crate) of: Option<bimcraft_core::family::Category>,
 }
 
 /// A parameter New Parameter adds to the family: its name, what it holds, whether each instance has its own, and its value
@@ -523,7 +531,7 @@ fn material_row(ui: &mut Ui, material: &mut String, values: &BTreeMap<String, Va
 /// Associate Family Parameter, opening on `field` of `id`: tied already to one of `params`, that one is chosen.
 pub(crate) fn associating(id: &str, field: Field, kind: Holds, label: &str, now: Option<&str>, params: &[(String, Holds)]) -> Associating {
     let chosen = now.filter(|n| params.iter().any(|(p, k)| p == n && *k == kind)).map(String::from);
-    Associating { id: id.to_string(), field, kind, label: label.to_string(), chosen, new: None }
+    Associating { id: id.to_string(), field, kind, label: label.to_string(), chosen, new: None, of: None }
 }
 
 /// The name a measurement's value goes by in Properties, as Revit's.
@@ -714,65 +722,71 @@ pub(crate) fn associate(
     ctx: &egui::Context,
     a: &mut Associating,
     d: &mut dyn Tied,
-    params: &[(String, Holds)],
+    params: &[(&str, Holds, Option<bimcraft_core::family::Category>)],
     values: &BTreeMap<String, Val>,
 ) -> (bool, Option<NewParameter>) {
+    let of = a.of;
     let (mut done, mut add, mut ok, mut cancel) = (false, None, false, false);
     let title = if a.new.is_some() { t("Parameter Properties") } else { t("Associate Family Parameter") };
-    let r = crate::popup::Modal::new(egui::Id::unique("associate-family-parameter"), title).width(380.0).show(ctx, |ui| {
-        crate::popup::body(ui, |ui| {
-            if let Some((name, instance)) = &mut a.new {
-                egui::Grid::new("parameter-properties").num_columns(2).spacing(egui::vec2(12.0, 6.0)).show(ui, |ui| {
-                    let l = ui.label(t("Name:"));
-                    ui.add_sized([220.0, ui.spacing().interact_size.y], TextEdit::singleline(name)).labelled_by(l.id);
-                    ui.end_row();
-                    ui.label("");
-                    ui.horizontal(|ui| {
-                        ui.radio_value(instance, false, t("Type"));
-                        ui.radio_value(instance, true, t("Instance"));
+    let r = crate::popup::Modal::new(egui::Id::unique("associate-family-parameter"), title)
+        .icon(crate::icons::Icon::Parameters)
+        .width(380.0)
+        .show(ctx, |ui| {
+            crate::popup::body(ui, |ui| {
+                if let Some((name, instance)) = &mut a.new {
+                    egui::Grid::new("parameter-properties").num_columns(2).spacing(egui::vec2(12.0, 6.0)).show(ui, |ui| {
+                        let l = ui.label(t("Name:"));
+                        ui.add_sized([220.0, ui.spacing().interact_size.y], TextEdit::singleline(name)).labelled_by(l.id);
+                        ui.end_row();
+                        ui.label("");
+                        ui.horizontal(|ui| {
+                            ui.radio_value(instance, false, t("Type"));
+                            ui.radio_value(instance, true, t("Instance"));
+                        });
+                        ui.end_row();
+                        ui.label(t("Type of Parameter:"));
+                        ui.label(t(holds(a.kind)));
+                        ui.end_row();
                     });
-                    ui.end_row();
-                    ui.label(t("Type of Parameter:"));
-                    ui.label(t(holds(a.kind)));
-                    ui.end_row();
-                });
-                let name = name.trim();
-                if params.iter().any(|(p, _)| p == name) {
-                    ui.colored_label(ui.visuals().error_fg_color, tf("The family has a parameter named {} already.", &[name]));
-                }
-            } else {
-                ui.label(tf("Family parameter: {}", &[t(&a.label)]));
-                ui.label(tf("Parameter type: {}", &[t(holds(a.kind))]));
-                ui.add_space(6.0);
-                ui.label(t("Existing family parameters of compatible type:"));
-                egui::Frame::group(ui.style()).show(ui, |ui| {
-                    ui.set_min_width(ui.available_width());
-                    if ui.selectable_label(a.chosen.is_none(), t("<None>")).clicked() {
-                        a.chosen = None;
+                    let name = name.trim();
+                    if params.iter().any(|(p, ..)| *p == name) {
+                        ui.colored_label(ui.visuals().error_fg_color, tf("The family has a parameter named {} already.", &[name]));
                     }
-                    for (name, _) in params.iter().filter(|(_, k)| *k == a.kind) {
-                        if ui.selectable_label(a.chosen.as_ref() == Some(name), name.as_str()).clicked() {
-                            a.chosen = Some(name.clone());
+                } else {
+                    ui.label(tf("Family parameter: {}", &[t(&a.label)]));
+                    ui.label(tf("Parameter type: {}", &[t(holds(a.kind))]));
+                    ui.add_space(6.0);
+                    ui.label(t("Existing family parameters of compatible type:"));
+                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                        ui.set_min_width(ui.available_width());
+                        if ui.selectable_label(a.chosen.is_none(), t("<None>")).clicked() {
+                            a.chosen = None;
                         }
+                        for &(name, _, _) in
+                            params.iter().filter(|(_, kind, category)| *kind == a.kind && (a.kind != Holds::FamilyType || *category == of))
+                        {
+                            if ui.selectable_label(a.chosen.as_deref() == Some(name), name).clicked() {
+                                a.chosen = Some(name.to_string());
+                            }
+                        }
+                    });
+                    if ui.button(t("New Parameter")).clicked() {
+                        a.new = Some((String::new(), false));
                     }
-                });
-                if ui.button(t("New Parameter")).clicked() {
-                    a.new = Some((String::new(), false));
                 }
-            }
-        });
-        crate::popup::footer(ui, |ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                cancel = ui.button(t("Cancel")).clicked();
-                ok = ui.button(t("OK")).clicked();
+            });
+            crate::popup::footer(ui, |ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                    cancel = ui.button(t("Cancel")).clicked();
+                    ok = ui.add(crate::popup::primary(t("OK"))).clicked();
+                });
             });
         });
-    });
     match a.new.take() {
         // Parameter Properties: OK adds the parameter, chosen; Cancel goes back to the list.
         Some((typed, instance)) => {
             let name = typed.trim().to_string();
-            if ok && !name.is_empty() && !params.iter().any(|(p, _)| *p == name) {
+            if ok && !name.is_empty() && !params.iter().any(|(p, ..)| *p == name) {
                 add = Some(NewParameter { name: name.clone(), kind: a.kind, instance, value: d.value_now(a, values) });
                 a.chosen = Some(name);
             } else if !(cancel || r.should_close()) {

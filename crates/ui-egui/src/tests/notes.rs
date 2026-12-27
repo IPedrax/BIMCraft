@@ -163,6 +163,33 @@ fn text_type_properties_sets_letter_spacing() {
 }
 
 #[test]
+fn text_type_properties_picks_what_a_notes_leader_ends_with() {
+    let script = format!("{BOX}\ntext {{\"text\": \"Note\", \"at\": [2000, 3000], \"leader\": [3500, 2000]}}");
+    let mut h = app(&script);
+    click(&mut h, P2(2100.0, 2950.0));
+    press(&mut h, "Edit Type");
+    assert!(h.query_by_label("Leader Arrowhead").is_some(), "{}", h.state().status.text);
+    h.get_by_label("Leader Arrowhead").click();
+    h.run();
+    for name in ["Arrow Filled", "Arrow Filled Wide", "Arrow Empty", "Dot Filled", "Dot Empty", "None"] {
+        assert!(h.query_all_by_label(name).next().is_some(), "{name} is offered");
+    }
+    press(&mut h, "Dot Filled");
+    type_into(&mut h, "Arrowhead Size", "4");
+    press(&mut h, "OK");
+    let t = &h.state().session.model.text_types["2.5mm"];
+    assert_eq!((t.leader_arrowhead, t.arrowhead_size), (bimcraft_core::spots::Arrowhead::Dot, 4.0));
+    // Nothing at the end has no size to give.
+    press(&mut h, "Edit Type");
+    h.get_by_label("Leader Arrowhead").click();
+    h.run();
+    press(&mut h, "None");
+    assert!(h.query_by_label("Arrowhead Size").is_none());
+    press(&mut h, "OK");
+    assert_eq!(h.state().session.model.text_types["2.5mm"].leader_arrowhead, bimcraft_core::spots::Arrowhead::None);
+}
+
+#[test]
 fn text_type_properties_under_a_built_in_standard_are_read_only_until_duplicated() {
     use egui_kittest::kittest::NodeT;
     let script = format!("{BOX}\ntext {{\"text\": \"Note\", \"at\": [2000, 3000]}}");
@@ -183,4 +210,32 @@ fn text_type_properties_under_a_built_in_standard_are_read_only_until_duplicated
     press(&mut h, "OK");
     assert!(h.state().text_type_dialog.is_none(), "{}", h.state().status.text);
     assert_eq!(h.state().session.model.text_types["2.5mm"].letter_spacing, 1.5);
+}
+
+/// Screenshots for a look (not a check) of Text Type Properties with the arrowheads listed, in Rev and BIMCraft, light, dark and
+/// Dark UI with a Light Canvas: `BIMCRAFT_SHOTS=/dir cargo test -p bimcraft-ui-egui note_arrowhead_shots -- --ignored`.
+#[test]
+#[ignore]
+fn note_arrowhead_shots() {
+    use crate::style::Profile;
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let script = format!("{BOX}\ntext {{\"text\": \"Note\", \"at\": [2000, 3000], \"leader\": [3500, 2000]}}");
+    for (name, profile, dark, light_canvas) in [
+        ("rev-light", Profile::Rev, false, false),
+        ("rev-dark", Profile::Rev, true, false),
+        ("rev-dark-light-canvas", Profile::Rev, true, true),
+        ("bimcraft-light", Profile::BimCraft, false, false),
+        ("bimcraft-dark", Profile::BimCraft, true, false),
+        ("bimcraft-dark-light-canvas", Profile::BimCraft, true, true),
+    ] {
+        let mut h = super::software::drawn(&script, profile, dark, light_canvas);
+        click(&mut h, P2(2100.0, 2950.0));
+        press(&mut h, "Edit Type");
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("text-type-{name}.png"))).unwrap();
+        h.get_by_label("Leader Arrowhead").click();
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("text-type-list-{name}.png"))).unwrap();
+    }
 }
