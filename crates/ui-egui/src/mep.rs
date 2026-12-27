@@ -324,7 +324,7 @@ impl BimApp {
             let tip = msg!(
                 "Pipe Settings: the pipe segments (materials and their sizes) and the pipe systems, in the plumbing code of Manage > Building Codes"
             );
-            self.settings_button(ui, Icon::Pipe, "Pipe Settings", tip, Discipline::Plumbing, &["pipe_segments", "pipe_systems"]);
+            self.settings_button(ui, Icon::PipeSettings, "Pipe Settings", tip, Discipline::Plumbing, &["pipe_segments", "pipe_systems"]);
             self.show_disconnects_button(ui);
         });
     }

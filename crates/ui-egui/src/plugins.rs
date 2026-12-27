@@ -683,7 +683,7 @@ impl BimApp {
         }
         let broken: Vec<Broken> = self.plugins.broken.clone();
         let log = self.plugins.log();
-        let r = Modal::new(UiId::unique("plugins"), t("Plugins")).icon(crate::icons::Icon::Code).width(720.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("plugins"), t("Plugins")).icon(crate::icons::Icon::Plugins).width(720.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(t("Folder")).strong());

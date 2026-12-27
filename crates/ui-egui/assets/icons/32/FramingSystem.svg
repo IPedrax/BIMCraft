@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>FramingSystem</title>
+<g fill="none" stroke="#353535" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+<path d="M14.6 5.2L29.39 13.02L28.09 13.71L13.29 5.89Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M13.29 5.89L28.09 13.71L28.09 16.71L13.29 8.89Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M29.39 13.02L28.09 13.71L28.09 16.71L29.39 16.02Z" fill="#dededc" stroke-width="1"/>
+<path d="M13.29 5.89L14.6 6.58L5.03 11.64L3.72 10.95Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M3.72 10.95L5.03 11.64L5.03 14.64L3.72 13.95Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M14.6 6.58L5.03 11.64L5.03 14.64L14.6 9.58Z" fill="#dededc" stroke-width="1"/>
+<path d="M17.82 8.28L19.12 8.97L9.55 14.03L8.25 13.34Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M8.25 13.34L9.55 14.03L9.55 17.03L8.25 16.34Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M19.12 8.97L9.55 14.03L9.55 17.03L19.12 11.97Z" fill="#dededc" stroke-width="1"/>
+<path d="M22.34 10.67L23.65 11.36L14.08 16.42L12.77 15.73Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M12.77 15.73L14.08 16.42L14.08 19.42L12.77 18.73Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M23.65 11.36L14.08 16.42L14.08 19.42L23.65 14.36Z" fill="#dededc" stroke-width="1"/>
+<path d="M26.78 13.02L28.09 13.71L18.52 18.77L17.21 18.08Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M17.21 18.08L18.52 18.77L18.52 21.77L17.21 21.08Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M28.09 13.71L18.52 18.77L18.52 21.77L28.09 16.71Z" fill="#dededc" stroke-width="1"/>
+<path d="M3.72 10.95L18.52 18.77L17.21 19.46L2.42 11.64Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M2.42 11.64L17.21 19.46L17.21 22.46L2.42 14.64Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M18.52 18.77L17.21 19.46L17.21 22.46L18.52 21.77Z" fill="#dededc" stroke-width="1"/>
+</g>
+</svg>

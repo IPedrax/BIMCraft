@@ -8672,6 +8672,7 @@ fn show_mass_hides_and_shows_the_masses_in_the_view_on_screen() {
 }
 
 mod reveals;
+mod ribbon_groups;
 mod roof_menu;
 mod sketch_ribbon;
 mod structure;

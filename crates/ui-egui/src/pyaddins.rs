@@ -461,6 +461,11 @@ impl BimApp {
             if big_button(ui, Icon::Player, "Player", shown, tip).clicked() {
                 self.toggle_player();
             }
+            let tip = msg!("New Script: a script to start from, in the Player");
+            if big_button(ui, Icon::Script, "New Script", self.pyaddins.new_script.is_some(), tip).clicked() {
+                self.pyaddins.new_script = Some(self.pyaddins.free_name());
+            }
+            // Three rows are as tall as a big button; a fourth would make the ribbon taller.
             stacked(ui, |ui| {
                 let tip = msg!("Reload: read the scripts and buttons again, and look for Python again");
                 if stacked_button(ui, Icon::Reload, "Reload", false, tip).clicked() {
@@ -470,10 +475,6 @@ impl BimApp {
                 if stacked_button(ui, Icon::Settings, "Python", self.pyaddins.python_dialog.is_some(), tip).clicked() {
                     let setting = |key: &str| self.pyaddins.store.as_ref().and_then(|s| s.setting(key)).unwrap_or_default();
                     self.pyaddins.python_dialog = Some(PythonDialog { python: setting("python"), editor: setting("editor"), skill: None });
-                }
-                let tip = msg!("New Script: a script to start from, in the Player");
-                if stacked_button(ui, Icon::Script, "New Script", self.pyaddins.new_script.is_some(), tip).clicked() {
-                    self.pyaddins.new_script = Some(self.pyaddins.free_name());
                 }
                 let tip = msg!("Folder: open the scripts folder in your file manager");
                 let r = stacked_button(ui, Icon::Open, "Folder", false, tip);

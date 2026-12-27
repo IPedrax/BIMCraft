@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>PlaceMember</title>
+<g fill="none" stroke="#353535" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 8.6L26.88 19.64L24.1 21.11L3.22 10.07Z" fill="#f4f4f2" stroke-width="1.2"/>
+<path d="M3.22 10.07L24.1 21.11L24.1 26.11L3.22 15.07Z" fill="#b3b3b1" stroke-width="1.2"/>
+<path d="M26.88 19.64L24.1 21.11L24.1 26.11L26.88 24.64Z" fill="#dededc" stroke-width="1.2"/>
+<path d="M24 3.5V12.5M19.5 8H28.5" stroke-width="2"/>
+</g>
+</svg>

@@ -1988,6 +1988,27 @@ fn top_params(m: &Model, level: Id, top: Option<Option<Id>>, height: &str) -> Re
     }
 }
 
+/// A label too wide for one line of a ribbon button, broken nearest its middle: at a space, or after a slash, which stays on the
+/// first line (Visibility/ over Graphics). One with neither stays whole.
+fn two_lines(label: &str) -> Vec<String> {
+    let at = label.char_indices().filter(|(_, c)| matches!(c, ' ' | '/')).min_by_key(|(i, _)| i.abs_diff(label.len() / 2));
+    match at {
+        Some((at, c)) if at + 1 < label.len() => {
+            let first = if c == '/' { &label[..=at] } else { &label[..at] };
+            vec![first.to_string(), label[at + 1..].to_string()]
+        }
+        _ => vec![label.to_string()],
+    }
+}
+
+/// The caret of a ribbon button that drops a list down, by its name at the button's lower right.
+fn drop_caret(ui: &Ui, r: &Response) {
+    let caret = pos2(r.rect.right() - 7.0, r.rect.bottom() - 9.0);
+    let ink = if r.hovered() { pal().accent } else { pal().muted };
+    let points = vec![caret + vec2(-3.5, -2.0), caret + vec2(3.5, -2.0), caret + vec2(0.0, 2.0)];
+    ui.painter().add(egui::Shape::convex_polygon(points, ink, Stroke::NONE));
+}
+
 /// A ribbon button: an icon over its label, tinted while its tool is on; as wide as its label, which breaks over two lines
 /// when one would make it wider than `WIDE`.
 fn big_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str) -> Response {
@@ -2030,10 +2051,7 @@ fn plugin_button(ui: &mut Ui, label: &str, tip: &str) -> Response {
     let font = FontId::proportional(12.0);
     let wide = |s: &str| ui.painter().layout_no_wrap(s.to_string(), font.clone(), pal().text).size().x;
     let one = wide(&label);
-    let lines: Vec<String> = match label.char_indices().filter(|(_, c)| *c == ' ').min_by_key(|(i, _)| i.abs_diff(label.len() / 2)) {
-        Some((at, _)) if one + 12.0 > WIDE => vec![label[..at].to_string(), label[at + 1..].to_string()],
-        _ => vec![label.clone()],
-    };
+    let lines = if one + 12.0 > WIDE { two_lines(&label) } else { vec![label.clone()] };
     let width = lines.iter().map(|l| wide(l)).fold(0.0, f32::max) + 12.0;
     let (rect, r) = ui.allocate_exact_size(vec2(width.max(54.0), 60.0), Sense::click());
     let enabled = ui.is_enabled();
@@ -2084,11 +2102,7 @@ fn ribbon_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, 
     let font = FontId::proportional(12.0);
     let wide = |s: &str| ui.painter().layout_no_wrap(s.to_string(), font.clone(), pal().text).size().x;
     let one = wide(&label);
-    // The space nearest the middle, for a label too wide for one line.
-    let lines: Vec<String> = match label.char_indices().filter(|(_, c)| *c == ' ').min_by_key(|(i, _)| i.abs_diff(label.len() / 2)) {
-        Some((at, _)) if one + 12.0 > WIDE => vec![label[..at].to_string(), label[at + 1..].to_string()],
-        _ => vec![label.to_string()],
-    };
+    let lines = if one + 12.0 > WIDE { two_lines(&label) } else { vec![label.clone()] };
     let width = lines.iter().map(|l| wide(l)).fold(0.0, f32::max) + 12.0;
     let (rect, r) = ui.allocate_exact_size(vec2(width.max(54.0), 60.0), Sense::click());
     let enabled = ui.is_enabled();
@@ -2137,6 +2151,40 @@ pub(crate) fn tooltip(r: Response, tip: &str) -> Response {
         ui.label(RichText::new(&name).strong());
         ui.label(&does);
     })
+}
+
+/// A big ribbon button that drops its `tools` down (icon, name, tip, whether it is on), lit and showing the icon of the one that is
+/// on; the name of the one clicked. In a panel's list and the Tools palette, where they are rows already, and in Edit Tools,
+/// where each is a box to tick, the tools stand by themselves; those taken out of the window are left out of the list too.
+fn drop_down(ui: &mut Ui, icon: Icon, label: &str, tip: &str, tools: &[(Icon, &'static str, &str, bool)]) -> Option<&'static str> {
+    let mut picked = None;
+    if ribbon::listing() || ribbon::editing_tools() {
+        for (icon, name, tip, on) in tools {
+            if big_button(ui, *icon, name, *on, tip).clicked() && !ribbon::editing_tools() {
+                picked = Some(*name);
+            }
+        }
+        return picked;
+    }
+    let shown: Vec<_> = tools.iter().filter(|(_, name, ..)| !ribbon::left_out(name)).collect();
+    if shown.is_empty() {
+        return None;
+    }
+    let on = shown.iter().find(|(.., on)| *on);
+    let r = big_button(ui, on.map_or(icon, |(icon, ..)| *icon), label, on.is_some(), tip);
+    if r.rect.is_positive() {
+        drop_caret(ui, &r);
+    }
+    ribbon::choices(ui, &r, false, |ui| {
+        ui.set_width(200.0);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        for (icon, name, tip, on) in shown {
+            if list_row(ui, *icon, name, *on, tip).clicked() {
+                picked = Some(*name);
+            }
+        }
+    });
+    picked
 }
 
 /// A small ribbon button: an icon alone, as in Revit's Modify panel; its name in its tooltip.
@@ -8075,13 +8123,7 @@ impl BimApp {
     /// Wall's drop-down on the ribbon: a caret by its name, which a click on the name opens. Its rows are Wall, Curtain Wall,
     /// Wall: Sweep and Wall: Reveal, each the tool. True when the click was the drop-down's, not the tool's.
     fn wall_drop_down(&mut self, ui: &mut Ui, r: &Response) -> bool {
-        let caret = egui::pos2(r.rect.right() - 7.0, r.rect.bottom() - 9.0);
-        let ink = if r.hovered() { pal().accent } else { pal().muted };
-        ui.painter().add(egui::Shape::convex_polygon(
-            vec![caret + vec2(-3.5, -2.0), caret + vec2(3.5, -2.0), caret + vec2(0.0, 2.0)],
-            ink,
-            Stroke::NONE,
-        ));
+        drop_caret(ui, r);
         // The name's half of the button, the lower, is the drop-down's; the icon's starts the tool.
         let on_name = r.clicked() && r.interact_pointer_pos().is_some_and(|p| p.y > r.rect.center().y + r.rect.height() * 0.1);
         if on_name {
@@ -8132,13 +8174,7 @@ impl BimApp {
     /// are Roof by Footprint, Roof by Extrusion and Roof by Face, a rule, then Roof: Fascia (Roof: Soffit before it and Roof:
     /// Gutter after it, where they're built), each the tool. True when the click was the drop-down's, not the tool's.
     fn roof_drop_down(&mut self, ui: &mut Ui, r: &Response) -> bool {
-        let caret = egui::pos2(r.rect.right() - 7.0, r.rect.bottom() - 9.0);
-        let ink = if r.hovered() { pal().accent } else { pal().muted };
-        ui.painter().add(egui::Shape::convex_polygon(
-            vec![caret + vec2(-3.5, -2.0), caret + vec2(3.5, -2.0), caret + vec2(0.0, 2.0)],
-            ink,
-            Stroke::NONE,
-        ));
+        drop_caret(ui, r);
         let on_name = r.clicked() && r.interact_pointer_pos().is_some_and(|p| p.y > r.rect.center().y + r.rect.height() * 0.1);
         if on_name {
             egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(r));
@@ -8512,50 +8548,7 @@ impl BimApp {
         );
         // A tag reads a model element, which a drafting view doesn't show.
         ui.add_enabled_ui(!self.in_drafting(), |ui| {
-        panel(ui, "Tag", |ui| {
-            let tip =
-                msg!("Tag by Category (TG): click an element to tag it with its type, a door's or window's mark, or the field in Label");
-            if big_button(ui, Icon::Tag, "Tag by Category", self.tool == Tool::Tag, tip).clicked() {
-                self.set_tool(Tool::Tag);
-            }
-            let tip =
-                msg!("Material Tag: click a layer of a cut wall, floor, ceiling or roof, or a face in an elevation, to name its material");
-            if big_button(ui, Icon::MaterialTag, "Material Tag", self.tool == Tool::MaterialTag, tip).clicked() {
-                self.set_tool(Tool::MaterialTag);
-            }
-            let tip = msg!(
-                "Keynote: click a layer or an element to number it from the project's keynotes, or pick a note in the Options Bar and click the place it is about"
-            );
-            if big_button(ui, Icon::Keynote, "Keynote", self.tool == Tool::Keynote, tip).clicked() {
-                self.set_tool(Tool::Keynote);
-            }
-            if big_button(ui, Icon::TagAll, "Tag All", false, "Tag what has no tag in this view: doors, windows and the kinds you tick")
-                .clicked()
-            {
-                self.tag_all();
-            }
-            let tip = msg!(
-                "Move the tags that lie on something to the nearest clear spot: those selected, or all in this view but the ones you placed yourself"
-            );
-            if big_button(ui, Icon::ArrangeTags, "Arrange Tags", false, tip).clicked() {
-                self.arrange_tags();
-            }
-            let tip = msg!("List the tags that overlap, say nothing or are cut off in this view, or from another view, on every sheet");
-            if big_button(ui, Icon::CheckTags, "Check Tags", self.tag_check.is_some(), tip).clicked() {
-                self.open_tag_check();
-            }
-            let tip = msg!(
-                "Framing Callout: click a framed floor, roof or wall, then the line's end; it reads the members it crosses, as 2x10 JOISTS @ 16\" O.C. Click the same spot twice to lay it across the field"
-            );
-            let on = matches!(self.tool, Tool::FramingCallout(_));
-            if big_button(ui, Icon::Tag, "Framing Callout", on, tip).clicked() {
-                self.set_tool(Tool::FramingCallout(None));
-            }
-            let tip = msg!("Framing Tag: click a member of a framed floor, roof or wall to tag it with its size");
-            if big_button(ui, Icon::Tag, "Framing Tag", self.tool == Tool::FramingTag, tip).clicked() {
-                self.set_tool(Tool::FramingTag);
-            }
-        });
+            panel(ui, "Tag", |ui| self.tag_tools(ui));
         });
         // Revit's Symbol panel is the tab's last, so it gives way before Tag when the ribbon is narrow.
         panel(ui, "Symbols", |ui| {
@@ -8572,6 +8565,78 @@ impl BimApp {
                 self.set_tool(Tool::NorthArrow);
             }
         });
+    }
+
+    /// The Tag panel: what tags most, each a button; the tags of one kind of thing under More Tags; and what tidies the tags a
+    /// view has under Tag Layout. Where the tools are rows (the panel's list, the Tools palette) or boxes to tick (Edit Tools)
+    /// there is no need of a drop-down: each stands by itself.
+    fn tag_tools(&mut self, ui: &mut Ui) {
+        let tip = msg!("Tag by Category (TG): click an element to tag it with its type, a door's or window's mark, or the field in Label");
+        if big_button(ui, Icon::Tag, "Tag by Category", self.tool == Tool::Tag, tip).clicked() {
+            self.set_tool(Tool::Tag);
+        }
+        if big_button(ui, Icon::TagAll, "Tag All", false, "Tag what has no tag in this view: doors, windows and the kinds you tick")
+            .clicked()
+        {
+            self.tag_all();
+        }
+        let tip = msg!(
+            "Keynote: click a layer or an element to number it from the project's keynotes, or pick a note in the Options Bar and click the place it is about"
+        );
+        if big_button(ui, Icon::Keynote, "Keynote", self.tool == Tool::Keynote, tip).clicked() {
+            self.set_tool(Tool::Keynote);
+        }
+        let more = [
+            (
+                Icon::MaterialTag,
+                "Material Tag",
+                msg!("Material Tag: click a layer of a cut wall, floor, ceiling or roof, or a face in an elevation, to name its material"),
+                self.tool == Tool::MaterialTag,
+            ),
+            (
+                Icon::Tag,
+                "Framing Tag",
+                msg!("Framing Tag: click a member of a framed floor, roof or wall to tag it with its size"),
+                self.tool == Tool::FramingTag,
+            ),
+            (
+                Icon::Tag,
+                "Framing Callout",
+                msg!(
+                    "Framing Callout: click a framed floor, roof or wall, then the line's end; it reads the members it crosses, as 2x10 JOISTS @ 16\" O.C. Click the same spot twice to lay it across the field"
+                ),
+                matches!(self.tool, Tool::FramingCallout(_)),
+            ),
+        ];
+        let tip = msg!("More Tags: tag a layer's material or a framing member, or call out the members a line crosses");
+        match drop_down(ui, Icon::MaterialTag, msg!("More Tags"), tip, &more) {
+            Some("Material Tag") => self.set_tool(Tool::MaterialTag),
+            Some("Framing Tag") => self.set_tool(Tool::FramingTag),
+            Some("Framing Callout") => self.set_tool(Tool::FramingCallout(None)),
+            _ => {}
+        }
+        let layout = [
+            (
+                Icon::ArrangeTags,
+                "Arrange Tags",
+                msg!(
+                    "Move the tags that lie on something to the nearest clear spot: those selected, or all in this view but the ones you placed yourself"
+                ),
+                false,
+            ),
+            (
+                Icon::CheckTags,
+                "Check Tags",
+                msg!("List the tags that overlap, say nothing or are cut off in this view, or from another view, on every sheet"),
+                self.tag_check.is_some(),
+            ),
+        ];
+        let tip = msg!("Tag Layout: move tags clear of what they cover, or list the ones that overlap, say nothing or are cut off");
+        match drop_down(ui, Icon::ArrangeTags, msg!("Tag Layout"), tip, &layout) {
+            Some("Arrange Tags") => self.arrange_tags(),
+            Some("Check Tags") => self.open_tag_check(),
+            _ => {}
+        }
     }
 
     /// Drafting View: a drawing of the project's own, opened.
@@ -9017,13 +9082,13 @@ impl BimApp {
             let tip = msg!(
                 "Import 3D Model: an OBJ or glTF file's objects brought into the project as Generic Model families, each placed where the file has it on this plan's level, with its materials' colours"
             );
-            if big_button(ui, Icon::Component, "Import 3D Model", false, tip).clicked() {
+            if big_button(ui, Icon::ImportMesh, "Import 3D Model", false, tip).clicked() {
                 self.import_mesh_dialog(ui.ctx());
             }
             let tip = msg!(
                 "Import IFC: an IFC file's elements brought into this project as its own, to be edited, on its levels where they have the same name; Link Model shows one without bringing it in"
             );
-            if big_button(ui, Icon::ImportCad, "Import IFC", self.opening_busy(), tip).clicked() {
+            if big_button(ui, Icon::ImportIfc, "Import IFC", self.opening_busy(), tip).clicked() {
                 self.import_ifc_dialog(ui.ctx());
             }
             let tip = msg!(
@@ -9041,7 +9106,7 @@ impl BimApp {
             let tip = msg!(
                 "PDF: a PDF's first page placed under the model in the plans of this plan's level, at its paper's size at the plan's scale, so a drawing printed at that scale lies true"
             );
-            let r = big_button(ui, Icon::Sheet, "PDF", false, tip);
+            let r = big_button(ui, Icon::Pdf, "PDF", false, tip);
             ribbon::choices(ui, &r, false, |ui| {
                 if ui.button(t("Import PDF…")).clicked() {
                     self.image_dialog(ui.ctx(), false, true);
@@ -9075,18 +9140,13 @@ impl BimApp {
             if big_button(ui, Icon::Favorite, "Favorites", self.favorites_dialog.is_some(), tip).clicked() {
                 self.open_favorites();
             }
-            let tip =
-                msg!("Plugins: the WASM extensions in your plugin folder, what became of each, their log, and switching them on and off");
-            if big_button(ui, Icon::Code, "Plugins", self.plugins_dialog, tip).clicked() {
-                self.plugins_dialog = true;
+            let tip = msg!("Project Information: the project's name, number, client, address, status and issue date, and its parameters");
+            if big_button(ui, Icon::ProjectInfo, "Project Information", self.project_info_dialog.is_some(), tip).clicked() {
+                self.open_project_info();
             }
-            // The project's information, its parameters and Purge Unused, stacked, as Revit's Settings panel has them.
+            // The project's parameters, its tables and Purge Unused, stacked: three rows are as tall as a big button, a fourth
+            // would make the ribbon taller.
             stacked(ui, |ui| {
-                let tip =
-                    msg!("Project Information: the project's name, number, client, address, status and issue date, and its parameters");
-                if stacked_button(ui, Icon::ProjectInfo, "Project Information", self.project_info_dialog.is_some(), tip).clicked() {
-                    self.open_project_info();
-                }
                 let tip = msg!(
                     "Project Parameters: project and shared parameters in one place, their categories, dictionaries, import and export"
                 );
@@ -9232,7 +9292,7 @@ impl BimApp {
                 self.open_classification();
             }
             let tip = msg!("Keynotes: use a linked file's keynotes or your own, edit them, and sync a link's back to its file");
-            if big_button(ui, Icon::Tag, "Keynotes", self.keynotes_dialog.is_some(), tip).clicked() {
+            if big_button(ui, Icon::Keynotes, "Keynotes", self.keynotes_dialog.is_some(), tip).clicked() {
                 self.open_keynotes_window();
             }
             // Inquiry's two dialogs stand at the end of Settings, small and stacked, so they are at hand at every
@@ -9288,6 +9348,11 @@ impl BimApp {
                 msg!("Run Script: commands, one a line as agents and the command line write them, tried first and run as one undo step");
             if big_button(ui, Icon::Code, "Run Script", self.run_script.is_some(), tip).clicked() {
                 self.open_run_script();
+            }
+            let tip =
+                msg!("Plugins: the WASM extensions in your plugin folder, what became of each, their log, and switching them on and off");
+            if big_button(ui, Icon::Plugins, "Plugins", self.plugins_dialog, tip).clicked() {
+                self.plugins_dialog = true;
             }
         });
     }

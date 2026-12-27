@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>CutPlan</title>
+<g fill="none" stroke="#353535" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
+<rect x="3" y="4" width="9.4" height="3.8" rx="0.7" fill="#b3b3b1"/>
+<rect x="14" y="4" width="8" height="3.8" rx="0.7" fill="#b3b3b1"/>
+<rect x="23.8" y="4" width="5.2" height="3.8" rx="0.7" stroke-width="1" stroke-dasharray="1.5 1.7"/>
+<rect x="3" y="10.6" width="15.4" height="3.8" rx="0.7" fill="#b3b3b1"/>
+<rect x="20.2" y="10.6" width="8.8" height="3.8" rx="0.7" stroke-width="1" stroke-dasharray="1.5 1.7"/>
+<path d="M12.6 12.6L18.4 23.6M20 12.6L14.2 23.6" stroke="#fff" stroke-width="4.6"/>
+<path d="M12.6 12.6L18.4 23.6M20 12.6L14.2 23.6" stroke-width="1.7"/>
+<circle cx="12.4" cy="25.9" r="2.7" stroke-width="1.6" fill="#f4f4f2"/>
+<circle cx="20.2" cy="25.9" r="2.7" stroke-width="1.6" fill="#f4f4f2"/>
+</g>
+</svg>

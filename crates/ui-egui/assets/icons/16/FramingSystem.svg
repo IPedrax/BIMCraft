@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>FramingSystem</title>
+<g fill="none" stroke="#353535" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2 3.2H14M2 12.8H14" stroke-width="1.9"/>
+<path d="M2.5 3.2V12.8M6.17 3.2V12.8M9.83 3.2V12.8M13.5 3.2V12.8" stroke-width="1.15"/>
+</g>
+</svg>

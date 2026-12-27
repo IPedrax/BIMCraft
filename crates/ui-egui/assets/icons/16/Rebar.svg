@@ -1,8 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
 <title>Rebar</title>
-<g transform="translate(-0.28 -1.06) scale(0.7882)">
-<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
-<path d="M3 19 18 4 M7 12.2l4.8 2.3 M11.8 7l4.8 2.3" fill="none"/>
-</g>
+<g fill="none" stroke="#353535" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4.8 2.4H11.2A2.4 2.4 0 0 1 13.6 4.8V11.2A2.4 2.4 0 0 1 11.2 13.6H4.8A2.4 2.4 0 0 1 2.4 11.2V4.8A2.4 2.4 0 0 1 4.8 2.4ZM11.6 2.6L6.6 6.8M13.4 4.4L9.2 9.4" stroke-width="1.4"/>
 </g>
 </svg>

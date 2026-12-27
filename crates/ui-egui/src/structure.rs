@@ -133,7 +133,7 @@ impl BimApp {
                 self.open_steel(Page::List);
             }
             let tip = msg!("Cut Plan (CU): how many stock bars of the length you type to buy for the bars, and which pieces go in each");
-            if big_button(ui, Icon::Rebar, "Cut Plan", open == Some(Page::Plan), tip).clicked() {
+            if big_button(ui, Icon::CutPlan, "Cut Plan", open == Some(Page::Plan), tip).clicked() {
                 self.open_steel(Page::Plan);
             }
         });
@@ -163,7 +163,7 @@ impl BimApp {
             let tip = msg!(
                 "Framing System: draw a new system's contour in sketch mode (Finish then opens its dialog), or change the selected one"
             );
-            if big_button(ui, Icon::Frame, "Framing System", self.framing_system_open(), tip).clicked() {
+            if big_button(ui, Icon::FramingSystem, "Framing System", self.framing_system_open(), tip).clicked() {
                 // A system that is selected is changed; without one, a new one is drawn.
                 let elements = &self.session.model.elements;
                 let picked = self.selection.first().and_then(|id| elements.get(*id));
@@ -177,7 +177,7 @@ impl BimApp {
             let tip = msg!(
                 "Place Members: make or change framing members by key, as `framing_members` does; the selected member's values are filled in"
             );
-            if big_button(ui, Icon::Frame, "Place Members", self.framing_members_open(), tip).clicked() {
+            if big_button(ui, Icon::PlaceMember, "Place Members", self.framing_members_open(), tip).clicked() {
                 self.open_framing_members();
             }
             let tip = msg!(

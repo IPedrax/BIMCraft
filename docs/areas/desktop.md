@@ -941,7 +941,10 @@ theirs. A tab taken out while it is open gives way to the first that is shown (`
 Edit Tools turns every
 tool, a ribbon button or a
 palette row, into a box to tick (`edit_tool`): a click ticks or clears it and takes no tool, and what is cleared is `tools_hidden`, left
-out of the ribbon and the palette (Find still lists it). A panel's name is a box too: clearing it hides the whole panel, in either profile,
+out of the ribbon and the palette (Find still lists it). A big button that drops tools down (`drop_down`: Annotate > Tag's **More Tags**,
+Material Tag, Framing Tag and Framing Callout, and **Tag Layout**, Arrange Tags and Check Tags) has no box of its own: in Edit Tools, as in a
+panel's list and the Tools palette, its tools stand by themselves, and one taken out leaves the list too. A panel stacks at most three
+small buttons (`stacked`): a fourth is taller than a big button and makes the whole ribbon taller. A panel's name is a box too: clearing it hides the whole panel, in either profile,
 and keeps its tools in Edit Tools and Find; what is cleared is `panels_hidden`, keyed by `tab:<tab>/<panel>` (a plugin's
 `tab:plugin:<name>/<panel>`). A right click on a panel's name — on the ribbon, on a folded panel's button, in Edit Tools or in the Tools
 palette — opens the panels menu (`ribbon::panel_menu`): the tab's panels, ticked while they are shown, then **Other Tabs** with every
