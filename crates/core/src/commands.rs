@@ -3791,9 +3791,9 @@ pub static ALL: &[Command] = &[
         ui_msg!("Duplicate View"),
         &["DP"],
         "{view, mode?: duplicate|detailing|dependent, name?, seen?} duplicates a plan (a level's own plan, or a plan view), a \
-         section, an elevation or a 3D view. A section or an elevation accepts only `duplicate`: a new independent one with the \
-         same cut line or direction, reference, mark, depth, crop, graphics, assigned template, scale and underlay, without \
-         annotation. A 3D view (`{3D}` or `3D` for the default one, which needn't have been made) gives a new 3D view with the \
+         section, an elevation or a 3D view. Sections and elevations keep their cut or direction and view settings. \
+         `detailing` copies their annotations. Dimensions measure the shared model or the new detail lines. \
+         A 3D view (`{3D}` or `3D` for the default one, which needn't have been made) gives a new 3D view with the \
          same camera, projection, section box, graphics, display options, background and work plane; `detailing` copies its 3D \
          dimensions too, and `dependent` is refused. `seen` stands the copy where the source is looked at from now, rather \
          than where it is stored: {eye: [x, y, z], target: [x, y, z]} in perspective, or {azimuth, elevation, target: [x, y, \
@@ -29325,11 +29325,16 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, format!("`seen` is for a 3D view, and {} isn't one", view_title(m, view))));
     }
     let source = m.guid(view);
-    if matches!(m.elements.get(view), Some(Element::Section(_))) && mode != "duplicate" {
-        return Err(bad(c, "sections support only `mode: duplicate`; annotation copying and dependent sections aren't supported"));
-    }
-    if matches!(m.elements.get(view), Some(Element::Elevation(_))) && mode != "duplicate" {
-        return Err(bad(c, "elevations support only `mode: duplicate`; annotation copying and dependent elevations aren't supported"));
+    let vertical = match m.elements.get(view) {
+        Some(Element::Section(section)) => Some((section, false)),
+        Some(Element::Elevation(elevation)) => Some((elevation, true)),
+        _ => None,
+    };
+    if let Some((_, elevation)) = vertical
+        && mode == "dependent"
+    {
+        let views = if elevation { "elevations" } else { "sections" };
+        return Err(bad(c, format!("{views} support only `mode: duplicate` and `mode: detailing`")));
     }
     let from = m.plan_view(view);
     if mode == "dependent" && from.is_some_and(|v| v.parent.is_some() && !v.primary) {
@@ -29342,17 +29347,39 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
             m.free_view_name(&format!("{} {word}", view_title(m, view)), true)
         }
     };
-    if let Some(Element::Section(section)) = m.elements.get(view) {
+    if let Some((section, elevation)) = vertical {
         let mut new = section.clone();
         new.name = name.clone();
-        let id = s.model_mut().insert(Element::Section(new));
-        return Ok(json!({"id": id, "name": name, "annotations": 0}));
-    }
-    if let Some(Element::Elevation(elevation)) = m.elements.get(view) {
-        let mut new = elevation.clone();
-        new.name = name.clone();
-        let id = s.model_mut().insert(Element::Elevation(new));
-        return Ok(json!({"id": id, "name": name, "annotations": 0}));
+        let new = if elevation { Element::Elevation(new) } else { Element::Section(new) };
+        let annotations: Vec<_> = if mode == "detailing" {
+            m.elements.iter().filter(|(_, e)| m.annotation_plan(e) == Some(source)).map(|(id, e)| (m.guid(*id), e.clone())).collect()
+        } else {
+            Vec::new()
+        };
+        let copied = annotations.len();
+        let m = s.model_mut();
+        let id = m.insert(new);
+        if copied != 0 {
+            // Both ends of a reference may be copied, such as a dimension and its detail lines.
+            // Map every new GUID before retargeting references, including the view's element overrides.
+            let mut remap = BTreeMap::from([(source, m.guid(id))]);
+            let mut inserted = vec![id];
+            for (old, annotation) in annotations {
+                let new = m.insert(annotation);
+                remap.insert(old, m.guid(new));
+                inserted.push(new);
+            }
+            for new in inserted {
+                if let Some(e) = m.elements.get_mut(new) {
+                    e.refs_mut(&mut |guid| {
+                        if let Some(replacement) = remap.get(guid) {
+                            *guid = *replacement;
+                        }
+                    });
+                }
+            }
+        }
+        return Ok(json!({"id": id, "name": name, "annotations": copied}));
     }
     if let Some(Element::DraftingView(dv)) = m.elements.get(view) {
         if mode == "dependent" {

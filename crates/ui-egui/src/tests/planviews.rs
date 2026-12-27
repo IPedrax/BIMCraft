@@ -48,7 +48,7 @@ fn browser_duplicates_an_elevation_and_opens_it_as_an_elevation() {
         in_browser(&h, "North Elevation").click_secondary();
         h.run();
         assert!(h.query_by_label("Duplicate").is_some());
-        assert!(h.query_by_label("Duplicate with Detailing").is_none());
+        assert!(h.query_by_label("Duplicate with Detailing").is_some());
         assert!(h.query_by_label("Duplicate as Dependent").is_none());
         assert_eq!(h.query_by_label("Show as Underlay").is_some(), !ceiling);
         press(&mut h, "Duplicate");
@@ -93,7 +93,7 @@ fn browser_duplicates_a_section_and_opens_it_as_a_section() {
         in_browser(&h, "Building cut").click_secondary();
         h.run();
         assert!(h.query_by_label("Duplicate").is_some(), "the section's context menu should offer Duplicate (ceiling: {ceiling})");
-        assert!(h.query_by_label("Duplicate with Detailing").is_none());
+        assert!(h.query_by_label("Duplicate with Detailing").is_some());
         assert!(h.query_by_label("Duplicate as Dependent").is_none());
         assert_eq!(h.query_by_label("Show as Underlay").is_some(), !ceiling);
         press(&mut h, "Duplicate");
@@ -108,6 +108,38 @@ fn browser_duplicates_a_section_and_opens_it_as_a_section() {
         assert_eq!(m.section(source), Some(&original));
         assert!(views(&h).is_empty());
         assert!(h.get_all_by_label("Building cut Copy 1").count() >= 2, "the copy is listed in the Browser and its tab");
+    }
+}
+
+#[test]
+fn browser_duplicates_sections_and_elevations_with_their_notes() {
+    for view in [
+        r#"section {"name": "Source view", "start": [0,0], "end": [8000,0], "depth": 6000}"#,
+        r#"elevation {"name": "Source view", "facing": "north"}"#,
+    ] {
+        let note = r#"text {"view": "Source view", "at": [1000,2000], "text": "Detail note"}"#;
+        let mut h = app(&format!("{HOUSE}\n{view}\n{note}"));
+        let source = h.state().session.model.view_named("Source view").unwrap();
+        in_browser(&h, "Source view").scroll_to_me();
+        h.run();
+        in_browser(&h, "Source view").click_secondary();
+        h.run();
+        press(&mut h, "Duplicate with Detailing");
+
+        let m = &h.state().session.model;
+        let copy = m.view_named("Source view Copy 1").unwrap();
+        assert_eq!(h.state().sheet, Sheet::Section(copy));
+        let notes: Vec<_> = m
+            .elements
+            .values()
+            .filter_map(|e| match e {
+                Element::Text(n) if n.text == "Detail note" => Some(n.view),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(notes.len(), 2);
+        assert!(notes.contains(&m.guid(source)));
+        assert!(notes.contains(&m.guid(copy)));
     }
 }
 

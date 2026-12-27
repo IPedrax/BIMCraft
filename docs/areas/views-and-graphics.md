@@ -888,9 +888,10 @@ Sections also accept plain `duplicate_view` (the default mode): **Project Browse
 The copy opens as an independent `Element::Section` with a new id and GUID and a unique default name (`<view> Copy 1`), or
 the supplied `name`. Its cut line, far clip depth, crop, graphics (including scale, detail and any assigned template) and
 underlay start as the source's. Rename and view edits affect the copy alone; template-controlled settings still follow the
-assigned template. The Browser opens the copy as `Sheet::Section`, even from a plan or ceiling plan. Plain duplication leaves
-annotations behind in the source view; `detailing` and `dependent` modes are refused for sections. Duplication of
-schedules and sheets remains unsupported.
+assigned template. The Browser opens the copy as `Sheet::Section`, even from a plan or ceiling plan. **Duplicate with Detailing**
+(`mode: "detailing"`) also copies the source view's annotations in the same undo step. Copied annotations get their own IDs and
+GUIDs. A copied dimension refers to the copied detail lines or to the shared model geometry it measures. Plain duplication
+leaves the annotations in the source. Duplication of schedules and sheets remains unsupported.
 
 A 3D view is duplicated too (`duplicate_view` with a 3D view, `{3D}` or `3D` for the default one, which needn't have been
 made and isn't made by it): a new `Element::View3D` with the source's camera, projection, section box, graphics, display
@@ -909,8 +910,9 @@ name or id and `mode: "duplicate"` (the default). The copy opens as an elevation
 line, reference, mark, far clip depth, crop, scale, detail level, graphics, assigned view template and underlay. Its name and
 view settings can be edited independently; template-controlled settings still follow the assigned template. Both views
 show the same building model, and the copy and its settings survive saving and reopening the project. Plain duplication
-leaves view-specific annotations, including text and detail lines, in the source. Elevation **Duplicate with Detailing**
-and **Duplicate as Dependent** are unsupported and are not offered. View > Duplicate View and DP stay with plans and the 3D view.
+leaves view-specific annotations, including text and detail lines, in the source. **Duplicate with Detailing** copies
+the elevation's annotations as it does for sections. **Duplicate as Dependent** applies to plans. View > Duplicate
+View and DP stay with plans and the 3D view.
 `Element::Elevation` holds its own `Section` settings and opens through `Sheet::Section`; the existing file format stores it.
 
 Fill patterns, filled region types and filled regions (`fills.rs`) follow line patterns and styles. A `FillPattern` is

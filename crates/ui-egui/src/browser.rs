@@ -1994,7 +1994,10 @@ impl BimApp {
                 .with_drag(drag)
             }
             (RowKind::Elevation | RowKind::Section, Opens::Section(id)) => {
-                let mut menu = vec![(msg!("Duplicate"), Act::Duplicate(id, "duplicate"))];
+                let mut menu = vec![
+                    (msg!("Duplicate"), Act::Duplicate(id, "duplicate")),
+                    (msg!("Duplicate with Detailing"), Act::Duplicate(id, "detailing")),
+                ];
                 if self.underlay_target().is_some_and(|on| on != id) {
                     menu.push((msg!("Show as Underlay"), Act::Underlay(id)));
                 }
