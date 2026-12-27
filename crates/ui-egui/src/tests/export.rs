@@ -234,29 +234,6 @@ fn the_export_preview_keeps_pictures_between_frames_and_reloads_them_for_the_set
     assert!(preview_pictures(&h, &pictures).is_empty(), "the textures are released with the dialog");
 }
 
-/// A picture placed on a sheet holds no pixels of its own until something asks for them, and its painter crops the whole of it.
-#[test]
-fn the_export_preview_shows_a_placed_picture_whole_and_grey_as_the_file_will_be() {
-    let (mut h, pictures) = export_harness("sheet {\"name\": \"Site\"}");
-    let sheet = h.state().session.model.sheets()[0];
-    let red = [220, 20, 20, 255].repeat(96 * 48);
-    let data = bimcraft_core::photos::placed_pixels(96, 48, &red).unwrap();
-    h.state_mut().session.execute("image", &json!({"data": data, "view": sheet, "at": [200, 150]})).unwrap();
-    h.state_mut().open_sheet(Sheet::Paper(sheet));
-    h.run();
-    h.state_mut().open_export(Some("pdf"));
-    h.step();
-    wait_for_preview(&mut h);
-    let (id, image) = preview_pictures(&h, &pictures).last().cloned().expect("the picture was uploaded");
-    assert_eq!(image.resolution(), [96, 48], "all of it, at its own size");
-    assert!(image.pixels().iter().all(|p| p.r() > 200 && p.g() < 40), "in its own colours");
-    assert!(!preview_meshes(&h, id).is_empty());
-    pick(&mut h, Role::RadioButton, "Greyscale");
-    let (id, image) = preview_pictures(&h, &pictures).last().cloned().expect("the grey picture was uploaded");
-    assert!(image.pixels().iter().all(|p| p.r() == p.g() && p.g() == p.b() && p.r() < 120), "grey, as the file prints it");
-    assert!(!preview_meshes(&h, id).is_empty());
-}
-
 #[test]
 fn a_cancelled_export_writes_nothing_more_and_says_so() {
     let mut h = app(SAMPLE);
@@ -551,4 +528,27 @@ fn pdf_settings_screenshots() {
             h.render().unwrap().save(std::path::Path::new(&folder).join(format!("pdf-{profile:?}-{look}.png"))).unwrap();
         }
     }
+}
+
+#[test]
+fn the_export_preview_shows_a_pasted_picture_from_the_one_texture_and_grey_where_it_prints_so() {
+    let (mut h, pictures) = export_harness("sheet {\"name\": \"Site\"}");
+    let sheet = h.state().session.model.sheets()[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    h.event(Event::PasteImage(Arc::new(egui::ColorImage::filled([96, 48], egui::Color32::from_rgb(200, 30, 30)))));
+    h.run();
+    let sent = h.state().pictures.uploads;
+    assert_eq!(sent, 1);
+    h.state_mut().open_export(Some("pdf"));
+    h.step();
+    wait_for_preview(&mut h);
+    assert_eq!(h.state().pictures.uploads, sent, "the texture the sheet has");
+    assert!(preview_pictures(&h, &pictures).is_empty());
+    h.state_mut().export_dialog.as_mut().unwrap().options.page.colour = bimcraft_core::export::page::Colour::Grey;
+    h.run();
+    let loaded = preview_pictures(&h, &pictures);
+    let (id, image) = loaded.last().expect("one of the preview's own");
+    assert!(image.pixels().iter().all(|p| p.r() == p.g() && p.g() == p.b() && p.r() > 50 && p.r() < 120), "{:?}", image.pixels().first());
+    assert!(!preview_meshes(&h, *id).is_empty());
 }

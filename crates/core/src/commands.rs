@@ -29678,9 +29678,9 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
             Element::FilledRegion(r) => r.view = guid,
             Element::DetailGroup(g) => g.view = guid,
             Element::RepeatingDetail(r) => r.view = guid,
+            Element::Image(im) => im.view = Some(guid),
             Element::Annotation(a) => a.view = guid,
             Element::Table(t) => t.view = guid,
-            Element::Image(im) => im.view = Some(guid),
             _ => {}
         }
         let cloud = matches!(&e, Element::DetailLine(l) if l.cloud.is_some());

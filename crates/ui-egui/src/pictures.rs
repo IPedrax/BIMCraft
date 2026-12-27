@@ -8,7 +8,7 @@ use std::sync::{Arc, Weak};
 
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model, PlacedImage};
-use bimcraft_core::render::{Drawing, Full, Prim, View};
+use bimcraft_core::render::{Drawing, Full, Prim, Rgb, View};
 use bimcraft_core::texture::{MAX_IMAGES, MAX_PLACED_SIDE, Picture};
 use bimcraft_core::{clipboard, graphics, photos, render};
 use bimcraft_i18n::msg;
@@ -40,6 +40,19 @@ pub(crate) fn side(p: &Prim, k: f64) -> Option<(&Picture, u32)> {
     let whole = |shown: u32, from: f64, to: f64| f64::from(shown) * k / (to - from).abs().max(f64::MIN_POSITIVE);
     let larger = whole(*width, l, r).max(whole(*height, t, b));
     Some((&full.picture, if larger > f64::from(PLACED) { MAX_PLACED_SIDE as u32 } else { PLACED }))
+}
+
+/// `picture` whole and without its colours, at most `side` pixels a side.
+pub(crate) fn grey(picture: &Picture, side: u32) -> ColorImage {
+    let (w, h) = picture.size();
+    let to = (f64::from(side) / w.max(h).max(1) as f64).min(1.0);
+    let size = [w, h].map(|n| (n as f64 * to).round().max(1.0) as usize);
+    let mut rgba = picture.rgba(size[0] as u32, size[1] as u32);
+    for px in rgba.as_chunks_mut::<4>().0 {
+        let Rgb(r, g, b) = Rgb(px[0], px[1], px[2]).grey();
+        (px[0], px[1], px[2]) = (r, g, b);
+    }
+    ColorImage::from_rgba_unmultiplied(size, &rgba)
 }
 
 /// One picture on the graphics card.
@@ -120,19 +133,7 @@ impl Loaded {
     pub(crate) fn of(&mut self, ctx: &Context, d: &Arc<Drawing>, sent: &mut Pictures) -> Vec<TextureId> {
         if !matches!(&self.0, Some((shown, _)) if shown.ptr_eq(&Arc::downgrade(d))) {
             let k = f64::from(ctx.pixels_per_point());
-            let loaded = d
-                .prims
-                .iter()
-                .filter_map(|p| match p {
-                    // A placed picture is the project's own, sent once for all the views.
-                    Prim::Image { full: Some(_), .. } => side(p, k).map(|(picture, side)| sent.texture(ctx, picture, side)),
-                    Prim::Image { width, height, rgba, .. } => {
-                        let pixels = ColorImage::from_rgba_unmultiplied([*width as usize, *height as usize], rgba);
-                        Some(ctx.load_texture("plan picture", pixels, TextureOptions::NEAREST))
-                    }
-                    _ => None,
-                })
-                .collect();
+            let loaded = crate::canvas::load_pictures(ctx, d, ("plan picture", TextureOptions::NEAREST), k, sent);
             self.0 = Some((Arc::downgrade(d), loaded));
         }
         self.0.as_ref().map(|(_, t)| t.iter().map(TextureHandle::id).collect()).unwrap_or_default()
@@ -496,27 +497,4 @@ mod tests {
         // Zoomed in on a corner, the pointer's place is off what the paper has room for.
         assert_eq!(spot((60.0, 30.0), Some(P2(10.0, 10.0)), [P2(0.0, 0.0), P2(90.0, 45.0)], Some(SEEN)), (60.0, P2(30.0, 15.0)));
     }
-}
-
-/// The most pixels a side a placed picture is shown from in a preview, which is a few hundred points wide.
-const PREVIEWED: u32 = 1024;
-
-/// Textures for the pictures `d` holds, in the order the canvas's `paint` consumes them (one per `Prim::Image`), as a preview shows them:
-/// one of the project's pictures whole, as `paint` cuts it to its part, and grey where the drawing says so.
-pub(crate) fn preview(ctx: &Context, d: &Drawing) -> Vec<TextureHandle> {
-    let load = |size: [usize; 2], rgba: &[u8]| {
-        ctx.load_texture("export preview picture", ColorImage::from_rgba_unmultiplied(size, rgba), TextureOptions::LINEAR)
-    };
-    let one = |p: &Prim| match p {
-        Prim::Image { full: Some(full), .. } => {
-            let (w, h) = full.picture.size();
-            let to = (f64::from(PREVIEWED) / w.max(h).max(1) as f64).min(1.0);
-            let [w, h] = [w, h].map(|n| (n as f64 * to).round().max(1.0) as u32);
-            let whole = Full { grey: full.grey, ..Full::whole(full.picture.clone()) };
-            Some(load([w as usize, h as usize], &whole.rgba(w, h)))
-        }
-        Prim::Image { width, height, rgba, .. } => Some(load([*width as usize, *height as usize], rgba)),
-        _ => None,
-    };
-    d.prims.iter().filter_map(one).collect()
 }

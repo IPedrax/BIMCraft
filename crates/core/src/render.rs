@@ -78,7 +78,7 @@ pub struct Rgb(pub u8, pub u8, pub u8);
 
 impl Rgb {
     /// The grey as light as it.
-    pub(crate) fn grey(self) -> Rgb {
+    pub fn grey(self) -> Rgb {
         let l = (0.299 * f64::from(self.0) + 0.587 * f64::from(self.1) + 0.114 * f64::from(self.2)).round().clamp(0.0, 255.0) as u8;
         Rgb(l, l, l)
     }

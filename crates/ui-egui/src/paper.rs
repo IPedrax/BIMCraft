@@ -8,13 +8,11 @@ use std::sync::Arc;
 
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model};
-use bimcraft_core::render::{Drawing, Prim, View};
+use bimcraft_core::render::{Drawing, View};
 use bimcraft_core::schedule;
 use bimcraft_core::sheet::{self, DENSITY, split};
 use bimcraft_i18n::msg;
-use egui::{
-    Color32, ColorImage, PointerButton, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureId, TextureOptions, Ui, vec2,
-};
+use egui::{Color32, PointerButton, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureId, TextureOptions, Ui, vec2};
 use serde_json::json;
 
 use crate::browser::{BrowserDrag, DragPlace};
@@ -153,20 +151,7 @@ impl BimApp {
         let k = view.scale / DENSITY * f64::from(ui.ctx().pixels_per_point());
         let sides: Vec<u32> = d.prims.iter().filter_map(|p| pictures::side(p, k)).map(|(_, side)| side).collect();
         if fresh || sides.iter().zip(&papers.sides).any(|(now, was)| now > was) {
-            papers.pictures = d
-                .prims
-                .iter()
-                .filter_map(|p| match p {
-                    Prim::Image { full: Some(_), .. } => {
-                        pictures::side(p, k).map(|(picture, side)| self.pictures.texture(ui.ctx(), picture, side))
-                    }
-                    Prim::Image { width, height, rgba, .. } => {
-                        let pixels = ColorImage::from_rgba_unmultiplied([*width as usize, *height as usize], rgba);
-                        Some(ui.ctx().load_texture("sheet picture", pixels, TextureOptions::LINEAR))
-                    }
-                    _ => None,
-                })
-                .collect();
+            papers.pictures = crate::canvas::load_pictures(ui.ctx(), &d, ("sheet picture", TextureOptions::LINEAR), k, &mut self.pictures);
             papers.sides = sides;
         }
         let pictures: Vec<TextureId> = papers.pictures.iter().map(TextureHandle::id).collect();

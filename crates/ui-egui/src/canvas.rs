@@ -21,8 +21,8 @@ use bimcraft_core::view3d::shape_snap_plan;
 use bimcraft_core::walls::{self, Axis};
 use bimcraft_core::{floor_outline_faces, opening_of};
 use egui::{
-    Align, Align2, Color32, Event, FontId, Key, Layout, Mesh, Modifiers, Painter, PointerButton, Pos2, Rect, Response, Role, Sense, Shape,
-    Stroke, StrokeKind, TextEdit, TextureId, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    Align, Align2, Color32, ColorImage, Event, FontId, Key, Layout, Mesh, Modifiers, Painter, PointerButton, Pos2, Rect, Response, Role,
+    Sense, Shape, Stroke, StrokeKind, TextEdit, TextureHandle, TextureId, TextureOptions, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 use serde_json::{Value, json};
 
@@ -532,6 +532,33 @@ impl PlanCache {
     pub(crate) fn pictures(&mut self, ctx: &egui::Context, d: &Arc<Drawing>, sent: &mut Pictures) -> Vec<TextureId> {
         self.pictures.of(ctx, d, sent)
     }
+}
+
+/// Textures for the pictures `d` holds, in the order `paint` consumes them (one per `Prim::Image`), each of the drawing's pixels
+/// `k` of the screen's large. A placed picture and a schedule's photo are the project's own, `sent` once for all the views; one
+/// with pixels of its own alone is loaded under the name and with the options given.
+pub(crate) fn load_pictures(
+    ctx: &egui::Context,
+    d: &Drawing,
+    (name, options): (&str, TextureOptions),
+    k: f64,
+    sent: &mut Pictures,
+) -> Vec<TextureHandle> {
+    d.prims
+        .iter()
+        .filter_map(|p| match p {
+            // One printed without colour isn't as the views show it.
+            Prim::Image { full: Some(full), .. } if full.grey => {
+                pictures::side(p, k).map(|(picture, side)| ctx.load_texture(name, pictures::grey(picture, side), options))
+            }
+            Prim::Image { full: Some(_), .. } => pictures::side(p, k).map(|(picture, side)| sent.texture(ctx, picture, side)),
+            Prim::Image { width, height, rgba, .. } => {
+                let pixels = ColorImage::from_rgba_unmultiplied([*width as usize, *height as usize], rgba);
+                Some(ctx.load_texture(name, pixels, options))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// The drawing shown, and where it lies on a canvas at a view that may have moved on from it: what's under a pixel of the canvas is
