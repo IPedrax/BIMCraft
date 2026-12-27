@@ -3971,14 +3971,14 @@ pub static ALL: &[Command] = &[
          which stands a horizontal mullion on a sloped face as on an upright one. A corner mullion's \
          is the same with `rotation`, degrees from the wall that holds it toward the other, `auto_rotation` to add half the corner's turn to it, \
          which keeps a rotation of 0 square to the corner's diagonal at any angle, and its offsets from the two walls' grid planes. A column's, a structural column's or \
-         a footing's type is a `width` by `depth`, or `round` (`width` across), with no `material`; a run's (a beam's, a pipe's, a cable tray's…) too, \
-         made of a `material` of the library. Set `clear_section` to {diameter} for a round conduit or {width, depth, enclosure?:blind_box|lidded_box} \
+         a footing's type is a `width` by `depth`, or `round` (`width` across), and a run's (a beam's, a pipe's, a cable tray's…) too, each \
+         made of a `material` of the library (null, none). Set `clear_section` to {diameter} for a round conduit or {width, depth, enclosure?:blind_box|lidded_box} \
          for a rectangular cable tray (mm), or null to clear it. Steel beam/structural-column types accept `profile` (IPE 80-600, HEA/HEB 100-600, \
          e.g. IPE 300) or `shape` I/H, U, L, T, RHS/SHS or CHS plus `width`, `depth` and plates. I/U/T take `web`, `flange`, \
          `radius`; L takes `thickness`, `radius`; RHS/CHS take `thickness` (CHS width is its diameter); `turned: true` turns \
          a section half round in its plane (a T's flange below, an inverted T). `shape: rectangle` \
          removes the profile. Beam/structural-column creation auto-adds a catalogue type when its given name is absent. \
-         Catalogue beams default to Metal. Schedules expose Profile, Section Area (cm²), Weight per Metre (kg/m), Weight (kg; \
+         Catalogue beams and columns default to Metal. Schedules expose Profile, Section Area (cm²), Weight per Metre (kg/m), Weight (kg; \
          assumes steel at 7850 kg/m³). A wall type may have `layers` [{function?: structure|\
          substrate|thermal|membrane|finish, material?, thickness}, …] from its exterior side in: it's as thick as they are, \
          its core from its first structure layer to its last, and a new `thickness` goes to its structure. A ceiling type may \
@@ -4000,7 +4000,7 @@ pub static ALL: &[Command] = &[
         "material",
         ui_msg!("Materials"),
         &[],
-        "{name, color?: \"#rrggbb\" | [r, g, b], transparency?: 0-100, density?: 0-30000 | null, mass_per_m2?: 0-1000 | null, grade?: text | null, cut?, cut_color?, cut_background?, cut_background_color?, surface?, \
+        "{name, color?: \"#rrggbb\" | [r, g, b], transparency?: 0-100, density?: 0-30000 | null, mass_per_m2?: 0-1000 | null, grade?: text | null, priority?: 0-999 | null, cut?, cut_color?, cut_background?, cut_background_color?, surface?, \
          surface_color?, surface_background?, surface_background_color?, texture?: {kind?, size?: [w, h], angle?, offset?: [x, y], path?, \
          image?} | null, cut_image?: {size?, angle?, offset?, path?, image?} | null, surface_image?: (the same) | null, \
          parameters?: {name: value | null}, rename?, duplicate?: new name, delete?: true} a material of the project's \
@@ -4022,11 +4022,27 @@ pub static ALL: &[Command] = &[
          by default), turned `angle` degrees and moved `offset` mm, as a texture's: the PNG, JPEG or WebP file at `path` (up to 8 MB, kept \
          at up to 512 px a side) or one of the project's (`image`); null takes it away. `parameters` sets its values, null or \"\" taking one \
          away: the built-in Mark, Description, Class, Keywords, Comments, Manufacturer, Model, URL (text) and Cost (a number, 0 or more), \
-         and project parameters for the `material` category (see `parameter`). `duplicate` copies it under a new name. `rename` \
+         and project parameters for the `material` category (see `parameter`). `priority` is how strong it is where elements overlap (see `material_priorities`): \
+         the stronger keeps the volume; null, it counts as 500. `duplicate` copies it under a new name. `rename` \
          renames it, the layers using it following; `delete` takes it away, while no layer uses it. `inspect` lists the library and \
          the pictures",
         material,
         Files::Conditional,
+    )
+    .menu("Manage > Materials"),
+    edit(
+        "material_priorities",
+        ui_msg!("Material Priorities"),
+        &[],
+        "{on?: bool, set?: {material: 0-999 | null, …}} whether the project's walls, floors, roofs, ceilings, columns, beams and \
+         footings cut each other where they overlap by what they are made of: each layer keeps the volume it shares with a \
+         weaker material and loses it to a stronger one. Between two as strong, a column keeps it over a beam, then a footing, \
+         a floor, a wall, a roof and a ceiling. Off in a project until it is turned on, when each of the starter library's \
+         materials with no priority is given its own (`given`, how many), and a concrete or steel column's and a footing's type of \
+         no material the library's Concrete or Metal (`types`). A column, a beam or a footing of no material counts as 900. `set` sets several materials' priorities at once, \
+         as `material {priority}` sets one; null takes one away, and it counts as 500. A pair joined with `join_geometry` keeps \
+         that join's order whatever its materials. Returns {on, given, types, materials: [{name, priority, set}]}, the strongest first",
+        crate::priority::command,
     )
     .menu("Manage > Materials"),
     edit_files(
@@ -26955,8 +26971,8 @@ fn from_catalogue(s: &mut Session, p: &Value, category: &str) {
     };
     let Some((width, depth, profile)) = crate::profiles::catalogue(name).filter(|_| !has) else { return };
     let m = s.model_mut();
+    let material = steel_material(&m.language, &m.materials).unwrap_or_default();
     if category == "beam" {
-        let material = steel_material(&m.language, &m.materials).unwrap_or_default();
         let t = crate::model::RunType {
             routing: None,
             width,
@@ -26972,7 +26988,7 @@ fn from_catalogue(s: &mut Session, p: &Value, category: &str) {
         };
         m.types.runs.entry("beam".into()).or_default().insert(name.to_string(), t);
     } else {
-        m.types.structural_column.insert(name.to_string(), ColumnType { width, depth, round: false, profile: Some(profile) });
+        m.types.structural_column.insert(name.to_string(), ColumnType { width, depth, round: false, profile: Some(profile), material });
     }
 }
 
@@ -30843,6 +30859,7 @@ fn material(s: &mut Session, p: &Value) -> R {
             "density",
             "mass_per_m2",
             "grade",
+            "priority",
             "cut",
             "cut_color",
             "cut_background",
@@ -30952,6 +30969,16 @@ fn material(s: &mut Session, p: &Value) -> R {
             }
         }
         Some(v) => return Err(bad(c, format!("`grade` is text or null, not {v}"))),
+    }
+    // How strong it is where elements overlap: null, it says nothing.
+    match p.get("priority") {
+        None => {}
+        Some(Value::Null) => mat.priority = None,
+        Some(v) => {
+            let read = crate::priority::read(v);
+            mat.priority =
+                Some(read.ok_or_else(|| bad(c, format!("`priority` is a whole number from 0 to {}, not {v}", crate::priority::MAX)))?);
+        }
     }
     // A pattern drawn in code by its name, or one of the project's fill patterns.
     for (key, slot, fill) in [("cut", &mut mat.cut, &mut mat.cut_pattern), ("surface", &mut mat.surface, &mut mat.surface_pattern)] {
@@ -33949,10 +33976,6 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
     {
         return Err(bad(c, "a steel section is for a structural column's or a beam's type"));
     }
-    // Their types hold none: taking one and dropping it would look done.
-    if matches!(cat.as_str(), "column" | "structuralcolumn" | "footing") && !absent(p.get("material")) {
-        return Err(bad(c, "a column's or a footing's type has no `material`"));
-    }
     let need = |what: &str| bad(c, format!("a new {cat} type needs `{what}`"));
     let m = s.model_mut();
     let t = match cat.as_str() {
@@ -34143,8 +34166,15 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 },
             };
             let depth = if round { width } else { depth.or(old.as_ref().map(|t| t.depth)).unwrap_or(width) };
+            // One of the catalogue's sections is steel, unless it says otherwise.
+            let steel_by_default =
+                (old.is_none() && matches!(section, Steel::Catalogue(..))).then(|| steel_material(&m.language, &m.materials));
             let profile = section.profile(old.as_ref().map(|t| (t.width, t.depth)), (width, depth));
-            let t = ColumnType { width, depth, round, profile };
+            let material = match p.get("material") {
+                Some(Value::Null) => String::new(),
+                _ => string(c, p, "material")?.or(old.map(|t| t.material)).or(steel_by_default.flatten()).unwrap_or_default(),
+            };
+            let t = ColumnType { width, depth, round, profile, material };
             types.insert(name.clone(), t.clone());
             json!(t)
         }

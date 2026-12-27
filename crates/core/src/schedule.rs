@@ -3416,8 +3416,8 @@ impl Row<'_> {
                 .find(|l| matches!(l.function, crate::model::Function::Structure))
                 .or_else(|| ls.iter().filter(named).max_by(|a, b| a.thickness.total_cmp(&b.thickness)))
                 .map(|l| l.material.clone()),
-            None => match (m.run_type(e), e.family()) {
-                (Some(t), _) => Some(t.material.clone()),
+            None => match (m.run_type(e).map(|t| &t.material).or_else(|| m.column_type(e).map(|t| &t.material)), e.family()) {
+                (Some(material), _) => Some(material.clone()),
                 (None, Some(_)) => m.family_of(e).and_then(|f| {
                     f.parameters
                         .iter()

@@ -3884,7 +3884,11 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         }
         let base = label(id)
             .unwrap_or_else(|| if round { format!("Imported Round {}", num(w)) } else { format!("Imported {} x {}", num(w), num(d)) });
-        let same = |k: &ColumnType| k.round == round && (k.width - w).abs() < 0.05 && (k.depth - d).abs() < 0.05 && k.profile == profile;
+        // Of a material the library has, by name, as a run's is.
+        let material = element_material(&r, &l, id).filter(|n| m.materials.contains_key(n.as_str())).unwrap_or_default();
+        let same = |k: &ColumnType| {
+            k.round == round && (k.width - w).abs() < 0.05 && (k.depth - d).abs() < 0.05 && k.material == material && k.profile == profile
+        };
         let make: fn(Column) -> Element = if footing {
             Element::Footing
         } else if structural {
@@ -3899,7 +3903,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         } else {
             &mut m.types.column
         };
-        let type_name = kind(types, &base, same, ColumnType { width: w, depth: d, round, profile: profile.clone() });
+        let type_name =
+            kind(types, &base, same, ColumnType { width: w, depth: d, round, profile: profile.clone(), material: material.clone() });
         let level = level_for(id, z0);
         let (top_level, height) = if footing { (None, z1 - z0) } else { topped(level, z0, z1) };
         let angle = if round && profile.is_none() { 0.0 } else { (u.1.atan2(u.0).to_degrees() * 1e6).round() / 1e6 };

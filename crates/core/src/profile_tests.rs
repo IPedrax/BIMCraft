@@ -48,14 +48,15 @@ fn entities<'a>(file: &'a str, name: &str) -> Vec<&'a str> {
 }
 
 #[test]
-fn a_column_s_or_a_footing_s_type_refuses_a_material() {
+fn a_column_s_or_a_footing_s_type_keeps_its_material_and_refuses_one_the_library_has_not_got() {
     let mut s = Session::new();
     for category in ["column", "structuralcolumn", "footing"] {
-        let p = json!({"category": category, "name": "C30", "width": 300, "depth": 300, "material": "Concrete"});
-        let e = fails(&mut s, "type", p);
-        assert!(e.contains("`material`"), "{category}: {e}");
+        let of = |material: &str| json!({"category": category, "name": "C30", "width": 300, "depth": 300, "material": material});
+        assert_eq!(run(&mut s, "type", of("Concrete"))["type"]["material"], "Concrete", "{category}");
+        let e = fails(&mut s, "type", of("Nothing"));
+        assert!(e.contains("Nothing"), "{category}: {e}");
     }
-    assert!(!s.model.types.structural_column.contains_key("C30"));
+    assert_eq!(s.model.types.structural_column["C30"].material, "Concrete");
 }
 
 #[test]
@@ -64,7 +65,7 @@ fn a_catalogue_section_is_a_type_by_its_name_and_a_beam_may_name_one_the_project
     let r = run(&mut s, "type", json!({"category": "structuralcolumn", "name": "Frame column", "profile": "IPE 550"}));
     assert_eq!(
         r["type"],
-        json!({"width": 210.0, "depth": 550.0, "round": false,
+        json!({"width": 210.0, "depth": 550.0, "round": false, "material": "Metal",
                "profile": {"shape": "i", "name": "IPE 550", "web": 11.1, "flange": 17.2, "radius": 24.0}})
     );
     // A beam of a catalogue section the project has no type of: the type comes with it, in steel.

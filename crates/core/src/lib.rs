@@ -421,6 +421,9 @@ mod planting_tests;
 pub mod plants;
 pub mod plumbing;
 pub mod printset;
+pub mod priority;
+#[cfg(test)]
+mod priority_tests;
 #[cfg(test)]
 mod profile_cad_tests;
 #[cfg(test)]

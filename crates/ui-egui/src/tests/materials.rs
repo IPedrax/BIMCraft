@@ -58,6 +58,36 @@ fn the_window_is_narrowed_in_height_by_dragging_its_bottom_edge() {
     assert!(short.contains_rect(close), "{close:?} in {short:?}");
 }
 
+/// The number is typed or slid, the switch is the project's, and the list goes the strongest first when asked.
+#[test]
+fn a_priority_is_set_switched_on_and_sorted_by() {
+    let mut h = app(BOX);
+    h.set_size(egui::vec2(1500.0, 1000.0));
+    open_materials(&mut h);
+    let y = |h: &Harness<BimApp>, name: &str| h.get_by_role_and_label(Role::Button, name).rect().center().y;
+    press(&mut h, "Brick");
+    assert!(!h.state().session.model.material_priorities);
+    press(&mut h, "Elements of this project cut each other by priority");
+    assert!(h.state().session.model.material_priorities);
+    press(&mut h, "Sort by priority");
+    assert!(y(&h, "Metal") < y(&h, "Concrete") && y(&h, "Concrete") < y(&h, "Brick"));
+    h.state_mut().run("material", serde_json::json!({"name": "Brick", "priority": 990}));
+    h.run();
+    assert!(y(&h, "Brick") < y(&h, "Metal"));
+    // By name again.
+    press(&mut h, "Sort by priority");
+    assert!(y(&h, "Bark") < y(&h, "Brick") && y(&h, "Brick") < y(&h, "Ceramic tile"));
+    // The slider: pressed at its left end, it is the weakest there is.
+    let slider = h.get_by_role_and_label(Role::Slider, "Intersection Priority").rect();
+    let at = egui::pos2(slider.left() + 1.0, slider.center().y);
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerMoved(at));
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+        h.run();
+    }
+    assert_eq!(h.state().session.model.materials["Brick"].priority, Some(0));
+}
+
 #[test]
 fn each_pattern_is_picked_from_a_list_that_shows_it() {
     use bimcraft_core::model::Pattern;
@@ -302,6 +332,9 @@ fn materials_screenshots() {
             open_materials(&mut h);
             press(&mut h, "Brick");
             save(&mut h, "window");
+            press(&mut h, "Sort by priority");
+            save(&mut h, "by-priority");
+            press(&mut h, "Sort by priority");
             pick(&mut h, Role::ComboBox, "Surface Background Pattern");
             save(&mut h, "patterns");
             key(&mut h, Key::Escape);

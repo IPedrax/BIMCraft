@@ -184,6 +184,12 @@ fn types_names(types: &mut Types, w: &mut Walk) {
     w.each(of("ceiling"), ceiling, |x, f| x.names_mut(f));
     w.each(of("toposolid"), toposolid, |x, f| x.names_mut(f));
     w.each(of("soffit"), soffit, |x, f| x.names_mut(f));
+    for (category, types) in [("column", column), ("structuralcolumn", structural_column), ("footing", footing)] {
+        w.each(of(category), types, |x, f| {
+            let ColumnType { width: _, depth: _, round: _, profile: _, material: made_of } = x;
+            material(made_of, Slot::MATERIAL, f);
+        });
+    }
     for (category, types) in runs {
         w.each(of(category), types, |x, f| x.names_mut(f));
     }
@@ -205,12 +211,9 @@ fn types_names(types: &mut Types, w: &mut Walk) {
             family_and_type(family, type_name, &mut |k, n| f(Slot::on("title block"), k, n));
         }
     });
-    // A door's, a window's and a column's sizes name nothing.
+    // A door's and a window's sizes name nothing.
     for x in door.values_mut().chain(window.values_mut()) {
         let OpeningType { width: _, height: _, sill: _, operation: _ } = x;
-    }
-    for x in column.values_mut().chain(structural_column.values_mut()).chain(footing.values_mut()) {
-        let ColumnType { width: _, depth: _, round: _, profile: _ } = x;
     }
 }
 
@@ -278,6 +281,7 @@ impl Model {
             decimals: _,
             signs: _,
             rounding: _,
+            material_priorities: _,
             display: _,
             language: _,
             room_area: _,

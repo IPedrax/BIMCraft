@@ -190,8 +190,8 @@ How do I change, rename, delete or purge types, and find what uses one?
 
 How do I set materials, colours and paint?
 
-- Commands: `material`, `standard_color`, `paint`
-- Docs: `docs/areas/materials.md`
+- Commands: `material`, `material_priorities`, `standard_color`, `paint`
+- Docs: `docs/areas/materials.md`, `docs/areas/material-priorities.md`
 
 ## parameters
 

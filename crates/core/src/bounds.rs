@@ -326,7 +326,7 @@ mod tests {
         let level = m.guid(100000);
         let id = 200000;
         for round in [false, true] {
-            m.types.column.insert("Probe".into(), ColumnType { width: 600.0, depth: 250.0, round, profile: None });
+            m.types.column.insert("Probe".into(), ColumnType { width: 600.0, depth: 250.0, round, profile: None, material: String::new() });
             for angle in [0.0, 17.0, 90.0, -225.0] {
                 for at in [P2(0.0, 0.0), P2(1e9, -1e9)] {
                     m.elements.insert(

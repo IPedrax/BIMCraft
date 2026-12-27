@@ -58,9 +58,11 @@ impl Fragment {
     fn placed(&self, m: &Model, e: &Element) -> impl Iterator<Item = Prepared> + '_ {
         // Appearance is deliberately absent from the geometry key. Material ordinals
         // are resolved afresh too, so adding an earlier texture cannot leave stale ids.
-        let paint = m.run_type(e).map(|t| {
-            let color = m.materials.get(&t.material).map_or(STRUCTURE, |x| Rgb(x.color[0], x.color[1], x.color[2]));
-            (color, skin(m, &t.material))
+        let plain = if matches!(e, Element::Column(_)) { WALL } else { STRUCTURE };
+        let made_of = m.run_type(e).map(|t| &t.material).or_else(|| m.column_type(e).map(|t| &t.material));
+        let paint = made_of.map(|name| {
+            let color = m.materials.get(name).map_or(plain, |x| Rgb(x.color[0], x.color[1], x.color[2]));
+            (color, skin(m, name))
         });
         self.solids.iter().map(move |solid| Prepared::Shared { geometry: Arc::clone(solid), paint })
     }

@@ -775,8 +775,8 @@ fn plane3((a, za): (P2, f64), (b, zb): (P2, f64), (c, zc): (P2, f64)) -> Option<
     Some(Plane { z: za - g.dot(a), g })
 }
 
-fn slab(owner: Id, color: Rgb, ring: &[P2], z: (f64, f64)) -> Solid {
-    Solid::Slab { owner, color, tex: 0, face: ring.iter().map(|p| [p.0, p.1, z.0]).collect(), rise: z.1 - z.0 }
+fn slab(owner: Id, (color, tex): (Rgb, u32), ring: &[P2], z: (f64, f64)) -> Solid {
+    Solid::Slab { owner, color, tex, face: ring.iter().map(|p| [p.0, p.1, z.0]).collect(), rise: z.1 - z.0 }
 }
 
 /// The triangles of the box through `c`, its corners counter-clockwise: four at its bottom, then four at its top.
@@ -3638,21 +3638,23 @@ fn solids_in_capturing(
             Element::Toposurface(_) => out.extend(slab_solids(m, id, e, omitted, phase)),
             Element::Downspout(d) => out.extend(downspout_solid(m, id, d)),
             Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_) => {
-                let color = if matches!(e, Element::Column(_)) { WALL } else { STRUCTURE };
+                let plain = if matches!(e, Element::Column(_)) { WALL } else { STRUCTURE };
+                let made_of = m.column_type(e).map_or("", |t| t.material.as_str());
+                let (color, tex) = (m.materials.get(made_of).map_or(plain, |x| Rgb(x.color[0], x.color[1], x.color[2])), skin(m, made_of));
                 // Attached, its top follows what's over it, however that slopes: prisms, as a wall's.
                 let parts = walls::column_prisms(m, e);
                 if parts.is_empty() {
                     let span = m.column_span(e);
                     // A steel section's: its outline up its height, or a tube's pieces round its hole.
                     match e {
-                        Element::Column(_) => out.push(slab(id, color, &m.column_outline(e), span)),
-                        _ => out.extend(m.column_pieces(e).iter().map(|ring| slab(id, color, ring, span))),
+                        Element::Column(_) => out.push(slab(id, (color, tex), &m.column_outline(e), span)),
+                        _ => out.extend(m.column_pieces(e).iter().map(|ring| slab(id, (color, tex), ring, span))),
                     }
                 }
                 out.extend(parts.into_iter().map(|p| Solid::Prism {
                     owner: id,
                     color,
-                    tex: 0,
+                    tex,
                     ring: p.ring,
                     bottom: p.bottom,
                     top: p.top,
@@ -3814,7 +3816,7 @@ fn solids_in_capturing(
                     details: None,
                 });
             }
-            Element::Mass(ms) => out.push(slab(id, MASS, &ms.footprint(), m.span(ms.level, ms.base_offset, ms.top_level, ms.height))),
+            Element::Mass(ms) => out.push(slab(id, (MASS, 0), &ms.footprint(), m.span(ms.level, ms.base_offset, ms.top_level, ms.height))),
             // What its setbacks leave to build on, up to its height limit: hidden unless a view shows it.
             Element::PropertyLine(pl) => {
                 if let (regions, Some((base, top))) = crate::site::limits::volume(m, pl) {
@@ -3847,7 +3849,7 @@ fn solids_in_capturing(
                     let color = foliage.and_then(|n| m.materials.get(&n)).map_or(COMPONENT, |x| Rgb(x.color[0], x.color[1], x.color[2]));
                     let (lo, hi) = plants.iter().fold((f64::MAX, f64::MIN), |(lo, hi), c| (lo.min(c.offset), hi.max(c.offset)));
                     let base = m.elevation(a.level);
-                    out.push(slab(id, color, &a.boundary, (base + lo.min(hi), base + hi.max(lo) + height)));
+                    out.push(slab(id, (color, 0), &a.boundary, (base + lo.min(hi), base + hi.max(lo) + height)));
                 } else {
                     for (n, (c, place)) in plants.iter().zip(bed.places.iter()).enumerate() {
                         if let Some(solids) = low_poly_solids(m, components, (id, n, place.of), c) {
@@ -3981,7 +3983,7 @@ fn solids_in_capturing(
                         out.push(Solid::Box { owner: id, color: SLAB, tex: 0, frame, a, c, z: (base, run.z.0 + k * each) });
                     }
                 }
-                out.extend(l.pads.iter().map(|p| slab(id, SLAB, &p.ring, (base, p.z))));
+                out.extend(l.pads.iter().map(|p| slab(id, (SLAB, 0), &p.ring, (base, p.z))));
             }
             // Each run solid from its level up to its slope, each landing up to its top.
             Element::Ramp(r) => {

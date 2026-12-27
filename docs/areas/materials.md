@@ -18,6 +18,12 @@ A surface's ready-made pattern (`surface`: brick, crosshatch) shows in plans onl
 roofs, floors and ceilings in [elevations and sections](views-and-graphics.md#surface-patterns-in-elevations) too. The window's
 menu says so over each group.
 
+## Priority
+
+`Material::priority` (0 to 999) says which of two overlapping elements keeps the volume, in a project that turns
+[material priorities](material-priorities.md) on. The window's Intersections group sets it and the switch, and **Priority** over
+the list sorts the materials by it, the strongest first, with each one's number.
+
 ## Image fills
 
 In place of both patterns, a surface or a cut may show a picture (`Material::surface_image`, `cut_image`; the `material` command's

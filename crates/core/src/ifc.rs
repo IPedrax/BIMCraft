@@ -2894,7 +2894,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 }
                 // Placed by the middle of its section: the mid-depth centre, 5.
                 if matches!(e, Element::Footing(_)) {
-                    w.typed_member("IFCFOOTINGTYPE", ".PAD_FOOTING.", &col.type_name, (section, String::new()), 5, ent);
+                    w.typed_member("IFCFOOTINGTYPE", ".PAD_FOOTING.", &col.type_name, (section, t.material.clone()), 5, ent);
                     let area = if t.round { std::f64::consts::PI * t.width * t.width / 4.0 } else { t.width * t.depth };
                     let volume = area * (top - bottom) / 1e9;
                     let values = [
@@ -2906,7 +2906,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     ];
                     w.quantities(ent, "Qto_FootingBaseQuantities", &values, id);
                 } else {
-                    w.typed_member("IFCCOLUMNTYPE", ".COLUMN.", &col.type_name, (section, String::new()), 5, ent);
+                    w.typed_member("IFCCOLUMNTYPE", ".COLUMN.", &col.type_name, (section, t.material.clone()), 5, ent);
                     let values = member_quantities(t.width, t.depth, t.round, top - bottom, t.profile.as_ref(), net_of(id, e));
                     w.quantities(ent, "Qto_ColumnBaseQuantities", &values, id);
                 }
@@ -3973,7 +3973,13 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             };
             // The variable layer (MOD-16) says so in its description: IFC has no word of its own for a layer that tapers.
             let description = if l.variable { "'Variable'" } else { "$" };
-            ids.push(w.add(format!("IFCMATERIALLAYER({material},{},$,$,{description},{category},$)", real(l.thickness))));
+            // Its priority, which IFC4 counts out of 100, where the project's elements cut each other by them.
+            let priority = if m.material_priorities {
+                (f64::from(crate::priority::of(m, &l.material)) * 100.0 / f64::from(crate::priority::MAX)).round().to_string()
+            } else {
+                "$".to_string()
+            };
+            ids.push(w.add(format!("IFCMATERIALLAYER({material},{},$,$,{description},{category},{priority})", real(l.thickness))));
         }
         w.add(format!("IFCMATERIALLAYERSET(({}),{},$)", refs(&ids), s(name)))
     };

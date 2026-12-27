@@ -2863,6 +2863,14 @@ impl TypeDialog {
                 m.types.downspout.get(&name).or_else(|| m.types.downspout.values().next()).map(|t| (t.round, t.material.clone()))
             }
             "gutter" => Some((false, m.types.gutter.get(&name).map(|t| t.material.clone()).unwrap_or_default())),
+            "column" | "structuralcolumn" | "footing" => {
+                let types = match category {
+                    "column" => &m.types.column,
+                    "footing" => &m.types.footing,
+                    _ => &m.types.structural_column,
+                };
+                Some(types.get(&name).map(|t| (t.round, t.material.clone())).unwrap_or_default())
+            }
             _ => shape,
         };
         let fascia_profile = match category {
