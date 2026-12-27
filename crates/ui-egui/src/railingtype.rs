@@ -10,7 +10,7 @@ use bimcraft_core::family::Category;
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{
     AtPosts, Bracket, BracketTo, Element, Fitting, Grows, Id, Model, POST_PAST, PanelPart, ParameterKind, PartAt, PartShape, Placing,
-    PostKind, PostPart, RailEnd, RailPart, RailProfile, RailRole, RailingPartKind, RailingType, RunOn, Scope, Transition,
+    PostKind, PostPart, RailEnd, RailPart, RailProfile, RailRole, RailingPartKind, RailingType, RunOn, Scope, Transition, WireMesh,
 };
 use bimcraft_core::railings::{self, Piece, Which};
 use bimcraft_core::units::Units;
@@ -716,6 +716,18 @@ impl RailingEditor {
                 ui.heading(t("Panel"));
                 section(ui, msg!("Shape"), |ui| {
                     row(ui, msg!("Thickness"), |ui| length(ui, &mut pn.thickness, units));
+                    let mut welded = pn.mesh.is_some();
+                    row(ui, msg!("Welded wire mesh"), |ui| {
+                        ui.checkbox(&mut welded, "").on_hover_text(t("Wires welded to each other, in place of a sheet"));
+                    });
+                    if welded != pn.mesh.is_some() {
+                        pn.mesh = welded.then_some(WireMesh { wire: 5.0, across: 50.0, up: 50.0 });
+                    }
+                    if let Some(x) = &mut pn.mesh {
+                        row(ui, msg!("Wire thickness"), |ui| length(ui, &mut x.wire, units));
+                        row(ui, msg!("Between wires, across"), |ui| length(ui, &mut x.across, units));
+                        row(ui, msg!("Between wires, up"), |ui| length(ui, &mut x.up, units));
+                    }
                 });
                 section(ui, msg!("Bottom"), |ui| {
                     row(ui, msg!("Height above floor"), |ui| length(ui, &mut pn.bottom, units));
@@ -833,6 +845,13 @@ impl RailingEditor {
                     let (lo, hi) = path.iter().fold((f64::MAX, f64::MIN), |(lo, hi), q| (lo.min(q[0]), hi.max(q[0])));
                     let (zl, zh) = path.iter().fold((f64::MAX, f64::MIN), |(lo, hi), q| (lo.min(q[2]), hi.max(q[2])));
                     (lo, hi, zl - depth / 2.0, zh + depth / 2.0)
+                }
+                Piece::Mesh { wires, .. } => {
+                    for (ring, bottom, top) in wires {
+                        let (lo, hi) = ring.iter().fold((f64::MAX, f64::MIN), |(lo, hi), q| (lo.min(q.0), hi.max(q.0)));
+                        draw(Rect::from_min_max(pos2(ex(lo), z(top.z)), pos2(ex(hi), z(bottom.z))), part.which, false);
+                    }
+                    continue;
                 }
                 Piece::Prism(ring, bottom, top) => {
                     let (lo, hi) = ring.iter().fold((f64::MAX, f64::MIN), |(lo, hi), q| (lo.min(q.0), hi.max(q.0)));
@@ -1412,7 +1431,7 @@ impl BimApp {
                         Piece::Prism(ring, bottom, top) => ring.first().map_or(0.0, |q| top.at(*q) - bottom.at(*q)),
                         Piece::Tube(g) => g.b[2] - g.a[2],
                         Piece::Upright(u) => u.height,
-                        Piece::Sweep { .. } => 0.0,
+                        Piece::Sweep { .. } | Piece::Mesh { .. } => 0.0,
                     };
                     let mut h = now;
                     ui.label(t("Height"));

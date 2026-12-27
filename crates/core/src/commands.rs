@@ -2951,7 +2951,7 @@ pub static ALL: &[Command] = &[
          `multistorey`: with a `top_level` several levels up, it is the stair of its first storey and stands again on each \
          level on the way, each storey with the risers its own height asks and the landings after the same share of them; \
          `stair_check` says how far the storeys' risers differ. \
-         With `railings`, a railing down each side too",
+         With `railings` (true, or {type?, wall_type?, middle_type?} as `railing` takes them), a railing down each side too",
         stair,
     )
     .menu("Architecture > Stair"),
@@ -2962,7 +2962,7 @@ pub static ALL: &[Command] = &[
         "{start: [x,y], end?: [x,y] | angle?, level?, top_level?, height?, width?, slope?, landings?: [{at, turn?}, …], railings?} a ramp \
          from the middle of its foot at `start`, climbing toward `end` (or `angle` degrees) up to the next level, or `height` mm, \
          `width` wide (1200), at `slope` percent (8.33, 1 in 12), as long as that makes it; with landings `at` mm up, turning \
-         as a stair's do, and with `railings`, a railing down each side. Solid down to its level. Or {start, path: [{to: [x,y], \
+         as a stair's do, and with `railings` (true, or {type?, wall_type?} as `railing` takes them: the type down an open side and down one along a wall), a railing down each side. Solid down to its level. Or {start, path: [{to: [x,y], \
          landing?, arc?, slope?}, …]}: drawn along a line from `start`, each segment a flight (at its own `slope`, else the \
          ramp's) or a `landing`, straight or an `arc` turning so many degrees (left; right with a minus), climbing as high as \
          its flights rise. Or {sketch: [lines], runs: [[[x,y],[x,y]], …]}: sketched, its two sides as sketch lines and its run \
@@ -27077,8 +27077,19 @@ fn stair_warnings(m: &Model, st: &Stair) -> Vec<String> {
     stairs::treads::left_out(m, st).into_iter().chain(crowded).collect()
 }
 
-/// With `railings`, a railing of the default type down each side of stair or ramp `id`: their ids.
+/// With `railings`, a railing of the default type, or of those it names, down each side of stair or ramp `id`: their ids.
 fn sides(c: &str, s: &mut Session, p: &Value, id: Id, level: Guid) -> Result<Vec<Id>, String> {
+    // Which railings: `railing`'s own settings.
+    if let Some(Value::Object(own)) = p.get("railings") {
+        const KEYS: [&str; 7] = ["type", "wall_type", "middle_type", "over_stringer", "newel_seat", "landing_drop", "close_top"];
+        if let Some(k) = own.keys().find(|k| !KEYS.contains(&k.as_str())) {
+            return Err(bad(c, format!("`railings` is true, or any of {}, as `railing` takes them; it has no `{k}`", KEYS.join(", "))));
+        }
+        let mut own = own.clone();
+        own.insert("host".into(), json!(id));
+        let made = railing(s, &Value::Object(own))?;
+        return Ok(made.get("ids").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_u64).collect());
+    }
     if !flag(c, p, "railings")? {
         return Ok(Vec::new());
     }
@@ -34455,8 +34466,13 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 old.posts,
                 "[{name, kind?: post|baluster, shape?, width, depth?, family?: {family, type} (a baluster family's type, in place of shape, width and depth), start_family?, end_family? (a post's at the railing's start and end, where they differ), grows?: bottom|top (which end of a family's baluster takes up its height over the shortest), spacing, steps?, skip_ends?, skip_landings?, flight_ends?, justify?, shift?, single?, per_tread? (a baluster's: so many on each of a stair's treads, `spacing` off them), bottom?: rail, bottom_offset?, top?: rail, top_offset?, past? (how far a post runs past a rail that stops at it: 60), offset?, material?, params?}, …]",
             )?;
-            let panel =
-                part(c, p, "panel", old.panel, "{thickness, offset?, bottom?, top?: rail, top_gap?, side_gap?, material?, params?}")?;
+            let panel = part(
+                c,
+                p,
+                "panel",
+                old.panel,
+                "{thickness, offset?, bottom?, top?: rail, top_gap?, side_gap?, material?, mesh?: {wire, across, up} (welded wires that thick and that far apart, in place of a sheet), params?}",
+            )?;
             let height = height.or((old.height > 0.0).then_some(old.height));
             let mut t = RailingType {
                 height: height.unwrap_or(0.0),

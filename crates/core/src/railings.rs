@@ -17,9 +17,11 @@ pub mod cap;
 mod ends;
 pub mod hand;
 pub mod junction;
+mod mesh;
 pub mod path;
 pub(crate) mod seat;
 pub mod sides;
+pub mod starters;
 pub mod uprights;
 
 pub use path::sweep;
@@ -172,9 +174,23 @@ fn mirrored(ring: &[(f64, f64)]) -> Vec<(f64, f64)> {
 pub enum Piece {
     Prism(Vec<P2>, Plane, Plane),
     Tube(Geom),
-    Sweep { path: Vec<P3>, profile: Vec<(f64, f64)>, width: f64, depth: f64, round: bool },
+    Sweep {
+        path: Vec<P3>,
+        profile: Vec<(f64, f64)>,
+        width: f64,
+        depth: f64,
+        round: bool,
+    },
     Upright(uprights::Upright),
+    /// A panel of wires: the sheet they stand in, and each of them.
+    Mesh {
+        sheet: Prism,
+        wires: Vec<Prism>,
+    },
 }
+
+/// What stands on an outline in plan, between two planes.
+type Prism = (Vec<P2>, Plane, Plane);
 
 /// Which of its type's parts a piece is of: a rail, a post or baluster (by where it is in the type's lists, as [`stack`]
 /// gives them), or the panel.
@@ -229,6 +245,7 @@ impl Piece {
             Piece::Prism(ring, bottom, top) => vec![(ring.clone(), *bottom, *top)],
             Piece::Tube(g) => vec![Geom { round: false, ..*g }.prism()],
             Piece::Upright(u) => u.prism().into_iter().collect(),
+            Piece::Mesh { wires, .. } => wires.clone(),
             Piece::Sweep { path, width, depth, .. } => path
                 .windows(2)
                 .filter(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]) > 1e-6)
@@ -523,7 +540,7 @@ pub fn edited(m: &Model, t: &RailingType, parts: &mut Vec<Part>, edits: &[Railin
                     *path = path::extended(path, e.extend_start, e.extend_end);
                 }
             }
-            Piece::Upright(_) => {}
+            Piece::Upright(_) | Piece::Mesh { .. } => {}
         }
     }
     plain_ones
@@ -1143,8 +1160,13 @@ pub fn build(
                 let (fp, fq) = (floor(sp + near).unwrap_or(zp), floor(sq - near).unwrap_or(zq));
                 let fg = u * ((fq - fp) / len);
                 let bottom = Plane { z: fp - fg.dot(p) + pn.bottom, g: fg };
+                let sheet = (ring, bottom, Plane { z: base + rise, g });
+                let piece = match &pn.mesh {
+                    Some(mesh) => Piece::Mesh { wires: mesh::wires(mesh, [p + off, q + off], sp - a, &sheet), sheet },
+                    None => Piece::Prism(sheet.0, sheet.1, sheet.2),
+                };
                 out.push(Part {
-                    piece: Piece::Prism(ring, bottom, Plane { z: base + rise, g }),
+                    piece,
                     material: pn.material.clone(),
                     which: Which::Panel,
                     at: PartAt { kind: RailingPartKind::Panel, name: String::new(), index: bay },
@@ -2112,6 +2134,9 @@ pub fn check_type(m: &Model, n: &str, t: &RailingType) -> Result<(), String> {
         for (k, v) in [("offset", pn.offset), ("bottom", pn.bottom), ("top_gap", pn.top_gap), ("side_gap", pn.side_gap)] {
             number(&format!("{what} {k}"), v)?;
         }
+        if let Some(x) = &pn.mesh {
+            mesh::check(&what, x)?;
+        }
         rail(&what, &pn.top)?;
         material(&what, &pn.material)?;
         check_values(m, &what, RailingPartKind::Panel.category(), &pn.params, crate::model::Scope::Type)?;
@@ -2361,7 +2386,7 @@ pub fn between(m: &Model, rl: &Railing, parts: &[Part], (low, high): (f64, f64),
             }
             Piece::Upright(u) => out.extend(stands(if rail { over(u.bottom()) } else { u.bottom() }).then(|| part.clone())),
             Piece::Tube(g) => out.extend(stands(g.a[2].min(g.b[2])).then(|| part.clone())),
-            Piece::Prism(ring, bottom, _) => {
+            Piece::Prism(ring, bottom, _) | Piece::Mesh { sheet: (ring, bottom, _), .. } => {
                 let z = ring.iter().map(|q| bottom.at(*q)).fold(f64::MAX, f64::min);
                 out.extend(stands(z).then(|| part.clone()));
             }
@@ -2650,6 +2675,9 @@ pub fn check_count(m: &Model, who: &str, t: &RailingType, length: f64) -> Result
     let n: f64 = posts.iter().map(along).sum();
     if n > MAX_BALUSTERS {
         return Err(format!("{who}: {n:.0} posts and balusters, more than {MAX_BALUSTERS}; space them wider"));
+    }
+    if let Some(x) = t.panel.as_ref().and_then(|p| p.mesh.as_ref()) {
+        mesh::check_count(who, x, length, height(t))?;
     }
     let count = |p: &PostPart| along(p).max(2.0);
     let triangles: f64 = posts.iter().flat_map(|p| p.families().map(move |f| uprights::triangles(m, f) as f64 * count(p))).sum();

@@ -4073,6 +4073,21 @@ fn solids_in_capturing(
                         crate::railings::Piece::Prism(ring, bottom, top) => {
                             Solid::Prism { owner: id, color, tex, ring, bottom, top, curve: None, part: tag, vis: 0 }
                         }
+                        // Its wires as one solid.
+                        crate::railings::Piece::Mesh { wires, .. } => Solid::Mesh {
+                            owner: id,
+                            color,
+                            tex,
+                            tris: wires.iter().flat_map(|(ring, bottom, top)| crate::railings::prism_tris(ring, bottom, top)).collect(),
+                            caps: 0,
+                            round: false,
+                            shared: false,
+                            cut: true,
+                            vis: 0,
+                            part: tag,
+                            flat_top: false,
+                            details: None,
+                        },
                         crate::railings::Piece::Tube(g) => {
                             let (tris, caps) = g.tube();
                             Solid::Mesh {

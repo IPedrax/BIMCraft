@@ -433,6 +433,8 @@ mod rafter_cut_tests;
 mod railing_family_tests;
 #[cfg(test)]
 mod railing_profile_tests;
+#[cfg(test)]
+mod railing_starters_tests;
 pub mod railings;
 #[cfg(test)]
 mod raised_wall_room_tests;
