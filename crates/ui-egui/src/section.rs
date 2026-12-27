@@ -485,6 +485,8 @@ impl BimApp {
         if tab && self.tool == Tool::Keynote && self.keynote_of_place().is_none() {
             self.keynote_whole = !self.keynote_whole;
         }
+        // Placing a dimension, Tab steps through the lines under the pointer (`vertical_tools`).
+        self.canvas.reference_tab = tab && matches!(self.tool, Tool::Dimension(..));
         // The pattern of the wall selected, picked anywhere on the side that shows it.
         let tab = tab
             && !(modifying

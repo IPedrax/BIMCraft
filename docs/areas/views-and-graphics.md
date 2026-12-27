@@ -1418,7 +1418,9 @@ them, so a moved layer takes its dimensions with it; without, by place when as m
 each end, so one inserted or taken out moves no dimension onto another layer. The Dimension tool's Options Bar has Revit's **Prefer** (`dims::Prefer`: Wall
 centerlines, Wall faces, Center of core, or Faces of core, the default; the desktop remembers it between starts): a click anywhere over a
 wall takes the line it names nearest the pointer (`dims::preferred`), however near another line lies, and lights it (`pal().hover`, the
-element itself left untinted); Tab steps on from that line to every other line across the wall, nearest first. A click on a witness line's
+element itself left untinted); Tab steps on from that line to every other line across the wall, nearest first (a door's and a window's are all
+reached too). A section and an elevation pick the same way (`drawing_plane::picks`), but for a wall's top or bottom right under the
+pointer, which are taken as they are. A click on a witness line's
 grip steps through the lines most often wanted instead (`Model::next_reference`: a wall's centre line, faces and core faces; a door's or a
 window's centre line, left and right jambs). From the first pick on, the dimension follows the pointer in the project's halftone
 (`BimApp::dimension_following`, painted over the plan or the section, which isn't drawn again): with the reference under the pointer in it,

@@ -467,7 +467,9 @@ impl BimApp {
                 && !d.alignment
             {
                 let mut items = vec![Item::new(Action::EditDimensionReferences, true)];
-                items.extend(self.witness_line_in_menu().map(|enough| Item::new(Action::DeleteWitnessLine, enough)));
+                if self.witness_line_in_menu() {
+                    items.push(Item::new(Action::DeleteWitnessLine, true));
+                }
                 groups.push(items);
             }
         }

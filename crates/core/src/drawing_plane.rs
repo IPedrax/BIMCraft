@@ -199,20 +199,51 @@ pub fn references(m: &Model, view: Guid, id: impl Key) -> Vec<(Reference, Line)>
     refs.into_iter().filter_map(|r| Some((r, reference(m, Some(view), &r).ok()?))).collect()
 }
 
-pub fn pick(m: &Model, view: Guid, id: impl Key, p: P2, near: f64, refs: &[Reference]) -> Option<Reference> {
+/// What a click at `p` over element `id` takes in `view` for a dimension with `refs`, then what Tab steps through after it:
+/// its lines parallel to the first line picked, and a detail line's ends, within `near`; of a wall, every one across it. As in
+/// a plan, over a wall the click takes the line `prefer` names, however near another is, but for its top or its bottom right
+/// under the pointer; and a line the dimension has already, right under the pointer, which it takes out.
+pub fn picks(m: &Model, view: Guid, id: impl Key, p: P2, near: f64, refs: &[Reference], prefer: crate::dims::Prefer) -> Vec<Reference> {
+    let id = m.guid(id);
     let first = refs.iter().find(|r| r.point.is_none()).and_then(|r| reference(m, Some(view), r).ok());
-    let mut candidates = references(m, view, id);
-    candidates.sort_by_key(|(r, _)| r.point.is_none());
-    candidates
+    let parallel = |(a, b): Line| first.is_none_or(|(c, d)| geom::parallel(a, b, c, d));
+    let away = |r: &Reference, (a, b): Line| {
+        if r.point.is_some() { p.dist(a) } else { geom::dist_to_segment(p, a, b).min((p - a).cross((b - a).unit()).abs()) }
+    };
+    let wall = m.wall(id).is_some();
+    let mut found: Vec<(Reference, f64)> = references(m, view, id)
         .into_iter()
-        .filter(|(r, (a, b))| r.point.is_some() || first.is_none_or(|(c, d)| geom::parallel(*a, *b, c, d)))
-        .map(|(r, (a, b))| {
-            let dist = if r.point.is_some() { p.dist(a) } else { geom::dist_to_segment(p, a, b).min((p - a).cross((b - a).unit()).abs()) };
-            (r, dist)
-        })
-        .filter(|(_, dist)| *dist <= near)
-        .min_by(|x, y| x.1.total_cmp(&y.1))
-        .map(|(r, _)| r)
+        .filter(|(r, l)| r.point.is_some() || parallel(*l))
+        .map(|(r, l)| (r, away(&r, l)))
+        .filter(|(_, d)| wall || *d <= near)
+        .collect();
+    // A detail line's ends before its line, as near.
+    found.sort_by(|x, y| x.1.total_cmp(&y.1).then(y.0.point.is_some().cmp(&x.0.point.is_some())));
+    let level = found.iter().find(|(r, d)| matches!(r.face, Face::Top | Face::Bottom) && *d <= near / 2.0);
+    let named = || {
+        let lines = prefer.faces().iter().map(|f| Reference::line(id, *f)).filter(|_| wall);
+        let lines = lines.filter_map(|r| Some((r, reference(m, Some(view), &r).ok().filter(|l| parallel(*l))?)));
+        lines.map(|(r, l)| (r, away(&r, l))).min_by(|x, y| x.1.total_cmp(&y.1))
+    };
+    let pick = level.copied().or_else(named).or_else(|| found.first().copied().filter(|(_, d)| *d <= near));
+    let held = refs
+        .iter()
+        .filter(|r| r.id == id && r.point.is_none())
+        .filter_map(|r| Some((*r, away(r, reference(m, Some(view), r).ok()?))))
+        .filter(|(_, d)| *d <= near / 2.0 && pick.is_none_or(|(r, far)| r.point.is_none() && *d <= far + 1e-6))
+        .min_by(|x, y| x.1.total_cmp(&y.1));
+    let Some((pick, _)) = held.or(pick) else { return Vec::new() };
+    // Two lines in one place are one: the click's.
+    let at = reference(m, Some(view), &pick).ok();
+    let same = |r: &Reference| {
+        *r == pick
+            || r.point.is_none()
+                && pick.point.is_none()
+                && at
+                    .zip(reference(m, Some(view), r).ok())
+                    .is_some_and(|((a, b), (c, d))| geom::parallel(a, b, c, d) && (c - a).cross((b - a).unit()).abs() <= 1e-6)
+    };
+    std::iter::once(pick).chain(found.iter().map(|(r, _)| *r).filter(|r| !same(r))).collect()
 }
 
 /// The lines a point snaps to in section or elevation `view`, in its terms: the levels across it, the grids square to it,

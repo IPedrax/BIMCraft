@@ -2549,7 +2549,7 @@ impl Dimension {
     }
 
     /// Gives references `refs`, each witness line that is still there keeping its gap.
-    pub(crate) fn measure(&mut self, refs: Vec<Reference>) {
+    pub fn measure(&mut self, refs: Vec<Reference>) {
         self.refs = refs;
         self.gaps.retain(|g| self.refs.contains(&g.of));
     }
