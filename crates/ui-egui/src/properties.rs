@@ -6970,21 +6970,16 @@ impl BimApp {
                                     .chain(missing.map(String::from))
                                     .collect();
                                 let shown = if now.is_empty() { none.clone() } else { now.clone() };
-                                let tall = ui.spacing().interact_size.y;
-                                let wide = (ui.available_width() - tall - 4.0).max(40.0);
-                                ui.add_enabled_ui(can_pick, |ui| {
-                                    let picked = ui.allocate_ui(vec2(wide, tall), |ui| combo(ui, (0, "wall-type-framing"), l, &shown, &options)).inner;
-                                    if let Some(n) = picked {
-                                        *now = if n == none { String::new() } else { n };
-                                    }
-                                })
-                                .response
-                                .on_disabled_hover_text(t("Tick Framed on a Structure layer below to frame this type"));
-                                let edit = t("Edit Framing Type");
-                                let known = model.types.framing.contains_key(now.as_str());
-                                let r = ui.add_enabled(known, Button::new("…").min_size(vec2(tall, tall)));
-                                r.widget_info(|| WidgetInfo::labeled(Role::Button, known, edit));
-                                if r.on_hover_text(edit).clicked() {
+                                if typeprops::picker_with_edit(ui, t("Edit Framing Type"), |ui| {
+                                    ui.add_enabled_ui(can_pick, |ui| {
+                                        if let Some(n) = combo(ui, (0, "wall-type-framing"), l, &shown, &options) {
+                                            *now = if n == none { String::new() } else { n };
+                                        }
+                                    })
+                                    .response
+                                    .on_disabled_hover_text(t("Tick Framed on a Structure layer below to frame this type"));
+                                    model.types.framing.contains_key(now.as_str())
+                                }) {
                                     edit_framing_type = Some(now.clone());
                                 }
                             });
@@ -7254,59 +7249,46 @@ fn layer_editor(
     (variable, framed): (bool, bool),
     lock: Option<&str>,
 ) {
-    ui.label(RichText::new(t("Layers")).strong());
+    let insert = ui
+        .horizontal(|ui| {
+            ui.label(RichText::new(t("Layers")).strong());
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.button(t("Insert Layer")).clicked()).inner
+        })
+        .inner;
     let mut action: Option<(usize, i8)> = None;
     let mut varied: Option<usize> = None;
     let mut marked: Option<usize> = None;
-    let columns = 4 + usize::from(variable) + usize::from(framed);
-    Grid::new("type-layers").num_columns(columns).striped(true).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
-        let function = ui.label(RichText::new(t("Function")).color(pal().muted));
-        let material = ui.label(RichText::new(t("Material")).color(pal().muted));
-        let thickness = ui.label(RichText::new(t("Thickness")).color(pal().muted));
-        if variable {
-            ui.label(RichText::new(t("Variable")).color(pal().muted));
-        }
-        if framed {
-            ui.label(RichText::new(t("Framing")).color(pal().muted));
-        }
-        ui.label("");
-        ui.end_row();
-        let last = layers.len().saturating_sub(1);
-        for (k, (f, mat, typed, var, holds, original, _)) in layers.iter_mut().enumerate() {
-            let c = ComboBox::from_id_salt(("layer-function", k)).selected_text(t(function_name(*f))).width(110.0).show_ui(ui, |ui| {
-                for (g, n) in FUNCTIONS {
-                    if ui.selectable_label(*f == g, t(n)).clicked() {
-                        *f = g;
-                    }
-                }
-            });
-            c.response.labelled_by(function.id);
-            let none = t("(none)");
-            let shown = if mat.is_empty() { none } else { mat.as_str() };
-            let c = ComboBox::from_id_salt(("layer-material", k)).selected_text(shown).width(150.0).show_ui(ui, |ui| {
-                if ui.selectable_label(mat.is_empty(), none).clicked() {
-                    mat.clear();
-                }
-                for n in materials {
-                    if ui.selectable_label(mat == n, n).clicked() {
-                        mat.clone_from(n);
-                    }
-                }
-            });
-            c.response.labelled_by(material.id);
-            // The layer a framing type's members stand in is as thick as its depth: shown, not typed.
-            match lock.filter(|_| *holds && *f == Function::Structure) {
-                Some(depth) => {
-                    *typed = depth.to_string();
-                    ui.add_enabled_ui(false, |ui| ui.add_sized([70.0, 20.0], TextEdit::singleline(typed)).labelled_by(thickness.id))
-                        .response
-                        .on_disabled_hover_text(t("As thick as the framing type's Depth"));
-                }
-                None => {
-                    original.edited |=
-                        ui.add_sized([70.0, 20.0], TextEdit::singleline(typed).hint_text(units.name())).labelled_by(thickness.id).changed();
-                }
-            }
+    // Reserve room for the translated actions and let the two pickers share the rest. In a narrow
+    // dialog (or with both Variable and Framed) the actions can go under their own layer.
+    let width = ui.available_width();
+    let height = ui.spacing().interact_size.y;
+    let gap = 6.0;
+    let pad = 7.0;
+    let measure = |s: &str| typeprops::text_width(ui, s);
+    let check = |s: &str| measure(s) + ui.spacing().icon_width + ui.spacing().icon_spacing + gap;
+    let move_width = (measure(t(out)).max(measure(t(inward))) + 2.0 * pad).max(40.0);
+    let mut tools = 2.0 * move_width + measure(t("Delete")) + 2.0 * pad + 3.0 * gap;
+    if variable {
+        tools += check(t("Variable"));
+    }
+    if framed {
+        tools += check(t("Framed"));
+    }
+    let thickness = (measure(t("Thickness")) + 2.0).clamp(72.0, 100.0);
+    let separate = width - tools < 216.0 + thickness + 2.0 * gap;
+    let pickers = (width - (if separate { 0.0 } else { tools }) - thickness - 2.0 * gap).max(0.0);
+    let function = (pickers * 0.46).round().min(160.0);
+    let material = pickers - function;
+    ui.spacing_mut().item_spacing.x = gap;
+    let (function_label, material_label, thickness_label) = ui
+        .horizontal(|ui| {
+            let heading = |ui: &mut Ui, text: &str, width| typeprops::column_label(ui, width, RichText::new(text).color(pal().muted)).id;
+            (heading(ui, t("Function"), function), heading(ui, t("Material"), material), heading(ui, t("Thickness"), thickness))
+        })
+        .inner;
+    let last = layers.len().saturating_sub(1);
+    for (k, (f, mat, typed, var, holds, original, _)) in layers.iter_mut().enumerate() {
+        let mut controls = |ui: &mut Ui, structure: bool, holds: &mut bool| {
             if variable
                 && ui.checkbox(var, t("Variable")).on_hover_text(t("Takes up a shaped top's falls: one layer at most")).changed()
                 && *var
@@ -7315,7 +7297,6 @@ fn layer_editor(
             }
             // Which structure layer the framing members stand in: one at most, and only a structure layer.
             if framed {
-                let structure = *f == Function::Structure;
                 if !structure {
                     *holds = false;
                 }
@@ -7326,20 +7307,77 @@ fn layer_editor(
                     marked = Some(k);
                 }
             }
-            ui.horizontal(|ui| {
-                if ui.add_enabled(k > 0, Button::new(t(out)).small()).clicked() {
-                    action = Some((k, -1));
-                }
-                if ui.add_enabled(k < last, Button::new(t(inward)).small()).clicked() {
-                    action = Some((k, 1));
-                }
-                if ui.add_enabled(last > 0, Button::new(t("Delete")).small()).clicked() {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.spacing_mut().button_padding.x = pad;
+                if ui.add_enabled(last > 0, Button::new(t("Delete"))).clicked() {
                     action = Some((k, 0));
                 }
+                if ui.add_enabled(k < last, Button::new(t(inward)).min_size(vec2(move_width, height))).clicked() {
+                    action = Some((k, 1));
+                }
+                if ui.add_enabled(k > 0, Button::new(t(out)).min_size(vec2(move_width, height))).clicked() {
+                    action = Some((k, -1));
+                }
             });
-            ui.end_row();
+        };
+        // A stripe follows the entire layer, including its actions when they need a second line.
+        let top = ui.cursor().top();
+        let stripe = (k % 2 == 0).then(|| ui.painter().add(Shape::Noop));
+        ui.horizontal(|ui| {
+            ui.spacing_mut().button_padding.x = pad;
+            ui.allocate_ui(vec2(function, height), |ui| {
+                let shown = t(function_name(*f));
+                let c = ComboBox::from_id_salt(("layer-function", k)).selected_text(shown).width(function).truncate().show_ui(ui, |ui| {
+                    for (g, n) in FUNCTIONS {
+                        if ui.selectable_label(*f == g, t(n)).clicked() {
+                            *f = g;
+                        }
+                    }
+                });
+                c.response.labelled_by(function_label).on_hover_text(shown);
+            });
+            ui.allocate_ui(vec2(material, height), |ui| {
+                let none = t("(none)");
+                let shown = if mat.is_empty() { none } else { mat.as_str() };
+                let c = ComboBox::from_id_salt(("layer-material", k)).selected_text(shown).width(material).truncate().show_ui(ui, |ui| {
+                    if ui.selectable_label(mat.is_empty(), none).clicked() {
+                        mat.clear();
+                    }
+                    for n in materials {
+                        if ui.selectable_label(mat == n, n).clicked() {
+                            mat.clone_from(n);
+                        }
+                    }
+                });
+                c.response.labelled_by(material_label).on_hover_text(if mat.is_empty() { none } else { mat.as_str() });
+            });
+            // The layer a framing type's members stand in is as thick as its depth: shown, not typed.
+            let size = vec2(thickness, height);
+            match lock.filter(|_| *holds && *f == Function::Structure) {
+                Some(depth) => {
+                    *typed = depth.to_string();
+                    ui.add_enabled_ui(false, |ui| ui.add_sized(size, TextEdit::singleline(typed)).labelled_by(thickness_label))
+                        .response
+                        .on_disabled_hover_text(t("As thick as the framing type's Depth"));
+                }
+                None => {
+                    original.edited |=
+                        ui.add_sized(size, TextEdit::singleline(typed).hint_text(units.name())).labelled_by(thickness_label).changed();
+                }
+            }
+            if !separate {
+                controls(ui, *f == Function::Structure, holds);
+            }
+        });
+        if separate {
+            ui.horizontal(|ui| controls(ui, *f == Function::Structure, holds));
         }
-    });
+        if let Some(stripe) = stripe {
+            let row = Rect::from_x_y_ranges(ui.max_rect().x_range(), top..=ui.min_rect().bottom());
+            let band = row.expand2(vec2(0.0, ui.spacing().item_spacing.y / 2.0));
+            ui.painter().set(stripe, egui::epaint::RectShape::filled(band, 2.0, ui.visuals().grid_stripe_fill()));
+        }
+    }
     match action {
         Some((k, 0)) if k < layers.len() => {
             layers.remove(k);
@@ -7360,7 +7398,7 @@ fn layer_editor(
         }
     }
     // A finish 10 mm thick, on the exterior side.
-    if ui.button(t("Insert Layer")).clicked() {
+    if insert {
         let original = OriginalLength { text: units.length(10.0), value: 10.0, edited: false };
         layers.insert(0, (Function::Finish, String::new(), original.text.clone(), false, false, original, Guid::default()));
     }
