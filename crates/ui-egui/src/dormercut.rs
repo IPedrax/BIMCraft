@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 
 use crate::icons::Icon;
 use crate::lang::{t, tf};
+use crate::properties::{grid, group_header, link};
 use crate::style::{canvas_pal, pal};
 use crate::{BimApp, Sheet, Status, Tool, big_button, menu_row};
 use bimcraft_i18n::msg;
@@ -57,8 +58,8 @@ pub(crate) struct DormerCutting {
     shown: Option<(Arc<Model>, Id, Shown)>,
 }
 
-/// A cut's outline, where the sides it was picked with lie, and each wall's face toward the dormer.
-type Shown = Arc<(Vec<Vec<P3>>, Vec<Vec<P3>>, Vec<Face>)>;
+/// A cut's outline, and each wall's face toward the dormer.
+type Shown = Arc<(Vec<Vec<P3>>, Vec<Face>)>;
 
 impl BimApp {
     /// What to click next, said where a click took nothing.
@@ -147,11 +148,13 @@ impl BimApp {
         if picks.is_empty() {
             msg!("Click the main roof, the one to cut.")
         } else if !picks.has_roofs() {
-            msg!("Click the dormer's roof.")
+            msg!("Click the dormer's roof. Esc twice cancels.")
         } else if picks.closed() {
             msg!("The cut is closed: Enter, Finish or a click on empty space cuts the roof. Click a pick again to take it out.")
         } else if picks.walls.is_empty() {
-            msg!("Click each dormer wall on the side the main roof stops at, inside or outside. Space takes the other side.")
+            msg!(
+                "Click each dormer wall on the side the main roof stops at, inside or outside. Space takes the other side. Esc twice cancels."
+            )
         } else {
             msg!(
                 "Click the other walls, then the sloped lines where the two roofs meet, and the main roof's eave if the dormer breaks through it."
@@ -254,6 +257,14 @@ impl BimApp {
             .collect()
     }
 
+    /// The one cut Edit Dormer Cut would edit, if there is just one.
+    pub(crate) fn dormer_cut_in_hand(&self) -> Option<Id> {
+        match self.dormer_cuts_selected().as_slice() {
+            [cut] => Some(*cut),
+            _ => None,
+        }
+    }
+
     /// Dormer's drop-down on the ribbon, as Wall's and Roof's: a caret by its name, which a click on the name opens. Its rows are
     /// Dormer and Dormer Cut, each the tool. True when the click was the drop-down's, not the tool's.
     pub(crate) fn dormer_drop_down(&mut self, ui: &mut Ui, r: &Response) -> bool {
@@ -290,35 +301,38 @@ impl BimApp {
         if self.tool != Tool::Modify || self.fascia_in_hand().is_some() {
             return;
         }
-        let cuts = self.dormer_cuts_selected();
-        let [cut] = cuts.as_slice() else { return };
+        let Some(cut) = self.dormer_cut_in_hand() else { return };
         crate::ribbon::panel(ui, CUT_TOOL, |ui| {
             let tip = msg!("Edit Dormer Cut: pick the sides of the hole again");
             if big_button(ui, Icon::DormerCut, msg!("Edit Dormer Cut"), false, tip).clicked() {
-                self.edit_dormer_cut(*cut);
+                self.edit_dormer_cut(cut);
             }
         });
     }
 
     /// The Options Bar while the sides are picked.
     pub(crate) fn dormer_cut_options(&mut self, ui: &mut Ui) {
-        let units = self.session.model.units.name().to_string();
+        let none = self.session.model.units.length(0.0);
         let cut = &mut self.dormer_cut;
-        ui.radio_value(&mut cut.core, false, t("Finish")).on_hover_text(t("The main roof stops at the wall's finished face"));
-        ui.radio_value(&mut cut.core, true, t("Core")).on_hover_text(t("The main roof stops at the face of the wall's studs"));
+        ui.label(t("Cut to:"));
+        let tip = t("The main roof stops at the wall's finished face");
+        ui.radio_value(&mut cut.core, false, t("Face of Finish")).on_hover_text(tip);
+        let tip = t("The main roof stops at the face of the wall's studs");
+        ui.radio_value(&mut cut.core, true, t("Face of Core")).on_hover_text(tip);
         ui.separator();
         let l = ui.label(t("Offset:"));
-        let edit = TextEdit::singleline(&mut cut.offset).desired_width(70.0).hint_text(units).id(egui::Id::unique("dormer-cut-offset"));
+        let edit = TextEdit::singleline(&mut cut.offset).desired_width(70.0).hint_text(none).id(egui::Id::unique("dormer-cut-offset"));
         ui.add(edit).labelled_by(l.id).on_hover_text(t("How far past the face the next wall you click stops the roof"));
-        ui.separator();
-        let ready = cut.picks.has_roofs();
-        if ui.add_enabled(ready, egui::Button::new(t("Finish Cut"))).on_hover_text(t("Cut the roof. Enter does the same.")).clicked() {
-            self.dormer_cut_finish();
-        }
+    }
+
+    /// Cancel on the ribbon or the Options Bar: the picks and the tool let go, a cut being edited as it was and selected.
+    pub(crate) fn dormer_cut_cancel(&mut self) {
+        self.dormer_cut_escape();
+        self.set_tool(Tool::Modify);
     }
 
     /// What the tool shows over a view: the roofs picked, the sides picked and the one under the cursor, the hole once closed.
-    /// With the tool off, a selected cut's outline and its sides.
+    /// With the tool off, a selected cut's outline.
     pub(crate) fn paint_dormer_cut(&mut self, p: &egui::Painter, screen: &dyn Fn(P3) -> Pos2) {
         let pal = canvas_pal();
         let line = |points: &[P3], closed: bool, width: f32, ink: egui::Color32| {
@@ -336,7 +350,7 @@ impl BimApp {
         };
         if self.tool != Tool::DormerCut {
             let Some(shown) = self.dormer_cut_shown() else { return };
-            shown.1.iter().for_each(|l| strip(l, pal.hover));
+            shown.0.iter().for_each(|r| line(r, true, 12.0, pal.hover.gamma_multiply(0.3)));
             shown.0.iter().for_each(|r| line(r, true, 3.0, pal.accent));
             return;
         }
@@ -372,8 +386,7 @@ impl BimApp {
         if let Some((_, _, s)) = self.dormer_cut.shown.as_ref().filter(|(on, of, _)| *of == id && Arc::ptr_eq(on, m)) {
             return Some(Arc::clone(s));
         }
-        let (outline, sides) = pick::shown(m, c);
-        let s: Shown = Arc::new((outline, sides, bimcraft_core::dormer_cut::inner_faces(m, c)));
+        let s: Shown = Arc::new((pick::shown(m, c), bimcraft_core::dormer_cut::inner_faces(m, c)));
         self.dormer_cut.shown = Some((Arc::clone(m), id, Arc::clone(&s)));
         Some(s)
     }
@@ -394,34 +407,45 @@ impl BimApp {
         }
         let units = m.units;
         let inner = self.dormer_cut_shown();
-        ui.heading(crate::lang::category(CATEGORY, false));
-        if ui.button(t("Edit Dormer Cut")).clicked() {
-            self.edit_dormer_cut(id);
-        }
+        let category = crate::lang::category(CATEGORY, false);
+        // A cut has no types to choose from.
+        crate::properties::selector_card(ui, Icon::DormerCut, &category, "", &[]);
+        ui.label(format!("{} (1)", crate::lang::category(CATEGORY, true)));
         let mut select = None;
         let mut change: Option<DormerCut> = None;
-        egui::Grid::new(("dormer-cut", id)).num_columns(2).show(ui, |ui| {
+        group_header(ui, t("Roofs"), true);
+        grid(ui, ("dormer-cut", id), |ui| {
             for (label, g) in [(t("Main Roof"), c.roof), (t("Dormer Roof"), c.dormer)] {
                 ui.label(label);
-                if ui.link(format!("{} {}", crate::lang::category("roof", false), m.shown(g))).clicked() {
-                    select = m.elements.id(g);
+                if let Some(roof) = m.elements.id(g)
+                    && link(ui, &m, roof)
+                {
+                    select = Some(roof);
                 }
                 ui.end_row();
             }
+        });
+        group_header(ui, t("Dimensions"), true);
+        grid(ui, ("dormer-cut-size", id), |ui| {
             ui.label(t("Area"));
             let area: f64 = c.outline.iter().map(|r| bimcraft_core::geom::area(r).abs()).sum();
             ui.label(area_said(&m, area));
             ui.end_row();
         });
+        let walls = c.walls.len().to_string();
         for (i, w) in c.walls.iter().enumerate() {
-            ui.separator();
-            if ui.link(format!("{} {}", crate::lang::category("wall", false), m.shown(w.wall))).clicked() {
-                select = m.elements.id(w.wall);
-            }
-            egui::Grid::new(("dormer-cut-wall", id, i)).num_columns(2).show(ui, |ui| {
+            group_header(ui, &tf("Wall {} of {}", &[&(i + 1).to_string(), &walls]), true);
+            grid(ui, ("dormer-cut-wall", id, i), |ui| {
+                ui.label(crate::lang::category("wall", false));
+                if let Some(wall) = m.elements.id(w.wall)
+                    && link(ui, &m, wall)
+                {
+                    select = Some(wall);
+                }
+                ui.end_row();
                 let l = ui.label(t("Face"));
                 let mut face = w.face;
-                let inside = inner.as_ref().and_then(|s| s.2.get(i).copied()).unwrap_or(Face::InteriorFinish);
+                let inside = inner.as_ref().and_then(|s| s.1.get(i).copied()).unwrap_or(Face::InteriorFinish);
                 let face_name = |f: Face| face_name(f, inside);
                 let cored = m.wall(w.wall).is_some_and(|w| bimcraft_core::walls::core_faces(&m, w).is_some());
                 let r = egui::ComboBox::from_id_salt(("dormer-cut-face", id, i)).selected_text(face_name(face)).show_ui(ui, |ui| {
@@ -452,8 +476,10 @@ impl BimApp {
                 ui.end_row();
             });
         }
+        if !c.edges.is_empty() {
+            group_header(ui, t("Eaves"), true);
+        }
         for e in &c.edges {
-            ui.separator();
             ui.label(tf("Out through edge {} of the main roof", &[&(e.edge + 1).to_string()]));
             if e.offset > 0.0 {
                 ui.label(tf("Stops {} short of it", &[&units.length(e.offset)]));

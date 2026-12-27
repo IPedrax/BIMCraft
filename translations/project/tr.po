@@ -1018,7 +1018,7 @@ msgstr "Membran"
 #: crates/core/src/commands.rs:32582
 #: crates/core/src/curtain.rs:336
 #: crates/core/src/family.rs:5456
-#: crates/core/src/model.rs:11698
+#: crates/core/src/model.rs:11699
 #: crates/core/src/quantities.rs:112
 msgid "Metal"
 msgstr "Metal"
@@ -1267,7 +1267,7 @@ msgstr "Profil"
 
 #: crates/core/src/commands.rs:8703
 #: crates/core/src/commands.rs:8758
-#: crates/core/src/engine.rs:1793
+#: crates/core/src/engine.rs:1799
 msgid "Project"
 msgstr "Proje"
 

@@ -420,10 +420,9 @@ fn strip(m: &Model, host: Guid, lines: &[Vec<[f64; 3]>], aim: &Aim) -> Vec<[f64;
     }
 }
 
-/// What a selected cut shows: its hole's outline on the main roof's top, and where each side it was picked with lies.
-pub fn shown(m: &Model, c: &DormerCut) -> (Vec<Polyline>, Vec<Polyline>) {
-    let sides = c.walls.iter().cloned().map(Aim::Wall).chain(c.edges.iter().cloned().map(Aim::Edge));
-    (on_top(m, c.roof, &c.outline), sides.map(|a| strip(m, c.roof, &[], &a)).filter(|l| l.len() > 1).collect())
+/// What a selected cut shows: its hole's outline on the main roof's top.
+pub fn shown(m: &Model, c: &DormerCut) -> Vec<Polyline> {
+    on_top(m, c.roof, &c.outline)
 }
 
 /// The cut whose outline shows under pixel `at` of a 3D view: within `within` pixels of it, where the surface under the cursor

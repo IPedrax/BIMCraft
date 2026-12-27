@@ -371,7 +371,7 @@ fn a_gutter_stops_each_side_of_a_wall_dormer_and_its_downspout_moves_off_the_not
     // The pipe hung where the dormer now stands goes to the end of the gutter nearest it.
     let Some(Element::Downspout(d)) = h.s.model.elements.get(spout) else { panic!("the downspout stays") };
     let top = crate::downspout::shape(&h.s.model, d).unwrap().centre()[0];
-    assert!((top[0] - 4900.0).abs() < 1.0, "{top:?}");
+    assert!((top[0] - 4840.0).abs() < 1.0, "clear of the end cap: {top:?}");
     run(&mut h.s, "delete", json!({"ids": [cut]}));
     assert_eq!(crate::gutter::built(&h.s.model, h.main).len(), 1);
 }
@@ -629,4 +629,40 @@ fn a_plan_breaks_the_eave_where_a_wall_dormer_cuts_through_it() {
     let r = h.roof(h.main);
     assert!(crate::dormer_cut::broken_edge(r, &r.boundary).is_none());
     assert!(crate::dormer_cut::notch_sides(&h.s.model, h.s.model.guid(h.main)).is_empty());
+}
+
+#[test]
+fn flipping_a_wall_keeps_the_hole_on_the_side_of_the_dormer_it_was_picked_on() {
+    for face in ["inside", "outside"] {
+        let mut h = house();
+        let cut = h.cut(face);
+        let (hole, faces) = (h.hole(cut).outline.clone(), h.hole(cut).walls.iter().map(|w| w.face).collect::<Vec<_>>());
+        run(&mut h.s, "flip", json!({"ids": [h.east]}));
+        assert_eq!(h.hole(cut).outline, hole, "{face}");
+        let now: Vec<_> = h.hole(cut).walls.iter().map(|w| w.face).collect();
+        assert_eq!(now, [faces[0], faces[1], faces[2].flipped()]);
+        // All three together, with the dormer moved along the roof after.
+        run(&mut h.s, "flip", json!({"ids": [h.front, h.west, h.east]}));
+        assert_eq!(h.hole(cut).outline, hole, "{face}");
+        run(&mut h.s, "move", json!({"ids": [h.dormer, h.front, h.west, h.east], "by": [500, 0]}));
+        assert!((extent(h.hole(cut))[0] - extent(&DormerCut { outline: hole, ..Default::default() })[0] - 500.0).abs() < 0.5);
+    }
+}
+
+#[test]
+fn roofs_the_wrong_way_round_a_wall_out_of_reach_and_the_same_cut_twice_are_refused() {
+    let mut h = house();
+    let walls = h.walls("inside");
+    let e = err(&mut h.s, "dormer_cut", json!({"roof": h.dormer, "dormer": h.main, "walls": walls}));
+    assert!(e.contains("wrong way round"), "{e}");
+    let far = id(run(&mut h.s, "wall", json!({"points": [[500, 500], [500, 7500]], "level": "Level 2", "height": 3000})));
+    let mut more = walls.as_array().unwrap().clone();
+    more.push(json!(far));
+    let e = err(&mut h.s, "dormer_cut", json!({"roof": h.main, "dormer": h.dormer, "walls": more}));
+    assert!(e.contains(&format!("doesn't reach wall {far}")), "{e}");
+    let cut = h.cut("inside");
+    let others = h.walls("outside");
+    let e = err(&mut h.s, "dormer_cut", json!({"roof": h.main, "dormer": h.dormer, "walls": others.clone()}));
+    assert!(e.contains(&format!("dormer cut {cut} already")), "{e}");
+    run(&mut h.s, "dormer_cut", json!({"id": cut, "walls": others}));
 }

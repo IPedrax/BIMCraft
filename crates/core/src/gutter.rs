@@ -35,6 +35,8 @@ pub const MAX_GUTTER_TRIANGLES: usize = crate::family::MAX_TRIANGLES;
 pub const CAP: f64 = 2.0;
 /// The least of its profile's height a trough is deep: less is a groove of the profile's, not a trough.
 const TROUGH_SHARE: f64 = 0.125;
+/// How far in from a dormer cut's notch the gutter's outlet stays, mm: half a wide downspout and the end cap.
+const NOTCH_CLEAR: f64 = 60.0;
 
 /// The horizontal edge a gutter hangs on along an eave: the roof's edge at its underside or at its top, or an edge (a
 /// corner of the outline) of the fascia that runs there.
@@ -399,7 +401,7 @@ fn mesh(m: &Model, all: &Everyone<'_>, r: &Roof, g: &Gutter) -> Result<Vec<Built
 /// Where the gutter of roof `r` nearest `at` in plan (along eave `edge`, when given) lets its water out there: the middle of the
 /// lowest of its trough, or of its underside where it holds none.
 pub(crate) fn outlet(m: &Model, r: &Roof, at: P2, edge: Option<usize>) -> Option<crate::downspout::Outlet> {
-    let mut best: Option<(f64, &Gutter, usize, (P2, P2))> = None;
+    let mut best: Option<(f64, &Gutter, usize, [P2; 3])> = None;
     if r.gutters.is_empty() {
         return None;
     }
@@ -410,16 +412,21 @@ pub(crate) fn outlet(m: &Model, r: &Roof, at: P2, edge: Option<usize>) -> Option
                 continue;
             }
             let Some((a, b)) = along.get(k).copied().flatten().filter(|(a, b)| a.dist(*b) > TOL) else { continue };
+            let whole = (a, b);
             for (a, b) in crate::dormer_cut::past_notches(r, a, b) {
                 let gap = crate::geom::dist_to_segment(at, a, b);
                 if best.as_ref().is_none_or(|(near, ..)| gap < near - TOL) {
-                    best = Some((gap, g, k, (a, b)));
+                    // A dormer cut's notch ends the gutter short of the eave's end: its water leaves clear of the end cap there.
+                    let (d, clear) = ((b - a).unit(), NOTCH_CLEAR.min(a.dist(b) / 2.0));
+                    let (from, to) = (if a.dist(whole.0) > TOL { clear } else { 0.0 }, if b.dist(whole.1) > TOL { clear } else { 0.0 });
+                    let along = (at - a).dot(d).clamp(from, a.dist(b) - to);
+                    best = Some((gap, g, k, [a, b, a + d * along]));
                 }
             }
         }
     }
-    let (_, g, k, eave) = best?;
-    Some(outlet_on(m, r, g, k, eave, mouth(m, g)?, at))
+    let (_, g, k, [a, b, at]) = best?;
+    Some(outlet_on(m, r, g, k, (a, b), mouth(m, g)?, at))
 }
 
 /// Where gutter `g`'s profile lets its water out, from its origin: the middle of the lowest of its trough, or of its underside

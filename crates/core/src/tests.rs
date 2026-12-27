@@ -7753,10 +7753,10 @@ fn a_file_without_the_new_parameter_kinds_reads_as_before_and_one_with_them_take
 }
 
 #[test]
-fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_refused_as_newer() {
+fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // The Family Editor took the format from 17 to 32 a step at a time before it was released, and none of that was. 0.12's
-    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 29 is
-    // this release's, and what is past it, up to 32, is refused as any newer file is.
+    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; what is
+    // past this release's is refused as newer.
     use crate::model::{FORMAT, Model};
     // 22 is title block families' (a sheet's title block a family placed on it). Text types' letter spacing, a viewport
     // title's own fields and oblique parallel 3D views are 22's too: a file of 21 opens as it is, without them.
@@ -7771,11 +7771,12 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // The schedules' formula units, key tables, checks, unplaced rooms, column schedules and photos are 27's.
     // 28 is areas: area sets, types, lines, areas and area plans, and a schedule's group totals.
     // The project's list of revisions is 29's.
-    assert_eq!(FORMAT, 29);
+    // 32 is dormer cuts'; 30 and 31 are other changes', on their way.
+    assert_eq!(FORMAT, 32);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
-    for old in FORMAT + 1..=32 {
+    for old in FORMAT + 1..=FORMAT + 3 {
         let mut was = v.clone();
         was["format"] = json!(old);
         let e = Model::read(&was.to_string()).unwrap_err();

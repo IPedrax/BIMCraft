@@ -81,6 +81,8 @@ pub(crate) enum Action {
     Ungroup,
     /// The group selected in Edit Group.
     EditGroup,
+    /// The sides of the dormer cut selected, picked again.
+    EditDormerCut,
     /// The members selected excluded from their groups, or every excluded member of the groups selected back.
     ExcludeMember,
     RestoreExcluded,
@@ -157,6 +159,7 @@ impl Action {
             Action::CreateGroup => msg!("Create Group"),
             Action::Ungroup => msg!("Ungroup"),
             Action::EditGroup => msg!("Edit Group"),
+            Action::EditDormerCut => msg!("Edit Dormer Cut"),
             Action::ExcludeMember => msg!("Exclude"),
             Action::RestoreExcluded => msg!("Restore All Excluded"),
             Action::Delete => "Delete",
@@ -351,6 +354,9 @@ impl BimApp {
                 let mut edits = Vec::new();
                 if self.rehost_selected() {
                     edits.push(Item::new(Action::PickNewHost, self.rehost_available()));
+                }
+                if self.dormer_cut_in_hand().is_some() {
+                    edits.push(Item::new(Action::EditDormerCut, true));
                 }
                 if family {
                     edits.push(Item::new(Action::EditFamily, self.family_in_hand().is_some()));
@@ -547,6 +553,11 @@ impl BimApp {
             Action::CreateGroup => self.create_group(),
             Action::Ungroup => self.ungroup(),
             Action::EditGroup => self.edit_group(),
+            Action::EditDormerCut => {
+                if let Some(id) = self.dormer_cut_in_hand() {
+                    self.edit_dormer_cut(id);
+                }
+            }
             Action::ExcludeMember => self.exclude_selected(),
             Action::RestoreExcluded => self.restore_excluded(),
             Action::Delete => self.delete(),

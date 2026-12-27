@@ -206,7 +206,10 @@ fn left_of((a, b): (P2, P2), q: P2) -> f64 {
 fn bounds(m: &Model, cut: &DormerCut, region: &[Vec<P2>]) -> Result<Vec<Bound>, String> {
     let mut faces = Vec::new();
     for w in &cut.walls {
-        faces.push(face_lines(m, w).ok_or_else(|| format!("{} has no face to stop at", named(m, w.wall)))?);
+        faces.push(
+            face_lines(m, w)
+                .ok_or_else(|| format!("{} is left with no length, so the cut has no face there to stop at", named(m, w.wall)))?,
+        );
     }
     let middle = |lines: &[(P2, P2)]| lines.get(lines.len() / 2).map(|(a, b)| (*a + *b) * 0.5).unwrap_or_default();
     let mids: Vec<P2> = faces.iter().map(|l| middle(l)).collect();
@@ -264,7 +267,7 @@ impl Bound {
 }
 
 /// The outlines of what the convex `parts` cover together, counter-clockwise, without the seams between them. An island left
-/// inside one is covered over.
+/// inside one is covered over. (`overlay::union` puts corners on a 0.01 mm grid, which takes a curved face's short sides off it.)
 fn joined(parts: &[Vec<P2>]) -> Vec<Vec<P2>> {
     if parts.is_empty() {
         return Vec::new();
@@ -464,6 +467,12 @@ fn side(
         Some(k) => Along::RoofEdge(k),
         None => Along::DormerEdge,
     }
+}
+
+/// Whether no side of `hole` lies along the face picked on wall `w`.
+fn idle(m: &Model, w: &CutWall, hole: &Hole) -> bool {
+    let bound = Bound { lines: face_lines(m, w).unwrap_or_default(), inside: 1.0 };
+    !hole.sides.iter().any(|(a, b, _)| [*a, *b, (*a + *b) * 0.5].iter().all(|q| bound.has(*q)))
 }
 
 /// The roofs a cut names.
@@ -747,8 +756,8 @@ fn holes(r: &Roof, outlines: &[&Vec<Vec<P2>>]) -> Vec<Vec<P2>> {
 
 /// After a command: each cut whose roofs, walls or heights it touched worked out again, and the roofs it opens told; a cut left
 /// with nothing to cut refuses the command, naming what stops it. A copy whose hole can't be worked out where it stands (a dormer
-/// copied off the roof) is left without its cut. `redrawn` where the command gave a roof's outline again.
-pub(crate) fn keep(s: &mut Session, before: &Model, redrawn: bool) -> Result<(), String> {
+/// copied off the roof) is left without its cut, and those left out are given back. `redrawn` where the command gave a roof's outline again.
+pub(crate) fn keep(s: &mut Session, before: &Model, redrawn: bool) -> Result<Vec<Id>, String> {
     let m = &s.model;
     let cuts: Vec<Id> = m.rare(CATEGORY);
     let opened: Vec<Id> = m
@@ -757,7 +766,7 @@ pub(crate) fn keep(s: &mut Session, before: &Model, redrawn: bool) -> Result<(),
         .filter(|id| matches!(m.elements.get(*id), Some(Element::Roof(r)) if !r.dormer_cuts.is_empty()))
         .collect();
     if cuts.is_empty() && opened.is_empty() {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let changed = m.changed_since(before);
     let touched: Box<dyn Fn(Guid) -> bool> = match &changed {
@@ -804,17 +813,29 @@ pub(crate) fn keep(s: &mut Session, before: &Model, redrawn: bool) -> Result<(),
                     all
                 });
         }
+        // Its walls' faces stay on the side of the dormer they were picked on, whichever way a wall was turned over.
+        if let Some(Element::DormerCut(old)) = before.elements.get(*id)
+            && old.walls.iter().any(|w| touched(w.wall))
+        {
+            let was: BTreeMap<Guid, (Face, Face)> =
+                old.walls.iter().zip(inner_faces(before, old)).map(|(w, inner)| (w.wall, (w.face, inner))).collect();
+            for (w, inner) in next.walls.iter_mut().zip(inner_faces(m, cut)) {
+                if was.get(&w.wall).is_some_and(|(face, before)| *face == w.face && *before != inner) {
+                    w.face = w.face.flipped();
+                }
+            }
+        }
         match solve(m, &next) {
             Ok(hole) => {
                 // An edit may not open a side that was closed. A wall deleted takes its side with it, and one a file holds open
                 // already stops nothing.
-                if let (Some(Element::DormerCut(old)), Some(_)) = (before.elements.get(*id), still_open(m, &next, &hole))
+                if let (Some(Element::DormerCut(old)), Some(open)) = (before.elements.get(*id), still_open(m, &next, &hole))
                     && old.walls.len() == next.walls.len()
                     && solve(before, old).is_ok_and(|was| still_open(before, old, &was).is_none())
                 {
                     return Err(format!(
-                        "this would leave dormer cut {} open on a side no wall or roof line closes. Move the dormer's walls and roof \
-                         together, or edit or delete the cut first",
+                        "this would leave dormer cut {} open on a side no wall or roof line closes: {open}. Change the dormer's walls and \
+                         both roofs so they still meet, or edit or delete the cut first",
                         m.shown(m.guid(*id))
                     ));
                 }
@@ -865,7 +886,7 @@ pub(crate) fn keep(s: &mut Session, before: &Model, redrawn: bool) -> Result<(),
             r.dormer_cuts = now;
         }
     }
-    Ok(())
+    Ok(dropped)
 }
 
 /// Why cut `c` can't be, if it can't.
@@ -971,7 +992,19 @@ pub(crate) fn command(s: &mut Session, p: &Value) -> Result<Value, String> {
         dormer: roof("dormer", old.as_ref().map(|o| o.dormer))?,
         ..old.clone().unwrap_or_default()
     };
-    roofs(m, &cut).map_err(|e| bad(c, e))?;
+    let (host, over) = roofs(m, &cut).map_err(|e| bad(c, e))?;
+    let around = m.roof_outline(&whole(over));
+    if m.roof_outline(&whole(host)).iter().all(|q| geom::contains(&around, *q)) {
+        return Err(bad(
+            c,
+            format!(
+                "{} lies wholly under {}, so the two look the wrong way round: `roof` is the main roof, the one cut, and `dormer` the \
+                 dormer's own",
+                named(m, cut.roof),
+                named(m, cut.dormer)
+            ),
+        ));
+    }
     if let Some(list) = p.get("walls").filter(|v| !v.is_null()) {
         let shape = "`walls` is a list of {wall: id, face?: inside | outside | exterior-finish | interior-finish | exterior-core | \
                      interior-core, core?: true, offset?: mm} or wall ids";
@@ -1036,6 +1069,17 @@ pub(crate) fn command(s: &mut Session, p: &Value) -> Result<Value, String> {
             c,
             format!("the hole doesn't reach edge {} of {}: leave it out, or take out the wall short of it", e.edge, named(m, cut.roof)),
         ));
+    }
+    if let Some(w) = cut.walls.iter().find(|w| idle(m, w, &hole)) {
+        return Err(bad(c, format!("the hole doesn't reach {}: leave it out of the cut", named(m, w.wall))));
+    }
+    let walls = |x: &DormerCut| x.walls.iter().map(|w| w.wall).collect::<BTreeSet<Guid>>();
+    let same = |x: &DormerCut| x.dormer == cut.dormer && walls(x) == walls(&cut);
+    let twin = cuts_of(m, cut.roof)
+        .into_iter()
+        .find(|other| Some(*other) != id && matches!(m.elements.get(*other), Some(Element::DormerCut(x)) if same(x)));
+    if let Some(other) = twin {
+        return Err(bad(c, format!("dormer cut {other} already cuts these roofs at these walls: change it by its `id`, or delete it")));
     }
     cut.outline = hole.rings;
     // The dormer's roof runs into the main roof, so it ends where the two meet.

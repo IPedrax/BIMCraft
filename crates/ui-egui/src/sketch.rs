@@ -2030,7 +2030,8 @@ impl BimApp {
         let family = if !sketching && (placing || self.tool == Tool::Modify) { self.family_in_hand() } else { None };
         // A shared nested instance selected whose family the project hasn't loaded on its own: Edit Family greyed, saying why.
         let unloaded = !sketching && self.tool == Tool::Modify && family.is_none() && self.nested_family_unloaded();
-        if !sketching && !points && !boundary && !profile && !placing && family.is_none() && !unloaded {
+        let cutting = self.tool == Tool::DormerCut;
+        if !sketching && !points && !cutting && !boundary && !profile && !placing && family.is_none() && !unloaded {
             return;
         }
         // A sketch's Mode is the tab's first panel on the ribbon, as Revit's: Cancel's X over Finish's check.
@@ -2061,7 +2062,7 @@ impl BimApp {
         }
         // Pushed to the right end by the room the rest leaves: its width as it was last drawn.
         ribbon::push_right(ui, self.mode_width);
-        if (sketching || points) && !ribbon::listing() {
+        if (sketching || points || cutting) && !ribbon::listing() {
             self.mode_shown = ui.ctx().cumulative_pass_nr();
         }
         let drawn = ui.scope(|ui| {
@@ -2075,6 +2076,15 @@ impl BimApp {
                     let tip = "Cancel Edit Mode: drop the points, make nothing";
                     if inked_button(ui, Icon::Close, "Cancel Edit Mode", false, tip, Some(pal().error)).clicked() {
                         self.cancel_toposolid_points();
+                    }
+                } else if cutting {
+                    let tip = msg!("Finish Edit Mode: cut the main roof along the sides picked. Enter does the same");
+                    if inked_button(ui, Icon::Check, "Finish Edit Mode", false, tip, Some(pal().context)).clicked() {
+                        self.dormer_cut_finish();
+                    }
+                    let tip = msg!("Cancel Edit Mode: drop the picks, leave the roof as it was");
+                    if inked_button(ui, Icon::Close, "Cancel Edit Mode", false, tip, Some(pal().error)).clicked() {
+                        self.dormer_cut_cancel();
                     }
                 } else if sketching {
                     let tip = if self.editing_roof_profile() {
@@ -2364,7 +2374,8 @@ impl BimApp {
         let points = matches!(self.tool, Tool::ToposolidPoints { .. });
         let group = self.editing_group().is_some();
         let hosts = self.railing_hosts.is_some();
-        if self.sketch.is_none() && !points && !group && !hosts {
+        let cutting = self.tool == Tool::DormerCut;
+        if self.sketch.is_none() && !points && !group && !hosts && !cutting {
             return;
         }
         // The ribbon's own pair is enough while it shows: a second pair under it would be noise.
@@ -2380,6 +2391,15 @@ impl BimApp {
             let tip = msg!("Cancel Edit Mode: drop what was sketched, keep the model as it was");
             if mode_chip(ui, Icon::Close, msg!("Cancel"), msg!("Cancel Sketch"), cancel, tip).clicked() {
                 if points { self.cancel_toposolid_points() } else { self.cancel_sketch() }
+            }
+        } else if cutting {
+            let tip = msg!("Finish Edit Mode: cut the main roof along the sides picked. Enter does the same");
+            if mode_chip(ui, Icon::Check, msg!("Finish"), msg!("Finish Dormer Cut"), finish, tip).clicked() {
+                self.dormer_cut_finish();
+            }
+            let tip = msg!("Cancel Edit Mode: drop the picks, leave the roof as it was");
+            if mode_chip(ui, Icon::Close, msg!("Cancel"), msg!("Cancel Dormer Cut"), cancel, tip).clicked() {
+                self.dormer_cut_cancel();
             }
         } else if group {
             let tip = msg!("Finish Edit Group: the group's type becomes what it now is");
