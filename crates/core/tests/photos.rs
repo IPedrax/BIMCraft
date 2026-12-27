@@ -186,7 +186,7 @@ mod tests {
     #[test]
     fn a_sheet_draws_the_photo_whole_in_a_row_tall_enough_and_its_pdf_prints_it_fine() {
         let (mut s, ids) = walls();
-        run(&mut s, "sheet", json!({"number": "A1", "name": "Walls", "size": "A3", "title_block": "none"}));
+        run(&mut s, "sheet", json!({"number": "A1", "name": "Walls", "title_block": "none"}));
         run(&mut s, "place", json!({"sheet": "A1", "view": "Walls", "at": [100, 250]}));
         let sheet = s.model.elements.iter().find(|(_, e)| e.category() == "sheet").map(|(id, _)| *id).unwrap();
         let photos_on = |s: &Session| -> Vec<(u32, u32, usize)> {

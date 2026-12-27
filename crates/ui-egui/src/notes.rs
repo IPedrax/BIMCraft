@@ -285,6 +285,10 @@ impl BimApp {
             e.note.leader_kind = self.note_leader_kind;
         }
         self.note_edit = Some(e);
+        // The click that opens this one finished another as it was pressed: when the view hides that, it is the news, and stays.
+        if self.status.text == t(crate::ANNOTATION_HIDDEN) {
+            return;
+        }
         self.status = Status {
             text: t("Type the note: Shift+Enter breaks the line, Enter or a click outside it finishes.").into(),
             error: false,
@@ -512,12 +516,10 @@ pub(crate) fn leader_type(ui: &mut Ui, kind: &mut LeaderKind) {
 /// the notes it opened for on the type shown. Opened from a family document (`family`), it is the same dialog on that
 /// family's own text types: what it changes is the document's draft, and OK puts the texts and labels it opened for on the
 /// type shown.
-/// What Text Type Properties changes: the notes it was opened for (on OK they take the type shown), or the viewports
-/// whose title uses it (on OK or Apply they take it, and a new type is made for a built-in title).
+/// What Text Type Properties changes: the notes it was opened for (on OK they take the type shown).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum TextTypeTargets {
     Notes(Vec<Id>),
-    Viewports(Vec<Id>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -540,26 +542,6 @@ impl TextTypeDialog {
             name,
             t,
             targets: TextTypeTargets::Notes(elements),
-            family: None,
-            naming: Naming::None,
-            error: None,
-            find: String::new(),
-        }
-    }
-
-    /// Text Type Properties for a viewport's title: the type `type_name` when it names one of the project's, else the
-    /// built-in title lettering under a free "View Title" name, made and put on the viewports on OK or Apply.
-    pub(crate) fn for_title(m: &Model, type_name: Option<&str>, viewports: Vec<Id>) -> TextTypeDialog {
-        let existing = type_name.filter(|n| m.text_types.contains_key(*n));
-        let name = match existing {
-            Some(n) => n.to_string(),
-            None => bimcraft_core::text::title_type_name(&m.text_types),
-        };
-        let t = m.text_types.get(&name).cloned().unwrap_or_else(bimcraft_core::text::builtin_title);
-        TextTypeDialog {
-            name,
-            t,
-            targets: TextTypeTargets::Viewports(viewports),
             family: None,
             naming: Naming::None,
             error: None,
@@ -623,42 +605,46 @@ impl BimApp {
         let fonts = text::families();
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
         let mut duplicate = false;
-        let r = Modal::new(UiId::unique("text-type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                if locked {
-                    ui.label(egui::RichText::new(t("Built-in — read-only")).strong());
-                    ui.label(t("The built-in standard owns this type: make your own copy of the standard to change it."));
-                }
-                asked = typeprops::head(
-                    ui,
-                    "text-type",
-                    &tf("System Family: {}", &[t("Text")]),
-                    &names,
-                    &d.name,
-                    &mut d.naming,
-                    !locked,
-                    !locked,
-                );
-                let below = typeprops::foot_height(ui, d.error.is_some());
-                ui.add_enabled_ui(!locked, |ui| {
-                    typeprops::table(ui, "text-type", below, |tb| {
-                        crate::textformat::text_format_controls(tb, &mut d.t, &fonts, &mut d.find);
+        let r = Modal::new(UiId::unique("text-type-properties"), t("Type Properties"))
+            .icon(crate::icons::Icon::TypeProperties)
+            .width(crate::typeprops::WIDTH)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    if locked {
+                        ui.label(egui::RichText::new(t("Built-in — read-only")).strong());
+                        ui.label(t("The built-in standard owns this type: make your own copy of the standard to change it."));
+                    }
+                    asked = typeprops::head(
+                        ui,
+                        "text-type",
+                        &tf("System Family: {}", &[t("Text")]),
+                        &names,
+                        &d.name,
+                        &mut d.naming,
+                        !locked,
+                        !locked,
+                    );
+                    let below = typeprops::foot_height(ui, d.error.is_some());
+                    ui.add_enabled_ui(!locked, |ui| {
+                        typeprops::table(ui, "text-type", below, |tb| {
+                            crate::textformat::text_format_controls(tb, &mut d.t, &fonts, &mut d.find, model.units);
+                        });
                     });
+                    typeprops::error(ui, d.error.as_deref());
                 });
-                typeprops::error(ui, d.error.as_deref());
+                crate::popup::footer(ui, |ui| {
+                    if locked {
+                        duplicate = ui.button(t("Duplicate Standard…")).clicked();
+                    }
+                    (ok, cancel, apply) = typeprops::foot(ui);
+                });
             });
-            crate::popup::footer(ui, |ui| {
-                if locked {
-                    duplicate = ui.button(t("Duplicate Standard…")).clicked();
-                }
-                (ok, cancel, apply) = typeprops::foot(ui);
-            });
-        });
+        let close = cancel || r.should_close();
         if let Some((doc, symbols)) = family {
-            if !(cancel || r.should_close()) {
+            if !close {
                 self.family_text_type(&mut d, doc, &symbols, asked, ok, apply);
             }
-            let open = !(cancel || r.should_close() || (ok && d.error.is_none()));
+            let open = !(close || (ok && d.error.is_none()));
             if let Some(ed) = self.family_of_mut(doc) {
                 ed.text_type_open = open;
             }
@@ -667,7 +653,7 @@ impl BimApp {
             }
             return;
         }
-        if cancel || r.should_close() {
+        if close {
             return;
         }
         if duplicate {
@@ -723,18 +709,6 @@ impl BimApp {
                         if !moved.is_empty() {
                             commands.push(("modify", json!({"ids": moved, "type": d.name})));
                         }
-                    }
-                }
-                TextTypeTargets::Viewports(viewports) => {
-                    let moved: Vec<Id> = viewports
-                        .iter()
-                        .copied()
-                        .filter(|id| {
-                            matches!(self.session.model.elements.get(*id), Some(Element::Viewport(v)) if v.title_type.as_deref() != Some(d.name.as_str()))
-                        })
-                        .collect();
-                    if !moved.is_empty() {
-                        commands.push(("modify", json!({"ids": moved, "title_type": d.name})));
                     }
                 }
             }

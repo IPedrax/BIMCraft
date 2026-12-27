@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>PlantsIn3d</title>
+<g fill="none" stroke="#353535" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round">
+<path d="M8 1.6L13 4.4 12.4 9 8 11.2 3.6 9 3 4.4Z" fill="#ffffff"/>
+<path d="M3 4.4L7.4 6.2 13 4.4M7.4 6.2L8 11.2"/>
+<path d="M8 11.4V13.9M6.2 13.9H9.8"/>
+</g>
+</svg>

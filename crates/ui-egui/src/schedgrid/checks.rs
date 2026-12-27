@@ -414,43 +414,47 @@ impl BimApp {
     fn checks_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.schedule_dialogs.checks.take() else { return };
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::unique("schedule-checks"), t("Schedule Checks")).width(820.0).min_height(360.0).show(ctx, |ui| {
-            popup::body(ui, |ui| {
-                ui.label(RichText::new(t(msg!("Cells that fail a check are marked in the schedule."))).color(pal().muted));
-                ui.add_space(4.0);
-                let height = (popup::body_room(ui) - 130.0).clamp(LINE * 6.0, 400.0);
-                ScrollArea::vertical().id_salt("schedule-checks").max_height(height).auto_shrink([false, true]).show(ui, |ui| {
-                    let mut gone = None;
-                    for (i, line) in d.lines.iter_mut().enumerate() {
-                        ui.push_id(i, |ui| {
-                            if check_line(ui, i, line, &d.fields) {
-                                gone = Some(i);
-                            }
-                        });
-                    }
-                    if let Some(i) = gone {
-                        d.lines.remove(i);
-                    }
-                    let room = d.lines.len() < check::MAX_CHECKS;
-                    if ui.add_enabled(room, egui::Button::new(t(msg!("Add Check")))).clicked() {
-                        let field = d.fields.first().map(|(n, _)| n.clone()).unwrap_or_default();
-                        let check = Check { field, ..Check::default() };
-                        d.lines.push(Written { check, min: String::new(), max: String::new(), text: String::new() });
+        let r = Modal::new(UiId::unique("schedule-checks"), t("Schedule Checks"))
+            .icon(crate::icons::Icon::Schedule)
+            .width(820.0)
+            .min_height(360.0)
+            .show(ctx, |ui| {
+                popup::body(ui, |ui| {
+                    ui.label(RichText::new(t(msg!("Cells that fail a check are marked in the schedule."))).color(pal().muted));
+                    ui.add_space(4.0);
+                    let height = (popup::body_room(ui) - 130.0).clamp(LINE * 6.0, 400.0);
+                    ScrollArea::vertical().id_salt("schedule-checks").max_height(height).auto_shrink([false, true]).show(ui, |ui| {
+                        let mut gone = None;
+                        for (i, line) in d.lines.iter_mut().enumerate() {
+                            ui.push_id(i, |ui| {
+                                if check_line(ui, i, line, &d.fields) {
+                                    gone = Some(i);
+                                }
+                            });
+                        }
+                        if let Some(i) = gone {
+                            d.lines.remove(i);
+                        }
+                        let room = d.lines.len() < check::MAX_CHECKS;
+                        if ui.add_enabled(room, egui::Button::new(t(msg!("Add Check")))).clicked() {
+                            let field = d.fields.first().map(|(n, _)| n.clone()).unwrap_or_default();
+                            let check = Check { field, ..Check::default() };
+                            d.lines.push(Written { check, min: String::new(), max: String::new(), text: String::new() });
+                        }
+                    });
+                    ui.add_space(4.0);
+                    ui.checkbox(&mut d.on_sheet, t(msg!("Mark Problems on Sheets")));
+                    if !d.error.is_empty() {
+                        ui.label(RichText::new(d.error.as_str()).color(pal().error));
                     }
                 });
-                ui.add_space(4.0);
-                ui.checkbox(&mut d.on_sheet, t(msg!("Mark Problems on Sheets")));
-                if !d.error.is_empty() {
-                    ui.label(RichText::new(d.error.as_str()).color(pal().error));
-                }
-            });
-            popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    close = ui.button(t("Cancel")).clicked();
-                    ok = ui.button(t("OK")).clicked();
+                popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        close = ui.button(t("Cancel")).clicked();
+                        ok = ui.add(crate::popup::primary(t("OK"))).clicked();
+                    });
                 });
             });
-        });
         if ok {
             let m = Arc::clone(&self.session.model);
             let kind = |name: &str| d.fields.iter().find(|(n, _)| n == name).map_or(Kind::Text, |(_, k)| *k);
@@ -476,7 +480,7 @@ impl BimApp {
         let Some(mut d) = self.schedule_dialogs.keep.take() else { return };
         let (mut ok, mut close) = (false, false);
         let title = if d.rename.is_some() { msg!("Rename Snapshot") } else { msg!("Take Snapshot") };
-        let r = Modal::new(UiId::unique("schedule-snapshot"), t(title)).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("schedule-snapshot"), t(title)).icon(crate::icons::Icon::Schedule).width(420.0).show(ctx, |ui| {
             popup::body(ui, |ui| {
                 let written = |ui: &mut Ui, label: &str, text: &mut String| {
                     ui.horizontal(|ui| {
@@ -498,7 +502,7 @@ impl BimApp {
             popup::footer(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                     close = ui.button(t("Cancel")).clicked();
-                    ok = ui.add_enabled(!d.name.trim().is_empty(), egui::Button::new(t("OK"))).clicked();
+                    ok = ui.add_enabled(!d.name.trim().is_empty(), crate::popup::primary(t("OK"))).clicked();
                 });
             });
         });
@@ -529,39 +533,43 @@ impl BimApp {
         let mut pick: Option<Vec<Id>> = None;
         let lines = lines(&d.report);
         let word = |key: &str| d.report[key].as_str().unwrap_or_default();
-        let r = Modal::new(UiId::unique("schedule-changes"), t("What Changed")).width(720.0).min_height(380.0).show(ctx, |ui| {
-            popup::body(ui, |ui| {
-                let said = tf(msg!("{} compared with {}"), &[word("schedule"), word("from")]);
-                ui.add(Label::new(RichText::new(said).color(pal().muted)).truncate());
-                ui.separator();
-                if lines.is_empty() {
-                    ui.label(t(msg!("Nothing changed.")));
-                }
-                let height = (popup::body_room(ui) - 90.0).clamp(LINE * 4.0, 460.0);
-                ScrollArea::vertical().id_salt("schedule-changes").max_height(height).auto_shrink([false, true]).show_rows(
-                    ui,
-                    LINE,
-                    lines.len(),
-                    |ui, range| {
-                        for line in lines.get(range).into_iter().flatten() {
-                            match line {
-                                Line::Title(text) => {
-                                    ui.horizontal(|ui| ui.add(Label::new(RichText::new(text).strong()).truncate()));
-                                }
-                                Line::Row(v) => {
-                                    if self.change_line(ui, v) {
-                                        pick = Some(self.of_change(v));
+        let r = Modal::new(UiId::unique("schedule-changes"), t("What Changed"))
+            .icon(crate::icons::Icon::Schedule)
+            .width(720.0)
+            .min_height(380.0)
+            .show(ctx, |ui| {
+                popup::body(ui, |ui| {
+                    let said = tf(msg!("{} compared with {}"), &[word("schedule"), word("from")]);
+                    ui.add(Label::new(RichText::new(said).color(pal().muted)).truncate());
+                    ui.separator();
+                    if lines.is_empty() {
+                        ui.label(t(msg!("Nothing changed.")));
+                    }
+                    let height = (popup::body_room(ui) - 90.0).clamp(LINE * 4.0, 460.0);
+                    ScrollArea::vertical().id_salt("schedule-changes").max_height(height).auto_shrink([false, true]).show_rows(
+                        ui,
+                        LINE,
+                        lines.len(),
+                        |ui, range| {
+                            for line in lines.get(range).into_iter().flatten() {
+                                match line {
+                                    Line::Title(text) => {
+                                        ui.horizontal(|ui| ui.add(Label::new(RichText::new(text).strong()).truncate()));
+                                    }
+                                    Line::Row(v) => {
+                                        if self.change_line(ui, v) {
+                                            pick = Some(self.of_change(v));
+                                        }
                                     }
                                 }
                             }
-                        }
-                    },
-                );
+                        },
+                    );
+                });
+                popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| close = ui.button(t("Close")).clicked());
+                });
             });
-            popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| close = ui.button(t("Close")).clicked());
-            });
-        });
         // The elements of a row are picked by a click on it, which shows them in the schedule under the window.
         if let Some(ids) = pick {
             if !ids.is_empty() {

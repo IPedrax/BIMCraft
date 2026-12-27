@@ -69,7 +69,7 @@ our own start for its units (`default_for`: metric or imperial columns, the mode
 and at 1 : 100 the pens' own widths, `Pen::mm`). A drawing keeps each line's pen (`Drawing::pens`, `stroke`), an override sets the pen
 (`Look::dress`), and the last step of drawing a plan, a section, a sketch or a sheet's own lines sizes each line (`Drawing::weigh`),
 as annotation where its owner is a dimension, tag, text, spot elevation, grid, level, room or mark (`annotates`), else as the model;
-a view on a sheet takes the line weights at its viewport's scale. Cut outlines are inked over the poché: `cut_edges` keeps of each
+a view on a sheet takes the line weights at its viewport's scale. A line right along where two pieces of one element meet, a gable roof's ridge, crosses neither piece; `view3d::seam_cuts` gives what both have there, so the roof is cut on its ridge as beside it. Cut outlines are inked over the poché: `cut_edges` keeps of each
 outline what isn't against another's on its outer side, so joins stay clean. Where two runs meet (two walls at a corner), `turn_corners` carries each a pixel on round the corner into the other, so the corner is a join inside a line, mitred square, not two ends with a notch between them; an outline nothing lies against is one closed line (`ink_cut`), no corner of it an end. A column the plan cuts is solid poché: a compound wall's layers (their fills and patterns, and the lines between them) are cut back to outside its outline (`outside_columns`, `geom::subtract_convex` and `geom::line_outside_convex`, for outlines are convex), so a wall that runs into or through a column shows nothing of itself inside it. PNG, SVG and PDF join a pen's lines mitred and lettering's round (`Part::mitred`), so a V's point doesn't stick out. A pen is as wide as on the paper however far the view is zoomed (`paper_of`, not clamped as lettering's size is), and a tool's preview draws its pens as the plan it is in does. So are a model line's dashes (a beam's or a pipe's centre line, what's overhead, an override's Dashed and Dotted: `Drawing::dash`, `render::on_paper`; an annotation line's, a grid's, a level's, a section's mark, are as big as its lettering) and a material's cut hatch, its lines 1.2 mm apart on the paper (`GAP`) where its layer is 0.8 mm across it or more (`PATTERN_ROOM`), so the scale, not the zoom, decides whether a layer is hatched; a repeat under two pixels draws solid and a hatch whose lines would run together is filled. The desktop draws a line its pixels at the zoom, at least one (`canvas::on_screen`); Thin Lines draws every line one. A
 file from before pens (format 3) held weights in pixels of a sheet's drawing, and opens with each the nearest pen (`pens_from_pixels`).
 Which pen each kind of line draws with is named once, in `pen.rs` (`Pen::CUT`, `Pen::PROJECTION`, `Pen::HEAVY` and the rest), never a number at the draw site: a cut is `Pen::CUT` in plan and in section alike. A category's own lines are its Object Styles'
@@ -84,18 +84,15 @@ foundation: annotation categories' object styles and subcategories, viewports as
 
 **Technical standards.** A project follows a built-in standard (NBR, ISO, ANSI, EU, JIS and UA — DSTU B A.2.4-4:2009:
 `standards.rs`, `TechnicalStandard`), one of its own (`Model.standards`, a `StandardDefinition`), or none, which means ISO. A
-built-in standard is a preset of the code and is read-only in a project: its line weights, object styles, sheet margins and title
-block, and the level heads, spot elevations, section and elevation types and text types it owns (`level_types`,
+built-in standard is a preset of the code and is read-only in a project: its line weights, object styles, sheet margins,
+and the level heads, spot elevations, section and elevation types and text types it owns (`level_types`,
 `spot_elevation_types`, `headings.rs`, `text_types`) can only be changed in a copy of the project's. The Ukrainian preset
-(`standards/ua.rs`) sets A0–A4 with a 20 mm binding margin, 5 mm elsewhere and a 185 × 55 mm title block, the 0.18–1.40 mm line
+(`standards/ua.rs`) sets A0–A4 with a 20 mm binding margin, 5 mm elsewhere and room for a 185 × 55 mm title block, the 0.18–1.40 mm line
 series, its object styles and BIMCraft Lettering text types, `UA – Standard`, `UA – Section` (Arabic `1—1`), `UA – Elevation`
 (Cyrillic `А—А`, skipping З Й О Ч Ь Ы Ъ), `UA – Level Head` (metres, three places, `±0.000`) and `UA – Spot Elevation` (a
 rectangle frame), with the four `UA – … Head` annotation families and their `Title ← {name}`, `Mark ← {number}`,
-`Name ← {name}`, `Elevation ← {value}` and `Value ← {value}` bindings. Its title block is ДСТУ form 3 (додаток Д): 185 × 55
-mm, the left 65 mm for graphs 14–19 (change table headings) and 10–13 (developed, checked, norm control, approved; name,
-signature, date), the right 120 mm for the designation, object, building, sheet images, stage, sheet number and count, and
-organization, with rows 10/15/10/15/5 mm and a 5 mm “Копировал / Формат” row. A project under it with no title block family gets it
-as its first one (`title_block::default_family`), turned into a family as an old project's title blocks are. Its numbers are a
+`Name ← {name}`, `Elevation ← {value}` and `Value ← {value}` bindings. It owns no title block: a
+ДСТУ form 3 inscription is a title block family to load. Its numbers are a
 starting point checked against the standard where cited, not a certification. `custom_standard` makes that copy (`like` a built-in or another copy of the project's), and Duplicate starts
 it from what the project draws now (`from_project`), so switching to it changes no drawing. Its own copy is edited whole: name, region,
 references, description, projection, default units, sheet margins, pens, object styles, dimension style, and its own level heads and
@@ -130,6 +127,33 @@ the element's own override). Object Styles has a row for each (`styles::model_su
 Doors > Opening), drawing in its category's pens until given its own (`styles::inherited`). Rooms' subcategories have no Object
 Styles row. Revit's Plan Swing and Elevation Swing aren't rows: BIMCraft has no elevation symbols, and the swing is Opening. A view,
 template or Object Styles naming either key is part of what FORMAT 18 says an older build would refuse.
+A family's own subcategories ([families](families.md#plan-symbols), `crate::subcategory`) are a project's from when the family
+is loaded (`Model::subcategories`), each by its key, `category:name` in lower case (`lighting:lens`): a row under its category in
+Visibility/Graphics and in Object Styles (Lighting Fixtures > Lens), drawing in its category's style until given its own
+(`styles::inherited` reads the category off the key, `subcategory::parent`). `Graphics::hides` and `hidden_by` read its category
+the same way (`graphics::parent_of`), `Graphics::check` and the `graphics` command take a key the project has (any case), and
+`Look` lays its row over its category's as a built-in one's, under the filters and the element's own override; a view template
+that controls categories carries it. A component's marks carry their subcategory as an opening's do (`Model::component_marks`,
+`render::tagged_marks`), so a plan leaves out one the view hides. A family's form drawn in a subcategory, a built-in one or the
+family's own, carries it too (`family::Piece::sub`): a plan draws its outline in it and leaves it out where the view hides it, a
+section outlines its cut in it, and its 3D solid is tagged for it (`Solid::part`: a tag from `subcategory::FIRST_TAG`, 16,
+up, one per key for the program's life by `subcategory::tag`, at most 240; past them a form draws with its component, whatever
+the view says of its subcategory), so `Look::shows_part` leaves it out of the 3D view and of sections' and elevations' pictures where the
+view hides it (`Look::subs_hidden`), and its edges take the view's row of it for their colour (`Look::sub_edge`). Its key is kept for the drawing as a built-in one is, once per
+key for the program's life (`subcategory::intern`): only when a drawing tags a line with it or a view has a row of it, never by a
+dialog, which holds keys as strings. An object style holds a `color` and a `pattern` as well as its pens, for any row: the
+pattern is one of the project's line patterns by name (`Model::line_patterns`, as a line style's is; none, Solid). The model
+check refuses one the project hasn't got, a file naming one opens with it drawn solid and a warning
+(`Model::repair_line_patterns`), deleting a pattern a style uses is refused, a rename follows into the styles
+(`Model::lib_refs_mut`), and the Asset Manager lists a style among a pattern's users. `Drawing::by_category` draws a line marked
+`BY_CATEGORY` in the style's colour and one marked `BY_CATEGORY_OWN_COLOUR` (a symbol given a colour, a faint line under the cut,
+a mass's outline) in its own: the mark is carried on the line's pen, so a colour is never told apart from the ink by its value.
+Either takes the pattern where the line is solid and isn't lettering, as a line style's is drawn: dashes where the pattern is
+only dashes, spaces and dots (`LinePattern::dash`), else its waves, offsets or text piece by piece (`LinePattern::geometry`), the
+pieces' lines keeping the line's part and their dots and lettering `Part::LinePattern`; plans, SVG, PDF and DXF take them from the
+drawing. The `object_styles` command lists a family's rows after the rest, with their `name`, and gives `color` and `pattern`
+(null for ink and solid; `pattern` a name, Solid in any case for none); the desktop's dialog has Colour and Line Pattern columns,
+the pattern picked among Solid and the project's patterns. `reset` gives a family's subcategory its category's style too. All of it is in format 21, unreleased: a build that reads up to 20 refuses the project.
 Walls > Framing (`framing`) is a framed wall's members ([wood framing](structure-and-mep.md#wood-framing)): shown, the 3D view
 and sections draw the members and not the structure layer they stand in, and a plan at medium or fine detail clears that layer's
 band and fills and outlines the members its cut plane crosses (coarse draws the wall as before); hidden, the layer comes back.
@@ -146,25 +170,20 @@ its own because the joists drawn on every plan would hatch the floor, and one ke
 Roofs > Framing (`roofframing`) and Roofs > Framing Lines (`roofframingline`, off unless a view shows it) are the same for a
 framed roof's rafters, ridge boards, eave boards, trimmers, headers and blocking ([roofs](structure-and-mep.md#roofs)): in place
 of its structure layer in 3D and sections, and dashed in a plan of the roof's level, the roof framing plan.
-The `sheet` command takes a named `size` (A3 by default), landscape: ISO A0–A4 and B1–B4, ARCH A–E and E1–E3, ANSI A–E and Super B
-(13 × 19 in). ISO, ARCH and ANSI accept a space or none (`ISO A4`, `ISOA4`, `ARCH E2`, `ARCHE2`); ISO also accepts the bare name
-(`A4`, `B1`). ANSI A also accepts `LETTER`, ANSI B `TABLOID` or `LEDGER`. Super B accepts `SUPER B`, `SUPERB` or `SUPER-B`. Names
-are case-insensitive and ignore surrounding spaces; ISO aliases have the same margins and folding marks as their bare names. The
-size string is kept in the project file.
+Each Framing Lines has a row for each kind of member under it, as a framing plan's general note tells them apart ("joists
+dashed, u.n.o."): Joists or Rafters (hip rafters too), Beams and Headers (headers, trimmers, rims, eave and ridge boards) and
+Blocking (`floorjoistline`, `floorbeamline`, `floorblockingline`; `roofrafterline`, `roofbeamline`, `roofblockingline`;
+`graphics::framing_line_of`). A kind is hidden with its Framing Lines and drawn as that row says (its weight, pattern, colour)
+unless its own row says otherwise (`graphics::framing_line_group`).
 
-A sheet also has an `orientation`: `landscape` (the default) or `portrait` (`Sheet.orientation`, `Sheet::paper`). Portrait swaps the
-paper's width and height; it does not rotate what is drawn on it. The border, title block and folding marks are laid out for the
-paper's new shape, while viewports and notes keep their paper coordinates in mm from the bottom left, so a view that no longer fits
-stays where it is and the page cuts it. `sheet` and `modify` take `orientation`, and a file leaves `landscape` out, so sheets from
-before it read as landscape. The palette's Size and Orientation drop-downs are in [the desktop](desktop.md).
-
-A custom `size`, such as `"500x300"` or `"500 × 300"`, is width × height in millimetres, in that order; `landscape` keeps that order
-and `portrait` swaps it. `x`, `X`
-or `×` separates two finite numbers, each from 100 to 1219.2 mm inclusive (`MIN_PAPER`, `MAX_PAPER`). A sheet with a title block takes its type's paper instead, so `size` and
-`orientation` count only on a sheet with none. The maximum is the ARCH E long side, 48 in: at the sheet drawing's 5 px/mm, a custom page is at most 6096 × 6096
-px, below the render command's ordinary 8192 px side limit. Sheet images use paper dimensions rather than its width/height
-parameters. A0 is 5945 × 4205 px and ARCH E 6096 × 4572 px; longer roll sheets are not supported. `Model::check` refuses malformed
-or out-of-range dimensions on creation and editing alike.
+A sheet has no size or orientation of its own: its paper is its title block type's Sheet Width by Sheet Height
+(`Model::sheet_paper`, [title blocks](#title-blocks)), each side from 100 to 1219.2 mm (`MIN_PAPER`, `MAX_PAPER`, which the
+title block family's check holds its types to). A sheet with no title block is on the standard's default paper, landscape
+(`Model::untitled_paper`). `sheet` and `modify` refuse `size` and `orientation` and say to give the sheet a type whose title
+block is of that paper. The named papers (`model::paper`: ISO A0–A4 and B1–B4, ARCH A–E and E1–E3, ANSI A–E and Super B,
+with their aliases) are still what the standards' margins and the export's pages are named by. The maximum is the ARCH E
+long side, 48 in: at the sheet drawing's 5 px/mm, a page is at most 6096 × 6096 px, below the render command's ordinary 8192
+px side limit.
 
 A viewport may be turned on its sheet: `Viewport.angle` is degrees counter-clockwise about its middle (`at`), kept in
 `[0, 360)` and written only when it isn't 0 (FORMAT 21). Its frame, its paper and its contents turn together; its title
@@ -174,6 +193,14 @@ mirrored, and it turns apart from model elements. `footprint`, `spot` and `off_p
 free place and its paper test account for the turn and the title. A section's or a 3D view's picture carries
 `Prim::Image.angle` and painters turn it at paint time, without resampling; `sheet::corners` gives the four corners in
 paper mm to a front end's preview.
+
+A section's picture on a sheet has five pixels to the millimetre, and one picture has at most `view3d::MAX_SIDE` pixels
+a side, 819 mm of paper. `section_picture_in` draws a longer one in parts and joins them, each drawn a few pixels past its
+seam so that an edge on the seam is whole; `MAX_PARTED`, the most
+pixels so joined, is more than the largest custom sheet has.
+
+A detail of a section or an elevation is seen along a line of its own, which starts where its region does, so on a sheet
+its frame is measured from there, not from the start of the view it is a detail of.
 
 The sizes come from public standards. The A and B series are ISO 216's: A0 841 × 1189 to A4 210 × 297 mm, and B1 707 × 1000, B2
 500 × 707, B3 353 × 500 and B4 250 × 353 mm. ANSI A to E are ANSI/ASME Y14.1's (Decimal Inch Drawing Sheet Size and Format): 8.5 × 11,
@@ -185,7 +212,7 @@ sizes go into millimetres with no rounding.
 
 Family components are split by category. A component is of its family's category (`graphics::category_of`; `component_category` names
 each `family::Category`: `furniture`, `casework`, `plumbing`, `drain`, `pipefitting`, `pipeaccessory`, `equipment`, `outlet`, `switch`,
-`airterminal`, `earthing`, `inspectionbox`, `lighting`, `generic`, `dataoutlet`, `voiceoutlet`, `patchpanel`, `rack`; `graphics::COMPONENTS`),
+`airterminal`, `earthing`, `inspectionbox`, `lighting`, `generic`, `dataoutlet`, `voiceoutlet`, `patchpanel`, `rack`, `mechanical`, `specialty`, `audiovisual`, `fireprotection`, `firealarm`, `entourage`, `planting`, `site`; `graphics::COMPONENTS`),
 and each is a row of `graphics::MODEL`, so of Visibility/Graphics, Object Styles and `object_styles`: a power plan hides the luminaires
 and a lighting plan the outlets. A door's or a window's family is placed in a wall as a door or a window and has no row. `component`
 (`graphics::COMPONENT`) is no row but still a name, for every one of them: `drawn` and `styles::known` accept it, `Graphics::hides` takes
@@ -194,7 +221,9 @@ either is), as `styles::inherited` lays an object style over it, so a project fr
 names `component`) opens and draws as it did. A view filter and a schedule still name `component`; both pick every family component.
 The desktop splits `component` into its rows in a dialog's draft (`Graphics::split_component`), so the rows show what the view does and a
 click shows one again. A new `family::Category` is a compile error in `component_category` until it has its row; the key is the name it
-goes by in a file (a test compares them), and a new one goes in `MODEL` and `COMPONENTS`, and a name in the desktop's `lang::category`.
+goes by in a file (a test compares them), and a new one goes in `MODEL` and `COMPONENTS`, and a name in the desktop's `lang::category`. A
+column's or a beam's family shares the row of the project's own columns and beams (`column`, `structuralcolumn`, `beam`), which `component`
+doesn't name. What a person reads (Properties, Filter, a schedule's Category) is `graphics::named_category`.
 A new project starts with three plan templates for the electrical disciplines that control the categories alone
 (`graphics::starter_templates`, named by the project's language through `Language::word`): Electrical Power (luminaires in halftone),
 Electrical Lighting (outlets hidden) and Electrical Ceiling (the devices that stand on the floor or the wall hidden, luminaires and cable
@@ -243,8 +272,9 @@ control points are the original's; a spline through points becomes two through t
 cut, leaving it along the original's tangent, with points of the original added where it strays most until it is within
 `FIT_TOL` (QCAD turns the halves into control-point splines instead; Revit won't split a spline at all). A closed curve opens
 where it's cut. Commands: `split` (detail lines as walls), `join_polyline` (PJ), `explode` (EX), `fillet` (FL), `corner`
-(TR, two detail lines as two walls), `trim_extend` (detail lines to a boundary: Revit's Trim/Extend Single and Multiple
-Elements) and `offset` (OF; `draw::offset` keeps arcs concentric and mitres a polyline's corners). `draw::meet` finds where two
+(TR, two detail lines as two walls), `trim_extend` (detail lines and straight walls to a boundary, itself either: Trim/Extend Single and Multiple
+Elements; a wall's doors, vertical sweeps, hand-placed curtain grid lines and what hangs on its sides stay where they stand, and one
+with an edited profile is refused, `commands::trimmed_wall`) and `offset` (OF; `draw::offset` keeps arcs concentric and mitres a polyline's corners). `draw::meet` finds where two
 lines or arcs cross, run on along their lines or circles, and `draw::trim_to` brings one to it, keeping the part picked.
 `draw.rs` is Revit's Draw panel as data: each `Shape` (Line, Rectangle, Inscribed and Circumscribed Polygon, Circle,
 Start-End-Radius, Center-ends and Tangent End Arc, Fillet Arc, Spline, Spline Through Points, Ellipse, Partial Ellipse,
@@ -311,7 +341,10 @@ rename): Revit's font, size (its capitals' height on paper, mm), bold, italic, u
 negative tightening, `LETTER_SPACING_RANGE`, 0 unless set and left out of the file at 0), colour, and a border
 `border_offset` mm on paper round its text in pen `border_pen`, from whose side nearer its end a leader starts: straight from
 there, in two segments (a shoulder level with the note, its lettering's height long, then to the point), or as an arc bowing from
-that shoulder's corner (`LeaderKind`, the note's `leader_kind`; straight unless told). A project starts
+that shoulder's corner (`LeaderKind`, the note's `leader_kind`; straight unless told). The type's `leader_arrowhead` ends it, from
+the list spot coordinates and tag types share (`spots::Arrowhead`: `filled`, `filled_wide`, `empty`, `dot`, `empty_dot`, `none`),
+`arrowhead_size` mm on paper long; unless told, `filled_wide` and 2 mm, the arrow notes had before they could choose, which the
+file leaves out. A project starts
 with 2.5mm, 3.5mm and 5mm in Arial; `text_type` makes, renames and deletes them, and lists what uses each type (`usage`: notes and annotation-family labels that fall back to it, `text::text_type_usage`). Deleting a type in use is refused with the note ids or family and symbol named, and a rename follows notes and fallback labels of annotation families; a family's own type of the same name is left alone. A type's font is a name:
 any font the system has, or one we carry (IBM Plex Sans, IBM Plex Mono, BIMCraft Lettering: `font.rs`'s single-stroke
 lettering, capitals and lower case). `text/system.rs` lists the system's fonts once (`system::index`): it looks through the folders Linux, Windows
@@ -576,7 +609,18 @@ Visibility/Graphics, as Revit's (`graphics::ANNOTATION`; `category_of` gives it 
 stays `view3d`, which the lookup and the commands ask by): a plan hides it with the category, as an element (Hide in View, the
 `graphics` command's `hide_elements`, `camera`/`cameras` in its `hide`) or for the moment (HH, HC, HI, IC), and then
 neither draws nor picks it, nor snaps to it (`render::camera_at` asks the plan's `Look`); other plans of the level still show it.
-`graphics::draws` is what every hide path asks of an element (whether views draw its `category_of`), not of its `category()`. Orbiting, panning or zooming a camera view writes its eye and target back
+`graphics::draws` is what every hide path asks of an element (whether views draw its `category_of`), not of its `category()`.
+A camera view selected alone in Modify shows the mark's interactive grips in the window: a square at the eye (`E`) and a
+circle at the target (`T`) with the sight line highlighted, drawn as overlay (`BimApp::camera_grip_overlay`) and never in
+`render::camera_mark`, `render::plan`, export or sheets. `render::camera_part_at` gives the visible camera part under a
+pixel of the plan (the nearest eye/target node within 8 px first, target before eye on a tie, then the inner line within
+5 px, leaving out cameras another level or `Look` hides); `render::camera_at` keeps its own body/lens/name hit for picking
+and snapping. Dragging the `E` grip moves only `eye` in plan, dragging `T` moves only `target`, and dragging the line moves
+both together, each keeping the heights `eye.z` and `target.z` (the camera stays on its level). On release the UI runs
+one `move`: `move {"ids":[id],"by":[dx,dy],"end":"eye"|"target"}` moves one camera point (keeping the other point and every
+projection field, never resetting `perspective`, `oblique` or `axonometric`), and the existing `move` without `end` moves
+both points. A camera's body, lens and name start no drag; grip drags snap without the camera itself (`snap_without`),
+Shift squares a node off the other point, and Escape or a quick click commits nothing. Orbiting, panning or zooming a camera view writes its eye and target back
 once the hand and the wheel have let it be (`view3d` reads the on-screen `Camera::eye` back into the view), so leaving it and returning comes
 back to where it was left. A camera moved elsewhere — its mark dragged on a plan, a command, undo — moves the view already showing
 it: `Orbit::built` holds the camera the picture was built from, and a difference with the model's means the picture stands from the
@@ -707,9 +751,65 @@ holds such a pair is drawn in the edge's colour, so a straight outline is exactl
 no pass is added: `the_card_draws_edges_silhouettes_and_ambient_shadows_as_the_processor_does` compares them. The card draws a
 scan's points in the same pass as the surfaces, so a pixel a point covers is asked of no neighbour for a silhouette and counts as
 nothing for ambient shadows, as the processor, which finds both before its points are drawn, has it: the two can differ only under
-a point. Hidden Line on the card draws its edges whatever `edges` says, as the processor's does. Cast shadows
-from a sun are not drawn yet. The desktop's dialog (`display.rs`) opens by GD and from the view control bar's Visual Style
-menu, alike in both looks of the window, and runs the command on the 3D view on screen.
+a point. Hidden Line on the card draws its edges whatever `edges` says, as the processor's does.
+
+A 3D view's light (`view3d/light.rs`, `graphic_display_options`' `light`, the dialog's Lighting rows) comes from one of three
+places. `"viewer"`, the default, is over the viewer's left shoulder and turns with the camera, as every view was lit before.
+`{azimuth, altitude}` stands still on the building: degrees clockwise from project north and above the horizon, so it reads
+against the plan and doesn't move when the site's angle to true north is set. `{date, time, utc_offset_minutes?}` is the sun at
+the project's place (`sun.rs`, turned from true north to project north through the site's own conversion); each view has its
+own date and time, so a sun study is several views side by side. Without an offset the clock is the place's longitude to the
+nearest hour, never UTC, and the reply's `sun` says which was used; the dialog shows it beside the time (`UTC-3`). While the
+sun is down, or the project has no place, the view is lit from the viewer and the dialog says why; the command refuses the sun
+for a project with no place. `Light::lit` works the light out as `Lit` (the viewer's, or a vector), which `Look::lit` holds, so
+anything kept by its look is kept by the vector. `Shade` is the one formula for the processor's picture, a section box's caps
+and the card (`gpu.wgsl`'s `lit`, given the vector in the globals' `light`): 62% edge on, 100% square to the light, and under
+a light in the model a face loses up to 10% as it turns its back, so two shaded walls at a corner are still two tones. The
+light is one vector a frame: turning the camera rebuilds nothing, and neither does changing the light, since the card keeps its
+mesh (`Look::same_but_light`) and is handed the light as it draws (`Gpu::light`). A section's picture and a family's 3D view keep the viewer's light. The desktop's dialog (`display.rs`) opens by GD and from the view control bar's Visual Style
+menu, alike in both looks of the window, and runs the command on the 3D view on screen. Low-poly plants are never outlined
+in Shaded ([planting](planting.md#low-poly-plants)).
+
+Cast shadows (`view3d/shadow.rs`, `graphic_display_options`' `cast_shadows`, the dialog's Cast Shadows tick) darken a face
+where something stands between it and the view's light. The scene's opaque triangles are drawn once from the light, depths
+only (`ShadowMap`, made by the rasterizer the picture uses, through a parallel camera whose back is the light's vector), and a
+pixel of the picture is in shadow where its point lies behind the map's depth. The point is where the pixel's ray meets its
+triangle's plane, worked out in `f64`, not the picture's `f32` depth, so it is exact far from the camera; it is tested a
+little out along the face's normal (0.4 of a texel square to the light, up to 2.3 edge on) with half a texel of depth to spare, which keeps a lit face from shading itself
+without letting light in under an eave, and the nine texels round it, weighed by where the point lies in its own, soften the edge, which is smooth however near the
+camera stands (`OUT_SQUARE`, `OUT_EDGE_ON` and `DEPTH_SPARE` are the numbers, named for a painter that samples the map
+another way to read). In shadow a face shows what one turned
+straight from the light shows, 52% (`Shade::shadowed`), so a shadow is as dark as the darkest wall, never darker, and a face turned from the
+light is unchanged. Hidden Line shows one tone, 80% of the paper (`HIDDEN_LINE_TONE`), for a face in shadow and a face turned
+from the light; Wireframe shows none. What casts is what the view shows that is less than half clear (`CLEAR`): glass casts
+none, a wall the view makes 30% see-through still does. The map is fitted (`Scene::shadow_fit`, the camera and the texel any painter of the map draws through) to what casts that
+is not ground (toposolids and toposurfaces receive, and cast where they fall inside it), inside the view's section box
+(each face's box cut to it, since a wall the box cuts open has no corner inside), at 25 mm a texel up to 4,096 texels
+a side and four million in all (a map is drawn again after each edit), when the texels grow instead (`ShadowMap::texel` says how coarse). Scans neither cast nor take a shadow. The map
+depends on the scene, the light's vector and what the view shows (`Look::casts_as`: not its style, its display options or
+its light), never on the camera or the picture's size, and a section box being dragged casts as the box before it did until its command runs (`Look::dragging_section_box`): the scene keeps two (`Scene::shadow_map`), so the window and a sheet
+share one, turning the view makes none, and an edit makes one with the new scene. A command that makes a picture makes its scene too, as ever, so each picture of
+a shadowed view through `render` or `export` pays for its map (about a second on a 20 storey tower). Hidden Line's tone does
+not depend on how high the sun stands, which is what a shadow study on a sheet wants; Shaded's shadow is fainter the lower
+the sun (71% of the open ground at 18 degrees, 55% at 60). The viewer's light casts nothing, since it
+lights whatever is seen; with the tick on, the command's reply says whether shadows are cast now (`shadows_cast`) and what to
+change when they aren't (`shadows_why_not`: the viewer's light, the sun down, a project with no place), and ticking Cast
+Shadows in the dialog under the viewer's light stands the light still where it was (`Light::fixed_from`) and says so. A section's and an elevation's pictures cast none.
+
+The card casts the same shadows from the same map: it holds the map's depths in a buffer (`gpu.rs`'s `Cast`, sent once a
+map, 4 bytes a texel) and the opaque surfaces' shader (`cast_lit` and `cast_leaves` in `gpu.wgsl`) places a point by the
+map's `Frame` and weighs the nine texels as `ShadowMap::lit` does, so the two pictures differ only by `f32` at a shadow's
+edge; hidden line's tone goes to the picture's pass beside the colour. The card draws no pass from the light: it holds only
+what the camera sees of a big mesh, and a map from part of it would lose the shadows of what is out of sight. The worker
+that makes a scene and its mesh makes the map with them (`orbit.rs`'s `cast_by`), so the interface's thread only hands the
+card what is kept: a turn of the camera sends nothing, a change of light or of the Cast Shadows tick keeps the mesh
+(`Look::same_but_light`) and brings another map, and an edit drawn as a patch over the mesh has a map of its own (`Scene::shadow_map_over`), which goes when the patch
+does: the scene's own map (made and kept first where the scene has none for this light), its depths copied and drawn again
+only in the rectangle round the elements that cast otherwise than before, through the map's camera moved by whole texels
+(`touch_shadow_map`; a patch makes again what touches the edit too, most of it as it was, so only an element whose casting
+triangles differ counts). An edit that changes nothing that casts has the scene's own map, the same `Arc`, and the card
+is sent nothing; one that reaches past the map or over half of it has a map made whole (`ShadowMap::drawn` says how many
+texels were drawn). The processor's own picture after an edit (`update.rs`) still makes its map whole.
 
 The 3D scene can be exported as glTF 2.0 binary, for Blender and other viewers (`gltf.rs`: `save` to a `.glb`, which the CLI's `--save` and
 `convert` and the MCP server reach too, and File > Export > 3D Scene as glTF in both profiles). It writes the triangles of `Scene::facets`,
@@ -783,7 +883,18 @@ the supplied `name`. Its cut line, far clip depth, crop, graphics (including sca
 underlay start as the source's. Rename and view edits affect the copy alone; template-controlled settings still follow the
 assigned template. The Browser opens the copy as `Sheet::Section`, even from a plan or ceiling plan. Plain duplication leaves
 annotations behind in the source view; `detailing` and `dependent` modes are refused for sections. Duplication of
-3D views, schedules and sheets remains unsupported. The View tab's Duplicate View menu and DP shortcut remain plan-only.
+schedules and sheets remains unsupported.
+
+A 3D view is duplicated too (`duplicate_view` with a 3D view, `{3D}` or `3D` for the default one, which needn't have been
+made and isn't made by it): a new `Element::View3D` with the source's camera, projection, section box, graphics, display
+options, background and work plane, named `<view> Copy 1` or as `name` says. `detailing` copies its 3D dimensions as the copy's
+own; `dependent` is refused. `seen` stands the copy where the source is looked at from rather than where it is stored: `{eye,
+target}` in perspective, which become its camera, or `{azimuth, elevation, target, height}` for a parallel view, which become its
+angles and its `parallel_frame` (a parallel camera is turned about the target, as far from it as it stood; a parallel view
+given `{eye, target}` takes them as its parallel camera; a `seen` with both an eye and angles is refused). That matters for
+the default view, which stores none of a hand's orbit: the window passes its on-screen camera (`BimApp::duplicate_3d`), so
+**Project Browser > right-click a 3D view > Duplicate** (or Duplicate with Detailing), the View tab's Duplicate View and DP with
+the 3D view on screen all give a view that opens as the source was left, a saved viewpoint. The copy opens in the 3D tab.
 
 Elevations support plain **Duplicate** from their Project Browser right-click menu, or `duplicate_view` with the elevation's
 name or id and `mode: "duplicate"` (the default). The copy opens as an elevation under Elevations, named `<view> Copy 1`
@@ -792,7 +903,7 @@ line, reference, mark, far clip depth, crop, scale, detail level, graphics, assi
 view settings can be edited independently; template-controlled settings still follow the assigned template. Both views
 show the same building model, and the copy and its settings survive saving and reopening the project. Plain duplication
 leaves view-specific annotations, including text and detail lines, in the source. Elevation **Duplicate with Detailing**
-and **Duplicate as Dependent** are unsupported and are not offered. View > Duplicate View and DP remain plan-only.
+and **Duplicate as Dependent** are unsupported and are not offered. View > Duplicate View and DP stay with plans and the 3D view.
 `Element::Elevation` holds its own `Section` settings and opens through `Sheet::Section`; the existing file format stores it.
 
 Fill patterns, filled region types and filled regions (`fills.rs`) follow line patterns and styles. A `FillPattern` is
@@ -899,8 +1010,8 @@ region. The same display list feeds the desktop, PNG, SVG and sheet viewports.
 
 Limits, kept as Revit has them or not yet built: a non-masking region with a solid background hides a room's tag text while its outlines
 stay (Revit keeps room tags above filled regions: not verified); grids, levels and room fills are drawn before the regions, so a masking
-region hides them; there is no Bring to Front or Send to Back, a region is over the model and under the annotation, in the order of its
-id; Move and Rotate carry a region's or a floor's model pattern with it (`pattern_origin`), where Revit may leave a model pattern fixed in
+region hides them; a region is over the model and under the annotation, in the order of its id, until `arrange` (Bring to Front,
+Send to Back, Bring Forward, Send Backward: [detail items](detail-items.md#draw-order)) puts a view's detail elements in an order; Move and Rotate carry a region's or a floor's model pattern with it (`pattern_origin`), where Revit may leave a model pattern fixed in
 the building, and Align moves it; a filled region drawn on a sheet itself is plain annotation over the viewports, so a solid one hides
 what lies under it (Revit has no regions on sheets).
 
@@ -931,12 +1042,99 @@ origin, not along the wall (`render::cut_layer` takes `P2(1, 0)` there, as a sec
 one hatch that runs on through their corners whichever way each wall runs; a floor's or a roof's layer in a section still runs along
 its slope. A model pattern is aligned and
 rotated as Revit's: a filled region and a floor hold `pattern_origin` and `pattern_angle` (`fills::strokes_placed`), which
-Move, Rotate and Mirror carry with the element; Align with a pattern line picked second (`render::pattern_line_at`) moves the
-origin so that line lies on the reference, and Properties shows Pattern Angle. `Model::align_pattern(id, reference, line)` is
-that arithmetic (the origin moved across by the gap between the two parallel lines, to the micron; the error says when the
-element has no model pattern, or the lines aren't parallel or have no length), so every front end gets the same answer and
-sets it with `modify`. `pattern_origin` and `pattern_angle` are in the `modify`, `filled_region` and `floor` command docs, and
+Move, Rotate and Mirror carry with the element, and Properties shows Pattern Angle. Align with a pattern line picked second
+(`render::pattern_line_at`) lays that line on the reference, the whole pattern with it: it turns the short way when the two lines
+don't run the same way, then moves across the reference alone, so its joints along it stay where they were
+(`Model::align_pattern`, `fills::lock::onto`, to the micron; the error says when the element has no model pattern or a line has no
+length). `align_pattern` is the command, and `rotate_pattern` turns a pattern about a point. `pattern_origin` and `pattern_angle` are in the `modify`, `filled_region` and `floor` command docs, and
 `elements` shows them for a region and a floor even at their defaults.
+
+**A pattern locked to a line** (`fills/lock.rs`): `pattern_lock` on a filled region, a floor or a toposolid names a line of another
+element as a dimension does, and how the pattern lies on it (degrees from it, mm across it). `lock::keep`, after all a command
+moved, lays each locked pattern again, so paving stays square to a wall that is moved or turned; the wall never follows the
+pattern. The lock holds the angle and the distance across, not the place along: turned away and back, the joints along the line may
+lie elsewhere in their module. A flipped wall's lock goes to the face now where its line was. It reads only the patterns that are locked (`derived::pattern_locked`). A pattern is locked only when asked: `align_pattern`
+with `lock`, the open padlock Align shows after its second pick, or the Options Bar's Lock to the line picked, which is off at first, stays as it was
+left, and locks elements Align lines up too. A lock ends when the pattern alone is moved or turned off its line
+(`lock::by_hand`), when its line's element is deleted, on a copy whose reference wasn't copied with it, or by a click on its shut
+padlock (`modify` with `pattern_lock: null`), which shows while its element is selected or Align is on. The pattern then stays as
+it lies, and the command's reply and the status line say so (`unlocked`). A detail line locks only a region of its own view.
+Not lockable: floors' edges and reference planes, which give dimensions no line in plan either.
+
+With a region, a floor, a toposolid or a ceiling selected alone, Tab over a line of its pattern picks the pattern (`pattern_pick.rs`): all its
+lines light, Move, a drag and the arrow keys shift it (`move_pattern`), Rotate turns it, and Delete puts it back level from the project's zero, a ceiling's through its middle, never deleting the element.
+
+**A ceiling's tiles** are laid the same way: `Ceiling::pattern_origin` (none: they run through the middle of the box round it,
+`lock::ceiling_start`), `pattern_angle` and `pattern_lock`. The tiles of its type and its material's pattern start at one place and turn
+together, in the ceiling plan and in the 3D view's textures (`view3d::pattern_frame`). The tile lines are a part of the drawing of their own
+(`Part::Tiles`), which picks and overrides as the ceiling's projection lines do. Turned about their middle, tiles never laid go on running
+through it. They are picked in a ceiling plan alone, as a floor plan draws none.
+
+## Surface patterns in elevations
+
+Sections and elevations show the surface patterns of what lies past the cut (`render/surfaces.rs`): a wall's outermost layer on
+its exterior and its interior, a roof's, a floor's or a ceiling's on its top and bottom, or the paint over them, and a
+component's painted faces. The material must name a fill pattern (`Material::surface_pattern`, or its background's `fill`); its
+built-in hatch shows in plans only. Every detail level shows them. A wall's ends and openings' sides, a slab's edge, sweeps,
+fascias, framing members, curtain walls and curved faces but an upright curved wall's sides show none, nor a wall some of whose layers the view hides.
+
+- **Lines, not pixels.** The picture (`Image`) is as it was. Whoever draws it, the processor (`surfaces::attach`) or the card
+  (`surfaces::of_card`, `CardFaces`), leaves with it the patterned faces it shows (`view3d::Surfaces`), and `surfaces::draw`
+  puts their lines under the drawing's cut, thin, in the material's surface colour, owned by their element (`Part::Pattern`). So they
+  stay sharp on a sheet, take the element's halftone, and pick as it. `SectionOverlay` keeps them (`surfaces::Kept`) while the
+  picture's faces are the same, so a selection doesn't find them again.
+- **In the face's plane.** `Frame::of` says where a pattern starts, and nothing else does. Across is level, from the project's
+  zero; up is up the face, from the project's zero for a wall, so courses are level round corners, and from the face's eave for a
+  roof. It is then projected, so an angled wall's or a roof's is foreshortened.
+- **A roof's slopes** (`fills/slope.rs`): `slope::slopes` says of each face of a roof the plane of its top, its axes, and where its pattern
+  starts and how far it is turned, for the elevations and the plans both, so the two show one set of courses, foreshortened in a plan as
+  the slope is. A plan draws them wherever it draws the roof's own lines, cut by its openings, shafts, voids and the roofs joined to it
+  (`render::roof_patterns`), and by any other roof the plan shows where that one's top is the higher (`render::roof_tops_seen`), so a porch
+  roof's courses end at the eave over it. `Roof::surface_patterns` holds what a slope says
+  itself, by the footprint's edge it rises from: its start across from that edge's start and up from its eave, and its angle. Align, Rotate and
+  Move lay one slope, by `edge` or by the slope `line` lies on; courses moved up one slope no longer meet the next ones' at the hip, which the
+  reply says (`faces`). There is no lock: the pattern goes with its slope. Edges are numbered again when the footprint changes,
+  by a command or by following the walls it was picked on (`slope::keep`, `pick_walls::edges_now`), and what lay on a slope that is gone is said (`patterns_dropped`). `modify` merges the slopes given over the others (`slope::given`).
+  A slope never told counts its joints from the project's zero, so they stay there when the roof moves, as an untold wall's do. Align
+  takes an edge of a slope, its ridge above all, as a reference too (`slope::edge_at`), one no lock holds to. A view's override of a roof's pattern still lies
+  flat in a plan.
+- **A wall's side may say it itself** (`fills/side.rs`): `Wall::surface_patterns` holds for the exterior and the interior where the
+  pattern starts, along the wall from its start end and up from its base (either may be left to the project's zero, so a course
+  lined up says nothing of the joints), how far it is turned, and its lock. It goes with the wall when that is moved, mirrored or
+  scaled, and stays where it was on the building when the wall is stretched, flipped or split. A side never told counts from the
+  project's zero, so untouched walls line up with each other wherever they stand. A slanted
+  wall's courses are laid up its side, as they are built.
+- **Round a curved wall** (`fills/round.rs`) each side is rolled out by its own radius, its pattern laid on that and bent back (`Round`,
+  the one place that says so): courses are level with the walls beside it, and joints crowd as it turns away until they would be under a
+  pixel and a half apart, where they end. Never told, a joint stands at the wall's middle, so a bay is the same to either side. A view shows
+  the side that faces it the squarest. Align takes a level or an upright line there, an upright one as far round the wall as it stands;
+  the padlock takes a level one. A pattern turned climbs round the wall in chords within a quarter pixel of the curve. A wall both curved
+  and slanted shows none. A drum's flanks are picked in the elevation beside. Its start end moved, the joints go round with it.
+- **Align, Rotate and the padlock** work there as in a plan, on the side the view sees, `align_pattern`, `rotate_pattern` and `move_pattern` taking the
+  `view` and points in its terms. Align's reference (`side::reference_at`) is what a dimension measures to there, another pattern's
+  line, or a roof's slope seen edge on, its top or its underside (`side::slopes`). So the siding on a dormer's side wall is laid along
+  the main roof's slope.
+- **Locked** (`fills/lock.rs`), the line is where the reference's plane meets the wall's side (`on_side`): a roof's slope is named by its
+  footprint's edge, `{id, face: {edge}}`, and is followed when the pitch, the height or the footprint changes. A slope that becomes a
+  gable, or a roof deleted, ends the lock and the pattern stays as it lies.
+- **What hides it.** A line is cut to its face's outline exactly, then kept where the picture's pixels show that face, so an end
+  behind something nearer is right to a pixel, and a post a pixel wide cuts it.
+- **When it is too fine.** Lines under a pixel apart at the view's scale, foreshortened, are left out, as in plans, and a face
+  within about 10° of edge on (`FACING`) shows none. A view's faces share 50,000 lines:
+  each pattern's lines are counted over all its faces, and patterns are let in from the fewest lines up. One with no room left is
+  on none of its faces, and one note names it and says how many elements it is left out of. A drafting pattern's spacing is foreshortened like a model one's.
+- **In a PNG** a level or upright line lies on whole pixels and ends square (`surfaces::on_pixels`), as the picture under it.
+- **Overrides.** An element's or a category's projection patterns (`Style::foreground`, `background`) replace the material's; one
+  with no pattern hides it. They reach the same faces whose material has no pattern, or that have no material.
+- **The card** draws a patterned view too, but for one where a plane of an element shows two materials, which its picture can't
+  tell apart: the processor draws that.
+
+Tests: `surface_pattern_tests.rs`, `component_paint_plan_tests.rs`.
+
+## The 3D scene's modules
+
+`view3d.rs` is the 3D scene, its software rasterizer and picking; `view3d/background.rs` its background; `view3d/light.rs` its light
+and `view3d/shadow.rs` its shadows; `view3d/gpu.rs` its graphics card mesh and picking; `view3d/caps.rs` what a section box cuts, filled; `view3d/tris.rs` its triangles, each shape held once.
 
 ## A 3D view's background
 
@@ -973,8 +1171,9 @@ goes from the plan's own level at the height it was (`view_range::rebased`). A t
 (`view_range::relative`).
 
 What a plan draws of an element follows where its heights stand in the range (`PlanRange::zone`, `Zone`): over the cut plane and
-under the top, only doors, windows, casework and generic models (`shown_over_cut`), and the dashed overhead lines of roofs, runs and
-bars; a door or a window all over the cut in a wall the plane cuts is drawn by its jambs and a line between them, the wall not opened
+under the top, only doors, windows, casework and generic models (`shown_over_cut`; one that starts on the top itself stands on the
+level above and is left out), and the dashed overhead lines of roofs, runs and bars; a door or a window all over the cut in a wall
+the plane cuts is drawn by its jambs and a line between them, the wall not opened
 (`render::opening_over`). What the plane passes through is cut. What lies under it with its top at or over the bottom is seen in
 projection (a floor whose top touches the bottom too). What lies under the bottom with its top over the view depth is the underlay:
 drawn as it would be, then every line and fill of it lightened (`Drawing::fade_owned`, after `Look::dress`). Walls, columns, runs,
@@ -991,6 +1190,14 @@ below by name); plans picked together and a template's are Associated Level, Lev
 each plan measuring from its own level. A plan following a template that controls its range shows it greyed, the template named.
 An order the core refuses names the plane out of place and the one it crosses, each where it is (`view_range::clash`): "the bottom
 (+2000 over the plan's level) is above its cut plane (+1200 over the plan's level): the bottom can't be higher than the cut plane".
+
+A floor plan that looks down on a roof hides what stands under it (`render/under_roofs.rs`): the lines of walls, columns, runs,
+stairs, ramps, railings, floors, components and lower roofs are left out where a roof the view shows is over them, and stay where they rise through it, as a
+chimney does, stand clear of its eaves or are under one of its openings. Heights are compared along each line, so a roof plan needs no
+view range set to the storey under its roof. A roof joined into another (`Roof::join`) hides the other's eave, which goes on under
+it, and isn't hidden by it. A roof the view hides hides nothing, nor does one the cut plane passes through; the ground
+is drawn whole. `Roofs::hide` runs once the model's passes are drawn, before regions and annotation, on every roof the plan looks at, so
+a plan drawn again after an edit hides the same.
 
 ## Selecting overlapping project elements
 
@@ -1225,6 +1432,25 @@ hold the view GUID. Format 21 protects that interpretation; format 20 needs no d
 measure only: locks, equality and driving values are refused. The plan reference/constraint behavior below remains
 unchanged. See [vertical drawing tools](desktop.md#drawing-tools-in-sections-and-elevations) for the supported input.
 
+A wall is measured across its thickness as Revit measures a compound wall (issues 579 and 680; file format 22): beyond its
+centre line and finish faces (`left`, `right`), its core's faces (`core-left`, `core-right`: Revit's Faces of core) and centre line
+(`core-centre`: Center of core), and its layers' boundaries, each named by the layer's GUID in the wall's type
+(`{"layer": GUID}`, the boundary on the exterior side of that layer: the exterior face of the studs, say; `{"layer-inside":
+GUID}`, its interior side, which is what a flipped wall's `layer` becomes, as `left` becomes `right`). The core is the span of the
+type's structure layers (`walls::core_faces`); a wall with none falls back to its finish faces and centre line, as Pick Walls'
+core does. `walls::reference_offset` places each line; `walls::layer_references` lists those that lie apart from the centre line
+and finish faces, once each, the core's before the layers' (so a point on the studs' face finds the core's face), and
+`Model::reference_lines` and a section's `drawing_plane::references` offer them after the wall's own, which is what Tab steps
+through. A type change that takes away a layer a dimension measures to goes through, as Revit's does: the dimension loses that
+reference, or is deleted left with fewer than two, and the reply's `warning` says so (`dims::drop_lost_layers`, in the
+command's step); a type's layers given again keep their GUIDs (`commands::keep_layers`): by the GUIDs given, as Type Properties sends
+them, so a moved layer takes its dimensions with it; without, by place when as many are given, else alike layers from
+each end, so one inserted or taken out moves no dimension onto another layer. The Dimension tool's Options Bar has Revit's **Prefer** (`dims::Prefer`: Wall
+centerlines, the default, Wall faces, Center of core, Faces of core): a click anywhere over a wall takes the line it names nearest
+the pointer (`dims::preferred`), unless a line lies right under the pointer (within a pixel and a half), and lights it (`pal().hover`, the element itself left untinted), and Tab starts from that
+line and reaches every line across the wall. Floors already follow a wall's core: Pick Walls' **Extend into wall (to core)**,
+on for a floor, as Revit's.
+
 A dimension (`Dimension`, the `dimension` command) measures the model as it is, so it follows what it measures. Its `refs` are lines
 (`Reference {id, face}`: a wall's centre line, faces and ends, a door's or window's centre and jambs, a column's or structural column's two
 centre lines, along its angle and across it (`Face::Across`, file format 18), its left and right faces and its start and end caps (`Model::column_reference_line`;
@@ -1314,51 +1540,134 @@ the picture shows under them (`dims3d::pick`).
 
 A sheet's title block is a family of the Title Blocks category ([annotation families](annotation-families.md#title-blocks)),
 placed on the sheet as Revit's: an `Element::Annotation` of that family, at the paper's origin, unturned, one to a sheet
-(`Model::title_block_on`; `Model::check` refuses it moved, turned or doubled). The sheet's paper is its type's Sheet Width by
-Sheet Height (`Model::sheet_paper`); a sheet with none keeps its own `size` and `orientation` (`Sheet::paper`), which Properties
-shows only then. Everything the old fixed title box drew (border, lines, fills, lettering) is the family's symbols now, drawn by
-`sheet::draw` as any annotation is, and exported on the `titleblock` layer (`Model::parameter_category`).
+(`Model::title_block_on`; `Model::check` refuses it moved, turned or doubled). There is no built-in title block: a project
+draws only the title block families it has loaded or made. The sheet's paper is the title block type's Sheet Width by Sheet
+Height (`Model::sheet_paper`); a sheet with none is on the standard's default paper. A title block's border, lines, fills and
+lettering are the family's symbols, drawn by `sheet::draw` as any annotation is, and exported on the `titleblock` layer
+(`Model::parameter_category`).
 
-- **A new sheet** takes a title block: `sheet {title_block}` names the type (`"Family: Type"`, or a family for its type of the
-  sheet's paper), `"none"` (or `false`) gives it none, and without it the sheet takes the project's first title block family,
-  in a type of its `size` and `orientation` made when the family has none (`title_block::add_paper_type`). A project with no
-  title block family gets the **Default Title Block** (`title_block::default_family`), the standard's border and title box
-  drawn as symbols and labels. The reply's `title_block` says which.
-- **`title_block {sheet, type}`** puts one on a sheet, changes the type of the one it has, or with `type: "none"` takes it off;
-  the paper follows. `annotation` refuses a title block family, and `rotate_project_north` passes title blocks by.
-- **Labels** read what the sheet and the project say: the built-in parameters every title block reads without holding them
-  (`title_block::BUILT_IN`: Sheet Number, Sheet Name, Scale, Sheet Issue Date, Paper Size, Sheet Index, Sheet Count, Current
-  Revision, and the project's information: Project Name, Project Number, Client Name, Project Address, Project Status, Project
-  Issue Date, Author, Organization Name and Description, Building Name), and each project parameter the family holds too:
-  one for Sheets is the sheet's value (`modify {ids: [sheet], params}`), one for Title Blocks the placed title block's, one of
-  the project's information its value there (`title_block::values_on`). A placed title block's value of a parameter for sheets
-  or the project is refused (`title_block::read_from`), and its Properties leave those out. `title_block::lettered` says what a
-  sheet's title block letters.
-- **Making one:** `family {category: "title_block"}` in full, New Family > Title Blocks in the desktop, or `title_block {name}`
-  from a `starter` (`title_starters.rs`: ISO 7200, ASME Y14.1 and NBR 16752, small papers and large, original layouts, their
-  labels in the project's language; the Ukrainian standard's ДСТУ form 3) or a DXF `path` (or a DWG through the session's
-  reader) drawn at full size on paper, its `{KEY}`s become labels of parameters of those names or the built-in ones they are.
+- **Sheet types** (`Types::sheet`, `model::SheetType`, Revit's sheet's family types): a sheet is of one (`Sheet.type`), and
+  the type names its title block (`title_block`, `Family: Type`, or none), so its paper. Every project has `No Title Block`
+  (`model::SHEET_TYPE`). The empty project `new` makes (New Project > Empty Project, and an agent's `new`) also has the
+  BIMCraft Title Block (`commands::STARTER_TITLE_BLOCK`, `crates/core/data/families/BIMCraft Title Block.bimf`, loaded as
+  Load Family loads a `.bimf`) and its sheet type `A3`, which a new sheet takes: a logo, the project's information (Client
+  Name, Project Name, Project Address, Building Name), Sheet Name, Project Number-Sheet Number, Scale, Created By and
+  Revision, its drawing area left of the title strip. A bare `Model::new` (the tests') has none. `type {category: sheet, name, title_block}` makes or changes one; changing its title block swaps
+  it on every sheet of it. After each command the engine keeps each changed sheet's title block its type's
+  (`sheet::title_blocks_unkept`, `keep_title_blocks`): placed, swapped (keeping the values the new family has parameters
+  for) or taken off. A title block a sheet's type doesn't name is refused by `Model::check`, as is a sheet whose type wants a
+  title block it hasn't got. Project parameters for Sheets may be type parameters, their values the sheet type's
+  (`type_parameter {category: sheet}`), as instance ones are the sheet's.
+- **A new sheet** is of `sheet {type}`, or `sheet {title_block}` names the title block (`"Family: Type"`, or a family for its
+  type of the standard's paper) and the sheet takes the sheet type with it, made when there is none, named after the title
+  block's type (`commands::sheet_type_with`); `"none"` (or `false`) is No Title Block. Without either it takes the first
+  sheet type with a title block, else No Title Block. The reply says its `type` and `title_block`.
+- **`title_block {sheet, type}`** gives a sheet the sheet type of that title block, the same way; `modify {type}` gives it
+  another sheet type. Without a sheet it lists the title block families, the sheet types and the parameters a label may read.
+  `annotation` refuses a title block family, and `rotate_project_north` passes title blocks by.
+- **A sheet's built-in parameters** (`model::SHEET_FIELDS`), which every sheet has, `modify` changes, schedules list and
+  title block labels letter by name: Sheet Number (`number`), Sheet Name (`name`), Created By, Approved By, Revision, Date,
+  Scale Override (instance values, text), and Scale, read only (`sheet::scale_text`): its viewports' scale, one scale or
+  "As indicated" for several, schedules and panel schedules left out; Scale Override's text when that is given.
+- **Labels** read what the sheet and the project say (`title_block::values_on`): the sheet's built-in parameters and Sheet
+  Index and Sheet Count (`title_block::SHEET`), the project's information (`title_block::project`: Project Name and
+  `project_info::FIELDS`), and each project parameter the family holds too: one for Sheets is the sheet's value (or its sheet
+  type's, for a type parameter), one for Title Blocks the placed title block's, one for the project its value there. A placed
+  title block's value of a parameter for sheets or the project is refused (`title_block::read_from`).
+  `title_block::lettered` says what a sheet's title block letters.
+- **Making one:** `family {category: "title_block"}` in full, or New Family > Title Blocks in the desktop, which starts from
+  `title_block::starter`: one type of the standard's paper, its edges reference planes held to Sheet Width and Sheet Height,
+  no lines, and a drawing area 10 mm in from each edge. The Family Editor's Edit Label lists, under Project Parameters, the
+  sheet's or the project information's (two radio buttons): the built-in ones and the project's parameters for that category.
 
 A definition's `drawing_area` (a type's, [annotation families](annotation-families.md#title-blocks)) is where views go: `place`
 without `at` (`sheet::spot`) keeps the complete view and its title, rule and scale (`footprint`) clear of other viewports and
 inside the sheet's room (`Room`): the title block's drawing area when it gives one, else the border 5 mm in, of the active
 technical standard's margins. It keeps the room's middle for the first view when it fits, then tries beside or below existing
 views and the room's corners. Long titles reserve their actual lettering width; schedules keep their title inside their table.
+A viewport's title settings belong to its viewport type (`viewport_types`, a library entry `Kind::ViewportType`, listed and
+edited by `viewport_type`; a project starts with `Title and Scale`, and a type can't be deleted while a viewport is of it or
+while it is the last). A viewport names its type by `type` (`Viewport.type_name` in JSON): `place` takes `type` and `modify`
+changes it, so every viewport of a type shares its title, rule, automatic scale line, alignment, margin, text type and
+template. The type's fields are `title_visible`, `title_scale_visible`, `title_rule_visible`, `title_rule_extra` (mm, 10 by
+default, 0 or more), `title_alignment` (`left`, `center` or `right`, left by default), `title_margin` (mm, 12 by default, 0
+or more), `title_format` (the type's own
+lettering: font, size, bold, italic, underline, width factor, letter spacing, colour, border, border offset, border pen;
+none, the built-in lettering; a legacy `title_type` project text type is only an old file's/command's input, copied into
+`title_format` and never stored on the type), `title_text`, `title_rule_visible`, `title_rule_extra` (mm, 10 by default, 0
+or more), `title_alignment` (`left`, `center` or `right`, left by default), `title_margin` (mm, 12 by default, 0 or more),
+`title_visible`, `title_scale_visible`; or,
+with `title_source` = `family`, the annotation family `title_family` (its `family`, optional `type`, paper `offset`, constant
+instance `params` and `bindings` of its instance text parameters to templates such as `{View Name}`, `{View Scale}`,
+`{Detail Level}`, `{Detail Number}`, `{Number}`, `{Type}`, `{Parent View}`, the view's parameters and the project's
+parameters for its category) whose symbols draw the title at the title's base place plus the viewport's `title_offset` and the family's offset, its bounds from its
+marks; the standard title fields are then unused but kept for switching back. The
+automatic scale line under the rule can be hidden (`title_scale_visible`, Show
+Scale in Viewport Type Properties): the name and rule stay, and a hidden scale line takes no room in `footprint` or
+`title_bounds`. The rule itself can be hidden (`title_rule_visible`, Show Rule), made wider than the name by
+`title_rule_extra` mm, and the name and its automatic scale each sit at its left end, centre or right end
+(`title_alignment`); hidden rule, scale and extra width all stay out of `title_bounds`. `title_offset` (Title Offset X/Y in the viewport's Properties, paper mm from the title's base place, `[0, 0]` by default)
+is the viewport instance's own: typing it there or dragging a title changes only that viewport's title, one Undo, leaving
+its type and the other viewports of it alone. The viewport instance's Properties has no other title parameter (they are
+reached by Edit Type, Viewport Type Properties); the viewport keeps its sheet, view, place, scale, angle, follow-scale
+flag, `title_offset` and detail number. `place` and `modify` still accept the old flat `title_*` fields: a change picks the
+type with those settings or makes one from the viewport's, so an old script keeps its per-viewport effect without changing
+another viewport's type, while `title_offset` changes only the selected viewports' own title positions. A file from before
+viewport types (no `viewport_types`, or a viewport without `type`) gets each viewport a type made from the old styling
+fields it held, sharing one where they are equal (`Viewport Title`, numbered; the defaults use `Title and Scale`), and keeps
+each viewport's `title_offset` on the viewport; a `title_offset` an earlier build wrote inside a viewport type becomes each
+of its viewports' own on read. That conversion happens on the file's JSON as it is read, so a `Viewport` holds no styling
+title fields (only its `title_offset`) and `ViewportType` holds its formatting once (no `title_type` reference).
 When no candidate fits, placement continues right of the other views, off the paper without stacking them. Give `at` to choose
 a position yourself; existing viewports are not rearranged. Whenever a view or its title reaches past the paper, `place` still
 places it and says so in its reply's `warning` (`sheet::off_paper`). A schedule dragged on a sheet snaps to the corners of the
 title block's lines (`sheet::title_corners`).
 
-**Older projects** (FORMAT 21 and before, `title_block::migrate`, FORMAT 22): each title block of the project's own, and its
-standard's, becomes a family of that name (`title_block::from_old`) with a type for each paper of the sheets drawn with it; the
-built-in box becomes the Default Title Block; each sheet gets its title block placed on it, its values of the old sheet fields
-the placed one's, the project's (`title_values`) the project's information or the family's. A field's label becomes a
-parameter's name. A favorite title block becomes a family when loaded (`favorite {kind: "family"}`). Logos aren't carried yet:
-pictures in families are stage 4 of the [plan](../titleblock-families-plan.md).
+**Older projects.** A file of FORMAT 22 (title block families placed on sheets) opens with a sheet type for each title block
+its sheets have (`sheet::types_of_22`), named after the title block's type (`Family: Type` when that name is taken), and
+`No Title Block` for the sheets with none; its sheets' sizes and orientations are left out. A file of FORMAT 21 and before
+loses its title blocks: the old built-in box and a project's own title blocks of lines and fields are left out, and its
+sheets are on the standard's paper with none until a title block family is loaded (a breaking change: title blocks are
+families only). Old favorites' title blocks are left out too.
 
-**In the desktop**, New Sheet asks which title block (Select Title Block, `select_title_block.rs`: each title block family's
-types and None, and Load… for a family file), as Revit's does; the Title Block tool (TB) asks again for the open sheet; a
-sheet's Properties pick it (Title Block), and a selected title block's Type Selector swaps its type.
+**In the desktop**, New Sheet asks which sheet type (Select Title Block, `select_title_block.rs`: each sheet type with its
+title block, then the title block types no sheet type names yet, which make one, and Load… for a family file), as Revit's
+asks which title block; the Title Block tool (TB) asks again for the open sheet. A sheet's Type Selector picks its sheet
+type, and Edit Type changes the type's Title Block for all its sheets; Properties shows its built-in parameters, Scale and
+Title Block read only (`Family: Type`, the sheet type's, which `modify` refuses on a sheet and schedules list). A selected
+title block's Type Selector gives its sheet the sheet type of the one picked. The Project Browser's Families list title block
+families under Title Blocks, each with its types.
+
+## Annotation crop
+
+A view's crop region cuts its model. What of its annotation shows is its annotation crop's to say (`annotation_crop.rs`,
+`AnnotationCrop {on, left, bottom, right, top}` on a level's own plan, a plan view, a section, an elevation and a callout;
+`annotation_crop {view, on?, margin?, left?, …}`, `modify {annotation_crop: {…}}`, View > Annotation Crop, Properties >
+Extents, and a handle on each side of its dashed outline in the view). On, what is placed in the crop region or the margins
+round it shows; off, the crop region leaves annotation alone. The margins are mm on paper, 0 to 300, past the crop region's
+sides, so they hold when the scale changes and go with the crop region when it moves, and none reaches inside it.
+
+A piece shows whole or not at all (`Shown`), by one point: a note, a symbol, a table and a spot elevation by where it was
+placed (a leader's end doesn't count), a tag by its head, a dimension by the point its line was placed through. In a plan's
+margins a tag also needs what it names to reach into the crop region, and a dimension one thing it measures to, so nothing
+labels what isn't drawn. Datums, section and elevation marks, rooms' names, detail lines and filled regions are cropped as
+the model is.
+
+`annotation_crop` is None until it is set, and then a view draws as it did before there was one (`of`): a plan as on with no
+margins, a section or an elevation as off. A plan cropped for the first time, by `crop` or by a scope box, starts on with 25 mm
+(1" in feet and inches), as does a new callout of a plan; `crop {annotation: false | margin}` starts it otherwise. Sections
+and elevations stay off until they are turned on, since the datums that fill their edges stay with the crop region anyway.
+
+On a sheet there are two boxes. The viewport's frame is the crop region's alone, and its middle is the viewport's place, so
+turning the annotation crop on or dragging it never moves the building on paper; annotation is drawn past the frame. What the
+view takes of the paper is the frame and the margins that something stands in (`sheet::past_used`, `annotation_crop::reach`),
+so an empty margin neither keeps a view off a sheet it fits nor moves its title: automatic placement, the check that it fits, the
+title's place under it and the outline of a dragged viewport (`corners`) go by that. So a title drops by the whole bottom
+margin when the first thing is placed in it, and comes back when the last one goes. Turned off, the view takes the paper as far
+as its annotation reaches and 10 mm, leaving out what would take more than 100 mm of a side, so its title and an exported picture clear it; a section never set takes none, as before. A view drawn on paper of its own (an
+exported PNG, PDF or DXF) grows by the margins (`framing_alone`), as does Zoom to Fit. The outline and its handles belong to the
+window and never print. A handle dragged shows its margin on paper, to half a millimetre or a sixteenth of an inch, and
+annotation placed or moved where the view hides it is said in the status line (`annotation_crop::hides`).
 
 ## Callout: detail views and callouts
 
@@ -1533,6 +1842,33 @@ The type also draws the marker: a spot elevation's filled triangle, none, a rect
 and its height below. With `annotation_family`, the type's `heading.family` draws the symbol; the built-in mark is not drawn. A rectangle
 symbol puts the text itself in a rectangular frame on the shelf, as Ukrainian drawings mark a level. Edits of both are in Type
 Properties (`leveltypes.rs`), opened by Edit Type in Properties or the Project Browser.
+
+### Level heads: ends, and jogs
+
+`level_heads.rs` owns what stands at the ends of a level's line in a section, an elevation or a callout of one. A level type's
+`heads` (`left`, `right`, the default, or `both`) says which ends have a head. A view may turn either end's on or off for one
+level, and give it a jog; both are kept in the view (`Section::level_heads`, `DetailView::level_heads`, by the level's GUID) and
+changed by the `level_head` command, for one level, several or `all`. An end set as the type has it stores nothing, so it follows
+the type again. Left and right are as the view is seen, and a head at the left is the right one's mirror image with its lettering
+still reading left to right (`PaperMark::flipped` for an annotation family).
+
+A jog is a step in the line, in millimetres on paper so it holds at any scale: the line leaves its height `bend` in from its end,
+reaches the head's `knee` in, `up` higher or lower, and runs level to the head. **Only the head moves: the level stays where it is
+and a jogged head still reads its true height.** `start_jog` picks the least that clears the other heads at that end, in the
+levels' order where it can. Several levels asked at once are placed together (`spread`): the heads that overlap spread evenly
+about their middle, always in their levels' order, whatever order they were named in; a head jogged already or of a level not
+named stays, and the rest fit round it. Nothing jogs by itself. The view's framing makes room for the heads it shows
+(`HeadRoom`), and where that changes the box of a view on a sheet, whatever changed it (a head, a type, a rename, a level
+deleted), the engine moves its viewport after the command (`sheet::keep_still`) so the drawing and its title stay put on paper.
+The title staying where it is, a head jogged down at the left can land on it: drag either one clear.
+The 3D view's level heads are not reached: they stay at the far edges' right end, with no jogs.
+
+In the desktop (`levelheads.rs`) a level selected with Modify has, at each end, a tick box past its head for this view only, a
+button on the line that jogs it, and once jogged two round points in the button's place: one slides where the jog leaves the line,
+the other moves the head up, down and along; dragged back level with the line, the jog is taken away. Where several close levels
+are selected, their controls step along their own lines clear of each other, and the one under the pointer lights its line. The right-click menu has
+Show Level Head (Left, Right, Both, As Type), Add Jog and Remove Jog for every level selected, and Properties a tick box for each
+end. The type's pick is Heads, in Level Type Properties and the technical standards' editor.
 
 ## Section and elevation types
 
