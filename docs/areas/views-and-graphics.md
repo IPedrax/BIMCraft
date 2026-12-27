@@ -397,6 +397,15 @@ goes up a level or ends the list; Tab and Shift+Tab change the level; Backspace 
 and leaves its text where it is. The frame of a note written or selected has a grip on its right side, its columns' width, and in
 columns one at the foot of the first, their height (`Grip`); its layout is kept from frame to frame (`note_laid`). Properties has the rest.
 
+**What is pasted into a note being written keeps its lists** (`text/paste.rs`). The clipboard's HTML, as Word, Google Docs, LibreOffice and
+browsers write it, is read for its lists and levels, its indents and hanging indents, bold, italic, underline and all-capitals
+styles (`from_html`; `text {html}` takes the same); a list keeps the numbers it had (`paragraphs::number_as`), 4) and (4) come in as 4., and a
+number a note can't write (1.2) stays as text. A table's cells come in a tab apart. Without HTML the numbers typed in the plain
+text are read (`from_text`): those a tab follows, and those a space follows where the lines count on, so a line that begins with an
+initial or a year stays as it is. Bold turns the note's Override Formatting on. Ctrl+Shift+V pastes the text alone. The desktop reads the HTML
+through `arboard` (`notes::system_clipboard`), as egui hands over plain text only; on Wayland, where that finds none, the plain text's numbers do.
+What comes in is hostile: its size, elements, rules and tags are capped, and any text at all gives a note's text or none.
+
 **A note carries on in others** (`text/flow.rs`): the first of a run holds the text and lists the rest (`Note::then`); each of
 those has no text of its own, points back at the first (`continues`) and knows which it is (`part`), so a note is laid out from
 itself alone (`flow::layout`), in any view or on any sheet, with what those before it have no room for in their

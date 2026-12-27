@@ -454,6 +454,47 @@ fn note_list_shots() {
     }
 }
 
+/// A paste into a note being written: what the clipboard's HTML says of lists and bold, its text's own numbers without one, and
+/// the text alone with Shift.
+#[test]
+fn a_paste_brings_its_lists_and_bold_and_ctrl_shift_v_the_text_alone() {
+    let mut h = app_at(BOX, 0.05);
+    let open = |h: &mut Harness<'_, BimApp>| {
+        h.state_mut().run("text", json!({"text": "NOTES", "at": [1000, 5000]}));
+        let id = *ids(h, "text").last().unwrap();
+        h.state_mut().edit_note(id);
+        h.state_mut().note_edit.as_mut().unwrap().put(5, false);
+        key(h, Key::Enter);
+        id
+    };
+    let first = open(&mut h);
+    // Enter finished it: text typed is one line; Shift+Enter breaks it.
+    assert!(h.state().note_edit.is_none());
+    h.state_mut().edit_note(first);
+    h.state_mut().note_edit.as_mut().unwrap().put(5, false);
+    h.state_mut().note_edit.as_mut().unwrap().insert("\n");
+    h.state_mut().note_clipboard =
+        |html| Some(if html { "<ol start=2><li>Verify <b>all</b></li><li>Paint</li></ol>" } else { "2. Verify all\n3. Paint" }.into());
+    h.event(Event::Paste("2.\tVerify all\r\n3.\tPaint\r\n".into()));
+    h.run();
+    let d = h.state().note_edit.as_ref().unwrap().draft();
+    assert_eq!((d.text.as_str(), d.override_format, d.runs.len()), ("NOTES\nVerify all\nPaint", true, 1));
+    assert_eq!((d.paragraphs[0].from, d.paragraphs[0].start), (1, Some(2)));
+    h.state_mut().note_edit.as_mut().unwrap().insert("\n");
+    h.state_mut().note_edit.as_mut().unwrap().set_list(None);
+    h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::V);
+    h.run();
+    assert!(h.state().note_edit.as_ref().unwrap().text().ends_with("Paint\n2. Verify all\n3. Paint"));
+    h.state_mut().finish_note();
+    // HTML that isn't of what is pasted is left alone; the text's own numbers are read.
+    h.state_mut().note_clipboard = |_| Some("<ul><li>Another thing</li></ul>".into());
+    h.state_mut().edit_note(first);
+    h.event(Event::Paste("1.\tOne\n2.\tTwo".into()));
+    h.run();
+    let d = h.state().note_edit.as_ref().unwrap().draft();
+    assert_eq!((d.text.as_str(), d.paragraphs.len()), ("One\nTwo", 1), "{:?}", d.paragraphs);
+}
+
 /// A run of notes in the two layouts, light and dark, for looking at.
 #[test]
 #[ignore = "writes pictures to BIMCRAFT_SHOTS"]

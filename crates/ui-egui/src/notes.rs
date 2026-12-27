@@ -15,6 +15,7 @@ use bimcraft_core::model::{Element, Id, LeaderKind, Model, Note};
 use bimcraft_core::render::{self, Drawing};
 use bimcraft_core::text::flow;
 use bimcraft_core::text::paragraphs::{self, List, MAX_LEVEL, ParagraphFormat};
+use bimcraft_core::text::paste::{self, Pasted};
 use bimcraft_core::text::{self, Format, Layout, Style, TextType};
 use bimcraft_i18n::msg;
 use egui::{Button, ComboBox, Context, Event, Id as UiId, Key, PointerButton, Pos2, Response, RichText, Shape, Stroke, Ui, vec2};
@@ -152,6 +153,32 @@ impl NoteEdit {
         self.formats.splice(a..b, std::iter::repeat_n(format, typed.len()));
         self.caret = a + typed.len();
         self.anchor = self.caret;
+    }
+
+    /// What was pasted put in place of the selection, its lists, indents and lettering its own: the paragraph it is put in keeps
+    /// its own but where it is empty before it. Whether all of it had room.
+    pub(crate) fn insert_pasted(&mut self, p: &Pasted) -> bool {
+        let start = self.range().0;
+        let first = self.paragraph_at(start);
+        let fresh = start == 0 || self.chars.get(start - 1) == Some(&'\n');
+        let was = self.chars.len() - (self.range().1 - start);
+        if p.is_plain() {
+            self.insert(&p.text);
+        } else {
+            self.insert(&p.text);
+            for (at, f) in self.formats.iter_mut().skip(start).take(self.caret - start).zip(&p.formats) {
+                *at = *f;
+            }
+            let last = self.paragraph_at(self.caret);
+            let skip = usize::from(!fresh);
+            if let Some(of) = self.paras.get_mut(first..=last) {
+                for (at, f) in of.iter_mut().zip(&p.paragraphs).skip(skip) {
+                    *at = *f;
+                }
+            }
+            self.note.override_format |= p.lettered();
+        }
+        !p.cut && self.chars.len() == was + p.text.chars().count()
     }
 
     /// Backspace (`forward` false) or Delete: the selection, else the character before or after the caret.
@@ -581,11 +608,23 @@ impl BimApp {
         }
         let typed = !events.is_empty();
         let mut finish = false;
-        let mut hint = None;
+        let (mut hint, mut came) = (None, None);
         for ev in events {
             match ev {
                 Event::Text(s) => e.insert(&s),
-                Event::Paste(s) => e.insert(&s),
+                Event::Paste(s) => {
+                    let p = pasted(&s, (self.note_clipboard)(true));
+                    let lettered = p.lettered() && !e.note.override_format;
+                    if !e.insert_pasted(&p) {
+                        hint = Some(t("The note is full: the end of what was pasted was left out."));
+                    } else if lettered {
+                        came = Some(t(
+                            "Pasted with its bold, italic and underline: Override Formatting is on. Ctrl+Shift+V pastes the text alone.",
+                        ));
+                    } else if !p.is_plain() {
+                        came = Some(t("Pasted with its lists and indents. Ctrl+Shift+V pastes the text alone."));
+                    }
+                }
                 Event::Copy => ctx.copy_text(e.selected()),
                 Event::Cut => {
                     ctx.copy_text(e.selected());
@@ -608,6 +647,12 @@ impl BimApp {
                         Key::End => e.line_end(&layout, true, shift),
                         Key::Tab if e.tab(shift) => {}
                         Key::Tab => e.insert("\t"),
+                        // The text alone, as it is.
+                        Key::V if command && shift => {
+                            if let Some(s) = (self.note_clipboard)(false) {
+                                e.insert(&s);
+                            }
+                        }
                         Key::A if command => e.select_all(),
                         Key::B | Key::I | Key::U if command => {
                             let which = match key {
@@ -633,6 +678,8 @@ impl BimApp {
         }
         if let Some(h) = hint {
             self.status = Status { text: h.into(), error: true, folders: Vec::new() };
+        } else if let Some(h) = came {
+            self.status = Status { text: h.into(), error: false, folders: Vec::new() };
         }
         if finish {
             self.finish_note();
@@ -874,6 +921,25 @@ impl Grip {
 }
 
 /// A grip painted at `at`.
+/// The system clipboard's text, or with `html` what a word processor put there beside it, its lists and lettering.
+pub(crate) fn system_clipboard(html: bool) -> Option<String> {
+    let mut c = arboard::Clipboard::new().ok()?;
+    let read = if html { c.get().html() } else { c.get_text() };
+    read.ok().filter(|s| !s.trim().is_empty())
+}
+
+/// Text `s` pasted, as the `html` that came with it sets it where that says the same, else as its own numbers do.
+fn pasted(s: &str, html: Option<String>) -> Pasted {
+    let letters = |s: &str| s.chars().filter(|c| c.is_alphabetic()).flat_map(char::to_lowercase).take(40).collect::<String>();
+    let rich = html.and_then(|h| paste::from_html(&h)).filter(|p| !p.is_plain());
+    // The clipboard may have changed since: what is pasted is what was asked for. Its first number may be a letter.
+    let same = |p: &Pasted| {
+        let line = p.text.lines().find(|l| l.chars().any(char::is_alphabetic)).unwrap_or_default();
+        letters(s).contains(&letters(line).chars().take(20).collect::<String>())
+    };
+    rich.filter(same).unwrap_or_else(|| paste::from_text(s))
+}
+
 fn grip_square(p: &egui::Painter, pal: &Palette, at: Pos2, held: bool) {
     let r = egui::Rect::from_center_size(at, vec2(9.0, 9.0));
     p.rect_filled(r, 1.0, if held { pal.accent } else { pal.surface });

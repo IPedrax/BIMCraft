@@ -8,6 +8,7 @@ use crate::geom::P2;
 use crate::model::{Element, Id, LeaderKind, Model, Note};
 use crate::render::{self, View};
 use crate::text::flow;
+use crate::text::paragraphs::{self, ParagraphFormat};
 
 fn run(s: &mut Session, c: &str, p: Value) -> Value {
     s.execute(c, &p).unwrap_or_else(|e| panic!("{c} {p}: {e}"))
@@ -1153,4 +1154,156 @@ fn a_long_run_is_laid_out_once() {
     run(&mut s, "modify", json!({"id": a, "column_height": 24}));
     let l = flow::layout(&s.model, &note(&s, all[60]));
     assert!(l.from > first.from);
+}
+
+/// A document as Word puts one on the clipboard: a style sheet, a bold heading, a list in two levels whose numbers are text of
+/// their own, bold in an item, a tab, an empty line and an indented paragraph.
+const WORD: &str = r#"<html xmlns:o="urn:schemas-microsoft-com:office:office"><head><title>x</title><!--[if gte mso 9]><xml><w:View>Normal</w:View></xml><![endif]-->
+<style><!-- /* Style Definitions */ p.MsoNormal, li.MsoNormal {margin:0in; font-size:11.0pt;}
+h1 {mso-style-link:"Heading 1 Char"; margin-left:0in; font-weight:normal;}
+p.Head {font-weight:bold; text-transform:uppercase}
+p.MsoListParagraph {margin-left:.5in;} --></style></head><body lang=EN-US><!--StartFragment-->
+<p class=Head>General notes<o:p></o:p></p>
+<h1>Scope</h1>
+<p class=MsoListParagraph style='text-indent:-.25in;mso-list:l0 level1 lfo1'><![if !supportLists]><span
+style='mso-list:Ignore'>4.<span style='font:7.0pt "Times New Roman"'>&nbsp;&nbsp;&nbsp;&nbsp; </span></span><![endif]>Verify
+all <b>dimensions</b> &amp; conditions.<o:p></o:p></p>
+<p class=MsoListParagraph style='margin-left:1.0in;text-indent:-.25in;mso-list:l0 level2 lfo1'><!--[if !supportLists]--><span style='mso-list:Ignore'>a.<span>&nbsp; </span></span><!--[endif]-->At&nbsp;site</p>
+<p class=MsoListParagraph style='margin-left:1.0in;text-indent:-.25in;mso-list:l0 level2 lfo1'><span style='mso-list:Ignore'>b.<span>&nbsp; </span></span>In shop</p>
+<p class=MsoListParagraph style='text-indent:-.25in;mso-list:l0 level1 lfo1'><span style='mso-list:Ignore'>5.<span>&nbsp; </span></span>Paint<del>gone</del></p>
+<p class=MsoNormal><o:p>&nbsp;</o:p></p>
+<p class=MsoNormal style='margin-left:.5in;text-indent:-.5in'>AFF<span style='mso-tab-count:1'>&nbsp;&nbsp;&nbsp; </span>Above finished floor</p>
+<p class=MsoNormal style='margin-left:.5in'>In a step</p>
+<!--EndFragment--></body></html>"#;
+
+fn listed(p: &crate::text::paste::Pasted) -> Vec<String> {
+    let marks = paragraphs::marks(&p.text, &p.paragraphs);
+    let line =
+        |(l, (m, f)): (&str, (Option<String>, &ParagraphFormat))| format!("{}{}|{l}", "-".repeat(f.level.into()), m.unwrap_or_default());
+    p.text.split('\n').zip(marks.into_iter().zip(&p.paragraphs)).map(line).collect()
+}
+
+fn bold(p: &crate::text::paste::Pasted) -> String {
+    p.text.chars().zip(&p.formats).filter(|(_, f)| f.bold == Some(true)).map(|c| c.0).collect()
+}
+
+#[test]
+fn word_s_numbers_indents_and_bold_come_in_as_the_notes_own() {
+    let p = crate::text::paste::from_html(WORD).unwrap();
+    assert_eq!(
+        listed(&p),
+        [
+            "|GENERAL NOTES",
+            "|Scope",
+            "4.|Verify all dimensions & conditions.",
+            "-a.|At site",
+            "-b.|In shop",
+            "5.|Paint",
+            "|",
+            "|AFF\tAbove finished floor",
+            "-|In a step"
+        ]
+    );
+    assert_eq!(bold(&p), "GENERAL NOTESdimensions");
+    assert_eq!(p.paragraphs[7].hanging, Some(12.7));
+    // By the command, one more item renumbers the rest.
+    let (mut s, _) = with_note("x", "2.5mm", json!({}));
+    let id = run(&mut s, "text", json!({"html": WORD, "at": [0, 0], "width": 80}))["id"].as_u64().unwrap();
+    let n = note(&s, id);
+    assert_eq!((n.text.as_str(), n.override_format), (p.text.as_str(), true));
+    let mut session = Session::default();
+    for bad in [json!({"html": ""}), json!({"html": "<p></p>"}), json!({"html": 3}), json!({"html": "<p>a", "text": "b"})] {
+        let mut b = bad.clone();
+        b["at"] = json!([0, 0]);
+        assert!(session.execute("text", &b).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn lists_of_a_web_page_and_of_google_docs_come_in_with_their_kinds_and_starts() {
+    let html = "<meta charset='utf-8'><b style=\"font-weight:normal;\" id=\"docs-internal\"><ol start=3><li>three<ul><li>dot</ul><li><p>four</p><p>more of four</p>\
+        <ol type=a><li style=\"list-style-type:lower-roman\"><p><span style=\"font-weight:700\">deep</span></p></li></ol><li value=9>nine</ol></b>\
+        <div>after<br>broken</div><table><tr><td><p>A</p></td><td><b>B</b></td></tr><tr><td>C<td>D</table>";
+    let p = crate::text::paste::from_html(html).unwrap();
+    assert_eq!(
+        listed(&p),
+        ["3.|three", "-•|dot", "4.|four", "-|more of four", "-i.|deep", "9.|nine", "|after", "|broken", "|A\tB", "|C\tD"]
+    );
+    assert_eq!(bold(&p), "deepB");
+    // A number a note can't write stays as it was written.
+    let p = crate::text::paste::from_html(
+        "<p style='mso-list:l0 level2 lfo1'><span style='mso-list:Ignore'>1.2<span>&nbsp;</span></span>Doors</p>",
+    );
+    assert_eq!(listed(&p.unwrap()), ["|1.2\tDoors"]);
+}
+
+#[test]
+fn numbers_typed_or_pasted_as_text_are_read_where_they_are_a_list() {
+    let p = |s: &str| listed(&crate::text::paste::from_text(s));
+    assert_eq!(
+        p("NOTES\r\n1.\tOne\r\na.\tSub\r\nb.\tSub\r\ni.\tDeep\r\n2.\tTwo\r\n•\tDot\r\n3.\tThree\r\n"),
+        ["|NOTES", "1.|One", "-a.|Sub", "-b.|Sub", "--i.|Deep", "2.|Two", "-•|Dot", "3.|Three"]
+    );
+    assert_eq!(p("7) seven\n8) eight"), ["7.|seven", "8.|eight"]);
+    assert_eq!(p("h.\tx\ni.\ty\nj.\tz"), ["h.|x", "i.|y", "j.|z"]);
+    // No list: an initial, a year, a sum, a dash alone.
+    for s in ["A. Smith, architect", "In 1998. Then", "1. only this", "- 4 mm", "1.5 m wide\n2.5 m high", "see note\n"] {
+        assert_eq!(crate::text::paste::from_text(s).paragraphs.iter().filter(|f| f.list.is_some()).count(), 0, "{s}");
+    }
+}
+
+#[test]
+fn any_html_is_read_without_harm() {
+    use crate::text::paste::{from_html, from_text};
+    let mut seed = 7u64;
+    let mut rand = |n: usize| {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (seed >> 33) as usize % n
+    };
+    let bits = [
+        "<",
+        ">",
+        "</",
+        "<p",
+        "<li>",
+        "<ol start=",
+        "<table><tr><td>",
+        "'",
+        "\"",
+        "=",
+        "style='",
+        "mso-list:l0 level9 lfo1",
+        "mso-list:Ignore",
+        "&",
+        "&#x110000;",
+        "&#0;",
+        ";",
+        "<!--",
+        "-->",
+        "<style>",
+        "a.b{margin:1e999in}",
+        "é",
+        "字",
+        " ",
+        "<br>",
+        "4.",
+        "</p>",
+        "</li>",
+        "<span ",
+        "mso-tab-count:99",
+        "99999999999.",
+        "\n",
+    ];
+    for _ in 0..3000 {
+        let s: String = (0..rand(40)).map(|_| bits[rand(bits.len())]).collect();
+        for p in [from_html(&s), Some(from_text(&s))].into_iter().flatten() {
+            assert_eq!((p.paragraphs.len(), p.formats.len()), (paragraphs::count(&p.text), p.text.chars().count()), "{s:?}");
+            let set = paragraphs::paragraphs(&p.paragraphs);
+            paragraphs::check("t", &set, p.paragraphs.len()).unwrap_or_else(|e| panic!("{s:?}: {e}"));
+        }
+    }
+    let long = from_html(&"<p>word word</p>".repeat(20_000)).unwrap();
+    assert!(long.cut && long.text.chars().count() <= crate::text::MAX_NOTE);
+    from_html(&"<a \"".repeat(200_000));
+    from_html(&"<div>".repeat(200_000));
 }
