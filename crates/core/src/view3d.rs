@@ -10711,48 +10711,75 @@ pub fn on_floor_top(m: &Model, f: &crate::model::Floor, cam: &Camera, at: (f64, 
     best.map(|(_, q)| q)
 }
 
-/// What of floor `f`'s shape a click at plan point `q` picks in a plan, within `reach` mm, as `Floor::shape_pick` does, its
-/// folding lines among its edges (`Model::shape_folds`): the nearest point or corner; else both ends of the nearest edge.
-pub fn shape_pick_plan(m: &Model, f: &crate::model::Floor, q: P2, reach: f64) -> Vec<P2> {
-    let picked = f.shape_pick(q, reach);
-    if picked.len() == 1 {
-        return picked;
+/// An edge of a shape, by its two ends: in plan, and in the model where its top is.
+pub type ShapeEdge = ((P2, P2), [P3; 2]);
+
+/// What Modify Sub Elements can pick of a shaped top: worked out once for a state of the model and asked at every move of
+/// the cursor, so a survey of thousands of points lights what is under it at once.
+#[derive(Clone, Debug, Default)]
+pub struct ShapePicks {
+    /// Its points and the corners of its outline and openings, in plan and in the model.
+    pub handles: Vec<(P2, P3)>,
+    /// Its split lines, and the edges of its outline and openings.
+    pub edges: Vec<ShapeEdge>,
+    /// Its folding lines (`Model::shape_folds`).
+    pub folds: Vec<ShapeEdge>,
+}
+
+impl ShapePicks {
+    pub fn of(m: &Model, f: &crate::model::Floor) -> ShapePicks {
+        let (handles, edges) = shape_handles(m, f);
+        // West to east: an edge's end is among the few handles beside it.
+        let mut by_x = handles.clone();
+        by_x.sort_by(|a, b| a.0.0.total_cmp(&b.0.0));
+        let lift = |q: P2| {
+            let from = by_x.partition_point(|(p, _)| p.0 < q.0 - crate::model::TOL);
+            let beside = by_x.iter().skip(from).take_while(|(p, _)| p.0 <= q.0 + crate::model::TOL);
+            beside.into_iter().find(|(p, _)| p.dist(q) <= crate::model::TOL).map(|(_, at)| *at)
+        };
+        let edges = edges.into_iter().filter_map(|(a, b)| Some(((a, b), [lift(a)?, lift(b)?]))).collect();
+        let folds = m.shape_fold_creases(f).into_iter().map(|[a, b]| ((P2(a[0], a[1]), P2(b[0], b[1])), [a, b])).collect();
+        ShapePicks { handles, edges, folds }
     }
-    let off = |(a, b): &(P2, P2)| geom::dist_to_segment(q, *a, *b);
-    let fold = m.shape_folds(f).into_iter().filter(|e| off(e) <= reach).min_by(|x, y| off(x).total_cmp(&off(y)));
-    let edge = match *picked.as_slice() {
-        [a, b] => Some((a, b)),
-        _ => None,
-    };
-    match (edge, fold) {
-        (Some(e), Some(g)) if off(&g) < off(&e) => vec![g.0, g.1],
-        (None, Some(g)) => vec![g.0, g.1],
-        _ => picked,
+
+    /// What a click at plan point `q` picks in a plan, within `reach` mm: the nearest point or corner; else both ends of the
+    /// nearest edge, its folding lines among them; else nothing.
+    pub fn in_plan(&self, q: P2, reach: f64) -> Vec<P2> {
+        self.nearest(reach, |p, _| Some(p.dist(q)), |(a, b), _| Some(geom::dist_to_segment(q, a, b)))
+    }
+
+    /// What a click at pixel `at` picks in the 3D view through `cam`, as [`in_plan`](Self::in_plan) does in a plan, within
+    /// `reach` pixels.
+    pub fn in_3d(&self, cam: &Camera, at: (f64, f64), reach: f64) -> Vec<P2> {
+        let q = P2(at.0, at.1);
+        let shown = |p: P3| {
+            let (x, y, z) = cam.project(p);
+            (x.is_finite() && y.is_finite() && z.is_finite()).then_some(P2(x, y))
+        };
+        self.nearest(reach, |_, p| Some(shown(p)?.dist(q)), |_, [a, b]| Some(geom::dist_to_segment(q, shown(a)?, shown(b)?)))
+    }
+
+    fn nearest(&self, reach: f64, to_point: impl Fn(P2, P3) -> Option<f64>, to_edge: impl Fn((P2, P2), [P3; 2]) -> Option<f64>) -> Vec<P2> {
+        let near = self.handles.iter().filter_map(|&(q, p)| Some((q, to_point(q, p)?))).filter(|(_, d)| *d <= reach);
+        if let Some((q, _)) = near.min_by(|a, b| a.1.total_cmp(&b.1)) {
+            return vec![q];
+        }
+        let edges = self.edges.iter().chain(&self.folds);
+        let near = edges.filter_map(|&(e, at)| Some((e, to_edge(e, at)?))).filter(|(_, d)| *d <= reach);
+        near.min_by(|x, y| x.1.total_cmp(&y.1)).map_or_else(Vec::new, |((a, b), _)| vec![a, b])
     }
 }
 
-/// What of floor `f`'s shape a click at pixel `at` picks in the 3D view through `cam`, as `Floor::shape_pick` does in plan,
-/// within `reach` pixels: the nearest point or corner; else both ends of the nearest edge; else nothing.
+/// What of floor `f`'s shape a click at plan point `q` picks in a plan, within `reach` mm ([`ShapePicks::in_plan`]): for one
+/// asked alone.
+pub fn shape_pick_plan(m: &Model, f: &crate::model::Floor, q: P2, reach: f64) -> Vec<P2> {
+    ShapePicks::of(m, f).in_plan(q, reach)
+}
+
+/// What of floor `f`'s shape a click at pixel `at` picks in the 3D view through `cam`, within `reach` pixels
+/// ([`ShapePicks::in_3d`]): for one asked alone.
 pub fn shape_pick_3d(m: &Model, f: &crate::model::Floor, cam: &Camera, at: (f64, f64), reach: f64) -> Vec<P2> {
-    let (handles, mut edges) = shape_handles(m, f);
-    edges.extend(m.shape_folds(f));
-    let q = P2(at.0, at.1);
-    let shown = |p: P3| {
-        let (x, y, z) = cam.project(p);
-        (x.is_finite() && y.is_finite() && z.is_finite()).then_some(P2(x, y))
-    };
-    let near = handles.iter().filter_map(|(plan, p)| Some((*plan, shown(*p)?.dist(q)))).filter(|(_, d)| *d <= reach);
-    if let Some((plan, _)) = near.min_by(|a, b| a.1.total_cmp(&b.1)) {
-        return vec![plan];
-    }
-    let lift = |plan: P2| handles.iter().find(|(h, _)| h.dist(plan) <= crate::model::TOL).map(|(_, p)| *p);
-    let off = |(a, b): &(P2, P2)| Some(geom::dist_to_segment(q, shown(lift(*a)?)?, shown(lift(*b)?)?));
-    edges
-        .iter()
-        .filter_map(|e| Some((*e, off(e)?)))
-        .filter(|(_, d)| *d <= reach)
-        .min_by(|x, y| x.1.total_cmp(&y.1))
-        .map_or_else(Vec::new, |((a, b), _)| vec![a, b])
+    ShapePicks::of(m, f).in_3d(cam, at, reach)
 }
 
 /// A surface the line of sight through a pixel meets: the element it is of, the point it meets it at, and the surface's unit

@@ -54,7 +54,7 @@ use bimcraft_core::view3d::gpu::{CapPicker, Hit, Mesh, Patched};
 use bimcraft_core::view3d::shadow::ShadowMap;
 use bimcraft_core::view3d::{
     AZIMUTH, Camera, CapSource, Caps, ELEVATION, Image, MAX_SIDE, P3, PictureScale, PlaneMark, STEEPEST, Scene, Surface, box_grips,
-    move_box_face, on_floor_top, shape_handles, shape_pick_3d, shape_snap_3d,
+    move_box_face, on_floor_top, shape_pick_3d, shape_snap_3d,
 };
 use bimcraft_core::workplane::{CursorPlane, Frame, cursor_plane};
 use egui::{
@@ -2638,16 +2638,15 @@ impl BimApp {
             (self.tool == Tool::AddRemovePoint, model.units.parse(self.site.points_elevation.trim()).unwrap_or(0.0));
         let offset = model.units.parse(&self.shape_offset).unwrap_or(0.0);
         let typed_z = model.units.parse(&self.shape_z);
-        let handles = shaping.as_ref().map(|f| shape_handles(&model, f).0).unwrap_or_default();
         let base = self.shape_base;
         // Modify Sub Elements' selection, shown only while it's on.
         let picked = if self.tool == Tool::ModifySubElements { self.shape_picked.clone() } else { Vec::new() };
         let shaped = self.shaping();
+        // Its marks, what can be picked of it and its contours, kept while the model stays; and how high its top lies.
+        let kept = shaped.zip(shaping.as_ref()).map(|(id, f)| self.shape_cache.marks(&model, id, f));
+        let tops = shaping.as_ref().map(|f| model.shape_tops(f));
         // Where the floor's top is over plan point `q`; an edge's middle, between its ends.
-        let top_at = |q: P2| -> Option<P3> {
-            let f = shaping.as_ref()?;
-            Some([q.0, q.1, model.floor_top(f).at(q) + model.shape_height(f, q)])
-        };
+        let top_at = |q: P2| -> Option<P3> { Some([q.0, q.1, tops.as_ref()?(q)]) };
         let anchor = |ends: &[P2]| -> Option<P3> {
             let tops: Vec<P3> = ends.iter().filter_map(|q| top_at(*q)).collect();
             let n = tops.len().max(1) as f64;
@@ -3024,11 +3023,8 @@ impl BimApp {
                 near.then(|| (s.ends(), at, origin))
             });
             o.lift = arrows.or_else(|| {
-                handles
-                    .iter()
-                    .filter(|(_, p)| off(p) <= 8.0)
-                    .min_by(|a, b| off(&a.1).total_cmp(&off(&b.1)))
-                    .map(|(q, p)| (vec![*q], *p, origin))
+                let handles = kept.iter().flat_map(|k| &k.picks.handles);
+                handles.filter(|(_, p)| off(p) <= 8.0).min_by(|a, b| off(&a.1).total_cmp(&off(&b.1))).map(|(q, p)| (vec![*q], *p, origin))
             });
         }
         if !lifting {
@@ -3933,15 +3929,9 @@ impl BimApp {
         // What a click there would pick, lit: a point or an edge.
         let lit = hover
             .filter(|_| lifting && o.lift.is_none())
-            .and_then(|h| crate::shape::Sub::of(&shape_pick_3d(&model, shaping.as_ref()?, &cam, px(h), 8.0 * f64::from(ppp))));
+            .and_then(|h| crate::shape::Sub::of(&kept.as_ref()?.picks.in_3d(&cam, px(h), 8.0 * f64::from(ppp))));
         let mut labels: Vec<(Pos2, P2, Vec<P2>, String)> = Vec::new();
-        // Where the floor's top is over plan point `q`.
-        let on_top = |q: P2| -> Option<P3> {
-            let f = shaping.as_ref()?;
-            Some([q.0, q.1, model.floor_top(f).at(q) + model.shape_height(f, q)])
-        };
-        if let Some(f) = &shaping {
-            let kept = shaped.map(|id| self.shape_cache.marks(&model, id, f));
+        if let (Some(f), Some(height)) = (&shaping, &tops) {
             // The creases the drag would leave where they'd be others, dashed over the ones there are, and the contours.
             if let (Some(id), Some(now), Some(held)) = (shaped, &kept, &preview) {
                 let kept = self.shape_cache.change(&model, id, now, held);
@@ -3993,7 +3983,6 @@ impl BimApp {
             // Each point's height beside it, and the selection's (an edge's at its middle, ▲/▼ beside it): a click on one
             // types it; a held one's follows the drag.
             // Only those in sight, and none but the selection's when they are too many to read.
-            let height = model.shape_tops(f);
             let sight = rect.expand(40.0);
             let mut items: Vec<(P2, Vec<P2>)> = f
                 .shape
@@ -4018,7 +4007,7 @@ impl BimApp {
                 if !to.is_finite() {
                     continue;
                 }
-                let text = crate::shape::heights_text(&model, f, &ends, base, lift);
+                let text = crate::shape::heights_text(&model, f, height, &ends, base, lift);
                 if is_held {
                     crate::canvas::tag(&p, to + vec2(8.0, -8.0), egui::Align2::LEFT_BOTTOM, text);
                 } else {
@@ -4036,7 +4025,7 @@ impl BimApp {
                         p.line_segment([a, b], Stroke::new(3.0, pal().accent));
                     }
                 }
-                if let Some(at) = on_top(q) {
+                if let Some(at) = top_at(q) {
                     let to = screen(at);
                     let surface = at[2] - base.at(&model, f, q);
                     let z = if add_remove {
@@ -4049,7 +4038,7 @@ impl BimApp {
                         }
                     };
                     crate::canvas::tag(&p, to + vec2(12.0, -12.0), egui::Align2::LEFT_BOTTOM, model.length(z));
-                    match split_start.and_then(on_top) {
+                    match split_start.and_then(top_at) {
                         Some(start) => {
                             p.line_segment([screen(start), to], Stroke::new(1.5, pal().accent));
                         }

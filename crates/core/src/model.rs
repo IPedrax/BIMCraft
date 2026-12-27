@@ -13909,13 +13909,20 @@ impl Model {
     /// A shaped floor's folding lines, as Revit calls them: the creases between its planes (`shape_creases`) that no split
     /// line makes and that aren't its outline's or an opening's edges, in plan. What Convert Lines makes split lines.
     pub fn shape_folds(&self, f: &Floor) -> Vec<(P2, P2)> {
+        self.shape_fold_creases(f).into_iter().map(|[a, b]| (P2(a[0], a[1]), P2(b[0], b[1]))).collect()
+    }
+
+    /// [`shape_folds`](Self::shape_folds) where the top is.
+    pub(crate) fn shape_fold_creases(&self, f: &Floor) -> Vec<[[f64; 3]; 2]> {
         let rings: Vec<(P2, P2)> = std::iter::once(&f.boundary).chain(&f.openings).flat_map(|r| geom::ring_edges(r)).collect();
         let lines: Vec<(P2, P2)> = f.shape.lines.iter().map(|l| (l.a, l.b)).collect();
         let on = |segs: &[(P2, P2)], q: P2| segs.iter().any(|&(a, b)| geom::dist_to_segment(q, a, b) <= TOL);
         self.shape_creases(f)
             .into_iter()
-            .map(|[a, b]| (P2(a[0], a[1]), P2(b[0], b[1])))
-            .filter(|&(a, b)| !on(&rings, (a + b) * 0.5) && !on(&lines, (a + b) * 0.5))
+            .filter(|[a, b]| {
+                let middle = P2((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0);
+                !on(&rings, middle) && !on(&lines, middle)
+            })
             .collect()
     }
 

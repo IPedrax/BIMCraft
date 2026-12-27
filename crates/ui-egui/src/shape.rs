@@ -7,7 +7,7 @@ use bimcraft_core::model::{Element, Floor, Id, Model, Shape, TOL};
 use serde_json::{Value, json};
 
 use bimcraft_core::geom;
-use bimcraft_core::view3d::{P3, shape_handles};
+use bimcraft_core::view3d::{P3, ShapePicks};
 use egui::{Align2, FontId, Key, Painter, Pos2, Rect, Role, Sense, Stroke, TextEdit, Ui, WidgetInfo, vec2};
 
 use crate::lang::{t, tf};
@@ -114,9 +114,10 @@ impl Base {
 }
 
 /// How high `ends` lie on floor `f`'s top, raised `by` mm, as the Options Bar's Elevation reads them, over `base`: one
-/// height, or the lowest and the highest, `-30…-10`.
-pub(crate) fn heights_text(m: &Model, f: &Floor, ends: &[P2], base: Base, by: f64) -> String {
-    let read = |q: P2| m.floor_top(f).at(q) + m.shape_height(f, q) + by - base.at(m, f, q);
+/// height, or the lowest and the highest, `-30…-10`. `top` is how high that is (`Model::shape_tops`), made once for all a view
+/// writes: a height looked for in the whole of a survey, for each of its labels, each frame, stops the window.
+pub(crate) fn heights_text(m: &Model, f: &Floor, top: &impl Fn(P2) -> f64, ends: &[P2], base: Base, by: f64) -> String {
+    let read = |q: P2| top(q) + by - base.at(m, f, q);
     let zs: Vec<f64> = ends.iter().map(|q| read(*q)).collect();
     let (lo, hi) = zs.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(*z), hi.max(*z)));
     if hi - lo < 0.5 { m.length(lo) } else { format!("{}…{}", m.length(lo), m.length(hi)) }
@@ -131,26 +132,18 @@ pub(crate) struct Marks {
     pub creases: Vec<[P3; 2]>,
 }
 
-/// Floor `f`'s marks, each where its top is.
-pub(crate) fn marks(m: &Model, f: &Floor) -> Marks {
+/// Floor `f`'s marks, each where its top is, `picks` being what can be picked of it.
+fn marks(m: &Model, f: &Floor, picks: &ShapePicks) -> Marks {
     let height = m.shape_tops(f);
     let lift = |q: P2| [q.0, q.1, height(q)];
     let rings: Vec<(P2, P2)> = std::iter::once(&f.boundary).chain(&f.openings).flat_map(|r| geom::ring_edges(r)).collect();
     let on = |segs: &[(P2, P2)], q: P2| segs.iter().any(|&(a, b)| geom::dist_to_segment(q, a, b) <= TOL);
     let splits: Vec<(P2, P2)> = f.shape.lines.iter().map(|l| (l.a, l.b)).collect();
-    let (handles, _) = shape_handles(m, f);
     Marks {
-        points: handles.into_iter().map(|(q, p)| (q, p, on(&rings, q))).collect(),
+        points: picks.handles.iter().map(|&(q, p)| (q, p, on(&rings, q))).collect(),
         rims: rings.iter().map(|&(a, b)| [lift(a), lift(b)]).collect(),
         splits: splits.iter().map(|&(a, b)| [lift(a), lift(b)]).collect(),
-        creases: m
-            .shape_creases(f)
-            .into_iter()
-            .filter(|[a, b]| {
-                let mid = P2((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0);
-                !on(&rings, mid) && !on(&splits, mid)
-            })
-            .collect(),
+        creases: picks.folds.iter().map(|(_, at)| *at).collect(),
     }
 }
 
@@ -302,6 +295,7 @@ pub(crate) struct KeptMarks {
     of: std::sync::Weak<Model>,
     id: Id,
     pub marks: Marks,
+    pub picks: ShapePicks,
     contours: Vec<[P3; 2]>,
 }
 
@@ -332,7 +326,8 @@ impl ShapeCache {
         if let Some(kept) = self.marks.as_ref().filter(|k| k.id == id && k.of.ptr_eq(&of)) {
             return std::rc::Rc::clone(kept);
         }
-        let kept = std::rc::Rc::new(KeptMarks { of, id, marks: self::marks(m, f), contours: contour_lines(m, id, f) });
+        let picks = ShapePicks::of(m, f);
+        let kept = std::rc::Rc::new(KeptMarks { of, id, marks: self::marks(m, f, &picks), picks, contours: contour_lines(m, id, f) });
         self.marks = Some(std::rc::Rc::clone(&kept));
         self.change = None;
         kept
@@ -540,12 +535,6 @@ impl BimApp {
         zs.iter().all(|z| (z - first).abs() < 0.5).then_some(first)
     }
 
-    /// How high `ends` lie on floor `f`'s top, as the Options Bar's Elevation reads them: one height, or the lowest and the
-    /// highest, `-30…-10`.
-    pub(crate) fn heights_text(&self, f: &Floor, ends: &[P2]) -> String {
-        heights_text(&self.session.model, f, ends, self.shape_base, 0.0)
-    }
-
     /// The Options Bar's Elevation as the selection reads it now.
     pub(crate) fn shape_refresh(&mut self) {
         if self.tool == Tool::ModifySubElements {
@@ -566,13 +555,18 @@ impl BimApp {
     }
 
     /// The selected edges that are folding lines (`Model::shape_folds`): what Convert Lines would make split lines.
-    pub(crate) fn shape_picked_folds(&self) -> Vec<(P2, P2)> {
-        let Some((_, f)) = self.floor_selected() else { return Vec::new() };
-        let folds = self.session.model.shape_folds(&f);
+    pub(crate) fn shape_picked_folds(&mut self) -> Vec<(P2, P2)> {
+        // Asked every frame: nothing is looked for until an edge is picked, and then in what is kept.
+        if !self.shape_picked.iter().any(|s| matches!(s, Sub::Edge(..))) {
+            return Vec::new();
+        }
+        let Some((id, f)) = self.floor_selected() else { return Vec::new() };
+        let kept = self.shape_cache.marks(&self.session.model, id, &f);
+        let folds = &kept.picks.folds;
         self.shape_picked
             .iter()
             .filter_map(|s| match *s {
-                Sub::Edge(a, b) if folds.iter().any(|&(c, d)| Sub::Edge(c, d).same(Sub::Edge(a, b))) => Some((a, b)),
+                Sub::Edge(a, b) if folds.iter().any(|&((c, d), _)| Sub::Edge(c, d).same(Sub::Edge(a, b))) => Some((a, b)),
                 _ => None,
             })
             .collect()
