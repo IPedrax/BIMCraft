@@ -373,10 +373,14 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                         shape: shape_of(&s.vertices, s.top, p),
                         framing: None,
                         framing_angle: None,
+                        framing_edits: Vec::new(),
                         pattern_origin: Default::default(),
                         pattern_angle: 0.0,
+                        pattern_lock: None,
                         joined_by: Vec::new(),
                         void_cuts: Vec::new(),
+                        shaft_exclusions: Vec::new(),
+                        compositions: Vec::new(),
                     };
                     let id = cx.model.insert(Element::Floor(floor));
                     cx.from.insert(id, format!("Floor {}", r.id));
@@ -417,6 +421,9 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                         flat_at: None,
                         params: Default::default(),
                         sketch: Vec::new(),
+                        pattern_origin: None,
+                        pattern_angle: 0.0,
+                        pattern_lock: None,
                         joined_by: Vec::new(),
                         void_cuts: Vec::new(),
                     };
@@ -580,6 +587,7 @@ pub(crate) fn shafts(cx: &mut Import, f: &Facts, g: &Gathered) {
             height: micron(z1 - z0),
             base_offset: micron(z0 - mm(elevation)),
             sketch: Vec::new(),
+            params: Default::default(),
         };
         let id = cx.model.insert(Element::Shaft(shaft));
         cx.from.insert(id, format!("Shaft opening {}", r.id));

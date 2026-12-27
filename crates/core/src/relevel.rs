@@ -25,6 +25,8 @@ pub fn why_not(m: &Model, id: Id, e: &Element) -> Option<String> {
         | Element::Shaft(_)
         | Element::Mass(_)
         | Element::Toposolid(_)
+        | Element::Soffit(_)
+        | Element::Downspout(_)
         | Element::Room(_)
         | Element::Column(_)
         | Element::StructuralColumn(_)
@@ -59,7 +61,9 @@ fn moved(e: &Element, to: crate::ids::Guid, by: f64) -> Element {
         Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => (c.level, c.base_offset) = (to, c.base_offset + by),
         Element::Floor(f) => (f.level, f.offset) = (to, f.offset + by),
         Element::Ceiling(c) => (c.level, c.offset, c.flat_at) = (to, c.offset + by, c.flat_at.map(|f| f + by)),
+        Element::Downspout(d) => (d.level, d.offset) = (to, d.offset + by),
         Element::Toposolid(t) => (t.level, t.offset) = (to, t.offset + by),
+        Element::Soffit(so) => (so.level, so.offset) = (to, so.offset + by),
         Element::Roof(r) => (r.level, r.offset) = (to, r.offset + by),
         Element::Component(c) => (c.level, c.offset) = (to, c.offset + by),
         Element::PointCloud(pc) => (pc.level, pc.offset) = (to, pc.offset + by),
@@ -73,6 +77,16 @@ fn moved(e: &Element, to: crate::ids::Guid, by: f64) -> Element {
                 r.end_offset = r.end_offset.map(|o| o + by);
             }
         }
+    }
+    e
+}
+
+/// `e` raised `dz` with its top tied to a level raised as far over it: as tall as it was, as a move up leaves it.
+fn kept_tall(mut e: Element, dz: f64) -> Element {
+    match &mut e {
+        Element::Wall(w) if w.top_level.is_some() => w.top_offset += dz,
+        Element::Column(c) | Element::StructuralColumn(c) if c.top_level.is_some() => c.top_offset += dz,
+        _ => {}
     }
     e
 }
@@ -141,6 +155,8 @@ pub(crate) fn lifted(m: &Model, e: &Element, dz: f64) -> Option<Element> {
         | Element::Shaft(_)
         | Element::Mass(_)
         | Element::Toposolid(_)
+        | Element::Soffit(_)
+        | Element::Downspout(_)
         | Element::Room(_)
         | Element::Column(_)
         | Element::StructuralColumn(_)
@@ -149,7 +165,7 @@ pub(crate) fn lifted(m: &Model, e: &Element, dz: f64) -> Option<Element> {
         | Element::Roof(_)
         | Element::PointCloud(_)
         | Element::Component(_)
-        | Element::Railing(_) => m.level_of(e).map(|l| moved(e, l, dz)),
+        | Element::Railing(_) => m.level_of(e).map(|l| kept_tall(moved(e, l, dz), dz)),
         e if e.run().is_some() => m.level_of(e).map(|l| moved(e, l, dz)),
         _ => None,
     }

@@ -472,6 +472,7 @@ dependencies = [
  "flate2",
  "getrandom 0.4.4",
  "hayro",
+ "image-webp",
  "jpeg-encoder",
  "krilla",
  "laz",

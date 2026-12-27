@@ -137,7 +137,7 @@ fn component(federation: &Federation, id: Id) -> Option<Component> {
         }
         None => (model.elements.guid(id)?, None, None),
     };
-    Some(Component { id, guid, category: e.category().to_string(), link, path })
+    Some(Component { id, guid, category: model.filed_category(e).to_string(), link, path })
 }
 
 /// Check a mesh's oriented edges at the cutting precision. An arbitrary imported open surface
@@ -157,7 +157,8 @@ fn closed(tris: &[[P3; 3]], origin: P3) -> bool {
     !edges.is_empty() && edges.values().all(|&balance| balance == 0)
 }
 
-fn volume(tris: &[[P3; 3]], origin: P3) -> f64 {
+/// The volume closed mesh `tris` holds, mm³, reckoned from `origin`: a point near it keeps the sum exact far from zero.
+pub(crate) fn volume(tris: &[[P3; 3]], origin: P3) -> f64 {
     tris.iter()
         .map(|t| {
             let [a, b, c] = t.map(|p| sub(p, origin));
@@ -224,7 +225,7 @@ pub(crate) fn check(model: &Arc<Model>, q: Query) -> Result<Report, String> {
     };
     let m = &federation.model;
     let among: BTreeSet<_> =
-        m.elements.iter().filter_map(|(&id, e)| (a.contains(e.category()) || b.contains(e.category())).then_some(id)).collect();
+        m.elements.iter().filter_map(|(&id, e)| [&a, &b].iter().any(|of| of.contains(m.filed_category(e))).then_some(id)).collect();
     let mut shapes: BTreeMap<Id, Shape> = BTreeMap::new();
     let mut skipped = BTreeMap::new();
     let solids = solids_among_cancellable(m, Some(&among), &|| false).unwrap_or_default();

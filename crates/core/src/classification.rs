@@ -28,6 +28,9 @@ use crate::library::Kind as LibKind;
 use crate::model::{Element, MAX_TEXT, Model, ParameterKind, Scope};
 use crate::parameters::{self, Choices, Definition, TYPELESS};
 
+pub mod keynote_links;
+pub mod keynotes;
+
 type R = Result<Value, String>;
 
 /// The most tables a project holds.
@@ -303,6 +306,18 @@ pub const SYSTEMS: &[SystemDef] = &[
         fields: &[],
     },
     SystemDef {
+        id: keynotes::KEYNOTE,
+        name: "Keynotes",
+        short: "Keynote",
+        publisher: "",
+        region: "International",
+        note: "The office's own notes, a key and its text: a text file of a line each, key, text and the key above parted by tabs, \
+               or a .csv or .xlsx. A tag labelled Keynote Number or Keynote Title shows an element's, and a schedule of \
+               keynotes is the legend.",
+        tables: &[table("", "Keynotes", Scope::Type, BUILT, WHY_TYPE, "")],
+        fields: &[],
+    },
+    SystemDef {
         id: "cobie",
         name: "COBie 2.4",
         short: "COBie",
@@ -396,6 +411,13 @@ pub struct Item {
     /// The code above it, where the file says; otherwise the longest code of the table it begins with.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
+    /// A keynote's own, which it keeps whatever its key and its text become; other systems' codes are their own names, and
+    /// have none.
+    #[serde(default, skip_serializing_if = "Guid::is_nil")]
+    pub guid: Guid,
+    /// What was done here to a link's keynote and isn't in the link's file yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change: Option<keynote_links::Change>,
 }
 
 /// A table loaded into the project.
@@ -413,6 +435,9 @@ pub struct Table {
     /// The file it was read from, as a name.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub source: String,
+    /// The link it is a copy of the keynotes of ([`keynote_links`]); none, the project's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<keynote_links::Linked>,
     pub items: Vec<Item>,
 }
 
@@ -430,12 +455,14 @@ impl Table {
     pub fn parents(&self) -> Vec<Option<usize>> {
         let keys: Vec<String> = self.items.iter().map(|i| normal(&i.code)).collect();
         let by: HashMap<&str, usize> = keys.iter().enumerate().map(|(n, k)| (k.as_str(), n)).collect();
+        // A parent named is the code written so, before one that only reads the same (`03 30` and `03 30 00`).
+        let written: HashMap<&str, usize> = self.items.iter().enumerate().map(|(n, i)| (i.code.as_str(), n)).collect();
         self.items
             .iter()
             .enumerate()
             .map(|(n, item)| {
                 if let Some(p) = &item.parent {
-                    return by.get(normal(p).as_str()).copied().filter(|&q| q != n);
+                    return written.get(p.as_str()).or_else(|| by.get(normal(p).as_str())).copied().filter(|&q| q != n);
                 }
                 let k = &keys[n];
                 (1..k.len()).rev().filter(|&len| k.is_char_boundary(len)).find_map(|len| by.get(&k[..len]).copied().filter(|&q| q != n))
@@ -478,6 +505,9 @@ impl Table {
             if !seen.insert(i.code.as_str()) {
                 return Err(format!("{who} has `{}` twice", i.code));
             }
+        }
+        if self.system == keynotes::KEYNOTE {
+            keynote_links::check(&who, self)?;
         }
         Ok(())
     }
@@ -645,7 +675,7 @@ pub fn table_from_rows(rows: &[Vec<String>], prefix: Option<&str>) -> ReadTable 
             break;
         }
         let parent = parent.map(cell).filter(|p| !p.is_empty() && *p != c && p.chars().count() <= MAX_CODE).map(String::from);
-        out.items.push(Item { code: c.to_string(), title: t.chars().take(MAX_TEXT).collect(), parent });
+        out.items.push(Item { code: c.to_string(), title: t.chars().take(MAX_TEXT).collect(), parent, ..Item::default() });
     }
     out
 }
@@ -741,7 +771,12 @@ pub fn plan(ask: &Ask) -> Result<Plan, String> {
         }
         let cats: Vec<String> = if scope == Scope::Type {
             let refs: Vec<&str> = cats.iter().map(String::as_str).collect();
-            type_categories(&refs)
+            let mut typed = type_categories(&refs);
+            // A keynote is a material's too, as well as a type's.
+            if sys.id == keynotes::KEYNOTE && !typed.is_empty() {
+                typed.push(crate::materials::CATEGORY.to_string());
+            }
+            typed
         } else {
             cats
         };
@@ -876,7 +911,7 @@ fn changes(was: Option<&Table>, now: &[Item]) -> Value {
 /// The `classification_table` command: a table read into the project from its file, or taken out.
 pub(crate) fn load_table(s: &mut Session, p: &Value) -> R {
     let c = "classification_table";
-    only(c, p, &["path", "system", "table", "name", "edition", "prefix", "remove", "dry_run"])?;
+    only(c, p, &["path", "system", "table", "name", "edition", "prefix", "remove", "dry_run", "rows", "remove_rows"])?;
     if flag(c, p, "remove")? {
         let name = string(c, p, "name")?.ok_or_else(|| bad(c, "`name` is the table to take out"))?;
         let m = s.model_mut();
@@ -885,7 +920,10 @@ pub(crate) fn load_table(s: &mut Session, p: &Value) -> R {
         }
         return Ok(json!({"removed": name}));
     }
-    let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is the table's .csv or .xlsx"))?;
+    if ["rows", "remove_rows"].iter().any(|k| p.get(k).is_some_and(|v| !v.is_null())) {
+        return write_rows(s, p);
+    }
+    let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is the table's .csv or .xlsx; `rows` writes one here"))?;
     let sys_id = string(c, p, "system")?.unwrap_or_else(|| "custom".to_string());
     let sys = system(&sys_id);
     if sys.is_none() && !sys_id.eq_ignore_ascii_case("custom") {
@@ -914,12 +952,22 @@ pub(crate) fn load_table(s: &mut Session, p: &Value) -> R {
         Some(x) => Some(x),
         None => def.filter(|t| prefixed(t)).map(|t| t.key.to_string()),
     };
-    let mut read = read_table_file(&path, prefix.as_deref()).map_err(|e| bad(c, e))?;
+    let keynote = sys.is_some_and(|s| s.id == keynotes::KEYNOTE);
+    let read = if keynote { keynotes::read_file(&path) } else { read_table_file(&path, prefix.as_deref()) };
+    let mut read = read.map_err(|e| bad(c, e))?;
     // A prefix guessed from the table's key that leaves nothing is taken back: the file's codes are written another way.
     if read.items.is_empty() && string(c, p, "prefix")?.is_none() {
         read = read_table_file(&path, None).map_err(|e| bad(c, e))?;
     }
     let was = s.model.classification.tables.get(&name);
+    if was.is_some_and(|t| t.link.is_some()) {
+        return Err(bad(c, format!("`{name}` is a link's: edit it with `keynote_edit`, or load the file under another `name`")));
+    }
+    if keynote {
+        // A key the table has is the keynote it was; a new one is a keynote of its own.
+        let ids: HashMap<&str, Guid> = was.iter().flat_map(|t| &t.items).map(|i| (i.code.as_str(), i.guid)).collect();
+        read.items.iter_mut().for_each(|i| i.guid = ids.get(i.code.as_str()).copied().unwrap_or_else(Guid::new));
+    }
     let changed = changes(was, &read.items);
     let report = json!({"table": name, "codes": read.items.len(), "left_out": read.left_out, "changes": changed,
                         "first": read.items.iter().take(5).collect::<Vec<_>>()});
@@ -936,11 +984,188 @@ pub(crate) fn load_table(s: &mut Session, p: &Value) -> R {
         key: def.map_or(key, |t| t.key.to_string()),
         edition,
         source,
+        link: None,
         items: read.items,
     };
     // Its id and GUID come with the library's next sync.
-    s.model_mut().classification.tables.insert(name, table);
+    let m = s.model_mut();
+    m.classification.tables.insert(name.clone(), table);
+    keynotes::reword(m, &name);
+    if keynote {
+        keynotes::tags::follow(m, &name, &BTreeMap::new());
+    }
     Ok(report)
+}
+
+/// A row as `classification_table` is given it: a new one, or what changes of the one there is.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Written {
+    code: String,
+    #[serde(default)]
+    title: Option<String>,
+    /// The code it is under; null, none; not given, as it was.
+    #[serde(default, deserialize_with = "given")]
+    parent: Option<Option<String>>,
+    /// The code it had.
+    #[serde(default)]
+    was: Option<String>,
+}
+
+fn given<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<String>>, D::Error> {
+    Option::<String>::deserialize(d).map(Some)
+}
+
+/// `classification_table` with `rows`: a table of the user's own written here, or the one there is changed, and what holds its codes
+/// with it.
+fn write_rows(s: &mut Session, p: &Value) -> R {
+    let c = "classification_table";
+    only(c, p, &["system", "name", "edition", "rows", "remove_rows", "dry_run"])?;
+    let list = |key: &str| p.get(key).filter(|v| !v.is_null()).cloned().unwrap_or_else(|| json!([]));
+    let rows: Vec<Written> =
+        serde_json::from_value(list("rows")).map_err(|e| bad(c, format!("`rows` is a list of {{code, title?, parent?, was?}}: {e}")))?;
+    let gone: Vec<String> =
+        serde_json::from_value(list("remove_rows")).map_err(|e| bad(c, format!("`remove_rows` is a list of codes: {e}")))?;
+    if rows.len().max(gone.len()) > MAX_ITEMS {
+        return Err(bad(c, format!("a table holds up to {MAX_ITEMS} rows")));
+    }
+    let keynote = string(c, p, "system")?.is_some_and(|x| system(&x).is_some_and(|x| x.id == keynotes::KEYNOTE));
+    let name = match string(c, p, "name")?.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()) {
+        Some(n) => n,
+        None if keynote => {
+            keynotes::tags::list(&s.model).map_or_else(|| system(keynotes::KEYNOTE).map_or("", |x| x.short).to_string(), |(n, _)| n.clone())
+        }
+        None => return Err(bad(c, "`name` is the table the rows are of; `system` keynote is the office's keynotes")),
+    };
+    let was = s.model.classification.tables.get(&name);
+    let mut table = match was {
+        Some(t) => t.clone(),
+        None if s.model.classification.tables.len() >= MAX_TABLES => {
+            return Err(bad(c, format!("a project holds up to {MAX_TABLES} tables")));
+        }
+        None => Table { system: if keynote { keynotes::KEYNOTE } else { "custom" }.to_string(), ..Table::default() },
+    };
+    let asked = string(c, p, "system")?.filter(|x| !x.eq_ignore_ascii_case("custom") && !keynote);
+    if let Some(published) = asked.or_else(|| Some(table.system.clone()).filter(|x| x != "custom" && x != keynotes::KEYNOTE)) {
+        return Err(bad(
+            c,
+            format!("`{published}`'s tables are its publisher's: load them from a file; `rows` are a custom table's or keynotes"),
+        ));
+    }
+    if let Some(e) = string(c, p, "edition")? {
+        table.edition = e;
+    }
+    let renamed = edit_rows(&mut table, rows, &gone).map_err(|e| bad(c, format!("table `{name}`: {e}")))?;
+    if table.system == keynotes::KEYNOTE {
+        // Each row is the keynote it was, and a link's waits for the next sync.
+        keynote_links::track(was.unwrap_or(&Table::default()), &mut table);
+    }
+    table.check(&name).map_err(|e| bad(c, e))?;
+    let held = keynotes::tags::used(&s.model, &name);
+    let still: BTreeMap<&String, &usize> =
+        gone.iter().filter(|g| !table.items.iter().any(|i| i.code == **g)).filter_map(|g| held.get_key_value(g)).collect();
+    let mut report = json!({"table": name, "codes": table.items.len(), "changes": changes(was, &table.items), "renamed": renamed});
+    if !still.is_empty() {
+        report["still_used"] = json!(still);
+    }
+    if flag(c, p, "dry_run")? {
+        return Ok(report);
+    }
+    let of_notes = table.system == keynotes::KEYNOTE;
+    let m = s.model_mut();
+    m.classification.tables.insert(name.clone(), table);
+    keynotes::tags::follow(m, &name, &renamed);
+    if of_notes {
+        // The parameters its numbers are held in come with the list; one of another kind in their way is said, and the list stands.
+        match keynotes::tags::in_the_way(&s.model) {
+            Some(name) => report["warning"] = json!(keynotes::tags::why_not(&name)),
+            None => keynotes::tags::ready(s).map_err(|e| bad(c, e))?,
+        }
+    }
+    Ok(report)
+}
+
+/// `rows` written in `table` and the rows of codes `gone` taken out: which codes changed, each by what it was. At once, so that two may
+/// change places.
+fn edit_rows(table: &mut Table, rows: Vec<Written>, gone: &[String]) -> Result<BTreeMap<String, String>, String> {
+    let index = |items: &[Item]| -> HashMap<String, usize> { items.iter().enumerate().map(|(n, i)| (i.code.clone(), n)).collect() };
+    let at = index(&table.items);
+    if let Some(none) = gone.iter().find(|g| !at.contains_key(*g)) {
+        return Err(format!("there's no row `{none}` to take out"));
+    }
+    let mut renamed: BTreeMap<String, String> = BTreeMap::new();
+    for r in &rows {
+        let Some(was) = r.was.as_deref().filter(|w| *w != r.code.trim()) else { continue };
+        if !at.contains_key(was) {
+            return Err(format!("there's no row `{was}` to call `{}`", r.code));
+        }
+        if renamed.insert(was.to_string(), r.code.trim().to_string()).is_some() {
+            return Err(format!("row `{was}` is given two codes"));
+        }
+    }
+    let gone: BTreeSet<&str> = gone.iter().map(String::as_str).collect();
+    table.items.retain(|i| !gone.contains(i.code.as_str()));
+    for i in &mut table.items {
+        if let Some(new) = renamed.get(&i.code) {
+            i.code.clone_from(new);
+        }
+        i.parent = i.parent.take().filter(|p| !gone.contains(p.as_str())).map(|p| renamed.get(&p).cloned().unwrap_or(p));
+    }
+    let mut at = index(&table.items);
+    if at.len() != table.items.len() {
+        return Err("two rows would have one code".into());
+    }
+    let mut nested = false;
+    for r in rows {
+        let code = r.code.trim().to_string();
+        let parent = r.parent.map(|p| p.map(|p| p.trim().to_string()).filter(|p| !p.is_empty()));
+        nested |= matches!(parent, Some(Some(_)));
+        match at.get(&code).and_then(|n| table.items.get_mut(*n)) {
+            Some(i) => {
+                if let Some(t) = r.title {
+                    i.title = t.trim().to_string();
+                }
+                if let Some(p) = parent {
+                    i.parent = p;
+                }
+            }
+            None => {
+                at.insert(code.clone(), table.items.len());
+                let title = r.title.unwrap_or_default().trim().to_string();
+                table.items.push(Item { code, title, parent: parent.flatten(), ..Item::default() });
+            }
+        }
+    }
+    if nested {
+        under_one_another(table, &at)?;
+    }
+    Ok(renamed)
+}
+
+/// An error where a row is under one that isn't there, or, above itself, under itself.
+fn under_one_another(table: &Table, at: &HashMap<String, usize>) -> Result<(), String> {
+    for i in &table.items {
+        if let Some(p) = i.parent.as_ref().filter(|p| !at.contains_key(*p)) {
+            return Err(format!("`{}` is under `{p}`, which isn't a row", i.code));
+        }
+    }
+    // A row looked at once is on no ring, or was found on one.
+    let mut seen = vec![0usize; table.items.len()];
+    for start in 0..table.items.len() {
+        let mut n = Some(start);
+        while let Some(k) = n {
+            match seen.get_mut(k) {
+                Some(x) if *x == 0 => *x = start + 1,
+                Some(x) if *x == start + 1 => {
+                    let code = table.items.get(k).map_or("", |i| i.code.as_str());
+                    return Err(format!("`{code}` would be under itself, by the rows above it"));
+                }
+                _ => break,
+            }
+            n = table.items.get(k).and_then(|i| i.parent.as_ref()).and_then(|p| at.get(p)).copied();
+        }
+    }
+    Ok(())
 }
 
 /// The `classification_parameters` command: a system's parameters made in the project (with the same GUIDs in every
@@ -970,6 +1195,11 @@ pub(crate) fn make_parameters(s: &mut Session, p: &Value) -> R {
     parameters::apply(s, &rows, None, "").map_err(|e| e.replace("parameter_import", c))?;
     let m = s.model_mut();
     for b in made.bindings.iter() {
+        // Keynotes in use from another table, a link's, stay in use.
+        let table = |t: &str| m.classification.tables.get(t).is_some_and(|t| t.system == keynotes::KEYNOTE);
+        if ask.system == keynotes::KEYNOTE && m.classification.binding(&b.parameter).is_some_and(|x| table(&x.table)) {
+            continue;
+        }
         m.classification.bindings.retain(|x| x.parameter != b.parameter);
         m.classification.bindings.push(b.clone());
     }
@@ -988,7 +1218,7 @@ pub enum Target {
     Type(Guid),
 }
 
-/// The target `key` names: an element's id or GUID, or a type's GUID.
+/// The target `key` names: an element's id or GUID, or a type's or a material's GUID.
 pub fn target(m: &Model, key: &str) -> Option<Target> {
     let g = Guid::parse(key)?;
     if let Some(id) = g.pending() {
@@ -998,7 +1228,7 @@ pub fn target(m: &Model, key: &str) -> Option<Target> {
         return Some(Target::Element(id));
     }
     let (_, e) = m.library.by_guid(g)?;
-    matches!(e.kind, LibKind::Type(_) | LibKind::FamilyType).then_some(Target::Type(g))
+    matches!(e.kind, LibKind::Type(_) | LibKind::FamilyType | LibKind::Material).then_some(Target::Type(g))
 }
 
 /// The category of parameters a type's entry is for.
@@ -1261,7 +1491,12 @@ fn host_of(m: &Model, e: &Element) -> Option<String> {
 fn materials_of(m: &Model, e: &Element) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     if let Some((_, name)) = parameters::type_entry(e) {
-        for l in m.type_layers(e.category(), &name) {
+        // A floor's materials are its last phase's composition's, where it has one.
+        let layers = match e {
+            Element::Floor(f) => m.floor_layers_at(f, None),
+            _ => m.type_layers(e.category(), &name),
+        };
+        for l in layers {
             if !l.material.is_empty() && !out.contains(&l.material) {
                 out.push(l.material.clone());
             }
@@ -1290,6 +1525,7 @@ fn sizes_of(m: &Model, e: &Element) -> Vec<String> {
 fn element_name(e: &Element) -> String {
     match e {
         Element::Room(r) => format!("{} {}", r.number, r.name).trim().to_string(),
+        Element::UnplacedRoom(r) => format!("{} {}", r.number, r.name).trim().to_string(),
         _ => e.params().and_then(|p| p.get("Mark")).and_then(Value::as_str).unwrap_or_default().to_string(),
     }
 }
@@ -1782,6 +2018,10 @@ pub(crate) fn check_command(s: &mut Session, p: &Value) -> R {
             owners.entry(k).or_insert((t, Vec::new())).1.push(id);
         }
         let (mut done, mut missing, mut unknown) = (0usize, Vec::new(), Vec::new());
+        let differ = keynotes::tags::differing(m, b);
+        for (owner, code) in keynotes::tags::lost(m, b) {
+            unknown.push(json!({"owner": owner, "code": code, "elements": 0}));
+        }
         for (t, ids) in owners.values() {
             match current(m, b, t) {
                 Some(code) if table.is_none_or(|tb| tb.find(code).is_some()) => done += 1,
@@ -1793,6 +2033,7 @@ pub(crate) fn check_command(s: &mut Session, p: &Value) -> R {
             "parameter": b.parameter, "table": b.table, "loaded": table.is_some(), "scope": q.scope,
             "classified": done, "of": owners.len(), "unclassified": missing.iter().take(200).collect::<Vec<_>>(),
             "unclassified_count": missing.len(), "not_in_table": unknown.iter().take(200).collect::<Vec<_>>(),
+            "title_differs": differ.iter().take(200).collect::<Vec<_>>(),
         }));
     }
     Ok(json!({"bindings": out}))
