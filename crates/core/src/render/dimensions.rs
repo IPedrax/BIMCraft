@@ -253,6 +253,25 @@ fn spot(
     }
 }
 
+/// An aligned or a linear dimension's numbers, each with what goes above and below it. A stair's steps too long for their
+/// segment on one line (`12 risers at 6 7/8" = 6' 10 1/2"`) stand on two, the count over the length, so they need not leave
+/// it: a stair's flights are dimensioned one after another, with no room past the ends.
+fn numbers(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<(String, (String, String))> {
+    let cross = m.crossings(d).1;
+    let span = |i: usize| cross.get(i + 1).zip(cross.get(i)).map_or(f64::INFINITY, |(b, a)| b.0 - a.0);
+    (m.dimension_labels(d).into_iter().enumerate())
+        .map(|(i, label)| {
+            let (above, below) = m.dimension_extra(d, i);
+            match label.split_once(" = ") {
+                Some((steps, length)) if d.steps && above.is_empty() && label_width(t, &label, mm) > span(i) => {
+                    (format!("= {length}"), (steps.to_string(), below))
+                }
+                _ => (label, (above, below)),
+            }
+        })
+        .collect()
+}
+
 /// Every number of dimension `d`, in the order `Model::dimension_labels` gives them, as it is laid out at `mm` model
 /// millimetres to a paper millimetre.
 fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot> {
@@ -277,10 +296,9 @@ fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot
                     let (mut left, mut right) = (0.0, 0.0);
                     let (first, last) = (cross.first().map_or(0.0, |c| c.0), cross.last().map_or(0.0, |c| c.0));
                     let gap = t.tick_size.max(1.0) * mm;
-                    for (i, (pair, label)) in cross.windows(2).zip(&labels).enumerate() {
+                    for (i, (pair, (label, (above, below)))) in cross.windows(2).zip(&numbers(m, d, t, mm)).enumerate() {
                         let [(s0, _), (s1, _)] = pair else { continue };
-                        let (above, below) = m.dimension_extra(d, i);
-                        let width = widest(t, label, &above, &below, mm);
+                        let width = widest(t, label, above, below, mm);
                         let span = s1 - s0;
                         let mid = (s0 + s1) / 2.0;
                         let s = if d.auto_text_outside && width > span {
@@ -301,7 +319,7 @@ fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot
                         let anchor = on(mid, 0.0);
                         let natural = anchor + u * (off + size / 2.0);
                         let auto_center = on(s, 0.0) + u * (off + size / 2.0);
-                        out.push(spot(t, mm, label, &above, &below, anchor, natural, auto_center, n, u, d.text_offset(i)));
+                        out.push(spot(t, mm, label, above, below, anchor, natural, auto_center, n, u, d.text_offset(i)));
                     }
                 }
                 DimString::Baseline => {
@@ -406,7 +424,6 @@ fn aligned(d: &mut Drawing, m: &Model, dim: &Dimension, ink: &Ink) {
     if cross.is_empty() {
         return;
     }
-    let labels = m.dimension_labels(dim);
     // Along the references, the side the text goes; a baseline string's lines step away from what it measures.
     let u = n.perp();
     let on = |s: f64, w: f64| dim.at + n * s + u * w;
@@ -446,8 +463,8 @@ fn aligned(d: &mut Drawing, m: &Model, dim: &Dimension, ink: &Ink) {
         }
     }
     let spots = label_spots(m, dim, &ink.t, ink.mm);
-    for (i, (label, spot)) in labels.iter().zip(&spots).enumerate() {
-        ink.draw_spot(d, &m.dimension_extra(dim, i), label, spot);
+    for ((label, extra), spot) in numbers(m, dim, &ink.t, ink.mm).iter().zip(&spots) {
+        ink.draw_spot(d, extra, label, spot);
     }
 }
 
