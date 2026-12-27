@@ -202,22 +202,42 @@ fn tread_at(runs: &[Run], face: Face) -> Option<(u32, u32)> {
     }
 }
 
-/// The steps between `a` and `b`, `length` apart in dimension `d`'s view: risers between two heights, treads between two
-/// risers. None where they aren't two such lines of one stair, or what is between them isn't steps all of a size.
-pub fn between(m: &Model, view: Option<Guid>, a: &Reference, b: &Reference, length: f64) -> Option<Steps> {
-    if a.id != b.id || a.link != b.link || a.point.is_some() || b.point.is_some() {
-        return None;
-    }
-    let m = match a.link {
+/// The steps between each reference of dimension `d` and the next, by where they stand ([`Model::stations`]): risers between
+/// two heights, treads between two risers. None where they aren't two such lines of one stair, or what is between them isn't
+/// steps all of a size. A stair is laid out once for the parts that measure it one after another.
+pub fn between(m: &Model, d: &Dimension) -> Vec<Option<Steps>> {
+    let heights = d.view.is_some_and(|v| m.section_geometry(v).is_some());
+    let mut last: Option<(&Reference, Vec<Run>)> = None;
+    let stations = m.stations(d).1;
+    (stations.windows(2))
+        .map(|w| {
+            let [(x, _, a), (y, _, b)] = w else { return None };
+            if a.id != b.id || a.link != b.link || a.point.is_some() || b.point.is_some() {
+                return None;
+            }
+            if last.as_ref().is_none_or(|(r, _)| (r.id, r.link) != (a.id, a.link)) {
+                last = Some((a, runs_of(m, a)?));
+            }
+            steps(&last.as_ref()?.1, heights, a, b, y - x)
+        })
+        .collect()
+}
+
+/// The runs of the stair `r` is on, in the model or a linked one.
+fn runs_of(m: &Model, r: &Reference) -> Option<Vec<Run>> {
+    let m = match r.link {
         Some(link) => m.link_map(link).ok()?.0,
         None => m,
     };
-    let Some(Element::Stair(st)) = m.elements.get(a.id) else { return None };
-    let runs = stair(m, st).runs;
+    let Some(Element::Stair(st)) = m.elements.get(r.id) else { return None };
+    Some(stair(m, st).runs)
+}
+
+/// The steps between `a` and `b` of a stair of `runs`, `length` apart in a view that sees `heights` or a plan.
+fn steps(runs: &[Run], heights: bool, a: &Reference, b: &Reference, length: f64) -> Option<Steps> {
     let length = length.abs();
     // A size is one where a millimetre in all doesn't tell them apart.
     let alike = |count: u32, each: f64| count > 1 && each > 1.0 && (f64::from(count) * each - length).abs() < 1.0;
-    let heights = view.is_some_and(|v| m.section_geometry(v).is_some());
     if heights
         && let (Face::Stair(p @ (StairLine::Foot(_) | StairLine::Head(_))), Face::Stair(q @ (StairLine::Foot(_) | StairLine::Head(_)))) =
             (a.face, b.face)
@@ -238,7 +258,7 @@ pub fn between(m: &Model, view: Option<Guid>, a: &Reference, b: &Reference, leng
             .all(|r| ((r.z.1 - r.z.0) / f64::from(r.risers.max(1)) - each).abs() < 0.05);
         return (same && alike(count, each)).then_some(Steps { count, risers: true, each });
     }
-    let ((i, x), (j, y)) = (tread_at(&runs, a.face)?, tread_at(&runs, b.face)?);
+    let ((i, x), (j, y)) = (tread_at(runs, a.face)?, tread_at(runs, b.face)?);
     let each = runs.get(i as usize)?.going();
     let count = x.abs_diff(y);
     (i == j && alike(count, each)).then_some(Steps { count, risers: false, each })
@@ -246,11 +266,7 @@ pub fn between(m: &Model, view: Option<Guid>, a: &Reference, b: &Reference, leng
 
 /// Whether dimension `d` has steps to count, so that its `steps` changes what it reads: what the window offers it by.
 pub fn countable(m: &Model, d: &Dimension) -> bool {
-    matches!(d.kind, DimKind::Aligned | DimKind::Linear)
-        && m.stations(d).1.windows(2).any(|w| match w {
-            [(x, _, a), (y, _, b)] => between(m, d.view, a, b, y - x).is_some(),
-            _ => false,
-        })
+    matches!(d.kind, DimKind::Aligned | DimKind::Linear) && between(m, d).iter().any(Option::is_some)
 }
 
 /// The dimensions of stair `id` in `view`: a plan of the storey its flights climb from, or a section or an elevation. In plan,
@@ -280,10 +296,14 @@ pub fn placed(m: &Model, id: Id, st: &Stair, view: Placing, scale: f64) -> Resul
                 type_name: m.dimension_type_for_new(DimKind::Aligned),
                 ..Dimension::default()
             };
-            // The flights that climb from this storey: from its floor up to the next's.
+            // The flights of the stair's own storey that leaves this level: a level at a landing is no storey of it, and its
+            // foot may stand off its level. Another level at the same height shows the same floor.
             let floor = m.elevation(level);
-            let next = (m.levels().iter().map(|(_, l)| l.elevation)).filter(|z| *z > floor + 1.0).fold(f64::INFINITY, f64::min);
-            let here: Vec<&(u32, Run)> = flights.iter().filter(|(_, r)| r.z.0 > floor - 1.0 && r.z.0 < next - 1.0).collect();
+            let storeys = m.storeys(st);
+            let storey = (storeys.iter().find(|(g, ..)| *g == level))
+                .or_else(|| storeys.iter().find(|(g, ..)| (m.elevation(*g) - floor).abs() < 1.0));
+            let (foot, head) = storey.map_or((f64::INFINITY, f64::INFINITY), |(_, z, rise)| (*z, z + rise));
+            let here: Vec<&(u32, Run)> = flights.iter().filter(|(_, r)| r.z.0 > foot - 1.0 && r.z.0 < head - 1.0).collect();
             if here.is_empty() {
                 return Err("no flight of it climbs from this plan's storey".into());
             }

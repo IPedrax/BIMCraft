@@ -254,8 +254,9 @@ fn spot(
 }
 
 /// An aligned or a linear dimension's numbers, each with what goes above and below it. A stair's steps too long for their
-/// segment on one line (`12 risers at 6 7/8" = 6' 10 1/2"`) stand on two, the count over the length, so they need not leave
-/// it: a stair's flights are dimensioned one after another, with no room past the ends.
+/// segment on one line (`12 risers at 6 7/8" = 6' 10 1/2"`) stand on two, the count over the length, and still too long, on
+/// three, the length under the dimension line, so they need not leave it: a stair's flights are dimensioned one after another,
+/// with no room past the ends.
 fn numbers(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<(String, (String, String))> {
     let cross = m.crossings(d).1;
     let span = |i: usize| cross.get(i + 1).zip(cross.get(i)).map_or(f64::INFINITY, |(b, a)| b.0 - a.0);
@@ -264,7 +265,17 @@ fn numbers(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<(String,
             let (above, below) = m.dimension_extra(d, i);
             match label.split_once(" = ") {
                 Some((steps, length)) if d.steps && above.is_empty() && label_width(t, &label, mm) > span(i) => {
-                    (format!("= {length}"), (steps.to_string(), below))
+                    // The count's own two lines, where it breaks the narrowest.
+                    let halves = (steps.match_indices(' '))
+                        .filter_map(|(k, _)| Some((steps.get(..k)?, steps.get(k + 1..)?)))
+                        .map(|(a, b)| (label_width(t, a, mm).max(label_width(t, b, mm)), a, b))
+                        .min_by(|a, b| a.0.total_cmp(&b.0));
+                    match halves {
+                        Some((_, a, b)) if below.is_empty() && label_width(t, steps, mm) > span(i) => {
+                            (b.to_string(), (a.to_string(), format!("= {length}")))
+                        }
+                        _ => (format!("= {length}"), (steps.to_string(), below)),
+                    }
                 }
                 _ => (label, (above, below)),
             }

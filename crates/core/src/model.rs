@@ -15411,18 +15411,17 @@ impl Model {
 
     /// A dimension's lengths with the steps each is of, where it is of a stair's: how many risers or treads, and how long each.
     fn stepped_labels(&self, d: &Dimension, values: &[f64], length: &impl Fn(f64) -> String) -> Vec<String> {
-        let (_, stations) = self.stations(d);
-        (values.iter().enumerate())
-            .map(|(i, &v)| {
-                let (Some((_, _, a)), Some((_, _, b))) = (stations.get(i), stations.get(i + 1)) else { return length(v) };
-                let Some(steps) = crate::stairs::measure::between(self, d.view, a, b, v) else { return length(v) };
+        let t = self.dimension_type(d);
+        (values.iter().zip(crate::stairs::measure::between(self, d)))
+            .map(|(&v, steps)| {
+                let Some(steps) = steps else { return length(v) };
                 let words = if steps.risers {
                     self.language.word("{count} risers at {each} = {total}")
                 } else {
                     self.language.word("{count} treads at {each} = {total}")
                 };
                 // A step's size reads in inches alone, as steps are called out: 6 7/8", never 0'-6 7/8".
-                let each = length(steps.each);
+                let each = t.step_length(self.units, self.decimals, steps.count, steps.each).unwrap_or_else(|| length(steps.each));
                 let each = each.strip_prefix("0'-").map_or(each.as_str(), |inches| inches.strip_prefix("0 ").unwrap_or(inches));
                 (words.replace("{count}", &steps.count.to_string())).replace("{each}", each).replace("{total}", &length(v))
             })
@@ -18565,6 +18564,11 @@ impl Model {
                         Err(_) if r.link.is_some() => {
                             lost = true;
                             continue;
+                        }
+                        // A stair has a view's worth of them at a time: which view says where to look.
+                        Err(e) if matches!(r.face, Face::Stair(_)) => {
+                            let place = self.view_name(d.view.unwrap_or(d.level)).unwrap_or_default();
+                            return Err(format!("{who} in {place}: {e}"));
                         }
                         Err(e) => return Err(format!("{who}: {e}")),
                     };
