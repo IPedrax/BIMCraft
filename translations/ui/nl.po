@@ -2963,7 +2963,7 @@ msgid "Apply {}"
 msgstr "{} toepassen"
 
 #: crates/core/src/family/title_block.rs:175
-#: crates/core/src/model.rs:4588
+#: crates/core/src/model.rs:4590
 #: crates/core/src/schedule.rs:1958
 #: crates/ui-egui/src/properties.rs:632
 #: crates/ui-rune/src/props/table.rs:245
@@ -3486,14 +3486,14 @@ msgid "At the wall centre line"
 msgstr ""
 
 #: crates/core/src/codes/checks.rs:259
-#: crates/core/src/model.rs:7856
-#: crates/core/src/model.rs:7893
+#: crates/core/src/model.rs:7858
+#: crates/core/src/model.rs:7895
 msgid "At wall centre line"
 msgstr "Op de hartlijn van de wand"
 
 #: crates/core/src/codes/checks.rs:260
-#: crates/core/src/model.rs:7857
-#: crates/core/src/model.rs:7894
+#: crates/core/src/model.rs:7859
+#: crates/core/src/model.rs:7896
 msgid "At wall finish"
 msgstr "Op de afwerking van de wand"
 
@@ -3935,7 +3935,7 @@ msgstr ""
 msgid "Bands made for the ground as it is: six over its range"
 msgstr ""
 
-#: crates/core/src/model.rs:9087
+#: crates/core/src/model.rs:9089
 msgid "Bark"
 msgstr ""
 
@@ -4461,7 +4461,7 @@ msgstr ""
 msgid "Break Long Lines"
 msgstr ""
 
-#: crates/core/src/model.rs:9068
+#: crates/core/src/model.rs:9070
 msgid "Brick"
 msgstr "Baksteen"
 
@@ -4504,7 +4504,7 @@ msgstr ""
 msgid "Bring to Front: draw the selected detail elements over every other one in the view"
 msgstr ""
 
-#: crates/core/src/model.rs:10107
+#: crates/core/src/model.rs:10109
 msgid "Bringing the project up to date"
 msgstr "Het project wordt bijgewerkt"
 
@@ -4792,7 +4792,7 @@ msgstr ""
 msgid "By View"
 msgstr "Per weergave"
 
-#: crates/core/src/model.rs:7858
+#: crates/core/src/model.rs:7860
 #: crates/ui-egui/src/orbit/sweep_edit.rs:692
 msgid "By Wall"
 msgstr ""
@@ -5733,7 +5733,7 @@ msgstr "Breedte middentrapboom (optioneel)"
 msgid "Centreline"
 msgstr "Hartlijn"
 
-#: crates/core/src/model.rs:9076
+#: crates/core/src/model.rs:9078
 msgid "Ceramic tile"
 msgstr "Keramische tegel"
 
@@ -8087,7 +8087,7 @@ msgstr "Conceptuele massa"
 msgid "Concrete"
 msgstr "Beton"
 
-#: crates/core/src/model.rs:9070
+#: crates/core/src/model.rs:9072
 msgid "Concrete block"
 msgstr "Betonblok"
 
@@ -8595,7 +8595,7 @@ msgstr ""
 msgid "Copies the file into the same folder, so each project has its own. It takes {} more on the disk."
 msgstr "Kopieert het bestand naar dezelfde map, zodat elk project zijn eigen heeft. Het neemt {} meer schijfruimte in."
 
-#: crates/core/src/model.rs:9084
+#: crates/core/src/model.rs:9086
 msgid "Copper"
 msgstr "Koper"
 
@@ -8750,15 +8750,15 @@ msgstr "De selectie wordt gekopieerd: laat los om de kopieën daar te plaatsen, 
 msgid "Core"
 msgstr "Kern"
 
-#: crates/core/src/model.rs:1269
+#: crates/core/src/model.rs:1271
 msgid "Core Centreline"
 msgstr "Hartlijn van de kern"
 
-#: crates/core/src/model.rs:1272
+#: crates/core/src/model.rs:1274
 msgid "Core Face: Exterior"
 msgstr "Kernvlak: buitenkant"
 
-#: crates/core/src/model.rs:1273
+#: crates/core/src/model.rs:1275
 msgid "Core Face: Interior"
 msgstr "Kernvlak: binnenkant"
 
@@ -9258,7 +9258,7 @@ msgid "Create {}"
 msgstr "{} maken"
 
 #: crates/core/src/family/title_block.rs:174
-#: crates/core/src/model.rs:4587
+#: crates/core/src/model.rs:4589
 #: crates/core/src/schedule.rs:1957
 #: crates/ui-egui/src/properties.rs:631
 #: crates/ui-rune/src/props/table.rs:244
@@ -9759,7 +9759,7 @@ msgstr ""
 
 #: crates/core/src/family/revision_table.rs:51
 #: crates/core/src/family/title_block.rs:177
-#: crates/core/src/model.rs:4590
+#: crates/core/src/model.rs:4592
 #: crates/core/src/schedule.rs:1227
 #: crates/core/src/schedule.rs:1960
 #: crates/ui-egui/src/display.rs:301
@@ -11091,11 +11091,11 @@ msgstr "Gestippeld"
 msgid "Double Door"
 msgstr "Dubbele deur"
 
-#: crates/core/src/model.rs:7473
+#: crates/core/src/model.rs:7475
 msgid "Double Sliding"
 msgstr "Dubbel schuivend"
 
-#: crates/core/src/model.rs:7471
+#: crates/core/src/model.rs:7473
 msgid "Double Swing"
 msgstr "Dubbel draaiend"
 
@@ -11762,7 +11762,7 @@ msgstr "Aardingselektrode (EG): een staaf in de grond geslagen vanaf het niveau,
 msgid "Earthing Electrodes"
 msgstr "Aardingselektroden"
 
-#: crates/core/src/model.rs:4517
+#: crates/core/src/model.rs:4519
 #: crates/ui-egui/src/canvas.rs:3016
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:793
@@ -13882,11 +13882,11 @@ msgstr "Bewerkmodus voltooien: het pad, lijnen en bogen aaneengesloten, terug na
 msgid "Finish Edit Mode: the profile, closed into loops, back to the sweep"
 msgstr "Bewerkmodus voltooien: het profiel, gesloten tot lussen, terug naar de sweep"
 
-#: crates/core/src/model.rs:1270
+#: crates/core/src/model.rs:1272
 msgid "Finish Face: Exterior"
 msgstr "Afwerking: buitenkant"
 
-#: crates/core/src/model.rs:1271
+#: crates/core/src/model.rs:1273
 msgid "Finish Face: Interior"
 msgstr "Afwerking: binnenkant"
 
@@ -14042,7 +14042,7 @@ msgstr ""
 msgid "Fittings"
 msgstr ""
 
-#: crates/core/src/model.rs:7475
+#: crates/core/src/model.rs:7477
 msgid "Fixed"
 msgstr "Vast"
 
@@ -14514,7 +14514,7 @@ msgstr "Map: de scriptmap openen in je bestandsbeheer"
 msgid "Folders you make, nest and drag views, sheets and schedules into, as Archicad does."
 msgstr ""
 
-#: crates/core/src/model.rs:7474
+#: crates/core/src/model.rs:7476
 msgid "Folding"
 msgstr "Vouwend"
 
@@ -14526,7 +14526,7 @@ msgstr ""
 msgid "Folding Marks"
 msgstr ""
 
-#: crates/core/src/model.rs:9086
+#: crates/core/src/model.rs:9088
 msgid "Foliage"
 msgstr ""
 
@@ -15437,13 +15437,13 @@ msgid "Graphics follow parent view {}"
 msgstr "De grafische weergave volgt de bovenliggende weergave {}"
 
 #: crates/core/src/fills.rs:411
-#: crates/core/src/model.rs:9110
-#: crates/core/src/model.rs:9239
+#: crates/core/src/model.rs:9112
+#: crates/core/src/model.rs:9241
 msgid "Grass"
 msgstr "Gras"
 
-#: crates/core/src/model.rs:9112
-#: crates/core/src/model.rs:9240
+#: crates/core/src/model.rs:9114
+#: crates/core/src/model.rs:9242
 msgid "Gravel"
 msgstr "Grind"
 
@@ -15698,10 +15698,10 @@ msgstr "Hulplijnen van het hele model"
 msgid "Gutters"
 msgstr ""
 
-#: crates/core/src/model.rs:9075
-#: crates/core/src/model.rs:9202
+#: crates/core/src/model.rs:9077
 #: crates/core/src/model.rs:9204
-#: crates/core/src/model.rs:9215
+#: crates/core/src/model.rs:9206
+#: crates/core/src/model.rs:9217
 msgid "Gypsum board"
 msgstr "Gipsplaat"
 
@@ -19792,7 +19792,7 @@ msgstr ""
 msgid "Lowest column"
 msgstr ""
 
-#: crates/core/src/model.rs:9132
+#: crates/core/src/model.rs:9134
 msgid "MDF"
 msgstr "MDF"
 
@@ -20065,7 +20065,7 @@ msgstr "Kaarttegels zijn hier (nog) niet"
 msgid "Map {}"
 msgstr "{} toewijzen"
 
-#: crates/core/src/model.rs:9143
+#: crates/core/src/model.rs:9145
 msgid "Marble"
 msgstr "Marmer"
 
@@ -20078,7 +20078,7 @@ msgid "Margin"
 msgstr "Marge"
 
 #: crates/core/src/materials.rs:22
-#: crates/core/src/model.rs:3521
+#: crates/core/src/model.rs:3523
 #: crates/core/src/schedule.rs:1915
 #: crates/core/src/type_mark.rs:18
 #: crates/ui-egui/src/orbit/fascias.rs:598
@@ -21596,7 +21596,7 @@ msgid "NOT ENCLOSED"
 msgstr "NIET OMSLOTEN"
 
 #: crates/core/src/browser.rs:139
-#: crates/core/src/model.rs:3523
+#: crates/core/src/model.rs:3525
 #: crates/ui-egui/src/adaptive_editor.rs:680
 #: crates/ui-egui/src/adaptive_editor.rs:825
 #: crates/ui-egui/src/areas.rs:854
@@ -22149,7 +22149,7 @@ msgstr ""
 msgid "No Slope: click an edge of a roof's footprint to raise no slope from it, a gable's end or a shed's high edge"
 msgstr ""
 
-#: crates/core/src/model.rs:4635
+#: crates/core/src/model.rs:4637
 msgid "No Title Block"
 msgstr ""
 
@@ -22701,7 +22701,7 @@ msgstr "Genormaliseerde krommeparameter"
 msgid "Normalized Segment Length"
 msgstr "Genormaliseerde segmentlengte"
 
-#: crates/core/src/model.rs:4515
+#: crates/core/src/model.rs:4517
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:793
 #: crates/ui-rune/src/discipline/underlayset.rs:145
@@ -23299,8 +23299,8 @@ msgstr "OK"
 msgid "OK makes the copies at once, each the rise above the one before."
 msgstr ""
 
-#: crates/core/src/model.rs:9131
-#: crates/core/src/model.rs:9213
+#: crates/core/src/model.rs:9133
+#: crates/core/src/model.rs:9215
 msgid "OSB"
 msgstr "OSB"
 
@@ -24802,8 +24802,8 @@ msgstr "Patronen verschijnen in plattegronden, plafondplattegronden, doorsneden 
 msgid "Patterns from a PAT file, AutoCAD's and Revit's"
 msgstr "Patronen uit een PAT-bestand, van AutoCAD en Revit"
 
-#: crates/core/src/model.rs:9121
-#: crates/core/src/model.rs:9231
+#: crates/core/src/model.rs:9123
+#: crates/core/src/model.rs:9233
 msgid "Paving"
 msgstr "Bestrating"
 
@@ -25640,10 +25640,10 @@ msgstr "Stuks"
 msgid "Pin"
 msgstr "Vastpinnen"
 
-#: crates/core/src/model.rs:9130
-#: crates/core/src/model.rs:9196
-#: crates/core/src/model.rs:9203
-#: crates/core/src/model.rs:9214
+#: crates/core/src/model.rs:9132
+#: crates/core/src/model.rs:9198
+#: crates/core/src/model.rs:9205
+#: crates/core/src/model.rs:9216
 msgid "Pine"
 msgstr "Grenen"
 
@@ -27647,7 +27647,7 @@ msgstr "Onderdelen lezen"
 msgid "Reading doors and windows"
 msgstr "Deuren en ramen lezen"
 
-#: crates/core/src/model.rs:10075
+#: crates/core/src/model.rs:10077
 msgid "Reading elements"
 msgstr "Elementen lezen"
 
@@ -27706,7 +27706,7 @@ msgstr ""
 msgid "Reading the points"
 msgstr "De punten lezen"
 
-#: crates/core/src/model.rs:10119
+#: crates/core/src/model.rs:10121
 msgid "Reading the project"
 msgstr "Het project lezen"
 
@@ -28985,8 +28985,8 @@ msgstr "Wijzigingen terugdraaien"
 
 #: crates/core/src/commands.rs:5677
 #: crates/core/src/family/title_block.rs:176
-#: crates/core/src/model.rs:3527
-#: crates/core/src/model.rs:4589
+#: crates/core/src/model.rs:3529
+#: crates/core/src/model.rs:4591
 #: crates/core/src/schedule.rs:1959
 #: crates/core/src/schedule.rs:1977
 #: crates/ui-egui/src/parameters.rs:1918
@@ -29253,7 +29253,7 @@ msgid "Riser:"
 msgstr "Optrede:"
 
 #: crates/core/src/graphics.rs:252
-#: crates/core/src/model.rs:3525
+#: crates/core/src/model.rs:3527
 #: crates/core/src/schedule.rs:1814
 #: crates/core/src/schedule.rs:1877
 msgid "Risers"
@@ -29297,7 +29297,7 @@ msgstr ""
 msgid "Roll back"
 msgstr "Terugdraaien"
 
-#: crates/core/src/model.rs:7477
+#: crates/core/src/model.rs:7479
 msgid "Roller"
 msgstr "Oprollend"
 
@@ -29360,7 +29360,7 @@ msgstr "Dakranden: {} geselecteerd"
 msgid "Roof slope change"
 msgstr "Wijziging van de dakhelling"
 
-#: crates/core/src/model.rs:9077
+#: crates/core/src/model.rs:9079
 msgid "Roof tiles"
 msgstr "Dakpannen"
 
@@ -30264,7 +30264,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:5221
 #: crates/core/src/family/title_block.rs:173
-#: crates/core/src/model.rs:4586
+#: crates/core/src/model.rs:4588
 #: crates/core/src/schedule.rs:1956
 #: crates/ui-egui/src/columnsched.rs:100
 #: crates/ui-egui/src/coordinates.rs:626
@@ -30301,7 +30301,7 @@ msgid "Scale 1:"
 msgstr "Schaal 1:"
 
 #: crates/core/src/family/title_block.rs:178
-#: crates/core/src/model.rs:4591
+#: crates/core/src/model.rs:4593
 #: crates/core/src/schedule.rs:1961
 #: crates/ui-egui/src/properties.rs:642
 #: crates/ui-rune/src/props/table.rs:254
@@ -30490,7 +30490,7 @@ msgstr "Rand van de scope box"
 msgid "Scope Box: click two opposite corners in a plan; put grids, levels and views on it in Properties, and they follow it"
 msgstr "Scope box: klik op twee tegenoverliggende hoeken in een plattegrond; koppel er stramienen, niveaus en weergaven aan in Eigenschappen, en ze volgen hem"
 
-#: crates/core/src/model.rs:9073
+#: crates/core/src/model.rs:9075
 msgid "Screed"
 msgstr "Dekvloer"
 
@@ -30704,7 +30704,7 @@ msgstr "Naam van het doorsnedetype"
 msgid "Section: {}"
 msgstr "Doorsnede: {}"
 
-#: crates/core/src/model.rs:7476
+#: crates/core/src/model.rs:7478
 msgid "Sectional"
 msgstr "Sectionaal"
 
@@ -31509,7 +31509,7 @@ msgid "Sheet List"
 msgstr "Bladenlijst"
 
 #: crates/core/src/family/title_block.rs:172
-#: crates/core/src/model.rs:4585
+#: crates/core/src/model.rs:4587
 #: crates/core/src/schedule.rs:1985
 #: crates/ui-egui/src/properties.rs:630
 #: crates/ui-rune/src/props/table.rs:243
@@ -31518,7 +31518,7 @@ msgstr "Bladnaam"
 
 #: crates/core/src/browser.rs:138
 #: crates/core/src/family/title_block.rs:171
-#: crates/core/src/model.rs:4584
+#: crates/core/src/model.rs:4586
 #: crates/core/src/schedule.rs:1979
 #: crates/ui-egui/src/properties.rs:629
 #: crates/ui-rune/src/props/table.rs:242
@@ -31947,9 +31947,9 @@ msgstr "Zijden"
 msgid "Sides:"
 msgstr "Zijden:"
 
-#: crates/core/src/model.rs:9135
-#: crates/core/src/model.rs:9201
-#: crates/core/src/model.rs:9211
+#: crates/core/src/model.rs:9137
+#: crates/core/src/model.rs:9203
+#: crates/core/src/model.rs:9213
 msgid "Siding"
 msgstr "Gevelbekleding"
 
@@ -32247,7 +32247,7 @@ msgstr "Plaatdikte"
 msgid "Slanted with Wall"
 msgstr "Schuin met de wand"
 
-#: crates/core/src/model.rs:7472
+#: crates/core/src/model.rs:7474
 msgid "Sliding"
 msgstr "Schuivend"
 
@@ -32260,7 +32260,7 @@ msgid "Sliding Window"
 msgstr "Schuifraam"
 
 #: crates/core/src/commands.rs:6921
-#: crates/core/src/model.rs:3526
+#: crates/core/src/model.rs:3528
 #: crates/core/src/schedule.rs:1355
 #: crates/core/src/site/colours.rs:52
 #: crates/ui-egui/src/properties.rs:4215
@@ -32658,7 +32658,7 @@ msgstr ""
 msgid "Sources and licences…"
 msgstr ""
 
-#: crates/core/src/model.rs:4516
+#: crates/core/src/model.rs:4518
 msgid "South"
 msgstr "Zuid"
 
@@ -33849,7 +33849,7 @@ msgstr ""
 msgid "Swept Blends"
 msgstr "Sweep-overgangen"
 
-#: crates/core/src/model.rs:7470
+#: crates/core/src/model.rs:7472
 msgid "Swing"
 msgstr "Draaiend"
 
@@ -38137,7 +38137,7 @@ msgid "Two- and three-key shortcuts are typed plainly, W then A for Wall. A comb
 msgstr "Sneltoetsen van twee en drie toetsen typ je gewoon na elkaar, W en dan A voor Wand. Een combinatie werkt alleen zoals ze hier is toegewezen: Ctrl+D doet niets tot dat zo is."
 
 #: crates/core/src/browser.rs:130
-#: crates/core/src/model.rs:3528
+#: crates/core/src/model.rs:3530
 #: crates/core/src/table.rs:1253
 #: crates/core/src/takeoff.rs:318
 #: crates/ui-egui/src/adaptive_editor.rs:743
@@ -39742,7 +39742,7 @@ msgstr "Wand (WA): elke klik bouwt een wand; Enter of Esc beëindigt de keten"
 msgid "Wall Centre Line"
 msgstr "Hartlijn van de wand"
 
-#: crates/core/src/model.rs:1268
+#: crates/core/src/model.rs:1270
 msgid "Wall Centreline"
 msgstr "Hartlijn van de wand"
 
@@ -39963,7 +39963,7 @@ msgstr "Verlies (%)"
 msgid "Waste:"
 msgstr "Verlies:"
 
-#: crates/core/src/model.rs:9128
+#: crates/core/src/model.rs:9130
 #: crates/core/src/site/scanned.rs:44
 #: crates/ui-egui/src/plants.rs:742
 msgid "Water"
@@ -40030,7 +40030,7 @@ msgstr "Gewicht per meter"
 msgid "Welcome"
 msgstr ""
 
-#: crates/core/src/model.rs:4518
+#: crates/core/src/model.rs:4520
 msgid "West"
 msgstr "West"
 
@@ -40691,7 +40691,7 @@ msgstr "Afstand van de hulplijn tot het element"
 msgid "Witness Line Length"
 msgstr "Lengte van de hulplijn"
 
-#: crates/core/src/model.rs:9119
+#: crates/core/src/model.rs:9121
 msgid "Wood"
 msgstr "Hout"
 
