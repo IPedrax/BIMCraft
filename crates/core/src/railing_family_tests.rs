@@ -732,6 +732,11 @@ fn a_change_waits_while_the_part_it_was_made_to_is_not_there() {
     assert!(tall(&s).is_empty(), "none of the posts left is near it");
     run(&mut s, "modify", json!({"id": id, "path": [[0, 0], [6000, 0]]}));
     assert_eq!(tall(&s), [5000.0], "back where it was");
+    // Cut short from its start, and back.
+    run(&mut s, "modify", json!({"id": id, "path": [[5500, 0], [8500, 0]]}));
+    assert!(tall(&s).is_empty(), "it stood before where the railing begins now: {:?}", tall(&s));
+    run(&mut s, "modify", json!({"id": id, "path": [[0, 0], [6000, 0]]}));
+    assert_eq!(tall(&s), [5000.0], "back where it was");
 }
 
 #[test]
