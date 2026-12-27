@@ -53,7 +53,7 @@ fn stairs_are_numbered_in_reading_order_and_new_ones_go_on() {
 fn a_number_given_by_hand_stays_and_one_repeated_is_given_the_next() {
     let mut s = Session::new();
     let (a, b, c) = (stair(&mut s, 0.0, 9000.0), stair(&mut s, 0.0, 5000.0), stair(&mut s, 0.0, 0.0));
-    run(&mut s, "set_parameter", json!({"ids": [a, b], "params": {"Mark": "Stair 7"}}));
+    run(&mut s, "modify", json!({"ids": [a, b], "params": {"Mark": "Stair 7"}}));
     run(&mut s, "stair_numbers", json!({}));
     assert_eq!((mark(&s, a), mark(&s, b), mark(&s, c)), (json!("Stair 7"), json!("Stair 8"), json!("Stair 9")));
     for bad in [json!({"prefix": "Stair 1"}), json!({"prefix": "a\nb"}), json!({"prefix": 3}), json!({"colour": 1})] {
@@ -64,7 +64,10 @@ fn a_number_given_by_hand_stays_and_one_repeated_is_given_the_next() {
 #[test]
 fn a_stair_schedule_has_a_row_for_each_storey_of_each_stair() {
     let mut s = Session::new();
-    for (n, z) in [("Second", 3000), ("Third", 6600), ("Roof deck", 9600)] {
+    // The storey over the ground is the new project's own.
+    let second = s.model.levels()[1].0;
+    run(&mut s, "modify", json!({"id": second, "name": "Second", "elevation": 3000}));
+    for (n, z) in [("Third", 6600), ("Roof deck", 9600)] {
         run(&mut s, "level", json!({"name": n, "elevation": z}));
     }
     let up = json!({"start": [0, 9000], "angle": 0, "top_level": "Roof deck", "multistorey": true, "width": 1200});
