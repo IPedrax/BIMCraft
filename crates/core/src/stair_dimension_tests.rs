@@ -89,6 +89,11 @@ fn a_section_s_dimensions_count_the_risers_and_find_the_least_headroom() {
     assert!(made[0].1[0].starts_with("11 risers at 6 "), "{r}");
     assert!(made[0].1[1].starts_with("10 risers at 6 "), "{r}");
     assert_eq!(made[1].1, ["12'-0\""], "the whole rise: {r}");
+    // At a quarter inch to the foot they are too long for a flight on one line: on two, each stays beside its own.
+    run(&mut s, "scale", json!({"view": view, "scale": 48}));
+    let Some(Element::Dimension(d)) = s.model.elements.get(made[0].0) else { panic!() };
+    let (places, values) = (crate::render::dimension_text_places(&s.model, d), s.model.dimension_values(d));
+    assert!(places.iter().zip(&values).all(|(p, v)| !p.leader && p.size[0] < *v), "{places:?} {values:?}");
     assert_eq!(made[2].1, ["10 treads at 11\" = 9'-2\""], "{r}");
     // A floor over the foot of the stair: the headroom is measured under it, and follows it.
     run(&mut s, "floor", json!({"boundary": [[-500, -700], [2000, -700], [2000, 700], [-500, 700]], "offset": 3657.6}));

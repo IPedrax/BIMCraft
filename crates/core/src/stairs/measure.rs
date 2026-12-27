@@ -329,14 +329,31 @@ pub fn placed(m: &Model, id: Id, st: &Stair, view: Placing, scale: f64) -> Resul
             if flights.len() > 1 {
                 out.push(make(&[StairLine::Foot(*first), StairLine::Head(*last)], P2(left - near - step, mid), Orient::Vertical, false));
             }
-            for (i, r) in &flights {
-                if r.u.dot(u).abs() < 1.0 - 1e-6 {
+            // Flights one over another alike are dimensioned once: the lowest's under the stair, the others' over all of it, each
+            // from the highest like it, so that no line crosses a flight.
+            let along = |r: &Run| {
+                let (a, b) = ((r.start - s.start).dot(u), (r.end() - s.start).dot(u));
+                (a.min(b).round() as i64, a.max(b).round() as i64, r.risers)
+            };
+            let level: Vec<&(u32, Run)> = flights.iter().filter(|(_, r)| r.u.dot(u).abs() > 1.0 - 1e-6).collect();
+            let top = runs.iter().map(|r| r.z.1).fold(f64::NEG_INFINITY, f64::max);
+            let mut done = Vec::new();
+            for (i, r) in &level {
+                let like = along(r);
+                if done.contains(&like) {
                     continue;
                 }
-                // Under the flight on the floor, over the head of one that climbs from a landing.
-                let y = if i == first { r.z.0 - near } else { r.z.1 + near };
+                let over = done.len();
+                done.push(like);
+                let (i, y) = if i == first {
+                    (*i, r.z.0 - near)
+                } else {
+                    let row = if done.contains(&along(low)) { over.saturating_sub(1) } else { over };
+                    let highest = level.iter().rev().find(|(_, x)| along(x) == like).map_or(*i, |(k, _)| *k);
+                    (highest, top + near + step * row as f64)
+                };
                 let x = ((r.start + r.end()) * 0.5 - s.start).dot(u);
-                out.push(make(&[StairLine::FirstRiser(*i), StairLine::LastRiser(*i)], P2(x, y), Orient::Horizontal, true));
+                out.push(make(&[StairLine::FirstRiser(i), StairLine::LastRiser(i)], P2(x, y), Orient::Horizontal, true));
             }
             // A floor not yet cut open over the stair leaves none: that is `stair_check`'s to say, not a dimension of nothing.
             if let Some((at, step, over)) = least_headroom(m, st).filter(|(_, step, over)| over - step > 1.0) {
