@@ -65,6 +65,8 @@ pub(crate) enum Action {
     PutTagBack,
     /// Another number for a keynote tag.
     ChangeKeynote,
+    /// Edit Slopes on the ceiling selected.
+    EditSlopes,
     /// The rooms the tags selected name, selected instead: a room with a tag has no label of its own to click.
     SelectRoom,
     /// Tags' leaders bent, straight again.
@@ -144,6 +146,7 @@ impl Action {
             Action::EditType => "Edit Type",
             Action::PutTagBack => msg!("Put Tag Back"),
             Action::ChangeKeynote => msg!("Change Keynote…"),
+            Action::EditSlopes => msg!("Edit Slopes"),
             Action::SelectRoom => msg!("Select Room"),
             Action::StraightenLeader => msg!("Straighten Leader"),
             Action::ReattachLeader => msg!("Reattach Leader"),
@@ -366,6 +369,9 @@ impl BimApp {
                     ),
                     Item::new(Action::Delete, true),
                 ]);
+                if self.selected_ceiling().is_some() && !matches!(self.tool, Tool::CeilingSlopes(_)) {
+                    edits.insert(0, Item::new(Action::EditSlopes, self.can_edit_slopes()));
+                }
                 if self.keynote_selected().is_some() {
                     edits.insert(0, Item::new(Action::ChangeKeynote, true));
                 }
@@ -534,6 +540,7 @@ impl BimApp {
                     self.change_keynote(id);
                 }
             }
+            Action::EditSlopes => self.edit_ceiling_slopes(),
             Action::SelectRoom => self.selection = self.tagged_rooms(&self.selection),
             Action::StraightenLeader | Action::ReattachLeader => {
                 let field = if action == Action::StraightenLeader { "leader_bend" } else { "leader_end" };

@@ -10120,7 +10120,15 @@ fn edit_slopes_makes_a_vault_of_a_ceiling_and_takes_a_slope_off_again() {
     h.run();
     click(&mut h, P2(500.0, 3000.0));
     assert_eq!(h.state().selection, vec![c]);
+    // From the ribbon, or from its right-click menu.
     press(&mut h, "Edit Slopes");
+    assert_eq!(h.state().tool, Tool::CeilingSlopes(None));
+    assert!(!h.state().context_items().iter().flatten().any(|i| i.action == Action::EditSlopes), "it is on already");
+    press(&mut h, "Finish");
+    assert_eq!((&h.state().tool, h.state().selection.as_slice()), (&Tool::Modify, &[c][..]), "Finish leaves it, the ceiling selected");
+    assert!(h.state().context_items().iter().flatten().any(|i| i.action == Action::EditSlopes && i.enabled));
+    h.state_mut().act(Action::EditSlopes);
+    h.run();
     assert_eq!(h.state().tool, Tool::CeilingSlopes(None));
     // The first click works: the slope is there to begin with.
     click(&mut h, P2(3000.0, 500.0));
@@ -10138,6 +10146,7 @@ fn edit_slopes_makes_a_vault_of_a_ceiling_and_takes_a_slope_off_again() {
     h.key_press(egui::Key::Enter);
     h.run();
     assert_eq!((field(&h, c, "flat_at"), field(&h, c, "peak")), (json!(3000.0), json!(3000.0)), "{}", h.state().status.text);
+    assert_eq!(h.state().ceiling_slopes.flat, "3000 mm", "with its unit, as Peak Height beside it");
     // Picked, the other edge shows its slope; clicked again, it stops sloping.
     click(&mut h, P2(3000.0, 500.0));
     assert_eq!((&h.state().tool, h.state().ceiling_slopes.slope.as_str()), (&Tool::CeilingSlopes(Some(0)), "30°"));
@@ -10147,6 +10156,35 @@ fn edit_slopes_makes_a_vault_of_a_ceiling_and_takes_a_slope_off_again() {
     assert_eq!(field(&h, c, "slopes"), json!([30.0, 30.0, 30.0, 30.0]));
     press(&mut h, "Make Level");
     assert_eq!((field(&h, c, "slopes"), field(&h, c, "flat_at")), (Value::Null, Value::Null));
+}
+
+/// The slopes' labels of a tray whose slopes are too narrow for them stand on its flat top, off the line round it.
+#[test]
+fn edit_slopes_letters_a_narrow_slope_on_the_flat_top() {
+    let tray =
+        r#"ceiling {"boundary": [[500, 500], [7500, 500], [7500, 5500], [500, 5500]], "offset": 2400, "slopes": 45, "flat_at": 2700}"#;
+    let mut h = app(&format!("{BOX}\n{tray}"));
+    let c = ids(&h, "ceiling")[0];
+    h.state_mut().open_sheet(Sheet::Ceiling(100000));
+    h.run();
+    click(&mut h, P2(500.0, 3000.0));
+    assert_eq!(h.state().selection, vec![c]);
+    press(&mut h, "Edit Slopes");
+    h.run();
+    // Its flat top, 300 mm in from each edge, on the screen.
+    let (a, b) = (h.state().screen(P2(800.0, 5200.0)), h.state().screen(P2(7200.0, 800.0)));
+    let flat = egui::Rect::from_two_pos(a, b);
+    let labels: Vec<egui::Rect> = h
+        .output()
+        .shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.text() == "45°" => Some(egui::Rect::from_min_size(t.pos, t.galley.size())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(labels.len(), 4);
+    assert!(labels.iter().all(|l| flat.contains_rect(*l)), "{labels:?} in {flat:?}");
 }
 
 /// Edit Slopes on a vault and on a tray in the three looks, and a sloped ceiling's Properties, to look at: run with

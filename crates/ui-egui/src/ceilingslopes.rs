@@ -7,13 +7,13 @@ use bimcraft_core::model::{Ceiling, Element, Id, Model};
 use bimcraft_core::render::View;
 use bimcraft_core::units::Units;
 use bimcraft_i18n::msg;
-use egui::{Align2, Key, Rect, Stroke, TextEdit, Ui, vec2};
+use egui::{Align2, FontId, Key, Pos2, Rect, Stroke, TextEdit, Ui, Vec2, vec2};
 use serde_json::{Value, json};
 
 use crate::canvas::{PICK, tag};
 use crate::lang::{t, tf};
 use crate::properties::roof_pitch;
-use crate::style::canvas_pal;
+use crate::style::{canvas_pal, pal};
 use crate::{BimApp, Sheet, Status, Tool};
 
 /// What Edit Slopes' Options Bar holds.
@@ -96,7 +96,24 @@ impl BimApp {
     /// The Options Bar's Flat Top At as the selected ceiling has it.
     fn fill_ceiling_flat(&mut self) {
         let flat = self.selected_ceiling().and_then(|(_, c)| c.flat_at);
-        self.ceiling_slopes.flat = flat.map(|f| self.session.model.field(f)).unwrap_or_default();
+        self.ceiling_slopes.flat = flat.map(|f| self.length_said(f)).unwrap_or_default();
+    }
+
+    /// `mm` with its unit, to be typed over; as a field says it where the project rounds it to another length.
+    fn length_said(&self, mm: f64) -> String {
+        let m = &self.session.model;
+        let said = m.with_unit(mm);
+        if m.units.parse(&said).is_some_and(|back| (back - mm).abs() < 0.01) { said } else { m.field(mm) }
+    }
+
+    /// Edit Slopes left, the ceiling still selected.
+    pub(crate) fn finish_ceiling_slopes(&mut self) {
+        self.set_tool(Tool::Modify);
+    }
+
+    /// Whether Edit Slopes can start on what is selected: one ceiling that no room keeps level.
+    pub(crate) fn can_edit_slopes(&self) -> bool {
+        self.selected_ceiling().is_some_and(|(id, _)| self.session.model.finish_of(id).is_none())
     }
 
     /// The slope typed on the Options Bar, or none and why.
@@ -178,7 +195,7 @@ impl BimApp {
         let l = ui.label(t("Flat Top At:"));
         let hint = t("None");
         let r = ui
-            .add_enabled(c.sloped(), TextEdit::singleline(&mut self.ceiling_slopes.flat).desired_width(72.0).hint_text(hint))
+            .add_enabled(c.sloped(), TextEdit::singleline(&mut self.ceiling_slopes.flat).desired_width(88.0).hint_text(hint))
             .labelled_by(l.id)
             .on_hover_text(t("How high over the level the slopes stop and the ceiling goes flat; empty, they rise until they meet"));
         if enter(ui, &r) {
@@ -188,7 +205,9 @@ impl BimApp {
                     self.run("modify", json!({"id": id, "flat_at": Value::Null}));
                 }
                 (false, Some(mm)) => {
-                    self.run("modify", json!({"id": id, "flat_at": mm}));
+                    if self.run("modify", json!({"id": id, "flat_at": mm})).is_some() {
+                        self.fill_ceiling_flat();
+                    }
                 }
                 (false, None) => {
                     self.status = Status { text: tf("`{}` is not a length", &[&typed]), error: true, folders: Vec::new() };
@@ -218,6 +237,8 @@ impl BimApp {
             .input(|i| i.pointer.hover_pos())
             .filter(|h| rect.contains(*h))
             .and_then(|h| edge_at(&c, v.mm((h.x - rect.min.x, h.y - rect.min.y)), f64::from(PICK) / v.scale));
+        let shape = m.ceiling_shape(&c).ok().flatten();
+        let creases: Vec<(Pos2, Pos2)> = shape.iter().flat_map(|s| &s.creases).map(|(a, b)| (at(*a), at(*b))).collect();
         let inward = if geom::area(&c.boundary) < 0.0 { -1.0 } else { 1.0 };
         for (i, ((a, b), slope)) in geom::ring_edges(&c.boundary).zip(slopes(&c)).enumerate() {
             let (from, to) = (at(a), at(b));
@@ -239,24 +260,51 @@ impl BimApp {
             let foot = at(mid);
             let way = at(mid + (b - a).unit().perp() * (inward * 1000.0)) - foot;
             let (u, side) = (way.normalized(), way.normalized().rot90());
-            let head = foot + u * 34.0;
+            let text = said(slope, m.units);
+            // How far the label reaches along the arrow, its soft background with it.
+            let size = p.layout_no_wrap(text.clone(), FontId::proportional(12.0), pal().accent).size() + vec2(6.0, 2.0);
+            let long = u.x.abs() * size.x + u.y.abs() * size.y;
+            let turns = crossed(foot, u, creases.iter().copied());
+            let (mut tip, mut label) = (34.0_f32, 38.0 + long / 2.0);
+            // Where the slope is too narrow for both, the arrow stays on it and the label goes just inside the flat top, if it
+            // fits there: never across the line between them.
+            if let Some(&edge) = turns.first()
+                && label + long / 2.0 + 4.0 > edge
+            {
+                let past = edge + 4.0 + long / 2.0;
+                let flat = c.flat_at.is_some() && turns.get(1).is_none_or(|next| past + long / 2.0 + 4.0 <= *next);
+                if flat {
+                    (tip, label) = (tip.min(edge - 4.0).max(12.0), past);
+                }
+            }
+            let head = foot + u * tip;
             p.line_segment([foot, head - u * 6.0], Stroke::new(1.5, accent));
             p.add(egui::Shape::convex_polygon(vec![head, head - u * 9.0 + side * 4.0, head - u * 9.0 - side * 4.0], accent, Stroke::NONE));
-            tag(&p, head + u * 12.0, Align2::CENTER_CENTER, said(slope, m.units));
-        }
-    }
-
-    /// Properties' way into Edit Slopes, for one ceiling that no room keeps level.
-    pub(crate) fn ceiling_slope_button(&mut self, ui: &mut Ui) {
-        let Some((id, _)) = self.selected_ceiling() else { return };
-        if self.session.model.finish_of(id).is_none()
-            && !matches!(self.tool, Tool::CeilingSlopes(_))
-            && ui.button(t(msg!("Edit Slopes…"))).on_hover_text(t(EDIT_SLOPES)).clicked()
-        {
-            self.edit_ceiling_slopes();
+            tag(&p, foot + u * label, Align2::CENTER_CENTER, text);
         }
     }
 }
 
+/// Where the ray from `foot` along `u` (one long) crosses `lines`, how far along it, nearest first.
+fn crossed(foot: Pos2, u: Vec2, lines: impl Iterator<Item = (Pos2, Pos2)>) -> Vec<f32> {
+    let cross = |a: Vec2, b: Vec2| a.x * b.y - a.y * b.x;
+    let mut at: Vec<f32> = lines
+        .filter_map(|(a, b)| {
+            let (along, to) = (b - a, a - foot);
+            let across = cross(u, along);
+            // Side by side with it, or a point.
+            if across.abs() < 1e-3 {
+                return None;
+            }
+            let (far, on) = (cross(to, along) / across, cross(to, u) / across);
+            (far > 1.0 && (0.0..=1.0).contains(&on)).then_some(far)
+        })
+        .collect();
+    at.sort_by(f32::total_cmp);
+    at
+}
+
 pub(crate) const EDIT_SLOPES: &str =
     msg!("Edit Slopes: click the edges the ceiling rises from, each at its own slope; two opposite edges make a vault, every edge a hip");
+
+pub(crate) const FINISH: &str = msg!("Finish: leave Edit Slopes; the ceiling keeps its slopes");
