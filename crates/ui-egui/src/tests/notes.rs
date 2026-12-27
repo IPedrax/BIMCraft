@@ -245,7 +245,7 @@ fn note_arrowhead_shots() {
 #[test]
 fn a_list_is_written_item_by_item_with_enter_tab_and_backspace() {
     use bimcraft_core::text::paragraphs::List;
-    let mut h = app(BOX);
+    let mut h = app_at(BOX, 0.05);
     text_tool(&mut h);
     click(&mut h, P2(2000.0, 2000.0));
     typed(&mut h, "Verify");
@@ -274,6 +274,8 @@ fn a_list_is_written_item_by_item_with_enter_tab_and_backspace() {
     let set: Vec<_> = n.paragraphs.iter().map(|p| (p.from, p.to, p.list, p.level)).collect();
     assert_eq!(set, [(0, 1, Some(List::Number), 0), (1, 2, Some(List::Number), 1), (2, 3, None, 1)]);
     // An empty item at the first level: Enter ends the list, and the next finishes.
+    key(&mut h, Key::Escape);
+    key(&mut h, Key::Escape);
     double_click(&mut h, P2(2200.0, 1900.0));
     h.state_mut().note_edit.as_mut().unwrap().put(6, false);
     key(&mut h, Key::Enter);
@@ -327,7 +329,7 @@ fn properties_set_a_notes_columns_and_spacing() {
     }
     let n = note(&h, id);
     assert_eq!((n.width, n.columns, n.line_spacing, n.paragraph_spacing), (Some(40.0), 2, Some(1.5), Some(1.0)));
-    type_into(&mut h, "Line Spacing", "");
+    type_into(&mut h, "Line Spacing", " ");
     key(&mut h, Key::Enter);
     assert_eq!(note(&h, id).line_spacing, None);
 }
@@ -351,7 +353,7 @@ fn note_list_shots() {
         {"from": 6, "to": 7, "list": "number"}, {"from": 8, "to": 11, "list": "number"}, {"from": 12, "to": 15, "hanging": 14}]);
     let runs = json!([{"from": 0, "to": 7, "bold": true}]);
     let script = format!(
-        "{BOX}\nsheet {{\"number\": \"A0.1\", \"name\": \"General Notes\", \"size\": \"A3\"}}\ntext {{\"text\": \"{text}\", \"view\": \"A0.1\", \
+        "{BOX}\nsheet {{\"number\": \"A0.1\", \"name\": \"General Notes\"}}\ntext {{\"text\": \"{text}\", \"view\": \"A0.1\", \
          \"at\": [40, 260], \"width\": 80, \"columns\": 3, \"column_gap\": 10, \"paragraph_spacing\": 1.5, \"override_format\": true, \
          \"runs\": {runs}, \"paragraphs\": {paragraphs}}}"
     );
