@@ -25,6 +25,7 @@ use crate::lang::{t, tf};
 use crate::style::{canvas_pal, pal};
 use crate::{BimApp, Sheet, Status, Tool, big_button, draw, inked_button, panel, ribbon, small_button};
 
+mod roof;
 pub(crate) mod transform;
 
 /// What Finish Edit Mode makes of the lines.
@@ -1022,6 +1023,10 @@ impl BimApp {
             && let Ok(lines) = serde_json::from_value::<Vec<SketchLine>>(r["sketch"].clone())
         {
             self.start_sketch(Of::Edit(id), lines);
+            // A roof's opens in Modify, its edges ready to be picked: a line is drawn once a shape is taken.
+            if self.sketching_roof() {
+                self.tool = Tool::Modify;
+            }
         }
     }
 
@@ -2534,7 +2539,7 @@ impl BimApp {
 
     /// Whether the sketch is a roof's footprint, new or an existing roof's being edited: its Pick Walls distance is an
     /// overhang.
-    fn sketching_roof(&self) -> bool {
+    pub(crate) fn sketching_roof(&self) -> bool {
         match self.sketch.as_ref().map(|sk| sk.of) {
             Some(Of::Contour(draft)) => matches!(draft.target, ContourTarget::Roof { .. }),
             Some(Of::Edit(id)) => matches!(self.session.model.elements.get(id), Some(Element::Roof(r)) if r.extrusion.is_none()),
@@ -2683,6 +2688,8 @@ impl BimApp {
                 msg!("Pick Walls: a boundary line on the wall's core face under the pointer.")
             }
             Tool::SketchPick => msg!("Pick Walls: a boundary line on the wall's finish face under the pointer."),
+            Tool::RoofEdge { slopes: true } => msg!("Click a line of the roof's footprint: it raises a slope again."),
+            Tool::RoofEdge { slopes: false } => msg!("Click a line of the roof's footprint: it raises no slope."),
             // Move, Copy, Rotate and Mirror on the lines picked, as on a selection.
             Tool::Move(None) | Tool::Copy(None) => msg!("Click a base point to measure from."),
             Tool::Move(Some(_)) => msg!("Click where the base point goes, or type a distance and press Enter. Esc cancels."),

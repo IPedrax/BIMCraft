@@ -268,17 +268,17 @@ mod tests {
         run(&mut s, "image", json!({"data": data(8, 8, RED, BLUE), "view": "A101"}));
         let text = s.model.to_json().unwrap();
         let mut file: Value = serde_json::from_str(&text).unwrap();
-        assert!(file["format"].as_u64().unwrap() >= 30, "a build of 29 can't read a picture without a level: {}", file["format"]);
+        assert!(file["format"].as_u64().unwrap() >= 41, "a build of 40 can't read a picture without a level: {}", file["format"]);
         let (m, left_out) = Model::read(&text).unwrap();
         assert!(left_out.is_empty(), "{left_out:?}");
         let on = |m: &Model| m.elements.values().filter(|e| matches!(e, Element::Image(im) if im.view == Some(m.guid(id)))).count();
         assert_eq!(on(&m), 1);
 
-        // And a file of 29, its picture in a plan, opens as it was.
+        // And a file of 40, its picture in a plan, opens as it was.
         let mut s = Session::new();
         run(&mut s, "image", json!({"data": data(8, 8, RED, BLUE), "view": PLAN}));
         file = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
-        file["format"] = json!(29);
+        file["format"] = json!(40);
         let (m, left_out) = Model::read(&file.to_string()).unwrap();
         assert!(left_out.is_empty() && m.elements == s.model.elements, "{left_out:?}");
     }
