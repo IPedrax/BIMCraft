@@ -52,9 +52,6 @@ pub fn strips(m: &Model, st: &Stair, t: &StairType, l: &Layout) -> Vec<Strip> {
         let each = (run.z.1 - run.z.0) / f64::from(run.risers);
         let going = if run.risers > 1 { run.going() } else { st.tread };
         for k in 1..=run.risers {
-            if t.strip_ends && k != 1 && k != run.risers {
-                continue;
-            }
             let line = if k == run.risers { run.length } else { f64::from(k - 1) * going };
             // No farther back than the next riser.
             let (a, b) = (line - out + near, (line - out + far).min(line + going));
@@ -68,11 +65,7 @@ pub fn strips(m: &Model, st: &Stair, t: &StairType, l: &Layout) -> Vec<Strip> {
     }
     // The steps no run has: winders, round an arc, a spiral's.
     let nosings = all_nosings(m, st, l);
-    let (low, high) = nosings.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), s| (lo.min(s.z), hi.max(s.z)));
     for s in &nosings {
-        if t.strip_ends && s.z > low + 1.0 && s.z < high - 1.0 {
-            continue;
-        }
         let back = s.out * -1.0;
         let mid = (s.a + s.b) * 0.5;
         // Cut to the step it is on, which narrows toward the inside of a turn.
@@ -90,7 +83,27 @@ pub fn strips(m: &Model, st: &Stair, t: &StairType, l: &Layout) -> Vec<Strip> {
             made_of.push(Strip { ring, z: s.z, way: back });
         }
     }
+    if t.strip_ends {
+        ends(m, st, l, &mut made_of);
+    }
     made_of
+}
+
+/// `strips` with only each flight's first and last kept: a flight goes from a floor or a landing up to the next, round the
+/// winders on its way.
+fn ends(m: &Model, st: &Stair, l: &Layout, strips: &mut Vec<Strip>) {
+    // The heights a flight ends at, and with them the flight a step is of: the one that climbs to the first of them it is not over.
+    let mut stops: Vec<f64> = l.pads.iter().filter(|p| !p.tread).map(|p| p.z).collect();
+    stops.extend(m.storeys(st).iter().map(|(_, base, rise)| base + rise));
+    stops.sort_by(f64::total_cmp);
+    let flight = |z: f64| stops.partition_point(|s| *s < z - 1.0);
+    let mut reach: Vec<(f64, f64)> = vec![(f64::INFINITY, f64::NEG_INFINITY); stops.len() + 1];
+    for s in strips.iter() {
+        if let Some((low, high)) = reach.get_mut(flight(s.z)) {
+            (*low, *high) = (low.min(s.z), high.max(s.z));
+        }
+    }
+    strips.retain(|s| reach.get(flight(s.z)).is_some_and(|(low, high)| s.z < low + 1.0 || s.z > high - 1.0));
 }
 
 /// The strips as solids, each with a material of its own.
