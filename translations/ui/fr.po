@@ -1031,7 +1031,7 @@ msgstr ""
 msgid "A reference: shown and kept, checked by nothing yet"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:510
+#: crates/ui-egui/src/orbit/sweep_edit.rs:511
 msgid "A return's angle is more than 0° and less than 180°."
 msgstr ""
 
@@ -1836,11 +1836,11 @@ msgstr ""
 msgid "Add/Remove Segments: in a section, an elevation or the 3D view, click a stretch of a grid line to take it off and merge the panels either side, or click where one was to put it back"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:474
+#: crates/ui-egui/src/orbit/sweep_edit.rs:475
 msgid "Add/Remove Walls"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:472
+#: crates/ui-egui/src/orbit/sweep_edit.rs:473
 msgid "Add/Remove Walls: click a wall to run this sweep along it at the same height, or one that has it to take it off"
 msgstr ""
 
@@ -2643,7 +2643,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/modify.rs:563
 #: crates/ui-egui/src/lib.rs:10819
 #: crates/ui-egui/src/lib.rs:10845
-#: crates/ui-egui/src/orbit/sweep_edit.rs:496
+#: crates/ui-egui/src/orbit/sweep_edit.rs:497
 #: crates/ui-rune/src/messages.rs:29
 msgid "Angle:"
 msgstr "Angle:"
@@ -4793,7 +4793,7 @@ msgid "By View"
 msgstr "Par vue"
 
 #: crates/core/src/model.rs:7858
-#: crates/ui-egui/src/orbit/sweep_edit.rs:692
+#: crates/ui-egui/src/orbit/sweep_edit.rs:693
 msgid "By Wall"
 msgstr ""
 
@@ -7989,7 +7989,7 @@ msgstr "Commandes, une par ligne (id {paramètres json} ; # commence un commenta
 #: crates/core/src/schedule.rs:1957
 #: crates/core/src/type_mark.rs:20
 #: crates/ui-egui/src/orbit/reveals.rs:478
-#: crates/ui-egui/src/orbit/sweep_edit.rs:654
+#: crates/ui-egui/src/orbit/sweep_edit.rs:655
 #: crates/ui-egui/src/properties.rs:552
 msgid "Comments"
 msgstr ""
@@ -8331,7 +8331,7 @@ msgstr ""
 #: crates/ui-egui/src/orbit/gutters.rs:226
 #: crates/ui-egui/src/orbit/reveals.rs:391
 #: crates/ui-egui/src/orbit/reveals.rs:441
-#: crates/ui-egui/src/orbit/sweep_edit.rs:633
+#: crates/ui-egui/src/orbit/sweep_edit.rs:634
 #: crates/ui-egui/src/properties.rs:276
 #: crates/ui-egui/src/properties.rs:1085
 #: crates/ui-rune/src/props/table.rs:16
@@ -10748,7 +10748,7 @@ msgstr ""
 #: crates/ui-egui/src/orbit/fascias.rs:601
 #: crates/ui-egui/src/orbit/gutters.rs:238
 #: crates/ui-egui/src/orbit/reveals.rs:473
-#: crates/ui-egui/src/orbit/sweep_edit.rs:644
+#: crates/ui-egui/src/orbit/sweep_edit.rs:645
 #: crates/ui-egui/src/properties.rs:1083
 msgid "Dimensions"
 msgstr "Cotes"
@@ -10894,7 +10894,7 @@ msgstr ""
 
 #: crates/ui-egui/src/orbit/reveals.rs:393
 #: crates/ui-egui/src/orbit/reveals.rs:445
-#: crates/ui-egui/src/orbit/sweep_edit.rs:639
+#: crates/ui-egui/src/orbit/sweep_edit.rs:640
 msgid "Distance Along Wall"
 msgstr ""
 
@@ -12172,7 +12172,7 @@ msgstr "Modifier le haut: esquisser le haut du raccord, à sa seconde extrémit�
 #: crates/ui-egui/src/orbit/gutters.rs:211
 #: crates/ui-egui/src/orbit/reveals.rs:384
 #: crates/ui-egui/src/orbit/reveals.rs:429
-#: crates/ui-egui/src/orbit/sweep_edit.rs:606
+#: crates/ui-egui/src/orbit/sweep_edit.rs:607
 #: crates/ui-egui/src/properties.rs:3601
 #: crates/ui-egui/src/properties.rs:3638
 #: crates/ui-rune/src/ui/properties/selector.rs:90
@@ -13118,7 +13118,7 @@ msgid "Extents"
 msgstr "Étendue"
 
 #: crates/ui-egui/src/orbit/reveals.rs:466
-#: crates/ui-egui/src/orbit/sweep_edit.rs:676
+#: crates/ui-egui/src/orbit/sweep_edit.rs:677
 #: crates/ui-egui/src/properties.rs:365
 msgid "Exterior"
 msgstr ""
@@ -13184,7 +13184,7 @@ msgid "Fabric"
 msgstr "Tissu"
 
 #: crates/ui-egui/src/orbit/reveals.rs:465
-#: crates/ui-egui/src/orbit/sweep_edit.rs:675
+#: crates/ui-egui/src/orbit/sweep_edit.rs:676
 msgid "Face"
 msgstr ""
 
@@ -14146,7 +14146,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:9659
 #: crates/ui-egui/src/lib.rs:9680
 #: crates/ui-egui/src/lib.rs:9762
-#: crates/ui-egui/src/orbit/sweep_edit.rs:685
+#: crates/ui-egui/src/orbit/sweep_edit.rs:686
 #: crates/ui-egui/src/sketch.rs:2786
 msgid "Flip"
 msgstr "Retourner"
@@ -16230,8 +16230,8 @@ msgstr ""
 #: crates/ui-egui/src/materials.rs:50
 #: crates/ui-egui/src/orbit/fascias.rs:73
 #: crates/ui-egui/src/orbit/reveals.rs:344
-#: crates/ui-egui/src/orbit/sweep_edit.rs:452
-#: crates/ui-egui/src/orbit/sweeps.rs:143
+#: crates/ui-egui/src/orbit/sweep_edit.rs:453
+#: crates/ui-egui/src/orbit/sweeps.rs:155
 #: crates/ui-egui/src/tagtypes.rs:594
 #: crates/ui-rune/src/discipline/curtain.rs:79
 msgid "Horizontal"
@@ -16277,7 +16277,7 @@ msgstr ""
 msgid "Horizontal: the groove runs along the wall at the cursor's height"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:451
+#: crates/ui-egui/src/orbit/sweep_edit.rs:452
 msgid "Horizontal: the sweep runs along the wall at the cursor's height"
 msgstr ""
 
@@ -16673,7 +16673,7 @@ msgstr ""
 #: crates/ui-egui/src/orbit/fascias.rs:599
 #: crates/ui-egui/src/orbit/gutters.rs:233
 #: crates/ui-egui/src/orbit/reveals.rs:476
-#: crates/ui-egui/src/orbit/sweep_edit.rs:652
+#: crates/ui-egui/src/orbit/sweep_edit.rs:653
 #: crates/ui-egui/src/projectinfo.rs:117
 #: crates/ui-egui/src/properties.rs:304
 #: crates/ui-rune/src/props/table.rs:41
@@ -17412,7 +17412,7 @@ msgid "Interface scale"
 msgstr "Échelle de l'interface"
 
 #: crates/ui-egui/src/orbit/reveals.rs:466
-#: crates/ui-egui/src/orbit/sweep_edit.rs:676
+#: crates/ui-egui/src/orbit/sweep_edit.rs:677
 msgid "Interior"
 msgstr ""
 
@@ -18780,7 +18780,7 @@ msgstr "Prêter votre clé d'IA?"
 #: crates/ui-egui/src/orbit/fascias.rs:603
 #: crates/ui-egui/src/orbit/gutters.rs:240
 #: crates/ui-egui/src/orbit/reveals.rs:475
-#: crates/ui-egui/src/orbit/sweep_edit.rs:651
+#: crates/ui-egui/src/orbit/sweep_edit.rs:652
 #: crates/ui-egui/src/parameters.rs:31
 #: crates/ui-egui/src/parameters.rs:49
 #: crates/ui-egui/src/properties.rs:5645
@@ -18888,7 +18888,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/document.rs:1828
 #: crates/ui-egui/src/lib.rs:10647
 #: crates/ui-egui/src/orbit/reveals.rs:443
-#: crates/ui-egui/src/orbit/sweep_edit.rs:637
+#: crates/ui-egui/src/orbit/sweep_edit.rs:638
 #: crates/ui-egui/src/orbit/tools3d.rs:128
 #: crates/ui-egui/src/shape.rs:101
 #: crates/ui-egui/src/site/contour_display.rs:40
@@ -19520,7 +19520,7 @@ msgstr ""
 msgid "Load or Write Keynotes…"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweeps.rs:113
+#: crates/ui-egui/src/orbit/sweeps.rs:115
 msgid "Load or make a profile family first (Family Editor, category Profile)."
 msgstr ""
 
@@ -20083,7 +20083,7 @@ msgstr ""
 #: crates/ui-egui/src/orbit/fascias.rs:598
 #: crates/ui-egui/src/orbit/gutters.rs:233
 #: crates/ui-egui/src/orbit/reveals.rs:478
-#: crates/ui-egui/src/orbit/sweep_edit.rs:654
+#: crates/ui-egui/src/orbit/sweep_edit.rs:655
 #: crates/ui-egui/src/steel.rs:188
 msgid "Mark"
 msgstr "Repère"
@@ -20238,7 +20238,7 @@ msgstr "Propriétés reproduites: type '{}' appliqué à {} élément(s)"
 #: crates/ui-egui/src/framing_ui.rs:914
 #: crates/ui-egui/src/framing_ui.rs:1010
 #: crates/ui-egui/src/materials.rs:495
-#: crates/ui-egui/src/orbit/sweep_edit.rs:691
+#: crates/ui-egui/src/orbit/sweep_edit.rs:692
 #: crates/ui-egui/src/parameters.rs:53
 #: crates/ui-egui/src/properties.rs:467
 #: crates/ui-egui/src/properties.rs:2533
@@ -20974,7 +20974,7 @@ msgid "Modify Ramp"
 msgstr ""
 
 #: crates/core/src/commands.rs:4906
-#: crates/ui-egui/src/orbit/sweep_edit.rs:480
+#: crates/ui-egui/src/orbit/sweep_edit.rs:481
 msgid "Modify Returns"
 msgstr ""
 
@@ -20982,7 +20982,7 @@ msgstr ""
 msgid "Modify Returns and Add/Remove Walls work in a 3D view."
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:478
+#: crates/ui-egui/src/orbit/sweep_edit.rs:479
 msgid "Modify Returns: click an end of the sweep to turn it back into the wall, or to cut it straight"
 msgstr ""
 
@@ -22595,7 +22595,7 @@ msgstr ""
 #: crates/ui-egui/src/leveltypes.rs:370
 #: crates/ui-egui/src/materials.rs:690
 #: crates/ui-egui/src/materials.rs:693
-#: crates/ui-egui/src/orbit/sweep_edit.rs:668
+#: crates/ui-egui/src/orbit/sweep_edit.rs:669
 #: crates/ui-egui/src/plugins.rs:658
 #: crates/ui-egui/src/properties.rs:255
 #: crates/ui-egui/src/properties.rs:2261
@@ -23426,11 +23426,11 @@ msgstr "Décaler (OF): sélectionner un mur ou une ligne; une copie est placée 
 
 #: crates/ui-egui/src/orbit/reveals.rs:393
 #: crates/ui-egui/src/orbit/reveals.rs:448
-#: crates/ui-egui/src/orbit/sweep_edit.rs:641
+#: crates/ui-egui/src/orbit/sweep_edit.rs:642
 msgid "Offset From Level"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:636
+#: crates/ui-egui/src/orbit/sweep_edit.rs:637
 msgid "Offset From Wall"
 msgstr ""
 
@@ -24074,7 +24074,7 @@ msgstr "Guides orthogonaux"
 #: crates/core/src/site/scanned.rs:57
 #: crates/ui-egui/src/editor/document.rs:1859
 #: crates/ui-egui/src/editor/document.rs:3787
-#: crates/ui-egui/src/orbit/sweep_edit.rs:673
+#: crates/ui-egui/src/orbit/sweep_edit.rs:674
 #: crates/ui-egui/src/properties.rs:293
 #: crates/ui-rune/src/props/table.rs:32
 #: crates/ui-rune/src/props/table.rs:111
@@ -24883,13 +24883,13 @@ msgstr "Phase"
 msgid "Phase Columns"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:670
+#: crates/ui-egui/src/orbit/sweep_edit.rs:671
 #: crates/ui-egui/src/phasing.rs:646
 #: crates/ui-rune/src/messages.rs:278
 msgid "Phase Created"
 msgstr "Phase de création"
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:671
+#: crates/ui-egui/src/orbit/sweep_edit.rs:672
 #: crates/ui-egui/src/phasing.rs:652
 #: crates/ui-rune/src/messages.rs:279
 msgid "Phase Demolished"
@@ -24933,7 +24933,7 @@ msgstr "Phases, dans l'ordre:"
 #: crates/core/src/commands.rs:6636
 #: crates/core/src/shortcuts.rs:65
 #: crates/ui-egui/src/lib.rs:9276
-#: crates/ui-egui/src/orbit/sweep_edit.rs:662
+#: crates/ui-egui/src/orbit/sweep_edit.rs:663
 #: crates/ui-egui/src/phasing.rs:398
 #: crates/ui-rune/src/props/extras.rs:185
 msgid "Phasing"
@@ -26158,7 +26158,7 @@ msgstr ""
 #: crates/ui-egui/src/orbit/fascias.rs:510
 #: crates/ui-egui/src/orbit/gutters.rs:317
 #: crates/ui-egui/src/orbit/reveals.rs:342
-#: crates/ui-egui/src/orbit/sweep_edit.rs:450
+#: crates/ui-egui/src/orbit/sweep_edit.rs:451
 msgid "Placement"
 msgstr ""
 
@@ -26179,7 +26179,7 @@ msgstr ""
 msgid "Placement {} - {}"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweeps.rs:142
+#: crates/ui-egui/src/orbit/sweeps.rs:154
 msgid "Placement:"
 msgstr ""
 
@@ -28859,11 +28859,11 @@ msgstr ""
 msgid "Restart Wall Reveal: the next click starts a new groove at the cursor's height, rather than going on at the last one's"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:463
+#: crates/ui-egui/src/orbit/sweep_edit.rs:464
 msgid "Restart Wall Sweep"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:461
+#: crates/ui-egui/src/orbit/sweep_edit.rs:462
 msgid "Restart Wall Sweep: the next click starts a new sweep at the cursor's height, rather than going on at the last one's"
 msgstr ""
 
@@ -28928,7 +28928,7 @@ msgstr ""
 msgid "Retaining Wall"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:493
+#: crates/ui-egui/src/orbit/sweep_edit.rs:494
 msgid "Return"
 msgstr ""
 
@@ -33448,7 +33448,7 @@ msgstr ""
 msgid "Straight"
 msgstr "Droit"
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:490
+#: crates/ui-egui/src/orbit/sweep_edit.rs:491
 msgid "Straight Cut"
 msgstr ""
 
@@ -37211,6 +37211,14 @@ msgstr ""
 msgid "This view's annotation crop hides what you placed: drag its round handles out, or turn Annotation Crop off."
 msgstr ""
 
+#: crates/ui-egui/src/orbit/sweeps.rs:131
+msgid "This wall already has this sweep at this height. Restart Wall Sweep to place one at another height."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/sweeps.rs:129
+msgid "This wall already has this sweep there."
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:4403
 #: crates/ui-egui/src/sketch.rs:1691
 msgid "This wall has no core: its faces are its finish faces."
@@ -39203,8 +39211,8 @@ msgstr ""
 #: crates/ui-egui/src/materials.rs:51
 #: crates/ui-egui/src/orbit/fascias.rs:72
 #: crates/ui-egui/src/orbit/reveals.rs:348
-#: crates/ui-egui/src/orbit/sweep_edit.rs:456
-#: crates/ui-egui/src/orbit/sweeps.rs:146
+#: crates/ui-egui/src/orbit/sweep_edit.rs:457
+#: crates/ui-egui/src/orbit/sweeps.rs:158
 #: crates/ui-egui/src/tagtypes.rs:595
 #: crates/ui-rune/src/discipline/curtain.rs:78
 msgid "Vertical"
@@ -39268,7 +39276,7 @@ msgstr ""
 msgid "Vertical: the groove runs up the wall from its base to its top where the cursor is"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:455
+#: crates/ui-egui/src/orbit/sweep_edit.rs:456
 msgid "Vertical: the sweep runs up the wall from its base to its top where the cursor is"
 msgstr ""
 
@@ -39781,8 +39789,8 @@ msgid "Wall Schedule"
 msgstr "Nomenclature des murs"
 
 #: crates/core/src/commands.rs:4887
-#: crates/ui-egui/src/orbit/sweep_edit.rs:470
-#: crates/ui-egui/src/orbit/sweep_edit.rs:599
+#: crates/ui-egui/src/orbit/sweep_edit.rs:471
+#: crates/ui-egui/src/orbit/sweep_edit.rs:600
 msgid "Wall Sweep"
 msgstr ""
 
@@ -39799,7 +39807,7 @@ msgstr ""
 msgid "Wall Sweeps"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:603
+#: crates/ui-egui/src/orbit/sweep_edit.rs:604
 msgid "Wall Sweeps ({})"
 msgstr ""
 
@@ -41161,7 +41169,7 @@ msgstr "`{}` n'est pas une hauteur"
 #: crates/ui-egui/src/framing_ui.rs:743
 #: crates/ui-egui/src/orbit/reveals.rs:330
 #: crates/ui-egui/src/orbit/reveals.rs:459
-#: crates/ui-egui/src/orbit/sweep_edit.rs:628
+#: crates/ui-egui/src/orbit/sweep_edit.rs:629
 #: crates/ui-egui/src/properties.rs:1445
 #: crates/ui-egui/src/properties.rs:1646
 #: crates/ui-egui/src/properties.rs:1652
