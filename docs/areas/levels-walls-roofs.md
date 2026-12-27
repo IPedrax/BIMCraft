@@ -952,7 +952,12 @@ go up to it meet its underside, and the plan and IFC draw it (IFC as boxes along
 railing mirrors the profile. Holes in a profile are left out (a rail is closed). The sweep closes the ends of a section that
 isn't convex by ears (`geom::triangulate`), a convex one's by a fan. The profile must be the project's, a profile family,
 and of that type, or the type is refused; renaming the family or its type follows into the rail, and Purge keeps it. Its `height` is worked out, the top of its highest rail; a type
-without parts is the older one rail and balusters (`railings::stack`). Each part of a railing is the `index`th of its type's
+without parts is the older one rail and balusters (`railings::stack`). A rail says what it is for (`RailPart::role`: guard, handrail, both or neither; IFC has a guard as GUARDRAIL), so a commercial
+railing is two systems in one: a guard with its posts and infill, and a handrail `beside` them at its own height. A handrail
+standing off the guard, or along a wall, is carried by brackets (`RailPart::bracket`, `railings/brackets.rs`): an arm under it,
+turned up into it, at each post or `spacing` apart, with a plate on a wall `reach` away. A railing a wall carries stands as far in from the stair's edge whatever
+stringer is under it (`stairs::railing_inset`). They are parts of the rail they carry
+(`Part::bracket`), so a rail left out takes its brackets along. Each part of a railing is the `index`th of its type's
 part along it (`PartAt`: a rail's pieces, a post's or a baluster's places, a panel's bays), and the railing may change one
 apart from its type (`Railing::parts`, `railing_part`; in the desktop, Tab over the selected railing picks one, Delete
 leaves it out): left out of the pattern, a post's or a baluster's height, a rail run on further, its own material, its own

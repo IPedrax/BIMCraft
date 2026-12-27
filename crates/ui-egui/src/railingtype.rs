@@ -9,8 +9,8 @@ use std::sync::Arc;
 use bimcraft_core::family::Category;
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{
-    AtPosts, Element, Fitting, Grows, Id, Model, POST_PAST, PanelPart, ParameterKind, PartAt, PartShape, Placing, PostKind, PostPart,
-    RailPart, RailProfile, RailingPartKind, RailingType, Scope, Transition,
+    AtPosts, Bracket, BracketTo, Element, Fitting, Grows, Id, Model, POST_PAST, PanelPart, ParameterKind, PartAt, PartShape, Placing,
+    PostKind, PostPart, RailPart, RailProfile, RailRole, RailingPartKind, RailingType, Scope, Transition,
 };
 use bimcraft_core::railings::{self, Piece, Which};
 use bimcraft_core::units::Units;
@@ -380,6 +380,7 @@ impl RailingEditor {
         let mut renamed: Option<(String, String)> = None;
         match self.selected {
             Some(Which::Rail(i)) => {
+                let has_posts = self.posts.iter().any(|p| p.kind == PostKind::Post);
                 let Some(r) = self.rails.get_mut(i) else { return };
                 ui.heading(tf("Rail: {}", &[&r.name]));
                 let was = r.name.clone();
@@ -445,6 +446,49 @@ impl RailingEditor {
                     });
                 });
                 hint(ui, msg!("A cap is the rail widened to a circle over each post it runs over, where it is level. 0 makes none."));
+                section(ui, msg!("Purpose"), |ui| {
+                    let roles = [
+                        (RailRole::None, t("Neither").to_string()),
+                        (RailRole::Guard, t("Guard").to_string()),
+                        (RailRole::Handrail, t("Handrail").to_string()),
+                        (RailRole::Both, t("Guard and handrail").to_string()),
+                    ];
+                    row(ui, msg!("Used as"), |ui| pick(ui, "rail-role", &mut r.role, &roles));
+                    let mut carried = r.bracket.as_ref().map(|b| b.to);
+                    let ways = [
+                        (None, t("No brackets").to_string()),
+                        (Some(BracketTo::Post), t("Brackets off the posts").to_string()),
+                        (Some(BracketTo::Wall), t("Brackets off a wall").to_string()),
+                    ];
+                    row(ui, msg!("Carried by"), |ui| {
+                        ui.add_enabled_ui(r.at_posts != AtPosts::Stops, |ui| pick(ui, "rail-bracket", &mut carried, &ways));
+                    });
+                    if r.at_posts == AtPosts::Stops {
+                        carried = None;
+                    }
+                    if carried != r.bracket.as_ref().map(|b| b.to) {
+                        // Off a wall, 1-1/2 in clear of it and a bracket every 4 ft to start with.
+                        r.bracket = carried.map(|to| match to {
+                            BracketTo::Wall => Bracket { to, spacing: 1219.2, reach: 38.1 + r.width.max(20.0) / 2.0, ..Bracket::default() },
+                            BracketTo::Post => Bracket { to, spacing: if has_posts { 0.0 } else { 1219.2 }, ..Bracket::default() },
+                        });
+                    }
+                    if let Some(b) = &mut r.bracket {
+                        row(ui, msg!("Bracket spacing"), |ui| length(ui, &mut b.spacing, units));
+                        row(ui, msg!("Bracket diameter"), |ui| length(ui, &mut b.width, units));
+                        row(ui, msg!("Bracket drop below the rail"), |ui| length(ui, &mut b.drop, units));
+                        if b.to == BracketTo::Wall {
+                            row(ui, msg!("Wall to the rail's middle"), |ui| length(ui, &mut b.reach, units));
+                        }
+                        row(ui, msg!("Bracket material"), |ui| pick(ui, "bracket-material", &mut b.material, &materials));
+                    }
+                });
+                hint(
+                    ui,
+                    msg!(
+                        "Spacing 0 puts a bracket at each post. The wall is to the left of the railing, or to its right when it is flipped."
+                    ),
+                );
                 section(ui, msg!("Connections"), |ui| {
                     let bends = [
                         (Fitting::Usual, t("As the connection says").to_string()),

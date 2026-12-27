@@ -3004,10 +3004,14 @@ pub fn railing_curves(m: &Model, rl: &Railing) -> Vec<crate::curves::Curve> {
 }
 
 /// How far in from the edge of what it runs along on `side` railing `rl`'s line is: over the middle of a stair's closed
-/// stringer where it is to stand on one, else [`RAILING_INSET`].
+/// stringer where it is to stand on one, else [`RAILING_INSET`], as one a wall carries is whatever is under it.
 fn railing_inset(m: &Model, rl: &Railing, side: Side) -> f64 {
     let Some(Element::Stair(st)) = rl.host.filter(|_| rl.over_stringer).and_then(|h| m.elements.get(h)) else { return RAILING_INSET };
     let Some(t) = m.types.stair.get(&st.type_name) else { return RAILING_INSET };
+    let walled = |r: &crate::model::RailPart| r.bracket.as_ref().is_some_and(|b| b.to == crate::model::BracketTo::Wall);
+    if m.types.railing.get(&rl.type_name).is_some_and(|t| t.rails.iter().any(walled)) {
+        return RAILING_INSET;
+    }
     let [left, right] = treads::edges(t, treads::sides(t, st), st.width);
     match if side == Side::Left { left } else { right }.stringer {
         Some((w, _, false)) => w / 2.0,

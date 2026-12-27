@@ -1809,11 +1809,22 @@ impl Step {
         let whole = self.add(format!("IFCRAILING({},$,{name},$,{name},#{rat},#{shape},'{id}',.GUARDRAIL.)", self.guid(ELEMENT, id)));
         // Its parts, the pieces of one part (a panel's along a bend) one product.
         let mut parts: Vec<(crate::model::PartAt, String, Vec<u64>, bool)> = Vec::new();
+        let guards: Vec<&str> = m
+            .types
+            .railing
+            .get(&rl.type_name)
+            .map_or(&[][..], |t| &t.rails[..])
+            .iter()
+            .filter(|r| r.role == crate::model::RailRole::Guard)
+            .map(|r| r.name.as_str())
+            .collect();
         let all = crate::railings::parts(m, rl);
-        // The rails with a cap over a post: as face sets, the rail and its caps, one kind of shape in a product.
+        // The rails with a cap over a post or on brackets: as face sets, all of it one kind of shape in a product.
         let capped: Vec<&crate::model::PartAt> = all
             .iter()
-            .filter(|p| p.at.kind == crate::model::RailingPartKind::Rail && matches!(p.piece, crate::railings::Piece::Upright(_)))
+            .filter(|p| {
+                p.at.kind == crate::model::RailingPartKind::Rail && (p.bracket || matches!(p.piece, crate::railings::Piece::Upright(_)))
+            })
             .map(|p| &p.at)
             .collect();
         for part in &all {
@@ -1839,7 +1850,12 @@ impl Step {
         for (k, (part, material, breps, meshed)) in parts.into_iter().enumerate() {
             let shape = if meshed { self.tessellated(&breps) } else { self.solid(&breps, &[]) };
             let place = self.place(Some(rat), (0.0, 0.0, 0.0), None);
-            let (class, kind, user) = crate::railings::ifc_class(part.kind);
+            let (class, kind, user) = match crate::railings::ifc_class(part.kind) {
+                (class, _, user) if part.kind == crate::model::RailingPartKind::Rail && guards.contains(&part.name.as_str()) => {
+                    (class, "GUARDRAIL", user)
+                }
+                own => own,
+            };
             let label = s(&crate::railings::named(&part));
             let object = user.map_or_else(|| "$".to_string(), s);
             let tag = s(&format!("{id}/{k}"));

@@ -606,7 +606,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// one at a time (`moved`, `added`), and a landing joined apart from its type (`Railing::junctions`). A build that reads up to 49
 /// would put each change on the part that has its number now, and leave the rest out. A file of before has each change given the
 /// place of the part its number names as it is opened (`railings::place_edits`).
-pub const FORMAT: u32 = 50;
+///
+/// 51: a railing type's rail says what it is for (`RailPart::role`) and what carries it (`RailPart::bracket`). A build that reads
+/// up to 50 would leave both out, and draw a handrail standing off nothing. A file of before holds neither and needs no step.
+pub const FORMAT: u32 = 51;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -7162,6 +7165,12 @@ pub struct RailPart {
     /// A rail over the posts widens to a round cap this wide over each, its own section turned about the post (0: none).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub cap: f64,
+    /// What it is for: the rail to hold, the one that keeps people from falling, or both.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub role: RailRole,
+    /// What carries it where it stands off the posts or runs along a wall.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bracket: Option<Bracket>,
     /// How far it runs on past the railing's start and past its end, level, the way the line goes there.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub extend_start: f64,
@@ -7197,12 +7206,17 @@ impl RailPart {
             fitting: _,
             at_posts: _,
             cap: _,
+            role: _,
+            bracket,
             extend_start: _,
             extend_end: _,
             params: _,
             profile,
         } = self;
         crate::names::material(material, crate::names::Slot::on("rail"), f);
+        if let Some(b) = bracket {
+            crate::names::material(&mut b.material, crate::names::Slot::on("rail"), f);
+        }
         if let Some(RailProfile { family, type_name }) = profile {
             crate::names::profile(family, type_name, f);
         }
@@ -7242,6 +7256,63 @@ pub enum AtPosts {
     Stops,
     /// It runs on beside them, by its `offset`: a post that goes up to it goes up to its top.
     Beside,
+}
+
+/// What a rail is for, which a code asks its height, its grip and its ends by.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RailRole {
+    /// Neither: a middle or a bottom rail.
+    #[default]
+    None,
+    Guard,
+    Handrail,
+    /// One rail for both, as a house stair's.
+    Both,
+}
+
+/// The brackets carrying a rail: an arm `width` across that comes out level from the posts or the wall, `drop` under the rail,
+/// and turns up into it. One at each post, or `spacing` apart.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Bracket {
+    #[serde(default)]
+    pub to: BracketTo,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub spacing: f64,
+    #[serde(default = "bracket_width")]
+    pub width: f64,
+    #[serde(default = "bracket_drop")]
+    pub drop: f64,
+    /// To a wall: how far its face is from the rail's middle, to the left of the railing's line (to its right, flipped).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub reach: f64,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub material: String,
+}
+
+fn bracket_width() -> f64 {
+    12.0
+}
+
+fn bracket_drop() -> f64 {
+    60.0
+}
+
+impl Default for Bracket {
+    fn default() -> Bracket {
+        Bracket { to: BracketTo::Post, spacing: 0.0, width: bracket_width(), drop: bracket_drop(), reach: 0.0, material: String::new() }
+    }
+}
+
+/// What a rail's brackets come out of.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BracketTo {
+    /// The posts and balusters on the railing's line.
+    #[default]
+    Post,
+    Wall,
 }
 
 /// How a rail's changes of slope are made.

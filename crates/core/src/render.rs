@@ -11097,8 +11097,9 @@ fn railing(d: &mut Drawing, m: &Model, rl: &Railing, on: Option<Guid>, level: Gu
             _ => {}
         }
     }
-    // The rails over them, each stretch filled with the paper's white, hiding what is under it, and its two sides.
-    for part in &parts {
+    // The rails over them, each stretch filled with the paper's white, hiding what is under it, and its two sides; their brackets
+    // before them, under them.
+    for part in parts.iter().filter(|p| p.bracket).chain(parts.iter().filter(|p| !p.bracket)) {
         match &part.piece {
             crate::railings::Piece::Prism(..) | crate::railings::Piece::Tube(_) | crate::railings::Piece::Upright(_) => {}
             crate::railings::Piece::Sweep { path, width, .. } => {
