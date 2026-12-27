@@ -354,6 +354,7 @@ icon_names! {
     GradedRegion,
     Toposurface,
     Tree,
+    CraftKnife,
 }
 
 /// One contour of the original outline catalog in 24-point grid coordinates.
@@ -1896,6 +1897,12 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.closed(&[(2.5, 12.5), (12.0, 7.0), (21.5, 11.0), (12.0, 17.5)]);
             g.line(&[(2.5, 12.5), (11.5, 10.6), (21.5, 11.0)]);
             g.line(&[(12.0, 7.0), (11.5, 10.6), (12.0, 17.5)]);
+        }
+        Icon::CraftKnife => {
+            // A craft knife lying across the cell, its slanted blade toward the top left: blade, collar, slim handle.
+            g.closed(&[(2.54, 4.66), (9.12, 11.24), (11.45, 8.90)]);
+            g.closed(&[(11.50, 13.94), (19.56, 22.00), (22.00, 19.56), (13.94, 11.50)]);
+            g.closed(&[(8.32, 12.03), (10.87, 14.58), (14.58, 10.87), (12.03, 8.32)]);
         }
         Icon::Tree => {
             // A round canopy on a trunk, standing on the ground.

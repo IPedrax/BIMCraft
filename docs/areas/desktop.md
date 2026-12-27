@@ -1860,3 +1860,23 @@ A placing tool started (one with a `Place …` or `Create …` contextual tab, `
 `recent_tools`, once, at most five. The view's right-click menu offers `Repeat [Place Wall]` and `Recent Commands`, its list
 newest first, and `Enter` in Modify with nothing selected, Tab-lit or typed starts the last tool again, as Revit's Repeat.
 Inside a sketch neither is offered.
+
+## The pointer of a tool
+
+Over a view, the pointer says which tool is in hand (`cursor.rs` in `crates/ui-egui`). It is two things:
+
+- **Its shape**, one of the system's, so it moves with the hand and never a frame behind. The arrow is Modify's and every
+  tool's that picks what is drawn already (Align, Trim, Split, Dimension, Tag, Fascia, Gutter, Paint). A crosshair is every
+  tool's that takes points, whether it draws through them (Wall, Grid, Detail Line, Section) or stands something at one
+  (Door, Column, Component), and Move's, Copy's and Rotate's. The text bar is Text's.
+- **Its symbol**, the tool's own small icon (its button's, 16 points) below and to the right of the pointer, in the view's
+  ink with a rim of the view's ground round its lines, so it reads over a drawing. A line tool carries the shape the Draw
+  panel has picked. Modify has none. File > Settings > User Interface > Pointer turns the symbols off; the shapes stay.
+
+Every tool is named in one list, `cursor::of`, which has no catch-all: a new `Tool` does not compile until it says
+`picks`, `points` or `types` and its symbol. `BimApp::show_tool_cursor` runs once the active view has drawn, and only
+where the view itself left the cursor alone: over a grip, a flip arrow or a camera's handle the view's own cursor stays
+and no symbol is drawn, since a click there is not the tool's. Off the view, over a palette or a dialog, the pointer is
+the window's own. The symbol is drawn on a layer over the view, a few lines a frame; it rebuilds nothing of the view.
+
+Not covered yet: the Family Editor's views, which hold their tools apart from `Tool`.
