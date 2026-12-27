@@ -237,9 +237,17 @@ pub fn railing_findings(m: &Model, rl: &Railing) -> Vec<Finding> {
         let clear = match &r.bracket {
             Some(b) if b.to == BracketTo::Wall => Some(b.reach - r.width / 2.0),
             _ if r.at_posts == AtPosts::Beside && r.offset.abs() > r.width / 2.0 => {
-                let post = t.posts.iter().map(|p| p.offset.abs() + p.width / 2.0);
-                let rail = t.rails.iter().filter(|q| q.name != r.name).map(|q| q.offset.abs() + q.width / 2.0);
-                Some(r.offset.abs() - r.width / 2.0 - post.chain(rail).fold(0.0, f64::max))
+                let near = r.offset.abs() - r.width / 2.0;
+                let post = t.posts.iter().map(|p| near - p.offset.abs() - p.width / 2.0);
+                // Another rail as far as it is off aslant: a shoe at the floor is in no hand's way.
+                let (under, over) = (r.height - railings::rail_depth(r), r.height);
+                let rail = t.rails.iter().filter(|q| q.name != r.name).map(|q| {
+                    let across = near - q.offset.abs() - q.width / 2.0;
+                    let up = (under - q.height).max(q.height - railings::rail_depth(q) - over).max(0.0);
+                    if up > 0.0 { across.max(0.0).hypot(up) } else { across }
+                });
+                let clear = post.chain(rail).fold(f64::INFINITY, f64::min);
+                Some(if clear.is_finite() { clear } else { near })
             }
             _ => None,
         };
