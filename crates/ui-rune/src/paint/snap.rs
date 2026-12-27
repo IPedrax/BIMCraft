@@ -118,6 +118,12 @@ fn glyph(pen: &mut Pen, kind: Kind, at: (f32, f32)) {
             pen.ring(at, 6.0);
             pen.dot(at, 2.0);
         }
+        // A connector: a ring with a cross in it.
+        Kind::Connector => {
+            pen.ring(at, 6.0);
+            pen.line(&[p(-4.0, 0.0), p(4.0, 0.0)], false);
+            pen.line(&[p(0.0, -4.0), p(0.0, 4.0)], false);
+        }
         Kind::Angle => pen.dot(at, 3.0),
         Kind::Free => pen.line(&[p(-4.0, -4.0), p(4.0, -4.0), p(4.0, 4.0), p(-4.0, 4.0)], true),
     }
@@ -243,6 +249,7 @@ mod tests {
             Kind::Nearest,
             Kind::Point,
             Kind::Anchor,
+            Kind::Connector,
             Kind::Angle,
             Kind::Free,
         ];

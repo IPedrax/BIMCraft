@@ -202,6 +202,16 @@ pub fn softness(bits: u32) -> Option<u32> {
     (bits & (SET | MEMBER | FRAMED | SWEEP | SOFT) == SOFT).then_some((bits >> ANGLE_SHIFT) & 0xffff)
 }
 
+/// Not a form's settings either: the insulation round a pipe or, with [`DUCT`], a duct (or a fitting between them), which
+/// Pipes > Insulation and Ducts > Insulation show and hide.
+pub const INSULATION: u32 = 1 << 6;
+pub const DUCT: u32 = 1;
+
+/// Of a piece packed as `bits`: the subcategory of the insulation it is, if it is one.
+pub fn insulation(bits: u32) -> Option<&'static str> {
+    (bits & (SET | INSULATION) == INSULATION).then_some(if bits & DUCT != 0 { "ductinsulation" } else { "pipeinsulation" })
+}
+
 /// A wall's layer: the function it has, one more than its place in [`crate::model::Function::ALL`], in these bits. Walls >
 /// Structure, Substrate, Thermal, Membrane and Finish ([`crate::graphics::WALL_LAYERS`]) show and hide each function's layers.
 const LAYER_SHIFT: u32 = 24;
