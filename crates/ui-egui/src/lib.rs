@@ -1293,6 +1293,8 @@ pub struct BimApp {
     pub(crate) note_grip: Option<notes::Grip>,
     /// Where the selected note's grips were last painted.
     pub(crate) note_grips_at: Vec<(notes::Grip, Pos2)>,
+    /// The notes laid out last, as they were and in their types (`BimApp::note_laid`).
+    pub(crate) note_layouts: Vec<(bimcraft_core::model::Note, bimcraft_core::text::TextType, Arc<bimcraft_core::text::Layout>)>,
     /// A table, legend or note block open in its editor.
     table_edit: Option<table_edit::TableEditor>,
     /// Text Type Properties, while it's open.
@@ -2958,6 +2960,7 @@ impl BimApp {
             note_edit: None,
             note_grip: None,
             note_grips_at: Vec::new(),
+            note_layouts: Vec::new(),
             table_edit: None,
             text_type_dialog: None,
             viewport_type_dialog: None,

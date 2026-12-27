@@ -380,10 +380,10 @@ A note's own setting is `Note::block` (`text::Block`), which `text::layout_block
 lines after a space, a tab or a hyphen, between ideographs, or, for a word wider than the note, where it must
 (`Line::wrapped`; the caret after such a line's last character stands on the next); `columns` puts that many columns of
 `width` side by side, `column_gap` apart, each filled to `column_height` before the next (the last takes what is left), or
-all as even as the lowest height that holds them (`pour`). `paragraphs` (`text/paragraphs.rs`; a paragraph is what stands
+all as even as the lowest height that holds them (`pour`); `modify` gives a note of no width one when it is put in columns. `paragraphs` (`text/paragraphs.rs`; a paragraph is what stands
 between line breaks) sets stretches of them in a `list` at a `level`, with a `hanging` indent. **A number is never text**: `paragraphs::marks`
 works the numbers out as the note is laid out, and `Line::mark` holds their letters, lettered as the paragraph's first
-character is, not underlined. A list counts on through blank lines and deeper paragraphs, and starts at 1 again after a paragraph no
+character is, not underlined; `elements` lists them as `marks`. A list counts on through blank lines and deeper paragraphs, and starts at 1 again after a paragraph no
 deeper that isn't of it, unless that first item says `start` or `resume`. A level's text stands where the widest number of
 that level leaves room, so 9. and 10. line up; an unnumbered paragraph one level deeper stands under the item's text. In a paragraph that
 isn't in a list, `hanging` moves every line but the first in, and the first tab of its first line reaches there (a term,
@@ -392,10 +392,10 @@ type's, or the note's own. `modify` with new `text` alone keeps the paragraphs' 
 (`paragraphs::remap`).
 
 On the desktop (`notes.rs`), the Options Bar of a note being written has List (with Start at 1 and Continue Numbering),
-Decrease and Increase Indent and Hanging Indent, for the paragraphs selected. In a list Enter starts the next item, and on an empty one
+Decrease and Increase Indent and Hanging (the hanging indent), for the paragraphs selected. In a list Enter starts the next item, and on an empty one
 goes up a level or ends the list; Tab and Shift+Tab change the level; Backspace at an item's start takes its number away
 and leaves its text where it is. The frame of a note written or selected has a grip on its right side, its columns' width, and in
-columns one at its foot, their height (`Grip`); Properties has the rest.
+columns one at the foot of the first, their height (`Grip`); its layout is kept from frame to frame (`note_laid`). Properties has the rest.
 
 FORMAT 48 holds these, and an older file has none of them. FORMAT 22 holds `letter_spacing`, which an older file reads as 0; a file of format 7 has notes with a `size`: reading it
 gives each a type of that size (`Model::typed_notes`), and `Model::check` refuses a `size` left on one. A note holds up to `MAX_NOTE` (30,000) characters and `MAX_RUNS` (5,000) runs.

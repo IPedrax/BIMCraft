@@ -1,9 +1,12 @@
 //! Text notes edited where they are, as in Revit: the Text tool's click, or a double click on a note, opens its text on
 //! the canvas (a plan, a section or a sheet) with a caret. Typing writes, Shift+Enter breaks the line, Enter, Esc or a
 //! click outside it finishes, and the note is one `text` or `modify` command then. With Override Formatting, Ctrl+B,
-//! Ctrl+I and Ctrl+U (or the Options Bar's B, I and U) make the selected part bold, italic or underlined, or not. What it
+//! Ctrl+I and Ctrl+U (or the Options Bar's B, I and U) make the selected part bold, italic or underlined, or not. The Options
+//! Bar's List numbers paragraphs, and a selected note's grips set its columns' width and height. What it
 //! draws is the core's: the note as it will be (`render::sketch`), laid out by `render::note_layout`, so the caret and
 //! the selection stand on its letters. And Text Type Properties, the dialog Edit Type opens for a note.
+
+use std::sync::Arc;
 
 use crate::popup::Modal;
 
@@ -371,6 +374,22 @@ impl NoteEdit {
 }
 
 impl BimApp {
+    /// Note `n` laid out, kept while it and its type are as they were: a view asks for the same one frame after frame.
+    fn note_laid(&mut self, n: &Note) -> Arc<Layout> {
+        let kind = self.session.model.text_types.get(&n.type_name).cloned().unwrap_or_default();
+        if let Some(i) = self.note_layouts.iter().position(|(was, t, _)| was == n && *t == kind) {
+            self.note_layouts.swap(0, i);
+            if let Some((_, _, l)) = self.note_layouts.first() {
+                return Arc::clone(l);
+            }
+        }
+        let l = Arc::new(render::note_layout(&self.session.model, n));
+        // The note, and as a drag is making it.
+        self.note_layouts.truncate(1);
+        self.note_layouts.insert(0, (n.clone(), kind, Arc::clone(&l)));
+        l
+    }
+
     /// The text type the Text tool writes in: the one picked in the Type Selector, while the project has it, else 2.5mm.
     pub(crate) fn note_type(&self) -> String {
         let m = &self.session.model;
@@ -404,9 +423,22 @@ impl BimApp {
     pub(crate) fn edit_note(&mut self, id: Id) {
         self.finish_note();
         self.note_edit = NoteEdit::of(&self.session.model, id);
-        if self.note_edit.is_some() {
+        if let Some(e) = &self.note_edit {
+            let listed = e.paras.iter().any(|f| f.list.is_some());
             self.selection = vec![id];
+            if listed {
+                self.list_hint();
+            }
         }
+    }
+
+    /// What the keys do in a list, in the status bar.
+    fn list_hint(&mut self) {
+        self.status = Status {
+            text: t("In a list, Enter starts the next item and ends the list on an empty one; Tab and Shift+Tab change the level. A click outside finishes.").into(),
+            error: false,
+            folders: Vec::new(),
+        };
     }
 
     /// The note being written made, and the editor closed. A new note stays selected; the Text tool stays on for the next.
@@ -440,7 +472,7 @@ impl BimApp {
     pub(crate) fn note_keys(&mut self, ctx: &Context) {
         let Some(mut e) = self.note_edit.take() else { return };
         let base = self.edited_type(&e).style();
-        let layout = render::note_layout(&self.session.model, &e.draft());
+        let layout = self.note_laid(&e.draft());
         let events = ctx.input_mut(|i| {
             let (mine, rest): (Vec<Event>, Vec<Event>) = std::mem::take(&mut i.events)
                 .into_iter()
@@ -513,12 +545,12 @@ impl BimApp {
     pub(crate) fn note_canvas(&mut self, ui: &Ui, response: &Response, p: &egui::Painter, at: Place, d: &Drawing) {
         let model = std::sync::Arc::clone(&self.session.model);
         let Some(id) = self.writing() else { return };
-        let Some(e) = self.note_edit.as_mut() else { return };
-        let draft = e.draft();
+        let Some(draft) = self.note_edit.as_ref().map(NoteEdit::draft) else { return };
         let shown = render::sketch(&model, d.view, id, &Element::Text(draft.clone()));
         paint(p, Place { hide: None, ..at }, &shown, &[], None, self.thin, &[]);
         let frame = shown.note_frame(&draft);
-        let layout = render::note_layout(&model, &draft);
+        let layout = self.note_laid(&draft);
+        let Some(e) = self.note_edit.as_mut() else { return };
         let screen = |q: (f64, f64)| at.pos(frame.px(q));
         // Its box, a dashed frame round what it says.
         let [l, top, r, b] = layout.frame(0.5 * layout.size);
@@ -530,7 +562,7 @@ impl BimApp {
             p.add(Shape::convex_polygon(quad, canvas_pal().accent.gamma_multiply(0.3), Stroke::NONE));
         }
         for g in Grip::of(&layout) {
-            grip_square(p, screen(g.place(&layout)), e.grip == Some(g));
+            grip_square(p, screen(g.place(&draft, &layout)), e.grip == Some(g));
         }
         let (x, y0, y1) = layout.caret(e.caret);
         p.line_segment([screen((x, y0)), screen((x, y1))], Stroke::new(1.5, canvas_pal().accent));
@@ -551,7 +583,7 @@ impl BimApp {
             && response.hovered()
             && let Some(q) = pos
         {
-            e.grip = Grip::of(&layout).into_iter().find(|g| screen(g.place(&layout)).distance(q) <= REACH);
+            e.grip = Grip::of(&layout).into_iter().find(|g| screen(g.place(&draft, &layout)).distance(q) <= REACH);
         }
         if let Some(g) = e.grip {
             match local.filter(|_| down) {
@@ -620,11 +652,7 @@ impl BimApp {
         }
         let units = self.session.model.units;
         if list_options(ui, &mut e, units) {
-            self.status = Status {
-                text: t("In a list, Enter starts the next item and ends the list on an empty one; Tab and Shift+Tab change the level. A click outside finishes.").into(),
-                error: false,
-                folders: Vec::new(),
-            };
+            self.list_hint();
         }
         self.note_edit = Some(e);
         if finish {
@@ -708,12 +736,13 @@ impl Grip {
         if l.columns > 1 { vec![Grip::Width, Grip::Height] } else { vec![Grip::Width] }
     }
 
-    /// Where it stands, in the layout's mm.
-    pub(crate) fn place(self, l: &Layout) -> (f64, f64) {
+    /// Where it stands on note `n` laid out as `l`, in the layout's mm: the foot's at the height the note says its columns
+    /// are, though the last runs on past it.
+    pub(crate) fn place(self, n: &Note, l: &Layout) -> (f64, f64) {
         let [_, top, right, bottom] = l.frame(0.5 * l.size);
         match self {
             Grip::Width => (right, (top + bottom) / 2.0),
-            Grip::Height => (l.column_width.map_or(right, |w| w / 2.0), bottom),
+            Grip::Height => (l.column_width.map_or(right, |w| w / 2.0), n.column_height.map_or(bottom, |h| h + 0.5 * l.size)),
         }
     }
 
@@ -778,9 +807,9 @@ impl BimApp {
             return;
         };
         let frame = d.note_frame(n);
-        let layout = render::note_layout(&model, n);
+        let layout = self.note_laid(n);
         let screen = |q: (f64, f64)| at.pos(frame.px(q));
-        self.note_grips_at = Grip::of(&layout).into_iter().map(|g| (g, screen(g.place(&layout)))).collect();
+        self.note_grips_at = Grip::of(&layout).into_iter().map(|g| (g, screen(g.place(n, &layout)))).collect();
         let pointer = ui.input(|i| i.pointer.latest_pos()).map(|q| frame.mm(((q.x - at.origin.x) / at.k, (q.y - at.origin.y) / at.k)));
         let (Some(g), Some(to)) = (self.note_grip, pointer) else {
             let hover = ui.input(|i| i.pointer.hover_pos()).filter(|_| response.hovered());
@@ -807,12 +836,12 @@ impl BimApp {
         }
         let shown = render::sketch(&model, d.view, id, &Element::Text(pulled.clone()));
         paint(p, Place { hide: None, ..at }, &shown, &[], None, self.thin, &[]);
-        let now = render::note_layout(&model, &pulled);
+        let now = self.note_laid(&pulled);
         let [l, top, r, b] = now.frame(0.5 * now.size);
         let corners: Vec<Pos2> = [(l, top), (r, top), (r, b), (l, b), (l, top)].into_iter().map(screen).collect();
         p.extend(Shape::dashed_line(&corners, Stroke::new(1.0, canvas_pal().accent), 4.0, 3.0));
         for g2 in Grip::of(&now) {
-            grip_square(p, screen(g2.place(&now)), g2 == g);
+            grip_square(p, screen(g2.place(&pulled, &now)), g2 == g);
         }
     }
 }

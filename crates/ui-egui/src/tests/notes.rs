@@ -313,6 +313,18 @@ fn a_notes_side_and_foot_are_dragged_to_its_columns_width_and_height() {
     assert!(note(&h, id).column_height.is_some(), "{}", h.state().status.text);
     chord(&mut h, Modifiers::COMMAND, Key::Z);
     assert_eq!(note(&h, id).column_height, None);
+    // With a height too small for what it says, the last column runs on past it: the grip stays at the height.
+    h.state_mut().run("modify", json!({"id": id, "column_height": 8}));
+    h.run();
+    let (foot, top) = (grip(&h, 1), h.state().screen(P2(1000.0, 5000.0)));
+    drag_screen(&mut h, foot, foot + egui::vec2(0.0, (foot.y - top.y) / 2.0), PointerButton::Primary);
+    let tall = note(&h, id).column_height.unwrap();
+    assert!((11.0..14.0).contains(&tall), "half as high again as 8: {tall}");
+    // The layout is kept from frame to frame.
+    let kept = |h: &Harness<BimApp>| std::sync::Arc::as_ptr(&h.state().note_layouts[0].2);
+    let was = kept(&h);
+    h.run_steps(3);
+    assert_eq!(kept(&h), was);
 }
 
 /// Properties: a note's columns, width and spacing, blank as its type says.
@@ -332,6 +344,12 @@ fn properties_set_a_notes_columns_and_spacing() {
     type_into(&mut h, "Line Spacing", " ");
     key(&mut h, Key::Enter);
     assert_eq!(note(&h, id).line_spacing, None);
+    // Columns asked for first take their width from the note as it stands.
+    h.state_mut().run("modify", json!({"id": id, "columns": 1, "width": null}));
+    h.run();
+    type_into(&mut h, "Columns", "3");
+    key(&mut h, Key::Enter);
+    assert!(note(&h, id).columns == 3 && note(&h, id).width.is_some(), "{}", h.state().status.text);
 }
 
 /// Pictures for a look (not a check) of a note written in columns of numbered lists, on a sheet, in both layouts, light and dark:

@@ -47,6 +47,8 @@ const TAB: usize = 4;
 /// How far one level of a note's paragraphs stands in from the one above it, times the text size, unless a number of the
 /// level above needs more.
 const INDENT: f64 = 3.0;
+/// The least a narrow column leaves beside a paragraph's indent, times its size: its number, and about ten letters.
+const DEEPEST: f64 = 9.0;
 /// The least room between a paragraph's number and its text, times the text size.
 const MARK_GAP: f64 = 0.6;
 
@@ -1128,6 +1130,8 @@ pub fn layout_block(t: &TextType, text: &str, styles: &[Style], b: &Block) -> La
         let f = formats.get(i).copied().unwrap_or_default();
         let level = usize::from(f.level.min(paragraphs::MAX_LEVEL));
         let indent: f64 = levels[..level].iter().sum();
+        // Deep levels in a narrow column stop where a few letters still fit beside them.
+        let indent = b.width.map_or(indent, |w| indent.min((w - DEEPEST * size).max(0.0)));
         // Where its first line's text starts, and its others'.
         let (first, rest) = match f.list {
             Some(_) => {

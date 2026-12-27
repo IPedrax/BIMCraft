@@ -9027,6 +9027,11 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
         Element::Text(n) => {
             extra.insert("level".into(), json!(m.level_of(e)));
             extra.insert("size".into(), json!(m.text_types.get(&n.type_name).map(|t| t.size)));
+            // Its paragraphs' numbers, which are in no text of it: null where one has none.
+            if !n.paragraphs.is_empty() {
+                let formats = crate::text::paragraphs::formats(&n.paragraphs, crate::text::paragraphs::count(&n.text));
+                extra.insert("marks".into(), json!(crate::text::paragraphs::marks(&n.text, &formats)));
+            }
         }
         Element::Table(t) => {
             let sh = crate::table::shown(m, t);
@@ -35602,6 +35607,17 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
             if !fields.contains_key("paragraphs") {
                 n.paragraphs = crate::text::paragraphs::remap(&old.text, &n.text, &old.paragraphs);
             }
+        }
+        // Columns asked of a note of no width are as wide as its lines shared out, or as its lines where those are short.
+        if let Element::Text(n) = &mut e2
+            && n.columns > 1
+            && n.columns <= crate::text::paragraphs::MAX_COLUMNS
+            && n.width.is_none()
+            && !fields.contains_key("width")
+        {
+            let widest = crate::render::note_layout(m, &Note { columns: 1, ..n.clone() }).width;
+            let each = (widest / f64::from(n.columns)).max(widest.min(40.0)).max(1.0);
+            n.width = Some((each * 2.0).ceil() / 2.0).filter(|w| crate::text::paragraphs::COLUMN_RANGE.contains(w));
         }
         if let (Element::Viewport(old), Element::Viewport(new)) = (e, &mut e2) {
             new.angle = crate::model::normalize_angle(new.angle);
