@@ -1,0 +1,155 @@
+{
+ "category": "structuralcolumn",
+ "forms": [
+  {
+   "code": "// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\no.push(extrude(rect(-w / 2, -d / 2, w / 2, d / 2), h).material(p.Concrete_Material));\nlet z = min(p.Corbel_Top, h);\nlet c = slab(polygon([[w / 2, z - p.Corbel_Depth], [w / 2 + p.Corbel_Reach, z - p.Corbel_Depth * 0.5], [w / 2 + p.Corbel_Reach, z], [w / 2, z]]), -d / 2, d / 2);\no.push(c.material(p.Concrete_Material));\nif p.Both_Sides { o.push(c.mirror_x().material(p.Concrete_Material)); }\no\n",
+   "from": 0.0,
+   "guid": "f6c8aa2e-2655-4af9-b467-90e460d112a4",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997947,
+   "to": 0.0
+  }
+ ],
+ "name": "Corbel Precast Column",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 400
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 400
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Corbel Reach",
+   "value": 300
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Corbel Depth",
+   "value": 400
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Corbel Top",
+   "value": 3000
+  },
+  {
+   "group": "visibility",
+   "kind": "yesno",
+   "name": "Both Sides",
+   "value": true
+  },
+  {
+   "group": "dimensions",
+   "instance": true,
+   "kind": "length",
+   "name": "Height",
+   "value": 6000
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Concrete Material",
+   "value": "Cast Concrete"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "Both Sides": {},
+  "One Side": {
+   "Both Sides": false
+  }
+ },
+ "materials": {
+  "Cast Concrete": {
+   "color": [
+    178,
+    176,
+    170
+   ],
+   "texture": {
+    "kind": "concrete",
+    "size": [
+     1000,
+     1000
+    ]
+   }
+  }
+ }
+}

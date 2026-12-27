@@ -1,0 +1,147 @@
+{
+ "category": "furniture",
+ "forms": [
+  {
+   "code": "// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\n\n// ---- the family ----\nlet h = p.Height;\nlet o = [];\nlet z = p.Table_Height;\no.push(lathe([[h * 0.12, z], [h * 0.24, z + h * 0.25], [h * 0.20, z + h * 0.52], [h * 0.08, z + h * 0.75], [h * 0.11, z + h], [h * 0.085, z + h], [h * 0.05, z + h * 0.76]]).material(p.First_Material));\no.push(lathe([[h * 0.14, z], [h * 0.20, z + h * 0.16], [h * 0.18, z + h * 0.34], [h * 0.09, z + h * 0.44], [h * 0.07, z + h * 0.40]]).move(h * 0.48, -h * 0.12, 0).material(p.Second_Material));\no.push(lathe([[h * 0.08, z], [h * 0.09, z + h * 0.5], [h * 0.055, z + h * 0.62], [h * 0.06, z + h * 0.68], [h * 0.04, z + h * 0.66]]).move(h * 0.12, -h * 0.42, 0).material(p.Third_Material));\no\n",
+   "from": 0.0,
+   "guid": "79b5c006-456e-47dd-a550-53049f0185ac",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998535,
+   "to": 0.0
+  }
+ ],
+ "name": "Vase Group",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 420
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Table Height",
+   "value": 0
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "First Material",
+   "value": "Clay Lacquer"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Second Material",
+   "value": "Pale Stone"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Third Material",
+   "value": "Ink Blue Lacquer"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "Floor 420": {},
+  "Floor 700": {
+   "Height": 700
+  },
+  "Table 220": {
+   "Height": 220,
+   "Table Height": 740
+  }
+ },
+ "materials": {
+  "Clay Lacquer": {
+   "color": [
+    190,
+    122,
+    92
+   ]
+  },
+  "Ink Blue Lacquer": {
+   "color": [
+    52,
+    70,
+    92
+   ]
+  },
+  "Pale Stone": {
+   "color": [
+    228,
+    225,
+    218
+   ]
+  }
+ }
+}

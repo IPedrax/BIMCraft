@@ -307,7 +307,30 @@ fn joined(parts: &[Vec<P2>]) -> Vec<Vec<P2>> {
 
 /// The main roof's edge `k` with the roof on its left.
 fn edge_line(r: &Roof, k: usize) -> Option<(P2, P2)> {
-    if r.extrusion.is_some() { None } else { crate::fascia::edge_run(r, k) }
+    if r.extrusion.is_some() {
+        return None;
+    }
+    let mut first = 0;
+    for (ring, outer) in std::iter::once((&r.boundary, true)).chain(r.courtyards.iter().map(|c| (c, false))) {
+        let n = ring.len();
+        if k < first + n {
+            let i = k - first;
+            let (a, b) = (*ring.get(i)?, *ring.get((i + 1) % n)?);
+            // The roof is inside its boundary and outside its courtyards.
+            return Some(if (geom::area(ring) < 0.0) == outer { (b, a) } else { (a, b) });
+        }
+        first += n;
+    }
+    None
+}
+
+/// The stretches of the eave from `a` to `b` of roof `r` that no cut notches: a fascia and a gutter stop at each side of a notch.
+pub(crate) fn past_notches(r: &Roof, a: P2, b: P2) -> Vec<(P2, P2)> {
+    let mut left = vec![vec![a, b]];
+    for piece in r.dormer_cuts.iter().flat_map(|c| walls::convex_pieces(c)) {
+        left = left.iter().flat_map(|l| geom::line_outside_convex(l, &piece)).collect();
+    }
+    left.iter().filter_map(|l| Some((*l.first()?, *l.last()?))).filter(|(a, b)| a.dist(*b) > TOL).collect()
 }
 
 /// The hole `cut` makes, worked out from its roofs, walls and edges as they are.

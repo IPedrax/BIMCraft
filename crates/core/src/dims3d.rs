@@ -215,7 +215,7 @@ pub fn marks_of(m: &Model, owner: Id, d: &Dimension3D, cam: &Camera, mm: f64) ->
         }
     }
     // Its number, along the line, on the side of it away from what it measures, reading from the left.
-    let text = t.length(m.units, m.decimals, dist(p, q));
+    let text = m.dimension_length(&t, dist(p, q));
     let h = t.text_size * mm;
     let read = if along.0 < -1e-9 || (along.0.abs() <= 1e-9 && along.1 > 0.0) { (-along.0, -along.1) } else { along };
     let up = (read.1, -read.0);
@@ -403,7 +403,7 @@ mod tests {
         let id = across_the_south_wall(&mut s);
         let view = s.model.default_3d().unwrap();
         run(&mut s, "place", json!({"sheet": sheet, "view": view}));
-        let paper = s.model.sheet(sheet).unwrap().paper().unwrap();
+        let paper = s.model.sheet_paper(sheet).unwrap();
         // The sheet's lines, and the strokes of its PDF page.
         let strokes = |s: &Session| {
             let d = crate::sheet::draw(&s.model, sheet).unwrap();

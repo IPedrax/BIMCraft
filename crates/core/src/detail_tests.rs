@@ -32,6 +32,7 @@ fn with_group(members: usize) -> Session {
         id: 0,
         guid: Guid::default(),
         element: Element::DetailLine(DetailLine {
+            order: 0,
             view: Guid::default(),
             ceiling: false,
             curve: Curve::line(P2(i as f64, 0.0), P2(i as f64, 5.0)),
@@ -40,6 +41,8 @@ fn with_group(members: usize) -> Session {
             centre_mark: false,
             cloud: None,
             revision: None,
+            mark: String::new(),
+            comments: String::new(),
         }),
     };
     s.model_mut().detail_groups.insert("G".into(), GroupType { members: (0..members).map(line).collect(), ..Default::default() });
@@ -89,7 +92,15 @@ fn what_a_view_places_is_counted_over_all_its_groups_and_repeats_and_not_over_ot
     // A file that holds more is refused whole, as the model's check says.
     let mut s = with_group(100);
     let view = s.model.guid(100000);
-    let at = RepeatingDetail { view, type_name: "G".into(), start: P2(0.0, 0.0), end: P2(10_000.0, 0.0), spacing: 10.0, mirrored: false };
+    let at = RepeatingDetail {
+        order: 0,
+        view,
+        type_name: "G".into(),
+        start: P2(0.0, 0.0),
+        end: P2(10_000.0, 0.0),
+        spacing: 10.0,
+        mirrored: false,
+    };
     s.model_mut().insert(Element::RepeatingDetail(at));
     assert!(s.model.check().is_err_and(|e| e.contains("members")));
 }
@@ -316,7 +327,7 @@ fn a_mirrored_group_turns_its_notes_with_it_and_keeps_them_readable() {
     let note = id_of(&run(&mut s, "text", json!({"text": "Fix", "at": [0, 0], "angle": 30})));
     run(&mut s, "create_group", json!({"ids": [note], "name": "Note"}));
     let angle = |s: &Session, turn: f64, mirrored: bool| {
-        let p = crate::groups::Placement { at: P2(0.0, 0.0), angle: turn, mirrored };
+        let p = crate::groups::Placement { at: P2(0.0, 0.0), angle: turn, mirrored, rise: 0.0 };
         match crate::groups::placed_type(&s.model, "Note", s.model.guid(100000), p).first() {
             Some(Element::Text(n)) => n.angle,
             e => panic!("{e:?}"),
@@ -334,13 +345,13 @@ fn a_revision_cloud_stays_within_the_points_a_curve_draws_and_never_cuts_a_corne
     // A circle half a million metres across, scalloped by arcs 1.5 mm long.
     let id = id_of(&run(&mut s, "detail_line", json!({"centre": [0, 0], "radius": 5e8, "cloud": 1.5})));
     let Some(Element::DetailLine(l)) = s.model.elements.get(id) else { panic!("no line") };
-    let n = l.drawn().len();
+    let n = l.drawn(&s.model).len();
     assert!(n <= crate::curves::MAX_DRAWN, "{n} points");
     // A rectangle whose sides are no whole number of scallops: none of its scallops dips inside it.
     let id =
         id_of(&run(&mut s, "detail_line", json!({"points": [[0, 0], [1000, 0], [1000, 700], [0, 700]], "closed": true, "cloud": 300})));
     let Some(Element::DetailLine(l)) = s.model.elements.get(id) else { panic!("no line") };
-    let inside = l.drawn().iter().filter(|p| p.0 > 1.0 && p.0 < 999.0 && p.1 > 1.0 && p.1 < 699.0).count();
+    let inside = l.drawn(&s.model).iter().filter(|p| p.0 > 1.0 && p.0 < 999.0 && p.1 > 1.0 && p.1 < 699.0).count();
     assert_eq!(inside, 0, "{inside} points inside the loop");
     // A cloud and an insulation are two drawings of one line: one is asked for.
     let e = err(&mut s, "detail_line", json!({"start": [0, 0], "end": [1000, 0], "cloud": 100, "insulation": 100}));
@@ -419,7 +430,7 @@ fn a_cloud_round_a_huge_circle_is_drawn_without_listing_its_scallops_first() {
     for radius in [2e7, 1e8, 5e8] {
         let id = id_of(&run(&mut s, "detail_line", json!({"centre": [0, 0], "radius": radius, "cloud": 1.5})));
         let Some(Element::DetailLine(l)) = s.model.elements.get(id) else { panic!("no line") };
-        let n = l.drawn().len();
+        let n = l.drawn(&s.model).len();
         assert!(n > 8 && n <= crate::curves::MAX_DRAWN, "{radius}: {n} points");
     }
     // An open line from -5e8 to 5e8 is one span, as long as the circles' way round.
@@ -445,17 +456,17 @@ fn a_regions_or_floors_pattern_origin_and_angle_show_in_elements_and_align_moves
     let line = near(&s).unwrap_or_else(|| panic!("no pattern line there"));
     assert!((line.0.0 - 600.0).abs() < 0.5 && (line.1.0 - 600.0).abs() < 0.5, "{line:?}");
     let reference = (P2(650.0, 0.0), P2(650.0, 3000.0));
-    let to = s.model.align_pattern(region, reference, line).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(to, P2(50.0, 0.0));
+    let (to, angle) = s.model.align_pattern(region, reference, line).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!((to, angle), (P2(50.0, 0.0), 0.0));
     run(&mut s, "modify", json!({"id": region, "pattern_origin": [to.0, to.1]}));
     let after = near(&s).unwrap_or_else(|| panic!("no pattern line there"));
     assert!((after.0.0 - 650.0).abs() < 0.5, "{after:?}");
     // Aligned again from there it stays; a floor takes it the same way; and what can't be aligned says why.
-    assert_eq!(s.model.align_pattern(region, reference, after), Ok(to));
-    assert_eq!(s.model.align_pattern(floor, reference, line), Ok(P2(50.0, 0.0)));
+    assert_eq!(s.model.align_pattern(region, reference, after), Ok((to, 0.0)));
+    assert_eq!(s.model.align_pattern(floor, reference, line), Ok((P2(50.0, 0.0), 0.0)));
     // A toposolid takes it the same way, and its pattern frame goes with it when it moves and turns.
     let topo = id_of(&run(&mut s, "toposolid", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]]})));
-    assert_eq!(s.model.align_pattern(topo, reference, line), Ok(P2(50.0, 0.0)));
+    assert_eq!(s.model.align_pattern(topo, reference, line), Ok((P2(50.0, 0.0), 0.0)));
     run(&mut s, "modify", json!({"id": topo, "pattern_origin": [50, 0], "pattern_angle": 45}));
     run(&mut s, "move", json!({"ids": [topo], "by": [1000, 500]}));
     let e = crate::element_json(&s.model, topo);
@@ -463,8 +474,9 @@ fn a_regions_or_floors_pattern_origin_and_angle_show_in_elements_and_align_moves
     run(&mut s, "rotate", json!({"ids": [topo], "about": [0, 0], "angle": 90}));
     let e = crate::element_json(&s.model, topo);
     assert_eq!((e["pattern_origin"].clone(), e["pattern_angle"].clone()), (json!([-500.0, 1050.0]), json!(135.0)), "{e}");
-    let e = s.model.align_pattern(region, (P2(0.0, 0.0), P2(1000.0, 0.0)), line).unwrap_err();
-    assert!(e.contains("parallel"), "{e}");
+    // Onto a line that runs another way the whole pattern turns, the short way.
+    let (_, angle) = s.model.align_pattern(region, (P2(0.0, 0.0), P2(1000.0, 100.0)), line).unwrap_or_else(|e| panic!("{e}"));
+    assert!((angle + 90.0 - 0.1f64.atan().to_degrees()).abs() < 1e-3, "{angle}");
     let e = s.model.align_pattern(region, (P2(5.0, 5.0), P2(5.0, 5.0)), line).unwrap_err();
     assert!(e.contains("no length"), "{e}");
     let wall = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Wall(_))).map(|(i, _)| *i).unwrap_or_default();
@@ -474,7 +486,7 @@ fn a_regions_or_floors_pattern_origin_and_angle_show_in_elements_and_align_moves
     run(&mut s, "modify", json!({"id": region, "pattern_origin": [0, 0], "pattern_angle": 45}));
     let diag = crate::render::pattern_line_at(&s.model, 100000, region, P2(1500.0, 1560.0), 100.0).unwrap_or_else(|| panic!("no line"));
     let r45 = (P2(0.0, 100.0), P2(1000.0, 1100.0));
-    let moved = s.model.align_pattern(region, r45, diag).unwrap_or_else(|e| panic!("{e}"));
+    let (moved, _) = s.model.align_pattern(region, r45, diag).unwrap_or_else(|e| panic!("{e}"));
     run(&mut s, "modify", json!({"id": region, "pattern_origin": [moved.0, moved.1]}));
     let again = crate::render::pattern_line_at(&s.model, 100000, region, P2(1500.0, 1640.0), 100.0).unwrap_or_else(|| panic!("no line"));
     let off = (again.0 - r45.0).dot((r45.1 - r45.0).unit().perp()).abs();
@@ -585,6 +597,26 @@ pub(crate) fn sweep_payloads(s: &mut Session) -> (Payloads, Payloads) {
         ("modify", json!({"id": note, "text": "Fixed ő Ж 漢", "size": 3})),
         ("text", json!({"text": "x".repeat(5000), "at": [0, 0], "type": 5})),
         ("text", json!({"text": "\u{0}\t\n", "at": [0, 0], "runs": [{"from": 0, "to": 1, "italic": "yes"}]})),
+        // Draw order: what isn't a detail element, two views, a member of a group, words for numbers.
+        ("arrange", json!({"ids": [region, note], "to": "front"})),
+        ("arrange", json!({"ids": [region, floor], "to": "back"})),
+        ("arrange", json!({"ids": [member], "to": "forward"})),
+        ("arrange", json!({"ids": [region, repeat], "to": 5})),
+        ("arrange", json!({"ids": [], "to": "backward"})),
+        ("modify", json!({"id": region, "order": 1e300})),
+        // Line-based detail items: no end, one end on the other, a far end, an angle and a Length with an end.
+        (
+            "family",
+            json!({"name": "Run", "category": "annotation", "options": {"scale_with_view": false, "line_based": true}, "types": {"A": {}},
+                   "symbols": [{"line": [[0, 0], ["Length", 0]]}]}),
+        ),
+        ("family", json!({"name": "Run", "options": {"line_based": 5}, "parameters": []})),
+        ("family", json!({"name": "Mark", "category": "annotation", "options": {"line_based": true}})),
+        ("detail_component", json!({"family": "Run", "view": 100000, "at": [0, 0]})),
+        ("detail_component", json!({"family": "Run", "view": 100000, "at": [0, 0], "end": [0, 0]})),
+        ("detail_component", json!({"family": "Run", "view": 100000, "at": [0, 0], "end": [1e300, -1e300], "angle": 1e300})),
+        ("detail_component", json!({"family": "Run", "view": 100000, "at": [0, 0], "end": [10, 0], "params": {"Length": -5}})),
+        ("detail_component", json!({"family": "Run", "view": 100000, "at": [0, 0], "end": "x"})),
     ];
     let targeted = vec![
         // Each command once as it is meant to be used, so that the base has what it needs to do something.
@@ -596,6 +628,14 @@ pub(crate) fn sweep_payloads(s: &mut Session) -> (Payloads, Payloads) {
         ("offset", json!({"id": a, "distance": 100, "toward": [0, 1]})),
         ("split", json!({"id": a, "at": [1000, 0]})),
         ("join_polyline", json!({"ids": [a, tail]})),
+        ("arrange", json!({"ids": [region, b], "to": "back"})),
+        ("arrange", json!({"ids": [b], "to": "forward"})),
+        (
+            "family",
+            json!({"name": "Run", "category": "annotation", "options": {"scale_with_view": false, "line_based": true}, "types": {"A": {}},
+                   "symbols": [{"line": [[0, 0], ["Length", 0]]}]}),
+        ),
+        ("detail_component", json!({"family": "Run", "view": 100000, "at": [0, 0], "end": [1000, 0]})),
         (
             "line_pattern",
             json!({"name": "Graphic", "segments": [
@@ -624,8 +664,19 @@ pub(crate) fn sweep_payloads(s: &mut Session) -> (Payloads, Payloads) {
         ("detail_group", json!({"type": "Grp", "at": [100, 100], "angle": 30, "mirrored": true})),
         ("repeating_detail", json!({"type": "Grp", "start": [0, 0], "end": [3000, 0], "spacing": 1000})),
         ("duplicate_view", json!({"view": 100000, "mode": "detailing", "name": "Detailed"})),
+        ("graphic_display_options", json!({"light": {"azimuth": 1e308, "altitude": -1e308}})),
+        ("graphic_display_options", json!({"light": {"date": "9999-99-99", "time": "99:99", "utc_offset_minutes": 1e300}})),
+        ("graphic_display_options", json!({"light": {"date": "0001-01-01", "time": "00:00", "utc_offset_minutes": 840}})),
+        ("graphic_display_options", json!({"cast_shadows": true, "light": {"azimuth": 1e-300, "altitude": 1e-300}})),
+        ("graphic_display_options", json!({"cast_shadows": 1e308})),
+        ("graphic_display_options", json!({"cast_shadows": true, "light": {"date": "2026-06-21", "time": "12:00"}})),
         // And with what is wrong in each.
         ("duplicate_view", json!({"view": 100000, "mode": "dependent", "name": ""})),
+        (
+            "duplicate_view",
+            json!({"view": "{3D}", "mode": "detailing", "seen": {"azimuth": 30.0, "elevation": 20.0, "target": [0, 0, 0], "height": 9000.0}}),
+        ),
+        ("duplicate_view", json!({"view": "{3D}", "seen": {"eye": [1000, 2000, 3000], "target": [0, 0, 0]}})),
         ("trim_extend", json!({"boundary": 100002, "ids": [a], "keep": [[1e300, 0]]})),
         ("trim_extend", json!({"boundary": a, "ids": [a], "keep": [[0, 0]]})),
         ("trim_extend", json!({"boundary": 5, "ids": [circle, spline], "keep": "x"})),

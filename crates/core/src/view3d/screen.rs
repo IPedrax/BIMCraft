@@ -56,7 +56,6 @@ impl Near {
 const FEWEST: usize = if cfg!(test) { 1 } else { 4096 };
 
 impl Scene {
-    /// The hierarchy over the scene's triangles' runs, made the first time; none for a scene small enough to look through whole.
     /// Makes what a pick near a pixel looks through ([`Scene::corner_near`], [`Scene::edge_near`], the face in front), as a
     /// scene's first pick would: for a view to make on the thread that makes its scene, rather than at the first move of the
     /// pointer.
@@ -64,8 +63,21 @@ impl Scene {
         let _ = self.near();
     }
 
+    /// Whether a pick near a pixel looks through what is there already: made ([`ready_for_picks`](Self::ready_for_picks)), or
+    /// not needed. While it isn't, such a pick makes it or waits for the thread making it, seconds on a big model: a view
+    /// asks this before a pick for a pointer that only moves.
+    pub fn picks_ready(&self) -> bool {
+        !self.has_near() || self.near.get().is_some()
+    }
+
+    /// Whether the scene is looked through by a hierarchy: not one of few triangles, nor of more than its indexes count.
+    fn has_near(&self) -> bool {
+        self.tris.len() >= FEWEST && u32::try_from(self.tris.len()).is_ok()
+    }
+
+    /// The hierarchy over the scene's triangles' runs, made the first time; none for a scene small enough to look through whole.
     fn near(&self) -> Option<&Near> {
-        if self.tris.len() < FEWEST || u32::try_from(self.tris.len()).is_err() {
+        if !self.has_near() {
             return None;
         }
         Some(self.near.get_or_init(|| {
@@ -106,6 +118,18 @@ impl Scene {
             near.bvh = gpu::Bvh::over(&boxes, &|| false).unwrap_or_else(gpu::Bvh::empty);
             near
         }))
+    }
+
+    /// Visit the triangles whose run may meet the ray, including those behind its first hit.
+    pub(super) fn for_each_triangle_near(&self, k: &Projector, at: (f64, f64), mut visit: impl FnMut(usize)) {
+        if let Some(near) = self.near() {
+            near.bvh.walk_nearest(&|n| (n.lo, n.hi), &|b| nearest(k, b, at), &mut |r| {
+                near.run(r).for_each(&mut visit);
+                Some(f64::NEG_INFINITY)
+            });
+        } else {
+            (0..self.tris.len()).for_each(visit);
+        }
     }
 
     /// The triangle nearest the camera at pixel `at`, and how near, as [`Scene::hit`] finds it among them all: the hierarchy

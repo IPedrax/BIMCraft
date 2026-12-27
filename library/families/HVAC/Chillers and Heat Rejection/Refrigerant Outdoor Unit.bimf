@@ -1,0 +1,304 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    "-Width / 4 - 40",
+    "-Depth / 2 - 50",
+    200.0
+   ],
+   "direction": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "domain": "refrigerant",
+   "guid": "f7d219b4-613e-4330-b9d8-3d6e2e6da091",
+   "id": 998150,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Refrigerant liquid",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 16.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "-Width / 4 + 40",
+    "-Depth / 2 - 50",
+    200.0
+   ],
+   "direction": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "domain": "refrigerant",
+   "guid": "974cbd80-dd32-4d4d-97f1-eeb5bb7abad9",
+   "id": 998149,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Refrigerant gas",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 28.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Width / 4",
+    "-Depth / 2",
+    200.0
+   ],
+   "classification": "equipment",
+   "direction": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "guid": "d007d849-fe1c-4ec3-9f1a-292ae2c7527c",
+   "id": 998148,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 3,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  },
+  {
+   "at": [
+    "Width / 4 + 80",
+    "-Depth / 2",
+    200.0
+   ],
+   "direction": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "guid": "a39b4362-ea09-40e6-b48d-66ee2d988da2",
+   "id": 998147,
+   "kind": "data",
+   "load_va": 0.0,
+   "name": "Controls",
+   "poles": 1,
+   "power_factor": 1.0,
+   "voltage": 0.0
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\nfn rotor(x, y, z, r, up, ring) {\n    let q = [extrude(ngon(r + r * 0.09, 32).hole(ngon(r, 32)), up).material(ring), cyl(0, 0, r - 1, 0, 4).material(\"Screen\"), cyl(0, 0, r * 0.22, 4, up * 0.8).material(\"Black Steel\")];\n    for a in 0..6 { q.push(bx(r * 0.2, -r * 0.13, 0, r * 0.94, r * 0.13, 5).rotate_x(20).rotate_z(a * 60).move(0, 0, up * 0.5).material(\"Cast Iron\")); }\n    for k in [0.42, 0.72] { q.push(extrude(ngon(r * k + 5, 28).hole(ngon(r * k - 5, 28)), up - 5, up + 3).material(\"Black Steel\")); }\n    for a in 0..3 { q.push(bx(-r, -4, up - 5, r, 4, up + 2).rotate_z(a * 60).material(\"Black Steel\")); }\n    q.map(|s| s.move(x, y, z))\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\n// blows up; its coil at the back and the sides\no.push(bx(-w / 2 + 30, -d / 2 + 20, 0, w / 2 - 30, -d / 2 + 90, 100).material(p.Frame_Material));\no.push(bx(-w / 2 + 30, d / 2 - 90, 0, w / 2 - 30, d / 2 - 20, 100).material(p.Frame_Material));\no.push(bx(-w / 2 + 14, -d / 2 + 14, 100, w / 2 - 14, d / 2 - 14, h - 160).material(p.Coil_Material));\no.push(bx(-w / 2, -d / 2, 100, w / 2, -d / 2 + 90, h - 160).material(p.Casing_Material));\nfor x in [-w / 2, w / 2 - 50] { o.push(bx(x, d / 2 - 50, 100, x + 50, d / 2, h - 160).material(p.Casing_Material)); }\no.push(bx(-w / 2, -d / 2, h - 160, w / 2, d / 2, h - 60).material(p.Casing_Material));\nfor i in 0..5 { let z = 150 + (i + 0.5) * (h - 360) / 5; o.push(bx(-w / 2, -d / 2 + 90, z, w / 2, d / 2, z + 12).material(p.Casing_Material)); }\no.push(bx(-1.5, -d / 2 - 1, 130, 1.5, -d / 2, h - 190).material(\"Screen\"));\no.push(bx(w / 2 - 260, -d / 2 - 2, h - 330, w / 2 - 90, -d / 2, h - 250).material(\"Screen\"));\nlet n = max(p.Fans, 1);\nfor i in 0..n { o.push(rotor(-w / 2 + (i + 0.5) * w / n, 0, h - 60, min(w / n, d) / 2 - 40, 60, p.Frame_Material)); }\no\n",
+   "from": 0.0,
+   "guid": "2958670e-0e41-42ae-b8bc-892befc608a7",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998146,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Refrigerant liquid\no.push(mt(port([-p.Width / 4.0 - 40, -p.Depth / 2.0 - 50, 200], [0, -1, 0], 55, ngon(16 / 2.0, 24), ngon(16 / 2.0 + 5, 24)), \"Copper\"));\n// Refrigerant gas\no.push(mt(port([-p.Width / 4.0 + 40, -p.Depth / 2.0 - 50, 200], [0, -1, 0], 55, ngon(28 / 2.0, 24), ngon(28 / 2.0 + 5, 24)), \"Copper\"));\no\n",
+   "from": 0.0,
+   "guid": "eb5b1b51-b55d-4c91-be93-913371ab983e",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998145,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCUNITARYEQUIPMENT",
+  "predefined": "SPLITSYSTEM"
+ },
+ "name": "Refrigerant Outdoor Unit",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 930
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 765
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 1690
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Fans",
+   "value": 1
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Casing Material",
+   "value": "White Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Coil Material",
+   "value": "Cast Iron"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Galvanized Steel"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 400
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 9000
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "28 kW": {},
+  "45 kW": {
+   "Fans": 2,
+   "Load": 14000,
+   "Width": 1240
+  },
+  "56 kW": {
+   "Fans": 2,
+   "Load": 18000,
+   "Width": 1500
+  }
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Cast Iron": {
+   "color": [
+    62,
+    63,
+    66
+   ]
+  },
+  "Copper": {
+   "color": [
+    184,
+    114,
+    78
+   ]
+  },
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Screen": {
+   "color": [
+    26,
+    28,
+    32
+   ]
+  },
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
+   ]
+  }
+ }
+}

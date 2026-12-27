@@ -1,0 +1,175 @@
+{
+ "category": "furniture",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n\n// ---- the family ----\nlet o = [];\nlet r = p.Diameter / 2;\nlet z = p.Centre_Height;\no.push(extrude(ngon(r, 36).hole(ngon(r - 16, 36)), 38).rotate_x(90).move(0, 0, z).material(p.Rim_Material));\no.push(cyl(0, 0, r - 16, 0, 20).rotate_x(90).move(0, 0, z).material(p.Face_Material));\nfor i in 0..12 { o.push(bx(-4, -23, r * 0.68, 4, -20, r * 0.82).rotate_y(i * 30).move(0, 0, z).material(\"Black Steel\")); }\no.push(bx(-5, -26, -15, 5, -23, r * 0.45).rotate_y(-55).move(0, 0, z).material(\"Black Steel\"));\no.push(bx(-3, -29, -20, 3, -26, r * 0.7).rotate_y(48).move(0, 0, z).material(\"Black Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "d655d249-b4aa-4c50-b906-4e3b99191c25",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998537,
+   "to": 0.0
+  }
+ ],
+ "name": "Wall Clock",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Diameter",
+   "value": 350
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Centre Height",
+   "value": 1900
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Rim Material",
+   "value": "Oak"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Face Material",
+   "value": "White Lacquer"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "6c351040-5859-4164-8133-f34ff95bd74f",
+   "id": 998538,
+   "line": [
+    [
+     "-Diameter / 2",
+     "-38"
+    ],
+    [
+     "Diameter / 2",
+     "-38"
+    ],
+    [
+     "Diameter / 2",
+     "0"
+    ],
+    [
+     "-Diameter / 2",
+     "0"
+    ],
+    [
+     "-Diameter / 2",
+     "-38"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "350": {},
+  "600 Black": {
+   "Diameter": 600,
+   "Rim Material": "Black Steel"
+  }
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Oak": {
+   "color": [
+    201,
+    166,
+    118
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}
