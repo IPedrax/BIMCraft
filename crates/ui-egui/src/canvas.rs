@@ -1053,6 +1053,21 @@ impl Canvas {
         }
     }
 
+    /// [`Canvas::show`], with `lo` to `hi` in the part `free` of the canvas, the rest of it under a window.
+    pub(crate) fn show_in(&mut self, level: Id, lo: P2, hi: P2, free: Rect) {
+        if free.width() < 1.0 || free.height() < 1.0 {
+            return self.show(level, lo, hi);
+        }
+        let whole = std::mem::replace(&mut self.rect, free);
+        self.show(level, lo, hi);
+        self.rect = whole;
+        if let Some(cam) = self.cams.get_mut(&level) {
+            let off = whole.center() - free.center();
+            cam.cx = (cam.cx + f64::from(off.x) / cam.scale).clamp(-MAX_COORD, MAX_COORD);
+            cam.cy = (cam.cy - f64::from(off.y) / cam.scale).clamp(-MAX_COORD, MAX_COORD);
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn current_view(&self, id: Id) -> Option<View> {
         self.view(id)
@@ -4869,6 +4884,7 @@ impl BimApp {
         }
         // A group hovered or selected: a dashed frame round its members and a cross at its origin, as Revit draws one.
         group_frames(&p, &model, &d, &lit, hover_lit);
+        self.paint_guard_edge(&p, |q| pos(rect.min, view.px(q)));
         p.extend(self.framing_grip_shapes(&model, &view, rect));
         match (self.canvas.drag, local) {
             (Some(Drag::Move { base, .. }), Some(q)) => {

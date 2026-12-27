@@ -380,20 +380,46 @@ fn check_guards_lists_an_open_edge_and_a_click_goes_to_it() {
     h.state_mut().run("floor", json!({"level": "Level 2", "boundary": ring}));
     let floor = *ids(&h, "floor").last().unwrap();
     press(&mut h, "Manage");
-    press(&mut h, "Check Guards");
+    press_in_panel(&mut h, "Inquiry", "Check Guards");
     h.run();
-    let rows: Vec<_> = h.get_all_by_label_contains("Level 2: 4000 mm of edge over a drop of").map(|n| n.rect()).collect();
+    let rows: Vec<_> = h.get_all_by_label_contains("Level 2 · 4000 mm edge").map(|n| n.rect()).collect();
     assert_eq!(rows.len(), 4, "its four sides");
-    h.get_all_by_label_contains("Level 2: 4000 mm of edge over a drop of").next().unwrap().click();
+    h.get_all_by_label_contains("Level 2 · 4000 mm edge").next().unwrap().click();
     h.run();
     assert_eq!(h.state().selection, vec![floor]);
     let level = h.state().session.model.levels().iter().find(|(_, l)| l.name == "Level 2").unwrap().0;
     assert!(h.state().sheet == crate::Sheet::Plan(level));
+    // The edge itself is lit, whole and clear of the window.
+    let edge = h.state().guard_edge().expect("the edge picked is lit");
+    let window = h.get_by_label_contains("Include Roof Edges").rect();
+    for end in edge {
+        let at = h.state().screen(end);
+        assert!(h.state().canvas.rect.contains(at) && at.x < window.left(), "{at:?} beside {window:?}");
+    }
+    h.state_mut().selection.clear();
+    assert!(h.state().guard_edge().is_none(), "with the floor let go of, so is its edge");
     // A railing round it, and nothing is left to say of it.
     let round = json!([[20000, 0], [24000, 0], [24000, 4000], [20000, 4000], [20000, 0]]);
     h.state_mut().run("railing", json!({"level": "Level 2", "path": round}));
     h.run();
-    assert!(h.query_by_label_contains("of edge over a drop").is_none());
+    assert!(h.query_by_label_contains(" edge ·").is_none());
+}
+
+#[test]
+fn check_guards_names_a_stair_by_its_mark_and_folds_its_parts() {
+    let mut h = app(BOX);
+    let stair = h.state_mut().run("stair", json!({"start": [1000, 1500], "end": [4500, 1500], "width": 1000}));
+    let id = stair.unwrap()["id"].as_u64().unwrap();
+    press(&mut h, "Manage");
+    press_in_panel(&mut h, "Inquiry", "Check Guards");
+    h.run();
+    assert!(h.query_all_by_label_contains(", Level 1: no ").next().is_some(), "with no mark, its type and level");
+    h.state_mut().run("modify", json!({"id": id, "params": {"Mark": "2"}}));
+    h.run();
+    assert!(h.query_all_by_label_contains("Stair 2: no ").next().is_some());
+    h.get_by_label_contains("Stairs and ramps (").click();
+    h.run();
+    assert!(h.query_all_by_label_contains("Stair 2: no ").next().is_none(), "folded away");
 }
 
 /// Screenshots of Check Guards, light and dark: `SHOTS=<folder> … check_guards_shots -- --ignored`.
@@ -418,10 +444,61 @@ fn check_guards_shots() {
         s.run("railing", json!({"level": "Level 2", "path": [[23000, 2500], [26000, 2500], [26000, 4500]]}));
         s.run("stair", json!({"start": [33480, 6000], "end": [29000, 6000], "width": 1200}));
         press(&mut h, "Manage");
-        press(&mut h, "Check Guards");
+        press_in_panel(&mut h, "Inquiry", "Check Guards");
         h.run_steps(4);
-        h.get_all_by_label_contains("of edge over a drop").nth(1).unwrap().click();
+        h.get_all_by_label_contains(" drop").nth(1).unwrap().click();
         h.run_steps(4);
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("check-guards-{look}.png"))).unwrap();
+    }
+}
+
+/// Screenshots of what railings ask on the Options Bar, in Properties and in Edit Railing, in both layouts, light and dark:
+/// `SHOTS=<folder> … railing_controls_shots -- --ignored`.
+#[test]
+#[ignore = "needs a graphics card or Mesa, and someone to look"]
+fn railing_controls_shots() {
+    let folder = std::env::var("SHOTS").expect("SHOTS names a folder");
+    for (layout, make) in [("ribbon", app as fn(&str) -> Harness<'static, BimApp>), ("tools", bimcraft)] {
+        for (look, dark) in [("light", false), ("dark", true)] {
+            let shot = |h: &mut Harness<BimApp>, name: &str| {
+                h.run_steps(6);
+                let file = format!("{name}-{layout}-{look}.png");
+                h.render().unwrap().save(std::path::Path::new(&folder).join(file)).unwrap();
+            };
+            let mut h = make(BOX);
+            h.set_size(egui::vec2(1400.0, 1300.0));
+            if dark {
+                h.ctx.set_theme(egui::Theme::Dark);
+            }
+            let landings = json!([{"at": 6, "turn": 180}]);
+            let stair = json!({"start": [1500, 1000], "angle": 90, "width": 1000, "landings": landings});
+            let stair = h.state_mut().run("stair", stair).unwrap()["id"].clone();
+            h.state_mut().run("railing", json!({"host": stair}));
+            let railing = ids(&h, "railing")[0];
+            h.state_mut().selection = vec![railing];
+            h.run();
+            h.get_by_label("Landings").click();
+            shot(&mut h, "properties");
+            h.state_mut().selection.clear();
+            h.state_mut().set_tool(crate::Tool::Railing(Vec::new()));
+            shot(&mut h, "options");
+            h.state_mut().set_tool(crate::Tool::Modify);
+            edit_railing(&mut h);
+            press(&mut h, "Top Rail");
+            for (from, to) in
+                [("Neither", "Handrail"), ("No brackets", "Brackets off a wall"), ("Stops with the stair", "Runs on, then into the wall")]
+            {
+                h.get_all_by_role(Role::ComboBox).find(|c| c.value().as_deref() == Some(from)).unwrap().click_accesskit();
+                h.run();
+                press(&mut h, to);
+            }
+            h.get_by_label("At the stair's ends").scroll_to_me();
+            shot(&mut h, "edit-rail");
+            press(&mut h, "+ Panel");
+            h.get_all_by_role(Role::CheckBox).last().unwrap().click_accesskit();
+            h.run();
+            h.get_by_label("Between wires, up").scroll_to_me();
+            shot(&mut h, "edit-mesh");
+        }
     }
 }

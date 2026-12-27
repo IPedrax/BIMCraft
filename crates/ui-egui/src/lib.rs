@@ -9169,12 +9169,6 @@ impl BimApp {
                 self.codes_dialog = Some(codes::CodesDialog::new(&self.session.model));
             }
             let tip = msg!(
-                "Check Guards: list the edges people could fall from with nothing along them, the stairs and ramps short of a guard or a handrail, and the railings outside the building code"
-            );
-            if big_button(ui, Icon::Railing, "Check Guards", self.guard_check.is_some(), tip).clicked() {
-                self.open_guard_check();
-            }
-            let tip = msg!(
                 "Plant Database: BIMCraft's plant library and the project's own plants; search by any name, give a plant to a planting type, import and export"
             );
             if big_button(ui, Icon::Tree, "Plant Database", self.plants_dialog.is_some(), tip).clicked() {
@@ -9286,6 +9280,12 @@ impl BimApp {
             let open = self.coordination.as_ref().is_some_and(|d| d.visible);
             if big_button(ui, Icon::Check, "Coordination", open, tip).clicked() {
                 self.coordination.get_or_insert_with(coordination::Coordination::default).visible = true;
+            }
+            let tip = msg!(
+                "Check Guards: list the edges people could fall from with nothing along them, the stairs and ramps short of a guard or a handrail, and the railings outside the building code"
+            );
+            if big_button(ui, Icon::Railing, "Check Guards", self.guard_check.is_some(), tip).clicked() {
+                self.open_guard_check();
             }
         });
         panel(ui, "Phasing", |ui| {
