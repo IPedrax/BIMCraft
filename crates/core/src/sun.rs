@@ -23,7 +23,7 @@ fn year_days(year: u32) -> i32 {
 }
 
 /// Return the zero-based day of the year.
-fn date(text: &str) -> Option<(u32, i32)> {
+pub(crate) fn date(text: &str) -> Option<(u32, i32)> {
     let (year, rest) = text.split_once('-')?;
     let (month, day) = rest.split_once('-')?;
     let year = digits(year, 4).filter(|&y| y > 0)?;
@@ -33,7 +33,32 @@ fn date(text: &str) -> Option<(u32, i32)> {
     (1..=*months.get(month)?).contains(&day).then(|| months[..month].iter().sum::<i32>() + day - 1).map(|d| (year, d))
 }
 
-fn time(text: &str) -> Option<i32> {
+/// The date a zero-based day of a year is, as [`date`] reads it.
+pub(crate) fn date_text(year: u32, day: i32) -> String {
+    let months = [31, if leap(year) { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    let (mut month, mut left) = (1, day.max(0));
+    for len in months {
+        if left < len {
+            break;
+        }
+        (month, left) = (month + 1, left - len);
+    }
+    format!("{year:04}-{:02}-{:02}", month.min(12), left + 1)
+}
+
+/// The time of day so many seconds past midnight are, as [`time`] reads it.
+pub(crate) fn time_text(seconds: i32) -> String {
+    let s = seconds.rem_euclid(DAY);
+    if s % 60 == 0 { format!("{:02}:{:02}", s / 3600, s / 60 % 60) } else { format!("{:02}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) }
+}
+
+/// Where the project stands on Earth, degrees: its latitude and longitude, from its internal origin.
+pub(crate) fn place(m: &crate::model::Model) -> Result<(f64, f64), String> {
+    let [lon, lat, _] = m.frames().convert([0.0; 3], Frame::Internal, Frame::Wgs84)?;
+    Ok((lat, lon))
+}
+
+pub(crate) fn time(text: &str) -> Option<i32> {
     let (hour, rest) = text.split_once(':')?;
     let (minute, second) = rest.split_once(':').unwrap_or((rest, "00"));
     let h = digits(hour, 2).filter(|&n| n < 24)?;
@@ -42,7 +67,7 @@ fn time(text: &str) -> Option<i32> {
     Some((h * 3600 + m * 60 + s) as i32)
 }
 
-fn utc(mut year: u32, mut day: i32, seconds: i32, offset_minutes: i32) -> (u32, i32, i32) {
+pub(crate) fn utc(mut year: u32, mut day: i32, seconds: i32, offset_minutes: i32) -> (u32, i32, i32) {
     let shifted = seconds - offset_minutes * 60;
     day += shifted.div_euclid(DAY);
     if day < 0 {
@@ -55,7 +80,7 @@ fn utc(mut year: u32, mut day: i32, seconds: i32, offset_minutes: i32) -> (u32, 
     (year, day, shifted.rem_euclid(DAY))
 }
 
-fn position(year: u32, day: i32, seconds: i32, latitude: f64, longitude: f64) -> (Option<f64>, f64) {
+pub(crate) fn position(year: u32, day: i32, seconds: i32, latitude: f64, longitude: f64) -> (Option<f64>, f64) {
     // NOAA GMD, https://gml.noaa.gov/grad/solcalc/solareqns.PDF
     let gamma = std::f64::consts::TAU * (f64::from(day) + f64::from(seconds) / f64::from(DAY) - 0.5) / f64::from(year_days(year));
     let (s1, c1) = gamma.sin_cos();

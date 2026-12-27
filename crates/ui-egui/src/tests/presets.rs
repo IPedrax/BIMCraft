@@ -1,11 +1,12 @@
-//! BIMCraft's Tools palette as the user has it: the project's scale, the tools taken out of it (Edit Tools), and named presets of
+//! BIMCraft's Tools palette as the user has it: the discipline's tabs, the tools taken out of it (Edit Tools), and named presets of
 //! all of it with where the palettes are.
 
 use egui_kittest::kittest::NodeT;
 
 use super::*;
+use crate::TABS;
 use crate::dock::{Docking, Palette, Side, Target};
-use crate::presets::{MOST_PANELS, PANEL_KEY, Preset, Scale, panels_from_json, presets_from_json};
+use crate::presets::{Discipline, MOST_PANELS, PANEL_KEY, Preset, panels_from_json, presets_from_json};
 use crate::style::Profile;
 use std::collections::BTreeSet;
 
@@ -38,31 +39,146 @@ fn palette_panel(h: &Harness<BimApp>, label: &str) -> Pos2 {
     h.get_all_by_label(label).map(|n| n.rect().center()).min_by(|a, b| a.x.total_cmp(&b.x)).expect("the panel is drawn")
 }
 
-/// Whether the window offers the tool named `tool` of the panel named `panel`: its button or row, or (on the ribbon, folded to fit)
-/// its panel's name.
-fn offered(h: &Harness<BimApp>, tool: &str, panel: &str) -> bool {
-    h.query_all_by_label_contains(tool).next().is_some() || h.query_all_by_label_contains(panel).next().is_some()
+/// A ribbon tab, or a button of the Tools palette's rail, named `label`: there, or not.
+fn has_tab(h: &Harness<BimApp>, label: &str) -> bool {
+    h.query_all_by_role_and_label(Role::Button, label).next().is_some()
 }
 
 #[test]
-fn the_project_scale_leaves_out_what_a_project_does_not_need_yet_in_both_profiles_and_is_switched_at_any_time() {
+fn a_discipline_shows_its_own_tabs_and_what_all_use_in_every_profile_and_is_switched_at_any_time() {
     for rev in [false, true] {
         let mut h = if rev { app(BOX) } else { bimcraft(BOX) };
-        assert_eq!(h.state().scale, Scale::Team, "everything to begin with, so nobody loses a tool");
-        press(&mut h, "Manage");
-        assert!(offered(&h, "Design Options", "Design Options"), "rev {rev}");
+        assert_eq!(h.state().discipline, Discipline::Team, "everything to begin with, so nobody loses a tool");
+        assert!(has_tab(&h, "Structure") && has_tab(&h, "Plumbing"), "rev {rev}");
         // The chip on the title bar, at any time: nothing in the project changes.
         let before = h.state().session.model.clone();
-        press(&mut h, "Team");
-        pick(&mut h, Role::RadioButton, "Studio");
-        assert!(!offered(&h, "Design Options", "Design Options"), "a team's tools wait for Team (rev {rev})");
-        press(&mut h, "View");
-        assert!(offered(&h, "Place View", "Sheet Composition"), "sheets from Studio up (rev {rev})");
-        press(&mut h, "Studio");
-        pick(&mut h, Role::RadioButton, "Sketch");
-        assert!(!offered(&h, "Place View", "Sheet Composition"), "rev {rev}");
+        let mut chip = "Team";
+        for (pressed, shown, gone) in [
+            ("MEP", ["Plumbing", "Electrical", "Data"].as_slice(), ["Structure", "Massing"].as_slice()),
+            ("Structural", &["Structure"], &["Plumbing", "Electrical", "Massing"]),
+            ("Landscape", &["Massing"], &["Structure", "Plumbing", "Data"]),
+            ("Architecture", &["Massing"], &["Structure", "Plumbing", "Lightning Protection"]),
+            ("Team", &["Structure", "Plumbing", "Massing", "Lightning Protection"], &[]),
+        ] {
+            // The Architecture preset's chip is named as the tab is: the chip is the topmost.
+            let at = h.get_all_by_role_and_label(Role::Button, chip).map(|n| n.rect()).min_by(|a, b| a.top().total_cmp(&b.top()));
+            click_at(&mut h, at.unwrap().center());
+            pick(&mut h, Role::RadioButton, pressed);
+            chip = pressed;
+            for tab in shown.iter().chain(&["Insert", "Annotate", "View", "Manage"]) {
+                assert!(has_tab(&h, tab), "{pressed} shows {tab} (rev {rev})");
+            }
+            assert!(h.query_all_by_role_and_label(Role::Button, "Architecture").next().is_some(), "{pressed} (rev {rev})");
+            for tab in gone {
+                assert!(!has_tab(&h, tab), "{pressed} leaves out {tab} (rev {rev})");
+            }
+        }
         assert!(Arc::ptr_eq(&before, &h.state().session.model), "the project is as it was");
     }
+}
+
+#[test]
+fn a_tab_that_goes_while_it_is_open_gives_way_to_one_that_is_shown() {
+    let mut h = app(BOX);
+    press(&mut h, "Electrical");
+    h.state_mut().pick_discipline(Discipline::Architecture);
+    h.run();
+    assert_eq!(h.state().tab, Tab::Architecture);
+    assert!(h.query_by_label("Wall").is_some());
+}
+
+#[test]
+fn edit_tools_has_a_box_for_each_tab_and_the_settings_and_a_preset_keep_what_it_says() {
+    for rev in [false, true] {
+        let file = settings_file(&format!("tabs-{rev}"));
+        let mut h = if rev { wide(BOX) } else { bimcraft(BOX) };
+        h.state_mut().use_settings(file.clone());
+        h.state_mut().pick_discipline(Discipline::Architecture);
+        h.run();
+        assert!(h.query_by_role_and_label(Role::CheckBox, "Show the Data tab").is_none(), "no boxes until Edit Tools");
+        h.state_mut().edit_tools(true);
+        h.run();
+        // Every tab is there to tick, those left out with an empty box.
+        let toggled = |h: &Harness<BimApp>, tab: &str| {
+            h.get_by_role_and_label(Role::CheckBox, &format!("Show the {tab} tab")).accesskit_node().toggled()
+        };
+        assert_eq!(toggled(&h, "Structure"), Some(egui::accesskit::Toggled::False), "rev {rev}");
+        assert_eq!(toggled(&h, "Insert"), Some(egui::accesskit::Toggled::True), "rev {rev}");
+        for tab in ["Structure", "Insert"] {
+            h.get_by_role_and_label(Role::CheckBox, &format!("Show the {tab} tab")).click();
+            h.run();
+        }
+        h.state_mut().edit_tools(false);
+        h.run();
+        assert!(has_tab(&h, "Structure") && !has_tab(&h, "Insert"), "rev {rev}");
+        assert_eq!(kept(&file)["discipline"], "architecture");
+        let hidden = kept(&file)["tabs_hidden"].as_array().unwrap().clone();
+        assert!(hidden.contains(&json!("Insert")) && !hidden.contains(&json!("Structure")), "{hidden:?}");
+        // Another window reads them back, and a preset saved now brings them back after another discipline.
+        let mut again = bimcraft(BOX);
+        again.state_mut().use_settings(file.clone());
+        again.run();
+        assert!(has_tab(&again, "Structure") && !has_tab(&again, "Insert"));
+        press(&mut again, "Settings");
+        type_into(&mut again, "Preset name:", "Mine");
+        press(&mut again, "Save Preset");
+        press(&mut again, "Close");
+        again.state_mut().pick_discipline(Discipline::Team);
+        again.run();
+        assert!(has_tab(&again, "Insert"));
+        let mine = again.state().presets[0].clone();
+        again.state_mut().apply_preset(&mine);
+        again.run();
+        assert!(has_tab(&again, "Structure") && !has_tab(&again, "Insert"));
+        assert_eq!(again.state().discipline, Discipline::Architecture);
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    }
+}
+
+#[test]
+fn the_last_tab_cannot_be_taken_out() {
+    let mut h = bimcraft(BOX);
+    for (tab, ..) in TABS {
+        h.state_mut().toggle_tab(tab);
+    }
+    h.run();
+    assert_eq!(h.state().tabs_hidden.len(), TABS.len() - 1);
+    assert!(h.state().tab_shown(h.state().tab));
+}
+
+#[test]
+fn the_archicad_workspace_leaves_out_the_tabs_menus_and_groups_and_edit_tools_lists_them() {
+    let mut h = bimcraft(BOX);
+    h.state_mut().change_profile(Profile::Archicad);
+    h.run();
+    assert!(has_tab(&h, "Plumbing"), "a group of the toolbox");
+    h.state_mut().pick_discipline(Discipline::Structural);
+    h.run();
+    assert!(!has_tab(&h, "Plumbing") && has_tab(&h, "Structure"));
+    h.state_mut().pick_discipline(Discipline::Architecture);
+    h.run();
+    assert!(h.query_by_label("Beam").is_none(), "a tool of a tab left out goes with it");
+    h.state_mut().edit_tools(true);
+    h.run();
+    h.get_by_role_and_label(Role::CheckBox, "Structure").click();
+    h.run();
+    h.state_mut().edit_tools(false);
+    h.run();
+    assert!(has_tab(&h, "Structure") && h.query_by_label("Beam").is_some());
+}
+
+#[test]
+fn a_settings_file_with_a_project_scale_opens_with_every_tab() {
+    let file = settings_file("old-scale");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, r#"{"scale": "sketch", "presets": [{"name": "Old", "scale": "studio"}]}"#).unwrap();
+    let mut h = bimcraft(BOX);
+    h.state_mut().use_settings(file.clone());
+    h.run();
+    assert_eq!(h.state().discipline, Discipline::Team);
+    assert!(h.state().tabs_hidden.is_empty());
+    assert_eq!((h.state().presets[0].discipline, h.state().presets[0].tabs_hidden.len()), (Discipline::Team, 0));
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
 }
 
 #[test]
@@ -114,11 +230,11 @@ fn edit_tools_takes_a_tool_out_of_the_palette_and_puts_it_back_and_the_settings_
 }
 
 #[test]
-fn a_preset_keeps_the_palettes_the_tools_and_the_scale_and_brings_them_back() {
+fn a_preset_keeps_the_palettes_the_tools_and_the_discipline_and_brings_them_back() {
     let file = settings_file("presets");
     let mut h = bimcraft(BOX);
     h.state_mut().use_settings(file.clone());
-    h.state_mut().scale = Scale::Team;
+    h.state_mut().discipline = Discipline::Team;
     h.state_mut().tools_hidden.insert("Window".to_string());
     h.state_mut().docking.put(Palette::Tools, Target::Side(Side::Right));
     h.run();
@@ -128,14 +244,14 @@ fn a_preset_keeps_the_palettes_the_tools_and_the_scale_and_brings_them_back() {
     press(&mut h, "Close");
     assert_eq!(kept(&file)["presets"][0]["name"], "Documentation");
     // Changed meanwhile, then the preset from the title bar's chip.
-    h.state_mut().scale = Scale::Sketch;
+    h.state_mut().pick_discipline(Discipline::Mep);
     h.state_mut().tools_hidden.clear();
     h.state_mut().docking = crate::dock::Docking::default();
     h.run();
-    press(&mut h, "Sketch");
+    press(&mut h, "MEP");
     press(&mut h, "Documentation");
     let s = h.state();
-    assert_eq!((s.scale, s.docking.docked(Palette::Tools)), (Scale::Team, Some(Side::Right)));
+    assert_eq!((s.discipline, s.docking.docked(Palette::Tools)), (Discipline::Team, Some(Side::Right)));
     assert!(s.tools_hidden.contains("Window"));
     let _ = std::fs::remove_dir_all(file.parent().unwrap());
 }
@@ -168,7 +284,8 @@ fn a_preset_profile_reads_back_and_an_old_preset_leaves_the_profile_alone() {
         panels_hidden: BTreeSet::from(["tab:View/Phasing".to_string()]),
         hidden: BTreeSet::new(),
         profile: Some(Profile::Rev),
-        scale: Scale::Team,
+        tabs_hidden: Discipline::Team.tabs_hidden(),
+        discipline: Discipline::Team,
         compact: false,
     };
     let kept = presets_from_json(&json!([p.to_json()]));
@@ -190,14 +307,15 @@ fn resetting_a_preset_gives_the_standard_layout_of_its_profile_and_keeps_it() {
         panels_hidden: BTreeSet::from(["tab:View/Phasing".to_string()]),
         hidden: BTreeSet::from(["Door".to_string()]),
         profile: Some(Profile::Rev),
-        scale: Scale::Sketch,
+        tabs_hidden: Discipline::Architecture.tabs_hidden(),
+        discipline: Discipline::Architecture,
         compact: true,
     };
     p.reset_to_standard(Profile::BimCraft);
     assert_eq!(p.docking, Docking::revit(), "the standard view of its own profile, not the window's");
     assert_eq!(p.profile, Some(Profile::Rev));
-    assert!(p.panels_hidden.is_empty() && p.hidden.is_empty());
-    assert_eq!((p.scale, p.compact), (Scale::Team, false));
+    assert!(p.tabs_hidden.is_empty() && p.panels_hidden.is_empty() && p.hidden.is_empty());
+    assert_eq!((p.discipline, p.compact), (Discipline::Team, false));
     assert_eq!(p.name, "Doc");
     p.profile = Some(Profile::BimCraft);
     p.reset_to_standard(Profile::Rev);
@@ -289,7 +407,7 @@ fn a_tab_whose_panels_are_all_hidden_says_so_and_the_button_brings_them_back() {
 }
 
 #[test]
-fn a_preset_switches_palettes_panels_tools_and_scale_together() {
+fn a_preset_switches_palettes_panels_tools_and_discipline_together() {
     let mut h = bimcraft(BOX);
     let a = Preset {
         name: "Design".into(),
@@ -297,7 +415,8 @@ fn a_preset_switches_palettes_panels_tools_and_scale_together() {
         panels_hidden: BTreeSet::from(["tab:View/Phasing".to_string()]),
         hidden: BTreeSet::from(["Window".to_string()]),
         profile: Some(Profile::BimCraft),
-        scale: Scale::Sketch,
+        tabs_hidden: Discipline::Architecture.tabs_hidden(),
+        discipline: Discipline::Architecture,
         compact: false,
     };
     let mut b = a.clone();
@@ -306,7 +425,7 @@ fn a_preset_switches_palettes_panels_tools_and_scale_together() {
     b.panels_hidden.clear();
     b.hidden.clear();
     b.profile = Some(Profile::Rev);
-    b.scale = Scale::Team;
+    b.discipline = Discipline::Team;
     b.compact = true;
     h.state_mut().presets = vec![a.clone(), b.clone()];
     // From the chip, as a user switches, in either order.
@@ -315,14 +434,14 @@ fn a_preset_switches_palettes_panels_tools_and_scale_together() {
     assert_eq!(h.state().profile, Profile::Rev);
     assert_eq!(h.state().docking, Docking::revit());
     assert!(h.state().panels_hidden.is_empty() && h.state().tools_hidden.is_empty());
-    assert_eq!((h.state().scale, h.state().compact), (Scale::Team, true));
+    assert_eq!((h.state().discipline, h.state().compact), (Discipline::Team, true));
     press(&mut h, "Team");
     press(&mut h, "Design");
     assert_eq!(h.state().profile, Profile::BimCraft);
     assert_eq!(h.state().docking, Docking::default());
     assert!(h.state().panels_hidden.contains("tab:View/Phasing"));
     assert!(h.state().tools_hidden.contains("Window"));
-    assert_eq!((h.state().scale, h.state().compact), (Scale::Sketch, false));
+    assert_eq!((h.state().discipline, h.state().compact), (Discipline::Architecture, false));
 }
 
 #[test]
@@ -336,7 +455,8 @@ fn switching_to_a_rev_preset_turns_the_ribbon_on_and_back_without_rewriting_the_
         panels_hidden: BTreeSet::new(),
         hidden: BTreeSet::new(),
         profile: Some(Profile::Rev),
-        scale: Scale::Team,
+        tabs_hidden: Discipline::Team.tabs_hidden(),
+        discipline: Discipline::Team,
         compact: false,
     };
     h.state_mut().presets = vec![p.clone()];
@@ -364,7 +484,8 @@ fn revs_profile_does_not_rewrite_the_saved_palettes_or_the_presets() {
         panels_hidden: BTreeSet::from(["tab:View/Phasing".to_string()]),
         hidden: BTreeSet::new(),
         profile: Some(Profile::Rev),
-        scale: Scale::Sketch,
+        tabs_hidden: Discipline::Architecture.tabs_hidden(),
+        discipline: Discipline::Architecture,
         compact: false,
     };
     h.state_mut().docking = Docking::default();
@@ -387,11 +508,12 @@ fn a_preset_reset_to_the_standard_view_keeps_its_name_profile_and_leaves_the_win
         panels_hidden: BTreeSet::from(["tab:View/Phasing".to_string()]),
         hidden: BTreeSet::from(["Door".to_string()]),
         profile: Some(Profile::Rev),
-        scale: Scale::Sketch,
+        tabs_hidden: Discipline::Architecture.tabs_hidden(),
+        discipline: Discipline::Architecture,
         compact: true,
     };
     h.state_mut().presets = vec![p];
-    h.state_mut().scale = Scale::Team;
+    h.state_mut().discipline = Discipline::Team;
     h.run();
     let before = (h.state().docking.clone(), h.state().panels_hidden.clone(), h.state().tools_hidden.clone());
     press(&mut h, "Settings");
@@ -404,12 +526,12 @@ fn a_preset_reset_to_the_standard_view_keeps_its_name_profile_and_leaves_the_win
     assert_eq!(kept.profile, Some(Profile::Rev), "the profile is the preset's own");
     assert_eq!(kept.docking, Docking::revit(), "the standard view of its profile");
     assert!(kept.panels_hidden.is_empty() && kept.hidden.is_empty());
-    assert_eq!((kept.scale, kept.compact), (Scale::Team, false));
+    assert_eq!((kept.discipline, kept.compact), (Discipline::Team, false));
     assert_eq!((h.state().docking.clone(), h.state().panels_hidden.clone(), h.state().tools_hidden.clone()), before);
 }
 
 #[test]
-fn several_presets_are_kept_and_chosen_from_the_project_scale_menu() {
+fn several_presets_are_kept_and_chosen_from_the_presets_menu() {
     let mut h = bimcraft(BOX);
     press(&mut h, "Settings");
     type_into(&mut h, "Preset name:", "Design");
@@ -420,7 +542,7 @@ fn several_presets_are_kept_and_chosen_from_the_project_scale_menu() {
     press(&mut h, "Close");
     assert_eq!(h.state().presets.len(), 2, "two names, two presets");
     assert_eq!(h.state().active_preset.as_deref(), Some("Docs"), "the last saved is the one the window wears");
-    // The Project scale menu lists every preset, the one applied ticked, to choose any at any time.
+    // The presets menu lists every preset, the one applied ticked, to choose any at any time.
     press(&mut h, "Team");
     assert!(h.query_by_label("Design").is_some() && h.query_by_label("Docs").is_some());
     press(&mut h, "Design");
@@ -436,7 +558,8 @@ fn edit_tools_done_keeps_the_palette_layout_and_panels_in_the_selected_preset() 
         panels_hidden: BTreeSet::new(),
         hidden: BTreeSet::new(),
         profile: Some(Profile::BimCraft),
-        scale: Scale::Sketch,
+        tabs_hidden: Discipline::Architecture.tabs_hidden(),
+        discipline: Discipline::Architecture,
         compact: false,
     };
     h.state_mut().presets = vec![p.clone()];
@@ -566,21 +689,6 @@ fn every_tabs_panels_are_under_other_tabs() {
 }
 
 #[test]
-fn a_panel_the_scale_leaves_out_is_listed_unticked_and_cannot_be_ticked() {
-    let mut h = app(BOX);
-    press(&mut h, "Team");
-    pick(&mut h, Role::RadioButton, "Sketch");
-    press(&mut h, "View");
-    right_click(&mut h, Role::Button, "Graphics ▾");
-    let node = h.get_by_role_and_label(Role::CheckBox, "Sheet Composition");
-    assert_eq!(node.accesskit_node().toggled(), Some(egui::accesskit::Toggled::False), "the scale leaves it out");
-    assert!(node.accesskit_node().is_disabled(), "and it cannot be ticked");
-    h.get_by_role_and_label(Role::CheckBox, "Sheet Composition").click();
-    h.run();
-    assert!(!h.state().panels_hidden.contains("tab:View/Sheet Composition"), "a click on it writes nothing");
-}
-
-#[test]
 fn the_menu_opens_on_a_folded_panel_and_in_the_tools_palette() {
     // Rev, narrow: a tab of two panels folds both to buttons, which still fit the room and stay on screen.
     let mut h = app(BOX);
@@ -629,7 +737,8 @@ fn a_menu_toggle_reaches_the_settings_file_and_waits_for_done_to_reach_the_prese
         panels_hidden: BTreeSet::new(),
         hidden: BTreeSet::new(),
         profile: Some(Profile::BimCraft),
-        scale: Scale::Team,
+        tabs_hidden: Discipline::Team.tabs_hidden(),
+        discipline: Discipline::Team,
         compact: false,
     };
     h.state_mut().presets = vec![p.clone()];
@@ -661,4 +770,21 @@ fn a_menu_never_reopens_by_itself_when_its_panel_returns() {
     h.run();
     assert!(h.query_by_label("Graphics ▾").is_some(), "the panel is back");
     assert!(h.query_by_label("Sheet Composition").is_none(), "and the menu did not come back with it");
+}
+
+/// Pictures of the disciplines and of Edit Tools' boxes, to look at: `BIMCRAFT_TABS_DUMP=<folder>`; nothing without it.
+#[test]
+fn the_tabs_drawn_to_look_at() {
+    let Some(folder) = std::env::var_os("BIMCRAFT_TABS_DUMP") else { return };
+    for profile in Profile::ALL {
+        let mut h = harness(BOX, 0.25, profile);
+        h.state_mut().change_profile(profile);
+        h.set_size(vec2(1440.0, 900.0));
+        h.state_mut().pick_discipline(Discipline::Architecture);
+        for (what, editing) in [("architecture", false), ("edit", true)] {
+            h.state_mut().editing_tools = editing;
+            h.run();
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("tabs-{}-{what}.png", profile.code()))).unwrap();
+        }
+    }
 }

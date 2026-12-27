@@ -123,6 +123,14 @@ pub struct Step {
     inverse: bool,
     /// Whether a later step of its author's took it back.
     undone: bool,
+    /// The tags it took away, which another element made at their place takes back while the step stands
+    /// ([`crate::tag_hosts`]).
+    tags: Vec<crate::tag_hosts::Gone>,
+}
+
+/// The tags `steps` took away, in order, for the one step made of them.
+fn tags_of(steps: impl Iterator<Item = (Step, Arc<Model>)>) -> Vec<crate::tag_hosts::Gone> {
+    steps.flat_map(|(st, _)| st.tags).collect()
 }
 
 impl Step {
@@ -147,7 +155,18 @@ impl Step {
         } else {
             Vec::new()
         };
-        Step { label: label.to_string(), made, removed, by: None, checked: false, n: 0, undoes: None, inverse: false, undone: false }
+        Step {
+            label: label.to_string(),
+            made,
+            removed,
+            by: None,
+            checked: false,
+            n: 0,
+            undoes: None,
+            inverse: false,
+            undone: false,
+            tags: Vec::new(),
+        }
     }
 }
 
@@ -184,7 +203,10 @@ pub struct Session {
     /// The model as it was last opened, created or saved to a project file; a new project starts with its empty model here.
     /// `None` when the model is not what any file holds (a recovered snapshot, [`Session::mark_unsaved`]), so [`Session::dirty`]
     /// stays true.
-    saved: Option<Arc<Model>>,
+    pub(crate) saved: Option<Arc<Model>>,
+    /// The project's file as it was when it was opened or last saved: another since, and someone wrote to it. None where that
+    /// isn't known.
+    pub(crate) disk: Option<crate::classification::keynote_links::Stamp>,
     /// The phase, and the design option (`set: option`), what a command makes is made in; none: the
     /// project's first phase, and no option. Not the model's: set with `phase` and `option`.
     pub phase: Option<String>,
@@ -192,6 +214,10 @@ pub struct Session {
     /// The phase what a command makes is taken down in (its `Phase Demolished`), a renovation palette's "to be demolished";
     /// none: it stands on. Set with `renovation`; `phase {now}` clears it.
     pub demolish: Option<String>,
+    /// The tags the command running took away, for its undo step.
+    tags_gone: Vec<crate::tag_hosts::Gone>,
+    /// Those the steps before a transaction remember, the latest first, while it runs.
+    tags_before: Vec<crate::tag_hosts::Gone>,
     undo: Vec<(Step, Arc<Model>)>,
     redo: Vec<(Step, Arc<Model>)>,
     /// How many times a command's model was checked, for tests that it was or wasn't.
@@ -434,6 +460,11 @@ pub struct IndexElsewhere {
     pub to: PathBuf,
 }
 
+/// Whether command `id` gives an element's outline again, its edges numbered anew.
+fn redraws(id: &str, params: &Value) -> bool {
+    id == "edit_boundary" || (id == "modify" && params.get("boundary").is_some())
+}
+
 impl Session {
     pub fn new() -> Session {
         let model = Arc::new(Model::new("Project"));
@@ -446,6 +477,8 @@ impl Session {
             demolish: None,
             undo: Vec::new(),
             redo: Vec::new(),
+            tags_gone: Vec::new(),
+            tags_before: Vec::new(),
             #[cfg(test)]
             checks: 0,
             resets: 0,
@@ -455,6 +488,7 @@ impl Session {
             geo: None,
             external: Vec::new(),
             read_only: None,
+            disk: None,
             author: None,
             held: Default::default(),
             project_held: None,
@@ -512,6 +546,7 @@ impl Session {
         self.saved = Some(Arc::clone(&model));
         self.model = model;
         self.path = path;
+        self.disk = None;
         (self.phase, self.option, self.demolish) = (None, None, None);
         self.resets += 1;
         self.undo.clear();
@@ -574,6 +609,7 @@ impl Session {
         self.verified = Some(Arc::clone(&model));
         self.model = model;
         self.path = path;
+        self.disk = None;
         (self.phase, self.option, self.demolish) = (None, None, None);
         self.resets += 1;
         self.undo.clear();
@@ -918,9 +954,18 @@ impl Session {
                 } else {
                     self.model_mut().resolve();
                 }
+                // A family loaded or reloaded brings its subcategories: one the project hasn't got is added with the family's
+                // style, one it has keeps the project's.
+                if self.model.subcategories_unmerged() {
+                    self.model_mut().merge_subcategories();
+                }
                 // A view deleted leaves the print sets it was in.
                 if self.model.print_sets_dangle() {
                     self.model_mut().prune_print_sets();
+                }
+                // A view deleted leaves the browser's folders.
+                if self.model.browser_dangles() {
+                    self.model_mut().prune_browser();
                 }
                 // A print set deleted leaves the publishing sets it was in.
                 if self.model.publish_sets_dangle() {
@@ -930,6 +975,10 @@ impl Session {
                 if crate::photos::WRITES.contains(&cmd.id) {
                     crate::photos::tidy(self.model_mut(), &before);
                 }
+                // A cloud's revision, given as text, is one of the project's list.
+                if cmd.undoable && !REPLACES.contains(&cmd.id) {
+                    crate::revisions::settle(self, &before);
+                }
                 // A symbol-set device's circuit label follows its circuits, whatever changed them (`circuit`, `modify`, `delete`
                 // of a circuit or of the board that takes them): here, after `resolve` gives the circuits' devices as GUIDs, once
                 // for every command, and part of its undo step. Only the circuits the command changed are looked at.
@@ -937,6 +986,21 @@ impl Session {
                     let labels = crate::symbol_set::circuit_labels(&self.model, &before);
                     if !labels.is_empty() {
                         crate::symbol_set::write_labels(self.model_mut(), labels);
+                    }
+                    // The drawings of sections on sheets stay put when their level heads take another room, whatever changed it. A
+                    // viewport another person is editing is left alone, rather than the command refused.
+                    let still = crate::sheet::keep_still(&before, &self.model);
+                    if !still.is_empty() {
+                        let free = |id: Id| {
+                            self.model.elements.guid(id).and_then(|g| self.held.get(&g)).is_none_or(|who| self.author.as_ref() == Some(who))
+                        };
+                        let still: Vec<_> = still.into_iter().filter(|(id, ..)| free(*id)).collect();
+                        let m = self.model_mut();
+                        for (id, at, title) in still {
+                            if let Some(Element::Viewport(vp)) = m.elements.get_mut(id) {
+                                (vp.at, vp.title_offset) = (at, title);
+                            }
+                        }
                     }
                 }
                 // A library in step needs nothing; after a verified model, what the command changed says whether it is.
@@ -1006,17 +1070,50 @@ impl Session {
                 if cmd.undoable {
                     crate::elevation::keep(self, &before, verified);
                 }
+                // A dimension to a wall layer the command took away loses it, as Revit drops it, and the reply warns.
+                let mut layer_notes = if cmd.undoable { crate::dims::drop_lost_layers(self, &before) } else { Vec::new() };
+                // The roofs that follow their walls in this command, whose edges are numbered again.
+                let mut followed_roofs = crate::pick_walls::Roofs::new();
                 // Locked and equal dimensions moved what they measure to as the command moved it.
                 if cmd.undoable {
-                    // A roof's fascias keep to its eaves where the command changed its footprint: by where they lie where it
-                    // gave the outline again, else travelling with their edges.
-                    let redrawn = cmd.id == "edit_boundary" || (cmd.id == "modify" && params.get("boundary").is_some());
-                    crate::fascia::keep(self, &before, redrawn);
+                    let redrawn = redraws(cmd.id, params);
+                    // A pattern's lock ends where the command itself laid the pattern elsewhere, seen before anything follows it.
+                    crate::fills::lock::by_hand(self, &before);
                     crate::constraints::keep(self, &before)?;
+                    // Once the locks have moved what they hold, a roof's fascias and gutters keep to its eaves where the command
+                    // changed its footprint: by where they lie where it gave the outline again, else travelling with their edges.
+                    crate::fascia::keep(self, &before, redrawn);
+                    crate::gutter::keep(self, &before, redrawn);
+                    // A floor's Pick Walls lines follow the walls the command changed, the locks' moves too, in its step (#680),
+                    // and a roof's, with what it holds by its edges' numbers: its fascias and gutters too, so this comes after `keep`.
+                    let followed = crate::pick_walls::follow(self, &before)?;
+                    layer_notes.extend(followed.said);
+                    followed_roofs = followed.roofs;
+                    // An eave made a gable under its fascia: the board runs up it now, and the reply says so.
+                    let turned = crate::fascia::rake::turned(&self.model, &before);
+                    if !turned.is_empty() && v.is_object() {
+                        v["fascias_on_rakes"] = json!(turned);
+                    }
+                    // A soffit's locked lines follow the roof edges and wall faces they are locked to, as the roofs stand now.
+                    crate::soffit::keep(self, &before, redrawn, &followed_roofs);
+                    // A downspout keeps to its gutter and its wall; the reply says what became of one that couldn't.
+                    let drained = crate::downspout::keep(self, &before, redrawn, &followed_roofs);
+                    if !drained.is_empty()
+                        && let Some(o) = v.as_object_mut()
+                    {
+                        o.insert("downspouts".into(), Value::Array(drained));
+                    }
                     // A room's own floor and ceiling follow its boundary, on the levels the command changed.
                     crate::rooms::follow(self, &before)?;
                     // A hardscape on a toposolid lies on it again where the command reshaped the ground.
                     crate::site::hardscape::follow(self, &before)?;
+                    // The curbs along a host's edges go with them.
+                    let change = match cmd.id {
+                        _ if redrawn => crate::site::curb::Change::Redrawn,
+                        "mirror" => crate::site::curb::Change::Mirrored,
+                        _ => crate::site::curb::Change::Other,
+                    };
+                    crate::site::curb::follow(self, &before, change)?;
                     // Tests hold that to what following every level makes.
                     #[cfg(test)]
                     {
@@ -1028,10 +1125,49 @@ impl Session {
                             cmd.id
                         );
                     }
+                    // An array's items held to it: gone ones leave places, moved ones move or respace it.
+                    crate::array::keep(self, &before)?;
+                    // A pattern locked to a line goes where that is now, after all that may move it.
+                    crate::fills::side::keep(self, &before);
+                    crate::fills::slope::keep(self, &before, redrawn, &followed_roofs)?;
+                    crate::fills::lock::keep(self, &before, redrawn, &followed_roofs);
                     // A group moved is placed again from its type; one changed from inside is a conflict.
                     // What it placed has parts and members of types to give ids.
                     if crate::groups::keep(self, &before, first_new)? && !self.model.library_in_step() {
                         self.model_mut().sync_library();
+                    }
+                    // Area lines go where the walls they were taken from went.
+                    v = crate::commands::follow_area_lines(self, &before, v);
+                    // A sheet's title block is its sheet type's: placed, changed or taken off as the command changed either.
+                    let unkept = crate::sheet::title_blocks_unkept(&self.model, &before);
+                    if !unkept.is_empty() {
+                        crate::sheet::keep_title_blocks(self.model_mut(), &unkept);
+                        if !self.model.library_in_step() {
+                            self.model_mut().sync_library();
+                        }
+                    }
+                }
+                // What was issued stays as it was issued.
+                if cmd.undoable && !REPLACES.contains(&cmd.id) {
+                    crate::revisions::guard(&before, &self.model)?;
+                }
+                // A stair type's nosing and cove drawn by profiles stand out as far as those do now.
+                if cmd.undoable
+                    && !(self.model.families.same_allocation(&before.families) && self.model.types.same_allocation(&before.types))
+                {
+                    let changed: Vec<_> = self
+                        .model
+                        .types
+                        .stair
+                        .iter()
+                        .filter(|(_, t)| t.nosing_profile.is_some() || t.cove_profile.is_some())
+                        .filter_map(|(n, t)| {
+                            let mut t = t.clone();
+                            crate::stairs::trim::sized(&self.model, &mut t).then(|| (n.clone(), t))
+                        })
+                        .collect();
+                    if !changed.is_empty() {
+                        self.model_mut().types.stair.extend(changed);
                     }
                 }
                 // Paint on a face a family's form no longer has (its line or cutter gone) goes with the edit that took the face
@@ -1067,6 +1203,27 @@ impl Session {
                 if cmd.undoable {
                     dropped.extend(self.drop_dead_face_paint(&before));
                 }
+                // A tag whose host is of another kind now takes that kind's type.
+                if cmd.undoable && !REPLACES.contains(&cmd.id) {
+                    crate::tag_drawn::touched(self, &before, cmd.id);
+                }
+                let retyped = if cmd.undoable { crate::tag_types::keep(self, &before) } else { None };
+                // A material's names the layer that is the same in its host's type now.
+                let layered = if cmd.undoable { crate::tag_parts::keep(self, &before) } else { Vec::new() };
+                // A tag whose host went names another of its kind there, as does one a delete took that can still be undone.
+                let mut retagged = Vec::new();
+                let mut drawn = crate::tag_drawn::Did::default();
+                if cmd.undoable && !REPLACES.contains(&cmd.id) {
+                    let named = if cmd.id == "delete" {
+                        crate::commands::ids_param("delete", &before, params).unwrap_or_default().into_iter().collect()
+                    } else {
+                        std::collections::BTreeSet::new()
+                    };
+                    crate::tag_hosts::turn(self, &before);
+                    (retagged, self.tags_gone) = crate::tag_hosts::keep(self, &before, &named);
+                    // What was drawn in a plan that tags its kind has a tag there, unless it has one by now.
+                    drawn = crate::tag_drawn::keep(self, &before, cmd.id);
+                }
                 // Each component's shared nested instances as the elements they are now (T6b).
                 if let Some(c) = self.model.nested_changes_since(Some(&*before)) {
                     self.model_mut().apply_nested(c);
@@ -1079,10 +1236,10 @@ impl Session {
                     cmd.id
                 );
                 // What was made or changed must be as a sketch of it solves too (an outline that is simple), which a file
-                // from before may break; Insert from File brings in what it finds.
+                // from before may break; Insert from File and a library of the user's bring in what they find.
                 // (Before the check, which would name a bow tie of no area by that, not by what to redraw.)
                 // A family made or changed says only names it has in its formulas, which a file from before may break.
-                let edited = if cmd.undoable && cmd.id != "insert" {
+                let edited = if cmd.undoable && !matches!(cmd.id, "insert" | "starters") {
                     self.model.check_edits(&before, cmd.id, params).and_then(|()| crate::family::check_family_edits(&self.model, &before))
                 } else {
                     Ok(())
@@ -1103,8 +1260,23 @@ impl Session {
                         checked
                     })
                     .and_then(|()| crate::cowork::leased(self, &before))
-                    .map(|()| crate::paint::say_dropped(crate::curtain::warn_of_lost(v, &lost), dropped))
+                    .map(|()| {
+                        crate::paint::say_dropped(
+                            crate::curtain::warned(warn(crate::curtain::warn_of_lost(v, &lost), &layer_notes), retyped),
+                            dropped,
+                        )
+                    })
+                    .map(|v| crate::tag_parts::say(v, &layered))
+                    .map(|v| crate::tag_drawn::say(crate::tag_hosts::say(v, &retagged), &self.model, &drawn))
+                    // An area whose wall this moved keeps the number it had: said, never left to be found.
+                    .map(|v| if cmd.undoable { crate::areas::warn_of_left(v, &self.model, &before) } else { v })
+                    .map(|v| if cmd.undoable { crate::fills::lock::say_unlocked(v, &self.model, &before) } else { v })
+                    .map(|v| {
+                        let redrawn = redraws(cmd.id, params);
+                        if cmd.undoable { crate::fills::slope::say_dropped(v, &self.model, &before, redrawn, &followed_roofs) } else { v }
+                    })
             });
+        let tags = std::mem::take(&mut self.tags_gone);
         match result {
             Err(e) => {
                 // A refused command changes nothing: not the model, nor the phase and the option it asked the session for.
@@ -1115,7 +1287,8 @@ impl Session {
             Ok(v) => {
                 // A project opened or created is saved as the session leaves it: the post-processing above may have called
                 // `model_mut` (a `resolve`, a sync), which copies the model away from the baseline `open_at`/`new_at` marked.
-                if matches!(cmd.id, "open" | "new") {
+                // So is one whose save took in the keynotes others synced into its file.
+                if matches!(cmd.id, "open" | "new") || (cmd.id == "save" && !v["keynotes_taken_in"].is_null()) {
                     self.mark_saved();
                 }
                 self.verified = Some(Arc::clone(&self.model));
@@ -1125,7 +1298,7 @@ impl Session {
                     self.mark_saved();
                 }
                 if cmd.undoable && !Arc::ptr_eq(&before, &self.model) {
-                    let step = self.stamped(Step { checked: verified, ..Step::new(cmd.label, &before, &self.model) });
+                    let step = self.stamped(Step { checked: verified, tags, ..Step::new(cmd.label, &before, &self.model) });
                     before.derived.forget();
                     self.undo.push((step, before));
                     if self.undo.len() > UNDO_LIMIT {
@@ -1157,10 +1330,16 @@ impl Session {
                 if self.model.print_sets_dangle() {
                     self.model_mut().prune_print_sets();
                 }
+                // A view deleted leaves the browser's folders.
+                if self.model.browser_dangles() {
+                    self.model_mut().prune_browser();
+                }
                 // A print set deleted leaves the publishing sets it was in.
                 if self.model.publish_sets_dangle() {
                     self.model_mut().prune_publish_sets();
                 }
+                crate::revisions::settle(self, &before);
+                crate::revisions::guard(&before, &self.model)?;
                 self.model_mut().sync_library();
                 if let Some(c) = self.model.nested_changes_since(Some(&*before)) {
                     self.model_mut().apply_nested(c);
@@ -1835,9 +2014,12 @@ impl Session {
         let before = Arc::clone(&self.model);
         let checked = self.verified.as_ref().is_some_and(|v| Arc::ptr_eq(v, &before));
         let (path, saved, made_in) = (self.path.clone(), self.saved.clone(), self.made_in());
+        let remembered = self.tags_gone().cloned().collect();
+        let tags_before = std::mem::replace(&mut self.tags_before, remembered);
         let (mut undo, redo, resets) = (std::mem::take(&mut self.undo), std::mem::take(&mut self.redo), self.resets);
         let result = catch_unwind(AssertUnwindSafe(|| f(self)))
             .unwrap_or_else(|p| Err(format!("internal error in `{label}`: {}", panic_text(p.as_ref()))));
+        self.tags_before = tags_before;
         match result {
             Err(e) => {
                 (self.model, self.path, self.saved) = (before, path, saved);
@@ -1851,7 +2033,8 @@ impl Session {
                 if self.undo.is_empty() {
                     self.redo = redo;
                 } else {
-                    let step = self.stamped(Step { checked, ..Step::new(label, &before, &self.model) });
+                    let tags = tags_of(self.undo.drain(..));
+                    let step = self.stamped(Step { checked, tags, ..Step::new(label, &before, &self.model) });
                     before.derived.forget();
                     undo.push((step, before));
                     if undo.len() > UNDO_LIMIT {
@@ -1873,11 +2056,19 @@ impl Session {
         let run = self.undo.iter().rev().take_while(|(step, _)| step.label == from).count();
         let at = self.undo.len() - run;
         let mut steps = self.undo.drain(at..);
-        let Some((first, before)) = steps.next() else { return };
-        drop(steps);
-        let step = Step { checked: first.checked, by: first.by, ..self.stamped(Step::new(to, &before, &self.model)) };
+        let Some((mut first, before)) = steps.next() else { return };
+        let mut tags = std::mem::take(&mut first.tags);
+        tags.extend(tags_of(steps));
+        let step = Step { checked: first.checked, by: first.by, tags, ..self.stamped(Step::new(to, &before, &self.model)) };
         before.derived.forget();
         self.undo.push((step, before));
+    }
+
+    /// The tags the author's steps took away, the latest first. A step taken back has given its own back; in a Co-Work session,
+    /// another person's are theirs.
+    pub(crate) fn tags_gone(&self) -> impl Iterator<Item = &crate::tag_hosts::Gone> {
+        let steps = self.undo.iter().rev().filter(|(st, _)| !st.undone && st.by == self.author);
+        steps.flat_map(|(st, _)| st.tags.iter().rev()).chain(&self.tags_before)
     }
 
     /// `step` numbered, and by the session's author.
@@ -1902,8 +2093,9 @@ impl Session {
             return;
         }
         let mut squashed = self.undo.split_off(at);
+        let tags = squashed.iter_mut().flat_map(|(st, _)| std::mem::take(&mut st.tags)).collect();
         let (first, before) = squashed.swap_remove(0);
-        let step = Step { checked: first.checked, by: first.by, ..self.stamped(Step::new(label, &before, &self.model)) };
+        let step = Step { checked: first.checked, by: first.by, tags, ..self.stamped(Step::new(label, &before, &self.model)) };
         self.undo.push((step, before));
     }
 
@@ -2556,4 +2748,17 @@ mod named_tests {
         // Any other command's fields of those names take a GUID as the entry's name, as they did before classification.
         assert_eq!(named(&s.model, "title_block", &p), Some(json!({"assign": [{"target": name}], "key": name, "type": name})));
     }
+}
+
+/// Reply `v` with `notes` added to its `warning`, after any it has.
+fn warn(mut v: Value, notes: &[String]) -> Value {
+    if let (false, Some(o)) = (notes.is_empty(), v.as_object_mut()) {
+        let says = notes.join("; ");
+        let warning = match o.get("warning").and_then(Value::as_str) {
+            Some(was) => format!("{was}; {says}"),
+            None => says,
+        };
+        o.insert("warning".into(), warning.into());
+    }
+    v
 }

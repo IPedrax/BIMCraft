@@ -23,9 +23,15 @@ fn value_of(inst: &NestedInstance, own: &BTreeMap<String, Val>, name: &str) -> E
     inst.params.get(name).cloned().unwrap_or_else(|| match own.get(name) {
         Some(Val::Number(x)) => Expr::Number(*x),
         Some(Val::Text(s)) => Expr::Formula(s.clone()),
+        Some(Val::Currency(amount)) => Expr::Formula(amount.to_string()),
         Some(v @ Val::Choice { .. }) => Expr::Formula(bimcraft_core::family::said_choice(v)),
+        Some(Val::Empty) => Expr::Formula(String::new()),
         None => Expr::Number(0.0),
     })
+}
+
+fn read_only(kind: Holds) -> bool {
+    matches!(kind, Holds::MultilineText | Holds::Image | Holds::Currency)
 }
 
 /// The row of one of the nested family's own parameters: words (a material, text or a URL) or a number, tied or not.
@@ -75,13 +81,26 @@ pub fn panel(ctx: &Ctx, i: usize) -> Option<Panel> {
     // Its family's parameters, as Revit lists a nested instance's: under their groups, those that may be set from here.
     if let Some(n) = find(&ctx.family.nested, &inst.family) {
         let own = n.family.values(&inst.type_name, &BTreeMap::new()).unwrap_or_default();
+        let evaluated =
+            n.family.parameters.iter().any(|p| read_only(p.kind)).then(|| ctx.family.nested_values(&[inst.guid], &ctx.values)).flatten();
         for under in Under::listed(n.family.parameters.iter().map(Parameter::group)) {
             let rows: Vec<Row> = n
                 .family
                 .parameters
                 .iter()
                 .filter(|p| p.group() == under && p.formula.is_none() && !p.reporting && p.kind != Holds::FamilyType)
-                .map(|p| param_row(ctx, inst, &own, p))
+                .map(|p| {
+                    if read_only(p.kind) {
+                        let shown = match evaluated.as_ref().and_then(|(_, values)| values.get(&p.name)) {
+                            Some(Val::Text(words)) => words.clone(),
+                            Some(Val::Currency(amount)) => amount.to_string(),
+                            _ => String::new(),
+                        };
+                        Row::read(&p.name, shown).named(&p.name)
+                    } else {
+                        param_row(ctx, inst, &own, p)
+                    }
+                })
                 .collect();
             if !rows.is_empty() {
                 groups.push(Group { key: under.label().to_string(), name: t(under.label()).to_string(), rows });
@@ -163,6 +182,7 @@ pub fn patch(ctx: &Ctx, i: usize, field: &Field, edit: Edit) -> Result<Value, St
         (Field::NestedAngle, Edit::Text(s)) => expr_patch(inst, field, Expr::Number(num::typed(Holds::Angle, s, ctx.units)?)),
         (Field::NestedVisible, Edit::Check(on)) => expr_patch(inst, field, Expr::Number(f64::from(u8::from(on)))),
         (Field::NestedParam(name), Edit::Text(s)) => match kind_of(name) {
+            Some(kind) if read_only(kind) => Err(stale()),
             Some(kind) if kind.text() && s.chars().count() <= MAX_TYPED => expr_patch(inst, field, Expr::Formula(s.trim().to_string())),
             Some(kind) if kind.text() => Err(tf("`{}` is too long", &["…"])),
             Some(kind) => expr_patch(inst, field, Expr::Number(num::typed(kind, s, ctx.units)?)),

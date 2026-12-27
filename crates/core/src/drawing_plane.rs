@@ -122,24 +122,13 @@ fn model_reference(m: &Model, s: &Section, r: &Reference, e: &Element) -> Result
 }
 
 fn face_name(f: Face) -> &'static str {
-    match f {
-        Face::Centre => "centre line",
-        Face::Across => "across line",
-        Face::Left => "left face",
-        Face::Right => "right face",
-        Face::Start => "start",
-        Face::End => "end",
-        Face::Edge(_) => "edge",
-        Face::Plane(_) => "reference plane",
-        Face::Top => "top",
-        Face::Bottom => "bottom",
-    }
+    f.name()
 }
 
 /// Element `e`'s outline in plan and its bottom and top, as a section or an elevation measures it: none where its height
 /// isn't one level line (a sloped or shaped floor, a wall or a column attached to what is over or under it, a profiled
 /// wall's), so a dimension never measures a height the view doesn't show.
-fn extent(m: &Model, id: Guid, e: &Element) -> Option<(Vec<P2>, (f64, f64))> {
+pub(crate) fn extent(m: &Model, id: Guid, e: &Element) -> Option<(Vec<P2>, (f64, f64))> {
     match e {
         Element::Wall(w) => {
             if w.arc != 0.0 || !w.profile.is_empty() || w.attach_top.is_some() || w.attach_base.is_some() {
@@ -196,6 +185,10 @@ pub fn references(m: &Model, view: Guid, id: impl Key) -> Vec<(Reference, Line)>
     let id = m.guid(id);
     let faces = m.elements.get(id).map_or(&[Face::Centre][..], faces_of);
     let mut refs: Vec<Reference> = faces.iter().map(|f| Reference::line(id, *f)).collect();
+    // A wall's core's and layers' lines, which a section across it sees edge on.
+    if let Some(Element::Wall(w)) = m.elements.get(id) {
+        refs.extend(crate::walls::layer_references(m, w).into_iter().map(|f| Reference::line(id, f)));
+    }
     if matches!(m.elements.get(id), Some(Element::DetailLine(_))) {
         refs.extend([End::Start, End::End].map(|point| Reference { id, face: Face::Centre, point: Some(point), link: None }));
     }

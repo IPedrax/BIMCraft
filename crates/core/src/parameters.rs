@@ -99,6 +99,11 @@ pub struct DictionaryRef {
 /// The categories whose elements have no type: a type parameter can't be for them. A room's type is its room type.
 pub const TYPELESS: [&str; 5] = ["stair", "ramp", "mass", "project", "material"];
 
+/// Whether a type parameter can't be for `category`. A material has no type, but holds a `keynote` beside types that do, by its own GUID.
+pub fn typeless(category: &str, keynote: bool) -> bool {
+    TYPELESS.contains(&category) && !(keynote && category == crate::materials::CATEGORY)
+}
+
 /// The category of project parameters a family's elements are.
 pub fn family_category(c: Category) -> &'static str {
     match c {
@@ -123,6 +128,7 @@ pub fn type_entry(e: &Element) -> Option<(LibKind, String)> {
         Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => &c.type_name,
         Element::Door(o) | Element::Window(o) => &o.type_name,
         Element::Room(r) => &r.type_name,
+        Element::Sheet(sh) => &sh.type_name,
         Element::UnplacedRoom(r) => &r.type_name,
         run_arm!(r) => &r.type_name,
         _ => return None,
@@ -144,10 +150,11 @@ pub fn value_of<'a>(m: &Model, e: &'a Element, name: &str, p: &'a ProjectParamet
     }
 }
 
-/// The category of parameters the library's type entry `kind` and `name` is for.
+/// The category of parameters the library's type entry `kind` and `name` is for, or a material's.
 pub(crate) fn category_of_type(m: &Model, kind: &LibKind, name: &str) -> Option<String> {
     match kind {
         LibKind::Type(c) => Some(c.clone()),
+        LibKind::Material => Some(crate::materials::CATEGORY.to_string()),
         LibKind::FamilyType => {
             let (family, _) = name.split_once(": ")?;
             Some(family_category(m.families.get(family)?.category).to_string())
@@ -272,7 +279,13 @@ pub fn family_kind(k: ParameterKind) -> family::Kind {
 /// A family's parameter's kind, as a definition holds it: a material's name as text.
 pub fn definition_kind(k: family::Kind) -> ParameterKind {
     match k {
-        family::Kind::Text | family::Kind::Material | family::Kind::Url | family::Kind::FamilyType => ParameterKind::Text,
+        family::Kind::Text
+        | family::Kind::MultilineText
+        | family::Kind::Image
+        | family::Kind::Currency
+        | family::Kind::Material
+        | family::Kind::Url
+        | family::Kind::FamilyType => ParameterKind::Text,
         family::Kind::Integer => ParameterKind::Integer,
         family::Kind::Area => ParameterKind::Area,
         family::Kind::Volume => ParameterKind::Volume,
@@ -658,9 +671,10 @@ pub fn plan(m: &Model, rows: &[Definition], choices: &Choices) -> Vec<Planned> {
                 one.categories = cats.into_iter().collect();
             }
         }
+        let keynote = row.guid.is_some_and(crate::classification::keynotes::tags::is_guid);
         if one.status != "conflict"
             && one.scope == Scope::Type
-            && let Some(c) = one.categories.iter().find(|c| TYPELESS.contains(&c.as_str()))
+            && let Some(c) = one.categories.iter().find(|c| typeless(c, keynote))
         {
             let note = format!("{c}s have no types: make it an instance parameter, or take {c} off");
             one.status = "conflict";
@@ -1175,6 +1189,7 @@ pub fn usage(m: &Model, name: &str) -> Usage {
             _ => u.values += usize::from(holds_value(m, e, name)),
         }
     }
+    u.tags += m.tag_types.values().filter(|t| t.reads(name)).count();
     u.values += m.parameters.get(name).map_or(0, |p| p.type_values.len());
     u
 }
@@ -1309,6 +1324,9 @@ pub(crate) fn merge(s: &mut Session, p: &Value) -> R {
             moved += 1;
         }
     }
+    for p in m.tag_types.values_mut().flat_map(|t| &mut t.parts).filter(|p| p.parameter == from) {
+        p.parameter = into.clone();
+    }
     for f in m.view_filters.values_mut() {
         f.rules.iter_mut().filter(|r| r.field == from).for_each(|r| r.field = into.clone());
     }
@@ -1407,17 +1425,7 @@ pub(crate) fn family_transfer(s: &mut Session, p: &Value) -> R {
 
 /// Today, `YYYY-MM-DD`, in UTC.
 pub(crate) fn today() -> String {
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    // Days to a civil date, after Howard Hinnant's `civil_from_days`.
-    let z = (secs / 86_400) as i64 + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
+    let (year, month, day) = crate::revisions::today();
     format!("{year:04}-{month:02}-{day:02}")
 }
 
@@ -1544,7 +1552,7 @@ pub(crate) fn family_add(s: &mut Session, p: &Value) -> R {
         .and_then(|v| serde_json::from_value(v).ok())
         .filter(|l: &Vec<String>| !l.is_empty())
         .ok_or_else(|| bad(c, "`families` is a list of families"))?;
-    let new: Vec<NewFamilyParameter> = p
+    let mut new: Vec<NewFamilyParameter> = p
         .get("parameters")
         .cloned()
         .ok_or_else(|| bad(c, "`parameters` is a list of parameters"))
@@ -1562,6 +1570,14 @@ pub(crate) fn family_add(s: &mut Session, p: &Value) -> R {
     }
     let m = s.model_mut();
     let mut report = Vec::new();
+    for q in &mut new {
+        if q.kind == family::Kind::Image && q.value.is_object() {
+            let pic: crate::texture::Picture = serde_json::from_value(q.value.take()).map_err(|e| bad(c, e))?;
+            let id = pic.id();
+            q.value = json!(id);
+            m.images.entry(id).or_insert(pic);
+        }
+    }
     for name in &families {
         let Some(f) = m.families.get_mut(name) else { continue };
         let (mut added, mut skipped) = (Vec::new(), Vec::new());
@@ -1582,6 +1598,7 @@ pub(crate) fn family_add(s: &mut Session, p: &Value) -> R {
             });
             added.push(q.name.clone());
         }
+        f.normalize_parameters().map_err(|e| bad(c, e))?;
         report.push(json!({"family": name, "added": added, "skipped": skipped}));
     }
     Ok(json!({"families": report}))

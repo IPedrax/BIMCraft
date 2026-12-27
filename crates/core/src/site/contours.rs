@@ -140,19 +140,16 @@ pub fn lines(m: &Model, t: &Toposolid) -> Vec<Contour> {
     if top.is_empty() {
         return Vec::new();
     }
-    let mut lo = f64::INFINITY;
-    let mut hi = f64::NEG_INFINITY;
-    for (ring, plane) in &top {
-        for q in ring {
-            let z = plane.at(*q);
-            if z < lo {
-                lo = z;
-            }
-            if z > hi {
-                hi = z;
-            }
-        }
-    }
+    // Each piece's lowest and highest, and its place among them.
+    let mut spans: Vec<(f64, f64, usize)> = top
+        .iter()
+        .enumerate()
+        .map(|(i, (ring, plane))| {
+            let (lo, hi) = ring.iter().map(|q| plane.at(*q)).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)));
+            (lo, hi, i)
+        })
+        .collect();
+    let (lo, hi) = spans.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), s| (lo.min(s.0), hi.max(s.1)));
     if !(lo.is_finite() && hi.is_finite()) {
         return Vec::new();
     }
@@ -161,13 +158,22 @@ pub fn lines(m: &Model, t: &Toposolid) -> Vec<Contour> {
     let zero = datum(m, t);
     let mut out: Vec<Contour> = Vec::new();
     let mut drawn = 0usize;
+    // The heights come lowest first: each looks only at the pieces it may cross, those begun and not yet over.
+    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut coming = spans.into_iter().peekable();
+    let mut open: Vec<(usize, f64)> = Vec::new();
     for (height, sub) in levels(rows, t.interval, lo - zero, hi - zero) {
         let z = height + zero;
         if drawn >= MAX_CONTOUR_SEGMENTS {
             break;
         }
+        while let Some((_, hi, i)) = coming.next_if(|s| s.0 <= z) {
+            open.push((i, hi));
+        }
+        open.retain(|(_, hi)| *hi >= z);
+        open.sort_unstable_by_key(|(i, _)| *i);
         let mut segs: Vec<(P2, P2)> = Vec::new();
-        for (ring, plane) in &top {
+        for (ring, plane) in open.iter().filter_map(|(i, _)| top.get(*i)) {
             let n = ring.len();
             if n < 2 {
                 continue;
@@ -204,9 +210,25 @@ pub fn lines(m: &Model, t: &Toposolid) -> Vec<Contour> {
     out
 }
 
+/// Toposolid `t`'s contour lines as a view draws them: its [`lines`], less where something digs the ground open
+/// ([`crate::site::excavate::Pits`]), whose lines would hang over the pit.
+pub fn shown(m: &Model, t: &Toposolid) -> Vec<Contour> {
+    let mut out = lines(m, t);
+    if out.is_empty() {
+        return out;
+    }
+    let pits = crate::site::excavate::Pits::of(m, t);
+    for c in &mut out {
+        c.lines =
+            c.lines.iter().flat_map(|&(a, b)| pits.clear(a, b).into_iter().map(move |(s, e)| (a + (b - a) * s, a + (b - a) * e))).collect();
+    }
+    out.retain(|c| !c.lines.is_empty());
+    out
+}
+
 /// The elevations toposolid `t`'s labels write: one where each label line crosses one of its contour lines.
 pub fn labels(m: &Model, t: &Toposolid) -> Vec<LabelAt> {
-    let contours = lines(m, t);
+    let contours = shown(m, t);
     if contours.is_empty() || t.labels.is_empty() {
         return Vec::new();
     }

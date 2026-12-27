@@ -221,8 +221,8 @@ impl FamilyEditor {
     fn wheel_and_middle(&mut self, ui: &Ui, response: &Response) {
         match self.views.shown {
             Some(which) => {
-                if let Some(scale) = self.views.cache.as_ref().filter(|c| c.which == which).map(|c| c.view.scale) {
-                    self.zoom_and_pan(ui, response, which, scale);
+                if let Some(view) = self.views.cache.as_ref().filter(|c| c.which == which).map(|c| c.view) {
+                    self.zoom_and_pan(ui, response, which, view);
                 }
             }
             None if self.adaptive.is_some() => self.modeller.wheel_and_middle(ui, response),
