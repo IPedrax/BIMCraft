@@ -102,11 +102,8 @@ fn findings(m: &Model, r: &Value) -> [Vec<Finding>; 3] {
         let id = x["id"].as_u64().unwrap_or_default() as Id;
         x["findings"].as_array().cloned().unwrap_or_default().into_iter().map(move |f| (id, f))
     });
-    let railings = railings.map(|(id, f)| Finding {
-        text: format!("{}: {}", named(m, id), f["message"].as_str().unwrap_or_default().trim_start_matches("railing: ")),
-        id,
-        at: None,
-    });
+    let railings =
+        railings.map(|(id, f)| Finding { text: format!("{}: {}", named(m, id), crate::codes::railing_said(m.units, &f)), id, at: None });
     [edges.collect(), stairs.collect(), railings.collect()]
 }
 
@@ -125,7 +122,11 @@ impl BimApp {
         }
         let (mut open, mut go) = (true, None);
         // By the view's right edge at first, clear of the middle, where the plan is.
-        let at = d.at.map_or(self.canvas.rect.right_top() + vec2(-WIDTH - 40.0, 48.0), |r| r.min);
+        let at = d.at.map_or(
+            self.canvas.rect.right_top()
+                + vec2(-WIDTH - 40.0, 48.0).max(vec2(-WIDTH - 40.0, self.options_rect.bottom() - self.canvas.rect.top() + 8.0)),
+            |r| r.min,
+        );
         let head = Modal::new(egui::Id::unique("check-guards"), t("Check Guards")).icon(crate::icons::Icon::Railing);
         let window = egui::Window::new(t("Check Guards"))
             .title_bar(false)

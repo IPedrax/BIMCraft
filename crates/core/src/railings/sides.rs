@@ -68,6 +68,29 @@ pub fn by_storey(m: &Model, made: Vec<Railing>) -> Vec<Railing> {
     made.into_iter().flat_map(split).collect()
 }
 
+/// The railings along stairs `changed` since `before` that climb more storeys now, as [`by_storey`] would have them, each with its
+/// id: one on the side people cross at the floors is the first storey's, and [`risen`] makes the rest; one round the well closes
+/// the top floor's opening once there is more than one storey, as a new one does.
+pub(crate) fn parted(m: &Model, before: &Model, changed: &[Id]) -> Vec<(Id, Railing)> {
+    let mut out = Vec::new();
+    for &id in changed {
+        let (Some(Element::Stair(st)), Some(Element::Stair(was))) = (m.elements.get(id), before.elements.get(id)) else { continue };
+        let (now, was) = (m.storeys(st), before.storeys(was));
+        let Some(first) = now.first().filter(|_| st.multistorey && now.len() > was.len().max(1)) else { continue };
+        let host = m.guid(id);
+        for (rail, e) in &m.elements {
+            let Element::Railing(rl) = e else { continue };
+            let Some(side) = rl.side.filter(|_| rl.host == Some(host) && rl.storey.is_none() && rl.path.is_empty()) else { continue };
+            if !crate::stairs::goes_round(m, host, side) {
+                out.push((*rail, Railing { storey: Some(first.0), close_top: false, ..rl.clone() }));
+            } else if was.len() < 2 && !rl.close_top {
+                out.push((*rail, Railing { close_top: true, ..rl.clone() }));
+            }
+        }
+    }
+    out
+}
+
 /// The railings stairs `changed` since `before` ask for on storeys they have now and had not: each side's as on the storey below, with
 /// nothing changed by hand.
 pub(crate) fn risen(m: &Model, before: &Model, changed: &[Id]) -> Vec<Railing> {

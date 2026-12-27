@@ -1370,7 +1370,16 @@ impl BimApp {
     /// Add Post Here: one more post where the railing was right clicked, picked for its Properties.
     pub(crate) fn add_railing_post(&mut self) {
         let Some((id, at)) = self.railing_post_at.take() else { return };
-        self.run("railing_part", json!({"id": id, "add": {"at": [at.0, at.1]}}));
+        let posts = |m: &Model| -> Vec<PartAt> {
+            let Some(Element::Railing(rl)) = m.elements.get(id) else { return Vec::new() };
+            let all = railings::parts(m, rl).into_iter().map(|p| p.at);
+            all.filter(|p| p.kind == RailingPartKind::Post).collect()
+        };
+        let before = posts(&self.session.model);
+        if self.run("railing_part", json!({"id": id, "add": {"at": [at.0, at.1]}})).is_some() {
+            self.selection = vec![id];
+            self.railing_part = posts(&self.session.model).into_iter().find(|p| !before.contains(p)).map(|p| (id, p));
+        }
     }
 
     /// Delete with a part of a railing picked: that part left out of the railing's pattern, the railing kept.
@@ -1465,7 +1474,7 @@ impl BimApp {
         let ifc = format!("{class}.{}", user.unwrap_or(kind));
         ui.label(RichText::new(tf("Category: Railings > {}, in IFC {}", &[t(sub), &ifc])).small().color(pal().muted));
         let mut changes: Option<Value> = None;
-        Grid::new("railing-part").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+        crate::properties::grid(ui, "railing-part", |ui| {
             match at.kind {
                 RailingPartKind::Post | RailingPartKind::Baluster => {
                     let now = match &piece.piece {
@@ -1476,7 +1485,7 @@ impl BimApp {
                     };
                     let mut h = now;
                     ui.label(t("Height"));
-                    ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
                         length(ui, &mut h);
                         if edit.height.is_some() && ui.small_button(t("As in the type")).clicked() {
                             changes = Some(json!({"height": null}));
@@ -1519,16 +1528,19 @@ impl BimApp {
                 .material
                 .clone()
                 .unwrap_or_else(|| if by_type.is_empty() { tf("By type ({})", &[&none]) } else { tf("By type ({})", &[&by_type]) });
-            egui::ComboBox::from_id_salt("railing-part-material").selected_text(shown).width(190.0).show_ui(ui, |ui| {
-                if ui.selectable_label(edit.material.is_none(), t("By type")).clicked() {
-                    changes = Some(json!({"material": null}));
-                }
-                for name in m.materials.keys() {
-                    if ui.selectable_label(edit.material.as_deref() == Some(name.as_str()), name).clicked() {
-                        changes = Some(json!({"material": name}));
+            egui::ComboBox::from_id_salt("railing-part-material").selected_text(shown).width(ui.available_width()).truncate().show_ui(
+                ui,
+                |ui| {
+                    if ui.selectable_label(edit.material.is_none(), t("By type")).clicked() {
+                        changes = Some(json!({"material": null}));
                     }
-                }
-            });
+                    for name in m.materials.keys() {
+                        if ui.selectable_label(edit.material.as_deref() == Some(name.as_str()), name).clicked() {
+                            changes = Some(json!({"material": name}));
+                        }
+                    }
+                },
+            );
             ui.end_row();
         });
         let mut values = edit.params.clone();
@@ -1541,7 +1553,7 @@ impl BimApp {
             }
             changes = Some(json!({"params": sent}));
         }
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if ui.button(t("Delete from Pattern")).clicked() {
                 changes = Some(json!({"exclude": true}));
             }
