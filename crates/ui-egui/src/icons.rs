@@ -119,6 +119,7 @@ icon_names! {
     TagAll,
     ArrangeTags,
     CheckTags,
+    Spelling,
     View3D,
     Section,
     DetailView,
@@ -1055,6 +1056,15 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             if !compact {
                 g.line(&[(6.0, 6.5), (11.0, 6.5)]);
                 g.line(&[(11.0, 17.5), (17.0, 17.5)]);
+            }
+        }
+        Icon::Spelling => {
+            // A letter, checked.
+            g.line(&[(3.0, 13.0), (7.0, 3.5), (11.0, 13.0)]);
+            g.line(&[(4.5, 9.5), (9.5, 9.5)]);
+            g.line(&[(12.0, 17.5), (15.0, 20.5), (21.0, 13.5)]);
+            if !compact {
+                g.line(&[(3.0, 18.0), (9.0, 18.0)]);
             }
         }
         Icon::CheckTags => {
@@ -3155,6 +3165,7 @@ mod tests {
             Icon::TagAll,
             Icon::ArrangeTags,
             Icon::CheckTags,
+            Icon::Spelling,
             Icon::Blend,
             Icon::Revolve,
             Icon::VoidForms,

@@ -8,16 +8,14 @@ use bimcraft_core::model::{Id, Model};
 use bimcraft_core::text::find::{self, Hit, Query};
 use bimcraft_core::text::spell::{self, English};
 use bimcraft_i18n::msg;
-use egui::{Context, Id as UiId, Pos2, RichText, ScrollArea, TextEdit, vec2};
+use egui::{Align, Context, Grid, Id as UiId, Layout, Pos2, RichText, ScrollArea, TextEdit};
 use serde_json::json;
 
 use crate::BimApp;
-use crate::find_replace::{Where, where_row};
+use crate::find_replace::{FIELD, WIDTH, Where, beside, options, where_row, words_round};
 use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::style::pal;
-
-const WIDTH: f32 = 540.0;
 
 /// The words found and how often each is there, after what they were looked up in: a project, where and which English.
 type Found = (Weak<Model>, Query, English, Vec<(String, usize)>);
@@ -107,8 +105,8 @@ impl BimApp {
         let view = self.text_view();
         d.look(&m, view);
         let (mut close, mut pick, mut ignore, mut add, mut one, mut all) = (false, None, false, false, false, false);
-        let at = d.at.unwrap_or(self.canvas.rect.min + vec2(24.0, 60.0));
-        let head = Modal::new(UiId::unique("spelling"), t("Spelling")).icon(crate::icons::Icon::CheckTags);
+        let at = d.at.unwrap_or(beside(self.canvas.rect));
+        let head = Modal::new(UiId::unique("spelling"), t("Spelling")).icon(crate::icons::Icon::Spelling);
         let window = egui::Window::new(t("Spelling"))
             .title_bar(false)
             .frame(crate::popup::studio_frame(ctx))
@@ -118,12 +116,13 @@ impl BimApp {
         let selected = &self.selection;
         let shown = window.show(ctx, |ui| {
             let (shut, drag) = head.title_bar(ui);
-            where_row(ui, &mut d.place, &mut d.selection, view, selected);
-            ui.horizontal(|ui| {
-                ui.label(t("English:"));
-                for english in English::ALL {
-                    ui.radio_value(&mut d.english, english, t(name(english)));
-                }
+            Grid::new("spelling-grid").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                where_row(ui, &mut d.place, &mut d.selection, view, selected);
+                options(ui, t("English:"), |ui| {
+                    for english in English::ALL {
+                        ui.radio_value(&mut d.english, english, t(name(english)));
+                    }
+                });
             });
             ui.add_space(4.0);
             let words: Vec<(String, usize)> = d.words().cloned().collect();
@@ -133,6 +132,7 @@ impl BimApp {
             };
             ui.label(RichText::new(said).color(pal().muted));
             let row = ui.spacing().interact_size.y;
+            // As tall however many are left, and the suggestions as tall as two rows of them: the buttons stay under the pointer.
             ScrollArea::vertical().auto_shrink([false, false]).min_scrolled_height(150.0).max_height(150.0).show_rows(
                 ui,
                 row,
@@ -148,13 +148,15 @@ impl BimApp {
             );
             let picked = d.word.is_some();
             if let Some(h) = d.texts.first() {
-                ui.add(egui::Label::new(RichText::new(&h.snippet).color(pal().muted)).truncate());
+                ui.add_space(4.0);
+                ui.label(words_round(h, pal().text, pal().muted, ui.available_width()));
             }
             ui.add_enabled_ui(picked, |ui| {
                 ui.horizontal(|ui| {
                     let l = ui.label(t("Change to:"));
-                    ui.add(TextEdit::singleline(&mut d.with).desired_width(300.0).char_limit(find::MAX_FIND)).labelled_by(l.id);
+                    ui.add(TextEdit::singleline(&mut d.with).desired_width(FIELD).char_limit(find::MAX_FIND)).labelled_by(l.id);
                 });
+                let (top, two) = (ui.cursor().top(), 2.0 * ui.spacing().interact_size.y + ui.spacing().item_spacing.y);
                 ui.horizontal_wrapped(|ui| {
                     for word in &d.near {
                         if ui.add(egui::Button::selectable(d.with == *word, word)).clicked() {
@@ -165,27 +167,32 @@ impl BimApp {
                         ui.label(RichText::new(t("No suggestions.")).color(pal().muted));
                     }
                 });
+                ui.add_space((top + two - ui.cursor().top()).max(0.0));
             });
-            ui.add_space(6.0);
+            let changed = picked && d.word.as_ref() != Some(&d.with);
+            let button = |ui: &mut egui::Ui, on: bool, name: &str, tip: &str| {
+                ui.add_enabled(on, egui::Button::new(t(name))).on_hover_text(t(tip)).clicked()
+            };
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ignore = button(ui, picked, msg!("Ignore"), msg!("Leave the word as it is until this closes"));
+                add = button(ui, picked, msg!("Add to Dictionary"), msg!("Take the word as right in this project from now on"));
+            });
             crate::popup::footer(ui, |ui| {
-                ui.horizontal(|ui| {
-                    let changed = picked && d.word.as_ref() != Some(&d.with);
-                    let button = |ui: &mut egui::Ui, on: bool, name: &str, tip: &str| {
-                        ui.add_enabled(on, egui::Button::new(t(name))).on_hover_text(t(tip)).clicked()
-                    };
-                    ignore = button(ui, picked, msg!("Ignore"), msg!("Leave the word as it is until this closes"));
-                    add = button(ui, picked, msg!("Add to Dictionary"), msg!("Take the word as right in this project from now on"));
-                    one = button(ui, changed, msg!("Change"), msg!("Change it in the first text that has it, and go to the next"));
-                    all = button(ui, changed, msg!("Change All"), msg!("Change it in every text"));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     close = ui.button(t("Close")).clicked();
+                    all = button(ui, changed, msg!("Change All"), msg!("Change it in every text"));
+                    one = button(ui, changed, msg!("Change"), msg!("Change it in the first text that has it, and go to the next"));
                 });
             });
             close |= shut;
             drag.drag_delta()
         });
-        // Where egui put it, as it keeps a window on screen, and what its title was dragged by.
-        if let Some(r) = shown {
-            d.at = Some(r.response.rect.min + r.inner.unwrap_or_default());
+        // Where its title was dragged to, from where egui put it, as it keeps a window on screen.
+        if let Some(r) = shown
+            && let Some(by) = r.inner.filter(|by| *by != egui::Vec2::ZERO)
+        {
+            d.at = Some(r.response.rect.min + by);
         }
         let mut show = pick.is_some();
         if let Some(word) = pick {

@@ -8,16 +8,26 @@ use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_core::text::find::{self, Hit, Kind, Query};
 use bimcraft_i18n::msg;
-use egui::{Align, Context, Grid, Id as UiId, Key, Layout, Pos2, RichText, ScrollArea, TextEdit, vec2};
+use egui::accesskit::Role;
+use egui::{
+    Align, Color32, Context, CursorIcon, FontId, Grid, Id as UiId, Key, Layout, Pos2, RadioButton, RichText, ScrollArea, Sense, StrokeKind,
+    TextEdit, WidgetInfo, pos2, vec2,
+};
 use serde_json::{Value, json};
 
 use crate::browser::Pick;
 use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::style::pal;
-use crate::{BimApp, Sheet, Status};
+use crate::{BimApp, Sheet};
 
-const WIDTH: f32 = 540.0;
+/// The window's width, and its fields'.
+pub(crate) const WIDTH: f32 = 400.0;
+pub(crate) const FIELD: f32 = 250.0;
+
+/// A found text's row, and how much of the list shows at once.
+const ROW: f32 = 42.0;
+const LIST: f32 = 3.0 * ROW + 12.0;
 
 /// Where the dialog looks, and Spelling.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -42,6 +52,8 @@ pub(crate) struct FindReplace {
     row: Option<usize>,
     /// What was found last, of which project and by what: found again only when one of them changes.
     found: Option<(Weak<Model>, Query, Arc<Vec<Hit>>)>,
+    /// How many were just replaced, said in the window: a note over the drawing would stand on its buttons.
+    replaced: Option<u64>,
     focus: bool,
     /// Where its window stands.
     at: Option<Pos2>,
@@ -114,6 +126,7 @@ impl BimApp {
             selection: BTreeSet::new(),
             row: None,
             found: None,
+            replaced: None,
             focus: true,
             at: None,
         });
@@ -145,8 +158,8 @@ impl BimApp {
             self.open_sheet(sheet);
             if let (Element::Text(n), false) = (e, matches!(sheet, Sheet::Paper(_))) {
                 let P2(x, y) = n.at;
-                // Right of the window, which stands over the left of the drawing.
-                self.canvas.show(view, P2(x - 9000.0, y - 3000.0), P2(x + 6000.0, y + 3000.0));
+                // Left of the window, which stands over the right of the drawing.
+                self.canvas.show(view, P2(x - 1000.0, y - 4000.0), P2(x + 14000.0, y + 4000.0));
             }
         }
         self.selection = vec![h.shown];
@@ -161,7 +174,7 @@ impl BimApp {
         d.row = d.row.filter(|i| *i < hits.len());
         let (mut close, mut one, mut all, mut next, mut show) = (false, false, false, false, None);
         // Not over the whole window as other dialogs are: what it finds is seen behind it.
-        let at = d.at.unwrap_or(self.canvas.rect.min + vec2(24.0, 60.0));
+        let at = d.at.unwrap_or(beside(self.canvas.rect));
         let head = Modal::new(UiId::unique("find-replace"), t("Find/Replace")).icon(crate::icons::Icon::Search);
         let window = egui::Window::new(t("Find/Replace"))
             .title_bar(false)
@@ -172,31 +185,32 @@ impl BimApp {
         let selected = &self.selection;
         let shown = window.show(ctx, |ui| {
             let (shut, drag) = head.title_bar(ui);
-            {
-                Grid::new("find-replace-grid").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                    let l = ui.label(t("Find:"));
-                    let r = ui.add(TextEdit::singleline(&mut d.find).desired_width(400.0).char_limit(find::MAX_FIND)).labelled_by(l.id);
-                    if std::mem::take(&mut d.focus) {
-                        r.request_focus();
-                    }
-                    // Enter goes from one to the next.
-                    if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-                        next = !hits.is_empty();
-                        d.focus = true;
-                    }
-                    ui.end_row();
-                    let l = ui.label(t("Replace with:"));
-                    ui.add(TextEdit::singleline(&mut d.with).desired_width(400.0).char_limit(find::MAX_FIND)).labelled_by(l.id);
-                    ui.end_row();
+            Grid::new("find-replace-grid").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                let l = ui.label(t("Find:"));
+                let r = ui.add(TextEdit::singleline(&mut d.find).desired_width(FIELD).char_limit(find::MAX_FIND)).labelled_by(l.id);
+                if r.changed() {
+                    d.replaced = None;
+                }
+                if std::mem::take(&mut d.focus) {
+                    r.request_focus();
+                }
+                // Enter goes from one to the next.
+                if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                    next = !hits.is_empty();
+                    d.focus = true;
+                }
+                ui.end_row();
+                let l = ui.label(t("Replace with:"));
+                ui.add(TextEdit::singleline(&mut d.with).desired_width(FIELD).char_limit(find::MAX_FIND)).labelled_by(l.id);
+                ui.end_row();
+                ui.label("");
+                ui.vertical(|ui| {
+                    ui.checkbox(&mut d.case, t("Match Case"));
+                    ui.checkbox(&mut d.whole, t("Match Whole Word Only"));
                 });
-                ui.horizontal(|ui| {
-                    ui.checkbox(&mut d.case, t("Match case"));
-                    ui.checkbox(&mut d.whole, t("Match whole word only"));
-                });
-                ui.add_space(4.0);
+                ui.end_row();
                 where_row(ui, &mut d.place, &mut d.selection, view, selected);
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(t("In:"));
+                options(ui, t("Include:"), |ui| {
                     for kind in Kind::ALL {
                         let mut on = d.kinds.contains(&kind);
                         if ui.checkbox(&mut on, t(name(kind))).changed() {
@@ -208,35 +222,37 @@ impl BimApp {
                         }
                     }
                 });
-                ui.add_space(4.0);
-                let said = match (d.find.is_empty(), total) {
-                    (true, _) => t("Type the words to find.").to_string(),
-                    (_, 0) => t("Not found.").to_string(),
-                    _ => tf("Found {} in {} texts. Click one to see it.", &[&total.to_string(), &hits.len().to_string()]),
-                };
-                ui.label(RichText::new(said).color(pal().muted));
-                let row = ui.text_style_height(&egui::TextStyle::Body) + 6.0;
-                ScrollArea::vertical().auto_shrink([false, false]).min_scrolled_height(150.0).max_height(150.0).show_rows(
-                    ui,
-                    row,
-                    hits.len(),
-                    |ui, rows| {
-                        for i in rows {
-                            let Some(h) = hits.get(i) else { continue };
-                            let place = h.view.map_or_else(String::new, |v| match m.elements.get(v) {
-                                Some(Element::Sheet(s)) => format!("{} - {}", s.number, s.name),
-                                _ => m.view_name(v).unwrap_or_default().to_string(),
-                            });
-                            let row = egui::Button::selectable(d.row == Some(i), found_row(h, &place)).truncate();
-                            let r = ui.add(row).on_hover_text(t(name(h.kind)));
-                            if r.clicked() {
-                                d.row = Some(i);
-                                show = Some(h.clone());
-                            }
+            });
+            ui.add_space(4.0);
+            let found = tf("Found {} in {} texts. Click one to see it.", &[&total.to_string(), &hits.len().to_string()]);
+            let replaced = d.replaced.map(|n| tf("{} replaced.", &[&n.to_string()]));
+            let said = match (d.find.is_empty(), total) {
+                (true, _) => t("Type the words to find.").to_string(),
+                (_, 0) if replaced.is_some() => replaced.unwrap_or_default(),
+                (_, 0) => tf("Nothing found for “{}”.", &[&d.find]),
+                _ => replaced.map_or(found.clone(), |r| format!("{r} {found}")),
+            };
+            ui.add(egui::Label::new(RichText::new(said).color(pal().muted)).truncate());
+            // As tall with nothing in it: Replace stays under the pointer as the list empties.
+            ScrollArea::vertical().auto_shrink([false, false]).min_scrolled_height(LIST).max_height(LIST).show_rows(
+                ui,
+                ROW,
+                hits.len(),
+                |ui, rows| {
+                    for i in rows {
+                        let Some(h) = hits.get(i) else { continue };
+                        let place = h.view.map_or_else(String::new, |v| match m.elements.get(v) {
+                            Some(Element::Sheet(s)) => format!("{} - {}", s.number, s.name),
+                            _ => m.view_name(v).unwrap_or_default().to_string(),
+                        });
+                        let r = found_row(ui, h, &place, d.row == Some(i)).on_hover_text(t(name(h.kind)));
+                        if r.clicked() {
+                            d.row = Some(i);
+                            show = Some(h.clone());
                         }
-                    },
-                );
-            }
+                    }
+                },
+            );
             ui.add_space(6.0);
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -244,15 +260,18 @@ impl BimApp {
                     let tip = t("Replace it in every text of the list");
                     all = ui.add_enabled(total > 0, egui::Button::new(t("Replace All"))).on_hover_text(tip).clicked();
                     let tip = t("Replace it in the text picked in the list, and go to the next");
-                    one = ui.add_enabled(d.row.is_some(), egui::Button::new(t("Replace"))).on_hover_text(tip).clicked();
+                    let r = ui.add_enabled(d.row.is_some(), egui::Button::new(t("Replace"))).on_hover_text(tip);
+                    one = r.on_disabled_hover_text(t("Click a found text first")).clicked();
                 });
             });
             close |= shut;
             drag.drag_delta()
         });
-        // Where egui put it, as it keeps a window on screen, and what its title was dragged by.
-        if let Some(r) = shown {
-            d.at = Some(r.response.rect.min + r.inner.unwrap_or_default());
+        // Where its title was dragged to, from where egui put it, as it keeps a window on screen.
+        if let Some(r) = shown
+            && let Some(by) = r.inner.filter(|by| *by != egui::Vec2::ZERO)
+        {
+            d.at = Some(r.response.rect.min + by);
         }
         if next {
             let i = d.row.map_or(0, |i| (i + 1) % hits.len().max(1));
@@ -264,8 +283,7 @@ impl BimApp {
             let only = d.row.and_then(|i| hits.get(i)).filter(|_| one);
             let command = d.command(&q, only);
             if let Some(done) = self.run("find_replace", command) {
-                let n = done["replaced"].as_u64().unwrap_or_default().to_string();
-                self.status = Status { text: tf("Find/Replace: {} replaced", &[&n]), error: false, folders: Vec::new() };
+                d.replaced = done["replaced"].as_u64();
             }
             if one {
                 // What was replaced leaves the list, unless what came in holds it again: then the next is after it.
@@ -285,33 +303,77 @@ impl BimApp {
     }
 }
 
+/// A row of a window's grid: its name, and options that wrap beside it.
+pub(crate) fn options(ui: &mut egui::Ui, name: impl Into<egui::WidgetText>, add: impl FnOnce(&mut egui::Ui)) {
+    ui.add(egui::Label::new(name).extend());
+    ui.vertical(|ui| {
+        ui.set_width(FIELD);
+        ui.horizontal_wrapped(add);
+    });
+    ui.end_row();
+}
+
 /// Where to look: the whole project, the view open or what is selected as it is picked.
 pub(crate) fn where_row(ui: &mut egui::Ui, place: &mut Where, selection: &mut BTreeSet<Id>, view: Option<Id>, selected: &[Id]) {
-    ui.horizontal_wrapped(|ui| {
-        ui.label(t("Where:"));
+    options(ui, t("Where:"), |ui| {
         ui.radio_value(place, Where::Project, t("Whole Project"));
-        ui.add_enabled_ui(view.is_some(), |ui| ui.radio_value(place, Where::View, t("This View")));
+        if ui.add_enabled(view.is_some(), RadioButton::new(*place == Where::View, t("This View"))).clicked() {
+            *place = Where::View;
+        }
         let can = !selected.is_empty() || *place == Where::Selection;
-        let picked = ui.add_enabled_ui(can, |ui| ui.radio_value(place, Where::Selection, t("Selection")).clicked()).inner;
-        if picked && !selected.is_empty() {
-            *selection = selected.iter().copied().collect();
+        if ui.add_enabled(can, RadioButton::new(*place == Where::Selection, t("Selection"))).clicked() {
+            *place = Where::Selection;
+            if !selected.is_empty() {
+                *selection = selected.iter().copied().collect();
+            }
         }
     });
 }
 
-/// A row of the list: the words round what was found, that itself bold, how many more there are, and where.
-fn found_row(h: &Hit, place: &str) -> egui::text::LayoutJob {
-    let body = egui::FontId::proportional(13.0);
-    let plain = egui::TextFormat { font_id: body.clone(), color: pal().text, ..Default::default() };
-    let hit = egui::TextFormat { color: pal().accent, underline: egui::Stroke::new(1.0, pal().accent), ..plain.clone() };
-    let weak = egui::TextFormat { color: pal().muted, ..plain.clone() };
+/// Where a window that stays beside the drawing opens: against the view's right edge, clear of its buttons there.
+pub(crate) fn beside(view: egui::Rect) -> Pos2 {
+    pos2((view.right() - WIDTH - 64.0).max(view.left()), view.top() + 16.0)
+}
+
+/// The words round what was found, those themselves bold, from near enough before them to show in a narrow window.
+pub(crate) fn words_round(h: &Hit, ink: Color32, round: Color32, width: f32) -> egui::text::LayoutJob {
+    const BEFORE: usize = 14;
+    let plain = egui::TextFormat { font_id: FontId::proportional(13.0), color: round, ..Default::default() };
+    let hit = egui::TextFormat { font_id: crate::style::semibold(13.0), color: ink, ..plain.clone() };
     let chars: Vec<char> = h.snippet.chars().collect();
     let part = |a: usize, b: usize| chars.get(a..b.min(chars.len())).unwrap_or_default().iter().collect::<String>();
+    let from = h.at.0.saturating_sub(BEFORE);
     let mut job = egui::text::LayoutJob::default();
-    job.append(&part(0, h.at.0), 0.0, plain.clone());
+    job.append(&format!("{}{}", if from > 0 { "…" } else { "" }, part(from, h.at.0)), 0.0, plain.clone());
     job.append(&part(h.at.0, h.at.1), 0.0, hit);
     job.append(&part(h.at.1, chars.len()), 0.0, plain);
-    let more = if h.count > 1 { format!("   ×{}", h.count) } else { String::new() };
-    job.append(&format!("{more}   {place}"), 0.0, weak);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(width);
     job
+}
+
+/// A row of the list: the words round what was found, and under them where that is and how many more there are.
+fn found_row(ui: &mut egui::Ui, h: &Hit, place: &str, active: bool) -> egui::Response {
+    let pad = vec2(8.0, 4.0);
+    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+    let more = if h.count > 1 { format!("   {}", tf("{} matches", &[&h.count.to_string()])) } else { String::new() };
+    let under = format!("{place}{more}");
+    r.widget_info(|| WidgetInfo::selected(Role::Button, true, active, format!("{} {under}", h.snippet)));
+    let (fill, ink) = match (active, r.hovered()) {
+        (true, _) => (pal().select_fill, pal().accent_ink),
+        (false, true) => (pal().hover_fill, pal().text),
+        (false, false) => (Color32::TRANSPARENT, pal().text),
+    };
+    let p = ui.painter();
+    p.rect_filled(rect, 4.0, fill);
+    if r.has_focus() {
+        p.rect_stroke(rect, 4.0, crate::style::focus_ring(), StrokeKind::Inside);
+    }
+    let width = rect.width() - 2.0 * pad.x;
+    p.galley(rect.min + pad, p.layout_job(words_round(h, ink, ink, width)), ink);
+    let muted = if active { ink } else { pal().muted };
+    let mut job = egui::text::LayoutJob::simple_singleline(under, FontId::proportional(12.0), muted);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(width);
+    let under = p.layout_job(job);
+    p.galley(pos2(rect.left() + pad.x, rect.bottom() - pad.y - under.size().y), under, muted);
+    r.on_hover_cursor(CursorIcon::PointingHand)
 }

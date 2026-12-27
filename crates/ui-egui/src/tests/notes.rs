@@ -550,7 +550,7 @@ fn find_replace_lists_each_text_goes_to_it_and_replaces_one_or_all() {
     h.run();
     assert_eq!((note(&h, notes[0]).text.as_str(), h.state().session.history().len()), ("Primary bath", steps + 1));
     assert_eq!(h.state().session.model.sheet(sheet).unwrap().name, "Primary Plan");
-    assert!(h.query_by_label("Not found.").is_some());
+    assert!(h.query_by_label("2 replaced.").is_some());
     h.get_by_label("Close").click();
     h.run();
     assert!(h.state().find_replace.is_none());
@@ -580,6 +580,20 @@ fn find_replace_shots() {
         h.state_mut().open_spelling();
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("spelling-{name}.png"))).unwrap();
+        h.state_mut().spelling = None;
+        press(&mut h, "Annotate");
+        h.set_size(egui::vec2(1800.0, 800.0));
+        h.run_steps(3);
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("annotate-{name}.png"))).unwrap();
+        h.set_size(egui::vec2(1280.0, 800.0));
+        h.run_steps(3);
+        let note = ids(&h, "text")[0];
+        h.state_mut().selection = vec![note];
+        h.run();
+        press(&mut h, "Edit Type");
+        h.get_by_label("All Caps").scroll_to_me();
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("all-caps-{name}.png"))).unwrap();
     }
 }
 
