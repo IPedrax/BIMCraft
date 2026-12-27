@@ -7,13 +7,13 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, OnceLock};
 
 use super::tris;
-use super::{Faces, MadeAgain, P2, PlaneTable, Scene, Span, bounds, corner_normals, made_again, plane_number, rules_of, skins_for};
+use super::{Faces, MadeAgain, PlaneTable, Scene, Span, bounds, corner_normals, made_again, plane_of, rules_of, skins_for};
 use crate::model::{Element, Id, Model};
 
 /// What an edit changed of a scene.
 pub struct Patch {
-    /// The elements made again (`update::made_again`), an element the edit removed among them: what the scene before holds of
-    /// them isn't drawn.
+    /// The elements made again (`update::made_again`), an element the edit removed among them, and the shafts whose outlines
+    /// follow a slab among them: what the scene before holds of them isn't drawn.
     pub gone: BTreeSet<Id>,
     /// Their triangles, in id order, as the scene brought up to date holds them: painted, faced, with their normals, and each
     /// numbered among the scene before's planes, and their model lines. No copies held once, levels, scope boxes, masses or scans: those stay the
@@ -49,6 +49,10 @@ impl Scene {
                             || matches!(e, Element::Wall(w) if !w.compositions.is_empty())
                     })
                 }))
+<<<<<<< Updated upstream
+=======
+            || own.plants != self.plants
+>>>>>>> Stashed changes
         {
             return Patched::Whole;
         }
@@ -81,40 +85,33 @@ impl Scene {
             let codes = Faces::from_iter(own.iter().map(|t| rules.get(&t.owner).map_or("", |r| r.face(&t.p)))).0;
             faces.extend_codes(&codes);
             smooth.extend(corner_normals(&own).into_iter().map(|n| shared.normals(n)));
-            planes.extend(own.iter().zip(&codes).map(|(t, f)| plane_number(table.assign_over_as(&self.table, t, *f))));
+            planes.extend(own.iter().zip(&codes).map(|(t, f)| plane_of(t, table.assign_over_as(&self.table, t, *f))));
             let box_ = bounds(own.iter().flat_map(|t| t.p)).unwrap_or_default();
             let start = tris.len();
             tris.extend(own);
             let end = tris.len();
             spans.push(Span { id, at: start..end, bounds: box_ });
         }
-        let frame = |origin: P2, angle: f64| [origin.0, origin.1, angle];
-        let frames: BTreeMap<Id, [f64; 3]> = gone
-            .iter()
-            .filter_map(|&id| match after.elements.get(id) {
-                Some(Element::Floor(f)) => Some((id, frame(f.pattern_origin, f.pattern_angle))),
-                Some(Element::Toposolid(t)) => Some((id, frame(t.pattern_origin, t.pattern_angle))),
-                _ => None,
-            })
-            .collect();
+        let frames: BTreeMap<Id, [f64; 3]> =
+            gone.iter().filter_map(|&id| Some((id, super::pattern_frame(after, after.elements.get(id)?)?))).collect();
         // Model lines and shaft opening contours of what it made again, in element order. A host slab edit also
         // refreshes shaft strokes because their 3D contour elevations follow the host surface.
-        let refresh_shafts =
-            gone.iter().any(|id| matches!(after.elements.get(*id), Some(Element::Floor(_) | Element::Ceiling(_) | Element::Roof(_))));
+        // Those shafts are gone from the scene before too, or their outlines as they were would show beside the new ones.
+        let mut gone = gone;
+        gone.extend(super::shafts_redrawn(before, after, &gone));
         let mut strokes = Vec::new();
-        if after.families.values().any(|f| !f.model_lines.is_empty())
-            || refresh_shafts
-            || gone.iter().any(|id| matches!(after.elements.get(*id), Some(Element::Shaft(_))))
-        {
-            for (&id, e) in &after.elements {
-                if gone.contains(&id) || (refresh_shafts && matches!(e, Element::Shaft(_))) {
+        if super::has_strokes(after) {
+            for &id in &gone {
+                if let Some(e) = after.elements.get(id) {
                     super::strokes_of_element(after, id, e, &mut strokes);
                 }
             }
         }
+        let strokes = super::strokes_drawn(after, self.plants, strokes);
         let scene = Scene {
             geometry_view: self.geometry_view,
             omitted_by_phase: self.omitted_by_phase.clone(),
+            plants: self.plants,
             shafts_not_cutting: self.shafts_not_cutting.clone(),
             tris,
             planes,
@@ -126,6 +123,8 @@ impl Scene {
             edges: OnceLock::new(),
             near: OnceLock::new(),
             masses: BTreeSet::new(),
+            grounds: BTreeSet::new(),
+            shadows: super::shadow::Kept::default(),
             levels: Vec::new(),
             boxes: Vec::new(),
             scans: Vec::new(),
