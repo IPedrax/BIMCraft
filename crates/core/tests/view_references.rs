@@ -13,8 +13,8 @@ mod tests {
             ("wall", json!({"points":[[0,0],[1000,0]]})),
             ("section", json!({"name":"Cut","start":[0,0],"end":[1000,0]})),
             ("section", json!({"name":"Other","start":[0,250],"end":[1000,250]})),
-            ("sheet", json!({"number":"A301","name":"Sections","size":"A3","title_block":"none"})),
-            ("sheet", json!({"number":"A302","name":"More sections","size":"A3","title_block":"none"})),
+            ("sheet", json!({"number":"A301","name":"Sections","title_block":"none"})),
+            ("sheet", json!({"number":"A302","name":"More sections","title_block":"none"})),
         ] {
             s.execute(cmd, &args).unwrap();
         }

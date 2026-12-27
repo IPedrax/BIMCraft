@@ -436,8 +436,44 @@ says what was taken from each and what its licence says.
 
   GBIF Secretariat (2023). GBIF Backbone Taxonomy. Checklist dataset
     https://doi.org/10.15468/39omei accessed via GBIF.org: accepted names and
-    families.
+    families, and counts of living specimens.
     Licensed under CC BY 4.0, http://creativecommons.org/licenses/by/4.0/legalcode
+
+  AusTraits: a curated plant trait database for the Australian flora, version
+    8.0.0. AusTraits contributors. https://doi.org/10.5281/zenodo.3568417;
+    Falster et al. (2021), https://doi.org/10.1038/s41597-021-01006-6: heights,
+    leaf phenology and growth forms.
+    Licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+    Changed: one range made of the heights several floras give a species.
+
+  Vynokurov et al. (2024) Ukrainian Plant Trait Database: UkrTrait v. 1.0.
+    https://doi.org/10.5281/zenodo.10607076;
+    https://doi.org/10.3897/BDJ.12.e118128: heights, months of flowering, leaf
+    phenology and growth forms.
+    Licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+    Changed: units turned, words turned into the library's.
+
+  Jucker et al. (2022) Tallo database, version 1.0.0.
+    https://doi.org/10.5281/zenodo.6637599; https://doi.org/10.1111/gcb.16302:
+    tree heights and crown radii.
+    Licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+    Changed: a species' trees summed up as one range of heights and one of
+    spreads.
+
+  McPherson, E. Gregory; van Doorn, Natalie S.; Peper, Paula J. 2016. Urban
+    tree database. Fort Collins, CO: Forest Service Research Data Archive.
+    Updated 21 January 2020. https://doi.org/10.2737/RDS-2016-0005: crown
+    diameters and ages of trees. A work of the United States government, to be
+    used without additional permissions; cited as it asks.
+
+  BROT 2.0 (Tavsanoglu and Pausas 2018, https://doi.org/10.1038/sdata.2018.135),
+    Dantas and Pausas 2020 (https://doi.org/10.5061/dryad.3xsj3txc0), PalmTraits
+    1.0 (Kissling et al. 2019, https://doi.org/10.5061/dryad.ts45225): heights.
+    Dedicated to the public domain under CC0 1.0; credited here as a courtesy.
+
+  Baumbestand Berlin (Geoportal Berlin): heights, crown diameters and ages of
+    street and park trees. Datenlizenz Deutschland - Zero - Version 2.0,
+    https://www.govdata.de/dl-de/zero-2-0; credited here as a courtesy.
 
   USDA, NRCS. The PLANTS Database (http://plants.usda.gov). National Plant
     Data Team, Greensboro, NC 27401-4901 USA: the plants' characteristics.
@@ -447,3 +483,30 @@ says what was taken from each and what its licence says.
     Dedicated to the public domain under CC0 1.0,
     https://creativecommons.org/publicdomain/zero/1.0/; credited here as a
     courtesy.
+
+==============================================================================
+Terrain Tiles
+==============================================================================
+
+The desktop's Terrain from Elevation Data fetches the ground's heights when asked, from Terrain Tiles
+(https://registry.opendata.aws/terrain-tiles/). None of the data is in BIMCraft.
+Their makers ask for these credits:
+
+  * ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and
+    funded under National Science Foundation awards 1043681, 1559691, and 1542736;
+  * Australia terrain data © Commonwealth of Australia (Geoscience Australia) 2017;
+  * Austria terrain data © offene Daten Österreichs – Digitales Geländemodell (DGM)
+    Österreich;
+  * Canada terrain data contains information licensed under the Open Government
+    Licence – Canada;
+  * Europe terrain data produced using Copernicus data and information funded by the
+    European Union - EU-DEM layers;
+  * Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration
+  * Mexico terrain data source: INEGI, Continental relief, 2016;
+  * New Zealand terrain data Copyright 2011 Crown copyright (c) Land Information New
+    Zealand and the New Zealand Government (All rights reserved);
+  * Norway terrain data © Kartverket;
+  * United Kingdom terrain data © Environment Agency copyright and/or database right
+    2015. All rights reserved;
+  * United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data
+    courtesy of the U.S. Geological Survey.

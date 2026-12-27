@@ -1,8 +1,9 @@
-//! A developer's tool to try the real service, which no test does: Overpass for a box's buildings, written
-//! to a file. It is not part of BIMCraft and is not shipped.
+//! A developer's tool to try the real services, which no test does: Overpass for a box's buildings, and the ground's heights,
+//! written to a file. It is not part of BIMCraft and is not shipped.
 //!
 //! ```text
 //! cargo run -p bimcraft-geofetch --example fetch -- osm SOUTH WEST NORTH EAST out.json
+//! cargo run -p bimcraft-geofetch --example fetch -- terrain SOUTH WEST NORTH EAST out.bimc
 //! ```
 //!
 //! Replies and tiles are kept in a folder of the temp folder, so a second run is the cache's.
@@ -36,7 +37,19 @@ fn run(args: &[String]) -> Result<(), String> {
                 fetcher.attribution("osm")
             );
         }
-        _ => return Err("the first argument is osm".into()),
+        "terrain" => {
+            // The command itself, over the real tiles, in a project placed in the box's middle.
+            let out = args.get(5).ok_or("the project to write is wanted")?;
+            let mut s = bimcraft_core::engine::Session::new();
+            s.geo = Some(Arc::new(fetcher));
+            let (lon, lat) = bbox.centre();
+            let crs = format!("EPSG:{}", bimcraft_core::geo::utm_epsg(lon, lat));
+            let name = s.model.coordinates.active.clone();
+            s.execute("location", &serde_json::json!({"name": name, "crs": crs, "latitude": lat, "longitude": lon}))?;
+            println!("{}", s.execute("fetch_elevation", &serde_json::json!({"bbox": bbox.as_array()}))?);
+            s.execute("save", &serde_json::json!({"path": out}))?;
+        }
+        _ => return Err("the first argument is osm or terrain".into()),
     }
     Ok(())
 }

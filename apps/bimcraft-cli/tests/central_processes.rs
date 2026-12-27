@@ -11,6 +11,7 @@ mod tests {
     use std::thread::{self, JoinHandle};
     use std::time::Duration;
 
+    use bimcraft_core::central::BorrowingReplica;
     use bimcraft_core::central::folder::content_name;
     use serde_json::{Value, json};
 
@@ -205,6 +206,45 @@ mod tests {
 
         a.finish();
         b.finish();
+    }
+
+    #[test]
+    fn automatic_borrowing_blocks_same_named_mcp_writer_until_sync_releases() {
+        let temp = tempfile::tempdir().unwrap();
+        let work = temp.path().canonicalize().unwrap();
+        let folder = work.join("central");
+        fs::create_dir(&folder).unwrap();
+        let mut mcp = Mcp::start(&work);
+        const AUTHOR: &str = "same display name";
+
+        let created = mcp.tool("central_create", json!({"folder": folder, "author": AUTHOR}));
+        assert_eq!(created["version"], 0);
+        let walls = [1000, 6000].map(|y| mcp.execute("wall", json!({"points": [[0, y], [4000, y]]}))["ids"][0].as_u64().unwrap());
+        assert_eq!(mcp.tool("central_push", json!({}))["accepted"]["version"], 1);
+
+        let mut desktop = BorrowingReplica::open_at(&folder, AUTHOR).unwrap();
+        assert_ne!(created["writer"].as_str().unwrap(), desktop.folder().writer());
+
+        desktop.run("move", &json!({"ids": [walls[0]], "by": [0, 100]})).unwrap();
+        let lease = desktop.folder().leases().get(&desktop.replica().model().elements.guid(walls[0]).unwrap()).unwrap();
+        assert_eq!(lease.writer, desktop.folder().writer());
+        assert_eq!(lease.version, 2);
+        mcp.move_wall(walls[0], 200);
+        let rejected = mcp.tool("central_push", json!({}));
+        assert!(rejected["rejected"]["Held"].is_object(), "{rejected}");
+        assert_eq!(mcp.tool("central_status", json!({}))["pending_lines"], 1);
+
+        let synced = desktop.sync().unwrap().unwrap();
+        assert_eq!(synced.accepted.version, 3);
+        assert_eq!(synced.release.unwrap(), 4);
+        mcp.execute("undo", json!({}));
+        assert_eq!(mcp.tool("central_pull", json!({}))["version"], 4);
+        mcp.move_wall(walls[0], 50);
+        let accepted = mcp.tool("central_push", json!({}));
+        assert_eq!(accepted["accepted"]["version"], 5, "{accepted}");
+        assert_eq!(mcp.walls(walls).map(|(_, y)| y), [1150.0, 6000.0]);
+
+        mcp.finish();
     }
 
     #[test]
