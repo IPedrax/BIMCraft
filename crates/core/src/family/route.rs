@@ -402,6 +402,9 @@ pub struct Route {
     pub seed: usize,
     /// The profile's y there, square to that segment.
     pub up: P3,
+    /// The way an open sketched path runs at its two ends, where that is its line's own: an arc's tangent, not its first
+    /// chord's way. The profile stands square to it there, true to size, so it meets what it joins flush. None, by the chords.
+    pub ends: Option<[P3; 2]>,
 }
 
 /// A leg's points in turn, whether they close, and the way the profile's y wants to go at each segment.
@@ -423,6 +426,7 @@ impl Route {
             at: host.point(path.at, 0.0),
             seed: 0,
             up: host.z,
+            ends: path.ends.map(|e| e.map(|d| host.dir(d))),
         }
     }
 
@@ -506,6 +510,12 @@ impl Route {
             .map(|k| {
                 let before = if self.closed { (k + segs - 1) % segs } else { k.saturating_sub(1) };
                 let after = if self.closed { k } else { k.min(segs - 1) };
+                if let Some([first, last]) = self.ends
+                    && (k == 0 || k == n - 1)
+                {
+                    let y = ups[before];
+                    return Ok(forms::Station { at: p[k], x: cross(if k == 0 { first } else { last }, y), y });
+                }
                 let (d, half) = (ways[before], unit(add(ways[before], ways[after])));
                 let c = half.map_or(0.0, |m| dot(d, m));
                 let (Some(m), true) = (half, c >= 0.05) else {
@@ -633,7 +643,7 @@ fn chained(pieces: Vec<Piece3>) -> Result<Route, String> {
             left -= len;
         }
     }
-    let route = Route { points, closed, legs, faces, at, seed, up: [0.0; 3] };
+    let route = Route { points, closed, legs, faces, at, seed, up: [0.0; 3], ends: None };
     let way = route.ways().get(seed).copied().ok_or("its path has no length")?;
     let up = ups.get(seed).copied().unwrap_or([0.0, 0.0, 1.0]);
     let up = unit(sub(up, mul(way, dot(up, way)))).ok_or("its profile can't stand on its first leg: put another leg first")?;
