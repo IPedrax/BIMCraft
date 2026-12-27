@@ -35,7 +35,7 @@ fn rails(all: &[Part], name: &str) -> Vec<Vec<crate::view3d::P3>> {
 fn a_ramp_comes_with_its_handrails_and_a_curb_on_its_open_side_in_one_step() {
     let mut s = session();
     // The wall along its left side, going up along x.
-    run(&mut s, "wall", json!({"start": [-500, 700], "end": [9000, 700], "height": 3000}));
+    run(&mut s, "wall", json!({"points": [[-500, 700], [9000, 700]], "height": 3000}));
     let r = run(
         &mut s,
         "ramp",
