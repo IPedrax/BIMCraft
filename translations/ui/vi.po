@@ -3309,7 +3309,7 @@ msgstr ""
 msgid "As the framing type lays them out"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/reveals.rs:317
+#: crates/ui-egui/src/orbit/reveals.rs:336
 msgid "As the last"
 msgstr ""
 
@@ -3444,7 +3444,7 @@ msgstr ""
 msgid "Associated Level"
 msgstr "Tầng liên kết"
 
-#: crates/ui-egui/src/orbit/reveals.rs:317
+#: crates/ui-egui/src/orbit/reveals.rs:336
 msgid "At cursor"
 msgstr ""
 
@@ -7988,7 +7988,7 @@ msgstr "Lệnh, mỗi dòng một lệnh (id {tham số json}; # bắt đầu ch
 #: crates/core/src/schedule.rs:1134
 #: crates/core/src/schedule.rs:1957
 #: crates/core/src/type_mark.rs:20
-#: crates/ui-egui/src/orbit/reveals.rs:478
+#: crates/ui-egui/src/orbit/reveals.rs:497
 #: crates/ui-egui/src/orbit/sweep_edit.rs:654
 #: crates/ui-egui/src/properties.rs:552
 msgid "Comments"
@@ -8329,8 +8329,8 @@ msgstr ""
 #: crates/ui-egui/src/editor.rs:2066
 #: crates/ui-egui/src/orbit/fascias.rs:599
 #: crates/ui-egui/src/orbit/gutters.rs:226
-#: crates/ui-egui/src/orbit/reveals.rs:391
-#: crates/ui-egui/src/orbit/reveals.rs:441
+#: crates/ui-egui/src/orbit/reveals.rs:410
+#: crates/ui-egui/src/orbit/reveals.rs:460
 #: crates/ui-egui/src/orbit/sweep_edit.rs:633
 #: crates/ui-egui/src/properties.rs:276
 #: crates/ui-egui/src/properties.rs:1085
@@ -9637,7 +9637,7 @@ msgstr ""
 msgid "Cut by the crop: {}"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/reveals.rs:270
+#: crates/ui-egui/src/orbit/reveals.rs:289
 msgid "Cut in {} of {} walls. Wall {} can't take it: {}"
 msgstr ""
 
@@ -10747,7 +10747,7 @@ msgstr ""
 #: crates/ui-egui/src/lang.rs:37
 #: crates/ui-egui/src/orbit/fascias.rs:601
 #: crates/ui-egui/src/orbit/gutters.rs:238
-#: crates/ui-egui/src/orbit/reveals.rs:473
+#: crates/ui-egui/src/orbit/reveals.rs:492
 #: crates/ui-egui/src/orbit/sweep_edit.rs:644
 #: crates/ui-egui/src/properties.rs:1083
 msgid "Dimensions"
@@ -10892,8 +10892,8 @@ msgstr ""
 msgid "Distance"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/reveals.rs:393
-#: crates/ui-egui/src/orbit/reveals.rs:445
+#: crates/ui-egui/src/orbit/reveals.rs:412
+#: crates/ui-egui/src/orbit/reveals.rs:464
 #: crates/ui-egui/src/orbit/sweep_edit.rs:639
 msgid "Distance Along Wall"
 msgstr ""
@@ -12170,8 +12170,8 @@ msgstr "Sửa mặt trên: phác thảo mặt trên của khối chuyển tiếp
 #: crates/ui-egui/src/editor/text_types.rs:163
 #: crates/ui-egui/src/orbit/fascias.rs:563
 #: crates/ui-egui/src/orbit/gutters.rs:211
-#: crates/ui-egui/src/orbit/reveals.rs:384
-#: crates/ui-egui/src/orbit/reveals.rs:429
+#: crates/ui-egui/src/orbit/reveals.rs:403
+#: crates/ui-egui/src/orbit/reveals.rs:448
 #: crates/ui-egui/src/orbit/sweep_edit.rs:606
 #: crates/ui-egui/src/properties.rs:3601
 #: crates/ui-egui/src/properties.rs:3638
@@ -12555,7 +12555,7 @@ msgstr "Độ lệch tầng cuối"
 msgid "End Marker"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/reveals.rs:450
+#: crates/ui-egui/src/orbit/reveals.rs:469
 #: crates/ui-egui/src/properties.rs:493
 msgid "End Offset"
 msgstr ""
@@ -13117,7 +13117,7 @@ msgstr ""
 msgid "Extents"
 msgstr "Phạm vi"
 
-#: crates/ui-egui/src/orbit/reveals.rs:466
+#: crates/ui-egui/src/orbit/reveals.rs:485
 #: crates/ui-egui/src/orbit/sweep_edit.rs:676
 #: crates/ui-egui/src/properties.rs:365
 msgid "Exterior"
@@ -13183,7 +13183,7 @@ msgstr ""
 msgid "Fabric"
 msgstr "Vải"
 
-#: crates/ui-egui/src/orbit/reveals.rs:465
+#: crates/ui-egui/src/orbit/reveals.rs:484
 #: crates/ui-egui/src/orbit/sweep_edit.rs:675
 msgid "Face"
 msgstr ""
@@ -16019,7 +16019,7 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:1891
 #: crates/ui-egui/src/lib.rs:10380
-#: crates/ui-egui/src/orbit/reveals.rs:316
+#: crates/ui-egui/src/orbit/reveals.rs:335
 #: crates/ui-egui/src/site/planting.rs:496
 msgid "Height:"
 msgstr "Chiều cao:"
@@ -16229,7 +16229,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:10514
 #: crates/ui-egui/src/materials.rs:50
 #: crates/ui-egui/src/orbit/fascias.rs:73
-#: crates/ui-egui/src/orbit/reveals.rs:344
+#: crates/ui-egui/src/orbit/reveals.rs:363
 #: crates/ui-egui/src/orbit/sweep_edit.rs:452
 #: crates/ui-egui/src/orbit/sweeps.rs:143
 #: crates/ui-egui/src/tagtypes.rs:594
@@ -16273,7 +16273,7 @@ msgstr ""
 msgid "Horizontal writes the text across; Vertical turns it a quarter turn counter-clockwise, reading bottom to top."
 msgstr ""
 
-#: crates/ui-egui/src/orbit/reveals.rs:343
+#: crates/ui-egui/src/orbit/reveals.rs:362
 msgid "Horizontal: the groove runs along the wall at the cursor's height"
 msgstr ""
 
@@ -16672,7 +16672,7 @@ msgstr ""
 #: crates/ui-egui/src/materials.rs:1018
 #: crates/ui-egui/src/orbit/fascias.rs:599
 #: crates/ui-egui/src/orbit/gutters.rs:233
-#: crates/ui-egui/src/orbit/reveals.rs:476
+#: crates/ui-egui/src/orbit/reveals.rs:495
 #: crates/ui-egui/src/orbit/sweep_edit.rs:652
 #: crates/ui-egui/src/projectinfo.rs:117
 #: crates/ui-egui/src/properties.rs:304
@@ -17411,7 +17411,7 @@ msgstr ""
 msgid "Interface scale"
 msgstr "Tỷ lệ giao diện"
 
-#: crates/ui-egui/src/orbit/reveals.rs:466
+#: crates/ui-egui/src/orbit/reveals.rs:485
 #: crates/ui-egui/src/orbit/sweep_edit.rs:676
 msgid "Interior"
 msgstr ""
@@ -18779,7 +18779,7 @@ msgstr "Cho mượn khóa AI của bạn?"
 #: crates/ui-egui/src/materials.rs:1053
 #: crates/ui-egui/src/orbit/fascias.rs:603
 #: crates/ui-egui/src/orbit/gutters.rs:240
-#: crates/ui-egui/src/orbit/reveals.rs:475
+#: crates/ui-egui/src/orbit/reveals.rs:494
 #: crates/ui-egui/src/orbit/sweep_edit.rs:651
 #: crates/ui-egui/src/parameters.rs:31
 #: crates/ui-egui/src/parameters.rs:49
@@ -18887,7 +18887,7 @@ msgstr ""
 #: crates/ui-egui/src/areas.rs:759
 #: crates/ui-egui/src/editor/document.rs:1828
 #: crates/ui-egui/src/lib.rs:10647
-#: crates/ui-egui/src/orbit/reveals.rs:443
+#: crates/ui-egui/src/orbit/reveals.rs:462
 #: crates/ui-egui/src/orbit/sweep_edit.rs:637
 #: crates/ui-egui/src/orbit/tools3d.rs:128
 #: crates/ui-egui/src/shape.rs:101
@@ -20082,7 +20082,7 @@ msgstr ""
 #: crates/core/src/type_mark.rs:18
 #: crates/ui-egui/src/orbit/fascias.rs:598
 #: crates/ui-egui/src/orbit/gutters.rs:233
-#: crates/ui-egui/src/orbit/reveals.rs:478
+#: crates/ui-egui/src/orbit/reveals.rs:497
 #: crates/ui-egui/src/orbit/sweep_edit.rs:654
 #: crates/ui-egui/src/steel.rs:188
 msgid "Mark"
@@ -21962,7 +21962,7 @@ msgstr "Kiểu mới"
 msgid "New Voltage"
 msgstr "Điện áp mới"
 
-#: crates/ui-egui/src/orbit/reveals.rs:380
+#: crates/ui-egui/src/orbit/reveals.rs:399
 msgid "New Wall Reveal"
 msgstr ""
 
@@ -23424,8 +23424,8 @@ msgstr "Độ lệch"
 msgid "Offset (OF): pick a wall or a line; a copy goes to the cursor's side"
 msgstr "Song song (OF): chọn một tường hoặc một đường; bản sao được đặt về phía con trỏ"
 
-#: crates/ui-egui/src/orbit/reveals.rs:393
-#: crates/ui-egui/src/orbit/reveals.rs:448
+#: crates/ui-egui/src/orbit/reveals.rs:412
+#: crates/ui-egui/src/orbit/reveals.rs:467
 #: crates/ui-egui/src/orbit/sweep_edit.rs:641
 msgid "Offset From Level"
 msgstr ""
@@ -26157,7 +26157,7 @@ msgstr ""
 #: crates/ui-egui/src/export/mod.rs:860
 #: crates/ui-egui/src/orbit/fascias.rs:510
 #: crates/ui-egui/src/orbit/gutters.rs:317
-#: crates/ui-egui/src/orbit/reveals.rs:342
+#: crates/ui-egui/src/orbit/reveals.rs:361
 #: crates/ui-egui/src/orbit/sweep_edit.rs:450
 msgid "Placement"
 msgstr ""
@@ -26970,7 +26970,7 @@ msgstr ""
 msgid "Profile turned up to {}°"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/reveals.rs:301
+#: crates/ui-egui/src/orbit/reveals.rs:320
 #: crates/ui-egui/src/profile_pick.rs:37
 msgid "Profile:"
 msgstr ""
@@ -28851,11 +28851,11 @@ msgstr ""
 msgid "Restart Gutter: the next click starts a new gutter, rather than going on with the last one"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/reveals.rs:354
+#: crates/ui-egui/src/orbit/reveals.rs:373
 msgid "Restart Wall Reveal"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/reveals.rs:352
+#: crates/ui-egui/src/orbit/reveals.rs:371
 msgid "Restart Wall Reveal: the next click starts a new groove at the cursor's height, rather than going on at the last one's"
 msgstr ""
 
@@ -33136,7 +33136,7 @@ msgstr "Độ lệch tầng đầu"
 msgid "Start Marker"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/reveals.rs:449
+#: crates/ui-egui/src/orbit/reveals.rs:468
 #: crates/ui-egui/src/properties.rs:492
 msgid "Start Offset"
 msgstr ""
@@ -37211,6 +37211,10 @@ msgstr "Khung nhìn đang hiển thị giai đoạn đầu tiên nên chưa có 
 msgid "This view's annotation crop hides what you placed: drag its round handles out, or turn Annotation Crop off."
 msgstr ""
 
+#: crates/ui-egui/src/orbit/reveals.rs:273
+msgid "This wall already has this reveal at {}."
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:4403
 #: crates/ui-egui/src/sketch.rs:1691
 msgid "This wall has no core: its faces are its finish faces."
@@ -39202,7 +39206,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:10515
 #: crates/ui-egui/src/materials.rs:51
 #: crates/ui-egui/src/orbit/fascias.rs:72
-#: crates/ui-egui/src/orbit/reveals.rs:348
+#: crates/ui-egui/src/orbit/reveals.rs:367
 #: crates/ui-egui/src/orbit/sweep_edit.rs:456
 #: crates/ui-egui/src/orbit/sweeps.rs:146
 #: crates/ui-egui/src/tagtypes.rs:595
@@ -39264,7 +39268,7 @@ msgstr ""
 msgid "Vertical turns this column's heading on its side. Use schedule setting follows the Heading orientation in Appearance."
 msgstr ""
 
-#: crates/ui-egui/src/orbit/reveals.rs:347
+#: crates/ui-egui/src/orbit/reveals.rs:366
 msgid "Vertical: the groove runs up the wall from its base to its top where the cursor is"
 msgstr ""
 
@@ -39755,8 +39759,8 @@ msgid "Wall Openings"
 msgstr ""
 
 #: crates/core/src/commands.rs:4950
-#: crates/ui-egui/src/orbit/reveals.rs:376
-#: crates/ui-egui/src/orbit/reveals.rs:420
+#: crates/ui-egui/src/orbit/reveals.rs:395
+#: crates/ui-egui/src/orbit/reveals.rs:439
 msgid "Wall Reveal"
 msgstr ""
 
@@ -39764,7 +39768,7 @@ msgstr ""
 msgid "Wall Reveal Properties"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/reveals.rs:366
+#: crates/ui-egui/src/orbit/reveals.rs:385
 msgid "Wall Reveal · {} : {}, in Wall {}"
 msgstr ""
 
@@ -39772,7 +39776,7 @@ msgstr ""
 msgid "Wall Reveals"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/reveals.rs:426
+#: crates/ui-egui/src/orbit/reveals.rs:445
 msgid "Wall Reveals ({})"
 msgstr ""
 
@@ -39849,7 +39853,7 @@ msgstr "Các lớp tường"
 msgid "Wall of a boundary line is gone: the line stays as drawn."
 msgstr ""
 
-#: crates/ui-egui/src/orbit/reveals.rs:259
+#: crates/ui-egui/src/orbit/reveals.rs:278
 msgid "Wall {} can't take the groove there: {}"
 msgstr ""
 
@@ -39858,7 +39862,7 @@ msgid "Wall: Reveal"
 msgstr ""
 
 #: crates/ui-egui/src/orbit/reveals.rs:15
-msgid "Wall: Reveal places in a 3D view, a section or an elevation: open one and click a wall."
+msgid "Wall: Reveal places in a 3D view, a section or an elevation. Open one to go on."
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:2713
@@ -41159,8 +41163,8 @@ msgstr "`{}` không phải là chiều cao"
 #: crates/ui-egui/src/framing_ui.rs:727
 #: crates/ui-egui/src/framing_ui.rs:742
 #: crates/ui-egui/src/framing_ui.rs:743
-#: crates/ui-egui/src/orbit/reveals.rs:330
-#: crates/ui-egui/src/orbit/reveals.rs:459
+#: crates/ui-egui/src/orbit/reveals.rs:349
+#: crates/ui-egui/src/orbit/reveals.rs:478
 #: crates/ui-egui/src/orbit/sweep_edit.rs:628
 #: crates/ui-egui/src/properties.rs:1445
 #: crates/ui-egui/src/properties.rs:1646
@@ -41897,7 +41901,7 @@ msgstr "nhỏ hơn hoặc bằng"
 msgid "it closes, and a swept blend needs two ends, one for each profile: leave a line or an edge out."
 msgstr ""
 
-#: crates/ui-egui/src/orbit/reveals.rs:194
+#: crates/ui-egui/src/orbit/reveals.rs:196
 msgid "it stands on another base"
 msgstr ""
 
@@ -43927,7 +43931,7 @@ msgstr ""
 msgid "{} {} ({} elements): {}"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/reveals.rs:231
+#: crates/ui-egui/src/orbit/reveals.rs:244
 msgid "{} · level with Wall {}"
 msgstr ""
 
@@ -56004,4 +56008,7 @@ msgstr ""
 #~ msgstr "Cạnh đầu hồi: nhấp một cạnh của hình chiếu bằng mái để dựng đứng nó thành đầu hồi; nhấp lần nữa để làm dốc"
 #: crates/core/src/codes.rs:661
 #~ msgid "The flow method, the maximum speed, the minimum pressure at a fixture, and the equivalent lengths of pipes and fittings."
+#~ msgstr ""
+#: crates/ui-egui/src/orbit/reveals.rs:15
+#~ msgid "Wall: Reveal places in a 3D view, a section or an elevation: open one and click a wall."
 #~ msgstr ""
