@@ -9,8 +9,8 @@ use std::sync::Arc;
 use bimcraft_core::family::Category;
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{
-    AtPosts, Element, Fitting, Id, Model, POST_PAST, PanelPart, ParameterKind, PartAt, PartShape, Placing, PostKind, PostPart, RailPart,
-    RailProfile, RailingPartKind, RailingType, Scope, Transition,
+    AtPosts, Element, Fitting, Grows, Id, Model, POST_PAST, PanelPart, ParameterKind, PartAt, PartShape, Placing, PostKind, PostPart,
+    RailPart, RailProfile, RailingPartKind, RailingType, Scope, Transition,
 };
 use bimcraft_core::railings::{self, Piece, Which};
 use bimcraft_core::units::Units;
@@ -503,6 +503,12 @@ impl RailingEditor {
                             "A family shapes it, standing on its origin. The railing sets the family's Height parameter to the height each one has where it stands."
                         ),
                     );
+                }
+                if q.kind == PostKind::Baluster && q.family.is_some() {
+                    section(ui, msg!("On a tread"), |ui| {
+                        let ends = [(Grows::Bottom, t("Bottom block").to_string()), (Grows::Top, t("Top block").to_string())];
+                        row(ui, msg!("Longer balusters grow at"), |ui| pick(ui, "baluster-grows", &mut q.grows, &ends));
+                    });
                 }
                 if q.kind == PostKind::Post {
                     let others: Vec<(Option<RailProfile>, String)> = std::iter::once((None, t("Same as posts").to_string()))

@@ -28,6 +28,8 @@ pub struct Upright {
     pub foot: P3,
     pub along: P2,
     pub height: f64,
+    /// How high its family is built where the rest of its height is in its foot ([`Grows::Bottom`](crate::model::Grows)).
+    pub(super) short: Option<f64>,
     shape: Arc<Vec<family::Piece>>,
     piece: usize,
 }
@@ -168,11 +170,52 @@ pub(super) fn triangles(m: &Model, f: &RailProfile) -> usize {
     shape(m, f, None).map_or(0, |s| s.iter().map(|p| p.tris.len()).sum())
 }
 
+/// How many heights are tried for the shortest one a family can be built at.
+const TRIES: usize = 8;
+
+/// The shortest of `heights` (sorted) family `f` can be built at.
+pub(super) fn shortest(m: &Model, f: &RailProfile, heights: &[f64]) -> Option<f64> {
+    heights.iter().take(TRIES).map(|h| rounded(*h)).find(|h| shape(m, f, Some(*h)).is_some())
+}
+
+/// A height as families are built at it: up to the next tenth, so an upright never ends short of what it goes up to.
+fn rounded(height: f64) -> f64 {
+    (height * 10.0 - 1e-6).ceil() / 10.0
+}
+
+/// [`stand`], the family built `short` high and its foot run down the rest: its turnings keep their place under its top.
+pub(super) fn stand_grown(m: &Model, f: &RailProfile, foot: P3, along: P2, height: f64, short: f64) -> Vec<(Upright, String)> {
+    let height = rounded(height);
+    let more = height - short;
+    let said = |mut forms: Vec<(Upright, String)>| {
+        forms.iter_mut().for_each(|(u, _)| u.short = Some(short));
+        forms
+    };
+    if more <= 0.0 {
+        return said(stand(m, f, foot, along, height));
+    }
+    let key = (f.family.clone(), f.type_name.clone(), false, format!("upright {height:?} over {short:?}"));
+    let kept = m.derived.shape(&m.families, &key, || {
+        let mut pieces = made(m, f, Some(short)).unwrap_or_default();
+        let low = pieces.iter().map(|p| p.bottom).fold(f64::MAX, f64::min);
+        let up = |z: &mut f64| *z += if *z > low + FOOT { more } else { 0.0 };
+        for p in &mut pieces {
+            p.tris.iter_mut().flatten().for_each(|q| up(&mut q[2]));
+            up(&mut p.bottom);
+            up(&mut p.top);
+        }
+        pieces
+    });
+    if kept.pieces().is_empty() { Vec::new() } else { said(whole(f, foot, along, height, &kept.shared())) }
+}
+
+/// How near a family's lowest point a corner of it is at its foot, mm.
+const FOOT: f64 = 0.01;
+
 /// The forms of an upright of family `f` from `foot`, `height` high, its x going `along`, each with the material it names;
 /// none where the family can't be built so high.
 pub(super) fn stand(m: &Model, f: &RailProfile, foot: P3, along: P2, height: f64) -> Vec<(Upright, String)> {
-    // Rounded up, so it never ends short of what it goes up to.
-    let height = (height * 10.0 - 1e-6).ceil() / 10.0;
+    let height = rounded(height);
     let Some(shape) = shape(m, f, Some(height)) else { return Vec::new() };
     whole(f, foot, along, height, &shape)
 }
@@ -182,7 +225,7 @@ pub(super) fn whole(f: &RailProfile, foot: P3, along: P2, height: f64, shape: &A
     (0..shape.len())
         .map(|piece| {
             let material = shape.get(piece).map_or_else(String::new, |p| p.material.clone());
-            (Upright { family: f.clone(), foot, along, height, shape: Arc::clone(shape), piece }, material)
+            (Upright { family: f.clone(), foot, along, height, short: None, shape: Arc::clone(shape), piece }, material)
         })
         .collect()
 }

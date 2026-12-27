@@ -4,8 +4,8 @@
 
 use crate::geom::{self, P2};
 use crate::model::{
-    AtPosts, Element, Fitting, Guid, MAX_BALUSTERS, MAX_POINTS, Model, PanelPart, PartAt, PartShape, Placing, PostKind, PostPart, RailPart,
-    RailProfile, Railing, RailingPartEdit, RailingPartKind, RailingType, Transition,
+    AtPosts, Element, Fitting, Grows, Guid, MAX_BALUSTERS, MAX_POINTS, Model, PanelPart, PartAt, PartShape, Placing, PostKind, PostPart,
+    RailPart, RailProfile, Railing, RailingPartEdit, RailingPartKind, RailingType, Transition,
 };
 use crate::runs::Geom;
 use crate::view3d::P3;
@@ -13,6 +13,7 @@ use crate::walls::Plane;
 
 pub mod cap;
 pub mod path;
+pub(crate) mod seat;
 pub mod uprights;
 
 pub use path::sweep;
@@ -402,7 +403,10 @@ pub fn edited(m: &Model, t: &RailingType, parts: &mut Vec<Part>, edits: &[Railin
         let Some(Part { piece: Piece::Upright(u), which, own, .. }) = parts.get(i) else { continue };
         let (which, own) = (*which, own.clone());
         let (foot, along) = (u.foot, u.along);
-        let forms = uprights::stand(m, &u.family, foot, along, h);
+        let forms = match u.short {
+            Some(short) => uprights::stand_grown(m, &u.family, foot, along, h, short),
+            None => uprights::stand(m, &u.family, foot, along, h),
+        };
         let plain = match which {
             Which::Post(pi) if forms.is_empty() => t.posts.get(pi),
             _ => None,
@@ -498,6 +502,10 @@ pub struct Ground {
     /// The line with each landing at its own height and straight up at the flight, where a rail needs it: one that ends in
     /// its posts, or one under those raised over the landings ([`carried`]).
     low: Option<Line>,
+    /// The floor under the newel at a stair's foot, where that stands in front of the first riser.
+    foot: Option<f64>,
+    /// How far the newels at landings run down below them.
+    drop: f64,
 }
 
 /// What is under a point, how high its top is and a step's riser, if anything is.
@@ -509,12 +517,12 @@ const FINE: f64 = 20.0;
 impl Ground {
     /// Nothing under the line: the posts stand on it.
     pub fn none() -> Ground {
-        Ground { hosts: Vec::new(), lift: 0.0, low: None }
+        Ground { hosts: Vec::new(), lift: 0.0, low: None, foot: None, drop: 0.0 }
     }
 
     /// The hosts `hosts` under `plan`, `lift` added to their tops.
     pub fn of(m: &Model, hosts: &[Guid], plan: &[P2], lift: f64) -> Ground {
-        Ground { hosts: hosts.iter().filter_map(|g| Host::of(m, *g, plan)).collect(), lift, low: None }
+        Ground { hosts: hosts.iter().filter_map(|g| Host::of(m, *g, plan)).collect(), lift, low: None, foot: None, drop: 0.0 }
     }
 
     /// What railing `rl`, of type `t`, stands on along `plan`, and the line its rails under the high ones follow.
@@ -522,7 +530,8 @@ impl Ground {
         let own = || RailingType { transition: Transition::Gooseneck, extension: 0.0, ..t.clone() };
         let needed = t.transition == Transition::Raised || t.rails.iter().any(|r| r.at_posts == AtPosts::Stops);
         let low = needed.then(|| Line::new(crate::stairs::railing_of(m, rl, &own())));
-        Ground { low, ..Ground::of(m, &hosts(rl), plan, rl.base_offset) }
+        let foot = seat::floor(m, rl, t).map(|(z, _)| z);
+        Ground { low, foot, drop: rl.landing_drop, ..Ground::of(m, &hosts(rl), plan, rl.base_offset) }
     }
 
     /// The top of what is under `p`: a step, a landing or a surface.
@@ -782,6 +791,7 @@ pub fn build(
     // Each named the how-manyth of its part it is along the line.
     uprights.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.total_cmp(&b.2)));
     let mut counted: Vec<usize> = vec![0; posts.len()];
+    let mut stood: Vec<Stood> = Vec::with_capacity(uprights.len());
     for (pi, p, s) in uprights {
         let over = rail(&p.top).or(highest.filter(|_| p.top.is_none()));
         let line = over.map_or(&line, along);
@@ -810,6 +820,8 @@ pub fn build(
             (PostKind::Baluster, Some(r)) => {
                 beneath(along(r), if family.is_some() { along_line / 2.0 } else { 0.0 }).unwrap_or(low) + r.height + p.bottom_offset
             }
+            (PostKind::Post, _) if s < 1.0 && ground.foot.is_some() => ground.foot.unwrap_or(z) + p.bottom_offset,
+            (PostKind::Post, _) if let Some(low) = seat::dropped(&stretches, s, along_line / 2.0, ground.drop) => low + p.bottom_offset,
             _ if p.bottom_offset > 0.0 => {
                 let under = ground.low.as_ref().filter(|_| raised).unwrap_or(main);
                 beneath(under, 0.0).unwrap_or(z) + p.bottom_offset
@@ -840,18 +852,36 @@ pub fn build(
         }
         let kind = if p.kind == PostKind::Post { RailingPartKind::Post } else { RailingPartKind::Baluster };
         let named = PartAt { kind, name: p.name.clone(), index };
+        // Whether it could come out through a sloped rail over it.
+        let through =
+            rail(&p.top).is_some_and(|r| past.is_none() && high - z > 0.5 && (high - low > rail_depth(r) || across > r.width + 1e-6));
+        stood.push(Stood { pi, p, family, c, u, bottom, up, named, through });
+    }
+    // How high the shortest of each part's balusters is that grow at their foot: their family is built so high, and the others
+    // are that with a longer foot.
+    let mut short: std::collections::BTreeMap<usize, Option<f64>> = std::collections::BTreeMap::new();
+    for (pi, p) in posts.iter().enumerate().filter(|(_, p)| p.kind == PostKind::Baluster && p.grows == Grows::Bottom) {
+        let Some(f) = &p.family else { continue };
+        let mut all: Vec<f64> = stood.iter().filter(|x| x.pi == pi).map(|x| x.up - x.bottom).collect();
+        all.sort_by(f64::total_cmp);
+        all.dedup_by(|a, b| (*a - *b).abs() < 0.1);
+        short.insert(pi, uprights::shortest(m, f, &all));
+    }
+    for Stood { pi, p, family, c, u, bottom, up, named, through } in stood {
         if let Some(f) = family {
             heights.insert((pi, ((up - bottom) * 10.0).round() as i64));
             let forms = if heights.len() > uprights::MAX_HEIGHTS || triangles > uprights::MAX_TRIANGLES {
                 Vec::new()
             } else {
                 // Flipped, turned half round, so its left is on the other side.
-                uprights::stand(m, f, [c.0, c.1, bottom], if flip { u * -1.0 } else { u }, up - bottom)
+                let (foot, along) = ([c.0, c.1, bottom], if flip { u * -1.0 } else { u });
+                match short.get(&pi).copied().flatten() {
+                    Some(short) => uprights::stand_grown(m, f, foot, along, up - bottom, short),
+                    None => uprights::stand(m, f, foot, along, up - bottom),
+                }
             };
             fit.count(&forms, up - bottom);
-            if let Some(r) = rail(&p.top).filter(|_| past.is_none() && high - z > 0.5 && !forms.is_empty())
-                && (high - low > rail_depth(r) || across > r.width + 1e-6)
-            {
+            if through && !forms.is_empty() {
                 fit.through += 1;
             }
             if !forms.is_empty() {
@@ -916,6 +946,20 @@ pub fn build(
         }
     }
     (out, fit)
+}
+
+/// A post or a baluster where it stands: which part it is, the family it has there, its place, the way the railing goes, its
+/// bottom and top, and whether it could come out through a sloped rail.
+struct Stood<'a> {
+    pi: usize,
+    p: &'a PostPart,
+    family: Option<&'a RailProfile>,
+    c: P2,
+    u: P2,
+    bottom: f64,
+    up: f64,
+    named: PartAt,
+    through: bool,
 }
 
 /// Rails' lines, each point with the height of what it runs along; and how high the highest is at each post one ends in.
@@ -2165,13 +2209,14 @@ mod tests {
         };
         typed(&mut s, json!({"name": "Post", "width": 40, "steps": 3, "top": "Top"}));
         let id = run(&mut s, "railing", json!({"host": stair, "side": "left", "type": "Stepped"}))["ids"][0].as_u64().unwrap();
-        // 17 risers, 16 treads 280 deep. A post at the railing's start and end; between, on every third tread counted from
+        // 17 risers, 16 treads 280 deep. A post at the railing's start (on the floor, its back to the
+        // first riser) and end; between, on every third tread counted from
         // the start's: treads 3, 6, 9, 12 and 15, each in the middle of its tread and on its top.
         let each = 3000.0 / 17.0;
         let tread = |y: f64| (y / 280.0 - 0.5).round() + 1.0;
         let posts = post_spots(&s, id);
         let ys: Vec<f64> = posts.iter().map(|(c, _)| c.1.round()).collect();
-        assert_eq!(ys, vec![0.0, 700.0, 1540.0, 2380.0, 3220.0, 4060.0, 4480.0], "{posts:?}");
+        assert_eq!(ys, vec![-20.0, 700.0, 1540.0, 2380.0, 3220.0, 4060.0, 4480.0], "{posts:?}");
         for (c, z) in &posts[1..6] {
             assert!((z - tread(c.1) * each).abs() < 1e-6, "on its tread's top: {z} at {}", c.1);
         }

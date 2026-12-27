@@ -42,7 +42,8 @@ fn session() -> Session {
         json!({"category": "railing", "name": "T", "rails": [{"name": "Top", "width": 100, "depth": 60, "height": 900}],
         "posts": [
             {"name": "Newel", "kind": "post", "spacing": 0, "family": {"family": "Newel", "type": "Std"}, "top_offset": 150},
-            {"name": "Baluster", "kind": "baluster", "spacing": 110, "top": "Top", "family": {"family": "Turned", "type": "Std"}}]}),
+            {"name": "Baluster", "kind": "baluster", "spacing": 110, "top": "Top", "grows": "top",
+                "family": {"family": "Turned", "type": "Std"}}]}),
     );
     s
 }
@@ -528,4 +529,143 @@ fn a_set_number_on_each_tread_is_refused_where_it_means_nothing() {
         let e = fails(&mut s, "type", json!({"category": "railing", "name": "P", "rails": rails, "posts": [post]}));
         assert!(e.contains(says), "{e}");
     }
+}
+
+/// Type `T` with its balusters growing at `grows`, two on a tread.
+fn grown(s: &mut Session, grows: &str) {
+    run(
+        s,
+        "type",
+        json!({"category": "railing", "name": "T", "posts": [
+            {"name": "Newel", "kind": "post", "spacing": 0, "family": {"family": "Newel", "type": "Std"}, "top": "Top"},
+            {"name": "Baluster", "kind": "baluster", "per_tread": 2, "spacing": 110, "top": "Top", "grows": grows,
+             "family": {"family": "Turned", "type": "Std"}}]}),
+    );
+}
+
+/// How high each baluster's turning is narrowest over its foot, and under its top.
+fn waists(all: &[Vec<[P3; 3]>]) -> Vec<(f64, f64)> {
+    all.iter()
+        .map(|b| {
+            let (lo, hi) = heights(b);
+            let x = b.iter().flatten().map(|p| p[0]).fold((f64::MAX, f64::MIN), |(a, z), x| (a.min(x), z.max(x)));
+            // The turning's points alone: off the square blocks' corners, off its own middle.
+            let waist = b.iter().flatten().filter(|p| {
+                let r = (p[0] - (x.0 + x.1) / 2.0).hypot(p[1] - 450.0);
+                (7.9..=8.1).contains(&r)
+            });
+            let z = waist.map(|p| p[2]).next().expect("a waist");
+            (z - lo, hi - z)
+        })
+        .collect()
+}
+
+#[test]
+fn balusters_grow_at_the_foot_so_their_turnings_step_up_with_the_rail_or_at_the_top_as_their_type_says() {
+    let mut s = session();
+    let (id, _) = stair(&mut s);
+    let spread = |v: &[f64]| v.iter().copied().fold(f64::MIN, f64::max) - v.iter().copied().fold(f64::MAX, f64::min);
+    grown(&mut s, "bottom");
+    let (foot, top): (Vec<f64>, Vec<f64>) = waists(&balusters(&parts(&s, id))).into_iter().unzip();
+    assert!(foot.len() > 10 && spread(&top) < 0.2, "as far under the rail, all of them: {top:?}");
+    assert!(spread(&foot) > 20.0, "the foot takes up the tread's slope: {foot:?}");
+    grown(&mut s, "top");
+    let (foot, top): (Vec<f64>, Vec<f64>) = waists(&balusters(&parts(&s, id))).into_iter().unzip();
+    assert!(spread(&foot) < 0.2 && spread(&top) > 20.0, "{foot:?} {top:?}");
+    // The bottom is the usual one, and one made taller by hand grows there too.
+    run(
+        &mut s,
+        "type",
+        json!({"category": "railing", "name": "T", "posts": [
+            {"name": "Baluster", "kind": "baluster", "per_tread": 2, "spacing": 110, "top": "Top",
+             "family": {"family": "Turned", "type": "Std"}}]}),
+    );
+    let usual = waists(&balusters(&parts(&s, id)));
+    run(&mut s, "railing_part", json!({"id": id, "part": {"kind": "baluster", "name": "Baluster", "index": 3}, "height": 1000}));
+    let one = waists(&balusters(&parts(&s, id)));
+    assert!((one[3].1 - usual[3].1).abs() < 0.2 && one[3].0 > usual[3].0 + 50.0, "{:?} {:?}", one[3], usual[3]);
+}
+
+/// Each newel's middle along the stair, its bottom and its top.
+fn newels(s: &Session, id: u64) -> Vec<(f64, f64, f64)> {
+    let all = parts(s, id);
+    let mut out: Vec<(usize, Vec<[P3; 3]>)> = Vec::new();
+    for p in all.iter().filter(|p| p.at.kind == RailingPartKind::Post) {
+        let Piece::Upright(u) = &p.piece else { panic!("{:?}", p.piece) };
+        match out.iter_mut().find(|(i, _)| *i == p.at.index) {
+            Some((_, t)) => t.extend(u.mesh().0),
+            None => out.push((p.at.index, u.mesh().0)),
+        }
+    }
+    out.iter()
+        .map(|(_, t)| {
+            let x = t.iter().flatten().map(|p| p[0]).fold((f64::MAX, f64::MIN), |(a, z), x| (a.min(x), z.max(x)));
+            let (lo, hi) = heights(t);
+            ((x.0 + x.1) / 2.0, lo, hi)
+        })
+        .collect()
+}
+
+#[test]
+fn the_newel_at_a_stair_s_foot_stands_on_the_floor_or_on_the_first_tread() {
+    let mut s = session();
+    let (id, _) = stair(&mut s);
+    let riser = {
+        let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+        crate::stairs::railing_along(&s.model, rl)[0].1
+    };
+    let on_floor = newels(&s, id);
+    assert!((on_floor[0].0 + 45.0).abs() < 0.01 && on_floor[0].1.abs() < 0.01, "its back to the first riser, on the floor: {on_floor:?}");
+    run(&mut s, "modify", json!({"id": id, "newel_seat": "tread"}));
+    let on_tread = newels(&s, id);
+    assert!(on_tread[0].0.abs() < 0.01 && (on_tread[0].1 - riser).abs() < 0.01, "{on_tread:?} on {riser}");
+    assert_eq!(on_floor[1], on_tread[1], "the one at the head stays");
+    let bad = fails(&mut s, "modify", json!({"id": id, "newel_seat": "wall"}));
+    assert!(bad.contains("expected `floor` or `tread`"), "{bad}");
+    // One along a path has no stair's foot.
+    let (id, _) = railing(&mut s, json!({"path": [[0, 3000], [2000, 3000]], "type": "T"}));
+    assert!(newels(&s, id)[0].0.abs() < 0.01);
+}
+
+#[test]
+fn newels_at_a_landing_run_down_below_it_as_far_as_their_railing_says() {
+    let mut s = session();
+    let path = json!([{"to": [2240, 0]}, {"to": [3240, 0], "landing": true}, {"to": [5480, 0]}]);
+    let st = run(&mut s, "stair", json!({"start": [0, 0], "width": 1000, "height": 3000, "path": path}))["id"].clone();
+    let (id, _) = railing(&mut s, json!({"host": st, "side": "left", "type": "T"}));
+    let landing = crate::stairs::layout(&s.model, s.model.elements.get(st.as_u64().unwrap()).unwrap()).unwrap().runs[0].z.1;
+    let stood = newels(&s, id);
+    run(&mut s, "modify", json!({"id": id, "landing_drop": 250}));
+    let dropped = newels(&s, id);
+    assert_eq!(stood.len(), dropped.len());
+    let mut at_landing = 0;
+    for (a, b) in stood.iter().zip(&dropped) {
+        if a.0 > 2100.0 && a.0 < 3400.0 {
+            at_landing += 1;
+            assert!((b.1 - (landing - 250.0)).abs() < 0.01 && (a.2 - b.2).abs() < 0.2, "{a:?} {b:?} under {landing}");
+        } else {
+            assert_eq!(a, b);
+        }
+    }
+    assert_eq!(at_landing, 2);
+    assert!(fails(&mut s, "modify", json!({"id": id, "landing_drop": -1})).contains("landing_drop"));
+    assert!(fails(&mut s, "modify", json!({"id": id, "landing_drop": 3001})).contains("landing_drop"));
+}
+
+#[test]
+fn a_file_from_before_keeps_its_newels_on_the_tread_and_its_balusters_growing_at_the_top() {
+    let mut s = session();
+    let (id, _) = stair(&mut s);
+    grown(&mut s, "bottom");
+    let mut old = serde_json::to_value(&*s.model).unwrap();
+    old["format"] = json!(44);
+    let (m, _) = crate::model::Model::read(&old.to_string()).unwrap();
+    let Some(Element::Railing(rl)) = m.elements.get(id) else { panic!() };
+    assert_eq!(rl.newel_seat, crate::model::NewelSeat::Tread);
+    let posts = &m.types.railing.get("T").unwrap().posts;
+    assert!(posts.iter().filter(|p| p.name == "Baluster").all(|p| p.grows == crate::model::Grows::Top));
+    // One of today keeps what it says.
+    let (m, _) = crate::model::Model::read(&serde_json::to_string(&*s.model).unwrap()).unwrap();
+    let Some(Element::Railing(rl)) = m.elements.get(id) else { panic!() };
+    assert_eq!(rl.newel_seat, crate::model::NewelSeat::Floor);
 }

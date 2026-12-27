@@ -596,7 +596,14 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// and widen to a cap over each post (`cap`), and a railing stand over a stair's closed stringer (`Railing.over_stringer`). A
 /// build that reads up to 40 would refuse the project for the first, a value it doesn't know, and draw the rest otherwise. A
 /// file of before holds none of them and needs no step.
-pub const FORMAT: u32 = 45;
+///
+/// 49: the newel at a stair's foot stands on the floor or on the first tread (`Railing.newel_seat`; `floor` unless it says),
+/// a landing's may run down below it (`landing_drop`), and a family's baluster grows at its bottom or at its top
+/// (`PostPart.grows`; `bottom` unless it says). A build that reads up to 48 would stand every newel on the tread and grow every
+/// baluster at its top. A file of before has them that way: it is told so as it is brought up.
+pub const FORMAT: u32 = 49;
+/// The most a newel at a landing runs down below it, mm.
+pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -4072,6 +4079,12 @@ pub struct Railing {
     /// stair's edge: a new one's; one of an older file stays where it was drawn.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub over_stringer: bool,
+    /// What the newel at the foot of the stair it goes along stands on.
+    #[serde(default)]
+    pub newel_seat: NewelSeat,
+    /// How far its newels at landings run down below them, mm (0: they stand on them).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub landing_drop: f64,
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
@@ -4079,6 +4092,17 @@ pub struct Railing {
     /// a part's own values of parameters.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<RailingPartEdit>,
+}
+
+/// What the newel at the foot of a stair stands on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NewelSeat {
+    /// The floor, its back to the first riser.
+    #[default]
+    Floor,
+    /// The first tread, over its riser.
+    Tread,
 }
 
 /// Which part of a railing: its `kind`, the type's part it is by `name` (none for a panel) and the `index`th of that part
@@ -7182,6 +7206,9 @@ pub struct PostPart {
     pub start_family: Option<RailProfile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end_family: Option<RailProfile>,
+    /// Which end of its family takes up the height one has over the shortest (a baluster only).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub grows: Grows,
     #[serde(default)]
     pub width: f64,
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -7232,6 +7259,17 @@ pub struct PostPart {
     pub params: BTreeMap<String, serde_json::Value>,
 }
 
+/// Which end of a family's baluster grows with its height, its turnings kept together.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Grows {
+    /// The bottom: the turnings keep their place under the rail, so on treads they step up with it.
+    #[default]
+    Bottom,
+    /// As the family itself does with its `Height`, the top as a rule: the turnings keep their place over what it stands on.
+    Top,
+}
+
 impl PostPart {
     /// The families that shape it: its own, and those of the ones at the railing's start and end.
     pub fn families(&self) -> impl Iterator<Item = &RailProfile> {
@@ -7271,6 +7309,7 @@ impl PostPart {
             family,
             start_family,
             end_family,
+            grows: _,
             per_tread: _,
             past: _,
         } = self;
@@ -10704,6 +10743,19 @@ impl Model {
             self.revisions_from_text();
         }
         // To 31 (a dimension to a midpoint) has no step: older files hold none.
+        // To 45: newels stood on the first tread, and a family's balusters grew as the family has it.
+        if self.before(49) {
+            for (_, e) in self.elements.iter_mut() {
+                if let Element::Railing(rl) = e
+                    && rl.side.is_some()
+                {
+                    rl.newel_seat = NewelSeat::Tread;
+                }
+            }
+            for t in self.types.railing.values_mut() {
+                t.posts.iter_mut().filter(|p| p.kind == PostKind::Baluster && p.family.is_some()).for_each(|p| p.grows = Grows::Top);
+            }
+        }
         self.format = FORMAT;
     }
 
@@ -19604,6 +19656,10 @@ impl Model {
                 let t = known(&who, &rl.type_name, &self.types.railing)?;
                 level_ok(rl.level)?;
                 coord(&format!("{who} base_offset"), rl.base_offset)?;
+                coord(&format!("{who} landing_drop"), rl.landing_drop)?;
+                if !(0.0..=MAX_LANDING_DROP).contains(&rl.landing_drop) {
+                    return Err(format!("{who}: landing_drop is how far its newels run down below a landing, 0 to {MAX_LANDING_DROP} mm"));
+                }
                 match (rl.host, rl.side) {
                     (Some(h), Some(_)) => {
                         if !matches!(self.elements.get(h), Some(Element::Stair(_) | Element::Ramp(_))) {
