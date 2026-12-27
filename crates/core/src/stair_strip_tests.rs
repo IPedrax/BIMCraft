@@ -67,6 +67,11 @@ fn strips_at_the_ends_only_are_on_each_flight_s_first_and_last_step() {
     strip["strip_ends"] = json!(true);
     let (s, id) = stair(json!({"landings": [{"at": 9, "turn": 180}]}), strip);
     assert_eq!(strips(&s, id).len(), 4);
+    // Winders carry the flight on round their turn: the bottom and the top of it all, and nothing between.
+    let mut strip = STRIP();
+    strip["strip_ends"] = json!(true);
+    let (s, id) = stair(json!({"landings": [{"at": 6, "turn": 90, "winders": 3}]}), strip);
+    assert_eq!(strips(&s, id).len(), 2);
 }
 
 #[test]
