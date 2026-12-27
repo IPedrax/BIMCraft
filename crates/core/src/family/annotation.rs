@@ -52,6 +52,34 @@ pub enum PaperMark {
     },
 }
 
+impl PaperMark {
+    /// Its mirror image about the family's upright axis, a label still reading left to right: it runs from its point the other
+    /// way instead.
+    pub(crate) fn flipped(self) -> PaperMark {
+        let flip = |p: P2| P2(-p.0, p.1);
+        match self {
+            PaperMark::Line { pts, style } => PaperMark::Line { pts: pts.into_iter().map(flip).collect(), style },
+            PaperMark::Dot { centre, radius } => PaperMark::Dot { centre: flip(centre), radius },
+            PaperMark::Label { at, height, text, align, text_type, valign, wrap, box_height, angle } => PaperMark::Label {
+                at: flip(at),
+                height,
+                text,
+                align: match align {
+                    Align::Left => Align::Right,
+                    Align::Right => Align::Left,
+                    other => other,
+                },
+                text_type,
+                valign,
+                wrap,
+                box_height,
+                angle: -angle,
+            },
+            PaperMark::Fill { shape, type_name, style } => PaperMark::Fill { shape: shape.map(flip), type_name, style },
+        }
+    }
+}
+
 /// The family's symbols worked out for `values`: its fills, lines and arcs, dots and labels, each in the order it is
 /// listed. `visible` leaves one out; a detail level is the sheet's or a view's, not the family's.
 pub fn marks(family: &Family, values: &BTreeMap<String, Val>) -> Result<Vec<PaperMark>, String> {
@@ -71,6 +99,10 @@ pub fn marks_indexed<'a>(family: &'a Family, values: &BTreeMap<String, Val>) -> 
             continue;
         }
         let mut n = |e: &'a Expr| number(e, values, &mut read).map_err(said);
+        if let Some(t) = &sym.revisions {
+            out.extend(t.marks(family, values, sym.style.as_ref(), &mut n)?.into_iter().map(|mark| (i, mark)));
+            continue;
+        }
         if let Some(f) = &sym.fill {
             let shape = f.shape(&mut n).map_err(said)?;
             out.push((i, PaperMark::Fill { shape, type_name: f.type_name.clone(), style: sym.style.clone() }));
@@ -272,6 +304,9 @@ pub fn check(family: &Family) -> Result<(), String> {
             {
                 return Err(said("its fill type is a name of up to 1024 characters on one line".into()));
             }
+        }
+        if let Some(t) = &sym.revisions {
+            t.check(family).map_err(said)?;
         }
         if let Some(s) = &sym.style
             && (s.trim().is_empty() || s.chars().count() > MAX_TEXT || s.chars().any(char::is_control))

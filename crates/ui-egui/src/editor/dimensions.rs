@@ -54,14 +54,23 @@ pub(crate) enum Retry {
     Modify(super::modify::Again),
 }
 
-/// Create Parameter…, for the selected dimension's label: the Parameter Properties a label needs.
+/// Create Parameter…, for the selected dimension's label, or a selected nested instance's (T24, `nested`: the instance and
+/// its family's category, which the new family type parameter picks among): the Parameter Properties a label needs.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Creating {
     dim: Guid,
+    pub(super) nested: Option<(usize, Category)>,
     name: String,
     instance: bool,
     reporting: bool,
     error: Option<String>,
+}
+
+impl Creating {
+    /// Create Parameter… for nested instance `i`'s Label (T24): a family type of `of`, its family's category.
+    pub(crate) fn for_label(i: usize, of: Category) -> Creating {
+        Creating { nested: Some((i, of)), ..Creating::default() }
+    }
 }
 
 /// What a click on the dimensions asked, done once the view is drawn.
@@ -457,6 +466,25 @@ fn on_arc(m: &DimMark, p: Pos2, screen: &dyn Fn(P2) -> Pos2) -> bool {
     })
 }
 
+/// Whether a click selects this dimension by its line, offset text or angular arc.
+fn on_dimension(m: &DimMark, p: Pos2, screen: &dyn Fn(P2) -> Pos2) -> bool {
+    if m.alignment {
+        return false;
+    }
+    if m.kind == DimKind::Angular {
+        return on_arc(m, p, screen);
+    }
+    let (Some(&first), Some(&last)) = (m.points.first(), m.points.last()) else { return false };
+    let (a, b) = (screen(first), screen(last));
+    let up = -down(a, b);
+    off(p, a, b) < NEAR || off(p, a + up * 9.0, b + up * 9.0) < NEAR
+}
+
+/// Selectable dimensions under the pointer, in the same mark order as a click.
+pub(super) fn selectable_at(marks: &[DimMark], dims: &[FamilyDimension], p: Pos2, screen: &dyn Fn(P2) -> Pos2) -> Vec<Guid> {
+    marks.iter().filter(|m| on_dimension(m, p, screen)).filter_map(|m| dims.get(m.index).map(|d| d.guid)).collect()
+}
+
 /// What a click at `p` on the dimensions does, before anything else in the view takes it: a padlock or the EQ toggle of the
 /// selected one, an Align lock's padlock, Align's padlock waiting, or a dimension (its line or its text).
 pub(super) fn clicked(
@@ -488,21 +516,7 @@ pub(super) fn clicked(
             return guid(m).map(Clicked::Unlock);
         }
     }
-    for m in marks.iter().filter(|m| !m.alignment) {
-        if m.kind == DimKind::Angular {
-            if on_arc(m, p, screen) {
-                return guid(m).map(Clicked::Select);
-            }
-            continue;
-        }
-        let pts: Vec<Pos2> = m.points.iter().map(|q| screen(*q)).collect();
-        let (Some(&a), Some(&b)) = (pts.first(), pts.last()) else { continue };
-        let up = -down(a, b);
-        if off(p, a, b) < NEAR || off(p, a + up * 9.0, b + up * 9.0) < NEAR {
-            return guid(m).map(Clicked::Select);
-        }
-    }
-    None
+    marks.iter().find(|m| on_dimension(m, p, screen)).and_then(guid).map(Clicked::Select)
 }
 
 /// Straight edges of the family symbols shown in plan, using the same geometry the canvas paints.
@@ -754,6 +768,8 @@ impl FamilyEditor {
 
     /// Every tool of the views put down and the selection let go.
     pub(super) fn drop_tools(&mut self) {
+        self.views.symbol = None;
+        self.views.corner = None;
         self.views.drawing = None;
         self.views.measuring = None;
         self.views.cutting = None;
@@ -1047,7 +1063,7 @@ impl FamilyEditor {
         let moved = match target {
             DimRef::Plane(g) => Some(Picked::Plane(g)),
             DimRef::Line(g, _) | DimRef::LinePoint(g, _) => Some(Picked::Line(g)),
-            DimRef::ModelLine(_) | DimRef::ModelLinePoint(..) => None,
+            DimRef::ModelLine(g) | DimRef::ModelLinePoint(g, _) => Some(Picked::ModelLine(g)),
             DimRef::Symbol(g, ..) => f.symbols.iter().position(|y| y.guid == g).map(Picked::Symbol),
             DimRef::Form(g, _) | DimRef::Sketch(g, _) | DimRef::Point(g, _, _) => form(g),
         };
@@ -1164,17 +1180,20 @@ impl FamilyEditor {
     pub(crate) fn constraints_dialog(&mut self, ctx: &Context) {
         let Some(u) = self.views.unsatisfied.clone() else { return };
         let (mut remove, mut cancel) = (false, false);
-        let r = Modal::new(UiId::unique("family-constraints"), t(UNSATISFIED)).width(480.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(&u.message);
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    cancel = ui.button(t("Cancel")).clicked();
-                    remove = ui.add_enabled(!u.dims.is_empty(), egui::Button::new(t("Remove Constraints"))).clicked();
+        let r = Modal::new(UiId::unique("family-constraints"), t(UNSATISFIED)).icon(crate::icons::Icon::Dimension).width(480.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(&u.message);
                 });
-            });
-        });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                        remove = ui.add_enabled(!u.dims.is_empty(), egui::Button::new(t("Remove Constraints"))).clicked();
+                    });
+                });
+            },
+        );
         if remove {
             self.views.unsatisfied = None;
             // What it was before the constraints come off: a retry refused puts it back, leaving neither.
@@ -1212,33 +1231,45 @@ impl FamilyEditor {
     pub(crate) fn create_parameter_dialog(&mut self, ctx: &Context) {
         let Some(mut c) = self.views.creating.take() else { return };
         let (mut ok, mut cancel) = (false, false);
-        let r = Modal::new(UiId::unique("family-dimension-parameter"), t("Parameter Properties")).width(420.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                Grid::new("family-dimension-parameter-grid").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
-                    let l = ui.label(t("Name"));
-                    ui.add(TextEdit::singleline(&mut c.name).desired_width(220.0)).labelled_by(l.id);
-                    ui.end_row();
-                    ui.label("");
-                    ui.horizontal(|ui| {
-                        ui.radio_value(&mut c.instance, false, t("Type"));
-                        ui.radio_value(&mut c.instance, true, t("Instance"));
+        let r = Modal::new(UiId::unique("family-dimension-parameter"), t("Parameter Properties"))
+            .icon(crate::icons::Icon::Parameters)
+            .width(420.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    Grid::new("family-dimension-parameter-grid").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
+                        let l = ui.label(t("Name"));
+                        ui.add(TextEdit::singleline(&mut c.name).desired_width(220.0)).labelled_by(l.id);
+                        ui.end_row();
+                        ui.label("");
+                        ui.horizontal(|ui| {
+                            ui.radio_value(&mut c.instance, false, t("Type"));
+                            ui.radio_value(&mut c.instance, true, t("Instance"));
+                        });
+                        ui.end_row();
+                        // A nested instance's label is a family type of its family's category; a dimension's may report.
+                        if let Some((_, of)) = c.nested {
+                            ui.label(t("Type of Parameter:"));
+                            ui.label(t("Family Type"));
+                            ui.end_row();
+                            ui.label(t("Category:"));
+                            ui.label(category_label(of));
+                        } else {
+                            ui.label("");
+                            ui.checkbox(&mut c.reporting, t("Reporting Parameter"));
+                        }
+                        ui.end_row();
                     });
-                    ui.end_row();
-                    ui.label("");
-                    ui.checkbox(&mut c.reporting, t("Reporting Parameter"));
-                    ui.end_row();
+                    if let Some(e) = &c.error {
+                        ui.label(RichText::new(e).color(pal().error));
+                    }
                 });
-                if let Some(e) = &c.error {
-                    ui.label(RichText::new(e).color(pal().error));
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    cancel = ui.button(t("Cancel")).clicked();
-                    ok = ui.button(t("OK")).clicked();
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                        ok = ui.add(crate::popup::primary(t("OK"))).clicked();
+                    });
                 });
             });
-        });
         if cancel || r.should_close() {
             return;
         }
@@ -1260,6 +1291,20 @@ impl FamilyEditor {
         }
         if self.param_at(name).is_some() || self.sketch_params().iter().any(|(n, _)| n == name) {
             return Err(tf("there's a parameter `{}` already", &[name]));
+        }
+        // A nested instance's: a family type of its family's category, labelling it (T24).
+        if let Some((i, of)) = c.nested {
+            let p = Parameter {
+                name: name.to_string(),
+                kind: Holds::FamilyType,
+                of: Some(of),
+                instance: c.instance,
+                value: Value::Null,
+                ..Parameter::default()
+            };
+            self.params.push(ParamText::of(&p));
+            self.set_nested_label(i, Some(name.to_string()));
+            return Ok(());
         }
         let angular = self.dimensions_now().iter().any(|d| d.guid == c.dim && d.kind == DimKind::Angular);
         let length = self.dimension_length(c.dim).unwrap_or(if angular { 90.0 } else { 1000.0 });

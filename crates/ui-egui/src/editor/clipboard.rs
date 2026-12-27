@@ -233,7 +233,12 @@ impl FamilyEditor {
             match p {
                 Picked::Plane(g) => c.planes.push(g),
                 Picked::Line(g) => c.lines.push(g),
+                Picked::ModelLine(_) => {
+                    return Err(t("A model line has no place on the clipboard yet: Copy, or Ctrl and a drag, copies it here.").to_string());
+                }
                 Picked::Form(i) => c.forms.push(i),
+                // A family takes one flip arrow a way, so there are no two of one.
+                Picked::Symbol(i) if self.is_flip_arrow(i) => {}
                 Picked::Symbol(i) => c.symbols.push(i),
                 Picked::Connector(i) => c.connectors.push(i),
                 Picked::Nested(i) => c.nested.push(i),
@@ -245,6 +250,10 @@ impl FamilyEditor {
             return Err(t("Nothing selected here can be copied.").to_string());
         }
         if cut {
+            // What wasn't copied stays.
+            let copied: Vec<Picked> =
+                self.selection.items().iter().copied().filter(|p| !matches!(p, Picked::Symbol(i) if self.is_flip_arrow(*i))).collect();
+            self.selection.apply(&copied, super::select_box::How::Replace);
             self.delete_selected()?;
         }
         let said = tf("{} element(s) on the clipboard.", &[&clip.count().to_string()]);
@@ -433,22 +442,25 @@ impl FamilyEditor {
     pub(crate) fn paste_views_dialog(&mut self, ctx: &Context) -> Option<Result<String, String>> {
         let mut d = self.views.paste_views.clone()?;
         let (mut ok, mut cancel) = (false, false);
-        let r = Modal::new(UiId::unique("family-paste-views"), t("Paste Aligned to Selected Views")).width(360.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(t("Paste the dimensions into these views:"));
-                ui.add_space(6.0);
-                for (which, on) in &mut d.views {
-                    ui.checkbox(on, super::views::view_title(Some(*which)));
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    cancel = ui.button(t("Cancel")).clicked();
-                    let any = d.views.iter().any(|(_, on)| *on);
-                    ok = ui.add_enabled(any, egui::Button::new(t("OK"))).clicked();
+        let r = Modal::new(UiId::unique("family-paste-views"), t("Paste Aligned to Selected Views"))
+            .icon(crate::icons::Icon::Copy)
+            .width(360.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(t("Paste the dimensions into these views:"));
+                    ui.add_space(6.0);
+                    for (which, on) in &mut d.views {
+                        ui.checkbox(on, super::views::view_title(Some(*which)));
+                    }
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                        let any = d.views.iter().any(|(_, on)| *on);
+                        ok = ui.add_enabled(any, crate::popup::primary(t("OK"))).clicked();
+                    });
                 });
             });
-        });
         if ok {
             self.views.paste_views = None;
             let views: Vec<Which> = d.views.iter().filter(|(_, on)| *on).map(|(w, _)| *w).collect();

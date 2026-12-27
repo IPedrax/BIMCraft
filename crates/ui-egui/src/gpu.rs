@@ -12,7 +12,8 @@ use std::sync::{Arc, OnceLock};
 use bimcraft_core::model::Id;
 use bimcraft_core::render::Rgb;
 use bimcraft_core::view3d::gpu::{Instance, Mesh, Owner, Patched, Vertex, Visible};
-use bimcraft_core::view3d::{Camera, Caps, MAX_SIDE, PlaneMark};
+use bimcraft_core::view3d::shadow::ShadowMap;
+use bimcraft_core::view3d::{Camera, Caps, MAX_SIDE, PlaneMark, SOFT_PLANE};
 use eframe::egui_wgpu::{RenderState, wgpu};
 use egui::TextureId;
 
@@ -39,8 +40,8 @@ const TEXTURED: u32 = 1 << 31;
 fn look(color: u32, tex: u32) -> u32 {
     if tex == 0 { color & !TEXTURED } else { TEXTURED | tex }
 }
-/// The view's 11 vec4s, and its two marks' 7 each.
-const GLOBALS: u64 = (11 + MARKS as u64 * 7) * 16;
+/// The view's 11 vec4s, its two marks' 7 each, its light, and its cast shadows' 6.
+const GLOBALS: u64 = (18 + MARKS as u64 * 7) * 16;
 /// How many marks a picture has room for: the work plane and its patch.
 pub(crate) const MARKS: usize = 2;
 /// The prefix of a device-loss error.
@@ -783,6 +784,14 @@ pub struct Gpu {
     pub(crate) full_at: Option<u64>,
     /// Hidden line is drawn as a section is, paper and ink swapped on a dark canvas (`canvas::color`).
     pub(crate) swapped_ink: bool,
+    /// The view's light the next picture is drawn with, where the mesh was made under another: none, the mesh's own.
+    pub(crate) light: Option<bimcraft_core::view3d::light::Lit>,
+    /// The shadows the next picture's opaque surfaces take: the map the core made of what casts (`view3d::shadow`), which
+    /// the card holds as its depths and looks up as the core does. None: no shadow is cast.
+    pub(crate) shadow: Option<Arc<ShadowMap>>,
+    cast: Cast,
+    /// The light the surfaces in the targets were drawn under.
+    lit: Option<bimcraft_core::view3d::light::Lit>,
     /// The view has a background of its own (`view3d::background`): where nothing is drawn the picture is left clear, for the
     /// window to paint it under.
     pub(crate) see_through: bool,
@@ -820,9 +829,9 @@ fn spans(per: u64, range: std::ops::Range<u64>) -> Vec<(usize, std::ops::Range<u
 /// The bytes of a buffer, 32-bit words as the card's byte order has them.
 type Words = Vec<u8>;
 
-/// The first plane number a section box's cap takes, each its own from here up: past any the scene numbers, short of a scan's
-/// point's (`DOT_PLANE` in `gpu.wgsl`).
-const CAP_PLANE: u32 = 0x8000_0000;
+/// The first plane number a section box's cap takes, each its own from here up: past any the scene numbers, short of
+/// [`SOFT_PLANE`], the bit of a surface that is never outlined, which a cap is not.
+const CAP_PLANE: u32 = SOFT_PLANE / 2;
 
 /// A point of a scan's index's node on the card (see `view3d::NodeDots`): its place in the node as three 16-bit numbers in two
 /// words, and its colour.
@@ -948,7 +957,7 @@ fn cap_bytes(mesh: &Mesh, caps: &Caps) -> Words {
         let owner = owners.get(&t.owner).copied().unwrap_or(0);
         let normal = t.normal.map(|v| v as f32);
         let color = u32::from(t.color.0) | u32::from(t.color.1) << 8 | u32::from(t.color.2) << 16;
-        let plane = CAP_PLANE.saturating_add(t.cap).min(u32::MAX - 1);
+        let plane = CAP_PLANE.saturating_add(t.cap).min(SOFT_PLANE - 1);
         for p in t.p {
             let at = std::array::from_fn::<f32, 3, _>(|i| (p[i] - mesh.origin[i]) as f32);
             put(&mut bytes, &at);
@@ -1188,6 +1197,88 @@ fn vertices_packed_on_many_threads_are_the_bytes_packed_one_after_another() {
     assert!(pack_vertices(&vertices, &|| true).is_none());
 }
 
+/// The shadow map on the card: its depths in a buffer the opaque surfaces' shader reads, sent when the map is another.
+struct Cast {
+    layout: wgpu::BindGroupLayout,
+    /// What is bound where no shadow is cast: a depth nothing reads.
+    none: wgpu::BindGroup,
+    /// The maps the card holds, the one last drawn with first, and whether the picture is drawn with it.
+    held: Vec<(Arc<ShadowMap>, wgpu::BindGroup)>,
+    on: bool,
+    /// How many times a map's depths were sent, which a test counts.
+    #[cfg(test)]
+    sent: usize,
+}
+
+impl Cast {
+    fn new(device: &wgpu::Device, fragment: wgpu::ShaderStages) -> Cast {
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("bimcraft-3d-shadow"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 3,
+                visibility: fragment,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            }],
+        });
+        let none = Cast::bind(device, &layout, &Gpu::storage(device, 4));
+        Cast {
+            layout,
+            none,
+            held: Vec::new(),
+            on: false,
+            #[cfg(test)]
+            sent: 0,
+        }
+    }
+
+    fn bind(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, depths: &wgpu::Buffer) -> wgpu::BindGroup {
+        device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("bimcraft-3d-shadow"), layout, entries: &[entry(3, depths)] })
+    }
+
+    /// Draws with `map`'s depths from now on, sent only where the card holds neither it nor room for it: the two maps last
+    /// drawn with stay, so two views with a light each send theirs once. False where the map is the one drawn with already.
+    fn hold(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, map: Option<&Arc<ShadowMap>>) -> bool {
+        // More than the card binds at once casts nothing: its depths are 4 bytes a texel, 17 MB at the most.
+        let fits = |m: &&Arc<ShadowMap>| {
+            !m.depths().is_empty() && (m.depths().len() as u64 * 4) <= device.limits().max_storage_buffer_binding_size
+        };
+        let Some(map) = map.filter(fits) else {
+            return std::mem::replace(&mut self.on, false);
+        };
+        match self.held.iter().position(|(held, _)| Arc::ptr_eq(held, map)) {
+            Some(0) => return !std::mem::replace(&mut self.on, true),
+            Some(k) => self.held.swap(0, k),
+            None => {
+                let bytes: &[u8] = bytemuck::cast_slice(map.depths());
+                let buffer = Gpu::storage(device, bytes.len() as u64);
+                queue.write_buffer(&buffer, 0, bytes);
+                #[cfg(test)]
+                {
+                    self.sent += 1;
+                }
+                self.held.insert(0, (Arc::clone(map), Cast::bind(device, &self.layout, &buffer)));
+                self.held.truncate(2);
+            }
+        }
+        self.on = true;
+        true
+    }
+
+    /// The map drawn with now, none where no shadow is cast.
+    fn current(&self) -> Option<&Arc<ShadowMap>> {
+        self.held.first().filter(|_| self.on).map(|(map, _)| map)
+    }
+
+    fn bound(&self) -> &wgpu::BindGroup {
+        self.held.first().filter(|_| self.on).map_or(&self.none, |(_, bind)| bind)
+    }
+}
+
 fn put(into: &mut Words, floats: &[f32]) {
     into.extend(floats.iter().flat_map(|f| f.to_ne_bytes()));
 }
@@ -1312,6 +1403,9 @@ impl Gpu {
             })
         };
         let surface_layout = layout("bimcraft-3d-scene", &[Some(&group0)]);
+        // The opaque surfaces read the shadow map's depths too, bound second.
+        let cast = Cast::new(&device, fragment);
+        let cast_layout = layout("bimcraft-3d-shaded", &[Some(&group0), Some(&cast.layout)]);
         let targets_layout = layout("bimcraft-3d-over", &[Some(&group0), Some(&group1)]);
         let picture_layout = layout("bimcraft-3d-picture", &[Some(&group0), Some(&group1), Some(&group2)]);
         let attributes = wgpu::vertex_attr_array![0 => Float32x3, 1 => Snorm16x4, 2 => Snorm16x4, 3 => Uint32, 4 => Uint32, 5 => Uint32];
@@ -1355,7 +1449,7 @@ impl Gpu {
             wgpu::VertexBufferLayout { array_stride: INSTANCE, step_mode: wgpu::VertexStepMode::Instance, attributes: &copy_attributes };
         let instanced = pipeline(
             "bimcraft-3d-instanced",
-            &surface_layout,
+            &cast_layout,
             "vs_instanced",
             "fs_scene",
             &[Some(vertex_layout.clone()), Some(instance_layout.clone())],
@@ -1364,7 +1458,7 @@ impl Gpu {
         );
         let instanced_cut = pipeline(
             "bimcraft-3d-instanced-cut",
-            &surface_layout,
+            &cast_layout,
             "vs_instanced",
             "fs_scene_cut",
             &[Some(vertex_layout.clone()), Some(instance_layout.clone())],
@@ -1373,7 +1467,7 @@ impl Gpu {
         );
         let scene_cut = pipeline(
             "bimcraft-3d-scene-cut",
-            &surface_layout,
+            &cast_layout,
             "vs_scene",
             "fs_scene_cut",
             &[Some(vertex_layout.clone())],
@@ -1391,7 +1485,7 @@ impl Gpu {
         );
         let scene = pipeline(
             "bimcraft-3d-scene",
-            &surface_layout,
+            &cast_layout,
             "vs_scene",
             "fs_scene",
             &[Some(vertex_layout.clone())],
@@ -1604,6 +1698,10 @@ impl Gpu {
             card_bytes: u64::MAX,
             full_at: None,
             swapped_ink: false,
+            light: None,
+            shadow: None,
+            cast,
+            lit: None,
             see_through: false,
             marks: Vec::new(),
             marking,
@@ -2170,6 +2268,15 @@ impl Gpu {
                 up.progress = None;
             }
         }
+        // The shadow map, sent when it is another; the picture is then made again whatever else stayed.
+        let shadow = self.shadow.clone().filter(|_| !mesh.wireframe);
+        let lit = Some(self.light.unwrap_or(mesh.light));
+        let relit = std::mem::replace(&mut self.lit, lit) != lit;
+        if (self.cast.hold(&self.device, &self.queue, shadow.as_ref()) || relit)
+            && let Some(up) = &mut self.mesh
+        {
+            up.progress = None;
+        }
         let (device, queue, full_at) = (&self.device, &self.queue, self.full_at);
         let write = |buffer: &wgpu::Buffer, bytes: &[u8]| {
             if !bytes.is_empty() {
@@ -2319,6 +2426,30 @@ impl Gpu {
             }
         }
         let marked = !self.marks.is_empty();
+        // The view's light, where it stands in the model: after the marks, so nothing before it moves.
+        let light = match self.light.unwrap_or(mesh.light) {
+            bimcraft_core::view3d::light::Lit::Viewer => [0.0; 4],
+            bimcraft_core::view3d::light::Lit::From(l) => {
+                [l[0] as f32, l[1] as f32, l[2] as f32, bimcraft_core::view3d::light::FILL as f32]
+            }
+        };
+        put(&mut globals, &light);
+        // The cast shadows' map, where it lies from the mesh's origin (`shadow::Frame`), and what its test is made with.
+        match self.cast.current().filter(|_| light[3] > 0.0) {
+            Some(map) => {
+                use bimcraft_core::view3d::shadow;
+                let (f, (wide, high)) = (map.frame(), map.size());
+                let v = |p: [f64; 3], w: f64| [p[0] as f32, p[1] as f32, p[2] as f32, w as f32];
+                let at: [f64; 3] = std::array::from_fn(|i| f.target[i] - mesh.origin[i]);
+                put(&mut globals, &v(f.right, f.scale));
+                put(&mut globals, &v(f.up, map.texel()));
+                put(&mut globals, &v(f.back, 1.0));
+                put(&mut globals, &v(at, 0.0));
+                put(&mut globals, &[wide as f32, high as f32, 0.0, 0.0]);
+                put(&mut globals, &v([shadow::OUT_SQUARE, shadow::OUT_EDGE_ON, shadow::DEPTH_SPARE], shadow::HIDDEN_LINE_TONE));
+            }
+            None => put(&mut globals, &[0.0; 24]),
+        }
         write(&self.globals, &globals);
         // Nodes of scans' indexes the picture draws and the targets don't hold yet are drawn over them; but the picture is drawn
         // again where the view sees through something (what is seen through lies over what is opaque in front of it), and
@@ -2513,9 +2644,12 @@ impl Gpu {
                 if set != Some(pipeline as *const wgpu::RenderPipeline) {
                     pass.set_pipeline(pipeline);
                     pass.set_bind_group(0, &bind, &[]);
-                    // What is seen through reads the opaque depth, which the opaque pass wrote.
+                    // What is seen through reads the opaque depth, which the opaque pass wrote; an opaque surface, the
+                    // shadow map.
                     if clear {
                         pass.set_bind_group(1, &targets.bind, &[]);
+                    } else if matches!(draw, Draw::Own(_) | Draw::Copies { .. }) {
+                        pass.set_bind_group(1, self.cast.bound(), &[]);
                     }
                     set = Some(pipeline as *const wgpu::RenderPipeline);
                 }
@@ -2579,6 +2713,8 @@ impl Gpu {
                     pass.set_bind_group(0, &bind, &[]);
                     if clear {
                         pass.set_bind_group(1, &targets.bind, &[]);
+                    } else {
+                        pass.set_bind_group(1, self.cast.bound(), &[]);
                     }
                     pass.set_vertex_buffer(0, buffer.slice(..));
                     pass.draw(part, 0..1);
@@ -2591,6 +2727,7 @@ impl Gpu {
             {
                 pass.set_pipeline(&self.scene);
                 pass.set_bind_group(0, &bind, &[]);
+                pass.set_bind_group(1, self.cast.bound(), &[]);
                 pass.set_vertex_buffer(0, buffer.slice(..));
                 pass.draw(0..*count, 0..1);
             }
@@ -3364,6 +3501,117 @@ mod tests {
         assert!(wrong.len() * 200 < pixels.len() / 4, "{} of {} pixels differ from the processor's picture", wrong.len(), pixels.len() / 4);
     }
 
+    /// Cast shadows on the card are the processor's: the card is handed the map the scene keeps and looks it up as the core
+    /// does. Shaded and hidden line, turned round, in perspective, and under a section box, whose caps take them too.
+    #[test]
+    fn the_card_casts_the_shadows_the_processor_does() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's shadows are not compared");
+            return;
+        };
+        let mut s = sample();
+        let shadowed = |gpu: &mut Gpu, s: &Session, cam: Option<Camera>| {
+            let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+            let bimcraft_core::view3d::light::Lit::From(toward) = look.lit() else { panic!("a light in the model") };
+            gpu.shadow = scene.shadow_map(&look, toward, &|| false);
+            assert!(gpu.shadow.is_some(), "the sample house casts");
+            let cam = cam.unwrap_or_else(|| scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look));
+            draws_through(gpu, s, &[], cam);
+            (scene, look)
+        };
+        for style in ["shaded", "hidden_line"] {
+            s.execute("visual_style", &serde_json::json!({"style": style})).unwrap();
+            s.execute("graphic_display_options", &serde_json::json!({"light": {"azimuth": 200, "altitude": 35}, "cast_shadows": true}))
+                .unwrap();
+            let (scene, look) = shadowed(&mut gpu, &s, None);
+            let with = read(&gpu);
+            for azimuth in [AZIMUTH + 90.0, AZIMUTH + 180.0] {
+                shadowed(&mut gpu, &s, Some(scene.fit_in(azimuth, ELEVATION, 640, 480, &look)));
+            }
+            let lens = Camera { lens: Some(bimcraft_core::view3d::LENS), ..scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look) };
+            shadowed(&mut gpu, &s, Some(scene.fit_from(lens, &look)));
+            // And it is another picture than the one with no map handed over.
+            gpu.shadow = None;
+            gpu.draw(&Arc::new(Mesh::new(&scene, &look).unwrap()), &scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look), &[], PAPER).unwrap();
+            let without = read(&gpu);
+            let changed = with.as_chunks::<4>().0.iter().zip(without.as_chunks::<4>().0).filter(|(a, b)| a != b).count();
+            assert!(changed > 300, "{style}: {changed} pixels are in shadow");
+        }
+        // A building cut open by a section box, from outside and from a room inside it: what the box cut away casts nothing,
+        // and a face seen from behind is tested from the side seen.
+        cut_through(&mut s, [0.6, 0.7, 0.45]);
+        let (scene, look) = shadowed(&mut gpu, &s, None);
+        let cam =
+            scene.fit_from(Camera { lens: Some(bimcraft_core::view3d::LENS), ..scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look) }, &look);
+        shadowed(&mut gpu, &s, Some(inside(&s, cam)));
+    }
+
+    /// A light handed over for a mesh and a camera the card has drawn makes the picture again: the surfaces in its targets
+    /// were lit by the one before.
+    #[test]
+    fn another_light_draws_the_surfaces_again_though_mesh_and_camera_stay() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's light is not compared");
+            return;
+        };
+        let s = sample();
+        let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+        let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
+        let cam = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
+        gpu.draw(&mesh, &cam, &[], PAPER).unwrap();
+        let viewer = read(&gpu);
+        gpu.light = Some(bimcraft_core::view3d::light::Lit::From(bimcraft_core::view3d::light::toward(20.0, 10.0)));
+        gpu.draw(&mesh, &cam, &[], PAPER).unwrap();
+        assert!(viewer != read(&gpu), "the picture is lit from the new side");
+    }
+
+    /// The card is sent a shadow map once: turning the camera sends nothing, another map is sent, and none lets go of it.
+    #[test]
+    fn a_shadow_map_goes_to_the_card_once_however_the_camera_turns() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's shadows are not counted");
+            return;
+        };
+        let mut s = sample();
+        s.execute("graphic_display_options", &serde_json::json!({"light": {"azimuth": 200, "altitude": 35}, "cast_shadows": true}))
+            .unwrap();
+        let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+        let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
+        let map = |azimuth: f64| scene.shadow_map(&look, bimcraft_core::view3d::light::toward(azimuth, 35.0), &|| false);
+        gpu.shadow = map(200.0);
+        for azimuth in [AZIMUTH, AZIMUTH + 40.0, AZIMUTH + 170.0, AZIMUTH] {
+            gpu.draw(&mesh, &scene.fit_in(azimuth, ELEVATION, 640, 480, &look), &[], PAPER).unwrap();
+        }
+        assert_eq!(gpu.cast.sent, 1, "one map, sent once for four cameras");
+        // The scene hands the same map again: nothing is sent.
+        gpu.shadow = map(200.0);
+        gpu.draw(&mesh, &scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look), &[], PAPER).unwrap();
+        assert_eq!(gpu.cast.sent, 1);
+        let before = read(&gpu);
+        // A map for another light is another map; the picture is made again though the camera stayed.
+        let other = map(20.0);
+        gpu.shadow = other.clone();
+        gpu.draw(&mesh, &scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look), &[], PAPER).unwrap();
+        assert_eq!(gpu.cast.sent, 2);
+        assert!(before != read(&gpu), "the shadows fall another way");
+        // Two views with a light each, drawn in turn: the card holds both maps and is sent neither again.
+        for _ in 0..3 {
+            gpu.shadow = map(200.0);
+            gpu.draw(&mesh, &scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look), &[], PAPER).unwrap();
+            assert!(before == read(&gpu), "the first view's shadows again");
+            gpu.shadow = other.clone();
+            gpu.draw(&mesh, &scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look), &[], PAPER).unwrap();
+        }
+        assert_eq!(gpu.cast.sent, 2);
+        // None handed over: none cast, and the maps stay for when they are.
+        gpu.shadow = None;
+        gpu.draw(&mesh, &scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look), &[], PAPER).unwrap();
+        assert!(before != read(&gpu));
+        gpu.shadow = map(200.0);
+        gpu.draw(&mesh, &scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look), &[], PAPER).unwrap();
+        assert!(before == read(&gpu) && gpu.cast.sent == 2);
+    }
+
     /// A vertex takes 40 bytes on the card: its colour and its texture are one word, as a textured face shows its texture and
     /// never its colour.
     #[test]
@@ -3480,12 +3728,18 @@ mod tests {
         let mut s = sample();
         // One of its own, across the house with a far clip; and the sample's section and elevations.
         s.execute("section", &serde_json::json!({"start": [4000, -1500], "end": [6000, 8500], "depth": 3000})).unwrap();
+        // Every material shows a pattern, which the card's picture must find on the same faces.
+        let lines = serde_json::json!([{"angle": 0, "spacing": 150}, {"angle": 90, "spacing": 300}]);
+        s.execute("fill_pattern", &serde_json::json!({"name": "Courses", "target": "model", "lines": lines})).unwrap();
+        for name in s.model.materials.keys().cloned().collect::<Vec<_>>() {
+            s.execute("material", &serde_json::json!({"name": name, "surface": "Courses"})).unwrap();
+        }
         let m = Arc::clone(&s.model);
         let views: Vec<Id> = m.elements.iter().map(|(id, _)| *id).filter(|id| m.section_geometry(*id).is_some()).collect();
         assert!(views.len() >= 6, "the sample's four elevations and its section, and the one made here");
         let work = render::SectionWork::new(&m);
         let wall = *m.elements.iter().find(|(_, e)| e.category() == "wall").unwrap().0;
-        let mut compared = 0;
+        let (mut compared, mut patterned) = (0, 0.0);
         for id in views {
             let card = render::section_card_cancellable(&m, &work, id, &|| false).unwrap();
             let fit = render::section_fit(&m, id, 480, 320);
@@ -3511,6 +3765,42 @@ mod tests {
                 };
                 let other = (0..n).filter(|&k| picked(&image, k) != picked(&cpu, k)).count();
                 assert!(other * 100 <= n, "{id}: {other} pixels of {n} pick otherwise");
+                // The surface patterns over it, by how long their lines are where they show: an end behind something is to a
+                // pixel, and inside what the line cuts, which its fill covers, the two may see different backs.
+                let inked = |i: &bimcraft_core::view3d::Image| -> f64 {
+                    use bimcraft_core::geom::{P2, contains, dist_to_segment};
+                    let d = render::section_over(&m, id, view, i);
+                    let at = |p: &(f32, f32)| P2(f64::from(p.0), f64::from(p.1));
+                    let cut: Vec<Vec<P2>> = d
+                        .prims
+                        .iter()
+                        .zip(&d.parts)
+                        .filter_map(|(p, part)| match p {
+                            render::Prim::Fill { rings, .. } if *part == render::Part::Cut => Some(rings),
+                            _ => None,
+                        })
+                        .flatten()
+                        .map(|r| r.iter().map(at).collect())
+                        .collect();
+                    let covered = |q: P2| {
+                        cut.iter().any(|r| {
+                            contains(r, q) || r.iter().zip(r.iter().cycle().skip(1)).any(|(a, b)| dist_to_segment(q, *a, *b) < 1.5)
+                        })
+                    };
+                    let mut shown = 0.0;
+                    for (p, _) in d.prims.iter().zip(&d.parts).filter(|(_, part)| **part == render::Part::Pattern) {
+                        let render::Prim::Line { pts, .. } = p else { continue };
+                        for (a, b) in pts.iter().zip(pts.iter().skip(1)).map(|(a, b)| (at(a), at(b))) {
+                            let n = a.dist(b).ceil().max(1.0);
+                            let clear = (0..n as usize).filter(|k| !covered(a + (b - a) * ((*k as f64 + 0.5) / n))).count();
+                            shown += a.dist(b) * clear as f64 / n;
+                        }
+                    }
+                    shown
+                };
+                let (ours, theirs) = (inked(&image), inked(&cpu));
+                assert!((ours - theirs).abs() <= 0.02 * theirs + 50.0, "{id}: {ours} px of pattern lines, the processor's {theirs}");
+                patterned += theirs;
                 // Tinted as the processor's picture is.
                 let mut tinted = cpu.clone();
                 let tints = [(wall, Rgb(255, 160, 0))];
@@ -3521,6 +3811,7 @@ mod tests {
             }
         }
         assert!(compared >= 18);
+        assert!(patterned > 10_000.0, "{patterned} px of pattern lines");
     }
 
     /// The time a section's and an elevation's picture takes on the card and on the processor, of the project at
@@ -3673,6 +3964,53 @@ mod tests {
         // Without them, the card's picture is hollow again: the same camera and box draw anew.
         gpu.draw_capped(&mesh, &cam, &[], PAPER, mesh.section_box, None).unwrap();
         assert!(differ(&read(&gpu), &hollow.rgba) * 10 < capped);
+    }
+
+    #[test]
+    fn the_card_draws_no_line_between_the_pieces_of_ground_a_section_box_cuts_beside_a_floor_dug_in() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's caps are not compared");
+            return;
+        };
+        let json = |s: &str| serde_json::from_str::<serde_json::Value>(s).unwrap();
+        for open in [true, false] {
+            let mut s = Session::new();
+            let mut run = |id: &str, p: serde_json::Value| s.execute(id, &p).unwrap_or_else(|e| panic!("{id}: {e}"));
+            let points = json("[[0,0,0],[20000,0,3000],[20000,20000,3000],[0,20000,0]]");
+            let plot = json("[[0,0],[20000,0],[20000,20000],[0,20000]]");
+            let ground = run("toposolid", serde_json::json!({"boundary": plot, "points": points}))["id"].clone();
+            let floor = json("[[6000,5000],[12000,5000],[12000,11000],[6000,11000]]");
+            let slab = run("floor", serde_json::json!({"boundary": floor}))["id"].clone();
+            run("excavate", serde_json::json!({"id": ground, "by": [slab], "open": open}));
+            run("section_box", serde_json::json!({"min": [-1000, 8000, -5000], "max": [21000, 21000, 6000]}));
+            let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+            let caps = Arc::new(bimcraft_core::view3d::CapSource::new(&s.model).caps_in(&s.model, s.model.default_3d(), &look));
+            let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
+            let cam = scene.fit_in(-80.0, 10.0, 1200, 600, &look);
+            let mut cpu = scene.render_in(&cam, &[], &look);
+            cpu.capped(&cam, &caps, &[], &look);
+            // Ink on the card with none by it in the processor's picture, which draws only the caps' own outlines and patterns.
+            let mut stray = |caps: &Arc<Caps>| {
+                gpu.draw_capped(&mesh, &cam, &[], PAPER, mesh.section_box, Some(caps)).unwrap();
+                let card = read(&gpu);
+                let light = |p: &[u8], k: usize| p[4 * k..4 * k + 3].iter().map(|v| i32::from(*v)).sum::<i32>();
+                let w = 1200;
+                (3 * w..w * 597)
+                    .filter(|k| (3..w - 3).contains(&(k % w)))
+                    .filter(|&k| {
+                        let near = (0..49).map(|n| k + n % 7 + n / 7 * w - 3 - 3 * w);
+                        let darkest = near.map(|n| light(&cpu.rgba, n)).min().unwrap_or(0);
+                        light(&card, k) + 45 < darkest
+                    })
+                    .count()
+            };
+            // Numbered each on its own, the pieces have lines between them: the card inks where two caps meet.
+            let mut apart = (*caps).clone();
+            apart.tris.iter_mut().zip(0..).for_each(|(t, i)| t.cap = i);
+            let (apart, stray) = (stray(&Arc::new(apart)), stray(&caps));
+            assert!(apart > 60, "{apart} pixels: this test would not see the lines");
+            assert!(stray < 12, "{stray} pixels of lines that are no edge, dug open: {open}");
+        }
     }
 
     #[test]
@@ -4800,6 +5138,93 @@ floor {}"#,
         let darker = a.iter().zip(b).filter(|(p, q)| (0..3).all(|i| q[i] < p[i])).count();
         let lighter = a.iter().zip(b).filter(|(p, q)| (0..3).any(|i| q[i] > p[i])).count();
         assert!(darker > 500 && lighter == 0, "{darker} pixels darker, {lighter} lighter");
+    }
+
+    /// Low-poly plants, never outlined: before a wall and behind it, on the ground, in a bed and a hedge, with every setting of the
+    /// view's edges, in each style, selected, in perspective and from far enough off that boxes stand in for some.
+    #[test]
+    fn the_card_draws_low_poly_plants_without_outlines_as_the_processor_does() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's low-poly plants are not compared");
+            return;
+        };
+        let mut s = Session::new();
+        let mut run = |id: &str, p: serde_json::Value| s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
+        run("floor", serde_json::json!({"boundary": [[-12000, -12000], [12000, -12000], [12000, 12000], [-12000, 12000]]}));
+        let tree = run("component", serde_json::json!({"family": "Plant", "type": "Generic Tree", "at": [0, 0]}))["id"].as_u64().unwrap();
+        run("component", serde_json::json!({"family": "Plant", "type": "Generic Tree", "at": [7000, 6000], "angle": 40}));
+        run("wall", serde_json::json!({"points": [[-6000, -6000], [6000, -6000]], "height": 2400}));
+        let shrub = serde_json::json!({"family": "Plant", "type": "Generic Shrub"});
+        run("hedge", serde_json::json!({"line": [[-9000, -9000], [9000, -9000]], "plant": shrub, "spacing": 1200}));
+        run(
+            "planting_area",
+            serde_json::json!({"boundary": [[-11000, 2000], [-5000, 2000], [-5000, 10000], [-11000, 10000]], "density": 0.3, "mix": [shrub]}),
+        );
+        run("graphics", serde_json::json!({"view": "{3D}", "plants": "low_poly"}));
+        let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+        let cam = scene.fit_in(AZIMUTH, 15.0, 640, 480, &look);
+        for style in ["shaded", "hidden_line"] {
+            s.execute("visual_style", &serde_json::json!({"style": style})).unwrap();
+            for options in [serde_json::json!({"edges": true, "silhouette": 0}), serde_json::json!({"edges": true, "silhouette": 3})] {
+                s.execute("graphic_display_options", &options).unwrap();
+                draws_through(&mut gpu, &s, &[], cam);
+                draws_through(&mut gpu, &s, &[(tree, Rgb(40, 110, 220))], cam);
+                draws_through(&mut gpu, &s, &[], scene.fit_from(Camera { lens: Some(bimcraft_core::view3d::LENS), ..cam }, &look));
+                draws_through(&mut gpu, &s, &[], Camera { scale: cam.scale / 12.0, ..cam });
+            }
+        }
+    }
+
+    /// A view's own light, a fixed one or the sun's, shades on the card as on the processor, from the lit side and the shaded.
+    #[test]
+    fn the_card_lights_a_view_from_a_light_in_the_model_as_the_processor_does() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's light is not compared");
+            return;
+        };
+        let mut s = sample();
+        let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+        gpu.draw(&Arc::new(Mesh::new(&scene, &look).unwrap()), &scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look), &[], PAPER).unwrap();
+        let viewer = read(&gpu);
+        for light in [
+            serde_json::json!({"azimuth": 200, "altitude": 35}),
+            serde_json::json!({"azimuth": 20, "altitude": 10}),
+            serde_json::json!({"azimuth": 0, "altitude": 90}),
+        ] {
+            s.execute("graphic_display_options", &serde_json::json!({"light": light})).unwrap();
+            draws_as_the_processor(&mut gpu, &s, &[]);
+            let look = Look::of_3d(&s.model);
+            for azimuth in [AZIMUTH + 90.0, AZIMUTH + 180.0] {
+                draws_through(&mut gpu, &s, &[], scene.fit_in(azimuth, ELEVATION, 640, 480, &look));
+            }
+            draws_through(
+                &mut gpu,
+                &s,
+                &[],
+                scene.fit_from(
+                    Camera { lens: Some(bimcraft_core::view3d::LENS), ..scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look) },
+                    &look,
+                ),
+            );
+        }
+        // And it is another picture than the viewer's light gives.
+        draws_as_the_processor(&mut gpu, &s, &[]);
+        let lit = read(&gpu);
+        let changed = viewer.as_chunks::<4>().0.iter().zip(lit.as_chunks::<4>().0).filter(|(a, b)| a != b).count();
+        assert!(changed > 2000, "{changed} pixels changed with the light");
+        // A mesh made under one light draws under another it is handed, as a mesh made under that one does.
+        let old = Arc::new(Mesh::new(&scene, &Look::of_3d(&s.model)).unwrap());
+        s.execute("graphic_display_options", &serde_json::json!({"light": {"azimuth": 120, "altitude": 50}})).unwrap();
+        let look = Look::of_3d(&s.model);
+        let cam = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
+        gpu.light = Some(look.lit());
+        gpu.draw(&old, &cam, &[], PAPER).unwrap();
+        let handed = read(&gpu);
+        gpu.light = None;
+        gpu.draw(&Arc::new(Mesh::new(&scene, &look).unwrap()), &cam, &[], PAPER).unwrap();
+        assert!(handed == read(&gpu), "the light handed over draws as the mesh's own");
+        gpu.draw(&old, &cam, &[], PAPER).unwrap();
+        assert!(handed != read(&gpu), "and the old mesh alone still draws under its own");
     }
 
     #[test]

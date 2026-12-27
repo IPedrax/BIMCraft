@@ -272,6 +272,64 @@ fn the_line_tool_draws_ellipses_and_splines_among_its_shapes() {
 }
 
 #[test]
+fn an_elevation_takes_an_ellipse_or_a_spline_on_its_work_plane_and_model_line_neither() {
+    use super::super::editor::select_box::Picked;
+    use bimcraft_core::family::views::Side;
+    use bimcraft_core::family::{CENTER_FRONT_BACK, PlaneRef};
+    let mut h = app("");
+    h.set_size(vec2(1600., 1000.));
+    h.state_mut().new_family(bimcraft_core::family::Category::Generic);
+    h.run();
+    let drawn = |h: &Harness<BimApp>| -> Vec<[f64; 3]> {
+        let f = editor(h).draft_family().unwrap();
+        let v = f.values(f.types.keys().next().unwrap(), &std::collections::BTreeMap::new()).unwrap();
+        f.facing_lines(&v).unwrap().iter().flat_map(|l| l.ends).collect()
+    };
+    // Seen from the front and from behind, right and left changed over: each time drawn where it was clicked, to a few pixels.
+    for (side, by) in [(Side::Front, 0.0), (Side::Back, 700.0)] {
+        super::family_views::view(&mut h, Some(Which::Elevation(side)));
+        topmost(&mut h, "Annotate");
+        topmost(&mut h, "Symbolic Line");
+        button(&mut h, "Ellipse");
+        let was = drawn(&h).len();
+        for p in [[by - 100.0, 0.0, 500.0], [by + 200.0, 0.0, 500.0], [by - 100.0, 0.0, 650.0]] {
+            click_family(&mut h, p);
+        }
+        let now = drawn(&h);
+        assert!(now.len() > was + 40, "{side:?}: {} then {}: {}", was, now.len(), status(&h));
+        let off = |p: &[f64; 3]| ((p[0] - by + 100.0) / 300.0).hypot((p[2] - 500.0) / 150.0) - 1.0;
+        assert!(
+            now[was..].iter().all(|p| p[1].abs() < 1e-9 && off(p).abs() < 0.15),
+            "{side:?}: {:?}",
+            now[was..].iter().map(off).fold(0.0, |a: f64, b| a.max(b.abs()))
+        );
+        button(&mut h, "Spline Through Points");
+        let spline = [[by - 200.0, 0.0, 900.0], [by, 0.0, 1100.0], [by + 250.0, 0.0, 950.0]];
+        for p in spline {
+            click_family(&mut h, p);
+        }
+        key(&mut h, egui::Key::Enter);
+        let now = drawn(&h);
+        for q in spline {
+            assert!(now.iter().any(|p| (p[0] - q[0]).hypot(p[2] - q[2]) < 25.0), "{side:?}: near {q:?}");
+        }
+        key(&mut h, egui::Key::Escape);
+        key(&mut h, egui::Key::Escape);
+    }
+    let f = editor(&h).draft_family().unwrap();
+    assert_eq!(f.symbols.len(), 4);
+    assert!(f.symbols.iter().all(|y| y.host == PlaneRef::Plane(CENTER_FRONT_BACK) && y.curve.is_some()));
+    // Edit Lines is the plan's.
+    editor_mut(&mut h).select_only(Picked::Symbol(0));
+    assert!(editor(&h).selected_linework().is_empty());
+    // A model line is straight.
+    editor_mut(&mut h).start_model_line_tool();
+    h.run();
+    assert!(h.query_by_label("Ellipse").is_none() && h.query_by_label("Spline").is_none());
+    assert!(h.query_by_label("Rectangle").is_some());
+}
+
+#[test]
 fn create_similar_on_a_curve_starts_the_line_tool_on_its_shape() {
     let (mut h, _) = super::family_views::open(MARKS, "Marks");
     super::family_views::view(&mut h, Some(Which::Plan));

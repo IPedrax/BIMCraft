@@ -25,6 +25,8 @@ pub fn why_not(m: &Model, id: Id, e: &Element) -> Option<String> {
         | Element::Shaft(_)
         | Element::Mass(_)
         | Element::Toposolid(_)
+        | Element::Soffit(_)
+        | Element::Downspout(_)
         | Element::Room(_)
         | Element::Column(_)
         | Element::StructuralColumn(_)
@@ -59,7 +61,9 @@ fn moved(e: &Element, to: crate::ids::Guid, by: f64) -> Element {
         Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => (c.level, c.base_offset) = (to, c.base_offset + by),
         Element::Floor(f) => (f.level, f.offset) = (to, f.offset + by),
         Element::Ceiling(c) => (c.level, c.offset) = (to, c.offset + by),
+        Element::Downspout(d) => (d.level, d.offset) = (to, d.offset + by),
         Element::Toposolid(t) => (t.level, t.offset) = (to, t.offset + by),
+        Element::Soffit(so) => (so.level, so.offset) = (to, so.offset + by),
         Element::Roof(r) => (r.level, r.offset) = (to, r.offset + by),
         Element::Component(c) => (c.level, c.offset) = (to, c.offset + by),
         Element::PointCloud(pc) => (pc.level, pc.offset) = (to, pc.offset + by),
@@ -151,6 +155,8 @@ pub(crate) fn lifted(m: &Model, e: &Element, dz: f64) -> Option<Element> {
         | Element::Shaft(_)
         | Element::Mass(_)
         | Element::Toposolid(_)
+        | Element::Soffit(_)
+        | Element::Downspout(_)
         | Element::Room(_)
         | Element::Column(_)
         | Element::StructuralColumn(_)

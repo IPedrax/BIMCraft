@@ -47,6 +47,11 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
             out.extend(axes(c.at, c.angle, t.width.max(t.depth) / 2.0));
             out
         }
+        Element::Curb(crate::model::Run { curb: Some(_), .. }) => crate::site::curb::Swept::of(m, e).map_or_else(Vec::new, |b| {
+            let mut out: Vec<Line> = b.rings().iter().flat_map(|ring| path(ring, true)).collect();
+            out.extend(b.lines());
+            out
+        }),
         crate::model::run_arm!(r) => {
             let mut out = m.run_geom(e).map_or_else(Vec::new, |g| {
                 if g.vertical() && g.round { axes(r.start, 0.0, g.width / 2.0) } else { path(&g.footprint(), true) }
@@ -56,6 +61,8 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         }
         Element::FramingMember(mb) => vec![(P2(mb.start[0], mb.start[1]), P2(mb.end[0], mb.end[1]))],
         Element::FramingSystem(sys) => sys.path.map(|[a, b]| (a, b)).into_iter().collect(),
+        // Its place along its gutter.
+        Element::Downspout(d) => axes(d.at, 0.0, 100.0),
         Element::Component(c) => {
             let mut out: Vec<Line> = m.component_pieces(c).into_iter().filter(|p| !p.round).flat_map(|p| path(&p.outline, true)).collect();
             out.extend(axes(c.at, c.angle, 100.0));
@@ -74,6 +81,7 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         Element::Shaft(s) => path(&s.boundary, true),
         Element::Mass(ms) => path(&ms.boundary, true),
         Element::Toposolid(t) => path(&t.boundary, true),
+        Element::Soffit(so) => std::iter::once(&so.boundary).chain(&so.openings).flat_map(|r| path(r, true)).collect(),
         Element::Toposurface(t) => t.edges().iter().flat_map(|r| path(r, true)).collect(),
         Element::DetailLine(l) => curve_lines(&l.curve),
         Element::FilledRegion(r) => r.sketch.iter().filter(|l| !l.invisible).flat_map(|l| curve_lines(&l.curve)).collect(),
@@ -85,8 +93,10 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         }),
         Element::Railing(r) => path(&crate::stairs::railing(m, r).iter().map(|(p, _)| *p).collect::<Vec<_>>(), false),
         Element::RoomSeparator(r) => vec![(r.start, r.end)],
+        Element::AreaLine(l) => curve_lines(&l.curve),
         Element::PropertyLine(pl) => geom::ring_edges(&pl.points).collect(),
         Element::PlantingArea(a) => geom::ring_edges(&a.boundary).collect(),
+        Element::Hedge(h) => path(&h.line, false),
         // Its outline's edges, which another element lines up with and which line up with another.
         Element::ScopeBox(b) => geom::ring_edges(&b.outline).collect(),
         Element::Section(s) | Element::Elevation(s) => vec![(s.start, s.end)],
@@ -118,13 +128,16 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         | Element::Level(_)
         | Element::Dimension(_)
         | Element::Dimension3D(_)
+        | Element::Area(_)
         | Element::Sheet(_)
         | Element::Viewport(_)
         | Element::Schedule(_)
         | Element::PanelSchedule(_)
         | Element::RebarDetail(_)
+        | Element::ColumnSchedule(_)
         | Element::Table(_)
         | Element::ProjectInfo(_)
+        | Element::UnplacedRoom(_)
         | Element::View3D(_)
         | Element::PlanView(_)
         | Element::DetailView(_) => Vec::new(),
