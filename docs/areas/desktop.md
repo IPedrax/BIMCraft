@@ -1469,12 +1469,17 @@ ends or both joined ends move evenly, one joined moves its free end alone. A dim
 faces, corner handles, end faces or a mix — the wall being nudged until the measured value is reached (`dimension_value`), so face
 corners at joined ends no longer leave it short. Tab over a dimension chain steps through its segments, a click picks one, and Delete takes only that segment out
 (`dimension_segment`): the chains either side stay on their own references, the left keeping the dimension and the right becoming a new one.
-A dimension selected also offers Edit Dimension References on the Modify tab, as its right-click menu does: a click on a picked reference
-takes it out, a click on another face, axis or corner of the same element adds it (faces are independent), a click in the open confirms
-and leaves the edit (Enter too), and Esc cancels. Tab over an element steps through its faces, axes and corners, highlighting the reference a click would
-bind, while creating a chain or editing one (`dimension_references`). In a floor or reflected ceiling plan, select an aligned or linear
-dimension with free segments to see grips at its witness points and ticks. Drag a grip to an element endpoint, midpoint or
-compatible edge; over a wall, the line Prefer names, its core's faces among them, or any line right under the pointer. A
+A dimension selected also offers Edit Dimension References on the Modify tab, as its right-click menu does: the lines and points it
+measures to light up, and a click on a lit one takes it out; a click on another face, axis or corner adds it (faces are independent), a
+click in the open confirms and leaves the edit (Enter too), and Esc cancels. Over a wall a click takes the line Prefer names, or one the
+dimension has where that lies under the pointer (`dimension_choice`). Tab over an element steps through its faces, axes and corners,
+those the dimension has among them, highlighting the reference a click would bind or take out, while creating a chain or editing one
+(`dimension_references`). In a floor or reflected ceiling plan, an aligned or linear dimension selected has two grips on each witness line
+(`canvas/dimension_drag.rs`), and Prefer in the Options Bar. The filled one, on the dimension line, is what it measures to: dragged
+(`retargets`), it goes to an element's end, midpoint or compatible edge, or over a wall to the line Prefer names, Tab stepping on to the
+others while the button is down; clicked, it goes on to the next line of the same element (`Model::next_reference`), again and again while
+the pointer stays; right-clicked, its menu has Delete Witness Line, where two others are left. The open one, where the witness line
+starts, sets how far from what it measures that is (`Dimension::gaps`). A
 locked, equal or pinned dimension and a group's (outside Edit Group) have no grips. The highlighted reference and the preview show the new measurement before release. Dropping in empty space or
 pressing Esc leaves the reference as it was. A midpoint follows its element as the element moves or changes size. A drag from
 the dimension line between its witness grips still moves the line along its normal. In a 3D view, selected aligned dimensions

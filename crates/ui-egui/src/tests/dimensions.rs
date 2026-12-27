@@ -786,6 +786,7 @@ fn dragging_a_dimension_witness_picks_a_wall_face_and_ignores_empty_space() {
     let mut h = app(r#"@w = wall {"points": [[0, 0], [4000, 0]]}
 wall {"points": [[3000, 1000], [3000, 5000]]}
 dimension {"refs": [{"id": "@w.ids.0", "point": "start"}, {"id": "@w.ids.0", "point": "end"}], "kind": "linear", "orient": "horizontal", "at": [2000, -800]}"#);
+    h.state_mut().dim_prefer = bimcraft_core::dims::Prefer::WallFaces;
     let id = ids(&h, "dimension")[0];
     let before = dimension(&h, id);
     let wall = ids(&h, "wall")[1];
@@ -805,7 +806,7 @@ dimension {"refs": [{"id": "@w.ids.0", "point": "start"}, {"id": "@w.ids.0", "po
     assert_eq!(field(&h, id, "values"), json!([a.0]));
 }
 
-/// A drag over a wall takes the line Prefer names, a core face among them, and one right under the pointer whatever it names.
+/// A drag over a wall takes the line Prefer names, a core face among them, though another lies right under the pointer.
 #[test]
 fn dragging_a_dimension_witness_reaches_a_walls_core_faces_as_prefer_says() {
     let mut h = app(
@@ -831,7 +832,8 @@ dimension {"refs": [{"id": "@w.ids.0", "point": "start"}, {"id": "@w.ids.0", "po
     drag_screen(&mut h, from, to, PointerButton::Primary);
     assert_eq!(dimension(&h, id).refs[1].face, Face::CoreLeft, "{}", h.state().status.text);
     assert_eq!(field(&h, id, "values"), json!([core.0]));
-    // Its exterior face, right under the pointer.
+    // On its exterior face, once Prefer says so.
+    h.state_mut().dim_prefer = bimcraft_core::dims::Prefer::WallFaces;
     let (from, to) = (h.state().screen(P2(core.0, -800.0)), h.state().screen(P2(left.0, 2000.0)));
     drag_screen(&mut h, from, to, PointerButton::Primary);
     assert_eq!(dimension(&h, id).refs[1].face, Face::Left, "{}", h.state().status.text);
@@ -854,5 +856,373 @@ fn a_locked_or_grouped_dimension_is_not_retargeted_by_a_drag() {
         let (from, to) = (h.state().screen(P2(4000.0, -800.0)), h.state().screen(P2(2000.0, 0.0)));
         drag_screen(&mut h, from, to, PointerButton::Primary);
         assert_eq!(dimension(&h, id).refs != before.refs, free, "{last}: {}", h.state().status.text);
+    }
+}
+
+/// The sample house's outside wall (brick 100, insulation 50, blocks 140, plaster 10), running east, between two others; its
+/// exterior face at y 150, its core from y 0 down to -140, its interior face at y -150. A dimension from its interior face to
+/// the wall south of it, along x = 1000.
+const OUTSIDE_WALL: &str = r#"@s = wall {"points": [[0, 0], [10000, 0]], "type": "Exterior - 300mm"}
+@n = wall {"points": [[0, -4000], [10000, -4000]]}
+wall {"points": [[0, 4000], [10000, 4000]]}
+dimension {"refs": [{"id": "@s.ids.0", "face": "right"}, {"id": "@s.ids.0", "face": "left"}, {"id": "@n.ids.0"}], "at": [1000, -2000]}"#;
+
+/// The plan zoomed until the outside wall is `px` pixels thick; the scale, in pixels to a millimetre.
+fn wall_across(h: &mut Harness<BimApp>, px: f64) -> f64 {
+    let level = h.state().session.model.levels()[0].0;
+    let scale = h.state().canvas.view(level).unwrap().scale;
+    h.state_mut().canvas.zoom(level, px / 300.0 / scale);
+    h.run();
+    px / 300.0
+}
+
+#[test]
+fn a_dimension_takes_the_line_prefer_names_wherever_the_wall_is_clicked() {
+    use bimcraft_core::dims::Prefer;
+    use bimcraft_core::model::Face;
+    for (prefer, faces) in [
+        (Prefer::CoreFaces, vec![Face::CoreLeft, Face::CoreRight]),
+        (Prefer::WallFaces, vec![Face::Left, Face::Right]),
+        (Prefer::WallCentrelines, vec![Face::Centre]),
+    ] {
+        let mut h = app(OUTSIDE_WALL);
+        h.state_mut().dim_prefer = prefer;
+        for px in [20.0, 40.0] {
+            let scale = wall_across(&mut h, px);
+            let mut off = -px / 2.0;
+            while off <= px / 2.0 {
+                h.state_mut().set_tool(Tool::Dimension(DimMode::Aligned, Vec::new()));
+                h.run();
+                click(&mut h, P2(5000.0, off / scale));
+                let Tool::Dimension(_, refs) = &h.state().tool else { panic!("the tool stays on") };
+                assert!(matches!(refs.as_slice(), [r] if faces.contains(&r.face)), "{prefer:?}, {px} px, {off} px off: {refs:?}");
+                off += 1.0;
+            }
+        }
+    }
+}
+
+/// Edit Dimension References on the outside wall's dimension.
+fn editing_references() -> (Harness<'static, BimApp>, Id) {
+    let mut h = app(OUTSIDE_WALL);
+    let id = ids(&h, "dimension")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    h.state_mut().start_dimension_refs_edit();
+    h.run();
+    (h, id)
+}
+
+fn edited_faces(h: &Harness<BimApp>) -> Vec<bimcraft_core::model::Face> {
+    h.state().dimension_refs_edit.as_ref().expect("still editing").refs.iter().map(|r| r.face).collect()
+}
+
+#[test]
+fn a_face_already_measured_to_lights_up_and_a_click_near_it_takes_it_out() {
+    use bimcraft_core::model::Face;
+    // Within a pixel or three of the face, on either side; 40 px across, the core's face is a pixel and a third from it.
+    for off in [-3.0, -2.0, -1.0, 0.0] {
+        let (mut h, _) = editing_references();
+        let scale = wall_across(&mut h, 40.0);
+        let p = P2(5000.0, -150.0 + off / scale);
+        hover(&mut h, p);
+        assert_eq!(h.state().dimension_reference_preview.map(|r| r.face), Some(Face::Right), "lit {off} px off");
+        click(&mut h, p);
+        assert_eq!(edited_faces(&h), [Face::Left, Face::Centre], "{off} px off");
+        // Clicked again there it comes back as what Prefer names: the core's face.
+        click(&mut h, p);
+        assert_eq!(edited_faces(&h), [Face::Left, Face::Centre, Face::CoreRight], "{off} px off");
+    }
+}
+
+#[test]
+fn tab_reaches_a_face_the_dimension_has_and_a_click_takes_it_out() {
+    use bimcraft_core::model::Face;
+    let (mut h, _) = editing_references();
+    // In the middle of the core, far from every face.
+    hover(&mut h, P2(5000.0, -60.0));
+    let wanted = |h: &Harness<BimApp>| h.state().dimension_reference_hover.is_some_and(|(_, r)| r.face == Face::Right);
+    for _ in 0..8 {
+        if !wanted(&h) {
+            key(&mut h, Key::Tab);
+        }
+    }
+    assert!(wanted(&h), "{:?}", h.state().dimension_reference_hover);
+    click(&mut h, P2(5000.0, -60.0));
+    assert_eq!(edited_faces(&h), [Face::Left, Face::Centre]);
+}
+
+/// Where the witness line of the dimension's reference `i` meets its line, and where it starts.
+fn witness_line(h: &Harness<BimApp>, id: Id, i: usize) -> (P2, P2) {
+    let d = dimension(h, id);
+    let of = d.refs[i];
+    let lines = bimcraft_core::render::witness_lines(&h.state().session.model, &d);
+    let w = lines.into_iter().find(|w| w.of == of).unwrap();
+    (w.tick, w.end.expect("it has a start of its own"))
+}
+
+/// Lines square to the dimension line, clear of it: two detail lines, dimensioned from below.
+const TWO_LINES: &str = r#"@a = detail_line {"start": [0, 0], "end": [0, 3000]}
+@b = detail_line {"start": [4000, 0], "end": [4000, 3000]}
+wall {"points": [[6000, 0], [6000, 3000]], "type": "Exterior - 300mm"}
+dimension {"refs": [{"id": "@a.id"}, {"id": "@b.id"}], "at": [2000, -1500]}"#;
+
+/// Three of them in one string.
+const THREE_LINES: &str = r#"@a = detail_line {"start": [0, 0], "end": [0, 3000]}
+@b = detail_line {"start": [4000, 0], "end": [4000, 3000]}
+@c = detail_line {"start": [9000, 0], "end": [9000, 3000]}
+dimension {"refs": [{"id": "@a.id"}, {"id": "@b.id"}, {"id": "@c.id"}], "at": [2000, -1500]}"#;
+
+#[test]
+fn the_grip_at_a_witness_lines_start_sets_its_gap_and_nothing_else() {
+    let mut h = app(TWO_LINES);
+    let id = ids(&h, "dimension")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    let before = dimension(&h, id);
+    let (tick, start) = witness_line(&h, id, 1);
+    assert!((tick.0 - 4000.0).abs() < 1e-6 && (tick.1 + 1500.0).abs() < 1e-6, "{tick:?}");
+    // Down to 700 mm off the line it measures, whichever way the pointer strays aside.
+    let (from, to) = (h.state().screen(start), h.state().screen(P2(4300.0, -700.0)));
+    drag_screen(&mut h, from, to, PointerButton::Primary);
+    let after = dimension(&h, id);
+    assert_eq!((&after.refs, after.at), (&before.refs, before.at));
+    assert!((after.gap(&after.refs[1]).unwrap() - 700.0).abs() < 20.0, "{:?} {}", after.gaps, h.state().status.text);
+    assert_eq!(after.gap(&after.refs[0]), None, "the other keeps its type's");
+    assert!((witness_line(&h, id, 1).1.1 + 700.0).abs() < 20.0);
+    // Past the dimension line it stops there; one step to undo.
+    let (from, to) = (h.state().screen(witness_line(&h, id, 1).1), h.state().screen(P2(4000.0, -2500.0)));
+    drag_screen(&mut h, from, to, PointerButton::Primary);
+    assert_eq!(dimension(&h, id).gaps[0].gap, 1500.0);
+    h.state_mut().run("undo", json!({}));
+    assert_eq!(dimension(&h, id), after);
+}
+
+#[test]
+fn tab_steps_a_dragged_witness_line_through_the_walls_other_lines() {
+    use bimcraft_core::model::Face;
+    let mut h = app(TWO_LINES);
+    let id = ids(&h, "dimension")[0];
+    let wall = ids(&h, "wall")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    let m = h.state().session.model.clone();
+    let x = |face| m.reference_line(&bimcraft_core::model::Reference::line(m.guid(wall), face)).unwrap().0.0;
+    let mut got = Vec::new();
+    for tabs in [0, 1, 2] {
+        let from = h.state().screen(witness_line(&h, id, 1).0);
+        // Right on its finish face: Prefer's core face all the same.
+        let to = h.state().screen(P2(x(Face::Left), 1000.0));
+        h.hover_at(from);
+        h.run();
+        h.event(button(from, true));
+        h.run();
+        h.hover_at(to);
+        h.run();
+        for _ in 0..tabs {
+            key(&mut h, Key::Tab);
+        }
+        h.event(button(to, false));
+        h.run();
+        got.push(dimension(&h, id).refs[1].face);
+        h.state_mut().run("undo", json!({}));
+        h.run();
+        assert_eq!(h.state().selection, vec![id]);
+    }
+    assert_eq!(got[..2], [Face::CoreLeft, Face::Left], "{got:?}");
+    assert!(!got[..2].contains(&got[2]), "{got:?}");
+}
+
+#[test]
+fn each_click_on_a_witness_lines_grip_goes_on_to_the_next_line_of_its_wall() {
+    use bimcraft_core::model::Face;
+    let mut h = app(TWO_LINES);
+    let (id, wall) = (ids(&h, "dimension")[0], ids(&h, "wall")[0]);
+    let guid = h.state().session.model.guid(wall);
+    let line = dimension(&h, id).refs[0];
+    let refs = json!([line, bimcraft_core::model::Reference::line(guid, Face::Centre)]);
+    h.state_mut().run("dimension", json!({"id": id, "refs": refs, "gaps": [{"ref": 1, "gap": 700}]}));
+    h.state_mut().selection = vec![id];
+    h.run();
+    // Clicked again and again in one place, though the grip goes with its line.
+    let at = h.state().screen(witness_tick(&h, id, 1));
+    let mut got = Vec::new();
+    for _ in 0..5 {
+        click_at(&mut h, at);
+        let d = dimension(&h, id);
+        assert_eq!((d.refs[0], d.gap(&d.refs[1])), (line, Some(700.0)), "{}", h.state().status.text);
+        assert_eq!(h.state().selection, vec![id]);
+        got.push(d.refs[1].face);
+    }
+    // This wall's core begins on its centre line: two lines in one place are one.
+    assert_eq!(got, [Face::Left, Face::Right, Face::CoreRight, Face::Centre, Face::Left]);
+    assert!(h.state().dimension_text_dialog.is_none(), "two quick clicks are two steps");
+    // A click on the other grip changes nothing; one a line has nowhere to go from says so.
+    let before = dimension(&h, id);
+    let at = h.state().screen(witness_line(&h, id, 1).1);
+    click_at(&mut h, at);
+    let at = h.state().screen(witness_tick(&h, id, 0));
+    click_at(&mut h, at);
+    assert_eq!((dimension(&h, id), h.state().selection.clone()), (before, vec![id]));
+}
+
+#[test]
+fn a_right_click_on_a_witness_lines_grip_offers_to_delete_that_line() {
+    let mut h = app(THREE_LINES);
+    let id = ids(&h, "dimension")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    let before = dimension(&h, id);
+    let at = h.state().screen(witness_tick(&h, id, 1));
+    right_click_at(&mut h, at);
+    press(&mut h, "Delete Witness Line");
+    let after = dimension(&h, id);
+    assert_eq!(after.refs, [before.refs[0], before.refs[2]], "{}", h.state().status.text);
+    // Off a grip the menu doesn't have it; and with two lines left it can't be chosen.
+    let line = h.state().screen(P2(6500.0, -1500.0));
+    right_click_at(&mut h, line);
+    assert!(h.query_by_label("Delete Witness Line").is_none());
+    key(&mut h, Key::Escape);
+    let at = h.state().screen(witness_tick(&h, id, 0));
+    right_click_at(&mut h, at);
+    if let Some(item) = h.query_by_label("Delete Witness Line") {
+        item.click();
+    }
+    h.run();
+    assert_eq!(dimension(&h, id).refs, after.refs);
+}
+
+fn witness_tick(h: &Harness<BimApp>, id: Id, i: usize) -> P2 {
+    let d = dimension(h, id);
+    let (n, st) = h.state().session.model.stations(&d);
+    let s = st.iter().find(|(_, _, r)| *r == d.refs[i]).unwrap().0;
+    d.at + n * s
+}
+
+#[test]
+fn tab_to_one_segment_and_delete_takes_only_that_piece() {
+    let mut h = app(THREE_LINES);
+    let id = ids(&h, "dimension")[0];
+    assert_eq!(field(&h, id, "values"), json!([4000.0, 5000.0]), "{}", h.state().status.text);
+    hover(&mut h, P2(6500.0, -1500.0));
+    key(&mut h, Key::Tab);
+    click(&mut h, P2(6500.0, -1500.0));
+    key(&mut h, Key::Delete);
+    assert_eq!(field(&h, id, "values"), json!([4000.0]), "{}", h.state().status.text);
+}
+
+#[test]
+fn prefer_shows_while_references_are_edited_and_is_kept_for_the_next_start() {
+    use bimcraft_core::dims::Prefer;
+    let (mut h, _) = editing_references();
+    assert!(h.query_by_label("Prefer:").is_some(), "the Options Bar has Prefer");
+    key(&mut h, Key::Escape);
+    h.run();
+    assert!(h.query_by_label("Prefer:").is_some(), "the dimension is still selected, with its grips");
+    key(&mut h, Key::Escape);
+    h.run();
+    assert!(h.query_by_label("Prefer:").is_none(), "and none with nothing selected");
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("settings.json");
+    h.state_mut().use_settings(file.clone());
+    h.state_mut().dim_prefer = Prefer::WallFaces;
+    h.run();
+    let mut again = app("");
+    again.state_mut().use_settings(file);
+    assert_eq!(again.state().dim_prefer, Prefer::WallFaces);
+    for p in Prefer::ALL {
+        assert_eq!(Prefer::from_key(p.key()), Some(p));
+    }
+}
+
+/// How many lines the frame painted halfway from black to the paper.
+fn half_toned_lines(h: &Harness<BimApp>) -> usize {
+    fn walk(s: &egui::Shape) -> usize {
+        let half = egui::Color32::from_gray(128);
+        match s {
+            egui::Shape::LineSegment { stroke, .. } => usize::from(stroke.color == half),
+            egui::Shape::Path(path) => usize::from(path.stroke.color == egui::epaint::ColorMode::Solid(half)),
+            egui::Shape::Vec(v) => v.iter().map(walk).sum(),
+            _ => 0,
+        }
+    }
+    h.output().shapes.iter().map(|c| walk(&c.shape)).sum()
+}
+
+#[test]
+fn a_dimension_string_follows_the_pointer_from_the_first_pick() {
+    use bimcraft_core::dims::Prefer;
+    let mut h = app(r#"wall {"points": [[0, 0], [0, 3000]]}
+wall {"points": [[4000, 0], [4000, 3000]]}"#);
+    h.state_mut().dim_prefer = Prefer::WallCentrelines;
+    h.state_mut().set_tool(Tool::Dimension(DimMode::Aligned, Vec::new()));
+    click(&mut h, P2(0.0, 1000.0));
+    let following = |h: &Harness<BimApp>, over: Option<usize>, at: P2| {
+        let app = h.state();
+        let m = &app.session.model;
+        let Tool::Dimension(mode, refs) = &app.tool else { panic!("{:?}", app.tool) };
+        let level = *ids(h, "level").first().unwrap();
+        let r = over.map(|i| bimcraft_core::model::Reference::line(m.guid(ids(h, "wall")[i]), bimcraft_core::model::Face::Centre));
+        let new = bimcraft_core::model::Dimension { level: m.guid(level), at, ..Default::default() };
+        app.dimension_following(m, *mode, refs, r, new).map(|d| m.dimension_values(&d))
+    };
+    // In the open, to the pointer; over the next wall, to that; over the one it has, which a click takes out, nothing.
+    assert_eq!(following(&h, None, P2(1500.0, 700.0)), Some(vec![1500.0]));
+    assert_eq!(following(&h, Some(1), P2(4050.0, 700.0)), Some(vec![4000.0]));
+    assert_eq!(following(&h, Some(0), P2(0.0, 700.0)), None);
+    // It is drawn over the plan, which moving the pointer doesn't draw again, and stays out of the model.
+    hover(&mut h, P2(0.0, 700.0));
+    let steps = h.state().session.history().len();
+    assert_eq!(half_toned_lines(&h), 0);
+    hover(&mut h, P2(1500.0, 1500.0));
+    assert!(half_toned_lines(&h) > 2, "its line, its witness line and its ticks");
+    assert_eq!(h.state().session.history().len(), steps);
+    click(&mut h, P2(1500.0, 1500.0));
+    assert!(ids(&h, "dimension").is_empty(), "one pick isn't a dimension yet");
+}
+
+/// What a dimension's grips, its menu and its references being edited look like, for a person to look at:
+/// `BIMCRAFT_WITNESS_DUMP=<folder>` writes them, light and dark.
+#[test]
+fn witness_line_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_WITNESS_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (look, theme) in [("light", egui::Theme::Light), ("dark", egui::Theme::Dark)] {
+        let mut h = app(r#"@west = wall {"points": [[0, 0], [0, 3000]], "type": "Exterior - 300mm"}
+@north = wall {"points": [[0, 3000], [5000, 3000]], "type": "Exterior - 300mm"}
+@east = wall {"points": [[5000, 3000], [5000, 0]], "type": "Exterior - 300mm"}
+@w = window {"host": "@north.ids.0", "at": [2500, 3000]}
+@d = dimension {"refs": [{"id": "@west.ids.0", "face": "core-left"}, {"id": "@w.id"}, {"id": "@east.ids.0", "face": "core-left"}], "at": [2500, 4100]}"#);
+        h.set_pixels_per_point(2.0);
+        h.run();
+        h.set_size(egui::vec2(1400.0, 850.0));
+        h.ctx.set_theme(theme);
+        let id = ids(&h, "dimension")[0];
+        h.run();
+        h.state_mut().selection = vec![id];
+        h.run();
+        let at = h.state().screen(P2(2500.0, 2000.0));
+        h.hover_at(at);
+        h.run();
+        let shot = |h: &mut Harness<BimApp>, name: &str| {
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("{name}-{look}.png"))).unwrap();
+        };
+        shot(&mut h, "grips");
+        let at = h.state().screen(witness_tick(&h, id, 1));
+        right_click_at(&mut h, at);
+        shot(&mut h, "menu");
+        press(&mut h, "Edit Dimension References");
+        let at = h.state().screen(P2(5100.0, 1200.0));
+        h.hover_at(at);
+        h.run();
+        shot(&mut h, "editing");
+        key(&mut h, Key::Escape);
+        key(&mut h, Key::Escape);
+        h.state_mut().set_tool(Tool::Dimension(DimMode::Aligned, Vec::new()));
+        click(&mut h, P2(0.0, 1200.0));
+        hover(&mut h, P2(2200.0, 1200.0));
+        shot(&mut h, "following");
+        hover(&mut h, P2(4950.0, 1200.0));
+        shot(&mut h, "following-to-a-wall");
     }
 }

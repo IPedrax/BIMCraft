@@ -19,6 +19,11 @@ fn id_of(v: &Value) -> Id {
     v["id"].as_u64().unwrap_or_else(|| panic!("no id in {v}"))
 }
 
+/// The one element a command made.
+fn made(v: &Value) -> Id {
+    v["id"].as_u64().or_else(|| v["ids"][0].as_u64()).unwrap_or_else(|| panic!("nothing made in {v}"))
+}
+
 /// A box of four walls, 8000 by 6000 on their centre lines, 200 mm thick: south, east, north, west.
 fn house(s: &mut Session) -> Vec<Id> {
     let r = run(s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true}));
@@ -897,4 +902,83 @@ fn a_dimension_measures_to_a_midpoint_which_follows_and_lies_on_a_curve() {
         let d = id_of(&run(&mut s, "dimension", json!({"kind": "linear", "orient": "vertical", "refs": refs, "at": [-900, 5000]})));
         assert!((values(&mut s, d)[0].as_f64().unwrap_or_default() - 2000.0).abs() < 1.0, "{}", values(&mut s, d));
     }
+}
+
+#[test]
+fn a_witness_line_keeps_a_gap_of_its_own_through_edits_copies_and_a_file() {
+    let mut s = Session::new();
+    let a = made(&run(&mut s, "wall", json!({"points": [[0, 0], [0, 3000]]})));
+    let b = made(&run(&mut s, "wall", json!({"points": [[4000, 0], [4000, 3000]]})));
+    let c = made(&run(&mut s, "wall", json!({"points": [[9000, 0], [9000, 3000]]})));
+    let refs = json!([{"id": a}, {"id": b}, {"id": c}]);
+    let id = made(&run(&mut s, "dimension", json!({"refs": refs, "at": [2000, -2000]})));
+    let dim = |s: &Session, id: Id| match s.model.elements.get(id) {
+        Some(Element::Dimension(d)) => d.clone(),
+        e => panic!("{e:?}"),
+    };
+    let start = |s: &Session, id: Id, i: usize| {
+        let d = dim(s, id);
+        crate::render::witness_lines(&s.model, &d).into_iter().find(|w| w.of == d.refs[i]).and_then(|w| w.end).unwrap().1
+    };
+    let natural = start(&s, id, 1);
+    run(&mut s, "dimension", json!({"id": id, "gaps": [{"ref": 1, "gap": 800}]}));
+    assert!((start(&s, id, 1) + 800.0).abs() < 1e-6, "{}", start(&s, id, 1));
+    assert_eq!(start(&s, id, 0), natural, "the others start where their type says");
+    // It stays when another reference goes, and goes with its own.
+    run(&mut s, "dimension", json!({"id": id, "refs": [{"id": b}, {"id": c}]}));
+    assert_eq!(dim(&s, id).gaps.len(), 1);
+    assert!((start(&s, id, 0) + 800.0).abs() < 1e-6);
+    // A copy with its walls keeps it, on the copies.
+    let copy = run(&mut s, "copy", json!({"ids": [b, c, id], "by": [0, 9000]}));
+    let made_ids: Vec<Id> = serde_json::from_value(copy["ids"].clone()).unwrap();
+    let copied = made_ids.into_iter().find(|i| matches!(s.model.elements.get(*i), Some(Element::Dimension(_)))).unwrap();
+    assert!((start(&s, copied, 0) - 8200.0).abs() < 1e-6, "{}", start(&s, copied, 0));
+    // In a file and back.
+    let text = serde_json::to_string(&*s.model).unwrap();
+    let (back, left_out) = Model::read(&text).unwrap();
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert_eq!(back.elements.get(id), s.model.elements.get(id));
+    // Null goes back to the type's; what is no gap is refused.
+    for (gap, says) in [(json!(-1), "gap"), (json!(1e12), "gap"), (json!("far"), "gap")] {
+        assert!(err(&mut s, "dimension", json!({"id": id, "gaps": [{"ref": 0, "gap": gap}]})).contains(says));
+    }
+    assert!(err(&mut s, "dimension", json!({"id": id, "gaps": [{"ref": 2, "gap": 5}]})).contains("0 to 1"));
+    run(&mut s, "dimension", json!({"id": id, "gaps": [{"ref": 0, "gap": null}]}));
+    assert!(dim(&s, id).gaps.is_empty());
+    // Deleting the wall it measures takes the reference and the gap.
+    run(&mut s, "undo", json!({}));
+    run(&mut s, "undo", json!({}));
+    run(&mut s, "dimension", json!({"id": id, "gaps": [{"ref": 0, "gap": 500}, {"ref": 1, "gap": 600}]}));
+    run(&mut s, "delete", json!({"ids": [b]}));
+}
+
+#[test]
+fn the_next_line_of_a_window_is_its_left_jamb_then_its_right_and_a_wall_passes_what_is_measured() {
+    use crate::model::{Face, Reference};
+    let mut s = Session::new();
+    // Drawn from east to west: the window's start is on the right.
+    let wall = made(&run(&mut s, "wall", json!({"points": [[8000, 0], [0, 0]]})));
+    let window = made(&run(&mut s, "window", json!({"host": wall, "at": [4000, 0]})));
+    let end = made(&run(&mut s, "wall", json!({"points": [[0, 0], [0, 4000]]})));
+    let id = made(&run(&mut s, "dimension", json!({"refs": [{"id": end}, {"id": window}], "at": [2000, -2000]})));
+    let mut next = |at: usize| {
+        let Some(Element::Dimension(d)) = s.model.elements.get(id) else { panic!("no dimension") };
+        let r = s.model.next_reference(d, at);
+        let mut refs = d.refs.clone();
+        if let Some(r) = r {
+            refs[at] = r;
+            run(&mut s, "dimension", json!({"id": id, "refs": refs}));
+        }
+        (r.map(|r: Reference| r.face), values(&mut s, id)[0].as_f64().unwrap())
+    };
+    let (left, right, centre) = (next(1), next(1), next(1));
+    assert_eq!([left.0, right.0, centre.0], [Some(Face::End), Some(Face::Start), Some(Face::Centre)]);
+    assert!(left.1 < centre.1 && centre.1 < right.1, "{left:?} {centre:?} {right:?}");
+    // A wall of one layer: its two faces, no core apart from them.
+    assert_eq!([next(0).0, next(0).0, next(0).0], [Some(Face::Left), Some(Face::Right), Some(Face::Centre)]);
+    // Its thickness dimensioned, each side has only the centre line left, and then passes the other side.
+    let refs = json!([{"id": end, "face": "left"}, {"id": end, "face": "right"}]);
+    let id = made(&run(&mut s, "dimension", json!({"refs": refs, "at": [2000, 2000]})));
+    let Some(Element::Dimension(d)) = s.model.elements.get(id) else { panic!("no dimension") };
+    assert_eq!(s.model.next_reference(d, 0).map(|r| r.face), Some(Face::Centre));
 }

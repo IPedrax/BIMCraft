@@ -1416,9 +1416,13 @@ reference, or is deleted left with fewer than two, and the reply's `warning` say
 command's step); a type's layers given again keep their GUIDs (`commands::keep_layers`): by the GUIDs given, as Type Properties sends
 them, so a moved layer takes its dimensions with it; without, by place when as many are given, else alike layers from
 each end, so one inserted or taken out moves no dimension onto another layer. The Dimension tool's Options Bar has Revit's **Prefer** (`dims::Prefer`: Wall
-centerlines, the default, Wall faces, Center of core, Faces of core): a click anywhere over a wall takes the line it names nearest
-the pointer (`dims::preferred`), unless a line lies right under the pointer (within a pixel and a half), and lights it (`pal().hover`, the element itself left untinted), and Tab starts from that
-line and reaches every line across the wall. Floors already follow a wall's core: Pick Walls' **Extend into wall (to core)**,
+centerlines, Wall faces, Center of core, or Faces of core, the default; the desktop remembers it between starts): a click anywhere over a
+wall takes the line it names nearest the pointer (`dims::preferred`), however near another line lies, and lights it (`pal().hover`, the
+element itself left untinted); Tab steps on from that line to every other line across the wall, nearest first. A click on a witness line's
+grip steps through the lines most often wanted instead (`Model::next_reference`: a wall's centre line, faces and core faces; a door's or a
+window's centre line, left and right jambs). From the first pick on, the dimension follows the pointer in the project's halftone
+(`BimApp::dimension_following`, painted over the plan or the section, which isn't drawn again): with the reference under the pointer in it,
+or, with nothing there and one pick, its string run to the pointer itself (`Dimension::loose`, never stored). Floors already follow a wall's core: Pick Walls' **Extend into wall (to core)**,
 on for a floor, as Revit's.
 
 A dimension (`Dimension`, the `dimension` command) measures the model as it is, so it follows what it measures. Its `refs` are lines
@@ -1460,7 +1464,8 @@ arc's length along it (`reference_sweep`), all of it or, with two point referenc
 Each dimension has a dimension type (`dims.rs`, `Model::dimension_types`, a library entry `Kind::DimensionType`, the `dimension_type` command),
 Revit's type parameters with lengths in mm on paper: Dimension String Type (continuous, baseline, ordinate), tick mark (diagonal, arrow, open
 arrow, dot, none) and its size, line and tick pens, colour, dimension line extension, Witness Line Control (gap to element, or fixed to the
-dimension line with its length), witness line gap and extension, baseline spacing, centre marks, and its text: font (as text types take one,
+dimension line with its length), witness line gap (a witness line may have its own instead: `Dimension::gaps`, model millimetres
+from what it measures, the command's `gaps`, file format 47) and extension, baseline spacing, centre marks, and its text: font (as text types take one,
 `DimensionType::lettering`), size, bold, italic, underline, width factor, offset, opaque or transparent background, Read Convention, units and
 rounding (`DimensionType::length`), and the radius and diameter symbols and the equality text. A project starts with `Diagonal - 2.5mm Arial`,
 which aligned, linear, angular and arc length dimensions start in, and `Arrow - 2.5mm Arial`, which radial and diameter ones do
