@@ -11091,7 +11091,9 @@ fn railing(d: &mut Drawing, m: &Model, rl: &Railing, on: Option<Guid>, level: Gu
                 }
             }
             crate::railings::Piece::Tube(g) if g.a[2].min(g.b[2]) < cut => draw(d, g.footprint(), true, false),
-            crate::railings::Piece::Upright(u) if u.bottom() < cut => draw(d, u.outline(), true, false),
+            crate::railings::Piece::Upright(u) if u.bottom() < cut && part.at.kind != crate::model::RailingPartKind::Rail => {
+                draw(d, u.outline(), true, false);
+            }
             _ => {}
         }
     }
@@ -11126,6 +11128,15 @@ fn railing(d: &mut Drawing, m: &Model, rl: &Railing, on: Option<Guid>, level: Gu
                     }
                 }
             }
+        }
+    }
+    // A rail's caps over its posts, over the rail they are on.
+    for part in parts.iter().filter(|p| p.at.kind == crate::model::RailingPartKind::Rail) {
+        let crate::railings::Piece::Upright(u) = &part.piece else { continue };
+        let over = u.bottom() >= cut;
+        if if over { above } else { below } != Shown::Out {
+            d.fill(&[u.outline()], PAPER);
+            draw(d, u.outline(), true, over);
         }
     }
     true

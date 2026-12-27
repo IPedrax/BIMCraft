@@ -4,13 +4,14 @@
 
 use crate::geom::{self, P2};
 use crate::model::{
-    Element, Guid, MAX_BALUSTERS, MAX_POINTS, Model, PanelPart, PartAt, PartShape, Placing, PostKind, PostPart, RailPart, RailProfile,
-    Railing, RailingPartEdit, RailingPartKind, RailingType, Transition,
+    AtPosts, Element, Fitting, Guid, MAX_BALUSTERS, MAX_POINTS, Model, PanelPart, PartAt, PartShape, Placing, PostKind, PostPart, RailPart,
+    RailProfile, Railing, RailingPartEdit, RailingPartKind, RailingType, Transition,
 };
 use crate::runs::Geom;
 use crate::view3d::P3;
 use crate::walls::Plane;
 
+pub mod cap;
 pub mod path;
 pub mod uprights;
 
@@ -378,7 +379,7 @@ pub fn parts(m: &Model, rl: &Railing) -> Vec<Part> {
     let Some(t) = m.types.railing.get(&rl.type_name) else { return Vec::new() };
     let line = crate::stairs::railing(m, rl);
     let plan: Vec<P2> = line.iter().map(|(p, _)| *p).collect();
-    let ground = Ground::of(m, &hosts(rl), &plan, rl.base_offset);
+    let ground = Ground::under_railing(m, rl, t, &plan);
     let (t, sections) = profiled(m, t);
     let mut out = build(m, &t, &sections, line, &ground, rl.flip).0;
     edited(m, &t, &mut out, &rl.parts);
@@ -494,6 +495,9 @@ impl Stretch {
 pub struct Ground {
     hosts: Vec<Host>,
     lift: f64,
+    /// The line with each landing at its own height and straight up at the flight, where a rail needs it: one that ends in
+    /// its posts, or one under those raised over the landings ([`carried`]).
+    low: Option<Line>,
 }
 
 /// What is under a point, how high its top is and a step's riser, if anything is.
@@ -505,12 +509,20 @@ const FINE: f64 = 20.0;
 impl Ground {
     /// Nothing under the line: the posts stand on it.
     pub fn none() -> Ground {
-        Ground { hosts: Vec::new(), lift: 0.0 }
+        Ground { hosts: Vec::new(), lift: 0.0, low: None }
     }
 
     /// The hosts `hosts` under `plan`, `lift` added to their tops.
     pub fn of(m: &Model, hosts: &[Guid], plan: &[P2], lift: f64) -> Ground {
-        Ground { hosts: hosts.iter().filter_map(|g| Host::of(m, *g, plan)).collect(), lift }
+        Ground { hosts: hosts.iter().filter_map(|g| Host::of(m, *g, plan)).collect(), lift, low: None }
+    }
+
+    /// What railing `rl`, of type `t`, stands on along `plan`, and the line its rails under the high ones follow.
+    fn under_railing(m: &Model, rl: &Railing, t: &RailingType, plan: &[P2]) -> Ground {
+        let own = || RailingType { transition: Transition::Gooseneck, extension: 0.0, ..t.clone() };
+        let needed = t.transition == Transition::Raised || t.rails.iter().any(|r| r.at_posts == AtPosts::Stops);
+        let low = needed.then(|| Line::new(crate::stairs::railing_of(m, rl, &own())));
+        Ground { low, ..Ground::of(m, &hosts(rl), plan, rl.base_offset) }
     }
 
     /// The top of what is under `p`: a step, a landing or a surface.
@@ -642,42 +654,19 @@ pub fn build(
     }
     let top = height(t);
     let line = Line::new(line);
+    let main = &line;
     let mut fit = uprights::Fit::default();
     if line.length() <= 1e-6 {
         return (Vec::new(), fit);
     }
     let (mut heights, mut triangles) = (std::collections::BTreeSet::new(), 0usize);
     let mut out = Vec::new();
-    for (ri, r) in rails.iter().enumerate() {
-        let d = rail_depth(r);
-        let profiled = sections.get(ri).and_then(Option::as_ref);
-        let round = profiled.is_none() && r.shape == PartShape::Circle;
-        // The solver makes its centre line from the railing's, moved across (to its profile's box's middle); the sweeper its
-        // surface, of each of its outlines.
-        let across = profiled.map_or(0.0, |s| if flip { -s.across } else { s.across });
-        let moved = crate::stairs::offset(&line.pts, r.offset + across);
-        let rings: Vec<Vec<(f64, f64)>> = match profiled {
-            Some(s) if flip => s.rings.iter().map(|q| mirrored(q)).collect(),
-            Some(s) => s.rings.clone(),
-            None if round => vec![circle(r.width / 2.0)],
-            None => vec![rectangle(r.width, d)],
-        };
-        // Rails apart where the line steps: each a sweep of its own, the higher running on over the lower.
-        let pieces = path::rails(&moved, r, t.transition == Transition::Separate);
-        let last = pieces.len().saturating_sub(1);
-        for (k, path) in pieces.into_iter().enumerate() {
-            let path = path::extended(&path, if k == 0 { r.extend_start } else { 0.0 }, if k == last { r.extend_end } else { 0.0 });
-            for profile in &rings {
-                out.push(Part {
-                    piece: Piece::Sweep { path: path.clone(), profile: profile.clone(), width: r.width, depth: d, round },
-                    material: r.material.clone(),
-                    which: Which::Rail(ri),
-                    at: PartAt { kind: RailingPartKind::Rail, name: r.name.clone(), index: k },
-                    own: r.material.clone(),
-                });
-            }
-        }
-    }
+    // The line rail `r` runs along: one that ends in its posts, or one under those raised over the landings, the low line.
+    let raised = t.transition == Transition::Raised;
+    let carried = carried(&rails, &posts);
+    let on_low = |r: &RailPart| r.at_posts == AtPosts::Stops || (raised && r.height < carried);
+    let along = |r: &RailPart| ground.low.as_ref().filter(|_| on_low(r)).unwrap_or(&line);
+    let curved = |r: &RailPart| fitting_of(t, r, carried) == Fitting::Eased;
     let rail = |name: &Option<String>| name.as_ref().and_then(|n| rails.iter().find(|r| &r.name == n));
     let plan: Vec<P2> = line.pts.iter().map(|(p, _)| *p).collect();
     let stretches = ground.stretches(&plan);
@@ -705,6 +694,65 @@ pub fn build(
             (*s, shaped.unwrap_or_else(|| section(p.shape, p.width, p.depth)) / 2.0)
         })
         .collect();
+    // Where rails end in their posts: each one's line, and how high the highest end is at each post.
+    let low = ground.low.as_ref().unwrap_or(&line);
+    let ended = if rails.iter().any(|r| r.at_posts == AtPosts::Stops) { ended_at_posts(low, &halves) } else { Ended::default() };
+    // Each rail bent by fittings or capped, as it is drawn: what goes up to it goes up to that.
+    let mut drawn: Vec<(&str, Vec<Vec<P3>>)> = Vec::new();
+    for (ri, r) in rails.iter().enumerate() {
+        let d = rail_depth(r);
+        let line = along(r);
+        let profiled = sections.get(ri).and_then(Option::as_ref);
+        let round = profiled.is_none() && r.shape == PartShape::Circle;
+        // The solver makes its centre line from the railing's, moved across (to its profile's box's middle); the sweeper its
+        // surface, of each of its outlines.
+        let across = profiled.map_or(0.0, |s| if flip { -s.across } else { s.across });
+        let moved = |line: &[(P2, f64)]| crate::stairs::offset(line, r.offset + across);
+        let rings: Vec<Vec<(f64, f64)>> = match profiled {
+            Some(s) if flip => s.rings.iter().map(|q| mirrored(q)).collect(),
+            Some(s) => s.rings.clone(),
+            None if round => vec![circle(r.width / 2.0)],
+            None => vec![rectangle(r.width, d)],
+        };
+        // Rails apart where the line steps: each a sweep of its own, the higher running on over the lower.
+        let capped = r.cap > 0.0 && r.at_posts == AtPosts::Over;
+        let pieces: Vec<Vec<P3>> = match r.at_posts {
+            AtPosts::Stops => ended.0.iter().map(|piece| path::rail(&moved(piece), r)).collect(),
+            _ => {
+                let level = if capped { cap::level_ends(line, r, curved(r), &at_posts) } else { line.pts.clone() };
+                path::rails(&moved(&level), r, t.transition == Transition::Separate, curved(r))
+            }
+        };
+        if capped {
+            for &s in &at_posts {
+                let Some((at, _, u)) = line.point(s) else { continue };
+                let shift = r.offset + across;
+                let c = line.aside(s, shift).unwrap_or(at + u.perp() * shift);
+                let Some((k, z)) = cap::seat(&pieces, c, u, r.cap) else { continue };
+                let at = PartAt { kind: RailingPartKind::Rail, name: r.name.clone(), index: k };
+                for (upright, _) in cap::over(m, r, profiled, [c.0, c.1, z], if flip { u * -1.0 } else { u }) {
+                    out.push(upright_part(upright, r.material.clone(), &r.material, Which::Rail(ri), &at));
+                }
+            }
+        }
+        if capped || (curved(r) && r.at_posts != AtPosts::Stops) {
+            // Along the rail's own line across, not its profile's middle.
+            drawn.push((r.name.as_str(), pieces.clone()));
+        }
+        let last = pieces.len().saturating_sub(1);
+        for (k, path) in pieces.into_iter().enumerate() {
+            let path = path::extended(&path, if k == 0 { r.extend_start } else { 0.0 }, if k == last { r.extend_end } else { 0.0 });
+            for profile in &rings {
+                out.push(Part {
+                    piece: Piece::Sweep { path: path.clone(), profile: profile.clone(), width: r.width, depth: d, round },
+                    material: r.material.clone(),
+                    which: Which::Rail(ri),
+                    at: PartAt { kind: RailingPartKind::Rail, name: r.name.clone(), index: k },
+                    own: r.material.clone(),
+                });
+            }
+        }
+    }
     let post_half = |s: f64| halves.iter().filter(|(at, _)| (at - s).abs() < 1.0).map(|(_, half)| *half).fold(0.0, f64::max);
     for (bi, b) in posts.iter().enumerate().filter(|(_, p)| p.kind == PostKind::Baluster) {
         let along = b.family.as_ref().and_then(|f| uprights::size(m, f)).map_or(section(b.shape, b.width, b.depth), |(_, along)| along);
@@ -728,7 +776,11 @@ pub fn build(
     // Each named the how-manyth of its part it is along the line.
     uprights.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.total_cmp(&b.2)));
     let mut counted: Vec<usize> = vec![0; posts.len()];
+    // The highest rail, which a post or a baluster goes up to where it names none.
+    let highest = rails.iter().reduce(|a, b| if b.height > a.height { b } else { a });
     for (pi, p, s) in uprights {
+        let over = rail(&p.top).or(highest.filter(|_| p.top.is_none()));
+        let line = over.map_or(&line, along);
         let Some((at, z, u)) = line.point(s) else { continue };
         let index = counted.get(pi).copied().unwrap_or(0);
         if let Some(c) = counted.get_mut(pi) {
@@ -738,21 +790,44 @@ pub fn build(
         // A family's upright stands where the line is lowest under it and goes up to where it is highest over it, so on a
         // slope neither end leaves a gap: what is over is inside the rail.
         let family = uprights::family_at(p, s, line.length());
-        let (across, along) = family.and_then(|f| uprights::size(m, f)).unwrap_or((p.width, section(p.shape, p.width, p.depth)));
+        let (across, along_line) = family.and_then(|f| uprights::size(m, f)).unwrap_or((p.width, section(p.shape, p.width, p.depth)));
         let (low, high) = match family {
-            Some(_) => uprights::reach(&line, s, along / 2.0).unwrap_or((z, z)),
+            Some(_) => uprights::reach(&line, s, along_line / 2.0).unwrap_or((z, z)),
             None => (z, z),
         };
         // On a rail, that rail's top. Lifted, over the railing's line (a stair's nosing line, a landing, a floor, run on
         // where it joins two heights) as a rail that high is, so a bottom rail and the balusters over it meet at every
         // tread. Else on the step, the landing or the floor under it (moved past the stair's side, on the tread the
         // railing's line is over there).
+        let beneath = |under: &Line, half: f64| {
+            if half > 0.0 { uprights::reach(under, s, half).map(|r| r.0) } else { under.point(s).map(|q| q.1) }
+        };
         let bottom = match (p.kind, rail(&p.bottom)) {
-            (PostKind::Baluster, Some(r)) => low + r.height + p.bottom_offset,
-            _ if p.bottom_offset > 0.0 => z + p.bottom_offset,
+            (PostKind::Baluster, Some(r)) => {
+                beneath(along(r), if family.is_some() { along_line / 2.0 } else { 0.0 }).unwrap_or(low) + r.height + p.bottom_offset
+            }
+            _ if p.bottom_offset > 0.0 => {
+                let under = ground.low.as_ref().filter(|_| raised).unwrap_or(main);
+                beneath(under, 0.0).unwrap_or(z) + p.bottom_offset
+            }
             _ => ground.at(c).or_else(|| ground.at(at)).unwrap_or(z) + p.bottom_offset,
         };
+        // Under curved fittings or a cap, up to where the rail is highest over it.
+        let bent = |r: &RailPart| {
+            let pieces = &drawn.iter().find(|(name, _)| *name == r.name)?.1;
+            let half = u * (along_line / 2.0);
+            let over = |q: P2| pieces.iter().filter_map(|path| path::height_at(path, q, rail_depth(r) / 2.0)).reduce(f64::max);
+            [c - half, c, c + half].into_iter().filter_map(over).reduce(f64::max)
+        };
+        // A post runs past the rail it goes up to where that ends in it, as high as the highest end there.
+        let past = over.filter(|r| p.kind == PostKind::Post && r.at_posts == AtPosts::Stops).map(|r| {
+            let end = ended.1.iter().filter(|(at, _)| (at - s).abs() < 1.0).map(|(_, z)| *z).reduce(f64::max);
+            end.unwrap_or(high) + r.height + p.past.unwrap_or(crate::model::POST_PAST)
+        });
         let up = match rail(&p.top) {
+            _ if let Some(z) = past => z,
+            Some(r) if p.kind == PostKind::Post && r.at_posts == AtPosts::Beside => high + r.height + p.top_offset,
+            Some(r) if let Some(z) = bent(r) => z + p.top_offset,
             Some(r) => high + r.height - rail_depth(r) + p.top_offset,
             None => z + top + p.top_offset,
         };
@@ -770,7 +845,7 @@ pub fn build(
                 uprights::stand(m, f, [c.0, c.1, bottom], if flip { u * -1.0 } else { u }, up - bottom)
             };
             fit.count(&forms, up - bottom);
-            if let Some(r) = rail(&p.top).filter(|_| high - z > 0.5 && !forms.is_empty())
+            if let Some(r) = rail(&p.top).filter(|_| past.is_none() && high - z > 0.5 && !forms.is_empty())
                 && (high - low > rail_depth(r) || across > r.width + 1e-6)
             {
                 fit.through += 1;
@@ -837,6 +912,82 @@ pub fn build(
         }
     }
     (out, fit)
+}
+
+/// Rails' lines, each point with the height of what it runs along; and how high the highest is at each post one ends in.
+type Ended = (Vec<Vec<(P2, f64)>>, Vec<(f64, f64)>);
+
+/// The lines of rails that end in their posts, each with the heights of what it runs along, and how high the highest is at
+/// each post one ends in: `line` cut at each of `posts` (its place, and how deep half of it is) where it turns or steps
+/// inside the post, each piece run on straight to the post's middle; and at a step with no post.
+fn ended_at_posts(line: &Line, posts: &[(f64, f64)]) -> Ended {
+    let len = line.length();
+    let pts: Vec<(f64, P2, f64)> = line.at.iter().zip(&line.pts).map(|(s, (p, z))| (*s, *p, *z)).collect();
+    // Each cut: the post's middle if one is there, and the first and the last point of the line in it.
+    let mut cuts: Vec<(Option<f64>, usize, usize)> = Vec::new();
+    for (i, w) in pts.windows(3).enumerate() {
+        let &[a, b, c] = w else { continue };
+        let slope = |p: (f64, P2, f64), q: (f64, P2, f64)| (q.2 - p.2) / (q.0 - p.0).max(1e-9);
+        let step = |p: (f64, P2, f64), q: (f64, P2, f64)| q.0 - p.0 <= 1.0 + 1e-9 && (q.2 - p.2).abs() > 1.0;
+        let turns = (b.1 - a.1).unit().dot((c.1 - b.1).unit()) < 0.9998;
+        if !turns && !step(a, b) && !step(b, c) && (slope(a, b) - slope(b, c)).abs() < 0.01 {
+            continue;
+        }
+        let post = posts
+            .iter()
+            // One whose slope changes just before the post (a landing's edge) still runs straight on into it.
+            .filter(|(s, half)| *s > 1.0 && *s < len - 1.0 && (s - b.0).abs() <= if turns { half + 2.0 } else { 2.0 * half + 2.0 })
+            .min_by(|x, y| (x.0 - b.0).abs().total_cmp(&(y.0 - b.0).abs()))
+            .map(|(s, _)| *s);
+        match cuts.last_mut() {
+            Some((Some(s), _, last)) if post.is_some_and(|p| (p - *s).abs() < 1.0) => *last = i + 1,
+            _ if post.is_some() => cuts.push((post, i + 1, i + 1)),
+            _ if step(b, c) => cuts.push((None, i + 1, i + 2)),
+            _ => {}
+        }
+    }
+    let mut ends: Vec<(f64, f64)> =
+        posts.iter().filter_map(|(s, _)| (*s <= 1.0 || *s >= len - 1.0).then(|| line.point(*s)).flatten().map(|q| (*s, q.1))).collect();
+    // A piece with its end `s` along, cut there or run on straight; `from` its start, else its end.
+    let to = |mut piece: Vec<(f64, P2, f64)>, s: f64, from: bool| -> Vec<(f64, P2, f64)> {
+        if from {
+            piece.reverse();
+        }
+        let sign = if from { -1.0 } else { 1.0 };
+        while piece.len() > 2 && piece.iter().rev().nth(1).is_some_and(|q| (q.0 - s) * sign >= -5.0) {
+            piece.pop();
+        }
+        if let [.., a, b] = piece.as_mut_slice()
+            && (b.0 - a.0).abs() > 1e-9
+        {
+            let k = (s - a.0) / (b.0 - a.0);
+            *b = (s, a.1 + (b.1 - a.1) * k, a.2 + (b.2 - a.2) * k);
+        }
+        if from {
+            piece.reverse();
+        }
+        piece
+    };
+    let mut out = Vec::new();
+    let (mut from, mut start) = (0usize, None);
+    for (post, first, last) in cuts.into_iter().chain([(None, pts.len().saturating_sub(1), pts.len())]) {
+        let mut piece = pts.get(from..=first).map(<[_]>::to_vec).unwrap_or_default();
+        if let Some(s) = start {
+            piece = to(piece, s, true);
+        }
+        if let Some(s) = post {
+            piece = to(piece, s, false);
+        }
+        if let (Some(a), Some(b)) = (piece.first(), piece.last())
+            && b.0 - a.0 > 1.0
+        {
+            ends.extend(start.map(|s| (s, a.2)));
+            ends.extend(post.map(|s| (s, b.2)));
+            out.push(piece.into_iter().map(|(_, p, z)| (p, z)).collect());
+        }
+        (from, start) = (last, post);
+    }
+    (out, ends)
 }
 
 /// The height of what a railing stands on `s` along `line`: a stair's nosing line, a landing's top; the railing's line
@@ -1207,6 +1358,90 @@ fn upright(line: Vec<Point>, overhang: f64) -> Vec<Point> {
     out
 }
 
+/// A landing a rail crosses level: from and to how far along the line is as high as `z`, which is past the landing's end into
+/// the upper flight as far as the rail's corner and its easing there need, so nowhere is it lower than the flight's line.
+struct Level {
+    from: f64,
+    to: f64,
+    z: f64,
+}
+
+/// How high the lowest rail is that takes type `t`'s level line over its landings: the one its posts and balusters go up to,
+/// else its highest. What is under it (a bottom rail) keeps each landing's own height.
+fn carried(rails: &[RailPart], posts: &[PostPart]) -> f64 {
+    let named = |n: &String| rails.iter().find(|r| r.name == *n).map(|r| r.height);
+    let tops = posts.iter().filter_map(|p| p.top.as_ref().and_then(named)).reduce(f64::min);
+    tops.or_else(|| rails.iter().map(|r| r.height).reduce(f64::max)).unwrap_or(0.0)
+}
+
+/// How rail `r` of type `t` makes its changes of slope: where it doesn't say, curved if it is one of those raised over the
+/// landings (`carried` high or more), else mitred.
+fn fitting_of(t: &RailingType, r: &RailPart, carried: f64) -> Fitting {
+    match r.fitting {
+        Fitting::Usual if t.transition == Transition::Raised && r.height >= carried && r.at_posts != AtPosts::Stops => Fitting::Eased,
+        Fitting::Usual => Fitting::Mitred,
+        own => own,
+    }
+}
+
+/// The landings between flights, or before an upper one, that type `t`'s rails cross level at the upper flight's height;
+/// and how far before each the drop to the lower flight stands, so the rail's corner and its turn down fit there. `corners`
+/// are the line's turns in plan: how far along, and the tangent of half the turn (to the left over 0).
+fn levels(m: &Model, t: &RailingType, stretches: &[Stretch], corners: &[(f64, f64)]) -> (Vec<Level>, f64) {
+    let (mut rails, posts, _) = stack(&profiled(m, t).0);
+    let carried = carried(&rails, &posts);
+    rails.retain(|r| r.height >= carried && r.at_posts != AtPosts::Stops);
+    // How much of a level stretch a rail takes past a corner: half its width, further where the corner turns to its side.
+    // or as far as its cap over the post there reaches.
+    let posted = posts.iter().any(|p| p.kind == PostKind::Post);
+    let past = |r: &RailPart, tan: f64| {
+        let cap = if posted && r.at_posts == AtPosts::Over { r.cap / 2.0 } else { 0.0 };
+        ((r.width / 2.0 + r.corner) * tan.abs() + r.offset * tan).max(cap)
+    };
+    let most = |f: &dyn Fn(&RailPart) -> f64| rails.iter().map(f).fold(0.0, f64::max);
+    let eased = |r: &RailPart| fitting_of(t, r, carried) == Fitting::Eased;
+    let mut out = Vec::new();
+    let mut before = 0.0f64;
+    let mut i = 0;
+    while i < stretches.len() {
+        let n = stretches.iter().skip(i).take_while(|x| x.landing()).count();
+        let (Some(first), Some(last)) = (stretches.get(i), stretches.get(i + n.saturating_sub(1))) else { break };
+        if n == 0 {
+            i += 1;
+            continue;
+        }
+        // The flights either side: how high the nosing line is where each meets the landing, how steep, and its stretch.
+        let side = |j: Option<usize>, start: bool| {
+            let j = j?;
+            let x = stretches.get(j).filter(|x| x.step() && x.to - x.from > 1.0)?;
+            let (a, b) = nosed(stretches, j);
+            Some((if start { a } else { b }, (b - a).abs() / (x.to - x.from), x.to - x.from))
+        };
+        let (down, up) = (side(i.checked_sub(1), false), side(Some(i + n), true));
+        i += n;
+        let forward = match (down, up) {
+            (Some(d), Some(u)) => u.0 >= d.0,
+            (None, Some(_)) => true,
+            _ => false,
+        };
+        let Some((z, slope, tread)) = (if forward { up } else { down }).filter(|s| s.0 > last.z + 1.0) else { continue };
+        // The corner nearest the upper flight and the one nearest the lower, and how far each is from its flight.
+        let on = |s: f64| s > first.from - 1.0 && s < last.to + 1.0;
+        let here: Vec<(f64, f64)> = corners.iter().copied().filter(|c| on(c.0)).collect();
+        let (start, end) = (here.first().map(|c| (c.0 - first.from, c.1)), here.last().map(|c| (last.to - c.0, c.1)));
+        let (upper, lower) = if forward { (end, start) } else { (start, end) };
+        let need = |corner: Option<(f64, f64)>, of: &dyn Fn(&RailPart) -> f64| {
+            corner.map_or(0.0, |(room, tan)| most(&|r| past(r, tan) + of(r)) - room.max(0.0)).max(0.0)
+        };
+        let half = (slope.atan() / 2.0).tan();
+        let on_flight = need(upper, &|r| if eased(r) { path::fittings(r).0 * half } else { 0.0 }).min(tread / 2.0);
+        before = before.max(need(lower, &|r| if eased(r) { path::fittings(r).1 } else { 0.0 }));
+        let (from, to) = if forward { (first.from, last.to + on_flight) } else { (first.from - on_flight, last.to) };
+        out.push(Level { from, to, z: z + slope * on_flight });
+    }
+    (out, before)
+}
+
 /// The hosts a railing's heights follow: its stair or ramp first, then its `hosts`.
 pub fn hosts(rl: &Railing) -> Vec<Guid> {
     rl.host.into_iter().chain(rl.hosts.iter().copied()).collect()
@@ -1216,7 +1451,7 @@ pub fn hosts(rl: &Railing) -> Vec<Guid> {
 /// makes its line: a stair's steps by their nosing line, each landing level, the ground's own heights looked up every
 /// [`FINE`] along it (where over none, the height it had last, the first it has, or `fallback` over none at all); where
 /// the heights jump (a flight a riser over the landing before it), joined as the type's `transition` says
-/// ([`envelope`], [`upright`]); and a point kept only where the heights bend ([`straighten`] within half a millimetre).
+/// ([`envelope`], [`upright`]), or level over a landing ([`levels`]); and a point kept only where the heights bend ([`straighten`] within half a millimetre).
 pub fn follow(m: &Model, hosts: &[Guid], plan: &[P2], lift: f64, fallback: f64, t: &RailingType) -> Vec<(P2, f64)> {
     let ground = Ground::of(m, hosts, plan, lift);
     let stretches = ground.stretches(plan);
@@ -1257,6 +1492,21 @@ pub fn follow(m: &Model, hosts: &[Guid], plan: &[P2], lift: f64, fallback: f64, 
     if stretches.is_empty() {
         return plan.iter().map(|p| (*p, fallback)).collect();
     }
+    let (levels, before) = if t.transition == Transition::Raised {
+        let turns: Vec<(f64, f64)> = own
+            .windows(3)
+            .filter_map(|w| {
+                let &[(_, a), (s, b), (_, c)] = w else { return None };
+                let (u, v) = ((b - a).unit(), (c - b).unit());
+                (u.dot(v) < CORNER.to_radians().cos()).then(|| (s, (u.cross(v).atan2(u.dot(v)) / 2.0).tan().clamp(-10.0, 10.0)))
+            })
+            .collect();
+        levels(m, t, &stretches, &turns)
+    } else {
+        (Vec::new(), t.extension.max(0.0))
+    };
+    // Level over a landing, never lower than what is under it.
+    let raised = |s: f64, z: f64| levels.iter().filter(|l| s > l.from - 1e-6 && s < l.to + 1e-6).fold(z, |z, l| z.max(l.z));
     for (i, x) in stretches.iter().enumerate() {
         let corners: Vec<f64> = own.iter().map(|(s, _)| *s).filter(|s| *s > x.from + 1e-6 && *s < x.to - 1e-6).collect();
         // Each side of where two stretches meet at different heights, a point JUMP apart.
@@ -1287,11 +1537,11 @@ pub fn follow(m: &Model, hosts: &[Guid], plan: &[P2], lift: f64, fallback: f64, 
             points.extend((1..n).map(|k| (from + (to - from) * k as f64 / n as f64, false)));
         }
         points.extend(corners.into_iter().map(|s| (s, true)));
+        points.extend(levels.iter().flat_map(|l| [l.from, l.to]).filter(|s| *s > from + 1e-6 && *s < to - 1e-6).map(|s| (s, false)));
         points.push((to, own.iter().any(|(s, _)| (*s - x.to).abs() < 1e-6)));
         points.sort_by(|a, b| a.0.total_cmp(&b.0));
         for (s, corner) in points {
-            let z = z_at(s);
-            push(&mut line, s, z, corner);
+            push(&mut line, s, raised(s, z_at(s)), corner);
         }
         if x.under.is_some() {
             held = z_at(to);
@@ -1305,7 +1555,7 @@ pub fn follow(m: &Model, hosts: &[Guid], plan: &[P2], lift: f64, fallback: f64, 
         _ => stretches.iter().filter(|x| x.step() && x.to - x.from > 1.0).map(|x| x.rise / (x.to - x.from)).fold(0.0, f64::max),
     };
     if steepest > 0.0 && t.transition != Transition::Continuous {
-        line = upright(line, t.extension.max(0.0));
+        line = upright(line, before);
     } else if steepest > 0.0 {
         line = envelope(line, steepest, t.extra.max(0.0));
     }
@@ -1426,6 +1676,21 @@ pub fn check_type(m: &Model, n: &str, t: &RailingType) -> Result<(), String> {
         {
             number(&format!("{what} {k}"), v)?;
         }
+        if r.cap != 0.0 {
+            number(&format!("{what} cap"), r.cap)?;
+            let width = r.profile.as_ref().and_then(|p| profile_section(m, p).ok()).map_or(r.width, |s| s.width);
+            if r.cap < width {
+                return Err(format!(
+                    "{what}: a cap {} mm wide is narrower than the rail ({width} mm); make it wider, or 0 for none",
+                    r.cap
+                ));
+            }
+            if r.at_posts != AtPosts::Over {
+                return Err(format!(
+                    "{what}: only a rail that runs over the posts has a cap on them; leave `cap` out, or set `at_posts` to over"
+                ));
+            }
+        }
         if r.extend_start < 0.0 || r.extend_end < 0.0 {
             return Err(format!("{what}: a rail runs on 0 mm or more past its ends"));
         }
@@ -1446,6 +1711,12 @@ pub fn check_type(m: &Model, n: &str, t: &RailingType) -> Result<(), String> {
         }
         if p.kind == PostKind::Baluster && (p.start_family.is_some() || p.end_family.is_some()) {
             return Err(format!("{what}: only a post has a `start_family` or an `end_family`"));
+        }
+        if let Some(v) = p.past {
+            number(&format!("{what} past"), v)?;
+            if v < 0.0 || p.kind == PostKind::Baluster {
+                return Err(format!("{what}: `past` is how far a post runs past the rails that end in it, 0 mm or more"));
+            }
         }
         if p.per_tread > 0 && (p.kind == PostKind::Post || p.single) {
             return Err(format!(
@@ -1499,7 +1770,7 @@ pub fn made(m: &Model, rl: &Railing) -> Vec<Part> {
     let line = crate::stairs::railing(m, rl);
     let plan: Vec<P2> = line.iter().map(|(p, _)| *p).collect();
     let (t, sections) = profiled(m, t);
-    build(m, &t, &sections, line, &Ground::of(m, &hosts(rl), &plan, rl.base_offset), rl.flip).0
+    build(m, &t, &sections, line, &Ground::under_railing(m, rl, &t, &plan), rl.flip).0
 }
 
 /// How the families shaping railing `rl`'s posts and balusters fit it; nothing where none does.
@@ -1510,7 +1781,7 @@ pub fn fit(m: &Model, rl: &Railing) -> uprights::Fit {
     let line = crate::stairs::railing(m, rl);
     let plan: Vec<P2> = line.iter().map(|(p, _)| *p).collect();
     let (t, sections) = profiled(m, t);
-    let (mut parts, mut fit) = build(m, &t, &sections, line, &Ground::of(m, &hosts(rl), &plan, rl.base_offset), rl.flip);
+    let (mut parts, mut fit) = build(m, &t, &sections, line, &Ground::under_railing(m, rl, &t, &plan), rl.flip);
     fit.plain += edited(m, &t, &mut parts, &rl.parts);
     fit
 }
@@ -2348,6 +2619,508 @@ mod tests {
         assert!((height_at(&line, to - 20.0) - (landing + h + each)).abs() < 0.6, "level over the extension");
     }
 
+    /// A U stair with a railing up its well, its type's rails crossing the landing as `transition` says: its line, its top
+    /// rail's path, and the landing's height.
+    /// The settings `way` stands for: a type's `transition`, and its rails' `fitting` and `at_posts`.
+    fn way(way: &str) -> (&str, &str, &str) {
+        match way {
+            "easings" => ("raised", "usual", "over"),
+            "mitred" => ("raised", "mitred", "over"),
+            "posts" => ("continuous", "usual", "stops"),
+            own => (own, "usual", "over"),
+        }
+    }
+
+    fn u_well(how: &str) -> (Session, u64, f64) {
+        let (transition, fitting, at_posts) = way(how);
+        let mut s = Session::new();
+        let path = json!([{"to": [2240, 0]}, {"to": [2740, 0], "landing": true}, {"to": [2740, -1300], "landing": true},
+            {"to": [2240, -1300], "landing": true}, {"to": [-300, -1300]}]);
+        let stair = run(&mut s, "stair", json!({"start": [0, 0], "width": 1000, "height": 3000, "path": path}))["id"].as_u64().unwrap();
+        run(
+            &mut s,
+            "type",
+            json!({"category": "railing", "name": "Well", "transition": transition,
+                "rails": [{"name": "Top", "width": 60, "depth": 50, "height": 900, "fitting": fitting, "at_posts": at_posts}],
+                "posts": [{"name": "Baluster", "kind": "baluster", "width": 20, "spacing": 100, "top": "Top"}]}),
+        );
+        let id = run(&mut s, "railing", json!({"host": stair, "side": "right", "type": "Well"}))["ids"][0].as_u64().unwrap();
+        let l = crate::stairs::layout(&s.model, s.model.elements.get(stair).unwrap()).unwrap();
+        (s, id, l.runs[0].z.1)
+    }
+
+    fn top_rail(s: &Session, id: u64) -> Vec<P3> {
+        let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+        let paths = parts(&s.model, rl).into_iter().filter_map(|p| match p.piece {
+            Piece::Sweep { path, .. } => Some(path),
+            _ => None,
+        });
+        paths.into_iter().next().unwrap()
+    }
+
+    #[test]
+    fn easings_take_a_rail_level_over_a_landing_and_down_to_the_lower_flight() {
+        for transition in ["easings", "mitred"] {
+            let (s, id, landing) = u_well(transition);
+            let path = top_rail(&s, id);
+            // Across the well, over the landing's edge: one height, at least a riser over the landing's own rail.
+            let across: Vec<P3> = path.iter().copied().filter(|p| p[1] < -510.0 && p[1] > -790.0 || p[0] > 2200.0).collect();
+            let top = path.windows(2).filter(|w| (w[0][1] - w[1][1]).abs() > 200.0).collect::<Vec<_>>();
+            assert_eq!(top.len(), 1, "one straight stretch across the well: {across:?}");
+            assert!((top[0][0][2] - top[0][1][2]).abs() < 0.01, "{transition}: level");
+            assert!(top[0][0][2] - 875.0 > landing + 150.0, "{transition}: at the upper flight's height");
+            // It goes straight up from the lower flight, before the landing.
+            let rise = path.windows(2).find(|w| (w[0][0] - w[1][0]).hypot(w[0][1] - w[1][1]) < 1.1 && w[1][2] - w[0][2] > 20.0).unwrap();
+            assert!(rise[0][0] < 2240.0 && rise[0][0] > 1900.0, "{transition}: {rise:?}");
+            // Never down on the way up.
+            assert!(path.windows(2).all(|w| w[1][2] > w[0][2] - 0.01), "{transition}: {path:?}");
+        }
+    }
+
+    #[test]
+    fn easings_curve_every_bend_of_slope_and_mitred_ones_are_sharp() {
+        let sharpest = |transition: &str| {
+            let (s, id, _) = u_well(transition);
+            let way = |a: P3, b: P3| {
+                let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+                let n = d.iter().map(|v| v * v).sum::<f64>().sqrt();
+                (d.map(|v| v / n), d[0].hypot(d[1]))
+            };
+            let path = top_rail(&s, id);
+            path.windows(3)
+                .filter_map(|w| {
+                    let ((u, _), (v, _)) = (way(w[0], w[1]), way(w[1], w[2]));
+                    // Turns in plan are mitred either way.
+                    let level = u[2].abs() < 1e-3 && v[2].abs() < 1e-3;
+                    (!level).then(|| (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]).clamp(-1.0, 1.0).acos().to_degrees())
+                })
+                .fold(0.0, f64::max)
+        };
+        assert!(sharpest("easings") < 10.0, "{}", sharpest("easings"));
+        assert!(sharpest("mitred") > 45.0);
+    }
+
+    #[test]
+    fn no_stretch_of_a_level_crossing_both_turns_in_plan_and_climbs() {
+        for transition in ["easings", "mitred"] {
+            let (s, id, _) = u_well(transition);
+            let path = top_rail(&s, id);
+            for w in path.windows(3) {
+                let (u, v) = ((P2(w[1][0], w[1][1]) - P2(w[0][0], w[0][1])), (P2(w[2][0], w[2][1]) - P2(w[1][0], w[1][1])));
+                if u.length() > 1.1 && v.length() > 1.1 && u.unit().dot(v.unit()) < 0.999 {
+                    let climb = (w[1][2] - w[0][2]).abs().max((w[2][2] - w[1][2]).abs());
+                    assert!(climb < 0.6, "{transition}: turns where it climbs, at {w:?} of {path:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_railing_drawn_down_the_stair_crosses_its_landing_as_one_drawn_up_it_does() {
+        for transition in ["easings", "mitred"] {
+            let (mut s, id, _) = u_well(transition);
+            let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+            let host = s.model.elements.id(rl.host.unwrap()).unwrap();
+            let mut plan: Vec<[f64; 2]> = vec![];
+            for (p, _) in crate::stairs::railing(&s.model, rl) {
+                // Its ends and corners only.
+                if plan.len() > 1 {
+                    let [a, b] = [2, 1].map(|k| P2(plan[plan.len() - k][0], plan[plan.len() - k][1]));
+                    if (b - a).unit().dot((p - b).unit()) > 0.999 || p.dist(b) < 1.1 {
+                        plan.pop();
+                    }
+                }
+                plan.push([p.0, p.1]);
+            }
+            let up = top_rail(&s, id);
+            plan.reverse();
+            let down = run(&mut s, "railing", json!({"path": plan, "hosts": [host], "type": "Well"}))["ids"][0].as_u64().unwrap();
+            let mut down = top_rail(&s, down);
+            down.reverse();
+            for p in &up {
+                let z = path::height_at(&down, P2(p[0], p[1]), 0.0).unwrap();
+                let own = path::height_at(&up, P2(p[0], p[1]), 0.0).unwrap();
+                assert!((z - own).abs() < 2.0, "{transition}: at {p:?} {own} up, {z} down");
+            }
+        }
+    }
+
+    #[test]
+    fn a_bottom_rail_keeps_the_landing_s_own_height_under_a_level_crossing() {
+        let (mut s, id, landing) = u_well("easings");
+        run(
+            &mut s,
+            "type",
+            json!({"category": "railing", "name": "Well", "rails": [{"name": "Top", "width": 60, "depth": 50, "height": 900},
+                {"name": "Bottom", "width": 40, "depth": 40, "height": 120}],
+                "posts": [{"name": "Baluster", "kind": "baluster", "width": 20, "spacing": 100, "top": "Top", "bottom": "Bottom"}]}),
+        );
+        let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+        let across = P2(2240.0, -650.0);
+        let mut heights = Vec::new();
+        let mut balusters = 0;
+        for part in parts(&s.model, rl) {
+            match part.piece {
+                Piece::Sweep { path, .. } => heights.push(path::height_at(&path, across, 0.0).unwrap()),
+                Piece::Prism(ring, bottom, _) => {
+                    let c = ring.iter().fold(P2(0.0, 0.0), |a, p| a + *p) * (1.0 / ring.len() as f64);
+                    if (c.1 + 650.0).abs() < 100.0 && c.0 > 2100.0 {
+                        balusters += 1;
+                        assert!((bottom.at(c) - (landing + 120.0)).abs() < 1.0, "on the bottom rail: {}", bottom.at(c) - landing);
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert!((heights[1] - (landing + 100.0)).abs() < 1.0, "{heights:?} over {landing}");
+        assert!(heights[0] > landing + 875.0 + 150.0);
+        assert!(balusters > 0);
+    }
+
+    #[test]
+    fn a_short_lower_flight_s_fittings_shrink_and_never_fold() {
+        let mut s = Session::new();
+        let stair = run(&mut s, "stair", json!({"start": [0, 0], "angle": 90, "width": 1000, "landings": [{"at": 2, "turn": -90}]}))["id"]
+            .as_u64()
+            .unwrap();
+        for (depth, bend) in [(50, 0), (120, 0), (50, 2000)] {
+            run(
+                &mut s,
+                "type",
+                json!({"category": "railing", "name": "Well", "transition": "raised",
+                    "rails": [{"name": "Top", "width": 60, "depth": depth, "height": 900, "bend": bend}]}),
+            );
+            for side in ["left", "right"] {
+                let id = run(&mut s, "railing", json!({"host": stair, "side": side, "type": "Well"}))["ids"][0].as_u64().unwrap();
+                let path = top_rail(&s, id);
+                assert!(path.windows(2).all(|w| w[1][2] > w[0][2] - 0.01), "{depth} {bend} {side}: never back down: {path:?}");
+                for w in path.windows(3) {
+                    let d = |a: P3, b: P3| [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+                    let (u, v) = (d(w[0], w[1]), d(w[1], w[2]));
+                    let dot: f64 = (0..3).map(|i| u[i] * v[i]).sum();
+                    assert!(dot > -1e-6, "{depth} {bend} {side}: never back on itself: {w:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_gooseneck_s_two_corners_are_bent_by_the_rail_s_bend() {
+        let (mut s, id, _) = u_well("gooseneck");
+        let sharp = top_rail(&s, id).len();
+        run(
+            &mut s,
+            "type",
+            json!({"category": "railing", "name": "Well",
+            "rails": [{"name": "Top", "shape": "circle", "width": 40, "height": 900, "bend": 60}]}),
+        );
+        assert!(top_rail(&s, id).len() >= sharp + 8, "bent pipe at the rise's foot and its head");
+    }
+
+    #[test]
+    fn a_rail_round_a_well_as_narrow_as_it_or_none_stays_by_the_stair() {
+        let mut s = Session::new();
+        let path = json!([{"to": [2240, 0]}, {"to": [2850, 0], "landing": true}, {"to": [2850, -1117.6], "landing": true},
+            {"to": [2240, -1117.6], "landing": true}, {"to": [-300, -1117.6]}]);
+        let stair = run(&mut s, "stair", json!({"start": [0, 0], "width": 1000, "height": 3000, "path": path}))["id"].as_u64().unwrap();
+        let id = run(&mut s, "railing", json!({"host": stair, "side": "right"}))["ids"][0].as_u64().unwrap();
+        let mut away = Vec::new();
+        for how in ["continuous", "gooseneck", "separate", "easings", "mitred", "posts"] {
+            let (transition, fitting, at_posts) = way(how);
+            for offset in [0, 31, -31] {
+                let name = "Railing - 1000mm";
+                run(
+                    &mut s,
+                    "type",
+                    json!({"category": "railing", "name": name, "transition": transition,
+                        "rails": [{"name": "Top", "width": 64, "depth": 56, "height": 900, "offset": offset, "fitting": fitting, "at_posts": at_posts}]}),
+                );
+                for width in [1092.0, 1150.0, 1155.0, 1217.6, 1218.0, 1219.2, 1230.0, 1300.0] {
+                    run(&mut s, "modify", json!({"id": stair, "width": width}));
+                    let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+                    for part in parts(&s.model, rl) {
+                        let Piece::Sweep { path, profile, .. } = part.piece else { continue };
+                        let far = path::sweep(&path, &profile).0.into_iter().flatten().fold(0.0f64, |far, p| {
+                            far.max(-p[2]).max(p[2] - 4200.0).max(-600.0 - p[0]).max(p[0] - 3700.0).max((p[1] + 558.8).abs() - 1500.0)
+                        });
+                        if far > 0.0 {
+                            away.push((how, offset, width, far.round()));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(away.is_empty(), "{away:?}");
+    }
+
+    #[test]
+    fn no_baluster_is_crowded_between_the_last_on_a_tread_and_a_landing_s_newel() {
+        let mut s = Session::new();
+        run(
+            &mut s,
+            "type",
+            json!({"category": "stair", "name": "Boards", "construction": "stringers", "tread_thickness": 27, "riser_thickness": 19,
+                "stringer_width": 50, "stringer_depth": 286}),
+        );
+        let plain = s.model.default_type("stair").unwrap().to_string();
+        // In from the edge, and over the middle of a closed stringer, its corner's newel nearer the next flight's riser.
+        let kinds = [(plain.as_str(), 90, 32), ("Boards", 64, 20), ("Boards", 90, 32)];
+        let sizes = [(1300.0, 254.0), (1117.6, 254.0), (1117.6, 279.4), (1117.6, 292.1)];
+        for ((kind, newel, baluster), (well, tread)) in kinds.into_iter().flat_map(|k| sizes.map(|z| (k, z))) {
+            let end = 8.0 * tread;
+            let path = json!([{"to": [end, 0]}, {"to": [end + 600.0, 0], "landing": true}, {"to": [end + 600.0, -well], "landing": true},
+                {"to": [end, -well], "landing": true}, {"to": [end - 8.0 * tread, -well]}]);
+            let stair = run(
+                &mut s,
+                "stair",
+                json!({"start": [0, 0], "width": 1000, "height": 3000, "tread": tread, "type": kind, "path": path}),
+            )["id"]
+                .as_u64()
+                .unwrap();
+            run(
+                &mut s,
+                "type",
+                json!({"category": "railing", "name": "Pairs", "rails": [{"name": "Top", "width": 60, "depth": 50, "height": 900}],
+                    "posts": [{"name": "Baluster", "kind": "baluster", "width": baluster, "per_tread": 2, "spacing": 100, "top": "Top"},
+                        {"name": "Newel", "width": newel, "spacing": 0, "top": "Top"}]}),
+            );
+            for side in ["left", "right"] {
+                let id = run(&mut s, "railing", json!({"host": stair, "side": side, "type": "Pairs"}))["ids"][0].as_u64().unwrap();
+                let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+                let made = parts(&s.model, rl);
+                let mids = |name: &str| -> Vec<P2> {
+                    let of = made.iter().filter(|part| part.at.name == name);
+                    of.filter_map(|part| if let Piece::Prism(ring, ..) = &part.piece { Some(crate::geom::centroid(ring)) } else { None })
+                        .collect()
+                };
+                let (newels, balusters) = (mids("Newel"), mids("Baluster"));
+                // The lower flight's, and the upper one's, each side of the well's middle.
+                for upper in [false, true] {
+                    let mut along: Vec<f64> = balusters.iter().filter(|c| c.0 < end && (c.1 < -well / 2.0) == upper).map(|c| c.0).collect();
+                    along.sort_by(f64::total_cmp);
+                    assert!(along.len() >= 13, "{along:?}");
+                    let near = |x: f64| {
+                        let beside = newels.iter().filter(|c| c.0 > x && (c.1 < -well / 2.0) == upper);
+                        beside.map(|c| c.0 - x).fold(f64::MAX, f64::min)
+                    };
+                    for w in along.windows(2) {
+                        // One of its own only where the opening beside the newel would be wider than those on the treads.
+                        let open = near(w[0]) - f64::from(newel + baluster) / 2.0;
+                        let filler = open > tread / 2.0 && w[1] - w[0] > 0.6 * tread / 2.0;
+                        assert!(
+                            (w[1] - w[0] - tread / 2.0).abs() < 0.01 || filler,
+                            "{kind} {newel}, well {well}, tread {tread}, {side}, upper {upper}: {along:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn rails_that_end_at_posts_run_straight_from_post_to_post() {
+        let (mut s, id, up) = u_well("posts");
+        let with = |past: serde_json::Value| {
+            json!({"category": "railing", "name": "Well",
+                "rails": [{"name": "Top", "width": 60, "depth": 50, "height": 900, "at_posts": "stops"},
+                    {"name": "Bottom", "width": 40, "depth": 30, "height": 130, "at_posts": "stops"}],
+                "posts": [{"name": "Newel", "width": 90, "spacing": 0, "top": "Top", "past": past},
+                    {"name": "Baluster", "kind": "baluster", "width": 20, "spacing": 100, "top": "Top", "bottom": "Bottom"}]})
+        };
+        for (past, runs_past) in [(json!(null), 60.0), (json!(100), 100.0)] {
+            run(&mut s, "type", with(past));
+            let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+            let made = parts(&s.model, rl);
+            let newels: Vec<(P2, f64)> = made
+                .iter()
+                .filter(|p| p.at.kind == RailingPartKind::Post)
+                .filter_map(|p| match &p.piece {
+                    Piece::Prism(ring, _, top) => Some((crate::geom::centroid(ring), top.z)),
+                    _ => None,
+                })
+                .collect();
+            let mut tops: Vec<Vec<P3>> = Vec::new();
+            for p in &made {
+                let Piece::Sweep { path, .. } = &p.piece else { continue };
+                assert_eq!(path.len(), 2, "{}: straight, no turn or step out in the open: {path:?}", p.at.name);
+                for end in path {
+                    assert!(
+                        newels.iter().any(|(at, _)| (at.0 - end[0]).abs() < 1.0 && (at.1 - end[1]).abs() < 1.0),
+                        "{} ends in the middle of a newel, not at {end:?}: {newels:?}",
+                        p.at.name
+                    );
+                }
+                if p.at.name == "Top" {
+                    tops.push(path.clone());
+                }
+            }
+            // A flight, the landing between its two newels, level at its own height, and the next flight.
+            let level: Vec<_> = tops.iter().filter(|p| (p[0][2] - p[1][2]).abs() < 0.01).collect();
+            assert!(level.len() == 1 && tops.len() == 3 && level.iter().all(|p| (p[0][2] - (up + 900.0 - 25.0)).abs() < 0.6), "{tops:?}");
+            // Each newel runs past the highest rail in it, whose top is over its middle by half its depth, square to its slope.
+            for (at, top) in &newels {
+                let over = |p: &Vec<P3>| {
+                    let slope = (p[1][2] - p[0][2]) / P2(p[0][0], p[0][1]).dist(P2(p[1][0], p[1][1]));
+                    let ends = p.iter().filter(|q| P2(q[0], q[1]).dist(*at) < 1.0);
+                    ends.map(|q| q[2] + 25.0 * slope.hypot(1.0)).collect::<Vec<_>>()
+                };
+                let highest = tops.iter().flat_map(over).fold(f64::MIN, f64::max);
+                assert!((top - highest - runs_past).abs() < 0.6, "{at:?}: {top} over {highest}");
+            }
+        }
+        let bad = s.execute("type", &with(json!(-1))).err().unwrap().to_string();
+        assert!(bad.contains("past"), "{bad}");
+    }
+
+    /// Each cap over a post: where it stands, how far it reaches, its bottom and top.
+    fn caps(s: &Session, id: u64) -> Vec<(P2, f64, f64, f64)> {
+        let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+        let made = parts(&s.model, rl);
+        let caps = made.iter().filter(|p| p.at.kind == RailingPartKind::Rail).filter_map(|p| match &p.piece {
+            Piece::Upright(u) => Some(u.mesh().0),
+            _ => None,
+        });
+        caps.map(|tris| {
+            // Closed, its faces outward: as much inside as a solid of its own.
+            let inside: f64 = tris
+                .iter()
+                .map(|[a, b, c]| {
+                    let o = tris[0][0];
+                    let [a, b, c] = [a, b, c].map(|p| [p[0] - o[0], p[1] - o[1], p[2] - o[2]]);
+                    (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6.0
+                })
+                .sum();
+            assert!(inside > 0.0, "{inside}");
+            let pts: Vec<P3> = tris.into_iter().flatten().collect();
+            let span = |k: usize| pts.iter().map(|p| p[k]).fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)));
+            let (x, y, z) = (span(0), span(1), span(2));
+            assert!((x.1 - x.0 - (y.1 - y.0)).abs() < 0.01, "round");
+            (P2((x.0 + x.1) / 2.0, (y.0 + y.1) / 2.0), (x.1 - x.0) / 2.0, z.0, z.1)
+        })
+        .collect()
+    }
+
+    #[test]
+    fn a_rail_over_the_posts_widens_to_a_round_cap_over_each_it_is_level_on() {
+        let (mut s, id, _) = u_well("easings");
+        let with = |cap: f64, at_posts: &str, fitting: &str| {
+            json!({"category": "railing", "name": "Well", "transition": "raised",
+                "rails": [{"name": "Top", "width": 60, "depth": 50, "height": 900, "cap": cap, "at_posts": at_posts, "fitting": fitting}],
+                "posts": [{"name": "Newel", "width": 90, "spacing": 0, "top": "Top"},
+                    {"name": "Baluster", "kind": "baluster", "width": 20, "spacing": 100, "top": "Top"}]})
+        };
+        for fitting in ["usual", "mitred"] {
+            run(&mut s, "type", with(130.0, "over", fitting));
+            let path = top_rail(&s, id);
+            let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+            let newels: Vec<(P2, f64)> = parts(&s.model, rl)
+                .iter()
+                .filter(|p| p.at.kind == RailingPartKind::Post)
+                .filter_map(|p| match &p.piece {
+                    Piece::Prism(ring, _, top) => Some((crate::geom::centroid(ring), top.z)),
+                    _ => None,
+                })
+                .collect();
+            let made = caps(&s, id);
+            assert_eq!(made.len(), newels.len(), "{made:?} on {newels:?}");
+            for (at, reach, bottom, top) in &made {
+                assert!((reach - 65.0).abs() < 0.01 && (top - bottom - 50.0).abs() < 0.01, "{reach} {bottom} {top}");
+                let (_, up) = newels.iter().find(|(c, _)| c.dist(*at) < 1.0).unwrap_or_else(|| panic!("{at:?} on {newels:?}"));
+                assert!((up - bottom).abs() < 0.6, "the newel comes up to it: {up}, {bottom}");
+                let rail = path::height_at(&path, *at, 0.0).unwrap();
+                assert!((rail + 25.0 - top).abs() < 0.6, "as high as the rail there");
+            }
+            // At the start the rail comes off the cap level before it follows the flight.
+            let level = path.windows(2).next().map(|w| (P2(w[0][0], w[0][1]).dist(P2(w[1][0], w[1][1])), w[1][2] - w[0][2])).unwrap();
+            assert!(level.0 > 64.0 && level.1.abs() < 0.01, "{level:?}: {path:?}");
+        }
+        for (bad, why) in [
+            (with(40.0, "over", "usual"), "narrower"),
+            (with(130.0, "stops", "usual"), "at_posts"),
+            (with(-1.0, "over", "usual"), "narrower"),
+        ] {
+            let e = s.execute("type", &bad).err().unwrap().to_string();
+            assert!(e.contains(why), "{e}");
+        }
+        // One shape for every cap, kept while nothing changes: drawing it again makes none.
+        let kept = |s: &Session| -> Vec<uprights::Upright> {
+            let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+            let caps = parts(&s.model, rl).into_iter().filter_map(|p| match p.piece {
+                Piece::Upright(u) => Some(u),
+                _ => None,
+            });
+            caps.collect()
+        };
+        let (first, again) = (kept(&s), kept(&s));
+        assert!(first.iter().chain(&again).all(|u| u.shares(&first[0])));
+    }
+
+    #[test]
+    fn a_cap_wants_its_rail_level_so_a_post_along_a_flight_has_none() {
+        let mut s = Session::new();
+        let stair = run(&mut s, "stair", json!({"start": [0, 0], "end": [4000, 0], "width": 1000, "height": 2800}))["id"].as_u64().unwrap();
+        run(
+            &mut s,
+            "type",
+            json!({"category": "railing", "name": "Capped",
+                "rails": [{"name": "Top", "width": 60, "shape": "circle", "height": 900, "cap": 120}],
+                "posts": [{"name": "Newel", "width": 80, "spacing": 1200, "top": "Top"}]}),
+        );
+        let id = run(&mut s, "railing", json!({"host": stair, "side": "right", "type": "Capped"}))["ids"][0].as_u64().unwrap();
+        let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+        let newels = parts(&s.model, rl).iter().filter(|p| p.at.kind == RailingPartKind::Post).count();
+        assert!(newels > 2, "{newels}");
+        assert_eq!(caps(&s, id).len(), 2, "one at each end: {:?}", top_rail(&s, id));
+    }
+
+    #[test]
+    fn each_rail_meets_the_posts_in_its_own_way() {
+        let (mut s, id, _) = u_well("gooseneck");
+        let with = |top: &str, middle: &str| {
+            json!({"category": "railing", "name": "Well", "transition": "gooseneck",
+                "rails": [{"name": "Top", "width": 60, "depth": 50, "height": 900, "at_posts": top},
+                    {"name": "Middle", "width": 40, "depth": 30, "height": 500, "at_posts": middle}],
+                "posts": [{"name": "Newel", "width": 90, "spacing": 0, "top": "Top"}]})
+        };
+        let look = |s: &Session| {
+            let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+            let made = parts(&s.model, rl);
+            let runs = |n: &str| made.iter().filter(|p| p.at.name == n && matches!(p.piece, Piece::Sweep { .. })).count();
+            let end = made.iter().find_map(|p| match &p.piece {
+                Piece::Prism(_, _, top) if p.at.kind == RailingPartKind::Post => Some(top.z),
+                _ => None,
+            });
+            (runs("Top"), runs("Middle"), end.unwrap())
+        };
+        run(&mut s, "type", with("over", "stops"));
+        let (top, middle, over) = look(&s);
+        assert_eq!((top, middle), (1, 3), "the top runs on, the middle ends at each post");
+        run(&mut s, "type", with("beside", "stops"));
+        let (top, _, beside) = look(&s);
+        assert!(top == 1 && (beside - over - 50.0).abs() < 0.6, "up to its top, not its underside: {beside} {over}");
+        run(&mut s, "type", with("stops", "over"));
+        let (top, middle, past) = look(&s);
+        assert_eq!((top, middle), (3, 1));
+        assert!(past > beside + 50.0, "past the rail that ends in it: {past} {beside}");
+    }
+
+    #[test]
+    fn balusters_go_up_to_a_rail_s_easings() {
+        let (s, id, _) = u_well("easings");
+        let path = top_rail(&s, id);
+        let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+        let mut seen = 0;
+        for part in parts(&s.model, rl) {
+            let Piece::Prism(ring, _, top) = part.piece else { continue };
+            let c = ring.iter().fold(P2(0.0, 0.0), |a, p| a + *p) * (1.0 / ring.len() as f64);
+            let rail = path::height_at(&path, c, 0.0).unwrap();
+            seen += 1;
+            // Into the rail (50 deep), or to its underside: no gap.
+            assert!(top.at(c) > rail - 25.0 * 1.75 && top.at(c) < rail + 25.0, "{c:?}: {} under {rail}", top.at(c));
+        }
+        assert!(seen > 30);
+    }
+
     #[test]
     fn every_baluster_stands_on_the_tread_under_it_or_lifted_its_bottom_offset_over_the_nosing_line_wherever_across_the_railing_it_is() {
         let mut s = Session::new();
@@ -2491,70 +3264,6 @@ mod tests {
             let all = parts(&s.model, rl);
             for k in kinds {
                 assert!(all.iter().any(|p| p.at.kind == k && !p.material.is_empty()), "{name}: no {k:?} {all:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn no_baluster_is_crowded_between_the_last_on_a_tread_and_a_landing_s_newel() {
-        let mut s = Session::new();
-        run(
-            &mut s,
-            "type",
-            json!({"category": "stair", "name": "Boards", "construction": "stringers", "tread_thickness": 27, "riser_thickness": 19,
-                "stringer_width": 50, "stringer_depth": 286}),
-        );
-        let plain = s.model.default_type("stair").unwrap().to_string();
-        // In from the edge, and over the middle of a closed stringer, its corner's newel nearer the next flight's riser.
-        let kinds = [(plain.as_str(), 90, 32), ("Boards", 64, 20), ("Boards", 90, 32)];
-        let sizes = [(1300.0, 254.0), (1117.6, 254.0), (1117.6, 279.4), (1117.6, 292.1)];
-        for ((kind, newel, baluster), (well, tread)) in kinds.into_iter().flat_map(|k| sizes.map(|z| (k, z))) {
-            let end = 8.0 * tread;
-            let path = json!([{"to": [end, 0]}, {"to": [end + 600.0, 0], "landing": true}, {"to": [end + 600.0, -well], "landing": true},
-                {"to": [end, -well], "landing": true}, {"to": [end - 8.0 * tread, -well]}]);
-            let stair = run(
-                &mut s,
-                "stair",
-                json!({"start": [0, 0], "width": 1000, "height": 3000, "tread": tread, "type": kind, "path": path}),
-            )["id"]
-                .as_u64()
-                .unwrap();
-            run(
-                &mut s,
-                "type",
-                json!({"category": "railing", "name": "Pairs", "rails": [{"name": "Top", "width": 60, "depth": 50, "height": 900}],
-                    "posts": [{"name": "Baluster", "kind": "baluster", "width": baluster, "per_tread": 2, "spacing": 100, "top": "Top"},
-                        {"name": "Newel", "width": newel, "spacing": 0, "top": "Top"}]}),
-            );
-            for side in ["left", "right"] {
-                let id = run(&mut s, "railing", json!({"host": stair, "side": side, "type": "Pairs"}))["ids"][0].as_u64().unwrap();
-                let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
-                let made = parts(&s.model, rl);
-                let mids = |name: &str| -> Vec<P2> {
-                    let of = made.iter().filter(|part| part.at.name == name);
-                    of.filter_map(|part| if let Piece::Prism(ring, ..) = &part.piece { Some(crate::geom::centroid(ring)) } else { None })
-                        .collect()
-                };
-                let (newels, balusters) = (mids("Newel"), mids("Baluster"));
-                // The lower flight's, and the upper one's, each side of the well's middle.
-                for upper in [false, true] {
-                    let mut along: Vec<f64> = balusters.iter().filter(|c| c.0 < end && (c.1 < -well / 2.0) == upper).map(|c| c.0).collect();
-                    along.sort_by(f64::total_cmp);
-                    assert!(along.len() >= 13, "{along:?}");
-                    let near = |x: f64| {
-                        let beside = newels.iter().filter(|c| c.0 > x && (c.1 < -well / 2.0) == upper);
-                        beside.map(|c| c.0 - x).fold(f64::MAX, f64::min)
-                    };
-                    for w in along.windows(2) {
-                        // One of its own only where the opening beside the newel would be wider than those on the treads.
-                        let open = near(w[0]) - f64::from(newel + baluster) / 2.0;
-                        let filler = open > tread / 2.0 && w[1] - w[0] > 0.6 * tread / 2.0;
-                        assert!(
-                            (w[1] - w[0] - tread / 2.0).abs() < 0.01 || filler,
-                            "{kind} {newel}, well {well}, tread {tread}, {side}, upper {upper}: {along:?}"
-                        );
-                    }
-                }
             }
         }
     }

@@ -2975,9 +2975,9 @@ pub static ALL: &[Command] = &[
         "railing",
         ui_msg!("Railing"),
         &[],
-        "{host: a stair or a ramp, side?: left|right, type?} | {path: [[x,y],…], level?, base_offset?, hosts?: [id,…], type?} a \
-         railing along the stair's or the ramp's sides (both, or the one going up it on `side`), 50 mm in from its edges and \
-         climbing with it, going where it goes; or along `path`, `base_offset` mm above the level, or above the stairs, ramps \
+        "{host: a stair or a ramp, side?: left|right, over_stringer?: true, type?} | {path: [[x,y],…], level?, base_offset?, hosts?: [id,…], type?} a \
+         railing along the stair's or the ramp's sides (both, or the one going up it on `side`), 50 mm in from its edges, or \
+         `over_stringer` (unless false) along the middle of a stair's closed stringer, climbing with it, going where it goes; or along `path`, `base_offset` mm above the level, or above the stairs, ramps \
          and floors in `hosts` where it passes over them (see `railing_hosts`). Its type stacks its rails, posts, balusters and \
          panel over what it runs along",
         railing,
@@ -27074,6 +27074,7 @@ fn sides(c: &str, s: &mut Session, p: &Value, id: Id, level: Guid) -> Result<Vec
         side: Some(side),
         hosts: Vec::new(),
         flip: false,
+        over_stringer: true,
         parts: Vec::new(),
     };
     Ok([Side::Left, Side::Right].into_iter().map(|side| m.insert(Element::Railing(railing(side)))).collect())
@@ -27159,6 +27160,7 @@ fn railing(s: &mut Session, p: &Value) -> R {
     let c = "railing";
     let m = &s.model;
     let type_name = type_param(c, p, m, "railing")?;
+    let over_stringer = p.get("over_stringer").is_none_or(Value::is_null) || flag(c, p, "over_stringer")?;
     let base = |level, path, host, side| Railing {
         params: Default::default(),
         type_name: type_name.clone(),
@@ -27169,6 +27171,7 @@ fn railing(s: &mut Session, p: &Value) -> R {
         side,
         hosts: Vec::new(),
         flip: false,
+        over_stringer: over_stringer && host.is_some(),
         parts: Vec::new(),
     };
     let made: Vec<Railing> = match id_opt(c, p, "host")? {
@@ -34193,14 +34196,14 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 p,
                 "rails",
                 old.rails,
-                "[{name, shape?: rectangle|circle, width, depth?, profile?: {family, type} (a profile family's type, in place of shape, width and depth), height, offset?, material?, bend?, corner?, extend_start?, extend_end?, params?}, …]",
+                "[{name, shape?: rectangle|circle, width, depth?, profile?: {family, type} (a profile family's type, in place of shape, width and depth), height, offset?, material?, bend?, corner?, fitting?: usual|eased|mitred, at_posts?: over|stops|beside, cap?, extend_start?, extend_end?, params?}, …]",
             )?;
             let posts = part(
                 c,
                 p,
                 "posts",
                 old.posts,
-                "[{name, kind?: post|baluster, shape?, width, depth?, family?: {family, type} (a baluster family's type, in place of shape, width and depth), start_family?, end_family? (a post's at the railing's start and end, where they differ), spacing, steps?, skip_ends?, skip_landings?, flight_ends?, justify?, shift?, single?, per_tread? (a baluster's: so many on each of a stair's treads, `spacing` off them), bottom?: rail, bottom_offset?, top?: rail, top_offset?, offset?, material?, params?}, …]",
+                "[{name, kind?: post|baluster, shape?, width, depth?, family?: {family, type} (a baluster family's type, in place of shape, width and depth), start_family?, end_family? (a post's at the railing's start and end, where they differ), spacing, steps?, skip_ends?, skip_landings?, flight_ends?, justify?, shift?, single?, per_tread? (a baluster's: so many on each of a stair's treads, `spacing` off them), bottom?: rail, bottom_offset?, top?: rail, top_offset?, past? (how far a post runs past a rail that stops at it: 60), offset?, material?, params?}, …]",
             )?;
             let panel =
                 part(c, p, "panel", old.panel, "{thickness, offset?, bottom?, top?: rail, top_gap?, side_gap?, material?, params?}")?;
@@ -34211,7 +34214,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 rails,
                 posts,
                 panel,
-                transition: part(c, p, "transition", old.transition, "\"continuous\", \"gooseneck\" or \"separate\"")?,
+                transition: part(c, p, "transition", old.transition, "\"continuous\", \"gooseneck\", \"separate\" or \"raised\"")?,
                 extra: num(c, p, "extra")?.unwrap_or(old.extra),
                 extension: num(c, p, "extension")?.unwrap_or(old.extension),
                 plan: part(c, p, "plan", old.plan, "{below?, same?, above?}, each a way a stair shows in plan")?,

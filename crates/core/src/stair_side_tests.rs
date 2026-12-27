@@ -341,6 +341,24 @@ fn a_cut_stringer_off_a_landing_starts_at_its_riser_s_face() {
 }
 
 #[test]
+fn a_railing_stands_over_the_middle_of_a_closed_stringer() {
+    let (mut s, id) = stair(json!({"stringer_width": 60}), json!({}));
+    let made = run(&mut s, "railing", json!({"host": id}))["ids"].clone();
+    let line = |s: &Session, i: usize| {
+        let Some(Element::Railing(rl)) = s.model.elements.get(made[i].as_u64().unwrap()) else { panic!() };
+        (stairs::railing(&s.model, rl)[0].0.1, stairs::railing_plan(&s.model, rl)[0].1)
+    };
+    assert_eq!(line(&s, 0), (450.0, 450.0), "over the open side's treads, as ever");
+    assert_eq!(line(&s, 1), (-470.0, -470.0), "over the closed stringer's middle");
+    // The type's sides changed, it goes where that side's railing goes.
+    run(&mut s, "modify", json!({"id": id, "swap_stringers": true}));
+    assert_eq!((line(&s, 0).0, line(&s, 1).0), (470.0, -450.0));
+    // Told not to, and one of an older file, stays in from the edge.
+    run(&mut s, "modify", json!({"id": made[0], "over_stringer": false}));
+    assert_eq!(line(&s, 0).0, 450.0);
+}
+
+#[test]
 fn a_section_tells_a_nosing_and_a_cove_from_the_tread_they_are_on() {
     use crate::render::{LIGHT_POCHE, Prim};
     let light = |own: Value| {
