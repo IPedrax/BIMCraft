@@ -47939,6 +47939,10 @@ msgctxt "category-plural"
 msgid "Graphic Legends"
 msgstr ""
 
+#: crates/ui-egui/src/settings.rs:991
+msgid "A small symbol of the tool beside the arrow while it is over a view. The crosshair and the knife are pointers of their own and stay"
+msgstr ""
+
 #~ msgid ""
 #~ "Configure national and international technical drawing standards (NBR, ISO, "
 #~ "ANSI, EU). Adapting the program applies standard line weights, sheet "

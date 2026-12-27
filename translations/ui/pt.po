@@ -47937,6 +47937,10 @@ msgctxt "category-plural"
 msgid "Graphic Legends"
 msgstr ""
 
+#: crates/ui-egui/src/settings.rs:991
+msgid "A small symbol of the tool beside the arrow while it is over a view. The crosshair and the knife are pointers of their own and stay"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 pol (19,05 mm) margem de fixação"

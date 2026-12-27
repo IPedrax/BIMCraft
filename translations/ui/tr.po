@@ -47940,6 +47940,10 @@ msgctxt "category-plural"
 msgid "Graphic Legends"
 msgstr ""
 
+#: crates/ui-egui/src/settings.rs:991
+msgid "A small symbol of the tool beside the arrow while it is over a view. The crosshair and the knife are pointers of their own and stay"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:6378
 #~ msgid "A new sheet, with a title block"
 #~ msgstr "Antetli yeni bir pafta"
