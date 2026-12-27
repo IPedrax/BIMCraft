@@ -338,7 +338,8 @@ pub fn placed(m: &Model, id: Id, st: &Stair, view: Placing, scale: f64) -> Resul
                 let x = ((r.start + r.end()) * 0.5 - s.start).dot(u);
                 out.push(make(&[StairLine::FirstRiser(*i), StairLine::LastRiser(*i)], P2(x, y), Orient::Horizontal, true));
             }
-            if let Some((at, step, over)) = least_headroom(m, st) {
+            // A floor not yet cut open over the stair leaves none: that is `stair_check`'s to say, not a dimension of nothing.
+            if let Some((at, step, over)) = least_headroom(m, st).filter(|(_, step, over)| over - step > 1.0) {
                 let at = P2((at - s.start).dot(u), (step + over) / 2.0);
                 out.push(make(&[StairLine::HeadroomStep, StairLine::HeadroomOver], at, Orient::Vertical, false));
             }
