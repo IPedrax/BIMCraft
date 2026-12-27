@@ -3039,9 +3039,10 @@ msgstr ""
 msgid "Arabic"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1584
+#: crates/ui-egui/src/editor/document.rs:869
+#: crates/ui-egui/src/editor/document.rs:911
 msgid "Arc"
-msgstr ""
+msgstr "Oblouk"
 
 #: crates/ui-egui/src/lib.rs:8428
 #: crates/ui-egui/src/properties.rs:555
@@ -32192,6 +32193,10 @@ msgstr ""
 msgid "Show Underlay"
 msgstr ""
 
+#: crates/ui-egui/src/table_edit.rs:459
+msgid "Show a piece of wall"
+msgstr ""
+
 #: crates/ui-egui/src/plants.rs:880
 msgid "Show a picture from the internet"
 msgstr ""
@@ -40425,6 +40430,10 @@ msgstr "Vrstvy stěny"
 #: crates/ui-egui/src/sketch.rs:2267
 #: crates/ui-egui/src/sketch.rs:2279
 msgid "Wall of a boundary line is gone: the line stays as drawn."
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:461
+msgid "Wall on each side:"
 msgstr ""
 
 #: crates/ui-egui/src/orbit/reveals.rs:259

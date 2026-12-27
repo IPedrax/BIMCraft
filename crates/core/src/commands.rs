@@ -3238,11 +3238,12 @@ pub static ALL: &[Command] = &[
         ui_msg!("Graphic Schedule"),
         &[],
         "{id?, name?, category?: door | window, types?: [name], columns?: [heading | {heading, width?, align?}], \
-         graphic_heading?, graphic_width?, title?, width?, style?, merges?} a Graphic Schedule of door or window types in the \
+         graphic_heading?, graphic_width?, wall_around?, title?, width?, style?, merges?} a Graphic Schedule of door or window types in the \
          Project Browser (a schedule view, not placed on a sheet): each type's front elevation is drawn from its family's \
          forms (a project type's clear opening rectangle), then the columns asked for (Type, Family, Width, Height, Sill, \
          Operation; default Type, Width, Height). `types` names types or [Family: Type] where names repeat; none of `types`, \
-         every type of the category. Place it on a sheet with `place {sheet, view: id, at}` as any schedule; `sheet`, `view` \
+         every type of the category. `wall_around` (mm of the model, to 3000; 0, none) draws that much wall on each side of each \
+         opening, a door's standing on the floor. Place it on a sheet with `place {sheet, view: id, at}` as any schedule; `sheet`, `view` \
          and `at` are refused here. Returns {id, kind: graphicschedule, name, category, size, rows, types, graphic}",
         graphic_schedule,
     ),
@@ -9326,6 +9327,9 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             let (w, h) = crate::table::size(m, &g);
             extra.insert("kind".into(), json!("graphicschedule"));
             extra.insert("graphic".into(), json!("elevation"));
+            if g.wall_around > 0.0 {
+                extra.insert("wall_around".into(), json!(g.wall_around));
+            }
             extra.insert("size".into(), json!([w, h]));
             extra.insert("columns".into(), json!(shown.headings));
             extra.insert("rows".into(), json!(shown.rows));
@@ -24137,6 +24141,9 @@ fn graphic_schedule_apply(c: &str, m: &Model, p: &Value, spec: &mut crate::table
     if let Some(w) = num(c, p, "graphic_width")? {
         graphic_col.width = w;
     }
+    if let Some(w) = num(c, p, "wall_around")? {
+        spec.wall_around = w;
+    }
     spec.columns = vec![graphic_col];
     spec.columns.extend(data);
     if let Some(title) = string(c, p, "title")? {
@@ -24173,6 +24180,7 @@ fn graphic_schedule(s: &mut Session, p: &Value) -> R {
             "graphic",
             "graphic_heading",
             "graphic_width",
+            "wall_around",
             "sheet",
             "view",
             "at",
@@ -24206,6 +24214,7 @@ fn graphic_schedule(s: &mut Session, p: &Value) -> R {
                     title: String::new(),
                     width: 0.0,
                     merges: Vec::new(),
+                    wall_around: 0.0,
                 }),
             )),
             Some(Element::Schedule(sc)) => {
@@ -24231,6 +24240,7 @@ fn graphic_schedule(s: &mut Session, p: &Value) -> R {
             title: String::new(),
             width: 0.0,
             merges: Vec::new(),
+            wall_around: 0.0,
         },
     };
     graphic_schedule_apply(c, m, p, &mut spec, new)?;
