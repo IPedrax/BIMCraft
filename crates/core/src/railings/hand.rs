@@ -28,7 +28,7 @@ pub(super) fn station(at: &RailingPlace, stretches: &[Stretch], len: f64) -> Opt
     match at.on {
         PlaceOn::Start => Some(0.0),
         PlaceOn::End => Some(len),
-        PlaceOn::Line => (at.along <= len).then_some(at.along.max(0.0)),
+        PlaceOn::Line => (-1.0..=len).contains(&at.along).then_some(at.along.max(0.0)),
         PlaceOn::Step | PlaceOn::Landing => {
             let under = match at.on {
                 PlaceOn::Step => Under::Step(at.host, at.flight, at.step),
