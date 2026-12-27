@@ -138,42 +138,50 @@ fn its_duplicate_brings_its_annotation() {
 }
 
 #[test]
-fn a_project_opens_on_a_drafting_view() {
+fn a_duplicates_dimension_measures_the_duplicates_own_lines() {
     let mut s = Session::new();
     let view = id_of(&run(&mut s, "drafting_view", json!({"name": "Edge"})));
-    run(&mut s, "starting_view", json!({"kind": "section", "view": view}));
-    let start = s.model.starting_view.as_ref().and_then(|v| v.resolve(&s.model));
-    assert_eq!(start, Some(crate::starting_view::Open::Section(view)));
+    let a = run(&mut s, "detail_line", json!({"view": view, "start": [0, 0], "end": [1000, 0]}));
+    let b = run(&mut s, "detail_line", json!({"view": view, "start": [0, 500], "end": [1000, 500]}));
+    let line = |v: &Value| v["id"].as_u64().or_else(|| v["ids"][0].as_u64()).unwrap_or_else(|| panic!("no id in {v}"));
+    run(&mut s, "dimension", json!({"view": view, "refs": [{"id": line(&a)}, {"id": line(&b)}], "at": [500, 250]}));
+    let copy = id_of(&run(&mut s, "duplicate_view", json!({"view": view})));
+    // The old view goes, and the copy is whole without it.
+    run(&mut s, "delete", json!({"ids": [view]}));
+    let of = |want: &str| s.model.elements.values().filter(|e| e.category() == want).count();
+    assert_eq!((of("line"), of("dimension")), (2, 1));
+    let dim = s.model.elements.values().find_map(|e| match e {
+        Element::Dimension(d) => Some(d),
+        _ => None,
+    });
+    assert!(dim.is_some_and(|d| d.view == Some(s.model.guid(copy)) && d.level == s.model.guid(copy)));
 }
 
 #[test]
-fn the_project_browser_lists_it_and_the_callout_that_opens_it() {
+fn a_drafting_view_draws_its_details_in_their_order() {
+    let mut s = Session::new();
+    let view = id_of(&run(&mut s, "drafting_view", json!({"name": "Edge"})));
+    let region = json!({"view": view, "sketch": [{"points": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]], "closed": true}]});
+    let region = run(&mut s, "filled_region", region)["id"].as_u64().unwrap();
+    run(&mut s, "detail_line", json!({"view": view, "start": [0, 500], "end": [1000, 500]}));
+    let order = |s: &Session| {
+        let d = crate::render::drafting(&s.model, view, crate::render::drafting_fit(&s.model, view, 400, 400));
+        let last = d.owners.iter().rev().find_map(|o| *o);
+        last == Some(region)
+    };
+    assert!(!order(&s), "the line over the region, as placed");
+    run(&mut s, "arrange", json!({"ids": [region], "to": "front"}));
+    assert!(order(&s), "the region over the line, brought to the front");
+}
+
+#[test]
+fn the_browser_lists_drafting_views_and_what_a_reference_callout_opens() {
     use crate::browser::{Opens, RowKind, Tree, rows};
     let mut s = house();
-    let view = id_of(&run(&mut s, "drafting_view", json!({"name": "Roof edge", "scale": 5})));
-    let callout = id_of(&run(&mut s, "detail_view", json!({"parent": "Level 1", "region": [[0, 0], [1000, 1000]], "drafting": view})));
-    let listed: Vec<_> = rows(&s.model, Tree::Views)
-        .into_iter()
-        .filter(|r| matches!(r.kind, RowKind::Drafting | RowKind::Callout))
-        .map(|r| (r.kind, r.element, r.opens, r.name))
-        .collect();
-    let open = Opens::Drafting(view);
-    let name = || "Roof edge".to_string();
-    assert_eq!(listed, [(RowKind::Callout, Some(callout), open, name()), (RowKind::Drafting, Some(view), open, name())]);
-}
-
-#[test]
-fn arrange_puts_a_region_over_its_lines() {
-    let mut s = Session::new();
-    let view = id_of(&run(&mut s, "drafting_view", json!({"name": "Edge"})));
-    let line = id_of(&run(&mut s, "detail_line", json!({"view": view, "start": [0, 500], "end": [1000, 500]})));
-    let square = json!([{"points": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]], "closed": true}]);
-    let region = id_of(&run(&mut s, "filled_region", json!({"view": view, "sketch": square})));
-    let first = |s: &Session, id: Id| {
-        let d = crate::render::drafting(&s.model, view, crate::render::drafting_fit(&s.model, view, 400, 400));
-        d.owners.iter().position(|o| *o == Some(id)).unwrap()
-    };
-    assert!(first(&s, region) < first(&s, line), "a region lies under the lines");
-    run(&mut s, "arrange", json!({"ids": [region], "to": "front"}));
-    assert!(first(&s, line) < first(&s, region), "brought to the front, over them");
+    let view = id_of(&run(&mut s, "drafting_view", json!({"name": "Roof edge"})));
+    let mark = id_of(&run(&mut s, "detail_view", json!({"parent": "Level 1", "region": [[1000, 1000], [3000, 3000]], "drafting": view})));
+    run(&mut s, "drafting_view", json!({"id": view, "name": "Eave"}));
+    let found: Vec<_> = rows(&s.model, Tree::Views).into_iter().filter(|r| r.opens == Opens::Drafting(view)).collect();
+    let kinds: Vec<_> = found.iter().map(|r| (r.kind, r.element, r.name.as_str())).collect();
+    assert_eq!(kinds, [(RowKind::Callout, Some(mark), "Eave"), (RowKind::Drafting, Some(view), "Eave")]);
 }

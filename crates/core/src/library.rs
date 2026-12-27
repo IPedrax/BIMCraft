@@ -1910,6 +1910,9 @@ fn schedule_refs(sc: &mut crate::model::Schedule, f: &mut dyn FnMut(&Kind, &mut 
         .chain(sc.checks.iter_mut().map(|x| &mut x.field))
         .collect();
     rules_refs(&mut fields, &mut sc.filters, f);
+    if let Some(g) = &mut sc.graphic {
+        g.names_mut(f);
+    }
     // A schedule of areas keeps to its set, and to the types it lists, by name.
     if sc.category() == "area" {
         for x in &mut sc.filters {
@@ -2112,6 +2115,7 @@ impl crate::model::Element {
                 }
             }
             Element::Schedule(sc) => schedule_refs(sc, f),
+            Element::GraphicLegend(g) => g.names_mut(f),
             // A stair, a ramp, a system or a sheet of no type, and what names nothing but what follows. No `_`: a new kind of
             // element says here whether it does. (A nested instance's names follow its host's, and a legend may list types the
             // project no longer has.)

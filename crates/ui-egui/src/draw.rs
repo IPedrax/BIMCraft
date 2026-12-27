@@ -104,9 +104,6 @@ pub struct Drawing {
     /// The Callout tool's reference: on, its mark opens `detail_target`, a drafting view, and makes no view of its own.
     pub detail_reference: bool,
     pub detail_target: String,
-    /// The Annotation Symbol tool's family and type, as the Options Bar names them.
-    pub annotation_family: String,
-    pub annotation_type: String,
     /// While sketching, Trim/Extend's first line (or boundary) picked, and where.
     pub trim: Option<(usize, P2)>,
     /// Align's reference owner: a model element or a line of the active sketch.
@@ -159,8 +156,6 @@ impl Default for Drawing {
             detail_number: String::new(),
             detail_reference: false,
             detail_target: String::new(),
-            annotation_family: String::new(),
-            annotation_type: String::new(),
             centre_mark: false,
             field: 0,
             other: String::new(),
@@ -256,26 +251,6 @@ pub fn tip(s: Shape) -> &'static str {
 }
 
 impl BimApp {
-    /// The annotation family and type the Annotation Symbol tool places: those the Options Bar names, else the first.
-    pub(crate) fn annotation_choice(&self) -> Option<(String, String)> {
-        let m = &self.session.model;
-        let family = m
-            .families
-            .iter()
-            .filter(|(_, f)| f.is_annotation())
-            .map(|(n, _)| n)
-            .find(|n| **n == self.drawing.annotation_family)
-            .or_else(|| m.families.iter().find(|(_, f)| f.is_annotation()).map(|(n, _)| n))?
-            .clone();
-        let f = m.families.get(&family)?;
-        let ty = if f.types.contains_key(&self.drawing.annotation_type) {
-            self.drawing.annotation_type.clone()
-        } else {
-            f.types.keys().next()?.clone()
-        };
-        Some((family, ty))
-    }
-
     /// What the tool in hand draws for.
     pub(crate) fn target(&self) -> Option<Target> {
         match self.tool {
@@ -970,6 +945,30 @@ impl BimApp {
             None => {
                 self.status = Status {
                     text: t("No detail item family is loaded: make one with File > New > Family > Detail Items, or load one.").into(),
+                    error: true,
+                    folders: Vec::new(),
+                };
+            }
+        }
+    }
+
+    /// Annotate > Annotation Symbol: the Component tool on an annotation family's type, the one picked before when it was one,
+    /// else the first the project has; none loaded, the status bar says how to make one.
+    pub(crate) fn annotation_symbol_tool(&mut self) {
+        let m = &self.session.model;
+        let kept = self.placing_annotation();
+        let first = || {
+            let mut symbols = m.families.iter().filter(|(_, f)| f.is_annotation() && !f.is_detail_item());
+            symbols.find_map(|(n, f)| f.types.keys().next().map(|t| (n.clone(), t.clone())))
+        };
+        match kept.or_else(first) {
+            Some(picked) => {
+                self.component = Some(picked);
+                self.set_tool(Tool::Component);
+            }
+            None => {
+                self.status = Status {
+                    text: t("No annotation family is loaded: make one with File > New > Family > Generic Annotation, or load one.").into(),
                     error: true,
                     folders: Vec::new(),
                 };

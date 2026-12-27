@@ -478,13 +478,15 @@ pub enum RowKind {
     Section,
     /// A callout, of the view `parent` is.
     Callout,
-    /// A drafting view.
+    /// A drafting view: a drawing of the project's own.
     Drafting,
     Schedule,
     PanelSchedule,
     RebarDetail,
     /// A graphical column schedule.
     ColumnSchedule,
+    /// A Graphic Schedule: door or window types with their elevations.
+    GraphicSchedule,
     Sheet,
 }
 
@@ -634,7 +636,7 @@ fn view_rows(m: &Model) -> Vec<Row> {
             let Some(Element::DetailView(v)) = m.elements.get(id) else { return None };
             let parent = m.elements.id(v.parent)?;
             // A reference callout is named by the drafting view it opens.
-            let name = v.target.and_then(|t| m.view_name(t)).unwrap_or(&v.name).to_string();
+            let name = m.view_name(id).unwrap_or(&v.name).to_string();
             Some((m.view_name(parent).unwrap_or_default().to_string(), name, id, parent))
         })
         .collect();
@@ -684,6 +686,10 @@ fn schedule_rows(m: &Model) -> Vec<Row> {
     let lookup = m.lookup();
     for id in lookup.rare("schedule") {
         if let Some(Element::Schedule(sc)) = m.elements.get(id)
+            && sc.is_graphic()
+        {
+            own.push((sc.name.clone(), id, RowKind::GraphicSchedule));
+        } else if let Some(Element::Schedule(sc)) = m.elements.get(id)
             && !sc.standard
             && crate::schedule::builtin(Some(&sc.name), None).is_none()
         {
@@ -709,6 +715,7 @@ fn schedule_rows(m: &Model) -> Vec<Row> {
         RowKind::Schedule => 0,
         RowKind::PanelSchedule => 1,
         RowKind::RebarDetail => 2,
+        RowKind::GraphicSchedule => 4,
         _ => 3,
     };
     own.sort_by(|a, b| rank(a.2).cmp(&rank(b.2)).then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase())));
@@ -792,6 +799,25 @@ pub fn placed(m: &Model, sheet: Id) -> Vec<Id> {
         .collect()
 }
 
+/// What is drawn in 2D on sheet `sheet` itself, which its views stand beside: its tables, legends and note blocks, then its
+/// notes, symbols, filled regions, detail lines and repeating details, each by id. Its title block isn't one of them.
+pub fn drawn_on(m: &Model, sheet: Id) -> Vec<Id> {
+    let mut on = m.on_sheet(sheet);
+    on.sort_unstable();
+    let kind = |id: &Id| match m.elements.get(*id) {
+        Some(Element::Table(_)) => Some(0),
+        // The sheet type's title block is the sheet's own.
+        Some(Element::Annotation(a)) if m.families.get(&a.family).is_some_and(|f| f.is_title_block()) => None,
+        Some(
+            Element::Text(_) | Element::Annotation(_) | Element::FilledRegion(_) | Element::DetailLine(_) | Element::RepeatingDetail(_),
+        ) => Some(1),
+        _ => None,
+    };
+    let mut out: Vec<(i32, Id)> = on.iter().filter_map(|id| Some((kind(id)?, *id))).collect();
+    out.sort_by_key(|(k, _)| *k);
+    out.into_iter().map(|(_, id)| id).collect()
+}
+
 /// The groups `row` is in by `by`: none where it has no value there (it stays a level up); a callout's type is two, Callouts
 /// and the view it is of.
 fn keys(m: &Model, row: &Row, by: &GroupBy) -> Vec<GroupKey> {
@@ -818,6 +844,7 @@ fn keys(m: &Model, row: &Row, by: &GroupBy) -> Vec<GroupKey> {
             RowKind::PanelSchedule => vec![word(ui_msg!("Panel Schedules"), 1.0)],
             RowKind::RebarDetail => vec![word(ui_msg!("Reinforcement Details"), 2.0)],
             RowKind::ColumnSchedule => vec![word(ui_msg!("Graphical Column Schedules"), 3.0)],
+            RowKind::GraphicSchedule => vec![word(ui_msg!("Graphic Schedules"), 4.0)],
             RowKind::Schedule | RowKind::Sheet => Vec::new(),
         },
         Field::Level => {

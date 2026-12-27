@@ -20,7 +20,7 @@ use bimcraft_core::model::{Element, Id, MAX_TEXT, Model};
 use bimcraft_core::schedule;
 
 use crate::icons::{self, Icon};
-use crate::lang::{t, tf};
+use crate::lang::{t, tc, tf};
 use crate::style::pal;
 use crate::{BimApp, SCHEDULES, Sheet, Tool, icon_button};
 
@@ -178,8 +178,8 @@ impl Pick {
             Element::PlanView(v) => Pick::View(if v.ceiling { Sheet::Ceiling(view) } else { Sheet::Plan(view) }),
             Element::Level(_) => Pick::View(Sheet::Plan(view)),
             Element::Section(_) | Element::Elevation(_) => Pick::View(Sheet::Section(view)),
-            Element::DraftingView(_) => Pick::View(Sheet::Drafting(view)),
             Element::DetailView(_) => Pick::View(if m.plan_level(view).is_some() { Sheet::Plan(view) } else { Sheet::Section(view) }),
+            Element::DraftingView(_) => Pick::View(Sheet::Drafting(view)),
             Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::ColumnSchedule(_) => {
                 Pick::View(Sheet::Table(view))
             }
@@ -1900,15 +1900,10 @@ impl BimApp {
                     Some(Element::Sheet(_)) => Sheet::Paper(host),
                     Some(Element::Level(_) | Element::PlanView(_)) if m.plan_level(host).is_some() => Sheet::Plan(host),
                     Some(Element::Section(_) | Element::Elevation(_)) => Sheet::Section(host),
+                    Some(Element::DraftingView(_)) => Sheet::Drafting(host),
                     _ => return None,
                 };
-                let kind = match tb.kind {
-                    bimcraft_core::table::TableKind::Table => t("TextTable"),
-                    bimcraft_core::table::TableKind::Legend => t("Legend"),
-                    bimcraft_core::table::TableKind::Notes => t("Note Block"),
-                };
-                let title = if tb.title.trim().is_empty() { kind.to_string() } else { format!("{kind}: {}", tb.title) };
-                Some((id, title, sheet))
+                Some((id, sheet_table_label(tb), sheet))
             })
             .collect();
         items.sort_by(|a, b| a.1.cmp(&b.1));
@@ -2005,12 +2000,15 @@ impl BimApp {
                 }
                 self.view_leaf(&r.name, Sheet::Section(id)).renamed(Ren::View(id)).with_menu(menu)
             }
-            (RowKind::Drafting, Opens::Drafting(id)) => self
-                .view_leaf(&r.name, Sheet::Drafting(id))
-                .renamed(Ren::View(id))
-                .with_menu(vec![(msg!("Duplicate"), Act::Duplicate(id, "duplicate"))]),
-            // A reference callout, which opens the drafting view it refers to.
-            (_, Opens::Drafting(id)) => self.view_leaf(&r.name, Sheet::Drafting(id)).renamed(Ren::View(r.element.unwrap_or(id))),
+            // A drafting view, or a reference callout, which opens the drafting view it refers to.
+            (kind, Opens::Drafting(id)) => {
+                let own = r.element.unwrap_or(id);
+                let leaf = self.view_leaf(&r.name, Sheet::Drafting(id)).renamed(Ren::View(own));
+                match kind {
+                    RowKind::Drafting => leaf.with_menu(vec![(msg!("Duplicate"), Act::Duplicate(id, "duplicate"))]),
+                    _ => leaf,
+                }
+            }
             (_, Opens::Plan(id)) => self.view_leaf(&r.name, Sheet::Plan(id)).renamed(Ren::View(id)),
             (_, Opens::Section(id)) => self.view_leaf(&r.name, Sheet::Section(id)).renamed(Ren::View(id)),
             (_, Opens::Builtin(cat)) => {
@@ -2024,7 +2022,8 @@ impl BimApp {
             (_, Opens::Sheet(id)) => {
                 let mut node = self.view_leaf(&r.name, Sheet::Paper(id)).renamed(Ren::Sheet(id));
                 node.sheet = true;
-                node.kids = org::placed(m, id).into_iter().filter_map(|v| self.placed_leaf(v)).collect();
+                let views = org::placed(m, id).into_iter().filter_map(|v| self.placed_leaf(v));
+                node.kids = views.chain(org::drawn_on(m, id).into_iter().filter_map(|e| self.drawn_leaf(e))).collect();
                 node
             }
         };
@@ -2039,7 +2038,7 @@ impl BimApp {
             RowKind::Drafting => Some(Icon::DraftingView),
             RowKind::Schedule | RowKind::PanelSchedule => Some(Icon::Schedule),
             RowKind::RebarDetail => Some(Icon::Rebar),
-            RowKind::ColumnSchedule => Some(Icon::Schedule),
+            RowKind::ColumnSchedule | RowKind::GraphicSchedule => Some(Icon::Schedule),
             RowKind::Sheet => None,
         };
         node.icon = icon.map(|i| (i, org::on_sheet(m, r)));
@@ -2082,6 +2081,12 @@ impl BimApp {
         let mut node = Node::leaf(&name, act, on).not_deletable();
         node.icon = Some((icon, true));
         Some(node)
+    }
+
+    /// Something 2D drawn on a sheet, listed under it after its views: a click selects it, for Properties.
+    fn drawn_leaf(&self, id: Id) -> Option<Node> {
+        let label = sheet_element_label(self.session.model.elements.get(id)?)?;
+        Some(Node::leaf(&label, Act::Select(id), self.selection == [id]))
     }
 
     /// The framing systems a plugin made (`framing_system`), each with its members, then the members in no system. A click
@@ -2327,6 +2332,12 @@ pub(crate) fn family_category(c: Category) -> (&'static str, String) {
         Category::Drain => "drain",
         Category::PipeFitting => "pipefitting",
         Category::PipeAccessory => "pipeaccessory",
+        Category::DuctFitting => "ductfitting",
+        Category::DuctAccessory => "ductaccessory",
+        Category::CableTrayFitting => "cabletrayfitting",
+        Category::ConduitFitting => "conduitfitting",
+        Category::IrrigationSprinkler => "irrigationsprinkler",
+        Category::IrrigationValve => "irrigationvalve",
         Category::Equipment => "equipment",
         Category::Outlet => "outlet",
         Category::Switch => "switch",
@@ -2528,6 +2539,49 @@ fn paint_folder(ui: &mut Ui, openness: f32, r: &egui::Response) {
         let front = vec![egui::pos2(l, b), egui::pos2(l + 2.5, t + 4.0), egui::pos2(rt + 1.5, t + 4.0), egui::pos2(rt - 1.0, b)];
         p.add(egui::Shape::closed_line(front, stroke));
     }
+}
+
+/// A short piece of a text note for its browser row: its first line, cut short.
+fn note_snippet(text: &str) -> String {
+    let line = text.lines().next().unwrap_or("").trim();
+    if line.chars().count() <= 40 {
+        line.to_string()
+    } else {
+        let mut out: String = line.chars().take(39).collect();
+        out.push('\u{2026}');
+        out
+    }
+}
+
+/// A table, legend or note block's short label: its kind, and its title when it has one.
+fn sheet_table_label(tb: &bimcraft_core::table::Table) -> String {
+    let kind = match tb.kind {
+        bimcraft_core::table::TableKind::Table => t("TextTable"),
+        bimcraft_core::table::TableKind::Legend => t("Legend"),
+        bimcraft_core::table::TableKind::Notes => t("Note Block"),
+        bimcraft_core::table::TableKind::GraphicSchedule => t("Graphic Schedule"),
+    };
+    let title = tb.title.trim();
+    if title.is_empty() { kind.to_string() } else { tf("{}: {}", &[kind, title]) }
+}
+
+/// A 2D element's short label: its type and its type's name (or a note's first words) where it has one.
+fn sheet_element_label(e: &Element) -> Option<String> {
+    let titled = |kind: &str, name: &str| {
+        if name.trim().is_empty() { kind.to_string() } else { tf("{}: {}", &[kind, name.trim()]) }
+    };
+    Some(match e {
+        Element::Text(n) => titled(tc("category", "Text Note"), &note_snippet(&n.text)),
+        Element::Annotation(a) => {
+            let name = if a.type_name.trim().is_empty() { a.family.as_str() } else { a.type_name.as_str() };
+            titled(t("Annotation"), name)
+        }
+        Element::Table(tb) => sheet_table_label(tb),
+        Element::FilledRegion(r) => titled(t("Filled Region"), &r.type_name),
+        Element::DetailLine(l) => titled(t("Detail Line"), &l.style),
+        Element::RepeatingDetail(r) => titled(t("Repeating Detail"), &r.type_name),
+        _ => return None,
+    })
 }
 
 /// A name with what the search's words matched in it marked; underlined for the view on screen.

@@ -136,6 +136,7 @@ icon_names! {
     Footing,
     WallFooting,
     Pipe,
+    Duct,
     Fixture,
     Fitting,
     Accessory,
@@ -249,6 +250,7 @@ icon_names! {
     Expand,
     Search,
     Legend,
+    GraphicLegend,
     Home,
     NewFile,
     Code,
@@ -340,6 +342,7 @@ icon_names! {
     SiteCheck,
     TerrainData,
     PlantsIn3d,
+    Sprinkler,
     NumberElements,
     StepWalls,
     LabelContours,
@@ -1238,6 +1241,16 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 g.ellipse((17.5, 6.5), (2.5, 2.5), (-1.0, 1.0), false);
             }
         }
+        Icon::Duct => {
+            // A length of rectangular duct seen from its open end: the mouth with the thickness of its sheet, hollow, and the
+            // three long edges that show, back to the far end.
+            g.closed(&[(3.0, 9.0), (13.0, 9.0), (13.0, 20.0), (3.0, 20.0)]);
+            g.line(&[(3.0, 9.0), (11.0, 4.0), (21.0, 4.0), (21.0, 15.0), (13.0, 20.0)]);
+            g.line(&[(13.0, 9.0), (21.0, 4.0)]);
+            if !compact {
+                g.closed(&[(5.5, 11.5), (10.5, 11.5), (10.5, 17.5), (5.5, 17.5)]);
+            }
+        }
         Icon::Fixture => {
             // A washbasin with a curved bowl, tap and connected pedestal.
             g.line(&[(4.0, 10.0), (20.0, 10.0)]);
@@ -1706,6 +1719,17 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             }
             g.circle((11.5, 7.6), 4.4);
             g.line(&[(14.7, 10.8), (18.6, 14.7)]);
+        }
+        Icon::Sprinkler => {
+            // A head popped up from the ground, throwing to both sides.
+            g.line(&[(3.0, 20.0), (21.0, 20.0)]);
+            g.closed(&[(10.4, 20.0), (10.4, 12.0), (13.6, 12.0), (13.6, 20.0)]);
+            g.line(&[(10.0, 10.0), (6.5, 6.2), (3.0, 7.6)]);
+            g.line(&[(14.0, 10.0), (17.5, 6.2), (21.0, 7.6)]);
+            if !compact {
+                g.line(&[(11.0, 9.0), (9.4, 3.6)]);
+                g.line(&[(13.0, 9.0), (14.6, 3.6)]);
+            }
         }
         Icon::PlantingArea => {
             // A bed's edge with its plants in it.
@@ -2540,6 +2564,18 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(12.0, 6.5), (21.0, 6.5)]);
             g.closed(&[(3.0, 15.0), (8.0, 15.0), (8.0, 20.0), (3.0, 20.0)]);
             g.line(&[(12.0, 17.5), (21.0, 17.5)]);
+        }
+        Icon::GraphicLegend => {
+            // A legend card whose first column holds a door's elevation, with its lines of description beside it.
+            g.closed(&[(3.0, 4.0), (21.0, 4.0), (21.0, 20.0), (3.0, 20.0)]);
+            g.line(&[(11.0, 4.0), (11.0, 20.0)]);
+            g.closed(&[(5.2, 7.0), (9.0, 7.0), (9.0, 17.0), (5.2, 17.0)]);
+            if !compact {
+                g.circle((8.2, 12.2), 0.45);
+            }
+            g.line(&[(13.0, 8.2), (19.0, 8.2)]);
+            g.line(&[(13.0, 12.0), (19.0, 12.0)]);
+            g.line(&[(13.0, 15.8), (16.6, 15.8)]);
         }
         Icon::Cowork => {
             // Two people, one a step behind the other.
