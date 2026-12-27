@@ -170,4 +170,10 @@ fn a_section_of_three_storeys_keeps_each_count_beside_its_flight_at_1_to_100() {
     let Some(Element::Dimension(d)) = s.model.elements.get(made[0].0) else { panic!() };
     let places = crate::render::dimension_text_places(&s.model, d);
     assert!(places.iter().all(|p| !p.leader), "no count leaves its flight: {places:?}");
+    // Nor in feet and inches, longer to write, at an eighth of an inch to the foot.
+    run(&mut s, "units", json!({"length": "ft-in"}));
+    run(&mut s, "scale", json!({"view": view, "scale": 96}));
+    let Some(Element::Dimension(d)) = s.model.elements.get(made[0].0) else { panic!() };
+    let places = crate::render::dimension_text_places(&s.model, d);
+    assert!(places.iter().all(|p| !p.leader), "no count leaves its flight: {places:?}");
 }
