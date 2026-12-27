@@ -1,24 +1,55 @@
 # Assets: the Asset Manager and `.bima` files
 
-The Asset Manager (Manage > Annotation Settings > Asset Manager, `crates/ui-egui/src/asset_manager.rs`) gathers what a project draws with:
-its materials, fill types (filled region types), fill patterns, line patterns, line styles and pictures. Each kind has a tab.
-Each asset shows where it is used, and assets go out to a `.bima` file and come back in from one. The window only shows what
-the core's commands answer and runs them.
+The Asset Manager (Insert > Asset Manager, `crates/ui-egui/src/asset_manager.rs`, painted by `asset_manager/rows.rs`) is one
+window on what a project draws and builds with: its families and types, and its materials, fill types (filled region types), fill
+patterns, line patterns, line styles and pictures, each with where it is used. The latter six go out to a `.bima` file and come
+back in from one. Families, types and materials come in from a library, which is BIMCraft's own or a project of the user's
+([the starter library](starter-library.md)). The window only shows what the core answers and runs its commands.
+
+## The window
+
+Its source is picked at the top left: This Project, BIMCraft, the user's files, and Add Library…. The files are kept in the
+settings (`libraries`). Under it are the categories with a count each, families and types under Content and what a project draws
+with under Graphics; in the middle the entries of one, each with its picture, its name and its types or its thickness; at the right
+the details of the one picked. Search goes through every category. While searching, the counts are of what is found, and a click on
+a category goes to its hits.
+
+- **This Project**: a row says how often the entry is used, the details say by what. Those a `.bima` holds can be ticked, to export
+  or delete; families and types can't yet. Import, Export and Delete are at the foot.
+- **A library**: an entry the project has says In project and can't be ticked. Add to Project brings the ticked ones in as one step
+  and leaves the window open; a double click brings in one. One the project has otherwise says Different in project, and comes in
+  beside the project's; its row then says what it is called here. A category in weak ink has nothing the project lacks. The details
+  say what comes in with the entry picked, and what it would use of the project's own that differs.
+
+Opened from Insert it shows the source shown last since the start, This Project at first; the Materials window's foot opens it on the
+project's materials. Opened from Load Family's place (placing a component), it starts on the library
+shown last, at that category, closes after Add and hands what was added to the tool.
+
+A thing's picture stands on the canvas's colour, as in the 3D view; a title block's is white paper in any look.
+
+Nothing is worked out per frame: the entries, their categories and counts are worked out when the window opens and when the project
+changes, what an entry brings when it is picked, a file is read once on a thread of its own (and again after it was saved), and a
+picture is drawn once, on a thread. Add hands the library read to the command (`Session::ready`), so a big file isn't read twice.
 
 ## What uses an asset (`assets`)
 
 `assets.rs` answers `assets {kind?}`: a row for each asset with its library `id` and `guid` (`library.rs`), `uses` and
-`used_by`. Users are found as Purge Unused counts them (`Model::lib_refs_mut`), but each by who holds the name:
+`used_by`. Users are found as Purge Unused counts them (`names.rs`, the one list of what names what), each by who holds the name:
 
 - an element (`{kind: element, id, category}`): a detail line its style, a filled region its type, a face painted its material;
-- a type (`{kind: type, category, name, what}`): a wall, floor, roof, ceiling or toposolid type's layer, a run type's material,
-  a curtain panel's or mullion's material;
+- a type (`{kind: type, category, name, what}`): a wall, floor, roof, ceiling, toposolid or ramp type's layer, a run, stair, ramp,
+  framing or fascia type's material, a railing type's rail, a curtain panel's or mullion's material;
 - a family, a material (its picture and its cut and surface fill patterns), a fill type (its patterns), a line style (its
-  line pattern), a grid type (its line pattern), a view template's overrides, a group type's members, a phase override.
+  line pattern), a grid type (its line pattern), a view template's overrides, a group type's members, a phase
+  override, a schedule's style, any other library entry (`{kind: entry, entry, name}`), a project setting (`{kind: project, name}`).
 
 `delete_assets {<kind>: [names], …}` takes assets out (the Asset Manager's Delete, on the checked ones or the one picked): refused,
 naming up to three users, for one something uses that isn't among those named, so a line style and its own pattern go
 together. One undo step.
+
+Families and types are listed too (`assets::LISTED`), each with its `category`, a family with its `types`. What names one is
+read off the same list (`names.rs`), and a test holds the rows against `Model::lib_refs_mut`. `export_assets` and
+`delete_assets` don't take them.
 
 A picture also says its `size` in px and its `label`, the name it came in with. A picture lives in `Model::images`, keyed by
 `img-<hash>` of its PNG (`texture::Picture::id`), so the same pixels are one picture.
@@ -45,4 +76,4 @@ an asset as `{guid, value}` with its value as a project file writes it, a pictur
   `texture::MAX_BYTES` and the project's `MAX_IMAGES` (`Model::check`).
 
 Tests: `crates/core/src/assets_tests.rs` (users, round trip with GUIDs and pixels, skip, replace, rename, hostile files) and
-`crates/ui-egui/src/tests/asset_manager.rs`.
+`crates/ui-egui/src/tests/asset_manager.rs` (`asset_library.rs` for a library).
