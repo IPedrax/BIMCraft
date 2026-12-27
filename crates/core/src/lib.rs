@@ -318,6 +318,7 @@ pub mod imported;
 mod imported_shape_tests;
 pub mod inquiry;
 pub mod insert;
+pub mod irrigation;
 #[cfg(test)]
 mod join_cleanup_tests;
 #[cfg(test)]
@@ -489,6 +490,7 @@ mod room_height_tests;
 #[cfg(test)]
 mod room_of_tests;
 pub mod rooms;
+pub mod routing;
 #[cfg(test)]
 mod run_join_tests;
 pub mod runs;

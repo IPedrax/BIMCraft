@@ -1122,9 +1122,11 @@ fn draw_chain(p: &egui::Painter, m: &bimcraft_core::model::Model, points: &[P3],
     crate::canvas::tag(p, at + vec2(12.0, -12.0), egui::Align2::LEFT_BOTTOM, text);
 }
 
-/// Whether `tool` draws in the 3D view on the face under the cursor.
+/// Whether `tool` draws in the 3D view on the face under the cursor. A pipe, a duct, a cable tray or a conduit is drawn on
+/// the active work plane instead (`route_draw.rs`).
 fn draws_on_faces(tool: &Tool) -> bool {
-    matches!(tool, Tool::Wall(_) | Tool::Run(..) | Tool::Column | Tool::Stand(_) | Tool::Component | Tool::Fixture(_))
+    !crate::route_draw::routes(tool)
+        && matches!(tool, Tool::Wall(_) | Tool::Run(..) | Tool::Column | Tool::Stand(_) | Tool::Component | Tool::Fixture(_))
 }
 
 /// The point the tool's next goes on from, in plan: a wall chain's last, a run's start.
@@ -1285,6 +1287,18 @@ impl Orbit {
     /// A family's view, whose processor picture's texture is called `name`, and whose primary button orbits ([`hand_orbits`](Self::hand_orbits)).
     pub(crate) fn named(name: &'static str) -> Orbit {
         Orbit { name, hand_orbits: true, ..Orbit::default() }
+    }
+
+    /// The camera brought to the box from `lo` to `hi`, looking the way it does, with room round it and no closer than a 2 m cube
+    /// fills the view.
+    pub(crate) fn show(&mut self, lo: P3, hi: P3) {
+        let Some(cam) = self.camera else { return };
+        let across = (0..3).map(|i| (hi[i] - lo[i]).powi(2)).sum::<f64>().sqrt().max(2000.0);
+        let scale = (0.7 * f64::from(cam.width.min(cam.height)) / across).clamp(1e-6, 50.0);
+        let target = std::array::from_fn(|i| (lo[i] + hi[i]) / 2.0);
+        if scale.is_finite() && target.iter().all(|x: &f64| x.is_finite()) {
+            self.camera = Some(Camera { scale, target, ..cam });
+        }
     }
 
     /// Zoom to Fit: all the view shows of its model, from where the camera is, fitted on the worker.
@@ -2507,6 +2521,7 @@ impl BimApp {
     pub(crate) fn view3d(&mut self, ui: &mut Ui) {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
         self.canvas.track(ui, &response);
+        self.press_connector(ui, &response, &|q| P2(q[0], q[1]));
         // What the hand, the wheel, the 3D mouse and the navigation triad did; what the triad asks for is done below. The 3D
         // mouse's cap, while it is held off rest (`spacemouse.rs`), moves the camera when this is the active view and the window
         // has focus; a 3D view drawn beside the active one it leaves alone, as the hand does.
@@ -2657,6 +2672,7 @@ impl BimApp {
             }
         });
         let snaps = self.snaps_now();
+        let route = self.route_in_space(&self.session.model, active);
         // The points a drawing tool's next snaps from (guides, perpendiculars), as in a plan.
         let from: Vec<P2> = match (&self.tool, self.shape()) {
             (Tool::Wall(chain), crate::draw::Shape::Line) => chain.clone(),
@@ -2665,7 +2681,8 @@ impl BimApp {
             _ => Vec::new(),
         };
         // Place on Face: the Component tool placing a work plane-based family on the face clicked.
-        let placing_on_face = matches!(self.tool, Tool::Component) && self.place_on_face && self.placing_on_work_plane();
+        let placing_on_face = matches!(self.tool, Tool::Component)
+            && (self.placing_sprinkler() || self.placing_valve() || (self.place_on_face && self.placing_on_work_plane()));
         // Site's points the view shows, and which is selected: read before the view's state is borrowed.
         let shown_points = self.points_in_3d();
         // A sweep or a fascia picked is lit alone, over its wall or its roof (`sweep_edit.rs`, `fascias.rs`), which neither the
@@ -3886,6 +3903,24 @@ impl BimApp {
             };
             crate::canvas::tag(&p, at + vec2(12.0, 14.0), egui::Align2::LEFT_TOP, name);
         }
+        // A pipe, a duct, a cable tray or a conduit goes on the active work plane, whatever its angle.
+        let routed = |at: Pos2| {
+            let r = route.as_ref()?.as_ref().ok()?;
+            r.land(
+                &model,
+                &cam,
+                px(at),
+                f64::from(ppp),
+                shift,
+                &|id| look3.shows(id),
+                crate::connectors::marked(&self.routing, &self.tool, at, r.carrier),
+            )
+        };
+        if let Some(Ok(r)) = &route
+            && let Some(l) = hover.filter(|_| sketch_z.is_none() && o.drag.is_none()).and_then(routed)
+        {
+            r.show(&p, &model, l, &screen);
+        }
         // Where a click lands on the floor being shaped, in plan: a point or corner within reach of it, else on an edge within
         // reach (the edge, to light up), else its top there.
         let snapped = |at: Pos2| -> Option<(P2, Option<[P3; 2]>, Option<bimcraft_core::view3d::ShapeSnap>)> {
@@ -4031,6 +4066,8 @@ impl BimApp {
         }
         // A click on a grip picks nothing behind it.
         let click = response.clicked().then(|| response.interact_pointer_pos()).flatten().or(self.canvas.quick_press());
+        // Drawn out of a connector: let go where the run goes.
+        let click = if self.canvas.pull.on() { self.canvas.pull.let_go(&self.tool, ui.ctx()) } else { click };
         let click = click.filter(|_| !placement_captured);
         let click = click.filter(|at| !boxed.is_some_and(|b| modify && crate::section_box::grip_at(b, *at, screen).is_some()));
         let click = click.filter(|at| handle_at(&cam, *at).is_none());
@@ -4102,6 +4139,7 @@ impl BimApp {
             let under = o.picker.as_ref().and_then(|k| k.surface(Some(scene), &cam, px(at)));
             under.and_then(|u| Some((u.id, model.face_role(u.id, u.at, u.normal)?, u.at)))
         });
+        let routed_to = click.filter(|_| route.is_some()).and_then(routed);
         let target = click.filter(|_| drawing && !on_face).and_then(|at| aimed(&o.picker, at));
         let roof_edge_hit =
             click.and_then(|at| self.roof_edge_edit.as_ref().and_then(|edit| edit.hit(at, |q| on_screen(&cam, rect, ppp, q))));
@@ -4153,6 +4191,11 @@ impl BimApp {
                     }
                 }
             },
+            Some(_) if route.is_some() && sketch_z.is_none() => {
+                if let Some(route) = route {
+                    self.place_routed_in_space(route, routed_to);
+                }
+            }
             Some(_) if drawing => match target {
                 Some((q, plane, _)) => self.draw3d(q, plane),
                 None => self.status = Status { text: self.needs_face(), error: true, folders: Vec::new() },
@@ -4265,6 +4308,8 @@ impl BimApp {
         self.paint_gutter(&p, &screen);
         self.paint_downspout(&p, &screen);
         self.paint_sweep_edit(ui, &p, &screen, hover);
+        let marks = self.connector_marks(ui, &model, hovered, None, &|q| Some(screen(q)).filter(|at| at.is_finite()));
+        crate::connectors::paint(&p, &marks, hover);
         // The edit tool's point, the shadow of what it would move and the line to it; on a plane facing the camera, a word saying so.
         if editing {
             self.paint_edit(&p, edit_point, &screen);

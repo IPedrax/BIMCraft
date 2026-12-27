@@ -33,6 +33,7 @@ mod clipboard;
 mod clouds;
 mod codes;
 mod colour;
+mod connectors;
 mod context;
 mod contour;
 pub mod control;
@@ -83,6 +84,7 @@ mod coordination;
 mod drafting;
 mod family_browser;
 mod family_files;
+mod generate_layout;
 mod graphics;
 mod graphicsched;
 mod gridtypes;
@@ -143,6 +145,8 @@ mod revisions;
 pub mod revit;
 mod ribbon;
 mod roof_edges;
+mod route_draw;
+mod routing;
 mod scale;
 mod schedgrid;
 mod scope_box;
@@ -463,6 +467,8 @@ pub enum Tool {
     CurbEdges(bool),
     /// Site > Analysis Legend: the click that places a legend of the view's analysis colours.
     AnalysisLegend,
+    /// The legend of a view's irrigation colours, placed at a click.
+    IrrigationLegend,
     /// Tag the door or window clicked.
     Tag,
     /// Tag the material of the layer clicked, or of the face an elevation sees.
@@ -487,6 +493,8 @@ pub enum Tool {
     Column,
     /// A run (a beam, a pipe, a conduit…, by category, as `beam` and `pipe` name them): its first point, once clicked.
     Run(&'static str, Option<P2>),
+    /// Connect Into: the component whose connector is joined into the run clicked next.
+    ConnectInto(Id),
     /// A framing member placed by two clicks in a plan (`framing_ui`): its section, where it belongs, and the start once
     /// clicked.
     Member(crate::framing_ui::MemberPlacement),
@@ -604,6 +612,7 @@ enum Tab {
     Architecture,
     Structure,
     Plumbing,
+    Hvac,
     Electrical,
     Lightning,
     Data,
@@ -611,6 +620,7 @@ enum Tab {
     Annotate,
     Massing,
     Site,
+    Irrigation,
     Collaborate,
     View,
     Manage,
@@ -641,6 +651,8 @@ fn tab_key(tab: Tab) -> u64 {
         Tab::Collaborate => 13,
         Tab::PyAddins => 14,
         Tab::Site => 15,
+        Tab::Hvac => 16,
+        Tab::Irrigation => 17,
         Tab::Plugin(i) => 100 + i as u64,
     }
 }
@@ -1576,6 +1588,8 @@ pub struct BimApp {
     view_range_dialog: Option<viewrange::RangeDialog>,
     /// Manage > Annotation Settings > Halftone/Underlay, while open.
     halftone_dialog: Option<halftone::HalftoneDialog>,
+    /// Routing: the run tools' Options Bar, the preview, Show Disconnects and Routing Preferences (`routing.rs`).
+    pub(crate) routing: routing::RoutingUi,
     project_info_dialog: Option<projectinfo::ProjectInfoDialog>,
     project_units: Option<project_units::ProjectUnitsDialog>,
     /// Structure > Reinforce, while open, and what was typed in it for each kind of host.
@@ -2363,9 +2377,25 @@ fn tab_button_with(ui: &mut Ui, label: &str, active: bool, contextual: bool, sen
     tab_button_tinted(ui, label, active, contextual, sense, (lead, room), None, 24.0)
 }
 
-/// A ribbon tab: a pill a little tighter than a view's, so the built-in tabs and a contextual one fit a 1280-point window.
-fn ribbon_tab_button(ui: &mut Ui, label: &str, active: bool, contextual: bool) -> Response {
-    tab_button_tinted(ui, label, active, contextual, Sense::click(), (0.0, 0.0), None, 16.0)
+/// How much wider than their labels the ribbon's tabs are, at most and at least, and what lies between two.
+const TAB_PAD: (f32, f32) = (16.0, 5.0);
+const TAB_GAP: f32 = 2.0;
+/// The contextual tab room is always kept for, so that the tabs stay where they are when one comes and goes: a long one's name.
+const TAB_KEPT: &str = "Modify | Place Irrigation Pipe";
+
+/// The padding with which tabs of `labels` fit in `room` side by side: they stand closer in a narrow window before any of
+/// them scrolls out of sight, so the built-in tabs and a contextual one fit one 1280 points wide.
+fn ribbon_tab_pad<'a>(ui: &Ui, labels: impl Iterator<Item = &'a str>, room: f32) -> f32 {
+    let (n, wide) = labels.fold((0.0, 0.0), |(n, wide), label| (n + 1.0, wide + TAB_GAP + ribbon_tab_width(ui, label, 0.0)));
+    ((room - wide) / f32::max(n, 1.0)).floor().clamp(TAB_PAD.1, TAB_PAD.0)
+}
+
+/// A ribbon tab: a pill a little tighter than a view's, `pad` wider than its label.
+fn ribbon_tab_button(ui: &mut Ui, label: &str, active: bool, contextual: bool, pad: f32) -> Response {
+    // As wide as with the open tab's heavier face, so that opening one moves none of the others.
+    let wide = |font| ui.painter().layout_no_wrap(t(label).to_string(), font, pal().text).size().x;
+    let heavier = if active { 0.0 } else { (wide(style::semibold(13.0)) - wide(FontId::proportional(13.0))).max(0.0) };
+    tab_button_tinted(ui, label, active, contextual, Sense::click(), (0.0, 0.0), None, pad + heavier)
 }
 
 /// A tab's pill, `pad` points wider than its label, in `tint` when it has one.
@@ -2509,10 +2539,10 @@ struct RibbonTabItem {
 /// What `ribbon_tab_box` puts before a tab in Edit Tools: the box and the row's gap after it.
 const RIBBON_TAB_BOX: f32 = 16.0;
 
-/// The width of a ribbon tab's pill, matching `ribbon_tab_button`: its label's width plus the pill's padding.
-fn ribbon_tab_width(ui: &Ui, label: &str, active: bool) -> f32 {
-    let font = if active { style::semibold(13.0) } else { FontId::proportional(13.0) };
-    ui.painter().layout_no_wrap(t(label).to_string(), font, pal().text).size().x + 16.0
+/// The width of a ribbon tab's pill, matching `ribbon_tab_button`: its label's width in the open tab's face plus `pad`.
+fn ribbon_tab_width(ui: &Ui, label: &str, pad: f32) -> f32 {
+    let wide = |font| ui.painter().layout_no_wrap(t(label).to_string(), font, pal().text).size().x;
+    wide(style::semibold(13.0)).max(wide(FontId::proportional(13.0))) + pad
 }
 
 /// The labels of the ribbon tab row's scroll chevrons.
@@ -2598,10 +2628,11 @@ const FAMILY_BAR: f32 = 42.0;
 const OPTIONS_CARD: f32 = 32.0;
 
 /// The ribbon's tabs, in order, with the icon the Tools palette's rail gives each (the contextual tab comes after them).
-const TABS: [(Tab, &str, Icon); 15] = [
+const TABS: [(Tab, &str, Icon); 17] = [
     (Tab::Architecture, msg!("Architecture"), Icon::Wall),
     (Tab::Structure, msg!("Structure"), Icon::Beam),
     (Tab::Plumbing, msg!("Plumbing"), Icon::Pipe),
+    (Tab::Hvac, msg!("HVAC"), Icon::Duct),
     (Tab::Electrical, msg!("Electrical"), Icon::Luminaire),
     (Tab::Lightning, msg!("Lightning Protection"), Icon::DownConductor),
     (Tab::Data, msg!("Data"), Icon::DataOutlet),
@@ -2609,6 +2640,7 @@ const TABS: [(Tab, &str, Icon); 15] = [
     (Tab::Annotate, msg!("Annotate"), Icon::Dimension),
     (Tab::Massing, msg!("Massing"), Icon::Mass),
     (Tab::Site, msg!("Site"), Icon::Toposolid),
+    (Tab::Irrigation, msg!("Irrigation"), Icon::Pipe),
     (Tab::Collaborate, msg!("Collaborate"), Icon::Cowork),
     (Tab::View, msg!("View"), Icon::View3D),
     (Tab::Manage, msg!("Manage"), Icon::Settings),
@@ -2619,10 +2651,11 @@ const TABS: [(Tab, &str, Icon); 15] = [
 /// The panels each built-in tab draws, for the preset editor: a panel's key is `tab:<tab>/<panel>` (`ТЗ-019`). `ribbon::panel`
 /// keeps what it draws, and these make the list complete before a tab is opened. A panel a tool, a script or a plugin adds still
 /// comes from the drawing; `Tab::Modify` lists the panels it always draws, the tool in hand adding the rest.
-const PANELS: [(Tab, &[&str]); 15] = [
+const PANELS: [(Tab, &[&str]); 17] = [
     (Tab::Architecture, &["Select", "Build", "Circulation", "Room & Area", "Opening", "Datum"]),
     (Tab::Structure, &["Select", "Structure", "Reinforcement", "Quantities", "Framing", "Foundation"]),
     (Tab::Plumbing, &["Select", "Plumbing & Piping"]),
+    (Tab::Hvac, &["Select", "Ducts"]),
     (Tab::Electrical, &["Select", "Electrical", "Symbols", "Conduit & Wire"]),
     (Tab::Lightning, &["Select", "Capture & Descent", "Earthing"]),
     (Tab::Data, &["Select", "Outlets & Equipment", "Cabling"]),
@@ -2630,6 +2663,7 @@ const PANELS: [(Tab, &[&str]); 15] = [
     (Tab::Annotate, &["Select", "Dimension", "Detail", "Region", "Text", "Measure", "Tag", "Symbols"]),
     (Tab::Massing, &["Conceptual Mass", "Model by Face"]),
     (Tab::Site, &["Model Site", "Modify Site", "Surface", "Landscape", "Context"]),
+    (Tab::Irrigation, &["Select", "Pipes", "Sprinklers", "Zones"]),
     (Tab::Collaborate, &["Work Together"]),
     (Tab::View, &["Graphics", "Create", "Sheet Composition", "Windows"]),
     (Tab::Manage, &["Settings", "Inquiry", "Phasing", "Design Options", "Macros"]),
@@ -3090,6 +3124,7 @@ impl BimApp {
             background_dialog: None,
             view_range_dialog: None,
             halftone_dialog: None,
+            routing: Default::default(),
             project_info_dialog: None,
             project_units: None,
             reinforce_dialog: None,
@@ -3545,6 +3580,7 @@ impl BimApp {
             Tool::CurbEdges(false) => Some(msg!("Add Curb to Edges")),
             Tool::CurbEdges(true) => Some(msg!("Remove Curb from Edges")),
             Tool::AnalysisLegend => Some(msg!("Analysis Legend")),
+            Tool::IrrigationLegend => Some(msg!("Colors Legend")),
             Tool::Tag => Some("Tag"),
             Tool::MaterialTag => Some(msg!("Material Tag")),
             Tool::Keynote => Some(msg!("Keynote")),
@@ -3558,6 +3594,7 @@ impl BimApp {
             Tool::Column => Some(msg!("Place Column")),
             Tool::Run(..) | Tool::Stand(_) | Tool::Member(_) => structure::title(tool),
             Tool::Component if self.placing_detail_item().is_some() => Some(msg!("Place Detail Component")),
+            Tool::ConnectInto(_) => Some(msg!("Connect Into")),
             Tool::Component => Some(msg!("Place Component")),
             Tool::Fixture(key) => mep::fixture(key).map(|f| f.title),
             Tool::Stair(_) => Some(msg!("Create Stair")),
@@ -4254,6 +4291,7 @@ impl BimApp {
             || self.view_range_dialog.is_some()
             || self.sheet_revisions.is_some()
             || self.halftone_dialog.is_some()
+            || self.routing.prefs.is_some()
             || self.project_info_dialog.is_some()
             || self.project_units.is_some()
             || self.reinforce_dialog.is_some()
@@ -6482,6 +6520,8 @@ impl BimApp {
         // Elevation in sections, Demolish in sections and 3D); any other view takes clicks to select.
         let works = match sheet {
             Sheet::Plan(_) | Sheet::Ceiling(_) => true,
+            // Pipes, ducts, cable trays and conduits are drawn in every view.
+            Sheet::Section(_) | Sheet::View3D if route_draw::routes(&self.tool) => true,
             Sheet::Section(_) => {
                 matches!(
                     self.tool,
@@ -7325,57 +7365,6 @@ impl BimApp {
                 let boxed = if self.editing_tools { RIBBON_TAB_BOX } else { 0.0 };
                 // Every tab of the row, measured as the pills draw them (built-ins, then plugins, then the contextual one). One
                 // taken out by its box in Edit Tools is no tab of the row, so nothing below scrolls to it or lists it.
-                let mut items: Vec<RibbonTabItem> = Vec::with_capacity(TABS.len() + plugin_tabs.len() + 1);
-                for (tab, label, _) in TABS {
-                    if !self.tab_shown(tab) {
-                        continue;
-                    }
-                    let active = self.tab == tab;
-                    items.push(RibbonTabItem {
-                        tab,
-                        label: label.to_string(),
-                        menu_label: t(label).to_string(),
-                        boxed,
-                        width: boxed + ribbon_tab_width(ui, label, active),
-                        contextual: false,
-                    });
-                }
-                for (i, label) in plugin_tabs.into_iter().enumerate() {
-                    let tab = Tab::Plugin(i);
-                    if !self.tab_shown(tab) {
-                        continue;
-                    }
-                    let active = self.tab == tab;
-                    items.push(RibbonTabItem {
-                        tab,
-                        label: label.clone(),
-                        // A plugin's own tab name is its manifest's data, never translated in the list of tabs out of view.
-                        menu_label: label.clone(),
-                        boxed,
-                        width: boxed + ribbon_tab_width(ui, &label, active),
-                        contextual: false,
-                    });
-                }
-                if let Some(name) = context {
-                    let active = self.tab == Tab::Context;
-                    items.push(RibbonTabItem {
-                        tab: Tab::Context,
-                        menu_label: name.clone(),
-                        boxed: 0.0,
-                        width: ribbon_tab_width(ui, &name, active),
-                        label: name,
-                        contextual: true,
-                    });
-                }
-                let mut starts = Vec::with_capacity(items.len());
-                let mut content_width = 0.0;
-                for (i, item) in items.iter().enumerate() {
-                    if i > 0 {
-                        content_width += 2.0;
-                    }
-                    starts.push(content_width);
-                    content_width += item.width;
-                }
                 // Room the right-hand controls take: the fold button, Done while Edit Tools is on, and the overflow
                 // controls when the tabs do not fit.
                 let fold_w = 26.0;
@@ -7391,6 +7380,62 @@ impl BimApp {
                     right_children_w += spacing + done_w;
                 }
                 let base_tabs_room = (avail - spacing - right_children_w).max(0.0);
+                // Closer together before any scrolls out of sight, with room kept for a contextual one.
+                let pad = {
+                    let own = TABS.iter().filter(|(tab, ..)| self.tab_shown(*tab)).map(|(_, l, _)| *l);
+                    let plugins = plugin_tabs.iter().enumerate().filter(|(i, _)| self.tab_shown(Tab::Plugin(*i))).map(|(_, l)| l.as_str());
+                    let labels: Vec<&str> = own.chain(plugins).chain([TAB_KEPT]).collect();
+                    let boxes = boxed * (labels.len() - 1) as f32;
+                    ribbon_tab_pad(ui, labels.into_iter(), base_tabs_room - boxes)
+                };
+                let mut items: Vec<RibbonTabItem> = Vec::with_capacity(TABS.len() + plugin_tabs.len() + 1);
+                for (tab, label, _) in TABS {
+                    if !self.tab_shown(tab) {
+                        continue;
+                    }
+                    items.push(RibbonTabItem {
+                        tab,
+                        label: label.to_string(),
+                        menu_label: t(label).to_string(),
+                        boxed,
+                        width: boxed + ribbon_tab_width(ui, label, pad),
+                        contextual: false,
+                    });
+                }
+                for (i, label) in plugin_tabs.into_iter().enumerate() {
+                    let tab = Tab::Plugin(i);
+                    if !self.tab_shown(tab) {
+                        continue;
+                    }
+                    items.push(RibbonTabItem {
+                        tab,
+                        label: label.clone(),
+                        // A plugin's own tab name is its manifest's data, never translated in the list of tabs out of view.
+                        menu_label: label.clone(),
+                        boxed,
+                        width: boxed + ribbon_tab_width(ui, &label, pad),
+                        contextual: false,
+                    });
+                }
+                if let Some(name) = context {
+                    items.push(RibbonTabItem {
+                        tab: Tab::Context,
+                        menu_label: name.clone(),
+                        boxed: 0.0,
+                        width: ribbon_tab_width(ui, &name, pad),
+                        label: name,
+                        contextual: true,
+                    });
+                }
+                let mut starts = Vec::with_capacity(items.len());
+                let mut content_width = 0.0;
+                for (i, item) in items.iter().enumerate() {
+                    if i > 0 {
+                        content_width += TAB_GAP;
+                    }
+                    starts.push(content_width);
+                    content_width += item.width;
+                }
                 let overflow = content_width > base_tabs_room + 0.5;
                 let arrow_w = 22.0;
                 let menu_w = ui.painter().layout_no_wrap("•••".to_string(), FontId::proportional(13.0), pal().text).size().x + 24.0;
@@ -7453,12 +7498,12 @@ impl BimApp {
                     .animated(false)
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 2.0;
+                            ui.spacing_mut().item_spacing.x = TAB_GAP;
                             for (i, item) in items.iter().enumerate() {
                                 if item.boxed > 0.0 {
                                     self.ribbon_tab_box(ui, item.tab, &item.menu_label);
                                 }
-                                let r = ribbon_tab_button(ui, &item.label, self.tab == item.tab, item.contextual);
+                                let r = ribbon_tab_button(ui, &item.label, self.tab == item.tab, item.contextual, pad);
                                 if r.has_focus() {
                                     focused = Some(i);
                                 }
@@ -7704,6 +7749,7 @@ impl BimApp {
             Tab::Architecture => self.architecture_tab(ui),
             Tab::Structure => self.structure_tab(ui),
             Tab::Plumbing => self.plumbing_tab(ui),
+            Tab::Hvac => self.hvac_tab(ui),
             Tab::Electrical => self.electrical_tab(ui),
             Tab::Lightning => self.lightning_tab(ui),
             Tab::Data => self.data_tab(ui),
@@ -7711,6 +7757,7 @@ impl BimApp {
             Tab::Annotate => self.annotate_tab(ui),
             Tab::Massing => self.massing_tab(ui),
             Tab::Site => self.site_tab(ui),
+            Tab::Irrigation => self.irrigation_tab(ui),
             Tab::View => self.view_tab(ui),
             Tab::Collaborate => self.collaborate_tab(ui),
             Tab::Manage => self.manage_tab(ui),
@@ -9697,6 +9744,8 @@ impl BimApp {
         self.reveal_panels(ui);
         self.fascia_panels(ui);
         self.gutter_panels(ui);
+        self.generate_layout_panel(ui);
+        self.routing_panel(ui);
         // Walls selected: Revit's Modify Wall panel.
         let walls = self.selected_walls();
         let attachable = self.selected_attachable();
@@ -9994,6 +10043,8 @@ impl BimApp {
         // Edit Group and a railing's Edit Hosts have their Finish there, whatever the tool.
         let mode = self.editing_group().is_some() || self.railing_hosts.is_some();
         if self.context().is_none()
+            && self.pipes_to_slope().is_empty()
+            && self.box_selected().is_none()
             && matches!(self.tool, Tool::Modify | Tool::Paste | Tool::PickLevel)
             && self.note_edit.is_none()
             && !mode
@@ -10107,6 +10158,10 @@ impl BimApp {
                 }
                 Tool::Run("curb", _) | Tool::CurbEdges(_) => self.curb_options(ui),
                 Tool::Run(category, _) => self.run_options(ui, category),
+                Tool::Modify => {
+                    self.slope_options(ui);
+                    self.box_options(ui);
+                }
                 Tool::Member(_) => self.member_options(ui),
                 Tool::Stand(category) => self.stand_options(ui, category),
                 Tool::Shaft(_) => {
@@ -10553,6 +10608,15 @@ impl BimApp {
     /// The Component tool's Options Bar, for a work plane-based family: Place on Work Plane, its Placement Plane (the view's
     /// level or a reference plane of the project) and Rotate after placement.
     fn component_options(&mut self, ui: &mut Ui) {
+        // A sprinkler stands on what is under it: what it throws is all there is to say.
+        if self.placing_sprinkler() {
+            self.sprinkler_options(ui);
+            return;
+        }
+        if self.placing_valve() {
+            self.valve_options(ui);
+            return;
+        }
         // A line-based detail item is turned by its two clicks: nothing to rotate after.
         if self.placing_line_based().is_some() {
             return;
@@ -10594,6 +10658,11 @@ impl BimApp {
     /// A component placed with `params` (and its Placement Plane, for a work plane-based family placed in plan at height
     /// `z`): with Rotate after placement, it is selected and Rotate starts about its point.
     pub(crate) fn place_component(&mut self, mut params: Value, z: f64) {
+        // A sprinkler or an irrigation valve finds the ground, the floor or the pipe under it itself.
+        if self.placing_sprinkler() || self.placing_valve() {
+            self.place_made(params);
+            return;
+        }
         // On the ground: where the highest thing under the point is the level's toposolid, hosted on its top.
         if self.place_on_ground && matches!(self.sheet, Sheet::Plan(_)) && !(self.placing_on_work_plane() && self.place_on_face) {
             let m = &self.session.model;
@@ -10674,6 +10743,18 @@ impl BimApp {
 
     /// `component` run with `params`; with Rotate after placement, what it made is selected and Rotate starts about it.
     fn place_made(&mut self, params: Value) {
+        if self.placing_sprinkler() {
+            if let Some(params) = self.sprinkler_params(params) {
+                self.run("sprinkler", params);
+            }
+            return;
+        }
+        if self.placing_valve() {
+            if let Some(params) = self.valve_params(params) {
+                self.run("valve", params);
+            }
+            return;
+        }
         let Some(params) = self.plant_params(params) else { return };
         let at = params["at"].as_array().and_then(|a| Some(P2(a.first()?.as_f64()?, a.get(1)?.as_f64()?)));
         let Some(made) = self.run("component", params) else { return };
@@ -10906,6 +10987,9 @@ impl BimApp {
             }
             (Sheet::Section(_), Tool::Rotate { .. }) if self.picked_pattern().is_some() => {}
             (Sheet::Section(_), Tool::DetailLine(_) | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::MaterialTag | Tool::Keynote) => {}
+            // Pipes, ducts, cable trays and conduits are drawn in every view; the 3D view takes the other runs too.
+            (Sheet::Section(_), tool) if route_draw::routes(tool) => {}
+            (Sheet::View3D, Tool::Run(..)) => {}
             // Demolish picks in these views as it does in a plan; Paint in the 3D view alone.
             (Sheet::View3D | Sheet::Section(_), Tool::Demolish) | (Sheet::View3D, Tool::Paint | Tool::Unpaint) => {}
             // Shape Editing works on the floor's top in the 3D view too.
@@ -11036,6 +11120,7 @@ impl BimApp {
             Tool::Wall(_) => msg!(
                 "Click the next point; Enter or Esc ends the chain, Shift keeps it square. Tab steps length and angle, or the wall's lines; Backspace or Ctrl+Z takes back the last point and wall; Q pins a guide."
             ),
+            Tool::ConnectInto(_) => msg!("Click the pipe, duct, cable tray or conduit to join the component into."),
             Tool::Attach if self.attach_base => msg!("Pick a roof or a floor: the bases of what's selected stand on it."),
             Tool::JoinRoofs => msg!("Click the roof this one runs into. Esc cancels."),
             Tool::Attach => msg!("Pick a roof or a floor: the tops of what's selected follow its underside."),
@@ -11235,7 +11320,7 @@ impl BimApp {
             Tool::CurbEdges(true) => msg!("Remove Curb from Edges: click an edge to take the curb along it away. Esc ends."),
             Tool::Grade(_, None) => msg!("Click where the grade starts."),
             Tool::Grade(_, Some(_)) => msg!("Click where it ends: the ground between is made one straight grade. Esc cancels."),
-            Tool::AnalysisLegend => msg!("Click where the legend's top left goes."),
+            Tool::AnalysisLegend | Tool::IrrigationLegend => msg!("Click where the legend's top left goes."),
             Tool::MaterialTag => {
                 msg!("Click a layer of a cut wall, floor, ceiling or roof, or a face in an elevation, to tag its material.")
             }
@@ -11889,6 +11974,7 @@ impl BimApp {
         self.background_window(ctx);
         self.view_range_window(ctx);
         self.halftone_window(ctx);
+        self.routing_preferences_window(ctx);
         self.family_range_window(ctx);
         self.family_override_window(ctx);
         self.project_info_window(ctx);

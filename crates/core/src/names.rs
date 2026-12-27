@@ -324,6 +324,7 @@ impl Model {
             spatial_guids: _,
             pinned: _,
             demand_factors: _,
+            routing_settings: _,
             library: _,
             loaded: _,
             derived: _,

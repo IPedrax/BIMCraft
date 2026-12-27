@@ -554,7 +554,43 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 31: a dimension may measure to the midpoint of a line it names (`point: "midpoint"`, [`End::Midpoint`]). A build that reads
 /// up to 30 would leave such a dimension out and lose it on save, so it refuses a file of 31 as newer. An older file holds none
 /// and needs no step.
-pub const FORMAT: u32 = 31;
+///
+/// 32 is no change's: a file marked with it opens by what is in it.
+///
+/// 33 to 39 are routing's. Its own builds, before this was their number, marked their files 30 to 36 (and 37 with irrigation), each step
+/// three lower than here: such a file holds none of 23 to 29 (sheet types, areas, the list of revisions), which its missing
+/// numberings of revisions tell ([`Model::before`]), and is brought up as one of 22 is.
+///
+/// 33: a pipe, duct, cable tray or conduit may have a size of its own (`Run::size`), from the segments its type's routing
+/// preference (`RunType::routing`) takes sizes from; a build that reads up to 32 would leave both out and draw every run of
+/// the type at the type's one size. A file of 32 needs no step: it holds neither.
+/// 34: a family may be of the duct fitting, duct accessory, cable tray fitting and conduit fitting categories (its connectors for
+/// ducts, trays and conduits came before, with the family library); a build that reads up to 33 would leave those families out
+/// and lose them on save. A file of 33 needs no step: it holds none.
+/// 35: a fitting family may carry its contract with the solver (`Family::routing`), and new projects start with the
+/// built-in fittings that keep it; a build that reads up to 34 would drop the contract on save, and the solver would never
+/// choose that family again. A file of 34 needs no step: it holds none.
+/// 36: a component may be a fitting placed between runs (`Component::fitting`, `routing::FittingOf`: the run each of its
+/// connectors joins), and runs end at its connectors; a build that reads up to 35 would leave that out, draw each run to its
+/// joint's point through its fitting, and lose the fittings' links on save. A file of 35 needs no step: it holds none.
+/// 37: a routing preference's fitting rule may say when it applies (`FittingRule::when`: the system's classification and
+/// where the flow goes from and to), so a drain's sanitary tee is chosen only where a branch drops into a stack; a build
+/// that reads up to 36 would leave `when` out and place a sanitary tee at every junction it fits. A file of 36 needs no
+/// step: it holds none.
+/// 38: a run may be turned on its side (`Run::roll`), a fitting rule may apply only where its fitting fits (`When::fits`),
+/// a conduit's preference may bend in the run (`RoutingPreference::bend_in_run`), and a fitting's contract may name its
+/// host's size and its radius (`FittingRole::host`, `radius`); a build that reads up to 37 would draw a rolled duct upright,
+/// try a radius elbow where it doesn't fit, and lose those on save. A file of 37 needs no step: it holds none.
+/// 39: a pipe, duct, cable tray or conduit type names the system its runs are of (`RunType::system`), which a run without
+/// one of its own takes, and a pipe's or a duct's type its insulation (`RunType::insulation`); a pipe may hide its slope
+/// arrow (`Run::slope_arrow`); a routing preference may name no segments, its type then one size; a tray's segment may say how
+/// far apart its rungs are (`Segment::rungs`). A build that reads up to 38 would lose the systems, and what is worked
+/// out by them, on save. A file of 38 needs no step: its runs keep the systems they name.
+/// 40: irrigation pipes (`Element::IrrigationPipe`), a run that follows the ground at a depth (`Run::follow`), drip lines
+/// (`RunType::drip`, `Run::drip`), and the Irrigation Sprinkler and Irrigation Valve family categories; a build that reads up
+/// to 39 would leave irrigation pipes out, draw a following pipe at its stored offsets, lose drip rates on save, and
+/// leave a zone valve's place in its valve box (`Component::in_box`) out. A file of 39 needs no step: it holds none.
+pub const FORMAT: u32 = 40;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -3597,8 +3633,28 @@ pub struct Run {
     /// the runs and walls they meet; an unjoined run's ends stay square and follow no one.
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub join: bool,
+    /// The system it is of, where it isn't its type's ([`Model::run_system`]): what an imported run or a command names. The type's
+    /// (`RunType::system`) is where a project sets it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub system: String,
+    /// Its size, where its type has a routing preference: one its segments list (`routing::Size`). None, the type's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<crate::routing::preference::Size>,
+    /// How far it is turned about its own axis, degrees, in quarter turns: a rectangular duct or tray at 90° lies on its
+    /// side, its width standing where its depth was (`routing::carriers::on_side`).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub roll: f64,
+    /// A pipe's: whether plans draw its slope arrow where it falls (an instance parameter, Slope Arrow): on unless turned off.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub slope_arrow: bool,
+    /// Whether it follows the ground: under a toposolid's top by a depth (`irrigation::Follow`), its heights worked out
+    /// from the ground at each point and never stored, so `offset` and `end_offset` are not read. An irrigation pipe's or a
+    /// pipe's only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follow: Option<crate::irrigation::Follow>,
+    /// A drip line's own rate, L/h a metre, over its type's (`RunType::drip`): an irrigation pipe's only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drip: Option<f64>,
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
@@ -3689,6 +3745,14 @@ pub struct Component {
     /// ([`crate::paint::FacePaint`]); over its `params`' `Paint` `all`, its family's paint and its forms' materials.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub face_paint: Vec<crate::paint::FacePaint>,
+    /// A fitting's runs: the run each of its connectors joins, in order, and whether the solver placed it
+    /// (`routing::FittingOf`). None for a component that is no fitting, or a fitting nothing joins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fitting: Option<crate::routing::FittingOf>,
+    /// A zone valve's place in a valve box (`irrigation::boxes`): the box and its number there. None for any other component, and
+    /// a valve in no box.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_box: Option<crate::irrigation::boxes::InBox>,
 }
 
 /// A stair from `level` up to `top_level` (or `height` mm), climbing from the middle of its first
@@ -4724,6 +4788,7 @@ macro_rules! run_arm {
             | Element::GroundConductor($r)
             | Element::Cable($r)
             | Element::Curb($r)
+            | Element::IrrigationPipe($r)
     };
 }
 pub(crate) use run_arm;
@@ -4882,6 +4947,8 @@ macro_rules! visit_refs {
                 {
                     f(g)
                 }
+                // The ground it follows.
+                if let Some(x) = & $($m)? r.follow { f(& $($m)? x.host) }
             }
             Element::Nested(n) => {
                 f(& $($m)? n.host);
@@ -4897,6 +4964,10 @@ macro_rules! visit_refs {
                 {
                     f(g)
                 }
+                if let Some(fit) = & $($m)? c.fitting {
+                    for slot in & $($m)? fit.joins { if let Some(g) = slot { f(g) } }
+                }
+                if let Some(b) = & $($m)? c.in_box { f(& $($m)? b.of) }
             }
             Element::Railing(r) => {
                 f(& $($m)? r.level);
@@ -5453,6 +5524,10 @@ pub enum Element {
     /// A curb (a kerb): a run along the edge of paving or ground, its section a curb's shape (`profiles::Shape`), its
     /// top the height it was placed at.
     Curb(Run),
+    /// An irrigation pipe: a pipe of the routing carrier `Pipe` (it joins pipes, takes their fittings and segments) in a
+    /// category of its own, Revit-style, which may follow the ground at a depth (`Run::follow`) and be a drip line (its
+    /// type's `drip`) ([irrigation](../../../docs/areas/irrigation.md)).
+    IrrigationPipe(Run),
     /// A reinforcing bar in a concrete element, bent along its points.
     Rebar(Rebar),
     Component(Component),
@@ -5766,6 +5841,7 @@ impl Element {
             "groundconductor" => Some(Element::GroundConductor(r)),
             "cable" => Some(Element::Cable(r)),
             "curb" => Some(Element::Curb(r)),
+            "irrigationpipe" => Some(Element::IrrigationPipe(r)),
             _ => None,
         }
     }
@@ -5887,6 +5963,7 @@ impl Element {
             Element::GroundConductor(_) => "groundconductor",
             Element::Cable(_) => "cable",
             Element::Curb(_) => "curb",
+            Element::IrrigationPipe(_) => "irrigationpipe",
             // Scheduled, counted and tagged as the components are.
             Element::Component(_) | Element::Nested(_) => "component",
             Element::Stair(_) => "stair",
@@ -7230,19 +7307,63 @@ pub struct RunType {
     /// (0, flush with it; under 0, sunk). No other run's type has one.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub lift: f64,
+    /// A pipe, duct, cable tray or conduit type's routing preference: the segments its runs take their sizes from, and the
+    /// fittings that join them (`routing::preference`). None, the type is one size, `width` by `depth`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routing: Option<crate::routing::RoutingPreference>,
+    /// The system the runs of a pipe, duct, cable tray or conduit type are of, by name (the building codes' `pipe_systems` and
+    /// so on): its colour is what they are drawn in ([`Model::run_colour`]). Empty, none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub system: String,
+    /// A pipe or duct type's insulation, round every run of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub insulation: Option<crate::routing::Insulation>,
+    /// A drip line type's emitters: what a metre of it gives (`irrigation::Drip`). An irrigation pipe type's only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drip: Option<crate::irrigation::Drip>,
 }
 
 impl RunType {
     /// The names it holds of library entries.
     pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
-        let RunType { width: _, depth: _, round: _, material, profile: _, clear_section: _, lift: _ } = self;
+        let RunType {
+            width: _,
+            depth: _,
+            round: _,
+            material,
+            profile: _,
+            clear_section: _,
+            lift: _,
+            routing,
+            system: _,
+            insulation,
+            drip: _,
+        } = self;
         crate::names::material(material, crate::names::Slot::MATERIAL, f);
+        if let Some(r) = routing {
+            r.names_mut(f);
+        }
+        if let Some(crate::routing::Insulation { thickness: _, material }) = insulation {
+            crate::names::material(material, crate::names::Slot::on("insulation"), f);
+        }
     }
 }
 
 /// The categories whose elements are runs, as `Element::run` returns them.
-pub const RUN_CATEGORIES: [&str; 11] =
-    ["beam", "stripfooting", "pipe", "duct", "conduit", "cabletray", "wire", "downconductor", "groundconductor", "cable", "curb"];
+pub const RUN_CATEGORIES: [&str; 12] = [
+    "beam",
+    "stripfooting",
+    "pipe",
+    "duct",
+    "conduit",
+    "cabletray",
+    "wire",
+    "downconductor",
+    "groundconductor",
+    "cable",
+    "curb",
+    "irrigationpipe",
+];
 
 /// A roof type: how thick its roofs are across their slope and, a compound one, its layers from
 /// the top down.
@@ -7592,7 +7713,7 @@ pub struct Classification {
 pub const MAX_PROJECT_PARAMETERS: usize = 4096;
 
 /// The categories project parameters are for.
-pub const PARAMETER_CATEGORIES: [&str; 38] = [
+pub const PARAMETER_CATEGORIES: [&str; 39] = [
     "wall",
     "floor",
     "ceiling",
@@ -7626,6 +7747,7 @@ pub const PARAMETER_CATEGORIES: [&str; 38] = [
     "groundconductor",
     "cable",
     "curb",
+    "irrigationpipe",
     "hardscape",
     "project",
     "material",
@@ -8119,6 +8241,9 @@ pub struct Model {
     /// its panel schedule on top of each circuit's own; a classification with none counts whole.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub demand_factors: BTreeMap<String, f64>,
+    /// How its plans mark a run rising or dropping and break one passing under another (`routing_settings`).
+    #[serde(default, skip_serializing_if = "crate::routing::display::RoutingSettings::is_default")]
+    pub routing_settings: crate::routing::display::RoutingSettings,
     /// Where it stands in the world: its Project Base Point, its Survey Point and its locations.
     #[serde(default, skip_serializing_if = "crate::coordinates::Coordinates::is_default")]
     pub coordinates: crate::coordinates::Coordinates,
@@ -8926,6 +9051,7 @@ impl Model {
             georeference: None,
             spatial_guids: Default::default(),
             demand_factors: BTreeMap::new(),
+            routing_settings: Default::default(),
             coordinates: crate::coordinates::Coordinates::named(language.word(crate::coordinates::INTERNAL)),
             revisions: Vec::new(),
             revision_numberings: crate::revisions::numberings(language),
@@ -9141,6 +9267,7 @@ impl Model {
             m.types.footing.insert(n.into(), ColumnType { width: w, depth: w, round: false, profile: None });
         }
         let run = |width, depth, round, material: &str| RunType {
+            routing: None,
             width,
             depth,
             round,
@@ -9148,6 +9275,9 @@ impl Model {
             profile: None,
             clear_section: None,
             lift: 0.0,
+            system: String::new(),
+            insulation: None,
+            drip: None,
         };
         let beams = [
             ("Beam 200 x 500", run(200.0, 500.0, false, "Concrete")),
@@ -9267,6 +9397,11 @@ impl Model {
         crate::gutter::starters::types(&mut m, language);
         let downspout = crate::downspout::default_type(&m);
         m.types.downspout.insert(crate::downspout::DEFAULT_TYPE.into(), downspout);
+        // The routed pipes, ducts, trays and conduits: types whose routing preferences name the built-in fittings.
+        for (category, name, t) in crate::routing::starters::run_types(&m, language) {
+            m.types.runs.entry(category.to_string()).or_default().insert(name.to_string(), t);
+        }
+        crate::routing::starters::complete(&mut m);
         let level = language.word("Level");
         m.insert(Element::Level(Level::new(format!("{level} 1"), 0.0)));
         m.insert(Element::Level(Level::new(format!("{level} 2"), 3000.0)));
@@ -9541,6 +9676,12 @@ impl Model {
         // A plant's symbol is drawn in code: here with no GUID to vary it by, which reaches as far.
         if let Some(marks) = self.plant_marks(c, Guid::default()) {
             return marks;
+        }
+        // An irrigation head's or valve's are drawn in code at a size on paper: here at the project's own scale, and with its
+        // throw, which says how far it reaches, but not the hatch over it.
+        if let Some(marks) = crate::irrigation::symbol::of_component(self, c, self.units.default_scale()) {
+            let hatch = Some(crate::irrigation::symbol::COVERAGE);
+            return marks.into_iter().filter(|(_, sub, _)| *sub != hatch).collect();
         }
         // Its own symbols, and those of the nested instances standing upright on its level planes.
         if f.symbols.is_empty() && f.nested_instances.is_empty() {
@@ -10093,7 +10234,7 @@ impl Model {
 
     /// A model just read brought up to this version, with what can't stand in it left out.
     fn after_read((mut m, mut left_out): (Model, Vec<String>), budget: &crate::memory::Budget) -> Result<(Model, Vec<String>), String> {
-        let was = m.format;
+        let (was, was_before_29) = (m.format, m.before(29));
         m.migrate();
         m.names_from_file();
         // A file may hold a material's value of a parameter it doesn't have, which is left out: once its picks are named, for what they pick
@@ -10106,7 +10247,7 @@ impl Model {
         }
         // A sheet of 22 and older is given the sheet type of the title block on it (FORMAT 23). A file of 25 to 28 may be of a build
         // without sheet types, those numbers being other changes': whether a sheet has a type tells.
-        if was < 29 {
+        if was_before_29 {
             crate::sheet::types_of_22(&mut m);
             m.sync_library();
         }
@@ -10184,6 +10325,28 @@ impl Model {
         }
     }
 
+    /// Whether this file is from before format `n` (23 to 29). One of routing's own builds is, though marked with a number of 30 to 37,
+    /// which were routing's then: it holds no numberings of revisions, which a file of 29 is written with.
+    fn before(&self, n: u32) -> bool {
+        self.format < n || ((30..=37).contains(&self.format) && self.revision_numberings.is_empty())
+    }
+
+    /// Cold Water's pipes, roughness and fittings, which a project could change before FORMAT 33, are its pipe segment's
+    /// now (Pipe Segments): taken out of the project's changes and its own codes, so Cold Water reads as it does now.
+    fn cold_water_from_32(&mut self) {
+        const MOVED: [&str; 4] = ["pipes", "roughness", "fittings", "equivalent_lengths"];
+        let codes = &mut *self.codes;
+        if let Some(changes) = codes.plumbing.changes.get_mut("cold_water") {
+            changes.retain(|k, _| !MOVED.contains(&k.as_str()));
+        }
+        codes.plumbing.changes.retain(|k, v| k != "cold_water" || !v.is_empty());
+        for c in codes.own.iter_mut().filter(|c| c.discipline == crate::codes::Discipline::Plumbing) {
+            if let Some(serde_json::Value::Object(o)) = c.sections.get_mut("cold_water") {
+                o.retain(|k, _| !MOVED.contains(&k.as_str()));
+            }
+        }
+    }
+
     /// Brought up to [`FORMAT`]. From before pens, see [`pens_from_pixels`]. From before GUIDs: each element was given one as it was read, what points at an element
     /// (its id, then) points at its GUID, and the ids move up to six digits, by as much as takes the first to [`FIRST_ID`]
     /// (`1` is `100000`, `7` is `100006`).
@@ -10197,6 +10360,7 @@ impl Model {
         // none either: a file of 26 holds none of them.
         // 27 to 28 (areas: the starter sets in the project's language) and 28 to 29 (the list of revisions) are below.
         self.codes_from_386();
+        self.cold_water_from_32();
         // A material's patterns behind its foreground and its parameters need no step: a file without them has none.
         // A project older than format 21 had no material weights. From 21 onward a
         // missing weight may have been cleared, so leave it unknown.
@@ -10265,7 +10429,7 @@ impl Model {
         }
         // 22 to 28: a file from before areas leaves its area sets and types out, so it holds the English starters, whatever its
         // language. One of the area plans' own builds before this number was theirs is marked 23, and keeps the ones it has.
-        if self.format < 28 && self.language != Language::English && !crate::areas::used(self) {
+        if self.before(28) && self.language != Language::English && !crate::areas::used(self) {
             (self.area_sets, self.area_types) = (crate::areas::sets(self.language), crate::areas::types(self.language));
         }
         // 4 to 5 (scans, and the point clouds that place them) has no step: a file of 4 holds none of it, or holds it as 5 does.
@@ -10477,7 +10641,7 @@ impl Model {
         // holds none, and `cell` and `default_panel` default to none.
         // 21 to 22 (Russian as a project language): no conversion. Existing names and the project's language stay as saved.
         // Before 29: revisions are a list, and clouds a category of their own. Files of 23 to 28 hold none of it either.
-        if self.format < 29 {
+        if self.before(29) {
             self.revisions_from_text();
         }
         // To 31 (a dimension to a midpoint) has no step: older files hold none.
@@ -11120,7 +11284,11 @@ impl Model {
             Element::Mass(ms) => ms.base_offset,
             Element::Shaft(sh) => sh.base_offset,
             Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => c.base_offset,
-            run_arm!(r) => r.end_offset.map_or(r.offset, |end| end.min(r.offset)),
+            // Following the ground it lies where that puts it, not at its stored offsets.
+            run_arm!(r) => match crate::irrigation::follow::ends(self, r).zip(self.run_geom(e)) {
+                Some(([a, b], g)) => a.min(b) + g.over_centre(r.justify) - self.elevation(r.level),
+                None => r.end_offset.map_or(r.offset, |end| end.min(r.offset)),
+            },
             Element::Stair(st) => st.base_offset,
             Element::Ramp(_) | Element::PropertyLine(_) => 0.0,
             Element::Railing(r) => match r.host.and_then(|h| self.elements.get(h)) {
@@ -11518,6 +11686,7 @@ impl Model {
             "groundconductor" => "Copper 9",
             "cable" => "Cat6",
             "curb" => "Curb 150 x 300",
+            "irrigationpipe" => "PE Irrigation",
             "hardscape" => "Paver - 75mm",
             _ => "Fixed 1200 x 1500",
         };
@@ -12135,6 +12304,15 @@ impl Model {
             Element::Component(c) if self.is_column(c) => "column",
             _ => e.category(),
         }
+    }
+
+    /// Whether element `e` is one a schedule of `cat` lists: of its filed category, or, a fitting, of its carrier's fittings'
+    /// (`pipefitting`, `ductfitting`, `cabletrayfitting`, `conduitfitting`), as Revit schedules Pipe Fittings by themselves; a
+    /// sprinkler or an irrigation valve, of its family's.
+    pub fn filed_under(&self, e: &Element, cat: &str) -> bool {
+        self.filed_category(e) == cat
+            || (crate::routing::FITTING_CATEGORIES.contains(&cat)
+                && self.family_of(e).is_some_and(|f| f.category.graphics_category() == cat))
     }
 
     /// How tall column family component `c` is between its levels, mm: from its base to its top level and offset. None for one
@@ -16196,6 +16374,10 @@ impl Model {
                 }
             }
         }
+        // A joint that wants a fitting and has none (a run too short for its take-off, no rule for the size): left mitred.
+        out.extend(crate::routing::solve::warnings(self));
+        out.extend(crate::irrigation::follow::warnings(self));
+        out.extend(crate::irrigation::boxes::warnings(self));
         // A face-hosted component its face no longer reaches (Revit's lost association): it keeps to the face's plane.
         out.extend(self.off_their_faces().into_iter().map(|(id, on)| {
             format!(
@@ -17041,10 +17223,18 @@ impl Model {
                 if let Some(section) = t.clear_section {
                     section.check(&who, cat, t)?;
                 }
+                if let Some(d) = &t.drip {
+                    if cat != crate::irrigation::PIPE {
+                        return Err(format!("{who}: only an irrigation pipe type is a drip line (`drip`)"));
+                    }
+                    d.check(&who)?;
+                }
                 text(&who, "material", &t.material)?;
                 if !t.material.is_empty() && !self.materials.contains_key(&t.material) {
                     return Err(format!("{who}: material `{}` isn't in the library; add it with `material`", t.material));
                 }
+                text(&who, "system", &t.system)?;
+                crate::routing::system::check_type(&who, cat, t, self)?;
             }
         }
         for (n, t) in &self.types.stair {
@@ -17211,6 +17401,7 @@ impl Model {
         // the elements.
         crate::electrical::check_circuits(self)?;
         crate::electrical::check_demand_factors(self)?;
+        self.routing_settings.check()?;
         // A section's or an elevation's number is unique among its kind, so a change to either is held to all of them; the
         // pass reads numbers only, not the whole model.
         if changed.iter().any(|id| {
@@ -17259,6 +17450,8 @@ impl Model {
         }
         let meet = |a: &[f64; 4], b: &[f64; 4]| a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
         let mut affected: BTreeSet<Id> = changed.iter().copied().filter(|id| self.elements.contains_key(*id)).collect();
+        // The pipes that follow ground it touched: a sub-division moves its host's top, and doesn't point at them.
+        affected.extend(crate::irrigation::follow::followers(self, &changed));
         let lookup = self.lookup();
         // The walls they might join, and what points at what changed, on until nothing more does.
         if !boxes.is_empty() {
@@ -18956,6 +19149,9 @@ impl Model {
                 crate::electrical::check_panel(self, id, c)?;
                 crate::paint::check_faces(self, &who, c, f)?;
                 crate::plants::generic::check_component(&who, f, c)?;
+                crate::irrigation::head::check_component(&who, f, c)?;
+                crate::irrigation::boxes::check_component(&who, f, c)?;
+                crate::routing::fitting::check(self, &who, c, f)?;
                 if f.category.hosted() {
                     return Err(format!(
                         "{who}: family `{}` is a door's or a window's: it stands in a wall, placed with `door` or `window`",
@@ -19152,6 +19348,25 @@ impl Model {
                     return Err(format!("{who}: `start_extension` and `end_extension` apply only to beams"));
                 }
                 text(&who, "system", &r.system)?;
+                if !r.slope_arrow && category != "pipe" {
+                    return Err(format!("{who}: only a pipe has a slope arrow to hide (`slope_arrow`)"));
+                }
+                if r.roll != 0.0 {
+                    if !matches!(category, "duct" | "cabletray") {
+                        return Err(format!("{who}: only a duct or a cable tray is turned on its side (`roll`)"));
+                    }
+                    crate::routing::carriers::check_roll(r.roll).map_err(|e| format!("{who}: {e}"))?;
+                }
+                crate::irrigation::follow::check(self, &who, category, r)?;
+                if let Some(rate) = r.drip {
+                    if category != crate::irrigation::PIPE || rt.drip.is_none() {
+                        return Err(format!(
+                            "{who}: `drip` is a drip line's own rate, and its type `{}` is no drip line: give it a drip line type",
+                            r.type_name
+                        ));
+                    }
+                    crate::irrigation::drip::check_rate(&who, rate)?;
+                }
                 if r.curb.is_some() {
                     if !matches!(e, Element::Curb(_)) {
                         return Err(format!("{who}: only a curb has a `curb` line, not a {category}"));
@@ -19978,6 +20193,7 @@ impl Model {
             spatial_guids,
             pinned,
             demand_factors,
+            routing_settings,
             coordinates,
             revisions,
             revision_numberings,
@@ -20064,6 +20280,7 @@ impl Model {
             && *spatial_guids == o.spatial_guids
             && *pinned == o.pinned
             && *demand_factors == o.demand_factors
+            && *routing_settings == o.routing_settings
             && *coordinates == o.coordinates
             && *revisions == o.revisions
             && *revision_numberings == o.revision_numberings

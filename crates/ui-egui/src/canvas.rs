@@ -700,6 +700,8 @@ pub struct Canvas {
     /// The primary button's release this frame: where it went down, and whether it came up within
     /// [`QUICK`] of that, so it was a click whatever the hand did between.
     lifted: Option<(Pos2, bool)>,
+    /// A press on a connector's mark, till the button comes up: the run begun there is drawn by the drag (`connectors.rs`).
+    pub(crate) pull: crate::connectors::Pull,
     /// The frame (its input's time) in which a floating view was made the active one by a press or the wheel over it
     /// ([`BimApp::wake_floating`]): that press and that wheel are the view's, though its widget is a frame too new to have
     /// been hit by them.
@@ -783,6 +785,7 @@ impl Default for Canvas {
             framing_grip: None,
             press: None,
             lifted: None,
+            pull: crate::connectors::Pull::default(),
             woke: None,
             prior: None,
             found: Cell::new(None),
@@ -1022,6 +1025,9 @@ impl Canvas {
         } else if pressed && self.woken(ui) {
             // A press and its release in one frame leave egui no origin: where the pointer pressed is.
             self.press = ui.input(|i| i.pointer.press_origin().or_else(|| i.pointer.interact_pos())).map(|at| (at, now));
+        }
+        if !released && !ui.input(|i| i.pointer.primary_down()) {
+            self.pull = crate::connectors::Pull::default();
         }
         self.lifted = if released { self.press.take().map(|(at, began)| (at, now - began <= QUICK)) } else { None };
     }
@@ -2703,6 +2709,7 @@ impl BimApp {
             Tool::Column => self.column_sketch(m, level, at),
             Tool::Component | Tool::Fixture(_) => {
                 let (family, type_name) = self.placing()?;
+                let params = self.box_params(&family);
                 Some(Element::Component(Component {
                     tilt: None,
                     adaptive: None,
@@ -2713,13 +2720,15 @@ impl BimApp {
                     angle: self.component_angle,
                     offset: 0.0,
                     mirrored: false,
-                    params: Default::default(),
+                    params,
                     host: None,
                     panel: None,
                     void_cuts: Vec::new(),
+                    in_box: None,
                     top_level: None,
                     top_offset: 0.0,
                     face_paint: Vec::new(),
+                    fitting: None,
                 }))
             }
             _ => None,
@@ -3105,6 +3114,10 @@ impl BimApp {
         if self.passive {
             return None;
         }
+        // Drawn out of a connector: let go where the run goes, not where it was pressed.
+        if self.canvas.pull.on() {
+            return self.canvas.pull.let_go(&self.tool, &response.ctx);
+        }
         if response.clicked() {
             return response.interact_pointer_pos();
         }
@@ -3140,12 +3153,31 @@ impl BimApp {
     pub(crate) fn snap(&self, m: &Model, level: Id, v: &View, at: (f32, f32), from: &[P2], square: bool) -> Found {
         let reach = Reach { point: SNAP / v.scale, line: f64::from(PICK) / v.scale };
         // Drafting a stair, the stairs there offer only their location lines' corners; Tab's wall face holds while the pointer is on it.
-        let snaps = Snaps { stair_corners: matches!(self.tool, Tool::Stair(_)), preferred_face: self.canvas.wall_face, ..self.snaps_now() };
+        let snaps = Snaps {
+            stair_corners: matches!(self.tool, Tool::Stair(_)),
+            preferred_face: self.canvas.wall_face,
+            run_centres: crate::route_draw::routes(&self.tool),
+            ..self.snaps_now()
+        };
         // A camera's mark is a symbol, not a set of snap points: anywhere on it lands on its eye, where the plan draws it.
         if snaps.endpoint
             && let Some((id, eye)) = render::camera_at(m, self.plan_key().unwrap_or(level), v, at)
         {
             return Found { at: eye, kind: Kind::Endpoint, guide: None, source: Some(id), face: None };
+        }
+        // On the start of the pipe, duct, tray or conduit under way: there again, for a riser to the offset typed since.
+        if snaps.run_centres
+            && let &[.., start] = from
+            && start.dist(v.mm(at)) <= reach.point
+        {
+            return Found { at: start, kind: Kind::Endpoint, guide: None, source: None, face: None };
+        }
+        // On a connector's mark: on the connector.
+        if let Tool::Run(category, _) = self.tool
+            && let Some(carrier) = bimcraft_core::routing::Carrier::of(category)
+            && let Some(c) = crate::connectors::marked(&self.routing, &self.tool, self.canvas.rect.min + vec2(at.0, at.1), carrier)
+        {
+            return Found { at: P2(c.at[0], c.at[1]), kind: c.kind, guide: None, source: Some(c.id), face: None };
         }
         let view = self.plan_key().unwrap_or(level);
         let found = match &self.sketch {
@@ -3177,7 +3209,12 @@ impl BimApp {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn snap_without(&self, m: &Model, level: Id, v: &View, at: (f32, f32), from: &[P2], square: bool, avoid: &[Id]) -> Found {
         let reach = Reach { point: SNAP / v.scale, line: f64::from(PICK) / v.scale };
-        let snaps = Snaps { stair_corners: matches!(self.tool, Tool::Stair(_)), preferred_face: self.canvas.wall_face, ..self.snaps_now() };
+        let snaps = Snaps {
+            stair_corners: matches!(self.tool, Tool::Stair(_)),
+            preferred_face: self.canvas.wall_face,
+            run_centres: crate::route_draw::routes(&self.tool),
+            ..self.snaps_now()
+        };
         if snaps.endpoint
             && let Some((id, eye)) = render::camera_at(m, self.plan_key().unwrap_or(level), v, at)
             && !avoid.contains(&id)
@@ -4155,6 +4192,11 @@ impl BimApp {
                         .find(|id| model.roof_join_refusal(roof, *id).is_none())
                         .or_else(|| model.roof_to_join_at(level, view.mm(q), roof))
                 }),
+                // Connect Into: a run of a carrier to join into.
+                Tool::ConnectInto(_) => d
+                    .pick_all(q, PICK)
+                    .into_iter()
+                    .find(|id| model.elements.get(*id).and_then(bimcraft_core::routing::preference::routed).is_some()),
                 // What can dig the ground: anything else under the cursor is passed over.
                 Tool::Excavate(ground, _) => {
                     let host = model.guid(*ground);
@@ -4198,6 +4240,18 @@ impl BimApp {
 
         // While a note is written here, the pointer is its editor's.
         let writing = self.writing_in(key);
+        // The connectors of what is selected alone, or of what the pointer is over while a pipe is drawn; a press on one draws from it.
+        self.press_connector(ui, &response, &|q| P2(q[0], q[1]));
+        let on_plan = |q: bimcraft_core::view3d::P3| Some(pos(rect.min, view.px(P2(q[0], q[1]))));
+        let over = if crate::route_draw::routes(&tool) {
+            let part = |q| d.pick_all(q, PICK).into_iter().find(|id| matches!(model.elements.get(*id), Some(Element::Component(_))));
+            let look = |q| bimcraft_core::snap::symbol_side(&model, key, view.mm(q)).map(|u| u.id);
+            local.and_then(|q| look(q).or_else(|| part(q)))
+        } else {
+            hovered
+        };
+        let connectors =
+            self.connector_marks(ui, &model, over.filter(|_| !writing), Some(bimcraft_core::graphics::scale_of(&model, key)), &on_plan);
         let mut crop = self.crop_grips(ui, &response, rect, &view, key);
         // A ceiling plan isn't cropped, nor is its annotation.
         if !matches!(self.sheet, Sheet::Ceiling(_)) {
@@ -4423,6 +4477,12 @@ impl BimApp {
                 .filter(|i| self.sketch.as_ref().is_some_and(|sk| sk.picks.contains_key(i)))
         {
             self.flip_pick(i);
+            return;
+        }
+        // A click on a selected fitting's + or − is the grip's.
+        if let Some(at) = self.clicked_at(&response).filter(|_| !dragged && !writing && !picking)
+            && self.fitting_grip_click(at, rect, &|q| view.px(q))
+        {
             return;
         }
         // A click on a shape point's height label is the label's.
@@ -4986,6 +5046,9 @@ impl BimApp {
         self.tag_leader_overlay(&ui.painter_at(rect), rect, &view, (level, key), pointer);
         self.image_frames(&ui.painter_at(rect), rect, &view, hovered);
         self.image_grip_overlay(ui, &ui.painter_at(rect), rect, &view);
+        self.routing_overlay(&ui.painter_at(rect), rect, level, &|q| view.px(q));
+        crate::connectors::paint(&ui.painter_at(rect), &connectors, ui.input(|i| i.pointer.latest_pos()));
+        self.layout_overlay(&ui.painter_at(rect), rect, &|q| view.px(q));
         self.scope_box_grip_overlay(ui, &ui.painter_at(rect), rect, &view, level);
         self.shape_overlay(ui, &model, &view, rect, level);
         self.temporary_dimension(ui, &model, &view, rect);
@@ -6016,6 +6079,7 @@ impl BimApp {
                 }
             }
             Tool::AnalysisLegend => self.analysis_legend_click(key, v.mm(at)),
+            Tool::IrrigationLegend => self.irrigation_legend_click(key, v.mm(at)),
             // A ruler: its start, then its end, which stays on show until Esc or another start.
             &Tool::Measure(first) => {
                 let p = self.snap_point(m, level, v, at, first.as_slice(), mods.shift);
@@ -6342,6 +6406,7 @@ impl BimApp {
                 }
             }
             Tool::Keynote => self.keynote_click(hovered, key, v.mm(at)),
+            &Tool::ConnectInto(from) => self.connect_into_click(from, hovered),
             // The selected walls, onto the roof or floor picked; then Modify, the walls still selected.
             Tool::Attach => {
                 if let Some(id) = hovered {
@@ -7367,6 +7432,9 @@ impl BimApp {
                 self.make_walls(level, &made);
             }
             return;
+        }
+        if crate::route_draw::routes(&self.tool) {
+            return self.place_routed(level, p);
         }
         if matches!(self.tool, Tool::Run(..)) {
             return self.place_run(level, p);
@@ -10107,8 +10175,17 @@ impl BimApp {
                 // An adaptive instance shows only the points clicked for it (`adaptive_overlay`), until its last places it.
                 if self.adaptive_count().is_none()
                     && let Some(at) = self.placing().map(|_| self.found(sc, q, &[], false))
-                    && let Some(e) = self.placed_sketch(m, level, self.anchored(m, level, self.origin_point_or(v.mm(q), at)))
+                    && let Some(mut e) = self.placed_sketch(m, level, self.anchored(m, level, self.origin_point_or(v.mm(q), at)))
                 {
+                    // A zone valve over a valve box, or its symbol, in the place it would take there.
+                    if let Element::Component(c) = &mut e {
+                        let typed = (!self.site.irrigation.as_pipe).then_some(c.type_name.as_str());
+                        if let Some((ty, at, angle)) =
+                            bimcraft_core::irrigation::commands::slot_at(m, &c.family, typed, c.at, self.box_symbol(c.at))
+                        {
+                            (c.type_name, c.at, c.angle) = (ty, at, angle);
+                        }
+                    }
                     sketched(&e);
                     if let Some(FromSnap::Origin { base, .. }) = &self.from_snap
                         && let Some(at) = self.anchor_point(m, &e)
@@ -10124,6 +10201,14 @@ impl BimApp {
             // The beam or wall footing a click would make, and how long it is.
             &Tool::Run(category, Some(start)) => {
                 let end = self.found(sc, q, &[start], shift);
+                // A pipe, a duct, a tray or a conduit, with its riser and the fittings, as the click would place them.
+                if crate::route_draw::routes(&self.tool) {
+                    for e in self.plan_preview(m, category, level, start, end) {
+                        sketched(&e);
+                    }
+                    label(cursor, m.length(start.dist(end)));
+                    return;
+                }
                 for e in self.run_sketch(m, category, level, start, end) {
                     sketched(&e);
                 }
@@ -10738,6 +10823,12 @@ pub(crate) fn snap_mark(p: &Painter, at: Pos2, from: Option<Pos2>, kind: Kind, l
         }
         Kind::Nearest => {
             p.add(Shape::closed_line(vec![at + vec2(0.0, -6.0), at + vec2(6.0, 0.0), at + vec2(0.0, 6.0), at + vec2(-6.0, 0.0)], stroke));
+        }
+        // A connector: a ring with a cross in it, where a run drawn from it continues it.
+        Kind::Connector => {
+            p.circle_stroke(at, 6.0, stroke);
+            p.line_segment([at + vec2(-4.0, 0.0), at + vec2(4.0, 0.0)], stroke);
+            p.line_segment([at + vec2(0.0, -4.0), at + vec2(0.0, 4.0)], stroke);
         }
         // A scan's point: a cross, upright, round a dot.
         Kind::Point => {

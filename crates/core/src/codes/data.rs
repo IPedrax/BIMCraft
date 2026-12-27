@@ -45,12 +45,16 @@ files! {
     "electrical/nec.json",
     "electrical/qcvn-12-2014.json",
     "mechanical/generic.json",
+    "mechanical/en-ducts.json",
     "mechanical/ashrae-62-1.json",
     "mechanical/tcvn-5687-2024.json",
     "plumbing/generic.json",
+    "plumbing/iso-pipes.json",
     "plumbing/nbr.json",
     "plumbing/cbpmesp-it22.json",
     "plumbing/hec-22.json",
+    "plumbing/ipc.json",
+    "plumbing/irrigation.json",
     "plumbing/tcvn-4513-4474.json",
 }
 

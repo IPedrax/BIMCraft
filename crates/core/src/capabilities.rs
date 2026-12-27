@@ -282,6 +282,18 @@ pub static ALL: &[Capability] = &[
         docs: &["docs/areas/structure-and-mep.md"],
     },
     Capability {
+        topic: "routing",
+        question: "How do I route pipes, ducts, cable trays and conduits, with their fittings, connectors and slopes?",
+        commands: &["fittings", "fitting", "cap_open_ends", "connect", "route", "generate_layout", "slope", "routing_settings"],
+        docs: &["docs/areas/routing.md"],
+    },
+    Capability {
+        topic: "irrigation",
+        question: "How do I lay out irrigation: pipes, sprinklers, valves, zones, and their sizes and run times?",
+        commands: &["irrigation_pipe", "sprinkler", "valve", "irrigation_check", "irrigation_schedule", "irrigation_size", "coverage"],
+        docs: &["docs/areas/irrigation.md"],
+    },
+    Capability {
         topic: "electrical",
         question: "How do I draw wiring, set up boards and circuits, and check their protection and demand?",
         commands: &[

@@ -144,6 +144,20 @@ How do I draw pipes and ducts and size water, drains, vents, storm drains and hy
 - Commands: `pipe`, `duct`, `network`, `water_size`, `reservoir_size`, `drain_size`, `vent_size`, `storm_size`, `hydrant_size`, `carrier_fill`
 - Docs: `docs/areas/structure-and-mep.md`
 
+## routing
+
+How do I route pipes, ducts, cable trays and conduits, with their fittings, connectors and slopes?
+
+- Commands: `fittings`, `fitting`, `cap_open_ends`, `connect`, `route`, `generate_layout`, `slope`, `routing_settings`
+- Docs: `docs/areas/routing.md`
+
+## irrigation
+
+How do I lay out irrigation: pipes, sprinklers, valves, zones, and their sizes and run times?
+
+- Commands: `irrigation_pipe`, `sprinkler`, `valve`, `irrigation_check`, `irrigation_schedule`, `irrigation_size`, `coverage`
+- Docs: `docs/areas/irrigation.md`
+
 ## electrical
 
 How do I draw wiring, set up boards and circuits, and check their protection and demand?

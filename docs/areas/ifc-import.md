@@ -143,6 +143,12 @@ coordinate system. Other native wall constraints (such as height and top offsets
 this set does not preserve all native parameters.
 The native project schema and file format are unchanged.
 
+## Ports and fittings
+
+A fitting read (a component of a pipe, duct, cable tray or conduit fitting category) takes `fitting` with `auto` false, so the
+solver leaves it alone, and its `joins` from the ports its product nests and the `IfcRelConnectsPorts` that join them; its
+family takes a connector at each port where it has none: [routing](routing.md#exchange-ports).
+
 ## Georeference
 
 Where a project lies on a map is `Model::georeference` (`model::Georeference`): a projected coordinate reference system by its
