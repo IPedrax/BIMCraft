@@ -68,6 +68,15 @@ mod tests {
         json!({"points": [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], "closed": true})
     }
 
+    /// The rows of schedule `made` with its groups' totals where they stand, between them.
+    fn with_totals(made: &Value) -> Vec<Value> {
+        let mut rows = made["rows"].as_array().cloned().unwrap_or_default();
+        for g in made["groups"].as_array().into_iter().flatten().rev() {
+            rows.insert(g["before"].as_u64().unwrap_or(0) as usize, json!([g["says"], g["totals"][1]]));
+        }
+        rows
+    }
+
     #[test]
     fn an_area_is_what_the_loop_of_area_lines_round_its_point_covers_and_walls_bound_nothing() {
         let mut s = Session::new();
@@ -212,13 +221,8 @@ mod tests {
         summed(&mut s);
         let made = run(&mut s, "schedule", json!({"template": "area_summary"}));
         assert_eq!(made["name"], json!("Area Summary"));
-        let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
-        let said = |name: &Value, m2: &Value| (name.as_str().unwrap_or("").to_string(), m2.as_f64().unwrap_or(f64::NAN));
-        // Its groups' totals stand between its rows, never among them.
-        let mut rows: Vec<(String, f64)> = list(&made["rows"]).iter().map(|r| said(&r[0], &r[1])).collect();
-        for g in list(&made["groups"]).iter().rev() {
-            rows.insert(g["before"].as_u64().unwrap_or(0) as usize, said(&g["says"], &g["totals"][1]));
-        }
+        let rows: Vec<(String, f64)> =
+            with_totals(&made).iter().map(|r| (r[0].as_str().unwrap_or("").to_string(), r[1].as_f64().unwrap_or(f64::NAN))).collect();
         let want = [
             ("MAIN LEVEL", 100.0),
             ("REC.", 50.0),
@@ -397,7 +401,7 @@ mod tests {
         run(&mut s, "area", json!({"point": [1000, 1000], "name": "UPPER LEVEL", "type": "Livable"}));
         let sum = run(&mut s, "schedule", json!({"template": "area_summary"}));
         assert_eq!(
-            sum["rows"],
+            json!(with_totals(&sum)),
             json!([["UPPER LEVEL", 78.0], ["Total Livable", 78.0], ["DECK", "NOT ENCLOSED"], ["Total Other", "NOT ENCLOSED"]])
         );
         let plan = run(&mut s, "area_plan", json!({}));
@@ -426,10 +430,16 @@ mod tests {
         let table =
             |s: &mut Session, name: &str| run(s, "schedule", json!({"template": "area_summary", "name": name, "grand_total": true}));
         let whole = table(&mut s, "Whole");
-        assert_eq!(whole["rows"], json!([["MAIN LEVEL", 200.0], ["Total Livable", 200.0], ["GARAGE", 100.0], ["Total Other", 100.0]]));
+        assert_eq!(
+            json!(with_totals(&whole)),
+            json!([["MAIN LEVEL", 200.0], ["Total Livable", 200.0], ["GARAGE", 100.0], ["Total Other", 100.0]])
+        );
         run(&mut s, "delete", json!({"id": line}));
         let (open, t) = ("NOT ENCLOSED", table(&mut s, "Open"));
-        assert_eq!(t["rows"], json!([["MAIN LEVEL", open], ["Total Livable", open], ["GARAGE", 100.0], ["Total Other", 100.0]]));
+        assert_eq!(
+            json!(with_totals(&t)),
+            json!([["MAIN LEVEL", open], ["Total Livable", open], ["GARAGE", 100.0], ["Total Other", 100.0]])
+        );
         assert_eq!(t["totals"], json!([null, open]));
     }
 
