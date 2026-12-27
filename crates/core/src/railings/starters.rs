@@ -31,13 +31,18 @@ const OFF: f64 = 3.0 * INCH;
 /// The posts' section, and how far apart they are at most.
 const POST: f64 = 1.5 * INCH;
 const BAY: f64 = 48.0 * INCH;
+/// How far the bottom rail stands off the floor and the steps' nosings: near enough that no 6 inch ball gets in at a step's corner.
+const LOW: f64 = 1.0 * INCH;
 
 const TOP_RAIL: &str = "Top Rail";
 const BOTTOM_RAIL: &str = "Bottom Rail";
 const HANDRAIL: &str = "Handrail";
 
+/// What they are made of, in the library's own words.
+const METAL: &str = "Metal";
+
 fn metal() -> String {
-    "Metal".into()
+    METAL.into()
 }
 
 fn rail(name: &str, size: f64, height: f64) -> RailPart {
@@ -81,7 +86,7 @@ fn guard() -> RailingType {
     let top = RailPart { role: RailRole::Guard, extend_start: POST / 2.0, extend_end: POST / 2.0, ..rail(TOP_RAIL, POST, GUARD) };
     RailingType {
         height: GUARD,
-        rails: vec![top, rail(BOTTOM_RAIL, POST, 3.0 * INCH + POST / 2.0), carried],
+        rails: vec![top, rail(BOTTOM_RAIL, POST, LOW + POST), carried],
         posts: vec![post(TOP_RAIL)],
         transition: Transition::Raised,
         ..RailingType::default()
@@ -89,7 +94,7 @@ fn guard() -> RailingType {
 }
 
 fn panel(thickness: f64, material: String) -> PanelPart {
-    PanelPart { thickness, bottom: 3.0 * INCH + POST / 2.0, top: Some(TOP_RAIL.into()), material, ..PanelPart::default() }
+    PanelPart { thickness, bottom: LOW + POST, top: Some(TOP_RAIL.into()), material, ..PanelPart::default() }
 }
 
 /// Puts them in `m`, the starter library.
@@ -163,6 +168,17 @@ pub(crate) fn add(m: &mut Model, language: Language) {
     let ramp =
         RailingType { height: HAND, rails: vec![hand(RailEnd::Floor), curb], posts: vec![round(HANDRAIL)], ..RailingType::default() };
 
-    let all = [pickets, glass, wires, perforated, three, wall, middle, ramp];
+    let mut all = [pickets, glass, wires, perforated, three, wall, middle, ramp];
+    // The library's metal by its name in this language.
+    let named = language.word("Metal").to_string();
+    for t in &mut all {
+        let rails = t.rails.iter_mut().flat_map(|r| r.bracket.as_mut().map(|b| &mut b.material).into_iter().chain([&mut r.material]));
+        let panel = t.panel.as_mut().map(|p| &mut p.material);
+        for made_of in rails.chain(t.posts.iter_mut().map(|p| &mut p.material)).chain(panel) {
+            if *made_of == METAL {
+                made_of.clone_from(&named);
+            }
+        }
+    }
     m.types.railing.extend(TYPES.into_iter().map(String::from).zip(all));
 }
