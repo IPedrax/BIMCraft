@@ -2,13 +2,14 @@
  "code": "eurocode",
  "discipline": "structural",
  "name": "Eurocodes (recommended values)",
- "edition": "EN 1990:2002, EN 1991-1-1:2002",
+ "edition": "EN 1990:2002, EN 1991-1-1:2002, EN 1992-1-1:2004",
  "region": "Europe",
  "references": [
   "EN 1990:2002 Basis of structural design, Annex A1",
-  "EN 1991-1-1:2002 Actions on structures, densities, self-weight, imposed loads"
+  "EN 1991-1-1:2002 Actions on structures, densities, self-weight, imposed loads",
+  "EN 1992-1-1:2004 Design of concrete structures, General rules and rules for buildings, clauses 4.4.1, 9.2, 9.3 and 9.5"
  ],
- "note": "The values the Eurocodes recommend, which each country's National Annex may change: pick your country's and change what it sets. A reference: nothing checks these yet. Typed from public summaries and unchecked.",
+ "note": "The values the Eurocodes recommend, which each country's National Annex may change: pick your country's and change what it sets. The loads are a reference: nothing checks them yet. The concrete limits are EN 1992-1-1:2004's (the 2023 edition changes anchorage and laps, and would be a code of its own), and what `reinforce {check}` notes; Romania's National Annex is `ro-na`, an amendment over them. Typed from public summaries and unchecked.",
  "sections": {
   "loads": {
    "gamma_g": 1.35,
@@ -68,9 +69,317 @@
      "kn_m3": 78.5
     }
    ]
+  },
+  "concrete": {
+   "standard": "EN 1992-1-1",
+   "classes": [
+    "X0",
+    "XC1",
+    "XC2",
+    "XC3",
+    "XC4",
+    "XD1",
+    "XS1",
+    "XD2",
+    "XS2",
+    "XD3",
+    "XS3"
+   ],
+   "cover": {
+    "method": "computed",
+    "structural_class": 4,
+    "c_min_dur": {
+     "X0": [
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      15.0,
+      20.0
+     ],
+     "XC1": [
+      10.0,
+      10.0,
+      10.0,
+      15.0,
+      20.0,
+      25.0
+     ],
+     "XC2": [
+      10.0,
+      15.0,
+      20.0,
+      25.0,
+      30.0,
+      35.0
+     ],
+     "XC3": [
+      10.0,
+      15.0,
+      20.0,
+      25.0,
+      30.0,
+      35.0
+     ],
+     "XC4": [
+      15.0,
+      20.0,
+      25.0,
+      30.0,
+      35.0,
+      40.0
+     ],
+     "XD1": [
+      20.0,
+      25.0,
+      30.0,
+      35.0,
+      40.0,
+      45.0
+     ],
+     "XS1": [
+      20.0,
+      25.0,
+      30.0,
+      35.0,
+      40.0,
+      45.0
+     ],
+     "XD2": [
+      25.0,
+      30.0,
+      35.0,
+      40.0,
+      45.0,
+      50.0
+     ],
+     "XS2": [
+      25.0,
+      30.0,
+      35.0,
+      40.0,
+      45.0,
+      50.0
+     ],
+     "XD3": [
+      30.0,
+      35.0,
+      40.0,
+      45.0,
+      50.0,
+      55.0
+     ],
+     "XS3": [
+      30.0,
+      35.0,
+      40.0,
+      45.0,
+      50.0,
+      55.0
+     ]
+    },
+    "class_down_fck": {
+     "X0": 30.0,
+     "XC1": 30.0,
+     "XC2": 35.0,
+     "XC3": 35.0,
+     "XC4": 40.0,
+     "XD1": 40.0,
+     "XS1": 40.0,
+     "XD2": 40.0,
+     "XS2": 45.0,
+     "XD3": 45.0,
+     "XS3": 45.0
+    },
+    "class_down_slab": 1,
+    "c_min_b": 1.0,
+    "large_aggregate": {
+     "over": 32.0,
+     "add": 5.0
+    },
+    "c_min": 10.0,
+    "dc_dur_gamma": 0.0,
+    "dc_dur_st": 0.0,
+    "dc_dur_add": 0.0,
+    "dc_dev": 10.0
+   },
+   "ground_least": 40.0,
+   "beam": {
+    "ratio_max": 0.04,
+    "ratio_max_each_face": true,
+    "ratio_min": 0.0013,
+    "ratio_min_fctm": 0.26,
+    "ratio_min_of_d": true,
+    "stirrup_spacing_d": 0.75,
+    "stirrup_ratio_sqrt_fck": 0.08
+   },
+   "column": {
+    "bar_dia_min": 8.0,
+    "bars_min_rect": 4,
+    "bars_min_round": 4,
+    "ratio_min": 0.002,
+    "ratio_max": 0.04,
+    "stirrup_dia_min": 6.0,
+    "stirrup_bar_ratio": 4.0,
+    "stirrup_spacing_max": 400.0,
+    "stirrup_spacing_bars": 20.0,
+    "stirrup_spacing_thinnest": true
+   },
+   "floor": {
+    "spacing_thickness": 3.0,
+    "spacing_max": 400.0
+   },
+   "footing": {
+    "bar_dia_min": 8.0
+   },
+   "bond": {
+    "surface": {
+     "ribbed": 2.25
+    },
+    "poor": 0.7,
+    "good_depth": 250.0,
+    "good_bottom": 250.0,
+    "deep": 600.0,
+    "good_top": 300.0,
+    "large": {
+     "over": 32.0,
+     "of": 132.0,
+     "per": 100.0
+    },
+    "gamma_c": 1.5,
+    "gamma_s": 1.15,
+    "alpha_ct": 1.0,
+    "fck_max": 60.0
+   },
+   "anchorage": {
+    "tension_min": {
+     "lb": 0.3,
+     "bars": 10.0,
+     "mm": 100.0
+    },
+    "compression_min": {
+     "lb": 0.6,
+     "bars": 10.0,
+     "mm": 100.0
+    },
+    "bent": 0.7,
+    "bent_cover": 3.0
+   },
+   "lap": {
+    "share": [
+     [
+      25.0,
+      1.0
+     ],
+     [
+      33.0,
+      1.15
+     ],
+     [
+      50.0,
+      1.4
+     ]
+    ],
+    "over": 1.5,
+    "least": {
+     "lb": 0.3,
+     "bars": 15.0,
+     "mm": 200.0
+    },
+    "same_section": {
+     "of_l0": 0.65,
+     "between": "centres"
+    },
+    "bar_max": 32.0
+   },
+   "spacing": {
+    "horizontal": {
+     "mm": 20.0,
+     "bars": 1.0,
+     "aggregate": 1.0,
+     "plus": 5.0
+    },
+    "vertical": {
+     "mm": 20.0,
+     "bars": 1.0,
+     "aggregate": 1.0,
+     "plus": 5.0
+    }
+   },
+   "items": {
+    "cover": "4.4.1.2",
+    "cover_ground": "4.4.1.3",
+    "beam_ratio": "9.2.1.1",
+    "beam_stirrup": "9.2.2",
+    "column_bars": "9.5.2",
+    "column_ratio": "9.5.2",
+    "column_stirrup": "9.5.3",
+    "floor": "9.3.1.1",
+    "footing": "9.8.2.1",
+    "footing_anchorage": "9.8.2.2",
+    "spacing": "8.2",
+    "anchorage": "8.4.4",
+    "lap": "8.7.3",
+    "lap_bar_max": "8.8"
+   }
   }
  },
  "sources": {
-  "loads": "EN 1990 Table A1.1 and A1.2(B), EN 1991-1-1 Tables 6.2 and A.1, recommended values (unchecked)"
+  "loads": "EN 1990 Table A1.1 and A1.2(B), EN 1991-1-1 Tables 6.2 and A.1, recommended values (unchecked)",
+  "concrete.cover": {
+   "doc": "en1992",
+   "item": "4.4.1.2 (2) to (13) and 4.4.1.3 (1): c_nom = c_min + Δc_dev, c_min = max(c_min,b, c_min,dur + Δc_dur,γ − Δc_dur,st − Δc_dur,add, 10 mm); Table 4.2 (c_min,b = φ, 5 mm more for an aggregate over 32 mm), Table 4.3N (structural class S4 for 50 years, one down from the strength given and for a slab), Table 4.4N (c_min,dur), Δc_dur = 0 and Δc_dev = 10 mm (recommended)"
+  },
+  "concrete.classes": {
+   "doc": "en1992",
+   "item": "4.2, Table 4.1 (exposure classes)"
+  },
+  "concrete.ground_least": {
+   "doc": "en1992",
+   "item": "4.4.1.3 (4), concrete cast on prepared ground (blinding)"
+  },
+  "concrete.beam": {
+   "doc": "en1992",
+   "item": "9.2.1.1 and 9.2.2"
+  },
+  "concrete.column": {
+   "doc": "en1992",
+   "item": "9.5.2 and 9.5.3"
+  },
+  "concrete.floor": {
+   "doc": "en1992",
+   "item": "9.3.1.1"
+  },
+  "concrete.footing": {
+   "doc": "en1992",
+   "item": "9.8.2.1 (1): the main bars of a footing under columns or walls anchored by 8.4 and 8.5, φmin = 8 mm (recommended); 9.8.2.2 (anchorage from the soil's pressure) needs loads and isn't a number here"
+  },
+  "concrete.items": "The clause each check cites in its notes",
+  "concrete.bond": {
+   "doc": "en1992",
+   "item": "8.4.2 (fbd = 2.25 η1 η2 fctd; η1 = 0.7 out of the good conditions of Figure 8.2; η2 = (132 − φ)/100 over 32 mm; fctk,0.05 at most C60/75's), 3.1.6 (2) (fctd, αct = 1, recommended), 2.4.2.4 Table 2.1N (γc = 1.5, γs = 1.15, recommended), 8.4.3 (2) (lb,rqd)"
+  },
+  "concrete.anchorage": {
+   "doc": "en1992",
+   "item": "8.4.4 (1) and (2): lb,min = max(0.3 lb,rqd, 10 φ, 100 mm) in tension and max(0.6 lb,rqd, 10 φ, 100 mm) in compression; Table 8.2: α1 = 0.7 for a bend or a hook in tension with cd > 3 φ"
+  },
+  "concrete.lap": {
+   "doc": "en1992",
+   "item": "8.7.3 (1): l0 = α6 lb,rqd ≥ max(0.3 α6 lb,rqd, 15 φ, 200 mm), Table 8.3 (α6 by the share lapped, read in between), laps within 0.65 l0 of each other's centres at one section; 8.8 (1) and (3): bars over φlarge = 32 mm (recommended) lapped only in a section 1 m wide or under 80 % of the design strength"
+  },
+  "concrete.spacing": {
+   "doc": "en1992",
+   "item": "8.2 (2): max(k1 φ, dg + k2, 20 mm), k1 = 1 and k2 = 5 mm recommended"
+  }
+ },
+ "documents": {
+  "en1992": {
+   "title": "EN 1992-1-1",
+   "edition": "2004",
+   "publisher": "CEN"
+  }
+ },
+ "kinds": {
+  "concrete": "practice"
  }
 }
