@@ -3798,6 +3798,10 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
         let footed =
             |rows: &[Arc<rows::Made>]| fields.iter().enumerate().filter(|(_, f)| !f.hidden).map(|(i, f)| totalled(rows, i, f)).collect();
         bands = groups::bands(&sc.sort, &rows, &at, &about, &footed);
+        // A footer with the count under its column needn't say it beside its name.
+        if fields.iter().any(|f| !f.hidden && f.formula.is_none() && f.name == "Count") {
+            bands.iter_mut().filter(|b| b.footer).for_each(|b| b.counted = false);
+        }
     }
     let (rows, ids) = if sc.grouped {
         let mut groups: Vec<Vec<&rows::Made>> = Vec::new();

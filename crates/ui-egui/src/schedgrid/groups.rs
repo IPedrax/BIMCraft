@@ -17,7 +17,7 @@ const STEP: f32 = 16.0;
 pub(super) fn draw(ui: &mut Ui, lay: &Lay, shown: &Shown, reads: &Reads, view: &View) {
     let (table, k) = (shown.table, view.zoom);
     let app = &shown.sc.appearance;
-    let (ground, text) = if view.dressed { (Color32::WHITE, Color32::BLACK) } else { (pal().bar, pal().text) };
+    let text = if view.dressed { Color32::BLACK } else { pal().text };
     let rule = Stroke::new(1.0, if view.dressed { Color32::from_gray(200) } else { pal().border });
     let below = lay.clip.top() + lay.head;
     let left = lay.clip.left() + lay.gutter;
@@ -32,7 +32,13 @@ pub(super) fn draw(ui: &mut Ui, lay: &Lay, shown: &Shown, reads: &Reads, view: &
             continue;
         }
         let zone = if band.footer { app.total.background } else { app.heading.background };
-        ui.painter().rect_filled(area, 0.0, if view.dressed { zone.map_or(ground, ink) } else { ground });
+        // On screen the bar's colour is the headings' alone, so groups are found by them; totals are a row in bold under a line.
+        let ground = match (view.dressed, band.footer) {
+            (true, _) => zone.map_or(Color32::WHITE, ink),
+            (false, true) => pal().surface,
+            (false, false) => pal().bar,
+        };
+        ui.painter().rect_filled(area, 0.0, ground);
         let gutter = Rect::from_min_max(pos2(lay.clip.left(), y0), pos2(left, y0 + lay.foot)).intersect(lay.clip.with_min_y(below));
         ui.painter().rect_filled(gutter, 0.0, pal().panel);
         let says = groups::said(shown.m, band);
@@ -58,6 +64,9 @@ pub(super) fn draw(ui: &mut Ui, lay: &Lay, shown: &Shown, reads: &Reads, view: &
         let label = Rect::from_min_max(pos2(start + inset, y0), pos2(to, y0 + lay.foot));
         if label.is_positive() {
             write(ui, label, sight, &says, 13.0 * k, text, Alignment::Left, true);
+        }
+        if band.footer && !view.dressed && y0 >= below {
+            ui.painter().hline(area.x_range(), y0 + 0.5, Stroke::new(1.0, pal().muted));
         }
         // Inside it, or the next group's heading would cover it.
         ui.painter().hline(area.x_range(), area.bottom() - 0.5, rule);

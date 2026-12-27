@@ -63,6 +63,17 @@ mod tests {
     }
 
     #[test]
+    fn a_count_column_says_a_footers_count_once() {
+        let mut s = walls();
+        let sort = json!([{"field": "Mark", "header": true, "footer": true, "count": true}]);
+        let r = schedule(&mut s, sort.clone(), json!({"fields": ["Mark", "Count"]}));
+        assert_eq!(told(&r), [says(0, false, "A (3)"), says(3, true, "Total A"), says(3, false, "B (1)"), says(4, true, "Total B")]);
+        assert_eq!(r["groups"][1]["totals"][1], json!(3.0));
+        let hidden = json!({"name": "Hidden", "fields": ["Mark", {"name": "Count", "hidden": true}]});
+        assert_eq!(told(&schedule(&mut s, sort, hidden))[1], says(3, true, "Total A (3)"), "no column to read it in");
+    }
+
+    #[test]
     fn groups_nest_the_inner_closing_first() {
         let mut s = walls();
         let sort = json!([{"field": "Mark", "header": true, "footer": true}, {"field": "Length", "header": true, "footer": true}]);
