@@ -919,7 +919,19 @@ fn end_geometry(
         // 100137's start, so the brick 100135 was neither prev nor next and
         // was never tried. Clad neighbours first, angular neighbours before
         // the rest.
-        let mut candidates: Vec<&Arm> = arms.iter().filter(|a| a.id != me.id && me.way.dot(a.way).abs() < 1e-9).collect();
+        // Without a snapshot at the node the compound corner is the main's:
+        // two arms only, the next one. The wider candidate search is for a
+        // composition in play, whose finishes meet a clad neighbour that is
+        // not the angular next.
+        let composed_node = m.wall_snapshot_at(w, phase).is_some()
+            || arms.iter().any(|a| m.wall(a.id).is_some_and(|o| m.wall_snapshot_at(o, phase).is_some()));
+        let mut candidates: Vec<&Arm> = if composed_node {
+            arms.iter().filter(|a| a.id != me.id && me.way.dot(a.way).abs() < 1e-9).collect()
+        } else if n == 2 {
+            vec![next]
+        } else {
+            Vec::new()
+        };
         candidates.sort_by_key(|a| (!clad_neighbour(a), a.id != prev.id && a.id != next.id));
         for other in candidates {
             if other.id != me.id
@@ -1350,6 +1362,10 @@ impl Plane {
 #[derive(Clone)]
 pub(crate) struct Bound {
     regions: crate::derived::RoofBound,
+    /// The regions grown past their edge by a snapshot finish's band: consulted only
+    /// where no region of its own covers the point, so a ridge, a trim line and the
+    /// diagonals of a non-convex roof keep their exact planes inside the projection.
+    past: Vec<(Vec<P2>, Plane)>,
     own: f64,
 }
 
@@ -1370,7 +1386,7 @@ impl Bound {
                     })
                     .collect()
             });
-            return Bound { regions, own };
+            return Bound { regions, past: Vec::new(), own };
         }
         let regions = match id.and_then(|id| m.elements.get(id)) {
             // A shaped one's underside under a variable layer: level.
@@ -1392,13 +1408,16 @@ impl Bound {
             Some(Element::Toposolid(t)) if top => crate::site::cutfill::ground(m, t),
             _ => Vec::new(),
         };
-        Bound { regions: std::sync::Arc::new(regions), own }
+        Bound { regions: std::sync::Arc::new(regions), past: Vec::new(), own }
     }
 
     /// The plane over `q`: of the part over it, or within a millimetre of it; of two, the lower.
     fn over(&self, q: P2) -> Option<Plane> {
         let near = |p: &Vec<P2>| geom::contains(p, q) || geom::ring_edges(p).any(|(a, b)| geom::dist_to_segment(q, a, b) <= TOL);
-        self.regions.iter().filter(|(r, _)| near(r)).map(|(_, p)| *p).min_by(|a, b| a.at(q).total_cmp(&b.at(q)))
+        let under = |regions: &[(Vec<P2>, Plane)]| {
+            regions.iter().filter(|(r, _)| near(r)).map(|(_, p)| *p).min_by(|a, b| a.at(q).total_cmp(&b.at(q)))
+        };
+        under(&self.regions).or_else(|| under(&self.past))
     }
 
     /// Its height over `q`.
@@ -1406,19 +1425,17 @@ impl Bound {
         self.over(q).map_or(self.own, |p| p.at(q))
     }
 
-    /// The same bound with each region grown `d` mm outwards: a wall attached to a roof
-    /// or a floor follows it across its whole thickness, so a finish face standing just
-    /// past the roof's edge — the brick band of Fabio's wall 100323, 10 mm beyond the
-    /// gable line at y 9615 — rises with the structure instead of stopping at the wall's
-    /// own top constraint, a strip at its base. Farther out than its thickness, a wall
-    /// is past what it's attached to and keeps its own top, as before.
+    /// The same bound with each region also grown `d` mm outwards as a fallback past
+    /// its edge: a snapshot finish standing just past the roof's edge — the brick band
+    /// of Fabio's wall 100323, 10 mm beyond the gable line at y 9615 — rises with the
+    /// structure instead of stopping at the wall's own top constraint, a strip at its
+    /// base. Inside the projection the regions themselves hold, exact at a ridge or a
+    /// trim line; farther out than the band, a wall keeps its own top, as before.
     fn grown(mut self, d: f64) -> Bound {
         if d <= 0.0 || self.regions.is_empty() {
             return self;
         }
-        self.regions = std::sync::Arc::new(
-            self.regions.iter().map(|(ring, plane)| (grown_ring(ring, d).unwrap_or_else(|| ring.clone()), *plane)).collect(),
-        );
+        self.past = self.regions.iter().filter_map(|(ring, plane)| grown_ring(ring, d).map(|grown| (grown, *plane))).collect();
         self
     }
 
@@ -1426,7 +1443,7 @@ impl Bound {
     fn parts(&self, ring: Vec<P2>) -> Vec<(Vec<P2>, Plane)> {
         let mut out = Vec::new();
         let mut rest = vec![ring];
-        for (piece, plane) in self.regions.iter() {
+        for (piece, plane) in self.regions.iter().chain(self.past.iter()) {
             let mut outside = Vec::new();
             for r in rest {
                 let (inn, out_) = split(r, piece);
@@ -1538,12 +1555,20 @@ pub fn underside(m: &Model, id: Id, q: P2) -> Option<f64> {
     Bound::of(m, Some(m.guid(id)), false, f64::NAN).over(q).map(|p| p.at(q))
 }
 
-/// A wall's base and top: what it's attached to, or a level plane. What it's attached
-/// to holds across the wall's whole thickness ([`Bound::grown`]).
+/// A wall's base and top: what it's attached to, or a level plane. A snapshot finish
+/// grown past the wall as drawn follows what it's attached to past its edge too
+/// ([`Bound::grown`]); a wall without a snapshot is exactly as it was.
 pub(crate) fn bounds(m: &Model, w: &Wall) -> (Bound, Bound) {
-    let (ext, int) = faces(m, w);
-    let thick = (ext - int).abs();
-    (Bound::of(m, w.attach_base, true, m.own_base(w)).grown(thick), Bound::of(m, w.attach_top, false, m.own_top(w)).grown(thick))
+    let d = if m.wall_snapshot_at(w, None).is_none() {
+        0.0
+    } else {
+        let (ext, int) = faces(m, w);
+        let standing = m.types.wall.get(&w.type_name);
+        let standing_ext = standing.map_or(0.0, |t| depth(t.thickness, &t.layers, w.location));
+        let standing_int = standing_ext - standing.map_or(0.0, |t| t.thickness);
+        (ext - standing_ext).max(standing_int - int).max(0.0)
+    };
+    (Bound::of(m, w.attach_base, true, m.own_base(w)).grown(d), Bound::of(m, w.attach_top, false, m.own_top(w)).grown(d))
 }
 
 /// A wall's base under the point `s` mm along its centre line.
@@ -1572,7 +1597,7 @@ pub(crate) fn profile(m: &Model, w: &Wall, top: bool, off: f64, s0: f64, s1: f64
     let axis = Axis::of(w);
     let (p, q) = (axis.at(s0, off), axis.at(s1, off));
     let mut cuts = vec![s0, s1];
-    for (ring, _) in bound.regions.iter() {
+    for (ring, _) in bound.regions.iter().chain(bound.past.iter()) {
         cuts.extend(geom::ring_edges(ring).filter_map(|(a, b)| geom::crossing(p, q, a, b)).map(|t| s0 + t * (s1 - s0)));
     }
     cuts.sort_by(f64::total_cmp);
@@ -1909,7 +1934,7 @@ fn prisms_holed(
             }
             continue;
         }
-        let flat = |z: f64| Bound { regions: Default::default(), own: z };
+        let flat = |z: f64| Bound { regions: Default::default(), past: Vec::new(), own: z };
         let mut floors: Vec<Bound> = vec![base.clone()];
         let mut ceilings: Vec<Bound> = Vec::new();
         for (g0, g1) in gaps {

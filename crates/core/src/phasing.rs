@@ -1877,6 +1877,17 @@ mod tests {
         ])
     }
 
+    /// The plain thickness-only types Fabio's project uses; the defaults no longer
+    /// ship them, so the real-data tests make them as his file has them.
+    fn generic_types(s: &mut Session) {
+        for mm in [150.0, 250.0] {
+            s.model.types.wall.insert(
+                format!("Generic - {mm:.0}mm"),
+                crate::model::WallType { thickness: mm, layers: Vec::new(), curtain: None, framing: None },
+            );
+        }
+    }
+
     fn wall_of(s: &Session, id: u64) -> crate::model::Wall {
         match s.model.elements.get(id) {
             Some(Element::Wall(w)) => w.clone(),
@@ -2114,6 +2125,10 @@ mod tests {
                     run(&mut s, "wall_composition", json!({"id": id, "phase": "New Construction", "layers": layers}));
                 }
                 let band = if outside { 0 } else { 1 };
+                // One wall clad on the convex side: its ceramic ends on the
+                // neighbour's face, as on site — the corner point past that
+                // face is in the air, and the band stops square there.
+                let corner = if !outside && clad == 1 { P2(8092.0, -107.0) } else { corner };
                 let covered = ids.iter().take(clad).any(|id| {
                     let geo = crate::walls::layer_geometry_in_phase(&s.model, *id, None, Some("New Construction"));
                     assert!(
@@ -2152,8 +2167,9 @@ mod tests {
             }
             outlines
         };
-        // Collinear: 300 mm running into 200 mm, centrelines aligned. They mitre
-        // on the diagonal through the node, as they did before any of this work.
+        // Collinear: 300 mm running into 200 mm, centrelines aligned. The thin
+        // wall ends square at the node, a clean step to the thick one's faces,
+        // as the main has it where no snapshot is in play.
         let mut s = Session::new();
         let ids = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"]
             .as_array()
@@ -2166,8 +2182,8 @@ mod tests {
         all.push(thin);
         covered(&s, &all, "Existing", P2(7700.0, -100.0), P2(8300.0, 100.0));
         let outline = crate::walls::outline_filtered_in_phase(&s.model, thin, None, &|_| true, Some("Existing"));
-        assert!(outline.iter().any(|p| p.0 < 8000.0 - 1.0), "the thin wall mitres into the node on the diagonal, not square: {outline:?}");
-        // With ceramic on the thin wall in the renovation, the mitre grows by the
+        assert!(outline.iter().all(|p| p.0 >= 8000.0 - 1.0), "the thin wall ends square at the node, a clean step: {outline:?}");
+        // With ceramic on the thin wall in the renovation, the step grows by the
         // tile on the clad side and still closes.
         run(
             &mut s,
@@ -2230,6 +2246,7 @@ mod tests {
         // attached, brick added to both. The corner square is x 4600..4610,
         // y 5405..5415, split on its diagonal between the two brick bands.
         let mut s = Session::new();
+        generic_types(&mut s);
         let ids = run(
             &mut s,
             "wall",
@@ -2270,6 +2287,7 @@ mod tests {
         // still meet on the diagonal of the corner square x -3615..-3605,
         // y 9615..9625, entering neither the neighbour nor the wall running on.
         let mut s = Session::new();
+        generic_types(&mut s);
         let brick250 = json!([
             {"function": "finish", "material": "Brick", "thickness": 10},
             {"function": "structure", "material": "Concrete", "thickness": 250}
@@ -2301,6 +2319,7 @@ mod tests {
         // A clad wall ending on a thicker one: its finish stops at the obstacle's
         // face, as it stops at a door, and does not run inside it.
         let mut s = Session::new();
+        generic_types(&mut s);
         let _thick = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap();
         let stem = run(&mut s, "wall", json!({"points": [[4000, 0], [4000, 6000]], "type": "Generic - 200mm"}))["ids"][0].as_u64().unwrap();
         run(
@@ -2332,6 +2351,7 @@ mod tests {
         // side, which is the inner side of this corner. The finish square is
         // x 4595..4605, y -3185..-3175, split on its diagonal, covered once.
         let mut s = Session::new();
+        generic_types(&mut s);
         let ids = run(&mut s, "wall", json!({"points": [[-5520, -3310], [4730, -3310], [4730, 1565]], "type": "Generic - 250mm"}))["ids"]
             .as_array()
             .unwrap()
@@ -2368,6 +2388,7 @@ mod tests {
         // the ceramic square and the substrate square are each covered once,
         // no band stopping short and none entering the neighbour.
         let mut s = Session::new();
+        generic_types(&mut s);
         let ids = run(&mut s, "wall", json!({"points": [[-5520, -3310], [4730, -3310], [4730, 1565]], "type": "Generic - 250mm"}))["ids"]
             .as_array()
             .unwrap()
@@ -2399,6 +2420,7 @@ mod tests {
         // Three arms: the north wall's brick corners with the west wall's, and
         // does not run south through the west wall's structure.
         let mut s = Session::new();
+        generic_types(&mut s);
         let brick250 = json!([
             {"function": "finish", "material": "Brick", "thickness": 10},
             {"function": "structure", "material": "Concrete", "thickness": 250}
@@ -2424,6 +2446,7 @@ mod tests {
         // interior side of both. The corner is compound all the same, and the
         // brick square x -3615..-3605, y 9615..9625 is covered once.
         let mut s = Session::new();
+        generic_types(&mut s);
         let brick_in = json!([
             {"function": "structure", "material": "", "thickness": 150},
             {"function": "finish", "material": "Brick", "thickness": 10}
@@ -2456,6 +2479,7 @@ mod tests {
         // the tops disputed it. The corner is shared: both caps run on the
         // diagonal and the square is covered once.
         let mut s = Session::new();
+        generic_types(&mut s);
         let small =
             run(&mut s, "wall", json!({"points": [[-3600, 9540], [-5570, 9540]], "type": "Generic - 150mm"}))["ids"][0].as_u64().unwrap();
         let plain =
@@ -2492,6 +2516,7 @@ mod tests {
         // the last phase and stands in the existing view — a strip of it along
         // the terrace floor's edge in Fabio's photos, where it should not be.
         let mut s = Session::new();
+        generic_types(&mut s);
         let wall =
             run(&mut s, "wall", json!({"points": [[4730, 21440], [4730, 10690]], "type": "Generic - 250mm"}))["ids"][0].as_u64().unwrap();
         run(
@@ -2521,6 +2546,7 @@ mod tests {
     #[test]
     fn a_brick_finish_stands_on_the_side_its_order_says_attached_top_and_all() {
         let mut s = Session::new();
+        generic_types(&mut s);
         let wall = run(&mut s, "wall", json!({"points": [[0, 0], [1970, 0]], "type": "Generic - 150mm"}))["ids"][0].as_u64().unwrap();
         let floor =
             run(&mut s, "floor", json!({"level": 100001, "boundary": [[-500, -500], [2500, -500], [2500, 500], [-500, 500]]}))["id"]
@@ -2563,6 +2589,7 @@ mod tests {
     #[test]
     fn a_finish_past_the_roofs_edge_rises_with_the_attached_wall() {
         let mut s = Session::new();
+        generic_types(&mut s);
         // Westward, as 100323 was drawn: exterior south, brick inside to the north,
         // its band at y 75..85 with the roof's edge along the structure's face, y 75.
         let wall = run(&mut s, "wall", json!({"points": [[0, 0], [-1970, 0]], "type": "Generic - 150mm"}))["ids"][0].as_u64().unwrap();
@@ -2667,11 +2694,11 @@ mod tests {
             run(&mut s, "wall_composition", json!({"id": id, "phase": "New Construction", "layers": layers}));
         }
         run(&mut s, "flip", json!({"ids": [ids[0]]}));
-        // The flipped wall's ceramic is on its south face now; the corner square south
-        // of it, west of its neighbour, is covered by one band or the other.
+        // The flipped wall's ceramic is on its south face now; its band runs
+        // to the neighbour's west face and stops there, no gap at the corner.
         let covered = ids.iter().any(|id| {
             let geo = crate::walls::layer_geometry_in_phase(&s.model, *id, None, Some("New Construction"));
-            (0..geo.lines.len() - 1).any(|k| crate::geom::contains(&geo.band(k), P2(7892.0, -107.0)))
+            (0..geo.lines.len() - 1).any(|k| crate::geom::contains(&geo.band(k), P2(7920.0, -107.0)))
         });
         assert!(covered, "no gap at the corner after the flip");
     }
@@ -2705,7 +2732,7 @@ mod tests {
 
         // In section the same band is washed, and only there.
         let section = run(&mut s, "section", json!({"start": [4000, -3000], "end": [4000, 3000]}))["id"].as_u64().unwrap();
-        run(&mut s, "graphics", json!({"view": section, "phase": "Demolition"}));
+        run(&mut s, "graphics", json!({"view": section, "phase": "Demolition", "phase_filter": "Show Previous + Demolished"}));
         let view = crate::render::section_fit(&s.model, section, 1200, 800);
         let d = crate::render::section(&s.model, section, view);
         assert!(
@@ -2737,14 +2764,14 @@ mod tests {
         let ids = run(
             &mut s,
             "wall",
-            json!({"points": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], "closed": true, "type": "Exterior - 300mm"}),
+            json!({"points": [[0, 0], [0, 3000], [4000, 3000], [4000, 0]], "closed": true, "type": "Exterior - 300mm"}),
         )["ids"]
             .as_array()
             .unwrap()
             .iter()
             .map(|v| v.as_u64().unwrap())
             .collect::<Vec<_>>();
-        let door = run(&mut s, "door", json!({"wall": ids[0], "offset": 2000}))["id"].as_u64().unwrap();
+        let door = run(&mut s, "door", json!({"wall": ids[3], "offset": 2000}))["id"].as_u64().unwrap();
         let room = run(&mut s, "room", json!({"point": [2000, 1500]}))["id"].as_u64().unwrap();
         run(&mut s, "room_area", json!({"at": "finish"}));
         // Every wall gains a 15 mm interior lining, exterior faces fixed: the room loses
@@ -2766,9 +2793,13 @@ mod tests {
         // the new interior face in New Construction and not before.
         let across = |s: &Session, phase: &str| {
             let e = s.model.elements.get(door).unwrap();
-            s.model.opening_pieces_in_phase(e, Some(phase)).iter().flat_map(|p| p.outline.iter().map(|q| q.1)).fold(f64::INFINITY, f64::min)
+            s.model
+                .opening_pieces_in_phase(e, Some(phase))
+                .iter()
+                .flat_map(|p| p.outline.iter().map(|q| q.1))
+                .fold(f64::NEG_INFINITY, f64::max)
         };
-        assert!(across(&s, "New Construction") < across(&s, "Existing"), "the door follows the lining");
+        assert!(across(&s, "New Construction") > across(&s, "Existing"), "the door follows the lining");
     }
 
     /// Fabio's example house, 26/12/2026: the wall exists in the current phase, is

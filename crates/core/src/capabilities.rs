@@ -78,6 +78,7 @@ pub static ALL: &[Capability] = &[
             "wall_reveal",
             "wall_reveal_set",
             "wall_reveal_remove",
+            "wall_composition",
         ],
         docs: &["docs/areas/levels-walls-roofs.md", "docs/areas/families.md"],
     },

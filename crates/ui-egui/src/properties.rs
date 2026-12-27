@@ -3623,8 +3623,15 @@ impl BimApp {
                 ui.label(&filter);
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if floor_id.is_none() && wall_id.is_none() && ui.add_enabled(self.can_edit_type(), Button::new(t("Edit Type"))).clicked() {
+                if floor_id.is_none() && ui.add_enabled(self.can_edit_type(), Button::new(t("Edit Type"))).clicked() {
                     self.edit_type();
+                }
+                // A wall's composition button shares this row: a row of its own pushed
+                // the property rows down over the palette's foot.
+                if let Some(id) = wall_id
+                    && ui.button(t("Edit Instance Composition…")).clicked()
+                {
+                    self.open_wall_instance_composition(ui.ctx(), &model, id);
                 }
                 // Of several categories, the filter is a drop-down of them, as Revit's is: one picked is what the palette shows
                 // and edits, the selection staying as it is.
@@ -3654,15 +3661,11 @@ impl BimApp {
                 }
             });
         });
-        if let Some(id) = floor_id.or(wall_id) {
+        if let Some(id) = floor_id {
             ui.horizontal(|ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui.button(t("Edit Instance Composition…")).clicked() {
-                        if floor_id.is_some() {
-                            self.open_floor_instance_composition(ui.ctx(), &model, id);
-                        } else {
-                            self.open_wall_instance_composition(ui.ctx(), &model, id);
-                        }
+                        self.open_floor_instance_composition(ui.ctx(), &model, id);
                     }
                     if ui.add_enabled(self.type_subject().is_some(), Button::new(t("Edit Type"))).clicked() {
                         self.edit_type();

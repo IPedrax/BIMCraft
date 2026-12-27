@@ -15,7 +15,7 @@
 //! involved, as it always was.
 use super::{Arm, WallEnd};
 use crate::geom::{self, P2};
-use crate::model::{Element, Function, Layer, Model, Wall};
+use crate::model::{Element, Function, Layer, Location, Model, Wall};
 
 pub(super) struct Butt {
     // Exterior to interior, one turn per layer boundary. The long lines between layers
@@ -147,8 +147,59 @@ pub(super) fn corner(m: &Model, me: &Arm, other: &Arm, phase: Option<&str>) -> O
     // on the corner's diagonal, as walls meet at 45 degrees: ceramic against brick
     // is cut on the bisector, neither entering the other nor leaving a void. The
     // material agreement is only asked of a corner no snapshot touches.
-    if !composed && (!agree(true) || !agree(false)) {
-        return None;
+    if !composed {
+        // No snapshot on either wall: the compound type's own corner, exactly as
+        // it was before phase compositions — finish/structure/finish types only,
+        // drawn on their centre lines, unattached, ends coincident, bases and
+        // tops equal, finishes agreeing side for side. Anything else is the
+        // ordinary cap. The loosened corner below is only for a composition
+        // in play; extending it to every compound wall broke the butt order
+        // (guid through-wall, seam) and mitred junctions the main keeps square.
+        let plain = |w: &Wall, layers: &[Layer]| {
+            layers.len() == 3
+                && layers[0].function == Function::Finish
+                && layers[1].function == Function::Structure
+                && layers[2].function == Function::Finish
+                && w.location == Location::Centre
+                && w.attach_base.is_none()
+                && w.attach_top.is_none()
+        };
+        if !plain(wall, &mine)
+            || !plain(neighbour, &theirs)
+            || node(me, wall).dist(node(other, neighbour)) > 1e-6
+            || (m.own_base(wall) - m.own_base(neighbour)).abs() > 1e-6
+            || (m.own_top(wall) - m.own_top(neighbour)).abs() > 1e-6
+            || !agree(true)
+            || !agree(false)
+        {
+            return None;
+        }
+        let cross = |p, q| geom::line_intersection(p, p + me.way, q, q + other.way);
+        let normal = me.way.perp();
+        let other_normal = other.way.perp();
+        let cw = cross(me.cw, other.ccw)?;
+        let ccw = cross(me.ccw, other.cw)?;
+        let sides = |arm: &Arm| if arm.at_end { [0, 2] } else { [2, 0] };
+        let [cw_finish, ccw_finish] = sides(me);
+        let [other_cw, other_ccw] = sides(other);
+        let core_cw = cross(me.cw + normal * mine[cw_finish].thickness, other.ccw - other_normal * theirs[other_ccw].thickness)?;
+        let core_ccw = cross(me.ccw - normal * mine[ccw_finish].thickness, other.cw + other_normal * theirs[other_cw].thickness)?;
+        let cw_is_outer = (core_cw - core_ccw).dot(me.way) < 0.0;
+        let (outer, inner) = if cw_is_outer { (core_cw, core_ccw) } else { (core_ccw, core_cw) };
+        let through = m.guid(me.id) < m.guid(other.id);
+        let (through_way, return_way) = if through { (me.way, other.way) } else { (other.way, me.way) };
+        let elbow = geom::line_intersection(outer, outer + return_way, inner, inner + through_way)?;
+        let mut core = if through == cw_is_outer { [core_cw, elbow] } else { [elbow, core_ccw] };
+        // Turns exterior to interior, as `layer_geometry` indexes them by boundary.
+        let mut turns = if me.at_end { vec![cw, core_cw, core_ccw, ccw] } else { vec![ccw, core_ccw, core_cw, cw] };
+        if !me.at_end {
+            core.reverse();
+        }
+        let _ = &mut turns;
+        return Some(WallEnd {
+            outline: vec![cw, core_cw, elbow, core_ccw, ccw],
+            butt: Some(Butt { turns, core, core_band: 1, draw_seam: !through && mine[1].material != theirs[1].material, mitre: false }),
+        });
     }
     let cross = |p, q| geom::line_intersection(p, p + me.way, q, q + other.way);
     let normal = me.way.perp();
@@ -193,9 +244,12 @@ pub(super) fn corner(m: &Model, me: &Arm, other: &Arm, phase: Option<&str>) -> O
         // Unlike build-ups on the meeting side — Fabio's 100386 gained a cement
         // substrate its neighbour 100387 did not — still split the finish region
         // on one shared polyline: straight along the thicker side's excess, then
-        // diagonal. Clamping the crossing to both sides' thicknesses is that
-        // polyline; running a boundary to the neighbour's face instead overlapped
-        // the neighbour's finish band in the corner square, coplanar faces
+        // diagonal. A boundary farther from my core than everything the
+        // neighbour carries on that side — the face of a finish only I have —
+        // ends on the neighbour's face, as it does on site. Clamping the
+        // crossing to both sides' thicknesses is that polyline;
+        // running a boundary to the neighbour's face instead overlapped the
+        // neighbour's finish band in the corner square, coplanar faces
         // disputing depth as the camera moved.
         let into_theirs = (their_side - from_core).abs().min(my_side).min(their_side);
         if cw_side {

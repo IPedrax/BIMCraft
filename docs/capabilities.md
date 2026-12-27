@@ -50,7 +50,7 @@ How do I place and move adaptive components by their points?
 
 How do I draw walls, doors and windows, join them, and run sweeps and reveals along a wall?
 
-- Commands: `wall`, `door`, `window`, `flip`, `pick_new_host`, `wall_length`, `cut_geometry`, `uncut_geometry`, `join_geometry`, `switch_join_order`, `unjoin_geometry`, `wall_sweep`, `wall_sweep_set`, `wall_sweep_extent`, `wall_sweep_returns`, `wall_sweep_remove`, `wall_reveal`, `wall_reveal_set`, `wall_reveal_remove`
+- Commands: `wall`, `door`, `window`, `flip`, `pick_new_host`, `wall_length`, `cut_geometry`, `uncut_geometry`, `join_geometry`, `switch_join_order`, `unjoin_geometry`, `wall_sweep`, `wall_sweep_set`, `wall_sweep_extent`, `wall_sweep_returns`, `wall_sweep_remove`, `wall_reveal`, `wall_reveal_set`, `wall_reveal_remove`, `wall_composition`
 - Docs: `docs/areas/levels-walls-roofs.md`, `docs/areas/families.md`
 
 ## floors-and-ceilings
