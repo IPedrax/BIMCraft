@@ -395,7 +395,7 @@ Revit's Pick Roof Edges and Pick Walls, each loop a list of picks (`{roof, edge}
 `exterior-finish` by default, `interior-finish` or a core face, or a drawn `[[x,y],[x,y]]`), each pick the line it lies on,
 trimmed to meet the next (`soffit::lines_of_loops`), so the roof's edges and the walls' outer faces make a ring with the
 house as its hole. Without `offset`, a soffit picked on a roof has its top at the underside of the first eave
-picked (`soffit::eave_offset`), its underside its thickness lower, plumb (`soffit::eave_drop`), so the board is under the
+picked (`soffit::eave_offset`), its underside its thickness lower, plumb (`soffit::under_eave`), so the board is under the
 rafter tails; else it is at its level. It slopes as a floor does: `slope` degrees along a slope `arrow`, or a sketch line with `defines_slope`
 and `slope`, made into an arrow from its middle square across it into the outline (`soffit::arrow_of`); its slab is its
 thickness plumb over its underside, so thicker in plan by 1 / cos of the slope, and its slope is at most `MAX_SLOPE`, as a roof's.
@@ -408,8 +408,8 @@ eaves on one line); Edit Boundary keeps the locks of the lines it keeps (by thei
 and adds those `picked` names, and `modify {locks}` takes locks off, as Revit's padlock opens. After every command
 (`soffit::keep`, from the engine) a locked line is moved onto where its host is now and its neighbours run on along
 themselves to meet it again, so the soffit follows the roof and walls it was picked on; undo takes both back together. A
-soffit whose board's top is at the underside of an eave it is locked to goes up and down with that eave (`eave_rise`: the
-roof's offset, its level or its slope changed); one at a height of its own stays there. A
+soffit locked to an eave goes up and down with that eave (`eave_rise`: the roof's offset, its level or its slope changed),
+its height under the eave whatever it was: a typed height, or another type's thickness, doesn't unhook it. A
 soffit moved or redrawn by the command keeps only the locks that still hold; one the command made (a copy, a paste) keeps
 each lock that still lies along its host, takes the edge or face it lies along now (the roof copied with it), or lets go,
 and is never pulled back to the original's roof. A wall flipped keeps the soffit on the side it was on: the lock names the

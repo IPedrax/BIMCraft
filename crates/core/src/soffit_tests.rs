@@ -543,12 +543,12 @@ fn a_soffit_starts_under_the_picked_eave() {
     let so = soffit(&s.model, id);
     let thick = s.model.soffit_thickness(so);
     assert!(thick > 1.0);
-    assert!((s.model.elevation(so.level) + so.offset + thick - eave).abs() < 1e-6, "{} for {eave}", so.offset);
+    assert!((s.model.elevation(so.level) + so.offset + thick - eave).abs() < 1e-3, "{} for {eave}", so.offset);
     let sloped = json!({"loops": loops, "slope": 30, "arrow": [[4000, -600], [4000, 0]]});
     let id = id_of(&run(&mut s, "soffit", sloped));
     let so = soffit(&s.model, id);
     let plumb = thick / 30f64.to_radians().cos();
-    assert!((s.model.elevation(so.level) + so.offset + plumb - eave).abs() < 1e-6, "{} for {eave}", so.offset);
+    assert!((s.model.elevation(so.level) + so.offset + plumb - eave).abs() < 1e-3, "{} for {eave}", so.offset);
     let id = id_of(&run(&mut s, "soffit", json!({"loops": loops, "offset": 0})));
     assert_eq!(soffit(&s.model, id).offset, 0.0);
     let id = id_of(&run(&mut s, "soffit", json!({"loops": [wall_loop(&walls, "exterior-finish")]})));
@@ -556,7 +556,7 @@ fn a_soffit_starts_under_the_picked_eave() {
 }
 
 /// A soffit hung under an eave goes up and down with it: its roof raised, or the level its roof is on moved. One at a height
-/// of its own stays there, and undo takes the roof and the soffit back together.
+/// of its own keeps its distance under it, and undo takes the roof and the soffit back together.
 #[test]
 fn a_soffit_under_an_eave_goes_up_and_down_with_it() {
     let (mut s, walls, roof) = house();
@@ -565,18 +565,36 @@ fn a_soffit_under_an_eave_goes_up_and_down_with_it() {
     let sloped = id_of(&run(&mut s, "soffit", json!({"loops": loops, "slope": 30, "arrow": [[4000, -600], [4000, 0]]})));
     let own = id_of(&run(&mut s, "soffit", json!({"loops": loops, "offset": 1500})));
     let heights = |s: &Session| [hung, sloped, own].map(|id| soffit(&s.model, id).offset);
-    let near = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-6);
+    let near = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-3);
     let was = heights(&s);
     let offset = match s.model.elements.get(roof) {
         Some(Element::Roof(r)) => r.offset,
         _ => f64::NAN,
     };
     run(&mut s, "modify", json!({"id": roof, "offset": offset + 150.0}));
-    assert!(near(heights(&s), [was[0] + 150.0, was[1] + 150.0, was[2]]), "{was:?} to {:?}", heights(&s));
+    assert!(near(heights(&s), [was[0] + 150.0, was[1] + 150.0, was[2] + 150.0]), "{was:?} to {:?}", heights(&s));
     run(&mut s, "undo", json!({}));
     assert!(near(heights(&s), was), "{was:?} to {:?}", heights(&s));
     run(&mut s, "modify", json!({"id": roof, "offset": offset - 100.0}));
-    assert!(near(heights(&s), [was[0] - 100.0, was[1] - 100.0, was[2]]), "{was:?} to {:?}", heights(&s));
+    assert!(near(heights(&s), [was[0] - 100.0, was[1] - 100.0, was[2] - 100.0]), "{was:?} to {:?}", heights(&s));
+}
+
+/// A thicker board, whose top is no longer at the eave's underside, still goes up with its roof.
+#[test]
+fn another_type_doesnt_unhook_a_soffit_from_its_eave() {
+    let (mut s, walls, roof) = house();
+    run(&mut s, "type", json!({"category": "soffit", "name": "Thick", "thickness": 50}));
+    let id = id_of(&run(&mut s, "soffit", json!({"loops": [roof_loop(roof), wall_loop(&walls, "exterior-finish")]})));
+    let was = soffit(&s.model, id).offset;
+    assert_eq!((was * 1e3).round() / 1e3, was, "to the micron: {was}");
+    run(&mut s, "modify", json!({"id": id, "type": "Thick"}));
+    assert_eq!(soffit(&s.model, id).offset, was);
+    let offset = match s.model.elements.get(roof) {
+        Some(Element::Roof(r)) => r.offset,
+        _ => f64::NAN,
+    };
+    run(&mut s, "modify", json!({"id": roof, "offset": offset + 500.0}));
+    assert!((soffit(&s.model, id).offset - was - 500.0).abs() < 1e-3, "{was} to {}", soffit(&s.model, id).offset);
 }
 
 /// The level a roof stands on moved, the soffit on another level under it: the roof itself isn't touched, and the soffit still
@@ -594,5 +612,5 @@ fn a_soffit_follows_its_eave_when_the_roofs_level_moves() {
     let was = soffit(&s.model, id).offset;
     assert!(was > 4000.0, "from its own level: {was}");
     run(&mut s, "modify", json!({"id": up["id"], "elevation": 5300}));
-    assert!((soffit(&s.model, id).offset - was - 300.0).abs() < 1e-6, "{was} to {}", soffit(&s.model, id).offset);
+    assert!((soffit(&s.model, id).offset - was - 300.0).abs() < 1e-3, "{was} to {}", soffit(&s.model, id).offset);
 }
