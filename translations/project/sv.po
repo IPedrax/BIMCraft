@@ -3,6 +3,10 @@
 msgid ""
 msgstr "Project-Id-Version: BIMCraft\nLanguage: sv\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n"
 
+#: crates/core/src/sheet/split.rs:161
+msgid "(continued)"
+msgstr "(forts.)"
+
 #: crates/core/src/type_mark.rs:63
 msgid "A short name for the type, which tags and schedules show"
 msgstr ""
@@ -2555,6 +2559,10 @@ msgstr ""
 #: crates/core/src/table.rs:1140
 msgid "Yes"
 msgstr "Ja"
+
+#: crates/core/src/schedule/groups.rs:152
+msgid "none"
+msgstr "ingen"
 
 #: crates/core/src/irrigation/boxes.rs:235
 #: crates/core/src/irrigation/colours.rs:46

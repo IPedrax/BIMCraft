@@ -3694,7 +3694,8 @@ pub static ALL: &[Command] = &[
          title_format?: {font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, \
          border_offset?, border_pen?} or null, \
          title_type?: legacy text type name or null, title_text?: template, \
-         title_source?: standard|family, title_family?: family name or {family, type?, offset?, params?, bindings?}} puts the \
+         title_source?: standard|family, title_family?: family name or {family, type?, offset?, params?, bindings?}, \
+         split?: {height?, blocks?, gap?}, continues?: viewport id} puts the \
          view on the sheet at 1 : `scale` (by default the view's own, see `scale`; an \
          unscaled 3D view uses the finest offered project scale from the default up that fits the sheet's room, or the coarsest \
          if none fits; a schedule keeps its size), its middle `at` mm from the paper's bottom left corner (by default in a free \
@@ -3720,7 +3721,11 @@ pub static ALL: &[Command] = &[
          title_alignment, title_offset, title_margin, title_format, title_text}, \
          and a `warning` when the view or its visible title reaches past the paper. Told a scale of its own, the \
          viewport keeps it whatever the view's later changes, until `modify {follow_scale: true}`, which gives it the view's \
-         scale again, whatever `scale` comes with it. A schedule (Room Schedule, Door Schedule…) or the 3D view ({3D}, seen from \
+         scale again, whatever `scale` comes with it. `split` stands a long schedule in blocks side by side under the headings \
+         again: each up to `height` mm tall, title and headings with it, up to `blocks` of them, `gap` mm apart (5 by default); with \
+         `blocks` alone they are as even as they come. The reply's `blocks` counts each one's lines (rows, group headings and totals). What a `height` and `blocks` leave over, `rows_left` counts, and `lines_left` with its group headings and totals; a viewport of \
+         the same schedule placed with `continues`, the id of the one it carries on, shows it, on that sheet or another, in blocks as tall \
+         and as many as it takes, or as the sheet has room for, unless told otherwise; its `view` may be left out. `modify` changes `split` (null undoes it). A schedule (Room Schedule, Door Schedule…) or the 3D view ({3D}, seen from \
          `azimuth` and `elevation` degrees) comes to be as it's first placed",
         place,
     ),
@@ -3793,14 +3798,15 @@ pub static ALL: &[Command] = &[
         ui_msg!("Duplicate View"),
         &["DP"],
         "{view, mode?: duplicate|detailing|dependent, name?, seen?} duplicates a plan (a level's own plan, or a plan view), a \
-         section, an elevation or a 3D view. Sections and elevations keep their cut or direction and view settings. \
+         section, an elevation, a 3D view or a schedule. Sections and elevations keep their cut or direction and view settings. \
          `detailing` copies their annotations. Dimensions measure the shared model or the new detail lines. \
          A 3D view (`{3D}` or `3D` for the default one, which needn't have been made) gives a new 3D view with the \
          same camera, projection, section box, graphics, display options, background and work plane; `detailing` copies its 3D \
          dimensions too, and `dependent` is refused. `seen` stands the copy where the source is looked at from now, rather \
          than where it is stored: {eye: [x, y, z], target: [x, y, z]} in perspective, or {azimuth, elevation, target: [x, y, \
          z], height} for a parallel view (degrees; `height` is how many mm the picture shows top to bottom). \
-         Schedules and sheets aren't duplicated yet. For plans, `duplicate` (the default) has \
+         A schedule accepts only `duplicate` too: the same fields, filters, sorting, formulas and look, on no sheet. \
+         Sheets aren't duplicated yet. For plans, `duplicate` (the default) has \
          the same view range, crop and graphics and no annotation of its own; `detailing` copies the dimensions, tags, notes \
          and spot elevations in it too, as its own; `dependent` follows its parent's view range, graphics, scale and detail \
          (change those in the parent), has a crop of its own and shows its parent's annotation as well as its own. Named \
@@ -6269,7 +6275,7 @@ pub static ALL: &[Command] = &[
         "schedule",
         ui_msg!("Schedule"),
         &[],
-        "{name?, category?, categories?, fields?, filters?, match?: all|any, sort?, grouped?, by_unit?, text_type?, border_pen?, border_line_style?, border_weight_mm?, suppress_zero?, show_zero?, appearance?, conditional?, total_label?, style?, save_style?, template?, templates?, host?, level?, show?, path?, units?: project|metric, calculate?: shown|exact, visible_in?: \"sheet\"|[view id]|null, sheet?} a schedule view, as Revit's View > Schedules makes one, \
+        "{name?, category?, categories?, fields?, filters?, match?: all|any, sort?, grouped?, by_unit?, text_type?, border_pen?, border_line_style?, border_weight_mm?, suppress_zero?, show_zero?, appearance?, conditional?, total_label?, grand_total?, style?, save_style?, template?, templates?, host?, level?, show?, path?, units?: project|metric, calculate?: shown|exact, visible_in?: \"sheet\"|[view id]|null, sheet?} a schedule view, as Revit's View > Schedules makes one, \
          and its table: columns, rows, the `elements` each row lists, and totals (and a .csv file with a path, or an .xlsx workbook for a path ending .xlsx, its numbers in the project's units with the \
          unit in the heading, or in mm, m² and m³ with `units: \"metric\"`; the reply is always in those). A new one needs `name` and `category`: rooms, \
          doors, windows, walls, floors, ceilings, roofs, columns, structural columns, footings, beams, strip footings, components, \
@@ -6289,7 +6295,7 @@ pub static ALL: &[Command] = &[
          alone reads its own (Room Schedule, Door Schedule, Window Schedule, Wall Schedule, Floor Schedule, Level Schedule, \
          Sheet List, Revision Schedule, each the project's once changed). `fields`: its columns, in order, each a field's name (`available` lists them: its \
          category's own, Count, project parameters, a component's family's parameters) or {name, formula?, kind?: \
-         number|length|area|yesno, heading?, total?, middle? (total sums, middle averages; exclusive), alignment?: left|center|right \
+         number|length|area|yesno, heading?, over? (a heading over its own, shared by the columns beside it that say the same), total?, middle? (total sums, middle averages; exclusive), alignment?: left|center|right \
          (none follows the appearance's Cells alignment), \
          heading_alignment?: left|center|right (none follows Heading alignment, then the cells'), \
          heading_orientation?: horizontal|vertical (none follows the appearance's Heading orientation), \
@@ -6336,8 +6342,12 @@ pub static ALL: &[Command] = &[
          begins-with|not-begins-with|ends-with|not-ends-with|has-value|has-no-value, value, group?: 1 to 64}, …], the elements all of them \
          keep (text in any case, numbers as the schedule shows them, an unset yes or no as no), or any of them with `match: \"any\"`. \
          Filters of one `group` count as one and join the other way: with `match` all, a group is any of its filters, (A or B) and C; \
-         with any, all of them, (A and B) or C. `sort`: [field or {field, descending?}, …], in turn (its first column unless it says; Phase Created \
-         and Phase Demolished in the project's order of phases, a phase never demolished after the last); \
+         with any, all of them, (A and B) or C. `sort`: [field or {field, descending?, header?, footer?, count?}, …], in turn (its \
+         first column unless it says; Phase Created and Phase Demolished in the project's order of phases, a phase never demolished \
+         after the last). With `header`, each run of rows that share its value starts under a heading that says it; with `footer`, it \
+         ends in a row of its totals, of the totalled fields and Count of those rows alone; `count` says how many elements it is of (a footer leaves it to the Count column, where one shows). Up \
+         to four sort fields have them, and the reply's `groups` lists each heading and footer with the row it is `before`. \
+         `grand_total: false` leaves out the totals row at the end. \
          `grouped`, a row for each set of the sort fields' values: Count and totals summed, and a field whose values differ \
          left empty unless its `varies` says `<varies>` or custom text; `by_unit`, of windows, a row for each unit of windows joined \
          into one: Count counts the unit once, `Unit Count` its windows, and a field whose values differ says `<varies>`. Each one given replaces the last; `fields: []` goes back to its category's. Its formatting: `text_type` letters its title, \
@@ -6388,8 +6398,7 @@ pub static ALL: &[Command] = &[
          (`parameters_added`), or given to its category (`parameters_widened`), and a column it can't have is left out, `notes` saying why. `templates: true`, alone, lists them all. \
          `template` \"area_summary\" lists the areas of area set `set` (the one sheets read unless \
          told another), a row for each name and a total for each group, which add areas each rounded to the whole square foot (the \
-         hundredth of a square metre), as their labels read. A sort field with `footer: true` ends each run of its value in a row \
-         of totals; `grand_total: false` leaves the totals row out",
+         hundredth of a square metre), as their labels read",
         schedule,
         Files::Write,
     ),
@@ -8848,7 +8857,7 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
         Element::Viewport(v) => {
             let ty = m.viewport_types.get(&v.type_name).cloned().unwrap_or_default();
             extra.insert("title".into(), json!(m.view_name(v.view)));
-            extra.insert("size".into(), json!(sheet::size_on(m, m.elements.id(v.sheet), v.view, v.scale)));
+            extra.insert("size".into(), json!(sheet::viewport_size(m, v)));
             extra.insert("follow_scale".into(), json!(v.follow_scale));
             extra.insert("type".into(), json!(v.type_name));
             extra.insert("title_source".into(), json!(ty.title_source.word()));
@@ -11380,6 +11389,10 @@ fn schedule(s: &mut Session, p: &Value) -> R {
         // As its sheet draws them: with `suppress_zero`, cells holding zero are left empty.
         let mut file = if metric { t.clone() } else { schedule::as_printed(m, &sc, t.clone()) };
         if sc.suppress_zero {
+            file.bands.iter_mut().flat_map(|b| &mut b.cells).filter(|v| v.as_f64() == Some(0.0)).for_each(|v| *v = Value::Null);
+        }
+        file = schedule::groups::laid_out(m, &sc, file);
+        if sc.suppress_zero {
             for row in file.rows.iter_mut().chain(file.totals.iter_mut()) {
                 for v in row {
                     if v.as_f64() == Some(0.0) {
@@ -11391,7 +11404,7 @@ fn schedule(s: &mut Session, p: &Value) -> R {
         // A workbook for a path ending .xlsx, else CSV.
         let bytes = if path.to_lowercase().ends_with(".xlsx") {
             let sheet = if sc.name.is_empty() { category(&sc.of) } else { sc.name.clone() };
-            crate::schedule::to_xlsx(&file, &sheet, &sheet_units, &crate::photos::in_table(m, &t))
+            crate::schedule::to_xlsx(&file, &sheet, &sheet_units, &crate::photos::in_table(m, &file))
         } else {
             crate::schedule::to_csv(&file, &sheet_units).into_bytes()
         };
@@ -11403,12 +11416,18 @@ fn schedule(s: &mut Session, p: &Value) -> R {
     if category(&sc.of) == schedule::MULTI {
         out["categories"] = json!(schedule::listed(&sc));
     }
-    // Which rows are a group's totals.
-    if !t.footers.is_empty() {
-        out["footers"] = json!(t.footers);
-    }
     if let Some(totals) = t.totals {
         out["totals"] = json!(totals);
+    }
+    if !t.bands.is_empty() {
+        let told = |b: &schedule::groups::Band| {
+            let mut told = json!({"before": b.before, "footer": b.footer, "says": schedule::groups::said(m, b), "count": b.count});
+            if b.footer {
+                told["totals"] = json!(b.cells);
+            }
+            told
+        };
+        out["groups"] = t.bands.iter().map(told).collect();
     }
     let mut warnings = schedule::older_formulas(m, &sc);
     warnings.extend(schedule::nothing_shown(m, &sc, on).filter(|_| out["rows"].as_array().is_some_and(Vec::is_empty)));
@@ -29400,10 +29419,29 @@ fn own_to_set(c: &str, m: &Model, view: impl Key, group: Group, what: &str) -> R
     }
 }
 
-/// Revit's Duplicate View: a new plan view of the same level, or an independent section or elevation (see the catalog entry).
+const SCHEDULE_MODE: &str = "schedules support only `mode: duplicate`; a schedule holds no annotation and has no dependent views";
+
+/// Revit's Duplicate View: a new plan view of the same level, or an independent section, elevation or schedule (see the catalog entry).
 fn duplicate_view(s: &mut Session, p: &Value) -> R {
     let c = "duplicate_view";
     let m = &s.model;
+    // A schedule every project has, by its name, unchanged so far and so no element yet.
+    let builtin =
+        p.get("view").and_then(Value::as_str).filter(|n| m.view_named(n).is_none()).and_then(|n| schedule::builtin(Some(n), None));
+    let made = builtin.and_then(|(_, english)| schedule::named(m, english));
+    if let Some((of, english)) = builtin.filter(|_| made.is_none()) {
+        if string(c, p, "mode")?.is_some_and(|mode| mode != "duplicate") {
+            return Err(bad(c, SCHEDULE_MODE));
+        }
+        let title = m.language.word(english).to_string();
+        let name = match string(c, p, "name")? {
+            Some(n) => n,
+            None => m.free_view_name(&format!("{title} {}", m.language.word("Copy")), true),
+        };
+        let new = Schedule { name: name.clone(), of: of.to_string(), ..Schedule::default() };
+        let id = s.model_mut().insert(Element::Schedule(new));
+        return Ok(json!({"id": id, "name": name, "annotations": 0}));
+    }
     let mode = string(c, p, "mode")?.unwrap_or_else(|| "duplicate".into());
     if !matches!(mode.as_str(), "duplicate" | "detailing" | "dependent") {
         return Err(bad(c, format!("`mode` is duplicate, detailing or dependent, not `{mode}`")));
@@ -29413,7 +29451,7 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
         let default = m.default_3d();
         return duplicate_3d(s, p, default, &mode);
     }
-    let view = view_param(c, m, p, false)?;
+    let view = made.map_or_else(|| view_param(c, m, p, false), Ok)?;
     if matches!(m.elements.get(view), Some(Element::View3D(_))) {
         return duplicate_3d(s, p, Some(view), &mode);
     }
@@ -29431,6 +29469,9 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
     {
         let views = if elevation { "elevations" } else { "sections" };
         return Err(bad(c, format!("{views} support only `mode: duplicate` and `mode: detailing`")));
+    }
+    if matches!(m.elements.get(view), Some(Element::Schedule(_))) && mode != "duplicate" {
+        return Err(bad(c, SCHEDULE_MODE));
     }
     let from = m.plan_view(view);
     if mode == "dependent" && from.is_some_and(|v| v.parent.is_some() && !v.primary) {
@@ -29515,13 +29556,17 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
         }
         return Ok(json!({"id": id, "name": name, "annotations": copies.len()}));
     }
+    // A schedule's fields, filters, groups and look, as one of its own that stands on no sheet: the copy of one every project has
+    // is no category's standard.
+    if let Some(Element::Schedule(sc)) = m.elements.get(view) {
+        let new = Schedule { name: name.clone(), standard: false, ..sc.clone() };
+        let id = s.model_mut().insert(Element::Schedule(new));
+        return Ok(json!({"id": id, "name": name, "annotations": 0}));
+    }
     let Some(level) = m.plan_level(view).map(|l| m.guid(l)) else {
         return Err(bad(
             c,
-            format!(
-                "{} isn't a plan, a section, an elevation or a 3D view: schedules and sheets aren't duplicated yet",
-                view_title(m, view)
-            ),
+            format!("{} isn't a plan, a section, an elevation, a 3D view or a schedule: sheets aren't duplicated yet", view_title(m, view)),
         ));
     };
     // What it starts as: the settings the source is drawn with, a dependent's being its parent's.
@@ -30375,7 +30420,30 @@ fn place(s: &mut Session, p: &Value) -> R {
     let scale = num(c, p, "scale")?;
     let angle = angle_param(c, p, "angle")?.map_or(0.0, crate::model::normalize_angle);
     let at = point_opt(c, p, "at")?;
+    // A viewport that carries another on shows its schedule, in blocks as tall unless told another, and as many as its rows take,
+    // or as its sheet has room for.
+    let before = match p.get("continues").filter(|v| !v.is_null()) {
+        None => None,
+        Some(v) => {
+            let id = element_id(c, m, v)?;
+            match m.elements.get(id) {
+                Some(Element::Viewport(vp)) => Some((m.guid(id), vp.clone())),
+                _ => return Err(bad(c, format!("`continues`: element {id} isn't a viewport"))),
+            }
+        }
+    };
+    let mut split: Option<sheet::split::Split> = match p.get("split") {
+        None => before.as_ref().and_then(|(_, vp)| vp.split).map(|s| sheet::split::Split { blocks: None, ..s }),
+        Some(Value::Null) => None,
+        Some(v) => Some(serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`split`: {e}")))?),
+    };
+    if let Some(split) = &split {
+        split.check().map_err(|e| bad(c, e))?;
+    }
+    let continues = before.as_ref().map(|(g, _)| *g);
+    let carried = before.as_ref().and_then(|(_, vp)| m.elements.id(vp.view)).filter(|_| p.get("view").is_none());
     let view = match p.get("view") {
+        None if carried.is_some() => carried.unwrap_or_default(),
         Some(Value::String(n)) => match m.view_named(n) {
             Some(id) => id,
             // A schedule, or the 3D view, comes to be as it's first placed: a schedule by its name in
@@ -30441,8 +30509,29 @@ fn place(s: &mut Session, p: &Value) -> R {
     // The view's own scale, unless told another; an unscaled 3D view's, one that fits the paper.
     let own = scale.is_none();
     let scale = scale.unwrap_or_else(|| sheet::default_scale(&s.model, sheet, view, angle, &style));
+    let mut past = None;
+    let mut at = at;
+    if at.is_none() && continues.is_some() && p.get("split").is_none() {
+        let on = Viewport { split, continues, ..Viewport::plain(s.model.guid(sheet), s.model.guid(view), scale, angle) };
+        if let Some((as_fits, there)) = sheet::split::fitted(&s.model, &on) {
+            (split, at) = (Some(as_fits), Some(there));
+        }
+    }
     let at = match at {
         Some(at) => at,
+        None if split.is_some() || continues.is_some() => {
+            // As large as its blocks stand, not as its whole table does.
+            let on = Viewport { split, continues, ..Viewport::plain(s.model.guid(sheet), s.model.guid(view), scale, angle) };
+            let taken = sheet::viewport_size(&s.model, &on).ok_or_else(|| bad(c, "it has no size on paper"))?;
+            let (at, holds) = sheet::clear_spot(&s.model, sheet, taken, angle);
+            past = (!holds).then(|| {
+                format!(
+                    "its blocks, {:.1} × {:.1} mm, find no room on the paper: give fewer `blocks`, a smaller `height`, `at` or a larger sheet",
+                    taken.0, taken.1
+                )
+            });
+            at
+        }
         None => sheet::automatic_center(&s.model, sheet, view, scale, angle, detail_number, &style).map_err(|why| bad(c, why))?,
     };
     // Off the paper, by hand or for want of room on it, it goes there all the same, and the reply says so. A detail placed
@@ -30453,7 +30542,13 @@ fn place(s: &mut Session, p: &Value) -> R {
         }
         _ => None,
     };
-    let warning = own_detail.or_else(|| sheet::off_paper(&s.model, sheet, view, scale, at, angle, detail_number, &style));
+    let warning = own_detail.or_else(|| match (split, continues) {
+        (None, None) => sheet::off_paper(&s.model, sheet, view, scale, at, angle, detail_number, &style).map(|w| {
+            let long = matches!(s.model.elements.get(view), Some(Element::Schedule(_)));
+            if long { format!("{w}; or stand it in blocks side by side: `split`, Split Schedule in Properties") } else { w }
+        }),
+        _ => past,
+    });
     let (sheet, view) = (s.model.guid(sheet), s.model.guid(view));
     // Told another, it keeps that one: only a viewport at its view's scale follows the view.
     let id = s.model_mut().insert(Element::Viewport(Viewport {
@@ -30466,6 +30561,8 @@ fn place(s: &mut Session, p: &Value) -> R {
         follow_scale: own,
         detail_number,
         title_offset,
+        split,
+        continues,
     }));
     let mut out = json!({
         "id": id, "at": at, "scale": scale, "angle": angle, "type": type_name,
@@ -30476,8 +30573,17 @@ fn place(s: &mut Session, p: &Value) -> R {
         "title_offset": title_offset, "title_margin": resolved.title_margin,
         "title_format": resolved.title_format, "title_text": resolved.title_text,
     });
+    let warning = warning.or_else(|| {
+        let (rows, lines) = sheet::split::past_edge(&s.model, id).filter(|(_, lines)| *lines > 0)?;
+        Some(format!("{rows} rows and {} group headings and totals reach past the paper: give `at` or fewer `blocks`", lines - rows))
+    });
     if let Some(w) = warning {
         out["warning"] = json!(w);
+    }
+    if let (Some((_, blocks)), Some(left)) = (sheet::split::shown(&s.model, id), sheet::split::left(&s.model, id)) {
+        out["blocks"] = json!(blocks);
+        out["rows_left"] = json!(left.rows);
+        out["lines_left"] = json!(left.lines);
     }
     Ok(out)
 }
@@ -35822,6 +35928,16 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
             n.runs = crate::text::remap(&old.text, &n.text, &old.runs);
         }
         if let (Element::Viewport(old), Element::Viewport(new)) = (e, &mut e2) {
+            // Split another way, a schedule keeps its top left corner, unless it is moved too.
+            if old.split != new.split
+                && !fields.contains_key("at")
+                && new.split.is_none_or(|s| s.check().is_ok())
+                && let (Some(was), Some(is)) = (sheet::viewport_size(m, old), sheet::viewport_size(m, new))
+            {
+                let (sin, cos) = new.angle.to_radians().sin_cos();
+                let (dx, dy) = ((is.0 - was.0) / 2.0, (was.1 - is.1) / 2.0);
+                new.at = P2(new.at.0 + dx * cos - dy * sin, new.at.1 + dx * sin + dy * cos);
+            }
             new.angle = crate::model::normalize_angle(new.angle);
             if new.follow_scale && (!old.follow_scale || fields.get("follow_scale") == Some(&Value::Bool(true))) {
                 // Told to follow (again), it takes its view's scale now, not at the view's next change, whatever `scale` is
@@ -41230,6 +41346,8 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
             _ => None,
         })
         .collect();
+    // What carried on a schedule's viewport that goes carries on the one before it.
+    let carried = sheet::split::relinked(m, gone.iter().flat_map(|g| lookup.referrers(g)), &gone);
     let m = s.model_mut();
     m.pinned.retain(|g| !gone.contains(g));
     for id in &gone {
@@ -41261,6 +41379,9 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
     }
     for (id, d) in kept {
         m.elements.insert(id, Element::Dimension(d));
+    }
+    for (id, v) in carried {
+        m.elements.insert(id, Element::Viewport(v));
     }
     // What followed a scope box that goes keeps where it is; a box shown or hidden in a view that goes lists it no more.
     for id in released {
@@ -41448,6 +41569,9 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
     }
     // A board that was supplied by one that goes is left without a supply, with the rest of its data.
     let mut unfed = Vec::new();
+    // What carried on a schedule's viewport that goes carries on the one before it.
+    let every: Vec<Id> = m.elements.keys().copied().collect();
+    let carried = sheet::split::relinked(m, every.into_iter(), &gone);
     for (id, guid, e) in m.elements.with_guids() {
         if let Element::Component(c) = e
             && !gone.contains(&guid)
@@ -41489,6 +41613,9 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
     }
     for (host, cell) in panel_cells {
         m.restore_glazed_panel(host, cell);
+    }
+    for (id, v) in carried {
+        m.elements.insert(id, Element::Viewport(v));
     }
     for (id, c) in unfed {
         m.elements.insert(id, Element::Component(c));

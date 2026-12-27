@@ -437,7 +437,7 @@ pub fn plan(m: &Model, ready: &Ready) -> Plan {
         .iter()
         // By the recipe's name of the column: the project may call it otherwise, in its own language.
         .filter_map(|name| plan.columns.iter().position(|c| c == name).and_then(|i| plan.fields.get(i)))
-        .map(|f| Sort { field: f.name.clone(), descending: false, footer: false })
+        .map(|f| Sort { field: f.name.clone(), ..Sort::default() })
         .collect();
     plan
 }

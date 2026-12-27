@@ -54,6 +54,8 @@ pub(super) struct Made {
     pub(super) with: Vec<Id>,
     pub(super) cells: Vec<Value>,
     pub(super) keys: Vec<Key>,
+    /// Its sort fields' values as its groups say them ([`super::groups`]); none where no group says one.
+    pub(super) heads: Vec<Value>,
 }
 
 impl Made {
@@ -130,6 +132,11 @@ impl Maker<'_> {
         own.chain(sorted).chain(read).filter(|n| !self.by.formulas.contains_key(n.as_str())).collect()
     }
 
+    /// Whether its groups say what they share.
+    fn headed(&self) -> bool {
+        super::groups::any(&self.sc.sort)
+    }
+
     pub(super) fn kind(&self, name: &str) -> Option<Kind> {
         self.by.formulas.get(name).map(|f| f.kind).or_else(|| self.by.kinds.get(name).copied())
     }
@@ -150,7 +157,8 @@ impl Maker<'_> {
             }
         }
         let keys = self.sort.iter().map(|(n, _)| Key::of(&alike(self.kind(n), &sorts_as(self.m, self.cat, n, row.get(n))))).collect();
-        Some(Made { id, with: Vec::new(), cells, keys })
+        let heads = if self.headed() { self.sort.iter().map(|(n, _)| row.get(n)).collect() } else { Vec::new() };
+        Some(Made { id, with: Vec::new(), cells, keys, heads })
     }
 
     /// The rows of elements `ids`, in their order, on every core where they are many.
@@ -233,6 +241,7 @@ struct Definition {
     filters: Vec<Filter>,
     matching: Match,
     sort: Vec<(String, bool)>,
+    headed: bool,
 }
 
 /// A schedule's rows, and what they were made of.
@@ -334,7 +343,8 @@ const BYTES: usize = 256 << 20;
 fn bytes_of(rows: &[Arc<Made>]) -> usize {
     let text = |v: &Value| v.as_str().map_or(0, str::len);
     let row = |r: &Arc<Made>| {
-        96 + r.cells.iter().map(|v| 40 + text(v)).sum::<usize>() + r.keys.iter().map(|k| 72 + k.lower.len() + k.text.len()).sum::<usize>()
+        96 + r.cells.iter().chain(&r.heads).map(|v| 40 + text(v)).sum::<usize>()
+            + r.keys.iter().map(|k| 72 + k.lower.len() + k.text.len()).sum::<usize>()
     };
     rows.iter().map(row).sum()
 }
@@ -356,6 +366,7 @@ pub(super) fn table(m: &Model, key: &TableKey, sc: &Schedule, on: Option<Id>) ->
             filters: sc.filters.clone(),
             matching: sc.matching,
             sort: maker.sort.iter().map(|(n, down)| (n.to_string(), *down)).collect(),
+            headed: maker.headed(),
         };
         // Taken out while it is worked on, so no other table waits for this one.
         let old = store.lock().ok().and_then(|mut s| s.kept.remove(key));
@@ -390,8 +401,8 @@ pub(super) fn table(m: &Model, key: &TableKey, sc: &Schedule, on: Option<Id>) ->
     {
         let whole = super::table_on(m, sc, on)?;
         assert_eq!(
-            (&made.rows, &made.ids, &made.totals, &made.footers),
-            (&whole.rows, &whole.ids, &whole.totals, &whole.footers),
+            (&made.rows, &made.ids, &made.totals, &made.bands),
+            (&whole.rows, &whole.ids, &whole.totals, &whole.bands),
             "the kept rows of {} are not the table's",
             sc.name
         );

@@ -32,6 +32,10 @@ msgstr ""
 msgid "(Default)"
 msgstr "(По умолчанию)"
 
+#: crates/core/src/sheet/split.rs:161
+msgid "(continued)"
+msgstr ""
+
 #: crates/ui-egui/src/editor/types_dialog.rs:628
 #: crates/ui-rune/src/family/dialogs/types.rs:221
 msgid "(default)"
@@ -719,6 +723,10 @@ msgstr "Группа содержит либо элементы модели, л
 msgid "A hairline in the margin where pages meet, to show where to cut them to put them together"
 msgstr "Тонкие метки на полях в местах стыка страниц для обрезки перед сборкой"
 
+#: crates/ui-egui/src/properties.rs:8908
+msgid "A heading over this one. Columns side by side with the same one share it."
+msgstr ""
+
 #: crates/ui-egui/src/site/mod.rs:481
 msgid "A height every: `{}` is not a length"
 msgstr ""
@@ -782,8 +790,16 @@ msgstr "Линия слишком короткая. Расстояние меж�
 msgid "A line isn't one that can be drawn: two of its points lie on each other."
 msgstr "Невозможно начертить линию. Две её точки совпадают."
 
+#: crates/ui-egui/src/properties.rs:8739
+msgid "A line over the rows that share this value, which says it."
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:10593
 msgid "A line style of the project draws this rule in: its pen, colour and dash pattern. Use all-lines style follows the Border Line Style above."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8741
+msgid "A line under them with their totals, of the fields that are totalled."
 msgstr ""
 
 #: crates/ui-egui/src/editor/typed.rs:402
@@ -4184,6 +4200,10 @@ msgstr "Рядом с каждым проектом"
 msgid "Between"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:6234
+msgid "Between Blocks"
+msgstr ""
+
 #: crates/ui-egui/src/array.rs:1051
 msgid "Between Ends"
 msgstr ""
@@ -4237,6 +4257,10 @@ msgstr "Переходы"
 msgid "Block"
 msgstr "Блок"
 
+#: crates/ui-egui/src/properties.rs:6220
+msgid "Block Height"
+msgstr ""
+
 #: crates/ui-egui/src/framing_diagram.rs:41
 #: crates/ui-egui/src/framing_diagram.rs:213
 #: crates/ui-egui/src/framing_members.rs:96
@@ -4247,6 +4271,10 @@ msgstr "Распорки"
 #: crates/ui-egui/src/properties.rs:2358
 msgid "Blocking Heights"
 msgstr "Высоты распорок"
+
+#: crates/ui-egui/src/properties.rs:6207
+msgid "Blocks"
+msgstr ""
 
 #: crates/core/src/schedule.rs:1773
 #: crates/ui-egui/src/plants.rs:861
@@ -8430,6 +8458,27 @@ msgstr "Содержимое"
 #: crates/ui-egui/src/site/mod.rs:249
 msgid "Context"
 msgstr "Контекст"
+
+#: crates/ui-egui/src/properties.rs:6271
+msgid "Continue on Sheet"
+msgstr ""
+
+#: crates/ui-egui/src/paper.rs:259
+msgid "Continue on Sheet places them."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6262
+msgid "Continued from sheet {}"
+msgstr ""
+
+#: crates/ui-egui/src/paper.rs:471
+#: crates/ui-egui/src/properties.rs:6266
+msgid "Continued on sheet {}"
+msgstr ""
+
+#: crates/ui-egui/src/paper.rs:467
+msgid "Continued on sheet {}, past the paper's edge: move it, or give it fewer or shorter blocks in Properties"
+msgstr ""
 
 #: crates/ui-egui/src/dimtypes.rs:122
 #: crates/ui-egui/src/standards.rs:435
@@ -14706,6 +14755,10 @@ msgstr "Заменённые шрифты"
 msgid "Fonts the PDF doesn't hold, drawn in a stand-in: {}"
 msgstr "Шрифты, не встроенные в PDF и отображаемые с заменой: {}"
 
+#: crates/ui-egui/src/properties.rs:8742
+msgid "Footer"
+msgstr ""
+
 #: crates/core/src/tag_types.rs:916
 msgid "Footing"
 msgstr ""
@@ -15453,6 +15506,10 @@ msgstr ""
 msgid "Gradient"
 msgstr "Градиент"
 
+#: crates/ui-egui/src/properties.rs:8771
+msgid "Grand totals"
+msgstr ""
+
 #: crates/core/src/commands.rs:23906
 #: crates/core/src/commands.rs:23931
 #: crates/core/src/commands.rs:23934
@@ -15994,6 +16051,15 @@ msgstr "Перемычки"
 #: crates/ui-egui/src/schedgrid.rs:1156
 msgid "Heading"
 msgstr "Заголовок"
+
+#: crates/ui-egui/src/properties.rs:8907
+#: crates/ui-egui/src/schedgrid/groups.rs:133
+msgid "Heading Above"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:557
+msgid "Heading Above…"
+msgstr ""
 
 #: crates/ui-egui/src/gridtypes.rs:107
 #: crates/ui-egui/src/headingui.rs:98
@@ -16596,6 +16662,14 @@ msgstr ""
 #: crates/ui-rune/src/discipline/reinforce.rs:543
 msgid "How many bars, how thick and how far apart is yours to say; a field left empty is not used. A spacing is the most between bars."
 msgstr "Задайте число, диаметр и шаг стержней. Пустые поля не учитываются. Шаг задаёт максимальное расстояние между стержнями."
+
+#: crates/ui-egui/src/properties.rs:6207
+msgid "How many blocks of rows stand side by side, each under the headings."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8745
+msgid "How many elements the group has, after its name."
+msgstr ""
 
 #: crates/core/src/codes.rs:720
 msgid "How many fixture units branches, stacks and building drains can carry by size and slope, and vents and trap distances."
@@ -23120,6 +23194,10 @@ msgstr "В проекте не используется."
 #: crates/ui-rune/src/family/sketch/finish.rs:296
 msgid "Nothing is being sketched."
 msgstr "Нет активного эскиза."
+
+#: crates/ui-egui/src/paper.rs:68
+msgid "Nothing is left to continue here"
+msgstr ""
 
 #: crates/ui-rune/src/discipline/linkset.rs:131
 msgid "Nothing is linked here"
@@ -30106,6 +30184,10 @@ msgstr ""
 msgid "Rows added in the file, which make no elements: {}"
 msgstr ""
 
+#: crates/ui-egui/src/paper.rs:70
+msgid "Rows on no sheet: {}"
+msgstr ""
+
 #: crates/ui-egui/src/schedgrid/exchange.rs:110
 msgid "Rows taken out of the file: {}. Their elements stay."
 msgstr ""
@@ -31748,6 +31830,10 @@ msgstr "Верхний край листа"
 msgid "Sheet Width"
 msgstr "Ширина листа"
 
+#: crates/ui-egui/src/paper.rs:469
+msgid "Sheet {} is full, and rows are left over: {}. Continue it from there."
+msgstr ""
+
 #: crates/ui-egui/src/browser.rs:51
 #: crates/ui-egui/src/browser_org.rs:41
 #: crates/ui-egui/src/printsets.rs:201
@@ -31956,6 +32042,10 @@ msgstr "Показать как подложку"
 #: crates/ui-egui/src/footer.rs:488
 msgid "Show background grids, change their settings, or toggle grid snapping"
 msgstr "Показать фоновые сетки, изменить их параметры или переключить привязку к сетке"
+
+#: crates/ui-egui/src/properties.rs:8746
+msgid "Show count"
+msgstr ""
 
 #: crates/ui-egui/src/underlay.rs:425
 #: crates/ui-rune/src/messages.rs:335
@@ -33054,6 +33144,10 @@ msgstr "Укажите точку разделения линии эскиза �
 #: crates/ui-egui/src/editor/modify.rs:2189
 msgid "Split Element: click a line of the sketch where to split it"
 msgstr "Укажите точку разделения линии эскиза"
+
+#: crates/ui-egui/src/properties.rs:6175
+msgid "Split Schedule"
+msgstr ""
 
 #: crates/core/src/commands.rs:2031
 #: crates/ui-egui/src/lib.rs:9884
@@ -35682,6 +35776,10 @@ msgstr "Типы проводов по материалу и изоляции и
 msgid "The kinds this plan tags: what you draw of them has a tag, and ticking a kind tags what is there already"
 msgstr ""
 
+#: crates/ui-egui/src/paper.rs:72
+msgid "The last totals are on no sheet"
+msgstr ""
+
 #: crates/ui-egui/src/editor/types_dialog.rs:405
 #: crates/ui-rune/src/family/dialogs/types.rs:513
 msgid "The last type can't be deleted: a family needs a type to place."
@@ -36345,6 +36443,10 @@ msgstr "Отчёт обрезан, поскольку его размер пре
 msgid "The report's Markdown couldn't be read: {}"
 msgstr "Не удалось прочитать разметку Markdown отчёта: {}"
 
+#: crates/ui-egui/src/properties.rs:6250
+msgid "The rest of this schedule is placed elsewhere: keep both Blocks and Block Height, or delete that part first"
+msgstr ""
+
 #: crates/ui-egui/src/settings.rs:890
 msgid "The ribbon over the view, Properties and the Project Browser on the left"
 msgstr "Лента над видом, свойства и диспетчер проекта слева"
@@ -36611,6 +36713,10 @@ msgstr "Системы питания щита, фазы, провода, нап
 msgid "The tag now names {}."
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:6221
+msgid "The tallest a block may be on paper, its title and headings with it."
+msgstr ""
+
 #: crates/ui-egui/src/project_templates.rs:177
 msgid "The template {} isn't there any more; it was taken off the list."
 msgstr "Шаблон «{}» больше не найден и удалён из списка."
@@ -36651,6 +36757,10 @@ msgstr "Верхний контур замкнут. Нажмите «Завер�
 #: crates/ui-egui/src/export/mod.rs:741
 msgid "The topic is about the {} elements selected."
 msgstr "Тема относится к выбранным элементам ({} шт.)."
+
+#: crates/ui-egui/src/properties.rs:8772
+msgid "The totals of every row, at the end. Fields are totalled in Formatting."
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:10368
 msgid "The totals row appears when a field's Calculation is Calculate totals or Calculate middle (Formatting)."
@@ -41764,8 +41874,16 @@ msgstr "дуга"
 msgid "as it lies"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:6209
+msgid "as many as it takes"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:2782
 msgid "as sawn"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6223
+msgid "as tall as it takes"
 msgstr ""
 
 #: crates/core/src/codes.rs:121
@@ -43340,6 +43458,10 @@ msgstr "Функций: {}"
 #: crates/ui-egui/src/keynotes.rs:360
 msgid "{} given {}."
 msgstr "{} присвоено {}."
+
+#: crates/ui-egui/src/paper.rs:95
+msgid "{} goes past the paper's edge on {}: move it, or stand it in blocks side by side with Split Schedule in Properties"
+msgstr ""
 
 #: crates/ui-egui/src/start.rs:150
 msgid "{} h ago"

@@ -212,12 +212,13 @@ mod tests {
         summed(&mut s);
         let made = run(&mut s, "schedule", json!({"template": "area_summary"}));
         assert_eq!(made["name"], json!("Area Summary"));
-        let rows: Vec<(String, f64)> = made["rows"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|r| (r[0].as_str().unwrap_or("").to_string(), r[1].as_f64().unwrap_or(f64::NAN)))
-            .collect();
+        let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
+        let said = |name: &Value, m2: &Value| (name.as_str().unwrap_or("").to_string(), m2.as_f64().unwrap_or(f64::NAN));
+        // Its groups' totals stand between its rows, never among them.
+        let mut rows: Vec<(String, f64)> = list(&made["rows"]).iter().map(|r| said(&r[0], &r[1])).collect();
+        for g in list(&made["groups"]).iter().rev() {
+            rows.insert(g["before"].as_u64().unwrap_or(0) as usize, said(&g["says"], &g["totals"][1]));
+        }
         let want = [
             ("MAIN LEVEL", 100.0),
             ("REC.", 50.0),
@@ -227,7 +228,6 @@ mod tests {
             ("Total Other", 20.0),
         ];
         assert_eq!(rows.iter().map(|r| r.0.as_str()).collect::<Vec<_>>(), want.map(|w| w.0), "{made}");
-        assert_eq!(made["footers"], json!([3, 5]));
         // A command's areas are in square metres: these are whole square feet, to the micrometre.
         for ((name, m2), (_, sf)) in rows.iter().zip(want) {
             assert!((m2 / 0.09290304 - sf).abs() < 1e-3, "{name}: {m2} m² is not {sf} sq ft");

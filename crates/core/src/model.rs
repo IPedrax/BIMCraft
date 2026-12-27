@@ -604,7 +604,14 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 42: a ceiling may slope (`Ceiling::slopes`, degrees for each edge of its boundary, and `Ceiling::flat_at`, where the slopes
 /// stop). A build that reads up to 41 would leave both out and draw it level, so it refuses a file of 42 as newer. An older file
 /// needs no step: its ceilings are level.
-pub const FORMAT: u32 = 42;
+///
+/// 43: a schedule's viewport may stand in blocks (`Viewport::split`) that go on in another (`Viewport::continues`), on the same sheet
+/// too. A build without them would print the whole schedule in each, and refuse the file where two stand on one sheet, not saying
+/// why; it refuses a file of 43 as newer. An older file has none and needs no step.
+///
+/// 43 also: a schedule's groups may have headings (`Sort::header`, `Sort::count`), and its columns share one (`Field::over`). A
+/// build of 42 without them leaves them out and says so.
+pub const FORMAT: u32 = 43;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -4908,6 +4915,31 @@ pub struct Viewport {
     /// title can sit where its sheet needs it; written only when not zero, one of FORMAT 22's.
     #[serde(default, skip_serializing_if = "is_origin")]
     pub title_offset: P2,
+    /// A schedule's rows in blocks side by side ([`crate::sheet::split`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split: Option<crate::sheet::split::Split>,
+    /// The viewport of the same schedule whose rows this one carries on, from the first that one leaves over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub continues: Option<Guid>,
+}
+
+impl Viewport {
+    /// `view` at the middle of nowhere on `sheet`, as one placed with nothing said is.
+    pub fn plain(sheet: Guid, view: Guid, scale: f64, angle: f64) -> Viewport {
+        Viewport {
+            sheet,
+            view,
+            type_name: String::new(),
+            at: P2(0.0, 0.0),
+            scale,
+            angle,
+            follow_scale: true,
+            detail_number: None,
+            title_offset: P2(0.0, 0.0),
+            split: None,
+            continues: None,
+        }
+    }
 }
 
 /// `degrees` brought into `[0, 360)`, counter-clockwise: what a viewport's `angle` is kept as. A number that isn't
@@ -5086,6 +5118,7 @@ macro_rules! visit_refs {
             Element::Viewport(v) => {
                 f(& $($m)? v.sheet);
                 f(& $($m)? v.view);
+                if let Some(g) = & $($m)? v.continues { f(g) }
             }
             run_arm!(r) => {
                 f(& $($m)? r.level);
@@ -19942,8 +19975,10 @@ impl Model {
                 if v.title_offset != P2(0.0, 0.0) && untitled {
                     return Err(format!("{who}: a schedule's title is its first row; it has no viewport title to set"));
                 }
+                crate::sheet::split::check(self, self.guid(id), v).map_err(|e| format!("{who}: {e}"))?;
                 if untitled {
-                    if !tables_placed.insert((v.view, v.sheet)) {
+                    // One that carries another on may stand beside it.
+                    if v.continues.is_none() && !tables_placed.insert((v.view, v.sheet)) {
                         return Err(format!("{who}: {name} is on sheet {} already; a schedule goes once on a sheet", sheet.number));
                     }
                 } else if let Some(other) = placed.insert(v.view, v.sheet) {

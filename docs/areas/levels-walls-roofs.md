@@ -753,7 +753,7 @@ bears on a curved wall's face, so with one among them its `offset` is lowered by
 
 ## Sloped ceilings
 
-`Ceiling::slopes` (file format 31) gives each edge of a ceiling's boundary a slope in degrees, edge i from point i to the
+`Ceiling::slopes` (file format 42) gives each edge of a ceiling's boundary a slope in degrees, edge i from point i to the
 next: 0, that edge doesn't slope and the wall there runs up to the ceiling, as under a gable; empty, the ceiling is level and
 its file is what it was. `Ceiling::flat_at` is where the slopes stop: its underside is level at that height over the level.
 `offset` is the underside along the sloped edges. A room's own ceiling stays level until `room_finish` lets it go.
