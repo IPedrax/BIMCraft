@@ -627,7 +627,7 @@ pub fn bars(m: &Model, host: &Element, p: &Value) -> Result<Made, String> {
             // A shaped floor's structure is level under a variable layer above it: its bars keep to it, between the
             // underside and the layers over it. Without one, or with one under its structure, the structure follows the top.
             if !fl.shape.is_empty() {
-                let layers = m.type_layers("floor", &fl.type_name);
+                let layers = m.floor_layers_at(fl, None); // no view: the last phase's composition
                 let flat = m.floor_under(fl).filter(|(_, v)| {
                     !layers.iter().enumerate().any(|(k, l)| k <= v.index && l.function == crate::model::Function::Structure)
                 });
@@ -642,7 +642,8 @@ pub fn bars(m: &Model, host: &Element, p: &Value) -> Result<Made, String> {
                 return Ok(Made { bars, notes });
             }
             // Its thickness is square to its top, which may slope; the cover and the bars are measured from it.
-            let thick = m.types.floor.get(&fl.type_name).map_or(0.0, |t| t.thickness);
+            // `floor_depth` is the plumb depth (the last phase's composition's, where it has one), so square it back.
+            let thick = m.floor_depth(fl) * fl.slope.to_radians().cos();
             if thick <= TOL {
                 return Err("reinforce: the floor's type has no thickness".into());
             }

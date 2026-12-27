@@ -1,0 +1,304 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    "-(Collectors * (Collector Width + 60) - 60) / 2 - 50",
+    "(70) * cos(Roof Pitch) - (Roof Gap + 40) * sin(Roof Pitch)",
+    "(70) * sin(Roof Pitch) + (Roof Gap + 40) * cos(Roof Pitch)"
+   ],
+   "direction": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "hydronic_return",
+   "flow": "in",
+   "guid": "a5cb0b48-361e-4dc5-8ebb-d9470441b213",
+   "id": 998014,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Solar return, cool",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Pipe Size",
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "(Collectors * (Collector Width + 60) - 60) / 2 + 50",
+    "(Collector Length - 70) * cos(Roof Pitch) - (Roof Gap + 40) * sin(Roof Pitch)",
+    "(Collector Length - 70) * sin(Roof Pitch) + (Roof Gap + 40) * cos(Roof Pitch)"
+   ],
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "hydronic_supply",
+   "flow": "out",
+   "guid": "9eed2d5c-ffae-4ba0-b145-8aee342ddd53",
+   "id": 998013,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Solar flow, hot",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Pipe Size",
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "(Collectors * (Collector Width + 60) - 60) / 2",
+    "(Collector Length - 200) * cos(Roof Pitch) - (Roof Gap + 45) * sin(Roof Pitch)",
+    "(Collector Length - 200) * sin(Roof Pitch) + (Roof Gap + 45) * cos(Roof Pitch)"
+   ],
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "guid": "54299487-6636-4f50-917c-78ba2bfbea92",
+   "id": 998012,
+   "kind": "data",
+   "load_va": 0.0,
+   "name": "Temperature sensor",
+   "poles": 1,
+   "power_factor": 1.0,
+   "voltage": 0.0
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\nfn pv(x, y, w, l, frame, cells) {\n    let q = [extrude(rect(0, 0, w, l).hole(rect(12, 12, w - 12, l - 12)), -30, 3).material(frame)];\n    let c = (w - 36.0) / 3; let k = (l - 44.0) / 2;\n    // its back in halves too: a plan covers a solid with another whose top is higher, wherever that top is\n    for j in 0..2 { q.push(bx(12, if j == 0 { 12 } else { l / 2.0 }, -14, w - 12, if j == 0 { l / 2.0 } else { l - 12 }, -10).material(\"White Lacquer\")); }\n    for i in 0..3 { for j in 0..2 { q.push(bx(18 + i * c + 2, 18 + j * (k + 8), -10, 18 + (i + 1) * c - 2, 18 + j * (k + 8) + k, 0).material(cells)); } }\n    q.map(|s| s.move(x, y, 0))\n}\nfn tilt(s, a, y, z) { s.map(|q| if type_of(q) == \"array\" { tilt(q, a, y, z) } else { q.rotate_x(a).move(0, y, z) }) }\n\n// ---- the family ----\nlet o = [];\nlet a = p.Collector_Width;\nlet l = p.Collector_Length;\nlet n = max(p.Collectors, 1);\nlet all = n * (a + 60) - 60.0;\nlet q = [];\nfor i in 0..n { let x = -all / 2 + i * (a + 60);\n    q.push(extrude(rect(x, 0, x + a, l).hole(rect(x + 28, 28, x + a - 28, l - 28)), 0, 90).material(p.Frame_Material));\n    q.push(bx(x + 28, 28, 0, x + a - 28, l - 28, 62).material(p.Absorber_Material));\n    q.push(bx(x + 28, 28, 80, x + a - 28, l - 28, 84).material(p.Glass_Material));\n    for y in [70, l - 70] { q.push(cyl(0, 0, p.Pipe_Size / 2, -40, a + 40).rotate_y(90).move(x, y, 40).material(\"Copper\")); } }\nfor y in [l * 0.2, l * 0.8] { q.push(bx(-all / 2 - 40, y - 20, -40, all / 2 + 40, y + 20, 0).material(p.Rail_Material)); for i in 0..=n { let x = -all / 2 + 60 + i * (all - 120) / n; q.push(bx(x - 15, y - 60, -p.Roof_Gap, x + 15, y + 20, -40).material(p.Rail_Material)); } }\no.push(tilt(q, p.Roof_Pitch, -p.Roof_Gap * sind(p.Roof_Pitch), p.Roof_Gap * cosd(p.Roof_Pitch)));\no\n",
+   "from": 0.0,
+   "guid": "329bed4b-a256-44bb-8ff3-085b67a089c2",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998011,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Solar return, cool\no.push(mt(port([-(p.Collectors * (p.Collector_Width + 60) - 60) / 2.0 - 50, (70) * cosd(p.Roof_Pitch) - (p.Roof_Gap + 40) * sind(p.Roof_Pitch), (70) * sind(p.Roof_Pitch) + (p.Roof_Gap + 40) * cosd(p.Roof_Pitch)], [-1, 0, 0], 20, ngon(p.Pipe_Size / 2.0, 24), ngon(p.Pipe_Size / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Solar flow, hot\no.push(mt(port([(p.Collectors * (p.Collector_Width + 60) - 60) / 2.0 + 50, (p.Collector_Length - 70) * cosd(p.Roof_Pitch) - (p.Roof_Gap + 40) * sind(p.Roof_Pitch), (p.Collector_Length - 70) * sind(p.Roof_Pitch) + (p.Roof_Gap + 40) * cosd(p.Roof_Pitch)], [1, 0, 0], 20, ngon(p.Pipe_Size / 2.0, 24), ngon(p.Pipe_Size / 2.0 + 5, 24)), \"Brushed Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "ef434f48-c7a2-4d93-935b-586229f669d6",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998010,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCSOLARDEVICE",
+  "predefined": "SOLARCOLLECTOR"
+ },
+ "name": "Flat-Plate Solar Collector",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Collector Width",
+   "value": 1150
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Collector Length",
+   "value": 2050
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Collectors",
+   "value": 2
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Roof Pitch",
+   "value": 35
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Roof Gap",
+   "value": 80
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Pipe Size",
+   "value": 22
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Black Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Absorber Material",
+   "value": "Absorber"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Glass Material",
+   "value": "Clear Glass"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Rail Material",
+   "value": "Galvanized Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "One Collector": {
+   "Collectors": 1
+  },
+  "Three Collectors": {
+   "Collectors": 3
+  },
+  "Two Collectors": {},
+  "Two at 45 Degrees": {
+   "Roof Pitch": 45
+  }
+ },
+ "materials": {
+  "Absorber": {
+   "color": [
+    34,
+    38,
+    58
+   ]
+  },
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Clear Glass": {
+   "color": [
+    178,
+    206,
+    222
+   ],
+   "transparency": 70
+  },
+  "Copper": {
+   "color": [
+    184,
+    114,
+    78
+   ]
+  },
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

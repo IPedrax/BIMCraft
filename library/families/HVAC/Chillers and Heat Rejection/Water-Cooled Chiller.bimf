@@ -1,0 +1,357 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    "-Length / 2 - 70",
+    "Shell Diameter / 2 + 20 - Width / 2",
+    "220 + Shell Diameter * 0.75"
+   ],
+   "direction": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "hydronic_supply",
+   "flow": "out",
+   "guid": "cd0a89f2-f911-4f31-8643-fa00fa20b78b",
+   "id": 998152,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Chilled water supply",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Pipe Size",
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "-Length / 2 - 70",
+    "Shell Diameter / 2 + 20 - Width / 2",
+    "220 + Shell Diameter * 0.25"
+   ],
+   "direction": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "hydronic_return",
+   "flow": "in",
+   "guid": "6b405f95-7c24-4845-8ed9-f4220a079c87",
+   "id": 998151,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Chilled water return",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Pipe Size",
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "-Length / 2 - 70",
+    "Width / 2 - 20 - Shell Diameter / 2",
+    "220 + Shell Diameter * 0.75"
+   ],
+   "direction": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "hydronic_supply",
+   "flow": "out",
+   "guid": "d7f5f7c6-187b-42fd-9c95-cb3febb7ec12",
+   "id": 998150,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Condenser water supply",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Pipe Size",
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "-Length / 2 - 70",
+    "Width / 2 - 20 - Shell Diameter / 2",
+    "220 + Shell Diameter * 0.25"
+   ],
+   "direction": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "hydronic_return",
+   "flow": "in",
+   "guid": "fb7ab0e1-ee1a-42a6-a031-c088210076d8",
+   "id": 998149,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Condenser water return",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Pipe Size",
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Length * 0.05 + 350",
+    "90 - Width / 2",
+    "Height"
+   ],
+   "classification": "equipment",
+   "direction": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "guid": "b18aa099-8b4a-4679-8a8f-f3788ec86718",
+   "id": 998148,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 3,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  },
+  {
+   "at": [
+    "Length * 0.05 + 600",
+    "90 - Width / 2",
+    "Height"
+   ],
+   "direction": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "guid": "8c086158-4b9c-4d33-aae5-6d7a6cefa596",
+   "id": 998147,
+   "kind": "data",
+   "load_va": 0.0,
+   "name": "Controls",
+   "poles": 1,
+   "power_factor": 1.0,
+   "voltage": 0.0
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\n// the outside goes on over the rim\nfn vessel(outs, inns, m, outside, inside) {\n    // rings moved `e` mm out and `drop` down, no higher than `top`\n    let push = |rings, e, drop, top| {\n        let q = [];\n        for r in rings {\n            let c = [0.0, 0.0]; for a in r { c[0] += a[0] * 1.0 / r.len(); c[1] += a[1] * 1.0 / r.len(); }\n            let g = []; for i in 0..r.len() { let x = r[i][0] - c[0]; let y = r[i][1] - c[1]; let k = 1 + e / max(sqrt(x * x + y * y), 1.0); g.push([c[0] + x * k, c[1] + y * k, min(r[i][2] * 1.0 - drop, top[i][2] * 1.0)]); }\n            q.push(g);\n        }\n        q\n    };\n    let shell = |low, e, drop| { let top = low[low.len() - 1]; let q = low; q.push(push.call([inns[0]], e, -100000, top)[0]); for r in push.call(inns.extract(1), e, drop, top) { q.push(r); } q };\n    let under = |e, drop, top| { let q = push.call(inns.extract(1), e, drop, top); q.reverse(); q };\n    let q = [];\n    if m == 0 { q.push(stack(shell.call(outs, 5.0, 9)).material(outside)); } else {\n        q.push(stack(shell.call(outs.extract(0, m + 1), 9.0, 14)).material(outside));\n        let rim = under.call(7.0, 11, outs[m]); for r in outs.extract(m) { rim.push(r); }\n        q.push(stack(shell.call(rim, 2.0, 5)).material(inside));\n    }\n    let lip = inns[0].map(|a| [a[0], a[1], a[2] + 0.5]);\n    let bowl = under.call(1.5, 3, lip); bowl.push(push.call([inns[0]], 1.5, 0, inns[0])[0]); bowl.push(push.call([lip], 1.5, 0, lip)[0]); bowl.push(lip);\n    for r in inns.extract(1) { bowl.push(r); }\n    q.push(stack(bowl).material(inside));\n    q\n}\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\n// a pipe along x or y from a to b with a flange at each end\nfn piece(a, b, r) { rod([a, b], r) }\nfn flange(at, turn, r, k) { let s = cyl(0, 0, r, -k / 2.0, k / 2.0); let s = if turn == \"x\" { s.rotate_y(90) } else if turn == \"y\" { s.rotate_x(90) } else { s }; s.move(at[0], at[1], at[2]) }\n// an upright vessel with domed ends\nfn vessel(r, z0, z1, dome) { lathe([[r * 0.25, z0], [r * 0.72, z0 + dome * 0.3], [r * 0.95, z0 + dome * 0.72], [r, z0 + dome], [r, z1 - dome], [r * 0.95, z1 - dome * 0.72], [r * 0.72, z1 - dome * 0.3], [r * 0.25, z1]]) }\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet o = [];\n// evaporator and condenser side by side, the compressor over them\nlet l = p.Length;\nlet r = p.Shell_Diameter / 2.0;\nlet z = 220 + r;\nfor y in [-1, 1] {\n    let c = y * (w / 2 - r - 20);\n    o.push(cyl(0, 0, r, -l / 2 + 260, l / 2 - 180).rotate_y(90).move(0, c, z).material(p.Shell_Material));\n    for x in [-l / 2 + 260, l / 2 - 180] { o.push(flange([x, c, z], \"x\", r + 30, 50).material(p.Heads_Material)); }\n    o.push(cyl(0, 0, r, 0, 160).rotate_y(90).move(l / 2 - 160, c, z).material(p.Heads_Material));\n    o.push(cyl(0, 0, r, 0, 240).rotate_y(90).move(-l / 2, c, z).material(p.Heads_Material));\n}\nfor x in [-l * 0.28, l * 0.28] { o.push(bx(x - 60, -w / 2 + 20, 0, x + 60, w / 2 - 20, 220 + r * 0.4).material(p.Heads_Material)); }\n// compressor, motor, and its two big pipes\nlet y = h - 370;\no.push(cyl(0, 0, 250, -l * 0.02, l * 0.24).rotate_y(90).move(0, 0, y).material(p.Shell_Material));\no.push(lathe([[180, 0], [330, 60], [360, 180], [300, 300], [170, 330]]).rotate_y(90).move(-l * 0.02 - 320, 0, y).material(p.Heads_Material));\no.push(rod([[-l * 0.02 - 250, 0, y], [-l * 0.3, 0, y], [-l * 0.3, w / 2 - r - 20, y - 100], [-l * 0.3, w / 2 - r - 20, z]], 90).material(p.Shell_Material));\no.push(rod([[-l * 0.02 - 160, 0, y - 200], [-l * 0.02 - 160, -w / 2 + r + 20, z + r - 40]], 80).material(p.Shell_Material));\nfor x in [0, l * 0.2] { o.push(bx(x - 40, -300, z, x + 40, 300, y - 180).material(p.Heads_Material)); }\n// the control panel at the front\no.push(bx(l * 0.05, -w / 2 - 40, z + r + 60, l * 0.05 + 700, -w / 2 + 180, h).material(p.Panel_Material));\no.push(bx(l * 0.05 + 180, -w / 2 - 46, h - 420, l * 0.05 + 520, -w / 2 - 40, h - 190).material(\"Screen\"));\no\n",
+   "from": 0.0,
+   "guid": "a4a701e6-8f43-4506-bde9-399bbfd9d6d4",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998146,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Chilled water supply\no.push(mt(port([-p.Length / 2.0 - 70, p.Shell_Diameter / 2.0 + 20 - p.Width / 2.0, 220 + p.Shell_Diameter * 0.75], [-1, 0, 0], 75, ngon(p.Pipe_Size / 2.0, 24), ngon(p.Pipe_Size / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Chilled water return\no.push(mt(port([-p.Length / 2.0 - 70, p.Shell_Diameter / 2.0 + 20 - p.Width / 2.0, 220 + p.Shell_Diameter * 0.25], [-1, 0, 0], 75, ngon(p.Pipe_Size / 2.0, 24), ngon(p.Pipe_Size / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Condenser water supply\no.push(mt(port([-p.Length / 2.0 - 70, p.Width / 2.0 - 20 - p.Shell_Diameter / 2.0, 220 + p.Shell_Diameter * 0.75], [-1, 0, 0], 75, ngon(p.Pipe_Size / 2.0, 24), ngon(p.Pipe_Size / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Condenser water return\no.push(mt(port([-p.Length / 2.0 - 70, p.Width / 2.0 - 20 - p.Shell_Diameter / 2.0, 220 + p.Shell_Diameter * 0.25], [-1, 0, 0], 75, ngon(p.Pipe_Size / 2.0, 24), ngon(p.Pipe_Size / 2.0 + 5, 24)), \"Brushed Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "741bae58-8dd2-45e6-b5a4-b79939354de8",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998145,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCCHILLER",
+  "predefined": "WATERCOOLED"
+ },
+ "name": "Water-Cooled Chiller",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Length",
+   "value": 3200
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1300
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 1900
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Shell Diameter",
+   "value": 520
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Pipe Size",
+   "value": 150
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Shell Material",
+   "value": "Ink Blue Lacquer"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Heads Material",
+   "value": "Cast Iron"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Panel Material",
+   "value": "White Steel"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 400
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 130000
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "1400 kW": {
+   "Height": 2250,
+   "Length": 4200,
+   "Load": 260000,
+   "Pipe Size": 200,
+   "Shell Diameter": 700,
+   "Width": 1700
+  },
+  "350 kW": {
+   "Height": 1750,
+   "Length": 2600,
+   "Load": 70000,
+   "Pipe Size": 100,
+   "Shell Diameter": 420,
+   "Width": 1100
+  },
+  "700 kW": {}
+ },
+ "materials": {
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Cast Iron": {
+   "color": [
+    62,
+    63,
+    66
+   ]
+  },
+  "Ink Blue Lacquer": {
+   "color": [
+    52,
+    70,
+    92
+   ]
+  },
+  "Screen": {
+   "color": [
+    26,
+    28,
+    32
+   ]
+  },
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
+   ]
+  }
+ }
+}

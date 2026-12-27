@@ -453,3 +453,17 @@ fn a_grid_type_is_a_library_entry_like_any_other() {
     assert_eq!(kind.label(), "grid type");
     assert_eq!(serde_json::from_str::<Kind>(&json).unwrap(), kind);
 }
+
+#[test]
+fn a_file_of_format_twenty_one_without_grid_types_gets_the_starter_patterns() {
+    let mut s = Session::new();
+    grid(&mut s);
+    let mut v = file_of_format_twenty(&s);
+    v["format"] = json!(21);
+    let (m, left_out) = Model::read(&v.to_string()).unwrap();
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert_eq!(m.check(), Ok(()));
+    for (name, pattern) in bimcraft_core::lines::grid_patterns(Language::English) {
+        assert_eq!(m.line_patterns.get(&name), Some(&pattern), "{name}");
+    }
+}

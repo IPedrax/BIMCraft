@@ -75,6 +75,8 @@ mkdir -p "$STAGE/usr/share/icons"
 cp -R "$ROOT/assets/app-icon/hicolor" "$STAGE/usr/share/icons/"
 mkdir -p "$STAGE/usr/share/doc/bimcraft"
 copy_docs "$STAGE/usr/share/doc/bimcraft"
+mkdir -p "$STAGE/usr/share/bimcraft"
+copy_library "$STAGE/usr/share/bimcraft"
 
 if command -v desktop-file-validate >/dev/null; then
   desktop-file-validate "$STAGE/usr/share/applications/$APP_ID.desktop"
