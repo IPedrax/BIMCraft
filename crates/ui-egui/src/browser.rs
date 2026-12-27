@@ -1903,14 +1903,7 @@ impl BimApp {
                     Some(Element::DraftingView(_)) => Sheet::Drafting(host),
                     _ => return None,
                 };
-                let kind = match tb.kind {
-                    bimcraft_core::table::TableKind::Table => t("TextTable"),
-                    bimcraft_core::table::TableKind::Legend => t("Legend"),
-                    bimcraft_core::table::TableKind::Notes => t("Note Block"),
-                    bimcraft_core::table::TableKind::GraphicSchedule => t("Graphic Schedule"),
-                };
-                let title = if tb.title.trim().is_empty() { kind.to_string() } else { format!("{kind}: {}", tb.title) };
-                Some((id, title, sheet))
+                Some((id, sheet_table_label(tb), sheet))
             })
             .collect();
         items.sort_by(|a, b| a.1.cmp(&b.1));

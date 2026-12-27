@@ -1,5 +1,6 @@
 use super::*;
 use crate::views::Group;
+use serde_json::json;
 
 fn group<'a>(app: &'a App, label: &str) -> &'a Group {
     app.views.groups.iter().find(|g| g.label == label).expect("a group")
@@ -262,6 +263,8 @@ fn a_nested_sheet_row_opens_its_view_or_selects_its_element_and_the_sheet_stays_
     let sheet =
         app.session.model.sheets().into_iter().find(|id| app.session.model.sheet(*id).is_some_and(|s| s.number == "A101")).expect("A101");
     let kind = ViewKind::Sheet(sheet);
+    app.session.execute("text", &json!({"view": "A101", "text": "A note", "at": [20, 20]})).expect("a note");
+    app.views.rebuild(&app.session.model, ViewKind::Nothing);
     app.views.toggle_sheet(kind);
     let children = group(&app, "Sheets (all)").entries.iter().find(|e| e.kind == kind).expect("the sheet's row").children.clone();
     let view = children.iter().find(|c| c.pick == Pick::Open && matches!(c.kind, ViewKind::Plan(_))).expect("a view on the sheet");

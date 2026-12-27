@@ -168,12 +168,12 @@ fn a_narrow_dimension_moves_its_number_past_the_outer_witness_line() {
     let narrow_s = along(&s, narrow).unwrap_or(f64::MIN);
     assert!(narrow_s > 350.0, "the narrow number is past the outer witness line: {narrow_s}");
     let wide_s = along(&s, wide).unwrap_or(f64::MIN);
-    assert!(wide_s > 0.0 && wide_s < 3000.0, "a number that fits stays between its witness lines: {wide_s}");
+    assert!(wide_s.abs() < 1.0, "a number that fits stays centred between its witness lines: {wide_s}");
     // Turned off, the narrow number is centred between its witness lines as before.
     run(&mut s, "modify", json!({"id": narrow, "auto_text_outside": false}));
     assert_eq!(crate::commands::element_json(&s.model, narrow)["auto_text_outside"], json!(false));
     let narrow_s = along(&s, narrow).unwrap_or(f64::MIN);
-    assert!((narrow_s - 175.0).abs() < 1.0, "centred between the witness lines: {narrow_s}");
+    assert!(narrow_s.abs() < 1.0, "centred between the witness lines: {narrow_s}");
     let e = err(&mut s, "dimension", json!({"refs": [{"id": a}, {"id": b}], "at": [175, -500], "auto_text_outside": "no"}));
     assert!(e.contains("auto_text_outside"), "{e}");
 }

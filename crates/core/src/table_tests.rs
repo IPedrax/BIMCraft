@@ -306,7 +306,7 @@ fn a_graphic_schedule_is_made_in_the_browser_validates_and_is_placed_with_place(
         assert!(e.contains("Project Browser") && e.contains("place"), "{e}");
     }
     let e = err(&mut s, "graphic_schedule", json!({"category": "room"}));
-    assert!(e.contains("doors or windows"), "{e}");
+    assert!(e.contains("door or window"), "{e}");
     let e = err(&mut s, "graphic_schedule", json!({}));
     assert!(e.contains("category"), "{e}");
     let e = err(&mut s, "graphic_schedule", json!({"category": "door", "types": ["Nope"]}));
@@ -505,7 +505,7 @@ fn a_graphic_schedule_round_trips_and_existing_tables_are_unchanged() {
     let old: crate::table::Table = serde_json::from_value(value).unwrap();
     assert_eq!((old.kind, old.graphic), (TableKind::Table, None));
     assert_eq!(old.columns[0].heading, "Item");
-    assert_eq!(crate::model::FORMAT, 23);
+    assert_eq!(crate::model::FORMAT, 30);
 }
 
 #[test]
@@ -675,12 +675,17 @@ fn a_graphic_schedule_and_a_legend_follow_the_renames_of_the_types_they_show() {
         .find(|(_, f)| f.category == crate::family::Category::Door)
         .map(|(n, f)| (n.clone(), f.types.keys().next().unwrap().clone()))
         .unwrap();
-    let (id, _) = graphic_schedule(&mut s, "door", json!({"types": [format!("{family}: {ty}"), "900 x 2100"]}));
+    // A type of the project's own, of no family, as an older file and an import have them.
+    s.model_mut()
+        .types
+        .door
+        .insert("Plain 900".into(), crate::model::OpeningType { width: 900.0, height: 2100.0, sill: 0.0, operation: None });
+    let (id, _) = graphic_schedule(&mut s, "door", json!({"types": [format!("{family}: {ty}"), "Plain 900"]}));
     let view = run(&mut s, "drafting_view", json!({"name": "Doors"}))["id"].as_u64().unwrap();
     let legend =
         run(&mut s, "graphic_legend", json!({"view": view, "at": [0, 0], "type": format!("{family}: {ty}")}))["id"].as_u64().unwrap();
     run(&mut s, "rename", json!({"family": family, "rename": "Entry Door"}));
-    run(&mut s, "rename", json!({"category": "door", "type": "900 x 2100", "rename": "D1"}));
+    run(&mut s, "rename", json!({"category": "door", "type": "Plain 900", "rename": "D1"}));
     let g = schedule_graphic(&s.model, id);
     assert_eq!(
         g.types.iter().map(|t| (t.family.as_deref(), t.type_name.as_str())).collect::<Vec<_>>(),

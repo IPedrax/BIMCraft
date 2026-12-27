@@ -707,11 +707,12 @@ fn an_unfolded_sheet_lists_what_is_drawn_on_it_after_its_views() {
     let there = |h: &Harness<BimApp>, label: &str| h.query_all_by_label(label).count();
     assert_eq!(there(&h, NOTE), 0, "the sheet starts folded");
     scrolled_press(&mut h, "Views on A101 - Plans");
-    assert_eq!((there(&h, NOTE), there(&h, "TextTable: Parts")), (1, 1));
+    // The table has a row among the project's tables too, as a view on a sheet has one among the views.
+    assert_eq!((there(&h, NOTE), there(&h, "TextTable: Parts")), (1, 2));
     let sheet = h.state().session.model.sheets()[0];
     let drawn = bimcraft_core::browser::drawn_on(&h.state().session.model, sheet);
     assert_eq!(drawn.len(), 2, "the table and the note, not the title block");
-    let top = |h: &Harness<BimApp>, label: &str| h.get_by_label(label).rect().top();
+    let top = |h: &Harness<BimApp>, label: &str| h.query_all_by_label(label).map(|n| n.rect().top()).fold(f32::INFINITY, f32::min);
     assert!(top(&h, "TextTable: Parts") < top(&h, NOTE), "tables first");
     h.get_by_label(NOTE).scroll_to_me();
     h.run();

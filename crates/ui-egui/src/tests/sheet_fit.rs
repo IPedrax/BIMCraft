@@ -51,7 +51,7 @@ fn place_view_says_when_the_view_is_past_the_papers_edge() {
     let mut said = Vec::new();
     for view in ["Floor Plan: Level 1", "Floor Plan: Level 2"] {
         press(&mut h, "View");
-        press(&mut h, "Place View");
+        press_in_panel(&mut h, "Sheet Composition", "Place View");
         press(&mut h, view);
         said.push(h.state().status.text.clone());
     }

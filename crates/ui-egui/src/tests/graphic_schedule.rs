@@ -3,7 +3,7 @@
 
 use super::*;
 
-const DOOR: &str = r#"wall {"start": [0, 0], "end": [4000, 0], "level": "Level 1"}
+const DOOR: &str = r#"wall {"points": [[0, 0], [4000, 0]]}
 door {"at": [2000, 0]}"#;
 
 #[test]

@@ -8788,7 +8788,7 @@ impl BimApp {
                 if ui.button(t("Schedule/Quantities…")).clicked() {
                     self.new_schedule = Some(properties::NewSchedule::new(&self.session.model));
                 }
-                if ui.button(t("Graphic Schedule…")).clicked() {
+                if ui.button(t("Graphic Schedule")).clicked() {
                     self.new_graphic_schedule();
                 }
                 if ui.button(t("Material Takeoff…")).clicked() {

@@ -104,7 +104,10 @@ fn export_harness(script: &str) -> (Harness<'static, BimApp>, PreviewPictures) {
     let mut app = BimApp::new(s);
     (app.profile, app.docking) = (crate::style::Profile::Rev, crate::dock::Docking::revit());
     let pictures = PreviewPictures::default();
+    // Without the checks of names and glyphs, as every harness of the window (`harness_in`).
     let mut h = Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
         .with_size([1280.0, 800.0])
         .with_max_steps(32)
         .with_step_dt(0.25)
@@ -168,7 +171,7 @@ fn the_export_preview_shows_the_3d_viewport_of_a_sheet() {
     wait_for_preview(&mut h);
     let loaded = preview_pictures(&h, &pictures);
     let (id, image) = loaded.last().expect("the preview uploaded the sheet's picture");
-    assert!(image.size()[0] > 0 && image.size()[1] > 0);
+    assert!(image.resolution()[0] > 0 && image.resolution()[1] > 0);
     assert!(image.pixels().iter().any(|p| p.a() == 255 && (p.r() < 250 || p.g() < 250 || p.b() < 250)), "the 3D view has drawn pixels");
     let meshes = preview_meshes(&h, *id);
     assert!(!meshes.is_empty(), "the preview draws the picture with its texture");
@@ -177,7 +180,9 @@ fn the_export_preview_shows_the_3d_viewport_of_a_sheet() {
 
 #[test]
 fn the_export_preview_shows_a_standalone_3d_view_as_a_picture() {
-    let (mut h, pictures) = export_harness(BOX);
+    // The project's own {3D}, made once its camera is set: one never made isn't a view to export.
+    let script = format!("{BOX}\ncamera {{\"view\": \"{{3D}}\", \"eye\": [-6000, -9000, 6000], \"target\": [4000, 3000, 1500]}}");
+    let (mut h, pictures) = export_harness(&script);
     h.state_mut().open_sheet(Sheet::View3D);
     h.run();
     h.state_mut().open_export(Some("pdf"));
@@ -221,7 +226,7 @@ fn the_export_preview_keeps_pictures_between_frames_and_reloads_them_for_the_set
     wait_for_preview(&mut h);
     let changed = preview_pictures(&h, &pictures).last().cloned().expect("the changed picture was uploaded");
     assert_ne!(changed.0, grey.0, "model changes reload the texture");
-    assert!(changed.1.size() != grey.1.size() || changed.1.pixels() != grey.1.pixels(), "the picture follows the edited model");
+    assert!(changed.1.resolution() != grey.1.resolution() || changed.1.pixels() != grey.1.pixels(), "the picture follows the edited model");
     assert!(!preview_meshes(&h, changed.0).is_empty());
     // Closing the dialog releases the textures.
     h.state_mut().export_dialog = None;

@@ -1735,7 +1735,7 @@ cover the whole table. A **Graphic Schedule** (`graphic_schedule`) is a schedule
 listed under **Graphic Schedules** in the Project Browser: it lists door or window types with each type's vector front
 elevation drawn from the family's forms (`table::TypeGraphic`, `fit_graphic`), one image per row, with configurable columns
 (`Type`, `Family`, `Width`, `Height`, `Sill`, `Operation`) and per-column widths. It is created from **View > Schedules >
-Graphic Schedule…** in the Project Browser (no dialog, not on a sheet yet), opened in its view tab, and dragged onto a
+Graphic Schedule** in the Project Browser (no dialog, not on a sheet yet), opened in its view tab, and dragged onto a
 sheet (or placed with `place`) as a schedule, with the same snapping to title-block lines and other schedules.
 **Edit Graphic Schedule…** in Properties opens the editor (Category and columns as drop-downs, types as checkboxes, a
 Heading and width for every column, separate wide Title and Graphic heading rows, and Row Height controlling the rows);

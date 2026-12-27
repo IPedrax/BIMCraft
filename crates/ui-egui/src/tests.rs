@@ -3237,11 +3237,11 @@ fn place_view_offers_a_schedule_on_every_sheet_but_those_it_is_on() {
         press(h, "Sheet");
         press(h, "OK");
         press(h, "View");
-        press(h, "Place View");
+        press_in_panel(h, "Sheet Composition", "Place View");
     };
     new_sheet(&mut h);
     press(&mut h, "Schedule: Door Schedule");
-    press(&mut h, "Place View");
+    press_in_panel(&mut h, "Sheet Composition", "Place View");
     assert!(h.query_by_label("Schedule: Door Schedule").is_none(), "it's on this sheet");
     press(&mut h, "Floor Plan: Level 1");
     // On the second sheet the schedule is offered again, the plan not.

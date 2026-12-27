@@ -568,7 +568,7 @@ msgstr "Een detailgroep van de lijnen, gebieden, notities en maatlijnen die in �
 msgid "A dictionary is a file of parameter definitions that projects can share. Load one, then choose the active one to work with below."
 msgstr "Een woordenboek is een bestand met parameterdefinities dat projecten kunnen delen. Laad er een en kies hieronder het actieve om mee te werken."
 
-#: crates/ui-egui/src/canvas.rs:8749
+#: crates/ui-egui/src/canvas.rs:8757
 msgid "A dimension has two references at least."
 msgstr "Een maatlijn heeft minstens twee referenties."
 
@@ -5493,7 +5493,7 @@ msgstr "Breedte middentrapboom"
 msgid "Centre Stringer Width (Optional)"
 msgstr "Breedte middentrapboom (optioneel)"
 
-#: crates/ui-egui/src/canvas.rs:10615
+#: crates/ui-egui/src/canvas.rs:10625
 msgid "Centreline"
 msgstr "Hartlijn"
 
@@ -6405,7 +6405,7 @@ msgstr "Klik weg van het rotatiemiddelpunt."
 msgid "Click away from the origin."
 msgstr "Klik weg van de oorsprong."
 
-#: crates/ui-egui/src/canvas.rs:6766
+#: crates/ui-egui/src/canvas.rs:6774
 msgid "Click both ends of each riser. A stair needs two risers at least."
 msgstr "Klik op beide uiteinden van elke optrede. Een trap heeft minstens twee optreden nodig."
 
@@ -7180,7 +7180,7 @@ msgstr "Klik waar het nieuwe niveau komt: op de hoogte van wat onder de cursor l
 msgid "Click where the north arrow goes. Esc cancels."
 msgstr "Klik waar de noordpijl komt. Esc annuleert."
 
-#: crates/ui-egui/src/canvas.rs:7205
+#: crates/ui-egui/src/canvas.rs:7213
 msgid "Click where the note goes: its top left corner."
 msgstr "Klik waar de nota komt: de linkerbovenhoek ervan."
 
@@ -10314,13 +10314,13 @@ msgstr "Maatlabel {} bepaalt deze rand: wijzig het in Familietypen."
 msgid "Dimension label {} sets this end: change it in Family Types."
 msgstr "Maatlabel {} bepaalt dit uiteinde: wijzig het in Familietypen."
 
-#: crates/ui-egui/src/canvas.rs:8511
+#: crates/ui-egui/src/canvas.rs:8519
 msgid "Dimension text"
 msgstr "Maattekst"
 
-#: crates/ui-egui/src/canvas.rs:8399
-#: crates/ui-egui/src/canvas.rs:8425
-#: crates/ui-egui/src/canvas.rs:8580
+#: crates/ui-egui/src/canvas.rs:8407
+#: crates/ui-egui/src/canvas.rs:8433
+#: crates/ui-egui/src/canvas.rs:8588
 msgid "Dimension {}"
 msgstr "Maatlijn {}"
 
@@ -11877,7 +11877,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:3348
 #: crates/core/src/site/colours.rs:51
-#: crates/ui-egui/src/canvas.rs:9529
+#: crates/ui-egui/src/canvas.rs:9539
 #: crates/ui-egui/src/clouds.rs:520
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:793
@@ -12171,7 +12171,7 @@ msgstr "Item"
 msgid "Envelope and Energy"
 msgstr "Bouwschil en energie"
 
-#: crates/ui-egui/src/canvas.rs:8674
+#: crates/ui-egui/src/canvas.rs:8682
 msgid "Equal"
 msgstr "Gelijk"
 
@@ -12615,7 +12615,7 @@ msgstr "Omvang"
 msgid "Exterior"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10613
+#: crates/ui-egui/src/canvas.rs:10623
 #: crates/ui-egui/src/sketch.rs:117
 msgid "Exterior Face"
 msgstr "Buitenvlak"
@@ -16651,7 +16651,7 @@ msgstr ""
 msgid "Inside of studs"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:9376
+#: crates/ui-egui/src/canvas.rs:9386
 #: crates/ui-egui/src/stairgrips.rs:154
 msgid "Inside the rules"
 msgstr "Binnen de regels"
@@ -16791,7 +16791,7 @@ msgstr "Schaal van de interface"
 msgid "Interior"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10614
+#: crates/ui-egui/src/canvas.rs:10624
 #: crates/ui-egui/src/sketch.rs:116
 msgid "Interior Face"
 msgstr "Binnenvlak"
@@ -18969,7 +18969,7 @@ msgstr "Aantrede vergrendelen"
 msgid "Lock Tread Depth: keep every tread the same depth. Turn it off to let each flight stretch or squeeze its treads, within the rules, so it ends exactly where you click."
 msgstr "Aantrede vergrendelen: houd elke aantrede even diep. Zet het uit om elke trapsteek zijn treden te laten rekken of krimpen, binnen de regels, zodat hij precies eindigt waar je klikt."
 
-#: crates/ui-egui/src/canvas.rs:8865
+#: crates/ui-egui/src/canvas.rs:8873
 msgid "Lock alignment"
 msgstr "Uitlijning vergrendelen"
 
@@ -18977,11 +18977,11 @@ msgstr "Uitlijning vergrendelen"
 msgid "Lock locks a line picked with no Offset, in a plan or an elevation"
 msgstr "Vergrendelen vergrendelt een lijn gekozen zonder Verschuiving, in een plattegrond of een aanzicht"
 
-#: crates/ui-egui/src/canvas.rs:8468
+#: crates/ui-egui/src/canvas.rs:8476
 msgid "Lock segment {}"
 msgstr "Segment {} vergrendelen"
 
-#: crates/ui-egui/src/canvas.rs:8484
+#: crates/ui-egui/src/canvas.rs:8492
 msgid "Lock segment {} at its length, so what it measures to moves together"
 msgstr "Segment {} op zijn lengte vergrendelen, zodat wat ernaar gemeten is mee verplaatst"
 
@@ -18997,7 +18997,7 @@ msgstr "Vergrendelen: elke gekozen lijn wordt vergrendeld aan waaruit ze gekozen
 msgid "Lock: the dimensions this parameter labels keep its value when planes are dragged"
 msgstr "Vergrendelen: de maatlijnen die deze parameter labelt, behouden zijn waarde wanneer vlakken worden versleept"
 
-#: crates/ui-egui/src/canvas.rs:8844
+#: crates/ui-egui/src/canvas.rs:8852
 msgid "Locked segment {}"
 msgstr "Vergrendeld segment {}"
 
@@ -19171,7 +19171,7 @@ msgstr "Aangevinkte instantie maken"
 msgid "Make Checked Type"
 msgstr "Aangevinkte type maken"
 
-#: crates/ui-egui/src/canvas.rs:8944
+#: crates/ui-egui/src/canvas.rs:8952
 msgid "Make Dimension Permanent"
 msgstr "Maatlijn permanent maken"
 
@@ -21301,7 +21301,7 @@ msgstr "Nieuw patroon uit lijnen"
 msgid "New pitch: {}°"
 msgstr "Nieuwe helling: {}°"
 
-#: crates/ui-egui/src/canvas.rs:9437
+#: crates/ui-egui/src/canvas.rs:9447
 msgid "New point: {}"
 msgstr ""
 
@@ -21484,6 +21484,10 @@ msgstr "Nog geen mappen: Map toevoegen maakt er een om afdruksets in te zetten."
 #: crates/ui-egui/src/lang.rs:199
 msgid "No font with Chinese characters was found on this system: install one (such as Noto Sans CJK) and choose Chinese again."
 msgstr "Er is geen lettertype met Chinese tekens gevonden op dit systeem: installeer er een (zoals Noto Sans CJK) en kies Chinees opnieuw."
+
+#: crates/ui-egui/src/canvas.rs:6274
+msgid "No framing member here: click on a joist, rafter, stud or beam."
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:12123
 msgid "No graphics card found: drawing in software, frame rate limited"
@@ -23337,7 +23341,7 @@ msgstr "Verschuiving van de omtrek:"
 msgid "Outline Offset: a number in {}"
 msgstr "Verschuiving van de omtrek: een getal in {}"
 
-#: crates/ui-egui/src/canvas.rs:9377
+#: crates/ui-egui/src/canvas.rs:9387
 #: crates/ui-egui/src/properties.rs:4883
 #: crates/ui-egui/src/stairgrips.rs:155
 msgid "Outside 1 rule"
@@ -23359,7 +23363,7 @@ msgstr ""
 msgid "Outside the property, underground"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:9378
+#: crates/ui-egui/src/canvas.rs:9388
 #: crates/ui-egui/src/properties.rs:4883
 #: crates/ui-egui/src/stairgrips.rs:156
 msgid "Outside {} rules"
@@ -26126,8 +26130,8 @@ msgstr "Projectlocatie"
 msgid "Project Name"
 msgstr "Projectnaam"
 
-#: crates/ui-egui/src/canvas.rs:9730
-#: crates/ui-egui/src/canvas.rs:9742
+#: crates/ui-egui/src/canvas.rs:9740
+#: crates/ui-egui/src/canvas.rs:9752
 #: crates/ui-egui/src/graphics.rs:749
 #: crates/ui-rune/src/messages.rs:295
 msgid "Project North"
@@ -29625,7 +29629,7 @@ msgstr "Tussenafstand van segment {}"
 msgid "Segment {} Text"
 msgstr "Tekst van segment {}"
 
-#: crates/ui-egui/src/canvas.rs:8480
+#: crates/ui-egui/src/canvas.rs:8488
 msgid "Segment {} is locked at its length: what it measures to moves together. Click to unlock it"
 msgstr "Segment {} is vergrendeld op zijn lengte: wat het meet, verplaatst samen. Klik om het te ontgrendelen"
 
@@ -31149,15 +31153,15 @@ msgstr "Links vastzetten"
 msgid "Snap Right"
 msgstr "Rechts vastzetten"
 
-#: crates/ui-egui/src/canvas.rs:10419
+#: crates/ui-egui/src/canvas.rs:10429
 msgid "Snap reference cleared"
 msgstr "Snapreferentie gewist"
 
-#: crates/ui-egui/src/canvas.rs:10418
+#: crates/ui-egui/src/canvas.rs:10428
 msgid "Snap reference marked"
 msgstr "Snapreferentie gemarkeerd"
 
-#: crates/ui-egui/src/canvas.rs:10420
+#: crates/ui-egui/src/canvas.rs:10430
 msgid "Snap reference moved"
 msgstr "Snapreferentie verplaatst"
 
@@ -32066,7 +32070,7 @@ msgstr ""
 msgid "Step in"
 msgstr "Naar binnen"
 
-#: crates/ui-egui/src/canvas.rs:9346
+#: crates/ui-egui/src/canvas.rs:9356
 msgid "Step {} of {} - {}"
 msgstr "Trede {} van {} - {}"
 
@@ -32836,7 +32840,7 @@ msgstr ""
 msgid "Tab: select the chain, Shift+Tab: previous"
 msgstr "Tab: de keten selecteren, Shift+Tab: vorige"
 
-#: crates/ui-egui/src/canvas.rs:9389
+#: crates/ui-egui/src/canvas.rs:9399
 msgid "Tab: {} risers of {}, treads {}"
 msgstr "Tab: {} optreden van {}, aantreden {}"
 
@@ -33158,7 +33162,7 @@ msgstr "Element tijdelijk isoleren"
 msgid "Temporary dimension"
 msgstr "Tijdelijke maatlijn"
 
-#: crates/ui-egui/src/canvas.rs:8230
+#: crates/ui-egui/src/canvas.rs:8238
 msgid "Temporary dimension {}"
 msgstr "Tijdelijke maatlijn {}"
 
@@ -33517,7 +33521,7 @@ msgstr ""
 msgid "That wall already has its line there."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10818
+#: crates/ui-egui/src/canvas.rs:10828
 msgid "That would close a loop of joins, each cutting the next: {}. Join these two the other way round, or unjoin one of the loop first."
 msgstr ""
 
@@ -33786,19 +33790,19 @@ msgstr ""
 msgid "The colours of the view house in the corner of the 3D views."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10843
+#: crates/ui-egui/src/canvas.rs:10853
 msgid "The component cuts this wall already."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10845
+#: crates/ui-egui/src/canvas.rs:10855
 msgid "The component doesn't cut this wall: there is nothing to uncut."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10841
+#: crates/ui-egui/src/canvas.rs:10851
 msgid "The component stands on a face of this wall and cuts it already."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10839
+#: crates/ui-egui/src/canvas.rs:10849
 msgid "The component's voids don't reach the wall. Move it so they pass into the wall, then cut."
 msgstr ""
 
@@ -34341,7 +34345,7 @@ msgstr ""
 msgid "The numbers each standard sets (margins, folds, pens) came with a contribution and have not been checked against the standards named."
 msgstr "De getallen die elke norm vastlegt (marges, vouwen, pennen) kwamen met een bijdrage en zijn niet getoetst aan de genoemde normen."
 
-#: crates/ui-egui/src/canvas.rs:10823
+#: crates/ui-egui/src/canvas.rs:10833
 msgid "The one to cut is joined to {} that cut it already, the most there may be. Unjoin one of them first."
 msgstr ""
 
@@ -35158,7 +35162,7 @@ msgstr ""
 msgid "The whole project: {}"
 msgstr "Het hele project: {}"
 
-#: crates/ui-egui/src/canvas.rs:6725
+#: crates/ui-egui/src/canvas.rs:6733
 msgid "The width \"{}\" isn't a length. Type a number, such as 1200."
 msgstr "De breedte \"{}\" is geen lengte. Typ een getal, zoals 1200."
 
@@ -35454,15 +35458,15 @@ msgstr "Aan deze ruimtes zijn vloeren of plafonds gekoppeld. Die ook verwijderen
 msgid "These tags name different kinds of element, and a tag type is for one."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10811
+#: crates/ui-egui/src/canvas.rs:10821
 msgid "These two are joined already. Switch Join Order changes which cuts which."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10813
+#: crates/ui-egui/src/canvas.rs:10823
 msgid "These two aren't joined."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10809
+#: crates/ui-egui/src/canvas.rs:10819
 msgid "These two don't meet. Move one so they overlap or share a face, then join them."
 msgstr ""
 
@@ -35747,7 +35751,7 @@ msgstr "Dit dak heeft geen randen in zijn omtrek die de helling bepalen."
 msgid "This roof isn't joined to another"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:6279
+#: crates/ui-egui/src/canvas.rs:6287
 msgid "This room has its tag in this view."
 msgstr ""
 
@@ -36594,8 +36598,8 @@ msgstr "Lagen van raveel- en wisselbalken"
 msgid "Trip"
 msgstr "Afschakelstroom"
 
-#: crates/ui-egui/src/canvas.rs:9731
-#: crates/ui-egui/src/canvas.rs:9743
+#: crates/ui-egui/src/canvas.rs:9741
+#: crates/ui-egui/src/canvas.rs:9753
 #: crates/ui-egui/src/graphics.rs:750
 #: crates/ui-rune/src/messages.rs:377
 msgid "True North"
@@ -36649,7 +36653,7 @@ msgstr ""
 msgid "Turn the underlay about a point picked in the view"
 msgstr "De onderlegger draaien rond een punt dat in de weergave gekozen wordt"
 
-#: crates/ui-egui/src/canvas.rs:8194
+#: crates/ui-egui/src/canvas.rs:8202
 msgid "Turn the wall about its {}: {}"
 msgstr "Draai de wand rond zijn {}: {}"
 
@@ -37368,7 +37372,7 @@ msgstr "Ontladen"
 msgid "Unlock"
 msgstr "Ontgrendelen"
 
-#: crates/ui-egui/src/canvas.rs:8822
+#: crates/ui-egui/src/canvas.rs:8830
 msgid "Unlock alignment"
 msgstr "Uitlijning ontgrendelen"
 
@@ -39651,13 +39655,13 @@ msgstr "`{}` is geen hoogte"
 #: crates/ui-egui/src/array.rs:897
 #: crates/ui-egui/src/camera.rs:168
 #: crates/ui-egui/src/camera.rs:185
-#: crates/ui-egui/src/canvas.rs:7487
-#: crates/ui-egui/src/canvas.rs:8527
-#: crates/ui-egui/src/canvas.rs:8584
-#: crates/ui-egui/src/canvas.rs:8975
-#: crates/ui-egui/src/canvas.rs:8992
-#: crates/ui-egui/src/canvas.rs:9109
-#: crates/ui-egui/src/canvas.rs:9131
+#: crates/ui-egui/src/canvas.rs:7495
+#: crates/ui-egui/src/canvas.rs:8535
+#: crates/ui-egui/src/canvas.rs:8592
+#: crates/ui-egui/src/canvas.rs:8983
+#: crates/ui-egui/src/canvas.rs:9000
+#: crates/ui-egui/src/canvas.rs:9117
+#: crates/ui-egui/src/canvas.rs:9139
 #: crates/ui-egui/src/curtain.rs:171
 #: crates/ui-egui/src/curtain.rs:185
 #: crates/ui-egui/src/draw.rs:374
@@ -39790,8 +39794,8 @@ msgstr "`{}` is geen {}"
 
 #: crates/ui-egui/src/array.rs:901
 #: crates/ui-egui/src/camera.rs:139
-#: crates/ui-egui/src/canvas.rs:7491
-#: crates/ui-egui/src/canvas.rs:8221
+#: crates/ui-egui/src/canvas.rs:7499
+#: crates/ui-egui/src/canvas.rs:8229
 #: crates/ui-egui/src/curtain.rs:187
 #: crates/ui-egui/src/editor/typed.rs:143
 #: crates/ui-egui/src/properties.rs:1327
@@ -40094,7 +40098,7 @@ msgstr "klik op een niveaulijn"
 msgid "click a level line in a section or an elevation"
 msgstr "klik op een niveaulijn in een doorsnede of een aanzicht"
 
-#: crates/ui-egui/src/canvas.rs:6676
+#: crates/ui-egui/src/canvas.rs:6684
 msgid "click its line's end"
 msgstr "klik op het einde van de lijn"
 
@@ -40114,20 +40118,20 @@ msgstr "klik op de bovenkant van de vloer"
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr "klik op het werkvlak, waar de weergave er niet langs loopt"
 
-#: crates/ui-egui/src/canvas.rs:6898
+#: crates/ui-egui/src/canvas.rs:6906
 msgid "click the middle of its foot"
 msgstr "klik in het midden van de voet"
 
-#: crates/ui-egui/src/canvas.rs:6823
-#: crates/ui-egui/src/canvas.rs:6918
+#: crates/ui-egui/src/canvas.rs:6831
+#: crates/ui-egui/src/canvas.rs:6926
 msgid "click where its first stretch ends"
 msgstr "klik waar het eerste stuk eindigt"
 
-#: crates/ui-egui/src/canvas.rs:6702
+#: crates/ui-egui/src/canvas.rs:6710
 msgid "click where its run ends"
 msgstr "klik waar de loop eindigt"
 
-#: crates/ui-egui/src/canvas.rs:6879
+#: crates/ui-egui/src/canvas.rs:6887
 msgid "click where the ramp starts"
 msgstr "klik waar de hellingbaan begint"
 
@@ -40204,7 +40208,7 @@ msgstr "eindigt niet op"
 msgid "does not equal"
 msgstr "is niet gelijk aan"
 
-#: crates/ui-egui/src/canvas.rs:6515
+#: crates/ui-egui/src/canvas.rs:6523
 msgid "dormer: the width `{}`, the height `{}` and the slope `{}` must be numbers"
 msgstr "dakkapel: de breedte `{}`, de hoogte `{}` en de helling `{}` moeten getallen zijn"
 
@@ -40435,7 +40439,7 @@ msgstr "lijnstijl {}"
 msgid "location"
 msgstr "locatie"
 
-#: crates/ui-egui/src/canvas.rs:7191
+#: crates/ui-egui/src/canvas.rs:7199
 msgid "mass: {}"
 msgstr "massa: {}"
 
@@ -40555,11 +40559,11 @@ msgid "not read: {}"
 msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:6083
-#: crates/ui-egui/src/canvas.rs:7305
+#: crates/ui-egui/src/canvas.rs:7313
 msgid "offset: `{}` is not a distance"
 msgstr "verschuiving: `{}` is geen afstand"
 
-#: crates/ui-egui/src/canvas.rs:7301
+#: crates/ui-egui/src/canvas.rs:7309
 msgid "offset: it offsets straight walls"
 msgstr "verschuiving: ze verschuift rechte wanden"
 
@@ -40633,19 +40637,19 @@ msgstr "project"
 msgid "publishing set"
 msgstr "publicatieset"
 
-#: crates/ui-egui/src/canvas.rs:6873
+#: crates/ui-egui/src/canvas.rs:6881
 msgid "ramp: `{}` is not a slope from 1 to 50%"
 msgstr "hellingbaan: `{}` is geen helling van 1 tot 50%"
 
-#: crates/ui-egui/src/canvas.rs:6874
+#: crates/ui-egui/src/canvas.rs:6882
 msgid "ramp: `{}` is not a width"
 msgstr "hellingbaan: `{}` is geen breedte"
 
-#: crates/ui-egui/src/canvas.rs:6901
+#: crates/ui-egui/src/canvas.rs:6909
 msgid "ramp: its centre is {} from its middle line at least, half its width"
 msgstr "hellingbaan: het hart ligt minstens {} van de middellijn, de halve breedte"
 
-#: crates/ui-egui/src/canvas.rs:6875
+#: crates/ui-egui/src/canvas.rs:6883
 msgid "ramp: {}"
 msgstr "hellingbaan: {}"
 
@@ -40677,7 +40681,7 @@ msgstr ""
 msgid "roof"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:6679
+#: crates/ui-egui/src/canvas.rs:6687
 msgid "roof: `{}` is not a slope"
 msgstr "dak: `{}` is geen helling"
 
@@ -40808,8 +40812,8 @@ msgstr "stelt alle vijf tabbladen in"
 msgid "shaft: {}"
 msgstr "schacht: {}"
 
-#: crates/ui-egui/src/canvas.rs:6598
-#: crates/ui-egui/src/canvas.rs:6622
+#: crates/ui-egui/src/canvas.rs:6606
+#: crates/ui-egui/src/canvas.rs:6630
 msgid "slope arrow: `{}` is not a slope"
 msgstr "hellingspijl: `{}` is geen helling"
 
@@ -40833,11 +40837,11 @@ msgstr "zuidwest"
 msgid "spline"
 msgstr "spline"
 
-#: crates/ui-egui/src/canvas.rs:6782
+#: crates/ui-egui/src/canvas.rs:6790
 msgid "stair: its centre is {} from its middle line at least, half its width"
 msgstr "trap: het hart ligt minstens {} van de middellijn, de halve breedte"
 
-#: crates/ui-egui/src/canvas.rs:6730
+#: crates/ui-egui/src/canvas.rs:6738
 msgid "stair: {}"
 msgstr "trap: {}"
 
@@ -40913,7 +40917,7 @@ msgstr "de geneste instantie is verdwenen"
 msgid "the next free name"
 msgstr "de volgende vrije naam"
 
-#: crates/ui-egui/src/canvas.rs:9106
+#: crates/ui-egui/src/canvas.rs:9114
 #: crates/ui-rune/src/tempdim.rs:142
 msgid "the opening has to stay on its wall"
 msgstr "de opening moet op haar wand blijven"
@@ -41073,7 +41077,7 @@ msgstr "spanning"
 msgid "voltages"
 msgstr "spanningen"
 
-#: crates/ui-egui/src/canvas.rs:7629
+#: crates/ui-egui/src/canvas.rs:7637
 msgid "wall: {}"
 msgstr "wand: {}"
 
@@ -41588,7 +41592,7 @@ msgstr ""
 msgid "{} has no keynote number yet."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10837
+#: crates/ui-egui/src/canvas.rs:10847
 msgid "{} has no void that cuts a host. Give it one in the Family Editor (a void that cuts the host, or both), then cut."
 msgstr ""
 
@@ -41627,7 +41631,7 @@ msgstr "{} host de sessie nu: de anderen zijn daarheen verhuisd"
 msgid "{} in · {} out · {} total"
 msgstr "{} in · {} uit · {} totaal"
 
-#: crates/ui-egui/src/canvas.rs:10801
+#: crates/ui-egui/src/canvas.rs:10811
 msgid "{} is a curtain wall: its panels and mullions can't be joined or cut."
 msgstr ""
 
@@ -41794,7 +41798,7 @@ msgstr "{} is niet evenwijdig aan deze weergave. Open een weergave die het recht
 msgid "{} isn't scaled: Scale takes reference planes and reference lines; a form is sized by its dimensions and parameters."
 msgstr "{} wordt niet geschaald: Schalen neemt referentievlakken en referentielijnen; een vorm krijgt zijn maat via zijn maten en parameters."
 
-#: crates/ui-egui/src/canvas.rs:10835
+#: crates/ui-egui/src/canvas.rs:10845
 msgid "{} isn't set to Cut with Voids When Loaded. Turn it on in the family's Family Category and Parameters, then cut."
 msgstr ""
 
@@ -41977,7 +41981,7 @@ msgstr ""
 msgid "{} of {} pages ({} × {})"
 msgstr "{} van {} pagina's ({} × {})"
 
-#: crates/ui-egui/src/canvas.rs:9349
+#: crates/ui-egui/src/canvas.rs:9359
 #: crates/ui-egui/src/stairgrips.rs:140
 msgid "{} of {} risers"
 msgstr "{} van {} optreden"
@@ -41990,11 +41994,11 @@ msgstr ""
 msgid "{} of {} types selected"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:9361
+#: crates/ui-egui/src/canvas.rs:9371
 msgid "{} of {} up, at {}"
 msgstr "{} van {} omhoog, bij {}"
 
-#: crates/ui-egui/src/canvas.rs:10618
+#: crates/ui-egui/src/canvas.rs:10628
 #: crates/ui-egui/src/orbit/gutters.rs:156
 #: crates/ui-egui/src/orbit.rs:3751
 msgid "{} of {} {}"
@@ -42191,7 +42195,7 @@ msgstr "{} geselecteerd."
 msgid "{} solids, {} triangles"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10800
+#: crates/ui-egui/src/canvas.rs:10810
 msgid "{} stands in a curtain wall's panel: it can't be joined or cut."
 msgstr ""
 

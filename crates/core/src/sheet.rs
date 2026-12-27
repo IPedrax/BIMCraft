@@ -2787,15 +2787,17 @@ mod tests {
     #[test]
     fn traced_sheet_draws_a_long_elevation_in_parts_with_its_details_and_family_lines() {
         let mut s = Session::new();
-        // 30 m at 1:50 is wider than the largest picture.
-        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [30000, 0]], "height": 3000}))["ids"][0].as_u64().unwrap();
-        let line = json!({"start": [-400, 0, 500], "end": [400, 0, 500]});
+        // 40 m at 1:50 is wider than the largest picture.
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [40000, 0]], "height": 3000}))["ids"][0].as_u64().unwrap();
+        // Drawn on the family's Center (Front/Back) plane, which the elevation looks at.
+        let plane = crate::family::CENTER_FRONT_BACK.to_string();
+        let line = json!({"start": [-400, 0, 500], "end": [400, 0, 500], "host": {"plane": plane}});
         run(&mut s, "family", json!({"name": "Mark", "category": "generic", "types": {"A": {}}, "model_lines": [line]}));
-        let marks = [2000, 28000]
+        let marks = [2000, 38000]
             .map(|x| run(&mut s, "component", json!({"family": "Mark", "type": "A", "at": [x, -300]}))["id"].as_u64().unwrap());
-        let hidden = run(&mut s, "component", json!({"family": "Mark", "type": "A", "at": [15000, 900]}))["id"].as_u64().unwrap();
+        let hidden = run(&mut s, "component", json!({"family": "Mark", "type": "A", "at": [20000, 900]}))["id"].as_u64().unwrap();
         let elevation =
-            run(&mut s, "elevation", json!({"reference": [[-1000, 0], [31000, 0]], "at": [15000, -1000]}))["id"].as_u64().unwrap();
+            run(&mut s, "elevation", json!({"reference": [[-1000, 0], [41000, 0]], "at": [20000, -1000]}))["id"].as_u64().unwrap();
         run(&mut s, "modify", json!({"id": elevation, "depth": 3000}));
         let detail = run(&mut s, "detail_view", json!({"parent": elevation, "name": "Mark", "region": [[1000, 0], [4000, 2000]]}))["id"]
             .as_u64()
@@ -2818,10 +2820,10 @@ mod tests {
             hi - lo
         };
         let seen = lines(&s);
-        // The wall is outlined from end to end, 600 mm of paper, whatever the parts.
+        // The wall is outlined from end to end, 800 mm of paper, whatever the parts.
         let ends = seen.iter().filter(|(id, _)| *id == wall).flat_map(|(_, pts)| pts.iter().map(|p| p.0));
         let (lo, hi) = ends.fold((f32::MAX, f32::MIN), |(lo, hi), x| (lo.min(x), hi.max(x)));
-        assert!((f64::from(hi - lo) - 600.0 * DENSITY).abs() < 4.0, "{lo} {hi}");
+        assert!((f64::from(hi - lo) - 800.0 * DENSITY).abs() < 4.0, "{lo} {hi}");
         for mark in marks {
             let own: Vec<_> = seen.iter().filter(|(id, _)| *id == mark).collect();
             assert!(own.iter().any(|(_, pts)| (f64::from(long(pts)) - 16.0 * DENSITY).abs() < 4.0), "a family's line is a line: {own:?}");

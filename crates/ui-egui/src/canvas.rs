@@ -4351,7 +4351,7 @@ impl BimApp {
         if double_clicked && let Some(id) = hovered.filter(|id| matches!(model.elements.get(*id), Some(Element::DetailView(_)))) {
             let sheet = match model.elements.get(id) {
                 Some(Element::DetailView(v)) if v.target.is_some() => {
-                    v.target.and_then(|t| model.elements.id(t)).map_or_else(|| Sheet::Section(id), Sheet::Drafting)
+                    v.target.and_then(|t| model.elements.id(t)).map_or(Sheet::Section(id), Sheet::Drafting)
                 }
                 _ if model.plan_level(id).is_some() => Sheet::Plan(id),
                 _ => Sheet::Section(id),
@@ -8387,6 +8387,7 @@ impl BimApp {
         &mut self,
         ui: &mut Ui,
         p: &egui::Painter,
+        m: &Model,
         rect: Rect,
         v: &View,
         id: Id,
@@ -8440,6 +8441,10 @@ impl BimApp {
             self.canvas.dimension_text_drag =
                 Some(DimensionTextDrag { id, segment, from: v.mm((origin.x - rect.min.x, origin.y - rect.min.y)), base, now: base });
             self.over_dimension_control = true;
+        } else if r.double_clicked() {
+            // A double click just off the number, on its line, may be this control's: the number's Dimension Text, as the
+            // canvas opens it (a double click on the number itself has its first click open the field).
+            self.dimension_text_dialog = Some(crate::dimtypes::DimensionTextDialog::new(m, id, segment));
         } else if editable && r.clicked() {
             self.dim_edit = Some((id, segment, String::new()));
         }
@@ -8525,7 +8530,8 @@ impl BimApp {
                     self.dimension_text_dialog = Some(crate::dimtypes::DimensionTextDialog::new(m, id, i));
                 }
             }
-            let Some(Some(typed)) = self.dimension_label_control(ui, &p, rect, v, id, i, label, place, continuous, leader_distance) else {
+            let Some(Some(typed)) = self.dimension_label_control(ui, &p, m, rect, v, id, i, label, place, continuous, leader_distance)
+            else {
                 continue;
             };
             match m.units.parse(&typed) {
