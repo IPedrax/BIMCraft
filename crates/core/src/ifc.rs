@@ -658,9 +658,9 @@ pub fn expand(text: &str) -> Option<u128> {
         .filter(|_| DIGITS.iter().position(|x| *x == b[0]).is_some_and(|d| d < 4))
 }
 
-/// A GUID's 128 bits folded to 64, to seed what an element writes beside itself.
 /// The model's ports written into `w` (`routing::exchange`): each an `IfcDistributionPort` placed over its owner's storey,
-/// its z axis the way out of its owner, nested in its owner's product; two joined an `IfcRelConnectsPorts`. A port whose owner
+/// its z axis the way out of its owner, nested in its owner's product (in IFC2x3, where only like nests in like, each joined to
+/// it by an `IfcRelConnectsPortToElement`); two joined an `IfcRelConnectsPorts`. A port whose owner
 /// was not written (`products`) is left out, and so is a pair with one.
 fn ports(w: &mut Step, m: &Model, products: &BTreeMap<Id, u64>, storeys: &BTreeMap<Guid, (u64, u64)>) {
     use crate::routing::exchange;
@@ -685,7 +685,12 @@ fn ports(w: &mut Step, m: &Model, products: &BTreeMap<Id, u64>, storeys: &BTreeM
             exchange::ifc_port_type(p.carrier),
             exchange::ifc_system(p.domain.as_deref())
         ));
-        nested.entry(p.owner).or_default().push(ent);
+        match products.get(&p.owner) {
+            Some(product) if w.schema == Schema::Ifc2x3 => {
+                w.add(format!("IFCRELCONNECTSPORTTOELEMENT({},$,$,$,#{ent},#{product})", w.guid(PORT_NESTS, key(p))));
+            }
+            _ => nested.entry(p.owner).or_default().push(ent),
+        }
         ents.push(Some(ent));
     }
     for (owner, list) in &nested {
@@ -699,6 +704,7 @@ fn ports(w: &mut Step, m: &Model, products: &BTreeMap<Id, u64>, storeys: &BTreeM
     }
 }
 
+/// A GUID's 128 bits folded to 64, to seed what an element writes beside itself.
 fn fold(g: Guid) -> u64 {
     let v = g.as_u128();
     (v >> 64) as u64 ^ v as u64
