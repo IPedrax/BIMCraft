@@ -7,10 +7,10 @@ use crate::model::{Element, Model, RAILING_INSET, Railing, Ramp, Side, Stair, St
 use crate::units::Units;
 use crate::walls::Plane;
 
+pub mod measure;
+pub mod numbers;
 pub mod pan;
 pub mod strip;
-pub mod numbers;
-pub mod measure;
 pub mod treads;
 pub mod trim;
 
