@@ -121,6 +121,7 @@ pub static ALL: &[Capability] = &[
             "ramp",
             "railing",
             "railing_hosts",
+            "railing_junction",
             "railing_part",
         ],
         docs: &["docs/areas/levels-walls-roofs.md", "docs/areas/building-codes.md"],

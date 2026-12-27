@@ -4876,6 +4876,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     over_stringer: false,
                     newel_seat: crate::model::NewelSeat::Tread,
                     landing_drop: 0.0,
+                    junctions: Vec::new(),
                     parts: Vec::new(),
                 };
                 let start = |side| stairs::railing(&m, &on(side)).first().copied();
@@ -4931,6 +4932,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     over_stringer: false,
                     newel_seat: crate::model::NewelSeat::Tread,
                     landing_drop: 0.0,
+                    junctions: Vec::new(),
                     parts: Vec::new(),
                 }
             }

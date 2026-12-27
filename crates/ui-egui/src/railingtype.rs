@@ -686,8 +686,16 @@ impl RailingEditor {
         p.rect_stroke(rect, 0.0, Stroke::new(1.0, pal().border), egui::StrokeKind::Inside);
         let (t, sections) = railings::profiled(m, &self.draft());
         let along = sample_length(&self.posts);
-        let pieces =
-            railings::build(m, &t, &sections, vec![(P2(0.0, 0.0), 0.0), (P2(along, 0.0), 0.0)], &railings::Ground::none(), false, &[]).0;
+        let pieces = railings::build(
+            m,
+            &t,
+            &sections,
+            vec![(P2(0.0, 0.0), 0.0), (P2(along, 0.0), 0.0)],
+            &railings::Ground::none(),
+            false,
+            railings::Hand::default(),
+        )
+        .0;
         let top = railings::built_height(m, &self.draft()).max(100.0);
         let across = 400.0;
         let room = Rect::from_min_max(rect.min + vec2(24.0, 30.0), rect.max - vec2(24.0, 30.0));
@@ -1243,6 +1251,46 @@ impl BimApp {
         true
     }
 
+    /// Each landing railing `id` crosses: how its rails go there and by what fittings, as its type says or its own. Worked out only
+    /// while it is open.
+    fn railing_landings(&mut self, ui: &mut Ui, m: &Model, id: Id, rl: &bimcraft_core::model::Railing) {
+        let mut change: Option<Value> = None;
+        egui::CollapsingHeader::new(t("Landings")).id_salt("railing-landings").show(ui, |ui| {
+            let landings = railings::landings(m, rl);
+            if landings.is_empty() {
+                ui.label(RichText::new(t("It crosses no landing.")).small().color(pal().muted));
+            }
+            for (n, (host, landing, _)) in landings.into_iter().enumerate() {
+                let own = rl.junctions.iter().find(|j| (j.host, j.landing) == (host, landing));
+                ui.label(tf("Landing {}", &[&(n + 1).to_string()]));
+                let mut pick = |ui: &mut Ui, key: &str, now: Option<Value>, all: &[(Value, &str)]| {
+                    let by_type = t("By type");
+                    let shown = all.iter().find(|(v, _)| Some(v) == now.as_ref()).map_or(by_type, |(_, l)| l);
+                    egui::ComboBox::from_id_salt(("railing-landing", key, host, landing)).selected_text(shown).width(220.0).show_ui(
+                        ui,
+                        |ui| {
+                            if ui.selectable_label(now.is_none(), by_type).clicked() {
+                                change = Some(json!({"id": id, "host": host, "landing": landing, key: null}));
+                            }
+                            for (v, label) in all {
+                                if ui.selectable_label(now.as_ref() == Some(v), *label).clicked() {
+                                    change = Some(json!({"id": id, "host": host, "landing": landing, key: v}));
+                                }
+                            }
+                        },
+                    );
+                };
+                let ways: Vec<(Value, &str)> = CONNECTIONS.iter().map(|(v, l)| (json!(v), t(l))).collect();
+                pick(ui, "transition", own.and_then(|j| j.transition).map(|v| json!(v)), &ways);
+                let fittings = [(json!(Fitting::Eased), t("Curved fitting")), (json!(Fitting::Mitred), t("Mitered"))];
+                pick(ui, "fitting", own.and_then(|j| j.fitting).map(|v| json!(v)), &fittings);
+            }
+        });
+        if let Some(c) = change {
+            self.run("railing_junction", c);
+        }
+    }
+
     /// Properties of the part of a railing Tab picked: delete it, its height (a post's or a baluster's), how far a rail
     /// runs on past its ends, its own material, its values of parameters, or back to what its type makes. With the railing
     /// alone selected and parts of it deleted, a button to put them back.
@@ -1254,14 +1302,15 @@ impl BimApp {
         let Some((id, at)) = self.railing_part.clone() else {
             let Some(id) = railing_alone(m, &self.selection) else { return };
             let Some(Element::Railing(rl)) = m.elements.get(id) else { return };
-            let gone: Vec<PartAt> = if rl.parts.iter().any(|e| e.excluded) {
+            let gone = rl.parts.iter().filter(|e| e.excluded).count();
+            if gone > 0 && ui.button(tf("Put Back Deleted Parts ({})", &[&gone.to_string()])).clicked() {
                 let of = railings::hand::edits_of(&rl.parts, &railings::made(m, rl));
-                of.into_iter().filter(|(_, i)| rl.parts.get(*i).is_some_and(|e| e.excluded)).map(|(at, _)| at).collect()
-            } else {
-                Vec::new()
-            };
-            if !gone.is_empty() && ui.button(tf("Put Back Deleted Parts ({})", &[&gone.len().to_string()])).clicked() {
+                let gone: Vec<PartAt> =
+                    of.into_iter().filter(|(_, i)| rl.parts.get(*i).is_some_and(|e| e.excluded)).map(|(at, _)| at).collect();
                 self.run("railing_part", json!({"id": id, "parts": gone, "exclude": false}));
+            }
+            if rl.host.is_some() || !rl.hosts.is_empty() {
+                self.railing_landings(ui, m, id, rl);
             }
             ui.add(egui::Label::new(RichText::new(t("Press Tab over a part to pick it alone.")).small().color(pal().muted)).wrap());
             ui.separator();

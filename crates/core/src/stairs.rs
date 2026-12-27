@@ -3054,7 +3054,9 @@ pub(crate) fn railing_of(m: &Model, rl: &Railing, t: &crate::model::RailingType)
     }
     let plan: Vec<P2> = line.iter().map(|(p, _)| *p).collect();
     let fallback = m.elevation(rl.level) + rl.base_offset;
-    let line = crate::railings::follow(m, &crate::railings::hosts(rl), &plan, rl.base_offset, fallback, t);
+    let hosts = crate::railings::hosts(rl);
+    let follow = |t: &crate::model::RailingType| crate::railings::follow(m, &hosts, &plan, rl.base_offset, fallback, t);
+    let line = crate::railings::by_hand(m, rl, &plan, t, follow(t), follow);
     crate::railings::seat::from_floor(m, rl, t, line)
 }
 
