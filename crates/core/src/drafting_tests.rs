@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 use crate::engine::Session;
-use crate::model::Id;
+use crate::model::{Element, Id};
 
 fn run(s: &mut Session, c: &str, p: Value) -> Value {
     s.execute(c, &p).unwrap_or_else(|e| panic!("{c} {p}: {e}"))
