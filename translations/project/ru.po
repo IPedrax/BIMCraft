@@ -2530,11 +2530,11 @@ msgstr ""
 msgid "spatial"
 msgstr "пространственный"
 
-#: crates/core/src/model.rs:15420
+#: crates/core/src/model.rs:15419
 msgid "{count} risers at {each} = {total}"
 msgstr ""
 
-#: crates/core/src/model.rs:15422
+#: crates/core/src/model.rs:15421
 msgid "{count} treads at {each} = {total}"
 msgstr ""
 

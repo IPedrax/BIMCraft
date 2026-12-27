@@ -5637,7 +5637,7 @@ msgstr "显示中心标记"
 msgid "Center Marks"
 msgstr "中心标记"
 
-#: crates/core/src/dims.rs:506
+#: crates/core/src/dims.rs:526
 msgid "Center of core"
 msgstr ""
 
@@ -13200,7 +13200,7 @@ msgstr ""
 msgid "Faces"
 msgstr ""
 
-#: crates/core/src/dims.rs:507
+#: crates/core/src/dims.rs:527
 msgid "Faces of core"
 msgstr ""
 
@@ -39823,7 +39823,7 @@ msgstr "面墙"
 msgid "Wall by Face (WB): a wall on each edge of the selected masses' footprints"
 msgstr "面墙 (WB)：在所选体量底面轮廓的每条边上创建一面墙"
 
-#: crates/core/src/dims.rs:504
+#: crates/core/src/dims.rs:524
 msgid "Wall centerlines"
 msgstr ""
 
@@ -39835,7 +39835,7 @@ msgstr "墙体净距"
 msgid "Wall clearance {}"
 msgstr "墙体净距 {}"
 
-#: crates/core/src/dims.rs:505
+#: crates/core/src/dims.rs:525
 msgid "Wall faces"
 msgstr ""
 
