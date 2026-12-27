@@ -9,6 +9,9 @@ startup, tags) is [the desktop](../../docs/areas/desktop.md).
 
 - **A tool or a button runs a command.** A new one is a command first (core), then a ribbon button or a tool that passes its
   parameters; its Revit shortcut goes in `SHORTCUTS` (`lib.rs`) and so in Keyboard Shortcuts (KS).
+- **A tool says how the pointer looks.** A new `Tool` is named in `cursor::of` (`cursor.rs`): `picks` (the arrow) when it
+  clicks what is drawn already, `points` (a crosshair) when it takes points, `types` (the text bar), with its button's icon as
+  its symbol. A view that puts a cursor of its own under the pointer (a grip's hand) keeps it; nothing else sets one for a tool.
 - **Labels use English source messages**, translated through `lang::t`, `lang::tf` or `lang::tc`. Mark indirectly selected labels
   with `bimcraft_i18n::msg!`; run `cargo i18n update` after changing messages. Translations live in `translations/ui/*.po`;
   unfinished entries fall back to English. See [translations](../../docs/areas/translations.md).
@@ -89,6 +92,7 @@ One line per module: what it owns. Read the module's file and, for the areas it 
 - `projects.rs`: several projects open at once in one window: each its own session, view tabs, selection, undo and autosave, sharing the window's one row of view tabs (`BimApp::tabs`, each remembering its owning project or family); right-click Group Tabs keeps a project's tabs next to each other, and a family's Load into Project asks which project takes it when several are open. `tabcolors.rs`: Colorized tabs in Settings > User Interface > Tabs (the enable switch, Group Tabs, and Tab Colors… opening the dialog of up to ten colours and their switches), assigned in open order to projects' and families' tabs ([the desktop](../../docs/areas/desktop.md)).
 - `roof_edges.rs`: numbered eave/plane selection and draft pitches in plan/3D, applied through `modify` ([roofs](../../docs/areas/levels-walls-roofs.md)).
 - `sketch/roof.rs`: a roof's edges with and without a slope: the No Slope and Defines Slope tools, the sketch's slope marks and its picked edge's temporary dimensions ([roofs](../../docs/areas/levels-walls-roofs.md)).
+- `cursor.rs`: the pointer of the tool in hand over a view: each tool's shape (arrow, crosshair, text bar) and the symbol drawn beside it ([the desktop](../../docs/areas/desktop.md#the-pointer-of-a-tool)).
 - `flips.rs`: the flip arrows of the one door, window or component selected on a plan, and what Space flips while a door or window is placed.
 - `rehost.rs`: Pick New Host in plans, with snapshot-bound previews and commits through the shared command ([desktop](../../docs/areas/desktop.md)).
 - `background_grid.rs`: the view/template grid editor and canvas layer.

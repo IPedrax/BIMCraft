@@ -39,6 +39,7 @@ mod contour;
 pub mod control;
 mod coordinates;
 pub mod cowork;
+mod cursor;
 mod curtain;
 mod dialog;
 mod dimtypes;
@@ -1058,6 +1059,10 @@ pub struct BimApp {
     /// never in a drawing that is printed or exported.
     show_origin: bool,
     show_view_name: bool,
+    /// The tool in hand drawn as a small symbol beside the pointer over a view (File > Settings; `cursor.rs`), and what the
+    /// pointer showed this frame.
+    tool_symbol: bool,
+    pointer_shown: Option<cursor::Shown>,
     /// Show units in values (File > Settings > Units): a dimensional value reads `12.34 m²` rather than `12.34`. The user's,
     /// kept in the settings file and never in the project.
     pub(crate) show_units: bool,
@@ -2827,6 +2832,8 @@ impl BimApp {
             select_pinned: true,
             show_origin: true,
             show_view_name: true,
+            tool_symbol: true,
+            pointer_shown: None,
             show_units: true,
             ribbon_bottom: Pos2::ZERO,
             settings_page: None,
@@ -4105,6 +4112,7 @@ impl BimApp {
             // A family document's views are its own (`family_central`).
             Sheet::Family(..) => {}
         }
+        self.show_tool_cursor(ui);
         // A view or a schedule let go over the views while no sheet is open has nowhere to go.
         if ui.input(|i| i.pointer.any_released())
             && ui.ui_contains_pointer()
@@ -6957,6 +6965,7 @@ impl BimApp {
         (fresh.select_by_face, fresh.drag_on_selection) = (self.select_by_face, self.drag_on_selection);
         fresh.select_pinned = self.select_pinned;
         (fresh.show_origin, fresh.show_view_name) = (self.show_origin, self.show_view_name);
+        fresh.tool_symbol = self.tool_symbol;
         fresh.show_units = self.show_units;
         fresh.orbit_modifier = self.orbit_modifier;
         // A project come from outside while the welcome is open takes the start page's place, not the welcome's.
