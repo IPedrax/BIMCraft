@@ -18,6 +18,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 pub mod flow;
 pub mod paragraphs;
+pub mod paste;
 pub mod system;
 
 use crate::language::Language;

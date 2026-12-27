@@ -3117,7 +3117,7 @@ pub static ALL: &[Command] = &[
         "text",
         ui_msg!("Text"),
         &["TX"],
-        "{text, continues?: id, at: [x, y], view?, ceiling?, type?, angle?, leader?: [x, y], leader_kind?, override_format?, runs?: [{from, to, \
+        "{text | html | continues: id, at: [x, y], view?, ceiling?, type?, angle?, leader?: [x, y], leader_kind?, override_format?, runs?: [{from, to, \
          bold?, italic?, underline?}, …], width?, columns?, column_gap?, column_height?, line_spacing?, paragraph_spacing?, \
          paragraphs?: [{from, to, list?, level?, start?, resume?, hanging?}, …]} a text note, its first line's top left at `at`, in a view by name or id: a level's \
          plan (the lowest by default; `at` in plan mm; `ceiling: true`, its reflected ceiling plan), a section or an elevation (`at` along its line from its start, and \
@@ -3136,7 +3136,8 @@ pub static ALL: &[Command] = &[
          its other lines start than its first (in a list, from its number to its text), mm on paper; a list starts at 1 \
          after a paragraph no deeper that isn't of it, or at `start`, or counts on from the last with `resume` (each on one \
          paragraph alone). `line_spacing` (times the usual) and `paragraph_spacing` (mm on paper after each) are the type's \
-         unless given. With `continues`, a note's id, and no `text`, it carries that note's text on, here or in another view: \
+         unless given. `html` in place of `text`: what Word, Google Docs or a browser writes, its lists, indents, bold, \
+         italic and underline read as the note's own. With `continues`, a note's id, and no `text`, it carries that note's text on, here or in another view: \
          that one shows what its `column_height` has room for (half its height, where it has none) and this one the rest, its \
          numbers going on (its `from`, in `elements`, is where it starts in the text). `modify` of any of them sets the type and spacing of all, and of the first the text; one deleted gives what it showed \
          back to the others",
@@ -23354,7 +23355,7 @@ fn text_note(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, "a note's size is its text type's: give `type` (`text_type` lists them, and makes one of a size)"));
     }
     let keys = ["text", "at", "view", "ceiling", "type", "angle", "leader", "leader_kind", "override_format", "runs"];
-    let block = ["width", "columns", "column_gap", "column_height", "line_spacing", "paragraph_spacing", "paragraphs", "continues"];
+    let block = ["width", "columns", "column_gap", "column_height", "line_spacing", "paragraph_spacing", "paragraphs", "continues", "html"];
     only(c, p, &[&keys[..], &block[..]].concat())?;
     let m = &s.model;
     let after = match p.get("continues") {
@@ -23363,7 +23364,7 @@ fn text_note(s: &mut Session, p: &Value) -> R {
         None => None,
     };
     if after.is_some()
-        && let Some(k) = ["text", "runs", "paragraphs", "type", "override_format", "line_spacing", "paragraph_spacing"]
+        && let Some(k) = ["text", "html", "runs", "paragraphs", "type", "override_format", "line_spacing", "paragraph_spacing"]
             .into_iter()
             .find(|k| !absent(p.get(*k)))
     {
@@ -23372,9 +23373,25 @@ fn text_note(s: &mut Session, p: &Value) -> R {
             format!("a note that `continues` another says what that one has no room for, set as that one is: leave `{k}` out"),
         ));
     }
-    let text = match after {
-        Some(_) => String::new(),
-        None => note_text(c, p)?.ok_or_else(|| bad(c, "`text` is required"))?,
+    // Text as a word processor writes it, which says its own lists and lettering.
+    let html = match p.get("html") {
+        v if absent(v) => None,
+        Some(Value::String(h)) => {
+            if let Some(k) = ["text", "runs", "paragraphs", "override_format"].into_iter().find(|k| !absent(p.get(*k))) {
+                return Err(bad(c, format!("`html` says the text and how it is set: leave `{k}` out")));
+            }
+            let read = crate::text::paste::from_html(h);
+            Some(read.ok_or_else(|| bad(c, format!("`html` has no text, or is longer than {} MB", crate::text::paste::MAX_HTML >> 20)))?)
+        }
+        _ => return Err(bad(c, "`html` must be text")),
+    };
+    if html.as_ref().is_some_and(|h| h.cut) {
+        return Err(bad(c, format!("`html` has more text than a note holds, {} characters", crate::text::MAX_NOTE)));
+    }
+    let text = match (&html, after) {
+        (Some(h), _) => h.text.clone(),
+        (_, Some(_)) => String::new(),
+        _ => note_text(c, p)?.ok_or_else(|| bad(c, "`text` is required"))?,
     };
     let at = point_req(c, p, "at")?;
     let view = view_param(c, m, p, true)?;
@@ -23387,15 +23404,18 @@ fn text_note(s: &mut Session, p: &Value) -> R {
         Some(n) => serde_json::from_value(Value::String(n.clone()))
             .map_err(|_| bad(c, format!("`leader_kind` is straight, two_segment or curved, not `{n}`")))?,
     };
-    let runs = match p.get("runs") {
+    let mut runs = match p.get("runs") {
         v if absent(v) => Vec::new(),
         Some(v) => serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`runs`: {e}")))?,
         None => Vec::new(),
     };
-    let paragraphs = match p.get("paragraphs").filter(|v| !v.is_null()) {
+    let mut paragraphs = match p.get("paragraphs").filter(|v| !v.is_null()) {
         Some(v) => serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`paragraphs`: {e}")))?,
         None => Vec::new(),
     };
+    if let Some(h) = &html {
+        (runs, paragraphs) = (crate::text::runs(&h.formats), crate::text::paragraphs::paragraphs(&h.paragraphs));
+    }
     let columns = match p.get("columns").filter(|v| !v.is_null()) {
         Some(v) => v
             .as_f64()
@@ -23409,7 +23429,7 @@ fn text_note(s: &mut Session, p: &Value) -> R {
         angle: num(c, p, "angle")?.unwrap_or(0.0),
         leader: point_opt(c, p, "leader")?,
         leader_kind,
-        override_format: flag(c, p, "override_format")?,
+        override_format: flag(c, p, "override_format")? || !runs.is_empty() && html.is_some(),
         runs,
         width: num(c, p, "width")?,
         columns,

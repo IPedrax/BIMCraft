@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use super::paragraphs::{self, List, ParagraphFormat, Paragraphs};
+use super::paragraphs::{self, ParagraphFormat, Paragraphs};
 use super::{Block, Layout, Run, TextType, layout_block, styles};
 use crate::ids::{Changed, Guid};
 use crate::model::{Element, Id, Model, Note};
@@ -161,19 +161,7 @@ pub fn alone(m: &Model, n: &Note) -> Option<Note> {
         *f = ParagraphFormat { level, ..ParagraphFormat::default() };
     }
     // Lists that began before it go on from where they were: each first item whose number would differ says it.
-    for _ in 0..count {
-        let now = paragraphs::numbers(&text, &formats);
-        let differs = |i: &usize| {
-            formats[*i].list.is_some_and(|l| l != List::Bullet)
-                && now.get(*i).copied().flatten() != numbers.get(first + i).copied().flatten()
-        };
-        let Some(i) = (0..formats.len()).find(differs) else { break };
-        let start = numbers.get(first + i).copied().flatten().filter(|n| *n <= paragraphs::MAX_START);
-        if formats[i].start == start {
-            break;
-        }
-        (formats[i].start, formats[i].resume) = (start, false);
-    }
+    paragraphs::number_as(&text, &mut formats, numbers.get(first..).unwrap_or_default());
     let runs = super::formats(&head.runs, chars.len());
     Some(Note {
         text,

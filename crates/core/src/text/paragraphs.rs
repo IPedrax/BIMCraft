@@ -96,6 +96,45 @@ fn roman(mut n: u32) -> String {
     out
 }
 
+/// The number `s` is, in Roman capitals as [`List::mark`] writes them.
+pub fn of_roman(s: &str) -> Option<u32> {
+    let value = |c| {
+        Some(match c {
+            'I' => 1,
+            'V' => 5,
+            'X' => 10,
+            'L' => 50,
+            'C' => 100,
+            'D' => 500,
+            'M' => 1000,
+            _ => return None,
+        })
+    };
+    if s.len() > 15 {
+        return None;
+    }
+    let of: Vec<i64> = s.chars().map(value).collect::<Option<_>>()?;
+    let n: i64 = of.iter().enumerate().map(|(i, v)| if of.get(i + 1).is_some_and(|n| n > v) { -v } else { *v }).sum();
+    u32::try_from(n).ok().filter(|n| *n > 0 && roman(*n) == s)
+}
+
+/// `formats` of `text` given the `start`s that make its numbers `want`, where it says one.
+pub fn number_as(text: &str, formats: &mut [ParagraphFormat], want: &[Option<u32>]) {
+    // Each item is numbered by those before it alone, so one pass from the first sets them all.
+    let mut count = Counter::default();
+    for (i, line) in text.split('\n').enumerate() {
+        let Some(f) = formats.get_mut(i) else { break };
+        let was = count;
+        let n = count.next(line, *f);
+        let start = want.get(i).copied().flatten().filter(|s| n.is_some() && n != Some(*s) && (1..=MAX_START).contains(s));
+        if start.is_some() && f.list != Some(List::Bullet) {
+            (f.start, f.resume) = (start, false);
+            count = was;
+            count.next(line, *f);
+        }
+    }
+}
+
 /// How one paragraph is set.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ParagraphFormat {
@@ -259,19 +298,24 @@ pub fn marks(text: &str, formats: &[ParagraphFormat]) -> Vec<Option<String>> {
 
 /// The number each paragraph of `text` in a list comes to, as [`marks`] writes them.
 pub fn numbers(text: &str, formats: &[ParagraphFormat]) -> Vec<Option<u32>> {
-    const LEVELS: usize = MAX_LEVEL as usize + 1;
-    // The last number of each level, and the kind it counts in; `on` while a paragraph after it is of the same list.
-    let mut last: [(u32, Option<List>, bool); LEVELS] = [(0, None, false); LEVELS];
-    let mut out = Vec::with_capacity(formats.len());
-    for (i, line) in text.split('\n').enumerate() {
-        let f = formats.get(i).copied().unwrap_or_default();
-        let level = usize::from(f.level).min(LEVELS - 1);
+    let mut count = Counter::default();
+    text.split('\n').enumerate().map(|(i, line)| count.next(line, formats.get(i).copied().unwrap_or_default())).collect()
+}
+
+/// The last number of each level, and the kind it counts in; whether a paragraph after it is of the same list.
+#[derive(Clone, Copy, Default)]
+struct Counter([(u32, Option<List>, bool); MAX_LEVEL as usize + 1]);
+
+impl Counter {
+    /// The number of the next paragraph, `line`, set as `f`.
+    fn next(&mut self, line: &str, f: ParagraphFormat) -> Option<u32> {
+        let last = &mut self.0;
+        let level = usize::from(f.level).min(last.len() - 1);
         let Some(list) = f.list else {
             if !line.trim().is_empty() {
                 last[level..].iter_mut().for_each(|l| l.2 = false);
             }
-            out.push(None);
-            continue;
+            return None;
         };
         let (n, kind, on) = last[level];
         let n = match f.start {
@@ -281,9 +325,8 @@ pub fn numbers(text: &str, formats: &[ParagraphFormat]) -> Vec<Option<u32>> {
         };
         last[level] = (n, Some(list), true);
         last[level + 1..].iter_mut().for_each(|l| l.2 = false);
-        out.push(Some(n));
+        Some(n)
     }
-    out
 }
 
 #[cfg(test)]

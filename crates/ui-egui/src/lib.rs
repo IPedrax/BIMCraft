@@ -1293,6 +1293,8 @@ pub struct BimApp {
     pub(crate) note_grip: Option<notes::Grip>,
     /// Where the selected note's grips were last painted.
     pub(crate) note_grips_at: Vec<(notes::Grip, Pos2)>,
+    /// How a note being written reads the system clipboard: its text, or its HTML ([`notes::system_clipboard`]).
+    pub(crate) note_clipboard: fn(bool) -> Option<String>,
     /// The notes laid out last, as they were and in their types (`BimApp::note_laid`).
     pub(crate) note_layouts: Vec<(bimcraft_core::model::Note, bimcraft_core::text::TextType, Arc<bimcraft_core::text::Layout>)>,
     /// The project with a run's note as it is being written (`BimApp::note_written`): the project and the note it was made of.
@@ -2964,6 +2966,7 @@ impl BimApp {
             note_edit: None,
             note_grip: None,
             note_grips_at: Vec::new(),
+            note_clipboard: if cfg!(test) { |_| None } else { notes::system_clipboard },
             note_layouts: Vec::new(),
             note_model: None,
             note_after: None,
