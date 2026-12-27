@@ -1,0 +1,119 @@
+//! Dimensions that read a stair: its risers and treads, its clear width, its headroom.
+
+use serde_json::{Value, json};
+
+use crate::engine::Session;
+use crate::model::Element;
+
+fn run(s: &mut Session, id: &str, p: Value) -> Value {
+    s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
+}
+
+/// A session in feet and inches with a stair 12 ft up on closed 2 in stringers, turning back at a landing half way, and it.
+fn turning() -> (Session, u64) {
+    let mut s = Session::new();
+    run(&mut s, "units", json!({"length": "ft-in"}));
+    run(
+        &mut s,
+        "type",
+        json!({"category": "stair", "name": "Pan", "construction": "stringers", "stringer_width": 50.8,
+        "stringer_depth": 304.8, "tread_thickness": 50.8}),
+    );
+    let id = run(
+        &mut s,
+        "stair",
+        json!({"start": [0, 0], "angle": 0, "width": 1219.2, "height": 3657.6, "riser": 174.6, "tread": 279.4,
+        "type": "Pan", "landings": [{"at": 11, "turn": 180}]}),
+    )["id"]
+        .as_u64()
+        .unwrap();
+    (s, id)
+}
+
+fn reads(s: &Session, id: u64) -> Vec<String> {
+    let Some(Element::Dimension(d)) = s.model.elements.get(id) else { panic!("{id} is no dimension") };
+    s.model.dimension_labels(d)
+}
+
+/// What the command says it placed: each dimension's id and what it reads.
+fn placed(r: &Value) -> Vec<(u64, Vec<String>)> {
+    r["placed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| (d["id"].as_u64().unwrap(), d["reads"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect()))
+        .collect()
+}
+
+#[test]
+fn a_plan_s_dimensions_count_the_treads_and_read_the_width_between_the_stringers() {
+    let (mut s, id) = turning();
+    let level = s.model.levels()[0].0;
+    let r = run(&mut s, "stair_dimensions", json!({"id": id, "view": level}));
+    let made = placed(&r);
+    assert_eq!(made.len(), 3, "a dimension for each flight and one width: {r}");
+    assert_eq!(made[0].1, ["10 treads at 11\" = 9' 2\""], "{r}");
+    assert_eq!(made[1].1, ["3' 8\""], "between the stringers: {r}");
+    assert!(made[2].1[0].contains("treads at 11\""), "{r}");
+    // Asked again, nothing is placed twice.
+    assert_eq!(placed(&run(&mut s, "stair_dimensions", json!({"id": id, "view": level}))), []);
+    // The stair changed, the dimensions read it as it is.
+    run(&mut s, "modify", json!({"id": id, "tread": 304.8}));
+    assert_eq!(reads(&s, made[0].0), ["10 treads at 1' 0\" = 10' 0\""]);
+    // The steps are the dimension's own to show.
+    run(&mut s, "dimension", json!({"id": made[0].0, "steps": false}));
+    assert_eq!(reads(&s, made[0].0), ["10' 0\""]);
+}
+
+#[test]
+fn a_section_s_dimensions_count_the_risers_and_find_the_least_headroom() {
+    let (mut s, id) = turning();
+    let view = run(&mut s, "section", json!({"start": [-3000, -3000], "end": [6000, -3000], "depth": 9000}))["id"].as_u64().unwrap();
+    let r = run(&mut s, "stair_dimensions", json!({"id": id, "view": view}));
+    let made = placed(&r);
+    let n = s
+        .model
+        .flight(match s.model.elements.get(id) {
+            Some(Element::Stair(st)) => st,
+            _ => panic!(),
+        })
+        .0;
+    assert_eq!(n, 21, "12 ft in risers of 6 7/8 in at most");
+    assert_eq!(made[0].1.len(), 2, "a flight each, the landing between them once: {r}");
+    assert!(made[0].1[0].starts_with("11 risers at 6 "), "{r}");
+    assert!(made[0].1[1].starts_with("10 risers at 6 "), "{r}");
+    assert_eq!(made[1].1, ["12' 0\""], "the whole rise: {r}");
+    assert_eq!(made[2].1, ["10 treads at 11\" = 9' 2\""], "{r}");
+    // A floor over the foot of the stair: the headroom is measured under it, and follows it.
+    run(&mut s, "floor", json!({"boundary": [[-500, -700], [2000, -700], [2000, 700], [-500, 700]], "offset": 3657.6}));
+    let r = run(&mut s, "stair_dimensions", json!({"id": id, "view": view}));
+    let head = placed(&r);
+    assert_eq!(head.len(), 1, "only the headroom is new: {r}");
+    let Some(Element::Stair(st)) = s.model.elements.get(id) else { panic!() };
+    let (_, step, over) = crate::stairs::measure::least_headroom(&s.model, st).unwrap();
+    let Some(Element::Dimension(d)) = s.model.elements.get(head[0].0) else { panic!() };
+    let value = s.model.dimension_values(d)[0];
+    assert!((value - (over - step)).abs() < 1e-6 && value > 1000.0 && value < 3000.0, "{value}");
+    run(&mut s, "render", json!({"view": view, "path": std::env::temp_dir().join("stair-dimensions-test.png")}));
+}
+
+#[test]
+fn a_file_keeps_a_stair_s_lines_and_a_stair_that_lost_a_flight_says_so() {
+    let (mut s, id) = turning();
+    let level = s.model.levels()[0].0;
+    let made = placed(&run(&mut s, "stair_dimensions", json!({"id": id, "view": level})));
+    let text = serde_json::to_string(&*s.model).unwrap();
+    assert!(text.contains(r#""face":{"stair":{"foot":0}}"#), "kept by name");
+    let (back, left_out) = crate::model::Model::read(&text).unwrap();
+    assert!(left_out.is_empty(), "{left_out:?}");
+    let Some(Element::Dimension(d)) = back.elements.get(made[0].0) else { panic!() };
+    assert_eq!(back.dimension_labels(d), ["10 treads at 11\" = 9' 2\""]);
+    let e = s
+        .execute(
+            "dimension",
+            &json!({"level": level, "at": [0, 0],
+        "refs": [{"id": id, "face": {"stair": {"foot": 7}}}, {"id": id, "face": {"stair": {"head": 7}}}]}),
+        )
+        .unwrap_err();
+    assert!(e.to_string().contains("no flight 7"), "{e}");
+}
