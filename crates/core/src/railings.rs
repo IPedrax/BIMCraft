@@ -595,14 +595,16 @@ impl Ground {
         Ground { low, under, foot, toe, ends: ends.flatten(), drop: rl.landing_drop, ..Ground::of(m, &hosts(rl), plan, rl.base_offset) }
     }
 
-    /// The top of what is under `p`: a step, a landing or a surface.
-    fn at(&self, p: P2) -> Option<f64> {
-        self.under(p).map(|(_, z, _)| z)
+    /// The top of what is under `p` where the railing is about `by` high there: a step, a landing or a surface.
+    fn at(&self, p: P2, by: f64) -> Option<f64> {
+        self.under(p, Some(by)).map(|(_, z, _)| z)
     }
 
-    /// What is under `p` (the first host with anything there), the height of its top and a step's riser.
-    fn under(&self, p: P2) -> Option<(Under, f64, f64)> {
-        self.hosts.iter().find_map(|(i, h)| h.under(*i, p)).map(|(u, z, r)| (u, z + self.lift, r))
+    /// What is under `p` (the first host with anything there), the height of its top and a step's riser. Where a stair passes over
+    /// itself, the turn of it that is about as high as `by`, what the railing came from; the lowest without.
+    fn under(&self, p: P2, by: Option<f64>) -> Option<(Under, f64, f64)> {
+        let by = by.map(|z| z - self.lift);
+        self.hosts.iter().find_map(|(i, h)| h.under(*i, p, by)).map(|(u, z, r)| (u, z + self.lift, r))
     }
 
     /// How steep the steepest flight is, rise over going.
@@ -621,6 +623,8 @@ impl Ground {
         let key = |u: &Option<(Under, f64, f64)>| u.map(|(k, ..)| k);
         let mut out: Vec<Stretch> = Vec::new();
         let mut open: Option<(f64, Found)> = None;
+        // How high the last thing found was: a stair passing over itself is climbed one turn after the other.
+        let mut high: Option<f64> = None;
         let mut s0 = 0.0;
         for w in plan.windows(2) {
             let (a, b) = (w[0], w[1]);
@@ -632,7 +636,7 @@ impl Ground {
             let mut was: Option<(f64, Found)> = None;
             for k in 0..=n {
                 let t = k as f64 / n as f64;
-                let here = self.under(a + (b - a) * t);
+                let here = self.under(a + (b - a) * t, high);
                 let s = s0 + len * t;
                 match open {
                     None => open = Some((s, here)),
@@ -641,7 +645,7 @@ impl Ground {
                         let (mut lo, mut hi) = (was.map_or(t, |(tw, _)| tw), t);
                         for _ in 0..32 {
                             let mid = (lo + hi) / 2.0;
-                            if key(&self.under(a + (b - a) * mid)) == key(&u) {
+                            if key(&self.under(a + (b - a) * mid, high)) == key(&u) {
                                 lo = mid;
                             } else {
                                 hi = mid;
@@ -655,6 +659,7 @@ impl Ground {
                     _ => {}
                 }
                 was = Some((t, here));
+                high = here.map(|(_, z, _)| z).or(high);
             }
             s0 += len;
         }
@@ -980,7 +985,7 @@ pub fn build(
                 let under = ground.under.as_ref().unwrap_or(main);
                 beneath(under, 0.0).unwrap_or(z) + p.bottom_offset
             }
-            _ => ground.at(c).or_else(|| ground.at(at)).unwrap_or(z) + p.bottom_offset,
+            _ => ground.at(c, z).or_else(|| ground.at(at, z)).unwrap_or(z) + p.bottom_offset,
         };
         // Under curved fittings or a cap, up to where the rail is highest over it.
         let bent = |r: &RailPart| {
@@ -1360,37 +1365,41 @@ impl Host {
             .min_by(|x, y| x.0.total_cmp(&y.0))
     }
 
-    /// Where `p` is over a run of a stair's steps: how far along it from its first riser, which run it is, and the run.
-    fn on_run(runs: &[crate::stairs::Run], p: P2) -> Option<(f64, usize, &crate::stairs::Run)> {
-        runs.iter().enumerate().find_map(|(i, r)| {
+    /// Where `p` is over each run of a stair's steps: how far along it from its first riser, which run it is, and the run.
+    fn on_runs(runs: &[crate::stairs::Run], p: P2) -> impl Iterator<Item = (f64, usize, &crate::stairs::Run)> {
+        runs.iter().enumerate().filter_map(move |(i, r)| {
             let (a, c) = ((p - r.start).dot(r.u), (p - r.start).dot(r.u.perp()));
             (a >= -1e-6 && a <= r.length + 1e-6 && c.abs() <= r.width / 2.0 + NEAR && r.risers > 1).then_some((a, i, r))
         })
     }
 
     /// What of it is under `p` (it being host `i`), how high its top is there, and for a step how high a riser is: a
-    /// run's tread, a winder, a landing; a ramp's slope; a surface's top.
-    fn under(&self, i: usize, p: P2) -> Option<(Under, f64, f64)> {
+    /// run's tread, a winder, a landing; a ramp's slope; a surface's top. Where a stair passes over itself, a spiral past a full
+    /// turn or flights one over another, what is within two risers of being as near to `by` high as any.
+    fn under(&self, i: usize, p: P2, by: Option<f64>) -> Option<(Under, f64, f64)> {
         match self {
             Host::Stair { runs, pads, rise } => {
-                if let Some((a, ri, r)) = Host::on_run(runs, p) {
+                let steps = Host::on_runs(runs, p).map(|(a, ri, r)| {
                     let each = (r.z.1 - r.z.0) / f64::from(r.risers);
                     let going = r.going();
                     let k = if going > 0.0 { (a / going).floor().clamp(0.0, f64::from(r.risers - 2)) } else { 0.0 };
-                    return Some((Under::Step(i, ri, k as usize), (r.z.0 + each * (k + 1.0)).min(r.z.1), each));
-                }
+                    (Under::Step(i, ri, k as usize), (r.z.0 + each * (k + 1.0)).min(r.z.1), each)
+                });
                 // A landing flat; a winder (a spiral's step, a curved flight's) a step of its own. Past its flights,
                 // landings and winders (before its foot, past its top) it is no host: what is there is.
-                let near = pads.iter().position(|q| geom::contains(&q.ring, p)).or_else(|| {
-                    pads.iter()
-                        .enumerate()
-                        .map(|(j, q)| (j, edge_distance(&q.ring, p)))
-                        .filter(|(_, d)| *d <= NEAR_PAD)
-                        .min_by(|x, y| x.1.total_cmp(&y.1))
-                        .map(|(j, _)| j)
-                })?;
-                let pad = pads.get(near)?;
-                Some(if pad.tread { (Under::Step(i, runs.len() + near, 0), pad.z, *rise) } else { (Under::Landing(i, near), pad.z, 0.0) })
+                let off = |q: &crate::stairs::Pad| if geom::contains(&q.ring, p) { 0.0 } else { edge_distance(&q.ring, p).max(1e-9) };
+                let mut near: Vec<(f64, usize, &crate::stairs::Pad)> =
+                    pads.iter().enumerate().map(|(j, q)| (off(q), j, q)).filter(|x| x.0 <= NEAR_PAD).collect();
+                near.sort_by(|x, y| x.0.total_cmp(&y.0));
+                let on = |(_, j, q): (f64, usize, &crate::stairs::Pad)| {
+                    if q.tread { (Under::Step(i, runs.len() + j, 0), q.z, *rise) } else { (Under::Landing(i, j), q.z, 0.0) }
+                };
+                let all: Vec<(Under, f64, f64)> = steps.chain(near.into_iter().map(on)).collect();
+                // A railing begins on the lowest turn there.
+                let by = by.unwrap_or(f64::MIN);
+                let by = all.iter().map(|x| x.1).fold(f64::MAX, f64::min).max(by);
+                let nearest = all.iter().map(|x| (x.1 - by).abs()).fold(f64::MAX, f64::min);
+                all.into_iter().find(|x| (x.1 - by).abs() <= nearest + 2.0 * rise)
             }
             Host::Ramp(walk, half) => {
                 let (d, z) = Host::on_walk(walk, p)?;
@@ -1774,7 +1783,7 @@ pub fn follow(m: &Model, hosts: &[Guid], plan: &[P2], lift: f64, fallback: f64, 
             }
             Some(Under::Ground(_)) => {
                 let (h, g) = (held, &ground);
-                Box::new(move |s: f64| g.under(at(s)).map_or(h, |(_, z, _)| z))
+                Box::new(move |s: f64| g.under(at(s), Some(h)).map_or(h, |(_, z, _)| z))
             }
             None => {
                 let z = held;
@@ -2826,6 +2835,38 @@ mod tests {
         let file = crate::ifc::export(&s.model);
         for class in ["IFCRAILING(", "IFCMEMBER(", ".POST.", "'BALUSTER'", ".HANDRAIL."] {
             assert!(file.contains(class), "{class}");
+        }
+    }
+
+    #[test]
+    fn a_railing_climbs_on_where_its_stair_passes_over_itself() {
+        // A spiral of a turn and a half, and three flights back and forth, the third over the first.
+        let spiral = json!({"start": [0, 0], "angle": 90, "width": 1000, "height": 4200, "spiral": {"radius": 900, "sweep": 540}});
+        let turn = |at: u32, way: i32| json!({"at": at, "turn": way});
+        let over = json!({"start": [0, 0], "angle": 90, "width": 1000, "height": 4500, "landings": [turn(9, -180), turn(18, 180)]});
+        for (stair, sides) in [(spiral, ["left", "right"]), (over, ["left", "right"])] {
+            let mut s = Session::new();
+            let id = run(&mut s, "stair", stair.clone())["id"].as_u64().unwrap();
+            let (foot, top) = {
+                let l = crate::stairs::layout(&s.model, s.model.elements.get(id).unwrap()).unwrap();
+                (l.walk[0].1, l.walk.last().unwrap().1)
+            };
+            for side in sides {
+                let rl = run(&mut s, "railing", json!({"host": id, "side": side}))["ids"][0].as_u64().unwrap();
+                let Some(Element::Railing(rl)) = s.model.elements.get(rl) else { panic!() };
+                let line = crate::stairs::railing(&s.model, rl);
+                let fell = line.windows(2).map(|w| w[0].1 - w[1].1).fold(0.0, f64::max);
+                assert!(fell < 1.0, "{side} of {stair}: falls {fell}: {line:?}");
+                assert!(line[0].1 < foot + 400.0 && line.last().unwrap().1 > top - 400.0, "{side} of {stair}: {foot} to {top}: {line:?}");
+                // Its balusters stand under it, none a turn below.
+                let tall = parts(&s.model, rl)
+                    .iter()
+                    .filter(|p| p.at.kind == RailingPartKind::Baluster)
+                    .flat_map(|p| p.piece.prisms())
+                    .map(|(ring, low, high)| high.at(ring[0]) - low.at(ring[0]))
+                    .fold(0.0, f64::max);
+                assert!((500.0..1400.0).contains(&tall), "{side} of {stair}: a baluster {tall} high");
+            }
         }
     }
 
