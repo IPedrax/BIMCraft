@@ -1512,10 +1512,14 @@ fn corner_normal_values(tris: &[Tri]) -> Vec<Option<[P3; 3]>> {
 /// where it crosses the ring's edges, paired off, in and out.
 pub(crate) fn crossings(ring: &[P2], p: P2, u: P2) -> Vec<(f64, f64)> {
     // ponytail: a line through a corner it only touches unpairs the rest; nudge it if slabs show gaps.
+    // How far to one side a corner is: on the line when that is less than arithmetic leaves, or an edge along the line would be
+    // crossed or not by the last digit of a sine.
+    let off = |q: P2| Some((q - p).cross(u)).filter(|d| d.abs() > ON_LINE).unwrap_or(0.0);
     let mut cross: Vec<f64> = geom::ring_edges(ring)
         .filter_map(|(a, b)| {
             let (e, den) = (b - a, u.cross(b - a));
-            (den.abs() > 1e-12 && (0.0..1.0).contains(&((a - p).cross(u) / den))).then(|| (a - p).cross(e) / den)
+            let (da, db) = (off(a), off(b));
+            (den.abs() > 1e-12 && da != db && (0.0..1.0).contains(&(da / (da - db)))).then(|| (a - p).cross(e) / den)
         })
         .collect();
     cross.sort_by(f64::total_cmp);
@@ -1569,6 +1573,9 @@ pub(crate) fn seam_cuts(solids: &[&Solid], p: P2, u: P2, len: f64) -> Vec<Vec<P2
     }
     out
 }
+
+/// How near a line a corner lies to be on it, mm: over what turning a plan leaves, under any weave worth cutting ([`crossings`]).
+const ON_LINE: f64 = 1e-6;
 
 /// How near a line an edge lies to run along it, mm: well over what working out a ridge leaves, well under anything drawn.
 const SEAM: f64 = 1e-3;

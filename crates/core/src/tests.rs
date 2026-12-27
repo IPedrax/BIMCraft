@@ -5772,6 +5772,12 @@ fn a_section_a_hair_off_a_ridge_cuts_the_roof_once() {
             // One that weaves across is cut in two halves end to end, one from each slope.
             assert_eq!(cut, beside + usize::from(from != to), "turned {turn}, off the ridge by {from} and {to}");
         }
+        // Off by less than arithmetic leaves, it lies on the ridge, whichever way each end is off: sines differ in their last digit
+        // from one system to another.
+        for (from, to) in [(1e-9, -1e-9), (-1e-9, 1e-9), (1e-9, 0.0), (0.0, -1e-9)] {
+            let cut = count(&mut s, roof, at(-1000.0, 4000.0 + from), at(11000.0, 4000.0 + to));
+            assert_eq!(cut, beside, "turned {turn}, a hair off the ridge by {from} and {to}");
+        }
     }
     // A window's jamb is such a seam of its wall: a section right on it cuts the wall as one through the window does.
     let mut s = Session::new();
