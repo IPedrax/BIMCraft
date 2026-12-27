@@ -882,6 +882,11 @@ BIMCraft extensions live in the `x-bimcraft` namespace so they don't clash with 
 - `path` — a path; when `path` (or `file`) is required, the window first asks for it with the system dialog, as
   before, and only with the `files` permission.
 
+A text field may ask to be filled from the selection each time its command is opened, with `prefill` in its `x-bimcraft`:
+`selected_element_id` puts in the id of the one element selected, `selected_framing_key` the key of the framing member picked in
+it. With nothing selected, or several elements, the field is emptied. It stays an ordinary field to edit, so a plugin checks what
+it is sent; the CLI and the MCP server fill in nothing.
+
 A schema the host doesn't understand (`type: object` inside a property, `array` without an extension, `oneOf`,
 `$ref` and the like) **doesn't break the plugin**: such a field is shown as a text field saying "Unsupported field:
 …", and if the field is required the call is refused with a clear error. The form's values live in the window's

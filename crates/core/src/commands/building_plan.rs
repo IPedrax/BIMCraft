@@ -333,6 +333,7 @@ fn end_rank(end: End) -> u8 {
     match end {
         End::Start => 0,
         End::End => 1,
+        End::Midpoint => 2,
     }
 }
 

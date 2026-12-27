@@ -90,6 +90,10 @@ fn the_check_takes_the_fields_of_its_standard_and_leaves_the_other_ones_out() {
     assert!(names(&d).iter().any(|n| n == "Check: Exposure class") && names(&d).iter().any(|n| n == "Check: fyk"));
     let p = d.params().unwrap_or_else(|why| panic!("{why}"));
     assert_eq!((&p["check"], &p["exposure"], &p["fyk"]), (&json!("EN 1992-1-1"), &json!("XC1"), &json!(500.0)));
+    // The aggregate's size dg is the check's, whichever the standard.
+    assert!(names(&d).iter().any(|n| n == "Check: dg"), "{:?}", names(&d));
+    put(&mut d, "aggregate", "16");
+    assert_eq!(d.params().unwrap_or_else(|why| panic!("{why}"))["aggregate"], json!(16.0));
     assert!(p.get("aggressiveness").is_none(), "the other standard's field is left out: {p}");
     assert_eq!(d.choice(1).and_then(|c| c.current), Some(2));
 }
@@ -200,4 +204,64 @@ fn what_was_typed_is_kept_for_the_next_host_of_the_same_kind_and_not_for_another
     assert!(app.kept_texts("many").is_none());
     app.keep_texts("long", vec!["x".repeat(1000)]);
     assert_eq!(app.kept_texts("long").map(|t| t[0].chars().count()), Some(400));
+}
+
+#[test]
+fn what_a_check_could_not_check_is_said_after_the_bars_and_holds_no_dialog_open() {
+    let mut app = App::sample();
+    let id = beam(&mut app);
+    let mut d = Reinforce::open(&app.session.model, &[id]).unwrap_or_else(|why| panic!("{why}"));
+    for (key, text) in [("bottom.count", "3"), ("bottom.diameter", "16"), ("cover", "25"), ("aggressiveness", "1")] {
+        put(&mut d, key, text);
+    }
+    d.choose(1, 1, &mut app);
+    // NBR 6118's code has no `spacing` rules: nothing is off, so the dialog closes, and the message names what wasn't checked.
+    assert_eq!(d.press("ok", 0, &mut app), Outcome::Close, "{:?} {:?}", d.notes(), d.error());
+    let said = app.message.clone().unwrap_or_default();
+    assert!(
+        said.starts_with("Reinforced: 3 bars") && said.contains("; not checked: ") && said.contains("spacing (no `spacing` rules)"),
+        "{said}"
+    );
+    // A note keeps it open, and it lists what wasn't checked under the notes.
+    put(&mut d, "aggressiveness", "2");
+    assert_eq!(d.press("ok", 0, &mut app), Outcome::Keep);
+    let notes = d.notes();
+    assert!(notes.iter().any(|n| n.contains("7.4.7.2")), "{notes:?}");
+    let last = notes.last().cloned().unwrap_or_default();
+    assert!(last.starts_with("Not checked: ") && last.contains("spacing (no `spacing` rules)"), "{notes:?}");
+}
+
+#[test]
+fn a_strip_footing_has_its_own_form_of_bars_across_and_along_it() {
+    let mut app = App::sample();
+    let level = app.level.expect("a level");
+    let made = app.session.execute("strip_footing", &json!({"points": [[-30000.0, -30000.0], [-26000.0, -30000.0]], "level": level}));
+    assert!(made.is_ok(), "{made:?}");
+    let id =
+        app.session.model.elements.iter().filter(|(_, e)| matches!(e, Element::StripFooting(_))).map(|(id, _)| *id).max().expect("a strip");
+    let mut d = Reinforce::open(&app.session.model, &[id]).unwrap_or_else(|why| panic!("{why}"));
+    for want in [
+        "Bars across: Diameter",
+        "Bars across: Spacing",
+        "Bars along: Diameter",
+        "Bars along: Spacing",
+        "Ends turned up: Hook",
+        "Corners: Arm (diameters)",
+    ] {
+        assert!(names(&d).iter().any(|n| n == want), "a box named {want}: {:?}", names(&d));
+    }
+    for (key, text) in [
+        ("cover", "50"),
+        ("transverse.diameter", "12"),
+        ("transverse.spacing", "200"),
+        ("longitudinal.diameter", "10"),
+        ("longitudinal.spacing", "150"),
+        ("hook", "100"),
+        ("corner_arm.diameters", "50"),
+    ] {
+        put(&mut d, key, text);
+    }
+    assert_eq!(d.press("ok", 0, &mut app), Outcome::Close, "{:?}", d.error());
+    let made = app.session.model.elements.iter().filter(|(_, e)| matches!(e, Element::Rebar(_))).count();
+    assert_eq!(made, 26, "21 bars across its 4 m and 5 along it");
 }

@@ -151,6 +151,9 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
             list.retain(|g| coming.contains(g));
         }
         crate::fills::lock::copied(&mut e, |g| coming.contains(g).then_some(*g));
+        if let Element::Component(c) = &mut e {
+            c.in_box = c.in_box.filter(|b| coming.contains(&b.of));
+        }
         e.refs_mut(&mut |r| {
             if let Some(n) = instead.get(r) {
                 *r = *n;
@@ -806,6 +809,7 @@ impl Names {
             Element::PanelSchedule(v) => (&mut v.name, &mut self.views),
             Element::RebarDetail(v) => (&mut v.name, &mut self.views),
             Element::ColumnSchedule(v) => (&mut v.name, &mut self.views),
+            Element::DraftingView(v) => (&mut v.name, &mut self.views),
             Element::Grid(g) => (&mut g.name, &mut self.grids),
             Element::ScopeBox(b) => (&mut b.name, &mut self.scope_boxes),
             Element::Sheet(sh) => (&mut sh.number, &mut self.sheets),

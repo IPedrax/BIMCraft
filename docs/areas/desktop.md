@@ -9,7 +9,9 @@ Its views, sheets and schedules come from the core's organization (`bimcraft_cor
 drawn by `browser::tree_row`, not egui's selectable label, which pads an unhovered row one stroke less than a hovered one and
 so moved its name as the pointer came over it; the row's icon goes in front of its name, muted while what it stands for is on
 no sheet and in the accent once it is (`browser::on_sheet`). A sheet has no icon but a `+` (`paint_plus`) that unfolds the
-views and schedules placed on it (`browser::placed`); a double click on one of those opens the view itself, not the sheet.
+views and schedules placed on it (`browser::placed`), then what is drawn on it in 2D (`browser::drawn_on`: its tables, then its
+notes, symbols, regions and detail lines; not its title block); a double click on a view opens it, not the sheet, and a click on
+something 2D selects it.
 
 A view or a schedule is also a drag source (`browser::BrowserDrag`, its `place` a `DragPlace`): dragged onto the open sheet it is
 dropped at the pointer (`paper.rs`, `BimApp::drop_on_sheet`), which previews its frame and runs `place` there, so the
@@ -25,7 +27,8 @@ It is a list too: a click picks the row (a view, a sheet or a schedule opens on 
 the picked rows (`BrowserSel`) stay picked while views open. With the browser the last clicked, Delete (Del, or Backspace on
 a Mac) takes the picked rows and never the view's selection behind them; anywhere else it deletes the view's selection as
 before. Elements go in one `delete`, types and families through `delete_type`, all in one `Session::transaction`, so Undo is
-one step and a used type rolls the whole batch back. Every row that can be deleted has Delete in its right-click menu (a
+one step and a used type rolls the whole batch back: its refusal names the users (an element's category, id, family, type,
+level and position, or the heading, standard or group that holds it), and Select by ID finds an element by the id it says. Every row that can be deleted has Delete in its right-click menu (a
 type says Delete Type, a family Delete Family, a link Delete); `{3D}`, the seven standard schedules, groups and headers have
 none. A right click outside the picked rows picks the one clicked first, as a list does; a click on empty space lets the
 picking go. A field or a dialog takes the key first, and a hidden palette keeps no focus.
@@ -340,7 +343,10 @@ leaves the model as it was. Invalid geometry leaves the draft and reference inta
 
 A sketch line picked alone in Modify has a small palette over a plan at its middle (`BimApp::edge_palette`, both profiles): Add
 Vertex (which no panel offers while sketching), Split Element, Offset and Trim/Extend to Corner, each starting its tool. Edit Profile
-and a sketch in the 3D view have none: the ribbon has the same tools. The sketch's contextual ribbon includes Align, Trim/Extend to Corner, Trim/Extend Single/Multiple Elements, Split and
+and a sketch in the 3D view have none: the ribbon has the same tools. To find Edit Profile in the interface, select one straight,
+upright wall (a curtain wall may be attached), open the Modify tab and its Modify | Walls contextual tab: the Mode panel has Edit
+Profile and, once the wall is shaped, Reset Profile. The command catalog names the same menu (`edit_profile`, menu `Modify | Walls`);
+`schema {category: "wall"}` and `capabilities {topic: "profile"}` describe it for agents. The sketch's contextual ribbon includes Align, Trim/Extend to Corner, Trim/Extend Single/Multiple Elements, Split and
 Offset. Trim highlights sketch candidates and keeps its first pick lit; its prompt says which line to pick and to click
 the part to keep. A failed trim leaves that first pick available for another target; a successful edit clears the error.
 Multiple Trim keeps the boundary across successive target edits while that indexed line is unchanged, and drops it if
@@ -600,9 +606,17 @@ model (`spacemouse.rs`): the cap pans, pulling it toward you zooms in, twisting 
 it raises or lowers the eye, about the middle of the picture, while the window has focus. Like the hand it moves only the active
 view, and only a 3D one: plans, sections and sheets it leaves alone, and a 3D view drawn beside the active one too. A camera
 view's position is written back once the cap rests, and wheel turns 3DxWare may make of the cap are ignored while it moves. The
-desktop app starts its reader (`BimApp::space_mouse`, Windows only for now), which reads the device's HID reports itself (with
-3DxWare running too, while its profile for BIMCraft passes the axes on as `HIDMultiAxis_*`), the axes found in its report
-descriptor (`spacemouse/descriptor.rs`). With `BIMCRAFT_SPACEMOUSE_LOG=<file>` the reader logs what it found and every report.
+desktop app starts its reader (`BimApp::space_mouse`, on Windows and Linux). On Windows it reads the device's HID reports itself
+(with 3DxWare running too, while its profile for BIMCraft passes the axes on as `HIDMultiAxis_*`), the axes found in its report
+descriptor (`spacemouse/descriptor.rs`). On Linux it reads spacenavd, the open-source driver FreeCAD and Blender use
+(`spacemouse/spnav.rs`): the daemon's Unix socket (`$SPNAV_SOCKET`, else `$XDG_RUNTIME_DIR/spnav.sock`, else
+`/var/run/spnav.sock`, as libspnav looks), in its protocol 0, each event eight 32-bit integers. spacenavd gives every device's
+axes in one frame (X right, Y up, Z away from the user, ±500 at full deflection), and its settings (`/etc/spnavrc`, spnavcfg:
+sensitivity, dead zone, inverted or swapped axes) apply to BIMCraft as to every other client; the reader only moves them to
+its own frame. A cap held still sends nothing there, so a reading holds until the next event, and a return to rest comes as
+zeros. Buttons are left to the daemon. Without a daemon the reader looks again every two seconds and the cap does nothing;
+when the daemon goes, the cap is at rest. With `BIMCRAFT_SPACEMOUSE_LOG=<file>` the reader logs what it found and every report
+or event.
 
 A window selected alone in Modify has a contrasting perimeter and its mark above the head in 3D.
 Dragging its body slides it along and up its straight host wall. Shift holds the sill at its starting height,
@@ -1382,7 +1396,7 @@ fill pattern's families are open they share the room with the list, half each. L
 note at the least window and asks that every button lie inside it. The room is worked out from the heights of the rows, not measured after layout, so a label that wraps
 in a language with long words can take a row or two more than it reserved: the dialog then scrolls a little instead of fitting exactly.
 
-Manage > Technical Standards (`standards.rs`) shows a built-in standard (NBR, ISO, ANSI, EU, JIS, UA — DSTU B A.2.4-4:2009) as a preset that is read-only: its
+Manage > Technical Standards (`standards.rs`) shows a built-in standard (NBR, ISO, ANSI, EU, JIS, UA — DSTU B A.2.4-4:2009, VN — TCVN 5671 / 5570) as a preset that is read-only: its
 tabs say what it sets, the badge says `Built-in — read-only`, and Duplicate… makes a copy of the project's, either from the preset or
 from what the project draws now (Start from the project's current settings), and switches to it. A standard of the project's is
 edited in the same tabs: Overview (region, governing body, references, description, projection, default units), Line Weights, Sheets &
@@ -1463,8 +1477,14 @@ corners at joined ends no longer leave it short. Tab over a dimension chain step
 A dimension selected also offers Edit Dimension References on the Modify tab, as its right-click menu does: a click on a picked reference
 takes it out, a click on another face, axis or corner of the same element adds it (faces are independent), a click in the open confirms
 and leaves the edit (Enter too), and Esc cancels. Tab over an element steps through its faces, axes and corners, highlighting the reference a click would
-bind, while creating a chain or editing one (`dimension_references`). Dragging a dimension moves it only square to its line (`dragged`
-projects onto the line's normal); it never slides along itself.
+bind, while creating a chain or editing one (`dimension_references`). In a floor or reflected ceiling plan, select an aligned or linear
+dimension with free segments to see grips at its witness points and ticks. Drag a grip to an element endpoint, midpoint or
+compatible edge; over a wall, the line Prefer names, its core's faces among them, or any line right under the pointer. A
+locked, equal or pinned dimension and a group's (outside Edit Group) have no grips. The highlighted reference and the preview show the new measurement before release. Dropping in empty space or
+pressing Esc leaves the reference as it was. A midpoint follows its element as the element moves or changes size. A drag from
+the dimension line between its witness grips still moves the line along its normal. In a 3D view, selected aligned dimensions
+also show witness grips for retargeting to model vertices, edges or edge midpoints. They use snap coordinates in world space,
+as newly placed 3D dimensions do.
 
 In the app bar beside Settings, the AI button (`BimApp::agents_toggle`) is Settings > Agents' Let agents work on this project, for a
 quick switch, and is lit while it is on. Finish and Cancel Edit Mode wear green and red, in any theme, through the palette's `context`
@@ -1495,7 +1515,7 @@ The ordinary whole-element hover/selection is suppressed. A table lists each slo
 clicking its row picks it, as does clicking the edge or its "Edge n" name in the view. Selected pitch and Selected plate offset
 stage changes; all pending edge numbers are listed before Apply pitches sends one shared `modify` command. Cancel/Escape discards them. The mode ends on
 another tool, unsupported view, external selection or model revision. Undo/Redo asks to Apply/Cancel first. Geometry
-updates after Apply; Edit Boundary remains the way to change slope definition or footprint geometry.
+updates after Apply; Defines Slope there turns the picked edges' slopes off or on, and Edit Boundary changes the footprint.
 
 Roof footprint pitches: selecting several sketch lines with Ctrl-click or a selection box shares Defines Slope and
 Slope in Properties. Mixed definitions show an indeterminate checkbox (click enables all); differing overrides show
@@ -1543,6 +1563,20 @@ Fetch is off. **Pick on Map** (`site/map.rs`), in the area box's box of degrees,
 threads, only the tiles in view; the credit in the corner): drag to draw the box (Move map turns a drag back into a move; the wheel pressed
 or the right button always moves), wheel or double click to zoom about the pointer, Go to (a pair pasted from a map). The site's place is
 marked. With no fetcher or no tile, the map is its lines of latitude and longitude. The tests (`tests/site.rs`) use a fake fetcher.
+
+## Pipes, ducts, cable trays and conduits
+
+Their tools draw with fittings shown before the click: the elbow, tee or reducer the click would place is worked out by
+the click's own command on a copy of the model (`routing::tools::preview`) and drawn as the run is. The Options Bar adds Size
+(the type's routing preference's sizes), Slope (pipes), Inherit Elevation, Inherit Size and Tag on Placement. They draw in
+plans, sections, elevations and the 3D view, on its active work plane (`route_draw.rs`;
+[routing](routing.md#drawing-in-every-view)); ducts have the HVAC tab. A component's
+connectors snap as connectors. A selected fitting shows Revit's `+` and `−`; Show Disconnects marks open ends; the Routing
+panel of a selection holds Connect Into, Cap Open Ends, Reapply Type, Change Slope (its slope typed in the Options Bar) and
+Routing Preferences; Type Properties has the type's System Type and insulation, Properties a pipe's Slope Arrow. The window's part
+is `routing.rs`; what it does is in [routing](routing.md#the-desktop-drawing-with-fittings). Components selected with connectors offer Generate Layout,
+a panel of its own that pages through the core's solutions over the plan and builds the one shown (`generate_layout.rs`;
+[routing](routing.md#auto-routing-route-and-generate-layout)).
 
 ## Background grids
 

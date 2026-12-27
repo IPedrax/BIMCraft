@@ -290,6 +290,7 @@ fn try_dimension(
                 alignment: false,
                 marker: None,
                 auto: None,
+                auto_text_outside: true,
             };
             let values: Vec<f64> = m.dimension_values(&d).into_iter().map(hundredth).collect();
             return Some((refs, values));

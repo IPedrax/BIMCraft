@@ -737,7 +737,7 @@ fn number(t: &str) -> Option<f64> {
 }
 
 /// What a cell says, as the model keeps it: a number in mm, m² or m³, whatever the file's unit.
-fn meant(m: &Model, kind: Kind, per: f64, said: &Said) -> Result<Value, String> {
+pub(crate) fn meant(m: &Model, kind: Kind, per: f64, said: &Said) -> Result<Value, String> {
     let measured = matches!(kind, Kind::Length | Kind::Area | Kind::Volume | Kind::Number);
     match said {
         Said::Empty => Ok(Value::Null),
