@@ -376,6 +376,9 @@ pub(crate) fn check(m: &Model, id: Guid, vp: &Viewport) -> Result<(), String> {
     let Some(Element::Schedule(sc)) = m.elements.get(vp.view) else {
         return Err("only a schedule is split, or carried on from another sheet".into());
     };
+    if sc.graphic.is_some() {
+        return Err(format!("{} shows drawings, not rows, so it isn't split", sc.name));
+    }
     if let Some(s) = &vp.split {
         s.check()?;
     }

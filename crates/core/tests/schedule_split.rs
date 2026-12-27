@@ -208,6 +208,17 @@ mod tests {
     }
 
     #[test]
+    fn a_graphic_schedule_is_placed_whole_and_duplicated() {
+        let (mut s, _, sheet) = walls(1);
+        let of = id(&run(&mut s, "graphic_schedule", json!({"category": "door"})));
+        let e = s.execute("place", &json!({"sheet": sheet, "view": of, "split": {"blocks": 2}})).unwrap_err();
+        assert!(e.contains("drawings, not rows"), "{e}");
+        run(&mut s, "place", json!({"sheet": sheet, "view": of}));
+        let copy = id(&run(&mut s, "duplicate_view", json!({"view": of})));
+        assert!(matches!(s.model.elements.get(copy), Some(Element::Schedule(sc)) if sc.graphic.is_some()));
+    }
+
+    #[test]
     fn what_makes_no_sense_is_refused() {
         let (mut s, schedule, sheet) = walls(8);
         for split in [
