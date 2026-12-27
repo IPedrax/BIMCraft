@@ -59,6 +59,8 @@ pub enum Kind {
     /// Where an annotation is placed: a note, a dimension, a tag, a spot elevation, a section or elevation mark, a detail
     /// group or a repeating detail.
     Anchor,
+    /// A component's connector of a pipe, a duct, a cable tray or a conduit: where a run drawn from it continues it.
+    Connector,
     /// A point on an angle guide.
     Angle,
     /// Nothing to snap to: the nearest 10 mm.
@@ -79,6 +81,7 @@ impl Kind {
             Kind::Nearest => ui_msg!("Nearest"),
             Kind::Point => "Point Cloud",
             Kind::Anchor => ui_msg!("Annotation Anchor"),
+            Kind::Connector => ui_msg!("Connector"),
             Kind::Angle => ui_msg!("Angle"),
             Kind::Free => "",
         }
@@ -123,6 +126,10 @@ pub struct Snaps {
     pub preferred_face: Option<(Id, Face)>,
     /// Whether a free point rounds to the step ([`step`]); off (Snaps Off), it lands where it is picked, to a micron.
     pub round: bool,
+    /// A pipe, a duct, a cable tray, a conduit and their fittings snap only at their centre: a run's ends, its middle and its
+    /// centre line, a fitting's joint and its connectors, never their sides. What a tool that draws one of them asks, so the
+    /// next goes on along the middle of the last ([`crate::routing::draw`]).
+    pub run_centres: bool,
 }
 
 impl Snaps {
@@ -148,6 +155,7 @@ impl Snaps {
             guides_from_whole_model: false,
             preferred_face: None,
             round: true,
+            run_centres: false,
         }
     }
 
@@ -161,7 +169,7 @@ impl Snaps {
     pub fn only(kind: Kind) -> Snaps {
         let none = Snaps::none();
         match kind {
-            Kind::Endpoint => Snaps { endpoint: true, ..none },
+            Kind::Endpoint | Kind::Connector => Snaps { endpoint: true, ..none },
             Kind::Midpoint => Snaps { midpoint: true, ..none },
             Kind::Intersection => Snaps { intersection: true, ..none },
             Kind::Centre => Snaps { centre: true, ..none },
@@ -198,6 +206,7 @@ impl Default for Snaps {
             guides_from_whole_model: false,
             preferred_face: None,
             round: true,
+            run_centres: false,
         }
     }
 }
@@ -706,7 +715,17 @@ impl<'a> Scene<'a> {
                     s.lines.push((r.start, r.end, of));
                 }
                 // Its outline and symbols were added above, among the nearest; its insertion point always.
-                Element::Component(c) if c.level == level => s.points.push((c.at, Kind::Centre, of)),
+                Element::Component(c) if c.level == level => {
+                    s.points.push((c.at, Kind::Centre, of));
+                    // Its connectors of a carrier, where a run drawn from one continues it.
+                    s.points.extend(
+                        m.component_connectors(c)
+                            .into_iter()
+                            .filter(|(v, ..)| v.kind.carrier().is_some())
+                            .filter_map(|(_, at, _)| at)
+                            .map(|at| (P2(at[0], at[1]), Kind::Connector, of)),
+                    );
+                }
                 Element::Floor(f) if f.level == level => {
                     s.points.extend(ring(&f.boundary));
                     f.openings.iter().for_each(|o| s.points.extend(ring(o)));
@@ -1366,7 +1385,7 @@ fn corner_on(from: &[P2], d: P2) -> Option<f64> {
 /// a centre or any other point.
 fn rank(k: Kind) -> u8 {
     match k {
-        Kind::Endpoint => 0,
+        Kind::Endpoint | Kind::Connector => 0,
         Kind::Intersection => 1,
         Kind::Midpoint => 2,
         Kind::Anchor => 3,
@@ -1407,17 +1426,86 @@ pub fn snap_without(
     avoid: &BTreeSet<Id>,
 ) -> Found {
     let look = Look::of(m, level);
+    let found = nearest_in(m, level, p, reach, from, square, o, under, avoid, &look);
+    // A pipe's tool on the symbol of a sprinkler or an irrigation valve: the connector on that side of it, which at a plan's
+    // scale is a point or two from its middle.
+    if !o.run_centres || !o.endpoint || square || found.kind == Kind::Connector {
+        return found;
+    }
+    let shown = |id: Id| look.shows(id) && !avoid.contains(&id);
+    let side = crate::irrigation::symbol::connector_under(m, level, crate::graphics::scale_of(m, level), p, &shown);
+    match side.map(|u| (P2(u.at[0], u.at[1]), u)) {
+        Some((at, u))
+            if from.iter().all(|q| q.dist(at) > TOL)
+                && (matches!(found.kind, Kind::Free | Kind::Angle) || found.source == Some(u.id) || m.ports().near(u.at).len() < 2) =>
+        {
+            Found { at, kind: Kind::Connector, guide: None, source: Some(u.id), face: None }
+        }
+        _ => found,
+    }
+}
+
+/// The connector on the side of a sprinkler's or an irrigation valve's symbol that `p` of plan `view` is on, of those it shows.
+pub fn symbol_side(m: &Model, view: Id, p: P2) -> Option<crate::irrigation::symbol::Under> {
+    let look = Look::of(m, view);
+    crate::irrigation::symbol::connector_under(m, view, crate::graphics::scale_of(m, view), p, &|id| look.shows(id))
+}
+
+/// [`snap_without`] but for the symbols' sides.
+#[allow(clippy::too_many_arguments)]
+fn nearest_in(
+    m: &Model,
+    level: Id,
+    p: P2,
+    reach: Reach,
+    from: &[P2],
+    square: bool,
+    o: &Snaps,
+    under: &[(P2, P2)],
+    avoid: &BTreeSet<Id>,
+    look: &Look,
+) -> Found {
     let window = reach.point.max(reach.line) + MAX_HALF_THICKNESS;
-    let mut scene = Scene::of(m, level, p, window, &look, None, avoid, o.stair_corners);
+    let mut scene = Scene::of(m, level, p, window, look, None, avoid, o.stair_corners);
     // The faces of the walls near: a stair or a wall drawn along a room's side starts at its face, not at the wall's middle.
-    outlines(m, level, p, window, &look, None, avoid, false, &mut scene);
+    outlines(m, level, p, window, look, None, avoid, false, &mut scene);
     let near = reach.point.max(reach.line);
     for (a, b) in under.iter().filter(|(a, b)| geom::dist_to_segment(p, *a, *b) <= near).take(MAX_UNDER) {
         scene.segment(*a, *b, None);
     }
+    let centres = if o.run_centres { run_centres(m, &mut scene) } else { Vec::new() };
     // A section's or an elevation's lines (its levels, a floor's top) take the nearest point on them, as a sketch's do: it has
     // no walls in plan to take it instead.
-    solve(scene, p, reach, from, square, o, m.plan_level(level).is_none())
+    let found = solve(scene, p, reach, from, square, o, m.plan_level(level).is_none());
+    if square || !o.nearest || !matches!(found.kind, Kind::Free | Kind::Angle | Kind::Nearest) {
+        return found;
+    }
+    // Over a run, anywhere along its centre line: the next starts or ends on it, not on its side.
+    let on = |(a, b, id): &(P2, P2, Id)| {
+        let t = ((p - *a).dot(*b - *a) / (*b - *a).dot(*b - *a).max(1e-12)).clamp(0.0, 1.0);
+        let at = *a + (*b - *a) * t;
+        (at.dist(p) <= reach.line).then_some((at, *id))
+    };
+    match centres.iter().filter_map(on).min_by(|(a, _), (b, _)| a.dist(p).total_cmp(&b.dist(p))) {
+        Some((at, id)) => Found { at, kind: Kind::Nearest, guide: None, source: Some(id), face: None },
+        None => found,
+    }
+}
+
+/// What the routed runs and their fittings lend `scene`, cut down to their centres ([`Snaps::run_centres`]): a run's ends, its
+/// middle and its line; a fitting's joint and connectors. And those runs' centre lines.
+fn run_centres(m: &Model, scene: &mut Scene<'_>) -> Vec<(P2, P2, Id)> {
+    let run = |id: Id| m.elements.get(id).and_then(crate::routing::preference::routed).map(|(_, r)| (r.start, r.end));
+    let fitting = |id: Id| matches!(m.elements.get(id), Some(Element::Component(c)) if m.families.get(&c.family).is_some_and(|f| f.routing.is_some()));
+    scene.points.retain(|(at, kind, of)| {
+        let Some(id) = of else { return true };
+        match run(*id) {
+            Some((a, b)) => at.dist(a) < 1e-6 || at.dist(b) < 1e-6 || *kind == Kind::Midpoint && at.dist((a + b) * 0.5) < 1e-6,
+            None => matches!(kind, Kind::Centre | Kind::Connector) || !fitting(*id),
+        }
+    });
+    scene.lines.retain(|(_, _, of)| of.is_none_or(|id| !fitting(id)));
+    scene.lines.iter().filter_map(|(a, b, of)| of.filter(|id| run(*id).is_some()).map(|id| (*a, *b, id))).collect()
 }
 
 /// The most of an underlay's lines near the cursor that are snapped to: the first, which a dense hatch would otherwise
@@ -1636,7 +1724,7 @@ fn solve(scene: Scene, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps
 
     // What the plan has here: its ends, middles and centres, the points picked so far, crossings.
     let wanted = |k: Kind| match k {
-        Kind::Endpoint => o.endpoint,
+        Kind::Endpoint | Kind::Connector => o.endpoint,
         Kind::Midpoint => o.midpoint,
         Kind::Centre => o.centre,
         Kind::Quadrant => o.quadrant,

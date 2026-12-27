@@ -122,6 +122,8 @@ const RAIL: Rgb = Rgb(120, 122, 128);
 const STRUCTURE: Rgb = Rgb(182, 184, 190);
 /// Steel, darker than the concrete round it.
 const REBAR: Rgb = Rgb(92, 96, 104);
+/// Insulation of no material, a glass wool's yellow.
+const INSULATION: Rgb = Rgb(236, 224, 160);
 /// A component's form made of nothing the library has.
 const COMPONENT: Rgb = Rgb(214, 204, 188);
 /// What may be built on a property, seen through.
@@ -230,7 +232,7 @@ pub(crate) struct Tri {
     color: Rgb,
     /// The skin of its material ([`skin`]): in the low 22 bits the texture over its colour, one more than where the material
     /// is in the library, 0 for none; in the next 2 the part of a curtain wall it is of ([`part_of`]), 0 for none; in the high
-    /// 8, how see-through the material is, percent.
+    /// 8, how see-through the material is, percent, and in the highest whether it is in its system's colour ([`SYSTEM`]).
     tex: u32,
     pub(crate) curve: Option<(Id, usize)>,
     /// The flat face of its element's mesh it is a triangle of, as `facets` numbers one; none on a curved surface, which
@@ -267,6 +269,9 @@ const MULLION: u32 = 0x0080_0000;
 /// layer with the demolished override and the rest of the floor as it stands — never the whole
 /// floor for one layer coming down.
 const DEMOLISHED_LAYER: u32 = PART;
+/// A run or a fitting in its system's colour, which its edges take too where a view draws lines alone ([`Tri::edge`]): the
+/// skin's high bit, which how see-through it is (0 to 100) never reaches.
+const SYSTEM: u32 = 0x8000_0000;
 
 /// The part of a curtain wall a skin is on, if any.
 fn part_of(tex: u32) -> Option<crate::curtain::PartKind> {
@@ -285,7 +290,7 @@ impl Tri {
 
     /// How see-through its material makes it, percent.
     fn clearness(&self) -> u8 {
-        (self.tex >> 24).min(100) as u8
+        ((self.tex & !SYSTEM) >> 24).min(100) as u8
     }
 
     /// How see-through it is in `look`: as much as its material, or the view makes it, whichever is more. A view's own
@@ -336,8 +341,10 @@ impl Tri {
     }
 
     /// The colour of its edges in `look`: a demolished layer's in the demolished override's line
-    /// colour, under whatever the view gives the floor itself.
-    fn edge(&self, look: &Look, base: Rgb) -> Rgb {
+    /// colour, under whatever the view gives the floor itself. Else dark unless the view says; with `lines`, in a picture of
+    /// lines alone (hidden line, wireframe, a section's), a run's or a fitting's its system's colour, as in plan.
+    fn edge(&self, look: &Look, lines: bool) -> Rgb {
+        let base = if lines && self.tex & SYSTEM != 0 { self.color } else { EDGE };
         if self.demolished_layer()
             && let Some(o) = look.demolished()
             && let Some([r, g, b]) = o.projection.color
@@ -1512,10 +1519,14 @@ fn corner_normal_values(tris: &[Tri]) -> Vec<Option<[P3; 3]>> {
 /// where it crosses the ring's edges, paired off, in and out.
 pub(crate) fn crossings(ring: &[P2], p: P2, u: P2) -> Vec<(f64, f64)> {
     // ponytail: a line through a corner it only touches unpairs the rest; nudge it if slabs show gaps.
+    // How far to one side a corner is: on the line when that is less than arithmetic leaves, or an edge along the line would be
+    // crossed or not by the last digit of a sine.
+    let off = |q: P2| Some((q - p).cross(u)).filter(|d| d.abs() > ON_LINE).unwrap_or(0.0);
     let mut cross: Vec<f64> = geom::ring_edges(ring)
         .filter_map(|(a, b)| {
             let (e, den) = (b - a, u.cross(b - a));
-            (den.abs() > 1e-12 && (0.0..1.0).contains(&((a - p).cross(u) / den))).then(|| (a - p).cross(e) / den)
+            let (da, db) = (off(a), off(b));
+            (den.abs() > 1e-12 && da != db && (0.0..1.0).contains(&(da / (da - db)))).then(|| (a - p).cross(e) / den)
         })
         .collect();
     cross.sort_by(f64::total_cmp);
@@ -1569,6 +1580,9 @@ pub(crate) fn seam_cuts(solids: &[&Solid], p: P2, u: P2, len: f64) -> Vec<Vec<P2
     }
     out
 }
+
+/// How near a line a corner lies to be on it, mm: over what turning a plan leaves, under any weave worth cutting ([`crossings`]).
+const ON_LINE: f64 = 1e-6;
 
 /// How near a line an edge lies to run along it, mm: well over what working out a ridge leaves, well under anything drawn.
 const SEAM: f64 = 1e-3;
@@ -1957,14 +1971,14 @@ fn lazy_run_box(m: &Model, id: Id, e: &Element) -> Option<[P3; 2]> {
 }
 
 /// Component `id`, `c`'s solids from `pieces`, its pieces placed: each in its material's colour, a curved one's facets one
-/// surface, as a curved wall's are.
-fn component_solids<'m>(
-    m: &'m Model,
+/// surface, as a curved wall's are. A fitting is in its runs' system's colour and in their insulation, whose shells come last.
+fn component_solids(
+    m: &Model,
     id: Id,
-    c: &'m crate::model::Component,
+    c: &crate::model::Component,
     pieces: Vec<crate::family::Piece>,
     capture: Option<(&Look, &crate::render::ElevationCapture)>,
-) -> impl Iterator<Item = Solid> + use<'m> {
+) -> Vec<Solid> {
     let cut = m.families.get(&c.family).is_some_and(crate::family::Family::cuts_in_views);
     let [x, y, _] = m.component_placement(c).axes[0];
     let x = P2(x, y);
@@ -1972,12 +1986,35 @@ fn component_solids<'m>(
     if let Some((look, capture)) = capture {
         capture.component(&pieces, x, look);
     }
-    pieces.into_iter().map(move |piece| {
-        let color = m.materials.get(&piece.material).map_or(COMPONENT, |x| Rgb(x.color[0], x.color[1], x.color[2]));
-        let tex = skin(m, &piece.material);
+    let system = m.elements.get(id).and_then(|e| m.system_colour(e));
+    let insulation = m.fitting_insulation(c).map(|(carrier, i)| {
+        let duct = if carrier == crate::routing::Carrier::Duct { crate::family::visibility::DUCT } else { 0 };
+        (i.thickness, crate::family::visibility::INSULATION | duct, insulation_skin(m, &i.material))
+    });
+    let mut out = Vec::with_capacity(pieces.len());
+    let mut shells = Vec::new();
+    for piece in pieces {
+        let (color, tex) = in_system(m, system, &piece.material, COMPONENT);
         let skins = component_skins(m, c, &piece, (color, tex));
         let part = component_part(foliage, &piece, 0);
-        Solid::Mesh {
+        // The shell round it of the insulation of the runs it joins.
+        if let Some((t, vis, (color, tex))) = insulation {
+            shells.push(Solid::Mesh {
+                owner: id,
+                color,
+                tex,
+                tris: crate::routing::shape::grown(&piece.tris, t),
+                caps: piece.caps,
+                round: piece.round,
+                shared: false,
+                cut,
+                vis,
+                part: 0,
+                flat_top: false,
+                details: None,
+            });
+        }
+        out.push(Solid::Mesh {
             owner: id,
             color,
             tex,
@@ -1990,8 +2027,10 @@ fn component_solids<'m>(
             part,
             flat_top: false,
             details: skins,
-        }
-    })
+        });
+    }
+    out.extend(shells);
+    out
 }
 
 /// The part a component's piece is of it, the component the `of`th of its bed's mix: its subcategory's, which a view hides
@@ -3293,6 +3332,185 @@ pub(crate) fn solids_of(m: &Model, id: Id) -> Vec<Solid> {
     solids_of_at(m, id, None)
 }
 
+/// The colour and the skin of element `e` in 3D: its system's colour (a run's or a fitting's, [`Model::system_colour`]), no
+/// texture over it, as see-through as its material; without one, its material's, or `plain` where it has none.
+fn system_skin(m: &Model, e: &Element, material: &str, plain: Rgb) -> (Rgb, u32) {
+    in_system(m, m.system_colour(e), material, plain)
+}
+
+/// [`system_skin`] in the colour `system`, where there is one.
+fn in_system(m: &Model, system: Option<[u8; 3]>, material: &str, plain: Rgb) -> (Rgb, u32) {
+    let tex = skin(m, material);
+    match system {
+        Some([r, g, b]) => (Rgb(r, g, b), tex & !TEXTURE | SYSTEM),
+        None => (m.materials.get(material).map_or(plain, |x| Rgb(x.color[0], x.color[1], x.color[2])), tex),
+    }
+}
+
+/// How see-through the shell of a run's insulation is, percent: the run shows through it.
+const INSULATION_CLEAR: u32 = 55;
+
+/// The colour and the skin of insulation of material `name`.
+fn insulation_skin(m: &Model, name: &str) -> (Rgb, u32) {
+    let tex = skin(m, name);
+    let clear = (tex >> 24).max(INSULATION_CLEAR) << 24;
+    (m.materials.get(name).map_or(INSULATION, |x| Rgb(x.color[0], x.color[1], x.color[2])), clear | (tex & TEXTURE))
+}
+
+/// Routed run `id` (`e`, of `carrier`, its line `g`), in `paint`: its shape at Fine, its solid shape at the other levels, each
+/// in its own Visibility Settings, and its insulation's shell ([`crate::routing::shape`]). Cut back to the fittings at its
+/// ends (#603: a fitting fills the joint), its other ends mitred as its outline is.
+fn routed_solids(
+    out: &mut Vec<Solid>,
+    m: &Model,
+    (id, e): (Id, &Element),
+    carrier: crate::routing::Carrier,
+    g: &crate::runs::Geom,
+    (color, tex): (Rgb, u32),
+    index: Option<&walls::Index>,
+) {
+    use crate::routing::shape;
+    use crate::runs::{Swept, clip_tube};
+    let mesh = |tris: Vec<[P3; 3]>, caps: usize, round: bool, vis: u32, (color, tex): (Rgb, u32)| Solid::Mesh {
+        owner: id,
+        color,
+        tex,
+        tris,
+        caps,
+        round,
+        shared: false,
+        cut: true,
+        vis,
+        part: 0,
+        flat_top: false,
+        details: None,
+    };
+    let (drawn, fitted) = crate::routing::fitting::drawn(m, id, g);
+    let own = (color, tex);
+    let insulation = m.run_insulation(e).map(|i| {
+        let duct = if carrier == crate::routing::Carrier::Duct { crate::family::visibility::DUCT } else { 0 };
+        (i.thickness, crate::family::visibility::INSULATION | duct, insulation_skin(m, &i.material))
+    });
+    // Following the ground: along every stretch of its line, cut back to its fittings.
+    if let Some(path) = crate::irrigation::follow::path(m, id, e) {
+        let k = shape::bore(m, e, g.width);
+        for (k, vis) in [(k, shape::fine()), (0.0, shape::solid(carrier))] {
+            let (tris, caps) = shape::tube_along(&path, g.width, k);
+            out.push(mesh(tris, caps, true, vis, own));
+        }
+        if let Some((t, vis, paint)) = insulation {
+            let shell = g.width + 2.0 * t;
+            let (tris, caps) = shape::tube_along(&path, shell, g.width / shell);
+            out.push(mesh(tris, caps, true, vis, paint));
+        }
+        return;
+    }
+    if g.round {
+        let ends = [false, true].map(|at_end| crate::runs::end_cuts(m, id, at_end, g, index).unwrap_or_default());
+        let k = shape::bore(m, e, g.width);
+        // An end mitred by one plane is hollow to it; one cut by more (a tee without a fitting) is drawn solid to its joint.
+        let planes = [0, 1].map(|i| ends[i].first().map(|c| (c.0, c.1)));
+        let (mut tris, mut caps) = if ends.iter().all(|c| c.len() <= 1) {
+            shape::tube(&drawn, k, planes)
+        } else {
+            let (t, c) = drawn.tube();
+            clip_tube(t, c, &ends.concat())
+        };
+        let (mut whole, mut whole_caps) = drawn.tube();
+        if ends.iter().any(|c| !c.is_empty()) {
+            (whole, whole_caps) = clip_tube(whole, whole_caps, &ends.concat());
+        }
+        // A conduit bent in the run draws its half of each bend, as short tubes' sides along the arc.
+        if matches!(e, Element::Conduit(_)) {
+            for b in crate::routing::carriers::bends(m, id).into_iter().flatten() {
+                for w in b.half_arc(8).windows(2) {
+                    let (t, c) = crate::runs::Geom { a: w[0], b: w[1], ..*g }.tube();
+                    let sides: Vec<[P3; 3]> = t.into_iter().skip(c).collect();
+                    tris.extend(sides.iter().copied());
+                    whole.extend(sides);
+                }
+            }
+        }
+        caps = caps.min(tris.len());
+        whole_caps = whole_caps.min(whole.len());
+        out.push(mesh(tris, caps, true, shape::fine(), own));
+        out.push(mesh(whole, whole_caps, true, shape::solid(carrier), own));
+        if let Some((t, vis, paint)) = insulation {
+            let shell = crate::runs::Geom { width: g.width + 2.0 * t, depth: g.width + 2.0 * t, ..drawn };
+            let (tris, caps) = shape::tube(&shell, g.width / shell.width, planes);
+            out.push(mesh(tris, caps, true, vis, paint));
+        }
+        return;
+    }
+    // Its sheets swept to where its outline ends: at a fitting square, at a joint without one mitred.
+    let caps =
+        [false, true].map(|at_end| if fitted[usize::from(at_end)] { None } else { crate::runs::joined_cap(m, id, at_end, g, index) });
+    let sheets = |out: &mut Vec<Solid>, rects: &[shape::Rect], vis: u32, (color, tex): (Rgb, u32)| {
+        if g.vertical() {
+            out.extend(rects.iter().map(|r| mesh(shape::boxed(&drawn, r, 0.0, drawn.length()), 4, false, vis, (color, tex))));
+            return;
+        }
+        let pieces: Vec<crate::profiles::Piece> = rects.iter().map(|(lo, hi)| crate::profiles::Piece::Rect(*lo, *hi)).collect();
+        for piece in drawn.swept(&pieces, [caps[0].as_deref(), caps[1].as_deref()]) {
+            out.push(match piece {
+                Swept::Prism(ring, bottom, top) => Solid::Prism { owner: id, color, tex, ring, bottom, top, curve: None, part: 0, vis },
+                Swept::Mesh(tris, caps) => mesh(tris, caps, false, vis, (color, tex)),
+            });
+        }
+    };
+    sheets(out, &shape::sheets(m, e, carrier, g.width, g.depth), shape::fine(), own);
+    if carrier == crate::routing::Carrier::CableTray {
+        let rungs = shape::ladder(m, e, &drawn);
+        out.extend(rungs.iter().map(|(r, s0, s1)| mesh(shape::boxed(&drawn, r, *s0, *s1), 4, false, shape::fine(), own)));
+    }
+    let (_, bottom, top) = drawn.prism();
+    let ring = crate::runs::outline_in(m, id, index);
+    out.push(Solid::Prism { owner: id, color, tex, ring, bottom, top, curve: None, part: 0, vis: shape::solid(carrier) });
+    if let Some((t, vis, paint)) = insulation {
+        let (a, b) = (g.width / 2.0, g.depth / 2.0);
+        let round = [
+            (P2(-a - t, -b - t), P2(a + t, -b)),
+            (P2(-a - t, b), P2(a + t, b + t)),
+            (P2(-a - t, -b), P2(-a, b)),
+            (P2(a, -b), P2(a + t, b)),
+        ];
+        sheets(out, &round, vis, paint);
+    }
+}
+
+/// Element `id`'s solids as rings in plan, each from one height to another: auto-routing's obstacles (`routing::astar`). A
+/// box, slab or prism keeps its outline; a form's triangles their box.
+pub(crate) fn plan_shapes(m: &Model, id: Id, e: &Element) -> Vec<(Vec<P2>, f64, f64)> {
+    let span = |ps: &[P3]| ps.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p[2]), b.max(p[2])));
+    solids_in_omitting(m, &[(id, e)], None, None, None, Plants::Simple)
+        .iter()
+        .filter_map(|s| {
+            let corners = s.corners();
+            let (lo, hi) = span(&corners);
+            let ring: Vec<P2> = match s {
+                Solid::Prism { ring, .. } => ring.clone(),
+                Solid::Slab { face, .. } => face.iter().map(|p| P2(p[0], p[1])).collect(),
+                Solid::Box { .. } => corners.iter().step_by(2).map(|p| P2(p[0], p[1])).collect::<Vec<_>>(),
+                Solid::Mesh { .. } => {
+                    let (mut a, mut b) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+                    for p in &corners {
+                        a = [a[0].min(p[0]), a[1].min(p[1])];
+                        b = [b[0].max(p[0]), b[1].max(p[1])];
+                    }
+                    vec![P2(a[0], a[1]), P2(b[0], a[1]), P2(b[0], b[1]), P2(a[0], b[1])]
+                }
+            };
+            let ring = match s {
+                // A box's four plan corners in order round it.
+                Solid::Box { .. } if ring.len() == 4 => vec![ring[0], ring[1], ring[3], ring[2]],
+                _ => ring,
+            };
+            (ring.len() >= 3 && lo.is_finite() && hi.is_finite() && ring.iter().all(|p| p.0.is_finite() && p.1.is_finite()))
+                .then_some((ring, lo, hi))
+        })
+        .collect()
+}
+
 /// [`solids_of`] in `phase` (none: last phase).
 pub(crate) fn solids_of_at(m: &Model, id: Id, phase: Option<&str>) -> Vec<Solid> {
     let Some(e) = m.elements.get(id) else { return Vec::new() };
@@ -3460,8 +3678,11 @@ fn solids_in_capturing(
                     } else {
                         g
                     };
-                    let color = m.materials.get(&t.material).map_or(STRUCTURE, |x| Rgb(x.color[0], x.color[1], x.color[2]));
-                    let tex = skin(m, &t.material);
+                    let (color, tex) = system_skin(m, e, &t.material, STRUCTURE);
+                    if let Some((carrier, _)) = crate::routing::preference::routed(e) {
+                        routed_solids(&mut out, m, (id, e), carrier, &g, (color, tex), index);
+                        continue;
+                    }
                     // A steel section's pieces end where its outline does: cut by the planes of its joints.
                     let swept = t.profile.as_ref().map_or_else(Vec::new, |p| {
                         let [start, end] = [false, true].map(|at_end| crate::runs::joined_cap(m, id, at_end, &g, index));
@@ -5040,6 +5261,9 @@ pub struct Scene {
     table: PlaneTable,
 }
 
+/// What a traced path is drawn as: its element, and the subcategory of the part of it.
+type ProjectedKey = (Id, Option<&'static str>);
+
 /// A family's model line (FE-15) where a component places it: its component, its ends, its Visibility Settings packed with the
 /// component's x axis as a form's are ([`crate::family::visibility::packed`]) and the subcategory key it is drawn in.
 #[derive(Clone, Debug, PartialEq)]
@@ -5048,7 +5272,7 @@ pub(crate) struct Stroke {
     pub ends: [P3; 2],
     pub vis: u32,
     pub sub: Option<&'static str>,
-    /// The colour it is drawn in where the view gives it none: the edges', but a symbol's of its own.
+    /// The colour it is drawn in where the view gives it none: the edges', but a symbol's of its own, or a tray's system's.
     pub color: Rgb,
 }
 
@@ -5057,6 +5281,7 @@ pub(crate) struct Stroke {
 pub(crate) fn has_strokes(m: &Model) -> bool {
     m.families.values().any(|f| !f.model_lines.is_empty())
         || m.elements.values().any(|e| matches!(e, Element::Toposolid(_) | Element::Toposurface(_) | Element::Shaft(_)))
+        || crate::routing::shape::any_lines(m)
 }
 
 /// The shafts of `after` whose outlines an edit of `before` that made `made` again moves: every one, where a slab they may open is
@@ -5072,7 +5297,7 @@ pub(crate) fn shafts_redrawn<'a>(before: &Model, after: &Model, made: impl IntoI
     after.elements.iter().filter(|(_, e)| matches!(e, Element::Shaft(_))).map(|(id, _)| *id).collect()
 }
 
-/// Every component's model lines and every toposolid's lines, in the elements' order.
+/// Every component's model lines, every toposolid's lines and every tray's line at Coarse, in the elements' order.
 pub(crate) fn strokes_of(m: &Model) -> Vec<Stroke> {
     let mut out = Vec::new();
     if !has_strokes(m) {
@@ -5094,6 +5319,11 @@ pub(crate) fn strokes_drawn(m: &Model, plants: Plants, mut strokes: Vec<Stroke>)
 
 /// Element `owner`'s model lines (`e`, a component, a door or a window), or a toposolid's lines, onto `out`.
 pub(crate) fn strokes_of_element(m: &Model, owner: Id, e: &Element, out: &mut Vec<Stroke>) {
+    let trays = crate::routing::shape::lines(m, owner, e);
+    if !trays.is_empty() {
+        let color = m.system_colour(e).map_or(EDGE, |[r, g, b]| Rgb(r, g, b));
+        out.extend(trays.into_iter().map(|ends| Stroke { owner, ends, vis: crate::routing::shape::coarse(), sub: None, color }));
+    }
     let (lines, placement) = match e {
         Element::Shaft(sh) => return shaft_strokes(m, owner, sh, out),
         Element::Toposolid(t) => return toposolid_strokes(m, owner, t, out),
@@ -5249,8 +5479,10 @@ struct Span {
 /// tube the round runs of a material are.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum ShapeKey {
-    Family(crate::component_geometry::Key),
-    Tube(String),
+    /// With the colour of its system where it is a fitting between runs of one.
+    Family(crate::component_geometry::Key, Option<[u8; 3]>),
+    /// Its material, the thousandths of its radius its bore is (0, solid) and its colour, a run's system's.
+    Tube(String, u32, [u8; 3]),
     /// A curtain wall's box part: its material, and its size to the last bit.
     Part(String, [u64; 3]),
 }
@@ -5965,6 +6197,14 @@ impl Scene {
         Self::section_cancellable(m, work, view, look, &|| false, capture).unwrap_or_else(|| Self::bare(Vec::new()))
     }
 
+    /// The scene a trace is made of ([`Scene::trace_cut`]): a section's, the sides of each stock round column one surface, which
+    /// the pictures' planes are left as they are for.
+    pub(crate) fn traced_section(m: &Model, work: Work<'_>, view: SectionView<'_>, (look, scale): (&Look, f64)) -> Scene {
+        Self::section_tris(m, work, view, (look, true), None, &|| false, None)
+            .and_then(|tris| Self::section_of(m, tris, &|| false))
+            .map_or_else(|| Self::bare(Vec::new()), |scene| scene.with_symbols(m, (view.0, view.1), look, scale))
+    }
+
     pub(crate) fn section_cancellable(
         m: &Model,
         work: Work<'_>,
@@ -5973,7 +6213,7 @@ impl Scene {
         cancelled: &(dyn Fn() -> bool + Sync),
         capture: Option<&crate::render::ElevationCapture>,
     ) -> Option<Scene> {
-        let tris = Self::section_tris(m, work, view, look, None, cancelled, capture)?;
+        let tris = Self::section_tris(m, work, view, (look, false), None, cancelled, capture)?;
         Some(Self::section_of(m, tris, cancelled)?.with_symbols(m, (view.0, view.1), look, scale))
     }
 
@@ -6042,7 +6282,7 @@ impl Scene {
         m: &Model,
         (solids, ranges, placed, boxes): Work<'_>,
         (cam, clip, fine): SectionView<'_>,
-        look: &Look,
+        (look, round_sides): (&Look, bool),
         again: Option<SectionAgain<'_>>,
         cancelled: &(dyn Fn() -> bool + Sync),
         capture: Option<&crate::render::ElevationCapture>,
@@ -6066,7 +6306,17 @@ impl Scene {
         let (w, h) = (cam.width.clamp(1, MAX_SIDE) as usize, cam.height.clamp(1, MAX_SIDE) as usize);
         let project = cam.projector();
         let make = |(id, _, at): &Boxed3, components: &mut crate::component_geometry::Components, tris: &mut Vec<Tri>| {
+            let from = tris.len();
             section_object_capturing(m, *id, at.clone(), solids, (look, capture), components, tris);
+            // A trace has a round column's sides as one surface, so it is outlined and not lined between its chords.
+            if round_sides && round_column(m, *id) {
+                for t in tris.iter_mut().skip(from) {
+                    let n = unit(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0])));
+                    if n[2].abs() < 0.5 {
+                        (t.curve, t.face) = (Some((*id, 0)), None);
+                    }
+                }
+            }
         };
         if let Some(again) = again {
             // Only those that may lie where the edit is on the screen.
@@ -6587,6 +6837,13 @@ fn section_object(
     section_object_capturing(m, id, at, solids, (look, None), components, tris);
 }
 
+/// Whether element `id` is a column round by its type, not by a profile of its own.
+fn round_column(m: &Model, id: Id) -> bool {
+    m.elements.get(id).is_some_and(|e| {
+        matches!(e, Element::Column(_) | Element::StructuralColumn(_)) && m.column_type(e).is_some_and(|t| t.round && t.profile.is_none())
+    })
+}
+
 fn section_object_capturing(
     m: &Model,
     id: Id,
@@ -6597,7 +6854,7 @@ fn section_object_capturing(
     tris: &mut Vec<Tri>,
 ) {
     let made: Vec<Solid> = match m.elements.get(id) {
-        Some(Element::Component(c)) => component_solids(m, id, c, components.solids(c), capture.map(|capture| (look, capture))).collect(),
+        Some(Element::Component(c)) => component_solids(m, id, c, components.solids(c), capture.map(|capture| (look, capture))),
         Some(e) if at.is_empty() && e.run().is_some() => lazy_solids(m, id, e, components),
         other => {
             if let (Some(capture), Some(Element::Door(_) | Element::Window(_))) = (capture, other) {
@@ -7548,6 +7805,103 @@ impl Scene {
         self.cut_in(cam, clip, tints, &Look::default())
     }
 
+    /// The lines the elements draw over their solids ([`Stroke`]) taken out, for [`Scene::stroke_runs`] to draw as lines.
+    pub(crate) fn take_strokes(&mut self) -> Vec<Stroke> {
+        std::mem::take(&mut self.strokes)
+    }
+
+    /// Trace the surfaces that show in `window` (columns from and to, rows from and to) of this cut's picture `image`, made
+    /// without strokes, and leave only paper and the scans' points in its background.
+    pub(crate) fn trace_cut(
+        &self,
+        image: &mut Image,
+        [x0, x1, y0, y1]: [u32; 4],
+    ) -> Result<Vec<projected_edges::Path<Option<ProjectedKey>>>, TraceError> {
+        use projected_edges::Sample;
+        let first_scan = self.tris.len();
+        let scan = |t: u32| t != u32::MAX && t as usize >= first_scan;
+        let (x1, y1) = (x1.min(image.width), y1.min(image.height));
+        let (wide, across) = (x1.saturating_sub(x0), image.width as usize);
+        let at = |k: usize| (k / (wide.max(1) as usize) + y0 as usize) * across + k % (wide.max(1) as usize) + x0 as usize;
+        let paths = projected_edges::trace(
+            (wide, y1.saturating_sub(y0)),
+            |k| {
+                let k = at(k);
+                match image.hit.get(k).copied().unwrap_or(u32::MAX) {
+                    u32::MAX => Sample::Empty,
+                    t if scan(t) => Sample::Scan,
+                    triangle => match (self.planes.get(triangle as usize), image.depth.get(k)) {
+                        (Some(plane), Some(depth)) => Sample::Surface { plane: *plane, triangle, depth: f64::from(*depth) },
+                        _ => Sample::Empty,
+                    },
+                }
+            },
+            |t| {
+                self.tris.get(t as usize).map(|t| {
+                    use crate::graphics::{RAILING_SUBS, STAIR_SUBS, StairPart, part_row};
+                    let railing = || RAILING_SUBS.get(usize::from(t.part).checked_sub(STAIR_SUBS.len() + 1)?).copied();
+                    let sub = t.curtain_part().map(part_row).or(StairPart::of_tag(t.part).map(StairPart::key)).or_else(railing);
+                    (t.owner, sub)
+                })
+            },
+        )?;
+        for (pixel, &hit) in image.rgba.as_chunks_mut::<4>().0.iter_mut().zip(image.hit.iter()) {
+            if !scan(hit) {
+                pixel.copy_from_slice(&[PAPER.0, PAPER.1, PAPER.2, 255]);
+            }
+        }
+        Ok(paths)
+    }
+
+    /// The stretches of `stroke` that show in a cut's picture `image` through `cam` and `clip`, in its pixels: what the picture
+    /// draws of it as pixels ([`Scene::picture_with`]).
+    pub(crate) fn stroke_runs(stroke: &Stroke, (cam, clip): (&Camera, &Clip), look: &Look, image: &Image) -> Vec<[(f32, f32); 2]> {
+        if !(look.shows(stroke.owner) && look.forms_show(stroke.vis, false)) {
+            return Vec::new();
+        }
+        let Some((a, b)) = projected_stroke(cam, None, Some(clip), stroke.ends) else { return Vec::new() };
+        let steps = (b.0 - a.0).abs().max((b.1 - a.1).abs()).ceil();
+        if !steps.is_finite() || steps > 4.0 * f64::from(MAX_SIDE) {
+            return Vec::new();
+        }
+        let steps = steps.max(1.0) as u32;
+        let along = |i: u32| {
+            let t = f64::from(i) / f64::from(steps);
+            (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, a.2 + (b.2 - a.2) * t)
+        };
+        let (w, h) = (f64::from(image.width), f64::from(image.height));
+        let shows = |i: u32| {
+            let (x, y, z) = along(i);
+            // A point on the picture's far edge is its last pixel's.
+            let (px, py) = (x.floor().min(w - 1.0), y.floor().min(h - 1.0));
+            px >= 0.0
+                && py >= 0.0
+                && image.depth.get(py as usize * image.width as usize + px as usize).is_some_and(|d| f64::from(*d) <= z + cam.slack(1.5, z))
+        };
+        let point = |i: u32| {
+            let (x, y, _) = along(i);
+            (x as f32, y as f32)
+        };
+        let (mut runs, mut from) = (Vec::new(), None);
+        for i in 0..=steps {
+            match (shows(i), from) {
+                (true, None) => from = Some(i),
+                (false, Some(f)) => {
+                    // One pixel alone is where it grazes what hides it.
+                    if i > f + 1 {
+                        runs.push([point(f), point(i - 1)]);
+                    }
+                    from = None;
+                }
+                _ => {}
+            }
+        }
+        if let Some(f) = from.filter(|f| *f < steps) {
+            runs.push([point(f), point(steps)]);
+        }
+        runs
+    }
+
     /// A section's or an elevation's picture of what `look` shows.
     pub fn cut_in(&self, cam: &Camera, clip: &Clip, tints: &[(Id, Rgb)], look: &Look) -> Image {
         self.picture(cam, Some(clip), tints, look)
@@ -7876,7 +8230,7 @@ impl Scene {
                 let Some(t) = self.tris.get(i).filter(|t| t.seen_in(look) && tints.contains_key(&t.owner) == tinted) else {
                     continue;
                 };
-                let color = tints.get(&t.owner).copied().unwrap_or_else(|| t.edge(look, EDGE));
+                let color = tints.get(&t.owner).copied().unwrap_or_else(|| t.edge(look, true));
                 if let Some((p, q)) = wire_line(cam, look.section_box(), [a, b], (w, h)) {
                     strokes.push((i as u32, color, p, q));
                 }
@@ -8261,7 +8615,7 @@ impl Scene {
             let tint = owner_at(k).and_then(|o| tints.get(&o));
             // An edge is drawn in the colour the view gives the edges of what it bounds.
             let edge_of =
-                || [k, k + 1, k + w].into_iter().find_map(|k| tri(k).and_then(|t| self.tris.get(t))).map_or(EDGE, |t| t.edge(look, EDGE));
+                || [k, k + 1, k + w].into_iter().find_map(|k| tri(k).and_then(|t| self.tris.get(t))).map_or(EDGE, |t| t.edge(look, flat));
             let c = match (edge, dot(k), tri(k).and_then(|t| shaded(t, k, &curve_lit, &depth))) {
                 (_, Some((owner, c)), _) => tints.get(&owner).map_or(c, |t| mix(c, *t)),
                 (true, ..) => tint.copied().unwrap_or_else(edge_of),
@@ -12887,9 +13241,8 @@ mod tests {
     }
 }
 
-// Not wired up yet: the sheet export uses it next (#731).
-#[cfg(test)]
 mod projected_edges;
+pub(crate) use projected_edges::TraceError;
 
 #[cfg(test)]
 mod buildable_tests {
