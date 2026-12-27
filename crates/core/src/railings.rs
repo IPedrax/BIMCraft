@@ -878,6 +878,9 @@ pub fn build(
     };
     let run_on = |r: &RailPart, line: &Line, mut pts: Vec<(P2, f64)>, (first, last): (bool, bool)| {
         let Some(run) = &r.run_on else { return pts };
+        // One along a line of its own ends where that was drawn: there is no stair to run on past.
+        let level = crate::model::RunOn { top: 0.0, bottom: 0.0, ..run.clone() };
+        let run = if ground.ends.is_some() { run } else { &level };
         // What a hand has run on goes before the turn into a wall or a post, not after it.
         let by_hand = |start: bool| {
             let own = hand.parts.iter().filter(|e| e.at.kind == RailingPartKind::Rail && e.at.name == r.name);

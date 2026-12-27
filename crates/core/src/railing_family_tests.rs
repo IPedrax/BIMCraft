@@ -1365,3 +1365,45 @@ fn close_top_is_for_the_side_of_a_well() {
     let made = run(&mut s, "railing", json!({"host": u, "close_top": true}));
     assert_eq!(closed(&s, &made), 1);
 }
+
+#[test]
+fn a_core_with_a_storey_too_low_for_its_flights_has_a_railing_on_each() {
+    let mut s = Session::new();
+    // The project's own second level stands 600 mm under the first of the core's.
+    let two = s.model.levels().iter().find(|(_, l)| l.name == "Level 2").unwrap().0;
+    run(&mut s, "modify", json!({"id": two, "elevation": 3000}));
+    for (i, z) in [3600, 7200].into_iter().enumerate() {
+        run(&mut s, "level", json!({"name": format!("C{}", i + 2), "elevation": z}));
+    }
+    let path = json!([{"to": [0, 3120]}, {"to": [1350, 3120], "landing": true}, {"to": [1350, 0]}]);
+    let stair = json!({"start": [0, 0], "path": path, "width": 1200, "tread": 280, "multistorey": true, "top_level": "C3"});
+    let stair = run(&mut s, "stair", stair)["id"].as_u64().unwrap();
+    run(&mut s, "railing", json!({"host": stair}));
+    let mut n = 0;
+    for e in s.model.elements.values() {
+        let Element::Railing(rl) = e else { continue };
+        let line = crate::stairs::railing(&s.model, rl);
+        assert!(rl.storey.is_some(), "one for each storey");
+        assert!(line.windows(2).all(|w| (w[0].0.0 - w[1].0.0).abs() < 0.1 || (w[0].0.1 - w[1].0.1).abs() < 0.1), "{line:?}");
+        n += 1;
+    }
+    assert_eq!(n, 6);
+}
+
+#[test]
+fn a_handrail_along_a_line_of_its_own_ends_where_it_was_drawn() {
+    let mut s = Session::new();
+    for ends in ["open", "guard", "wall", "floor"] {
+        run(
+            &mut s,
+            "type",
+            json!({"category": "railing", "name": "Hand", "rails": [{"name": "Hand", "shape": "circle", "width": 38, "height": 914,
+                "role": "handrail", "run_on": {"top": 304.8, "bottom": 1, "ends": ends}}]}),
+        );
+        let id = run(&mut s, "railing", json!({"path": [[0, 0], [4000, 0]], "type": "Hand"}))["ids"][0].as_u64().unwrap();
+        let path = rail_line(&s, id, "Hand");
+        let (lo, hi) = path.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| (lo.min(p[0]), hi.max(p[0])));
+        assert!(lo > -100.0 && hi < 4100.0, "{ends}: {lo} to {hi}");
+        run(&mut s, "delete", json!({"ids": [id]}));
+    }
+}

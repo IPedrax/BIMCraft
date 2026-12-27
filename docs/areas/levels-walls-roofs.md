@@ -959,7 +959,7 @@ turned up into it, at each post or `spacing` apart, with a plate on a wall `reac
 carries stands as far in from the stair's edge whatever stringer is under it (`stairs::railing_inset`). They are parts of the rail they carry
 (`Part::bracket`), so a rail left out takes its brackets along. A handrail runs on past its stair (`RailPart::run_on`,
 `railings/ends.rs`): level past the top riser, so many treads at the slope past the bottom one, then into its wall, back into
-the guard's last post, or down to the floor. `run_on: "code"` in the `type` command, and "As the building code asks" in Edit
+the guard's last post, or down to the floor. One along a line of its own ends where it was drawn. `run_on: "code"` in the `type` command, and "As the building code asks" in Edit
 Railing, fill it from the building code's `handrails` section (`codes/handrails.rs`); the type keeps the numbers, so a project
 changes them and drawing a railing never reads the code. `railing` with `wall_type` gives each side of a stair the type it is
 due in one step: `wall_type` where a wall runs along the side, `type` where it is open (`railings/sides.rs`); a type with a
