@@ -1265,7 +1265,7 @@ fn core(s: &mut Session) -> (u64, Vec<(u64, Side, Option<Guid>)>) {
             "posts": [{"name": "Post", "width": 45, "depth": 45, "spacing": 1200, "top": "Top"},
                 {"name": "Picket", "kind": "baluster", "width": 14, "depth": 14, "spacing": 110, "top": "Top"}]}),
     );
-    let path = json!([{"to": [0, 3400]}, {"to": [1350, 3400], "landing": true}, {"to": [1350, 0]}]);
+    let path = json!([{"to": [0, 3120]}, {"to": [1350, 3120], "landing": true}, {"to": [1350, 0]}]);
     let stair = json!({"start": [0, 0], "path": path, "width": 1200, "tread": 280, "multistorey": true, "top_level": "C4"});
     let stair = run(s, "stair", stair)["id"].as_u64().unwrap();
     let made = run(s, "railing", json!({"host": stair, "type": "Core guard"}));
@@ -1293,6 +1293,8 @@ fn a_railing_goes_up_a_stair_core_as_one_round_its_well_and_closes_it_at_the_top
     assert!(fell < 1.0, "it only climbs: {fell}");
     assert!(line[0].1 < 400.0 && (line.last().unwrap().1 - 10800.0).abs() < 1.0, "{line:?}");
     // Round the well at each floor, clear of the steps; and at the top on over the flight below.
+    // The flight up stops short of the one that goes on: straight on along the floor's edge, and square across.
+    assert!(line.windows(2).all(|w| (w[0].0.0 - w[1].0.0).abs() < 0.1 || (w[0].0.1 - w[1].0.1).abs() < 0.1), "{line:?}");
     for z in [3600.0, 7200.0] {
         let over = line.iter().filter(|q| q.1 >= z - 1.0 && q.1 < z + 400.0 && q.0.1 < 0.0).count();
         assert!(over >= 2, "it crosses in front of the first risers at {z}: {line:?}");
