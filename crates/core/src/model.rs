@@ -15420,7 +15420,10 @@ impl Model {
                 } else {
                     self.language.word("{count} treads at {each} = {total}")
                 };
-                (words.replace("{count}", &steps.count.to_string())).replace("{each}", &length(steps.each)).replace("{total}", &length(v))
+                // A step's size reads in inches alone, as steps are called out: 6 7/8", never 0'-6 7/8".
+                let each = length(steps.each);
+                let each = each.strip_prefix("0'-").map_or(each.as_str(), |inches| inches.strip_prefix("0 ").unwrap_or(inches));
+                (words.replace("{count}", &steps.count.to_string())).replace("{each}", each).replace("{total}", &length(v))
             })
             .collect()
     }

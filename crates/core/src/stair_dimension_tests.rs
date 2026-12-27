@@ -52,17 +52,17 @@ fn a_plan_s_dimensions_count_the_treads_and_read_the_width_between_the_stringers
     let r = run(&mut s, "stair_dimensions", json!({"id": id, "view": level}));
     let made = placed(&r);
     assert_eq!(made.len(), 3, "a dimension for each flight and one width: {r}");
-    assert_eq!(made[0].1, ["10 treads at 11\" = 9' 2\""], "{r}");
-    assert_eq!(made[1].1, ["3' 8\""], "between the stringers: {r}");
+    assert_eq!(made[0].1, ["10 treads at 11\" = 9'-2\""], "{r}");
+    assert_eq!(made[1].1, ["3'-8\""], "between the stringers: {r}");
     assert!(made[2].1[0].contains("treads at 11\""), "{r}");
     // Asked again, nothing is placed twice.
     assert_eq!(placed(&run(&mut s, "stair_dimensions", json!({"id": id, "view": level}))), []);
     // The stair changed, the dimensions read it as it is.
     run(&mut s, "modify", json!({"id": id, "tread": 304.8}));
-    assert_eq!(reads(&s, made[0].0), ["10 treads at 1' 0\" = 10' 0\""]);
+    assert_eq!(reads(&s, made[0].0), ["10 treads at 1'-0\" = 10'-0\""]);
     // The steps are the dimension's own to show.
     run(&mut s, "dimension", json!({"id": made[0].0, "steps": false}));
-    assert_eq!(reads(&s, made[0].0), ["10' 0\""]);
+    assert_eq!(reads(&s, made[0].0), ["10'-0\""]);
 }
 
 #[test]
@@ -82,8 +82,8 @@ fn a_section_s_dimensions_count_the_risers_and_find_the_least_headroom() {
     assert_eq!(made[0].1.len(), 2, "a flight each, the landing between them once: {r}");
     assert!(made[0].1[0].starts_with("11 risers at 6 "), "{r}");
     assert!(made[0].1[1].starts_with("10 risers at 6 "), "{r}");
-    assert_eq!(made[1].1, ["12' 0\""], "the whole rise: {r}");
-    assert_eq!(made[2].1, ["10 treads at 11\" = 9' 2\""], "{r}");
+    assert_eq!(made[1].1, ["12'-0\""], "the whole rise: {r}");
+    assert_eq!(made[2].1, ["10 treads at 11\" = 9'-2\""], "{r}");
     // A floor over the foot of the stair: the headroom is measured under it, and follows it.
     run(&mut s, "floor", json!({"boundary": [[-500, -700], [2000, -700], [2000, 700], [-500, 700]], "offset": 3657.6}));
     let r = run(&mut s, "stair_dimensions", json!({"id": id, "view": view}));
@@ -107,7 +107,7 @@ fn a_file_keeps_a_stair_s_lines_and_a_stair_that_lost_a_flight_says_so() {
     let (back, left_out) = crate::model::Model::read(&text).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
     let Some(Element::Dimension(d)) = back.elements.get(made[0].0) else { panic!() };
-    assert_eq!(back.dimension_labels(d), ["10 treads at 11\" = 9' 2\""]);
+    assert_eq!(back.dimension_labels(d), ["10 treads at 11\" = 9'-2\""]);
     let e = s
         .execute(
             "dimension",
