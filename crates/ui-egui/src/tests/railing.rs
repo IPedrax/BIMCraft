@@ -372,3 +372,34 @@ fn a_rail_is_made_a_handrail_on_brackets_that_runs_on_past_its_stair() {
     press(&mut h, "Apply");
     assert_eq!(rail(&h).run_on.unwrap().ends, bimcraft_core::model::RailEnd::Open);
 }
+
+/// In a 3D view, whatever is nearer the camera or further than what it turns about: Tab and a right click find each post.
+#[test]
+fn in_3d_tab_and_a_right_click_find_every_post_near_and_far() {
+    let script = [
+        r#"type {"category": "railing", "name": "P", "rails": [{"name": "Top", "width": 50, "height": 1000}], "posts": [{"name": "Post", "width": 80, "spacing": 1000}]}"#,
+        r#"railing {"path": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "type": "P"}"#,
+    ];
+    let mut h = app(&script.join("\n"));
+    press(&mut h, "Default 3D View");
+    let railing = ids(&h, "railing")[0];
+    for (x, y) in [(1000.0, 0.0), (4000.0, 2000.0), (2000.0, 4000.0), (1000.0, 4000.0)] {
+        h.state_mut().selection = vec![railing];
+        h.state_mut().railing_part = None;
+        h.run();
+        let at = h.state().screen3([x, y, 500.0]);
+        h.hover_at(at);
+        h.run();
+        h.key_press(Key::Tab);
+        h.run();
+        let part = h.state().railing_part.clone().map(|(_, p)| p);
+        let m = &h.state().session.model;
+        let Some(Element::Railing(rl)) = m.elements.get(railing) else { panic!() };
+        let near = bimcraft_core::railings::parts_near(m, rl, P2(x, y), 1.0);
+        assert_eq!(part.as_ref(), near.first(), "the post at {x}, {y}");
+        h.state_mut().railing_part = None;
+        right_click_at(&mut h, at);
+        assert!(h.state().railing_post_at.is_some_and(|(_, p)| p.dist(P2(x, y)) < 60.0), "{:?} at {x}, {y}", h.state().railing_post_at);
+        key(&mut h, Key::Escape);
+    }
+}
