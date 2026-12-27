@@ -1339,9 +1339,10 @@ impl BimApp {
             if landings.is_empty() {
                 ui.label(RichText::new(t("It crosses no landing.")).small().color(pal().muted));
             }
-            for (n, (host, landing, _)) in landings.into_iter().enumerate() {
+            // Up a core several stand one over another: each by how high it is.
+            for (n, (host, landing, _, z)) in landings.into_iter().enumerate() {
                 let own = rl.junctions.iter().find(|j| (j.host, j.landing) == (host, landing));
-                ui.label(tf("Landing {}", &[&(n + 1).to_string()]));
+                ui.label(tf("Landing {} at {}", &[&(n + 1).to_string(), &m.units.length_with_unit(z)]));
                 let mut pick = |ui: &mut Ui, key: &str, now: Option<Value>, all: &[(Value, &str)]| {
                     let by_type = t("By type");
                     let shown = all.iter().find(|(v, _)| Some(v) == now.as_ref()).map_or(by_type, |(_, l)| l);

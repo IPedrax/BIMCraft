@@ -3001,7 +3001,7 @@ pub static ALL: &[Command] = &[
         "{id, landing?: index, host?: index, at?: [x, y], transition?: continuous|gooseneck|separate|raised|null, fitting?: usual|eased|mitred|null} \
          joins the rails of railing `id` at one landing apart from its type: `landing` as listed (of its `host`, the first unless it says), \
          or the one nearest to `at`; `transition` is how the rails cross it and `fitting` how their changes of slope there are made (null: \
-         as its type says). Every other landing stays as its type has it. Returns {landings: [{host, on, landing, at, transition, \
+         as its type says). Every other landing stays as its type has it. Returns {landings: [{host, on, landing, at, z, transition, \
          fitting}]}, each landing the railing crosses; with no change, only that",
         railing_junction,
     ),
@@ -27413,10 +27413,10 @@ fn railing_junction(s: &mut Session, p: &Value) -> R {
     let hosts = crate::railings::hosts(&rl);
     let listed: Vec<Value> = landings
         .iter()
-        .map(|&(host, landing, at)| {
+        .map(|&(host, landing, at, z)| {
             let j = rl.junctions.iter().find(|j| (j.host, j.landing) == (host, landing));
             let on = hosts.get(host).and_then(|g| m.elements.id(*g));
-            json!({"host": host, "on": on, "landing": landing, "at": [at.0, at.1],
+            json!({"host": host, "on": on, "landing": landing, "at": [at.0, at.1], "z": z,
                 "transition": j.and_then(|j| j.transition), "fitting": j.and_then(|j| j.fitting)})
         })
         .collect();

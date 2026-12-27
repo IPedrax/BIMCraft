@@ -97,6 +97,24 @@ pub(crate) fn risen(m: &Model, before: &Model, changed: &[Id]) -> Vec<Railing> {
     out
 }
 
+/// The railings of stairs `changed` since `before` on storeys they had then and have no more: there is nothing for them to go along.
+pub(crate) fn sunk(m: &Model, before: &Model, changed: &[Id]) -> Vec<Id> {
+    let mut out = Vec::new();
+    for &id in changed {
+        let (Some(Element::Stair(now)), Some(Element::Stair(was))) = (m.elements.get(id), before.elements.get(id)) else { continue };
+        let (now, was) = (m.storeys(now), before.storeys(was));
+        let gone: Vec<Guid> = was.iter().map(|w| w.0).filter(|w| now.iter().all(|s| s.0 != *w)).collect();
+        if gone.is_empty() {
+            continue;
+        }
+        let host = m.guid(id);
+        let there =
+            |e: &Element| matches!(e, Element::Railing(rl) if rl.host == Some(host) && rl.storey.is_some_and(|on| gone.contains(&on)));
+        out.extend(m.elements.iter().filter(|(_, e)| there(e)).map(|(id, _)| *id));
+    }
+    out
+}
+
 /// The handrails stair `st` is due between its two sides: `between` of them up each flight, as far from each other as from the
 /// sides.
 pub fn middles(m: &Model, st: &Stair, between: usize) -> Vec<RailingMiddle> {
