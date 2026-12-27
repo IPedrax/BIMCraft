@@ -128,3 +128,46 @@ fn a_file_keeps_a_stair_s_lines_and_a_stair_that_lost_a_flight_says_so() {
         .unwrap_err();
     assert!(e.to_string().contains("no flight 7"), "{e}");
 }
+
+#[test]
+fn a_plan_dimensions_the_stair_s_own_storey_whatever_levels_stand_between() {
+    let (mut s, id) = turning();
+    let level = s.model.levels()[0].0;
+    // A level drawn at the landing's height is no storey of the stair; nor does a foot under its level leave a flight out.
+    run(&mut s, "level", json!({"name": "Mid", "elevation": 1850}));
+    run(&mut s, "modify", json!({"id": id, "base_offset": 300}));
+    let made = placed(&run(&mut s, "stair_dimensions", json!({"id": id, "view": level})));
+    assert_eq!(made.iter().filter(|(_, r)| r[0].contains("treads at")).count(), 2, "both flights: {made:?}");
+    let mid = s.model.levels().iter().find(|(_, l)| l.name == "Mid").unwrap().0;
+    assert!(s.execute("stair_dimensions", &json!({"id": id, "view": mid})).is_err());
+    // A flight taken out from under its dimensions is refused by the name of the view that has them.
+    let e = s.execute("modify", &json!({"id": id, "landings": []})).unwrap_err().to_string();
+    assert!(e.contains(s.model.view_name(level).unwrap()), "{e}");
+}
+
+#[test]
+fn a_section_of_three_storeys_keeps_each_count_beside_its_flight_at_1_to_100() {
+    let mut s = Session::new();
+    for (name, z) in [("Two", 3000), ("Three", 7500), ("Four", 10500)] {
+        if !s.model.levels().iter().any(|(_, l)| (l.elevation - f64::from(z)).abs() < 1.0) {
+            run(&mut s, "level", json!({"name": name, "elevation": z}));
+        }
+    }
+    let (level, top) = (s.model.levels()[0].0, s.model.levels().iter().find(|(_, l)| l.elevation > 10000.0).unwrap().0);
+    let id = run(
+        &mut s,
+        "stair",
+        json!({"start": [0, 0], "angle": 0, "width": 1200, "riser": 180, "tread": 280, "level": level, "top_level": top,
+        "multistorey": true, "landings": [{"at": 9, "turn": 180}]}),
+    )["id"]
+        .as_u64()
+        .unwrap();
+    let view = run(&mut s, "section", json!({"start": [-3000, -3000], "end": [6000, -3000], "depth": 9000}))["id"].as_u64().unwrap();
+    run(&mut s, "scale", json!({"view": view, "scale": 100}));
+    let made = placed(&run(&mut s, "stair_dimensions", json!({"id": id, "view": view})));
+    assert_eq!(made[0].1[0], "9 risers at 176.5 = 1588", "a size that multiplies out: {made:?}");
+    assert!(made[0].1.len() >= 6, "{made:?}");
+    let Some(Element::Dimension(d)) = s.model.elements.get(made[0].0) else { panic!() };
+    let places = crate::render::dimension_text_places(&s.model, d);
+    assert!(places.iter().all(|p| !p.leader), "no count leaves its flight: {places:?}");
+}
