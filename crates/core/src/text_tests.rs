@@ -1414,3 +1414,29 @@ fn misspelled_words_are_listed_where_asked_and_the_projects_own_are_right() {
     s.model_mut().language = crate::language::Language::French;
     assert!(s.execute("check_spelling", &json!({})).is_err() && s.execute("check_spelling", &json!({"english": "both"})).is_ok());
 }
+
+#[test]
+fn a_replace_leaves_the_texts_in_groups_and_says_how_many() {
+    let (mut s, grouped) = with_note("Master bath, master bed", "2.5mm", json!({}));
+    let free = run(&mut s, "text", json!({"text": "Master plan", "at": [0, 3000]}))["id"].as_u64().unwrap() as Id;
+    let table = run(&mut s, "table", json!({"at": [0, 9000], "columns": [{"heading": "Master"}], "rows": [["x"]]}));
+    let _ = table;
+    run(&mut s, "create_group", json!({"ids": [grouped]}));
+    let r = run(&mut s, "find_replace", json!({"find": "master", "with": "Primary", "in": ["notes"]}));
+    assert_eq!((r["replaced"].as_u64(), r["in_groups"].as_u64()), (Some(1), Some(2)), "{r}");
+    assert_eq!((note(&s, free).text.as_str(), note(&s, grouped).text.as_str()), ("Primary plan", "Master bath, master bed"));
+    let steps = s.history().len();
+    let r = run(&mut s, "find_replace", json!({"find": "master", "with": "Primary", "in": ["notes"]}));
+    assert_eq!((r["replaced"].as_u64(), s.history().len()), (Some(0), steps));
+    let r = run(&mut s, "find_replace", json!({"find": "master", "with": "Primary", "in": ["tables"]}));
+    assert_eq!(r["replaced"].as_u64(), Some(1), "a column's heading: {r}");
+}
+
+#[test]
+fn marks_that_begin_no_element_are_read_once() {
+    let start = std::time::Instant::now();
+    for html in ["<".repeat(300_000), "< ".repeat(200_000)] {
+        assert!(crate::text::paste::from_html(&html).unwrap().text.starts_with('<'));
+    }
+    assert!(start.elapsed().as_secs() < 20);
+}

@@ -1763,7 +1763,7 @@ msgstr ""
 msgid "Add the parameters of another file to this dictionary."
 msgstr ""
 
-#: crates/ui-egui/src/spelling.rs:179
+#: crates/ui-egui/src/spelling.rs:182
 msgid "Add to Dictionary"
 msgstr ""
 
@@ -2456,11 +2456,11 @@ msgstr ""
 msgid "Amendments:"
 msgstr "Emendas:"
 
-#: crates/ui-egui/src/spelling.rs:42
+#: crates/ui-egui/src/spelling.rs:44
 msgid "American"
 msgstr ""
 
-#: crates/ui-egui/src/spelling.rs:44
+#: crates/ui-egui/src/spelling.rs:46
 msgid "American or British"
 msgstr ""
 
@@ -4525,7 +4525,7 @@ msgstr ""
 msgid "Bringing the project up to date"
 msgstr ""
 
-#: crates/ui-egui/src/spelling.rs:43
+#: crates/ui-egui/src/spelling.rs:45
 msgid "British"
 msgstr ""
 
@@ -5790,11 +5790,11 @@ msgstr ""
 msgid "Chair"
 msgstr "Cadeira"
 
-#: crates/ui-egui/src/spelling.rs:185
+#: crates/ui-egui/src/spelling.rs:188
 msgid "Change"
 msgstr ""
 
-#: crates/ui-egui/src/spelling.rs:184
+#: crates/ui-egui/src/spelling.rs:187
 msgid "Change All"
 msgstr ""
 
@@ -5836,11 +5836,11 @@ msgstr "Alterar inclinação: os tubos selecionados passam a cair com a inclina�
 msgid "Change Slope: type the slope in per cent in the Options Bar first"
 msgstr "Alterar inclinação: digite antes a inclinação, em porcentagem, na Barra de opções"
 
-#: crates/ui-egui/src/spelling.rs:184
+#: crates/ui-egui/src/spelling.rs:187
 msgid "Change it in every text"
 msgstr ""
 
-#: crates/ui-egui/src/spelling.rs:185
+#: crates/ui-egui/src/spelling.rs:188
 msgid "Change it in the first text that has it, and go to the next"
 msgstr ""
 
@@ -5848,7 +5848,7 @@ msgstr ""
 msgid "Change the stair to this one. You can undo it."
 msgstr "Trocar a escada por esta. Pode ser desfeito."
 
-#: crates/ui-egui/src/spelling.rs:156
+#: crates/ui-egui/src/spelling.rs:159
 msgid "Change to:"
 msgstr ""
 
@@ -7654,7 +7654,7 @@ msgstr ""
 #: crates/ui-egui/src/site/mod.rs:738
 #: crates/ui-egui/src/site/stormwater.rs:341
 #: crates/ui-egui/src/site/stormwater.rs:406
-#: crates/ui-egui/src/spelling.rs:183
+#: crates/ui-egui/src/spelling.rs:186
 #: crates/ui-egui/src/steel.rs:488
 #: crates/ui-egui/src/tabcolors.rs:140
 #: crates/ui-egui/src/table_edit.rs:607
@@ -10405,7 +10405,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:29478
+#: crates/core/src/commands.rs:29489
 msgid "Dependent"
 msgstr "Dependente"
 
@@ -10537,7 +10537,7 @@ msgstr "Desanexar topo/base"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:29097
+#: crates/core/src/commands.rs:29108
 #: crates/ui-egui/src/draw.rs:888
 #: crates/ui-egui/src/editor/document.rs:1020
 #: crates/ui-egui/src/editor/document.rs:1700
@@ -11244,7 +11244,7 @@ msgstr ""
 msgid "Downward"
 msgstr ""
 
-#: crates/core/src/commands.rs:29168
+#: crates/core/src/commands.rs:29179
 #: crates/ui-egui/src/fillpatterns.rs:594
 msgid "Drafting"
 msgstr "Desenho"
@@ -12729,7 +12729,7 @@ msgstr ""
 msgid "Ends turned up"
 msgstr "Pontas dobradas para cima"
 
-#: crates/ui-egui/src/spelling.rs:121
+#: crates/ui-egui/src/spelling.rs:124
 msgid "English:"
 msgstr ""
 
@@ -16828,7 +16828,7 @@ msgstr "Se você não salvar, as alterações valem mesmo assim para este projet
 msgid "If you don't, the changes since it was last saved are lost."
 msgstr "Se não salvar, as alterações desde a última vez em que foi salvo serão perdidas."
 
-#: crates/ui-egui/src/spelling.rs:178
+#: crates/ui-egui/src/spelling.rs:181
 msgid "Ignore"
 msgstr ""
 
@@ -18824,7 +18824,7 @@ msgstr ""
 msgid "Leave the file's parameter out."
 msgstr ""
 
-#: crates/ui-egui/src/spelling.rs:178
+#: crates/ui-egui/src/spelling.rs:181
 msgid "Leave the word as it is until this closes"
 msgstr ""
 
@@ -22501,7 +22501,7 @@ msgstr ""
 msgid "No members yet: its Framing Rule lays them once its contour is drawn and generate runs."
 msgstr ""
 
-#: crates/ui-egui/src/spelling.rs:130
+#: crates/ui-egui/src/spelling.rs:133
 msgid "No misspelled words."
 msgstr ""
 
@@ -22630,7 +22630,7 @@ msgstr "Nenhuma solução"
 msgid "No source given."
 msgstr "Nenhuma fonte informada."
 
-#: crates/ui-egui/src/spelling.rs:167
+#: crates/ui-egui/src/spelling.rs:170
 msgid "No suggestions."
 msgstr ""
 
@@ -31395,7 +31395,7 @@ msgstr "{} selecionados."
 msgid "Selected {}; nothing has these: {}"
 msgstr "{} selecionados; nada tem estes: {}"
 
-#: crates/ui-egui/src/find_replace.rs:324
+#: crates/ui-egui/src/find_replace.rs:333
 msgid "Selection"
 msgstr ""
 
@@ -33000,8 +33000,8 @@ msgid "Specify {}"
 msgstr "Especificar {}"
 
 #: crates/ui-egui/src/lib.rs:8536
-#: crates/ui-egui/src/spelling.rs:109
-#: crates/ui-egui/src/spelling.rs:110
+#: crates/ui-egui/src/spelling.rs:112
+#: crates/ui-egui/src/spelling.rs:113
 msgid "Spelling"
 msgstr ""
 
@@ -34540,7 +34540,7 @@ msgstr ""
 msgid "Take the rooms picked off their plans, and their tags with them; they stay in the schedule"
 msgstr ""
 
-#: crates/ui-egui/src/spelling.rs:179
+#: crates/ui-egui/src/spelling.rs:182
 msgid "Take the word as right in this project from now on"
 msgstr ""
 
@@ -37217,7 +37217,7 @@ msgstr "Este BIMCraft não tem acesso à rede."
 msgid "This Project"
 msgstr ""
 
-#: crates/ui-egui/src/find_replace.rs:320
+#: crates/ui-egui/src/find_replace.rs:329
 msgid "This View"
 msgstr ""
 
@@ -39062,7 +39062,7 @@ msgstr "Desbloquear"
 msgid "Unlock alignment"
 msgstr "Desbloquear alinhamento"
 
-#: crates/core/src/commands.rs:30045
+#: crates/core/src/commands.rs:30056
 msgid "Unnamed"
 msgstr "Sem nome"
 
@@ -40617,7 +40617,7 @@ msgstr ""
 msgid "Where two walls or grids cross"
 msgstr "Onde duas paredes ou eixos se cruzam"
 
-#: crates/ui-egui/src/find_replace.rs:318
+#: crates/ui-egui/src/find_replace.rs:327
 msgid "Where:"
 msgstr ""
 
@@ -40665,7 +40665,7 @@ msgstr ""
 msgid "Whole Number"
 msgstr ""
 
-#: crates/ui-egui/src/find_replace.rs:319
+#: crates/ui-egui/src/find_replace.rs:328
 msgid "Whole Project"
 msgstr ""
 
@@ -43432,6 +43432,10 @@ msgstr "{} hospeda a sessão agora"
 msgid "{} hosts the session now: the others have moved there"
 msgstr "{} hospeda a sessão agora: os outros se mudaram para lá"
 
+#: crates/ui-egui/src/find_replace.rs:310
+msgid "{} in groups left as they are: change them in Edit Group."
+msgstr ""
+
 #: crates/ui-egui/src/assistant.rs:297
 #: crates/ui-rune/src/ui/assistant/page.rs:157
 msgid "{} in · {} out · {} total"
@@ -43693,7 +43697,7 @@ msgstr "{} m/s"
 msgid "{} made at {}"
 msgstr ""
 
-#: crates/ui-egui/src/find_replace.rs:358
+#: crates/ui-egui/src/find_replace.rs:367
 msgid "{} matches"
 msgstr ""
 
@@ -43940,7 +43944,7 @@ msgstr ""
 msgid "{} redefined from lines"
 msgstr "{} redefinido a partir de linhas"
 
-#: crates/ui-egui/src/find_replace.rs:228
+#: crates/ui-egui/src/find_replace.rs:308
 msgid "{} replaced."
 msgstr ""
 
@@ -44095,6 +44099,10 @@ msgstr ""
 msgid "{} things in this file are left out: this BIMCraft can't read them."
 msgstr ""
 
+#: crates/ui-egui/src/spelling.rs:145
+msgid "{} times"
+msgstr ""
+
 #: crates/ui-egui/src/keynotes.rs:101
 msgid "{} to decide below."
 msgstr ""
@@ -44197,7 +44205,7 @@ msgstr ""
 msgid "{} widths × {} depths"
 msgstr ""
 
-#: crates/ui-egui/src/spelling.rs:131
+#: crates/ui-egui/src/spelling.rs:134
 msgid "{} words are not in the dictionary. Click one to see it."
 msgstr ""
 

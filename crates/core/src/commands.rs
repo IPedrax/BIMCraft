@@ -3295,14 +3295,14 @@ pub static ALL: &[Command] = &[
          and sheet names (all, or those `in` names), everywhere, or in `view` or elements `ids` alone. Any case unless `case`; \
          with `whole`, whole words alone. Without `with` it changes nothing and lists each `texts` {id, kind, view, count, text: the \
          words round the first} and how many are `found`; with `with` (\"\" takes them out) it replaces them all and says how \
-         many it `replaced`. A note's lists and bold stay as they are",
+         many it `replaced`; what is in a group is left, `in_groups` of them: change it in `edit_group`. A note's lists and bold stay as they are",
         find_replace,
     ),
     other(
         "check_spelling",
         ui_msg!("Check Spelling"),
         "{in?: [notes|dimensions|tables|rooms|sheets, …], view?, ids?: [id, …], english?: american|british|both, suggest?: word} lists the \
-         `words` typed in the project that no dictionary holds, each {word, count, suggestions}, and changes nothing: put another in its \
+         `words` typed in the project that no dictionary holds, each {word, count, suggestions: for the first twenty}, and changes nothing: put another in its \
          place with `find_replace` {find, with, case: true, whole: true}. Where it looks is as `find_replace`'s. `english` is \
          american by default in a project of feet or inches, both in others; the dictionary is English alone, so in a project of another \
          language `english` must be said. Words of building are in it, and the project's own (`spelling_words`); what has a digit, \
@@ -24474,7 +24474,7 @@ fn text_scope(c: &str, m: &Model, p: &Value) -> Result<TextScope, String> {
 }
 
 fn find_replace(s: &mut Session, p: &Value) -> R {
-    use crate::text::find::{MAX_FIND, Query, hits, replace};
+    use crate::text::find::{MAX_FIND, Query, grouped, hits, replace};
     let c = "find_replace";
     only(c, p, &["find", "with", "case", "whole", "in", "view", "ids"])?;
     let line = |k: &str| match p.get(k) {
@@ -24491,9 +24491,11 @@ fn find_replace(s: &mut Session, p: &Value) -> R {
     let q = Query { find, case: flag(c, p, "case")?, whole: flag(c, p, "whole")?, kinds, view, ids };
     if let Some(with) = with {
         // A command that changes nothing leaves no step to undo.
-        let any = !hits(m, &q).is_empty();
-        let n = if any { replace(s.model_mut(), &q, &with) } else { 0 };
-        return Ok(json!({"replaced": n}));
+        let found = hits(m, &q);
+        let leave = grouped(m, &found, s.group_scope().as_ref());
+        let left: usize = found.iter().filter(|h| leave.contains(&h.shown)).map(|h| h.count).sum();
+        let n = if found.len() > leave.len() { replace(s.model_mut(), &q, &with, &leave) } else { 0 };
+        return Ok(if left > 0 { json!({"replaced": n, "in_groups": left}) } else { json!({"replaced": n}) });
     }
     let found = hits(m, &q);
     let total: usize = found.iter().map(|h| h.count).sum();
@@ -24520,6 +24522,8 @@ fn english_param(c: &str, m: &Model, p: &Value) -> Result<crate::text::spell::En
 
 fn check_spelling(s: &mut Session, p: &Value) -> R {
     use crate::text::{find::Query, spell};
+    /// How many words come with their suggestions.
+    const SUGGESTED: usize = 20;
     let c = "check_spelling";
     only(c, p, &["in", "view", "ids", "english", "suggest"])?;
     let m = &s.model;
@@ -24530,8 +24534,15 @@ fn check_spelling(s: &mut Session, p: &Value) -> R {
     }
     let (kinds, view, ids) = text_scope(c, m, p)?;
     let found = spell::misspelled(m, &Query { kinds, view, ids, ..Query::default() }, english);
-    let words: Vec<Value> =
-        found.iter().map(|(word, count)| json!({"word": word, "count": count, "suggestions": spell::suggest(word, english)})).collect();
+    let words: Vec<Value> = found
+        .iter()
+        .enumerate()
+        .map(|(i, (word, count))| match i {
+            // Each is a look through the whole dictionary.
+            0..SUGGESTED => json!({"word": word, "count": count, "suggestions": spell::suggest(word, english)}),
+            _ => json!({"word": word, "count": count}),
+        })
+        .collect();
     Ok(json!({"words": words}))
 }
 
@@ -24545,7 +24556,7 @@ fn spelling_words(s: &mut Session, p: &Value) -> R {
             .map(|v| v.as_str().map(|w| w.trim().replace('’', "'")))
             .collect::<Option<Vec<_>>>()
             .ok_or_else(|| bad(c, format!("`{k}` is a list of words"))),
-        _ => Err(bad(c, format!("`{k}` is a list of words"))),
+        _ => Err(bad(c, format!("`{k}` is a list of at most {} words", crate::text::spell::MAX_WORDS))),
     };
     let (add, remove) = (list("add")?, list("remove")?);
     if let Some(w) = remove.iter().find(|w| !s.model.spelling_words.contains(*w)) {

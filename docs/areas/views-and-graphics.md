@@ -409,7 +409,7 @@ What comes in is hostile: its size, elements, rules and tags are capped, and any
 **Words are found and replaced across a project** (`text/find.rs`, the `find_replace` command): in text notes, what is typed at
 dimensions, note blocks, text tables and table headings, room names and sheet names, everywhere, in one view or in the elements
 given. A note's lists and bold stay, and what comes in is lettered as the first character it replaces; words of notes that carry on
-are found in the one that shows them. Annotate > Find/Replace (`find_replace.rs`) lists them as they are typed, beside the drawing and not over
+are found in the one that shows them. What is in a group is left, and said (`in_groups`): it changes in Edit Group. Annotate > Find/Replace (`find_replace.rs`) lists them as they are typed, beside the drawing and not over
 the whole window; a click on a row opens the view or sheet and selects the text, Enter goes to the next, and Replace and Replace All
 are the command. The list is found again only when the project or what is asked changed. The Family Editor has a dialog of its own.
 
@@ -422,6 +422,8 @@ in capitals are checked too, but not those of up to four letters (GWB, TYP), nor
 Suggestions are the words one or two letters away, the commonest first, and first of all the same letters in another order or
 other vowels between the same consonants. Annotate > Spelling (`spelling.rs`) lists the words, with Change, Change All, Ignore and Add to
 Dictionary; it changes them with `find_replace`.
+
+`check_spelling` gives suggestions for its first twenty words, as each is a look through the whole dictionary; `suggest` gives any other's.
 
 **A text type may be all capitals** (`TextType::all_caps`, All Caps in its properties): notes, tags and labels of it are drawn in capitals
 and keep their text as it was typed, so taking it off brings the small letters back, and find and spelling read what was typed. A

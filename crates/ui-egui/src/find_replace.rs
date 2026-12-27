@@ -53,7 +53,7 @@ pub(crate) struct FindReplace {
     /// What was found last, of which project and by what: found again only when one of them changes.
     found: Option<(Weak<Model>, Query, Arc<Vec<Hit>>)>,
     /// How many were just replaced, said in the window: a note over the drawing would stand on its buttons.
-    replaced: Option<u64>,
+    replaced: Option<String>,
     focus: bool,
     /// Where its window stands.
     at: Option<Pos2>,
@@ -225,7 +225,7 @@ impl BimApp {
             });
             ui.add_space(4.0);
             let found = tf("Found {} in {} texts. Click one to see it.", &[&total.to_string(), &hits.len().to_string()]);
-            let replaced = d.replaced.map(|n| tf("{} replaced.", &[&n.to_string()]));
+            let replaced = d.replaced.clone();
             let said = match (d.find.is_empty(), total) {
                 (true, _) => t("Type the words to find.").to_string(),
                 (_, 0) if replaced.is_some() => replaced.unwrap_or_default(),
@@ -283,7 +283,7 @@ impl BimApp {
             let only = d.row.and_then(|i| hits.get(i)).filter(|_| one);
             let command = d.command(&q, only);
             if let Some(done) = self.run("find_replace", command) {
-                d.replaced = done["replaced"].as_u64();
+                d.replaced = Some(replaced(&done));
             }
             if one {
                 // What was replaced leaves the list, unless what came in holds it again: then the next is after it.
@@ -300,6 +300,15 @@ impl BimApp {
         if !close {
             self.find_replace = Some(d);
         }
+    }
+}
+
+/// What a replace says: how many, and how many it left in groups.
+pub(crate) fn replaced(done: &Value) -> String {
+    let said = tf("{} replaced.", &[&done["replaced"].as_u64().unwrap_or_default().to_string()]);
+    match done["in_groups"].as_u64() {
+        Some(n) => format!("{said} {}", tf("{} in groups left as they are: change them in Edit Group.", &[&n.to_string()])),
+        None => said,
     }
 }
 

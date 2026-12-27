@@ -26,6 +26,8 @@ bargeboards
 basecoat
 baseplate
 baseplates
+batt
+bd
 beadboard
 bedmold
 bedmould
@@ -43,6 +45,7 @@ brickmold
 brickmolds
 brickmould
 brickmoulds
+btm
 bullnose
 bullnosed
 busbar
@@ -108,10 +111,12 @@ dwg
 dwgs
 décor
 elastomeric
+elec
 elevs
 embedment
 entablature
 entablatures
+excl
 exfiltration
 extrados
 faceplate
@@ -178,6 +183,7 @@ intumescent
 isocyanurate
 isolators
 joisted
+jts
 keyway
 keyways
 kickplate
@@ -197,6 +203,7 @@ luan
 luminaire
 luminaires
 manuf
+mech
 microlam
 microlams
 micropile
@@ -330,6 +337,7 @@ streetscape
 strikeplate
 stringcourse
 stringcourses
+struct
 subbase
 subbases
 subfascia

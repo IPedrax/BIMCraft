@@ -152,6 +152,14 @@ fn texts(e: &mut Element, mut each: impl FnMut(&mut String)) {
         Element::Table(t) => {
             each(&mut t.title);
             t.items.iter_mut().for_each(&mut each);
+            // A legend's headings and a graphic schedule's are named by the program, but for the names given in their place.
+            let typed = t.kind == crate::table::TableKind::Table && t.graphic.is_none();
+            for c in &mut t.columns {
+                if typed {
+                    each(&mut c.heading);
+                }
+                each(&mut c.label);
+            }
             // A cell that shows something of the project's is that thing's to change.
             t.rows.iter_mut().flatten().filter(|c| c.source.is_none()).for_each(|c| each(&mut c.value));
         }
@@ -269,9 +277,14 @@ pub(super) fn read(m: &Model, q: &Query, mut each: impl FnMut(&str)) {
     }
 }
 
-/// `with` put in place of what `q` finds, and how many there were. A note's bold and its lists stay as they are.
-pub fn replace(m: &mut Model, q: &Query, with: &str) -> usize {
-    let found = hits(m, q);
+/// Of `found`, what a group not in Edit Group (`editing`) holds to its type: changed there alone.
+pub fn grouped(m: &Model, found: &[Hit], editing: Option<&crate::groups::Scope>) -> BTreeSet<Id> {
+    found.iter().filter(|h| crate::groups::held(m, &[h.id, h.shown], editing).is_some()).map(|h| h.shown).collect()
+}
+
+/// `with` put in place of what `q` finds, but in `leave`, and how many there were. A note's bold and its lists stay as they are.
+pub fn replace(m: &mut Model, q: &Query, with: &str, leave: &BTreeSet<Id>) -> usize {
+    let found: Vec<Hit> = hits(m, q).into_iter().filter(|h| !leave.contains(&h.shown)).collect();
     let wanted: Vec<char> = q.find.chars().collect();
     let added = with.chars().count();
     let mut done = 0;
