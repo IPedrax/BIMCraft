@@ -1388,7 +1388,13 @@ fn post_places(p: &PostPart, depth: f64, line: &Line, stations: &[f64], stretche
 /// ramp (its walk line and half its width), or a surface (a floor's, a roof's or a toposolid's top, as the 3D view has
 /// it).
 enum Host {
-    Stair { runs: Vec<crate::stairs::Run>, pads: Vec<crate::stairs::Pad>, rise: f64 },
+    /// `floors`: which of its pads are the floors its storeys meet at.
+    Stair {
+        runs: Vec<crate::stairs::Run>,
+        pads: Vec<crate::stairs::Pad>,
+        floors: Vec<usize>,
+        rise: f64,
+    },
     Ramp(Vec<(P2, f64)>, f64),
     Surface(Vec<crate::view3d::Solid>),
 }
@@ -1405,8 +1411,8 @@ impl Host {
         let e = m.elements.get(g)?;
         match e {
             Element::Stair(st) => {
-                let l = crate::stairs::with_floors(m, st, storey)?;
-                Some(Host::Stair { runs: l.runs, pads: l.pads, rise: m.flight(st).1 })
+                let (l, floors) = crate::stairs::with_floors(m, st, storey)?;
+                Some(Host::Stair { runs: l.runs, pads: l.pads, floors, rise: m.flight(st).1 })
             }
             Element::Ramp(_) => {
                 let l = crate::stairs::layout(m, e)?;
@@ -1447,7 +1453,7 @@ impl Host {
     /// turn or flights one over another, what is within two risers of being as near to `by` high as any.
     fn under(&self, i: usize, p: P2, by: Option<f64>) -> Option<(Under, f64, f64)> {
         match self {
-            Host::Stair { runs, pads, rise } => {
+            Host::Stair { runs, pads, floors, rise } => {
                 let steps = Host::on_runs(runs, p).map(|(a, ri, r)| {
                     let each = (r.z.1 - r.z.0) / f64::from(r.risers);
                     let going = r.going();
@@ -1457,8 +1463,10 @@ impl Host {
                 // A landing flat; a winder (a spiral's step, a curved flight's) a step of its own. Past its flights,
                 // landings and winders (before its foot, past its top) it is no host: what is there is.
                 let off = |q: &crate::stairs::Pad| if geom::contains(&q.ring, p) { 0.0 } else { edge_distance(&q.ring, p).max(1e-9) };
+                // A floor over the stair's foot is not what a railing beginning there stands on.
+                let far = |j: usize, z: f64| floors.contains(&j) && by.is_none_or(|by| (z - by).abs() > TURN);
                 let mut near: Vec<(f64, usize, &crate::stairs::Pad)> =
-                    pads.iter().enumerate().map(|(j, q)| (off(q), j, q)).filter(|x| x.0 <= NEAR_PAD).collect();
+                    pads.iter().enumerate().map(|(j, q)| (off(q), j, q)).filter(|x| x.0 <= NEAR_PAD && !far(x.1, x.2.z)).collect();
                 near.sort_by(|x, y| x.0.total_cmp(&y.0));
                 let on = |(_, j, q): (f64, usize, &crate::stairs::Pad)| {
                     if q.tread { (Under::Step(i, runs.len() + j, 0), q.z, *rise) } else { (Under::Landing(i, j), q.z, 0.0) }

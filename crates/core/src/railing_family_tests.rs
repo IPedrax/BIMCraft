@@ -1250,6 +1250,8 @@ fn the_inside_handrail_goes_round_a_tight_well_unbroken_at_its_own_height() {
 /// A core of three storeys, its stair round a 150 mm well with walls about it, and its railings: the stair, and each railing with its
 /// side and the storey it goes up.
 fn core(s: &mut Session) -> (u64, Vec<(u64, Side, Option<Guid>)>) {
+    let two = s.model.levels().iter().find(|(_, l)| l.name == "Level 2").unwrap().0;
+    run(s, "delete", json!({"ids": [two]}));
     for (i, z) in [3600, 7200, 10800, 14400].into_iter().enumerate() {
         run(s, "level", json!({"name": format!("C{}", i + 2), "elevation": z}));
     }
