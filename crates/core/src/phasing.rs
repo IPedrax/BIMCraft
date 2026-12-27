@@ -2447,6 +2447,69 @@ mod tests {
             let covering = bands.iter().filter(|band| crate::geom::contains(band, point)).count();
             assert_eq!(covering, 1, "the offset corner's brick square is covered once at {point:?}: {bands:?}");
         }
+
+        // A stacked node, 26/12/2026 night: 100323's brick meets the unclad
+        // 100248 at (-5570, 9540), with the clad 100318 ending near the same
+        // node. The clad wall took the diagonal cap and the unclad one kept a
+        // straight cap across the corner square, so their outlines overlapped
+        // there and the brick advanced over the neighbour's top, striped where
+        // the tops disputed it. The corner is shared: both caps run on the
+        // diagonal and the square is covered once.
+        let mut s = Session::new();
+        let small =
+            run(&mut s, "wall", json!({"points": [[-3600, 9540], [-5570, 9540]], "type": "Generic - 150mm"}))["ids"][0].as_u64().unwrap();
+        let plain =
+            run(&mut s, "wall", json!({"points": [[-5570, 9540], [-5570, 1890]], "type": "Generic - 150mm"}))["ids"][0].as_u64().unwrap();
+        let stacked =
+            run(&mut s, "wall", json!({"points": [[-5520, 9490], [-5520, 17160]], "type": "Generic - 250mm"}))["ids"][0].as_u64().unwrap();
+        run(&mut s, "wall_composition", json!({"id": small, "phase": "New Construction", "layers": brick_in}));
+        run(
+            &mut s,
+            "wall_composition",
+            json!({"id": plain, "phase": "New Construction", "layers": [
+                {"function": "structure", "material": "Concrete", "thickness": 150}
+            ]}),
+        );
+        run(
+            &mut s,
+            "wall_composition",
+            json!({"id": stacked, "phase": "New Construction", "layers": [
+                {"function": "structure", "material": "Concrete", "thickness": 250},
+                {"function": "finish", "material": "Brick", "thickness": 10}
+            ]}),
+        );
+        let outlines: Vec<_> = [small, plain]
+            .iter()
+            .map(|id| crate::walls::outline_filtered_in_phase(&s.model, *id, None, &|_| true, Some("New Construction")))
+            .collect();
+        for point in [P2(-5600.0, 9500.0), P2(-5520.0, 9580.0)] {
+            let covering = outlines.iter().filter(|outline| crate::geom::contains(outline, point)).count();
+            assert_eq!(covering, 1, "the stacked corner square is covered once at {point:?}: {outlines:?}");
+        }
+
+        // A finish that exists only on walls: the geometry phase a view is
+        // built in follows wall compositions too, or the new finish is read in
+        // the last phase and stands in the existing view — a strip of it along
+        // the terrace floor's edge in Fabio's photos, where it should not be.
+        let mut s = Session::new();
+        let wall =
+            run(&mut s, "wall", json!({"points": [[4730, 21440], [4730, 10690]], "type": "Generic - 250mm"}))["ids"][0].as_u64().unwrap();
+        run(
+            &mut s,
+            "wall_composition",
+            json!({"id": wall, "phase": "New Construction", "layers": [
+                {"function": "structure", "material": "Concrete", "thickness": 250},
+                {"function": "finish", "material": "Rev Ceramico - Pedra Paulistinha", "thickness": 10}
+            ]}),
+        );
+        let existing = crate::graphics::Graphics { phase: Some("Existing".to_string()), ..Default::default() };
+        assert_eq!(
+            crate::graphics::Phased::of(&s.model, &existing).phase.as_deref(),
+            Some("Existing"),
+            "the existing view builds its walls in the existing phase"
+        );
+        let reform = crate::graphics::Graphics { phase: Some("New Construction".to_string()), ..Default::default() };
+        assert_eq!(crate::graphics::Phased::of(&s.model, &reform).phase.as_deref(), Some("New Construction"));
     }
 
     /// Fabio's small wall, 26/12/2026: Generic - 150mm, top attached, a Brick finish

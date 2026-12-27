@@ -888,10 +888,23 @@ fn end_geometry(
     // diagonal, its finish bands cut at 45 degrees and stopping at the obstacle,
     // never entering the neighbour and never leaving the corner empty. Most of
     // Fabio's real corners are such nodes, and asking for exactly two arms refused
-    // them all. A wall of structure alone at such a node keeps the ordinary cap.
+    // them all. A wall of structure alone at such a node corners the same way
+    // when the neighbour it meets carries the finishes: the corner is shared,
+    // and giving only the clad wall the diagonal cap left this wall's cap
+    // straight across the corner square, the two outlines overlapping there
+    // and the finish advancing over this wall's top — Fabio's 100323 brick
+    // over the unclad 100248 at their stacked node, striped where the two
+    // tops dispute the same triangle. Only where neither side carries a
+    // finish does the ordinary cap stand, as it always did.
     let upright = |id: Id| m.wall(id).is_none_or(|x| x.slant == 0.0);
     let clad = m.wall_layers_at(w, phase).iter().any(|l| l.function != Function::Structure);
-    if !through && upright(me.id) && (n == 2 || clad) {
+    let clad_neighbour = |a: &Arm| {
+        m.wall(a.id).is_some_and(|o| {
+            m.wall_snapshot_at(o, phase).is_some() || m.wall_layers_at(o, phase).iter().any(|l| l.function != Function::Structure)
+        })
+    };
+    let neighbour_clad = arms.iter().any(|a| a.id != me.id && me.way.dot(a.way).abs() < 1e-9 && clad_neighbour(a));
+    if !through && upright(me.id) && (n == 2 || clad || neighbour_clad) {
         // At a node of three or more arms both neighbours may be perpendicular:
         // the wall this one corners with, and the wall running on past the corner
         // in line with it. The corner is with the clad neighbour — the one whose
@@ -901,11 +914,6 @@ fn end_geometry(
         // corner, through 100135's structure, and showed as a thin line on the
         // far face. A clad neighbour is tried first; an unclad one still closes
         // the corner where no clad neighbour does.
-        let clad_neighbour = |a: &Arm| {
-            m.wall(a.id).is_some_and(|o| {
-                m.wall_snapshot_at(o, phase).is_some() || m.wall_layers_at(o, phase).iter().any(|l| l.function != Function::Structure)
-            })
-        };
         // Every perpendicular arm is a candidate, not only the angular
         // neighbours: at Fabio's node the wall above (100323) also ends near
         // 100137's start, so the brick 100135 was neither prev nor next and
