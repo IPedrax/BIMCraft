@@ -4087,6 +4087,9 @@ pub struct Railing {
     /// stair's edge: a new one's; one of an older file stays where it was drawn.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub over_stringer: bool,
+    /// Up the middle of its stair, `side` none: which flight, and where across it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub middle: Option<RailingMiddle>,
     /// What the newel at the foot of the stair it goes along stands on.
     #[serde(default)]
     pub newel_seat: NewelSeat,
@@ -4122,6 +4125,22 @@ impl Railing {
         }
         self.junctions.retain(|j| of(j.host).is_some());
         self.junctions.iter_mut().for_each(|j| j.host = of(j.host).unwrap_or(j.host));
+    }
+}
+
+/// Where a handrail between a stair's two sides stands: up its `flight`, counted from 0 going up, and how far `across` it, from 0
+/// at its left edge to 1 at its right.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RailingMiddle {
+    pub flight: usize,
+    pub across: f64,
+}
+
+impl RailingMiddle {
+    /// As it is in the stair's mirror image.
+    pub fn mirrored(self) -> RailingMiddle {
+        RailingMiddle { across: 1.0 - self.across, ..self }
     }
 }
 
@@ -7171,6 +7190,9 @@ pub struct RailPart {
     /// What carries it where it stands off the posts or runs along a wall.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bracket: Option<Bracket>,
+    /// How far it runs on past the stair, as a building code asks of a handrail, and how it ends there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_on: Option<RunOn>,
     /// How far it runs on past the railing's start and past its end, level, the way the line goes there.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub extend_start: f64,
@@ -7179,6 +7201,31 @@ pub struct RailPart {
     /// Its values of the project's type parameters for rails (`railingrail`), by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
+}
+
+/// How a handrail runs on past the ends of its stair: `top` level past the top riser, mm, and `bottom` treads' depth past the
+/// bottom one, at the stair's slope (a railing along nothing sloped runs on `top` at both its ends); and where it `ends`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RunOn {
+    #[serde(default)]
+    pub top: f64,
+    #[serde(default)]
+    pub bottom: f64,
+    #[serde(default)]
+    pub ends: RailEnd,
+}
+
+/// Where a rail that runs on ends: in the air, turned to the wall its brackets are on, back into the guard's last post, or down
+/// to the floor.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RailEnd {
+    #[default]
+    Open,
+    Wall,
+    Guard,
+    Floor,
 }
 
 /// The profile family a rail is shaped by, or the baluster family a post or a baluster is, and its type of it.
@@ -7208,6 +7255,7 @@ impl RailPart {
             cap: _,
             role: _,
             bracket,
+            run_on: _,
             extend_start: _,
             extend_end: _,
             params: _,
@@ -19835,6 +19883,17 @@ impl Model {
                             return Err(format!("{who}: host {} isn't a stair or a ramp", self.shown(h)));
                         }
                     }
+                    (Some(h), None) if let Some(at) = rl.middle => {
+                        if !matches!(self.elements.get(h), Some(Element::Stair(_))) {
+                            return Err(format!(
+                                "{who}: host {} isn't a stair, whose flight a handrail goes up the middle of",
+                                self.shown(h)
+                            ));
+                        }
+                        if !(0.0..=1.0).contains(&at.across) {
+                            return Err(format!("{who}: `across` is from 0, the stair's left edge, to 1, its right, not {}", at.across));
+                        }
+                    }
                     (Some(_), None) => {
                         return Err(format!("{who}: a railing on a stair or a ramp runs along its left or its right side"));
                     }
@@ -19864,7 +19923,8 @@ impl Model {
                 }
                 let line = crate::stairs::railing(self, rl);
                 let length: f64 = line.windows(2).map(|w| w.first().zip(w.get(1)).map_or(0.0, |(a, b)| a.0.dist(b.0))).sum();
-                if length <= TOL {
+                // A handrail up a flight its stair no longer has waits for it, drawn nowhere.
+                if length <= TOL && rl.middle.is_none() {
                     return Err(format!("{who}: its path has no length"));
                 }
                 crate::railings::check_count(self, &who, t, length)?;

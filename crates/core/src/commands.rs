@@ -31,9 +31,9 @@ use crate::model::{
     FramingMember, FramingRule, FramingSystem, Grid, Guid, HostRef, Hosted, Id, Key, Landing, Layer, LeaderKind, Level, Line, Location,
     MAX_COORD, MAX_JOINS, MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, MemberSection, Model, Note, Oblique, Opening, OpeningType, Orient,
     PARAMETER_CATEGORIES, ParameterKind, Pattern, PatternLayer, Perspective, PlanView, PliesAxis, PointCloud, ProjectParameter,
-    PropertyLine, Railing, RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule,
-    Scope, Section, SectionBox, Shaft, Sheet, Side, Spot, Stair, SystemKind, TOL, Tag, TagOrientation, TitleAlign, Toposolid, Unbound,
-    View3D, Viewport, Wall, WallArea, WallType, heading,
+    PropertyLine, RailRole, Railing, RailingMiddle, RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType, Room, RoomArea,
+    RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section, SectionBox, Shaft, Sheet, Side, Spot, Stair, SystemKind, TOL, Tag,
+    TagOrientation, TitleAlign, Toposolid, Unbound, View3D, Viewport, Wall, WallArea, WallType, heading,
 };
 use crate::paint;
 use crate::phasing;
@@ -2975,7 +2975,7 @@ pub static ALL: &[Command] = &[
         "railing",
         ui_msg!("Railing"),
         &[],
-        "{host: a stair or a ramp, side?: left|right, over_stringer?: true, newel_seat?: floor|tread, landing_drop?: mm, type?} | {path: [[x,y],…], level?, base_offset?, hosts?: [id,…], type?} a \
+        "{host: a stair or a ramp, side?: left|right, over_stringer?: true, newel_seat?: floor|tread, landing_drop?: mm, type?, wall_type? (the type down a side that runs along a wall, `type` down an open one), middle_type? (the type of the handrails up the middle of its flights, as many as the building code's reach asks: none on a narrow stair)} | {path: [[x,y],…], level?, base_offset?, hosts?: [id,…], type?} a \
          railing along the stair's or the ramp's sides (both, or the one going up it on `side`), 50 mm in from its edges, or \
          `over_stringer` (unless false) along the middle of a stair's closed stringer, climbing with it, going where it goes, the newel at the stair's foot on the \
          `floor` in front of the first riser or on the first `tread` (`newel_seat`), those at landings running `landing_drop` below them; or along `path`, `base_offset` mm above the level, or above the stairs, ramps \
@@ -27095,6 +27095,7 @@ fn sides(c: &str, s: &mut Session, p: &Value, id: Id, level: Guid) -> Result<Vec
         newel_seat: Default::default(),
         landing_drop: 0.0,
         junctions: Vec::new(),
+        middle: None,
         parts: Vec::new(),
     };
     Ok([Side::Left, Side::Right].into_iter().map(|side| m.insert(Element::Railing(railing(side)))).collect())
@@ -27201,6 +27202,7 @@ fn railing(s: &mut Session, p: &Value) -> R {
         newel_seat,
         landing_drop,
         junctions: Vec::new(),
+        middle: None,
         parts: Vec::new(),
     };
     let made: Vec<Railing> = match id_opt(c, p, "host")? {
@@ -27213,7 +27215,31 @@ fn railing(s: &mut Session, p: &Value) -> R {
                 Some("right") => vec![Side::Right],
                 Some(other) => return Err(bad(c, format!("`side` is left or right, going up, not `{other}`"))),
             };
-            sides.into_iter().map(|side| base(level, Vec::new(), Some(host), Some(side))).collect()
+            let mut made: Vec<Railing> = sides.iter().map(|side| base(level, Vec::new(), Some(host), Some(*side))).collect();
+            // A handrail stands off its guard, or its wall, into the stair: on the right side that is the other way across.
+            let handrail = |n: &str| m.types.railing.get(n).is_some_and(|t| t.rails.iter().any(|r| r.role == RailRole::Handrail));
+            // The side along a wall, the wall's own type; the open one, the guard's.
+            if !absent(p.get("wall_type")) {
+                let own = string(c, p, "wall_type")?.unwrap_or_default();
+                let id = m.elements.id(host).ok_or_else(|| bad(c, format!("no stair or ramp {host}")))?;
+                for r in made.iter_mut().filter(|r| r.side.is_some_and(|side| crate::railings::sides::along_wall(m, id, side))) {
+                    r.type_name.clone_from(&own);
+                }
+            }
+            made.iter_mut().for_each(|r| r.flip = r.side == Some(Side::Right) && handrail(&r.type_name));
+            if !absent(p.get("middle_type")) {
+                let own = string(c, p, "middle_type")?.unwrap_or_default();
+                let Some(Element::Stair(st)) = m.elements.get(host) else {
+                    return Err(bad(c, "`middle_type` goes up the flights of a stair; a ramp's handrails are along its sides"));
+                };
+                let due = m.rules::<crate::codes::handrails::HandrailRules>().between(st.width);
+                made.extend(crate::railings::sides::middles(m, st, due).into_iter().map(|at| Railing {
+                    type_name: own.clone(),
+                    middle: Some(at),
+                    ..base(level, Vec::new(), Some(host), None)
+                }));
+            }
+            made
         }
         None => {
             let mut r = base(level_param(c, m, p, "level")?, points(c, p, "path")?, None, None);
@@ -27227,11 +27253,37 @@ fn railing(s: &mut Session, p: &Value) -> R {
     let m = s.model_mut();
     let ids: Vec<Id> = made.into_iter().map(|r| m.insert(Element::Railing(r))).collect();
     let mut reply = json!({"ids": ids});
+    if ids.iter().any(|id| matches!(m.elements.get(*id), Some(Element::Railing(rl)) if rl.host.is_some())) {
+        let along = ids.iter().filter_map(|id| match m.elements.get(*id) {
+            Some(Element::Railing(rl)) => Some(json!({"id": id, "type": rl.type_name, "side": rl.side, "middle": rl.middle})),
+            _ => None,
+        });
+        reply["railings"] = along.collect();
+    }
     let warnings = railing_warnings(m, &ids);
     if !warnings.is_empty() {
         reply["warnings"] = json!(warnings);
     }
     Ok(reply)
+}
+
+/// Railing type params `p` with each rail's `run_on` of "code" what the project's building code asks of a handrail, ending in the
+/// wall its brackets are on, back in the guard it stands beside, or at the floor.
+fn railing_run_on(m: &Model, p: &Value) -> Value {
+    let mut p = p.clone();
+    let Some(Value::Array(rails)) = p.get_mut("rails") else { return p };
+    for r in rails.iter_mut().filter(|r| r.get("run_on").and_then(Value::as_str) == Some("code")) {
+        let to = r.get("bracket").and_then(|b| b.get("to")).and_then(Value::as_str);
+        let beside =
+            r.get("offset").and_then(Value::as_f64).is_some_and(|x| x.abs() > r.get("width").and_then(Value::as_f64).unwrap_or(0.0));
+        let ends = match to {
+            Some("wall") => crate::model::RailEnd::Wall,
+            _ if beside => crate::model::RailEnd::Guard,
+            _ => crate::model::RailEnd::Floor,
+        };
+        r["run_on"] = json!(crate::railings::run_on_code(m, ends));
+    }
+    p
 }
 
 /// How the families shaping the posts and balusters of railings `ids` don't fit them, a line for each.
@@ -27263,7 +27315,7 @@ fn railing_hosts(s: &mut Session, p: &Value) -> R {
     if rl.host.is_some_and(|h| remove.contains(&h)) {
         // Its line stays where it is, as a path; it stops following that stair or ramp.
         rl.path = stairs::railing(m, &rl).into_iter().map(|(p, _)| p).collect();
-        rl.side = None;
+        (rl.side, rl.middle) = (None, None);
     }
     rl.drop_hosts(|h| remove.contains(h));
     for g in add {
@@ -34341,12 +34393,13 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                     Some(v) => serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`{key}` is {shape}: {e}"))),
                 }
             }
+            let p = &railing_run_on(m, p);
             let rails = part(
                 c,
                 p,
                 "rails",
                 old.rails,
-                "[{name, shape?: rectangle|circle, width, depth?, profile?: {family, type} (a profile family's type, in place of shape, width and depth), height, offset?, material?, bend?, corner?, fitting?: usual|eased|mitred, at_posts?: over|stops|beside, cap?, role?: guard|handrail|both, bracket?: {to?: post|wall, spacing? (0: at each post), width?: 12, drop?: 60, reach? (the wall from the rail's middle, left of the line, right when flipped), material?}, extend_start?, extend_end?, params?}, …]",
+                "[{name, shape?: rectangle|circle, width, depth?, profile?: {family, type} (a profile family's type, in place of shape, width and depth), height, offset?, material?, bend?, corner?, fitting?: usual|eased|mitred, at_posts?: over|stops|beside, cap?, role?: guard|handrail|both, bracket?: {to?: post|wall, spacing? (0: at each post), width?: 12, drop?: 60, reach? (the wall from the rail's middle, left of the line, right when flipped), material?}, run_on?: {top?: mm level past the top riser, bottom?: treads deep past the bottom one, at the slope, ends?: open|wall|guard|floor} or \"code\" (as the project's building code asks of handrails), extend_start?, extend_end?, params?}, …]",
             )?;
             let posts = part(
                 c,
@@ -36255,6 +36308,7 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             Some(h) if within(h) => {
                 if mo.mirror {
                     rl.side = rl.side.map(other_side);
+                    rl.middle = rl.middle.map(RailingMiddle::mirrored);
                 }
             }
             Some(_) => return Err(bad(c, format!("railing {id} goes only with its stair or ramp; select that too"))),
@@ -37291,7 +37345,10 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
                     o.offset = m.wall(o.host).map_or(o.offset, |w| Axis::of(w).length() - o.offset);
                     o.flip_hand = !o.flip_hand;
                 }
-                Element::Railing(r) if mo.mirror => r.side = r.side.map(other_side),
+                Element::Railing(r) if mo.mirror => {
+                    r.side = r.side.map(other_side);
+                    r.middle = r.middle.map(RailingMiddle::mirrored);
+                }
                 _ => {}
             }
             (id, e)

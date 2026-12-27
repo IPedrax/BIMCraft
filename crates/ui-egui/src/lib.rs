@@ -1204,6 +1204,9 @@ pub struct BimApp {
     dormer_window: bool,
     /// Stairs and ramps made with a railing down each side; the Ramp tool's top, width and slope.
     railings: bool,
+    /// The Railing tool's types down a side along a wall and up the middle of a wide stair, where they aren't the one picked.
+    railing_wall: Option<String>,
+    railing_middle: Option<String>,
     ramp_top: Option<Option<Id>>,
     ramp_height: String,
     ramp_width: String,
@@ -2903,6 +2906,8 @@ impl BimApp {
             dormer_height: units.length(1200.0),
             dormer_window: true,
             railings: true,
+            railing_wall: None,
+            railing_middle: None,
             ramp_top: Some(None),
             ramp_height: units.length(600.0),
             ramp_width: units.length(bimcraft_core::codes::library_rules::<bimcraft_core::codes::checks::RampRules>().width),
@@ -10309,6 +10314,37 @@ impl BimApp {
                         ui.checkbox(&mut self.stair_clockwise, t("Clockwise"));
                     }
                     ui.checkbox(&mut self.railings, t("Railings"));
+                }
+                Tool::Railing(pts) if pts.is_empty() => {
+                    let names: Vec<String> = self.session.model.types.railing.keys().cloned().collect();
+                    let mut pick = |label: &'static str, salt: &str, none: &'static str, tip: &'static str, now: &mut Option<String>| {
+                        now.take_if(|n| !names.contains(n));
+                        let l = ui.label(t(label));
+                        let shown = now.clone().unwrap_or_else(|| t(none).to_string());
+                        let combo = egui::ComboBox::from_id_salt(salt).selected_text(shown).show_ui(ui, |ui| {
+                            ui.selectable_value(now, None, t(none));
+                            for n in &names {
+                                ui.selectable_value(now, Some(n.clone()), n);
+                            }
+                        });
+                        combo.response.labelled_by(l.id).on_hover_text(t(tip));
+                    };
+                    pick(
+                        msg!("Along a wall:"),
+                        "railing-wall-type",
+                        msg!("The same type"),
+                        msg!("The railing type for a side of the stair that runs along a wall. The type picked goes down the open side."),
+                        &mut self.railing_wall,
+                    );
+                    pick(
+                        msg!("Up the middle:"),
+                        "railing-middle-type",
+                        msg!("No railing"),
+                        msg!(
+                            "The railing type up the middle of each flight, where the stair is so wide that the building code asks for one."
+                        ),
+                        &mut self.railing_middle,
+                    );
                 }
                 Tool::Ramp(_) => {
                     if let Some(level) = self.plan_level() {

@@ -39,6 +39,13 @@
    "handrail_max": 965.2,
    "guard_min": 1066.8
   },
+  "handrails": {
+   "extension_top": 304.8,
+   "extension_bottom_treads": 1.0,
+   "reach": 762.0,
+   "wall_clearance": 38.1,
+   "projection_max": 114.3
+  },
   "ramps": {
    "slope": 8.333333333333334,
    "width": 1219.2,
@@ -198,6 +205,11 @@
   "stairs.handrail_min": "IBC 2021 1014.2, 34 in (unchecked)",
   "stairs.handrail_max": "IBC 2021 1014.2, 38 in (unchecked)",
   "stairs.guard_min": "IBC 2021 1015.3, 42 in (unchecked)",
+  "handrails.extension_top": "IBC 2021 1014.6 and ADA 505.10.2, 12 in level past the top riser: read in the Access Board's stair guide (unchecked)",
+  "handrails.extension_bottom_treads": "IBC 2021 1014.6 and ADA 505.10.3, one tread's depth at the slope past the bottom riser: read in the Access Board's stair guide (unchecked)",
+  "handrails.reach": "IBC 2021 1014.9, within 30 in of the width required: read in a manufacturer's summary (unchecked)",
+  "handrails.wall_clearance": "IBC 2021 1014.7 and ADA 505.5, 1 1/2 in (unchecked)",
+  "handrails.projection_max": "IBC 2021 1014.8, 4 1/2 in each side: read in a manufacturer's summary (unchecked)",
   "ramps.slope_max": "IBC 2021 1012.2, 1 in 12 (unchecked)",
   "ramps.run_rise_max": "IBC 2021 1012.4, 30 inches (unchecked)",
   "ramps.width_min": "IBC 2021 1012.5.1, 36 inches clear between handrails (unchecked)",

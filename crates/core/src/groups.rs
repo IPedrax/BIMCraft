@@ -742,6 +742,7 @@ fn moved(
         e @ (Element::Door(_) | Element::Window(_)) => Ok(e),
         Element::Railing(mut r) if r.host.is_some() => {
             if mirror {
+                r.middle = r.middle.map(crate::model::RailingMiddle::mirrored);
                 r.side = r.side.map(|s| match s {
                     crate::model::Side::Left => crate::model::Side::Right,
                     crate::model::Side::Right => crate::model::Side::Left,

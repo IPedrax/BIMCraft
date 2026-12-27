@@ -6532,7 +6532,9 @@ impl BimApp {
             // A stair or a ramp picked: one down each side; else the path's next point.
             Tool::Railing(path) => match (path.is_empty(), hovered) {
                 (true, Some(host)) => {
-                    let p = self.typed("railing", json!({"host": host}));
+                    let stair = matches!(self.session.model.elements.get(host), Some(Element::Stair(_)));
+                    let middle = self.railing_middle.clone().filter(|_| stair);
+                    let p = self.typed("railing", json!({"host": host, "wall_type": self.railing_wall, "middle_type": middle}));
                     self.run("railing", p);
                 }
                 _ => {

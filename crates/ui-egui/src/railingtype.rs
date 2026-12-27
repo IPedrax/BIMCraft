@@ -10,7 +10,7 @@ use bimcraft_core::family::Category;
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{
     AtPosts, Bracket, BracketTo, Element, Fitting, Grows, Id, Model, POST_PAST, PanelPart, ParameterKind, PartAt, PartShape, Placing,
-    PostKind, PostPart, RailPart, RailProfile, RailRole, RailingPartKind, RailingType, Scope, Transition,
+    PostKind, PostPart, RailEnd, RailPart, RailProfile, RailRole, RailingPartKind, RailingType, RunOn, Scope, Transition,
 };
 use bimcraft_core::railings::{self, Piece, Which};
 use bimcraft_core::units::Units;
@@ -489,6 +489,41 @@ impl RailingEditor {
                         "Spacing 0 puts a bracket at each post. The wall is to the left of the railing, or to its right when it is flipped."
                     ),
                 );
+                section(ui, msg!("Past the Stair"), |ui| {
+                    // Where it can end: in its wall, or in the guard it stands beside, only where it has one.
+                    let walled = r.bracket.as_ref().is_some_and(|b| b.to == BracketTo::Wall);
+                    let beside = r.offset.abs() > r.width;
+                    let mut ends = r.run_on.as_ref().map(|x| x.ends);
+                    let mut ways = vec![(None, t("Stops with the stair").to_string()), (Some(RailEnd::Open), t("Runs on").to_string())];
+                    if walled {
+                        ways.push((Some(RailEnd::Wall), t("Runs on, then into the wall").to_string()));
+                    }
+                    if beside {
+                        ways.push((Some(RailEnd::Guard), t("Runs on, then back to the guard").to_string()));
+                    }
+                    ways.push((Some(RailEnd::Floor), t("Runs on, then down to the floor").to_string()));
+                    row(ui, msg!("At the stair's ends"), |ui| pick(ui, "rail-run-on", &mut ends, &ways));
+                    // What it ended in, its wall or its guard, taken from it: it runs on only.
+                    if ends.is_some_and(|e| (e == RailEnd::Wall && !walled) || (e == RailEnd::Guard && !beside)) {
+                        ends = Some(RailEnd::Open);
+                    }
+                    r.run_on = match (ends, r.run_on.take()) {
+                        (None, _) => None,
+                        (Some(ends), None) => Some(railings::run_on_code(m, ends)),
+                        (Some(ends), Some(x)) => Some(RunOn { ends, ..x }),
+                    };
+                    if let Some(x) = &mut r.run_on {
+                        row(ui, msg!("Past the top step"), |ui| length(ui, &mut x.top, units));
+                        row(ui, msg!("Past the bottom step, in treads"), |ui| {
+                            ui.add(DragValue::new(&mut x.bottom).range(0.0..=10.0).speed(0.1).max_decimals(2));
+                        });
+                        row(ui, "", |ui| {
+                            if ui.button(t("As the building code asks")).clicked() {
+                                *x = railings::run_on_code(m, x.ends);
+                            }
+                        });
+                    }
+                });
                 section(ui, msg!("Connections"), |ui| {
                     let bends = [
                         (Fitting::Usual, t("As the connection says").to_string()),

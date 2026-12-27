@@ -1076,3 +1076,167 @@ fn a_wall_handrail_up_a_stair_stands_on_brackets_off_the_wall() {
     assert!(rl.over_stringer);
     assert_eq!(crate::stairs::railing(&s.model, rl)[0].0.0, x);
 }
+
+/// A guard with a handrail on brackets off its posts, and a wall's handrail, both running on as the building code asks; and one
+/// that stands by itself: the types `Guard`, `Wall rail` and `Middle rail`.
+fn commercial(s: &mut Session) {
+    run(s, "building_code", json!({"set": "ibc"}));
+    let hand = |more: Value| {
+        let mut h = json!({"name": "Hand", "shape": "circle", "width": 38, "height": 914, "at_posts": "beside", "role": "handrail", "run_on": "code"});
+        h.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        h
+    };
+    run(
+        s,
+        "type",
+        json!({"category": "railing", "name": "Guard", "rails": [{"name": "Top", "width": 40, "height": 1067, "role": "guard"},
+            hand(json!({"offset": -80, "bracket": {}}))], "posts": [{"name": "Post", "width": 40, "spacing": 1200, "top": "Top"}]}),
+    );
+    run(
+        s,
+        "type",
+        json!({"category": "railing", "name": "Wall rail", "rails": [hand(json!({"offset": -8, "bracket": {"to": "wall", "spacing": 1200, "reach": 58}}))]}),
+    );
+    run(
+        s,
+        "type",
+        json!({"category": "railing", "name": "Middle rail", "rails": [hand(json!({"at_posts": "over"}))],
+            "posts": [{"name": "Post", "width": 40, "spacing": 1200, "top": "Hand"}]}),
+    );
+}
+
+/// The centre line of rail `name` of railing `id`, its brackets left out.
+fn rail_line(s: &Session, id: u64, name: &str) -> Vec<P3> {
+    let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+    let of = |p: &crate::railings::Part| !p.bracket && p.at.kind == RailingPartKind::Rail && p.at.name == name;
+    let part = crate::railings::parts(&s.model, rl).into_iter().find(of).unwrap();
+    if let Piece::Sweep { path, .. } = part.piece { path } else { panic!() }
+}
+
+#[test]
+fn a_stair_gets_a_guard_on_its_open_side_and_a_handrail_along_its_wall_in_one_step() {
+    let mut s = Session::new();
+    commercial(&mut s);
+    // Up north, 1200 wide, its left edge along a wall's face.
+    let stair = run(&mut s, "stair", json!({"start": [0, 0], "angle": 90, "width": 1200, "landings": []}))["id"].as_u64().unwrap();
+    let Some(Element::Stair(st)) = s.model.elements.get(stair).cloned() else { panic!() };
+    let l = crate::stairs::layout(&s.model, &Element::Stair(st)).unwrap();
+    let (foot, top) = (l.walk[0].0, l.walk.last().unwrap().0);
+    let wall = run(&mut s, "wall", json!({"points": [[foot.0 - 750.0, foot.1 - 500.0], [top.0 - 750.0, top.1 + 500.0]]}));
+    let w = wall["ids"][0].as_u64().unwrap();
+    let Some(Element::Wall(w)) = s.model.elements.get(w) else { panic!() };
+    let half = s.model.thickness(w) / 2.0;
+    assert!(half < 150.0, "its face is {} off the stair", 150.0 - half);
+    let made = run(&mut s, "railing", json!({"host": stair, "type": "Guard", "wall_type": "Wall rail", "middle_type": "Middle rail"}));
+    let made = made["railings"].as_array().unwrap().clone();
+    assert_eq!(made.len(), 2, "1200 is in reach from its two sides: {made:?}");
+    assert_eq!((made[0]["type"].as_str(), made[0]["side"].as_str()), (Some("Wall rail"), Some("left")));
+    assert_eq!((made[1]["type"].as_str(), made[1]["side"].as_str()), (Some("Guard"), Some("right")));
+    // Each handrail into the stair from its own side.
+    let x = |id: &Value| rail_line(&s, id["id"].as_u64().unwrap(), "Hand")[4][0] - foot.0;
+    assert!(x(&made[0]) > -600.0 && x(&made[1]) < 550.0 - 40.0, "{} {}", x(&made[0]), x(&made[1]));
+    // Two metres wide, it is out of reach in the middle: one up each flight, halfway.
+    let wide =
+        run(&mut s, "stair", json!({"start": [9000, 0], "angle": 90, "width": 2000, "landings": [{"at": 8}]}))["id"].as_u64().unwrap();
+    let made = run(&mut s, "railing", json!({"host": wide, "type": "Guard", "wall_type": "Wall rail", "middle_type": "Middle rail"}));
+    let made = made["railings"].as_array().unwrap().clone();
+    assert_eq!(made.iter().filter(|r| r["type"] == "Guard").count(), 2);
+    let middles: Vec<_> = made.iter().filter(|r| r["type"] == "Middle rail").collect();
+    assert_eq!(middles.len(), 2, "{made:?}");
+    let up = rail_line(&s, middles[1]["id"].as_u64().unwrap(), "Hand");
+    let low = rail_line(&s, middles[0]["id"].as_u64().unwrap(), "Hand");
+    assert!((up[0][0] - low[0][0]).abs() < 0.01 && up[0][2] > low[0][2] + 500.0, "{low:?} {up:?}");
+    // It widens with its stair.
+    run(&mut s, "modify", json!({"id": wide, "width": 2400}));
+    let id = middles[0]["id"].as_u64().unwrap();
+    let Some(Element::Stair(st)) = s.model.elements.get(wide).cloned() else { panic!() };
+    let walk = crate::stairs::layout(&s.model, &Element::Stair(st)).unwrap().walk[0].0;
+    assert!((rail_line(&s, id, "Hand")[0][0] - walk.0).abs() < 0.01);
+}
+
+#[test]
+fn a_handrail_runs_on_past_its_stair_as_the_code_asks_and_turns_back() {
+    let mut s = Session::new();
+    commercial(&mut s);
+    let stair = run(&mut s, "stair", json!({"start": [0, 0], "angle": 90, "width": 1200, "landings": []}))["id"].as_u64().unwrap();
+    let Some(e) = s.model.elements.get(stair).cloned() else { panic!() };
+    let l = crate::stairs::layout(&s.model, &e).unwrap();
+    let ((foot, _), (top, floor)) = (l.walk[0], *l.walk.last().unwrap());
+    let going = l.runs[0].going();
+    let id = run(&mut s, "railing", json!({"host": stair, "side": "right", "type": "Guard"}))["ids"][0].as_u64().unwrap();
+    let line = rail_line(&s, id, "Hand");
+    let far = |f: fn(f64, f64) -> f64, k: usize, from: f64| line.iter().map(|p| p[k]).fold(from, f);
+    // Level 12 in past the top riser, 36 in over the floor there.
+    assert!((far(f64::max, 1, f64::MIN) - (top.1 + 304.8)).abs() < 1.0, "{} {line:?}", top.1);
+    let at_top = line.iter().filter(|p| p[1] > top.1 + 200.0).map(|p| p[2]);
+    assert!(at_top.clone().count() > 0 && at_top.into_iter().all(|z| (z - (floor + 914.0 - 19.0)).abs() < 1.0), "{line:?}");
+    // One tread at the slope past the bottom riser.
+    assert!((far(f64::min, 1, f64::MAX) - (foot.1 - going)).abs() < 1.0, "{} {going} {line:?}", foot.1);
+    // Both ends back in the guard's posts, on the railing's own line.
+    let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+    let own = crate::stairs::railing(&s.model, rl);
+    for (end, on) in [(line[0], own[0].0), (line[line.len() - 1], own.last().unwrap().0)] {
+        assert!(P2(end[0], end[1]).dist(on) < 0.5, "{end:?} {on:?}");
+    }
+    // Run on further by hand, the turn goes along.
+    run(&mut s, "railing_part", json!({"id": id, "part": {"kind": "rail", "name": "Hand", "index": 0}, "extend_end": 200}));
+    let longer = rail_line(&s, id, "Hand");
+    assert!((longer.iter().map(|p| p[1]).fold(f64::MIN, f64::max) - (top.1 + 504.8)).abs() < 1.0);
+    let end = longer[longer.len() - 1];
+    assert!(P2(end[0], end[1]).dist(own.last().unwrap().0) < 0.5);
+    // A wall's ends in the wall, 58 from the rail's middle.
+    let id = run(&mut s, "railing", json!({"host": stair, "side": "left", "type": "Wall rail"}))["ids"][0].as_u64().unwrap();
+    let line = rail_line(&s, id, "Hand");
+    let (mid, end) = (line[line.len() / 2], line[line.len() - 1]);
+    assert!((mid[0] - end[0] - 58.0).abs() < 0.5 && (line[0][0] - end[0]).abs() < 0.5, "{line:?}");
+    // One that stands by itself goes down to the floor.
+    run(&mut s, "modify", json!({"id": id, "type": "Middle rail"}));
+    let line = rail_line(&s, id, "Hand");
+    assert!((line[line.len() - 1][2] - floor).abs() < 0.5, "{line:?}");
+    assert!((line[0][2] - l.walk[0].1).abs() < 0.5, "{line:?}");
+    // On a level floor it runs on level at both ends.
+    let id = run(&mut s, "railing", json!({"path": [[9000, 0], [12000, 0]], "type": "Middle rail"}))["ids"][0].as_u64().unwrap();
+    let line = rail_line(&s, id, "Hand");
+    let reach = line.iter().map(|p| p[0]).fold(f64::MAX, f64::min);
+    assert!((reach - (9000.0 - 304.8)).abs() < 0.5, "{line:?}");
+    for (rail, why) in [
+        (json!({"run_on": {"ends": "wall"}}), "bracket"),
+        (json!({"run_on": {"ends": "guard"}}), "offset"),
+        (json!({"run_on": {"top": 1e9}}), "3000"),
+        (json!({"run_on": {"bottom": -1}}), "treads"),
+    ] {
+        let mut r = json!({"name": "Hand", "width": 38, "height": 900});
+        r.as_object_mut().unwrap().extend(rail.as_object().unwrap().clone());
+        let e = fails(&mut s, "type", json!({"category": "railing", "name": "Bad", "rails": [r]}));
+        assert!(e.contains(why), "{e}");
+    }
+}
+
+#[test]
+fn the_inside_handrail_goes_round_a_tight_well_unbroken_at_its_own_height() {
+    for well in [0.0, 150.0, 300.0] {
+        let mut s = Session::new();
+        commercial(&mut s);
+        run(&mut s, "type", json!({"category": "railing", "name": "Guard", "transition": "raised"}));
+        let path = json!([{"to": [0, 3000]}, {"to": [1200.0 + well, 3000], "landing": true}, {"to": [1200.0 + well, -4000]}]);
+        let stair = run(&mut s, "stair", json!({"start": [0, 0], "width": 1200, "path": path}))["id"].as_u64().unwrap();
+        let id = run(&mut s, "railing", json!({"host": stair, "side": "right", "type": "Guard"}))["ids"][0].as_u64().unwrap();
+        let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+        let made = crate::railings::parts(&s.model, rl);
+        let hands = made.iter().filter(|p| !p.bracket && p.at.kind == RailingPartKind::Rail && p.at.name == "Hand").count();
+        assert_eq!(hands, 1, "one piece round a well of {well}");
+        // Never lower than its height over the steps and the landing it passes, nor up in the guard's top rail.
+        let line = crate::stairs::railing(&s.model, rl);
+        // Where it runs on past the stair's top there is no line under it.
+        let top = line.last().unwrap().0.1;
+        for p in rail_line(&s, id, "Hand").into_iter().filter(|p| p[1] > top + 1.0) {
+            let c = P2(p[0], p[1]);
+            let near = line.windows(2).map(|w| {
+                let k = crate::geom::param_on_segment(c, w[0].0, w[1].0);
+                (c.dist(w[0].0 + (w[1].0 - w[0].0) * k), w[0].1.max(w[1].1))
+            });
+            let z = near.min_by(|a, b| a.0.total_cmp(&b.0)).unwrap().1;
+            assert!(p[2] - z < 914.0 + 120.0, "a well of {well}: {} over {z} at {p:?}", p[2] - z);
+        }
+    }
+}
