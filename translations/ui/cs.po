@@ -5636,7 +5636,7 @@ msgstr "Viditelná středová značka"
 msgid "Center Marks"
 msgstr "Značky středu"
 
-#: crates/core/src/dims.rs:506
+#: crates/core/src/dims.rs:526
 msgid "Center of core"
 msgstr ""
 
@@ -13199,7 +13199,7 @@ msgstr ""
 msgid "Faces"
 msgstr ""
 
-#: crates/core/src/dims.rs:507
+#: crates/core/src/dims.rs:527
 msgid "Faces of core"
 msgstr ""
 
@@ -39822,7 +39822,7 @@ msgstr "Stěna podle plochy"
 msgid "Wall by Face (WB): a wall on each edge of the selected masses' footprints"
 msgstr "Stěna podle plochy (WB): stěna na každé hraně obrysu vybraných objemů"
 
-#: crates/core/src/dims.rs:504
+#: crates/core/src/dims.rs:524
 msgid "Wall centerlines"
 msgstr ""
 
@@ -39834,7 +39834,7 @@ msgstr ""
 msgid "Wall clearance {}"
 msgstr ""
 
-#: crates/core/src/dims.rs:505
+#: crates/core/src/dims.rs:525
 msgid "Wall faces"
 msgstr ""
 

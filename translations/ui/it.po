@@ -5637,7 +5637,7 @@ msgstr "Segno di centro visibile"
 msgid "Center Marks"
 msgstr "Segni di centro"
 
-#: crates/core/src/dims.rs:506
+#: crates/core/src/dims.rs:526
 msgid "Center of core"
 msgstr ""
 
@@ -13200,7 +13200,7 @@ msgstr "Faccia = indice del triangolo + coordinate baricentriche; spigolo/vertic
 msgid "Faces"
 msgstr ""
 
-#: crates/core/src/dims.rs:507
+#: crates/core/src/dims.rs:527
 msgid "Faces of core"
 msgstr ""
 
@@ -39823,7 +39823,7 @@ msgstr "Muro da faccia"
 msgid "Wall by Face (WB): a wall on each edge of the selected masses' footprints"
 msgstr "Muro da faccia (WB): un muro su ogni bordo dell'impronta dei volumi selezionati"
 
-#: crates/core/src/dims.rs:504
+#: crates/core/src/dims.rs:524
 msgid "Wall centerlines"
 msgstr ""
 
@@ -39835,7 +39835,7 @@ msgstr ""
 msgid "Wall clearance {}"
 msgstr ""
 
-#: crates/core/src/dims.rs:505
+#: crates/core/src/dims.rs:525
 msgid "Wall faces"
 msgstr ""
 
