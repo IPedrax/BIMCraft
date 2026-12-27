@@ -3055,12 +3055,16 @@ fn floor_turn(l: &Layout, d: f64) -> Option<(P2, P2)> {
     inside.then_some((a, b))
 }
 
-/// Whether railing `rl` goes on round the well of its stair from one storey to the next, on `side`.
+/// Whether a railing on `side` of stair `host` goes on round its well from each storey to the next: not where one of them is too
+/// low for the flights the others have.
 pub(crate) fn goes_round(m: &Model, host: crate::model::Guid, side: Side) -> bool {
     let Some(Element::Stair(st)) = m.elements.get(host) else { return false };
-    let Some((_, l)) = storeys(m, st).into_iter().next() else { return false };
-    let d = (l.width / 2.0 - RAILING_INSET).max(0.0);
-    floor_turn(&l, if side == Side::Left { d } else { -d }).is_some()
+    let all = storeys(m, st);
+    let round = |l: &Layout| {
+        let d = (l.width / 2.0 - RAILING_INSET).max(0.0);
+        floor_turn(l, if side == Side::Left { d } else { -d }).is_some()
+    };
+    all.iter().take(all.len().saturating_sub(1).max(1)).all(|(_, l)| round(l))
 }
 
 /// The line of railing `rl` down `side` of `l`, what it goes along: a stair's of several storeys goes round the well at each floor,
