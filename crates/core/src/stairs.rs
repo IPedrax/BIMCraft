@@ -2346,7 +2346,9 @@ fn structure(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
                     .filter_map(|(at, e)| shut(e).then_some(at))
                 {
                     let mut whole = Vec::new();
-                    under(&mut whole, 0.0, run.length, c, d, top - sd, floor, sloping(top));
+                    // A pan's first riser leans out over its foot, and stands between them there too.
+                    let foot = if pans { -t.nosing.max(0.0) } else { 0.0 };
+                    under(&mut whole, foot, run.length, c, d, top - sd, floor, sloping(top));
                     let way = if c < 0.0 { n * -1.0 } else { n };
                     out.extend(whole.into_iter().flat_map(|s| pan::section(s, way, sw, channel)));
                 }
