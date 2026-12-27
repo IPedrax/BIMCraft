@@ -2975,9 +2975,10 @@ pub static ALL: &[Command] = &[
         "railing",
         ui_msg!("Railing"),
         &[],
-        "{host: a stair or a ramp, side?: left|right, over_stringer?: true, type?} | {path: [[x,y],…], level?, base_offset?, hosts?: [id,…], type?} a \
+        "{host: a stair or a ramp, side?: left|right, over_stringer?: true, newel_seat?: floor|tread, landing_drop?: mm, type?} | {path: [[x,y],…], level?, base_offset?, hosts?: [id,…], type?} a \
          railing along the stair's or the ramp's sides (both, or the one going up it on `side`), 50 mm in from its edges, or \
-         `over_stringer` (unless false) along the middle of a stair's closed stringer, climbing with it, going where it goes; or along `path`, `base_offset` mm above the level, or above the stairs, ramps \
+         `over_stringer` (unless false) along the middle of a stair's closed stringer, climbing with it, going where it goes, the newel at the stair's foot on the \
+         `floor` in front of the first riser or on the first `tread` (`newel_seat`), those at landings running `landing_drop` below them; or along `path`, `base_offset` mm above the level, or above the stairs, ramps \
          and floors in `hosts` where it passes over them (see `railing_hosts`). Its type stacks its rails, posts, balusters and \
          panel over what it runs along",
         railing,
@@ -27075,6 +27076,8 @@ fn sides(c: &str, s: &mut Session, p: &Value, id: Id, level: Guid) -> Result<Vec
         hosts: Vec::new(),
         flip: false,
         over_stringer: true,
+        newel_seat: Default::default(),
+        landing_drop: 0.0,
         parts: Vec::new(),
     };
     Ok([Side::Left, Side::Right].into_iter().map(|side| m.insert(Element::Railing(railing(side)))).collect())
@@ -27161,6 +27164,12 @@ fn railing(s: &mut Session, p: &Value) -> R {
     let m = &s.model;
     let type_name = type_param(c, p, m, "railing")?;
     let over_stringer = p.get("over_stringer").is_none_or(Value::is_null) || flag(c, p, "over_stringer")?;
+    let newel_seat = match p.get("newel_seat") {
+        v if absent(v) => Default::default(),
+        Some(v) => serde_json::from_value(v.clone()).map_err(|_| bad(c, "`newel_seat` is \"floor\" or \"tread\""))?,
+        None => Default::default(),
+    };
+    let landing_drop = num(c, p, "landing_drop")?.unwrap_or(0.0);
     let base = |level, path, host, side| Railing {
         params: Default::default(),
         type_name: type_name.clone(),
@@ -27172,6 +27181,8 @@ fn railing(s: &mut Session, p: &Value) -> R {
         hosts: Vec::new(),
         flip: false,
         over_stringer: over_stringer && host.is_some(),
+        newel_seat,
+        landing_drop,
         parts: Vec::new(),
     };
     let made: Vec<Railing> = match id_opt(c, p, "host")? {
@@ -34203,7 +34214,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 p,
                 "posts",
                 old.posts,
-                "[{name, kind?: post|baluster, shape?, width, depth?, family?: {family, type} (a baluster family's type, in place of shape, width and depth), start_family?, end_family? (a post's at the railing's start and end, where they differ), spacing, steps?, skip_ends?, skip_landings?, flight_ends?, justify?, shift?, single?, per_tread? (a baluster's: so many on each of a stair's treads, `spacing` off them), bottom?: rail, bottom_offset?, top?: rail, top_offset?, past? (how far a post runs past a rail that stops at it: 60), offset?, material?, params?}, …]",
+                "[{name, kind?: post|baluster, shape?, width, depth?, family?: {family, type} (a baluster family's type, in place of shape, width and depth), start_family?, end_family? (a post's at the railing's start and end, where they differ), grows?: bottom|top (which end of a family's baluster takes up its height over the shortest), spacing, steps?, skip_ends?, skip_landings?, flight_ends?, justify?, shift?, single?, per_tread? (a baluster's: so many on each of a stair's treads, `spacing` off them), bottom?: rail, bottom_offset?, top?: rail, top_offset?, past? (how far a post runs past a rail that stops at it: 60), offset?, material?, params?}, …]",
             )?;
             let panel =
                 part(c, p, "panel", old.panel, "{thickness, offset?, bottom?, top?: rail, top_gap?, side_gap?, material?, params?}")?;

@@ -822,6 +822,13 @@ fn rows(category: &str) -> &'static [Row] {
             ("Constraints", "base_offset", "Base Offset", Length),
             ("Constraints", "host", "Host", Link),
             ("Constraints", "side", msg!("Side"), Shown),
+            (
+                "Constraints",
+                "newel_seat",
+                msg!("Starting Newel Stands On"),
+                Choice(&[("floor", msg!("Floor")), ("tread", msg!("First Tread"))]),
+            ),
+            ("Constraints", "landing_drop", msg!("Newel Drop Below Landings"), Length),
             ("Constraints", "flip", msg!("Flipped"), Flag),
             ("Dimensions", "height", "Height", LengthShown),
         ],

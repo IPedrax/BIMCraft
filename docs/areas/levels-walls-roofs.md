@@ -938,7 +938,11 @@ the flight, the first one's face over the riser's, each tread the same; on landi
 spacing. Between the last on a tread and a post no farther off than they are apart (and a baluster's own width, where the post takes the
 next one's place), none is added; farther off, the gap is filled as on the treads. A railing's line down a stair's side is
 50 mm in from its edge, so balusters meant to stand over an open stringer take
-an `offset` outward: 31 mm centres them on one 38 mm thick. Over a closed stringer the line of a railing with `over_stringer` (each
+an `offset` outward: 31 mm centres them on one 38 mm thick. The newel at a stair's foot stands on the floor, its back to the first riser and the rails run on to
+it, or on the first tread: the railing's `newel_seat` (`railings/seat.rs`). Those at landings stand on them, or run down below them
+by the railing's `landing_drop`. Balusters of a family on one tread are of different heights: they `grow` at the `bottom`, built as
+high as the shortest with the foot of each run down the rest, so their turnings step up with the rail, or at the `top` as the family's
+`Height` has it, their turnings level with each other. Over a closed stringer the line of a railing with `over_stringer` (each
 new one; one of an older file stays where it was) runs along the middle of the board (`stairs::railing_inset`). A rail runs on, level, `extend_start` and `extend_end` past the
 railing's ends (`path::extended`). A profiled rail (`railings::profiled`, `profile_section`) is its profile's outlines swept:
 the profile's x across, to the left of the railing's line, its y up, and its origin at the rail's `height` on the rail's line

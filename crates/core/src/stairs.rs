@@ -3024,6 +3024,11 @@ pub fn railing(m: &Model, rl: &Railing) -> Vec<(P2, f64)> {
     railing_of(m, rl, m.types.railing.get(&rl.type_name).unwrap_or(&usual))
 }
 
+/// [`railing`] along what it goes along alone, not begun at a newel in front of a stair's first riser.
+pub fn railing_along(m: &Model, rl: &Railing) -> Vec<(P2, f64)> {
+    railing(m, &Railing { newel_seat: crate::model::NewelSeat::Tread, ..rl.clone() })
+}
+
 /// [`railing`], its heights joined as type `t` says.
 pub(crate) fn railing_of(m: &Model, rl: &Railing, t: &crate::model::RailingType) -> Vec<(P2, f64)> {
     // Along a ramp drawn along a line or sketched: its side, in from its edge.
@@ -3049,7 +3054,8 @@ pub(crate) fn railing_of(m: &Model, rl: &Railing, t: &crate::model::RailingType)
     }
     let plan: Vec<P2> = line.iter().map(|(p, _)| *p).collect();
     let fallback = m.elevation(rl.level) + rl.base_offset;
-    crate::railings::follow(m, &crate::railings::hosts(rl), &plan, rl.base_offset, fallback, t)
+    let line = crate::railings::follow(m, &crate::railings::hosts(rl), &plan, rl.base_offset, fallback, t);
+    crate::railings::seat::from_floor(m, rl, t, line)
 }
 
 /// A railing's solids, each a ring in plan between two planes: its rails, posts, balusters and panels
