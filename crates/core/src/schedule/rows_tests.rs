@@ -296,3 +296,17 @@ fn what_a_sheets_plans_show_is_left_out_of_the_kept_rows_and_makes_none_again() 
     assert_eq!(rows(&s, Some(on[0])), 0);
     assert_eq!(made(&s), Some(0));
 }
+
+/// The numbers in a mark sort by value wherever they stand in it, and what follows one doesn't send it below the rest.
+#[test]
+fn marks_sort_by_the_numbers_in_them() {
+    let mut s = Session::new();
+    run(&mut s, "wall", json!({"points": [[0, 0], [20000, 0]]}));
+    for (i, mark) in ["D-10", "D-3", "D-101A", "D-2b", "D-102", "D-2", "D-101"].iter().enumerate() {
+        run(&mut s, "door", json!({"at": [1500 + 2500 * i, 0], "mark": mark}));
+    }
+    let mut sc = of("door", &["Mark"]);
+    sc.sort = vec![Sort { field: "Mark".into(), descending: false, footer: false }];
+    let marks: Vec<_> = table(&s.model, &sc).unwrap().rows.into_iter().map(|r| r[0].clone()).collect();
+    assert_eq!(marks, ["D-2", "D-2b", "D-3", "D-10", "D-101", "D-101A", "D-102"]);
+}
