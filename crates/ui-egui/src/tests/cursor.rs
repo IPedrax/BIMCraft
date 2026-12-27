@@ -1,7 +1,8 @@
-//! The pointer of a tool: over a view, the system's cursor takes the shape the tool in hand says (the arrow to pick, a
-//! crosshair for points, the text bar to type) and the tool's small symbol is drawn beside it; Modify leaves it alone.
+//! The pointer of a tool: over a view, a tool with a symbol keeps the system's arrow and its small symbol is drawn beside
+//! it; a tool a symbol would only repeat shows the crosshair with a dot, alone; a tool that cuts shows the craft knife,
+//! its tip the point that clicks; Modify leaves the pointer alone.
 use super::*;
-use crate::cursor::{Cursor, Pointer, symbol_rect};
+use crate::cursor::{Cursor, Picture, symbol_rect};
 use crate::icons::Icon;
 use egui::CursorIcon;
 
@@ -22,23 +23,27 @@ fn system(h: &Harness<BimApp>) -> CursorIcon {
     h.output().platform_output.cursor_icon
 }
 
+fn picture(h: &Harness<BimApp>) -> Option<egui::CustomCursorImage> {
+    h.output().platform_output.cursor_image.clone()
+}
+
 #[test]
 fn modify_leaves_the_pointer_as_it_is() {
     let mut h = app(WALLS);
     over(&mut h, P2(3000.0, 2000.0));
     assert_eq!(h.state().pointer_shown(), None);
-    assert_eq!(system(&h), CursorIcon::Default);
+    assert_eq!((system(&h), picture(&h)), (CursorIcon::Default, None));
 }
 
 #[test]
-fn a_tool_that_takes_points_shows_a_crosshair_and_its_symbol_beside_it() {
+fn a_tool_with_a_symbol_keeps_the_arrow_and_shows_its_symbol_beside_it() {
     let mut h = app(WALLS);
     shortcut(&mut h, "WA");
     let at = over(&mut h, P2(3000.0, 2000.0));
     let shown = h.state().pointer_shown().expect("the wall tool's pointer");
-    assert_eq!(shown.cursor, Cursor { pointer: Pointer::Cross, symbol: Some(Icon::Wall) });
+    assert_eq!(shown.cursor, Cursor::Symbol(Icon::Wall));
     assert_eq!(shown.symbol, Some(symbol_rect(at)), "the symbol beside the pointer");
-    assert_eq!(system(&h), CursorIcon::Crosshair);
+    assert_eq!((system(&h), picture(&h)), (CursorIcon::Default, None), "the system's own arrow");
     // Escape back to Modify: the plain arrow again.
     key(&mut h, Key::Escape);
     over(&mut h, P2(3000.0, 2000.0));
@@ -46,59 +51,64 @@ fn a_tool_that_takes_points_shows_a_crosshair_and_its_symbol_beside_it() {
 }
 
 #[test]
-fn a_tool_that_picks_keeps_the_arrow_and_shows_its_symbol() {
+fn a_tool_a_symbol_would_only_repeat_shows_the_dotted_crosshair_alone() {
+    let mut h = app(WALLS);
+    h.state_mut().set_tool(Tool::Section(None));
+    over(&mut h, P2(3000.0, 2000.0));
+    let shown = h.state().pointer_shown().expect("Section's pointer");
+    assert_eq!((shown.cursor, shown.symbol), (Cursor::Cross, None));
+    let image = picture(&h).expect("the crosshair, a picture handed to the system");
+    let (rgba, side, hotspot) = crate::cursor::image::draw(Picture::Cross, 1.0);
+    assert_eq!((&image.rgba[..], image.size, image.hotspot), (&rgba[..], [side, side], hotspot));
+    assert_eq!(system(&h), CursorIcon::Crosshair, "the system's crosshair where a window takes no picture");
+    // The same picture every frame, so the window uploads it once.
+    over(&mut h, P2(3100.0, 2000.0));
+    assert!(std::sync::Arc::ptr_eq(&image.rgba, &picture(&h).expect("still the crosshair").rgba));
+    // Back to Modify: the picture is taken back.
+    key(&mut h, Key::Escape);
+    key(&mut h, Key::Escape);
+    over(&mut h, P2(3000.0, 2000.0));
+    assert_eq!((h.state().tool.clone(), picture(&h), system(&h)), (Tool::Modify, None, CursorIcon::Default));
+}
+
+#[test]
+fn split_shows_the_knife_alone_its_tip_the_point_that_clicks() {
     let mut h = app(WALLS);
     h.state_mut().set_tool(Tool::Split);
     over(&mut h, P2(3000.0, 2000.0));
     let shown = h.state().pointer_shown().expect("Split's pointer");
-    assert_eq!(shown.cursor, Cursor::picks(Icon::CraftKnife));
-    assert!(shown.symbol.is_some());
-    assert_eq!(system(&h), CursorIcon::Default);
-}
-
-#[test]
-fn the_text_tool_shows_the_text_bar() {
-    let mut h = app(WALLS);
-    h.state_mut().set_tool(Tool::Text);
-    over(&mut h, P2(3000.0, 2000.0));
-    assert_eq!(h.state().pointer_shown().map(|s| s.cursor), Some(Cursor::types(Icon::Text)));
-    assert_eq!(system(&h), CursorIcon::Text);
+    assert_eq!((shown.cursor, shown.symbol), (Cursor::Knife, None));
+    let image = picture(&h).expect("the knife, a picture handed to the system");
+    let (rgba, _, hotspot) = crate::cursor::image::draw(Picture::Knife, 1.0);
+    assert_eq!((&image.rgba[..], image.hotspot), (&rgba[..], hotspot));
 }
 
 #[test]
 fn off_the_view_the_pointer_is_the_windows_own() {
     let mut h = app(WALLS);
-    shortcut(&mut h, "WA");
+    h.state_mut().set_tool(Tool::Section(None));
     over(&mut h, P2(3000.0, 2000.0));
-    assert!(h.state().pointer_shown().is_some());
-    // Over the ribbon: no crosshair, no symbol.
+    assert!(h.state().pointer_shown().is_some() && picture(&h).is_some());
+    // Over the ribbon: no crosshair, no picture, no symbol.
     for _ in 0..2 {
         h.hover_at(pos2(300.0, 60.0));
         h.run();
     }
-    assert_eq!((h.state().pointer_shown(), system(&h)), (None, CursorIcon::Default));
+    assert_eq!((h.state().pointer_shown(), system(&h), picture(&h)), (None, CursorIcon::Default, None));
 }
 
 #[test]
-fn the_symbol_can_be_turned_off_and_the_shape_stays() {
+fn the_symbol_can_be_turned_off() {
     let mut h = app(WALLS);
     h.state_mut().tool_symbol = false;
     shortcut(&mut h, "WA");
     over(&mut h, P2(3000.0, 2000.0));
     let shown = h.state().pointer_shown().expect("the wall tool's pointer");
-    assert_eq!((shown.cursor.pointer, shown.symbol), (Pointer::Cross, None));
-    assert_eq!(system(&h), CursorIcon::Crosshair);
-}
-
-#[test]
-fn a_line_tool_carries_the_shape_the_draw_panel_has_picked() {
-    let mut h = app(WALLS);
-    h.state_mut().set_tool(Tool::DetailLine(Vec::new()));
+    assert_eq!((shown.cursor, shown.symbol), (Cursor::Symbol(Icon::Wall), None));
+    // The crosshair and the knife are pointers, not symbols: they stay.
+    h.state_mut().set_tool(Tool::Split);
     over(&mut h, P2(3000.0, 2000.0));
-    assert_eq!(h.state().pointer_shown().map(|s| s.cursor), Some(Cursor::points(Icon::Line)));
-    h.state_mut().set_shape(crate::draw::Target::Detail, crate::draw::Shape::Rectangle);
-    over(&mut h, P2(3000.0, 2000.0));
-    assert_eq!(h.state().pointer_shown().map(|s| s.cursor), Some(Cursor::points(Icon::Rectangle)));
+    assert!(picture(&h).is_some());
 }
 
 #[test]
@@ -111,7 +121,7 @@ fn the_3d_view_shows_the_tools_pointer_too() {
         h.hover_at(at);
         h.run();
     }
-    assert_eq!(h.state().pointer_shown().map(|s| s.cursor), Some(Cursor::picks(Icon::Gutter)));
+    assert_eq!(h.state().pointer_shown().map(|s| s.cursor), Some(Cursor::Symbol(Icon::Gutter)));
 }
 
 #[test]
@@ -132,14 +142,22 @@ fn the_setting_is_kept() {
 fn cursor_shots() {
     let Some(dir) = std::env::var_os("BIMCRAFT_SHOTS").map(std::path::PathBuf::from) else { return };
     std::fs::create_dir_all(&dir).expect("the folder");
+    // The pointers that are pictures, as the system is handed them, at one and two pixels a point.
+    for (name, which) in [("cross", Picture::Cross), ("knife", Picture::Knife)] {
+        for scale in [1.0, 2.0] {
+            let (rgba, side, _) = crate::cursor::image::draw(which, scale);
+            let image = image::RgbaImage::from_raw(u32::from(side), u32::from(side), rgba).expect("its pixels");
+            image.save(dir.join(format!("pointer-{name}-{scale}x.png"))).expect("saved");
+        }
+    }
     let tools: [(&str, Tool); 8] = [
         ("wall", Tool::Wall(Vec::new())),
         ("door", Tool::Door),
         ("dimension", Tool::Dimension(bimcraft_core::dims::Placing::Aligned, Vec::new())),
-        ("split", Tool::Split),
+        ("fascia", Tool::Fascia),
         ("align", Tool::Align(None)),
         ("text", Tool::Text),
-        ("section", Tool::Section(None)),
+        ("window", Tool::Window),
         ("tag", Tool::Tag),
     ];
     for (look, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-light-canvas", true, true)] {

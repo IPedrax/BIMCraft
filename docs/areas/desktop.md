@@ -1863,20 +1863,33 @@ Inside a sketch neither is offered.
 
 ## The pointer of a tool
 
-Over a view, the pointer says which tool is in hand (`cursor.rs` in `crates/ui-egui`). It is two things:
+Over a view, the pointer says which tool is in hand (`cursor.rs` in `crates/ui-egui`). There are four:
 
-- **Its shape**, one of the system's, so it moves with the hand and never a frame behind. The arrow is Modify's and every
-  tool's that picks what is drawn already (Align, Trim, Split, Dimension, Tag, Fascia, Gutter, Paint). A crosshair is every
-  tool's that takes points, whether it draws through them (Wall, Grid, Detail Line, Section) or stands something at one
-  (Door, Column, Component), and Move's, Copy's and Rotate's. The text bar is Text's.
-- **Its symbol**, the tool's own small icon (its button's, 16 points) below and to the right of the pointer, in the view's
-  ink with a rim of the view's ground round its lines, so it reads over a drawing. A line tool carries the shape the Draw
-  panel has picked. Modify has none. File > Settings > User Interface > Pointer turns the symbols off; the shapes stay.
+- **Modify**: the system's arrow, bare.
+- **A tool with a symbol of its own** (Wall, Door, Window, Component, Move, Copy, Rotate, Dimension, Align, Trim, Tag,
+  Fascia, Gutter, Paint, Text and most others): the system's arrow, and the tool's own small icon (its button's, 16
+  points) below and to the right of it, in the view's ink with a rim of the view's ground round its lines, so it reads
+  over a drawing. File > Settings > User Interface > Pointer turns the symbols off.
+- **A tool a symbol would only repeat, or that has none**: a crosshair open at its middle, with a dot at the point that
+  clicks, alone. It is the sign that a tool is ready where what the tool draws is itself the symbol: a view's mark
+  (Section, Elevation, Detail View, Camera), a datum (Level, Grid, Reference Plane, Scope Box), a line (Detail Line, a
+  sketch's lines, Room Separator), a spot, Measure, and the tools that place a legend, a table or a north arrow.
+- **A tool that cuts** (Split, a wall sweep's Modify Returns): a craft knife leaning up and to the right, alone, the tip
+  of its blade the point that clicks. A new cutting tool takes it too.
+
+The arrow is the system's own, so it differs from one system to the next and moves with the hand. The crosshair and the
+knife are pictures of ours, drawn in code (`cursor/image.rs`: black with a white rim, so one picture reads on a light and
+a dark view) and handed to the system as real cursors (`Context::set_cursor_image`), so they too move with the hand and
+never a frame behind, and are the same on Windows, macOS and Linux. A picture is drawn once for each screen scale and
+kept. Windows and X11 show a cursor's pixels as they are, so there it is drawn at the screen's scale; macOS sizes a
+cursor in points, so there it is drawn at 1. Where a window cannot take a picture (a floating view in a window of its
+own) the system's crosshair stands in.
 
 Every tool is named in one list, `cursor::of`, which has no catch-all: a new `Tool` does not compile until it says
-`picks`, `points` or `types` and its symbol. `BimApp::show_tool_cursor` runs once the active view has drawn, and only
+`Symbol` with its icon, `Cross` or `Knife`. `BimApp::show_tool_cursor` runs once the active view has drawn, and only
 where the view itself left the cursor alone: over a grip, a flip arrow or a camera's handle the view's own cursor stays
 and no symbol is drawn, since a click there is not the tool's. Off the view, over a palette or a dialog, the pointer is
 the window's own. The symbol is drawn on a layer over the view, a few lines a frame; it rebuilds nothing of the view.
 
-Not covered yet: the Family Editor's views, which hold their tools apart from `Tool`.
+Not covered yet: the Family Editor's views, which hold their tools apart from `Tool`; and the pictures have not been
+tried on Wayland, where the scale a cursor's picture is shown at is the compositor's.

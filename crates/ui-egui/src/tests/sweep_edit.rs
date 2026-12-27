@@ -86,7 +86,7 @@ fn modify_returns_marks_the_end_under_the_cutter_and_a_click_returns_it_or_cuts_
     hover(&mut h, q);
     let hot = h.state().sweep_end_hot().expect("an end under the cutter");
     assert_eq!(hot.kind, EndKind::Start);
-    assert!(h.state().cutter_shown(), "the cutter stands for the pointer");
+    assert_eq!(h.state().pointer_shown().map(|s| s.cursor), Some(crate::cursor::Cursor::Knife), "the knife stands for the pointer");
     let undo = h.state().session.history().len();
     let at = h.state().screen3(on_band(&h, front, 150.0));
     click_at(&mut h, at);

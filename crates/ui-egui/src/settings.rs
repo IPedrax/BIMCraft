@@ -988,8 +988,8 @@ impl BimApp {
         self.palette_switches(ui);
         heading(ui, msg!("Pointer"));
         ui.checkbox(&mut self.tool_symbol, t("Show the tool in hand beside the pointer")).on_hover_text(t(
-            "A small symbol of the tool beside the pointer while it is over a view. The pointer's own shape still tells a tool that \
-             picks (the arrow) from one that takes points (a crosshair)",
+            "A small symbol of the tool beside the arrow while it is over a view. The crosshair and the knife are pointers of their \
+             own and stay",
         ));
         heading(ui, msg!("Plans"));
         ui.checkbox(&mut self.show_view_name, t("Show the view's name in the corner of plans")).on_hover_text(t(

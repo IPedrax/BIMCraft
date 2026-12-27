@@ -1063,6 +1063,8 @@ pub struct BimApp {
     /// pointer showed this frame.
     tool_symbol: bool,
     pointer_shown: Option<cursor::Shown>,
+    /// The crosshair's and the knife's pictures, drawn once for each screen scale.
+    pointer_pictures: cursor::image::Pictures,
     /// Show units in values (File > Settings > Units): a dimensional value reads `12.34 m²` rather than `12.34`. The user's,
     /// kept in the settings file and never in the project.
     pub(crate) show_units: bool,
@@ -2834,6 +2836,7 @@ impl BimApp {
             show_view_name: true,
             tool_symbol: true,
             pointer_shown: None,
+            pointer_pictures: cursor::image::Pictures::default(),
             show_units: true,
             ribbon_bottom: Pos2::ZERO,
             settings_page: None,
@@ -3753,6 +3756,9 @@ impl BimApp {
 
     /// Draw the window without a parent frame for dialogs, as the test harness does.
     pub fn show(&mut self, ui: &mut Ui) {
+        // A tool's pointer that is a picture stays the window's until taken back: each frame starts without one, and the
+        // active view puts its tool's back (`cursor.rs`).
+        ui.ctx().set_cursor_image(None);
         self.show_with_parent(ui, None);
     }
 

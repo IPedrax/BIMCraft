@@ -1,62 +1,44 @@
 //! The pointer over a view while a tool is in hand: every tool says here how the pointer looks, in one list, so a new
 //! tool cannot be added without saying it ([the desktop](../../../docs/areas/desktop.md#the-pointer-of-a-tool)).
 //!
-//! A tool's pointer is two things. Its shape is the system's own, so it moves with the hand and never a frame behind:
-//! the arrow for a tool that picks what is drawn already, a crosshair for one that takes points, the text bar for one
-//! that is typed into. Its symbol is the tool's own small icon, drawn beside the pointer on the view with a rim of the
-//! view's ground round it, so the hand reads which tool it holds without looking at the ribbon.
+//! - A tool with a symbol of its own keeps the system's arrow, and its small icon is drawn beside the pointer on the view,
+//!   with a rim of the view's ground round it: the hand reads which tool it holds without looking at the ribbon.
+//! - A tool a symbol would only repeat (a section's line draws a section's mark) or that has none shows the crosshair
+//!   with a dot at its middle, alone: the sign that a tool is ready.
+//! - A tool that cuts shows the craft knife, alone, the tip of its blade the point that clicks.
+//!
+//! The crosshair and the knife are pictures of our own (`cursor/image.rs`) handed to the system as real cursors, so they
+//! move with the hand as the arrow does and look the same on every system; where a window cannot take a picture, the
+//! system's own crosshair stands in.
+
+pub(crate) mod image;
 
 use crate::icons::{self, Icon};
-use crate::{BimApp, Sheet, Tool, draw, mep, style};
+use crate::{BimApp, Sheet, Tool, mep, style};
 use egui::{CursorIcon, Id, LayerId, Order, Pos2, Rect, Ui, vec2};
-
-/// The pointer's shape, one of the system's.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Pointer {
-    /// The arrow: Modify, and every tool that picks an element, an edge or a face drawn already.
-    Arrow,
-    /// A crosshair: a tool that takes points, whether it draws through them or stands something at one.
-    Cross,
-    /// The text bar: a tool whose click opens something to type in.
-    Text,
-}
-
-impl Pointer {
-    /// The system's cursor of that shape.
-    pub(crate) fn system(self) -> CursorIcon {
-        match self {
-            Pointer::Arrow => CursorIcon::Default,
-            Pointer::Cross => CursorIcon::Crosshair,
-            Pointer::Text => CursorIcon::Text,
-        }
-    }
-}
+pub(crate) use image::Picture;
 
 /// How the pointer looks over a view while a tool is in hand.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Cursor {
-    pub(crate) pointer: Pointer,
-    /// The tool's small icon beside the pointer; none leaves the pointer bare.
-    pub(crate) symbol: Option<Icon>,
+pub(crate) enum Cursor {
+    /// Modify's: the system's arrow, bare.
+    Plain,
+    /// The system's arrow and the tool's small icon beside it.
+    Symbol(Icon),
+    /// The crosshair with its dot, alone.
+    Cross,
+    /// The craft knife, alone.
+    Knife,
 }
 
 impl Cursor {
-    /// Modify's: the arrow, bare.
-    pub(crate) const PLAIN: Cursor = Cursor { pointer: Pointer::Arrow, symbol: None };
-
-    /// A tool that picks something drawn already: the arrow and the tool's symbol.
-    pub(crate) const fn picks(symbol: Icon) -> Cursor {
-        Cursor { pointer: Pointer::Arrow, symbol: Some(symbol) }
-    }
-
-    /// A tool that takes points: a crosshair and the tool's symbol.
-    pub(crate) const fn points(symbol: Icon) -> Cursor {
-        Cursor { pointer: Pointer::Cross, symbol: Some(symbol) }
-    }
-
-    /// A tool that is typed into where it is clicked: the text bar and the tool's symbol.
-    pub(crate) const fn types(symbol: Icon) -> Cursor {
-        Cursor { pointer: Pointer::Text, symbol: Some(symbol) }
+    /// The picture that is the whole pointer, when one is.
+    pub(crate) fn picture(self) -> Option<Picture> {
+        match self {
+            Cursor::Cross => Some(Picture::Cross),
+            Cursor::Knife => Some(Picture::Knife),
+            Cursor::Plain | Cursor::Symbol(_) => None,
+        }
     }
 }
 
@@ -70,7 +52,7 @@ pub(crate) struct Shown {
 
 /// The symbol's side on screen, in points: the icons' compact drawing.
 pub(crate) const SYMBOL: f32 = 16.0;
-/// From the pointer's tip to the symbol's top left corner: clear of the arrow's tail and of a crosshair's arms.
+/// From the pointer's tip to the symbol's top left corner: clear of the arrow's tail.
 pub(crate) const OFFSET: egui::Vec2 = vec2(13.0, 15.0);
 
 /// The run tools' symbols, by the category the tool draws.
@@ -90,173 +72,189 @@ fn run(category: &str) -> Icon {
     }
 }
 
-/// The pointer of `tool`. Every tool is named: a new one says here whether it picks, takes points or is typed into, and
-/// which symbol it carries (its button's, so the hand holds what it pressed).
+/// The pointer of `tool`. Every tool is named: a new one says here whether it carries a symbol (its button's, so the hand
+/// holds what it pressed), shows the bare crosshair, or cuts.
 pub(crate) fn of(tool: &Tool) -> Cursor {
-    use Cursor as C;
+    use Cursor::{Cross, Knife, Plain, Symbol as S};
     match tool {
-        Tool::Modify => C::PLAIN,
-        // Building: points taken.
-        Tool::Wall(_) => C::points(Icon::Wall),
-        Tool::Door => C::points(Icon::Door),
-        Tool::Window => C::points(Icon::Window),
-        Tool::Column => C::points(Icon::Column),
-        Tool::Stand("footing") => C::points(Icon::Footing),
-        Tool::Stand(_) => C::points(Icon::Column),
-        Tool::Run(category, _) => C::points(run(category)),
-        Tool::Member(_) => C::points(Icon::Beam),
-        Tool::Component => C::points(Icon::Component),
-        Tool::Fixture(key) => C::points(mep::fixture(key).map_or(Icon::Component, |f| f.icon)),
-        Tool::Stair(_) => C::points(Icon::Stair),
-        Tool::Ramp(_) => C::points(Icon::Ramp),
-        Tool::Railing(_) => C::points(Icon::Railing),
-        Tool::Roof => C::points(Icon::Roof),
-        Tool::ExtrusionRoof(_) => C::points(Icon::ExtrusionRoof),
-        Tool::Soffit => C::points(Icon::Soffit),
-        Tool::Floor => C::points(Icon::Floor),
-        Tool::Shaft(_) => C::points(Icon::Shaft),
-        Tool::Mass(_) => C::points(Icon::Mass),
-        Tool::Room => C::points(Icon::Room),
-        Tool::RoomSeparator(_) => C::points(Icon::RoomSeparator),
-        Tool::Area => C::points(Icon::Area),
-        Tool::Level => C::points(Icon::Level),
-        Tool::Grid(_) => C::points(Icon::Grid),
-        Tool::ScopeBox(_) => C::points(Icon::ScopeBox),
-        Tool::ReferencePlane(_) => C::points(Icon::RefPlane),
-        Tool::DetailGroup => C::points(Icon::DetailGroup),
-        Tool::ModelGroup => C::points(Icon::ModelGroup),
-        Tool::RepeatingDetail(_) => C::points(Icon::RepeatingDetail),
-        Tool::ToposolidPoints { .. } => C::points(Icon::ToposolidPoints),
-        // Drawing lines.
-        Tool::DetailLine(_) | Tool::SketchLine(_) => C::points(Icon::Line),
-        Tool::SlopeArrow(_) => C::points(Icon::SlopeArrow),
-        Tool::AddPoint => C::points(Icon::AddPoint),
-        Tool::AddSplitLine(_) => C::points(Icon::AddSplitLine),
-        Tool::PatternCorner(_) => C::points(Icon::FillPatterns),
-        // Views and what is written on them.
-        Tool::Section(_) => C::points(Icon::Section),
-        Tool::DetailView(_) => C::points(Icon::DetailView),
-        Tool::Elevation => C::points(Icon::Elevation),
-        Tool::Camera(_) => C::points(Icon::Camera),
-        Tool::Measure(_) => C::points(Icon::Measure),
-        Tool::Table => C::points(Icon::Schedule),
-        Tool::Legend | Tool::AnalysisLegend | Tool::IrrigationLegend => C::points(Icon::Legend),
-        Tool::GraphicLegend => C::points(Icon::GraphicLegend),
-        Tool::NorthArrow => C::points(Icon::NorthArrow),
-        Tool::Spot => C::points(Icon::Spot),
-        Tool::SpotSlope => C::points(Icon::SpotSlope),
-        Tool::SpotCoordinate(_) => C::points(Icon::SpotCoordinate),
-        Tool::SpecifyPoint => C::points(Icon::Coordinates),
-        Tool::ExportRegion(_) => C::points(Icon::Crop),
-        Tool::LabelContours(..) => C::points(Icon::LabelContours),
-        Tool::GroundHeight => C::points(Icon::TerrainData),
-        Tool::InterpolatePoint(..) => C::points(Icon::AddPoint),
-        Tool::Grade(..) => C::points(Icon::GradedRegion),
-        Tool::Text | Tool::NoteBlock => C::types(Icon::Text),
-        // Modify's tools that take points.
-        Tool::Move(_) => C::points(Icon::Move),
-        Tool::Copy(_) => C::points(Icon::Copy),
-        Tool::Paste => C::points(Icon::Paste),
-        Tool::Rotate { .. } => C::points(Icon::Rotate),
-        Tool::RotateNorth { .. } => C::points(Icon::ProjectNorth),
-        Tool::Scale(_) => C::points(Icon::Scale),
-        Tool::Array(_) => C::points(Icon::Array),
-        Tool::Mirror { draw: true, .. } => C::points(Icon::MirrorDraw),
-        // Picking what is drawn already: the arrow.
-        Tool::Mirror { draw: false, .. } => C::picks(Icon::MirrorPick),
-        Tool::PickNewHost => C::picks(Icon::Wall),
-        Tool::WallSweep => C::picks(Icon::WallSweep),
-        Tool::WallReveal => C::picks(Icon::WallReveal),
-        Tool::Fascia => C::picks(Icon::Fascia),
-        Tool::Gutter => C::picks(Icon::Gutter),
-        Tool::Downspout => C::picks(Icon::Downspout),
-        Tool::SweepReturns { .. } => C::picks(Icon::SweepReturns),
-        Tool::SweepWalls { .. } | Tool::FasciaSegments { .. } => C::picks(Icon::SweepAddRemove),
-        Tool::AreaWalls | Tool::SketchPick => C::picks(Icon::PickWalls),
-        Tool::SketchPickRoof => C::picks(Icon::PickRoofEdges),
-        Tool::CurtainGrid { way: bimcraft_core::curtain::GridWay::Horizontal, .. } => C::picks(Icon::CurtainGridHorizontal),
-        Tool::CurtainGrid { .. } => C::picks(Icon::CurtainGridVertical),
-        Tool::CurtainSegment { .. } => C::picks(Icon::CurtainSegment),
-        Tool::PickLevel => C::picks(Icon::Level),
-        Tool::Acquire => C::picks(Icon::Coordinates),
-        Tool::Align(_) => C::picks(Icon::Align),
-        Tool::Trim(_) => C::picks(Icon::Trim),
-        Tool::TrimTo { many: false, .. } => C::picks(Icon::TrimSingle),
-        Tool::TrimTo { many: true, .. } => C::picks(Icon::TrimMultiple),
-        Tool::Vertex { delete: false } => C::picks(Icon::AddVertex),
-        Tool::Vertex { delete: true } => C::picks(Icon::DeleteVertex),
-        // A craft knife, not the button's two pieces: beside the pointer the blade says where the cut falls.
-        Tool::Split => C::picks(Icon::CraftKnife),
-        Tool::CutGeometry { uncut: false, .. } => C::picks(Icon::CutGeometry),
-        Tool::CutGeometry { uncut: true, .. } => C::picks(Icon::UncutGeometry),
-        Tool::JoinGeometry { mode, .. } => C::picks(match mode {
+        Tool::Modify => Plain,
+        // What cuts: the knife.
+        Tool::Split | Tool::SweepReturns { .. } => Knife,
+        // What a symbol would only repeat, since what the tool draws is the symbol (a view's mark, a datum, a line), and
+        // what has none of its own: the crosshair alone.
+        Tool::Section(_)
+        | Tool::DetailView(_)
+        | Tool::Elevation
+        | Tool::Camera(_)
+        | Tool::Level
+        | Tool::Grid(_)
+        | Tool::ScopeBox(_)
+        | Tool::ReferencePlane(_)
+        | Tool::Measure(_)
+        | Tool::DetailLine(_)
+        | Tool::SketchLine(_)
+        | Tool::RoomSeparator(_)
+        | Tool::Spot
+        | Tool::SpotSlope
+        | Tool::SpotCoordinate(_)
+        | Tool::Shaft(_)
+        | Tool::Mass(_)
+        | Tool::ToposolidPoints { .. }
+        | Tool::Table
+        | Tool::Legend
+        | Tool::GraphicLegend
+        | Tool::NoteBlock
+        | Tool::AnalysisLegend
+        | Tool::IrrigationLegend
+        | Tool::NorthArrow
+        | Tool::SpecifyPoint
+        | Tool::ExportRegion(_)
+        | Tool::PatternCorner(_)
+        | Tool::LabelContours(..)
+        | Tool::GroundHeight
+        | Tool::InterpolatePoint(..)
+        | Tool::Grade(..)
+        | Tool::SlopeArrow(_)
+        | Tool::AddPoint
+        | Tool::AddSplitLine(_) => Cross,
+        // Building.
+        Tool::Wall(_) => S(Icon::Wall),
+        Tool::Door => S(Icon::Door),
+        Tool::Window => S(Icon::Window),
+        Tool::Column => S(Icon::Column),
+        Tool::Stand("footing") => S(Icon::Footing),
+        Tool::Stand(_) => S(Icon::Column),
+        Tool::Run(category, _) => S(run(category)),
+        Tool::Member(_) => S(Icon::Beam),
+        Tool::Component => S(Icon::Component),
+        Tool::Fixture(key) => S(mep::fixture(key).map_or(Icon::Component, |f| f.icon)),
+        Tool::Stair(_) => S(Icon::Stair),
+        Tool::Ramp(_) => S(Icon::Ramp),
+        Tool::Railing(_) => S(Icon::Railing),
+        Tool::Roof => S(Icon::Roof),
+        Tool::ExtrusionRoof(_) => S(Icon::ExtrusionRoof),
+        Tool::Soffit => S(Icon::Soffit),
+        Tool::Floor => S(Icon::Floor),
+        Tool::Ceiling => S(Icon::Ceiling),
+        Tool::Room => S(Icon::Room),
+        Tool::Area => S(Icon::Area),
+        Tool::Dormer => S(Icon::Dormer),
+        Tool::DetailGroup => S(Icon::DetailGroup),
+        Tool::ModelGroup => S(Icon::ModelGroup),
+        Tool::RepeatingDetail(_) => S(Icon::RepeatingDetail),
+        Tool::WallSweep => S(Icon::WallSweep),
+        Tool::WallReveal => S(Icon::WallReveal),
+        Tool::Fascia => S(Icon::Fascia),
+        Tool::Gutter => S(Icon::Gutter),
+        Tool::Downspout => S(Icon::Downspout),
+        Tool::SweepWalls { .. } | Tool::FasciaSegments { .. } => S(Icon::SweepAddRemove),
+        Tool::AreaWalls | Tool::SketchPick => S(Icon::PickWalls),
+        Tool::SketchPickRoof => S(Icon::PickRoofEdges),
+        Tool::CurtainGrid { way: bimcraft_core::curtain::GridWay::Horizontal, .. } => S(Icon::CurtainGridHorizontal),
+        Tool::CurtainGrid { .. } => S(Icon::CurtainGridVertical),
+        Tool::CurtainSegment { .. } => S(Icon::CurtainSegment),
+        Tool::Excavate(..) => S(Icon::Excavate),
+        Tool::CurbEdges(_) => S(Icon::Curb),
+        Tool::ConnectInto(_) => S(Icon::Connector),
+        Tool::RoofEdge { slopes: true } => S(Icon::DefineSlope),
+        Tool::RoofEdge { slopes: false } => S(Icon::GableEdge),
+        Tool::JoinRoofs => S(Icon::JoinRoofs),
+        Tool::Attach => S(Icon::Attach),
+        Tool::ModifySubElements => S(Icon::ModifySubElements),
+        Tool::AddRemovePoint => S(Icon::AddRemovePoint),
+        // Modify's tools.
+        Tool::Move(_) => S(Icon::Move),
+        Tool::Copy(_) => S(Icon::Copy),
+        Tool::Paste => S(Icon::Paste),
+        Tool::PickLevel => S(Icon::Paste),
+        Tool::Rotate { .. } => S(Icon::Rotate),
+        Tool::RotateNorth { .. } => S(Icon::ProjectNorth),
+        Tool::Acquire => S(Icon::Coordinates),
+        Tool::Scale(_) => S(Icon::Scale),
+        Tool::Array(_) => S(Icon::Array),
+        Tool::Mirror { draw: true, .. } => S(Icon::MirrorDraw),
+        Tool::Mirror { draw: false, .. } => S(Icon::MirrorPick),
+        Tool::PickNewHost => S(Icon::Wall),
+        Tool::Align(_) => S(Icon::Align),
+        Tool::Trim(_) => S(Icon::Trim),
+        Tool::TrimTo { many: false, .. } => S(Icon::TrimSingle),
+        Tool::TrimTo { many: true, .. } => S(Icon::TrimMultiple),
+        Tool::Vertex { delete: false } => S(Icon::AddVertex),
+        Tool::Vertex { delete: true } => S(Icon::DeleteVertex),
+        Tool::CutGeometry { uncut: false, .. } => S(Icon::CutGeometry),
+        Tool::CutGeometry { uncut: true, .. } => S(Icon::UncutGeometry),
+        Tool::JoinGeometry { mode, .. } => S(match mode {
             crate::JoinMode::Join => Icon::JoinGeometry,
             crate::JoinMode::Switch => Icon::SwitchJoinOrder,
             crate::JoinMode::Unjoin => Icon::UnjoinGeometry,
         }),
-        Tool::Offset => C::picks(Icon::Offset),
-        Tool::Demolish => C::picks(Icon::Demolish),
-        Tool::Linework => C::picks(Icon::Linework),
-        Tool::Paint => C::picks(Icon::Paint),
-        Tool::Unpaint => C::picks(Icon::Unpaint),
-        Tool::Dimension(..) => C::picks(Icon::Dimension),
-        Tool::Angular(_) => C::picks(Icon::Angular),
-        Tool::Round(kind, _) => C::picks(match kind {
+        Tool::Offset => S(Icon::Offset),
+        Tool::Demolish => S(Icon::Demolish),
+        Tool::Linework => S(Icon::Linework),
+        Tool::Paint => S(Icon::Paint),
+        Tool::Unpaint => S(Icon::Unpaint),
+        // What is written on a view.
+        Tool::Dimension(..) => S(Icon::Dimension),
+        Tool::Angular(_) => S(Icon::Angular),
+        Tool::Round(kind, _) => S(match kind {
             bimcraft_core::model::DimKind::Diameter => Icon::Diameter,
             bimcraft_core::model::DimKind::ArcLength => Icon::ArcLength,
             _ => Icon::Radial,
         }),
-        Tool::Tag | Tool::FramingTag | Tool::FramingCallout(_) => C::picks(Icon::Tag),
-        Tool::MaterialTag => C::picks(Icon::MaterialTag),
-        Tool::Keynote => C::picks(Icon::Keynote),
-        Tool::Excavate(..) => C::picks(Icon::Excavate),
-        Tool::CurbEdges(_) => C::picks(Icon::Curb),
-        Tool::ConnectInto(_) => C::picks(Icon::Connector),
-        Tool::Dormer => C::picks(Icon::Dormer),
-        Tool::RoofEdge { slopes: true } => C::picks(Icon::DefineSlope),
-        Tool::RoofEdge { slopes: false } => C::picks(Icon::GableEdge),
-        Tool::JoinRoofs => C::picks(Icon::JoinRoofs),
-        Tool::Attach => C::picks(Icon::Attach),
-        Tool::Ceiling => C::picks(Icon::Ceiling),
-        Tool::ModifySubElements => C::picks(Icon::ModifySubElements),
-        Tool::AddRemovePoint => C::picks(Icon::AddRemovePoint),
+        Tool::Text => S(Icon::Text),
+        Tool::Tag | Tool::FramingTag | Tool::FramingCallout(_) => S(Icon::Tag),
+        Tool::MaterialTag => S(Icon::MaterialTag),
+        Tool::Keynote => S(Icon::Keynote),
     }
 }
 
 impl BimApp {
-    /// The pointer of the tool in hand: [`of`] it, a line tool carrying the shape the Draw panel has picked.
+    /// The pointer of the tool in hand.
     pub(crate) fn tool_cursor(&self) -> Cursor {
-        match self.tool {
-            Tool::DetailLine(_) | Tool::SketchLine(_) => Cursor::points(draw::icon(self.shape())),
-            _ => of(&self.tool),
-        }
+        of(&self.tool)
     }
 
-    /// The tool's pointer over the active view, called once the view has drawn: the system's cursor takes the tool's shape
-    /// and the tool's symbol is drawn beside it. Whatever the view put under the pointer keeps its own cursor (a grip's
-    /// hand, a region's crosshair) and no symbol, since there the click is its own and not the tool's.
+    /// The tool's pointer over the active view, called once the view has drawn. Whatever the view put under the pointer
+    /// keeps its own cursor (a grip's hand, a region's crosshair) and no symbol, since there the click is its own and not
+    /// the tool's.
     pub(crate) fn show_tool_cursor(&mut self, ui: &Ui) {
         self.pointer_shown = None;
+        // A picture stays the window's cursor until it is taken back.
+        ui.ctx().set_cursor_image(None);
         if self.passive || !self.canvas.over_view {
             return;
         }
         let cursor = self.tool_cursor();
-        if cursor == Cursor::PLAIN || ui.ctx().output(|o| o.cursor_icon) != CursorIcon::Default {
+        if cursor == Cursor::Plain || ui.ctx().output(|o| o.cursor_icon) != CursorIcon::Default {
             return;
         }
         let Some(at) = ui.input(|i| i.pointer.hover_pos()) else { return };
-        ui.ctx().set_cursor_icon(cursor.pointer.system());
-        let place = cursor.symbol.filter(|_| self.tool_symbol).map(|icon| (icon, Rect::from_min_size(at + OFFSET, vec2(SYMBOL, SYMBOL))));
-        if let Some((icon, rect)) = place {
-            // On a sheet the ground is the desk round the paper or the paper, both light enough for the panels' ink.
-            let (ink, ground) = match self.sheet {
-                Sheet::Paper(_) => (style::lit_pal(true).text, style::lit_pal(true).surface),
-                _ => (style::canvas_pal().text, self.backdrop()),
-            };
-            let painter = ui.ctx().layer_painter(LayerId::new(Order::Tooltip, Id::unique("tool-symbol"))).with_clip_rect(self.view_rect);
-            paint_symbol(&painter, icon, rect, ink, ground);
+        let mut place = None;
+        match cursor {
+            Cursor::Plain => {}
+            Cursor::Cross | Cursor::Knife => {
+                // The system's own crosshair where the window takes no picture (a floating view's, the window drawn on
+                // the processor).
+                ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
+                if let Some(picture) = cursor.picture() {
+                    let scale = ui.ctx().native_pixels_per_point().unwrap_or_else(|| ui.ctx().pixels_per_point());
+                    ui.ctx().set_cursor_image(Some(self.pointer_pictures.get(picture, scale)));
+                }
+            }
+            Cursor::Symbol(icon) if self.tool_symbol => {
+                let rect = Rect::from_min_size(at + OFFSET, vec2(SYMBOL, SYMBOL));
+                // On a sheet the ground is the desk round the paper or the paper, both light enough for the panels' ink.
+                let (ink, ground) = match self.sheet {
+                    Sheet::Paper(_) => (style::lit_pal(true).text, style::lit_pal(true).surface),
+                    _ => (style::canvas_pal().text, self.backdrop()),
+                };
+                let layer = LayerId::new(Order::Tooltip, Id::unique("tool-symbol"));
+                paint_symbol(&ui.ctx().layer_painter(layer).with_clip_rect(self.view_rect), icon, rect, ink, ground);
+                place = Some(rect);
+            }
+            Cursor::Symbol(_) => {}
         }
-        self.pointer_shown = Some(Shown { cursor, symbol: place.map(|(_, rect)| rect) });
+        self.pointer_shown = Some(Shown { cursor, symbol: place });
     }
 
     /// What the pointer showed over the view this frame.
