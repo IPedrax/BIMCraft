@@ -161,6 +161,13 @@ fn a_steel_pan_stair_type_shows_its_pan_and_channel_rows_and_none_a_pan_rules_ou
     for label in ["Left Side", "Right Side", "Cove Under Nosing", "Tread Return", "Riser Finish Thickness", "Finish Side Overhang"] {
         assert!(h.query_by_label(label).is_none(), "`{label}` is nothing a pan has");
     }
+    assert!(h.query_by_label("Centre Stringer Width (Optional)").is_some(), "a pan stair may have a stringer down its middle");
+    // A channel is a web and flanges: one without the other is said in the dialog, and nothing is changed.
+    retype(&mut h, "Channel Flange Thickness", 0, "0");
+    press(&mut h, "OK");
+    assert!(h.state().type_dialog.is_some(), "a web with no flange was let through");
+    assert_eq!(h.state().session.model.types.stair["Pan"].stringer_flange, 12.0);
+    retype(&mut h, "Channel Flange Thickness", 0, "12");
     press(&mut h, "OK");
     assert!(h.state().type_dialog.is_none(), "{}", h.state().status.text);
     let kind = &h.state().session.model.types.stair["Pan"];

@@ -279,6 +279,10 @@ impl StairDraft {
         p["construction"] = json!(self.built());
         p["landing_stringers"] = json!(self.landing_stringers && matches!(self.built(), "stringers" | "carriage"));
         p["fill_material"] = json!(self.fill_material);
+        let given = |key: &str| p[key].as_f64().is_some_and(|x| x > 0.0);
+        if self.built() == "stringers" && given("stringer_web") != given("stringer_flange") {
+            return Err(t("Channel stringers need both a Channel Web Thickness and a Channel Flange Thickness. Give both, or leave both at 0 for solid stringers.").to_string());
+        }
         if self.pans() {
             // A pan stands between closed stringers, and its plate is its riser and its nosing: what it cannot have is
             // taken off, where the command would refuse the type for it.
@@ -391,12 +395,24 @@ impl StairDraft {
                     msg!("Tread Thickness (Pan and Fill)"),
                     msg!("How deep each tread is in all: the pan and the fill in it together."),
                 );
-                size(tb, "riser_thickness", msg!("Riser Plate Thickness"), msg!("How thick the steel plate of each riser is."));
+                size(
+                    tb,
+                    "riser_thickness",
+                    msg!("Riser Plate Thickness"),
+                    msg!("How thick the steel plate of each riser is. Leave it at 0 for open risers."),
+                );
                 size(tb, "nosing", msg!("Nosing"), msg!("How far each riser plate leans out, to the front edge of the tread above it."));
                 tb.note(t(
                     "Both sides are closed stringers. A steel pan stair has no tread return, no cove under the nosing and no riser finish.",
                 ));
                 stringer_sizes(tb, &mut size);
+                size(
+                    tb,
+                    "carriage_width",
+                    msg!("Centre Stringer Width (Optional)"),
+                    msg!("How wide the stringer down the middle is. Leave it at 0 for none."),
+                );
+                size(tb, "carriage_depth", msg!("Centre Stringer Depth"), msg!("How deep the stringer down the middle is."));
                 tb.check_about(
                     t("Stringers Round Landings"),
                     &mut self.landing_stringers,
