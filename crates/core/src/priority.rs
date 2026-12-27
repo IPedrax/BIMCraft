@@ -14,8 +14,8 @@ pub const UNSET: u16 = 500;
 /// What a column, a beam or a footing of no material counts as: it carries, whatever it is made of, as the starter's concrete.
 pub const CARRIES: u16 = 900;
 
-/// The starter library's priorities, by its materials' English names: what carries stands over what fills, and what fills over
-/// what finishes. They are only where a project starts: a project sets its own.
+/// The starter library's priorities, by its materials' English names: what carries stands over what fills, what fills over
+/// what finishes, and a wall's finish over a floor's, which stops at it. They are only where a project starts: a project sets its own.
 const STARTER: &[(&str, u16)] = &[
     ("Metal", 950),
     ("Concrete", 900),
@@ -28,13 +28,13 @@ const STARTER: &[(&str, u16)] = &[
     ("MDF", 420),
     ("Insulation", 400),
     ("Membrane", 380),
+    ("Plaster", 370),
+    ("Siding", 365),
+    ("Gypsum board", 360),
     ("Screed", 350),
     ("Roof tiles", 260),
-    ("Siding", 240),
-    ("Gypsum board", 220),
     ("Marble", 200),
     ("Ceramic tile", 190),
-    ("Plaster", 150),
     ("Paving", 120),
     ("Gravel", 60),
     ("Grass", 20),
