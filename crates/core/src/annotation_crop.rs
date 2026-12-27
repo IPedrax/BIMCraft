@@ -146,6 +146,7 @@ fn point(m: &Model, plan: bool, e: &Element) -> Option<P2> {
         Element::Text(n) => Some(n.at),
         Element::Annotation(a) => Some(a.at),
         Element::Table(t) => Some(t.at),
+        Element::GraphicLegend(g) => Some(g.at),
         Element::NorthArrow(n) => Some(n.at),
         Element::Spot(sp) if plan => Some(sp.at),
         Element::Spot(sp) if !sp.slope => Some(P2(sp.at.0, m.spot_value(sp).unwrap_or(sp.at.1))),
