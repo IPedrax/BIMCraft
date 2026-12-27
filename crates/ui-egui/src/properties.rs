@@ -6579,7 +6579,8 @@ impl BimApp {
     fn schedule_split(&mut self, ui: &mut Ui, model: &Model, ids: &[Id]) {
         let &[id] = ids else { return };
         let Some(Element::Viewport(vp)) = model.elements.get(id) else { return };
-        if !matches!(model.elements.get(vp.view), Some(Element::Schedule(_))) {
+        // A graphic schedule has drawings, not rows.
+        if !matches!(model.elements.get(vp.view), Some(Element::Schedule(sc)) if sc.graphic.is_none()) {
             return;
         }
         let group = msg!("Split Schedule");

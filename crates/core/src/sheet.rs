@@ -2896,11 +2896,14 @@ pub(crate) fn draw_with_projection(m: &Model, id: impl Key, traced: bool) -> Res
         let paper = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|(x, y)| (ox + x, oy + y)).to_vec();
         d.push(Prim::Fill { rings: vec![paper], color: PAPER });
         // A schedule's title is its first row; it has no view title under it.
-        let projection =
-            if traced && traces(m, vp.view) { render::section_trace(m, &work.of(m, vp.view), vp, view).map_err(|_| vid)? } else { None };
         let titled = if split::draw(&mut d, m, vp, (ox, oy)) {
             Some(false)
         } else {
+            let projection = if traced && traces(m, vp.view) {
+                render::section_trace(m, &work.of(m, vp.view), vp, view).map_err(|_| vid)?
+            } else {
+                None
+            };
             view_into(&mut d, m, &work, &mut scene, vp.view, m.elements.id(guid), view, (ox, oy), &mut drawn, projection)
         };
         // The view and its paper turn about its middle; its title, drawn after, stays horizontal.

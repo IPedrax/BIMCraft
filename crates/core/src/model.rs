@@ -599,6 +599,7 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 41 also: a placed picture may be in a section, an elevation or a detail of one, without a level too, turned
 /// (`PlacedImage::angle`) and cropped (`PlacedImage::crop`). An older file has none of these and needs no step.
+///
 /// 41 also: a placed picture may be in a drafting view, without a level too, at the view's own coordinates.
 ///
 /// 42: a ceiling may slope (`Ceiling::slopes`, degrees for each edge of its boundary, and `Ceiling::flat_at`, where the slopes
