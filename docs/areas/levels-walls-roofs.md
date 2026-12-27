@@ -977,7 +977,10 @@ sets it, so the side that was open stays open. Past an open side a tread stands 
 stringers a type's `pan` makes its treads and landings pans of steel sheet that thick, filled level (`fill_material`), with
 `tread_thickness` the pan and its fill together and the riser a plate leaning out by the `nosing`; `stringer_web` and
 `stringer_flange` make its stringers channels, toes out, their depth square to the slope (`stairs/pan.rs`, kept with the shaped treads;
-the fill has a role of its own, `Role::Fill`, so 3D, sections and IFC give it its material). `stairs::landing_stringers` leaves out the
+the fill has a role of its own, `Role::Fill`, so 3D, sections and IFC give it its material). In Type Properties a steel pan stair is a Construction
+of its own, Steel Pan on Stringers (`stairtype.rs`): it shows the pan's, the plate's and the channels' rows and the Fill Material,
+leaves out the rows a pan has nothing for, and OK sends `construction` stringers with the sides closed and those sizes at 0; another
+Construction sends `pan` 0. `stairs::landing_stringers` leaves out the
 stretch of a landing's edge a flight meets, and mitres corners. A landing over
 an open side has its stringer under it, and the nosing and the cove go on round its edge there in one piece with the front the
 flight climbs onto, as far as the next flight (`stairs/trim.rs`, `fronts`; the cove where `landing_stringers` gives it a board

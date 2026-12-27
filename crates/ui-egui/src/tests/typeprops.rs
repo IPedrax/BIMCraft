@@ -138,6 +138,93 @@ stair {"start": [0, 0], "angle": 0, "type": "Cut"}"#,
     assert_eq!((kind.left_stringer, kind.right_stringer, kind.nosing_return, kind.nosing_cove), (Closed, Open, 32.0, 20.0));
 }
 
+/// A stair type whose treads are steel pans between channel stringers, and a stair of it.
+const PAN: &str = r#"type {"category": "stair", "name": "Pan", "construction": "stringers", "tread_thickness": 53, "pan": 3, "riser_thickness": 3, "nosing": 25, "stringer_width": 75, "stringer_depth": 300, "stringer_web": 8, "stringer_flange": 12}
+stair {"start": [0, 0], "angle": 0, "type": "Pan"}"#;
+
+#[test]
+fn a_steel_pan_stair_type_shows_its_pan_and_channel_rows_and_none_a_pan_rules_out() {
+    let mut h = app(PAN);
+    let of = ids(&h, "stair")[0];
+    h.state_mut().select_and_edit_type(of);
+    h.run();
+    for label in [
+        "Pan Thickness",
+        "Tread Thickness (Pan and Fill)",
+        "Riser Plate Thickness",
+        "Channel Web Thickness",
+        "Channel Flange Thickness",
+        "Fill Material",
+    ] {
+        assert!(h.query_by_label(label).is_some(), "no `{label}`");
+    }
+    for label in ["Left Side", "Right Side", "Cove Under Nosing", "Tread Return", "Riser Finish Thickness", "Finish Side Overhang"] {
+        assert!(h.query_by_label(label).is_none(), "`{label}` is nothing a pan has");
+    }
+    press(&mut h, "OK");
+    assert!(h.state().type_dialog.is_none(), "{}", h.state().status.text);
+    let kind = &h.state().session.model.types.stair["Pan"];
+    assert_eq!((kind.pan, kind.stringer_web, kind.stringer_flange, kind.pans()), (3.0, 8.0, 12.0, true));
+}
+
+#[test]
+fn choosing_steel_pan_closes_the_sides_and_takes_off_what_a_pan_cannot_have_and_stringers_takes_the_pan_off() {
+    let mut h = app(
+        r#"type {"category": "stair", "name": "Cut", "construction": "stringers", "tread_thickness": 30, "riser_thickness": 19, "nosing": 30, "stringer_width": 38, "stringer_depth": 286, "right_stringer": "open", "nosing_return": 32, "nosing_cove": 20, "riser_cover": 6, "tread_cover": 6}
+stair {"start": [0, 0], "angle": 0, "type": "Cut"}"#,
+    );
+    let of = ids(&h, "stair")[0];
+    h.state_mut().select_and_edit_type(of);
+    h.run();
+    // Plain stringers may be channels too, and have no pan to size.
+    assert!(h.query_by_label("Channel Web Thickness").is_some() && h.query_by_label("Pan Thickness").is_none());
+    h.state_mut().type_dialog.as_mut().unwrap().set_construction("pan");
+    h.run();
+    // A pan new to the type starts with a sheet, never at 0.
+    assert!(h.query_by_label("Pan Thickness").is_some());
+    press(&mut h, "OK");
+    assert!(h.state().type_dialog.is_none(), "{}", h.state().status.text);
+    let kind = h.state().session.model.types.stair["Cut"].clone();
+    use bimcraft_core::model::StringerSide::Closed;
+    assert!(kind.pans() && kind.pan > 0.0 && kind.pan < kind.tread_thickness);
+    assert_eq!((kind.left_stringer, kind.right_stringer), (Closed, Closed));
+    assert_eq!((kind.nosing_return, kind.nosing_cove, kind.riser_cover, kind.tread_cover), (0.0, 0.0, 0.0, 6.0));
+    h.state_mut().select_and_edit_type(of);
+    h.run();
+    h.state_mut().type_dialog.as_mut().unwrap().set_construction("stringers");
+    h.run();
+    press(&mut h, "OK");
+    assert!(h.state().type_dialog.is_none(), "{}", h.state().status.text);
+    let kind = &h.state().session.model.types.stair["Cut"];
+    assert!(!kind.pans() && kind.pan == 0.0);
+}
+
+/// Screenshots for a look (not a check) of a steel pan stair's Type Properties, in both layouts, light and dark:
+/// `BIMCRAFT_SHOTS=/dir cargo test -p bimcraft-ui-egui steel_pan_type_shots -- --ignored`.
+#[test]
+#[ignore]
+fn steel_pan_type_shots() {
+    use crate::style::Profile;
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, profile, dark, light_canvas) in [
+        ("ribbon-light", Profile::Rev, false, false),
+        ("ribbon-dark", Profile::Rev, true, false),
+        ("tools-dark-light-canvas", Profile::BimCraft, true, true),
+    ] {
+        let mut h = super::software::drawn(&format!("units {{\"length\": \"ft-in\"}}\n{PAN}"), profile, dark, light_canvas);
+        let of = ids(&h, "stair")[0];
+        h.state_mut().select_and_edit_type(of);
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("pan-{name}.png"))).unwrap();
+        if name == "ribbon-light" {
+            h.get_by_role_and_label(Role::ComboBox, "Construction").click();
+            h.run();
+            h.render().unwrap().save(std::path::Path::new(&folder).join("pan-construction-list.png")).unwrap();
+        }
+    }
+}
+
 /// A project in metres, which shows two decimals: a layer 3 mm thick reads 0.00, and a sill of 55 mm 0.06. Type Properties
 /// reads its fields whole when OK or Apply is pressed, so a field left alone must not take what it shows for its value.
 const FINE: &str = r#"units {"length": "m"}

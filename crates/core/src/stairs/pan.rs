@@ -2,7 +2,7 @@
 //! out to the nosing over them, and side stringers that are channels with their toes turned out.
 
 use super::treads::{Frame, upright};
-use super::{Layout, Pad, PartKind, Role, Run, Shape, Solid, Solid3, all_nosings, ccw, run_stringers};
+use super::{Layout, Nosing, Pad, PartKind, Role, Run, Shape, Solid, Solid3, all_nosings, ccw, run_stringers};
 use crate::geom::P2;
 use crate::model::{Model, Stair, StairType, StringerSide};
 use crate::walls::Plane;
@@ -100,30 +100,77 @@ fn filled(ring: Vec<P2>, low: f64, high: f64) -> Shape {
     Shape::Mesh { tris: crate::railings::prism_tris(&plain.0, &plain.1, &plain.2), plain }
 }
 
-/// Landing `pad`'s outline, counter-clockwise, as far as the stringers round it: each whole edge that has one moved in by its
-/// width. As it is where it has none, or is too narrow for them.
+/// Landing `pad`'s outline, counter-clockwise, as far as the stringers round it: moved in by their width along each stretch of
+/// an edge that has one, the whole edge or a part.
 fn framed(l: &Layout, pad: &Pad, t: &StairType) -> Vec<P2> {
     let ring = ccw(pad.ring.clone());
     let Some((width, _)) = t.side_stringers().filter(|_| t.landing_stringers) else { return ring };
-    let n = ring.len();
     let round = super::landing_stringers(l, pad, width);
-    let at = |i: usize| ring.get(i % n).copied().unwrap_or_default();
-    // The line edge `i` is on: a point of it and its direction.
-    let line = |i: usize| {
-        let (a, b) = (at(i), at(i + 1));
-        let held = round.iter().any(|((c, _), (d, _))| c.dist(a) < 1e-6 && d.dist(b) < 1e-6);
+    let mut made = Vec::new();
+    for (a, b) in crate::geom::ring_edges(&ring) {
+        made.push(a);
         let u = (b - a).unit();
-        (a + u.perp() * if held { width } else { 0.0 }, u)
-    };
-    let made: Vec<P2> = (0..n)
-        .map(|i| {
-            let ((p, u), (q, v)) = (line(i + n - 1), line(i));
-            let turn = u.cross(v);
-            if turn.abs() < 1e-6 { q } else { p + u * ((q - p).cross(v) / turn) }
-        })
+        let on = |q: P2| (q - a).cross(u).abs() < 1e-3 && (q - a).dot(u) > -1e-3 && (q - b).dot(u) < 1e-3;
+        for ((c, inner_c), (d, inner_d)) in round.iter().filter(|((c, _), (d, _))| on(*c) && on(*d) && (*d - *c).dot(u) > 0.0) {
+            made.extend([*c, *inner_c, *inner_d, *d]);
+        }
+    }
+    let made = without_spurs(made);
+    if made.len() >= 3 && crate::geom::area(&made) > 1.0 { made } else { ring }
+}
+
+/// `ring` without the corners it turns no way at, and those it goes out to and straight back from.
+fn without_spurs(mut ring: Vec<P2>) -> Vec<P2> {
+    loop {
+        let n = ring.len();
+        let idle = (0..n).find(|i| match (ring.get((i + n - 1) % n), ring.get(*i), ring.get((i + 1) % n)) {
+            (Some(a), Some(b), Some(c)) => a.dist(*b) < 1e-3 || (*b - *a).unit().cross(*c - *b).abs() < 1e-3,
+            _ => false,
+        });
+        match idle {
+            Some(i) if n > 3 => _ = ring.remove(i),
+            _ => return ring,
+        }
+    }
+}
+
+/// The inner faces of the closed stringers along tread `pad`'s sides (a winder's, round an arc, a spiral's), each a point of
+/// it and the way in from there: a side is an edge no step or landing goes on from.
+pub(super) fn held(l: &Layout, nosings: &[Nosing], pad: &Pad, t: &StairType) -> Vec<(P2, P2)> {
+    let closed = [t.left_stringer, t.right_stringer].iter().all(|s| *s == StringerSide::Closed);
+    let Some((width, _)) = t.side_stringers().filter(|_| closed && pad.tread) else { return Vec::new() };
+    let width = width.min(l.width / 2.0);
+    let on = |a: P2, b: P2, (c, d): (P2, P2)| crate::geom::dist_to_segment(a, c, d) < 1.0 && crate::geom::dist_to_segment(b, c, d) < 1.0;
+    let ends = l.runs.iter().flat_map(|r| {
+        let n = r.u.perp() * (r.width / 2.0);
+        [(r.start - n, r.start + n), (r.end() - n, r.end() + n)]
+    });
+    let met: Vec<(P2, P2)> = ends
+        .chain(nosings.iter().map(|s| (s.a, s.b)))
+        .chain(l.pads.iter().filter(|p| !std::ptr::eq(*p, pad) && (p.z - pad.z).abs() < 1.0).flat_map(|p| crate::geom::ring_edges(&p.ring)))
         .collect();
-    let kept = crate::geom::ring_edges(&made).enumerate().all(|(i, (a, b))| (b - a).dot(at(i + 1) - at(i)) > 0.0);
-    if kept { made } else { ring }
+    let c = crate::geom::centroid(&pad.ring);
+    crate::geom::ring_edges(&pad.ring)
+        .filter(|(a, b)| a.dist(*b) > 1.0 && !met.iter().any(|e| on(*a, *b, *e)))
+        .map(|(a, b)| {
+            let n = (b - a).unit().perp();
+            let n = if n.dot(c - a) < 0.0 { n * -1.0 } else { n };
+            (a + n * width, n)
+        })
+        .collect()
+}
+
+/// What of `a` to `b` is on the inner side of every one of `faces`.
+fn between(mut a: P2, mut b: P2, faces: &[(P2, P2)]) -> (P2, P2) {
+    for (p, n) in faces {
+        let (da, db) = ((a - *p).dot(*n), (b - *p).dot(*n));
+        if da < 0.0 && db > 0.0 {
+            a = a + (b - a) * (da / (da - db));
+        } else if db < 0.0 && da > 0.0 {
+            b = a + (b - a) * (da / (da - db));
+        }
+    }
+    (a, b)
 }
 
 /// A steel pan stair's treads, risers and landings: each tread's sheet and its fill, the plate under its front edge, and the
@@ -140,6 +187,7 @@ pub(super) fn build(m: &Model, st: &Stair, t: &StairType, l: &Layout, floors: &[
     }
     // The landings and the treads no run has (winders, round an arc, a spiral's): flat pans. A tread level with the floor is it.
     let base = m.stair_span(st).0;
+    let nosings = all_nosings(m, st, l);
     for pad in l.pads.iter().filter(|p| !p.tread || p.z > base + 1e-6) {
         let kind = if pad.tread { PartKind::Runs } else { PartKind::Landings };
         let top = pad.z - fin;
@@ -148,13 +196,21 @@ pub(super) fn build(m: &Model, st: &Stair, t: &StairType, l: &Layout, floors: &[
             continue;
         }
         // Inside the stringers round it, where it has them.
-        let ring = if pad.tread { ccw(pad.ring.clone()) } else { framed(l, pad, t) };
+        let ring = if pad.tread {
+            let inside = |ring: Vec<P2>, (p, n): &(P2, P2)| crate::geom::clip(&ring, |q| (q - *p).dot(*n));
+            held(l, &nosings, pad, t).iter().fold(ccw(pad.ring.clone()), inside)
+        } else {
+            framed(l, pad, t)
+        };
+        if ring.len() < 3 {
+            continue;
+        }
         out.push(Solid { kind, role: Role::Body, shape: Shape::Prism(ring.clone(), Plane::flat(low), Plane::flat(low + sheet)) });
         out.push(Solid { kind, role: Role::Fill, shape: filled(ring, low + sheet, top) });
     }
     // Under those treads' front edges, the plate, standing just before the pan; with open risers, the pan's edge.
     let plate = if t.riser_thickness > 0.0 { t.riser_thickness } else { sheet };
-    for s in all_nosings(m, st, l) {
+    for s in &nosings {
         let top = s.z - fin;
         let foot = s.z - s.rise;
         let low = match t.riser_thickness > 0.0 {
@@ -162,10 +218,17 @@ pub(super) fn build(m: &Model, st: &Stair, t: &StairType, l: &Layout, floors: &[
             true if on_floor(foot) => foot,
             true => foot - fin,
         };
-        if top - low < 1.0 || s.a.dist(s.b) < 1.0 {
+        // Between the stringers of the treads it stands between.
+        let on = |p: &&Pad| {
+            let near = |q: P2| crate::geom::ring_edges(&p.ring).any(|(c, d)| crate::geom::dist_to_segment(q, c, d) < 1.0);
+            p.tread && near(s.a) && near(s.b)
+        };
+        let faces: Vec<(P2, P2)> = l.pads.iter().filter(on).flat_map(|p| held(l, &nosings, p, t)).collect();
+        let (a, b) = between(s.a, s.b, &faces);
+        if top - low < 1.0 || a.dist(b) < 1.0 {
             continue;
         }
-        let ring = ccw(vec![s.a, s.b, s.b + s.out * plate, s.a + s.out * plate]);
+        let ring = ccw(vec![a, b, b + s.out * plate, a + s.out * plate]);
         out.push(Solid { kind: PartKind::Risers, role: Role::Body, shape: Shape::Prism(ring, Plane::flat(low), Plane::flat(top)) });
     }
     out
