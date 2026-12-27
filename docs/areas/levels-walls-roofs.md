@@ -956,7 +956,12 @@ without parts is the older one rail and balusters (`railings::stack`). Each part
 part along it (`PartAt`: a rail's pieces, a post's or a baluster's places, a panel's bays), and the railing may change one
 apart from its type (`Railing::parts`, `railing_part`; in the desktop, Tab over the selected railing picks one, Delete
 leaves it out): left out of the pattern, a post's or a baluster's height, a rail run on further, its own material, its own
-values of parameters (`railings::edited`). Each kind is a category of its own, a subcategory of Railings in
+values of parameters (`railings::edited`). A change is kept with its place, not its number (`RailingPartEdit::place`,
+`railings/hand.rs`): the tread or landing it is on, or the railing's line, and how far along that. The part nearest there has
+it, so it stays when the type's spacing changes; where no part is near, the change is kept and waits. A post may be moved along
+(`moved`), taken out or added (`added`, `railing_part`'s `add`; in the desktop, Add Post Here in the right-click menu) one at a
+time: `build` puts these in before it lays out bays, balusters and rails, so they are spaced again between the posts there are.
+A file from before 50 has each change given the place of the part its number named (`railings::place_edits`). Each kind is a category of its own, a subcategory of Railings in
 Visibility/Graphics and Object Styles (`railingrail`, `railingpost`, `railingbaluster`, `railingpanel`; their solids tagged
 by `graphics::railing_tag`), and project parameters may be for them: an instance's value on the railing's part, a type's on
 its type's part. IFC has the railing as an `IfcRailing` made of its parts (`railings::ifc_class`): a rail an `IfcRailing`

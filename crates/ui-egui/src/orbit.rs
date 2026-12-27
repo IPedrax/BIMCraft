@@ -4343,6 +4343,11 @@ impl BimApp {
                 self.pick_up(chain, egui::Modifiers::NONE);
                 self.canvas.chain_clear();
             }
+            let at = response.interact_pointer_pos();
+            self.right_click_railing(&model, |rl| {
+                let at = at?;
+                bimcraft_core::railings::point_on_ray(&model, rl, cam.point_at(px(at), 0.0), cam.point_at(px(at), 1000.0))
+            });
         }
         self.context_menu(&response);
         if let Some((id, [lo, hi])) = moved {

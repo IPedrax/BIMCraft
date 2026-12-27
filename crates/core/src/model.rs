@@ -601,7 +601,7 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// a landing's may run down below it (`landing_drop`), and a family's baluster grows at its bottom or at its top
 /// (`PostPart.grows`; `bottom` unless it says). A build that reads up to 48 would stand every newel on the tread and grow every
 /// baluster at its top. A file of before has them that way: it is told so as it is brought up.
-pub const FORMAT: u32 = 49;
+pub const FORMAT: u32 = 50;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -4094,6 +4094,35 @@ pub struct Railing {
     pub parts: Vec<RailingPartEdit>,
 }
 
+/// Where along a railing a part of it is: what it is on (with `host`, which of the railing's, and `flight` and `step`, or which
+/// landing in `flight`, counted from 0 going up), and how far along that, mm, from where the railing comes to it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RailingPlace {
+    pub on: PlaceOn,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub host: usize,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub flight: usize,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub step: usize,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub along: f64,
+}
+
+/// What a [`RailingPlace`] is measured on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PlaceOn {
+    /// The railing's line, from its start: over no step or landing.
+    #[default]
+    Line,
+    Start,
+    End,
+    Step,
+    Landing,
+}
+
 /// What the newel at the foot of a stair stands on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -4151,7 +4180,17 @@ pub struct RailingPartEdit {
     pub id: crate::ids::Id,
     #[serde(default, skip_serializing_if = "crate::ids::Guid::is_nil")]
     pub guid: crate::ids::Guid,
+    /// Which part it was made to. Its number is as it was then: `place` tells which it is now.
     pub at: PartAt,
+    /// Where that part was, which it is found by.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<RailingPlace>,
+    /// A post of its own at `place`, of the type's post part `at` names.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub added: bool,
+    /// How far on along the railing a post stands from where it would, mm (minus: back).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub moved: f64,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub excluded: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4170,6 +4209,8 @@ impl RailingPartEdit {
     /// Whether it changes nothing: what is kept of it once its last change is taken off.
     pub fn is_empty(&self) -> bool {
         !self.excluded
+            && !self.added
+            && self.moved == 0.0
             && self.height.is_none()
             && self.extend_start == 0.0
             && self.extend_end == 0.0
@@ -10342,6 +10383,10 @@ impl Model {
         // groups): its members are made, elements of its view where it drew them, once its type is named.
         if was <= 20 {
             m.place_old_groups(budget)?;
+        }
+        // Changes to parts of railings are found by their places from 50 on, not by their numbers.
+        if was < 50 {
+            crate::railings::place_edits(&mut m);
         }
         // A sheet of 22 and older is given the sheet type of the title block on it (FORMAT 23). A file of 25 to 28 may be of a build
         // without sheet types, those numbers being other changes': whether a sheet has a type tells.
