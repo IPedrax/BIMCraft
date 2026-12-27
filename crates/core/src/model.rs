@@ -544,10 +544,15 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 29 also: a schedule's filters may join by any of them (`match`) and in groups (`Filter::group`). A build of 29 without them
 /// leaves both out, says so, and lists only what matches every filter; a file without them reads as before.
 ///
-/// 29 also: a schedule's groups may have headings (`Sort::header`, `Sort::count`), its columns share one (`Field::over`), and its
-/// viewport stand in blocks (`Viewport::split`) that go on in another (`Viewport::continues`). A build of 29 without them leaves
-/// them out and says so.
-pub const FORMAT: u32 = 29;
+/// 29 also: a schedule's groups may have headings (`Sort::header`, `Sort::count`), and its columns share one (`Field::over`). A
+/// build of 29 without them leaves them out and says so.
+///
+/// 32: a schedule's viewport may stand in blocks (`Viewport::split`) that go on in another (`Viewport::continues`), on the same sheet
+/// too. A build without them would print the whole schedule in each, and refuse the file where two stand on one sheet, not saying
+/// why; it refuses a file of 32 as newer. An older file has none and needs no step. 30 and 31 are other changes' (pictures pasted on sheets
+/// and views, and sloped ceilings): until this version has them, a file of theirs is read without them, and `open` lists what is left
+/// out.
+pub const FORMAT: u32 = 32;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 

@@ -147,11 +147,11 @@ mod tests {
                 assert_eq!(out[nothing], json!([]), "{file}: {out}");
             }
         }
-        // `total` keys the groups' lines and the grand total: heading A, its three rows, its totals, and B's.
+        // `heading` and `total` key the groups' lines, `total` the grand total too: heading A, its three rows, its totals, and B's.
         let path = dir.path().join("walls.csv");
         let text = std::fs::read_to_string(&path).unwrap();
-        let own: Vec<bool> = text.lines().skip(1).map(|l| !l.starts_with("total,")).collect();
-        assert_eq!(own, [false, true, true, true, false, false, true, false, false], "{text}");
+        let keys: Vec<&str> = text.lines().skip(1).filter_map(|l| l.split(',').next()).map(|k| if k.len() > 10 { "" } else { k }).collect();
+        assert_eq!(keys, ["heading", "", "", "", "total", "heading", "", "total", "total"], "{text}");
         // Every line of A typed over: what its three walls say is read, and what names their group isn't.
         std::fs::write(&path, text.replace(",A,", ",D,").replace(",Total B,", ",Total C,")).unwrap();
         let out = run(&mut s, "schedule_import", json!({"path": path, "schedule": "Walls"}));

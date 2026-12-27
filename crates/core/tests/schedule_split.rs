@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod tests {
     use bimcraft_core::engine::Session;
-    use bimcraft_core::model::{Element, Id, Viewport};
+    use bimcraft_core::model::{Element, Id, Model, Viewport};
     use bimcraft_core::sheet::{draw, split, viewport_size};
     use serde_json::{Value, json};
 
@@ -156,6 +156,58 @@ mod tests {
     }
 
     #[test]
+    fn a_groups_totals_never_start_a_block() {
+        let (mut s, schedule, sheet) = walls(12);
+        let sort = json!([{"field": "Type", "header": true, "footer": true}, {"field": "Level", "footer": true}, "Mark"]);
+        run(&mut s, "schedule", json!({"name": "Walls", "sort": sort}));
+        // A heading, twelve walls, two totals and the grand total: 13, 14 and 15 are sums.
+        for height in 30..70 {
+            let vp = run(&mut s, "place", json!({"sheet": sheet, "view": schedule, "split": {"height": height}}));
+            let (_, blocks) = shown(&s, id(&vp));
+            assert_eq!(blocks.iter().sum::<usize>(), 16, "every line");
+            // The three totals and a wall over them take four lines.
+            let room = blocks.iter().max() >= Some(&4);
+            let mut start = 0;
+            for n in &blocks {
+                assert!(!room || start < 13, "{height} mm: totals start a block of {blocks:?}");
+                start += n;
+            }
+            run(&mut s, "delete", json!({"ids": [id(&vp)]}));
+        }
+    }
+
+    #[test]
+    fn a_continuation_with_nothing_left_draws_nothing_and_says_so() {
+        let (mut s, schedule, sheet) = walls(10);
+        let first = id(&run(&mut s, "place", json!({"sheet": sheet, "view": schedule, "split": {"height": 45, "blocks": 1}})));
+        let other = id(&run(&mut s, "sheet", json!({"name": "More"})));
+        let bare = draw(&s.model, other).unwrap().prims.len();
+        let more = id(&run(&mut s, "place", json!({"sheet": other, "continues": first})));
+        assert!(split::lost(&s.model, other).is_empty());
+        run(&mut s, "modify", json!({"id": first, "split": {"height": 500, "blocks": 1}}));
+        let d = draw(&s.model, other).unwrap();
+        assert_eq!(d.prims.len(), bare + 1, "the paper under it alone, no headings");
+        assert!(d.notes.iter().any(|n| n.contains("nothing is left for it")), "{:?}", d.notes);
+        let lost = split::lost(&s.model, other);
+        assert_eq!(lost.iter().map(|(id, l)| (*id, l.idle, l.lines)).collect::<Vec<_>>(), [(more, true, 0)]);
+        // Rows come again, and it shows them.
+        run(&mut s, "modify", json!({"id": first, "split": {"height": 45, "blocks": 1}}));
+        assert!(split::lost(&s.model, other).is_empty() && draw(&s.model, other).unwrap().prims.len() > bare + 1);
+    }
+
+    #[test]
+    fn a_file_with_one_is_of_a_format_an_older_build_refuses_as_newer() {
+        let (mut s, schedule, sheet) = walls(12);
+        let a = id(&run(&mut s, "place", json!({"sheet": sheet, "view": schedule, "split": {"height": 30, "blocks": 1}})));
+        let b = id(&run(&mut s, "place", json!({"sheet": sheet, "continues": a})));
+        let file = s.model.to_json().unwrap();
+        assert!(serde_json::from_str::<Value>(&file).unwrap()["format"].as_u64().unwrap() >= 32);
+        let (back, left_out) = Model::read(&file).unwrap();
+        assert!(left_out.is_empty(), "{left_out:?}");
+        assert_eq!(split::shown(&back, b), split::shown(&s.model, b));
+    }
+
+    #[test]
     fn what_makes_no_sense_is_refused() {
         let (mut s, schedule, sheet) = walls(8);
         for split in [
@@ -174,6 +226,10 @@ mod tests {
         let e = s.execute("place", &json!({"sheet": sheet, "continues": whole})).unwrap_err();
         assert!(e.contains("leaves no rows over"), "{e}");
         run(&mut s, "modify", json!({"id": whole, "split": {"height": 30, "blocks": 1}}));
+        let e = s.execute("modify", &json!({"id": whole, "continues": whole})).unwrap_err();
+        assert!(e.contains("can't carry itself on"), "{e}");
+        let e = s.execute("modify", &json!({"id": whole, "split": {"height": 1e308}})).unwrap_err();
+        assert!(e.len() < 200, "{e}");
         let b = id(&run(&mut s, "place", json!({"sheet": sheet, "continues": whole})));
         assert!(s.execute("place", &json!({"sheet": sheet, "continues": whole})).is_err(), "carried on twice");
         assert!(s.execute("modify", &json!({"id": whole, "continues": b})).is_err(), "round to itself");

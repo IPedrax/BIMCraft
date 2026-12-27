@@ -33,6 +33,13 @@ const LAYOUT: f64 = 1.0;
 const KEY: &str = "GUID";
 /// What that column says in the totals' row.
 const TOTAL: &str = "total";
+/// What it says in a group's heading.
+const OPENS: &str = "heading";
+
+/// Which of them band `b` of `t` is marked with.
+fn marked(t: &Table, b: usize) -> &'static str {
+    if t.bands.get(b).is_some_and(|b| b.footer) { TOTAL } else { OPENS }
+}
 
 /// The most schedules in one workbook, rows in all of them, and columns in one.
 const MAX_SCHEDULES: usize = 64;
@@ -274,7 +281,7 @@ fn sheet(m: &Model, view: Option<Id>, sc: &Schedule, t: &Table, number: usize, m
         .collect();
     let pictured: BTreeSet<(usize, usize)> = photos.iter().map(|p| (p.row, p.col)).collect();
     let heights: BTreeMap<usize, f64> = photos.iter().map(|p| (p.row, book::PICTURE_ROW)).collect();
-    let total_row = |cells: Vec<Cell>, out: &mut Book| -> Vec<Put> {
+    let total_row = |key: &str, cells: Vec<Cell>, out: &mut Book| -> Vec<Put> {
         let put = |(i, (cell, c)): (usize, (Cell, &Column))| {
             let style = out.style(Style {
                 bold: true,
@@ -285,7 +292,7 @@ fn sheet(m: &Model, view: Option<Id>, sc: &Schedule, t: &Table, number: usize, m
             });
             Put { cell, formula: None, style }
         };
-        std::iter::once(wrote(TOTAL)).chain(cells.into_iter().zip(&t.columns).enumerate().map(put)).collect()
+        std::iter::once(wrote(key)).chain(cells.into_iter().zip(&t.columns).enumerate().map(put)).collect()
     };
     for (at, line) in lines.iter().enumerate() {
         let r = match line {
@@ -294,7 +301,7 @@ fn sheet(m: &Model, view: Option<Id>, sc: &Schedule, t: &Table, number: usize, m
             Line::Band(b) => {
                 let said = t.bands.get(*b).map(|b| groups::row(m, &t.columns, b)).unwrap_or_default();
                 let cells = said.iter().zip(&units).map(|(v, u)| told(m.language, u.0, v)).collect();
-                rows.push(total_row(cells, out));
+                rows.push(total_row(marked(t, *b), cells, out));
                 continue;
             }
         };
@@ -369,7 +376,7 @@ fn sheet(m: &Model, view: Option<Id>, sc: &Schedule, t: &Table, number: usize, m
     }
     let filter = (!t.rows.is_empty()).then(|| format!("A1:{}", book::place(lines.len(), t.columns.len())));
     if let Some(sums) = totals(m, sc, t) {
-        let mut line = total_row(sums, out);
+        let mut line = total_row(TOTAL, sums, out);
         for (i, put) in line.iter_mut().skip(1).enumerate() {
             // Added up in the spreadsheet too, where its column's cells are what the total adds: with groups' totals among them, not.
             put.formula = match put.cell {
@@ -539,7 +546,7 @@ fn text_file(c: &str, m: &Model, sc: &Schedule, t: &Table, p: &Value, txt: bool)
     for l in t.lines() {
         let (key, row) = match l {
             Line::Row(r) => (keys.get(r).cloned(), t.rows.get(r).cloned()),
-            Line::Band(b) => (Some(TOTAL.to_string()), t.bands.get(b).map(|b| groups::row(m, &t.columns, b))),
+            Line::Band(b) => (Some(marked(t, b).to_string()), t.bands.get(b).map(|b| groups::row(m, &t.columns, b))),
         };
         let cells = row.unwrap_or_default();
         line(guids.then(|| key.unwrap_or_default()).into_iter().chain(t.columns.iter().zip(&cells).map(|(c, v)| said(c, v))).collect());
@@ -844,7 +851,7 @@ fn compare(m: &Model, i: usize, s: &Sheet, rooms: &Rooms, asked: &mut Asked) {
     for (r, cells) in &s.rows {
         let key = cells.get(s.key_at).map(Said::text).unwrap_or_default();
         let key = key.trim();
-        if key == TOTAL || cells.iter().all(Said::is_empty) {
+        if key == TOTAL || key == OPENS || cells.iter().all(Said::is_empty) {
             continue;
         }
         let row = named(key, cells);

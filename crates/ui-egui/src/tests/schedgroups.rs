@@ -180,6 +180,21 @@ fn a_schedule_on_a_sheet_is_split_and_goes_on_on_the_next_from_properties() {
     assert!(h.query_all_by_label("Continued on sheet A2").next().is_some());
     assert_eq!(h.state().status.text, "Continued on sheet A2");
     assert!(h.query_by_label_contains("no sheet").is_none(), "the next holds all that is left");
+    // Carried on, it may not be told to leave nothing over.
+    type_into(&mut h, "Blocks", "1");
+    h.key_press(Key::Backspace);
+    h.run();
+    h.key_press(Key::Enter);
+    h.run();
+    assert_eq!(split(&h).map(|s| s.blocks), Some(Some(1)));
+    let status = &h.state().status;
+    assert!(status.error && status.text.starts_with("The rest of this schedule is placed elsewhere"), "{}", status.text);
+    // Tall enough for every row, it leaves the next nothing, which is said there.
+    fill(&mut h, "Block Height", "500");
+    h.state_mut().open_sheet(Sheet::Paper(sheets[1]));
+    h.state_mut().selection.clear();
+    h.run();
+    assert!(h.query_by_label("Nothing is left to continue here").is_some());
 }
 
 /// A schedule that finds no room on a sheet is placed there all the same, and the status bar says so without a command's words.

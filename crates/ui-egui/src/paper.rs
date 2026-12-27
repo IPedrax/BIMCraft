@@ -42,15 +42,31 @@ pub struct Papers {
     photos: Photos,
     /// The viewports whose schedules go on past every sheet, what each leaves over, and whether another can carry it on.
     lost: Vec<(Id, split::Left, bool)>,
+    /// What the viewport shown in Properties leaves of its schedule, worked out once a change.
+    left: Option<(Arc<Model>, Id, Option<split::Left>)>,
     drag: Option<P2>,
     title_drag: Option<TitleDrag>,
     /// The rebar detail on screen between frames: drawn once a change, as a sheet is.
     pub(crate) detail: Option<(Arc<Model>, Id, Arc<Drawing>)>,
 }
 
-/// What viewport's `left` over says: how many rows are on no sheet or, where every row is on one, that group headings or totals are.
+impl Papers {
+    /// What viewport `id` leaves of its schedule for one that carries it on.
+    pub(crate) fn left(&mut self, model: &Arc<Model>, id: Id) -> Option<split::Left> {
+        if let Some((_, _, left)) = self.left.as_ref().filter(|(m, at, _)| Arc::ptr_eq(m, model) && *at == id) {
+            return *left;
+        }
+        let left = split::left(model, id);
+        self.left = Some((Arc::clone(model), id, left));
+        left
+    }
+}
+
+/// What viewport's `left` over says: that it draws nothing, where nothing is left for it; how many rows are on no sheet or, where every row is on one, that group headings or totals are.
 pub(crate) fn left_over(left: split::Left) -> String {
-    if left.rows > 0 {
+    if left.idle {
+        t(msg!("Nothing is left to continue here")).to_string()
+    } else if left.rows > 0 {
         tf(msg!("Rows on no sheet: {}"), &[&left.rows.to_string()])
     } else {
         t(msg!("The last totals are on no sheet")).to_string()

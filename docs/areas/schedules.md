@@ -448,7 +448,9 @@ as many blocks as it takes; with both, some rows may be left over, and another v
 (`Viewport::continues`), on the same sheet or another. Only the split is stored. Which rows a block holds is worked out from the
 kept table as the sheet is drawn, so a row added on the first sheet moves the last one of it to the next.
 
-- A block has one row at least, and never ends on a group's heading.
+- A block has one row at least, never ends on a group's heading, and never starts on totals, which take the last row over them along
+  (but where a group is taller than a block).
+- A continuation that nothing is left for draws nothing; `split::lost` has it too, `idle`, so the drawing's notes and the window say so.
 - A schedule still stands once on a sheet; what continues it may stand there too. `Model::check` holds the chain: the same schedule,
   one continuation each, never round, and only of a viewport that may leave rows over (`height` and `blocks`). A schedule that
   lists what its sheet's plans show (`visible_in: sheet`) has no continuation.
