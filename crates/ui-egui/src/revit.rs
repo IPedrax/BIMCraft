@@ -214,7 +214,7 @@ impl BimApp {
     /// The box over the window while a Revit file is read: nothing under it can be touched while the read is under way.
     pub(crate) fn importing_box(&self, ctx: &Context) {
         let Some(job) = &self.revit_job else { return };
-        Modal::new(Id::unique("revit-import"), t("Opening")).width(580.0).closable(false).show(ctx, |ui| {
+        Modal::new(Id::unique("revit-import"), t("Opening")).icon(crate::icons::Icon::Open).width(580.0).closable(false).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spinner();
@@ -234,39 +234,40 @@ impl BimApp {
         let (mut close, mut copy) = (false, false);
         // As tall as the window allows, so that a long list is read without scrolling where it can be.
         let height = (ctx.content_rect().height() * 0.65).max(200.0);
-        let r = Modal::new(Id::unique("revit-report"), t("Revit import report")).width(560.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(RichText::new(format!("{} · {}", report.file, report.schema)).color(pal().muted));
-                ui.add_space(6.0);
-                ScrollArea::vertical().max_height(height).show(ui, |ui| {
-                    ui.label(RichText::new(tf("Came in: {}", &[&came_in.to_string()])).strong());
-                    for (cat, n) in &report.counts {
-                        ui.label(format!("{n} {}", category(cat, *n != 1)));
-                    }
-                    ui.add_space(8.0);
-                    ui.label(RichText::new(tf("Left out: {}", &[&left_out.to_string()])).strong());
-                    if left.is_empty() {
-                        ui.label(t("Nothing was left out."));
-                    }
-                    for &note in &left {
-                        note_row(ui, note);
-                    }
-                    if !noted.is_empty() {
+        let r =
+            Modal::new(Id::unique("revit-report"), t("Revit import report")).icon(crate::icons::Icon::Open).width(560.0).show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(RichText::new(format!("{} · {}", report.file, report.schema)).color(pal().muted));
+                    ui.add_space(6.0);
+                    ScrollArea::vertical().auto_shrink([false, true]).max_height(height).show(ui, |ui| {
+                        ui.label(RichText::new(tf("Came in: {}", &[&came_in.to_string()])).strong());
+                        for (cat, n) in &report.counts {
+                            ui.label(format!("{n} {}", category(cat, *n != 1)));
+                        }
                         ui.add_space(8.0);
-                        ui.label(RichText::new(t("Noted")).strong());
-                        for &note in &noted {
+                        ui.label(RichText::new(tf("Left out: {}", &[&left_out.to_string()])).strong());
+                        if left.is_empty() {
+                            ui.label(t("Nothing was left out."));
+                        }
+                        for &note in &left {
                             note_row(ui, note);
                         }
-                    }
+                        if !noted.is_empty() {
+                            ui.add_space(8.0);
+                            ui.label(RichText::new(t("Noted")).strong());
+                            for &note in &noted {
+                                note_row(ui, note);
+                            }
+                        }
+                    });
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        close = ui.button(t("Close")).clicked();
+                        copy = ui.button(t(if report.copied { msg!("Copied") } else { msg!("Copy Report") })).clicked();
+                    });
                 });
             });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    close = ui.button(t("Close")).clicked();
-                    copy = ui.button(t(if report.copied { msg!("Copied") } else { msg!("Copy Report") })).clicked();
-                });
-            });
-        });
         if copy {
             ctx.copy_text(report.text());
             // The button says it was pressed in the next frame, which nothing else asks for.

@@ -235,13 +235,13 @@ mod tests {
     fn what_makes_no_sense_is_refused_in_words() {
         let House { mut s, sheets: [a, _], doors: [d1, ..], levels: [one, _], .. } = house();
         for (given, says) in [
-            (json!("sheets"), "a list of plans' ids"),
-            (json!([]), "a list of plans' ids"),
+            (json!("sheets"), "a list of views' ids"),
+            (json!([]), "a list of views' ids"),
             (json!([d1]), "isn't a plan"),
             (json!([a]), "isn't a plan"),
             (json!([one, one]), "twice"),
             (json!([999]), "no element"),
-            (json!(7), "a list of plans' ids"),
+            (json!(7), "a list of views' ids"),
         ] {
             let e = s.execute("schedule", &json!({"name": "Doors", "visible_in": given})).unwrap_err();
             assert!(e.contains(says), "{given}: {e}");

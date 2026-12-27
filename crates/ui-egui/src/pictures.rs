@@ -170,7 +170,7 @@ impl BimApp {
         let rect = self.canvas.rect;
         let asked = point.filter(|q| rect.contains(*q)).map(|q| view.mm((q.x - rect.min.x, q.y - rect.min.y)));
         let at = asked.or(self.cowork_seen.pointer.filter(|(of, _)| *of == key).map(|(_, p)| p));
-        let paper = m.sheet(key).and_then(|s| s.paper()).map(|corner| [P2(0.0, 0.0), corner]);
+        let paper = m.sheet_paper(key).map(|corner| [P2(0.0, 0.0), corner]);
         // A crop on a turned scope box is in its own turned terms: the picture goes under the pointer there.
         let crop = m.shown_crop(key).filter(|_| bimcraft_core::scope_box::crop_turn(m, key).is_none_or(|turn| turn == 0.0));
         let room = if on_paper { paper } else { crop };

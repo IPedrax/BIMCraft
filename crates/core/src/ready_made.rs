@@ -70,7 +70,7 @@ pub struct Ready {
     /// What it is for, in a line.
     pub says: &'static str,
     pub category: &'static str,
-    /// None for those with a command of their own behind them: bars, quantities and plants.
+    /// None for those with a command of their own behind them: areas, bars, quantities and plants.
     recipe: Option<Recipe>,
 }
 
@@ -82,7 +82,7 @@ impl Ready {
 }
 
 /// All of them, in the order they are offered.
-pub static ALL: [Ready; 8] = [
+pub static ALL: [Ready; 9] = [
     Ready {
         key: "door_schedule",
         name: "Door Schedule",
@@ -152,6 +152,13 @@ pub static ALL: [Ready; 8] = [
             sort: &["Level", "Number"],
             grouped: false,
         }),
+    },
+    Ready {
+        key: "area_summary",
+        name: "Area Summary",
+        says: ui_msg!("The areas of an area set by name, with a total for each group"),
+        category: "area",
+        recipe: None,
     },
     Ready {
         key: "plant_list",
@@ -326,7 +333,7 @@ pub fn plan(m: &Model, ready: &Ready) -> Plan {
         .iter()
         .map(|name| type_mark::named(m, name).unwrap_or(name).to_string())
         .filter(|name| plan.fields.iter().any(|f| f.name == *name))
-        .map(|field| Sort { field, descending: false })
+        .map(|field| Sort { field, descending: false, footer: false })
         .collect();
     plan
 }

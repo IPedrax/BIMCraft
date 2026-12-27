@@ -1,0 +1,220 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    "-Width / 2 + 25",
+    -60.0,
+    0.0
+   ],
+   "direction": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "domain": "hydronic_supply",
+   "flow": "in",
+   "guid": "3486678f-5968-4aaa-8a8d-37744cd13e8b",
+   "id": 998408,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Heating supply",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 15.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Width / 2 - 25",
+    -60.0,
+    0.0
+   ],
+   "direction": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "domain": "hydronic_return",
+   "flow": "out",
+   "guid": "0a94f014-fc3b-41de-ae46-e4e08fede358",
+   "id": 998407,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Heating return",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 15.0,
+   "voltage": 0.0
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet b = p.Bottom_Height;\no.push(bx(-w / 2, -d, b, w / 2, -d + 12, b + h));\no.push(bx(-w / 2, -45, b, w / 2, -33, b + h));\nlet n = floor(w / 50.0).to_int();\nfor i in 0..n { let x = -w / 2 + (i + 0.5) * w / n; o.push(bx(x - 14, -d - 6, b + 35, x + 14, -d, b + h - 35)); }\no.push(bx(-w / 2, -d + 12, b + h - 10, w / 2, -45, b + h));\nfor x in [-1, 1] { o.push(cyl(x * (w / 2 - 25), -60, 8, 0, b)); }\no = mt(o, p.Metal_Material);\no.push(cyl(0, 0, 22, 0, 70).rotate_y(90).move(w / 2, -60, b + h - 45).material(\"White Lacquer\"));\no\n",
+   "from": 0.0,
+   "guid": "a8c2d33a-2bb6-4f06-8269-d207f8e416fd",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998406,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Heating supply\no.push(mt(port([-p.Width / 2.0 + 25, -60, 0], [0, 0, -1], 40, ngon(15 / 2.0, 24), ngon(15 / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Heating return\no.push(mt(port([p.Width / 2.0 - 25, -60, 0], [0, 0, -1], 40, ngon(15 / 2.0, 24), ngon(15 / 2.0 + 5, 24)), \"Brushed Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "6c9b53d1-b522-4ba0-9510-48444f4e990f",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998405,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCSPACEHEATER",
+  "predefined": "RADIATOR"
+ },
+ "name": "Panel Radiator",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1000
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 600
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 100
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Bottom Height",
+   "value": 120
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Metal Material",
+   "value": "White Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "1000 x 600": {},
+  "1600 x 400": {
+   "Height": 400,
+   "Width": 1600
+  },
+  "500 x 1800": {
+   "Height": 1800,
+   "Width": 500
+  },
+  "600 x 600": {
+   "Width": 600
+  }
+ },
+ "materials": {
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  },
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
+   ]
+  }
+ }
+}
