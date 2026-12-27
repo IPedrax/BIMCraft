@@ -2176,18 +2176,19 @@ impl<'a> Hand<'a> {
     }
 }
 
-/// The landings railing `rl` crosses, each by which of its hosts it is on and which landing there, and its middle along the
-/// railing in plan; a turning landing under one flight's end is one.
-pub fn landings(m: &Model, rl: &Railing) -> Vec<(usize, usize, P2)> {
+/// The landings railing `rl` crosses, each by which of its hosts it is on and which landing there, its middle along the
+/// railing in plan, and how high it is; a turning landing under one flight's end is one.
+pub fn landings(m: &Model, rl: &Railing) -> Vec<(usize, usize, P2, f64)> {
     let line = Line::new(crate::stairs::railing(m, rl));
     let plan: Vec<P2> = line.pts.iter().map(|(p, _)| *p).collect();
-    let mut out: Vec<(usize, usize, P2)> = Vec::new();
-    for x in Ground::of(m, &hosts(rl), &plan, rl.base_offset, rl.storey).stretches(&plan) {
+    let mut out: Vec<(usize, usize, P2, f64)> = Vec::new();
+    let ground = Ground::of(m, &hosts(rl), &plan, rl.base_offset, rl.storey);
+    for x in ground.stretches(&plan) {
         if let Some(Under::Landing(host, landing)) = x.under
             && !out.iter().any(|l| (l.0, l.1) == (host, landing))
-            && let Some((p, ..)) = line.point((x.from + x.to) / 2.0)
+            && let Some((p, z, _)) = line.point((x.from + x.to) / 2.0)
         {
-            out.push((host, landing, p));
+            out.push((host, landing, p, ground.at(p, z).unwrap_or(z)));
         }
     }
     out
