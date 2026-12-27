@@ -732,6 +732,10 @@ ignored test, since it measures; `timing_of_one_point_edits_on_big_surveys` prin
 - **A drag shows what it would leave**: while a point is held, in plan and in 3D, the creases and the contours it changes are
   drawn where they would be, only those that change (`ShapeCache`, `crates/ui-egui/src/shape.rs`), and letting go is one
   command.
+- **The cursor and the labels look nothing up in the whole survey**: what Modify Sub Elements can pick (`view3d::ShapePicks`:
+  points, corners, edges and folding lines, each where the top is) is worked out once for a state of the model and kept with
+  the marks, and each move of the cursor only measures how far they are; the height labels of a frame read one
+  `Model::shape_tops`. By hand: `a_hover_over_19k_points_takes_under_10_ms_in_release`.
 - **Crowded marks thin out**: past 300 points in sight none but the selected has its height written beside it, and the dots
   shrink and the creases go as the points come closer on the screen, so a survey seen whole still shows its contours.
 

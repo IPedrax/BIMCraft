@@ -2934,6 +2934,79 @@ fn edit_shape_changes_only_the_points_named() {
     assert!(e.is_ok(), "an empty change is none");
 }
 
+/// The 3D view's default camera on the model, 1200 by 800 pixels.
+fn camera(s: &Session) -> crate::view3d::Camera {
+    crate::view3d::Scene::new(&s.model).fit(crate::view3d::AZIMUTH, crate::view3d::ELEVATION, 1200, 800)
+}
+
+/// What a click picks, looked for in every point, corner and edge, each end's height in all of them: what
+/// [`crate::view3d::ShapePicks`] must find without.
+fn picked_by_every_point(
+    m: &crate::model::Model,
+    f: &crate::model::Floor,
+    reach: f64,
+    q: P2,
+    shown: impl Fn(crate::view3d::P3) -> P2,
+) -> Vec<P2> {
+    let (handles, mut edges) = crate::view3d::shape_handles(m, f);
+    edges.extend(m.shape_folds(f));
+    let near = handles.iter().map(|(at, p)| (*at, shown(*p).dist(q))).filter(|(_, d)| *d <= reach);
+    if let Some((at, _)) = near.min_by(|a, b| a.1.total_cmp(&b.1)) {
+        return vec![at];
+    }
+    let lift = |at: P2| handles.iter().find(|(h, _)| h.dist(at) <= crate::model::TOL).map(|(_, p)| shown(*p)).unwrap();
+    let near = edges.iter().map(|&(a, b)| (a, b, geom::dist_to_segment(q, lift(a), lift(b)))).filter(|(.., d)| *d <= reach);
+    near.min_by(|x, y| x.2.total_cmp(&y.2)).map_or_else(Vec::new, |(a, b, _)| vec![a, b])
+}
+
+#[test]
+fn a_survey_picks_the_same_point_or_edge_as_looking_in_every_one() {
+    let mut s = plain();
+    let (ground, points) = big_survey(&mut s, 400);
+    run(&mut s, "add_split_line", json!({"id": ground, "a": [points[0][0], points[0][1]], "b": [0, 0]}));
+    let f = s.model.shapeable(ground).unwrap();
+    let picks = crate::view3d::ShapePicks::of(&s.model, &f);
+    assert_eq!(picks.folds.iter().map(|(e, _)| *e).collect::<Vec<_>>(), s.model.shape_folds(&f));
+    let cam = camera(&s);
+    let px = |p: crate::view3d::P3| {
+        let (x, y, _) = cam.project(p);
+        P2(x, y)
+    };
+    let (mut one, mut two) = (0, 0);
+    let mut rng = crate::site::scatter::Rng::new(3);
+    for _ in 0..150 {
+        let q = P2(rng.unit() * 40000.0, rng.unit() * 40000.0);
+        let found = picks.in_plan(q, 250.0);
+        assert_eq!(found, picked_by_every_point(&s.model, &f, 250.0, q, |p| P2(p[0], p[1])), "in plan at {q:?}");
+        let at = P2(rng.unit() * 1200.0, rng.unit() * 800.0);
+        let seen = picks.in_3d(&cam, (at.0, at.1), 4.0);
+        assert_eq!(seen, picked_by_every_point(&s.model, &f, 4.0, at, px), "in 3D at {at:?}");
+        for n in [found.len(), seen.len()] {
+            one += usize::from(n == 1);
+            two += usize::from(n == 2);
+        }
+    }
+    assert!(one > 10 && two > 10, "points and edges both picked: {one} and {two}");
+}
+
+/// The release builds' own check: what is under the cursor on a survey of as many points as a toposolid holds, found at each
+/// of its moves. By hand, as the timings below are.
+#[test]
+#[ignore = "a timing, run by hand in a release build"]
+fn a_hover_over_19k_points_takes_under_10_ms_in_release() {
+    let mut s = plain();
+    let (ground, _) = big_survey(&mut s, 18_700);
+    let f = s.model.shapeable(ground).unwrap();
+    let cam = camera(&s);
+    let picks = crate::view3d::ShapePicks::of(&s.model, &f);
+    let clock = std::time::Instant::now();
+    for k in 0..50 {
+        std::hint::black_box(picks.in_3d(&cam, (400.0 + 8.0 * f64::from(k), 400.0), 8.0));
+    }
+    let each = clock.elapsed() / 50;
+    assert!(each.as_millis() < 10, "it took {each:.1?}");
+}
+
 /// The release builds' own check: a survey of as many points as a toposolid holds takes one point moved sideways, and is
 /// ready to draw with its contours, in under 50 ms. By hand, as the timings below are.
 #[test]

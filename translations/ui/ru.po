@@ -2170,7 +2170,7 @@ msgstr "По выбранным уровням"
 msgid "Aligned to Selected Views"
 msgstr "По выбранным видам"
 
-#: crates/ui-egui/src/orbit.rs:3830
+#: crates/ui-egui/src/orbit.rs:3826
 msgid "Aligned to wall"
 msgstr ""
 
@@ -4600,7 +4600,7 @@ msgid "Building"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3878
-#: crates/ui-egui/src/orbit.rs:2749
+#: crates/ui-egui/src/orbit.rs:2748
 msgid "Building 3D view…"
 msgstr "Построение 3D-вида…"
 
@@ -5729,7 +5729,7 @@ msgstr "Ширина центрального косоура"
 msgid "Centre Stringer Width (Optional)"
 msgstr "Ширина центрального косоура (необязательно)"
 
-#: crates/ui-egui/src/canvas.rs:10757
+#: crates/ui-egui/src/canvas.rs:10758
 msgid "Centreline"
 msgstr "Ось"
 
@@ -8795,7 +8795,7 @@ msgid "Cost"
 msgstr "Стоимость"
 
 #: crates/ui-egui/src/editor/document.rs:3882
-#: crates/ui-egui/src/orbit.rs:2753
+#: crates/ui-egui/src/orbit.rs:2752
 msgid "Could not fit the 3D view: {}"
 msgstr "Не удалось вписать 3D-вид в окно. {}"
 
@@ -12439,7 +12439,7 @@ msgstr "Фасад/разрез"
 msgid "Elevation:"
 msgstr "Фасад:"
 
-#: crates/ui-egui/src/shape.rs:596
+#: crates/ui-egui/src/shape.rs:590
 #: crates/ui-egui/src/site/toposolid.rs:265
 msgid "Elevation: `{}` is not a length"
 msgstr ""
@@ -13123,7 +13123,7 @@ msgstr "Границы"
 msgid "Exterior"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10755
+#: crates/ui-egui/src/canvas.rs:10756
 #: crates/ui-egui/src/sketch.rs:118
 msgid "Exterior Face"
 msgstr "Наружная грань"
@@ -16200,7 +16200,7 @@ msgid "Home"
 msgstr "Главная"
 
 #: crates/ui-egui/src/footer.rs:388
-#: crates/ui-egui/src/orbit.rs:4555
+#: crates/ui-egui/src/orbit.rs:4544
 msgid "Home View"
 msgstr "Исходный вид"
 
@@ -17416,7 +17416,7 @@ msgstr "Масштаб интерфейса"
 msgid "Interior"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10756
+#: crates/ui-egui/src/canvas.rs:10757
 #: crates/ui-egui/src/sketch.rs:117
 msgid "Interior Face"
 msgstr "Внутренняя грань"
@@ -19559,7 +19559,7 @@ msgid "Loaded. Nothing imported yet."
 msgstr "Файл загружен. Импорт ещё не выполнен."
 
 #: crates/ui-egui/src/editor/document.rs:4152
-#: crates/ui-egui/src/orbit.rs:3167
+#: crates/ui-egui/src/orbit.rs:3163
 msgid "Loading 3D view onto the card…"
 msgstr "Загрузка 3D-вида на видеокарту…"
 
@@ -25081,7 +25081,7 @@ msgstr ""
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "Выберите угол, ребро или грань модели для простановки размера."
 
-#: crates/ui-egui/src/orbit.rs:4274
+#: crates/ui-egui/src/orbit.rs:4263
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr "Выберите угол, ребро или грань модели для измерения."
 
@@ -25089,7 +25089,7 @@ msgstr "Выберите угол, ребро или грань модели д�
 msgid "Pick a curved wall or an arc."
 msgstr "Выберите криволинейную стену или дугу."
 
-#: crates/ui-egui/src/orbit.rs:4188
+#: crates/ui-egui/src/orbit.rs:4177
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Выберите грань стены, перекрытия, потолка или крыши для размещения."
 
@@ -26511,7 +26511,7 @@ msgstr "Память для облаков точек"
 msgid "Point clouds"
 msgstr "Облака точек"
 
-#: crates/ui-egui/src/shape.rs:472
+#: crates/ui-egui/src/shape.rs:467
 msgid "Point height {}"
 msgstr "Высота точки: {}"
 
@@ -34810,7 +34810,7 @@ msgstr ""
 msgid "That wall already has its line there."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10966
+#: crates/ui-egui/src/canvas.rs:10967
 msgid "That would close a loop of joins, each cutting the next: {}. Join these two the other way round, or unjoin one of the loop first."
 msgstr ""
 
@@ -35083,19 +35083,19 @@ msgstr ""
 msgid "The colours of the view house in the corner of the 3D views."
 msgstr "Цвета навигационного домика в углу 3D-видов."
 
-#: crates/ui-egui/src/canvas.rs:10991
+#: crates/ui-egui/src/canvas.rs:10992
 msgid "The component cuts this wall already."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10993
+#: crates/ui-egui/src/canvas.rs:10994
 msgid "The component doesn't cut this wall: there is nothing to uncut."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10989
+#: crates/ui-egui/src/canvas.rs:10990
 msgid "The component stands on a face of this wall and cuts it already."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10987
+#: crates/ui-egui/src/canvas.rs:10988
 msgid "The component's voids don't reach the wall. Move it so they pass into the wall, then cut."
 msgstr ""
 
@@ -35662,7 +35662,7 @@ msgstr ""
 msgid "The numbers each standard sets (margins, folds, pens) came with a contribution and have not been checked against the standards named."
 msgstr "Значения полей, линий сгиба и толщины перьев предоставлены участниками проекта. Их соответствие указанным стандартам не проверялось."
 
-#: crates/ui-egui/src/canvas.rs:10971
+#: crates/ui-egui/src/canvas.rs:10972
 msgid "The one to cut is joined to {} that cut it already, the most there may be. Unjoin one of them first."
 msgstr ""
 
@@ -36827,15 +36827,15 @@ msgstr "С помещениями связаны перекрытия или п�
 msgid "These tags name different kinds of element, and a tag type is for one."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10959
+#: crates/ui-egui/src/canvas.rs:10960
 msgid "These two are joined already. Switch Join Order changes which cuts which."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10961
+#: crates/ui-egui/src/canvas.rs:10962
 msgid "These two aren't joined."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10957
+#: crates/ui-egui/src/canvas.rs:10958
 msgid "These two don't meet. Move one so they overlap or share a face, then join them."
 msgstr ""
 
@@ -39827,7 +39827,7 @@ msgstr ""
 msgid "Wall clearance"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:3829
+#: crates/ui-egui/src/orbit.rs:3825
 msgid "Wall clearance {}"
 msgstr ""
 
@@ -41102,7 +41102,7 @@ msgstr "Уменьшить"
 #: crates/ui-egui/src/canvas.rs:5198
 #: crates/ui-egui/src/editor/document.rs:2416
 #: crates/ui-egui/src/footer.rs:397
-#: crates/ui-egui/src/orbit.rs:4558
+#: crates/ui-egui/src/orbit.rs:4547
 #: crates/ui-egui/src/view_house.rs:1010
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
@@ -41460,7 +41460,7 @@ msgstr "целое число"
 msgid "active"
 msgstr "активен"
 
-#: crates/ui-egui/src/shape.rs:388
+#: crates/ui-egui/src/shape.rs:383
 msgid "add point: `{}` is not {}"
 msgstr "Добавление точки: значение «{}» не соответствует типу «{}»"
 
@@ -41597,11 +41597,11 @@ msgstr "Укажите линию сетки витража"
 msgid "click on the curtain wall"
 msgstr "Укажите витраж"
 
-#: crates/ui-egui/src/orbit.rs:4387
+#: crates/ui-egui/src/orbit.rs:4376
 msgid "click on the floor's top"
 msgstr "Укажите верхнюю поверхность перекрытия"
 
-#: crates/ui-egui/src/orbit.rs:4246
+#: crates/ui-egui/src/orbit.rs:4235
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr "Укажите точку на рабочей плоскости на виде, где она не видна с ребра"
 
@@ -41971,7 +41971,7 @@ msgstr ""
 msgid "modified"
 msgstr "изменён"
 
-#: crates/ui-egui/src/shape.rs:425
+#: crates/ui-egui/src/shape.rs:420
 msgid "modify sub elements: `{}` is not an elevation"
 msgstr "Изменение подэлементов: недопустимая отметка «{}»"
 
@@ -42243,7 +42243,7 @@ msgstr "Выберите группу для редактирования"
 msgid "select a group to ungroup"
 msgstr "Выберите группу для разгруппировки"
 
-#: crates/ui-egui/src/shape.rs:559
+#: crates/ui-egui/src/shape.rs:548
 msgid "select a point, a corner or an edge first"
 msgstr "сначала выберите точку, угол или ребро"
 
@@ -42511,7 +42511,7 @@ msgstr "этот компьютер"
 msgid "this project has no level or reference plane to set"
 msgstr "в проекте нет доступных уровней или опорных плоскостей"
 
-#: crates/ui-egui/src/orbit.rs:4232
+#: crates/ui-egui/src/orbit.rs:4221
 #: crates/ui-egui/src/paper.rs:405
 #: crates/ui-egui/src/section.rs:1086
 msgid "this tool works in plan views: open one from the Project Browser"
@@ -42526,7 +42526,7 @@ msgstr "до"
 msgid "two types are named `{}`"
 msgstr "Два типа имеют имя «{}»"
 
-#: crates/ui-egui/src/shape.rs:423
+#: crates/ui-egui/src/shape.rs:418
 msgid "type the elevation first"
 msgstr "сначала введите отметку"
 
@@ -43098,7 +43098,7 @@ msgstr ""
 msgid "{} has no keynote number yet."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10985
+#: crates/ui-egui/src/canvas.rs:10986
 msgid "{} has no void that cuts a host. Give it one in the Family Editor (a void that cuts the host, or both), then cut."
 msgstr ""
 
@@ -43137,7 +43137,7 @@ msgstr "Сеанс передан пользователю {}. Остальны�
 msgid "{} in · {} out · {} total"
 msgstr "Вход: {} · Выход: {} · Всего: {}"
 
-#: crates/ui-egui/src/canvas.rs:10949
+#: crates/ui-egui/src/canvas.rs:10950
 msgid "{} is a curtain wall: its panels and mullions can't be joined or cut."
 msgstr ""
 
@@ -43304,7 +43304,7 @@ msgstr "Плоскость «{}» не параллельна плоскости
 msgid "{} isn't scaled: Scale takes reference planes and reference lines; a form is sized by its dimensions and parameters."
 msgstr "«{}» нельзя масштабировать. Масштаб применяется к опорным плоскостям и линиям. Габариты формы задаются размерами и параметрами."
 
-#: crates/ui-egui/src/canvas.rs:10983
+#: crates/ui-egui/src/canvas.rs:10984
 msgid "{} isn't set to Cut with Voids When Loaded. Turn it on in the family's Family Category and Parameters, then cut."
 msgstr ""
 
@@ -43512,9 +43512,9 @@ msgstr ""
 msgid "{} of {} up, at {}"
 msgstr "Подъём: {} из {}, отметка {}"
 
-#: crates/ui-egui/src/canvas.rs:10760
+#: crates/ui-egui/src/canvas.rs:10761
 #: crates/ui-egui/src/orbit/gutters.rs:156
-#: crates/ui-egui/src/orbit.rs:3901
+#: crates/ui-egui/src/orbit.rs:3897
 #: crates/ui-egui/src/route_draw.rs:151
 msgid "{} of {} {}"
 msgstr "{} of {} {}"
@@ -43719,7 +43719,7 @@ msgstr ""
 msgid "{} solids, {} triangles"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10948
+#: crates/ui-egui/src/canvas.rs:10949
 msgid "{} stands in a curtain wall's panel: it can't be joined or cut."
 msgstr ""
 
