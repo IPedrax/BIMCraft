@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>GraphicLegend</title>
+<g transform="translate(-0.42 -0.42) scale(1.3684)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<rect x="3" y="4" width="18" height="16" rx="1.3" fill="#f4f4f2"/>
+<path d="M11 4v16"/>
+<rect x="5.2" y="7" width="3.8" height="10" rx="0.3" fill="#dededc"/>
+<circle cx="8.2" cy="12.2" r="0.45" fill="#353535" stroke="none"/>
+<path d="M13 8.2h6 M13 12h6 M13 15.8h3.6"/>
+</g>
+</g>
+</svg>

@@ -81,7 +81,29 @@ says so. More categories to come only shorten that list.
 
 Tables are `.xlsx` (`xlsx::read`: any workbook's first sheet) and `.csv` (comma or semicolon); columns by heading, in any order:
 GUID, Name, Kind, Categories (split by `;`), Group, Description, Instance/Type, User Modifiable. Export writes `.xlsx`,
-`.csv` and `.bimparams`. Definitions only: no element's values go in or out.
+`.csv` and `.bimparams`. Definitions only: elements' values come in by `parameter_values_import`, below.
+
+### Instance values from a table (CSV)
+
+Run `parameter_values_import` with `{"path": "values.csv", "dry_run": true}` to check the file and count its
+assignments. Run it again without `dry_run` to apply them in one undo step. The file has three columns, in any order:
+
+```csv
+Element,Parameter,Value
+42,Equipment label,"Fan, west zone"
+42,Inspected,yes
+43,Inspected,no
+```
+
+`Element` is a project element's numeric id or GUID. `Parameter` names an existing instance project parameter
+on that category. An empty value clears it. Lengths are in mm, areas in m², volumes in m³ and angles in degrees.
+Yes/No values accept `yes`/`no`, `true`/`false` or `1`/`0`. Invalid or duplicate assignments stop the import, and so do quotes that
+don't close.
+
+It is read by the same code as every other table (`table.rs`: comma, semicolon, tab or bar, or an .xlsx's first sheet) and a cell means
+what one of a schedule's spreadsheet does (`schedule::exchange::meant`): a decimal comma is a decimal. To edit a schedule in a
+spreadsheet and take it back, use `schedule_export` and `schedule_import` ([schedules](schedules.md)); this one is for a list made
+elsewhere, one value a row.
 
 ### Revit's shared parameter files
 

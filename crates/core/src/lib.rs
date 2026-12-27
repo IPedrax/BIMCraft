@@ -42,7 +42,9 @@ pub mod cad;
 mod cad_tests;
 #[cfg(test)]
 mod camera_view_tests;
+pub mod capabilities;
 mod carrier_fill;
+pub mod catalog;
 #[cfg(test)]
 mod ceiling_plan_tests;
 pub mod central;
@@ -316,6 +318,7 @@ pub mod imported;
 mod imported_shape_tests;
 pub mod inquiry;
 pub mod insert;
+pub mod irrigation;
 #[cfg(test)]
 mod join_cleanup_tests;
 #[cfg(test)]
@@ -487,6 +490,7 @@ mod room_height_tests;
 #[cfg(test)]
 mod room_of_tests;
 pub mod rooms;
+pub mod routing;
 #[cfg(test)]
 mod run_join_tests;
 pub mod runs;
@@ -497,6 +501,7 @@ mod scale_tests;
 #[cfg(test)]
 mod scene_memory_tests;
 pub mod schedule;
+pub mod schema;
 pub mod scope_box;
 #[cfg(test)]
 mod scope_box_tests;
@@ -579,6 +584,7 @@ pub mod units;
 mod units_tests;
 #[cfg(test)]
 mod unplaced_room_tests;
+mod used_by;
 #[cfg(test)]
 mod vertical_tools_tests;
 pub mod view3d;
@@ -625,11 +631,15 @@ pub use commands::{
 #[cfg(test)]
 mod connector_tests;
 #[cfg(test)]
+mod delete_type_tests;
+#[cfg(test)]
 mod detail_tests;
 #[cfg(test)]
 mod dimension_edit_tests;
 #[cfg(test)]
 mod dimension_tests;
+#[cfg(test)]
+mod drafting_tests;
 #[cfg(test)]
 mod line_tests;
 #[cfg(test)]

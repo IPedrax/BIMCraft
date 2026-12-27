@@ -138,9 +138,22 @@ mod tests {
             let id = id(&run(&mut s, what, p));
             assert_eq!(stands(&s, id), says, "{what}");
         }
-        // Every built category has both fields; a keynote, a revision and its clouds stand nowhere, and an area lies on its level.
+        // Every built category has both fields; a keynote, a revision and its clouds stand nowhere, an area lies on its level, and an
+        // irrigation zone is what its valve feeds, no thing of its own.
         for cat in schedule::categories().into_iter().filter(|c| {
-            !matches!(*c, "level" | "sheet" | "massfloor" | "framingmember" | "rebar" | "keynote" | "area" | "revision" | "revisioncloud")
+            !matches!(
+                *c,
+                "level"
+                    | "sheet"
+                    | "massfloor"
+                    | "framingmember"
+                    | "rebar"
+                    | "keynote"
+                    | "area"
+                    | "revision"
+                    | "revisioncloud"
+                    | "irrigationzone"
+            )
         }) {
             let names: Vec<String> = schedule::fields(&s.model, cat).into_iter().map(|(n, _)| n).collect();
             for f in ["Level", "Elevation from Level"] {
