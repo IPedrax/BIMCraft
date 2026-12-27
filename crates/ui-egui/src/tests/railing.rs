@@ -403,6 +403,18 @@ fn check_guards_lists_an_open_edge_and_a_click_goes_to_it() {
     h.state_mut().run("railing", json!({"level": "Level 2", "path": round}));
     h.run();
     assert!(h.query_by_label_contains(" edge ·").is_none());
+    // Esc puts a tool down, then closes the window; Find (Ctrl+K) opens it again.
+    h.state_mut().set_tool(crate::Tool::Railing(Vec::new()));
+    key(&mut h, Key::Escape);
+    assert!(h.state().guard_check.is_some() && h.state().tool == crate::Tool::Modify);
+    key(&mut h, Key::Escape);
+    assert!(h.state().guard_check.is_none());
+    h.key_press_modifiers(Modifiers::COMMAND, Key::K);
+    h.run();
+    h.event(egui::Event::Text("check guards".to_string()));
+    h.run();
+    key(&mut h, Key::Enter);
+    assert!(h.state().guard_check.is_some());
 }
 
 /// In a 3D view, whatever is nearer the camera or further than what it turns about: Tab and a right click find each post.

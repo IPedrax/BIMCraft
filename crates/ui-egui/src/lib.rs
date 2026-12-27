@@ -4598,7 +4598,12 @@ impl BimApp {
             if picked {
                 (self.pattern_picked, self.status) = (None, Status::default());
             } else if !self.cancel_tag_grip() && !self.cancel_pattern_pick() && !self.cancel_underlay_edit() {
-                self.escape();
+                // Check Guards stands beside the drawing: a tool in hand is put down before it closes.
+                if matches!(self.tool, Tool::Modify) && self.guard_check.is_some() {
+                    self.guard_check = None;
+                } else {
+                    self.escape();
+                }
             }
         }
         // Enter ends the 3D view's measured chain where it is.
