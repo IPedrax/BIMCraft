@@ -56,6 +56,7 @@
   },
   "guards": {
    "drop": 762.0,
+   "drop_within": 914.4,
    "opening": 101.6,
    "opening_above": 111.125,
    "opening_from": 914.4,

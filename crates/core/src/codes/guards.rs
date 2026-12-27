@@ -18,6 +18,8 @@ const EPS: f64 = 0.05;
 pub struct GuardRules {
     /// A guard is due along the edge of a drop deeper than this. 0: along none.
     pub drop: f64,
+    /// How far out from the edge that drop is looked for: at the deepest within it. 0: right under the edge.
+    pub drop_within: f64,
     /// The widest ball that may pass through it; and through its part from `opening_from` up. 0 for no such rule.
     pub opening: f64,
     pub opening_above: f64,
@@ -32,6 +34,7 @@ impl Section for GuardRules {
     fn check(&self) -> Result<(), String> {
         for (k, v) in [
             ("drop", self.drop),
+            ("drop_within", self.drop_within),
             ("opening", self.opening),
             ("opening_above", self.opening_above),
             ("opening_from", self.opening_from),
@@ -123,11 +126,11 @@ fn ways(t: &RailingType, step: Option<(f64, f64)>) -> Vec<Way> {
             continue;
         }
         let through = fills.iter().filter(|f| f.0 <= middle && middle <= f.1).map(|f| f.2).fold(f64::INFINITY, f64::min);
-        // Up to the next rail, or, where nothing fills it, to what does over or under it.
-        let filled = through.is_finite();
+        // Up to the next rail, or to what fills it closer over or under it.
         let ends = |z: f64, over: bool| {
             let rail = rails.iter().map(|r| if over { r.0 } else { r.1 });
-            let fill = fills.iter().filter(|_| !filled).map(|f| if over { f.0 } else { f.1 });
+            // (Posts stand under a panel all the way down, and it stops what passes between them.)
+            let fill = fills.iter().filter(|f| f.2 < through - EPS).map(|f| if over { f.0 } else { f.1 });
             let all = rail.chain(fill).filter(|q| if over { *q >= z - EPS } else { *q <= z + EPS });
             if over { all.fold(top, f64::min) } else { all.fold(0.0, f64::max) }
         };

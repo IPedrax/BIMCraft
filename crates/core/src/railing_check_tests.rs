@@ -158,6 +158,10 @@ fn the_edges_of_a_mezzanine_with_no_guard_are_listed_until_a_railing_a_parapet_o
     assert_eq!(left.len(), 2, "{left:?}");
     let low = left.iter().find(|e| e["parapet"].as_f64().unwrap() > 0.0).unwrap();
     assert!((low["parapet"].as_f64().unwrap() - 600.0).abs() < 1.0 && low["message"].as_str().unwrap().contains("raise it"), "{low}");
+    // Each its whole side but where its neighbours' ends stand: what runs along one edge guards none round the corner.
+    for (e, long) in left.iter().map(|e| (e, if e["parapet"] == 0.0 { 6000.0 } else { 8000.0 })) {
+        assert!((e["length"].as_f64().unwrap() - long).abs() < 450.0, "{e}");
+    }
     // A handrail alone guards nothing; a guard does.
     let handrail = run(&mut s, "railing", json!({"path": [[0, 6000], [0, 0]], "level": "Level 2", "type": WALL}))["ids"][0].clone();
     assert_eq!(check(&mut s).len(), 2);
@@ -170,6 +174,26 @@ fn the_edges_of_a_mezzanine_with_no_guard_are_listed_until_a_railing_a_parapet_o
         json!({"boundary": [[-1500, 5900], [9000, 5900], [9000, 8000], [-1500, 8000]], "level": "Level 2", "offset": -400}),
     );
     assert_eq!(check(&mut s), Vec::<Value>::new());
+}
+
+#[test]
+fn a_step_down_near_a_deep_drop_and_a_panel_between_posts() {
+    let mut s = session();
+    let floor = |s: &mut Session, x: [f64; 2], offset: f64| {
+        let ring = json!([[x[0], 0], [x[1], 0], [x[1], 4000], [x[0], 4000]]);
+        run(s, "floor", json!({"boundary": ring, "level": "Level 2", "offset": offset}))["id"].clone()
+    };
+    let one = floor(&mut s, [0.0, 4000.0], 0.0);
+    let sides = |s: &mut Session| run(s, "guard_check", json!({"ids": [one]}))["edges"].as_array().unwrap().len();
+    // A ledge 500 down and 600 wide: the drop past it is within reach of the edge. One 1200 wide keeps it off.
+    let ledge = floor(&mut s, [4000.0, 4600.0], -500.0);
+    assert_eq!(sides(&mut s), 4);
+    run(&mut s, "delete", json!({"ids": [ledge]}));
+    floor(&mut s, [4000.0, 5200.0], -500.0);
+    assert_eq!(sides(&mut s), 3);
+    // The project's first panel railing: nothing passes the panel, and only the gap under it counts.
+    let id = run(&mut s, "railing", json!({"path": [[0, 0], [4000, 0]], "level": "Level 2", "type": "Panel Railing - 1000mm"}))["ids"][0].clone();
+    assert_eq!(rules(&mut s, &id), ["guard_min"]);
 }
 
 #[test]
