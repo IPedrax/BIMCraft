@@ -1,4 +1,4 @@
-//! Bars by rules: `reinforce` arms a beam, a column, a footing or a floor from the cover and the bars, stirrups and meshes it is
+//! Bars by rules: `reinforce` arms a beam, a column, a footing, a strip footing or a floor from the cover and the bars, stirrups and meshes it is
 //! told, through the commands every front end drives.
 
 use serde_json::{Value, json};
@@ -37,6 +37,11 @@ fn on(s: &Session, host: u64, layer: &str) -> Vec<Value> {
         .filter(|(_, e)| matches!(e, Element::Rebar(r) if r.host == Some(guid) && r.layer == layer))
         .map(|(id, _)| element_json(&s.model, *id))
         .collect()
+}
+
+/// What a check found: its notes, what it couldn't check being apart (`not_checked`).
+fn findings(r: &Value) -> Value {
+    r["notes"].clone()
 }
 
 fn near(a: &Value, b: f64) -> bool {
@@ -1193,9 +1198,10 @@ fn a_check_names_what_the_bars_made_do_not_meet_and_changes_nothing_else() {
     };
     // A beam's cover is 25 mm for class I and 30 for II.
     let r = run(&mut s, "reinforce", with(json!({"check": "NBR 6118", "aggressiveness": 1})));
-    assert_eq!(r["notes"], json!([]), "{r}");
+    assert_eq!(findings(&r), json!([]), "{r}");
     let r = run(&mut s, "reinforce", with(json!({"check": "nbr6118:2014", "aggressiveness": 2})));
-    let notes = r["notes"].as_array().unwrap();
+    let found = findings(&r);
+    let notes = found.as_array().unwrap();
     assert_eq!(notes.len(), 3, "{notes:?}");
     assert!(notes.iter().all(|n| n.as_str().unwrap().contains("7.4.7.2") && n.as_str().unwrap().contains("class II")), "{notes:?}");
     // The bars are made all the same: a note is not a refusal.
@@ -1220,7 +1226,7 @@ fn a_check_names_what_the_bars_made_do_not_meet_and_changes_nothing_else() {
     let r = run(&mut s, "reinforce", deep(None));
     assert!(r["notes"].to_string().contains("skin bars"), "{r}");
     let r = run(&mut s, "reinforce", deep(Some(json!({"diameter": 8, "spacing": 150}))));
-    assert_eq!(r["notes"], json!([]), "{r}");
+    assert_eq!(findings(&r), json!([]), "{r}");
     // Only the checks that were asked for run: `aggressiveness` and `fck` go with `check`, and the standard must be one it knows.
     assert!(fails(&mut s, "reinforce", with(json!({"aggressiveness": 2}))).contains("go with `check`"));
     assert!(fails(&mut s, "reinforce", with(json!({"check": "NBR 9999"}))).contains("NBR 6118"));
@@ -1251,7 +1257,7 @@ fn a_check_of_a_column_and_a_floor_names_what_is_off() {
         "reinforce",
         json!({"host": host, "cover": 25, "check": "NBR 6118", "bars": {"diameter": 16, "x": 3, "y": 3}, "stirrup": {"diameter": 5, "spacing": 150}}),
     );
-    assert_eq!(r["notes"], json!([]), "{r}");
+    assert_eq!(findings(&r), json!([]), "{r}");
     // A floor with thick bars far apart.
     let fl = slab(&mut s, json!({}));
     let r = run(
@@ -1265,11 +1271,12 @@ fn a_check_of_a_column_and_a_floor_names_what_is_off() {
     }
 }
 
-/// `reinforce`'s parameters plus `extra`, for a check that names the Eurocode.
+/// `reinforce`'s parameters plus `extra`, for a check that names the Eurocode, with an aggregate of 16 mm unless told.
 fn en(base: &Value, extra: Value) -> Value {
     let mut p = base.clone();
     p.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
     p.as_object_mut().unwrap().insert("check".into(), json!("EN 1992-1-1"));
+    p.as_object_mut().unwrap().entry("aggregate").or_insert(json!(16));
     p
 }
 
@@ -1307,10 +1314,13 @@ fn an_eurocode_check_of_a_beam_names_clauses_of_en_1992_1_1_and_changes_nothing_
     // One bar of 8 mm below is under the least steel, 0.26 fctm / fyk of b d (123 mm2, for C25 and a d of 462).
     let text = notes(&mut s, json!({"exposure": "XC1", "fck": 25, "fyk": 500, "bottom": {"count": 1, "diameter": 8}})).to_string();
     assert!(text.contains("9.2.1.1") && text.contains("least"), "{text}");
-    // Without `fck` and `fyk` the two limits that need them are named as not checked, once.
-    let text = notes(&mut s, json!({"exposure": "XC1"})).to_string();
-    assert_eq!(text.matches("9.2.1.1").count(), 1, "{text}");
-    assert!(text.contains("fck") && text.contains("fyk"), "{text}");
+    // Without `fck` and `fyk` the two limits that need them are named as not checked, once, apart from the notes.
+    let r = run(&mut s, "reinforce", en(&arm, json!({"exposure": "XC1"})));
+    assert_eq!(r["notes"], json!([]), "{r}");
+    assert_eq!(r["not_checked"], json!(["least steel and stirrup ratio (no fck, fyk)"]), "{r}");
+    // With them there is nothing it couldn't check.
+    let r = run(&mut s, "reinforce", en(&arm, json!({"exposure": "XC1", "fck": 25, "fyk": 500})));
+    assert_eq!(r["not_checked"], json!([]), "{r}");
     // Without `exposure` the cover is not asked about.
     let text = notes(&mut s, json!({"fck": 25, "fyk": 500})).to_string();
     assert!(!text.contains("4.4.1.2"), "{text}");
@@ -1353,7 +1363,7 @@ fn an_eurocode_check_of_a_column_a_floor_and_a_footing_names_what_is_off() {
 }
 
 #[test]
-fn the_two_standards_take_their_own_parameters_and_refuse_the_other_s() {
+fn either_standard_takes_its_class_by_number_or_by_name_and_its_strengths() {
     let mut s = Session::new();
     let host = beam(&mut s);
     let arm = json!({"host": host, "cover": 25, "bottom": {"count": 3, "diameter": 16}, "stirrup": {"diameter": 5, "spacing": 150}});
@@ -1366,20 +1376,22 @@ fn the_two_standards_take_their_own_parameters_and_refuse_the_other_s() {
     for key in [json!({"exposure": "XC1"}), json!({"fyk": 500})] {
         assert!(fails(&mut s, "reinforce", with(key)).contains("go with `check`"));
     }
-    // Each standard names the other's parameter as the other's.
-    let e = fails(&mut s, "reinforce", with(json!({"check": "EN 1992-1-1", "aggressiveness": 2})));
-    assert!(e.contains("aggressiveness") && e.contains("exposure") && e.contains("NBR 6118"), "{e}");
-    for key in ["exposure", "fyk"] {
-        let value = if key == "fyk" { json!(500) } else { json!("XC1") };
-        let e = fails(&mut s, "reinforce", with(json!({"check": "NBR 6118", key: value})));
-        assert!(e.contains("EN 1992-1-1") && e.contains("aggressiveness"), "{e}");
-    }
-    // The values are read for what they are.
+    // One set of checks reads each standard's classes: by number from 1 (`aggressiveness`) or by name (`exposure`), the same.
+    let by_number = run(&mut s, "reinforce", with(json!({"check": "EN 1992-1-1", "aggressiveness": 5})))["notes"].clone();
+    assert!(by_number.to_string().contains("XC4"), "{by_number}");
+    assert_eq!(run(&mut s, "reinforce", with(json!({"check": "EN 1992-1-1", "exposure": "XC4"})))["notes"], by_number);
+    let by_name = run(&mut s, "reinforce", with(json!({"check": "NBR 6118", "exposure": "ii"})))["notes"].clone();
+    assert!(by_name.to_string().contains("class II"), "{by_name}");
+    assert_eq!(run(&mut s, "reinforce", with(json!({"check": "NBR 6118", "aggressiveness": 2})))["notes"], by_name);
+    let e = fails(&mut s, "reinforce", with(json!({"check": "NBR 6118", "aggressiveness": 2, "exposure": "II"})));
+    assert!(e.contains("not both"), "{e}");
+    // The values are read for what they are, and a class is one of the standard's.
     let e = fails(&mut s, "reinforce", with(json!({"check": "EN 1992-1-1", "exposure": "XZ9"})));
     assert!(e.contains("exposure") && e.contains("XC1") && e.contains("XD3"), "{e}");
+    assert!(fails(&mut s, "reinforce", with(json!({"check": "EN 1992-1-1", "aggressiveness": 12}))).contains("1 to 11"));
     assert!(fails(&mut s, "reinforce", with(json!({"check": "EN 1992-1-1", "fyk": 50}))).contains("MPa"));
     assert!(fails(&mut s, "reinforce", with(json!({"check": "EN 1992-1-1", "fck": 5}))).contains("MPa"));
-    // A standard it doesn't know is told what it does.
+    // A standard it doesn't know is told the ones it does.
     let e = fails(&mut s, "reinforce", with(json!({"check": "ACI 318"})));
     assert!(e.contains("NBR 6118") && e.contains("EN 1992-1-1"), "{e}");
 }
@@ -1405,4 +1417,572 @@ fn every_note_of_either_standard_starts_with_the_standard_and_a_clause() {
             assert!(rest.starts_with(|c: char| c.is_ascii_digit()), "no clause: {n}");
         }
     }
+}
+
+/// A strip footing 5 m long along x, 600 x 300 (the default type), its top at the level: z -300 to 0, y -300 to 300.
+fn strip(s: &mut Session) -> u64 {
+    ids(&run(s, "strip_footing", json!({"points": [[0, 0], [5000, 0]]})))[0]
+}
+
+#[test]
+fn a_strip_footing_gets_bars_across_it_at_the_bottom_and_bars_along_it_over_them() {
+    let mut s = Session::new();
+    let host = strip(&mut s);
+    let r = run(
+        &mut s,
+        "reinforce",
+        json!({"host": host, "cover": 50, "transverse": {"diameter": 12, "spacing": 200}, "longitudinal": {"diameter": 10, "spacing": 150}, "hook": 100}),
+    );
+    let (across, along) = (on(&s, host, "transverse"), on(&s, host, "longitudinal"));
+    // 4888 mm between the outer bars' centres along it at no more than 200: 25 gaps, 26 bars.
+    assert_eq!((across.len(), along.len(), ids(&r).len()), (26, 5, 31), "{r}");
+    for b in &across {
+        // On the bottom cover, centred 56 over the bottom; 500 mm across inside the side cover, a leg of 100 up at each end.
+        assert!(near(&b["length"], 700.0) && b["path"].as_array().map(Vec::len) == Some(4), "{b}");
+        assert!(near(&json!(xy(b, 1).2), -244.0) && near(&json!(xy(b, 0).2), -144.0), "{b}");
+        assert!((xy(b, 1).1 + 250.0).abs() < 1e-6 && (xy(b, 2).1 - 250.0).abs() < 1e-6, "{b}");
+    }
+    let mut xs: Vec<f64> = across.iter().map(|b| xy(b, 1).0).collect();
+    xs.sort_by(f64::total_cmp);
+    assert!((xs[0] - 56.0).abs() < 1e-6 && (xs[25] - 4944.0).abs() < 1e-6, "{xs:?}");
+    // The bars along it lie on the ones across: centred 50 + 12 + 5 over the bottom, 4900 mm long inside the end cover.
+    for b in &along {
+        assert!(near(&b["length"], 4900.0) && near(&json!(xy(b, 0).2), -233.0), "{b}");
+    }
+    let mut ys: Vec<f64> = along.iter().map(|b| xy(b, 0).1).collect();
+    ys.sort_by(f64::total_cmp);
+    assert!((ys[0] + 245.0).abs() < 1e-6 && (ys[4] - 245.0).abs() < 1e-6, "{ys:?}");
+}
+
+#[test]
+fn a_strip_footing_refuses_bars_that_do_not_fit_it_and_another_hosts_parameters() {
+    let mut s = Session::new();
+    let host = strip(&mut s);
+    let across = json!({"diameter": 12, "spacing": 200});
+    for (extra, says) in [
+        (json!({}), "nothing"),
+        (json!({"transverse": across.clone(), "hook": 300}), "hook"),
+        (json!({"cover": 160, "transverse": across.clone()}), "cover"),
+        (json!({"mesh": {"x": across.clone()}}), "mesh"),
+        (json!({"transverse": {"diameter": 12, "spacing": 10}}), "spacing"),
+    ] {
+        let mut p = json!({"host": host, "cover": 50});
+        p.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        let e = fails(&mut s, "reinforce", p);
+        assert!(e.contains(says), "{extra}: {e}");
+    }
+}
+
+/// A strip footing 600 x 300 from `a` to `b`, its top at the level.
+fn strip_from(s: &mut Session, a: [f64; 2], b: [f64; 2]) -> u64 {
+    ids(&run(s, "strip_footing", json!({"points": [a, b]})))[0]
+}
+
+fn arm_strip(s: &mut Session, host: u64) {
+    run(
+        s,
+        "reinforce",
+        json!({"host": host, "cover": 50, "transverse": {"diameter": 12, "spacing": 200}, "longitudinal": {"diameter": 10, "spacing": 150}}),
+    );
+}
+
+/// The least and the most of coordinate `axis` over every point of `bars`.
+fn reach_of(bars: &[Value], axis: usize) -> (f64, f64) {
+    let all = bars.iter().flat_map(|b| b["path"].as_array().unwrap().iter().map(|p| p[axis].as_f64().unwrap()));
+    all.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)))
+}
+
+/// At a corner the bars along each strip run on across the other to its far face, a cover short, and its bars across stop
+/// at the other's face: the corner is meshed by the two strips' bars along them, never twice by bars across.
+#[test]
+fn at_a_corner_the_bars_along_each_strip_footing_run_across_the_other_and_the_bars_across_stop_at_its_face() {
+    let mut s = Session::new();
+    let a = strip_from(&mut s, [0.0, 0.0], [4000.0, 0.0]);
+    let b = strip_from(&mut s, [4000.0, 0.0], [4000.0, 3000.0]);
+    arm_strip(&mut s, a);
+    arm_strip(&mut s, b);
+    // A's bars along it: from a cover short of its free end to 50 short of B's far face, 4300 - 50.
+    let along = on(&s, a, "longitudinal");
+    assert_eq!(reach_of(&along, 0), (50.0, 4250.0), "{along:?}");
+    assert!(along.iter().all(|b| near(&b["length"], 4200.0)), "{along:?}");
+    // Its bars across stop at B's face, x 3700: the last one's centre a half bar inside.
+    let across = on(&s, a, "transverse");
+    let (lo, hi) = reach_of(&across, 0);
+    assert!((lo - 56.0).abs() < 1e-6 && hi <= 3700.0 - 6.0 + 1e-6 && hi > 3500.0, "{lo} {hi}");
+    // B alike, from its start: its bars along it from y -250, A's far face a cover in; its bars across from A's face.
+    let along = on(&s, b, "longitudinal");
+    assert_eq!(reach_of(&along, 1), (-250.0, 2950.0), "{along:?}");
+    let (lo, _) = reach_of(&on(&s, b, "transverse"), 1);
+    assert!((306.0 - 1e-6..500.0).contains(&lo), "{lo}");
+}
+
+/// Where a strip footing ends on another (a T), its bars along it run on across the other to its far face, and its bars across
+/// stop at the other's face; the other's bars run on through as if nothing met it.
+#[test]
+fn at_a_t_the_bars_of_the_strip_that_ends_run_across_the_one_it_ends_on_which_is_armed_as_it_was() {
+    let mut s = Session::new();
+    let through = strip_from(&mut s, [0.0, 0.0], [6000.0, 0.0]);
+    let stem = strip_from(&mut s, [3000.0, 0.0], [3000.0, 3000.0]);
+    arm_strip(&mut s, through);
+    arm_strip(&mut s, stem);
+    assert_eq!(reach_of(&on(&s, stem, "longitudinal"), 1), (-250.0, 2950.0));
+    let (lo, _) = reach_of(&on(&s, stem, "transverse"), 1);
+    assert!((306.0 - 1e-6..500.0).contains(&lo), "{lo}");
+    assert_eq!(reach_of(&on(&s, through, "longitudinal"), 0), (50.0, 5950.0));
+    assert_eq!(reach_of(&on(&s, through, "transverse"), 0).0, 56.0);
+    // A strip that meets nothing keeps its square ends.
+    let alone = strip_from(&mut s, [3000.0, 10000.0], [3000.0, 13000.0]);
+    arm_strip(&mut s, alone);
+    assert_eq!(reach_of(&on(&s, alone, "longitudinal"), 1), (10050.0, 12950.0));
+}
+
+/// The height of the bars along `host`: all at one.
+fn layer_z(s: &Session, host: u64) -> f64 {
+    let bars = on(s, host, "longitudinal");
+    let (lo, hi) = reach_of(&bars, 2);
+    assert!((hi - lo).abs() < 1e-9, "one layer: {bars:?}");
+    lo
+}
+
+/// Where two strip footings meet, the bars along the one that runs more nearly north lie a bar higher, on the other's, so the two
+/// never cut through each other: whichever is armed first, and at a corner, a T and a T the other way round alike. A strip that
+/// meets none keeps its bars on the ones across it.
+#[test]
+fn where_strip_footings_meet_the_bars_along_the_one_running_north_lie_on_the_others() {
+    for first_b in [false, true] {
+        let mut s = Session::new();
+        let a = strip_from(&mut s, [0.0, 0.0], [4000.0, 0.0]);
+        let b = strip_from(&mut s, [4000.0, 0.0], [4000.0, 3000.0]);
+        for host in if first_b { [b, a] } else { [a, b] } {
+            arm_strip(&mut s, host);
+        }
+        // A's on its bars across: 50 + 12 + 5 over its bottom at -300; B's 10 higher, still under its top cover.
+        assert!(near(&json!(layer_z(&s, a)), -233.0) && near(&json!(layer_z(&s, b)), -223.0), "{} {}", layer_z(&s, a), layer_z(&s, b));
+    }
+    // A T: the stem running north lies on the strip it ends on; the other way round, the strip it ends on is the one lifted.
+    let mut s = Session::new();
+    let through = strip_from(&mut s, [0.0, 0.0], [6000.0, 0.0]);
+    let stem = strip_from(&mut s, [3000.0, 0.0], [3000.0, 3000.0]);
+    let north = strip_from(&mut s, [20000.0, 0.0], [20000.0, 6000.0]);
+    let east = strip_from(&mut s, [20000.0, 3000.0], [24000.0, 3000.0]);
+    let alone = strip_from(&mut s, [40000.0, 0.0], [40000.0, 3000.0]);
+    for host in [through, stem, north, east, alone] {
+        arm_strip(&mut s, host);
+    }
+    let z = |h| layer_z(&s, h);
+    assert!(near(&json!(z(through)), -233.0) && near(&json!(z(stem)), -223.0));
+    assert!(near(&json!(z(east)), -233.0) && near(&json!(z(north)), -223.0));
+    assert!(near(&json!(z(alone)), -233.0));
+}
+
+/// At a corner that is not square the bars along each strip still stop a cover short of the concrete: each bar where its own
+/// line leaves the two strips, not where the centre line does, which on the outer side of the corner is past the concrete.
+fn arm_strip_with(s: &mut Session, host: u64, extra: Value) -> Value {
+    let mut p = json!({"host": host, "cover": 50, "transverse": {"diameter": 12, "spacing": 200}, "longitudinal": {"diameter": 10, "spacing": 150}});
+    p.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+    run(s, "reinforce", p)
+}
+
+/// With `corner_arm`, where a strip footing ends on another the bars along it bend in plan into the other by the arm, nested: a
+/// bar `q` across its own strip bends on the other's line `q` across it, so the outer bar turns on the outer line and the bars
+/// never cross. Given in diameters (`{"diameters": 50}`) or in mm. A free end stays straight, and so does every end without it.
+#[test]
+fn with_a_corner_arm_the_bars_along_a_strip_footing_bend_into_the_one_it_meets() {
+    let mut s = Session::new();
+    let a = strip_from(&mut s, [0.0, 0.0], [5000.0, 0.0]);
+    let b = strip_from(&mut s, [5000.0, 0.0], [5000.0, 4000.0]);
+    arm_strip_with(&mut s, a, json!({"corner_arm": {"diameters": 50}}));
+    let along = on(&s, a, "longitudinal");
+    assert_eq!(along.len(), 5, "{along:?}");
+    for bar in &along {
+        // Three points: from a cover short of the free start, to the bend, then 50 x 10 = 500 mm north into B.
+        assert_eq!(bar["path"].as_array().map(Vec::len), Some(3), "{bar}");
+        let (start, bend, end) = (xy(bar, 0), xy(bar, 1), xy(bar, 2));
+        let q = start.1;
+        assert!((start.0 - 50.0).abs() < 1e-6, "{bar}");
+        assert!((bend.0 - (5000.0 - q)).abs() < 1e-6 && (bend.1 - q).abs() < 1e-6, "nested: {bar}");
+        assert!((end.0 - bend.0).abs() < 1e-6 && (end.1 - bend.1 - 500.0).abs() < 1e-6, "{bar}");
+    }
+    // In mm, and B's own, bending west into A on A's lines: its outer bar (x 5245) turns on A's outer line, y -245.
+    arm_strip_with(&mut s, b, json!({"corner_arm": 300}));
+    for bar in on(&s, b, "longitudinal") {
+        let n = bar["path"].as_array().map_or(0, Vec::len);
+        assert_eq!(n, 3, "{bar}");
+        let (bend, end) = (xy(&bar, 1), xy(&bar, 0));
+        assert!((bend.1 + (bend.0 - 5000.0)).abs() < 1e-6, "{bar}");
+        assert!((end.1 - bend.1).abs() < 1e-6 && (bend.0 - end.0 - 300.0).abs() < 1e-6, "{bar}");
+    }
+    // Without it, straight as before.
+    arm_strip_with(&mut s, a, json!({}));
+    assert!(on(&s, a, "longitudinal").iter().all(|b| b["path"].as_array().map(Vec::len) == Some(2)));
+    // At a T, the stem's bars bend each to its own side along the strip it ends on.
+    let mut s = Session::new();
+    let through = strip_from(&mut s, [0.0, 0.0], [6000.0, 0.0]);
+    let stem = strip_from(&mut s, [3000.0, 0.0], [3000.0, 3000.0]);
+    let _ = through;
+    arm_strip_with(&mut s, stem, json!({"corner_arm": {"diameters": 40}}));
+    for bar in on(&s, stem, "longitudinal") {
+        let (end, bend) = (xy(&bar, 0), xy(&bar, 1));
+        let side = bend.0 - 3000.0;
+        if side.abs() > 1.0 {
+            assert!((end.0 - bend.0).signum() == side.signum() && ((end.0 - bend.0).abs() - 400.0).abs() < 1e-6, "{bar}");
+        }
+    }
+    assert!(
+        fails(&mut s, "reinforce", json!({"host": stem, "cover": 50, "longitudinal": {"diameter": 10, "spacing": 150}, "corner_arm": -5}))
+            .contains("corner_arm")
+    );
+}
+
+/// The arm is an anchorage in the strip it bends into: checked against lbd (EN 1992-1-1 8.4.4) where fck and fyk are told, and
+/// said as not checked where they aren't.
+#[test]
+fn a_corner_arm_is_checked_as_an_anchorage() {
+    let mut s = Session::new();
+    let a = strip_from(&mut s, [0.0, 0.0], [5000.0, 0.0]);
+    strip_from(&mut s, [5000.0, 0.0], [5000.0, 4000.0]);
+    let arm = |s: &mut Session, extra: Value| arm_strip_with(s, a, en(&json!({}), extra));
+    // lb,rqd of a 10 mm bar of fyk 500 in C25/30 in good bond: 10/4 x 434.8 / 2.70 = 403 mm.
+    let r = arm(&mut s, json!({"corner_arm": 100, "exposure": "XC2", "fck": 25, "fyk": 500}));
+    let text = r["notes"].to_string();
+    assert!(text.contains("8.4.4") && text.contains("corner arm") && text.contains("100 mm"), "{r}");
+    let r = arm(&mut s, json!({"corner_arm": {"diameters": 50}, "exposure": "XC2", "fck": 25, "fyk": 500}));
+    assert!(!r["notes"].to_string().contains("corner arm"), "{r}");
+    let r = arm(&mut s, json!({"corner_arm": 100, "exposure": "XC2"}));
+    assert!(r["not_checked"].to_string().contains("corner arm"), "{r}");
+}
+
+/// EN 1992-1-1 9.8.2.1 (1) asks a footing's main bars 8 mm at least (recommended): a strip footing's are the bars across it.
+/// Their anchorage (9.8.2.2) is found from the soil's pressure, which a bar list doesn't hold: it isn't checked, and says so.
+#[test]
+fn a_strip_footing_s_bars_across_it_are_8_mm_at_least_by_the_eurocode() {
+    let mut s = Session::new();
+    let host = strip(&mut s);
+    let arm = |d: f64| {
+        en(
+            &json!({"host": host, "cover": 50, "transverse": {"diameter": d, "spacing": 200}, "longitudinal": {"diameter": 10, "spacing": 150}}),
+            json!({"exposure": "XC2", "fck": 25, "fyk": 500}),
+        )
+    };
+    let r = run(&mut s, "reinforce", arm(6.0));
+    let text = r["notes"].to_string();
+    assert!(text.contains("EN 1992-1-1 9.8.2.1") && text.contains("6 mm") && text.contains("under the 8 mm"), "{r}");
+    assert!(r["not_checked"].to_string().contains("9.8.2.2"), "{r}");
+    let r = run(&mut s, "reinforce", arm(10.0));
+    assert!(!r["notes"].to_string().contains("9.8.2.1"), "{r}");
+}
+
+/// Held to Romania's: the annex asks 10 mm (9.8.2.1 (1)), and NP 112-2014 has a strip footing's bars across it (II.7.6 (3) a) as a
+/// footing's mesh (II.6.1.1 (3) a): 100 to 250 mm apart, their ends turned up by d, which the top cover may not let them reach,
+/// so as far as it does. The bars along it under a concrete wall are a foundation beam's (II.7.6 (3) b): not known here.
+#[test]
+fn held_to_romania_s_a_strip_footing_s_bars_across_it_follow_np_112() {
+    let mut s = Session::new();
+    let host = strip(&mut s);
+    run(&mut s, "building_code", json!({"discipline": "structural", "set": "eurocode", "amendments": ["ro-na"]}));
+    let arm = |d: f64, spacing: f64, hook: f64| {
+        en(
+            &json!({"host": host, "cover": 50, "transverse": {"diameter": d, "spacing": spacing}, "longitudinal": {"diameter": 10, "spacing": 150}, "hook": hook}),
+            json!({"exposure": "XC2", "fck": 25, "fyk": 500}),
+        )
+    };
+    // 300 thick, 50 of cover top and bottom: a bar of 10 mm is centred 55 up, d = 245, and a hook reaches 300 − 50 − 55 − 5 = 190 at most.
+    let r = run(&mut s, "reinforce", arm(10.0, 200.0, 190.0));
+    assert_eq!(findings(&r), json!([]), "{r}");
+    assert!(r["not_checked"].to_string().contains("II.7.6 (3) b"), "{r}");
+    let text = run(&mut s, "reinforce", arm(8.0, 200.0, 190.0))["notes"].to_string();
+    assert!(text.contains("EN 1992-1-1 9.8.2.1") && text.contains("under the 10 mm"), "{text}");
+    let text = run(&mut s, "reinforce", arm(10.0, 260.0, 190.0))["notes"].to_string();
+    assert!(text.contains("NP 112-2014 II.6.1.1 (3) a") && text.contains("over the 250 mm most"), "{text}");
+    let text = run(&mut s, "reinforce", arm(10.0, 90.0, 190.0))["notes"].to_string();
+    assert!(text.contains("NP 112-2014 II.6.1.1 (3) a") && text.contains("under the 100 mm least"), "{text}");
+    let text = run(&mut s, "reinforce", arm(10.0, 200.0, 100.0))["notes"].to_string();
+    assert!(text.contains("NP 112-2014 II.6.1.1 (3) a") && text.contains("190 mm") && text.contains("d = 245 mm"), "{text}");
+    let text = run(&mut s, "reinforce", arm(10.0, 200.0, 0.0))["notes"].to_string();
+    assert!(text.contains("NP 112-2014 II.6.1.1 (3) a") && text.contains("no ends turned up"), "{text}");
+}
+
+/// A footing's mesh is NP 112-2014 II.6.1.1 (3) a's own: 10 mm at least each way, 100 to 250 apart, the ends turned up.
+#[test]
+fn held_to_romania_s_a_footing_s_mesh_follows_np_112() {
+    let mut s = Session::new();
+    let host = footing(&mut s);
+    run(&mut s, "building_code", json!({"discipline": "structural", "set": "eurocode", "amendments": ["ro-na"]}));
+    let arm = |d: f64, hook: f64| {
+        en(
+            &json!({"host": host, "cover": 50, "mesh": {"x": {"diameter": d, "spacing": 150}, "y": {"diameter": d, "spacing": 150}, "hook": hook}}),
+            json!({"exposure": "XC2", "fck": 25, "fyk": 500}),
+        )
+    };
+    // 400 thick: the x bars of 10 mm are centred 55 up and the y bars 65, so one hook for both reaches 280 at most.
+    assert_eq!(findings(&run(&mut s, "reinforce", arm(10.0, 280.0))), json!([]));
+    let text = run(&mut s, "reinforce", arm(8.0, 280.0))["notes"].to_string();
+    assert!(text.contains("under the 10 mm"), "{text}");
+    let text = run(&mut s, "reinforce", arm(10.0, 100.0))["notes"].to_string();
+    assert!(text.contains("II.6.1.1 (3) a") && text.contains("mesh x") && text.contains("mesh y"), "{text}");
+}
+
+#[test]
+fn at_a_slanted_corner_each_bar_along_a_strip_footing_stops_a_cover_short_of_the_concrete() {
+    let mut s = Session::new();
+    let b = strip_from(&mut s, [8000.0, 0.0], [8000.0, 6000.0]);
+    let d = strip_from(&mut s, [8000.0, 6000.0], [12000.0, 9000.0]);
+    arm_strip(&mut s, b);
+    arm_strip(&mut s, d);
+    let rings = [crate::runs::outline(&s.model, b), crate::runs::outline(&s.model, d)];
+    let inside = |p: crate::geom::P2| rings.iter().any(|r| crate::geom::contains(r, p));
+    for host in [b, d] {
+        for bar in on(&s, host, "longitudinal") {
+            let (p, q) = (xy(&bar, 0), xy(&bar, 1));
+            let way = crate::geom::P2(q.0 - p.0, q.1 - p.1).unit();
+            for (end, out) in [(crate::geom::P2(q.0, q.1), way), (crate::geom::P2(p.0, p.1), way * -1.0)] {
+                // The concrete goes on a cover past the bar's end, and no farther.
+                assert!(inside(end) && inside(end + out * 49.0) && !inside(end + out * 51.0), "{host}: {bar}");
+            }
+        }
+    }
+}
+
+/// The Eurocode's concrete limits are data of its building code, read as NBR 6118's are, so a country's National Annex is an
+/// amendment over them, holding only the sections it changes, and needs no code of its own.
+#[test]
+fn a_national_annex_is_an_amendment_over_the_eurocode_s_concrete_limits() {
+    use crate::codes::{BuildingCode, Discipline};
+    let structural = Discipline::Structural;
+    // The library's own: NBR 6118 stays what a project that chose nothing is held to.
+    assert_eq!(crate::codes::library_rules::<crate::reinforce::norm::ConcreteRules>().standard, "NBR 6118");
+    let eurocode = crate::codes::find(structural, "eurocode").unwrap().section("concrete").expect("the Eurocode's concrete section");
+    assert_eq!(eurocode["standard"], json!("EN 1992-1-1"));
+
+    let mut s = Session::new();
+    let host = column(&mut s, 0.0);
+    let arm = json!({
+        "host": host, "cover": 25, "check": "EN 1992-1-1", "exposure": "XC1", "fck": 25, "fyk": 500, "aggregate": 16,
+        "bars": {"diameter": 10, "x": 3, "y": 3}, "stirrup": {"diameter": 6, "spacing": 150}
+    });
+    assert_eq!(run(&mut s, "reinforce", arm.clone())["notes"], json!([]), "10 mm bars are over the recommended 8");
+    // An annex that asks 12 mm at least: the project chooses the Eurocode and the annex over it.
+    let mut column = eurocode["column"].clone();
+    column["bar_dia_min"] = json!(12.0);
+    let mut annex = BuildingCode {
+        code: "Annex".into(),
+        name: "National Annex".into(),
+        discipline: structural,
+        amends: "eurocode".into(),
+        ..BuildingCode::default()
+    };
+    annex.sections.insert("concrete".into(), json!({"column": column}));
+    s.model_mut().codes.own.push(annex);
+    run(&mut s, "building_code", json!({"discipline": "structural", "set": "eurocode", "amendments": ["Annex"]}));
+    let text = run(&mut s, "reinforce", arm)["notes"].to_string();
+    assert!(text.contains("EN 1992-1-1 9.5.2") && text.contains("under the 12 mm"), "{text}");
+}
+
+/// EN 1992-1-1's cover is computed (4.4.1): c_min,b from the bar, c_min,dur from the exposure and the structural class, which a
+/// strong concrete and a slab take down, then Δc_dev.
+#[test]
+fn an_eurocode_cover_is_computed_from_the_bar_the_class_and_the_concrete() {
+    let mut s = Session::new();
+    let host = beam(&mut s);
+    let arm = |cover: f64, d: f64, st: f64| json!({"host": host, "cover": cover, "bottom": {"count": 2, "diameter": d}, "stirrup": {"diameter": st, "spacing": 150}});
+    let notes = |s: &mut Session, p: &Value, extra: Value| run(s, "reinforce", en(p, extra))["notes"].to_string();
+    let xc1 = json!({"exposure": "XC1", "fck": 25, "fyk": 500});
+    // Bars of 25 mm in stirrups of 8: their cover is 25 + 8, under c_min,b = 25 + 10, so the stirrups want 27 mm.
+    let text = notes(&mut s, &arm(25.0, 25.0, 8.0), xc1.clone());
+    assert!(text.contains("4.4.1.2") && text.contains("27 mm") && text.contains("round 25 mm ones"), "{text}");
+    assert_eq!(notes(&mut s, &arm(27.0, 25.0, 8.0), xc1.clone()), "[]");
+    // XC4 is 30 mm in S4; a C40 concrete takes the class down to S3, 25 mm: 35 with Δc_dev.
+    let text = notes(&mut s, &arm(35.0, 16.0, 8.0), json!({"exposure": "XC4", "fck": 35, "fyk": 500}));
+    assert!(text.contains("40 mm") && text.contains("S4"), "{text}");
+    assert_eq!(notes(&mut s, &arm(35.0, 16.0, 8.0), json!({"exposure": "XC4", "fck": 40, "fyk": 500})), "[]");
+    // An aggregate over 32 mm adds 5 mm to c_min,b: 16 + 5 + 10 − 5 = 26 mm to the stirrups.
+    let text = notes(&mut s, &arm(25.0, 16.0, 5.0), json!({"exposure": "XC1", "fck": 25, "fyk": 500, "aggregate": 40}));
+    assert!(text.contains("26 mm"), "{text}");
+}
+
+/// The clear distance between bars side by side is max(20 mm, k1 φ, dg + k2) (EN 1992-1-1 8.2), with the aggregate's term only
+/// where `aggregate` is told.
+#[test]
+fn the_clear_distance_between_bars_is_checked_against_the_bar_and_the_aggregate() {
+    let mut s = Session::new();
+    let host = beam(&mut s);
+    // Four bars of 16 mm across 140 mm inside the stirrups: 41.3 mm apart, 25.3 mm clear.
+    let arm = json!({
+        "host": host, "cover": 25, "bottom": {"count": 4, "diameter": 16}, "stirrup": {"diameter": 5, "spacing": 150},
+        "exposure": "XC1", "fck": 25, "fyk": 500
+    });
+    let reply = |s: &mut Session, g: Option<f64>| {
+        let mut p = en(&arm, json!({}));
+        match g {
+            Some(g) => p["aggregate"] = json!(g),
+            None => _ = p.as_object_mut().unwrap().remove("aggregate"),
+        }
+        run(s, "reinforce", p)
+    };
+    let notes = |s: &mut Session, g: Option<f64>| reply(s, g)["notes"].to_string();
+    assert_eq!(notes(&mut s, Some(16.0)), "[]");
+    let text = notes(&mut s, Some(22.0));
+    assert!(text.contains("EN 1992-1-1 8.2") && text.contains("25.3 mm clear") && text.contains("27.0 mm least"), "{text}");
+    // Without the aggregate the rest is checked, and the reply names what wasn't, apart from the notes.
+    let r = reply(&mut s, None);
+    assert_eq!(r["notes"], json!([]), "{r}");
+    assert_eq!(r["not_checked"], json!(["spacing's dg term (no aggregate)"]), "{r}");
+    assert!(fails(&mut s, "reinforce", en(&arm, json!({"aggregate": 0}))).contains("aggregate"));
+}
+
+/// A bar run past a beam's end is anchored there: lbd = α1 lb,rqd, lb,rqd from fbd = 2.25 η1 η2 fctd (EN 1992-1-1 8.4), in
+/// tension, at fyd, α2 to α5 taken as 1.
+#[test]
+fn bars_run_past_a_beams_end_are_checked_for_their_anchorage() {
+    let mut s = Session::new();
+    let host = beam(&mut s);
+    let known = json!({"exposure": "XC1", "fck": 25, "fyk": 500});
+    let arm = |bottom: Value, top: Option<Value>, anchor: Value| {
+        let mut p = json!({"host": host, "cover": 25, "bottom": bottom, "stirrup": {"diameter": 5, "spacing": 150}, "anchor": anchor});
+        if let Some(t) = top {
+            p["top"] = t;
+        }
+        p
+    };
+    let notes = |s: &mut Session, p: Value| run(s, "reinforce", en(&p, known.clone()))["notes"].to_string();
+    // Bars of 16 mm at the bottom of C25, in good bond: lb,rqd = 16 / 4 x 434.8 / 2.69 = 646 mm.
+    let text = notes(&mut s, arm(json!({"count": 3, "diameter": 16}), None, json!({"start": 300, "end": 700})));
+    assert!(text.contains("EN 1992-1-1 8.4.4") && text.contains("300 mm past the beam's start") && text.contains("646 mm"), "{text}");
+    assert!(!text.contains("beam's end"), "700 mm is enough: {text}");
+    // At the top of a 500 mm beam bond is poor: 645.8 / 0.7 = 922 mm.
+    let text = notes(
+        &mut s,
+        arm(json!({"count": 3, "diameter": 16}), Some(json!({"count": 2, "diameter": 16})), json!({"start": 700, "end": 700})),
+    );
+    assert!(text.contains("the top bars") && text.contains("922 mm") && text.contains("poor bond"), "{text}");
+    // A hook with cd over 3 φ (30 mm of side cover for 8 mm bars) is α1 = 0.7: 0.7 x 323 = 226 mm.
+    let hooked = json!({"count": 2, "diameter": 8, "hook": 100});
+    let text = notes(&mut s, arm(hooked.clone(), None, json!({"start": 200, "end": 230})));
+    assert!(text.contains("226 mm") && text.contains("α1 0.7") && !text.contains("beam's end"), "{text}");
+    // Bars flush with the ends or short of them aren't anchored past them, and nothing is said.
+    assert_eq!(notes(&mut s, arm(json!({"count": 3, "diameter": 16}), None, json!({"start": 0}))), "[]");
+    // Without the strengths it says so, once.
+    let p = {
+        let mut p = en(&arm(json!({"count": 3, "diameter": 16}), None, json!({"start": 300})), json!({"exposure": "XC1"}));
+        p.as_object_mut().unwrap().remove("fck");
+        p
+    };
+    let r = run(&mut s, "reinforce", p);
+    assert!(!r["notes"].to_string().contains("fck"), "{r}");
+    assert_eq!(r["not_checked"].to_string().matches("anchorage (no fck, fyk)").count(), 1, "{r}");
+}
+
+/// A column's bars run past its top lap there with the bars above, all at one section: l0 = α6 lb,rqd, α6 = 1.5 (EN 1992-1-1
+/// 8.7.3); past its base they are anchored.
+#[test]
+fn a_columns_bars_past_its_top_are_checked_as_a_lap_and_past_its_base_as_an_anchorage() {
+    let mut s = Session::new();
+    let host = column(&mut s, 0.0);
+    let arm = |d: f64, anchor: Value| {
+        en(
+            &json!({"host": host, "cover": 25, "bars": {"diameter": d, "x": 3, "y": 3}, "stirrup": {"diameter": 8, "spacing": 150}, "anchor": anchor}),
+            json!({"exposure": "XC1", "fck": 25, "fyk": 500}),
+        )
+    };
+    let text = run(&mut s, "reinforce", arm(16.0, json!({"below": 700, "above": 600})))["notes"].to_string();
+    assert!(text.contains("EN 1992-1-1 8.7.3") && text.contains("600 mm past the column's top") && text.contains("969 mm"), "{text}");
+    assert!(!text.contains("8.4.4"), "700 mm below is over the 646 mm lbd: {text}");
+    let text = run(&mut s, "reinforce", arm(16.0, json!({"below": 400, "above": 1000})))["notes"].to_string();
+    assert!(text.contains("8.4.4") && text.contains("column's base") && !text.contains("8.7.3"), "{text}");
+    // Bars over 32 mm aren't lapped but in a section 1 m wide or under 80 % of their strength (8.8).
+    let text = run(&mut s, "reinforce", arm(36.0, json!({"above": 2000})))["notes"].to_string();
+    assert!(text.contains("EN 1992-1-1 8.8") && text.contains("over the 32 mm"), "{text}");
+}
+
+/// A code without a section of the detailing rules skips its check and says so in `not_checked`, not in the notes, which
+/// hold a dialog open: NBR 6118's has none yet.
+#[test]
+fn a_code_without_detailing_rules_skips_their_checks_with_a_note() {
+    let mut s = Session::new();
+    let host = beam(&mut s);
+    let arm = json!({
+        "host": host, "cover": 30, "check": "NBR 6118", "aggressiveness": 1, "fck": 25, "fyk": 500,
+        "bottom": {"count": 3, "diameter": 16}, "stirrup": {"diameter": 5, "spacing": 150}, "anchor": {"start": 300, "end": 300}
+    });
+    let r = run(&mut s, "reinforce", arm.clone());
+    assert_eq!(r["notes"], json!([]), "{r}");
+    assert_eq!(r["not_checked"], json!(["spacing (no `spacing` rules)", "anchorage (no `bond` and `anchorage` rules)"]), "{r}");
+    assert_eq!(findings(&r), json!([]), "{r}");
+    // Two hosts alike name what they skip once.
+    let other = beam(&mut s);
+    let mut both = arm;
+    both.as_object_mut().unwrap().remove("host");
+    both["hosts"] = json!([host, other]);
+    let r = run(&mut s, "reinforce", both);
+    assert_eq!(r["not_checked"].as_array().map(Vec::len), Some(2), "{r}");
+}
+
+/// The library pins EN 1992-1-1:2004, and Romania's National Annex is an amendment over it that holds only what it changes:
+/// a slab's Δc_dev, a column's least bar and steel and its stirrups' spacing, and a slab's bar spacing.
+#[test]
+fn romania_s_national_annex_is_an_amendment_over_en_1992_1_1_2004() {
+    use crate::codes::Discipline;
+    let structural = Discipline::Structural;
+    let eurocode = crate::codes::find(structural, "eurocode").unwrap();
+    assert!(eurocode.edition.contains("EN 1992-1-1:2004"), "{}", eurocode.edition);
+    let ro = crate::codes::find(structural, "ro-na").expect("Romania's annex");
+    assert_eq!(ro.amends, "eurocode");
+    let concrete = ro.section("concrete").expect("its concrete changes");
+    let mut held: Vec<&String> = concrete.keys().collect();
+    held.sort();
+    assert_eq!(held, ["column", "cover", "floor", "footing", "footing_net"], "only what the annex changes");
+
+    let mut s = Session::new();
+    let host = column(&mut s, 0.0);
+    let col = en(
+        &json!({"host": host, "cover": 25, "bars": {"diameter": 10, "x": 3, "y": 3}, "stirrup": {"diameter": 6, "spacing": 180}}),
+        json!({"exposure": "XC1", "fck": 25, "fyk": 500}),
+    );
+    let fl = slab(&mut s, json!({}));
+    let floor = en(&json!({"host": fl, "cover": 30, "bottom": {"x": {"diameter": 10, "spacing": 300}}}), json!({"exposure": "XC1"}));
+    // A slab in XC1 (S3): max(10, 10, 10) + Δc_dev, 10 mm recommended and 5 in Romania.
+    let thin = en(&json!({"host": fl, "cover": 15, "bottom": {"x": {"diameter": 10, "spacing": 200}}}), json!({"exposure": "XC1"}));
+    let text = run(&mut s, "reinforce", thin.clone())["notes"].to_string();
+    assert!(text.contains("4.4.1.2") && text.contains("20 mm"), "{text}");
+    // The recommended values: 10 mm bars are over 8, 0.7 % over 0.2 %, 180 under min(20 x 10, 300, 400), 300 under min(3 h, 400).
+    assert_eq!(findings(&run(&mut s, "reinforce", col.clone())), json!([]));
+    assert_eq!(findings(&run(&mut s, "reinforce", floor.clone())), json!([]));
+    // Held to Romania's: 12 mm least, stirrups min(15 x 10, 300) = 150 apart at most, slab bars min(2 h, 250).
+    run(&mut s, "building_code", json!({"discipline": "structural", "set": "eurocode", "amendments": ["ro-na"]}));
+    let text = run(&mut s, "reinforce", col)["notes"].to_string();
+    assert!(text.contains("EN 1992-1-1 9.5.2") && text.contains("under the 12 mm"), "{text}");
+    assert!(text.contains("9.5.3") && text.contains("= 150 mm"), "{text}");
+    let text = run(&mut s, "reinforce", floor)["notes"].to_string();
+    assert!(text.contains("9.3.1.1") && text.contains("250 mm"), "{text}");
+    assert_eq!(findings(&run(&mut s, "reinforce", thin)), json!([]), "15 mm is Romania's 10 + 5 for a slab");
+}
+
+/// Table 4.4N's XD3 and XS3 are a step over XD2 and XS2, 5 mm in every structural class: 45 + 10 = 55 mm in S4 for a beam,
+/// 40 + 10 = 50 mm in S3 for a slab or a concrete of C45/55.
+#[test]
+fn the_cover_for_xd3_and_xs3_is_5_mm_over_xd2_and_xs2() {
+    let mut s = Session::new();
+    let host = beam(&mut s);
+    let arm = |cover: f64| json!({"host": host, "cover": cover, "bottom": {"count": 2, "diameter": 16}, "stirrup": {"diameter": 8, "spacing": 150}});
+    let notes = |s: &mut Session, cover: f64, class: &str, fck: f64| {
+        run(s, "reinforce", en(&arm(cover), json!({"exposure": class, "fck": fck, "fyk": 500})))["notes"].to_string()
+    };
+    for class in ["XD3", "XS3"] {
+        let text = notes(&mut s, 50.0, class, 30.0);
+        assert!(text.contains("4.4.1.2") && text.contains("55 mm") && text.contains(class), "{class}: {text}");
+        assert!(!notes(&mut s, 55.0, class, 30.0).contains("4.4.1.2"), "{class}");
+        // C45/55 takes the class down to S3: 50 mm.
+        assert!(!notes(&mut s, 50.0, class, 45.0).contains("4.4.1.2"), "{class}");
+    }
+    for class in ["XD2", "XS2"] {
+        assert!(!notes(&mut s, 50.0, class, 30.0).contains("4.4.1.2"), "{class}");
+    }
+    // A slab is S3: XD3 asks 50 mm.
+    let fl = slab(&mut s, json!({}));
+    let floor = |cover: f64| {
+        en(&json!({"host": fl, "cover": cover, "bottom": {"x": {"diameter": 12, "spacing": 150}}}), json!({"exposure": "XD3"}))
+    };
+    let text = run(&mut s, "reinforce", floor(45.0))["notes"].to_string();
+    assert!(text.contains("50 mm") && text.contains("XD3"), "{text}");
+    assert!(!run(&mut s, "reinforce", floor(50.0))["notes"].to_string().contains("4.4.1.2"));
 }

@@ -127,7 +127,7 @@ fn a_click_on_a_gutter_selects_it_with_its_properties_and_delete_takes_it_alone(
     for label in ["Flip About Vertical Axis", "Vertical Profile Offset", "Horizontal Profile Offset", "Angle", "Length", "Mark"] {
         assert!(h.query_by_label(label).is_some(), "{label}");
     }
-    for label in ["Gable Edge", "Edit Boundary", "Edit roof pitches"] {
+    for label in ["No Slope", "Defines Slope", "Edit Boundary", "Edit roof pitches"] {
         assert!(h.query_by_label(label).is_none(), "{label}");
     }
     press(&mut h, "Flip About Vertical Axis");

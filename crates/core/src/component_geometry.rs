@@ -410,6 +410,9 @@ pub(crate) fn boundary(tris: &[[P2; 3]]) -> Vec<Vec<P2>> {
     rings
 }
 
+/// A piece's corners, each once, and whether its outline is hollowed.
+type Corners = (Vec<[f64; 3]>, bool);
+
 pub(crate) struct Components<'a> {
     model: &'a Model,
     defaults: HashMap<Arc<Key>, Arc<shape::Built>>,
@@ -420,8 +423,9 @@ pub(crate) struct Components<'a> {
     /// The points of each geometry's triangles that may be its farthest any way across or up ([`Components::extremes`]).
     extremes: BTreeMap<Key, Vec<[f64; 3]>>,
     envelopes: BTreeMap<Key, Option<[[f64; 3]; 2]>>,
-    /// Each piece's corners, each once, by geometry: what a tilted copy's heights and outline in plan are found from.
-    corners: BTreeMap<Key, Vec<Vec<[f64; 3]>>>,
+    /// Each piece's corners, each once, and whether its outline is hollowed, by geometry: what a tilted copy's heights and outline
+    /// in plan are found from.
+    corners: BTreeMap<Key, Vec<Corners>>,
     /// The plant family's plants as a 3D view shows them, lighter ones at Coarse and Medium with the whole one.
     shown: BTreeMap<Key, Vec<Piece>>,
     /// How the 3D view asked for draws its plants, and their low-poly shapes where it draws them so.
@@ -737,8 +741,8 @@ impl<'a> Components<'a> {
         self.extremes.get(&key).map(|v| v.iter().map(|p| placed.place(*p)).collect()).unwrap_or_default()
     }
 
-    /// Its pieces' corners, each once ([`Components::corners`]).
-    fn corners(&mut self, c: &Component) -> &[Vec<[f64; 3]>] {
+    /// Its pieces' corners, each once, and whether each is hollowed ([`Components::corners`]).
+    fn corners(&mut self, c: &Component) -> &[Corners] {
         let key = self.key(c);
         if !self.corners.contains_key(&key) {
             // Its heights and a tilted copy's outline stay the default build's, as every height does.
@@ -752,7 +756,7 @@ impl<'a> Components<'a> {
                     let mut points: Vec<[f64; 3]> = bits.into_iter().map(|b| b.map(f64::from_bits)).collect();
                     // Collected in place, it would keep room for every triangle's.
                     points.shrink_to_fit();
-                    points
+                    (points, crate::hosting::hollowed(pc))
                 })
                 .collect();
             self.corners.insert(key.clone(), corners);
@@ -769,7 +773,7 @@ impl<'a> Components<'a> {
             return self
                 .corners(c)
                 .iter()
-                .flatten()
+                .flat_map(|(points, _)| points)
                 .map(|p| placed.place(*p)[2])
                 .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)));
         }
@@ -778,20 +782,28 @@ impl<'a> Components<'a> {
         local.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(base + p.bottom), hi.max(base + p.top)))
     }
 
-    /// Its pieces' outlines in plan, as [`Components::pieces`] places them, without their triangles (upright).
-    pub(crate) fn outlines(&mut self, c: &Component) -> Vec<P2> {
-        let placed = self.model.component_placement(c);
-        if !placed.upright {
-            // Tilted, each piece's hull in plan of its corners placed, as [`Placement::piece`] finds it: a corner of several
-            // triangles once, which the hull, dropping points it already has, comes to the same with.
-            let outlines: Vec<P2> = self
-                .corners(c)
+    /// The outline in plan of each piece of tilted `c`, where it is `placed`, as [`crate::hosting::Placement::tilted_outline`] finds
+    /// it: the hull of the corners kept, where none is hollowed.
+    fn tilted_outlines(&mut self, c: &Component, placed: &crate::hosting::Placement) -> Vec<Vec<P2>> {
+        let corners = self.corners(c);
+        if corners.iter().all(|(_, hollowed)| !hollowed) {
+            return corners
                 .iter()
-                .flat_map(|points| {
+                .map(|(points, _)| {
                     let placed = points.iter().map(|p| placed.place(*p)).filter(|p| p.iter().all(|v| v.is_finite()));
                     crate::geom::hull(placed.map(|p| P2(p[0], p[1])).collect())
                 })
                 .collect();
+        }
+        self.local_at(c, Fineness::DEFAULT).iter().map(|pc| placed.tilted_outline(pc)).collect()
+    }
+
+    /// Its pieces' outlines in plan, as [`Components::pieces`] places them, without their triangles (upright).
+    pub(crate) fn outlines(&mut self, c: &Component) -> Vec<P2> {
+        let placed = self.model.component_placement(c);
+        if !placed.upright {
+            // Tilted, each piece's outline as [`Placement::piece`] finds it, no triangles placed for it to keep.
+            let outlines: Vec<P2> = self.tilted_outlines(c, &placed).into_iter().flatten().collect();
             #[cfg(test)]
             assert_eq!(outlines, self.model.component_pieces(c).into_iter().flat_map(|p| p.outline).collect::<Vec<_>>());
             return outlines;
@@ -806,26 +818,12 @@ impl<'a> Components<'a> {
     }
 
     /// Its pieces' plan rings where it is placed: each outline and each hole, without triangles. A tilted component gives
-    /// each piece's hull in plan; its holes, which no single projection can be trusted for, are left out. What a plan's
+    /// each piece's outline in plan; its holes, which no single projection can be trusted for, are left out. What a plan's
     /// snap is built from, so a family's corners and edges are where the plan draws them.
     pub(crate) fn plan_rings(&mut self, c: &Component) -> Vec<Vec<P2>> {
         let placed = self.model.component_placement(c);
         if !placed.upright {
-            return self
-                .corners(c)
-                .iter()
-                .filter_map(|points| {
-                    let hull = crate::geom::hull(
-                        points
-                            .iter()
-                            .map(|p| placed.place(*p))
-                            .filter(|p| p.iter().all(|v| v.is_finite()))
-                            .map(|p| P2(p[0], p[1]))
-                            .collect(),
-                    );
-                    (!hull.is_empty()).then_some(hull)
-                })
-                .collect();
+            return self.tilted_outlines(c, &placed).into_iter().filter(|ring| !ring.is_empty()).collect();
         }
         let mut rings = Vec::new();
         for piece in self.local(c) {
