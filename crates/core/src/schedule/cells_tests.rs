@@ -70,6 +70,21 @@ fn two_cells_of_one_type_that_disagree_refuse_the_second() {
 }
 
 #[test]
+fn cells_of_one_type_that_agree_are_refused_together() {
+    let mut s = house();
+    let doors = of(&s, "door");
+    let set = json!([
+        {"id": doors[0], "field": "Width", "value": 200_000}, {"id": doors[1], "field": "Width", "value": 200_000},
+        {"id": doors[0], "field": "Mark", "value": "D-9"}
+    ]);
+    let out = run(&mut s, "schedule_edit", json!({"schedule": "door", "set": set}));
+    let refused: Vec<(&Value, &Value)> = out["refused"].as_array().unwrap().iter().map(|r| (&r["set"], &r["id"])).collect();
+    assert_eq!(refused, [(&json!(0), &json!(doors[0])), (&json!(1), &json!(doors[1]))], "{out}");
+    assert_eq!(out["refused"][0]["reason"], out["refused"][1]["reason"]);
+    assert_eq!(out["changed"].as_array().unwrap().len(), 1, "{out}");
+}
+
+#[test]
 fn a_cell_worked_out_is_refused_with_its_reason_and_the_rest_are_written() {
     let mut s = house();
     let room = of(&s, "room")[0];
