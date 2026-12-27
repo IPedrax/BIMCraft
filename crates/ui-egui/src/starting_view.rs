@@ -27,6 +27,11 @@ fn drawn_params(canvas: &crate::canvas::Canvas, kind: &str, id: Id) -> Value {
     params
 }
 
+/// Whether view `id` is a drafting view, which has a tab of its own.
+fn model_drafts(m: &bimcraft_core::model::Model, id: bimcraft_core::model::Id) -> bool {
+    matches!(m.elements.get(id), Some(bimcraft_core::model::Element::DraftingView(_)))
+}
+
 impl BimApp {
     /// Make Starting View on `pick`: `starting_view` with the view and, where it has been shown, its framing (a drawn view's
     /// middle and zoom, as the canvas keeps it) or camera (the 3D view's, while it is the 3D tab's view). A family document's
@@ -40,7 +45,7 @@ impl BimApp {
         let params = match pick {
             Pick::View(Sheet::Plan(id)) => drawn_params(&self.canvas, "plan", id),
             Pick::View(Sheet::Ceiling(id)) => drawn_params(&self.canvas, "ceiling", id),
-            Pick::View(Sheet::Section(id)) => drawn_params(&self.canvas, "section", id),
+            Pick::View(Sheet::Section(id) | Sheet::Drafting(id)) => drawn_params(&self.canvas, "section", id),
             Pick::View(Sheet::Paper(id)) => drawn_params(&self.canvas, "sheet", id),
             Pick::View(Sheet::Table(id)) => drawn_params(&self.canvas, "table", id),
             Pick::View(Sheet::Schedule(cat)) => json!({"kind": "schedule", "category": cat}),
@@ -86,6 +91,7 @@ impl BimApp {
         let (sheet, view_id) = match open {
             Open::Plan(id) => (Sheet::Plan(id), Some(id)),
             Open::Ceiling(id) => (Sheet::Ceiling(id), Some(id)),
+            Open::Section(id) if model_drafts(&self.session.model, id) => (Sheet::Drafting(id), Some(id)),
             Open::Section(id) => (Sheet::Section(id), Some(id)),
             Open::Sheet(id) => (Sheet::Paper(id), Some(id)),
             Open::Table(id) => (Sheet::Table(id), Some(id)),

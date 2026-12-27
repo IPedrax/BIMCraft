@@ -269,6 +269,18 @@ fn the_title_block_template_is_an_empty_paper_with_a_drawing_area_10_mm_in() {
 
 #[test]
 fn a_project_of_22_gets_a_sheet_type_for_each_title_block_its_sheets_have() {
+    a_sheet_type_for_each_title_block(22);
+}
+
+/// Routing's own builds, before the list of revisions, marked their files 30 to 37 and held sheets as 22 did.
+#[test]
+fn a_project_of_routings_own_builds_gets_its_sheet_types_too() {
+    for format in [30, 36, 37] {
+        a_sheet_type_for_each_title_block(format);
+    }
+}
+
+fn a_sheet_type_for_each_title_block(format: u32) {
     let mut s = Session::new();
     load_title_block(&mut s);
     run(&mut s, "sheet", json!({"number": "A1", "title_block": "Test Title Block: A1"}));
@@ -276,7 +288,8 @@ fn a_project_of_22_gets_a_sheet_type_for_each_title_block_its_sheets_have() {
     run(&mut s, "sheet", json!({"number": "A3", "title_block": "none"}));
     let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
     // As 22 wrote it: no sheet types, a sheet's paper its own.
-    file["format"] = json!(22);
+    file["format"] = json!(format);
+    file.as_object_mut().unwrap().remove("revision_numberings");
     file["types"].as_object_mut().unwrap().remove("sheet");
     for e in file["elements"].as_object_mut().unwrap().values_mut().filter(|e| e["category"] == "sheet") {
         let o = e.as_object_mut().unwrap();
@@ -294,8 +307,9 @@ fn a_project_of_22_gets_a_sheet_type_for_each_title_block_its_sheets_have() {
     assert_eq!(sheet_type(&s, by_number("A2")), "A1");
     assert_eq!(sheet_type(&s, by_number("A3")), crate::model::SHEET_TYPE);
     assert_eq!(placed(&s, by_number("A1")), Some(("Test Title Block".into(), "A1".into())));
-    let again = s.model.to_json().unwrap();
-    assert!(!again.contains("\"orientation\""), "a sheet's paper is never written");
+    // The elements' alone: a cable tray's bend has an orientation of its own.
+    let again: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+    assert!(!again["elements"].to_string().contains("\"orientation\""), "a sheet's paper is never written");
 }
 
 #[test]
