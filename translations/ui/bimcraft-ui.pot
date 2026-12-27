@@ -5994,8 +5994,8 @@ msgid "Check Classification"
 msgstr ""
 
 #: crates/core/src/commands.rs:6116
-#: crates/ui-egui/src/guardcheck.rs:95
-#: crates/ui-egui/src/guardcheck.rs:96
+#: crates/ui-egui/src/guardcheck.rs:97
+#: crates/ui-egui/src/guardcheck.rs:98
 #: crates/ui-egui/src/lib.rs:9174
 msgid "Check Guards"
 msgstr ""
@@ -11908,7 +11908,7 @@ msgstr ""
 msgid "Edges picked: {}"
 msgstr ""
 
-#: crates/ui-egui/src/guardcheck.rs:37
+#: crates/ui-egui/src/guardcheck.rs:39
 msgid "Edges with no guard"
 msgstr ""
 
@@ -12828,7 +12828,7 @@ msgstr ""
 msgid "Every cell"
 msgstr ""
 
-#: crates/ui-egui/src/guardcheck.rs:108
+#: crates/ui-egui/src/guardcheck.rs:110
 msgid "Every edge over a deep drop is guarded, and the stairs, ramps and railings are inside the rules."
 msgstr ""
 
@@ -16154,7 +16154,7 @@ msgstr ""
 msgid "Held by Dimensions"
 msgstr ""
 
-#: crates/ui-egui/src/guardcheck.rs:127
+#: crates/ui-egui/src/guardcheck.rs:129
 msgid "Held to: {}"
 msgstr ""
 
@@ -19904,7 +19904,7 @@ msgstr ""
 msgid "Longitude"
 msgstr ""
 
-#: crates/ui-egui/src/guardcheck.rs:123
+#: crates/ui-egui/src/guardcheck.rs:125
 msgid "Look at the edges of roofs too: those people go on need a guard"
 msgstr ""
 
@@ -27698,7 +27698,7 @@ msgstr ""
 msgid "Railings"
 msgstr ""
 
-#: crates/ui-egui/src/guardcheck.rs:37
+#: crates/ui-egui/src/guardcheck.rs:39
 msgid "Railings outside the building code"
 msgstr ""
 
@@ -29649,7 +29649,7 @@ msgstr ""
 msgid "Roofs"
 msgstr ""
 
-#: crates/ui-egui/src/guardcheck.rs:124
+#: crates/ui-egui/src/guardcheck.rs:126
 msgid "Roofs too"
 msgstr ""
 
@@ -33273,7 +33273,7 @@ msgstr ""
 msgid "Stairs and Railings"
 msgstr ""
 
-#: crates/ui-egui/src/guardcheck.rs:37
+#: crates/ui-egui/src/guardcheck.rs:39
 msgid "Stairs and ramps"
 msgstr ""
 
@@ -44526,19 +44526,19 @@ msgstr ""
 msgid "{}: it is there twice; the first one is taken."
 msgstr ""
 
-#: crates/ui-egui/src/guardcheck.rs:60
+#: crates/ui-egui/src/guardcheck.rs:62
 msgid "{}: no guard on its open left side"
 msgstr ""
 
-#: crates/ui-egui/src/guardcheck.rs:61
+#: crates/ui-egui/src/guardcheck.rs:63
 msgid "{}: no guard on its open right side"
 msgstr ""
 
-#: crates/ui-egui/src/guardcheck.rs:62
+#: crates/ui-egui/src/guardcheck.rs:64
 msgid "{}: no handrail on its left side"
 msgstr ""
 
-#: crates/ui-egui/src/guardcheck.rs:63
+#: crates/ui-egui/src/guardcheck.rs:65
 msgid "{}: no handrail on its right side"
 msgstr ""
 
@@ -44588,7 +44588,7 @@ msgstr ""
 msgid "{}: those walls are parallel, so they make no corner."
 msgstr ""
 
-#: crates/ui-egui/src/guardcheck.rs:64
+#: crates/ui-egui/src/guardcheck.rs:66
 msgid "{}: too wide for two handrails, one up its middle is due"
 msgstr ""
 
@@ -44638,11 +44638,11 @@ msgstr ""
 msgid "{}: {} is this plant now."
 msgstr ""
 
-#: crates/ui-egui/src/guardcheck.rs:52
+#: crates/ui-egui/src/guardcheck.rs:54
 msgid "{}: {} of edge over a drop of {}"
 msgstr ""
 
-#: crates/ui-egui/src/guardcheck.rs:50
+#: crates/ui-egui/src/guardcheck.rs:52
 msgid "{}: {} of edge over a drop of {}, the wall along it only {} high"
 msgstr ""
 
