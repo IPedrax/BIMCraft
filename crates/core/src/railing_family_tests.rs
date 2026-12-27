@@ -800,7 +800,8 @@ fn a_change_on_a_stair_stays_on_its_tread() {
     run(&mut s, "type", ty(1));
     let stair = run(&mut s, "stair", json!({"start": [0, 0], "direction": 0, "width": 1000}))["id"].as_u64().unwrap();
     let id = run(&mut s, "railing", json!({"host": stair, "side": "left", "type": "B"}))["ids"][0].as_u64().unwrap();
-    run(&mut s, "railing_part", json!({"id": id, "part": {"kind": "baluster", "name": "Bar", "index": 6}, "material": "Default"}));
+    run(&mut s, "material", json!({"name": "Oak", "color": [150, 104, 62]}));
+    run(&mut s, "railing_part", json!({"id": id, "part": {"kind": "baluster", "name": "Bar", "index": 6}, "material": "Oak"}));
     let changed = |s: &Session| {
         let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
         let made = crate::railings::made(&s.model, rl);

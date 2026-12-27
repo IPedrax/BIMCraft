@@ -2449,7 +2449,7 @@ fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut 
 }
 
 /// The kinds of part an element holds, as [`element_parts`] names them.
-const ELEMENT_PARTS: [&str; 12] = [
+const ELEMENT_PARTS: [&str; 13] = [
     "sketch line",
     "shape point",
     "split line",
@@ -2461,6 +2461,7 @@ const ELEMENT_PARTS: [&str; 12] = [
     "fascia",
     "gutter",
     "railing part",
+    "railing junction",
     "contour label",
 ];
 
