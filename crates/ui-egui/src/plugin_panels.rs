@@ -146,7 +146,11 @@ impl BimApp {
                     Ok(answer) => self.apply_panel_answer(name, &panel.widgets, answer),
                     Err(why) => {
                         self.plugins.note(panel.plugin, bimcraft_plugin::Level::Warning, why.clone());
-                        self.status = crate::Status { text: tf("The plugin's panel couldn't be shown: {}", &[&why]), error: true };
+                        self.status = crate::Status {
+                            text: tf("The plugin's panel couldn't be shown: {}", &[&why]),
+                            error: true,
+                            folders: Vec::new(),
+                        };
                     }
                 }
             }

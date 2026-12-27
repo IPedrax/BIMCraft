@@ -169,6 +169,30 @@ fn a_3d_views_rooms_are_unticked_until_ticked_in_visibility_graphics() {
     assert!(shown(&h));
 }
 
+/// A room isn't seen in 3D but while selected, as a see-through solid: only the selection is looked through for one, not every
+/// element of a tower on every frame; with Rooms ticked in Visibility/Graphics, every room is drawn.
+#[test]
+fn a_3d_view_draws_a_selected_room_and_every_room_once_rooms_are_shown() {
+    let mut h = app(&format!(
+        "{BOX}\nwall {{\"points\": [[4000, 0], [4000, 6000]]}}\nroom {{\"point\": [2000, 3000]}}\nroom {{\"point\": [6000, 3000]}}"
+    ));
+    let rooms = ids(&h, "room");
+    assert_eq!(rooms.len(), 2);
+    press(&mut h, "Default 3D View");
+    let drawn = |h: &Harness<BimApp>| -> Vec<Id> {
+        h.state().orbit.rooms.as_ref().map(|(_, solids)| solids.keys().copied().collect()).unwrap_or_default()
+    };
+    assert!(drawn(&h).is_empty(), "none selected, none drawn");
+    h.state_mut().selection = vec![rooms[1]];
+    h.run();
+    assert_eq!(drawn(&h), [rooms[1]], "the selected one");
+    shortcut(&mut h, "VV");
+    pick(&mut h, Role::CheckBox, "Rooms");
+    press(&mut h, "OK");
+    h.run();
+    assert_eq!(drawn(&h), rooms, "every room, shown");
+}
+
 /// The palette reads its elements' JSON every frame, and a component's says the room it stands in, which costs its level's room
 /// boundaries: it is found once a model, for the whole selection together, and found again after a change.
 #[test]

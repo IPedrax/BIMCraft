@@ -37,18 +37,18 @@ impl BimApp {
             text.push(' ');
             text.push_str(&tf("Left out: {}.", &[&left.join(", ")]));
         }
-        self.status = crate::Status { text, error: false };
+        self.status = crate::Status { text, error: false, folders: Vec::new() };
     }
 }
 
 impl BimApp {
-    /// Insert > Image, or Link Image with `link`: the PNG or JPEG the user picks (with `pdf`, a PDF, its first page), placed on
+    /// Insert > Image, or Link Image with `link`: the PNG, JPEG or WebP the user picks (with `pdf`, a PDF, its first page), placed on
     /// the plan on screen.
     pub(crate) fn image_dialog(&mut self, ctx: &Context, link: bool, pdf: bool) {
         let dialog = if pdf {
             rfd::AsyncFileDialog::new().add_filter(t("PDF files"), &["pdf"])
         } else {
-            rfd::AsyncFileDialog::new().add_filter(t("Images (PNG, JPEG)"), &["png", "jpg", "jpeg"])
+            rfd::AsyncFileDialog::new().add_filter(t("Images (PNG, JPEG, WebP)"), &["png", "jpg", "jpeg", "webp"])
         };
         self.ask_file(ctx, dialog, false, move |app, path| {
             app.image_path(&path, link);
@@ -94,7 +94,7 @@ impl BimApp {
         let names: Vec<&str> = v["missing_fonts"].as_array().into_iter().flatten().filter_map(|n| n.as_str()).collect();
         if !names.is_empty() {
             let text = crate::lang::tf("Fonts the PDF doesn't hold, drawn in a stand-in: {}", &[&names.join(", ")]);
-            self.status = crate::Status { text, error: true };
+            self.status = crate::Status { text, error: true, folders: Vec::new() };
         }
     }
 }
@@ -171,33 +171,37 @@ impl BimApp {
         }
         let (mut ok, mut close) = (false, false);
         let name = b.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let r = crate::popup::Modal::new(egui::Id::new("pdf-page"), t("Import PDF")).width(560.0).min_height(480.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add(egui::Label::new(egui::RichText::new(&name).strong()).truncate());
-                ui.label(tf("It has {} pages. Pick the one to place:", &[&b.pages.len().to_string()]));
-                ui.add_space(4.0);
-                egui::ScrollArea::vertical().max_height(380.0).auto_shrink([false, false]).show(ui, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        for (n, size) in &b.pages {
-                            let r = page_card(ui, *n, *size, b.thumbs.get(n), b.page == *n);
-                            if r.clicked() {
-                                b.page = *n;
+        let r = crate::popup::Modal::new(egui::Id::unique("pdf-page"), t("Import PDF"))
+            .icon(crate::icons::Icon::Sheet)
+            .width(560.0)
+            .min_height(480.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.add(egui::Label::new(egui::RichText::new(&name).strong()).truncate());
+                    ui.label(tf("It has {} pages. Pick the one to place:", &[&b.pages.len().to_string()]));
+                    ui.add_space(4.0);
+                    egui::ScrollArea::vertical().max_height(380.0).auto_shrink([false, false]).show(ui, |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            for (n, size) in &b.pages {
+                                let r = page_card(ui, *n, *size, b.thumbs.get(n), b.page == *n);
+                                if r.clicked() {
+                                    b.page = *n;
+                                }
+                                if r.double_clicked() {
+                                    b.page = *n;
+                                    ok = true;
+                                }
                             }
-                            if r.double_clicked() {
-                                b.page = *n;
-                                ok = true;
-                            }
-                        }
+                        });
+                    });
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                        close = ui.button(t("Cancel")).clicked();
+                        ok |= ui.add(crate::popup::primary(t("OK"))).clicked();
                     });
                 });
             });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                    close = ui.button(t("Cancel")).clicked();
-                    ok |= ui.button(t("OK")).clicked();
-                });
-            });
-        });
         if ok {
             let (path, link, page) = (b.path.clone(), b.link, b.page);
             self.place_image(&path, link, Some(page));
@@ -215,7 +219,7 @@ fn page_card(ui: &mut egui::Ui, n: u64, [w, h]: [f64; 2], thumb: Option<&egui::T
     let side = THUMB as f32;
     let (rect, r) = ui.allocate_exact_size(egui::vec2(side + 16.0, side + 52.0), egui::Sense::click());
     let text = tf("Page {}  ({} × {} mm)", &[&n.to_string(), &w.to_string(), &h.to_string()]);
-    r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, picked, &text));
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, &text));
     let p = ui.painter();
     let pal = crate::style::pal();
     if picked || r.hovered() {

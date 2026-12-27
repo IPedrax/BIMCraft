@@ -7,7 +7,9 @@ const FIND: &str = "Search the Project Browser";
 
 /// The first entry named `label` in the Project Browser: a button left of the views' tabs (Properties names types in labels).
 fn in_browser<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<'a> {
-    let entries = h.get_all_by_label(label).filter(|n| n.rect().center().x < 290.0 && n.accesskit_node().role() == Role::Button);
+    let entries = h
+        .get_all_by_label(label)
+        .filter(|n| n.rect().center().x < 290.0 && matches!(n.accesskit_node().role(), Role::Button | Role::DisclosureTriangle));
     entries.min_by(|a, b| a.rect().center().y.total_cmp(&b.rect().center().y)).unwrap()
 }
 
@@ -16,7 +18,11 @@ fn in_browser<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<
 fn wall_type<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<'a> {
     let walls = in_browser(h, "Walls").rect().center().y;
     let entries = h.get_all_by_label(label);
-    let under = entries.filter(|n| n.rect().center().x < 290.0 && n.accesskit_node().role() == Role::Button && n.rect().center().y > walls);
+    let under = entries.filter(|n| {
+        n.rect().center().x < 290.0
+            && matches!(n.accesskit_node().role(), Role::Button | Role::DisclosureTriangle)
+            && n.rect().center().y > walls
+    });
     under.min_by(|a, b| a.rect().center().y.total_cmp(&b.rect().center().y)).unwrap()
 }
 
@@ -79,6 +85,9 @@ fn pu_opens_purge_unused_and_cancel_leaves_the_project_as_it_was() {
 #[test]
 fn the_browsers_families_list_the_systems_types_and_a_right_click_deletes_an_unused_one() {
     let mut h = with_spare_types();
+    // The whole browser tree, not only the rows a 800-point window shows.
+    h.set_size(vec2(1280.0, 2400.0));
+    h.run();
     press(&mut h, "List Families");
     type_into(&mut h, FIND, "generic - 200");
     // A type in use is refused, saying so. The browser shows only part of its tree, so scroll to the entry first.

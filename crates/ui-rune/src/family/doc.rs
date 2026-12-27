@@ -51,6 +51,9 @@ fn draft(base: &Model, load: &Value) -> Result<Session, String> {
         let m = s.model_mut();
         // A new session starts with the starter families: the draft holds one family, the one that is edited.
         m.families = Default::default();
+        // The starter fascia and gutter types name starter profiles, so they go with them.
+        m.types.fascia.clear();
+        m.types.gutter.clear();
         m.materials = base.materials.clone();
         m.images = base.images.clone();
     }
@@ -170,13 +173,14 @@ impl FamilyDoc {
     pub fn delete_selection(&mut self) -> Result<bool, String> {
         let Some(f) = self.family() else { return Ok(false) };
         let (mut forms, mut symbols, mut planes, mut lines, mut dimensions) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
-        let (mut nested, mut gone_connectors) = (Vec::new(), Vec::new());
+        let (mut nested, mut gone_connectors, mut model_lines) = (Vec::new(), Vec::new(), Vec::new());
         for p in self.selection.items() {
             match *p {
                 Picked::Form(i) => forms.extend(f.forms.get(i).map(|x| x.guid)),
                 Picked::Symbol(i) => symbols.extend(f.symbols.get(i).map(|x| x.guid)),
                 Picked::Plane(g) => planes.push(g),
                 Picked::Line(g) => lines.push(g),
+                Picked::ModelLine(g) => model_lines.push(g),
                 Picked::Dimension(g) => dimensions.push(g),
                 // A part with no GUID yet (made since the family was loaded) is named by its place: the core takes either.
                 Picked::Nested(i) => {
@@ -194,6 +198,7 @@ impl FamilyDoc {
             ("delete_symbol", symbols),
             ("delete_ref_plane", planes),
             ("delete_ref_line", lines),
+            ("delete_model_line", model_lines),
             ("delete_dimension", dimensions),
         ] {
             if !guids.is_empty() {
@@ -249,7 +254,7 @@ impl FamilyDoc {
     /// The family as a file holds it.
     pub fn definition(&self) -> Result<Value, String> {
         let family = self.family().ok_or_else(|| "the document has no family".to_string())?;
-        serde_json::to_value(family).map_err(|e| e.to_string())
+        serde_json::to_value(family.portable(&self.model().images)).map_err(|e| e.to_string())
     }
 
     /// The `family` command's parameters that make the project's family what the draft is, `overwrite` added when the project has one
@@ -292,6 +297,7 @@ fn sill_plane(family: &mut Family) {
     let guid = Guid::new();
     family.planes.push(RefPlane {
         id: 0,
+        pinned: false,
         guid,
         name: crate::lang::t("Sill").to_string(),
         start: [-1500.0, 0.0, 0.0],
@@ -306,6 +312,7 @@ fn sill_plane(family: &mut Family) {
     });
     family.dimensions.push(FamilyDimension {
         id: 0,
+        pinned: false,
         guid: Guid::new(),
         view: DimView::Front,
         refs: vec![DimRef::Plane(REF_LEVEL), DimRef::Plane(guid)],

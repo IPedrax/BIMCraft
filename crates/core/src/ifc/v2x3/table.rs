@@ -2,7 +2,7 @@
 
 use super::Row;
 
-pub(super) static ROWS: [Row; 299] = [
+pub(super) static ROWS: [Row; 309] = [
     Row { from: "IFCACTUATOR", to: "IFCDISTRIBUTIONCONTROLELEMENT", count: 9, kind: 'E', attributes: &[] },
     Row {
         from: "IFCACTUATORTYPE",
@@ -276,6 +276,13 @@ pub(super) static ROWS: [Row; 299] = [
     Row { from: "IFCDISTRIBUTIONELEMENTTYPE", to: "IFCDISTRIBUTIONELEMENTTYPE", count: 9, kind: 'R', attributes: &[] },
     Row { from: "IFCDISTRIBUTIONFLOWELEMENT", to: "IFCDISTRIBUTIONFLOWELEMENT", count: 8, kind: 'E', attributes: &[] },
     Row { from: "IFCDISTRIBUTIONFLOWELEMENTTYPE", to: "", count: 0, kind: '-', attributes: &[] },
+    Row {
+        from: "IFCDISTRIBUTIONPORT",
+        to: "IFCDISTRIBUTIONPORT",
+        count: 8,
+        kind: 'R',
+        attributes: &[(7, false, "SOURCE SINK SOURCEANDSINK NOTDEFINED")],
+    },
     Row { from: "IFCDISTRIBUTIONSYSTEM", to: "IFCSYSTEM", count: 5, kind: 'R', attributes: &[] },
     Row { from: "IFCDOOR", to: "IFCDOOR", count: 10, kind: 'E', attributes: &[] },
     Row { from: "IFCDOORSTANDARDCASE", to: "IFCDOOR", count: 10, kind: 'E', attributes: &[] },
@@ -334,6 +341,17 @@ pub(super) static ROWS: [Row; 299] = [
     },
     Row { from: "IFCELECTRICDISTRIBUTIONBOARD", to: "IFCFLOWCONTROLLER", count: 8, kind: 'E', attributes: &[] },
     Row { from: "IFCELECTRICDISTRIBUTIONBOARDTYPE", to: "", count: 0, kind: '-', attributes: &[] },
+    Row {
+        from: "IFCELECTRICDISTRIBUTIONPOINT",
+        to: "IFCELECTRICDISTRIBUTIONPOINT",
+        count: 10,
+        kind: 'E',
+        attributes: &[(
+            8,
+            true,
+            "ALARMPANEL CONSUMERUNIT CONTROLPANEL DISTRIBUTIONBOARD GASDETECTORPANEL INDICATORPANEL MIMICPANEL MOTORCONTROLCENTRE SWITCHBOARD USERDEFINED NOTDEFINED",
+        )],
+    },
     Row { from: "IFCELECTRICFLOWSTORAGEDEVICE", to: "IFCFLOWSTORAGEDEVICE", count: 8, kind: 'E', attributes: &[] },
     Row {
         from: "IFCELECTRICFLOWSTORAGEDEVICETYPE",
@@ -576,6 +594,7 @@ pub(super) static ROWS: [Row; 299] = [
     Row { from: "IFCMATERIALPROFILE", to: "", count: 0, kind: '-', attributes: &[] },
     Row { from: "IFCMATERIALPROFILESET", to: "", count: 0, kind: '-', attributes: &[] },
     Row { from: "IFCMATERIALPROFILESETUSAGE", to: "", count: 0, kind: '-', attributes: &[] },
+    Row { from: "IFCMATERIALPROPERTIES", to: "", count: 0, kind: '-', attributes: &[] },
     Row { from: "IFCMECHANICALFASTENER", to: "IFCMECHANICALFASTENER", count: 10, kind: 'E', attributes: &[] },
     Row { from: "IFCMECHANICALFASTENERTYPE", to: "IFCMECHANICALFASTENERTYPE", count: 9, kind: 'R', attributes: &[] },
     Row { from: "IFCMEDICALDEVICE", to: "IFCFLOWTERMINAL", count: 8, kind: 'E', attributes: &[] },
@@ -692,6 +711,8 @@ pub(super) static ROWS: [Row; 299] = [
         attributes: &[(9, true, "CIRCULATOR ENDSUCTION SPLITCASE VERTICALINLINE VERTICALTURBINE USERDEFINED NOTDEFINED")],
     },
     Row { from: "IFCQUANTITYAREA", to: "IFCQUANTITYAREA", count: 4, kind: '-', attributes: &[(0, true, ""), (3, true, "")] },
+    Row { from: "IFCQUANTITYLENGTH", to: "IFCQUANTITYLENGTH", count: 4, kind: '-', attributes: &[(0, true, ""), (3, true, "")] },
+    Row { from: "IFCQUANTITYVOLUME", to: "IFCQUANTITYVOLUME", count: 4, kind: '-', attributes: &[(0, true, ""), (3, true, "")] },
     Row {
         from: "IFCRAILING",
         to: "IFCRAILING",
@@ -783,9 +804,25 @@ pub(super) static ROWS: [Row; 299] = [
         kind: 'R',
         attributes: &[(4, true, ""), (5, true, "")],
     },
+    Row { from: "IFCRELCONNECTSELEMENTS", to: "IFCRELCONNECTSELEMENTS", count: 7, kind: 'R', attributes: &[(5, true, ""), (6, true, "")] },
+    Row { from: "IFCRELCONNECTSPORTS", to: "IFCRELCONNECTSPORTS", count: 7, kind: 'R', attributes: &[(4, true, ""), (5, true, "")] },
+    Row {
+        from: "IFCRELCONNECTSPORTTOELEMENT",
+        to: "IFCRELCONNECTSPORTTOELEMENT",
+        count: 6,
+        kind: 'R',
+        attributes: &[(4, true, ""), (5, true, "")],
+    },
     Row {
         from: "IFCRELCONTAINEDINSPATIALSTRUCTURE",
         to: "IFCRELCONTAINEDINSPATIALSTRUCTURE",
+        count: 6,
+        kind: 'R',
+        attributes: &[(4, true, ""), (5, true, "")],
+    },
+    Row {
+        from: "IFCRELCOVERSBLDGELEMENTS",
+        to: "IFCRELCOVERSBLDGELEMENTS",
         count: 6,
         kind: 'R',
         attributes: &[(4, true, ""), (5, true, "")],
@@ -799,6 +836,7 @@ pub(super) static ROWS: [Row; 299] = [
     },
     Row { from: "IFCRELDEFINESBYTYPE", to: "IFCRELDEFINESBYTYPE", count: 6, kind: 'R', attributes: &[(4, true, ""), (5, true, "")] },
     Row { from: "IFCRELFILLSELEMENT", to: "IFCRELFILLSELEMENT", count: 6, kind: 'R', attributes: &[(4, true, ""), (5, true, "")] },
+    Row { from: "IFCRELNESTS", to: "IFCRELNESTS", count: 6, kind: 'R', attributes: &[(4, true, ""), (5, true, "")] },
     Row {
         from: "IFCRELREFERENCEDINSPATIALSTRUCTURE",
         to: "IFCRELREFERENCEDINSPATIALSTRUCTURE",

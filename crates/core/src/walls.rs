@@ -11,6 +11,8 @@ mod compound;
 mod index;
 pub(crate) mod profile;
 pub(crate) mod slant;
+pub mod sweep_ends;
+pub mod sweeps;
 pub(crate) use index::{Index, RunsNear, reach};
 
 use crate::curves::Curve;
@@ -314,7 +316,7 @@ impl Face {
 
     /// Which way, left of the location line, the line `off` mm away from this face lies: outward from the wall for a
     /// finish or a core face, and to the left for the centre line.
-    fn away(self, off: f64) -> f64 {
+    pub(crate) fn away(self, off: f64) -> f64 {
         match self {
             Face::InteriorFinish | Face::InteriorCore => -off,
             Face::Centre | Face::ExteriorFinish | Face::ExteriorCore => off,
@@ -350,6 +352,57 @@ pub fn face_offset(m: &Model, w: &Wall, face: Face) -> Option<f64> {
     }
 }
 
+/// How far to the left of wall `w`'s location line the line along it that a dimension's `face` names lies: its centre line,
+/// finish faces, core faces and core centre line (a wall with no core falls back to its finish faces and centre line), and
+/// its layers' boundaries, by the layer's GUID in its type. None for a face that isn't a line along a wall (its ends, a
+/// column's), and why for a layer its type doesn't have.
+pub fn reference_offset(m: &Model, w: &Wall, face: crate::model::Face) -> Option<Result<f64, String>> {
+    use crate::model::Face as F;
+    let (ext, int) = faces(m, w);
+    let core = core_faces(m, w);
+    let layer = |g: Guid, inside: bool| {
+        let layers = m.types.wall.get(&w.type_name).map(|t| t.layers.as_slice()).unwrap_or_default();
+        let at = layers.iter().position(|l| l.guid == g).map(|i| if inside { i + 1 } else { i });
+        at.and_then(|i| boundaries(m, w).get(i).copied())
+            .ok_or_else(|| format!("its type {} has no layer {g} any more: measure to another of its lines", w.type_name))
+    };
+    Some(match face {
+        F::Centre => Ok((ext + int) / 2.0),
+        F::Left => Ok(ext),
+        F::Right => Ok(int),
+        F::CoreLeft => Ok(core.map_or(ext, |c| c.0)),
+        F::CoreRight => Ok(core.map_or(int, |c| c.1)),
+        F::CoreCentre => Ok(core.map_or((ext + int) / 2.0, |c| (c.0 + c.1) / 2.0)),
+        F::Layer(g) => layer(g, false),
+        F::LayerInside(g) => layer(g, true),
+        F::Start | F::End | F::Across | F::Edge(_) | F::Plane(_) | F::Top | F::Bottom => return None,
+    })
+}
+
+/// The lines across wall `w`'s thickness a dimension may take beyond its centre line and finish faces, each named once where
+/// it lies apart from those: its core's faces and centre line, then its layers' boundaries, each as the exterior face of the
+/// layer inside it. What Tab steps through, after the faces.
+pub fn layer_references(m: &Model, w: &Wall) -> Vec<crate::model::Face> {
+    use crate::model::Face as F;
+    let mut taken: Vec<f64> =
+        [F::Centre, F::Left, F::Right].into_iter().filter_map(|f| reference_offset(m, w, f).and_then(Result::ok)).collect();
+    let layers = m.types.wall.get(&w.type_name).map(|t| t.layers.as_slice()).unwrap_or_default();
+    let mut out = Vec::new();
+    let candidates = [F::CoreLeft, F::CoreRight, F::CoreCentre].into_iter().chain(layers.iter().map(|l| F::Layer(l.guid)));
+    for face in candidates {
+        if matches!(face, F::Layer(g) if g.is_nil()) {
+            continue;
+        }
+        let Some(Ok(at)) = reference_offset(m, w, face) else { continue };
+        if taken.iter().any(|t| (t - at).abs() <= 1e-6) {
+            continue;
+        }
+        taken.push(at);
+        out.push(face);
+    }
+    out
+}
+
 /// The line of a wall's face, out `offset` mm from it, cut at both ends where the wall's cap meets it: the line a
 /// boundary picked on a wall lies on. A core face of a wall with no core falls back to its finish face. None for a
 /// wall that isn't there or a line with no length.
@@ -360,12 +413,7 @@ pub fn face_line(m: &Model, id: Id, face: Face, offset: f64) -> Option<Curve> {
 /// [`face_line`], its joins found through `index` when there is one.
 pub(crate) fn face_line_in(m: &Model, id: Id, face: Face, offset: f64, index: Option<&Index>) -> Option<Curve> {
     let w = m.wall(id)?;
-    let base = face_offset(m, w, face).or_else(|| match face {
-        Face::ExteriorCore => face_offset(m, w, Face::ExteriorFinish),
-        Face::InteriorCore => face_offset(m, w, Face::InteriorFinish),
-        _ => None,
-    })?;
-    let at = base + face.away(offset);
+    let at = face_at(m, w, face, offset)?;
     let axis = Axis::of(w);
     // A face that is one of the layers' boundaries keeps the corner a compound type shares; any other line is cut
     // where the wall's cap crosses it.
@@ -382,6 +430,30 @@ pub(crate) fn face_line_in(m: &Model, id: Id, face: Face, offset: f64, index: Op
     for (i, end) in ends.iter().enumerate() {
         let last = line.len() - 1;
         line[if i == 0 { 0 } else { last }] = on_cap(&axis, &end.outline, i == 1, at);
+    }
+    curve_of(&axis, line, at)
+}
+
+/// How far from the location line a face lies, `offset` out from it (a core face of a wall with no core is its finish's).
+fn face_at(m: &Model, w: &Wall, face: Face, offset: f64) -> Option<f64> {
+    let base = face_offset(m, w, face).or_else(|| match face {
+        Face::ExteriorCore => face_offset(m, w, Face::ExteriorFinish),
+        Face::InteriorCore => face_offset(m, w, Face::InteriorFinish),
+        _ => None,
+    })?;
+    Some(base + face.away(offset))
+}
+
+/// [`face_line`] along the wall's own run, its ends not cut where it joins others: where the face lies in plan, read
+/// without the heights a join needs. A roof bearing on its walls reads this, since the tops of walls attached to it are
+/// worked out from the roof.
+pub(crate) fn face_line_plan(m: &Model, id: Id, face: Face, offset: f64) -> Option<Curve> {
+    let w = m.wall(id)?;
+    let at = face_at(m, w, face, offset)?;
+    let axis = Axis::of(w);
+    let line = axis.points(0.0, axis.length(), at);
+    if line.len() < 2 {
+        return None;
     }
     curve_of(&axis, line, at)
 }
@@ -1047,24 +1119,31 @@ impl Plane {
 /// or floor it's attached to, that one's plane there (each of a roof's slopes over its own part of
 /// the plan, in convex pieces), and outside it still `own`.
 #[derive(Clone)]
-struct Bound {
-    regions: Vec<(Vec<P2>, Plane)>,
+pub(crate) struct Bound {
+    regions: crate::derived::RoofBound,
     own: f64,
 }
 
 impl Bound {
     /// The roof or floor `id` from below (with `top`, from above), or `own` without one.
     fn of(m: &Model, id: Option<Guid>, top: bool, own: f64) -> Bound {
+        // From below its underside (a shaped one's level under a variable layer), from above its top: kept with the model
+        // until it changes, as a wall's height is asked again and again.
+        if let Some(rid) = id.and_then(|g| m.elements.id(g))
+            && let Some(Element::Roof(r)) = m.elements.get(rid)
+        {
+            let regions = m.derived.roof_bound(m, rid, top, || {
+                m.roof_prisms(r)
+                    .into_iter()
+                    .flat_map(|(ring, bottom, up)| {
+                        let plane = if top { up } else { bottom };
+                        convex_pieces(&ring).into_iter().map(move |c| (c, plane))
+                    })
+                    .collect()
+            });
+            return Bound { regions, own };
+        }
         let regions = match id.and_then(|id| m.elements.get(id)) {
-            // From below its underside (a shaped one's level under a variable layer), from above its top.
-            Some(Element::Roof(r)) => m
-                .roof_prisms(r)
-                .into_iter()
-                .flat_map(|(ring, bottom, up)| {
-                    let plane = if top { up } else { bottom };
-                    convex_pieces(&ring).into_iter().map(move |c| (c, plane))
-                })
-                .collect(),
             // A shaped one's underside under a variable layer: level.
             Some(Element::Floor(f)) if !top && m.floor_under(f).is_some() => {
                 let under = m.floor_under(f).map_or(Plane::flat(0.0), |(p, _)| p);
@@ -1080,9 +1159,11 @@ impl Bound {
                 let plane = Plane { z: face.z - if top { 0.0 } else { m.floor_depth(f) }, ..face };
                 convex_pieces(&f.boundary).into_iter().map(|c| (c, plane)).collect()
             }
+            // The ground a base stands on: a toposolid's top and its sub-divisions', each piece its plane.
+            Some(Element::Toposolid(t)) if top => crate::site::cutfill::ground(m, t),
             _ => Vec::new(),
         };
-        Bound { regions, own }
+        Bound { regions: std::sync::Arc::new(regions), own }
     }
 
     /// The plane over `q`: of the part over it, or within a millimetre of it; of two, the lower.
@@ -1092,7 +1173,7 @@ impl Bound {
     }
 
     /// Its height over `q`.
-    fn at(&self, q: P2) -> f64 {
+    pub(crate) fn at(&self, q: P2) -> f64 {
         self.over(q).map_or(self.own, |p| p.at(q))
     }
 
@@ -1100,7 +1181,7 @@ impl Bound {
     fn parts(&self, ring: Vec<P2>) -> Vec<(Vec<P2>, Plane)> {
         let mut out = Vec::new();
         let mut rest = vec![ring];
-        for (piece, plane) in &self.regions {
+        for (piece, plane) in self.regions.iter() {
             let mut outside = Vec::new();
             for r in rest {
                 let (inn, out_) = split(r, piece);
@@ -1190,7 +1271,7 @@ pub fn underside(m: &Model, id: Id, q: P2) -> Option<f64> {
 }
 
 /// A wall's base and top: what it's attached to, or a level plane.
-fn bounds(m: &Model, w: &Wall) -> (Bound, Bound) {
+pub(crate) fn bounds(m: &Model, w: &Wall) -> (Bound, Bound) {
     (Bound::of(m, w.attach_base, true, m.own_base(w)), Bound::of(m, w.attach_top, false, m.own_top(w)))
 }
 
@@ -1220,7 +1301,7 @@ pub(crate) fn profile(m: &Model, w: &Wall, top: bool, off: f64, s0: f64, s1: f64
     let axis = Axis::of(w);
     let (p, q) = (axis.at(s0, off), axis.at(s1, off));
     let mut cuts = vec![s0, s1];
-    for (ring, _) in &bound.regions {
+    for (ring, _) in bound.regions.iter() {
         cuts.extend(geom::ring_edges(ring).filter_map(|(a, b)| geom::crossing(p, q, a, b)).map(|t| s0 + t * (s1 - s0)));
     }
     cuts.sort_by(f64::total_cmp);
@@ -1251,6 +1332,14 @@ pub fn heights(m: &Model, w: &Wall) -> (f64, f64) {
     if w.attach_base.is_none() && w.attach_top.is_none() {
         return (m.own_base(w), m.own_top(w));
     }
+    // Measured against what it's attached to once for the model as it is: joins, bounds and every piece of its solid ask.
+    m.derived.wall_heights(m, w, || measured_heights(m, w))
+}
+
+/// [`heights`] of a wall attached to a roof or a floor: its faces' and centre line's lowest base and highest top along it.
+fn measured_heights(m: &Model, w: &Wall) -> (f64, f64) {
+    #[cfg(test)]
+    MEASURED.with(|n| n.set(n.get() + 1));
     let (base, top) = bounds(m, w);
     let (axis, (ext, int)) = (Axis::of(w), faces(m, w));
     let len = axis.length();
@@ -1274,6 +1363,10 @@ pub struct Hole {
 /// The hole `o` cuts in wall `w`: its type's width either side of its middle and its height above its bottom
 /// (`Model::opening_middle`). Which jamb a leaf is hinged on, and which way it opens, is the opening's, not the hole's.
 pub fn hole(m: &Model, w: &Wall, e: &Element, o: &Opening) -> Option<Hole> {
+    // A panel opening fills a curtain wall cell; no wall stands there to cut.
+    if o.cell.is_some() {
+        return None;
+    }
     let t = m.opening_type(e)?;
     let (middle, sill) = m.opening_middle(o);
     let bottom = m.own_base(w) + sill;
@@ -1281,7 +1374,7 @@ pub fn hole(m: &Model, w: &Wall, e: &Element, o: &Opening) -> Option<Hole> {
 }
 
 /// A column's base and top: what it's attached to, or a level plane.
-fn column_bounds(m: &Model, col: &crate::model::Column) -> (Bound, Bound) {
+pub(crate) fn column_bounds(m: &Model, col: &crate::model::Column) -> (Bound, Bound) {
     (Bound::of(m, col.attach_base, true, m.column_own_base(col)), Bound::of(m, col.attach_top, false, m.column_own_top(col)))
 }
 
@@ -1361,12 +1454,45 @@ pub fn prisms(m: &Model, id: Id, openings: bool) -> Vec<Prism> {
 }
 
 pub(crate) fn prisms_in(m: &Model, id: Id, openings: bool, index: Option<&Index>) -> Vec<Prism> {
-    prisms_holed(m, id, openings, true, index)
+    prisms_holed(m, id, openings, true, index, &[])
+}
+
+/// [`prisms_in`] with its openings, cut across at `between` too ([`between_voids`]).
+pub(crate) fn prisms_apart(m: &Model, id: Id, index: Option<&Index>, between: &[f64]) -> Vec<Prism> {
+    prisms_holed(m, id, true, true, index, between)
+}
+
+/// Where along straight wall `id` to cut it across so that each stretch holds the voids of one opening (or of several that
+/// overlap along it), mm from its start: halfway between those next to each other. Cutting a solid by a void costs more the
+/// more faces the voids before it left, so a long wall of arched windows cut whole costs far more than its stretches do.
+pub(crate) fn between_voids(m: &Model, id: Id, voids: &[Vec<[crate::view3d::P3; 3]>]) -> Vec<f64> {
+    /// The least room between two voids worth cutting in, mm.
+    const APART: f64 = 1.0;
+    let Some(w) = m.wall(id).filter(|w| w.arc == 0.0) else { return Vec::new() };
+    let axis = Axis::of(w);
+    let mut spans: Vec<(f64, f64)> = voids
+        .iter()
+        .map(|v| {
+            let along = v.iter().flatten().map(|p| axis.project(P2(p[0], p[1])).0);
+            along.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), s| (lo.min(s), hi.max(s)))
+        })
+        .filter(|(lo, hi)| lo.is_finite() && hi.is_finite())
+        .collect();
+    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut out = Vec::new();
+    let mut reached = f64::INFINITY;
+    for (lo, hi) in spans {
+        if lo - reached > APART {
+            out.push((reached + lo) / 2.0);
+        }
+        reached = if reached.is_finite() { reached.max(hi) } else { hi };
+    }
+    out
 }
 
 /// [`prisms_in`], every opening its rectangle, voids or none: what stands where cutting by the voids fails.
 pub(crate) fn prisms_rect_in(m: &Model, id: Id, index: Option<&Index>) -> Vec<Prism> {
-    prisms_holed(m, id, true, false, index)
+    prisms_holed(m, id, true, false, index, &[])
 }
 
 /// The doors and windows in wall `id`, in order of id: the openings `index` lists in it, or the wall's referrers in the
@@ -1389,14 +1515,14 @@ fn openings_of<'a>(m: &'a Model, id: Id, index: Option<&'a Index>) -> Box<dyn It
 
 /// The voids wall `id`'s doors and windows cut it with, in the model's axes ([`Model::opening_voids`]): those of the
 /// openings whose families have their own, which cut the wall in their shape in place of a rectangle; and those of the
-/// components on its faces ([`Model::hosted_voids`]).
+/// components on its faces ([`Model::hosted_voids`]). Not its reveals, cut in a step of their own ([`sweeps::reveals`]).
 pub(crate) fn host_voids_in(m: &Model, id: Id, index: Option<&Index>) -> Vec<Vec<[crate::view3d::P3; 3]>> {
     let mut out: Vec<_> = openings_of(m, id, index).flat_map(|e| m.opening_voids(e)).collect();
     out.extend(m.hosted_voids(id).into_iter().flat_map(|(_, v)| v));
     out
 }
 
-fn prisms_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&Index>) -> Vec<Prism> {
+fn prisms_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&Index>, between: &[f64]) -> Vec<Prism> {
     let Some(w) = m.wall(id) else { return Vec::new() };
     let guid = m.guid(id);
     let axis = Axis::of(w);
@@ -1417,7 +1543,7 @@ fn prisms_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&
         })
         .collect();
     let mut cuts = axis.stations(0.0, len);
-    cuts.extend(holes.iter().flat_map(|h| [h.s0, h.s1]).filter(|s| *s > 0.0 && *s < len));
+    cuts.extend(holes.iter().flat_map(|h| [h.s0, h.s1]).chain(between.iter().copied()).filter(|s| *s > 0.0 && *s < len));
     // An edited profile turns at its corners: each stretch between two has its own bottom and top.
     cuts.extend(profile::stations(w).into_iter().filter(|s| *s > 0.0 && *s < len));
     cuts.sort_by(f64::total_cmp);
@@ -1487,7 +1613,7 @@ fn prisms_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&
             }
             continue;
         }
-        let flat = |z: f64| Bound { regions: Vec::new(), own: z };
+        let flat = |z: f64| Bound { regions: Default::default(), own: z };
         let mut floors: Vec<Bound> = vec![base.clone()];
         let mut ceilings: Vec<Bound> = Vec::new();
         for (g0, g1) in gaps {
@@ -1899,7 +2025,7 @@ mod tests {
     #[test]
     fn an_openings_hole_is_its_type_in_its_hosts_frame() {
         // A wall 6000 long whose base is 500 above its level, a 900 x 2100 door, and a 1200 x 1500
-        // window with its sill 900 up.
+        // window with its sill 900 over the level.
         let s = session(
             r#"wall {"points": [[0,0],[6000,0]], "base_offset": 500}
                door {"wall": 100002, "offset": 2000}
@@ -1913,6 +2039,18 @@ mod tests {
             hole(m, w, e, o).unwrap_or_else(|| panic!("no hole for {id}"))
         };
         assert_eq!(at(100003), Hole { s0: 1550.0, s1: 2450.0, bottom: 500.0, top: 2600.0 });
-        assert_eq!(at(100004), Hole { s0: 3900.0, s1: 5100.0, bottom: 1400.0, top: 2900.0 });
+        assert_eq!(at(100004), Hole { s0: 3900.0, s1: 5100.0, bottom: 900.0, top: 2400.0 });
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many attached walls' heights this thread has measured against what they're attached to (tests only).
+    static MEASURED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many attached walls' heights this thread has measured so far (tests only).
+#[cfg(test)]
+pub(crate) fn heights_measured() -> usize {
+    MEASURED.with(|n| n.get())
 }

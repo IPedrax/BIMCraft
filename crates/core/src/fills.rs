@@ -20,7 +20,11 @@ use crate::ids::Guid;
 use crate::language::Language;
 use crate::sketch::SketchLine;
 
+pub mod lock;
 pub mod make;
+pub(crate) mod round;
+pub mod side;
+pub mod slope;
 
 /// What a pattern's lengths are measured in: mm on paper (drafting), or mm in the building (model).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -386,6 +390,12 @@ pub struct FilledRegion {
     pub pattern_origin: P2,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub pattern_angle: f64,
+    /// Its place in its view's draw order among detail elements (`arrange`): higher draws over lower; 0, as placed.
+    #[serde(default, skip_serializing_if = "crate::model::is_zero_order")]
+    pub order: i32,
+    /// What its patterns are locked to, and follow ([`lock`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern_lock: Option<lock::PatternLock>,
 }
 
 pub fn at_origin(p: &P2) -> bool {
@@ -397,6 +407,8 @@ pub const SOLID_FILL: &str = msg!("Solid fill");
 /// The filled region type a region takes unless told another, and the one Masking Region takes: in English.
 pub const SOLID_BLACK: &str = msg!("Solid Black");
 pub const MASKING: &str = msg!("Masking");
+/// The fill pattern of scattered tufts the starter Grass material's surfaces show: in English.
+pub const GRASS: &str = msg!("Grass");
 
 /// The fill patterns a project starts with, named in `language`: our own, drafting ones mm on paper and model ones mm in the
 /// building.
@@ -423,10 +435,30 @@ pub fn patterns(language: Language) -> BTreeMap<String, FillPattern> {
             ]),
         ),
         (msg!("Tile 300"), model(vec![s(0.0, 300.0), s(90.0, 300.0)])),
+        // Grass: little tufts of strokes leaning right, "///", scattered: two sets of tufts on spacings and repeats that
+        // never line up with each other, so no grid shows.
+        (GRASS, drafting(grass())),
     ]
     .into_iter()
     .map(|(n, p)| (language.word(n).to_string(), p))
     .collect()
+}
+
+/// The Grass pattern's line families, mm on paper: tufts of short strokes at 60°, each tuft three strokes side by side
+/// (two in the sparser set), every tuft its own stroke's families offset across by a third of a millimetre.
+fn grass() -> Vec<HatchLine> {
+    // A set of tufts: where its first stroke starts, how far apart its rows are and how far each row is shifted along,
+    // its stroke and the gap to the next tuft along a row, and how many strokes a tuft has.
+    let set = |at: P2, spacing: f64, shift: f64, stroke: f64, gap: f64, strokes: usize| {
+        (0..strokes).map(move |k| HatchLine {
+            angle: 60.0,
+            origin: P2(at.0 + 0.35 * k as f64, at.1),
+            shift,
+            spacing,
+            dashes: vec![stroke, -gap],
+        })
+    };
+    set(P2(0.0, 0.0), 3.2, 1.7, 0.8, 5.2, 3).chain(set(P2(1.9, 1.3), 4.1, 2.9, 0.6, 6.6, 2)).collect()
 }
 
 pub fn default_patterns() -> BTreeMap<String, FillPattern> {

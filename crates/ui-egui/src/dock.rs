@@ -16,7 +16,7 @@ use std::f32::consts::FRAC_PI_2;
 
 use egui::{
     Align, Align2, Context, CornerRadius, FontId, Frame, Id as UiId, Layout, Order, Panel, Popup, PopupCloseBehavior, Pos2, Rect, Response,
-    RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType, pos2, vec2,
+    RichText, Role, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 use serde_json::{Value, json};
 
@@ -191,7 +191,7 @@ impl Palette {
     /// `Plugin:` before them.
     pub fn label(self) -> &'static str {
         match (self, crate::style::rev()) {
-            (Palette::Properties, false) => msg!("Inspector"),
+            (Palette::Properties, false) if !crate::style::archicad() => msg!("Inspector"),
             (Palette::Browser, false) => msg!("Navigator"),
             (Palette::Plugin(i), _) => plugin_palette(i).map_or("", |p| p.plugin_name),
             _ => self.name(),
@@ -301,7 +301,7 @@ pub const FLOAT_SIZE: Vec2 = vec2(300.0, 420.0);
 /// A view's window, when it starts floating.
 pub const VIEW_SIZE: Vec2 = vec2(640.0, 440.0);
 /// The least height the last card on a side is given: its header, its tabs and its search, with room for a few rows.
-const LAST_MIN: f32 = 150.0;
+const LAST_MIN: f32 = 152.0;
 /// How wide the strip along the docked view's edge is that docks a palette there, in points.
 const EDGE: f32 = 36.0;
 /// How far the strips stand in from the view's edge, in points.
@@ -342,6 +342,19 @@ impl Default for Docking {
 }
 
 impl Docking {
+    /// The layout `profile` starts in.
+    pub fn of(profile: crate::style::Profile) -> Docking {
+        match profile {
+            crate::style::Profile::BimCraft => Docking::default(),
+            crate::style::Profile::Rev => Docking::revit(),
+            crate::style::Profile::Archicad => Docking::archicad(),
+        }
+    }
+
+    pub fn archicad() -> Docking {
+        Docking { right: vec![Stack::of(Palette::Browser), Stack::of(Palette::Properties)], ..Docking::default() }
+    }
+
     /// Rev's, as Revit's: Properties over the Project Browser, down the left side.
     pub fn revit() -> Docking {
         Docking {
@@ -746,10 +759,12 @@ enum Land {
 }
 
 impl BimApp {
-    /// A stack as this frame draws it: in Rev the ribbon is the tools, so the Tools palette is left out of the drawing and takes no
-    /// room, though it stays in the layout as the user's intent (`Docking::show`). None when nothing of it is left to draw.
+    /// A stack as this frame draws it: in Rev the ribbon is the tools, and on a family's tab the family document's own ribbon is, in
+    /// either profile (the palette's tools work on the project, out of sight), so there the Tools palette is left out of the drawing
+    /// and takes no room, though it stays in the layout as the user's intent (`Docking::show`). None when nothing of it is left to
+    /// draw.
     fn drawn_stack(&self, stack: &Stack) -> Option<Stack> {
-        if !crate::style::rev() || !stack.tabs.contains(&Palette::Tools) {
+        if !(crate::style::rev() || self.family_doc()) || !stack.tabs.contains(&Palette::Tools) {
             return Some(stack.clone());
         }
         let tabs: Vec<Palette> = stack.tabs.iter().copied().filter(|p| *p != Palette::Tools).collect();
@@ -778,23 +793,39 @@ impl BimApp {
             }
             // A side of the Tools palette alone is a rail and a column of names wide.
             let tools = stacks.len() == 1 && stacks[0].tabs == [Palette::Tools];
-            let width = if tools { TOOLS_WIDTH } else { 290.0 };
+            let ac = crate::style::archicad();
+            let width = match (ac, tools) {
+                (true, true) => (ui.available_width() * 0.115).clamp(152.0, 215.0),
+                (true, false) => (ui.available_width() * 0.22).clamp(224.0, 365.0),
+                (false, true) => TOOLS_WIDTH,
+                _ => 290.0,
+            };
             // A palette's content must never widen the side it docks on over most of the view: a plugin's table, or a
             // long label, would otherwise push the dock across the drawing. It is still resizable up to this cap.
             let most = (ui.available_width() * 0.5).max(320.0);
             let panel = match side {
-                Side::Left => Panel::left("dock-left").default_size(width),
+                Side::Left => Panel::left(if ac { "ac-left" } else { "dock-left" }).default_size(width),
                 // The right side's card meets the window's edge, where its scroll bar must clear the edge that resizes the window.
-                Side::Right => Panel::right("dock-right").default_size(width + RIGHT_EXTRA),
+                Side::Right => Panel::right(if ac { "ac-right" } else { "dock-right" }).default_size(width + RIGHT_EXTRA),
                 Side::Bottom => Panel::bottom("dock-bottom").default_size(240.0),
             };
-            panel
+            let _shown = panel
                 .frame(frame)
                 .show_separator_line(false)
                 .resizable(true)
                 .min_size(140.0)
                 .max_size(most)
                 .show(ui, |ui| self.dock_side(ui, side, &stacks));
+            // egui 0.38 keys PanelState by a nested parent's id; the tests read the panel's rect from here instead.
+            #[cfg(test)]
+            {
+                let name = match side {
+                    Side::Left => "left",
+                    Side::Right => "right",
+                    Side::Bottom => "bottom",
+                };
+                ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(("dock-side-rect", name)), _shown.response.rect));
+            }
         }
     }
 
@@ -822,10 +853,16 @@ impl BimApp {
                 continue;
             }
             // Named for the palette it holds, so a stack keeps its size while the others come and go.
-            let id = UiId::new(("dock", side, stack.tabs[0]));
+            let id = UiId::unique(("dock", side, stack.tabs[0]));
             // An even share of what's left, but of the last two the first takes a little more (Properties over the
             // Project Browser, as they start).
-            let share = if n - i == 2 { 0.55 } else { 1.0 / (n - i) as f32 };
+            let share = if n - i == 2 && crate::style::archicad() && stack.shown() == Some(Palette::Browser) {
+                0.76
+            } else if n - i == 2 {
+                0.55
+            } else {
+                1.0 / (n - i) as f32
+            };
             // A card over others leaves them what they need, so the last never runs under the status bar when the window shrinks
             // under a card that was taller: the others' least, 80 each, and the last's header, tabs and search.
             let gap = f32::from(crate::style::gap());
@@ -834,10 +871,12 @@ impl BimApp {
                 Side::Bottom => Panel::left(id).default_size(ui.available_width() * share),
                 _ => Panel::top(id).default_size(ui.available_height() * share).max_size(most.max(80.0)),
             };
-            panel.frame(frame).show_separator_line(false).resizable(true).min_size(80.0).show(ui, |ui| {
+            let _shown = panel.frame(frame).show_separator_line(false).resizable(true).min_size(80.0).show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
                 self.stack_ui(ui, stack, false);
             });
+            #[cfg(test)]
+            ui.ctx().data_mut(|d| d.insert_temp(UiId::unique(("dock-stack-rect", id)), _shown.response.rect));
         }
     }
 
@@ -850,7 +889,7 @@ impl BimApp {
             let Some(first) = stack.tabs.first().copied() else { continue };
             // Where the system lets the app open windows, one of its own, which goes to any screen.
             if crate::own_window::native(ctx) {
-                let key = UiId::new(("palette-window", first));
+                let key = UiId::unique(("palette-window", first));
                 let placed = crate::own_window::OwnWindow::new(key, first.title(), f.at, f.size).show(ctx, |ui| {
                     let all = ui.max_rect();
                     ui.painter().rect_filled(all, 0.0, pal().panel);
@@ -870,7 +909,7 @@ impl BimApp {
             }
             let frame = Frame::window(&ctx.global_style()).fill(pal().panel).inner_margin(0.0);
             let shown = egui::Window::new(first.title())
-                .id(UiId::new(("palette-window", first)))
+                .id(UiId::unique(("palette-window", first)))
                 .title_bar(false)
                 .resizable(true)
                 .current_pos(f.at)
@@ -894,14 +933,18 @@ impl BimApp {
     /// A stack: its title (or its tabs), its Dock menu and its close button, then the palette it shows.
     fn stack_ui(&mut self, ui: &mut Ui, stack: &Stack, floating: bool) {
         let Some(shown) = stack.shown() else { return };
-        let (rect, back) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::click_and_drag());
+        let ac = crate::style::archicad() && crate::style::compact() && stack.tabs.len() == 1 && !floating;
+        let (rect, back) = ui.allocate_exact_size(vec2(ui.available_width(), if ac { 25. } else { 32. }), Sense::click_and_drag());
         let p = ui.painter();
         p.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, pal().border));
+        if ac {
+            p.rect_filled(rect, 0., pal().control);
+        }
         self.drop_headers.push((shown, rect, floating));
         let lone = stack.tabs.len() == 1;
         if lone {
             let title = self.palette_title(shown);
-            back.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &title));
+            back.widget_info(|| WidgetInfo::labeled(Role::Label, true, &title));
             let at = rect.left_center() + vec2(12.0, 0.0);
             ui.painter().text(at, Align2::LEFT_CENTER, title, crate::style::semibold(13.0), pal().text);
         }
@@ -1034,6 +1077,7 @@ impl BimApp {
             }
             Palette::Browser if self.family_doc() => self.family_browser(ui),
             Palette::Browser => self.browser_palette(ui),
+            Palette::Tools if crate::style::archicad() && !self.family_doc() => self.ac_tools(ui),
             Palette::Tools => self.tool_column(ui),
             Palette::Assistant => self.assistant_palette(ui),
             Palette::Scripts => self.scripts_palette(ui),
@@ -1053,10 +1097,17 @@ impl BimApp {
 
     /// Takes a docked view off the tab bar into a window of its own, the active view; the last tab stays.
     pub(crate) fn float_view(&mut self, sheet: Sheet, at: Pos2) {
-        if self.views.len() < 2 || !self.views.contains(&sheet) {
+        if !self.views.contains(&sheet) {
+            return;
+        }
+        // The project keeps a tab of its own: its last view in the row stays there, whatever family tabs are open.
+        let project_views = self.views.iter().filter(|v| !matches!(v, Sheet::Family(..))).count();
+        if self.views.len() < 2 || (!matches!(sheet, Sheet::Family(..)) && project_views < 2) {
             return;
         }
         self.views.retain(|v| *v != sheet);
+        let owner = self.tab_owner(sheet);
+        self.remove_tab(owner, sheet);
         self.floating.push(FloatView { sheet, at, size: VIEW_SIZE, edge: None, minimized: false, fullscreen: false });
         if self.front == sheet {
             self.front = self.views.last().copied().unwrap_or(sheet);
@@ -1069,6 +1120,11 @@ impl BimApp {
         self.floating.retain(|f| f.sheet != sheet);
         self.views.retain(|v| *v != sheet);
         self.views.insert(index.min(self.views.len()), sheet);
+        let owner = self.tab_owner(sheet);
+        self.tabs.retain(|t| !(t.owner == owner && t.sheet == sheet));
+        let at = index.min(self.tabs.len());
+        self.tabs.insert(at, crate::projects::OpenTab { owner, sheet });
+        self.sync_views_from_tabs();
         self.open_sheet(sheet);
         self.settle_arrange();
     }
@@ -1230,6 +1286,7 @@ impl BimApp {
         self.floating.clear();
         self.front = if self.views.contains(&self.sheet) { self.sheet } else { self.views.last().copied().unwrap_or(self.sheet) };
         self.arrange = if self.project_views() >= 2 { Arrange::Tile } else { Arrange::Tabs };
+        self.reconcile_tabs();
     }
 
     /// Dock All Views: every window back on the tab bar in the order it stands on screen, the tabbed view again.
@@ -1263,6 +1320,7 @@ impl BimApp {
         self.floating.clear();
         self.arrange = Arrange::Tabs;
         self.front = if self.views.contains(&self.sheet) { self.sheet } else { self.views.last().copied().unwrap_or(self.sheet) };
+        self.reconcile_tabs();
     }
 
     /// The views floating in windows of their own: each its title, Dock and Close, and the view; or, in Split and Tile,
@@ -1307,7 +1365,7 @@ impl BimApp {
         let frame = Frame::window(&ctx.global_style()).fill(pal().surface).inner_margin(0.0);
         let name = self.view_name(front);
         let _ = egui::Window::new(&name)
-            .id(UiId::new("view-tabs-window"))
+            .id(UiId::unique("view-tabs-window"))
             .title_bar(false)
             .resizable(false)
             .constrain(false)
@@ -1320,7 +1378,9 @@ impl BimApp {
                 let p = ui.painter();
                 p.rect_filled(head, CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, pal().bar);
                 p.line_segment([head.left_bottom(), head.right_bottom()], Stroke::new(1.0, pal().border));
-                ui.scope_builder(UiBuilder::new().max_rect(head.shrink2(vec2(2.0, 1.0))), |ui| self.view_tabs(ui));
+                ui.scope_builder(UiBuilder::new().max_rect(head.shrink2(vec2(2.0, 1.0))), |ui| {
+                    self.view_tabs(ui, false);
+                });
                 self.view_pane(ui, front);
             });
     }
@@ -1337,7 +1397,7 @@ impl BimApp {
         let full = f.fullscreen && !f.minimized;
         let screen = ctx.content_rect();
         let mut window = egui::Window::new(&name)
-            .id(UiId::new(("view-window", f.sheet, f.minimized, full)))
+            .id(UiId::unique(("view-window", f.sheet, f.minimized, full)))
             .title_bar(false)
             .resizable(!f.minimized && !full)
             .current_pos(if full { screen.min } else { f.at })
@@ -1375,7 +1435,7 @@ impl BimApp {
     /// it go to the app, as typed in the main window.
     fn own_view_window(&mut self, ctx: &Context, f: FloatView) {
         let title = self.view_title(f.sheet);
-        let key = UiId::new(("view-window", f.sheet));
+        let key = UiId::unique(("view-window", f.sheet));
         let window = crate::own_window::OwnWindow::new(key, title, f.at, f.size).min_size(vec2(240.0, 160.0));
         let placed = window.fullscreen(f.fullscreen).show(ctx, |ui| {
             let all = ui.max_rect();
@@ -1454,7 +1514,7 @@ impl BimApp {
         let frame = Frame::window(&ctx.global_style()).fill(pal().surface).inner_margin(0.0);
         let name = self.view_name(sheet);
         let _ = egui::Window::new(&name)
-            .id(UiId::new(("view-window", sheet)))
+            .id(UiId::unique(("view-window", sheet)))
             .title_bar(false)
             .resizable(false)
             .constrain(false)
@@ -1473,7 +1533,7 @@ impl BimApp {
         let sense = if drag || crate::own_window::inside(ui) { Sense::click_and_drag() } else { Sense::click() };
         let (rect, back) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), sense);
         let title = self.view_title(sheet);
-        back.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &title));
+        back.widget_info(|| WidgetInfo::labeled(Role::Label, true, &title));
         let active = sheet == self.sheet;
         let p = ui.painter();
         p.rect_filled(rect, CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, if active { pal().select_fill } else { pal().bar });
@@ -1556,7 +1616,7 @@ impl BimApp {
             });
             self.passive = false;
             (self.sheet, self.canvas, self.view_rect) = (active, canvas, view_rect);
-            let activate = ui.interact(rect, ui.id().with("activate"), Sense::click());
+            let activate = ui.interact(rect, ui.scope_id().with("activate"), Sense::click());
             if activate.clicked() {
                 // A schedule row under the first click both makes the view active and picks what the row lists; a click
                 // anywhere else only activates it, as before. The rows are this frame's, in screen coordinates.
@@ -1661,7 +1721,7 @@ impl BimApp {
         let at = self.pointer;
         let landings = self.landings(drag);
         let hit = landings.iter().find(|(land, r, _)| reach(*land, *r).contains(at)).map(|(l, _, _)| *l);
-        let p = ctx.layer_painter(egui::LayerId::new(Order::Tooltip, UiId::new("dock-drop")));
+        let p = ctx.layer_painter(egui::LayerId::new(Order::Tooltip, UiId::unique("dock-drop")));
         let accent = pal().accent;
         for (land, r, label) in &landings {
             let on = hit == Some(*land);
@@ -1694,6 +1754,7 @@ impl BimApp {
         }
         self.dragging = None;
         let corner = at - vec2(40.0, 13.0);
+        let dragged_owner = self.tab_drag_owner.take();
         match (drag, hit) {
             (Drag::Palette(p), Some(Land::Side(s))) => self.docking.put(p, Target::Side(s)),
             (Drag::Palette(p), Some(Land::With(q))) => self.docking.put(p, Target::With(q)),
@@ -1703,16 +1764,24 @@ impl BimApp {
             (Drag::Window(p), Some(Land::With(q))) => self.docking.put_window(p, Target::With(q)),
             (Drag::Window(p), Some(Land::Before(q))) => self.docking.put_window(p, Target::Before(q)),
             (Drag::View(s), Some(Land::Tabs(i))) => {
-                // Dropped back on the bar, it moves along it.
-                let from = self.views.iter().position(|v| *v == s).unwrap_or(i);
-                self.views.retain(|v| *v != s);
-                self.views.insert(if i > from { i - 1 } else { i }.min(self.views.len()), s);
+                // Dropped back on the tab row, it moves along it.
+                let owner =
+                    dragged_owner.or_else(|| self.tabs.iter().find(|t| t.sheet == s).map(|t| t.owner)).unwrap_or_else(|| self.tab_owner(s));
+                self.reorder_tab(owner, s, i);
             }
             (Drag::View(s), Some(Land::Snap(e))) => {
+                if let Some(owner) = dragged_owner {
+                    let _ = self.bring_owner_forward(owner, s);
+                }
                 self.float_view(s, corner);
                 self.snap_view(s, e);
             }
-            (Drag::View(s), _) => self.float_view(s, corner),
+            (Drag::View(s), _) => {
+                if let Some(owner) = dragged_owner {
+                    let _ = self.bring_owner_forward(owner, s);
+                }
+                self.float_view(s, corner);
+            }
             (Drag::ViewWindow(s), Some(Land::Tabs(i))) => self.dock_view(s, i),
             (Drag::ViewWindow(s), Some(Land::Snap(e))) => self.snap_view(s, e),
             (Drag::ViewWindow(s), None) => self.unsnap_view(s, corner),
@@ -1755,14 +1824,14 @@ fn zone_label(p: &egui::Painter, r: Rect, label: &str, angle: f32, on: bool) {
 /// A palette's tab, in a stack of several: click shows it, a drag takes it elsewhere.
 /// The palettes menu's id of the palette whose header it hangs from: one per palette, apart from every other popup in the window.
 fn palette_menu_id(own: Palette) -> UiId {
-    UiId::new(("dock-palette-menu", own.name()))
+    UiId::unique(("dock-palette-menu", own.name()))
 }
 
 fn palette_tab(ui: &mut Ui, label: &str, active: bool) -> egui::Response {
     let font = FontId::proportional(12.5);
     let size = ui.painter().layout_no_wrap(label.to_string(), font.clone(), pal().text).size();
     let (rect, r) = ui.allocate_exact_size(vec2(size.x + 18.0, 22.0), Sense::click_and_drag());
-    r.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, active, label));
+    r.widget_info(|| WidgetInfo::selected(Role::Button, true, active, label));
     let fill = match (active, r.hovered()) {
         (true, _) => pal().panel,
         (false, true) => pal().hover_fill,

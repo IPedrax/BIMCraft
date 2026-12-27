@@ -1,4 +1,4 @@
-//! Compare the complete piece stream against the direct mesh path on the same machine.
+//! Compare the mesh subtraction path against the direct builder on the same machine.
 //! Trigonometric functions can differ by an ulp between platforms.
 
 use super::*;
@@ -12,7 +12,9 @@ fn direct(family: &Family, values: &BTreeMap<String, Val>) -> Result<Vec<Piece>,
     let mut pieces = Vec::new();
     let mut voids = Vec::new();
     for (i, form) in family.forms.iter().enumerate() {
-        let Some(piece) = family.mesh_form(form, values, &mut read).map_err(|e| format!("form {}: {e}", i + 1))? else { continue };
+        let Some(piece) = family.mesh_form(form, values, &mut read).map_err(|e| format!("form {}: {e}", i + 1))?.into_iter().next() else {
+            continue;
+        };
         if !form.void {
             pieces.push(piece);
         } else if form.cuts().forms() {
@@ -76,14 +78,16 @@ fn family_kernel_matches_the_direct_mesh_bit_for_bit() {
         for kind in family.types.keys() {
             let values = family.values(kind, &BTreeMap::new()).unwrap();
             let expected = direct(&family, &values).unwrap_or_else(|e| panic!("{name} {kind}: {e}"));
-            let actual = family.pieces(&values).unwrap_or_else(|e| panic!("{name} {kind}: {e}"));
+            let actual = drill::with_budget(0, || family.pieces(&values)).unwrap_or_else(|e| panic!("{name} {kind}: {e}"));
             built += actual.len();
             if name == "All form operations" {
                 assert_eq!(actual.len(), 6);
             }
             assert_eq!(actual.len(), expected.len(), "{name} {kind}");
+            // The direct path tags no cut: its triangles, not its face tags, are what is held to the kernel's.
+            let bare = |p: &Piece| Piece { faces: Vec::new(), keys: Vec::new(), paint: Vec::new(), ..p.clone() };
             for (a, b) in actual.iter().zip(&expected) {
-                assert_eq!(a, b, "{name} {kind}");
+                assert_eq!(bare(a), bare(b), "{name} {kind}");
                 assert!(bits(a).eq(bits(b)), "{name} {kind}: a floating point bit changed");
             }
         }
@@ -111,7 +115,7 @@ fn time_family_form_kernel_against_direct_mesh() {
             let pieces = if direct_mesh {
                 direct(family, values)
             } else {
-                family.build(&MeshKernel, values, &mut HashMap::new(), &mut csg::Meter::default())
+                drill::with_budget(0, || family.build(&MeshKernel, values, &mut HashMap::new(), &mut csg::Meter::default()))
             };
             black_box(pieces.unwrap());
         }

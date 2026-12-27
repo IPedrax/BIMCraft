@@ -1,0 +1,398 @@
+{
+ "category": "door",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// Solids of a list, or one: moved, turned, mirrored, of a material\nfn mv(s, x, y, z) { if type_of(s) == \"array\" { s.map(|q| mv(q, x, y, z)) } else { s.move(x, y, z) } }\nfn mir(s) { if type_of(s) == \"array\" { s.map(|q| mir(q)) } else { s.mirror_x() } }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\n// Jambs and head round an opening w wide and h tall: open at the floor\nfn jambs(w, h, f, y0, y1) {\n    slab(polygon([[-w / 2, 0], [-w / 2 + f, 0], [-w / 2 + f, h - f], [w / 2 - f, h - f], [w / 2 - f, 0], [w / 2, 0], [w / 2, h], [-w / 2, h]]), y0, y1)\n}\n// The casings on the wall's two faces, c wide and k thick, lapping the frame\nfn casings(w, h, c, k, t) {\n    let a = w / 2 - 8;\n    let u = polygon([[-a - c, 0], [-a, 0], [-a, h - 8], [a, h - 8], [a, 0], [a + c, 0], [a + c, h - 8 + c], [-a - c, h - 8 + c]]);\n    [slab(u, t / 2, t / 2 + k), slab(u, -t / 2 - k, -t / 2)]\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet t = p.Wall_Thickness;\nlet o = [];\nlet f = p.Frame_Width;\no.push(jambs(w, h, f, -t / 2, t / 2).material(p.Frame_Material));\nif p.Casing_Width > 0 { o.push(mt(casings(w, h, p.Casing_Width, 15, t), p.Frame_Material)); }\n\nlet k = p.Leaf_Thickness;\nlet a = w / 2 - f - 6;\nlet z = p.Bottom;\nlet v = p.Leaf_Height;\nlet top = |x| v - 170 * sind(x / a * 90) * sind(x / a * 90);\nlet shape = [[0, 0], [a, 0]];\nfor i in 0..=8 { let x = a - a * i / 8; shape.push([x, top.call(x)]); }\nlet inner = [[70, 80], [a - 60, 80]];\nfor i in 0..=6 { let x = a - 60 - (a - 130) * i / 6; inner.push([x, top.call(x) - 90]); }\nlet one = [slab(polygon(shape).hole(polygon(inner)), -k / 2, k / 2)];\nlet n = floor((v - 300) / 55).to_int();\nfor i in 0..n { let e = 105 + i * 55; if e < top.call(a - 60) - 100 { one.push(bx(66, -16, -4, a - 56, 16, 4).rotate_x(-30).move(0, 0, e)); } }\nlet one = mt(mv(one, -w / 2 + f + 4, 0, z), p.Leaf_Material);\no.push(one);\no.push(mir(one));\no\n",
+   "from": 0.0,
+   "guid": "1dd5b607-67d6-4131-a676-36e2742b9e91",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998381,
+   "to": 0.0,
+   "visibility": {
+    "plan": false
+   }
+  }
+ ],
+ "name": "Saloon Doors",
+ "operation": "double-swing",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1000
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 2100
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Sill Height",
+   "value": 0
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Frame Width",
+   "value": 45
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Casing Width",
+   "value": 60
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Leaf Thickness",
+   "value": 32
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Bottom",
+   "value": 450
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Leaf Height",
+   "value": 1050
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Walnut"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Leaf Material",
+   "value": "Walnut"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "f893a85e-5e28-4575-943a-a429c0c3b632",
+   "id": 998391,
+   "line": [
+    [
+     "-Width / 2",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2",
+     "Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "1e958ef8-1a17-4ae0-90e5-87cd56241e6f",
+   "id": 998390,
+   "line": [
+    [
+     "Width / 2 - Frame Width",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "Width / 2",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "Width / 2",
+     "Wall Thickness / 2"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "63b8ff66-3522-4837-af4b-1a7b7672fb4a",
+   "id": 998389,
+   "line": [
+    [
+     "-Width / 2 + Frame Width",
+     "0"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "0 + 1 * (Width / 2 - Frame Width)"
+    ],
+    [
+     "-Width / 2 + Frame Width + 1 * Leaf Thickness",
+     "0 + 1 * (Width / 2 - Frame Width)"
+    ],
+    [
+     "-Width / 2 + Frame Width + 1 * Leaf Thickness",
+     "0"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "0"
+    ]
+   ],
+   "subcategory": "Opening",
+   "visibility": {}
+  },
+  {
+   "arc": {
+    "centre": [
+     "-Width / 2 + Frame Width",
+     "0"
+    ],
+    "from": 0.0,
+    "radius": "Width / 2 - Frame Width",
+    "to": 90.0
+   },
+   "guid": "2d4de6be-bdd8-47c2-9c94-babbf897cdab",
+   "id": 998388,
+   "subcategory": "Opening",
+   "visibility": {}
+  },
+  {
+   "guid": "998394e6-10ef-4774-854e-2266979f66fa",
+   "id": 998387,
+   "line": [
+    [
+     "Width / 2 - Frame Width",
+     "0"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "0 + 1 * (Width / 2 - Frame Width)"
+    ],
+    [
+     "Width / 2 - Frame Width + -1 * Leaf Thickness",
+     "0 + 1 * (Width / 2 - Frame Width)"
+    ],
+    [
+     "Width / 2 - Frame Width + -1 * Leaf Thickness",
+     "0"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "0"
+    ]
+   ],
+   "subcategory": "Opening",
+   "visibility": {}
+  },
+  {
+   "arc": {
+    "centre": [
+     "Width / 2 - Frame Width",
+     "0"
+    ],
+    "from": 90.0,
+    "radius": "Width / 2 - Frame Width",
+    "to": 180.0
+   },
+   "guid": "fdb76bc6-9f49-47e0-8f8f-598b2eb39e3e",
+   "id": 998386,
+   "subcategory": "Opening",
+   "visibility": {}
+  },
+  {
+   "guid": "b542ce5f-3c64-4b46-b35d-fdbcd8e7e34b",
+   "id": 998385,
+   "line": [
+    [
+     "-Width / 2 + Frame Width",
+     "0"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "0 + -1 * (Width / 2 - Frame Width)"
+    ],
+    [
+     "-Width / 2 + Frame Width + 1 * Leaf Thickness",
+     "0 + -1 * (Width / 2 - Frame Width)"
+    ],
+    [
+     "-Width / 2 + Frame Width + 1 * Leaf Thickness",
+     "0"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "0"
+    ]
+   ],
+   "subcategory": "Opening",
+   "visibility": {}
+  },
+  {
+   "arc": {
+    "centre": [
+     "-Width / 2 + Frame Width",
+     "0"
+    ],
+    "from": 270.0,
+    "radius": "Width / 2 - Frame Width",
+    "to": 360.0
+   },
+   "guid": "178ab908-ed43-4314-8f99-f9a15098febe",
+   "id": 998384,
+   "subcategory": "Opening",
+   "visibility": {}
+  },
+  {
+   "guid": "a76f6242-1172-424a-8f08-cd66bc4c89f4",
+   "id": 998383,
+   "line": [
+    [
+     "Width / 2 - Frame Width",
+     "0"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "0 + -1 * (Width / 2 - Frame Width)"
+    ],
+    [
+     "Width / 2 - Frame Width + -1 * Leaf Thickness",
+     "0 + -1 * (Width / 2 - Frame Width)"
+    ],
+    [
+     "Width / 2 - Frame Width + -1 * Leaf Thickness",
+     "0"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "0"
+    ]
+   ],
+   "subcategory": "Opening",
+   "visibility": {}
+  },
+  {
+   "arc": {
+    "centre": [
+     "Width / 2 - Frame Width",
+     "0"
+    ],
+    "from": 180.0,
+    "radius": "Width / 2 - Frame Width",
+    "to": 270.0
+   },
+   "guid": "2075a004-c6ce-4cb1-9dbf-4bbdbc29b831",
+   "id": 998382,
+   "subcategory": "Opening",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "1000": {},
+  "1400": {
+   "Width": 1400
+  }
+ },
+ "materials": {
+  "Walnut": {
+   "color": [
+    110,
+    76,
+    52
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  }
+ }
+}

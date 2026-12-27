@@ -328,6 +328,7 @@ mod tests {
             width: 400,
             height: 300,
             lens,
+            oblique: None,
         };
         // Parallel, as through the default lens: level, across the middle; higher looking down; off the top looking from above,
         // so the ground fills the picture; off the bottom looking from below.

@@ -12,7 +12,7 @@ use bimcraft_core::sample::SAMPLE;
 use egui::accesskit::Role;
 use egui::{Event, Key, Modifiers, MouseWheelUnit, PointerButton, Pos2, TouchPhase, pos2, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -21,9 +21,19 @@ mod parameter_precision;
 use crate::context::Action;
 use crate::{BimApp, Sheet, Tab, Tool};
 
+mod cut_geometry;
+mod join_geometry;
+mod level_heads;
 mod rehost;
 
 const BOX: &str = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}"#;
+
+/// A script line that loads the tests' title block family, `Test Title Block` (types A3, A1 and A4 Portrait, a border, a
+/// title box and labels of the sheet's and the project's built-in parameters), the core's tests' too.
+fn title_block_family() -> String {
+    let f: Value = serde_json::from_str(include_str!("../../core/tests/fixtures/title_block.json")).unwrap();
+    format!("family {f}")
+}
 
 fn app(script: &str) -> Harness<'static, BimApp> {
     app_at(script, 0.25)
@@ -50,7 +60,35 @@ fn bimcraft(script: &str) -> Harness<'static, BimApp> {
     harness(script, 0.25, crate::style::Profile::BimCraft)
 }
 
+/// The outer rect of a dock side, put down while the dock draws it (`dock.rs`).
+fn panel_rect(h: &Harness<BimApp>, side: &str) -> egui::Rect {
+    h.ctx
+        .data(|d| d.get_temp::<egui::Rect>(egui::Id::unique(("dock-side-rect", side))))
+        .unwrap_or_else(|| panic!("the {side} dock is shown"))
+}
+
 fn harness(script: &str, step: f32, profile: crate::style::Profile) -> Harness<'static, BimApp> {
+    harness_in(script, step, profile, [1280.0, 800.0])
+}
+
+/// Rev's window for the tests that press a tool the ribbon folds away at 1280: the DTG metrics (8-pixel steps, 14-point text) make its
+/// buttons wider, so a panel of the Manage tab or a long browser list needs more room than it did.
+fn app_wide(script: &str) -> Harness<'static, BimApp> {
+    harness_in(script, 0.25, crate::style::Profile::Rev, [1520.0, 960.0])
+}
+
+/// `app` in a taller window, for the dialogs whose forms the Studio frame (a taller title bar and footer, 32 high fields) makes
+/// longer than 800: a row added at the bottom would be under the fold, and so out of reach.
+fn app_tall(script: &str) -> Harness<'static, BimApp> {
+    harness_in(script, 0.25, crate::style::Profile::Rev, [1280.0, 1100.0])
+}
+
+/// `app_wide`, taller for the same reason.
+fn app_wide_tall(script: &str) -> Harness<'static, BimApp> {
+    harness_in(script, 0.25, crate::style::Profile::Rev, [1520.0, 1300.0])
+}
+
+fn harness_in(script: &str, step: f32, profile: crate::style::Profile, size: [f32; 2]) -> Harness<'static, BimApp> {
     let mut s = Session::new();
     s.script(script).unwrap();
     // The model a test starts on is what the window has open, not an unsaved change of the empty project before it.
@@ -59,8 +97,13 @@ fn harness(script: &str, step: f32, profile: crate::style::Profile) -> Harness<'
     if profile == crate::style::Profile::Rev {
         (app.profile, app.docking) = (profile, crate::dock::Docking::revit());
     }
+    // egui 0.38 checks that every input widget has an accessible name and that every drawn character has a glyph. The
+    // window's labels and its ↑/🔍/⌘ symbols are a separate accessibility and typography pass (SPEC-072, section 12);
+    // until then both checks would fail tests for the interface's state, not for a change here.
     let mut h = Harness::builder()
-        .with_size([1280.0, 800.0])
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
+        .with_size(size)
         .with_max_steps(32)
         .with_step_dt(step)
         .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
@@ -85,24 +128,124 @@ fn press_in_panel(h: &mut Harness<BimApp>, panel: &str, label: &str) {
 }
 
 fn press(h: &mut Harness<BimApp>, label: &str) {
-    h.get_by_label(label).click();
+    click_named(h, label, false);
+}
+
+/// A click sent to the widget's accessibility node, which opens a menu where a pointer's press and release in
+/// separate frames did not.
+fn press_accesskit(h: &mut Harness<BimApp>, label: &str) {
+    click_named(h, label, true);
+}
+
+fn click_named(h: &mut Harness<BimApp>, label: &str, accesskit: bool) {
+    // In a window just resized, a label is where it stood before until the next frame lays it out again.
+    if h.input().screen_rect.is_some_and(|r| r != h.ctx.content_rect()) {
+        h.run();
+    }
+    // A dialog is as tall as its window lets it be, so a control may lie below its form's edge: scrolled to, as a user would.
+    named_node(h, label).scroll_to_me();
     h.run();
+    let pos = {
+        let node = named_node(h, label);
+        if accesskit {
+            node.click_accesskit();
+        }
+        node.rect().center()
+    };
+    if accesskit {
+        h.run();
+        return;
+    }
+    // A press and a release a frame apart, as a hand does: a menu that opens on the press would close on the same
+    // frame's release.
+    h.hover_at(pos);
+    h.run();
+    h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    // One frame to the press, without `run`'s settling: each extra frame moves egui's simulated time on by a step
+    // (0.25 s), and a press held past `max_click_duration` (0.8 s, three extra frames) is no click but a long press, so a
+    // repaint asked of a worker thread just then would lose the click.
+    h.step();
+    h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    h.run();
+}
+
+/// The node a label names: a view tab before a browser entry of the same name, then the last thing a click can act on,
+/// else the last node of that name (a list row may carry a role of its own).
+fn named_node<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<'a> {
+    let clickable = |role: Role| {
+        egui::accessibility::is_input(role)
+            || matches!(
+                role,
+                Role::Tab
+                    | Role::MenuItem
+                    | Role::MenuItemCheckBox
+                    | Role::MenuItemRadio
+                    | Role::ListBoxOption
+                    | Role::MenuListOption
+                    | Role::TreeItem
+            )
+    };
+    let nodes: Vec<_> = h.get_all_by_label(label).collect();
+    let hidden = |n: &egui_kittest::Node<'_>| n.accesskit_node().is_hidden();
+    let tabs: Vec<egui::Rect> = h.state().tab_rects.iter().map(|(_, r)| *r).collect();
+    // An open menu's or dialog's copy of a name before the ribbon's or the quick access bar's: File > Open is not the
+    // bar's Open. Their layer is above the window's; a tooltip's is not taken, its words may name a widget.
+    let on_top =
+        |n: &egui_kittest::Node<'_>| !hidden(n) && h.ctx.layer_id_at(n.rect().center()).is_some_and(|l| l.order == egui::Order::Foreground);
+    nodes
+        .iter()
+        .rev()
+        .find(|n| on_top(n))
+        .or_else(|| nodes.iter().find(|n| tabs.iter().any(|t| t.contains(n.rect().center()))))
+        .or_else(|| nodes.iter().rev().find(|n| !hidden(n) && clickable(n.accesskit_node().role())))
+        .or_else(|| nodes.iter().rev().find(|n| clickable(n.accesskit_node().role())))
+        .or_else(|| nodes.iter().rev().find(|n| !hidden(n)))
+        .or_else(|| nodes.last())
+        .copied()
+        .unwrap_or_else(|| panic!("no `{label}`"))
+}
+
+/// Rests the pointer on `label`, as a hand does: egui 0.38 opens a submenu on hover, where a click on its button may
+/// toggle it shut in the frame after it opened.
+fn hover_named(h: &mut Harness<BimApp>, label: &str) {
+    let pos = named_node(h, label).rect().center();
+    h.hover_at(pos);
+    h.run();
+    // The submenu opens at the end of the hover's frame; another paints it, and its items into the tree.
+    h.run();
+}
+
+/// The Terrain Analysis box, opened from the tab on screen unless it is open already: what colours the ground and shows
+/// the rain water in the view is in it, and stays open while its switches are flipped.
+fn terrain(h: &mut Harness<BimApp>) {
+    if !h.state().terrain_analysis_open() {
+        press(h, "Terrain Analysis");
+    }
 }
 
 /// File > `menu` > `item`, as Revit's New and Open each have a project and a family; `item` as it reads out, its shortcut too.
 fn file_menu(h: &mut Harness<BimApp>, menu: &str, item: &str) {
-    press(h, "File");
-    // A submenu's label carries its arrow.
-    press(h, &format!("{menu} ⏵"));
+    // egui 0.38 paints the submenu's arrow; its accessible label is the name alone. An accessibility click opens
+    // the bar's menu, where a pointer click in a harness does not; its submenu opens under the pointer.
+    press_accesskit(h, "File");
+    hover_named(h, menu);
     press(h, item);
 }
 
 /// File > New > Family…'s category `name`, then OK: the row in the dialog, under its "Category:", not a ribbon button of the name.
 fn new_family_of(h: &mut Harness<BimApp>, name: &str) {
     file_menu(h, "New", "Family…");
-    let top = h.get_by_label("Category:").rect().top();
-    let row = h.get_all_by_label(name).map(|n| n.rect()).filter(|r| r.top() > top).min_by(|a, b| a.top().total_cmp(&b.top()));
-    click_at(h, row.expect("the category is listed").center());
+    let heading = h.get_by_label("Category:").rect();
+    // The list is longer than a small window: scrolled to the row, as a person does, then the row where it stands.
+    // Under the heading and in line with it: the window behind the dialog has labels of the same words.
+    let below = |n: &egui_kittest::Node<'_>| n.rect().top() > heading.top() && (n.rect().left() - heading.left()).abs() < 20.0;
+    let row = h.get_all_by_label(name).filter(below).min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()));
+    let row = row.expect("the category is listed");
+    row.scroll_to_me();
+    let id = row.accesskit_node().id();
+    h.run_steps(8);
+    let row = h.get_all_by_label(name).find(|n| n.accesskit_node().id() == id).map(|n| n.rect());
+    click_at(h, row.expect("the category is still listed").center());
     press_near(h, "OK", "Category:");
 }
 
@@ -139,15 +282,28 @@ fn tool(h: &mut Harness<BimApp>, label: &str) {
     h.get_by_label("Architecture").scroll_to_me();
     h.run();
     press(h, "Architecture");
+    // A kind the ribbon keeps under another's drop-down (Roof by Extrusion under Roof) is in its panel's list.
+    if h.query_by_label(label).is_none() {
+        press(h, "Build ▾");
+    }
     press(h, label);
+}
+
+/// The text field named `label`, not the label's own node, which can carry the same words.
+fn text_field<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<'a> {
+    h.get_all_by_label(label)
+        .find(|n| matches!(n.accesskit_node().role(), Role::TextInput | Role::MultilineTextInput | Role::PasswordInput | Role::SpinButton))
+        .unwrap_or_else(|| panic!("no text field `{label}`"))
 }
 
 /// Replace a text field's contents, as a user selecting all and typing does.
 fn type_into(h: &mut Harness<BimApp>, label: &str, text: &str) {
-    h.get_by_label(label).focus();
+    text_field(h, label).scroll_to_me();
+    h.run();
+    text_field(h, label).focus();
     h.run();
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
-    h.get_by_label(label).type_text(text);
+    text_field(h, label).type_text(text);
     h.run();
 }
 
@@ -190,6 +346,7 @@ fn scroll_ribbon_right(h: &mut Harness<BimApp>) {
         delta: vec2(-3000.0, 0.0),
         phase: TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
 }
@@ -280,6 +437,51 @@ fn click_at(h: &mut Harness<BimApp>, pos: Pos2) {
         h.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
     }
     h.run();
+}
+
+/// The status box's message laid out as its popup draws it, with its link spans.
+fn status_layout(h: &Harness<BimApp>, status: &crate::Status) -> (std::sync::Arc<egui::Galley>, Vec<crate::status::LinkSpan>) {
+    let spans = crate::status::link_spans(&status.text, &status.folders);
+    let style = h.ctx.style_of(h.ctx.theme());
+    let font = egui::TextStyle::Body.resolve(&style);
+    let job = crate::status::layout_job(&status.text, &spans, font, style.visuals.text_color(), crate::style::pal().accent_ink, 380.0);
+    let galley = h.ctx.fonts_mut(|fonts| fonts.layout_job(job));
+    (galley, spans)
+}
+
+/// A screen point in the middle of the glyph at byte `byte` of the status box's message.
+fn status_glyph_pos(h: &Harness<BimApp>, byte: usize) -> Pos2 {
+    let status = h.state().status.clone();
+    let (galley, _) = status_layout(h, &status);
+    let rect = h.get_by_label(&status.text).rect();
+    assert!(
+        (galley.size().x - rect.width()).abs() < 1.0 && (galley.size().y - rect.height()).abs() < 1.0,
+        "the laid-out status {:?} is not the drawn box {:?}",
+        galley.size(),
+        rect.size()
+    );
+    let glyph = crate::status::glyph_rect(&galley, byte).expect("a glyph in the status message");
+    rect.min + glyph.center().to_vec2()
+}
+
+/// Clicks the glyph at byte `byte` of the status box's message.
+fn click_status_byte(h: &mut Harness<BimApp>, byte: usize) {
+    let at = status_glyph_pos(h, byte);
+    click_at(h, at);
+}
+
+/// Clicks the first glyph of `needle` in the status box's message.
+fn click_status_text(h: &mut Harness<BimApp>, needle: &str) {
+    let at = h.state().status.text.find(needle).expect("the status message names it");
+    click_status_byte(h, at);
+}
+
+/// What the window put on the system clipboard this frame, if anything.
+fn copied_text(h: &Harness<BimApp>) -> Option<String> {
+    h.output().platform_output.commands.iter().find_map(|c| match c {
+        egui::OutputCommand::CopyText(text) => Some(text.clone()),
+        _ => None,
+    })
 }
 
 /// Two primary clicks at a point on screen in one frame: a double click. Callers age earlier clicks first, or they make this
@@ -384,12 +586,9 @@ fn find(h: &Harness<BimApp>, f: impl Fn(&Element) -> bool) -> Id {
 
 /// A click on the widget of `role` named `label`: of those named alike, the one that role picks out.
 fn pick(h: &mut Harness<BimApp>, role: Role, label: &str) {
-    // Alphabetical VG rows and New Schedule's sorted categories can start outside the list's viewport;
-    // scroll as a user would before clicking.
-    if h.state().vg_dialog.is_some() || h.state().new_schedule.is_some() {
-        h.get_by_role_and_label(role, label).scroll_to_me();
-        h.run();
-    }
+    // A row can start outside its table's or form's viewport; scroll as a user would before clicking.
+    h.get_by_role_and_label(role, label).scroll_to_me();
+    h.run();
     h.get_by_role_and_label(role, label).click();
     h.run();
 }
@@ -540,6 +739,61 @@ fn pace_cuts_the_events_of_a_frame_after_each_button_and_holds_the_rest_in_order
     events = Vec::new();
     assert!(!app.pace(&mut events), "nothing left over");
     assert_eq!(events, [Event::PointerMoved(a), Event::Text("w".into())]);
+}
+
+#[test]
+fn pace_keeps_a_press_and_its_release_in_one_frame_when_the_pointer_stays_within_the_click_distance() {
+    let mut app = BimApp::new(Session::new());
+    let a = pos2(1.0, 1.0);
+    let far = pos2(100.0, 100.0);
+    let mut events = vec![Event::PointerMoved(a), button(a, true), button(a, false), Event::PointerMoved(far)];
+    assert!(app.pace(&mut events), "what follows the click waits for the next frame");
+    assert_eq!(events, [Event::PointerMoved(a), button(a, true), button(a, false)], "the click stays whole");
+    let mut rest = Vec::new();
+    assert!(!app.pace(&mut rest));
+    assert_eq!(rest, [Event::PointerMoved(far)]);
+}
+
+#[test]
+fn one_press_and_release_in_one_frame_is_one_click() {
+    let mut h = app("");
+    tool(&mut h, "Wall");
+    let at = h.state().screen(P2(1000.0, 1000.0));
+    deliver(&mut h, vec![Event::PointerMoved(at), button(at, true), button(at, false)]);
+    assert_eq!(h.state().tool, Tool::Wall(vec![P2(1000.0, 1000.0)]), "one click makes one point");
+}
+
+#[test]
+fn slow_frames_stretch_the_click_limit_and_fast_ones_keep_the_default() {
+    let default = egui::InputOptions::default().max_click_duration;
+    let fast = app("");
+    assert_eq!(fast.ctx.options(|o| o.input_options.max_click_duration), default, "a fast render keeps egui's 0.8 s limit");
+    let mut slow = app_at("", 1.0);
+    for _ in 0..3 {
+        slow.step();
+    }
+    let stretched = slow.ctx.options(|o| o.input_options.max_click_duration);
+    assert!(stretched >= 2.5, "1 s frames stretch the click limit with room: {stretched}");
+}
+
+#[test]
+fn a_slow_frame_click_on_a_ribbon_tab_switches_it_on_the_first_click() {
+    let mut h = app_at("", 1.0);
+    let at = named_node(&h, "Annotate").rect().center();
+    deliver(&mut h, vec![Event::PointerMoved(at), button(at, true), button(at, false)]);
+    assert_eq!(h.state().tab, Tab::Annotate, "one click on a 1 s frame switches the tab");
+}
+
+#[test]
+fn a_click_split_across_two_slow_frames_still_switches_the_ribbon_tab() {
+    let mut h = app_at("", 1.0);
+    for _ in 0..2 {
+        h.step();
+    }
+    let at = named_node(&h, "Annotate").rect().center();
+    deliver(&mut h, vec![Event::PointerMoved(at), button(at, true)]);
+    deliver(&mut h, vec![button(at, false)]);
+    assert_eq!(h.state().tab, Tab::Annotate, "the release in the next 1 s frame is still a click");
 }
 
 #[test]
@@ -872,6 +1126,49 @@ fn properties_edit_through_modify_and_undo_puts_them_back() {
 }
 
 #[test]
+fn a_doors_sill_height_raises_it_off_the_floor_from_properties() {
+    let mut h = app(r#"wall {"points": [[0, 0], [5000, 0]], "height": 3000}
+           door {"wall": 100002, "offset": 2500}"#);
+    let door = find(&h, |e| matches!(e, Element::Door(_)));
+    h.state_mut().selection = vec![door];
+    h.run();
+    type_into(&mut h, "Sill Height", "400");
+    key(&mut h, Key::Enter);
+    assert_eq!(field(&h, door, "sill"), json!(400.0), "{}", h.state().status.text);
+}
+
+#[test]
+fn a_doors_and_a_windows_head_height_stand_under_the_sill_in_properties_and_typed_move_it() {
+    let mut h = app(r#"wall {"points": [[0, 0], [5000, 0]], "height": 3000, "base_offset": -300}
+           type {"category": "window", "name": "W", "width": 900, "height": 1200, "sill": 900}
+           type {"category": "door", "name": "D", "width": 900, "height": 2000}
+           window {"wall": 100002, "offset": 1200, "type": "W"}
+           door {"wall": 100002, "offset": 3500, "type": "D"}"#);
+    let door = find(&h, |e| matches!(e, Element::Door(_)));
+    let window = find(&h, |e| matches!(e, Element::Window(_)));
+    for (id, now, typed, sill) in [(window, "2100", "2300", 1100.0), (door, "2000", "2050", 50.0)] {
+        h.state_mut().selection = vec![id];
+        h.run();
+        assert!(field_text(&h, "Head Height").starts_with(now), "{}", field_text(&h, "Head Height"));
+        let top = |label: &str| h.get_all_by_label(label).map(|n| n.rect().top()).fold(f32::MAX, f32::min);
+        assert!(top("Sill Height") < top("Head Height") && top("Head Height") < top("Width"));
+        type_into(&mut h, "Head Height", typed);
+        key(&mut h, Key::Enter);
+        assert_eq!(field(&h, id, "sill"), json!(sill), "{}", h.state().status.text);
+    }
+    // In feet and inches: 8'-0" is 2438.4 over the level, and Undo puts the sill back.
+    h.state_mut().run("units", json!({"length": "ft-in"})).unwrap();
+    h.state_mut().selection = vec![window];
+    h.run();
+    type_into(&mut h, "Head Height", "8'");
+    key(&mut h, Key::Enter);
+    assert_eq!(field(&h, window, "sill"), json!(1238.4), "{}", h.state().status.text);
+    assert_eq!(field_text(&h, "Head Height"), "8'-0\"");
+    h.state_mut().run("undo", json!({})).unwrap();
+    assert_eq!(field(&h, window, "sill"), json!(1100.0));
+}
+
+#[test]
 fn a_selection_of_several_categories_is_narrowed_to_one_in_properties_and_its_edits_reach_only_that_one() {
     let mut h = app(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}"));
     let (walls, doors) = (ids(&h, "wall"), ids(&h, "door"));
@@ -911,6 +1208,7 @@ fn the_wheel_zooms_about_the_cursor_and_the_middle_button_pans() {
         delta: vec2(0.0, 120.0),
         phase: TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
     assert!((h.state().screen(p) - at).length() < 1.0, "the point under the cursor stays put");
@@ -930,6 +1228,7 @@ fn the_wheel_zooms_about_the_cursor_and_the_middle_button_pans() {
             delta: vec2(0.0, dy),
             phase: TouchPhase::Move,
             modifiers: Modifiers::NONE,
+            source: egui::MouseWheelSource::Unknown,
         });
         h.run();
         let s = h.state().screen(p);
@@ -939,7 +1238,7 @@ fn the_wheel_zooms_about_the_cursor_and_the_middle_button_pans() {
 
 #[test]
 fn the_browser_opens_level_plans_and_schedules() {
-    let mut h = app(SAMPLE);
+    let mut h = app_wide(SAMPLE);
     for label in ["Views (all)", "Floor Plans", "Schedules/Quantities (all)"] {
         assert!(h.query_by_label(label).is_some(), "{label}");
     }
@@ -1306,6 +1605,7 @@ fn zf_ze_and_za_zoom_to_fit() {
             delta: vec2(0.0, 120.0),
             phase: TouchPhase::Move,
             modifiers: Modifiers::NONE,
+            source: egui::MouseWheelSource::Unknown,
         });
         h.run();
         assert!((h.state().screen(p) - fitted).length() > 10.0, "zoomed in");
@@ -1354,7 +1654,22 @@ fn sa_selects_every_element_of_the_selected_ones_type_the_view_shows() {
 fn ks_lists_every_shortcut_and_every_one_it_lists_works() {
     let mut h = app(BOX);
     shortcut(&mut h, "KS");
-    for label in ["Create Similar", "CS", "Select All Instances", "SA", "CR", "WA", "KS", "ZF", "ZE", "ZA", "Demolish", "DW"] {
+    for label in [
+        "Create Similar",
+        "CS",
+        "Select All Instances",
+        "SA",
+        "CR",
+        "WA",
+        "KS",
+        "ZF",
+        "ZE",
+        "ZA",
+        "Demolish",
+        "DW",
+        "Select Pinned Elements",
+        "PE",
+    ] {
         assert!(h.query_by_label(label).is_some(), "{label}");
     }
     shortcut(&mut h, "WA");
@@ -1379,7 +1694,8 @@ fn ks_lists_every_shortcut_and_every_one_it_lists_works() {
         for b in 'A'..='Z' {
             let mut app = BimApp::new(Session::new());
             app.typed = format!("{a}{b}");
-            assert_eq!(app.shortcut(), listed.contains(&format!("{a}{b}").as_str()), "{a}{b}");
+            let project_shortcut = app.typed != "PE" && listed.contains(&app.typed.as_str());
+            assert_eq!(app.shortcut(), project_shortcut, "{a}{b}");
         }
     }
     use crate::lang::Lang;
@@ -1388,6 +1704,7 @@ fn ks_lists_every_shortcut_and_every_one_it_lists_works() {
         "Graphic Display Options",
         "Pin",
         "Unpin",
+        "Select Pinned Elements",
         "Duct",
         "Down Conductor",
         "Earthing Conductor",
@@ -1409,6 +1726,9 @@ fn ks_lists_every_shortcut_and_every_one_it_lists_works() {
         "Run Script",
         "New Script",
         "Underlay Settings",
+        "Room Separator",
+        "Shaft Opening",
+        "Plant Database",
     ];
     for (_, name) in crate::shortcuts().into_iter().filter(|(_, name)| !awaiting.contains(name)) {
         for l in [Lang::Portuguese, Lang::Spanish] {
@@ -1560,17 +1880,17 @@ fn import_3d_model_brings_an_objs_objects_in_on_the_plans_level_selected_and_say
 }
 
 #[test]
-fn new_asks_before_dropping_unsaved_changes() {
+fn new_opens_another_project_beside_unsaved_work_without_dropping_it() {
     let mut h = app("");
+    let first = h.state().project_seq;
     h.state_mut().session.execute("wall", &json!({"points": [[0, 0], [4000, 0]]})).unwrap();
     // Menu items read out their shortcut too: "New Ctrl+N".
     let new = |h: &mut Harness<BimApp>| new_project(h);
     new(&mut h);
-    press(&mut h, "Cancel");
-    assert_eq!(walls(&h).len(), 1);
-    new(&mut h);
-    press(&mut h, "Don't Save");
-    assert!(walls(&h).is_empty());
+    assert!(walls(&h).is_empty(), "the new project is in front");
+    assert_eq!(h.state().project_count(), 2, "the unsaved one stayed open");
+    assert!(h.state_mut().switch_project_uid(first));
+    assert_eq!(walls(&h).len(), 1, "and its work is still there");
 }
 
 #[test]
@@ -2053,7 +2373,7 @@ fn the_view_control_bar_sets_the_3d_views_visual_style_and_wf_hl_and_sd_do_too()
     // A plan has no visual style: the letters say so, and the 3D view keeps its own.
     h.state_mut().open_sheet(Sheet::Plan(100000));
     h.run();
-    h.state_mut().status = crate::Status { text: String::new(), error: false };
+    h.state_mut().status = crate::Status { text: String::new(), error: false, folders: Vec::new() };
     shortcut(&mut h, "HL");
     assert!(h.state().status.error);
     assert_eq!(style(&h), VisualStyle::Wireframe);
@@ -2249,6 +2569,43 @@ fn properties_show_0_where_the_json_leaves_a_number_out_and_blank_where_it_is_no
 }
 
 #[test]
+fn cumulative_measurements_show_combined_length_and_area_for_multi_selection() {
+    let mut h = app(&format!(
+        "{BOX}\n\
+         wall {{\"points\": [[4000, 0], [4000, 6000]]}}\n\
+         room {{\"point\": [2000, 3000], \"name\": \"Hall\"}}\n\
+         room {{\"point\": [6000, 3000], \"name\": \"Den\"}}\n\
+         detail_line {{\"start\": [0, 0], \"end\": [2000, 0]}}\n\
+         detail_line {{\"start\": [0, 1000], \"end\": [3500, 1000]}}\n\
+         filled_region {{\"sketch\": [[[0, 0], [2000, 0]], [[2000, 0], [2000, 1000]], [[2000, 1000], [0, 1000]], [[0, 1000], [0, 0]]]}}\n\
+         filled_region {{\"sketch\": [[[3000, 0], [6000, 0]], [[6000, 0], [6000, 2000]], [[6000, 2000], [3000, 2000]], [[3000, 2000], [3000, 0]]]}}"
+    ));
+    // Multiple detail lines: combined Length (2000 + 3500 = 5500 mm).
+    h.state_mut().selection = ids(&h, "line");
+    h.run();
+    assert!(h.query_by_label("5500 mm").is_some(), "combined length of selected lines must show");
+
+    // Multiple walls: combined Length (8000 + 6000 + 8000 + 6000 + 6000 = 34000 mm); shared Thickness stays 200 mm.
+    h.state_mut().selection = ids(&h, "wall");
+    h.run();
+    assert!(h.query_by_label("34000 mm").is_some(), "combined length of selected walls must show");
+    assert!(h.query_by_label("200 mm").is_some(), "shared wall thickness must stay per-element, not summed");
+
+    // Multiple filled regions: combined Area (2.00 + 6.00 = 8.00 m²).
+    h.state_mut().selection = ids(&h, "region");
+    h.run();
+    assert!(h.query_by_label("8.00 m²").is_some(), "combined area of selected filled regions must show");
+
+    // Multiple rooms: combined Area (sum of both rooms' enclosed areas).
+    let rooms = ids(&h, "room");
+    let expected_area: f64 = rooms.iter().map(|&r| field(&h, r, "area_m2").as_f64().unwrap()).sum();
+    let expected_text = format!("{expected_area:.2} m²");
+    h.state_mut().selection = rooms;
+    h.run();
+    assert!(h.query_by_label(&expected_text).is_some(), "combined area of selected rooms ({expected_text}) must show");
+}
+
+#[test]
 fn clearing_a_sections_far_clip_offset_lets_it_see_all_there_is() {
     use egui_kittest::kittest::NodeT;
     let mut h = app(&format!(
@@ -2305,7 +2662,7 @@ fn the_palette_keeps_its_fields_and_apply_inside_it_whatever_their_labels() {
     let mut h = app(&format!("{BOX}\nfloor {{}}"));
     h.state_mut().selection = ids(&h, "floor");
     h.run();
-    let panel = egui::PanelState::load(&h.ctx, egui::Id::new("dock-left")).map(|s| s.outer_rect).unwrap();
+    let panel = panel_rect(&h, "left");
     assert_eq!(panel.width(), 290.0, "the palette at its default width");
     // Height Offset From Level is a long label.
     let fields = h.query_all(By::new().predicate(|n| matches!(n.role(), Role::TextInput | Role::ComboBox)));
@@ -2436,6 +2793,7 @@ fn tag_by_category_tags_the_door_clicked_and_tag_all_the_rest() {
     // Tag All, back on the Annotate tab: the window too.
     press(&mut h, "Annotate");
     press_in_panel(&mut h, "Tag", "Tag All");
+    press(&mut h, "OK");
     assert_eq!(ids(&h, "tag").len(), 4);
     // A tag drags like anything else; it sat outside, the door swinging in.
     key(&mut h, Key::Escape);
@@ -2508,6 +2866,7 @@ fn in_3d_a_primary_drag_boxes_shift_and_the_middle_button_orbit_the_middle_butto
         delta: vec2(0.0, 120.0),
         phase: TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
     let zoomed = cam(&h);
@@ -2628,20 +2987,26 @@ fn a_selected_sections_far_clip_and_cropped_ends_are_grips_in_plan() {
         let v = h.state().session.model.section(section).unwrap().clone();
         (v.start, v.end, v.depth)
     };
+    // A drag goes through the screen's pixels, so a point comes back within a thousandth of a millimetre of where it was meant.
+    let is = |h: &Harness<'static, BimApp>, start: P2, end: P2, depth: f64| {
+        let (s, e, d) = line(h);
+        let near = |a: P2, b: P2| (a.0 - b.0).abs() < 0.01 && (a.1 - b.1).abs() < 0.01;
+        assert!(near(s, start) && near(e, end) && d == Some(depth), "{s:?} {e:?} {d:?}, not {start:?} {end:?} {depth}");
+    };
     assert_eq!(line(&h), (P2(-1000.0, 3000.0), P2(9000.0, 3000.0), Some(2000.0)));
     h.state_mut().selection = vec![section];
     h.run();
     // The arrows in the middle of the far clip line, 2 m the way it looks (north): dragged, the view sees that much further.
     drag(&mut h, P2(4000.0, 5000.0), P2(4000.0, 5500.0));
-    assert_eq!(line(&h), (P2(-1000.0, 3000.0), P2(9000.0, 3000.0), Some(2500.0)));
+    is(&h, P2(-1000.0, 3000.0), P2(9000.0, 3000.0), 2500.0);
     // The grip at its end, along the line only.
     drag(&mut h, P2(9000.0, 3000.0), P2(8500.0, 3400.0));
-    assert_eq!(line(&h), (P2(-1000.0, 3000.0), P2(8500.0, 3000.0), Some(2500.0)));
+    is(&h, P2(-1000.0, 3000.0), P2(8500.0, 3000.0), 2500.0);
     // Uncropped it has no grips at its ends: a drag there moves it whole.
     h.state_mut().run("crop", json!({"view": section, "region": null}));
     h.run();
     drag(&mut h, P2(8500.0, 3000.0), P2(8500.0, 3500.0));
-    assert_eq!(line(&h), (P2(-1000.0, 3500.0), P2(8500.0, 3500.0), Some(2500.0)));
+    is(&h, P2(-1000.0, 3500.0), P2(8500.0, 3500.0), 2500.0);
 }
 
 #[test]
@@ -2679,13 +3044,13 @@ fn the_camera_tool_makes_a_perspective_3d_view_from_an_eye_and_a_target() {
     topmost(&mut h, "Level 1");
     click(&mut h, P2(-1000.0, 3000.0));
     assert_eq!(h.state().selection, vec![made[0]], "its mark is picked on the plan");
-    // Dragging the mark on the plan moves the camera as a whole, each point keeping its height.
-    let from = h.state().screen(P2(-1000.0, 3000.0));
+    // Dragging the line between eye and target moves the camera as a whole, each point keeping its height.
+    let from = h.state().screen(P2(1500.0, 3000.0));
     drag_screen(&mut h, from, from + vec2(60.0, 0.0), PointerButton::Primary);
     h.run();
     let dragged = field(&h, made[0], "camera");
     assert_eq!(dragged["eye"][2], json!(1600.0), "its height stays");
-    assert_ne!(dragged["eye"], json!([-1000.0, 3000.0, 1600.0]), "the mark drags the camera with it");
+    assert_ne!(dragged["eye"], json!([-1000.0, 3000.0, 1600.0]), "the line drags the camera with it");
     assert_eq!(h.state().selection, vec![made[0]], "the camera stays selected");
     let items: Vec<_> = h.state().context_items().into_iter().flatten().collect();
     assert!(items.iter().any(|i| i.action == Action::OpenView && i.enabled), "the menu offers Open Camera View");
@@ -2791,12 +3156,12 @@ fn a_camera_view_follows_its_mark_dragged_on_the_plan() {
     assert_eq!(h.state().active_3d(), Some(id), "the camera view is still the one the 3D tab holds");
     click(&mut h, P2(-1000.0, 3000.0));
     assert_eq!(h.state().selection, vec![id]);
-    let from = h.state().screen(P2(-1000.0, 3000.0));
+    let from = h.state().screen(P2(1500.0, 3000.0));
     drag_screen(&mut h, from, from + vec2(80.0, 0.0), PointerButton::Primary);
     h.run();
     let dragged = field(&h, id, "camera");
     let old = [-1000.0, 3000.0, 1600.0];
-    assert!(!same_point(eye_of(&dragged), old), "the mark moves the camera");
+    assert!(!same_point(eye_of(&dragged), old), "the line moves the camera");
     // Back in the 3D tab: it stands where the camera now is, and the old position it showed isn't written back over the drag.
     topmost(&mut h, "Camera 1");
     h.run();
@@ -2810,6 +3175,8 @@ fn a_camera_view_follows_its_mark_dragged_on_the_plan() {
 #[test]
 fn a_camera_view_in_a_window_of_its_own_follows_its_mark_dragged_on_the_plan() {
     let mut h = app_at(BOX, 0.05);
+    h.set_size(vec2(2000.0, 900.0));
+    h.run();
     press(&mut h, "View");
     press(&mut h, "Camera");
     click(&mut h, P2(-1000.0, 3000.0));
@@ -2818,17 +3185,17 @@ fn a_camera_view_in_a_window_of_its_own_follows_its_mark_dragged_on_the_plan() {
     let id = made[0];
     // The 3D view floats over the plan, which is then the active view.
     assert!(h.state().views.len() >= 2 && h.state().views.contains(&Sheet::View3D));
-    h.state_mut().float_view(Sheet::View3D, pos2(900.0, 300.0));
+    h.state_mut().float_view(Sheet::View3D, pos2(1200.0, 300.0));
     h.run();
     topmost(&mut h, "Level 1");
     assert_eq!(h.state().sheet, Sheet::Plan(100000));
     click(&mut h, P2(-1000.0, 3000.0));
-    let from = h.state().screen(P2(-1000.0, 3000.0));
+    let from = h.state().screen(P2(1500.0, 3000.0));
     drag_screen(&mut h, from, from + vec2(80.0, 0.0), PointerButton::Primary);
     h.run();
     let dragged = field(&h, id, "camera");
     let old = [-1000.0, 3000.0, 1600.0];
-    assert!(!same_point(eye_of(&dragged), old), "the mark moves the camera");
+    assert!(!same_point(eye_of(&dragged), old), "the line moves the camera");
     // The window of its own follows at once, and writes nothing of its own back over the drag.
     h.run();
     h.run();
@@ -2864,6 +3231,28 @@ fn sheets_take_views_from_the_view_tab_and_viewports_move_and_open() {
     // A double click on it opens its view.
     double_click(&mut h, P2(x + 40.0, y));
     assert_eq!(h.state().sheet, Sheet::Plan(100000));
+}
+
+#[test]
+fn place_view_offers_a_schedule_on_every_sheet_but_those_it_is_on() {
+    let mut h = app(BOX);
+    let new_sheet = |h: &mut Harness<BimApp>| {
+        press(h, "View");
+        press(h, "Sheet");
+        press(h, "OK");
+        press(h, "View");
+        press_in_panel(h, "Sheet Composition", "Place View");
+    };
+    new_sheet(&mut h);
+    press(&mut h, "Schedule: Door Schedule");
+    press_in_panel(&mut h, "Sheet Composition", "Place View");
+    assert!(h.query_by_label("Schedule: Door Schedule").is_none(), "it's on this sheet");
+    press(&mut h, "Floor Plan: Level 1");
+    // On the second sheet the schedule is offered again, the plan not.
+    new_sheet(&mut h);
+    assert!(h.query_by_label("Floor Plan: Level 1").is_none());
+    press(&mut h, "Schedule: Door Schedule");
+    assert_eq!((ids(&h, "viewport").len(), ids(&h, "schedule").len()), (3, 1));
 }
 
 #[test]
@@ -3093,13 +3482,13 @@ fn files_the_system_opens_open_as_from_the_menu_and_quit_asks_first() {
     wall(&mut h);
     inbox.borrow_mut().push(OsEvent::Open(house.clone()));
     h.run();
-    assert_eq!(walls(&h).len(), 5, "unsaved changes: it asks first");
-    press(&mut h, "Don't Save");
-    assert_eq!(walls(&h).len(), 7);
+    assert_eq!(walls(&h).len(), 7, "the opened project comes forward, the unsaved one stays open behind");
     assert_eq!(h.state().session.path.as_deref(), Some(house.as_path()));
+    assert_eq!(h.state().project_count(), 2);
     inbox.borrow_mut().push(OsEvent::Open(box_.clone()));
     h.run();
-    assert_eq!(walls(&h).len(), 4, "nothing unsaved, so straight away, the events still heard after the house opened");
+    assert_eq!(walls(&h).len(), 4, "another project tab again");
+    assert_eq!(h.state().project_count(), 3);
     wall(&mut h);
     inbox.borrow_mut().push(OsEvent::Quit);
     h.run();
@@ -3109,7 +3498,7 @@ fn files_the_system_opens_open_as_from_the_menu_and_quit_asks_first() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// File > Open Recent: a submenu's label reads out its arrow too, "Open Recent ⏵".
+/// File > Open Recent: a submenu's label reads out its arrow too, "Open Recent".
 fn open_recent(h: &mut Harness<BimApp>) {
     h.get_by_label_contains("Open Recent").click();
     h.run();
@@ -3160,24 +3549,28 @@ fn saved_and_opened_projects_are_listed_in_open_recent_newest_first_and_exports_
 }
 
 #[test]
-fn choosing_a_recent_file_opens_it_after_asking_about_unsaved_changes() {
+fn choosing_a_recent_file_opens_it_as_another_tab_beside_unsaved_work() {
     let (mut h, dir, _) = recent_rig("choose");
+    let first = h.state().project_seq;
     assert!(h.state_mut().save_to(&dir.join("sample.bimcraft")));
+    // The project goes on as another file, and gains a wall it hasn't saved.
+    assert!(h.state_mut().save_to(&dir.join("other.bimcraft")));
     h.state_mut().session.execute("wall", &json!({"points": [[0, 0], [4000, 0]]})).unwrap();
     let walls_now = walls(&h).len();
-    let choose = |h: &mut Harness<BimApp>| {
-        press(h, "File");
-        open_recent(h);
-        press(h, "sample.bimcraft");
-    };
-    choose(&mut h);
-    press(&mut h, "Cancel");
-    assert_eq!(walls(&h).len(), walls_now, "cancelled: nothing opened");
-    choose(&mut h);
-    press(&mut h, "Don't Save");
-    assert_eq!(walls(&h).len(), walls_now - 1, "the saved project, without the wall added since");
+    press(&mut h, "File");
+    open_recent(&mut h);
+    press(&mut h, "sample.bimcraft");
+    assert_eq!(walls(&h).len(), walls_now - 1, "the saved project, without the wall added since, comes forward");
     assert_eq!(h.state().session.path.as_deref(), Some(dir.join("sample.bimcraft").as_path()));
-    assert_eq!(h.state().recent.labels(), ["sample.bimcraft"], "the list survived starting the window over");
+    assert_eq!(h.state().project_count(), 2, "the unsaved project stayed open");
+    assert_eq!(h.state().recent.labels(), ["sample.bimcraft", "other.bimcraft"], "the list survived starting the window over");
+    // The file of a project open already brings that project forward, its unsaved wall and all, rather than a second copy.
+    press(&mut h, "File");
+    open_recent(&mut h);
+    press(&mut h, "other.bimcraft");
+    assert_eq!(h.state().project_seq, first);
+    assert_eq!(h.state().project_count(), 2, "no second copy of other.bimcraft");
+    assert_eq!(walls(&h).len(), walls_now, "with its unsaved wall");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -3839,6 +4232,7 @@ fn nothing_a_translated_interface_shows_is_left_in_english() {
     let extra = r#"parameter {"name": "Finish Height", "kind": "length", "categories": ["wall"]}
 schedule {"name": "Areas", "category": "walls", "fields": ["Type", {"name": "Length", "total": true}, {"name": "Twice", "formula": "Length * 2"}], "filters": [{"field": "Length", "op": "greater", "value": 1}], "sort": ["Length"]}
 phase {"name": "Existing", "rename": "Survey"}
+phase {"name": "Demolition", "rename": "Strip-out"}
 phase {"name": "New Construction", "rename": "Works"}
 phase_filter {"name": "Show All", "delete": true}
 phase_filter {"name": "Show Complete", "delete": true}
@@ -3860,7 +4254,7 @@ mass {"boundary": [[1000, 1000], [3000, 1000], [3000, 2000], [1000, 2000]], "nam
     h.run();
     // The probe finds what it looks for: in English, the same labels are all English.
     assert!(english(&h, Lang::Spanish).contains(&"Architecture".to_string()));
-    for l in [Lang::Portuguese, Lang::Spanish, Lang::French, Lang::Dutch, Lang::Chinese, Lang::TraditionalChinese] {
+    for l in [Lang::Portuguese, Lang::Spanish, Lang::French, Lang::Dutch, Lang::Chinese, Lang::TraditionalChinese, Lang::Ukrainian] {
         // A machine has the fonts it has: a window is told it has one for Chinese.
         crate::lang::assume_cjk_font(&h.ctx);
         h.state_mut().lang = l;
@@ -3890,6 +4284,10 @@ mass {"boundary": [[1000, 1000], [3000, 1000], [3000, 2000], [1000, 2000]], "nam
             key(&mut h, Key::Escape);
             if let Some(tool) = tool {
                 press(&mut h, tr("Architecture"));
+                // Roof by Extrusion is under Roof's drop-down on the ribbon, and in its panel's list.
+                if h.query_by_label(tr(tool)).is_none() {
+                    press(&mut h, &format!("{} ▾", tr("Build")));
+                }
                 press(&mut h, tr(tool));
             } else {
                 click(&mut h, at);
@@ -4134,6 +4532,31 @@ fn type_properties_build_a_wall_types_layers() {
     let t = &h.state().session.model.types.wall["Generic - 200mm"];
     assert_eq!((t.thickness, t.layers.len()), (300.0, 2));
     assert_eq!((t.layers[0].material.as_str(), t.layers[0].thickness, t.layers[1].thickness), ("Brick", 100.0, 200.0));
+    // Each is the layer it was after another is put in front of them.
+    let were: Vec<_> = t.layers.iter().map(|l| l.guid).collect();
+    press(&mut h, "Edit Type");
+    press(&mut h, "Insert Layer");
+    press(&mut h, "OK");
+    let now: Vec<_> = h.state().session.model.types.wall["Generic - 200mm"].layers.iter().map(|l| l.guid).collect();
+    assert_eq!((now.len(), &now[1..]), (3, &were[..]));
+    assert!(!were.contains(&now[0]));
+}
+
+#[test]
+fn a_layer_inserted_in_type_properties_leaves_the_others_their_guids_and_a_dimension_on_its_layer() {
+    let mut h = app(r#"wall {"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}"#);
+    let guids =
+        |h: &Harness<BimApp>| h.state().session.model.types.wall["Exterior - 300mm"].layers.iter().map(|l| l.guid).collect::<Vec<_>>();
+    let had = guids(&h);
+    click(&mut h, P2(4000.0, 0.0));
+    press(&mut h, "Edit Type");
+    press(&mut h, "Insert Layer");
+    press(&mut h, "OK");
+    // A finish inserted outside: each layer the type had keeps its GUID, so what measures to it stays on it; the new one has its own.
+    let now = guids(&h);
+    assert_eq!(now.len(), had.len() + 1);
+    assert_eq!(now[1..], had[..]);
+    assert!(!now[0].is_nil() && !had.contains(&now[0]));
 }
 
 #[test]
@@ -4267,6 +4690,9 @@ fn the_component_tool_places_a_familys_type_that_space_turns() {
     tool(&mut h, "Component");
     assert!(h.query_by_label("Modify | Place Component").is_some());
     press(&mut h, "Type Selector");
+    // The list holds every family's types: this one lies under its fold.
+    h.get_by_label("Bed: 900 x 2000").scroll_to_me();
+    h.run();
     press(&mut h, "Bed: 900 x 2000");
     // A quarter turn before it goes down, as Revit's Space gives.
     key(&mut h, Key::Space);
@@ -4277,9 +4703,9 @@ fn the_component_tool_places_a_familys_type_that_space_turns() {
         (field(&h, c[0], "family"), field(&h, c[0], "type"), field(&h, c[0], "angle"), field(&h, c[0], "at")),
         (json!("Bed"), json!("900 x 2000"), json!(90.0), json!([4000.0, 3000.0]))
     );
-    // The Project Browser's families: a type of one, picked, is the one the tool places.
+    // The Project Browser's families: a type of one under its category, picked, is the one the tool places.
     key(&mut h, Key::Escape);
-    for label in ["Families", "Table", "2000 x 1000"] {
+    for label in ["Families", "Furniture", "Table", "2000 x 1000"] {
         h.get_by_label(label).click_accesskit();
         h.run();
     }
@@ -4291,7 +4717,8 @@ fn the_component_tool_places_a_familys_type_that_space_turns() {
 
 #[test]
 fn rotate_turns_a_component_about_its_own_point() {
-    let mut h = app(&format!("{BOX}\ncomponent {{\"family\": \"WC\", \"at\": [4000, 5850]}}"));
+    // Wide: a fixture's Modify tab has its Routing panel (Connect Into) too, which folds Rotate into a list at 1280.
+    let mut h = wide(&format!("{BOX}\ncomponent {{\"family\": \"WC\", \"at\": [4000, 5850]}}"));
     let c = ids(&h, "component")[0];
     click(&mut h, P2(4000.0, 5670.0));
     assert_eq!(h.state().selection, [c]);
@@ -4606,7 +5033,7 @@ fn a_shape_points_grip_held_mid_drag_previews_where_it_and_its_creases_will_go()
 #[test]
 fn elevations_read_from_the_elevation_base_the_unshaped_top_the_level_or_the_project_zero() {
     // On Level 2, 3000 mm up, its top 50 mm over the level.
-    let mut h = app(r#"floor {"level": 100001, "offset": 50, "boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]]}"#);
+    let mut h = app_wide(r#"floor {"level": 100001, "offset": 50, "boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]]}"#);
     topmost(&mut h, "Level 2");
     let floor = ids(&h, "floor");
     click(&mut h, P2(4000.0, 0.0));
@@ -4794,26 +5221,32 @@ fn dormers_go_where_a_roof_slope_is_clicked() {
 }
 
 #[test]
-fn gable_edge_stands_a_roof_edge_upright_and_slopes_it_again() {
+fn no_slope_and_defines_slope_set_the_roof_edge_clicked() {
     let mut h = app(&format!("{BOX}\nroof {{}}"));
-    // The roof, by its edge overhead in Level 1's plan, then Shape Editing's Gable Edge.
+    // The roof, by its edge overhead in Level 1's plan, then Shape Editing's No Slope.
     click(&mut h, P2(-600.0, 3000.0));
     let roof = ids(&h, "roof")[0];
     assert_eq!(h.state().selection, vec![roof]);
-    press(&mut h, "Gable Edge");
-    // Its east end and its west end, upright; the east one again, sloping.
+    press(&mut h, "No Slope");
+    // Its east end and its west end, twice clicked and still without a slope; the east one, sloping again.
+    click(&mut h, P2(8600.0, 3000.0));
     click(&mut h, P2(8600.0, 3000.0));
     click(&mut h, P2(-600.0, 3000.0));
     assert_eq!(field(&h, roof, "gables"), json!([1, 3]));
+    press(&mut h, "Defines Slope");
     click(&mut h, P2(8600.0, 3000.0));
     assert_eq!(field(&h, roof, "gables"), json!([3]));
-    assert_eq!((h.state().selection.as_slice(), &h.state().tool), (&[roof][..], &Tool::GableEdge), "the roof stays selected");
+    assert_eq!(
+        (h.state().selection.as_slice(), &h.state().tool),
+        (&[roof][..], &Tool::RoofEdge { slopes: true }),
+        "the roof stays selected"
+    );
     // A courtyard's edges are the roof's too, numbered on after the outline's.
     let court = r#"roof {"boundary": [[20000, 0], [30000, 0], [30000, 8000], [20000, 8000]], "courtyards": [[[23000, 3000], [27000, 3000], [27000, 5000], [23000, 5000]]]}"#;
     let mut h = app(&format!("{BOX}\n{court}"));
     click(&mut h, P2(20000.0, 4000.0));
     let roof = ids(&h, "roof")[0];
-    press(&mut h, "Gable Edge");
+    press(&mut h, "No Slope");
     click(&mut h, P2(25000.0, 3000.0));
     assert_eq!(field(&h, roof, "gables"), json!([4]));
 }
@@ -4834,7 +5267,7 @@ fn the_materials_window_edits_the_projects_library() {
     assert_eq!(h.state().session.model.materials["Material 1"].cut, Pattern::Diagonal);
     // How see-through it is, on its slider (a click on the slider's track, then its arrow keys).
     assert_eq!(h.state().session.model.materials["Material 1"].transparency, 0);
-    h.get_by_label("Transparency").focus();
+    h.get_by_role_and_label(Role::Slider, "Transparency").focus();
     h.run();
     key(&mut h, Key::ArrowRight);
     key(&mut h, Key::ArrowRight);
@@ -4924,7 +5357,7 @@ fn the_new_schedule_dialog_lists_categories_alphabetically() {
         .collect();
     assert_eq!(actual, expected);
     assert_eq!(actual.first().map(String::as_str), Some("Multi-Category"), "Multi-Category stays first");
-    assert_eq!(actual.get(1).map(String::as_str), Some("Beams"), "the first category after it");
+    assert_eq!(actual.get(1).map(String::as_str), Some("Areas"), "the first category after it");
 
     // The dialog draws its first rows in the same order.
     let mut h = app(BOX);
@@ -4932,14 +5365,14 @@ fn the_new_schedule_dialog_lists_categories_alphabetically() {
     press(&mut h, "Schedules");
     press(&mut h, "Schedule/Quantities…");
     let top = |label: &str| h.get_by_role_and_label(Role::Button, label).rect().top();
-    let (multi, beams, trays) = (top("Multi-Category"), top("Beams"), top("Cable Trays"));
-    assert!(multi < beams && beams < trays, "{multi} {beams} {trays}");
+    let (multi, areas, beams, trays) = (top("Multi-Category"), top("Areas"), top("Beams"), top("Cable Trays"));
+    assert!(multi < areas && areas < beams && beams < trays, "{multi} {areas} {beams} {trays}");
 }
 
 #[test]
 fn the_new_schedule_dialog_sorts_categories_as_the_interface_names_them() {
     use crate::lang::Lang;
-    for language in [Lang::Portuguese, Lang::Spanish, Lang::Polish, Lang::Vietnamese] {
+    for language in [Lang::Portuguese, Lang::Spanish, Lang::Polish, Lang::Vietnamese, Lang::Ukrainian] {
         let mut h = app(BOX);
         h.state_mut().lang = language;
         h.run();
@@ -5006,9 +5439,14 @@ fn every_schedule_category_starts_with_a_capital_in_every_interface_language() {
 #[test]
 fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
-    assert_eq!(categories.len(), 36);
-    assert_eq!(categories.first().copied(), Some("propertyline"));
-    assert_eq!(&categories[..4], ["propertyline", "room", "door", "window"]);
+    assert_eq!(
+        categories.len(),
+        57,
+        "with Downspouts, Fascias, Gutters, Soffits, Wall Sweeps, Keynotes, Areas, Revisions, Revision Clouds and the four carriers' fittings and irrigation's pipes, sprinklers, valves and zones"
+    );
+    assert!(categories.contains(&"wallsweep"));
+    assert_eq!(categories.first().copied(), Some("area"));
+    assert_eq!(&categories[..5], ["area", "propertyline", "room", "door", "window"]);
     assert!(categories.iter().all(|key| key.chars().all(|c| !c.is_uppercase())));
 }
 
@@ -5097,6 +5535,19 @@ fn a_schedule_of_the_projects_own_is_deleted_from_the_browser_and_its_tab_closes
 }
 
 #[test]
+fn a_mark_and_comments_are_typed_in_properties_before_anything_has_one() {
+    let mut h = app("wall {\"points\": [[0, 0], [4000, 0]]}");
+    let wall = *h.state().session.model.elements.iter().find(|(_, e)| e.category() == "wall").unwrap().0;
+    assert!(h.state().session.model.parameters.is_empty());
+    h.state_mut().selection = vec![wall];
+    h.run();
+    type_role(&mut h, Role::TextInput, "Comments", "check on site");
+    type_role(&mut h, Role::TextInput, "Mark", "W-1");
+    let params = h.state().session.model.elements.get(wall).and_then(|e| e.params()).cloned().unwrap();
+    assert_eq!((params["Comments"].as_str(), params["Mark"].as_str()), (Some("check on site"), Some("W-1")));
+}
+
+#[test]
 fn a_new_schedule_takes_its_fields_filter_and_sorting_from_schedule_properties() {
     use bimcraft_core::schedule::{Filter, Op, Sort};
     let rooms = r#"wall {"points": [[5000,0],[5000,6000]], "type": "Interior - 100mm"}
@@ -5129,8 +5580,10 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     press(&mut h, "Calculated Value…");
     type_role(&mut h, Role::TextInput, "Name", "Cost");
     type_role(&mut h, Role::TextInput, "Formula", "Area * 120");
+    assert!(h.query_by_label("Numbers without a unit are in mm, m² and m³").is_some());
     press(&mut h, "OK");
     let s = schedule(&h);
+    assert_eq!(s.fields[4].units, Some(bimcraft_core::schedule::reckon::FormulaUnits::of(&h.state().session.model)));
     let names: Vec<&str> = s.fields.iter().map(|f| f.name.as_str()).collect();
     assert_eq!(names, ["Number", "Name", "Level", "Area", "Cost"]);
     assert!(s.fields[3].total && s.fields[4].formula.as_deref() == Some("Area * 120"));
@@ -5143,6 +5596,22 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     press(&mut h, "is greater than");
     type_role(&mut h, Role::TextInput, "Filter by:", "20");
     assert_eq!(schedule(&h).filters, [Filter { field: "Area".into(), op: Op::Greater, value: json!(20.0) }]);
+    // Only what plans show: those on its sheet, or some by name, and never both.
+    let level = h.state().session.model.elements.iter().find(|(_, e)| e.category() == "level").map(|(id, _)| *id).unwrap();
+    pick(&mut h, Role::RadioButton, "What the plans on its sheet show");
+    assert!(schedule(&h).visible_in.is_some_and(|v| v.is_sheet()));
+    assert!(h.query_by_label("On a sheet, this lists only what that sheet's plans show.").is_some());
+    pick(&mut h, Role::RadioButton, "What these plans show:");
+    assert_eq!(schedule(&h).visible_in, None, "one choice of three");
+    pick(&mut h, Role::ComboBox, "What these plans show:");
+    let plan = format!("Floor Plan: {}", h.state().session.model.view_name(level).unwrap());
+    pick(&mut h, Role::CheckBox, &plan);
+    let guid = h.state().session.model.guid(level);
+    assert_eq!(schedule(&h).visible_in, Some(bimcraft_core::schedule::VisibleIn::Views(vec![guid])));
+    // A click on the tab closes the list.
+    pick(&mut h, Role::Button, "Filter");
+    pick(&mut h, Role::RadioButton, "Everything");
+    assert_eq!(schedule(&h).visible_in, None);
     // Sorted by its area, largest first, and a row for each.
     pick(&mut h, Role::Button, "Sorting/Grouping");
     press(&mut h, "Add Sort");
@@ -5151,8 +5620,13 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     pick(&mut h, Role::ComboBox, "Order");
     press(&mut h, "Descending");
     pick(&mut h, Role::CheckBox, "Itemize every instance");
+    // It adds up what it shows until told not to.
+    assert_eq!(schedule(&h).calculate, bimcraft_core::schedule::Calculate::Shown);
+    pick(&mut h, Role::CheckBox, "Calculate with the numbers shown");
+    assert_eq!(schedule(&h).calculate, bimcraft_core::schedule::Calculate::Exact);
+    pick(&mut h, Role::CheckBox, "Calculate with the numbers shown");
     let s = schedule(&h);
-    assert_eq!((s.sort, s.grouped), (vec![Sort { field: "Area".into(), descending: true }], true));
+    assert_eq!((s.sort, s.grouped), (vec![Sort { field: "Area".into(), descending: true, footer: false }], true));
     press(&mut h, "Close");
     // The view: the room its filter keeps, its cost, and the totals.
     assert!(h.query_by_label("Living").is_some() && h.query_by_label("Kitchen").is_none());
@@ -5175,6 +5649,31 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     assert_eq!(h.state().sheet, Sheet::Schedule("room"));
     browse_entry(&mut h, "Room Areas");
     assert_eq!(h.state().sheet, Sheet::Table(sc));
+}
+
+#[test]
+fn a_length_field_reads_as_tags_letter_sizes_from_its_formatting() {
+    let mut h = app(&format!("{BOX}\nunits {{\"length\": \"ft-in\"}}\ndoor {{\"at\": [2000, 0], \"type\": \"Single 900 x 2100\"}}"));
+    let make = json!({"category": "door", "name": "Sizes", "fields": ["Mark", "Width", "Head Height"]});
+    assert!(h.state_mut().run("schedule", make).is_some());
+    let sc = ids(&h, "schedule")[0];
+    h.state_mut().open_sheet(Sheet::Table(sc));
+    h.run();
+    press(&mut h, "Edit Fields");
+    pick(&mut h, Role::Button, "Formatting");
+    // A mark has no size to write so.
+    pick(&mut h, Role::Button, "Mark");
+    assert!(h.query_by_label("Feet and small inches").is_none());
+    pick(&mut h, Role::Button, "Head Height");
+    // Low in the window, they lie below its fold: pressed as a screen reader does.
+    press_accesskit(&mut h, "Field formatting…");
+    h.get_by_role_and_label(Role::CheckBox, "Feet and small inches").click_accesskit();
+    h.run();
+    let Some(Element::Schedule(s)) = h.state().session.model.elements.get(sc) else { panic!("schedule {sc} is gone") };
+    assert_eq!(s.fields[2].format.as_ref().and_then(|f| f.feet_inches), Some(true));
+    press(&mut h, "Close");
+    // 2100 mm, to 1/64": 6'-10 43/64".
+    assert!(h.query_by_label("6¹⁰⁻⁴³⁄⁶⁴").is_some());
 }
 
 #[test]
@@ -5803,16 +6302,21 @@ fn a_snap_shortcut_overrides_the_snaps_for_the_next_pick_only() {
     shortcut(&mut h, "SS");
     assert_eq!(h.state().snap_once, None);
     assert_eq!(kind(&mut h, P2(4030.0, 20.0)), Some(Kind::Midpoint));
-    // One pick: the click goes where it was, unsnapped, and the snaps are back.
+    // One pick: the click goes where it was, unsnapped and not rounded to 10 mm (#915), and the snaps are back.
     shortcut(&mut h, "SO");
-    click(&mut h, P2(4030.0, 20.0));
-    assert_eq!(h.state().tool, Tool::Wall(vec![P2(4030.0, 20.0)]));
+    click(&mut h, P2(4033.0, 21.0));
+    match &h.state().tool {
+        Tool::Wall(points) => {
+            assert!(points.len() == 1 && points[0].dist(P2(4033.0, 21.0)) < 0.5, "{points:?}");
+        }
+        other => panic!("{other:?}"),
+    }
     assert_eq!((h.state().snap_once, kind(&mut h, P2(8030.0, 20.0))), (None, Some(Kind::Endpoint)));
     // Esc takes it away first, leaving the chain; a second Esc drops that.
     shortcut(&mut h, "SO");
     key(&mut h, Key::Escape);
     assert_eq!(h.state().snap_once, None);
-    assert_eq!(h.state().tool, Tool::Wall(vec![P2(4030.0, 20.0)]), "the chain stays");
+    assert!(matches!(&h.state().tool, Tool::Wall(points) if points.len() == 1), "the chain stays");
     key(&mut h, Key::Escape);
     assert_eq!(h.state().tool, Tool::Wall(Vec::new()));
     // Another tool takes it away too.
@@ -5840,6 +6344,362 @@ fn a_snap_override_is_used_up_by_a_typed_length_and_by_enter_too() {
     shortcut(&mut h, "SE");
     key(&mut h, Key::Enter);
     assert_eq!(h.state().snap_once, None, "so was the Enter that ended the chain");
+}
+
+/// Types `text` into the local origin's table's field `label`, after what is there.
+fn origin_field(h: &mut Harness<BimApp>, label: &str, text: &str) {
+    h.get_by_role_and_label(Role::TextInput, label).focus();
+    h.run();
+    h.get_by_role_and_label(Role::TextInput, label).type_text(text);
+    h.run();
+}
+
+#[test]
+fn a_local_origin_places_the_next_wall_point_at_the_coordinates_typed_in_its_table() {
+    let mut h = app(BOX);
+    tool(&mut h, "Wall");
+    // Snap From in the menu: the click picks the origin, the middle of the north wall, and places nothing.
+    let at = h.state().screen(P2(4000.0, 1000.0));
+    right_click_at(&mut h, at);
+    choose_item(&mut h, "Snap From");
+    click(&mut h, P2(4030.0, 5980.0));
+    assert_eq!(h.state().tool, Tool::Wall(Vec::new()), "the origin is not a wall point");
+    // The table opens with the origin, the keys in X; Z is out of the plan's plane.
+    h.run();
+    origin_field(&mut h, "X", "3");
+    assert!(h.get_by_role_and_label(Role::TextInput, "Z").accesskit_node().is_disabled(), "Z waits for a view it lies in");
+    h.get_by_role_and_label(Role::TextInput, "X").type_text("00");
+    h.run();
+    origin_field(&mut h, "Y", "-250");
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().tool, Tool::Wall(vec![P2(4300.0, 5750.0)]));
+    assert!(h.query_by_label("X").is_none(), "the table closed with the point placed");
+    // O over the north-east corner: the origin there, as Vertex BD's Q.
+    hover(&mut h, P2(8030.0, 5980.0));
+    key(&mut h, Key::O);
+    assert_eq!(h.state().tool, Tool::Wall(vec![P2(4300.0, 5750.0)]), "O places nothing");
+    h.run();
+    origin_field(&mut h, "X", "-");
+    h.get_by_role_and_label(Role::TextInput, "X").type_text("500");
+    h.run();
+    origin_field(&mut h, "Y", "-1000");
+    key(&mut h, Key::Enter);
+    assert!(walls(&h).contains(&(P2(4300.0, 5750.0), P2(7500.0, 5000.0))), "{:?}", walls(&h));
+}
+
+#[test]
+fn snap_from_angle_leaves_only_length_and_previews_the_wall_outline() {
+    let mut h = app(BOX);
+    tool(&mut h, "Wall");
+    let start = P2(2000.0, 2000.0);
+    click(&mut h, start);
+    hover(&mut h, start);
+    key(&mut h, Key::O);
+    origin_field(&mut h, "X", "500");
+    origin_field(&mut h, "Angle", "90");
+    for axis in ["X", "Y"] {
+        assert!(h.get_by_role_and_label(Role::TextInput, axis).accesskit_node().is_disabled());
+    }
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().tool, Tool::Wall(vec![start]), "an angle without a length cannot place a wall");
+    for (cursor, expected) in [(P2(4000.0, 3200.0), P2(2000.0, 3200.0)), (P2(1000.0, 3600.0), P2(2000.0, 3600.0))] {
+        hover(&mut h, cursor);
+        let target = h.state().origin_target(h.state().canvas.cursor).expect("an angle-guided pointer").unwrap();
+        assert!(target.dist(expected) < 0.01, "{target:?} != {expected:?}");
+    }
+
+    let before = walls(&h);
+    let table = h.get_by_label("Local Origin").rect().center();
+    h.hover_at(table);
+    for (input, length) in [("120", 120.0), ("0", 1200.0)] {
+        origin_field(&mut h, "Length", input);
+        let end = start + P2(0.0, length);
+        assert_eq!(h.state().origin_target(None), Some(Ok(end)));
+        let (a, b) = (h.state().screen(start), h.state().screen(end));
+        assert!(
+            h.output().shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Path(path)
+            if path.closed && path.points.len() == 4
+                && path.points.iter().all(|q| (q.y - a.y).abs() < 0.1 || (q.y - b.y).abs() < 0.1)
+                && path.points.iter().any(|q| q.x < a.x - 1.0)
+                && path.points.iter().any(|q| q.x > a.x + 1.0)
+                && path.points.iter().any(|q| (q.y - b.y).abs() < 0.1))),
+            "no wall outline at {end:?}"
+        );
+        assert_eq!(walls(&h), before, "the preview does not build the wall");
+    }
+    key(&mut h, Key::Enter);
+    assert!(walls(&h).contains(&(start, P2(2000.0, 3200.0))));
+}
+
+#[test]
+fn a_local_origin_s_table_locks_an_axis_takes_a_length_and_angle_and_esc_lets_it_go() {
+    let mut h = app(BOX);
+    shortcut(&mut h, "ME");
+    click(&mut h, P2(0.0, 0.0));
+    hover(&mut h, P2(8030.0, 20.0));
+    key(&mut h, Key::O);
+    // What reads as no length is refused, and the table stays for another try.
+    h.run();
+    origin_field(&mut h, "X", "1");
+    h.get_by_role_and_label(Role::TextInput, "X").type_text(",zz");
+    h.run();
+    key(&mut h, Key::Enter);
+    assert!(h.query_by_label("Type a length in each field, or a length and an angle.").is_some());
+    assert_eq!(h.state().measured, None);
+    // Esc lets the origin go and keeps the ruler's start.
+    key(&mut h, Key::Escape);
+    assert!(h.state().from_snap.is_none());
+    assert_eq!(h.state().tool, Tool::Measure(Some(P2(0.0, 0.0))));
+    // Y ticked: X greys out, and only Y moves the point, whatever X says.
+    hover(&mut h, P2(8030.0, 20.0));
+    key(&mut h, Key::O);
+    h.run();
+    origin_field(&mut h, "X", "7");
+    h.get_by_role_and_label(Role::CheckBox, "Y").click();
+    h.run();
+    assert!(h.get_by_role_and_label(Role::TextInput, "X").accesskit_node().is_disabled());
+    origin_field(&mut h, "Y", "1000");
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().measured, Some((P2(0.0, 0.0), P2(8000.0, 1000.0))));
+    // A length and an angle: 2000 at 90°, north of the corner.
+    click(&mut h, P2(0.0, 0.0));
+    hover(&mut h, P2(8030.0, 20.0));
+    key(&mut h, Key::O);
+    h.run();
+    origin_field(&mut h, "X", "0");
+    origin_field(&mut h, "Length", "2000");
+    origin_field(&mut h, "Angle", "90");
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().measured, Some((P2(0.0, 0.0), P2(8000.0, 2000.0))));
+}
+#[test]
+fn the_menu_places_a_door_by_its_jamb_and_a_column_by_its_far_side() {
+    let mut h = app(BOX);
+    tool(&mut h, "Door");
+    let at = h.state().screen(P2(4000.0, 3000.0));
+    right_click_at(&mut h, at);
+    choose_item(&mut h, "Place by Start");
+    // The Door tool snaps to the south-west corner as the Wall tool does, for O to take it.
+    let found = hover(&mut h, P2(30.0, 20.0)).expect("the door tool shows its snap");
+    assert!(found.at == P2(0.0, 0.0) && found.kind != bimcraft_core::snap::Kind::Free, "{found:?}");
+    // From the corner, 1000 east: the jamb toward the wall's start stands there. The table's buttons pick the point too.
+    key(&mut h, Key::O);
+    h.get_by_label("Place by End").click();
+    h.run();
+    assert_eq!(h.state().place_anchor, crate::canvas::Anchor::End);
+    h.get_by_label("Place by Start").click();
+    h.run();
+    assert_eq!(h.state().place_anchor, crate::canvas::Anchor::Start);
+    origin_field(&mut h, "X", "1000");
+    // X ticked: the door's preview and its dimension stand 1000 along X from the corner, whatever the pointer does.
+    h.get_by_role_and_label(Role::CheckBox, "X").click();
+    h.run();
+    hover(&mut h, P2(3000.0, 2500.0));
+    assert_eq!(h.state().origin_target(h.state().canvas.cursor), Some(Ok(P2(1000.0, 0.0))));
+    key(&mut h, Key::Enter);
+    let m = &h.state().session.model;
+    let (offset, width) = m
+        .elements
+        .values()
+        .find_map(|e| match e {
+            Element::Door(o) => Some((o.offset, m.opening_dims(e).ok()?.width)),
+            _ => None,
+        })
+        .expect("a door");
+    assert!((offset - width / 2.0 - 1000.0).abs() < 0.01, "offset {offset}, width {width}");
+
+    tool(&mut h, "Column");
+    let at = h.state().screen(P2(4000.0, 3000.0));
+    right_click_at(&mut h, at);
+    choose_item(&mut h, "Place by End");
+    click(&mut h, P2(2000.0, 3000.0));
+    let m = &h.state().session.model;
+    let column = m.elements.values().find(|e| matches!(e, Element::Column(_))).expect("a column");
+    let east = m.column_outline(column).iter().map(|q| q.0).fold(f64::NEG_INFINITY, f64::max);
+    assert!((east - 2000.0).abs() < 0.01, "its east side at {east}");
+}
+
+#[test]
+fn snap_from_overwrites_a_door_s_dimension_along_its_wall_with_what_is_typed() {
+    let door_offsets = |h: &Harness<BimApp>| -> Vec<f64> {
+        h.state()
+            .session
+            .model
+            .elements
+            .values()
+            .filter_map(|e| match e {
+                Element::Door(o) => Some(o.offset),
+                _ => None,
+            })
+            .collect()
+    };
+    let mut h = app(BOX);
+    tool(&mut h, "Door");
+    // O at the south-west corner, the pointer then on the south wall east of it: typing goes to the dimension along it.
+    hover(&mut h, P2(30.0, 20.0));
+    key(&mut h, Key::O);
+    h.run();
+    hover(&mut h, P2(3000.0, 30.0));
+    h.event(Event::Text("1500".into()));
+    h.run();
+    let typed = match &h.state().from_snap {
+        Some(crate::canvas::FromSnap::Origin { panel: Some(table), .. }) => table.fields.clone(),
+        _ => panic!("the origin's table is open"),
+    };
+    assert_eq!(typed[3], "1500", "{typed:?}");
+    let target = h.state().origin_target(None).expect("a typed length").expect("along the wall");
+    assert!((target.0 - 1500.0).abs() < 0.01, "{target:?}");
+    assert!(door_offsets(&h).is_empty(), "the preview builds nothing");
+    key(&mut h, Key::Enter);
+    assert!(door_offsets(&h).iter().any(|o| (o - 1500.0).abs() < 0.01), "{:?}", door_offsets(&h));
+    // From the south-east corner, the pointer west of it: the length runs west.
+    hover(&mut h, P2(7970.0, 20.0));
+    key(&mut h, Key::O);
+    h.run();
+    hover(&mut h, P2(5000.0, 30.0));
+    h.event(Event::Text("1200".into()));
+    h.run();
+    key(&mut h, Key::Enter);
+    assert!(door_offsets(&h).iter().any(|o| (o - 6800.0).abs() < 0.01), "{:?}", door_offsets(&h));
+    // The table's Place by Start takes the keys from Length; a number typed next is still the dimension's.
+    hover(&mut h, P2(30.0, 20.0));
+    key(&mut h, Key::O);
+    h.run();
+    h.get_by_label("Place by Start").click();
+    h.run();
+    hover(&mut h, P2(4000.0, 30.0));
+    h.event(Event::Text("2".into()));
+    h.run();
+    h.event(Event::Text("500".into()));
+    h.run();
+    match &h.state().from_snap {
+        Some(crate::canvas::FromSnap::Origin { panel: Some(table), .. }) => assert_eq!(table.fields[3], "2500", "{:?}", table.fields),
+        _ => panic!("the origin's table is open"),
+    }
+}
+
+#[test]
+fn snap_from_places_and_dimensions_a_column_from_its_selected_anchor() {
+    let mut h = app(BOX);
+    tool(&mut h, "Column");
+    let base = P2(1200.0, 1400.0);
+    hover(&mut h, base);
+    key(&mut h, Key::O);
+    h.run();
+    h.get_by_label("Place by End").click();
+    h.run();
+    origin_field(&mut h, "X", "1000");
+    origin_field(&mut h, "Y", "500");
+    let target = P2(2200.0, 1900.0);
+    assert_eq!(h.state().origin_target(h.state().canvas.cursor), Some(Ok(target)));
+    key(&mut h, Key::Enter);
+
+    let state = h.state();
+    let m = &state.session.model;
+    let column = m.elements.values().find(|e| matches!(e, Element::Column(_))).expect("a placed column");
+    let anchor = state.anchor_point(m, column).expect("the column's selected anchor");
+    assert!(anchor.dist(target) < 0.01, "{anchor:?} != {target:?}");
+}
+
+#[test]
+fn snap_from_places_and_dimensions_a_component_from_its_selected_anchor() {
+    let mut h = app(BOX);
+    tool(&mut h, "Component");
+    press(&mut h, "Type Selector");
+    press(&mut h, "Bed: 900 x 2000");
+    let base = P2(1200.0, 1400.0);
+    hover(&mut h, base);
+    key(&mut h, Key::O);
+    h.run();
+    h.get_by_label("Place by End").click();
+    h.run();
+    origin_field(&mut h, "X", "1500");
+    origin_field(&mut h, "Y", "-500");
+    let target = P2(2700.0, 900.0);
+    assert_eq!(h.state().origin_target(h.state().canvas.cursor), Some(Ok(target)));
+    key(&mut h, Key::Enter);
+
+    let state = h.state();
+    let m = &state.session.model;
+    let component = m.elements.values().find(|e| matches!(e, Element::Component(_))).expect("a placed component");
+    let anchor = state.anchor_point(m, component).expect("the component's selected anchor");
+    assert!(anchor.dist(target) < 0.01, "{anchor:?} != {target:?}");
+}
+
+#[test]
+fn align_to_wall_turns_the_local_origin_s_axes_along_a_slanted_wall() {
+    let mut h = app(r#"wall {"points": [[0,0],[3000,4000]]}"#);
+    shortcut(&mut h, "ME");
+    click(&mut h, P2(-2000.0, 0.0));
+    // The origin in the middle of the slanted wall; Align to Wall turns X along it, 3:4.
+    hover(&mut h, P2(1500.0, 2000.0));
+    key(&mut h, Key::O);
+    h.get_by_label("Align to Wall").click();
+    h.run();
+    origin_field(&mut h, "X", "1000");
+    origin_field(&mut h, "Y", "500");
+    key(&mut h, Key::Enter);
+    // 1000 along the wall (0.6, 0.8) and 500 square to it on its left (-0.8, 0.6).
+    assert_eq!(h.state().measured, Some((P2(-2000.0, 0.0), P2(1700.0, 3100.0))));
+}
+
+#[test]
+fn snap_from_offers_each_wall_at_a_slanted_corner() {
+    let mut h = app("wall {\"points\": [[0,0],[3000,4000]]}\nwall {\"points\": [[0,0],[4000,-3000]]}");
+    let walls = ids(&h, "wall");
+    shortcut(&mut h, "ME");
+    click(&mut h, P2(-1000.0, 0.0));
+    hover(&mut h, P2(0.0, 0.0));
+    key(&mut h, Key::O);
+    press(&mut h, "Align to Wall");
+    assert!(h.query_by_label_contains(&format!("Wall {}", walls[0])).is_some());
+    h.get_by_label_contains(&format!("Wall {}", walls[1])).click();
+    h.run();
+    origin_field(&mut h, "X", "1000");
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().measured, Some((P2(-1000.0, 0.0), P2(800.0, -600.0))));
+}
+
+#[test]
+fn the_local_origin_s_table_stands_by_the_drawing_s_edge_and_moves_by_its_title() {
+    let mut h = app(BOX);
+    tool(&mut h, "Wall");
+    hover(&mut h, P2(30.0, 20.0));
+    key(&mut h, Key::O);
+    h.run();
+    // At the drawing area's top right, clear of the origin and what is placed from it.
+    let field = h.get_by_role_and_label(Role::TextInput, "X").rect();
+    let origin = h.state().screen(P2(0.0, 0.0));
+    assert!(field.center().x > origin.x + 200.0, "{field:?} by the origin at {origin:?}");
+    // Dragged by its title, it goes and stays where it is put, the origin still waiting. A dragged panel asks for frames
+    // while it moves, so the drag steps them rather than waiting for the window to settle.
+    let title = h.get_by_label("Local Origin").rect().center();
+    let to = title + vec2(-250.0, 150.0);
+    h.hover_at(title);
+    h.run_steps(2);
+    h.event(Event::PointerButton { pos: title, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    h.run_steps(2);
+    for t in [0.25, 0.5, 0.75, 1.0] {
+        h.hover_at(title + (to - title) * t);
+        h.run_steps(2);
+    }
+    h.event(Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    h.run_steps(3);
+    h.run();
+    let moved = h.get_by_role_and_label(Role::TextInput, "X").rect();
+    assert!((moved.center() - field.center() - vec2(-250.0, 150.0)).length() < 2.0, "{field:?} -> {moved:?}");
+    assert!(h.state().from_snap.is_some());
+    assert_eq!(h.state().tool, Tool::Wall(Vec::new()), "a drag of the table places nothing");
+    // The pointer on the table, off the drawing: the preview still stands where the table says, 1000 east of the corner.
+    hover(&mut h, P2(5000.0, 3000.0));
+    let on_table = h.get_by_label("Local Origin").rect().center();
+    h.hover_at(on_table);
+    h.run();
+    origin_field(&mut h, "X", "1000");
+    h.hover_at(on_table);
+    h.run();
+    let shown = h.state().canvas.found.get().map(|f| f.at).expect("a preview");
+    assert!(shown.dist(P2(1000.0, 0.0)) < 20.0, "the preview at {shown:?}");
 }
 
 #[test]
@@ -5980,8 +6840,13 @@ fn visibility_graphics_override_buttons_stand_inside_their_row() {
     let mut h = app(BOX);
     shortcut(&mut h, "VV");
     // The row picked by a click beside its boxes, on its Detail Level: its cells read Override….
+    // Its row may lie below the table's viewport, under the dialog's buttons: scrolled to, as a user would.
+    h.get_by_role_and_label(Role::CheckBox, "Floors: Halftone").scroll_to_me();
+    h.run();
     let half = h.get_by_role_and_label(Role::CheckBox, "Floors: Halftone").rect();
     click_at(&mut h, pos2(half.right() + 40.0, half.center().y));
+    assert!(painted_text(&h).contains(&"Override…".to_string()), "the click picked the row");
+    assert!(half.height() <= 22.5, "the halftone's box reaches into the rows beside its own: {half:?}");
     for cell in ["Projection Lines", "Projection Patterns", "Transparency", "Cut Lines", "Cut Patterns"] {
         let b = h.get_by_role_and_label(Role::Button, &format!("Floors: {cell}")).rect();
         // The row is 22 points tall, and the button stands 2 points in from its edges, as the halftone's box does.
@@ -6160,7 +7025,7 @@ fn a_temporary_hide_the_views_template_forbids_is_dropped_and_says_why() {
     shortcut(&mut h, "HH");
     assert!(!plan_shows(&mut h, walls[0]) && h.state().temporary().is_some());
     // And so is revealing what the view hides, and applying an element's hide to it: no category in either.
-    h.state_mut().status = crate::Status { text: String::new(), error: false };
+    h.state_mut().status = crate::Status { text: String::new(), error: false, folders: Vec::new() };
     shortcut(&mut h, "RH");
     assert!(!plan_shows(&mut h, walls[0]), "revealing shows what the view hides for good, and the wall is hidden for now");
     assert!(!h.state().status.error && lit(&h, "Reveal Hidden Elements"), "{}", h.state().status.text);
@@ -6254,7 +7119,7 @@ fn temporary_hide_and_isolate_want_a_selection_and_a_view_with_graphics_and_belo
     let (walls, sheet) = (ids(&h, "wall"), ids(&h, "sheet")[0]);
     // Nothing selected: each says so, and nothing is hidden, least of all by an isolate of nothing.
     for letters in ["HH", "HC", "HI", "IC"] {
-        h.state_mut().status = crate::Status { text: String::new(), error: false };
+        h.state_mut().status = crate::Status { text: String::new(), error: false, folders: Vec::new() };
         shortcut(&mut h, letters);
         assert!(h.state().status.error && h.state().temporary().is_none(), "{letters}");
         assert!(walls.iter().all(|w| plan_shows(&mut h, *w)), "{letters}");
@@ -6272,7 +7137,7 @@ fn temporary_hide_and_isolate_want_a_selection_and_a_view_with_graphics_and_belo
     // A plan draws walls, not sheets: what it doesn't draw isn't there to hide.
     h.state_mut().open_sheet(Sheet::Plan(100000));
     h.run();
-    h.state_mut().status = crate::Status { text: String::new(), error: false };
+    h.state_mut().status = crate::Status { text: String::new(), error: false, folders: Vec::new() };
     h.state_mut().selection = vec![sheet];
     shortcut(&mut h, "HI");
     assert!(h.state().temporary().is_none() && h.state().status.error, "a sheet isn't drawn in a plan");
@@ -6683,6 +7548,37 @@ fn project_language_lists_every_project_language_and_picks_vietnamese() {
     assert_eq!(h.state().session.model.language, Language::Vietnamese);
 }
 
+/// Manage > Project Language lists Ukrainian too, and picking it puts the project in it.
+#[test]
+fn project_language_lists_every_project_language_and_picks_ukrainian() {
+    use bimcraft_core::language::Language;
+    let mut h = app(BOX);
+    h.state_mut().tab = Tab::Manage;
+    h.run();
+    from_list(&mut h, "Settings", "Project Language");
+    press(&mut h, "Українська");
+    assert_eq!(h.state().session.model.language, Language::Ukrainian);
+}
+
+/// Manage > Project Language also lists interface-only languages (those without a project catalog yet), greyed out so users can see
+/// why they are unavailable while drawings stay in English (#367).
+#[test]
+fn project_language_lists_interface_only_languages_greyed_out() {
+    use crate::Lang;
+    use bimcraft_core::language::Language;
+    let mut h = app(BOX);
+    h.state_mut().tab = Tab::Manage;
+    h.run();
+    from_list(&mut h, "Settings", "Project Language");
+    let ui_only: Vec<Lang> = Lang::ALL.into_iter().filter(|l| l.project_catalog().is_none()).collect();
+    assert!(!ui_only.is_empty(), "expected at least one interface-only language");
+    for l in ui_only {
+        let node = h.query_all_by_label(l.label()).next().unwrap_or_else(|| panic!("interface-only language missing: {}", l.label()));
+        assert!(node.accesskit_node().is_disabled(), "interface-only language should be disabled: {}", l.label());
+    }
+    assert_eq!(h.state().session.model.language, Language::English);
+}
+
 /// UN (Project Units) at the least a window can be: the tool is in its panel's list by then, which the shortcut opens, and the
 /// first frame of the tab, which draws every tool, doesn't take the request for a button that is gone the next.
 #[test]
@@ -6744,25 +7640,25 @@ fn the_phasing_dialog_adds_renames_and_combines_phases() {
     shortcut(&mut h, "PH");
     // After the one picked.
     pick(&mut h, Role::Button, "Existing");
-    type_into(&mut h, "Name:", "Demolition");
+    type_into(&mut h, "Name:", "Enabling");
     press(&mut h, "Insert After");
-    assert_eq!(phases(&h), ["Existing", "Demolition", "New Construction"]);
+    assert_eq!(phases(&h), ["Existing", "Enabling", "Demolition", "New Construction"]);
     // The new one is picked: renamed, it keeps the elements made in it.
-    h.state_mut().session.execute("modify", &json!({"ids": [walls[0]], "params": {"Phase Created": "Demolition"}})).unwrap();
+    h.state_mut().session.execute("modify", &json!({"ids": [walls[0]], "params": {"Phase Created": "Enabling"}})).unwrap();
     type_into(&mut h, "Name:", "Interim");
     press(&mut h, "Rename");
-    assert_eq!(phases(&h), ["Existing", "Interim", "New Construction"]);
+    assert_eq!(phases(&h), ["Existing", "Interim", "Demolition", "New Construction"]);
     assert_eq!(param(&h, walls[0], "Phase Created"), Some(json!("Interim")));
     // Before it, and at the end.
     type_into(&mut h, "Name:", "Survey");
     press(&mut h, "Insert Before");
     type_into(&mut h, "Name:", "Handover");
     press(&mut h, "Add at End");
-    assert_eq!(phases(&h), ["Existing", "Survey", "Interim", "New Construction", "Handover"]);
+    assert_eq!(phases(&h), ["Existing", "Survey", "Interim", "Demolition", "New Construction", "Handover"]);
     // Combined into its neighbour, a phase leaves what was made in it there.
     pick(&mut h, Role::Button, "Interim");
     press(&mut h, "Combine with Previous");
-    assert_eq!(phases(&h), ["Existing", "Survey", "New Construction", "Handover"]);
+    assert_eq!(phases(&h), ["Existing", "Survey", "Demolition", "New Construction", "Handover"]);
     assert_eq!(param(&h, walls[0], "Phase Created"), Some(json!("Survey")));
     // The first has no one before it; the last none after.
     pick(&mut h, Role::Button, "Existing");
@@ -7059,7 +7955,7 @@ fn demolished(h: &Harness<BimApp>, id: Id) -> Option<Value> {
 #[test]
 fn demolish_takes_what_is_clicked_down_in_the_views_phase_and_a_second_click_takes_it_back() {
     use bimcraft_core::phasing::{self, Status};
-    let mut h = app(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}\nphase {{\"name\": \"Demolition\", \"before\": \"New Construction\"}}"));
+    let mut h = app(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}"));
     let wall = find(&h, |e| matches!(e, Element::Wall(w) if w.start == P2(0.0, 0.0)));
     let east = find(&h, |e| matches!(e, Element::Wall(w) if w.start == P2(8000.0, 0.0)));
     let door = find(&h, |e| matches!(e, Element::Door(_)));
@@ -7233,9 +8129,13 @@ fn the_materials_window_gives_a_material_a_texture_and_keeps_it_in_the_favorites
     h.state_mut().favorites_path = Some(file.clone());
     press(&mut h, "Manage");
     press(&mut h, "Materials");
-    // Brick comes first, with its pattern; give it a tile's, of its own size and turned.
+    // Brick, with its pattern; give it a tile's, of its own size and turned.
+    press(&mut h, "Brick");
     let texture = |h: &Harness<BimApp>| h.state().session.model.materials["Brick"].texture.clone();
     assert_eq!(texture(&h).map(|t| t.kind.name()), Some("brick"));
+    // The form is taller than the dialog's body in this window: its field is brought into view first.
+    h.get_by_role_and_label(Role::ComboBox, "Texture").scroll_to_me();
+    h.run();
     pick(&mut h, Role::ComboBox, "Texture");
     press(&mut h, "Tile");
     assert_eq!(texture(&h).map(|t| t.kind.name()), Some("tile"));
@@ -7261,6 +8161,65 @@ fn the_materials_window_gives_a_material_a_texture_and_keeps_it_in_the_favorites
     press(&mut h, "Remove");
     assert!(bimcraft_core::favorites::Favorites::read(&file).unwrap().materials.is_empty());
     let _ = std::fs::remove_file(file);
+}
+
+/// Family Types and a few other dialogs, to look at: run with `BIMCRAFT_DIALOG_DUMP` a folder.
+#[test]
+fn family_types_dialog_picture() {
+    let Ok(folder) = std::env::var("BIMCRAFT_DIALOG_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut h = app(&format!(
+        "{BOX}
+component {{\"family\": \"Table\", \"type\": \"1600 x 900\", \"at\": [3000, 3000]}}"
+    ));
+    click(&mut h, P2(3800.0, 3000.0));
+    h.set_size(vec2(1500.0, 900.0));
+    h.run();
+    press(&mut h, "Edit Family");
+    press(&mut h, "Family Types");
+    h.run();
+    // A parameter picked, as a click on its name does.
+    h.get_by_label("Depth").click();
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("family-types.png")).unwrap();
+    // Materials, the same way.
+    key(&mut h, Key::Escape);
+    press(&mut h, "Cancel");
+    press(&mut h, "Close Family");
+    press(&mut h, "Manage");
+    press(&mut h, "Materials");
+    h.run();
+    press(&mut h, "Brick");
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("materials.png")).unwrap();
+    // The same, opened from the Family Editor, with the note over it.
+    if let Some(d) = h.state_mut().materials_dialog.as_mut() {
+        d.from_family = true;
+    }
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("materials-family.png")).unwrap();
+    if let Some(d) = h.state_mut().materials_dialog.as_mut() {
+        d.from_family = false;
+    }
+    h.run();
+    // Settings.
+    press(&mut h, "Close");
+    press(&mut h, "File");
+    press(&mut h, "Settings");
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("settings.png")).unwrap();
+    // Type Properties, of the table.
+    press(&mut h, "Close");
+    click(&mut h, P2(3800.0, 3000.0));
+    press(&mut h, "Edit Type");
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("type-properties.png")).unwrap();
+    // Object Styles, a table that fills the dialog.
+    press(&mut h, "Cancel");
+    let dialog = crate::objectstyles::ObjectStylesDialog::new(&h.state().session.model);
+    h.state_mut().object_styles_dialog = Some(dialog);
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("object-styles.png")).unwrap();
 }
 
 #[test]
@@ -7445,22 +8404,33 @@ fn the_massing_tab_makes_floors_walls_a_floor_and_a_roof_from_the_selected_mass(
 
 mod adaptive_modelling;
 mod align;
+mod annotation_crop;
 mod annotation_views;
+mod areas;
+mod arrays;
+mod asset_library;
 mod asset_manager;
 mod assistant;
 mod autosave;
 mod browser;
 mod browser_delete;
+mod browser_edit_family;
 mod cad;
 mod camera_marks;
 mod camera_views;
 mod canvas_overlaps;
+mod central;
+mod central_lifecycle;
 mod chain;
 mod chinese;
 mod classification;
 mod clipboard;
 mod clouds;
 mod codes;
+mod column_families;
+mod column_schedule;
+mod component_paint;
+mod connectors;
 mod contour;
 mod control;
 mod coordinates;
@@ -7468,16 +8438,20 @@ mod coordination;
 mod cowork;
 mod curtain;
 mod curtain_shapes;
+mod detail_items;
 mod dialog;
 mod dimensions;
 mod dims3d;
 mod display;
 mod dock;
 mod dock_policy;
+mod downspout;
 mod draw;
 mod electrical;
 mod export;
+mod family_browser;
 mod family_formulas;
+mod fascia;
 mod file_extensions;
 mod fills;
 mod filter;
@@ -7487,16 +8461,25 @@ mod framing_floors;
 mod framing_members;
 mod framing_roofs;
 mod gpu;
+mod graphic_schedule;
 mod graphics;
 mod groups;
 mod guides;
+mod gutter;
+mod hardscape;
 mod inspector;
+mod irrigation;
+mod join_roofs;
+mod key_tables;
+mod keynotes;
 mod korean;
 mod labels;
+mod landscape;
 mod light_canvas;
 mod lines;
 mod lineweights;
 mod links;
+mod live_edit3d;
 mod look;
 mod manage_links;
 mod materials;
@@ -7505,18 +8488,25 @@ mod minimap;
 mod notes;
 mod objectstyles;
 mod orbit_key;
+mod orbit_picks;
+mod orbit_selection;
 mod origin;
 mod own_windows;
 mod panel_lists;
 mod parameters;
 mod patterns;
 mod perspective;
+mod plan_fineness;
+mod planting;
+mod plants;
 mod planviews;
 mod plugins;
 mod popup;
 mod presets;
 mod printsets;
 mod profile;
+mod profile_align;
+mod profile_pick;
 mod project_tab;
 mod project_templates;
 mod projectinfo;
@@ -7526,43 +8516,67 @@ mod purge;
 mod pyaddins;
 mod qol;
 mod railing;
+mod ready_made;
 mod rebar_detail;
 mod reinforce;
 mod renovation;
+mod repeat;
+mod revisions;
 mod revit;
 mod ribbon_fit;
+mod ribbon_tabs;
 mod rooms;
+mod route_draw;
+mod routing;
 mod run_script_shortcut;
 mod scale;
+mod schedgrid;
 mod scope_boxes;
 mod section_box;
 mod shape3d;
+mod shared_nested;
 mod sheets;
 mod shortcuts_kept;
 mod site;
+mod site_flat;
+mod site_limits;
+mod site_workspace;
 mod sketch;
 mod sketch3d;
+mod sketch_modify;
 mod smallest;
+mod soffit;
 mod software;
 mod spacemouse;
 mod spots;
 mod standards;
 mod start;
+mod starting_view;
+mod status_links;
 mod steel;
+mod stormwater;
+mod surface_tools;
+mod tag_orientation;
+mod tag_types;
 mod templates;
+mod texttypes;
 mod themes;
 mod title_block_sheets;
 mod titlebar;
 mod tools;
+mod toposolid;
+mod toposurface;
 mod triad;
 mod trim;
 mod typed;
 mod typeprops;
 mod underlay;
+mod unplaced_rooms;
 mod vertical_tools;
 mod view_controls;
 mod view_house;
 mod wall_shapes;
+mod welcome;
 mod window;
 mod work_plane_based;
 mod working3d;
@@ -7582,11 +8596,15 @@ fn a_mass_edits_its_levels_and_its_top_outline_in_its_properties_which_lofts_it(
     key(&mut h, Key::Enter);
     assert_eq!(field(&h, mass, "top"), json!([[2000.0, 2000.0], [8000.0, 2000.0], [8000.0, 4000.0], [2000.0, 4000.0]]));
     assert_eq!(field(&h, mass, "volume_m3"), json!(200.0));
-    // The wrong number of corners is refused, and the mass is as it was.
+    // Three corners blend into the four at the base. An incomplete outline still leaves the last good one in place.
+    let triangle = json!([[2000.0, 2000.0], [8000.0, 2000.0], [8000.0, 4000.0]]);
     type_into(&mut h, "Top Outline", "2000, 2000; 8000, 2000; 8000, 4000");
     key(&mut h, Key::Enter);
+    assert_eq!(field(&h, mass, "top"), triangle);
+    type_into(&mut h, "Top Outline", "2000, 2000; 8000, 2000");
+    key(&mut h, Key::Enter);
     assert!(h.state().status.error, "{}", h.state().status.text);
-    assert_eq!(field(&h, mass, "volume_m3"), json!(200.0));
+    assert_eq!(field(&h, mass, "top"), triangle);
     // Blank takes the loft away.
     h.get_by_label("Top Outline").focus();
     h.run();
@@ -7653,7 +8671,11 @@ fn show_mass_hides_and_shows_the_masses_in_the_view_on_screen() {
     assert!(h.state().status.error, "{}", h.state().status.text);
 }
 
+mod reveals;
+mod roof_menu;
+mod sketch_ribbon;
 mod structure;
+mod sweep_edit;
 
 mod updates {
     use std::path::PathBuf;
@@ -8345,11 +9367,11 @@ fn ids_of_selection_shows_each_ones_id_guid_and_ifc_globalid_and_copies_them() {
     let walls = ids(&h, "wall");
     press(&mut h, "Manage");
     // Nothing selected: nothing to show.
-    from_list(&mut h, "Inquiry", "IDs of Selection");
+    from_list(&mut h, "Settings", "IDs of Selection");
     assert!(h.query_by_label("Copy All").is_none());
     h.state_mut().selection = vec![walls[0], walls[2]];
     h.run();
-    from_list(&mut h, "Inquiry", "IDs of Selection");
+    from_list(&mut h, "Settings", "IDs of Selection");
     let (a, b) = (gid(&h, walls[0]), gid(&h, walls[2]));
     for text in [walls[0].to_string(), a.to_string(), bimcraft_core::ifc::compress(b.as_u128()), "2 selected.".to_string()] {
         assert!(h.query_by_label(&text).is_some(), "{text}");
@@ -8652,7 +9674,9 @@ fn a_grids_type_is_chosen_in_the_type_selector_and_edited_in_its_type_properties
     assert_eq!(field(&h, grids[1], "type"), json!("Grid - Compact"));
 }
 mod background_grid;
+mod box_preview;
 mod stair_display;
+mod tag_drawn;
 
 mod extrusion_properties;
 mod family_align_forms;
@@ -8664,13 +9688,19 @@ mod family_box_select;
 mod family_canvas_clear;
 mod family_category_dialog;
 mod family_clipboard;
+mod family_code;
+mod family_cut_join;
 mod family_dimensions;
 mod family_document;
 mod family_drag_copy;
 mod family_drag_move;
+mod family_draw_snaps;
+mod family_draw_tools;
 mod family_edges_not_hull;
+mod family_elevation_lines;
 mod family_exit;
 mod family_find_replace;
+mod family_groups;
 mod family_handle_params;
 mod family_handle_review;
 mod family_handle_snap;
@@ -8680,6 +9710,7 @@ mod family_icons;
 mod family_labels;
 mod family_manage;
 mod family_measure;
+mod family_model_lines;
 mod family_modify;
 mod family_modify_3d;
 mod family_modify_3d_more;
@@ -8688,6 +9719,9 @@ mod family_nav3d;
 mod family_open;
 mod family_origin;
 mod family_ortho;
+mod family_paint;
+mod family_path_edges;
+mod family_pin;
 mod family_pivots;
 mod family_properties;
 mod family_reference_line;
@@ -8699,14 +9733,23 @@ mod family_sketch_dimensions;
 mod family_sketch_locks;
 mod family_snaps;
 mod family_styles;
+mod family_subcategories;
 mod family_sweep_modes;
+mod family_sweep_profile;
+mod family_symbol_modify;
+mod family_symbol_snaps;
+mod family_tab_cycle;
 mod family_tabs;
 mod family_tabs_async;
 mod family_temporary_hide;
+mod family_text_box;
 mod family_text_types;
 mod family_title_blocks;
+mod family_type_params;
+mod family_typed;
 mod family_types_dialog;
 mod family_view_graphics;
+mod family_view_picks;
 mod family_views;
 mod family_visibility;
 mod family_windows;
@@ -8714,10 +9757,14 @@ mod family_witness_lines;
 #[cfg(test)]
 mod family_work_plane;
 mod family_zoom;
+mod flip_arrows;
 mod fly;
 mod highlight3d;
 mod industrial_doors;
+mod lengths;
+mod multi_project;
 mod nested_families;
+mod plan_window;
 mod preview_visibility;
 mod select_instances;
 mod sheet_fit;
@@ -8757,4 +9804,327 @@ fn the_3d_memory_note_in_three_looks() {
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("heavy-{name}.png"))).unwrap();
     }
+}
+
+/// The window with a glyph our own faces haven't got — the arrow the assistant's answers are full of. The system's CJK font behind
+/// ours has one, and drawing it must not disturb the letters around it: `BIMCRAFT_FALLBACK_DUMP=<folder>` writes what it draws.
+#[test]
+fn a_glyph_from_the_fallback_font_leaves_the_rest_of_the_text_alone() {
+    let Ok(folder) = std::env::var("BIMCRAFT_FALLBACK_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut s = Session::new();
+    s.script(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}")).unwrap();
+    s.mark_saved();
+    let mut app = BimApp::new(s);
+    // The window's own look: Revit's profile, with the ribbon across the top (`harness` does the same for the Rev tests).
+    (app.profile, app.docking) = (crate::style::Profile::Rev, crate::dock::Docking::revit());
+    let mut h = Harness::builder()
+        .with_size([1452.0, 861.0])
+        .with_pixels_per_point(2.0)
+        .with_max_steps(32)
+        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+    // The real system fonts, as a window has them: `assume_cjk_font` only says one exists.
+    crate::lang::use_cjk_font(&h.ctx, crate::lang::cjk_fonts);
+    // The assistant open, with the line whose arrow and check mark come from the fallback.
+    h.state_mut().assistant.attach(Arc::new(bimcraft_assistant::testing::Fake::default()));
+    h.state_mut().assistant.env = |_| None;
+    shortcut(&mut h, "AI");
+    let chat = h.state_mut().assistant.chat.as_mut().unwrap();
+    chat.log = vec![bimcraft_assistant::Line::You("proba: \u{2192} \u{2713} \u{2248}".into())];
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("fallback.png")).unwrap();
+}
+
+/// The same window at one pixel to the point, to compare against the Retina one: `BIMCRAFT_FALLBACK_DUMP=<folder>` writes it too.
+#[test]
+fn a_glyph_from_the_fallback_font_at_one_pixel_to_the_point() {
+    let Ok(folder) = std::env::var("BIMCRAFT_FALLBACK_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut s = Session::new();
+    s.script(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}")).unwrap();
+    s.mark_saved();
+    let app = BimApp::new(s);
+    let mut h = Harness::builder().with_size([1280.0, 800.0]).with_max_steps(32).build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+    crate::lang::use_cjk_font(&h.ctx, crate::lang::cjk_fonts);
+    h.state_mut().assistant.attach(Arc::new(bimcraft_assistant::testing::Fake::default()));
+    h.state_mut().assistant.env = |_| None;
+    shortcut(&mut h, "AI");
+    let chat = h.state_mut().assistant.chat.as_mut().unwrap();
+    chat.log = vec![bimcraft_assistant::Line::You("proba: \u{2192} \u{2713} \u{2248}".into())];
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("fallback-1x.png")).unwrap();
+}
+/// A formula of an older file says what its numbers are, and one press puts it in the project's units.
+#[test]
+fn an_older_formula_is_put_in_the_projects_units_by_a_button() {
+    let mut h = app(r#"units {"length": "ft-in"}
+        schedule {"name": "Old", "category": "rooms", "fields": ["Name", {"name": "People", "formula": "Area / 150"}]}"#);
+    let id = ids(&h, "schedule")[0];
+    // As a file from before formulas had units holds it.
+    let mut m = (*h.state().session.model).clone();
+    if let Some(Element::Schedule(sc)) = m.elements.get_mut(id) {
+        sc.fields[1].units = None;
+    }
+    h.state_mut().session.reset(m, None);
+    h.state_mut().open_sheet(Sheet::Table(id));
+    h.run();
+    h.get_by_label("Edit Fields").click_accesskit();
+    h.run();
+    pick(&mut h, Role::Button, "People");
+    assert!(h.query_by_label("An older formula, worked out in mm, m² and m³").is_some());
+    press(&mut h, "Use Project Units");
+    assert!(h.query_by_label("Numbers without a unit are in ft, ft² and ft³").is_some());
+    let Some(Element::Schedule(sc)) = h.state().session.model.elements.get(id) else { panic!("the schedule") };
+    assert_eq!(sc.fields[1].units, Some(bimcraft_core::schedule::reckon::FormulaUnits::of(&h.state().session.model)));
+}
+
+#[test]
+fn the_window_at_a_retina_scale() {
+    let Ok(folder) = std::env::var("BIMCRAFT_RETINA_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut s = Session::new();
+    s.script(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}")).unwrap();
+    s.mark_saved();
+    let app = BimApp::new(s);
+    let mut h = Harness::builder()
+        .with_size([1280.0, 800.0])
+        .with_pixels_per_point(2.0)
+        .with_max_steps(32)
+        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+    // The window's own font path: the system's CJK fonts put behind ours (`assume_cjk_font` only says one exists, which is why a
+    // test has never seen what a machine with real ones draws).
+    crate::lang::use_cjk_font(&h.ctx, crate::lang::cjk_fonts);
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("retina.png")).unwrap();
+}
+
+/// A floor 6 m by 4 m of 2x8 joists, framed 16" apart with its joists running north.
+fn framed_floor() -> (Harness<'static, BimApp>, Id) {
+    let script = r#"type {"category": "floor", "name": "2x8 Floor", "layers": [{"function": "substrate", "material": "Timber", "thickness": 18}, {"function": "structure", "material": "Timber", "thickness": 184}]}
+type {"category": "framing", "name": "Joists", "spacing": 406.4}
+floor {"boundary": [[0,0],[6000,0],[6000,4000],[0,4000]], "type": "2x8 Floor"}"#;
+    let mut h = wide(script);
+    let floor = find(&h, |e| matches!(e, Element::Floor(_)));
+    h.state_mut().session.execute("frame", &json!({"id": floor, "type": "Joists", "angle": 90})).unwrap();
+    h.run();
+    (h, floor)
+}
+
+#[test]
+fn framing_callout_takes_two_clicks_across_a_framed_floor_or_one_spot_twice_for_the_field() {
+    let (mut h, floor) = framed_floor();
+    press(&mut h, "Annotate");
+    press_in_panel(&mut h, "Tag", "Framing Callout");
+    assert_eq!(h.state().tool, Tool::FramingCallout(None));
+    // A line drawn across the joists: its two clicks are its ends.
+    click(&mut h, P2(1000.0, 2000.0));
+    assert!(matches!(h.state().tool, Tool::FramingCallout(Some((id, _))) if id == floor), "it starts on the floor");
+    click(&mut h, P2(4000.0, 2000.0));
+    let tags = ids(&h, "tag");
+    assert_eq!(tags.len(), 1);
+    assert_eq!(field(&h, tags[0], "span"), json!([[1000.0, 2000.0], [4000.0, 2000.0]]));
+    assert_eq!(field(&h, tags[0], "text"), json!("38x184 JOISTS @ 406 O.C."));
+    // The same spot twice: across the whole field, as the command lays it.
+    click(&mut h, P2(3000.0, 1000.0));
+    click(&mut h, P2(3000.0, 1000.0));
+    let tags = ids(&h, "tag");
+    assert_eq!(tags.len(), 2);
+    let span = field(&h, tags[1], "span");
+    let (a, b) = (span[0][0].as_f64().unwrap(), span[1][0].as_f64().unwrap());
+    assert!(a.min(b) < 100.0 && a.max(b) > 5900.0, "from the first joist to the last: {span}");
+    // Off the floor, nothing starts.
+    click(&mut h, P2(-3000.0, -3000.0));
+    assert_eq!(h.state().tool, Tool::FramingCallout(None));
+}
+
+#[test]
+fn escape_after_a_framing_callouts_first_click_drops_the_line_and_keeps_the_tool_as_revit_does() {
+    let (mut h, floor) = framed_floor();
+    press(&mut h, "Annotate");
+    press_in_panel(&mut h, "Tag", "Framing Callout");
+    click(&mut h, P2(1000.0, 2000.0));
+    assert!(matches!(h.state().tool, Tool::FramingCallout(Some((id, _))) if id == floor), "it starts on the floor");
+    // The first Esc drops the line begun, as Section, Grid and Measure do.
+    key(&mut h, Key::Escape);
+    assert_eq!(h.state().tool, Tool::FramingCallout(None), "the tool stays");
+    assert!(ids(&h, "tag").is_empty(), "no callout was made");
+    // The second leaves it.
+    key(&mut h, Key::Escape);
+    assert!(!matches!(h.state().tool, Tool::FramingCallout(_)), "{:?}", h.state().tool);
+}
+
+/// Whether the window draws `text` on the canvas now.
+fn paints(h: &Harness<BimApp>, text: &str) -> bool {
+    fn holds(shape: &egui::Shape, text: &str) -> bool {
+        match shape {
+            egui::Shape::Vec(shapes) => shapes.iter().any(|s| holds(s, text)),
+            egui::Shape::Text(t) => t.galley.text() == text,
+            _ => false,
+        }
+    }
+    h.output().shapes.iter().any(|s| holds(&s.shape, text))
+}
+
+#[test]
+fn a_framing_callout_shows_what_it_would_read_before_its_second_click_and_a_tag_before_its_first() {
+    let (mut h, floor) = framed_floor();
+    let joist = {
+        let f = bimcraft_core::framing::tags::framing(&h.state().session.model, floor).unwrap();
+        let joist = f.members.iter().find(|m| m.role == bimcraft_core::framing::Role::Joist).unwrap();
+        bimcraft_core::geom::centroid(&f.ring(joist))
+    };
+    press(&mut h, "Annotate");
+    press_in_panel(&mut h, "Tag", "Framing Callout");
+    click(&mut h, P2(1000.0, 2000.0));
+    let at = h.state().screen(P2(4000.0, 2000.0));
+    h.hover_at(at);
+    h.run();
+    assert!(paints(&h, "38x184 JOISTS @ 406 O.C."), "the callout a click would make");
+    assert!(ids(&h, "tag").is_empty(), "nothing made yet");
+    key(&mut h, Key::Escape);
+    key(&mut h, Key::Escape);
+    press_in_panel(&mut h, "Tag", "Framing Tag");
+    let at = h.state().screen(joist);
+    h.hover_at(at);
+    h.run();
+    assert!(paints(&h, "38x184"), "the member a click would tag");
+    // Between two joists there is none, and a click says so.
+    click(&mut h, joist + P2(203.0, 0.0));
+    assert!(ids(&h, "tag").is_empty());
+    assert!(h.state().status.text.contains("No framing member here"), "{}", h.state().status.text);
+}
+
+#[test]
+fn framing_a_type_with_no_structure_layer_says_what_to_tick() {
+    let mut h = wide(r#"floor {"boundary": [[0,0],[6000,0],[6000,4000],[0,4000]]}"#);
+    let floor = find(&h, |e| matches!(e, Element::Floor(_)));
+    h.state_mut().selection = vec![floor];
+    h.state_mut().frame_selection(None);
+    h.run();
+    let said = h.state().status.text.clone();
+    assert!(said.contains("Edit Type") && said.contains("Framed") && !said.contains("layers}"), "{said}");
+    assert!(field(&h, floor, "framing").is_null());
+}
+
+#[test]
+fn framing_tag_tags_the_member_clicked() {
+    let (mut h, floor) = framed_floor();
+    let (key, at) = {
+        let f = bimcraft_core::framing::tags::framing(&h.state().session.model, floor).unwrap();
+        let joist = f.members.iter().find(|m| m.role == bimcraft_core::framing::Role::Joist).unwrap();
+        (joist.key.clone(), bimcraft_core::geom::centroid(&f.ring(joist)))
+    };
+    press(&mut h, "Annotate");
+    press_in_panel(&mut h, "Tag", "Framing Tag");
+    click(&mut h, at);
+    let tags = ids(&h, "tag");
+    assert_eq!(tags.len(), 1, "a tag on the joist");
+    assert_eq!(field(&h, tags[0], "member"), json!(key));
+    assert_eq!(field(&h, tags[0], "text"), json!("38x184"));
+}
+
+/// A wall 1200 mm thick along y = 0, running east so its exterior is north: stone 300, sheathing 200, studs 500 (its core)
+/// and board 200; its exterior face at y 600, the studs from y 100 down to y -400. A grid along y = 3000.
+const STUD_WALL: &str = r#"type {"category": "wall", "name": "Thick studs", "layers": [{"function": "finish", "thickness": 300}, {"function": "substrate", "thickness": 200}, {"function": "structure", "thickness": 500}, {"function": "finish", "thickness": 200}]}
+wall {"points": [[0, 0], [8000, 0]], "type": "Thick studs"}
+grid {"start": [-1000, 3000], "end": [9000, 3000]}"#;
+
+#[test]
+fn a_dimension_picked_over_a_wall_measures_to_the_line_prefer_names() {
+    let mut h = app(STUD_WALL);
+    press(&mut h, "Annotate");
+    press(&mut h, "Aligned");
+    assert!(h.query_by_label("Prefer:").is_some(), "the Options Bar has Prefer");
+    assert_eq!(h.state().dim_prefer, bimcraft_core::dims::Prefer::WallCentrelines, "Revit's default");
+    // Over the wall, between its lines: its centre line, to the grid.
+    click(&mut h, P2(4000.0, 200.0));
+    click(&mut h, P2(4000.0, 3000.0));
+    click(&mut h, P2(2000.0, 1500.0));
+    let dims = ids(&h, "dimension");
+    assert_eq!(field(&h, dims[0], "values"), json!([3000.0]));
+    // Faces of core: the studs' exterior face, the nearer of the core's two.
+    h.state_mut().dim_prefer = bimcraft_core::dims::Prefer::CoreFaces;
+    click(&mut h, P2(4000.0, 200.0));
+    click(&mut h, P2(4000.0, 3000.0));
+    click(&mut h, P2(3000.0, 1500.0));
+    let dims = ids(&h, "dimension");
+    assert_eq!(field(&h, dims[1], "values"), json!([2900.0]));
+    assert_eq!(field(&h, dims[1], "refs")[0]["face"], json!("core-left"));
+}
+
+#[test]
+fn tab_over_a_wall_steps_through_its_core_and_layer_lines() {
+    use bimcraft_core::model::Face;
+    let mut h = app(STUD_WALL);
+    press(&mut h, "Annotate");
+    press(&mut h, "Aligned");
+    hover(&mut h, P2(4000.0, 200.0));
+    let mut seen = Vec::new();
+    for _ in 0..12 {
+        key(&mut h, Key::Tab);
+        if let Some((_, r)) = h.state().dimension_reference_hover {
+            seen.push(r.face);
+        }
+    }
+    // The one a click would take first (the centre line, as Prefer says), then the rest, the core's and layers' among them.
+    assert_eq!(seen.first(), Some(&Face::Centre), "{seen:?}");
+    for f in [Face::Left, Face::Right, Face::CoreLeft, Face::CoreRight, Face::CoreCentre] {
+        assert!(seen.contains(&f), "{f:?} in {seen:?}");
+    }
+    assert!(seen.iter().any(|f| matches!(f, Face::Layer(_))), "a layer's line in {seen:?}");
+}
+
+/// What the Dimension tool's Prefer looks like, for a person to look at: `BIMCRAFT_PREFER_DUMP=<folder>` writes the wall with
+/// the core's face Tab reached lit, and Prefer's list open, in both profiles and the three looks.
+#[test]
+fn prefer_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_PREFER_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    type Build = fn(&str) -> Harness<'static, BimApp>;
+    let builds: [(&str, Build); 2] = [("rev", app), ("bimcraft", bimcraft)];
+    for (profile, build) in builds {
+        for (look, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-light-canvas", true, true)] {
+            let mut h = build(STUD_WALL);
+            h.set_size(vec2(1600.0, 900.0));
+            h.ctx.set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
+            h.state_mut().light_canvas = light_canvas;
+            h.state_mut().dim_prefer = bimcraft_core::dims::Prefer::CoreFaces;
+            h.state_mut().set_tool(Tool::Dimension(DimMode::Aligned, Vec::new()));
+            h.run();
+            hover(&mut h, P2(4000.0, -100.0));
+            h.run();
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("prefer-{profile}-{look}-hover.png"))).unwrap();
+            h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Prefer:").click();
+            h.run();
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("prefer-{profile}-{look}-list.png"))).unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_door_taken_down_with_demolish_is_replaced_by_one_placed_where_it_was() {
+    let mut h = app(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}"));
+    let old = find(&h, |e| matches!(e, Element::Door(_)));
+    open_combo(&mut h, "Phase");
+    press(&mut h, "New Construction");
+    shortcut(&mut h, "DW");
+    let steps = h.state().session.history().len();
+    click(&mut h, P2(2000.0, 0.0));
+    assert_eq!((demolished(&h, old), h.state().session.history().len()), (Some(json!("New Construction")), steps + 1));
+    key(&mut h, Key::Escape);
+    shortcut(&mut h, "DR");
+    click(&mut h, P2(2000.0, 0.0));
+    let doors = ids(&h, "door");
+    assert_eq!(doors.len(), 2, "{:?}", h.state().status);
+    let new = doors[1];
+    assert_eq!(param(&h, new, "Phase Created"), Some(json!("New Construction")));
+    // Where the old one stands, a door can't go in its place.
+    key(&mut h, Key::Escape);
+    open_combo(&mut h, "Phase");
+    press(&mut h, "Existing");
+    shortcut(&mut h, "DR");
+    click(&mut h, P2(2000.0, 0.0));
+    assert_eq!(ids(&h, "door").len(), 2);
+    let status = h.state().status.clone();
+    assert!(status.error && status.text.contains("overlap"), "{status:?}");
 }

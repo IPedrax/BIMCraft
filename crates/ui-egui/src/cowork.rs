@@ -104,6 +104,9 @@ pub enum Live {
 /// The Co-Work dialog, while it is open.
 #[derive(Default)]
 pub struct Dialog {
+    pub(crate) central: bool,
+    pub(crate) folder: String,
+    pub(crate) opening: Option<crate::central::Opening>,
     pub(crate) code: String,
     pub(crate) address: String,
     /// The hosts that answered last, and the asking under way.
@@ -143,7 +146,7 @@ impl BimApp {
     /// Collaborate > Co-Work (CW).
     pub(crate) fn open_cowork(&mut self) {
         if self.cowork_dialog.is_none() {
-            self.cowork_dialog = Some(Dialog::default());
+            self.cowork_dialog = Some(Dialog { central: self.central.is_some(), ..Dialog::default() });
         }
     }
 
@@ -190,7 +193,7 @@ impl BimApp {
                 Happened::ChatStop(name) => {
                     if let Some(chat) = self.assistant.chat.as_mut().filter(|c| c.busy()) {
                         chat.stop(&mut self.session);
-                        self.status = crate::Status { text: tf("{} stopped the assistant", &[&name]), error: false };
+                        self.status = crate::Status { text: tf("{} stopped the assistant", &[&name]), error: false, folders: Vec::new() };
                     }
                     continue;
                 }
@@ -239,7 +242,7 @@ impl BimApp {
                     )
                 }
             };
-            self.status = crate::Status { text, error };
+            self.status = crate::Status { text, error, folders: Vec::new() };
         }
         self.pump_chat(ctx);
         self.take_for_dialogs();
@@ -286,7 +289,7 @@ impl BimApp {
                     None => Ok(()),
                 };
                 if let Err(why) = result {
-                    self.status = crate::Status { text: why, error: true };
+                    self.status = crate::Status { text: why, error: true, folders: Vec::new() };
                 }
             }
             None if self.cowork_seen.took.take().is_some() && mine(&taken) => match &mut self.cowork {
@@ -300,7 +303,7 @@ impl BimApp {
             if let Some((by, what)) = taken.as_ref().filter(|_| !mine(&taken)) {
                 let who = others_of(&self.cowork).and_then(|o| o.get(by)).map_or_else(String::new, |o| o.name.clone());
                 let text = tf("{} has the project for a moment, changing {}: your edits wait until they are done", &[&who, what]);
-                self.status = crate::Status { text, error: false };
+                self.status = crate::Status { text, error: false, folders: Vec::new() };
             }
             self.cowork_seen.taken = taken;
         }
@@ -313,6 +316,7 @@ impl BimApp {
             Sheet::Ceiling(id) => ("ceiling", Some(id)),
             Sheet::View3D => ("3d", self.active_3d()),
             Sheet::Section(id) => ("section", Some(id)),
+            Sheet::Drafting(id) => ("drafting", Some(id)),
             Sheet::Paper(id) => ("sheet", Some(id)),
             Sheet::Table(id) => ("schedule", Some(id)),
             _ => return None,
@@ -328,6 +332,7 @@ impl BimApp {
             ("ceiling", Some(id)) => Sheet::Ceiling(id),
             ("3d", _) => Sheet::View3D,
             ("section", Some(id)) => Sheet::Section(id),
+            ("drafting", Some(id)) => Sheet::Drafting(id),
             ("sheet", Some(id)) => Sheet::Paper(id),
             ("schedule", Some(id)) => Sheet::Table(id),
             _ => return None,
@@ -343,7 +348,7 @@ impl BimApp {
         };
         // The pointer, in the drawing of the view it is over: a plan's model point, a section's or a sheet's own.
         let drawn = match self.sheet {
-            Sheet::Plan(k) | Sheet::Ceiling(k) | Sheet::Section(k) | Sheet::Paper(k) => Some(k),
+            Sheet::Plan(k) | Sheet::Ceiling(k) | Sheet::Section(k) | Sheet::Drafting(k) | Sheet::Paper(k) => Some(k),
             _ => None,
         };
         Presence {
@@ -373,7 +378,7 @@ impl BimApp {
         };
         if self.cowork_seen.followed.is_some_and(|f| f != self.followed_now()) {
             (self.cowork_seen.following, self.cowork_seen.followed) = (None, None);
-            self.status = crate::Status { text: tf("You stopped following {}", &[&o.name]), error: false };
+            self.status = crate::Status { text: tf("You stopped following {}", &[&o.name]), error: false, folders: Vec::new() };
             return;
         }
         let Some(sheet) = o.presence.view.as_ref().and_then(|on| self.sheet_of(on)) else { return };
@@ -443,22 +448,25 @@ impl BimApp {
             _ => return self.cowork_quit = None,
         };
         let (mut quit, mut stay, mut hand) = (false, false, false);
-        let r = Modal::new(UiId::new("cowork-quit"), t("End the Co-Work session?")).width(420.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(tf(
-                    "{} are in your Co-Work session: closing BIMCraft ends it for them, and they keep a read-only copy.",
-                    &[&names],
-                ));
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.horizontal(|ui| {
-                    let tip = t("The first guest hosts the session; the others move there");
-                    hand = ui.button(t("Hand Over and Close")).on_hover_text(tip).clicked();
-                    quit = ui.button(t("End and Close")).clicked();
-                    stay = ui.button(t("Cancel")).clicked();
+        let r = Modal::new(UiId::unique("cowork-quit"), t("End the Co-Work session?")).icon(crate::icons::Icon::Cowork).width(420.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(tf(
+                        "{} are in your Co-Work session: closing BIMCraft ends it for them, and they keep a read-only copy.",
+                        &[&names],
+                    ));
                 });
-            });
-        });
+                crate::popup::footer(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        let tip = t("The first guest hosts the session; the others move there");
+                        hand = ui.button(t("Hand Over and Close")).on_hover_text(tip).clicked();
+                        quit = ui.button(t("End and Close")).clicked();
+                        stay = ui.button(t("Cancel")).clicked();
+                    });
+                });
+            },
+        );
         let first = match &self.cowork {
             Some(Live::Host(h)) => h.people().first().map(|(id, _)| *id),
             _ => None,
@@ -495,7 +503,10 @@ impl BimApp {
         let text = match &self.cowork {
             Some(Live::Host(h)) => tf("Co-Work: hosting, {} in", &[&h.people().len().to_string()]),
             Some(Live::Guest(j)) => tf("Co-Work: {}'s session", &[j.host()]),
-            None => return,
+            None => match &self.central {
+                Some(project) => project.title(),
+                None => return,
+            },
         };
         ui.separator();
         let button = egui::Button::new(RichText::new(text).size(12.0).color(pal().accent)).frame(false).min_size(egui::vec2(0.0, 25.0));
@@ -507,7 +518,7 @@ impl BimApp {
         for (id, o) in others {
             // An id of its own, by whose it is, so a click lands on it whatever stands before it on the bar.
             let (rect, _) = ui.allocate_exact_size(vec2(20.0, 25.0), Sense::hover());
-            let r = ui.interact(rect, UiId::new(("cowork-badge", id)), Sense::click());
+            let r = ui.interact(rect, UiId::unique(("cowork-badge", id)), Sense::click());
             let (c, at) = (colour(o.colour), rect.center());
             ui.painter().circle_filled(at, 8.0, c);
             if self.cowork_seen.following == Some(id) {
@@ -518,7 +529,7 @@ impl BimApp {
             let view = o.presence.view.as_ref().and_then(|on| self.sheet_of(on)).map_or_else(String::new, |s| self.view_title(s));
             let tip = tf("{}: {}, {} selected. Click to follow", &[&o.name, &view, &o.presence.selection.len().to_string()]);
             let r = r.on_hover_text(tip);
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &o.name));
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &o.name));
             if r.clicked() {
                 self.toggle_follow(id);
             }
@@ -530,7 +541,7 @@ impl BimApp {
         match &self.cowork {
             Some(Live::Host(_)) => format!("{} · ", t("Co-Work")),
             Some(Live::Guest(j)) => format!("{} · ", tf("{}'s Co-Work", &[j.host()])),
-            None => String::new(),
+            None => self.central.as_ref().map_or_else(String::new, |c| format!("{} · ", c.title())),
         }
     }
 
@@ -540,6 +551,9 @@ impl BimApp {
 
     /// Hosts the window's project, as Settings > Co-Work says.
     fn start_hosting(&mut self, ctx: &Context) -> Result<(), String> {
+        if self.any_central() {
+            return Err(t("Leave Central before starting a live session.").to_string());
+        }
         let p = &self.cowork_prefs;
         let ip: IpAddr = p.addr.parse().map_err(|_| tf("{} is no address to listen on", &[&p.addr]))?;
         let name = if p.name.trim().is_empty() { t("Host").to_string() } else { p.name.trim().to_string() };
@@ -572,6 +586,10 @@ impl BimApp {
 
     /// Joins as the dialog says, on a thread, whatever is in the window: a session that moved replaces its copy with the new host's.
     fn join_now(&mut self, d: &mut Dialog, ctx: &Context) {
+        if self.any_central() {
+            d.error = Some(t("Leave Central before starting a live session.").to_string());
+            return;
+        }
         let code = match Code::parse(&d.code) {
             Ok(c) => c,
             Err(e) => return d.error = Some(e),
@@ -604,6 +622,9 @@ impl BimApp {
     /// The Co-Work dialog: host this project or join another's, and, in a session, who is in it.
     pub(crate) fn cowork_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.cowork_dialog.take() else { return };
+        if self.poll_central(&mut d) {
+            return;
+        }
         // What the network said since the last pass.
         if let Some(found) = d.looking.as_ref().and_then(|r| r.try_recv().ok()) {
             (d.found, d.looking) = (found, None);
@@ -616,13 +637,13 @@ impl BimApp {
                     self.session.reset(model, None);
                     self.session.read_only = Some(GUEST);
                     self.cowork = Some(Live::Guest(joined));
-                    self.status = crate::Status { text: tf("You joined {}'s session", &[&host]), error: false };
+                    self.status = crate::Status { text: tf("You joined {}'s session", &[&host]), error: false, folders: Vec::new() };
                     return;
                 }
                 Err(e) => d.error = Some(e),
             }
         }
-        if self.cowork.is_none() && d.looking.is_none() && d.looked.is_none_or(|at| at.elapsed() > LOOK_EVERY) {
+        if !d.central && self.cowork.is_none() && d.looking.is_none() && d.looked.is_none_or(|at| at.elapsed() > LOOK_EVERY) {
             let (tx, rx) = channel();
             let wake = ctx.clone();
             let targets =
@@ -638,12 +659,26 @@ impl BimApp {
         }
         let (mut close, mut start, mut join, mut end, mut ask) = (false, false, false, false, false);
         let (mut kick, mut make_host) = (None, None);
+        let mut leave_central = false;
         if let Some(digits) = d.digits.as_ref().and_then(|r| r.try_recv().ok()) {
             d.shown = Some(digits);
         }
-        let r = Modal::new(UiId::new("cowork"), t("Co-Work")).width(500.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("cowork"), t("Co-Work")).icon(crate::icons::Icon::Cowork).width(500.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(4.0);
+                if self.cowork.is_none() && self.central.is_none() && d.joining.is_none() && d.opening.is_none() {
+                    let before = d.central;
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut d.central, false, t("Live session"));
+                        ui.selectable_value(&mut d.central, true, t("Central model"));
+                    });
+                    if d.central != before {
+                        d.error = None;
+                    }
+                    ui.add_space(6.0);
+                    ui.separator();
+                    ui.add_space(6.0);
+                }
                 match &mut self.cowork {
                     Some(Live::Host(h)) => {
                         ui.label(t("You host this project. Others join with this code; on another network they need this machine's address and port too."));
@@ -694,6 +729,7 @@ impl BimApp {
                         ui.add_space(6.0);
                         ui.label(tf("In it: {} and {}", &[j.host(), &j.people().join(", ")]));
                     }
+                    None if d.central => self.central_body(ui, &mut d),
                     None => {
                         ui.heading(t("Host this project"));
                         ui.label(t("Others on this network find it; on another, they join with this machine's address and port."));
@@ -741,9 +777,10 @@ impl BimApp {
                     match &self.cowork {
                         Some(Live::Host(_)) => end = ui.button(t("End Session")).clicked(),
                         Some(Live::Guest(_)) => end = ui.button(t("Leave")).clicked(),
+                        None if d.central => leave_central = self.central_actions(ui, &mut d),
                         None => {}
                     }
-                    close = ui.button(t("Close")).clicked();
+                    close = ui.add_enabled(d.opening.is_none(), egui::Button::new(t("Close"))).clicked();
                 });
             });
         });
@@ -767,19 +804,22 @@ impl BimApp {
                 Some(Live::Host(h)) => {
                     let why = tf("{} ended the session", &[h.name()]);
                     h.end(&mut self.session, &why);
-                    self.status = crate::Status { text: t("The Co-Work session is over").to_string(), error: false };
+                    self.status = crate::Status { text: t("The Co-Work session is over").to_string(), error: false, folders: Vec::new() };
                 }
                 Some(Live::Guest(_)) => {
                     self.status = crate::Status {
                         text: t("You left the session. The project stays read-only here: save it as a file of your own to go on")
                             .to_string(),
                         error: false,
+                        folders: Vec::new(),
                     };
                 }
                 None => {}
             }
         }
-        if !(close || r.should_close()) {
+        if leave_central {
+            self.guard(crate::Pending::LeaveCentral, ctx);
+        } else if d.opening.is_some() || !(close || r.should_close()) {
             self.cowork_dialog = Some(d);
         }
     }

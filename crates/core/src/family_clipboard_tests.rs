@@ -163,6 +163,7 @@ fn line(a: (f64, f64), b: (f64, f64)) -> SketchLine {
         invisible: false,
         slope: None,
         defines_slope: None,
+        picked: None,
     }
 }
 
@@ -170,6 +171,7 @@ fn lock(a: DimRef, b: DimRef) -> FamilyDimension {
     FamilyDimension {
         id: 0,
         guid: Guid::new(),
+        pinned: false,
         view: DimView::Plan,
         refs: vec![a, b],
         at: [0.0; 3],

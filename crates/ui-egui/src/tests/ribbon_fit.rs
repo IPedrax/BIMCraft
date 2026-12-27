@@ -31,6 +31,17 @@ fn a_family_at_1280_folds_no_panel_its_ribbon_has_room_for() {
     assert!(h.query_by_label("Delete").is_none(), "Modify's last tool handed over");
 }
 
+#[test]
+fn the_modify_menu_keeps_pin_and_delete_available_at_1280() {
+    let mut h = family(1280.0);
+    select_extrusion(&mut h);
+    press(&mut h, "Modify ▾");
+    assert!(h.query_by_label("Delete").is_some());
+    press(&mut h, "Pin");
+    assert!(super::family_drag_move::family(&h).forms[0].pinned);
+    assert!(h.query_by_label("Edit Work Plane").is_some());
+}
+
 /// Modify | Extrusion at 1280 and 1440, the family's Create tab and the project's Architecture tab at 1280, saved where
 /// `BIMCRAFT_RIBBON_DUMP` says (only then): the window and the ribbon three times as large.
 #[test]

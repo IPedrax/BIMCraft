@@ -92,7 +92,7 @@ fn title_of(h: &Harness<BimApp>) -> Rect {
 fn the_title_stays_between_the_quick_access_and_the_caption_buttons_whatever_the_projects_name() {
     let long = "Long ".repeat(40);
     let names = ["House", "A Project With A Rather Long Name For A Small Window, Its Second Phase", long.as_str()];
-    for size in [least(), vec2(1280.0, 800.0)] {
+    for size in [least(), vec2(1280.0, 800.0), vec2(1440.0, 800.0)] {
         for name in names {
             let mut h = own(BOX);
             h.set_size(size);
@@ -103,7 +103,9 @@ fn the_title_stays_between_the_quick_access_and_the_caption_buttons_whatever_the
             let title = title_of(&h);
             let said = format!("{name:?} in {size:?}: the title is {title:?}, between the gear's {gear:?} and the buttons' {captions:?}");
             assert!(title.left() >= gear.right() && title.right() <= captions.left(), "{said}");
-            if name == "House" && size.x > 1000.0 {
+            // From 1440 up: at 1280 the DTG metrics (8-pixel spacing) make the left buttons reach 563 and the title, 148 wide, sits at their
+            // edge, 9 pixels from the middle, as the rule above has it when it doesn't fit centred.
+            if name == "House" && size.x > 1400.0 {
                 assert!((title.center().x - size.x / 2.0).abs() < 1.0, "a title that fits is in the window's middle: {said}");
             }
         }
@@ -199,7 +201,7 @@ fn long_note(h: &mut Harness<BimApp>) {
 /// Whether each of `labels` and the dialog `modal` itself lies inside the window.
 fn dialog_fits(h: &Harness<BimApp>, modal: &str, labels: &[&str], said: &str) {
     let w = window(least());
-    let area = h.ctx.memory(|m| m.area_rect(egui::Id::new(modal))).expect("the dialog is open");
+    let area = h.ctx.memory(|m| m.area_rect(egui::Id::unique(modal))).expect("the dialog is open");
     assert!(w.expand(0.5).contains_rect(area), "{said}: the dialog {area:?} runs off the window {w:?}");
     for label in labels {
         // (The ribbon behind the dialog may carry the same word.)
@@ -236,6 +238,9 @@ fn fill_patterns_and_edit_type_with_forty_patterns_and_a_long_note_stay_inside_t
     h.state_mut().fill_patterns_dialog = Some(crate::fillpatterns::FillPatternsDialog::edit(&model, "Region 39", Vec::new()));
     h.run();
     dialog_fits(&h, "fill-patterns", &[&["Type Properties"][..], &buttons].concat(), "Edit Type");
+    // Its row may lie below the table's viewport in the least window: scrolled to, as a user would, before it is clicked.
+    h.get_by_label("Foreground Pattern: Edit Patterns").scroll_to_me();
+    h.run();
     press(&mut h, "Foreground Pattern: Edit Patterns");
     long_note(&mut h);
     dialog_fits(&h, "fill-patterns", &[&["Type Properties", "New Pattern", "Import..."][..], &buttons].concat(), "Edit Type's Patterns");
@@ -252,7 +257,7 @@ fn edit_type_scrolls_in_a_window_too_short_for_it_so_its_buttons_stay_in_reach()
     h.state_mut().fill_patterns_dialog = Some(crate::fillpatterns::FillPatternsDialog::edit(&model, "Region 39", Vec::new()));
     h.run();
     h.run();
-    let area = h.ctx.memory(|m| m.area_rect(egui::Id::new("fill-patterns"))).expect("the dialog is open");
+    let area = h.ctx.memory(|m| m.area_rect(egui::Id::unique("fill-patterns"))).expect("the dialog is open");
     assert!(window(short).expand(0.5).contains_rect(area), "the dialog {area:?} runs off the window {short:?}");
     for button in ["OK", "Cancel", "Apply"] {
         // (The ribbon behind the dialog may carry the same word.)
@@ -260,6 +265,25 @@ fn edit_type_scrolls_in_a_window_too_short_for_it_so_its_buttons_stay_in_reach()
         assert!(!found.is_empty(), "`{button}` is not in the dialog {area:?}");
         assert!(found.iter().all(|r| window(short).expand(0.5).contains_rect(*r)), "`{button}` {found:?} is off the window {short:?}");
     }
+}
+
+#[test]
+fn text_types_with_forty_types_and_long_names_stay_inside_the_least_window_with_their_buttons_in_reach() {
+    let mut h = crowded();
+    let s = &mut h.state_mut().session;
+    for i in 0..40 {
+        s.execute("text_type", &json!({"name": format!("A Rather Long Text Type Name For A Small Window {i:02}"), "like": "2.5mm"}))
+            .unwrap();
+    }
+    let model = h.state().session.model.clone();
+    h.state_mut().text_types_dialog = Some(crate::texttypes::TextTypesDialog::new(&model, None));
+    h.run();
+    dialog_fits(
+        &h,
+        "text-types",
+        &["Text Types", "New…", "Duplicate…", "Rename…", "Delete", "Sample", "OK", "Cancel", "Apply"],
+        "Text Types",
+    );
 }
 
 #[test]

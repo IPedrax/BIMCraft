@@ -78,7 +78,7 @@ impl Orbit {
         self.triad = Over::default();
         let (Some(cam), Some(rect)) = (self.camera, Self::triad_rect(view, nav)) else { return (None, None) };
         // Over the view's widget, which senses clicks and drags: both are the triad's here and not the view's.
-        let response = ui.interact(rect, ui.id().with("triad"), Sense::click_and_drag());
+        let response = ui.interact(rect, ui.scope_id().with("triad"), Sense::click_and_drag());
         let mut asked = None;
         response.context_menu(|ui| {
             if let Some(chosen) = crate::view_house::menu_items(ui, &menu()) {
@@ -219,7 +219,7 @@ impl BimApp {
         let current = m.work_plane(m.default_3d()).resolve(m).ok();
         let surface = triad::plane(current.as_ref(), target, end);
         if self.run("work_plane", json!({"surface": surface})).is_some() {
-            self.status = Status { text: tf("Work plane square to the {} axis", &[end.axis_name()]), error: false };
+            self.status = Status { text: tf("Work plane square to the {} axis", &[end.axis_name()]), error: false, folders: Vec::new() };
         }
     }
 
@@ -231,9 +231,9 @@ impl BimApp {
             .default_3d()
             .is_some_and(|v| matches!(m.elements.get(v), Some(bimcraft_core::model::Element::View3D(v3)) if v3.work_plane.is_some()));
         if !own {
-            self.status = Status { text: t("The work plane is on the level already").into(), error: false };
+            self.status = Status { text: t("The work plane is on the level already").into(), error: false, folders: Vec::new() };
         } else if self.run("work_plane", json!({})).is_some() {
-            self.status = Status { text: t("Work plane back to the level").into(), error: false };
+            self.status = Status { text: t("Work plane back to the level").into(), error: false, folders: Vec::new() };
         }
     }
 

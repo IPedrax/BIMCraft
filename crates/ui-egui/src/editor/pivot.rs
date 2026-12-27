@@ -2,7 +2,7 @@
 //! it or on a selected plane and the click that pins it (a crossing of planes, a line's end, a sketch's point, else where
 //! the click is), the pivot's marker, its swing range and its rotate grip, a line's end grips (T18), and the pivot's rows in
 //! Properties: what it is pinned to, its Swing Angle with "=", its limits and Remove Pivot.
-use super::*;
+use super::{select_box::Picked, *};
 use crate::adaptive_editor::{Associating, Field, Tied, associating, equals};
 use bimcraft_core::family::Kind;
 use bimcraft_core::family::constraints::Edit;
@@ -206,6 +206,9 @@ impl FamilyEditor {
     /// Reference line `g` taken away; refused, saying why, while something is drawn on it. The dimensions and pivots that
     /// name it lose it.
     pub(crate) fn delete_line(&mut self, g: Guid) -> Result<(), String> {
+        if let Some(e) = self.deletion_refusal(&[Picked::Line(g)]) {
+            return Err(e);
+        }
         let mut f = self.family()?;
         let on = f.hosted_on(g);
         if !on.is_empty() {
@@ -223,9 +226,24 @@ impl FamilyEditor {
     /// end moved by so much.
     pub(super) fn drag_grip(&mut self, moved: GripMove) -> Option<String> {
         let f = self.family().ok()?;
+        let what = match moved {
+            GripMove::Rotate(g, _) if f.planes.iter().any(|p| p.guid == g) => Picked::Plane(g),
+            GripMove::Rotate(g, _) | GripMove::End(g, _, _) => Picked::Line(g),
+        };
+        if let Some(e) = self.pinned_refusal(&[what]) {
+            return Some(e);
+        }
         let values = self.values();
         let edits = match moved {
-            GripMove::Rotate(g, toward) => f.drag_pivot(&values, g, toward, true).map(|(_, e)| e).map_err(|e| e.message),
+            GripMove::Rotate(g, toward) => f.drag_pivot(&values, g, toward, true).map_err(|e| e.message).and_then(|(angle, edits)| {
+                if f.pivot_of(g).is_some_and(|(_, p)| (f.swing_value(p, &values) - angle).abs() > 1e-9)
+                    && let Some(part) = f.pinned_hosted_on(g).next()
+                    && let Some(e) = self.pinned_refusal(&[part])
+                {
+                    return Err(e);
+                }
+                Ok(edits)
+            }),
             GripMove::End(g, spot, by) => f.drag_line_end(&values, g, spot, by),
         };
         match edits {

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>Unpin</title>
+<g transform="translate(0.12 0.12) scale(0.6569)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="12" cy="6.5" r="3.5"/>
+<path d="M8 10h8l1.5 4h-11zM12 14v7.4"/>
+<path d="M4 21 20 3"/>
+</g>
+</g>
+</svg>

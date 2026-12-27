@@ -19,8 +19,8 @@ use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_core::render::{PAPER, Rgb};
 use egui::{
-    Align, Button, Color32, ComboBox, Context, DragValue, Grid, Id as UiId, Layout, RichText, ScrollArea, Sense, Shape, Stroke, TextEdit,
-    Ui, WidgetInfo, WidgetType, pos2, vec2,
+    Align, Button, Color32, ComboBox, Context, DragValue, Grid, Id as UiId, Layout, RichText, Role, ScrollArea, Sense, Shape, Stroke,
+    TextEdit, Ui, WidgetInfo, pos2, vec2,
 };
 use serde_json::{Value, json};
 
@@ -59,7 +59,7 @@ struct TypeRow {
 /// The Fill Patterns dialog: its tab, the types and patterns as edited.
 pub(crate) struct FillPatternsDialog {
     /// Edit Type's pages: the type (0), or the patterns (1), which are all Manage's dialog shows.
-    tab: usize,
+    pub(crate) tab: usize,
     types: Vec<TypeRow>,
     patterns: Vec<PatternRow>,
     /// Patterns deleted: their rows stay, so the types' indices do, and are skipped.
@@ -68,9 +68,10 @@ pub(crate) struct FillPatternsDialog {
     editing: Option<usize>,
     /// Edit Type's current row and the instances to assign it to; None opens Manage's table.
     subject: Option<(usize, Vec<Id>)>,
+    pub(crate) family_region: Option<crate::editor::own_styles::RegionSubject>,
     /// Edit Type's new name being typed, for a duplicate or a rename.
     naming: Naming,
-    error: Option<String>,
+    pub(crate) error: Option<String>,
     /// What the last import or export said, and whether something went wrong or was left out.
     note: Option<(String, bool)>,
     /// Whether the patterns of a file replace those of the same name in the draft; else they are left out.
@@ -85,6 +86,8 @@ pub(crate) struct FillPatternsDialog {
     picked: Vec<Id>,
     /// Redefine: the row whose pattern the lines picked make anew; none, New Pattern > Custom makes a new one.
     redefine: Option<usize>,
+    /// The family document whose own patterns and types it edits, from its Manage tab; none, the project's.
+    pub(crate) family: Option<crate::editor::tabs::DocId>,
 }
 
 /// What the Patterns tab's buttons ask of the app: a file to import from, or to export to; or the lines of a custom pattern,
@@ -107,10 +110,24 @@ enum Step {
 impl FillPatternsDialog {
     /// Open on the project's region types and fill patterns.
     pub(crate) fn new(m: &Model) -> FillPatternsDialog {
+        Self::of(&m.fill_patterns, &m.region_types)
+    }
+
+    /// Open on family document `doc`'s own, `patterns` and `types` (`editor/own_styles.rs`).
+    pub(crate) fn for_family(
+        doc: crate::editor::tabs::DocId,
+        patterns: &BTreeMap<String, FillPattern>,
+        types: &BTreeMap<String, FilledRegionType>,
+    ) -> FillPatternsDialog {
+        FillPatternsDialog { family: Some(doc), ..Self::of(patterns, types) }
+    }
+
+    /// Open on `fill_patterns` and `region_types`.
+    fn of(fill_patterns: &BTreeMap<String, FillPattern>, region_types: &BTreeMap<String, FilledRegionType>) -> FillPatternsDialog {
         let patterns: Vec<PatternRow> =
-            m.fill_patterns.iter().map(|(n, p)| PatternRow { was: Some(n.clone()), name: n.clone(), pattern: p.clone() }).collect();
+            fill_patterns.iter().map(|(n, p)| PatternRow { was: Some(n.clone()), name: n.clone(), pattern: p.clone() }).collect();
         let row = |n: &Option<String>| n.as_ref().and_then(|n| patterns.iter().position(|r| r.name == *n));
-        let types = (m.region_types.iter())
+        let types = (region_types.iter())
             .map(|(n, x)| TypeRow {
                 was: Some(n.clone()),
                 name: n.clone(),
@@ -122,7 +139,7 @@ impl FillPatternsDialog {
             })
             .collect();
         let gone = vec![false; patterns.len()];
-        let held = (m.fill_patterns.clone(), m.region_types.clone());
+        let held = (fill_patterns.clone(), region_types.clone());
         FillPatternsDialog {
             tab: 1,
             types,
@@ -130,6 +147,7 @@ impl FillPatternsDialog {
             gone,
             editing: None,
             subject: None,
+            family_region: None,
             naming: Naming::None,
             error: None,
             note: None,
@@ -139,6 +157,7 @@ impl FillPatternsDialog {
             made: None,
             picked: Vec::new(),
             redefine: None,
+            family: None,
         }
     }
 
@@ -210,10 +229,26 @@ impl FillPatternsDialog {
         d
     }
 
+    pub(crate) fn edit_family_region(
+        doc: crate::editor::tabs::DocId,
+        styles: &crate::editor::OwnStyles,
+        name: &str,
+        subject: crate::editor::own_styles::RegionSubject,
+    ) -> Self {
+        let mut d = Self::for_family(doc, &styles.fill_patterns, &styles.region_types);
+        let row = d.types.iter().position(|r| r.name == name).unwrap_or(0);
+        (d.subject, d.tab, d.family_region) = (Some((row, Vec::new())), 0, Some(subject));
+        d
+    }
+
+    pub(crate) fn selected_region_type(&self) -> Option<&str> {
+        self.types.get(self.subject.as_ref()?.0).map(|t| t.name.trim())
+    }
+
     /// What stops the draft being applied: a project that changed since it was opened (an agent's command, say), whose
     /// patterns and types the draft would undo or delete unseen; or a name left blank or used twice.
-    fn check(&self, m: &Model) -> Result<(), String> {
-        if self.held.0 != m.fill_patterns || self.held.1 != m.region_types {
+    pub(crate) fn check(&self, patterns: &BTreeMap<String, FillPattern>, types: &BTreeMap<String, FilledRegionType>) -> Result<(), String> {
+        if self.held.0 != *patterns || self.held.1 != *types {
             return Err(t("The project changed while this window was open: Cancel, and open it again.").to_string());
         }
         self.validate_names()
@@ -240,9 +275,20 @@ impl FillPatternsDialog {
         self.patterns.iter().enumerate().filter(|(i, _)| !self.gone[*i])
     }
 
+    /// The draft as a family holds it: its patterns and types, and the ones renamed (the name each had, the one it has).
+    pub(crate) fn drafted_for_family(&self) -> crate::editor::own_styles::FillDraft {
+        let patterns = self.live().map(|(_, r)| (r.name.trim().to_string(), r.pattern.clone())).collect();
+        let types = self.types.iter().map(|r| (r.name.trim().to_string(), self.region_type(r))).collect();
+        let renamed_patterns = self.live().filter_map(|(_, r)| r.was.clone().map(|w| (w, r.name.trim().to_string()))).collect();
+        let renamed_types = self.types.iter().filter_map(|r| r.was.clone().map(|w| (w, r.name.trim().to_string()))).collect();
+        crate::editor::own_styles::FillDraft { patterns, types, renamed_patterns, renamed_types }
+    }
+
     /// A type as the project would hold it, its patterns by their names in the draft.
     fn region_type(&self, r: &TypeRow) -> FilledRegionType {
-        let name = |i: Option<usize>| i.and_then(|i| self.patterns.get(i)).map(|p| p.name.clone());
+        let name = |i: Option<usize>| {
+            i.filter(|i| !self.gone.get(*i).copied().unwrap_or(true)).and_then(|i| self.patterns.get(i)).map(|p| p.name.trim().to_string())
+        };
         FilledRegionType {
             foreground: name(r.foreground),
             foreground_color: r.foreground_color,
@@ -292,27 +338,27 @@ fn fresh(base: &str, taken: &[&str]) -> String {
 /// A text field named `name` for screen readers.
 fn name_field(ui: &mut Ui, text: &mut String, name: String) {
     let r = ui.add_sized(vec2(150.0, 20.0), TextEdit::singleline(text));
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, name.clone()));
+    r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, name.clone()));
 }
 
 /// A button of a row of the list, `width` wide, named `name` for screen readers, showing `text`, saying `tip`.
 fn row_button(ui: &mut Ui, text: &str, name: String, tip: &str, width: f32) -> bool {
     let r = ui.add(Button::new(text).small().min_size(vec2(width, 0.0)));
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, name.clone()));
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, true, name.clone()));
     r.on_hover_text(tip).clicked()
 }
 
 /// A small button named `name` for screen readers, showing `text`.
 fn named_button(ui: &mut Ui, text: &str, name: String) -> bool {
     let r = ui.add(Button::new(text).small());
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, name.clone()));
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, true, name.clone()));
     r.clicked()
 }
 
 /// A colour button named `name`: red, green and blue only, since the alpha slider of an RGBA button premultiplies them.
 fn colour_field(ui: &mut Ui, rgb: &mut [u8; 3], name: String) {
     let r = crate::colour::srgb(ui, rgb);
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::ColorButton, true, name.clone()));
+    r.widget_info(|| WidgetInfo::labeled(Role::ColorWell, true, name.clone()));
 }
 
 /// A swatch of `p`, `width` x 22 px, in `colour`: a drafting pattern at 5 px to its mm, a model one at a tenth of a px. A
@@ -361,7 +407,7 @@ fn pattern_pick(ui: &mut Ui, row: &mut Option<usize>, names: &[(usize, String)],
             ui.selectable_value(row, Some(*p), n);
         }
     });
-    c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, label.clone()));
+    c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, label.clone()));
 }
 
 /// The lines of pattern `d.editing`, one a row: its angle, origin and spacing; Delete; Add Line and Done, and a gap under them.
@@ -375,7 +421,7 @@ fn families(ui: &mut Ui, d: &mut FillPatternsDialog, room: f32) {
     let mut delete = None;
     // The heading above, the row of buttons and the gap below are not the rows' room.
     let rows = (room - 2.0 * dialog_row(ui) - 6.0 - EDITOR_GAP).max(60.0);
-    ScrollArea::vertical().id_salt("pattern-families-rows").max_height(rows).show(ui, |ui| {
+    ScrollArea::vertical().auto_shrink([false, true]).id_salt("pattern-families-rows").max_height(rows).show(ui, |ui| {
         Grid::new("pattern-families").striped(true).num_columns(6).show(ui, |ui| {
             for h in ["", "Angle", msg!("X"), msg!("Y"), msg!("Spacing"), ""] {
                 ui.label(RichText::new(t(h)).strong());
@@ -393,7 +439,7 @@ fn families(ui: &mut Ui, d: &mut FillPatternsDialog, room: f32) {
                 ] {
                     let label = name(what);
                     let r = ui.add(DragValue::new(v).range(range).speed(0.1).max_decimals(3));
-                    r.widget_info(|| WidgetInfo::labeled(WidgetType::DragValue, true, label.clone()));
+                    r.widget_info(|| WidgetInfo::labeled(Role::SpinButton, true, label.clone()));
                 }
                 if named_button(ui, t("Delete"), name("Delete")) {
                     delete = Some(k);
@@ -410,7 +456,7 @@ fn families(ui: &mut Ui, d: &mut FillPatternsDialog, room: f32) {
         if ui.button(t("Add Line")).clicked() && r.pattern.lines.len() < fills::MAX_FAMILIES {
             r.pattern.lines.push(HatchLine::simple(0.0, if r.pattern.target == Target::Model { 100.0 } else { 2.0 }));
         }
-        done = ui.button(t("Done")).clicked();
+        done = ui.add(crate::popup::primary(t("Done"))).clicked();
     });
     // Apart from New Pattern and the files' buttons under it.
     ui.add_space(EDITOR_GAP);
@@ -522,6 +568,7 @@ fn patterns_tab(ui: &mut Ui, d: &mut FillPatternsDialog, below: f32) -> Option<F
     );
     ui.add_space(4.0);
     let ink = ui.visuals().text_color();
+    let family = d.family;
     let (mut delete, mut redefine) = (None, None);
     // Edit Lines and Redefine share a column: one width, the wider name's, in any language.
     let row_width = [t("Edit Lines"), t("Redefine")]
@@ -531,7 +578,7 @@ fn patterns_tab(ui: &mut Ui, d: &mut FillPatternsDialog, below: f32) -> Option<F
         + 2.0 * ui.spacing().button_padding.x;
     let room = dialog_room(ui, below + dialog_row(ui));
     let editor = if d.editing.is_some() { room / 2.0 } else { 0.0 };
-    ScrollArea::vertical().max_height(room - editor).show(ui, |ui| {
+    ScrollArea::vertical().auto_shrink([false, true]).max_height(room - editor).show(ui, |ui| {
         Grid::new("fill-patterns").striped(true).num_columns(8).show(ui, |ui| {
             for h in ["Name", "Type", msg!("Sample"), "", ""] {
                 ui.label(RichText::new(t(h)).strong());
@@ -547,7 +594,7 @@ fn patterns_tab(ui: &mut Ui, d: &mut FillPatternsDialog, below: f32) -> Option<F
                     ui.selectable_value(&mut r.pattern.target, Target::Drafting, t("Drafting"));
                     ui.selectable_value(&mut r.pattern.target, Target::Model, t("Model"));
                 });
-                c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, label.clone()));
+                c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, label.clone()));
                 // One made of lines is rescaled: drafting, it is the drawing on paper at its view's scale.
                 if r.pattern.target != target {
                     let to = r.pattern.target;
@@ -561,13 +608,14 @@ fn patterns_tab(ui: &mut Ui, d: &mut FillPatternsDialog, below: f32) -> Option<F
                 };
                 // The swatch says what it is to screen readers, and in its tip.
                 let sample = ui.scope(|ui| swatch(ui, Some(&r.pattern), 110.0, ink, None)).response;
-                sample.widget_info(|| WidgetInfo::labeled(WidgetType::Image, true, tip.clone()));
+                sample.widget_info(|| WidgetInfo::labeled(Role::Image, true, tip.clone()));
                 sample.on_hover_text(tip);
                 // Whole lines are edited line by line; one made of lines drawn is made again from lines picked; another (dashed,
                 // imported or a starter's) is kept as it came.
                 if r.pattern.drawn.is_some() {
                     let tip = t("Pick the lines and the tile's corners again: the pattern keeps its name");
-                    if row_button(ui, t("Redefine"), tf("{}: Redefine", &[&who]), tip, row_width) {
+                    let on = family.is_none();
+                    if ui.add_enabled_ui(on, |ui| row_button(ui, t("Redefine"), tf("{}: Redefine", &[&who]), tip, row_width)).inner {
                         redefine = Some(i);
                     }
                 } else if r.pattern.whole_lines() {
@@ -609,7 +657,9 @@ fn patterns_tab(ui: &mut Ui, d: &mut FillPatternsDialog, below: f32) -> Option<F
             simple =
                 ui.button(t("Simple Lines")).on_hover_text(t("Parallel lines at an angle and a spacing, crosshatched or not")).clicked();
             let tip = t("Made of detail lines picked in the plan, repeating the rectangle between two corners");
-            if ui.button(t("Custom")).on_hover_text(tip).clicked() {
+            let custom = ui.add_enabled(family.is_none(), Button::new(t("Custom"))).on_hover_text(tip);
+            let custom = custom.on_disabled_hover_text(t("The lines are picked in a project's plan: make the pattern there."));
+            if custom.clicked() {
                 (d.redefine, ask) = (None, Some(FileAsk::Custom));
             }
         });
@@ -703,8 +753,11 @@ impl BimApp {
         let (mut ok, mut apply, mut cancel, mut ask, mut step) = (false, false, false, None, None);
         let width = if editing && d.tab == 0 && d.made.is_none() { typeprops::WIDTH } else { WIDTH };
         let units = self.session.model.units;
-        let r = Modal::new(UiId::new("fill-patterns"), t(if editing { "Type Properties" } else { msg!("Fill Patterns") }))
+        let r = Modal::new(UiId::unique("fill-patterns"), t(if editing { "Type Properties" } else { msg!("Fill Patterns") }))
+            .icon(if editing { crate::icons::Icon::TypeProperties } else { crate::icons::Icon::FillPatterns })
             .width(width)
+            // Tall even with few patterns, so the New Pattern list opens inside it and doesn't grow its window.
+            .min_height(if editing && d.tab == 0 { 0.0 } else { MIN_HEIGHT })
             .show(ctx, |ui| {
                 crate::popup::body(ui, |ui| {
                     if let Some(made) = &d.made {
@@ -753,10 +806,16 @@ impl BimApp {
             Some(Step::Drop) => (d.made, d.redefine) = (None, None),
             None => {}
         }
-        let failed = (ok || apply) && !self.apply_fill_patterns(&mut d, apply);
+        let failed = (ok || apply)
+            && !match d.family {
+                Some(doc) => self.apply_family_fill_patterns(&mut d, doc, apply),
+                None => self.apply_fill_patterns(&mut d, apply),
+            };
+        // A family's closes with its document.
+        let gone = d.family.is_some_and(|doc| self.family_of(doc).is_none());
         // The draft is read only for the file it is exported to.
         let drafted = matches!(ask, Some(FileAsk::Export)).then(|| d.drafted());
-        if failed || !(ok || cancel || r.should_close()) {
+        if !gone && (failed || !(ok || cancel || r.should_close())) {
             self.fill_patterns_dialog = Some(d);
         }
         match (ask, drafted) {
@@ -808,7 +867,7 @@ impl BimApp {
         let Some(d) = self.fill_patterns_dialog.as_mut().filter(|d| d.picking == Some(Picking::Lines)) else { return };
         if lines.is_empty() {
             let text = t("Select the detail lines the pattern is made of, then press Enter.").to_string();
-            self.status = Status { text, error: true };
+            self.status = Status { text, error: true, folders: Vec::new() };
             return;
         }
         d.picking = Some(Picking::Corners(lines));
@@ -846,7 +905,7 @@ impl BimApp {
                 self.tool = Tool::Modify;
             }
             Err(e) => {
-                self.status = Status { text: e, error: true };
+                self.status = Status { text: e, error: true, folders: Vec::new() };
                 self.tool = Tool::PatternCorner(None);
             }
         }
@@ -861,7 +920,8 @@ impl BimApp {
         d.types.iter_mut().for_each(|r| r.name = r.name.trim().to_string());
         d.patterns.iter_mut().for_each(|r| r.name = r.name.trim().to_string());
         let selected = d.subject.as_ref().and_then(|(i, ids)| d.types.get(*i).map(|r| (r.name.clone(), ids.clone())));
-        let done = d.check(&self.session.model).and_then(|()| {
+        let checked = d.check(&self.session.model.fill_patterns, &self.session.model.region_types);
+        let done = checked.and_then(|()| {
             let mut commands = d.commands(&self.session.model);
             if let Some((name, ids)) = &selected
                 && !ids.is_empty()
@@ -875,7 +935,7 @@ impl BimApp {
         });
         if let Err(e) = done {
             d.error = Some(e.clone());
-            self.status = Status { text: e, error: true };
+            self.status = Status { text: e, error: true, folders: Vec::new() };
             return false;
         }
         self.status = Status::default();
@@ -926,13 +986,16 @@ impl BimApp {
         };
         match &mut self.fill_patterns_dialog {
             Some(d) => d.note = Some((text, error)),
-            None => self.status = Status { text, error },
+            None => self.status = Status { text, error, folders: Vec::new() },
         }
     }
 }
 
 /// How wide the dialog is: its list's columns, and the row of buttons under them.
 const WIDTH: f32 = 560.0;
+
+/// How tall the patterns' page is at least, a list of a few as well.
+const MIN_HEIGHT: f32 = 520.0;
 
 /// How tall the preview of a pattern made of lines is.
 const MADE_HEIGHT: f32 = 300.0;
@@ -947,7 +1010,7 @@ fn made_preview(ui: &mut Ui, made: &Made, of: Option<&str>, units: bimcraft_core
     ui.label(tf("{} line families, repeating a tile {} × {} (outlined).", &[&families, &w, &h]));
     ui.add_space(4.0);
     let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), MADE_HEIGHT), Sense::hover());
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::Image, true, t("Pattern preview")));
+    r.widget_info(|| WidgetInfo::labeled(Role::Image, true, t("Pattern preview")));
     let (paper, ink) = (crate::canvas::color(PAPER), crate::canvas::color(Rgb(0, 0, 0)));
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 0.0, paper);

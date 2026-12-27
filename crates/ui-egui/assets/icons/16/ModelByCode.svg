@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>ModelByCode</title>
+<g transform="translate(0.48 0.16) scale(0.6400)">
+<g fill="none" stroke="#353535" stroke-width="2.06" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2 7 L17 7 L17 22 L2 22 Z"/>
+<path d="M2 7 L6.5 2.5 L21.5 2.5 L17 7"/>
+<path d="M21.5 2.5 L21.5 17.5 L17 22"/>
+</g>
+<g fill="none" stroke="#353535" stroke-width="1.60" stroke-linecap="round" stroke-linejoin="round">
+<path d="M5.8 10.9 C4.8 10.9 5.8 14.5 4.3 14.5"/>
+<path d="M4.3 14.5 C5.8 14.5 4.8 18.1 5.8 18.1"/>
+<path d="M13.2 10.9 C14.2 10.9 13.2 14.5 14.7 14.5"/>
+<path d="M14.7 14.5 C13.2 14.5 14.2 18.1 13.2 18.1"/>
+<path d="M8.3 11.65 L7.9 17.35"/>
+<path d="M11.1 11.65 L10.7 17.35"/>
+<path d="M7 13.1 L12 13.1"/>
+<path d="M6.8 15.9 L11.8 15.9"/>
+</g>
+</g>
+</svg>

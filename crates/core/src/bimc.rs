@@ -378,7 +378,9 @@ impl Zip {
 
 /// `m` as compact JSON, its elements written on every core: the text `serde_json::to_string` makes of it, byte for byte (a test
 /// holds it to that), in a fraction of the time for a project of a million elements.
-pub fn json<T: Serialize>(m: &T, elements: &crate::ids::Elements) -> Result<String, String> {
+/// With `derived`, the shared nested instances' elements are written too, as a Co-Work host sends them with their ids; a file
+/// never holds them.
+pub fn json<T: Serialize>(m: &T, elements: &crate::ids::Elements, derived: bool) -> Result<String, String> {
     // The rest of the model, with its elements left empty, then theirs put where its own empty map is.
     let rest = serde_json::to_string(m).map_err(|e| e.to_string())?;
     let Some(at) = top_level_key(&rest, "elements") else { return Err("a model's JSON has no `elements`".into()) };
@@ -392,7 +394,9 @@ pub fn json<T: Serialize>(m: &T, elements: &crate::ids::Elements) -> Result<Stri
         #[serde(flatten)]
         e: &'a crate::model::Element,
     }
-    let all: Vec<(crate::ids::Id, crate::ids::Guid, &crate::model::Element)> = elements.with_guids().collect();
+    // A shared nested instance's element is worked out from its host, never written (`crate::nested_elements`).
+    let all: Vec<(crate::ids::Id, crate::ids::Guid, &crate::model::Element)> =
+        elements.with_guids().filter(|(_, _, e)| derived || !matches!(e, crate::model::Element::Nested(_))).collect();
     let parts: Vec<String> = all
         .par_chunks(4096)
         .map(|chunk| {
@@ -517,7 +521,7 @@ mod tests {
         let m = &s.model;
         let mut bare = (**m).clone();
         bare.elements = crate::ids::Elements::new();
-        assert_eq!(json(&bare, &m.elements).unwrap(), serde_json::to_string(&**m).unwrap());
+        assert_eq!(json(&bare, &m.elements, false).unwrap(), serde_json::to_string(&**m).unwrap());
         // A key named as the top's, inside a value or a string, isn't the top's.
         assert_eq!(top_level_key(r#"{"a":{"elements":1},"b":"\"elements\":2","elements":{}}"#, "elements"), Some(52));
     }

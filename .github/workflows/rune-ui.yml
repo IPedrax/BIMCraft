@@ -5,9 +5,11 @@ name: Rune UI
 
 on:
   push:
-    # Every work branch gets the check job, as in ci.yml; the builds and the measurements below are for IPedrax-Test/Rune-GUI itself, and
-    # for a dispatch (their `if`).
-    branches: [main, 'IPedrax-Test/**']
+    # main and the Rune work branches get the check job. Rune is built beside the egui app and ships in none of the packages, but any
+    # change to the core's crate started its three jobs of 40 to 70 minutes (macOS's too) on every work branch, 12 of the last 40 runs
+    # on 2026-12-18 and a second set of caches in the repository's 10 GB; a core change that breaks Rune shows on main's run. The builds
+    # and the measurements below are for IPedrax-Test/Rune-GUI itself, and for a dispatch (their `if`).
+    branches: [main, 'IPedrax-Test/Rune-GUI*']
     paths:
       - 'Cargo.toml'
       - 'crates/ui-rune/**'
@@ -16,9 +18,10 @@ on:
       - 'translations/ui/**'
       - 'ci/measure-ui.sh'
       - '.github/workflows/rune-ui.yml'
+  # Only what is Rune's own: the root manifest is a workspace Rune is not in, so a pull request that bumps a dependency there (or adds
+  # one) started three jobs for nothing. A version bump reaches main, where the push above covers it.
   pull_request:
     paths:
-      - 'Cargo.toml'
       - 'crates/ui-rune/**'
       - '.github/workflows/rune-ui.yml'
   workflow_dispatch:
@@ -72,8 +75,11 @@ jobs:
       - name: Rust
         run: rustup toolchain install 1.99.1 --profile minimal --component clippy --component rustfmt
 
+      # `key: rune` in each of the caches here: their keys are ci.yml's (`check` is a job of both) and the repository's 10 GB held Rune's
+      # next to the CI's. With it cache-cleanup.yml knows which are Rune's, and drops them first when the 10 GB run short.
       - uses: Swatinem/rust-cache@v2
         with:
+          key: rune
           workspaces: crates/ui-rune
           save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/IPedrax-Test/Rune-GUI' }}
 
@@ -122,6 +128,7 @@ jobs:
         run: rustup toolchain install 1.99.1 --profile minimal
       - uses: Swatinem/rust-cache@v2
         with:
+          key: rune
           workspaces: crates/ui-rune
           save-if: ${{ github.ref == 'refs/heads/IPedrax-Test/Rune-GUI' }}
       - name: Build
@@ -146,6 +153,7 @@ jobs:
         run: rustup update stable && rustup default stable
       - uses: Swatinem/rust-cache@v2
         with:
+          key: rune
           save-if: ${{ github.ref == 'refs/heads/IPedrax-Test/Rune-GUI' }}
       - name: A tower project
         env:
@@ -261,6 +269,7 @@ jobs:
         run: rustup toolchain install 1.99.1 --profile minimal
       - uses: Swatinem/rust-cache@v2
         with:
+          key: rune
           workspaces: crates/ui-rune
           save-if: ${{ github.ref == 'refs/heads/IPedrax-Test/Rune-GUI' }}
       - name: Build

@@ -458,8 +458,9 @@ fn a_scan_with_a_colour_of_its_own_keeps_it_and_the_buttons_tip_says_so() {
     for _ in 0..4 {
         h.run();
     }
-    let said = painted_text(&h).into_iter().find(|t| t.starts_with("High Contrast Point Clouds:")).unwrap_or_default();
-    assert!(said.contains("a colour of its own in Visibility/Graphics keeps it"), "{said:?}");
+    // Its name is the tip's first line, in bold; what it does is the line under it.
+    let said = painted_text(&h).into_iter().find(|t| t.contains("a colour of its own in Visibility/Graphics keeps it"));
+    assert!(said.is_some(), "{:?}", painted_text(&h));
 }
 
 /// A scan file big enough to be read on a thread of its own: a wall face like [`face`]'s, its points 1 cm apart.
@@ -621,7 +622,9 @@ fn rebuild_index_builds_on_a_thread_of_its_own_in_the_reading_box_and_comes_in_a
     while h.state().cloud_reading.is_some() {
         assert!(h.query_by_label("Rebuilding the index of survey").is_some(), "the progress box shows while it's built");
         assert_eq!(id(&h), before);
-        h.run();
+        // One frame at a time: `run()` keeps repainting for the animated progress bar and would hit its
+        // step cap on a slow machine before the worker thread finishes.
+        h.step();
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     h.run();
@@ -755,9 +758,11 @@ fn a_scan_whose_index_is_missing_says_so_in_the_browser_and_find_index_reads_it_
     assert!(h.state_mut().save_to(&project));
     type_into(&mut h, "Search the Project Browser", "survey");
     assert!(h.query_by_label("Point Clouds").is_some(), "the browser lists the scans");
-    // The index is moved away, and the project opened again.
+    // The index is moved away, and the project closed and opened again (opened while open, it would only come forward).
     let (was, moved) = (dir.path().join("house_clouds").join("survey.bimpc"), dir.path().join("moved.bimpc"));
     std::fs::rename(&was, &moved).unwrap();
+    let (uid, ctx) = (h.state().project_seq, h.ctx.clone());
+    h.state_mut().close_project_uid(uid, &ctx);
     assert!(h.state_mut().open_path(&project));
     h.run();
     type_into(&mut h, "Search the Project Browser", "survey");
@@ -850,6 +855,7 @@ fn the_3d_view_streams_the_nodes_of_an_indexed_scan_as_it_moves_and_its_picture_
                 unit: egui::MouseWheelUnit::Point,
                 delta: egui::vec2(0.0, by),
                 modifiers: egui::Modifiers::NONE,
+                source: egui::MouseWheelSource::Unknown,
             });
             h.step();
         }

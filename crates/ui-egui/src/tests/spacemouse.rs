@@ -30,6 +30,7 @@ fn a_held_cap_turns_and_zooms_the_active_3d_view_and_the_wheel_waits() {
         delta: vec2(0.0, 120.0),
         phase: TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     frames(&mut h, 3);
     let spun = h.state().orbit.camera.unwrap();

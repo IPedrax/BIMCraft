@@ -127,17 +127,19 @@ impl FormLine {
 
     /// Its numbers, each once.
     pub fn exprs(&self) -> Vec<&Expr> {
-        match &self.curve {
-            FormCurve::Line { start, end, turn } => start.iter().chain(end).chain(turn).collect(),
-            FormCurve::Circle { centre, radius } => centre.iter().chain([radius]).collect(),
-        }
+        self.curve.exprs()
     }
 
     /// Its numbers, each once, to change.
     pub fn exprs_mut(&mut self) -> Vec<&mut Expr> {
+        self.curve.exprs_mut()
+    }
+
+    /// Its points (its ends, a circle's centre), to change: not its turn or its radius.
+    pub fn points_mut(&mut self) -> Vec<&mut [Expr; 2]> {
         match &mut self.curve {
-            FormCurve::Line { start, end, turn } => start.iter_mut().chain(end.iter_mut()).chain(turn.iter_mut()).collect(),
-            FormCurve::Circle { centre, radius } => centre.iter_mut().chain([radius]).collect(),
+            FormCurve::Line { start, end, .. } => vec![start, end],
+            FormCurve::Circle { centre, .. } => vec![centre],
         }
     }
 
@@ -157,10 +159,33 @@ impl FormLine {
     /// It as the project's sketches draw it, its numbers read by `num`: a line, an arc, or a circle. Refused where a number
     /// can't be read, or what it comes to is no line.
     pub fn curve<'a>(&'a self, num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>) -> Result<SketchLine, String> {
+        Ok(SketchLine { id: self.id, guid: self.guid, ..SketchLine::from(self.curve.drawn(num)?) })
+    }
+}
+
+impl FormCurve {
+    /// Its numbers, each once.
+    pub fn exprs(&self) -> Vec<&Expr> {
+        match self {
+            FormCurve::Line { start, end, turn } => start.iter().chain(end).chain(turn).collect(),
+            FormCurve::Circle { centre, radius } => centre.iter().chain([radius]).collect(),
+        }
+    }
+
+    /// Its numbers, each once, to change.
+    pub fn exprs_mut(&mut self) -> Vec<&mut Expr> {
+        match self {
+            FormCurve::Line { start, end, turn } => start.iter_mut().chain(end.iter_mut()).chain(turn.iter_mut()).collect(),
+            FormCurve::Circle { centre, radius } => centre.iter_mut().chain([radius]).collect(),
+        }
+    }
+
+    /// The line, arc or circle its numbers, read by `num`, make ([`FormLine::curve`]).
+    pub fn drawn<'a>(&'a self, num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>) -> Result<crate::curves::Curve, String> {
         let pt = |p: &'a [Expr; 2], num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>| -> Result<P2, String> {
             Ok(P2(num(&p[0])?, num(&p[1])?))
         };
-        let curve = match &self.curve {
+        let curve = match self {
             FormCurve::Line { start, end, turn } => {
                 let (a, b) = (pt(start, num)?, pt(end, num)?);
                 let turn = match turn {
@@ -182,7 +207,7 @@ impl FormLine {
                 crate::curves::Curve::Circle { centre: c, radius: r }
             }
         };
-        Ok(SketchLine { id: self.id, guid: self.guid, ..SketchLine::from(curve) })
+        Ok(curve)
     }
 }
 
@@ -244,16 +269,17 @@ pub fn axis_line(axis: &[[Expr; 2]; 2]) -> FormLine {
 }
 
 /// `new` (lines drawn on screen, by sketch mode) with what `old` held where they are the same: a line that keeps the GUID
-/// it had and comes, read by `num`, to where it was shown (`shown`: `old` as the type flexes it, F7b; within [`TOL`]) keeps
-/// what `old` holds, its formulas; a line moved or new holds numbers.
+/// it had and comes, read by `num`, to where it was shown (`shown`: `old` as the type flexes it, F7b; within a hundredth of a millimetre,
+/// so a length typed 1/32" longer isn't lost) keeps what `old` holds, its formulas; a line moved or new holds numbers.
 pub fn kept(old: &[FormLine], shown: &[FormLine], new: Vec<FormLine>, num: &mut dyn FnMut(&Expr) -> Result<f64, String>) -> Vec<FormLine> {
+    const NEAR: f64 = 0.01;
     let mut same = |a: &FormLine, b: &FormLine| -> bool {
         let (Ok(x), Ok(y)) = (a.curve(num), b.curve(num)) else { return false };
         let (px, py) = (x.curve.handles(), y.curve.handles());
         matches!(&x.curve, crate::curves::Curve::Circle { .. }) == matches!(&y.curve, crate::curves::Curve::Circle { .. })
             && px.len() == py.len()
-            && px.iter().zip(&py).all(|(p, q)| p.dist(*q) <= TOL)
-            && (x.curve.length() - y.curve.length()).abs() <= TOL
+            && px.iter().zip(&py).all(|(p, q)| p.dist(*q) <= NEAR)
+            && (x.curve.length() - y.curve.length()).abs() <= NEAR
     };
     new.into_iter()
         .map(|l| {
@@ -289,6 +315,12 @@ impl Form {
             Some(FormCurve::Line { start, end, .. }) => Some([start, end]),
             _ => None,
         }
+    }
+
+    /// Whether its shape is its sketch's: neither a file's triangles nor made by its code, which stand where they are made
+    /// and have no sketch, ends or plane to move, measure or lock.
+    pub fn sketched(&self) -> bool {
+        self.mesh.is_empty() && self.code.is_empty()
     }
 
     /// Whether it is a revolve: its sketch has an axis.
@@ -390,12 +422,40 @@ impl Form {
         if let (Some(s), Some(o)) = (self.sweep.as_mut(), old.sweep.as_ref()) {
             keep(&mut s.profile, &o.profile);
             keep(&mut s.end, &o.end);
+            for (l, o) in s.path.iter_mut().zip(&o.path) {
+                if crate::ids::unset(&l.id) && l.guid.is_nil() {
+                    (l.id, l.guid) = (o.id, o.guid);
+                }
+            }
         }
     }
 
     /// Its sketch's numbers, each once, and its top's and profiles' (F6).
     pub fn sketch_exprs(&self) -> impl Iterator<Item = &Expr> {
         self.all_lines().flat_map(FormLine::exprs)
+    }
+
+    /// [`Form::loops`], with the face each ring edge sweeps (in the order the regions' rings are walked, each outline then its
+    /// holes): the side of the profile line it lies along, by its GUID ([`super::faces::line_key`]: by its place in the
+    /// profile, where it has none). A circle's every chord is its line's.
+    pub fn loops_tagged<'a>(
+        &'a self,
+        num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>,
+    ) -> Result<(Vec<Region>, Vec<Vec<super::faces::FormFace>>), String> {
+        use super::faces::{Traced, line_key};
+        let regions = self.loops(num)?;
+        let lines: Vec<&'a FormLine> = self.boundary().collect();
+        if let (Some(_), Some(l)) = (self.circle_ref(), lines.first()) {
+            let key = line_key(0, l.guid);
+            let edges = regions.iter().map(|r| vec![key.clone(); r.outer.len()]).collect();
+            return Ok((regions, edges));
+        }
+        let mut drawn = Vec::with_capacity(lines.len());
+        for (i, l) in lines.iter().enumerate() {
+            drawn.push((line_key(i, l.guid), chorded(&l.curve(num)?).points()));
+        }
+        let edges = Traced::new(drawn).rings(&regions);
+        Ok((regions, edges))
     }
 
     /// The loops its profile makes, read by `num` for a type: each outline counter-clockwise with its holes clockwise, the
@@ -415,10 +475,9 @@ impl Form {
             if r <= 0.0 {
                 return Err(format!("its circle's radius is {r}; it needs one above zero"));
             }
-            let ring = (0..SEGMENTS)
-                .map(|k| (k as f64 * std::f64::consts::TAU / SEGMENTS as f64).sin_cos())
-                .map(|(s, c)| P2(x + r * c, y + r * s))
-                .collect();
+            let n = super::fineness::ring(r);
+            let ring =
+                (0..n).map(|k| (k as f64 * std::f64::consts::TAU / n as f64).sin_cos()).map(|(s, c)| P2(x + r * c, y + r * s)).collect();
             return Ok(vec![Region { outer: ring, holes: Vec::new() }]);
         }
         if let Some(corners) = self.corner_refs() {
@@ -502,24 +561,25 @@ pub enum Finish {
     CrossesAxis,
 }
 
-/// A line or an arc as straight pieces, an arc's [`SEGMENTS`] to a whole turn (at least one), a circle's all round: what a
-/// form is built of, and what its loops are found from. It keeps its id and GUID.
+/// A line or an arc as straight pieces, none shorter than [`MIN_CHORD`] where the curve allows: an arc's [`SEGMENTS`] to a
+/// whole turn (at least one), or as many as the build's [`super::Fineness`] needs, a circle's all round: what a form is
+/// built of, and what its loops are found from. It keeps its id and GUID.
 pub(crate) fn chorded(l: &SketchLine) -> SketchLine {
     use crate::curves::Curve;
-    let steps = |turn: f64| ((turn.abs() / 360.0 * SEGMENTS as f64) - 1e-9).ceil().max(1.0) as usize;
     let curve = match &l.curve {
         Curve::Poly { points, arcs, closed: false } if points.len() == 2 && arcs.first().is_some_and(|t| *t != 0.0) => {
             let ax = Axis::new(points[0], points[1], arcs[0]);
-            let n = steps(arcs[0]);
             let len = ax.length();
+            let n = super::fineness::steps(arcs[0], ax.radius().unwrap_or(0.0)).min(most_chords(len, 1));
             let mut pts: Vec<P2> = (0..n).map(|k| ax.at(len * k as f64 / n as f64, 0.0)).collect();
             pts[0] = points[0];
             pts.push(points[1]);
             Curve::Poly { points: pts, arcs: Vec::new(), closed: false }
         }
         Curve::Circle { centre, radius } => {
-            let ring = (0..SEGMENTS)
-                .map(|k| (k as f64 * std::f64::consts::TAU / SEGMENTS as f64).sin_cos())
+            let n = super::fineness::ring(*radius).min(most_chords(std::f64::consts::TAU * radius, 3));
+            let ring = (0..n)
+                .map(|k| (k as f64 * std::f64::consts::TAU / n as f64).sin_cos())
                 .map(|(s, c)| P2(centre.0 + radius * c, centre.1 + radius * s))
                 .collect();
             Curve::Poly { points: ring, arcs: Vec::new(), closed: true }
@@ -527,6 +587,15 @@ pub(crate) fn chorded(l: &SketchLine) -> SketchLine {
         other => other.clone(),
     };
     SketchLine { curve, ..l.clone() }
+}
+
+/// The shortest chord a curve is cut into, mm: past what a sketch joins ([`crate::sketch::JOIN`]), so the smallest arc or
+/// circle a sketch takes isn't refused as a polyline with points too close to tell apart.
+const MIN_CHORD: f64 = 2.0 * crate::sketch::JOIN;
+
+/// The most chords a curve `length` mm long is cut into, none shorter than [`MIN_CHORD`], and never fewer than `least`.
+fn most_chords(length: f64, least: usize) -> usize {
+    if length.is_finite() && length > 0.0 { ((length / MIN_CHORD).floor() as usize).max(least) } else { least }
 }
 
 /// The most edges of other forms a sketch snaps to and picks.
@@ -543,6 +612,10 @@ const CREASE: f64 = 20.0;
 pub struct Targets {
     pub traces: Vec<(P2, P2)>,
     pub segments: Vec<(P2, P2)>,
+    /// The plan's symbols, on a sketch whose plane is level (a region's on Ref. Level): each as its curve (an arc by its
+    /// centre and quadrants as well as its ends) and a text's or a label's point (`anchors`).
+    pub curves: Vec<crate::curves::Curve>,
+    pub anchors: Vec<P2>,
 }
 
 /// The edges of solid `tris` as drawn: where two faces meet at more than [`CREASE`], or where a face has no neighbour.
@@ -625,6 +698,19 @@ impl super::Family {
             let ((p, _), (q, _)) = (f.local(a), f.local(b));
             if p.dist(q) > TOL {
                 t.segments.push((p, q));
+            }
+        }
+        // The symbols, drawn in the plan, on a level plane facing up (a region's sketch, a form's on a level): where they
+        // stand on it, turned and moved but never over.
+        if f.z[2] > 1.0 - 1e-9
+            && let Ok(shapes) = self.snap_shapes(values)
+        {
+            let on = |p: P2| f.local([p.0, p.1, f.origin[2]]).0;
+            for (_, shape) in shapes {
+                match shape.moved(on) {
+                    super::SnapShape::Curve(c) => t.curves.push(c),
+                    super::SnapShape::Anchor(p) => t.anchors.push(p),
+                }
             }
         }
         t

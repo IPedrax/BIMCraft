@@ -74,9 +74,15 @@ impl Family {
         match *target {
             DimRef::Plane(g) => self.turn_plane(values, g, n, at, axis),
             DimRef::Line(g, _) => self.turn_line(values, g, n, at, axis),
-            DimRef::LinePoint(..) | DimRef::Point(..) => {
+            DimRef::ModelLine(_) => Err(Unsat::from(
+                "Align moves a model line along what it is drawn on and never turns it: rotate the plane it is drawn on, or give \
+                 it new ends with the family command's `model_line`"
+                    .to_string(),
+            )),
+            DimRef::LinePoint(..) | DimRef::Point(..) | DimRef::ModelLinePoint(..) => {
                 Err(Unsat::from("Align takes a plane or a line: a point faces no way to turn onto the reference".to_string()))
             }
+            DimRef::Symbol(..) => Err(Unsat::from("Align moves a symbol in its plan view".to_string())),
             DimRef::Sketch(..) | DimRef::Form(..) => {
                 Err(Unsat::from("Align turns a plane or a line onto the reference; a form's face must be parallel to it".to_string()))
             }

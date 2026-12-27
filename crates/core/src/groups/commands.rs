@@ -45,6 +45,15 @@ fn free_name(m: &Model, kind: Kind, base: &str) -> String {
     (1..).map(|k| format!("{base} {k}")).find(|n| !have.contains_key(n)).unwrap_or_default()
 }
 
+/// A model group type's name no type has yet: `base` itself, then `base 2`, `base 3`….
+pub(crate) fn free_model_name(m: &Model, base: &str) -> String {
+    let have = types(m, Kind::Model);
+    if !have.contains_key(base) {
+        return base.to_string();
+    }
+    (2..).map(|k| format!("{base} {k}")).find(|n| !have.contains_key(n)).unwrap_or_default()
+}
+
 /// Instance `id` taken away, its members left as plain elements.
 pub(crate) fn unplace(m: &mut Model, id: Id) {
     if let Some(g) = m.elements.guid(id) {
@@ -81,7 +90,8 @@ pub(crate) fn create_group(s: &mut Session, p: &Value) -> R {
     let c = "create_group";
     only(c, p, &["ids", "name", "origin", "level", "only"])?;
     let m = &s.model;
-    let given = ids_param(c, m, p)?;
+    // A valve box's valves with it: they are in no other's.
+    let given = crate::irrigation::boxes::with_valves(m, &ids_param(c, m, p)?);
     if given.is_empty() {
         return Err(bad(c, "`ids`: the elements to group"));
     }
@@ -137,7 +147,7 @@ pub(crate) fn create_group(s: &mut Session, p: &Value) -> R {
         Some(n) => n,
         None => free_name(m, kind, if kind == Kind::Model { "Model Group" } else { "Group" }),
     };
-    let placement = Placement { at: origin, angle: 0.0, mirrored: false };
+    let placement = Placement { at: origin, angle: 0.0, mirrored: false, rise: 0.0 };
     let (t, levels, slots) = super::type_of(m, &ids, kind, on, placement).map_err(|e| bad(c, e))?;
     let element = match kind {
         Kind::Model => Element::ModelGroup(ModelGroup {
@@ -149,10 +159,17 @@ pub(crate) fn create_group(s: &mut Session, p: &Value) -> R {
             mirrored: false,
             members: slots,
             flexible: false,
+            offset: 0.0,
         }),
-        Kind::Detail => {
-            Element::DetailGroup(DetailGroup { view: on, type_name: name.clone(), at: origin, angle: 0.0, mirrored: false, members: slots })
-        }
+        Kind::Detail => Element::DetailGroup(DetailGroup {
+            view: on,
+            type_name: name.clone(),
+            at: origin,
+            angle: 0.0,
+            mirrored: false,
+            members: slots,
+            order: 0,
+        }),
     };
     let m = s.model_mut();
     types_mut(m, kind).insert(name.clone(), t);
@@ -165,7 +182,7 @@ pub(crate) fn create_group(s: &mut Session, p: &Value) -> R {
 }
 
 /// The lowest level elements `ids` name.
-fn lowest_level(m: &Model, ids: &[Id]) -> Option<Guid> {
+pub(crate) fn lowest_level(m: &Model, ids: &[Id]) -> Option<Guid> {
     let named: BTreeSet<Guid> =
         ids.iter().filter_map(|id| m.elements.get(*id)).flat_map(Element::refs).filter(|g| m.level(*g).is_some()).collect();
     super::storeys(m).into_iter().find(|g| named.contains(g))
@@ -194,7 +211,11 @@ fn fill(c: &str, s: &mut Session, id: Id) -> Result<Vec<Id>, String> {
 /// The placement `p` gives: `at`, `angle` and `mirrored`.
 fn placement(c: &str, p: &Value) -> Result<Placement, String> {
     let at = point_opt(c, p, "at")?.ok_or_else(|| bad(c, "`at` [x, y], where the group's origin goes, is required"))?;
-    Ok(Placement { at, angle: degrees(num(c, p, "angle")?.unwrap_or(0.0)).rem_euclid(360.0), mirrored: flag(c, p, "mirrored")? })
+    let rise = num(c, p, "offset")?.unwrap_or(0.0);
+    if rise.abs() > crate::model::MAX_COORD {
+        return Err(bad(c, "`offset`, mm above the level, is out of range"));
+    }
+    Ok(Placement { at, angle: degrees(num(c, p, "angle")?.unwrap_or(0.0)).rem_euclid(360.0), mirrored: flag(c, p, "mirrored")?, rise })
 }
 
 /// Place Detail Group: one of type `type` in a view, its members made there.
@@ -212,7 +233,7 @@ pub(crate) fn detail_group(s: &mut Session, p: &Value) -> R {
     }
     let pl = placement(c, p)?;
     let view = m.guid(view_param(c, m, p, true)?);
-    let g = DetailGroup { view, type_name, at: pl.at, angle: pl.angle, mirrored: pl.mirrored, members: Vec::new() };
+    let g = DetailGroup { view, type_name, at: pl.at, angle: pl.angle, mirrored: pl.mirrored, members: Vec::new(), order: 0 };
     let id = s.model_mut().insert(Element::DetailGroup(g));
     let members = fill(c, s, id)?;
     Ok(json!({"id": id, "members": members}))
@@ -222,7 +243,7 @@ pub(crate) fn detail_group(s: &mut Session, p: &Value) -> R {
 /// Paste Aligned to Selected Levels places copies.
 pub(crate) fn model_group(s: &mut Session, p: &Value) -> R {
     let c = "model_group";
-    only(c, p, &["type", "at", "angle", "mirrored", "level", "levels", "flexible"])?;
+    only(c, p, &["type", "at", "angle", "mirrored", "level", "levels", "flexible", "offset"])?;
     let m = &s.model;
     let type_name = name_param(c, p, "type")?.ok_or_else(|| bad(c, "`type`, the model group to place, is required"))?;
     if !m.model_groups.contains_key(&type_name) {
@@ -261,6 +282,7 @@ pub(crate) fn model_group(s: &mut Session, p: &Value) -> R {
             mirrored: pl.mirrored,
             members: Vec::new(),
             flexible,
+            offset: pl.rise,
         };
         let id = s.model_mut().insert(Element::ModelGroup(g));
         all.extend(fill(c, s, id)?);
@@ -450,7 +472,7 @@ pub(crate) fn add_to_group(s: &mut Session, p: &Value) -> R {
     let Some(inst) = m.elements.get(group).and_then(instance) else { return Err(bad(c, "the group in Edit Group is gone")) };
     for &id in &ids {
         let e = m.elements.get(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
-        let k = super::kind_of(e).map_err(|why| bad(c, format!("{} {id} can't be grouped: {why}", e.category())))?;
+        let k = super::kind_of(m, e).map_err(|why| bad(c, format!("{} {id} can't be grouped: {why}", e.category())))?;
         if k != inst.kind {
             return Err(bad(c, format!("{} {id} can't join a {} group", e.category(), inst.kind.name())));
         }
@@ -509,6 +531,23 @@ pub(crate) fn remove_from_group(s: &mut Session, p: &Value) -> R {
     Ok(json!({"removing": ids}))
 }
 
+/// Carry over type ties to excluded members in their original positions among the edited ties.
+fn keep_excluded_relations(e: &mut Element, was: &Element, excluded: &BTreeSet<Guid>) {
+    let keep = |current: &mut Vec<Guid>, before: &[Guid]| {
+        if before.iter().any(|g| excluded.contains(g)) {
+            let mut active = std::mem::take(current).into_iter();
+            current.extend(before.iter().filter_map(|g| if excluded.contains(g) { Some(*g) } else { active.next() }));
+            current.extend(active);
+        }
+    };
+    if let (Some(cuts), Some(before)) = (e.void_cuts_mut(), was.void_cuts()) {
+        keep(cuts, before);
+    }
+    if let Some(joins) = e.joined_by_mut() {
+        keep(joins, was.joined_by());
+    }
+}
+
 /// Finish (Edit Group): the group's type made what the group now is, and every other group of it placed again.
 pub(crate) fn finish_group(s: &mut Session, p: &Value) -> R {
     let c = "finish_group";
@@ -546,27 +585,38 @@ pub(crate) fn finish_group(s: &mut Session, p: &Value) -> R {
     } else {
         super::type_keeping(m, &ids, kind, on, pl, &keep).map_err(|e| bad(c, e))?
     };
-    for slot in &excluded {
-        let Some(x) = old.members.iter().find(|x| x.guid == slot.member) else { continue };
-        let mut x = x.clone();
-        // Its level tokens, the old type's, made the new one's.
-        if kind == Kind::Model {
-            let mut swap: BTreeMap<Guid, Guid> = BTreeMap::new();
-            for (k, g) in inst.levels.iter().enumerate() {
-                let at = match levels.iter().position(|l| l == g) {
-                    Some(at) => at,
-                    None => {
-                        levels.push(*g);
-                        t.levels.push(old.levels.get(k).copied().unwrap_or(super::Storey { above: 0, height: 0.0 }));
-                        levels.len() - 1
-                    }
-                };
-                swap.insert(super::level_token(k), super::level_token(at));
+    if !excluded.is_empty() {
+        let old_members: BTreeMap<Guid, &super::Member> = old.members.iter().map(|x| (x.guid, x)).collect();
+        let excluded_members: BTreeSet<Guid> = excluded.iter().map(|s| s.member).collect();
+        let wanted: BTreeSet<Guid> = t.members.iter().map(|x| x.guid).chain(excluded_members.iter().copied()).collect();
+        for x in &mut t.members {
+            if let Some(was) = old_members.get(&x.guid) {
+                keep_excluded_relations(&mut x.element, &was.element, &excluded_members);
             }
-            x.element = super::swapped(x.element, &swap);
         }
-        t.members.push(x);
-        slots.push(*slot);
+        for slot in &excluded {
+            let Some(&x) = old_members.get(&slot.member) else { continue };
+            let mut x = x.clone();
+            super::retain_relations(&mut x.element, |g| wanted.contains(g));
+            // Its level tokens, the old type's, made the new one's.
+            if kind == Kind::Model {
+                let mut swap: BTreeMap<Guid, Guid> = BTreeMap::new();
+                for (k, g) in inst.levels.iter().enumerate() {
+                    let at = match levels.iter().position(|l| l == g) {
+                        Some(at) => at,
+                        None => {
+                            levels.push(*g);
+                            t.levels.push(old.levels.get(k).copied().unwrap_or(super::Storey { above: 0, height: 0.0 }));
+                            levels.len() - 1
+                        }
+                    };
+                    swap.insert(super::level_token(k), super::level_token(at));
+                }
+                x.element = super::swapped(x.element, &swap);
+            }
+            t.members.push(x);
+            slots.push(*slot);
+        }
     }
     let removed: Vec<Id> = ed.removed.iter().filter_map(|g| m.elements.id(*g)).collect();
     let others: Vec<Id> =

@@ -216,7 +216,7 @@ fn id_selects_what_a_list_of_ids_and_guids_names_and_says_what_names_nothing() {
     let (a, b) = (family.forms[0].id, family.forms[1].guid);
     assert!(a >= 100_000 && !b.is_nil(), "a form of a family the project has holds an id and a GUID: {a} {b}");
     let label = "IDs, GUIDs or IFC GlobalIds, as many as you like:";
-    // Manage > Inquiry > Select by ID, as the project's.
+    // Manage > Settings > Select by ID, as the project's.
     manage(&mut h);
     press(&mut h, "Select by ID");
     type_into(&mut h, label, &format!("{a}, {EDGE} 123"));
@@ -376,6 +376,22 @@ fn select_elements_by_face_decides_whether_a_face_selects_by_a_click_and_by_a_cr
     click_family(&mut h, [700.0, 0.0, 600.0]);
     assert_eq!(selected(&h), vec![Picked::Form(1)], "its top edge");
     assert_eq!(project(&h), before, "nothing of it reaches the project");
+}
+
+#[test]
+fn select_pinned_defaults_to_on_and_remembers_the_users_choice() {
+    let dir = tempfile::tempdir().unwrap();
+    let settings = dir.path().join("settings.json");
+    std::fs::write(&settings, "{}").unwrap();
+    let mut h = plan();
+    h.state_mut().use_settings(settings.clone());
+    h.run();
+    assert!(h.state().select_pinned);
+    press(&mut h, "Select Pinned Elements");
+    assert!(!h.state().select_pinned);
+    let mut again = app("");
+    again.state_mut().use_settings(settings);
+    assert!(!again.state().select_pinned);
 }
 
 #[test]

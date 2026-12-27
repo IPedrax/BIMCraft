@@ -180,8 +180,12 @@ pub fn ours(m: &Model) -> Vec<Row> {
             }
             Element::Floor(f) => {
                 let thickness = m.types.floor.get(&f.type_name).map_or(0.0, |t| t.thickness);
-                let area: f64 =
-                    m.floor_slabs(f).iter().flat_map(|(face, rise)| m.less_shafts(face, *rise).0).map(|r| geom::area(&r).abs()).sum();
+                let area: f64 = m
+                    .floor_slabs(f)
+                    .iter()
+                    .flat_map(|(face, rise)| m.less_shafts_excluding(face, *rise, None, &f.shaft_exclusions).0)
+                    .map(|r| geom::area(&r).abs())
+                    .sum();
                 rows.push(Row::new("floor", id, "area_m2", area / 1e6));
                 rows.push(Row::new("floor", id, "volume_m3", area * thickness / 1e9));
             }

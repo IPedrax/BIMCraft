@@ -184,7 +184,10 @@ pub struct SplitLine { pub id: Id, pub guid: Guid, pub a: P2, pub b: P2 }
 1. **Triangulate in plan:** a constrained Delaunay triangulation of the outline and its openings. The constraints are the
    outline edges, the opening edges and the split lines; the points are the inner vertices. Delaunay makes the result
    deterministic: the same points always give the same creases. Ties between cocircular points are broken by the
-   corners' order, x and then y.
+   four's own order, x and then y: of the two diagonals, the one that does not hold the last of them (`Mesh::settle`),
+   which is what the sweep gives four corners alone. The choice is local, so a point added far off turns no diagonal
+   here: two tops that differ in one place differ nowhere else, which cut and fill between an existing and a graded
+   ground rests on.
 2. **Lift:** each vertex's z is the unshaped top there plus its point's `z`.
 3. **Merge:** neighbouring triangles whose planes agree (within 0.01 mm at the shared vertices) merge into one polygon.
    A floor with points all at 0 is still one piece, and plans and IFC don't fill with needless diagonals.
@@ -229,7 +232,7 @@ The ids follow the established tool names, as the codebase does elsewhere.
 
 | Command | Params | What it does |
 |---|---|---|
-| `edit_shape` | `{id, points?: [{at, z, id?}], lines?: [{a, b, id?}], absolute?}` | Replaces the shape all at once, as `edit_boundary` does a sketch: what is sent back with an `id` keeps it. Without `points` or `lines`, it replies with the shape as it is: the points, including the corners with their heights; the split lines; the generated creases; and the pieces with their planes. That reply is what agents need to reason about falls. |
+| `edit_shape` | `{id, points?: [{at, z, id?}], lines?: [{a, b, id?}], change?: [{from, at?, z?, remove?}], absolute?}` | `change` moves, sets or removes only the points it names ([fast edits](areas/site.md#fast-edits)). Replaces the shape all at once, as `edit_boundary` does a sketch: what is sent back with an `id` keeps it. Without `points` or `lines`, it replies with the shape as it is: the points, including the corners with their heights; the split lines; the generated creases; and the pieces with their planes. That reply is what agents need to reason about falls. |
 | `add_point` | `{id, at, z?, absolute?}` | One point; `z` defaults to the top's height there now (0 relative). |
 | `add_split_line` | `{id, a, b}` | One line; loose ends become points at the current height. |
 | `reset_shape` | `{id}` | Removes the shape. |

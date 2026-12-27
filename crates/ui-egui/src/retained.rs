@@ -1140,7 +1140,13 @@ mod tests {
                 let differs: Vec<u8> = today.iter().zip(&moved).filter(|(a, b)| a != b).map(|(a, b)| a.abs_diff(*b)).collect();
                 // (Three levels where sRGB's curve is steep, at its darkest.)
                 let rounding = if format.is_srgb() { 3 } else { 1 };
-                assert!(differs.iter().all(|d| *d <= rounding), "{format:?} moved {by:?}: a pixel is further off than rounding");
+                // A vertex's position is summed otherwise, in floats, so an edge's coverage may round the other
+                // way: this is what shows only until the exact drawing comes. A thin (one-pixel) stroke can flip a
+                // whole pixel's coverage, so one pixel may be off by up to an eighth while every other channel stays
+                // within rounding.
+                let off: Vec<u8> = differs.iter().copied().filter(|d| *d > rounding).collect();
+                assert!(off.len() <= 3 && off.iter().all(|d| *d <= 32), "{format:?} moved {by:?}: {off:?} off by more than rounding");
+
                 assert!(differs.len() < 200, "{format:?} moved {by:?}: {} channels differ", differs.len());
             }
             assert_eq!(kept.built, 1, "moving makes nothing");

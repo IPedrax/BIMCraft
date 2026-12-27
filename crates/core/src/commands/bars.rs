@@ -59,12 +59,18 @@ fn too_long(p: &Piece, stock: f64) -> String {
 }
 
 pub(super) fn write_table(c: &str, path: &str, t: &schedule::Table, sheet: &str) -> Result<(), String> {
-    let bytes = if path.to_lowercase().ends_with(".xlsx") { schedule::to_xlsx(t, sheet) } else { schedule::to_csv(t).into_bytes() };
+    // A bar list is a shop's, in millimetres and kilograms whatever the project's units.
+    let metric = schedule::FileUnits::metric();
+    let bytes = if path.to_lowercase().ends_with(".xlsx") {
+        schedule::to_xlsx(t, sheet, &metric, &[])
+    } else {
+        schedule::to_csv(t, &metric).into_bytes()
+    };
     std::fs::write(path, bytes).map_err(|e| bad(c, format!("{path}: {e}")))
 }
 
 pub(super) fn column(heading: &str, kind: schedule::Kind) -> schedule::Column {
-    schedule::Column { heading: heading.to_string(), kind }
+    schedule::Column { heading: heading.to_string(), kind, ..schedule::Column::default() }
 }
 
 /// `steel_list`: every bar's mark, shape, count, length and weight, by host and mark, with the summary by grade and diameter.
@@ -159,6 +165,7 @@ pub(super) fn steel_list(s: &mut Session, p: &Value) -> R {
                 json!(r2(total_length)),
                 json!(r3(weight)),
             ]),
+            footers: Vec::new(),
         };
         write_table(c, &path, &table, "Steel List")?;
         if let Some(reply) = reply.as_object_mut() {
@@ -272,6 +279,7 @@ pub(super) fn cut_plan(s: &mut Session, p: &Value) -> R {
                     .collect(),
                 ids: table_rows.iter().map(|(.., held, _)| held.iter().flat_map(|(.., ids)| ids.iter().copied()).collect()).collect(),
                 totals: None,
+                footers: Vec::new(),
             };
         write_table(c, &path, &table, "Cut Plan")?;
         if let Some(reply) = reply.as_object_mut() {

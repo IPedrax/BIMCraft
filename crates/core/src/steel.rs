@@ -523,6 +523,7 @@ pub fn template(m: &Model, which: &str, host: Option<Id>, level: Option<&str>, s
         kind: Some(Kind::Length),
         heading: Some(word(msg!("Total Length"))),
         total: true,
+        ..Field::default()
     };
     let weight = Field { name: "Weight".into(), total: true, ..Field::default() };
     let (base, mut fields, sort) = if which == "steel_summary" {
@@ -558,6 +559,6 @@ pub fn template(m: &Model, which: &str, host: Option<Id>, level: Option<&str>, s
         filters.push(Filter { field: "Level".into(), op: Op::Equals, value: json!(l) });
         name = format!("{name} {l}");
     }
-    let sort = sort.iter().filter(|s| !s.is_empty()).map(|s| Sort { field: (*s).into(), descending: false }).collect();
+    let sort = sort.iter().filter(|s| !s.is_empty()).map(|s| Sort { field: (*s).into(), descending: false, footer: false }).collect();
     Template { name, fields, filters, sort }
 }

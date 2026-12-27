@@ -12,3 +12,6 @@ target/
 # Headless UI visual-verification exports.
 /crates/ui-egui/target/
 __pycache__/
+
+# The plant library collector's downloads (tools/plants/collect.py --fetch)
+tools/plants/.cache/

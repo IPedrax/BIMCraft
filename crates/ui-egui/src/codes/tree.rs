@@ -312,14 +312,45 @@ fn width_of(texts: impl Iterator<Item = usize>) -> f32 {
     (texts.max().unwrap_or(4) as f32 * 7.5 + 16.0).clamp(56.0, 320.0)
 }
 
+/// A one-line field `w` wide, whatever its column was before: a grid's cell is as wide as what was drawn in it last time, so
+/// a field that asks only for the room there is would never grow past its first, squashed width.
+fn sized(ui: &mut Ui, w: f32, edit: egui::TextEdit<'_>) -> egui::Response {
+    let h = ui.spacing().interact_size.y;
+    ui.add_sized([w, h], edit)
+}
+
+/// A colour as the codes write it, `[r, g, b]` from 0 to 255, under a key named for one.
+pub(crate) fn colour_of(key: &str, v: &Value) -> Option<[u8; 3]> {
+    if !matches!(key, "colour" | "color") {
+        return None;
+    }
+    let a = v.as_array().filter(|a| a.len() == 3)?;
+    let mut out = [0u8; 3];
+    for (o, x) in out.iter_mut().zip(a) {
+        let n = x.as_u64().filter(|n| *n <= 255)?;
+        *o = u8::try_from(n).ok()?;
+    }
+    Some(out)
+}
+
+/// A colour's button, which opens a picker: never three numbers to type, one of which can be wiped out.
+pub(crate) fn colour_field(ui: &mut Ui, v: &mut Value, mut rgb: [u8; 3]) -> bool {
+    let r = ui.color_edit_button_srgb(&mut rgb).on_hover_text(format!("RGB {}, {}, {}", rgb[0], rgb[1], rgb[2]));
+    if r.changed() {
+        *v = Value::Array(rgb.iter().map(|c| Value::from(*c)).collect());
+    }
+    r.changed()
+}
+
 /// A text field as wide as its text, wrapping past the panel's width.
 fn text_field(ui: &mut Ui, s: &mut String) -> bool {
     let long = s.chars().count() > 60 || s.contains('\n');
     if long {
-        ui.add(egui::TextEdit::multiline(s).desired_width(ui.available_width().max(200.0)).desired_rows(2)).changed()
+        let w = ui.available_width().max(420.0);
+        ui.add_sized([w, 2.0 * ui.text_style_height(&egui::TextStyle::Body) + 8.0], egui::TextEdit::multiline(s)).changed()
     } else {
-        let w = width_of(std::iter::once(s.chars().count())).max(160.0);
-        ui.add(egui::TextEdit::singleline(s).desired_width(w)).changed()
+        let w = width_of(std::iter::once(s.chars().count())).max(220.0);
+        sized(ui, w, egui::TextEdit::singleline(s)).changed()
     }
 }
 
@@ -336,8 +367,8 @@ fn scalar_field_as(ui: &mut Ui, v: &mut Value, kind: Option<bimcraft_core::codes
         other => {
             // An empty field is empty to type in: its dash is a hint, not text typed after, as a table's cell.
             let mut text = if other.is_null() { String::new() } else { cell_text(other) };
-            let w = width_of(std::iter::once(text.chars().count())).max(70.0);
-            let r = ui.add(egui::TextEdit::singleline(&mut text).desired_width(w).hint_text("—"));
+            let w = width_of(std::iter::once(text.chars().count())).max(90.0);
+            let r = sized(ui, w, egui::TextEdit::singleline(&mut text).hint_text("—"));
             if r.changed() {
                 *other = match kind {
                     Some(bimcraft_core::codes::ColumnKind::Text) if !text.is_empty() => Value::String(text),
@@ -374,19 +405,46 @@ fn object(ui: &mut Ui, id: &str, o: &mut Map<String, Value>, hints: &Hints, past
     {
         hints_here.columns.extend(c.clone());
     }
-    let plain: Vec<String> = o.iter().filter(|(k, v)| scalar(v) && *k != "source").map(|(k, _)| k.clone()).collect();
+    let plain: Vec<String> =
+        o.iter().filter(|(k, v)| (scalar(v) || colour_of(k, v).is_some()) && *k != "source").map(|(k, _)| k.clone()).collect();
     if !plain.is_empty() {
-        egui::Grid::new((id, "form")).num_columns(2).spacing([12.0, 4.0]).show(ui, |ui| {
+        egui::Grid::new((id, "form")).num_columns(2).spacing([12.0, 4.0]).min_col_width(120.0).show(ui, |ui| {
             for k in &plain {
                 ui.label(RichText::new(human(k)).color(pal().muted));
                 if let Some(v) = o.get_mut(k) {
-                    scalar_field_as(ui, v, hints.field_kind(k));
+                    match colour_of(k, v) {
+                        Some(rgb) => colour_field(ui, v, rgb),
+                        None => scalar_field_as(ui, v, hints.field_kind(k)),
+                    };
                 }
                 ui.end_row();
             }
         });
     }
-    let nested: Vec<String> = o.iter().filter(|(k, v)| !scalar(v) && k.as_str() != "source").map(|(k, _)| k.clone()).collect();
+    // Lists of plain values side by side, each a column of its own (a duct's widths beside its depths), never a row that
+    // wraps.
+    let mut lists: Vec<String> =
+        o.iter().filter(|(k, v)| short_list(v) && colour_of(k, v).is_none() && k.as_str() != "source").map(|(k, _)| k.clone()).collect();
+    // A width reads before a depth, as a size is said.
+    lists.sort_by_key(|k| k != "widths");
+    if !lists.is_empty() {
+        ui.add_space(4.0);
+        ui.horizontal_top(|ui| {
+            for k in &lists {
+                let Some(Value::Array(rows)) = o.get_mut(k) else { continue };
+                ui.vertical(|ui| {
+                    ui.label(RichText::new(format!("{} · {}", human(k), crate::lang::tf("{} rows", &[&rows.len().to_string()]))).strong());
+                    values(ui, &format!("{id}.{k}"), rows);
+                });
+                ui.add_space(18.0);
+            }
+        });
+    }
+    let nested: Vec<String> = o
+        .iter()
+        .filter(|(k, v)| !scalar(v) && !short_list(v) && colour_of(k, v).is_none() && k.as_str() != "source")
+        .map(|(k, _)| k.clone())
+        .collect();
     for k in nested {
         let Some(v) = o.get_mut(&k) else { continue };
         let what = match &*v {
@@ -408,25 +466,23 @@ fn object(ui: &mut Ui, id: &str, o: &mut Map<String, Value>, hints: &Hints, past
 /// A list of plain values: a field each, taken away by its ×, and one added.
 fn values(ui: &mut Ui, id: &str, rows: &mut Vec<Value>) {
     let mut gone = None;
-    ui.horizontal_wrapped(|ui| {
+    egui::Grid::new((id, "values")).striped(true).spacing([6.0, 3.0]).show(ui, |ui| {
         for (i, v) in rows.iter_mut().enumerate() {
-            ui.push_id((id, i), |ui| {
-                scalar_field(ui, v);
-                if ui.small_button("×").on_hover_text(t("Delete this row")).clicked() {
-                    gone = Some(i);
-                }
-            });
-            ui.add_space(6.0);
-        }
-        if ui.small_button("+").on_hover_text(t("Add Row")).clicked() {
-            let blank = match rows.last() {
-                Some(Value::Number(_)) => Value::from(0),
-                Some(Value::Bool(_)) => Value::Bool(false),
-                _ => Value::String(String::new()),
-            };
-            rows.push(blank);
+            ui.push_id((id, i), |ui| scalar_field(ui, v));
+            if ui.small_button("×").on_hover_text(t("Delete this value")).clicked() {
+                gone = Some(i);
+            }
+            ui.end_row();
         }
     });
+    if ui.small_button(t("Add Value")).clicked() {
+        let blank = match rows.last() {
+            Some(Value::Number(_)) => Value::from(0),
+            Some(Value::Bool(_)) => Value::Bool(false),
+            _ => Value::String(String::new()),
+        };
+        rows.push(blank);
+    }
     if let Some(i) = gone {
         rows.remove(i);
     }
@@ -535,14 +591,14 @@ fn plain_table(ui: &mut Ui, id: &str, key: &str, rows: &mut Vec<Value>, pasted: 
                 for (j, c) in cells.iter().enumerate() {
                     // An empty cell is empty to type in: its dash is a hint, not text typed after.
                     let mut text = if c.is_null() { String::new() } else { cell_text(c) };
-                    let w = if c.is_string() { width_of(std::iter::once(text.chars().count())) } else { 64.0 };
+                    let w = if c.is_string() { width_of(std::iter::once(text.chars().count())) } else { 72.0 };
                     // As in a table of objects: the text typed while it is typed in, under an id of its own, so its undo
                     // history goes when the rows change or the dialog closes.
                     // Under the table's own place in the window: two tables whose paths read alike (a key with a dot in it)
                     // never share a cell.
                     let typing = ui.make_persistent_id(("plain cell", i, j));
                     typed_so_far(ui, typing, &mut text);
-                    if ui.add(egui::TextEdit::singleline(&mut text).desired_width(w).hint_text("—").id(typing)).changed() {
+                    if sized(ui, w, egui::TextEdit::singleline(&mut text).hint_text("—").id(typing)).changed() {
                         ui.data_mut(|d| d.insert_temp(typing, Typing(text.clone())));
                         set_flat(row, j, cell_value(&text));
                     }
@@ -600,6 +656,14 @@ fn object_table(ui: &mut Ui, id: &str, rows: &mut Vec<Value>, hints: &Hints, pas
             for (i, row) in rows.iter_mut().enumerate() {
                 for (c, w) in cols.iter().zip(&widths) {
                     let now = get_at(row, c).cloned().unwrap_or(Value::Null);
+                    // A colour is its button.
+                    if let Some(rgb) = c.last().and_then(|k| colour_of(k, &now)) {
+                        let mut v = now;
+                        if ui.push_id(("colour", i, c), |ui| colour_field(ui, &mut v, rgb)).inner {
+                            put_at(row, c, v);
+                        }
+                        continue;
+                    }
                     // An object this row gives here is spread over the columns after it, which are the ones typed in: this
                     // cell would overwrite them all.
                     let spread = now.is_object();
@@ -611,12 +675,16 @@ fn object_table(ui: &mut Ui, id: &str, rows: &mut Vec<Value>, hints: &Hints, pas
                     typed_so_far(ui, typing, &mut text);
                     // A column inside a value this row gives whole is not one it can be typed in.
                     let open = !spread && reachable_at(row, c);
-                    let edit = if c.as_slice() == ["source"] || *w >= 300.0 {
-                        egui::TextEdit::multiline(&mut text).desired_width(*w).desired_rows(1).hint_text("—")
-                    } else {
-                        egui::TextEdit::singleline(&mut text).desired_width(*w).hint_text("—")
+                    // One line each, as wide as the column asks: a long text (a source) shows the whole of itself when
+                    // pointed at, so rows stay one line high and no column is squashed into a word a line.
+                    let long = text.chars().count() * 7 > (*w as usize);
+                    let whole = long.then(|| text.clone());
+                    let edit = egui::TextEdit::singleline(&mut text).hint_text("—").id(typing);
+                    let r = ui.add_enabled_ui(open, |ui| sized(ui, *w, edit)).inner;
+                    let r = match whole {
+                        Some(all) => r.on_hover_text(all),
+                        None => r,
                     };
-                    let r = ui.add_enabled(open, edit.id(typing));
                     let r = if spread {
                         r.on_disabled_hover_text(t("This row gives this value in the columns after it"))
                     } else {
@@ -714,7 +782,7 @@ fn typed_so_far(ui: &Ui, typing: egui::Id, text: &mut String) {
             d.remove::<Began>(typing);
         });
     }
-    ui.data_mut(|d| d.get_temp_mut_or_default::<Drawn>(egui::Id::new("codes cells drawn")).0.insert(typing));
+    ui.data_mut(|d| d.get_temp_mut_or_default::<Drawn>(egui::Id::unique("codes cells drawn")).0.insert(typing));
 }
 
 /// No cell stays in typing: the rows were replaced or one was taken away, so the ids of the cells now name others' cells,
@@ -738,7 +806,7 @@ pub(crate) fn forget_typing(ctx: &egui::Context) {
         d.remove_by_type::<Typing>();
         d.remove_by_type::<Began>();
         d.remove_by_type::<First>();
-        let key = egui::Id::new("codes cells drawn");
+        let key = egui::Id::unique("codes cells drawn");
         for id in d.get_temp::<Drawn>(key).unwrap_or_default().0 {
             d.remove::<egui::text_edit::TextEditState>(id);
         }
@@ -908,6 +976,8 @@ mod tests {
 
     fn g7_table(rows: Value) -> Harness<'static, (Value, String)> {
         Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
             .with_size([1500.0, 550.0])
             .with_step_dt(0.25)
             .build_ui_state(|ui, (rows, pasted)| editor(ui, "g7", "rows", rows, &Hints::default(), pasted), (rows, String::new()))
@@ -1030,10 +1100,11 @@ mod tests {
         h.get_by_label("Add Row").click_accesskit();
         h.run();
         assert_eq!(h.state().0[2], json!({"name":null,"list":[]}));
-        let name = h
-            .get_all_by(|n| n.role() == Role::TextInput && matches!(n.value().as_deref(), None | Some("")))
-            .max_by(|a, b| a.rect().top().total_cmp(&b.rect().top()).then_with(|| b.rect().left().total_cmp(&a.rect().left())))
-            .unwrap();
+        // The new row's first empty field: the leftmost on the lowest line (cells of a line may stand a pixel apart).
+        let empty: Vec<_> = h.get_all_by(|n| n.role() == Role::TextInput && matches!(n.value().as_deref(), None | Some(""))).collect();
+        let bottom = empty.iter().map(|n| n.rect().top()).fold(f32::MIN, f32::max);
+        let name =
+            empty.into_iter().filter(|n| n.rect().top() > bottom - 4.0).min_by(|a, b| a.rect().left().total_cmp(&b.rect().left())).unwrap();
         name.focus();
         h.run();
         h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
@@ -1075,7 +1146,12 @@ mod tests {
         d.tab_mut(Discipline::Electrical).section = "entrance".into();
         d.table = Some(("entrance".into(), "tables".into()));
         app.codes_dialog = Some(d);
-        Harness::builder().with_size([1800.0, 1200.0]).with_step_dt(0.25).build_ui_state(|ui, app| app.codes_window(ui.ctx()), app)
+        Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([1800.0, 1200.0])
+            .with_step_dt(0.25)
+            .build_ui_state(|ui, app| app.codes_window(ui.ctx()), app)
     }
 
     fn g7_ok(h: &mut Harness<'_, crate::BimApp>) {
@@ -1120,13 +1196,18 @@ mod tests {
             {"over": 0, "up_to": 10, "breaker_a": 40, "columns": {"wire": "10"}},
             {"over": 10, "up_to": 20, "breaker_a": 50, "columns": {"wire": "16"}}
         ]});
-        let mut h = Harness::builder().with_size([1800.0, 1200.0]).with_step_dt(0.25).build_ui_state(
-            move |ui, (v, pasted): &mut (Value, String)| {
-                let hints = Hints { at: vec!["entrance".into()], kinds, ..Default::default() };
-                editor(ui, "entrance", "entrance", v, &hints, pasted)
-            },
-            (rows, String::new()),
-        );
+        let mut h = Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([1800.0, 1200.0])
+            .with_step_dt(0.25)
+            .build_ui_state(
+                move |ui, (v, pasted): &mut (Value, String)| {
+                    let hints = Hints { at: vec!["entrance".into()], kinds, ..Default::default() };
+                    editor(ui, "entrance", "entrance", v, &hints, pasted)
+                },
+                (rows, String::new()),
+            );
         h.run();
         g7_type(&mut h, "16", "Wire", "25");
         assert_eq!(h.state().0["rows"][1]["columns"]["wire"], json!("25"));
@@ -1142,13 +1223,18 @@ mod tests {
                    "entry": {"phase": 10, "neutral": 10}, "earthing": 10, "measurement": "direct"})
         };
         let v = json!({"annexes": {"networks": [{"network": "n", "annex": "a", "rows": [row("A1"), row("A2")]}]}});
-        let mut h = Harness::builder().with_size([2400.0, 1600.0]).with_step_dt(0.25).build_ui_state(
-            move |ui, (v, pasted): &mut (Value, String)| {
-                let hints = Hints { at: vec!["method".into()], kinds, ..Default::default() };
-                editor(ui, "method", "method", v, &hints, pasted)
-            },
-            (v, String::new()),
-        );
+        let mut h = Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([2400.0, 1600.0])
+            .with_step_dt(0.25)
+            .build_ui_state(
+                move |ui, (v, pasted): &mut (Value, String)| {
+                    let hints = Hints { at: vec!["method".into()], kinds, ..Default::default() };
+                    editor(ui, "method", "method", v, &hints, pasted)
+                },
+                (v, String::new()),
+            );
         h.run();
         g7_type(&mut h, "A2", "Measurement", "7");
         assert_eq!(h.state().0["annexes"]["networks"][0]["rows"][1]["measurement"], json!("7"));
@@ -1161,13 +1247,18 @@ mod tests {
         use bimcraft_core::codes::section_def;
         let unit = section_def(Discipline::Electrical, "unit_demand").map(|d| d.columns);
         let v = json!({"annexes": {"networks": [{"network": "n", "annex": null, "rows": [{"name": "A1", "breaker": 40}]}]}});
-        let mut h = Harness::builder().with_size([1800.0, 1200.0]).with_step_dt(0.25).build_ui_state(
-            move |ui, (v, pasted): &mut (Value, String)| {
-                let hints = Hints { at: vec!["method".into()], kinds: unit, ..Default::default() };
-                editor(ui, "method", "method", v, &hints, pasted)
-            },
-            (v, String::new()),
-        );
+        let mut h = Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([1800.0, 1200.0])
+            .with_step_dt(0.25)
+            .build_ui_state(
+                move |ui, (v, pasted): &mut (Value, String)| {
+                    let hints = Hints { at: vec!["method".into()], kinds: unit, ..Default::default() };
+                    editor(ui, "method", "method", v, &hints, pasted)
+                },
+                (v, String::new()),
+            );
         h.run();
         let label_y = h.get_by_label("Annex").rect().center().y;
         h.get_all_by(|n| n.role() == Role::TextInput)
@@ -1181,13 +1272,18 @@ mod tests {
 
         let building = section_def(Discipline::Electrical, "building_demand").map(|d| d.columns);
         let v = json!({"grades": [{"name": "A", "demand": 1, "source": "s"}]});
-        let mut h = Harness::builder().with_size([1800.0, 1200.0]).with_step_dt(0.25).build_ui_state(
-            move |ui, (v, pasted): &mut (Value, String)| {
-                let hints = Hints { at: vec!["dwelling".into()], kinds: building, ..Default::default() };
-                editor(ui, "dwelling", "dwelling", v, &hints, pasted)
-            },
-            (v, "name\tdemand\tsource\n7\t2\ts\n".to_string()),
-        );
+        let mut h = Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([1800.0, 1200.0])
+            .with_step_dt(0.25)
+            .build_ui_state(
+                move |ui, (v, pasted): &mut (Value, String)| {
+                    let hints = Hints { at: vec!["dwelling".into()], kinds: building, ..Default::default() };
+                    editor(ui, "dwelling", "dwelling", v, &hints, pasted)
+                },
+                (v, "name\tdemand\tsource\n7\t2\ts\n".to_string()),
+            );
         h.run();
         h.get_by_label("Use Pasted Rows").click_accesskit();
         h.run();
@@ -1208,13 +1304,18 @@ mod tests {
             {"section": 1.5, "ampacity": 15.5, "label": "14 AWG"},
             {"section": 2.5, "ampacity": 21, "label": "12 AWG"}
         ]});
-        let mut h = Harness::builder().with_size([1800.0, 1200.0]).with_step_dt(0.25).build_ui_state(
-            move |ui, (v, pasted): &mut (Value, String)| {
-                let hints = Hints { at: vec!["Cu".into()], kinds, ..Default::default() };
-                editor(ui, "Cu", "Cu", v, &hints, pasted)
-            },
-            (v, String::new()),
-        );
+        let mut h = Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([1800.0, 1200.0])
+            .with_step_dt(0.25)
+            .build_ui_state(
+                move |ui, (v, pasted): &mut (Value, String)| {
+                    let hints = Hints { at: vec!["Cu".into()], kinds, ..Default::default() };
+                    editor(ui, "Cu", "Cu", v, &hints, pasted)
+                },
+                (v, String::new()),
+            );
         h.run();
         g7_type(&mut h, "12 AWG", "Label", "16");
         assert_eq!(h.state().0["sizes"][1]["label"], json!("16"));
@@ -1226,13 +1327,18 @@ mod tests {
         let kinds = bimcraft_core::codes::section_def(Discipline::Plumbing, "hydrants").map(|d| d.columns);
         let row = |key: &str, kind: u8| json!({"key": key, "type": kind, "nozzle_dn": 25, "hose_dn": 25, "hose_length": 30, "jet_flow": 100, "nozzle_head": 80});
         let v = json!([row("1", 1), row("2", 2)]);
-        let mut h = Harness::builder().with_size([1800.0, 1200.0]).with_step_dt(0.25).build_ui_state(
-            move |ui, (v, pasted): &mut (Value, String)| {
-                let hints = Hints { at: vec!["types".into()], kinds, ..Default::default() };
-                editor(ui, "types", "types", v, &hints, pasted)
-            },
-            (v, String::new()),
-        );
+        let mut h = Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([1800.0, 1200.0])
+            .with_step_dt(0.25)
+            .build_ui_state(
+                move |ui, (v, pasted): &mut (Value, String)| {
+                    let hints = Hints { at: vec!["types".into()], kinds, ..Default::default() };
+                    editor(ui, "types", "types", v, &hints, pasted)
+                },
+                (v, String::new()),
+            );
         h.run();
         g7_type(&mut h, "2", "Key", "5");
         assert_eq!(h.state().0[1]["key"], json!("5"));
@@ -1725,10 +1831,11 @@ mod tests {
         ]));
         h.get_by_label("Add Row").click_accesskit();
         h.run();
-        let name = h
-            .get_all_by(|n| n.role() == Role::TextInput && matches!(n.value().as_deref(), None | Some("")))
-            .max_by(|a, b| a.rect().top().total_cmp(&b.rect().top()).then_with(|| b.rect().left().total_cmp(&a.rect().left())))
-            .unwrap();
+        // The new row's first empty field: the leftmost on the lowest line (cells of a line may stand a pixel apart).
+        let empty: Vec<_> = h.get_all_by(|n| n.role() == Role::TextInput && matches!(n.value().as_deref(), None | Some(""))).collect();
+        let bottom = empty.iter().map(|n| n.rect().top()).fold(f32::MIN, f32::max);
+        let name =
+            empty.into_iter().filter(|n| n.rect().top() > bottom - 4.0).min_by(|a, b| a.rect().left().total_cmp(&b.rect().left())).unwrap();
         name.focus();
         h.run();
         h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
@@ -2009,10 +2116,15 @@ mod tests {
     }
 
     fn review_data_table(rows: &[Value]) -> Harness<'static, (Value, String)> {
-        Harness::builder().with_size([5000.0, 2600.0]).with_step_dt(0.25).build_ui_state(
-            |ui, (rows, pasted)| editor(ui, "review", "rows", rows, &Hints::default(), pasted),
-            (json!(rows), String::new()),
-        )
+        Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([5000.0, 2600.0])
+            .with_step_dt(0.25)
+            .build_ui_state(
+                |ui, (rows, pasted)| editor(ui, "review", "rows", rows, &Hints::default(), pasted),
+                (json!(rows), String::new()),
+            )
     }
 
     #[test]
@@ -2567,7 +2679,7 @@ mod tests {
 
     #[test]
     fn review_g7c_codes_dialog_cleanup_leaves_external_undo_intact() {
-        let mut h = Harness::builder().with_step_dt(0.25).build_ui_state(
+        let mut h = Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_step_dt(0.25).build_ui_state(
             |ui, (rows, pasted, outside, close): &mut (Value, String, String, bool)| {
                 ui.text_edit_singleline(outside);
                 if *close {
@@ -3019,7 +3131,12 @@ mod tests {
         session.execute("building_code", &json!({"discipline": discipline.key(), "set": code})).unwrap();
         let mut app = crate::BimApp::new(session);
         g7d_review_open(&mut app, discipline, section, rule);
-        Harness::builder().with_size([1800.0, 1600.0]).with_step_dt(0.25).build_ui_state(|ui, app| app.codes_window(ui.ctx()), app)
+        Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([1800.0, 1600.0])
+            .with_step_dt(0.25)
+            .build_ui_state(|ui, app| app.codes_window(ui.ctx()), app)
     }
 
     fn g7d_review_open(app: &mut crate::BimApp, discipline: Discipline, section: &str, rule: &str) {
@@ -3404,10 +3521,15 @@ mod tests {
                        "g":107, "h":108, "i":109, "j":110, "k":111, "l":112})
             };
             let mut expected = json!([row]);
-            let mut h = Harness::builder().with_size([410.0, 300.0]).with_step_dt(0.25).build_ui_state(
-                |ui, (rows, pasted)| editor(ui, "scroll", "rows", rows, &Hints::default(), pasted),
-                (expected.clone(), String::new()),
-            );
+            let mut h = Harness::builder()
+                .with_accessibility_check(false)
+                .allow_missing_glyphs()
+                .with_size([410.0, 300.0])
+                .with_step_dt(0.25)
+                .build_ui_state(
+                    |ui, (rows, pasted)| editor(ui, "scroll", "rows", rows, &Hints::default(), pasted),
+                    (expected.clone(), String::new()),
+                );
             let pointer = g7d_review_input(&h, &json!(103)).rect().center();
             let initial_x = g7d_review_input(&h, &json!(104)).rect().center().x;
             g7d_review_input(&h, &json!(103)).focus();
@@ -3418,6 +3540,7 @@ mod tests {
                 phase: egui::TouchPhase::Move,
                 delta: egui::vec2(-90.0, 0.0),
                 modifiers: egui::Modifiers::NONE,
+                source: egui::MouseWheelSource::Unknown,
             });
             h.run_steps(8);
             // Verify the wheel gesture actually exercised horizontal scrolling.

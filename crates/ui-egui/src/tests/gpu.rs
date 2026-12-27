@@ -205,9 +205,10 @@ fn a_view_being_made_keeps_the_last_picture_quietly_then_faded_with_its_bar_and_
     let mut h = app(BOX);
     press(&mut h, "Default 3D View");
     assert_eq!(h.state().orbit.waiting, None);
-    // An edit, its scene being made.
+    // The view to be fitted again on the worker, as Home does a camera view's (an edit's scene no longer waits: the scene
+    // before is drawn meanwhile, `live_edit3d.rs`).
     h.state_mut().orbit.hold_build = true;
-    h.state_mut().run("wall", json!({"points": [[0, 9000], [3000, 9000]]}));
+    h.state_mut().orbit.camera = None;
     // Not `run`: the step (0.25 s) makes the quiet wait's repaint (200 ms) immediate, so `run` would go on until 200 ms of
     // real time had passed, which 32 frames on a fast machine don't take.
     h.run_steps(2);
@@ -299,6 +300,40 @@ fn a_section_box_stays_on_the_card_and_what_it_cuts_away_is_not_picked() {
 }
 
 #[test]
+fn gpu_parallel_and_oblique_views_with_a_section_box_pick_what_the_processor_does() {
+    let Some(gpu) = headless() else {
+        eprintln!("no graphics adapter here: the card's 3D view is not driven");
+        return;
+    };
+    let mut h = app(BOX);
+    h.state_mut().card = Card::with(gpu);
+    h.state_mut().run("camera", json!({"view": "{3D}", "eye": [-6000, -9000, 6000], "target": [4000, 3000, 1500], "parallel": true}));
+    h.state_mut().run("section_box", json!({"view": "{3D}", "min": [-1000, -1000, -1000], "max": [9000, 7000, 1500]}));
+    press(&mut h, "Default 3D View");
+    h.run();
+    h.run();
+    assert!(h.state().orbit.on_card, "the card draws the parallel camera: {:?}", h.state().card.note);
+    let wall = find(&h, |e| matches!(e, Element::Wall(w) if w.start == P2(0.0, 0.0)));
+    let kept = h.state().screen3([5000.0, -100.0, 1000.0]);
+    click_at(&mut h, kept);
+    assert_eq!(h.state().selection, [wall], "below the section box's top");
+    h.state_mut().selection.clear();
+    h.run();
+    let gone = h.state().screen3([7000.0, -100.0, 2600.0]);
+    click_at(&mut h, gone);
+    assert!(h.state().selection.is_empty(), "the parallel section box cuts the card's pick too");
+
+    h.state_mut().run("axonometric", json!({"view": "{3D}", "kind": "military"}));
+    h.run();
+    h.run();
+    assert!(h.state().orbit.on_card, "the card draws an oblique view: {:?}", h.state().card.note);
+    let kept = h.state().screen3([5000.0, -100.0, 1000.0]);
+    click_at(&mut h, kept);
+    assert_eq!(h.state().selection, [wall], "the oblique card view picks the wall where it shows it");
+    assert!(h.state().orbit.on_card);
+}
+
+#[test]
 fn a_scan_stays_on_the_card_and_picks_its_points() {
     let Some(gpu) = headless() else {
         eprintln!("no graphics adapter here: the card's 3D view is not driven");
@@ -335,6 +370,49 @@ fn a_card_that_failed_leaves_the_view_on_the_processor_and_the_page_says_why() {
     press(&mut h, "Performance");
     assert!(h.query_by_label_contains("drawn on the processor").is_some());
     assert!(h.query_by_label_contains("the card ran away").is_some());
+}
+
+const RESTART: &str = "The graphics card stopped responding: restart BIMCraft to draw the 3D view again";
+
+#[test]
+fn a_lost_card_says_to_restart_and_another_failure_says_why() {
+    let lost = crate::orbit::card_failed(&format!("{}: driver reset", crate::gpu::LOST));
+    assert_eq!((lost.text.as_str(), lost.error), (RESTART, true));
+    let other = crate::orbit::card_failed("out of memory");
+    assert!(other.error && other.text.contains("out of memory") && other.text.contains("drawn on the processor"), "{}", other.text);
+}
+
+/// An idle view falls back to CPU rendering and picking after device loss.
+#[test]
+fn a_card_lost_hands_the_3d_view_to_the_processor_which_draws_the_model() {
+    let Some(gpu) = headless() else {
+        eprintln!("no graphics adapter here: a lost card is not driven");
+        return;
+    };
+    let (mut h, uploads) = super::light_canvas::app_keeping_uploads(BOX);
+    h.state_mut().card = Card::with(gpu);
+    press(&mut h, "Default 3D View");
+    assert!(h.state().orbit.on_card, "the card drew it: {:?}", h.state().card.note);
+    drop(uploads.last(&h, "view3d"));
+    h.state().card.gpu.as_ref().unwrap().lose();
+    h.run();
+    assert!(!h.state().orbit.on_card, "the view left the lost card");
+    let card = &h.state().card;
+    assert!(card.gpu.is_none() && card.failed, "the lost renderer was retired");
+    assert!(card.note.as_deref().is_some_and(|n| n.starts_with(crate::gpu::LOST)), "{:?}", card.note);
+    assert_eq!(h.state().status.text, RESTART);
+    let picture = uploads.last(&h, "view3d").expect("the processor drew the view after the loss");
+    let ground = crate::canvas::color(bimcraft_core::render::PAPER);
+    let model = picture.pixels().iter().filter(|c| **c != ground).count();
+    assert!(model * 10 > picture.pixels().len(), "{model} of {} pixels are the model's", picture.pixels().len());
+    let (rect, at) = (h.state().orbit.rect, h.state().screen3([5000.0, -100.0, 1500.0]));
+    let [w, ht] = picture.resolution();
+    let (x, y) = (((at.x - rect.min.x) / rect.width() * w as f32) as usize, ((at.y - rect.min.y) / rect.height() * ht as f32) as usize);
+    assert_ne!(picture.pixels()[y * w + x], ground, "the south wall's face, where it stands");
+    let wall = find(&h, |e| matches!(e, Element::Wall(w) if w.start == P2(0.0, 0.0)));
+    click_at(&mut h, at);
+    assert_eq!(h.state().selection, [wall], "picked through the processor's picture");
+    assert!(!h.state().orbit.on_card);
 }
 
 #[test]

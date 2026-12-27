@@ -27,7 +27,7 @@ fn placed(p: [f64; 3]) -> Harness<'static, BimApp> {
     h.set_size(vec2(1600., 1000.));
     h.state_mut().new_family(Category::Annotation);
     h.run();
-    press(&mut h, "Annotate");
+    press(&mut h, "Create");
     h.get_all_by_label("Text").find(|n| n.accesskit_node().role() == Role::Button).unwrap().click();
     h.run();
     click_family(&mut h, p);
@@ -123,6 +123,18 @@ fn rename_carries_the_text_with_it_and_undo_takes_it_back() {
 }
 
 #[test]
+fn the_type_dialog_saves_letter_spacing_to_the_familys_own_type() {
+    let mut h = tag();
+    press(&mut h, "Edit Type");
+    type_into(&mut h, "Letter Spacing", "1.5");
+    press(&mut h, "OK");
+    assert!(h.state().text_type_dialog.is_none(), "{}", h.state().status.text);
+    let ed = editor(&h);
+    assert_eq!(own(ed)["Note"].letter_spacing, 1.5);
+    assert_eq!(h.state().session.model.text_types["Note"].letter_spacing, 0.0, "never the project's type");
+}
+
+#[test]
 fn the_type_selector_puts_the_text_on_another_of_the_familys_types() {
     let mut h = tag();
     h.state_mut()
@@ -176,6 +188,7 @@ fn family_text_types_in_three_looks() {
                 unit: egui::MouseWheelUnit::Line,
                 delta: vec2(0.0, 3.0),
                 modifiers: Modifiers::NONE,
+                source: egui::MouseWheelSource::Unknown,
             });
             h.run();
         }

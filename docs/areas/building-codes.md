@@ -88,7 +88,7 @@ held to the one there is, and `building_code` (`editions_gone`) and the dialog s
 
 **Site and Climate** (`codes::Site`) are the numbers a code's maps give for the project's place: rain, wind, snow,
 thunderstorm days, frost depth, climate zone, design temperatures. Each has the map it was read from. They are the project's
-and shared by every discipline. `storm_size` reads the rain when it isn't given.
+and shared by every discipline. `storm_size` and `catchments` read the rain when it isn't given.
 
 A module whose section is a type of its own with no form to write back (the electrical sections: `dr.rs`, `bath.rs`,
 `loads.rs`, `building_demand.rs`, `entrance.rs`, and with a check of their numbers by `codes::Valid`, `nbr5410.rs`
@@ -100,6 +100,13 @@ utility's name with `codes::library_sections`.
 Reading a section is cheap: `Model::rules::<S>()` resolves it once and keeps it until the project's codes change (the
 model's `code_cache`, keyed by the identity of `Model::codes`, a copy-on-write `Shared`). `codes::library_rules::<S>()` is
 the library's, for a module's functions that have no project.
+
+## Zoning
+
+An architectural code's `zoning` section (`site::limits::ZoningRules`) holds what a property line is held to when it says
+nothing itself: `max_coverage_pct`, `max_far`, `min_setback_front`, `min_setback_side`, `min_setback_rear` and `max_height`
+(mm). 0 is no limit, and the generic code's are all 0: zoning is a town's, so a project gives its own, in the dialog or as
+`building_code {rules: {zoning: {…}}}`, with its source. [Site Check](site.md#what-may-be-built-on-a-property) reads them.
 
 ## Commands
 
@@ -205,6 +212,18 @@ storey, each beam searching every run for its joins. Drawing a stair in the 20-s
 check under the cursor and 42 s for the solver's offer, and every edit re-checked a selected stair the same way. Taking
 its candidates from the lookup and culling by box and height brought it to under a millisecond.
 
+## Catalogues: routing's segments and systems
+
+Pipe, duct, cable tray and conduit segments (materials with the sizes they come in) and systems are sections of the codes,
+as the electrical settings are ([routing](routing.md)): `plumbing.pipe_segments` and `pipe_systems`, `mechanical.duct_segments`
+and `duct_systems`, `electrical.cable_tray_segments`, `cable_tray_systems`, `conduit_segments` and `conduit_systems`. Each is
+entries by name, a rule each. Unlike another section, a **catalogue** never replaces the library's: the library's entries are
+laid under the project's layers name by name (`codes::is_catalog`, in `layered`), so a project held to NBR has its PVC and the
+international PE and copper. A project adds an entry with `building_code {rules: {pipe_segments: {"PEX": {...}}}}` and takes
+one away with null. A change that would take away a segment a type's routing preference names, or a size a run has, is
+refused, naming them (`routing::preference::settings_fit`). Plumbing > Pipe Settings and Electrical > Cable Tray & Conduit
+Settings open this window on those sections.
+
 ## Adding a section
 
 1. Its rules are a struct beside the module that reads them, implementing `codes::Section` (its discipline, its key, and a
@@ -234,6 +253,12 @@ accessibility, DBN V.1.1-7:2016 for escape, and DBN V.2.6-31:2021 for the therma
 someone reads the official text. The Ukrainian technical standard for drawings (DSTU B A.2.4-4:2009, in `standards/ua.rs`)
 is a separate mechanism, under Manage > Technical Standards, and is not changed by this code. In its file the names of DBN and
 DSTU are Latin, never Cyrillic; the names of rooms stay Ukrainian, so a room called `Спальня` is held to the bedroom's rules.
+
+**Vietnam.** `architectural/qcvn-04-2021.json` (apartments) and `qcvn-06-2022.json` (fire safety), `structural/tcvn-5574-2018.json`,
+`electrical/qcvn-12-2014.json`, `mechanical/tcvn-5687-2024.json` and `plumbing/tcvn-4513-4474.json` are typed from public summaries:
+every source says `unchecked` until someone reads the official text, and a stair's or a door's rule without a clause is a
+practice, not a requirement (a test in `codes/tests.rs` asks every rule for its source). The drawing standard, TCVN 5671 / 5570,
+is `standards/vn.rs`.
 
 Stairs, what they check and why: [an advanced stair tool](../stair-tool-plan.md). Their geometry and commands:
 [levels, walls and roofs](levels-walls-roofs.md). The plumbing commands and the concrete check:

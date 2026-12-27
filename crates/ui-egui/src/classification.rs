@@ -15,8 +15,8 @@ use bimcraft_core::ids::Id;
 use bimcraft_core::model::{Model, Scope};
 use bimcraft_i18n::msg;
 use egui::{
-    Align, Button, Color32, ComboBox, Context, CursorIcon, Frame, Grid, Layout, RichText, ScrollArea, Sense, Stroke, TextEdit, Ui,
-    WidgetInfo, WidgetType, vec2,
+    Align, Button, Color32, ComboBox, Context, CursorIcon, Frame, Grid, Layout, RichText, Role, ScrollArea, Sense, Stroke, TextEdit, Ui,
+    WidgetInfo, vec2,
 };
 use serde_json::{Value, json};
 
@@ -140,6 +140,8 @@ pub(crate) struct ClassificationManager {
     pub(crate) paste: String,
     /// The tree of each table, its rows' depths: worked out once a table.
     depths: BTreeMap<String, (usize, Vec<usize>)>,
+    /// The keynotes being typed.
+    pub(crate) keynotes: crate::keynote_list::KeynoteList,
 }
 
 impl ClassificationManager {
@@ -168,7 +170,13 @@ impl ClassificationManager {
             paste: String::new(),
             flash: None,
             depths: BTreeMap::new(),
+            keynotes: Default::default(),
         }
+    }
+
+    /// The tables' trees worked out again: rows changed.
+    pub(crate) fn forget_depths(&mut self) {
+        self.depths.clear();
     }
 
     /// Whether the model is being asked.
@@ -218,7 +226,7 @@ pub(crate) fn bound_tables(m: &Model) -> Vec<String> {
 }
 
 /// A category as a person reads it: `Wall`, `Structural column`.
-fn category_label(c: &str) -> String {
+pub(crate) fn category_label(c: &str) -> String {
     let word = match c {
         "structuralcolumn" => "structural column",
         "stripfooting" => "strip footing",
@@ -241,7 +249,7 @@ fn scope_word(s: Scope) -> &'static str {
 
 impl BimApp {
     /// Runs a command for the window: an error is said in it, not behind it.
-    fn classifying(&mut self, d: &mut ClassificationManager, id: &str, p: Value) -> Option<Value> {
+    pub(crate) fn classifying(&mut self, d: &mut ClassificationManager, id: &str, p: Value) -> Option<Value> {
         let r = self.run(id, p);
         if r.is_none() {
             d.message = Some((self.status.text.clone(), true));
@@ -309,7 +317,8 @@ impl BimApp {
         let Some(mut d) = self.classification.take() else { return };
         self.agent_tick(&mut d);
         let mut open = true;
-        let shown = crate::popup::Modal::new(egui::Id::new("classification-manager"), t("Classification Manager"))
+        let shown = crate::popup::Modal::new(egui::Id::unique("classification-manager"), t("Classification Manager"))
+            .icon(crate::icons::Icon::Classify)
             .width(760.0)
             .min_height(560.0)
             .show(ctx, |ui| {
@@ -368,7 +377,10 @@ impl BimApp {
             ui.add(TextEdit::singleline(&mut d.edition).desired_width(100.0).hint_text("2024-07"));
         });
         let Some(sys) = d.system_def() else { return };
-        ui.label(RichText::new(format!("{} · {}", sys.publisher, sys.region)).color(pal().muted));
+        ui.label(
+            RichText::new([sys.publisher, sys.region].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join(" · "))
+                .color(pal().muted),
+        );
         ui.label(RichText::new(sys.note).color(pal().muted).small());
         ui.add_space(6.0);
         if !sys.tables.is_empty() {
@@ -393,6 +405,9 @@ impl BimApp {
                         d.scopes.remove(tdef.key);
                     }
                     match model.classification.tables.get(&name) {
+                        Some(tb) if tb.edition.is_empty() && tb.source.is_empty() => {
+                            ui.label(tf("{} codes", &[&tb.items.len().to_string()]))
+                        }
                         Some(tb) => ui.label(tf(
                             "{} codes, {}",
                             &[&tb.items.len().to_string(), if tb.edition.is_empty() { &tb.source } else { &tb.edition }],
@@ -439,6 +454,10 @@ impl BimApp {
             for (sheet, scope, n) in sheets {
                 ui.label(RichText::new(tf("{}: {} fields, {}", &[sheet, &n.to_string(), t(scope_word(scope))])).color(pal().muted));
             }
+        }
+        if sys.id == cls::keynotes::KEYNOTE {
+            ui.add_space(4.0);
+            self.keynote_list(ui, d);
         }
         ui.add_space(8.0);
         ui.label(RichText::new(t("2. Make its parameters in the project.")).strong());
@@ -607,7 +626,7 @@ impl BimApp {
                         let indent = if needle.is_empty() && d.show_all { depths.get(*n).copied().unwrap_or(0) as f32 * 14.0 } else { 0.0 };
                         let label = format!("{}  {}", item.code, item.title);
                         let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), row_h), Sense::click());
-                        r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &label));
+                        r.widget_info(|| WidgetInfo::labeled(Role::Button, true, &label));
                         let r = r.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(t("Give the selection this code"));
                         let fill = match &flash {
                             // Blue at once, fading back to what's under it.

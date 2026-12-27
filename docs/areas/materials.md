@@ -14,6 +14,10 @@ without the new fields draws as it always did. `render::material_surface` and `r
 `Material::fills` and `fills_mut` are every fill pattern a material names: use them wherever a fill pattern's name is checked or renamed.
 The drop-downs show each pattern through `render::pattern_swatch`.
 
+A surface's ready-made pattern (`surface`: brick, crosshatch) shows in plans only; one of the project's fill patterns shows on walls,
+roofs, floors and ceilings in [elevations and sections](views-and-graphics.md#surface-patterns-in-elevations) too. The window's
+menu says so over each group.
+
 ## Image fills
 
 In place of both patterns, a surface or a cut may show a picture (`Material::surface_image`, `cut_image`; the `material` command's
@@ -26,9 +30,19 @@ note. Patterns show only at Fine detail and a cut image fill only where a layer 
 fills in the picture's average colour. `Material::pictures` and `pictures_mut` are every picture a material names (its texture and
 its image fills): use them wherever a picture is kept, copied or renamed.
 
-The starter library's Grass, Gravel, Wood, Paving and Water have an image fill on their surfaces and the same picture as their
-texture. Their pictures are in `crates/core/assets/materials`, 128 px JPEGs (18 KB in all) that `Picture::bundled` keeps as they are, so a new
+The starter library's Gravel, Wood, Paving and Water have an image fill on their surfaces and the same picture as their
+texture. Grass has its picture as its texture in 3D, and in plan its surface pattern is the Grass fill pattern
+(`fills::GRASS`: tufts of two or three short strokes at 60°, `///`, in two sets on spacings that never line up, so they
+read as scattered) in dark green (`GRASS_PEN`), as a site plan draws a lawn. Their pictures are in `crates/core/assets/materials`, 128 px JPEGs (18 KB in all) that `Picture::bundled` keeps as they are, so a new
 project stays small. Water is 50% transparent (`WATER_TRANSPARENCY`). The sources and licences are in that folder's README and in NOTICE. Paving is CC BY 3.0 and must stay credited.
+
+## Physical properties
+
+Materials carry optional physical properties: `density` (kg/m³, `0..=30000`), `mass_per_m2` (kg/m², `0..=1000`, for sheet materials),
+and `grade` (structural grade or strength class such as `C30/37`, `S355`, or `C24`). They are edited through the `material` command and
+the Physical section of the Materials window, validated in `materials::check`, exposed on element schedules (`Weight`, `Material Density`,
+`Material Grade`) and material takeoffs, and round-tripped in IFC4/IFC4X3 via `IFCMATERIALPROPERTIES` (`Pset_MaterialCommon.MassDensity`
+and `BIMCraft_Material.Grade` / `MassPerArea`).
 
 ## Parameters
 

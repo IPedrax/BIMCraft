@@ -510,6 +510,94 @@ view's eye and target, which the 3D view writes back each time the hand lets it 
 
 `a_section_box_moved_keeps_the_mesh_and_picks_through_the_new_box_and_an_edit_makes_a_new_one`, `only_a_change_of_the_section_box_is_said_to_leave_the_scene_as_it_was`, `a_mesh_picks_through_any_box_it_is_asked_as_a_mesh_made_for_that_box_does` and `a_view_being_made_keeps_the_last_picture_quietly_then_faded_with_its_bar_and_goes_on_from_there` hold it. A section box's grip also takes the hover colour under the pointer, and nothing behind it is tinted then (`section_box::grip_colours`).
 
+## An edit leaves the view live (2026-12-17)
+
+The scene was brought up to date after an edit (piece 7), but the view still waited for it: the scene, its mesh and its picker
+were let go as the edit's job was asked for, so the view showed its last picture, faded, and turned and picked nothing until
+the worker was done. On the annotated tower (release, Apple M4 Pro) the worker's part of an edit grows with the model:
+
+| Storeys | The scene up to date | The card's mesh | Pick hierarchy | Snap index | Upload |
+|---:|---:|---:|---:|---:|---:|
+| 10 | 0.08 s | 0.19 s | 0.08 s | 0.10 s | 0.07 s |
+| 30 | 0.25 s | 0.55 s | 0.24 s | 0.31 s | 0.19 s |
+
+About 1.5 s an edit at 30 storeys, and about 5 s at the 100 storeys `--tower` opens. Now the scene before an edit, its mesh
+on the card and its picker stay drawn, turned and picked while the worker makes the new one (`Orbit::prepare`, `install`), and
+what the edit removed isn't picked or boxed from it. Another project's model still waits for its own scene: a new model lets
+the view's scene go. The wait above is left for a view fitted afresh and for the upload of the new mesh.
+`an_edit_keeps_the_scene_before_drawn_turned_and_picked_until_its_own_is_made`,
+`an_element_an_edit_removed_is_not_picked_from_the_scene_before` and `another_project_waits_for_its_own_scene` hold it. What an
+edit cost the worker the whole mesh, pick hierarchy and upload: [the patch](#an-edit-drawn-as-a-patch-2026-12-17) draws an
+edit's elements over the mesh kept, so an edit shows in time with what it touched.
+
+## An edit drawn as a patch (2026-12-17)
+
+On the card an edit is now a patch over the mesh it holds, never the whole mesh made, picked and sent up again:
+
+- **The scene's patch** (`view3d/patch.rs`, `Scene::patch`): the triangles of only the elements an edit made again, made as
+  `Scene::update` makes them (`made_again`), numbered by a plane table over the scene's (`PlaneTable::over`, `assign_over`),
+  which adds to it without copying it, so each triangle gets the number a copy of the whole would give it. An edit
+  `made_again` makes whole (the library, more than a quarter of the elements) is no patch.
+- **The patch's mesh** (`view3d/gpu/patch.rs`, `Mesh::patch`, `Patched`): its own triangles from the base mesh's origin,
+  its owners numbered on from the base's, its textures by the base's. Picks go through both as through one mesh holding the
+  base's triangles without what the patch made again and the patch's (`Mesh::nearest_except`, `seen_found`). A wireframe, or
+  a texture the base lacks, is made whole.
+- **On the card** (`gpu.rs`, `Gpu::set_patch`, `gpu.wgsl`): the patch is drawn in the base's passes, the base's owners the
+  patch made again hidden by their owner row (`shows = -1`).
+- **The 3D view** (`orbit.rs`): an edit on the card asks the worker for a patch over the scene and mesh kept
+  (`patch_scene`), which then stand for the model now; edits after it are patches over the same base, each of every element
+  changed since it. A small patch is kept as long as the view is. Once the patch is big (`big`: a thirty-second of the base's
+  triangles, or of its elements, `BIG_PATCH`) and editing pauses for 1.5 s (`COMPACT`), the scene is made whole on the
+  worker, and its mesh is sent up beside the one drawn (`Gpu::preload`), which is drawn with its patch until then. The
+  processor draws the scene brought up to date, as before.
+
+| Annotated tower, M4 Pro, release | 30 storeys | 100 storeys |
+|---|---:|---:|
+| Before: scene, card mesh, pick hierarchy, snaps, upload | about 1.5 s | about 5 s |
+| A wall moved (199 elements made again): the scene's patch | 0.07 s | 0.25 s |
+| Its mesh and pick hierarchy | 0.002 s | 0.002 s |
+| Sent up and a 1280 x 800 frame drawn and read back | 0.10 s | 0.23 s |
+| A wall's height (263 elements made again), all told | 0.11 s | 0.27 s |
+
+What the patch still costs with the model's size is finding what an edit made again (`made_again`).
+`patch_tests.rs` (the scene's and the mesh's), `gpu/patch_tests.rs` (the picture against the mesh made whole),
+`an_edit_on_the_card_is_a_patch_over_the_mesh_kept_until_editing_pauses`,
+`a_small_patch_is_kept_however_long_editing_pauses_and_a_big_one_made_whole` and
+`a_mesh_preloaded_beside_the_one_drawn_is_drawn_at_once_and_the_one_drawn_until_then` hold it.
+
+**Made whole only for a big patch.** The scene was first made whole every time editing paused for 1.5 s. On the 100-storey
+tower on an eight-core Ryzen with an RTX 2060 (6 GB), that took 15 to 20 s of five to ten cores, and the app's memory went from
+17 GB to 32 GB while the new scene and mesh stood beside the old ones. The two meshes didn't fit on the card together, so the
+new one replaced the one drawn, and "Loading 3D view onto the card…" was shown after all. An edit within those seconds cancelled the work, and it began again
+1.5 s later: while someone kept working, every core was busy and the view never caught up. A patch costs a frame nothing, so
+a small one is now kept. Only a big one (`BIG_PATCH`) is made whole once editing pauses, which on a small model is every
+edit's, as before, and on the tower one after many edits.
+
+**Let go off the interface's thread.** Freeing the scene, the mesh and the patch replaced once the scene was made whole took
+the window's thread 1.2 to 1.3 s twice (`Orbit::install_now`, `Gpu::set_patch`). What `install_now`, `unpatch`,
+`Gpu::set_patch` and `Gpu::prepare_upload` replace is now let go on a thread of its own (`view_worker::drop_later`).
+
+**Moving a wall on the tower** (`--bench`: wall 112874 on Level 1 selected, `MV`, two clicks), measured on the same PC
+(RTX 2060, 46 GB) on 2026-12-17:
+
+- In 3D, every frame from the Move tool's first click on took 3.6 s, and went on doing so after the move: its preview asks
+  the scene for the box of what moves (`Scene::boxes`), which walked every triangle. Each element's span holds that box,
+  in id order, in a scene made whole, one brought up to date and a patch alike; it is read from there, and the frames stay
+  at about 150 ms (`each_span_boxes_its_elements_triangles_in_every_scene`).
+- In plan, a selected wall took about 150 ms more a frame (268 against 117 ms): its temporary dimensions measure to the
+  lines `Model::plan_lines` finds, from every element of the model. They are now found among the grids and the walls whose
+  heights reach the plan's cut, from the lookup (`the_lines_temporary_dimensions_measure_to_are_the_walls_a_plan_cuts_and_the_grids_from_the_lookup`).
+- Every frame, the Project Browser walked every element twice, for the legends, tables and note blocks and for the framing
+  members in no system, and the 3D view once, for selected rooms. Tables and framing members are now among the lookup's
+  rare kinds (`derived::RARE`), and with Rooms hidden in a 3D view only the selection is looked through for one.
+- The first edit in the window committed in 2.4 s, the next in 0.25 s: the desktop cleared its arguments' history by
+  resetting the session to a copy of the model, which forgot that the `tower` command had checked it. The first command
+  then checked every element and looked through them all for rooms, scope boxes and elevations to keep. It keeps the
+  model as it is now (`Session::start_here`), and the first edit takes 0.25 s too
+  (`a_session_started_where_its_commands_left_it_keeps_the_model_checked`).
+- Every frame, in plan and in 3D, with the wall selected or moving: 17 ms (60 a second), from 117 to 269 ms in plan and
+  3.6 s in 3D.
+
 ## Streaming a model bigger than memory (2026-11-14)
 
 Found in the window (`bimcraft --bench`): the 3D view of the annotated 100-storey tower passed 35 GB of the machine's 46 three
@@ -606,7 +694,7 @@ card's vertices (3.4 GB) included where its memory is the machine's.
 - [x] 4. The same for runs
 - [x] 5. Draw what the view can see
 - [x] 6. A frame never waits for all of it
-- [x] 7. An edit changes only what it changed (the scene; the mesh, pick hierarchy and upload are still made whole, faster)
+- [x] 7. An edit changes only what it changed (the scene; on the card, a patch over the mesh, made whole once it is big and editing pauses)
 - [x] 8. What only the processor draws now
   - [x] A section box
   - [x] Hidden line

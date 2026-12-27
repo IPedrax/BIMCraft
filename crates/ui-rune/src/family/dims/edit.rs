@@ -368,6 +368,7 @@ impl FamilyDoc {
         let (mut f, values) = self.draft_and_values()?;
         f.dimensions.push(FamilyDimension {
             id: 0,
+            pinned: false,
             guid: Guid::new(),
             view: DimView::of(a.which),
             refs: vec![a.reference, a.target],

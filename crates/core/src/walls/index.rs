@@ -90,6 +90,8 @@ const SHIFT: u32 = 10;
 /// behind `Arc`s with the index it came from, so an edit copies what it touched.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Index {
+    /// Elements excluded by a view's phase, which must not contribute hosted voids either.
+    omitted: Arc<std::collections::BTreeSet<Id>>,
     /// What each wall, run and opening put in it, by chunk of ids.
     placed: BTreeMap<Id, Arc<BTreeMap<Id, Placed>>>,
     /// Each wall's doors and windows, by id.
@@ -120,11 +122,24 @@ fn levels_of(m: &Model) -> Vec<(Id, u64)> {
 
 impl Index {
     pub(crate) fn new(m: &Model) -> Self {
-        let mut index = Index { levels: Arc::new(levels_of(m)), ..Index::default() };
+        Self::new_omitting(m, None)
+    }
+
+    /// Build the geometric index for a view, leaving out elements hidden by its phase.
+    pub(crate) fn new_omitting(m: &Model, omitted: Option<&std::collections::BTreeSet<Id>>) -> Self {
+        let mut index =
+            Index { omitted: Arc::new(omitted.cloned().unwrap_or_default()), levels: Arc::new(levels_of(m)), ..Index::default() };
         for (&id, e) in &m.elements {
-            index.put(m, id, e);
+            if !omitted.is_some_and(|ids| ids.contains(&id)) {
+                index.put(m, id, e);
+            }
         }
         index
+    }
+
+    /// Whether a hosted element is absent from this view's geometric index.
+    pub(crate) fn omits(&self, id: Id) -> bool {
+        self.omitted.contains(&id)
     }
 
     /// This index, of the model a command changed into `m`, brought up to date where `ids` changed: the same index as
@@ -138,9 +153,11 @@ impl Index {
         let mut ids = ids.clone();
         // A wall attached to a roof, a floor or another wall has the heights they give it: any edit may change them.
         ids.extend(index.attached.iter().copied());
+        // A pipe that follows the ground has its ground's heights.
+        ids.extend(crate::irrigation::follow::followers(m, &ids));
         for id in ids {
             index.take(id);
-            if let Some(e) = m.elements.get(id) {
+            if let Some(e) = m.elements.get(id).filter(|_| !index.omits(id)) {
                 index.put(m, id, e);
             }
         }
@@ -168,6 +185,7 @@ impl Index {
             && self.tiled == other.tiled
             && self.attached == other.attached
             && self.levels == other.levels
+            && self.omitted == other.omitted
             && self.thicknesses == other.thicknesses
     }
 
@@ -223,7 +241,7 @@ impl Index {
             }
             crate::model::run_arm!(_) => {
                 let Some(g) = m.run_geom(e) else { return };
-                let (lo, hi) = g.z_span();
+                let (lo, hi) = heights(m, e, &g);
                 // Its body's box, grown by its half width (and twice the tolerance, as a wall's is), so that a run
                 // ending on its middle reaches that tile.
                 let grow = g.width / 2.0 + 2.0 * TOL;
@@ -442,7 +460,7 @@ impl<'a> RunsNear<'a> {
             .all(|v| v.is_finite() && v.abs() < 1e12)
             .then(|| ((tile(b[0]), tile(b[1])), (tile(b[2]), tile(b[3]))))
             .filter(|((a, b), (c, d))| (c - a + 1).saturating_mul(d - b + 1) <= MAX_TILES);
-        Some((g.z_span(), tiles))
+        Some((heights(self.m, e, &g), tiles))
     }
 
     /// [`Index::runs_near`].
@@ -481,6 +499,13 @@ impl<'a> RunsNear<'a> {
             .map(|(id, _)| id)
             .collect()
     }
+}
+
+/// The heights run `e`'s body spans, bottom and top: along the ground where it follows it, over a ridge between its ends.
+fn heights(m: &Model, e: &Element, g: &crate::runs::Geom) -> (f64, f64) {
+    let (lo, hi) = g.z_span();
+    let line = e.run().and_then(|r| crate::irrigation::follow::line(m, r)).unwrap_or_default();
+    line.iter().fold((lo, hi), |(lo, hi), p| (lo.min(p[2] - g.width), hi.max(p[2] + g.width)))
 }
 
 /// The plan box a wall's body lies in, grown by twice the tolerance: [x0, y0, x1, y1]. An arc's whole circle's.

@@ -89,6 +89,20 @@ impl Plane {
         points * f64::from(self.ppp) / self.cam.scale.max(1e-12)
     }
 
+    /// The lines of `sk` a selection box from `a` to `b` on screen takes: from the left those wholly inside it, from the right
+    /// those it touches too.
+    fn lines_in_box(&self, sk: &Sketch, a: Pos2, b: Pos2) -> Vec<usize> {
+        let r = Rect::from_two_pos(a, b);
+        let inside = |l: &bimcraft_core::sketch::SketchLine| {
+            let shown: Vec<Pos2> = l.points().into_iter().map(|q| self.screen(q)).collect();
+            match b.x < a.x {
+                false => shown.iter().all(|q| r.contains(*q)),
+                true => shown.iter().any(|q| r.contains(*q)) || shown.windows(2).any(|w| crosses(r, w[0], w[1])),
+            }
+        };
+        sk.lines.iter().enumerate().filter(|(_, l)| inside(l)).map(|(i, _)| i).collect()
+    }
+
     /// The line of `sk` that shows nearest `at`, within `PICK` points of it.
     fn line_at(&self, sk: &Sketch, at: Pos2) -> Option<usize> {
         sk.lines
@@ -152,6 +166,7 @@ impl BimApp {
             _ if sheet != Sheet::View3D => None,
             Of::Edit(id) => self.session.model.sketch_plane(id).map(Surface::Plan),
             Of::RailingPath(id) => crate::railingtype::path_plane(&self.session.model, id).map(Surface::Plan),
+            Of::HedgeLine(id) => self.hedge_plane(id).map(Surface::Plan),
             Of::RoofProfile(id) => workplane::roof_profile(&self.session.model, id).map(Surface::Profile),
             _ => sk.surface.map(Surface::Plan),
         }
@@ -185,9 +200,19 @@ impl BimApp {
             return snap::snap_with(m, view, raw, reach, from, square, &self.snaps_now(), &under).at;
         }
         let (level, editing) = match sk.of {
-            Of::Edit(id) | Of::RailingPath(id) => (m.elements.get(id).and_then(|e| m.level_of(e)).and_then(|g| m.elements.id(g)), Some(id)),
+            Of::Edit(id) | Of::RailingPath(id) | Of::HedgeLine(id) => {
+                (m.elements.get(id).and_then(|e| m.level_of(e)).and_then(|g| m.elements.id(g)), Some(id))
+            }
             Of::Contour(draft) => (draft.target.level(), None),
-            Of::Ramp(level) | Of::PropertyLine(level) => (Some(level), None),
+            Of::Ramp(level)
+            | Of::PropertyLine(level)
+            | Of::Toposolid(level)
+            | Of::Hardscape(level)
+            | Of::PlantingArea(level)
+            | Of::Hedge(level) => (Some(level), None),
+            Of::Subdivide(id) | Of::SplitToposolid(id) | Of::FloorOnGround(id) | Of::HardscapeCentreline(id) | Of::HardscapeArea(id) => {
+                (m.elements.get(id).and_then(|e| m.level_of(e)).and_then(|g| m.elements.id(g)), None)
+            }
             Of::RampEdit(id) => (m.elements.get(id).and_then(|e| m.level_of(e)).and_then(|g| m.elements.id(g)), Some(id)),
             Of::Region { .. } | Of::Form { .. } | Of::Profile(_) | Of::RoofProfile(_) => (None, None),
         };
@@ -265,12 +290,20 @@ impl BimApp {
             }
         }
         let Some(sk) = &self.sketch else { return };
-        let picking = matches!(self.tool, Tool::Modify | Tool::Trim(_) | Tool::TrimTo { .. }) && sk.drag.is_none();
+        let picking = matches!(
+            self.tool,
+            Tool::Modify | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::Mirror { draw: false, .. } | Tool::RoofEdge { .. }
+        ) && sk.drag.is_none();
         let over = hover.filter(|_| picking).and_then(|at| plane.line_at(sk, at));
-        // The snapped cursor is for a grip being dragged and for what a sketch tool shows.
-        let wanted = sk.drag.is_some() || matches!(self.tool, Tool::SketchLine(_) | Tool::SketchPick);
-        let cursor =
-            hover.filter(|_| wanted).and_then(|at| plane.at(at)).map(|raw| self.snap3(&m, &plane, raw, &self.sketch_from(), shift));
+        // The snapped cursor is for a grip being dragged and for what a sketch tool shows; Move, Copy, Rotate and a drawn
+        // mirror axis take theirs from their first point.
+        let transforming = crate::sketch::transform::transforms(&self.tool) && !matches!(self.tool, Tool::Mirror { draw: false, .. });
+        let wanted = sk.drag.is_some() || transforming || matches!(self.tool, Tool::SketchLine(_) | Tool::SketchPick);
+        let (from, square) = match transforming {
+            true => (self.sketch_tool_from(), shift || (self.constrain && matches!(self.tool, Tool::Move(_) | Tool::Copy(_)))),
+            false => (self.sketch_from(), shift),
+        };
+        let cursor = hover.filter(|_| wanted).and_then(|at| plane.at(at)).map(|raw| self.snap3(&m, &plane, raw, &from, square));
         // The walls picked for Walls' Outline, under the sketch's lines: the contour must stay over a wall's face.
         if self.outline_pending {
             for id in &self.outline_walls {
@@ -280,7 +313,33 @@ impl BimApp {
                 }
             }
         }
-        sk.paint(p, |q| plane.screen(q), over, cursor, &self.sketch_lit(), &sk.chain_members());
+        // The lines the selection box being dragged would change, were it let go here, are lit as Tab's chain is.
+        let boxed: Vec<usize> = match (self.orbit.select, ui.input(|i| i.pointer.latest_pos())) {
+            (Some(from), Some(to)) if from != to && self.canvas.holds(ui) => {
+                let mods = click_modifiers(ui);
+                let walls = self.outline_pending && (mods.ctrl || mods.command);
+                let found = if walls { Vec::new() } else { plane.lines_in_box(sk, from, to) };
+                found.into_iter().filter(|i| sk.picked.contains(i) == mods.shift).collect()
+            }
+            _ => Vec::new(),
+        };
+        let chain: Vec<usize> = sk.chain_members().into_iter().chain(boxed.iter().copied()).collect();
+        #[cfg(test)]
+        self.canvas.boxed_lines.replace(boxed);
+        sk.paint(p, |q| plane.screen(q), over, cursor, &self.sketch_lit(), &chain);
+        if self.sketch_slopes() {
+            sk.paint_slopes(p, |q| plane.screen(q));
+        }
+        // Move, Copy, Rotate and Mirror: their marks, and the lines picked where a click would take them.
+        if crate::sketch::transform::transforms(&self.tool) {
+            let axis = match self.tool {
+                Tool::Mirror { draw: false, .. } => {
+                    hover.and_then(|at| Some((at, plane.at(at)?))).and_then(|(at, raw)| self.axis_3d(&m, &plane, at, raw, under))
+                }
+                _ => None,
+            };
+            self.paint_sketch_tool(p, &|q| plane.screen(q), cursor, axis);
+        }
         // Pick Lines: the picked line beside the one under the pointer, by the Options Bar's Offset.
         if matches!(self.tool, Tool::SketchLine(_))
             && self.shape() == draw::Shape::PickLines
@@ -360,19 +419,7 @@ impl BimApp {
             self.selection.clear();
         }
         let Some(sk) = &mut self.sketch else { return };
-        let found: Vec<usize> = sk
-            .lines
-            .iter()
-            .enumerate()
-            .filter(|(_, l)| {
-                let shown: Vec<Pos2> = l.points().into_iter().map(|q| plane.screen(q)).collect();
-                match crossing {
-                    false => shown.iter().all(|q| r.contains(*q)),
-                    true => shown.iter().any(|q| r.contains(*q)) || shown.windows(2).any(|w| crosses(r, w[0], w[1])),
-                }
-            })
-            .map(|(i, _)| i)
-            .collect();
+        let found = plane.lines_in_box(sk, a, b);
         if mods.shift {
             sk.picked.retain(|i| !found.contains(i));
         } else {
@@ -403,8 +450,11 @@ impl BimApp {
     /// A click at `at` on screen while sketching in the 3D view, as the plan takes one at the point of the plane under it.
     fn sketch3d_click(&mut self, m: &Model, plane: &Plane, at: Pos2, under: Option<Id>, mods: egui::Modifiers) {
         let Some(raw) = plane.at(at) else {
-            self.status =
-                Status { text: crate::lang::t("The view is edge-on to the sketch's plane: turn it to pick on it.").into(), error: true };
+            self.status = Status {
+                text: crate::lang::t("The view is edge-on to the sketch's plane: turn it to pick on it.").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         };
         if self.outline_pending && (mods.ctrl || mods.command) {
@@ -447,16 +497,38 @@ impl BimApp {
                 let p = self.snap3(m, plane, raw, &self.sketch_from(), mods.shift);
                 self.sketch_click(m, p, raw, reach, under, mods);
             }
+            &Tool::RoofEdge { slopes } => {
+                let hit = self.sketch.as_ref().and_then(|sk| plane.line_at(sk, at));
+                self.slope_sketch_line(hit, slopes);
+            }
             &Tool::Vertex { delete } => self.vertex_click(None, raw, reach, delete),
             Tool::Split | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::Offset => {
                 let p = self.snap3(m, plane, raw, &[], false);
                 self.sketch_modify(p, raw, reach);
             }
             Tool::Align(_) => {
-                self.status = Status { text: crate::lang::t(ALIGN).into(), error: true };
+                self.status = Status { text: crate::lang::t(ALIGN).into(), error: true, folders: Vec::new() };
+            }
+            // Move, Copy, Rotate and Mirror on the lines picked, their points on the plane (`sketch/transform.rs`).
+            Tool::Mirror { draw: false, .. } => {
+                let axis = self.axis_3d(m, plane, at, raw, under);
+                self.sketch_mirror_pick(axis);
+            }
+            Tool::Move(_) | Tool::Copy(_) | Tool::Rotate { .. } | Tool::Mirror { .. } => {
+                let square = mods.shift || (self.constrain && matches!(self.tool, Tool::Move(_) | Tool::Copy(_)));
+                let p = self.snap3(m, plane, raw, &self.sketch_tool_from(), square);
+                self.sketch_tool_point(p);
             }
             _ => {}
         }
+    }
+
+    /// Mirror - Pick Axis's axis at `at` on screen (`raw` on the plane): a straight line of the sketch that shows there, else,
+    /// on a level plane, the line of the element `under` the pointer.
+    fn axis_3d(&self, m: &Model, plane: &Plane, at: Pos2, raw: P2, under: Option<Id>) -> Option<(P2, P2)> {
+        let hit = self.sketch.as_ref().and_then(|sk| plane.line_at(sk, at));
+        let under = under.filter(|_| matches!(plane.surface, Surface::Plan(_)));
+        self.sketch_axis(m, hit, under, raw)
     }
 }
 

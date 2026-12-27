@@ -20,11 +20,14 @@ its plan projection.
 
 Areas and volumes are shown in the project's units: m² and m³ by default, or the square and cubic units chosen in Manage >
 Project Units (mm², cm², m², in², ft² and their cubes). In Properties and Family Types the unit stands beside the value when
-**Show units in values** is on (Manage > Project Units). A schedule puts each unit in one place only: with the setting on, in the
-cell (`12.34 m³`) and its heading plain (`Volume`); off, in the heading (`Volume (m³)`) and the cell a number. Exports keep
-numbers as numbers and the unit in the heading, so a sum still adds them.
+**Show units in values** is on (Manage > Project Units). A schedule field using Use project settings follows that setting: with
+it on, the unit is in the cell (`12.34 m³`) and its heading is plain (`Volume`); off, the unit is hidden in the cell and the
+heading alike (`Volume`, `12.34`). A field explicitly set to Hide units keeps the unit in its heading (`Volume (m³)`, its
+symbol as in the project whatever the heading's case) and leaves the cell a number. Exports keep numbers as numbers and the
+unit in the heading, so a sum still adds them.
 
-A wall's net side is its net volume over its thickness (`walls::prisms`, `walls::prism_volume`), so an arched window cuts
+A wall's net side is its net volume over its thickness (`view3d::wall_volume`: its prisms, or its lofted pieces where it leans or
+meets a wall that does, so a slanted wall is measured along its slope), so an arched window cuts
 its arc, not its bounding rectangle; a wall of no known thickness has no area (null, not 0) and `Model::warnings` says
 which wall and why. A ceiling is flat, so its surface and plan are the same. A roof whose faces can't be found has no
 area, and a warning says so. The gross areas are not exposed: they are only what the two numbers above are worked out

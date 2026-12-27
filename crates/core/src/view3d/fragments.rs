@@ -30,7 +30,7 @@ struct Fragment {
 impl Fragment {
     fn make(m: &Model, id: Id, e: &Element, components: &mut crate::component_geometry::Components) -> Self {
         // These categories read no wall index, host geometry or spatial neighbours.
-        let solids = solids_in_with(m, &[(id, e)], None, components);
+        let solids = solids_in_with(m, &[(id, e)], None, components, None, None);
         let points = (!solids.is_empty()).then(|| extremes(solids.iter().flat_map(Solid::corners)));
         let bounds = points.as_ref().and_then(|p| super::bounds(p.iter().copied()));
         Self { solids: solids.into_iter().map(Arc::new).collect(), points, bounds }
@@ -193,7 +193,9 @@ impl SectionCache {
                 if cancelled() {
                     return None;
                 }
-                if e.column().is_some() || e.run().is_some() {
+                // A pipe, a duct, a cable tray or a conduit is cut back to the fittings at its ends and wears its type's
+                // insulation and its system's colour, none of which the key holds.
+                if e.column().is_some() || e.run().is_some() && crate::routing::preference::routed(e).is_none() {
                     let key = Key::of(m, id);
                     let (fragment, hit) = match entries.get(&id).filter(|entry| entry.key == key) {
                         Some(entry) => (Arc::clone(&entry.fragment), true),
@@ -211,7 +213,7 @@ impl SectionCache {
                     boxes.push(super::bounds(points.iter().copied()));
                     placed.push((id, points));
                 } else {
-                    let own = solids_in_with(m, &[(id, e)], Some(&index), &mut components);
+                    let own = solids_in_with(m, &[(id, e)], Some(&index), &mut components, None, None);
                     if !own.is_empty() {
                         uncached += 1;
                         let points = extremes(own.iter().flat_map(Solid::corners));
@@ -266,9 +268,9 @@ mod tests {
     fn paint_and_texture_ordinals_refresh_without_rebuilding_retained_run_geometry() {
         let mut s = Session::new();
         s.execute("material", &json!({"name":"Probe", "texture":{"kind":"brick"}})).unwrap();
-        let id = s.execute("pipe", &json!({"points":[[0,0],[3000,1000]]})).unwrap()["ids"][0].as_u64().unwrap();
+        let id = s.execute("beam", &json!({"points":[[0,0],[3000,1000]]})).unwrap()["ids"][0].as_u64().unwrap();
         let name = s.model.elements.get(id).unwrap().run().unwrap().type_name.clone();
-        s.model_mut().types.runs.get_mut("pipe").unwrap().get_mut(&name).unwrap().material = "Probe".into();
+        s.model_mut().types.runs.get_mut("beam").unwrap().get_mut(&name).unwrap().material = "Probe".into();
         let mut cache = SectionCache::default();
         cache.work(&s.model);
         let before = Arc::clone(&cache.entries[&id].fragment);
@@ -287,7 +289,7 @@ mod tests {
             solid.painted().tris(&mut retained);
         }
         let mut fresh = Vec::new();
-        for solid in solids_in_with(m, &[(id, e)], None, &mut crate::component_geometry::Components::new(m)) {
+        for solid in solids_in_with(m, &[(id, e)], None, &mut crate::component_geometry::Components::new(m), None, None) {
             solid.tris(&mut fresh);
         }
         assert_eq!(retained, fresh, "geometry, colour, transparency and shifted texture ids");

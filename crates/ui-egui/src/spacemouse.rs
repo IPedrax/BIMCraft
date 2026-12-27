@@ -11,11 +11,17 @@
 //! order and signs: X right, Y toward the user, Z down, and the turns about them. The speeds, the dead zone, the staleness and
 //! the object-mode mapping follow SolidCraft's 3D mouse (tangency-labs/solidcraft, MIT OR Apache-2.0).
 //!
+//! On Linux the device is read through spacenavd, the open-source driver FreeCAD and Blender use, from its Unix socket
+//! (`spnav.rs`): no HID access, udev rules or root, and the daemon's own settings (sensitivity, dead zone, inverted axes)
+//! apply on top.
+//!
 //! The desktop app attaches the reader (`BimApp::space_mouse`): a window starts without one, so a test never opens a device.
-//! It reads on Windows only for now; elsewhere [`SpaceMouse::start`] gives none. With `BIMCRAFT_SPACEMOUSE_LOG` set to a
+//! It reads on Windows and Linux; elsewhere [`SpaceMouse::start`] gives none. With `BIMCRAFT_SPACEMOUSE_LOG` set to a
 //! file, the reader writes there what it found and every report it read.
 
 mod descriptor;
+#[cfg(target_os = "linux")]
+mod spnav;
 
 use std::io::Write as _;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -58,6 +64,10 @@ impl Motion {
 struct Reading {
     axes: [f64; 6],
     at: [Option<Instant>; 6],
+    /// Whether the axes hold until the next reading instead of going stale: spacenavd sends an event only when an axis
+    /// changes (Linux's input layer drops a repeated value), so a cap held still sends nothing, and its return to rest
+    /// comes as an event of zeros.
+    held: bool,
 }
 
 impl Reading {
@@ -74,10 +84,17 @@ impl Reading {
         took
     }
 
-    /// The cap at `now`: an axis not refreshed within [`STALE_AFTER`] reads as rest.
+    /// Takes all six axes, each a share of full deflection, to hold until the next reading.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    fn hold(&mut self, axes: [f64; 6], now: Instant) {
+        *self = Reading { axes, at: [Some(now); 6], held: true };
+    }
+
+    /// The cap at `now`: an axis not refreshed within [`STALE_AFTER`] reads as rest, unless the reading holds.
     fn motion(&self, now: Instant) -> Motion {
+        let fresh = |at: Instant| self.held || now.saturating_duration_since(at) < STALE_AFTER;
         let axis = |k: usize| match (self.axes.get(k), self.at.get(k)) {
-            (Some(v), Some(Some(at))) if now.saturating_duration_since(*at) < STALE_AFTER => normalized(*v),
+            (Some(v), Some(Some(at))) if fresh(*at) => normalized(*v),
             _ => 0.0,
         };
         Motion { translation: [axis(0), axis(1), axis(2)], rotation: [axis(3), axis(4), axis(5)] }
@@ -116,7 +133,7 @@ static LOG: OnceLock<Option<Mutex<Log>>> = OnceLock::new();
 const MAX_LOG_LINES: u32 = 200_000;
 
 /// A line in the debug log, if there is one.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 fn note(line: impl FnOnce() -> String) {
     let log = LOG.get_or_init(|| {
         let file = std::fs::OpenOptions::new().create(true).append(true).open(std::env::var_os("BIMCRAFT_SPACEMOUSE_LOG")?).ok()?;
@@ -131,7 +148,7 @@ fn note(line: impl FnOnce() -> String) {
 }
 
 /// Six axes as the debug log shows them.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 fn shown(axes: [f64; 6]) -> String {
     axes.map(|v| format!("{v:+.2}")).join(" ")
 }
@@ -152,7 +169,18 @@ impl SpaceMouse {
             std::thread::Builder::new().name("bimcraft-3d-mouse".into()).spawn(move || hid::look(&reader, &wake)).ok()?;
             Some(SpaceMouse { reading })
         }
-        #[cfg(not(windows))]
+        #[cfg(target_os = "linux")]
+        {
+            let reading = Arc::new(Mutex::new(Reading::default()));
+            let reader = Arc::downgrade(&reading);
+            let paths = spnav::socket_paths(|name| std::env::var_os(name));
+            std::thread::Builder::new()
+                .name("bimcraft-3d-mouse".into())
+                .spawn(move || spnav::look(&paths, spnav::LOOK_EVERY, &reader, &wake))
+                .ok()?;
+            Some(SpaceMouse { reading })
+        }
+        #[cfg(not(any(windows, target_os = "linux")))]
         {
             drop(wake);
             None
@@ -169,7 +197,7 @@ impl SpaceMouse {
     #[cfg(test)]
     pub(crate) fn held(shares: [f64; 6]) -> SpaceMouse {
         let at = Instant::now().checked_add(Duration::from_secs(3600));
-        SpaceMouse { reading: Arc::new(Mutex::new(Reading { axes: shares, at: [at; 6] })) }
+        SpaceMouse { reading: Arc::new(Mutex::new(Reading { axes: shares, at: [at; 6], held: false })) }
     }
 }
 
@@ -269,7 +297,7 @@ mod tests {
     use super::*;
 
     fn camera() -> Camera {
-        Camera { azimuth: -90.0, elevation: 30.0, scale: 0.1, target: [0.0; 3], width: 800, height: 600, lens: None }
+        Camera { azimuth: -90.0, elevation: 30.0, scale: 0.1, target: [0.0; 3], width: 800, height: 600, lens: None, oblique: None }
     }
 
     /// A 3Dconnexion report: its id, then little-endian i16s.

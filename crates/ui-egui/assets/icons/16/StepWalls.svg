@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>StepWalls</title>
+<g fill="none" stroke="#353535" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+<path d="M1.75 12.25V3.75H8V7.5h6.25v4.75Z" fill="none"/>
+<path d="M3.6 12.1 6.3 3.9 M9.6 12.1 11.2 7.7" fill="none" stroke-width="1.25"/>
+</g>
+</svg>

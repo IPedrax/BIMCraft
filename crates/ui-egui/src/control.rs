@@ -307,6 +307,7 @@ impl BimApp {
         self.status = crate::Status {
             text: crate::lang::tf("An agent can work on this project: bimcraft-cli mcp --connect {}", &[&port]),
             error: false,
+            folders: Vec::new(),
         };
         self.control = Some(control);
         self.agents.failed = None;
@@ -349,7 +350,7 @@ impl BimApp {
         if crate::toggle_button(ui, crate::icons::Icon::Ai, crate::lang::t("AI agents"), on, tip).clicked() {
             self.set_agents(!on);
             if let Some(why) = self.agents.failed.clone() {
-                self.status = crate::Status { text: why, error: true };
+                self.status = crate::Status { text: why, error: true, folders: Vec::new() };
             }
         }
     }
@@ -508,6 +509,9 @@ impl BimApp {
             }
             let result = if matches!(request, Request::Context) {
                 self.desktop_context()
+            } else if self.central.is_some() {
+                self.made_in();
+                crate::central::inspect(&mut self.session, &request)
             } else if matches!(&request, Request::Lifecycle { action: Lifecycle::Open, file: Some(file), .. } if crate::revit::is_revit(file))
             {
                 self.open_lifecycle_revit(&request)

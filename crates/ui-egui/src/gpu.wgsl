@@ -52,6 +52,20 @@ struct Globals {
     cut_hi: vec4<f32>,
     // The work plane and its patch, drawn over the picture (pass 5).
     marks: array<Mark, 2>,
+    // Where the view's light comes from, when not from the viewer: xyz toward it in the model, w what a face loses as it
+    // turns its back on it (0: the viewer's light, worked out from the camera).
+    light: vec4<f32>,
+    // The cast shadows' map (the core's `shadow::ShadowMap`, its depths in `cast_depths`), as its `Frame` places it. xyz:
+    // its right (w: texels a mm), its up (w: a texel's size, mm) and toward the light (w: 1 where the view casts shadows).
+    cast_right: vec4<f32>,
+    cast_up: vec4<f32>,
+    cast_back: vec4<f32>,
+    // xyz: the map's target from the mesh's origin.
+    cast_at: vec4<f32>,
+    // xy: the map's size, texels.
+    cast_size: vec4<f32>,
+    // The core's `OUT_SQUARE`, `OUT_EDGE_ON`, `DEPTH_SPARE` and `HIDDEN_LINE_TONE`.
+    cast_k: vec4<f32>,
 }
 
 // A rectangle of a plane drawn over the picture, as the core's `PlaneMark`.
@@ -119,13 +133,21 @@ struct Seg {
 @group(1) @binding(1) var scene_ids: texture_2d<u32>;
 @group(1) @binding(2) var scene_depth: texture_depth_2d;
 
+// The shadow map's depths, a row of texels after another: bound for the opaque surfaces alone, which take the shadows.
+@group(1) @binding(3) var<storage, read> cast_depths: array<f32>;
+
 @group(2) @binding(0) var clear_color: texture_2d<f32>;
 @group(2) @binding(1) var clear_ids: texture_2d<u32>;
 
-// Lit from over the viewer's left shoulder; a face turned away from the light keeps 62%.
+// Lit from over the viewer's left shoulder, a face turned away from the light keeping 62%; or by the view's own light,
+// which stands in the model, as the core's `light::Shade` has it.
 fn lit(n: vec3<f32>) -> f32 {
-    let v = vec3<f32>(dot(n, g.right.xyz), dot(n, g.up.xyz), dot(n, g.back.xyz));
-    return 0.62 + 0.38 * max(dot(v, normalize(vec3<f32>(-0.35, 0.55, 0.75))), 0.0);
+    if g.light.w > 0.0 {
+        let d = dot(n, g.light.xyz);
+        return 0.62 + 0.38 * max(d, 0.0) + g.light.w * min(d, 0.0);
+    }
+    let light = normalize(-0.35 * g.right.xyz + 0.55 * g.up.xyz + 0.75 * g.back.xyz);
+    return 0.62 + 0.38 * max(dot(n, light), 0.0);
 }
 
 fn texel(s: Skin, x: i32, y: i32) -> vec3<f32> {
@@ -150,7 +172,8 @@ fn skin_color(id: u32, world: vec3<f32>, n: vec3<f32>, frame: vec4<f32>) -> vec3
     var across = vec3<f32>(1.0, 0.0, 0.0);
     var up = vec3<f32>(0.0, 1.0, 0.0);
     var p = world + g.origin.xyz;
-    if n.z > PAVED {
+    // A frame with no turn at all (sine and cosine both 0) is no ground's: a roof's or a wall's runs along its own face.
+    if n.z > PAVED && (frame.z != 0.0 || frame.w != 0.0) {
         across = vec3<f32>(frame.w, frame.z, 0.0);
         up = vec3<f32>(-frame.z, frame.w, 0.0);
         p = vec3<f32>(p.x - frame.x, p.y - frame.y, p.z);
@@ -226,9 +249,25 @@ fn scene_out(position: vec3<f32>, normal: vec3<f32>, face: vec3<f32>, color: u32
     return o;
 }
 
+// Whether an owner is left out: an element an edit's patch drawn over the mesh made again (its edge's w below 0).
+fn left_out(owner: u32) -> bool {
+    return owner != 0u && owners[owner - 1u].edge.w < 0.0;
+}
+
+// A triangle of an owner left out, all its corners at one point outside the picture: nothing is drawn of it.
+fn gone(o: SceneOut) -> SceneOut {
+    var out = o;
+    out.clip = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+    return out;
+}
+
 @vertex
 fn vs_scene(v: SceneIn) -> SceneOut {
-    return scene_out(v.position, v.normal.xyz, v.face.xyz, v.look, vec2<u32>(v.plane, v.owner), tex_of(v.look));
+    let o = scene_out(v.position, v.normal.xyz, v.face.xyz, v.look, vec2<u32>(v.plane, v.owner), tex_of(v.look));
+    if left_out(v.owner) {
+        return gone(o);
+    }
+    return o;
 }
 
 // A copy of a shape: where its shape's origin is from the mesh's origin, where its axes go (square to each other: turned, and a
@@ -258,7 +297,11 @@ fn normal_of(n: vec3<f32>, c: InstanceIn) -> vec3<f32> {
 fn placed(v: SceneIn, c: InstanceIn, k: u32, owner: u32) -> SceneOut {
     let plane = planes[c.planes + k / 3u];
     let position = moved(v.position, c) + c.at;
-    return scene_out(position, normal_of(v.normal.xyz, c), normal_of(v.face.xyz, c), v.look, vec2<u32>(plane, owner), tex_of(v.look));
+    let o = scene_out(position, normal_of(v.normal.xyz, c), normal_of(v.face.xyz, c), v.look, vec2<u32>(plane, owner), tex_of(v.look));
+    if left_out(owner) {
+        return gone(o);
+    }
+    return o;
 }
 
 @vertex
@@ -277,6 +320,65 @@ struct SceneTargets {
     @location(1) ids: vec2<u32>,
 }
 
+// Whether the shadow map's texel is nearer the light than `z`: past the map's edge nothing was drawn.
+fn cast_dark(tx: i32, ty: i32, z: f32) -> f32 {
+    let size = vec2<i32>(g.cast_size.xy);
+    if tx < 0 || ty < 0 || tx >= size.x || ty >= size.y {
+        return 0.0;
+    }
+    return select(0.0, 1.0, cast_depths[u32(ty * size.x + tx)] > z);
+}
+
+// How much of the light reaches a point of a face whose normal, on the side seen, is `n`, as the core's `ShadowMap::lit`
+// works it out: the point tested a little out along the normal, the nine texels round it weighed by where it lies in its own.
+fn cast_lit(world: vec3<f32>, n: vec3<f32>) -> f32 {
+    let facing = clamp(dot(n, g.cast_back.xyz), -1.0, 1.0);
+    let texel = g.cast_up.w;
+    let out = g.cast_k.x + g.cast_k.y * sqrt(max(1.0 - facing * facing, 0.0));
+    let d = world + n * (texel * out) - g.cast_at.xyz;
+    let x = g.cast_size.x / 2.0 + dot(d, g.cast_right.xyz) * g.cast_right.w;
+    let y = g.cast_size.y / 2.0 - dot(d, g.cast_up.xyz) * g.cast_right.w;
+    let z = dot(d, g.cast_back.xyz) + texel * g.cast_k.z;
+    let cx = floor(x);
+    let cy = floor(y);
+    var wx = vec3<f32>(1.0 - (x - cx), 1.0, x - cx);
+    var wy = vec3<f32>(1.0 - (y - cy), 1.0, y - cy);
+    var dark = 0.0;
+    for (var j = 0; j < 3; j++) {
+        for (var i = 0; i < 3; i++) {
+            dark += wx[i] * wy[j] * cast_dark(i32(cx) + i - 1, i32(cy) + j - 1, z);
+        }
+    }
+    return clamp(1.0 - dark / 4.0, 0.0, 1.0);
+}
+
+// What a cast shadow leaves of the colour of a face at `world`, 1 in the open, as the core's `ShadowMap::leaves`: shaded, a
+// face in shadow shows what one turned straight from the light does (`Shade::shadowed`); in hidden line, one tone for a face in shadow and one turned
+// from the light. The face's normal is taken on the side the camera sees.
+fn cast_leaves(world: vec3<f32>, face: vec3<f32>) -> f32 {
+    if g.cast_back.w < 0.5 {
+        return 1.0;
+    }
+    var to_eye = g.back.xyz;
+    if g.lens.x > 0.0 {
+        to_eye = g.aim.xyz + g.back.xyz * g.lens.y - world;
+    }
+    let n = select(face, -face, dot(face, to_eye) < 0.0);
+    let d = dot(n, g.light.xyz);
+    var share = 0.0;
+    if d > 0.0 {
+        share = cast_lit(world, n);
+    }
+    if g.ground.w > 0.5 {
+        return 1.0 - (1.0 - g.cast_k.w) * (1.0 - share);
+    }
+    let open = 0.62 + 0.38 * max(d, 0.0) + g.light.w * min(d, 0.0);
+    if d > 0.0 && open > 1e-9 {
+        return (0.62 - g.light.w * (1.0 - share) + 0.38 * d * share) / open;
+    }
+    return 1.0;
+}
+
 // A surface's colour, lit (0 to 255), untinted: the tint is the picture's (fs_post), so a selection changes no surface.
 fn shaded(in: SceneOut, front: bool) -> vec3<f32> {
     var c = in.base;
@@ -292,7 +394,10 @@ fn shaded(in: SceneOut, front: bool) -> vec3<f32> {
 
 fn scene_targets(in: SceneOut, front: bool) -> SceneTargets {
     var out: SceneTargets;
-    out.color = vec4<f32>(shaded(in, front) / 255.0, 1.0);
+    // In cast shadow: the colour darkened, and what the shadow leaves kept beside it for hidden line, whose surfaces are
+    // paper (fs_post).
+    let left = cast_leaves(in.world, in.face);
+    out.color = vec4<f32>(floor(shaded(in, front) * left + vec3<f32>(0.5)) / 255.0, left);
     out.ids = in.ids;
     return out;
 }
@@ -410,6 +515,43 @@ fn gap(d0: f32, p0: u32, d1: f32, p1: u32) -> bool {
     return d0 > 0.0 && p0 != p1 && abs(d0 - d1) > 4.0 * worth(max(d0, d1));
 }
 
+// Whether a plane is a soft surface's, a low-poly plant's (the core's `SOFT_PLANE`), which has no line of its own.
+fn is_soft(p: u32) -> bool {
+    return p != DOT_PLANE && (p & SOFT_PLANE) != 0u;
+}
+
+// Whether two neighbouring pixels on different planes may have a line between them, as the core's `line_between`: always in
+// hidden line and between surfaces that aren't soft; never on a soft one's own outline; and where something stands in front of
+// a soft one, told by lying nearer than it by four pixels' worth and twice as much again as it slopes a pixel.
+fn line_between(a: vec2<i32>, b: vec2<i32>) -> bool {
+    let soft_a = is_soft(ids_at(a.x, a.y).x);
+    let soft_b = is_soft(ids_at(b.x, b.y).x);
+    if g.ground.w > 0.5 || !(soft_a || soft_b) {
+        return true;
+    }
+    if soft_a && soft_b {
+        return false;
+    }
+    var hard = a;
+    var leaf = b;
+    if soft_a {
+        hard = b;
+        leaf = a;
+    }
+    let front = depth_at(hard.x, hard.y);
+    let back = depth_at(leaf.x, leaf.y);
+    if front <= 0.0 || back <= 0.0 {
+        return false;
+    }
+    let past = 2 * hard - leaf;
+    let beyond = depth_at(past.x, past.y);
+    var slope = 0.0;
+    if beyond > 0.0 && ids_at(past.x, past.y).x == ids_at(hard.x, hard.y).x {
+        slope = abs(beyond - front);
+    }
+    return front - back > 4.0 * worth(front) + 2.0 * slope;
+}
+
 // Whether a pixel is in a silhouette as wide as the view says: whether the square one wider than it, from half its width before
 // the pixel, holds two neighbours with a silhouette between them, as the core's `outlines` finds.
 fn outlined(x: i32, y: i32) -> bool {
@@ -439,10 +581,10 @@ fn outlined(x: i32, y: i32) -> bool {
             if p == DOT_PLANE {
                 inside = false;
             }
-            if inside && left_in && gap(left_d, left_p, d, p) {
+            if inside && left_in && gap(left_d, left_p, d, p) && line_between(q - vec2<i32>(1, 0), q) {
                 return true;
             }
-            if inside && above_in[i] && gap(above_d[i], above_p[i], d, p) {
+            if inside && above_in[i] && gap(above_d[i], above_p[i], d, p) && line_between(q - vec2<i32>(0, 1), q) {
                 return true;
             }
             above_d[i] = d;
@@ -473,8 +615,10 @@ fn sliver(x: i32, y: i32, here: u32) -> bool {
         return false;
     }
     let size = vec2<i32>(g.size.xy);
-    let across = x >= 1 && x + 2 < size.x && plane_differs(x - 1, y, here) && plane_same(x + 1, y, here) && plane_differs(x + 2, y, here);
-    let down = y >= 1 && y + 2 < size.y && plane_differs(x, y - 1, here) && plane_same(x, y + 1, here) && plane_differs(x, y + 2, here);
+    let across = x >= 1 && x + 2 < size.x && plane_differs(x - 1, y, here) && plane_same(x + 1, y, here) && plane_differs(x + 2, y, here)
+        && line_between(vec2<i32>(x - 1, y), vec2<i32>(x, y)) && line_between(vec2<i32>(x + 1, y), vec2<i32>(x + 2, y));
+    let down = y >= 1 && y + 2 < size.y && plane_differs(x, y - 1, here) && plane_same(x, y + 1, here) && plane_differs(x, y + 2, here)
+        && line_between(vec2<i32>(x, y - 1), vec2<i32>(x, y)) && line_between(vec2<i32>(x, y + 1), vec2<i32>(x, y + 2));
     return across || down;
 }
 
@@ -502,7 +646,9 @@ fn fs_post(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     // the view says, as the processor's does.
     let on_dot = here.x == DOT_PLANE;
     let lines = g.ground.w > 0.5;
-    let differs = (x + 1 < size.x && right.x != DOT_PLANE && right.x != here.x) || (y + 1 < size.y && below.x != DOT_PLANE && below.x != here.x);
+    let at = vec2<i32>(x, y);
+    let differs = (x + 1 < size.x && right.x != DOT_PLANE && right.x != here.x && line_between(at, at + vec2<i32>(1, 0)))
+        || (y + 1 < size.y && below.x != DOT_PLANE && below.x != here.x && line_between(at, at + vec2<i32>(0, 1)));
     let edge = !on_dot && (((g.display.x > 0.5 || lines) && (differs || sliver(x, y, here.x))) || outlined(x, y));
     var rgb = select(g.ground.xyz, vec3<f32>(255.0), lines);
     if edge {
@@ -522,6 +668,9 @@ fn fs_post(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     } else if here.y != 0u {
         if !lines || on_dot {
             rgb = bytes(textureLoad(scene_color, vec2<i32>(x, y), 0));
+        } else if g.cast_back.w > 0.5 {
+            // Hidden line's paper, in the one tone of a cast shadow where the surface is in one.
+            rgb = floor(rgb * textureLoad(scene_color, vec2<i32>(x, y), 0).w + vec3<f32>(0.5));
         }
         if on_dot && g.display.w > 1.5 {
             rgb = floor(rgb * dome(x, y));
@@ -614,6 +763,8 @@ fn cs_near(@builtin(global_invocation_id) id: vec3<u32>) {
 
 // The plane a pixel showing a scan's point holds: past any surface's.
 const DOT_PLANE: u32 = 0xffffffffu;
+// The bit of a soft surface's plane: the core's `SOFT_PLANE`.
+const SOFT_PLANE: u32 = 0x80000000u;
 
 struct DotIn {
     @location(0) at: vec3<f32>,

@@ -7,7 +7,7 @@ use bimcraft_core::geom::P2;
 use bimcraft_core::groups::{self as core_groups, Kind, Placement, RepeatingDetail, Scope};
 use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_i18n::msg;
-use egui::{ComboBox, Context, Id as UiId, Ui, WidgetInfo, WidgetType};
+use egui::{ComboBox, Context, Id as UiId, Role, Ui, WidgetInfo};
 use serde_json::{Value, json};
 
 use crate::icons::Icon;
@@ -86,7 +86,7 @@ impl BimApp {
     /// that can't make one group (both kinds, or with what no group holds) asks which kind to make of it, the rest left out.
     pub(crate) fn create_group(&mut self) {
         if self.selection.is_empty() {
-            self.status = Status { text: t("select the elements to group first").into(), error: true };
+            self.status = Status { text: t("select the elements to group first").into(), error: true, folders: Vec::new() };
             return;
         }
         if self.groupable().is_some() {
@@ -100,7 +100,7 @@ impl BimApp {
                 Err(e) => e,
                 Ok(_) => t("what is selected is in a group already: ungroup it, or exclude it from its group, first").into(),
             };
-            self.status = Status { text: why, error: true };
+            self.status = Status { text: why, error: true, folders: Vec::new() };
             return;
         }
         self.group_split = Some(split);
@@ -129,42 +129,43 @@ impl BimApp {
         let all = self.selection.len();
         let mut chosen = None;
         let mut cancel = false;
-        let r = Modal::new(UiId::new("group-split"), t("Create Group")).width(460.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(t(msg!(
-                    "A group holds model elements, or one view's detail lines, regions, notes and dimensions: not both, and nothing \
+        let r =
+            Modal::new(UiId::unique("group-split"), t("Create Group")).icon(crate::icons::Icon::CreateGroup).width(460.0).show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(t(msg!(
+                        "A group holds model elements, or one view's detail lines, regions, notes and dimensions: not both, and nothing \
                      that is in a group already or that no group holds (levels, grids, views, tags, links). Which do you want to group?"
-                )));
-                ui.add_space(8.0);
-                for (kind, label, tip) in [
-                    (
-                        Kind::Model,
-                        msg!("Model elements only ({})"),
-                        msg!("A model group of the walls, floors, doors, components and the like selected; the rest is left out"),
-                    ),
-                    (
-                        Kind::Detail,
-                        msg!("Detail elements only ({})"),
-                        msg!("A detail group of the lines, regions, notes and dimensions selected in one view; the rest is left out"),
-                    ),
-                ] {
-                    let n = split.of(kind).len();
-                    let text = tf(label, &[&n.to_string()]);
-                    let b = ui.add_enabled(n > 0, egui::Button::new(text).min_size(egui::vec2(260.0, 26.0)));
-                    if b.on_hover_text(t(tip)).clicked() {
-                        chosen = Some(kind);
+                    )));
+                    ui.add_space(8.0);
+                    for (kind, label, tip) in [
+                        (
+                            Kind::Model,
+                            msg!("Model elements only ({})"),
+                            msg!("A model group of the walls, floors, doors, components and the like selected; the rest is left out"),
+                        ),
+                        (
+                            Kind::Detail,
+                            msg!("Detail elements only ({})"),
+                            msg!("A detail group of the lines, regions, notes and dimensions selected in one view; the rest is left out"),
+                        ),
+                    ] {
+                        let n = split.of(kind).len();
+                        let text = tf(label, &[&n.to_string()]);
+                        let b = ui.add_enabled(n > 0, egui::Button::new(text).min_size(egui::vec2(260.0, 26.0)));
+                        if b.on_hover_text(t(tip)).clicked() {
+                            chosen = Some(kind);
+                        }
+                        if n > 0 {
+                            let out = all.saturating_sub(n);
+                            ui.label(egui::RichText::new(tf(msg!("{} of the selection left out"), &[&out.to_string()])).small().weak());
+                        }
+                        ui.add_space(4.0);
                     }
-                    if n > 0 {
-                        let out = all.saturating_sub(n);
-                        ui.label(egui::RichText::new(tf(msg!("{} of the selection left out"), &[&out.to_string()])).small().weak());
-                    }
-                    ui.add_space(4.0);
-                }
+                });
+                crate::popup::footer(ui, |ui| {
+                    cancel = ui.button(t("Cancel")).clicked();
+                });
             });
-            crate::popup::footer(ui, |ui| {
-                cancel = ui.button(t("Cancel")).clicked();
-            });
-        });
         if chosen.is_some() || cancel || r.should_close() {
             self.group_split = None;
         }
@@ -196,7 +197,7 @@ impl BimApp {
     pub(crate) fn ungroup(&mut self) {
         let groups = self.groups_selected();
         if groups.is_empty() {
-            self.status = Status { text: t("select a group to ungroup").into(), error: true };
+            self.status = Status { text: t("select a group to ungroup").into(), error: true, folders: Vec::new() };
             return;
         }
         if let Some(r) = self.run("ungroup", json!({"ids": groups})) {
@@ -279,7 +280,8 @@ impl BimApp {
     pub(crate) fn exclude_selected(&mut self) {
         let members = self.members_selected();
         if members.is_empty() {
-            self.status = Status { text: t("Tab to a member of a group and select it to exclude it").into(), error: true };
+            self.status =
+                Status { text: t("Tab to a member of a group and select it to exclude it").into(), error: true, folders: Vec::new() };
             return;
         }
         if self.run("exclude_member", json!({"ids": members})).is_some() {
@@ -307,7 +309,7 @@ impl BimApp {
     /// Edit Group, of the one group selected.
     pub(crate) fn edit_group(&mut self) {
         let Some(&g) = self.groups_selected().first() else {
-            self.status = Status { text: t("select a group to edit").into(), error: true };
+            self.status = Status { text: t("select a group to edit").into(), error: true, folders: Vec::new() };
             return;
         };
         if self.run("edit_group", json!({"id": g})).is_some() {
@@ -325,6 +327,9 @@ impl BimApp {
     pub(crate) fn edit_group_panel(&mut self, ui: &mut Ui) {
         if self.editing_group().is_none() {
             return;
+        }
+        if !crate::ribbon::listing() {
+            self.mode_shown = ui.ctx().cumulative_pass_nr();
         }
         panel(ui, msg!("Edit Group"), |ui| {
             let mode = self.group_pick();
@@ -346,16 +351,12 @@ impl BimApp {
                 }
             }
             let tip = msg!("Finish: the group's type becomes what it now is, and every group of it changes with it");
-            if crate::inked_button(ui, Icon::Check, msg!("Finish Edit Group"), false, tip, Some(crate::style::pal().context)).clicked()
-                && self.run("finish_group", json!({})).is_some()
-            {
+            if crate::finish_button(ui, msg!("Finish Edit Group"), tip).clicked() && self.run("finish_group", json!({})).is_some() {
                 self.selection.clear();
                 self.group_pick = None;
             }
             let tip = msg!("Cancel: the group and everything else as it was when the edit began");
-            if crate::inked_button(ui, Icon::Close, msg!("Cancel Edit Group"), false, tip, Some(crate::style::pal().error)).clicked()
-                && self.run("cancel_group", json!({})).is_some()
-            {
+            if crate::cancel_button(ui, msg!("Cancel Edit Group"), tip).clicked() && self.run("cancel_group", json!({})).is_some() {
                 self.selection.clear();
                 self.group_pick = None;
             }
@@ -440,28 +441,27 @@ impl BimApp {
     /// The members Place Detail Group would put at `at` in view `view`.
     pub(crate) fn group_at(&self, m: &Model, view: Id, at: P2) -> Vec<Element> {
         let Some(type_name) = self.placing_group() else { return Vec::new() };
-        core_groups::preview(m, Kind::Detail, &type_name, m.guid(view), Placement { at, angle: 0.0, mirrored: false })
+        core_groups::preview(m, Kind::Detail, &type_name, m.guid(view), Placement { at, angle: 0.0, mirrored: false, rise: 0.0 })
     }
 
     /// The members Place Model Group would put at `at` on level `level`.
     pub(crate) fn model_group_at(&self, m: &Model, level: Id, at: P2) -> Vec<Element> {
         let Some(type_name) = self.placing_model_group() else { return Vec::new() };
-        core_groups::preview(m, Kind::Model, &type_name, m.guid(level), Placement { at, angle: 0.0, mirrored: false })
+        core_groups::preview(m, Kind::Model, &type_name, m.guid(level), Placement { at, angle: 0.0, mirrored: false, rise: 0.0 })
     }
 
     /// Place Detail Group's Options Bar: the type it places.
     pub(crate) fn group_options(&mut self, ui: &mut Ui) {
         let m = &self.session.model;
         let now = self.placing_group().unwrap_or_default();
-        let l = ui.label(t("Group:"));
+        ui.label(t("Group:"));
         let mut chosen = now.clone();
         let c = ComboBox::from_id_salt("detail-group-type").selected_text(&now).width(160.0).show_ui(ui, |ui| {
             for n in m.detail_groups.keys() {
                 ui.selectable_value(&mut chosen, n.clone(), n);
             }
         });
-        c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, t("Group")));
-        c.response.labelled_by(l.id);
+        c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Group")));
         self.group_type = chosen;
     }
 
@@ -469,15 +469,14 @@ impl BimApp {
     pub(crate) fn model_group_options(&mut self, ui: &mut Ui) {
         let m = &self.session.model;
         let now = self.placing_model_group().unwrap_or_default();
-        let l = ui.label(t("Group:"));
+        ui.label(t("Group:"));
         let mut chosen = now.clone();
         let c = ComboBox::from_id_salt("model-group-type").selected_text(&now).width(160.0).show_ui(ui, |ui| {
             for n in m.model_groups.keys() {
                 ui.selectable_value(&mut chosen, n.clone(), n);
             }
         });
-        c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, t("Model Group")));
-        c.response.labelled_by(l.id);
+        c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Model Group")));
         self.model_group_type = chosen;
         ui.checkbox(&mut self.group_flexible, t("Flexible")).on_hover_text(t(FLEXIBLE_TIP));
     }
@@ -492,20 +491,24 @@ impl BimApp {
     pub(crate) fn repeat_to(&self, m: &Model, view: Id, a: P2, b: P2) -> Option<Element> {
         let type_name = self.placing_group()?;
         let spacing = self.spacing().ok()?;
-        let r = RepeatingDetail { view: m.guid(view), type_name, start: a, end: b, spacing, mirrored: false };
+        let r = RepeatingDetail { view: m.guid(view), type_name, start: a, end: b, spacing, mirrored: false, order: 0 };
         r.places().map(|_| Element::RepeatingDetail(r))
     }
 
     /// Repeating Detail: the group along `a` to `b` in view `view`; whether it was made.
     pub(crate) fn repeat(&mut self, view: Id, a: P2, b: P2) -> bool {
         let Some(type_name) = self.placing_group() else {
-            self.status = Status { text: t("there's no detail group yet: select detail lines and Create Group").into(), error: true };
+            self.status = Status {
+                text: t("there's no detail group yet: select detail lines and Create Group").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return false;
         };
         let spacing = match self.spacing() {
             Ok(d) => d,
             Err(text) => {
-                self.status = Status { text, error: true };
+                self.status = Status { text, error: true, folders: Vec::new() };
                 return false;
             }
         };
@@ -516,7 +519,11 @@ impl BimApp {
     /// Place Detail Group: one where clicked, in view `view`.
     pub(crate) fn place_group(&mut self, view: Id, at: P2) {
         let Some(type_name) = self.placing_group() else {
-            self.status = Status { text: t("there's no detail group yet: select detail lines and Create Group").into(), error: true };
+            self.status = Status {
+                text: t("there's no detail group yet: select detail lines and Create Group").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         };
         self.run("detail_group", json!({"type": type_name, "at": [at.0, at.1], "view": view}));
@@ -525,7 +532,11 @@ impl BimApp {
     /// Place Model Group: one where clicked, on level `level`.
     pub(crate) fn place_model_group(&mut self, level: Id, at: P2) {
         let Some(type_name) = self.placing_model_group() else {
-            self.status = Status { text: t("there's no model group yet: select model elements and Create Group").into(), error: true };
+            self.status = Status {
+                text: t("there's no model group yet: select model elements and Create Group").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         };
         let p = json!({"type": type_name, "at": [at.0, at.1], "level": level, "flexible": self.group_flexible});
@@ -544,27 +555,31 @@ impl BimApp {
         let Some(c) = self.group_conflict.clone() else { return };
         let mut fix = None;
         let mut cancel = false;
-        let r = Modal::new(UiId::new("group-conflict"), t(msg!("Group Changed"))).width(520.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(t(msg!(
-                    "Changes to groups are made in Edit Group. This change would make a group unlike the others of its type."
-                )));
-                ui.add_space(6.0);
-                ui.label(egui::RichText::new(&c.message).small().weak());
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.horizontal(|ui| {
-                    if ui.button(t(msg!("Ungroup"))).on_hover_text(t(msg!("Ungroup the changed groups and keep the change"))).clicked() {
-                        fix = Some("ungroup");
-                    }
-                    let tip = msg!("Make each changed group a group type of its own, as it now stands");
-                    if ui.button(t(msg!("Create New Type"))).on_hover_text(t(tip)).clicked() {
-                        fix = Some("new_type");
-                    }
-                    cancel = ui.button(t("Cancel")).clicked();
+        let r = Modal::new(UiId::unique("group-conflict"), t(msg!("Group Changed")))
+            .icon(crate::icons::Icon::CreateGroup)
+            .width(520.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(t(msg!(
+                        "Changes to groups are made in Edit Group. This change would make a group unlike the others of its type."
+                    )));
+                    ui.add_space(6.0);
+                    ui.label(egui::RichText::new(&c.message).small().weak());
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        if ui.button(t(msg!("Ungroup"))).on_hover_text(t(msg!("Ungroup the changed groups and keep the change"))).clicked()
+                        {
+                            fix = Some("ungroup");
+                        }
+                        let tip = msg!("Make each changed group a group type of its own, as it now stands");
+                        if ui.button(t(msg!("Create New Type"))).on_hover_text(t(tip)).clicked() {
+                            fix = Some("new_type");
+                        }
+                        cancel = ui.button(t("Cancel")).clicked();
+                    });
                 });
             });
-        });
         if fix.is_some() || cancel || r.should_close() {
             self.group_conflict = None;
         }

@@ -108,6 +108,17 @@ impl Drawing {
     pub fn cropped(&self, lo: (f32, f32), hi: (f32, f32)) -> (Drawing, Vec<usize>) {
         let mut d = Drawing::new(self.view.cropped(lo, hi));
         d.notes = self.notes.clone();
+        // A shared nested instance's outlines, moved as the primitives are; what lies outside is left for the pick to miss.
+        let moved = |pts: &[(f32, f32)]| pts.iter().map(|p| (p.0 - lo.0, p.1 - lo.1)).collect::<Vec<_>>();
+        d.nested = self
+            .nested
+            .iter()
+            .map(|n| crate::render::NestedPick {
+                rings: n.rings.iter().map(|r| moved(r)).collect(),
+                lines: n.lines.iter().map(|l| moved(l)).collect(),
+                ..n.clone()
+            })
+            .collect();
         d.weights = self.weights;
         d.k = self.k;
         let mut from = Vec::new();
@@ -117,6 +128,7 @@ impl Drawing {
             d.owners.push(self.owners.get(i).copied().flatten());
             d.parts.push(self.parts.get(i).copied().unwrap_or_default());
             d.pens.push(self.pens.get(i).copied().flatten());
+            d.caps.push(self.cap(i));
             from.push(i);
         };
         for (i, p) in self.prims.iter().enumerate() {
@@ -153,7 +165,7 @@ impl Drawing {
                         keep(&mut d, i, Prim::Fill { rings, color: *color });
                     }
                 }
-                Prim::Image { at, width, height, rgba, ink, angle } => {
+                Prim::Image { at, width, height, rgba, ink, angle, full } => {
                     // The picture's pixels inside, whole ones.
                     let x0 = (lo.0 - at.0).floor().max(0.0) as u32;
                     let y0 = (lo.1 - at.1).floor().max(0.0) as u32;
@@ -169,7 +181,8 @@ impl Drawing {
                         px.extend_from_slice(rgba.get(start..start + (w * 4) as usize).unwrap_or_default());
                     }
                     let at = shift((at.0 + x0 as f32, at.1 + y0 as f32));
-                    keep(&mut d, i, Prim::Image { at, width: w, height: h, rgba: px, ink: *ink, angle: *angle });
+                    let full = full.clone().filter(|_| (w, h) == (*width, *height));
+                    keep(&mut d, i, Prim::Image { at, width: w, height: h, rgba: px, ink: *ink, angle: *angle, full });
                 }
             }
         }

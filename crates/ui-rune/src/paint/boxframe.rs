@@ -87,7 +87,7 @@ mod tests {
     use super::*;
 
     fn camera() -> Camera {
-        Camera { azimuth: 35.0, elevation: 30.0, scale: 0.05, target: [0.0; 3], width: 800, height: 600, lens: None }
+        Camera { azimuth: 35.0, elevation: 30.0, scale: 0.05, target: [0.0; 3], width: 800, height: 600, lens: None, oblique: None }
     }
 
     #[test]

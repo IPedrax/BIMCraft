@@ -14,16 +14,19 @@ use crate::canvas::{self, PICK, Place, click_modifiers, color, pos};
 use crate::{BimApp, Status, Tool};
 
 /// The tools that draw in a drafting view: annotation and what edits it. The rest need a model, and say so.
-fn draws_here(tool: &Tool) -> bool {
+fn draws_here(app: &BimApp) -> bool {
+    // An annotation family's symbol or a detail item, both of which the Component tool places.
+    if app.tool == Tool::Component {
+        return app.placing_annotation().is_some() || app.placing_detail_item().is_some();
+    }
     matches!(
-        tool,
+        &app.tool,
         Tool::Modify
             | Tool::Move(_)
             | Tool::Copy(_)
             | Tool::Rotate { .. }
             | Tool::Mirror { .. }
             | Tool::Text
-            | Tool::Annotation
             | Tool::DetailLine(_)
             | Tool::Dimension(..)
             | Tool::Angular(_)
@@ -66,7 +69,7 @@ impl BimApp {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::CLICK | Sense::DRAG);
         let model = self.view_model();
         if !matches!(model.elements.get(id), Some(Element::DraftingView(_))) {
-            self.status = Status { text: "This view isn't a drafting view.".into(), error: true };
+            self.status = Status { text: "This view isn't a drafting view.".into(), error: true, folders: Vec::new() };
             return;
         }
         let fit = |w, h| render::drafting_fit(&model, id, w, h);
@@ -117,10 +120,11 @@ impl BimApp {
         if let Some(at) = self.clicked_at(&response) {
             let q = (at.x - rect.min.x, at.y - rect.min.y);
             let mm = view.mm(q);
-            if !draws_here(&self.tool) {
+            if !draws_here(self) {
                 self.status = Status {
                     text: crate::lang::t("This tool needs a plan, a section or the 3D view: open one to use it.").into(),
                     error: true,
+                    folders: Vec::new(),
                 };
             } else if matches!(self.tool, Tool::Table) {
                 self.place_table_in_view(id, mm, TableKind::Table);

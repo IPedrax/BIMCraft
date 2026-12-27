@@ -24,6 +24,43 @@ The command-level save/open regressions are `crates/core/tests/ifc_grids.rs`. CI
 axes in `ci/ifc-coverage.txt`, a lone-axis annotation and an all-parallel grid with IfcOpenShell 0.8.5 and EXPRESS rules,
 then builds every represented product's shape (`ci/validate_ifc.py`). This adds no native file fields or migration.
 
+## Ports
+
+Every routed run's ends and every component's connector of a carrier are `IfcDistributionPort`s nested in their product, and
+two that meet are joined by an `IfcRelConnectsPorts`; a fitting read back knows the runs it joins by them:
+[routing](routing.md#exchange-ports).
+
+## Terrain
+
+A toposolid and a toposurface are written as `IfcGeographicElement` with `PredefinedType` `.TERRAIN.` and the object
+type `TERRAIN` (`ifc::TERRAIN`): a toposolid a closed `IfcFacetedBrep` in its level's storey, a toposurface an open
+`IfcTriangulatedFaceSet` (`Closed` false) in the lowest storey, since it stands on no level. Each carries an
+`IfcElementQuantity` named `BaseQuantities` (area; for a toposolid also its thickness, perimeter and volume): IFC names
+no quantity set for a geographic element. No `Pset_GeographicElementCommon` is written, because IFC has none.
+
+**IFC2x3 TC1 has no `IfcGeographicElement`** (the table made from the two schemas, `ifc/v2x3/table.rs`, turns it into
+a proxy). There terrain is an `IfcBuildingElementProxy` whose object type is `TERRAIN`, a toposurface's body an
+`IfcShellBasedSurfaceModel` of one `IfcOpenShell`. IFC4.3 takes the IFC4 entities as they are.
+
+Read (`import.rs`, `terrain`): an `IfcGeographicElement` that is `.TERRAIN.` or of object type `TERRAIN`, an
+`IfcBuildingElementProxy` of that object type, and an `IfcSlab` `.BASESLAB.`, as other tools write the ground.
+
+- A **closed solid** whose faces turned up (normal z over 0.1) lie side by side in plan is a toposolid: its outline its
+  top's, its shape points the top's corners, its type one as thick as the body is on average (its volume over its
+  top's area, or its material layers' sum), named by the entity's type or `Imported - <t>mm`.
+- An **open surface** is a toposurface of its faces that are not upright, kept as they came (a slab is never one).
+- A top that folds over itself in plan, or a body with no face turned up, comes in as it did before (a generic
+  element; a slab as a floor), and the import's `skipped` says why ("read as a generic element, not as terrain: its
+  top folds over itself in plan").
+
+A sub-division's curbs (a path's kerbs) are one product: an `IfcBuildingElementProxy` of object type `Kerb`, a closed
+face set for each straight stretch, with its length in `BaseQuantities`. IFC4.3 has `IfcKerb`; IFC4 and IFC2x3 have
+none, so every schema takes the proxy. They are not read back as curbs.
+
+Checked with IfcOpenShell 0.8.4 (`ci/validate_ifc.py`, EXPRESS rules on): a toposolid and a toposurface in IFC4,
+IFC2x3 and IFC4.3 give 0 problems, and both shapes build to their boxes; a site with two kerbed paths and two terraces
+gives 0 problems in IFC4.
+
 ## Framing members
 
 A materialized framing member (`Element::FramingMember`, category `structuralframing`) is written from its axis and section:
@@ -39,3 +76,50 @@ connected to the host by their aggregation, not by a group.
 
 A computed framing that the wall, floor or roof still has is written as before; a plugin that materializes it should `unframe`
 the host, since the core does not guess which of the two is the one to export. IfcOpenShell reads both.
+
+## Wall reveals
+
+Each reveal that cuts its wall (`Wall::reveals`) is an `IfcOpeningElement` of predefined type `RECESS`, its object type too, so
+IFC2x3, which has only the object type, says the same. It voids its wall through `IfcRelVoidsElement`; its body is the groove's
+own closed mesh, its GlobalId the reveal's GUID. One that can't be cut writes nothing.
+
+## Wall sweeps
+
+Each of a wall's sweeps (`Wall::sweeps`) is a product of its own, never part of the wall's body, as Revit writes a wall sweep
+(`ifc/coverings.rs`). By default it is an `IfcCovering` of predefined type `MOLDING` (IFC4 added it; IFC2x3 writes
+`USERDEFINED` with the object type `MOLDING`, `v2x3.rs`), where Revit's default is an `IfcBuildingElementProxy`: IFC defines a
+covering as an element fully dependent on the one it covers, and lists moldings among them. It covers its wall through
+`IfcRelCoversBldgElements` in IFC4 and IFC2x3, one relation per wall, and stands in the wall's storey. IFC4.3 deprecates that
+relation, so there the wall aggregates its sweeps (`IfcRelAggregates`, the one that holds its framing members and bars too), which
+stand in no storey of their own. A profile
+family's Export to IFC As (`family {ifc: {class, predefined?, object_type?}}`, as Revit's IfcExportAs) writes its sweeps as
+that class instead, covering nothing and contained in the storey.
+
+A sweep's GlobalId is its own GUID, so taking another sweep off the wall changes none. Its Name is `Profile : Type`, its Tag its
+id. Its body is the pieces the 3D view draws (`sweeps::built_each`), each a closed triangulated face set (IFC2x3's faceted
+B-rep), placed in its storey's axes: the mitres, returns and the cuts a door or window makes are in it, and a sweep that can't
+be built writes nothing. Sweeps of one profile type share one `IfcCoveringType` named after it. Its material is its own, else
+the wall's look the 3D view gives it. `Pset_CoveringCommon` holds Reference (`Profile : Type`) and, in a phased project, the
+wall's Status; `BIMCraft_WallSweep` holds Profile, Type, Host (the wall's GlobalId), Face, Height (Along when vertical),
+Offset, Flip, Vertical, StartOffset and EndOffset; `BIMCraft_CoveringQuantities` holds Length, CrossSectionArea (m²) and
+NetVolume (m³), the length being the volume over the section, along the section's middle (`Qto_CoveringBaseQuantities` has
+only widths and areas). A molding round a house is one product per wall, as BIMCraft's sweep is a wall's.
+
+An import reads a covering that isn't a ceiling as a generic component of its class, also where IFC4.3 makes it its host's
+part ([IFC import](ifc-import.md#classes)): the profile family isn't in the file, so a sweep doesn't come back as a sweep.
+
+## Fascias
+
+A roof's fascias (`Roof::fascias`) go out as a wall's sweeps do, through the same writer (`Step::sweeps` in
+`ifc/coverings.rs`, with `roof_fascias` in place of `wall_sweeps`): each fascia one product, whichever eaves it runs along,
+its body a closed face set for each piece the 3D view draws (`fascia::built_each`): its runs along the eaves, its boards up
+the gables with their end cuts, and its level feet and returns, mitres included; a fascia with nothing built writes nothing. IFC's covering types have no value for a fascia, so it is an `IfcCovering` of
+predefined type `USERDEFINED` with the object type `FASCIA` (`CLADDING` would file it with wall cladding), its Name and
+its `IfcCoveringType`'s its fascia type's (`types.fascia`), the type of none defined. Its GlobalId is its own GUID, its Tag its Mark, else its id. It
+covers its roof (`IfcRelCoversBldgElements`; aggregated into the roof in IFC4.3) and stands in the roof's storey.
+`BIMCraft_Fascia` holds Profile and Type (the profile family and its type the fascia type carries), Host, Edges (the footprint's edge numbers), At, Horizontal, Vertical, Flip, UpsideDown
+and Angle (in the file's plane angle unit, the radian), with RakeCut (and RakeCutOffset, of a horizontal cut) where it climbs a
+gable, and Gable (`return`) and ReturnLength (where one is given) of a level return; its quantities are as a wall sweep's but for Length, which is the
+fascia's own (`fascia::length`, Revit's Length: along its origin, out to its mitres, as the `fascia` command and
+Properties give it), and its profile's Export to IFC As is as a wall sweep's. Revit writes a fascia through
+its generic exporter, a proxy by default. It comes back from IFC as a generic component, as a wall's sweep does.

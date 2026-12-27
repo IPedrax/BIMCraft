@@ -69,7 +69,7 @@ The scheme at https://wiki.openstreetmap.org/wiki/Simple_3D_Buildings, as far as
   `OSM Colour`, `OSM Material`, `OSM Roof Colour` and `OSM Roof Material`. A roof as tall as the building, or taller than what it
   stands on, is not believed.
 - **The shell**: `building_shell` ([masses](massing.md#building-shell)) makes the outer walls, a floor at each storey and a roof by those
-  tags, for the masses chosen (`detail` here, or Build Shell in the Massing tab's Context panel on the desktop). Not read yet: skillion, half-hipped, gambrel,
+  tags, for the masses chosen (`detail` here, or Build Shell in the Site tab's Context panel on the desktop). Not read yet: skillion, half-hipped, gambrel,
   mansard, dome, onion, round and saltbox roofs (flat roofs, said in the reply; `cone` is a hipped roof, a cone over a round footprint), colours and materials as BIMCraft materials.
 
 ## What it makes

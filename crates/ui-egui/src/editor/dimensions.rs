@@ -7,6 +7,7 @@
 //! over-constrained. The marks are the core's (`constraints::marks`), painted over the view's picture. Angular Dimension
 //! (F7c) picks lines that cross (reference lines, plane traces, lines of forms) and a click on nothing places its arc; its
 //! label is an Angle parameter.
+use super::select_box::Picked;
 use super::views::{PICKED, Views};
 use super::*;
 pub(super) use bimcraft_core::family::constraints::DimMark;
@@ -53,14 +54,23 @@ pub(crate) enum Retry {
     Modify(super::modify::Again),
 }
 
-/// Create Parameter…, for the selected dimension's label: the Parameter Properties a label needs.
+/// Create Parameter…, for the selected dimension's label, or a selected nested instance's (T24, `nested`: the instance and
+/// its family's category, which the new family type parameter picks among): the Parameter Properties a label needs.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Creating {
     dim: Guid,
+    pub(super) nested: Option<(usize, Category)>,
     name: String,
     instance: bool,
     reporting: bool,
     error: Option<String>,
+}
+
+impl Creating {
+    /// Create Parameter… for nested instance `i`'s Label (T24): a family type of `of`, its family's category.
+    pub(crate) fn for_label(i: usize, of: Category) -> Creating {
+        Creating { nested: Some((i, of)), ..Creating::default() }
+    }
 }
 
 /// What a click on the dimensions asked, done once the view is drawn.
@@ -456,6 +466,25 @@ fn on_arc(m: &DimMark, p: Pos2, screen: &dyn Fn(P2) -> Pos2) -> bool {
     })
 }
 
+/// Whether a click selects this dimension by its line, offset text or angular arc.
+fn on_dimension(m: &DimMark, p: Pos2, screen: &dyn Fn(P2) -> Pos2) -> bool {
+    if m.alignment {
+        return false;
+    }
+    if m.kind == DimKind::Angular {
+        return on_arc(m, p, screen);
+    }
+    let (Some(&first), Some(&last)) = (m.points.first(), m.points.last()) else { return false };
+    let (a, b) = (screen(first), screen(last));
+    let up = -down(a, b);
+    off(p, a, b) < NEAR || off(p, a + up * 9.0, b + up * 9.0) < NEAR
+}
+
+/// Selectable dimensions under the pointer, in the same mark order as a click.
+pub(super) fn selectable_at(marks: &[DimMark], dims: &[FamilyDimension], p: Pos2, screen: &dyn Fn(P2) -> Pos2) -> Vec<Guid> {
+    marks.iter().filter(|m| on_dimension(m, p, screen)).filter_map(|m| dims.get(m.index).map(|d| d.guid)).collect()
+}
+
 /// What a click at `p` on the dimensions does, before anything else in the view takes it: a padlock or the EQ toggle of the
 /// selected one, an Align lock's padlock, Align's padlock waiting, or a dimension (its line or its text).
 pub(super) fn clicked(
@@ -487,21 +516,57 @@ pub(super) fn clicked(
             return guid(m).map(Clicked::Unlock);
         }
     }
-    for m in marks.iter().filter(|m| !m.alignment) {
-        if m.kind == DimKind::Angular {
-            if on_arc(m, p, screen) {
-                return guid(m).map(Clicked::Select);
-            }
+    marks.iter().find(|m| on_dimension(m, p, screen)).and_then(guid).map(Clicked::Select)
+}
+
+/// Straight edges of the family symbols shown in plan, using the same geometry the canvas paints.
+fn symbol_edges(f: &Family, values: &BTreeMap<String, Val>, which: Which) -> Vec<(DimRef, P2, P2)> {
+    use bimcraft_core::family::annotation::{PaperMark, marks_indexed};
+    if which != Which::Plan {
+        return Vec::new();
+    }
+    let mut edges = Vec::new();
+    let mut marks = marks_indexed(f, values).unwrap_or_default().into_iter().peekable();
+    let mut copy = 0;
+    while let Some((i, mark)) = marks.next() {
+        // marks_indexed draws the copies first, in array order, then the original.
+        let item = if marks.peek().is_some_and(|(next, _)| *next == i) {
+            copy += 1;
+            copy
+        } else {
+            copy = 0;
+            0
+        };
+        let y = &f.symbols[i];
+        if y.guid.is_nil() {
             continue;
         }
-        let pts: Vec<Pos2> = m.points.iter().map(|q| screen(*q)).collect();
-        let (Some(&a), Some(&b)) = (pts.first(), pts.last()) else { continue };
-        let up = -down(a, b);
-        if off(p, a, b) < NEAR || off(p, a + up * 9.0, b + up * 9.0) < NEAR {
-            return guid(m).map(Clicked::Select);
+        let mut push = |line, i, a: P2, b: P2| {
+            if a.dist(b) > 1e-6 {
+                edges.push((DimRef::Symbol(y.guid, line, i, item), a, b));
+            }
+        };
+        match mark {
+            PaperMark::Line { pts, .. } if !y.line.is_empty() => {
+                for (i, pair) in pts.windows(2).enumerate() {
+                    push(None, i, pair[0], pair[1]);
+                }
+            }
+            // A region's straight sketch lines, each by its GUID; an arc or a circle is no edge.
+            PaperMark::Fill { shape, .. } => {
+                for l in shape.lines.iter().filter(|l| !l.guid.is_nil()) {
+                    if let bimcraft_core::curves::Curve::Poly { points, arcs, closed: false } = &l.curve
+                        && let [a, b] = points[..]
+                        && arcs.iter().all(|t| *t == 0.0)
+                    {
+                        push(Some(l.guid), 0, a, b);
+                    }
+                }
+            }
+            _ => {}
         }
     }
-    None
+    edges
 }
 
 /// The references of `flexed` view `which` sees edge on besides its planes, each as the segment it is drawn as (the view's
@@ -510,6 +575,7 @@ pub(super) fn traces(flexed: &Family, values: &BTreeMap<String, Val>, st: &Stage
     let mut out = constraints::end_faces(flexed, values, st, which);
     out.extend(constraints::sketch_faces(flexed, values, st, which));
     out.extend(constraints::line_faces(flexed, st, which));
+    out.extend(symbol_edges(flexed, values, which));
     out
 }
 
@@ -584,6 +650,7 @@ pub(super) fn line_at(
     let line = constraints::line_faces(flexed, st, which)
         .into_iter()
         .chain(constraints::sketch_faces(flexed, values, st, which))
+        .chain(symbol_edges(flexed, values, which))
         .filter(|(r, ..)| constraints::view_way(flexed, r, values, view).is_ok())
         .map(|(r, a, b)| (off(p, screen(a), screen(b)), r))
         .filter(|(d, _)| *d < NEAR)
@@ -686,8 +753,12 @@ impl FamilyEditor {
 
     /// Every tool of the views put down and the selection let go.
     pub(super) fn drop_tools(&mut self) {
+        self.views.symbol = None;
+        self.views.corner = None;
         self.views.drawing = None;
         self.views.measuring = None;
+        self.views.cutting = None;
+        self.views.painting = None;
         self.views.picking = None;
         self.views.dimensioning = None;
         self.views.witnessing = None;
@@ -864,8 +935,20 @@ impl FamilyEditor {
                             moving.push(l.guid);
                         }
                     }
+                    for line in &mut self.model_lines {
+                        if line.guid == g || matches!(line.host, PlaneRef::Line(host, _) if moving.contains(&host)) {
+                            for (k, delta) in by.iter().enumerate() {
+                                line.start[k] += delta;
+                                line.end[k] += delta;
+                            }
+                        }
+                    }
                 }
                 Edit::LineEnds(g, start, end) => {
+                    if let Some(l) = self.model_lines.iter_mut().find(|l| l.guid == g) {
+                        l.start = start;
+                        l.end = end;
+                    }
                     if let Some(l) = self.lines.iter_mut().find(|l| l.guid == g) {
                         l.start = start;
                         l.end = end;
@@ -937,6 +1020,9 @@ impl FamilyEditor {
         let Ok(f) = self.family() else { return };
         match f.drag_plane(&self.values(), g, to) {
             Ok(edits) => self.apply_edits(edits),
+            Err(e) if e.dims.is_empty() && !e.message.starts_with(NOT_SATISFIED) => {
+                self.views.status = Some(e.message);
+            }
             Err(e) => {
                 self.views.drag = None;
                 self.unsatisfied(e, Retry::Drag(g, to));
@@ -947,17 +1033,32 @@ impl FamilyEditor {
     /// Align: `target` moved onto `reference`, with its padlock left at `at` (the view's mm) in view `which`.
     pub(super) fn align_through(&mut self, reference: DimRef, target: DimRef, at: P2, which: Which) {
         let Ok(f) = self.family() else { return };
+        // What Align would move, pinned, keeps its place (FE-17).
+        let form = |g: Guid| f.forms.iter().position(|x| x.guid == g).map(Picked::Form);
+        let moved = match target {
+            DimRef::Plane(g) => Some(Picked::Plane(g)),
+            DimRef::Line(g, _) | DimRef::LinePoint(g, _) => Some(Picked::Line(g)),
+            DimRef::ModelLine(g) | DimRef::ModelLinePoint(g, _) => Some(Picked::ModelLine(g)),
+            DimRef::Symbol(g, ..) => f.symbols.iter().position(|y| y.guid == g).map(Picked::Symbol),
+            DimRef::Form(g, _) | DimRef::Sketch(g, _) | DimRef::Point(g, _, _) => form(g),
+        };
+        if let Some(e) = moved.and_then(|p| self.pinned_refusal(&[p])) {
+            self.views.status = Some(e);
+            return;
+        }
         match constraints::align(&f, &self.values(), &reference, &target) {
             Ok(edits) => {
                 // What it turned or moved must still build: a draft sound before stays sound, else it is as it was.
-                let sound = |f: &Family| f.check(&|_| true).is_ok();
-                let was = sound(&f)
-                    .then(|| (self.forms.clone(), self.planes.clone(), self.lines.clone(), self.params.clone(), self.types.clone()));
+                let sound = |f: &Family| super::checked(f).is_ok();
+                let was = sound(&f).then(|| {
+                    let lines = (self.lines.clone(), self.model_lines.clone());
+                    (self.forms.clone(), self.planes.clone(), lines, self.params.clone(), self.types.clone())
+                });
                 self.apply_edits(edits);
                 if let Some(was) = was
-                    && let Err(e) = self.family().and_then(|f| f.check(&|_| true))
+                    && let Err(e) = self.family().and_then(|f| super::checked(&f))
                 {
-                    (self.forms, self.planes, self.lines, self.params, self.types) = was;
+                    (self.forms, self.planes, (self.lines, self.model_lines), self.params, self.types) = was;
                     self.views.status = Some(tf("Align can't put it there: {}", &[&e]));
                     return;
                 }
@@ -1000,6 +1101,7 @@ impl FamilyEditor {
         let lock = FamilyDimension {
             id: 0,
             guid: Guid::new(),
+            pinned: false,
             view,
             refs: vec![reference, target],
             at,
@@ -1012,7 +1114,7 @@ impl FamilyEditor {
         let before = self.dimensions.clone();
         if let Err(e) = self.try_dimensions(|dims| dims.push(lock)) {
             self.views.status = Some(said(e));
-        } else if let Err(e) = self.family().and_then(|f| f.check(&|_| true)) {
+        } else if let Err(e) = self.family().and_then(|f| super::checked(&f)) {
             // A lock the family can't keep (references that aren't parallel as drawn) isn't left behind.
             self.dimensions = before;
             self.views.status = Some(e);
@@ -1053,17 +1155,20 @@ impl FamilyEditor {
     pub(crate) fn constraints_dialog(&mut self, ctx: &Context) {
         let Some(u) = self.views.unsatisfied.clone() else { return };
         let (mut remove, mut cancel) = (false, false);
-        let r = Modal::new(UiId::new("family-constraints"), t(UNSATISFIED)).width(480.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(&u.message);
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    cancel = ui.button(t("Cancel")).clicked();
-                    remove = ui.add_enabled(!u.dims.is_empty(), egui::Button::new(t("Remove Constraints"))).clicked();
+        let r = Modal::new(UiId::unique("family-constraints"), t(UNSATISFIED)).icon(crate::icons::Icon::Dimension).width(480.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(&u.message);
                 });
-            });
-        });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                        remove = ui.add_enabled(!u.dims.is_empty(), egui::Button::new(t("Remove Constraints"))).clicked();
+                    });
+                });
+            },
+        );
         if remove {
             self.views.unsatisfied = None;
             // What it was before the constraints come off: a retry refused puts it back, leaving neither.
@@ -1101,33 +1206,45 @@ impl FamilyEditor {
     pub(crate) fn create_parameter_dialog(&mut self, ctx: &Context) {
         let Some(mut c) = self.views.creating.take() else { return };
         let (mut ok, mut cancel) = (false, false);
-        let r = Modal::new(UiId::new("family-dimension-parameter"), t("Parameter Properties")).width(420.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                Grid::new("family-dimension-parameter-grid").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
-                    let l = ui.label(t("Name"));
-                    ui.add(TextEdit::singleline(&mut c.name).desired_width(220.0)).labelled_by(l.id);
-                    ui.end_row();
-                    ui.label("");
-                    ui.horizontal(|ui| {
-                        ui.radio_value(&mut c.instance, false, t("Type"));
-                        ui.radio_value(&mut c.instance, true, t("Instance"));
+        let r = Modal::new(UiId::unique("family-dimension-parameter"), t("Parameter Properties"))
+            .icon(crate::icons::Icon::Parameters)
+            .width(420.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    Grid::new("family-dimension-parameter-grid").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
+                        let l = ui.label(t("Name"));
+                        ui.add(TextEdit::singleline(&mut c.name).desired_width(220.0)).labelled_by(l.id);
+                        ui.end_row();
+                        ui.label("");
+                        ui.horizontal(|ui| {
+                            ui.radio_value(&mut c.instance, false, t("Type"));
+                            ui.radio_value(&mut c.instance, true, t("Instance"));
+                        });
+                        ui.end_row();
+                        // A nested instance's label is a family type of its family's category; a dimension's may report.
+                        if let Some((_, of)) = c.nested {
+                            ui.label(t("Type of Parameter:"));
+                            ui.label(t("Family Type"));
+                            ui.end_row();
+                            ui.label(t("Category:"));
+                            ui.label(category_label(of));
+                        } else {
+                            ui.label("");
+                            ui.checkbox(&mut c.reporting, t("Reporting Parameter"));
+                        }
+                        ui.end_row();
                     });
-                    ui.end_row();
-                    ui.label("");
-                    ui.checkbox(&mut c.reporting, t("Reporting Parameter"));
-                    ui.end_row();
+                    if let Some(e) = &c.error {
+                        ui.label(RichText::new(e).color(pal().error));
+                    }
                 });
-                if let Some(e) = &c.error {
-                    ui.label(RichText::new(e).color(pal().error));
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    cancel = ui.button(t("Cancel")).clicked();
-                    ok = ui.button(t("OK")).clicked();
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                        ok = ui.add(crate::popup::primary(t("OK"))).clicked();
+                    });
                 });
             });
-        });
         if cancel || r.should_close() {
             return;
         }
@@ -1149,6 +1266,20 @@ impl FamilyEditor {
         }
         if self.param_at(name).is_some() || self.sketch_params().iter().any(|(n, _)| n == name) {
             return Err(tf("there's a parameter `{}` already", &[name]));
+        }
+        // A nested instance's: a family type of its family's category, labelling it (T24).
+        if let Some((i, of)) = c.nested {
+            let p = Parameter {
+                name: name.to_string(),
+                kind: Holds::FamilyType,
+                of: Some(of),
+                instance: c.instance,
+                value: Value::Null,
+                ..Parameter::default()
+            };
+            self.params.push(ParamText::of(&p));
+            self.set_nested_label(i, Some(name.to_string()));
+            return Ok(());
         }
         let angular = self.dimensions_now().iter().any(|d| d.guid == c.dim && d.kind == DimKind::Angular);
         let length = self.dimension_length(c.dim).unwrap_or(if angular { 90.0 } else { 1000.0 });
@@ -1232,7 +1363,7 @@ impl FamilyEditor {
 
 impl Views {
     /// The staged model of view `which`, while it is the one drawn.
-    fn staged_for(&self, which: Which) -> Option<&Staged> {
+    pub(super) fn staged_for(&self, which: Which) -> Option<&Staged> {
         self.cache.as_ref().filter(|c| c.which == which).map(|c| &c.staged)
     }
 }
@@ -1378,6 +1509,7 @@ pub(super) fn new_dimension(
     FamilyDimension {
         id: 0,
         guid: Guid::new(),
+        pinned: false,
         view: DimView::of(which),
         refs: placed.into_iter().map(|(_, r)| r).collect(),
         at: st.from_view(which, at),

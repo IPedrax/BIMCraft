@@ -1,0 +1,79 @@
+# Keeps the repository's 10 GB of Actions caches for the builds that can still be restored. On 2026-12-18 they held five entries of 1.5 to
+# 2.5 GB: old lockfiles' (the key ends in a hash of Cargo.lock, so each change of it saves a new entry and the old one is never
+# asked for again), a second set that Rune UI's workflow saves, and not one for macOS, which then compiled every dependency on each
+# run. GitHub evicts the least recently used past 10 GB, which is no way to choose.
+#
+# The selection is the jq program below (the rules in its comments). It runs after each run on main (that is when a new entry has
+# just been saved), every hour, and on request; a dispatch only lists what it would delete, unless `dry_run` is turned off.
+name: Cache cleanup
+
+on:
+  workflow_run:
+    workflows: [CI, Rune UI]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only list what would be deleted
+        type: boolean
+        default: true
+  # A push to the workflow itself on a work branch (a dry run), so a change to it is seen working before it reaches main.
+  push:
+    branches: ['IPedrax-Test/**']
+    paths: ['.github/workflows/cache-cleanup.yml']
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: cache-cleanup
+  cancel-in-progress: false
+
+jobs:
+  clean:
+    name: Delete the caches no run can use
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      # Everything but a schedule, a run on main and a dispatch that turned `dry_run` off only lists.
+      DRY_RUN: ${{ !(github.event_name == 'schedule' || github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)) }}
+    steps:
+      - name: Select
+        run: |
+          gh cache list --limit 200 --json id,key,ref,sizeInBytes,createdAt,lastAccessedAt > caches.json
+          cat > select.jq <<'JQ'
+            # The ids of the Rust caches to delete, from `gh cache list`:
+            #  1. on main, all but the newest of each toolchain and job (the key without its lockfile hash): no run restores the others any more;
+            #  2. on any other ref (a branch, a pull request), those nobody has restored since the cutoff;
+            #  3. while what is left is over the budget, Rune's first (v0-rust-rune-*), then the least recently restored.
+            map(select(.key | startswith("v0-rust-"))) as $all
+            | ( ($all | map(select(.ref == "refs/heads/main"))
+                  | group_by(.key | sub("-[0-9a-f]{8}$"; ""))
+                  | map(sort_by(.createdAt) | reverse | .[1:])
+                  | add // [])
+                + ($all | map(select(.ref != "refs/heads/main" and .lastAccessedAt < $cutoff))) ) as $stale
+            | ($stale | map(.id)) as $gone
+            | ($all | map(select(.id as $i | $gone | index($i) | not))) as $left
+            | ($left | map(.sizeInBytes) | add // 0) as $total
+            | reduce ($left | sort_by([(if (.key | startswith("v0-rust-rune-")) then 0 else 1 end), .lastAccessedAt])[]) as $c
+                ({drop: [], total: $total};
+                 if .total > $budget then .drop += [$c.id] | .total -= $c.sizeInBytes else . end)
+            | ($gone + .drop) | unique
+          JQ
+          # 3 days without a restore for a branch's cache; 8 GB of the 10 for what is kept, so the next save fits.
+          jq --arg cutoff "$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)" --argjson budget 8000000000 -f select.jq caches.json > gone.json
+          echo "Caches: $(jq 'map(.sizeInBytes) | add / 1e9 | . * 10 | floor / 10' caches.json) GB in $(jq length caches.json) entries; to delete: $(jq length gone.json)"
+          jq -r --slurpfile gone gone.json '.[] | select(.id as $i | $gone[0] | index($i)) | "  delete \(.key)  \(.ref)  \(.sizeInBytes / 1e6 | floor) MB"' caches.json
+
+      - name: Delete
+        if: env.DRY_RUN != 'true'
+        run: |
+          for id in $(jq -r '.[]' gone.json); do
+            gh cache delete "$id"
+          done

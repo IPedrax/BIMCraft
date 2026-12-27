@@ -58,7 +58,7 @@ fn on_swing(s: &Session, id: Id, key: &str) -> P2 {
         .iter()
         .filter(|(_, sub, _)| *sub == Some(key))
         .filter_map(|(m, ..)| match m {
-            crate::family::Mark::Line(pts) => Some(pts.clone()),
+            crate::family::Mark::Line { pts, .. } => Some(pts.clone()),
             _ => None,
         })
         .max_by_key(|pts| pts.len())
@@ -76,7 +76,8 @@ fn door(s: &mut Session) -> Id {
 fn the_starter_doors_and_windows_draw_their_swings_and_opening_lines_in_opening() {
     let s = Session::new();
     for (name, f) in s.model.families.iter().filter(|(_, f)| f.category.hosted()) {
-        for (i, y) in f.symbols.iter().enumerate() {
+        // A flip arrow is never drawn, so it is in none.
+        for (i, y) in f.symbols.iter().enumerate().filter(|(_, y)| y.flip.is_none()) {
             assert_eq!(y.subcategory.as_deref(), Some("Opening"), "{name}: symbol {}", i + 1);
         }
     }
@@ -311,4 +312,50 @@ fn a_project_that_restyles_a_subcategory_is_saved_as_a_newer_format_and_read_bac
     assert!(left_out.is_empty(), "{left_out:?}");
     let g = crate::graphics::graphics_of(&m, 100000).unwrap();
     assert!(g.hides("dooropening"));
+}
+
+#[test]
+fn a_doors_model_line_is_drawn_in_plan_in_its_subcategory_which_the_view_may_hide() {
+    let mut s = Session::new();
+    let id = door(&mut s);
+    // FE-15: a model line of the door's own, well off the wall, in Opening.
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Single Door", "model_lines": [{"start": [-300, 1300, 0], "end": [300, 1300, 0], "subcategory": "Opening"}]}),
+    );
+    let lines = s.model.opening_model_lines(&s.model.elements[&id], crate::graphics::Detail::Fine);
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].1, Some("dooropening"), "in Doors > Opening");
+    let [a, b] = lines[0].0;
+    let mid = P2((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0);
+    assert!(ink_near(&picture(&s), mid, 2).0 > 0, "drawn where the door stands");
+    run(&mut s, "graphics", json!({"view": "Level 1", "hide": ["dooropening"]}));
+    assert_eq!(ink_near(&picture(&s), mid, 2).0, 0, "hidden with Doors > Opening");
+}
+
+#[test]
+fn a_doors_model_line_above_the_plans_cut_or_under_its_view_depth_isnt_drawn() {
+    let mut s = Session::new();
+    let id = door(&mut s);
+    // FE-15: one line over the head of the door, at 2100, and one at its foot, both well off the wall. Level 1's plan is cut
+    // at 1200 and sees down to the level.
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Single Door", "model_lines": [
+            {"start": [0, 900, 2100], "end": [0, 1300, 2100], "host": {"plane": crate::family::CENTER_LEFT_RIGHT.to_string()}},
+            {"start": [-600, 1200, 0], "end": [-300, 1200, 0]}]}),
+    );
+    let lines = s.model.opening_model_lines(&s.model.elements[&id], crate::graphics::Detail::Fine);
+    assert_eq!(lines.len(), 2);
+    let mid = |z: f64| {
+        let [a, b] = lines.iter().find(|(e, _)| (e[0][2] - z).abs() < 1.0).unwrap().0;
+        P2((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0)
+    };
+    assert_eq!(ink_near(&picture(&s), mid(2100.0), 2).0, 0, "over the cut, left out");
+    assert!(ink_near(&picture(&s), mid(0.0), 2).0 > 0, "at the foot, drawn");
+    // A view depth over the level leaves the one at its foot out too.
+    run(&mut s, "modify", json!({"id": 100000, "view_range": {"cut": 1200, "bottom": 500, "depth": 500}}));
+    assert_eq!(ink_near(&picture(&s), mid(0.0), 2).0, 0, "under the view depth, left out");
 }

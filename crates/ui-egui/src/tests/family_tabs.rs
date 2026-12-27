@@ -145,8 +145,9 @@ fn a_family_view_opened_from_the_browser_is_a_tab_of_its_own() {
 }
 
 #[test]
-fn a_new_project_asks_about_the_open_documents_first() {
+fn a_new_project_leaves_the_open_documents_and_families_open_beside_it() {
     let mut h = project();
+    let first = h.state().project_seq;
     // The project changed too.
     h.state_mut().run("wall", json!({"points": [[0, 8000], [4000, 8000]]}));
     assert!(h.state().dirty());
@@ -157,11 +158,13 @@ fn a_new_project_asks_about_the_open_documents_first() {
     press(&mut h, "Level 1");
     chord(&mut h, Modifiers::COMMAND, Key::N);
     empty_project(&mut h);
-    assert!(h.query_by_label("Save changes to Box E?").is_some(), "the document first");
-    press(&mut h, "Close Without Loading");
-    assert!(h.state().families.is_empty());
-    // Then the project's own question.
-    assert!(h.query_by_label(&format!("Save changes to {}?", h.state().session.model.name)).is_some(), "then the project");
+    // Nothing closed and nothing asked: the new project is another tab; the family document and the first project stay open.
+    assert!(h.query_by_label("Save changes to Box E?").is_none());
+    assert_eq!(h.state().families.len(), 1, "the edited family document stayed open");
+    assert_eq!(h.state().families[0].ed.as_ref().unwrap().title(), "Box E");
+    assert_eq!(h.state().project_count(), 2);
+    assert!(h.state_mut().switch_project_uid(first));
+    assert!(h.state().dirty(), "the first project kept its unsaved wall");
 }
 
 #[test]

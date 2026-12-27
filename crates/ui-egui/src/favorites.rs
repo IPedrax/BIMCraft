@@ -109,7 +109,7 @@ impl BimApp {
                 }
             }
         }
-        let r = Modal::new(UiId::new("favorites"), t("Favorites")).width(540.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("favorites"), t("Favorites")).icon(crate::icons::Icon::Favorite).width(540.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(RichText::new(t("Kept for every project: add one to this project with a click.")).color(pal().muted));
                 ui.add_space(6.0);
@@ -142,7 +142,7 @@ impl BimApp {
                                     if ui.button(t("Remove")).clicked() {
                                         act = Some(("delete", "material", name.clone()));
                                     }
-                                    if ui.button(t("Add to Project")).clicked() {
+                                    if ui.add(crate::popup::primary(t("Add to Project"))).clicked() {
                                         act = Some(("load", "material", name.clone()));
                                     }
                                 });
@@ -151,20 +151,14 @@ impl BimApp {
                         }
                     }
                     (Ok(f), Tab::Families) => {
-                        if f.families.is_empty() && f.title_blocks.is_empty() {
+                        if f.families.is_empty() {
                             ui.label(RichText::new(t("No favorite families yet: save one from the Family Editor.")).color(pal().muted));
                         }
-                        // A title block an older version kept is a title block family as it comes in, its papers its types.
-                        let old = f
-                            .title_blocks
-                            .iter()
-                            .filter(|(n, _)| !f.families.contains_key(*n))
-                            .map(|(n, e)| (n, bimcraft_core::family::Category::TitleBlock, e.title_block.sizes.join(", ")));
                         let listed = f
                             .families
                             .iter()
                             .map(|(n, e)| (n, e.family.category, e.family.types.keys().cloned().collect::<Vec<_>>().join(", ")));
-                        for (name, category, types) in listed.chain(old) {
+                        for (name, category, types) in listed {
                             ui.horizontal(|ui| {
                                 ui.vertical(|ui| {
                                     ui.label(RichText::new(name).strong());
@@ -174,7 +168,7 @@ impl BimApp {
                                     if ui.button(t("Remove")).clicked() {
                                         act = Some(("delete", "family", name.clone()));
                                     }
-                                    if ui.button(t("Add to Project")).clicked() {
+                                    if ui.add(crate::popup::primary(t("Add to Project"))).clicked() {
                                         act = Some(("load", "family", name.clone()));
                                     }
                                 });
@@ -201,7 +195,7 @@ impl BimApp {
                 }
             }
             if self.run("favorite", p).is_some() && action == "load" {
-                self.status = Status { text: tf("Added {} to the project", &[&name]), error: false };
+                self.status = Status { text: tf("Added {} to the project", &[&name]), error: false, folders: Vec::new() };
             }
             d = FavoritesDialog { tab: d.tab, kept: read(self.favorites_path.as_ref()), swatches: HashMap::new() };
         }

@@ -105,12 +105,19 @@ fn region(h: &mut Harness<BimApp>, a: Pos2, b: Pos2) {
 
 /// The wheel turned over the view's middle: no step of Previous Pan/Zoom.
 fn wheel(h: &mut Harness<BimApp>) {
-    h.hover_at(middle(h) + vec2(40.0, 30.0));
+    let at = middle(h) + vec2(40.0, 30.0);
+    wheel_at(h, at, 120.0);
+}
+
+/// The wheel turned by `by` points with the pointer at `at`: toward the view above zero, away from it below.
+fn wheel_at(h: &mut Harness<BimApp>, at: Pos2, by: f32) {
+    h.hover_at(at);
     h.event(Event::MouseWheel {
         unit: MouseWheelUnit::Point,
-        delta: vec2(0.0, 120.0),
+        delta: vec2(0.0, by),
         phase: TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
 }
@@ -300,6 +307,7 @@ fn an_adaptive_familys_modelling_view_zooms_too() {
         delta: vec2(0.0, 120.0),
         phase: TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
     assert!(cam(&h).scale > armed.scale, "the wheel zooms in while armed: {} then {}", armed.scale, cam(&h).scale);
@@ -435,6 +443,61 @@ fn the_wheel_and_the_middle_button_still_zoom_and_pan_while_the_region_is_armed(
         h.run();
         assert!(!prompted(&h), "{which:?}: the rectangle dragged");
         assert!((look(&h)[1] - look(&h)[0]).length() > (panned[1] - panned[0]).length() * 1.5, "{which:?}: zoomed in");
+    }
+}
+
+#[test]
+fn the_wheel_zooms_a_flat_view_about_the_point_under_the_pointer() {
+    let mut h = open();
+    for which in [Which::Plan, Which::Ceiling, Which::Elevation(Side::Front)] {
+        for armed in [false, true] {
+            view(&mut h, Some(which));
+            bar(&mut h, FIT);
+            settle(&mut h);
+            if armed {
+                bar(&mut h, REGION);
+            }
+            // A corner of the box, away from the view's middle: what is under the pointer stays there, in and out.
+            let [a, b] = look(&h);
+            assert!(b.distance(middle(&h)) > 60.0, "{which:?}: off the middle");
+            for by in [120.0, 120.0, -300.0] {
+                let before = look(&h);
+                wheel_at(&mut h, b, by);
+                let now = look(&h);
+                near(now[1], b, 0.5, &format!("{which:?}, armed {armed}, the wheel by {by}: the corner under the pointer"));
+                assert_eq!((now[1] - now[0]).length() > (before[1] - before[0]).length(), by > 0.0, "{which:?}: zoomed by {by}");
+            }
+            // As close as it goes, another notch moves nothing.
+            for _ in 0..40 {
+                wheel_at(&mut h, b, 400.0);
+            }
+            let closest = look(&h);
+            wheel_at(&mut h, b + vec2(30.0, 20.0), 400.0);
+            assert_eq!(look(&h), closest, "{which:?}: held at its closest");
+            assert_ne!(closest[0], a);
+            if armed {
+                key(&mut h, Key::Escape);
+            }
+        }
+    }
+}
+
+#[test]
+fn on_a_window_wider_than_a_views_drawing_the_wheel_still_zooms_about_the_pointer() {
+    let mut h = open();
+    h.set_size(vec2(3800.0, 2100.0));
+    h.run();
+    // Not an elevation: its picture would be wider than the tests' textures may be.
+    for which in [Which::Plan, Which::Ceiling] {
+        view(&mut h, Some(which));
+        bar(&mut h, FIT);
+        settle(&mut h);
+        assert!(h.state().view_rect.width() > 2600.0, "wider than the drawing is made");
+        let b = look(&h)[1];
+        for by in [120.0, -120.0] {
+            wheel_at(&mut h, b, by);
+            near(look(&h)[1], b, 0.5, &format!("{which:?}, the wheel by {by}"));
+        }
     }
 }
 
@@ -635,13 +698,18 @@ fn zoom_icons_screenshot() {
     std::fs::create_dir_all(&folder).unwrap();
     let icons = [Icon::Fit, Icon::ZoomRegion, Icon::ZoomOut, Icon::ZoomPrevious, Icon::ZoomIn, Icon::Undo];
     for ppp in [1.0, 4.0] {
-        let mut h = Harness::builder().with_size([icons.len() as f32 * 26.0 + 8.0, 32.0]).with_pixels_per_point(ppp).build_ui(|ui| {
-            ui.painter().rect_filled(ui.max_rect().expand(8.0), 0.0, egui::Color32::WHITE);
-            for (k, icon) in icons.iter().enumerate() {
-                let at = egui::Rect::from_min_size(pos2(4.0 + 26.0 * k as f32 + 4.0, 7.0), vec2(18.0, 18.0));
-                crate::icons::paint(ui.painter(), *icon, at, egui::Color32::from_gray(40));
-            }
-        });
+        let mut h = Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([icons.len() as f32 * 26.0 + 8.0, 32.0])
+            .with_pixels_per_point(ppp)
+            .build_ui(|ui| {
+                ui.painter().rect_filled(ui.max_rect().expand(8.0), 0.0, egui::Color32::WHITE);
+                for (k, icon) in icons.iter().enumerate() {
+                    let at = egui::Rect::from_min_size(pos2(4.0 + 26.0 * k as f32 + 4.0, 7.0), vec2(18.0, 18.0));
+                    crate::icons::paint(ui.painter(), *icon, at, egui::Color32::from_gray(40));
+                }
+            });
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("fe3u-icons-x{ppp}.png"))).unwrap();
     }
@@ -727,4 +795,73 @@ mod gpu {
             "the region round the box fills the view with it: {fitted} fitted, {out} out, {zoomed} now"
         );
     }
+}
+
+const JAMB_AND_FLANGE: &str = r#"family {"name":"Jamb and flange","category":"window","parameters":[{"name":"Width","value":1200},{"name":"Height","value":1500}],"types":{"A":{}},"forms":[{"profile":[[440,-30],[560,-30],[560,30],[440,30]],"from":400,"to":1000},{"profile":[[420,240],[860,240],[860,280],[420,280]],"from":400,"to":1000}]}"#;
+
+#[test]
+fn visibility_changes_keep_the_frame_and_previous_restores_it_after_fitting() {
+    for zoomed in [false, true] {
+        let mut h = app(JAMB_AND_FLANGE);
+        h.set_size(vec2(1600.0, 1000.0));
+        h.state_mut().edit_family("Jamb and flange");
+        h.run();
+        view(&mut h, Some(Which::Elevation(Side::Front)));
+        let detail = |h: &Harness<BimApp>| [on_screen(h, [750., 0., 700.]), on_screen(h, [850., 0., 700.])];
+        let initial = detail(&h);
+        if zoomed {
+            let at = on_screen(&h, [620., 0., 700.]);
+            region(&mut h, at - vec2(130., 100.), at + vec2(130., 100.));
+        }
+        let before = detail(&h);
+        assert!(editor(&h).views.pane.unwrap().contains(before[0]));
+        super::family_selection::command(&mut h, "Visibility/Graphics");
+        pick(&mut h, Role::CheckBox, "Walls");
+        press(&mut h, "OK");
+        same(detail(&h), before, "the flange stays in place when the wall is hidden");
+        bar(&mut h, FIT);
+        let fitted = detail(&h);
+        assert!(fitted[0].distance(fitted[1]) > initial[0].distance(initial[1]) + 1., "the smaller visible family fits more closely");
+        bar(&mut h, PREVIOUS);
+        same(detail(&h), before, "Previous restores the original position and scale");
+        super::family_selection::command(&mut h, "Visibility/Graphics");
+        pick(&mut h, Role::CheckBox, "Walls");
+        press(&mut h, "OK");
+        same(detail(&h), before, "revealing the wall keeps the frame too");
+    }
+}
+
+#[test]
+fn repeating_fit_after_resize_leaves_previous_zoom_available() {
+    let mut h = open();
+    view(&mut h, Some(Which::Elevation(Side::Front)));
+    bar(&mut h, OUT);
+    bar(&mut h, FIT);
+    h.set_size(vec2(1200., 800.));
+    h.run();
+    let resized = look(&h);
+    bar(&mut h, FIT);
+    same(look(&h), resized, "the repeated fit leaves both points in place");
+    bar(&mut h, PREVIOUS);
+    let previous = look(&h);
+    assert!(previous[0].distance(previous[1]) + 1.5 < resized[0].distance(resized[1]), "one Previous returns to the zoomed-out view");
+}
+
+#[test]
+fn fitting_after_temporary_isolation_uses_the_visible_forms_and_preserves_previous() {
+    let mut h = app(JAMB_AND_FLANGE);
+    h.set_size(vec2(1600.0, 1200.0));
+    h.state_mut().edit_family("Jamb and flange");
+    h.run();
+    view(&mut h, Some(Which::Elevation(Side::Front)));
+    let before = look(&h);
+    press(&mut h, "2. Extrusion");
+    shortcut(&mut h, "HI");
+    assert!(editor(&h).temporary().hides());
+    same(look(&h), before, "isolation leaves the frame in place");
+    bar(&mut h, FIT);
+    let fitted = look(&h);
+    assert!(fitted[0].distance(fitted[1]) > before[0].distance(before[1]) + 1., "the isolated form fits without the host wall");
+    bar(&mut h, PREVIOUS);
+    same(look(&h), before, "Previous restores the frame from before the fit");
 }

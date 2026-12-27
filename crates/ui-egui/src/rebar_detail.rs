@@ -72,22 +72,6 @@ fn free_number(m: &bimcraft_core::model::Model) -> String {
 }
 
 impl BimApp {
-    /// The project's rebar details: their ids and names, by name.
-    pub(crate) fn rebar_details(&self) -> Vec<(Id, &str)> {
-        // A rare kind, kept by the lookup: the browser asks every frame.
-        let m = &self.session.model;
-        let mut out: Vec<(Id, &str)> = m
-            .lookup()
-            .rare("rebardetail")
-            .filter_map(|id| match m.elements.get(id) {
-                Some(Element::RebarDetail(rd)) => Some((id, rd.name.as_str())),
-                _ => None,
-            })
-            .collect();
-        out.sort_by_key(|(_, name)| name.to_lowercase());
-        out
-    }
-
     /// Whether the view on screen is a rebar detail.
     pub(crate) fn showing_rebar_detail(&self) -> Option<Id> {
         match self.sheet {
@@ -111,8 +95,11 @@ impl BimApp {
             })
             .collect();
         if hosts.is_empty() || hosts.len() != self.selection.len() {
-            self.status =
-                Status { text: t("Select the reinforced beams, columns, footings or floors to detail first.").into(), error: true };
+            self.status = Status {
+                text: t("Select the reinforced beams, columns, footings or floors to detail first.").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         }
         self.detail_dialog = Some(DetailDialog {
@@ -136,7 +123,7 @@ impl BimApp {
         };
         let names: Vec<String> = d.hosts.iter().map(Id::to_string).collect();
         let (mut make, mut close) = (false, false);
-        let r = Modal::new(UiId::new("rebar-detail"), t("Reinforcement Detail")).width(520.0).min_height(260.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("rebar-detail"), t("Reinforcement Detail")).icon(crate::icons::Icon::Rebar).width(520.0).min_height(260.0).show(ctx, |ui| {
             popup::body(ui, |ui| {
                 ui.add_space(4.0);
                 ui.label(tf("Members: {}", &[&names.join(", ")]));
@@ -232,7 +219,7 @@ impl BimApp {
                     (None, Some(view)) => self.open_sheet(Sheet::Table(view)),
                     (None, None) => {}
                 }
-                self.status = Status { text: t("Made the Reinforcement Detail.").into(), error: false };
+                self.status = Status { text: t("Made the Reinforcement Detail.").into(), error: false, folders: Vec::new() };
                 false
             }
             Err(e) => {

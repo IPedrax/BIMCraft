@@ -20,6 +20,8 @@ use crate::model::{
 };
 use crate::walls::Index;
 
+pub mod unplaced;
+
 /// What a level's rooms are found among, at one measure.
 pub(crate) struct Plan {
     /// The loops its room-bounding lines make.
@@ -45,6 +47,8 @@ pub struct Rooms<'a> {
     takeoff: OnceCell<crate::steel::Bars>,
     /// What a member's quantities look at of the others (the columns a beam meets), found once and only when a member is asked about.
     quantities: OnceCell<crate::quantities::Index>,
+    /// The areas of the model ([`crate::areas`]), found once and only when one is asked about.
+    areas: crate::areas::Areas<'a>,
 }
 
 impl<'a> Rooms<'a> {
@@ -57,7 +61,13 @@ impl<'a> Rooms<'a> {
             regions: RefCell::new(HashMap::new()),
             takeoff: OnceCell::new(),
             quantities: OnceCell::new(),
+            areas: crate::areas::Areas::new(m),
         }
+    }
+
+    /// The areas of the model ([`crate::areas::Areas`]).
+    pub fn areas(&self) -> &crate::areas::Areas<'a> {
+        &self.areas
     }
 
     /// The bars of the model by what they are marked among ([`crate::steel::Bars`]): found by one look at every element, the first time.
@@ -447,6 +457,7 @@ fn made(r: &Room, part: Part, ty: &str, offset: f64, boundary: Vec<P2>, openings
         .collect();
     match part {
         Part::Floor => Element::Floor(Floor {
+            hardscape: None,
             imported: None,
             type_name: ty.into(),
             level: r.level,
@@ -456,13 +467,20 @@ fn made(r: &Room, part: Part, ty: &str, offset: f64, boundary: Vec<P2>, openings
             slope: 0.0,
             arrow: None,
             structural: false,
+            exterior: false,
             pattern_origin: P2(0.0, 0.0),
             pattern_angle: 0.0,
+            pattern_lock: None,
             sketch: Vec::new(),
             shape: Default::default(),
             framing: None,
             framing_angle: None,
+            framing_edits: Vec::new(),
             params,
+            joined_by: Vec::new(),
+            void_cuts: Vec::new(),
+            shaft_exclusions: Vec::new(),
+            compositions: Vec::new(),
         }),
         Part::Ceiling => Element::Ceiling(Ceiling {
             imported: None,
@@ -473,6 +491,11 @@ fn made(r: &Room, part: Part, ty: &str, offset: f64, boundary: Vec<P2>, openings
             offset,
             sketch: Vec::new(),
             params,
+            pattern_origin: None,
+            pattern_angle: 0.0,
+            pattern_lock: None,
+            joined_by: Vec::new(),
+            void_cuts: Vec::new(),
         }),
     }
 }

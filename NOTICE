@@ -69,6 +69,23 @@ hashbrown (MIT OR Apache-2.0), foldhash (Zlib), spin (MIT), string-interner
 (MIT OR Apache-2.0), leb128fmt (MIT OR Apache-2.0), bumpalo (MIT OR Apache-2.0)
 and libm (MIT). The guest SDK (crates/plugin-sdk) has no runtime of its own.
 
+A family's Model by Code forms run their scripts in Rhai 1.27, an embedded
+scripting language in Rust (MIT OR Apache-2.0, https://rhai.rs), with its
+rhai_codegen (MIT OR Apache-2.0). Its own dependencies are thin-vec, const-random,
+const-random-macro, ahash, num-traits, bitflags, smallvec, once_cell,
+static_assertions and getrandom (MIT OR Apache-2.0), tiny-keccak (CC0-1.0),
+crunchy (MIT), zerocopy (BSD-2-Clause OR Apache-2.0 OR MIT), and smartstring 1.0.1
+(MPL-2.0), unmodified, as a separate library:
+
+  smartstring  MPL-2.0  compact inlined strings
+    by Bodil Stokke
+    https://github.com/bodil/smartstring
+    https://crates.io/crates/smartstring/1.0.1
+
+The Mozilla Public License 2.0 applies to smartstring's own files only. Their
+source, unchanged, is at the addresses above; the licence's text is at
+https://mozilla.org/MPL/2.0/.
+
 The update archive is read by zip 9.9 (MIT), which brings flate2, crc32fast,
 indexmap, typed-path, zeroize and zeroize_derive (MIT OR Apache-2.0),
 constant_time_eq (CC0-1.0 OR MIT-0 OR Apache-2.0), memchr (Unlicense OR MIT),
@@ -216,7 +233,7 @@ The places a map system is found by (assets/map/places.tsv) are Natural Earth's
 places, their names and positions only. Made with Natural Earth.
 
 ==============================================================================
-Pictures: jpeg-encoder and zune-jpegxl
+Pictures: jpeg-encoder, zune-jpegxl and image-webp
 ==============================================================================
 
 The core (bimcraft-core) writes JPEG and JPEG XL pictures of views and sheets
@@ -226,6 +243,11 @@ through two crates, unmodified:
     https://crates.io/crates/jpeg-encoder/0.7.1
   zune-jpegxl   MIT OR Apache-2.0 OR Zlib    JPEG XL, lossless
     https://crates.io/crates/zune-jpegxl/0.5.2
+
+and reads WebP pictures brought into a project through a third, unmodified:
+
+  image-webp    MIT OR Apache-2.0            WebP
+    https://crates.io/crates/image-webp/0.2.4
 
 This software is based in part on the work of the Independent JPEG Group.
 jpeg-encoder's forward DCT (src/fdct.rs, src/avx2/fdct.rs) is ported from
@@ -395,3 +417,96 @@ feature:
 
 Its own dependencies are byteorder (Unlicense OR MIT) and num-traits (MIT OR
 Apache-2.0). The Apache License 2.0's text is in LICENSE-APACHE.
+
+==============================================================================
+The plant library
+==============================================================================
+
+The core (bimcraft-core) holds a library of plants, crates/core/data/plants/
+library.json.gz, made by tools/plants/collect.py from these sources. Each value
+of each plant names the source it is from; crates/core/data/plants/SOURCES.md
+says what was taken from each and what its licence says.
+
+  The World Checklist of Vascular Plants (WCVP), version 16, Royal Botanic
+    Gardens, Kew: life form and native range.
+    Licensed under CC BY 3.0, http://creativecommons.org/licenses/by/3.0
+    https://powo.science.kew.org/about-wcvp
+    Changed: read for the plants of the library only, the regions turned into
+    the library's lists.
+
+  GBIF Secretariat (2023). GBIF Backbone Taxonomy. Checklist dataset
+    https://doi.org/10.15468/39omei accessed via GBIF.org: accepted names and
+    families, and counts of living specimens.
+    Licensed under CC BY 4.0, http://creativecommons.org/licenses/by/4.0/legalcode
+
+  AusTraits: a curated plant trait database for the Australian flora, version
+    8.0.0. AusTraits contributors. https://doi.org/10.5281/zenodo.3568417;
+    Falster et al. (2021), https://doi.org/10.1038/s41597-021-01006-6: heights,
+    leaf phenology and growth forms.
+    Licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+    Changed: one range made of the heights several floras give a species.
+
+  Vynokurov et al. (2024) Ukrainian Plant Trait Database: UkrTrait v. 1.0.
+    https://doi.org/10.5281/zenodo.10607076;
+    https://doi.org/10.3897/BDJ.12.e118128: heights, months of flowering, leaf
+    phenology and growth forms.
+    Licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+    Changed: units turned, words turned into the library's.
+
+  Jucker et al. (2022) Tallo database, version 1.0.0.
+    https://doi.org/10.5281/zenodo.6637599; https://doi.org/10.1111/gcb.16302:
+    tree heights and crown radii.
+    Licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+    Changed: a species' trees summed up as one range of heights and one of
+    spreads.
+
+  McPherson, E. Gregory; van Doorn, Natalie S.; Peper, Paula J. 2016. Urban
+    tree database. Fort Collins, CO: Forest Service Research Data Archive.
+    Updated 21 January 2020. https://doi.org/10.2737/RDS-2016-0005: crown
+    diameters and ages of trees. A work of the United States government, to be
+    used without additional permissions; cited as it asks.
+
+  BROT 2.0 (Tavsanoglu and Pausas 2018, https://doi.org/10.1038/sdata.2018.135),
+    Dantas and Pausas 2020 (https://doi.org/10.5061/dryad.3xsj3txc0), PalmTraits
+    1.0 (Kissling et al. 2019, https://doi.org/10.5061/dryad.ts45225): heights.
+    Dedicated to the public domain under CC0 1.0; credited here as a courtesy.
+
+  Baumbestand Berlin (Geoportal Berlin): heights, crown diameters and ages of
+    street and park trees. Datenlizenz Deutschland - Zero - Version 2.0,
+    https://www.govdata.de/dl-de/zero-2-0; credited here as a courtesy.
+
+  USDA, NRCS. The PLANTS Database (http://plants.usda.gov). National Plant
+    Data Team, Greensboro, NC 27401-4901 USA: the plants' characteristics.
+    Not copyrighted; cited as it asks.
+
+  Wikidata (https://www.wikidata.org): common names and uses.
+    Dedicated to the public domain under CC0 1.0,
+    https://creativecommons.org/publicdomain/zero/1.0/; credited here as a
+    courtesy.
+
+==============================================================================
+Terrain Tiles
+==============================================================================
+
+The desktop's Terrain from Elevation Data fetches the ground's heights when asked, from Terrain Tiles
+(https://registry.opendata.aws/terrain-tiles/). None of the data is in BIMCraft.
+Their makers ask for these credits:
+
+  * ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and
+    funded under National Science Foundation awards 1043681, 1559691, and 1542736;
+  * Australia terrain data © Commonwealth of Australia (Geoscience Australia) 2017;
+  * Austria terrain data © offene Daten Österreichs – Digitales Geländemodell (DGM)
+    Österreich;
+  * Canada terrain data contains information licensed under the Open Government
+    Licence – Canada;
+  * Europe terrain data produced using Copernicus data and information funded by the
+    European Union - EU-DEM layers;
+  * Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration
+  * Mexico terrain data source: INEGI, Continental relief, 2016;
+  * New Zealand terrain data Copyright 2011 Crown copyright (c) Land Information New
+    Zealand and the New Zealand Government (All rights reserved);
+  * Norway terrain data © Kartverket;
+  * United Kingdom terrain data © Environment Agency copyright and/or database right
+    2015. All rights reserved;
+  * United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data
+    courtesy of the U.S. Geological Survey.
