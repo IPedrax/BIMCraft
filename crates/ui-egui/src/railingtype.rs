@@ -502,7 +502,7 @@ impl RailingEditor {
                         row(ui, msg!("Bracket diameter"), |ui| length(ui, &mut b.width));
                         row(ui, msg!("Bracket drop below the rail"), |ui| length(ui, &mut b.drop));
                         if b.to == BracketTo::Wall {
-                            row(ui, msg!("Wall to the rail's middle"), |ui| length(ui, &mut b.reach));
+                            row(ui, msg!("Wall to rail center"), |ui| length(ui, &mut b.reach));
                         }
                         row(ui, msg!("Bracket material"), |ui| pick(ui, "bracket-material", &mut b.material, &materials));
                     }
@@ -755,8 +755,8 @@ impl RailingEditor {
                     }
                     if let Some(x) = &mut pn.mesh {
                         row(ui, msg!("Wire thickness"), |ui| length(ui, &mut x.wire));
-                        row(ui, msg!("Wire Spacing Across"), |ui| length(ui, &mut x.across));
-                        row(ui, msg!("Wire Spacing Up"), |ui| length(ui, &mut x.up));
+                        row(ui, msg!("Wire spacing across"), |ui| length(ui, &mut x.across));
+                        row(ui, msg!("Wire spacing up"), |ui| length(ui, &mut x.up));
                     }
                 });
                 section(ui, msg!("Bottom"), |ui| {
@@ -1395,7 +1395,10 @@ impl BimApp {
         // Up a core several stand one over another: each by how high it is.
         for (n, (host, landing, _, z)) in kept.at.iter().enumerate().filter(|_| open) {
             let own = rl.junctions.iter().find(|j| (j.host, j.landing) == (*host, *landing));
-            ui.label(tf("Landing {} at {}", &[&(n + 1).to_string(), &m.with_unit(*z)]));
+            ui.horizontal(|ui| {
+                ui.add_space(8.0);
+                ui.label(tf("Landing {} at {}", &[&(n + 1).to_string(), &m.with_unit(*z)]));
+            });
             let mut pick = |ui: &mut Ui, label: &'static str, key: &str, now: Option<Value>, all: &[(Value, &str)]| {
                 let by_type = t("By type");
                 let shown = all.iter().find(|(v, _)| Some(v) == now.as_ref()).map_or(by_type, |(_, l)| l);

@@ -3291,11 +3291,11 @@ msgstr "Jako gość pożycz mój klucz AI osobom, które go nie mają:"
 msgid "As in the Pattern"
 msgstr "Jak we wzorze"
 
-#: crates/ui-egui/src/railingtype.rs:1545
+#: crates/ui-egui/src/railingtype.rs:1548
 msgid "As in the Type"
 msgstr "Jak w typie"
 
-#: crates/ui-egui/src/railingtype.rs:1478
+#: crates/ui-egui/src/railingtype.rs:1481
 msgid "As in the type"
 msgstr "Jak w typie"
 
@@ -4909,12 +4909,12 @@ msgstr ""
 msgid "By the view's scale"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:1400
-#: crates/ui-egui/src/railingtype.rs:1520
+#: crates/ui-egui/src/railingtype.rs:1403
+#: crates/ui-egui/src/railingtype.rs:1523
 msgid "By type"
 msgstr "Według typu"
 
-#: crates/ui-egui/src/railingtype.rs:1518
+#: crates/ui-egui/src/railingtype.rs:1521
 msgid "By type ({})"
 msgstr "Według typu ({})"
 
@@ -5557,7 +5557,7 @@ msgstr "Wyszukiwanie kategorii po nazwie:"
 msgid "Category:"
 msgstr "Kategoria:"
 
-#: crates/ui-egui/src/railingtype.rs:1463
+#: crates/ui-egui/src/railingtype.rs:1466
 msgid "Category: Railings > {}, in IFC {}"
 msgstr "Kategoria: Balustrady > {}, w IFC {}"
 
@@ -9536,7 +9536,7 @@ msgid "Curved"
 msgstr "Zakrzywiony"
 
 #: crates/ui-egui/src/railingtype.rs:559
-#: crates/ui-egui/src/railingtype.rs:1420
+#: crates/ui-egui/src/railingtype.rs:1423
 msgid "Curved fitting"
 msgstr ""
 
@@ -10227,7 +10227,7 @@ msgstr "Usuń wierzchołek: kliknij narożnik polilinii lub punkt splajnu, aby g
 msgid "Delete Wire Type"
 msgstr "Usuń typ przewodu"
 
-#: crates/ui-egui/src/railingtype.rs:1542
+#: crates/ui-egui/src/railingtype.rs:1545
 msgid "Delete from Pattern"
 msgstr "Usuń ze wzoru"
 
@@ -13189,12 +13189,12 @@ msgid "Extend Into Wall: the line runs on the wall's core face, not its finish f
 msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:569
-#: crates/ui-egui/src/railingtype.rs:1499
+#: crates/ui-egui/src/railingtype.rs:1502
 msgid "Extend at the end"
 msgstr "Wydłuż przy końcu"
 
 #: crates/ui-egui/src/railingtype.rs:568
-#: crates/ui-egui/src/railingtype.rs:1498
+#: crates/ui-egui/src/railingtype.rs:1501
 msgid "Extend at the start"
 msgstr "Wydłuż przy początku"
 
@@ -14135,7 +14135,7 @@ msgid "Fitting"
 msgstr ""
 
 #: crates/core/src/commands.rs:6848
-#: crates/ui-egui/src/railingtype.rs:1421
+#: crates/ui-egui/src/railingtype.rs:1424
 msgid "Fittings"
 msgstr ""
 
@@ -16066,7 +16066,7 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:1106
 #: crates/ui-egui/src/properties.rs:1113
 #: crates/ui-egui/src/properties.rs:6950
-#: crates/ui-egui/src/railingtype.rs:1475
+#: crates/ui-egui/src/railingtype.rs:1478
 #: crates/ui-egui/src/site/limits.rs:504
 #: crates/ui-rune/src/options.rs:411
 msgid "Height"
@@ -18546,7 +18546,7 @@ msgstr "Długość spocznika"
 msgid "Landing {}"
 msgstr "Spocznik {}"
 
-#: crates/ui-egui/src/railingtype.rs:1398
+#: crates/ui-egui/src/railingtype.rs:1400
 msgid "Landing {} at {}"
 msgstr ""
 
@@ -20401,7 +20401,7 @@ msgstr "Dopasowane właściwości: zastosowano typ '{}' do {} elementu(-ów)"
 #: crates/ui-egui/src/railingtype.rs:455
 #: crates/ui-egui/src/railingtype.rs:740
 #: crates/ui-egui/src/railingtype.rs:776
-#: crates/ui-egui/src/railingtype.rs:1512
+#: crates/ui-egui/src/railingtype.rs:1515
 #: crates/ui-rune/src/discipline/framing_members.rs:248
 #: crates/ui-rune/src/discipline/framing_system.rs:263
 #: crates/ui-rune/src/ui/types.rs:130
@@ -20952,7 +20952,7 @@ msgid "Missing"
 msgstr "Brakujące"
 
 #: crates/ui-egui/src/railingtype.rs:560
-#: crates/ui-egui/src/railingtype.rs:1420
+#: crates/ui-egui/src/railingtype.rs:1423
 msgid "Mitered"
 msgstr ""
 
@@ -21638,7 +21638,7 @@ msgstr "Przesuń: najpierw zaznacz elementy, a następnie wybierz narzędzie."
 msgid "Move: what is selected, from a point clicked to another"
 msgstr "Przesuń: zaznaczone elementy zostaną przeniesione z klikniętego punktu do drugiego"
 
-#: crates/ui-egui/src/railingtype.rs:1488
+#: crates/ui-egui/src/railingtype.rs:1491
 msgid "Moved along the railing"
 msgstr ""
 
@@ -22784,7 +22784,7 @@ msgstr "Nienormalizowany parametr krzywej"
 #: crates/ui-egui/src/pyaddins.rs:908
 #: crates/ui-egui/src/railingtype.rs:339
 #: crates/ui-egui/src/railingtype.rs:373
-#: crates/ui-egui/src/railingtype.rs:1514
+#: crates/ui-egui/src/railingtype.rs:1517
 #: crates/ui-egui/src/reinforce.rs:550
 #: crates/ui-egui/src/reinforce.rs:552
 #: crates/ui-egui/src/revisions.rs:137
@@ -26984,7 +26984,7 @@ msgstr "Ustawienie wstępne: {}"
 msgid "Presets"
 msgstr "Ustawienia wstępne"
 
-#: crates/ui-egui/src/railingtype.rs:1451
+#: crates/ui-egui/src/railingtype.rs:1454
 msgid "Press Tab over a part to pick it alone."
 msgstr "Naciśnij Tab nad częścią, aby wskazać tylko ją."
 
@@ -27493,7 +27493,7 @@ msgstr "Usunięto {} nieużywanych elementów."
 msgid "Purpose"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:1442
+#: crates/ui-egui/src/railingtype.rs:1445
 msgid "Put Back Deleted Parts ({})"
 msgstr "Przywróć usunięte części ({})"
 
@@ -27693,7 +27693,7 @@ msgstr ""
 
 #: crates/core/src/graphics.rs:267
 #: crates/ui-egui/src/railingtype.rs:332
-#: crates/ui-egui/src/railingtype.rs:1419
+#: crates/ui-egui/src/railingtype.rs:1422
 msgid "Rails"
 msgstr "Poręcze"
 
@@ -40133,7 +40133,7 @@ msgid "Wall of a boundary line is gone: the line stays as drawn."
 msgstr "Ściana utworzona na linii granicznej została usunięta; linia pozostała bez zmian."
 
 #: crates/ui-egui/src/railingtype.rs:505
-msgid "Wall to the rail's middle"
+msgid "Wall to rail center"
 msgstr ""
 
 #: crates/ui-egui/src/orbit/reveals.rs:259
@@ -40877,14 +40877,6 @@ msgstr ""
 msgid "Wire Guard"
 msgstr ""
 
-#: crates/ui-egui/src/railingtype.rs:758
-msgid "Wire Spacing Across"
-msgstr ""
-
-#: crates/ui-egui/src/railingtype.rs:759
-msgid "Wire Spacing Up"
-msgstr ""
-
 #: crates/core/src/codes.rs:607
 #: crates/core/src/commands.rs:2580
 #: crates/ui-egui/src/electrical.rs:21
@@ -40905,6 +40897,14 @@ msgstr "Materiał przewodu"
 #: crates/ui-rune/src/discipline/electrical.rs:464
 msgid "Wire note"
 msgstr "Opis przewodu"
+
+#: crates/ui-egui/src/railingtype.rs:758
+msgid "Wire spacing across"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs:759
+msgid "Wire spacing up"
+msgstr ""
 
 #: crates/ui-egui/src/electrical.rs:435
 #: crates/ui-rune/src/discipline/electrical.rs:462
@@ -56806,4 +56806,13 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/lib.rs:10349
 #~ msgid "Up the middle:"
+#~ msgstr ""
+#: crates/ui-egui/src/railingtype.rs:505
+#~ msgid "Wall to the rail's middle"
+#~ msgstr ""
+#: crates/ui-egui/src/railingtype.rs:758
+#~ msgid "Wire Spacing Across"
+#~ msgstr ""
+#: crates/ui-egui/src/railingtype.rs:759
+#~ msgid "Wire Spacing Up"
 #~ msgstr ""
