@@ -11,12 +11,17 @@ use crate::model::{Element, Guid, Id, Model, Railing, Side};
 /// How far apart an edge is looked at, mm, and at how many places in all, past which they are further apart.
 const EVERY: f64 = 200.0;
 const MOST: f64 = 100_000.0;
-/// How far inside an edge its own top is read, and how far past it what a foot would land on.
+/// How far inside an edge its own top is read, and how far past it, at the least, what a foot would land on.
 const INSIDE: f64 = 20.0;
 const PAST: f64 = 250.0;
 /// How far from an edge a railing or a wall still guards it; and how much lower or higher than it the railing may run.
 const BESIDE: f64 = 400.0;
 const STEP: f64 = 100.0;
+/// How far short of an edge's end what runs along it may stop; and what way it may turn from the edge at most, the cosine.
+const SHORT: f64 = 150.0;
+const ALONG: f64 = 0.7;
+/// At how many places out from the edge the drop is looked for.
+const OUT: u32 = 3;
 /// The most edges listed.
 pub const MAX_LISTED: usize = 1000;
 
@@ -141,26 +146,40 @@ pub fn open(m: &Model, only: Option<&[Id]>, roofs: bool) -> Vec<Edge> {
                     // The side it is on, and nothing of it on the other: an edge of its own, whichever way round the ring goes.
                     let side = [u.perp(), u.perp() * -1.0].into_iter().find(|v| top(p + *v * INSIDE).is_some())?;
                     let z = top(p + side * INSIDE)?;
-                    let foot = p - side * PAST;
-                    if top(p - side * INSIDE).is_some() || top(foot).is_some_and(|q| z - q <= rules.drop) {
+                    let near = p - side * PAST;
+                    if top(p - side * INSIDE).is_some() || top(near).is_some_and(|q| z - q <= rules.drop) {
                         return None;
                     }
-                    let mut drop = z - ground;
-                    let mut found = false;
-                    for (other, at, host) in &tops {
-                        if other == id || !within(*at, foot, 0.0) {
-                            continue;
+                    // How deep it is at `foot`: down to the highest of what is there at or under this edge, else to the ground.
+                    let deep = |foot: P2| {
+                        let mut found: Option<f64> = None;
+                        for (other, at, host) in &tops {
+                            if other == id || !within(*at, foot, 0.0) {
+                                continue;
+                            }
+                            // Each turn of a stair that passes over itself: the highest at or under this edge.
+                            let Some((_, q, _)) = host.under(0, foot, Some(z)) else { continue };
+                            if q <= z + STEP {
+                                found = Some(found.map_or(z - q, |d: f64| d.min(z - q)));
+                            }
                         }
-                        // Each turn of a stair that passes over itself: the highest at or under this edge.
-                        let Some((_, q, _)) = host.under(0, foot, Some(z)) else { continue };
-                        if q <= z + STEP {
-                            drop = if found { drop.min(z - q) } else { z - q };
-                            found = true;
+                        found.unwrap_or(z - ground)
+                    };
+                    let mut drop = deep(near);
+                    // Beside something as high, it is no edge; beside a step down, what is past that step counts too.
+                    if drop > STEP {
+                        for k in 1..=OUT {
+                            let foot = p - side * (rules.drop_within * f64::from(k) / f64::from(OUT)).max(PAST);
+                            if top(foot).is_none() {
+                                drop = drop.max(deep(foot));
+                            }
                         }
                     }
                     if drop <= rules.drop + 0.05 {
                         return None;
                     }
+                    // Along the edge, and not across its end round a corner.
+                    let runs = |q: P2, way: P2| way.dot(u).abs() >= ALONG && (q - p).dot(u).abs() <= SHORT;
                     let mut parapet: f64 = 0.0;
                     for (_, what) in along.iter().filter(|(at, _)| within(*at, p, BESIDE)) {
                         match what {
@@ -168,7 +187,8 @@ pub fn open(m: &Model, only: Option<&[Id]>, roofs: bool) -> Vec<Edge> {
                                 let near = line.windows(2).any(|w| {
                                     let &[(c, zc), (d, zd)] = w else { return false };
                                     let k = geom::param_on_segment(p, c, d);
-                                    p.dist(c + (d - c) * k) <= BESIDE && (zc + (zd - zc) * k - z).abs() <= STEP
+                                    let q = c + (d - c) * k;
+                                    runs(q, (d - c).unit()) && p.dist(q) <= BESIDE && (zc + (zd - zc) * k - z).abs() <= STEP
                                 });
                                 if near {
                                     return None;
@@ -177,7 +197,9 @@ pub fn open(m: &Model, only: Option<&[Id]>, roofs: bool) -> Vec<Edge> {
                             Along::Wall(axis, faces, w, heights) => {
                                 let (s, off) = axis.project(p);
                                 let past = (faces.0.min(faces.1) - off).max(off - faces.0.max(faces.1)).max(0.0);
-                                if !(-BESIDE..=axis.length() + BESIDE).contains(&s) || past > BESIDE || p.dist(axis.at(s, off)) > BESIDE {
+                                let on = s.clamp(0.0, axis.length());
+                                let way = (axis.at((on + 1.0).min(axis.length()), 0.0) - axis.at((on - 1.0).max(0.0), 0.0)).unit();
+                                if past > BESIDE || !runs(axis.at(on, off), way) {
                                     continue;
                                 }
                                 let (base, high) = *heights.get_or_init(|| crate::walls::heights(m, w));
