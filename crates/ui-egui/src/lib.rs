@@ -9177,7 +9177,8 @@ impl BimApp {
         panel(ui, "Settings", |ui| {
             let tip = msg!("Materials: the project's library, each material's colour in 3D and the patterns its cut and its surfaces show");
             if big_button(ui, Icon::Materials, "Materials", self.materials_dialog.is_some(), tip).clicked() {
-                self.materials_dialog = Some(materials::MaterialsDialog::new(&self.session.model, self.favorites_path.as_ref()));
+                let d = materials::MaterialsDialog::new(&self.session.model, self.favorites_path.as_ref());
+                self.materials_dialog = Some(d.on(&self.session.model, &self.selection));
             }
             let tip = msg!("Favorites: the materials and families you keep for every project; add one to this project with a click");
             if big_button(ui, Icon::Favorite, "Favorites", self.favorites_dialog.is_some(), tip).clicked() {

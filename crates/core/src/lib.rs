@@ -367,6 +367,9 @@ mod mass_blend_tests;
 pub mod massing;
 #[cfg(test)]
 mod material_tests;
+pub mod material_use;
+#[cfg(test)]
+mod material_use_tests;
 pub mod materials;
 pub mod memory;
 pub mod mesh_in;

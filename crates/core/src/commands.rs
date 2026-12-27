@@ -4045,6 +4045,15 @@ pub static ALL: &[Command] = &[
         crate::priority::command,
     )
     .menu("Manage > Materials"),
+    other(
+        "materials_used",
+        ui_msg!("Materials of Selection"),
+        "{ids: [id, …] | id} what elements are made of: every material of their layers, their types, their families' solids, their \
+         sweeps and their paint, a group's being its members'. Returns {materials: [{name, priority, elements: [id, …], layers: \
+         [{type, layer}]}]} by name, `priority` as `material_priorities` counts it and `layer` counted from 1",
+        crate::material_use::command,
+    )
+    .menu("Manage > Materials"),
     edit_files(
         "standard_color",
         ui_msg!("Standard Colors"),

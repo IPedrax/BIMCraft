@@ -303,6 +303,9 @@ fn studio_rows_and_preview_follow_custom_colours() {
     assert!(painted_boxes(&h, after) > 0);
     press(&mut h, "Cancel");
     press(&mut h, "Close Family");
+    // With the table selected the list would open at what the table is made of.
+    h.state_mut().selection.clear();
+    h.run();
     press(&mut h, "Manage");
     press(&mut h, "Materials");
     press(&mut h, "Brick");

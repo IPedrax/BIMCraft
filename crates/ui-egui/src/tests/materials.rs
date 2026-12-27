@@ -92,6 +92,77 @@ fn a_priority_is_set_switched_on_and_sorted_by() {
     assert_eq!(h.state().session.model.materials["Brick"].priority, Some(0));
 }
 
+/// The rows of the list marked as the selection's, by name.
+fn marked(h: &Harness<BimApp>) -> Vec<String> {
+    let rows = h.get_all_by_role(Role::Button);
+    rows.filter(|n| n.accesskit_node().value().as_deref() == Some("Of the selection")).filter_map(|n| n.accesskit_node().label()).collect()
+}
+
+/// Opened on a selection, the window marks what it is made of, starts on the first of it and lists it alone when asked.
+#[test]
+fn the_selections_materials_are_marked_picked_and_listed_alone() {
+    let mut h = app(BOX);
+    h.set_size(egui::vec2(1500.0, 1000.0));
+    let layer = |f: &str, m: &str, t: f64| serde_json::json!({"function": f, "material": m, "thickness": t});
+    let layers = [layer("finish", "Plaster", 15.0), layer("structure", "Concrete", 200.0), layer("finish", "Plaster", 15.0)];
+    h.state_mut().run("type", serde_json::json!({"category": "wall", "name": "Core", "layers": layers}));
+    h.state_mut().run("wall", serde_json::json!({"points": [[0, 9000], [5000, 9000]], "type": "Core"}));
+    let core = *ids(&h, "wall").last().unwrap();
+    // Nothing selected: nothing is marked, and nothing says so.
+    open_materials(&mut h);
+    assert!(marked(&h).is_empty());
+    assert!(h.query_by_label("Only the selection's materials").is_none());
+    press(&mut h, "Close");
+    // A wall of a type that names no material is of none, and the list is as it always is.
+    h.state_mut().selection = vec![ids(&h, "wall")[0]];
+    h.run();
+    open_materials(&mut h);
+    assert!(marked(&h).is_empty() && h.query_by_label("Bark").is_some());
+    press(&mut h, "Close");
+    h.state_mut().selection = vec![core];
+    h.run();
+    open_materials(&mut h);
+    h.run();
+    assert!(
+        h.query_by_role_and_label(Role::Button, "Concrete")
+            .is_some_and(|n| n.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True))
+    );
+    press(&mut h, "Only the selection's materials");
+    h.run();
+    assert_eq!(marked(&h), ["Concrete", "Plaster"]);
+    assert!(h.query_by_role_and_label(Role::Button, "Brick").is_none(), "only those");
+    // The marks follow the model: renamed, the material is the selection's still.
+    h.state_mut().run("material", serde_json::json!({"name": "Concrete", "rename": "C30/37"}));
+    h.run();
+    h.run();
+    assert_eq!(marked(&h), ["C30/37", "Plaster"]);
+    press(&mut h, "Only the selection's materials");
+    h.run();
+    assert!(h.query_by_role_and_label(Role::Button, "Brick").is_some());
+    // The selection is as it was.
+    press(&mut h, "Close");
+    assert_eq!(h.state().selection, [core]);
+}
+
+/// Far down the list, the first material of the selection is scrolled to.
+#[test]
+fn the_list_opens_where_the_selections_first_material_is() {
+    let mut h = app(BOX);
+    h.set_size(egui::vec2(1500.0, 700.0));
+    h.state_mut().run("material", serde_json::json!({"name": "Zinc"}));
+    let layers = [serde_json::json!({"function": "structure", "material": "Zinc", "thickness": 100})];
+    h.state_mut().run("type", serde_json::json!({"category": "wall", "name": "Last", "layers": layers}));
+    h.state_mut().run("wall", serde_json::json!({"points": [[0, 9000], [5000, 9000]], "type": "Last"}));
+    open_materials(&mut h);
+    assert!(h.query_by_role_and_label(Role::Button, "Zinc").is_none(), "below what the list shows");
+    press(&mut h, "Close");
+    h.state_mut().selection = vec![*ids(&h, "wall").last().unwrap()];
+    h.run();
+    open_materials(&mut h);
+    h.run();
+    assert_eq!(marked(&h), ["Zinc"]);
+}
+
 #[test]
 fn each_pattern_is_picked_from_a_list_that_shows_it() {
     use bimcraft_core::model::Pattern;
@@ -333,6 +404,14 @@ fn materials_screenshots() {
                 h.run();
                 h.render().unwrap().save(std::path::Path::new(&folder).join(format!("materials-{profile}-{name}-{look}.png"))).unwrap();
             };
+            h.state_mut().run("wall", serde_json::json!({"points": [[0, 9000], [5000, 9000]], "type": "Exterior - 300mm"}));
+            h.state_mut().selection = ids(&h, "wall").last().copied().into_iter().collect();
+            open_materials(&mut h);
+            save(&mut h, "selection");
+            press(&mut h, "Only the selection's materials");
+            save(&mut h, "selection-only");
+            press(&mut h, "Close");
+            h.state_mut().selection.clear();
             open_materials(&mut h);
             press(&mut h, "Brick");
             save(&mut h, "window");

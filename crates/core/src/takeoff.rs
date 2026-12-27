@@ -401,7 +401,7 @@ pub fn check(m: &Model, t: &Takeoff) -> Result<(), String> {
 }
 
 /// The layers of a wall, a floor, a roof or a ceiling, and its type's name.
-fn layers_of<'a>(m: &'a Model, e: &'a Element) -> Option<(&'static str, &'a str, &'a [Layer])> {
+pub(crate) fn layers_of<'a>(m: &'a Model, e: &'a Element) -> Option<(&'static str, &'a str, &'a [Layer])> {
     match e {
         Element::Wall(w) => m.types.wall.get(&w.type_name).map(|t| ("wall", w.type_name.as_str(), &t.layers[..])),
         Element::Floor(f) => m.types.floor.get(&f.type_name).map(|_| ("floor", f.type_name.as_str(), m.floor_layers_at(f, None))), // no view: the last phase's composition

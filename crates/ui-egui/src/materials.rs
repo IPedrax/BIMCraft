@@ -1,5 +1,5 @@
 //! Manage > Materials: the project's library in three columns. On the left the materials, the user's favorites starred, with
-//! New (Custom or a standard colour), Duplicate and Delete; in the middle how the one picked looks: its colour, the foreground
+//! New (Custom or a standard colour), Duplicate and Delete, and those the selected elements are made of marked; in the middle how the one picked looks: its colour, the foreground
 //! and background patterns of its surfaces and its cut, its texture; on the right its cube and its parameters. Every change is
 //! a `material` command, undone like any other.
 
@@ -9,6 +9,8 @@ use std::sync::Arc;
 
 use bimcraft_core::engine::Session;
 use bimcraft_core::favorites::{self, Favorites};
+use bimcraft_core::ids::Id;
+use bimcraft_core::material_use::Used;
 use bimcraft_core::materials::{BUILT_IN, CATEGORY, CUBE_VIEW, cube};
 use bimcraft_core::model::{Material, Model, ParameterKind, Pattern, PatternLayer};
 use bimcraft_core::priority;
@@ -103,6 +105,14 @@ pub(crate) struct MaterialsDialog {
     strong: Option<u16>,
     /// Whether the list is the strongest material first, each with its priority.
     by_priority: bool,
+    /// What was selected as the window opened, whose materials the list marks.
+    selection: Vec<Id>,
+    /// The materials of `selection`, and the model they were read from.
+    used: Option<(Arc<Model>, BTreeMap<String, Used>)>,
+    /// Whether the list shows the selection's materials alone.
+    used_only: bool,
+    /// Whether the list has yet to be scrolled to the material picked.
+    reveal: bool,
     /// The fields of its texture and of its image fills as typed (a tile's width and height, the angle, the offset across and
     /// up), by the command's key, for the material and texture they were made from.
     typed: BTreeMap<&'static str, (String, Texture, [String; 5])>,
@@ -167,6 +177,10 @@ impl MaterialsDialog {
             clear: None,
             strong: None,
             by_priority: false,
+            selection: Vec::new(),
+            used: None,
+            used_only: false,
+            reveal: false,
             typed: BTreeMap::new(),
             fills: HashMap::new(),
             tiles: HashMap::new(),
@@ -178,6 +192,29 @@ impl MaterialsDialog {
             colors: None,
             error: None,
         }
+    }
+
+    /// The window opened on what elements `ids` are made of: their materials marked, the first of them picked.
+    pub(crate) fn on(mut self, m: &Arc<Model>, ids: &[Id]) -> MaterialsDialog {
+        self.selection = ids.to_vec();
+        self.look(m);
+        if let Some(first) = self.used.as_ref().and_then(|(_, used)| used.keys().next().cloned()) {
+            self.pick(first);
+            self.reveal = true;
+        }
+        self
+    }
+
+    /// The selection's materials read again, where the model is another one than they were read from.
+    fn look(&mut self, m: &Arc<Model>) {
+        if !self.selection.is_empty() && !self.used.as_ref().is_some_and(|(of, _)| Arc::ptr_eq(of, m)) {
+            self.used = Some((Arc::clone(m), bimcraft_core::material_use::of(m, &self.selection)));
+        }
+    }
+
+    /// How the selection is made of material `name`; none where it isn't.
+    fn use_of(&self, name: &str) -> Option<&Used> {
+        self.used.as_ref()?.1.get(name)
     }
 
     /// Material `name` picked, what was being typed for the last one let go.
@@ -440,12 +477,14 @@ fn library(ui: &mut Ui, area: Rect, d: &mut MaterialsDialog, model: &Model, aske
         crate::icons::paint(ui.painter(), crate::icons::Icon::Search, at, pal().muted);
     });
     top.add_space(7.0);
+    selection_bar(&mut top, d);
     let query = d.search.trim().to_lowercase();
     let mut names: Vec<&String> = model
         .materials
         .keys()
         .filter(|n| query.is_empty() || n.to_lowercase().contains(&query))
         .filter(|n| !d.starred_only || d.starred.contains(*n))
+        .filter(|n| !d.used_only || d.use_of(n).is_some())
         .collect();
     if d.by_priority {
         // As `priority::ranked` lists them: the strongest first, then by name, which they come in.
@@ -453,7 +492,14 @@ fn library(ui: &mut Ui, area: Rect, d: &mut MaterialsDialog, model: &Model, aske
     }
     top.scope(|ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
-        ScrollArea::vertical().id_salt("material-list").auto_shrink([false, false]).show_rows(ui, ROW, names.len(), |ui, range| {
+        let mut list = ScrollArea::vertical().id_salt("material-list").auto_shrink([false, false]);
+        if std::mem::take(&mut d.reveal)
+            && let Some(k) = names.iter().position(|n| **n == d.picked)
+        {
+            // With a row over it, so it's seen to be inside the list.
+            list = list.vertical_scroll_offset(k.saturating_sub(1) as f32 * ROW);
+        }
+        list.show_rows(ui, ROW, names.len(), |ui, range| {
             for name in names.get(range).unwrap_or_default() {
                 let Some(m) = model.materials.get(*name) else { continue };
                 material_row(ui, d, model, m, name, asked);
@@ -513,6 +559,47 @@ fn tabs(ui: &mut Ui, d: &mut MaterialsDialog) {
     ui.painter().hline(bar.x_range(), bar.bottom() - 0.5, Stroke::new(1.0, crate::popup::soft_line()));
 }
 
+/// Over the list when something is selected: how many materials it is made of, which a click shows alone.
+fn selection_bar(ui: &mut Ui, d: &mut MaterialsDialog) {
+    let Some(n) = d.used.as_ref().map(|(_, used)| used.len()) else { return };
+    let (bar, r) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
+    r.widget_info(|| WidgetInfo::selected(Role::CheckBox, n > 0, d.used_only, t("Only the selection's materials")));
+    if r.clicked() && (n > 0 || d.used_only) {
+        d.used_only = !d.used_only;
+        d.reveal = true;
+    }
+    if d.used_only || (r.hovered() && n > 0) {
+        ui.painter().rect_filled(bar, 0.0, if d.used_only { pal().select_fill } else { pal().hover_fill });
+    }
+    let ink = if d.used_only { pal().accent_ink } else { pal().muted };
+    if n > 0 {
+        ui.painter().circle_filled(pos2(bar.left() + 22.5, bar.center().y), DOT, pal().accent);
+    }
+    let text = if n > 0 { tf("Of the selection: {}", &[&n.to_string()]) } else { t("The selection has no material").to_string() };
+    let at = pos2(bar.left() + if n > 0 { 39.0 } else { 17.0 }, bar.center().y);
+    ui.painter_at(bar.shrink2(vec2(6.0, 0.0))).text(at, egui::Align2::LEFT_CENTER, text, egui::FontId::proportional(12.0), ink);
+    r.on_hover_text(t("List only what the selected elements are made of"));
+}
+
+/// The radius of the dot that marks a material of the selection.
+const DOT: f32 = 3.0;
+
+/// What a material's row says when it is pointed at: its name and, of the selection's, what it is there.
+fn row_tip(d: &MaterialsDialog, name: &str) -> String {
+    let Some(used) = d.use_of(name) else { return name.to_string() };
+    let of = tf("In {} of {} selected", &[&used.elements.len().to_string(), &d.selection.len().to_string()]);
+    let mut lines = vec![name.to_string(), of];
+    let more = used.layers.len().saturating_sub(TIP_LAYERS);
+    lines.extend(used.layers.iter().take(TIP_LAYERS).map(|(of, k)| tf("{}: layer {}", &[of, &k.to_string()])));
+    if more > 0 {
+        lines.push(tf("and {} more", &[&more.to_string()]));
+    }
+    lines.join("\n")
+}
+
+/// The most layers a row's tip lists.
+const TIP_LAYERS: usize = 6;
+
 /// New (a custom material or a standard colour), Duplicate and Delete.
 fn actions(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, asked: &mut Asked) {
     // Three buttons in the 190 the bar has: tighter than the dialog's others, so the last ends inside the column.
@@ -546,8 +633,16 @@ fn actions(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, asked: &mut Aske
 /// A material of the list: its swatch and name, the open one on a tint with an accent bar at its left, and its star at the right.
 fn material_row(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material, name: &String, asked: &mut Asked) {
     let selected = *name == d.picked;
+    let used = d.use_of(name).is_some();
     let (rect, row) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
-    row.widget_info(|| WidgetInfo::selected(Role::Button, true, selected, name.as_str()));
+    row.widget_info(|| {
+        let mut info = WidgetInfo::selected(Role::Button, true, selected, name.as_str());
+        info.current_text_value = used.then(|| t("Of the selection").to_string());
+        info
+    });
+    if used && !selected {
+        ui.painter().rect_filled(rect, 0.0, pal().select_fill.gamma_multiply(0.5));
+    }
     if selected || row.hovered() {
         ui.painter().rect_filled(rect, 0.0, if selected { pal().select_fill } else { pal().hover_fill });
     }
@@ -556,6 +651,9 @@ fn material_row(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Materia
     }
     if row.clicked() {
         asked.picked = Some(name.clone());
+    }
+    if used {
+        ui.painter().circle_filled(pos2(rect.left() + 8.5, rect.center().y), DOT, pal().accent);
     }
     // A tile of what it looks like.
     let tile = Rect::from_center_size(pos2(rect.left() + 22.5, rect.center().y), vec2(15.0, 15.0));
@@ -608,7 +706,9 @@ fn material_row(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Materia
     }
     let text = Rect::from_min_max(pos2(tile.right() + 9.0, rect.top()), pos2(end, rect.bottom()));
     ui.painter_at(text).text(pos2(text.left(), rect.center().y), egui::Align2::LEFT_CENTER, name.as_str(), font, ink);
-    row.on_hover_text(name.as_str());
+    if row.hovered() {
+        row.on_hover_text(row_tip(d, name));
+    }
 }
 
 /// A slider from 0 to `most`, as the Studio dialog sets it, leaving `room` at its right for what it says.
@@ -1401,6 +1501,7 @@ impl BimApp {
         let mut asked = Asked::default();
         let mut close = false;
         let released = ctx.input(|i| !i.pointer.any_down());
+        d.look(&model);
         let r = Modal::new(UiId::unique("materials"), t("Materials"))
             .icon(crate::icons::Icon::Materials)
             .width(WIDTH)
@@ -1558,9 +1659,10 @@ impl BimApp {
         if let Some(n) = asked.picked {
             d.pick(n);
         } else if !self.session.model.materials.contains_key(&d.picked) {
-            let (colors, by_priority) = (d.colors.take(), d.by_priority);
-            d = MaterialsDialog::new(&self.session.model, self.favorites_path.as_ref());
-            (d.colors, d.by_priority) = (colors, by_priority);
+            let fresh = MaterialsDialog::new(&self.session.model, self.favorites_path.as_ref());
+            let (colors, by_priority, used_only) = (d.colors.take(), d.by_priority, d.used_only);
+            d = fresh.on(&self.session.model, &d.selection);
+            (d.colors, d.by_priority, d.used_only) = (colors, by_priority, used_only);
         } else if released && !ran {
             d.pending.clear();
             d.clear = None;

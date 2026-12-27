@@ -27,6 +27,9 @@ window is as much wider as the column. A ramp's or a toposolid's layers show the
 Whichever tool changes one, it is the project's (`Material::priority`, `Model::material_priorities`): saved, undone, sent to
 Co-Work's guests, copied with a duplicated material.
 
+Not sure which material is which? Select the elements and open the window: it marks what they are made of
+([materials](materials.md#what-the-selection-is-made-of)).
+
 ## Who keeps what
 
 A skin is a layer of a compound element, or the whole of an element with none. Where two elements' skins overlap, one keeps the
