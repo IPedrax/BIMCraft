@@ -1,0 +1,213 @@
+{
+ "category": "beam",
+ "forms": [
+  {
+   "code": "// Solids of a list, or one: moved, turned, mirrored, of a material\nfn mv(s, x, y, z) { if type_of(s) == \"array\" { s.map(|q| mv(q, x, y, z)) } else { s.move(x, y, z) } }\nfn i_section(b, h, tw, tf, r) {\n    let q = [];\n    let x = b / 2.0;\n    let y = h / 2.0;\n    let a = tw / 2.0;\n    q += [[-x, -y], [x, -y], [x, -y + tf]];\n    for i in 0..=3 { q.push([a + r - r * sind(i * 30), -y + tf + r - r * cosd(i * 30)]); }\n    for i in 0..=3 { q.push([a + r - r * cosd(i * 30), y - tf - r + r * sind(i * 30)]); }\n    q += [[x, y - tf], [x, y], [-x, y], [-x, y - tf]];\n    for i in 0..=3 { q.push([-a - r + r * sind(i * 30), y - tf - r + r * cosd(i * 30)]); }\n    for i in 0..=3 { q.push([-a - r + r * cosd(i * 30), -y + tf + r - r * sind(i * 30)]); }\n    q.push([-x, -y + tf]);\n    polygon(q)\n}\n// A section drawn in y (across) and z (up, its top at 0), run along x from -l / 2 to l / 2\nfn run(profile, l) { extrude(profile, l).rotate_x(90).rotate_z(90).move(-l / 2, 0, 0) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet o = [];\no.push(run(i_section(w, d, p.Web, p.Flange, p.Fillet).move(0, -d / 2), p.Length).material(p.Steel_Material));\n\no = mv(o, 0, 0, p.Top_Height);\no\n",
+   "from": 0.0,
+   "guid": "677b6b17-ba9c-43bd-b5a1-9be9cf4f91db",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997909,
+   "to": 0.0,
+   "visibility": {
+    "plan": false
+   }
+  }
+ ],
+ "name": "I Beam",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 150
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 300
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Web",
+   "value": 7
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Flange",
+   "value": 11
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Fillet",
+   "value": 15
+  },
+  {
+   "group": "dimensions",
+   "instance": true,
+   "kind": "length",
+   "name": "Top Height",
+   "value": 3000
+  },
+  {
+   "group": "dimensions",
+   "instance": true,
+   "kind": "length",
+   "name": "Length",
+   "value": 5000
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Steel Material",
+   "value": "Galvanized Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "f0dff941-a4d0-4a41-9510-0acb80c805e0",
+   "id": 997910,
+   "line": [
+    [
+     "-Length / 2",
+     "-Width / 2"
+    ],
+    [
+     "Length / 2",
+     "-Width / 2"
+    ],
+    [
+     "Length / 2",
+     "Width / 2"
+    ],
+    [
+     "-Length / 2",
+     "Width / 2"
+    ],
+    [
+     "-Length / 2",
+     "-Width / 2"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "HEA 240": {
+   "Depth": 230,
+   "Fillet": 21,
+   "Flange": 12,
+   "Web": 8,
+   "Width": 240
+  },
+  "HEB 300": {
+   "Fillet": 27,
+   "Flange": 19,
+   "Web": 11,
+   "Width": 300
+  },
+  "IPE 200": {
+   "Depth": 200,
+   "Fillet": 12,
+   "Flange": 9,
+   "Web": 6,
+   "Width": 100
+  },
+  "IPE 300": {},
+  "IPE 400": {
+   "Depth": 400,
+   "Fillet": 21,
+   "Flange": 14,
+   "Web": 9,
+   "Width": 180
+  }
+ },
+ "materials": {
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  }
+ }
+}

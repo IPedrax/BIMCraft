@@ -48,6 +48,8 @@ pub struct Copies {
     pub symbols: Vec<Symbol>,
     pub connectors: Vec<Connector>,
     pub nested: Vec<NestedInstance>,
+    /// A group of the family's for each all of whose symbols are copied: of the same name (its type), its symbols the copies.
+    pub groups: Vec<crate::family::groups::Group>,
     pub dimensions: Vec<FamilyDimension>,
     /// The place in the family's dimensions of what each of `dimensions` copies.
     pub dimensions_of: Vec<usize>,
@@ -86,6 +88,17 @@ impl Copies {
             DimRef::LinePoint(g, s) => DimRef::LinePoint(m(g)?, s),
             DimRef::ModelLine(g) => DimRef::ModelLine(m(g)?),
             DimRef::ModelLinePoint(g, s) => DimRef::ModelLinePoint(m(g)?, s),
+            DimRef::Symbol(g, line, edge, 0) => DimRef::Symbol(
+                m(g)?,
+                match line {
+                    Some(l) => Some(m(l)?),
+                    None => None,
+                },
+                edge,
+                0,
+            ),
+            // A copy brings a group's symbols, so a dimension to a generated item has no matching copy.
+            DimRef::Symbol(..) => return None,
         })
     }
 }
@@ -212,6 +225,8 @@ impl Family {
             c.id = 0;
             c.guid = out.renew(p.guid);
             c.pinned = false;
+            // A family has one top level: its copy is a plane.
+            c.level = false;
             // A name and a named reference (Left through Top) are one plane's: the copy has neither.
             c.name.clear();
             if c.reference.named() {
@@ -236,18 +251,42 @@ impl Family {
             c.id = 0;
             c.guid = out.renew(f.guid);
             c.pinned = false;
-            c.host = out.host(f.host);
+            c.hosts_mut(&mut |h| *h = out.host(*h));
+            for l in c.sweep.iter_mut().flat_map(|s| &mut s.path) {
+                l.id = 0;
+                l.guid = out.renew(l.guid);
+            }
             for l in c.all_lines_mut() {
                 l.id = 0;
                 l.guid = out.renew(l.guid);
             }
             out.forms.push(c);
         }
+        // A path follows the copies of what it follows, those listed after it too; the originals where they aren't copied.
+        let guids = std::mem::take(&mut out.guids);
+        for s in out.forms.iter_mut().filter_map(|f| f.sweep.as_mut()) {
+            s.rename_followed(&|g| guids.get(&g).copied().unwrap_or(g));
+        }
+        out.guids = guids;
         out.carry_cuts(&self.forms, &copying.forms);
         out.carry_paint(self, &copying.forms, None);
         for &i in &copying.symbols {
             let Some(s) = self.symbols.get(i) else { continue };
-            out.symbols.push(Symbol { id: 0, pinned: false, guid: if s.guid.is_nil() { s.guid } else { Guid::new() }, ..s.clone() });
+            let guid = out.renew(s.guid);
+            let mut copy = Symbol { id: 0, pinned: false, guid, host: out.host(s.host), ..s.clone() };
+            // A region's sketch lines new too, so a dimension to one of them follows the copy.
+            for l in copy.fill.iter_mut().flat_map(|f| &mut f.sketch) {
+                (l.id, l.guid) = (0, out.renew(l.guid));
+            }
+            out.symbols.push(copy);
+        }
+        // A group all of whose symbols are copied: another of its name, of the copies. One of 3D parts has its name alone, so
+        // its copies are plain parts.
+        for g in self.groups.iter().filter(|g| !g.solid()) {
+            let mapped: Option<Vec<Guid>> = g.symbols.iter().map(|s| out.guids.get(s).copied()).collect();
+            if let Some(symbols) = mapped {
+                out.groups.push(crate::family::groups::Group { guid: Guid::new(), name: g.name.clone(), symbols, ..Default::default() });
+            }
         }
         for &i in &copying.connectors {
             let Some(c) = self.connectors.get(i) else { continue };
