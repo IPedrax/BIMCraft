@@ -486,7 +486,10 @@ impl BimApp {
             }
         }
         // The clipboard: the selection to it, and it pasted here (by hand, else to the same place).
-        if matches!(self.sheet, Sheet::Plan(_) | Sheet::Ceiling(_) | Sheet::Section(_) | Sheet::Paper(_) | Sheet::View3D) {
+        if matches!(
+            self.sheet,
+            Sheet::Plan(_) | Sheet::Ceiling(_) | Sheet::Section(_) | Sheet::Drafting(_) | Sheet::Paper(_) | Sheet::View3D
+        ) {
             groups.push(vec![
                 Item::new(Action::Cut, some),
                 Item::new(Action::CopyToClipboard, some),

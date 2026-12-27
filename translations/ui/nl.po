@@ -2772,6 +2772,10 @@ msgstr ""
 msgid "Annotation Symbol"
 msgstr "Annotatiesymbool"
 
+#: crates/ui-egui/src/lib.rs:8519
+msgid "Annotation Symbol: click in a plan, a section or a drafting view to place the family and type in the Options Bar"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:8563
 msgid "Annotation Symbol: an annotation family's type, the one in the Type Selector, where you click; Space turns it"
 msgstr ""
@@ -7385,6 +7389,10 @@ msgstr "Klik waar de hoek eindigt."
 #: crates/ui-egui/src/lib.rs:10957
 msgid "Click where the annotation symbol goes."
 msgstr "Klik waar het annotatiesymbool komt."
+
+#: crates/ui-egui/src/lib.rs:11263
+msgid "Click where the annotation symbol goes; the Options Bar names its family and type."
+msgstr ""
 
 #: crates/ui-egui/src/draw.rs:808
 msgid "Click where the arc ends, the shorter way round. Esc cancels."
@@ -22296,6 +22304,10 @@ msgstr ""
 msgid "No Type"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:10373
+msgid "No annotation families: make one in the Family Editor, of category Annotation."
+msgstr ""
+
 #: crates/ui-egui/src/draw.rs:971
 msgid "No annotation family is loaded: make one with File > New > Family > Generic Annotation, or load one."
 msgstr ""
@@ -25787,6 +25799,15 @@ msgstr "Afbeelding geplakt. Sleep om te verplaatsen."
 msgid "Pictures"
 msgstr "Afbeeldingen"
 
+#: crates/ui-egui/src/pictures.rs:364
+msgid "Pictures go in floor plans, sections, elevations, drafting views and sheets: open one, then drop them there."
+msgstr "Afbeeldingen horen in plattegronden, doorsneden, aanzichten, tekenaanzichten en op bladen: open er een en sleep ze daarheen."
+
+#: crates/ui-egui/src/pictures.rs:297
+#: crates/ui-egui/src/pictures.rs:301
+msgid "Pictures go in floor plans, sections, elevations, drafting views and sheets: open one, then paste."
+msgstr "Afbeeldingen horen in plattegronden, doorsneden, aanzichten, tekenaanzichten en op bladen: open er een en plak dan."
+
 #: crates/ui-egui/src/pictures.rs:362
 msgid "Pictures go in floor plans, sections, elevations and sheets: open one, then drop them there."
 msgstr "Afbeeldingen horen in plattegronden, doorsneden, aanzichten en op bladen: open er een en sleep ze daarheen."
@@ -25969,6 +25990,10 @@ msgstr "Adaptieve instanties plaatsen"
 #: crates/ui-egui/src/mep.rs:89
 msgid "Place Air Terminal"
 msgstr "Bliksemafleider plaatsen"
+
+#: crates/ui-egui/src/lib.rs:3555
+msgid "Place Annotation Symbol"
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:3552
 msgid "Place Area"

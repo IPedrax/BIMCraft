@@ -740,6 +740,8 @@ pub struct Drawing {
     pub(crate) on_top: Vec<Id>,
     /// The pixels its image fills cover so far, held to [`MAX_IMAGE_FILL`].
     pictured: usize,
+    /// Whether something was left out, or drawn plainer, for how much of it the view shows: a view of less may draw it whole.
+    pub limited: bool,
     /// Where its primitives are, for picking: made when it is first picked from, once it is finished.
     grid: std::sync::OnceLock<pick::Grid>,
     /// The pass of a plan's draw each primitive was drawn in, and the element that pass was drawing then, for a plan drawn again
@@ -876,6 +878,7 @@ impl Drawing {
             pattern_styles: std::collections::BTreeMap::new(),
             on_top: Vec::new(),
             pictured: 0,
+            limited: false,
             grid: std::sync::OnceLock::new(),
             stages: Vec::new(),
             drawers: Vec::new(),
@@ -902,6 +905,7 @@ impl Drawing {
         d.pattern_styles = self.pattern_styles.clone();
         d.on_top = self.on_top.clone();
         d.pictured = self.pictured;
+        d.limited = self.limited;
         if self.regions.on() {
             d.regions = regions::Layers::new(self.regions.end(), None);
         }
@@ -4669,6 +4673,7 @@ impl SectionOverlay {
             pattern_styles: b.pattern_styles.clone(),
             on_top: b.on_top.clone(),
             pictured: b.pictured,
+            limited: b.limited,
             grid: std::sync::OnceLock::new(),
             stages: Vec::new(),
             drawers: Vec::new(),
@@ -6491,6 +6496,7 @@ pub fn drafting_extent(m: &Model, id: impl Key) -> Option<[P2; 2]> {
             Element::Dimension(d) if d.view.is_some_and(|v| m.same(v, id)) => vec![d.at],
             Element::RepeatingDetail(r) if m.same(r.view, id) => vec![r.start, r.end],
             Element::DetailGroup(g) if m.same(g.view, id) => vec![g.at],
+            Element::Image(im) if im.view.is_some_and(|v| m.same(v, id)) => im.corners(m).map_or(vec![im.at], Vec::from),
             _ => continue,
         };
         for p in pts {
@@ -6522,6 +6528,19 @@ pub fn drafting_at(m: &Model, id: impl Key, view: View, k: f32) -> Drawing {
     d.pattern_styles = look.pattern_styles();
     let own: Vec<(Id, &Element)> =
         m.lookup().referrers(&m.guid(own_view)).filter(|e| look.shows(*e)).filter_map(|e| Some((e, m.elements.get(e)?))).collect();
+    // The pictures at the back, under all else.
+    let pictures = |d: &mut Drawing, front: bool| {
+        for &(nid, e) in &own {
+            if let Element::Image(im) = e
+                && im.front == front
+                && im.view.is_some_and(|v| m.same(v, own_view))
+            {
+                d.owner = Some(nid);
+                image(d, m, im);
+            }
+        }
+    };
+    pictures(&mut d, false);
     // Its regions over the paper, under the lines; or, in a view whose detail elements were arranged (`draw_order.rs`), all of
     // those, bottom first.
     let arranged = crate::draw_order::arranged(m, own.iter().copied());
@@ -6573,6 +6592,8 @@ pub fn drafting_at(m: &Model, id: impl Key, view: View, k: f32) -> Drawing {
             _ => {}
         }
     }
+    // And the pictures brought to the front, over it.
+    pictures(&mut d, true);
     d.owner = None;
     d.by_category(&m.line_patterns, |o, sub| style_of(m, o, sub));
     look.dress(&mut d);
@@ -9801,6 +9822,7 @@ fn image_fill(d: &mut Drawing, s: &Sampler, ring: &[P2], placed: (P2, f64)) {
     }
     let (w, h) = ((x1 - x0) as usize, (y1 - y0) as usize);
     if d.pictured.saturating_add(w * h) > MAX_IMAGE_FILL {
+        d.limited = true;
         d.fill(&[ring.to_vec()], s.average());
         let note = "a view holds more image fills than it draws at once, so some show their picture's average colour: zoom in".to_string();
         if d.notes.len() < 32 && !d.notes.contains(&note) {
@@ -12311,6 +12333,7 @@ fn roof_patterns(
 
 /// Says that the pattern of the element being drawn is left out, for more lines than a drawing holds.
 fn too_many_lines(d: &mut Drawing) {
+    d.limited = true;
     let who = d.owner.map_or_else(|| "a fill pattern".to_string(), |id| format!("the fill pattern of element {id}"));
     let note = format!("{who} has more lines than a view can hold at this scale, so none is drawn: zoom in, or space its lines wider");
     if d.notes.len() < 32 && !d.notes.contains(&note) {

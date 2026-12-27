@@ -2,6 +2,7 @@
 
 use super::*;
 use bimcraft_core::model::PlacedImage;
+use bimcraft_core::render::View;
 use egui::{Color32, ColorImage};
 
 const LEVEL: Id = 100000;
@@ -490,6 +491,92 @@ fn a_picture_in_a_detail_of_a_section_goes_where_the_pointer_is() {
 }
 
 #[test]
+fn a_picture_pasted_in_a_drafting_view_goes_behind_its_lines_and_drags_there() {
+    let mut h = app("");
+    let id = h.state_mut().run("drafting_view", json!({"name": "Eave", "scale": 5})).unwrap()["id"].as_u64().unwrap();
+    h.state_mut().run("detail_line", json!({"view": id, "points": [[-300, 0], [300, 0]]}));
+    h.state_mut().open_sheet(Sheet::Drafting(id));
+    h.run();
+    hover(&mut h, P2(200.0, 100.0));
+    paste(&mut h, 192, 96);
+    let (pic, im) = placed(&h).pop().expect("a picture in the drafting view");
+    assert_eq!((im.level, im.view, im.front), (None, Some(h.state().session.model.guid(id)), false));
+    assert!(near(im.at, P2(200.0, 100.0), 10.0) && (im.width - 254.0).abs() < 0.1, "{im:?}");
+    assert_eq!(h.state().selection, [pic]);
+    assert!(h.query_by_label("Draw in Front of Lines").is_some(), "its properties");
+    drag(&mut h, im.at, im.at + P2(300.0, 0.0));
+    let now = placed(&h)[0].1.clone();
+    assert!(near(now.at, im.at + P2(300.0, 0.0), 10.0), "{now:?}");
+    // A corner resizes it, and moves nothing else.
+    let corner = now.corners(&h.state().session.model).unwrap()[1];
+    drag(&mut h, corner, corner + P2(254.0, -127.0));
+    let larger = placed(&h)[0].1.clone();
+    assert!((larger.width / now.width - 2.0).abs() < 0.1, "{larger:?}");
+    // Sent once, and the view drawn again only when something changed.
+    assert_eq!(h.state().pictures.uploads, 1);
+    let times = h.state().drafted.times;
+    hover(&mut h, P2(-100.0, -100.0));
+    hover(&mut h, P2(-200.0, -100.0));
+    assert_eq!(h.state().drafted.times, times);
+}
+
+#[test]
+fn a_drafting_view_is_drawn_once_across_a_pan_and_once_after_a_zoom() {
+    let mut h = app("");
+    let id = h.state_mut().run("drafting_view", json!({"name": "Eave", "scale": 5})).unwrap()["id"].as_u64().unwrap();
+    let line = h.state_mut().run("detail_line", json!({"view": id, "points": [[-300, 0], [300, 0]]})).unwrap();
+    h.state_mut().open_sheet(Sheet::Drafting(id));
+    h.run();
+    let times = h.state().drafted.times;
+    // Every step of a pan moves the drawing there is, and a click finds the line where it now shows.
+    let before = h.state().canvas.view(id).unwrap();
+    let from = h.state().canvas.rect.center();
+    drag_screen(&mut h, from, from + vec2(80.0, 40.0), PointerButton::Middle);
+    drag_screen(&mut h, from, from + vec2(60.0, -90.0), PointerButton::Middle);
+    let panned = h.state().canvas.view(id).unwrap();
+    assert!(panned.scale == before.scale && ((panned.cx - before.cx) * before.scale).abs() > 100.0, "{panned:?}");
+    assert_eq!(h.state().drafted.times, times, "a pan draws nothing again");
+    click(&mut h, P2(100.0, 0.0));
+    assert_eq!(h.state().selection, [line["id"].as_u64().unwrap()]);
+    assert_eq!(h.state().drafted.times, times);
+    // A zoom moves it too, and draws it once when it ends.
+    for step in 1..=4 {
+        h.state_mut().canvas.zoom(id, 1.05);
+        h.step();
+        assert_eq!(h.state().drafted.times, times, "step {step}");
+    }
+    h.run();
+    assert_eq!(h.state().drafted.times, times + 1);
+    // Past what is drawn, it is drawn again.
+    h.state_mut().canvas.centre(id, P2(50_000.0, 0.0));
+    h.run();
+    assert_eq!(h.state().drafted.times, times + 2);
+}
+
+#[test]
+fn a_picture_copied_in_a_plan_pastes_in_a_drafting_view_as_itself() {
+    let mut h = app(BOX);
+    hover(&mut h, P2(3000.0, 2000.0));
+    paste(&mut h, 96, 48);
+    let width = placed(&h)[0].1.width;
+    let held = h.state().session.model.images.len();
+    h.event(Event::Copy);
+    h.step();
+    let copied = copied_image(&h).expect("the picture copied");
+    h.run();
+    let id = h.state_mut().run("drafting_view", json!({"name": "Eave", "scale": 5})).unwrap()["id"].as_u64().unwrap();
+    h.state_mut().open_sheet(Sheet::Drafting(id));
+    h.run();
+    h.event(Event::PasteImage(Arc::new(copied)));
+    h.run();
+    click(&mut h, P2(500.0, 300.0));
+    let all = placed(&h);
+    let there = all.iter().map(|(_, im)| im).find(|im| im.view == Some(h.state().session.model.guid(id))).expect("pasted there");
+    assert!(near(there.at, P2(500.0, 300.0), 20.0) && there.width == width, "{there:?}");
+    assert_eq!((all.len(), h.state().session.model.images.len()), (2, held), "the one picture");
+}
+
+#[test]
 fn a_pictures_grips_crop_it_and_turn_it() {
     let (mut h, id) = sheet();
     hover(&mut h, P2(200.0, 150.0));
@@ -600,4 +687,67 @@ fn pictures_in_an_elevation_in_every_look() {
             }
         }
     }
+}
+
+/// A drafting view traced over a scan, to look at, and on its sheet: `BIMCRAFT_PICTURES_DUMP` as above, and `BIMCRAFT_SCAN_FILE`,
+/// a detail 1400 by 1000 px at 1.5 mm a pixel.
+#[test]
+fn a_detail_traced_over_a_scan_in_every_look() {
+    let (Ok(folder), Ok(file)) = (std::env::var("BIMCRAFT_PICTURES_DUMP"), std::env::var("BIMCRAFT_SCAN_FILE")) else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (layout, profile) in [("bimcraft", crate::style::Profile::BimCraft), ("ribbon", crate::style::Profile::Rev)] {
+        let mut h = harness("sheet {\"name\": \"Details\"}", 0.25, profile);
+        h.set_size(vec2(1500.0, 950.0));
+        h.run();
+        let sheet = ids(&h, "sheet")[0];
+        let app = h.state_mut();
+        let view = app.run("drafting_view", json!({"name": "Footing", "scale": 10})).unwrap()["id"].as_u64().unwrap();
+        let made = app.run("image", json!({"path": file, "view": view, "at": [0, 0], "width": 2100})).unwrap();
+        for points in [
+            json!([[-450, -600], [450, -600], [450, -300], [-450, -300], [-450, -600]]),
+            json!([[-150, -300], [-150, 570]]),
+            json!([[150, 570], [150, 210], [945, 210]]),
+            json!([[945, 90], [150, 90], [150, -300]]),
+        ] {
+            app.run("detail_line", json!({"view": view, "points": points})).unwrap();
+        }
+        app.run("text", json!({"view": view, "text": "Strip footing 900 x 300", "at": [500, -650]})).unwrap();
+        app.run("place", json!({"sheet": "A101", "view": view, "at": [250, 180]})).unwrap();
+        for (open, name) in [(Sheet::Drafting(view), "drafting"), (Sheet::Paper(sheet), "drafting-on-sheet")] {
+            h.state_mut().open_sheet(open);
+            h.run();
+            h.state_mut().selection = made["id"].as_u64().into_iter().collect();
+            h.run();
+            for (look, theme) in [("light", egui::ThemePreference::Light), ("dark", egui::ThemePreference::Dark)] {
+                h.ctx.set_theme(theme);
+                h.run();
+                h.render().unwrap().save(std::path::Path::new(&folder).join(format!("{layout}-{name}-{look}.png"))).unwrap();
+            }
+        }
+    }
+}
+
+#[test]
+fn a_dense_pattern_in_a_drafting_view_is_drawn_whole_though_less_is_drawn_past_the_canvas() {
+    let mut h = app("");
+    // 18 000 dashes on a canvas of a thousand by six hundred pixels, and nine times as many on the three by three drawn round it,
+    // where a drawing holds 50 000 of a pattern.
+    let dots = json!({"name": "Dots", "target": "model", "lines": [{"angle": 0, "spacing": 6, "dashes": [3, -2.5]}]});
+    h.state_mut().run("fill_pattern", dots).unwrap();
+    h.state_mut().run("filled_region_type", json!({"name": "Dots", "foreground": "Dots"})).unwrap();
+    let id = h.state_mut().run("drafting_view", json!({"name": "Eave", "scale": 5})).unwrap()["id"].as_u64().unwrap();
+    let ring = json!([{"points": [[-9000, -9000], [9000, -9000], [9000, 9000], [-9000, 9000]], "closed": true}]);
+    let region = h.state_mut().run("filled_region", json!({"view": id, "sketch": ring, "type": "Dots"})).unwrap()["id"].as_u64().unwrap();
+    let view = View { scale: 1.0, cx: 0.0, cy: 0.0, width: 1000, height: 600, angle: 0.0 };
+    let model = Arc::clone(&h.state().session.model);
+    let drawn = &mut h.state_mut().drafted;
+    drawn.times = 0;
+    let lines = |d: &bimcraft_core::render::Drawing| d.owners.iter().filter(|o| **o == Some(region)).count();
+    let d = drawn.of(&model, id, view);
+    assert!(!d.limited && lines(&d) > 30_000, "{} {:?}", lines(&d), d.notes);
+    assert_eq!((d.view.width, drawn.times), (1500, 2), "a quarter of the canvas past each side");
+    // The next one goes by what this one found.
+    let on = drawn.of(&model, id, View { cx: 900.0, ..view });
+    assert!(!on.limited);
+    assert_eq!(drawn.times, 3);
 }

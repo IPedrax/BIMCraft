@@ -1746,14 +1746,17 @@ round it) and number (`DR-01`, `DR-02`, …). `elements` gives `kind: "drafting"
 
 The browser's organisation (`browser.rs`) has it as `RowKind::Drafting`, a type of view like the others. On the desktop its
 annotation symbols and detail items are the Component tool's: Annotate > Annotation Symbol and Detail Component start it, as in a
-plan. Pasting into a drafting view is still to come.
+plan.
 
 Its coordinates are its own: `Model::plan_level` is none, `render::view_angle` is 0, and `drawing_plane::DrawingPlane::of`
 gives the identity plane (x right, y up, the origin at 0, 0), so the existing annotation works unchanged. `detail_line`,
 `filled_region`, `text`, `dimension`, `repeating_detail`, `detail_group`, `annotation` and `detail_component` name it in `view`
 and are in its millimetres, stacked in its draw order (`arrange`) as a section's are; a
 dimension measures its own detail lines (or points), because there is no model to measure. `render::drafting` (and
-`render::drafting_at` for a sheet) draws its annotation alone; `render::drafting_extent` gives its crop, else the bounds of
+`render::drafting_at` for a sheet) draws its annotation alone, over the pictures placed in it (`image {view}`, those with `front` over
+it all); the window draws a screen more on each side and moves that drawing, kept on the card, through a pan, drawing it again
+when the project changed, a zoom ended or the view came past it (`drafting::Drawn`); elements copy and paste
+between it and other views (`clipboard::Frame::Drafting`); `render::drafting_extent` gives its crop, else the bounds of
 what is drawn with a margin, and an empty view keeps a ten-metre sheet round its origin. `render::drafting_fit` fits it into
 a picture, as `render {view}` and the canvas do.
 

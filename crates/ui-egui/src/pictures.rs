@@ -1,5 +1,5 @@
 //! Pictures in the window: each of the project's sent to the graphics card once, for every view that shows it ([`Pictures`]), and
-//! one on the system clipboard, or in a file dropped on the window, put in a plan or onto a sheet, and copied out again ([copy and
+//! one on the system clipboard, or in a file dropped on the window, put in a view or onto a sheet, and copied out again ([copy and
 //! paste](../../../docs/areas/copy-paste.md)).
 
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -257,8 +257,8 @@ struct Place {
 }
 
 impl BimApp {
-    /// The plan, the section, the elevation or the sheet on screen, to put a picture in: at `point`, where on the window it was asked for, or else under the
-    /// pointer. None in any other view.
+    /// The plan, the section, the elevation, the drafting view or the sheet on screen, to put a picture in: at `point`, where on
+    /// the window it was asked for, or else under the pointer. None in any other view.
     fn picture_place(&self, point: Option<egui::Pos2>) -> Option<Place> {
         let m = &self.session.model;
         let (key, on_paper, section) = match self.sheet {
@@ -267,6 +267,7 @@ impl BimApp {
                 (k, false, false)
             }
             Sheet::Section(k) => (k, false, true),
+            Sheet::Drafting(k) => (k, false, false),
             Sheet::Paper(k) => (k, true, false),
             _ => return None,
         };
@@ -293,11 +294,11 @@ impl BimApp {
         let Some(place) = self.picture_place(point) else {
             let text = match self.sheet {
                 _ if self.active_family().is_some() => {
-                    msg!("Pictures go in floor plans, sections, elevations and sheets: open one, then paste.")
+                    msg!("Pictures go in floor plans, sections, elevations, drafting views and sheets: open one, then paste.")
                 }
                 Sheet::Ceiling(_) => msg!("A ceiling plan shows no pictures: paste it in a floor plan or on a sheet."),
                 Sheet::Schedule(_) | Sheet::Table(_) => msg!("A photo goes in a column of photos: pick one of its cells, then paste."),
-                _ => msg!("Pictures go in floor plans, sections, elevations and sheets: open one, then paste."),
+                _ => msg!("Pictures go in floor plans, sections, elevations, drafting views and sheets: open one, then paste."),
             };
             self.status = Status { text: t(text).into(), error: true, folders: Vec::new() };
             return;
@@ -359,7 +360,9 @@ impl BimApp {
             return;
         }
         let Some(place) = self.picture_place(point) else {
-            self.status = refused(msg!("Pictures go in floor plans, sections, elevations and sheets: open one, then drop them there."));
+            self.status = refused(msg!(
+                "Pictures go in floor plans, sections, elevations, drafting views and sheets: open one, then drop them there."
+            ));
             return;
         };
         let mut wrong: Vec<String> = Vec::new();

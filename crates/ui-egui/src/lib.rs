@@ -1524,6 +1524,8 @@ pub struct BimApp {
     /// The graphics card the 3D view may be drawn on (Settings > Performance).
     card: gpu::Card,
     cut: section::Cut,
+    /// The drafting view on screen, as last drawn.
+    pub(crate) drafted: drafting::Drawn,
     minimap: minimap::Minimap,
     paper: paper::Papers,
     autosave: autosave::State,
@@ -3109,6 +3111,7 @@ impl BimApp {
             active_3d: None,
             card: gpu::Card::default(),
             cut: section::Cut::default(),
+            drafted: Default::default(),
             minimap: minimap::Minimap::default(),
             paper: paper::Papers::default(),
             edit: None,

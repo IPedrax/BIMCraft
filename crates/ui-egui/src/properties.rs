@@ -4942,9 +4942,11 @@ impl BimApp {
                     if ids.len() == 1 && !relevant(&first, key) {
                         continue;
                     }
-                    // On a sheet there is no model to be in front of.
-                    let on_paper =
-                        first["category"] == "image" && key == "front" && id_of(&first["view"]).is_some_and(|v| model.sheet(v).is_some());
+                    // On a sheet and in a drafting view there is no model to be in front of.
+                    let on_paper = first["category"] == "image"
+                        && key == "front"
+                        && id_of(&first["view"])
+                            .is_some_and(|v| matches!(model.elements.get(v), Some(Element::Sheet(_) | Element::DraftingView(_))));
                     let label = if on_paper { msg!("Draw in Front of Lines") } else { label };
                     // A sub-division's offset is its own, and so is what a hedge or a planting area stands over its ground.
                     let own_offset = matches!(first["category"].as_str(), Some("toposolid" | "hedge" | "plantingarea"));

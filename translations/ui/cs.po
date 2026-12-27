@@ -2771,6 +2771,10 @@ msgstr ""
 msgid "Annotation Symbol"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:8519
+msgid "Annotation Symbol: click in a plan, a section or a drafting view to place the family and type in the Options Bar"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:8563
 msgid "Annotation Symbol: an annotation family's type, the one in the Type Selector, where you click; Space turns it"
 msgstr ""
@@ -7383,6 +7387,10 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:10957
 msgid "Click where the annotation symbol goes."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:11263
+msgid "Click where the annotation symbol goes; the Options Bar names its family and type."
 msgstr ""
 
 #: crates/ui-egui/src/draw.rs:808
@@ -22295,6 +22303,10 @@ msgstr ""
 msgid "No Type"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:10373
+msgid "No annotation families: make one in the Family Editor, of category Annotation."
+msgstr ""
+
 #: crates/ui-egui/src/draw.rs:971
 msgid "No annotation family is loaded: make one with File > New > Family > Generic Annotation, or load one."
 msgstr ""
@@ -25786,6 +25798,15 @@ msgstr "Obrázek vložen. Tažením jej přesunete."
 msgid "Pictures"
 msgstr "Obrázky"
 
+#: crates/ui-egui/src/pictures.rs:364
+msgid "Pictures go in floor plans, sections, elevations, drafting views and sheets: open one, then drop them there."
+msgstr "Obrázky patří do půdorysů, řezů, pohledů, kreslicích pohledů a na výkresy: jeden otevřete a přetáhněte je tam."
+
+#: crates/ui-egui/src/pictures.rs:297
+#: crates/ui-egui/src/pictures.rs:301
+msgid "Pictures go in floor plans, sections, elevations, drafting views and sheets: open one, then paste."
+msgstr "Obrázky patří do půdorysů, řezů, pohledů, kreslicích pohledů a na výkresy: jeden otevřete a vložte znovu."
+
 #: crates/ui-egui/src/pictures.rs:362
 msgid "Pictures go in floor plans, sections, elevations and sheets: open one, then drop them there."
 msgstr "Obrázky patří do půdorysů, řezů, pohledů a na výkresy: jeden otevřete a přetáhněte je tam."
@@ -25968,6 +25989,10 @@ msgstr ""
 #: crates/ui-egui/src/mep.rs:89
 msgid "Place Air Terminal"
 msgstr "Umístit vyústku"
+
+#: crates/ui-egui/src/lib.rs:3555
+msgid "Place Annotation Symbol"
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:3552
 msgid "Place Area"

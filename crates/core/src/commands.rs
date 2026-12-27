@@ -659,7 +659,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Image"),
         &[],
         "{path | data | picture, name?, level?, view?, at?: [x, y], width?, link?, page?, front?, snaps?, angle?, crop?} places a picture (optional file stem `name`) in the plans of `level` (the \
-         first unless given), or with `view` (a plan) in that view only, or on a sheet (`view`, by its id or number), or in a section, an elevation or a detail view (`view`; `at` is along its line and up), as Revit's Insert > Image and Insert > PDF. A PDF's \
+         first unless given), or with `view` (a plan) in that view only, or on a sheet (`view`, by its id or number), or in a section, an elevation or a detail view (`view`; `at` is along its line and up), or in a drafting view (`view`; `at` is in its own coordinates), as Revit's Insert > Image and Insert > PDF. A PDF's \
          `page` (the first unless given) is drawn over white at up to 150 dpi and 4096 px a side, and placed at its paper's \
          size at the plan's scale unless `width` says, so a drawing made at that scale lies true. A PNG, JPEG or WebP file (`path`, taken into \
          the project as it is, a JPEG staying a JPEG, halved to fit 4096 px a side; one picture for the same file), such a file's bytes as base64 (`data`, up \
@@ -16920,7 +16920,7 @@ fn page_param(c: &str, p: &Value) -> Result<Option<u32>, String> {
 /// The most `data` an `image` may be given: a picture's file in base64.
 const MAX_IMAGE_DATA: usize = 32 << 20;
 
-/// The sheet, the section, the elevation or the detail `view` names, by its id, its number or its name; none for a plan's.
+/// The sheet, the section, the elevation, the detail or the drafting view `view` names, by its id, its number or its name; none for a plan's.
 fn flat_view(m: &Model, p: &Value) -> Option<Id> {
     let id = match p.get("view")? {
         Value::String(n) if Guid::parse(n).is_none() => {
@@ -16928,7 +16928,10 @@ fn flat_view(m: &Model, p: &Value) -> Option<Id> {
         }
         v => m.elements.id(serde_json::from_value::<Guid>(v.clone()).ok()?)?,
     };
-    matches!(m.elements.get(id)?, Element::Sheet(_) | Element::Section(_) | Element::Elevation(_) | Element::DetailView(_)).then_some(id)
+    match m.elements.get(id)? {
+        Element::Sheet(_) | Element::Section(_) | Element::Elevation(_) | Element::DetailView(_) | Element::DraftingView(_) => Some(id),
+        _ => None,
+    }
 }
 
 /// `crop`, how much of a picture is cut off at its left, top, right and bottom.
@@ -16954,7 +16957,7 @@ fn image(s: &mut Session, p: &Value) -> R {
         (Some(level_param(c, m, p, "level")?), None)
     } else if let Some(id) = flat_view(m, p) {
         if !absent(p.get("level")) {
-            return Err(bad(c, "a sheet, a section or a detail has no level to give: leave `level` out"));
+            return Err(bad(c, "a sheet, a section, a detail or a drafting view has no level to give: leave `level` out"));
         }
         // A detail of a plan is of its level.
         let level = m.plan_level(id).map(|l| m.guid(l));

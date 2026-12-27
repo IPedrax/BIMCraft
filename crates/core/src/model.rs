@@ -599,6 +599,7 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 41 also: a placed picture may be in a section, an elevation or a detail of one, without a level too, turned
 /// (`PlacedImage::angle`) and cropped (`PlacedImage::crop`). An older file has none of these and needs no step.
+/// 41 also: a placed picture may be in a drafting view, without a level too, at the view's own coordinates.
 ///
 /// 42: a ceiling may slope (`Ceiling::slopes`, degrees for each edge of its boundary, and `Ceiling::flat_at`, where the slopes
 /// stop). A build that reads up to 41 would leave both out and draw it level, so it refuses a file of 42 as newer. An older file
@@ -2787,7 +2788,8 @@ pub struct CadImport {
 /// Revit's Insert > PDF: the project's `picture` (one of
 /// `Model::images`) with its middle on `at` on `level`, `width` mm across and as tall as its pixels say. With a `view`, only
 /// that plan shows it; without, every plan of its level does. On a sheet, its `view`, it has no level, and `at` and `width` are
-/// the paper's mm; in a section, an elevation or a detail of one it has none either, and `at` is along the line and up. It is
+/// the paper's mm; in a section, an elevation or a detail of one it has none either, and `at` is along the line and up; nor in a drafting view, in whose own
+/// coordinates `at` is. It is
 /// drawn under the model, as a CAD import is (behind all a section shows), and on a sheet over its views and under its lines and
 /// notes. Linked, it
 /// keeps the file it came from, which `reload_image` reads again; the project holds the picture, so it opens without it.
@@ -18860,7 +18862,9 @@ impl Model {
                 }
                 match (im.level, im.view) {
                     (None, None) => {
-                        return Err(format!("{who} is in no view: give it a level, or a sheet, a section or an elevation as its `view`"));
+                        return Err(format!(
+                            "{who} is in no view: give it a level, or a sheet, a section, an elevation or a drafting view as its `view`"
+                        ));
                     }
                     (None, Some(_)) if im.snaps => {
                         return Err(format!("{who}: `snaps` is an image's in a plan: one on a sheet or in a section has none"));
@@ -18870,13 +18874,15 @@ impl Model {
                     }
                     (None, Some(v))
                         if self.plan_level(v).is_some()
-                            || !matches!(
-                                self.elements.get(v),
-                                Some(Element::Sheet(_) | Element::Section(_) | Element::Elevation(_) | Element::DetailView(_))
-                            ) =>
+                            || !match self.elements.get(v) {
+                                Some(Element::Sheet(_) | Element::Section(_) | Element::Elevation(_) | Element::DraftingView(_)) => true,
+                                // A reference callout has no drawing of its own.
+                                Some(Element::DetailView(d)) => d.target.is_none(),
+                                _ => false,
+                            } =>
                     {
                         return Err(format!(
-                            "{who}: view {} isn't a sheet, a section, an elevation or a detail of one; an image in a plan has its level",
+                            "{who}: view {} isn't a sheet, a section, an elevation, a detail of one or a drafting view; an image in a plan has its level",
                             self.shown(v)
                         ));
                     }

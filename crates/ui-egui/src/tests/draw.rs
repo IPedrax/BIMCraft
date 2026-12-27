@@ -627,7 +627,7 @@ fn a_revision_cloud_is_sketched_round_a_rectangle_or_the_points_clicked_of_the_r
     let rows = "revision {\"number\": \"Rev 3\", \"description\": \"Stair\"}\nrevision {\"description\": \"Porch\"}";
     let mut h = app(&format!("{BOX}\n{rows}"));
     press(&mut h, "Annotate");
-    press(&mut h, "Revision Cloud");
+    press_in_panel(&mut h, "Detail", "Revision Cloud");
     assert!(h.query_by_label("Modify | Place Revision Cloud").is_some(), "its contour sketch, not Properties");
     choose(&mut h, "Revision:", "Rev 3 - Stair");
     press(&mut h, "Rectangle");
@@ -642,7 +642,7 @@ fn a_revision_cloud_is_sketched_round_a_rectangle_or_the_points_clicked_of_the_r
     );
     // Another cloud, with Line through the points, closed on the first.
     press(&mut h, "Annotate");
-    press(&mut h, "Revision Cloud");
+    press_in_panel(&mut h, "Detail", "Revision Cloud");
     press(&mut h, "Line");
     for p in [P2(4000.0, 1000.0), P2(6000.0, 1000.0), P2(5000.0, 3000.0), P2(4000.0, 1000.0)] {
         click(&mut h, p);
@@ -669,7 +669,7 @@ fn a_revision_cloud_is_sketched_round_a_rectangle_or_the_points_clicked_of_the_r
 fn each_separate_contour_or_open_line_makes_its_own_revision_cloud() {
     let mut h = app(BOX);
     press(&mut h, "Annotate");
-    press(&mut h, "Revision Cloud");
+    press_in_panel(&mut h, "Detail", "Revision Cloud");
     press(&mut h, "Rectangle");
     click(&mut h, P2(1000.0, 1000.0));
     click(&mut h, P2(2000.0, 2000.0));
