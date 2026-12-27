@@ -52,6 +52,12 @@ impl Upright {
         (p.tris.iter().map(|t| t.map(place)).collect(), p.caps)
     }
 
+    /// Whether it is the same kept shape as `other`, not one made again.
+    #[cfg(test)]
+    pub(super) fn shares(&self, other: &Upright) -> bool {
+        Arc::ptr_eq(&self.shape, &other.shape)
+    }
+
     /// Whether it is round, so its sides are drawn smooth.
     pub fn round(&self) -> bool {
         self.local().is_some_and(|p| p.round)
@@ -168,10 +174,15 @@ pub(super) fn stand(m: &Model, f: &RailProfile, foot: P3, along: P2, height: f64
     // Rounded up, so it never ends short of what it goes up to.
     let height = (height * 10.0 - 1e-6).ceil() / 10.0;
     let Some(shape) = shape(m, f, Some(height)) else { return Vec::new() };
+    whole(f, foot, along, height, &shape)
+}
+
+/// Every form of `shape` as an upright from `foot`, each with the material it names.
+pub(super) fn whole(f: &RailProfile, foot: P3, along: P2, height: f64, shape: &Arc<Vec<family::Piece>>) -> Vec<(Upright, String)> {
     (0..shape.len())
         .map(|piece| {
             let material = shape.get(piece).map_or_else(String::new, |p| p.material.clone());
-            (Upright { family: f.clone(), foot, along, height, shape: Arc::clone(&shape), piece }, material)
+            (Upright { family: f.clone(), foot, along, height, shape: Arc::clone(shape), piece }, material)
         })
         .collect()
 }

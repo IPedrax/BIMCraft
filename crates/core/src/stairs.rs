@@ -2929,7 +2929,7 @@ pub fn railing_plan(m: &Model, rl: &Railing) -> Vec<P2> {
     let host = rl.host.and_then(|h| m.elements.get(h)).and_then(|e| layout(m, e));
     let line: Vec<P2> = match (host, rl.side) {
         (Some(l), Some(side)) if rl.path.is_empty() => {
-            let d = (l.width / 2.0 - RAILING_INSET).max(0.0) * if side == Side::Left { 1.0 } else { -1.0 };
+            let d = (l.width / 2.0 - railing_inset(m, rl, side)).max(0.0) * if side == Side::Left { 1.0 } else { -1.0 };
             offset(&l.walk, d).into_iter().map(|(p, _)| p).collect()
         }
         _ => rl.path.clone(),
@@ -3003,11 +3003,29 @@ pub fn railing_curves(m: &Model, rl: &Railing) -> Vec<crate::curves::Curve> {
     out
 }
 
+/// How far in from the edge of what it runs along on `side` railing `rl`'s line is: over the middle of a stair's closed
+/// stringer where it is to stand on one, else [`RAILING_INSET`].
+fn railing_inset(m: &Model, rl: &Railing, side: Side) -> f64 {
+    let Some(Element::Stair(st)) = rl.host.filter(|_| rl.over_stringer).and_then(|h| m.elements.get(h)) else { return RAILING_INSET };
+    let Some(t) = m.types.stair.get(&st.type_name) else { return RAILING_INSET };
+    let [left, right] = treads::edges(t, treads::sides(t, st), st.width);
+    match if side == Side::Left { left } else { right }.stringer {
+        Some((w, _, false)) => w / 2.0,
+        _ => RAILING_INSET,
+    }
+}
+
 /// The line a railing follows, in plan, with the height of what it runs along at each point: on a
-/// stair or a ramp, its walk line moved out to the side, [`RAILING_INSET`] in from its edge; else
+/// stair or a ramp, its walk line moved out to the side, `railing_inset` in from its edge; else
 /// its path, on its level and `base_offset` above it.
 /// With more `hosts`, its line in plan the same, its heights those of the hosts under it ([`crate::railings::follow`]).
 pub fn railing(m: &Model, rl: &Railing) -> Vec<(P2, f64)> {
+    let usual = crate::model::RailingType::default();
+    railing_of(m, rl, m.types.railing.get(&rl.type_name).unwrap_or(&usual))
+}
+
+/// [`railing`], its heights joined as type `t` says.
+pub(crate) fn railing_of(m: &Model, rl: &Railing, t: &crate::model::RailingType) -> Vec<(P2, f64)> {
     // Along a ramp drawn along a line or sketched: its side, in from its edge.
     if let (Some(Element::Ramp(r)), Some(side)) = (rl.host.and_then(|h| m.elements.get(h)), rl.side)
         && (!r.path.is_empty() || !r.sketch.is_empty())
@@ -3018,7 +3036,7 @@ pub fn railing(m: &Model, rl: &Railing) -> Vec<(P2, f64)> {
     let host = rl.host.and_then(|h| m.elements.get(h)).and_then(|e| layout(m, e));
     let line = match (host, rl.side) {
         (Some(l), Some(side)) if rl.path.is_empty() => {
-            let d = (l.width / 2.0 - RAILING_INSET).max(0.0) * if side == Side::Left { 1.0 } else { -1.0 };
+            let d = (l.width / 2.0 - railing_inset(m, rl, side)).max(0.0) * if side == Side::Left { 1.0 } else { -1.0 };
             offset(&l.walk, d)
         }
         _ => {
@@ -3031,8 +3049,6 @@ pub fn railing(m: &Model, rl: &Railing) -> Vec<(P2, f64)> {
     }
     let plan: Vec<P2> = line.iter().map(|(p, _)| *p).collect();
     let fallback = m.elevation(rl.level) + rl.base_offset;
-    let usual = crate::model::RailingType::default();
-    let t = m.types.railing.get(&rl.type_name).unwrap_or(&usual);
     crate::railings::follow(m, &crate::railings::hosts(rl), &plan, rl.base_offset, fallback, t)
 }
 

@@ -1809,18 +1809,29 @@ impl Step {
         let whole = self.add(format!("IFCRAILING({},$,{name},$,{name},#{rat},#{shape},'{id}',.GUARDRAIL.)", self.guid(ELEMENT, id)));
         // Its parts, the pieces of one part (a panel's along a bend) one product.
         let mut parts: Vec<(crate::model::PartAt, String, Vec<u64>, bool)> = Vec::new();
-        for part in crate::railings::parts(m, rl) {
+        let all = crate::railings::parts(m, rl);
+        // The rails with a cap over a post: as face sets, the rail and its caps, one kind of shape in a product.
+        let capped: Vec<&crate::model::PartAt> = all
+            .iter()
+            .filter(|p| p.at.kind == crate::model::RailingPartKind::Rail && matches!(p.piece, crate::railings::Piece::Upright(_)))
+            .map(|p| &p.at)
+            .collect();
+        for part in &all {
             // A family's upright in its own shape, as a face set.
+            let mut set = |tris: Vec<[P3; 3]>| {
+                let tris: Vec<[P3; 3]> = tris.iter().map(|t| t.map(|p| [p[0], p[1], p[2] - base])).collect();
+                (vec![self.faceset(&tris)], true)
+            };
             let (breps, meshed) = match &part.piece {
-                crate::railings::Piece::Upright(u) => {
-                    let tris: Vec<[P3; 3]> = u.mesh().0.iter().map(|t| t.map(|p| [p[0], p[1], p[2] - base])).collect();
-                    (vec![self.faceset(&tris)], true)
+                crate::railings::Piece::Upright(u) => set(u.mesh().0),
+                crate::railings::Piece::Sweep { path, profile, .. } if capped.contains(&&part.at) => {
+                    set(crate::railings::sweep(path, profile).0)
                 }
                 piece => (piece.prisms().iter().map(|(ring, bottom, top)| self.prism(ring, bottom, top, base)).collect(), false),
             };
             match parts.iter_mut().find(|(a, ..)| *a == part.at) {
                 Some((_, _, all, _)) => all.extend(breps),
-                None => parts.push((part.at, part.material, breps, meshed)),
+                None => parts.push((part.at.clone(), part.material.clone(), breps, meshed)),
             }
         }
         let mut made = Vec::new();

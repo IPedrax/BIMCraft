@@ -9,8 +9,8 @@ use std::sync::Arc;
 use bimcraft_core::family::Category;
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{
-    Element, Id, Model, PanelPart, ParameterKind, PartAt, PartShape, Placing, PostKind, PostPart, RailPart, RailProfile, RailingPartKind,
-    RailingType, Scope, Transition,
+    AtPosts, Element, Fitting, Id, Model, POST_PAST, PanelPart, ParameterKind, PartAt, PartShape, Placing, PostKind, PostPart, RailPart,
+    RailProfile, RailingPartKind, RailingType, Scope, Transition,
 };
 use bimcraft_core::railings::{self, Piece, Which};
 use bimcraft_core::units::Units;
@@ -429,7 +429,29 @@ impl RailingEditor {
                 section(ui, msg!("Material"), |ui| {
                     row(ui, msg!("Material"), |ui| pick(ui, "rail-material", &mut r.material, &materials));
                 });
+                section(ui, msg!("Posts"), |ui| {
+                    let ways = [
+                        (AtPosts::Over, t("Runs over them").to_string()),
+                        (AtPosts::Stops, t("Stops at them").to_string()),
+                        (AtPosts::Beside, t("Passes beside them").to_string()),
+                    ];
+                    row(ui, msg!("At posts"), |ui| pick(ui, "rail-at-posts", &mut r.at_posts, &ways));
+                    if r.at_posts == AtPosts::Over {
+                        row(ui, msg!("Cap diameter"), |ui| length(ui, &mut r.cap, units));
+                    } else {
+                        r.cap = 0.0;
+                    }
+                });
+                if r.at_posts == AtPosts::Over {
+                    hint(ui, msg!("A cap is the rail widened to a circle over each post where the rail is level. 0 makes none."));
+                }
                 section(ui, msg!("Connections"), |ui| {
+                    let bends = [
+                        (Fitting::Usual, t("By the connection").to_string()),
+                        (Fitting::Eased, t("Curved fittings").to_string()),
+                        (Fitting::Mitred, t("Mitered").to_string()),
+                    ];
+                    row(ui, msg!("Changes of slope"), |ui| pick(ui, "rail-fitting", &mut r.fitting, &bends));
                     row(ui, msg!("Round where the slope changes"), |ui| length(ui, &mut r.bend, units));
                     row(ui, msg!("Round at corners"), |ui| length(ui, &mut r.corner, units));
                 });
@@ -509,6 +531,15 @@ impl RailingEditor {
                 section(ui, msg!("Top"), |ui| {
                     row(ui, msg!("Goes up to"), |ui| pick(ui, "post-top", &mut q.top, &refs(msg!("Top of the railing"))));
                     row(ui, msg!("Top offset"), |ui| length(ui, &mut q.top_offset, units));
+                    // How far a newel runs past the rails that end in it.
+                    if post && self.rails.iter().any(|r| r.at_posts == AtPosts::Stops) {
+                        let was = q.past.unwrap_or(POST_PAST);
+                        let mut now = was;
+                        row(ui, msg!("Past the rails that end in it"), |ui| length(ui, &mut now, units));
+                        if now != was {
+                            q.past = Some(now.max(0.0));
+                        }
+                    }
                 });
                 hint(ui, msg!("Up to a rail means up to the bottom of that rail. Plus offsets move up, minus offsets move down."));
                 section(ui, msg!("Spacing"), |ui| {
@@ -1045,11 +1076,12 @@ pub(crate) struct RailingRows {
     line_hidden: String,
 }
 
-/// The connections, as the core names each and as it reads.
-const CONNECTIONS: [(Transition, &str); 3] = [
-    (Transition::Continuous, msg!("Continuous (joined on a slope)")),
-    (Transition::Gooseneck, msg!("Gooseneck (level, then up)")),
-    (Transition::Separate, msg!("Separate (each rail ends)")),
+/// The connections, as the core names each and as it reads: where the rail is over a landing.
+const CONNECTIONS: [(Transition, &str); 4] = [
+    (Transition::Continuous, msg!("Slope Through")),
+    (Transition::Gooseneck, msg!("Level Low, Step Up at the Flight")),
+    (Transition::Raised, msg!("Level High, Step Down at the Flight")),
+    (Transition::Separate, msg!("Separate, Overlapping")),
 ];
 
 /// A type's line style as it reads: its name, or "(Default)" for none.

@@ -590,6 +590,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// (`RunType::drip`, `Run::drip`), and the Irrigation Sprinkler and Irrigation Valve family categories; a build that reads up
 /// to 39 would leave irrigation pipes out, draw a following pipe at its stored offsets, lose drip rates on save, and
 /// leave a zone valve's place in its valve box (`Component::in_box`) out. A file of 39 needs no step: it holds none.
+/// 40 also: a railing type's rails may cross a landing level as high as the upper flight has them (`Transition::Raised`), each
+/// run over the posts, end in them or pass beside them (`RailPart.at_posts`, `PostPart.past`), bend by curved fittings
+/// (`fitting`) and widen to a cap over each post (`cap`), and a railing stand over a stair's closed stringer
+/// (`Railing.over_stringer`). An earlier build of 40 leaves these out of a file and lists them, and draws the rails joined on a
+/// slope; a file without them needs no step.
 pub const FORMAT: u32 = 40;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -4062,6 +4067,10 @@ pub struct Railing {
     /// right (into the stair, not outside it).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flip: bool,
+    /// Along the middle of the closed stringer on its side of a stair, where there is one, not [`RAILING_INSET`] in from the
+    /// stair's edge: a new one's; one of an older file stays where it was drawn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub over_stringer: bool,
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
@@ -7025,6 +7034,15 @@ pub struct RailPart {
     pub bend: f64,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub corner: f64,
+    /// How its changes of slope are made.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub fitting: Fitting,
+    /// Whether it runs over the posts, stops at them or passes beside them.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub at_posts: AtPosts,
+    /// A rail over the posts widens to a round cap this wide over each, its own section turned about the post (0: none).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub cap: f64,
     /// How far it runs on past the railing's start and past its end, level, the way the line goes there.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub extend_start: f64,
@@ -7057,6 +7075,9 @@ impl RailPart {
             material,
             bend: _,
             corner: _,
+            fitting: _,
+            at_posts: _,
+            cap: _,
             extend_start: _,
             extend_end: _,
             params: _,
@@ -7068,6 +7089,9 @@ impl RailPart {
         }
     }
 }
+
+/// How far a post runs past a rail that ends in it unless it says so, mm.
+pub const POST_PAST: f64 = 60.0;
 
 /// How a railing's line goes from a landing up to a flight that starts a riser above it (or down from one): climbing to
 /// it on a slope, or a gooseneck, level to the riser and then straight up.
@@ -7082,6 +7106,36 @@ pub enum Transition {
     Gooseneck,
     /// Not joined: each rail ends there, the higher running on over the lower.
     Separate,
+    /// Level over the landing as high as the upper flight has it, and down to the lower flight just before the landing, as
+    /// an over-the-post rail's gooseneck does.
+    Raised,
+}
+
+/// How a rail meets the posts it comes to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AtPosts {
+    /// It runs on over them: a post goes up to its underside.
+    #[default]
+    Over,
+    /// It ends in the post where it would turn or step: a flight's on its slope, a landing's level at the landing's own
+    /// height. A post that goes up to it runs past it (`PostPart.past`).
+    Stops,
+    /// It runs on beside them, by its `offset`: a post that goes up to it goes up to its top.
+    Beside,
+}
+
+/// How a rail's changes of slope are made.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Fitting {
+    /// As the line asks: curved where it is raised over landings, else mitred.
+    #[default]
+    Usual,
+    /// Curved, by stair fittings in proportion to the rail (its `bend`, where it has one).
+    Eased,
+    /// Sharp, or rounded by its `bend`.
+    Mitred,
 }
 
 /// Where balusters stand in a bay: spread evenly over it, or their spacing apart from its start, round its middle or
@@ -7165,6 +7219,9 @@ pub struct PostPart {
     pub top: Option<String>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub top_offset: f64,
+    /// How far a post runs past the rail it goes up to, where that one ends in it ([`AtPosts::Stops`]); none, [`POST_PAST`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub past: Option<f64>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub offset: f64,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -7214,6 +7271,7 @@ impl PostPart {
             start_family,
             end_family,
             per_tread: _,
+            past: _,
         } = self;
         crate::names::material(material, crate::names::Slot::on("post"), f);
         for RailProfile { family, type_name } in [family, start_family, end_family].into_iter().flatten() {
