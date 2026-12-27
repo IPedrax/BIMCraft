@@ -8339,6 +8339,10 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             if let Some(t) = m.types.ceiling.get(&cl.type_name) {
                 extra.insert("thickness".into(), json!(t.thickness));
                 extra.insert("grid".into(), json!(t.grid));
+                // A grid of tiles hangs level, so nobody counts tiles a sloped one doesn't show.
+                if cl.sloped() && t.grid > 0.0 {
+                    extra.insert("grid_drawn".into(), json!(false));
+                }
             }
             // Where its tiles and its pattern start, null through its middle, and how far they're turned, to be set by modify.
             extra.insert("pattern_origin".into(), json!(cl.pattern_origin));

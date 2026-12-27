@@ -432,3 +432,94 @@ fn a_file_keeps_it_and_a_level_ceiling_is_written_as_it_was() {
     let text = serde_json::to_string(&s.model).unwrap_or_else(|e| panic!("{e}"));
     assert!(!text.contains("flat_at"));
 }
+
+/// A vault 6 by 4 m with a jog `deep` mm out (or in, less than 0) in its south wall, from x = 2000 to 4000.
+fn jogged(deep: i32) -> Value {
+    json!([[0, 0], [2000, 0], [2000, -deep], [4000, -deep], [4000, 0], [6000, 0], [6000, 4000], [0, 4000]])
+}
+
+#[test]
+fn slopes_that_do_not_meet_at_a_jog_are_refused() {
+    let mut s = Session::new();
+    // A bay with its face upright, the same with its face sloped, and a chimney breast with its face sloped.
+    for (deep, slopes, gap) in [
+        (600, json!([30, 0, 0, 0, 30, 0, 30, 0]), ""),
+        (600, json!([30, 0, 30, 0, 30, 0, 30, 0]), "346 mm"),
+        (-400, json!([30, 0, 30, 0, 30, 0, 30, 0]), "231 mm"),
+    ] {
+        let p = json!({"boundary": jogged(deep), "offset": 2400, "slopes": slopes});
+        let e = err(&mut s, "ceiling", p.clone());
+        assert!(e.contains("apart where they meet") && e.contains(gap) && e.contains("jog"), "{deep}: {e}");
+        // Clockwise too.
+        let turned: Vec<Value> = p["boundary"].as_array().into_iter().flatten().rev().cloned().collect();
+        let mut back: Vec<Value> = p["slopes"].as_array().cloned().unwrap_or_default();
+        let last = back.len() - 1;
+        back[..last].reverse();
+        assert!(err(&mut s, "ceiling", json!({"boundary": turned, "offset": 2400, "slopes": back})).contains("apart where they meet"));
+    }
+    assert!(!s.model.elements.values().any(|e| matches!(e, Element::Ceiling(_))));
+    // A breast with its face upright is one vault with the breast cut out of it.
+    let (s, c, r) = over(jogged(-400), json!({"slopes": [30, 0, 0, 0, 30, 0, 30, 0]}));
+    near(r["peak"].as_f64().unwrap_or_default(), 2400.0 + 2000.0 * T, 0.01);
+    near(under(&s.model, c, 3000.0, 400.0), 2400.0 + 400.0 * T, 0.01);
+    whole(&s.model, c, 24e6 - 0.8e6);
+}
+
+#[test]
+fn edges_in_one_line_at_one_slope_are_one_slope() {
+    // A shed from the south wall on both sides of a bay: level in the bay, one plane over the room.
+    let (s, c, r) = over(jogged(600), json!({"slopes": [30, 0, 0, 0, 30, 0, 0, 0]}));
+    near(r["peak"].as_f64().unwrap_or_default(), 2400.0 + 4000.0 * T, 0.01);
+    near(under(&s.model, c, 3000.0, -300.0), 2400.0, 0.01);
+    near(under(&s.model, c, 3000.0, 1000.0), 2400.0 + 1000.0 * T, 0.01);
+    near(s.model.quantities(c).map_or(0.0, |q| q.areas.net), 24e6 * S + 1.2e6, 100.0);
+    whole(&s.model, c, 25.2e6);
+    // Beside a breast there is nothing behind the line.
+    let (s, c, _) = over(jogged(-400), json!({"slopes": [30, 0, 0, 0, 30, 0, 0, 0]}));
+    near(s.model.quantities(c).map_or(0.0, |q| q.areas.net), 23.2e6 * S, 100.0);
+}
+
+#[test]
+fn a_tile_type_on_a_slope_says_its_grid_is_not_drawn() {
+    let (mut s, c, _) = room(json!({}));
+    run(&mut s, "type", json!({"category": "ceiling", "name": "Tiles", "thickness": 20, "grid": 600}));
+    run(&mut s, "modify", json!({"id": c, "type": "Tiles"}));
+    let said = |s: &mut Session| run(s, "elements", json!({"ids": [c]})).to_string();
+    assert!(!said(&mut s).contains("grid_drawn"));
+    run(&mut s, "modify", json!({"id": c, "slopes": [30, 0, 30, 0]}));
+    assert!(said(&mut s).contains("\"grid_drawn\":false"), "{}", said(&mut s));
+}
+
+#[test]
+fn a_slope_shows_its_materials_pattern() {
+    let (mut s, c, _) = room(json!({}));
+    run(&mut s, "material", json!({"name": "Boards", "surface": "horizontal"}));
+    run(&mut s, "type", json!({"category": "ceiling", "name": "Boarded", "layers": [{"material": "Boards", "thickness": 20}]}));
+    run(&mut s, "modify", json!({"id": c, "type": "Boarded"}));
+    let prims = |s: &Session| ceiling_plan(&s.model, 100_000, 800, 600).owners.iter().filter(|o| **o == Some(c)).count();
+    let flat = prims(&s);
+    run(&mut s, "modify", json!({"id": c, "slopes": [30, 0, 30, 0]}));
+    let sloped = prims(&s);
+    assert!(flat > 5 && sloped > 5, "{flat} {sloped}");
+}
+
+#[test]
+fn the_ceiling_over_a_point_is_the_lowest_that_every_element_gives() {
+    let (mut s, vault, _) = room(json!({"slopes": [30, 0, 30, 0]}));
+    let low = id(&run(&mut s, "ceiling", json!({"boundary": [[0, 0], [2000, 0], [2000, 6000], [0, 6000]], "offset": 2500})));
+    let m = &s.model;
+    for q in [P2(1000.0, 50.0), P2(1000.0, 3000.0), P2(5000.0, 3000.0), P2(9000.0, 0.0)] {
+        // Its twin: every element asked.
+        let twin = m
+            .elements
+            .iter()
+            .filter_map(|(id, e)| match e {
+                Element::Ceiling(c) if m.same(c.level, 100_000) => Some((*id, m.ceiling_under(c, q)?.at(q))),
+                _ => None,
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(id, _)| id);
+        assert_eq!(m.ceiling_over(100_000, q), twin, "{q:?}");
+    }
+    assert_eq!((m.ceiling_over(100_000, P2(1000.0, 3000.0)), m.ceiling_over(100_000, P2(5000.0, 3000.0))), (Some(low), Some(vault)));
+}

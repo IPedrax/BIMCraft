@@ -145,19 +145,31 @@ impl Model {
             slopes = (0..n).map(|i| slopes.get((2 * n - 2 - i) % n).copied().unwrap_or(0.0)).collect();
         }
         let sloping: Vec<usize> = slopes.iter().enumerate().filter(|(_, s)| **s > 0.0).map(|(i, _)| i).collect();
+        // Edges in one line at one slope rise in one plane: one slope, however the walls between them jog.
+        let one_plane = sloping.split_first().is_some_and(|(first, rest)| {
+            let edge = |i: usize| Some((*ring.get(i)?, *ring.get((i + 1) % n)?));
+            let Some((a, b)) = edge(*first) else { return false };
+            let u = (b - a).unit();
+            a.dist(b) > TOL
+                && rest.iter().all(|i| {
+                    slopes.get(*i) == slopes.get(*first)
+                        && edge(*i)
+                            .is_some_and(|(p, q)| (q - p).dot(u) > 0.0 && [p, q].iter().all(|e| (*e - a).dot(u.perp()).abs() <= 0.01))
+                })
+        });
         let raise = |p: Plane| Plane { z: p.z + Self::ceiling_rise(thickness, &p), ..p };
         // The undersides, the creases between them (each with a plane it lies in), and their tops where those aren't just the
         // undersides raised; all as if nothing levelled them.
         let (whole, creases, mut tops) = match *sloping.as_slice() {
             // One slope needs no meeting found: a plane from its edge up, level behind the edge where the room turns back.
-            [only] => {
+            [only, ..] if one_plane => {
                 let (Some(&a), Some(&b)) = (ring.get(only), ring.get((only + 1) % n)) else { return Err("it has no such edge".into()) };
                 if a.dist(b) <= TOL {
                     return Err("two of its points are the same".into());
                 }
                 let g = (b - a).unit().perp() * slopes.get(only).copied().unwrap_or(0.0).to_radians().tan();
                 let plane = Plane { z: -g.dot(a), g };
-                if ring.iter().all(|q| plane.at(*q) > -1e-6) {
+                if ring.iter().all(|q| plane.at(*q) > -0.05) {
                     (vec![(ring, plane)], Vec::new(), None)
                 } else {
                     let creases = level_line(&ring, &plane, 0.0, -1.0).into_iter().map(|e| (e, Plane::flat(0.0))).collect();
@@ -174,6 +186,19 @@ impl Model {
                     ..Roof::default()
                 };
                 let faces = self.roof_faces_by_edge(&roof)?;
+                if let Some((gap, i, j)) = widest_step(&faces, c.flat_at.map_or(f64::INFINITY, |f| f - c.offset)) {
+                    let edge = |i: usize| match (ring.get(i), ring.get((i + 1) % n)) {
+                        (Some(a), Some(b)) => format!("[{:.0}, {:.0}] to [{:.0}, {:.0}]", a.0, a.1, b.0, b.1),
+                        _ => i.to_string(),
+                    };
+                    return Err(format!(
+                        "the slopes from its edges {} and {} stand {gap:.0} mm apart where they meet, which would leave it open there: \
+                         where a wall jogs into the room, leave the jog's own edge upright (slope 0); where it jogs out, draw the \
+                         boundary straight across the jog and give the jog a ceiling of its own",
+                        edge(i),
+                        edge(j)
+                    ));
+                }
                 let creases = creases_of(&ring, faces.iter().map(|(_, face)| face));
                 let whole =
                     faces.into_iter().flat_map(|(_, (loops, plane))| crate::model::solid(&loops, &[]).into_iter().map(move |r| (r, plane)));
@@ -265,10 +290,10 @@ impl Model {
 
     /// The ceiling a reflected ceiling plan of `level` shows over `q`: of two, the lower.
     pub fn ceiling_over(&self, level: impl crate::ids::Key, q: P2) -> Option<crate::ids::Id> {
-        self.elements
-            .iter()
-            .filter_map(|(id, e)| match e {
-                crate::model::Element::Ceiling(c) if self.same(c.level, level) => Some((*id, self.ceiling_under(c, q)?.at(q))),
+        self.referring(level)
+            .into_iter()
+            .filter_map(|id| match self.elements.get(id) {
+                Some(crate::model::Element::Ceiling(c)) if self.same(c.level, level) => Some((id, self.ceiling_under(c, q)?.at(q))),
                 _ => None,
             })
             .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -308,6 +333,45 @@ impl Model {
 /// The lowest and the highest `plane` is over `ring`.
 fn heights(ring: &[P2], plane: &Plane) -> (f64, f64) {
     ring.iter().map(|q| plane.at(*q)).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)))
+}
+
+/// Where two `faces`, level from `top` up, stand furthest apart in height along an edge they share: by how much and the
+/// boundary edges they rise from. None where all of them meet.
+fn widest_step(faces: &[(usize, crate::model::Slope)], top: f64) -> Option<(f64, usize, usize)> {
+    let edges: Vec<(usize, &Plane, P2, P2)> = faces
+        .iter()
+        .flat_map(|(i, (loops, plane))| loops.iter().flat_map(|l| geom::ring_edges(l)).map(move |(a, b)| (*i, plane, a, b)))
+        .collect();
+    let mut widest: Option<(f64, usize, usize)> = None;
+    for (k, &(i, p, a, b)) in edges.iter().enumerate() {
+        let long = a.dist(b);
+        if long <= TOL {
+            continue;
+        }
+        let u = (b - a) * (1.0 / long);
+        for &(j, q, e, f) in edges.iter().skip(k + 1) {
+            if i == j || [e, f].iter().any(|x| (*x - a).dot(u.perp()).abs() > 0.05) {
+                continue;
+            }
+            // The stretch they share, along the first.
+            let (s, t) = ((e - a).dot(u), (f - a).dot(u));
+            let (lo, hi) = (s.min(t).max(0.0), s.max(t).min(long));
+            if hi - lo <= TOL {
+                continue;
+            }
+            // Furthest apart at an end of it, or where one of them goes level.
+            let (from, to) = (a + u * lo, a + u * hi);
+            let levels = [p, q].into_iter().filter_map(|plane| {
+                let (z0, z1) = (plane.at(from), plane.at(to));
+                ((z0 < top) != (z1 < top)).then(|| from + (to - from) * ((top - z0) / (z1 - z0)))
+            });
+            let gap = [from, to].into_iter().chain(levels).map(|x| (p.at(x).min(top) - q.at(x).min(top)).abs()).fold(0.0, f64::max);
+            if gap > TOL && widest.is_none_or(|(w, ..)| gap > w) {
+                widest = Some((gap, i, j));
+            }
+        }
+    }
+    widest
 }
 
 /// The edges between `faces` over `outline`, once each: its hips, valleys and ridges, with a plane each lies in.
@@ -377,59 +441,18 @@ fn joined(prisms: Vec<(Vec<P2>, Plane, Plane)>) -> Vec<(Vec<P2>, Plane, Plane)> 
         .collect()
 }
 
-/// The outlines of what counter-clockwise `rings`, side by side, cover together: the edges two of them share taken away and
-/// the rest followed round. None where that leaves a hole or doesn't cover as much.
+/// The outlines of what `rings`, side by side, cover together. None where that leaves a hole or doesn't cover as much.
 fn outlines(rings: &[Vec<P2>]) -> Option<Vec<Vec<P2>>> {
     if rings.len() < 2 {
         return None;
     }
-    // Every corner once, and each edge from corner to corner along it, so that a shared stretch is the same edge in both.
-    let mut corners: Vec<P2> = Vec::new();
-    for q in rings.iter().flatten() {
-        if !corners.iter().any(|c| c.dist(*q) < 0.01) {
-            corners.push(*q);
-        }
+    let regions = crate::overlay::union(rings).ok()?;
+    if regions.iter().any(|r| !r.holes.is_empty()) {
+        return None;
     }
-    let mut edges: Vec<(usize, usize)> = Vec::new();
-    for (a, b) in rings.iter().flat_map(|r| geom::ring_edges(r)) {
-        let mut on: Vec<(f64, usize)> = corners
-            .iter()
-            .enumerate()
-            .filter(|(_, c)| geom::dist_to_segment(**c, a, b) < 0.01)
-            .map(|(i, c)| ((*c - a).dot(b - a), i))
-            .collect();
-        on.sort_by(|x, y| x.0.total_cmp(&y.0));
-        for pair in on.windows(2) {
-            let &[(_, i), (_, j)] = pair else { continue };
-            match edges.iter().position(|e| *e == (j, i)) {
-                Some(k) => {
-                    edges.swap_remove(k);
-                }
-                None => edges.push((i, j)),
-            }
-        }
-    }
-    let mut out = Vec::new();
-    while let Some((start, mut at)) = edges.pop() {
-        let mut ring = vec![start];
-        while at != start {
-            ring.push(at);
-            let mut on = edges.iter().enumerate().filter(|(_, (i, _))| *i == at).map(|(k, _)| k);
-            let next = on.next()?;
-            // Two ways on: pieces that touch at a corner only.
-            if on.next().is_some() {
-                return None;
-            }
-            at = edges.swap_remove(next).1;
-        }
-        let ring = geom::corners(&ring.iter().filter_map(|i| corners.get(*i).copied()).collect::<Vec<P2>>());
-        if geom::area(&ring) <= 0.0 {
-            return None;
-        }
-        out.push(ring);
-    }
-    let whole: f64 = rings.iter().map(|r| geom::area(r)).sum();
-    ((out.iter().map(|r| geom::area(r)).sum::<f64>() - whole).abs() <= 1.0 + whole * 1e-6).then_some(out)
+    let out: Vec<Vec<P2>> = regions.into_iter().map(|r| geom::corners(&r.outer)).collect();
+    let whole: f64 = rings.iter().map(|r| geom::area(r).abs()).sum();
+    ((out.iter().map(|r| geom::area(r)).sum::<f64>() - whole).abs() <= 100.0 + whole * 1e-6).then_some(out)
 }
 
 #[cfg(test)]

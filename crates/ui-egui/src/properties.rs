@@ -183,6 +183,8 @@ fn relevant(e: &Value, key: &str) -> bool {
         (_, "values.Opening Area") => !e["values"]["Opening Area"].is_null(),
         // Where a ceiling's slopes stop, how high they get and what they cover in plan: only where it slopes.
         (_, "flat_at" | "peak") => !e["slopes"].is_null(),
+        // Only a sloped ceiling of a tiled type says that its tiles aren't drawn.
+        (_, "grid_drawn") => !e["grid_drawn"].is_null(),
         (_, "plan_area_m2") if e["category"] == "ceiling" => !e["slopes"].is_null(),
         // An extrusion roof takes its pitch from its profile, not the footprint's slope.
         (_, "slope" | "rafter_cut" | "fascia_depth") => e["extrusion"].is_null(),
@@ -403,6 +405,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Constraints", "level", "Level", Level),
             ("Constraints", "offset", "Height Offset From Level", Length),
             ("Constraints", "flat_at", msg!("Flat Top At"), Limit(msg!("No flat top"))),
+            ("Graphics", "grid_drawn", msg!("Tile Grid Drawn"), Shown),
             ("Dimensions", "peak", msg!("Peak Height"), LengthShown),
             ("Dimensions", "area_m2", "Area", AreaShown),
             ("Dimensions", "plan_area_m2", msg!("Plan Area"), AreaShown),

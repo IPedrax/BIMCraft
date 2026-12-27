@@ -743,7 +743,11 @@ its file is what it was. `Ceiling::flat_at` is where the slopes stop: its unders
 `ceilings.rs` works it out (`Model::ceiling_shape`): the undersides are a pitched roof's faces over a roof of the ceiling's
 outline that is never kept (`roof_faces_by_edge`), an edge without a slope its gable, and the tops meet where their planes cross
 (`roof_tops_of`), the thickness square to each slope. One sloped edge asks no skeleton, which refuses some rooms for it: it is
-a plane from that edge up, level at `offset` where the room turns back behind it. `flat_at` then cuts each face where it gets
+a plane from that edge up, level at `offset` where the room turns back behind it; so are several edges in one line at one slope
+(a shed's, on both sides of a bay). A ceiling has no upright faces, so slopes that stand apart in height along an edge they
+share (`widest_step`) are refused, naming the edges they rise from: a jog in a wall that slopes makes them. Where the wall jogs
+into the room, a chimney breast's own edge is left upright; where it jogs out, the boundary is drawn straight across the bay and
+the bay has a ceiling of its own. `flat_at` then cuts each face where it gets
 there. Where several slopes leave part of a room none of them reaches, the command is refused and nothing changes. The shape is
 kept (`Derived::ceiling`) by what it is made of, its heights over `offset`, and shared by the model's copies: a pan, a turned
 camera or a level moved works nothing out again.
@@ -751,7 +755,7 @@ camera or a level moved works nothing out again.
 `Model::ceiling_prisms` is what every reader takes: the 3D view, sections, areas (along the slope) and volumes, the headroom
 over a stair, the faces components stand on and cut, and IFC, whose body is then a shell round each piece as a roof's is
 (`Model::ceiling_slabs`). `ceiling_under` is the plane of its underside over a point and `ceiling_heights` its lowest and highest.
-The reflected ceiling plan draws the ridges, hips and valleys and the edges of the flat top (`Shape::creases`) and no tile grid,
+The reflected ceiling plan draws the ridges, hips and valleys and the edges of the flat top (`Shape::creases`), its material's pattern and no tile grid (`elements` says `grid_drawn: false`, Properties Tile Grid Drawn),
 shows a ceiling that starts under its cut plane but rises over it, and a spot slope placed there reads the underside.
 
 Slopes go with their edges: through a move, a turn, a mirror (which turns the boundary round) and a copy; `edit_boundary` keeps
