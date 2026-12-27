@@ -62,6 +62,7 @@ mod framing_members;
 mod framing_ui;
 mod gpu;
 mod halftone;
+mod pictures;
 mod plant_pick;
 mod plants;
 mod plugin_form;
@@ -1002,8 +1003,10 @@ pub struct BimApp {
     pending_pick: Option<(Vec<Id>, Modifiers)>,
     /// How each schedule on screen is scrolled, zoomed and picked (`schedgrid.rs`).
     schedule_views: HashMap<Sheet, schedgrid::View>,
-    /// The photos schedules' cells show, on the graphics card.
-    schedule_photos: schedgrid::photos::Shown,
+    /// The project's pictures on the graphics card, one texture each for every view, sheet and cell that shows it.
+    pub(crate) pictures: pictures::Pictures,
+    /// What reads the system clipboard's picture.
+    pub(crate) clipboard_picture: fn() -> Option<Arc<egui::ColorImage>>,
     /// Each schedule row drawn this frame: its rectangle on screen and the elements it lists, so a click in a passive
     /// view can both make it active and pick the row.
     schedule_rows: Vec<(Sheet, Rect, Vec<Id>)>,
@@ -1358,7 +1361,7 @@ pub struct BimApp {
     /// The selected tag's leader's grip being dragged.
     tag_grip: Option<(Id, tagleader::Part)>,
     /// The selected image's corner being dragged: the image, and which corner.
-    pub(crate) image_grip: Option<(Id, usize)>,
+    pub(crate) image_grip: Option<(Id, image_grips::Grip)>,
     /// The selected scope box's grip being dragged (`scope_box.rs`).
     pub(crate) scope_box_grip: Option<(Id, crate::scope_box::Grip)>,
     /// The array whose spacing grip is being dragged (`array.rs`).
@@ -1727,6 +1730,13 @@ pub struct BimApp {
     pub(crate) pasting: Option<clipboard::Pasting>,
     /// What the right-click menu (or a family tab's Find) asked of the clipboard, for the next frame.
     pub(crate) clip_request: Option<clipboard::Request>,
+    /// Where on the window the right-click menu was opened last, and where a paste asked in one goes.
+    pub(crate) menu_at: Option<egui::Pos2>,
+    pub(crate) paste_point: Option<egui::Pos2>,
+    /// Picture files dropped on the window, until the pointer says where.
+    pub(crate) dropped: Option<pictures::Drop>,
+    /// The picture Copy to Clipboard last put on the system clipboard, if that was one.
+    pub(crate) copied_picture: Option<pictures::Copied>,
     /// What Copy to Clipboard last kept on a family tab (`editor/clipboard.rs`): the window's, so it outlives views and tabs.
     pub(crate) family_clip: Option<editor::clipboard::Held>,
     /// A paste the ribbon asked the system clipboard's text for, when, and on which tab (a family document's, or none: the
@@ -2808,7 +2818,8 @@ impl BimApp {
             passive: false,
             pending_pick: None,
             schedule_views: HashMap::new(),
-            schedule_photos: Default::default(),
+            pictures: Default::default(),
+            clipboard_picture: pictures::reader(),
             schedule_rows: Vec::new(),
             docking: dock::Docking::default(),
             ac: archicad::Workspace::default(),
@@ -3218,6 +3229,10 @@ impl BimApp {
             pasting: None,
             paste_asked: None,
             clip_request: None,
+            menu_at: None,
+            paste_point: None,
+            dropped: None,
+            copied_picture: None,
             family_clip: None,
             paste_choose: None,
             paste_where: None,
@@ -7085,6 +7100,8 @@ impl BimApp {
         let mut dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
         // Over the Assistant palette, a file is for the message.
         self.drop_on_assistant(ctx, &mut dropped);
+        // A picture goes in the view it is dropped on.
+        self.take_dropped_pictures(ctx, &mut dropped);
         // On a project, a family is loaded into it.
         self.drop_on_project(&mut dropped);
         self.opens.extend(dropped);
@@ -9441,7 +9458,7 @@ impl BimApp {
         }
         // Revit's Modify panel: small buttons in rows. Those taking the selection need one.
         let some = !self.selection.is_empty();
-        // Images and PDFs alone: what they take, moving, copying, mirroring and deleting, and nothing that trims or paints.
+        // Images and PDFs alone: what they take, moving, copying, turning, mirroring and deleting, and nothing that trims or paints.
         let images = some && self.images_selected();
         // The button lit while its tool is on (the two Mirrors told apart by how they take the axis, the two Trim/Extends by
         // how many they take).
@@ -9946,7 +9963,11 @@ impl BimApp {
                 for row in rows {
                     ui.horizontal(|ui| {
                         let taken = |tool: &Option<Tool>| {
-                            !images || matches!(tool, None | Some(Tool::Move(_) | Tool::Copy(_) | Tool::Scale(_) | Tool::Mirror { .. }))
+                            !images
+                                || matches!(
+                                    tool,
+                                    None | Some(Tool::Move(_) | Tool::Copy(_) | Tool::Rotate { .. } | Tool::Scale(_) | Tool::Mirror { .. })
+                                )
                         };
                         for (icon, label, tip, tool, enabled) in row.iter().filter(|b| taken(&b.3)) {
                             let active = tool.as_ref().is_some_and(|t| on(t, &self.tool) && *t != Tool::Modify);

@@ -1426,6 +1426,10 @@ msgstr ""
 msgid "Paste"
 msgstr "Incolla"
 
+#: crates/core/src/commands.rs:16180
+msgid "Pasted picture"
+msgstr "Immagine incollata"
+
 #: crates/core/src/fixtures.rs:489
 msgid "Patch Panel"
 msgstr "Pannello di permutazione"

@@ -658,15 +658,17 @@ pub static ALL: &[Command] = &[
         "image",
         ui_msg!("Image"),
         &[],
-        "{path | picture, name?, level?, view?, at?: [x, y], width?, link?, page?, front?, snaps?} places a picture (optional file stem `name`) in the plans of `level` (the \
-         first unless given), or with `view` (a plan) in that view only, as Revit's Insert > Image and Insert > PDF. A PDF's \
+        "{path | data | picture, name?, level?, view?, at?: [x, y], width?, link?, page?, front?, snaps?, angle?, crop?} places a picture (optional file stem `name`) in the plans of `level` (the \
+         first unless given), or with `view` (a plan) in that view only, or on a sheet (`view`, by its id or number), or in a section, an elevation or a detail view (`view`; `at` is along its line and up), as Revit's Insert > Image and Insert > PDF. A PDF's \
          `page` (the first unless given) is drawn over white at up to 150 dpi and 4096 px a side, and placed at its paper's \
          size at the plan's scale unless `width` says, so a drawing made at that scale lies true. A PNG, JPEG or WebP file (`path`, taken into \
-         the project as it is, a JPEG staying a JPEG, halved to fit 4096 px a side; one picture for the same file) or a picture the project holds (`picture`, its \
+         the project as it is, a JPEG staying a JPEG, halved to fit 4096 px a side; one picture for the same file), such a file's bytes as base64 (`data`, up \
+         to 32 MB of it; `name` is Pasted picture unless given, numbered when taken) or a picture the project holds (`picture`, its \
          id from `assets`). Its middle stands on `at` (the origin unless given), `width` mm across (10 mm a pixel unless \
-         given), as tall as its pixels say; it is drawn under the model, as a CAD import is, and moves and copies as any \
+         given), as tall as its pixels say, turned `angle` degrees counter-clockwise about it; `crop`, [left, top, right, bottom], cuts that share \
+         of the picture off each side, `at` and `width` being of what is left (`modify` with `crop` alone leaves it standing where it was); on a sheet `at` and `width` are the paper's, 96 px to the inch unless given. It is drawn under the model, as a CAD import is, and on a sheet over its views and under its lines and notes, in a section behind all it shows, seen where no model stands; it moves, turns and copies as any \
          element. `link: true` keeps its file, which `reload_image` and Manage Links read again. `front: true` draws it over \
-         the model. `snaps: true` (a PDF's, `modify` sets it after) snaps to its lines and its shapes' edges, their ends and \
+         the model, or a sheet's lines and notes. `snaps: true` (a PDF's, `modify` sets it after) snaps to its lines and its shapes' edges, their ends and \
          middles, as a CAD import's; its letters aren't snapped to. A PDF's text is drawn in the \
          fonts it embeds; one it only names, if of a standard family (Arial or Helvetica, Times New Roman, Courier New), in \
          this computer's font of it or one of the same widths (Liberation), else in a stand-in. Returns `id`, `picture`, `size` (px), `width` and `height` \
@@ -8326,9 +8328,10 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
                 extra.insert("size".into(), json!([w, h]));
             }
             extra.insert("height".into(), json!(im.height(m)));
+            extra.insert("angle".into(), json!(im.angle));
             if let Some([w, h]) = im.paper(m) {
                 extra.insert("paper".into(), json!(format!("{} × {} mm", w.round(), h.round())));
-                extra.insert("scale".into(), json!((im.width / w * 100.0).round() / 100.0));
+                extra.insert("scale".into(), json!((im.whole_width() / w * 100.0).round() / 100.0));
             }
             if let Some(missing) = m.pdfs.get(&im.picture).map(|d| d.missing_fonts()).filter(|f| !f.is_empty()) {
                 extra.insert("missing_fonts".into(), json!(missing.join(", ")));
@@ -16914,28 +16917,99 @@ fn page_param(c: &str, p: &Value) -> Result<Option<u32>, String> {
     }
 }
 
+/// The most `data` an `image` may be given: a picture's file in base64.
+const MAX_IMAGE_DATA: usize = 32 << 20;
+
+/// The sheet, the section, the elevation or the detail `view` names, by its id, its number or its name; none for a plan's.
+fn flat_view(m: &Model, p: &Value) -> Option<Id> {
+    let id = match p.get("view")? {
+        Value::String(n) if Guid::parse(n).is_none() => {
+            m.view_named(n).or_else(|| m.sheets().into_iter().find(|id| m.sheet(*id).is_some_and(|sh| sh.number == *n)))?
+        }
+        v => m.elements.id(serde_json::from_value::<Guid>(v.clone()).ok()?)?,
+    };
+    matches!(m.elements.get(id)?, Element::Sheet(_) | Element::Section(_) | Element::Elevation(_) | Element::DetailView(_)).then_some(id)
+}
+
+/// `crop`, how much of a picture is cut off at its left, top, right and bottom.
+fn crop_param(c: &str, v: &Value) -> Result<Option<[f64; 4]>, String> {
+    if v.is_null() {
+        return Ok(None);
+    }
+    serde_json::from_value::<[f64; 4]>(v.clone())
+        .map(|crop| Some(crop).filter(|v| *v != [0.0; 4]))
+        .map_err(|_| bad(c, format!("`crop` is [left, top, right, bottom], the share of the picture cut off at each, not {v}")))
+}
+
+/// A picture's angle, degrees, as it is kept: from -180 to 180.
+fn picture_angle(a: f64) -> f64 {
+    let a = degrees((a + 180.0).rem_euclid(360.0) - 180.0);
+    if a == -180.0 { 180.0 } else { a }
+}
+
 fn image(s: &mut Session, p: &Value) -> R {
     let c = "image";
     let m = &s.model;
     let (level, view) = if absent(p.get("view")) {
-        (level_param(c, m, p, "level")?, None)
+        (Some(level_param(c, m, p, "level")?), None)
+    } else if let Some(id) = flat_view(m, p) {
+        if !absent(p.get("level")) {
+            return Err(bad(c, "a sheet, a section or a detail has no level to give: leave `level` out"));
+        }
+        // A detail of a plan is of its level.
+        let level = m.plan_level(id).map(|l| m.guid(l));
+        if level.is_none() && flag(c, p, "snaps")? {
+            return Err(bad(c, "`snaps` is a plan's: leave it out on a sheet or in a section"));
+        }
+        (level, Some(m.guid(id)))
     } else {
-        let (level, plan) = plan_param(c, m, p, "view")?;
+        let (level, plan) = plan_param(c, m, p, "view").map_err(|e| match p.get("view").and_then(Value::as_str) {
+            Some(n) if Guid::parse(n).is_none() => bad(c, format!("no plan, section, elevation, detail or sheet is named `{n}`")),
+            _ => e,
+        })?;
         if !absent(p.get("level")) && level_param(c, m, p, "level")? != level {
             return Err(bad(c, "`view` is a plan of another level than `level`; give the one, or a plan of the other"));
         }
-        (level, Some(plan.unwrap_or(level)))
+        (Some(level), Some(plan.unwrap_or(level)))
     };
     let link = flag(c, p, "link")?;
     let at = point_opt(c, p, "at")?.unwrap_or(P2(0.0, 0.0));
     let page = page_param(c, p)?;
-    let (picture, path, paper) = match (string(c, p, "path")?, string(c, p, "picture")?) {
-        (Some(_), Some(_)) => return Err(bad(c, "give `path`, a PNG, JPEG or WebP file, or `picture`, one the project holds; not both")),
-        (None, None) => return Err(bad(c, "give `path`, a PNG, JPEG or WebP file, or `picture`, the id of one the project holds")),
-        (None, Some(id)) => {
-            if link {
-                return Err(bad(c, "`link` keeps the file a picture comes from: give `path`"));
+    let data = !absent(p.get("data"));
+    let (path, held) = (string(c, p, "path")?, string(c, p, "picture")?);
+    if link && path.is_none() {
+        return Err(bad(c, "`link` keeps the file a picture comes from: give `path`"));
+    }
+    let (picture, path, paper) = match (path, held) {
+        (None, None) if data => {
+            if page.is_some() {
+                return Err(bad(c, "`page` is a PDF's: give its `path`"));
             }
+            let bytes = match p.get("data").and_then(Value::as_str) {
+                Some(text) if text.len() > MAX_IMAGE_DATA => {
+                    return Err(bad(
+                        c,
+                        format!("`data` is {} characters of base64, up to {MAX_IMAGE_DATA}: make the picture smaller first", text.len()),
+                    ));
+                }
+                text => text.and_then(texture::unbase64).ok_or_else(|| bad(c, "`data` is a picture file's bytes in base64"))?,
+            };
+            let name = string(c, p, "name")?.filter(|n| !n.trim().is_empty());
+            let name = name.unwrap_or_else(|| m.language.word(msg!("Pasted picture")).to_string());
+            let m = s.model_mut();
+            let id = crate::photos::put_within(m, &name, &bytes, texture::MAX_PLACED_SIDE).map_err(|e| bad(c, format!("`data`: {e}")))?;
+            let picture = m.images.get(&id).cloned().ok_or_else(|| bad(c, "the picture wasn't taken in"))?;
+            (picture, None, None)
+        }
+        _ if data => return Err(bad(c, "give one of `path`, `data` and `picture`, not more")),
+        (Some(_), Some(_)) => return Err(bad(c, "give `path`, a PNG, JPEG or WebP file, or `picture`, one the project holds; not both")),
+        (None, None) => {
+            return Err(bad(
+                c,
+                "give `path`, a PNG, JPEG or WebP file, `data`, such a file's bytes in base64, or `picture`, the id of one the project holds",
+            ));
+        }
+        (None, Some(id)) => {
             let held = m.images.get(&id).cloned().ok_or_else(|| bad(c, format!("the project holds no picture `{id}`")))?;
             (held, None, None)
         }
@@ -16950,11 +17024,17 @@ fn image(s: &mut Session, p: &Value) -> R {
     };
     let (w, h) = picture.size();
     // A PDF's page at its paper's size at the plan's scale, so a drawing made at that scale lies true; a picture, 10 mm a pixel.
-    let width = match (num(c, p, "width")?, paper) {
-        (Some(w), _) => w,
-        (None, Some([mm, _])) => mm * crate::graphics::scale_of(&s.model, view.unwrap_or(level)),
-        (None, None) => w as f64 * 10.0,
+    // On a sheet, its paper's size, and a picture as big as a screen shows it.
+    let crop = p.get("crop").map(|v| crop_param(c, v)).transpose()?.flatten();
+    let on_paper = view.is_some_and(|v| s.model.sheet(v).is_some());
+    let shown = crop.map_or(1.0, |[l, _, r, _]| 1.0 - l - r);
+    let width = match (num(c, p, "width")?, paper, view.or(level)) {
+        (Some(w), ..) => w,
+        (None, Some([mm, _]), _) if on_paper => mm * shown,
+        (None, Some([mm, _]), Some(v)) => mm * crate::graphics::scale_of(&s.model, v) * shown,
+        _ => w as f64 * if on_paper { crate::photos::SCREEN_PX } else { 10.0 } * shown,
     };
+    let angle = picture_angle(angle_param(c, p, "angle")?.unwrap_or(0.0));
     let page = paper.map(|_| page.unwrap_or(1));
     let id = picture.id();
     let front = flag(c, p, "front")?;
@@ -16964,8 +17044,21 @@ fn image(s: &mut Session, p: &Value) -> R {
     if let Some(doc) = pdf {
         m.pdfs.entry(id.clone()).or_insert(doc);
     }
-    let placed =
-        crate::model::PlacedImage { picture: id.clone(), level, at, width, view, path, page, front, flip_x: false, flip_y: false, snaps };
+    let placed = crate::model::PlacedImage {
+        picture: id.clone(),
+        level,
+        at,
+        width,
+        view,
+        path,
+        page,
+        front,
+        flip_x: false,
+        flip_y: false,
+        snaps,
+        angle,
+        crop,
+    };
     let height = placed.height(m);
     let missing = m.pdfs.get(&id).map(|d| d.missing_fonts().to_vec()).unwrap_or_default();
     let new = m.insert(Element::Image(placed));
@@ -29463,13 +29556,10 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
             _ => None,
         },
     };
-    // With detailing, what is annotated in the source itself (not in its parent) is copied into the new view.
-    let mut notes: Vec<(Guid, Element)> = m
-        .elements
-        .iter()
-        .filter(|(_, e)| mode == "detailing" && m.annotation_plan(e) == Some(source))
-        .map(|(id, e)| (m.guid(*id), e.clone()))
-        .collect();
+    // With detailing, what is annotated in the source itself (not in its parent) is copied into the new view, its own pictures too.
+    let own = |e: &Element| m.annotation_plan(e) == Some(source) || matches!(e, Element::Image(im) if im.view == Some(source));
+    let mut notes: Vec<(Guid, Element)> =
+        m.elements.iter().filter(|(_, e)| mode == "detailing" && own(e)).map(|(id, e)| (m.guid(*id), e.clone())).collect();
     // A cloud before its tags, which name the copy of it.
     let of_cloud = |e: &Element| matches!(e, Element::Tag(t) if m.cloud(t.host).is_some());
     notes.sort_by_key(|(_, e)| of_cloud(e));
@@ -29499,6 +29589,7 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
             Element::RepeatingDetail(r) => r.view = guid,
             Element::Annotation(a) => a.view = guid,
             Element::Table(t) => t.view = guid,
+            Element::Image(im) => im.view = Some(guid),
             _ => {}
         }
         let cloud = matches!(&e, Element::DetailLine(l) if l.cloud.is_some());
@@ -35342,10 +35433,28 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
                         .ok_or_else(|| bad(c, format!("image {id}: `{k}` is a number above 0, not {val}")))?;
                     let width = match k.as_str() {
                         "height" => im.height(m).filter(|h| *h > 0.0).map(|h| n * im.width / h),
-                        _ => im.paper(m).map(|[w, _]| n * w),
+                        _ => im.paper(m).map(|[w, _]| n * w * im.width / im.whole_width()),
                     };
                     let width = width.ok_or_else(|| bad(c, format!("image {id} is no PDF's page: give its `width`")))?;
                     obj.insert("width".into(), json!(width));
+                    continue;
+                }
+                "angle" if matches!(e, Element::Image(_)) => {
+                    obj.insert("angle".into(), json!(picture_angle(angle_param(c, p, "angle")?.unwrap_or(0.0))));
+                    continue;
+                }
+                // Cropped, what is left of an image stays where it is, as large as it was, unless it is moved or sized too.
+                "crop" if matches!(e, Element::Image(_)) => {
+                    let Element::Image(im) = e else { continue };
+                    let crop = crop_param(c, val)?;
+                    if let Some(now) = im.cropped(m, crop) {
+                        for (key, v) in [("at", json!(now.at)), ("width", json!(now.width))] {
+                            if !fields.contains_key(key) {
+                                obj.insert(key.into(), v);
+                            }
+                        }
+                    }
+                    obj.insert("crop".into(), json!(crop));
                     continue;
                 }
                 // A component's Offset from Host: its host's offset on a plane, else its height over its level. Its Work Plane
@@ -36074,23 +36183,28 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             (ci.at, ci.angle) = turned(f, ci.at, ci.angle);
         }
         Element::Image(im) => {
-            // It stands square to the plan: turned, its middle goes round and it stays upright. Mirrored about an upright
-            // line it flips left to right, about a level one top to bottom.
+            // Turned, it turns with the rest. Mirrored about an upright line it flips left to right, about a level one top to
+            // bottom, about any other one or the other, turned as little as shows the same.
+            (im.at, im.angle) = match mo.slide {
+                Some(_) => (f(im.at), im.angle),
+                None => turned(f, im.at, im.angle),
+            };
             if mo.mirror {
-                let (o, x, y) = (f(im.at), f(im.at + P2(1.0, 0.0)), f(im.at + P2(0.0, 1.0)));
-                let (ex, ey) = (x - o, y - o);
-                if (ex.0 + 1.0).abs() < 1e-6 && (ey.1 - 1.0).abs() < 1e-6 {
+                if im.angle.abs() > 90.0 + 1e-9 {
                     im.flip_x = !im.flip_x;
-                } else if (ex.0 - 1.0).abs() < 1e-6 && (ey.1 + 1.0).abs() < 1e-6 {
-                    im.flip_y = !im.flip_y;
+                    im.angle = degrees(im.angle - 180.0 * im.angle.signum());
                 } else {
-                    return Err(bad(
-                        c,
-                        format!("image {id} is mirrored about an upright or a level line only: it stands square to the plan"),
-                    ));
+                    im.flip_y = !im.flip_y;
                 }
             }
-            im.at = f(im.at);
+            // Flipped both ways and turned is turned half round more, which Properties can say as it looks.
+            if im.flip_x && im.flip_y && im.angle.abs() > 1e-9 {
+                (im.flip_x, im.flip_y) = (false, false);
+                im.angle = picture_angle(im.angle + 180.0);
+            }
+            if im.angle.abs() < 1e-9 {
+                im.angle = 0.0;
+            }
         }
         Element::PointCloud(pc) => {
             if mo.mirror {
@@ -40991,6 +41105,7 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 Some(Element::RepeatingDetail(r)) => gone.contains(&r.view),
                 Some(Element::Spot(sp)) => gone.contains(&sp.view) || sp.host.is_some_and(|h| gone.contains(&h)),
                 Some(Element::CadImport(ci)) => ci.view.is_some_and(|v| gone.contains(&v)),
+                Some(Element::Image(im)) => im.view.is_some_and(|v| gone.contains(&v)),
                 // A board takes its circuits.
                 Some(Element::Circuit(x)) => gone.contains(&x.panel),
                 // And its panel schedules.
@@ -41277,6 +41392,7 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
                         Element::Spot(sp) => gone.contains(&sp.view) || sp.host.is_some_and(|h| gone.contains(&h)),
                         // An import in one view only goes with it.
                         Element::CadImport(ci) => ci.view.is_some_and(|v| gone.contains(&v)),
+                        Element::Image(im) => im.view.is_some_and(|v| gone.contains(&v)),
                         _ => false,
                     }
             })

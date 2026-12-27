@@ -502,6 +502,10 @@ msgstr "Een knop op het tabblad PyAddins die dit script uitvoert met de waarden 
 msgid "A calculator for coordinates: type a point as one system gives it and read it in another. Use it to check a survey point against the model, to give a contractor or a consultant the site coordinates of a point you know in the model, or to find where a GPS reading falls in the building. It only calculates: nothing in the project changes. Lengths are in mm; latitude and longitude in degrees."
 msgstr "Een rekenhulp voor coördinaten: typ een punt zoals één stelsel het geeft en lees het af in een ander. Gebruik het om een meetpunt te toetsen aan het model, om een aannemer of adviseur de terreincoördinaten te geven van een punt dat je in het model kent, of om te vinden waar een GPS-meting in het gebouw valt. Het rekent alleen: er verandert niets in het project. Lengtes zijn in mm; breedte- en lengtegraad in graden."
 
+#: crates/ui-egui/src/pictures.rs:298
+msgid "A ceiling plan shows no pictures: paste it in a floor plan or on a sheet."
+msgstr "Een plafondplan toont geen afbeeldingen: plak deze in een plattegrond of op een blad."
+
 #: crates/ui-egui/src/assistant.rs:614
 #: crates/ui-rune/src/ui/assistant/page.rs:222
 msgid "A chat is kept for each saved project, on this computer, beside settings.json (never in the project). A picture sent in it is not kept."
@@ -4527,11 +4531,11 @@ msgstr "Hernoemd binnenhalen"
 msgid "Bring the contour drawing in first: Insert > Import CAD."
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:171
-#: crates/ui-egui/src/lib.rs:9930
-#: crates/ui-egui/src/lib.rs:9935
+#: crates/ui-egui/src/context.rs:175
+#: crates/ui-egui/src/lib.rs:9774
+#: crates/ui-egui/src/lib.rs:9779
 msgid "Bring to Front"
-msgstr ""
+msgstr "Naar voorgrond"
 
 #: crates/ui-egui/src/lib.rs:9929
 msgid "Bring to Front: draw the selected detail elements over every other one in the view"
@@ -11381,6 +11385,10 @@ msgstr "Tekenen vanaf boven: begin waar de trap boven aankomt en teken naar bene
 msgid "Draw in"
 msgstr "Tekenen in"
 
+#: crates/ui-egui/src/properties.rs:4598
+msgid "Draw in Front of Lines"
+msgstr "Vóór de lijnen tekenen"
+
 #: crates/ui-egui/src/properties.rs:931
 #: crates/ui-rune/src/props/table.rs:444
 msgid "Draw in Front of Model"
@@ -14019,6 +14027,10 @@ msgstr ""
 #: crates/ui-egui/src/sketch.rs:1407
 msgid "Finish or cancel the sketch before leaving its plan."
 msgstr "Voltooi of annuleer de schets voor je het plan verlaat."
+
+#: crates/ui-egui/src/pictures.rs:358
+msgid "Finish or cancel the sketch first, then drop the pictures."
+msgstr "Voltooi of annuleer eerst de schets en sleep daarna de afbeeldingen."
 
 #: crates/ui-egui/src/editor/document.rs:1044
 #: crates/ui-rune/src/app/family/adaptive.rs:38
@@ -24817,6 +24829,10 @@ msgstr "De maatlijnen in deze weergaven plakken:"
 msgid "Paste: click where the copies go; Esc cancels."
 msgstr "Plakken: klik waar de kopieën moeten komen; Esc annuleert."
 
+#: crates/core/src/commands.rs:16180
+msgid "Pasted picture"
+msgstr "Geplakte afbeelding"
+
 #: crates/ui-egui/src/clipboard.rs:504
 #: crates/ui-rune/src/app/clip.rs:168
 msgid "Pasted {} elements."
@@ -25759,6 +25775,10 @@ msgstr "Kiezen…"
 msgid "Picture"
 msgstr "Afbeelding"
 
+#: crates/ui-egui/src/pictures.rs:323
+msgid "Picture pasted. Drag it to move it."
+msgstr "Afbeelding geplakt. Sleep om te verplaatsen."
+
 #: crates/ui-egui/src/asset_manager.rs:161
 #: crates/ui-egui/src/editor/parameter_image.rs:59
 #: crates/ui-egui/src/materials.rs:1456
@@ -25766,6 +25786,23 @@ msgstr "Afbeelding"
 #: crates/ui-rune/src/messages.rs:283
 msgid "Pictures"
 msgstr "Afbeeldingen"
+
+#: crates/ui-egui/src/pictures.rs:362
+msgid "Pictures go in floor plans, sections, elevations and sheets: open one, then drop them there."
+msgstr "Afbeeldingen horen in plattegronden, doorsneden, aanzichten en op bladen: open er een en sleep ze daarheen."
+
+#: crates/ui-egui/src/pictures.rs:296
+#: crates/ui-egui/src/pictures.rs:300
+msgid "Pictures go in floor plans, sections, elevations and sheets: open one, then paste."
+msgstr "Afbeeldingen horen in plattegronden, doorsneden, aanzichten en op bladen: open er een en plak dan."
+
+#: crates/ui-egui/src/pictures.rs:368
+msgid "Pictures left out, past the most a project holds: {}"
+msgstr "Weggelaten afbeeldingen, boven het maximum van een project: {}"
+
+#: crates/ui-egui/src/pictures.rs:396
+msgid "Pictures placed. Drag them to move them."
+msgstr "Afbeeldingen geplaatst. Sleep ze om ze te verplaatsen."
 
 #: crates/ui-egui/src/steel.rs:254
 #: crates/ui-egui/src/steel.rs:274
@@ -28885,6 +28922,10 @@ msgstr "Coördinaten herstellen"
 msgid "Reset Coordinates…"
 msgstr "Coördinaten herstellen…"
 
+#: crates/ui-egui/src/context.rs:166
+msgid "Reset Crop"
+msgstr "Bijsnijden ongedaan maken"
+
 #: crates/ui-egui/src/framing_members.rs:187
 msgid "Reset Members"
 msgstr "Elementen herstellen"
@@ -31351,11 +31392,11 @@ msgstr "Verzenden"
 msgid "Send Backward"
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:173
-#: crates/ui-egui/src/lib.rs:9943
-#: crates/ui-egui/src/lib.rs:9948
+#: crates/ui-egui/src/context.rs:177
+#: crates/ui-egui/src/lib.rs:9787
+#: crates/ui-egui/src/lib.rs:9792
 msgid "Send to Back"
-msgstr ""
+msgstr "Naar achtergrond"
 
 #: crates/ui-egui/src/lib.rs:9942
 msgid "Send to Back: draw the selected detail elements under every other one in the view, still over the model"

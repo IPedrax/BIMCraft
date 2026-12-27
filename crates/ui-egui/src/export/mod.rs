@@ -1178,7 +1178,7 @@ impl Preview {
         let pictures: Vec<egui::TextureId> = match &self.pictures {
             Some((k, textures)) if *k == key => textures.iter().map(egui::TextureHandle::id).collect(),
             _ => {
-                let loaded = crate::canvas::load_pictures(ui.ctx(), drawing, "export preview picture", egui::TextureOptions::LINEAR);
+                let loaded = crate::pictures::preview(ui.ctx(), drawing);
                 let ids = loaded.iter().map(egui::TextureHandle::id).collect();
                 self.pictures = Some((key, loaded));
                 ids

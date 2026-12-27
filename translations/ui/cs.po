@@ -501,6 +501,10 @@ msgstr ""
 msgid "A calculator for coordinates: type a point as one system gives it and read it in another. Use it to check a survey point against the model, to give a contractor or a consultant the site coordinates of a point you know in the model, or to find where a GPS reading falls in the building. It only calculates: nothing in the project changes. Lengths are in mm; latitude and longitude in degrees."
 msgstr ""
 
+#: crates/ui-egui/src/pictures.rs:298
+msgid "A ceiling plan shows no pictures: paste it in a floor plan or on a sheet."
+msgstr "Půdorys podhledu obrázky nezobrazuje: vložte jej do půdorysu nebo na výkres."
+
 #: crates/ui-egui/src/assistant.rs:614
 #: crates/ui-rune/src/ui/assistant/page.rs:222
 msgid "A chat is kept for each saved project, on this computer, beside settings.json (never in the project). A picture sent in it is not kept."
@@ -4526,11 +4530,11 @@ msgstr ""
 msgid "Bring the contour drawing in first: Insert > Import CAD."
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:171
-#: crates/ui-egui/src/lib.rs:9930
-#: crates/ui-egui/src/lib.rs:9935
+#: crates/ui-egui/src/context.rs:175
+#: crates/ui-egui/src/lib.rs:9774
+#: crates/ui-egui/src/lib.rs:9779
 msgid "Bring to Front"
-msgstr ""
+msgstr "Přenést do popředí"
 
 #: crates/ui-egui/src/lib.rs:9929
 msgid "Bring to Front: draw the selected detail elements over every other one in the view"
@@ -11380,6 +11384,10 @@ msgstr ""
 msgid "Draw in"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:4598
+msgid "Draw in Front of Lines"
+msgstr "Kreslit před čarami"
+
 #: crates/ui-egui/src/properties.rs:931
 #: crates/ui-rune/src/props/table.rs:444
 msgid "Draw in Front of Model"
@@ -14018,6 +14026,10 @@ msgstr ""
 #: crates/ui-egui/src/sketch.rs:1407
 msgid "Finish or cancel the sketch before leaving its plan."
 msgstr "Před opuštěním půdorysu dokončete nebo zrušte náčrt."
+
+#: crates/ui-egui/src/pictures.rs:358
+msgid "Finish or cancel the sketch first, then drop the pictures."
+msgstr "Nejprve dokončete nebo zrušte náčrt, potom obrázky přetáhněte."
 
 #: crates/ui-egui/src/editor/document.rs:1044
 #: crates/ui-rune/src/app/family/adaptive.rs:38
@@ -24816,6 +24828,10 @@ msgstr ""
 msgid "Paste: click where the copies go; Esc cancels."
 msgstr ""
 
+#: crates/core/src/commands.rs:16180
+msgid "Pasted picture"
+msgstr "Vložený obrázek"
+
 #: crates/ui-egui/src/clipboard.rs:504
 #: crates/ui-rune/src/app/clip.rs:168
 msgid "Pasted {} elements."
@@ -25758,6 +25774,10 @@ msgstr ""
 msgid "Picture"
 msgstr "Obrázek"
 
+#: crates/ui-egui/src/pictures.rs:323
+msgid "Picture pasted. Drag it to move it."
+msgstr "Obrázek vložen. Tažením jej přesunete."
+
 #: crates/ui-egui/src/asset_manager.rs:161
 #: crates/ui-egui/src/editor/parameter_image.rs:59
 #: crates/ui-egui/src/materials.rs:1456
@@ -25765,6 +25785,23 @@ msgstr "Obrázek"
 #: crates/ui-rune/src/messages.rs:283
 msgid "Pictures"
 msgstr "Obrázky"
+
+#: crates/ui-egui/src/pictures.rs:362
+msgid "Pictures go in floor plans, sections, elevations and sheets: open one, then drop them there."
+msgstr "Obrázky patří do půdorysů, řezů, pohledů a na výkresy: jeden otevřete a přetáhněte je tam."
+
+#: crates/ui-egui/src/pictures.rs:296
+#: crates/ui-egui/src/pictures.rs:300
+msgid "Pictures go in floor plans, sections, elevations and sheets: open one, then paste."
+msgstr "Obrázky patří do půdorysů, řezů, pohledů a na výkresy: jeden otevřete a vložte znovu."
+
+#: crates/ui-egui/src/pictures.rs:368
+msgid "Pictures left out, past the most a project holds: {}"
+msgstr "Vynechané obrázky nad maximum projektu: {}"
+
+#: crates/ui-egui/src/pictures.rs:396
+msgid "Pictures placed. Drag them to move them."
+msgstr "Obrázky umístěny. Přesunete je tažením."
 
 #: crates/ui-egui/src/steel.rs:254
 #: crates/ui-egui/src/steel.rs:274
@@ -28884,6 +28921,10 @@ msgstr ""
 msgid "Reset Coordinates…"
 msgstr ""
 
+#: crates/ui-egui/src/context.rs:166
+msgid "Reset Crop"
+msgstr "Zrušit oříznutí"
+
 #: crates/ui-egui/src/framing_members.rs:187
 msgid "Reset Members"
 msgstr ""
@@ -31350,11 +31391,11 @@ msgstr ""
 msgid "Send Backward"
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:173
-#: crates/ui-egui/src/lib.rs:9943
-#: crates/ui-egui/src/lib.rs:9948
+#: crates/ui-egui/src/context.rs:177
+#: crates/ui-egui/src/lib.rs:9787
+#: crates/ui-egui/src/lib.rs:9792
 msgid "Send to Back"
-msgstr ""
+msgstr "Přenést do pozadí"
 
 #: crates/ui-egui/src/lib.rs:9942
 msgid "Send to Back: draw the selected detail elements under every other one in the view, still over the model"

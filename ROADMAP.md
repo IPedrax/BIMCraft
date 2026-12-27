@@ -35,7 +35,7 @@ Sizes are rough effort for one developer working with agents: **S** a few days, 
   title block families stages 3 and 4 (#852), curtain wall panel openings (#847), a central model with borrowing in
   desktop Co-Work (#864), parallel and axonometric views on sheets (#883), viewport title templates (#890), letter spacing
   (#884), a live 3D view during edits (#903) and a Starting View (#902).
-- **The file** is a `.bimc` project (compact JSON, or zipped with Compressed save) with a `format` version (30 now): an older file, `.bimcraft` and `.json` ones too, is migrated
+- **The file** is a `.bimc` project (compact JSON, or zipped with Compressed save) with a `format` version (45 now): an older file, `.bimcraft` and `.json` ones too, is migrated
   on open, and a newer one is refused, saying so. A field this version doesn't know (a newer one's, in the same format) is
   left out and named, and the rest opens; commands still refuse a key they don't know.
 - **Ids and GUIDs**, as Revit's ElementId and UniqueId: every element, every library entry (types, materials, families,

@@ -1426,6 +1426,10 @@ msgstr "Частина"
 msgid "Paste"
 msgstr "Вставити"
 
+#: crates/core/src/commands.rs:16180
+msgid "Pasted picture"
+msgstr "Вставлене зображення"
+
 #: crates/core/src/fixtures.rs:489
 msgid "Patch Panel"
 msgstr "Комутаційна панель"

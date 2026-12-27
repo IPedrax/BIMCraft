@@ -502,6 +502,10 @@ msgstr "Кнопка на вкладке PyAddins запускает скрип�
 msgid "A calculator for coordinates: type a point as one system gives it and read it in another. Use it to check a survey point against the model, to give a contractor or a consultant the site coordinates of a point you know in the model, or to find where a GPS reading falls in the building. It only calculates: nothing in the project changes. Lengths are in mm; latitude and longitude in degrees."
 msgstr "Введите координаты точки в одной системе и получите их в другой. Можно сверить точку съёмки с моделью, передать подрядчику координаты на площадке или найти в здании точку GPS. Проект не изменяется. Длины задаются в миллиметрах, широта и долгота — в градусах."
 
+#: crates/ui-egui/src/pictures.rs:298
+msgid "A ceiling plan shows no pictures: paste it in a floor plan or on a sheet."
+msgstr "План потолка не показывает изображений: вставьте его в план этажа или на лист."
+
 #: crates/ui-egui/src/assistant.rs:614
 #: crates/ui-rune/src/ui/assistant/page.rs:222
 msgid "A chat is kept for each saved project, on this computer, beside settings.json (never in the project). A picture sent in it is not kept."
@@ -4527,11 +4531,11 @@ msgstr "Импортировать с переименованием"
 msgid "Bring the contour drawing in first: Insert > Import CAD."
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:171
-#: crates/ui-egui/src/lib.rs:9930
-#: crates/ui-egui/src/lib.rs:9935
+#: crates/ui-egui/src/context.rs:175
+#: crates/ui-egui/src/lib.rs:9774
+#: crates/ui-egui/src/lib.rs:9779
 msgid "Bring to Front"
-msgstr ""
+msgstr "На передний план"
 
 #: crates/ui-egui/src/lib.rs:9929
 msgid "Bring to Front: draw the selected detail elements over every other one in the view"
@@ -11381,6 +11385,10 @@ msgstr "Строить лестницу сверху вниз от точки в
 msgid "Draw in"
 msgstr "Создавать в"
 
+#: crates/ui-egui/src/properties.rs:4598
+msgid "Draw in Front of Lines"
+msgstr "Рисовать поверх линий"
+
 #: crates/ui-egui/src/properties.rs:931
 #: crates/ui-rune/src/props/table.rs:444
 msgid "Draw in Front of Model"
@@ -14019,6 +14027,10 @@ msgstr ""
 #: crates/ui-egui/src/sketch.rs:1407
 msgid "Finish or cancel the sketch before leaving its plan."
 msgstr "Завершите или отмените эскиз перед выходом из плана."
+
+#: crates/ui-egui/src/pictures.rs:358
+msgid "Finish or cancel the sketch first, then drop the pictures."
+msgstr "Сначала завершите или отмените эскиз, затем перетащите изображения."
 
 #: crates/ui-egui/src/editor/document.rs:1044
 #: crates/ui-rune/src/app/family/adaptive.rs:38
@@ -24817,6 +24829,10 @@ msgstr "Вставить размеры на следующие виды:"
 msgid "Paste: click where the copies go; Esc cancels."
 msgstr "Укажите место вставки копий. Esc отменяет вставку."
 
+#: crates/core/src/commands.rs:16180
+msgid "Pasted picture"
+msgstr "Вставленное изображение"
+
 #: crates/ui-egui/src/clipboard.rs:504
 #: crates/ui-rune/src/app/clip.rs:168
 msgid "Pasted {} elements."
@@ -25759,6 +25775,10 @@ msgstr "Выбрать…"
 msgid "Picture"
 msgstr "Изображение"
 
+#: crates/ui-egui/src/pictures.rs:323
+msgid "Picture pasted. Drag it to move it."
+msgstr "Изображение вставлено. Перетащите его, чтобы переместить."
+
 #: crates/ui-egui/src/asset_manager.rs:161
 #: crates/ui-egui/src/editor/parameter_image.rs:59
 #: crates/ui-egui/src/materials.rs:1456
@@ -25766,6 +25786,23 @@ msgstr "Изображение"
 #: crates/ui-rune/src/messages.rs:283
 msgid "Pictures"
 msgstr "Изображения"
+
+#: crates/ui-egui/src/pictures.rs:362
+msgid "Pictures go in floor plans, sections, elevations and sheets: open one, then drop them there."
+msgstr "Изображения размещаются на планах этажей, разрезах, фасадах и листах: откройте один из них и перетащите их туда."
+
+#: crates/ui-egui/src/pictures.rs:296
+#: crates/ui-egui/src/pictures.rs:300
+msgid "Pictures go in floor plans, sections, elevations and sheets: open one, then paste."
+msgstr "Изображения размещаются на планах этажей, разрезах, фасадах и листах: откройте один из них и вставьте."
+
+#: crates/ui-egui/src/pictures.rs:368
+msgid "Pictures left out, past the most a project holds: {}"
+msgstr "Пропущено изображений сверх предела проекта: {}"
+
+#: crates/ui-egui/src/pictures.rs:396
+msgid "Pictures placed. Drag them to move them."
+msgstr "Изображения размещены. Перетащите их, чтобы переместить."
 
 #: crates/ui-egui/src/steel.rs:254
 #: crates/ui-egui/src/steel.rs:274
@@ -28885,6 +28922,10 @@ msgstr "Сбросить координаты"
 msgid "Reset Coordinates…"
 msgstr "Сбросить координаты…"
 
+#: crates/ui-egui/src/context.rs:166
+msgid "Reset Crop"
+msgstr "Сбросить обрезку"
+
 #: crates/ui-egui/src/framing_members.rs:187
 msgid "Reset Members"
 msgstr "Сбросить элементы"
@@ -31351,11 +31392,11 @@ msgstr "Отправить"
 msgid "Send Backward"
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:173
-#: crates/ui-egui/src/lib.rs:9943
-#: crates/ui-egui/src/lib.rs:9948
+#: crates/ui-egui/src/context.rs:177
+#: crates/ui-egui/src/lib.rs:9787
+#: crates/ui-egui/src/lib.rs:9792
 msgid "Send to Back"
-msgstr ""
+msgstr "На задний план"
 
 #: crates/ui-egui/src/lib.rs:9942
 msgid "Send to Back: draw the selected detail elements under every other one in the view, still over the model"

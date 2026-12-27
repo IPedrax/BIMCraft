@@ -1775,7 +1775,7 @@ fn photo(
         rgba: p.rgba(w as u32, h as u32),
         ink: false,
         angle: 0.0,
-        full: Some(p.clone()),
+        full: Some(render::Full::whole(p.clone())),
     });
 }
 
@@ -2245,6 +2245,32 @@ pub fn scale_text(m: &Model, id: impl Key) -> String {
     scale_value(&scaled, m.language, m.units)
 }
 
+/// The picture `img` of section, elevation or detail `id`, its corner at `(ox, oy)`, over the pictures placed at its back, if any,
+/// as [`view_into`] draws them.
+fn section_image(
+    d: &mut Drawing,
+    m: &Model,
+    id: crate::ids::Guid,
+    view: View,
+    mut img: view3d::Image,
+    (ox, oy): (f32, f32),
+    drawn: &mut Vec<(usize, Id)>,
+) {
+    if let Some(behind) = render::section_behind(m, id, view) {
+        img.clear_paper();
+        let part = d.part;
+        for ((prim, owner), p) in behind.prims.into_iter().zip(behind.owners).zip(behind.parts) {
+            if let Some(owner) = owner {
+                drawn.push((d.prims.len(), owner));
+            }
+            d.part(p);
+            d.push(prim.moved(ox, oy));
+        }
+        d.part(part);
+    }
+    d.push(Prim::Image { at: (ox, oy), width: img.width, height: img.height, rgba: img.rgba, ink: false, angle: 0.0, full: None });
+}
+
 /// Each sheet of a file of FORMAT 22 or older given a sheet type: the one of the title block placed on it, made for it and
 /// named after the title block's type (`Family: Type` where another family has a type of that name), or the type of no title
 /// block for a sheet with none. Its old paper and orientation go: its paper is its title block's.
@@ -2434,15 +2460,7 @@ fn view_into(
                 None => render::section_at(m, id, view, 1.0),
             };
             if let Some(img) = img {
-                d.push(Prim::Image {
-                    at: (ox, oy),
-                    width: img.width,
-                    height: img.height,
-                    rgba: img.rgba,
-                    ink: false,
-                    angle: 0.0,
-                    full: None,
-                });
+                section_image(d, m, id, view, img, (ox, oy), drawn);
             }
             drawing
         }
@@ -2457,15 +2475,7 @@ fn view_into(
                 None => render::section_at(m, id, view, 1.0),
             };
             if let Some(img) = img {
-                d.push(Prim::Image {
-                    at: (ox, oy),
-                    width: img.width,
-                    height: img.height,
-                    rgba: img.rgba,
-                    ink: false,
-                    angle: 0.0,
-                    full: None,
-                });
+                section_image(d, m, id, view, img, (ox, oy), drawn);
             }
             drawing
         }
@@ -2658,6 +2668,18 @@ pub(crate) fn draw_with_projection(m: &Model, id: impl Key, traced: bool) -> Res
             }
         }
     }
+    // Pictures lie over the views and under what is drawn and written on the sheet, or over that too.
+    let images = |d: &mut Drawing, front: bool| {
+        for &(nid, e) in &on {
+            if let Element::Image(im) = e
+                && im.front == front
+            {
+                d.own(Some(nid));
+                render::image(d, m, im);
+            }
+        }
+    };
+    images(&mut d, false);
     for &(nid, e) in &on {
         if let Element::FilledRegion(r) = e
             && r.view == guid
@@ -2699,6 +2721,7 @@ pub(crate) fn draw_with_projection(m: &Model, id: impl Key, traced: bool) -> Res
             render::cloud_tags(&mut d, m, nid, |_| true);
         }
     }
+    images(&mut d, true);
     d.own(None);
     d.weigh(|_| true);
     Ok(Some((d, drawn)))

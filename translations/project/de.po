@@ -1425,6 +1425,10 @@ msgstr ""
 msgid "Paste"
 msgstr ""
 
+#: crates/core/src/commands.rs:16180
+msgid "Pasted picture"
+msgstr "Eingefügtes Bild"
+
 #: crates/core/src/fixtures.rs:489
 msgid "Patch Panel"
 msgstr "Patchpanel"

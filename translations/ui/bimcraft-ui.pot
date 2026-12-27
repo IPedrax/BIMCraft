@@ -502,6 +502,10 @@ msgstr ""
 msgid "A calculator for coordinates: type a point as one system gives it and read it in another. Use it to check a survey point against the model, to give a contractor or a consultant the site coordinates of a point you know in the model, or to find where a GPS reading falls in the building. It only calculates: nothing in the project changes. Lengths are in mm; latitude and longitude in degrees."
 msgstr ""
 
+#: crates/ui-egui/src/pictures.rs:298
+msgid "A ceiling plan shows no pictures: paste it in a floor plan or on a sheet."
+msgstr ""
+
 #: crates/ui-egui/src/assistant.rs:614
 #: crates/ui-rune/src/ui/assistant/page.rs:222
 msgid "A chat is kept for each saved project, on this computer, beside settings.json (never in the project). A picture sent in it is not kept."
@@ -11381,6 +11385,10 @@ msgstr ""
 msgid "Draw in"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:4598
+msgid "Draw in Front of Lines"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:931
 #: crates/ui-rune/src/props/table.rs:444
 msgid "Draw in Front of Model"
@@ -14018,6 +14026,10 @@ msgstr ""
 
 #: crates/ui-egui/src/sketch.rs:1407
 msgid "Finish or cancel the sketch before leaving its plan."
+msgstr ""
+
+#: crates/ui-egui/src/pictures.rs:358
+msgid "Finish or cancel the sketch first, then drop the pictures."
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:1044
@@ -24817,6 +24829,10 @@ msgstr ""
 msgid "Paste: click where the copies go; Esc cancels."
 msgstr ""
 
+#: crates/core/src/commands.rs:16180
+msgid "Pasted picture"
+msgstr ""
+
 #: crates/ui-egui/src/clipboard.rs:504
 #: crates/ui-rune/src/app/clip.rs:168
 msgid "Pasted {} elements."
@@ -25759,12 +25775,33 @@ msgstr ""
 msgid "Picture"
 msgstr ""
 
+#: crates/ui-egui/src/pictures.rs:323
+msgid "Picture pasted. Drag it to move it."
+msgstr ""
+
 #: crates/ui-egui/src/asset_manager.rs:161
 #: crates/ui-egui/src/editor/parameter_image.rs:59
 #: crates/ui-egui/src/materials.rs:1456
 #: crates/ui-egui/src/materials.rs:1463
 #: crates/ui-rune/src/messages.rs:283
 msgid "Pictures"
+msgstr ""
+
+#: crates/ui-egui/src/pictures.rs:362
+msgid "Pictures go in floor plans, sections, elevations and sheets: open one, then drop them there."
+msgstr ""
+
+#: crates/ui-egui/src/pictures.rs:296
+#: crates/ui-egui/src/pictures.rs:300
+msgid "Pictures go in floor plans, sections, elevations and sheets: open one, then paste."
+msgstr ""
+
+#: crates/ui-egui/src/pictures.rs:368
+msgid "Pictures left out, past the most a project holds: {}"
+msgstr ""
+
+#: crates/ui-egui/src/pictures.rs:396
+msgid "Pictures placed. Drag them to move them."
 msgstr ""
 
 #: crates/ui-egui/src/steel.rs:254
@@ -28883,6 +28920,10 @@ msgstr ""
 
 #: crates/ui-egui/src/coordinates.rs:849
 msgid "Reset Coordinates…"
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:166
+msgid "Reset Crop"
 msgstr ""
 
 #: crates/ui-egui/src/framing_members.rs:187

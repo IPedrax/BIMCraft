@@ -501,6 +501,10 @@ msgstr "Przycisk na karcie PyAddins, który uruchamia ten skrypt z bieżącymi w
 msgid "A calculator for coordinates: type a point as one system gives it and read it in another. Use it to check a survey point against the model, to give a contractor or a consultant the site coordinates of a point you know in the model, or to find where a GPS reading falls in the building. It only calculates: nothing in the project changes. Lengths are in mm; latitude and longitude in degrees."
 msgstr "Kalkulator współrzędnych: wprowadź punkt w jednym układzie i odczytaj go w innym. Użyj go, aby porównać punkt pomiarowy z modelem, podać wykonawcy lub konsultantowi współrzędne terenowe punktu znanego w modelu albo ustalić, gdzie w budynku wypada odczyt GPS. Wykonuje wyłącznie obliczenia: nie zmienia niczego w projekcie. Długości są podawane w mm; szerokość i długość geograficzna w stopniach."
 
+#: crates/ui-egui/src/pictures.rs:298
+msgid "A ceiling plan shows no pictures: paste it in a floor plan or on a sheet."
+msgstr "Plan sufitu nie pokazuje obrazów: wklej go na plan piętra lub na arkusz."
+
 #: crates/ui-egui/src/assistant.rs:614
 #: crates/ui-rune/src/ui/assistant/page.rs:222
 msgid "A chat is kept for each saved project, on this computer, beside settings.json (never in the project). A picture sent in it is not kept."
@@ -4526,11 +4530,11 @@ msgstr "Uwzględnij elementy o zmienionych nazwach"
 msgid "Bring the contour drawing in first: Insert > Import CAD."
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:171
-#: crates/ui-egui/src/lib.rs:9930
-#: crates/ui-egui/src/lib.rs:9935
+#: crates/ui-egui/src/context.rs:175
+#: crates/ui-egui/src/lib.rs:9774
+#: crates/ui-egui/src/lib.rs:9779
 msgid "Bring to Front"
-msgstr ""
+msgstr "Przesuń na wierzch"
 
 #: crates/ui-egui/src/lib.rs:9929
 msgid "Bring to Front: draw the selected detail elements over every other one in the view"
@@ -11380,6 +11384,10 @@ msgstr "Rysuj od góry: rozpocznij w miejscu, w którym schody dochodzą na gór
 msgid "Draw in"
 msgstr "Rysuj wewnątrz"
 
+#: crates/ui-egui/src/properties.rs:4598
+msgid "Draw in Front of Lines"
+msgstr "Rysuj przed liniami"
+
 #: crates/ui-egui/src/properties.rs:931
 #: crates/ui-rune/src/props/table.rs:444
 msgid "Draw in Front of Model"
@@ -14018,6 +14026,10 @@ msgstr ""
 #: crates/ui-egui/src/sketch.rs:1407
 msgid "Finish or cancel the sketch before leaving its plan."
 msgstr "Zakończ lub anuluj szkic przed opuszczeniem jego rzutu."
+
+#: crates/ui-egui/src/pictures.rs:358
+msgid "Finish or cancel the sketch first, then drop the pictures."
+msgstr "Najpierw zakończ lub anuluj szkic, a potem upuść obrazy."
 
 #: crates/ui-egui/src/editor/document.rs:1044
 #: crates/ui-rune/src/app/family/adaptive.rs:38
@@ -24816,6 +24828,10 @@ msgstr "Wklej wymiary do tych widoków:"
 msgid "Paste: click where the copies go; Esc cancels."
 msgstr "Wklej: kliknij miejsce docelowe kopii; Esc anuluje."
 
+#: crates/core/src/commands.rs:16180
+msgid "Pasted picture"
+msgstr "Wklejony obraz"
+
 #: crates/ui-egui/src/clipboard.rs:504
 #: crates/ui-rune/src/app/clip.rs:168
 msgid "Pasted {} elements."
@@ -25758,6 +25774,10 @@ msgstr "Wskaż…"
 msgid "Picture"
 msgstr "Obraz"
 
+#: crates/ui-egui/src/pictures.rs:323
+msgid "Picture pasted. Drag it to move it."
+msgstr "Obraz wklejony. Przeciągnij, aby go przesunąć."
+
 #: crates/ui-egui/src/asset_manager.rs:161
 #: crates/ui-egui/src/editor/parameter_image.rs:59
 #: crates/ui-egui/src/materials.rs:1456
@@ -25765,6 +25785,23 @@ msgstr "Obraz"
 #: crates/ui-rune/src/messages.rs:283
 msgid "Pictures"
 msgstr "Obrazy"
+
+#: crates/ui-egui/src/pictures.rs:362
+msgid "Pictures go in floor plans, sections, elevations and sheets: open one, then drop them there."
+msgstr "Obrazy umieszcza się na rzutach, przekrojach, elewacjach i arkuszach: otwórz jeden z nich i tam je upuść."
+
+#: crates/ui-egui/src/pictures.rs:296
+#: crates/ui-egui/src/pictures.rs:300
+msgid "Pictures go in floor plans, sections, elevations and sheets: open one, then paste."
+msgstr "Obrazy umieszcza się na rzutach, przekrojach, elewacjach i arkuszach: otwórz jeden z nich, a potem wklej."
+
+#: crates/ui-egui/src/pictures.rs:368
+msgid "Pictures left out, past the most a project holds: {}"
+msgstr "Pominięte obrazy ponad maksimum projektu: {}"
+
+#: crates/ui-egui/src/pictures.rs:396
+msgid "Pictures placed. Drag them to move them."
+msgstr "Obrazy umieszczone. Przeciągnij je, aby przesunąć."
 
 #: crates/ui-egui/src/steel.rs:254
 #: crates/ui-egui/src/steel.rs:274
@@ -28884,6 +28921,10 @@ msgstr "Resetuj współrzędne"
 msgid "Reset Coordinates…"
 msgstr "Resetuj współrzędne…"
 
+#: crates/ui-egui/src/context.rs:166
+msgid "Reset Crop"
+msgstr "Resetuj przycięcie"
+
 #: crates/ui-egui/src/framing_members.rs:187
 msgid "Reset Members"
 msgstr "Resetuj elementy"
@@ -31350,11 +31391,11 @@ msgstr "Wyślij"
 msgid "Send Backward"
 msgstr ""
 
-#: crates/ui-egui/src/context.rs:173
-#: crates/ui-egui/src/lib.rs:9943
-#: crates/ui-egui/src/lib.rs:9948
+#: crates/ui-egui/src/context.rs:177
+#: crates/ui-egui/src/lib.rs:9787
+#: crates/ui-egui/src/lib.rs:9792
 msgid "Send to Back"
-msgstr ""
+msgstr "Przesuń na spód"
 
 #: crates/ui-egui/src/lib.rs:9942
 msgid "Send to Back: draw the selected detail elements under every other one in the view, still over the model"

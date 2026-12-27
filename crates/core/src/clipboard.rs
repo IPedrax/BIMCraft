@@ -175,6 +175,7 @@ fn sort(e: &Element) -> Result<Sort, &'static str> {
         | Element::Tag(_)
         | Element::Dimension3D(_) => Sort::Annotation,
         Element::CadImport(ci) if ci.view.is_some() => Sort::Annotation,
+        Element::Image(im) if im.view.is_some() => Sort::Annotation,
         _ => Sort::Model,
     })
 }
@@ -184,6 +185,7 @@ fn view_of(m: &Model, e: &Element) -> Option<Guid> {
     match e {
         Element::Dimension3D(d) => Some(d.view),
         Element::CadImport(ci) => ci.view,
+        Element::Image(im) => im.view,
         _ => m.annotation_plan(e),
     }
 }
@@ -203,8 +205,8 @@ fn fits(m: &Model, e: &Element, to: &Frame) -> bool {
     }
 }
 
-/// Element `e`, a view-specific one, drawn in view `view` of frame `frame` instead.
-fn into_view(e: &mut Element, view: Guid, frame: &Frame) {
+/// Element `e`, a view-specific one, drawn in view `view` of frame `frame` instead; `section` is whether it was in a section.
+fn into_view(e: &mut Element, view: Guid, frame: &Frame, section: bool) {
     let plan = |frame: &Frame| match frame {
         Frame::Plan { level, .. } => Some(*level),
         _ => None,
@@ -224,6 +226,11 @@ fn into_view(e: &mut Element, view: Guid, frame: &Frame) {
             if let Some(l) = plan(frame) {
                 ci.level = l;
             }
+        }
+        Element::Image(im) => {
+            // From elsewhere into a section it comes in front, where the model doesn't hide it.
+            im.front |= matches!(frame, Frame::Section { .. }) && !section;
+            (im.view, im.level) = (Some(view), plan(frame));
         }
         Element::Text(Note { view: v, .. })
         | Element::Annotation(crate::model::Annotation { view: v, .. })
@@ -754,6 +761,7 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                 let shift = clip.frame_of(e).map_or(P2(0.0, 0.0), |f| f.to(frame)) + t.view_by;
                 let map = model_mo(shift);
                 let mo = crate::commands::Motion { map: &map, slide: Some(shift), mirror: false };
+                let from_e = e;
                 let mut e = match crate::commands::transformed("paste", from, id, &mo, &asked) {
                     Ok(e) => e,
                     Err(why) => {
@@ -761,7 +769,8 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                         continue;
                     }
                 };
-                into_view(&mut e, *view, frame);
+                let was = clip.frame_of(from_e);
+                into_view(&mut e, *view, frame, matches!(was, Some(Frame::Section { .. })));
                 if let (Some(Element::Tag(Tag { note: Some(was), .. })), Element::Tag(Tag { note: Some(now), .. })) =
                     (from.elements.get(id), &mut e)
                 {
@@ -780,6 +789,16 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                             continue;
                         }
                     }
+                }
+                // A picture from a plan or a section onto a sheet, or back, stays as big on paper as that view's scale makes it.
+                if let Element::Image(im) = &mut e {
+                    im.width *= match (was, frame) {
+                        (Some(Frame::Plan { .. } | Frame::Section { .. }), Frame::Sheet) => {
+                            1.0 / view_of(from, from_e).map_or(1.0, |v| crate::graphics::scale_of(from, v))
+                        }
+                        (Some(Frame::Sheet), Frame::Plan { .. } | Frame::Section { .. }) => crate::graphics::scale_of(to, *view),
+                        _ => 1.0,
+                    };
                 }
                 staged.push((id, e));
             }
