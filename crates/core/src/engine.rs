@@ -1040,9 +1040,14 @@ impl Session {
                                 m.elements.insert(id, Element::Railing(rl));
                             }
                         }
-                        // A stair core grown by a storey has its railings there too.
+                        // A stair core grown by a storey has its railings there too, and one a storey shorter none there.
                         for rl in crate::railings::sides::risen(&self.model, &before, &changed) {
                             self.model_mut().insert(Element::Railing(rl));
+                        }
+                        let sunk = crate::railings::sides::sunk(&self.model, &before, &changed);
+                        if !sunk.is_empty() {
+                            // One that can't go (pinned) stays, and draws nothing.
+                            let _ = crate::commands::delete_ids(self, &sunk);
                         }
                     }
                     // The drawings of sections on sheets stay put when their level heads take another room, whatever changed it. A
