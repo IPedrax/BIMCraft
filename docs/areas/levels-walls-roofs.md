@@ -964,7 +964,12 @@ Railing, fill it from the building code's `handrails` section (`codes/handrails.
 changes them and drawing a railing never reads the code. `railing` with `wall_type` gives each side of a stair the type it is
 due in one step: `wall_type` where a wall runs along the side, `type` where it is open (`railings/sides.rs`); a type with a
 handrail is flipped on the right side, so the handrail is over the steps on both. `middle_type` puts a handrail up the middle of
-each flight (`Railing::middle`) where the code's `reach` leaves some of the width out of reach. Each part of a railing is the `index`th of its type's
+each flight (`Railing::middle`) where the code's `reach` leaves some of the width out of reach. A railing up a multistorey
+stair is one element from the foot to the top on the side of the stair's well: `stairs::along_side` takes it round the well at each
+floor (`floor_turn`), the floor there a landing to it (`with_floors`). On the side people cross at the floors there is one for each
+storey (`Railing::storey`, `sides::by_storey`); a stair that grows a storey gets one there (`sides::risen`), and one whose storey is
+gone waits, drawn nowhere. `Railing::close_top` takes the well's railing on round the opening at the top floor, its handrail ending
+with the stair (`stairs::closing`). A plan shows what the railing has in the storeys its level sees (`railings::between`). Each part of a railing is the `index`th of its type's
 part along it (`PartAt`: a rail's pieces, a post's or a baluster's places, a panel's bays), and the railing may change one
 apart from its type (`Railing::parts`, `railing_part`; in the desktop, Tab over the selected railing picks one, Delete
 leaves it out): left out of the pattern, a post's or a baluster's height, a rail run on further, its own material, its own
