@@ -173,6 +173,8 @@ fn a_section_of_three_storeys_keeps_each_count_beside_its_flight_at_1_to_100() {
     // Nor in feet and inches, longer to write, at an eighth of an inch to the foot.
     run(&mut s, "units", json!({"length": "ft-in"}));
     run(&mut s, "scale", json!({"view": view, "scale": 96}));
+    // A sixteenth can't say the size whole, so it is marked as rounded.
+    assert_eq!(reads(&s, made[0].0)[2], "13 risers at 7 1/16\"± = 7'-8 1/8\"");
     let Some(Element::Dimension(d)) = s.model.elements.get(made[0].0) else { panic!() };
     let places = crate::render::dimension_text_places(&s.model, d);
     assert!(places.iter().all(|p| !p.leader), "no count leaves its flight: {places:?}");
