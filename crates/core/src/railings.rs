@@ -284,6 +284,19 @@ impl Line {
         self.pts.windows(2).zip(&self.at).filter_map(on).min_by(|x, y| x.0.total_cmp(&y.0)).map_or(0.0, |x| x.1)
     }
 
+    /// The point `s` along, straight on past its ends.
+    fn beyond(&self, s: f64) -> Option<P2> {
+        let (p, _, u) = self.point(s)?;
+        Some(p + u * (s - s.clamp(0.0, self.length())))
+    }
+
+    /// How far along it `p` is where that is past one of its ends, square to the way it goes there; none beside it.
+    fn past(&self, p: P2) -> Option<f64> {
+        let (s, len) = (self.nearest(p), self.length());
+        let over = self.point(s).map(|(q, _, u)| (p - q).dot(u))?;
+        (s < 1e-6 && over < -1.0 || s > len - 1e-6 && over > 1.0).then_some(s + over)
+    }
+
     /// Where a corner of it, if one is `s` along, is with the line moved `d` to its left: where a rail that far aside turns.
     fn aside(&self, s: f64, d: f64) -> Option<P2> {
         let i = self.at.iter().position(|a| (a - s).abs() < 1e-6)?;
@@ -2135,6 +2148,7 @@ pub(crate) fn redrawn(m: &Model, before: &Model, changed: &[crate::ids::Id]) -> 
             continue;
         }
         let old = Line::new(crate::stairs::railing(before, was));
+        let line = Line::new(crate::stairs::railing(m, now));
         let mut rl = now.clone();
         for e in &mut rl.parts {
             if turned {
@@ -2145,7 +2159,11 @@ pub(crate) fn redrawn(m: &Model, before: &Model, changed: &[crate::ids::Id]) -> 
             e.place = match at.on {
                 PlaceOn::Start if turned => Some(RailingPlace { on: PlaceOn::End, ..at }),
                 PlaceOn::End if turned => Some(RailingPlace { on: PlaceOn::Start, ..at }),
-                PlaceOn::Line => old.point(at.along).map(|(p, ..)| place_near(m, now, p)),
+                // Past an end of the railing as it is now, it waits there.
+                PlaceOn::Line => old.beyond(at.along).map(|p| match line.past(p) {
+                    Some(along) => RailingPlace { along: (along * 100.0).round() / 100.0, ..at },
+                    None => place_near(m, now, p),
+                }),
                 _ => Some(at),
             }
             .or(Some(at));
