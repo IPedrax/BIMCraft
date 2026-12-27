@@ -511,6 +511,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Text", "replace", msg!("Replace With Text"), Text),
             ("Other", "equality", msg!("Equality Display"), Flag),
             ("Other", "auto_text_outside", msg!("Move Narrow Text Outside"), Flag),
+            ("Other", "steps", msg!("Show Steps"), Flag),
             ("Other", "kind", "Kind", Shown),
             ("Other", "orient", msg!("Orientation"), Shown),
             ("Other", "at", msg!("Line Through"), Point),
@@ -1114,6 +1115,8 @@ fn type_rows(category: &str) -> &'static [(&'static str, &'static str, &'static 
             (C, "stringer_web", msg!("Channel Web Thickness")),
             (C, "stringer_flange", msg!("Channel Flange Thickness")),
             (C, "pan", msg!("Pan Thickness")),
+            (F, "strip_width", msg!("Strip Width")),
+            (F, "strip_setback", msg!("Strip Setback from Front Edge")),
             (C, "nosing_return", msg!("Tread Return")),
             (C, "nosing_cove", msg!("Cove Under Nosing")),
             (C, "carriage_width", msg!("Middle Stringer Width")),
@@ -4928,6 +4931,11 @@ impl BimApp {
                         continue;
                     }
                     if ids.len() == 1 && !relevant(&first, key) {
+                        continue;
+                    }
+                    // Show Steps is for a dimension along a stair's steps, which the core tells: no other has steps to count.
+                    let counts = |id: &Id| matches!(model.elements.get(id), Some(Element::Dimension(d)) if bimcraft_core::stairs::measure::countable(model, d));
+                    if key == "steps" && first["category"] == "dimension" && !ids.iter().all(counts) {
                         continue;
                     }
                     // A sub-division's offset is its own, and so is what a hedge or a planting area stands over its ground.

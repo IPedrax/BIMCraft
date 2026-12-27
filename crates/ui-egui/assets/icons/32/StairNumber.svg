@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>StairNumber</title>
+<g transform="translate(0.73 1.13) scale(1.3333)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<g transform="scale(.8)"><path d="M2.7 18.8h5.2v-5.3h5.3V8.2h5.2V4" fill="none"/></g>
+<path d="M21.5 16.5a4.5 4.5 0 1 1-9 0a4.5 4.5 0 1 1 9 0z M16 15.2l1.3-1v4.8" fill="none"/>
+</g>
+</g>
+</svg>

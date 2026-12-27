@@ -66,6 +66,9 @@ pub(crate) struct StairDraft {
     cover_material: String,
     /// What a steel pan stair's pans are filled with, "" for the structure's.
     fill_material: String,
+    /// What its contrast strips are made of, "" for the tread's; and whether only each flight's first and last step has one.
+    strip_material: String,
+    strip_ends: bool,
     /// Whether a pan chosen in this dialog has been given its first sheet.
     pan_started: bool,
     /// Whether its plans number its treads.
@@ -205,6 +208,8 @@ impl StairDraft {
             material: kind.material,
             cover_material: kind.cover_material,
             fill_material: kind.fill_material.clone(),
+            strip_material: kind.strip_material.clone(),
+            strip_ends: kind.strip_ends,
             pan_started: pans,
             numbers: kind.numbers,
             begin_riser: !kind.start_tread,
@@ -279,6 +284,8 @@ impl StairDraft {
         p["construction"] = json!(self.built());
         p["landing_stringers"] = json!(self.landing_stringers && matches!(self.built(), "stringers" | "carriage"));
         p["fill_material"] = json!(self.fill_material);
+        p["strip_material"] = json!(self.strip_material);
+        p["strip_ends"] = json!(self.strip_ends);
         let given = |key: &str| p[key].as_f64().is_some_and(|x| x > 0.0);
         if self.built() == "stringers" && given("stringer_web") != given("stringer_flange") {
             return Err(t("Channel stringers need both a Channel Web Thickness and a Channel Flange Thickness. Give both, or leave both at 0 for solid stringers.").to_string());
@@ -363,6 +370,8 @@ impl StairDraft {
                 original.edited = true;
             }
         }
+        // A strip has its other rows once it has a width, as typed last frame.
+        let striped = fields.iter().find(|f| f.1 == "strip_width").and_then(|f| m.units.parse(&f.3)).is_some_and(|x| x > 0.0);
         let mut size = |tb: &mut Table, key: &str, label: &str, about: &str| {
             if let Some((_, _, _, typed, original)) = fields.iter_mut().find(|f| f.1 == key) {
                 original.edited |= tb.text_changed(t(label), typed, hint, t(about));
@@ -482,6 +491,24 @@ impl StairDraft {
         choose(tb, t("Finish Edge Profile"), &mut self.finish_profile, &FINISH_PROFILES);
         let materials: Vec<String> = std::iter::once(String::new()).chain(m.materials.keys().cloned()).collect();
         tb.pick(t("Finish Material"), &mut self.cover_material, &materials);
+        tb.group(msg!("Contrast Strip"));
+        tb.note(t("A strip of another colour across each step near its front edge, so the edge is seen."));
+        size(tb, "strip_width", msg!("Strip Width"), msg!("How wide the strip across each step is. 0 for none."));
+        if striped {
+            size(
+                tb,
+                "strip_setback",
+                msg!("Strip Setback from Front Edge"),
+                msg!("How far back from the front edge of the step the strip starts. 0 puts it at the edge."),
+            );
+            let materials: Vec<String> = std::iter::once(String::new()).chain(m.materials.keys().cloned()).collect();
+            tb.pick(t("Strip Material"), &mut self.strip_material, &materials);
+            tb.check_about(
+                t("First and Last Step of Each Flight Only"),
+                &mut self.strip_ends,
+                t("Put a strip on the first and the last step of each flight only. Off, every step has one."),
+            );
+        }
         tb.group(msg!("Materials"));
         tb.pick(t("Structure Material"), &mut self.material, &materials);
         if self.pans() {

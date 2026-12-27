@@ -232,6 +232,27 @@ fn steel_pan_type_shots() {
     }
 }
 
+#[test]
+fn a_stair_type_s_contrast_strip_shows_its_other_rows_once_it_has_a_width() {
+    let mut h = app(r#"stair {"start": [0, 0], "angle": 0, "type": "Monolithic 150mm"}"#);
+    let of = ids(&h, "stair")[0];
+    let name = match h.state().session.model.elements.get(of) {
+        Some(Element::Stair(st)) => st.type_name.clone(),
+        _ => panic!("a stair"),
+    };
+    h.state_mut().select_and_edit_type(of);
+    h.run();
+    assert!(h.query_by_label("Strip Width").is_some(), "{}", h.state().status.text);
+    assert!(h.query_by_label("Strip Setback from Front Edge").is_none() && h.query_by_label("Strip Material").is_none());
+    retype(&mut h, "Strip Width", 0, "50");
+    retype(&mut h, "Strip Setback from Front Edge", 0, "25");
+    pick(&mut h, Role::CheckBox, "First and Last Step of Each Flight Only");
+    press(&mut h, "OK");
+    assert!(h.state().type_dialog.is_none(), "{}", h.state().status.text);
+    let kind = &h.state().session.model.types.stair[&name];
+    assert_eq!((kind.strip_width, kind.strip_setback, kind.strip_ends), (50.0, 25.0, true));
+}
+
 /// A project in metres, which shows two decimals: a layer 3 mm thick reads 0.00, and a sill of 55 mm 0.06. Type Properties
 /// reads its fields whole when OK or Apply is pressed, so a field left alone must not take what it shows for its value.
 const FINE: &str = r#"units {"length": "m"}
