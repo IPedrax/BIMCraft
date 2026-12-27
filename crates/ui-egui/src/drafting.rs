@@ -10,36 +10,73 @@ use bimcraft_core::render::{self, Drawing, View};
 use bimcraft_core::table::TableKind;
 use egui::{Sense, Ui};
 
-use crate::canvas::{self, PICK, Place, click_modifiers, color, pos};
+use crate::canvas::{self, PICK, Shown, click_modifiers, color, pos};
 use crate::pictures::Loaded;
 use crate::{BimApp, Status, Tool};
 
-/// The drafting view on screen as it was last drawn, kept while the project and the framing are the same, and the textures of
-/// its pictures.
+/// How much of the canvas a drawing is made past each of its sides, tried in turn: less where what a drawing may hold
+/// (the lines of a dense pattern) doesn't reach so far.
+const PAST: [f64; 3] = [1.0, 0.25, 0.0];
+
+/// The drafting view on screen as it was last drawn: moved with the view, and drawn again once the project has changed, the view
+/// has come past what is drawn, or a zoom has ended. With it, its triangles on the card, and the textures of its pictures.
 #[derive(Default)]
 pub(crate) struct Drawn {
-    kept: Option<(Weak<Model>, Id, View, Arc<Drawing>)>,
+    kept: Option<(Weak<Model>, Id, Arc<Drawing>)>,
+    /// The scale the view was last asked at: the same one twice, and a zoom has ended.
+    scale: Option<f64>,
+    /// Which of [`PAST`] the drawing took.
+    past: usize,
+    pub(crate) retained: crate::retained::Retained,
     textures: Loaded,
     /// How many times it was drawn.
     #[cfg(test)]
     pub(crate) times: usize,
 }
 
+/// Whether what `drawn` frames holds all `view` shows.
+fn covers(drawn: &View, view: &View) -> bool {
+    let ([lo, hi], [from, to]) = (drawn.shown(), view.shown());
+    // A pixel of play, for the rounding between them.
+    let play = 1.0 / view.scale;
+    lo.0 <= from.0 + play && lo.1 <= from.1 + play && hi.0 >= to.0 - play && hi.1 >= to.1 - play
+}
+
+/// `view` with `past` of its size more on each side.
+fn wider(view: View, past: f64) -> View {
+    let side = |v: u32| v.saturating_add(((f64::from(v) * past).ceil() as u32).saturating_mul(2));
+    View { width: side(view.width), height: side(view.height), ..view }
+}
+
 impl Drawn {
-    fn of(&mut self, model: &Arc<Model>, id: Id, view: View) -> Arc<Drawing> {
+    /// What to show of drafting view `id` at `view`, which may be framed otherwise: [`Shown`] places it.
+    pub(crate) fn of(&mut self, model: &Arc<Model>, id: Id, view: View) -> Arc<Drawing> {
         let weak = Arc::downgrade(model);
-        match &self.kept {
-            Some((m, of, v, d)) if m.ptr_eq(&weak) && *of == id && *v == view => Arc::clone(d),
-            _ => {
-                #[cfg(test)]
-                {
-                    self.times += 1;
-                }
-                let d = Arc::new(render::drafting(model, id, view));
-                self.kept = Some((weak, id, view, Arc::clone(&d)));
-                d
-            }
+        let zooming = self.scale.replace(view.scale).is_some_and(|s| s != view.scale);
+        let same = self.kept.as_ref().filter(|(m, of, _)| m.ptr_eq(&weak) && *of == id).map(|(.., d)| d);
+        if let Some(d) = same
+            && covers(&d.view, &view)
+            && (d.view.scale == view.scale || zooming && (0.5..=2.0).contains(&(view.scale / d.view.scale)))
+        {
+            return Arc::clone(d);
         }
+        if !same.is_some_and(|d| d.view.scale == view.scale) {
+            self.past = 0;
+        }
+        let drawing = loop {
+            #[cfg(test)]
+            {
+                self.times += 1;
+            }
+            let past = PAST.get(self.past).copied().unwrap_or_default();
+            let d = render::drafting(model, id, wider(view, past));
+            if !d.limited || past == 0.0 {
+                break Arc::new(d);
+            }
+            self.past += 1;
+        };
+        self.kept = Some((weak, id, Arc::clone(&drawing)));
+        drawing
     }
 }
 
@@ -92,13 +129,37 @@ impl BimApp {
         self.cowork_seen.pointer = local.map(|q| (id, view.mm(q)));
         self.image_grip_drag(ui, &response, rect, &view, id, None);
         let drawing = self.drafted.of(&model, id, view);
+        // A zoom shows the drawing it had, larger or smaller; the frame after it ends draws it at its own size.
+        if drawing.view.scale != view.scale {
+            ui.ctx().request_repaint();
+        }
         let textures = self.drafted.textures.of(ui.ctx(), &drawing, &mut self.pictures);
+        let drawing = Shown::new(drawing, view, rect.min);
+        let place = drawing.place;
         let lit: Vec<Id> = self.lit_selection();
         let pick = |q: (f32, f32)| drawing.pick(q, PICK);
         let hovered = local.and_then(pick);
         let p = ui.painter_at(rect);
         p.rect_filled(rect, 0.0, color(render::PAPER));
-        canvas::paint(&p, Place::at(rect.min), &drawing, &lit, hovered, self.thin, &textures);
+        // On the card, from triangles kept while the drawing is the same, as a plan is; else, or under a sketch, egui's shapes.
+        let kept = self.sketch.is_none()
+            && self.card.canvas().is_some_and(|pipeline| {
+                self.drafted.retained.paint(
+                    ui.ctx(),
+                    &pipeline,
+                    &p,
+                    place,
+                    rect.min,
+                    drawing.drawing(),
+                    &lit,
+                    hovered,
+                    self.thin,
+                    &textures,
+                )
+            });
+        if !kept {
+            canvas::paint(&p, place, &drawing, &lit, hovered, self.thin, &textures);
+        }
         self.image_frames(&p, rect, &view, id, hovered);
         // A region's boundary being sketched, over the drawing, as a plan draws it.
         if let Some(sk) = self.sketch.as_mut() {
@@ -130,9 +191,9 @@ impl BimApp {
             self.preview_in(&p, &model, &drawing, &view, id, id, q, hovered, ui.input(|i| i.modifiers.shift));
         }
         // A note being written, over the drawing.
-        self.note_canvas(ui, &response, &p, Place::at(rect.min), &drawing);
+        self.note_canvas(ui, &response, &p, place, &drawing);
         // A drag from an element moves the selection; from empty paper it boxes what it covers, as a plan's does.
-        self.flat_drag(&p, &model, &drawing, &view, id, rect, &response, ui, local, Place::at(rect.min));
+        self.flat_drag(&p, &model, &drawing, &view, id, rect, &response, ui, local);
         // A click, as a plan takes it: a quick press on the move counts too, so drawing by hand never loses one.
         if let Some(at) = self.clicked_at(&response) {
             let q = (at.x - rect.min.x, at.y - rect.min.y);

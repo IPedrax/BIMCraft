@@ -1730,7 +1730,8 @@ gives the identity plane (x right, y up, the origin at 0, 0), so the existing an
 `filled_region`, `text`, `dimension`, `repeating_detail` and `detail_group` name it in `view` and are in its millimetres; a
 dimension measures its own detail lines (or points), because there is no model to measure. `render::drafting` (and
 `render::drafting_at` for a sheet) draws its annotation alone, over the pictures placed in it (`image {view}`, those with `front` over
-it all); the window keeps the drawing while the project and the framing are the same (`drafting::Drawn`); elements copy and paste
+it all); the window draws a screen more on each side and moves that drawing, kept on the card, through a pan, drawing it again
+when the project changed, a zoom ended or the view came past it (`drafting::Drawn`); elements copy and paste
 between it and other views (`clipboard::Frame::Drafting`); `render::drafting_extent` gives its crop, else the bounds of
 what is drawn with a margin, and an empty view keeps a ten-metre sheet round its origin. `render::drafting_fit` fits it into
 a picture, as `render {view}` and the canvas do.

@@ -2,6 +2,7 @@
 
 use super::*;
 use bimcraft_core::model::PlacedImage;
+use bimcraft_core::render::View;
 use egui::{Color32, ColorImage};
 
 const LEVEL: Id = 100000;
@@ -520,6 +521,39 @@ fn a_picture_pasted_in_a_drafting_view_goes_behind_its_lines_and_drags_there() {
 }
 
 #[test]
+fn a_drafting_view_is_drawn_once_across_a_pan_and_once_after_a_zoom() {
+    let mut h = app("");
+    let id = h.state_mut().run("drafting_view", json!({"name": "Eave", "scale": 5})).unwrap()["id"].as_u64().unwrap();
+    let line = h.state_mut().run("detail_line", json!({"view": id, "points": [[-300, 0], [300, 0]]})).unwrap();
+    h.state_mut().open_sheet(Sheet::Drafting(id));
+    h.run();
+    let times = h.state().drafted.times;
+    // Every step of a pan moves the drawing there is, and a click finds the line where it now shows.
+    let before = h.state().canvas.view(id).unwrap();
+    let from = h.state().canvas.rect.center();
+    drag_screen(&mut h, from, from + vec2(80.0, 40.0), PointerButton::Middle);
+    drag_screen(&mut h, from, from + vec2(60.0, -90.0), PointerButton::Middle);
+    let panned = h.state().canvas.view(id).unwrap();
+    assert!(panned.scale == before.scale && ((panned.cx - before.cx) * before.scale).abs() > 100.0, "{panned:?}");
+    assert_eq!(h.state().drafted.times, times, "a pan draws nothing again");
+    click(&mut h, P2(100.0, 0.0));
+    assert_eq!(h.state().selection, [line["id"].as_u64().unwrap()]);
+    assert_eq!(h.state().drafted.times, times);
+    // A zoom moves it too, and draws it once when it ends.
+    for step in 1..=4 {
+        h.state_mut().canvas.zoom(id, 1.05);
+        h.step();
+        assert_eq!(h.state().drafted.times, times, "step {step}");
+    }
+    h.run();
+    assert_eq!(h.state().drafted.times, times + 1);
+    // Past what is drawn, it is drawn again.
+    h.state_mut().canvas.centre(id, P2(50_000.0, 0.0));
+    h.run();
+    assert_eq!(h.state().drafted.times, times + 2);
+}
+
+#[test]
 fn a_picture_copied_in_a_plan_pastes_in_a_drafting_view_as_itself() {
     let mut h = app(BOX);
     hover(&mut h, P2(3000.0, 2000.0));
@@ -691,4 +725,29 @@ fn a_detail_traced_over_a_scan_in_every_look() {
             }
         }
     }
+}
+
+#[test]
+fn a_dense_pattern_in_a_drafting_view_is_drawn_whole_though_less_is_drawn_past_the_canvas() {
+    let mut h = app("");
+    // 18 000 dashes on a canvas of a thousand by six hundred pixels, and nine times as many on the three by three drawn round it,
+    // where a drawing holds 50 000 of a pattern.
+    let dots = json!({"name": "Dots", "target": "model", "lines": [{"angle": 0, "spacing": 6, "dashes": [3, -2.5]}]});
+    h.state_mut().run("fill_pattern", dots).unwrap();
+    h.state_mut().run("filled_region_type", json!({"name": "Dots", "foreground": "Dots"})).unwrap();
+    let id = h.state_mut().run("drafting_view", json!({"name": "Eave", "scale": 5})).unwrap()["id"].as_u64().unwrap();
+    let ring = json!([{"points": [[-9000, -9000], [9000, -9000], [9000, 9000], [-9000, 9000]], "closed": true}]);
+    let region = h.state_mut().run("filled_region", json!({"view": id, "sketch": ring, "type": "Dots"})).unwrap()["id"].as_u64().unwrap();
+    let view = View { scale: 1.0, cx: 0.0, cy: 0.0, width: 1000, height: 600, angle: 0.0 };
+    let model = Arc::clone(&h.state().session.model);
+    let drawn = &mut h.state_mut().drafted;
+    drawn.times = 0;
+    let lines = |d: &bimcraft_core::render::Drawing| d.owners.iter().filter(|o| **o == Some(region)).count();
+    let d = drawn.of(&model, id, view);
+    assert!(!d.limited && lines(&d) > 30_000, "{} {:?}", lines(&d), d.notes);
+    assert_eq!((d.view.width, drawn.times), (1500, 2), "a quarter of the canvas past each side");
+    // The next one goes by what this one found.
+    let on = drawn.of(&model, id, View { cx: 900.0, ..view });
+    assert!(!on.limited);
+    assert_eq!(drawn.times, 3);
 }

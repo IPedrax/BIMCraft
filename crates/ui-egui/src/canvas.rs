@@ -540,11 +540,16 @@ impl Shown {
         Shown { drawing, place: Place { k, ..Place::at(origin + offset) }, offset }
     }
 
+    /// The drawing itself, for what keeps something made of it.
+    pub(crate) fn drawing(&self) -> &Arc<Drawing> {
+        &self.drawing
+    }
+
     fn own(&self, (x, y): (f32, f32)) -> (f32, f32) {
         ((x - self.offset.x) / self.place.k, (y - self.offset.y) / self.place.k)
     }
 
-    fn pick(&self, at: (f32, f32), tol: f32) -> Option<Id> {
+    pub(crate) fn pick(&self, at: (f32, f32), tol: f32) -> Option<Id> {
         self.drawing.pick_all_kept(self.own(at), tol / self.place.k).first().copied()
     }
 
@@ -8938,7 +8943,7 @@ impl BimApp {
         &self,
         p: &Painter,
         m: &Model,
-        d: &Drawing,
+        d: &Shown,
         v: &View,
         level: Id,
         key: Id,
@@ -8946,7 +8951,7 @@ impl BimApp {
         hovered: Option<Id>,
         shift: bool,
     ) {
-        let sc = Scene { p, m, d, place: Place::at(p.clip_rect().min), level, key, v };
+        let sc = Scene { p, m, d, place: d.place, level, key, v };
         self.preview(&sc, q, hovered, shift);
     }
 
@@ -8958,14 +8963,13 @@ impl BimApp {
         &mut self,
         p: &Painter,
         m: &Model,
-        d: &Drawing,
+        d: &Shown,
         v: &View,
         level: Id,
         rect: Rect,
         response: &Response,
         ui: &Ui,
         local: Option<(f32, f32)>,
-        place: Place,
     ) -> bool {
         let mut taken = false;
         // A release the view never saw (outside it, or the window) leaves no drag behind to swallow the next clicks.
@@ -8993,7 +8997,7 @@ impl BimApp {
             let square = ui.input(|i| i.modifiers.shift) || self.constrain;
             let by = self.dragged(m, level, v, base, q, &self.selection, square);
             let (a, b) = (v.px(base), v.px(base + by));
-            ghost(p, place, d, &self.selection, &|q| q + vec2(b.0 - a.0, b.1 - a.1));
+            ghost(p, d.place, d, &self.selection, &|q| q + vec2(b.0 - a.0, b.1 - a.1));
             taken = true;
         } else if let (Some(Drag::Box(from)), Some(q)) = (self.canvas.drag, local) {
             p.extend(box_shapes(rect, from, q));

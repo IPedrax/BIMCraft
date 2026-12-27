@@ -312,6 +312,14 @@ struct Key {
     look: Look,
 }
 
+impl Key {
+    /// [`Look::reach`], and all the drawing covers: one framed wider than the canvas (a drafting view's) is made whole.
+    fn reach(&self) -> egui::Rect {
+        let v = &self.drawing.view;
+        self.look.reach().union(egui::Rect::from_min_size(self.look.origin, egui::vec2(v.width as f32, v.height as f32)))
+    }
+}
+
 enum Kept {
     /// It draws nothing.
     Nothing,
@@ -580,7 +588,7 @@ fn build(
 ) -> Option<Kept> {
     use rayon::prelude::*;
     let d = &key.drawing;
-    let (at, reach, look) = (key.look.place(), key.look.reach(), &key.look);
+    let (at, reach, look) = (key.look.place(), key.reach(), &key.look);
     let set: HashSet<Id> = selected.iter().copied().collect();
     let hashes = hashes(d);
     let ranges = cuts(&hashes);
@@ -731,7 +739,7 @@ fn retint(pipeline: &Pipeline, key: &Key, mesh: &Mesh, tinted: &mut Tinted, sele
     if pieces > d.prims.len() / 4 + 16 {
         return false;
     }
-    let (at, reach, look) = (key.look.place(), key.look.reach(), &key.look);
+    let (at, reach, look) = (key.look.place(), key.reach(), &key.look);
     let mut tessellator = Tessellator::new(look.pixels_per_point, look.options, [1, 1], Vec::new());
     tessellator.set_clip_rect(reach);
     // All first: a piece that doesn't come out the same leaves what is kept as it was.
@@ -1058,6 +1066,45 @@ mod tests {
         assert!(today.iter().any(|b| *b != today[0]), "the window holds something");
         let differs = today.chunks(4).zip(kept.chunks(4)).filter(|(a, b)| a != b).count();
         assert!(differs <= crate::gpu::pixels_that_may_differ(), "{differs} pixels of the section's window differ");
+    }
+
+    /// The whole app's window on a drafting view with a line selected, panned once drawn: `pipeline` given or not; and how many
+    /// times its triangles were made.
+    fn drafting_window(card: &(wgpu::Device, wgpu::Queue), format: wgpu::TextureFormat, pipeline: Option<Arc<Pipeline>>) -> (Vec<u8>, u64) {
+        let mut s = Session::new();
+        let mut made = |c: &str, p: serde_json::Value| s.execute(c, &p).unwrap()["id"].as_u64().unwrap();
+        let view = made("drafting_view", serde_json::json!({"name": "Eave", "scale": 5}));
+        let line = made("detail_line", serde_json::json!({"view": view, "points": [[-300, 0], [300, 200]]}));
+        made("text", serde_json::json!({"view": view, "at": [0, 400], "text": "Slate on battens"}));
+        let square = serde_json::json!([{"points": [[-600, -600], [600, -600], [600, -100], [-600, -100]], "closed": true}]);
+        made("filled_region", serde_json::json!({"view": view, "sketch": square}));
+        let mut app = crate::BimApp::new(s);
+        app.open_sheet(crate::Sheet::Drafting(view));
+        app.selection = vec![line];
+        app.card.canvas = pipeline;
+        app.theme_wanted = Some(egui::ThemePreference::Light);
+        let ctx = Context::default();
+        let mut outputs: Vec<_> = (0..8).map(|i| step(&mut app, &ctx, i)).collect();
+        let (times, built) = (app.drafted.times, app.drafted.retained.built);
+        let v = app.canvas.view(view).unwrap();
+        app.canvas.centre(view, bimcraft_core::geom::P2(v.cx + 40.0 / v.scale, v.cy - 24.0 / v.scale));
+        outputs.extend((8..11).map(|i| step(&mut app, &ctx, i)));
+        assert_eq!((app.drafted.times, app.drafted.retained.built), (times, built), "a pan makes nothing again");
+        (pixels((&card.0, &card.1), format, &ctx, outputs), built)
+    }
+
+    /// A drafting view's drawing on kept triangles, moved by a pan, is the window egui draws, a pixel at most where the card's
+    /// renderer rounds otherwise.
+    #[test]
+    fn a_drafting_view_panned_on_kept_triangles_is_the_window_egui_draws() {
+        let Some(card) = card() else { return };
+        let format = wgpu::TextureFormat::Bgra8Unorm;
+        let pipeline = Arc::new(Pipeline::new(&card.0, &card.1, format));
+        let (today, off) = drafting_window(&card, format, None);
+        let (kept, on) = drafting_window(&card, format, Some(pipeline));
+        assert!(off == 0 && on > 0, "the two paths are the two paths");
+        let differs = today.chunks(4).zip(kept.chunks(4)).filter(|(a, b)| a != b).count();
+        assert!(differs <= crate::gpu::pixels_that_may_differ(), "{differs} pixels of the drafting view's window differ");
     }
 
     #[test]

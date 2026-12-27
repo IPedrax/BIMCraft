@@ -186,7 +186,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Đèn trần"
 
-#: crates/core/src/render.rs:8532
+#: crates/core/src/render.rs:8537
 msgid "Ceiling Plan"
 msgstr "Mặt bằng trần"
 
@@ -346,8 +346,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr "Cắt vào khay nhớ tạm"
 
-#: crates/core/src/render.rs:10762
-#: crates/core/src/render.rs:11292
+#: crates/core/src/render.rs:10768
+#: crates/core/src/render.rs:11298
 msgid "DN"
 msgstr "XUỐNG"
 
@@ -1052,7 +1052,7 @@ msgid "Multi-Category Tag"
 msgstr ""
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:8071
+#: crates/core/src/render.rs:8076
 msgid "NOT ENCLOSED"
 msgstr "KHÔNG KHÉP KÍN"
 
@@ -1292,8 +1292,8 @@ msgstr "Ranh giới khu đất"
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:8071
-#: crates/core/src/render.rs:8404
+#: crates/core/src/render.rs:8076
+#: crates/core/src/render.rs:8409
 msgid "REDUNDANT"
 msgstr "THỪA"
 
@@ -1830,8 +1830,8 @@ msgstr "Kiểu"
 msgid "Type Mark"
 msgstr ""
 
-#: crates/core/src/render.rs:10762
-#: crates/core/src/render.rs:11292
+#: crates/core/src/render.rs:10768
+#: crates/core/src/render.rs:11298
 msgid "UP"
 msgstr "LÊN"
 
