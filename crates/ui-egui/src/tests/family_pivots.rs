@@ -3,6 +3,7 @@
 //! plane's grip; and an unpivoted line's end dragged by its grip (T18).
 use super::family_views::{click_family, editor, open, view};
 use super::*;
+use crate::editor::select_box::Picked;
 use bimcraft_core::family::views::Which;
 use bimcraft_core::family::{PivotAt, PivotPoint, Val};
 use bimcraft_core::ids::Guid;
@@ -134,6 +135,29 @@ fn a_pivoted_planes_grip_writes_its_own_angle_and_a_lines_end_grip_moves_it() {
     drag_screen(&mut h, end, to, PointerButton::Primary);
     let l = editor(&h).lines[0].clone();
     assert!((l.end[1] - 200.0).abs() < 1.0 && l.start == [-450.0, 0.0, 0.0], "{l:?}");
+}
+
+#[test]
+fn a_pinned_reference_line_refuses_an_endpoint_or_rotation_grip_drag() {
+    let pivot = format!(r#", "pivot": {{"to": {{"planes": ["{HINGE}", "{CFB}"]}}, "parameter": "Swing Angle"}}"#);
+    for (pivot, rotates) in [("", false), (pivot.as_str(), true)] {
+        let mut h = in_plan(pivot, "");
+        let ed = h.state_mut().active_family_mut().unwrap();
+        ed.preview_type("Shut");
+        super::family_drag_move::pick(&mut h, &[Picked::Line(g(LEAF))]);
+        let ed = h.state_mut().active_family_mut().unwrap();
+        ed.pin_selected(true);
+        h.run();
+        let line = editor(&h).lines[0].clone();
+        let grips = &editor(&h).views.grips_shown;
+        assert_eq!(grips.len(), if rotates { 1 } else { 2 });
+        let from = grips.last().unwrap().1;
+        let to = round_the_hinge(&h, 900.0, 30.0);
+        drag_screen(&mut h, from, to, PointerButton::Primary);
+        assert_eq!(editor(&h).lines[0].end, line.end);
+        assert_eq!(value_of(&h, "Swing Angle"), 0.0);
+        assert!(h.state().status.text.contains("pinned"), "{}", h.state().status.text);
+    }
 }
 
 /// A door's swing in plan at 0°, 45° and 90° with its pivot's marker and swing range, the leaf's line selected; the rotate

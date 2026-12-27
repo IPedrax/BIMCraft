@@ -1,0 +1,6 @@
+{
+  "about": "How much taller a plant grows in a year, by its growth rate, mm. Used only where a plant's entry does not say how many years it takes to mature: they are then estimated as its mature height over this, and said to be an estimate.",
+  "source": "Arbor Day Foundation, tree guide, growth rate (https://www.arborday.org/shopping/Trees/growth.cfm): slow is 12 in (305 mm) or less a year, medium 13 to 24 in (330 to 610 mm), fast 25 in (635 mm) or more. The value of each class here is one inside it, the estimate's choice and not the source's.",
+  "height_per_year_mm": { "slow": 250, "moderate": 450, "fast": 750 },
+  "least_years": 1
+}

@@ -50,6 +50,16 @@ pub(crate) fn problems(f: &Family, has_material: &dyn Fn(&str) -> bool) -> (Vec<
 /// has no parameter of, and the ones that read words. `Wall Thickness`, the wall's own, counts as one of a door's or a
 /// window's; no other family's formulas may say it.
 fn formulas(f: &Family, out: &mut Vec<String>) {
+    // A family type parameter's formula reads others of its kind (T24): `Family::check` says what it may pick.
+    let choosing: BTreeSet<String> = f
+        .parameters
+        .iter()
+        .filter(|p| p.kind == Kind::FamilyType && p.formula.is_some())
+        .map(|p| format!("parameter `{}`", p.name))
+        .collect();
+    for (who, said, n) in unknown_in_code(f) {
+        out.push(format!("{who}: `{said}`: {}", not_a_parameter(&n, &f.parameters)));
+    }
     for (who, formula) in every_formula(f) {
         // A formula longer than what it may be is `Family::check`'s to count, not read again here.
         if formula.chars().count() > MAX_FORMULA {
@@ -61,7 +71,12 @@ fn formulas(f: &Family, out: &mut Vec<String>) {
                 for n in found {
                     if !known(f, &n) {
                         out.push(format!("{who}: formula `{formula}`: {}", not_a_parameter(&n, &f.parameters)));
-                    } else if let Some(p) = f.parameters.iter().find(|p| p.name == n && p.kind.text() && p.kind != Kind::Material) {
+                    } else if let Some(p) = f
+                        .parameters
+                        .iter()
+                        .find(|p| p.name == n && p.kind.text() && p.kind != Kind::Material)
+                        .filter(|p| !(p.kind == Kind::FamilyType && choosing.contains(&who)))
+                    {
                         // Words a formula can't read; a material's name is refused where it is worked out, as it always was.
                         out.push(format!("{who}: formula `{formula}` reads `{n}`, which is {}: a formula reads numbers", p.kind.said()));
                     }
@@ -71,6 +86,22 @@ fn formulas(f: &Family, out: &mut Vec<String>) {
     }
 }
 
+/// Each name a form's code reads (`p.Name`, `p["Name"]`) that isn't one of its parameters, as [`unknown_names`] gives a
+/// formula's: what holds it (`form 2: its code, line 4`), how the code reads it, and the name.
+fn unknown_in_code(f: &Family) -> Vec<(String, String, String)> {
+    let names: Vec<&str> = f.parameters.iter().map(|p| p.name.as_str()).chain(f.category.hosted().then_some(WALL)).collect();
+    let mut out = Vec::new();
+    for (i, form) in f.forms.iter().enumerate().filter(|(_, form)| !form.code.is_empty()) {
+        for r in super::code::reads(&form.code) {
+            if super::code::meant(&r.name, names.iter().copied()).is_none() {
+                let said = form.code.get(r.span.clone()).unwrap_or_default().to_string();
+                out.push((format!("form {}: its code, line {}", i + 1, r.line), said, r.name));
+            }
+        }
+    }
+    out
+}
+
 /// Whether a formula of `f` may say `name`: one of its parameters, or a door's or a window's `Wall Thickness`.
 fn known(f: &Family, name: &str) -> bool {
     f.reads(name)
@@ -78,7 +109,7 @@ fn known(f: &Family, name: &str) -> bool {
 
 /// Each name a formula of `f` says that isn't one of its parameters: the formula, the name, and what holds it.
 pub(crate) fn unknown_names(f: &Family) -> Vec<(String, String, String)> {
-    let mut out = Vec::new();
+    let mut out = unknown_in_code(f);
     for (who, formula) in every_formula(f) {
         if formula.chars().count() > MAX_FORMULA {
             continue;
@@ -139,8 +170,12 @@ pub(crate) fn every_formula(f: &Family) -> Vec<(String, &str)> {
             out.push((format!("parameter `{}`", p.name), formula.as_str()));
         }
     }
+    for e in f.profile.iter().flat_map(super::sketch::FormLine::exprs) {
+        add(&mut out, &|| "its profile".to_string(), e);
+    }
     for (i, form) in f.forms.iter().enumerate() {
-        let exprs = form.sketch_exprs().chain([&form.from, &form.to]).chain(&form.visible);
+        let used = form.sweep.iter().flat_map(super::forms::Swept::exprs);
+        let exprs = form.sketch_exprs().chain([&form.from, &form.to]).chain(&form.visible).chain(used);
         for e in exprs {
             add(&mut out, &|| format!("form {}", i + 1), e);
         }
@@ -156,9 +191,16 @@ pub(crate) fn every_formula(f: &Family) -> Vec<(String, &str)> {
             .chain(sym.arc.iter().flat_map(|c| c.centre.iter().chain([&c.radius, &c.from, &c.to])))
             .chain(label)
             .chain(dot)
-            .chain(sym.fill.iter().flat_map(super::Fill::exprs));
+            .chain(sym.fill.iter().flat_map(super::Fill::exprs))
+            .chain(sym.revisions.iter().flat_map(super::revision_table::RevisionTable::exprs))
+            .chain(sym.flip.iter().flat_map(|a| &a.at));
         for e in exprs {
             add(&mut out, &|| format!("symbol {}", i + 1), e);
+        }
+    }
+    for (i, a) in f.arrays.iter().enumerate() {
+        for e in a.exprs() {
+            add(&mut out, &|| format!("array {}", i + 1), e);
         }
     }
     for e in f.room_calculation_point.iter().flatten() {
@@ -190,12 +232,12 @@ pub(crate) fn every_formula(f: &Family) -> Vec<(String, &str)> {
     out
 }
 
-/// What the forms' boxes say, over every type: a void that reaches no solid before it (but a door's or a window's, which
+/// What the forms' boxes say, over every type: a void that reaches none of its targets (but a door's or a window's, which
 /// cuts its wall), a door's or
 /// a window's form wholly outside the opening it stands in, one thicker than the wall it's in, and
 /// a plan with nothing drawn on it. A fault every type has is one warning naming all of them.
 fn geometry(f: &Family, out: &mut Vec<String>) {
-    if f.category.hosted() && f.symbols.is_empty() {
+    if f.category.hosted() && !f.draws_in_plan() {
         out.push("its plan draws no symbols: a door's or a window's plan shows its swing or its sill, and this one shows nothing".into());
     }
     let number = |values: &BTreeMap<String, Val>, name: &str| match values.get(name) {
@@ -207,6 +249,7 @@ fn geometry(f: &Family, out: &mut Vec<String>) {
     if f.check_pivots().is_err() {
         return;
     }
+    let cutters: Vec<_> = (0..f.forms.len()).map(|i| f.cutters(i)).collect();
     let mut faults: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for ty in f.types.keys() {
         // A type whose formulas don't work out has `Family::check`'s error to say so; its geometry is beyond telling.
@@ -215,19 +258,51 @@ fn geometry(f: &Family, out: &mut Vec<String>) {
         };
         let shapes = f.shapes(&values);
         let wall = number(&values, WALL).unwrap_or(DEFAULT_WALL);
+        let (mut idle, mut used) = (BTreeMap::new(), BTreeSet::new());
         for void in shapes.iter().filter(|s| s.void) {
             let cuts = f.forms.get(void.index).map(super::Form::cuts).unwrap_or_default();
-            let cut = cuts.forms() && shapes.iter().any(|solid| !solid.void && solid.index < void.index && void.over(solid));
+            let cut =
+                cuts.forms() && shapes.iter().any(|solid| !solid.void && cutters[solid.index].contains(&void.index) && void.over(solid));
             // A door's or a window's cuts its wall ([`Family::host_voids`]), where it reaches it, unless it cuts the forms alone.
             let host = f.category.hosted() && cuts.host();
             // A work plane-based family's cuts the face it is placed on ([`Family::face_voids`]), where it reaches it.
-            if !cut && !(f.work_plane_based && cuts.host()) && (!host || void.max[1] <= -wall / 2.0 || void.min[1] >= wall / 2.0) {
-                let what = if host { "no solid form listed before it, nor its wall" } else { "no solid form listed before it" };
-                faults
-                    .entry(format!("form {}: its void passes through {what}; it cuts nothing", void.index + 1))
-                    .or_default()
-                    .insert(ty.clone());
+            let useless =
+                !cut && !(f.work_plane_based && cuts.host()) && (!host || void.max[1] <= -wall / 2.0 || void.min[1] >= wall / 2.0);
+            // An arrayed void cuts nothing only where none of its items does.
+            if !useless {
+                idle.remove(&void.index);
+                used.insert(void.index);
+            } else if !used.contains(&void.index) {
+                idle.insert(void.index, host);
             }
+        }
+        for (index, host) in idle {
+            let what = if host { "no solid form listed before it, nor its wall" } else { "no solid form listed before it" };
+            faults.entry(format!("form {}: its void passes through {what}; it cuts nothing", index + 1)).or_default().insert(ty.clone());
+        }
+        // One profile mitred along a path that leaves its plane is rolled on the way: said, since it no longer lies on the faces.
+        for i in (0..f.forms.len()).filter(|i| f.forms[*i].routed()) {
+            let Ok(route) = f.followed_path(i, &values) else { continue };
+            let leans = route.leans();
+            let Some((last, before)) = leans.split_last() else { continue };
+            let most = leans.iter().map(|l| l.1).fold(0.0, f64::max);
+            let legs = match before {
+                [] => format!("leg {}", last.0 + 1),
+                some => {
+                    let some: Vec<String> = some.iter().map(|l| (l.0 + 1).to_string()).collect();
+                    format!("legs {} and {}", some.join(", "), last.0 + 1)
+                }
+            };
+            let cure = if route.other_face_lies_flat() {
+                "; standing on the other face of its first edge (`sweep.on_face`), it lies flat all the way"
+            } else {
+                ""
+            };
+            let said = format!(
+                "form {}: along its path's {legs} the profile is turned up to {most:.0}\u{b0} off the faces that meet there, carried on from its first leg{cure}",
+                i + 1
+            );
+            faults.entry(said).or_default().insert(ty.clone());
         }
         if !f.category.hosted() {
             continue;

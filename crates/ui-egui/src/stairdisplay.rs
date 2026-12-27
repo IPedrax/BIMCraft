@@ -88,56 +88,59 @@ impl BimApp {
         };
         let ways = crate::stairtype::plan_ways();
         let (mut ok, mut apply, mut cancel) = (false, false, false);
-        let r = Modal::new(egui::Id::new("stair-display"), t("Stair Display")).width(460.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(&title);
-                if let Some(note) = &controlled {
-                    ui.label(note);
-                }
-                ui.add_enabled_ui(controlled.is_none(), |ui| {
-                    let mut by_type = dialog.draft.is_none();
-                    let tip = t("Each stair as its type's Floor Plan Display says");
-                    if ui.checkbox(&mut by_type, t("By Type")).on_hover_text(tip).changed() {
-                        // Leaving By Type starts from what the view had, else as the usual type has it.
-                        dialog.draft = if by_type { None } else { Some(dialog.own.unwrap_or_default()) };
+        let r = Modal::new(egui::Id::unique("stair-display"), t("Stair Display")).icon(crate::icons::Icon::Stair).width(460.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(&title);
+                    if let Some(note) = &controlled {
+                        ui.label(note);
                     }
-                    let shown = dialog.draft.unwrap_or_default();
-                    crate::properties::grid(ui, "stair-display-grid", |ui| {
-                        for (i, (key, label)) in LEVELS.into_iter().enumerate() {
-                            let l = ui.label(t(label));
-                            let now = way(&shown, i);
-                            let said = ways.iter().find(|(w, _)| *w == now).map_or("", |(_, s)| *s);
-                            let said = if by_type { t("By Type").to_string() } else { t(said).to_string() };
-                            ui.add_enabled_ui(!by_type, |ui| {
-                                egui::ComboBox::from_id_salt(("stair-display", key))
-                                    .selected_text(said)
-                                    .width(WAY_WIDTH)
-                                    .show_ui(ui, |ui| {
-                                        for (w, name) in &ways {
-                                            if ui.selectable_label(now == *w, t(name)).clicked()
-                                                && let Some(d) = dialog.draft.as_mut()
-                                            {
-                                                set_way(d, i, *w);
-                                            }
-                                        }
-                                    })
-                                    .response
-                                    .labelled_by(l.id);
-                            });
-                            ui.end_row();
+                    ui.add_enabled_ui(controlled.is_none(), |ui| {
+                        let mut by_type = dialog.draft.is_none();
+                        let tip = t("Each stair as its type's Floor Plan Display says");
+                        if ui.checkbox(&mut by_type, t("By Type")).on_hover_text(tip).changed() {
+                            // Leaving By Type starts from what the view had, else as the usual type has it.
+                            dialog.draft = if by_type { None } else { Some(dialog.own.unwrap_or_default()) };
                         }
+                        let shown = dialog.draft.unwrap_or_default();
+                        crate::properties::grid(ui, "stair-display-grid", |ui| {
+                            for (i, (key, label)) in LEVELS.into_iter().enumerate() {
+                                let l = ui.label(t(label));
+                                let now = way(&shown, i);
+                                let said = ways.iter().find(|(w, _)| *w == now).map_or("", |(_, s)| *s);
+                                let said = if by_type { t("By Type").to_string() } else { t(said).to_string() };
+                                ui.add_enabled_ui(!by_type, |ui| {
+                                    egui::ComboBox::from_id_salt(("stair-display", key))
+                                        .selected_text(said)
+                                        .width(WAY_WIDTH)
+                                        .show_ui(ui, |ui| {
+                                            for (w, name) in &ways {
+                                                if ui.selectable_label(now == *w, t(name)).clicked()
+                                                    && let Some(d) = dialog.draft.as_mut()
+                                                {
+                                                    set_way(d, i, *w);
+                                                }
+                                            }
+                                        })
+                                        .response
+                                        .labelled_by(l.id);
+                                });
+                                ui.end_row();
+                            }
+                        });
+                    });
+                    crate::typeprops::error(ui, dialog.error.as_deref());
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                        apply = ui.add_enabled(controlled.is_none() && dialog.draft != dialog.own, egui::Button::new(t("Apply"))).clicked();
+                        ok = ui.add_enabled(controlled.is_none(), egui::Button::new(t("OK"))).clicked();
                     });
                 });
-                crate::typeprops::error(ui, dialog.error.as_deref());
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    cancel = ui.button(t("Cancel")).clicked();
-                    apply = ui.add_enabled(controlled.is_none() && dialog.draft != dialog.own, egui::Button::new(t("Apply"))).clicked();
-                    ok = ui.add_enabled(controlled.is_none(), egui::Button::new(t("OK"))).clicked();
-                });
-            });
-        });
+            },
+        );
         if (ok || apply) && dialog.draft != dialog.own {
             let done = match &dialog.target {
                 Target::View(view) => {

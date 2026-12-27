@@ -69,6 +69,7 @@ pub fn worth(e: &Expr, values: &BTreeMap<String, Val>) -> Option<f64> {
         Expr::Number(x) => Some(*x),
         Expr::Formula(f) => bimcraft_core::family::eval(f, &mut |n| match values.get(n) {
             Some(Val::Number(x)) => Ok(*x),
+            Some(Val::Currency(amount)) => Ok(amount.number()),
             _ => Err(format!("`{n}` is not a number")),
         })
         .ok(),
@@ -169,6 +170,10 @@ fn stage(r: &Request, cancelled: Cancelled<'_>) -> Result<Option<Staged3>, Strin
         display: Default::default(),
         work_plane: None,
         parallel_frame: None,
+        oblique: None,
+        oblique_angle: None,
+        oblique_scale: None,
+        axonometric: None,
         background: Default::default(),
         scope_box: None,
     }));

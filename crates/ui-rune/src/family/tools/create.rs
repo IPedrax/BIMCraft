@@ -20,6 +20,7 @@ pub fn plane(st: &Staged, which: Which, a: P2, b: P2) -> Option<RefPlane> {
     let (start, end, up) = new_plane(st, which, a, b)?;
     Some(RefPlane {
         id: 0,
+        pinned: false,
         guid: Guid::new(),
         name: String::new(),
         start,
@@ -104,6 +105,7 @@ pub fn connector(kind: ConnectorKind, category: Category) -> Connector {
     let pipe = kind == ConnectorKind::Pipe;
     Connector {
         id: Default::default(),
+        pinned: false,
         guid: Default::default(),
         name: String::new(),
         kind,
@@ -117,6 +119,9 @@ pub fn connector(kind: ConnectorKind, category: Category) -> Connector {
         at: Some([Expr::Number(0.0), Expr::Number(0.0), Expr::Number(0.0)]),
         direction: pipe.then_some([Expr::Number(0.0), Expr::Number(0.0), Expr::Number(-1.0)]),
         size: pipe.then_some(Expr::Number(15.0)),
+        shape: None,
+        width: None,
+        depth: None,
         poles: 1,
         voltage: Expr::Number(if kind.electrical() { 220.0 } else { 0.0 }),
         load_va: Load::One(Expr::Number(0.0)),

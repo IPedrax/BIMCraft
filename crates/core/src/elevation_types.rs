@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::dims::Signs;
+use crate::level_heads::Sides;
 use crate::model::Model;
 use crate::text::TextType;
 use crate::units::Units;
@@ -261,6 +262,9 @@ pub struct LevelType {
     pub symbol: LevelSymbol,
     #[serde(default = "symbol_size")]
     pub symbol_size: f64,
+    /// The ends of its line it has a head at, where a view doesn't turn one on or off.
+    #[serde(default, skip_serializing_if = "Sides::is_default")]
+    pub heads: Sides,
     #[serde(default = "font")]
     pub font: String,
     #[serde(default = "text_size")]
@@ -286,6 +290,7 @@ impl Default for LevelType {
             show_name: true,
             symbol: LevelSymbol::None,
             symbol_size: symbol_size(),
+            heads: Sides::default(),
             font: font(),
             text_size: text_size(),
             bold: false,

@@ -338,7 +338,14 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                         &mut cx.model.types.floor,
                         &base,
                         |k| (k.thickness - typ.thickness).abs() < 0.05 && k.layers == typ.layers,
-                        FloorType { thickness: typ.thickness, layers: typ.layers.clone(), framing: None },
+                        FloorType {
+                            hardscape: false,
+                            thickness: typ.thickness,
+                            layers: typ.layers.clone(),
+                            framing: None,
+                            contours: Vec::new(),
+                            contour_datum: Default::default(),
+                        },
                     )
                 })
                 .clone()
@@ -350,6 +357,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                 }
                 for p in &s.pieces {
                     let floor = Floor {
+                        hardscape: None,
                         imported: None,
                         type_name: s.type_name.clone(),
                         level: s.level,
@@ -359,13 +367,20 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                         slope: 0.0,
                         arrow: None,
                         structural: false,
+                        exterior: false,
                         params: Default::default(),
                         sketch: Vec::new(),
                         shape: shape_of(&s.vertices, s.top, p),
                         framing: None,
                         framing_angle: None,
+                        framing_edits: Vec::new(),
                         pattern_origin: Default::default(),
                         pattern_angle: 0.0,
+                        pattern_lock: None,
+                        joined_by: Vec::new(),
+                        void_cuts: Vec::new(),
+                        shaft_exclusions: Vec::new(),
+                        compositions: Vec::new(),
                     };
                     let id = cx.model.insert(Element::Floor(floor));
                     cx.from.insert(id, format!("Floor {}", r.id));
@@ -404,6 +419,11 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                         offset: s.offset,
                         params: Default::default(),
                         sketch: Vec::new(),
+                        pattern_origin: None,
+                        pattern_angle: 0.0,
+                        pattern_lock: None,
+                        joined_by: Vec::new(),
+                        void_cuts: Vec::new(),
                     };
                     let id = cx.model.insert(Element::Ceiling(ceiling));
                     cx.from.insert(id, format!("Ceiling {}", r.id));
@@ -565,6 +585,7 @@ pub(crate) fn shafts(cx: &mut Import, f: &Facts, g: &Gathered) {
             height: micron(z1 - z0),
             base_offset: micron(z0 - mm(elevation)),
             sketch: Vec::new(),
+            params: Default::default(),
         };
         let id = cx.model.insert(Element::Shaft(shaft));
         cx.from.insert(id, format!("Shaft opening {}", r.id));

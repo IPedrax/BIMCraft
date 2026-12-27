@@ -299,3 +299,81 @@ fn untitled_backups_of_either_name_are_offered_at_startup() {
     assert!(h.state_mut().save_to(&dir.path().join("recovered.bimc")));
     until(&mut h, |_| !old.exists());
 }
+
+fn project_file(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
+    let path = dir.join(name);
+    let mut s = Session::new();
+    s.script(r#"wall {"points": [[0,0],[3000,0]]}"#).unwrap();
+    s.execute("save", &json!({"path": path})).unwrap();
+    path
+}
+
+#[test]
+fn each_open_project_writes_its_own_recovery_copy_and_goes_on_autosaving_across_switches() {
+    let dir = tempfile::tempdir().unwrap();
+    let alpha = project_file(dir.path(), "Alpha.bimc");
+    let beta = project_file(dir.path(), "Beta.bimc");
+    let mut h = app("");
+    enable(&mut h, &dir.path().join("temp"));
+    until(&mut h, |h| h.state().autosave.discovering == 0);
+    assert!(h.state_mut().open_path(&alpha));
+    let alpha_uid = h.state().project_seq;
+    until(&mut h, |h| h.state().autosave.discovering == 0);
+    h.state_mut().run("wall", json!({"points": [[0, 1000], [2000, 1000]]}));
+    due(&mut h);
+    assert!(h.state().autosave.busy, "Alpha's copy is being written");
+    // Beta comes forward while it is: its own changes go to its own copy, never into Alpha's.
+    assert!(h.state_mut().open_path(&beta));
+    h.run();
+    until(&mut h, |h| h.state().autosave.discovering == 0);
+    h.state_mut().run("wall", json!({"points": [[0, 1000], [2000, 1000]]}));
+    due(&mut h);
+    until(&mut h, |h| !h.state().autosave.busy);
+    assert!(backup_path(&beta).exists(), "Beta's copy");
+    assert!(backup_path(&alpha).exists(), "Alpha's copy, written before");
+    // Back to Alpha: its next change is written too, whatever became of the notice of the copy written while Beta was in front.
+    assert!(h.state_mut().switch_project_uid(alpha_uid));
+    let before = std::fs::read(backup_path(&alpha)).unwrap();
+    h.state_mut().run("wall", json!({"points": [[0, 2000], [2000, 2000]]}));
+    due(&mut h);
+    until(&mut h, |h| !h.state().autosave.busy);
+    assert_ne!(std::fs::read(backup_path(&alpha)).unwrap(), before, "Alpha's copy was written again");
+    // Closing Beta takes Beta's copy away and leaves Alpha's.
+    let ctx = h.ctx.clone();
+    let beta_uid = h.state().open_project_list().into_iter().find(|(_, _, n, _)| n == "Beta").unwrap().0;
+    h.state_mut().quit_discarded.insert(beta_uid);
+    h.state_mut().close_project_uid(beta_uid, &ctx);
+    until(&mut h, |_| !backup_path(&beta).exists());
+    assert!(backup_path(&alpha).exists());
+    // Quitting, with Alpha's changes let go, takes Alpha's too.
+    h.state_mut().quit_discarded.insert(alpha_uid);
+    let ctx = h.ctx.clone();
+    h.state_mut().guard(crate::Pending::Close, &ctx);
+    until(&mut h, |_| !backup_path(&alpha).exists());
+    assert!(h.state().closing);
+}
+
+#[test]
+fn quitting_takes_the_recovery_copy_of_a_clean_project_behind_the_one_in_front() {
+    let dir = tempfile::tempdir().unwrap();
+    let alpha = project_file(dir.path(), "Alpha.bimc");
+    let beta = project_file(dir.path(), "Beta.bimc");
+    let mut h = app("");
+    enable(&mut h, &dir.path().join("temp"));
+    until(&mut h, |h| h.state().autosave.discovering == 0);
+    assert!(h.state_mut().open_path(&alpha));
+    until(&mut h, |h| h.state().autosave.discovering == 0);
+    h.state_mut().run("wall", json!({"points": [[0, 1000], [2000, 1000]]}));
+    due(&mut h);
+    until(&mut h, |h| !h.state().autosave.busy);
+    assert!(backup_path(&alpha).exists());
+    // Alpha is saved, so clean, and goes behind Beta: its copy is still on disk.
+    assert!(h.state_mut().save_to(&alpha));
+    assert!(h.state_mut().open_path(&beta));
+    h.run();
+    until(&mut h, |h| h.state().autosave.discovering == 0);
+    let ctx = h.ctx.clone();
+    h.state_mut().guard(crate::Pending::Close, &ctx);
+    assert!(h.state().closing, "nothing to ask");
+    until(&mut h, |_| !backup_path(&alpha).exists());
+}

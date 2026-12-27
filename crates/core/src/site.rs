@@ -2,6 +2,42 @@
 //! from the map's ([`bearing`]).
 use crate::geom::P2;
 
+pub mod analysis;
+pub mod colours;
+pub mod contours;
+pub mod curb;
+pub mod cutfill;
+pub mod drape;
+pub mod excavate;
+pub mod flat;
+pub mod flow;
+pub mod grade;
+pub mod graded;
+pub mod ground;
+pub mod hardscape;
+pub mod hedge;
+pub mod heights;
+pub mod import;
+pub mod landxml;
+pub mod limits;
+pub mod numbering;
+pub mod path;
+pub mod planting;
+pub mod points;
+pub mod retaining;
+pub mod runoff;
+pub mod scanned;
+pub mod scatter;
+pub mod season;
+pub mod simplify;
+pub mod sloped;
+pub mod split;
+pub mod stormwater;
+pub mod subdivide;
+pub mod surface;
+pub mod topo;
+pub mod toposurface;
+
 /// Survey bearing (north/south toward east/west), and azimuth clockwise from north, of the line from `a` to `b`.
 /// A survey measures from north on the map, not the project's +y: `rotation` is the georeference's
 /// ([`crate::model::Georeference::rotation`], degrees counterclockwise from the map's east to the project's x axis), and the

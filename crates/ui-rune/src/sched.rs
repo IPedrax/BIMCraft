@@ -170,7 +170,7 @@ pub fn make(model: &Arc<Model>, kind: ViewKind) -> Shown {
         .columns
         .iter()
         .map(|c| {
-            let heading = Column { heading: t(&c.heading).to_string(), kind: c.kind };
+            let heading = Column { heading: t(&c.heading).to_string(), kind: c.kind, ..Column::default() };
             Head { title: schedule::heading(units, &heading), numeric: matches!(c.kind, Kind::Number | Kind::Length | Kind::Area) }
         })
         .collect();

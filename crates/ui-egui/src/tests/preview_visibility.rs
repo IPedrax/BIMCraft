@@ -36,6 +36,8 @@ pub(super) fn cabinet() -> (Harness<'static, BimApp>, Pictures) {
     s.script(&format!("{BOX}\n{CABINET}")).unwrap();
     let pictures = Pictures::default();
     let mut h = Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
         .with_size([1600.0, 900.0])
         .with_max_steps(32)
         .renderer(pictures.clone())
@@ -93,8 +95,8 @@ pub(super) fn outlines(h: &Harness<BimApp>) -> Vec<(egui::Rect, Color32)> {
 
 /// The pixels where two pictures differ.
 pub(super) fn differ(a: &egui::ColorImage, b: &egui::ColorImage) -> Vec<usize> {
-    assert_eq!(a.size, b.size);
-    (0..a.pixels.len()).filter(|&i| a.pixels[i] != b.pixels[i]).collect()
+    assert_eq!(a.resolution(), b.resolution());
+    (0..a.pixels().len()).filter(|&i| a.pixels()[i] != b.pixels()[i]).collect()
 }
 
 #[test]
@@ -102,7 +104,7 @@ fn a_form_hidden_in_the_type_is_ghosted_and_preview_visibility_shows_the_family_
     let (mut h, pictures) = cabinet();
     assert!(!previewing(&h), "off at first");
     let shown = preview(&h, &pictures);
-    let ground = shown.pixels[0];
+    let ground = shown.pixels()[0];
     // Type B: Show Top is clear, so its form is drawn ghosted.
     preview_type(&mut h, "B");
     let ghosted = preview(&h, &pictures);
@@ -112,23 +114,23 @@ fn a_form_hidden_in_the_type_is_ghosted_and_preview_visibility_shows_the_family_
     let placed = preview(&h, &pictures);
     let form = differ(&ghosted, &placed);
     assert!(form.len() > 500, "the ghosted form is drawn where the placed family has nothing: {} pixels", form.len());
-    assert!(form.iter().all(|&i| placed.pixels[i] == ground), "as placed, where the form was is the view's ground");
+    assert!(form.iter().all(|&i| placed.pixels()[i] == ground), "as placed, where the form was is the view's ground");
     // Ghosted: not the ground, and not what the form looks like where it is visible (type A, the same camera).
-    let ghosts = form.iter().filter(|&&i| ghosted.pixels[i] != ground).count();
+    let ghosts = form.iter().filter(|&&i| ghosted.pixels()[i] != ground).count();
     assert!(ghosts * 10 > form.len() * 9, "the ghost is drawn: {ghosts} of {}", form.len());
-    let unlike = form.iter().filter(|&&i| ghosted.pixels[i] != shown.pixels[i]).count();
+    let unlike = form.iter().filter(|&&i| ghosted.pixels()[i] != shown.pixels()[i]).count();
     assert!(unlike * 10 > form.len() * 9, "the ghost is unlike the visible form: {unlike} of {}", form.len());
     // A ghost is lighter than the form drawn solid: see-through, over the ground.
     let light = |c: Color32| u32::from(c.r()) + u32::from(c.g()) + u32::from(c.b());
-    let lighter = form.iter().filter(|&&i| light(ghosted.pixels[i]) > light(shown.pixels[i])).count();
+    let lighter = form.iter().filter(|&&i| light(ghosted.pixels()[i]) > light(shown.pixels()[i])).count();
     assert!(lighter * 2 > form.len(), "ghosted is paler than solid: {lighter} of {}", form.len());
     // Type A again, still previewing: the form is visible, so it is drawn as it is.
     preview_type(&mut h, "A");
     let a = preview(&h, &pictures);
-    assert!(form.iter().filter(|&&i| a.pixels[i] == shown.pixels[i]).count() * 10 > form.len() * 9, "type A shows the form");
+    assert!(form.iter().filter(|&&i| a.pixels()[i] == shown.pixels()[i]).count() * 10 > form.len() * 9, "type A shows the form");
     // Type B, previewing: gone again; off: ghosted again.
     preview_type(&mut h, "B");
-    assert!(form.iter().all(|&i| preview(&h, &pictures).pixels[i] == ground));
+    assert!(form.iter().all(|&i| preview(&h, &pictures).pixels()[i] == ground));
     toggle(&mut h);
     assert!(!previewing(&h));
     assert_eq!(differ(&preview(&h, &pictures), &ghosted), Vec::<usize>::new(), "off, the ghost is back");

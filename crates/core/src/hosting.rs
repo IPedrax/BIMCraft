@@ -119,11 +119,12 @@ impl FaceRole {
     }
 
     /// Whether an element of `category` has it to host on: a wall its two sides; a floor, a ceiling or a roof its top and
-    /// bottom.
+    /// bottom; a toposolid its top, the ground.
     pub fn of(self, category: &str) -> bool {
         match category {
             "wall" => matches!(self, FaceRole::Exterior | FaceRole::Interior),
-            "floor" | "ceiling" | "roof" => matches!(self, FaceRole::Top | FaceRole::Bottom),
+            "floor" | "hardscape" | "ceiling" | "roof" => matches!(self, FaceRole::Top | FaceRole::Bottom),
+            "toposolid" => self == FaceRole::Top,
             _ => false,
         }
     }
@@ -252,6 +253,12 @@ impl Placement {
         std::array::from_fn(|i| self.origin[i] + p[0] * a[i] + p[1] * b[i] + p[2] * c[i])
     }
 
+    /// A model point expressed in these orthonormal occurrence axes.
+    pub(crate) fn local(&self, p: P3) -> P3 {
+        let d = sub(p, self.origin);
+        self.axes.map(|axis| dot(d, axis))
+    }
+
     /// [`Placement::piece`] as the 3D view draws it: its triangles placed, its bottom and top theirs, and no outline in plan
     /// (none, and no holes), which a tilted piece would find as the hull of every triangle, for nothing.
     pub fn solid(&self, pc: &Piece) -> Piece {
@@ -260,27 +267,122 @@ impl Placement {
         Piece { tris, outline: Vec::new(), holes: Vec::new(), bottom, top, ..pc.clone() }
     }
 
+    /// The upright piece's plan rings and exact heights, with no triangle placement.
+    pub(crate) fn plan_piece(&self, pc: &Piece) -> Piece {
+        let ring = |r: &[P2]| r.iter().map(|q| self.place([q.0, q.1, 0.0])).map(|p| P2(p[0], p[1])).collect();
+        Piece {
+            outline: ring(&pc.outline),
+            holes: pc.holes.iter().map(|h| ring(h)).collect(),
+            bottom: self.origin[2] + pc.bottom,
+            top: self.origin[2] + pc.top,
+            tris: Vec::new(),
+            caps: pc.caps,
+            material: pc.material.clone(),
+            round: pc.round,
+            vis: pc.vis,
+            nested: pc.nested.clone(),
+            faces: Vec::new(),
+            keys: Vec::new(),
+            paint: Vec::new(),
+            form: pc.form,
+            path: pc.path.clone(),
+            sub: pc.sub,
+        }
+    }
+
     /// A piece of the family's (mirrored already, if it is) where the component stands. Upright, its outline is placed and
     /// its bottom and top are its own over the origin's height; tilted, its outline is what its triangles cover seen from
-    /// above (their hull) and its bottom and top theirs.
+    /// above ([`Placement::tilted_outline`]) and its bottom and top theirs.
     pub fn piece(&self, pc: &Piece) -> Piece {
         let tris: Vec<[P3; 3]> = pc.tris.iter().map(|t| t.map(|p| self.place(p))).collect();
         if self.upright {
-            let base = self.origin[2];
-            return Piece {
-                outline: pc.outline.iter().map(|q| self.place([q.0, q.1, 0.0])).map(|p| P2(p[0], p[1])).collect(),
-                holes: pc.holes.iter().map(|h| h.iter().map(|q| self.place([q.0, q.1, 0.0])).map(|p| P2(p[0], p[1])).collect()).collect(),
-                bottom: base + pc.bottom,
-                top: base + pc.top,
-                tris,
-                ..pc.clone()
-            };
+            return Piece { tris, faces: pc.faces.clone(), keys: pc.keys.clone(), paint: pc.paint.clone(), ..self.plan_piece(pc) };
         }
         let all = tris.iter().flatten();
         let (bottom, top) = all.clone().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[2]), hi.max(p[2])));
-        let outline = crate::geom::hull(all.filter(|p| p.iter().all(|v| v.is_finite())).map(|p| P2(p[0], p[1])).collect());
+        let outline = self.tilted_outline(pc);
         Piece { tris, outline, holes: Vec::new(), bottom, top, ..pc.clone() }
     }
+
+    /// What piece `pc` of the family's covers seen from above where the component stands tilted. One whose own outline is
+    /// hollowed (an elbow's, round its bend) keeps the hollow: leant a little, as an elbow before a falling pipe is, its own
+    /// outline halfway up it, leant with it; leant more, what its triangles cover together. Any other, and one stood on
+    /// its side, the hull of its corners.
+    pub(crate) fn tilted_outline(&self, pc: &Piece) -> Vec<P2> {
+        /// The least of its axis' height a piece leant a little, and one leant at all, keeps.
+        const LEANT: (f64, f64) = (0.985, 0.5);
+        /// The most triangles taken together.
+        const MOST: usize = 2000;
+        let flat = |p: P3| {
+            let q = self.place(p);
+            P2(q[0], q[1])
+        };
+        let finite = |p: &P2| p.0.is_finite() && p.1.is_finite();
+        let hull = || crate::geom::hull(pc.tris.iter().flatten().map(|p| flat(*p)).filter(finite).collect());
+        // Either way up: an elbow that turns the other way may be placed turned over.
+        let up = self.axes[2][2].abs();
+        if up < LEANT.1 || !hollowed(pc) {
+            return hull();
+        }
+        if up >= LEANT.0 {
+            let z = (pc.bottom + pc.top) / 2.0;
+            let mut ring: Vec<P2> = pc.outline.iter().map(|q| flat([q.0, q.1, z])).collect();
+            if crate::geom::area(&ring) < 0.0 {
+                ring.reverse();
+            }
+            return if ring.iter().all(finite) { ring } else { hull() };
+        }
+        if pc.tris.len() > MOST {
+            return hull();
+        }
+        silhouette(pc.tris.iter().map(|t| (t.map(|p| p.map(f64::to_bits)), t.map(flat)))).unwrap_or_else(hull)
+    }
+}
+
+/// Whether piece `pc`'s own outline is hollowed, as an elbow's round its bend: its hull would cover more than it does.
+pub(crate) fn hollowed(pc: &Piece) -> bool {
+    pc.holes.is_empty() && crate::geom::area(&pc.outline).abs() < 0.98 * crate::geom::area(&crate::geom::hull(pc.outline.clone())).abs()
+}
+
+/// The outline seen from above of a closed body, its triangles given as their corners' keys and where those fall in plan: the
+/// longest way round between what faces up and what doesn't, counter-clockwise. None where that makes no loop.
+fn silhouette(tris: impl Iterator<Item = ([[u64; 3]; 3], [P2; 3])>) -> Option<Vec<P2>> {
+    use std::collections::BTreeMap;
+    let mut at: BTreeMap<[u64; 3], P2> = BTreeMap::new();
+    let mut edges: std::collections::BTreeSet<([u64; 3], [u64; 3])> = Default::default();
+    for (keys, plan) in tris {
+        if !plan.iter().all(|p| p.0.is_finite() && p.1.is_finite()) || crate::geom::area(&plan) <= 1e-3 {
+            continue;
+        }
+        at.extend(keys.into_iter().zip(plan));
+        for (i, j) in [(0, 1), (1, 2), (2, 0)] {
+            // An edge between two that face up is walked both ways, and is no rim.
+            if !edges.remove(&(keys[j], keys[i])) {
+                edges.insert((keys[i], keys[j]));
+            }
+        }
+    }
+    let mut next: BTreeMap<[u64; 3], Vec<[u64; 3]>> = BTreeMap::new();
+    for (a, b) in edges {
+        next.entry(a).or_default().push(b);
+    }
+    let mut best: Option<(f64, Vec<P2>)> = None;
+    while let Some(start) = next.iter().find(|(_, to)| !to.is_empty()).map(|(k, _)| *k) {
+        let mut ring = Vec::new();
+        let mut here = start;
+        while let Some(to) = next.get_mut(&here).and_then(Vec::pop) {
+            ring.extend(at.get(&here).copied());
+            here = to;
+            if here == start {
+                break;
+            }
+        }
+        let area = crate::geom::area(&ring);
+        if here == start && ring.len() >= 3 && best.as_ref().is_none_or(|(most, _)| area > *most) {
+            best = Some((area, ring));
+        }
+    }
+    best.filter(|(area, _)| *area > 0.0).map(|(_, ring)| ring)
 }
 
 /// `v` turned by the least turn that takes the vertical to `n`, a unit vector (Rodrigues' formula about up × n).
@@ -340,7 +442,8 @@ impl Model {
         }
         let Some(h) = c.host else { return (upright, true) };
         let Some(at) = self.host_at(&h) else { return (upright, true) };
-        let always_vertical = self.families.get(&c.family).is_none_or(|f| f.always_vertical);
+        // A family that isn't work plane-based stands on the ground plumb, as on a level.
+        let always_vertical = self.families.get(&c.family).is_none_or(|f| f.always_vertical || !f.work_plane_based);
         let z = vertical_z(at.normal, always_vertical).unwrap_or(at.normal);
         let up = z[0].abs() < 1e-12 && z[1].abs() < 1e-12 && z[2] > 0.0;
         match at.across {
@@ -478,6 +581,15 @@ impl Model {
                 let t = self.types.ceiling.get(&c.type_name).map_or(0.0, |t| t.thickness);
                 vec![(c.boundary.clone(), under, walls::Plane::flat(under.z + t))]
             }
+            // The ground as it lies: a toposolid's own top and its sub-divisions', each raised by its offset, so what
+            // stands on a toposolid rises with a sub-division made under it.
+            Element::Toposolid(t) => {
+                let thickness = self.toposolid_thickness(t);
+                crate::site::cutfill::ground(self, t)
+                    .into_iter()
+                    .map(|(ring, top)| (ring, walls::Plane { z: top.z - thickness, ..top }, top))
+                    .collect()
+            }
             _ => Vec::new(),
         }
     }
@@ -494,6 +606,8 @@ impl Model {
                 Element::Ceiling(c) => ceiling_plan && c.level == level,
                 Element::Floor(f) => !ceiling_plan && f.level == level,
                 Element::Roof(r) => !ceiling_plan && r.level == level,
+                // The ground of the level: a toposolid of its own, read with its sub-divisions.
+                Element::Toposolid(t) => !ceiling_plan && t.level == level && t.host.is_none(),
                 _ => false,
             };
             let Some(at) = ok.then(|| self.face_at(self.guid(*id), face, [q.0, q.1])).flatten().filter(|a| a.on) else { continue };
@@ -505,6 +619,25 @@ impl Model {
         best.map(|(id, _)| (id, face))
     }
 
+    /// The ground at plan point `q`, of whichever level it is: the highest toposolid's top there, which a plant stands on in
+    /// a plan of another level too. None off every toposolid.
+    pub fn ground_in_plan(&self, q: P2) -> Option<(Id, FaceRole)> {
+        self.rare("toposolid")
+            .into_iter()
+            .filter(|id| matches!(self.elements.get(*id), Some(Element::Toposolid(t)) if t.host.is_none()))
+            .filter_map(|id| Some((id, self.face_at(self.guid(id), FaceRole::Top, [q.0, q.1]).filter(|a| a.on)?.point[2])))
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(id, _)| (id, FaceRole::Top))
+    }
+
+    /// The toposolid element `id` is the ground of: itself, or the one it is a sub-division of.
+    pub fn ground_of(&self, id: Id) -> Option<Id> {
+        match self.elements.get(id)? {
+            Element::Toposolid(t) => t.host.map_or(Some(id), |host| self.elements.id(host)),
+            _ => None,
+        }
+    }
+
     /// The face role of element `id` turned `normal` at point `at`, as a click in the 3D view finds it: a wall's side by
     /// which way it faces, a floor's, a ceiling's or a roof's top or bottom; none for any other element or an edge.
     pub fn face_role(&self, id: Id, at: P3, normal: P3) -> Option<FaceRole> {
@@ -513,7 +646,8 @@ impl Model {
                 let axis = Axis::of(w);
                 wall_side(view3d_unit(normal), axis.tangent(axis.project(P2(at[0], at[1])).0).perp())
             }
-            e if matches!(e.category(), "floor" | "ceiling" | "roof") => slab_side(view3d_unit(normal)),
+            e if matches!(e.category(), "floor" | "hardscape" | "ceiling" | "roof") => slab_side(view3d_unit(normal)),
+            Element::Toposolid(_) => slab_side(view3d_unit(normal)).filter(|f| *f == FaceRole::Top),
             _ => None,
         }
     }
@@ -541,6 +675,7 @@ impl Model {
                     Some(Element::Floor(f)) => ("Floor", f.type_name.as_str()),
                     Some(Element::Ceiling(c)) => ("Ceiling", c.type_name.as_str()),
                     Some(Element::Roof(r)) => ("Roof", r.type_name.as_str()),
+                    Some(Element::Toposolid(t)) => ("Toposolid", t.type_name.as_str()),
                     _ => ("Face", ""),
                 };
                 let role = face.name();
@@ -571,14 +706,48 @@ impl Model {
     /// component on a level or a plane, of a family with none, or one that doesn't build. Whether each reaches its host is
     /// for the host's solids to find: one that doesn't cuts nothing.
     pub fn face_voids(&self, c: &Component) -> Vec<Vec<P3Tri>> {
-        if !matches!(c.host, Some(Hosted { host: HostRef::Face { .. }, .. })) || self.placed_by_points(c) {
+        if !matches!(c.host, Some(Hosted { host: HostRef::Face { .. }, .. })) {
+            return Vec::new();
+        }
+        self.placed_host_voids(c)
+    }
+
+    /// The voids component `c` supplies when a project occurrence names it in `void_cuts`: its family's
+    /// voids that cut a host ([`Model::placed_host_voids`]), while the family is set to Cut with Voids When Loaded; none when it isn't.
+    pub fn cut_voids(&self, c: &Component) -> Vec<Vec<P3Tri>> {
+        if !self.families.get(&c.family).is_some_and(|f| f.cut_with_voids_when_loaded) {
+            return Vec::new();
+        }
+        self.placed_host_voids(c)
+    }
+
+    /// New project targets use bounded, outward-facing tools. Keep old wall and implicit face cuts as authored.
+    pub(crate) fn target_voids(&self, c: &Component, require_closed: bool) -> Vec<Vec<P3Tri>> {
+        let mut voids = self.cut_voids(c);
+        if require_closed {
+            voids.retain_mut(|tris| {
+                let Some(volume) = crate::project_geometry::occupied(tris) else { return false };
+                if volume < 0.0 {
+                    tris.iter_mut().for_each(|t| t.swap(1, 2));
+                }
+                true
+            });
+        }
+        voids
+    }
+
+    /// Component `c`'s family's voids that cut a host (`cuts` `both` or `host`: [`crate::family::Family::face_voids`]), in the
+    /// model's axes: mirrored if it is and placed where it stands ([`Model::component_placement`]). None for a component
+    /// placed by its points, of a family with none, or one that doesn't build.
+    pub fn placed_host_voids(&self, c: &Component) -> Vec<Vec<P3Tri>> {
+        if self.placed_by_points(c) {
             return Vec::new();
         }
         let Some(f) = self.families.get(&c.family) else { return Vec::new() };
         if !f.forms.iter().any(|x| x.void) {
             return Vec::new();
         }
-        let Ok(voids) = f.values(&c.type_name, &c.params).and_then(|v| f.face_voids(&v)) else { return Vec::new() };
+        let Ok(voids) = self.component_values(f, c).and_then(|v| f.face_voids(&v)) else { return Vec::new() };
         let placed = self.component_placement(c);
         let place = |p: P3| placed.place(if c.mirrored { [p[0], -p[1], p[2]] } else { p });
         voids
@@ -596,14 +765,16 @@ impl Model {
     /// ([`Model::face_voids`]); none for another kind of element, or one nothing with voids is placed on.
     pub fn hosted_voids(&self, host: Id) -> Vec<(Id, Vec<Vec<P3Tri>>)> {
         let (Some(e), Some(g)) = (self.elements.get(host), self.elements.guid(host)) else { return Vec::new() };
-        if !matches!(e.category(), "wall" | "floor" | "ceiling" | "roof") {
-            return Vec::new();
+        let Some(cuts) = e.void_cuts() else { return Vec::new() };
+        if matches!(e, Element::Component(_)) {
+            return self.explicit_voids(cuts, true).collect();
         }
         let lookup = self.lookup();
         let mut ids: Vec<Id> = lookup.referrers(&g).collect();
         ids.sort_unstable();
         ids.dedup();
-        ids.into_iter()
+        let mut out: Vec<(Id, Vec<Vec<P3Tri>>)> = ids
+            .into_iter()
             .filter_map(|id| match self.elements.get(id) {
                 Some(Element::Component(c)) if matches!(c.host, Some(Hosted { host: HostRef::Face { element, .. }, .. }) if element == g) =>
                 {
@@ -612,7 +783,29 @@ impl Model {
                 }
                 _ => None,
             })
-            .collect()
+            .collect();
+        // A wall that changed to a curtain type keeps its explicit cuts, even across a reload.
+        // Leave them dormant until its own solid is back.
+        if !cuts.is_empty() && self.curtain_refusal(host).is_some() {
+            return out;
+        }
+        for (id, voids) in self.explicit_voids(cuts, !matches!(e, Element::Wall(_))) {
+            if !out.iter().any(|(by, _)| *by == id) {
+                out.push((id, voids));
+            }
+        }
+        out
+    }
+
+    /// Read the cutting family's own authored voids. Its instance may itself be cut by other
+    /// occurrences; those relationships never change its tools or recurse through the project.
+    pub(crate) fn explicit_voids<'a>(&'a self, cuts: &'a [Guid], require_closed: bool) -> impl Iterator<Item = (Id, Vec<Vec<P3Tri>>)> + 'a {
+        cuts.iter().filter_map(move |g| {
+            let id = self.elements.id(*g)?;
+            let Element::Component(c) = self.elements.get(id)? else { return None };
+            let voids = self.target_voids(c, require_closed);
+            (!voids.is_empty()).then_some((id, voids))
+        })
     }
 
     /// The hosted components' `at` and `offset` worked out again from their hosts, and their place on the host from their
@@ -634,6 +827,24 @@ impl Model {
         }
     }
 
+    /// Column `c` as tall as its levels make it, its `Height` worked out; its top let go, as tall as it stood, where its family
+    /// is no longer a column's. None where nothing changes, or where its levels leave it no height ([`Model::check`] says so).
+    fn column_settled(&self, c: &Component, before: Option<&Model>) -> Option<Component> {
+        let rise = self.column_rise(c)?;
+        if !self.is_column(c) {
+            let was = before.is_some_and(|b| b.is_column(c));
+            return was.then(|| Component { top_level: None, top_offset: 0.0, ..c.clone() });
+        }
+        let rise = (rise * 1e6).round() / 1e6;
+        let held = c.params.get(crate::family::HEIGHT).and_then(serde_json::Value::as_f64);
+        if !rise.is_finite() || rise <= TOL || held.is_some_and(|h| (h - rise).abs() <= SAME) {
+            return None;
+        }
+        let mut next = c.clone();
+        next.params.insert(crate::family::HEIGHT.to_string(), serde_json::json!(rise));
+        Some(next)
+    }
+
     /// What [`Model::settle_hosts`] changes: each component, as it is to be. What a command changed is looked into, what
     /// points at it, and what a wall, a floor, a ceiling or a roof among those hosts (a level moved moves its walls' faces).
     pub(crate) fn unsettled(&self, before: Option<&Model>) -> Vec<(Id, Component)> {
@@ -643,10 +854,18 @@ impl Model {
                 let mut out = std::collections::BTreeSet::new();
                 for id in ids {
                     out.insert(id);
+                    // A sub-division made, changed or taken away moves what stands on its toposolid there.
+                    let ground = |m: &Model| match m.elements.get(id) {
+                        Some(Element::Toposolid(t)) => t.host,
+                        _ => None,
+                    };
+                    for h in [ground(self), before.and_then(ground)].into_iter().flatten() {
+                        out.extend(lookup.referrers(&h));
+                    }
                     let Some(g) = self.elements.guid(id) else { continue };
                     for r in lookup.referrers(&g) {
                         out.insert(r);
-                        if self.elements.get(r).is_some_and(|e| matches!(e.category(), "wall" | "floor" | "ceiling" | "roof"))
+                        if self.elements.get(r).is_some_and(|e| matches!(e.category(), "wall" | "floor" | "hardscape" | "ceiling" | "roof"))
                             && let Some(rg) = self.elements.guid(r)
                         {
                             out.extend(lookup.referrers(&rg));
@@ -655,12 +874,32 @@ impl Model {
                 }
                 out.into_iter().collect()
             }
-            _ => self.elements.iter().filter(|(_, e)| matches!(e, Element::Component(c) if c.host.is_some())).map(|(id, _)| *id).collect(),
+            _ => self
+                .elements
+                .iter()
+                .filter(|(_, e)| matches!(e, Element::Component(c) if c.host.is_some() || c.top_level.is_some()))
+                .map(|(id, _)| *id)
+                .collect(),
+        };
+        // A family edited may have become a column's, or stopped being one.
+        let refiled = before.is_some_and(|b| !b.families.same_allocation(&self.families));
+        let candidates = match refiled {
+            true => {
+                let mut all: std::collections::BTreeSet<Id> = candidates.into_iter().collect();
+                all.extend(
+                    self.elements.iter().filter(|(_, e)| matches!(e, Element::Component(c) if c.top_level.is_some())).map(|(id, _)| *id),
+                );
+                all.into_iter().collect()
+            }
+            false => candidates,
         };
         let mut out = Vec::new();
         for id in candidates {
             let Some(Element::Component(c)) = self.elements.get(id) else { continue };
-            let Some(h) = c.host else { continue };
+            let Some(h) = c.host else {
+                out.extend(self.column_settled(c, before).map(|next| (id, next)));
+                continue;
+            };
             // An adaptive component is where its points put it: no host moves it.
             if self.placed_by_points(c) || self.host_at(&h).is_none() {
                 continue;

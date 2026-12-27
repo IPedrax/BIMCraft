@@ -449,9 +449,8 @@ fn desktop_context_follows_clearing_deletion_and_the_users_new_project() {
     assert_eq!(replies[1]["ok"]["selection"], json!([]));
     click(&mut h, P2(8000.0, 3000.0));
     assert!(!h.state().selection.is_empty());
-    // File > New > Project: New is a list of Project and Family.
+    // File > New > Project: New is a list of Project and Family; the new project opens as another tab.
     new_project(&mut h);
-    press(&mut h, "Don't Save");
     let line = request(&h, json!({"op": "context"}));
     let replies = ask(&mut h, vec![line]);
     assert_eq!(replies[0]["ok"]["selection"], json!([]));

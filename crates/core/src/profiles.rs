@@ -40,6 +40,13 @@ pub enum Shape {
     Rhs,
     /// A circular hollow section, a pipe.
     Chs,
+    /// A curb's: a rectangle whose top corner on the paving's side (the left of the way it runs) is cut off straight,
+    /// `web` across and `flange` down.
+    Splayed,
+    /// A curb's, half battered: as a splayed one, its cut steep, a little across (`web`) over much of its face (`flange`).
+    Battered,
+    /// A curb's: a rectangle whose top corner on the paving's side is rounded by `radius`.
+    Bullnose,
 }
 
 impl Shape {
@@ -52,6 +59,9 @@ impl Shape {
             "t" | "tee" => Some(Shape::T),
             "rhs" | "shs" | "tube" => Some(Shape::Rhs),
             "chs" | "pipe" => Some(Shape::Chs),
+            "splayed" => Some(Shape::Splayed),
+            "battered" | "half_battered" | "half battered" => Some(Shape::Battered),
+            "bullnose" => Some(Shape::Bullnose),
             _ => None,
         }
     }
@@ -65,7 +75,15 @@ impl Shape {
             Shape::T => "T",
             Shape::Rhs => "RHS",
             Shape::Chs => "CHS",
+            Shape::Splayed => "Splayed",
+            Shape::Battered => "Half Battered",
+            Shape::Bullnose => "Bullnose",
         }
+    }
+
+    /// Whether it is a curb's section, not a steel one.
+    pub fn curb(self) -> bool {
+        matches!(self, Shape::Splayed | Shape::Battered | Shape::Bullnose)
     }
 }
 
@@ -208,6 +226,9 @@ impl Profile {
             Shape::T => 2.0 * (width + depth) - 2.0 * rounded_corner,
             Shape::Rhs => 4.0 * (width + depth - 2.0 * self.thickness),
             Shape::Chs => std::f64::consts::PI * (2.0 * width - 2.0 * self.thickness),
+            Shape::Splayed | Shape::Battered | Shape::Bullnose => {
+                self.rings(width, depth).iter().flat_map(|ring| crate::geom::ring_edges(ring)).map(|(a, b)| a.dist(b)).sum()
+            }
         }
     }
 
@@ -267,6 +288,11 @@ impl Profile {
                 ]
             }
             Shape::Rhs | Shape::Chs => Vec::new(),
+            // The paving is to the left of the way a curb runs, +x here: the corner cut off or rounded is the top one there.
+            Shape::Splayed | Shape::Battered => {
+                vec![p(-hw, -hd, 0.0), p(hw, -hd, 0.0), p(hw, hd - self.flange, 0.0), p(hw - self.web, hd, 0.0), p(-hw, hd, 0.0)]
+            }
+            Shape::Bullnose => vec![p(-hw, -hd, 0.0), p(hw, -hd, 0.0), p(hw, hd, r), p(-hw, hd, 0.0)],
         }
     }
 
@@ -339,6 +365,8 @@ impl Profile {
                     })
                     .collect()
             }
+            // A curb's section is one convex piece: its outline.
+            Shape::Splayed | Shape::Battered | Shape::Bullnose => vec![Piece::Convex(rounded(&self.corners(width, depth)))],
         };
         out.extend(fans(&self.corners(width, depth)));
         if !self.turned {
@@ -364,6 +392,8 @@ impl Profile {
             Shape::T => b * self.flange + (h - self.flange) * self.web + 2.0 * fillet,
             Shape::Rhs => b * h - (b - 2.0 * self.thickness) * (h - 2.0 * self.thickness),
             Shape::Chs => std::f64::consts::FRAC_PI_4 * (b * b - (b - 2.0 * self.thickness).powi(2)),
+            Shape::Splayed | Shape::Battered => b * h - self.web * self.flange / 2.0,
+            Shape::Bullnose => b * h - fillet,
         }
     }
 
@@ -409,6 +439,16 @@ impl Profile {
             Shape::Rhs | Shape::Chs => {
                 need("thickness", self.thickness)?;
                 fits(2.0 * self.thickness < small, format!("its walls ({} mm thick) leave no hole", self.thickness))
+            }
+            Shape::Splayed | Shape::Battered => {
+                need("web", self.web)?;
+                need("flange", self.flange)?;
+                fits(self.web < width, format!("its cut ({} mm across) doesn't fit in its width ({width} mm)", self.web))?;
+                fits(self.flange < depth, format!("its cut ({} mm down) doesn't fit in its depth ({depth} mm)", self.flange))
+            }
+            Shape::Bullnose => {
+                need("radius", r)?;
+                fits(r <= small, format!("its rounded corner ({r} mm) doesn't fit in it"))
             }
         }
     }

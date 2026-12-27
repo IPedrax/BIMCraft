@@ -1,40 +1,62 @@
-//! A sheet drawn with no title block is a choice of its Title Block, beside the built-in one and the project's, not a
-//! separate drawing path.
+//! Sheets in the desktop: their Properties (the built-in parameters, Scale read only, the sheet type and so the title block and
+//! its paper), viewports on them, and schedules dragged onto them.
 use super::*;
 
 #[test]
-fn a_sheets_size_and_orientation_are_chosen_from_dropdowns_and_custom_takes_numbers() {
-    // A sheet with a title block is on its type's paper: Size and Orientation are a sheet's of none, as Revit's.
-    let mut h = harness("sheet {\"size\": \"A4\"}", 0.25, crate::style::Profile::BimCraft);
-    let titled = ids(&h, "sheet")[0];
-    h.state_mut().open_sheet(Sheet::Paper(titled));
-    h.run();
-    assert!(h.query_by_role_and_label(Role::ComboBox, "Size").is_none(), "its title block type's paper");
-    let mut h = harness("sheet {\"size\": \"A4\", \"title_block\": \"none\"}", 0.25, crate::style::Profile::BimCraft);
+fn a_sheets_properties_are_its_built_in_parameters_its_scale_read_only_and_its_paper_its_title_blocks() {
+    let script = format!("{}\nsheet {{\"title_block\": \"Test Title Block: A4 Portrait\"}}", title_block_family());
+    let mut h = harness(&script, 0.25, crate::style::Profile::BimCraft);
     let sheet = ids(&h, "sheet")[0];
     h.state_mut().open_sheet(Sheet::Paper(sheet));
     h.run();
-    assert_eq!(combo_value(&h, "Size"), "A4");
-    assert_eq!(combo_value(&h, "Orientation"), "Landscape");
-    assert!(h.query_by_role_and_label(Role::TextInput, "Size").is_none(), "Size is a choice, not a typed string");
-
-    choose(&mut h, "Size", "A3");
-    assert_eq!(field(&h, sheet, "size"), json!("A3"));
-    choose(&mut h, "Orientation", "Portrait");
-    assert_eq!(field(&h, sheet, "orientation"), json!("portrait"));
-    assert_eq!(h.state().session.model.sheet(sheet).unwrap().paper(), Some(P2(297.0, 420.0)));
-    choose(&mut h, "Orientation", "Landscape");
-    assert_eq!(h.state().session.model.sheet(sheet).unwrap().paper(), Some(P2(420.0, 297.0)));
-
-    choose(&mut h, "Size", "Custom…");
-    type_into(&mut h, "Width", "500");
+    // No Size or Orientation of its own: the title block type's paper.
+    assert!(
+        h.query_by_role_and_label(Role::ComboBox, "Size").is_none() && h.query_by_role_and_label(Role::ComboBox, "Orientation").is_none()
+    );
+    assert_eq!(h.state().session.model.sheet_paper(sheet), Some(P2(210.0, 297.0)));
+    for (label, name, value) in [
+        ("Created By", "created_by", "A. Bell"),
+        ("Approved By", "approved_by", "K. Lee"),
+        ("Revision", "revision", "B"),
+        ("Date", "date", "2026-12-14"),
+    ] {
+        h.get_by_role_and_label(Role::TextInput, label).scroll_to_me();
+        h.run();
+        type_into(&mut h, label, value);
+        key(&mut h, Key::Enter);
+        assert_eq!(field(&h, sheet, name), json!(value), "{label}");
+    }
+    // Scale is worked out, shown and not typed; Scale Override is what it shows when given.
+    assert!(h.query_by_role_and_label(Role::TextInput, "Scale").is_none(), "Scale is read only");
+    h.get_by_role_and_label(Role::TextInput, "Scale Override").scroll_to_me();
+    h.run();
+    type_into(&mut h, "Scale Override", "NTS");
     key(&mut h, Key::Enter);
-    assert_eq!(field(&h, sheet, "size"), json!("500 x 297"));
-    type_into(&mut h, "Height", "400");
-    key(&mut h, Key::Enter);
-    assert_eq!(field(&h, sheet, "size"), json!("500 x 400"));
-    choose(&mut h, "Orientation", "Portrait");
-    assert_eq!(h.state().session.model.sheet(sheet).unwrap().paper(), Some(P2(400.0, 500.0)));
+    assert_eq!(field(&h, sheet, "scale"), json!("NTS"));
+    let said = bimcraft_core::family::title_block::lettered(&h.state().session.model, sheet).unwrap();
+    assert!(said.iter().any(|t| t == "NTS") && said.iter().any(|t| t == "A. Bell"), "{said:?}");
+    // Its title block is a parameter read only, the sheet type's: no picker, no buttons here.
+    assert!(h.query_by_label("Test Title Block: A4 Portrait").is_some(), "the title block shown");
+    assert!(h.query_by_role_and_label(Role::TextInput, "Title Block").is_none(), "read only");
+    assert!(h.query_by_label("Select Title Block…").is_none(), "no picker in the sheet's Properties");
+}
+
+/// A sheet's Revision is typed while it has none of the project's list, and its last one's number, read only, once it has.
+#[test]
+fn a_sheets_revision_is_typed_until_the_list_gives_it_one() {
+    let mut h = app("sheet {\"number\": \"A101\", \"revision\": \"P2\"}\nrevision {\"description\": \"Permit set\"}");
+    h.set_size(vec2(1600., 1400.));
+    let sheet = ids(&h, "sheet")[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    assert_eq!(field_text(&h, "Revision"), "P2");
+    h.state_mut().run("sheet_revisions", json!({"sheets": [sheet], "add": [1]}));
+    h.run();
+    assert!(h.query_by_role_and_label(Role::TextInput, "Revision").is_none(), "read only");
+    assert_eq!((field(&h, sheet, "revision"), field(&h, sheet, "current_revision_description")), (json!("1"), json!("Permit set")));
+    h.state_mut().run("sheet_revisions", json!({"sheets": [sheet], "remove": [1]}));
+    h.run();
+    assert_eq!(field_text(&h, "Revision"), "P2", "what was typed is back");
 }
 
 #[test]
@@ -74,39 +96,43 @@ fn a_viewport_turns_in_properties_and_by_rotate() {
 }
 
 #[test]
-fn a_sheets_title_block_is_shown_and_set_to_none_in_properties_in_both_profiles_and_every_look() {
+fn a_sheets_type_selector_swaps_its_sheet_type_and_so_its_title_block_in_both_profiles_and_every_look() {
     for profile in crate::style::Profile::ALL {
         for (theme, light_canvas) in
             [(egui::ThemePreference::Light, false), (egui::ThemePreference::Dark, false), (egui::ThemePreference::Dark, true)]
         {
-            let mut h = harness("sheet {}", 0.25, profile);
+            let script = format!(
+                "{}\ntype {{\"category\": \"sheet\", \"name\": \"Large\", \"title_block\": \"Test Title Block: A1\"}}\nsheet {{\"title_block\": \"Test Title Block: A3\"}}",
+                title_block_family()
+            );
+            let mut h = harness(&script, 0.25, profile);
             let sheet = ids(&h, "sheet")[0];
             h.state_mut().open_sheet(Sheet::Paper(sheet));
             h.ctx.set_theme(theme);
             h.state_mut().light_canvas = light_canvas;
             h.run();
-            assert_eq!(field(&h, sheet, "title_block"), json!("Default Title Block: A3"));
-            h.get_by_role_and_label(Role::ComboBox, "Title Block").scroll_to_me();
-            h.run();
-            assert_eq!(h.get_by_role_and_label(Role::ComboBox, "Title Block").value().as_deref(), Some("Default Title Block: A3"));
-            choose(&mut h, "Title Block", "None");
+            assert_eq!(field(&h, sheet, "title_block"), json!("Test Title Block: A3"));
+            assert!(h.query_by_label("Test Title Block: A3").is_some(), "its Title Block group says which");
+            press(&mut h, "Type Selector");
+            press(&mut h, "Large");
+            assert_eq!(field(&h, sheet, "title_block"), json!("Test Title Block: A1"), "{profile:?}");
+            assert_eq!(h.state().session.model.sheet_paper(sheet), Some(P2(841.0, 594.0)));
+            press(&mut h, "Type Selector");
+            press(&mut h, bimcraft_core::model::SHEET_TYPE);
             assert_eq!(field(&h, sheet, "title_block"), Value::Null, "{profile:?}");
             assert!(h.state().session.model.title_block_on(sheet).is_none());
-            assert_eq!(h.get_by_role_and_label(Role::ComboBox, "Title Block").value().as_deref(), Some("None"));
-            choose(&mut h, "Title Block", "Default Title Block: A3");
-            assert_eq!(field(&h, sheet, "title_block"), json!("Default Title Block: A3"), "{profile:?}");
         }
     }
 }
 
 /// The middle of sheet `id`'s paper, in paper mm.
 fn paper_centre(h: &Harness<BimApp>, id: Id) -> P2 {
-    let size = bimcraft_core::model::paper(&h.state().session.model.sheet(id).unwrap().size).unwrap();
+    let size = h.state().session.model.sheet_paper(id).unwrap();
     P2(size.0 / 2.0, size.1 / 2.0)
 }
 
 /// A schedule dragged from its row in the Project Browser and let go at paper point `at`: the row
-/// is its Button; a selected viewport's name in Properties is a Label of the same text.
+/// is its Button; a selected viewport's name in Properties is a Link of the same text.
 fn drag_schedule(h: &mut Harness<BimApp>, label: &str, at: P2) {
     h.get_by_role_and_label(Role::Button, label).scroll_to_me();
     h.run();
@@ -120,6 +146,23 @@ fn viewport_size(h: &Harness<BimApp>, id: Id) -> P2 {
     let m = &h.state().session.model;
     let Some(Element::Viewport(vp)) = m.elements.get(id) else { panic!("viewport {id}") };
     bimcraft_core::sheet::size(m, vp.view, vp.scale).expect("its view's size")
+}
+
+#[test]
+fn a_viewports_view_name_in_properties_switches_to_the_views_properties() {
+    let mut h = app(&format!("{BOX}\nsheet {{\"name\": \"Plans\"}}\nplace {{\"sheet\": \"A101\", \"view\": \"Level 1\"}}"));
+    let sheet = ids(&h, "sheet")[0];
+    let viewport = ids(&h, "viewport")[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    h.state_mut().selection = vec![viewport];
+    h.run();
+    h.get_by_role_and_label(Role::Link, "Level 1").click();
+    h.run();
+    assert!(h.state().selection.is_empty(), "the viewport selection is let go");
+    assert!(h.query_by_label("Floor Plans (1)").is_some(), "Properties shows the view's own parameters");
+    assert!(h.query_by_label("View Range").is_some());
+    assert_eq!(h.state().browser_picked, vec![crate::browser::Pick::View(Sheet::Plan(100000))]);
 }
 
 #[test]
@@ -185,19 +228,19 @@ fn a_schedule_let_go_off_the_paper_or_with_no_sheet_open_places_nothing() {
     let plan = P2(4000.0, 3000.0);
     drag_schedule(&mut h, "Room Schedule", plan);
     assert!(ids(&h, "viewport").is_empty() && ids(&h, "schedule").is_empty());
-    assert_eq!(h.state().status.text, "open a sheet to drop a schedule on it");
+    assert_eq!(h.state().status.text, "open a sheet to drop a view or a schedule on it");
     // With the sheet open, a release beside its paper makes nothing either.
     let sheet = ids(&h, "sheet")[0];
     h.state_mut().open_sheet(Sheet::Paper(sheet));
     h.run();
-    let size = bimcraft_core::model::paper(&h.state().session.model.sheet(sheet).unwrap().size).unwrap();
+    let size = h.state().session.model.sheet_paper(sheet).unwrap();
     drag_schedule(&mut h, "Room Schedule", P2(size.0 / 2.0, -40.0));
     assert!(ids(&h, "viewport").is_empty() && ids(&h, "schedule").is_empty());
 }
 
 #[test]
 fn a_dragged_schedule_snaps_its_corner_to_a_title_block_corner() {
-    let mut h = app(&format!("{BOX}\nsheet {{\"name\": \"Plans\"}}"));
+    let mut h = app(&format!("{BOX}\n{}\nsheet {{\"name\": \"Plans\", \"title_block\": \"Test Title Block: A3\"}}", title_block_family()));
     let sheet = ids(&h, "sheet")[0];
     h.state_mut().open_sheet(Sheet::Paper(sheet));
     h.run();
@@ -211,7 +254,7 @@ fn a_dragged_schedule_snaps_its_corner_to_a_title_block_corner() {
         let top = in_box.clone().map(|p| p.1).fold(f64::MIN, f64::max);
         let lo = *in_box.filter(|p| p.1 == top).min_by(|a, b| a.0.total_cmp(&b.0)).expect("a title box");
         let sc = bimcraft_core::schedule::standard(m, "room").1;
-        let size = bimcraft_core::sheet::schedule_size(m, &sc);
+        let size = bimcraft_core::sheet::schedule_size(m, &sc, None);
         (lo, P2(size.0 / 2.0, size.1 / 2.0))
     };
     // Its bottom left corner would meet the title block's, with the pointer a little off.
@@ -226,7 +269,7 @@ fn a_dragged_schedule_snaps_its_corner_to_a_title_block_corner() {
 
 #[test]
 fn a_dragged_schedule_snaps_its_corner_to_the_sheet_border_too() {
-    let mut h = app(&format!("{BOX}\nsheet {{\"name\": \"Plans\"}}"));
+    let mut h = app(&format!("{BOX}\n{}\nsheet {{\"name\": \"Plans\", \"title_block\": \"Test Title Block: A3\"}}", title_block_family()));
     let sheet = ids(&h, "sheet")[0];
     h.state_mut().open_sheet(Sheet::Paper(sheet));
     h.run();
@@ -236,7 +279,7 @@ fn a_dragged_schedule_snaps_its_corner_to_the_sheet_border_too() {
         let lo =
             bimcraft_core::sheet::title_corners(m, sheet).into_iter().min_by(|a, b| (a.0 + a.1).total_cmp(&(b.0 + b.1))).expect("a border");
         let sc = bimcraft_core::schedule::standard(m, "door").1;
-        let size = bimcraft_core::sheet::schedule_size(m, &sc);
+        let size = bimcraft_core::sheet::schedule_size(m, &sc, None);
         (lo, P2(size.0 / 2.0, size.1 / 2.0))
     };
     let target = P2(border.0 + half.0, border.1 + half.1);
@@ -255,7 +298,7 @@ fn a_dragged_schedule_snaps_its_corner_to_another_schedule_on_the_sheet() {
     h.state_mut().open_sheet(Sheet::Paper(sheet));
     h.run();
     // A3: the first schedule goes a quarter of the paper in, leaving room for the second at its top right.
-    let paper = bimcraft_core::model::paper(&h.state().session.model.sheet(sheet).unwrap().size).unwrap();
+    let paper = h.state().session.model.sheet_paper(sheet).unwrap();
     let start = P2(paper.0 * 0.25, paper.1 * 0.25);
     h.state_mut().run("place", json!({"sheet": sheet, "view": "Room Schedule", "at": [start.0, start.1]})).unwrap();
     h.run();
@@ -266,7 +309,7 @@ fn a_dragged_schedule_snaps_its_corner_to_another_schedule_on_the_sheet() {
     let door = {
         let m = &h.state().session.model;
         let sc = bimcraft_core::schedule::standard(m, "door").1;
-        bimcraft_core::sheet::schedule_size(m, &sc)
+        bimcraft_core::sheet::schedule_size(m, &sc, None)
     };
     // The dragged schedule's bottom left meets the placed one's top right, the pointer a little off.
     let target = P2(x + size.0 / 2.0 + door.0 / 2.0, y + size.1 / 2.0 + door.1 / 2.0);
@@ -311,4 +354,295 @@ fn a_schedule_already_on_the_sheet_is_not_placed_again_and_an_escape_cancels_a_d
     h.run();
     assert_eq!(ids(&h, "viewport").len(), 1);
     assert_eq!(h.state().session.history().len(), steps);
+}
+
+const TITLE_SCRIPT: &str = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
+sheet {"name": "Plans"}
+place {"sheet": "A101", "view": "Level 1", "at": [150, 120], "scale": 100}"#;
+
+const FAMILY_TITLE_SCRIPT: &str = r#"family {"name": "Tag", "category": "annotation", "parameters": [{"name": "Name", "kind": "text", "instance": true, "value": ""}], "types": {"Standard": {}}, "symbols": [{"text": {"at": [0, 0], "height": 3, "value": "{Name}"}}]}
+wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
+sheet {"name": "Plans"}
+place {"sheet": "A101", "view": "Level 1", "at": [150, 120], "scale": 100}"#;
+
+fn open_title_sheet(h: &mut Harness<BimApp>) -> (Id, Id) {
+    let sheet = ids(h, "sheet")[0];
+    let vp = ids(h, "viewport")[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    h.state_mut().selection = vec![vp];
+    h.run();
+    (sheet, vp)
+}
+
+/// Edit Type on viewport `vp`: Viewport Type Properties is open, and returns the name of its type.
+fn open_viewport_type_properties(h: &mut Harness<BimApp>, vp: Id) -> String {
+    h.get_by_label("Edit Type").scroll_to_me();
+    h.run();
+    press(h, "Edit Type");
+    assert!(h.state().viewport_type_dialog.is_some(), "Edit Type opens Viewport Type Properties: {}", h.state().status.text);
+    match h.state().session.model.elements.get(vp) {
+        Some(Element::Viewport(v)) => v.type_name.clone(),
+        e => panic!("{vp} is {e:?}"),
+    }
+}
+
+#[test]
+fn a_viewports_title_settings_are_edited_on_its_type_except_the_offset_in_its_own_properties() {
+    let mut h = harness(TITLE_SCRIPT, 0.25, crate::style::Profile::Rev);
+    let (_sheet, vp) = open_title_sheet(&mut h);
+    // Every title setting but its position is its viewport type's, not a viewport instance parameter.
+    for label in
+        ["Title Source", "Title Text", "Show Title", "Show Scale", "Show Rule", "Title Alignment", "Title Margin", "Title Rule Extra"]
+    {
+        assert!(h.query_by_label(label).is_none(), "`{label}` is not shown as a viewport instance parameter");
+    }
+    // The title's position is the viewport's own: Title Offset X/Y are in its Properties and edit only it.
+    assert!(h.query_by_label("Title Offset X").is_some());
+    assert!(h.query_by_label("Title Offset Y").is_some());
+    let type_name = match h.state().session.model.elements.get(vp) {
+        Some(Element::Viewport(v)) => v.type_name.clone(),
+        e => panic!("{vp} is {e:?}"),
+    };
+    assert_eq!(field(&h, vp, "title_offset"), json!([0.0, 0.0]));
+    h.get_by_label("Title Offset X").scroll_to_me();
+    h.run();
+    type_into(&mut h, "Title Offset X", "-10");
+    key(&mut h, Key::Enter);
+    assert_eq!(field(&h, vp, "title_offset"), json!([-10.0, 0.0]));
+    type_into(&mut h, "Title Offset Y", "5");
+    key(&mut h, Key::Enter);
+    assert_eq!(field(&h, vp, "title_offset"), json!([-10.0, 5.0]));
+    assert_eq!(
+        match h.state().session.model.elements.get(vp) {
+            Some(Element::Viewport(v)) => v.type_name.clone(),
+            _ => panic!("the viewport is gone"),
+        },
+        type_name,
+        "moving a title does not change or make a viewport type"
+    );
+    // Other title settings are edited in Viewport Type Properties (Edit Type).
+    let _name = open_viewport_type_properties(&mut h, vp);
+    assert_eq!(h.get_all_by_label("Title Offset X").count(), 1, "the type dialog has no title offset");
+    assert_eq!(h.get_all_by_label("Title Offset Y").count(), 1, "the type dialog has no title offset");
+    h.get_by_label("Title Text").scroll_to_me();
+    h.run();
+    type_into(&mut h, "Title Text", "{View Name} - {View Scale}");
+    h.get_by_label("Show Title").scroll_to_me();
+    h.run();
+    pick(&mut h, Role::CheckBox, "Show Title");
+    pick(&mut h, Role::CheckBox, "Show Title");
+    assert_eq!(field(&h, vp, "title_text"), json!("{View Name}"), "the dialog changes nothing until OK or Apply");
+    assert_eq!(field(&h, vp, "title_visible"), json!(true));
+    h.get_by_label("Show Scale").scroll_to_me();
+    h.run();
+    pick(&mut h, Role::CheckBox, "Show Scale");
+    h.get_by_label("Show Rule").scroll_to_me();
+    h.run();
+    pick(&mut h, Role::CheckBox, "Show Rule");
+    h.get_by_role_and_label(Role::ComboBox, "Title Alignment").scroll_to_me();
+    h.run();
+    choose(&mut h, "Title Alignment", "Right");
+    h.get_by_label("Title Rule Extra").scroll_to_me();
+    h.run();
+    type_into(&mut h, "Title Rule Extra", "20");
+    h.get_by_label("Title Margin").scroll_to_me();
+    h.run();
+    type_into(&mut h, "Title Margin", "0");
+    press(&mut h, "Apply");
+    assert_eq!(field(&h, vp, "title_text"), json!("{View Name} - {View Scale}"));
+    assert_eq!(field(&h, vp, "title_rendered"), json!("Level 1 - 1 : 100"));
+    assert_eq!(field(&h, vp, "title_visible"), json!(true));
+    assert_eq!(field(&h, vp, "title_scale_visible"), json!(false));
+    assert_eq!(field(&h, vp, "title_rule_visible"), json!(false));
+    assert_eq!(field(&h, vp, "title_alignment"), json!("right"));
+    assert_eq!(field(&h, vp, "title_rule_extra"), json!(20.0));
+    assert_eq!(field(&h, vp, "title_margin"), json!(0.0));
+    assert_eq!(field(&h, vp, "title_offset"), json!([-10.0, 5.0]), "editing the type leaves the viewport's title where it is");
+    // Formatting is the type's own too, and makes no project text type.
+    let text_types = h.state().session.model.text_types.len();
+    h.get_by_label("Bold").scroll_to_me();
+    h.run();
+    pick(&mut h, Role::CheckBox, "Bold");
+    press(&mut h, "Apply");
+    let format = field(&h, vp, "title_format");
+    assert_eq!(format["bold"], json!(true));
+    assert_eq!(format["font"], json!("BIMCraft Lettering"));
+    assert_eq!(format["size"], json!(3.0));
+    assert_eq!(h.state().session.model.text_types.len(), text_types, "the formatting lives in the viewport type");
+}
+
+#[test]
+fn the_show_scale_checkbox_keeps_its_value_while_the_title_is_hidden() {
+    let mut h = harness(TITLE_SCRIPT, 0.25, crate::style::Profile::Rev);
+    let (_sheet, vp) = open_title_sheet(&mut h);
+    let _name = open_viewport_type_properties(&mut h, vp);
+    h.get_by_label("Show Title").scroll_to_me();
+    h.run();
+    pick(&mut h, Role::CheckBox, "Show Title");
+    press(&mut h, "Apply");
+    assert_eq!(field(&h, vp, "title_visible"), json!(false));
+    h.get_by_label("Show Scale").scroll_to_me();
+    h.run();
+    pick(&mut h, Role::CheckBox, "Show Scale");
+    press(&mut h, "Apply");
+    assert_eq!(field(&h, vp, "title_scale_visible"), json!(false));
+    assert_eq!(field(&h, vp, "title_visible"), json!(false), "Show Scale does not show the hidden title");
+    pick(&mut h, Role::CheckBox, "Show Title");
+    press(&mut h, "Apply");
+    assert_eq!(field(&h, vp, "title_visible"), json!(true));
+    assert_eq!(field(&h, vp, "title_scale_visible"), json!(false), "Show Scale stays off when the title comes back");
+    h.get_by_label("Show Rule").scroll_to_me();
+    h.run();
+    pick(&mut h, Role::CheckBox, "Show Rule");
+    h.get_by_role_and_label(Role::ComboBox, "Title Alignment").scroll_to_me();
+    h.run();
+    choose(&mut h, "Title Alignment", "Right");
+    h.get_by_label("Title Rule Extra").scroll_to_me();
+    h.run();
+    type_into(&mut h, "Title Rule Extra", "18.5");
+    press(&mut h, "Apply");
+    assert_eq!(field(&h, vp, "title_rule_visible"), json!(false));
+    assert_eq!(field(&h, vp, "title_alignment"), json!("right"));
+    assert_eq!(field(&h, vp, "title_rule_extra"), json!(18.5));
+}
+
+#[test]
+fn formatting_a_builtin_title_in_type_properties_changes_the_viewport_type_in_one_undo() {
+    let mut h = harness(TITLE_SCRIPT, 0.25, crate::style::Profile::Rev);
+    let (_sheet, vp) = open_title_sheet(&mut h);
+    assert_eq!(field(&h, vp, "title_format"), Value::Null);
+    let name = open_viewport_type_properties(&mut h, vp);
+    let text_types = h.state().session.model.text_types.len();
+    h.get_by_label("Bold").scroll_to_me();
+    h.run();
+    pick(&mut h, Role::CheckBox, "Bold");
+    assert!(h.state().viewport_type_dialog.is_some(), "the dialog stays open while editing");
+    let steps = h.state().session.history().len();
+    press(&mut h, "OK");
+    assert!(h.state().viewport_type_dialog.is_none(), "{}", h.state().status.text);
+    let ty = &h.state().session.model.viewport_types[&name];
+    let tt = ty.title_format.clone().expect("bold title has its formatting inside its viewport type");
+    assert!(tt.bold);
+    assert_eq!((tt.size, tt.font.as_str()), (3.0, "BIMCraft Lettering"));
+    assert_eq!(h.state().session.model.text_types.len(), text_types, "no project text type is made or referenced");
+    assert_eq!(h.state().session.history().len(), steps + 1, "the formatting change is one undo step");
+    h.state_mut().run("undo", json!({}));
+    assert_eq!(field(&h, vp, "title_format"), Value::Null);
+}
+
+#[test]
+fn choosing_an_annotation_family_title_in_type_properties_hides_the_standard_title_controls() {
+    let mut h = harness(FAMILY_TITLE_SCRIPT, 0.25, crate::style::Profile::Rev);
+    let (_sheet, vp) = open_title_sheet(&mut h);
+    let _name = open_viewport_type_properties(&mut h, vp);
+    h.get_by_role_and_label(Role::ComboBox, "Title Source").scroll_to_me();
+    h.run();
+    choose(&mut h, "Title Source", "Annotation Family");
+    // Standard title controls are hidden; the family controls are shown.
+    assert!(h.query_by_label("Show Rule").is_none(), "the standard title settings hide for a family title");
+    assert!(h.query_by_label("Title Text").is_none());
+    assert!(h.query_by_role_and_label(Role::ComboBox, "Title Family").is_some());
+    h.get_by_role_and_label(Role::ComboBox, "Title Family").scroll_to_me();
+    h.run();
+    type_into(&mut h, "Name", "{View Name} — {View Scale}");
+    press(&mut h, "Apply");
+    assert_eq!(field(&h, vp, "title_source"), json!("family"));
+    assert_eq!(field(&h, vp, "title_family")["family"], json!("Tag"));
+    assert_eq!(field(&h, vp, "title_family")["bindings"]["Name"], json!("{View Name} — {View Scale}"));
+    // Back to the standard title: its controls return and the family is kept.
+    h.get_by_role_and_label(Role::ComboBox, "Title Source").scroll_to_me();
+    h.run();
+    choose(&mut h, "Title Source", "Standard");
+    assert!(h.query_by_label("Show Rule").is_some());
+    assert!(h.query_by_role_and_label(Role::ComboBox, "Title Family").is_none());
+    press(&mut h, "Apply");
+    assert_eq!(field(&h, vp, "title_source"), json!("standard"));
+    assert_eq!(field(&h, vp, "title_family")["family"], json!("Tag"));
+    assert_eq!(field(&h, vp, "title_family")["bindings"]["Name"], json!("{View Name} — {View Scale}"));
+}
+
+#[test]
+fn edit_type_on_a_viewport_opens_viewport_type_properties_and_changes_the_type() {
+    let mut h = harness(TITLE_SCRIPT, 0.25, crate::style::Profile::Rev);
+    let (_sheet, vp) = open_title_sheet(&mut h);
+    assert!(h.query_by_label("Title Offset X").is_some(), "the title's position is the viewport's own");
+    let name = open_viewport_type_properties(&mut h, vp);
+    // The dialog has the type's title controls; the title's position stays the viewport's own.
+    for label in
+        ["Title Source", "Title Text", "Show Title", "Show Scale", "Show Rule", "Title Alignment", "Title Margin", "Title Rule Extra"]
+    {
+        assert!(h.query_by_label(label).is_some(), "the dialog shows `{label}`");
+    }
+    for label in ["Title Offset X", "Title Offset Y"] {
+        assert_eq!(
+            h.get_all_by_label(label).count(),
+            1,
+            "`{label}` is in the viewport's Properties, not the Viewport Type Properties dialog"
+        );
+    }
+    assert!(h.query_by_role_and_label(Role::ComboBox, "Title Text Type").is_none(), "the title formatting is the viewport type's");
+    h.get_by_role_and_label(Role::CheckBox, "Show Rule").scroll_to_me();
+    h.run();
+    pick(&mut h, Role::CheckBox, "Show Rule");
+    h.get_by_role_and_label(Role::CheckBox, "Bold").scroll_to_me();
+    h.run();
+    pick(&mut h, Role::CheckBox, "Bold");
+    press(&mut h, "OK");
+    assert!(h.state().viewport_type_dialog.is_none(), "{}", h.state().status.text);
+    assert_eq!(field(&h, vp, "title_rule_visible"), json!(false));
+    let ty = &h.state().session.model.viewport_types[&name];
+    assert!(!ty.title_rule_visible);
+    assert!(ty.title_format.as_ref().is_some_and(|t| t.bold), "the dialog edits the type's own title format");
+    assert!(h.state().session.model.text_types.keys().all(|n| !n.starts_with("View Title")));
+}
+
+#[test]
+fn dragging_a_viewports_title_moves_only_its_offset_from_the_base_place_in_one_undo() {
+    let mut h = harness(TITLE_SCRIPT, 0.25, crate::style::Profile::Rev);
+    let (_sheet, vp) = open_title_sheet(&mut h);
+    let bounds = bimcraft_core::sheet::title_bounds(&h.state().session.model, vp).expect("the title's box");
+    let centre = P2((bounds[0].0 + bounds[1].0) / 2.0, (bounds[0].1 + bounds[1].1) / 2.0);
+    let at_before = field(&h, vp, "at");
+    let from = h.state().screen(centre);
+    let to = h.state().screen(P2(centre.0 + 12.0, centre.1 - 8.0));
+    drag_screen(&mut h, from, to, PointerButton::Primary);
+    let off = field(&h, vp, "title_offset");
+    let (dx, dy) = (off[0].as_f64().unwrap(), off[1].as_f64().unwrap());
+    assert!((dx - 12.0).abs() <= 2.0 && (dy + 8.0).abs() <= 2.0, "the title moved by the paper delta: {off}");
+    assert_eq!(field(&h, vp, "at"), at_before, "the viewport itself stays where it was");
+    assert_eq!(h.state().selection, vec![vp]);
+    h.state_mut().run("undo", json!({}));
+    assert_eq!(field(&h, vp, "title_offset"), json!([0.0, 0.0]));
+    // A second drag adds to the present offset.
+    drag_screen(&mut h, from, to, PointerButton::Primary);
+    let moved = field(&h, vp, "title_offset");
+    assert!((moved[0].as_f64().unwrap() - 12.0).abs() <= 2.0 && (moved[1].as_f64().unwrap() + 8.0).abs() <= 2.0);
+    // A hidden title is not there to drag; the viewport can still be picked by its frame.
+    h.state_mut().run("modify", json!({"ids": [vp], "title_visible": false}));
+    let before = field(&h, vp, "title_offset");
+    drag_screen(&mut h, from, to, PointerButton::Primary);
+    assert_eq!(field(&h, vp, "title_offset"), before);
+
+    // With the title shown and its automatic scale line hidden, the name and rule still drag the title;
+    // where the scale line used to be there is no title to drag.
+    h.state_mut().run("modify", json!({"ids": [vp], "title_visible": true}));
+    let full = bimcraft_core::sheet::title_bounds(&h.state().session.model, vp).expect("the title's box with its scale");
+    h.state_mut().run("modify", json!({"ids": [vp], "title_scale_visible": false}));
+    let shown = bimcraft_core::sheet::title_bounds(&h.state().session.model, vp).expect("the title's box without its scale");
+    assert!(full[0].1 < shown[0].1 - 2.0, "the scale line took room below the name and rule: {full:?} vs {shown:?}");
+    let scale_spot = P2(full[0].0 + 3.0, full[0].1 + 1.0);
+    let before = field(&h, vp, "title_offset");
+    let s_from = h.state().screen(scale_spot);
+    let s_to = h.state().screen(P2(scale_spot.0 + 10.0, scale_spot.1));
+    drag_screen(&mut h, s_from, s_to, PointerButton::Primary);
+    assert_eq!(field(&h, vp, "title_offset"), before, "the hidden scale line is no title handle");
+    let bounds = bimcraft_core::sheet::title_bounds(&h.state().session.model, vp).expect("the title's box without its scale");
+    let centre = P2((bounds[0].0 + bounds[1].0) / 2.0, (bounds[0].1 + bounds[1].1) / 2.0);
+    let from = h.state().screen(centre);
+    let to = h.state().screen(P2(centre.0 + 8.0, centre.1 - 4.0));
+    drag_screen(&mut h, from, to, PointerButton::Primary);
+    let moved = field(&h, vp, "title_offset");
+    let (dx, dy) = (moved[0].as_f64().unwrap() - before[0].as_f64().unwrap(), moved[1].as_f64().unwrap() - before[1].as_f64().unwrap());
+    assert!((dx - 8.0).abs() <= 2.0 && (dy + 4.0).abs() <= 2.0, "the hidden-scale title moved by the paper delta: {moved}");
 }

@@ -445,12 +445,14 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
             family,
             host: cx.model.guid(p.host),
             offset,
+            level: None,
             sill: p.sill,
             mark: String::new(),
             flip_facing: flipped.facing,
             flip_hand: flipped.hand,
             slanted: false,
             params: Default::default(),
+            cell: None,
         };
         if p.clamped {
             cx.note("opening", p.id, "its box overruns its wall, and it comes in as far as the wall goes");

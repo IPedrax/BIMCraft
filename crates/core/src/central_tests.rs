@@ -358,7 +358,7 @@ fn copies_catch_up_by_the_logged_deltas() {
     c.submit(
         "Ana",
         3,
-        Batch::Script("@w = wall {\"points\": [[0, 52000], [6000, 52000]]}\ndelete {\"ids\": [".to_string() + &w2.to_string() + "]}"),
+        Batch::Script("@w = wall {\"points\": [[0, 52000], [6000, 52000]]}\ndelete {\"ids\": [".to_string() + &*w2.to_string() + "]}"),
     )
     .unwrap();
     let start = c.model_at(0).unwrap();
@@ -568,4 +568,31 @@ fn a_pull_past_the_floor_with_pending_work_is_refused() {
     assert!(err.contains("no longer keeps"), "{err}");
     assert_eq!(bo.version(), 0, "the copy stays where it was");
     assert!(!bo.pending().is_empty());
+}
+
+/// A family edited and a component of it moved, each on the version before: no conflict, though both change the element of
+/// the component's shared nested instance, which is worked out from them (T6b).
+#[test]
+fn a_family_edit_and_a_host_move_dont_conflict_through_a_shared_nested_element() {
+    let mut s = Session::new();
+    s.script(
+        r#"family {"name": "Cabinet", "category": "furniture", "parameters": [{"name": "Width", "value": 600}], "types": {"Small": {"Width": 600}}, "forms": [{"profile": [[0, 0], ["Width", 0], ["Width", 400], [0, 400]], "to": 800}]}
+family {"name": "Cabinet", "nest": {"name": "Handle", "definition": {"category": "generic", "shared": true, "types": {"Lever": {}}, "forms": [{"profile": [[0, 0], [40, 0], [40, 20], [0, 20]], "to": 30}]}}}
+family {"name": "Cabinet", "nested_instance": {"family": "Handle", "type": "Lever", "at": [100, 50]}}
+component {"family": "Cabinet", "type": "Small", "at": [5000, 0]}"#,
+    )
+    .unwrap();
+    let host = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Component(_))).map(|(id, _)| *id).unwrap();
+    assert!(s.model.elements.values().any(|e| matches!(e, Element::Nested(_))));
+    let guid = s.model.families["Cabinet"].nested_instances[0].guid;
+    let mut c = Central::new((*s.model).clone()).unwrap();
+    let edit = json!({"name": "Cabinet", "nested_instance": {"guid": guid, "at": [200, 50]}});
+    c.submit("Ana", 0, cmd("family", edit)).unwrap();
+    c.submit("Bo", 0, cmd("move", json!({"ids": [host], "by": [1000, 0]}))).unwrap();
+    let n = c.head().elements.values().find_map(|e| match e {
+        Element::Nested(n) => Some(n.clone()),
+        _ => None,
+    });
+    let n = n.expect("the handle's element");
+    assert!((n.origin[0] - 6200.0).abs() < 1e-6, "both: moved with its host, and by its family: {:?}", n.origin);
 }

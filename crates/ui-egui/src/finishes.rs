@@ -128,7 +128,7 @@ impl BimApp {
         let asks = ids.iter().any(|id| matches!(m.elements.get(id), Some(Element::Room(r)) if left(r.floor) || left(r.ceiling)));
         if asks {
             self.deleting_rooms = Some(ids);
-        } else if !ids.is_empty() {
+        } else if !ids.is_empty() && !self.ask_which_area(&ids) {
             self.run("delete", json!({"ids": ids}));
         }
     }
@@ -138,24 +138,27 @@ impl BimApp {
         let Some(ids) = self.deleting_rooms.clone() else { return };
         let mut keep = None;
         let mut cancel = false;
-        let r = Modal::new(UiId::new("delete-rooms"), t(msg!("Delete Rooms"))).width(460.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(t(msg!(
+        let r = Modal::new(UiId::unique("delete-rooms"), t(msg!("Delete Rooms"))).icon(crate::icons::Icon::Delete).width(460.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(t(msg!(
                     "These rooms have floors or ceilings connected to them. Delete those too, or keep them as ordinary floors and ceilings?"
                 )));
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.horizontal(|ui| {
-                    if ui.button(t(msg!("Delete Them Too"))).clicked() {
-                        keep = Some(false);
-                    }
-                    if ui.button(t(msg!("Keep Them"))).clicked() {
-                        keep = Some(true);
-                    }
-                    cancel = ui.button(t("Cancel")).clicked();
                 });
-            });
-        });
+                crate::popup::footer(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        if ui.button(t(msg!("Delete Them Too"))).clicked() {
+                            keep = Some(false);
+                        }
+                        if ui.button(t(msg!("Keep Them"))).clicked() {
+                            keep = Some(true);
+                        }
+                        cancel = ui.button(t("Cancel")).clicked();
+                    });
+                });
+            },
+        );
         if keep.is_some() || cancel || r.should_close() {
             self.deleting_rooms = None;
         }
@@ -168,6 +171,6 @@ impl BimApp {
 /// A button that reads `text` and is named `name` for a screen reader and a test: two rows' buttons read alike.
 fn named(ui: &mut Ui, text: &str, name: &str, enabled: bool) -> egui::Response {
     let r = ui.add_enabled(enabled, egui::Button::new(text));
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, name));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, name));
     r
 }

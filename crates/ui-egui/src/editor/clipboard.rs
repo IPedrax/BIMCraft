@@ -233,7 +233,12 @@ impl FamilyEditor {
             match p {
                 Picked::Plane(g) => c.planes.push(g),
                 Picked::Line(g) => c.lines.push(g),
+                Picked::ModelLine(_) => {
+                    return Err(t("A model line has no place on the clipboard yet: Copy, or Ctrl and a drag, copies it here.").to_string());
+                }
                 Picked::Form(i) => c.forms.push(i),
+                // A family takes one flip arrow a way, so there are no two of one.
+                Picked::Symbol(i) if self.is_flip_arrow(i) => {}
                 Picked::Symbol(i) => c.symbols.push(i),
                 Picked::Connector(i) => c.connectors.push(i),
                 Picked::Nested(i) => c.nested.push(i),
@@ -245,6 +250,10 @@ impl FamilyEditor {
             return Err(t("Nothing selected here can be copied.").to_string());
         }
         if cut {
+            // What wasn't copied stays.
+            let copied: Vec<Picked> =
+                self.selection.items().iter().copied().filter(|p| !matches!(p, Picked::Symbol(i) if self.is_flip_arrow(*i))).collect();
+            self.selection.apply(&copied, super::select_box::How::Replace);
             self.delete_selected()?;
         }
         let said = tf("{} element(s) on the clipboard.", &[&clip.count().to_string()]);
@@ -296,6 +305,8 @@ impl FamilyEditor {
     fn put_view_tools_down(&mut self) {
         self.views.drawing = None;
         self.views.measuring = None;
+        self.views.cutting = None;
+        self.views.painting = None;
         self.views.picking = None;
         self.views.dimensioning = None;
         self.views.witnessing = None;
@@ -349,7 +360,7 @@ impl FamilyEditor {
             Some(d) if d.iter().any(|v| v.abs() > 1e-9) => self.move_picked(&moved, d, broken, &names)?,
             _ => self.builds(broken, &names)?,
         }
-        if sound && let Err(e) = self.family().and_then(|f| f.check(&|_| true)) {
+        if sound && let Err(e) = self.family().and_then(|f| super::checked(&f)) {
             return Err(e);
         }
         self.selection.apply(&chosen, How::Replace);
@@ -364,7 +375,7 @@ impl FamilyEditor {
             .into_iter()
             .filter(|w| {
                 f.paste_into_view(clip, DimView::of(*w))
-                    .is_ok_and(|made| Family { dimensions: [f.dimensions.clone(), made].concat(), ..f.clone() }.check(&|_| true).is_ok())
+                    .is_ok_and(|made| super::checked(&Family { dimensions: [f.dimensions.clone(), made].concat(), ..f.clone() }).is_ok())
             })
             .collect()
     }
@@ -380,7 +391,7 @@ impl FamilyEditor {
         let kept = self.dimensions.clone();
         let picked: Vec<Picked> = made.iter().map(|d| Picked::Dimension(d.guid)).collect();
         self.dimensions.extend(made);
-        if sound && let Err(e) = self.family().and_then(|f| f.check(&|_| true)) {
+        if sound && let Err(e) = self.family().and_then(|f| super::checked(&f)) {
             self.dimensions = kept;
             return Err(tf("The dimensions can't be drawn there: {}", &[&e]));
         }
@@ -431,22 +442,25 @@ impl FamilyEditor {
     pub(crate) fn paste_views_dialog(&mut self, ctx: &Context) -> Option<Result<String, String>> {
         let mut d = self.views.paste_views.clone()?;
         let (mut ok, mut cancel) = (false, false);
-        let r = Modal::new(UiId::new("family-paste-views"), t("Paste Aligned to Selected Views")).width(360.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(t("Paste the dimensions into these views:"));
-                ui.add_space(6.0);
-                for (which, on) in &mut d.views {
-                    ui.checkbox(on, super::views::view_title(Some(*which)));
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    cancel = ui.button(t("Cancel")).clicked();
-                    let any = d.views.iter().any(|(_, on)| *on);
-                    ok = ui.add_enabled(any, egui::Button::new(t("OK"))).clicked();
+        let r = Modal::new(UiId::unique("family-paste-views"), t("Paste Aligned to Selected Views"))
+            .icon(crate::icons::Icon::Copy)
+            .width(360.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(t("Paste the dimensions into these views:"));
+                    ui.add_space(6.0);
+                    for (which, on) in &mut d.views {
+                        ui.checkbox(on, super::views::view_title(Some(*which)));
+                    }
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                        let any = d.views.iter().any(|(_, on)| *on);
+                        ok = ui.add_enabled(any, crate::popup::primary(t("OK"))).clicked();
+                    });
                 });
             });
-        });
         if ok {
             self.views.paste_views = None;
             let views: Vec<Which> = d.views.iter().filter(|(_, on)| *on).map(|(w, _)| *w).collect();
@@ -505,7 +519,7 @@ impl BimApp {
                 ctx.copy_text(text.clone());
                 self.copied = Some(text);
             }
-            Err(text) => self.status = Status { text, error: true },
+            Err(text) => self.status = Status { text, error: true, folders: Vec::new() },
         }
     }
 
@@ -516,7 +530,7 @@ impl BimApp {
         // A project's copy, made since: the clipboard's last copy isn't the family's, so the family's older one isn't pasted.
         if text.as_deref().is_some_and(bimcraft_core::clipboard::is_clipboard) {
             let why = t("The clipboard holds a project's elements: paste them on the project's tab, or copy in the family again.");
-            self.status = Status { text: why.to_string(), error: true };
+            self.status = Status { text: why.to_string(), error: true, folders: Vec::new() };
             return;
         }
         if let Some(text) = text.filter(|t| core_clip::is_family_clipboard(t)) {
@@ -528,11 +542,11 @@ impl BimApp {
                         "The clipboard holds what was copied in {} in another window: paste it there. Pasting from one family into another isn't done yet.",
                         &[&s.family],
                     );
-                    self.status = Status { text: why, error: true };
+                    self.status = Status { text: why, error: true, folders: Vec::new() };
                     return;
                 }
                 Err(text) => {
-                    self.status = Status { text, error: true };
+                    self.status = Status { text, error: true, folders: Vec::new() };
                     return;
                 }
             }
@@ -567,8 +581,8 @@ impl BimApp {
     /// What came of a clipboard command, in the status bar.
     pub(crate) fn clipboard_said(&mut self, done: Result<Option<String>, String>) {
         match done {
-            Ok(said) => self.status = Status { text: said.unwrap_or_default(), error: false },
-            Err(text) => self.status = Status { text, error: true },
+            Ok(said) => self.status = Status { text: said.unwrap_or_default(), error: false, folders: Vec::new() },
+            Err(text) => self.status = Status { text, error: true, folders: Vec::new() },
         }
     }
 }

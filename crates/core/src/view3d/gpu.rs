@@ -6,7 +6,7 @@
 //! each pixel to the box, so moving a face builds nothing. Surfaces seen through come after the opaque ones (from [`Mesh::clear_from`]), as the
 //! processor draws them in a pass of their own.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
 
 use super::{
@@ -18,6 +18,11 @@ use crate::geom::{self, P2};
 use crate::graphics::{Look, VisualStyle};
 use crate::model::Id;
 use crate::render::Rgb;
+
+mod patch;
+#[cfg(test)]
+mod patch_tests;
+pub use patch::Patched;
 
 /// One vertex: 52 bytes of 32-bit words here, 44 on the card, which takes the normals as 16-bit fractions.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -311,6 +316,7 @@ pub struct Owner {
     pub transparency: u8,
     /// The element's pattern frame as the card takes it: where its surface pattern starts (x, y) and its turn's sine and
     /// cosine, so a ground's top is textured on the plan's axes, as the processor draws it ([`crate::view3d::basis`]).
+    /// All zero for anything else (a roof, a wall): its texture runs along its own face.
     pub frame: [f32; 4],
 }
 
@@ -396,11 +402,16 @@ pub struct Mesh {
     locals: Vec<Local>,
     /// Each element a vertex belongs to.
     pub owners: Vec<Owner>,
+    /// What the owners' numbers of its vertices start past: 0, but for a patch's mesh ([`Mesh::patch`]), whose owners are
+    /// numbered on from those of the mesh it is drawn over, so the card draws both with one list of owners.
+    pub owners_from: u32,
     /// The textures, by the number a vertex holds (the first, 0, is none), and their pixels: each a word of red, green and blue.
     pub skins: Vec<Skin>,
     pub texels: Vec<u32>,
     /// The view's edges, silhouettes and ambient shadows, which the card draws as the processor does.
     pub display: super::DisplayOptions,
+    /// Where the view's light comes from, worked out: the card shades with it as the processor does.
+    pub light: super::light::Lit,
     /// The triangles drawn of their own, in runs a view can leave out.
     pub groups: Vec<Group>,
     /// Each group's and each copy's middle, from the origin, and how far from it it reaches (a copy's shape as the card places
@@ -409,6 +420,8 @@ pub struct Mesh {
     /// [`instance_planes`](Self::instance_planes): what a box standing in for a group or a copy is placed from.
     pub cube: std::ops::Range<usize>,
     pub cube_planes: u32,
+    /// The same of a box standing in for a low-poly plant, which is never outlined ([`super::SOFT_PLANE`]).
+    pub soft_cube_planes: u32,
     /// Each shape's box, in its axes.
     shape_boxes: Vec<(P3, P3)>,
     group_spheres: Vec<(P3, f64)>,
@@ -431,6 +444,9 @@ pub struct Mesh {
     pub wires: Vec<Wire>,
     levels: Vec<(Id, String, [P3; 4])>,
     level_colors: BTreeMap<Id, Rgb>,
+    /// The components' model lines (FE-15) the view shows, each with its component and its colour: drawn over the surfaces as
+    /// the marks' lines are.
+    strokes: Vec<(Id, [P3; 2], Rgb)>,
     /// The scope boxes the view shows, and how it draws each's edges.
     boxes: Vec<(Id, Vec<[P3; 2]>)>,
     box_styles: BTreeMap<Id, BoxStyle>,
@@ -533,13 +549,9 @@ impl Mesh {
                     out.0.extend(span.at.clone().zip(tris.iter()).filter(|(_, t)| part_shown(t)).map(|(i, _)| super::plane_number(i)));
                     let at = span.at.start.saturating_sub(from)..span.at.end.saturating_sub(from);
                     for (a, t) in out.1.get_mut(at).unwrap_or_default().iter_mut().zip(tris.iter()) {
-                        *a = if lines {
-                            0
-                        } else if plain {
-                            t.clearness()
-                        } else {
-                            t.clearness().max(look.transparency_of(t.curtain_part(), span.id))
-                        };
+                        // As the processor shades it, a demolished floor layer's own
+                        // transparency included: only that layer is seen through.
+                        *a = if lines { 0 } else { t.alpha(look) };
                     }
                     let [lo, hi] = span.bounds;
                     out.2 = widen(out.2, (lo, hi));
@@ -695,12 +707,20 @@ impl Mesh {
         let clear_from = shown.iter().filter(|&&i| !clear(i as usize) && !is_taken(i as usize)).count() * 3;
         let drawn = shown.iter().filter(|&&i| !is_taken(i as usize)).count();
         let levels: Vec<_> = scene.levels.iter().filter(|(id, ..)| !wireframe && (plain || look.shows(*id))).cloned().collect();
+        // The model lines those Visibility Settings show in a 3D view, in their colours.
+        let strokes: Vec<(Id, [P3; 2], Rgb)> = scene
+            .strokes
+            .iter()
+            .filter(|st| (plain || look.shows(st.owner)) && look.forms_show(st.vis, false))
+            .filter_map(|st| Some((st.owner, st.ends, look.line_edge(st.owner, st.sub, st.color)?)))
+            .collect();
         let boxes: Vec<_> = scene.boxes.iter().filter(|(id, _)| !wireframe && (plain || look.shows(*id))).cloned().collect();
-        // The box round what is shown (the box round its elements' boxes) and the levels.
+        // The box round what is shown (the box round its elements' boxes), the levels and the model lines.
         let corners = levels.iter().flat_map(|(.., c)| c.iter());
         let reached = reach.iter().flat_map(|(lo, hi)| [lo, hi]);
         let scanned = scans.iter().flat_map(|s| s.corners.iter());
-        let (lo, hi) = bounds(reached.chain(corners).chain(scanned)).unwrap_or(([0.0; 3], [0.0; 3]));
+        let stroked = strokes.iter().flat_map(|(_, e, _)| e.iter());
+        let (lo, hi) = bounds(reached.chain(corners).chain(scanned).chain(stroked)).unwrap_or(([0.0; 3], [0.0; 3]));
         let origin = mul(add(lo, hi), 0.5);
         let radius = dot(sub(hi, lo), sub(hi, lo)).sqrt() * 0.5;
         let mut mesh = Mesh {
@@ -715,12 +735,15 @@ impl Mesh {
             copies: Vec::new(),
             locals: Vec::new(),
             owners: Vec::new(),
+            owners_from: 0,
             skins: vec![Skin::default(); scene.skins.len()],
             texels: Vec::new(),
             display: look.display(),
+            light: look.lit(),
             groups: Vec::new(),
             cube: 0..0,
             cube_planes: 0,
+            soft_cube_planes: 0,
             shape_boxes: Vec::new(),
             group_spheres: Vec::new(),
             copy_spheres: Vec::new(),
@@ -735,6 +758,7 @@ impl Mesh {
             dot_bvh: OnceLock::new(),
             level_colors: levels.iter().map(|(id, ..)| (*id, look.edge(*id, DATUM))).collect(),
             levels,
+            strokes,
             box_styles: boxes.iter().map(|(id, _)| (*id, box_style(look, *id))).collect(),
             boxes,
             tris: Vec::new(),
@@ -759,16 +783,19 @@ impl Mesh {
                 return n;
             }
             let n = *owners.entry(key).or_insert_with(|| {
-                let [ox, oy, turn] = frames.get(&id).copied().unwrap_or([0.0, 0.0, 0.0]);
-                let (sin, cos) = turn.to_radians().sin_cos();
-                mesh.owners.push(Owner { id, edge, transparency: alpha, frame: [ox as f32, oy as f32, sin as f32, cos as f32] });
+                // No ground (no pattern frame): a zero turn, which the shader reads as "its own face's axes".
+                let frame = frames.get(&id).map_or([0.0; 4], |&[ox, oy, turn]| {
+                    let (sin, cos) = turn.to_radians().sin_cos();
+                    [ox as f32, oy as f32, sin as f32, cos as f32]
+                });
+                mesh.owners.push(Owner { id, edge, transparency: alpha, frame });
                 mesh.owners.len() as u32
             });
             last = Some((key, n));
             n
         };
         // Each triangle's owner, as `owner_of` is asked: what it is asked is worked out on the render threads.
-        let edge_of = |&i: &u32| scene.tris.get(i as usize).map(|t| (t.owner, alpha_at(i as usize), t.edge(look, EDGE)));
+        let edge_of = |&i: &u32| scene.tris.get(i as usize).map(|t| (t.owner, alpha_at(i as usize), t.edge(look, lines || wireframe)));
         // The owners numbered in the order they are met, a copy's among them; and what is drawn of its own, with its owner.
         let mut own: Vec<(u32, u32)> = Vec::new();
         own.try_reserve_exact(drawn).map_err(room)?;
@@ -873,7 +900,7 @@ impl Mesh {
             let index = mesh.shapes.len();
             let first_instance = mesh.instances.len();
             for &&(first, place) in &copies {
-                let edge = scene.tris.get(first).map_or(EDGE, |t| t.edge(look, EDGE));
+                let edge = scene.tris.get(first).map_or(EDGE, |t| t.edge(look, lines || wireframe));
                 let owner = owner_of(&mut mesh, place.owner, 0, edge);
                 let clear_owner = clear_alpha.map_or(0, |a| owner_of(&mut mesh, place.owner, a, edge));
                 let planes = u32::try_from(mesh.instance_planes.len()).map_err(|_| too_many())?;
@@ -908,7 +935,7 @@ impl Mesh {
                     return Ok(None);
                 }
                 let Some(t) = scene.tris.get(i).filter(|t| t.seen_in(look) && look.forms_show(t.vis, false)) else { continue };
-                let owner = owner_of(&mut mesh, t.owner, 0, t.edge(look, EDGE));
+                let owner = owner_of(&mut mesh, t.owner, 0, t.edge(look, lines || wireframe));
                 mesh.wires.push(Wire { ends, owner, face: face_at(i) });
             }
         }
@@ -956,6 +983,8 @@ impl Mesh {
             }
             mesh.instance_planes.push(base.saturating_add(k as u32 / 2));
         }
+        mesh.soft_cube_planes = u32::try_from(mesh.instance_planes.len()).map_err(|_| too_many())?;
+        mesh.instance_planes.extend([base | super::SOFT_PLANE; 12]);
         mesh.cube = start..mesh.shape_vertices.len();
         // The textures used, in order.
         let mark = |mut used: Vec<bool>, v: &Vertex| {
@@ -1091,6 +1120,14 @@ impl Mesh {
     /// [`visible`](Self::visible), cut to section box `cut` (a box being dragged, or the mesh's own): what lies wholly past one
     /// of its sides leaves no pixel either.
     pub fn visible_cut(&self, cam: &Camera, cut: Option<(P3, P3)>) -> Visible {
+        // Oblique axes are not orthonormal, so the screen-side half-spaces below don't hold; draw all groups and let the
+        // shader project and cut them as the processor does.
+        if cam.lens.is_none() && cam.oblique.is_some() {
+            return Visible {
+                vertices: (!self.vertices.is_empty()).then_some(0..self.vertices.len()).into_iter().collect(),
+                instances: (!self.instances.is_empty()).then_some(0..self.instances.len()).into_iter().collect(),
+            };
+        }
         let view = self.view(cam);
         let f = |v: [f32; 3]| v.map(f64::from);
         let (right, up, back, target) = (f(view.right), f(view.up), f(view.back), f(view.target));
@@ -1272,7 +1309,8 @@ impl Mesh {
         let vertices = runs(&own, &|k| self.groups.get(k).map_or(0..0, |g| g.range.clone()));
         let instances = runs(&copies, &|k| k..k + 1);
         // A box for each group and copy seen but not drawn: placed from the cube, at least a mm on each side.
-        let boxed = |lo: P3, hi: P3, at: P3, axes: [P3; 3], owner: u32| {
+        let boxed = |lo: P3, hi: P3, at: P3, axes: [P3; 3], owner: u32, plane: Option<u32>| {
+            let soft = plane.is_some_and(|p| super::is_soft(p as usize));
             let size: P3 = std::array::from_fn(|a| (hi[a] - lo[a]).max(1.0 / dot(axes[a], axes[a]).sqrt().max(1e-9)));
             let corner: P3 = std::array::from_fn(|i| at[i] + (0..3).map(|a| lo[a] * axes[a][i]).sum::<f64>());
             Instance {
@@ -1280,20 +1318,22 @@ impl Mesh {
                 axes: std::array::from_fn(|a| mul(axes[a], size[a]).map(|v| v as f32)),
                 owner,
                 clear_owner: 0,
-                planes: self.cube_planes,
+                planes: if soft { self.soft_cube_planes } else { self.cube_planes },
             }
         };
         let mut stand_ins = Vec::new();
         for (g, _) in self.groups.iter().zip(&own).filter(|(g, drawn)| within(&seen.vertices, g.range.start) && !**drawn) {
-            let owner = self.vertices.get(g.range.start).map_or(0, |v| v.owner);
-            stand_ins.push(boxed(g.lo, g.hi, [0.0; 3], [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], owner));
+            let first = self.vertices.get(g.range.start);
+            let owner = first.map_or(0, |v| v.owner);
+            stand_ins.push(boxed(g.lo, g.hi, [0.0; 3], [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], owner, first.map(|v| v.plane)));
         }
         for r in &seen.instances {
             for k in r.clone().filter(|k| !copies.get(*k).copied().unwrap_or(false)) {
                 let (Some(c), Some((lo, hi))) = (self.instances.get(k), shape_of(k).and_then(|n| self.shape_boxes.get(n))) else {
                     continue;
                 };
-                stand_ins.push(boxed(*lo, *hi, c.at.map(f64::from), c.axes.map(|a| a.map(f64::from)), c.owner));
+                let plane = self.instance_planes.get(c.planes as usize).copied();
+                stand_ins.push(boxed(*lo, *hi, c.at.map(f64::from), c.axes.map(|a| a.map(f64::from)), c.owner, plane));
             }
         }
         Nearest { seen: Visible { vertices, instances }, stand_ins }
@@ -1322,6 +1362,33 @@ impl Mesh {
     /// those selected.
     pub fn marks(&self, cam: &Camera, tints: &[(Id, Rgb)]) -> Vec<LevelMarks> {
         self.marks_cut(cam, tints, self.section_box)
+    }
+
+    /// The components' model lines (FE-15) the view shows, cut to section box `cut` as the processor's picture cuts them: each
+    /// line's ends and colour, `tints`' for those selected.
+    pub fn strokes_cut(&self, tints: &[(Id, Rgb)], cut: Option<(P3, P3)>) -> Vec<([P3; 2], Rgb)> {
+        self.strokes_of(&self.strokes, tints, cut)
+    }
+
+    /// [`strokes_cut`](Self::strokes_cut) of model lines `strokes`, this mesh's or a patch's over it.
+    fn strokes_of<'s>(
+        &self,
+        strokes: impl IntoIterator<Item = &'s (Id, [P3; 2], Rgb)>,
+        tints: &[(Id, Rgb)],
+        cut: Option<(P3, P3)>,
+    ) -> Vec<([P3; 2], Rgb)> {
+        let mut strokes: Vec<_> = strokes
+            .into_iter()
+            .filter_map(|(id, [a, b], c)| {
+                let ends = cut.map_or(Some([*a, *b]), |bx| super::within(*a, *b, bx))?;
+                let tint = tints.iter().find(|(t, _)| t == id);
+                Some((tint.is_some(), (ends, tint.map_or(*c, |(_, t)| *t))))
+            })
+            .collect();
+        if self.wireframe && !tints.is_empty() {
+            strokes.sort_by_key(|(selected, _)| *selected);
+        }
+        strokes.into_iter().map(|(_, line)| line).collect()
     }
 
     /// [`marks`](Self::marks), cut to section box `cut`, as the processor's picture cuts them.
@@ -1486,7 +1553,23 @@ impl Mesh {
             return self.pick_wire(cam, tints, cut, (x.floor() as i64, y.floor() as i64)).map(|hit| (hit, None));
         }
         let centre = (x.floor() + 0.5, y.floor() + 0.5);
-        let (mut opaque, clear) = self.nearest(cam, cut, centre);
+        let found = self.nearest(cam, cut, centre);
+        self.seen_found(cam, tints, cut, caps, centre, found, &self.strokes)
+    }
+
+    /// What the picture shows at the centre of a pixel from the opaque and see-through candidates found for it, adding the
+    /// caps drawn there, model lines `strokes` (this mesh's, or a patch's over it) and the levels' marks over them.
+    #[allow(clippy::too_many_arguments)]
+    fn seen_found<'s>(
+        &self,
+        cam: &Camera,
+        tints: &[(Id, Rgb)],
+        cut: Option<(P3, P3)>,
+        caps: Option<&CapPicker>,
+        centre: (f64, f64),
+        (mut opaque, clear): (Found, Found),
+        strokes: impl IntoIterator<Item = &'s (Id, [P3; 2], Rgb)>,
+    ) -> Option<(Hit, Option<[P3; 3]>)> {
         // The card draws caps after its opaque surfaces against the same depth buffer.
         if let Some(cap) = caps.filter(|_| cut.is_some()).and_then(|caps| caps.nearest(cam, centre))
             && opaque.is_none_or(|(depth, ..)| cap.0 > depth)
@@ -1498,6 +1581,14 @@ impl Mesh {
         // A surface seen through shows where it is nearer than anything opaque.
         let seen = clear.filter(|(z, ..)| opaque.is_none_or(|(d, ..)| *z > d)).or(opaque);
         let mut hit = seen.map(|(_, hit, tri)| (hit, tri));
+        // A model line (FE-15) is hidden by what is opaque only, and drawn before the marks, as the processor's are.
+        for (id, ends, _) in strokes {
+            let Some(line) = super::projected_stroke(cam, cut, None, *ends) else { continue };
+            let on_line = covers(line, 1, centre);
+            if on_line.is_some_and(|z| behind <= z + cam.slack(1.5, z)) {
+                hit = Some((Hit { id: *id, face: "" }, None));
+            }
+        }
         for marks in self.marks_cut(cam, tints, cut) {
             let at = P2(centre.0, centre.1);
             let on_line = marks.lines.iter().find_map(|([a, b], wide)| covers((cam.project(*a), cam.project(*b)), *wide, centre));
@@ -1522,6 +1613,17 @@ impl Mesh {
         let misses = |b: (P3, P3)| outside(&project, b, centre, 3.0);
         let owner = |w: &Wire| self.owners.get(w.owner.checked_sub(1)? as usize);
         let tinted = |id: Id| tints.iter().any(|(t, _)| *t == id);
+        // A model line (FE-15) is drawn after every edge, the selected last, and picks within two pixels as an edge does: the
+        // last drawn of those that reach the pixel is what it picks.
+        let reaches = |ends: [P3; 2]| {
+            super::wire_line(cam, cut, ends, size)
+                .is_some_and(|(p, q)| super::wire_pixels(p, q).any(|(px, py)| (px - at.0).abs() <= 2 && (py - at.1).abs() <= 2))
+        };
+        for selected in [true, false] {
+            if let Some((id, ..)) = self.strokes.iter().rev().filter(|(id, ..)| tinted(*id) == selected).find(|(_, e, _)| reaches(*e)) {
+                return Some(Hit { id: *id, face: "" });
+            }
+        }
         let mut best: Option<(bool, usize)> = None;
         self.bvh().walk(&|n| (n.lo, n.hi), &misses, &mut |i| {
             let Some(wire) = self.wires.get(i) else { return };
@@ -1554,7 +1656,12 @@ impl Mesh {
     /// The nearest opaque triangle covering the centre of a pixel, and the nearest seen through, as the CPU's rasterizer finds
     /// them: how near, as an f32 as it keeps it, what it is and its triangle as placed (none for a scan's point). The first of
     /// triangles as near, in the scene, wins.
-    fn nearest(&self, cam: &Camera, cut: Option<(P3, P3)>, (x, y): (f64, f64)) -> (Found, Found) {
+    fn nearest(&self, cam: &Camera, cut: Option<(P3, P3)>, at: (f64, f64)) -> (Found, Found) {
+        self.nearest_except(cam, cut, at, &BTreeSet::new())
+    }
+
+    /// [`nearest`](Self::nearest), skipping the triangles, copies and dots of the elements in `except`.
+    fn nearest_except(&self, cam: &Camera, cut: Option<(P3, P3)>, (x, y): (f64, f64), except: &BTreeSet<Id>) -> (Found, Found) {
         let bvh = self.bvh();
         // Opaque, then seen through.
         let mut found: [Candidate; 2] = [None, None];
@@ -1583,8 +1690,11 @@ impl Mesh {
         let own = self.tris.len();
         bvh.walk(&|n| (n.lo, n.hi), &misses, &mut |i| {
             if let Some(t) = self.tris.get(i) {
-                test(&t.p, t.clear, t.key as usize, t.hit());
+                if !except.contains(&t.id) {
+                    test(&t.p, t.clear, t.key as usize, t.hit());
+                }
             } else if let Some(copy) = i.checked_sub(own).and_then(|k| self.copies.get(k))
+                && !except.contains(&copy.place.owner)
                 && let Some(local) = self.locals.get(copy.shape)
             {
                 // Its shape's hierarchy, each box placed as the copy is.
@@ -1610,6 +1720,11 @@ impl Mesh {
         let near_dot = |b: (P3, P3)| outside(&project, b, (x, y), 2.0);
         self.dot_bvh().walk(&|n| (n.lo, n.hi), &near_dot, &mut |i| {
             let Some(dot) = self.dots.get(i).filter(|d| cut.as_ref().is_none_or(|k| k.holds(d.at))) else { return };
+            if let Some(owner) = dot.owner.checked_sub(1).and_then(|k| self.owners.get(k as usize))
+                && except.contains(&owner.id)
+            {
+                return;
+            }
             let seen = project.at(dot.at);
             let Some((x0, y0)) = super::dot_at(seen, size) else { return };
             let wide = super::DOT as i64;
@@ -2206,7 +2321,7 @@ mod tests {
 
     #[test]
     fn round_runs_are_one_tube_placed_stretched_and_turned() {
-        let s = with_runs();
+        let mut s = with_runs();
         let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
         let (mesh, flat) = (Mesh::new(&scene, &look).unwrap(), Mesh::flat(&scene, &look).unwrap());
         let copy_of = |id: Id| mesh.instances.iter().any(|i| mesh.owners[i.owner as usize - 1].id == id);
@@ -2215,7 +2330,18 @@ mod tests {
         assert_eq!(runs.len(), 5);
         assert!(runs.iter().all(|id| copy_of(*id)), "every round run a copy");
         let tube = 3 * 4 * crate::runs::SIDES;
-        assert!(mesh.shapes.iter().any(|sh| sh.vertices.len() == tube && sh.instances.len() == 5), "one tube: {:?}", mesh.shapes);
+        // The view is at Fine: one hollow tube for the three pipes, and one for the two conduits, of another system and wall.
+        let of_runs = |n: usize| mesh.shapes.iter().filter(|sh| sh.vertices.len() == n).map(|sh| sh.instances.len()).collect::<Vec<_>>();
+        let mut hollow = of_runs(2 * tube);
+        hollow.sort_unstable();
+        assert_eq!((hollow, of_runs(tube)), (vec![2, 3], vec![]), "{:?}", mesh.shapes);
+        // At Medium they are solid: one tube each.
+        s.execute("detail", &json!({"view": "{3D}", "detail": "medium"})).unwrap();
+        let medium = Mesh::new(&Scene::new(&s.model), &Look::of_3d(&s.model)).unwrap();
+        let mut solid: Vec<usize> = medium.shapes.iter().filter(|sh| sh.vertices.len() == tube).map(|sh| sh.instances.len()).collect();
+        solid.sort_unstable();
+        assert_eq!(solid, [2, 3], "{:?}", medium.shapes);
+        assert!(medium.shapes.iter().all(|sh| sh.vertices.len() != 2 * tube), "no hollow one: {:?}", medium.shapes);
         copies_hold_the_flat_triangles(&mesh, &flat);
         picks_as_the_picture(&s);
     }

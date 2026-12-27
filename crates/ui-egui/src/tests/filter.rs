@@ -75,7 +75,7 @@ fn filter_by_drops_its_list_inside_the_dialog() {
     h.state_mut().selection = vec![walls[0]];
     h.state_mut().open_filter();
     h.run();
-    let dialog = h.ctx.memory(|m| m.area_rect(egui::Id::new("selection-filter"))).expect("the dialog is open");
+    let dialog = h.ctx.memory(|m| m.area_rect(egui::Id::unique("selection-filter"))).expect("the dialog is open");
     let before = h.ctx.memory(|m| m.areas().visible_layer_ids());
     h.get_by_role_and_label(Role::ComboBox, "Filter by:").click();
     h.run();

@@ -189,6 +189,7 @@ pub fn new_dimension(
     }
     FamilyDimension {
         id: Default::default(),
+        pinned: false,
         guid: Guid::new(),
         view: DimView::of(which),
         refs: placed.into_iter().map(|(_, r)| r).collect(),

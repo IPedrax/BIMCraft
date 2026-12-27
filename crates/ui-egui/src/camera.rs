@@ -13,9 +13,14 @@ use bimcraft_core::model::{Element, Id};
 use bimcraft_core::units::Units;
 
 use crate::BimApp;
-use crate::lang::t;
+use crate::lang::{t, tf};
 
 const TIP: &str = msg!("Perspective: see the 3D view as through a camera, its eye standing back as far as the lens and the zoom say");
+
+/// A number as a camera property's field shows it: six decimal places at most.
+fn number_text(x: f64) -> String {
+    format!("{}", (x * 1e6).round() / 1e6 + 0.0)
+}
 
 /// What Projection lists: parallel, then through a camera.
 const PROJECTIONS: [&str; 2] = [msg!("Axonometric"), msg!("Perspective")];
@@ -43,21 +48,40 @@ impl BimApp {
         if !open {
             return;
         }
-        let (lens, camera, name, is_default, units) = {
+        let (lens, camera, oblique, axonometric, angles, name, is_default, units, oblique_angle, oblique_scale) = {
             let model = &self.session.model;
-            let (lens, camera, name) = match view.and_then(|id| model.elements.get(id)) {
-                // The default `{3D}` keeps its name: renaming it would leave the 3D tab without its own view.
-                Some(Element::View3D(v)) => (v.lens(), v.camera, if v.name == "{3D}" { None } else { Some(v.name.clone()) }),
-                _ => (None, None, None),
-            };
+            let (lens, camera, oblique, axonometric, angles, name, oblique_angle, oblique_scale) =
+                match view.and_then(|id| model.elements.get(id)) {
+                    // The default `{3D}` keeps its name: renaming it would leave the 3D tab without its own view.
+                    Some(Element::View3D(v)) => (
+                        v.lens(),
+                        v.camera,
+                        v.oblique,
+                        v.axonometric,
+                        (v.azimuth, v.elevation),
+                        if v.name == "{3D}" { None } else { Some(v.name.clone()) },
+                        v.oblique_angle(),
+                        v.oblique_scale(),
+                    ),
+                    _ => (
+                        None,
+                        None,
+                        None,
+                        None,
+                        (bimcraft_core::view3d::AZIMUTH, bimcraft_core::view3d::ELEVATION),
+                        None,
+                        bimcraft_core::view3d::OBLIQUE_ANGLE,
+                        bimcraft_core::view3d::OBLIQUE_SCALE,
+                    ),
+                };
             // The default `{3D}` (or no 3D view yet) is the one Projection, Focal Length and Eye Elevation change; once it
             // has a camera of its own it shows that camera, as a camera view does.
             let is_default = camera.is_none() && (view.is_none() || view == model.default_3d());
-            (lens, camera, name, is_default, model.units)
+            (lens, camera, oblique, axonometric, angles, name, is_default, model.units, oblique_angle, oblique_scale)
         };
         let widget = view.unwrap_or_default();
         let eye_elevation = self.orbit.camera.and_then(|c| c.eye_elevation());
-        let (mut set, mut raise, mut moved, mut renamed) = (None, None, None, None);
+        let (mut set, mut raise, mut moved, mut renamed, mut oblique_change) = (None, None, None, None, None);
         crate::properties::grid(ui, "camera-properties", |ui| {
             // A view that exists has its name typed here, as on the plan's symbol: the engine frees the old one and
             // refuses a name another view has.
@@ -77,6 +101,58 @@ impl BimApp {
                 }
                 ui.end_row();
             }
+            // The kind of parallel projection the view shows: oblique military/cavalier, isometric, free, or a stored
+            // parallel camera; perspective views say so. The default view's Projection already names Axonometric or
+            // Perspective, so the extra row is only shown when it adds something (a preset or a stored camera).
+            if !is_default || oblique.is_some() || axonometric.is_some() {
+                let projection = if lens.is_some() {
+                    t("Perspective")
+                } else if let Some(kind) = oblique {
+                    match kind {
+                        bimcraft_core::model::Oblique::Military => t("Military"),
+                        bimcraft_core::model::Oblique::Cavalier => t("Cavalier"),
+                    }
+                } else if camera.is_some() && axonometric.is_none() {
+                    t("Parallel")
+                } else {
+                    let isometric_elevation = 0.5f64.sqrt().atan().to_degrees();
+                    let isometric_angles = (angles.0 + 45.0).abs() < 1e-4 && (angles.1 - isometric_elevation).abs() < 1e-4;
+                    let isometric = match axonometric {
+                        Some(bimcraft_core::model::Axonometric::Isometric) => isometric_angles,
+                        Some(bimcraft_core::model::Axonometric::Free) => false,
+                        None => isometric_angles,
+                    };
+                    if isometric { t("Isometric") } else { t("Free Axonometric") }
+                };
+                let label = ui.label(t("Projection Type"));
+                ui.label(projection);
+                ui.end_row();
+                let _ = label;
+            }
+            if oblique.is_some() {
+                let label = ui.label(t("Oblique Angle"));
+                if let Some(typed) = self.field(ui, widget, "oblique.angle", format!("{}°", number_text(oblique_angle)), label.id, "") {
+                    match typed.trim().trim_end_matches('°').trim().parse::<f64>() {
+                        Ok(a) if a.is_finite() => oblique_change = Some(json!({"oblique_angle": (a * 1e6).round() / 1e6})),
+                        _ => {
+                            self.status =
+                                crate::Status { text: tf("`{}` is not an angle", &[typed.trim()]), error: true, folders: Vec::new() }
+                        }
+                    }
+                }
+                ui.end_row();
+                let label = ui.label(t("Oblique Scale"));
+                if let Some(typed) = self.field(ui, widget, "oblique.scale", number_text(oblique_scale), label.id, "") {
+                    match typed.trim().parse::<f64>() {
+                        Ok(s) if s.is_finite() => oblique_change = Some(json!({"oblique_scale": (s * 1e6).round() / 1e6})),
+                        _ => {
+                            self.status =
+                                crate::Status { text: tf("`{}` is not a number", &[typed.trim()]), error: true, folders: Vec::new() }
+                        }
+                    }
+                }
+                ui.end_row();
+            }
             // Focal Length: the lens it is seen through (its angle of view). The default view's own (`perspective`) or,
             // for a camera view, its camera's, set with the eye and target it keeps.
             if let Some(lens) = lens {
@@ -88,7 +164,11 @@ impl BimApp {
                             None => set = Some(json!({"lens": mm})),
                         },
                         Err(_) => {
-                            self.status = crate::Status { text: crate::lang::tf("`{}` is not a length", &[typed.trim()]), error: true }
+                            self.status = crate::Status {
+                                text: crate::lang::tf("`{}` is not a length", &[typed.trim()]),
+                                error: true,
+                                folders: Vec::new(),
+                            }
                         }
                     }
                 }
@@ -100,7 +180,13 @@ impl BimApp {
                 if let Some(typed) = self.field(ui, widget, "camera.eye", shown, label.id, "") {
                     match units.parse(&typed) {
                         Some(mm) => raise = Some(mm),
-                        None => self.status = crate::Status { text: crate::lang::tf("`{}` is not a length", &[typed.trim()]), error: true },
+                        None => {
+                            self.status = crate::Status {
+                                text: crate::lang::tf("`{}` is not a length", &[typed.trim()]),
+                                error: true,
+                                folders: Vec::new(),
+                            }
+                        }
                     }
                 }
                 ui.end_row();
@@ -131,13 +217,25 @@ impl BimApp {
                     };
                     match (eye, target) {
                         (Some(eye), Some(target)) => moved = Some(json!({"eye": eye, "target": target})),
-                        _ => self.status = crate::Status { text: t("a point is three lengths, `x, y, z`").to_string(), error: true },
+                        _ => {
+                            self.status = crate::Status {
+                                text: t("a point is three lengths, `x, y, z`").to_string(),
+                                error: true,
+                                folders: Vec::new(),
+                            }
+                        }
                     }
                 }
             }
         });
         if let (Some(id), Some(new)) = (view, renamed) {
             self.run("modify", json!({"id": id, "name": new}));
+        }
+        if let Some(mut p) = oblique_change
+            && let Some(id) = view
+        {
+            p["id"] = json!(id);
+            self.run("modify", p);
         }
         if let Some(p) = moved {
             let mut p = p;

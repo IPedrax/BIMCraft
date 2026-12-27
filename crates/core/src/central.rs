@@ -10,8 +10,11 @@
 //! would run an old command differently can't make two copies differ. The commands stay for history.
 //!
 //! Every change still runs through [`Session::execute`], and the rules stay in [`Model::check`]. [`folder`] publishes
-//! prepared changesets to a shared directory. The in-memory authority can still be used alone.
+//! prepared changesets to a shared directory. [`BorrowingReplica`] checks ownership as a person edits a local
+//! copy. The in-memory authority can still be used alone.
 
+mod borrowing;
+pub use borrowing::{BorrowingReplica, Synced};
 pub mod folder;
 mod replica;
 use folder::{Kind, Ownership};
@@ -25,7 +28,7 @@ use serde_json::{Value, json};
 use crate::cowork::{Delta, ON_HOST};
 use crate::engine::{Files, MadeIn, Session, dry_run_refuses, find, script_line};
 use crate::ids::Guid;
-use crate::model::{Id, Model};
+use crate::model::{Element, Id, Model};
 
 /// How many versions' models are kept for [`Central::model_at`] and [`Central::diff`], by default.
 pub const RETAIN: usize = 256;
@@ -146,7 +149,7 @@ pub enum Rejected {
     /// A command a shared batch may not hold: unknown (or a plugin's), one that replaces the project, saves, undoes or redoes,
     /// works on Edit Group's state, touches a file, or has params that are not a JSON object.
     Refused { command: String, why: String },
-    /// Something the batch changed is someone else's for now: borrowed ([`Central::borrow`]). The error names who has it.
+    /// Another writer holds an affected element, or a borrowing copy lacks a required grant.
     Held { error: String },
     /// What the batch changed was changed by batches taken after its base: those (version and author), the GUIDs both
     /// changed, and the settings' entries both changed.
@@ -342,7 +345,10 @@ impl Central {
         }
         let after = scratch.model;
         let mut touched = BTreeSet::new();
-        for id in ids {
+        // A shared nested instance's element is worked out from its host and its family on whichever head takes the batch: it
+        // conflicts through them, never on its own.
+        let derived = |m: &Model, id: Id| matches!(m.elements.get(id), Some(Element::Nested(_)));
+        for id in ids.into_iter().filter(|id| !derived(&self.head, *id) && !derived(&after, *id)) {
             touched.extend(self.head.elements.guid(id));
             touched.extend(after.elements.guid(id));
         }
@@ -481,8 +487,13 @@ const BY_ENTRY: &[&str] = &[
     "line_styles",
     "fill_patterns",
     "region_types",
+    "area_sets",
+    "area_types",
     "text_types",
+    "viewport_types",
     "dimension_types",
+    "tag_types",
+    "tag_defaults",
     "spot_coordinate_types",
     "grid_types",
     "detail_groups",
@@ -496,6 +507,7 @@ const BY_ENTRY: &[&str] = &[
     "distribution_systems",
     "wire_types",
     "demand_factors",
+    "revision_numberings",
 ];
 
 /// What `delta`, from `before`, changed besides the elements: each setting by name, or for one that holds entries
@@ -718,22 +730,29 @@ impl Replica {
     /// changed the copy or what the session makes things in. A number or GUID naming an element the pending work made is sent
     /// as a reference to the reply that gave it; one no reply holds is refused, since the authority will give it anew.
     pub fn run(&mut self, id: &str, params: &Value) -> Result<Value, String> {
+        self.run_with(id, params, None)
+    }
+
+    fn run_with(&mut self, id: &str, params: &Value, borrow: Option<&mut folder::Folder>) -> Result<Value, String> {
         let result = (|| {
             let mut params = params.clone();
             self.stage_params(id, &mut params, false)?;
-            self.run_staged(id, &params)
+            self.run_staged(id, &params, borrow)
         })();
         self.prune_staging();
         result
     }
 
-    fn run_staged(&mut self, id: &str, params: &Value) -> Result<Value, String> {
+    fn run_staged(&mut self, id: &str, params: &Value, borrow: Option<&mut folder::Folder>) -> Result<Value, String> {
         admit_one(id, params, false, self.session.central_root.is_some()).map_err(refusal)?;
         let sent = self.rewrite(params, folder::files::names_by_stem(id), &|s: &str| {
             if s.starts_with('@') || s.starts_with('$') { Some(format!("{}{s}", &s[..1])) } else { None }
         })?;
         let (before, made_in) = (Arc::clone(&self.session.model), self.session.made_in());
-        let reply = self.session.execute(id, params)?;
+        let reply = match borrow {
+            Some(folder) => self.borrow_edit(folder, &before, id, |s| s.execute(id, params))?,
+            None => self.session.execute(id, params)?,
+        };
         if self.changed(&before, &made_in) {
             self.pending_in.get_or_insert(made_in);
             let name = format!("r{}", self.lines.len());
@@ -747,15 +766,19 @@ impl Replica {
     /// Runs a script on the copy, all or nothing, and keeps its lines as pending work when it changed anything. Its names are
     /// kept apart from other scripts' (`@a` becomes `@s0_a`), so two scripts may use the same ones.
     pub fn script(&mut self, text: &str) -> Result<Vec<Value>, String> {
+        self.script_with(text, None)
+    }
+
+    fn script_with(&mut self, text: &str, borrow: Option<&mut folder::Folder>) -> Result<Vec<Value>, String> {
         if self.session.central_root.is_none() {
-            return self.script_staged(text);
+            return self.script_staged(text, borrow);
         }
-        let result = self.stage_script(text).and_then(|staged| self.script_staged(&staged));
+        let result = self.stage_script(text).and_then(|staged| self.script_staged(&staged, borrow));
         self.prune_staging();
         result
     }
 
-    fn script_staged(&mut self, text: &str) -> Result<Vec<Value>, String> {
+    fn script_staged(&mut self, text: &str, borrow: Option<&mut folder::Folder>) -> Result<Vec<Value>, String> {
         admit(&Batch::Script(text.to_string()), self.session.central_root.as_deref()).map_err(refusal)?;
         let k = self.scripts;
         let mut parsed = Vec::new();
@@ -782,7 +805,10 @@ impl Replica {
             lines.push(Line { name, command, params });
         }
         let (before, made_in) = (Arc::clone(&self.session.model), self.session.made_in());
-        let replies = self.session.script_atomic(text)?;
+        let replies = match borrow {
+            Some(folder) => self.borrow_edit(folder, &before, "Script", |s| s.script(text))?,
+            None => self.session.script_atomic(text)?,
+        };
         if self.changed(&before, &made_in) {
             self.pending_in.get_or_insert(made_in);
             self.scripts += 1;

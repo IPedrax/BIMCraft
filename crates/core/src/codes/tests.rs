@@ -26,7 +26,10 @@ fn broken(s: &mut Session, id: u64) -> Vec<String> {
 fn every_code_reads_names_its_sources_and_keeps_its_own_rules() {
     let all: Vec<&BuildingCode> = of(Discipline::Architectural).collect();
     let names: Vec<&str> = all.iter().map(|c| c.code.as_str()).collect();
-    assert_eq!(names, ["generic", "nbr-9050", "nbr-9077", "ibc", "din", "jis", "it-dm-1975", "it-fvg", "ua-dbn"]);
+    assert_eq!(
+        names,
+        ["generic", "nbr-9050", "nbr-9077", "ibc", "din", "jis", "it-dm-1975", "it-fvg", "ua-dbn", "qcvn-04-2021", "qcvn-06-2022"]
+    );
     for c in all {
         assert!(!c.name.is_empty() && !c.note.is_empty(), "{}", c.code);
         assert!(c.code == GENERIC || !c.references.is_empty(), "{} names no source", c.code);
@@ -45,11 +48,26 @@ fn every_code_reads_names_its_sources_and_keeps_its_own_rules() {
 }
 
 #[test]
+fn every_rule_of_the_vietnamese_codes_names_its_source() {
+    let codes: Vec<&BuildingCode> = Discipline::ALL.iter().flat_map(|d| of(*d)).filter(|c| c.region == "Vietnam").collect();
+    assert_eq!(codes.len(), 6);
+    for c in codes {
+        for (key, rules) in &c.sections {
+            for rule in
+                rules.as_object().into_iter().flatten().map(|(k, _)| k).filter(|k| !["standard", "classes", "items"].contains(&k.as_str()))
+            {
+                assert!(c.source(key, rule).is_some_and(|s| !s.is_empty()), "{}: {key}.{rule} names no source", c.code);
+            }
+        }
+    }
+}
+
+#[test]
 fn a_project_has_no_code_until_one_is_chosen_and_then_its_rules() {
     let mut s = Session::new();
     let r = run(&mut s, "building_code", json!({}));
     assert_eq!(r["code"], "generic");
-    assert_eq!(r["all"].as_array().map(Vec::len), Some(9));
+    assert_eq!(r["all"].as_array().map(Vec::len), Some(11));
     assert_eq!(r["stairs"]["riser"], 180.0, "a stair as it always was");
     assert_eq!(r["stairs"]["going"], 280.0);
 
@@ -297,7 +315,7 @@ fn a_project_saves_its_rules_as_a_code_of_its_own_and_hands_it_on_as_xml() {
     );
     assert_eq!(r["changed"], json!([]), "they are the code's own rules now");
     assert_eq!(r["stairs"]["width_min"], 1100.0);
-    assert_eq!(r["all"].as_array().map(Vec::len), Some(10));
+    assert_eq!(r["all"].as_array().map(Vec::len), Some(12));
     assert_eq!(s.model.stair_rules, None);
 
     // Another code and back; a file keeps it.
@@ -1385,7 +1403,6 @@ fn a_stair_goes_out_to_ifc_as_its_type_builds_it_and_comes_back_a_stair() {
 #[test]
 fn a_phased_stair_has_one_common_set_in_ifc_with_its_status_in_it() {
     let mut s = Session::new();
-    run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
     let id = run(&mut s, "stair", json!({"start": [0, 0], "angle": 0, "type": "Monolithic 150mm"}))["id"].as_u64().unwrap();
     run(&mut s, "modify", json!({"id": id, "params": {"Phase Created": "New Construction"}}));
     let file = crate::ifc::export(&s.model);

@@ -97,8 +97,10 @@ fn sketch_picks_use_the_override_then_return_to_the_family_settings() {
     h.hover_at(pointer);
     h.run();
     assert!(editor(&h).sketch.as_ref().unwrap().snapped().is_none());
+    // Snaps Off: where it is picked, not rounded to 10 mm (#915).
     click_plan(&mut h, 507.0, 486.0);
-    assert_eq!(editor(&h).sketch.as_ref().unwrap().points, [P2(510.0, 490.0)]);
+    let point = editor(&h).sketch.as_ref().unwrap().points[0];
+    assert!(point.dist(P2(507.0, 486.0)) < 0.01, "{point:?}");
     assert_eq!(h.state().snap_once, None);
     key(&mut h, Key::Escape);
     click_plan(&mut h, 507.0, 486.0);
@@ -204,4 +206,28 @@ fn perpendicular_override_uses_the_drag_base_for_the_drop_point() {
     let moved = shift(&before, &form_points(&h, 0));
     assert!((moved[0] - 700.0).abs() < 1.0 && moved[1].abs() < 1.0, "{moved:?}");
     assert_eq!(h.state().snap_once, None);
+}
+
+#[test]
+fn changing_geometry_tools_clears_the_override() {
+    let mut h = plan();
+    for action in ["Cut Geometry", "Join Geometry", "Paint", "Remove Paint"] {
+        shortcut(&mut h, "SE");
+        assert_eq!(h.state().snap_once, Some(Once::Only(Kind::Endpoint)), "{action}");
+        assert!(h.state_mut().family_find_action(action));
+        h.run();
+        assert_eq!(h.state().snap_once, None, "{action}");
+    }
+}
+
+#[test]
+fn a_reassigned_snap_sequence_keeps_priority_over_geometry_shortcuts() {
+    for keys in ["GU", "JO", "PT"] {
+        let mut h = plan();
+        let action = canonical_action("legacy.snap_to_quadrants");
+        h.state_mut().shortcuts.add_binding(action, parse_binding(keys).unwrap(), true).unwrap();
+        shortcut(&mut h, keys);
+        assert_eq!(h.state().snap_once, Some(Once::Only(Kind::Quadrant)), "{keys}");
+        assert!(editor(&h).views.cutting.is_none() && editor(&h).views.painting.is_none());
+    }
 }

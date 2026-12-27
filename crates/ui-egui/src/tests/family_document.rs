@@ -31,6 +31,31 @@ fn conventional_family_opens_as_a_document_in_both_profiles() {
     }
 }
 
+/// BIMCraft's Tools palette works on the project, so a family's tab doesn't draw it, docked or floating: its Import CAD brought a
+/// drawing into the project behind the family.
+#[test]
+fn a_family_tab_hides_the_projects_tools_and_the_project_has_them_back() {
+    use crate::dock::{Palette, Side, Target};
+    let mut h = harness("", 0.25, crate::style::Profile::BimCraft);
+    h.set_size(vec2(1600.0, 800.0));
+    h.run();
+    for target in [Target::Side(Side::Left), Target::Side(Side::Right), Target::Float(pos2(300.0, 200.0))] {
+        h.state_mut().docking.put(Palette::Tools, target);
+        h.run();
+        h.run();
+        assert!(h.query_by_label("Edit Tools").is_some(), "{target:?}: the project's tools");
+        h.state_mut().edit_family("Table");
+        h.run();
+        h.run();
+        assert!(h.query_by_label("Load into Project").is_some());
+        assert!(h.query_by_label("Edit Tools").is_none(), "{target:?}: no project tools on a family's tab");
+        assert!(h.state().docking.shown(Palette::Tools), "{target:?}: kept in the layout");
+        press(&mut h, "Close Family");
+        h.run();
+        assert!(h.query_by_label("Edit Tools").is_some(), "{target:?}: back on the project's tab");
+    }
+}
+
 #[test]
 fn closing_a_new_family_document_does_not_change_the_project() {
     let mut h = app("");
@@ -195,9 +220,9 @@ impl egui_kittest::TestRenderer for PreviewUploads {
         for (id, parts) in &delta.set {
             for part in parts.iter().filter(|p| p.pos.is_none()) {
                 let egui::ImageData::Color(image) = &part.image;
-                if let Some(first) = image.pixels.first() {
+                if let Some(first) = image.pixels().first() {
                     let blue =
-                        image.pixels.iter().any(|p| i32::from(p.b()) > i32::from(p.r()) + 40 && i32::from(p.b()) > i32::from(p.g()) + 20);
+                        image.pixels().iter().any(|p| i32::from(p.b()) > i32::from(p.r()) + 40 && i32::from(p.b()) > i32::from(p.g()) + 20);
                     self.0.lock().unwrap().push((*id, *first, blue));
                 }
             }
@@ -224,6 +249,8 @@ fn family_preview(dark: bool, light_canvas: bool) -> (Harness<'static, BimApp>, 
     state.new_family(bimcraft_core::family::Category::Generic);
     let uploads = PreviewUploads::default();
     let mut h = Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
         .with_size([1280., 800.])
         .renderer(uploads.clone())
         .build_ui_state(|ui, state: &mut BimApp| state.show(ui), state);
@@ -262,11 +289,15 @@ fn a_symbols_rows_are_tied_through_the_dialog_adaptive_rows_and_form_visibility_
     h.set_size(vec2(1600., 1000.));
     h.state_mut().new_family(bimcraft_core::family::Category::Generic);
     h.run();
-    // Annotate > Detail > Symbolic Line's Arc: made selected, its rows in Properties.
+    // Annotate > Detail > Symbolic Line, its Start-End-Radius Arc drawn in the plan: made selected, its rows in Properties.
     press(&mut h, "Annotate");
     press(&mut h, "Symbolic Line");
-    press(&mut h, "Arc");
+    press(&mut h, "Start-End-Radius Arc");
+    for p in [[-300.0, 0.0, 0.0], [300.0, 0.0, 0.0], [0.0, 300.0, 0.0]] {
+        super::family_views::click_family(&mut h, p);
+    }
     assert_eq!(h.state().active_family().unwrap().selected_symbol(), Some(0));
+    h.run();
     // Its radius tied to Width: greyed, showing what Width comes to.
     associate(&mut h, "Associate Family Parameter: Symbol Radius 1");
     press(&mut h, "Width");

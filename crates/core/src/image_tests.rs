@@ -167,7 +167,8 @@ fn a_pdfs_page_is_placed_at_its_papers_size_at_the_plans_scale_and_listed_on_the
     let dir = dir("pdf");
     // A sheet of this project, written as a PDF: a page with a title block's lines on it.
     let mut a = Session::new();
-    let sheet = run(&mut a, "sheet", json!({}))["id"].as_u64().unwrap();
+    crate::title_block_sheet_tests::load_title_block(&mut a);
+    let sheet = run(&mut a, "sheet", json!({"title_block": "Test Title Block: A3"}))["id"].as_u64().unwrap();
     let file = dir.join("plans.pdf");
     run(&mut a, "export", json!({"format": "pdf", "view": sheet, "path": file}));
     let mut s = Session::new();
@@ -235,7 +236,8 @@ fn two_sheets(dir: &std::path::Path) -> std::path::PathBuf {
 fn a_pdf_is_drawn_as_its_lines_not_a_picture_and_its_pages_are_listed() {
     let dir = dir("vector");
     let mut a = Session::new();
-    let sheet = run(&mut a, "sheet", json!({}))["id"].as_u64().unwrap();
+    crate::title_block_sheet_tests::load_title_block(&mut a);
+    let sheet = run(&mut a, "sheet", json!({"title_block": "Test Title Block: A3"}))["id"].as_u64().unwrap();
     let file = dir.join("one.pdf");
     run(&mut a, "export", json!({"format": "pdf", "view": sheet, "path": file}));
     let mut s = Session::new();
@@ -305,7 +307,8 @@ fn an_image_mirrors_about_an_upright_or_level_line_and_resizes_by_its_width() {
 fn an_images_height_and_a_pdfs_scale_set_its_width() {
     let dir = dir("scale");
     let mut a = Session::new();
-    let sheet = run(&mut a, "sheet", json!({}))["id"].as_u64().unwrap();
+    crate::title_block_sheet_tests::load_title_block(&mut a);
+    let sheet = run(&mut a, "sheet", json!({"title_block": "Test Title Block: A3"}))["id"].as_u64().unwrap();
     let file = dir.join("one.pdf");
     run(&mut a, "export", json!({"format": "pdf", "view": sheet, "path": file}));
     let mut s = Session::new();

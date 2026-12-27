@@ -17,6 +17,8 @@ pub(super) const SHADOW: Color32 = Color32::from_rgb(70, 120, 190);
 pub(crate) struct OpeningAim {
     pub(crate) params: Value,
     pub(crate) ghost: Option<[P3; 8]>,
+    /// Where on the wall the cursor is, in the model's axes: what picks a curtain wall's panel.
+    pub(crate) at: [f64; 3],
 }
 
 /// A box's twelve edges, by its corners as [`OpeningAim::ghost`] has them.
@@ -68,7 +70,7 @@ impl BimApp {
         let cat = if door { "door" } else { "window" };
         let mut params = self.typed(cat, json!({"wall": host, "at": [hit.at[0].round(), hit.at[1].round()]}));
         let Ok(Element::Door(o) | Element::Window(o)) = bimcraft_core::opening_of(base, &params, door) else {
-            return Some(OpeningAim { params, ghost: None });
+            return Some(OpeningAim { params, ghost: None, at: hit.at });
         };
         // The middle of its stretch of wall, within SNAP px of it: how many mm a pixel is there, along the wall.
         let u = (w.end - w.start).unit();
@@ -80,14 +82,9 @@ impl BimApp {
         params.as_object_mut().map(|p| p.remove("at"));
         // The side of the wall the cursor is on: a door swings into it, a window faces out of it.
         let side = Axis::of(w).project(P2(hit.at[0], hit.at[1])).1 < walls::centre(base, w);
-        if door {
-            if base.door_flips(o.family.as_deref(), &o.type_name).hand {
-                params["flip_hand"] = json!(self.door_flip_hand);
-                params["flip_facing"] = json!(side);
-            }
-        } else {
-            params["flip_facing"] = json!(side ^ self.window_flip_facing);
-        }
+        let family = o.family.as_deref();
+        let flips = if door { base.door_flips(family, &o.type_name) } else { base.window_flips(family) };
+        self.place_flipped(&mut params, door, side, flips);
         let placed = bimcraft_core::model::Opening { offset, ..o };
         let e = if door { Element::Door(placed.clone()) } else { Element::Window(placed.clone()) };
         let ghost = base.opening_type(&e).zip(base.opening_placement(&placed)).map(|(size, at)| {
@@ -105,7 +102,7 @@ impl BimApp {
                 corner(-half, deep, size.height),
             ]
         });
-        Some(OpeningAim { params, ghost })
+        Some(OpeningAim { params, ghost, at: hit.at })
     }
 
     /// The shadow of the opening a click would place, over the picture.
@@ -120,13 +117,22 @@ impl BimApp {
         let door = self.tool == Tool::Door;
         let cat = if door { "door" } else { "window" };
         let Some(aim) = self.orbit.opening.take() else {
-            self.status = Status { text: t("Click a wall to place it.").into(), error: true };
+            self.status = Status { text: t("Click a wall to place it.").into(), error: true, folders: Vec::new() };
             return;
         };
-        // The placement takes the pending hinge or face; the next one starts as placed.
+        // A curtain wall's panel takes a wall of its own, and the opening stands in it, as Revit does.
+        if let Some(host) = aim.params.get("wall").and_then(Value::as_u64)
+            && self.session.model.wall(host).is_some_and(|w| bimcraft_core::curtain::pattern(&self.session.model, w).is_some())
+        {
+            let up = aim.at[2] - self.session.model.wall(host).map_or(0.0, |w| self.session.model.own_base(w));
+            if self.place_opening_in_panel(host, P2(aim.at[0], aim.at[1]), up, door) {
+                self.forget_flips();
+            }
+            return;
+        }
+        // The placement takes the pending hand and face; the next one starts as placed.
         if self.run(cat, aim.params).is_some() {
-            self.door_flip_hand = false;
-            self.window_flip_facing = false;
+            self.forget_flips();
         }
     }
 

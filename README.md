@@ -59,7 +59,7 @@ https://github.com/user-attachments/assets/46488109-fdc4-4ce5-a6bd-92b3b95af16c
   </tr>
   <tr>
     <td><sub><b>Your look.</b> Light, Dark, Midnight, Dracula and more, with your own accent and panel colours.</sub></td>
-    <td><sub><b>Two profiles.</b> Revit's ribbon, or BIMCraft's own: a Tools palette, the Inspector and the Navigator.</sub></td>
+    <td><sub><b>Three profiles.</b> Choose BIMCraft's palettes, the Rev ribbon or the Archicad-style toolbox, Info Box and Navigator.</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/images/screenshots/edit-tools.png" alt="The ribbon in Edit Tools mode: every tool with a check box to keep or hide it, and Done at the right"></td>
@@ -165,7 +165,7 @@ the desktop app, the CLI or an agent. Some things are missing, and some change f
 
 ## Quick start
 
-BIMCraft needs Rust 1.95 or later (egui 0.36 and sysinfo 0.40; krilla, which writes PDF, 1.92).
+BIMCraft needs Rust 1.95 or later (egui 0.38 and sysinfo 0.40; krilla, which writes PDF, 1.92).
 
 ```sh
 git clone https://github.com/IPedrax/bimcraft
@@ -242,7 +242,7 @@ The desktop app is a native window with everything in one place: plans, ceiling 
 orbit and fly through, schedules and sheets, each in a tab you can float on a second screen. It is laid out as Revit is, with the
 ribbon, the green Modify tab, the Options Bar, Properties and the Project Browser, or as BIMCraft's own profile. Pick a look
 (light, dark and dark presets), hide the tools you never use, find any of them with **Find** (Ctrl+K), dock the palettes where
-you like, and work in twelve languages. Autosave keeps a recovery copy while you work, and every click runs the same command an
+you like, and work in thirteen languages. Autosave keeps a recovery copy while you work, and every click runs the same command an
 agent would, so it is checked and can be undone.
 
 The wiki shows you how, step by step:
@@ -272,8 +272,10 @@ or to any MCP client's configuration:
 |---|---|
 | `execute {command, params}` | Any command with JSON parameters |
 | `script {text, atomic?, dry_run?}` | Several commands, one per line; `atomic`: all or nothing, one undo step; `dry_run`: what it would do, nothing kept |
-| `list_commands {filter?}` | The catalog, with parameters and shortcuts |
-| `inspect_model` | Levels, counts, types, warnings and undo history |
+| `list_commands {filter?, docs?, brief?, details?}` | Every command with its shortcut and its place in the menu; `filter` matches id, label, menu, shortcut, keywords or task phrases in English or Russian, `docs: true` searches parameter text too; `brief: true` keeps id, label and menu, `details: true` gives everything |
+| `schema {category?, command?}` | Fields a category accepts in `modify` with types, limits and examples, or any command's parameters |
+| `capabilities {topic?}` | The capability index: task questions, the commands that answer them and the docs that explain them |
+| `inspect_model {part?}` | Levels, counts, warnings and undo history, and the names of the types, materials and families; `part: "types"` (or another) gives that list whole, `part: "all"` everything |
 | `query_elements {category?, level?, field?, value?, host?, room?}` | Elements with derived values: wall length and height, room area, door position; a field's value finds what holds it, `host` the elements hosted in one, `room` the components standing in one |
 | `schedule {name?, category?, fields?, filters?, sort?, grouped?}` | A schedule's columns, rows and totals; a new one, or one changed, as the command makes it |
 | `render {view?, ceiling?, width?, height?, azimuth?, elevation?}` | A level's floor plan (or reflected ceiling plan), a section or elevation by name, a sheet by number, or with `view: "{3D}"` the 3D view, as a PNG the agent can look at |
@@ -306,8 +308,18 @@ that says so. The view control bar shows the port: off, listening on its number,
 An agent's own side can ask the same: `bimcraft-cli mcp --connect --read-only`, or `bimcraft-cli mcp --read-only house.bimc`
 for a headless server that opens the file and then only reads it.
 
-Every command, with its shortcut and parameters: `bimcraft-cli commands`, `list_commands` over MCP, or the wiki's
+Every command, with its shortcut and parameters: `bimcraft-cli commands`, `list_commands` over MCP (`details: true`), or the wiki's
 [All Commands](https://github.com/IPedrax/BIMCraft/wiki/All-Commands) page.
+
+### Finding things
+
+If a command does not come up by its name, search by the words of the task: `list_commands {"filter": "треугольный проём"}` or
+`bimcraft-cli commands --search "glazed gable"` match ids, labels, menus, shortcuts, English and Russian keywords, task phrases
+and `see_also` links; `docs: true` also searches parameter text. When a search returns `[]`, or you are not sure what the program
+can do at all, ask `capabilities` for the questions it answers and `schema` for the fields a category or a command takes:
+`schema {"category": "wall"}` lists `profile` with its constraint and triangular-gable example, and
+`capabilities {"topic": "profile"}` names `edit_profile`, `opening` and `glazing`. The full index is in
+[docs/capabilities.md](docs/capabilities.md), and the agent cheat sheet is [skills/bimcraft-modeling/SKILL.md](skills/bimcraft-modeling/SKILL.md).
 
 ## Contribute
 
@@ -358,9 +370,8 @@ crates/core            bimcraft-core: everything but the front ends; no UI
   render.rs, font.rs   plans, reflected ceiling plans, sections and elevations as display lists drawn to SVG, PNG or a
                        canvas, cropped to their crop regions, in our own stroke lettering and materials' patterns
   view3d.rs            the 3D view: the model as solids, drawn with a depth buffer, shaded and edged; picking
-  sheet.rs, pdf.rs     sheets: the title block, the views on them at their scales, schedules as tables, notes; PDF
-  titleblock.rs        title blocks of the project's own: lines, fills and lettering with fields, filled in; read from DXF
-  title_starters.rs    ready-made title blocks (ISO 7200, ASME Y14.1, NBR 16752) a project loads with `title_block {starter}`
+  sheet.rs, pdf.rs     sheets: their types and title block families, the views on them at their scales, schedules as tables,
+                       notes; PDF
   snap.rs              snapping: where a picked point lands (ends, middles, crossings, perpendiculars, angle guides) and the
                        ruler's numbers, so every front end agrees
   schedule.rs, ifc.rs  schedules: fields, calculated ones, filters, sorting, grouping and totals, and CSV or XLSX; IFC4 export

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Tree</title>
+<g transform="translate(0.4 0.3) scale(1.3000)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 14.6V20.6" fill="none" stroke-width="1.5"/>
+<circle cx="12" cy="8.9" r="6.2" fill="#f4f4f2"/>
+<path d="M12 12.4V10.2M12 10.9l-1.9-1.7M12 10.2l1.7-1.5" fill="none" stroke-width="0.8"/>
+<path d="M7.6 20.6h8.8" fill="none"/>
+</g>
+</g>
+</svg>

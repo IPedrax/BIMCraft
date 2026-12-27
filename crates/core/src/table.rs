@@ -106,6 +106,37 @@ pub struct GraphicLegend {
     pub title_font: String,
 }
 
+/// A door or window type a Graphic Schedule lists: of a family, or one of the project's own.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OpeningRef {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub family: Option<String>,
+    #[serde(rename = "type")]
+    pub type_name: String,
+}
+
+/// The type of `category` a graphic legend or a graphic schedule shows, given to `f` as what names it.
+fn opening_names(
+    category: &str,
+    family: &mut Option<String>,
+    type_name: &mut String,
+    f: &mut dyn FnMut(&crate::library::Kind, &mut String),
+) {
+    match family {
+        Some(family) => crate::library::family_and_type(family, type_name, f),
+        None => f(&crate::library::Kind::Type(crate::commands::category(category)), type_name),
+    }
+}
+
+impl GraphicLegend {
+    /// The type it shows, given to `f` ([`crate::names`]).
+    pub(crate) fn names_mut(&mut self, f: &mut dyn FnMut(&crate::library::Kind, &mut String)) {
+        let GraphicLegend { view: _, at: _, category, family, type_name, title: _, title_font: _ } = self;
+        opening_names(category, family, type_name, f);
+    }
+}
+
 /// A Graphic Schedule's content: a table of door or window types with their front elevations, held by a Schedule view
 /// in the Project Browser and placed on a sheet with `place` as any schedule is.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -114,9 +145,9 @@ pub struct GraphicSchedule {
     /// `door` or `window`.
     #[serde(rename = "of")]
     pub category: String,
-    /// Its types by label; none, every type of the category.
+    /// Its types, in its rows' order; none, every type of the category.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub types: Vec<String>,
+    pub types: Vec<OpeningRef>,
     /// Its columns: the elevation first, then the data columns.
     pub columns: Vec<Column>,
     #[serde(default, skip_serializing_if = "TableStyle::is_default")]
@@ -135,8 +166,23 @@ pub struct GraphicSchedule {
 }
 
 impl GraphicSchedule {
+    /// The types it lists, given to `f` ([`crate::names`]).
+    pub(crate) fn names_mut(&mut self, f: &mut dyn FnMut(&crate::library::Kind, &mut String)) {
+        let GraphicSchedule { category, types, columns: _, style: _, title: _, width: _, merges: _, wall_around: _ } = self;
+        for t in types {
+            opening_names(category, &mut t.family, &mut t.type_name, f);
+        }
+    }
+
     /// The table annotation this schedule draws as: of the Graphic Schedule kind, with its elevations.
-    pub fn table(&self) -> Table {
+    pub fn table(&self, m: &Model) -> Table {
+        let there = if self.types.is_empty() { Vec::new() } else { opening_types(m, &self.category) };
+        let label = |t: &OpeningRef| {
+            there
+                .iter()
+                .find(|e| e.family == t.family && e.type_name == t.type_name)
+                .map_or_else(|| t.type_name.clone(), |e| e.label.clone())
+        };
         Table {
             view: Guid::default(),
             at: P2(0.0, 0.0),
@@ -147,7 +193,7 @@ impl GraphicSchedule {
             style: self.style.clone(),
             title: self.title.clone(),
             category: self.category.clone(),
-            types: self.types.clone(),
+            types: self.types.iter().map(label).collect(),
             items: Vec::new(),
             width: self.width,
             graphic: Some(Graphic::Elevation),
@@ -156,10 +202,11 @@ impl GraphicSchedule {
     }
 
     /// The graphic schedule a table annotation holds, for editing one made before it was a schedule view.
-    pub fn from_table(t: &Table) -> GraphicSchedule {
+    pub fn from_table(m: &Model, t: &Table) -> GraphicSchedule {
+        let types = if t.types.is_empty() { Vec::new() } else { select_opening_types(m, &t.category, &t.types).unwrap_or_default() };
         GraphicSchedule {
             category: t.category.clone(),
-            types: t.types.clone(),
+            types: types.into_iter().map(OpeningTypeEntry::named).collect(),
             columns: t.columns.clone(),
             style: t.style.clone(),
             title: t.title.clone(),
@@ -516,7 +563,7 @@ pub fn shown(m: &Model, t: &Table) -> Shown {
                     r.get(i).map_or_else(String::new, |c| match &c.source {
                         None => c.value.clone(),
                         Some(CellSource::Parameter(p)) => parameter(m, &p.parameter),
-                        Some(CellSource::Schedule(s)) => schedule_cell(m, s),
+                        Some(CellSource::Schedule(s)) => schedule_cell(m, s, m.sheet(t.view).and_then(|_| m.elements.id(t.view))),
                         // A formula waits for every column's total below.
                         Some(CellSource::Formula(_)) => String::new(),
                     })
@@ -601,6 +648,12 @@ pub fn shown(m: &Model, t: &Table) -> Shown {
         && let Some(first) = widths.first_mut()
     {
         *first += 9.0;
+        // As wide as its title at least: a legend of names alone may be narrower.
+        let total: f64 = widths.iter().sum();
+        let title = text_width(&t.title, t.style.title_height) + 2.0 * pad;
+        if let Some(first) = widths.first_mut().filter(|_| title > total) {
+            *first += title - total;
+        }
     }
     if graphic_schedule && let Some(first) = widths.first_mut() {
         let asked = t.columns.first().map_or(0.0, |c| c.width);
@@ -647,16 +700,18 @@ fn text_of(v: &Value) -> String {
     }
 }
 
-/// A schedule field's value: its total over the rows, or its first row's.
-fn schedule_cell(m: &Model, s: &ScheduleSource) -> String {
+/// A schedule field's value: its total over the rows, or its first row's; for a table on sheet `on`, as the schedule reads there.
+fn schedule_cell(m: &Model, s: &ScheduleSource, on: Option<crate::model::Id>) -> String {
     let Some(id) = schedule::named(m, &s.schedule) else { return String::new() };
     let Some(Element::Schedule(sc)) = m.elements.get(id) else { return String::new() };
-    let Ok(t) = schedule::table(m, sc) else { return String::new() };
+    let Ok(t) = schedule::table_on(m, sc, on) else { return String::new() };
     let bare = |h: &str| h.split(" (").next().unwrap_or_default().to_string();
     let Some(i) = t.columns.iter().position(|c| c.heading == s.field || bare(&c.heading) == bare(&s.field)) else { return String::new() };
     let kind = t.columns[i].kind;
     if s.total {
-        let sum: f64 = t.rows.iter().filter_map(|r| r.get(i)).filter_map(Value::as_f64).sum();
+        // Its groups' totals would count their rows twice.
+        let own = t.rows.iter().enumerate().filter(|(r, _)| !t.is_footer(*r));
+        let sum: f64 = own.filter_map(|(_, r)| r.get(i)).filter_map(Value::as_f64).sum();
         return schedule::shown_to(m.units, m.decimals, kind, &json!(sum));
     }
     let Some(v) = t.rows.first().and_then(|r| r.get(i)) else { return String::new() };
@@ -792,6 +847,11 @@ pub fn legend_rows(m: &Model, category: &str, types: &[String], columns: &[Colum
         .collect()
 }
 
+/// Whether types of `category` have a thickness, so a legend of them has it to list.
+pub fn has_thickness(category: &str) -> bool {
+    matches!(crate::commands::category(category).as_str(), "wall" | "floor" | "hardscape" | "roof" | "ceiling" | "toposolid")
+}
+
 /// What type `name` of `category` says of `field`.
 fn type_value(m: &Model, category: &str, name: &str, field: &str) -> String {
     let field = field.to_lowercase();
@@ -803,7 +863,7 @@ fn type_value(m: &Model, category: &str, name: &str, field: &str) -> String {
     if field.contains("thick") {
         let t = match cat.as_str() {
             "wall" => m.types.wall.get(name).map(|t| t.thickness),
-            "floor" => m.types.floor.get(name).map(|t| t.thickness),
+            "floor" | "hardscape" => m.types.floor.get(name).map(|t| t.thickness),
             "roof" => m.types.roof.get(name).map(|t| t.thickness),
             "ceiling" => m.types.ceiling.get(name).map(|t| t.thickness),
             "toposolid" => m.types.toposolid.get(name).map(|t| t.thickness),
@@ -838,6 +898,53 @@ fn type_value(m: &Model, category: &str, name: &str, field: &str) -> String {
     String::new()
 }
 
+/// The categories of a legend of a view's own colours, in place of a category's types: its analysis' and its irrigation's.
+pub const VIEW_LEGENDS: [&str; 2] = [crate::site::colours::LEGEND, crate::irrigation::colours::LEGEND];
+
+fn of_view(t: &Table) -> bool {
+    VIEW_LEGENDS.contains(&t.category.as_str())
+}
+
+/// Legend `t` of a view's colours, its category saying which, made of what that view shows now: a row a band, its colour in
+/// `types` beside it, headed by what is analysed. False where the view has none.
+pub fn analysis_legend(m: &Model, t: &mut Table, view: crate::ids::Guid) -> bool {
+    let (title, rows, colors) = if t.category == crate::irrigation::colours::LEGEND {
+        let Some(by) = crate::graphics::graphics_of(m, view).and_then(|g| g.irrigation_colors) else { return false };
+        let key = crate::irrigation::colours::colours(m, by).key;
+        if key.is_empty() {
+            return false;
+        }
+        let (rows, colors) = key.into_iter().map(|(name, [r, g, b])| (name, format!("#{r:02x}{g:02x}{b:02x}"))).unzip();
+        (by.title(), rows, colors)
+    } else {
+        let Some((kind, rows, colors)) = crate::site::colours::legend(m, view) else { return false };
+        (kind.title(), rows, colors)
+    };
+    t.columns = vec![Column { heading: m.language.word(title).to_string(), ..Column::default() }];
+    t.rows = rows.into_iter().map(|r| vec![Cell::literal(r)]).collect();
+    t.types = colors;
+    t.merges.clear();
+    true
+}
+
+/// Each legend of a view's colours placed in `view`, listing them as they are now.
+pub fn refresh_analysis_legends(m: &mut Model, view: crate::model::Id) {
+    let guid = m.guid(view);
+    let legends: Vec<(crate::model::Id, Table)> = m
+        .elements
+        .iter()
+        .filter_map(|(id, e)| match e {
+            Element::Table(t) if t.kind == TableKind::Legend && of_view(t) && t.view == guid => Some((*id, t.clone())),
+            _ => None,
+        })
+        .collect();
+    for (id, mut t) in legends {
+        if analysis_legend(m, &mut t, guid) {
+            m.elements.insert(id, Element::Table(t));
+        }
+    }
+}
+
 /// A door or window type a graphic schedule may show: a family type or one of the project's own, with its sizes and
 /// operation worked out from the model.
 #[derive(Clone, Debug, PartialEq)]
@@ -852,6 +959,22 @@ pub struct OpeningTypeEntry {
     pub height: f64,
     pub sill: f64,
     pub operation: Option<crate::model::Operation>,
+}
+
+impl OpeningTypeEntry {
+    /// As a graphic schedule holds it.
+    pub fn named(self) -> OpeningRef {
+        OpeningRef { family: self.family, type_name: self.type_name }
+    }
+
+    /// Whether `want` is it, by its label or as `Family: Type` whether or not another type has its name.
+    fn is(&self, want: &str) -> bool {
+        self.label == want
+            || self
+                .family
+                .as_ref()
+                .is_some_and(|f| want.strip_prefix(f.as_str()).and_then(|t| t.strip_prefix(": ")) == Some(&self.type_name))
+    }
 }
 
 /// Every door or window type in the model: the project's own types and the types of families of the category, in
@@ -915,7 +1038,7 @@ pub fn select_opening_types(m: &Model, category: &str, wanted: &[String]) -> Res
         if want.is_empty() {
             continue;
         }
-        let entry: OpeningTypeEntry = if let Some(found) = all.iter().find(|e| e.label == want) {
+        let entry: OpeningTypeEntry = if let Some(found) = all.iter().find(|e| e.is(want)) {
             found.clone()
         } else {
             let named: Vec<&OpeningTypeEntry> = all.iter().filter(|e| e.type_name == want).collect();
@@ -1064,6 +1187,9 @@ fn graphic_family_value(m: &Model, kind: Option<crate::family::Kind>, value: &cr
         }
         (Some(Kind::Length), Val::Number(x)) => m.units.length_to(*x, m.decimals),
         (_, Val::Number(x)) => graphic_value_number(*x),
+        (_, Val::Currency(x)) => x.to_string(),
+        (_, Val::Empty) => String::new(),
+        (_, v @ Val::Choice { .. }) => v.chosen().map_or_else(String::new, |(family, ty)| format!("{family}: {ty}")),
     }
 }
 
@@ -1220,6 +1346,16 @@ fn graphic_schedule_data(m: &Model, t: &Table) -> GraphicRows {
 /// The rows of a graphic schedule, read from the model.
 pub fn graphic_schedule_rows(m: &Model, t: &Table) -> Vec<Vec<Cell>> {
     graphic_schedule_data(m, t).rows
+}
+
+/// What graphic schedule `g` says, as a schedule's table: its rows without their elevations, for a file of text and numbers.
+pub(crate) fn graphic_schedule_text(m: &Model, g: &GraphicSchedule) -> schedule::Table {
+    let sh = shown(m, &g.table(m));
+    let columns =
+        sh.headings.iter().skip(1).map(|h| schedule::Column { field: h.clone(), heading: h.clone(), ..Default::default() }).collect();
+    let rows: Vec<Vec<serde_json::Value>> =
+        sh.rows.into_iter().map(|r| r.into_iter().skip(1).map(serde_json::Value::String).collect()).collect();
+    schedule::Table { columns, ids: vec![Vec::new(); rows.len()], rows, totals: None, footers: Vec::new() }
 }
 
 /// The front elevation of a door or window type, or none when its sizes are degenerate. A family's elevation comes
@@ -1494,6 +1630,10 @@ fn draw_wall(d: &mut Drawing, w: &WallPiece, at: impl Fn(P2) -> (f32, f32)) {
 /// A legend's rows made again from its category's types.
 pub fn refresh(m: &Model, t: &mut Table) -> Result<(), String> {
     match t.kind {
+        TableKind::Legend if of_view(t) => {
+            let view = t.view;
+            analysis_legend(m, t, view);
+        }
         TableKind::Legend => t.rows = legend_rows(m, &t.category, &t.types, &t.columns),
         TableKind::GraphicSchedule => {
             t.graphic = Some(Graphic::Elevation);
@@ -1507,9 +1647,8 @@ pub fn refresh(m: &Model, t: &mut Table) -> Result<(), String> {
     check(m, t)
 }
 
-/// What is wrong with a table, said of `who`.
-pub fn check(m: &Model, t: &Table) -> Result<(), String> {
-    let who = t.kind.name();
+/// What is wrong with the sizes of table `t`, its style and its columns, said of `who`: what every kind of table keeps to.
+fn check_shape(t: &Table, who: &str) -> Result<(), String> {
     if t.columns.len() > MAX_COLUMNS {
         return Err(format!("{who}: {} columns; a table holds up to {MAX_COLUMNS}", t.columns.len()));
     }
@@ -1549,6 +1688,13 @@ pub fn check(m: &Model, t: &Table) -> Result<(), String> {
             return Err(format!("{who}: column {}'s width is 0 or a length in mm, not {}", i + 1, c.width));
         }
     }
+    Ok(())
+}
+
+/// What is wrong with a table, said of `who`.
+pub fn check(m: &Model, t: &Table) -> Result<(), String> {
+    let who = t.kind.name();
+    check_shape(t, who)?;
     for (r, row) in t.rows.iter().enumerate() {
         for (c, cell) in row.iter().enumerate() {
             if cell.value.chars().count() > MAX_CELL {
@@ -1569,7 +1715,7 @@ pub fn check(m: &Model, t: &Table) -> Result<(), String> {
         }
     }
     for mrg in &t.merges {
-        if mrg.row >= t.rows.len() || mrg.col >= t.columns.len() || mrg.span == 0 || mrg.col + mrg.span > t.columns.len() {
+        if mrg.row >= t.rows.len() || mrg.col >= t.columns.len() || mrg.span == 0 || mrg.col.saturating_add(mrg.span) > t.columns.len() {
             return Err(format!("{who}: merge at row {}, column {} doesn't fit the table", mrg.row + 1, mrg.col + 1));
         }
     }
@@ -1584,7 +1730,8 @@ pub fn check(m: &Model, t: &Table) -> Result<(), String> {
             if t.category.trim().is_empty() {
                 return Err(format!("{who}: a legend needs a category"));
             }
-            if m.type_names(&t.category).is_empty() {
+            // A legend of analysis colours lists a view's bands, not a category's types.
+            if !of_view(t) && m.type_names(&t.category).is_empty() {
                 return Err(format!("{who}: there are no types of `{}` to show", t.category));
             }
         }
@@ -1606,7 +1753,19 @@ pub fn check(m: &Model, t: &Table) -> Result<(), String> {
 
 /// What is wrong with graphic schedule `g`, said of `graphic schedule`.
 pub fn check_graphic_schedule(m: &Model, g: &GraphicSchedule) -> Result<(), String> {
-    check_graphic_schedule_table(m, &g.table(), "graphic schedule", false)
+    let who = "graphic schedule";
+    let t = g.table(m);
+    check_shape(&t, who)?;
+    if let Some(merge) = t.merges.iter().find(|x| x.span == 0 || x.row >= MAX_ROWS || x.col.saturating_add(x.span) > t.columns.len()) {
+        return Err(format!("{who}: merge at row {}, column {} doesn't fit the table", merge.row, merge.col));
+    }
+    // Each is there: a type it lists is held by its name, as an element's is.
+    let there = opening_types(m, &g.category);
+    if let Some(gone) = g.types.iter().find(|t| !there.iter().any(|e| e.family == t.family && e.type_name == t.type_name)) {
+        let of = gone.family.as_ref().map_or_else(String::new, |f| format!(" of family `{f}`"));
+        return Err(format!("{who}: there's no {} type `{}`{of}", g.category, gone.type_name));
+    }
+    check_graphic_schedule_table(m, &t, who, false)
 }
 
 fn check_graphic_schedule_table(m: &Model, t: &Table, who: &str, need_sheet: bool) -> Result<(), String> {
@@ -1801,16 +1960,28 @@ pub fn draw_at(d: &mut Drawing, m: &Model, t: &Table, (x, y): (f32, f32)) {
                     if sh.legend && !*heading && c == 0 {
                         // A legend's sample: a small framed patch before the name; the name is
                         // centred in the room that is left after it.
-                        let sample = 7.0;
-                        let box_at = (left + pad * 0.5, top + pad * 0.5);
-                        let ring = vec![
+                        let sample = 7.0_f64;
+                        // As tall as the row leaves it, in the row's middle.
+                        let tall = (sample * 0.7).min(*height - pad).max(1.0);
+                        let box_at = (left + pad * 0.5, top + (*height - tall) / 2.0);
+                        let ring = [
                             point(box_at.0, box_at.1),
                             point(box_at.0 + sample, box_at.1),
-                            point(box_at.0 + sample, box_at.1 + sample * 0.7),
-                            point(box_at.0, box_at.1 + sample * 0.7),
+                            point(box_at.0 + sample, box_at.1 + tall),
+                            point(box_at.0, box_at.1 + tall),
                         ];
-                        d.stroke(ring.clone(), Pen::FINE, INK, None, true);
-                        d.stroke(vec![ring[0], ring[2]], Pen::HAIRLINE, INK, None, false);
+                        // A band's sample is its colour; a type's, its patterns or its layers; of a type with neither, a
+                        // framed patch struck through.
+                        let band = of_view(t).then(|| t.types.get(model_row).and_then(|c| crate::site::colours::parsed(c))).flatten();
+                        if let Some([r, g, b]) = band {
+                            d.push(Prim::Fill { rings: vec![ring.to_vec()], color: Rgb(r, g, b) });
+                        }
+                        let drawn =
+                            band.is_some() || row.first().is_some_and(|name| crate::render::type_sample(d, m, &t.category, name, &ring));
+                        d.stroke(ring.to_vec(), Pen::FINE, INK, None, true);
+                        if !drawn {
+                            d.stroke(vec![ring[0], ring[2]], Pen::HAIRLINE, INK, None, false);
+                        }
                         let room = (merged - sample - pad).max(lw);
                         x += sample + pad + (room - lw) / 2.0;
                     } else {

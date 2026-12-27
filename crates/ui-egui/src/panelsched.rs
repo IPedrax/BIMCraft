@@ -42,7 +42,8 @@ impl BimApp {
         let m = &self.session.model;
         let boards: Vec<Id> = self.selection.iter().copied().filter(|id| bimcraft_core::electrical::board(m, *id).is_some()).collect();
         let [board] = boards[..] else {
-            self.status = Status { text: t("Select one distribution board to make its panel schedule.").into(), error: true };
+            self.status =
+                Status { text: t("Select one distribution board to make its panel schedule.").into(), error: true, folders: Vec::new() };
             return;
         };
         if let Some(id) = self.run("panel_schedule", json!({"panel": board})).and_then(|r| r["id"].as_u64()) {
@@ -162,6 +163,7 @@ impl BimApp {
                                             self.status = Status {
                                                 text: tf("{}: `{}` is not a number of amperes", &[&layout.columns[n], &typed]),
                                                 error: true,
+                                                folders: Vec::new(),
                                             }
                                         }
                                     }
@@ -172,8 +174,11 @@ impl BimApp {
                                     match typed.trim().replace(',', ".").parse::<f64>() {
                                         Ok(f) => change = Some(json!({"circuit": c, "demand_factor": f})),
                                         Err(_) => {
-                                            self.status =
-                                                Status { text: tf("{}: `{}` is not a number", &[&layout.columns[n], &typed]), error: true }
+                                            self.status = Status {
+                                                text: tf("{}: `{}` is not a number", &[&layout.columns[n], &typed]),
+                                                error: true,
+                                                folders: Vec::new(),
+                                            }
                                         }
                                     }
                                 }

@@ -396,8 +396,8 @@ mod tests {
         let kvh = FramingType::european(None);
         assert!(width(&kvh) > width(&us), "60 mm studs drawn thicker than 38s");
         let header = |t: &FramingType| layout(t).iter().filter(|(p, _)| *p == Part::Header).map(|(_, r)| r[3] - r[1]).fold(0.0, f64::max);
-        let deep = FramingType { headers: vec![Header { up_to: None, depth: 300.0, plies: 2, flat: false }], ..us.clone() };
-        let shallow = FramingType { headers: vec![Header { up_to: None, depth: 140.0, plies: 2, flat: false }], ..us.clone() };
+        let deep = FramingType { headers: vec![Header { up_to: None, depth: 300.0, plies: 2, flat: false, size: None }], ..us.clone() };
+        let shallow = FramingType { headers: vec![Header { up_to: None, depth: 140.0, plies: 2, flat: false, size: None }], ..us.clone() };
         assert!(header(&deep) > header(&shallow), "a deeper header drawn deeper");
         let rows = FramingType { blocking: vec![1200.0, 1800.0], ..us.clone() };
         assert!(count(&rows, Part::Blocking) > count(&FramingType { blocking: vec![1200.0], ..us }, Part::Blocking));
@@ -413,10 +413,14 @@ mod tests {
             for (kind, t) in
                 [("us", FramingType::american(None)), ("kvh", FramingType::european(None)), ("exterior", FramingType::exterior(None))]
             {
-                let mut h = egui_kittest::Harness::builder().with_size([360.0, 300.0]).build_ui(move |ui| {
-                    let mut picked = None;
-                    show_in(ui, 340.0, &t, &mut picked, sc);
-                });
+                let mut h = egui_kittest::Harness::builder()
+                    .with_accessibility_check(false)
+                    .allow_missing_glyphs()
+                    .with_size([360.0, 300.0])
+                    .build_ui(move |ui| {
+                        let mut picked = None;
+                        show_in(ui, 340.0, &t, &mut picked, sc);
+                    });
                 h.run();
                 h.render().unwrap().save(std::path::Path::new(&folder).join(format!("picture_{name}_{kind}.png"))).unwrap();
             }

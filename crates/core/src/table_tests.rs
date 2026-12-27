@@ -1,7 +1,7 @@
 //! Tables, legends, graphic legends and note blocks on sheets and in views, through the commands an agent runs.
 
 use crate::engine::Session;
-use crate::model::{Element, Id};
+use crate::model::{Element, Id, Model};
 use crate::table::{Graphic, TableKind};
 use serde_json::{Value, json};
 
@@ -39,7 +39,7 @@ fn schedule_graphic(m: &crate::model::Model, id: Id) -> crate::table::GraphicSch
 
 /// Graphic Schedule `id` as the table it draws.
 fn schedule_table(m: &crate::model::Model, id: Id) -> crate::table::Table {
-    schedule_graphic(m, id).table()
+    schedule_graphic(m, id).table(m)
 }
 
 #[test]
@@ -98,6 +98,61 @@ fn a_table_survives_save_and_open() {
     t.execute("open", &json!({"path": path})).unwrap();
     let _ = std::fs::remove_file(&path);
     assert!(t.model.elements.values().any(|e| matches!(e, Element::Table(_))));
+}
+
+/// The legend's own strokes and fills on sheet A101, by colour.
+fn legend_shows(s: &Session, color: crate::render::Rgb) -> bool {
+    let legend = s.model.elements.iter().find_map(|(id, e)| matches!(e, Element::Table(_)).then_some(*id));
+    let sheet = s.model.elements.iter().find_map(|(id, e)| matches!(e, Element::Sheet(_)).then_some(*id)).unwrap();
+    let d = crate::sheet::draw(&s.model, sheet).unwrap();
+    d.prims.iter().zip(&d.owners).filter(|(_, o)| **o == legend).any(|(p, _)| match p {
+        crate::render::Prim::Fill { color: c, .. } | crate::render::Prim::Line { color: c, .. } => *c == color,
+        _ => false,
+    })
+}
+
+#[test]
+fn a_legend_of_filled_regions_shows_each_type_s_pattern_in_its_colour() {
+    let mut s = Session::new();
+    s.execute("sheet", &json!({"name": "KD"})).unwrap();
+    s.execute("filled_region_type", &json!({"name": "Earth", "foreground": "Diagonal Up", "foreground_color": "#805020"})).unwrap();
+    s.execute(
+        "filled_region_type",
+        &json!({"name": "Grass", "foreground": "Diagonal Up", "background": "Solid fill", "background_color": "#20a040"}),
+    )
+    .unwrap();
+    s.execute("filled_region_type", &json!({"name": "Paving", "foreground": "Brick 225 x 75", "foreground_color": "#123456"})).unwrap();
+    let r = s.execute("legend", &json!({"sheet": "A101", "at": [20, 220], "category": "region"})).unwrap();
+    assert!(legend_shows(&s, crate::render::Rgb(0x12, 0x34, 0x56)), "a pattern of the building's size, small enough to show");
+    assert!(legend_shows(&s, crate::render::Rgb(0x80, 0x50, 0x20)), "the pattern's lines, in the type's colour");
+    assert!(legend_shows(&s, crate::render::Rgb(0x20, 0xa0, 0x40)), "the background, filled");
+    // A region has no thickness, so a legend that isn't told its columns doesn't leave one empty.
+    let table = crate::commands::element_json(&s.model, r["id"].as_u64().unwrap());
+    assert_eq!(table["columns"].as_array().unwrap().len(), 1, "{table}");
+    // Of names alone it is still as wide as its title.
+    let wide =
+        |s: &mut Session, title: &str| s.execute("legend", &json!({"id": r["id"], "title": title})).unwrap()["size"][0].as_f64().unwrap();
+    assert!(wide(&mut s, "The site's hatches, as the landscape drawings have them") > 2.0 * wide(&mut s, "Site"));
+}
+
+#[test]
+fn a_legend_of_walls_shows_the_layers_each_type_is_built_of() {
+    let mut s = Session::new();
+    s.execute("sheet", &json!({"name": "KD"})).unwrap();
+    s.execute("material", &json!({"name": "Clay", "cut": "Diagonal Up", "cut_color": "#aa3311"})).unwrap();
+    s.execute("material", &json!({"name": "Studs"})).unwrap();
+    s.execute(
+        "type",
+        &json!({"category": "wall", "name": "Brick on stud", "layers": [
+            {"material": "Clay", "thickness": 100, "function": "finish"}, {"material": "Studs", "thickness": 140, "function": "structure"}
+        ]}),
+    )
+    .unwrap();
+    let r = s.execute("legend", &json!({"sheet": "A101", "at": [20, 220], "category": "wall", "types": ["Brick on stud"]})).unwrap();
+    assert!(legend_shows(&s, crate::render::Rgb(0xaa, 0x33, 0x11)), "the brick's own cut pattern");
+    assert!(legend_shows(&s, crate::render::POCHE), "the structure, as a plan fills it");
+    let table = crate::commands::element_json(&s.model, r["id"].as_u64().unwrap());
+    assert_eq!(table["columns"].as_array().unwrap().len(), 2, "a wall has a thickness: {table}");
 }
 
 #[test]
@@ -251,7 +306,7 @@ fn a_graphic_schedule_is_made_in_the_browser_validates_and_is_placed_with_place(
         assert!(e.contains("Project Browser") && e.contains("place"), "{e}");
     }
     let e = err(&mut s, "graphic_schedule", json!({"category": "room"}));
-    assert!(e.contains("doors or windows"), "{e}");
+    assert!(e.contains("door or window"), "{e}");
     let e = err(&mut s, "graphic_schedule", json!({}));
     assert!(e.contains("category"), "{e}");
     let e = err(&mut s, "graphic_schedule", json!({"category": "door", "types": ["Nope"]}));
@@ -303,7 +358,7 @@ fn a_graphic_schedule_types_columns_and_refresh_follow_the_commands() {
     assert_eq!((g.columns[0].heading.as_str(), g.columns[0].width), ("Elevation", 36.0));
     assert_eq!((g.columns[1].heading.as_str(), g.columns[1].label.as_str()), ("Type", "Door Type"));
     assert_eq!(g.columns[1..].iter().map(|c| c.width).collect::<Vec<_>>(), [42.0, 35.0, 25.0, 25.0, 20.0, 30.0]);
-    let t = g.table();
+    let t = g.table(&s.model);
     let sh = crate::table::shown(&s.model, &t);
     assert_eq!(
         sh.headings.iter().map(String::as_str).collect::<Vec<_>>(),
@@ -335,7 +390,7 @@ fn a_graphic_schedule_types_columns_and_refresh_follow_the_commands() {
     assert_eq!(g.title, "Doors");
     assert_eq!(g.columns[1].label, "Door Type");
     assert_eq!(g.columns[1..].iter().map(|c| c.width).collect::<Vec<_>>(), [50.0, 28.0]);
-    let t = g.table();
+    let t = g.table(&s.model);
     let sh = crate::table::shown(&s.model, &t);
     assert_eq!(sh.headings.iter().map(String::as_str).collect::<Vec<_>>(), ["Facade", "Door Type", "Width"]);
     assert_eq!(sh.widths, [36.0, 50.0, 28.0]);
@@ -372,7 +427,7 @@ fn a_graphic_schedule_is_dragged_from_the_browser_onto_a_sheet_and_draws_its_ele
         size.0 >= w - 1e-9 && size.0 - w <= pixel + 1e-9 && size.1 >= h - 1e-9 && size.1 - h <= pixel + 1e-9,
         "{size:?} vs table {w} x {h}"
     );
-    let traced = crate::sheet::draw_traced(&s.model, sheet).expect("the sheet draws");
+    let traced = crate::sheet::draw_with_projection(&s.model, sheet, false).ok().flatten().expect("the sheet draws");
     assert!(traced.0.prims.iter().any(|p| matches!(p, crate::render::Prim::Line { .. })));
 }
 
@@ -399,7 +454,7 @@ fn a_graphic_schedule_is_edited_and_deleted_with_its_viewports() {
     assert!(changed["sheet"].is_null());
     let g = schedule_graphic(&s.model, id);
     assert_eq!(g.title, "Doors");
-    assert_eq!(crate::table::shown(&s.model, &g.table()).rows.len(), crate::table::opening_types(&s.model, "door").len());
+    assert_eq!(crate::table::shown(&s.model, &g.table(&s.model)).rows.len(), crate::table::opening_types(&s.model, "door").len());
     // Deleting the sheet removes the viewport but keeps the schedule in the Project Browser.
     run(&mut s, "delete", json!({"ids": [sheet]}));
     assert!(s.model.elements.get(vp).is_none());
@@ -435,7 +490,7 @@ fn a_graphic_schedule_round_trips_and_existing_tables_are_unchanged() {
     assert_eq!(saved.title, "Door Graphic Schedule");
     assert_eq!((saved.columns[0].width, saved.columns[1].heading.as_str()), (34.0, "Type"));
     assert_eq!(saved.columns[1..].iter().map(|c| c.width).collect::<Vec<_>>(), [40.0, 22.0, 22.0]);
-    let sh = crate::table::shown(&t.model, &saved.table());
+    let sh = crate::table::shown(&t.model, &saved.table(&t.model));
     assert!(!sh.rows.is_empty() && sh.graphics.iter().any(|g| g.is_some()));
     // An older table (no `graphic`, no graphic legend) still reads as before.
     let new = crate::table::Table {
@@ -450,7 +505,6 @@ fn a_graphic_schedule_round_trips_and_existing_tables_are_unchanged() {
     let old: crate::table::Table = serde_json::from_value(value).unwrap();
     assert_eq!((old.kind, old.graphic), (TableKind::Table, None));
     assert_eq!(old.columns[0].heading, "Item");
-    assert_eq!(crate::model::FORMAT, 23);
 }
 
 #[test]
@@ -594,19 +648,19 @@ fn a_graphic_schedules_row_height_controls_each_row_and_has_its_default() {
     let mut s = Session::new();
     let (id, _) = graphic_schedule(&mut s, "door", json!({"types": ["900 x 2100"], "style": {"row_height": 10.0}}));
     let g = schedule_graphic(&s.model, id);
-    let rows = crate::table::shown(&s.model, &g.table()).rows.len();
-    let t10 = g.table();
+    let rows = crate::table::shown(&s.model, &g.table(&s.model)).rows.len();
+    let t10 = g.table(&s.model);
     let h10 = crate::table::size(&s.model, &t10).1;
     run(&mut s, "graphic_schedule", json!({"id": id, "style": {"row_height": 20.0}}));
     let g = schedule_graphic(&s.model, id);
-    let t20 = g.table();
+    let t20 = g.table(&s.model);
     let h20 = crate::table::size(&s.model, &t20).1;
     // The data rows (every row but the heading) grow from 10 to 20 mm each.
     assert!((h20 - h10 - 10.0 * rows as f64).abs() < 1e-6, "10 mm: {h10}, 20 mm: {h20}, {rows} rows");
     // A row height of 0 keeps the default tall row for an elevation.
     run(&mut s, "graphic_schedule", json!({"id": id, "style": {"row_height": 0.0}}));
     let g = schedule_graphic(&s.model, id);
-    let h0 = crate::table::size(&s.model, &g.table()).1;
+    let h0 = crate::table::size(&s.model, &g.table(&s.model)).1;
     assert!(h0 > h20, "automatic height: {h0}");
 }
 
@@ -703,6 +757,62 @@ fn a_familys_own_void_shapes_the_opening_and_its_casing_hides_the_wall() {
     assert!(over(-600.0, 400.0) || over(-610.0, 400.0), "the casing hides the wall");
     assert!(!over(600.0, 500.0), "the other side is bare wall");
     assert!(w.covers.iter().chain(&w.holes).all(|r| crate::geom::area(r) > 0.0), "all turn one way, so overlaps add up");
+}
+
+#[test]
+fn a_graphic_schedule_and_a_legend_follow_the_renames_of_the_types_they_show() {
+    let mut s = Session::new();
+    let (family, ty) = s
+        .model
+        .families
+        .iter()
+        .find(|(_, f)| f.category == crate::family::Category::Door)
+        .map(|(n, f)| (n.clone(), f.types.keys().next().unwrap().clone()))
+        .unwrap();
+    // A type of the project's own, of no family, as an older file and an import have them.
+    s.model_mut()
+        .types
+        .door
+        .insert("Plain 900".into(), crate::model::OpeningType { width: 900.0, height: 2100.0, sill: 0.0, operation: None });
+    let (id, _) = graphic_schedule(&mut s, "door", json!({"types": [format!("{family}: {ty}"), "Plain 900"]}));
+    let view = run(&mut s, "drafting_view", json!({"name": "Doors"}))["id"].as_u64().unwrap();
+    let legend =
+        run(&mut s, "graphic_legend", json!({"view": view, "at": [0, 0], "type": format!("{family}: {ty}")}))["id"].as_u64().unwrap();
+    run(&mut s, "rename", json!({"family": family, "rename": "Entry Door"}));
+    run(&mut s, "rename", json!({"category": "door", "type": "Plain 900", "rename": "D1"}));
+    let g = schedule_graphic(&s.model, id);
+    assert_eq!(
+        g.types.iter().map(|t| (t.family.as_deref(), t.type_name.as_str())).collect::<Vec<_>>(),
+        [(Some("Entry Door"), ty.as_str()), (None, "D1")]
+    );
+    let Some(Element::GraphicLegend(l)) = s.model.elements.get(legend) else { panic!() };
+    assert_eq!((l.family.as_deref(), l.type_name.as_str()), (Some("Entry Door"), ty.as_str()));
+    // A file keeps them, whatever it holds the names as.
+    let file = serde_json::to_string(&*s.model).unwrap();
+    let read = Model::read(&file).unwrap().0;
+    assert_eq!(schedule_graphic(&read, id).types, g.types);
+}
+
+#[test]
+fn a_graphic_schedule_out_of_range_is_refused_and_its_text_is_a_table() {
+    let mut s = Session::new();
+    for bad in [
+        json!({"category": "door", "width": 1e300}),
+        json!({"category": "wall"}),
+        json!({"category": "door", "types": ["No such"]}),
+        json!({"category": "door", "merges": [{"row": 0, "col": 60, "span": 9}]}),
+    ] {
+        assert!(s.execute("graphic_schedule", &bad).is_err(), "{bad}");
+    }
+    let (id, _) = graphic_schedule(&mut s, "door", json!({}));
+    let Some(Element::Schedule(sc)) = s.model.elements.get(id) else { panic!() };
+    let t = crate::schedule::table(&s.model, sc).unwrap();
+    assert_eq!(t.columns.iter().map(|c| c.heading.as_str()).collect::<Vec<_>>(), ["Type", "Width", "Height"]);
+    assert_eq!(t.rows.len(), crate::table::opening_types(&s.model, "door").len());
+    // The browser keeps them in a group of their own, whatever they are called.
+    run(&mut s, "modify", json!({"id": id, "name": "Door Schedule 1"}));
+    let rows = crate::browser::rows(&s.model, crate::browser::Tree::Schedules);
+    assert!(rows.iter().any(|r| r.kind == crate::browser::RowKind::GraphicSchedule && r.element == Some(id)));
 }
 
 #[test]

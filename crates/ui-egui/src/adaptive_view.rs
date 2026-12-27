@@ -88,6 +88,8 @@ pub(crate) struct Modeller {
     /// None follows the nearest candidate; a complete turn with Tab explicitly chooses the first again.
     cycle: Option<usize>,
     drag: Option<Drag>,
+    /// What the box being dragged would change in the selection, were it let go now.
+    pub(crate) boxed: Vec<String>,
     /// How the view turns, pans and zooms: the project's 3D view's navigation (`Orbit::navigate`), in the view's points.
     pub(crate) nav: Orbit,
     /// The solid or void Create Form makes: its depth, mm.
@@ -127,6 +129,7 @@ impl Default for Modeller {
             under: Vec::new(),
             cycle: None,
             drag: None,
+            boxed: Vec::new(),
             nav: Orbit::named("adaptive-view"),
             depth: 300.,
             work_plane: WorkPlane::default(),
@@ -217,6 +220,7 @@ fn fit(r: &Evaluation, w: f32, h: f32) -> Camera {
         scale: 0.6 * f64::from(w.min(h)) / size,
         width: w.max(1.) as u32,
         height: h.max(1.) as u32,
+        oblique: None,
     }
 }
 
@@ -462,6 +466,10 @@ pub(crate) fn show(
             _ => None,
         };
     }
+    // A box egui drags no more, its view left with the button down, is no box when the view comes back.
+    if matches!(m.drag, Some(Drag::Box(_))) && !response.dragged() && !response.drag_stopped() {
+        m.drag = None;
+    }
     // Shift and the middle button, or a drag the tool doesn't take, orbit; the middle button pans.
     cam = m.nav.navigate(ui, &response, &input, cam, m.drag.is_some(), false, false, None).cam;
     if response.dragged()
@@ -511,6 +519,16 @@ pub(crate) fn show(
     }
     m.camera = Some(cam);
     let seen = hidden.seen(&r);
+    // While a box is dragged, what letting it go here would add to the selection, or with Shift take from it, is lit.
+    m.boxed = match (&m.drag, latest) {
+        (Some(Drag::Box(from)), Some(to)) if ui.input(|i| i.pointer.primary_down()) => {
+            let mut taken = seen.in_box(&|p| screen_of(&cam, p), px(*from), px(to));
+            let removes = mods.shift && !(mods.ctrl || mods.command);
+            taken.retain(|id| m.selection.contains(id) == removes);
+            taken
+        }
+        _ => Vec::new(),
+    };
     let candidates_at =
         |at| seen.pick_all(&|p| screen_of(&cam, p), px(at)).into_iter().filter(|hit| takes(&m.tool, hit)).collect::<Vec<_>>();
     let canvas_hover = hover.filter(|at| {
@@ -573,7 +591,7 @@ pub(crate) fn show(
             if let Some(p) = target.position
                 && let Err(e) = transform_click(d, m, &r, p, plane.z)
             {
-                ui.ctx().data_mut(|w| w.insert_temp(egui::Id::new("adaptive-view-problem"), e));
+                ui.ctx().data_mut(|w| w.insert_temp(egui::Id::unique("adaptive-view-problem"), e));
             }
         } else {
             match &mut m.tool {
@@ -693,7 +711,9 @@ fn draw(
         rect.min + vec2(x as f32, y as f32)
     };
     let tone = |id: &str, base: Color32| {
-        if m.selection.iter().any(|s| s == id) {
+        if m.boxed.iter().any(|s| s == id) {
+            hover_ink
+        } else if m.selection.iter().any(|s| s == id) {
             accent
         } else if hovered == Some(id) {
             hover_ink
@@ -969,7 +989,7 @@ fn draw(
     let corner = crate::view_house::corner(rect);
     if let Some(house) = crate::view_house::rect(rect, corner) {
         let over = hover.filter(|h| crate::view_house::on(rect, corner, *h));
-        let names = ui.ctx().animate_bool_with_time(ui.id().with("adaptive-house-names"), over.is_some(), 0.15);
+        let names = ui.ctx().animate_bool_with_time(ui.scope_id().with("adaptive-house-names"), over.is_some(), 0.15);
         crate::view_house::draw(&p, cam, house, over, names, &m.house);
     }
     p.rect_stroke(rect, 2.0, Stroke::new(1.0, pal().border), StrokeKind::Inside);

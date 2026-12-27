@@ -8,7 +8,7 @@ use bimcraft_i18n::msg;
 use bimcraft_core::model::Model;
 use bimcraft_core::pen::{LineWeights, MAX_PEN, MAX_SCALES, ScalePens, WIDTH_RANGE};
 use bimcraft_core::units::Units;
-use egui::{Align, ComboBox, Context, DragValue, Grid, Id as UiId, Layout, RichText, ScrollArea, Ui, WidgetInfo, WidgetType};
+use egui::{Align, ComboBox, Context, DragValue, Grid, Id as UiId, Layout, RichText, Role, ScrollArea, Ui, WidgetInfo};
 use serde_json::json;
 
 use crate::BimApp;
@@ -35,7 +35,7 @@ impl LineWeightsDialog {
 /// A pen's width, in mm on paper, in a field named `name` for screen readers.
 fn width_field(ui: &mut Ui, w: &mut f64, name: String) {
     let r = ui.add(DragValue::new(w).range(WIDTH_RANGE).speed(0.005).fixed_decimals(2));
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::DragValue, true, name.clone()));
+    r.widget_info(|| WidgetInfo::labeled(Role::SpinButton, true, name.clone()));
 }
 
 /// The model's pens: a column for each scale, finest first, each with its Delete; then Add Scale, which copies the column
@@ -46,7 +46,7 @@ fn model_tab(ui: &mut Ui, d: &mut LineWeightsDialog, units: Units) {
     ));
     ui.add_space(4.0);
     let mut delete = None;
-    ScrollArea::both().max_height(560.0).show(ui, |ui| {
+    ScrollArea::both().auto_shrink([false, true]).max_height(560.0).show(ui, |ui| {
         Grid::new("line-weights-model").striped(true).min_col_width(64.0).show(ui, |ui| {
             ui.label(RichText::new(t("Pen")).strong());
             let last = d.draft.model.len() == 1;
@@ -55,7 +55,7 @@ fn model_tab(ui: &mut Ui, d: &mut LineWeightsDialog, units: Units) {
                 ui.vertical(|ui| {
                     ui.label(RichText::new(&name).strong());
                     let r = ui.add_enabled(!last, egui::Button::new(t("Delete")).small().wrap_mode(egui::TextWrapMode::Extend));
-                    r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, !last, tf("Delete {}", &[&name])));
+                    r.widget_info(|| WidgetInfo::labeled(Role::Button, !last, tf("Delete {}", &[&name])));
                     if r.clicked() {
                         delete = Some(i);
                     }
@@ -127,47 +127,53 @@ impl BimApp {
         let Some(mut d) = self.line_weights_dialog.take() else { return };
         let units = self.session.model.units;
         let (mut ok, mut apply, mut cancel, mut duplicate) = (false, false, false, false);
-        let r = Modal::new(UiId::new("line-weights"), t("Line Weights")).width(760.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(6.0);
-                if d.locked {
-                    ui.label(RichText::new(t("Built-in — read-only")).strong());
-                    ui.label(t("The project follows a built-in standard: make your own copy to change its line weights."));
-                    ui.add_space(4.0);
-                }
-                ui.horizontal(|ui| {
-                    for (i, label) in TABS.iter().enumerate() {
-                        if ui.selectable_label(d.tab == i, t(label)).clicked() {
-                            d.tab = i;
-                        }
+        let r = Modal::new(UiId::unique("line-weights"), t("Line Weights")).icon(crate::icons::Icon::LineWeights).width(760.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.add_space(6.0);
+                    if d.locked {
+                        ui.label(RichText::new(t("Built-in — read-only")).strong());
+                        ui.label(t("The project follows a built-in standard: make your own copy to change its line weights."));
+                        ui.add_space(4.0);
                     }
-                });
-                ui.separator();
-                ui.add_enabled_ui(!d.locked, |ui| match d.tab {
-                    0 => model_tab(ui, &mut d, units),
-                    _ => annotation_tab(ui, &mut d),
-                });
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.horizontal(|ui| {
-                    if !d.locked
-                        && ui.button(t("Reset")).on_hover_text(t("Back to the line weights a project in these units starts with")).clicked()
-                    {
-                        d.draft = LineWeights::default_for(units);
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                        if d.locked {
-                            cancel = ui.button(t("Cancel")).clicked();
-                            duplicate = ui.button(t("Duplicate…")).clicked();
-                        } else {
-                            apply = ui.button(t("Apply")).clicked();
-                            cancel = ui.button(t("Cancel")).clicked();
-                            ok = ui.button(t("OK")).clicked();
+                    ui.horizontal(|ui| {
+                        for (i, label) in TABS.iter().enumerate() {
+                            if ui.selectable_label(d.tab == i, t(label)).clicked() {
+                                d.tab = i;
+                            }
                         }
                     });
+                    ui.separator();
+                    ui.add_enabled_ui(!d.locked, |ui| match d.tab {
+                        0 => model_tab(ui, &mut d, units),
+                        _ => annotation_tab(ui, &mut d),
+                    });
                 });
-            });
-        });
+                crate::popup::footer(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        if !d.locked
+                            && ui
+                                .button(t("Reset"))
+                                .on_hover_text(t("Back to the line weights a project in these units starts with"))
+                                .clicked()
+                        {
+                            d.draft = LineWeights::default_for(units);
+                        }
+                        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                            if d.locked {
+                                cancel = ui.button(t("Cancel")).clicked();
+                                duplicate = ui.button(t("Duplicate…")).clicked();
+                            } else {
+                                apply = ui.button(t("Apply")).clicked();
+                                cancel = ui.button(t("Cancel")).clicked();
+                                ok = ui.add(crate::popup::primary(t("OK"))).clicked();
+                            }
+                        });
+                    });
+                });
+            },
+        );
         if duplicate {
             let p = crate::standards::duplicate_params(&self.session.model);
             if self.run("custom_standard", p).is_some() {

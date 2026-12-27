@@ -23,7 +23,7 @@ fn drawing(test: &str, name: &str) -> PathBuf {
         .iter()
         .map(|(a, b)| line("WALLS", *a, *b))
         .collect();
-    let entities = walls + &line("FURN", (1.0, 1.0), (2.0, 1.0));
+    let entities = walls + &*line("FURN", (1.0, 1.0), (2.0, 1.0));
     let header = pairs(&[(9, "$INSUNITS"), (70, "6")]);
     let mut table = pairs(&[(0, "TABLE"), (2, "LAYER")]);
     for (layer, color) in [("WALLS", "1"), ("FURN", "-3")] {

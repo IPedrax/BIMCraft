@@ -285,6 +285,7 @@ fn the_tools_rail_scrolls_when_the_palette_is_too_short_for_its_tabs() {
         unit: MouseWheelUnit::Point,
         delta: vec2(0.0, -600.0),
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     h.run();
     let after = manage(&h);

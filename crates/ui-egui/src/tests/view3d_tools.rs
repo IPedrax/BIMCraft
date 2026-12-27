@@ -118,6 +118,8 @@ fn a_wall_clicked_then_hidden_for_now_is_gone_from_the_card_with_the_pointer_sti
 #[test]
 fn the_door_and_window_tools_show_the_opening_on_the_wall_under_the_cursor_and_a_click_places_it() {
     let mut h = app(TWO);
+    h.set_size(vec2(1280.0, 1200.0));
+    h.run();
     press(&mut h, "Default 3D View");
     let front = ids(&h, "wall")[0];
     shortcut(&mut h, "DR");
@@ -297,7 +299,8 @@ fn the_3d_views_properties_open_the_background_dialog_and_ok_sets_it() {
     press(&mut h, "Default 3D View");
     let now = |h: &Harness<BimApp>| crate::background::of(&h.state().session.model, h.state().active_3d());
     assert_eq!(now(&h), Background::default());
-    press(&mut h, "None…");
+    // egui 0.38 names the row's button by its label: press the Background row, whatever it shows.
+    press(&mut h, "Background");
     assert!(h.state().background_dialog.is_some());
     pick(&mut h, Role::RadioButton, "Gradient");
     // A fourth colour, and the horizon with its ground.
@@ -312,12 +315,12 @@ fn the_3d_views_properties_open_the_background_dialog_and_ok_sets_it() {
     assert!(stops.iter().any(|s| s.at == 75.0), "halfway between the last two: {stops:?}");
     assert!(b.ground.is_some(), "the horizon is on");
     // The row says what it is now; Cancel changes nothing.
-    press(&mut h, "Gradient…");
+    press(&mut h, "Background");
     pick(&mut h, Role::RadioButton, "Solid Color");
     press(&mut h, "Cancel");
     assert_eq!(now(&h).fill.kind(), "gradient");
     // Back to none.
-    press(&mut h, "Gradient…");
+    press(&mut h, "Background");
     pick(&mut h, Role::RadioButton, "None");
     pick(&mut h, Role::CheckBox, "Horizon");
     press(&mut h, "OK");
@@ -382,12 +385,105 @@ fn on_the_plane_facing_a_side_moves_snap_to_levels_and_constrain_keeps_them_squa
 fn the_3d_views_background_button_is_as_wide_as_the_other_rows_buttons() {
     let mut h = app(TWO);
     press(&mut h, "Default 3D View");
-    h.get_by_label("None…").scroll_to_me();
+    // egui 0.38 names the row's button by its label: the Background row, whatever it shows.
+    h.get_by_label("Background").scroll_to_me();
     h.run();
-    let background = h.get_by_label("None…").rect();
+    let background = h.get_by_label("Background").rect();
     h.get_by_label("Edit Visibility/Graphics Overrides").scroll_to_me();
     h.run();
     let edit = h.get_by_label("Edit Visibility/Graphics Overrides").rect();
     assert!((background.width() - edit.width()).abs() < 1.0, "{background:?} against {edit:?}");
     assert!((background.left() - edit.left()).abs() < 1.0, "{background:?} against {edit:?}");
+}
+
+#[test]
+fn wall_sweep_shows_the_sweep_halftone_at_the_cursor_and_a_click_runs_it_along_the_wall() {
+    let script = format!(
+        "{TWO}\n{}",
+        r#"family {"name": "Band", "category": "profile", "types": {"Small": {}}, "profile": [{"start": [0, 0], "end": [100, 0]}, {"start": [100, 0], "end": [100, 200]}, {"start": [100, 200], "end": [0, 200]}, {"start": [0, 200], "end": [0, 0]}]}"#
+    );
+    let mut h = app(&script);
+    press(&mut h, "Default 3D View");
+    let front = ids(&h, "wall")[0];
+    // In the Build panel's list, as Revit keeps it under Wall.
+    h.state_mut().set_tool(Tool::WallSweep);
+    h.run();
+    assert_eq!(h.state().tool, Tool::WallSweep);
+    assert_eq!(h.state().sweep_profile(), Some(("Band".to_string(), "Small".to_string())), "the project's one profile");
+    let at = h.state().screen3([4000.0, -100.0, 1500.0]);
+    for _ in 0..3 {
+        h.hover_at(at);
+        h.run();
+    }
+    // Its shadow: along the whole wall, at the cursor's height, on the face the cursor is on (the south one, outside).
+    let ghost = h.state().sweep_ghost().expect("the sweep to come, halftone").to_vec();
+    let xs = ghost.iter().flatten().map(|q| q[0]);
+    let (lo, hi) = xs.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), x| (a.min(x), b.max(x)));
+    assert!(lo < 100.0 && hi > 7900.0, "along the wall: {lo}..{hi}");
+    let zs: Vec<f64> = ghost.iter().flatten().map(|q| q[2]).collect();
+    assert!(zs.iter().all(|z| (1400.0..1800.0).contains(z)), "at the cursor's height: {zs:?}");
+    assert!(ghost.iter().flatten().all(|q| q[1] < 0.0), "on the face the cursor is on");
+    let m = &h.state().session.model;
+    assert!(m.wall(front).is_some_and(|w| w.sweeps.is_empty()), "and isn't the wall's yet");
+    let undo = h.state().session.history().len();
+    click_at(&mut h, at);
+    assert_eq!(h.state().session.history().len(), undo + 1, "a click adds it, as one command");
+    let m = &h.state().session.model;
+    let w = m.wall(front).expect("the wall");
+    assert_eq!(w.sweeps.len(), 1);
+    assert_eq!((w.sweeps[0].profile.as_str(), w.sweeps[0].type_name.as_str()), ("Band", "Small"));
+    assert!((w.sweeps[0].height - 1500.0).abs() < 50.0, "where the cursor was: {}", w.sweeps[0].height);
+    // Vertical: up the wall from its base to its top where the cursor is along it.
+    h.state_mut().sweep_vertical = true;
+    let at = h.state().screen3([6000.0, -100.0, 1500.0]);
+    for _ in 0..3 {
+        h.hover_at(at);
+        h.run();
+    }
+    let ghost = h.state().sweep_ghost().expect("a vertical sweep, halftone").to_vec();
+    let (zs, xs): (Vec<f64>, Vec<f64>) = ghost.iter().flatten().map(|q| (q[2], q[0])).unzip();
+    let (lo, hi) = zs.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), z| (a.min(*z), b.max(*z)));
+    assert!(lo.abs() < 1.0 && (hi - 3000.0).abs() < 1.0, "base to top: {lo}..{hi}");
+    assert!(xs.iter().all(|x| (5500.0..6500.0).contains(x)), "where the cursor is along the wall");
+    click_at(&mut h, at);
+    let w = h.state().session.model.wall(front).expect("the wall").sweeps.clone();
+    assert_eq!(w.len(), 2);
+    assert!(w[1].vertical && (w[1].along - 6000.0).abs() < 300.0, "{:?}", w[1]);
+}
+
+#[test]
+fn wall_sweep_places_on_the_face_an_elevation_or_a_section_shows_where_the_cursor_is() {
+    let script = format!(
+        "{TWO}\n{}\nsection {{\"start\": [-1000, -3000], \"end\": [9000, -3000]}}",
+        r#"family {"name": "Band", "category": "profile", "types": {"Small": {}}, "profile": [{"start": [0, 0], "end": [100, 0]}, {"start": [100, 0], "end": [100, 200]}, {"start": [100, 200], "end": [0, 200]}, {"start": [0, 200], "end": [0, 0]}]}"#
+    );
+    let mut h = app(&script);
+    let front = ids(&h, "wall")[0];
+    let view = {
+        let m = &h.state().session.model;
+        m.elements.iter().find_map(|(k, e)| matches!(e, Element::Section(_)).then_some(*k)).unwrap()
+    };
+    h.state_mut().open_sheet(Sheet::Section(view));
+    h.state_mut().set_tool(Tool::WallSweep);
+    h.run();
+    let at = {
+        let m = &h.state().session.model;
+        let shown = h.state().canvas.view(view).unwrap();
+        let (cam, _) = bimcraft_core::render::section_camera(m, view, shown).unwrap();
+        let (x, y, _) = cam.project([3000.0, -100.0, 2000.0]);
+        h.state().canvas.rect.min + egui::vec2(x as f32, y as f32)
+    };
+    for _ in 0..3 {
+        h.hover_at(at);
+        h.run();
+    }
+    // Its shadow on the face the section looks at (the south one), at the cursor's height.
+    let ghost = h.state().sweep_ghost().expect("the sweep to come, halftone").to_vec();
+    assert!(ghost.iter().flatten().all(|q| q[1] < 0.0 && (1900.0..2300.0).contains(&q[2])), "on the near face at 2000");
+    click_at(&mut h, at);
+    let m = &h.state().session.model;
+    let w = m.wall(front).expect("the wall");
+    assert_eq!(w.sweeps.len(), 1, "{:?}", h.state().status.text);
+    assert!((w.sweeps[0].height - 2000.0).abs() < 50.0, "{}", w.sweeps[0].height);
+    assert_eq!(w.sweeps[0].face, bimcraft_core::walls::sweeps::SweepFace::Interior);
 }

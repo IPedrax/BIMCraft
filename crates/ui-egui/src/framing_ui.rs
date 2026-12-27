@@ -162,7 +162,8 @@ impl BimApp {
         // From nothing: no element, no box, no host's outline. Finish makes the system from the contour, so Cancel leaves
         // the project exactly as it was.
         self.begin_contour(crate::contour::ContourTarget::FramingSystem { id: None });
-        self.status = Status { text: t("Draw the Framing System's contour, then Finish Edit Mode.").into(), error: false };
+        self.status =
+            Status { text: t("Draw the Framing System's contour, then Finish Edit Mode.").into(), error: false, folders: Vec::new() };
     }
 
     /// The Framing System Type a new system takes: the project's default, else any type with a Framing Rule, else one made on
@@ -274,7 +275,7 @@ impl BimApp {
             direction: String::new(),
             error: None,
         };
-        if let Some(Element::FramingSystem(sys)) = self.selection.as_slice().first().and_then(|id| m.elements.get(*id)) {
+        if let Some(Element::FramingSystem(sys)) = self.selection.first().and_then(|id| m.elements.get(*id)) {
             draft.id = self.selection.first().copied();
             draft.name = sys.name.clone();
             draft.kind = sys.kind.name().into();
@@ -292,7 +293,7 @@ impl BimApp {
             draft.material = rule.material.clone().unwrap_or_default();
             draft.density = rule.density.map_or_else(String::new, |x| x.to_string());
             draft.direction = rule.direction.clone().unwrap_or_default();
-        } else if let Some((id, e)) = self.selection.as_slice().first().and_then(|id| Some((*id, m.elements.get(*id)?))) {
+        } else if let Some((id, e)) = self.selection.first().and_then(|id| Some((*id, m.elements.get(*id)?))) {
             draft.host = Some(id);
             draft.kind = match e {
                 Element::Wall(_) => "wall",
@@ -313,7 +314,7 @@ impl BimApp {
     pub(crate) fn open_framing_members(&mut self) {
         let m = &self.session.model;
         let mut draft = MembersDraft { system: None, host: None, prune: false, rows: Vec::new(), error: None, place: false };
-        match self.selection.as_slice().first().and_then(|id| Some((*id, m.elements.get(*id)?))) {
+        match self.selection.first().and_then(|id| Some((*id, m.elements.get(*id)?))) {
             Some((id, Element::FramingMember(mb))) => {
                 draft.system = mb.system.and_then(|g| m.elements.id(g));
                 draft.host = mb.host.and_then(|g| m.elements.id(g));
@@ -381,6 +382,7 @@ impl BimApp {
         self.status = Status {
             text: t("Click the framing member's start, then its end. The Options Bar sets its role and section.").into(),
             error: false,
+            folders: Vec::new(),
         };
     }
 
@@ -449,17 +451,21 @@ impl BimApp {
         match built {
             Ok(made) => {
                 let key = made["members"].as_array().and_then(|a| a.first()).and_then(|v| v["key"].as_str()).unwrap_or_default();
-                self.status = Status { text: tf("Framing member {} placed.", &[key]), error: false };
+                self.status = Status { text: tf("Framing member {} placed.", &[key]), error: false, folders: Vec::new() };
             }
-            Err(e) => self.status = Status { text: e, error: true },
+            Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
         }
     }
 
     /// Structure > Framing > Members: a framed host's members and cut list, a Framing System's stored members, or a
     /// Framing Member's own data. Every framing element the selection may be.
     pub(crate) fn open_framing_info(&mut self) {
-        let Some(&id) = self.selection.as_slice().first() else {
-            self.status = Status { text: t("Select a wall, floor, roof, framing system or framing member first.").into(), error: true };
+        let Some(&id) = self.selection.first() else {
+            self.status = Status {
+                text: t("Select a wall, floor, roof, framing system or framing member first.").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         };
         {
@@ -475,8 +481,11 @@ impl BimApp {
                     return;
                 }
                 _ => {
-                    self.status =
-                        Status { text: t("Select a wall, floor, roof, framing system or framing member first.").into(), error: true };
+                    self.status = Status {
+                        text: t("Select a wall, floor, roof, framing system or framing member first.").into(),
+                        error: true,
+                        folders: Vec::new(),
+                    };
                     return;
                 }
             }
@@ -562,7 +571,7 @@ impl BimApp {
             _ => None,
         };
         let mut copied = false;
-        let r = Modal::new(egui::Id::new("framing-dialog"), title).width(width).show(ctx, |ui| {
+        let r = Modal::new(egui::Id::unique("framing-dialog"), title).icon(crate::icons::Icon::Frame).width(width).show(ctx, |ui| {
             popup::body(ui, |ui| match &mut dialog {
                 FramingDialog::System(d) => system_fields(ui, &model, d),
                 FramingDialog::Members(d) => members_fields(ui, &model, d),
@@ -1116,11 +1125,11 @@ pub(crate) fn generated_status(made: &Value) -> Status {
         .map(|w| w.iter().filter_map(Value::as_str).map(str::to_string).collect())
         .unwrap_or_default();
     if created + updated > 0 {
-        Status { text: tf("Framing system saved with {} members.", &[&(created + updated).to_string()]), error: false }
+        Status { text: tf("Framing system saved with {} members.", &[&(created + updated).to_string()]), error: false, folders: Vec::new() }
     } else if let Some(warning) = warnings.first() {
-        Status { text: tf("Framing system saved, but no members: {}", &[warning]), error: true }
+        Status { text: tf("Framing system saved, but no members: {}", &[warning]), error: true, folders: Vec::new() }
     } else {
-        Status { text: t("Framing system saved. It has no contour or host to lay members in.").into(), error: false }
+        Status { text: t("Framing system saved. It has no contour or host to lay members in.").into(), error: false, folders: Vec::new() }
     }
 }
 
@@ -1167,6 +1176,7 @@ fn members_run(app: &mut BimApp, model: &Model, d: &mut MembersDraft) -> Result<
     app.status = Status {
         text: tf("Framing members: {} made, {} updated, {} removed.", &[&created.to_string(), &updated.to_string(), &removed.to_string()]),
         error: false,
+        folders: Vec::new(),
     };
     Ok(())
 }

@@ -77,6 +77,9 @@ scripts are, and the skill for agents), New Script (NS: the Dummy Script, a dumm
 the first free name), Folder (Open Folder: the scripts folder in the system's file manager, to add, rename or remove a
 file by hand; Change Folder…: keep the scripts somewhere else; Use Default Folder); Stop (XS), and Restart (the last script again,
 with the same values, its selection as the selection is now); then a panel for each ribbon panel the buttons name (PyAddins when they name none), a button
+each. Open Folder opens the folder through the window's shared `platform::open_folder` (the same helper as the status box's
+folder links); the status note that says where the scripts are kept links the scripts folder, and an Open Folder error
+that names the folder shows that path as a link (clicking it tries again and reports `Could not open the folder: …`).
 each. A button runs its script with the values it keeps (the rest their defaults); a click on one that is running stops it;
 right-click: Show in Player, Remove Button (the same `Store::remove_button`, and the same status, as the script's Delete
 Button).

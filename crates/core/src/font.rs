@@ -1,9 +1,10 @@
-//! Our own single-stroke lettering for plan annotation: capitals, Latin and Cyrillic (Russian, and Ukrainian's Ґ, Є, І
-//! and Ї), digits, a few marks and the accents of Latin languages (acute, grave, circumflex, tilde, diaeresis, double
-//! acute, caron, ring, macron, breve, dot, cedilla, ogonek and the stroke of Ł, Ø and Đ), and Vietnamese's horn (Ơ, Ư)
-//! and tones (a hook above and a dot below besides acute, grave and tilde, a tone over the vowel's own mark in Ấ or Ằ),
-//! drawn on an 8 x 12 grid (y up). Lower case is drawn as capitals, as architectural lettering is. What it has no letter
-//! for, a text type in it letters from IBM Plex ([`crate::text`]).
+//! Our own single-stroke lettering for plan annotation: capitals and lower case, Latin and Cyrillic (Russian, and
+//! Ukrainian's Ґ, Є, І and Ї), digits, a few marks and the accents of Latin languages (acute, grave, circumflex, tilde,
+//! diaeresis, double acute, caron, ring, macron, breve, dot, cedilla, ogonek and the stroke of Ł, Ø and Đ), and
+//! Vietnamese's horn (Ơ, Ư) and tones (a hook above and a dot below besides acute, grave and tilde, a tone over the
+//! vowel's own mark in Ấ or Ằ), drawn on an 8 x 12 grid (y up). Lower case is drawn as its own letters at x-height
+//! (8 high), with ascenders to 12 and descenders below the baseline. What it has no letter for, a text type in it
+//! letters from IBM Plex ([`crate::text`]).
 
 type Glyph = &'static [&'static [(i8, i8)]];
 
@@ -100,6 +101,19 @@ fn known(c: char) -> Option<Glyph> {
         '#' => &[&[(2, 0), (3, 12)], &[(5, 0), (6, 12)], &[(0, 4), (8, 4)], &[(0, 8), (8, 8)]],
         '×' => &[&[(1, 2), (7, 10)], &[(1, 10), (7, 2)]],
         '²' => &[&[(2, 11), (3, 12), (5, 12), (6, 11), (6, 10), (2, 7), (6, 7)]],
+        // The other raised figures, on ²'s height: a size's inches, 3⁰ (`size_text`), and their fraction's dash and bar.
+        '⁰' => &[&[(3, 7), (2, 8), (2, 11), (3, 12), (5, 12), (6, 11), (6, 8), (5, 7), (3, 7)]],
+        '¹' => &[&[(3, 11), (4, 12), (4, 7)], &[(3, 7), (5, 7)]],
+        '⁴' => &[&[(5, 7), (5, 12), (2, 9), (6, 9)]],
+        '⁵' => &[&[(6, 12), (2, 12), (2, 10), (5, 10), (6, 9), (6, 8), (5, 7), (2, 7)]],
+        '⁶' => &[&[(5, 12), (3, 12), (2, 11), (2, 8), (3, 7), (5, 7), (6, 8), (6, 9), (5, 10), (2, 10)]],
+        '⁷' => &[&[(2, 12), (6, 12), (3, 7)]],
+        '⁸' => {
+            &[&[(3, 10), (2, 11), (3, 12), (5, 12), (6, 11), (5, 10), (3, 10), (2, 9), (2, 8), (3, 7), (5, 7), (6, 8), (6, 9), (5, 10)]]
+        }
+        '⁹' => &[&[(3, 7), (5, 7), (6, 8), (6, 11), (5, 12), (3, 12), (2, 11), (2, 10), (3, 9), (6, 9)]],
+        '⁻' => &[&[(2, 9), (6, 9)]],
+        '⁄' => &[&[(2, 6), (6, 13)]],
         '°' => &[&[(3, 12), (5, 12), (6, 11), (6, 9), (5, 8), (3, 8), (2, 9), (2, 11), (3, 12)]],
         '±' => &[&[(4, 5), (4, 11)], &[(1, 8), (7, 8)], &[(1, 2), (7, 2)]],
         // The ordinals (nº, 1ª): a small raised o or a, underlined, as Portuguese and Spanish write them.
@@ -172,6 +186,78 @@ fn known(c: char) -> Option<Glyph> {
             &[(3, 0), (4, 0), (4, 1), (3, 1), (3, 0)],
             &[(6, 0), (7, 0), (7, 1), (6, 1), (6, 0)],
         ],
+        _ => return None,
+    })
+}
+
+/// Its lower-case letter, keyed by the capital, on the same 8-wide grid at x-height 8 with descenders below the
+/// baseline; none for a character drawn the same in both cases.
+fn lower(c: char) -> Option<Glyph> {
+    Some(match c {
+        'A' => &[&[(8, 8), (8, 0)], &[(8, 6), (6, 8), (2, 8), (0, 6), (0, 2), (2, 0), (6, 0), (8, 2)]],
+        'B' => &[&[(0, 12), (0, 0)], &[(0, 6), (2, 8), (6, 8), (8, 6), (8, 2), (6, 0), (2, 0), (0, 2)]],
+        'C' => &[&[(8, 6), (6, 8), (2, 8), (0, 6), (0, 2), (2, 0), (6, 0), (8, 2)]],
+        'D' => &[&[(8, 12), (8, 0)], &[(8, 6), (6, 8), (2, 8), (0, 6), (0, 2), (2, 0), (6, 0), (8, 2)]],
+        'E' => &[&[(8, 4), (0, 4), (0, 6), (2, 8), (5, 8), (7, 6), (8, 4)], &[(0, 4), (0, 2), (2, 0), (5, 0), (7, 2)]],
+        'F' => &[&[(6, 12), (4, 12), (3, 10), (3, 0)], &[(0, 8), (7, 8)]],
+        'G' => &[&[(8, 6), (6, 8), (2, 8), (0, 6), (0, 2), (2, 0), (6, 0), (8, 2)], &[(8, 8), (8, -2), (6, -3), (2, -3)]],
+        'H' => &[&[(0, 12), (0, 0)], &[(0, 6), (2, 8), (6, 8), (8, 6), (8, 0)]],
+        'I' => &[&[(4, 11), (5, 11), (5, 12), (4, 12), (4, 11)], &[(4, 8), (4, 0)]],
+        'J' => &[&[(4, 11), (5, 11), (5, 12), (4, 12), (4, 11)], &[(4, 8), (4, -2), (2, -3)]],
+        'K' => &[&[(0, 12), (0, 0)], &[(8, 8), (0, 4)], &[(2, 5), (8, 0)]],
+        'L' => &[&[(4, 12), (4, 2), (5, 0), (7, 0)]],
+        'M' => &[&[(0, 8), (0, 0)], &[(0, 6), (2, 8), (4, 6), (4, 0)], &[(4, 6), (6, 8), (8, 6), (8, 0)]],
+        'N' => &[&[(0, 8), (0, 0)], &[(0, 6), (2, 8), (6, 8), (8, 6), (8, 0)]],
+        'O' => &[&[(8, 6), (6, 8), (2, 8), (0, 6), (0, 2), (2, 0), (6, 0), (8, 2), (8, 6)]],
+        'P' => &[&[(0, 8), (0, -3)], &[(0, 6), (2, 8), (6, 8), (8, 6), (8, 4), (6, 2), (0, 2)]],
+        'Q' => &[&[(8, 6), (6, 8), (2, 8), (0, 6), (0, 2), (2, 0), (6, 0), (8, 2)], &[(8, 8), (8, -3)]],
+        'R' => &[&[(0, 8), (0, 0)], &[(0, 6), (2, 8), (6, 8), (8, 7)]],
+        'S' => &[&[(8, 7), (6, 8), (2, 8), (0, 7), (0, 5), (2, 4), (6, 4), (8, 3), (8, 1), (6, 0), (2, 0), (0, 1)]],
+        'T' => &[&[(4, 12), (4, 2), (5, 0), (7, 0)], &[(0, 8), (8, 8)]],
+        'U' => &[&[(0, 8), (0, 2), (2, 0), (6, 0), (8, 2)], &[(8, 8), (8, 0)]],
+        'V' => &[&[(0, 8), (4, 0), (8, 8)]],
+        'W' => &[&[(0, 8), (2, 0), (4, 5), (6, 0), (8, 8)]],
+        'X' => &[&[(0, 8), (8, 0)], &[(0, 0), (8, 8)]],
+        'Y' => &[&[(0, 8), (4, 2)], &[(8, 8), (4, 2), (2, -3), (0, -3)]],
+        'Z' => &[&[(0, 8), (8, 8), (0, 0), (8, 0)]],
+        // Cyrillic, lower case: its own letter, not the capital shrunk.
+        'А' => &[&[(8, 8), (8, 0)], &[(8, 6), (6, 8), (2, 8), (0, 6), (0, 2), (2, 0), (6, 0), (8, 2)]],
+        'Б' => &[&[(8, 10), (6, 12), (3, 12), (1, 10), (0, 7), (0, 3), (2, 0), (6, 0), (8, 2), (8, 5), (6, 7), (0, 7)]],
+        'В' => &[&[(0, 8), (0, 0)], &[(0, 8), (5, 8), (7, 6), (5, 4), (0, 4)], &[(0, 4), (6, 4), (8, 2), (6, 0), (0, 0)]],
+        'Г' => &[&[(0, 0), (0, 8), (8, 8)]],
+        'Д' => &[&[(2, 0), (2, 8), (6, 8), (6, 0)], &[(0, 8), (8, 8)], &[(2, 0), (2, -2)], &[(6, 0), (6, -2)]],
+        'Е' => &[&[(8, 4), (0, 4), (0, 6), (2, 8), (5, 8), (7, 6), (8, 4)], &[(0, 4), (0, 2), (2, 0), (5, 0), (7, 2)]],
+        'Ж' => &[&[(4, 8), (4, 0)], &[(0, 8), (4, 4), (0, 0)], &[(8, 8), (4, 4), (8, 0)]],
+        'З' => &[&[(0, 7), (2, 8), (6, 8), (8, 6), (8, 5), (6, 4), (2, 4)], &[(6, 4), (8, 3), (8, 2), (6, 0), (2, 0), (0, 1)]],
+        'И' => &[&[(0, 8), (0, 0), (8, 8), (8, 0)]],
+        'Й' => &[&[(0, 8), (0, 0), (8, 8), (8, 0)]],
+        'К' => &[&[(0, 8), (0, 0)], &[(8, 8), (0, 4)], &[(2, 5), (8, 0)]],
+        'Л' => &[&[(0, 0), (2, 2), (3, 8), (8, 8), (8, 0)]],
+        'М' => &[&[(0, 0), (0, 8), (4, 4), (8, 8), (8, 0)]],
+        'Н' => &[&[(0, 8), (0, 0)], &[(8, 8), (8, 0)], &[(0, 4), (8, 4)]],
+        'О' => &[&[(8, 6), (6, 8), (2, 8), (0, 6), (0, 2), (2, 0), (6, 0), (8, 2), (8, 6)]],
+        'П' => &[&[(0, 0), (0, 8), (8, 8), (8, 0)]],
+        'Р' => &[&[(0, 8), (0, -3)], &[(0, 6), (2, 8), (6, 8), (8, 6), (8, 4), (6, 2), (0, 2)]],
+        'С' => &[&[(8, 6), (6, 8), (2, 8), (0, 6), (0, 2), (2, 0), (6, 0), (8, 2)]],
+        'Т' => &[&[(0, 8), (8, 8)], &[(4, 8), (4, 0)]],
+        'У' => &[&[(0, 8), (4, 2)], &[(8, 8), (2, -3), (0, -3)]],
+        'Ф' => {
+            &[&[(4, 10), (4, -2)], &[(4, 8), (2, 8), (0, 6), (0, 2), (2, 0), (4, 0)], &[(4, 8), (6, 8), (8, 6), (8, 2), (6, 0), (4, 0)]]
+        }
+        'Х' => &[&[(0, 8), (8, 0)], &[(0, 0), (8, 8)]],
+        'Ц' => &[&[(0, 8), (0, 0), (7, 0), (7, 8)], &[(7, 0), (8, 0), (8, -2)]],
+        'Ч' => &[&[(0, 8), (0, 5), (2, 3), (8, 3)], &[(8, 8), (8, 0)]],
+        'Ш' => &[&[(0, 8), (0, 0), (8, 0), (8, 8)], &[(4, 8), (4, 0)]],
+        'Щ' => &[&[(0, 8), (0, 0), (6, 0), (6, 8)], &[(3, 8), (3, 0)], &[(6, 0), (8, 0), (8, -2)]],
+        'Ъ' => &[&[(2, 8), (2, 0)], &[(0, 8), (2, 8)], &[(2, 6), (5, 6), (7, 4), (7, 2), (5, 0), (2, 0)]],
+        'Ы' => &[&[(0, 8), (0, 0), (4, 0), (6, 2), (6, 4), (4, 6), (0, 6)], &[(8, 8), (8, 0)]],
+        'Ь' => &[&[(0, 8), (0, 0), (4, 0), (6, 2), (6, 4), (4, 6), (0, 6)]],
+        'Э' => &[&[(0, 6), (2, 8), (6, 8), (8, 6), (8, 2), (6, 0), (2, 0), (0, 2)], &[(3, 4), (8, 4)]],
+        'Ю' => &[&[(0, 8), (0, 0)], &[(0, 4), (3, 4)], &[(6, 8), (4, 6), (4, 2), (6, 0), (7, 0), (8, 2), (8, 6), (6, 8)]],
+        'Я' => &[&[(8, 0), (8, 8), (2, 8), (0, 6), (2, 4), (8, 4)], &[(4, 4), (0, 0)]],
+        'Є' => &[&[(8, 6), (6, 8), (2, 8), (0, 6), (0, 2), (2, 0), (6, 0), (8, 2)], &[(0, 4), (6, 4)]],
+        'Ґ' => &[&[(0, 0), (0, 8), (8, 8)], &[(8, 8), (8, 10)]],
+        'І' => &[&[(4, 11), (5, 11), (5, 12), (4, 12), (4, 11)], &[(4, 8), (4, 0)]],
         _ => return None,
     })
 }
@@ -265,28 +351,78 @@ pub fn has(c: char) -> bool {
 /// Grid units from one character to the next.
 const ADVANCE: f32 = 11.0;
 
-/// How wide `text` is at `height` px.
-pub fn width(text: &str, height: f32) -> f32 {
-    let n = text.chars().count() as f32;
-    if n == 0.0 { 0.0 } else { (n * ADVANCE - 3.0) * height / 12.0 }
+/// Grid units from a raised figure to the next character: they are half as wide as the others, and stand as close, so a size
+/// (`size_text`) reads as one word.
+const RAISED: f32 = 7.0;
+
+/// How far left of its place on the grid a raised figure is drawn, its own margin taken up.
+const RAISED_IN: f32 = 2.0;
+
+fn raised(c: char) -> bool {
+    matches!(c, '⁰' | '¹' | '²' | '³' | '⁴'..='⁹' | '⁻' | '⁄')
 }
 
-/// Polylines drawing `text` with capitals `height` px tall, from `(x, y)` on the baseline, y down.
+/// Whether `c` is a unit's power, m² and kg/m³, with `before` ahead of it: it has a letter's room, as it always had, so a
+/// drawing's areas read as they did.
+pub(crate) fn power(before: Option<char>, c: char) -> bool {
+    matches!(c, '²' | '³') && before.is_some_and(char::is_alphabetic)
+}
+
+/// Each character of `text` with whether it stands close, as a size's raised figure does.
+fn close(text: &str) -> impl Iterator<Item = (char, bool)> + '_ {
+    text.chars().scan(None, |before, c| {
+        let close = raised(c) && !power(*before, c);
+        *before = Some(c);
+        Some((c, close))
+    })
+}
+
+/// What a unit's power has beside a size's raised figure: how much farther right it is drawn, and its own way to the next
+/// character, its capital 1 high.
+pub(crate) const POWER: (f32, f32) = (RAISED_IN / 12.0, ADVANCE / 12.0);
+
+/// How far it is from `c` to the next character, its capital 1 high.
+pub fn advance(c: char) -> f32 {
+    if raised(c) { RAISED / 12.0 } else { c.to_uppercase().count() as f32 * ADVANCE / 12.0 }
+}
+
+/// How wide `text` is at `height` px.
+pub fn width(text: &str, height: f32) -> f32 {
+    if text.is_empty() {
+        0.0
+    } else {
+        (close(text).map(|(_, close)| if close { RAISED } else { ADVANCE }).sum::<f32>() - 3.0) * height / 12.0
+    }
+}
+
+/// Polylines drawing `text` with capitals `height` px tall (lower case at x-height, ascenders to the capitals' height
+/// and descenders below the baseline), from `(x, y)` on the baseline, y down.
 pub fn strokes(text: &str, x: f32, y: f32, height: f32) -> Vec<Vec<(f32, f32)>> {
     let k = height / 12.0;
     let mut out = Vec::new();
-    for (i, c) in text.chars().flat_map(char::to_uppercase).enumerate() {
-        let x0 = x + i as f32 * ADVANCE * k;
+    let chars: Vec<(char, bool, bool)> = close(text)
+        .flat_map(|(ch, close)| {
+            let lower = ch.is_lowercase();
+            ch.to_uppercase().map(move |u| (u, lower, close)).collect::<Vec<_>>()
+        })
+        .collect();
+    let mut along = 0.0;
+    for (ch, lower, close) in chars {
+        let x0 = x + (along - if close { RAISED_IN } else { 0.0 }) * k;
+        along += if close { RAISED } else { ADVANCE };
         // A tone over a vowel's own mark (Ấ, Ằ, Ể) goes over that mark, a mark's height higher; the dot below stays below.
-        let (c, toned, raise): (char, Glyph, i8) = match tone(c) {
+        let (c, toned, raise): (char, Glyph, i8) = match tone(ch) {
             Some((v, t)) => (v, t, if matches!(v, 'Ă' | 'Â' | 'Ê' | 'Ô') && t != DOT_BELOW { 3 } else { 0 }),
-            None => (c, &[], 0),
+            None => (ch, &[], 0),
         };
-        let (letter, mark): (Glyph, Glyph) = match accent(c) {
-            Some((b, m)) => (glyph(b), m),
-            None => (glyph(c), &[]),
+        let (letter_char, mark): (char, Glyph) = match accent(c) {
+            Some((b, m)) => (b, m),
+            None => (c, &[]),
         };
-        for (lines, up) in [(letter, 0), (mark, 0), (toned, raise)] {
+        // Lower case sits at x-height: its own glyph, with accents and tones 4 grid units lower than a capital's.
+        let (letter, shift): (Glyph, i8) =
+            if lower { (lower_glyph(letter_char).unwrap_or_else(|| glyph(letter_char)), -4) } else { (glyph(letter_char), 0) };
+        for (lines, up) in [(letter, 0), (mark, shift), (toned, raise + shift)] {
             for line in lines {
                 out.push(line.iter().map(|&(gx, gy)| (x0 + f32::from(gx) * k, y - f32::from(gy + up) * k)).collect());
             }
@@ -295,9 +431,33 @@ pub fn strokes(text: &str, x: f32, y: f32, height: f32) -> Vec<Vec<(f32, f32)>> 
     out
 }
 
+/// [`lower`], the lower-case glyph for capital `c`.
+fn lower_glyph(c: char) -> Option<Glyph> {
+    lower(c)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_size_s_raised_figures_stand_as_close_as_its_letters_do() {
+        // The gap between one character's right side and the next one's left, in grid units.
+        let sides = |s: &str| {
+            let k = 1.0;
+            let xs: Vec<f32> = strokes(s, 0.0, 0.0, 12.0 * k).into_iter().flatten().map(|p| p.0).collect();
+            (xs.iter().copied().fold(f32::MAX, f32::min), xs.iter().copied().fold(f32::MIN, f32::max))
+        };
+        for c in ["⁰", "²", "⁷", "⁹", "⁻", "⁄"] {
+            let (l, r) = sides(c);
+            assert!(l >= -0.01 && r <= width(c, 12.0) + 0.01, "{c} from {l} to {r}, {} wide", width(c, 12.0));
+        }
+        assert!(width("7¹¹⁻⁷⁄¹⁶", 12.0) < 0.75 * width("711-7/16", 12.0));
+        assert_eq!(width("3050", 12.0), 41.0);
+        // A unit's power is no size: its area reads as it always did.
+        assert_eq!(width("m²", 12.0), 19.0);
+        assert_eq!(strokes("m²", 0.0, 0.0, 12.0).last().unwrap()[0].0, 11.0 + f32::from(glyph('²')[0][0].0));
+    }
 
     #[test]
     fn engineering_primes_lean_at_the_top_and_ellipsis_has_three_baseline_dots() {
@@ -317,8 +477,11 @@ mod tests {
     }
 
     #[test]
-    fn lower_case_is_drawn_as_capitals_and_unknown_characters_as_a_question_mark() {
-        assert_eq!(strokes("living", 0.0, 0.0, 12.0), strokes("LIVING", 0.0, 0.0, 12.0));
+    fn lower_case_is_drawn_as_its_own_glyphs_and_unknown_characters_as_a_question_mark() {
+        assert_ne!(strokes("living", 0.0, 0.0, 12.0), strokes("LIVING", 0.0, 0.0, 12.0));
+        assert_ne!(strokes("mm", 0.0, 0.0, 12.0), strokes("MM", 0.0, 0.0, 12.0));
+        let x = strokes("x", 0.0, 0.0, 12.0);
+        assert!(x.iter().flatten().all(|&(_, y)| (-8.0..=0.0).contains(&y)), "lower case sits at x-height: {x:?}");
         assert_eq!(strokes("ω", 0.0, 0.0, 12.0), strokes("?", 0.0, 0.0, 12.0));
         assert!(strokes(" ", 0.0, 0.0, 12.0).is_empty());
     }
@@ -331,7 +494,7 @@ mod tests {
 
     #[test]
     fn accented_letters_are_their_base_letter_plus_an_accent() {
-        let plain = strokes("A", 0.0, 0.0, 12.0);
+        let plain = strokes("a", 0.0, 0.0, 12.0);
         let acute = strokes("á", 0.0, 0.0, 12.0);
         assert_eq!(acute.len(), plain.len() + 1);
         assert_eq!(acute[..plain.len()], plain[..]);
@@ -350,7 +513,8 @@ mod tests {
         }
         // The letters the Latin alphabet shares are the same strokes.
         assert_eq!(strokes("АВЕКМНОРСТХ", 0.0, 0.0, 12.0), strokes("ABEKMHOPCTX", 0.0, 0.0, 12.0));
-        assert_eq!(strokes("шлейф ёж", 0.0, 0.0, 12.0), strokes("ШЛЕЙФ ЁЖ", 0.0, 0.0, 12.0));
+        assert!(!strokes("шлейф ёж", 0.0, 0.0, 12.0).is_empty());
+        assert_ne!(strokes("шлейф ёж", 0.0, 0.0, 12.0), strokes("ШЛЕЙФ ЁЖ", 0.0, 0.0, 12.0));
         // Й and Ё are И and Е with their marks over them.
         let (i, short) = (strokes("И", 0.0, 0.0, 12.0), strokes("Й", 0.0, 0.0, 12.0));
         assert_eq!(short[..i.len()], i[..]);
@@ -367,7 +531,8 @@ mod tests {
             let lower = c.to_lowercase().next().unwrap_or(c);
             assert!(has(c) && has(lower), "{c} is not in the font");
             assert!(!s.is_empty() && *s != unknown, "{c} is not drawn");
-            assert_eq!(strokes(&lower.to_string(), 0.0, 0.0, 12.0), *s, "{c} in lower case");
+            assert_ne!(strokes(&lower.to_string(), 0.0, 0.0, 12.0), unknown, "{c} in lower case");
+            assert_ne!(strokes(&lower.to_string(), 0.0, 0.0, 12.0), *s, "{c} in lower case is its own letter");
         }
         for (i, a) in drawn.iter().enumerate() {
             assert!(drawn.iter().skip(i + 1).all(|b| b != a), "{} looks like another", letters.chars().nth(i).unwrap_or(' '));
@@ -478,8 +643,11 @@ mod tests {
         let unknown = strokes("?", 0.0, 0.0, 12.0);
         let drawn: Vec<_> = letters.chars().map(|c| strokes(&c.to_string(), 0.0, 0.0, 12.0)).collect();
         for (c, s) in letters.chars().zip(&drawn) {
-            assert!(has(c) && has(c.to_lowercase().next().unwrap_or(c)) && *s != unknown, "{c} is not drawn");
-            assert_eq!(strokes(&c.to_lowercase().to_string(), 0.0, 0.0, 12.0), *s, "{c} in lower case");
+            let small = c.to_lowercase().next().unwrap_or(c);
+            assert!(has(c) && has(small) && *s != unknown, "{c} is not drawn");
+            let lower = strokes(&small.to_string(), 0.0, 0.0, 12.0);
+            assert!(!lower.is_empty() && lower != unknown, "{c} in lower case is drawn");
+            assert_ne!(lower, *s, "{c} in lower case is its own letter");
         }
         for (i, a) in drawn.iter().enumerate() {
             assert!(drawn.iter().skip(i + 1).all(|b| b != a), "{} looks like another", letters.chars().nth(i).unwrap_or(' '));

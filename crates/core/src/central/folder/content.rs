@@ -150,7 +150,7 @@ pub(super) fn save_links(share: &impl Share, writer: &str, model: &crate::model:
         .loaded
         .iter()
         .map(|(path, other)| {
-            let bytes = other.to_json()?;
+            let bytes = other.to_json_with_derived()?;
             Ok((path.clone(), save(share, writer, bytes.as_bytes(), &mut limits, &mut stored)?.content))
         })
         .collect()
@@ -309,6 +309,37 @@ mod tests {
         }
         load(&share, &mut packed).unwrap();
         assert_eq!(packed, original);
+    }
+
+    #[test]
+    fn linked_checkpoint_content_preserves_shared_nested_ids() {
+        let (_root, share) = share();
+        let mut project = Model::new("Main");
+        let linked = snapshot::project_with_shared_nested();
+        project.loaded.insert("linked.bimc".into(), linked.clone());
+        let links = save_links(&share, "first", &project).unwrap();
+        let mut recovered = Model::new("Recovered");
+        load_links(&share, links, &mut recovered).unwrap();
+        assert_eq!(recovered.loaded["linked.bimc"], linked);
+    }
+
+    #[test]
+    fn linked_shared_nested_ids_survive_whole_and_incremental_transfers() {
+        let (_root, share) = share();
+        let before = Model::new("Main");
+        let mut after = before.clone();
+        let linked = snapshot::project_with_shared_nested();
+        after.loaded.insert("linked.bimc".into(), linked.clone());
+
+        let whole = crate::cowork::whole(&after).unwrap();
+        let recovered = crate::cowork::apply(&before, &whole).unwrap();
+        assert_eq!(recovered.loaded["linked.bimc"], linked);
+
+        let mut delta = crate::cowork::delta(&before, &after).unwrap();
+        assert!(has_references(&delta));
+        store(&share, "first", &mut delta).unwrap();
+        let recovered = apply(&share, &before, &delta).unwrap();
+        assert_eq!(recovered.loaded["linked.bimc"], linked);
     }
 
     #[test]

@@ -305,6 +305,7 @@ fn the_camera_finds_where_a_pixel_lands_on_any_plane() {
         scale: 0.1,
         width: 800,
         height: 600,
+        oblique: None,
     };
     for (origin, normal) in [([0., 0., 0.], [0., 0., 1.]), ([0., 0., 0.], [0., 1., 0.]), ([250., 0., 0.], [1., 0., 0.])] {
         let p = cam.on((400., 300.), origin, normal).expect("the plane is in view");
@@ -317,7 +318,16 @@ fn the_camera_finds_where_a_pixel_lands_on_any_plane() {
 
 /// A camera looking down the family's Y axis, from the front: what a pixel hits on a plane, and how near the eye that is.
 fn front_view() -> crate::view3d::Camera {
-    crate::view3d::Camera { azimuth: -90., elevation: 10., lens: None, target: [1000., 0., 0.], scale: 0.2, width: 800, height: 600 }
+    crate::view3d::Camera {
+        azimuth: -90.,
+        elevation: 10.,
+        lens: None,
+        target: [1000., 0., 0.],
+        scale: 0.2,
+        width: 800,
+        height: 600,
+        oblique: None,
+    }
 }
 
 #[test]

@@ -109,7 +109,7 @@ fn giving_codes_by_hand_again_and_again_keeps_the_windows_height() {
     h.state_mut().selection = vec![wall];
     h.run();
     press(&mut h, "By Hand");
-    let window = || egui::Id::new("classification-manager");
+    let window = || egui::Id::unique("classification-manager");
     let height = |h: &Harness<BimApp>| h.ctx.memory(|m| m.area_rect(window())).map(|r| r.height()).unwrap();
     let before = height(&h);
     for code in ["Ss_25_10_30_35  Brick and block wall systems", "Ss_25_10  Framed wall systems", "Ss_25  Wall and barrier systems"] {
@@ -216,12 +216,18 @@ fn cancel_gives_up_on_the_request_and_its_answer_goes_nowhere() {
     let answer =
         json!({"rows": [{"key": type_key(&h, wall), "table": "Uniclass Ss", "code": "Ss_25", "confidence": 0.9, "reason": "Wall"}]});
     let fake = Arc::new(Fake::default().reply(200, says(&answer.to_string())));
-    let gate = Arc::new(super::assistant::Gated { open: false.into(), inner: fake.clone() });
+    let gate = Arc::new(super::assistant::Gated { open: false.into(), held: 0.into(), inner: fake.clone() });
     ready(&mut h, gate.clone());
     h.get_by_label("Agree and Ask the Agent").click();
     h.step();
     h.step();
     assert!(busy(&h), "asking");
+    // The worker thread looks at Cancel before it posts: a click ahead of it (a fast frame, a slow thread start) leaves nothing to give up on.
+    let until = Instant::now() + Duration::from_secs(20);
+    while gate.held.load(std::sync::atomic::Ordering::SeqCst) == 0 {
+        assert!(Instant::now() < until, "the request reaches the network");
+        std::thread::sleep(Duration::from_millis(2));
+    }
     h.get_by_label("Cancel").click();
     h.step();
     h.step();
@@ -280,4 +286,58 @@ fn the_classification_manager_is_an_application_dialog() {
     shortcut(&mut h, "CI");
     press(&mut h, "Close");
     assert!(h.state().classification.is_none(), "and so does its Close");
+}
+
+#[test]
+fn keynotes_are_loaded_from_the_offices_file_given_to_a_wall_and_listed_by_a_legend() {
+    let file = tempfile::tempdir().unwrap().keep().join("keynotes.txt");
+    std::fs::write(&file, "04\tMasonry\n04 20\tBrick, 100 mm\t04\n").unwrap();
+    let mut h = app(BOX);
+    press(&mut h, "Manage");
+    from_list(&mut h, "Settings", "Classification Manager");
+    h.state_mut().classification.as_mut().unwrap().system = "keynote".into();
+    h.run();
+    press(&mut h, "Load Table…");
+    answer(&mut h, &file);
+    assert!(h.query_by_label("2 codes loaded into Keynote.").is_some());
+    press(&mut h, "Load Parameters");
+    press(&mut h, "Close");
+    let wall = ids(&h, "wall")[0];
+    h.state_mut().run("classify", json!({"assign": [{"target": wall.to_string(), "table": "Keynote", "code": "04 20"}]})).unwrap();
+
+    h.state_mut().new_schedule = Some(Default::default());
+    h.run();
+    let row = h.get_all_by_label("Keynotes").last().unwrap();
+    row.scroll_to_me();
+    h.run();
+    h.get_all_by_label("Keynotes").last().unwrap().click();
+    h.run();
+    press(&mut h, "OK");
+    let (_, sc) = h.state().shown_schedule().unwrap();
+    assert_eq!((sc.name.as_str(), sc.grouped), ("Keynote Legend", true));
+    let t = bimcraft_core::schedule::table(&h.state().session.model, &sc).unwrap();
+    assert_eq!(t.rows, [vec![json!("04 20"), json!("Brick, 100 mm")]]);
+
+    // The Filter tab's List speaks of notes, and offers sections too.
+    let view = json!({"start": [-500, -2000], "end": [4500, -2000], "depth": 3000, "name": "Wall Section"});
+    let section = h.state_mut().run("section", view).unwrap();
+    let section = section["id"].as_u64().or(section["ids"][0].as_u64()).unwrap();
+    let id = ids(&h, "schedule")[0];
+    let listed = |h: &Harness<BimApp>| match h.state().session.model.elements.get(id) {
+        Some(Element::Schedule(sc)) => sc.visible_in.clone(),
+        _ => panic!("schedule {id} is gone"),
+    };
+    h.state_mut().open_sheet(Sheet::Table(id));
+    h.run();
+    press(&mut h, "Edit Fields");
+    pick(&mut h, Role::Button, "Filter");
+    pick(&mut h, Role::RadioButton, "The notes on its sheet");
+    assert!(listed(&h).is_some_and(|v| v.is_sheet()));
+    assert!(h.query_by_label("On a sheet, this lists only the notes tagged in that sheet's views.").is_some());
+    pick(&mut h, Role::RadioButton, "The notes in these views:");
+    pick(&mut h, Role::ComboBox, "The notes in these views:");
+    let name = h.state().session.model.view_name(section).unwrap().to_string();
+    pick(&mut h, Role::CheckBox, &format!("Section: {name}"));
+    let guid = h.state().session.model.guid(section);
+    assert_eq!(listed(&h), Some(bimcraft_core::schedule::VisibleIn::Views(vec![guid])));
 }

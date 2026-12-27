@@ -71,8 +71,7 @@ fn a_project_from_before_the_new_names_opens_every_way_a_file_opens_and_is_not_r
     h.state_mut().session.execute("wall", &json!({"points": [[0, 0], [0, 9000]]})).unwrap();
     inbox.borrow_mut().push(OsEvent::Open(old.clone()));
     h.run();
-    press(&mut h, "Don't Save");
-    assert_eq!(walls(&h).len(), 4);
+    assert_eq!(walls(&h).len(), 4, "opened as another project tab, the unsaved one kept");
     assert_eq!(h.state().session.path.as_deref(), Some(old.as_path()));
     let recent: Vec<String> = h.state().recent.labels();
     for name in names {
