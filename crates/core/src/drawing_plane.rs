@@ -71,6 +71,10 @@ pub fn reference(m: &Model, view: Option<Guid>, r: &Reference) -> Result<Line, S
             let x = (p - s.start).dot(u);
             Ok((P2(x, 0.0), P2(x, 1.0)))
         }
+        Some(Element::Stair(st)) if r.point.is_none() && r.link.is_none() && matches!(r.face, Face::Stair(_)) => {
+            let Face::Stair(line) = r.face else { return Err(MEASURES.into()) };
+            crate::stairs::measure::in_section(m, st, line, &s).map_err(|e| format!("stair {}: {e}", m.shown(r.id)))
+        }
         Some(e) if r.point.is_none() && r.link.is_none() && seen_edge_on(e) => model_reference(m, &s, r, e),
         _ => Err(MEASURES.into()),
     }
@@ -78,7 +82,7 @@ pub fn reference(m: &Model, view: Option<Guid>, r: &Reference) -> Result<Line, S
 
 /// What a section's or an elevation's dimension measures to, for an error.
 const MEASURES: &str = "section/elevation dimensions support levels, perpendicular grids, detail lines of their own view, and the \
-     faces, tops and bottoms of walls, floors, ceilings, columns, doors and windows";
+     faces, tops and bottoms of walls, floors, ceilings, columns, doors and windows, and stairs' flights and headroom";
 
 /// Whether a section or an elevation measures to element `e`'s own lines.
 fn seen_edge_on(e: &Element) -> bool {
@@ -192,6 +196,10 @@ pub fn references(m: &Model, view: Guid, id: impl Key) -> Vec<(Reference, Line)>
     // A wall's core's and layers' lines, which a section across it sees edge on.
     if let Some(Element::Wall(w)) = m.elements.get(id) {
         refs.extend(crate::walls::layer_references(m, w).into_iter().map(|f| Reference::line(id, f)));
+    }
+    // A stair's flights and its headroom.
+    if let Some(Element::Stair(st)) = m.elements.get(id) {
+        refs = crate::stairs::measure::lines(m, st).into_iter().map(|l| Reference::line(id, Face::Stair(l))).collect();
     }
     if matches!(m.elements.get(id), Some(Element::DetailLine(_))) {
         refs.extend([End::Start, End::End].map(|point| Reference { id, face: Face::Centre, point: Some(point), link: None }));

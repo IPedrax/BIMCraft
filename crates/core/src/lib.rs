@@ -541,6 +541,8 @@ mod stair_pan_tests;
 #[cfg(test)]
 mod stair_number_tests;
 #[cfg(test)]
+mod stair_dimension_tests;
+#[cfg(test)]
 mod stair_side_tests;
 #[cfg(test)]
 mod stair_strip_tests;

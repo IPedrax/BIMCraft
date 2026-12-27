@@ -3064,7 +3064,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Aligned Dimension"),
         &["DI"],
         "{refs: [ref, …], at: [x, y], level?, view?, ceiling?, kind?: aligned|linear|angular|radial|diameter|arc_length, orient?: \
-         horizontal|vertical, auto_text_outside?: true|false} `level` is the plan it is in: a level's, a plan view or a detail of a plan; `ceiling: true`, that \
+         horizontal|vertical, auto_text_outside?: true|false, steps?: bool} `level` is the plan it is in: a level's, a plan view or a detail of a plan; `ceiling: true`, that \
          plan's reflected ceiling plan rather than its floor plan. With a section/elevation `view`, `at` is [along, height] \
          and aligned/linear dimensions take explicit references: levels, grids perpendicular to the view line, detail lines \
          of that view, and what the view sees edge on of walls, floors, ceilings, columns, doors and windows: `face: top` or \
@@ -3083,7 +3083,8 @@ pub static ALL: &[Command] = &[
          of references they were on, and those of a pair gone are dropped), `at`, `kind`, `orient`, `type`, its text and \
          `equality` change when given; a dimension Align locked can't be edited until its lock is taken off. `auto_text_outside` \
          (true unless false) moves a number too wide for its segment past the outer witness line, as a narrow dimension needs \
-         at its scale; false keeps it between the witness lines. A ref is {id, face?}: a wall's centre (the default), left or right face (of its \
+         at its scale; false keeps it between the witness lines. `steps` reads the steps between two of a stair's lines, \
+         `12 risers at 6 7/8\" = 6' 10 1/2\"` between two heights in a section, or treads between two risers. A ref is {id, face?}: a wall's centre (the default), left or right face (of its \
          start-to-end direction), start or end; a door's or window's centre, or its jamb toward its wall's start or end; \
          a column's or structural column's centre line along its angle (the default; west to east at angle 0), `across`, \
          its centre line square to that (south to north), its left or right face (of its angle's direction: north or \
@@ -6110,6 +6111,18 @@ pub static ALL: &[Command] = &[
          the stair's `value`, the rule's `limit` and a `message` saying what to change; `count` is how many findings there are in \
          all. It reads and never changes a stair: one outside the rules is still built",
         stair_check,
+    ),
+    edit(
+        "stair_dimensions",
+        ui_msg!("Dimension Stair"),
+        &[],
+        "{id, view, type?} places the dimensions of stair `id` in `view`, which follow the stair. In a plan (a level's, or a plan \
+         view) of the storey its flights climb from: the treads along each flight (`11 treads at 11\" = 10' 1\"`) and the clear \
+         width between its closed stringers. In a section or an elevation: the risers up each flight (`12 risers at 6 7/8\" = \
+         6' 10 1/2\"`), the whole rise, the treads of the flights that run along the view, and the headroom where it is least, \
+         which moves to wherever that is. `type` is a dimension type. One the view has already isn't placed again. Replies with \
+         `placed`, each as {id, reads}",
+        stair_dimensions,
     ),
     edit(
         "frame",
@@ -22140,6 +22153,7 @@ fn dimension(s: &mut Session, p: &Value) -> R {
         locked: Vec::new(),
         alignment: false,
         auto_text_outside: flag_or(c, p, "auto_text_outside", true)?,
+        steps: flag(c, p, "steps")?,
     };
     let values: Vec<f64> = m.dimension_values(&d).into_iter().map(hundredth).collect();
     let auto_text_outside = d.auto_text_outside;
@@ -22301,6 +22315,9 @@ fn dimension_edit(s: &mut Session, p: &Value, g: Guid) -> R {
     }
     if !absent(p.get("equality")) {
         d.equality = flag(c, p, "equality")?;
+    }
+    if !absent(p.get("steps")) {
+        d.steps = flag(c, p, "steps")?;
     }
     let mut remap = false;
     if let Some(given) = p.get("refs").filter(|v| !v.is_null()) {
@@ -37505,6 +37522,7 @@ fn same_reference(a: &Reference, b: &Reference) -> bool {
 fn reference_way(r: &Reference) -> String {
     let face = match r.face {
         Face::Edge(_) => "stair edge",
+        Face::Stair(l) => l.name(),
         f => f.name(),
     };
     match r.point {
@@ -42138,6 +42156,43 @@ fn stair_check(s: &mut Session, p: &Value) -> R {
         }));
     }
     Ok(json!({"code": m.building_code().code, "stairs": stairs, "count": count}))
+}
+
+fn stair_dimensions(s: &mut Session, p: &Value) -> R {
+    use stairs::measure::Placing;
+    let c = "stair_dimensions";
+    only(c, p, &["id", "view", "type"])?;
+    let m = &s.model;
+    let id = element_id(c, m, p.get("id").unwrap_or(&Value::Null))?;
+    let Some(Element::Stair(st)) = m.elements.get(id) else {
+        return Err(bad(c, format!("{} {} isn't a stair", m.elements.get(id).map_or("nothing", |e| e.category()), m.shown(id))));
+    };
+    let shown = view_param(c, m, p, false)?;
+    let view = if m.section_geometry(shown).is_some() {
+        Placing::Section(m.guid(shown))
+    } else {
+        let (level, view) = plan_param(c, m, &json!({"level": shown}), "level")?;
+        Placing::Plan { level, view, ceiling: false }
+    };
+    let mut made = stairs::measure::placed(m, id, st, view, graphics::scale_of(m, shown))
+        .map_err(|e| bad(c, format!("stair {}: {e}", m.shown(id))))?;
+    if let Some(t) = name_param(c, p, "type")? {
+        made.iter_mut().for_each(|d| d.type_name.clone_from(&t));
+    }
+    // One of the same lines the view has already stays as it is, wherever it was dragged to.
+    let there = |d: &Dimension| {
+        m.elements.values().any(|e| {
+            matches!(e, Element::Dimension(o) if (o.level, o.view, o.ceiling, o.orient) == (d.level, d.view, d.ceiling, d.orient) && o.refs == d.refs)
+        })
+    };
+    made.retain(|d| !there(d));
+    let mut placed = Vec::new();
+    for d in made {
+        let reads = s.model.dimension_labels(&d);
+        let id = s.model_mut().insert(Element::Dimension(d));
+        placed.push(json!({"id": id, "reads": reads}));
+    }
+    Ok(json!({"placed": placed}))
 }
 
 fn units(s: &mut Session, p: &Value) -> R {
