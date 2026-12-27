@@ -609,7 +609,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 51: a railing type's rail says what it is for (`RailPart::role`) and what carries it (`RailPart::bracket`). A build that reads
 /// up to 50 would leave both out, and draw a handrail standing off nothing. A file of before holds neither and needs no step.
-pub const FORMAT: u32 = 51;
+/// 53: a rail runs on past the end of its stair (`RailPart::run_on`), and a
+/// railing may be one up the middle of a flight (`Railing::middle`). An older build would end the rail at the last riser and
+/// lose the middle one's line. A file of before holds none of them and needs no step.
+pub const FORMAT: u32 = 53;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
