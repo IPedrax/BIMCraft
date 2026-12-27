@@ -416,7 +416,7 @@ fn check_guards_shots() {
         s.run("wall", json!({"level": "Level 2", "points": [[20000, 0], [20000, 7000]], "height": 2700}));
         s.run("wall", json!({"level": "Level 2", "points": [[20000, 0], [29000, 0]], "height": 600}));
         s.run("railing", json!({"level": "Level 2", "path": [[23000, 2500], [26000, 2500], [26000, 4500]]}));
-        s.run("stair", json!({"start": [29000, 6000], "end": [33500, 6000], "width": 1200}));
+        s.run("stair", json!({"start": [33480, 6000], "end": [29000, 6000], "width": 1200}));
         press(&mut h, "Manage");
         press(&mut h, "Check Guards");
         h.run_steps(4);
