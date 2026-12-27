@@ -3310,10 +3310,11 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 let mut parts = Vec::new();
                 let mut flights = Vec::new();
                 let made = stairs::solids(m, st);
-                // Its nosings and its coves of a material of their own are parts of their own, below.
+                // Its nosings, its coves and its pans' fill of a material of their own are parts of their own, below.
                 let trim = |s: &stairs::Solid| match s.role {
                     stairs::Role::Nosing => kind.map(|t| &t.nosing_material).filter(|n| !n.is_empty()),
                     stairs::Role::Cove => kind.map(|t| &t.cove_material).filter(|n| !n.is_empty()),
+                    stairs::Role::Fill => kind.map(|t| &t.fill_material).filter(|n| !n.is_empty()),
                     stairs::Role::Body => None,
                 };
                 let (trims, rest): (Vec<_>, Vec<_>) = made.iter().flatten().partition(|s| trim(s).is_some());
@@ -3454,16 +3455,19 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                         w.add(format!("IFCCOVERING({},$,'Stair Finish',$,$,#{cat},#{shape},$,.FLOORING.)", w.guid(STAIR_COVERS, id))),
                     );
                 }
-                for (k, (role, name)) in
-                    [(stairs::Role::Nosing, "Stair Nosing"), (stairs::Role::Cove, "Stair Cove")].into_iter().enumerate()
-                {
+                let own = [
+                    (stairs::Role::Nosing, "Stair Nosing", "MOLDING"),
+                    (stairs::Role::Cove, "Stair Cove", "MOLDING"),
+                    (stairs::Role::Fill, "Stair Pan Fill", "FLOORING"),
+                ];
+                for (k, (role, name, class)) in own.into_iter().enumerate() {
                     let of: Vec<&stairs::Solid> = trims.iter().copied().filter(|s| s.role == role).collect();
                     let Some(material) = of.first().and_then(|s| trim(s)) else { continue };
                     let bodies: Vec<u64> = of.iter().map(|s| w.stair_body(&s.shape, true, base)).collect();
                     let shape = w.tessellated(&bodies);
                     let place = w.place(Some(at), (0.0, 0.0, 0.0), None);
                     let part = w.part(id, k);
-                    let covering = w.add(format!("IFCCOVERING({},$,'{name}',$,$,#{place},#{shape},$,.MOLDING.)", w.guid(STAIR_TRIM, part)));
+                    let covering = w.add(format!("IFCCOVERING({},$,'{name}',$,$,#{place},#{shape},$,.{class}.)", w.guid(STAIR_TRIM, part)));
                     parts.push(covering);
                     let material = w.material(m, material);
                     w.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,(#{covering}),#{material})", w.guid(STAIR_TRIM_MATERIALS, part)));

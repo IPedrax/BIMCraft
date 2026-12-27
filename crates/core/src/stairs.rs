@@ -7,6 +7,7 @@ use crate::model::{Element, Model, RAILING_INSET, Railing, Ramp, Side, Stair, St
 use crate::units::Units;
 use crate::walls::Plane;
 
+pub mod pan;
 pub mod treads;
 pub mod trim;
 
@@ -1214,17 +1215,81 @@ fn facing(a: P2, b: P2) -> P2 {
     P2(d.1, -d.0)
 }
 
-/// The stringers round landing `pad`'s free edges, `width` wide inside them: each its outer edge and its inner, as
-/// (outer start, inner start), (outer end, inner end); where two meet at a corner, mitred.
+/// The stringers round landing `pad`'s edges wherever no flight or tread meets them, `width` wide inside them: each its outer
+/// edge and its inner, as (outer start, inner start), (outer end, inner end); where two meet at a corner, mitred.
 pub fn landing_stringers(l: &Layout, pad: &Pad, width: f64) -> Vec<((P2, P2), (P2, P2))> {
     let ring = ccw(pad.ring.clone());
-    free_edges(l, &ring)
-        .into_iter()
-        .map(|(_, a, b)| {
-            let inward = facing(a, b) * -1.0;
-            ((a, a + inward * width), (b, b + inward * width))
-        })
-        .collect()
+    let n = ring.len();
+    let at = |i: usize| ring.get(i % n.max(1)).copied().unwrap_or_default();
+    let mut met: Vec<(P2, P2)> = Vec::new();
+    for r in &l.runs {
+        let half = r.u.perp() * (r.width / 2.0);
+        met.extend([(r.start - half, r.start + half), (r.end() - half, r.end() + half)]);
+    }
+    for p in l.pads.iter().filter(|p| p.tread) {
+        met.extend(geom::ring_edges(&p.ring));
+    }
+    // Each edge's stretches nothing meets, as how far along it each starts and ends.
+    let clear = |i: usize| -> Vec<(f64, f64)> {
+        let (a, b) = (at(i), at(i + 1));
+        let len = a.dist(b);
+        if len < 1.0 {
+            return Vec::new();
+        }
+        let u = (b - a).unit();
+        let mut taken: Vec<(f64, f64)> = met
+            .iter()
+            .filter(|(c, d)| (*c - a).cross(u).abs() < 1.0 && (*d - a).cross(u).abs() < 1.0)
+            .map(|(c, d)| ((*c - a).dot(u), (*d - a).dot(u)))
+            .map(|(c, d)| (c.min(d), c.max(d)))
+            .collect();
+        taken.sort_by(|p, q| p.0.total_cmp(&q.0));
+        let (mut out, mut from) = (Vec::new(), 0.0);
+        for (c, d) in taken {
+            if c.min(len) - from > 1.0 {
+                out.push((from, c.min(len)));
+            }
+            from = d.max(from);
+        }
+        if len - from > 1.0 {
+            out.push((from, len));
+        }
+        out
+    };
+    let stretches: Vec<Vec<(f64, f64)>> = (0..n).map(clear).collect();
+    let inward = |i: usize| facing(at(i), at(i + 1)) * -1.0;
+    // The inner end at corner `i` of a stringer along edge `own`, where another goes on along edge `other`: on both inner lines.
+    let mitre = |i: usize, own: usize, other: usize| {
+        let (p, q) = (inward(own), inward(other));
+        let turn = 1.0 + p.dot(q);
+        // Nearly back on itself, the corner would run away: cut square there.
+        if turn > 0.1 { at(i) + (p + q) * (width / turn) } else { at(i) + p * width }
+    };
+    let mut out = Vec::new();
+    for (i, own) in stretches.iter().enumerate() {
+        let (a, b) = (at(i), at(i + 1));
+        let (len, u) = (a.dist(b), (b - a).unit());
+        for &(from, to) in own {
+            let (before, after) = ((i + n - 1) % n, (i + 1) % n);
+            let goes_on = |k: usize, end: bool| {
+                stretches
+                    .get(k)
+                    .and_then(|s| if end { s.last() } else { s.first() })
+                    .is_some_and(|&(c, d)| if end { (d - at(k).dist(at(k + 1))).abs() < 1e-6 } else { c < 1e-6 })
+            };
+            let start = a + u * from;
+            let end = a + u * to;
+            let inner_start = if from < 1e-6 && goes_on(before, true) { mitre(i, i, before) } else { start + inward(i) * width };
+            let inner_end = if len - to < 1e-6 && goes_on(after, false) { mitre(i + 1, i, after) } else { end + inward(i) * width };
+            // A stretch too short for its mitres is cut square.
+            if (inner_end - inner_start).dot(u) > 1e-6 {
+                out.push(((start, inner_start), (end, inner_end)));
+            } else {
+                out.push(((start, start + inward(i) * width), (end, end + inward(i) * width)));
+            }
+        }
+    }
+    out
 }
 
 /// The edges of a landing's `ring` (counter-clockwise) that no step stands on, each with the index of its first corner:
@@ -2037,6 +2102,8 @@ pub enum Role {
     Body,
     Nosing,
     Cove,
+    /// What fills a steel pan.
+    Fill,
 }
 
 impl Solid {
@@ -2059,6 +2126,8 @@ impl Solid {
             Role::Nosing if !t.nosing_material.is_empty() => &t.nosing_material,
             Role::Cove if !t.cove_material.is_empty() => &t.cove_material,
             Role::Cove => of(t.riser_cover > 0.0),
+            Role::Fill if !t.fill_material.is_empty() => &t.fill_material,
+            Role::Fill => &t.material,
             Role::Body | Role::Nosing => of(self.kind == PartKind::Finishes),
         }
     }
@@ -2166,6 +2235,8 @@ fn structure(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
     // The finish on each tread: risers are measured finish to finish, so the structure sits that much lower.
     let fin = t.tread_cover.max(0.0);
     let lean = lean(t);
+    // Its treads and landings are pans, which `treads::shaped` has with the risers.
+    let pans = t.pans();
     for run in &l.runs {
         let half = run.width / 2.0;
         let stringers = run_stringers(run, t);
@@ -2207,7 +2278,7 @@ fn structure(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
             let k = f64::from(k);
             let (a, b, top) = ((k - 1.0) * going, k * going, run.z.0 + k * each - fin);
             if open {
-                if !steps_fit {
+                if !steps_fit || pans {
                     continue;
                 }
                 // The tread, out over the one below by its nosing; and the riser under its front edge.
@@ -2249,7 +2320,7 @@ fn structure(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
         tag(&out, &mut tags, PartKind::Runs);
         if open {
             // Narrow the last riser of a straight flight between side stringers to match the treads above it.
-            if t.riser_thickness > 0.0 && run.risers > 0 && steps_fit {
+            if t.riser_thickness > 0.0 && run.risers > 0 && steps_fit && !pans {
                 let from = match run.risers {
                     0 | 1 => run.z.0,
                     _ if cut => run.z.1 - each - fin - t.tread(),
@@ -2265,13 +2336,19 @@ fn structure(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
             // A stringer down each side of a straight flight: its top 50 over the nosings' line, its underside its depth below that.
             if let Some((sw, sd)) = stringers {
                 let top = run.z.0 + each + 50.0;
+                let channel = t.channel();
+                // A steel section's depth is square to the slope.
+                let sd = if channel.is_some() { sd * (1.0 + slope * slope).sqrt() } else { sd };
                 let shut = |e: &treads::Edge| !cut || matches!(e.stringer, Some((.., false)));
                 for (c, d) in [(-half, -half + sw), (half - sw, half)]
                     .into_iter()
                     .zip([&sides[1], &sides[0]])
                     .filter_map(|(at, e)| shut(e).then_some(at))
                 {
-                    under(&mut out, 0.0, run.length, c, d, top - sd, floor, sloping(top));
+                    let mut whole = Vec::new();
+                    under(&mut whole, 0.0, run.length, c, d, top - sd, floor, sloping(top));
+                    let way = if c < 0.0 { n * -1.0 } else { n };
+                    out.extend(whole.into_iter().flat_map(|s| pan::section(s, way, sw, channel)));
                 }
             }
             // A carriage down the middle, notched under each tread: its top flat under the tread, its underside sloping
@@ -2299,7 +2376,8 @@ fn structure(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
                 let top = if treads::sides(t, st).contains(&StringerSide::Open) { pad.z - flat - fin } else { pad.z + 50.0 };
                 let low = (top - sd).max(base);
                 if top - low > 1.0 {
-                    out.push((ccw(vec![a.0, a.1, b.1, b.0]), Plane::flat(low), Plane::flat(top)));
+                    let whole = (ccw(vec![a.0, a.1, b.1, b.0]), Plane::flat(low), Plane::flat(top));
+                    out.extend(pan::section(whole, facing(a.0, b.0), sw, t.channel()));
                 }
             }
         }
@@ -2461,6 +2539,9 @@ fn structure(m: &Model, st: &Stair) -> Option<Vec<Tagged>> {
         tag(&out, &mut tags, PartKind::Runs);
         // Done smooth above; and a tread level with the floor it stands on is the floor.
         if smooth.get(i).copied().unwrap_or(false) || (pad.tread && pad.z <= base + 1e-6) {
+            continue;
+        }
+        if pans {
             continue;
         }
         if !pad.tread || open {
@@ -2747,8 +2828,8 @@ fn winding_parts(m: &Model, st: &Stair, t: &crate::model::StairType, l: &Layout,
     let nosings = all_nosings(m, st, l);
     // The floor a piece stands on: the highest storey's under it.
     let floor_under = |z: f64| floors.iter().copied().filter(|f| *f <= z + 1e-6).fold(base, f64::max);
-    // The risers.
-    if t.riser_thickness > 0.0 {
+    // The risers; a pan's are with it.
+    if t.riser_thickness > 0.0 && !t.pans() {
         for s in &nosings {
             let lower = s.z - s.rise;
             let from = if floors.iter().any(|f| (f - lower).abs() < 1e-6) { lower } else { lower - fin };
@@ -2854,7 +2935,10 @@ fn winding_parts(m: &Model, st: &Stair, t: &crate::model::StairType, l: &Layout,
                     supports.push((ccw(vec![*a, *b, *b + n * w, *a + n * w]), under, Plane::flat(top)));
                     continue;
                 }
-                supports.push((ccw(vec![*a, *b, *b + n * w, *a + n * w]), bottom(*a, za, *b, zb, sd), plane_along(*a, za, *b, zb)));
+                let high = plane_along(*a, za, *b, zb);
+                let sd = if t.channel().is_some() { sd * (1.0 + high.g.dot(high.g)).sqrt() } else { sd };
+                let whole = (ccw(vec![*a, *b, *b + n * w, *a + n * w]), bottom(*a, za, *b, zb, sd), high);
+                supports.extend(pan::section(whole, n * -1.0, w, t.channel()));
             }
         }
         if centre.is_some() {

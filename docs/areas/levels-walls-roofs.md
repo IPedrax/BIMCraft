@@ -973,7 +973,12 @@ treads between the boards; open, cut under the treads, the risers mitred to it; 
 stair's `swap_stringers` has them the other way round, so one type does for both hands, and mirroring or flipping a stair
 sets it, so the side that was open stays open. Past an open side a tread stands out `nosing_return`, its nosing (in its
 `finish_profile`) carried round that end and run back as far past the riser over it, with the `nosing_cove` under it
-(`stairs/treads.rs`). Winders and curved flights have the open side but no returns yet: their treads end flush. A landing over
+(`stairs/treads.rs`). Winders and curved flights have the open side but no returns yet: their treads end flush. Between closed
+stringers a type's `pan` makes its treads and landings pans of steel sheet that thick, filled level (`fill_material`), with
+`tread_thickness` the pan and its fill together and the riser a plate leaning out by the `nosing`; `stringer_web` and
+`stringer_flange` make its stringers channels, toes out, their depth square to the slope (`stairs/pan.rs`, kept with the shaped treads;
+the fill has a role of its own, `Role::Fill`, so 3D, sections and IFC give it its material). `stairs::landing_stringers` leaves out the
+stretch of a landing's edge a flight meets, and mitres corners. A landing over
 an open side has its stringer under it, and the nosing and the cove go on round its edge there in one piece with the front the
 flight climbs onto, as far as the next flight (`stairs/trim.rs`, `fronts`; the cove where `landing_stringers` gives it a board
 to stand against). The nosing and the cove may each be drawn by a profile family (`nosing_profile`, `cove_profile`), carried along the

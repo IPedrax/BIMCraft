@@ -377,6 +377,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a stair type's nosing and cove may be drawn by profile families and have materials of their own
 /// (`StairType.nosing_profile`, `nosing_material`, `cove_profile`, `cove_material`). A build of 22 without them draws the shapes
 /// its sizes give, which the profiles set, and leaves them out when it saves.
+/// 40 also: a stair type's treads may be filled steel pans, and its stringers channels (`StairType.pan`, `fill_material`,
+/// `stringer_web`, `stringer_flange`). A build of 40 without them draws solid treads and stringers of the same sizes, and leaves
+/// them out when it saves.
 /// 22 also: a family's form may be made by its code (`Form::code`, Model by Code: `family::code`), its shapes worked out
 /// from the family's parameters whenever it is built. A build that reads up to 21 refuses a file of 22 as newer, and an earlier
 /// build of 22 would leave the code out and refuse the form, which then has nothing to make it of; a file of 21 holds none,
@@ -6240,6 +6243,19 @@ pub struct StairType {
     /// What its cove is made of; none for the riser's.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub cove_material: String,
+    /// Between closed stringers, its treads and landings are steel pans of a sheet this thick, filled level with their edge;
+    /// `tread_thickness` is the pan and its fill together, and its risers, of plate, lean out by the `nosing`. 0: solid treads.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub pan: f64,
+    /// What its pans are filled with; none for the structure's.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub fill_material: String,
+    /// Its closed side stringers are channels, their toes turned out: a web this thick against the treads and flanges this
+    /// thick, inside `stringer_width` by `stringer_depth` (then square to the slope). Both 0: plain boards or plates.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub stringer_web: f64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub stringer_flange: f64,
     /// In plan: the head at the top of the walk line, the mark at its foot, and the break mark where the cut plane
     /// passes.
     #[serde(default, skip_serializing_if = "ArrowHead::is_usual")]
@@ -6401,8 +6417,8 @@ impl CutMark {
 
 impl StairType {
     /// The materials it names, each none (empty) or a name.
-    pub fn materials_mut(&mut self) -> [&mut String; 4] {
-        [&mut self.material, &mut self.cover_material, &mut self.nosing_material, &mut self.cove_material]
+    pub fn materials_mut(&mut self) -> [&mut String; 5] {
+        [&mut self.material, &mut self.cover_material, &mut self.nosing_material, &mut self.cove_material, &mut self.fill_material]
     }
 
     /// The names it holds of library entries. (Its line styles and its fill may be ones the project no longer has: they follow nothing.)
@@ -6447,9 +6463,14 @@ impl StairType {
             nosing_material,
             cove_profile,
             cove_material,
+            pan: _,
+            fill_material,
+            stringer_web: _,
+            stringer_flange: _,
         } = self;
         crate::names::material(material, crate::names::Slot::by_name("material"), f);
         crate::names::material(cover_material, crate::names::Slot::by_name("covers"), f);
+        crate::names::material(fill_material, crate::names::Slot::on("fill"), f);
         for (part, name, shape) in [("nosing", nosing_material, nosing_profile), ("cove", cove_material, cove_profile)] {
             crate::names::material(name, crate::names::Slot::on(part), f);
             if let Some(RailProfile { family, type_name }) = shape {
@@ -6496,6 +6517,17 @@ impl StairType {
     pub fn side_stringers(&self) -> Option<(f64, f64)> {
         let sized = self.stringer_width > 0.0 && self.stringer_depth > 0.0;
         (self.built() == Construction::Stringers).then_some(if sized { (self.stringer_width, self.stringer_depth) } else { (50.0, 300.0) })
+    }
+
+    /// Whether its treads and landings are steel pans, filled: it is carried on stringers and has a `pan`.
+    pub fn pans(&self) -> bool {
+        self.pan > 0.0 && self.built() == Construction::Stringers
+    }
+
+    /// The web's and the flanges' thickness of its side stringers, where they are channels.
+    pub fn channel(&self) -> Option<(f64, f64)> {
+        (self.built() == Construction::Stringers && self.stringer_web > 0.0 && self.stringer_flange > 0.0)
+            .then_some((self.stringer_web, self.stringer_flange))
     }
 
     /// Its stringer down the middle's width and depth, where it has one: a carriage's own (100 by 250 where it gives no
@@ -6694,8 +6726,9 @@ impl PlanShows {
     }
 }
 
-/// The stair types a project starts with.
-pub fn stair_types() -> BTreeMap<String, StairType> {
+/// The stair types a project starts with, of its own `materials` where it has them, by their names in its `language`.
+pub fn stair_types(language: Language, materials: &BTreeMap<String, Material>) -> BTreeMap<String, StairType> {
+    let of = |name: &str| Some(language.word(name)).filter(|n| materials.contains_key(*n)).map_or(String::new(), String::from);
     let open = StairType { tread_thickness: 50.0, nosing: 20.0, ..StairType::default() };
     let built = |c: Construction| Some(c);
     BTreeMap::from([
@@ -6721,6 +6754,24 @@ pub fn stair_types() -> BTreeMap<String, StairType> {
         (
             "Cantilevered Treads".to_string(),
             StairType { tread_thickness: 80.0, construction: built(Construction::Treads), ..StairType::default() },
+        ),
+        (
+            "Steel Pan - Channel Stringers".to_string(),
+            StairType {
+                tread_thickness: 53.0,
+                pan: 3.0,
+                riser_thickness: 3.0,
+                nosing: 25.0,
+                stringer_width: 75.0,
+                stringer_depth: 300.0,
+                stringer_web: 8.0,
+                stringer_flange: 12.0,
+                landing_stringers: true,
+                construction: built(Construction::Stringers),
+                material: of("Metal"),
+                fill_material: of("Concrete"),
+                ..StairType::default()
+            },
         ),
     ])
 }
@@ -9390,7 +9441,7 @@ impl Model {
         starter_railings(&mut m, language);
         m.types.room.insert(ROOM_TYPE.into(), RoomType::default());
         m.types.sheet.insert(SHEET_TYPE.into(), SheetType::default());
-        m.types.stair = stair_types();
+        m.types.stair = stair_types(language, &m.materials);
         m.types.ramp = ramp_types();
         crate::curtain::starter_types(&mut m);
         crate::fascia::starters::types(&mut m, language);
@@ -10409,7 +10460,7 @@ impl Model {
         // stair's edge, its subcategories and plan display, the building code and its electrical methods) needs nothing of a
         // file of 20, which holds none.
         if self.types.stair.is_empty() {
-            self.types.stair = stair_types();
+            self.types.stair = stair_types(self.language, &self.materials);
         }
         // A file from before ramp types has none: it gets the ones a project starts with. Its ramps have none, and stay solid.
         if self.types.ramp.is_empty() {
@@ -16468,6 +16519,9 @@ impl Model {
             ("cover_side", t.cover_side),
             ("nosing_return", t.nosing_return),
             ("nosing_cove", t.nosing_cove),
+            ("pan", t.pan),
+            ("stringer_web", t.stringer_web),
+            ("stringer_flange", t.stringer_flange),
         ];
         for (what, v) in parts {
             if !(0.0..=5000.0).contains(&v) {
@@ -16505,6 +16559,7 @@ impl Model {
             ("cover_material", &t.cover_material),
             ("nosing_material", &t.nosing_material),
             ("cove_material", &t.cove_material),
+            ("fill_material", &t.fill_material),
         ];
         for (what, name) in materials {
             if !name.is_empty() && !self.materials.contains_key(name) {
@@ -16512,6 +16567,7 @@ impl Model {
             }
         }
         crate::stairs::trim::check(self, t).map_err(|e| format!("stair type `{n}`: {e}"))?;
+        crate::stairs::pan::check(t).map_err(|e| format!("stair type `{n}`: {e}"))?;
         if t.profile == StepProfile::Slanted && (!t.monolithic() || t.nosing <= 0.0) {
             return Err(format!(
                 "stair type `{n}`: only a monolithic stair can have slanted risers, and they lean back by the `nosing`, so give it a nosing too"
