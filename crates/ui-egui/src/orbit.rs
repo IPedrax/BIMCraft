@@ -4307,7 +4307,7 @@ impl BimApp {
         self.paint_gutter_selected(&p, &screen);
         self.paint_gutter(&p, &screen);
         self.paint_downspout(&p, &screen);
-        self.paint_sweep_edit(ui, &p, &screen, hover);
+        self.paint_sweep_edit(ui, &p, &screen);
         let marks = self.connector_marks(ui, &model, hovered, None, &|q| Some(screen(q)).filter(|at| at.is_finite()));
         crate::connectors::paint(&p, &marks, hover);
         // The edit tool's point, the shadow of what it would move and the line to it; on a plane facing the camera, a word saying so.

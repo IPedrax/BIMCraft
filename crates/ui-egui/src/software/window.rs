@@ -228,7 +228,8 @@ impl Runner {
             app.show(ui);
         });
         self.info.events.clear();
-        state.handle_platform_output(&window, full.platform_output);
+        // With the event loop, so a pointer that is a picture of the app's own (`cursor.rs`) becomes the system's cursor.
+        state.handle_platform_output_with_event_loop(&window, event_loop, full.platform_output);
         let commands = full.viewport_output.get(&ViewportId::ROOT).map(|o| o.commands.clone()).unwrap_or_default();
         let close = closes(close_requested, &commands);
         egui_winit::process_viewport_commands(ctx, &mut self.info, commands, &window, &mut self.actions);

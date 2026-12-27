@@ -1,7 +1,7 @@
 //! A wall sweep picked and changed in the 3D view, as Revit's Modify | Wall Sweeps: a click on a sweep selects it (its wall
 //! selected, the sweep marked); the tab's Wall Sweep panel holds Add/Remove Walls (a click on another wall runs the same sweep
 //! along it at the same height, a click on a wall that has it takes it off) and Modify Returns (Return Options: Straight Cut
-//! or Return, and the Angle; the free end nearest the cursor is marked, the pointer a cutter drawn here, and a click returns
+//! or Return, and the Angle; the free end nearest the cursor is marked, the pointer the craft knife (`cursor.rs`), and a click returns
 //! that end or cuts it straight, one `wall_sweep_returns`). Place Wall Sweep's Placement panel: Horizontal, Vertical and
 //! Restart Wall Sweep, the height of the first sweep placed held for the walls after it until Restart.
 
@@ -16,12 +16,11 @@ const ON_SWEEP: f64 = 5.0;
 const END_REACH: f64 = 1500.0;
 
 /// What the cursor is over in the 3D view, for the sweep tools: the element and the point on its surface; the end Modify
-/// Returns would change; whether the cutter was drawn for the pointer this frame.
+/// Returns would change.
 #[derive(Default)]
 pub(crate) struct Hover {
     pub(super) under: Option<(Id, P3)>,
     end: Option<SweepEnd>,
-    cutter: bool,
     /// The end grip being dragged, and the offset it would leave; the grip under the pointer.
     pub(super) grip: Option<Grip>,
     pub(super) held: Option<f64>,
@@ -181,12 +180,6 @@ impl BimApp {
         self.orbit.sweep_edit.end.as_ref()
     }
 
-    /// Whether the cutter stood for the pointer in the last frame.
-    #[cfg(test)]
-    pub(crate) fn cutter_shown(&self) -> bool {
-        self.orbit.sweep_edit.cutter
-    }
-
     /// The sweep tools' look at what is under pixel `at` of the 3D view showing `base`: the surface under it, and for Modify
     /// Returns the selected sweep's end nearest it.
     pub(super) fn sweep_edit_hover(&mut self, base: &Model, at: Option<(f64, f64)>) {
@@ -334,9 +327,8 @@ impl BimApp {
         aim.tris = sweeps::preview(base, id, &sweep);
     }
 
-    /// The selected sweep marked, the end Modify Returns would change lit, and the cutter for the pointer at `hover`.
-    pub(super) fn paint_sweep_edit(&mut self, ui: &Ui, p: &egui::Painter, screen: &dyn Fn(P3) -> Pos2, hover: Option<Pos2>) {
-        self.orbit.sweep_edit.cutter = false;
+    /// The selected sweep marked, and the end Modify Returns would change lit.
+    pub(super) fn paint_sweep_edit(&mut self, ui: &Ui, p: &egui::Painter, screen: &dyn Fn(P3) -> Pos2) {
         // The sweep under the pointer, lit in the hover's colour over its wall, which isn't lit.
         if let Some((wall, i)) = self.orbit.sweep_edit.hot.filter(|h| Some(*h) != self.sweep_in_hand()) {
             let m = &self.session.model;
@@ -397,11 +389,6 @@ impl BimApp {
                 p.add(egui::Shape::convex_polygon(ring.clone(), fill, Stroke::new(2.0, lit)));
             }
         }
-        if let Some(at) = hover.filter(|at| p.clip_rect().contains(*at)) {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::None);
-            cutter(p, at);
-            self.orbit.sweep_edit.cutter = true;
-        }
     }
 }
 
@@ -421,25 +408,6 @@ fn aim_z(m: &Model, params: &Value) -> Option<f64> {
 fn nearest_end(m: &Model, wall: Id, sweep: usize, q: P3) -> Option<SweepEnd> {
     let d = |e: &SweepEnd| (0..3).map(|k| (e.at[k] - q[k]).powi(2)).sum::<f64>().sqrt();
     sweep_ends::ends(m, wall).into_iter().filter(|e| e.sweep == sweep && d(e) <= END_REACH).min_by(|a, b| d(a).total_cmp(&d(b)))
-}
-
-/// The cutter Modify Returns' pointer is: a utility knife leaning up and to the right from its blade's point at `at`, the
-/// point where the click lands. Drawn here, from plain shapes.
-pub(crate) fn cutter(p: &egui::Painter, at: Pos2) {
-    let ink = Color32::from_rgb(30, 30, 30);
-    let along = vec2(0.707, -0.707);
-    let side = vec2(0.707, 0.707);
-    // The blade: a wedge from the point back to the handle, its sharp edge below, with a notch line where it snaps off.
-    let heel = at + along * 12.0;
-    let blade = vec![at, heel - side * 4.5, heel + side * 3.0];
-    p.add(egui::Shape::convex_polygon(blade, Color32::from_rgb(214, 218, 224), Stroke::new(1.2, ink)));
-    p.line_segment([at + along * 6.0 - side * 2.2, at + along * 7.5 + side * 1.4], Stroke::new(1.0, Color32::from_rgb(120, 125, 130)));
-    // The handle: a long box behind the blade, with a thumb slide on it.
-    let handle = vec![heel - side * 5.0, heel + along * 18.0 - side * 5.0, heel + along * 18.0 + side * 5.0, heel + side * 5.0];
-    p.add(egui::Shape::convex_polygon(handle, Color32::from_rgb(235, 180, 40), Stroke::new(1.2, ink)));
-    p.line_segment([heel + along * 4.0 - side * 2.0, heel + along * 10.0 - side * 2.0], Stroke::new(2.0, ink));
-    // A ring round the point, so it reads on dark pictures too.
-    p.circle_stroke(at, 2.0, Stroke::new(1.2, Color32::WHITE));
 }
 
 impl BimApp {

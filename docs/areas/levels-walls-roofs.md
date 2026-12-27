@@ -184,7 +184,7 @@ Wall Sweep's Placement panel, with Horizontal and Vertical). A click on a sweep 
 the same sweep along a wall clicked, at the same height, or takes it off a wall that has it; Modify Returns, with Return
 Options in the Options Bar (Straight Cut or Return, and the Angle, as Revit's), marks the free end of the sweep nearest the cursor (`sweep_ends::ends`: each
 piece's two ends, where they stand, which way they point out, whether they are free and returned; vertical sweeps have
-none), the pointer a utility-knife cutter drawn in code, and a click runs `wall_sweep_returns` for that end at the Angle; Esc
+none), the pointer the craft knife every cutting tool shows ([the pointer of a tool](desktop.md#the-pointer-of-a-tool)), and a click runs `wall_sweep_returns` for that end at the Angle; Esc
 goes back to the sweep selected. A selected sweep's ends at the wall's start and end have grips; a drag along the wall runs
 `wall_sweep_extent`, shortening or lengthening it, its return going with it; dragged past the other end it goes on past
 it, as in Revit, and the sweep runs between the two, but the two ends never meet in one point (within 1.6 mm). Delete with
