@@ -254,6 +254,23 @@ fn a_bar_and_a_structural_frame_export_as_ifc2x3() {
     assert!(!entities(&text, "IFCPIPESEGMENTTYPE").is_empty() && !entities(&text, "IFCBEAMTYPE").is_empty());
     assert!(entities(&text, "IFCFOOTINGTYPE").is_empty() && !entities(&text, "IFCFOOTING").is_empty());
     assert!(!text.contains("IFCMATERIALPROFILE"));
+    // Only like nests in like there (IfcRelNests' WR), so each port is joined to its element, and ends at its flow direction.
+    let ports = entities(&text, "IFCDISTRIBUTIONPORT");
+    assert!(
+        !ports.is_empty() && ports.iter().all(|l| l.ends_with(".SINK.);") || l.ends_with(".SOURCE.);") || l.ends_with(".SOURCEANDSINK.);")),
+        "{ports:?}"
+    );
+    assert!(entities(&text, "IFCRELNESTS").is_empty());
+    let joined = entities(&text, "IFCRELCONNECTSPORTTOELEMENT");
+    for port in &ports {
+        let n = port.split_once('=').map_or("", |(n, _)| n.trim());
+        assert_eq!(joined.iter().filter(|l| l.contains(&format!(",{n},#"))).count(), 1, "{port}");
+    }
+    let owner = entities(&text, "IFCOWNERHISTORY")
+        .first()
+        .and_then(|l| l.split_once('='))
+        .map_or(String::new(), |(n, _)| format!(",{},", n.trim()));
+    assert!(ports.iter().chain(&joined).all(|l| l.contains(&owner)), "{joined:?}");
     let _ = std::fs::remove_dir_all(dir);
 }
 

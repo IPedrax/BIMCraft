@@ -218,7 +218,7 @@ pub fn editable(m: &Model, sc: &Schedule, id: Id, name: &str) -> Result<(), &'st
     let e = m.elements.get(id).ok_or(NONE_HERE)?;
     // A curtain wall's parts, a wall's sweeps, a mass's floors and a roof's boards are rows of their host's.
     let listed = category(&sc.of);
-    if listed != MULTI && listed != m.filed_category(e) {
+    if listed != MULTI && !m.filed_under(e, &listed) {
         return Err(WORKED_OUT);
     }
     // In a schedule of several categories a size is what each has of its own; a family's parameter that happens to be called so
