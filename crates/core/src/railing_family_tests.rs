@@ -897,7 +897,7 @@ fn one_landing_is_joined_by_hand_and_the_others_stay_as_the_type_has_them() {
 /// The top of the `k`th landing railing `id` crosses.
 fn landings_top(s: &Session, id: u64, k: usize) -> f64 {
     let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
-    let (_, pad, _) = crate::railings::landings(&s.model, rl)[k];
+    let (_, pad, ..) = crate::railings::landings(&s.model, rl)[k];
     let stair = s.model.elements.get(rl.host.unwrap()).unwrap();
     crate::stairs::layout(&s.model, stair).unwrap().pads[pad].z
 }
@@ -1338,11 +1338,15 @@ fn a_railing_goes_up_a_stair_core_as_one_round_its_well_and_closes_it_at_the_top
     assert_eq!((apart.len(), apart.iter().filter(|r| r.close_top).count()), (8, 1));
     assert!(apart.iter().all(|r| r.storey.is_none() && !railings::parts(&s.model, r).is_empty()));
     run(&mut s, "undo", json!({}));
-    // Two fewer: theirs wait, drawn nowhere.
+    // Two fewer: theirs go with them, and come back with an undo.
     run(&mut s, "modify", json!({"id": stair, "top_level": "C3"}));
+    assert_eq!(count(&s), 3);
+    run(&mut s, "undo", json!({}));
     assert_eq!(count(&s), 5);
-    let drawn = s.model.elements.values().filter(|e| matches!(e, Element::Railing(rl) if !railings::parts(&s.model, rl).is_empty()));
-    assert_eq!(drawn.count(), 3);
+    // Its landings, one over another, each at its own height.
+    let r = run(&mut s, "railing_junction", json!({"id": well[0].0}));
+    let heights: Vec<f64> = r["landings"].as_array().unwrap().iter().map(|l| l["z"].as_f64().unwrap().round()).collect();
+    assert!(heights.len() > 3 && heights.windows(2).all(|w| w[0] < w[1]), "{heights:?}");
 }
 
 #[test]
