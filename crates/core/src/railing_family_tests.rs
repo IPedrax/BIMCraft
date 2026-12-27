@@ -1398,7 +1398,7 @@ fn a_core_with_a_storey_too_low_for_its_flights_has_a_railing_on_each() {
 fn a_handrail_along_a_line_of_its_own_ends_where_it_was_drawn() {
     let mut s = Session::new();
     for ends in ["open", "guard", "wall", "floor"] {
-        let bracket = if ends == "wall" { json!({"to": "wall"}) } else { Value::Null };
+        let bracket = if ends == "wall" { json!({"to": "wall", "reach": 60}) } else { Value::Null };
         run(
             &mut s,
             "type",
