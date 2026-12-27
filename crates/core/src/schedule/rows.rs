@@ -94,6 +94,7 @@ fn plain(cat: &str) -> bool {
             | "planting"
             | "irrigationzone"
             | "massfloor"
+            | "stairstorey"
             | KEYNOTE
             | crate::revisions::LIST
     )
