@@ -8627,7 +8627,13 @@ impl BimApp {
                 let size = p.layout_no_wrap(label.clone(), FontId::proportional(look.size), look.color).size() + vec2(10.0, 4.0);
                 let at = Rect::from_center_size(screen(place.at), size);
                 // A larger button over the number, which opens the same Dimension Text the double click does.
-                let icon = Rect::from_center_size(at.center() - vec2(0.0, at.height() / 2.0 + 12.0), vec2(24.0, 20.0));
+                // Over a stair's count, clear of the line the drawing puts above its middle one.
+                let clear = if d.steps && !m.dimension_takes_value(d, i) {
+                    screen(P2(0.0, place.size[1] * 2.0)).distance(screen(P2(0.0, 0.0)))
+                } else {
+                    at.height() / 2.0
+                };
+                let icon = Rect::from_center_size(at.center() - vec2(0.0, clear + 12.0), vec2(24.0, 20.0));
                 let r = ui.interact(icon, ui.scope_id().with(("dimension text", id, i)), Sense::click());
                 if r.hovered() {
                     self.over_dimension_control = true;

@@ -580,7 +580,7 @@ msgstr ""
 msgid "A dictionary is a file of parameter definitions that projects can share. Load one, then choose the active one to work with below."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8877
+#: crates/ui-egui/src/canvas.rs:8883
 msgid "A dimension has two references at least."
 msgstr ""
 
@@ -5740,7 +5740,7 @@ msgstr ""
 msgid "Centre Stringer Width (Optional)"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10765
+#: crates/ui-egui/src/canvas.rs:10771
 msgid "Centreline"
 msgstr ""
 
@@ -10764,13 +10764,13 @@ msgstr ""
 msgid "Dimension label {} sets this end: change it in Family Types."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8635
+#: crates/ui-egui/src/canvas.rs:8641
 msgid "Dimension text"
 msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:8514
 #: crates/ui-egui/src/canvas.rs:8543
-#: crates/ui-egui/src/canvas.rs:8708
+#: crates/ui-egui/src/canvas.rs:8714
 msgid "Dimension {}"
 msgstr "尺寸标注 {}"
 
@@ -12419,7 +12419,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:3633
 #: crates/core/src/site/colours.rs:51
-#: crates/ui-egui/src/canvas.rs:9662
+#: crates/ui-egui/src/canvas.rs:9668
 #: crates/ui-egui/src/clouds.rs:520
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:793
@@ -12718,7 +12718,7 @@ msgstr ""
 msgid "Envelope and Energy"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8802
+#: crates/ui-egui/src/canvas.rs:8808
 msgid "Equal"
 msgstr "相等"
 
@@ -13166,7 +13166,7 @@ msgstr "范围"
 msgid "Exterior"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10763
+#: crates/ui-egui/src/canvas.rs:10769
 #: crates/ui-egui/src/sketch.rs:118
 msgid "Exterior Face"
 msgstr ""
@@ -17348,7 +17348,7 @@ msgstr ""
 msgid "Inside of studs"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:9509
+#: crates/ui-egui/src/canvas.rs:9515
 #: crates/ui-egui/src/stairgrips.rs:154
 msgid "Inside the rules"
 msgstr ""
@@ -17501,7 +17501,7 @@ msgstr "界面缩放"
 msgid "Interior"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10764
+#: crates/ui-egui/src/canvas.rs:10770
 #: crates/ui-egui/src/sketch.rs:117
 msgid "Interior Face"
 msgstr ""
@@ -19777,7 +19777,7 @@ msgstr ""
 msgid "Lock Tread Depth: keep every tread the same depth. Turn it off to let each flight stretch or squeeze its treads, within the rules, so it ends exactly where you click."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8993
+#: crates/ui-egui/src/canvas.rs:8999
 msgid "Lock alignment"
 msgstr "锁定对齐"
 
@@ -19805,7 +19805,7 @@ msgstr "锁定：每条拾取的线都锁定到其拾取来源上，如同“对
 msgid "Lock: the dimensions this parameter labels keep its value when planes are dragged"
 msgstr "锁定：拖动平面时，此参数所标记的尺寸标注保持其值"
 
-#: crates/ui-egui/src/canvas.rs:8972
+#: crates/ui-egui/src/canvas.rs:8978
 msgid "Locked segment {}"
 msgstr "已锁定第 {} 段"
 
@@ -19987,7 +19987,7 @@ msgstr ""
 msgid "Make Checked Type"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:9075
+#: crates/ui-egui/src/canvas.rs:9081
 msgid "Make Dimension Permanent"
 msgstr ""
 
@@ -22134,7 +22134,7 @@ msgstr "由线生成的新图案"
 msgid "New pitch: {}°"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:9570
+#: crates/ui-egui/src/canvas.rs:9576
 msgid "New point: {}"
 msgstr ""
 
@@ -24276,7 +24276,7 @@ msgstr ""
 msgid "Outline Offset: a number in {}"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:9510
+#: crates/ui-egui/src/canvas.rs:9516
 #: crates/ui-egui/src/properties.rs:4999
 #: crates/ui-egui/src/stairgrips.rs:155
 msgid "Outside 1 rule"
@@ -24298,7 +24298,7 @@ msgstr ""
 msgid "Outside the property, underground"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:9511
+#: crates/ui-egui/src/canvas.rs:9517
 #: crates/ui-egui/src/properties.rs:4999
 #: crates/ui-egui/src/stairgrips.rs:156
 msgid "Outside {} rules"
@@ -27186,8 +27186,8 @@ msgstr ""
 msgid "Project Name"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:9863
-#: crates/ui-egui/src/canvas.rs:9875
+#: crates/ui-egui/src/canvas.rs:9869
+#: crates/ui-egui/src/canvas.rs:9881
 #: crates/ui-egui/src/graphics.rs:749
 #: crates/ui-rune/src/messages.rs:297
 msgid "Project North"
@@ -32505,15 +32505,15 @@ msgstr ""
 msgid "Snap Right"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10569
+#: crates/ui-egui/src/canvas.rs:10575
 msgid "Snap reference cleared"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10568
+#: crates/ui-egui/src/canvas.rs:10574
 msgid "Snap reference marked"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10570
+#: crates/ui-egui/src/canvas.rs:10576
 msgid "Snap reference moved"
 msgstr ""
 
@@ -33488,7 +33488,7 @@ msgstr ""
 msgid "Step in"
 msgstr "向内偏移"
 
-#: crates/ui-egui/src/canvas.rs:9479
+#: crates/ui-egui/src/canvas.rs:9485
 msgid "Step {} of {} - {}"
 msgstr ""
 
@@ -34281,7 +34281,7 @@ msgstr ""
 msgid "Tab: select the chain, Shift+Tab: previous"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:9522
+#: crates/ui-egui/src/canvas.rs:9528
 msgid "Tab: {} risers of {}, treads {}"
 msgstr ""
 
@@ -34974,7 +34974,7 @@ msgstr ""
 msgid "That wall already has its line there."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10974
+#: crates/ui-egui/src/canvas.rs:10980
 msgid "That would close a loop of joins, each cutting the next: {}. Join these two the other way round, or unjoin one of the loop first."
 msgstr ""
 
@@ -35247,19 +35247,19 @@ msgstr ""
 msgid "The colours of the view house in the corner of the 3D views."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10999
+#: crates/ui-egui/src/canvas.rs:11005
 msgid "The component cuts this wall already."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:11001
+#: crates/ui-egui/src/canvas.rs:11007
 msgid "The component doesn't cut this wall: there is nothing to uncut."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10997
+#: crates/ui-egui/src/canvas.rs:11003
 msgid "The component stands on a face of this wall and cuts it already."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10995
+#: crates/ui-egui/src/canvas.rs:11001
 msgid "The component's voids don't reach the wall. Move it so they pass into the wall, then cut."
 msgstr ""
 
@@ -35826,7 +35826,7 @@ msgstr ""
 msgid "The numbers each standard sets (margins, folds, pens) came with a contribution and have not been checked against the standards named."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10979
+#: crates/ui-egui/src/canvas.rs:10985
 msgid "The one to cut is joined to {} that cut it already, the most there may be. Unjoin one of them first."
 msgstr ""
 
@@ -36995,15 +36995,15 @@ msgstr ""
 msgid "These tags name different kinds of element, and a tag type is for one."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10967
+#: crates/ui-egui/src/canvas.rs:10973
 msgid "These two are joined already. Switch Join Order changes which cuts which."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10969
+#: crates/ui-egui/src/canvas.rs:10975
 msgid "These two aren't joined."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10965
+#: crates/ui-egui/src/canvas.rs:10971
 msgid "These two don't meet. Move one so they overlap or share a face, then join them."
 msgstr ""
 
@@ -38160,8 +38160,8 @@ msgstr ""
 msgid "Trip"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:9864
-#: crates/ui-egui/src/canvas.rs:9876
+#: crates/ui-egui/src/canvas.rs:9870
+#: crates/ui-egui/src/canvas.rs:9882
 #: crates/ui-egui/src/graphics.rs:750
 #: crates/ui-rune/src/messages.rs:379
 msgid "True North"
@@ -38947,7 +38947,7 @@ msgstr ""
 msgid "Unlock"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8950
+#: crates/ui-egui/src/canvas.rs:8956
 msgid "Unlock alignment"
 msgstr "解锁对齐"
 
@@ -41323,12 +41323,12 @@ msgstr "`{}` 不是有效的高度"
 #: crates/ui-egui/src/camera.rs:168
 #: crates/ui-egui/src/camera.rs:185
 #: crates/ui-egui/src/canvas.rs:7601
-#: crates/ui-egui/src/canvas.rs:8652
-#: crates/ui-egui/src/canvas.rs:8712
-#: crates/ui-egui/src/canvas.rs:9106
-#: crates/ui-egui/src/canvas.rs:9123
-#: crates/ui-egui/src/canvas.rs:9240
-#: crates/ui-egui/src/canvas.rs:9262
+#: crates/ui-egui/src/canvas.rs:8658
+#: crates/ui-egui/src/canvas.rs:8718
+#: crates/ui-egui/src/canvas.rs:9112
+#: crates/ui-egui/src/canvas.rs:9129
+#: crates/ui-egui/src/canvas.rs:9246
+#: crates/ui-egui/src/canvas.rs:9268
 #: crates/ui-egui/src/curtain.rs:171
 #: crates/ui-egui/src/curtain.rs:185
 #: crates/ui-egui/src/draw.rs:374
@@ -42603,7 +42603,7 @@ msgstr ""
 msgid "the next free name"
 msgstr "下一个可用名称"
 
-#: crates/ui-egui/src/canvas.rs:9237
+#: crates/ui-egui/src/canvas.rs:9243
 #: crates/ui-rune/src/tempdim.rs:142
 msgid "the opening has to stay on its wall"
 msgstr "洞口必须保留在其所在的墙上"
@@ -43279,7 +43279,7 @@ msgstr ""
 msgid "{} has no keynote number yet."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10993
+#: crates/ui-egui/src/canvas.rs:10999
 msgid "{} has no void that cuts a host. Give it one in the Family Editor (a void that cuts the host, or both), then cut."
 msgstr ""
 
@@ -43318,7 +43318,7 @@ msgstr "{} 现在主持会话：其他人已转到那里"
 msgid "{} in · {} out · {} total"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10957
+#: crates/ui-egui/src/canvas.rs:10963
 msgid "{} is a curtain wall: its panels and mullions can't be joined or cut."
 msgstr ""
 
@@ -43485,7 +43485,7 @@ msgstr "{} 与此视图不平行。请打开一个正对显示它的视图："
 msgid "{} isn't scaled: Scale takes reference planes and reference lines; a form is sized by its dimensions and parameters."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10991
+#: crates/ui-egui/src/canvas.rs:10997
 msgid "{} isn't set to Cut with Voids When Loaded. Turn it on in the family's Family Category and Parameters, then cut."
 msgstr ""
 
@@ -43676,7 +43676,7 @@ msgstr ""
 msgid "{} of {} pages ({} × {})"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:9482
+#: crates/ui-egui/src/canvas.rs:9488
 #: crates/ui-egui/src/stairgrips.rs:140
 msgid "{} of {} risers"
 msgstr "{} 个踢面（共 {} 个）"
@@ -43689,11 +43689,11 @@ msgstr ""
 msgid "{} of {} types selected"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:9494
+#: crates/ui-egui/src/canvas.rs:9500
 msgid "{} of {} up, at {}"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10768
+#: crates/ui-egui/src/canvas.rs:10774
 #: crates/ui-egui/src/orbit/gutters.rs:156
 #: crates/ui-egui/src/orbit.rs:3901
 #: crates/ui-egui/src/route_draw.rs:151
@@ -43900,7 +43900,7 @@ msgstr ""
 msgid "{} solids, {} triangles"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10956
+#: crates/ui-egui/src/canvas.rs:10962
 msgid "{} stands in a curtain wall's panel: it can't be joined or cut."
 msgstr ""
 
