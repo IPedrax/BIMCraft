@@ -114,6 +114,8 @@ impl BimApp {
         }
         // A note being written, over the drawing.
         self.note_canvas(ui, &response, &p, Place::at(rect.min), &drawing);
+        self.note_grip_press(ui, &response);
+        self.note_grips(ui, &response, &p, Place::at(rect.min), &drawing, id);
         // A drag from an element moves the selection; from empty paper it boxes what it covers, as a plan's does.
         self.flat_drag(&p, &model, &drawing, &view, id, rect, &response, ui, local, Place::at(rect.min));
         // A click, as a plan takes it: a quick press on the move counts too, so drawing by hand never loses one.

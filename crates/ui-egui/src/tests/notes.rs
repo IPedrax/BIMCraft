@@ -239,3 +239,141 @@ fn note_arrowhead_shots() {
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("text-type-list-{name}.png"))).unwrap();
     }
 }
+
+/// Lists while writing: the Options Bar's List numbers the paragraph, Enter starts the next item, Tab makes a sub-item,
+/// Backspace at an item's start takes its number away, and Enter on an empty item ends the list.
+#[test]
+fn a_list_is_written_item_by_item_with_enter_tab_and_backspace() {
+    use bimcraft_core::text::paragraphs::List;
+    let mut h = app(BOX);
+    text_tool(&mut h);
+    click(&mut h, P2(2000.0, 2000.0));
+    typed(&mut h, "Verify");
+    h.get_by_label("List:").click();
+    h.run();
+    press(&mut h, "1. 2. 3.");
+    key(&mut h, Key::Enter);
+    assert!(h.state().note_edit.is_some(), "Enter in a list doesn't finish the note");
+    typed(&mut h, "Sub");
+    key(&mut h, Key::Tab);
+    key(&mut h, Key::Enter);
+    key(&mut h, Key::Enter);
+    typed(&mut h, "Protect");
+    let marks = |h: &Harness<BimApp>| {
+        let e = h.state().note_edit.clone().unwrap();
+        bimcraft_core::text::paragraphs::marks(&e.text(), &e.paras).into_iter().map(Option::unwrap_or_default).collect::<Vec<_>>()
+    };
+    assert_eq!(marks(&h), ["1.", "1.", "2."], "an empty sub-item's Enter takes it up a level");
+    key(&mut h, Key::Home);
+    key(&mut h, Key::Backspace);
+    assert_eq!(marks(&h), ["1.", "1.", ""]);
+    key(&mut h, Key::End);
+    key(&mut h, Key::Enter);
+    let n = note(&h, ids(&h, "text")[0]);
+    assert_eq!(n.text, "Verify\nSub\nProtect");
+    let set: Vec<_> = n.paragraphs.iter().map(|p| (p.from, p.to, p.list, p.level)).collect();
+    assert_eq!(set, [(0, 1, Some(List::Number), 0), (1, 2, Some(List::Number), 1), (2, 3, None, 1)]);
+    // An empty item at the first level: Enter ends the list, and the next finishes.
+    double_click(&mut h, P2(2200.0, 1900.0));
+    h.state_mut().note_edit.as_mut().unwrap().put(6, false);
+    key(&mut h, Key::Enter);
+    key(&mut h, Key::Enter);
+    assert_eq!(marks(&h), ["1.", "", "1.", ""]);
+    key(&mut h, Key::Enter);
+    assert!(h.state().note_edit.is_none());
+}
+
+/// A selected note's side dragged sets its width, in a plan and on a sheet, and its lines break to it; in columns, its
+/// foot sets their height. Each is one step to undo.
+#[test]
+fn a_notes_side_and_foot_are_dragged_to_its_columns_width_and_height() {
+    let words = "one two three four five six seven eight nine ten eleven twelve";
+    let script = format!("{BOX}\ntext {{\"text\": \"{words}\", \"at\": [1000, 5000]}}");
+    let mut h = app(&script);
+    let id = ids(&h, "text")[0];
+    click(&mut h, P2(1100.0, 4950.0));
+    assert_eq!(h.state().selection, vec![id]);
+    let grip = |h: &Harness<BimApp>, i: usize| h.state().note_grips_at[i].1;
+    assert_eq!(h.state().note_grips_at.len(), 1);
+    let from = grip(&h, 0);
+    let steps = h.state().session.history().len();
+    let first = h.state().screen(P2(1000.0, 5000.0));
+    drag_screen(&mut h, from, egui::pos2(first.x + (from.x - first.x) / 3.0, from.y), PointerButton::Primary);
+    let n = note(&h, id);
+    let w = n.width.unwrap_or_else(|| panic!("no width: {}", h.state().status.text));
+    assert!(w > 5.0 && h.state().session.history().len() == steps + 1);
+    assert_eq!(n.at, P2(1000.0, 5000.0), "the note stays where it is");
+    assert!(bimcraft_core::render::note_layout(&h.state().session.model, &n).lines.len() >= 3);
+    h.state_mut().run("modify", json!({"id": id, "columns": 2}));
+    h.run();
+    let foot = grip(&h, 1);
+    drag_screen(&mut h, foot, foot + egui::vec2(0.0, 40.0), PointerButton::Primary);
+    assert!(note(&h, id).column_height.is_some(), "{}", h.state().status.text);
+    chord(&mut h, Modifiers::COMMAND, Key::Z);
+    assert_eq!(note(&h, id).column_height, None);
+}
+
+/// Properties: a note's columns, width and spacing, blank as its type says.
+#[test]
+fn properties_set_a_notes_columns_and_spacing() {
+    let script = format!("{BOX}\ntext {{\"text\": \"a\\nb\\nc\\nd\", \"at\": [2000, 3000]}}");
+    let mut h = app(&script);
+    let id = ids(&h, "text")[0];
+    click(&mut h, P2(2020.0, 2950.0));
+    for (field, value) in [("Column Width", "40"), ("Columns", "2"), ("Line Spacing", "1.5"), ("Paragraph Spacing", "1")] {
+        type_into(&mut h, field, value);
+        key(&mut h, Key::Enter);
+        assert!(!h.state().status.error, "{field}: {}", h.state().status.text);
+    }
+    let n = note(&h, id);
+    assert_eq!((n.width, n.columns, n.line_spacing, n.paragraph_spacing), (Some(40.0), 2, Some(1.5), Some(1.0)));
+    type_into(&mut h, "Line Spacing", "");
+    key(&mut h, Key::Enter);
+    assert_eq!(note(&h, id).line_spacing, None);
+}
+
+/// Pictures for a look (not a check) of a note written in columns of numbered lists, on a sheet, in both layouts, light and dark:
+/// `BIMCRAFT_SHOTS=/dir cargo test -p bimcraft-ui-egui note_list_shots -- --ignored`.
+#[test]
+#[ignore]
+fn note_list_shots() {
+    use crate::style::Profile;
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let text = "GENERAL\\nVerify all dimensions and conditions at the site before starting work, and report differences at once.\\n\
+                Written dimensions govern over scaled ones.\\nDimensions are to:\\nthe face of studs at walls\\nthe center line of \
+                openings\\nProtect finished work until the building is handed over.\\nSITE\\nSlope the ground away from the building \
+                on every side.\\nKeep topsoil that is stripped for use in planting beds.\\nCall for a survey of buried services \
+                before digging.\\nABBREVIATIONS\\nA.F.F.\\tabove finished floor\\nO.C.\\ton center\\nTYP.\\ttypical, unless noted \
+                otherwise in another drawing";
+    let paragraphs = json!([
+        {"from": 1, "to": 4, "list": "number"}, {"from": 4, "to": 6, "list": "lower_letter", "level": 1},
+        {"from": 6, "to": 7, "list": "number"}, {"from": 8, "to": 11, "list": "number"}, {"from": 12, "to": 15, "hanging": 14}]);
+    let runs = json!([{"from": 0, "to": 7, "bold": true}]);
+    let script = format!(
+        "{BOX}\nsheet {{\"number\": \"A0.1\", \"name\": \"General Notes\", \"size\": \"A3\"}}\ntext {{\"text\": \"{text}\", \"view\": \"A0.1\", \
+         \"at\": [40, 260], \"width\": 80, \"columns\": 3, \"column_gap\": 10, \"paragraph_spacing\": 1.5, \"override_format\": true, \
+         \"runs\": {runs}, \"paragraphs\": {paragraphs}}}"
+    );
+    for (name, profile, dark) in [
+        ("rev-light", Profile::Rev, false),
+        ("rev-dark", Profile::Rev, true),
+        ("bimcraft-light", Profile::BimCraft, false),
+        ("bimcraft-dark", Profile::BimCraft, true),
+    ] {
+        let mut h = super::software::drawn(&script, profile, dark, false);
+        let sheet = ids(&h, "sheet")[0];
+        let id = ids(&h, "text")[0];
+        h.state_mut().open_sheet(Sheet::Paper(sheet));
+        h.state_mut().selection = vec![id];
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("note-selected-{name}.png"))).unwrap();
+        h.state_mut().edit_note(id);
+        h.state_mut().note_edit.as_mut().unwrap().put(20, false);
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("note-writing-{name}.png"))).unwrap();
+        h.get_by_label("List:").click();
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("note-list-{name}.png"))).unwrap();
+    }
+}

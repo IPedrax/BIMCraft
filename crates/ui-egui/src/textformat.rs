@@ -62,6 +62,10 @@ pub(crate) fn text_format_controls<S: FormatSink + ?Sized>(
             TextTypeFieldKind::Underline => sink.check(field.label, &mut tt.underline),
             TextTypeFieldKind::WidthFactor => sink.number(field, &mut tt.width_factor, units),
             TextTypeFieldKind::LetterSpacing => sink.number(field, &mut tt.letter_spacing, units),
+            // A title is one line.
+            TextTypeFieldKind::LineSpacing | TextTypeFieldKind::ParagraphSpacing if !sink.leaders() => {}
+            TextTypeFieldKind::LineSpacing => sink.number(field, &mut tt.line_spacing, units),
+            TextTypeFieldKind::ParagraphSpacing => sink.number(field, &mut tt.paragraph_spacing, units),
         }
     }
 }
@@ -71,7 +75,8 @@ pub(crate) fn text_format_controls<S: FormatSink + ?Sized>(
 pub(crate) fn type_params(name: &str, like: Option<&str>, t: &TextType) -> serde_json::Value {
     let mut p = serde_json::json!({
         "name": name, "font": t.font, "size": t.size, "bold": t.bold, "italic": t.italic, "underline": t.underline,
-        "width_factor": t.width_factor, "letter_spacing": t.letter_spacing, "color": t.color, "border": t.border, "border_offset": t.border_offset,
+        "width_factor": t.width_factor, "letter_spacing": t.letter_spacing, "line_spacing": t.line_spacing,
+        "paragraph_spacing": t.paragraph_spacing, "color": t.color, "border": t.border, "border_offset": t.border_offset,
         "border_pen": t.border_pen.0, "leader_arrowhead": t.leader_arrowhead, "arrowhead_size": t.arrowhead_size
     });
     if let Some(like) = like {

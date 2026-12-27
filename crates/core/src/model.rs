@@ -590,7 +590,14 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// (`RunType::drip`, `Run::drip`), and the Irrigation Sprinkler and Irrigation Valve family categories; a build that reads up
 /// to 39 would leave irrigation pipes out, draw a following pipe at its stored offsets, lose drip rates on save, and
 /// leave a zone valve's place in its valve box (`Component::in_box`) out. A file of 39 needs no step: it holds none.
-pub const FORMAT: u32 = 40;
+///
+/// 41 to 47 are other changes'.
+///
+/// 48: a text note may be set in a width and in columns (`Note::width`, `columns`, `column_gap`, `column_height`), its
+/// paragraphs in lists and indents (`Note::paragraphs`), with a line and paragraph spacing of its type's or its own
+/// (`line_spacing`, `paragraph_spacing`), and it holds up to 30,000 characters; a build that reads up to 47 would draw its
+/// lines unbroken and unnumbered, and lose the rest on save. An older file needs no step: it holds none.
+pub const FORMAT: u32 = 48;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -2626,6 +2633,101 @@ pub struct Note {
     pub override_format: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub runs: Vec<crate::text::Run>,
+    /// How wide its text is, mm on paper: its lines break to fit, each of its columns this wide. None, they break only
+    /// where they are written to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<f64>,
+    /// How many columns its text runs in, side by side, `column_gap` mm on paper apart ([`crate::text::paragraphs::COLUMN_GAP`]
+    /// unless told). Each is filled to `column_height` mm before the next; without one they are as even as they can be.
+    #[serde(default = "one_column", deserialize_with = "whole_columns", skip_serializing_if = "is_one_column")]
+    pub columns: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub column_gap: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub column_height: Option<f64>,
+    /// Its own line and paragraph spacing in place of its type's (`TextType::line_spacing`, `paragraph_spacing`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_spacing: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paragraph_spacing: Option<f64>,
+    /// The lists its paragraphs are in, and their indents.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paragraphs: Vec<crate::text::paragraphs::Paragraphs>,
+}
+
+fn one_column() -> u32 {
+    1
+}
+/// A count of columns, 3.0 as well as 3 (a front end's number field gives the first); null, one.
+fn whole_columns<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    let x = Option::<f64>::deserialize(d)?.unwrap_or(1.0);
+    let whole = x.fract() == 0.0 && (0.0..=1000.0).contains(&x);
+    if whole { Ok(x as u32) } else { Err(serde::de::Error::custom(format!("columns are a whole number, not {x}"))) }
+}
+fn is_one_column(n: &u32) -> bool {
+    *n == 1
+}
+
+impl Note {
+    /// A plain note in view `view` with its first line's top left at `at`: level, with no leader, of type `type_name`.
+    pub fn new(view: Guid, at: P2, text: String, type_name: String) -> Note {
+        Note {
+            view,
+            ceiling: false,
+            at,
+            text,
+            type_name,
+            size: None,
+            angle: 0.0,
+            leader: None,
+            leader_kind: LeaderKind::Straight,
+            override_format: false,
+            runs: Vec::new(),
+            width: None,
+            columns: 1,
+            column_gap: None,
+            column_height: None,
+            line_spacing: None,
+            paragraph_spacing: None,
+            paragraphs: Vec::new(),
+        }
+    }
+
+    /// How its lines are set, as [`crate::text::layout_block`] reads it.
+    pub fn block(&self) -> crate::text::Block<'_> {
+        crate::text::Block {
+            width: self.width,
+            columns: self.columns,
+            column_gap: self.column_gap,
+            column_height: self.column_height,
+            line_spacing: self.line_spacing,
+            paragraph_spacing: self.paragraph_spacing,
+            paragraphs: &self.paragraphs,
+        }
+    }
+
+    /// An error saying what to fix, unless its widths, columns, spacing and paragraphs are ones it can be laid out in.
+    fn check_block(&self, who: &str) -> Result<(), String> {
+        use crate::text::paragraphs as p;
+        for (key, x, range) in [
+            ("width", self.width, p::COLUMN_RANGE),
+            ("column_height", self.column_height, p::COLUMN_RANGE),
+            ("column_gap", self.column_gap, 0.0..=500.0),
+            ("line_spacing", self.line_spacing, p::LINE_SPACING_RANGE),
+            ("paragraph_spacing", self.paragraph_spacing, p::PARAGRAPH_SPACING_RANGE),
+        ] {
+            if let Some(x) = x.filter(|x| !range.contains(x)) {
+                return Err(format!("{who}: its `{key}`, {x}, isn't from {} to {}", range.start(), range.end()));
+            }
+        }
+        if !(1..=p::MAX_COLUMNS).contains(&self.columns) {
+            return Err(format!("{who}: it is in {} columns; a note is in 1 to {}", self.columns, p::MAX_COLUMNS));
+        }
+        if self.columns > 1 && self.width.is_none() {
+            return Err(format!("{who}: a note in columns needs a `width`, how wide each column is, mm on paper"));
+        }
+        p::check(who, &self.paragraphs, p::count(&self.text))
+    }
 }
 
 /// An annotation family placed in a view: its type's symbols, in the family's millimetres, with the instance's values.
@@ -16168,6 +16270,7 @@ impl Model {
                     return Err(format!("{who}: there's no text type `{}` (there are: {})", n.type_name, there.join(", ")));
                 }
                 crate::text::check_runs(who, &n.runs, len)?;
+                n.check_block(who)?;
                 coord(&format!("{who} angle"), n.angle)?;
                 if let Some(l) = n.leader {
                     point(&format!("{who} leader"), l)?;

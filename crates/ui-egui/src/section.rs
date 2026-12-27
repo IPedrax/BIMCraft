@@ -794,6 +794,8 @@ impl BimApp {
         }
         p.extend(crop);
         p.extend(callout);
+        self.note_grip_press(ui, &response);
+        self.note_grips(ui, &response, &p, place, &d, id);
         let item = self.detail_item_grips(ui, &p, &response, rect, view, id);
         p.extend(item);
         // A drag on what has its pattern picked shifts the pattern.

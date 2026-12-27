@@ -10,6 +10,7 @@ use crate::popup::Modal;
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, LeaderKind, Model, Note};
 use bimcraft_core::render::{self, Drawing};
+use bimcraft_core::text::paragraphs::{self, List, MAX_LEVEL, ParagraphFormat};
 use bimcraft_core::text::{self, Format, Layout, Style, TextType};
 use bimcraft_i18n::msg;
 use egui::{Button, ComboBox, Context, Event, Id as UiId, Key, PointerButton, Pos2, Response, RichText, Shape, Stroke, Ui, vec2};
@@ -40,51 +41,42 @@ pub(crate) struct NoteEdit {
     pub note: Note,
     pub chars: Vec<char>,
     pub formats: Vec<Format>,
+    /// Each paragraph's list and indent: one more than there are line breaks.
+    pub paras: Vec<ParagraphFormat>,
     pub caret: usize,
     pub anchor: usize,
     /// A drag selecting is on.
     pub(crate) drag: bool,
+    /// A drag of one of its frame's grips is on.
+    pub(crate) grip: Option<Grip>,
 }
 
 impl NoteEdit {
     /// A new note of type `type_name` in view `view` at `at`, empty.
     pub(crate) fn new(m: &Model, view: Id, at: P2, type_name: String) -> NoteEdit {
         // In a ceiling plan the command it makes says so (`BimApp::in_ceiling`).
-        let note = Note {
-            view: m.guid(view),
-            ceiling: false,
-            at,
-            text: String::new(),
-            type_name,
-            size: None,
-            angle: 0.0,
-            leader: None,
-            leader_kind: LeaderKind::Straight,
-            override_format: false,
-            runs: Vec::new(),
-        };
-        NoteEdit { id: None, view, note, chars: Vec::new(), formats: Vec::new(), caret: 0, anchor: 0, drag: false }
+        let note = Note::new(m.guid(view), at, String::new(), type_name);
+        NoteEdit {
+            id: None,
+            view,
+            note,
+            chars: Vec::new(),
+            formats: Vec::new(),
+            paras: vec![ParagraphFormat::default()],
+            caret: 0,
+            anchor: 0,
+            drag: false,
+            grip: None,
+        }
     }
 
     /// Text `text` to write over, its whole selected, as Revit opens a note: no note of a project's, but what a family's text
     /// is written with on the Family Editor's canvas (`editor/writing.rs`).
     pub(crate) fn plain(text: &str) -> NoteEdit {
-        let note = Note {
-            view: bimcraft_core::ids::Guid::default(),
-            ceiling: false,
-            at: P2(0.0, 0.0),
-            text: String::new(),
-            type_name: String::new(),
-            size: None,
-            angle: 0.0,
-            leader: None,
-            leader_kind: LeaderKind::Straight,
-            override_format: false,
-            runs: Vec::new(),
-        };
-        let mut e = NoteEdit { id: None, view: 0, note, chars: Vec::new(), formats: Vec::new(), caret: 0, anchor: 0, drag: false };
-        e.chars = text.chars().collect();
-        e.formats = vec![Format::default(); e.chars.len()];
+        let note = Note::new(bimcraft_core::ids::Guid::default(), P2(0.0, 0.0), String::new(), String::new());
+        let chars: Vec<char> = text.chars().collect();
+        let (formats, paras) = (vec![Format::default(); chars.len()], vec![ParagraphFormat::default(); paragraphs::count(text)]);
+        let mut e = NoteEdit { id: None, view: 0, note, chars, formats, paras, caret: 0, anchor: 0, drag: false, grip: None };
         e.select_all();
         e
     }
@@ -96,7 +88,8 @@ impl NoteEdit {
         let chars: Vec<char> = n.text.chars().collect();
         let formats = text::formats(&n.runs, chars.len());
         let end = chars.len();
-        Some(NoteEdit { id: Some(id), view, note: n.clone(), chars, formats, caret: end, anchor: 0, drag: false })
+        let paras = paragraphs::formats(&n.paragraphs, paragraphs::count(&n.text));
+        Some(NoteEdit { id: Some(id), view, note: n.clone(), chars, formats, paras, caret: end, anchor: 0, drag: false, grip: None })
     }
 
     pub(crate) fn text(&self) -> String {
@@ -105,7 +98,7 @@ impl NoteEdit {
 
     /// The note as it stands now.
     pub(crate) fn draft(&self) -> Note {
-        Note { text: self.text(), runs: text::runs(&self.formats), ..self.note.clone() }
+        Note { text: self.text(), runs: text::runs(&self.formats), paragraphs: paragraphs::paragraphs(&self.paras), ..self.note.clone() }
     }
 
     /// The selection, first place first.
@@ -126,6 +119,11 @@ impl NoteEdit {
         let room = text::MAX_NOTE.saturating_sub(self.chars.len() - (b - a));
         let typed = &typed[..typed.len().min(room)];
         let format = a.checked_sub(1).and_then(|i| self.formats.get(i)).copied().unwrap_or_default();
+        let (from, to) = (self.paragraph_at(a), self.paragraph_at(b));
+        let came = typed.iter().filter(|c| **c == '\n').count();
+        if let Some(f) = self.paras.get(from).copied() {
+            self.paras.splice(from + 1..=to, std::iter::repeat_n(f.next(), came));
+        }
         self.chars.splice(a..b, typed.iter().copied());
         self.formats.splice(a..b, std::iter::repeat_n(format, typed.len()));
         self.caret = a + typed.len();
@@ -141,10 +139,105 @@ impl NoteEdit {
             (true, true) if b < self.chars.len() => (b, b + 1),
             _ => return,
         };
+        let (from, to) = (self.paragraph_at(a), self.paragraph_at(b));
+        // Whole paragraphs erased take their lists with them; else the paragraph erased from keeps its own.
+        let start = |i: usize| i == 0 || self.chars.get(i - 1) == Some(&'\n');
+        self.paras.drain(if start(a) && start(b) { from..to } else { from + 1..to + 1 });
         self.chars.drain(a..b);
         self.formats.drain(a..b);
         self.caret = a;
         self.anchor = a;
+    }
+
+    /// The paragraph place `i` is in.
+    fn paragraph_at(&self, i: usize) -> usize {
+        self.chars.iter().take(i).filter(|c| **c == '\n').count()
+    }
+
+    /// The paragraphs the selection takes in, or the caret is in.
+    fn picked(&self) -> std::ops::RangeInclusive<usize> {
+        let (a, b) = self.range();
+        self.paragraph_at(a)..=self.paragraph_at(b)
+    }
+
+    /// The format of the first paragraph picked.
+    pub(crate) fn paragraph(&self) -> ParagraphFormat {
+        self.paras.get(*self.picked().start()).copied().unwrap_or_default()
+    }
+
+    /// Each picked paragraph set anew.
+    fn set_paragraphs(&mut self, set: impl Fn(&mut ParagraphFormat)) {
+        let picked = self.picked();
+        if let Some(of) = self.paras.get_mut(picked) {
+            of.iter_mut().for_each(set);
+        }
+    }
+
+    /// The picked paragraphs put in `list`, or taken out of theirs.
+    pub(crate) fn set_list(&mut self, list: Option<List>) {
+        self.set_paragraphs(|f| *f = ParagraphFormat { list, level: f.level, hanging: f.hanging, ..ParagraphFormat::default() });
+    }
+
+    /// The first picked paragraph's number: 1, or one on from the list before; those after it follow.
+    pub(crate) fn number_from(&mut self, resume: bool) {
+        let first = *self.picked().start();
+        if let Some(f) = self.paras.get_mut(first).filter(|f| !matches!(f.list, None | Some(List::Bullet))) {
+            (f.start, f.resume) = if resume { (None, true) } else { (Some(1), false) };
+        }
+    }
+
+    /// The picked paragraphs a level deeper, or less deep.
+    pub(crate) fn indent(&mut self, deeper: bool) {
+        self.set_paragraphs(|f| f.level = if deeper { (f.level + 1).min(MAX_LEVEL) } else { f.level.saturating_sub(1) });
+    }
+
+    /// How much further in than their first line the picked paragraphs' others start, mm on paper; 0, as they come.
+    pub(crate) fn hang(&mut self, by: f64) {
+        self.set_paragraphs(|f| f.hanging = Some(by).filter(|x| *x > 0.0));
+    }
+
+    /// Tab, or Shift+Tab: in a list, or over several paragraphs, their level; whether it was that and no tab to type.
+    fn tab(&mut self, back: bool) -> bool {
+        let several = self.picked().count() > 1;
+        if !(back || several || self.paragraph().list.is_some()) {
+            return false;
+        }
+        self.indent(!back);
+        true
+    }
+
+    /// Enter in a list: the next item, or the end of the list on an empty one. Whether it was that, and doesn't finish the note.
+    fn next_item(&mut self) -> bool {
+        let f = self.paragraph();
+        if f.list.is_none() {
+            return false;
+        }
+        let (a, b) = self.range();
+        let starts = a == 0 || self.chars.get(a - 1) == Some(&'\n');
+        let ends = matches!(self.chars.get(b), None | Some('\n'));
+        match (a == b && starts && ends, f.level) {
+            (true, 0) => self.set_list(None),
+            (true, _) => self.indent(false),
+            _ => self.insert("\n"),
+        }
+        true
+    }
+
+    /// Backspace at a paragraph's start: its number goes and its text stays where it is, then its indent goes. Whether there was one.
+    fn unlist(&mut self) -> bool {
+        let (a, b) = self.range();
+        let f = self.paragraph();
+        if a != b || !(a == 0 || self.chars.get(a - 1) == Some(&'\n')) {
+            return false;
+        }
+        match (f.list, f.level) {
+            (Some(_), level) => {
+                self.set_paragraphs(|f| *f = ParagraphFormat { level: (level + 1).min(MAX_LEVEL), ..ParagraphFormat::default() });
+            }
+            (None, 0) => return false,
+            (None, _) => self.indent(false),
+        }
+        true
     }
 
     /// The caret put at `to`; with `extend`, the selection's other end stays.
@@ -171,18 +264,21 @@ impl NoteEdit {
     pub(crate) fn line_step(&mut self, layout: &Layout, down: bool, extend: bool) {
         let (x, ..) = layout.caret(self.caret);
         let line = layout.line_of(self.caret);
+        // As far across the next column as it is across this one.
+        let x = x - layout.lines.get(line).map_or(0.0, |l| layout.column_left(l.column));
+        let on = |l: &text::Line| layout.index_at((x + layout.column_left(l.column), l.top + 0.5 * layout.size));
         let to = match (down, layout.lines.get(line + 1)) {
-            (true, Some(l)) => layout.index_at((x, l.top + 0.5 * layout.size)),
+            (true, Some(l)) => on(l),
             (true, None) => self.chars.len(),
             (false, _) if line == 0 => 0,
-            (false, _) => layout.lines.get(line - 1).map_or(0, |l| layout.index_at((x, l.top + 0.5 * layout.size))),
+            (false, _) => layout.lines.get(line - 1).map_or(0, on),
         };
         self.put(to, extend);
     }
 
     /// Home or End: the caret's line's start or end.
     pub(crate) fn line_end(&mut self, layout: &Layout, end: bool, extend: bool) {
-        let to = layout.lines.get(layout.line_of(self.caret)).map_or(0, |l| if end { l.end } else { l.start });
+        let to = layout.lines.get(layout.line_of(self.caret)).map_or(0, |l| if end { l.last() } else { l.start });
         self.put(to, extend);
     }
 
@@ -244,6 +340,13 @@ impl NoteEdit {
         let runs = serde_json::to_value(&n.runs).unwrap_or_default();
         let mut p = json!({"text": n.text, "at": [n.at.0, n.at.1], "type": n.type_name,
                            "override_format": n.override_format, "runs": runs, "leader_kind": n.leader_kind.name()});
+        // What a plain note has none of goes unsaid.
+        p["paragraphs"] = serde_json::to_value(&n.paragraphs).unwrap_or_default();
+        for (key, x) in [("width", n.width), ("column_height", n.column_height)] {
+            if x.is_some() || self.id.is_some() {
+                p[key] = json!(x);
+            }
+        }
         if let Some(l) = n.leader {
             p["leader"] = json!([l.0, l.1]);
         }
@@ -336,11 +439,7 @@ impl BimApp {
     pub(crate) fn note_keys(&mut self, ctx: &Context) {
         let Some(mut e) = self.note_edit.take() else { return };
         let base = self.edited_type(&e).style();
-        let layout = text::layout(
-            &self.edited_type(&e),
-            &e.text(),
-            &text::styles(&self.edited_type(&e), &e.text(), e.note.override_format, &text::runs(&e.formats)),
-        );
+        let layout = render::note_layout(&self.session.model, &e.draft());
         let events = ctx.input_mut(|i| {
             let (mine, rest): (Vec<Event>, Vec<Event>) = std::mem::take(&mut i.events)
                 .into_iter()
@@ -363,7 +462,9 @@ impl BimApp {
                     let (shift, command) = (modifiers.shift, modifiers.command);
                     match key {
                         Key::Enter if shift => e.insert("\n"),
+                        Key::Enter if !command && e.next_item() => {}
                         Key::Enter | Key::Escape => finish = true,
+                        Key::Backspace if e.unlist() => {}
                         Key::Backspace => e.erase(false),
                         Key::Delete => e.erase(true),
                         Key::ArrowLeft => e.step(false, shift),
@@ -372,6 +473,7 @@ impl BimApp {
                         Key::ArrowDown => e.line_step(&layout, true, shift),
                         Key::Home => e.line_end(&layout, false, shift),
                         Key::End => e.line_end(&layout, true, shift),
+                        Key::Tab if e.tab(shift) => {}
                         Key::Tab => e.insert("\t"),
                         Key::A if command => e.select_all(),
                         Key::B | Key::I | Key::U if command => {
@@ -422,6 +524,9 @@ impl BimApp {
             let quad = vec![screen((x0, y0)), screen((x1, y0)), screen((x1, y1)), screen((x0, y1))];
             p.add(Shape::convex_polygon(quad, canvas_pal().accent.gamma_multiply(0.3), Stroke::NONE));
         }
+        for g in Grip::of(&layout) {
+            grip_square(p, screen(g.place(&layout)), e.grip == Some(g));
+        }
         let (x, y0, y1) = layout.caret(e.caret);
         p.line_segment([screen((x, y0)), screen((x, y1))], Stroke::new(1.5, canvas_pal().accent));
         // The pointer: a press in it puts the caret (Shift: takes the selection to it), a drag selects, a double click
@@ -437,6 +542,19 @@ impl BimApp {
             )
         });
         let local = pos.map(|q| frame.mm(((q.x - at.origin.x) / at.k, (q.y - at.origin.y) / at.k)));
+        if pressed
+            && response.hovered()
+            && let Some(q) = pos
+        {
+            e.grip = Grip::of(&layout).into_iter().find(|g| screen(g.place(&layout)).distance(q) <= REACH);
+        }
+        if let Some(g) = e.grip {
+            match local.filter(|_| down) {
+                Some(q) => g.pull(&mut e.note, &layout, q),
+                None => e.grip = None,
+            }
+            return;
+        }
         match local {
             Some(q) if pressed && response.hovered() && inside(q) => {
                 e.put(layout.index_at(q), shift);
@@ -492,10 +610,189 @@ impl BimApp {
                 e.toggle(base, which);
             }
         }
+        let units = self.session.model.units;
+        if list_options(ui, &mut e, units) {
+            self.status = Status {
+                text: t("In a list, Enter starts the next item and ends the list on an empty one; Tab and Shift+Tab change the level. A click outside finishes.").into(),
+                error: false,
+                folders: Vec::new(),
+            };
+        }
         let finish = ui.button(t("Finish")).clicked();
         self.note_edit = Some(e);
         if finish {
             self.finish_note();
+        }
+    }
+}
+
+/// The Options Bar's paragraph controls while a note is written: the list its picked paragraphs are in, their level, and
+/// their hanging indent. Whether a list was picked.
+fn list_options(ui: &mut Ui, e: &mut NoteEdit, units: bimcraft_core::units::Units) -> bool {
+    let f = e.paragraph();
+    let mut listed = false;
+    let name = |l: Option<List>| match l {
+        None => t("None").to_string(),
+        Some(List::Bullet) => format!("•  {}", t("Bullets")),
+        Some(l) => format!("{} {} {}", l.mark(1), l.mark(2), l.mark(3)),
+    };
+    let l = ui.label(t("List:"));
+    ComboBox::from_id_salt("note-list")
+        .selected_text(name(f.list))
+        .width(96.0)
+        .height(320.0)
+        .show_ui(ui, |ui| {
+            for list in std::iter::once(None).chain(List::ALL.map(Some)) {
+                if ui.selectable_label(f.list == list, name(list)).clicked() {
+                    e.set_list(list);
+                    listed |= list.is_some();
+                }
+            }
+            if !matches!(f.list, None | Some(List::Bullet)) {
+                ui.separator();
+                if ui.selectable_label(f.start == Some(1), t("Start at 1")).clicked() {
+                    e.number_from(false);
+                }
+                if ui.selectable_label(f.resume, t("Continue Numbering")).clicked() {
+                    e.number_from(true);
+                }
+            }
+        })
+        .response
+        .labelled_by(l.id);
+    for (deeper, label, name, tip) in [
+        (false, "«", msg!("Decrease Indent"), msg!("Decrease Indent (Shift+Tab)")),
+        (true, "»", msg!("Increase Indent"), msg!("Increase Indent (Tab, in a list)")),
+    ] {
+        let can = if deeper { f.level < MAX_LEVEL } else { f.level > 0 };
+        let r = ui.add_enabled(can, Button::new(RichText::new(label).strong()).min_size(vec2(24.0, 22.0))).on_hover_text(t(tip));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, can, t(name)));
+        if r.clicked() {
+            e.indent(deeper);
+        }
+    }
+    let l = ui.label(t("Hanging Indent:"));
+    let mut by = f.hanging.unwrap_or(0.0);
+    let field = egui::DragValue::new(&mut by).range(0.0..=paragraphs::MAX_HANGING).speed(0.2).max_decimals(2);
+    let r = ui
+        .add(crate::textformat::on_paper(field, units))
+        .labelled_by(l.id)
+        .on_hover_text(t("How much further in the other lines start than the first; a tab in the first line reaches there. 0: automatic"));
+    if r.changed() {
+        e.hang(by);
+    }
+    listed
+}
+
+/// How near a press must be to a grip, screen points.
+const REACH: f32 = 8.0;
+
+/// A grip of a note's frame: its right side's, how wide its columns are; its foot's, how high they are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Grip {
+    Width,
+    Height,
+}
+
+impl Grip {
+    /// Those a note laid out as `l` has: a note of one column is as high as what it says.
+    pub(crate) fn of(l: &Layout) -> Vec<Grip> {
+        if l.columns > 1 { vec![Grip::Width, Grip::Height] } else { vec![Grip::Width] }
+    }
+
+    /// Where it stands, in the layout's mm.
+    pub(crate) fn place(self, l: &Layout) -> (f64, f64) {
+        let [left, top, right, bottom] = l.frame(0.5 * l.size);
+        match self {
+            Grip::Width => (right, (top + bottom) / 2.0),
+            Grip::Height => ((left + right) / 2.0, bottom),
+        }
+    }
+
+    /// Note `n`, laid out as `l`, with this grip pulled to `to`: to the half millimetre.
+    pub(crate) fn pull(self, n: &mut Note, l: &Layout, to: (f64, f64)) {
+        let half = |x: f64| (x * 2.0).round() / 2.0;
+        let columns = f64::from(l.columns.max(1));
+        match self {
+            Grip::Width => {
+                let each = (to.0 - 0.5 * l.size - l.column_gap * (columns - 1.0)) / columns;
+                n.width = Some(half(each).clamp((2.0 * l.size).max(1.0), *paragraphs::COLUMN_RANGE.end()));
+            }
+            Grip::Height => {
+                n.column_height = Some(half(to.1 - 0.5 * l.size).clamp((2.0 * l.size).max(1.0), *paragraphs::COLUMN_RANGE.end()));
+            }
+        }
+    }
+}
+
+/// A grip painted at `at`.
+fn grip_square(p: &egui::Painter, at: Pos2, held: bool) {
+    let r = egui::Rect::from_center_size(at, vec2(9.0, 9.0));
+    p.rect_filled(r, 1.0, if held { canvas_pal().accent } else { canvas_pal().surface });
+    p.rect_stroke(r, 1.0, Stroke::new(1.5, canvas_pal().accent), egui::StrokeKind::Middle);
+}
+
+impl BimApp {
+    /// A drag that begins on a grip of the selected note, where the view's last picture had it, takes hold of it. Called before
+    /// the view's other drags, which wait while `note_grip` is held.
+    pub(crate) fn note_grip_press(&mut self, ui: &Ui, response: &Response) {
+        if response.drag_started_by(PointerButton::Primary)
+            && self.tool == crate::Tool::Modify
+            && self.note_edit.is_none()
+            && let Some(o) = ui.input(|i| i.pointer.press_origin())
+        {
+            self.note_grip = self.note_grips_at.iter().find(|(_, at)| at.distance(o) <= REACH).map(|(g, _)| *g);
+        }
+    }
+
+    /// The grips of the note selected alone in view `view` with Modify, over drawing `d` shown at `at`: a drag of one sets its
+    /// column width or height, drawn as it will be, and is one `modify` on release.
+    pub(crate) fn note_grips(&mut self, ui: &Ui, response: &Response, p: &egui::Painter, at: Place, d: &Drawing, view: Id) {
+        self.note_grips_at.clear();
+        let model = std::sync::Arc::clone(&self.session.model);
+        let one = match (self.selection.as_slice(), &self.tool) {
+            (&[id], crate::Tool::Modify) if self.note_edit.is_none() => match model.elements.get(id) {
+                Some(Element::Text(n)) if model.same(n.view, view) => Some((id, n)),
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some((id, n)) = one else {
+            self.note_grip = None;
+            return;
+        };
+        let frame = d.note_frame(n);
+        let layout = render::note_layout(&model, n);
+        let screen = |q: (f64, f64)| at.pos(frame.px(q));
+        self.note_grips_at = Grip::of(&layout).into_iter().map(|g| (g, screen(g.place(&layout)))).collect();
+        let pointer = ui.input(|i| i.pointer.latest_pos()).map(|q| frame.mm(((q.x - at.origin.x) / at.k, (q.y - at.origin.y) / at.k)));
+        let (Some(g), Some(to)) = (self.note_grip, pointer) else {
+            for (_, at) in &self.note_grips_at {
+                grip_square(p, *at, false);
+            }
+            return;
+        };
+        let mut pulled = n.clone();
+        g.pull(&mut pulled, &layout, to);
+        if response.drag_stopped() {
+            self.note_grip = None;
+            if pulled != *n {
+                self.run("modify", json!({"id": id, "width": pulled.width, "column_height": pulled.column_height}));
+            }
+            return;
+        }
+        if !response.dragged() {
+            self.note_grip = None;
+            return;
+        }
+        let shown = render::sketch(&model, d.view, id, &Element::Text(pulled.clone()));
+        paint(p, Place { hide: None, ..at }, &shown, &[], None, self.thin, &[]);
+        let now = render::note_layout(&model, &pulled);
+        let [l, top, r, b] = now.frame(0.5 * now.size);
+        let corners: Vec<Pos2> = [(l, top), (r, top), (r, b), (l, b), (l, top)].into_iter().map(screen).collect();
+        p.extend(Shape::dashed_line(&corners, Stroke::new(1.0, canvas_pal().accent), 4.0, 3.0));
+        for g2 in Grip::of(&now) {
+            grip_square(p, screen(g2.place(&now)), g2 == g);
         }
     }
 }

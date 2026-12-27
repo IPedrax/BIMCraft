@@ -4268,6 +4268,7 @@ impl BimApp {
         self.spot_grip_drag(ui, &response, rect, &view, level);
         self.tag_leader_drag(ui, &response, rect, &view, (level, key));
         self.image_grip_drag(ui, &response, rect, &view);
+        self.note_grip_press(ui, &response);
         self.scope_box_grip_drag(ui, &response, rect, &view, level);
         self.array_grip_drag(ui, &response, rect, &view);
         self.camera_grip_drag(ui, &response, rect, &view, level, key);
@@ -4300,6 +4301,7 @@ impl BimApp {
             && self.spot_grip.is_none()
             && self.tag_grip.is_none()
             && self.image_grip.is_none()
+            && self.note_grip.is_none()
             && self.scope_box_grip.is_none()
             && self.array_grip.is_none()
             && let Some(o) = ui.input(|i| i.pointer.press_origin())
@@ -5046,6 +5048,7 @@ impl BimApp {
         self.tag_leader_overlay(&ui.painter_at(rect), rect, &view, (level, key), pointer);
         self.image_frames(&ui.painter_at(rect), rect, &view, hovered);
         self.image_grip_overlay(ui, &ui.painter_at(rect), rect, &view);
+        self.note_grips(ui, &response, &ui.painter_at(rect), d.place, &d, key);
         self.routing_overlay(&ui.painter_at(rect), rect, level, &|q| view.px(q));
         crate::connectors::paint(&ui.painter_at(rect), &connectors, ui.input(|i| i.pointer.latest_pos()));
         self.layout_overlay(&ui.painter_at(rect), rect, &|q| view.px(q));
@@ -5156,6 +5159,7 @@ impl BimApp {
             && self.canvas.callout_mark_drag.is_none()
             && self.canvas.level_grip.is_none()
             && self.canvas.section_grip.is_none()
+            && self.note_grip.is_none()
     }
 
     /// A drag in a section or an elevation, of the view `v`, that began `over` the wall or the roof whose pattern is picked: it shifts the
@@ -7880,6 +7884,7 @@ impl BimApp {
             && self.adaptive_grip.is_none()
             && self.spot_grip.is_none()
             && self.image_grip.is_none()
+            && self.note_grip.is_none()
             && self.scope_box_grip.is_none()
             && self.array_grip.is_none()
             && let Some(o) = ui.input(|i| i.pointer.press_origin())
@@ -9302,6 +9307,7 @@ impl BimApp {
             self.canvas.drag = None;
         }
         if response.drag_started_by(PointerButton::Primary)
+            && self.note_grip.is_none()
             && self.tool == Tool::Modify
             && let Some(o) = ui.input(|i| i.pointer.press_origin())
         {

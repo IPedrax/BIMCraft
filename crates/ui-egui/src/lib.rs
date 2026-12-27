@@ -1289,6 +1289,10 @@ pub struct BimApp {
     pub(crate) note_arrow: Option<(Id, P2)>,
     /// The note being written on the canvas.
     note_edit: Option<notes::NoteEdit>,
+    /// The grip of the selected note's frame being dragged.
+    pub(crate) note_grip: Option<notes::Grip>,
+    /// Where the selected note's grips were last painted.
+    pub(crate) note_grips_at: Vec<(notes::Grip, Pos2)>,
     /// A table, legend or note block open in its editor.
     table_edit: Option<table_edit::TableEditor>,
     /// Text Type Properties, while it's open.
@@ -2952,6 +2956,8 @@ impl BimApp {
             note_leader_kind: LeaderKind::Straight,
             note_arrow: None,
             note_edit: None,
+            note_grip: None,
+            note_grips_at: Vec::new(),
             table_edit: None,
             text_type_dialog: None,
             viewport_type_dialog: None,

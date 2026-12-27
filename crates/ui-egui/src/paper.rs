@@ -147,7 +147,9 @@ impl BimApp {
         let drawn = |q: Pos2| ((q.x - at.origin.x) / at.k, (q.y - at.origin.y) / at.k);
         let pick = |q: Pos2| d.pick(drawn(q), PICK / at.k);
         let modify = self.tool == Tool::Modify;
-        let hovered = local.map(|(x, y)| rect.min + vec2(x, y)).filter(|_| modify && papers.drag.is_none()).and_then(pick);
+        let hovered = local.map(|(x, y)| rect.min + vec2(x, y)).filter(|_| modify && self.paper.drag.is_none()).and_then(pick);
+        self.note_grip_press(ui, &response);
+        let papers = &mut self.paper;
         // The viewport whose title is under `q` on the paper, the last drawn on top, within 1 mm of the title's box.
         let title_at = |q: Pos2| -> Option<Id> {
             let paper = view.mm((q.x - rect.min.x, q.y - rect.min.y));
@@ -163,6 +165,7 @@ impl BimApp {
         // frame where they are; a view dragged moves the view.
         if response.drag_started_by(PointerButton::Primary)
             && modify
+            && self.note_grip.is_none()
             && let Some(o) = ui.input(|i| i.pointer.press_origin())
         {
             if let Some(vid) = title_at(o)
@@ -235,6 +238,7 @@ impl BimApp {
             self.nav_bar(ui, rect, id);
             return;
         }
+        self.note_grips(ui, &response, &p, at, &d, id);
         // Where a dragged view or table would go: its frame, moved and snapped.
         if let Some(by) = by {
             for vp in &self.selection {
