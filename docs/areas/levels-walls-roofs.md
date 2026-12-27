@@ -995,7 +995,7 @@ references a dimension measures to (`Face::Edge`, `stairs::reference_edges`). It
 place its headroom is least are references by name (`Face::Stair`, `stairs/measure.rs`), which hold as risers come and go and
 which a section or an elevation measures too. A dimension with `steps` reads what lies between two of them, `12 risers at
 6 7/8" = 6' 10 1/2"`, or treads in plan, and only the length where the steps aren't of one size; a count too long for its flight
-breaks onto two lines, then three, then leaves its length out (`render/dimensions.rs`, `numbers`). `stair_dimensions` places them
+breaks onto two lines, then three, level beside a height, then leaves its length out (`render/dimensions.rs`, `numbers`). `stair_dimensions` places them
 all in a plan, a section or an elevation, and never one the view has. IFC writes a stair's flights, landings, stringers
 (`IfcMember .STRINGER.`) and finishes as its type builds them, with `Pset_StairCommon`, `Pset_StairFlightCommon`, the flights'
 lengths and `BIMCraft_Stair` (the stair and its type as JSON), which an import makes a stair again. `stair_storeys` makes a

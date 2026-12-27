@@ -269,6 +269,9 @@ pub fn countable(m: &Model, d: &Dimension) -> bool {
     matches!(d.kind, DimKind::Aligned | DimKind::Linear) && between(m, d).iter().any(Option::is_some)
 }
 
+/// How short on the paper, mm, a flight is whose numbers may take three lines.
+const SHORT: f64 = 40.0;
+
 /// The dimensions of stair `id` in `view`: a plan of the storey its flights climb from, or a section or an elevation. In plan,
 /// the treads along each flight, on the side away from the stair's middle, and the width between its stringers, a width for
 /// each that differs; in a section, the risers up its flights, its whole rise, the treads of the flights that run along the
@@ -282,7 +285,10 @@ pub fn placed(m: &Model, id: Id, st: &Stair, view: Placing, scale: f64) -> Resul
     let guid = m.guid(id);
     let refs = |lines: &[StairLine]| lines.iter().map(|l| Reference::line(guid, Face::Stair(*l))).collect::<Vec<_>>();
     // Off what it measures, and the next line past that, on the paper.
-    let (near, step) = (9.0 * scale, 9.0 * scale);
+    // Room for one or two lines of numbers; by a flight short on the paper, for three, level beside its height.
+    let short = flights.iter().map(|(_, r)| r.length.min(r.z.1 - r.z.0)).fold(f64::INFINITY, f64::min) < SHORT * scale;
+    let (near, beside) = if short { (14.0 * scale, 24.0 * scale) } else { (9.0 * scale, 9.0 * scale) };
+    let step = near;
     let mut out = Vec::new();
     match view {
         Placing::Plan { level, view, ceiling } => {
@@ -347,7 +353,7 @@ pub fn placed(m: &Model, id: Id, st: &Stair, view: Placing, scale: f64) -> Resul
             let mid = (low.z.0 + high.z.1) / 2.0;
             out.push(make(&heights, P2(left - near, mid), Orient::Vertical, true));
             if flights.len() > 1 {
-                out.push(make(&[StairLine::Foot(*first), StairLine::Head(*last)], P2(left - near - step, mid), Orient::Vertical, false));
+                out.push(make(&[StairLine::Foot(*first), StairLine::Head(*last)], P2(left - near - beside, mid), Orient::Vertical, false));
             }
             // Flights one over another alike are dimensioned once: the lowest's under the stair, the others' over all of it, each
             // from the highest like it, so that no line crosses a flight.
