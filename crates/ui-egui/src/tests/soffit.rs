@@ -314,7 +314,7 @@ fn a_soffits_eave_height_follows_its_type_and_its_slope() {
     press(&mut h, "Finish Edit Mode");
     let made = soffits(&h);
     assert_eq!(made.len(), 1, "{}", h.state().status.text);
-    assert!((made[0].offset - (3000.0 - 100.0 / 30f64.to_radians().cos())).abs() < 1e-6, "{}", made[0].offset);
+    assert!((made[0].offset - (3000.0 - 100.0 / 30f64.to_radians().cos())).abs() < 1e-3, "{}", made[0].offset);
 }
 
 /// Started in the 3D view, the tool says in the box over the view where it sketches; choosing another tool takes it away.

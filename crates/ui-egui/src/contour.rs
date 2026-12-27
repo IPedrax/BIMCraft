@@ -295,7 +295,7 @@ impl BimApp {
     fn soffit_under_eave(&self, slope: f64) -> Option<f64> {
         let m = &self.session.model;
         let name = self.types.get("soffit").map(String::as_str).or_else(|| m.default_type("soffit")).unwrap_or_default();
-        self.soffit_eave.map(|z| z - bimcraft_core::soffit::eave_drop(m, name, slope))
+        self.soffit_eave.map(|z| bimcraft_core::soffit::under_eave(m, z, name, slope))
     }
 
     /// The Options Bar's height while an eave gives it: it follows the type picked and the slope arrow's slope.

@@ -17007,7 +17007,7 @@ fn soffit(s: &mut Session, p: &Value) -> R {
     if slope.abs() > MAX_SLOPE {
         return Err(bad(c, format!("`slope` must be from -{MAX_SLOPE}° to {MAX_SLOPE}°")));
     }
-    let eave = || crate::soffit::eave_offset(m, level, &hosts).map(|z| z - crate::soffit::eave_drop(m, &type_name, slope));
+    let eave = || crate::soffit::eave_offset(m, level, &hosts).map(|z| crate::soffit::under_eave(m, z, &type_name, slope));
     let offset = num(c, p, "offset")?.or_else(eave).unwrap_or(0.0);
     let locks = crate::soffit::locks_of(m, &sketch, &picked, &hosts);
     let area = m2(geom::area(&boundary) - openings.iter().map(|o| geom::area(o).abs()).sum::<f64>());
@@ -37056,7 +37056,7 @@ pub(crate) fn lift(c: &str, s: &mut Session, ids: &[Id], dz: f64) -> Result<(), 
 }
 
 /// A height to the micron.
-fn micron_z(z: f64) -> f64 {
+pub(crate) fn micron_z(z: f64) -> f64 {
     (z * 1e3).round() / 1e3 + 0.0
 }
 
