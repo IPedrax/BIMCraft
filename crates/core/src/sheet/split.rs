@@ -38,13 +38,19 @@ fn gap() -> f64 {
     5.0
 }
 
+/// `v` as an error says it: one too large to read by its digits, by its power of ten.
+fn short(v: f64) -> String {
+    if v.abs() < 1e9 { v.to_string() } else { format!("{v:e}") }
+}
+
 impl Split {
     pub fn check(&self) -> Result<(), String> {
         if self.height.is_none() && self.blocks.is_none() {
             return Err("`split` needs a `height`, a number of `blocks`, or both".into());
         }
         if let Some(h) = self.height.filter(|h| !HEIGHT_MM.contains(h)) {
-            return Err(format!("`split`: a block's `height` is {} to {} mm on paper, not {h}", HEIGHT_MM.start(), HEIGHT_MM.end()));
+            let (low, high, h) = (HEIGHT_MM.start(), HEIGHT_MM.end(), short(h));
+            return Err(format!("`split`: a block's `height` is {low} to {high} mm on paper, not {h}"));
         }
         if let Some(n) = self.blocks.filter(|n| !(1..=MAX_BLOCKS).contains(n)) {
             return Err(format!("`split`: 1 to {MAX_BLOCKS} `blocks` stand side by side, not {n}"));
@@ -54,7 +60,7 @@ impl Split {
                 "`split`: the `gap` between blocks is {} to {} mm on paper, not {}",
                 GAP_MM.start(),
                 GAP_MM.end(),
-                self.gap
+                short(self.gap)
             ));
         }
         Ok(())
@@ -67,7 +73,7 @@ impl Split {
 }
 
 /// The rows of `t` from `from` on in blocks no more than `room` px tall, one row at least in each; no block ends on a group's
-/// heading, which goes with the rows under it.
+/// heading, which goes with the rows under it, and none starts on totals, which go with the last of the rows over them.
 fn filled(t: &Table, from: usize, room: f32, most: usize) -> Vec<Range<usize>> {
     let mut out = Vec::new();
     let (mut at, last) = (from, t.row_heights.len());
@@ -80,12 +86,11 @@ fn filled(t: &Table, from: usize, room: f32, most: usize) -> Vec<Range<usize>> {
             to += 1;
         }
         let opens = |j: usize| matches!(t.kinds.get(j), Some(Reading::Opens { .. }));
-        let mut end = to;
-        while to < last && end > at && opens(end - 1) {
-            end -= 1;
-        }
-        // Headings alone are taller than the room: they go as they came.
-        let end = if end == at { to } else { end };
+        let sums = |j: usize| t.kinds.get(j).is_some_and(|k| k.sums());
+        // The last place to end that keeps headings with what is under them, and totals with what is over them; where a group is
+        // taller than the room, the headings alone; and they as they came, where they alone are.
+        let ends = |keep: &dyn Fn(usize) -> bool| (at + 1..=to).rev().find(|end| *end == last || keep(*end));
+        let end = ends(&|end| !opens(end - 1) && !sums(end)).or_else(|| ends(&|end| !opens(end - 1))).unwrap_or(to);
         out.push(at..end);
         at = end;
     }
@@ -220,6 +225,9 @@ pub(super) fn draw(d: &mut Drawing, m: &Model, vp: &Viewport, (x, y): (f32, f32)
     let Some(sc) = split_of(m, vp) else { return false };
     let on: Option<Id> = m.elements.id(vp.sheet);
     let placed = placed(m, vp, sc);
+    if placed.idle(vp) {
+        return true;
+    }
     if placed.table.rows.is_empty() {
         super::note_empty(d, m, sc, on);
     }
@@ -238,20 +246,27 @@ pub struct Left {
     pub lines: usize,
     /// The viewport that carries it on.
     pub next: Option<Id>,
+    /// Whether it carries another on that leaves it nothing, so it draws nothing.
+    pub idle: bool,
 }
 
 impl Placed {
-    fn left(&self, next: Option<Id>) -> Left {
+    /// Whether viewport `vp`, whose this is, carries another on that leaves it nothing.
+    fn idle(&self, vp: &Viewport) -> bool {
+        vp.continues.is_some() && self.blocks.iter().all(Range::is_empty)
+    }
+
+    fn left(&self, vp: &Viewport, next: Option<Id>) -> Left {
         let from = self.blocks.last().map_or(0, |b| b.end);
         let over = self.table.kinds.get(from..).unwrap_or_default();
-        Left { rows: over.iter().filter(|k| matches!(k, Reading::Cells(_))).count(), lines: over.len(), next }
+        Left { rows: over.iter().filter(|k| matches!(k, Reading::Cells(_))).count(), lines: over.len(), next, idle: self.idle(vp) }
     }
 }
 
 /// What viewport `id` leaves over, and which carries it on; none, where it splits nothing.
 pub fn left(m: &Model, id: impl crate::ids::Key) -> Option<Left> {
     let Some(Element::Viewport(vp)) = m.elements.get(id) else { return None };
-    Some(placed(m, vp, split_of(m, vp)?).left(next(m, m.guid(id))))
+    Some(placed(m, vp, split_of(m, vp)?).left(vp, next(m, m.guid(id))))
 }
 
 /// How many of the rows viewport `id` shows, and of its lines, reach past its sheet's paper; none, where it splits nothing.
@@ -285,7 +300,7 @@ pub fn past_edge(m: &Model, id: impl crate::ids::Key) -> Option<(usize, usize)> 
 }
 
 /// The viewports on `sheet` with rows, group headings or totals on no sheet, and how many: what no viewport carries on, and what
-/// reaches past the paper.
+/// reaches past the paper; and those that carry on what leaves them nothing.
 pub fn lost(m: &Model, sheet: impl crate::ids::Key) -> Vec<(Id, Left)> {
     let of = |id: Id| {
         let mut lost = left(m, id)?;
@@ -294,7 +309,7 @@ pub fn lost(m: &Model, sheet: impl crate::ids::Key) -> Vec<(Id, Left)> {
         }
         let (rows, lines) = past_edge(m, id)?;
         (lost.rows, lost.lines) = (lost.rows + rows, lost.lines + lines);
-        (lost.lines > 0).then_some((id, lost))
+        (lost.lines > 0 || lost.idle).then_some((id, lost))
     };
     m.on_sheet(sheet).into_iter().filter_map(of).collect()
 }
@@ -324,7 +339,12 @@ pub fn shown(m: &Model, id: impl crate::ids::Key) -> Option<(usize, Vec<usize>)>
 
 /// The viewport that carries on what `id` leaves.
 pub fn next(m: &Model, id: Guid) -> Option<Id> {
-    m.elements.iter().find(|(_, e)| matches!(e, Element::Viewport(v) if v.continues == Some(id))).map(|(id, _)| *id)
+    let on = |at: &Id| matches!(m.elements.get(at), Some(Element::Viewport(v)) if v.continues == Some(id));
+    let found = m.lookup().referrers(&id).find(on);
+    // Its twin, which tests hold it to: the one found looking at every element.
+    #[cfg(test)]
+    assert_eq!(found, m.elements.iter().map(|(at, _)| *at).find(on), "what points at a viewport isn't all that does");
+    found
 }
 
 /// The viewports among `ids` that carry on one of `gone`, each carrying on the nearest before it that stays, or none.
@@ -360,6 +380,9 @@ pub(crate) fn check(m: &Model, id: Guid, vp: &Viewport) -> Result<(), String> {
         s.check()?;
     }
     let Some(up) = vp.continues else { return Ok(()) };
+    if up == id {
+        return Err("`continues`: a viewport can't carry itself on".into());
+    }
     let Some(Element::Viewport(from)) = m.elements.get(up) else {
         return Err("`continues` is the viewport whose rows it carries on".into());
     };
@@ -368,14 +391,16 @@ pub(crate) fn check(m: &Model, id: Guid, vp: &Viewport) -> Result<(), String> {
     }
     if !from.split.is_some_and(|s| s.leaves()) {
         return Err(
-            "`continues`: the viewport it carries on leaves no rows over; give that one's `split` a `height` and a number of `blocks`"
+            "`continues`: the viewport it carries on leaves no rows over; give that one's `split` a `height` and a number of `blocks`, or \
+             delete this one first"
                 .into(),
         );
     }
     if sc.visible_in.as_ref().is_some_and(crate::schedule::VisibleIn::is_sheet) {
         return Err(format!("{} lists what each sheet's own plans show, so no other sheet carries it on", sc.name));
     }
-    if m.elements.with_guids().any(|(_, g, e)| g != id && matches!(e, Element::Viewport(v) if v.continues == Some(up))) {
+    let twice = |at: Id| m.guid(at) != id && matches!(m.elements.get(at), Some(Element::Viewport(v)) if v.continues == Some(up));
+    if m.lookup().referrers(&up).any(twice) {
         return Err("`continues`: another viewport carries that one on already".into());
     }
     // Round to itself, or past the most there may be.
@@ -398,7 +423,15 @@ pub(super) fn note_lost(d: &mut Drawing, m: &Model, sheet: impl crate::ids::Key)
     for (id, left) in lost(m, sheet) {
         let Some(Element::Viewport(vp)) = m.elements.get(id) else { continue };
         let Some(Element::Schedule(sc)) = m.elements.get(vp.view) else { continue };
-        if d.notes.len() < 32 {
+        if d.notes.len() >= 32 {
+            continue;
+        }
+        if left.idle {
+            d.notes.push(format!(
+                "viewport {id} carries `{}` on, and nothing is left for it: it draws nothing; `delete` it, or leave it for rows to come",
+                sc.name
+            ));
+        } else {
             d.notes.push(format!(
                 "`{}` is not all on sheets: {} rows and {} group headings and totals of viewport {id} are left \
                  over or past the paper's edge; `place` what is left over with `continues`: {id}",

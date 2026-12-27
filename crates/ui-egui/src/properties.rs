@@ -6167,7 +6167,6 @@ impl BimApp {
     /// How a schedule on a sheet splits its rows: how many blocks stand side by side, how tall one may be, how far they stand
     /// apart; and, of what they leave over, where it goes on.
     fn schedule_split(&mut self, ui: &mut Ui, model: &Model, ids: &[Id]) {
-        use bimcraft_core::sheet::split;
         let &[id] = ids else { return };
         let Some(Element::Viewport(vp)) = model.elements.get(id) else { return };
         if !matches!(model.elements.get(vp.view), Some(Element::Schedule(_))) {
@@ -6242,8 +6241,19 @@ impl BimApp {
                 ui.end_row();
             }
         });
+        let left = self.paper.left(&Arc::clone(&self.session.model), id);
+        // Changed so that it leaves nothing over, one that another carries on would be refused.
+        if change.as_ref().is_some_and(|c| c["height"].is_null() || c["blocks"].is_null()) && left.is_some_and(|l| l.next.is_some()) {
+            (change, wrong) = (
+                None,
+                Some(
+                    t(msg!("The rest of this schedule is placed elsewhere: keep both Blocks and Block Height, or delete that part first"))
+                        .into(),
+                ),
+            );
+        }
         let mut on: Option<Id> = None;
-        if let Some(left) = split::left(model, id) {
+        if let Some(left) = left {
             let place = |v: Id| match model.elements.get(v) {
                 Some(Element::Viewport(v)) => model.sheet(v.sheet).map(|s| s.number.clone()),
                 _ => None,
@@ -6259,6 +6269,9 @@ impl BimApp {
                     let said = crate::paper::left_over(left);
                     ui.label(RichText::new(said).color(pal().error));
                     ui.menu_button(t(msg!("Continue on Sheet")), |ui| on = crate::paper::sheets_menu(ui, model).or(on));
+                }
+                None if left.idle => {
+                    ui.label(RichText::new(crate::paper::left_over(left)).color(pal().error));
                 }
                 None => {}
             }
