@@ -2553,6 +2553,50 @@ mod tests {
         assert!(crate::geom::contains(&geo.band(0), P2(985.0, 80.0)), "brick at the exterior face, mid-wall");
     }
 
+    /// Fabio's wall 100323 (recreated as 100399), 27/12/2026: base at Laje (5100),
+    /// top constraint at Telhado (5200), top attached to the roof — and the brick
+    /// band standing 10 mm past the roof's gable line (y 9615..9625 against the
+    /// roof's edge at 9615). The structure, inside the roof's plan, rose to the
+    /// roof; the brick, outside it, stopped at the wall's own top: a strip of
+    /// brick 100 mm tall at its base and grey above. What a wall is attached to
+    /// holds across its whole thickness, finish included.
+    #[test]
+    fn a_finish_past_the_roofs_edge_rises_with_the_attached_wall() {
+        let mut s = Session::new();
+        // Westward, as 100323 was drawn: exterior south, brick inside to the north,
+        // its band at y 75..85 with the roof's edge along the structure's face, y 75.
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [-1970, 0]], "type": "Generic - 150mm"}))["ids"][0].as_u64().unwrap();
+        let roof = run(
+            &mut s,
+            "roof",
+            json!({"boundary": [[-2500, -1000], [500, -1000], [500, 75], [-2500, 75]], "slope": 0, "offset": 600}),
+        )["id"]
+            .as_u64()
+            .unwrap();
+        run(&mut s, "modify", json!({"id": wall, "attach_top": roof}));
+        run(
+            &mut s,
+            "wall_composition",
+            json!({"id": wall, "phase": "New Construction", "layers": [
+                {"function": "structure", "material": "Concrete", "thickness": 150},
+                {"function": "finish", "material": "Brick", "thickness": 10}
+            ]}),
+        );
+        let own_top = s.model.own_top(&wall_of(&s, wall));
+        let brick = P2(-985.0, 80.0);
+        let prisms = crate::walls::prisms_in_phase(&s.model, wall, true, None, Some("New Construction"));
+        let tops: Vec<f64> = prisms.iter().filter(|p| crate::geom::contains(&p.ring, brick)).map(|p| p.top.at(brick)).collect();
+        assert!(
+            tops.iter().any(|top| *top > own_top + 100.0),
+            "the brick band rises to the roof with the structure, not to its own top {own_top}: {tops:?}"
+        );
+        assert!(tops.iter().all(|top| (*top - own_top).abs() > 1.0), "no strip of brick left standing at the wall's own top: {tops:?}");
+        // The structure's top is the roof's underside, as it always was.
+        let core = P2(-985.0, 0.0);
+        let core_top = prisms.iter().filter(|p| crate::geom::contains(&p.ring, core)).map(|p| p.top.at(core)).fold(0.0, f64::max);
+        assert!(core_top > own_top + 100.0, "the structure still follows the roof: {core_top}");
+    }
+
     /// Fabio's flip, 26/12/2026: flipping a wall with a snapshot displaced its
     /// structure, by however much the location line it was drawn on sat off the core.
     /// The snapshot flips with the wall now — layers reversed, demolished marks riding

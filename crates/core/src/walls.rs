@@ -1406,6 +1406,22 @@ impl Bound {
         self.over(q).map_or(self.own, |p| p.at(q))
     }
 
+    /// The same bound with each region grown `d` mm outwards: a wall attached to a roof
+    /// or a floor follows it across its whole thickness, so a finish face standing just
+    /// past the roof's edge — the brick band of Fabio's wall 100323, 10 mm beyond the
+    /// gable line at y 9615 — rises with the structure instead of stopping at the wall's
+    /// own top constraint, a strip at its base. Farther out than its thickness, a wall
+    /// is past what it's attached to and keeps its own top, as before.
+    fn grown(mut self, d: f64) -> Bound {
+        if d <= 0.0 || self.regions.is_empty() {
+            return self;
+        }
+        self.regions = std::sync::Arc::new(
+            self.regions.iter().map(|(ring, plane)| (grown_ring(ring, d).unwrap_or_else(|| ring.clone()), *plane)).collect(),
+        );
+        self
+    }
+
     /// `ring` cut where a different plane holds, each part with its plane.
     fn parts(&self, ring: Vec<P2>) -> Vec<(Vec<P2>, Plane)> {
         let mut out = Vec::new();
@@ -1422,6 +1438,29 @@ impl Bound {
         out.extend(rest.into_iter().map(|r| (r, Plane::flat(self.own))));
         out
     }
+}
+
+/// A convex ring grown `d` mm outwards, each edge moved out and the corners where the
+/// moved edges meet; none for a ring that isn't convex, which is left as it is.
+fn grown_ring(ring: &[P2], d: f64) -> Option<Vec<P2>> {
+    if ring.len() < 3 {
+        return None;
+    }
+    let ccw: Vec<P2> = if geom::area(ring) < 0.0 { ring.iter().rev().copied().collect() } else { ring.to_vec() };
+    let n = ccw.len();
+    if !(0..n).all(|i| (ccw[(i + 1) % n] - ccw[i]).cross(ccw[(i + 2) % n] - ccw[(i + 1) % n]) >= -1e-6) {
+        return None;
+    }
+    // Each edge's line moved outwards (to its right, the ring running counter-clockwise).
+    let lines: Vec<(P2, P2)> = (0..n)
+        .map(|i| {
+            let (a, b) = (ccw[i], ccw[(i + 1) % n]);
+            let e = b - a;
+            let out = P2(e.1, -e.0) * (d / e.length().max(1e-9));
+            (a + out, b + out)
+        })
+        .collect();
+    (0..n).map(|i| geom::line_intersection(lines[(i + n - 1) % n].0, lines[(i + n - 1) % n].1, lines[i].0, lines[i].1)).collect()
 }
 
 /// A polygon as convex pieces, each counter-clockwise: itself when it's convex, else its triangles.
@@ -1499,9 +1538,12 @@ pub fn underside(m: &Model, id: Id, q: P2) -> Option<f64> {
     Bound::of(m, Some(m.guid(id)), false, f64::NAN).over(q).map(|p| p.at(q))
 }
 
-/// A wall's base and top: what it's attached to, or a level plane.
+/// A wall's base and top: what it's attached to, or a level plane. What it's attached
+/// to holds across the wall's whole thickness ([`Bound::grown`]).
 pub(crate) fn bounds(m: &Model, w: &Wall) -> (Bound, Bound) {
-    (Bound::of(m, w.attach_base, true, m.own_base(w)), Bound::of(m, w.attach_top, false, m.own_top(w)))
+    let (ext, int) = faces(m, w);
+    let thick = (ext - int).abs();
+    (Bound::of(m, w.attach_base, true, m.own_base(w)).grown(thick), Bound::of(m, w.attach_top, false, m.own_top(w)).grown(thick))
 }
 
 /// A wall's base under the point `s` mm along its centre line.
