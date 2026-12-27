@@ -595,7 +595,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// (`RunType::drip`, `Run::drip`), and the Irrigation Sprinkler and Irrigation Valve family categories; a build that reads up
 /// to 39 would leave irrigation pipes out, draw a following pipe at its stored offsets, lose drip rates on save, and
 /// leave a zone valve's place in its valve box (`Component::in_box`) out. A file of 39 needs no step: it holds none.
-pub const FORMAT: u32 = 40;
+/// 54: a schedule of a stair's storeys (`stairstorey`); a build that reads up to 53 would refuse the schedule. A file of 53 needs
+/// no step: it holds none. (41 to 53 are other branches'.)
+pub const FORMAT: u32 = 54;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 

@@ -379,6 +379,9 @@ headings and what it adds shown before it is made. What it makes is a schedule l
   column. A parameter dictionary the project has loaded isn't read; a note says to import from it first.
 - Room Areas adds up the rooms, inside their walls. It is less than a building's square footage.
 
+- Stair Schedule is of category `stairstorey`, a row for each storey a stair climbs (`Row` of `schedule/rows.rs`): its number, the
+  level it leaves and the one it reaches, its width, risers and treads. Its rows come in the order of the numbers.
+
 A new one is a row of the table, with its translation in the project's catalogs; nothing else needs to know it.
 
 A file inserted into a project that has its own Door Schedule brings its Door Schedule as an ordinary one, numbered
