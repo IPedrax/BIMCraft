@@ -85,6 +85,30 @@ pub struct WallSweep {
     pub mark: String,
 }
 
+impl WallSweep {
+    /// Whether it lies on `other`, on the same wall: the same profile, type, face, offset and flip on the same line, over some
+    /// of the same `length` of the face (none known: over all of it). What each is made of makes no difference.
+    pub(crate) fn doubles(&self, other: &WallSweep, length: Option<f64>) -> bool {
+        self.within(other, length, TOL)
+    }
+
+    /// Whether it is the same sweep as `other` no more than `reach` mm from it: up the wall, or along it for a vertical one.
+    fn within(&self, other: &WallSweep, length: Option<f64>, reach: f64) -> bool {
+        let near = |a: f64, b: f64, by: f64| (a - b).abs() <= by;
+        let same = self.profile == other.profile
+            && self.type_name == other.type_name
+            && self.face == other.face
+            && self.flip == other.flip
+            && self.vertical == other.vertical
+            && near(self.offset, other.offset, TOL);
+        if !same || self.vertical {
+            return same && near(self.along, other.along, reach);
+        }
+        let shared = |length: f64| length - self.end_offset.max(other.end_offset) - self.start_offset.max(other.start_offset) > TOL;
+        near(self.height, other.height, reach) && length.is_none_or(shared)
+    }
+}
+
 /// The ends of a sweep that return into the wall, mitred on themselves, instead of stopping square: at the wall's start, at
 /// its end, and at the jambs of the doors and windows that stop it. An end that mitres with another sweep never returns.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -351,6 +375,15 @@ pub fn face_run(m: &Model, id: Id, face: SweepFace) -> Option<(P2, P2)> {
 pub fn run_length(m: &Model, id: Id, i: usize) -> Option<f64> {
     let w = m.wall(id)?;
     run(m, id, w, w.sweeps.get(i)?, None).map(Run::length)
+}
+
+/// The sweep of wall `id` that sweep `s`, placed on it by hand, would lie over: the same one, nearer than its profile is tall. A
+/// second click on the spot lands on the front of the first sweep, so it is seldom at the very same place.
+pub fn lies_on(m: &Model, id: Id, s: &WallSweep) -> Option<usize> {
+    let w = m.wall(id)?;
+    let tall = extents(m, s).map_or(0.0, |(_, _, bottom, top)| top - bottom);
+    let length = run(m, id, w, s, None).map(Run::length);
+    w.sweeps.iter().position(|o| s.within(o, length, tall.max(TOL)))
 }
 
 /// Where plan point `p` is along the face sweep `s` of wall `id` runs on, from the end at the wall's start, and how long that

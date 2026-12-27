@@ -4896,7 +4896,7 @@ pub static ALL: &[Command] = &[
          Modify Returns; or {start?, end?, openings?}, each true or false. `vertical: true` with `along` (mm from each wall's \
          start, along its location line) in place of `height` runs it up the face from the wall's base to its top instead, \
          as Revit's Vertical placement: the profile's +y the wall's way, both ends square, no returns. `start_offset` and \
-         `end_offset`: mm short of the wall's start and end it stops. Not on a curtain wall. Each sweep gets its own id and \
+         `end_offset`: mm short of the wall's start and end it stops. Not on a curtain wall, nor where the wall has the same sweep in the same place. Each sweep gets its own id and \
          GUID, as a part (`elements` shows them in `sweeps`). Returns {walls, sweeps: the index of the sweep added on each \
          wall, in the order of `walls`}",
         wall_sweep,
@@ -37835,6 +37835,7 @@ fn wall_sweep(s: &mut Session, p: &Value) -> R {
     for (id, n) in ids.iter().zip(&at) {
         sweep_has_room(c, &s.model, *id, *n)?;
         sweep_on_wall(c, &s.model, *id, *n)?;
+        sweep_not_there(c, &s.model, *id, *n)?;
         let tris = crate::walls::sweeps::triangles(&s.model, *id);
         if tris > crate::walls::sweeps::MAX_SWEEP_TRIANGLES {
             return Err(bad(
@@ -37891,6 +37892,17 @@ fn sweep_on_wall(c: &str, m: &Model, id: Id, n: usize) -> Result<(), String> {
             mm(top - base)
         ),
     ))
+}
+
+/// Refuses sweep `n` of wall `id` where the wall has the same one in the same place, as it's given: nothing would show it, and
+/// schedules would count it twice. Two that share a line and not their lengths (`start_offset`, `end_offset`) stand side by side.
+fn sweep_not_there(c: &str, m: &Model, id: Id, n: usize) -> Result<(), String> {
+    let Some(w) = m.wall(id) else { return Ok(()) };
+    let Some(sw) = w.sweeps.get(n) else { return Ok(()) };
+    let length = crate::walls::sweeps::run_length(m, id, n);
+    let Some(j) = w.sweeps.iter().enumerate().position(|(j, o)| j != n && sw.doubles(o, length)) else { return Ok(()) };
+    let there = if sw.vertical { "place along it" } else { "height" };
+    Err(bad(c, format!("wall {id} has this sweep at this {there} already (sweep {j}); change that one, or place this one elsewhere")))
 }
 
 /// A sweep's `returns`: `true` (every free end returns), `false` (none), or {start?, end?, openings?, start_angle?, end_angle?,
@@ -38026,6 +38038,7 @@ fn wall_sweep_set(s: &mut Session, p: &Value) -> R {
             "give what to change: `profile`, `type`, `face`, `height`, `offset`, `flip`, `material`, `along`, `comments` or `mark`",
         ));
     }
+    let placed = ["profile", "type", "face", "height", "offset", "flip", "along"].iter().any(|k| p.get(*k).is_some_and(|v| !v.is_null()));
     let profile = string(c, p, "profile")?;
     let type_name = string(c, p, "type")?;
     let face = sweep_face(c, p)?;
@@ -38084,6 +38097,10 @@ fn wall_sweep_set(s: &mut Session, p: &Value) -> R {
         "comments": sw.comments, "mark": sw.mark});
     sweep_has_room(c, &s.model, id, n)?;
     sweep_on_wall(c, &s.model, id, n)?;
+    // Words and paint don't move it: a double an older file holds takes them still.
+    if placed {
+        sweep_not_there(c, &s.model, id, n)?;
+    }
     let tris = crate::walls::sweeps::triangles(&s.model, id);
     if tris > crate::walls::sweeps::MAX_SWEEP_TRIANGLES {
         return Err(bad(
