@@ -353,6 +353,30 @@ fn a_fascia_stops_each_side_of_a_wall_dormer() {
 }
 
 #[test]
+fn a_gutter_stops_each_side_of_a_wall_dormer_and_its_downspout_moves_off_the_notch() {
+    let mut h = wall_dormer();
+    run(&mut h.s, "gutter", json!({"roof": h.main, "type": "Half Round 5 in", "edges": [0]}));
+    assert!((crate::gutter::length(&h.s.model, h.main, 0) - 12000.0).abs() < 1.0);
+    let whole = crate::gutter::triangles(&h.s.model, h.main);
+    let spout = id(run(&mut h.s, "downspout", json!({"roof": h.main, "at": [5500, 0]})));
+    let walls = json!([{"wall": h.west, "face": "outside"}, {"wall": h.east, "face": "outside"}]);
+    let cut = id(run(&mut h.s, "dormer_cut", json!({"roof": h.main, "dormer": h.dormer, "walls": walls, "edges": [0]})));
+    assert!((crate::gutter::length(&h.s.model, h.main, 0) - 9800.0).abs() < 1.0, "{}", crate::gutter::length(&h.s.model, h.main, 0));
+    let built = crate::gutter::built(&h.s.model, h.main);
+    assert_eq!(built.len(), 2, "one each side");
+    // Each piece is closed by an end cap at both its ends, those at the notch too.
+    assert!(built.iter().all(|b| b.tris.len() == whole), "{whole}");
+    let (west, east) = (built[0].footprint.clone(), built[1].footprint.clone());
+    assert!(west.iter().chain(&east).all(|p| p.0 <= 4900.5 || p.0 >= 7099.5), "{west:?} {east:?}");
+    // The pipe hung where the dormer now stands goes to the end of the gutter nearest it.
+    let Some(Element::Downspout(d)) = h.s.model.elements.get(spout) else { panic!("the downspout stays") };
+    let top = crate::downspout::shape(&h.s.model, d).unwrap().centre()[0];
+    assert!((top[0] - 4900.0).abs() < 1.0, "{top:?}");
+    run(&mut h.s, "delete", json!({"ids": [cut]}));
+    assert_eq!(crate::gutter::built(&h.s.model, h.main).len(), 1);
+}
+
+#[test]
 fn other_dormers_shed_and_curved_fronts_and_one_wall() {
     // A shed dormer: a flat line across the top.
     let mut h = house();

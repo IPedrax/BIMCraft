@@ -1,0 +1,175 @@
+{
+ "category": "furniture",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// A cabinet's front from (x0, z0) to (x1, z1), standing before y, with a shadow gap round it\nfn front(x0, z0, x1, z1, y) { bx(x0 + 2, y - 19, z0 + 2, x1 - 2, y, z1 - 2) }\n// Its pull: a slim bar on two posts, lying or upright, its middle on (x, z)\nfn pull(x, z, len, up, y) {\n    let l = len / 2.0;\n    if up { [bx(x - 5, y - 34, z - l, x + 5, y - 26, z + l), bx(x - 4, y - 27, z - l + 12, x + 4, y, z - l + 20), bx(x - 4, y - 27, z + l - 20, x + 4, y, z + l - 12)] }\n    else { [bx(x - l, y - 34, z - 5, x + l, y - 26, z + 5), bx(x - l + 12, y - 27, z - 4, x - l + 20, y, z + 4), bx(x + l - 20, y - 27, z - 4, x + l - 12, y, z + 4)] }\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\no.push(bx(-w / 2 + 20, -d + 60, 0, w / 2 - 20, -20, 70).material(p.Body_Material));\no.push(bx(-w / 2, -d + 20, 70, w / 2, 0, h).material(p.Body_Material));\nlet n = max(p.Doors, 1);\nlet e = w * 1.0 / n;\nfor i in 0..n {\n    let x = -w / 2 + e * i;\n    o.push(front(x, 70, x + e, h, -d + 20).material(p.Doors_Material));\n    let left = i % 2 == 0 && i < n - 1 || i % 2 == 0 && n == 1;\n    o.push(mt(pull(if left { x + e - 35 } else { x + 35 }, h * 0.48, 420, true, -d + 1), p.Handles_Material));\n}\no\n",
+   "from": 0.0,
+   "guid": "78ac79e1-9ecd-4d8b-acb4-ba01134596ed",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998095,
+   "to": 0.0
+  }
+ ],
+ "name": "Tall Wardrobe",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1500
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 600
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 2250
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Doors",
+   "value": 3
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Body Material",
+   "value": "White Lacquer"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Doors Material",
+   "value": "Oak"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Handles Material",
+   "value": "Black Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "Four Door 2000 Sage": {
+   "Doors": 4,
+   "Doors Material": "Sage Lacquer",
+   "Width": 2000
+  },
+  "Three Door 1500": {},
+  "Two Door 1000": {
+   "Doors": 2,
+   "Width": 1000
+  }
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Oak": {
+   "color": [
+    201,
+    166,
+    118
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  },
+  "Sage Lacquer": {
+   "color": [
+    142,
+    158,
+    137
+   ]
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

@@ -125,7 +125,7 @@ pub(crate) fn material<'a>(m: &'a Model, r: &Roof) -> Option<&'a str> {
 /// The piece of framed roof `r`'s slab over plan point `p` whose underside slopes as `g`: that underside, and how far the
 /// roof's top lies over it, plumb. What a piece of its solid cut at its structure layer lies on, so its layers can be found.
 pub(crate) fn under_at(m: &Model, r: &Roof, p: P2, g: P2) -> Option<(Plane, f64)> {
-    m.roof_prisms(r)
+    m.roof_layer_prisms(r)
         .into_iter()
         .filter(|(ring, bottom, _)| (bottom.g - g).length() < 1e-9 && geom::contains(ring, p))
         .map(|(_, bottom, top)| (bottom, top.at(p) - bottom.at(p)))

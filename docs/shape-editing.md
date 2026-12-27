@@ -232,7 +232,7 @@ The ids follow the established tool names, as the codebase does elsewhere.
 
 | Command | Params | What it does |
 |---|---|---|
-| `edit_shape` | `{id, points?: [{at, z, id?}], lines?: [{a, b, id?}], absolute?}` | Replaces the shape all at once, as `edit_boundary` does a sketch: what is sent back with an `id` keeps it. Without `points` or `lines`, it replies with the shape as it is: the points, including the corners with their heights; the split lines; the generated creases; and the pieces with their planes. That reply is what agents need to reason about falls. |
+| `edit_shape` | `{id, points?: [{at, z, id?}], lines?: [{a, b, id?}], change?: [{from, at?, z?, remove?}], absolute?}` | `change` moves, sets or removes only the points it names ([fast edits](areas/site.md#fast-edits)). Replaces the shape all at once, as `edit_boundary` does a sketch: what is sent back with an `id` keeps it. Without `points` or `lines`, it replies with the shape as it is: the points, including the corners with their heights; the split lines; the generated creases; and the pieces with their planes. That reply is what agents need to reason about falls. |
 | `add_point` | `{id, at, z?, absolute?}` | One point; `z` defaults to the top's height there now (0 relative). |
 | `add_split_line` | `{id, a, b}` | One line; loose ends become points at the current height. |
 | `reset_shape` | `{id}` | Removes the shape. |

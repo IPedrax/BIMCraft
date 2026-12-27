@@ -261,17 +261,17 @@ fn floor_take(m: &Model, ix: &Index, f: &Floor) -> Take {
         .flat_map(|(ring, under, _)| ring.iter().map(move |q| under.at(*q)))
         .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), z| (l.min(z), h.max(z)));
     let carrying: Vec<&Member> = ix.columns.iter().chain(&ix.beams).filter(|s| s.span.1 >= low - TOL && s.span.0 < high - TOL).collect();
-    let formwork_m2 = (soffit(m, &prisms, &carrying) + edges(m, f, &carrying)) / 1e6;
+    let formwork_m2 = (soffit(m, &prisms, &carrying, &f.shaft_exclusions) + edges(m, f, &carrying)) / 1e6;
     Take { volume_m3, formwork_m2, ..Take::default() }
 }
 
 /// The true area of a floor's underside (mm²): each piece of it less the shafts through it and less where a column or a beam
 /// that carries it lies, which is formed by that member.
-fn soffit(m: &Model, prisms: &[(Vec<P2>, Plane, Plane)], carrying: &[&Member]) -> f64 {
+fn soffit(m: &Model, prisms: &[(Vec<P2>, Plane, Plane)], carrying: &[&Member], shaft_exclusions: &[crate::ids::Guid]) -> f64 {
     let mut total = 0.0;
     for (ring, under, over) in prisms {
         let rise = ring.iter().map(|q| over.at(*q) - under.at(*q)).fold(0.0, f64::max);
-        let mut pieces = m.less_shafts(&under.lift(ring), rise).0;
+        let mut pieces = m.less_shafts_excluding(&under.lift(ring), rise, None, shaft_exclusions).0;
         for member in carrying {
             pieces = pieces
                 .into_iter()
@@ -319,7 +319,7 @@ fn held_by_floors(ix: &Index, at: P2, bottom: f64, top: f64) -> f64 {
 /// What `element_json` adds for `e`: its `volume_m3` to a thousandth of a cubic metre, its `formwork_m2` to a hundredth of a square
 /// metre, its `rebar_kg` to a hundredth of a kilogram and its `rebar_ratio` (kg/m³, null over no concrete), for the members that have them. The index is found the first time one is asked for, so a look at elements that
 /// are none of these never builds it.
-pub fn fields(m: &Model, rooms: &Rooms, id: Id, e: &Element) -> Vec<(&'static str, Value)> {
+pub fn fields(m: &Model, rooms: &Rooms, id: Id, e: &Element) -> Vec<(&'static str, Value, Option<f64>)> {
     let member = matches!(
         e,
         Element::Beam(_)
@@ -333,12 +333,12 @@ pub fn fields(m: &Model, rooms: &Rooms, id: Id, e: &Element) -> Vec<(&'static st
         return Vec::new();
     }
     let Some(t) = take(m, rooms.quantities(), rooms.takeoff(), id, e) else { return Vec::new() };
-    let mut out = vec![("volume_m3", json!((t.volume_m3 * 1e3).round() / 1e3))];
+    let mut out = vec![("volume_m3", json!((t.volume_m3 * 1e3).round() / 1e3), Some(t.volume_m3))];
     // A floor that is not structure has no forms, which is not the same as none to be formed.
     if !matches!(e, Element::Floor(f) if !f.structural) {
-        out.push(("formwork_m2", json!((t.formwork_m2 * 1e2).round() / 1e2)));
-        out.push(("rebar_kg", json!((t.rebar_kg * 1e2).round() / 1e2)));
-        out.push(("rebar_ratio", t.rebar_ratio().map_or(Value::Null, |r| json!((r * 10.0).round() / 10.0))));
+        out.push(("formwork_m2", json!((t.formwork_m2 * 1e2).round() / 1e2), Some(t.formwork_m2)));
+        out.push(("rebar_kg", json!((t.rebar_kg * 1e2).round() / 1e2), None));
+        out.push(("rebar_ratio", t.rebar_ratio().map_or(Value::Null, |r| json!((r * 10.0).round() / 10.0)), None));
     }
     out
 }
@@ -351,7 +351,7 @@ pub fn template(m: &Model, level: Option<&str>) -> Template {
     let plain = |name: &str| Field { name: name.to_string(), ..Field::default() };
     let total = |name: &str| Field { name: name.to_string(), total: true, ..Field::default() };
     let fields = vec![plain("Level"), plain("Category"), plain("Count"), total("Volume"), total("Formwork Area"), total("Rebar Weight")];
-    let sort: Vec<Sort> = ["Level", "Category"].iter().map(|f| Sort { field: (*f).into(), descending: false }).collect();
+    let sort: Vec<Sort> = ["Level", "Category"].iter().map(|f| Sort { field: (*f).into(), descending: false, footer: false }).collect();
     let mut name = m.language.word(msg!("Materials Summary")).to_string();
     let mut filters = Vec::new();
     if let Some(l) = level {

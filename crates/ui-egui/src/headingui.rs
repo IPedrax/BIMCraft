@@ -17,6 +17,7 @@ pub(crate) enum HeadingKind {
     Level,
     Spot,
     Grid,
+    Viewport,
 }
 
 impl HeadingKind {
@@ -26,10 +27,14 @@ impl HeadingKind {
             HeadingKind::Level => "{name}, {level}, {value}, {elevation}, {type}, {scale}",
             HeadingKind::Spot => "{value}, {elevation}, {type}, {scale}",
             HeadingKind::Grid => "{name}, {type}, {scale}",
+            HeadingKind::Viewport => bimcraft_core::viewport::TITLE_FIELDS,
         }
     }
 
     fn default_binding(self, parameter: &str) -> Option<&'static str> {
+        if self == HeadingKind::Viewport {
+            return bimcraft_core::viewport::title_binding_default(parameter);
+        }
         let name = parameter.trim().to_ascii_lowercase();
         match self {
             HeadingKind::Section | HeadingKind::Elevation => match name.as_str() {
@@ -50,6 +55,7 @@ impl HeadingKind {
                 "title" | "name" | "grid" => Some("{name}"),
                 _ => None,
             },
+            HeadingKind::Viewport => None,
         }
     }
 }
@@ -78,12 +84,19 @@ pub(crate) fn family_rows(
 ) {
     tb.group(group);
     tb.enabled(enabled);
-    let families: Vec<String> = std::iter::once(t("None").to_string())
-        .chain(m.families.iter().filter(|(_, f)| f.is_annotation()).map(|(n, _)| n.clone()))
-        .collect();
-    let mut picked = family.as_ref().map_or_else(|| t("None").to_string(), |f| f.family.clone());
-    tb.pick(t("Heading Family"), &mut picked, &families);
-    if picked == t("None") {
+    let title = kind == HeadingKind::Viewport;
+    let families: Vec<String> = if title {
+        m.families.iter().filter(|(_, f)| f.is_annotation()).map(|(n, _)| n.clone()).collect()
+    } else {
+        std::iter::once(t("None").to_string()).chain(m.families.iter().filter(|(_, f)| f.is_annotation()).map(|(n, _)| n.clone())).collect()
+    };
+    let mut picked = match family.as_ref() {
+        Some(f) if !title || m.families.get(&f.family).is_some_and(|x| x.is_annotation()) => f.family.clone(),
+        _ if title => families.first().cloned().unwrap_or_default(),
+        _ => t("None").to_string(),
+    };
+    tb.pick(if title { t("Title Family") } else { t("Heading Family") }, &mut picked, &families);
+    if !title && picked == t("None") {
         *family = None;
     } else if family.as_ref().is_none_or(|f| f.family != picked) {
         if let Some(found) = m.families.get(&picked).filter(|f| f.is_annotation()) {
