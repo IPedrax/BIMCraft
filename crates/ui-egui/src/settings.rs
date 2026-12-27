@@ -156,6 +156,8 @@ pub struct Settings {
     pub select_by_face: bool,
     /// Drag Elements on Selection, beside it: a drag from the face of what isn't selected is that element's, and selects it.
     pub drag_on_selection: bool,
+    /// Where a selected wall's temporary dimensions open: on the faces or centre lines their grips were last put on.
+    pub wall_witnesses: bimcraft_core::placing::Habit,
     /// Select Pinned Elements (PE), in a family document: a click and a box take what is pinned.
     pub select_pinned: bool,
     /// How guides and the live drawing's aids are drawn: the refined look, or the classic one to compare it with.
@@ -263,6 +265,7 @@ impl Settings {
         }
         settings["select_by_face"] = Value::Bool(self.select_by_face);
         settings["drag_on_selection"] = Value::Bool(self.drag_on_selection);
+        settings["witness_lines"] = json!({"wall": self.wall_witnesses});
         settings["select_pinned"] = Value::Bool(self.select_pinned);
         settings
     }
@@ -337,6 +340,7 @@ impl Settings {
             library_shown: v["libraries"]["shown"].as_str().map(PathBuf::from),
             select_by_face: v["select_by_face"].as_bool().unwrap_or(base.select_by_face),
             drag_on_selection: v["drag_on_selection"].as_bool().unwrap_or(base.drag_on_selection),
+            wall_witnesses: serde_json::from_value(v["witness_lines"]["wall"].clone()).unwrap_or(base.wall_witnesses),
             select_pinned: v["select_pinned"].as_bool().unwrap_or(base.select_pinned),
             origin_marker: v["origin_marker"].as_bool().unwrap_or(base.origin_marker),
             view_name: v["view_name"].as_bool().unwrap_or(base.view_name),
@@ -653,6 +657,7 @@ impl BimApp {
         (self.library_files, self.library_shown) = (kept.library_files.clone(), kept.library_shown.clone());
         (self.select_by_face, self.drag_on_selection) = (kept.select_by_face, kept.drag_on_selection);
         self.select_pinned = kept.select_pinned;
+        self.wall_witnesses = kept.wall_witnesses;
         (self.show_origin, self.show_view_name) = (kept.origin_marker, kept.view_name);
         self.orbit_modifier = kept.orbit_modifier;
         self.show_units = kept.show_units;
@@ -738,6 +743,7 @@ impl BimApp {
             select_by_face: self.select_by_face,
             drag_on_selection: self.drag_on_selection,
             select_pinned: self.select_pinned,
+            wall_witnesses: self.wall_witnesses,
             origin_marker: self.show_origin,
             view_name: self.show_view_name,
             orbit_modifier: self.orbit_modifier,

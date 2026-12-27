@@ -1050,6 +1050,9 @@ pub struct BimApp {
     /// selected is that element's and selects it, where a face selects; off (at first), that face is a selection box's to
     /// begin in. The user's, kept in the settings file.
     pub(crate) drag_on_selection: bool,
+    /// Where a selected wall's temporary dimensions open: on the faces or centre lines their grips were last put on, in any
+    /// project. The user's, kept in the settings file.
+    pub(crate) wall_witnesses: bimcraft_core::placing::Habit,
     /// The key held with the primary button to orbit a 3D view (Settings > Graphics), for a hand with no middle button.
     pub(crate) orbit_modifier: crate::orbit::OrbitModifier,
     /// Let clicks and selection boxes include pinned elements in a family.
@@ -2823,6 +2826,7 @@ impl BimApp {
             gizmos: Default::default(),
             select_by_face: true,
             drag_on_selection: false,
+            wall_witnesses: bimcraft_core::placing::Habit::default(),
             orbit_modifier: crate::orbit::OrbitModifier::default(),
             select_pinned: true,
             show_origin: true,
@@ -6122,6 +6126,10 @@ impl BimApp {
         {
             return;
         }
+        // A temporary dimension's grip being dragged goes back, the wall staying selected.
+        if self.canvas.witnesses.cancel() {
+            return;
+        }
         // Edit Dimension References goes next: the dimension stays as it was.
         if self.dimension_refs_edit.take().is_some() {
             return;
@@ -6956,6 +6964,7 @@ impl BimApp {
         (fresh.tab_colors, fresh.tab_colors_open) = (std::mem::take(&mut self.tab_colors), self.tab_colors_open);
         (fresh.select_by_face, fresh.drag_on_selection) = (self.select_by_face, self.drag_on_selection);
         fresh.select_pinned = self.select_pinned;
+        fresh.wall_witnesses = self.wall_witnesses;
         (fresh.show_origin, fresh.show_view_name) = (self.show_origin, self.show_view_name);
         fresh.show_units = self.show_units;
         fresh.orbit_modifier = self.orbit_modifier;
