@@ -1438,7 +1438,9 @@ pub(crate) fn selector_card(ui: &mut Ui, icon: Icon, top: &str, current: &str, o
     p.rect_filled(swatch, 2.0, pal().bar);
     icons::paint(p, icon, swatch.shrink(8.0), pal().icon);
     let x = swatch.right() + 10.0;
-    p.text(egui::pos2(x, rect.top() + 16.0), Align2::LEFT_CENTER, top, FontId::proportional(13.0), pal().text);
+    // What has no types has its category alone, in the middle.
+    let y = if current.is_empty() { 25.0 } else { 16.0 };
+    p.text(egui::pos2(x, rect.top() + y), Align2::LEFT_CENTER, top, FontId::proportional(13.0), pal().text);
     p.text(egui::pos2(x, rect.top() + 34.0), Align2::LEFT_CENTER, current, FontId::proportional(12.5), pal().muted);
     if enabled {
         let c = egui::pos2(rect.right() - 14.0, rect.center().y);

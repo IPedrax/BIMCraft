@@ -49,7 +49,7 @@ fn a_dormer_is_cut_in_a_plan_by_clicking_its_roofs_its_walls_and_the_sloped_line
     let mut h = plan(&house());
     assert_eq!(h.state().dormer_cut_prompt(), "Click the main roof, the one to cut.");
     click(&mut h, P2(2000.0, 1000.0));
-    assert_eq!(h.state().dormer_cut_prompt(), "Click the dormer's roof.");
+    assert_eq!(h.state().dormer_cut_prompt(), "Click the dormer's roof. Esc twice cancels.");
     click(&mut h, P2(6000.0, 1600.0));
     assert!(h.state().dormer_cut.picks.has_roofs(), "{}", h.state().status.text);
     // The strip shows the face before the click.
@@ -75,7 +75,8 @@ fn a_dormer_is_cut_in_a_plan_by_clicking_its_roofs_its_walls_and_the_sloped_line
     // The cut is selected, its Properties list its walls, and Edit Dormer Cut goes back to the picks.
     assert_eq!((h.state().selection.clone(), h.state().tool.clone()), (ids(&h, "dormercut"), Tool::Modify));
     assert!(h.query_by_label("Main Roof").is_some() && h.get_all_by_label("Face").count() == 3);
-    press_near(&mut h, "Edit Dormer Cut", "Main Roof");
+    assert!(h.query_by_label("Wall 1 of 3").is_some() && h.query_by_label("Dimensions").is_some());
+    press(&mut h, "Edit Dormer Cut");
     assert_eq!(h.state().tool, Tool::DormerCut);
     // The front moved across to its outside face; a click on empty space finishes.
     click(&mut h, P2(6000.0, 940.0));
@@ -100,6 +101,40 @@ fn escape_lets_the_picks_go_then_the_tool_and_backspace_the_last_one() {
     assert!(h.state().dormer_cut.picks.is_empty() && h.state().tool == Tool::DormerCut);
     key(&mut h, Key::Escape);
     assert_eq!(h.state().tool, Tool::Modify);
+}
+
+/// Finish and Cancel stand on the ribbon as a sketch's do, and on the Options Bar while another tab hides them.
+#[test]
+fn cancel_leaves_the_roof_and_a_cut_as_they_were() {
+    let mut h = plan(&house());
+    click(&mut h, P2(2000.0, 1000.0));
+    assert!(h.query_by_label("Finish Dormer Cut").is_none(), "the ribbon's pair is enough");
+    press(&mut h, "Cancel Edit Mode");
+    assert_eq!((h.state().tool.clone(), ids(&h, "dormercut").len()), (Tool::Modify, 0));
+    assert!(h.state().dormer_cut.picks.is_empty());
+    h.state_mut().set_tool(Tool::DormerCut);
+    h.run();
+    for q in [
+        P2(2000.0, 1000.0),
+        P2(6000.0, 1600.0),
+        P2(6000.0, 1060.0),
+        P2(5060.0, 1600.0),
+        P2(6940.0, 1600.0),
+        P2(5500.0, meets(500.0)),
+        P2(6500.0, meets(500.0)),
+    ] {
+        click(&mut h, q);
+    }
+    press(&mut h, "Architecture");
+    press(&mut h, "Finish Dormer Cut");
+    let made = cut(&h).unwrap_or_else(|| panic!("{}", h.state().status.text));
+    let id = ids(&h, "dormercut")[0];
+    h.state_mut().edit_dormer_cut(id);
+    h.run();
+    click(&mut h, P2(6000.0, 940.0));
+    press(&mut h, "Cancel Edit Mode");
+    assert_eq!(cut(&h).unwrap(), made);
+    assert_eq!((h.state().selection.clone(), h.state().tool.clone()), (ids(&h, "dormercut"), Tool::Modify));
 }
 
 #[test]
@@ -192,7 +227,7 @@ fn a_wall_dormers_eave_is_clicked_and_the_roof_is_notched() {
         h.state().status.text
     );
     click(&mut h, P2(6000.0, 0.0));
-    press(&mut h, "Finish Cut");
+    press(&mut h, "Finish Edit Mode");
     assert_eq!(extent(&cut(&h).unwrap_or_else(|| panic!("{}", h.state().status.text)))[1], 0);
 }
 
@@ -233,6 +268,9 @@ fn dormer_cut_is_under_dormer() {
     let dormer = h.get_by_label("Dormer").rect();
     let name = egui::pos2(dormer.center().x, dormer.bottom() - 6.0);
     click_at(&mut h, name);
+    if let Ok(folder) = std::env::var("BIMCRAFT_DORMER_DUMP") {
+        h.render().unwrap().save(std::path::Path::new(&folder).join("drop-down.png")).unwrap();
+    }
     press(&mut h, "Dormer Cut");
     assert_eq!(h.state().tool, Tool::DormerCut);
     // The button itself still places the one-click dormer.
