@@ -3117,19 +3117,23 @@ pub(crate) fn closing(m: &Model, rl: &Railing) -> f64 {
 }
 
 /// Stair `st` as a railing stands on it: its layout, or that of its storey on level `storey`, with the floor at each end of the
-/// well a landing where its flights go round one.
-pub(crate) fn with_floors(m: &Model, st: &Stair, storey: Option<crate::model::Guid>) -> Option<Layout> {
+/// well between two storeys a landing where its flights go round one; and which of its pads those are.
+pub(crate) fn with_floors(m: &Model, st: &Stair, storey: Option<crate::model::Guid>) -> Option<(Layout, Vec<usize>)> {
     let all = storeys(m, st);
+    let several = all.len() > 1;
     let mut out: Option<Layout> = None;
+    let mut floors = Vec::new();
     for (level, mut l) in all {
         if storey.is_some_and(|on| on != level) {
             continue;
         }
         let round = l.width / 2.0 - RAILING_INSET;
-        if storey.is_none()
+        if several
+            && storey.is_none()
             && [round, -round].into_iter().any(|d| floor_turn(&l, d).is_some())
             && let Some(floor) = floor_between(&l)
         {
+            floors.push(out.as_ref().map_or(0, |o| o.pads.len()) + l.pads.len());
             l.pads.push(floor);
         }
         match &mut out {
@@ -3140,7 +3144,7 @@ pub(crate) fn with_floors(m: &Model, st: &Stair, storey: Option<crate::model::Gu
             }
         }
     }
-    out
+    out.map(|l| (l, floors))
 }
 
 /// The floor storey `l` comes up to, about its well: from its last riser to the first of the flight over its first.
