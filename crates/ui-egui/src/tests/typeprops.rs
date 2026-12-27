@@ -246,7 +246,7 @@ fn a_stair_type_s_contrast_strip_shows_its_other_rows_once_it_has_a_width() {
     assert!(h.query_by_label("Strip Setback from Front Edge").is_none() && h.query_by_label("Strip Material").is_none());
     retype(&mut h, "Strip Width", 0, "50");
     retype(&mut h, "Strip Setback from Front Edge", 0, "25");
-    pick(&mut h, Role::CheckBox, "First and Last Step of Each Flight Only");
+    pick(&mut h, Role::CheckBox, "First and Last Step Only");
     press(&mut h, "OK");
     assert!(h.state().type_dialog.is_none(), "{}", h.state().status.text);
     let kind = &h.state().session.model.types.stair[&name];

@@ -269,6 +269,17 @@ pub fn countable(m: &Model, d: &Dimension) -> bool {
     matches!(d.kind, DimKind::Aligned | DimKind::Linear) && between(m, d).iter().any(Option::is_some)
 }
 
+/// Whether section `s` shows any of what stands on `ring` between two heights: past its near clip, before its far one, and
+/// within its crop.
+fn sees(s: &Section, ring: &[P2], z: (f64, f64)) -> bool {
+    let past = ring.iter().map(|q| (*q - s.start).dot(s.looking()));
+    let (first, last) = past.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), x| (a.min(x), b.max(x)));
+    let near = s.near.unwrap_or(0.0);
+    // What only touches a clip with its edge isn't seen.
+    let touch = if ring.len() > 1 { 1.0 } else { 0.0 };
+    last >= near + touch && s.depth.is_none_or(|d| first <= d - touch) && s.crop.is_none_or(|[low, high]| z.1 > low && z.0 < high)
+}
+
 /// How short on the paper, mm, a flight is whose numbers may take three lines.
 const SHORT: f64 = 40.0;
 
@@ -278,9 +289,16 @@ const SHORT: f64 = 40.0;
 /// view, and the headroom where it is least. `scale` is the view's, 1 : n; what goes wrong is said, not left out.
 pub fn placed(m: &Model, id: Id, st: &Stair, view: Placing, scale: f64) -> Result<Vec<Dimension>, String> {
     let runs = stair(m, st).runs;
-    let flights: Vec<(u32, Run)> = (0u32..).zip(runs.iter().copied()).filter(|(_, r)| r.risers > 1).collect();
+    let mut flights: Vec<(u32, Run)> = (0u32..).zip(runs.iter().copied()).filter(|(_, r)| r.risers > 1).collect();
     if flights.is_empty() {
         return Err("it has no straight flight to dimension".into());
+    }
+    if let Placing::Section(guid) = view {
+        let s = m.section_geometry(guid).ok_or("the view is no section or elevation")?;
+        flights.retain(|(_, r)| sees(&s, &r.ring(), r.z));
+        if flights.is_empty() {
+            return Err("the view shows none of its flights: they are behind it, past its far clip or outside its crop".into());
+        }
     }
     let guid = m.guid(id);
     let refs = |lines: &[StairLine]| lines.iter().map(|l| Reference::line(guid, Face::Stair(*l))).collect::<Vec<_>>();
@@ -344,14 +362,17 @@ pub fn placed(m: &Model, id: Id, st: &Stair, view: Placing, scale: f64) -> Resul
                 ..Dimension::default()
             };
             let u = (s.end - s.start).unit();
-            let xs: Vec<f64> = runs.iter().flat_map(Run::ring).map(|q| (q - s.start).dot(u)).collect();
+            let xs: Vec<f64> = flights.iter().flat_map(|(_, r)| r.ring()).map(|q| (q - s.start).dot(u)).collect();
             let left = xs.iter().copied().fold(f64::INFINITY, f64::min);
             let (Some((first, low)), Some((last, high))) = (flights.first(), flights.last()) else { return Ok(out) };
-            // A landing's height once: the head of one flight is the foot of the next.
-            let mut heights = vec![StairLine::Foot(*first)];
-            heights.extend(flights.iter().map(|(i, _)| StairLine::Head(*i)));
+            // A landing's height once: the head of one flight is the foot of the next. A flight the view doesn't show parts them.
+            for part in flights.chunk_by(|(_, a), (_, b)| (a.z.1 - b.z.0).abs() < 1.0) {
+                let mut heights: Vec<StairLine> = part.first().map(|(i, _)| StairLine::Foot(*i)).into_iter().collect();
+                heights.extend(part.iter().map(|(i, _)| StairLine::Head(*i)));
+                let mid = part.first().zip(part.last()).map_or(0.0, |((_, a), (_, b))| (a.z.0 + b.z.1) / 2.0);
+                out.push(make(&heights, P2(left - near, mid), Orient::Vertical, true));
+            }
             let mid = (low.z.0 + high.z.1) / 2.0;
-            out.push(make(&heights, P2(left - near, mid), Orient::Vertical, true));
             if flights.len() > 1 {
                 out.push(make(&[StairLine::Foot(*first), StairLine::Head(*last)], P2(left - near - beside, mid), Orient::Vertical, false));
             }
@@ -362,7 +383,7 @@ pub fn placed(m: &Model, id: Id, st: &Stair, view: Placing, scale: f64) -> Resul
                 (a.min(b).round() as i64, a.max(b).round() as i64, r.risers)
             };
             let level: Vec<&(u32, Run)> = flights.iter().filter(|(_, r)| r.u.dot(u).abs() > 1.0 - 1e-6).collect();
-            let top = runs.iter().map(|r| r.z.1).fold(f64::NEG_INFINITY, f64::max);
+            let top = flights.iter().map(|(_, r)| r.z.1).fold(f64::NEG_INFINITY, f64::max);
             let mut done = Vec::new();
             for (i, r) in &level {
                 let like = along(r);
@@ -382,7 +403,9 @@ pub fn placed(m: &Model, id: Id, st: &Stair, view: Placing, scale: f64) -> Resul
                 out.push(make(&[StairLine::FirstRiser(i), StairLine::LastRiser(i)], P2(x, y), Orient::Horizontal, true));
             }
             // A floor not yet cut open over the stair leaves none: that is `stair_check`'s to say, not a dimension of nothing.
-            if let Some((at, step, over)) = least_headroom(m, st).filter(|(_, step, over)| over - step > 1.0) {
+            if let Some((at, step, over)) =
+                least_headroom(m, st).filter(|(at, step, over)| over - step > 1.0 && sees(&s, &[*at], (*step, *over)))
+            {
                 let at = P2((at - s.start).dot(u), (step + over) / 2.0);
                 out.push(make(&[StairLine::HeadroomStep, StairLine::HeadroomOver], at, Orient::Vertical, false));
             }

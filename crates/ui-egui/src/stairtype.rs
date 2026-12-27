@@ -504,7 +504,7 @@ impl StairDraft {
             let materials: Vec<String> = std::iter::once(String::new()).chain(m.materials.keys().cloned()).collect();
             tb.pick(t("Strip Material"), &mut self.strip_material, &materials);
             tb.check_about(
-                t("First and Last Step of Each Flight Only"),
+                t("First and Last Step Only"),
                 &mut self.strip_ends,
                 t("Put a strip on the first and the last step of each flight only. Off, every step has one."),
             );

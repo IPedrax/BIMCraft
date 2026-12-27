@@ -15512,6 +15512,15 @@ impl Model {
             .collect()
     }
 
+    /// Whether segment `i` of dimension `d` takes a typed length: not where it lies within one element whose size is its
+    /// type's, as a stair's steps are. A wall between its own ends or faces is left to `dimension_value` to say.
+    pub fn dimension_takes_value(&self, d: &Dimension, i: usize) -> bool {
+        match self.stations(d).1.get(i..i + 2) {
+            Some([(_, _, a), (_, _, b)]) => (a.id, a.link) != (b.id, b.link) || self.wall(a.id).is_some(),
+            _ => true,
+        }
+    }
+
     /// What number `i` of dimension `d` has over and under it.
     pub fn dimension_extra(&self, d: &Dimension, i: usize) -> (String, String) {
         (d.text(i, "above").to_string(), d.text(i, "below").to_string())

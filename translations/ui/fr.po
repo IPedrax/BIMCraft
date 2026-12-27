@@ -11,16 +11,16 @@ msgstr " Omis: {}{}."
 msgid " Moved {}, {} mm to bring it near the origin."
 msgstr " Déplacé de {}, {} mm pour le rapprocher de l'origine."
 
-#: crates/ui-egui/src/shortcuts.rs:2228
+#: crates/ui-egui/src/shortcuts.rs:2230
 msgid "\"{}\" is already assigned to \"{}\""
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:1575
-#: crates/ui-egui/src/shortcuts.rs:1578
+#: crates/ui-egui/src/shortcuts.rs:1577
+#: crates/ui-egui/src/shortcuts.rs:1580
 msgid "\"{}\" is reserved by the application"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:1541
+#: crates/ui-egui/src/shortcuts.rs:1543
 msgid "\"{}\" needs a modifier or a second key"
 msgstr ""
 
@@ -266,7 +266,7 @@ msgstr ""
 msgid "3D"
 msgstr "3D"
 
-#: crates/ui-egui/src/shortcuts.rs:551
+#: crates/ui-egui/src/shortcuts.rs:553
 msgid "3D Axonometry"
 msgstr ""
 
@@ -280,7 +280,7 @@ msgstr ""
 msgid "3D Models"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:550
+#: crates/ui-egui/src/shortcuts.rs:552
 msgid "3D Perspective"
 msgstr ""
 
@@ -499,7 +499,7 @@ msgstr ""
 msgid "A chat is kept for each saved project, on this computer, beside settings.json (never in the project). A picture sent in it is not kept."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3927
+#: crates/ui-egui/src/shortcuts.rs:3937
 msgid "A chord such as Ctrl+D, or two keys such as WA. Esc cancels; Backspace clears."
 msgstr ""
 
@@ -580,7 +580,7 @@ msgstr ""
 msgid "A dictionary is a file of parameter definitions that projects can share. Load one, then choose the active one to work with below."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8869
+#: crates/ui-egui/src/canvas.rs:8877
 msgid "A dimension has two references at least."
 msgstr ""
 
@@ -751,7 +751,7 @@ msgstr ""
 msgid "A length or a number, or a parameter's name or formula"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:1581
+#: crates/ui-egui/src/shortcuts.rs:1583
 msgid "A letter or digit needs a modifier or a second key"
 msgstr ""
 
@@ -825,8 +825,8 @@ msgstr ""
 msgid "A model line has no place on the clipboard yet: Copy, or Ctrl and a drag, copies it here."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:1504
-#: crates/ui-egui/src/shortcuts.rs:1538
+#: crates/ui-egui/src/shortcuts.rs:1506
+#: crates/ui-egui/src/shortcuts.rs:1540
 msgid "A modifier alone is not a binding"
 msgstr ""
 
@@ -980,18 +980,18 @@ msgstr ""
 msgid "A post always stands on the floor or the stair. A baluster can also stand on a rail."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2775
+#: crates/ui-egui/src/shortcuts.rs:2777
 msgid "A preset named “{}” already exists"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3457
+#: crates/ui-egui/src/shortcuts.rs:3467
 msgid "A preset named “{}” already exists. Replace it?"
 msgstr ""
 
 #: crates/ui-egui/src/presets.rs:320
-#: crates/ui-egui/src/shortcuts.rs:2710
-#: crates/ui-egui/src/shortcuts.rs:2727
-#: crates/ui-egui/src/shortcuts.rs:2762
+#: crates/ui-egui/src/shortcuts.rs:2712
+#: crates/ui-egui/src/shortcuts.rs:2729
+#: crates/ui-egui/src/shortcuts.rs:2764
 msgid "A preset needs a name, of at most 64 letters"
 msgstr "Un préréglage a besoin d'un nom de 64 lettres au plus"
 
@@ -1372,7 +1372,7 @@ msgstr ""
 msgid "Acquire from {}"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3610
+#: crates/ui-egui/src/shortcuts.rs:3620
 msgid "Actions"
 msgstr ""
 
@@ -1685,7 +1685,7 @@ msgstr "Ajouter un type de câble"
 msgid "Add a Level"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3726
+#: crates/ui-egui/src/shortcuts.rs:3736
 msgid "Add a binding"
 msgstr ""
 
@@ -1798,7 +1798,7 @@ msgstr "Ajouter au projet"
 msgid "Add to Sheet…"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:4008
+#: crates/ui-egui/src/shortcuts.rs:4018
 msgid "Add to the current set"
 msgstr ""
 
@@ -2242,8 +2242,8 @@ msgstr ""
 msgid "All Families ({})"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3313
-#: crates/ui-egui/src/shortcuts.rs:3315
+#: crates/ui-egui/src/shortcuts.rs:3323
+#: crates/ui-egui/src/shortcuts.rs:3325
 msgid "All categories"
 msgstr ""
 
@@ -2518,8 +2518,8 @@ msgstr ""
 msgid "An arrow down the slope across the ground: where rain runs"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:1473
-#: crates/ui-egui/src/shortcuts.rs:1480
+#: crates/ui-egui/src/shortcuts.rs:1475
+#: crates/ui-egui/src/shortcuts.rs:1482
 msgid "An empty binding"
 msgstr ""
 
@@ -2875,7 +2875,7 @@ msgstr "S'applique à toutes les vues; s'accroche à la grille principale ou à 
 msgid "Apply"
 msgstr "Appliquer"
 
-#: crates/ui-egui/src/shortcuts.rs:3783
+#: crates/ui-egui/src/shortcuts.rs:3793
 msgid "Apply Changes"
 msgstr ""
 
@@ -2884,7 +2884,7 @@ msgstr ""
 msgid "Apply Hide/Isolate to View"
 msgstr "Appliquer Masquer/Isoler à la vue"
 
-#: crates/ui-egui/src/shortcuts.rs:4022
+#: crates/ui-egui/src/shortcuts.rs:4032
 msgid "Apply Import"
 msgstr ""
 
@@ -2896,7 +2896,7 @@ msgstr "Appliquer les remplacements"
 msgid "Apply Plants"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3352
+#: crates/ui-egui/src/shortcuts.rs:3362
 msgid "Apply Preset"
 msgstr ""
 
@@ -3385,7 +3385,7 @@ msgstr ""
 #: crates/core/src/commands.rs:320
 #: crates/ui-egui/src/asset_manager.rs:468
 #: crates/ui-egui/src/asset_manager.rs:662
-#: crates/ui-egui/src/shortcuts.rs:586
+#: crates/ui-egui/src/shortcuts.rs:588
 #: crates/ui-egui/src/sketch.rs:2126
 msgid "Asset Manager"
 msgstr ""
@@ -3406,7 +3406,7 @@ msgstr ""
 msgid "Assign View Template"
 msgstr "Appliquer un modèle de vue"
 
-#: crates/ui-egui/src/shortcuts.rs:3777
+#: crates/ui-egui/src/shortcuts.rs:3787
 msgid "Assigned {} of {}"
 msgstr ""
 
@@ -4021,7 +4021,7 @@ msgstr ""
 msgid "Based on {}"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3404
+#: crates/ui-egui/src/shortcuts.rs:3414
 msgid "Based on: {}"
 msgstr ""
 
@@ -4688,7 +4688,7 @@ msgstr ""
 msgid "Built {} by {}. Its symbol in plan is not to scale"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3334
+#: crates/ui-egui/src/shortcuts.rs:3344
 msgid "Built-in"
 msgstr ""
 
@@ -4700,7 +4700,7 @@ msgstr ""
 msgid "Built-in lettering"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2766
+#: crates/ui-egui/src/shortcuts.rs:2768
 msgid "Built-in presets cannot be renamed or deleted"
 msgstr ""
 
@@ -5183,15 +5183,15 @@ msgstr ""
 #: crates/ui-egui/src/schedgrid/exchange.rs:205
 #: crates/ui-egui/src/schedgrid/exchange.rs:283
 #: crates/ui-egui/src/select_title_block.rs:110
-#: crates/ui-egui/src/shortcuts.rs:3409
-#: crates/ui-egui/src/shortcuts.rs:3436
-#: crates/ui-egui/src/shortcuts.rs:3449
-#: crates/ui-egui/src/shortcuts.rs:3462
-#: crates/ui-egui/src/shortcuts.rs:3518
-#: crates/ui-egui/src/shortcuts.rs:3786
-#: crates/ui-egui/src/shortcuts.rs:3958
-#: crates/ui-egui/src/shortcuts.rs:3964
-#: crates/ui-egui/src/shortcuts.rs:4050
+#: crates/ui-egui/src/shortcuts.rs:3419
+#: crates/ui-egui/src/shortcuts.rs:3446
+#: crates/ui-egui/src/shortcuts.rs:3459
+#: crates/ui-egui/src/shortcuts.rs:3472
+#: crates/ui-egui/src/shortcuts.rs:3528
+#: crates/ui-egui/src/shortcuts.rs:3796
+#: crates/ui-egui/src/shortcuts.rs:3968
+#: crates/ui-egui/src/shortcuts.rs:3974
+#: crates/ui-egui/src/shortcuts.rs:4060
 #: crates/ui-egui/src/site/contour_display.rs:135
 #: crates/ui-egui/src/site/excavate.rs:207
 #: crates/ui-egui/src/site/flat.rs:296
@@ -5468,7 +5468,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/selection.rs:243
 #: crates/ui-egui/src/properties.rs:599
 #: crates/ui-egui/src/properties.rs:6682
-#: crates/ui-egui/src/shortcuts.rs:3577
+#: crates/ui-egui/src/shortcuts.rs:3587
 #: crates/ui-egui/src/standards.rs:236
 #: crates/ui-egui/src/steel.rs:331
 #: crates/ui-rune/src/discipline/ids_of_selection.rs:113
@@ -5740,7 +5740,7 @@ msgstr ""
 msgid "Centre Stringer Width (Optional)"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10757
+#: crates/ui-egui/src/canvas.rs:10765
 msgid "Centreline"
 msgstr ""
 
@@ -7608,7 +7608,7 @@ msgstr ""
 #: crates/ui-egui/src/schedgrid/checks.rs:570
 #: crates/ui-egui/src/script.rs:174
 #: crates/ui-egui/src/settings.rs:831
-#: crates/ui-egui/src/shortcuts.rs:3789
+#: crates/ui-egui/src/shortcuts.rs:3799
 #: crates/ui-egui/src/site/irrigation_check.rs:204
 #: crates/ui-egui/src/site/landscape.rs:529
 #: crates/ui-egui/src/site/limits.rs:229
@@ -8000,7 +8000,7 @@ msgstr "Disponible dans une version ultérieure"
 msgid "Comma"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3566
+#: crates/ui-egui/src/shortcuts.rs:3576
 msgid "Command"
 msgstr ""
 
@@ -8828,7 +8828,7 @@ msgstr ""
 msgid "Could not fit the 3D view: {}"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3501
+#: crates/ui-egui/src/shortcuts.rs:3511
 msgid "Could not open the file: {}"
 msgstr ""
 
@@ -8836,8 +8836,8 @@ msgstr ""
 msgid "Could not open the folder: {}"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:4116
-#: crates/ui-egui/src/shortcuts.rs:4131
+#: crates/ui-egui/src/shortcuts.rs:4126
+#: crates/ui-egui/src/shortcuts.rs:4141
 msgid "Could not write the file: {}"
 msgstr ""
 
@@ -9545,7 +9545,7 @@ msgstr ""
 #: crates/core/src/commands.rs:486
 #: crates/ui-egui/src/editor/document.rs:1419
 #: crates/ui-egui/src/lib.rs:10022
-#: crates/ui-egui/src/shortcuts.rs:999
+#: crates/ui-egui/src/shortcuts.rs:1001
 msgid "Cut Geometry"
 msgstr ""
 
@@ -10001,7 +10001,7 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:2788
 #: crates/ui-egui/src/properties.rs:7337
 #: crates/ui-egui/src/revisions.rs:567
-#: crates/ui-egui/src/shortcuts.rs:3446
+#: crates/ui-egui/src/shortcuts.rs:3456
 #: crates/ui-egui/src/site/contour_display.rs:119
 #: crates/ui-egui/src/site/flat.rs:500
 #: crates/ui-egui/src/standards.rs:921
@@ -10098,7 +10098,7 @@ msgid "Delete Plant"
 msgstr ""
 
 #: crates/ui-egui/src/reinforce.rs:515
-#: crates/ui-egui/src/shortcuts.rs:3375
+#: crates/ui-egui/src/shortcuts.rs:3385
 #: crates/ui-rune/src/discipline/reinforce.rs:563
 msgid "Delete Preset"
 msgstr "Supprimer le préréglage"
@@ -10200,7 +10200,7 @@ msgstr ""
 msgid "Delete the parameters that no value, schedule, filter, tag or formula uses."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3444
+#: crates/ui-egui/src/shortcuts.rs:3454
 msgid "Delete the preset “{}”?"
 msgstr ""
 
@@ -10764,13 +10764,13 @@ msgstr ""
 msgid "Dimension label {} sets this end: change it in Family Types."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8630
+#: crates/ui-egui/src/canvas.rs:8635
 msgid "Dimension text"
 msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:8514
-#: crates/ui-egui/src/canvas.rs:8540
-#: crates/ui-egui/src/canvas.rs:8700
+#: crates/ui-egui/src/canvas.rs:8543
+#: crates/ui-egui/src/canvas.rs:8708
 msgid "Dimension {}"
 msgstr "Cote {}"
 
@@ -10844,7 +10844,7 @@ msgstr ""
 
 #: crates/ui-egui/src/autosave.rs:363
 #: crates/ui-egui/src/classification.rs:794
-#: crates/ui-egui/src/shortcuts.rs:3529
+#: crates/ui-egui/src/shortcuts.rs:3539
 #: crates/ui-rune/src/ui/guard.rs:120
 msgid "Discard"
 msgstr "Abandonner"
@@ -10853,7 +10853,7 @@ msgstr "Abandonner"
 msgid "Discard Changes"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3527
+#: crates/ui-egui/src/shortcuts.rs:3537
 msgid "Discard the changes made here?"
 msgstr ""
 
@@ -12389,7 +12389,7 @@ msgstr "Paramètres électriques"
 msgid "Electrical Settings: the voltages, distribution systems and wire types circuits and panels refer to; sections in mm²"
 msgstr "Paramètres électriques: les tensions, systèmes de distribution et types de câbles auxquels renvoient les circuits et les tableaux; sections en mm²"
 
-#: crates/ui-egui/src/shortcuts.rs:555
+#: crates/ui-egui/src/shortcuts.rs:557
 msgid "Element Settings"
 msgstr ""
 
@@ -12419,7 +12419,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:3633
 #: crates/core/src/site/colours.rs:51
-#: crates/ui-egui/src/canvas.rs:9654
+#: crates/ui-egui/src/canvas.rs:9662
 #: crates/ui-egui/src/clouds.rs:520
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:793
@@ -12718,7 +12718,7 @@ msgstr ""
 msgid "Envelope and Energy"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8794
+#: crates/ui-egui/src/canvas.rs:8802
 msgid "Equal"
 msgstr "Égal"
 
@@ -13104,7 +13104,7 @@ msgstr ""
 msgid "Exported {} to {}."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:4113
+#: crates/ui-egui/src/shortcuts.rs:4123
 msgid "Exported."
 msgstr ""
 
@@ -13118,7 +13118,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:8003
 #: crates/ui-egui/src/plants.rs:710
 #: crates/ui-egui/src/schedgrid/exchange.rs:206
-#: crates/ui-egui/src/shortcuts.rs:3478
+#: crates/ui-egui/src/shortcuts.rs:3488
 #: crates/ui-egui/src/standards.rs:922
 #: crates/ui-egui/src/steel.rs:465
 #: crates/ui-rune/src/discipline/codecheck.rs:894
@@ -13166,7 +13166,7 @@ msgstr "Étendue"
 msgid "Exterior"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10755
+#: crates/ui-egui/src/canvas.rs:10763
 #: crates/ui-egui/src/sketch.rs:118
 msgid "Exterior Face"
 msgstr ""
@@ -14056,7 +14056,7 @@ msgid "First End"
 msgstr "Première extrémité"
 
 #: crates/ui-egui/src/stairtype.rs:507
-msgid "First and Last Step of Each Flight Only"
+msgid "First and Last Step Only"
 msgstr ""
 
 #: crates/ui-egui/src/browser_org.rs:245
@@ -15296,7 +15296,7 @@ msgstr ""
 msgid "Go"
 msgstr "Aller"
 
-#: crates/ui-egui/src/shortcuts.rs:549
+#: crates/ui-egui/src/shortcuts.rs:551
 msgid "Go Down One Story"
 msgstr ""
 
@@ -15309,7 +15309,7 @@ msgstr ""
 msgid "Go To View"
 msgstr "Atteindre la vue"
 
-#: crates/ui-egui/src/shortcuts.rs:548
+#: crates/ui-egui/src/shortcuts.rs:550
 msgid "Go Up One Story"
 msgstr ""
 
@@ -16095,7 +16095,7 @@ msgstr ""
 msgid "Help"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3481
+#: crates/ui-egui/src/shortcuts.rs:3491
 msgid "Help (Markdown)…"
 msgstr ""
 
@@ -16984,7 +16984,7 @@ msgstr "Unités d'importation"
 msgid "Import units:"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:4000
+#: crates/ui-egui/src/shortcuts.rs:4010
 msgid "Import {}"
 msgstr ""
 
@@ -17024,7 +17024,7 @@ msgstr ""
 msgid "Imported {} assets, replaced {}, renamed {}, kept {} of the project's."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:4042
+#: crates/ui-egui/src/shortcuts.rs:4052
 msgid "Imported {} bindings ({} skipped)."
 msgstr ""
 
@@ -17040,7 +17040,7 @@ msgstr "Import de {}: {}."
 msgid "Imported. New: {}. Updated: {}."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:4046
+#: crates/ui-egui/src/shortcuts.rs:4056
 msgid "Imported; the old profile is in {}."
 msgstr ""
 
@@ -17058,7 +17058,7 @@ msgstr ""
 #: crates/ui-egui/src/key_tables.rs:350
 #: crates/ui-egui/src/plants.rs:709
 #: crates/ui-egui/src/schedgrid/exchange.rs:143
-#: crates/ui-egui/src/shortcuts.rs:3475
+#: crates/ui-egui/src/shortcuts.rs:3485
 #: crates/ui-egui/src/standards.rs:923
 #: crates/ui-egui/src/standards.rs:928
 #: crates/ui-rune/src/discipline/codecheck.rs:509
@@ -17348,7 +17348,7 @@ msgstr ""
 msgid "Inside of studs"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:9501
+#: crates/ui-egui/src/canvas.rs:9509
 #: crates/ui-egui/src/stairgrips.rs:154
 msgid "Inside the rules"
 msgstr ""
@@ -17501,7 +17501,7 @@ msgstr "Échelle de l'interface"
 msgid "Interior"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10756
+#: crates/ui-egui/src/canvas.rs:10764
 #: crates/ui-egui/src/sketch.rs:117
 msgid "Interior Face"
 msgstr ""
@@ -18017,7 +18017,7 @@ msgstr "Rejoindre"
 #: crates/core/src/commands.rs:510
 #: crates/ui-egui/src/editor/document.rs:1421
 #: crates/ui-egui/src/lib.rs:10044
-#: crates/ui-egui/src/shortcuts.rs:1001
+#: crates/ui-egui/src/shortcuts.rs:1003
 msgid "Join Geometry"
 msgstr ""
 
@@ -18038,7 +18038,7 @@ msgid "Join Geometry: click the second solid form. Esc lets the first form go."
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:9878
-#: crates/ui-egui/src/shortcuts.rs:1004
+#: crates/ui-egui/src/shortcuts.rs:1006
 msgid "Join Roofs"
 msgstr ""
 
@@ -18134,7 +18134,7 @@ msgid "Keep Both"
 msgstr ""
 
 #: crates/ui-egui/src/editor/code_window.rs:234
-#: crates/ui-egui/src/shortcuts.rs:3532
+#: crates/ui-egui/src/shortcuts.rs:3542
 msgid "Keep Editing"
 msgstr ""
 
@@ -18233,7 +18233,7 @@ msgstr ""
 msgid "Key Value"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3588
+#: crates/ui-egui/src/shortcuts.rs:3598
 msgid "Key combinations"
 msgstr ""
 
@@ -18244,7 +18244,7 @@ msgstr ""
 #: crates/core/src/shortcuts.rs:70
 #: crates/ui-egui/src/archicad.rs:89
 #: crates/ui-egui/src/archicad.rs:108
-#: crates/ui-egui/src/shortcuts.rs:3298
+#: crates/ui-egui/src/shortcuts.rs:3308
 msgid "Keyboard Shortcuts"
 msgstr "Raccourcis clavier"
 
@@ -18256,7 +18256,7 @@ msgstr "Raccourcis clavier (KS): personnaliser, modifier et charger les touches 
 msgid "Keyboard Shortcuts, and Find lists every tool with its keys"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3330
+#: crates/ui-egui/src/shortcuts.rs:3340
 msgid "Keyboard presets"
 msgstr ""
 
@@ -18264,7 +18264,7 @@ msgstr ""
 msgid "Keyboard shortcuts"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2833
+#: crates/ui-egui/src/shortcuts.rs:2835
 msgid "Keyboard shortcuts applied."
 msgstr ""
 
@@ -18539,11 +18539,11 @@ msgstr ""
 msgid "Last"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:545
+#: crates/ui-egui/src/shortcuts.rs:547
 msgid "Last 3D View"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:544
+#: crates/ui-egui/src/shortcuts.rs:546
 msgid "Last Floor Plan"
 msgstr ""
 
@@ -18552,11 +18552,11 @@ msgstr ""
 msgid "Last Grid Flexible"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:546
+#: crates/ui-egui/src/shortcuts.rs:548
 msgid "Last Section"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:547
+#: crates/ui-egui/src/shortcuts.rs:549
 msgid "Last Sheet"
 msgstr ""
 
@@ -19777,7 +19777,7 @@ msgstr ""
 msgid "Lock Tread Depth: keep every tread the same depth. Turn it off to let each flight stretch or squeeze its treads, within the rules, so it ends exactly where you click."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8985
+#: crates/ui-egui/src/canvas.rs:8993
 msgid "Lock alignment"
 msgstr "Verrouiller l'alignement"
 
@@ -19785,11 +19785,11 @@ msgstr "Verrouiller l'alignement"
 msgid "Lock locks a line picked with no Offset, in a plan or an elevation"
 msgstr "Verrouiller verrouille une ligne sélectionnée sans Décalage, dans un plan ou une élévation"
 
-#: crates/ui-egui/src/canvas.rs:8587
+#: crates/ui-egui/src/canvas.rs:8592
 msgid "Lock segment {}"
 msgstr "Verrouiller le segment {}"
 
-#: crates/ui-egui/src/canvas.rs:8603
+#: crates/ui-egui/src/canvas.rs:8608
 msgid "Lock segment {} at its length, so what it measures to moves together"
 msgstr ""
 
@@ -19805,7 +19805,7 @@ msgstr "Verrouiller: chaque ligne sélectionnée est verrouillée sur ce dont el
 msgid "Lock: the dimensions this parameter labels keep its value when planes are dragged"
 msgstr "Verrouiller: les cotes que ce paramètre étiquette gardent sa valeur quand des plans sont déplacés"
 
-#: crates/ui-egui/src/canvas.rs:8964
+#: crates/ui-egui/src/canvas.rs:8972
 msgid "Locked segment {}"
 msgstr "Segment {} verrouillé"
 
@@ -19987,7 +19987,7 @@ msgstr ""
 msgid "Make Checked Type"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:9067
+#: crates/ui-egui/src/canvas.rs:9075
 msgid "Make Dimension Permanent"
 msgstr ""
 
@@ -20209,11 +20209,11 @@ msgstr ""
 msgid "Markdown (*.md)"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:4128
+#: crates/ui-egui/src/shortcuts.rs:4138
 msgid "Markdown help written."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:4101
+#: crates/ui-egui/src/shortcuts.rs:4111
 msgid "Markdown is a help file; use Help (Markdown)… to write it."
 msgstr ""
 
@@ -20847,7 +20847,7 @@ msgstr ""
 msgid "Mirror - Pick Axis: what is selected, mirrored across a line or a plane clicked; Copy keeps the original"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:553
+#: crates/ui-egui/src/shortcuts.rs:555
 msgid "Mirror About Line"
 msgstr ""
 
@@ -20861,7 +20861,7 @@ msgstr "Symétrie, tracer l'axe"
 msgid "Mirror Pick Axis"
 msgstr "Symétrie, sélectionner l'axe"
 
-#: crates/ui-egui/src/shortcuts.rs:554
+#: crates/ui-egui/src/shortcuts.rs:556
 msgid "Mirror a Copy"
 msgstr ""
 
@@ -21667,7 +21667,7 @@ msgid "Multistorey"
 msgstr ""
 
 #: crates/ui-egui/src/presets.rs:351
-#: crates/ui-egui/src/shortcuts.rs:3343
+#: crates/ui-egui/src/shortcuts.rs:3353
 msgid "My presets"
 msgstr ""
 
@@ -22118,7 +22118,7 @@ msgstr "Nouveau liste les {} premiers ; montez-en un pour le lister. Un gabarit 
 #: crates/ui-egui/src/browser.rs:1511
 #: crates/ui-egui/src/printsets.rs:143
 #: crates/ui-egui/src/publisher.rs:616
-#: crates/ui-egui/src/shortcuts.rs:3388
+#: crates/ui-egui/src/shortcuts.rs:3398
 #: crates/ui-egui/src/texttypes.rs:326
 #: crates/ui-egui/src/typeprops.rs:106
 #: crates/ui-rune/src/ui/library.rs:54
@@ -22134,7 +22134,7 @@ msgstr "Nouveau motif à partir de lignes"
 msgid "New pitch: {}°"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:9562
+#: crates/ui-egui/src/canvas.rs:9570
 msgid "New point: {}"
 msgstr ""
 
@@ -22847,15 +22847,15 @@ msgstr ""
 msgid "Not Loaded"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2192
+#: crates/ui-egui/src/shortcuts.rs:2194
 msgid "Not a binding: \"{}\""
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:1478
+#: crates/ui-egui/src/shortcuts.rs:1480
 msgid "Not a key: \"{}\""
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2273
+#: crates/ui-egui/src/shortcuts.rs:2275
 msgid "Not a shortcuts file"
 msgstr ""
 
@@ -23963,7 +23963,7 @@ msgstr "Ouvrir le dernier projet au démarrage"
 msgid "Open the project's building codes"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3497
+#: crates/ui-egui/src/shortcuts.rs:3507
 msgid "Open the saved file"
 msgstr ""
 
@@ -24276,7 +24276,7 @@ msgstr ""
 msgid "Outline Offset: a number in {}"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:9502
+#: crates/ui-egui/src/canvas.rs:9510
 #: crates/ui-egui/src/properties.rs:4999
 #: crates/ui-egui/src/stairgrips.rs:155
 msgid "Outside 1 rule"
@@ -24298,7 +24298,7 @@ msgstr ""
 msgid "Outside the property, underground"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:9503
+#: crates/ui-egui/src/canvas.rs:9511
 #: crates/ui-egui/src/properties.rs:4999
 #: crates/ui-egui/src/stairgrips.rs:156
 msgid "Outside {} rules"
@@ -26871,7 +26871,7 @@ msgstr "Conserver"
 msgid "Preset"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3388
+#: crates/ui-egui/src/shortcuts.rs:3398
 msgid "Preset name"
 msgstr ""
 
@@ -26879,19 +26879,19 @@ msgstr ""
 msgid "Preset name:"
 msgstr "Nom du préréglage:"
 
-#: crates/ui-egui/src/shortcuts.rs:2700
+#: crates/ui-egui/src/shortcuts.rs:2702
 msgid "Preset “{}” applied to the pending set."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2813
+#: crates/ui-egui/src/shortcuts.rs:2815
 msgid "Preset “{}” deleted."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2796
+#: crates/ui-egui/src/shortcuts.rs:2798
 msgid "Preset “{}” renamed."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2752
+#: crates/ui-egui/src/shortcuts.rs:2754
 msgid "Preset “{}” saved."
 msgstr ""
 
@@ -26919,7 +26919,7 @@ msgstr "Préréglages"
 msgid "Press Tab over a part to pick it alone."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3926
+#: crates/ui-egui/src/shortcuts.rs:3936
 msgid "Press a combination…"
 msgstr ""
 
@@ -27186,8 +27186,8 @@ msgstr ""
 msgid "Project Name"
 msgstr "Nom du projet"
 
-#: crates/ui-egui/src/canvas.rs:9855
-#: crates/ui-egui/src/canvas.rs:9867
+#: crates/ui-egui/src/canvas.rs:9863
+#: crates/ui-egui/src/canvas.rs:9875
 #: crates/ui-egui/src/graphics.rs:749
 #: crates/ui-rune/src/messages.rs:297
 msgid "Project North"
@@ -28390,8 +28390,8 @@ msgstr ""
 msgid "Remove"
 msgstr "Retirer"
 
-#: crates/ui-egui/src/shortcuts.rs:3556
-#: crates/ui-egui/src/shortcuts.rs:3749
+#: crates/ui-egui/src/shortcuts.rs:3566
+#: crates/ui-egui/src/shortcuts.rs:3759
 msgid "Remove All"
 msgstr ""
 
@@ -28618,7 +28618,7 @@ msgstr ""
 msgid "Rename Option"
 msgstr "Renommer l'option"
 
-#: crates/ui-egui/src/shortcuts.rs:3368
+#: crates/ui-egui/src/shortcuts.rs:3378
 msgid "Rename Preset…"
 msgstr ""
 
@@ -28716,9 +28716,9 @@ msgid "Repeating Detail: click its start and end; the group on the Options Bar r
 msgstr "Détail répétitif: cliquer son début et sa fin; le groupe de la barre des options se répète le long du tracé à chaque espacement"
 
 #: crates/ui-egui/src/parameters.rs:1856
-#: crates/ui-egui/src/shortcuts.rs:3433
-#: crates/ui-egui/src/shortcuts.rs:3459
-#: crates/ui-egui/src/shortcuts.rs:3950
+#: crates/ui-egui/src/shortcuts.rs:3443
+#: crates/ui-egui/src/shortcuts.rs:3469
+#: crates/ui-egui/src/shortcuts.rs:3960
 msgid "Replace"
 msgstr ""
 
@@ -28756,7 +28756,7 @@ msgstr "Remplacer par du texte"
 msgid "Replace With Text:"
 msgstr "Remplacer par du texte:"
 
-#: crates/ui-egui/src/shortcuts.rs:4007
+#: crates/ui-egui/src/shortcuts.rs:4017
 msgid "Replace everything"
 msgstr ""
 
@@ -28768,7 +28768,7 @@ msgstr "Remplacer les importés de même nom"
 msgid "Replace it in every cell that can be typed in, as one undo step"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3431
+#: crates/ui-egui/src/shortcuts.rs:3441
 msgid "Replace the set being edited with “{}”?"
 msgstr ""
 
@@ -28823,7 +28823,7 @@ msgstr "Paramètre de rapport"
 msgid "Reservation"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2163
+#: crates/ui-egui/src/shortcuts.rs:2165
 msgid "Reserved key: \"{}\""
 msgstr ""
 
@@ -28834,9 +28834,9 @@ msgstr ""
 #: crates/ui-egui/src/graphics.rs:1599
 #: crates/ui-egui/src/lineweights.rs:157
 #: crates/ui-egui/src/objectstyles.rs:254
-#: crates/ui-egui/src/shortcuts.rs:3511
-#: crates/ui-egui/src/shortcuts.rs:3556
-#: crates/ui-egui/src/shortcuts.rs:3746
+#: crates/ui-egui/src/shortcuts.rs:3521
+#: crates/ui-egui/src/shortcuts.rs:3566
+#: crates/ui-egui/src/shortcuts.rs:3756
 #: crates/ui-egui/src/view_house.rs:1127
 msgid "Reset"
 msgstr "Réinitialiser"
@@ -28845,7 +28845,7 @@ msgstr "Réinitialiser"
 msgid "Reset Accent"
 msgstr "Réinitialiser l'accent"
 
-#: crates/ui-egui/src/shortcuts.rs:3484
+#: crates/ui-egui/src/shortcuts.rs:3494
 msgid "Reset All"
 msgstr ""
 
@@ -29065,7 +29065,7 @@ msgstr ""
 msgid "Return Length"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3509
+#: crates/ui-egui/src/shortcuts.rs:3519
 msgid "Return every action to the starting profile?"
 msgstr ""
 
@@ -29223,7 +29223,7 @@ msgstr ""
 msgid "Revisions…"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:4105
+#: crates/ui-egui/src/shortcuts.rs:4115
 msgid "Revit XML import is supported; export it from Revit."
 msgstr ""
 
@@ -29645,7 +29645,7 @@ msgstr "Lignes de séparation de pièces"
 
 #: crates/core/src/commands.rs:2057
 #: crates/ui-egui/src/lib.rs:8375
-#: crates/ui-egui/src/shortcuts.rs:977
+#: crates/ui-egui/src/shortcuts.rs:979
 msgid "Room Separator"
 msgstr ""
 
@@ -29727,7 +29727,7 @@ msgstr ""
 msgid "Rotate Underlay: click the centre of rotation (Esc to stop)"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:552
+#: crates/ui-egui/src/shortcuts.rs:554
 msgid "Rotate a Copy"
 msgstr ""
 
@@ -30073,7 +30073,7 @@ msgstr "Exécuter"
 msgid "Run Clash Check"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:582
+#: crates/ui-egui/src/shortcuts.rs:584
 msgid "Run PyAddin Script"
 msgstr ""
 
@@ -30081,7 +30081,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:9326
 #: crates/ui-egui/src/pyaddins.rs:820
 #: crates/ui-egui/src/script.rs:134
-#: crates/ui-egui/src/shortcuts.rs:581
+#: crates/ui-egui/src/shortcuts.rs:583
 #: crates/ui-rune/src/discipline/script.rs:53
 msgid "Run Script"
 msgstr "Exécuter un script"
@@ -30219,7 +30219,7 @@ msgstr "Enregistrer sous"
 msgid "Save Code"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3360
+#: crates/ui-egui/src/shortcuts.rs:3370
 msgid "Save Current as Preset…"
 msgstr ""
 
@@ -30256,7 +30256,7 @@ msgstr "Enregistrer le motif"
 
 #: crates/ui-egui/src/presets.rs:439
 #: crates/ui-egui/src/reinforce.rs:513
-#: crates/ui-egui/src/shortcuts.rs:3408
+#: crates/ui-egui/src/shortcuts.rs:3418
 #: crates/ui-rune/src/discipline/reinforce.rs:562
 msgid "Save Preset"
 msgstr "Enregistrer le préréglage"
@@ -30745,7 +30745,7 @@ msgstr ""
 #: crates/ui-egui/src/printsets.rs:171
 #: crates/ui-egui/src/publisher.rs:896
 #: crates/ui-egui/src/revisions/add_to_sheets.rs:73
-#: crates/ui-egui/src/shortcuts.rs:3306
+#: crates/ui-egui/src/shortcuts.rs:3316
 #: crates/ui-rune/src/family/dialogs/category.rs:260
 #: crates/ui-rune/src/family/dialogs/types.rs:268
 #: crates/ui-rune/src/ui/browser.rs:47
@@ -30896,7 +30896,7 @@ msgstr "Espacement du segment {}"
 msgid "Segment {} Text"
 msgstr "Texte du segment {}"
 
-#: crates/ui-egui/src/canvas.rs:8599
+#: crates/ui-egui/src/canvas.rs:8604
 msgid "Segment {} is locked at its length: what it measures to moves together. Click to unlock it"
 msgstr ""
 
@@ -30982,7 +30982,7 @@ msgid "Select Elements by Face: on, a click on a face selects what it is of and 
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:2765
-#: crates/ui-egui/src/shortcuts.rs:538
+#: crates/ui-egui/src/shortcuts.rs:540
 msgid "Select Pinned Elements"
 msgstr ""
 
@@ -31157,6 +31157,10 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:2734
 msgid "Select one roof: the one that runs into another"
+msgstr ""
+
+#: crates/ui-egui/src/shortcuts.rs:3214
+msgid "Select one stair in a plan, a section or an elevation, then Dimension Stair."
 msgstr ""
 
 #: crates/ui-rune/src/discipline/stairtype.rs:174
@@ -31500,7 +31504,7 @@ msgid "Shaft"
 msgstr "Trémie"
 
 #: crates/core/src/commands.rs:885
-#: crates/ui-egui/src/shortcuts.rs:972
+#: crates/ui-egui/src/shortcuts.rs:974
 msgid "Shaft Opening"
 msgstr ""
 
@@ -32501,15 +32505,15 @@ msgstr ""
 msgid "Snap Right"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10561
+#: crates/ui-egui/src/canvas.rs:10569
 msgid "Snap reference cleared"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10560
+#: crates/ui-egui/src/canvas.rs:10568
 msgid "Snap reference marked"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10562
+#: crates/ui-egui/src/canvas.rs:10570
 msgid "Snap reference moved"
 msgstr ""
 
@@ -32762,7 +32766,7 @@ msgstr "Tri/Regroupement"
 #: crates/ui-egui/src/parameters.rs:1697
 #: crates/ui-egui/src/parameters.rs:2210
 #: crates/ui-egui/src/properties.rs:469
-#: crates/ui-egui/src/shortcuts.rs:3599
+#: crates/ui-egui/src/shortcuts.rs:3609
 msgid "Source"
 msgstr ""
 
@@ -33484,7 +33488,7 @@ msgstr ""
 msgid "Step in"
 msgstr "Décalage vers l'intérieur"
 
-#: crates/ui-egui/src/canvas.rs:9471
+#: crates/ui-egui/src/canvas.rs:9479
 msgid "Step {} of {} - {}"
 msgstr ""
 
@@ -34020,7 +34024,7 @@ msgstr "Connecteur d'interrupteur: ce que commande un interrupteur"
 #: crates/core/src/commands.rs:521
 #: crates/ui-egui/src/editor/document.rs:1422
 #: crates/ui-egui/src/lib.rs:10045
-#: crates/ui-egui/src/shortcuts.rs:1002
+#: crates/ui-egui/src/shortcuts.rs:1004
 msgid "Switch Join Order"
 msgstr ""
 
@@ -34277,7 +34281,7 @@ msgstr ""
 msgid "Tab: select the chain, Shift+Tab: previous"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:9514
+#: crates/ui-egui/src/canvas.rs:9522
 msgid "Tab: {} risers of {}, treads {}"
 msgstr ""
 
@@ -34860,7 +34864,7 @@ msgid "That holds no JSON answer."
 msgstr ""
 
 #: crates/ui-egui/src/presets.rs:329
-#: crates/ui-egui/src/shortcuts.rs:2723
+#: crates/ui-egui/src/shortcuts.rs:2725
 msgid "That is as many presets as are kept: delete one first"
 msgstr "C'est le nombre maximal de préréglages conservés: en supprimer un d'abord"
 
@@ -34886,7 +34890,7 @@ msgstr ""
 msgid "That is the selected roof itself. Click the roof it runs into."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:4074
+#: crates/ui-egui/src/shortcuts.rs:4084
 msgid "That is too big to be a shortcuts file."
 msgstr "Ce fichier est trop volumineux pour être un fichier de raccourcis."
 
@@ -34914,8 +34918,8 @@ msgstr ""
 msgid "That point of the work plane is too far off: click nearer the family, or turn the view."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2691
-#: crates/ui-egui/src/shortcuts.rs:2779
+#: crates/ui-egui/src/shortcuts.rs:2693
+#: crates/ui-egui/src/shortcuts.rs:2781
 msgid "That preset is no longer there"
 msgstr ""
 
@@ -34970,7 +34974,7 @@ msgstr ""
 msgid "That wall already has its line there."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10966
+#: crates/ui-egui/src/canvas.rs:10974
 msgid "That would close a loop of joins, each cutting the next: {}. Join these two the other way round, or unjoin one of the loop first."
 msgstr ""
 
@@ -35243,19 +35247,19 @@ msgstr ""
 msgid "The colours of the view house in the corner of the 3D views."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10991
+#: crates/ui-egui/src/canvas.rs:10999
 msgid "The component cuts this wall already."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10993
+#: crates/ui-egui/src/canvas.rs:11001
 msgid "The component doesn't cut this wall: there is nothing to uncut."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10989
+#: crates/ui-egui/src/canvas.rs:10997
 msgid "The component stands on a face of this wall and cuts it already."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10987
+#: crates/ui-egui/src/canvas.rs:10995
 msgid "The component's voids don't reach the wall. Move it so they pass into the wall, then cut."
 msgstr ""
 
@@ -35446,15 +35450,15 @@ msgstr ""
 msgid "The file has no parameters to import."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:4085
+#: crates/ui-egui/src/shortcuts.rs:4095
 msgid "The file has no usable bindings."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2232
+#: crates/ui-egui/src/shortcuts.rs:2234
 msgid "The file has too many bindings"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2136
+#: crates/ui-egui/src/shortcuts.rs:2138
 msgid "The file has too many lines"
 msgstr ""
 
@@ -35822,7 +35826,7 @@ msgstr ""
 msgid "The numbers each standard sets (margins, folds, pens) came with a contribution and have not been checked against the standards named."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10971
+#: crates/ui-egui/src/canvas.rs:10979
 msgid "The one to cut is joined to {} that cut it already, the most there may be. Unjoin one of them first."
 msgstr ""
 
@@ -35956,7 +35960,7 @@ msgstr ""
 msgid "The points that shape the top least go first; split lines and their ends stay."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2733
+#: crates/ui-egui/src/shortcuts.rs:2735
 msgid "The presets hold as many bindings as are kept: delete one first"
 msgstr ""
 
@@ -36991,15 +36995,15 @@ msgstr ""
 msgid "These tags name different kinds of element, and a tag type is for one."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10959
+#: crates/ui-egui/src/canvas.rs:10967
 msgid "These two are joined already. Switch Join Order changes which cuts which."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10961
+#: crates/ui-egui/src/canvas.rs:10969
 msgid "These two aren't joined."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10957
+#: crates/ui-egui/src/canvas.rs:10965
 msgid "These two don't meet. Move one so they overlap or share a face, then join them."
 msgstr ""
 
@@ -37197,7 +37201,7 @@ msgstr ""
 msgid "This has no type or material to keep a number."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:4068
+#: crates/ui-egui/src/shortcuts.rs:4078
 msgid "This is a help file to read. Use .bks, .txt or .json to import."
 msgstr ""
 
@@ -38156,8 +38160,8 @@ msgstr ""
 msgid "Trip"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:9856
-#: crates/ui-egui/src/canvas.rs:9868
+#: crates/ui-egui/src/canvas.rs:9864
+#: crates/ui-egui/src/canvas.rs:9876
 #: crates/ui-egui/src/graphics.rs:750
 #: crates/ui-rune/src/messages.rs:379
 msgid "True North"
@@ -38287,7 +38291,7 @@ msgstr ""
 msgid "Two {} are called {}."
 msgstr "Deux {} portent le même nom: {}."
 
-#: crates/ui-egui/src/shortcuts.rs:3302
+#: crates/ui-egui/src/shortcuts.rs:3312
 msgid "Two- and three-key shortcuts are typed plainly, W then A for Wall. A combination runs only as it is assigned here: Ctrl+D does nothing until it is."
 msgstr ""
 
@@ -38630,7 +38634,7 @@ msgstr "Hauteur non connectée"
 #: crates/core/src/commands.rs:502
 #: crates/ui-egui/src/editor/document.rs:1419
 #: crates/ui-egui/src/lib.rs:10022
-#: crates/ui-egui/src/shortcuts.rs:1000
+#: crates/ui-egui/src/shortcuts.rs:1002
 msgid "Uncut Geometry"
 msgstr ""
 
@@ -38661,7 +38665,7 @@ msgstr ""
 msgid "Underlay Settings"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3237
+#: crates/ui-egui/src/shortcuts.rs:3247
 msgid "Underlay Settings is for a plan, a section or an elevation"
 msgstr ""
 
@@ -38863,7 +38867,7 @@ msgstr ""
 #: crates/core/src/commands.rs:529
 #: crates/ui-egui/src/editor/document.rs:1423
 #: crates/ui-egui/src/lib.rs:10046
-#: crates/ui-egui/src/shortcuts.rs:1003
+#: crates/ui-egui/src/shortcuts.rs:1005
 msgid "Unjoin Geometry"
 msgstr ""
 
@@ -38876,7 +38880,7 @@ msgid "Unjoin Geometry: click the form it is joined to. Esc lets the first form 
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:9883
-#: crates/ui-egui/src/shortcuts.rs:1005
+#: crates/ui-egui/src/shortcuts.rs:1007
 msgid "Unjoin Roofs"
 msgstr ""
 
@@ -38892,20 +38896,20 @@ msgstr ""
 msgid "Unjoined: {} and {}."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2157
-#: crates/ui-egui/src/shortcuts.rs:2213
+#: crates/ui-egui/src/shortcuts.rs:2159
 #: crates/ui-egui/src/shortcuts.rs:2215
-#: crates/ui-egui/src/shortcuts.rs:2248
+#: crates/ui-egui/src/shortcuts.rs:2217
+#: crates/ui-egui/src/shortcuts.rs:2250
 msgid "Unknown action: \"{}\""
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:1492
-#: crates/ui-egui/src/shortcuts.rs:1521
-#: crates/ui-egui/src/shortcuts.rs:1526
+#: crates/ui-egui/src/shortcuts.rs:1494
+#: crates/ui-egui/src/shortcuts.rs:1523
+#: crates/ui-egui/src/shortcuts.rs:1528
 msgid "Unknown key: \"{}\""
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:1488
+#: crates/ui-egui/src/shortcuts.rs:1490
 msgid "Unknown modifier: \"{}\""
 msgstr ""
 
@@ -38943,7 +38947,7 @@ msgstr ""
 msgid "Unlock"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:8942
+#: crates/ui-egui/src/canvas.rs:8950
 msgid "Unlock alignment"
 msgstr "Déverrouiller l'alignement"
 
@@ -39364,7 +39368,7 @@ msgstr ""
 msgid "Version {}"
 msgstr "Version {}"
 
-#: crates/ui-egui/src/shortcuts.rs:2177
+#: crates/ui-egui/src/shortcuts.rs:2179
 msgid "Version {} is not supported"
 msgstr ""
 
@@ -41319,12 +41323,12 @@ msgstr "`{}` n'est pas une hauteur"
 #: crates/ui-egui/src/camera.rs:168
 #: crates/ui-egui/src/camera.rs:185
 #: crates/ui-egui/src/canvas.rs:7601
-#: crates/ui-egui/src/canvas.rs:8647
-#: crates/ui-egui/src/canvas.rs:8704
-#: crates/ui-egui/src/canvas.rs:9098
-#: crates/ui-egui/src/canvas.rs:9115
-#: crates/ui-egui/src/canvas.rs:9232
-#: crates/ui-egui/src/canvas.rs:9254
+#: crates/ui-egui/src/canvas.rs:8652
+#: crates/ui-egui/src/canvas.rs:8712
+#: crates/ui-egui/src/canvas.rs:9106
+#: crates/ui-egui/src/canvas.rs:9123
+#: crates/ui-egui/src/canvas.rs:9240
+#: crates/ui-egui/src/canvas.rs:9262
 #: crates/ui-egui/src/curtain.rs:171
 #: crates/ui-egui/src/curtain.rs:185
 #: crates/ui-egui/src/draw.rs:374
@@ -41632,7 +41636,7 @@ msgstr ""
 msgid "a whole number"
 msgstr "un nombre entier"
 
-#: crates/ui-egui/src/shortcuts.rs:3382
+#: crates/ui-egui/src/shortcuts.rs:3392
 #: crates/ui-rune/src/messages.rs:409
 msgid "active"
 msgstr ""
@@ -42144,7 +42148,7 @@ msgstr ""
 msgid "mm/h, for the place and the return period. Blank: the project's Site and Climate, else the storm code's"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3382
+#: crates/ui-egui/src/shortcuts.rs:3392
 msgid "modified"
 msgstr ""
 
@@ -42599,7 +42603,7 @@ msgstr ""
 msgid "the next free name"
 msgstr "le prochain nom libre"
 
-#: crates/ui-egui/src/canvas.rs:9229
+#: crates/ui-egui/src/canvas.rs:9237
 #: crates/ui-rune/src/tempdim.rs:142
 msgid "the opening has to stay on its wall"
 msgstr "l'ouverture doit rester sur son mur"
@@ -42988,7 +42992,7 @@ msgstr "{} à x {}, y {}"
 msgid "{} bars in {} rows: {} of steel, {} kg."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:4002
+#: crates/ui-egui/src/shortcuts.rs:4012
 msgid "{} bindings read; {} errors."
 msgstr ""
 
@@ -43275,7 +43279,7 @@ msgstr ""
 msgid "{} has no keynote number yet."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10985
+#: crates/ui-egui/src/canvas.rs:10993
 msgid "{} has no void that cuts a host. Give it one in the Family Editor (a void that cuts the host, or both), then cut."
 msgstr ""
 
@@ -43314,7 +43318,7 @@ msgstr "{} héberge maintenant la session: les autres s'y sont rendus"
 msgid "{} in · {} out · {} total"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10949
+#: crates/ui-egui/src/canvas.rs:10957
 msgid "{} is a curtain wall: its panels and mullions can't be joined or cut."
 msgstr ""
 
@@ -43481,7 +43485,7 @@ msgstr "{} n'est pas parallèle à cette vue. Ouvrir une vue qui le montre à pl
 msgid "{} isn't scaled: Scale takes reference planes and reference lines; a form is sized by its dimensions and parameters."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10983
+#: crates/ui-egui/src/canvas.rs:10991
 msgid "{} isn't set to Cut with Voids When Loaded. Turn it on in the family's Family Category and Parameters, then cut."
 msgstr ""
 
@@ -43672,7 +43676,7 @@ msgstr ""
 msgid "{} of {} pages ({} × {})"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:9474
+#: crates/ui-egui/src/canvas.rs:9482
 #: crates/ui-egui/src/stairgrips.rs:140
 msgid "{} of {} risers"
 msgstr "{} sur {} contremarches"
@@ -43685,11 +43689,11 @@ msgstr ""
 msgid "{} of {} types selected"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:9486
+#: crates/ui-egui/src/canvas.rs:9494
 msgid "{} of {} up, at {}"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10760
+#: crates/ui-egui/src/canvas.rs:10768
 #: crates/ui-egui/src/orbit/gutters.rs:156
 #: crates/ui-egui/src/orbit.rs:3901
 #: crates/ui-egui/src/route_draw.rs:151
@@ -43896,7 +43900,7 @@ msgstr ""
 msgid "{} solids, {} triangles"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10948
+#: crates/ui-egui/src/canvas.rs:10956
 msgid "{} stands in a curtain wall's panel: it can't be joined or cut."
 msgstr ""
 
@@ -44504,11 +44508,11 @@ msgstr ""
 msgid "{}…"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3990
+#: crates/ui-egui/src/shortcuts.rs:4000
 msgid "“{}” assigned to “{}”."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2714
+#: crates/ui-egui/src/shortcuts.rs:2716
 msgid "“{}” is a built-in preset's name"
 msgstr ""
 
@@ -44516,7 +44520,7 @@ msgstr ""
 msgid "“{}” is a parameter of another kind here. Rename it in Project Parameters to number elements."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3944
+#: crates/ui-egui/src/shortcuts.rs:3954
 msgid "“{}” is already assigned to “{}”."
 msgstr ""
 
@@ -44528,7 +44532,7 @@ msgstr ""
 msgid "… and {} more"
 msgstr "… et {} de plus"
 
-#: crates/ui-egui/src/shortcuts.rs:4019
+#: crates/ui-egui/src/shortcuts.rs:4029
 msgid "…and {} more"
 msgstr ""
 
@@ -56342,4 +56346,7 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/stairtype.rs:394
 #~ msgid "How thick the steel plate of each riser is."
+#~ msgstr ""
+#: crates/ui-egui/src/stairtype.rs:507
+#~ msgid "First and Last Step of Each Flight Only"
 #~ msgstr ""
