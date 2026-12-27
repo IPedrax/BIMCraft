@@ -993,7 +993,9 @@ holds it too (`template {stairs}`, taken `from` a plan) and controls it as a set
 and View Templates has the template's own Stair Display row. A stair's plan edges are
 references a dimension measures to (`Face::Edge`, `stairs::reference_edges`). IFC writes a stair's flights, landings, stringers
 (`IfcMember .STRINGER.`) and finishes as its type builds them, with `Pset_StairCommon`, `Pset_StairFlightCommon`, the flights'
-lengths and `BIMCraft_Stair` (the stair and its type as JSON), which an import makes a stair again. `stair_storeys` makes a
+lengths and `BIMCraft_Stair` (the stair and its type as JSON), which an import makes a stair again. `stair_numbers` numbers the stairs, `Stair 1`,
+`Stair 2`, from the lowest up and in reading order; the number is the stair's Mark, so tags read it, and once stairs have
+numbers a new one gets the next (`stairs/numbers.rs`). `stair_storeys` makes a
 multistorey stair a stair for each storey; `stair_sketch {back}` makes a converted stair the stair it was (`Stair::unsketched`).
 A project's **building code** is the rules its stairs are held to (the codes, their sources, a project's own, XML, and the
 rule that every check is fast and spatial: [building codes](building-codes.md)): a new stair starts with its riser, going and
