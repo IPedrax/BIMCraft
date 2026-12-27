@@ -202,7 +202,7 @@ fn detail_lines_selected_become_a_group_placed_again_from_the_detail_panel_and_u
     // Annotate > Detail Group places another where clicked, the Options Bar naming it.
     key(&mut h, Key::Escape);
     press(&mut h, "Annotate");
-    press_in_panel(&mut h, "Detail", "Detail Group");
+    press(&mut h, "Detail Group");
     assert_eq!(h.state().tool, Tool::DetailGroup);
     assert!(h.query_by_label("Group").is_some());
     click(&mut h, P2(5000.0, 3000.0));
@@ -228,7 +228,7 @@ fn repeating_detail_lays_the_group_on_the_options_bar_along_two_clicks_every_spa
     shortcut(&mut h, "GP");
     key(&mut h, Key::Escape);
     press(&mut h, "Annotate");
-    press_in_panel(&mut h, "Detail", "Repeating Detail");
+    press(&mut h, "Repeating Detail");
     assert_eq!(h.state().tool, Tool::RepeatingDetail(None));
     type_into(&mut h, "Spacing:", "500");
     click(&mut h, P2(1000.0, 3000.0));
