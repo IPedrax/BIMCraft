@@ -150,6 +150,11 @@ const REVEAL_VOIDS: u64 = 125;
 /// A stair's nosing and its cove where they are of a material of their own, each a covering, and that material.
 const STAIR_TRIM: u64 = 130;
 const STAIR_TRIM_MATERIALS: u64 = 131;
+/// A routed run's end or a component's connector (`routing::exchange`), the ports nested in each product, and each pair
+/// of them joined.
+const PORT: u64 = 132;
+const PORT_NESTS: u64 = 133;
+const PORT_JOINS: u64 = 134;
 
 /// Site footprint metadata in curve order: Names, Guids and Levels (native GUIDs).
 pub const PROPERTY_LINES: &str = "BIMCraft_PropertyLines";
@@ -173,10 +178,10 @@ pub fn foreign_set(name: &str) -> bool {
 }
 
 /// Whether the export writes property `name` of set `set` itself, from what an element is: its `LoadBearing` and `Status` in
-/// its `Pset_*Common`, a device's poles, power factor and voltage. A value of a parameter of that name there is the export's.
+/// its `Pset_*Common`, a device's poles, power factor and voltage. Walls have no built-in structural flag.
 pub fn own_property(set: &str, name: &str) -> bool {
     let common = set.starts_with("Pset_") && set.ends_with("Common");
-    (common && matches!(name, "LoadBearing" | "Status"))
+    (common && (name == "Status" || (name == "LoadBearing" && set != "Pset_WallCommon")))
         || (set == DEVICE_SET && matches!(name, "NumberOfPoles" | "PowerFactor" | "RatedVoltage"))
         || stair_property(set, name)
 }
@@ -651,6 +656,52 @@ pub fn expand(text: &str) -> Option<u128> {
             (v >> 122 == 0).then_some((v << 6) | d)
         })
         .filter(|_| DIGITS.iter().position(|x| *x == b[0]).is_some_and(|d| d < 4))
+}
+
+/// The model's ports written into `w` (`routing::exchange`): each an `IfcDistributionPort` placed over its owner's storey,
+/// its z axis the way out of its owner, nested in its owner's product (in IFC2x3, where only like nests in like, each joined to
+/// it by an `IfcRelConnectsPortToElement`); two joined an `IfcRelConnectsPorts`. A port whose owner
+/// was not written (`products`) is left out, and so is a pair with one.
+fn ports(w: &mut Step, m: &Model, products: &BTreeMap<Id, u64>, storeys: &BTreeMap<Guid, (u64, u64)>) {
+    use crate::routing::exchange;
+    let ports = exchange::ports(m);
+    let key = |p: &exchange::Port| (p.owner << 16) ^ (p.index as u64 & 0xffff);
+    let mut ents: Vec<Option<u64>> = Vec::with_capacity(ports.len());
+    let mut nested: BTreeMap<Id, Vec<u64>> = BTreeMap::new();
+    for p in &ports {
+        let (true, Some(&(_, storey))) = (products.contains_key(&p.owner), storeys.get(&p.level)) else {
+            ents.push(None);
+            continue;
+        };
+        // Any x square to the way out.
+        let across = if p.out[2].abs() < 0.9 { [0.0, 0.0, 1.0] } else { [1.0, 0.0, 0.0] };
+        let x = crate::view3d::unit(crate::view3d::cross(across, p.out));
+        let at = w.place_tilted(storey, (p.at[0], p.at[1], p.at[2] - m.elevation(p.level)), p.out, x);
+        let ent = w.add(format!(
+            "IFCDISTRIBUTIONPORT({},$,'Port {}',$,$,#{at},$,{},{},{})",
+            w.guid(PORT, key(p)),
+            p.index + 1,
+            exchange::ifc_flow(p.flow),
+            exchange::ifc_port_type(p.carrier),
+            exchange::ifc_system(p.domain.as_deref())
+        ));
+        match products.get(&p.owner) {
+            Some(product) if w.schema == Schema::Ifc2x3 => {
+                w.add(format!("IFCRELCONNECTSPORTTOELEMENT({},$,$,$,#{ent},#{product})", w.guid(PORT_NESTS, key(p))));
+            }
+            _ => nested.entry(p.owner).or_default().push(ent),
+        }
+        ents.push(Some(ent));
+    }
+    for (owner, list) in &nested {
+        let Some(product) = products.get(owner) else { continue };
+        w.add(format!("IFCRELNESTS({},$,$,$,#{product},({}))", w.guid(PORT_NESTS, *owner), refs(list)));
+    }
+    for (i, j) in exchange::joined(&ports) {
+        let (Some(Some(a)), Some(Some(b))) = (ents.get(i), ents.get(j)) else { continue };
+        let pair = key(&ports[i]).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ key(&ports[j]);
+        w.add(format!("IFCRELCONNECTSPORTS({},$,$,$,#{a},#{b},$)", w.guid(PORT_JOINS, pair)));
+    }
 }
 
 /// A GUID's 128 bits folded to 64, to seed what an element writes beside itself.
@@ -1562,6 +1613,27 @@ impl Step {
     fn body_along(&mut self, profile: u64, at: u64, depth: f64) -> u64 {
         let solid = self.add(format!("IFCEXTRUDEDAREASOLID(#{profile},#{at},#{},{})", self.z, real(depth)));
         let rep = self.add(format!("IFCSHAPEREPRESENTATION(#{},'Body','SweptSolid',(#{solid}))", self.body));
+        self.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))"))
+    }
+
+    /// A disk of `radius` swept along each straight piece of `path` (a sweep round a sharp corner is no solid IfcOpenShell
+    /// builds), as one body.
+    fn disks_along(&mut self, path: &[P3], radius: f64) -> u64 {
+        let pts: Vec<u64> =
+            path.iter().map(|q| self.add(format!("IFCCARTESIANPOINT(({},{},{}))", real(q[0]), real(q[1]), real(q[2])))).collect();
+        let radius = real(radius);
+        let mut disks = Vec::new();
+        for (piece, ends) in pts.windows(2).zip(path.windows(2)) {
+            if let ([a, b], [p, q]) = (piece, ends)
+                && crate::rebar::length(&[*p, *q]) > crate::model::TOL
+            {
+                let line = self.add(format!("IFCPOLYLINE((#{a},#{b}))"));
+                // IFC2x3 requires where the sweep starts and ends: the whole of its one segment, 0 to 1.
+                let ends = if self.schema == Schema::Ifc2x3 { "0.,1." } else { "$,$" };
+                disks.push(self.add(format!("IFCSWEPTDISKSOLID(#{line},{radius},$,{ends})")));
+            }
+        }
+        let rep = self.add(format!("IFCSHAPEREPRESENTATION(#{},'Body','AdvancedSweptSolid',({}))", self.body, refs(&disks)));
         self.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))"))
     }
 
@@ -2907,6 +2979,13 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 else {
                     continue;
                 };
+                // A routed run's body runs between its fittings' connectors (`routing::fitting`), as it is drawn.
+                let mut g = crate::routing::fitting::drawn(m, id, &g).0;
+                // One that follows the ground is a disk swept along each stretch of it.
+                let path = crate::irrigation::follow::path(m, id, e);
+                if let Some([a, .., b]) = path.as_deref() {
+                    (g.a, g.b) = (*a, *b);
+                }
                 // Placed at the start of its centre line; its section's x across it, level, its y up.
                 let at = w.place(Some(storey), (g.a[0], g.a[1], g.a[2] - m.elevation(r.level)), None);
                 // A beam's section is its type's, which the type's material profile set holds too.
@@ -2920,16 +2999,25 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 } else {
                     w.rectangle(P2(0.0, 0.0), P2(g.width, g.depth))
                 };
-                let axis = crate::view3d::unit(crate::view3d::sub(g.b, g.a));
-                let across = if g.vertical() { [1.0, 0.0, 0.0] } else { crate::view3d::unit([-axis[1], axis[0], 0.0]) };
-                let along = w.aim(axis, across);
-                let shape = w.body_along(profile, along, g.length());
+                let shape = if let Some(path) = &path {
+                    let from: Vec<P3> = path.iter().map(|q| crate::view3d::sub(*q, g.a)).collect();
+                    w.disks_along(&from, g.width / 2.0)
+                } else {
+                    let axis = crate::view3d::unit(crate::view3d::sub(g.b, g.a));
+                    let across = if g.vertical() { [1.0, 0.0, 0.0] } else { crate::view3d::unit([-axis[1], axis[0], 0.0]) };
+                    let along = w.aim(axis, across);
+                    w.body_along(profile, along, g.length())
+                };
                 let ent = w.add(format!(
                     "{class}({},$,{},$,{},#{at},#{shape},'{id}',{kind})",
                     w.guid(ELEMENT, id),
                     s(&r.type_name),
-                    // A curb says what it is, since IFC4 has no class for one.
-                    if matches!(e, Element::Curb(_)) { "'CURB'".to_string() } else { s(&r.type_name) }
+                    // A curb and an irrigation pipe say what they are, since IFC4 has no class or type for them.
+                    match e {
+                        Element::Curb(_) => "'CURB'".to_string(),
+                        Element::IrrigationPipe(_) => "'IRRIGATION'".to_string(),
+                        _ => s(&r.type_name),
+                    }
                 ));
                 contained.entry(r.level).or_default().push(ent);
                 products.insert(id, ent);
@@ -2964,8 +3052,9 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     let material = w.material(m, &t.material);
                     w.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,(#{ent}),#{material})", w.guid(RUN_MATERIALS, id)));
                 }
-                if !r.system.is_empty() {
-                    systems.entry(&r.system).or_default().push(ent);
+                let system = m.run_system(e.category(), r);
+                if !system.is_empty() {
+                    systems.entry(system).or_default().push(ent);
                 }
                 // Where its heights are on its section, and which category it is, for a reader that finds only a class.
                 let props = [w.text_property("Justification", None, r.justify.word()), w.text_property("Category", None, e.category())];
@@ -2976,6 +3065,10 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             Element::Component(cp) => {
                 let (Some(&(_, storey)), Some(f)) = (storeys.get(&cp.level), m.families.get(&cp.family)) else { continue };
                 let mut pieces = m.component_family_pieces(cp);
+                // A fitting drawn one way at each detail level is written as its finest.
+                if f.routing.is_some() {
+                    pieces.retain(|p| p.vis.is_none_or(|v| v.fine));
+                }
                 if pieces.is_empty() {
                     continue;
                 }
@@ -3490,22 +3583,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             Element::Rebar(rb) => {
                 let Some(&(_, storey)) = storeys.get(&rb.level) else { continue };
                 let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
-                let pts: Vec<u64> =
-                    rb.path.iter().map(|q| w.add(format!("IFCCARTESIANPOINT(({},{},{}))", real(q[0]), real(q[1]), real(q[2])))).collect();
-                let radius = real(rb.diameter / 2.0);
-                let mut disks = Vec::new();
-                for (piece, ends) in pts.windows(2).zip(rb.path.windows(2)) {
-                    if let ([a, b], [p, q]) = (piece, ends)
-                        && crate::rebar::length(&[*p, *q]) > crate::model::TOL
-                    {
-                        let line = w.add(format!("IFCPOLYLINE((#{a},#{b}))"));
-                        // IFC2x3 requires where the sweep starts and ends: the whole of its one segment, 0 to 1.
-                        let ends = if w.schema == Schema::Ifc2x3 { "0.,1." } else { "$,$" };
-                        disks.push(w.add(format!("IFCSWEPTDISKSOLID(#{line},{radius},$,{ends})")));
-                    }
-                }
-                let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body','AdvancedSweptSolid',({}))", w.body, refs(&disks)));
-                let shape = w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))"));
+                let shape = w.disks_along(&rb.path, rb.diameter / 2.0);
                 let area = std::f64::consts::PI * rb.diameter * rb.diameter / 4.0;
                 let ent = w.add(format!(
                     "IFCREINFORCINGBAR({},$,{},$,$,#{at},#{shape},'{id}',{},{},{},{},.NOTDEFINED.,.PLAIN.)",
@@ -3535,9 +3613,12 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     None => pieces.iter().map(|(face, rise)| w.brep(face, m.elevation(r.level), *rise)).collect(),
                 };
                 let shape = w.solid(&breps, &[]);
+                // One slope, its other edges raising none, is a shed whatever its gables; two or more are a gable's or a hip's.
+                let one = || m.roof_faces(r).is_ok_and(|faces| faces.len() == 1);
                 let kind = match (&r.extrusion, r.slope == 0.0, r.gable || !r.gables.is_empty()) {
                     (Some(x), ..) => [".SHED_ROOF.", ".GABLE_ROOF."].get(x.profile.len().saturating_sub(2)).unwrap_or(&".FREEFORM."),
                     (None, true, _) => ".FLAT_ROOF.",
+                    (None, false, _) if one() => ".SHED_ROOF.",
                     (None, false, true) => ".GABLE_ROOF.",
                     (None, false, false) => ".HIP_ROOF.",
                 };
@@ -3923,6 +4004,9 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         let system = w.add(format!("IFCSYSTEM({},$,{},$,$)", w.guid(SYSTEMS, key), s(name)));
         w.add(format!("IFCRELASSIGNSTOGROUP({},$,$,$,({}),$,#{system})", w.guid(SYSTEM_MEMBERS, key), refs(members)));
     }
+    // Each routed run's ends and each component's connectors of a carrier are ports nested in their product, and two that meet
+    // are joined (`routing::exchange`): IFC4's IfcDistributionPort, IfcRelNests and IfcRelConnectsPorts.
+    ports(&mut w, m, &products, &storeys);
     // A distribution system is an IfcDistributionSystem, electrical, its boards assigned to it and the building it serves.
     let mut distribution_entity: BTreeMap<&str, u64> = BTreeMap::new();
     for (name, members) in &distribution {
@@ -4044,7 +4128,10 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             let set = p.sets.get(e.category()).map_or(PARAMETERS, String::as_str);
             // A typed stair's `Reference` is its type's, written with it.
             let typed = matches!(e, Element::Stair(st) if !st.type_name.is_empty());
-            if own_property(set, name) || (typed && set == "Pset_StairCommon" && name == "Reference") {
+            if own_property(set, name)
+                || (typed && set == "Pset_StairCommon" && name == "Reference")
+                || (set == "Pset_WallCommon" && name == "LoadBearing" && p.kind != ParameterKind::YesNo)
+            {
                 continue;
             }
             let value = match (p.kind, v, v.as_f64()) {
@@ -5103,6 +5190,53 @@ mod tests {
         );
         assert_eq!(f.matches("'Pset_ColumnCommon'").count(), 1);
         dangling(&f);
+    }
+
+    #[test]
+    fn wall_load_bearing_round_trips_as_a_yes_no_property() {
+        use crate::graphics::testing::{house, run};
+        let mut s = Session::new();
+        let walls = house(&mut s);
+        run(
+            &mut s,
+            "parameter",
+            json!({"name": "LoadBearing", "kind": "yesno", "categories": ["wall", "floor"],
+                "sets": {"wall": "Pset_WallCommon", "floor": "Pset_SlabCommon"}}),
+        );
+        run(
+            &mut s,
+            "parameter",
+            json!({"name": "IsExternal", "kind": "yesno", "categories": ["wall"],
+                "sets": {"wall": "Pset_WallCommon"}}),
+        );
+        run(&mut s, "modify", json!({"id": walls[0], "params": {"LoadBearing": true, "IsExternal": true}}));
+        run(&mut s, "modify", json!({"id": walls[1], "params": {"LoadBearing": false}}));
+
+        let check = |f: &str| {
+            let output = of_kind(f, "IFCWALL");
+            assert_eq!(output.len(), 4);
+            let mut counts = [0; 2];
+            for ent in output {
+                let props = set_of(f, ent, "Pset_WallCommon");
+                for (i, value) in [".T.", ".F."].iter().enumerate() {
+                    if props.contains(&format!("IFCPROPERTYSINGLEVALUE('LoadBearing',$,IFCBOOLEAN({value}),$)")) {
+                        counts[i] += 1;
+                        if i == 0 {
+                            assert!(props.contains(&"IFCPROPERTYSINGLEVALUE('IsExternal',$,IFCBOOLEAN(.T.),$)".to_string()));
+                        }
+                    }
+                }
+            }
+            assert_eq!(counts, [1, 1]);
+            assert_eq!(f.matches("'Pset_WallCommon'").count(), 2);
+            dangling(f);
+        };
+        let f = export(&s.model);
+        check(&f);
+        let imported = crate::import::ifc(f.as_bytes(), "LoadBearing").unwrap();
+        assert_eq!(imported.model.parameters["LoadBearing"].kind, ParameterKind::YesNo);
+        assert_eq!(imported.model.parameters["LoadBearing"].sets["wall"], "Pset_WallCommon");
+        check(&export(&imported.model));
     }
 
     #[test]

@@ -329,6 +329,18 @@ fn fold_latin(c: char) -> char {
     }
 }
 
+/// Element `id`'s category name in the interface: table annotations keep their own kinds' names (`Graphic Schedule`, `Legend`,
+/// `Note Block`) rather than the shared `table` category's.
+pub fn element_category(model: &bimcraft_core::model::Model, id: bimcraft_core::model::Id, several: bool) -> String {
+    match model.elements.get(id) {
+        Some(bimcraft_core::model::Element::Table(table)) if table.kind == bimcraft_core::table::TableKind::GraphicSchedule => {
+            return t(if several { "Graphic Schedules" } else { "Graphic Schedule" }).to_string();
+        }
+        _ => {}
+    }
+    category(model.elements.get(id).map_or("element", |e| bimcraft_core::graphics::named_category(model, e)), several)
+}
+
 /// An element category's name, of one (`Wall`) or of several (`Walls`).
 pub fn category(category: &str, several: bool) -> String {
     let (one, many) = match category {
@@ -344,6 +356,7 @@ pub fn category(category: &str, several: bool) -> String {
         "dimension" => (msg!("category", "Dimension"), msg!("category-plural", "Dimensions")),
         "tag" => (msg!("category", "Tag"), msg!("category-plural", "Tags")),
         "section" => (msg!("category", "Section"), msg!("category-plural", "Sections")),
+        "drafting" => (msg!("category", "Drafting View"), msg!("category-plural", "Drafting Views")),
         "elevation" => (msg!("category", "Elevation"), msg!("category-plural", "Elevations")),
         "camera" => (msg!("category", "Camera"), msg!("category-plural", "Cameras")),
         "sheet" => (msg!("category", "Sheet"), msg!("category-plural", "Sheets")),
@@ -361,6 +374,10 @@ pub fn category(category: &str, several: bool) -> String {
         "drain" => (msg!("category", "Drain"), msg!("category-plural", "Drains")),
         "pipefitting" => (msg!("category", "Pipe Fitting"), msg!("category-plural", "Pipe Fittings")),
         "pipeaccessory" => (msg!("category", "Pipe Accessory"), msg!("category-plural", "Pipe Accessories")),
+        "ductfitting" => (msg!("category", "Duct Fitting"), msg!("category-plural", "Duct Fittings")),
+        "ductaccessory" => (msg!("category", "Duct Accessory"), msg!("category-plural", "Duct Accessories")),
+        "cabletrayfitting" => (msg!("category", "Cable Tray Fitting"), msg!("category-plural", "Cable Tray Fittings")),
+        "conduitfitting" => (msg!("category", "Conduit Fitting"), msg!("category-plural", "Conduit Fittings")),
         "equipment" => (msg!("category", "Electrical Equipment"), msg!("category-plural", "Electrical Equipment")),
         "outlet" => (msg!("category", "Outlet"), msg!("category-plural", "Outlets")),
         "switch" => (msg!("category", "Switch"), msg!("category-plural", "Switches")),
@@ -416,6 +433,11 @@ pub fn category(category: &str, several: bool) -> String {
         "footing" => (msg!("category", "Footing"), msg!("category-plural", "Footings")),
         "stripfooting" => (msg!("category", "Strip Footing"), msg!("category-plural", "Strip Footings")),
         "pipe" => (msg!("category", "Pipe"), msg!("category-plural", "Pipes")),
+        "irrigationpipe" => (msg!("category", "Irrigation Pipe"), msg!("category-plural", "Irrigation Pipes")),
+        "irrigationsprinkler" => (msg!("category", "Irrigation Sprinkler"), msg!("category-plural", "Irrigation Sprinklers")),
+        "irrigationvalve" => (msg!("category", "Irrigation Valve"), msg!("category-plural", "Irrigation Valves")),
+        // A schedule's category alone: a row for each zone.
+        "irrigationzone" => (msg!("category", "Irrigation Zone"), msg!("category-plural", "Irrigation Zones")),
         "duct" => (msg!("category", "Duct"), msg!("category-plural", "Ducts")),
         "conduit" => (msg!("category", "Conduit"), msg!("category-plural", "Conduits")),
         "cabletray" => (msg!("category", "Cable Tray"), msg!("category-plural", "Cable Trays")),
@@ -427,6 +449,7 @@ pub fn category(category: &str, several: bool) -> String {
         "groundconductor" => (msg!("category", "Earthing Conductor"), msg!("category-plural", "Earthing Conductors")),
         "text" => (msg!("category", "Text Note"), msg!("category-plural", "Text Notes")),
         "table" => (msg!("category", "TextTable"), msg!("category-plural", "TextTables")),
+        "graphiclegend" => (msg!("category", "Graphic Legend"), msg!("category-plural", "Graphic Legends")),
         "line" => (msg!("category", "Detail Line"), msg!("category-plural", "Lines")),
         "revision" => (msg!("category", "Revision"), msg!("category-plural", "Revisions")),
         "revisioncloud" => (msg!("category", "Revision Cloud"), msg!("category-plural", "Revision Clouds")),

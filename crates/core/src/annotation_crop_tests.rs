@@ -188,7 +188,7 @@ fn a_view_on_a_sheet_stays_where_it_is_as_its_margins_change() {
     // Its title goes under the margin: 40 mm, less the 12 the frame leaves.
     assert!((high - title(&s) - 28.0).abs() < 1e-6, "{high} {}", title(&s));
     let sheet_id = s.model.sheets()[0];
-    let (_, traced) = sheet::draw_traced(&s.model, sheet_id).unwrap();
+    let (_, traced) = sheet::draw_with_projection(&s.model, sheet_id, false).unwrap().unwrap();
     assert!(traced.iter().any(|(_, e)| *e == near));
     // On paper of its own it takes the margins in, the model where it was from the frame's middle.
     let alone = sheet::draw_view(&s.model, PLAN, 100.0).unwrap();
@@ -218,7 +218,7 @@ fn a_sheet_draws_and_makes_room_for_uneven_margins() {
     assert_eq!(sheet::corners(&s.model, vp).unwrap(), now, "an empty margin takes no paper");
     // The note stands on the paper where the model's scale puts it, past the frame.
     let sheet_id = s.model.sheets()[0];
-    let (d, traced) = sheet::draw_traced(&s.model, sheet_id).unwrap();
+    let (d, traced) = sheet::draw_with_projection(&s.model, sheet_id, false).unwrap().unwrap();
     assert!(traced.iter().any(|(_, e)| *e == low) && !traced.iter().any(|(_, e)| *e == west));
     let (v, (ox, oy)) = sheet::frame(&s.model, vp).unwrap();
     let (x, y) = v.px(P2(2000.0, -4900.0));
