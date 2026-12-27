@@ -115,6 +115,9 @@ fn a_text_and_a_label_have_align_and_vertical_align_and_no_wrap_width() {
     // Centred, its box stays where it is: its point goes to the middle of it.
     h.state_mut().active_family_mut().unwrap().select_symbol(0);
     h.run();
+    // Below the palette's fold: scrolled to, as a user would.
+    h.get_by_label("Symbol Align 1").scroll_to_me();
+    h.run();
     h.get_by_label("Symbol Align 1").click();
     h.run();
     press_near(&mut h, "Centre", "Symbol Align 1");
@@ -122,7 +125,6 @@ fn a_text_and_a_label_have_align_and_vertical_align_and_no_wrap_width() {
     assert_eq!(l.align, bimcraft_core::family::Align::Center);
     assert_eq!(placed(&l), (30.0, 20.0, 40.0, 10.0));
     // At its bottom: its point on its bottom side.
-    // Below the palette's fold: scrolled to, as a user would.
     h.get_by_label("Symbol Vertical Align 1").scroll_to_me();
     h.run();
     h.get_by_label("Symbol Vertical Align 1").click();

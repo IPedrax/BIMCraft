@@ -455,6 +455,14 @@ pub fn sections() -> &'static [SectionDef] {
             ),
             s(
                 Architectural,
+                "zoning",
+                ui_msg!("Zoning"),
+                ui_msg!("How much of a plot may be covered, its floor area ratio, the least setbacks and the highest building; none for no limit."),
+                &["site_check"],
+                check_as::<crate::site::limits::ZoningRules>,
+            ),
+            s(
+                Architectural,
                 "egress",
                 ui_msg!("Egress"),
                 ui_msg!("Occupant load factors, exit widths, travel distances and corridors."),

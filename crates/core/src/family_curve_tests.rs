@@ -481,13 +481,13 @@ fn a_symbolic_line_is_an_ellipse_or_a_spline_and_follows_its_formulas() {
     let ends: Vec<(P2, P2)> = marks
         .iter()
         .map(|m| match m {
-            Mark::Line(pts) => (pts[0], *pts.last().unwrap()),
+            Mark::Line { pts, .. } => (pts[0], *pts.last().unwrap()),
             m => panic!("{m:?}"),
         })
         .collect();
     assert!(ends[0].0.dist(P2(800.0, 0.0)) < 1e-6 && ends[0].1.dist(P2(-800.0, 0.0)) < 1e-6, "{ends:?}");
     assert_eq!((ends[1], ends[2]), ((P2(-200.0, 0.0), P2(400.0, 0.0)), (P2(0.0, 0.0), P2(100.0, 0.0))));
-    let Mark::Line(pts) = &marks[0] else { panic!() };
+    let Mark::Line { pts, .. } = &marks[0] else { panic!() };
     assert!(pts.len() > 40 && pts.iter().all(|p| ((p.0 / 800.0).powi(2) + (p.1 / 100.0).powi(2) - 1.0).abs() < 1e-9));
     // An annotation family's the same.
     let mut s = Session::new();
@@ -692,4 +692,76 @@ fn a_familys_curves_turn_mirror_and_grow_with_their_group() {
     let r = crate::array::Rigid { about: P2(0.0, 0.0), rise: 0.0, turn: 90.0, by: P2(3.0, 4.0) };
     let SnapShape::Curve(m) = SnapShape::Curve(c.clone()).moved(|p| r.map(p)) else { panic!() };
     assert!(m.at(m.domain().0).dist(r.map(c.at(c.domain().0))) < 1e-6);
+}
+
+#[test]
+fn a_sweeps_path_may_run_along_an_ellipse_or_a_spline_drawn_on_a_plane_of_its_own() {
+    let square = json!([{"start": [-10, 0], "end": [10, 0]}, {"start": [10, 0], "end": [10, 20]}, {"start": [10, 20], "end": [-10, 20]}, {"start": [-10, 20], "end": [-10, 0]}]);
+    let volume = |leg: Value| -> f64 {
+        let f = made(json!({"name": "K", "types": {"T": {}}, "parameters": [{"name": "Rise", "kind": "length", "value": 300}],
+            "forms": [{"guid": FORM, "sweep": {"path": [leg], "profile": square}}]}));
+        // What a file keeps of the leg is what was given.
+        let kept = serde_json::to_value(&f).unwrap();
+        let back: Family = serde_json::from_value(kept.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&back).unwrap(), kept);
+        let pieces = f.pieces(&values(&f, "T")).unwrap();
+        pieces.iter().flat_map(|p| &p.tris).map(|[a, b, c]| crate::view3d::dot(*a, crate::view3d::cross(*b, *c)) / 6.0).sum()
+    };
+    let upright = json!({"plane": crate::family::CENTER_FRONT_BACK.to_string()});
+    // Half an oval over an opening, a formula its rise; its length by Ramanujan's rule, halved.
+    let (a, b): (f64, f64) = (500.0, 300.0);
+    let long = PI * (3.0 * (a + b) - ((3.0 * a + b) * (a + 3.0 * b)).sqrt()) / 2.0;
+    let got = volume(json!({"on": upright, "centre": [0, 0], "radii": [500, "Rise"], "span": [0, 180]})).abs();
+    assert!((got / (400.0 * long) - 1.0).abs() < 0.05, "{got} for a path {long} long");
+    // A whole one closes on itself.
+    let got = volume(json!({"on": upright, "centre": [0, 0], "radii": [500, 300]})).abs();
+    assert!((got / (800.0 * long) - 1.0).abs() < 0.05, "{got}");
+    // A spline.
+    let got = volume(json!({"on": upright, "fit": [[0, 0], [300, 100], [600, 0]]})).abs();
+    assert!(got > 400.0 * 620.0 && got < 400.0 * 700.0, "{got}");
+    // A leg is one thing.
+    for leg in [json!({"on": upright, "centre": [0, 0], "radii": [5, 3], "radius": 4}), json!({"centre": [0, 0], "radii": [5, 3]})] {
+        let e = Session::new()
+            .execute("family", &json!({"name": "Bad", "types": {"T": {}}, "forms": [{"sweep": {"path": [leg], "profile": square}}]}))
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("path's leg"), "{e}");
+    }
+}
+
+#[test]
+fn a_symbolic_curve_may_be_drawn_on_an_upright_plane_for_elevations() {
+    let f = made(json!({"name": "K", "category": "generic", "types": {"T": {}}, "symbols": [
+        {"line": [[0, 0], [10, 0]]},
+        {"curve": {"centre": [0, 1000], "radii": [500, 200], "span": [0, 180]}, "host": {"plane": crate::family::CENTER_FRONT_BACK.to_string()}, "seen_from": "front"}]}));
+    let v = values(&f, "T");
+    let lines = f.facing_lines(&v).unwrap();
+    assert!(lines.len() > 20, "{}", lines.len());
+    for p in lines.iter().flat_map(|l| l.ends) {
+        assert!(p[1].abs() < 1e-9 && ((p[0] / 500.0).hypot((p[2] - 1000.0) / 200.0) - 1.0).abs() < 1e-9, "{p:?}");
+    }
+    assert_eq!(f.marks(&v).unwrap().len(), 1, "the plan has the line alone");
+}
+
+#[test]
+fn a_profiles_curves_turn_symbolic_and_back() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Bead", "category": "profile", "parameters": [{"name": "W", "kind": "length", "value": 50}], "types": {"T": {}},
+            "profile": [{"start": [0, 0], "end": ["W", 0]}, {"centre": [0, 0], "radii": ["W", 30], "span": [0, 90]}, {"start": [0, 30], "end": [0, 0]}]}),
+    );
+    let all = |s: &Session| -> Vec<String> {
+        let f = &s.model.families["Bead"];
+        f.profile.iter().map(|l| l.guid.to_string()).chain(f.symbols.iter().map(|y| y.guid.to_string())).collect()
+    };
+    let lines = all(&s);
+    run(&mut s, "convert_lines", json!({"family": "Bead", "lines": lines}));
+    let kept = json!({"centre": [0.0, 0.0], "radii": ["W", 30.0], "span": [0.0, 90.0]});
+    assert_eq!(serde_json::to_value(&s.model.families["Bead"].symbols[1]).unwrap()["curve"], kept);
+    let lines = all(&s);
+    run(&mut s, "convert_lines", json!({"family": "Bead", "lines": lines}));
+    let f = &s.model.families["Bead"];
+    assert!(f.symbols.is_empty() && matches!(f.profile[1].curve, FormCurve::Ellipse { .. }), "{:?}", f.profile);
 }

@@ -9,6 +9,8 @@ use std::f32::consts::TAU;
 
 /// Stroke of the original 24-point outline catalog.
 pub const STROKE_WIDTH: f32 = 1.5;
+/// An icon this wide or narrower is drawn compact (the DTG's 20 px control size is compact too).
+pub const COMPACT_SIDE: f32 = 20.0;
 
 macro_rules! icon_names {
     ($($name:ident),* $(,)?) => {
@@ -35,16 +37,29 @@ icon_names! {
     Wall,
     CurtainWall,
     WallSweep,
+    WallReveal,
     Fascia,
+    Gutter,
+    Soffit,
+    Downspout,
     SweepHorizontal,
     SweepVertical,
     SweepRestart,
+    RevealVertical,
+    RevealRestart,
     SweepAddRemove,
     SweepReturns,
+    CutVertical,
+    CutHorizontal,
+    CutPerpendicular,
     Door,
     Window,
     Room,
     RoomSeparator,
+    AreaPlan,
+    AreaLine,
+    Area,
+    ExteriorWalls,
     Level,
     Grid,
     BackgroundGrid,
@@ -95,9 +110,15 @@ icon_names! {
     JoinGeometry,
     SwitchJoinOrder,
     UnjoinGeometry,
+    JoinRoofs,
+    UnjoinRoofs,
     Dimension,
     Tag,
+    MaterialTag,
+    Keynote,
     TagAll,
+    ArrangeTags,
+    CheckTags,
     View3D,
     Section,
     DetailView,
@@ -150,11 +171,13 @@ icon_names! {
     Diameter,
     ArcLength,
     Crop,
+    AnnotationCrop,
     Units,
     Line,
     ReferenceLine,
     Arc,
     Flip,
+    FlipArrow,
     Attach,
     Detach,
     EditProfile,
@@ -172,6 +195,10 @@ icon_names! {
     ToposolidPoints,
     Subdivide,
     SlopeArrow,
+    ExtendIntoWall,
+    DefineSlope,
+    PickWalls,
+    PickRoofEdges,
     ModifySubElements,
     AddPoint,
     AddRemovePoint,
@@ -186,12 +213,14 @@ icon_names! {
     Materials,
     Component,
     LoadFamily,
+    InsertFamily,
     Link,
     PointCloud,
     ImportCad,
     Image,
     LinkCad,
     Parameters,
+    KeyTables,
     ProjectInfo,
     Classify,
     Measure,
@@ -206,6 +235,7 @@ icon_names! {
     Paint,
     Unpaint,
     Favorite,
+    StarterLibrary,
     FamilyEditor,
     TempHide,
     Reveal,
@@ -251,6 +281,7 @@ icon_names! {
     PartialEllipse,
     Polyline,
     PickLines,
+    OtherFace,
     JoinPolyline,
     ExplodePolyline,
     CurtainGridVertical,
@@ -302,9 +333,16 @@ icon_names! {
     TerrainAnalysis,
     Scatter,
     PlantingArea,
+    Hedge,
+    Season,
+    GroundFromCloud,
+    SiteCheck,
+    TerrainData,
+    PlantsIn3d,
     NumberElements,
     StepWalls,
     LabelContours,
+    FlatContours,
     Excavate,
     Hardscape,
     Curb,
@@ -403,6 +441,30 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             for (a, b) in [(4.5, 7.5), (10.5, 13.5), (16.5, 19.5)] {
                 g.line(&[(12.0, a), (12.0, b)]);
             }
+        }
+        Icon::AreaPlan => {
+            // A sheet with an area on it.
+            g.closed(&[(3.0, 3.5), (21.0, 3.5), (21.0, 20.5), (3.0, 20.5)]);
+            g.closed(&[(6.6, 7.0), (17.4, 7.0), (17.4, 12.0), (12.8, 12.0), (12.8, 17.0), (6.6, 17.0)]);
+        }
+        Icon::AreaLine => {
+            // Two sides of a loop drawn, and the rest of it to come.
+            g.line(&[(5.0, 19.0), (5.0, 5.5), (19.0, 5.5)]);
+            for (a, b) in [((19.0, 9.0), (19.0, 12.0)), ((19.0, 16.0), (19.0, 19.0)), ((15.0, 19.0), (12.0, 19.0))] {
+                g.line(&[a, b]);
+            }
+        }
+        Icon::Area => {
+            // A loop with a name and a number in it.
+            g.closed(&[(3.5, 4.5), (14.5, 4.5), (14.5, 8.7), (20.5, 8.7), (20.5, 19.7), (3.5, 19.7)]);
+            g.line(&[(7.0, 11.8), (13.0, 11.8)]);
+            g.line(&[(7.0, 15.4), (16.5, 15.4)]);
+        }
+        Icon::ExteriorWalls => {
+            // A building's walls, and the line round them.
+            g.closed(&[(3.0, 3.4), (21.0, 3.4), (21.0, 20.6), (3.0, 20.6)]);
+            g.closed(&[(5.8, 6.2), (18.2, 6.2), (18.2, 17.8), (5.8, 17.8)]);
+            g.closed(&[(8.6, 9.0), (15.4, 9.0), (15.4, 15.0), (8.6, 15.0)]);
         }
         Icon::Level => {
             // The level head is clear of the datum until its tip, with a balanced line.
@@ -913,6 +975,21 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 g.line(&[(9.0, 16.0), (15.0, 16.0)]);
             }
         }
+        Icon::JoinRoofs => {
+            // In plan, a lower gable running into the slope of a larger roof: one outline, its eaves turning into valleys that
+            // meet at the end of its ridge.
+            g.closed(&[(10.0, 3.0), (21.0, 3.0), (21.0, 21.0), (10.0, 21.0), (10.0, 16.0), (3.0, 16.0), (3.0, 8.0), (10.0, 8.0)]);
+            g.line(&[(10.0, 8.0), (13.5, 12.0), (10.0, 16.0)]);
+            g.line(&[(3.0, 12.0), (13.5, 12.0)]);
+            g.line(&[(17.0, 3.0), (17.0, 21.0)]);
+        }
+        Icon::UnjoinRoofs => {
+            // The same two roofs apart, each whole.
+            g.closed(&[(12.0, 3.0), (21.0, 3.0), (21.0, 21.0), (12.0, 21.0)]);
+            g.line(&[(17.0, 3.0), (17.0, 21.0)]);
+            g.closed(&[(3.0, 8.0), (9.0, 8.0), (9.0, 16.0), (3.0, 16.0)]);
+            g.line(&[(3.0, 12.0), (9.0, 12.0)]);
+        }
         Icon::Split => {
             // Two separated segments with a narrow cut mark.
             g.closed(&[(3.0, 8.0), (9.0, 8.0), (9.0, 16.0), (3.0, 16.0)]);
@@ -933,6 +1010,27 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(8.0, 13.0), (3.0, 20.0)]);
             g.line(&[(12.0, 8.5), (17.0, 8.5)]);
         }
+        Icon::MaterialTag => {
+            // A tag whose leader ends with a dot in a layered wall.
+            g.closed(&[(9.0, 3.0), (21.0, 3.0), (21.0, 10.0), (9.0, 10.0)]);
+            g.line(&[(9.0, 6.5), (6.0, 6.5), (6.0, 16.0)]);
+            g.closed(&[(3.0, 13.0), (21.0, 13.0), (21.0, 21.0), (3.0, 21.0)]);
+            if !compact {
+                g.line(&[(3.0, 18.5), (21.0, 18.5)]);
+                g.line(&[(12.0, 6.5), (18.0, 6.5)]);
+            }
+        }
+        Icon::Keynote => {
+            // A number in a hexagon, its line to a dot, and the note beside.
+            g.closed(&[(5.0, 3.0), (12.0, 3.0), (15.0, 8.0), (12.0, 13.0), (5.0, 13.0), (2.0, 8.0)]);
+            g.line(&[(7.0, 6.5), (9.0, 5.5), (9.0, 10.5)]);
+            g.line(&[(8.5, 13.0), (8.5, 21.0)]);
+            g.line(&[(7.0, 21.0), (10.0, 21.0)]);
+            if !compact {
+                g.line(&[(17.0, 6.0), (22.0, 6.0)]);
+                g.line(&[(17.0, 10.0), (22.0, 10.0)]);
+            }
+        }
         Icon::TagAll => {
             // Two separated annotation tags, avoiding three unreadable overlapping boxes.
             g.closed(&[(3.0, 3.0), (15.0, 3.0), (15.0, 10.0), (3.0, 10.0)]);
@@ -942,6 +1040,25 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             if !compact {
                 g.line(&[(6.0, 6.5), (11.0, 6.5)]);
                 g.line(&[(11.0, 17.5), (17.0, 17.5)]);
+            }
+        }
+        Icon::CheckTags => {
+            // A tag, looked over.
+            g.closed(&[(3.0, 4.0), (19.0, 4.0), (19.0, 12.0), (3.0, 12.0)]);
+            g.line(&[(9.0, 17.0), (13.0, 21.0), (21.0, 13.5)]);
+            if !compact {
+                g.line(&[(6.0, 8.0), (14.0, 8.0)]);
+            }
+        }
+        Icon::ArrangeTags => {
+            // A tag stepping clear of the lines under it.
+            g.closed(&[(9.0, 3.0), (21.0, 3.0), (21.0, 10.0), (9.0, 10.0)]);
+            g.line(&[(3.0, 21.0), (21.0, 21.0)]);
+            g.line(&[(3.0, 17.0), (21.0, 17.0)]);
+            g.line(&[(5.0, 14.0), (5.0, 5.0)]);
+            g.line(&[(2.5, 7.5), (5.0, 5.0), (7.5, 7.5)]);
+            if !compact {
+                g.line(&[(12.0, 6.5), (18.0, 6.5)]);
             }
         }
         Icon::View3D => {
@@ -1420,6 +1537,13 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(7.0, 3.0), (7.0, 17.0), (21.0, 17.0)]);
             g.line(&[(3.0, 7.0), (17.0, 7.0), (17.0, 21.0)]);
         }
+        Icon::AnnotationCrop => {
+            // The crop's two corners, and a letter with room round it between them.
+            g.line(&[(4.0, 9.0), (4.0, 4.0), (9.0, 4.0)]);
+            g.line(&[(20.0, 15.0), (20.0, 20.0), (15.0, 20.0)]);
+            g.line(&[(8.0, 17.0), (12.0, 7.0), (16.0, 17.0)]);
+            g.line(&[(9.6, 13.0), (14.4, 13.0)]);
+        }
         Icon::Units => {
             // A rectangular unit rule with alternating graduations.
             g.closed(&[(3.0, 6.0), (21.0, 6.0), (21.0, 18.0), (3.0, 18.0)]);
@@ -1448,6 +1572,14 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.cubic([(5.0, 15.0), (5.0, 3.0), (19.0, 3.0), (19.0, 15.0)]);
             // The third click: a smaller grip at its apex, where the arc passes through.
             g.closed(&[(10.0, 4.0), (14.0, 4.0), (14.0, 8.0), (10.0, 8.0)]);
+        }
+        Icon::FlipArrow => {
+            // Two arrowheads on one shaft, over the dashed line it turns about.
+            g.line(&[(3.0, 12.0), (21.0, 12.0)]);
+            g.line(&[(7.0, 8.0), (3.0, 12.0), (7.0, 16.0)]);
+            g.line(&[(17.0, 8.0), (21.0, 12.0), (17.0, 16.0)]);
+            g.line(&[(12.0, 3.0), (12.0, 6.0)]);
+            g.line(&[(12.0, 18.0), (12.0, 21.0)]);
         }
         Icon::Flip => {
             // Opposed arrows on either side of the wall centerline.
@@ -1567,6 +1699,75 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 g.circle((x, y), r);
             }
         }
+        Icon::Hedge => {
+            // A clipped hedge: a long block with a rounded, leafy top, on its line of trunks.
+            g.closed(&[
+                (2.0, 16.5),
+                (2.0, 9.0),
+                (3.2, 7.2),
+                (5.2, 7.8),
+                (7.0, 6.4),
+                (9.2, 7.6),
+                (12.0, 6.2),
+                (14.8, 7.6),
+                (17.0, 6.4),
+                (18.8, 7.8),
+                (20.8, 7.2),
+                (22.0, 9.0),
+                (22.0, 16.5),
+            ]);
+            for x in [5.5, 12.0, 18.5] {
+                g.line(&[(x, 16.5), (x, 20.0)]);
+            }
+            if !compact {
+                for (x, y) in [(6.0, 11.5), (10.5, 13.0), (14.0, 10.8), (18.0, 12.6)] {
+                    g.line(&[(x - 1.0, y + 0.8), (x, y), (x + 1.0, y + 0.8)]);
+                }
+            }
+        }
+        Icon::SiteCheck => {
+            // A house within its plot's line, and the tick that says so.
+            g.closed(&[(2.5, 4.0), (21.0, 4.0), (21.0, 20.5), (2.5, 20.5)]);
+            g.closed(&[(6.0, 16.5), (6.0, 11.0), (9.5, 8.0), (13.0, 11.0), (13.0, 16.5)]);
+            g.line(&[(14.5, 15.0), (16.4, 17.2), (19.6, 11.8)]);
+        }
+        Icon::GroundFromCloud => {
+            // Scanned points falling on the ground they make: triangles under them.
+            for (x, y) in [(3.5, 5.5), (9.0, 3.5), (14.4, 6.0), (20.0, 3.8)] {
+                g.circle((x, y), 0.8);
+            }
+            g.closed(&[(2.0, 15.0), (8.0, 11.5), (14.0, 14.0), (22.0, 10.5), (22.0, 20.5), (2.0, 20.5)]);
+            if !compact {
+                g.line(&[(8.0, 11.5), (9.6, 20.5), (14.0, 14.0), (17.6, 20.5), (22.0, 10.5)]);
+            }
+        }
+        Icon::TerrainData => {
+            // The Earth with hills on it.
+            g.circle((12.0, 12.0), 10.0);
+            g.line(&[(3.4, 16.8), (9.0, 8.8), (12.6, 14.0), (15.0, 10.8), (20.6, 16.8)]);
+            if !compact {
+                g.line(&[(7.6, 10.8), (9.0, 12.0), (10.5, 10.7)]);
+            }
+        }
+        Icon::Season => {
+            // A flower in bloom over the ground: five petals round its middle, a stem and a leaf.
+            g.circle((12.0, 8.0), 1.7);
+            for k in 0..5 {
+                let (sin, cos) = (k as f32 * std::f32::consts::TAU / 5.0 - std::f32::consts::FRAC_PI_2).sin_cos();
+                g.circle((12.0 + 4.1 * cos, 8.0 + 4.1 * sin), 2.2);
+            }
+            g.line(&[(12.0, 14.4), (12.0, 21.5)]);
+            g.line(&[(12.0, 19.5), (15.0, 16.6), (17.5, 16.6), (15.5, 19.0), (12.0, 19.5)]);
+        }
+        Icon::PlantsIn3d => {
+            // A cut gem of a tree: a crown of flat facets on its trunk.
+            g.closed(&[(12.0, 2.5), (19.0, 7.0), (18.0, 13.5), (12.0, 16.5), (6.0, 13.5), (5.0, 7.0)]);
+            g.line(&[(12.0, 16.5), (12.0, 21.5)]);
+            if !compact {
+                g.line(&[(5.0, 7.0), (11.0, 9.5), (19.0, 7.0)]);
+                g.line(&[(12.0, 2.5), (11.0, 9.5), (12.0, 16.5)]);
+            }
+        }
         Icon::Scatter => {
             // The Family Editor's point three times over, in a triangle on a plane: things scattered.
             g.closed(&[(2.0, 15.0), (12.5, 9.8), (22.0, 14.5), (11.5, 19.7)]);
@@ -1676,6 +1877,13 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.ellipse((11.6, 12.0), (1.7, 0.0), (0.0, 3.6), true);
             g.ellipse((16.4, 12.0), (1.7, 0.0), (0.0, 3.6), true);
         }
+        Icon::FlatContours => {
+            // Contours seen from above, and a line across them with a height given at its start.
+            g.line(&[(3.0, 19.5), (6.5, 14.0), (13.5, 12.5), (21.0, 14.5)]);
+            g.line(&[(3.0, 13.5), (7.0, 8.5), (14.0, 7.0), (21.0, 9.0)]);
+            g.line(&[(13.0, 20.5), (13.0, 4.0)]);
+            g.line(&[(10.6, 6.6), (13.0, 3.6), (15.4, 6.6)]);
+        }
         Icon::ToposolidPoints => {
             // A block of ground seen from above, marked with survey points: small crosses, two ringed.
             g.closed(&[(3.5, 18.0), (7.0, 13.0), (11.0, 11.0), (15.0, 12.5), (19.0, 12.0), (20.5, 9.5), (20.5, 21.0), (3.5, 21.0)]);
@@ -1716,6 +1924,34 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.closed(&[(3.0, 16.0), (21.0, 7.0), (21.0, 11.0), (3.0, 20.0)]);
             g.line(&[(5.0, 11.0), (15.0, 6.0)]);
             g.line(&[(11.5, 5.0), (15.0, 6.0), (13.7, 9.4)]);
+        }
+        Icon::ExtendIntoWall => {
+            // A wall's core between a finish on each side, and an arrow run in through the near finish to the core's face.
+            g.closed(&[(10.5, 4.0), (21.5, 4.0), (21.5, 20.0), (10.5, 20.0)]);
+            g.line(&[(13.0, 4.0), (13.0, 20.0)]);
+            g.line(&[(19.0, 4.0), (19.0, 20.0)]);
+            g.line(&[(2.5, 12.0), (13.0, 12.0)]);
+            g.line(&[(9.5, 8.5), (13.0, 12.0), (9.5, 15.5)]);
+        }
+        Icon::DefineSlope => {
+            // A slope, and its angle.
+            g.closed(&[(3.0, 19.0), (21.0, 19.0), (21.0, 8.0)]);
+            g.line(&[(9.5, 19.0), (9.3, 17.2), (8.6, 15.6)]);
+        }
+        Icon::PickWalls => {
+            // A wall, and the pointer that picks it.
+            g.closed(&[(3.0, 3.5), (21.0, 3.5), (21.0, 8.5), (3.0, 8.5)]);
+            if !compact {
+                g.line(&[(7.0, 8.5), (9.5, 3.5)]);
+                g.line(&[(17.0, 8.5), (19.5, 3.5)]);
+            }
+            g.closed(&[(9.0, 10.0), (9.0, 20.5), (11.8, 17.7), (13.6, 21.0), (15.4, 20.1), (13.7, 16.8), (17.5, 16.8)]);
+        }
+        Icon::PickRoofEdges => {
+            // A roof's outline, one edge of it, and the pointer that picks it.
+            g.closed(&[(4.0, 3.5), (16.0, 3.5), (16.0, 15.5), (4.0, 15.5)]);
+            g.line(&[(5.2, 3.5), (5.2, 15.5)]);
+            g.closed(&[(13.0, 11.0), (13.0, 21.5), (15.8, 18.7), (17.6, 22.0), (19.4, 21.1), (17.7, 17.8), (21.5, 17.8)]);
         }
         Icon::ModifySubElements => {
             // A slab's folded top, a pointer on its point.
@@ -1817,6 +2053,14 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(3.0, 8.0), (12.0, 13.0), (21.0, 8.0)]);
             g.line(&[(12.0, 13.0), (12.0, 21.0)]);
         }
+        Icon::InsertFamily => {
+            // A chair from the front: the back behind the seat, and three of the legs.
+            g.line(&[(5.0, 12.5), (5.0, 5.0), (12.0, 2.5), (12.0, 9.5)]);
+            g.closed(&[(5.0, 12.5), (12.0, 9.5), (19.0, 12.5), (12.0, 15.5)]);
+            g.line(&[(5.0, 12.5), (5.0, 18.5)]);
+            g.line(&[(12.0, 15.5), (12.0, 21.5)]);
+            g.line(&[(19.0, 12.5), (19.0, 18.5)]);
+        }
         Icon::LoadFamily => {
             // Load into an open container: entry path and arrow stay legible.
             g.line(&[(4.0, 12.0), (8.0, 12.0)]);
@@ -1869,6 +2113,16 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.circle((11.0, 6.0), 2.0);
             g.circle((16.0, 12.0), 2.0);
             g.circle((8.0, 18.0), 2.0);
+        }
+        Icon::KeyTables => {
+            // A table under its headings, its first column the keys.
+            g.closed(&[(3.0, 4.0), (21.0, 4.0), (21.0, 20.0), (3.0, 20.0)]);
+            g.line(&[(3.0, 9.0), (21.0, 9.0)]);
+            g.line(&[(9.0, 4.0), (9.0, 20.0)]);
+            g.circle((6.0, 12.5), 1.0);
+            g.circle((6.0, 16.5), 1.0);
+            g.line(&[(12.0, 12.5), (18.0, 12.5)]);
+            g.line(&[(12.0, 16.5), (18.0, 16.5)]);
         }
         Icon::ProjectInfo => {
             // A house's outline with an "i" inside: what the project is.
@@ -1993,6 +2247,16 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 (3.0, 9.6),
                 (9.2, 8.7),
             ]);
+        }
+        Icon::StarterLibrary => {
+            // Two shelves: books on the upper one, the last leaning, and boxes on the lower.
+            g.closed(&[(3.0, 3.0), (21.0, 3.0), (21.0, 21.0), (3.0, 21.0)]);
+            g.line(&[(3.0, 12.0), (21.0, 12.0)]);
+            g.line(&[(6.5, 12.0), (6.5, 6.0), (9.5, 6.0), (9.5, 12.0)]);
+            g.line(&[(9.5, 7.5), (12.0, 7.5), (12.0, 12.0)]);
+            g.line(&[(14.0, 6.5), (17.5, 12.0)]);
+            g.line(&[(6.5, 21.0), (6.5, 16.0), (12.0, 16.0), (12.0, 21.0)]);
+            g.line(&[(12.0, 18.0), (17.5, 18.0), (17.5, 21.0)]);
         }
         Icon::PointElement => {
             // A reference point: a dot on a work plane seen at an angle, its normal standing up.
@@ -2485,6 +2749,13 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(3.0, 7.0), (21.0, 7.0)]);
             g.closed(&[(9.0, 10.0), (9.0, 20.5), (11.8, 17.7), (13.6, 21.0), (15.4, 20.1), (13.7, 16.8), (17.5, 16.8)]);
         }
+        Icon::OtherFace => {
+            // Two faces meeting at an edge, the profile on the upper one, and the arrow that takes it over to the other.
+            g.line(&[(3.0, 13.0), (13.0, 13.0), (13.0, 21.0)]);
+            g.line(&[(5.0, 13.0), (5.0, 8.0), (10.0, 8.0), (10.0, 13.0)]);
+            g.line(&[(13.0, 4.0), (18.0, 6.0), (20.0, 12.0)]);
+            g.line(&[(17.0, 10.0), (20.0, 12.5), (21.5, 9.0)]);
+        }
         Icon::JoinPolyline => {
             // Two lines meeting at one grip: one line now.
             g.line(&[(3.0, 20.0), (10.0, 11.0)]);
@@ -2510,6 +2781,12 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.closed(&[(5.0, 10.0), (20.0, 10.0), (20.0, 14.0), (5.0, 14.0)]);
             g.closed(&[(5.0, 10.0), (3.0, 10.0), (2.0, 11.0), (3.0, 12.0), (2.5, 13.0), (3.0, 14.0), (5.0, 14.0)]);
         }
+        Icon::WallReveal => {
+            // A wall's face with a groove cut across it, notched into its end.
+            g.closed(&[(4.0, 4.0), (20.0, 4.0), (20.0, 20.0), (4.0, 20.0), (4.0, 14.0), (7.0, 14.0), (7.0, 10.0), (4.0, 10.0)]);
+            g.line(&[(7.0, 10.0), (20.0, 10.0)]);
+            g.line(&[(7.0, 14.0), (20.0, 14.0)]);
+        }
         Icon::Fascia => {
             // A roof's eave in section: the deck sloping down to its edge, and a moulding hung under its end.
             g.closed(&[(2.0, 9.0), (17.0, 3.0), (17.0, 5.5), (2.0, 11.5)]);
@@ -2529,6 +2806,28 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 g.line(&[(4.0, 15.0), (13.0, 15.0)]);
             }
         }
+        Icon::Downspout => {
+            // The gutter's trough, and its pipe back to the wall, down it and out at the foot.
+            g.line(&[(13.0, 3.0), (13.0, 6.0), (21.0, 6.0), (21.0, 3.0)]);
+            g.line(&[(17.0, 6.0), (17.0, 9.0), (9.0, 13.0), (9.0, 19.0), (13.0, 21.0)]);
+            g.line(&[(5.0, 9.0), (5.0, 21.0)]);
+        }
+        Icon::Gutter => {
+            // A roof's eave in section: the deck sloping down to its edge, a fascia board under its end, and the gutter's
+            // trough hung off the board's face.
+            g.closed(&[(6.0, 9.0), (20.0, 3.0), (20.0, 5.5), (6.0, 11.5)]);
+            g.closed(&[(6.0, 11.5), (8.5, 11.5), (8.5, 17.0), (6.0, 17.0)]);
+            g.line(&[(6.0, 12.5), (6.0, 18.0), (2.0, 18.0), (2.0, 13.5)]);
+        }
+        Icon::Soffit => {
+            // A roof's eave in section: the deck sloping down to its edge, the fascia under its end, and the soffit run back
+            // from the fascia to the wall.
+            g.closed(&[(2.0, 7.0), (19.0, 2.0), (19.0, 4.5), (2.0, 9.5)]);
+            g.closed(&[(17.0, 4.8), (20.0, 4.8), (20.0, 14.0), (17.0, 14.0)]);
+            g.closed(&[(6.0, 11.0), (17.0, 11.0), (17.0, 13.0), (6.0, 13.0)]);
+            g.line(&[(4.0, 9.0), (4.0, 22.0)]);
+            g.line(&[(6.0, 9.0), (6.0, 22.0)]);
+        }
         Icon::SweepHorizontal => {
             // A wall's face, a sweep run across it.
             g.closed(&[(3.0, 4.0), (21.0, 4.0), (21.0, 20.0), (3.0, 20.0)]);
@@ -2546,6 +2845,20 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.arc((18.0, 18.0), 3.8, -60.0, 240.0);
             g.line(&[(14.6, 14.9), (15.1, 18.4), (18.4, 17.4)]);
         }
+        Icon::RevealVertical => {
+            // A wall's face, a groove up it that notches its top.
+            g.closed(&[(4.0, 4.0), (9.0, 4.0), (9.0, 8.0), (15.0, 8.0), (15.0, 4.0), (20.0, 4.0), (20.0, 20.0), (4.0, 20.0)]);
+            g.line(&[(9.0, 8.0), (9.0, 20.0)]);
+            g.line(&[(15.0, 8.0), (15.0, 20.0)]);
+        }
+        Icon::RevealRestart => {
+            // A wall with its groove, and an arrow coming round to start again.
+            g.closed(&[(3.0, 3.0), (16.0, 3.0), (16.0, 15.0), (3.0, 15.0), (3.0, 10.5), (5.5, 10.5), (5.5, 7.5), (3.0, 7.5)]);
+            g.line(&[(5.5, 7.5), (16.0, 7.5)]);
+            g.line(&[(5.5, 10.5), (16.0, 10.5)]);
+            g.arc((18.0, 18.0), 3.8, -60.0, 240.0);
+            g.line(&[(14.6, 14.9), (15.1, 18.4), (18.4, 17.4)]);
+        }
         Icon::SweepAddRemove => {
             // A wall with its sweep, a minus and a plus: walls taken off it or added.
             g.closed(&[(3.0, 4.0), (15.0, 4.0), (15.0, 16.0), (3.0, 16.0)]);
@@ -2559,6 +2872,24 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.closed(&[(3.0, 14.0), (17.0, 14.0), (17.0, 20.0), (3.0, 20.0)]);
             g.closed(&[(3.0, 9.0), (21.0, 9.0), (21.0, 20.0), (17.0, 20.0), (17.0, 14.0), (3.0, 14.0)]);
             g.line(&[(17.0, 14.0), (21.0, 9.0)]);
+        }
+        Icon::CutVertical => {
+            // A board running up a gable, the same in all three, its foot sawn plumb; the saw's line goes on past it.
+            g.closed(&[(4.0, 13.55), (21.0, 2.5), (21.0, 8.5), (4.0, 19.55)]);
+            g.line(&[(4.0, 11.0), (4.0, 22.1)]);
+        }
+        Icon::CutHorizontal => {
+            // Its foot sawn level, and the level cornice it lands on.
+            g.closed(&[(3.0, 14.2), (21.0, 2.5), (21.0, 8.5), (12.23, 14.2)]);
+            g.line(&[(1.6, 14.2), (15.6, 14.2)]);
+            if !compact {
+                g.line(&[(3.0, 19.0), (21.0, 19.0)]);
+            }
+        }
+        Icon::CutPerpendicular => {
+            // Its foot sawn square to its length.
+            g.closed(&[(2.6, 14.46), (21.0, 2.5), (21.0, 8.5), (5.34, 18.67)]);
+            g.line(&[(1.6, 12.92), (6.9, 21.07)]);
         }
         Icon::CurtainGridHorizontal => {
             // A panel of a curtain wall, a new line across it.
@@ -2698,7 +3029,7 @@ pub fn shapes(icon: Icon, rect: Rect, ink: Color32) -> Vec<Shape> {
     let scale = side / 24.0;
     let origin = rect.center() - vec2(side, side) * 0.5;
     let stroke = Stroke::new(STROKE_WIDTH, ink);
-    outlines(icon, side <= 19.0)
+    outlines(icon, side <= COMPACT_SIDE)
         .into_iter()
         .map(|outline| {
             let points = outline.points.into_iter().map(|p| origin + p.to_vec2() * scale).collect();
@@ -2752,8 +3083,20 @@ mod tests {
 
     #[test]
     fn small_sizes_reduce_detail_without_changing_the_symbols() {
-        for icon in [Icon::Dormer, Icon::DataOutlet, Icon::Equipment, Icon::Rack, Icon::TagAll, Icon::Blend, Icon::Revolve, Icon::VoidForms]
-        {
+        for icon in [
+            Icon::Dormer,
+            Icon::DataOutlet,
+            Icon::Equipment,
+            Icon::Rack,
+            Icon::MaterialTag,
+            Icon::Keynote,
+            Icon::TagAll,
+            Icon::ArrangeTags,
+            Icon::CheckTags,
+            Icon::Blend,
+            Icon::Revolve,
+            Icon::VoidForms,
+        ] {
             assert!(outlines(icon, true).len() < outlines(icon, false).len(), "{icon:?}");
         }
     }

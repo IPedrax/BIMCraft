@@ -105,7 +105,7 @@ impl SymbolText {
                 Some(c) => c.curve(&mut |e| num(e))?,
                 None => return Ok(None),
             },
-            Part::Text | Part::Dot | Part::Fill => return Ok(None),
+            Part::Text | Part::Dot | Part::Fill | Part::Revisions | Part::Flip(_) => return Ok(None),
         };
         c.check("its line")?;
         Ok(Some(c))
@@ -113,10 +113,15 @@ impl SymbolText {
 }
 
 impl FamilyEditor {
-    /// The symbolic lines, arcs and curves selected, by their places; none where anything else is selected with them.
+    /// The symbolic lines, arcs and curves of the plan selected, by their places; none where anything else is selected with
+    /// them, one drawn on an upright plane too.
     pub(crate) fn selected_linework(&self) -> Vec<usize> {
         let line = |p: &Picked| match p {
-            Picked::Symbol(i) => self.symbols.get(*i).is_some_and(|y| matches!(y.part, Part::Line | Part::Arc | Part::Curve)).then_some(*i),
+            Picked::Symbol(i) => self
+                .symbols
+                .get(*i)
+                .is_some_and(|y| y.host.is_ref_level() && matches!(y.part, Part::Line | Part::Arc | Part::Curve))
+                .then_some(*i),
             _ => None,
         };
         self.selection.items().iter().map(line).collect::<Option<Vec<usize>>>().unwrap_or_default()

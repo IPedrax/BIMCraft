@@ -5,10 +5,11 @@
 //! label (a row in `lang::WORDS`), the group it joins in `context_items`, and its arm in `act`.
 
 use bimcraft_i18n::msg;
+use serde_json::json;
 
-use egui::{Button, Response};
+use egui::{Button, Response, Ui};
 
-use crate::lang::t;
+use crate::lang::{t, tf};
 use crate::{BimApp, Sheet, Tool};
 
 /// The two scopes offered wherever a type can select its instances.
@@ -48,6 +49,10 @@ pub(crate) enum Action {
     Finish,
     /// Enter: the detail lines selected are a custom fill pattern's (Fill Patterns' New Pattern > Custom).
     FinishPick,
+    /// O: the next click sets the local origin the next point is typed from.
+    SnapFrom,
+    /// Which point of the element being placed lands where it is placed: its start, centre or end.
+    Anchor(crate::canvas::Anchor),
     ZoomToFit,
     ZoomIn,
     ZoomOut,
@@ -56,6 +61,16 @@ pub(crate) enum Action {
     /// The Family Editor on the family of what is selected.
     EditFamily,
     EditType,
+    /// Tags moved by hand, back where their types put them.
+    PutTagBack,
+    /// Another number for a keynote tag.
+    ChangeKeynote,
+    /// The rooms the tags selected name, selected instead: a room with a tag has no label of its own to click.
+    SelectRoom,
+    /// Tags' leaders bent, straight again.
+    StraightenLeader,
+    /// Tags' leaders ended elsewhere, on what they name again.
+    ReattachLeader,
     PickNewHost,
     SelectAllInstances,
     SelectInstances(InstanceScope),
@@ -95,10 +110,19 @@ pub(crate) enum Action {
     /// Change Base Level: the selection put on a level where it stands (`change_level`). `None` is the item that opens the
     /// list of levels; `Some` the level picked from it.
     ChangeLevel(Option<bimcraft_core::model::Id>),
+    /// Show Level Head: the selected levels' heads in this section or elevation (`levelheads.rs`). `None` is the item that
+    /// opens the list.
+    LevelHeads(Option<crate::levelheads::Heads>),
+    AddJog,
+    RemoveJog,
     /// The selection to the clipboard, taken away or kept; and the clipboard pasted by hand (`clipboard.rs`).
     Cut,
     CopyToClipboard,
     Paste,
+    /// Repeat: the last tool started again (Enter in Modify does the same).
+    Repeat,
+    /// Recent Commands: `None` is the item that opens the list of the tools started last; `Some` the one picked from it.
+    Recent(Option<u8>),
 }
 
 impl Action {
@@ -108,12 +132,21 @@ impl Action {
             Action::Cancel => "Cancel",
             Action::Finish => msg!("Finish Drawing"),
             Action::FinishPick => "Finish",
+            Action::SnapFrom => msg!("Snap From"),
+            Action::Anchor(crate::canvas::Anchor::Start) => msg!("Place by Start"),
+            Action::Anchor(crate::canvas::Anchor::Centre) => msg!("Place by Centre"),
+            Action::Anchor(crate::canvas::Anchor::End) => msg!("Place by End"),
             Action::ZoomToFit => "Zoom to Fit",
             Action::ZoomIn => "Zoom In",
             Action::ZoomOut => "Zoom Out",
             Action::HomeView => "Home View",
             Action::EditFamily => "Edit Family",
             Action::EditType => "Edit Type",
+            Action::PutTagBack => msg!("Put Tag Back"),
+            Action::ChangeKeynote => msg!("Change Keynote…"),
+            Action::SelectRoom => msg!("Select Room"),
+            Action::StraightenLeader => msg!("Straighten Leader"),
+            Action::ReattachLeader => msg!("Reattach Leader"),
             Action::PickNewHost => msg!("Pick New Host"),
             Action::SelectAllInstances => msg!("Select All Instances"),
             Action::SelectInstances(InstanceScope::View) => msg!("Visible in View"),
@@ -145,6 +178,11 @@ impl Action {
             Action::CopyToClipboard => msg!("Copy to Clipboard"),
             Action::Paste => msg!("Paste"),
             Action::ChangeLevel(_) => msg!("Change Base Level"),
+            Action::Repeat => msg!("Repeat"),
+            Action::Recent(_) => msg!("Recent Commands"),
+            Action::LevelHeads(_) => msg!("Show Level Head"),
+            Action::AddJog => msg!("Add Jog"),
+            Action::RemoveJog => msg!("Remove Jog"),
         }
     }
 
@@ -153,6 +191,7 @@ impl Action {
         match self {
             Action::Cancel => Some("Esc"),
             Action::Finish | Action::FinishPick => Some("Enter"),
+            Action::SnapFrom => Some("O"),
             Action::ZoomToFit => Some("ZF"),
             Action::SelectAllInstances | Action::SelectInstances(InstanceScope::View) => Some("SA"),
             Action::HideElement => Some("EH"),
@@ -168,70 +207,114 @@ impl Action {
             Action::Cut => Some("Ctrl+X"),
             Action::CopyToClipboard => Some("Ctrl+C"),
             Action::Paste => Some("Ctrl+V"),
+            Action::Repeat => Some("Enter"),
             _ => None,
         }
     }
 }
 
-/// An item of the menu: what it does, and whether it can now.
+/// An item of the menu: what it does, whether it can now, and whether it is the choice in force (a tick beside it).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Item {
     pub action: Action,
     pub enabled: bool,
+    pub on: bool,
 }
 
 impl Item {
     fn new(action: Action, enabled: bool) -> Item {
-        Item { action, enabled }
+        Item { action, enabled, on: false }
     }
 }
 
 /// The levels Change Base Level offers: each level's id, what the list says of it, and whether the selection is on it.
 pub(crate) type Levels = Vec<(bimcraft_core::model::Id, String, bool)>;
 
+/// What the menu's lists say: Change Base Level's levels, and the names of the tools Repeat and Recent Commands start,
+/// newest first, translated.
+#[derive(Default)]
+pub(crate) struct Lists {
+    pub levels: Levels,
+    pub recent: Vec<String>,
+}
+
 /// The menu of `groups` on `response`'s right click; the item clicked goes to `chosen`. Free of the
-/// app, so a view drawing in a closure that holds it can still offer the menu. `levels` are Change Base Level's.
-pub(crate) fn menu(response: &Response, groups: &[Vec<Item>], levels: &Levels, chosen: &mut Option<Action>) {
-    response.context_menu(|ui| {
-        for (i, group) in groups.iter().filter(|g| !g.is_empty()).enumerate() {
-            if i > 0 {
-                ui.separator();
+/// app, so a view drawing in a closure that holds it can still offer the menu. `lists` are what its submenus offer.
+pub(crate) fn menu(response: &Response, groups: &[Vec<Item>], lists: &Lists, chosen: &mut Option<Action>) {
+    response.context_menu(|ui| menu_body(ui, groups, lists, chosen));
+}
+
+/// What the menu holds: for one that offers more besides.
+pub(crate) fn menu_body(ui: &mut Ui, groups: &[Vec<Item>], lists: &Lists, chosen: &mut Option<Action>) {
+    let levels = &lists.levels;
+    for (i, group) in groups.iter().filter(|g| !g.is_empty()).enumerate() {
+        if i > 0 {
+            ui.separator();
+        }
+        for item in group {
+            if item.action == Action::SelectAllInstances {
+                if let Some(scope) = instances_menu(ui, item.enabled, true) {
+                    *chosen = Some(Action::SelectInstances(scope));
+                }
+                continue;
             }
-            for item in group {
-                if item.action == Action::SelectAllInstances {
-                    if let Some(scope) = instances_menu(ui, item.enabled, true) {
-                        *chosen = Some(Action::SelectInstances(scope));
-                    }
-                    continue;
-                }
-                if item.action == Action::ChangeLevel(None) {
-                    ui.add_enabled_ui(item.enabled, |ui| {
-                        ui.menu_button(t(item.action.label()), |ui| {
-                            for (id, name, on) in levels {
-                                // The level it is on already is said, and changes nothing.
-                                if ui.add_enabled(!on, Button::new(name.as_str()).selected(*on)).clicked() {
-                                    *chosen = Some(Action::ChangeLevel(Some(*id)));
-                                    ui.close();
-                                }
-                            }
-                        });
-                    });
-                    continue;
-                }
-                let mut button = Button::new(t(item.action.label()));
-                let live = crate::shortcuts::hint_for_label(item.action.label());
-                if !live.is_empty() {
-                    button = button.shortcut_text(live.join(", "));
-                } else if let Some(keys) = item.action.shortcut() {
-                    button = button.shortcut_text(keys);
-                }
-                if ui.add_enabled(item.enabled, button).clicked() {
-                    *chosen = Some(item.action);
+            if item.action == Action::Repeat {
+                let Some(name) = lists.recent.first() else { continue };
+                if ui.button(tf("Repeat [{}]", &[name])).clicked() {
+                    *chosen = Some(Action::Repeat);
                     ui.close();
                 }
+                continue;
+            }
+            if item.action == Action::Recent(None) {
+                ui.menu_button(t(item.action.label()), |ui| {
+                    for (i, name) in lists.recent.iter().enumerate() {
+                        if ui.button(name.as_str()).clicked() {
+                            *chosen = Some(Action::Recent(u8::try_from(i).ok()));
+                            ui.close();
+                        }
+                    }
+                });
+                continue;
+            }
+            if item.action == Action::ChangeLevel(None) {
+                ui.add_enabled_ui(item.enabled, |ui| {
+                    ui.menu_button(t(item.action.label()), |ui| {
+                        for (id, name, on) in levels {
+                            // The level it is on already is said, and changes nothing.
+                            if ui.add_enabled(!on, Button::new(name.as_str()).selected(*on)).clicked() {
+                                *chosen = Some(Action::ChangeLevel(Some(*id)));
+                                ui.close();
+                            }
+                        }
+                    });
+                });
+                continue;
+            }
+            if item.action == Action::LevelHeads(None) {
+                ui.menu_button(t(item.action.label()), |ui| {
+                    for heads in crate::levelheads::Heads::ALL {
+                        if ui.button(heads.label()).clicked() {
+                            *chosen = Some(Action::LevelHeads(Some(heads)));
+                            ui.close();
+                        }
+                    }
+                });
+                continue;
+            }
+            let mut button = Button::new(t(item.action.label())).selected(item.on);
+            let live = crate::shortcuts::hint_for_label(item.action.label());
+            if !live.is_empty() {
+                button = button.shortcut_text(live.join(", "));
+            } else if let Some(keys) = item.action.shortcut() {
+                button = button.shortcut_text(keys);
+            }
+            if ui.add_enabled(item.enabled, button).clicked() {
+                *chosen = Some(item.action);
+                ui.close();
             }
         }
-    });
+    }
 }
 
 impl BimApp {
@@ -246,6 +329,10 @@ impl BimApp {
         if self.picking_pattern_lines() {
             first.insert(0, Item::new(Action::FinishPick, true));
         }
+        // Repeat and Recent Commands, once a placing tool has been used, outside a sketch.
+        if !self.recent_tools.is_empty() && self.sketch.is_none() {
+            first.extend([Item::new(Action::Repeat, true), Item::new(Action::Recent(None), true)]);
+        }
         let mut groups = vec![first];
         if some {
             let m = &self.session.model;
@@ -259,7 +346,8 @@ impl BimApp {
                 groups.push(vec![Item::new(Action::OpenView, true), Item::new(Action::Delete, true)]);
             } else {
                 // A family instance selected: its family, as Revit offers it.
-                let family = self.selection.iter().any(|id| m.elements.get(id).is_some_and(|e| e.family().is_some()));
+                let family = self.selection.iter().any(|id| m.elements.get(id).is_some_and(|e| e.family().is_some()))
+                    || self.family_in_hand().is_some();
                 let mut edits = Vec::new();
                 if self.rehost_selected() {
                     edits.push(Item::new(Action::PickNewHost, self.rehost_available()));
@@ -268,7 +356,7 @@ impl BimApp {
                     edits.push(Item::new(Action::EditFamily, self.family_in_hand().is_some()));
                 }
                 edits.extend([
-                    Item::new(Action::EditType, self.type_subject().is_some()),
+                    Item::new(Action::EditType, self.can_edit_type()),
                     Item::new(
                         Action::SelectAllInstances,
                         self.selection
@@ -278,6 +366,20 @@ impl BimApp {
                     ),
                     Item::new(Action::Delete, true),
                 ]);
+                if self.keynote_selected().is_some() {
+                    edits.insert(0, Item::new(Action::ChangeKeynote, true));
+                }
+                if !self.moved_tags().is_empty() {
+                    edits.push(Item::new(Action::PutTagBack, true));
+                }
+                if !self.tagged_rooms(&self.selection).is_empty() {
+                    edits.push(Item::new(Action::SelectRoom, true));
+                }
+                for (action, field) in [(Action::StraightenLeader, "leader_bend"), (Action::ReattachLeader, "leader_end")] {
+                    if !self.led_tags(field).is_empty() {
+                        edits.push(Item::new(action, true));
+                    }
+                }
                 groups.push(edits);
                 // What is pinned stays where it is until it is unpinned.
                 let pinned: Vec<bool> = self.selection.iter().map(|id| m.is_pinned(*id)).collect();
@@ -337,6 +439,15 @@ impl BimApp {
             if bimcraft_core::relevel::can_change_level(m, &self.selection) {
                 groups.push(vec![Item::new(Action::ChangeLevel(None), true)]);
             }
+            // Levels in a section or an elevation: their heads there, and the jogs of those that have one.
+            if self.level_heads_in_hand().is_some() {
+                let (jogged, straight) = self.level_jogs();
+                groups.push(vec![
+                    Item::new(Action::LevelHeads(None), true),
+                    Item::new(Action::AddJog, straight),
+                    Item::new(Action::RemoveJog, jogged),
+                ]);
+            }
             if !joins.is_empty() {
                 groups.push(vec![
                     Item::new(Action::DisallowJoin, joins.iter().any(|j| *j)),
@@ -372,7 +483,25 @@ impl BimApp {
             }
             Sheet::Schedule(_) | Sheet::Table(_) | Sheet::Family(..) => {}
         }
+        self.placing_items(&mut groups);
         groups
+    }
+
+    /// What placing a point offers, first in the menu: Snap From before the rest of the first group, and Place by Start,
+    /// Centre or End as the group after it, the one in force ticked.
+    fn placing_items(&self, groups: &mut Vec<Vec<Item>>) {
+        if self.from_snap.is_none()
+            && self.can_snap_from()
+            && let Some(first) = groups.first_mut()
+        {
+            first.insert(0, Item::new(Action::SnapFrom, true));
+        }
+        if self.anchors() {
+            let now = self.anchor_now();
+            let anchors =
+                crate::canvas::Anchor::ALL.into_iter().map(|a| Item { action: Action::Anchor(a), enabled: true, on: now == Some(a) });
+            groups.insert(groups.len().min(1), anchors.collect());
+        }
     }
 
     /// Do what `action` says.
@@ -384,6 +513,8 @@ impl BimApp {
             Action::Paste => self.clip_request = Some(crate::clipboard::Request::Paste),
             Action::Finish => self.finish_open_shape(),
             Action::FinishPick => self.finish_pattern_lines(),
+            Action::SnapFrom => self.start_snap_from(),
+            Action::Anchor(a) => self.set_anchor(a),
             Action::ZoomToFit => self.fit(),
             Action::ZoomIn => self.zoom_view(1.25),
             Action::ZoomOut => self.zoom_view(0.8),
@@ -394,6 +525,20 @@ impl BimApp {
                 }
             }
             Action::EditType => self.edit_type(),
+            Action::PutTagBack => {
+                let ids = self.moved_tags();
+                self.run("modify", json!({"ids": ids, "offset": null}));
+            }
+            Action::ChangeKeynote => {
+                if let Some(id) = self.keynote_selected() {
+                    self.change_keynote(id);
+                }
+            }
+            Action::SelectRoom => self.selection = self.tagged_rooms(&self.selection),
+            Action::StraightenLeader | Action::ReattachLeader => {
+                let field = if action == Action::StraightenLeader { "leader_bend" } else { "leader_end" };
+                self.run("modify", json!({"ids": self.led_tags(field), field: null}));
+            }
             Action::SelectAllInstances => self.select_all_instances(),
             Action::SelectInstances(scope) => self.select_instances(serde_json::json!({"ids": self.selection}), scope),
             Action::HideElement => self.hide_selection(false),
@@ -428,7 +573,12 @@ impl BimApp {
             Action::SendBackward => self.arrange("backward"),
             Action::Unpin => self.set_pinned(false),
             Action::EditDimensionReferences => self.start_dimension_refs_edit(),
-            Action::ChangeLevel(None) => {}
+            Action::Repeat => self.repeat_tool(0),
+            Action::Recent(None) | Action::ChangeLevel(None) | Action::LevelHeads(None) => {}
+            Action::Recent(Some(i)) => self.repeat_tool(usize::from(i)),
+            Action::LevelHeads(Some(heads)) => self.set_level_heads(heads),
+            Action::AddJog => self.set_level_jogs(true),
+            Action::RemoveJog => self.set_level_jogs(false),
             Action::ChangeLevel(Some(level)) => {
                 self.run("change_level", serde_json::json!({"ids": self.selection, "level": level}));
             }
@@ -521,12 +671,18 @@ impl BimApp {
         names
     }
 
+    /// What the menu's lists say now.
+    pub(crate) fn menu_lists(&self) -> Lists {
+        let recent = self.recent_tools.iter().filter_map(|tool| self.place_title(tool)).map(|name| t(name).to_string()).collect();
+        Lists { levels: self.level_choices(), recent }
+    }
+
     /// The menu on a view's `response`, doing what's chosen from it.
     pub(crate) fn context_menu(&mut self, response: &Response) {
         let groups = self.context_items();
-        let levels = self.level_choices();
+        let lists = self.menu_lists();
         let mut chosen = None;
-        menu(response, &groups, &levels, &mut chosen);
+        menu(response, &groups, &lists, &mut chosen);
         if let Some(action) = chosen {
             self.act(action);
         }

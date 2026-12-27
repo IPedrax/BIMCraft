@@ -1,0 +1,203 @@
+{
+ "category": "structuralcolumn",
+ "forms": [
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n\n// ---- the family ----\nlet h = p.Height;\nlet o = [];\nlet r = p.Diameter / 2;\nlet q = p.Head_Diameter / 2;\nlet t = h - p.Drop_Thickness;\no.push(cyl(0, 0, r, 0, t - p.Head_Height).material(p.Concrete_Material));\no\n",
+   "from": 0.0,
+   "guid": "b488730e-680e-4e53-af89-848b6bffba8b",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997965,
+   "to": 0.0
+  },
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\n\n// ---- the family ----\nlet h = p.Height;\nlet o = [];\nlet r = p.Diameter / 2;\nlet q = p.Head_Diameter / 2;\nlet t = h - p.Drop_Thickness;\no.push(lathe([[r, t - p.Head_Height], [r + (q - r) * 0.12, t - p.Head_Height * 0.6], [r + (q - r) * 0.42, t - p.Head_Height * 0.25], [q, t]]).material(p.Concrete_Material));\no.push(bx(-q - 200, -q - 200, t, q + 200, q + 200, h).material(p.Concrete_Material));\no\n",
+   "from": 0.0,
+   "guid": "2d693288-bfe5-40bf-b68e-1849c3807aa7",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997964,
+   "to": 0.0,
+   "visibility": {
+    "plan": false
+   }
+  }
+ ],
+ "name": "Flared Head Column",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Diameter",
+   "value": 450
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Head Diameter",
+   "value": 1500
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Head Height",
+   "value": 600
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Drop Thickness",
+   "value": 150
+  },
+  {
+   "group": "dimensions",
+   "instance": true,
+   "kind": "length",
+   "name": "Height",
+   "value": 3200
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Concrete Material",
+   "value": "Cast Concrete"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "633e0837-3930-4279-bfa7-f64a5c3580ad",
+   "id": 997967,
+   "line": [
+    [
+     "-(Head Diameter / 2 + 200)",
+     "-(Head Diameter / 2 + 200)"
+    ],
+    [
+     "(Head Diameter / 2 + 200)",
+     "-(Head Diameter / 2 + 200)"
+    ],
+    [
+     "(Head Diameter / 2 + 200)",
+     "(Head Diameter / 2 + 200)"
+    ],
+    [
+     "-(Head Diameter / 2 + 200)",
+     "(Head Diameter / 2 + 200)"
+    ],
+    [
+     "-(Head Diameter / 2 + 200)",
+     "-(Head Diameter / 2 + 200)"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  },
+  {
+   "arc": {
+    "centre": [
+     "0",
+     "0"
+    ],
+    "from": 0.0,
+    "radius": "Head Diameter / 2",
+    "to": 360.0
+   },
+   "guid": "668d514a-e3de-44e4-aa77-5dafc1b92a52",
+   "id": 997966,
+   "style": "Overhead Lines",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "450": {},
+  "600": {
+   "Diameter": 600,
+   "Head Diameter": 1900,
+   "Head Height": 750
+  }
+ },
+ "materials": {
+  "Cast Concrete": {
+   "color": [
+    178,
+    176,
+    170
+   ],
+   "texture": {
+    "kind": "concrete",
+    "size": [
+     1000,
+     1000
+    ]
+   }
+  }
+ }
+}

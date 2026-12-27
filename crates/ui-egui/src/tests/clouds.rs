@@ -458,8 +458,9 @@ fn a_scan_with_a_colour_of_its_own_keeps_it_and_the_buttons_tip_says_so() {
     for _ in 0..4 {
         h.run();
     }
-    let said = painted_text(&h).into_iter().find(|t| t.starts_with("High Contrast Point Clouds:")).unwrap_or_default();
-    assert!(said.contains("a colour of its own in Visibility/Graphics keeps it"), "{said:?}");
+    // Its name is the tip's first line, in bold; what it does is the line under it.
+    let said = painted_text(&h).into_iter().find(|t| t.contains("a colour of its own in Visibility/Graphics keeps it"));
+    assert!(said.is_some(), "{:?}", painted_text(&h));
 }
 
 /// A scan file big enough to be read on a thread of its own: a wall face like [`face`]'s, its points 1 cm apart.
@@ -621,7 +622,9 @@ fn rebuild_index_builds_on_a_thread_of_its_own_in_the_reading_box_and_comes_in_a
     while h.state().cloud_reading.is_some() {
         assert!(h.query_by_label("Rebuilding the index of survey").is_some(), "the progress box shows while it's built");
         assert_eq!(id(&h), before);
-        h.run();
+        // One frame at a time: `run()` keeps repainting for the animated progress bar and would hit its
+        // step cap on a slow machine before the worker thread finishes.
+        h.step();
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     h.run();

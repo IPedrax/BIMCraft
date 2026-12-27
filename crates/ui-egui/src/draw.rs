@@ -8,7 +8,8 @@ use bimcraft_core::curves::{self, Curve, Fields};
 use bimcraft_core::draw::{self, Options};
 pub(crate) use bimcraft_core::draw::{Shape, element_curve};
 use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Id, TOL};
+use bimcraft_core::ids::Guid;
+use bimcraft_core::model::{Element, Id, Model, TOL};
 use bimcraft_core::sketch::SketchLine;
 use bimcraft_core::walls;
 use egui::{Painter, PointerButton, Pos2, Rect, Response, Shape as Paint, Stroke, StrokeKind, TextEdit, Ui, vec2};
@@ -33,6 +34,11 @@ pub enum Target {
     Sketch,
     /// Walls, by their location lines.
     Wall,
+}
+
+/// Whether `id` is a line drawn by hand, which Trim, Split, Offset, Fillet Arc and its grips edit: a detail line or an area line.
+pub(crate) fn drafted(m: &Model, id: Id) -> bool {
+    matches!(m.elements.get(id), Some(Element::DetailLine(_) | Element::AreaLine(_)))
 }
 
 /// A line picked for Fillet Arc: a detail line, or a sketch line by its place.
@@ -71,6 +77,8 @@ pub struct AlignLock {
 /// and the lines picked for a fillet.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drawing {
+    /// The first row the ribbon's Draw gallery shows, as its arrows scrolled it.
+    pub gallery_top: usize,
     pub detail: Shape,
     pub sketch: Shape,
     pub wall: Shape,
@@ -88,8 +96,11 @@ pub struct Drawing {
     pub grip: Option<(Id, P2)>,
     /// Revit's Insulation: the Detail Line tool draws batt insulation this wide, as typed, instead of lines.
     pub insulation: Option<String>,
-    /// Revit's Revision Cloud: the Detail Line tool draws clouds of scallops this long, of this revision, as typed.
-    pub cloud: Option<(String, String)>,
+    /// Revit's Revision Cloud: the Detail Line tool draws clouds of arcs this long, as typed (blank, as long on paper as the
+    /// project says), of this revision (none, the last not issued).
+    pub cloud: Option<(String, Option<Guid>)>,
+    /// The Detail Line tool draws area lines, on the area plan on screen (`areas.rs`).
+    pub area: bool,
     /// The Callout tool's scale, `1 : detail_scale`, and the name and number its view takes.
     pub detail_scale: String,
     pub detail_name: String,
@@ -100,6 +111,12 @@ pub struct Drawing {
     pub align_reference: Option<Picked>,
     /// What Align last lined up, while its padlock is offered: a click on it locks the two lines together.
     pub align_lock: Option<AlignLock>,
+    /// In a section or an elevation, what Align's reference is a line of, for a lock to follow: none of a pattern's own line.
+    pub pattern_to: Option<bimcraft_core::model::Reference>,
+    /// The pattern whose own line is that reference.
+    pub pattern_from: Option<(Id, bimcraft_core::fills::lock::Place)>,
+    /// The pattern Align laid last, and what it can be locked to: that line.
+    pub pattern_offer: Option<(Id, bimcraft_core::model::Reference, (P2, P2))>,
     /// The Options Bar's Show Centre: new detail arcs and circles take a centre mark.
     pub centre_mark: bool,
     /// Which of a shape's numbers is being typed (a rectangle's width, 0, or height, 1), and what's typed in the other.
@@ -114,6 +131,7 @@ pub struct Drawing {
 impl Default for Drawing {
     fn default() -> Drawing {
         Drawing {
+            gallery_top: 0,
             detail: Shape::Line,
             sketch: Shape::Line,
             wall: Shape::Line,
@@ -128,8 +146,12 @@ impl Default for Drawing {
             trim: None,
             align_reference: None,
             align_lock: None,
+            pattern_to: None,
+            pattern_from: None,
+            pattern_offer: None,
             insulation: None,
             cloud: None,
+            area: false,
             detail_scale: "5".into(),
             detail_name: String::new(),
             detail_number: String::new(),
@@ -314,9 +336,14 @@ impl BimApp {
         self.drawing.fillet.clear();
         // What was typed was for the shape that's gone: its fields and its length.
         self.clear_typed();
+        self.from_snap = None;
         let keep = if was.chains() && shape.chains() { self.points().and_then(|p| p.last().copied()) } else { None };
         if let Some(points) = self.points_mut() {
             *points = keep.into_iter().collect();
+        }
+        // A shape picked while Pick Walls is on: area lines are drawn again.
+        if self.tool == Tool::AreaWalls {
+            self.tool = Tool::DetailLine(Vec::new());
         }
         if target == Target::Sketch && !matches!(self.tool, Tool::SketchLine(_)) {
             self.tool = Tool::SketchLine(keep.into_iter().collect());
@@ -368,7 +395,7 @@ impl BimApp {
         if d.insulation.is_some() || d.cloud.is_some() {
             match (&d.insulation, &d.cloud) {
                 (Some(w), _) if length(w) => return Some((Field::Width, w)),
-                (_, Some((arc, _))) if length(arc) => return Some((Field::ArcLength, arc)),
+                (_, Some((arc, _))) if !arc.trim().is_empty() && length(arc) => return Some((Field::ArcLength, arc)),
                 _ => {}
             }
         }
@@ -400,7 +427,7 @@ impl BimApp {
         }
     }
 
-    /// The Draw panel for `target`: a button for each shape it draws, two rows of them as Revit's are ([`shape_rows`]).
+    /// The Draw panel for `target`: a button for each shape it draws, two rows of them, or a gallery for a sketch, as Revit's are.
     pub(crate) fn draw_panel(&mut self, ui: &mut Ui, target: Target) {
         let profile = target == Target::Sketch && self.editing_roof_profile();
         // A curtain wall's profile: straight lines only, as its grid is cut along them.
@@ -420,6 +447,8 @@ impl BimApp {
             Target::Wall => self.drawing.wall,
         };
         let picking_walls = matches!(self.tool, Tool::SketchPick);
+        let picking_roofs = matches!(self.tool, Tool::SketchPickRoof);
+        let soffit = target == Target::Sketch && self.sketching_soffit();
         // The shape in hand shows pressed while its tool draws: Wall and Detail Line show their panel only while they are in
         // hand, and a sketch's lines are drawn while Sketch Line is (Pick Walls and Modify draw none).
         let drawing = match target {
@@ -427,28 +456,114 @@ impl BimApp {
             Target::Wall => matches!(self.tool, Tool::Wall(_)),
             Target::Detail => matches!(self.tool, Tool::DetailLine(_)),
         };
-        let mut picked = None;
-        let mut pick_walls = false;
+        let arrowing = soffit && matches!(self.tool, Tool::SlopeArrow(_));
+        let palette = crate::ribbon::in_palette();
+        let gallery = target == Target::Sketch && !profile && !curtain && !crate::ribbon::listing();
         panel(ui, msg!("Draw"), |ui| {
-            picked = shape_rows(
-                ui,
-                &shapes,
-                |s| s == now && !picking_walls && drawing,
-                |ui| {
-                    if target == Target::Sketch && !profile && !curtain {
-                        let tip = msg!("Pick Walls: a boundary line along each wall clicked");
-                        pick_walls = small_button(ui, Icon::Wall, "Pick Walls", picking_walls, tip).clicked();
+            // A soffit's Draw panel starts with Revit's Boundary Line and Slope Arrow, one over the other.
+            if soffit {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    let tip = msg!("Boundary Line: sketch the soffit's outline, and any openings in it");
+                    if crate::stacked_button(ui, Icon::Line, msg!("Boundary Line"), !arrowing, tip).clicked() {
+                        self.leave_walls_outline();
+                        self.tool = Tool::SketchLine(Vec::new());
                     }
-                },
-            );
+                    let tip = msg!("Slope Arrow: click its tail, then its head; the soffit rises toward it at the Options Bar's slope");
+                    if crate::stacked_button(ui, Icon::SlopeArrow, msg!("Slope Arrow"), arrowing, tip).clicked() {
+                        self.leave_walls_outline();
+                        self.tool = Tool::SlopeArrow(None);
+                    }
+                    // In BIMCraft's Tools palette the picks most soffits are drawn with come next, above the fold; the
+                    // ribbon keeps them at the gallery's end, as Revit's.
+                    if palette {
+                        self.soffit_picks(ui, picking_walls, picking_roofs);
+                    }
+                });
+                // The two modes set apart from the shapes, as Revit's Draw panel has them.
+                if !palette {
+                    ui.add_space(6.0);
+                }
+            }
+            // On the ribbon a sketch's shapes are Revit's Draw gallery: five across, three rows in a well, the rest a scroll away.
+            // Its rows are Revit's: lines and polygons; arcs and Spline; ellipses and the picks; then what Revit hasn't.
+            if gallery {
+                #[derive(Clone, Copy)]
+                enum Cell {
+                    Shape(Shape),
+                    Walls,
+                    Roofs,
+                }
+                let late = |s: &Shape| matches!(s, Shape::FitSpline | Shape::Polyline);
+                let mut cells: Vec<Option<Cell>> = shapes.iter().copied().filter(|s| !late(s)).map(|s| Some(Cell::Shape(s))).collect();
+                cells.push(Some(Cell::Walls));
+                if soffit {
+                    cells.push(Some(Cell::Roofs));
+                }
+                // What Revit's gallery hasn't starts a row of its own, a scroll away.
+                cells.resize(cells.len().next_multiple_of(crate::ribbon::GALLERY.0), None);
+                cells.extend(shapes.iter().copied().filter(late).map(|s| Some(Cell::Shape(s))));
+                let mut top = self.drawing.gallery_top;
+                let scroll = (msg!("Scroll the Draw gallery up"), msg!("Scroll the Draw gallery down"));
+                crate::ribbon::gallery(ui, scroll, cells.len(), &mut top, |ui, k| match cells.get(k).copied().flatten() {
+                    Some(Cell::Shape(s)) => {
+                        let on = s == now && !picking_walls && !picking_roofs && !arrowing && drawing;
+                        if small_button(ui, icon(s), s.label(), on, tip(s)).clicked() {
+                            self.set_shape(target, s);
+                        }
+                    }
+                    Some(Cell::Walls) => self.pick_walls_button(ui, picking_walls),
+                    Some(Cell::Roofs) => self.pick_roof_edges_button(ui, picking_roofs),
+                    None => {}
+                });
+                self.drawing.gallery_top = top;
+                return;
+            }
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                let half = shapes.len().div_ceil(2).max(1);
+                for (k, row) in shapes.chunks(half).enumerate() {
+                    // In BIMCraft's Tools palette each button is a row of the column, so a row side by side is one under another.
+                    crate::clipboard::row(ui, |ui| {
+                        ui.spacing_mut().item_spacing.x = 1.0;
+                        for &s in row {
+                            let on = s == now && !picking_walls && !picking_roofs && !arrowing && drawing;
+                            if small_button(ui, icon(s), s.label(), on, tip(s)).clicked() {
+                                self.set_shape(target, s);
+                            }
+                        }
+                        if soffit && k == 1 && !palette {
+                            self.soffit_picks(ui, picking_walls, picking_roofs);
+                        } else if target == Target::Sketch && k == 1 && !profile && !curtain && !soffit {
+                            self.pick_walls_button(ui, picking_walls);
+                        }
+                    });
+                }
+            });
         });
-        if let Some(s) = picked {
-            self.set_shape(target, s);
-        }
-        if pick_walls {
-            // Pick Walls is a tool of its own: Walls' Outline's Options Bar closes.
+    }
+
+    /// Pick Walls: a tool of its own, so Walls' Outline's Options Bar closes.
+    fn pick_walls_button(&mut self, ui: &mut Ui, on: bool) {
+        let tip = msg!("Pick Walls: a boundary line along each wall clicked");
+        if small_button(ui, Icon::PickWalls, "Pick Walls", on, tip).clicked() {
             self.leave_walls_outline();
             self.tool = Tool::SketchPick;
+        }
+    }
+
+    /// A soffit's picks: Pick Walls, and Pick Roof Edges, as Revit's, whose lines lock to the roof's edges.
+    fn soffit_picks(&mut self, ui: &mut Ui, walls: bool, roofs: bool) {
+        self.pick_walls_button(ui, walls);
+        self.pick_roof_edges_button(ui, roofs);
+    }
+
+    /// Pick Roof Edges, a soffit's: a boundary line along each roof edge clicked, locked to it.
+    fn pick_roof_edges_button(&mut self, ui: &mut Ui, roofs: bool) {
+        let tip = msg!("Pick Roof Edges: a boundary line along each roof edge clicked, locked to it");
+        if small_button(ui, Icon::PickRoofEdges, "Pick Roof Edges", roofs, tip).clicked() {
+            self.leave_walls_outline();
+            self.tool = Tool::SketchPickRoof;
         }
     }
 
@@ -468,7 +583,7 @@ impl BimApp {
         }
         // A detail arc or circle can mark its centre, as Revit's Center Mark Visible.
         let round = matches!(shape, Shape::Circle | Shape::Arc | Shape::CentreArc | Shape::TangentArc);
-        if round && self.target() == Some(Target::Detail) {
+        if round && self.target() == Some(Target::Detail) && !self.drawing.area {
             ui.checkbox(&mut self.drawing.centre_mark, t("Show Centre"));
         }
         if shape.takes_offset() {
@@ -491,11 +606,9 @@ impl BimApp {
             curves.extend(sk.lines.iter().map(|l| l.curve.clone()));
         }
         let m = &self.session.model;
-        curves.extend(
-            m.elements.iter().filter_map(|(id, e)| {
-                matches!(e, Element::DetailLine(_) | Element::Wall(_)).then(|| draw::element_curve(m, *id)).flatten()
-            }),
-        );
+        curves.extend(m.elements.iter().filter_map(|(id, e)| {
+            matches!(e, Element::DetailLine(_) | Element::AreaLine(_) | Element::Wall(_)).then(|| draw::element_curve(m, *id)).flatten()
+        }));
         curves.iter().find_map(|c| {
             let (t0, t1) = c.domain();
             if c.end().dist(p) <= TOL {
@@ -622,6 +735,9 @@ impl BimApp {
         self.drawing.trim = None;
         self.drawing.align_reference = None;
         self.drawing.align_lock = None;
+        self.drawing.pattern_to = None;
+        self.drawing.pattern_from = None;
+        self.drawing.pattern_offer = None;
     }
 
     /// What's typed dropped: a length, or a shape's numbers, and the reading back to Idle.
@@ -730,13 +846,25 @@ impl BimApp {
         if self.drawing.centre_mark && round {
             p["centre_mark"] = json!(true);
         }
-        // An arc length that isn't one is refused before this (`options_error`), so the default here is never taken.
+        // An arc length typed that isn't one is refused before this (`options_error`).
         if let Some((arc, revision)) = &self.drawing.cloud {
-            p["cloud"] = json!(self.session.model.units.parse(arc).unwrap_or(500.0));
-            if !revision.trim().is_empty() {
-                p["revision"] = json!(revision.trim());
+            p["cloud"] = self.session.model.units.parse(arc).map_or(json!(bimcraft_core::revisions::PAPER), |a| json!(a));
+            if let Some(g) = revision.filter(|g| self.session.model.revision(*g).is_some_and(|(_, r)| !r.issued)) {
+                p["revision"] = json!(g);
             }
         }
+    }
+
+    /// Puts the line of `p` in the view `view`, with what the Options Bar gives it, and says which command draws it: an area
+    /// line has only its plan.
+    pub(crate) fn line_in(&self, view: Id, p: &mut Value) -> &'static str {
+        if self.drawing.area {
+            p["level"] = json!(view);
+            return "area_line";
+        }
+        p["view"] = json!(view);
+        self.line_extras(p);
+        "detail_line"
     }
 
     /// Whether the Detail Line tool's clicks make one line through every point: with Polyline, or a cloud's Line (a cloud
@@ -747,10 +875,20 @@ impl BimApp {
             && (self.shape() == Shape::Polyline || (self.drawing.cloud.is_some() && self.shape() == Shape::Line))
     }
 
+    /// Revision Cloud: the Detail Line tool drawing clouds, a rectangle until another shape is picked.
+    pub(crate) fn revision_cloud_tool(&mut self) {
+        self.set_tool(Tool::DetailLine(Vec::new()));
+        (self.drawing.insulation, self.drawing.cloud) = (None, Some(Default::default()));
+        self.drawing.detail = Shape::Rectangle;
+        if let Some(view) = self.plan_key() {
+            self.begin_contour(crate::contour::ContourTarget::RevisionCloud { view });
+        }
+    }
+
     /// Annotate's Detail panel: Detail Line, Insulation (detail lines drawn as batt insulation), Revision Cloud, and detail
     /// groups.
     pub(crate) fn detail_panel(&mut self, ui: &mut Ui) {
-        let drawing = matches!(self.tool, Tool::DetailLine(_));
+        let drawing = matches!(self.tool, Tool::DetailLine(_)) && !self.drawing.area;
         panel(ui, msg!("Detail"), |ui| {
             let tip = msg!(
                 "Detail Line (DL): each click makes a line from the one before, in the Options Bar's line style; the Draw panel has the other shapes"
@@ -774,12 +912,7 @@ impl BimApp {
                 "Revision Cloud: a cloud round what changed, of the revision on the Options Bar; a rectangle by default, any shape from the Draw panel"
             );
             if crate::big_button(ui, Icon::RevisionCloud, "Revision Cloud", drawing && self.drawing.cloud.is_some(), tip).clicked() {
-                self.set_tool(Tool::DetailLine(Vec::new()));
-                (self.drawing.insulation, self.drawing.cloud) = (None, Some(("500".into(), String::new())));
-                self.drawing.detail = Shape::Rectangle;
-                if let Some(view) = self.plan_key() {
-                    self.begin_contour(crate::contour::ContourTarget::RevisionCloud { view });
-                }
+                self.revision_cloud_tool();
             }
             // Groups, stacked three high as Revit's small buttons are.
             crate::stacked(ui, |ui| {
@@ -830,11 +963,17 @@ impl BimApp {
             let l = ui.label(t("Width:"));
             ui.add(field(w, 70.0, bad == Some(Field::Width))).labelled_by(l.id);
         }
+        let mut list = false;
         if let Some((arc, revision)) = &mut self.drawing.cloud {
-            let l = ui.label(t("Arc Length:"));
-            ui.add(field(arc, 70.0, bad == Some(Field::ArcLength))).labelled_by(l.id);
+            let model = &self.session.model;
             let l = ui.label(t("Revision:"));
-            ui.add(TextEdit::singleline(revision).desired_width(90.0)).labelled_by(l.id);
+            list = crate::revisions::open_combo(ui, l.id, model, revision);
+            let l = ui.label(t("Arc Length:"));
+            let hint = crate::revisions::paper_arc(model);
+            ui.add(field(arc, 110.0, bad == Some(Field::ArcLength)).hint_text(hint)).labelled_by(l.id);
+        }
+        if list {
+            self.open_revisions();
         }
     }
 
@@ -854,11 +993,14 @@ impl BimApp {
             .iter()
             .map(|c| {
                 let mut p = serde_json::to_value(Fields::of(c)).unwrap_or_default();
-                p["view"] = json!(view);
-                self.line_extras(&mut p);
+                self.line_in(view, &mut p);
                 p
             })
             .collect();
+        if self.drawing.area {
+            let made = self.run_all("Area Line", "area_line", params);
+            return made.iter().filter_map(|r| r["ids"].as_array()).flatten().filter_map(Value::as_u64).collect();
+        }
         self.run_all("Detail Line", "detail_line", params).into_iter().filter_map(|r| r["id"].as_u64()).collect()
     }
 
@@ -1200,7 +1342,7 @@ impl BimApp {
             return true;
         }
         let m = &self.session.model;
-        let lines = |id: &Id| matches!(m.elements.get(*id), Some(Element::DetailLine(_)));
+        let lines = |id: &Id| drafted(m, *id);
         let both = self.selection.len() == 2 && (self.selection.iter().all(lines) || self.selection.iter().all(|id| m.wall(*id).is_some()));
         if !both {
             return false;
@@ -1292,13 +1434,13 @@ impl BimApp {
         }
     }
 
-    /// The detail line selected alone, with Modify: the one whose handles are grips.
+    /// The detail line or area line selected alone, with Modify: the one whose handles are grips.
     pub(crate) fn line_gripped(&self) -> Option<Id> {
         if self.outline_pending {
             return None;
         }
         match (self.selection.as_slice(), &self.tool) {
-            (&[id], Tool::Modify) if matches!(self.session.model.elements.get(id), Some(Element::DetailLine(_))) => Some(id),
+            (&[id], Tool::Modify) if drafted(&self.session.model, id) => Some(id),
             _ => None,
         }
     }

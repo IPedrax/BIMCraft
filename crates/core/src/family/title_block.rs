@@ -165,7 +165,8 @@ pub fn starter(m: &Model) -> Result<Family, String> {
 }
 
 /// The sheet's parameters every title block reads without having them, as Revit's title block category's: the sheet's
-/// built-in ones ([`crate::model::SHEET_FIELDS`]) and its place in the set, worked out where it is drawn ([`values_on`]).
+/// built-in ones ([`crate::model::SHEET_FIELDS`]), its place in the set and what the last of its revisions says
+/// ([`Model::current_revision_said`]), worked out where it is drawn ([`values_on`]).
 pub const SHEET: &[&str] = &[
     msg!("Sheet Number"),
     msg!("Sheet Name"),
@@ -177,6 +178,11 @@ pub const SHEET: &[&str] = &[
     msg!("Scale Override"),
     msg!("Sheet Index"),
     msg!("Sheet Count"),
+    msg!("Current Revision"),
+    msg!("Current Revision Date"),
+    msg!("Current Revision Description"),
+    msg!("Current Revision Issued To"),
+    msg!("Current Revision Issued By"),
 ];
 
 /// The project's information every title block reads without having it: the project's name and each field of
@@ -214,7 +220,8 @@ pub fn read_from(m: &Model, e: &crate::model::Element, name: &str) -> Option<&'s
 }
 
 /// What sheet `sheet` says of each of [`SHEET`] and the project of each of [`project`], by name, as a title block on it
-/// letters them: Scale its views' or its override ([`crate::sheet::scale_text`]), its index among the project's sheets by
+/// letters them: Scale its views' or its override ([`crate::sheet::scale_text`]), Revision its last revision's number, or the
+/// text typed for a sheet with none ([`Model::sheet_revision`]), its index among the project's sheets by
 /// number and their count two digits each.
 pub fn built_in_values(m: &Model, sheet: crate::ids::Guid) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
@@ -222,9 +229,13 @@ pub fn built_in_values(m: &Model, sheet: crate::ids::Guid) -> BTreeMap<String, S
     for (name, key) in crate::model::SHEET_FIELDS {
         let v = match *key {
             "scale" => crate::sheet::scale_text(m, sheet),
+            "revision" => m.sheet_revision(sheet),
             k => sh.field(k).unwrap_or("").to_string(),
         };
         out.insert((*name).to_string(), v);
+    }
+    for (name, _, v) in m.current_revision_said(sheet) {
+        out.insert(name.into(), v);
     }
     let mut numbers: Vec<&str> = m.sheets().into_iter().filter_map(|id| Some(m.sheet(id)?.number.as_str())).collect();
     numbers.sort_by(|a, b| crate::schedule::natural_text(a, b));
@@ -253,6 +264,7 @@ pub fn values_on(m: &Model, a: &crate::model::Annotation, f: &Family) -> Result<
     for (name, v) in built_in_values(m, a.view) {
         values.insert(name, Val::Text(v));
     }
+    super::revision_table::tell(m, m.guid(a.view), f, &mut values);
     let info = m.project_info().map(|(_, i)| i);
     for (name, pp) in m.parameters.iter() {
         let is = |c: &str| pp.categories.iter().any(|x| x == c);

@@ -183,11 +183,15 @@ impl Scene<'_> {
                 Some(l) => vec![[self.at(l.start), self.at(l.end)]],
                 None => Vec::new(),
             },
+            Picked::ModelLine(g) => match self.family.model_lines.iter().find(|l| l.guid == g) {
+                Some(l) => vec![[self.at(l.start), self.at(l.end)]],
+                None => Vec::new(),
+            },
             // Symbols are annotation of the plans: the elevations draw none.
             Picked::Symbol(i) if matches!(self.which, Which::Plan | Which::Ceiling) => {
                 use bimcraft_core::family::Mark;
                 match self.family.symbol_mark(i, self.values, Some(self.detail)) {
-                    Ok(Some(Mark::Line(pts))) => open(&pts),
+                    Ok(Some(Mark::Line { pts, .. })) => open(&pts),
                     Ok(Some(Mark::Dot { centre, radius })) => {
                         let ring: Vec<P2> = (0..=12)
                             .map(|k| {

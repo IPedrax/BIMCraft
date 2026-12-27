@@ -2,9 +2,11 @@
 //! (an annotation family's) and Symbolic Line (a component's) draw the Draw panel's shapes into the family's symbols, each
 //! made as its points are clicked, in the Line Style chosen; Filled Region and Masking Region sketch closed loops that Finish
 //! makes one region.
-use super::family_views::{click_family, editor};
+use super::family_drag_copy::copy_drag;
+use super::family_drag_move::drag;
+use super::family_views::{click_family, editor, view};
 use super::*;
-use bimcraft_core::family::views::Which;
+use bimcraft_core::family::views::{Side, Which};
 use bimcraft_core::family::{Category, Expr, Symbol};
 use egui_kittest::kittest::NodeT;
 
@@ -103,6 +105,124 @@ fn a_component_familys_symbolic_line_draws_in_its_plan() {
     assert!((ends[1][0] - ends[0][0] - 600.0).abs() < 15.0, "{ends:?}");
 }
 
+/// Symbolic Line in an elevation: drawn there on its work plane, a line and an arc where they were clicked, from the front and
+/// from the back, where the plane's x runs the other way.
+#[test]
+fn a_component_familys_symbolic_line_draws_in_its_elevations() {
+    use bimcraft_core::family::{CENTER_FRONT_BACK, PlaneRef};
+    for side in [Side::Front, Side::Back] {
+        let mut h = family(Category::Generic);
+        view(&mut h, Some(Which::Elevation(side)));
+        line_tool(&mut h, "Symbolic Line");
+        assert_eq!(editor(&h).views.shown, Some(Which::Elevation(side)), "the elevation stays");
+        // A casement's opening lines, at one go, clear of the planes' traces.
+        for p in [[-300.0, 0.0, 200.0], [300.0, 0.0, 700.0], [-300.0, 0.0, 1200.0]] {
+            click_family(&mut h, p);
+        }
+        key(&mut h, egui::Key::Escape);
+        // An arc through (450, 850) from (300, 700) to (300, 1000).
+        shape(&mut h, "Start-End-Radius Arc");
+        for p in [[300.0, 0.0, 700.0], [300.0, 0.0, 1000.0], [450.0, 0.0, 850.0]] {
+            click_family(&mut h, p);
+        }
+        let made = symbols(&h);
+        assert!(made.iter().all(|y| y.host == PlaneRef::Plane(CENTER_FRONT_BACK)), "{side:?}: {made:?}");
+        assert_eq!(made.len(), 3, "{side:?}");
+        // Where they stand in the family, whichever side they were drawn from.
+        let f = editor(&h).draft_family().unwrap();
+        let lines = f.own_facing_lines(&editor(&h).values(), &|_| false);
+        let near = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 15.0);
+        assert!(
+            near(lines[0].1.ends[0], [-300.0, 0.0, 200.0]) && near(lines[0].1.ends[1], [300.0, 0.0, 700.0]),
+            "{side:?}: {:?}",
+            lines[0]
+        );
+        let arc: Vec<[f64; 3]> = lines.iter().filter(|(i, _)| *i == 2).flat_map(|(_, l)| l.ends).collect();
+        assert!(arc.iter().any(|p| near(*p, [450.0, 0.0, 850.0])), "{side:?}: bulging where it was clicked: {arc:?}");
+        assert!(arc.iter().all(|p| p[0] > 285.0), "{side:?}: and nowhere else: {arc:?}");
+    }
+}
+
+/// Symbolic Line from the left and from the right, on the plane whose x is the family's y; and where the work plane is seen edge
+/// on, on the centre plane the view looks at.
+#[test]
+fn symbolic_line_draws_from_both_ends_and_where_the_work_plane_is_edge_on() {
+    use bimcraft_core::family::{CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, PlaneRef};
+    for (side, edge_on) in [(Side::Left, false), (Side::Right, false), (Side::Left, true)] {
+        let mut h = family(Category::Generic);
+        view(&mut h, Some(Which::Elevation(side)));
+        if edge_on {
+            let ed = h.state_mut().active_family_mut().unwrap();
+            ed.views.set_work_plane(PlaneRef::Plane(CENTER_FRONT_BACK));
+        }
+        line_tool(&mut h, "Symbolic Line");
+        click_family(&mut h, [0.0, -300.0, 200.0]);
+        click_family(&mut h, [0.0, 250.0, 900.0]);
+        let f = editor(&h).draft_family().unwrap();
+        assert_eq!(f.symbols.len(), 1, "{side:?}: {}", h.state().status.text);
+        assert_eq!(f.symbols[0].host, PlaneRef::Plane(CENTER_LEFT_RIGHT));
+        let ends = f.own_facing_lines(&editor(&h).values(), &|_| false)[0].1.ends;
+        let near = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 15.0);
+        assert!(near(ends[0], [0.0, -300.0, 200.0]) && near(ends[1], [0.0, 250.0, 900.0]), "{side:?}: {ends:?}");
+    }
+}
+
+/// Model Line in an elevation: lines on its work plane, a rectangle's four, picked, dragged, copied and deleted there.
+#[test]
+fn model_line_draws_on_the_work_plane_and_its_lines_are_picked_dragged_copied_and_deleted() {
+    use crate::editor::select_box::Picked;
+    use bimcraft_core::family::{CENTER_FRONT_BACK, PlaneRef};
+    let mut h = family(Category::Generic);
+    view(&mut h, Some(Which::Elevation(Side::Back)));
+    // Wide enough for the Model panel whole: narrower, its last tools are in its list.
+    h.set_size(vec2(2200., 1000.));
+    press(&mut h, "Create");
+    h.get_all_by_label("Model Line").find(|n| n.accesskit_node().role() == Role::Button).expect("the tool's button").click();
+    h.run();
+    assert!(editor(&h).drawing_model_lines());
+    assert!(h.query_all_by_label("Modify | Place Model Lines").count() > 0);
+    assert_eq!(editor(&h).views.shown, Some(Which::Elevation(Side::Back)), "the elevation stays");
+    shape(&mut h, "Rectangle");
+    click_family(&mut h, [-300.0, 0.0, 200.0]);
+    click_family(&mut h, [300.0, 0.0, 900.0]);
+    key(&mut h, egui::Key::Escape);
+    key(&mut h, egui::Key::Escape);
+    assert!(!editor(&h).drawing_lines());
+    let lines = |h: &Harness<BimApp>| editor(h).draft_family().unwrap().model_lines;
+    let made = lines(&h);
+    assert_eq!(made.len(), 4);
+    assert!(symbols(&h).is_empty(), "no symbols");
+    assert!(made.iter().all(|l| l.host == PlaneRef::Plane(CENTER_FRONT_BACK) && l.start[1].abs() < 1e-9 && l.end[1].abs() < 1e-9));
+    let near = |a: f64, b: f64| (a - b).abs() < 15.0;
+    let top = made.iter().find(|l| near(l.start[2], 900.0) && near(l.end[2], 900.0)).expect("its top").guid;
+    // The top picked away from the planes' traces, and dragged up: the rest stay.
+    let on_top = [150.0, 0.0, 900.0];
+    click_family(&mut h, [-1000.0, 0.0, 1500.0]);
+    click_family(&mut h, on_top);
+    assert_eq!(editor(&h).selection.items().to_vec(), [Picked::ModelLine(top)], "{}", h.state().status.text);
+    drag(&mut h, on_top, [0.0, 0.0, 200.0], Modifiers::NONE);
+    let after = lines(&h);
+    let moved = after.iter().find(|l| l.guid == top).unwrap();
+    assert!(near(moved.start[2], 1100.0) && near(moved.end[2], 1100.0), "{moved:?}");
+    assert_eq!(after.iter().filter(|l| made.contains(l)).count(), 3, "the rest where they were");
+    // Ctrl and a drag leaves it and moves a copy.
+    copy_drag(&mut h, [150.0, 0.0, 1100.0], [0.0, 0.0, 200.0]);
+    assert_eq!(lines(&h).len(), 5);
+    assert!(editor(&h).selected_model_line().is_some_and(|g| g != top), "the copy is selected");
+    key(&mut h, egui::Key::Delete);
+    assert_eq!(lines(&h).len(), 4);
+    assert!(lines(&h).iter().any(|l| l.guid == top));
+    // In a plan it draws on Ref. Level.
+    view(&mut h, Some(Which::Plan));
+    h.state_mut().active_family_mut().unwrap().start_model_line_tool();
+    h.run();
+    shape(&mut h, "Line");
+    click_family(&mut h, [100.0, 300.0, 0.0]);
+    click_family(&mut h, [500.0, 300.0, 0.0]);
+    let last = lines(&h).pop().unwrap();
+    assert!(last.host.is_ref_level() && last.start[2].abs() < 1e-9 && near(last.end[0], 500.0) && near(last.end[1], 300.0), "{last:?}");
+}
+
 #[test]
 fn an_annotation_familys_filled_and_masking_regions_are_sketched() {
     let mut h = family(Category::Annotation);
@@ -189,4 +309,88 @@ fn a_line_along_a_guide_ends_where_clicked_with_snap_to_coordinates_off() {
     let made = symbols(&h);
     let end = made[0].line.last().map(|p| num(&p[0])).unwrap();
     assert!((end - 37.0).abs() < 0.5, "{end}");
+}
+
+/// An elevation's lines are in its picture, and it stays under the tool: what was drawn is there while more is.
+#[test]
+fn what_an_elevation_draws_stays_in_sight_while_the_line_tool_draws_more() {
+    let mut h = family(Category::Generic);
+    view(&mut h, Some(Which::Elevation(Side::Front)));
+    line_tool(&mut h, "Symbolic Line");
+    shape(&mut h, "Rectangle");
+    click_family(&mut h, [-300.0, 0.0, 200.0]);
+    click_family(&mut h, [300.0, 0.0, 900.0]);
+    h.hover_at(egui::pos2(5.0, 5.0));
+    h.run();
+    assert!(editor(&h).drawing_lines(), "the tool still draws");
+    let Ok(shown) = h.render() else { return };
+    // Its right side, away from the clicks.
+    let at = editor(&h).views.screen_of([300.0, 0.0, 550.0]).unwrap();
+    let dark = (-3..=3).any(|dx| {
+        let p = shown.get_pixel((at.x.round() as i32 + dx) as u32, at.y.round() as u32);
+        p.0[..3].iter().all(|c| *c < 128)
+    });
+    assert!(dark, "the rectangle's side");
+}
+
+/// A chain drawn past the family's edge in an elevation: the view holds under the pointer, and each line starts where the last
+/// one ended, though the family grows and with it where the elevation measures from.
+#[test]
+fn a_chain_past_the_familys_edge_joins_and_the_elevation_holds_still() {
+    for (side, out) in [(Side::Front, -1.0), (Side::Back, 1.0)] {
+        for model in [false, true] {
+            let mut h = family(Category::Generic);
+            view(&mut h, Some(Which::Elevation(side)));
+            let ed = h.state_mut().active_family_mut().unwrap();
+            if model {
+                ed.start_model_line_tool()
+            } else {
+                ed.start_line_tool()
+            }
+            h.run();
+            shape(&mut h, "Line");
+            click_family(&mut h, [out * 300.0, 0.0, 200.0]);
+            let edge = [out * 1700.0, 0.0, 600.0];
+            let at = editor(&h).views.screen_of(edge).unwrap();
+            click_family(&mut h, edge);
+            h.run();
+            let now = editor(&h).views.screen_of(edge).unwrap();
+            assert!(at.distance(now) < 1.0, "{side:?} {model}: held under the pointer, {at:?} {now:?}");
+            click_family(&mut h, [out * 1700.0, 0.0, 1100.0]);
+            click_family(&mut h, [out * 900.0, 0.0, 1300.0]);
+            let f = editor(&h).draft_family().unwrap();
+            let lines: Vec<[[f64; 3]; 2]> = if model {
+                f.model_lines.iter().map(|l| [l.start, l.end]).collect()
+            } else {
+                f.own_facing_lines(&editor(&h).values(), &|_| false).iter().map(|(_, l)| l.ends).collect()
+            };
+            assert_eq!(lines.len(), 3, "{side:?} {model}");
+            for w in lines.windows(2) {
+                assert!(w[0][1].iter().zip(w[1][0]).all(|(a, b)| (a - b).abs() < 0.01), "{side:?} {model}: {w:?}");
+            }
+            assert!((lines[0][1][0] - edge[0]).abs() < 15.0, "{side:?} {model}: {:?}", lines[0]);
+        }
+    }
+}
+
+/// Another tool picked while lines are drawn puts the line tool down, and the line tool puts a Modify tool down.
+#[test]
+fn the_line_tool_and_the_other_tools_put_each_other_down() {
+    let mut h = family(Category::Generic);
+    view(&mut h, Some(Which::Elevation(Side::Front)));
+    line_tool(&mut h, "Symbolic Line");
+    let ed = h.state_mut().active_family_mut().unwrap();
+    ed.align_tool();
+    assert!(!ed.drawing_lines(), "Align");
+    ed.start_model_line_tool();
+    assert!(ed.views.aligning.is_none());
+    ed.measure_tool();
+    assert!(!ed.drawing_lines() && ed.measuring(), "Measure");
+    ed.start_line_tool();
+    assert!(ed.drawing_lines() && !ed.measuring());
+    ed.select_only(crate::editor::select_box::Picked::Form(0));
+    ed.modify_tool_on(crate::editor::modify::Tool::Move { copy: false, from: None }).unwrap();
+    assert!(!ed.drawing_lines() && ed.views.modify.is_some(), "Move");
+    ed.start_line_tool();
+    assert!(ed.drawing_lines() && ed.views.modify.is_none());
 }

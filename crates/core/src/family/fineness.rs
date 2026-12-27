@@ -17,6 +17,8 @@ thread_local! {
     static NOW: Cell<Fineness> = const { Cell::new(Fineness(None)) };
     /// While a build is [`recording`], the coarsest fineness any curve chorded so far would take more chords at.
     static NEEDS: Cell<Option<Needs>> = const { Cell::new(None) };
+    /// The default's chords a turn while a build is [`sparse`]; 0, [`super::SEGMENTS`].
+    static SPARSE: Cell<usize> = const { Cell::new(0) };
 }
 
 /// What a build recorded of its curves ([`recording`]): the coarsest fineness, `2^e` mm, at which any of them would take more
@@ -84,10 +86,23 @@ pub(crate) fn steps(turn: f64, radius: f64) -> usize {
     steps_at(turn, radius, Fineness::now().tolerance())
 }
 
+/// `f`, its curves of `chords` a turn where the default has [`super::SEGMENTS`]: a lighter shape for a view that draws less.
+pub(crate) fn sparse<T>(chords: usize, f: impl FnOnce() -> T) -> T {
+    struct Back(usize);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            SPARSE.set(self.0);
+        }
+    }
+    let _back = Back(SPARSE.replace(chords.clamp(3, super::SEGMENTS)));
+    f()
+}
+
 /// [`steps`] within `tolerance` mm, or at the default.
 fn steps_at(turn: f64, radius: f64, tolerance: Option<f64>) -> usize {
     let turns = turn.abs() / 360.0;
-    let default = (turns * super::SEGMENTS as f64 - 1e-9).ceil().max(1.0) as usize;
+    let whole = whole();
+    let default = (turns * whole as f64 - 1e-9).ceil().max(1.0) as usize;
     let Some(tol) = tolerance else { return default };
     if !(radius.is_finite() && radius > tol && turns.is_finite()) {
         return default;
@@ -132,7 +147,7 @@ pub(crate) fn ring(radius: f64) -> usize {
 /// that turn no more than a [`super::SEGMENTS`]th of a turn each and stray from it no more of their length than an arc's do
 /// ([`arc_stray`]); finer, none straying further than the fineness allows.
 pub(crate) fn chorded(c: &crate::curves::Curve) -> Vec<crate::geom::P2> {
-    let turn = std::f64::consts::TAU / super::SEGMENTS as f64;
+    let turn = std::f64::consts::TAU / whole() as f64;
     let (points, stray) = c.chorded(turn, arc_stray(), None, Fineness::MOST);
     if let Some(was) = NEEDS.get() {
         let mine = (FINEST..COARSEST).rev().find(|e| 2f64.powi(i32::from(*e)) < stray);
@@ -144,9 +159,17 @@ pub(crate) fn chorded(c: &crate::curves::Curve) -> Vec<crate::geom::P2> {
     }
 }
 
-/// How far a chord of an arc turning a [`super::SEGMENTS`]th of a turn strays from it, of the chord's length.
+/// How far a chord of an arc turning a [`whole`]th of a turn strays from it, of the chord's length.
 fn arc_stray() -> f64 {
-    (std::f64::consts::TAU / super::SEGMENTS as f64 / 4.0).tan() / 2.0
+    (std::f64::consts::TAU / whole() as f64 / 4.0).tan() / 2.0
+}
+
+/// The chords a whole turn takes at the default: [`super::SEGMENTS`], or fewer while a build is [`sparse`].
+fn whole() -> usize {
+    match SPARSE.get() {
+        0 => super::SEGMENTS,
+        n => n,
+    }
 }
 
 /// Allow for curves that extend beyond the bounds of the default mesh. [`finer_reach`] expands the box

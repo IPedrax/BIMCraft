@@ -111,34 +111,37 @@ pub(crate) fn window(app: &mut BimApp, ctx: &egui::Context) {
     }
     let mut colors = app.tab_colors.clone();
     let mut close = false;
-    let r = Modal::new(UiId::unique("colorized-tabs"), t("Colorized Tabs Properties")).width(390.0).show(ctx, |ui| {
-        crate::popup::body(ui, |ui| {
-            ui.label(RichText::new(t("Colors are assigned in order to the open projects and families, up to 10.")).color(pal().muted));
-            ui.add_space(8.0);
-            for (i, slot) in colors.slots.iter_mut().enumerate() {
-                ui.horizontal(|ui| {
-                    let label = tf("Tab {} Color", &[&(i + 1).to_string()]);
-                    let mut on = slot.on;
-                    if ui.checkbox(&mut on, label.as_str()).changed() {
-                        slot.on = on;
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let mut rgb = slot.rgb;
-                        let swatch = crate::colour::srgb(ui, &mut rgb);
-                        let swatch_label = format!("{} {}", label, t("value"));
-                        swatch.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ColorWell, true, swatch_label.as_str()));
-                        slot.rgb = rgb;
+    let r = Modal::new(UiId::unique("colorized-tabs"), t("Colorized Tabs Properties")).icon(crate::icons::Icon::Theme).width(390.0).show(
+        ctx,
+        |ui| {
+            crate::popup::body(ui, |ui| {
+                ui.label(RichText::new(t("Colors are assigned in order to the open projects and families, up to 10.")).color(pal().muted));
+                ui.add_space(8.0);
+                for (i, slot) in colors.slots.iter_mut().enumerate() {
+                    ui.horizontal(|ui| {
+                        let label = tf("Tab {} Color", &[&(i + 1).to_string()]);
+                        let mut on = slot.on;
+                        if ui.checkbox(&mut on, label.as_str()).changed() {
+                            slot.on = on;
+                        }
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            let mut rgb = slot.rgb;
+                            let swatch = crate::colour::srgb(ui, &mut rgb);
+                            let swatch_label = format!("{} {}", label, t("value"));
+                            swatch.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ColorWell, true, swatch_label.as_str()));
+                            slot.rgb = rgb;
+                        });
                     });
-                });
-                ui.add_space(2.0);
-            }
-        });
-        crate::popup::footer(ui, |ui| {
-            ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                close = ui.button(t("Close")).clicked();
+                    ui.add_space(2.0);
+                }
             });
-        });
-    });
+            crate::popup::footer(ui, |ui| {
+                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                    close = ui.button(t("Close")).clicked();
+                });
+            });
+        },
+    );
     app.tab_colors = colors;
     if close || r.should_close() {
         app.tab_colors_open = false;

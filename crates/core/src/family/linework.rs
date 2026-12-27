@@ -131,11 +131,20 @@ impl<'de> Deserialize<'de> for SymbolCurve {
 impl Symbol {
     /// Refused unless it is one thing, and a line of no more points than it may have.
     pub(super) fn check_kind(&self) -> Result<(), String> {
-        let ways =
-            [!self.line.is_empty(), self.arc.is_some(), self.curve.is_some(), self.text.is_some(), self.dot.is_some(), self.fill.is_some()];
+        let ways = [
+            !self.line.is_empty(),
+            self.arc.is_some(),
+            self.curve.is_some(),
+            self.text.is_some(),
+            self.dot.is_some(),
+            self.fill.is_some(),
+            self.revisions.is_some(),
+            self.flip.is_some(),
+        ];
         if ways.into_iter().filter(|w| *w).count() != 1 || self.line.len() > MAX_PROFILE {
             return Err(format!(
-                "it takes a `line` of up to {MAX_PROFILE} points, an `arc`, a `curve`, a `text`, a `dot` or a `fill`, one of them"
+                "it takes a `line` of up to {MAX_PROFILE} points, an `arc`, a `curve`, a `text`, a `dot`, a `fill`, a title block's \
+                 `revisions` or a `flip`, one of them"
             ));
         }
         Ok(())

@@ -84,6 +84,7 @@ pub fn kind_of(_m: &Model, e: &Element) -> Result<Kind, String> {
         | E::RoomSeparator(_)
         | E::PropertyLine(_)
         | E::PlantingArea(_)
+        | E::Hedge(_)
         | E::Column(_)
         | E::StructuralColumn(_)
         | E::Footing(_)
@@ -120,7 +121,9 @@ pub fn kind_of(_m: &Model, e: &Element) -> Result<Kind, String> {
             Err("a datum is no group's: groups stand on levels and among grids".into())
         }
         E::Tag(_) | E::Spot(_) => Err("a tag or a spot reads a model element, which no detail group may hold".into()),
+        E::Area(_) | E::AreaLine(_) => Err("areas and the lines that bound them are measured on their own level, outside groups".into()),
         E::NorthArrow(_) => Err("a north arrow is placed in its plan, outside detail groups".into()),
+        E::UnplacedRoom(_) => Err("a room not placed yet stands nowhere: place it first".into()),
         E::Toposurface(_) => Err("a toposurface stays where it was brought in: no group holds one".into()),
         E::RepeatingDetail(_) => Err("a repeating detail is placed by its own line; ungroup its group or leave it out".into()),
         E::Dimension3D(_) => Err("a 3D view's dimension is that view's".into()),
@@ -133,10 +136,13 @@ pub fn kind_of(_m: &Model, e: &Element) -> Result<Kind, String> {
         | E::PlanView(_)
         | E::DetailView(_)
         | E::PanelSchedule(_)
+        | E::ColumnSchedule(_)
         | E::RebarDetail(_) => Err("a view, a sheet or what places a view is no group's".into()),
         E::Link(_) | E::PointCloud(_) | E::CadImport(_) | E::Image(_) => {
             Err("a link, a scan, a CAD drawing or an image is placed on its own, not in a group".into())
         }
+        E::Soffit(_) => Err("a soffit follows its roof and walls, placed on its own, not in a group".into()),
+        E::Downspout(_) => Err("a downspout hangs on its roof's gutter, placed on its own, not in a group".into()),
         E::Toposolid(_) => Err("a toposolid is the site's ground, placed on its own, not in a group".into()),
         E::Circuit(_) => Err("a circuit has no place: group its devices".into()),
         E::FramingSystem(_) => Err("a framing system has no place: group its members".into()),
@@ -561,14 +567,8 @@ pub fn as_picked(m: &Model, ids: &[Id], editing: Option<&Scope>) -> Vec<Id> {
     if !any(m) {
         return ids.to_vec();
     }
-    let mut out: Vec<Id> = Vec::with_capacity(ids.len());
-    for &id in ids {
-        let one = group_of(m, id).unwrap_or(id);
-        if !out.contains(&one) {
-            out.push(one);
-        }
-    }
-    out
+    let mut seen = BTreeSet::new();
+    ids.iter().map(|id| group_of(m, *id).unwrap_or(*id)).filter(|id| seen.insert(*id)).collect()
 }
 
 /// What a group of type `name` of `kind` placed at `p` on `on` (a level or a view) would hold, for a front end to draw
@@ -788,8 +788,9 @@ fn retain_relations(e: &mut Element, keep: impl Fn(&Guid) -> bool) {
         cuts.retain(&keep);
     }
     if let Some(joins) = e.joined_by_mut() {
-        joins.retain(keep);
+        joins.retain(&keep);
     }
+    crate::fills::lock::copied(e, |g| keep(g).then_some(*g));
 }
 
 /// A dimension of a detail group, as its type holds it: in the group's view (`view_token`), at its level.
@@ -883,8 +884,10 @@ pub(crate) fn outside(m: &Model, ids: &[Id], kind: Kind, view: Option<Guid>) -> 
     let view_level = view.map(|v| view_level(m, v));
     for &id in ids {
         let Some(e) = m.elements.get(id) else { continue };
+        // What a member's pattern is locked to needn't be in the group: the pattern lets go of it.
+        let locks: Vec<Guid> = crate::fills::lock::locks(e).map(|l| l.to.id).collect();
         for g in e.refs() {
-            if inside.contains(&g) {
+            if inside.contains(&g) || locks.contains(&g) {
                 continue;
             }
             let ok = match kind {
