@@ -142,7 +142,7 @@ sets the project's `room_area` in one undo; choosing a code never changes it by 
 ## Guards and handrails
 
 A guard's height is `stairs.guard_min` and a handrail's `stairs.handrail_min` to `handrail_max`. The `guards` section holds how deep a
-drop needs one (`drop`) and the widest ball that may pass through (`opening`; `opening_above` from `opening_from` up; `triangle` where
+drop needs one (`drop`, looked for up to `drop_within` out from the edge) and the widest ball that may pass through (`opening`; `opening_above` from `opening_from` up; `triangle` where
 a step meets the bottom rail). The `handrails` section holds the rest: how far one runs on past a stair (`extension_top`,
 `extension_bottom_treads`) and that it turns back at its end (`returned`), the space behind it (`wall_clearance`) and how far out it
 may stand (`projection_max`), what a hand closes on (`grip_min`, `grip_max` for a round one; `perimeter_min`, `perimeter_max`,
@@ -155,7 +155,7 @@ has its highest as its guard. A guard is checked only where the stair or the ram
 
 `railings/edges.rs` looks for what is missing. It walks every edge in the project, so it runs when asked and is not in `codes::findings`. An edge
 counts where the floor stops, what a foot would land on past it is deeper than `drop` (another floor, a roof, the ground, a stair's step;
-the lowest level where nothing is modelled), and no guard, and no wall as high as `guard_min`, stands within 400 mm. A lower wall is reported with how high it
+the lowest level where nothing is modelled), and no guard, and no wall as high as `guard_min`, runs along it within 400 mm (what runs along the next edge guards none round the corner). A lower wall is reported with how high it
 is, to be raised. Not seen: a door or a window in the wall along an edge, and which roofs people go on, so roofs are looked at only with `roofs`.
 
 ## Manage > Building Codes

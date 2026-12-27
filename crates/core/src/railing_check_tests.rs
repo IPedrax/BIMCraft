@@ -192,7 +192,8 @@ fn a_step_down_near_a_deep_drop_and_a_panel_between_posts() {
     floor(&mut s, [4000.0, 5200.0], -500.0);
     assert_eq!(sides(&mut s), 3);
     // The project's first panel railing: nothing passes the panel, and only the gap under it counts.
-    let id = run(&mut s, "railing", json!({"path": [[0, 0], [4000, 0]], "level": "Level 2", "type": "Panel Railing - 1000mm"}))["ids"][0].clone();
+    let id = run(&mut s, "railing", json!({"path": [[0, 0], [4000, 0]], "level": "Level 2", "type": "Panel Railing - 1000mm"}))["ids"][0]
+        .clone();
     assert_eq!(rules(&mut s, &id), ["guard_min"]);
 }
 
