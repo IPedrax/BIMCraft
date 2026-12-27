@@ -1037,7 +1037,7 @@ fn a_handrail_beside_a_guard_is_carried_on_brackets_off_its_posts() {
     assert!(bars(&s, id).is_empty());
     // What can't be is refused, saying what to do.
     for (more, why) in [
-        (json!({"bracket": {"to": "wall", "reach": 60, "spacing": 1200}}), "spacing"),
+        (json!({"bracket": {"to": "wall", "reach": 60}}), "spacing"),
         (json!({"bracket": {"to": "wall", "spacing": 1000}}), "reach"),
         (json!({"bracket": {"width": 0}}), "width"),
         (json!({"bracket": {"drop": 1e9}}), "drop"),
