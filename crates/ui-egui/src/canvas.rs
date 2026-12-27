@@ -5051,6 +5051,7 @@ impl BimApp {
         self.layout_overlay(&ui.painter_at(rect), rect, &|q| view.px(q));
         self.scope_box_grip_overlay(ui, &ui.painter_at(rect), rect, &view, level);
         self.shape_overlay(ui, &model, &view, rect, level);
+        self.ceiling_slope_overlay(ui, &model, &view, rect);
         self.temporary_dimension(ui, &model, &view, rect);
         self.sketch_edge_dimension(ui, &model, &view, rect);
         if let Some((_, dim)) = self.witness_dimension(&model, key) {
@@ -6647,6 +6648,8 @@ impl BimApp {
                     self.slope_roof_edge(m, id, i, slopes);
                 }
             }
+            // A ceiling's edge slopes, or its slope is picked.
+            &Tool::CeilingSlopes(picked) => self.ceiling_slope_click(picked, v.mm(at), f64::from(PICK) / v.scale),
             // The floor, ceiling and shaft tools open a contour from nothing; nothing is made until Finish Edit Mode.
             Tool::Floor => self.begin_contour(crate::contour::ContourTarget::Floor { level }),
             Tool::Ceiling => self.begin_contour(crate::contour::ContourTarget::Ceiling { level }),

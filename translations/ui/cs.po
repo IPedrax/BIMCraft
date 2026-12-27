@@ -6680,6 +6680,10 @@ msgstr ""
 msgid "Click an edge of a roof's footprint: it raises no slope, a gable's end or a shed's high edge."
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:11461
+msgid "Click an edge of the ceiling: it rises from there at the Options Bar's slope. Click one that slopes to pick it. Esc or Finish leaves Edit Slopes."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:11278
 msgid "Click an edge to draw it in the line style in the Options Bar; <By Category> puts it back."
 msgstr "Klikněte na hranu pro vykreslení ve stylu čáry z panelu Možnosti; volba <Podle kategorie> vrátí výchozí zobrazení."
@@ -9940,6 +9944,10 @@ msgstr ""
 msgid "Degrees"
 msgstr ""
 
+#: crates/ui-egui/src/ceilingslopes.rs:174
+msgid "Degrees (30°), a pitch (6/12) or a percent (50%): the picked edge's, or what the next edge clicked gets"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:1922
 #: crates/ui-egui/src/project_units.rs:403
 msgid "Degrees (°)"
@@ -12185,6 +12193,15 @@ msgstr ""
 msgid "Edit Sketch: change the ramp's sides, its start and end lines and its landings' lines"
 msgstr ""
 
+#: crates/ui-egui/src/context.rs:149
+#: crates/ui-egui/src/lib.rs:9845
+msgid "Edit Slopes"
+msgstr ""
+
+#: crates/ui-egui/src/ceilingslopes.rs:308
+msgid "Edit Slopes: click the edges the ceiling rises from, each at its own slope; two opposite edges make a vault, every edge a hip"
+msgstr ""
+
 #: crates/ui-egui/src/editor/extrusion.rs:575
 #: crates/ui-egui/src/editor/sketch.rs:2580
 #: crates/ui-rune/src/messages.rs:129
@@ -12793,6 +12810,10 @@ msgstr ""
 
 #: crates/ui-egui/src/schedgrid/exchange.rs:52
 msgid "Every cell"
+msgstr ""
+
+#: crates/ui-egui/src/ceilingslopes.rs:185
+msgid "Every edge rises at this slope, as under a hip roof"
 msgstr ""
 
 #: crates/ui-egui/src/keynote_tool.rs:86
@@ -13982,6 +14003,10 @@ msgstr ""
 msgid "Finish Sketch"
 msgstr ""
 
+#: crates/ui-egui/src/sketch.rs:2424
+msgid "Finish Slopes"
+msgstr ""
+
 #: crates/core/src/ready_made.rs:284
 msgid "Finish Totals"
 msgstr ""
@@ -14021,6 +14046,10 @@ msgstr ""
 
 #: crates/ui-egui/src/generate_layout.rs:231
 msgid "Finish: build the solution shown as runs, with their fittings"
+msgstr ""
+
+#: crates/ui-egui/src/ceilingslopes.rs:310
+msgid "Finish: leave Edit Slopes; the ceiling keeps its slopes"
 msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:958
@@ -14161,6 +14190,14 @@ msgstr ""
 
 #: crates/ui-egui/src/site/flat.rs:168
 msgid "Flat Contours: ground from a drawing whose contours have no heights; a line across them gives each its own"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:412
+msgid "Flat Top At"
+msgstr ""
+
+#: crates/ui-egui/src/ceilingslopes.rs:195
+msgid "Flat Top At:"
 msgstr ""
 
 #: crates/ui-egui/src/site/stormwater.rs:395
@@ -16507,6 +16544,10 @@ msgstr ""
 
 #: crates/ui-egui/src/stairtype.rs:333
 msgid "How high and deep the cove under the nosing is, against the riser. It is returned with the nosing. 0 for none."
+msgstr ""
+
+#: crates/ui-egui/src/ceilingslopes.rs:200
+msgid "How high over the level the slopes stop and the ceiling goes flat; empty, they rise until they meet"
 msgstr ""
 
 #: crates/ui-egui/src/site/surface.rs:22
@@ -20004,6 +20045,10 @@ msgstr ""
 msgid "Make Host"
 msgstr "Udělat hostitelem"
 
+#: crates/ui-egui/src/ceilingslopes.rs:190
+msgid "Make Level"
+msgstr ""
+
 #: crates/core/src/commands.rs:5423
 msgid "Make Line Pattern"
 msgstr ""
@@ -22295,6 +22340,10 @@ msgstr ""
 msgid "No drafting views yet: make one with View > Create > Drafting View."
 msgstr ""
 
+#: crates/ui-egui/src/ceilingslopes.rs:190
+msgid "No edge slopes"
+msgstr ""
+
 #: crates/ui-egui/src/graphics.rs:1455
 msgid "No element is hidden or overridden here: select some and Add Selected."
 msgstr "Zde není žádný prvek skrytý ani přepsaný: vyberte prvky a klikněte na Přidat vybrané."
@@ -22326,6 +22375,10 @@ msgstr "Nejsou použity žádné filtry."
 #: crates/ui-egui/src/graphics.rs:654
 msgid "No filters yet: New makes one."
 msgstr "Dosud žádné filtry: tlačítkem Nový vytvoříte nový."
+
+#: crates/ui-egui/src/properties.rs:412
+msgid "No flat top"
+msgstr ""
 
 #: crates/core/src/irrigation/colours.rs:105
 msgid "No flow"
@@ -24881,6 +24934,14 @@ msgstr "Vzory ze souboru PAT, z AutoCADu a Revitu"
 #: crates/core/src/model.rs:9127
 #: crates/core/src/model.rs:9237
 msgid "Paving"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:414
+msgid "Peak Height"
+msgstr ""
+
+#: crates/ui-egui/src/ceilingslopes.rs:221
+msgid "Peak Height: {}"
 msgstr ""
 
 #: crates/ui-egui/src/lineweights.rs:51
@@ -32369,6 +32430,10 @@ msgstr ""
 msgid "Slope (°)"
 msgstr "Sklon (°)"
 
+#: crates/ui-egui/src/ceilingslopes.rs:185
+msgid "Slope All Edges"
+msgstr ""
+
 #: crates/ui-egui/src/draw.rs:437
 #: crates/ui-egui/src/lib.rs:9858
 #: crates/ui-egui/src/properties.rs:733
@@ -37449,6 +37514,10 @@ msgstr "Dlaždice"
 msgid "Tile 300"
 msgstr "Dlažba 300"
 
+#: crates/ui-egui/src/properties.rs:413
+msgid "Tile Grid Drawn"
+msgstr ""
+
 #: crates/ui-egui/src/materials.rs:716
 msgid "Tile Height"
 msgstr "Výška dlaždice"
@@ -38443,6 +38512,10 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/writing.rs:195
 msgid "Type the text: Shift+Enter breaks the line, Enter or a click outside it finishes."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:11466
+msgid "Type this edge's slope on the Options Bar and press Enter, or click it again to stop it sloping. Esc twice or Finish leaves Edit Slopes."
 msgstr ""
 
 #: crates/ui-egui/src/assistant.rs:597
@@ -41358,6 +41431,10 @@ msgstr ""
 msgid "`{}` is not a slope in degrees"
 msgstr ""
 
+#: crates/ui-egui/src/ceilingslopes.rs:123
+msgid "`{}` is not a slope: type degrees (30°), a pitch (6/12) or a percent (50%)"
+msgstr ""
+
 #: crates/ui-egui/src/groups.rs:487
 msgid "`{}` is not a spacing"
 msgstr "`{}` není platná rozteč"
@@ -42358,6 +42435,10 @@ msgstr "nejprve vyberte prvek, který má typ"
 msgid "select one element to create one like it first"
 msgstr "nejprve vyberte jeden prvek k vytvoření podobného"
 
+#: crates/ui-egui/src/ceilingslopes.rs:73
+msgid "select the ceiling to slope first"
+msgstr ""
+
 #: crates/ui-egui/src/groups.rs:89
 #: crates/ui-rune/src/app/groups.rs:104
 msgid "select the elements to group first"
@@ -42603,6 +42684,10 @@ msgstr "zde není žádná složka pro ukládání oblíbených položek"
 
 #: crates/ui-egui/src/groups.rs:536
 msgid "there's no model group yet: select model elements and Create Group"
+msgstr ""
+
+#: crates/ui-egui/src/ceilingslopes.rs:78
+msgid "this ceiling follows its room and stays level: disconnect it from the room in Properties first"
 msgstr ""
 
 #: crates/ui-egui/src/cowork.rs:696

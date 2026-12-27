@@ -47,6 +47,9 @@ mod carrier_fill;
 pub mod catalog;
 #[cfg(test)]
 mod ceiling_plan_tests;
+#[cfg(test)]
+mod ceiling_slope_tests;
+pub mod ceilings;
 pub mod central;
 #[cfg(test)]
 mod central_tests;

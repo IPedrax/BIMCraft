@@ -25,6 +25,7 @@ mod browser_org;
 mod cad;
 mod camera;
 mod canvas;
+mod ceilingslopes;
 mod cells;
 mod central;
 mod chain;
@@ -525,6 +526,8 @@ pub enum Tool {
     RoofEdge {
         slopes: bool,
     },
+    /// Edit Slopes: the selected ceiling's boundary edge clicked slopes; the edge picked, whose slope the Options Bar shows.
+    CeilingSlopes(Option<usize>),
     /// Join Roofs: the selected roof runs into the roof clicked, ending where it meets that one's top.
     JoinRoofs,
     /// Attach the selected walls' tops (or, as the Options Bar says, their bases) to the roof or
@@ -1226,6 +1229,8 @@ pub struct BimApp {
     soffit_typed: bool,
     soffit_eave: Option<f64>,
     floor_slope: String,
+    /// Edit Slopes' Options Bar.
+    ceiling_slopes: ceilingslopes::Fields,
     /// Add Point's elevation: above the floor's top as it would be without its shape, or with `shape_absolute`, above its
     /// level; empty, the top's height where it's clicked.
     shape_z: String,
@@ -2916,6 +2921,7 @@ impl BimApp {
             soffit_typed: false,
             soffit_eave: None,
             floor_slope: "5".into(),
+            ceiling_slopes: ceilingslopes::Fields::of(Default::default()),
             shape_z: String::new(),
             shape_base: crate::shape::Base::default(),
             shape_along: true,
@@ -3516,6 +3522,7 @@ impl BimApp {
             | Tool::Linework
             | Tool::Attach
             | Tool::RoofEdge { .. }
+            | Tool::CeilingSlopes(_)
             | Tool::JoinRoofs
             | Tool::SlopeArrow(_)
             | Tool::ModifySubElements
@@ -5445,8 +5452,15 @@ impl BimApp {
             let top = self.session.model.levels().last().map_or(0.0, |(_, l)| l.elevation);
             self.new_level = (self.session.model.field(top + 3000.0), String::new());
         }
-        let shaping =
-            matches!(tool, Tool::SlopeArrow(_) | Tool::ModifySubElements | Tool::AddPoint | Tool::AddRemovePoint | Tool::AddSplitLine(_));
+        let shaping = matches!(
+            tool,
+            Tool::CeilingSlopes(_)
+                | Tool::SlopeArrow(_)
+                | Tool::ModifySubElements
+                | Tool::AddPoint
+                | Tool::AddRemovePoint
+                | Tool::AddSplitLine(_)
+        );
         let placing_grid = matches!(
             tool,
             Tool::CurtainGrid { .. }
@@ -6215,6 +6229,7 @@ impl BimApp {
             Tool::DetailLine(pts) if !pts.is_empty() => Tool::DetailLine(Vec::new()),
             Tool::Shaft(Some(_)) => Tool::Shaft(None),
             Tool::SlopeArrow(Some(_)) => Tool::SlopeArrow(None),
+            Tool::CeilingSlopes(Some(_)) => Tool::CeilingSlopes(None),
             Tool::AddSplitLine(Some(_)) => Tool::AddSplitLine(None),
             Tool::ExtrusionRoof(pts) if !pts.is_empty() => Tool::ExtrusionRoof(Vec::new()),
             Tool::SketchLine(pts) if !pts.is_empty() => Tool::SketchLine(Vec::new()),
@@ -6584,6 +6599,7 @@ impl BimApp {
             | Tool::AddRemovePoint
             | Tool::AddSplitLine(_)
             | Tool::RoofEdge { .. }
+            | Tool::CeilingSlopes(_)
             | Tool::JoinRoofs
             | Tool::ToposolidPoints { .. } => self.tool = Tool::Modify,
             _ => {}
@@ -9822,6 +9838,15 @@ impl BimApp {
                 }
             });
         }
+        // A ceiling selected: how its edges slope.
+        if self.selected_ceiling().is_some() && matches!(self.tool, Tool::Modify | Tool::CeilingSlopes(_)) {
+            panel(ui, msg!("Shape Editing"), |ui| {
+                let on = matches!(self.tool, Tool::CeilingSlopes(_));
+                if big_button(ui, Icon::SlopeArrow, msg!("Edit Slopes"), on, ceilingslopes::EDIT_SLOPES).clicked() {
+                    self.edit_ceiling_slopes();
+                }
+            });
+        }
         // Roofs selected: one of them run into another.
         let roofs = !self.selection.is_empty()
             && self.selection.iter().all(|id| matches!(self.session.model.elements.get(*id), Some(Element::Roof(_))));
@@ -10188,6 +10213,7 @@ impl BimApp {
                     let l = ui.label(t("Lens:"));
                     ui.add(TextEdit::singleline(&mut self.camera_lens).desired_width(48.0).hint_text("mm")).labelled_by(l.id);
                 }
+                Tool::CeilingSlopes(picked) => self.ceiling_slope_options(ui, picked),
                 Tool::SlopeArrow(_) => {
                     let l = ui.label(t("Slope:"));
                     ui.add(TextEdit::singleline(&mut self.floor_slope).desired_width(48.0).hint_text("°")).labelled_by(l.id);
@@ -11430,6 +11456,16 @@ impl BimApp {
             Tool::DetailLine(_) => msg!(
                 "Click its next point; Enter finishes it, the first point again closes it; Tab steps length and angle; Backspace or Ctrl+Z takes back the last point and line; Q pins a guide. Esc cancels."
             ),
+            Tool::CeilingSlopes(None) => {
+                msg!(
+                    "Click an edge of the ceiling: it rises from there at the Options Bar's slope. Click one that slopes to pick it. Esc or Finish leaves Edit Slopes."
+                )
+            }
+            Tool::CeilingSlopes(Some(_)) => {
+                msg!(
+                    "Type this edge's slope on the Options Bar and press Enter, or click it again to stop it sloping. Esc twice or Finish leaves Edit Slopes."
+                )
+            }
             Tool::SlopeArrow(None) if self.sketching_soffit() => {
                 msg!("Click the slope arrow's tail: where the soffit's underside stays at its height offset.")
             }

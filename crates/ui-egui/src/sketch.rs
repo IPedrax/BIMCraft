@@ -2041,7 +2041,9 @@ impl BimApp {
         let family = if !sketching && (placing || self.tool == Tool::Modify) { self.family_in_hand() } else { None };
         // A shared nested instance selected whose family the project hasn't loaded on its own: Edit Family greyed, saying why.
         let unloaded = !sketching && self.tool == Tool::Modify && family.is_none() && self.nested_family_unloaded();
-        if !sketching && !points && !boundary && !profile && !placing && family.is_none() && !unloaded {
+        // Edit Slopes on a ceiling: the way out of it.
+        let sloping = !sketching && matches!(self.tool, Tool::CeilingSlopes(_));
+        if !sketching && !points && !sloping && !boundary && !profile && !placing && family.is_none() && !unloaded {
             return;
         }
         // A sketch's Mode is the tab's first panel on the ribbon, as Revit's: Cancel's X over Finish's check.
@@ -2072,7 +2074,7 @@ impl BimApp {
         }
         // Pushed to the right end by the room the rest leaves: its width as it was last drawn.
         ribbon::push_right(ui, self.mode_width);
-        if (sketching || points) && !ribbon::listing() {
+        if (sketching || points || sloping) && !ribbon::listing() {
             self.mode_shown = ui.ctx().cumulative_pass_nr();
         }
         let drawn = ui.scope(|ui| {
@@ -2099,6 +2101,10 @@ impl BimApp {
                     let tip = "Cancel Edit Mode: drop the lines, keep it as it was";
                     if crate::cancel_button(ui, "Cancel Edit Mode", tip).clicked() {
                         self.cancel_sketch();
+                    }
+                } else if sloping {
+                    if crate::finish_button(ui, msg!("Finish"), crate::ceilingslopes::FINISH).clicked() {
+                        self.finish_ceiling_slopes();
                     }
                 } else if profile {
                     let tip = msg!("Edit Profile: change the extrusion roof's open profile on its upright plane");
@@ -2368,14 +2374,15 @@ impl BimApp {
         });
     }
 
-    /// Finish and Cancel at the Options Bar's start while a sketch (or a toposolid's points), Edit Group or a railing's Edit
-    /// Hosts is open. In the Tools palette's layout always, since the palette's own pair moves with the list over it; in the
+    /// Finish and Cancel at the Options Bar's start while a sketch (or a toposolid's points), Edit Group, a railing's Edit
+    /// Hosts or a ceiling's Edit Slopes (which has only Finish) is open. In the Tools palette's layout always, since the palette's own pair moves with the list over it; in the
     /// ribbon's only while the ribbon doesn't show its own panel for it (another tab is open, or it is folded away).
     pub(crate) fn mode_chips(&mut self, ui: &mut Ui) {
         let points = matches!(self.tool, Tool::ToposolidPoints { .. });
         let group = self.editing_group().is_some();
         let hosts = self.railing_hosts.is_some();
-        if self.sketch.is_none() && !points && !group && !hosts {
+        let sloping = matches!(self.tool, Tool::CeilingSlopes(_));
+        if self.sketch.is_none() && !points && !group && !hosts && !sloping {
             return;
         }
         // The ribbon's own pair is enough while it shows: a second pair under it would be noise.
@@ -2413,6 +2420,10 @@ impl BimApp {
                 self.railing_hosts = None;
                 self.selection = vec![edit.railing];
             }
+        } else if sloping
+            && mode_chip(ui, Icon::Check, msg!("Finish"), msg!("Finish Slopes"), finish, crate::ceilingslopes::FINISH).clicked()
+        {
+            self.finish_ceiling_slopes();
         }
         ui.add_space(4.0);
     }

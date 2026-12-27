@@ -593,7 +593,13 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 40 also: a schedule's filters may join by any of them (`match`) and in groups (`Filter::group`). A build of 40 without them
 /// leaves both out, says so, and lists only what matches every filter; a file without them reads as before.
-pub const FORMAT: u32 = 40;
+///
+/// 41 is pictures placed in views and on sheets, another change's: a file of it is read as it is.
+///
+/// 42: a ceiling may slope (`Ceiling::slopes`, degrees for each edge of its boundary, and `Ceiling::flat_at`, where the slopes
+/// stop). A build that reads up to 41 would leave both out and draw it level, so it refuses a file of 42 as newer. An older file
+/// needs no step: its ceilings are level.
+pub const FORMAT: u32 = 42;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -1840,7 +1846,8 @@ pub const MAX_CONTOURS: usize = 1_000;
 pub const MAX_CONTOUR_SEGMENTS: usize = 20_000;
 
 /// A ceiling along `boundary` (counter-clockwise), open through its `openings` (holes inside it,
-/// apart), its underside `offset` mm above its level, its type's thickness over that.
+/// apart), its underside `offset` mm above its level, its type's thickness over that; or its underside there at the walls and
+/// rising from the edges that slope (`slopes`), its thickness square to each slope.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Ceiling {
@@ -1851,6 +1858,14 @@ pub struct Ceiling {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub openings: Vec<Vec<P2>>,
     pub offset: f64,
+    /// How steeply it rises from each edge of its boundary, degrees, edge i from point i to the next: hips, valleys and ridges
+    /// where the slopes meet; 0, that edge doesn't slope and the wall there runs up to it, as under a gable. Empty: it is level
+    /// (`ceilings.rs`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slopes: Vec<f64>,
+    /// Where its slopes stop and it is level, its underside so many mm above its level; none, they rise until they meet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flat_at: Option<f64>,
     /// Where its tiles and its material's pattern start, plan mm; none where nobody laid them: its tiles then run through its
     /// middle, wherever its outline goes, and a pattern without tiles starts at the project's zero (`fills::lock::ceiling_start`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10365,6 +10380,7 @@ impl Model {
         // 26 to 27 (schedules' formula units, key tables, checks and snapshots, rooms not placed, column schedules, photos) has
         // none either: a file of 26 holds none of them.
         // 27 to 28 (areas: the starter sets in the project's language) and 28 to 29 (the list of revisions) are below.
+        // 41 (pictures) and 42 (ceilings that slope) have none: an older file holds none of them.
         self.codes_from_386();
         self.cold_water_from_32();
         // A material's patterns behind its foreground and its parameters need no step: a file without them has none.
@@ -12128,7 +12144,7 @@ impl Model {
                     pts.extend(self.roof_outline(r).iter().map(|q| [q.0, q.1, 0.0]));
                 }
                 Some(Element::Ceiling(c)) => {
-                    z = Some((self.elevation(c.level) + c.offset, self.elevation(c.level) + c.offset));
+                    z = Some(self.ceiling_heights(c));
                     pts.extend(c.boundary.iter().map(|q| [q.0, q.1, 0.0]));
                 }
                 _ => {}
@@ -12913,11 +12929,15 @@ impl Model {
     /// None where they all rise alike (their tops meet over their undersides' lines), for any other roof, and where the
     /// moved footprint has no skeleton: its faces are then cut plumb, as before.
     pub(crate) fn roof_tops(&self, r: &Roof) -> Option<Vec<(Vec<P2>, walls::Plane)>> {
+        self.roof_tops_of(r, self.types.roof.get(&r.type_name).map_or(0.0, |t| t.thickness))
+    }
+
+    /// [`Model::roof_tops`] of roof `r` made `thickness` mm thick.
+    pub(crate) fn roof_tops_of(&self, r: &Roof, thickness: f64) -> Option<Vec<(Vec<P2>, walls::Plane)>> {
         if r.extrusion.is_some() || r.slope == 0.0 || !r.shape.is_empty() {
             return None;
         }
         let Footprint { rings, tans, speeds, plates, .. } = self.roof_footprint_skeleton(r).ok()?;
-        let thickness = self.types.roof.get(&r.type_name).map_or(0.0, |t| t.thickness);
         // How far out each edge moves: its rise over its slope; an upright one, none.
         let rises: Vec<f64> = tans.iter().map(|t| thickness * t.hypot(1.0)).collect();
         let sloped = || rises.iter().zip(&speeds).filter(|(_, v)| **v > 0.0).map(|(d, _)| *d);
@@ -13388,16 +13408,25 @@ impl Model {
         Quantities { areas: Areas { net, openings: (gross - net).max(0.0) }, plan: Some(plan), volume }
     }
 
-    /// A ceiling's net area and volume: its slabs less its shafts, its thickness over that.
+    /// A ceiling's net area and volume: its prisms less its shafts, by its underside's slopes, and a sloped one's plan; its
+    /// openings filled for what they take from it.
     fn ceiling_quantities(&self, c: &Ceiling) -> Quantities {
-        let net: f64 = self
-            .ceiling_slabs(c)
-            .iter()
-            .map(|(face, rise)| self.less_shafts(face, *rise).0.iter().map(|p| geom::area(p).abs()).sum::<f64>())
-            .sum();
-        let gross = geom::area(&c.boundary).abs();
-        let thickness = self.types.ceiling.get(&c.type_name).map_or(0.0, |t| t.thickness);
-        Quantities { areas: Areas { net, openings: (gross - net).max(0.0) }, plan: None, volume: net * thickness }
+        let (mut net, mut plan, mut volume) = (0.0, 0.0, 0.0);
+        for (ring, bottom, top) in self.ceiling_prisms(c) {
+            let rise = ring.iter().map(|q| top.at(*q) - bottom.at(*q)).fold(0.0, f64::max);
+            for piece in self.less_shafts(&bottom.lift(&ring), rise).0 {
+                let (area, at) = (geom::area(&piece).abs(), geom::centroid(&piece));
+                plan += area;
+                net += area * bottom.g.length().hypot(1.0);
+                volume += area * (top.at(at) - bottom.at(at));
+            }
+        }
+        let shape = self.ceiling_shape(c).ok().flatten();
+        let gross = match &shape {
+            Some(shape) => shape.under.iter().map(|(ring, p)| geom::area(ring).abs() * p.g.length().hypot(1.0)).sum(),
+            None => geom::area(&c.boundary).abs(),
+        };
+        Quantities { areas: Areas { net, openings: (gross - net).max(0.0) }, plan: shape.map(|_| plan), volume }
     }
 
     /// A roof's net areas and volume: its prisms less its shafts, by their slopes, and its plan;
@@ -14008,12 +14037,16 @@ impl Model {
             .sum()
     }
 
-    /// A ceiling's slabs: its underside less its openings (in convex pieces once one cuts it), each
-    /// counter-clockwise; and its thickness.
+    /// A ceiling's slabs: its underside less its openings (in convex pieces once one cuts it, or slopes meet), each
+    /// counter-clockwise; and how far its top lies over it, plumb, at the most.
     pub fn ceiling_slabs(&self, c: &Ceiling) -> Vec<(Vec<[f64; 3]>, f64)> {
-        let under = walls::Plane::flat(self.elevation(c.level) + c.offset);
-        let t = self.types.ceiling.get(&c.type_name).map_or(0.0, |t| t.thickness);
-        solid(&[ccw(&c.boundary)], &c.openings).into_iter().map(|ring| (under.lift(&ring), t)).collect()
+        self.ceiling_prisms(c)
+            .into_iter()
+            .map(|(ring, bottom, top)| {
+                let rise = ring.iter().map(|q| top.at(*q) - bottom.at(*q)).fold(0.0, f64::max);
+                (bottom.lift(&ring), rise)
+            })
+            .collect()
     }
 
     /// A floor's, a ceiling's or a roof's slab: `face`, a flat polygon in space, counter-clockwise,
@@ -15795,12 +15828,15 @@ impl Model {
         Some((fall * 100.0, (fall > 1e-9).then(|| plane.g * (-1.0 / fall))))
     }
 
-    /// The plane of floor or roof `id`'s top over plan point `q`: of the piece over it, or within a millimetre of one.
+    /// The plane of floor or roof `id`'s top, or of ceiling `id`'s underside, over plan point `q`: of the piece over it, or
+    /// within a millimetre of one.
     pub fn top_plane_at(&self, id: impl Key, q: P2) -> Option<walls::Plane> {
         let near = |r: &[P2]| geom::contains(r, q) || geom::ring_edges(r).any(|(a, b)| geom::dist_to_segment(q, a, b) <= TOL);
         match self.elements.get(id)? {
             Element::Floor(f) => self.floor_faces(f).into_iter().find(|(r, _)| near(r)).map(|(_, p)| p),
             Element::Roof(r) => self.roof_prisms(r).into_iter().find(|(ring, ..)| near(ring)).map(|(_, _, top)| top),
+            // What is seen of a ceiling is its underside.
+            Element::Ceiling(c) => self.ceiling_under(c, q),
             // The ground there: the toposolid's own facet, or its sub-division's, the highest where two meet.
             Element::Toposolid(t) => crate::site::cutfill::ground(self, t)
                 .into_iter()
@@ -18174,6 +18210,7 @@ impl Model {
                 openings(&who, &c.boundary, &c.openings)?;
                 crate::sketch::check(&who, e.sketch().map_or(&[][..], Vec::as_slice))?;
                 coord(&format!("{who} offset"), c.offset)?;
+                self.check_ceiling_slopes(c).map_err(|e| format!("{who}: {e}"))?;
             }
             Element::Soffit(so) => {
                 known(&who, &so.type_name, &self.types.soffit)?;
@@ -20586,7 +20623,7 @@ pub(crate) fn ccw(ring: &[P2]) -> Vec<P2> {
 }
 
 /// What lies inside `loops` (an outline, then holes in it) and outside `holes`: [`crate::triangulation::pieces`].
-fn solid(loops: &[Vec<P2>], holes: &[Vec<P2>]) -> Vec<Vec<P2>> {
+pub(crate) fn solid(loops: &[Vec<P2>], holes: &[Vec<P2>]) -> Vec<Vec<P2>> {
     let Some((outline, inner)) = loops.split_first() else { return Vec::new() };
     let cuts: Vec<Vec<P2>> = inner.iter().chain(holes).cloned().collect();
     crate::triangulation::pieces(outline, &cuts)
