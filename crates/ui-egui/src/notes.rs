@@ -17,6 +17,7 @@ use egui::{Button, ComboBox, Context, Event, Id as UiId, Key, PointerButton, Pos
 use serde_json::{Value, json};
 
 use crate::canvas::{Place, paint};
+use crate::icons::Icon;
 use crate::lang::{t, tf};
 use crate::style::canvas_pal;
 use crate::typeprops::{self, Head, Naming};
@@ -576,11 +577,14 @@ impl BimApp {
         }
     }
 
-    /// The Options Bar while a note is being written: its type, Override Formatting, B, I and U, and Finish.
+    /// The Options Bar while a note is being written: Finish, its type, Override Formatting, B, I and U, and its lists.
     pub(crate) fn note_options(&mut self, ui: &mut Ui) {
         let names: Vec<String> = self.session.model.text_types.keys().cloned().collect();
         let Some(mut e) = self.note_edit.take() else { return };
         let base = self.edited_type(&e).style();
+        // First, so that it neither moves nor wraps away.
+        let finish = ui.button(t("Finish")).clicked();
+        ui.separator();
         let l = ui.label(t("Type:"));
         ComboBox::from_id_salt("note-type")
             .selected_text(&e.note.type_name)
@@ -622,7 +626,6 @@ impl BimApp {
                 folders: Vec::new(),
             };
         }
-        let finish = ui.button(t("Finish")).clicked();
         self.note_edit = Some(e);
         if finish {
             self.finish_note();
@@ -640,10 +643,9 @@ fn list_options(ui: &mut Ui, e: &mut NoteEdit, units: bimcraft_core::units::Unit
         Some(List::Bullet) => format!("•  {}", t("Bullets")),
         Some(l) => format!("{} {} {}", l.mark(1), l.mark(2), l.mark(3)),
     };
-    let l = ui.label(t("List:"));
-    ComboBox::from_id_salt("note-list")
-        .selected_text(name(f.list))
-        .width(96.0)
+    let r = ComboBox::from_id_salt("note-list")
+        .selected_text(tf("List: {}", &[&name(f.list)]))
+        .width(110.0)
         .height(320.0)
         .show_ui(ui, |ui| {
             for list in std::iter::once(None).chain(List::ALL.map(Some)) {
@@ -652,36 +654,38 @@ fn list_options(ui: &mut Ui, e: &mut NoteEdit, units: bimcraft_core::units::Unit
                     listed |= list.is_some();
                 }
             }
-            if !matches!(f.list, None | Some(List::Bullet)) {
-                ui.separator();
+            ui.separator();
+            let numbered = !matches!(f.list, None | Some(List::Bullet));
+            ui.add_enabled_ui(numbered, |ui| {
                 if ui.selectable_label(f.start == Some(1), t("Start at 1")).clicked() {
                     e.number_from(false);
                 }
                 if ui.selectable_label(f.resume, t("Continue Numbering")).clicked() {
                     e.number_from(true);
                 }
-            }
+            });
         })
-        .response
-        .labelled_by(l.id);
-    for (deeper, label, name, tip) in [
-        (false, "«", msg!("Decrease Indent"), msg!("Decrease Indent (Shift+Tab)")),
-        (true, "»", msg!("Increase Indent"), msg!("Increase Indent (Tab, in a list)")),
+        .response;
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, t("List")));
+    for (deeper, icon, name, tip) in [
+        (false, Icon::DecreaseIndent, msg!("Decrease Indent"), msg!("Decrease Indent (Shift+Tab)")),
+        (true, Icon::IncreaseIndent, msg!("Increase Indent"), msg!("Increase Indent (Tab, in a list)")),
     ] {
         let can = if deeper { f.level < MAX_LEVEL } else { f.level > 0 };
-        let r = ui.add_enabled(can, Button::new(RichText::new(label).strong()).min_size(vec2(24.0, 22.0))).on_hover_text(t(tip));
+        let r = ui.add_enabled(can, Button::new("").min_size(vec2(24.0, 22.0))).on_hover_text(t(tip));
         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, can, t(name)));
+        let ink = if can { ui.visuals().text_color() } else { ui.visuals().weak_text_color() };
+        crate::icons::paint(ui.painter(), icon, egui::Rect::from_center_size(r.rect.center(), vec2(16.0, 16.0)), ink);
         if r.clicked() {
             e.indent(deeper);
         }
     }
-    let l = ui.label(t("Hanging Indent:"));
+    // One widget with its name in it, so that the bar never wraps between them.
     let mut by = f.hanging.unwrap_or(0.0);
     let field = egui::DragValue::new(&mut by).range(0.0..=paragraphs::MAX_HANGING).speed(0.2).max_decimals(2);
-    let r = ui
-        .add(crate::textformat::on_paper(field, units))
-        .labelled_by(l.id)
-        .on_hover_text(t("How much further in the other lines start than the first; a tab in the first line reaches there. 0: automatic"));
+    let r = ui.add(crate::textformat::on_paper(field, units).prefix(format!("{} ", t("Hanging:")))).on_hover_text(t(
+        "Hanging indent: how much further in the other lines start than the first; a tab in the first line reaches there. 0: automatic",
+    ));
     if r.changed() {
         e.hang(by);
     }
@@ -706,10 +710,18 @@ impl Grip {
 
     /// Where it stands, in the layout's mm.
     pub(crate) fn place(self, l: &Layout) -> (f64, f64) {
-        let [left, top, right, bottom] = l.frame(0.5 * l.size);
+        let [_, top, right, bottom] = l.frame(0.5 * l.size);
         match self {
             Grip::Width => (right, (top + bottom) / 2.0),
-            Grip::Height => ((left + right) / 2.0, bottom),
+            Grip::Height => (l.column_width.map_or(right, |w| w / 2.0), bottom),
+        }
+    }
+
+    /// What a hover over it says.
+    fn tip(self) -> &'static str {
+        match self {
+            Grip::Width => t("Drag to set the column width"),
+            Grip::Height => t("Drag to set the column height"),
         }
     }
 
@@ -771,8 +783,12 @@ impl BimApp {
         self.note_grips_at = Grip::of(&layout).into_iter().map(|g| (g, screen(g.place(&layout)))).collect();
         let pointer = ui.input(|i| i.pointer.latest_pos()).map(|q| frame.mm(((q.x - at.origin.x) / at.k, (q.y - at.origin.y) / at.k)));
         let (Some(g), Some(to)) = (self.note_grip, pointer) else {
-            for (_, at) in &self.note_grips_at {
+            let hover = ui.input(|i| i.pointer.hover_pos()).filter(|_| response.hovered());
+            for (g, at) in &self.note_grips_at {
                 grip_square(p, *at, false);
+                if hover.is_some_and(|q| q.distance(*at) <= REACH) {
+                    response.clone().on_hover_text_at_pointer(g.tip());
+                }
             }
             return;
         };

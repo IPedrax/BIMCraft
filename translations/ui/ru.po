@@ -1177,7 +1177,7 @@ msgstr "Собственная таблица с полями «код», «на
 msgid "A tag type for each common kind, the default of kinds that have none."
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:1048
+#: crates/ui-egui/src/notes.rs:1064
 #: crates/ui-egui/src/texttypes.rs:156
 msgid "A text type needs a name"
 msgstr "Укажите имя типа текста"
@@ -4235,7 +4235,7 @@ msgstr "Доски"
 msgid "Bold"
 msgstr "Полужирный"
 
-#: crates/ui-egui/src/notes.rs:601
+#: crates/ui-egui/src/notes.rs:605
 msgid "Bold (Ctrl+B)"
 msgstr "Полужирный (Ctrl+B)"
 
@@ -4704,7 +4704,7 @@ msgstr "Встроенные наборы нельзя переименоват�
 #: crates/ui-egui/src/leveltypes.rs:190
 #: crates/ui-egui/src/leveltypes.rs:334
 #: crates/ui-egui/src/lineweights.rs:136
-#: crates/ui-egui/src/notes.rs:915
+#: crates/ui-egui/src/notes.rs:931
 #: crates/ui-egui/src/objectstyles.rs:208
 #: crates/ui-egui/src/sectiontypes.rs:198
 #: crates/ui-egui/src/sectiontypes.rs:330
@@ -4713,7 +4713,7 @@ msgstr "Встроенные наборы нельзя переименоват�
 msgid "Built-in — read-only"
 msgstr "Встроенный — только чтение"
 
-#: crates/ui-egui/src/notes.rs:640
+#: crates/ui-egui/src/notes.rs:643
 msgid "Bullets"
 msgstr ""
 
@@ -5947,7 +5947,7 @@ msgstr "Проверить фактическое заполнение кабе�
 msgid "Check None"
 msgstr "Снять все отметки"
 
-#: crates/ui-egui/src/notes.rs:492
+#: crates/ui-egui/src/notes.rs:493
 msgid "Check Override Formatting in the Options Bar to make a part bold, italic or underlined."
 msgstr "Включите «Переопределить форматирование» на панели параметров, чтобы выделить часть текста полужирным, курсивом или подчёркиванием."
 
@@ -8398,7 +8398,7 @@ msgstr "Содержимое"
 msgid "Context"
 msgstr "Контекст"
 
-#: crates/ui-egui/src/notes.rs:660
+#: crates/ui-egui/src/notes.rs:663
 msgid "Continue Numbering"
 msgstr ""
 
@@ -9480,7 +9480,7 @@ msgstr "Витражи"
 msgid "Curve preview"
 msgstr "Предпросмотр кривой"
 
-#: crates/ui-egui/src/notes.rs:808
+#: crates/ui-egui/src/notes.rs:824
 msgid "Curved"
 msgstr "Криволинейная"
 
@@ -9841,11 +9841,11 @@ msgstr "Решение и примечания"
 msgid "Decision for {}"
 msgstr "Решение для «{}»"
 
-#: crates/ui-egui/src/notes.rs:668
+#: crates/ui-egui/src/notes.rs:671
 msgid "Decrease Indent"
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:668
+#: crates/ui-egui/src/notes.rs:671
 msgid "Decrease Indent (Shift+Tab)"
 msgstr ""
 
@@ -11279,6 +11279,14 @@ msgstr "Перетащите выбранные элементы. Перемещ
 msgid "Drag to move, wheel to zoom, double click to zoom in"
 msgstr "Перетаскивание перемещает карту, колесо меняет масштаб, двойной щелчок приближает"
 
+#: crates/ui-egui/src/notes.rs:724
+msgid "Drag to set the column height"
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:723
+msgid "Drag to set the column width"
+msgstr ""
+
 #: crates/ui-egui/src/materials.rs:955
 msgid "Drag to turn it; double-click to set it straight"
 msgstr "Перетащите для поворота. Двойной щелчок сбрасывает поворот"
@@ -11577,7 +11585,7 @@ msgstr ""
 
 #: crates/ui-egui/src/leveltypes.rs:253
 #: crates/ui-egui/src/leveltypes.rs:403
-#: crates/ui-egui/src/notes.rs:938
+#: crates/ui-egui/src/notes.rs:954
 #: crates/ui-egui/src/sectiontypes.rs:262
 #: crates/ui-egui/src/sectiontypes.rs:380
 #: crates/ui-egui/src/texttypes.rs:435
@@ -13845,7 +13853,7 @@ msgstr "Высокий"
 #: crates/core/src/graphics.rs:266
 #: crates/core/src/import.rs:2270
 #: crates/ui-egui/src/generate_layout.rs:231
-#: crates/ui-egui/src/notes.rs:625
+#: crates/ui-egui/src/notes.rs:586
 #: crates/ui-egui/src/properties.rs:1905
 #: crates/ui-egui/src/properties.rs:4087
 #: crates/ui-egui/src/properties.rs:4097
@@ -15816,8 +15824,12 @@ msgstr "Сделать участника организатором и пере
 msgid "Handing the session to {}…"
 msgstr "Передача сеанса пользователю {}…"
 
-#: crates/ui-egui/src/notes.rs:678
-msgid "Hanging Indent:"
+#: crates/ui-egui/src/notes.rs:687
+msgid "Hanging indent: how much further in the other lines start than the first; a tab in the first line reaches there. 0: automatic"
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:686
+msgid "Hanging:"
 msgstr ""
 
 #: crates/core/src/schedule.rs:1755
@@ -16540,10 +16552,6 @@ msgstr "Число забежных ступеней на повороте ме�
 msgid "How many zone valves stand in the box, each with an outlet of its own to draw its zone's pipe from"
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:684
-msgid "How much further in the other lines start than the first; a tab in the first line reaches there. 0: automatic"
-msgstr ""
-
 #: crates/core/src/codes.rs:478
 msgid "How much of a plot may be covered, its floor area ratio, the least setbacks and the highest building; none for no limit."
 msgstr ""
@@ -17070,7 +17078,7 @@ msgstr ""
 msgid "In a 3D view, point to a wall: the sweep follows the cursor's height on the face it is on. Click to place it."
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:620
+#: crates/ui-egui/src/notes.rs:624
 msgid "In a list, Enter starts the next item and ends the list on an empty one; Tab and Shift+Tab change the level. A click outside finishes."
 msgstr ""
 
@@ -17193,11 +17201,11 @@ msgstr "Включить ведомость стали"
 msgid "Included"
 msgstr "Включено"
 
-#: crates/ui-egui/src/notes.rs:669
+#: crates/ui-egui/src/notes.rs:672
 msgid "Increase Indent"
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:669
+#: crates/ui-egui/src/notes.rs:672
 msgid "Increase Indent (Tab, in a list)"
 msgstr ""
 
@@ -17817,7 +17825,7 @@ msgstr ""
 msgid "Italic"
 msgstr "Курсив"
 
-#: crates/ui-egui/src/notes.rs:602
+#: crates/ui-egui/src/notes.rs:606
 msgid "Italic (Ctrl+I)"
 msgstr "Курсив (Ctrl+I)"
 
@@ -18651,7 +18659,7 @@ msgstr "Линия выноски"
 msgid "Leader Line Weight"
 msgstr "Толщина линии выноски"
 
-#: crates/ui-egui/src/notes.rs:806
+#: crates/ui-egui/src/notes.rs:822
 msgid "Leader Type:"
 msgstr "Тип выноски:"
 
@@ -19378,6 +19386,7 @@ msgstr "Создание связи"
 msgid "Linking {}"
 msgstr "Связывание с «{}»"
 
+#: crates/ui-egui/src/notes.rs:669
 #: crates/ui-egui/src/panelsched.rs:229
 #: crates/ui-egui/src/properties.rs:8277
 msgid "List"
@@ -19399,8 +19408,8 @@ msgstr ""
 msgid "List {}"
 msgstr "Список {}"
 
-#: crates/ui-egui/src/notes.rs:643
-msgid "List:"
+#: crates/ui-egui/src/notes.rs:647
+msgid "List: {}"
 msgstr ""
 
 #: crates/ui-egui/src/cowork.rs:837
@@ -22663,7 +22672,7 @@ msgstr "Ненормированный параметр кривой"
 #: crates/ui-egui/src/leveltypes.rs:370
 #: crates/ui-egui/src/materials.rs:690
 #: crates/ui-egui/src/materials.rs:693
-#: crates/ui-egui/src/notes.rs:639
+#: crates/ui-egui/src/notes.rs:642
 #: crates/ui-egui/src/orbit/sweep_edit.rs:668
 #: crates/ui-egui/src/plugins.rs:658
 #: crates/ui-egui/src/properties.rs:259
@@ -24307,7 +24316,7 @@ msgstr "Запрос Overpass"
 msgid "Overridden"
 msgstr "Переопределено"
 
-#: crates/ui-egui/src/notes.rs:594
+#: crates/ui-egui/src/notes.rs:598
 #: crates/ui-egui/src/properties.rs:524
 #: crates/ui-rune/src/props/table.rs:175
 msgid "Override Formatting"
@@ -33241,7 +33250,7 @@ msgstr "Создайте или откройте проект"
 msgid "Start at"
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:657
+#: crates/ui-egui/src/notes.rs:660
 msgid "Start at 1"
 msgstr ""
 
@@ -33521,7 +33530,7 @@ msgid "Stormwater Runoff"
 msgstr ""
 
 #: crates/ui-egui/src/linestyles/creator.rs:89
-#: crates/ui-egui/src/notes.rs:808
+#: crates/ui-egui/src/notes.rs:824
 msgid "Straight"
 msgstr "Прямая"
 
@@ -34102,7 +34111,7 @@ msgstr "Система"
 #: crates/ui-egui/src/gridtypes.rs:79
 #: crates/ui-egui/src/leveltypes.rs:196
 #: crates/ui-egui/src/leveltypes.rs:340
-#: crates/ui-egui/src/notes.rs:921
+#: crates/ui-egui/src/notes.rs:937
 #: crates/ui-egui/src/properties.rs:6740
 #: crates/ui-egui/src/sectiontypes.rs:205
 #: crates/ui-egui/src/sectiontypes.rs:336
@@ -34580,7 +34589,7 @@ msgstr "Пробное размещение"
 #: crates/ui-egui/src/keynote_list.rs:119
 #: crates/ui-egui/src/keynotes.rs:300
 #: crates/ui-egui/src/materials.rs:1050
-#: crates/ui-egui/src/notes.rs:921
+#: crates/ui-egui/src/notes.rs:937
 #: crates/ui-egui/src/parameters.rs:28
 #: crates/ui-egui/src/parameters.rs:45
 #: crates/ui-egui/src/properties.rs:9778
@@ -34698,7 +34707,7 @@ msgstr ""
 msgid "Text shown in grouped cells whose values differ, when Display custom text is chosen."
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:1082
+#: crates/ui-egui/src/notes.rs:1098
 msgid "Text type `{}`"
 msgstr "Тип текста «{}»"
 
@@ -35059,7 +35068,7 @@ msgstr "Здание останется на том же месте на кар�
 
 #: crates/ui-egui/src/leveltypes.rs:191
 #: crates/ui-egui/src/leveltypes.rs:335
-#: crates/ui-egui/src/notes.rs:916
+#: crates/ui-egui/src/notes.rs:932
 #: crates/ui-egui/src/sectiontypes.rs:199
 #: crates/ui-egui/src/sectiontypes.rs:331
 msgid "The built-in standard owns this type: make your own copy of the standard to change it."
@@ -36767,7 +36776,7 @@ msgstr "Скрипт с именем «{}» уже существует."
 msgid "There is a table {} already."
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:1051
+#: crates/ui-egui/src/notes.rs:1067
 #: crates/ui-egui/src/texttypes.rs:165
 msgid "There is a text type `{}` already"
 msgstr "Тип текста «{}» уже существует"
@@ -38158,7 +38167,7 @@ msgstr ""
 msgid "Two Cut - Square"
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:808
+#: crates/ui-egui/src/notes.rs:824
 msgid "Two Segment"
 msgstr "Из двух сегментов"
 
@@ -38247,7 +38256,7 @@ msgstr "Параметры типа"
 #: crates/ui-egui/src/leveltypes.rs:184
 #: crates/ui-egui/src/leveltypes.rs:328
 #: crates/ui-egui/src/lib.rs:9350
-#: crates/ui-egui/src/notes.rs:909
+#: crates/ui-egui/src/notes.rs:925
 #: crates/ui-egui/src/properties.rs:6733
 #: crates/ui-egui/src/properties.rs:7548
 #: crates/ui-egui/src/sectiontypes.rs:192
@@ -38388,7 +38397,7 @@ msgstr "Введите примечание на панели параметро
 msgid "Type the note in the Options Bar, then click where it goes: its top left corner."
 msgstr "Введите примечание на панели параметров и укажите его левый верхний угол."
 
-#: crates/ui-egui/src/notes.rs:396
+#: crates/ui-egui/src/notes.rs:397
 msgid "Type the note: Shift+Enter breaks the line, Enter or a click outside it finishes."
 msgstr "Введите примечание. Shift+Enter переносит строку, Enter или щелчок вне текста завершает ввод."
 
@@ -38447,7 +38456,7 @@ msgstr ""
 
 #: crates/ui-egui/src/areas.rs:709
 #: crates/ui-egui/src/lib.rs:10604
-#: crates/ui-egui/src/notes.rs:584
+#: crates/ui-egui/src/notes.rs:588
 #: crates/ui-egui/src/plants.rs:947
 #: crates/ui-egui/src/typeprops.rs:88
 msgid "Type:"
@@ -38586,7 +38595,7 @@ msgstr "Вид подложки"
 msgid "Underline"
 msgstr "Подчёркивание"
 
-#: crates/ui-egui/src/notes.rs:603
+#: crates/ui-egui/src/notes.rs:607
 msgid "Underline (Ctrl+U)"
 msgstr "Подчёркивание (Ctrl+U)"
 
@@ -46368,3 +46377,12 @@ msgstr ""
 #: crates/core/src/codes.rs:661
 #~ msgid "The flow method, the maximum speed, the minimum pressure at a fixture, and the equivalent lengths of pipes and fittings."
 #~ msgstr "Метод расчёта расхода, предельная скорость, минимальное давление у прибора и эквивалентные длины труб и фитингов."
+#: crates/ui-egui/src/notes.rs:678
+#~ msgid "Hanging Indent:"
+#~ msgstr ""
+#: crates/ui-egui/src/notes.rs:684
+#~ msgid "How much further in the other lines start than the first; a tab in the first line reaches there. 0: automatic"
+#~ msgstr ""
+#: crates/ui-egui/src/notes.rs:643
+#~ msgid "List:"
+#~ msgstr ""
