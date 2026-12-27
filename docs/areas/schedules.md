@@ -89,7 +89,8 @@ roof's Area is the net surface `Model::quantities` works out (a wall's one face;
 not a gross area; a roof's plan is its own `Plan Area`, and a floor's too. And Material, its type's structure layer's (or
 its thickest's), a run's type's or a family's first material parameter's. Its filters, sorting, grouping, totals and
 calculated fields are any schedule's; only it lists categories.
-Two categories have rows that are no elements, made in `schedule::sources`: `massfloor`, a mass at each level it crosses
+Three categories have rows that are no elements, made in `schedule::sources`: `irrigationzone`, a row for each irrigation zone
+([irrigation](irrigation.md#schedules)); `massfloor`, a mass at each level it crosses
 ([masses](massing.md)), and `framingmember` (`schedule {category: framingmembers}`, Framing Members), a row for each member of
 each framed wall, floor and roof, worked out as it is read and pointing at its host: Host, Host Type, Framing Type, Role, Section (one ply as
 sawn, `38 x 89`; plies before it, `2 x 38 x 184`), Length (the cut length to the mm), Stock Length (0 where it is longer than
@@ -633,6 +634,12 @@ Not part of this model yet: splitting a long table into side-by-side column bloc
 sheet's width, hiding a placed schedule only on sheets, date formats (schedules have
 no date fields), per-column unit overrides (project units apply; `show_units` toggles the unit's display), and deleting
 or renaming named styles.
+## Pipes, ducts, trays and conduits, and their fittings
+
+A routed run's **Length** is its cut length, between the connectors of the fittings at its ends, since fittings are placed at
+joints (routing R-4); **Centre Line Length** is its line from joint to joint, what Length was before. Fittings are scheduled
+by carrier (`pipefitting`, `ductfitting`, `cabletrayfitting`, `conduitfitting`) with their Part, Size, Angle, System and
+Carrier: [routing](routing.md#schedules-of-runs-and-fittings).
 
 ## The same numbers as Revit
 
@@ -757,3 +764,11 @@ them at `width` mm. Both are tables in the file and in `elements`, with
 changes `at`, `columns`, `rows`, `title` and `width` as it does for any element.
 All three are annotation: they move with Move, copy with Copy/Paste, print with
 their sheet, and are drawn in the element's own layer in exports.
+
+## Graphic schedule
+
+`graphic_schedule {id?, name?, category?, types?, columns?, graphic_heading?, graphic_width?, title?, width?, style?, merges?}` makes a **Graphic Schedule** in the **Project Browser**: a schedule view (`Element::Schedule` with `graphic`) of door or window types, of which each type's front elevation is drawn in the first column, from the family's forms in the front view at medium detail (a project-owned type shows its clear opening rectangle). The drawing is vector and follows the family's Visibility Settings (`Front/Back`, `Medium`, never `only_when_cut`); edges where faces meet above 20 degrees and silhouette edges are kept, triangulation diagonals are not. A family with no drawable forms falls back to the opening rectangle. The graphic column is 32 mm wide (the `columns[0]` width; `graphic_width` asks for 8…500 mm or 0 for the default); data rows are 40 mm high when `style.row_height` is 0, and exactly `row_height` when it is set (10, 20 mm, …). Its types are held by family and type name (`table::OpeningRef`), so a rename follows them (`names.rs`) and a type it lists counts as used; `Family: Type` names one whether or not another type has its name. A [graphical column schedule](#graphical-column-schedules) is another thing: columns drawn against the levels. A **Legend** of doors is a table of samples and thicknesses; this one draws each type's elevation. A CSV or spreadsheet of it has its columns of text.
+
+A Graphic Schedule is a schedule view like any other: `graphic_schedule` never takes `sheet`, `view` or `at`; it is listed under **Graphic Schedules** in the Project Browser (Schedules/Quantities), opened from there, and dragged onto a sheet or placed with `place {sheet, view: id, at}` through a viewport. Dragging and snapping work as for schedules (the pointer's frame snaps to the title block's line ends and corners and to the corners of schedules already placed). Deleting the schedule deletes its viewports; deleting a sheet keeps it in the browser.
+
+In the desktop, **View > Schedules > Graphic Schedule** creates one in the Project Browser with its default Door columns and opens its view tab (`graphicsched.rs`): the drawing a sheet has of it, zoomed and panned as any view; no dialog opens. In the Project Browser a click picks it and a double click opens its view, as with every schedule. **Edit Graphic Schedule…**, over the view and in Properties (also on a placed schedule's viewport), opens its editor, as a double click on one placed on a sheet does; a click in the view lets the selection go, so Properties shows the schedule. The editor has Category as a drop-down, Types as checkboxes (all or chosen), data columns as drop-downs with Add and Remove, a **Heading** text field for every data column (its `Column.label`, shown instead of the localized default), and a **Width** control for the graphic column and for every data column (0: automatic; any existing or added column can set its width). Graphic heading and Title each have their own row with the same wide text field. Dragging a table or a placed schedule on a sheet snaps its corners to the title block and the other tables/schedules (`paper::snap_drag`) like dragging a schedule from the browser. The data columns are `Type`, `Family`, `Width`, `Height`, `Sill`, `Operation` (default `Type`, `Width`, `Height`); `types` picks types (empty: every type of the category; `Family: Type` when names repeat). The rows and drawings are read from the model whenever the table is drawn or refreshed, so `refresh_table` picks up edits; the drawing is never stored in the file. `modify` renames the schedule and `delete` deletes it; deleting a sheet deletes only the viewport. `elements` reports `kind: "graphicschedule"`, `graphic: "elevation"`. The plain `legend` (placeholder sample) and `schedule` are unchanged.

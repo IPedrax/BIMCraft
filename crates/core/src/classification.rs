@@ -76,6 +76,7 @@ const BUILT: &[&str] = &[
     "groundconductor",
     "cable",
     "curb",
+    "irrigationpipe",
     "hardscape",
 ];
 /// Rooms: what a classification of spaces is for.
@@ -1675,6 +1676,7 @@ fn category_words(cat: &str) -> &'static [&'static str] {
         "ramp" => &["ramp", "rampa", "rampe"],
         "railing" => &["railing", "balustrade", "handrail", "guarda", "corrimão", "räcke", "rækværk", "leuning"],
         "pipe" => &["pipe", "pipework", "piping", "tubo", "tubulação", "rör", "rør", "leiding"],
+        "irrigationpipe" => &["irrigation", "drip", "irrigação", "gotejamento", "bevattning", "vanding", "beregening"],
         "duct" => &["duct", "ductwork", "duto", "kanal", "luftkanal", "kanaal"],
         "conduit" => &["conduit", "eletroduto", "elrör", "installationsrør"],
         "cabletray" => &["cable tray", "tray", "eletrocalha", "kabelstege", "kabelbakke", "kabelgoot"],

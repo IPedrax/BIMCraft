@@ -411,13 +411,78 @@
      }
     ]
    }
+  },
+  "conduit_bends": {
+   "rows": [
+    {
+     "label": "½",
+     "outer": 21.3,
+     "radius": 101.6
+    },
+    {
+     "label": "¾",
+     "outer": 26.7,
+     "radius": 114.3
+    },
+    {
+     "label": "1",
+     "outer": 33.4,
+     "radius": 146.1
+    },
+    {
+     "label": "1¼",
+     "outer": 42.2,
+     "radius": 184.2
+    },
+    {
+     "label": "1½",
+     "outer": 48.3,
+     "radius": 209.6
+    },
+    {
+     "label": "2",
+     "outer": 60.3,
+     "radius": 241.3
+    },
+    {
+     "label": "2½",
+     "outer": 73.0,
+     "radius": 266.7
+    },
+    {
+     "label": "3",
+     "outer": 88.9,
+     "radius": 330.2
+    },
+    {
+     "label": "3½",
+     "outer": 101.6,
+     "radius": 381.0
+    },
+    {
+     "label": "4",
+     "outer": 114.3,
+     "radius": 406.4
+    },
+    {
+     "label": "5",
+     "outer": 141.3,
+     "radius": 609.6
+    },
+    {
+     "label": "6",
+     "outer": 168.3,
+     "radius": 762.0
+    }
+   ]
   }
  },
  "sources": {
   "building_demand": "NFPA 70, National Electrical Code, 2014 edition, 220.84 and Table 220.84 (the optional calculation for three or more multifamily dwelling units): the connected load of all the units, each worked out as 220.84(C) says, times a demand factor by their number; the house loads apart, by Part III. The 2026 edition moves Article 220's load calculations to Article 120 (120.84).",
   "voltages": "the 277/480 V system of North America's commercial buildings (a nominal voltage of ANSI C84.1); the band of 10 % either way is BIMCraft's own practice",
   "distribution_systems": "the 277/480 V system of North America's commercial buildings (a nominal voltage of ANSI C84.1); the band of 10 % either way is BIMCraft's own practice",
-  "wire_types": "each wire type's own note names its table"
+  "wire_types": "each wire type's own note names its table",
+  "conduit_bends.rows": "NFPA 70, National Electrical Code, Chapter 9, Table 2, Radius of Conduit and Tubing Bends: the column of one-shot and full-shoe benders, by trade size; each trade size's outside diameter is rigid metal conduit's (ANSI C80.1), so a conduit of another standard takes the row of the first trade size as big. Unchecked against the documents."
  },
  "kinds": {
   "voltages": "practice",

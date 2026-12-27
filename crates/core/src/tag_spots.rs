@@ -116,6 +116,7 @@ fn in_the_way(m: &Model, owner: Option<Id>, part: Part, prim: &Prim) -> bool {
             | Element::Text(_)
             | Element::Annotation(_)
             | Element::Table(_)
+            | Element::GraphicLegend(_)
             | Element::Spot(_)
             | Element::NorthArrow(_)
             | Element::Grid(_)
