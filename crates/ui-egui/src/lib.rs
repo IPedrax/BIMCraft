@@ -10324,7 +10324,7 @@ impl BimApp {
                     }
                     ui.checkbox(&mut self.railings, t("Railings"));
                 }
-                Tool::Railing(pts) if pts.is_empty() => {
+                Tool::Railing(ref pts) if pts.is_empty() => {
                     let names: Vec<String> = self.session.model.types.railing.keys().cloned().collect();
                     let mut pick = |label: &'static str, salt: &str, none: &'static str, tip: &'static str, now: &mut Option<String>| {
                         now.take_if(|n| !names.contains(n));
