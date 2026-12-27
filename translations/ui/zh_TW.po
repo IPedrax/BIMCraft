@@ -2178,7 +2178,7 @@ msgstr ""
 msgid "Aligned to Selected Views"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:3830
+#: crates/ui-egui/src/orbit.rs:3831
 msgid "Aligned to wall"
 msgstr "已與鄰牆對齊"
 
@@ -16235,7 +16235,7 @@ msgid "Home"
 msgstr "主頁"
 
 #: crates/ui-egui/src/footer.rs:388
-#: crates/ui-egui/src/orbit.rs:4560
+#: crates/ui-egui/src/orbit.rs:4562
 msgid "Home View"
 msgstr "主視圖"
 
@@ -25151,7 +25151,7 @@ msgstr ""
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "請拾取模型的角點、邊或面以進行尺寸標注。"
 
-#: crates/ui-egui/src/orbit.rs:4274
+#: crates/ui-egui/src/orbit.rs:4275
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr ""
 
@@ -25159,7 +25159,7 @@ msgstr ""
 msgid "Pick a curved wall or an arc."
 msgstr "拾取一面弧形牆或一段圓弧。"
 
-#: crates/ui-egui/src/orbit.rs:4188
+#: crates/ui-egui/src/orbit.rs:4189
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "選取牆、樓板、天花板或屋頂的一個面以將其放置在上面。"
 
@@ -39926,7 +39926,7 @@ msgstr ""
 msgid "Wall clearance"
 msgstr "牆體淨距"
 
-#: crates/ui-egui/src/orbit.rs:3829
+#: crates/ui-egui/src/orbit.rs:3830
 msgid "Wall clearance {}"
 msgstr "牆體淨距 {}"
 
@@ -41205,7 +41205,7 @@ msgstr ""
 #: crates/ui-egui/src/canvas.rs:5202
 #: crates/ui-egui/src/editor/document.rs:2416
 #: crates/ui-egui/src/footer.rs:397
-#: crates/ui-egui/src/orbit.rs:4563
+#: crates/ui-egui/src/orbit.rs:4565
 #: crates/ui-egui/src/view_house.rs:1010
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
@@ -41700,11 +41700,11 @@ msgstr ""
 msgid "click on the curtain wall"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:4392
+#: crates/ui-egui/src/orbit.rs:4394
 msgid "click on the floor's top"
 msgstr "請在樓板的頂面上單擊"
 
-#: crates/ui-egui/src/orbit.rs:4246
+#: crates/ui-egui/src/orbit.rs:4247
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr ""
 
@@ -42614,7 +42614,7 @@ msgstr "本機"
 msgid "this project has no level or reference plane to set"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:4232
+#: crates/ui-egui/src/orbit.rs:4233
 #: crates/ui-egui/src/paper.rs:405
 #: crates/ui-egui/src/section.rs:1086
 msgid "this tool works in plan views: open one from the Project Browser"
@@ -43617,7 +43617,7 @@ msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:10764
 #: crates/ui-egui/src/orbit/gutters.rs:156
-#: crates/ui-egui/src/orbit.rs:3901
+#: crates/ui-egui/src/orbit.rs:3902
 #: crates/ui-egui/src/route_draw.rs:151
 msgid "{} of {} {}"
 msgstr "{}：{} {}"
