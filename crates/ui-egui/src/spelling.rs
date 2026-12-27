@@ -87,6 +87,8 @@ impl Spelling {
 
 impl BimApp {
     pub(crate) fn open_spelling(&mut self) {
+        // It stands where Find/Replace does.
+        self.find_replace = None;
         self.spelling = Some(Spelling {
             place: Where::Project,
             selection: BTreeSet::new(),

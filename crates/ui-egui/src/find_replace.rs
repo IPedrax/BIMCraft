@@ -116,6 +116,8 @@ impl FindReplace {
 impl BimApp {
     /// Annotate > Find/Replace, in the whole project.
     pub(crate) fn open_find_replace(&mut self) {
+        // It stands where Spelling does.
+        self.spelling = None;
         self.find_replace = Some(FindReplace {
             find: String::new(),
             with: String::new(),

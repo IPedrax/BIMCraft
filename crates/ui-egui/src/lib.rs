@@ -4610,7 +4610,12 @@ impl BimApp {
             if picked {
                 (self.pattern_picked, self.status) = (None, Status::default());
             } else if !self.cancel_tag_grip() && !self.cancel_pattern_pick() && !self.cancel_underlay_edit() {
-                self.escape();
+                // Find/Replace and Spelling stand beside the drawing: a tool in hand is put down before they close.
+                if matches!(self.tool, Tool::Modify) && (self.find_replace.is_some() || self.spelling.is_some()) {
+                    (self.find_replace, self.spelling) = (None, None);
+                } else {
+                    self.escape();
+                }
             }
         }
         // Enter ends the 3D view's measured chain where it is.
