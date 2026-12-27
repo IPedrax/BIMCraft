@@ -456,48 +456,48 @@ impl TechnicalStandard {
                 // - Linha média (0.35 mm - Pen 7): esquadrias cortadas (portas, janelas), guarda-corpos.
                 // - Linha fina / projeção (0.18 mm / 0.20 mm - Pen 3 ou 4): esquadrias vistas, projeções.
                 // - Linha média-fina (0.25 mm - Pen 5): contornos de piso em vista, degraus em vista.
-                map.insert("wall", ObjectStyle { projection: Pen(4), cut: Pen(10) }); // 0.20mm / 0.50mm
-                map.insert("column", ObjectStyle { projection: Pen(5), cut: Pen(12) }); // 0.25mm / 0.70mm
-                map.insert("floor", ObjectStyle { projection: Pen(4), cut: Pen(10) }); // 0.20mm / 0.50mm
-                map.insert("roof", ObjectStyle { projection: Pen(5), cut: Pen(10) }); // 0.25mm / 0.50mm
-                map.insert("door", ObjectStyle { projection: Pen(3), cut: Pen(7) }); // 0.18mm / 0.35mm
-                map.insert("window", ObjectStyle { projection: Pen(3), cut: Pen(7) }); // 0.18mm / 0.35mm
-                map.insert("railing", ObjectStyle { projection: Pen(5), cut: Pen(7) }); // 0.25mm / 0.35mm
-                map.insert("stair", ObjectStyle { projection: Pen(5), cut: Pen(10) }); // 0.25mm / 0.50mm
-                map.insert("beam", ObjectStyle { projection: Pen(5), cut: Pen(12) }); // 0.25mm / 0.70mm
-                map.insert("footing", ObjectStyle { projection: Pen(5), cut: Pen(10) }); // 0.25mm / 0.50mm
-                map.insert("ceiling", ObjectStyle { projection: Pen(3), cut: Pen(7) }); // 0.18mm / 0.35mm
-                map.insert("mass", ObjectStyle { projection: Pen(5), cut: Pen(5) }); // 0.25mm / 0.25mm
+                map.insert("wall", ObjectStyle::pens(Pen(4), Pen(10))); // 0.20mm / 0.50mm
+                map.insert("column", ObjectStyle::pens(Pen(5), Pen(12))); // 0.25mm / 0.70mm
+                map.insert("floor", ObjectStyle::pens(Pen(4), Pen(10))); // 0.20mm / 0.50mm
+                map.insert("roof", ObjectStyle::pens(Pen(5), Pen(10))); // 0.25mm / 0.50mm
+                map.insert("door", ObjectStyle::pens(Pen(3), Pen(7))); // 0.18mm / 0.35mm
+                map.insert("window", ObjectStyle::pens(Pen(3), Pen(7))); // 0.18mm / 0.35mm
+                map.insert("railing", ObjectStyle::pens(Pen(5), Pen(7))); // 0.25mm / 0.35mm
+                map.insert("stair", ObjectStyle::pens(Pen(5), Pen(10))); // 0.25mm / 0.50mm
+                map.insert("beam", ObjectStyle::pens(Pen(5), Pen(12))); // 0.25mm / 0.70mm
+                map.insert("footing", ObjectStyle::pens(Pen(5), Pen(10))); // 0.25mm / 0.50mm
+                map.insert("ceiling", ObjectStyle::pens(Pen(3), Pen(7))); // 0.18mm / 0.35mm
+                map.insert("mass", ObjectStyle::pens(Pen(5), Pen(5))); // 0.25mm / 0.25mm
             }
             TechnicalStandard::Ansi => {
                 // AIA CAD Layering & National CAD Standard
-                map.insert("wall", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("column", ObjectStyle { projection: Pen(5), cut: Pen(11) });
-                map.insert("floor", ObjectStyle { projection: Pen(4), cut: Pen(8) });
-                map.insert("roof", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("door", ObjectStyle { projection: Pen(2), cut: Pen(6) });
-                map.insert("window", ObjectStyle { projection: Pen(2), cut: Pen(6) });
-                map.insert("railing", ObjectStyle { projection: Pen(4), cut: Pen(7) });
-                map.insert("stair", ObjectStyle { projection: Pen(4), cut: Pen(9) });
-                map.insert("beam", ObjectStyle { projection: Pen(4), cut: Pen(11) });
-                map.insert("footing", ObjectStyle { projection: Pen(4), cut: Pen(9) });
-                map.insert("ceiling", ObjectStyle { projection: Pen(2), cut: Pen(6) });
-                map.insert("mass", ObjectStyle { projection: Pen(4), cut: Pen(4) });
+                map.insert("wall", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("column", ObjectStyle::pens(Pen(5), Pen(11)));
+                map.insert("floor", ObjectStyle::pens(Pen(4), Pen(8)));
+                map.insert("roof", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("door", ObjectStyle::pens(Pen(2), Pen(6)));
+                map.insert("window", ObjectStyle::pens(Pen(2), Pen(6)));
+                map.insert("railing", ObjectStyle::pens(Pen(4), Pen(7)));
+                map.insert("stair", ObjectStyle::pens(Pen(4), Pen(9)));
+                map.insert("beam", ObjectStyle::pens(Pen(4), Pen(11)));
+                map.insert("footing", ObjectStyle::pens(Pen(4), Pen(9)));
+                map.insert("ceiling", ObjectStyle::pens(Pen(2), Pen(6)));
+                map.insert("mass", ObjectStyle::pens(Pen(4), Pen(4)));
             }
             TechnicalStandard::Iso | TechnicalStandard::Eu | TechnicalStandard::Jis => {
                 // ISO 128 standard defaults
-                map.insert("wall", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("column", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("floor", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("roof", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("door", ObjectStyle { projection: Pen(4), cut: Pen(6) });
-                map.insert("window", ObjectStyle { projection: Pen(4), cut: Pen(6) });
-                map.insert("railing", ObjectStyle { projection: Pen(6), cut: Pen(10) });
-                map.insert("stair", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("beam", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("footing", ObjectStyle { projection: Pen(4), cut: Pen(10) });
-                map.insert("ceiling", ObjectStyle { projection: Pen(4), cut: Pen(6) });
-                map.insert("mass", ObjectStyle { projection: Pen(4), cut: Pen(4) });
+                map.insert("wall", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("column", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("floor", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("roof", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("door", ObjectStyle::pens(Pen(4), Pen(6)));
+                map.insert("window", ObjectStyle::pens(Pen(4), Pen(6)));
+                map.insert("railing", ObjectStyle::pens(Pen(6), Pen(10)));
+                map.insert("stair", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("beam", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("footing", ObjectStyle::pens(Pen(4), Pen(10)));
+                map.insert("ceiling", ObjectStyle::pens(Pen(4), Pen(6)));
+                map.insert("mass", ObjectStyle::pens(Pen(4), Pen(4)));
             }
         }
         map
@@ -644,12 +644,12 @@ pub struct StandardDefinition {
     /// level and spot types may draw.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub annotation_families: BTreeMap<String, crate::family::Family>,
-    /// The name of the title block it owns: the basic inscription a sheet draws when it names none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title_block_name: Option<String>,
-    /// The title block it owns: its box, lines, lettering and fields.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title_block: Option<crate::titleblock::TitleBlock>,
+    /// Read from a project of FORMAT 22 or older only, and never written: the title block of the kind before title block
+    /// families it owned. A standard owns no title block now: a sheet's is a loaded family's (FORMAT 23).
+    #[serde(default, skip_serializing)]
+    pub title_block_name: Option<serde_json::Value>,
+    #[serde(default, skip_serializing)]
+    pub title_block: Option<serde_json::Value>,
 }
 
 /// What's wrong with a text a standard holds, if anything.
@@ -721,13 +721,6 @@ impl StandardDefinition {
     /// The annotation family `name` it owns, if it does.
     pub fn annotation_family(&self, name: &str) -> Option<&crate::family::Family> {
         self.annotation_families.get(name)
-    }
-
-    /// The title block it owns, its name and it: `<name> – Title Block` when it names no name.
-    pub fn adopted_title_block(&self) -> Option<(&str, &crate::titleblock::TitleBlock)> {
-        let block = self.title_block.as_ref()?;
-        let name = self.title_block_name.as_deref().filter(|n| !n.trim().is_empty()).unwrap_or("Title Block");
-        Some((name, block))
     }
 
     /// What's wrong with it, if anything: its texts, its sheets inside their paper, its pens and its types.
@@ -816,7 +809,9 @@ impl StandardDefinition {
         self.line_weights.check().map_err(|e| format!("{who}: {e}"))?;
         for (category, style) in &self.object_styles {
             crate::styles::known_standard(category).map_err(|e| format!("{who}: {e}"))?;
-            style.check(category).map_err(|e| format!("{who}: {e}"))?;
+            // Its pens: a line pattern is the project's, by name, which a standard doesn't hold.
+            let pens = crate::styles::ObjectStyle { pattern: None, ..style.clone() };
+            pens.check(category, &BTreeMap::new()).map_err(|e| format!("{who}: {e}"))?;
         }
         for (what, n, most) in [
             ("level heads", self.level_heads.len(), crate::elevation_types::MAX_TYPES),
@@ -878,18 +873,6 @@ impl StandardDefinition {
         for (n, t) in &self.spot_elevations {
             heading(&t.heading, &format!("spot elevation type `{n}`"))?;
         }
-        if let Some(name) = &self.title_block_name {
-            check_text(&format!("{who}: its title block's name"), name, crate::model::MAX_TEXT)?;
-            if name.trim().is_empty() {
-                return Err(format!("{who}: its title block's name is empty"));
-            }
-        }
-        match (&self.title_block_name, &self.title_block) {
-            (Some(name), Some(block)) => block.check(name).map_err(|e| format!("{who}: {e}"))?,
-            (Some(name), None) => return Err(format!("{who}: it names a title block `{name}` but holds none")),
-            (None, Some(_)) => return Err(format!("{who}: it holds a title block but names none")),
-            (None, None) => {}
-        }
         Ok(())
     }
 
@@ -915,9 +898,6 @@ impl StandardDefinition {
             }
         }
         self.dimension_type_name = Some(format!("{name} – Standard"));
-        if self.title_block.is_some() {
-            self.title_block_name = Some(format!("{name} – Title Block"));
-        }
         if let Some((old, _)) = self.adopted_level_head().map(|(n, t)| (n.clone(), t.clone())) {
             let new = format!("{name} – Level Head");
             if renamed(&mut self.level_heads, &old, &new) {

@@ -1,0 +1,415 @@
+{
+ "category": "door",
+ "forms": [
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\n// Solids of a list, or one: moved, turned, mirrored, of a material\nfn mv(s, x, y, z) { if type_of(s) == \"array\" { s.map(|q| mv(q, x, y, z)) } else { s.move(x, y, z) } }\nfn mir(s) { if type_of(s) == \"array\" { s.map(|q| mir(q)) } else { s.mirror_x() } }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\n// Jambs and head round an opening w wide and h tall: open at the floor\nfn jambs(w, h, f, y0, y1) {\n    slab(polygon([[-w / 2, 0], [-w / 2 + f, 0], [-w / 2 + f, h - f], [w / 2 - f, h - f], [w / 2 - f, 0], [w / 2, 0], [w / 2, h], [-w / 2, h]]), y0, y1)\n}\n// The casings on the wall's two faces, c wide and k thick, lapping the frame\nfn casings(w, h, c, k, t) {\n    let a = w / 2 - 8;\n    let u = polygon([[-a - c, 0], [-a, 0], [-a, h - 8], [a, h - 8], [a, 0], [a + c, 0], [a + c, h - 8 + c], [-a - c, h - 8 + c]]);\n    [slab(u, t / 2, t / 2 + k), slab(u, -t / 2 - k, -t / 2)]\n}\n// Its strike's stop, behind a leaf as thick as lt that is flush with the outer face\nfn stops(w, h, f, lt, t) { jambs(w - 2 * f, h - f, 12, t / 2 - lt - 30, t / 2 - lt - 3) }\n// An upright bar handle on both faces\nfn bars(x, z0, z1, t) {\n    let q = [];\n    for s in [1, -1] {\n        let y = if s == 1 { 0 } else { -t };\n        q.push(cyl(x, y + s * 55, 14, z0, z1));\n        for z in [z0 + 120, z1 - 120] { q.push(rod([[x, y, z], [x, y + s * 55, z]], 8)); }\n    }\n    q\n}\nfn glazed(a, b, k, ww, wh, wb, wood, glass) {\n    let r = 90.0;\n    ww = min(ww * 1.0, a - 2 * r);\n    wb = max(wb * 1.0, r);\n    wh = min(wh * 1.0, b - r - wb);\n    if ww < 40 || wh < 40 { return [slab(rect(a, b), -k, 0).material(wood)]; }\n    let x = (a - ww) / 2;\n    let hole = rect(x, wb, x + ww, wb + wh);\n    let g = min(p.Glass_Thickness * 1.0, k / 4.0);\n    let air = max(min(p.Glass_Gap * 1.0, k - 2 * g - 4), 2.0);\n    let m = -k / 2.0;\n    [slab(rect(a, b).hole(hole), -k, 0).material(wood), slab(hole, m - air / 2 - g, m - air / 2).material(glass), slab(hole, m + air / 2, m + air / 2 + g).material(glass),\n        slab(hole.hole(rect(x + 10, wb + 10, x + ww - 10, wb + wh - 10)), m - air / 2, m + air / 2).material(p.Handle_Material),\n        slab(rect(x - 15, wb - 15, x + ww + 15, wb + wh + 15).hole(hole), 0, 5).material(wood), slab(rect(x - 15, wb - 15, x + ww + 15, wb + wh + 15).hole(hole), -k - 5, -k).material(wood)]\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet t = p.Wall_Thickness;\nlet o = [];\nlet f = p.Frame_Width;\no.push(jambs(w, h, f, -t / 2, t / 2).material(p.Frame_Material));\nif p.Casing_Width > 0 { o.push(mt(casings(w, h, p.Casing_Width, 15, t), p.Frame_Material)); }\no.push(stops(w, h, f, p.Leaf_Thickness, t).material(p.Frame_Material));\n\nlet k = p.Leaf_Thickness;\nlet a = w / 2 - f - 4.5;\nlet b = h - f - 8;\nlet at = |s| mv(s, -w / 2 + f + 3, t / 2, 5);\no.push(at.call(glazed(a, b, k, p.Left_Window_Width, p.Left_Window_Height, p.Left_Window_Bottom, p.Leaf_Material, p.Glass_Material)));\no.push(mir(at.call(glazed(a, b, k, p.Right_Window_Width, p.Right_Window_Height, p.Right_Window_Bottom, p.Leaf_Material, p.Glass_Material))));\nlet n = min(p.Handle_Length * 1.0, b - 200);\nlet z = max(p.Handle_Centre_Height - n / 2, 60.0);\nlet hs = at.call(mt(bars(a - 50, z, min(z + n, b - 60), k), p.Handle_Material));\no.push(hs);\no.push(mir(hs));\no\n",
+   "from": 0.0,
+   "guid": "29e04a26-68ec-40ea-81ff-c6ce142cd69b",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998347,
+   "to": 0.0,
+   "visibility": {
+    "plan": false
+   }
+  }
+ ],
+ "name": "Double Glass Door",
+ "operation": "double-swing",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1800
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 2200
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Sill Height",
+   "value": 0
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Frame Width",
+   "value": 45
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Casing Width",
+   "value": 50
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Leaf Thickness",
+   "value": 50
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Left Window Width",
+   "value": 610
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Left Window Height",
+   "value": 1800
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Left Window Bottom",
+   "value": 230
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Right Window Width",
+   "value": 610
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Right Window Height",
+   "value": 1800
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Right Window Bottom",
+   "value": 230
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Glass Thickness",
+   "value": 6
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Glass Gap",
+   "value": 16
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Handle Length",
+   "value": 1200
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Handle Centre Height",
+   "value": 1100
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Walnut"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Leaf Material",
+   "value": "Walnut"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Glass Material",
+   "value": "Clear Glass"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Handle Material",
+   "value": "Brushed Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "e3c4886a-0fa4-43f9-9f8e-34bdb770f12d",
+   "id": 998353,
+   "line": [
+    [
+     "-Width / 2",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2",
+     "Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "dbab6ed0-adc6-44c8-a78a-51e6d4c00c05",
+   "id": 998352,
+   "line": [
+    [
+     "Width / 2 - Frame Width",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "Width / 2",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "Width / 2",
+     "Wall Thickness / 2"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "72e7ee95-5352-4f7f-80bb-ecaba518389a",
+   "id": 998351,
+   "line": [
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2 + 1 * (Width / 2 - Frame Width)"
+    ],
+    [
+     "-Width / 2 + Frame Width + 1 * Leaf Thickness",
+     "Wall Thickness / 2 + 1 * (Width / 2 - Frame Width)"
+    ],
+    [
+     "-Width / 2 + Frame Width + 1 * Leaf Thickness",
+     "Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2"
+    ]
+   ],
+   "subcategory": "Opening",
+   "visibility": {}
+  },
+  {
+   "arc": {
+    "centre": [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2"
+    ],
+    "from": 0.0,
+    "radius": "Width / 2 - Frame Width",
+    "to": 90.0
+   },
+   "guid": "c7e3bf5c-0bb0-4b7a-8628-6b86e754b29a",
+   "id": 998350,
+   "subcategory": "Opening",
+   "visibility": {}
+  },
+  {
+   "guid": "e3794c20-47c9-4b1f-b01a-f35ddae412e4",
+   "id": 998349,
+   "line": [
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2 + 1 * (Width / 2 - Frame Width)"
+    ],
+    [
+     "Width / 2 - Frame Width + -1 * Leaf Thickness",
+     "Wall Thickness / 2 + 1 * (Width / 2 - Frame Width)"
+    ],
+    [
+     "Width / 2 - Frame Width + -1 * Leaf Thickness",
+     "Wall Thickness / 2"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2"
+    ]
+   ],
+   "subcategory": "Opening",
+   "visibility": {}
+  },
+  {
+   "arc": {
+    "centre": [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2"
+    ],
+    "from": 90.0,
+    "radius": "Width / 2 - Frame Width",
+    "to": 180.0
+   },
+   "guid": "42ebbf06-6850-45ce-9aa3-1c69409869e7",
+   "id": 998348,
+   "subcategory": "Opening",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "1600 x 2100": {
+   "Height": 2100,
+   "Left Window Height": 1700,
+   "Left Window Width": 510,
+   "Right Window Height": 1700,
+   "Right Window Width": 510,
+   "Width": 1600
+  },
+  "1800 x 2200": {},
+  "2000 x 2400": {
+   "Height": 2400,
+   "Left Window Height": 2000,
+   "Left Window Width": 710,
+   "Right Window Height": 2000,
+   "Right Window Width": 710,
+   "Width": 2000
+  },
+  "Narrow Light 1800": {
+   "Height": 2200,
+   "Left Window Height": 1700,
+   "Left Window Width": 250,
+   "Right Window Height": 1700,
+   "Right Window Width": 250,
+   "Width": 1800
+  }
+ },
+ "materials": {
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Clear Glass": {
+   "color": [
+    178,
+    206,
+    222
+   ],
+   "transparency": 70
+  },
+  "Walnut": {
+   "color": [
+    110,
+    76,
+    52
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  }
+ }
+}

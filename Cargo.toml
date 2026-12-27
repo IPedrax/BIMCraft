@@ -29,6 +29,8 @@ flate2 = "1"
 krilla = { version = "0.8.2", default-features = false, features = ["raster-images"] }
 # Reads the JPEGs a texture is made of; the PNGs come in through tiny-skia.
 zune-jpeg = "0.5"
+# Reads a WebP picture brought in; krilla brings the crate in already.
+image-webp = "0.2.4"
 zune-jpegxl = "0.5"
 zune-core = "0.5"
 jpeg-encoder = "0.7"
