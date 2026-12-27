@@ -19,7 +19,7 @@ use crate::model::{Element, Id, Model, Schedule};
 use crate::rooms::Rooms;
 
 /// What a value sorts and groups by: numbers (and numeric text such as marks "2" and "10") by value first, then other text,
-/// in any case first.
+/// in any case first, its last number by value too (`Stair 2` before `Stair 10`).
 #[derive(Clone, Debug)]
 pub(super) struct Key {
     number: Option<f64>,
@@ -40,9 +40,20 @@ impl Key {
             (Some(x), Some(y)) => x.total_cmp(&y),
             (Some(_), None) => Ordering::Less,
             (None, Some(_)) => Ordering::Greater,
-            (None, None) => self.lower.cmp(&other.lower).then_with(|| self.text.cmp(&other.text)),
+            (None, None) => {
+                let ((a, x), (b, y)) = (counted(&self.lower), counted(&other.lower));
+                a.cmp(b).then_with(|| x.len().cmp(&y.len()).then_with(|| x.cmp(y))).then_with(|| self.text.cmp(&other.text))
+            }
         }
     }
+}
+
+/// `text` as what comes before the number it ends in, and that number's digits without its leading zeros: of two such, the
+/// longer is the larger, however long.
+fn counted(text: &str) -> (&str, &str) {
+    let digits = text.bytes().rev().take_while(u8::is_ascii_digit).count();
+    let (before, number) = text.split_at(text.len() - digits);
+    (before, number.trim_start_matches('0'))
 }
 
 /// A row made: its element, its cells (one for each field, hidden ones too), and what it sorts by.
@@ -94,6 +105,7 @@ fn plain(cat: &str) -> bool {
             | "planting"
             | "irrigationzone"
             | "massfloor"
+            | "stairstorey"
             | KEYNOTE
             | crate::revisions::LIST
     )

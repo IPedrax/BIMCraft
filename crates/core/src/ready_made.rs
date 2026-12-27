@@ -82,7 +82,7 @@ impl Ready {
 }
 
 /// All of them, in the order they are offered.
-pub static ALL: [Ready; 9] = [
+pub static ALL: [Ready; 10] = [
     Ready {
         key: "door_schedule",
         name: "Door Schedule",
@@ -150,6 +150,29 @@ pub static ALL: [Ready; 9] = [
         recipe: Some(Recipe {
             columns: &[Col::Own("Level"), Col::Own("Number"), Col::Own("Name"), Col::Total("Area")],
             sort: &["Level", "Number"],
+            grouped: false,
+        }),
+    },
+    Ready {
+        key: "stair_schedule",
+        name: msg!("Stair Schedule"),
+        says: ui_msg!("One row for each storey of each stair, with its width, risers and treads"),
+        category: "stairstorey",
+        recipe: Some(Recipe {
+            columns: &[
+                Col::Own("Stair"),
+                Col::Own("Level"),
+                Col::Own("Top Level"),
+                Col::Own("Width"),
+                Col::Own("Height"),
+                Col::Own("Risers"),
+                Col::Own("Riser Height"),
+                Col::Own("Treads"),
+                Col::Own("Tread"),
+                Col::Own("Type"),
+            ],
+            // Its rows are by number as they come: as text, Stair 10 would be before Stair 2.
+            sort: &[],
             grouped: false,
         }),
     },

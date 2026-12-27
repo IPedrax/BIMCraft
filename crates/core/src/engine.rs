@@ -1237,6 +1237,13 @@ impl Session {
                         self.model_mut().types.stair.extend(changed);
                     }
                 }
+                // A stair copied with its number gets the next, as a copied door does.
+                if cmd.undoable && !REPLACES.contains(&cmd.id) {
+                    let copied = crate::stairs::numbers::copied(&self.model, &before);
+                    if !copied.is_empty() {
+                        crate::stairs::numbers::give(self.model_mut(), &copied)?;
+                    }
+                }
                 // Paint on a face a family's form no longer has (its line or cutter gone) goes with the edit that took the face
                 // away, in its step: a file never holds a key that names nothing. The reply says what went, as it does a
                 // component's (`paint_dropped`: `{family, at}`, `at` the paint's place in the family, as a file names it).

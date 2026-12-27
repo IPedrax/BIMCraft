@@ -9,6 +9,7 @@ use crate::walls::Plane;
 
 pub mod pan;
 pub mod strip;
+pub mod numbers;
 pub mod treads;
 pub mod trim;
 
