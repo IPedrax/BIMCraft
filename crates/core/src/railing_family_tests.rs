@@ -1200,11 +1200,11 @@ fn a_handrail_runs_on_past_its_stair_as_the_code_asks_and_turns_back() {
     let line = rail_line(&s, id, "Hand");
     assert!((line[line.len() - 1][2] - floor).abs() < 0.5, "{line:?}");
     assert!((line[0][2] - l.walk[0].1).abs() < 0.5, "{line:?}");
-    // On a level floor it runs on level at both ends.
+    // On a level floor it ends where it was drawn: there is no stair to run on past.
     let id = run(&mut s, "railing", json!({"path": [[9000, 0], [12000, 0]], "type": "Middle rail"}))["ids"][0].as_u64().unwrap();
     let line = rail_line(&s, id, "Hand");
     let reach = line.iter().map(|p| p[0]).fold(f64::MAX, f64::min);
-    assert!((reach - (9000.0 - 304.8)).abs() < 0.5, "{line:?}");
+    assert!((reach - 9000.0).abs() < 0.5, "{line:?}");
     for (rail, why) in [
         (json!({"run_on": {"ends": "wall"}}), "bracket"),
         (json!({"run_on": {"ends": "guard"}}), "offset"),
@@ -1394,11 +1394,13 @@ fn a_core_with_a_storey_too_low_for_its_flights_has_a_railing_on_each() {
 fn a_handrail_along_a_line_of_its_own_ends_where_it_was_drawn() {
     let mut s = Session::new();
     for ends in ["open", "guard", "wall", "floor"] {
+        let bracket = if ends == "wall" { json!({"to": "wall"}) } else { Value::Null };
         run(
             &mut s,
             "type",
             json!({"category": "railing", "name": "Hand", "rails": [{"name": "Hand", "shape": "circle", "width": 38, "height": 914,
-                "role": "handrail", "run_on": {"top": 304.8, "bottom": 1, "ends": ends}}]}),
+                "role": "handrail", "offset": -80, "bracket": bracket,
+                "run_on": {"top": 304.8, "bottom": 1, "ends": ends}}]}),
         );
         let id = run(&mut s, "railing", json!({"path": [[0, 0], [4000, 0]], "type": "Hand"}))["ids"][0].as_u64().unwrap();
         let path = rail_line(&s, id, "Hand");
