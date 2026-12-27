@@ -179,3 +179,27 @@ fn a_section_of_three_storeys_keeps_each_count_beside_its_flight_at_1_to_100() {
     let places = crate::render::dimension_text_places(&s.model, d);
     assert!(places.iter().all(|p| !p.leader), "no count leaves its flight: {places:?}");
 }
+
+#[test]
+fn a_section_dimensions_only_the_flights_it_shows() {
+    let (mut s, id) = turning();
+    // Between the flights, looking away from the lower one: it shows the upper alone; its far clip short, neither.
+    let level = s.model.levels()[0].0;
+    let Some(Element::Stair(st)) = s.model.elements.get(id) else { panic!() };
+    let runs = crate::stairs::stair(&s.model, st).runs;
+    let (low, high) = (runs[0], runs[1]);
+    let y = (low.start.1 + high.start.1) / 2.0;
+    let line = if high.start.1 > low.start.1 { ([-3000.0, y], [6000.0, y]) } else { ([6000.0, y], [-3000.0, y]) };
+    let view = run(&mut s, "section", json!({"start": line.0, "end": line.1, "depth": 5000}))["id"].as_u64().unwrap();
+    let made = placed(&run(&mut s, "stair_dimensions", json!({"id": id, "view": view})));
+    let all: Vec<&String> = made.iter().flat_map(|(_, r)| r).collect();
+    assert_eq!(all.iter().filter(|r| r.contains("risers")).count(), 1, "{all:?}");
+    assert!(all.iter().any(|r| r.starts_with("10 risers")) && all.iter().filter(|r| r.contains("treads")).count() == 1, "{all:?}");
+    let away = run(&mut s, "section", json!({"start": [-3000, 9000], "end": [6000, 9000], "depth": 2000}))["id"].as_u64().unwrap();
+    let e = s.execute("stair_dimensions", &json!({"id": id, "view": away})).unwrap_err().to_string();
+    assert!(e.contains("shows none of its flights"), "{e}");
+    // Its count is no length to type: its size is the stair's.
+    let made = placed(&run(&mut s, "stair_dimensions", json!({"id": id, "view": level})));
+    let Some(Element::Dimension(d)) = s.model.elements.get(made[0].0) else { panic!() };
+    assert!(!s.model.dimension_takes_value(d, 0));
+}

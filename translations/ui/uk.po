@@ -11,16 +11,16 @@ msgstr " Пропущено: {}{}."
 msgid " Moved {}, {} mm to bring it near the origin."
 msgstr " Переміщено на {}, {} мм, щоб наблизити його до початку координат."
 
-#: crates/ui-egui/src/shortcuts.rs:2228
+#: crates/ui-egui/src/shortcuts.rs:2230
 msgid "\"{}\" is already assigned to \"{}\""
 msgstr "\"{}\" вже призначено для \"{}\""
 
-#: crates/ui-egui/src/shortcuts.rs:1575
-#: crates/ui-egui/src/shortcuts.rs:1578
+#: crates/ui-egui/src/shortcuts.rs:1577
+#: crates/ui-egui/src/shortcuts.rs:1580
 msgid "\"{}\" is reserved by the application"
 msgstr "\"{}\" зарезервовано програмою"
 
-#: crates/ui-egui/src/shortcuts.rs:1541
+#: crates/ui-egui/src/shortcuts.rs:1543
 msgid "\"{}\" needs a modifier or a second key"
 msgstr "\"{}\" потребує модифікатора або другого ключа"
 
@@ -266,7 +266,7 @@ msgstr ""
 msgid "3D"
 msgstr "3D"
 
-#: crates/ui-egui/src/shortcuts.rs:551
+#: crates/ui-egui/src/shortcuts.rs:553
 msgid "3D Axonometry"
 msgstr ""
 
@@ -280,7 +280,7 @@ msgstr ""
 msgid "3D Models"
 msgstr "3D моделі"
 
-#: crates/ui-egui/src/shortcuts.rs:550
+#: crates/ui-egui/src/shortcuts.rs:552
 msgid "3D Perspective"
 msgstr ""
 
@@ -499,7 +499,7 @@ msgstr "Калькулятор координат: введіть точку т�
 msgid "A chat is kept for each saved project, on this computer, beside settings.json (never in the project). A picture sent in it is not kept."
 msgstr "Чат зберігається для кожного збереженого проєкту на цьому компʼютері поруч із settings.json (ніколи в проєкті). Картина, надіслана в ньому, не зберігається."
 
-#: crates/ui-egui/src/shortcuts.rs:3927
+#: crates/ui-egui/src/shortcuts.rs:3937
 msgid "A chord such as Ctrl+D, or two keys such as WA. Esc cancels; Backspace clears."
 msgstr "Акорд, наприклад Ctrl+D, або дві клавіші, наприклад WA. Esc скасовує; Backspace очищає."
 
@@ -580,7 +580,7 @@ msgstr "Група деталей ліній, областей, приміток
 msgid "A dictionary is a file of parameter definitions that projects can share. Load one, then choose the active one to work with below."
 msgstr "Словник — це файл визначень параметрів, які проєкти можуть спільно використовувати. Завантажте один, а потім виберіть активний для роботи нижче."
 
-#: crates/ui-egui/src/canvas.rs:8869
+#: crates/ui-egui/src/canvas.rs:8877
 msgid "A dimension has two references at least."
 msgstr "Вимір має принаймні два посилання."
 
@@ -751,7 +751,7 @@ msgstr ""
 msgid "A length or a number, or a parameter's name or formula"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:1581
+#: crates/ui-egui/src/shortcuts.rs:1583
 msgid "A letter or digit needs a modifier or a second key"
 msgstr "Літера чи цифра потребують модифікатора або другого ключа"
 
@@ -825,8 +825,8 @@ msgstr "Вибрана модельна група стін, підлоги, д�
 msgid "A model line has no place on the clipboard yet: Copy, or Ctrl and a drag, copies it here."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:1504
-#: crates/ui-egui/src/shortcuts.rs:1538
+#: crates/ui-egui/src/shortcuts.rs:1506
+#: crates/ui-egui/src/shortcuts.rs:1540
 msgid "A modifier alone is not a binding"
 msgstr "Сам по собі модифікатор не є привʼязкою"
 
@@ -980,18 +980,18 @@ msgstr ""
 msgid "A post always stands on the floor or the stair. A baluster can also stand on a rail."
 msgstr "Стовп завжди стоїть на підлозі або сходах. Балясина також може стояти на поручні."
 
-#: crates/ui-egui/src/shortcuts.rs:2775
+#: crates/ui-egui/src/shortcuts.rs:2777
 msgid "A preset named “{}” already exists"
 msgstr "Попереднє налаштування під назвою “{}” вже існує"
 
-#: crates/ui-egui/src/shortcuts.rs:3457
+#: crates/ui-egui/src/shortcuts.rs:3467
 msgid "A preset named “{}” already exists. Replace it?"
 msgstr "Попереднє налаштування під назвою “{}” вже існує. Замінити?"
 
 #: crates/ui-egui/src/presets.rs:320
-#: crates/ui-egui/src/shortcuts.rs:2710
-#: crates/ui-egui/src/shortcuts.rs:2727
-#: crates/ui-egui/src/shortcuts.rs:2762
+#: crates/ui-egui/src/shortcuts.rs:2712
+#: crates/ui-egui/src/shortcuts.rs:2729
+#: crates/ui-egui/src/shortcuts.rs:2764
 msgid "A preset needs a name, of at most 64 letters"
 msgstr "Стилі потребують назви щонайбільше з 64 літер"
 
@@ -1372,7 +1372,7 @@ msgstr "Отримайте з нього координати"
 msgid "Acquire from {}"
 msgstr "Отримати від {}"
 
-#: crates/ui-egui/src/shortcuts.rs:3610
+#: crates/ui-egui/src/shortcuts.rs:3620
 msgid "Actions"
 msgstr "Дії"
 
@@ -1685,7 +1685,7 @@ msgstr "Додайте тип проводу"
 msgid "Add a Level"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3726
+#: crates/ui-egui/src/shortcuts.rs:3736
 msgid "Add a binding"
 msgstr "Додайте привʼязку"
 
@@ -1798,7 +1798,7 @@ msgstr "Додати до проєкту"
 msgid "Add to Sheet…"
 msgstr "Додати на аркуш…"
 
-#: crates/ui-egui/src/shortcuts.rs:4008
+#: crates/ui-egui/src/shortcuts.rs:4018
 msgid "Add to the current set"
 msgstr "Додати до поточного набору"
 
@@ -2242,8 +2242,8 @@ msgstr ""
 msgid "All Families ({})"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3313
-#: crates/ui-egui/src/shortcuts.rs:3315
+#: crates/ui-egui/src/shortcuts.rs:3323
+#: crates/ui-egui/src/shortcuts.rs:3325
 msgid "All categories"
 msgstr "Всі категорії"
 
@@ -2518,8 +2518,8 @@ msgstr ""
 msgid "An arrow down the slope across the ground: where rain runs"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:1473
-#: crates/ui-egui/src/shortcuts.rs:1480
+#: crates/ui-egui/src/shortcuts.rs:1475
+#: crates/ui-egui/src/shortcuts.rs:1482
 msgid "An empty binding"
 msgstr "Пуста палітурка"
 
@@ -2875,7 +2875,7 @@ msgstr "Застосовується до всіх переглядів; при�
 msgid "Apply"
 msgstr "Застосувати"
 
-#: crates/ui-egui/src/shortcuts.rs:3783
+#: crates/ui-egui/src/shortcuts.rs:3793
 msgid "Apply Changes"
 msgstr "Застосувати зміни"
 
@@ -2884,7 +2884,7 @@ msgstr "Застосувати зміни"
 msgid "Apply Hide/Isolate to View"
 msgstr "Застосуйте Hide/Isolate to View"
 
-#: crates/ui-egui/src/shortcuts.rs:4022
+#: crates/ui-egui/src/shortcuts.rs:4032
 msgid "Apply Import"
 msgstr "Застосувати імпорт"
 
@@ -2896,7 +2896,7 @@ msgstr "Застосувати перевизначення"
 msgid "Apply Plants"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3352
+#: crates/ui-egui/src/shortcuts.rs:3362
 msgid "Apply Preset"
 msgstr "Застосувати попередні налаштування"
 
@@ -3385,7 +3385,7 @@ msgstr ""
 #: crates/core/src/commands.rs:320
 #: crates/ui-egui/src/asset_manager.rs:468
 #: crates/ui-egui/src/asset_manager.rs:662
-#: crates/ui-egui/src/shortcuts.rs:586
+#: crates/ui-egui/src/shortcuts.rs:588
 #: crates/ui-egui/src/sketch.rs:2126
 msgid "Asset Manager"
 msgstr "Керуючий активами"
@@ -3406,7 +3406,7 @@ msgstr ""
 msgid "Assign View Template"
 msgstr "Призначити шаблон перегляду"
 
-#: crates/ui-egui/src/shortcuts.rs:3777
+#: crates/ui-egui/src/shortcuts.rs:3787
 msgid "Assigned {} of {}"
 msgstr "Призначено {} з {}"
 
@@ -4021,7 +4021,7 @@ msgstr "На основі останнього завершеного експо
 msgid "Based on {}"
 msgstr "На основі {}"
 
-#: crates/ui-egui/src/shortcuts.rs:3404
+#: crates/ui-egui/src/shortcuts.rs:3414
 msgid "Based on: {}"
 msgstr "На основі: {}"
 
@@ -4688,7 +4688,7 @@ msgstr "Побудова індексу"
 msgid "Built {} by {}. Its symbol in plan is not to scale"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3334
+#: crates/ui-egui/src/shortcuts.rs:3344
 msgid "Built-in"
 msgstr "Вбудований"
 
@@ -4700,7 +4700,7 @@ msgstr "Вбудовані головки"
 msgid "Built-in lettering"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2766
+#: crates/ui-egui/src/shortcuts.rs:2768
 msgid "Built-in presets cannot be renamed or deleted"
 msgstr "Вбудовані стилі не можна перейменувати або видалити"
 
@@ -5183,15 +5183,15 @@ msgstr ""
 #: crates/ui-egui/src/schedgrid/exchange.rs:205
 #: crates/ui-egui/src/schedgrid/exchange.rs:283
 #: crates/ui-egui/src/select_title_block.rs:110
-#: crates/ui-egui/src/shortcuts.rs:3409
-#: crates/ui-egui/src/shortcuts.rs:3436
-#: crates/ui-egui/src/shortcuts.rs:3449
-#: crates/ui-egui/src/shortcuts.rs:3462
-#: crates/ui-egui/src/shortcuts.rs:3518
-#: crates/ui-egui/src/shortcuts.rs:3786
-#: crates/ui-egui/src/shortcuts.rs:3958
-#: crates/ui-egui/src/shortcuts.rs:3964
-#: crates/ui-egui/src/shortcuts.rs:4050
+#: crates/ui-egui/src/shortcuts.rs:3419
+#: crates/ui-egui/src/shortcuts.rs:3446
+#: crates/ui-egui/src/shortcuts.rs:3459
+#: crates/ui-egui/src/shortcuts.rs:3472
+#: crates/ui-egui/src/shortcuts.rs:3528
+#: crates/ui-egui/src/shortcuts.rs:3796
+#: crates/ui-egui/src/shortcuts.rs:3968
+#: crates/ui-egui/src/shortcuts.rs:3974
+#: crates/ui-egui/src/shortcuts.rs:4060
 #: crates/ui-egui/src/site/contour_display.rs:135
 #: crates/ui-egui/src/site/excavate.rs:207
 #: crates/ui-egui/src/site/flat.rs:296
@@ -5468,7 +5468,7 @@ msgstr "Категорії:"
 #: crates/ui-egui/src/editor/selection.rs:243
 #: crates/ui-egui/src/properties.rs:599
 #: crates/ui-egui/src/properties.rs:6682
-#: crates/ui-egui/src/shortcuts.rs:3577
+#: crates/ui-egui/src/shortcuts.rs:3587
 #: crates/ui-egui/src/standards.rs:236
 #: crates/ui-egui/src/steel.rs:331
 #: crates/ui-rune/src/discipline/ids_of_selection.rs:113
@@ -5740,7 +5740,7 @@ msgstr "Ширина центральної тятиви"
 msgid "Centre Stringer Width (Optional)"
 msgstr "Ширина центральної тятиви (необовʼязково)"
 
-#: crates/ui-egui/src/canvas.rs:10757
+#: crates/ui-egui/src/canvas.rs:10765
 msgid "Centreline"
 msgstr "Центральна лінія"
 
@@ -7608,7 +7608,7 @@ msgstr "За годинниковою стрілкою"
 #: crates/ui-egui/src/schedgrid/checks.rs:570
 #: crates/ui-egui/src/script.rs:174
 #: crates/ui-egui/src/settings.rs:831
-#: crates/ui-egui/src/shortcuts.rs:3789
+#: crates/ui-egui/src/shortcuts.rs:3799
 #: crates/ui-egui/src/site/irrigation_check.rs:204
 #: crates/ui-egui/src/site/landscape.rs:529
 #: crates/ui-egui/src/site/limits.rs:229
@@ -8000,7 +8000,7 @@ msgstr "Виходить у пізнішій версії"
 msgid "Comma"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3566
+#: crates/ui-egui/src/shortcuts.rs:3576
 msgid "Command"
 msgstr "Команда"
 
@@ -8828,7 +8828,7 @@ msgstr "Вартість"
 msgid "Could not fit the 3D view: {}"
 msgstr "Не вдалося вмістити 3D-вид: {}"
 
-#: crates/ui-egui/src/shortcuts.rs:3501
+#: crates/ui-egui/src/shortcuts.rs:3511
 msgid "Could not open the file: {}"
 msgstr "Не вдалося відкрити файл: {}"
 
@@ -8836,8 +8836,8 @@ msgstr "Не вдалося відкрити файл: {}"
 msgid "Could not open the folder: {}"
 msgstr "Не вдалося відкрити теку: {}"
 
-#: crates/ui-egui/src/shortcuts.rs:4116
-#: crates/ui-egui/src/shortcuts.rs:4131
+#: crates/ui-egui/src/shortcuts.rs:4126
+#: crates/ui-egui/src/shortcuts.rs:4141
 msgid "Could not write the file: {}"
 msgstr "Не вдалося записати файл: {}"
 
@@ -9545,7 +9545,7 @@ msgstr "Вирізати візерунок переднього плану"
 #: crates/core/src/commands.rs:486
 #: crates/ui-egui/src/editor/document.rs:1419
 #: crates/ui-egui/src/lib.rs:10022
-#: crates/ui-egui/src/shortcuts.rs:999
+#: crates/ui-egui/src/shortcuts.rs:1001
 msgid "Cut Geometry"
 msgstr "Вирізати геометрію"
 
@@ -10001,7 +10001,7 @@ msgstr "Градуси, 6:12 або 50%. Натисніть Enter, потім Ap
 #: crates/ui-egui/src/properties.rs:2788
 #: crates/ui-egui/src/properties.rs:7337
 #: crates/ui-egui/src/revisions.rs:567
-#: crates/ui-egui/src/shortcuts.rs:3446
+#: crates/ui-egui/src/shortcuts.rs:3456
 #: crates/ui-egui/src/site/contour_display.rs:119
 #: crates/ui-egui/src/site/flat.rs:500
 #: crates/ui-egui/src/standards.rs:921
@@ -10098,7 +10098,7 @@ msgid "Delete Plant"
 msgstr ""
 
 #: crates/ui-egui/src/reinforce.rs:515
-#: crates/ui-egui/src/shortcuts.rs:3375
+#: crates/ui-egui/src/shortcuts.rs:3385
 #: crates/ui-rune/src/discipline/reinforce.rs:563
 msgid "Delete Preset"
 msgstr "Видалити попередні налаштування"
@@ -10200,7 +10200,7 @@ msgstr "Видалити індекс {}? Його файл видаляєтьс
 msgid "Delete the parameters that no value, schedule, filter, tag or formula uses."
 msgstr "Видаліть параметри, які не використовують значення, розклад, фільтр, тег або формула."
 
-#: crates/ui-egui/src/shortcuts.rs:3444
+#: crates/ui-egui/src/shortcuts.rs:3454
 msgid "Delete the preset “{}”?"
 msgstr "Видалити стиль «{}»?"
 
@@ -10764,13 +10764,13 @@ msgstr "Мітка розміру {} встановлює цю межу: змі�
 msgid "Dimension label {} sets this end: change it in Family Types."
 msgstr "Мітка розміру {} встановлює цей кінець: змініть його в Типах родини."
 
-#: crates/ui-egui/src/canvas.rs:8630
+#: crates/ui-egui/src/canvas.rs:8635
 msgid "Dimension text"
 msgstr "Розмірний текст"
 
 #: crates/ui-egui/src/canvas.rs:8514
-#: crates/ui-egui/src/canvas.rs:8540
-#: crates/ui-egui/src/canvas.rs:8700
+#: crates/ui-egui/src/canvas.rs:8543
+#: crates/ui-egui/src/canvas.rs:8708
 msgid "Dimension {}"
 msgstr "Розмір {}"
 
@@ -10844,7 +10844,7 @@ msgstr "Заборонити приєднання"
 
 #: crates/ui-egui/src/autosave.rs:363
 #: crates/ui-egui/src/classification.rs:794
-#: crates/ui-egui/src/shortcuts.rs:3529
+#: crates/ui-egui/src/shortcuts.rs:3539
 #: crates/ui-rune/src/ui/guard.rs:120
 msgid "Discard"
 msgstr "Відкинути"
@@ -10853,7 +10853,7 @@ msgstr "Відкинути"
 msgid "Discard Changes"
 msgstr "Скасувати зміни"
 
-#: crates/ui-egui/src/shortcuts.rs:3527
+#: crates/ui-egui/src/shortcuts.rs:3537
 msgid "Discard the changes made here?"
 msgstr "Скасувати внесені тут зміни?"
 
@@ -12389,7 +12389,7 @@ msgstr "Електричні налаштування"
 msgid "Electrical Settings: the voltages, distribution systems and wire types circuits and panels refer to; sections in mm²"
 msgstr "Електричні параметри: напруга, системи розподілу та типи дротів, до яких відносяться схеми та панелі; перетину в мм²"
 
-#: crates/ui-egui/src/shortcuts.rs:555
+#: crates/ui-egui/src/shortcuts.rs:557
 msgid "Element Settings"
 msgstr ""
 
@@ -12419,7 +12419,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:3633
 #: crates/core/src/site/colours.rs:51
-#: crates/ui-egui/src/canvas.rs:9654
+#: crates/ui-egui/src/canvas.rs:9662
 #: crates/ui-egui/src/clouds.rs:520
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:793
@@ -12718,7 +12718,7 @@ msgstr "Вхід"
 msgid "Envelope and Energy"
 msgstr "Конверт і Енергія"
 
-#: crates/ui-egui/src/canvas.rs:8794
+#: crates/ui-egui/src/canvas.rs:8802
 msgid "Equal"
 msgstr "Рівні"
 
@@ -13104,7 +13104,7 @@ msgstr "Експортовано активів {}."
 msgid "Exported {} to {}."
 msgstr "Експортовано {} до {}."
 
-#: crates/ui-egui/src/shortcuts.rs:4113
+#: crates/ui-egui/src/shortcuts.rs:4123
 msgid "Exported."
 msgstr "Експортовано."
 
@@ -13118,7 +13118,7 @@ msgstr "Експорт…"
 #: crates/ui-egui/src/lib.rs:8003
 #: crates/ui-egui/src/plants.rs:710
 #: crates/ui-egui/src/schedgrid/exchange.rs:206
-#: crates/ui-egui/src/shortcuts.rs:3478
+#: crates/ui-egui/src/shortcuts.rs:3488
 #: crates/ui-egui/src/standards.rs:922
 #: crates/ui-egui/src/steel.rs:465
 #: crates/ui-rune/src/discipline/codecheck.rs:894
@@ -13166,7 +13166,7 @@ msgstr "Екстенти"
 msgid "Exterior"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10755
+#: crates/ui-egui/src/canvas.rs:10763
 #: crates/ui-egui/src/sketch.rs:118
 msgid "Exterior Face"
 msgstr "Зовнішнє обличчя"
@@ -14056,7 +14056,7 @@ msgid "First End"
 msgstr "Перший кінець"
 
 #: crates/ui-egui/src/stairtype.rs:507
-msgid "First and Last Step of Each Flight Only"
+msgid "First and Last Step Only"
 msgstr ""
 
 #: crates/ui-egui/src/browser_org.rs:245
@@ -15296,7 +15296,7 @@ msgstr "Глобальний (z), потім хост (xy)"
 msgid "Go"
 msgstr "Іди"
 
-#: crates/ui-egui/src/shortcuts.rs:549
+#: crates/ui-egui/src/shortcuts.rs:551
 msgid "Go Down One Story"
 msgstr ""
 
@@ -15309,7 +15309,7 @@ msgstr "Ідіть додому"
 msgid "Go To View"
 msgstr "Перейти до перегляду"
 
-#: crates/ui-egui/src/shortcuts.rs:548
+#: crates/ui-egui/src/shortcuts.rs:550
 msgid "Go Up One Story"
 msgstr ""
 
@@ -16095,7 +16095,7 @@ msgstr "Утримуючи його основною кнопкою, він по
 msgid "Help"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3481
+#: crates/ui-egui/src/shortcuts.rs:3491
 msgid "Help (Markdown)…"
 msgstr "Довідка (Markdown)…"
 
@@ -16984,7 +16984,7 @@ msgstr "Імпорт одиниць"
 msgid "Import units:"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:4000
+#: crates/ui-egui/src/shortcuts.rs:4010
 msgid "Import {}"
 msgstr "Імпортувати {}"
 
@@ -17024,7 +17024,7 @@ msgstr "Імпортований стандарт {}."
 msgid "Imported {} assets, replaced {}, renamed {}, kept {} of the project's."
 msgstr "Імпортовано активи {}, замінено {}, перейменовано {}, збережено {} проєкту."
 
-#: crates/ui-egui/src/shortcuts.rs:4042
+#: crates/ui-egui/src/shortcuts.rs:4052
 msgid "Imported {} bindings ({} skipped)."
 msgstr "Імпортовано привʼязки {} ({} пропущено)."
 
@@ -17040,7 +17040,7 @@ msgstr "Імпортовано {}: {}."
 msgid "Imported. New: {}. Updated: {}."
 msgstr "Імпортні. Нове: {}. Оновлено: {}."
 
-#: crates/ui-egui/src/shortcuts.rs:4046
+#: crates/ui-egui/src/shortcuts.rs:4056
 msgid "Imported; the old profile is in {}."
 msgstr "Імпортні; старий профіль знаходиться в {}."
 
@@ -17058,7 +17058,7 @@ msgstr "Імпорт {}"
 #: crates/ui-egui/src/key_tables.rs:350
 #: crates/ui-egui/src/plants.rs:709
 #: crates/ui-egui/src/schedgrid/exchange.rs:143
-#: crates/ui-egui/src/shortcuts.rs:3475
+#: crates/ui-egui/src/shortcuts.rs:3485
 #: crates/ui-egui/src/standards.rs:923
 #: crates/ui-egui/src/standards.rs:928
 #: crates/ui-rune/src/discipline/codecheck.rs:509
@@ -17348,7 +17348,7 @@ msgstr ""
 msgid "Inside of studs"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:9501
+#: crates/ui-egui/src/canvas.rs:9509
 #: crates/ui-egui/src/stairgrips.rs:154
 msgid "Inside the rules"
 msgstr "Всередині правил"
@@ -17501,7 +17501,7 @@ msgstr "Шкала інтерфейсу"
 msgid "Interior"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10756
+#: crates/ui-egui/src/canvas.rs:10764
 #: crates/ui-egui/src/sketch.rs:117
 msgid "Interior Face"
 msgstr "Внутрішнє обличчя"
@@ -18017,7 +18017,7 @@ msgstr "Приєднуйтесь"
 #: crates/core/src/commands.rs:510
 #: crates/ui-egui/src/editor/document.rs:1421
 #: crates/ui-egui/src/lib.rs:10044
-#: crates/ui-egui/src/shortcuts.rs:1001
+#: crates/ui-egui/src/shortcuts.rs:1003
 msgid "Join Geometry"
 msgstr "Зʼєднати геометрію"
 
@@ -18038,7 +18038,7 @@ msgid "Join Geometry: click the second solid form. Esc lets the first form go."
 msgstr "Зʼєднати геометрію: клацніть другу суцільну форму. Esc звільняє першу форму."
 
 #: crates/ui-egui/src/lib.rs:9878
-#: crates/ui-egui/src/shortcuts.rs:1004
+#: crates/ui-egui/src/shortcuts.rs:1006
 msgid "Join Roofs"
 msgstr ""
 
@@ -18134,7 +18134,7 @@ msgid "Keep Both"
 msgstr "Тримайте обидва"
 
 #: crates/ui-egui/src/editor/code_window.rs:234
-#: crates/ui-egui/src/shortcuts.rs:3532
+#: crates/ui-egui/src/shortcuts.rs:3542
 msgid "Keep Editing"
 msgstr "Продовжуйте редагувати"
 
@@ -18233,7 +18233,7 @@ msgstr ""
 msgid "Key Value"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3588
+#: crates/ui-egui/src/shortcuts.rs:3598
 msgid "Key combinations"
 msgstr "Комбінації клавіш"
 
@@ -18244,7 +18244,7 @@ msgstr ""
 #: crates/core/src/shortcuts.rs:70
 #: crates/ui-egui/src/archicad.rs:89
 #: crates/ui-egui/src/archicad.rs:108
-#: crates/ui-egui/src/shortcuts.rs:3298
+#: crates/ui-egui/src/shortcuts.rs:3308
 msgid "Keyboard Shortcuts"
 msgstr "Комбінації клавіш"
 
@@ -18256,7 +18256,7 @@ msgstr "Комбінації клавіш (KS): налаштування, ред
 msgid "Keyboard Shortcuts, and Find lists every tool with its keys"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3330
+#: crates/ui-egui/src/shortcuts.rs:3340
 msgid "Keyboard presets"
 msgstr "Попередні налаштування клавіатури"
 
@@ -18264,7 +18264,7 @@ msgstr "Попередні налаштування клавіатури"
 msgid "Keyboard shortcuts"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2833
+#: crates/ui-egui/src/shortcuts.rs:2835
 msgid "Keyboard shortcuts applied."
 msgstr "Застосовано комбінації клавіш."
 
@@ -18539,11 +18539,11 @@ msgstr ""
 msgid "Last"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:545
+#: crates/ui-egui/src/shortcuts.rs:547
 msgid "Last 3D View"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:544
+#: crates/ui-egui/src/shortcuts.rs:546
 msgid "Last Floor Plan"
 msgstr ""
 
@@ -18552,11 +18552,11 @@ msgstr ""
 msgid "Last Grid Flexible"
 msgstr "Остання гнучка сітка"
 
-#: crates/ui-egui/src/shortcuts.rs:546
+#: crates/ui-egui/src/shortcuts.rs:548
 msgid "Last Section"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:547
+#: crates/ui-egui/src/shortcuts.rs:549
 msgid "Last Sheet"
 msgstr ""
 
@@ -19777,7 +19777,7 @@ msgstr "Зафіксуйте глибину протектора"
 msgid "Lock Tread Depth: keep every tread the same depth. Turn it off to let each flight stretch or squeeze its treads, within the rules, so it ends exactly where you click."
 msgstr "Зафіксуйте глибину протектора: зберігайте однакову глибину кожного протектора. Вимкніть його, щоб кожен політ розтягував або стискав свої проступі відповідно до правил, щоб він закінчувався саме там, де ви клацнете."
 
-#: crates/ui-egui/src/canvas.rs:8985
+#: crates/ui-egui/src/canvas.rs:8993
 msgid "Lock alignment"
 msgstr "Вирівнювання замків"
 
@@ -19785,11 +19785,11 @@ msgstr "Вирівнювання замків"
 msgid "Lock locks a line picked with no Offset, in a plan or an elevation"
 msgstr "Блокування фіксує лінію, вибрану без зміщення, у плані чи на фасаді"
 
-#: crates/ui-egui/src/canvas.rs:8587
+#: crates/ui-egui/src/canvas.rs:8592
 msgid "Lock segment {}"
 msgstr "Сегмент замка {}"
 
-#: crates/ui-egui/src/canvas.rs:8603
+#: crates/ui-egui/src/canvas.rs:8608
 msgid "Lock segment {} at its length, so what it measures to moves together"
 msgstr "Зафіксуйте сегмент {} на його довжині, щоб те, що він вимірює, рухалося разом"
 
@@ -19805,7 +19805,7 @@ msgstr "Блокування: кожен вибраний рядок забло�
 msgid "Lock: the dimensions this parameter labels keep its value when planes are dragged"
 msgstr "Заблокувати: розміри, позначені цим параметром, зберігають своє значення під час перетягування площин"
 
-#: crates/ui-egui/src/canvas.rs:8964
+#: crates/ui-egui/src/canvas.rs:8972
 msgid "Locked segment {}"
 msgstr "Заблокований сегмент {}"
 
@@ -19987,7 +19987,7 @@ msgstr "Зробіть перевірений екземпляр"
 msgid "Make Checked Type"
 msgstr "Зробіть перевірений тип"
 
-#: crates/ui-egui/src/canvas.rs:9067
+#: crates/ui-egui/src/canvas.rs:9075
 msgid "Make Dimension Permanent"
 msgstr "Зробіть розмір постійним"
 
@@ -20209,11 +20209,11 @@ msgstr "Позначати при наведенні (0,45 с)"
 msgid "Markdown (*.md)"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:4128
+#: crates/ui-egui/src/shortcuts.rs:4138
 msgid "Markdown help written."
 msgstr "Довідку Markdown записано."
 
-#: crates/ui-egui/src/shortcuts.rs:4101
+#: crates/ui-egui/src/shortcuts.rs:4111
 msgid "Markdown is a help file; use Help (Markdown)… to write it."
 msgstr "Markdown is a help file; використовуйте довідку (Markdown)… щоб написати це."
 
@@ -20847,7 +20847,7 @@ msgstr "Дзеркало – вибір осі: клацніть опорну п
 msgid "Mirror - Pick Axis: what is selected, mirrored across a line or a plane clicked; Copy keeps the original"
 msgstr "Дзеркало – вибір осі: те, що вибрано, дзеркально відображено через лінію або площину, на якій клацнули; Копія зберігає оригінал"
 
-#: crates/ui-egui/src/shortcuts.rs:553
+#: crates/ui-egui/src/shortcuts.rs:555
 msgid "Mirror About Line"
 msgstr ""
 
@@ -20861,7 +20861,7 @@ msgstr "Дзеркало малювання осі"
 msgid "Mirror Pick Axis"
 msgstr "Дзеркало вибору осі"
 
-#: crates/ui-egui/src/shortcuts.rs:554
+#: crates/ui-egui/src/shortcuts.rs:556
 msgid "Mirror a Copy"
 msgstr ""
 
@@ -21667,7 +21667,7 @@ msgid "Multistorey"
 msgstr "Багатоповерховий"
 
 #: crates/ui-egui/src/presets.rs:351
-#: crates/ui-egui/src/shortcuts.rs:3343
+#: crates/ui-egui/src/shortcuts.rs:3353
 msgid "My presets"
 msgstr "Мої пресети"
 
@@ -22118,7 +22118,7 @@ msgstr "New містить перші {} з них; перемістіть од�
 #: crates/ui-egui/src/browser.rs:1511
 #: crates/ui-egui/src/printsets.rs:143
 #: crates/ui-egui/src/publisher.rs:616
-#: crates/ui-egui/src/shortcuts.rs:3388
+#: crates/ui-egui/src/shortcuts.rs:3398
 #: crates/ui-egui/src/texttypes.rs:326
 #: crates/ui-egui/src/typeprops.rs:106
 #: crates/ui-rune/src/ui/library.rs:54
@@ -22134,7 +22134,7 @@ msgstr "Новий візерунок з ліній"
 msgid "New pitch: {}°"
 msgstr "Новий крок: {}°"
 
-#: crates/ui-egui/src/canvas.rs:9562
+#: crates/ui-egui/src/canvas.rs:9570
 msgid "New point: {}"
 msgstr ""
 
@@ -22847,15 +22847,15 @@ msgstr "Не знайдено"
 msgid "Not Loaded"
 msgstr "Не завантажено"
 
-#: crates/ui-egui/src/shortcuts.rs:2192
+#: crates/ui-egui/src/shortcuts.rs:2194
 msgid "Not a binding: \"{}\""
 msgstr "Не обовʼязковий: \"{}\""
 
-#: crates/ui-egui/src/shortcuts.rs:1478
+#: crates/ui-egui/src/shortcuts.rs:1480
 msgid "Not a key: \"{}\""
 msgstr "Не ключ: \"{}\""
 
-#: crates/ui-egui/src/shortcuts.rs:2273
+#: crates/ui-egui/src/shortcuts.rs:2275
 msgid "Not a shortcuts file"
 msgstr "Не файл ярликів"
 
@@ -23963,7 +23963,7 @@ msgstr "Відкрийте останній проєкт під час запу�
 msgid "Open the project's building codes"
 msgstr "Відкрийте будівельні норми проєкту"
 
-#: crates/ui-egui/src/shortcuts.rs:3497
+#: crates/ui-egui/src/shortcuts.rs:3507
 msgid "Open the saved file"
 msgstr "Відкрийте збережений файл"
 
@@ -24276,7 +24276,7 @@ msgstr "Зсув контуру:"
 msgid "Outline Offset: a number in {}"
 msgstr "Outline Offset: число в {}"
 
-#: crates/ui-egui/src/canvas.rs:9502
+#: crates/ui-egui/src/canvas.rs:9510
 #: crates/ui-egui/src/properties.rs:4999
 #: crates/ui-egui/src/stairgrips.rs:155
 msgid "Outside 1 rule"
@@ -24298,7 +24298,7 @@ msgstr ""
 msgid "Outside the property, underground"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:9503
+#: crates/ui-egui/src/canvas.rs:9511
 #: crates/ui-egui/src/properties.rs:4999
 #: crates/ui-egui/src/stairgrips.rs:156
 msgid "Outside {} rules"
@@ -26871,7 +26871,7 @@ msgstr "Консервувати"
 msgid "Preset"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3388
+#: crates/ui-egui/src/shortcuts.rs:3398
 msgid "Preset name"
 msgstr "Попередня назва"
 
@@ -26879,19 +26879,19 @@ msgstr "Попередня назва"
 msgid "Preset name:"
 msgstr "Попередня назва:"
 
-#: crates/ui-egui/src/shortcuts.rs:2700
+#: crates/ui-egui/src/shortcuts.rs:2702
 msgid "Preset “{}” applied to the pending set."
 msgstr "Попередній набір «{}», застосований до набору, що очікує на розгляд."
 
-#: crates/ui-egui/src/shortcuts.rs:2813
+#: crates/ui-egui/src/shortcuts.rs:2815
 msgid "Preset “{}” deleted."
 msgstr "Пресет “{}” видалено."
 
-#: crates/ui-egui/src/shortcuts.rs:2796
+#: crates/ui-egui/src/shortcuts.rs:2798
 msgid "Preset “{}” renamed."
 msgstr "Налаштування «{}» перейменовано."
 
-#: crates/ui-egui/src/shortcuts.rs:2752
+#: crates/ui-egui/src/shortcuts.rs:2754
 msgid "Preset “{}” saved."
 msgstr "Попереднє налаштування “{}” збережено."
 
@@ -26919,7 +26919,7 @@ msgstr "Предустановки"
 msgid "Press Tab over a part to pick it alone."
 msgstr "Натисніть Tab над частиною, щоб вибрати її окремо."
 
-#: crates/ui-egui/src/shortcuts.rs:3926
+#: crates/ui-egui/src/shortcuts.rs:3936
 msgid "Press a combination…"
 msgstr "Натисніть комбінацію…"
 
@@ -27186,8 +27186,8 @@ msgstr "Розташування проєкту"
 msgid "Project Name"
 msgstr "Назва проєкту"
 
-#: crates/ui-egui/src/canvas.rs:9855
-#: crates/ui-egui/src/canvas.rs:9867
+#: crates/ui-egui/src/canvas.rs:9863
+#: crates/ui-egui/src/canvas.rs:9875
 #: crates/ui-egui/src/graphics.rs:749
 #: crates/ui-rune/src/messages.rs:297
 msgid "Project North"
@@ -28390,8 +28390,8 @@ msgstr "Памʼятайте ключ"
 msgid "Remove"
 msgstr "Вилучити"
 
-#: crates/ui-egui/src/shortcuts.rs:3556
-#: crates/ui-egui/src/shortcuts.rs:3749
+#: crates/ui-egui/src/shortcuts.rs:3566
+#: crates/ui-egui/src/shortcuts.rs:3759
 msgid "Remove All"
 msgstr "Вилучити все"
 
@@ -28618,7 +28618,7 @@ msgstr ""
 msgid "Rename Option"
 msgstr "Перейменувати параметр"
 
-#: crates/ui-egui/src/shortcuts.rs:3368
+#: crates/ui-egui/src/shortcuts.rs:3378
 msgid "Rename Preset…"
 msgstr "Перейменувати"
 
@@ -28716,9 +28716,9 @@ msgid "Repeating Detail: click its start and end; the group on the Options Bar r
 msgstr "Повторення деталі: натисніть її початок і кінець; група на панелі \"Параметри\" повторюється вздовж неї через кожен інтервал"
 
 #: crates/ui-egui/src/parameters.rs:1856
-#: crates/ui-egui/src/shortcuts.rs:3433
-#: crates/ui-egui/src/shortcuts.rs:3459
-#: crates/ui-egui/src/shortcuts.rs:3950
+#: crates/ui-egui/src/shortcuts.rs:3443
+#: crates/ui-egui/src/shortcuts.rs:3469
+#: crates/ui-egui/src/shortcuts.rs:3960
 msgid "Replace"
 msgstr "Заміна"
 
@@ -28756,7 +28756,7 @@ msgstr "Замінити на"
 msgid "Replace With Text:"
 msgstr "Замінити на:"
 
-#: crates/ui-egui/src/shortcuts.rs:4007
+#: crates/ui-egui/src/shortcuts.rs:4017
 msgid "Replace everything"
 msgstr "Замінити все"
 
@@ -28768,7 +28768,7 @@ msgstr "Замінити імпортоване елементом із тако
 msgid "Replace it in every cell that can be typed in, as one undo step"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3431
+#: crates/ui-egui/src/shortcuts.rs:3441
 msgid "Replace the set being edited with “{}”?"
 msgstr "Замінити набір, який редагується, на «{}»?"
 
@@ -28823,7 +28823,7 @@ msgstr "Параметр звітності"
 msgid "Reservation"
 msgstr "Бронювання"
 
-#: crates/ui-egui/src/shortcuts.rs:2163
+#: crates/ui-egui/src/shortcuts.rs:2165
 msgid "Reserved key: \"{}\""
 msgstr "Зарезервований ключ: \"{}\""
 
@@ -28834,9 +28834,9 @@ msgstr "Зарезервований ключ: \"{}\""
 #: crates/ui-egui/src/graphics.rs:1599
 #: crates/ui-egui/src/lineweights.rs:157
 #: crates/ui-egui/src/objectstyles.rs:254
-#: crates/ui-egui/src/shortcuts.rs:3511
-#: crates/ui-egui/src/shortcuts.rs:3556
-#: crates/ui-egui/src/shortcuts.rs:3746
+#: crates/ui-egui/src/shortcuts.rs:3521
+#: crates/ui-egui/src/shortcuts.rs:3566
+#: crates/ui-egui/src/shortcuts.rs:3756
 #: crates/ui-egui/src/view_house.rs:1127
 msgid "Reset"
 msgstr "Reset (Скид)"
@@ -28845,7 +28845,7 @@ msgstr "Reset (Скид)"
 msgid "Reset Accent"
 msgstr "Скинути акцент"
 
-#: crates/ui-egui/src/shortcuts.rs:3484
+#: crates/ui-egui/src/shortcuts.rs:3494
 msgid "Reset All"
 msgstr "Очистити все"
 
@@ -29065,7 +29065,7 @@ msgstr ""
 msgid "Return Length"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3509
+#: crates/ui-egui/src/shortcuts.rs:3519
 msgid "Return every action to the starting profile?"
 msgstr "Повернути кожну дію до початкового профілю?"
 
@@ -29223,7 +29223,7 @@ msgstr "Зміни: перелік виданого, кожна з номеро�
 msgid "Revisions…"
 msgstr "Зміни…"
 
-#: crates/ui-egui/src/shortcuts.rs:4105
+#: crates/ui-egui/src/shortcuts.rs:4115
 msgid "Revit XML import is supported; export it from Revit."
 msgstr "Підтримується імпорт XML-файлів Revit. Експортуйте файл із Revit."
 
@@ -29645,7 +29645,7 @@ msgstr "Лінії розділення приміщень"
 
 #: crates/core/src/commands.rs:2057
 #: crates/ui-egui/src/lib.rs:8375
-#: crates/ui-egui/src/shortcuts.rs:977
+#: crates/ui-egui/src/shortcuts.rs:979
 msgid "Room Separator"
 msgstr "Перегородка для кімнати"
 
@@ -29727,7 +29727,7 @@ msgstr "Повернути підкладку: натисніть точку н�
 msgid "Rotate Underlay: click the centre of rotation (Esc to stop)"
 msgstr "Повернути підкладку: натисніть на центр обертання (Esc, щоб зупинити)"
 
-#: crates/ui-egui/src/shortcuts.rs:552
+#: crates/ui-egui/src/shortcuts.rs:554
 msgid "Rotate a Copy"
 msgstr ""
 
@@ -30073,7 +30073,7 @@ msgstr "Біг"
 msgid "Run Clash Check"
 msgstr "Виконати перевірку на наявність перетинів"
 
-#: crates/ui-egui/src/shortcuts.rs:582
+#: crates/ui-egui/src/shortcuts.rs:584
 msgid "Run PyAddin Script"
 msgstr "Запустити сценарій PyAddin"
 
@@ -30081,7 +30081,7 @@ msgstr "Запустити сценарій PyAddin"
 #: crates/ui-egui/src/lib.rs:9326
 #: crates/ui-egui/src/pyaddins.rs:820
 #: crates/ui-egui/src/script.rs:134
-#: crates/ui-egui/src/shortcuts.rs:581
+#: crates/ui-egui/src/shortcuts.rs:583
 #: crates/ui-rune/src/discipline/script.rs:53
 msgid "Run Script"
 msgstr "Виконати скрипт"
@@ -30219,7 +30219,7 @@ msgstr "Зберегти як"
 msgid "Save Code"
 msgstr "Зберегти код"
 
-#: crates/ui-egui/src/shortcuts.rs:3360
+#: crates/ui-egui/src/shortcuts.rs:3370
 msgid "Save Current as Preset…"
 msgstr "Зберегти поточне значення як попереднє налаштування…"
 
@@ -30256,7 +30256,7 @@ msgstr "Зберегти шаблон"
 
 #: crates/ui-egui/src/presets.rs:439
 #: crates/ui-egui/src/reinforce.rs:513
-#: crates/ui-egui/src/shortcuts.rs:3408
+#: crates/ui-egui/src/shortcuts.rs:3418
 #: crates/ui-rune/src/discipline/reinforce.rs:562
 msgid "Save Preset"
 msgstr "ÐÐ±ÐµÑÐµÐ³ÑÐ¸ ÑÐ°Ð±Ð»Ð¾Ð½..."
@@ -30745,7 +30745,7 @@ msgstr "Пошук:"
 #: crates/ui-egui/src/printsets.rs:171
 #: crates/ui-egui/src/publisher.rs:896
 #: crates/ui-egui/src/revisions/add_to_sheets.rs:73
-#: crates/ui-egui/src/shortcuts.rs:3306
+#: crates/ui-egui/src/shortcuts.rs:3316
 #: crates/ui-rune/src/family/dialogs/category.rs:260
 #: crates/ui-rune/src/family/dialogs/types.rs:268
 #: crates/ui-rune/src/ui/browser.rs:47
@@ -30896,7 +30896,7 @@ msgstr "Відстань між сегментами {}"
 msgid "Segment {} Text"
 msgstr "Текст сегмента {}"
 
-#: crates/ui-egui/src/canvas.rs:8599
+#: crates/ui-egui/src/canvas.rs:8604
 msgid "Segment {} is locked at its length: what it measures to moves together. Click to unlock it"
 msgstr "Сегмент {} зафіксовано за його довжиною: те, що він вимірює, переміщується разом. Натисніть, щоб розблокувати його"
 
@@ -30982,7 +30982,7 @@ msgid "Select Elements by Face: on, a click on a face selects what it is of and 
 msgstr "Вибір елементів за гранню: увімкнено – натискання на грань вибирає те, чим вона є, а перетин рамки всередині грані вибирає її; вимкнено – вибираються лише її краї"
 
 #: crates/ui-egui/src/editor/document.rs:2765
-#: crates/ui-egui/src/shortcuts.rs:538
+#: crates/ui-egui/src/shortcuts.rs:540
 msgid "Select Pinned Elements"
 msgstr ""
 
@@ -31157,6 +31157,10 @@ msgstr "Спочатку виберіть один пандус, щоб відр
 
 #: crates/ui-egui/src/lib.rs:2734
 msgid "Select one roof: the one that runs into another"
+msgstr ""
+
+#: crates/ui-egui/src/shortcuts.rs:3214
+msgid "Select one stair in a plan, a section or an elevation, then Dimension Stair."
 msgstr ""
 
 #: crates/ui-rune/src/discipline/stairtype.rs:174
@@ -31500,7 +31504,7 @@ msgid "Shaft"
 msgstr "Шахта"
 
 #: crates/core/src/commands.rs:885
-#: crates/ui-egui/src/shortcuts.rs:972
+#: crates/ui-egui/src/shortcuts.rs:974
 msgid "Shaft Opening"
 msgstr "Відкриття"
 
@@ -32501,15 +32505,15 @@ msgstr "лівий"
 msgid "Snap Right"
 msgstr "Snap Право"
 
-#: crates/ui-egui/src/canvas.rs:10561
+#: crates/ui-egui/src/canvas.rs:10569
 msgid "Snap reference cleared"
 msgstr "Snap посилання очищений"
 
-#: crates/ui-egui/src/canvas.rs:10560
+#: crates/ui-egui/src/canvas.rs:10568
 msgid "Snap reference marked"
 msgstr "Snap посилання позначений"
 
-#: crates/ui-egui/src/canvas.rs:10562
+#: crates/ui-egui/src/canvas.rs:10570
 msgid "Snap reference moved"
 msgstr "Снап посилання переїхала"
 
@@ -32762,7 +32766,7 @@ msgstr "Сортування/Групування"
 #: crates/ui-egui/src/parameters.rs:1697
 #: crates/ui-egui/src/parameters.rs:2210
 #: crates/ui-egui/src/properties.rs:469
-#: crates/ui-egui/src/shortcuts.rs:3599
+#: crates/ui-egui/src/shortcuts.rs:3609
 msgid "Source"
 msgstr "Джерело"
 
@@ -33484,7 +33488,7 @@ msgstr ""
 msgid "Step in"
 msgstr "Крок в"
 
-#: crates/ui-egui/src/canvas.rs:9471
+#: crates/ui-egui/src/canvas.rs:9479
 msgid "Step {} of {} - {}"
 msgstr "Крок {} {} {}"
 
@@ -34020,7 +34024,7 @@ msgstr "Перемикач розʼєму: що керування переми�
 #: crates/core/src/commands.rs:521
 #: crates/ui-egui/src/editor/document.rs:1422
 #: crates/ui-egui/src/lib.rs:10045
-#: crates/ui-egui/src/shortcuts.rs:1002
+#: crates/ui-egui/src/shortcuts.rs:1004
 msgid "Switch Join Order"
 msgstr "Змінити порядок зʼєднання"
 
@@ -34277,7 +34281,7 @@ msgstr "Колір вкладки {}"
 msgid "Tab: select the chain, Shift+Tab: previous"
 msgstr "Вкладка: виберіть ланцюг, Shift+ Вкладка: попередній"
 
-#: crates/ui-egui/src/canvas.rs:9514
+#: crates/ui-egui/src/canvas.rs:9522
 msgid "Tab: {} risers of {}, treads {}"
 msgstr "Вкладка: {} витоки {}, протектори {}"
 
@@ -34860,7 +34864,7 @@ msgid "That holds no JSON answer."
 msgstr "Що не відповідає JSON."
 
 #: crates/ui-egui/src/presets.rs:329
-#: crates/ui-egui/src/shortcuts.rs:2723
+#: crates/ui-egui/src/shortcuts.rs:2725
 msgid "That is as many presets as are kept: delete one first"
 msgstr "Це стільки пресетів, як зберігаються: видалити один перший"
 
@@ -34886,7 +34890,7 @@ msgstr "Що таке посилання: підберіть, що перехо�
 msgid "That is the selected roof itself. Click the roof it runs into."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:4074
+#: crates/ui-egui/src/shortcuts.rs:4084
 msgid "That is too big to be a shortcuts file."
 msgstr "Це занадто великий, щоб бути коротким файлом."
 
@@ -34914,8 +34918,8 @@ msgstr "Що точка поза тим, що модель досягає"
 msgid "That point of the work plane is too far off: click nearer the family, or turn the view."
 msgstr "Що точка робочої площини занадто далеко: натисніть біля сімʼї, або переверніть вигляд."
 
-#: crates/ui-egui/src/shortcuts.rs:2691
-#: crates/ui-egui/src/shortcuts.rs:2779
+#: crates/ui-egui/src/shortcuts.rs:2693
+#: crates/ui-egui/src/shortcuts.rs:2781
 msgid "That preset is no longer there"
 msgstr "Що передмістя більше немає"
 
@@ -34970,7 +34974,7 @@ msgstr ""
 msgid "That wall already has its line there."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10966
+#: crates/ui-egui/src/canvas.rs:10974
 msgid "That would close a loop of joins, each cutting the next: {}. Join these two the other way round, or unjoin one of the loop first."
 msgstr "Це замкнуло б цикл зʼєднань, де кожне підрізає наступне: {}. Зʼєднайте ці дві в іншому порядку або спершу розʼєднайте одне з циклу."
 
@@ -35243,19 +35247,19 @@ msgstr ""
 msgid "The colours of the view house in the corner of the 3D views."
 msgstr "Кольори дивного будинку в кутку 3D-поглядів."
 
-#: crates/ui-egui/src/canvas.rs:10991
+#: crates/ui-egui/src/canvas.rs:10999
 msgid "The component cuts this wall already."
 msgstr "Компонент уже підрізає цю стіну."
 
-#: crates/ui-egui/src/canvas.rs:10993
+#: crates/ui-egui/src/canvas.rs:11001
 msgid "The component doesn't cut this wall: there is nothing to uncut."
 msgstr "Компонент не підрізає цю стіну: немає чого скасовувати."
 
-#: crates/ui-egui/src/canvas.rs:10989
+#: crates/ui-egui/src/canvas.rs:10997
 msgid "The component stands on a face of this wall and cuts it already."
 msgstr "Компонент стоїть на грані цієї стіни й уже підрізає її."
 
-#: crates/ui-egui/src/canvas.rs:10987
+#: crates/ui-egui/src/canvas.rs:10995
 msgid "The component's voids don't reach the wall. Move it so they pass into the wall, then cut."
 msgstr "Порожнини компонента не дістають до стіни. Перемістіть його, щоб вони входили в стіну, потім виріжте."
 
@@ -35446,15 +35450,15 @@ msgstr "Імʼя файла не відповів; спробуйте знову
 msgid "The file has no parameters to import."
 msgstr "Файл не має параметрів для імпорту."
 
-#: crates/ui-egui/src/shortcuts.rs:4085
+#: crates/ui-egui/src/shortcuts.rs:4095
 msgid "The file has no usable bindings."
 msgstr "Файл не має особливих звʼязків."
 
-#: crates/ui-egui/src/shortcuts.rs:2232
+#: crates/ui-egui/src/shortcuts.rs:2234
 msgid "The file has too many bindings"
 msgstr "Файл має занадто багато посилань"
 
-#: crates/ui-egui/src/shortcuts.rs:2136
+#: crates/ui-egui/src/shortcuts.rs:2138
 msgid "The file has too many lines"
 msgstr "Файл має занадто багато рядків"
 
@@ -35822,7 +35826,7 @@ msgstr ""
 msgid "The numbers each standard sets (margins, folds, pens) came with a contribution and have not been checked against the standards named."
 msgstr "Кількість кожного стандартного набору (маргінів, складок, ручок) прийшла з внеском і не перевірялися за стандартами, названими."
 
-#: crates/ui-egui/src/canvas.rs:10971
+#: crates/ui-egui/src/canvas.rs:10979
 msgid "The one to cut is joined to {} that cut it already, the most there may be. Unjoin one of them first."
 msgstr "Та, що має підрізати, зʼєднана з {} формами, які вже підрізають її, — це максимум. Спершу розʼєднайте одну з них."
 
@@ -35956,7 +35960,7 @@ msgstr "Індекси хмар точок {} ({}) усе ще в папці п�
 msgid "The points that shape the top least go first; split lines and their ends stay."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:2733
+#: crates/ui-egui/src/shortcuts.rs:2735
 msgid "The presets hold as many bindings as are kept: delete one first"
 msgstr "Пресети тримати стільки обовʼязків, як зберігаються: видалити один перший"
 
@@ -36991,15 +36995,15 @@ msgstr "Ці номери мають підлоги або стелі, підк�
 msgid "These tags name different kinds of element, and a tag type is for one."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10959
+#: crates/ui-egui/src/canvas.rs:10967
 msgid "These two are joined already. Switch Join Order changes which cuts which."
 msgstr "Ці дві вже зʼєднані. «Змінити порядок зʼєднання» міняє, яка підрізає яку."
 
-#: crates/ui-egui/src/canvas.rs:10961
+#: crates/ui-egui/src/canvas.rs:10969
 msgid "These two aren't joined."
 msgstr "Ці дві не зʼєднані."
 
-#: crates/ui-egui/src/canvas.rs:10957
+#: crates/ui-egui/src/canvas.rs:10965
 msgid "These two don't meet. Move one so they overlap or share a face, then join them."
 msgstr "Ці дві не перетинаються. Перемістіть одну, щоб вони перекривалися або мали спільну грань, потім зʼєднайте їх."
 
@@ -37197,7 +37201,7 @@ msgstr "Цей формат не має налаштувань."
 msgid "This has no type or material to keep a number."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:4068
+#: crates/ui-egui/src/shortcuts.rs:4078
 msgid "This is a help file to read. Use .bks, .txt or .json to import."
 msgstr "Це файл допомоги для читання. Використовуйте .bks, .txt або .json для імпорту."
 
@@ -38156,8 +38160,8 @@ msgstr "Триммер і заголовок"
 msgid "Trip"
 msgstr "Розчеплення"
 
-#: crates/ui-egui/src/canvas.rs:9856
-#: crates/ui-egui/src/canvas.rs:9868
+#: crates/ui-egui/src/canvas.rs:9864
+#: crates/ui-egui/src/canvas.rs:9876
 #: crates/ui-egui/src/graphics.rs:750
 #: crates/ui-rune/src/messages.rs:379
 msgid "True North"
@@ -38287,7 +38291,7 @@ msgstr "Дві локації називають {}."
 msgid "Two {} are called {}."
 msgstr "Два {} мають назву {}."
 
-#: crates/ui-egui/src/shortcuts.rs:3302
+#: crates/ui-egui/src/shortcuts.rs:3312
 msgid "Two- and three-key shortcuts are typed plainly, W then A for Wall. A combination runs only as it is assigned here: Ctrl+D does nothing until it is."
 msgstr "Дво- і три клавішні ярлики бувають односторонні, потім A для стіни. Поєднання працює тільки так, як воно призначено тут: Ctrl+D нічого до цього."
 
@@ -38630,7 +38634,7 @@ msgstr "Незʼєднання висоти"
 #: crates/core/src/commands.rs:502
 #: crates/ui-egui/src/editor/document.rs:1419
 #: crates/ui-egui/src/lib.rs:10022
-#: crates/ui-egui/src/shortcuts.rs:1000
+#: crates/ui-egui/src/shortcuts.rs:1002
 msgid "Uncut Geometry"
 msgstr "Скасувати вирізання геометрії"
 
@@ -38661,7 +38665,7 @@ msgstr "Підкладка"
 msgid "Underlay Settings"
 msgstr "Налаштування вкладки"
 
-#: crates/ui-egui/src/shortcuts.rs:3237
+#: crates/ui-egui/src/shortcuts.rs:3247
 msgid "Underlay Settings is for a plan, a section or an elevation"
 msgstr "Налаштування вкладки для плану, розділу або висоти"
 
@@ -38863,7 +38867,7 @@ msgstr ""
 #: crates/core/src/commands.rs:529
 #: crates/ui-egui/src/editor/document.rs:1423
 #: crates/ui-egui/src/lib.rs:10046
-#: crates/ui-egui/src/shortcuts.rs:1003
+#: crates/ui-egui/src/shortcuts.rs:1005
 msgid "Unjoin Geometry"
 msgstr "Розʼєднати геометрію"
 
@@ -38876,7 +38880,7 @@ msgid "Unjoin Geometry: click the form it is joined to. Esc lets the first form 
 msgstr "Розʼєднати геометрію: клацніть форму, з якою вона зʼєднана. Esc звільняє першу форму."
 
 #: crates/ui-egui/src/lib.rs:9883
-#: crates/ui-egui/src/shortcuts.rs:1005
+#: crates/ui-egui/src/shortcuts.rs:1007
 msgid "Unjoin Roofs"
 msgstr ""
 
@@ -38892,20 +38896,20 @@ msgstr ""
 msgid "Unjoined: {} and {}."
 msgstr "Розʼєднано: {} і {}."
 
-#: crates/ui-egui/src/shortcuts.rs:2157
-#: crates/ui-egui/src/shortcuts.rs:2213
+#: crates/ui-egui/src/shortcuts.rs:2159
 #: crates/ui-egui/src/shortcuts.rs:2215
-#: crates/ui-egui/src/shortcuts.rs:2248
+#: crates/ui-egui/src/shortcuts.rs:2217
+#: crates/ui-egui/src/shortcuts.rs:2250
 msgid "Unknown action: \"{}\""
 msgstr "Невідома дія: \"{}\""
 
-#: crates/ui-egui/src/shortcuts.rs:1492
-#: crates/ui-egui/src/shortcuts.rs:1521
-#: crates/ui-egui/src/shortcuts.rs:1526
+#: crates/ui-egui/src/shortcuts.rs:1494
+#: crates/ui-egui/src/shortcuts.rs:1523
+#: crates/ui-egui/src/shortcuts.rs:1528
 msgid "Unknown key: \"{}\""
 msgstr "Невідомий ключ: \"{}\""
 
-#: crates/ui-egui/src/shortcuts.rs:1488
+#: crates/ui-egui/src/shortcuts.rs:1490
 msgid "Unknown modifier: \"{}\""
 msgstr "Невідомий модифікатор: \"{}\""
 
@@ -38943,7 +38947,7 @@ msgstr "Розвантаження"
 msgid "Unlock"
 msgstr "Розблокувати"
 
-#: crates/ui-egui/src/canvas.rs:8942
+#: crates/ui-egui/src/canvas.rs:8950
 msgid "Unlock alignment"
 msgstr "Розблокування"
 
@@ -39364,7 +39368,7 @@ msgstr "Версія"
 msgid "Version {}"
 msgstr "Версія {}"
 
-#: crates/ui-egui/src/shortcuts.rs:2177
+#: crates/ui-egui/src/shortcuts.rs:2179
 msgid "Version {} is not supported"
 msgstr "Версія {} не підтримується"
 
@@ -41319,12 +41323,12 @@ msgstr "`{}``' невисока висота"
 #: crates/ui-egui/src/camera.rs:168
 #: crates/ui-egui/src/camera.rs:185
 #: crates/ui-egui/src/canvas.rs:7601
-#: crates/ui-egui/src/canvas.rs:8647
-#: crates/ui-egui/src/canvas.rs:8704
-#: crates/ui-egui/src/canvas.rs:9098
-#: crates/ui-egui/src/canvas.rs:9115
-#: crates/ui-egui/src/canvas.rs:9232
-#: crates/ui-egui/src/canvas.rs:9254
+#: crates/ui-egui/src/canvas.rs:8652
+#: crates/ui-egui/src/canvas.rs:8712
+#: crates/ui-egui/src/canvas.rs:9106
+#: crates/ui-egui/src/canvas.rs:9123
+#: crates/ui-egui/src/canvas.rs:9240
+#: crates/ui-egui/src/canvas.rs:9262
 #: crates/ui-egui/src/curtain.rs:171
 #: crates/ui-egui/src/curtain.rs:185
 #: crates/ui-egui/src/draw.rs:374
@@ -41632,7 +41636,7 @@ msgstr "Підлоговий план: відкриті Плани підлог 
 msgid "a whole number"
 msgstr "цілий номер"
 
-#: crates/ui-egui/src/shortcuts.rs:3382
+#: crates/ui-egui/src/shortcuts.rs:3392
 #: crates/ui-rune/src/messages.rs:409
 msgid "active"
 msgstr "активний"
@@ -42144,7 +42148,7 @@ msgstr "Дзеркало"
 msgid "mm/h, for the place and the return period. Blank: the project's Site and Climate, else the storm code's"
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3382
+#: crates/ui-egui/src/shortcuts.rs:3392
 msgid "modified"
 msgstr "змінено"
 
@@ -42599,7 +42603,7 @@ msgstr "Неприємний екземпляр пішов"
 msgid "the next free name"
 msgstr "Імʼя"
 
-#: crates/ui-egui/src/canvas.rs:9229
+#: crates/ui-egui/src/canvas.rs:9237
 #: crates/ui-rune/src/tempdim.rs:142
 msgid "the opening has to stay on its wall"
 msgstr "відкриття має залишатися на стіні"
@@ -42988,7 +42992,7 @@ msgstr "{} в {}, {}"
 msgid "{} bars in {} rows: {} of steel, {} kg."
 msgstr "{} бари в {} рядки: {} зі сталі, {} кг."
 
-#: crates/ui-egui/src/shortcuts.rs:4002
+#: crates/ui-egui/src/shortcuts.rs:4012
 msgid "{} bindings read; {} errors."
 msgstr "{} обовʼязки читати; {} помилки."
 
@@ -43275,7 +43279,7 @@ msgstr ""
 msgid "{} has no keynote number yet."
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10985
+#: crates/ui-egui/src/canvas.rs:10993
 msgid "{} has no void that cuts a host. Give it one in the Family Editor (a void that cuts the host, or both), then cut."
 msgstr "{} не має порожнини, яка підрізає хост. Додайте її в редакторі сімейств (порожнину, що підрізає хост або обидва), потім виріжте."
 
@@ -43314,7 +43318,7 @@ msgstr "{} Ведучі сеансу зараз: інші переїхали т�
 msgid "{} in · {} out · {} total"
 msgstr "{} в {} з · {} всього"
 
-#: crates/ui-egui/src/canvas.rs:10949
+#: crates/ui-egui/src/canvas.rs:10957
 msgid "{} is a curtain wall: its panels and mullions can't be joined or cut."
 msgstr "{} — це стіна-вітраж: її панелі та імпости не можна зʼєднувати чи підрізати."
 
@@ -43481,7 +43485,7 @@ msgstr "{} не паралельно до цього виду. Відкрийт�
 msgid "{} isn't scaled: Scale takes reference planes and reference lines; a form is sized by its dimensions and parameters."
 msgstr "{} не масштабовано: Шкала приймає довідкові площини та довідкові лінії; форма не відрізняється розмірами та параметрами."
 
-#: crates/ui-egui/src/canvas.rs:10983
+#: crates/ui-egui/src/canvas.rs:10991
 msgid "{} isn't set to Cut with Voids When Loaded. Turn it on in the family's Family Category and Parameters, then cut."
 msgstr "Для {} не ввімкнено «Вирізати порожнинами під час завантаження». Увімкніть це в «Категорія та параметри сімейства» сімейства, потім виріжте."
 
@@ -43672,7 +43676,7 @@ msgstr ""
 msgid "{} of {} pages ({} × {})"
 msgstr "{} {} сторінок ({} × {})"
 
-#: crates/ui-egui/src/canvas.rs:9474
+#: crates/ui-egui/src/canvas.rs:9482
 #: crates/ui-egui/src/stairgrips.rs:140
 msgid "{} of {} risers"
 msgstr "{} з {} підсходинок"
@@ -43685,11 +43689,11 @@ msgstr ""
 msgid "{} of {} types selected"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:9486
+#: crates/ui-egui/src/canvas.rs:9494
 msgid "{} of {} up, at {}"
 msgstr "{} з {} угору, на {}"
 
-#: crates/ui-egui/src/canvas.rs:10760
+#: crates/ui-egui/src/canvas.rs:10768
 #: crates/ui-egui/src/orbit/gutters.rs:156
 #: crates/ui-egui/src/orbit.rs:3901
 #: crates/ui-egui/src/route_draw.rs:151
@@ -43896,7 +43900,7 @@ msgstr ""
 msgid "{} solids, {} triangles"
 msgstr ""
 
-#: crates/ui-egui/src/canvas.rs:10948
+#: crates/ui-egui/src/canvas.rs:10956
 msgid "{} stands in a curtain wall's panel: it can't be joined or cut."
 msgstr "{} стоїть у панелі стіни-вітража: його не можна зʼєднувати чи підрізати."
 
@@ -44504,11 +44508,11 @@ msgstr "{}° до права"
 msgid "{}…"
 msgstr "{}..."
 
-#: crates/ui-egui/src/shortcuts.rs:3990
+#: crates/ui-egui/src/shortcuts.rs:4000
 msgid "“{}” assigned to “{}”."
 msgstr "«{}» присвоєно «{}»."
 
-#: crates/ui-egui/src/shortcuts.rs:2714
+#: crates/ui-egui/src/shortcuts.rs:2716
 msgid "“{}” is a built-in preset's name"
 msgstr "\"{}\" - це вбудоване імʼя"
 
@@ -44516,7 +44520,7 @@ msgstr "\"{}\" - це вбудоване імʼя"
 msgid "“{}” is a parameter of another kind here. Rename it in Project Parameters to number elements."
 msgstr ""
 
-#: crates/ui-egui/src/shortcuts.rs:3944
+#: crates/ui-egui/src/shortcuts.rs:3954
 msgid "“{}” is already assigned to “{}”."
 msgstr "«{}» вже присвоєно «{}»."
 
@@ -44528,7 +44532,7 @@ msgstr "• змінено в цьому проєкті"
 msgid "… and {} more"
 msgstr "... і {} докладніше"
 
-#: crates/ui-egui/src/shortcuts.rs:4019
+#: crates/ui-egui/src/shortcuts.rs:4029
 msgid "…and {} more"
 msgstr "...і {} докладніше"
 
@@ -46539,4 +46543,7 @@ msgstr ""
 #~ msgstr "Товщина кожного бічного стрингера."
 #: crates/ui-egui/src/stairtype.rs:394
 #~ msgid "How thick the steel plate of each riser is."
+#~ msgstr ""
+#: crates/ui-egui/src/stairtype.rs:507
+#~ msgid "First and Last Step of Each Flight Only"
 #~ msgstr ""

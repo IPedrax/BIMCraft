@@ -92,6 +92,36 @@ fn show_steps_is_a_row_of_a_dimension_along_a_stair_and_of_no_other() {
     assert!(matches!(m.elements.get(along), Some(Element::Dimension(d)) if d.steps != was), "{}", h.state().status.text);
 }
 
+#[test]
+fn a_stair_s_own_dimensions_offer_no_value_to_type() {
+    let mut h = app(STAIRS);
+    let stair = ids(&h, "stair")[0];
+    select(&mut h, stair);
+    h.state_mut().dimension_stair(stair);
+    h.run();
+    let along = |h: &Harness<BimApp>| h.query_all_by_label_contains("treads at").count();
+    assert_eq!(along(&h), 0, "the stair selected puts no field over its count");
+    h.state_mut().selection = vec![dimensions(&h)[0]];
+    h.run();
+    h.get_by_label_contains("treads at").click();
+    h.run();
+    assert!(h.state().dim_edit.is_none(), "its count is no field");
+}
+
+#[test]
+fn find_has_the_two_stair_tools() {
+    let mut h = app(STAIRS);
+    let found = |h: &Harness<BimApp>, q: &str| h.state().find_matches(q).into_iter().map(|(l, ..)| l).collect::<Vec<_>>();
+    assert!(found(&h, "Number Stairs").contains(&"Number Stairs".to_string()));
+    assert!(found(&h, "dimension stair").contains(&"Dimension Stair".to_string()));
+    h.state_mut().execute_shortcut_action("Dimension Stair");
+    assert!(h.state().status.error && dimensions(&h).is_empty(), "with no stair selected it says what to select");
+    let stair = ids(&h, "stair")[0];
+    select(&mut h, stair);
+    h.state_mut().execute_shortcut_action("Dimension Stair");
+    assert!(!dimensions(&h).is_empty(), "{}", h.state().status.text);
+}
+
 /// Screenshots for a look (not a check): `BIMCRAFT_SHOTS=/dir cargo test -p bimcraft-ui-egui stair_tool_shots -- --ignored`.
 #[test]
 #[ignore]

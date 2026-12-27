@@ -8533,14 +8533,19 @@ impl BimApp {
             self.over_dimension_control = true;
             return None;
         }
+        // A stair's count isn't typed and takes up to three lines: it is left as the drawing has it, and dragged by its middle.
+        let counted = !editable && matches!(m.elements.get(id), Some(Element::Dimension(d)) if d.steps);
+        let at = if counted { Rect::from_center_size(at.center(), Vec2::splat(at.height() * 2.0)) } else { at };
         let r = ui.interact(at, ui.scope_id().with(("dimension label", id, segment)), Sense::click_and_drag());
         if r.hovered() || r.dragged() {
             self.over_dimension_control = true;
         }
         r.widget_info(|| WidgetInfo::labeled(Role::Button, true, tf(bimcraft_i18n::msg!("Dimension {}"), &[label])));
-        p.rect_filled(at, 2.0, pal().surface);
-        let ink = if r.hovered() || r.dragged() { pal().hover } else { look.color };
-        p.text(at.center(), Align2::CENTER_CENTER, label, font, ink);
+        if !counted {
+            p.rect_filled(at, 2.0, pal().surface);
+            let ink = if r.hovered() || r.dragged() { pal().hover } else { look.color };
+            p.text(at.center(), Align2::CENTER_CENTER, label, font, ink);
+        }
         if r.drag_started_by(PointerButton::Primary) {
             let origin = ui.input(|i| i.pointer.press_origin()).unwrap_or(at.center());
             let base = place.at - place.base;
@@ -8636,8 +8641,8 @@ impl BimApp {
                     self.dimension_text_dialog = Some(crate::dimtypes::DimensionTextDialog::new(m, id, i));
                 }
             }
-            let Some(Some(typed)) = self.dimension_label_control(ui, &p, m, rect, v, id, i, label, place, continuous, leader_distance)
-            else {
+            let editable = continuous && m.dimension_takes_value(d, i);
+            let Some(Some(typed)) = self.dimension_label_control(ui, &p, m, rect, v, id, i, label, place, editable, leader_distance) else {
                 continue;
             };
             match m.units.parse(&typed) {
@@ -8690,6 +8695,9 @@ impl BimApp {
             let labels = m.dimension_labels(&d);
             let places = render::dimension_text_places(m, &d);
             for (i, (label, place)) in labels.into_iter().zip(places).enumerate() {
+                if !m.dimension_takes_value(&d, i) {
+                    continue;
+                }
                 let size = p.layout_no_wrap(label.clone(), FontId::proportional(11.0), pal().accent_ink).size() + vec2(10.0, 4.0);
                 let at = Rect::from_center_size(screen(place.at), size);
                 let editing = matches!(&self.dim_edit, Some((eid, ei, _)) if (*eid, *ei) == (id, i));
