@@ -1,0 +1,158 @@
+{
+ "category": "furniture",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n// An upright slab with rounded corners in plan\nfn rbox(x0, y0, z0, x1, y1, z1, r) { stack([rr(x0, y0, x1, y1, r, z0), rr(x0, y0, x1, y1, r, z1)]) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet l = max(p.Length, d + 200);\nlet x1 = w / 2;\no.push(rbox(-x1, -d, h - 28, x1, 0, h, 12).material(p.Top_Material));\no.push(rbox(x1 - d, -l, h - 28, x1, -d, h, 12).material(p.Top_Material));\nfor q in [[-x1 + 40, -40], [-x1 + 40, -d + 40], [x1 - 40, -40], [x1 - 40, -l + 40], [x1 - d + 40, -l + 40]] { o.push(bx(q[0] - 20, q[1] - 20, 0, q[0] + 20, q[1] + 20, h - 28).material(p.Frame_Material)); }\no.push(bx(-x1 + 60, -52, h - 68, x1 - 60, -28, h - 28).material(p.Frame_Material));\no.push(bx(x1 - 52, -l + 60, h - 68, x1 - 28, -60, h - 28).material(p.Frame_Material));\no\n",
+   "from": 0.0,
+   "guid": "3ea0e07a-1ff4-40f0-88c5-7ec4e57bd0a4",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998078,
+   "to": 0.0
+  }
+ ],
+ "name": "Corner Desk",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1800
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Length",
+   "value": 1600
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 700
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 740
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Top Material",
+   "value": "Oak"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Black Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "1600 x 1400 White": {
+   "Length": 1400,
+   "Top Material": "White Lacquer",
+   "Width": 1600
+  },
+  "1800 x 1600": {}
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Oak": {
+   "color": [
+    201,
+    166,
+    118
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

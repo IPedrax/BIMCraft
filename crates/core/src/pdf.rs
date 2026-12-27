@@ -233,6 +233,25 @@ fn image(width: u32, height: u32, rgba: &[u8], opaque: bool) -> Option<Image> {
     Image::from_custom(pixels, false).ok()
 }
 
+/// The dots to an inch a photo prints at, where it has them.
+const PHOTO_DPI: f64 = 300.0;
+
+/// Photo `p`, drawn `size` pixels of `mm` each, as a JPEG as fine as it prints; none where the drawing's own pixels are as fine.
+fn finer(p: &crate::texture::Picture, size: (u32, u32), mm: f64) -> Option<Image> {
+    let (w, h) = p.size();
+    let most = (w as f64 / f64::from(size.0)).min(h as f64 / f64::from(size.1));
+    let by = (mm / 25.4 * PHOTO_DPI).min(most);
+    if by.is_nan() || by <= 1.0 {
+        return None;
+    }
+    let px = |n: u32| (f64::from(n) * by).round().clamp(1.0, 65_535.0) as u16;
+    let (w, h) = (px(size.0), px(size.1));
+    let rgba = p.rgba(w.into(), h.into());
+    let mut file = Vec::new();
+    jpeg_encoder::Encoder::new(&mut file, 90).encode(&rgba, w, h, jpeg_encoder::ColorType::Rgba).ok()?;
+    Image::from_jpeg(file.into(), false).ok()
+}
+
 fn colour(c: Rgb) -> krilla::color::rgb::Color {
     krilla::color::rgb::Color::new(c.0, c.1, c.2)
 }
@@ -289,21 +308,40 @@ fn draw(surface: &mut Surface, d: &Drawing, place: Option<Place>, opaque: bool) 
                     .as_ref()
                     .filter(|d| !d.is_empty() && d.iter().all(|x| x.is_finite() && *x >= 0.0) && d.iter().sum::<f32>() > 0.0)
                     .map(|d| StrokeDash { array: d.clone(), offset: 0.0 });
+                let cap = d.cap(i);
+                let line_cap = match cap {
+                    crate::lines::LineCap::Round => LineCap::Round,
+                    crate::lines::LineCap::Square => LineCap::Square,
+                    crate::lines::LineCap::Butt | crate::lines::LineCap::Diamond => LineCap::Butt,
+                };
                 let join = if d.mitred(i) { LineJoin::Miter } else { LineJoin::Round };
+                let stroke_width = if width.is_finite() { width.max(0.0) } else { 0.0 };
                 surface.set_fill(None);
                 surface.set_stroke(Some(Stroke {
                     paint: colour(*color).into(),
-                    width: if width.is_finite() { width.max(0.0) } else { 0.0 },
+                    width: stroke_width,
                     miter_limit: 10.0,
-                    line_cap: LineCap::Round,
+                    line_cap,
                     line_join: join,
                     dash,
                     ..Stroke::default()
                 }));
                 surface.draw_path(&path);
+                if cap == crate::lines::LineCap::Diamond {
+                    for diamond in crate::render::diamond_caps(pts, stroke_width, *closed) {
+                        if let Some(dp) = self::path(&[&diamond], true) {
+                            surface.set_stroke(None);
+                            surface.set_fill(Some(Fill { paint: colour(*color).into(), rule: FillRule::NonZero, ..Fill::default() }));
+                            surface.draw_path(&dp);
+                        }
+                    }
+                }
             }
-            Prim::Image { at, width, height, rgba, angle, .. } => {
-                let (Some(img), Some(size)) = (image(*width, *height, rgba, opaque), Size::from_wh(*width as f32, *height as f32)) else {
+            Prim::Image { at, width, height, rgba, angle, full, .. } => {
+                let fine = full.as_ref().and_then(|p| finer(p, (*width, *height), k));
+                let (Some(img), Some(size)) =
+                    (fine.or_else(|| image(*width, *height, rgba, opaque)), Size::from_wh(*width as f32, *height as f32))
+                else {
                     continue;
                 };
                 surface.push_transform(&Transform::from_translate(at.0, at.1));
@@ -581,7 +619,15 @@ mod tests {
     #[test]
     fn a_picture_with_clear_parts_keeps_its_mask_but_not_in_pdf_a_1() {
         let mut d = Drawing::new(crate::render::View { angle: 0.0, scale: 1.0, cx: 0.0, cy: 0.0, width: 10, height: 10 });
-        d.push(Prim::Image { at: (0.0, 0.0), width: 2, height: 1, rgba: vec![255, 0, 0, 255, 0, 0, 0, 0], ink: false, angle: 0.0 });
+        d.push(Prim::Image {
+            at: (0.0, 0.0),
+            width: 2,
+            height: 1,
+            rgba: vec![255, 0, 0, 255, 0, 0, 0, 0],
+            ink: false,
+            angle: 0.0,
+            full: None,
+        });
         let mask = |archive| {
             let bytes = document(&[Page::new(&d, P2(10.0, 10.0))], &Settings { archive, ..Settings::default() }).unwrap();
             bytes.windows(6).any(|w| w == b"/SMask")

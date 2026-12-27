@@ -170,9 +170,60 @@ fn a_plan_draws_the_joists_in_solid_line_unless_it_hides_framing_lines() {
 }
 
 #[test]
+fn a_plans_framing_lines_go_by_kind_each_under_framing_lines_as_a_framing_plans_note_tells_them_apart() {
+    // "Joists dashed, beams and headers solid": each kind its own row under Floors > Framing Lines, hidden with Framing
+    // Lines, drawn as its row says and else as Framing Lines' does.
+    let mut s = Session::new();
+    let id = cabin(&mut s);
+    let roles: Vec<String> = run(&mut s, "framing", json!({"id": id}))["members"]
+        .as_array()
+        .map(|ms| ms.iter().filter_map(|m| m["role"].as_str().map(str::to_string)).collect())
+        .unwrap_or_default();
+    let count = |r: &[&str]| roles.iter().filter(|x| r.contains(&x.as_str())).count();
+    let (joists, beams) = (count(&["joist"]), count(&["header", "trimmer", "rim"]));
+    assert!(joists > 0 && beams > 0, "{roles:?}");
+    let view = render::View { angle: 0.0, scale: 0.08, cx: 3600.0, cy: 3000.0, width: 700, height: 600 };
+    // The lines of `sub`, and how many of them are dashed.
+    let of = |s: &Session, sub: &str| {
+        let d = render::draw(&s.model, 100000, view);
+        let lines: Vec<bool> = (d.prims.iter().zip(&d.owners).zip(&d.subs))
+            .filter(|((_, o), k)| **o == Some(id) && **k == Some(sub))
+            .filter_map(|((p, _), _)| match p {
+                Prim::Line { dash, .. } => Some(dash.is_some()),
+                _ => None,
+            })
+            .collect();
+        (lines.len(), lines.iter().filter(|d| **d).count())
+    };
+    assert_eq!(of(&s, "floorjoistline"), (joists, 0));
+    assert_eq!(of(&s, "floorbeamline"), (beams, 0));
+    // Framing Lines dashed: every kind dashed; the joists' own row solid: they alone go back.
+    run(&mut s, "graphics", json!({"view": "Level 1", "categories": {"floorframingline": {"projection": {"dash": "dashed"}}}}));
+    assert_eq!(of(&s, "floorjoistline"), (joists, joists));
+    assert_eq!(of(&s, "floorbeamline"), (beams, beams));
+    run(&mut s, "graphics", json!({"view": "Level 1", "categories": {"floorjoistline": {"projection": {"dash": "solid"}}}}));
+    assert_eq!(of(&s, "floorjoistline"), (joists, 0));
+    assert_eq!(of(&s, "floorbeamline"), (beams, beams));
+    // One kind hidden; then Framing Lines hidden takes them all.
+    run(&mut s, "graphics", json!({"view": "Level 1", "hide": ["floorjoistline"]}));
+    assert_eq!((of(&s, "floorjoistline").0, of(&s, "floorbeamline").0), (0, beams));
+    run(&mut s, "graphics", json!({"view": "Level 1", "show": ["floorjoistline"], "hide": ["floorframingline"]}));
+    assert_eq!((of(&s, "floorjoistline").0, of(&s, "floorbeamline").0), (0, 0));
+}
+
+#[test]
 fn floors_have_framing_and_framing_lines_subcategories_the_lines_shown_unless_hidden() {
     let subs: Vec<(&str, bool)> = crate::graphics::subcategories("floor").map(|s| (s.key, s.off)).collect();
-    assert_eq!(subs, [("floorframing", false), ("floorframingline", false)]);
+    assert_eq!(
+        subs,
+        [
+            ("floorframing", false),
+            ("floorframingline", false),
+            ("floorjoistline", false),
+            ("floorbeamline", false),
+            ("floorblockingline", false)
+        ]
+    );
 }
 
 /// The entities of `class` in a STEP file: each line's text.

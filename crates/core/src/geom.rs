@@ -120,6 +120,18 @@ pub fn perimeter(ring: &[P2]) -> f64 {
     ring_edges(ring).map(|(a, b)| a.dist(b)).sum()
 }
 
+/// A point to name the area inside `ring` by: its centroid, or, where that lies outside (an L's notch), the middle of the largest triangle
+/// it is cut into.
+pub fn middle(ring: &[P2]) -> P2 {
+    let c = centroid(ring);
+    if contains(ring, c) {
+        return c;
+    }
+    let corners = |t: [usize; 3]| t.map(|i| ring.get(i).copied().unwrap_or_default());
+    let largest = triangulate(ring).into_iter().map(corners).max_by(|a, b| area(a).total_cmp(&area(b)));
+    largest.map_or(c, |[a, b, c]| (a + b + c) * (1.0 / 3.0))
+}
+
 /// Even-odd point in ring.
 pub fn contains(ring: &[P2], p: P2) -> bool {
     // `(a.1 > p.1) != (b.1 > p.1)` rules out a horizontal edge, so the division is safe.
@@ -338,6 +350,91 @@ pub fn param_on_segment(p: P2, a: P2, b: P2) -> f64 {
     let d = b - a;
     let len2 = d.dot(d);
     if len2 > 0.0 { ((p - a).dot(d) / len2).clamp(0.0, 1.0) } else { 0.0 }
+}
+
+/// How near two points are the same corner to [`joined`], mm.
+const SAME: f64 = 0.01;
+
+/// `pieces` that lie side by side, not overlapping, as the outlines of what they cover together: each a list of loops, its
+/// outline counter-clockwise first, then its holes clockwise, with no corner in a straight line. Sides two pieces share (one
+/// piece's whole against part of another's, too) are gone. None where the sides left don't close.
+pub(crate) fn joined(pieces: &[Vec<P2>]) -> Option<Vec<Vec<Vec<P2>>>> {
+    // The corners, each once, and each piece's sides between them, counter-clockwise.
+    let mut corners: Vec<P2> = Vec::new();
+    let mut sides: Vec<(usize, usize)> = Vec::new();
+    for piece in pieces.iter().filter(|p| p.len() >= 3) {
+        let mut ring: Vec<usize> = piece
+            .iter()
+            .map(|p| {
+                corners.iter().position(|q| q.dist(*p) <= SAME).unwrap_or_else(|| {
+                    corners.push(*p);
+                    corners.len() - 1
+                })
+            })
+            .collect();
+        if area(piece) < 0.0 {
+            ring.reverse();
+        }
+        sides.extend(ring.iter().copied().zip(ring.iter().copied().cycle().skip(1)).filter(|(a, b)| a != b));
+    }
+    // Each side cut at the corners on it, and each stretch gone over both ways taken out.
+    let mut left: std::collections::BTreeMap<(usize, usize), usize> = std::collections::BTreeMap::new();
+    for (a, b) in sides {
+        let (p, q) = (corners[a], corners[b]);
+        let mut on: Vec<(f64, usize)> = (0..corners.len())
+            .filter(|k| *k != a && *k != b && dist_to_segment(corners[*k], p, q) <= SAME)
+            .map(|k| (param_on_segment(corners[k], p, q), k))
+            .collect();
+        on.sort_by(|x, y| x.0.total_cmp(&y.0));
+        let stops: Vec<usize> = std::iter::once(a).chain(on.into_iter().map(|(_, k)| k)).chain([b]).collect();
+        for w in stops.windows(2) {
+            match left.get_mut(&(w[1], w[0])) {
+                Some(n) if *n > 0 => *n -= 1,
+                _ => *left.entry((w[0], w[1])).or_default() += 1,
+            }
+        }
+    }
+    left.retain(|_, n| *n > 0);
+    // Round each loop, the inside on its left; where loops touch at a corner, the sharpest left turn keeps them apart.
+    let mut loops: Vec<Vec<P2>> = Vec::new();
+    while let Some((&(first, second), _)) = left.first_key_value() {
+        let mut ring = vec![first];
+        let (mut from, mut at) = (first, second);
+        loop {
+            let n = left.get_mut(&(from, at))?;
+            *n -= 1;
+            if *n == 0 {
+                left.remove(&(from, at));
+            }
+            if at == first {
+                break;
+            }
+            ring.push(at);
+            let came = corners[at] - corners[from];
+            let turn = |k: usize| {
+                let go = corners[k] - corners[at];
+                came.cross(go).atan2(came.dot(go))
+            };
+            let next = left.range((at, 0)..=(at, usize::MAX)).map(|((_, k), _)| *k).max_by(|x, y| turn(*x).total_cmp(&turn(*y)))?;
+            (from, at) = (at, next);
+        }
+        let ring: Vec<P2> = ring.into_iter().map(|k| corners[k]).collect();
+        let n = ring.len();
+        let bent = |i: &usize| dist_to_segment(ring[*i], ring[(i + n - 1) % n], ring[(i + 1) % n]) > SAME;
+        let ring: Vec<P2> = (0..n).filter(bent).map(|i| ring[i]).collect();
+        if ring.len() >= 3 && area(&ring).abs() > 1.0 {
+            loops.push(ring);
+        }
+    }
+    let (outlines, holes): (Vec<_>, Vec<_>) = loops.into_iter().partition(|l| area(l) > 0.0);
+    let mut out: Vec<Vec<Vec<P2>>> = outlines.into_iter().map(|l| vec![l]).collect();
+    for hole in holes {
+        // In the smallest outline round it.
+        let inside = |o: &Vec<Vec<P2>>| o.first().is_some_and(|l| ring_edges(&hole).all(|(a, b)| contains(l, (a + b) * 0.5)));
+        let round = |o: &Vec<Vec<P2>>| o.first().map_or(f64::INFINITY, |l| area(l));
+        out.iter_mut().filter(|o| inside(o)).min_by(|a, b| round(a).total_cmp(&round(b)))?.push(hole);
+    }
+    Some(out)
 }
 
 pub fn dist_to_segment(p: P2, a: P2, b: P2) -> f64 {
@@ -689,6 +786,45 @@ impl Faces {
         assert_eq!(Some(&found), region_in(&self.rings, p, tol).as_ref(), "faces found by their boxes aren't those every face gives");
         Some(found)
     }
+
+    /// Every region the rings close, each less the islands standing inside it: what [`Faces::region_in`] gives for a point in it.
+    pub fn regions(&self, tol: f64) -> Vec<Region> {
+        let round = self.rings.iter().zip(&self.areas).filter(|(_, a)| **a > tol * tol);
+        round
+            .filter_map(|(ring, _)| {
+                let mut edges: Vec<(P2, P2)> = ring_edges(ring).collect();
+                edges.sort_by(|a, b| b.0.dist(b.1).total_cmp(&a.0.dist(a.1)));
+                // Just inside one of its edges: past the longest ones it is too thin to be a region.
+                edges.iter().take(8).find_map(|(a, b)| {
+                    let p = (*a + *b) * 0.5 + (*b - *a).unit().perp() * (tol / 2.0);
+                    self.region_in(p, tol).filter(|g| g.outer == *ring)
+                })
+            })
+            .collect()
+    }
+}
+
+/// A point well inside `g`, clear of its holes: the middle of its widest stretch, half way up one of its tallest bands. None for
+/// a region with no width.
+pub fn inner_point(g: &Region) -> Option<P2> {
+    let edges: Vec<(P2, P2)> = std::iter::once(&g.outer).chain(&g.holes).flat_map(|r| ring_edges(r)).collect();
+    let mut ys: Vec<f64> = edges.iter().map(|(a, _)| a.1).collect();
+    ys.sort_by(f64::total_cmp);
+    let mut bands: Vec<(f64, f64)> = ys.windows(2).filter_map(|w| Some((w.last()? - w.first()?, (w.first()? + w.last()?) / 2.0))).collect();
+    bands.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let mut best: Option<(f64, P2)> = None;
+    for (tall, y) in bands.into_iter().take(16).filter(|(tall, _)| *tall > 0.0) {
+        let mut xs: Vec<f64> =
+            edges.iter().filter(|(a, b)| (a.1 > y) != (b.1 > y)).map(|(a, b)| a.0 + (y - a.1) * (b.0 - a.0) / (b.1 - a.1)).collect();
+        xs.sort_by(f64::total_cmp);
+        for [from, to] in xs.as_chunks::<2>().0 {
+            let room = (to - from).min(tall);
+            if room > 0.0 && best.is_none_or(|(b, _)| room > b) {
+                best = Some((room, P2((from + to) / 2.0, y)));
+            }
+        }
+    }
+    best.map(|(_, p)| p)
 }
 
 /// A ring's box, `[x0, y0, x1, y1]`, grown by `grow`; an empty ring's holds nothing, one not finite everything.
@@ -1188,5 +1324,26 @@ mod tests {
         assert!(split_holes(&[P2(0.0, 0.0), P2(10.0, 10.0), P2(10.0, 0.0), P2(0.0, 10.0)], &[]).is_none_or(|p| p.len() <= MAX_PIECES));
         // A courtyard with very many corners makes too many pieces.
         assert!(split_holes(&circle(0.0, 0.0, 50000.0, 200), &[circle(0.0, 0.0, 20000.0, 150)]).is_none_or(|p| p.len() <= MAX_PIECES));
+    }
+
+    #[test]
+    fn pieces_side_by_side_join_into_their_outline_and_its_holes() {
+        let r = |x0: f64, y0: f64, x1: f64, y1: f64| vec![P2(x0, y0), P2(x1, y0), P2(x1, y1), P2(x0, y1)];
+        // An L of three pieces, one side of the first against two of the others', one piece given clockwise.
+        let mut back = r(0.0, 100.0, 50.0, 200.0);
+        back.reverse();
+        let l = joined(&[r(0.0, 0.0, 300.0, 100.0), back, r(50.0, 100.0, 100.0, 200.0)]).unwrap();
+        assert_eq!((l.len(), l[0].len(), l[0][0].len()), (1, 1, 6), "one outline of six corners: {l:?}");
+        assert!((area(&l[0][0]) - 40000.0).abs() < 1e-6);
+        // A ring of four round a hole, and a piece apart.
+        let round = [r(0.0, 0.0, 300.0, 100.0), r(0.0, 200.0, 300.0, 300.0), r(0.0, 100.0, 100.0, 200.0), r(200.0, 100.0, 300.0, 200.0)];
+        let mut all = round.to_vec();
+        all.push(r(1000.0, 0.0, 1100.0, 100.0));
+        let got = joined(&all).unwrap();
+        assert_eq!(got.len(), 2, "{got:?}");
+        let holed = got.iter().find(|g| g.len() == 2).expect("one with the hole");
+        assert!((area(&holed[0]) - 90000.0).abs() < 1e-6 && (area(&holed[1]) + 10000.0).abs() < 1e-6, "{holed:?}");
+        // Two that touch at a corner stay two.
+        assert_eq!(joined(&[r(0.0, 0.0, 100.0, 100.0), r(100.0, 100.0, 200.0, 200.0)]).unwrap().len(), 2);
     }
 }

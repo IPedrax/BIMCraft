@@ -74,10 +74,13 @@ pub fn graded_region(s: &mut Session, p: &Value) -> Result<Value, String> {
     if let Some(by) = graded_by(m, existing) {
         return Err(bad(c, format!("Toposolid {id} is already graded by {by}: edit {by}")));
     }
-    // The phase the grading is done in: the one named, the session's, or with neither the one after the ground's.
+    // The phase the grading is done in: the one named, the session's, or with neither the
+    // one after the ground's, past a Demolition phase: the proposed ground is new work,
+    // not demolition, so it is never made in that phase unless it is named.
     let made = made_in(m, &t);
     let at = match string(c, p, "phase")?.or_else(|| s.phase.clone()) {
         Some(name) => phasing::index(m, &name).ok_or_else(|| bad(c, format!("no phase `{name}` (there are: {})", m.phases.join(", "))))?,
+        None if m.phases.get(made + 1).is_some_and(|p| p == m.language.word(bimcraft_i18n::msg!("Demolition"))) => made + 2,
         None => made + 1,
     };
     let Some(phase) = m.phases.get(at).cloned().filter(|_| at > made) else {

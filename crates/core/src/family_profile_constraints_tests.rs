@@ -292,3 +292,83 @@ fn hostile_profile_references_are_refused_and_never_panic() {
     );
     assert!(!e.is_empty());
 }
+
+/// A symbolic line's points as numbers, as the type `t` flexes the board.
+fn symbol_points(f: &Family, t: &str, i: usize) -> Vec<[f64; 2]> {
+    let v = f.values(t, &BTreeMap::new()).unwrap();
+    let flexed = f.flexed(&v).unwrap();
+    flexed.symbols[i]
+        .line
+        .iter()
+        .map(|p| {
+            p.clone().map(|e| match e {
+                crate::family::Expr::Number(x) => x,
+                other => panic!("a number, not {other:?}"),
+            })
+        })
+        .collect()
+}
+
+#[test]
+fn a_profiles_symbolic_lines_follow_the_corners_and_planes_its_locks_move() {
+    let (t, w) = (0.75 * INCH, 3.5 * INCH);
+    let mut b = board();
+    // Blocking drawn as numbers at the 1x4's size: a diagonal corner to corner, a tick down from the Top plane, and one
+    // drawn by formulas, which stay the formulas' to say.
+    b["symbols"] = json!([
+        {"line": [[0, 0], [t, w]]},
+        {"line": [[t / 2.0, w], [t / 2.0, w - 10.0]]},
+        {"line": [[0, "Width / 2"], [t, "Width / 2"]]}
+    ]);
+    let mut s = Session::new();
+    run(&mut s, "family", b);
+    let f = s.model.families["1x Board"].clone();
+    let close = |a: &[[f64; 2]], b: &[[f64; 2]]| a.iter().flatten().zip(b.iter().flatten()).all(|(x, y)| (x - y).abs() < 1e-6);
+    let w8 = 7.25 * INCH;
+    // The 1x4 is as drawn.
+    assert!(close(&symbol_points(&f, "1x4", 0), &[[0.0, 0.0], [t, w]]));
+    // The 1x8: the diagonal's top end stays on the corner as Top carries it up, the tick's end on Top goes with the plane
+    // and its other end stays where it was drawn.
+    let got = symbol_points(&f, "1x8", 0);
+    assert!(close(&got, &[[0.0, 0.0], [t, w8]]), "{got:?}");
+    let got = symbol_points(&f, "1x8", 1);
+    assert!(close(&got, &[[t / 2.0, w8], [t / 2.0, w - 10.0]]), "{got:?}");
+    let v = f.values("1x8", &BTreeMap::new()).unwrap();
+    let formula = f.flexed(&v).unwrap().symbols[2].line[0][1].clone();
+    assert_eq!(formula, crate::family::Expr::Formula("Width / 2".into()));
+    // Nothing solved is stored.
+    assert_eq!(s.model.families["1x Board"].symbols[0].line[1][1], crate::family::Expr::Number(w));
+}
+
+#[test]
+fn a_symbolic_point_where_two_moved_planes_cross_goes_with_both() {
+    // A profile with no outline at the planes' crossing: a symbolic tick from where Face and Top cross.
+    let (t, w) = (0.75 * INCH, 3.5 * INCH);
+    let mut b = board();
+    b["profile"] = json!([
+        {"start": [-50, -50], "end": [-40, -50]}, {"start": [-40, -50], "end": [-40, -40]},
+        {"start": [-40, -40], "end": [-50, -40]}, {"start": [-50, -40], "end": [-50, -50]}
+    ]);
+    b["dimensions"] = json!([]);
+    b["symbols"] = json!([{"line": [[t, w], [0, 0]]}]);
+    let mut s = Session::new();
+    run(&mut s, "family", b);
+    let f = s.model.families["1x Board"].clone();
+    // Both planes moved, as a solve would move them: Face out 10, Top up 20.
+    let mut moved = f.clone();
+    for p in &mut moved.planes {
+        let by = if p.guid == g(FACE) {
+            [10.0, 0.0]
+        } else if p.guid == g(TOP) {
+            [0.0, 20.0]
+        } else {
+            continue;
+        };
+        p.start = [p.start[0] + by[0], p.start[1] + by[1], p.start[2]];
+        p.end = [p.end[0] + by[0], p.end[1] + by[1], p.end[2]];
+    }
+    let v = f.values("1x4", &BTreeMap::new()).unwrap();
+    let got = f.symbols_following(&moved, &v);
+    assert_eq!(got[0].line[0], [crate::family::Expr::Number(t + 10.0), crate::family::Expr::Number(w + 20.0)], "both shifts");
+    assert_eq!(got[0].line[1], [crate::family::Expr::Number(0.0), crate::family::Expr::Number(0.0)], "on no moved plane: stays");
+}

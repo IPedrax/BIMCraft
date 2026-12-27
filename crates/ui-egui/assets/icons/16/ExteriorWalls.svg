@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>ExteriorWalls</title>
+<g transform="translate(-0.93 -0.93) scale(0.7444)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 4h16v16H4z" fill="none" stroke-width="2.4"/>
+<path d="M8.4 8.4h7.2v7.2H8.4z" fill="#dededc" stroke-width="1.6"/>
+</g>
+</g>
+</svg>
