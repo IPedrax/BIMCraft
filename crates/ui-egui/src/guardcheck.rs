@@ -45,8 +45,8 @@ const HEADS: [&str; 3] = [msg!("Edges with no guard"), msg!("Stairs and ramps"),
 /// How wide the window opens.
 const WIDTH: f32 = 400.0;
 
-/// Element `id` as a finding names it: by its mark, else by its type and its level.
-fn named(m: &Model, id: Id) -> String {
+/// A stair, a ramp or a railing as a person tells it: by its mark, else by its type and its level.
+pub(crate) fn named(m: &Model, id: Id) -> String {
     let Some(e) = m.elements.get(id) else { return id.to_string() };
     let kind = category_label(e.category());
     let mark = e.params().and_then(|p| p.get("Mark")).and_then(Value::as_str).unwrap_or_default().trim();

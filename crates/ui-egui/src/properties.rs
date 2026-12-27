@@ -1807,9 +1807,13 @@ fn named_together(m: &Model, ids: &[Id], category: &'static str) -> &'static str
     }
 }
 
-/// Element `id` as a link, by its category and its id: whether it was clicked, to select it.
+/// Element `id` as a link, by its category and its id, a stair, a ramp or a railing by its mark or its type: whether it was
+/// clicked, to select it.
 pub(crate) fn link(ui: &mut Ui, model: &Model, id: Id) -> bool {
-    let text = format!("{} {id}", lang::element_category(model, id, false));
+    let text = match model.elements.get(id) {
+        Some(Element::Stair(_) | Element::Ramp(_) | Element::Railing(_)) => crate::guardcheck::named(model, id),
+        _ => format!("{} {id}", lang::element_category(model, id, false)),
+    };
     let r = ui.link(&text);
     // egui's selectable text gives the link's node a label's role: a link's again, for screen readers.
     r.widget_info(|| WidgetInfo::labeled(Role::Link, true, &text));
