@@ -3068,10 +3068,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             imported: None,
             sweeps: Vec::new(),
             compositions: Vec::new(),
-<<<<<<< Updated upstream
-=======
             reveals: Vec::new(),
->>>>>>> Stashed changes
         };
         let id = m.insert(Element::Wall(wall));
         from.insert(id, who(w.ifc));

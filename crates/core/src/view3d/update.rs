@@ -68,15 +68,11 @@ impl Scene {
                         || matches!(e, Element::Wall(w) if !w.compositions.is_empty())
                 })
             });
-<<<<<<< Updated upstream
-        if self.geometry_view != view || omitted != self.omitted_by_phase || shafts_not_cutting != self.shafts_not_cutting || phase_changed
-=======
         if self.geometry_view != view
             || omitted != self.omitted_by_phase
             || shafts_not_cutting != self.shafts_not_cutting
             || own.plants != self.plants
             || phase_changed
->>>>>>> Stashed changes
         {
             return Scene::new_for_view_cancellable(after, view, cancelled);
         }

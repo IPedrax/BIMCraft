@@ -72,9 +72,6 @@ msgstr "Breedte armleuning"
 msgid "Aspect"
 msgstr ""
 
-<<<<<<< Updated upstream
-#: crates/core/src/model.rs:7573
-=======
 #: crates/core/src/gutter/starters.rs:105
 msgid "Back Height"
 msgstr ""
@@ -84,7 +81,6 @@ msgid "Back Rise"
 msgstr ""
 
 #: crates/core/src/model.rs:9075
->>>>>>> Stashed changes
 msgid "Bark"
 msgstr ""
 
@@ -137,9 +133,6 @@ msgstr ""
 msgid "Botanical Name"
 msgstr ""
 
-<<<<<<< Updated upstream
-#: crates/core/src/model.rs:7554
-=======
 #: crates/core/src/gutter/starters.rs:105
 msgid "Bottom Width"
 msgstr ""
@@ -149,7 +142,6 @@ msgid "Box"
 msgstr ""
 
 #: crates/core/src/model.rs:9056
->>>>>>> Stashed changes
 msgid "Brick"
 msgstr "Baksteen"
 
@@ -157,9 +149,6 @@ msgstr "Baksteen"
 msgid "Brick 225 x 75"
 msgstr "Baksteen 225 x 75"
 
-<<<<<<< Updated upstream
-#: crates/core/src/commands.rs:10072
-=======
 #: crates/core/src/schedule.rs:1771
 msgid "Building Story"
 msgstr ""
@@ -173,7 +162,6 @@ msgid "Cable Tray"
 msgstr "Kabelgoot"
 
 #: crates/core/src/commands.rs:12018
->>>>>>> Stashed changes
 msgid "Camera"
 msgstr "Camera"
 
@@ -198,11 +186,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Plafondarmatuur"
 
-<<<<<<< Updated upstream
-#: crates/core/src/render.rs:6974
-=======
 #: crates/core/src/render.rs:8041
->>>>>>> Stashed changes
 msgid "Ceiling Plan"
 msgstr "Plafondplattegrond"
 
@@ -222,11 +206,7 @@ msgstr "Hartlijn"
 msgid "Centre Lines"
 msgstr "Hartlijnen"
 
-<<<<<<< Updated upstream
-#: crates/core/src/model.rs:7562
-=======
 #: crates/core/src/model.rs:9064
->>>>>>> Stashed changes
 msgid "Ceramic tile"
 msgstr "Keramische tegel"
 
@@ -279,11 +259,7 @@ msgstr ""
 msgid "Concrete"
 msgstr "Beton"
 
-<<<<<<< Updated upstream
-#: crates/core/src/model.rs:7556
-=======
 #: crates/core/src/model.rs:9058
->>>>>>> Stashed changes
 msgid "Concrete block"
 msgstr "Betonblok"
 
@@ -296,17 +272,6 @@ msgstr "Buis"
 msgid "Connected Load (VA)"
 msgstr "Aangesloten vermogen (VA)"
 
-<<<<<<< Updated upstream
-#: crates/core/src/model.rs:7570
-msgid "Copper"
-msgstr "Koper"
-
-#: crates/core/src/commands.rs:3760
-msgid "Copy"
-msgstr "Kopie"
-
-#: crates/core/src/commands.rs:3769
-=======
 #: crates/core/src/downspout.rs:87
 #: crates/core/src/gutter/starters.rs:44
 #: crates/core/src/model.rs:9072
@@ -319,7 +284,6 @@ msgid "Copy"
 msgstr "Kopie"
 
 #: crates/core/src/commands.rs:4737
->>>>>>> Stashed changes
 msgid "Copy to Clipboard"
 msgstr "Kopiëren naar klembord"
 
@@ -378,21 +342,12 @@ msgstr ""
 msgid "Cut and Fill"
 msgstr ""
 
-<<<<<<< Updated upstream
-#: crates/core/src/commands.rs:3779
-msgid "Cut to Clipboard"
-msgstr "Knippen naar klembord"
-
-#: crates/core/src/render.rs:9021
-#: crates/core/src/render.rs:9537
-=======
 #: crates/core/src/commands.rs:4747
 msgid "Cut to Clipboard"
 msgstr "Knippen naar klembord"
 
 #: crates/core/src/render.rs:10293
 #: crates/core/src/render.rs:10823
->>>>>>> Stashed changes
 msgid "DN"
 msgstr "DN"
 
@@ -437,11 +392,7 @@ msgstr "Sloop"
 msgid "Density"
 msgstr ""
 
-<<<<<<< Updated upstream
-#: crates/core/src/commands.rs:23569
-=======
 #: crates/core/src/commands.rs:27782
->>>>>>> Stashed changes
 msgid "Dependent"
 msgstr "Afhankelijk"
 
@@ -461,11 +412,7 @@ msgid "Desk"
 msgstr "Bureau"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-<<<<<<< Updated upstream
-#: crates/core/src/commands.rs:23362
-=======
 #: crates/core/src/commands.rs:27500
->>>>>>> Stashed changes
 msgid "Detail"
 msgstr "Detail"
 
@@ -517,19 +464,11 @@ msgstr "Punt"
 msgid "Double Door"
 msgstr "Dubbele deur"
 
-<<<<<<< Updated upstream
-#: crates/core/src/model.rs:6220
-msgid "Double Sliding"
-msgstr "Dubbele schuifdeur"
-
-#: crates/core/src/model.rs:6218
-=======
 #: crates/core/src/model.rs:7466
 msgid "Double Sliding"
 msgstr "Dubbele schuifdeur"
 
 #: crates/core/src/model.rs:7464
->>>>>>> Stashed changes
 msgid "Double Swing"
 msgstr "Dubbele draaideur"
 
@@ -549,11 +488,7 @@ msgstr "Aardingsgeleider"
 msgid "Earthing Electrode"
 msgstr "Aardingselektrode"
 
-<<<<<<< Updated upstream
-#: crates/core/src/model.rs:3873
-=======
 #: crates/core/src/model.rs:4579
->>>>>>> Stashed changes
 msgid "East"
 msgstr "Oost"
 
@@ -573,15 +508,9 @@ msgstr "Elektrische verlichting"
 msgid "Electrical Power"
 msgstr "Elektrische voeding"
 
-<<<<<<< Updated upstream
-#: crates/core/src/commands.rs:23201
-#: crates/core/src/commands.rs:23229
-#: crates/core/src/commands.rs:29732
-=======
 #: crates/core/src/commands.rs:27335
 #: crates/core/src/commands.rs:27365
 #: crates/core/src/commands.rs:35131
->>>>>>> Stashed changes
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Aanzicht"
@@ -625,15 +554,11 @@ msgstr ""
 msgid "Fill"
 msgstr ""
 
-<<<<<<< Updated upstream
-#: crates/core/src/model.rs:6222
-=======
 #: crates/core/src/ready_made.rs:25
 msgid "Fire Rating"
 msgstr ""
 
 #: crates/core/src/model.rs:7468
->>>>>>> Stashed changes
 msgid "Fixed"
 msgstr "Vast"
 
@@ -666,19 +591,11 @@ msgstr ""
 msgid "Flower Colour"
 msgstr ""
 
-<<<<<<< Updated upstream
-#: crates/core/src/model.rs:6221
-msgid "Folding"
-msgstr "Vouwend"
-
-#: crates/core/src/model.rs:7572
-=======
 #: crates/core/src/model.rs:7467
 msgid "Folding"
 msgstr "Vouwend"
 
 #: crates/core/src/model.rs:9074
->>>>>>> Stashed changes
 msgid "Foliage"
 msgstr ""
 
@@ -727,22 +644,6 @@ msgstr "Garage"
 msgid "Gate Valve"
 msgstr "Schuifafsluiter"
 
-<<<<<<< Updated upstream
-#: crates/core/src/family.rs:4636
-#: crates/core/src/model.rs:5885
-#: crates/core/src/view3d.rs:3410
-msgid "Glass"
-msgstr "Glas"
-
-#: crates/core/src/fills.rs:401
-#: crates/core/src/model.rs:7596
-#: crates/core/src/model.rs:7725
-msgid "Grass"
-msgstr "Gras"
-
-#: crates/core/src/model.rs:7598
-#: crates/core/src/model.rs:7726
-=======
 #: crates/core/src/family.rs:5456
 #: crates/core/src/model.rs:6993
 #: crates/core/src/view3d.rs:3947
@@ -765,7 +666,6 @@ msgstr "Gras"
 
 #: crates/core/src/model.rs:9100
 #: crates/core/src/model.rs:9228
->>>>>>> Stashed changes
 msgid "Gravel"
 msgstr "Grind"
 
@@ -831,17 +731,10 @@ msgstr "Bruto vloeroppervlakte"
 msgid "Growth Rate"
 msgstr ""
 
-<<<<<<< Updated upstream
-#: crates/core/src/model.rs:7561
-#: crates/core/src/model.rs:7688
-#: crates/core/src/model.rs:7690
-#: crates/core/src/model.rs:7701
-=======
 #: crates/core/src/model.rs:9063
 #: crates/core/src/model.rs:9190
 #: crates/core/src/model.rs:9192
 #: crates/core/src/model.rs:9203
->>>>>>> Stashed changes
 msgid "Gypsum board"
 msgstr "Gipsplaat"
 
@@ -997,17 +890,12 @@ msgstr "Breedte poot"
 msgid "Length"
 msgstr "Lengte"
 
-<<<<<<< Updated upstream
-#: crates/core/src/commands.rs:13197
-#: crates/core/src/model.rs:7875
-=======
 #: crates/core/src/revisions.rs:46
 msgid "Letters"
 msgstr ""
 
 #: crates/core/src/commands.rs:15156
 #: crates/core/src/model.rs:9384
->>>>>>> Stashed changes
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
 msgstr "Niveau"
@@ -1049,11 +937,7 @@ msgstr "Locatie"
 msgid "Long Dash"
 msgstr "Lange streep"
 
-<<<<<<< Updated upstream
-#: crates/core/src/model.rs:7618
-=======
 #: crates/core/src/model.rs:9120
->>>>>>> Stashed changes
 msgid "MDF"
 msgstr "MDF"
 
@@ -1065,13 +949,6 @@ msgstr ""
 msgid "Mains"
 msgstr "Hoofdvoeding"
 
-<<<<<<< Updated upstream
-#: crates/core/src/model.rs:7629
-msgid "Marble"
-msgstr "Marmer"
-
-#: crates/core/src/model.rs:3069
-=======
 #: crates/core/src/model.rs:9131
 msgid "Marble"
 msgstr "Marmer"
@@ -1079,7 +956,6 @@ msgstr "Marmer"
 #: crates/core/src/model.rs:3614
 #: crates/core/src/schedule.rs:1742
 #: crates/core/src/type_mark.rs:18
->>>>>>> Stashed changes
 msgid "Mark"
 msgstr "Merkteken"
 
@@ -1087,14 +963,9 @@ msgstr "Merkteken"
 msgid "Masking"
 msgstr "Maskering"
 
-<<<<<<< Updated upstream
-#: crates/core/src/commands.rs:17137
-#: crates/core/src/schedule.rs:1506
-=======
 #: crates/core/src/commands.rs:19616
 #: crates/core/src/schedule.rs:1758
 #: crates/core/src/tag_types.rs:936
->>>>>>> Stashed changes
 msgid "Mass"
 msgstr "Massa"
 
@@ -1143,19 +1014,11 @@ msgstr "Middeldikke lijnen"
 msgid "Membrane"
 msgstr "Membraan"
 
-<<<<<<< Updated upstream
-#: crates/core/src/commands.rs:6698
-#: crates/core/src/commands.rs:27815
-#: crates/core/src/curtain.rs:319
-#: crates/core/src/family.rs:4636
-#: crates/core/src/model.rs:10238
-=======
 #: crates/core/src/commands.rs:8028
 #: crates/core/src/commands.rs:32663
 #: crates/core/src/curtain.rs:336
 #: crates/core/src/family.rs:5456
 #: crates/core/src/model.rs:11955
->>>>>>> Stashed changes
 #: crates/core/src/quantities.rs:112
 msgid "Metal"
 msgstr "Metaal"
@@ -1164,13 +1027,6 @@ msgstr "Metaal"
 msgid "Minimum Temperature"
 msgstr ""
 
-<<<<<<< Updated upstream
-#: crates/core/src/commands.rs:3742
-msgid "Modify Fascia"
-msgstr ""
-
-#: crates/core/src/commands.rs:3676
-=======
 #: crates/core/src/commands.rs:4639
 msgid "Modify Fascia"
 msgstr ""
@@ -1180,7 +1036,6 @@ msgid "Modify Gutter"
 msgstr ""
 
 #: crates/core/src/commands.rs:4519
->>>>>>> Stashed changes
 msgid "Modify Returns"
 msgstr ""
 
@@ -1188,13 +1043,6 @@ msgstr ""
 msgid "Mounting Height"
 msgstr "Montagehoogte"
 
-<<<<<<< Updated upstream
-#: crates/core/src/render.rs:6625
-msgid "NOT ENCLOSED"
-msgstr "NIET OMSLOTEN"
-
-#: crates/core/src/model.rs:3070
-=======
 #: crates/core/src/tag_types.rs:1525
 msgid "Multi-Category Tag"
 msgstr ""
@@ -1205,7 +1053,6 @@ msgid "NOT ENCLOSED"
 msgstr "NIET OMSLOTEN"
 
 #: crates/core/src/model.rs:3616
->>>>>>> Stashed changes
 msgid "Name"
 msgstr "Naam"
 
@@ -1235,9 +1082,6 @@ msgstr "Nee"
 msgid "No Clip"
 msgstr ""
 
-<<<<<<< Updated upstream
-#: crates/core/src/model.rs:3871
-=======
 #: crates/core/src/model.rs:4697
 msgid "No Title Block"
 msgstr ""
@@ -1251,7 +1095,6 @@ msgid "None"
 msgstr ""
 
 #: crates/core/src/model.rs:4577
->>>>>>> Stashed changes
 msgid "North"
 msgstr "Noord"
 
@@ -1264,10 +1107,6 @@ msgstr "Opmerking"
 msgid "Number"
 msgstr "Nummer"
 
-<<<<<<< Updated upstream
-#: crates/core/src/model.rs:7617
-#: crates/core/src/model.rs:7699
-=======
 #: crates/core/src/revisions.rs:44
 msgid "Numbers"
 msgstr ""
@@ -1278,7 +1117,6 @@ msgstr ""
 
 #: crates/core/src/model.rs:9119
 #: crates/core/src/model.rs:9201
->>>>>>> Stashed changes
 msgid "OSB"
 msgstr "OSB"
 
@@ -1323,11 +1161,7 @@ msgstr "PVC"
 msgid "Panel"
 msgstr "Verdeelinrichting"
 
-<<<<<<< Updated upstream
-#: crates/core/src/commands.rs:3787
-=======
 #: crates/core/src/commands.rs:4755
->>>>>>> Stashed changes
 msgid "Paste"
 msgstr "Plakken"
 
@@ -1343,17 +1177,12 @@ msgstr ""
 msgid "Path Length"
 msgstr ""
 
-<<<<<<< Updated upstream
-#: crates/core/src/model.rs:7607
-#: crates/core/src/model.rs:7717
-=======
 #: crates/core/src/areas.rs:174
 msgid "Patio"
 msgstr "Terras"
 
 #: crates/core/src/model.rs:9109
 #: crates/core/src/model.rs:9219
->>>>>>> Stashed changes
 msgid "Paving"
 msgstr "Verharding"
 
@@ -1371,13 +1200,6 @@ msgstr "Fase"
 msgid "Phases"
 msgstr "Fasen"
 
-<<<<<<< Updated upstream
-#: crates/core/src/framing.rs:1497
-#: crates/core/src/model.rs:7616
-#: crates/core/src/model.rs:7682
-#: crates/core/src/model.rs:7689
-#: crates/core/src/model.rs:7700
-=======
 #: crates/core/src/photos.rs:147
 msgid "Photo"
 msgstr "Foto"
@@ -1387,7 +1209,6 @@ msgstr "Foto"
 #: crates/core/src/model.rs:9184
 #: crates/core/src/model.rs:9191
 #: crates/core/src/model.rs:9202
->>>>>>> Stashed changes
 msgid "Pine"
 msgstr "Grenen"
 
@@ -1407,11 +1228,7 @@ msgstr "Oppervlakte in plattegrond"
 msgid "Plant Family"
 msgstr ""
 
-<<<<<<< Updated upstream
-#: crates/core/src/commands.rs:8666
-=======
 #: crates/core/src/commands.rs:10396
->>>>>>> Stashed changes
 msgid "Plant List"
 msgstr ""
 
@@ -1448,18 +1265,9 @@ msgstr "Veranda"
 msgid "Profile"
 msgstr "Profiel"
 
-<<<<<<< Updated upstream
-#: crates/core/src/commands.rs:7183
-#: crates/core/src/commands.rs:7218
-#: crates/core/src/engine.rs:1608
-#: crates/core/src/title_starters.rs:35
-#: crates/core/src/title_starters.rs:55
-#: crates/core/src/title_starters.rs:75
-=======
 #: crates/core/src/commands.rs:8688
 #: crates/core/src/commands.rs:8743
 #: crates/core/src/engine.rs:1791
->>>>>>> Stashed changes
 msgid "Project"
 msgstr "Project"
 
@@ -1467,13 +1275,6 @@ msgstr "Project"
 msgid "Project Name"
 msgstr ""
 
-<<<<<<< Updated upstream
-#: crates/core/src/commands.rs:14627
-msgid "Property Line"
-msgstr "Perceelgrens"
-
-#: crates/core/src/render.rs:6625
-=======
 #: crates/core/src/commands.rs:16824
 #: crates/core/src/tag_types.rs:924
 msgid "Property Line"
@@ -1485,7 +1286,6 @@ msgstr ""
 
 #: crates/core/src/render.rs:7580
 #: crates/core/src/render.rs:7913
->>>>>>> Stashed changes
 msgid "REDUNDANT"
 msgstr "OVERBODIG"
 
@@ -1517,13 +1317,6 @@ msgstr "Wapeningsgewicht"
 msgid "Recessed Luminaire"
 msgstr "Inbouwarmatuur"
 
-<<<<<<< Updated upstream
-#: crates/core/src/commands.rs:3752
-msgid "Remove Fascia"
-msgstr ""
-
-#: crates/core/src/commands.rs:3711
-=======
 #: crates/core/src/commands.rs:4650
 msgid "Remove Fascia"
 msgstr ""
@@ -1537,7 +1330,6 @@ msgid "Remove Wall Reveal"
 msgstr ""
 
 #: crates/core/src/commands.rs:4554
->>>>>>> Stashed changes
 msgid "Remove Wall Sweep"
 msgstr ""
 
@@ -1587,21 +1379,6 @@ msgstr "Optreden"
 msgid "Role"
 msgstr "Rol"
 
-<<<<<<< Updated upstream
-#: crates/core/src/model.rs:6224
-msgid "Roller"
-msgstr "Oprollend"
-
-#: crates/core/src/model.rs:7563
-msgid "Roof tiles"
-msgstr "Dakpannen"
-
-#: crates/core/src/commands.rs:3720
-msgid "Roof: Fascia"
-msgstr ""
-
-#: crates/core/src/commands.rs:18571
-=======
 #: crates/core/src/model.rs:7470
 msgid "Roller"
 msgstr "Oprollend"
@@ -1633,7 +1410,6 @@ msgstr ""
 #: crates/core/src/commands.rs:21064
 #: crates/core/src/rooms/unplaced.rs:90
 #: crates/core/src/tag_types.rs:911
->>>>>>> Stashed changes
 msgid "Room"
 msgstr "Ruimte"
 
@@ -1697,11 +1473,7 @@ msgstr ""
 msgid "Scope Box"
 msgstr "Scope box"
 
-<<<<<<< Updated upstream
-#: crates/core/src/model.rs:7559
-=======
 #: crates/core/src/model.rs:9061
->>>>>>> Stashed changes
 msgid "Screed"
 msgstr "Dekvloer"
 
@@ -1709,17 +1481,10 @@ msgstr "Dekvloer"
 msgid "Seat Height"
 msgstr "Zithoogte"
 
-<<<<<<< Updated upstream
-#: crates/core/src/commands.rs:23089
-#: crates/core/src/commands.rs:29731
-#: crates/core/src/schedule.rs:1484
-#: crates/core/src/schedule.rs:1503
-=======
 #: crates/core/src/commands.rs:27221
 #: crates/core/src/commands.rs:35130
 #: crates/core/src/schedule.rs:1727
 #: crates/core/src/schedule.rs:1755
->>>>>>> Stashed changes
 msgid "Section"
 msgstr "Doorsnede"
 
@@ -1727,11 +1492,7 @@ msgstr "Doorsnede"
 msgid "Section Area"
 msgstr "Doorsnedeoppervlakte"
 
-<<<<<<< Updated upstream
-#: crates/core/src/model.rs:6223
-=======
 #: crates/core/src/model.rs:7469
->>>>>>> Stashed changes
 msgid "Sectional"
 msgstr "Sectionaal"
 
@@ -1834,15 +1595,9 @@ msgstr ""
 msgid "Shown Spread"
 msgstr ""
 
-<<<<<<< Updated upstream
-#: crates/core/src/model.rs:7621
-#: crates/core/src/model.rs:7687
-#: crates/core/src/model.rs:7697
-=======
 #: crates/core/src/model.rs:9123
 #: crates/core/src/model.rs:9189
 #: crates/core/src/model.rs:9199
->>>>>>> Stashed changes
 msgid "Siding"
 msgstr "Gevelbekleding"
 
@@ -1854,15 +1609,11 @@ msgstr "Borstweringshoogte"
 msgid "Single Door"
 msgstr "Enkele deur"
 
-<<<<<<< Updated upstream
-#: crates/core/src/model.rs:6219
-=======
 #: crates/core/src/schedule.rs:1738
 msgid "Size"
 msgstr ""
 
 #: crates/core/src/model.rs:7465
->>>>>>> Stashed changes
 msgid "Sliding"
 msgstr "Schuivend"
 
@@ -1909,11 +1660,7 @@ msgstr "Effen vulling"
 msgid "Source"
 msgstr ""
 
-<<<<<<< Updated upstream
-#: crates/core/src/model.rs:3872
-=======
 #: crates/core/src/model.rs:4578
->>>>>>> Stashed changes
 msgid "South"
 msgstr "Zuid"
 
@@ -1965,11 +1712,7 @@ msgstr ""
 msgid "Sub-division"
 msgstr ""
 
-<<<<<<< Updated upstream
-#: crates/core/src/model.rs:6217
-=======
 #: crates/core/src/model.rs:7463
->>>>>>> Stashed changes
 msgid "Swing"
 msgstr "Draaiend"
 
@@ -2023,9 +1766,6 @@ msgstr "Hout"
 msgid "Title Block"
 msgstr ""
 
-<<<<<<< Updated upstream
-#: crates/core/src/commands.rs:14710
-=======
 #: crates/core/src/schedule.rs:1002
 msgid "Top Level"
 msgstr "Bovenniveau"
@@ -2035,7 +1775,6 @@ msgid "Top Offset"
 msgstr "Verschuiving bovenkant"
 
 #: crates/core/src/commands.rs:17103
->>>>>>> Stashed changes
 #: crates/core/src/site/graded.rs:100
 #: crates/core/src/site/import.rs:425
 #: crates/core/src/site/split.rs:329
@@ -2074,26 +1813,17 @@ msgstr "Aantrede"
 msgid "Trip"
 msgstr "Afschakelstroom"
 
-<<<<<<< Updated upstream
-#: crates/core/src/model.rs:3071
-=======
 #: crates/core/src/model.rs:3621
->>>>>>> Stashed changes
 #: crates/core/src/takeoff.rs:318
 msgid "Type"
 msgstr "Type"
 
-<<<<<<< Updated upstream
-#: crates/core/src/render.rs:9021
-#: crates/core/src/render.rs:9537
-=======
 #: crates/core/src/type_mark.rs:16
 msgid "Type Mark"
 msgstr ""
 
 #: crates/core/src/render.rs:10293
 #: crates/core/src/render.rs:10823
->>>>>>> Stashed changes
 msgid "UP"
 msgstr "OMHOOG"
 
@@ -2105,9 +1835,6 @@ msgstr "Onbegrensde hoogte"
 msgid "Unclassified"
 msgstr "Niet geclassificeerd"
 
-<<<<<<< Updated upstream
-#: crates/core/src/commands.rs:23942
-=======
 #: crates/core/src/window_units.rs:32
 msgid "Unit Count"
 msgstr ""
@@ -2141,7 +1868,6 @@ msgid "Unit Width"
 msgstr ""
 
 #: crates/core/src/commands.rs:28301
->>>>>>> Stashed changes
 msgid "Unnamed"
 msgstr "Naamloos"
 
@@ -2204,17 +1930,6 @@ msgstr ""
 msgid "Wall Schedule"
 msgstr "Wandenstaat"
 
-<<<<<<< Updated upstream
-#: crates/core/src/commands.rs:3657
-msgid "Wall Sweep"
-msgstr ""
-
-#: crates/core/src/commands.rs:3689
-msgid "Wall Sweep Ends"
-msgstr ""
-
-#: crates/core/src/commands.rs:3698
-=======
 #: crates/core/src/commands.rs:4500
 msgid "Wall Sweep"
 msgstr ""
@@ -2224,7 +1939,6 @@ msgid "Wall Sweep Ends"
 msgstr ""
 
 #: crates/core/src/commands.rs:4541
->>>>>>> Stashed changes
 msgid "Wall Sweep Properties"
 msgstr ""
 
@@ -2244,11 +1958,7 @@ msgstr "Wastafel"
 msgid "Waste (%)"
 msgstr "Verlies (%)"
 
-<<<<<<< Updated upstream
-#: crates/core/src/model.rs:7614
-=======
 #: crates/core/src/model.rs:9116
->>>>>>> Stashed changes
 msgid "Water"
 msgstr "Water"
 
@@ -2273,11 +1983,7 @@ msgstr "Gewicht"
 msgid "Weight per Metre"
 msgstr "Gewicht per meter"
 
-<<<<<<< Updated upstream
-#: crates/core/src/model.rs:3874
-=======
 #: crates/core/src/model.rs:4580
->>>>>>> Stashed changes
 msgid "West"
 msgstr "West"
 
@@ -2305,9 +2011,6 @@ msgstr "Raam"
 msgid "Window Schedule"
 msgstr "Kozijnenstaat"
 
-<<<<<<< Updated upstream
-#: crates/core/src/model.rs:7605
-=======
 #: crates/core/src/tag_types.rs:1538
 msgid "Window Size"
 msgstr ""
@@ -2333,7 +2036,6 @@ msgid "Wire"
 msgstr "Draad"
 
 #: crates/core/src/model.rs:9107
->>>>>>> Stashed changes
 msgid "Wood"
 msgstr "Hout"
 

@@ -47,22 +47,6 @@ pub(crate) fn lofted_in_phase(m: &Model, id: Id, index: Option<&Index>, phase: O
 /// prisms are its solid.
 pub(crate) fn pieces(m: &Model, id: Id, openings: bool, index: Option<&Index>) -> Vec<Piece> {
     pieces_in_phase(m, id, openings, index, None)
-<<<<<<< Updated upstream
-}
-
-/// [`pieces`], the wall as the composition in force in `phase` has it (`None`: the last phase).
-pub(crate) fn pieces_in_phase(m: &Model, id: Id, openings: bool, index: Option<&Index>, phase: Option<&str>) -> Vec<Piece> {
-    pieces_holed(m, id, openings, true, index, phase)
-}
-
-/// [`pieces`] with every opening its rectangle, voids or none: what stands where cutting by the voids fails.
-/// The same, in `phase` (`None`: the last phase).
-pub(crate) fn pieces_rect_in_phase(m: &Model, id: Id, index: Option<&Index>, phase: Option<&str>) -> Vec<Piece> {
-    pieces_holed(m, id, true, false, index, phase)
-}
-
-fn pieces_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&Index>, phase: Option<&str>) -> Vec<Piece> {
-=======
 }
 
 /// [`pieces`], the wall as the composition in force in `phase` has it (`None`: the last phase).
@@ -89,7 +73,6 @@ fn pieces_holed(
     between: &[f64],
     phase: Option<&str>,
 ) -> Vec<Piece> {
->>>>>>> Stashed changes
     let Some(w) = m.wall(id) else { return Vec::new() };
     if !lofted_in_phase(m, id, index, phase) {
         return Vec::new();

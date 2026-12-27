@@ -7738,15 +7738,6 @@ fn a_file_without_the_new_parameter_kinds_reads_as_before_and_one_with_them_take
 #[test]
 fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_refused_as_newer() {
     // The Family Editor took the format from 17 to 32 a step at a time before it was released, and none of that was. 0.12's
-<<<<<<< Updated upstream
-    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 24 is
-    // this release's, and what is past it, up to 32, is refused as any newer file is.
-    use crate::model::{FORMAT, Model};
-    // 22 is title block families, text type letter spacing, viewport titles, oblique 3D views, languages,
-    // curtain panel openings and the Site tab. 23 adds historic shaft exclusions on floor patches and floor
-    // compositions by phase. 24 adds wall compositions by phase.
-    assert_eq!(FORMAT, 24);
-=======
     // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 30 is
     // this release's, and what is past it, up to 32, is refused as any newer file is.
     use crate::model::{FORMAT, Model};
@@ -7764,7 +7755,6 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // 28 is areas: area sets, types, lines, areas and area plans, and a schedule's group totals.
     // The project's list of revisions is 29's. 30 adds wall compositions by phase.
     assert_eq!(FORMAT, 30);
->>>>>>> Stashed changes
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

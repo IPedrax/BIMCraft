@@ -402,10 +402,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                 imported: None,
                 sweeps: Vec::new(),
                 compositions: Vec::new(),
-<<<<<<< Updated upstream
-=======
                 reveals: Vec::new(),
->>>>>>> Stashed changes
             };
             let note = if tid == 0 {
                 "no_type".to_string()

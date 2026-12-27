@@ -2798,11 +2798,7 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
             if let Some(w) = m.wall(o.host) {
                 // A selected one's model lines, all of them, as a component's are.
                 let all = (f64::NEG_INFINITY, f64::INFINITY);
-<<<<<<< Updated upstream
-                opening(&mut d, m, e, o, w, m.own_base(w) + o.sill, all, true, &|_| false, true, None);
-=======
                 opening(&mut d, m, e, o, w, m.own_base(w) + o.sill, all, true, &|_| false, true, None, None);
->>>>>>> Stashed changes
             }
         }
         Element::Stair(st) => stair(&mut d, m, st, st.level, &StairSubs::default(), false),
@@ -7462,10 +7458,7 @@ fn plan_raw_with_shapes(
                 &|sub| graphics.hides(sub),
                 paint_gap,
                 look.phase(),
-<<<<<<< Updated upstream
-=======
                 picks.as_deref_mut(),
->>>>>>> Stashed changes
             );
             if shown(id) && !up {
                 opening_over(&mut d, m, e, o, w, &range, look.phase());
@@ -8066,12 +8059,8 @@ fn over_cut(m: &Model, e: &Element, r: &PlanRange, bottom: f64) -> bool {
 /// jambs across the wall and a line along it between them, in projection; the wall isn't opened.
 fn opening_over(d: &mut Drawing, m: &Model, e: &Element, o: &Opening, w: &Wall, r: &PlanRange, phase: Option<&str>) {
     let Some(h) = walls::hole_in_phase(m, w, e, o, phase) else { return };
-<<<<<<< Updated upstream
-    if !(r.cut < h.bottom && h.bottom <= r.top) {
-=======
     // One standing right on the top is the floor above's.
     if !(r.cut < h.bottom && h.bottom < r.top - TOL) {
->>>>>>> Stashed changes
         return;
     }
     let (axis, (ext, int)) = (Axis::of(w), walls::faces_in_phase(m, w, phase));
@@ -8851,8 +8840,6 @@ fn demolished_band(d: &mut Drawing, look: &Look, ring: &[P2]) {
     }
 }
 
-<<<<<<< Updated upstream
-=======
 /// What a section cuts of stair `st` along unit `u` from `p`, `len` long, drawn `first` along it, told apart: its structure,
 /// its finishes, its nosings and its coves, each group of a material its material's cut pattern, with a thin line round it. A
 /// stair all of one material and one group stays as it is cut.
@@ -8902,7 +8889,6 @@ fn stair_pieces(d: &mut Drawing, m: &Model, st: &Stair, look: &Look, (p, u, len)
     d.part(Part::Cut);
 }
 
->>>>>>> Stashed changes
 /// A layer where it's cut, along `ring`: where it's `room` px wide or more, its material's cut
 /// pattern over the paper, its courses along unit `u`; else, unless it's its element's structure
 /// (which stays poché), lighter.
@@ -9893,10 +9879,7 @@ fn opening(
     hides: &dyn Fn(&str) -> bool,
     paint_gap: bool,
     phase: Option<&str>,
-<<<<<<< Updated upstream
-=======
     picks: Option<&mut DisplayedForms>,
->>>>>>> Stashed changes
 ) {
     let Some(h) = walls::hole_in_phase(m, w, e, o, phase).filter(|h| h.bottom <= cut && cut < h.top) else { return };
     // A slanted wall's faces where the plane cuts it, of the composition in force there.
@@ -10024,16 +10007,7 @@ fn opening(
         }
         // Each in its subcategory, which the view may hide (Doors > Opening: the swing) or draw its own way.
         // Their fills first, under every line of them.
-<<<<<<< Updated upstream
-        let shown: Vec<_> = m.opening_marks_in_phase(e, detail, phase).into_iter().filter(|(_, sub, _)| !sub.is_some_and(hides)).collect();
-        let (regions, rest): (Vec<_>, Vec<_>) = shown.into_iter().partition(|(k, ..)| matches!(k, crate::family::Mark::Fill { .. }));
-        for (mark, sub, color) in regions.into_iter().chain(rest) {
-            d.sub(sub);
-            marks(d, m, &[(mark, color)]);
-        }
-=======
         tagged_marks(d, m, m.opening_marks_in_phase(e, detail, phase), hides);
->>>>>>> Stashed changes
         // Its family's model lines (FE-15) that reach from the plan's view depth to its cut (`reach`), as a component's do,
         // each in its subcategory as a mark is.
         for ([a, b], sub) in m.opening_model_lines_in_phase(e, detail, phase) {

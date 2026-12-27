@@ -49,10 +49,7 @@ impl Scene {
                             || matches!(e, Element::Wall(w) if !w.compositions.is_empty())
                     })
                 }))
-<<<<<<< Updated upstream
-=======
             || own.plants != self.plants
->>>>>>> Stashed changes
         {
             return Patched::Whole;
         }

@@ -2059,8 +2059,6 @@ fn imported_color(e: &Element) -> Rgb {
 }
 
 fn wall_solids(m: &Model, id: Id, index: Option<&walls::Index>, phase: Option<&str>) -> Vec<Solid> {
-<<<<<<< Updated upstream
-=======
     let body = match wall_body(m, id, index, phase) {
         Ok(body) => body,
         Err(lofted) => return lofted,
@@ -2092,7 +2090,6 @@ pub(crate) fn grooves_fail(m: &Model, id: Id, index: &walls::Index) -> bool {
 /// Wall `id`'s own solids with its openings, niches and joins cut out, before its reveals and its framing; as an error those of
 /// a wall that leans, or meets one that does, whole as they are drawn.
 fn wall_body(m: &Model, id: Id, index: Option<&walls::Index>, phase: Option<&str>) -> Result<Vec<Solid>, Vec<Solid>> {
->>>>>>> Stashed changes
     let prism = |p: walls::Prism| Solid::Prism {
         owner: id,
         color: WALL,
@@ -2110,11 +2107,7 @@ fn wall_body(m: &Model, id: Id, index: Option<&walls::Index>, phase: Option<&str
     // Lofted pieces, cut as a section cuts any mesh.
     let leaning = |voided: bool| -> Vec<Solid> {
         let pieces = if voided {
-<<<<<<< Updated upstream
-            walls::slant::pieces_in_phase(m, id, true, index, phase)
-=======
             walls::slant::pieces_apart_in_phase(m, id, index, &between, phase)
->>>>>>> Stashed changes
         } else {
             walls::slant::pieces_rect_in_phase(m, id, index, phase)
         };
@@ -2142,25 +2135,13 @@ fn wall_body(m: &Model, id: Id, index: Option<&walls::Index>, phase: Option<&str
         let solids = if voids.is_empty() { solids } else { cut_by_voids(m, id, WALL, solids, &voids).unwrap_or_else(|| leaning(false)) };
         return Err(solids.into_iter().map(|s| shared_faces(m, s)).collect());
     }
-<<<<<<< Updated upstream
-    let prisms = walls::prisms_in_phase(m, id, true, index, phase).into_iter().map(prism).collect();
-    let body = if voids.is_empty() {
-=======
     let prisms = walls::prisms_apart_in_phase(m, id, index, &between, phase).into_iter().map(prism).collect();
     Ok(if voids.is_empty() {
->>>>>>> Stashed changes
         prisms
     } else {
         cut_by_voids(m, id, WALL, prisms, &voids)
             .unwrap_or_else(|| walls::prisms_rect_in_phase(m, id, index, phase).into_iter().map(prism).collect())
-<<<<<<< Updated upstream
-    };
-    let mut out = framed(m, id, body);
-    out.extend(sweep_solids(m, id, index, phase));
-    out
-=======
     })
->>>>>>> Stashed changes
 }
 
 /// Roof `id`'s fascias and gutters ([`crate::fascia`], [`crate::gutter`]), each run a mesh of the roof's, in its material's colour (none, the roof's); a
@@ -3933,12 +3914,9 @@ fn solids_in_capturing(
             // Of a family: each form in its material's colour, cut where a section's line passes through it. Else a door's leaf or a window's glass: a 50 mm panel in the middle of the wall, square to it.
             Element::Door(o) | Element::Window(o) => {
                 let pieces = m.opening_pieces_in_phase(e, phase);
-<<<<<<< Updated upstream
-=======
                 if let Some(capture) = capture {
                     capture.identify_opening(id, &pieces);
                 }
->>>>>>> Stashed changes
                 if o.family.is_some() || !pieces.is_empty() {
                     let fallback = if matches!(e, Element::Door(_)) { DOOR } else { GLASS };
                     let cut = o.family.as_ref().and_then(|f| m.families.get(f)).is_none_or(crate::family::Family::cuts_in_views);
@@ -4569,24 +4547,15 @@ fn layers_of_omitting_inner(
         {
             let lofted = walls::slant::lofted_in_phase(m, owner, None, phase);
             let lines = if lofted { Vec::new() } else { walls::layer_geometry_in_phase(m, owner, None, phase).lines };
-<<<<<<< Updated upstream
-=======
             let tags = curves_of(details.as_deref());
             let bend = m.wall(owner).filter(|_| !tags.is_empty()).and_then(|w| Axis::of(w).centre());
->>>>>>> Stashed changes
             let (lo, hi) = tri_box(&tris);
             let mut meter = crate::csg::Meter::default();
             let mut out = Vec::new();
             for (k, l) in layers.iter().enumerate().filter(|(_, l)| l.thickness > 1e-9) {
-<<<<<<< Updated upstream
-                let slab: Vec<[P3; 3]> = if lofted {
-                    let Some(slab) = walls::slant::layer_slab_in_phase(m, owner, k, [lo, hi], phase) else { continue };
-                    slab
-=======
                 let (slab, marks): Tagged = if lofted {
                     let Some(slab) = walls::slant::layer_slab_in_phase(m, owner, k, [lo, hi], phase) else { continue };
                     (slab, Vec::new())
->>>>>>> Stashed changes
                 } else {
                     let (Some(a), Some(b)) = (lines.get(k), lines.get(k + 1)) else { continue };
                     let ring: Vec<P2> = a.iter().chain(b.iter().rev()).copied().collect();

@@ -3901,12 +3901,9 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             Some(Element::Ceiling(c)) => {
                 ("ceiling", c.type_name.as_str(), String::new(), std::borrow::Cow::Borrowed(m.type_layers("ceiling", &c.type_name)))
             }
-<<<<<<< Updated upstream
-=======
             Some(Element::Soffit(so)) => {
                 ("soffit", so.type_name.as_str(), String::new(), std::borrow::Cow::Borrowed(m.type_layers("soffit", &so.type_name)))
             }
->>>>>>> Stashed changes
             _ => continue,
         };
         if !layers.is_empty() {

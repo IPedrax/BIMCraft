@@ -83,22 +83,12 @@ pub const CEILING_CUT: f64 = 2300.0;
 pub const CEILING_HEIGHT: f64 = 2600.0;
 /// The steepest slope a floor or a roof may have, degrees.
 pub const MAX_SLOPE: f64 = 75.0;
-<<<<<<< Updated upstream
-/// The version of the project file this build writes, and the newest it reads. 24: a wall may carry phase-versioned
-/// composition snapshots (`compositions`: layers per phase — the structure stands where it was
-/// drawn and may be thickened in a retrofit, the finishes accommodate themselves around it, and
-/// only demolishing the structure is refused, as that demolishes the wall whole); a file of 23 has none and needs no migration, and a build that reads up to 23 refuses a wall holding one
-/// (walls deny unknown fields) rather than dropping it. 23: shafts carry phase parameters, a legacy
-/// floor-patch compatibility field (`shaft_exclusions`), and a floor may carry phase-versioned composition snapshots
-/// (`compositions`: layers, top offset and framing per phase); a file of 22 has none of these and needs no migration. 22: a
-=======
 /// The version of the project file this build writes, and the newest it reads. 30: a wall may carry phase-versioned
 /// composition snapshots (`compositions`: layers per phase — the structure stands where it was
 /// drawn and may be thickened in a retrofit, the finishes accommodate themselves around it, and
 /// only demolishing the structure is refused, as that demolishes the wall whole); a file of 29 has none and needs no
 /// migration, and a build that reads up to 29 refuses a wall holding one (walls deny unknown fields) rather than
 /// dropping it. 22: a
->>>>>>> Stashed changes
 /// viewport may be turned on its sheet (`angle`, degrees counter-clockwise about its `at`); a build that reads up to 20 would leave `angle` out as a
 /// field it doesn't know and draw the view straight, not say "saved by a newer BIMCraft". Nothing in a file of 21
 /// changes, its viewports all being at 0°. 19: a schedule may be of sheets, the
@@ -412,9 +402,6 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// a plant; a file of 21 holds no plants, and needs no step.
 /// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
 /// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
-<<<<<<< Updated upstream
-pub const FORMAT: u32 = 24;
-=======
 /// 22 also: a door or a window keeps the level it was placed on where that isn't its wall's (`Opening.level`). An earlier build
 /// of 22 leaves the field out and lists it on its wall's level, as it did; where it stands is the same. A file without it holds
 /// openings on their walls' levels, as before, and needs no step.
@@ -560,7 +547,6 @@ pub const FORMAT: u32 = 24;
 /// it while the sheet has none of the list's ([`Model::sheet_revision`]). A build that reads up to 28 would leave the list out and
 /// letter a GUID.
 pub const FORMAT: u32 = 30;
->>>>>>> Stashed changes
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -1099,12 +1085,9 @@ pub struct Wall {
     /// has never had one, which uses its WallType in every phase exactly as before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub compositions: Vec<WallComposition>,
-<<<<<<< Updated upstream
-=======
     /// Its reveals: grooves the same profile families cut along its faces ([`crate::walls::sweeps::reveals`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reveals: Vec<crate::walls::sweeps::reveals::WallReveal>,
->>>>>>> Stashed changes
 }
 
 /// An element's shape as another program drew it: its triangles in the model's axes, mm, by the material each is in, and the key
@@ -11164,8 +11147,6 @@ impl Model {
             Some(_) => self.wall_layers_at(w, phase).iter().map(|l| l.thickness.max(0.0)).sum(),
             None => self.types.wall.get(&w.type_name).map_or(0.0, |t| t.thickness),
         }
-<<<<<<< Updated upstream
-=======
     }
 
     /// The level a door or a window is on: the one it keeps, else the one it is worked out to stand on.
@@ -11284,7 +11265,6 @@ impl Model {
         let levels = self.levels();
         let stories = || levels.iter().filter(|(_, l)| l.building_story);
         stories().rev().find(|(_, l)| l.elevation <= z + TOL).or_else(|| stories().next()).or(levels.first()).map(|(id, _)| self.guid(*id))
->>>>>>> Stashed changes
     }
 
     /// Its base by its level and offset, whatever it's attached to: where its doors' and windows'
@@ -12055,11 +12035,8 @@ impl Model {
     /// [`Model::opening_pieces`] in `phase` (none: the last phase).
     pub fn opening_pieces_in_phase(&self, e: &Element, phase: Option<&str>) -> Vec<Piece> {
         let (Element::Door(o) | Element::Window(o)) = e else { return Vec::new() };
-<<<<<<< Updated upstream
-=======
         #[cfg(test)]
         PLACED_OPENING_BUILDS.set(PLACED_OPENING_BUILDS.get() + 1);
->>>>>>> Stashed changes
         let (Some((pieces, _)), Some(placed)) = (self.opening_local_in_phase(e, phase), self.opening_placement_in_phase(o, phase)) else {
             return Vec::new();
         };
@@ -20966,10 +20943,7 @@ mod tests {
             imported: None,
             sweeps: Vec::new(),
             compositions: Vec::new(),
-<<<<<<< Updated upstream
-=======
             reveals: Vec::new(),
->>>>>>> Stashed changes
         })
     }
 

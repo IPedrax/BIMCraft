@@ -3462,14 +3462,7 @@ impl BimApp {
                 ui.label(&filter);
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-<<<<<<< Updated upstream
-                if floor_id.is_none()
-                    && wall_id.is_none()
-                    && ui.add_enabled(self.type_subject().is_some(), Button::new(t("Edit Type"))).clicked()
-                {
-=======
                 if floor_id.is_none() && wall_id.is_none() && ui.add_enabled(self.can_edit_type(), Button::new(t("Edit Type"))).clicked() {
->>>>>>> Stashed changes
                     self.edit_type();
                 }
                 // Of several categories, the filter is a drop-down of them, as Revit's is: one picked is what the palette shows

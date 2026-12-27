@@ -1,0 +1,321 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    "-Length / 2 - 70",
+    0.0,
+    "Bottom Height + Height / 2"
+   ],
+   "depth": "Height - 200",
+   "direction": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "return_air",
+   "flow": "in",
+   "guid": "83da826e-b403-4ac8-a78e-1b88f54a9d69",
+   "id": 998495,
+   "kind": "duct",
+   "load_va": 0.0,
+   "name": "Air in",
+   "poles": 1,
+   "power_factor": 1.0,
+   "shape": "rect",
+   "voltage": 0.0,
+   "width": "Width - 100"
+  },
+  {
+   "at": [
+    "Length / 2 + 70",
+    0.0,
+    "Bottom Height + Height / 2"
+   ],
+   "depth": "Height - 200",
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "return_air",
+   "flow": "out",
+   "guid": "238de152-37e2-4331-be4c-97203c8d8b55",
+   "id": 998494,
+   "kind": "duct",
+   "load_va": 0.0,
+   "name": "Air out",
+   "poles": 1,
+   "power_factor": 1.0,
+   "shape": "rect",
+   "voltage": 0.0,
+   "width": "Width - 100"
+  },
+  {
+   "at": [
+    0.0,
+    "Width / 2 + 60",
+    "Bottom Height + 140"
+   ],
+   "classification": "equipment",
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "guid": "9107d815-e584-4c5e-aec8-40bf206b2209",
+   "id": 998493,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 1,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n// An upright slab with rounded corners in plan\nfn rbox(x0, y0, z0, x1, y1, z1, r) { stack([rr(x0, y0, x1, y1, r, z0), rr(x0, y0, x1, y1, r, z1)]) }\nfn casing(x0, x1, y0, y1, z0, z1, joints, skin, frame) {\n    let k = 42;\n    let e = 5;\n    let q = [bx(x0, y0, z0, x1, y1, z1).material(skin)];\n    for y in [y0, y1 - k] { for z in [z0, z1 - k] { q.push(bx(x0 - e, if y == y0 { y - e } else { y }, if z == z0 { z - e } else { z }, x1 + e, if y == y0 { y + k } else { y + k + e }, if z == z0 { z + k } else { z + k + e }).material(frame)); } }\n    for x in joints { let a = max(x - k / 2.0, x0 - e); let b = min(x + k / 2.0, x1 + e);\n        for y in [y0 - e, y1] { q.push(bx(a, y, z0, b, y + e, z1).material(frame)); }\n        q.push(bx(a, y0, z1, b, y1, z1 + e).material(frame)); }\n    q\n}\n// A door in a casing's front: its leaf, two handles, and a round window where it has one\nfn door(x0, x1, y, z0, z1, glass, skin) {\n    let q = [rbox(x0, y - 9, z0, x1, y, z1, 10).material(skin)];\n    for z in [z0 + (z1 - z0) * 0.25, z0 + (z1 - z0) * 0.75] { q.push(bx(x1 - 55, y - 32, z - 45, x1 - 35, y - 9, z + 45).material(\"Black Steel\")); }\n    if glass { q.push(cyl(0, 0, 85, 0, 6).rotate_x(90).move((x0 + x1) / 2, y - 9, (z0 + z1) / 2).material(\"Black Steel\")); q.push(cyl(0, 0, 68, 0, 3).rotate_x(90).move((x0 + x1) / 2, y - 15, (z0 + z1) / 2).material(\"Clear Glass\")); }\n    q\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet o = [];\nlet l = p.Length;\nlet b = p.Bottom_Height;\no.push(casing(-l / 2, l / 2, -w / 2, w / 2, b, b + h, [], p.Casing_Material, p.Frame_Material));\no.push(door(-l / 2 + 60, l / 2 - 60, -w / 2 - 5, b + 60, b + h - 60, false, p.Casing_Material));\no.push(bx(-60, w / 2, b + 80, 60, w / 2 + 60, b + 200).material(\"Black Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "f6b167db-298f-43ac-84b3-65165cf67efd",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998492,
+   "to": 0.0
+  },
+  {
+   "code": "fn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Air in\no.push(mt(port([-p.Length / 2.0 - 70, 0, p.Bottom_Height + p.Height / 2.0], [-1, 0, 0], 75, rect(-(p.Width - 100) / 2.0 - 0, -(p.Height - 200) / 2.0 - 0, (p.Width - 100) / 2.0 + 0, (p.Height - 200) / 2.0 + 0), rect(-(p.Width - 100) / 2.0 - 20, -(p.Height - 200) / 2.0 - 20, (p.Width - 100) / 2.0 + 20, (p.Height - 200) / 2.0 + 20)), \"Galvanized Steel\"));\n// Air out\no.push(mt(port([p.Length / 2.0 + 70, 0, p.Bottom_Height + p.Height / 2.0], [1, 0, 0], 75, rect(-(p.Width - 100) / 2.0 - 0, -(p.Height - 200) / 2.0 - 0, (p.Width - 100) / 2.0 + 0, (p.Height - 200) / 2.0 + 0), rect(-(p.Width - 100) / 2.0 - 20, -(p.Height - 200) / 2.0 - 20, (p.Width - 100) / 2.0 + 20, (p.Height - 200) / 2.0 + 20)), \"Galvanized Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "b433e080-626e-4c34-a780-0ee8c7df5354",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998491,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCFAN",
+  "predefined": "NOTDEFINED"
+ },
+ "name": "Inline Box Fan",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 600
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Length",
+   "value": 700
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 500
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Bottom Height",
+   "value": 2600
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Casing Material",
+   "value": "White Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Galvanized Steel"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 230
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 750
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "dc8d7988-8a68-47d0-b9a4-d6ec1112dac7",
+   "id": 998497,
+   "line": [
+    [
+     "-(Length / 2)",
+     "-(Width / 2)"
+    ],
+    [
+     "Length / 2",
+     "-(Width / 2)"
+    ],
+    [
+     "Length / 2",
+     "Width / 2"
+    ],
+    [
+     "-(Length / 2)",
+     "Width / 2"
+    ],
+    [
+     "-(Length / 2)",
+     "-(Width / 2)"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  },
+  {
+   "guid": "b1943b60-5a45-4efc-92c5-e5528f411299",
+   "id": 998496,
+   "line": [
+    [
+     "-Length / 4",
+     "-Width / 4"
+    ],
+    [
+     "Length / 4",
+     "0"
+    ],
+    [
+     "-Length / 4",
+     "Width / 4"
+    ],
+    [
+     "-Length / 4",
+     "-Width / 4"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "500 x 300": {},
+  "700 x 400": {
+   "Height": 620,
+   "Length": 900,
+   "Load": 1500,
+   "Width": 850
+  }
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Clear Glass": {
+   "color": [
+    178,
+    206,
+    222
+   ],
+   "transparency": 70
+  },
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
+   ]
+  }
+ }
+}

@@ -32,13 +32,8 @@ use crate::model::{
     MAX_JOINS, MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, MemberSection, Model, Note, Oblique, Opening, OpeningType, Orient,
     PARAMETER_CATEGORIES, ParameterKind, Pattern, PatternLayer, Perspective, PlanView, PliesAxis, PointCloud, ProjectParameter,
     PropertyLine, Railing, RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule,
-<<<<<<< Updated upstream
-    Scope, Section, SectionBox, Shaft, Sheet, SheetOrientation, Side, Spot, Stair, SystemKind, TOL, Tag, TagOrientation, Toposolid,
-    Unbound, View3D, Viewport, Wall, WallArea, WallComposition, WallType, heading,
-=======
     Scope, Section, SectionBox, Shaft, Sheet, Side, Spot, Stair, SystemKind, TOL, Tag, TagOrientation, TitleAlign, Toposolid, Unbound,
     View3D, Viewport, Wall, WallArea, WallComposition, WallType, heading,
->>>>>>> Stashed changes
 };
 use crate::paint;
 use crate::phasing;
@@ -18663,10 +18658,7 @@ fn wall(s: &mut Session, p: &Value) -> R {
                 imported: None,
                 sweeps: Vec::new(),
                 compositions: Vec::new(),
-<<<<<<< Updated upstream
-=======
                 reveals: Vec::new(),
->>>>>>> Stashed changes
             }))),
             _ => None,
         })
@@ -26399,10 +26391,7 @@ fn dormer(s: &mut Session, p: &Value) -> R {
             imported: None,
             sweeps: Vec::new(),
             compositions: Vec::new(),
-<<<<<<< Updated upstream
-=======
             reveals: Vec::new(),
->>>>>>> Stashed changes
         })
     };
     let (l, r) = (micron(at + n * (w / 2.0)), micron(at - n * (w / 2.0)));

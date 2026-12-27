@@ -114,7 +114,10 @@ pub fn whole_top(m: &Model, t: &Toposolid) -> Vec<Piece> {
         .top(key, || {
             m.floor_faces(&f)
                 .into_iter()
-                .flat_map(|(ring, plane)| walls::convex_pieces(&ring).into_iter().map(move |r| (r, plane)))
+                .flat_map(|(ring, plane)| {
+                    let pieces = if ring.len() == 3 { vec![ring] } else { walls::convex_pieces(&ring) };
+                    pieces.into_iter().map(move |r| (r, plane))
+                })
                 .collect()
         })
         .as_ref()
@@ -393,6 +396,20 @@ pub fn folds(m: &Model, t: &Toposolid) -> Vec<[[f64; 3]; 2]> {
             _ => None,
         })
         .collect()
+}
+
+/// [`folds`] as a view draws them: less where something digs the ground open ([`crate::site::excavate::Pits`]).
+pub fn folds_shown(m: &Model, t: &Toposolid) -> Vec<[[f64; 3]; 2]> {
+    let folds = folds(m, t);
+    if folds.is_empty() {
+        return folds;
+    }
+    let pits = crate::site::excavate::Pits::of(m, t);
+    let clear = |[a, b]: [[f64; 3]; 2]| {
+        let at = move |s: f64| std::array::from_fn(|i| a[i] + (b[i] - a[i]) * s);
+        pits.clear(P2(a[0], a[1]), P2(b[0], b[1])).into_iter().map(move |(s, e)| [at(s), at(e)])
+    };
+    folds.into_iter().flat_map(clear).collect()
 }
 
 /// `ring` (convex) in two: where `f` is 0 or more, and where it is less. Either is empty where nothing of the ring is there.

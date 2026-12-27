@@ -99,7 +99,8 @@ fn same(base: &Scene, first: &Model, now: &Model, what: &str) -> bool {
     };
     let patch = match (base.patch(first, now, &|| false), made) {
         (Patched::Some(patch), Some(made)) => {
-            assert_eq!(patch.gone, made, "{what}: gone is what was made again");
+            let shafts = shafts_redrawn(first, now, &made);
+            assert_eq!(patch.gone, &made | &shafts, "{what}: gone is what was made again, and the shafts that follow its slabs");
             patch
         }
         (Patched::Whole, None) => return false,
@@ -125,6 +126,15 @@ fn same(base: &Scene, first: &Model, now: &Model, what: &str) -> bool {
         let k = t.texture() as usize;
         assert_eq!(p.skins.get(k).is_some_and(Option::is_some), full.skins.get(k).is_some_and(Option::is_some), "{what}: texture {k}");
     }
+    let drawn = |strokes: &[super::Stroke]| {
+        let mut out: Vec<String> = strokes.iter().map(|s| format!("{s:?}")).collect();
+        out.sort();
+        out
+    };
+    let mut both: Vec<_> = base.strokes.iter().filter(|s| !patch.gone.contains(&s.owner)).cloned().collect();
+    both.extend(p.strokes.iter().cloned());
+    assert_eq!(drawn(&both), drawn(&full.strokes), "{what}: the lines both draw");
+    assert_eq!(drawn(&full.strokes), drawn(&strokes_of(now)), "{what}: the lines of a scene made whole");
     assert!(p.placements.is_empty() && p.shapes.is_empty(), "{what}: no copies held once");
     assert!(p.levels.is_empty() && p.boxes.is_empty() && p.scans.is_empty() && p.masses.is_empty(), "{what}: the scene before's");
     assert!(p.table.next >= base.table.next, "{what}: numbered past the scene before's planes");
@@ -265,4 +275,65 @@ fn a_shaft_draws_its_opening_contour_on_the_host_floor_in_3d() {
     let strokes: Vec<_> = strokes_of(&s.model).into_iter().filter(|stroke| stroke.owner == shaft).collect();
     assert_eq!(strokes.len(), 4, "the shaft owns the four edges of its opening on the floor surface");
     assert!(strokes.iter().all(|stroke| stroke.ends.iter().all(|p| p[2].is_finite())));
+}
+
+/// The ground's contours and the shafts' outlines are lines of the scene, in a project with no family that has model lines too.
+#[test]
+fn an_edit_keeps_the_grounds_contours_and_moves_the_shafts_outlines() {
+    let mut s = Session::new();
+    s.script(
+        r#"floor {"boundary": [[0,0],[6000,0],[6000,6000],[0,6000]]}
+           shaft {"boundary": [[2000,2000],[3000,2000],[3000,3000],[2000,3000]], "base_offset": -1000, "height": 5000}"#,
+    )
+    .unwrap();
+    far_columns(&mut s);
+    assert!(s.model.families.values().all(|f| f.model_lines.is_empty()));
+    let (floor, shaft) = (of(&s, "floor")[0], of(&s, "shaft")[0]);
+    let ground = json!({"boundary": [[10000, 0], [30000, 0], [30000, 20000], [10000, 20000]], "points": [[10000, 0, 0], [30000, 0, 0], [30000, 20000, 4000], [10000, 20000, 4000]]});
+    let first = Arc::clone(&s.model);
+    let base = Scene::new(&first);
+    let owned = |m: &Model, id: Id| strokes_of(m).iter().filter(|s| s.owner == id).count();
+    assert_eq!(owned(&first, shaft), 4);
+
+    let solid = s.execute("toposolid", &ground).unwrap()["id"].as_u64().unwrap();
+    assert!(owned(&s.model, solid) > 0, "contours");
+    assert!(same(&base, &first, &s.model, "the first ground"));
+    // The outline follows the slab up, and none is left where it was.
+    s.execute("modify", &json!({"id": floor, "offset": 500})).unwrap();
+    assert!(same(&base, &first, &s.model, "a slab under a shaft raised"));
+
+    let grounded = Arc::clone(&s.model);
+    let base = Scene::new(&grounded);
+    s.execute("move", &json!({"ids": [solid], "by": [500, 0]})).unwrap();
+    assert!(same(&base, &grounded, &s.model, "the ground moved"));
+    s.execute("delete", &json!({"ids": [floor]})).unwrap();
+    assert_eq!(owned(&s.model, shaft), 0, "no slab to open");
+    assert!(same(&base, &grounded, &s.model, "the slab under a shaft deleted"));
+}
+
+/// A picture of one pixel for each of `owners`, each showing its patterned face.
+fn patterned(faces: &[(Id, f64)]) -> Image {
+    let n = faces.len() as u32;
+    let face = |(owner, x): &(Id, f64)| super::PatternedFace { owner: *owner, material: 1, tris: vec![[[*x, 0.0, 0.0]; 3]] };
+    Image {
+        hit: std::sync::Arc::new((0..n).collect()),
+        owners: std::sync::Arc::new(faces.iter().map(|(id, _)| *id).collect()),
+        surfaces: Some(std::sync::Arc::new(super::Surfaces {
+            list: faces.iter().map(face).collect(),
+            of: (0..n).map(|k| (k, k)).collect(),
+        })),
+        ..Image::blank(n, 1)
+    }
+}
+
+#[test]
+fn a_picture_joined_from_parts_keeps_each_parts_patterned_faces() {
+    let mut whole = Image::blank(4, 1);
+    // The second face of the left part goes on in the right one.
+    whole.put(&patterned(&[(1, 0.0), (2, 5.0)]), (0, 0), (0, 0), (2, 1));
+    whole.put(&patterned(&[(2, 5.0), (3, 9.0)]), (0, 0), (2, 0), (2, 1));
+    let all = whole.surfaces.as_ref().unwrap();
+    assert_eq!(all.list.iter().map(|f| f.owner).collect::<Vec<_>>(), [1, 2, 3], "a face in two parts is held once");
+    let shown: Vec<Id> = whole.hit.iter().map(|t| all.list[all.of[t] as usize].owner).collect();
+    assert_eq!(shown, [1, 2, 2, 3]);
 }

@@ -493,16 +493,7 @@ pub(crate) fn face_line_in(m: &Model, id: Id, face: Face, offset: f64, index: Op
 /// force there, its corner shared as that phase's layers share it.
 pub(crate) fn face_line_in_phase(m: &Model, id: Id, face: Face, offset: f64, index: Option<&Index>, phase: Option<&str>) -> Option<Curve> {
     let w = m.wall(id)?;
-<<<<<<< Updated upstream
-    let base = face_offset_in_phase(m, w, face, phase).or_else(|| match face {
-        Face::ExteriorCore => face_offset_in_phase(m, w, Face::ExteriorFinish, phase),
-        Face::InteriorCore => face_offset_in_phase(m, w, Face::InteriorFinish, phase),
-        _ => None,
-    })?;
-    let at = base + face.away(offset);
-=======
     let at = face_at_in_phase(m, w, face, offset, phase)?;
->>>>>>> Stashed changes
     let axis = Axis::of(w);
     // A face that is one of the layers' boundaries keeps the corner a compound type shares; any other line is cut
     // where the wall's cap crosses it.
@@ -1690,20 +1681,6 @@ pub fn prisms(m: &Model, id: Id, openings: bool) -> Vec<Prism> {
 
 pub(crate) fn prisms_in(m: &Model, id: Id, openings: bool, index: Option<&Index>) -> Vec<Prism> {
     prisms_in_phase(m, id, openings, index, None)
-<<<<<<< Updated upstream
-}
-
-/// [`prisms_in`] in `phase` (none: the last phase): the solid is the composition in
-/// force there, faces, caps and corners alike.
-pub(crate) fn prisms_in_phase(m: &Model, id: Id, openings: bool, index: Option<&Index>, phase: Option<&str>) -> Vec<Prism> {
-    prisms_holed(m, id, openings, true, index, phase)
-}
-
-/// [`prisms_in`], every opening its rectangle, voids or none: what stands where cutting by the voids fails.
-/// The same, in `phase` (none: the last phase).
-pub(crate) fn prisms_rect_in_phase(m: &Model, id: Id, index: Option<&Index>, phase: Option<&str>) -> Vec<Prism> {
-    prisms_holed(m, id, true, false, index, phase)
-=======
 }
 
 /// [`prisms_in`] in `phase` (none: the last phase): the solid is the composition in
@@ -1748,7 +1725,6 @@ pub(crate) fn between_voids(m: &Model, id: Id, voids: &[Vec<[crate::view3d::P3; 
 /// [`prisms_in`], every opening its rectangle, voids or none: what stands where cutting by the voids fails, in `phase` (none: the last phase).
 pub(crate) fn prisms_rect_in_phase(m: &Model, id: Id, index: Option<&Index>, phase: Option<&str>) -> Vec<Prism> {
     prisms_holed(m, id, true, false, index, &[], phase)
->>>>>>> Stashed changes
 }
 
 /// The doors and windows in wall `id`, in order of id: the openings `index` lists in it, or the wall's referrers in the
@@ -1784,9 +1760,6 @@ pub(crate) fn host_voids_in_phase(m: &Model, id: Id, index: Option<&Index>, phas
     out
 }
 
-<<<<<<< Updated upstream
-fn prisms_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&Index>, phase: Option<&str>) -> Vec<Prism> {
-=======
 fn prisms_holed(
     m: &Model,
     id: Id,
@@ -1796,7 +1769,6 @@ fn prisms_holed(
     between: &[f64],
     phase: Option<&str>,
 ) -> Vec<Prism> {
->>>>>>> Stashed changes
     let Some(w) = m.wall(id) else { return Vec::new() };
     let guid = m.guid(id);
     let axis = Axis::of(w);
