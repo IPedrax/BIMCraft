@@ -4,13 +4,14 @@
 //! OK or Apply puts them on the type (`type`). Also Edit Hosts and Edit Path, for one railing selected.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use bimcraft_core::family::Category;
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{
-    AtPosts, Bracket, BracketTo, Element, Fitting, Grows, Id, Model, POST_PAST, PanelPart, ParameterKind, PartAt, PartShape, Placing,
-    PostKind, PostPart, RailEnd, RailPart, RailProfile, RailRole, RailingPartKind, RailingType, RunOn, Scope, Transition, WireMesh,
+    AtPosts, Bracket, BracketTo, Element, Fitting, Grows, Id, MAX_COORD, Model, POST_PAST, PanelPart, ParameterKind, PartAt, PartShape,
+    Placing, PostKind, PostPart, RailEnd, RailPart, RailProfile, RailRole, RailingPartKind, RailingType, RunOn, Scope, Transition,
+    WireMesh,
 };
 use bimcraft_core::railings::{self, Piece, Which};
 use bimcraft_core::units::Units;
@@ -53,15 +54,28 @@ fn sample_length(posts: &[PostPart]) -> f64 {
     posts.iter().filter(|p| p.kind == PostKind::Post && p.spacing > 0.0).map(|p| p.spacing * 2.0).reduce(f64::min).unwrap_or(2400.0)
 }
 
-/// A length in a field of the project's units, dragged or typed.
-fn length(ui: &mut Ui, v: &mut f64, units: Units) {
-    ui.add(
-        DragValue::new(v)
-            .speed(5.0)
-            .custom_formatter(move |x, _| units.field(x))
-            .custom_parser(move |s| units.parse(s))
-            .update_while_editing(false),
-    );
+/// The landings a railing crosses, kept while it is looked at: worked out again only when the model changed.
+pub(crate) struct Landings {
+    model: Weak<Model>,
+    id: Id,
+    /// Which host, which landing there, where, and how high.
+    at: Vec<(usize, usize, P2, f64)>,
+}
+
+/// How wide a field for a number is, the same for each.
+const FIELD: f32 = 108.0;
+
+/// A length in a field of the project's units (`length.rs`), dragged or typed.
+fn length(ui: &mut Ui, v: &mut f64) {
+    number(ui, crate::length::model(v, -MAX_COORD..=MAX_COORD));
+}
+
+/// A number's field, as wide as the others.
+fn number(ui: &mut Ui, field: DragValue) {
+    ui.scope(|ui| {
+        ui.spacing_mut().interact_size.x = FIELD;
+        ui.add(field);
+    });
 }
 
 /// A drop-down of `options`, by what each reads as.
@@ -81,7 +95,12 @@ fn section(ui: &mut Ui, title: &str, rows: impl FnOnce(&mut Ui)) {
     ui.add_space(6.0);
     ui.label(RichText::new(t(title)).strong());
     ui.separator();
-    Grid::new(("railing-section", title)).num_columns(2).min_col_width(150.0).spacing(vec2(10.0, 6.0)).show(ui, rows);
+    grid(ui, title, rows);
+}
+
+/// Rows that need no name over them; `id` tells them from the other sections'.
+fn grid(ui: &mut Ui, id: &str, rows: impl FnOnce(&mut Ui)) {
+    Grid::new(("railing-section", id)).num_columns(2).min_col_width(150.0).spacing(vec2(10.0, 6.0)).show(ui, rows);
 }
 
 /// A row of a section: its label, and what it holds.
@@ -290,7 +309,12 @@ impl RailingEditor {
                 self.add_post(PostKind::Baluster);
             }
             let panel = ui.add_enabled_ui(self.panel.is_none(), |ui| ui.add_sized(wide, egui::Button::new(t("+ Panel"))));
-            if panel.inner.on_hover_text(t("Add a panel between the posts")).clicked() {
+            if panel
+                .inner
+                .on_hover_text(t("Add a panel between the posts"))
+                .on_disabled_hover_text(t("A railing has one panel between each pair of posts."))
+                .clicked()
+            {
                 self.add_panel();
             }
             ui.end_row();
@@ -346,7 +370,6 @@ impl RailingEditor {
 
     /// The middle column: the picked part's parameters, by section.
     fn parameters(&mut self, ui: &mut Ui, m: &Model) {
-        let units = m.units;
         let none = t("None").to_string();
         let materials: Vec<(String, String)> =
             std::iter::once((String::new(), none.clone())).chain(m.materials.keys().map(|k| (k.clone(), k.clone()))).collect();
@@ -402,9 +425,9 @@ impl RailingEditor {
                     r.profile = now.1;
                     if r.profile.is_none() {
                         let round = r.shape == PartShape::Circle;
-                        row(ui, if round { msg!("Diameter") } else { msg!("Width") }, |ui| length(ui, &mut r.width, units));
+                        row(ui, if round { msg!("Diameter") } else { msg!("Width") }, |ui| length(ui, &mut r.width));
                         if !round {
-                            row(ui, msg!("Height of the bar"), |ui| length(ui, &mut r.depth, units));
+                            row(ui, msg!("Height of the bar"), |ui| length(ui, &mut r.depth));
                         }
                     }
                 });
@@ -418,8 +441,8 @@ impl RailingEditor {
                 }
                 section(ui, msg!("Position"), |ui| {
                     let height = if r.profile.is_some() { msg!("Height of its origin") } else { msg!("Height of its top") };
-                    row(ui, height, |ui| length(ui, &mut r.height, units));
-                    row(ui, msg!("Side offset"), |ui| length(ui, &mut r.offset, units));
+                    row(ui, height, |ui| length(ui, &mut r.height));
+                    row(ui, msg!("Side offset"), |ui| length(ui, &mut r.offset));
                 });
                 hint(
                     ui,
@@ -427,7 +450,8 @@ impl RailingEditor {
                         "The height is measured from the stair nosing or the floor. A side offset moves it to the left (plus) or right (minus) of the railing line."
                     ),
                 );
-                section(ui, msg!("Material"), |ui| {
+                ui.add_space(6.0);
+                grid(ui, "Material", |ui| {
                     row(ui, msg!("Material"), |ui| pick(ui, "rail-material", &mut r.material, &materials));
                 });
                 section(ui, msg!("Posts"), |ui| {
@@ -442,7 +466,7 @@ impl RailingEditor {
                         r.cap = 0.0;
                     }
                     row(ui, msg!("Cap diameter"), |ui| {
-                        ui.add_enabled_ui(over, |ui| length(ui, &mut r.cap, units));
+                        ui.add_enabled_ui(over, |ui| length(ui, &mut r.cap));
                     });
                 });
                 hint(ui, msg!("A cap is the rail widened to a circle over each post it runs over, where it is level. 0 makes none."));
@@ -474,11 +498,11 @@ impl RailingEditor {
                         });
                     }
                     if let Some(b) = &mut r.bracket {
-                        row(ui, msg!("Bracket spacing"), |ui| length(ui, &mut b.spacing, units));
-                        row(ui, msg!("Bracket diameter"), |ui| length(ui, &mut b.width, units));
-                        row(ui, msg!("Bracket drop below the rail"), |ui| length(ui, &mut b.drop, units));
+                        row(ui, msg!("Bracket spacing"), |ui| length(ui, &mut b.spacing));
+                        row(ui, msg!("Bracket diameter"), |ui| length(ui, &mut b.width));
+                        row(ui, msg!("Bracket drop below the rail"), |ui| length(ui, &mut b.drop));
                         if b.to == BracketTo::Wall {
-                            row(ui, msg!("Wall to the rail's middle"), |ui| length(ui, &mut b.reach, units));
+                            row(ui, msg!("Wall to the rail's middle"), |ui| length(ui, &mut b.reach));
                         }
                         row(ui, msg!("Bracket material"), |ui| pick(ui, "bracket-material", &mut b.material, &materials));
                     }
@@ -513,13 +537,18 @@ impl RailingEditor {
                         (Some(ends), Some(x)) => Some(RunOn { ends, ..x }),
                     };
                     if let Some(x) = &mut r.run_on {
-                        row(ui, msg!("Past the top step"), |ui| length(ui, &mut x.top, units));
+                        row(ui, msg!("Past the top step"), |ui| length(ui, &mut x.top));
                         row(ui, msg!("Past the bottom step, in treads"), |ui| {
-                            ui.add(DragValue::new(&mut x.bottom).range(0.0..=10.0).speed(0.1).max_decimals(2));
+                            number(ui, DragValue::new(&mut x.bottom).range(0.0..=10.0).speed(0.1).max_decimals(2));
                         });
                         row(ui, "", |ui| {
-                            if ui.button(t("As the building code asks")).clicked() {
-                                *x = railings::run_on_code(m, x.ends);
+                            let code = railings::run_on_code(m, x.ends);
+                            let tip = tf(
+                                "{}: {} past the top step, {} treads past the bottom one",
+                                &[t(&m.building_code().name), &m.with_unit(code.top), &((code.bottom * 100.0).round() / 100.0).to_string()],
+                            );
+                            if ui.button(t("Set to Building Code")).on_hover_text(tip).clicked() {
+                                *x = code;
                             }
                         });
                     }
@@ -531,13 +560,13 @@ impl RailingEditor {
                         (Fitting::Mitred, t("Mitered").to_string()),
                     ];
                     row(ui, msg!("Where the slope changes"), |ui| pick(ui, "rail-fitting", &mut r.fitting, &bends));
-                    row(ui, msg!("Round where the slope changes"), |ui| length(ui, &mut r.bend, units));
-                    row(ui, msg!("Round at corners"), |ui| length(ui, &mut r.corner, units));
+                    row(ui, msg!("Round where the slope changes"), |ui| length(ui, &mut r.bend));
+                    row(ui, msg!("Round at corners"), |ui| length(ui, &mut r.corner));
                 });
                 hint(ui, msg!("The radius of the curve. 0 makes a sharp corner."));
                 section(ui, msg!("Ends"), |ui| {
-                    row(ui, msg!("Extend at the start"), |ui| length(ui, &mut r.extend_start, units));
-                    row(ui, msg!("Extend at the end"), |ui| length(ui, &mut r.extend_end, units));
+                    row(ui, msg!("Extend at the start"), |ui| length(ui, &mut r.extend_start));
+                    row(ui, msg!("Extend at the end"), |ui| length(ui, &mut r.extend_end));
                 });
                 hint(ui, msg!("The rail goes on past the end of the railing by this much, level. Each railing can add more."));
                 part_params(ui, m, "railingrail", Scope::Type, &mut r.params);
@@ -569,9 +598,9 @@ impl RailingEditor {
                     }
                     if q.family.is_none() {
                         let round = q.shape == PartShape::Circle;
-                        row(ui, if round { msg!("Diameter") } else { msg!("Width (across)") }, |ui| length(ui, &mut q.width, units));
+                        row(ui, if round { msg!("Diameter") } else { msg!("Width (across)") }, |ui| length(ui, &mut q.width));
                         if !round {
-                            row(ui, msg!("Depth (along)"), |ui| length(ui, &mut q.depth, units));
+                            row(ui, msg!("Depth (along)"), |ui| length(ui, &mut q.depth));
                         }
                     }
                 });
@@ -611,17 +640,17 @@ impl RailingEditor {
                     } else {
                         row(ui, msg!("Stands on"), |ui| pick(ui, "post-bottom", &mut q.bottom, &refs(msg!("Floor or stair"))));
                     }
-                    row(ui, msg!("Bottom offset"), |ui| length(ui, &mut q.bottom_offset, units));
+                    row(ui, msg!("Bottom offset"), |ui| length(ui, &mut q.bottom_offset));
                 });
                 section(ui, msg!("Top"), |ui| {
                     row(ui, msg!("Goes up to"), |ui| pick(ui, "post-top", &mut q.top, &refs(msg!("Top of the railing"))));
-                    row(ui, msg!("Top offset"), |ui| length(ui, &mut q.top_offset, units));
+                    row(ui, msg!("Top offset"), |ui| length(ui, &mut q.top_offset));
                     // How far a newel runs past the rails that end in it.
                     if post {
                         let was = q.past.unwrap_or(POST_PAST);
                         let mut now = was;
                         row(ui, msg!("Height above the rail"), |ui| {
-                            ui.add_enabled_ui(self.rails.iter().any(|r| r.at_posts == AtPosts::Stops), |ui| length(ui, &mut now, units))
+                            ui.add_enabled_ui(self.rails.iter().any(|r| r.at_posts == AtPosts::Stops), |ui| length(ui, &mut now))
                                 .response
                                 .on_hover_text(t("How far the post stands above a rail that stops at it"));
                         });
@@ -654,7 +683,7 @@ impl RailingEditor {
                         ];
                         row(ui, msg!("Placing"), |ui| pick(ui, "baluster-placing", &mut q.justify, &places));
                         if q.justify != Placing::Spread || q.single {
-                            row(ui, msg!("Pattern offset"), |ui| length(ui, &mut q.shift, units));
+                            row(ui, msg!("Pattern offset"), |ui| length(ui, &mut q.shift));
                         }
                     }
                     let label = match by {
@@ -664,7 +693,7 @@ impl RailingEditor {
                         SpaceBy::One => None,
                     };
                     if let Some(label) = label {
-                        row(ui, label, |ui| length(ui, &mut q.spacing, units));
+                        row(ui, label, |ui| length(ui, &mut q.spacing));
                     }
                     if post {
                         let mut ends = !q.skip_ends;
@@ -694,7 +723,7 @@ impl RailingEditor {
                             });
                         }
                     }
-                    row(ui, msg!("Side offset"), |ui| length(ui, &mut q.offset, units));
+                    row(ui, msg!("Side offset"), |ui| length(ui, &mut q.offset));
                 });
                 if post {
                     hint(
@@ -706,7 +735,8 @@ impl RailingEditor {
                 } else {
                     hint(ui, SpaceBy::of(q).about());
                 }
-                section(ui, msg!("Material"), |ui| {
+                ui.add_space(6.0);
+                grid(ui, "Material", |ui| {
                     row(ui, msg!("Material"), |ui| pick(ui, "post-material", &mut q.material, &materials));
                 });
                 part_params(ui, m, if post { "railingpost" } else { "railingbaluster" }, Scope::Type, &mut q.params);
@@ -715,7 +745,7 @@ impl RailingEditor {
                 let Some(pn) = &mut self.panel else { return };
                 ui.heading(t("Panel"));
                 section(ui, msg!("Shape"), |ui| {
-                    row(ui, msg!("Thickness"), |ui| length(ui, &mut pn.thickness, units));
+                    row(ui, msg!("Thickness"), |ui| length(ui, &mut pn.thickness));
                     let mut welded = pn.mesh.is_some();
                     row(ui, msg!("Welded wire mesh"), |ui| {
                         ui.checkbox(&mut welded, "").on_hover_text(t("Wires welded to each other, in place of a sheet"));
@@ -724,24 +754,25 @@ impl RailingEditor {
                         pn.mesh = welded.then_some(WireMesh { wire: 5.0, across: 50.0, up: 50.0 });
                     }
                     if let Some(x) = &mut pn.mesh {
-                        row(ui, msg!("Wire thickness"), |ui| length(ui, &mut x.wire, units));
-                        row(ui, msg!("Between wires, across"), |ui| length(ui, &mut x.across, units));
-                        row(ui, msg!("Between wires, up"), |ui| length(ui, &mut x.up, units));
+                        row(ui, msg!("Wire thickness"), |ui| length(ui, &mut x.wire));
+                        row(ui, msg!("Wire Spacing Across"), |ui| length(ui, &mut x.across));
+                        row(ui, msg!("Wire Spacing Up"), |ui| length(ui, &mut x.up));
                     }
                 });
                 section(ui, msg!("Bottom"), |ui| {
-                    row(ui, msg!("Height above floor"), |ui| length(ui, &mut pn.bottom, units));
+                    row(ui, msg!("Height above floor"), |ui| length(ui, &mut pn.bottom));
                 });
                 section(ui, msg!("Top"), |ui| {
                     row(ui, msg!("Goes up to"), |ui| pick(ui, "panel-top", &mut pn.top, &refs(msg!("Top of the railing"))));
-                    row(ui, msg!("Gap at the top"), |ui| length(ui, &mut pn.top_gap, units));
+                    row(ui, msg!("Gap at the top"), |ui| length(ui, &mut pn.top_gap));
                 });
                 section(ui, msg!("Sides"), |ui| {
-                    row(ui, msg!("Gap at the posts"), |ui| length(ui, &mut pn.side_gap, units));
-                    row(ui, msg!("Side offset"), |ui| length(ui, &mut pn.offset, units));
+                    row(ui, msg!("Gap at the posts"), |ui| length(ui, &mut pn.side_gap));
+                    row(ui, msg!("Side offset"), |ui| length(ui, &mut pn.offset));
                 });
                 hint(ui, msg!("There is one panel between each pair of posts."));
-                section(ui, msg!("Material"), |ui| {
+                ui.add_space(6.0);
+                grid(ui, "Material", |ui| {
                     row(ui, msg!("Material"), |ui| pick(ui, "panel-material", &mut pn.material, &materials));
                 });
                 part_params(ui, m, "railingpanel", Scope::Type, &mut pn.params);
@@ -1159,7 +1190,7 @@ pub(crate) fn part_params(ui: &mut Ui, m: &Model, category: &str, scope: Scope, 
                     }
                     ParameterKind::Length => {
                         let mut x = now.as_ref().and_then(Value::as_f64).unwrap_or(0.0);
-                        length(ui, &mut x, m.units);
+                        length(ui, &mut x);
                         (Some(x) != now.as_ref().and_then(Value::as_f64) && (now.is_some() || x != 0.0)).then(|| json!(x))
                     }
                     _ => {
@@ -1349,42 +1380,48 @@ impl BimApp {
         true
     }
 
-    /// Each landing railing `id` crosses: how its rails go there and by what fittings, as its type says or its own. Worked out only
-    /// while it is open.
-    fn railing_landings(&mut self, ui: &mut Ui, m: &Model, id: Id, rl: &bimcraft_core::model::Railing) {
+    /// Each landing railing `id` crosses, a group of the palette: how its rails go there and by what fittings, as its type says or
+    /// its own. Worked out once for the model as it is.
+    fn railing_landings(&mut self, ui: &mut Ui, model: &Arc<Model>, id: Id, rl: &bimcraft_core::model::Railing) {
+        let m = model.as_ref();
+        let kept = self.railing_landings.take().filter(|k| k.id == id && Weak::ptr_eq(&k.model, &Arc::downgrade(model)));
+        let kept = kept.unwrap_or_else(|| Landings { model: Arc::downgrade(model), id, at: railings::landings(m, rl) });
         let mut change: Option<Value> = None;
-        egui::CollapsingHeader::new(t("Landings")).id_salt("railing-landings").show(ui, |ui| {
-            let landings = railings::landings(m, rl);
-            if landings.is_empty() {
-                ui.label(RichText::new(t("It crosses no landing.")).small().color(pal().muted));
-            }
-            // Up a core several stand one over another: each by how high it is.
-            for (n, (host, landing, _, z)) in landings.into_iter().enumerate() {
-                let own = rl.junctions.iter().find(|j| (j.host, j.landing) == (host, landing));
-                ui.label(tf("Landing {} at {}", &[&(n + 1).to_string(), &m.units.length_with_unit(z)]));
-                let mut pick = |ui: &mut Ui, key: &str, now: Option<Value>, all: &[(Value, &str)]| {
-                    let by_type = t("By type");
-                    let shown = all.iter().find(|(v, _)| Some(v) == now.as_ref()).map_or(by_type, |(_, l)| l);
-                    egui::ComboBox::from_id_salt(("railing-landing", key, host, landing)).selected_text(shown).width(220.0).show_ui(
-                        ui,
-                        |ui| {
-                            if ui.selectable_label(now.is_none(), by_type).clicked() {
-                                change = Some(json!({"id": id, "host": host, "landing": landing, key: null}));
-                            }
-                            for (v, label) in all {
-                                if ui.selectable_label(now.as_ref() == Some(v), *label).clicked() {
-                                    change = Some(json!({"id": id, "host": host, "landing": landing, key: v}));
-                                }
-                            }
-                        },
-                    );
-                };
+        let group = msg!("Landings");
+        let open = !self.collapsed.contains(group);
+        if !kept.at.is_empty() && crate::properties::group_header(ui, t(group), open) && !self.collapsed.remove(group) {
+            self.collapsed.insert(group);
+        }
+        // Up a core several stand one over another: each by how high it is.
+        for (n, (host, landing, _, z)) in kept.at.iter().enumerate().filter(|_| open) {
+            let own = rl.junctions.iter().find(|j| (j.host, j.landing) == (*host, *landing));
+            ui.label(tf("Landing {} at {}", &[&(n + 1).to_string(), &m.with_unit(*z)]));
+            let mut pick = |ui: &mut Ui, label: &'static str, key: &str, now: Option<Value>, all: &[(Value, &str)]| {
+                let by_type = t("By type");
+                let shown = all.iter().find(|(v, _)| Some(v) == now.as_ref()).map_or(by_type, |(_, l)| l);
+                let name = ui.label(t(label));
+                let combo = egui::ComboBox::from_id_salt(("railing-landing", key, host, landing));
+                let combo = combo.selected_text(shown).width(ui.available_width()).truncate().show_ui(ui, |ui| {
+                    if ui.selectable_label(now.is_none(), by_type).clicked() {
+                        change = Some(json!({"id": id, "host": host, "landing": landing, key: null}));
+                    }
+                    for (v, label) in all {
+                        if ui.selectable_label(now.as_ref() == Some(v), *label).clicked() {
+                            change = Some(json!({"id": id, "host": host, "landing": landing, key: v}));
+                        }
+                    }
+                });
+                combo.response.labelled_by(name.id).on_hover_text(shown);
+                ui.end_row();
+            };
+            crate::properties::grid(ui, ("railing-landing", n), |ui| {
                 let ways: Vec<(Value, &str)> = CONNECTIONS.iter().map(|(v, l)| (json!(v), t(l))).collect();
-                pick(ui, "transition", own.and_then(|j| j.transition).map(|v| json!(v)), &ways);
+                pick(ui, msg!("Rails"), "transition", own.and_then(|j| j.transition).map(|v| json!(v)), &ways);
                 let fittings = [(json!(Fitting::Eased), t("Curved fitting")), (json!(Fitting::Mitred), t("Mitered"))];
-                pick(ui, "fitting", own.and_then(|j| j.fitting).map(|v| json!(v)), &fittings);
-            }
-        });
+                pick(ui, msg!("Fittings"), "fitting", own.and_then(|j| j.fitting).map(|v| json!(v)), &fittings);
+            });
+        }
+        self.railing_landings = Some(kept);
         if let Some(c) = change {
             self.run("railing_junction", c);
         }
@@ -1409,7 +1446,7 @@ impl BimApp {
                 self.run("railing_part", json!({"id": id, "parts": gone, "exclude": false}));
             }
             if rl.host.is_some() || !rl.hosts.is_empty() {
-                self.railing_landings(ui, m, id, rl);
+                self.railing_landings(ui, model, id, rl);
             }
             ui.add(egui::Label::new(RichText::new(t("Press Tab over a part to pick it alone.")).small().color(pal().muted)).wrap());
             ui.separator();
@@ -1437,7 +1474,7 @@ impl BimApp {
                     let mut h = now;
                     ui.label(t("Height"));
                     ui.horizontal(|ui| {
-                        length(ui, &mut h, m.units);
+                        length(ui, &mut h);
                         if edit.height.is_some() && ui.small_button(t("As in the type")).clicked() {
                             changes = Some(json!({"height": null}));
                         }
@@ -1449,7 +1486,7 @@ impl BimApp {
                     if at.kind == RailingPartKind::Post {
                         let mut along = edit.moved;
                         ui.label(t("Moved along the railing"));
-                        length(ui, &mut along, m.units);
+                        length(ui, &mut along);
                         ui.end_row();
                         if (along - edit.moved).abs() > 1e-6 {
                             changes = Some(json!({"move": along}));
@@ -1463,7 +1500,7 @@ impl BimApp {
                     ] {
                         let mut x = now;
                         ui.label(t(label));
-                        length(ui, &mut x, m.units);
+                        length(ui, &mut x);
                         ui.end_row();
                         if (x - now).abs() > 1e-6 && x >= 0.0 {
                             changes = Some(json!({ key: x }));

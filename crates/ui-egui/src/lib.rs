@@ -1343,6 +1343,8 @@ pub struct BimApp {
     railing_hosts: Option<railingtype::HostEdit>,
     /// The one part of the selected railing Tab has gone to: what Properties and Delete then act on.
     railing_part: Option<(Id, bimcraft_core::model::PartAt)>,
+    /// The landings the railing in Properties crosses (`railingtype.rs`).
+    railing_landings: Option<railingtype::Landings>,
     /// The selected railing a right click was on and where in plan, a post offered there.
     railing_post_at: Option<(Id, P2)>,
     /// Go To View, while Edit Profile begun in a plan asks for a view that looks at the wall.
@@ -2994,6 +2996,7 @@ impl BimApp {
             curtain_opening_pick: None,
             curtain_wall_pick: None,
             railing_part: None,
+            railing_landings: None,
             railing_post_at: None,
             curtain_more: Vec::new(),
             curtain_hover: None,
@@ -10339,14 +10342,14 @@ impl BimApp {
                         combo.response.labelled_by(l.id).on_hover_text(t(tip));
                     };
                     pick(
-                        msg!("Along a wall:"),
+                        msg!("Along a Wall:"),
                         "railing-wall-type",
                         msg!("The same type"),
                         msg!("The railing type for a side of the stair that runs along a wall. The type picked goes down the open side."),
                         &mut self.railing_wall,
                     );
                     pick(
-                        msg!("Up the middle:"),
+                        msg!("Up the Middle:"),
                         "railing-middle-type",
                         msg!("No railing"),
                         msg!(

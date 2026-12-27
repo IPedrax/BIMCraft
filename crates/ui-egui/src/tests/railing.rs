@@ -406,6 +406,30 @@ fn check_guards_lists_an_open_edge_and_a_click_goes_to_it() {
 }
 
 #[test]
+fn a_railing_says_its_stair_by_name_and_sets_each_landing_in_a_group() {
+    let mut h = app_wide_tall(BOX);
+    let stair = json!({"start": [1500, 1000], "angle": 90, "width": 1000, "landings": [{"at": 6, "turn": 180}]});
+    let stair = h.state_mut().run("stair", stair).unwrap()["id"].clone();
+    h.state_mut().run("modify", json!({"id": stair, "params": {"Mark": "2"}}));
+    h.state_mut().run("railing", json!({"host": stair}));
+    let railing = ids(&h, "railing")[0];
+    h.state_mut().selection = vec![railing];
+    h.run();
+    assert!(h.query_by_label("Stair 2").is_some(), "its host by its mark");
+    h.get_by_label("Fittings");
+    h.get_all_by_role(Role::ComboBox).rfind(|c| c.value().as_deref() == Some("By type")).unwrap().click_accesskit();
+    h.run();
+    press(&mut h, "Mitered");
+    let own = |h: &Harness<BimApp>| match h.state().session.model.elements.get(railing) {
+        Some(bimcraft_core::model::Element::Railing(r)) => r.junctions.first().and_then(|j| j.fitting),
+        _ => None,
+    };
+    assert_eq!(own(&h), Some(bimcraft_core::model::Fitting::Mitred));
+    press(&mut h, "Landings");
+    assert!(h.query_by_label("Fittings").is_none(), "folded away");
+}
+
+#[test]
 fn check_guards_names_a_stair_by_its_mark_and_folds_its_parts() {
     let mut h = app(BOX);
     let stair = h.state_mut().run("stair", json!({"start": [1000, 1500], "end": [4500, 1500], "width": 1000}));
@@ -470,6 +494,7 @@ fn railing_controls_shots() {
             if dark {
                 h.ctx.set_theme(egui::Theme::Dark);
             }
+            h.state_mut().run("units", json!({"length": "ft-in"}));
             let landings = json!([{"at": 6, "turn": 180}]);
             let stair = json!({"start": [1500, 1000], "angle": 90, "width": 1000, "landings": landings});
             let stair = h.state_mut().run("stair", stair).unwrap()["id"].clone();
@@ -477,8 +502,9 @@ fn railing_controls_shots() {
             let railing = ids(&h, "railing")[0];
             h.state_mut().selection = vec![railing];
             h.run();
-            h.get_by_label("Landings").click();
             shot(&mut h, "properties");
+            h.get_by_label("Closes the Top Floor's Opening").scroll_to_me();
+            shot(&mut h, "properties-close");
             h.state_mut().selection.clear();
             h.state_mut().set_tool(crate::Tool::Railing(Vec::new()));
             shot(&mut h, "options");
@@ -494,10 +520,12 @@ fn railing_controls_shots() {
             }
             h.get_by_label("At the stair's ends").scroll_to_me();
             shot(&mut h, "edit-rail");
+            h.get_by_label("Cap diameter").scroll_to_me();
+            shot(&mut h, "edit-purpose");
             press(&mut h, "+ Panel");
-            h.get_all_by_role(Role::CheckBox).last().unwrap().click_accesskit();
+            h.get_all_by_role(Role::CheckBox).next_back().unwrap().click_accesskit();
             h.run();
-            h.get_by_label("Between wires, up").scroll_to_me();
+            h.get_by_label("Wire Spacing Up").scroll_to_me();
             shot(&mut h, "edit-mesh");
         }
     }
