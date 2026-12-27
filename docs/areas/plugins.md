@@ -341,6 +341,11 @@ Markdown показывает само окно (плагин по-прежне�
 - `path` — путь; если `path` (или `file`) обязателен, окно сначала спрашивает его системным диалогом, как и
   раньше, и только с правом `files`.
 
+A text field may ask to be filled from the selection each time its command is opened, with `prefill` in its `x-bimcraft`:
+`selected_element_id` puts in the id of the one element selected, `selected_framing_key` the key of the framing member picked in
+it. With nothing selected, or several elements, the field is emptied. It stays an ordinary field to edit, so a plugin checks what
+it is sent; the CLI and the MCP server fill in nothing.
+
 Схема, которую хост не понимает (`type: object` внутри свойства, `array` без расширения, `oneOf`, `$ref` и
 т.п.), **не ломает плагин**: такое поле показывается как текстовое с сообщением «Unsupported field: …», а
 если поле обязательное — вызов отклоняется с понятной ошибкой. Значения формы живут в памяти окна и не
