@@ -4,8 +4,8 @@
 
 use crate::geom::{self, P2};
 use crate::model::{
-    AtPosts, Element, Fitting, Grows, Guid, MAX_BALUSTERS, MAX_POINTS, Model, PanelPart, PartAt, PartShape, Placing, PostKind, PostPart,
-    RailPart, RailProfile, Railing, RailingPartEdit, RailingPartKind, RailingPlace, RailingType, Transition,
+    AtPosts, Element, Fitting, Grows, Guid, MAX_BALUSTERS, MAX_POINTS, Model, PanelPart, PartAt, PartShape, PlaceOn, Placing, PostKind,
+    PostPart, RailPart, RailProfile, Railing, RailingPartEdit, RailingPartKind, RailingPlace, RailingType, Transition,
 };
 use crate::runs::Geom;
 use crate::view3d::P3;
@@ -1979,6 +1979,111 @@ pub(crate) fn place_edits(m: &mut Model) {
             }
         }
     }
+}
+
+/// The least two posts stand apart, whatever their size, and how far off a railing one may be asked for, mm.
+const APART: f64 = 10.0;
+const REACH: f64 = 1000.0;
+
+/// How far `p` is from railing `rl`'s line in plan, refused past a metre, where a post added there would be nowhere near.
+pub fn reach(m: &Model, rl: &Railing, p: P2) -> Result<(), String> {
+    let line = Line::new(crate::stairs::railing(m, rl));
+    let off = line.point(line.nearest(p)).map_or(f64::MAX, |(q, ..)| q.dist(p));
+    if off <= REACH {
+        return Ok(());
+    }
+    Err(format!("[{}, {}] is {off:.0} mm from the railing; give a point on it, or within {REACH} mm", p.0, p.1))
+}
+
+/// Why the posts the changes `edits` of railing `rl` put somewhere can't stand there: past its ends, or in another post.
+pub fn check_posts(m: &Model, rl: &Railing, edits: &[usize]) -> Result<(), String> {
+    let made = made(m, rl);
+    let Some(t) = m.types.railing.get(&rl.type_name) else { return Ok(()) };
+    let line = Line::new(crate::stairs::railing(m, rl));
+    let plan: Vec<P2> = line.pts.iter().map(|(p, _)| *p).collect();
+    let stretches = Ground::under_railing(m, rl, t, &plan).stretches(&plan);
+    let len = line.length();
+    let of = hand::edits_of(&rl.parts, &made);
+    let posts = stack(t).1;
+    // Each post there is: which, how far along it stands, how far it was asked for, and how deep it is.
+    let mut seen = std::collections::BTreeSet::new();
+    let stands: Vec<(&PartAt, f64, f64, f64)> = made
+        .iter()
+        .filter(|p| p.at.kind == RailingPartKind::Post && !p.gone && seen.insert(&p.at))
+        .filter_map(|p| {
+            let s = hand::station(&p.place, &stretches, len)?;
+            let moved = of.get(&p.at).and_then(|k| rl.parts.get(*k)).map_or(0.0, |e| e.moved);
+            // One added by hand has its place where it stands.
+            let asked = if p.added.is_some() { s } else { s + moved };
+            let deep = match p.which {
+                Which::Post(pi) => posts.get(pi).map_or(0.0, |x| {
+                    let shaped = x.family.as_ref().and_then(|f| uprights::size(m, f)).map(|(_, along)| along);
+                    shaped.unwrap_or_else(|| section(x.shape, x.width, x.depth))
+                }),
+                _ => 0.0,
+            };
+            Some((&p.at, asked.clamp(0.0, len), asked, deep))
+        })
+        .collect();
+    for (at, s, asked, deep) in &stands {
+        if !of.get(*at).is_some_and(|k| edits.contains(k)) {
+            continue;
+        }
+        if *asked < -0.5 || *asked > len + 0.5 {
+            return Err(format!("{} would stand {asked:.0} mm along a railing {len:.0} mm long; move it less", named(at)));
+        }
+        let near =
+            stands.iter().filter(|(other, ..)| other != at).find(|(_, x, _, d)| (x - s).abs() < ((deep + d) / 2.0).max(APART) - 0.01);
+        if let Some((other, x, ..)) = near {
+            return Err(format!(
+                "{} would stand in {}, {:.0} mm from its middle; move it further, or leave the other one out",
+                named(at),
+                named(other),
+                (x - s).abs()
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The railings of `m` whose own path was redrawn since `before`, each with what a hand changed on its plain line kept where it
+/// stood, not as far from the railing's start: a path begun earlier or drawn the other way leaves a short baluster in its place.
+/// A path moved or turned as it is takes them along.
+pub(crate) fn redrawn(m: &Model, before: &Model, changed: &[crate::ids::Id]) -> Vec<(crate::ids::Id, Railing)> {
+    let mut out = Vec::new();
+    for &id in changed {
+        let (Some(Element::Railing(now)), Some(Element::Railing(was))) = (m.elements.get(id), before.elements.get(id)) else { continue };
+        if now.parts.is_empty() || was.path.is_empty() || now.path.is_empty() || now.path == was.path {
+            continue;
+        }
+        let same = |a: &P2, b: &P2| a.dist(*b) < 0.01;
+        let turned = now.path.len() == was.path.len() && now.path.iter().zip(was.path.iter().rev()).all(|(a, b)| same(a, b));
+        let each = |p: &[P2]| p.windows(2).map(|w| w.first().zip(w.get(1)).map_or(0.0, |(a, b)| a.dist(*b))).collect::<Vec<_>>();
+        let (a, b) = (each(&now.path), each(&was.path));
+        if !turned && a.len() == b.len() && a.iter().zip(&b).all(|(x, y)| (x - y).abs() < 0.01) {
+            continue;
+        }
+        let old = Line::new(crate::stairs::railing(before, was));
+        let mut rl = now.clone();
+        for e in &mut rl.parts {
+            if turned {
+                e.moved = -e.moved + 0.0;
+                std::mem::swap(&mut e.extend_start, &mut e.extend_end);
+            }
+            let Some(at) = e.place.filter(|_| e.at.kind != RailingPartKind::Rail) else { continue };
+            e.place = match at.on {
+                PlaceOn::Start if turned => Some(RailingPlace { on: PlaceOn::End, ..at }),
+                PlaceOn::End if turned => Some(RailingPlace { on: PlaceOn::Start, ..at }),
+                PlaceOn::Line => old.point(at.along).map(|(p, ..)| place_near(m, now, p)),
+                _ => Some(at),
+            }
+            .or(Some(at));
+        }
+        if rl != *now {
+            out.push((id, rl));
+        }
+    }
+    out
 }
 
 /// How the families shaping railing `rl`'s posts and balusters fit it; nothing where none does.

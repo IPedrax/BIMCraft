@@ -914,3 +914,75 @@ fn a_landing_apart_ends_its_rails_there_and_a_host_taken_off_takes_its_changes_a
     let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
     assert!(rl.junctions.is_empty() && rl.parts.is_empty(), "{rl:?}");
 }
+
+#[test]
+fn a_post_put_by_hand_never_stands_in_another_and_what_waits_is_listed_and_let_go() {
+    let mut s = Session::new();
+    let ty = |spacing: f64| {
+        json!({"category": "railing", "name": "B", "rails": [{"name": "Top", "width": 50, "height": 1000}],
+        "posts": [{"name": "Post", "width": 40, "spacing": spacing, "skip_ends": false}, {"name": "Bar", "kind": "baluster", "width": 20, "spacing": 200, "top": "Top"}]})
+    };
+    run(&mut s, "type", ty(1000.0));
+    let id = run(&mut s, "railing", json!({"path": [[0, 0], [4000, 0]], "type": "B"}))["ids"][0].as_u64().unwrap();
+    let one = |i: usize| json!({"kind": "post", "name": "Post", "index": i});
+    let was = s.model.to_json().unwrap();
+    for (p, why) in [
+        (json!({"part": one(1), "move": 980}), "would stand in"),
+        (json!({"part": one(1), "move": 1e9}), "move it less"),
+        (json!({"part": one(1), "move": -1000}), "would stand in"),
+        (json!({"add": {"at": [2010, 0]}}), "would stand in"),
+        (json!({"add": {"at": [2500, 90000]}}), "from the railing"),
+        (json!({"add": {"at": [2500, 0], "nmae": "Post"}}), "nmae"),
+    ] {
+        let mut p = p;
+        p["id"] = json!(id);
+        let e = fails(&mut s, "railing_part", p);
+        assert!(e.contains(why), "{e}");
+    }
+    assert!(fails(&mut s, "railing_junction", json!({"id": id, "transiton": "raised"})).contains("transiton"));
+    assert_eq!(s.model.to_json().unwrap(), was);
+    // A post right beside another, clear of it, is fine.
+    run(&mut s, "railing_part", json!({"id": id, "part": one(1), "move": 950}));
+    run(&mut s, "railing_part", json!({"id": id, "part": one(1), "reset": true}));
+    // Its post gone with the spacing, a change waits, and can be let go.
+    let made = run(&mut s, "railing_part", json!({"id": id, "part": one(1), "height": 1300}));
+    assert_eq!(made["parts"].as_array().unwrap().iter().find(|p| p["index"] == 1).unwrap()["place"]["along"], json!(1000.0));
+    assert!(made.get("waiting").is_none());
+    run(&mut s, "type", ty(4000.0));
+    let listed = run(&mut s, "railing_part", json!({"id": id}));
+    assert_eq!(listed["waiting"][0]["height"], json!(1300.0), "{listed}");
+    assert!(run(&mut s, "railing_part", json!({"id": id, "forget_waiting": true})).get("waiting").is_none());
+    run(&mut s, "type", ty(1000.0));
+    assert!(along_x(&s, id, RailingPartKind::Post).iter().all(|p| (p.1 - 1000.0).abs() < 100.0));
+}
+
+#[test]
+fn what_a_hand_changed_stays_where_it_stood_when_the_path_is_redrawn() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "type",
+        json!({"category": "railing", "name": "B", "rails": [{"name": "Top", "width": 50, "height": 1000}],
+        "posts": [{"name": "Post", "width": 40, "spacing": 1000}]}),
+    );
+    let id = run(&mut s, "railing", json!({"path": [[0, 0], [4000, 0]], "type": "B"}))["ids"][0].as_u64().unwrap();
+    let one = |i: usize| json!({"kind": "post", "name": "Post", "index": i});
+    run(&mut s, "railing_part", json!({"id": id, "part": one(1), "height": 1300}));
+    run(&mut s, "railing_part", json!({"id": id, "part": one(0), "height": 1400}));
+    let tall = |s: &Session| {
+        let mut all: Vec<_> = along_x(s, id, RailingPartKind::Post).into_iter().filter(|p| p.1 > 1200.0).collect();
+        all.sort_by(|a, b| a.0.total_cmp(&b.0));
+        all
+    };
+    assert_eq!(tall(&s), [(0.0, 1400.0), (1000.0, 1300.0)]);
+    // Drawn the other way: each on its own post still.
+    run(&mut s, "modify", json!({"id": id, "path": [[4000, 0], [0, 0]]}));
+    assert_eq!(tall(&s), [(0.0, 1400.0), (1000.0, 1300.0)]);
+    run(&mut s, "modify", json!({"id": id, "path": [[0, 0], [4000, 0]]}));
+    // Begun 2 m earlier: the one on the line stays; the one at the start is the start's.
+    run(&mut s, "modify", json!({"id": id, "path": [[-2000, 0], [4000, 0]]}));
+    assert_eq!(tall(&s), [(-2000.0, 1400.0), (1000.0, 1300.0)]);
+    // Moved whole, they go along.
+    run(&mut s, "move", json!({"ids": [id], "by": [500, 0]}));
+    assert_eq!(tall(&s), [(-1500.0, 1400.0), (1500.0, 1300.0)]);
+}

@@ -3010,7 +3010,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Railing Part"),
         &[],
         "{id, part?: {kind: rail|post|baluster|panel, name?, index}, parts?: [part, …], add?: {at: [x, y], name?}, exclude?, move?: mm, height?: mm|null, extend_start?, \
-         extend_end?, material?: name|null, params?: {name: value|null}, reset?} changes one part of railing `id` (or each of \
+         extend_end?, material?: name|null, params?: {name: value|null}, reset?, forget_waiting?} changes one part of railing `id` (or each of \
          `parts`) apart from its type: `exclude` leaves it out (true) or puts it back; `move` stands a post that far on along the \
          railing from where its type has it (minus: back; 0: there); `add` stands one more post of the type's part `name` (the first) at the \
          point of the railing nearest to `at`, and the changes given are its (excluded, it is gone); the balusters and rails are laid out again \
@@ -27286,6 +27286,7 @@ fn railing_hosts(s: &mut Session, p: &Value) -> R {
 /// The landings of a railing: how each is joined, and one joined by hand.
 fn railing_junction(s: &mut Session, p: &Value) -> R {
     let c = "railing_junction";
+    only(c, p, &["id", "landing", "host", "at", "transition", "fitting"])?;
     let m = &s.model;
     let id = ids_param(c, m, p)?.into_iter().next().ok_or_else(|| bad(c, "`id` is required"))?;
     let Some(Element::Railing(rl)) = m.elements.get(id) else { return Err(bad(c, format!("{id} isn't a railing"))) };
@@ -27391,7 +27392,9 @@ fn railing_part(s: &mut Session, p: &Value) -> R {
         });
     }
     if let Some(v) = p.get("add").filter(|v| !v.is_null()) {
+        only(c, v, &["at", "name"])?;
         let near = point_req(c, v, "at")?;
+        crate::railings::reach(m, &rl, near).map_err(|e| bad(c, e))?;
         let ty = m.types.railing.get(&rl.type_name);
         let posts = || ty.iter().flat_map(|t| &t.posts).filter(|x| x.kind == crate::model::PostKind::Post);
         let name = match string(c, v, "name")? {
@@ -27426,7 +27429,7 @@ fn railing_part(s: &mut Session, p: &Value) -> R {
         None => None,
     };
     let (start, end, moved) = (num(c, p, "extend_start")?, num(c, p, "extend_end")?, num(c, p, "move")?);
-    for k in changes {
+    for &k in &changes {
         let Some(e) = rl.parts.get_mut(k) else { continue };
         if reset {
             let (at, place) = (e.at.clone(), e.place);
@@ -27458,11 +27461,29 @@ fn railing_part(s: &mut Session, p: &Value) -> R {
             }
         }
     }
+    if moved.is_some() || !absent(p.get("add")) || exclude == Some(false) {
+        crate::railings::check_posts(m, &rl, &changes).map_err(|e| bad(c, e))?;
+    }
+    if flag(c, p, "forget_waiting")? {
+        let on: std::collections::BTreeSet<usize> = crate::railings::hand::edits_of(&rl.parts, &made).into_values().collect();
+        let mut k = 0;
+        rl.parts.retain(|e| {
+            k += 1;
+            on.contains(&(k - 1)) || changes.contains(&(k - 1)) || e.added
+        });
+    }
     // One added by hand and left out is gone.
     rl.parts.retain(|e| !e.is_empty() && !(e.added && e.excluded));
-    let listed = railing_parts_listed(&crate::railings::made(&s.model, &rl), &rl);
+    let made = crate::railings::made(&s.model, &rl);
+    let listed = railing_parts_listed(&made, &rl);
+    // The changes to parts there are none of now, each kept for when its part is back.
+    let on: std::collections::BTreeSet<usize> = crate::railings::hand::edits_of(&rl.parts, &made).into_values().collect();
+    let waiting: Vec<_> = rl.parts.iter().enumerate().filter(|(k, _)| !on.contains(k)).map(|(_, e)| json!(e)).collect();
     s.model_mut().elements.insert(id, Element::Railing(rl));
     let mut reply = json!({"parts": listed});
+    if !waiting.is_empty() {
+        reply["waiting"] = json!(waiting);
+    }
     let warnings = railing_warnings(&s.model, &[id]);
     if !warnings.is_empty() {
         reply["warnings"] = json!(warnings);
@@ -27484,7 +27505,7 @@ fn railing_parts_listed(made: &[crate::railings::Part], rl: &crate::model::Raili
                 "kind": x.at.kind, "name": x.at.name, "index": x.at.index, "category": x.at.kind.category(),
                 "ifc": format!("{class}.{}", user.unwrap_or(kind)),
                 "material": e.and_then(|e| e.material.clone()).unwrap_or_else(|| x.material.clone()),
-                "excluded": e.is_some_and(|e| e.excluded),
+                "excluded": e.is_some_and(|e| e.excluded), "place": x.place,
             });
             if let Some(e) = e {
                 if let Some(h) = e.height {
