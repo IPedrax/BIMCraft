@@ -73,6 +73,9 @@ fn holders() -> Vec<(&'static str, bool, Make)> {
             let id = run(s, "floor", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]]}))["id"].clone();
             run(s, "floor_composition", json!({"id": id, "layers": [{"function": "structure", "material": "Oak", "thickness": 120}]}));
         }),
+        ("pipe type's insulation", false, |s| {
+            a_type(s, "pipe", json!({"width": 50, "round": true, "insulation": {"thickness": 20, "material": "Oak"}}))
+        }),
         ("beam type", false, |s| a_type(s, "beam", json!({"width": 100, "depth": 200, "material": "Oak"}))),
         ("railing type's rail", false, |s| {
             a_type(s, "railing", json!({"height": 1000, "rails": [{"name": "Top", "width": 50, "height": 1000, "material": "Oak"}]}))

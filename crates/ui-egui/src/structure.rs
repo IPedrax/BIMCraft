@@ -34,6 +34,7 @@ pub(crate) fn title(tool: &Tool) -> Option<&'static str> {
         Tool::Run("groundconductor", _) => Some(msg!("Place Earthing Conductor")),
         Tool::Run("cable", _) => Some(msg!("Place Cabling")),
         Tool::Run("curb", _) => Some(msg!("Place Curb")),
+        Tool::Run("irrigationpipe", _) => Some(msg!("Place Irrigation Pipe")),
         Tool::Run(_, _) => Some(msg!("Place Wall Footing")),
         Tool::Member(_) => Some(msg!("Place Framing Member")),
         Tool::Stand("structuralcolumn") => Some(msg!("Place Structural Column")),
@@ -305,6 +306,10 @@ impl BimApp {
             ui.add(TextEdit::singleline(&mut self.footing_top).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
         }
         ui.checkbox(&mut self.chain, t("Chain"));
+        if category == bimcraft_core::irrigation::PIPE {
+            self.irrigation_options(ui);
+        }
+        self.routed_options(ui, category);
     }
 
     /// The Options Bar of a standing tool: a structural column's height; a footing's thickness and where its top is.
@@ -341,7 +346,9 @@ impl BimApp {
         } else {
             p["offset"] = json!(height(&self.footing_top)?);
         }
-        Ok(self.typed(category, p))
+        let mut p = self.typed(category, p);
+        self.routed_params(m, category, level, a, &mut p)?;
+        Ok(p)
     }
 
     /// The parameters a standing thing made at `at` on `level` has, from the Options Bar; `lift` mm over the level, where it
