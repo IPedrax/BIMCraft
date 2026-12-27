@@ -38,8 +38,11 @@ const TOP_RAIL: &str = "Top Rail";
 const BOTTOM_RAIL: &str = "Bottom Rail";
 const HANDRAIL: &str = "Handrail";
 
+/// What they are made of, in the library's own words.
+const METAL: &str = "Metal";
+
 fn metal() -> String {
-    "Metal".into()
+    METAL.into()
 }
 
 fn rail(name: &str, size: f64, height: f64) -> RailPart {
@@ -165,6 +168,17 @@ pub(crate) fn add(m: &mut Model, language: Language) {
     let ramp =
         RailingType { height: HAND, rails: vec![hand(RailEnd::Floor), curb], posts: vec![round(HANDRAIL)], ..RailingType::default() };
 
-    let all = [pickets, glass, wires, perforated, three, wall, middle, ramp];
+    let mut all = [pickets, glass, wires, perforated, three, wall, middle, ramp];
+    // The library's metal by its name in this language.
+    let named = language.word("Metal").to_string();
+    for t in &mut all {
+        let rails = t.rails.iter_mut().flat_map(|r| r.bracket.as_mut().map(|b| &mut b.material).into_iter().chain([&mut r.material]));
+        let panel = t.panel.as_mut().map(|p| &mut p.material);
+        for made_of in rails.chain(t.posts.iter_mut().map(|p| &mut p.material)).chain(panel) {
+            if *made_of == METAL {
+                made_of.clone_from(&named);
+            }
+        }
+    }
     m.types.railing.extend(TYPES.into_iter().map(String::from).zip(all));
 }
