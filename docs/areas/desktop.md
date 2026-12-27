@@ -9,7 +9,9 @@ Its views, sheets and schedules come from the core's organization (`bimcraft_cor
 drawn by `browser::tree_row`, not egui's selectable label, which pads an unhovered row one stroke less than a hovered one and
 so moved its name as the pointer came over it; the row's icon goes in front of its name, muted while what it stands for is on
 no sheet and in the accent once it is (`browser::on_sheet`). A sheet has no icon but a `+` (`paint_plus`) that unfolds the
-views and schedules placed on it (`browser::placed`); a double click on one of those opens the view itself, not the sheet.
+views and schedules placed on it (`browser::placed`), then what is drawn on it in 2D (`browser::drawn_on`: its tables, then its
+notes, symbols, regions and detail lines; not its title block); a double click on a view opens it, not the sheet, and a click on
+something 2D selects it.
 
 A view or a schedule is also a drag source (`browser::BrowserDrag`, its `place` a `DragPlace`): dragged onto the open sheet it is
 dropped at the pointer (`paper.rs`, `BimApp::drop_on_sheet`), which previews its frame and runs `place` there, so the

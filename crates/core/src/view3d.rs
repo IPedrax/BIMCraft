@@ -5040,6 +5040,9 @@ pub struct Scene {
     table: PlaneTable,
 }
 
+/// What a traced path is drawn as: its element, and the subcategory of the part of it.
+type ProjectedKey = (Id, Option<&'static str>);
+
 /// A family's model line (FE-15) where a component places it: its component, its ends, its Visibility Settings packed with the
 /// component's x axis as a form's are ([`crate::family::visibility::packed`]) and the subcategory key it is drawn in.
 #[derive(Clone, Debug, PartialEq)]
@@ -5965,6 +5968,14 @@ impl Scene {
         Self::section_cancellable(m, work, view, look, &|| false, capture).unwrap_or_else(|| Self::bare(Vec::new()))
     }
 
+    /// The scene a trace is made of ([`Scene::trace_cut`]): a section's, the sides of each stock round column one surface, which
+    /// the pictures' planes are left as they are for.
+    pub(crate) fn traced_section(m: &Model, work: Work<'_>, view: SectionView<'_>, (look, scale): (&Look, f64)) -> Scene {
+        Self::section_tris(m, work, view, (look, true), None, &|| false, None)
+            .and_then(|tris| Self::section_of(m, tris, &|| false))
+            .map_or_else(|| Self::bare(Vec::new()), |scene| scene.with_symbols(m, (view.0, view.1), look, scale))
+    }
+
     pub(crate) fn section_cancellable(
         m: &Model,
         work: Work<'_>,
@@ -5973,7 +5984,7 @@ impl Scene {
         cancelled: &(dyn Fn() -> bool + Sync),
         capture: Option<&crate::render::ElevationCapture>,
     ) -> Option<Scene> {
-        let tris = Self::section_tris(m, work, view, look, None, cancelled, capture)?;
+        let tris = Self::section_tris(m, work, view, (look, false), None, cancelled, capture)?;
         Some(Self::section_of(m, tris, cancelled)?.with_symbols(m, (view.0, view.1), look, scale))
     }
 
@@ -6042,7 +6053,7 @@ impl Scene {
         m: &Model,
         (solids, ranges, placed, boxes): Work<'_>,
         (cam, clip, fine): SectionView<'_>,
-        look: &Look,
+        (look, round_sides): (&Look, bool),
         again: Option<SectionAgain<'_>>,
         cancelled: &(dyn Fn() -> bool + Sync),
         capture: Option<&crate::render::ElevationCapture>,
@@ -6066,7 +6077,17 @@ impl Scene {
         let (w, h) = (cam.width.clamp(1, MAX_SIDE) as usize, cam.height.clamp(1, MAX_SIDE) as usize);
         let project = cam.projector();
         let make = |(id, _, at): &Boxed3, components: &mut crate::component_geometry::Components, tris: &mut Vec<Tri>| {
+            let from = tris.len();
             section_object_capturing(m, *id, at.clone(), solids, (look, capture), components, tris);
+            // A trace has a round column's sides as one surface, so it is outlined and not lined between its chords.
+            if round_sides && round_column(m, *id) {
+                for t in tris.iter_mut().skip(from) {
+                    let n = unit(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0])));
+                    if n[2].abs() < 0.5 {
+                        (t.curve, t.face) = (Some((*id, 0)), None);
+                    }
+                }
+            }
         };
         if let Some(again) = again {
             // Only those that may lie where the edit is on the screen.
@@ -6585,6 +6606,13 @@ fn section_object(
     tris: &mut Vec<Tri>,
 ) {
     section_object_capturing(m, id, at, solids, (look, None), components, tris);
+}
+
+/// Whether element `id` is a column round by its type, not by a profile of its own.
+fn round_column(m: &Model, id: Id) -> bool {
+    m.elements.get(id).is_some_and(|e| {
+        matches!(e, Element::Column(_) | Element::StructuralColumn(_)) && m.column_type(e).is_some_and(|t| t.round && t.profile.is_none())
+    })
 }
 
 fn section_object_capturing(
@@ -7546,6 +7574,103 @@ impl Scene {
     /// colour, edges dark), for the cut to be drawn over.
     pub fn cut(&self, cam: &Camera, clip: &Clip, tints: &[(Id, Rgb)]) -> Image {
         self.cut_in(cam, clip, tints, &Look::default())
+    }
+
+    /// The lines the elements draw over their solids ([`Stroke`]) taken out, for [`Scene::stroke_runs`] to draw as lines.
+    pub(crate) fn take_strokes(&mut self) -> Vec<Stroke> {
+        std::mem::take(&mut self.strokes)
+    }
+
+    /// Trace the surfaces that show in `window` (columns from and to, rows from and to) of this cut's picture `image`, made
+    /// without strokes, and leave only paper and the scans' points in its background.
+    pub(crate) fn trace_cut(
+        &self,
+        image: &mut Image,
+        [x0, x1, y0, y1]: [u32; 4],
+    ) -> Result<Vec<projected_edges::Path<Option<ProjectedKey>>>, TraceError> {
+        use projected_edges::Sample;
+        let first_scan = self.tris.len();
+        let scan = |t: u32| t != u32::MAX && t as usize >= first_scan;
+        let (x1, y1) = (x1.min(image.width), y1.min(image.height));
+        let (wide, across) = (x1.saturating_sub(x0), image.width as usize);
+        let at = |k: usize| (k / (wide.max(1) as usize) + y0 as usize) * across + k % (wide.max(1) as usize) + x0 as usize;
+        let paths = projected_edges::trace(
+            (wide, y1.saturating_sub(y0)),
+            |k| {
+                let k = at(k);
+                match image.hit.get(k).copied().unwrap_or(u32::MAX) {
+                    u32::MAX => Sample::Empty,
+                    t if scan(t) => Sample::Scan,
+                    triangle => match (self.planes.get(triangle as usize), image.depth.get(k)) {
+                        (Some(plane), Some(depth)) => Sample::Surface { plane: *plane, triangle, depth: f64::from(*depth) },
+                        _ => Sample::Empty,
+                    },
+                }
+            },
+            |t| {
+                self.tris.get(t as usize).map(|t| {
+                    use crate::graphics::{RAILING_SUBS, STAIR_SUBS, StairPart, part_row};
+                    let railing = || RAILING_SUBS.get(usize::from(t.part).checked_sub(STAIR_SUBS.len() + 1)?).copied();
+                    let sub = t.curtain_part().map(part_row).or(StairPart::of_tag(t.part).map(StairPart::key)).or_else(railing);
+                    (t.owner, sub)
+                })
+            },
+        )?;
+        for (pixel, &hit) in image.rgba.as_chunks_mut::<4>().0.iter_mut().zip(image.hit.iter()) {
+            if !scan(hit) {
+                pixel.copy_from_slice(&[PAPER.0, PAPER.1, PAPER.2, 255]);
+            }
+        }
+        Ok(paths)
+    }
+
+    /// The stretches of `stroke` that show in a cut's picture `image` through `cam` and `clip`, in its pixels: what the picture
+    /// draws of it as pixels ([`Scene::picture_with`]).
+    pub(crate) fn stroke_runs(stroke: &Stroke, (cam, clip): (&Camera, &Clip), look: &Look, image: &Image) -> Vec<[(f32, f32); 2]> {
+        if !(look.shows(stroke.owner) && look.forms_show(stroke.vis, false)) {
+            return Vec::new();
+        }
+        let Some((a, b)) = projected_stroke(cam, None, Some(clip), stroke.ends) else { return Vec::new() };
+        let steps = (b.0 - a.0).abs().max((b.1 - a.1).abs()).ceil();
+        if !steps.is_finite() || steps > 4.0 * f64::from(MAX_SIDE) {
+            return Vec::new();
+        }
+        let steps = steps.max(1.0) as u32;
+        let along = |i: u32| {
+            let t = f64::from(i) / f64::from(steps);
+            (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, a.2 + (b.2 - a.2) * t)
+        };
+        let (w, h) = (f64::from(image.width), f64::from(image.height));
+        let shows = |i: u32| {
+            let (x, y, z) = along(i);
+            // A point on the picture's far edge is its last pixel's.
+            let (px, py) = (x.floor().min(w - 1.0), y.floor().min(h - 1.0));
+            px >= 0.0
+                && py >= 0.0
+                && image.depth.get(py as usize * image.width as usize + px as usize).is_some_and(|d| f64::from(*d) <= z + cam.slack(1.5, z))
+        };
+        let point = |i: u32| {
+            let (x, y, _) = along(i);
+            (x as f32, y as f32)
+        };
+        let (mut runs, mut from) = (Vec::new(), None);
+        for i in 0..=steps {
+            match (shows(i), from) {
+                (true, None) => from = Some(i),
+                (false, Some(f)) => {
+                    // One pixel alone is where it grazes what hides it.
+                    if i > f + 1 {
+                        runs.push([point(f), point(i - 1)]);
+                    }
+                    from = None;
+                }
+                _ => {}
+            }
+        }
+        if let Some(f) = from.filter(|f| *f < steps) {
+            runs.push([point(f), point(steps)]);
+        }
+        runs
     }
 
     /// A section's or an elevation's picture of what `look` shows.
@@ -12876,9 +13001,8 @@ mod tests {
     }
 }
 
-// Not wired up yet: the sheet export uses it next (#731).
-#[cfg(test)]
 mod projected_edges;
+pub(crate) use projected_edges::TraceError;
 
 #[cfg(test)]
 mod buildable_tests {

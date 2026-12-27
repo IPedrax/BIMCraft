@@ -126,10 +126,18 @@ msgstr ""
 msgid "0.0.0.0 listens on every address of this machine's. From outside this network, guests need the port forwarded to it, which is for you to set up."
 msgstr "0.0.0.0 會監聽本機的所有位址。要從本網路之外連線，訪客需要將連接埠轉送到本機，這需要由你自行設定。"
 
+#: crates/ui-egui/src/table_edit.rs:481
+msgid "0: 32 mm"
+msgstr ""
+
 #: crates/ui-egui/src/settings.rs:1298
 #: crates/ui-rune/src/ui/control.rs:60
 msgid "0: any free port"
 msgstr "0：任何空閒連接埠"
+
+#: crates/ui-egui/src/table_edit.rs:553
+msgid "0: as wide as its cells need"
+msgstr ""
 
 #: crates/ui-egui/src/table_edit.rs:349
 msgid "0: as wide as the cells need"
@@ -1698,6 +1706,14 @@ msgstr "添加到末尾"
 msgid "Add balusters"
 msgstr ""
 
+#: crates/ui-egui/src/table_edit.rs:574
+msgid "Add column:"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:575
+msgid "Add column…"
+msgstr ""
+
 #: crates/ui-egui/src/graphics.rs:1371
 msgid "Add filter:"
 msgstr "添加過濾器："
@@ -2206,6 +2222,10 @@ msgstr ""
 msgid "All categories"
 msgstr ""
 
+#: crates/ui-egui/src/table_edit.rs:572
+msgid "All columns are shown."
+msgstr ""
+
 #: crates/ui-egui/src/editor/document.rs:1996
 msgid "All elements and the test placement"
 msgstr ""
@@ -2230,6 +2250,10 @@ msgstr ""
 
 #: crates/ui-egui/src/schedgrid/checks.rs:495
 msgid "All the project's schedules"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:490
+msgid "All types"
 msgstr ""
 
 #: crates/ui-egui/src/site/toposolid.rs:443
@@ -2695,6 +2719,10 @@ msgstr ""
 
 #: crates/core/src/commands.rs:3016
 msgid "Annotation Symbol"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8508
+msgid "Annotation Symbol: an annotation family's type, the one in the Type Selector, where you click; Space turns it"
 msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:5145
@@ -4829,6 +4857,10 @@ msgstr ""
 msgid "Callout `{}` made: open it from the Project Browser, or double-click its mark"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:8555
+msgid "Callout made: its mark opens `{}`; open it by double-clicking the mark"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:8630
 msgid "Callout: click two opposite corners of a fragment on a plan, a section or an elevation; a larger view of it is made at the Options Bar's scale, and its callout and boundary stay on this view"
 msgstr ""
@@ -6447,6 +6479,10 @@ msgstr "單擊另一條軸到達的位置。按 Esc 取消。"
 msgid "Click how far the items reach: as many go as fit. Esc cancels."
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:11012
+msgid "Click in a drafting view to place the front elevation of the door or window chosen in the Options Bar."
+msgstr ""
+
 #: crates/ui-egui/src/site/landscape.rs:374
 msgid "Click in the plan to place a legend of the colours"
 msgstr ""
@@ -7643,6 +7679,10 @@ msgstr ""
 #: crates/ui-egui/src/editor.rs:1812
 #: crates/ui-egui/src/site/toposolid.rs:417
 msgid "Columns"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:522
+msgid "Columns after the elevation:"
 msgstr ""
 
 #: crates/ui-egui/src/columnsched.rs:121
@@ -10741,6 +10781,35 @@ msgstr ""
 msgid "Drafting"
 msgstr "繪圖"
 
+#: crates/core/src/commands.rs:3459
+#: crates/ui-egui/src/lib.rs:3666
+#: crates/ui-egui/src/lib.rs:8760
+#: crates/ui-egui/src/properties.rs:4692
+#: crates/ui-egui/src/properties.rs:4698
+msgid "Drafting View"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8530
+msgid "Drafting View `{}` made: draw in it, and place it on a sheet"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4712
+msgid "Drafting View:"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8758
+msgid "Drafting View: a drawing of the project's own, in its own 2D coordinates, showing no model; draw in it, place it on a sheet, and replace it with a callout once the model has the detail"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6579
+msgid "Drafting View: {}"
+msgstr ""
+
+#: crates/core/src/browser.rs:843
+#: crates/ui-egui/src/properties.rs:3681
+msgid "Drafting Views"
+msgstr ""
+
 #: crates/ui-egui/src/editor/document.rs:2768
 msgid "Drag Elements on Selection"
 msgstr ""
@@ -11420,6 +11489,13 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:4928
 #: crates/ui-egui/src/properties.rs:6540
 msgid "Edit Framing Type"
+msgstr ""
+
+#: crates/ui-egui/src/graphicsched.rs:66
+#: crates/ui-egui/src/properties.rs:3546
+#: crates/ui-egui/src/properties.rs:3554
+#: crates/ui-egui/src/properties.rs:6527
+msgid "Edit Graphic Schedule…"
 msgstr ""
 
 #: crates/core/src/commands.rs:5390
@@ -14741,6 +14817,13 @@ msgstr ""
 msgid "Gradient"
 msgstr ""
 
+#: crates/core/src/commands.rs:23205
+#: crates/core/src/commands.rs:23230
+#: crates/core/src/commands.rs:23233
+#: crates/core/src/table.rs:547
+msgid "Graphic"
+msgstr ""
+
 #: crates/core/src/commands.rs:6320
 #: crates/core/src/shortcuts.rs:76
 #: crates/core/src/shortcuts.rs:120
@@ -14753,9 +14836,52 @@ msgstr "圖形顯示選項"
 msgid "Graphic Display Options..."
 msgstr "圖形顯示選項..."
 
+#: crates/core/src/commands.rs:2943
+msgid "Graphic Legend"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:5739
+#: crates/ui-egui/src/lib.rs:10867
+#: crates/ui-egui/src/paper.rs:386
+msgid "Graphic Legend is placed in a drafting view: open one from the Project Browser."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8442
+msgid "Graphic Legend: click in a drafting view to place the front elevation of the door or window in the Options Bar"
+msgstr ""
+
 #: crates/ui-egui/src/phasing.rs:27
 msgid "Graphic Overrides"
 msgstr "圖形替換"
+
+#: crates/core/src/commands.rs:2930
+#: crates/core/src/commands.rs:23336
+#: crates/ui-egui/src/browser.rs:2556
+#: crates/ui-egui/src/lib.rs:8791
+#: crates/ui-egui/src/table_edit.rs:416
+#: crates/ui-rune/src/views.rs:662
+msgid "Graphic Schedule"
+msgstr ""
+
+#: crates/ui-egui/src/graphicsched.rs:54
+msgid "Graphic Schedule created in the Project Browser: drag it onto a sheet."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6576
+msgid "Graphic Schedule: {}"
+msgstr ""
+
+#: crates/core/src/browser.rs:847
+msgid "Graphic Schedules"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:479
+msgid "Graphic column width:"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:484
+msgid "Graphic heading:"
+msgstr ""
 
 #: crates/ui-egui/src/linestyles.rs:301
 msgid "Graphic segments in mm on paper, repeating along the centerline."
@@ -15265,6 +15391,10 @@ msgstr ""
 
 #: crates/ui-egui/src/properties.rs:8970
 msgid "Heading vertical alignment"
+msgstr ""
+
+#: crates/ui-egui/src/table_edit.rs:547
+msgid "Heading:"
 msgstr ""
 
 #: crates/ui-egui/src/editor/revision_table.rs:279
@@ -17556,6 +17686,10 @@ msgstr ""
 
 #: crates/ui-egui/src/site/toposolid.rs:146
 msgid "Label Contours: draw a line across the selected toposolid's contours; each one it crosses reads its elevation"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:826
+msgid "Label Offset"
 msgstr ""
 
 #: crates/ui-egui/src/editor/edit_label.rs:478
@@ -20515,6 +20649,10 @@ msgstr ""
 msgid "Move Left"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:510
+msgid "Move Narrow Text Outside"
+msgstr ""
+
 #: crates/core/src/commands.rs:5215
 msgid "Move Pattern"
 msgstr ""
@@ -21312,6 +21450,10 @@ msgstr ""
 msgid "No Type"
 msgstr ""
 
+#: crates/ui-egui/src/draw.rs:971
+msgid "No annotation family is loaded: make one with File > New > Family > Generic Annotation, or load one."
+msgstr ""
+
 #: crates/ui-egui/src/orbit.rs:1114
 msgid "No area: its points aren't in one plane"
 msgstr ""
@@ -21350,6 +21492,19 @@ msgstr ""
 
 #: crates/ui-egui/src/parameters.rs:1914
 msgid "No dictionary is loaded yet."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:10543
+#: crates/ui-egui/src/table_edit.rs:517
+msgid "No door or window types in the project."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4716
+msgid "No drafting views yet."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:10397
+msgid "No drafting views yet: make one with View > Create > Drafting View."
 msgstr ""
 
 #: crates/ui-egui/src/graphics.rs:1448
@@ -23638,6 +23793,10 @@ msgstr ""
 msgid "Parameters were imported from this file. It is not a dictionary to edit."
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:5250
+msgid "Parameters you can insert in braces {}:"
+msgstr ""
+
 #: crates/ui-egui/src/editor/code_window.rs:171
 msgid "Parameters:"
 msgstr ""
@@ -24534,6 +24693,10 @@ msgstr ""
 msgid "Pick the component whose voids cut the wall, or a toposolid to cut away what lies in the ground. Esc picks another wall."
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:8544
+msgid "Pick the drafting view the callout refers to"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:10957
 msgid "Pick the element that no longer cuts the ground. Esc picks another element."
 msgstr ""
@@ -24892,6 +25055,10 @@ msgstr ""
 
 #: crates/ui-egui/src/structure.rs:38
 msgid "Place Framing Member"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:3522
+msgid "Place Graphic Legend"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:3505
@@ -26931,6 +27098,10 @@ msgstr ""
 msgid "Reference Tower"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:10384
+msgid "Reference a drafting view"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:165
 msgid "References"
 msgstr ""
@@ -27483,6 +27654,10 @@ msgstr ""
 
 #: crates/ui-egui/src/materials.rs:783
 msgid "Replace Surface Image"
+msgstr ""
+
+#: crates/core/src/commands.rs:3471
+msgid "Replace View"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:506
@@ -30614,6 +30789,10 @@ msgstr ""
 
 #: crates/ui-egui/src/levelheads.rs:176
 msgid "Shows or hides the level's head at this end, in this view only. Set as the level's type has it, it follows the type again."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:4691
+msgid "Shows:"
 msgstr ""
 
 #: crates/ui-egui/src/key_tables.rs:807
@@ -35173,6 +35352,10 @@ msgstr ""
 msgid "Then, in a terminal, with the window started as bimcraft --control 0:"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:4731
+msgid "There are no drafting views: make one with View > Create > Drafting View first."
+msgstr ""
+
 #: crates/ui-egui/src/family_browser.rs:381
 msgid "There are no families in {}."
 msgstr ""
@@ -35680,6 +35863,10 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:5840
 msgid "This stair meets every rule of the project's building code."
+msgstr ""
+
+#: crates/ui-egui/src/drafting.rs:125
+msgid "This tool needs a plan, a section or the 3D view: open one to use it."
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:10796
@@ -36302,6 +36489,10 @@ msgstr ""
 
 #: crates/ui-egui/src/plants.rs:1161
 msgid "Toxic to pets:"
+msgstr ""
+
+#: crates/ui-egui/src/export/mod.rs:658
+msgid "Trace projected edges of sections and elevations placed on sheets"
 msgstr ""
 
 #: crates/ui-egui/src/parameters.rs:868
@@ -37641,6 +37832,10 @@ msgstr ""
 #: crates/ui-egui/src/export/mod.rs:154
 #: crates/ui-egui/src/export/mod.rs:854
 msgid "Vector"
+msgstr ""
+
+#: crates/ui-egui/src/export/mod.rs:657
+msgid "Vector projected edges"
 msgstr ""
 
 #: crates/core/src/codes.rs:627
@@ -41875,6 +42070,10 @@ msgstr "{} 個踢面（共 {} 個）"
 msgid "{} of {} tiles"
 msgstr ""
 
+#: crates/ui-egui/src/table_edit.rs:499
+msgid "{} of {} types selected"
+msgstr ""
+
 #: crates/ui-egui/src/canvas.rs:9030
 msgid "{} of {} up, at {}"
 msgstr ""
@@ -42880,6 +43079,11 @@ msgctxt "category"
 msgid "Downspout"
 msgstr ""
 
+#: crates/ui-egui/src/lang.rs:359
+msgctxt "category"
+msgid "Drafting View"
+msgstr ""
+
 #: crates/ui-egui/src/lang.rs:360
 #: crates/ui-rune/src/props/names.rs:30
 msgctxt "category"
@@ -42987,6 +43191,11 @@ msgstr "傢俱"
 msgctxt "category"
 msgid "Generic Component"
 msgstr "常規構件"
+
+#: crates/ui-egui/src/lang.rs:442
+msgctxt "category"
+msgid "Graphic Legend"
+msgstr ""
 
 #: crates/ui-egui/src/lang.rs:343
 #: crates/ui-rune/src/props/names.rs:17
@@ -43519,6 +43728,11 @@ msgctxt "category-plural"
 msgid "Downspouts"
 msgstr ""
 
+#: crates/ui-egui/src/lang.rs:359
+msgctxt "category-plural"
+msgid "Drafting Views"
+msgstr ""
+
 #: crates/ui-egui/src/lang.rs:360
 #: crates/ui-rune/src/props/names.rs:30
 msgctxt "category-plural"
@@ -43630,6 +43844,11 @@ msgstr "傢俱"
 msgctxt "category-plural"
 msgid "Generic Components"
 msgstr "常規構件"
+
+#: crates/ui-egui/src/lang.rs:442
+msgctxt "category-plural"
+msgid "Graphic Legends"
+msgstr ""
 
 #: crates/ui-egui/src/lang.rs:343
 #: crates/ui-rune/src/props/names.rs:17

@@ -475,6 +475,10 @@ msgstr "Doppelflügelig"
 msgid "Down Conductor"
 msgstr "Ableitung"
 
+#: crates/core/src/commands.rs:28131
+msgid "Drafting"
+msgstr ""
+
 #: crates/core/src/tag_types.rs:928
 msgid "Duct"
 msgstr "Luftkanal"
@@ -651,6 +655,17 @@ msgstr "Glas"
 
 #: crates/core/src/schedule.rs:1740
 msgid "Grade"
+msgstr ""
+
+#: crates/core/src/commands.rs:23205
+#: crates/core/src/commands.rs:23230
+#: crates/core/src/commands.rs:23233
+#: crates/core/src/table.rs:547
+msgid "Graphic"
+msgstr ""
+
+#: crates/core/src/commands.rs:23336
+msgid "Graphic Schedule"
 msgstr ""
 
 #: crates/core/src/commands/column_schedule.rs:57

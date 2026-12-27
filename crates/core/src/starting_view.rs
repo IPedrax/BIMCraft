@@ -161,8 +161,11 @@ impl StartingView {
             }
             Opens::Section { view } => {
                 let id = m.elements.id(*view)?;
-                matches!(m.elements.get(id), Some(Element::Section(_) | Element::Elevation(_) | Element::DetailView(_)))
-                    .then_some(Open::Section(id))
+                matches!(
+                    m.elements.get(id),
+                    Some(Element::Section(_) | Element::Elevation(_) | Element::DetailView(_) | Element::DraftingView(_))
+                )
+                .then_some(Open::Section(id))
             }
             Opens::Sheet { view } => {
                 let id = m.elements.id(*view)?;
@@ -261,7 +264,10 @@ pub(crate) fn run(s: &mut Session, p: &Value) -> Result<Value, String> {
             let ok = match kind {
                 "plan" | "ceiling" => s.model.plan_level(id).is_some(),
                 "section" => {
-                    matches!(s.model.elements.get(id), Some(Element::Section(_) | Element::Elevation(_) | Element::DetailView(_)))
+                    matches!(
+                        s.model.elements.get(id),
+                        Some(Element::Section(_) | Element::Elevation(_) | Element::DetailView(_) | Element::DraftingView(_))
+                    )
                 }
                 "sheet" => s.model.sheet(id).is_some(),
                 "table" => {

@@ -148,7 +148,12 @@ fn sort(e: &Element) -> Result<Sort, &'static str> {
     Ok(match e {
         Element::Level(_) => return Err("a level is added in a section or an elevation, not pasted"),
         Element::Sheet(_) | Element::Viewport(_) => return Err("a sheet and its views are duplicated in the Project Browser"),
-        Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::ColumnSchedule(_) | Element::PlanView(_) => {
+        Element::Schedule(_)
+        | Element::PanelSchedule(_)
+        | Element::RebarDetail(_)
+        | Element::ColumnSchedule(_)
+        | Element::PlanView(_)
+        | Element::DraftingView(_) => {
             return Err("a view is duplicated in the Project Browser");
         }
         Element::View3D(v) if v.camera.is_none() => return Err("a 3D view is duplicated in the Project Browser"),
@@ -159,6 +164,7 @@ fn sort(e: &Element) -> Result<Sort, &'static str> {
         Element::Text(_)
         | Element::Annotation(_)
         | Element::Table(_)
+        | Element::GraphicLegend(_)
         | Element::Spot(_)
         | Element::NorthArrow(_)
         | Element::DetailLine(_)
@@ -222,6 +228,7 @@ fn into_view(e: &mut Element, view: Guid, frame: &Frame) {
         Element::Text(Note { view: v, .. })
         | Element::Annotation(crate::model::Annotation { view: v, .. })
         | Element::Table(crate::table::Table { view: v, .. })
+        | Element::GraphicLegend(crate::table::GraphicLegend { view: v, .. })
         | Element::NorthArrow(crate::model::NorthArrow { view: v, .. })
         | Element::Spot(Spot { view: v, .. })
         | Element::DetailLine(DetailLine { view: v, .. })

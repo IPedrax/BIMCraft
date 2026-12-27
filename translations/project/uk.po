@@ -476,6 +476,10 @@ msgstr "Подвійне навісне"
 msgid "Down Conductor"
 msgstr "Струмовідвід"
 
+#: crates/core/src/commands.rs:28131
+msgid "Drafting"
+msgstr "Креслярський вид"
+
 #: crates/core/src/tag_types.rs:928
 msgid "Duct"
 msgstr "Повітропровід"
@@ -653,6 +657,17 @@ msgstr "Скло"
 #: crates/core/src/schedule.rs:1740
 msgid "Grade"
 msgstr "Сорт"
+
+#: crates/core/src/commands.rs:23205
+#: crates/core/src/commands.rs:23230
+#: crates/core/src/commands.rs:23233
+#: crates/core/src/table.rs:547
+msgid "Graphic"
+msgstr "Ескіз"
+
+#: crates/core/src/commands.rs:23336
+msgid "Graphic Schedule"
+msgstr "графічна відомість"
 
 #: crates/core/src/commands/column_schedule.rs:57
 msgid "Graphical Column Schedule"

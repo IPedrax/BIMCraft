@@ -25,12 +25,12 @@ use crate::family::views::DisplayedForms;
 use crate::geom::{self, P2};
 use crate::graphics::{Detail, Look, scale_of};
 use crate::level_heads::End;
-use crate::model::Guid;
 use crate::model::{
     Annotation, CEILING_CUT, Ceiling, DetailLine, DimKind, Dimension, Element, FilledRegion, Floor, Function, Grid, Id, Key, Layer,
     LeaderKind, Material, Model, Note, Opening, Pattern, PlanRange, Railing, Ramp, Roof, Section, Shaft, Stair, TOL, Tag, TagOrientation,
     View3D, Wall,
 };
+use crate::model::{Guid, Viewport};
 use crate::pen::{Pen, Weights};
 use crate::styles::{BY_CATEGORY, BY_CATEGORY_OWN_COLOUR, ObjectStyle};
 use crate::tag_types::{Lettering, Outside, Words};
@@ -48,7 +48,19 @@ mod family_elevation;
 pub(crate) use family_elevation::{ElevationCapture, family_elevation};
 mod joins;
 mod pick;
+pub use dimensions::DimensionLabel;
 use dimensions::dimension;
+
+/// Where dimension `d`'s numbers stand in its view's plane, model mm: where each is drawn, its segment's centre for a
+/// leader, the centre its manual offset is measured from, its size and whether it draws a leader line.
+pub fn dimension_text_places(m: &Model, d: &Dimension) -> Vec<DimensionLabel> {
+    dimensions::label_places(m, d)
+}
+
+/// The distance from a segment's centre at which its number draws a leader, model mm.
+pub fn dimension_leader_distance(m: &Model, d: &Dimension) -> f64 {
+    dimensions::leader_distance_for(m, d)
+}
 #[cfg(test)]
 pub(crate) use joins::{joint_work, joint_work_reset};
 mod regions;
@@ -1746,6 +1758,7 @@ fn plan_filter<'a>(
             Element::Text(_)
             | Element::Annotation(_)
             | Element::Table(_)
+            | Element::GraphicLegend(_)
             | Element::DetailLine(_)
             | Element::FilledRegion(_)
             | Element::Dimension(_)
@@ -2100,6 +2113,7 @@ fn annotates(m: &Model, owner: Option<Id>) -> bool {
                 | Element::Tag(_)
                 | Element::Text(_)
                 | Element::Table(_)
+                | Element::GraphicLegend(_)
                 | Element::Spot(_)
                 | Element::NorthArrow(_)
                 | Element::Grid(_)
@@ -2698,7 +2712,11 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
                 extent.extend(crate::site::hedge::bed(h).places.iter().map(|p| p.at).chain(h.line.iter().copied()))
             }
             Element::Dimension(dm) if m.annotation_in(e, key, false) => extent.push(dm.at),
-            Element::Section(v) | Element::Elevation(v) => extent.extend([v.start, v.end].into_iter().chain(v.mark)),
+            Element::Section(v) | Element::Elevation(v) => {
+                let shift = plan_label_shift(m, key, v.label_offset);
+                extent.extend([v.start, v.end].into_iter().chain(v.mark));
+                extent.extend([v.start + shift, v.end + shift].into_iter().chain(v.mark.map(|q| q + shift)));
+            }
             Element::Tag(t) if m.annotation_in(e, key, false) => extent.extend(m.tag_points(t).into_iter().skip(1)),
             // A multistorey stair is on the plan of every level it passes.
             Element::Stair(st) if st.multistorey && m.storeys(st).iter().any(|s| s.0 == level) => {
@@ -2725,6 +2743,7 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
                 extent.extend(annotation_corners(m, a));
             }
             Element::Table(t) if m.annotation_in(e, key, false) => extent.push(t.at),
+            Element::GraphicLegend(g) if m.annotation_in(e, key, false) => extent.push(g.at),
             Element::DetailLine(l) if m.annotation_in(e, key, false) => extent.extend(l.curve.points()),
             Element::FilledRegion(r) if m.annotation_in(e, key, false) => extent.extend(r.sketch.iter().flat_map(|l| l.points())),
             Element::DetailGroup(g) if m.annotation_in(e, key, false) => extent.push(g.at),
@@ -2754,6 +2773,7 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         Element::Text(n) => note(&mut d, m, n),
         Element::Annotation(a) => annotation_symbol(&mut d, m, a, false),
         Element::Table(t) => table::draw(&mut d, m, t),
+        Element::GraphicLegend(g) => table::draw_graphic_legend(&mut d, m, g),
         Element::DetailLine(l) => detail_line(&mut d, m, l),
         Element::FilledRegion(r) => filled_region(&mut d, m, r),
         Element::RepeatingDetail(r) => detail_members(&mut d, m, &r.members(m)),
@@ -3969,12 +3989,12 @@ fn section_scene_kept(
             match work.along(&edit.regions, back, room) {
                 Some(candidates) => {
                     let again = view3d::SectionAgain { old: k.tris, regions: &edit.regions, made: &edit.made, candidates: &candidates };
-                    (Scene::section_tris(m, solids, (&cam, &clip, fine), &look, Some(again), cancelled, None)?, true)
+                    (Scene::section_tris(m, solids, (&cam, &clip, fine), (&look, false), Some(again), cancelled, None)?, true)
                 }
-                None => (Scene::section_tris(m, solids, (&cam, &clip, fine), &look, None, cancelled, None)?, false),
+                None => (Scene::section_tris(m, solids, (&cam, &clip, fine), (&look, false), None, cancelled, None)?, false),
             }
         }
-        _ => (Scene::section_tris(m, solids, (&cam, &clip, fine), &look, None, cancelled, None)?, false),
+        _ => (Scene::section_tris(m, solids, (&cam, &clip, fine), (&look, false), None, cancelled, None)?, false),
     };
     let scene = Scene::section_of(m, tris, cancelled)?.with_symbols(m, (&cam, &clip), &look, scale_of(m, id));
     Some(SceneKept { scene, cam, clip, look, again })
@@ -4085,15 +4105,23 @@ const MAX_PARTED: u64 = 5 * (view3d::MAX_SIDE as u64).pow(2) / 2;
 /// How far, px, a part of a picture is drawn past its own pixels, so the edges at a seam are drawn as in one picture.
 const SEAM: u32 = 8;
 
-/// [`section_picture`], of `w`'s solids and points. A view longer than the largest picture, as an elevation of a long
-/// building is on a sheet, is drawn in parts, joined; past [`MAX_PARTED`] it stops at the largest picture's side.
-pub(crate) fn section_picture_in(m: &Model, w: &SectionWork, id: impl Key, view: View, tints: &[(Id, Rgb)]) -> Option<Image> {
+/// A part of a view's picture: what it is drawn through, where its own pixels start in it and in the whole, and how many.
+struct PicturePart {
+    view: View,
+    from: (u32, u32),
+    at: (u32, u32),
+    size: (u32, u32),
+}
+
+/// The parts the picture of `view` is drawn in: one, itself, where the largest picture holds it; none past [`MAX_PARTED`].
+fn picture_parts(view: View) -> Option<Vec<PicturePart>> {
     let size = (view.width, view.height);
-    let one = size.0.max(size.1) <= view3d::MAX_SIDE;
-    if one || u64::from(size.0) * u64::from(size.1) > MAX_PARTED {
-        return section_picture_of_in(m, w, id, view, view, tints);
+    if size.0.max(size.1) <= view3d::MAX_SIDE {
+        return Some(vec![PicturePart { view, from: (0, 0), at: (0, 0), size }]);
     }
-    let mut whole = Image::blank(size.0, size.1);
+    if u64::from(size.0) * u64::from(size.1) > MAX_PARTED {
+        return None;
+    }
     let step = view3d::MAX_SIDE - 2 * SEAM;
     // Each part's own pixels, and those drawn: a seam's worth more on every side that has a neighbour.
     let spans = |side: u32| {
@@ -4102,6 +4130,7 @@ pub(crate) fn section_picture_in(m: &Model, w: &SectionWork, id: impl Key, view:
             (from, to, from.saturating_sub(SEAM), (to + SEAM).min(side))
         })
     };
+    let mut parts = Vec::new();
     for (top, bottom, y0, y1) in spans(size.1) {
         for (left, right, x0, x1) in spans(size.0) {
             let part = View {
@@ -4111,9 +4140,23 @@ pub(crate) fn section_picture_in(m: &Model, w: &SectionWork, id: impl Key, view:
                 height: y1 - y0,
                 ..view
             };
-            let picture = section_picture_of_in(m, w, id, view, part, tints)?;
-            whole.put(&picture, (left - x0, top - y0), (left, top), (right - left, bottom - top));
+            parts.push(PicturePart { view: part, from: (left - x0, top - y0), at: (left, top), size: (right - left, bottom - top) });
         }
+    }
+    Some(parts)
+}
+
+/// [`section_picture`], of `w`'s solids and points. A view longer than the largest picture, as an elevation of a long
+/// building is on a sheet, is drawn in parts, joined; past [`MAX_PARTED`] it stops at the largest picture's side.
+pub(crate) fn section_picture_in(m: &Model, w: &SectionWork, id: impl Key, view: View, tints: &[(Id, Rgb)]) -> Option<Image> {
+    let parts = match picture_parts(view) {
+        Some(parts) if parts.len() > 1 => parts,
+        _ => return section_picture_of_in(m, w, id, view, view, tints),
+    };
+    let mut whole = Image::blank(view.width, view.height);
+    for part in parts {
+        let picture = section_picture_of_in(m, w, id, view, part.view, tints)?;
+        whole.put(&picture, part.from, part.at, part.size);
     }
     Some(whole)
 }
@@ -4149,6 +4192,78 @@ fn section_picture_capturing(
     }
     surfaces::attach(m, &scene, &look, &cam, &mut picture);
     Some(picture)
+}
+
+/// The pixels past a part's own a trace takes too, so the edge between two parts is found.
+const TRACE_SEAM: u32 = 1;
+
+/// The scan background, styled projection, and cut overlay of a section, an elevation or a detail of one placed by `vp`: what a
+/// sheet draws of it through `view`, the projected edges and the families' own lines as lines and not a picture. One longer
+/// than the largest picture is traced in the parts its picture is drawn in ([`section_picture_in`]).
+pub(crate) fn section_trace(m: &Model, w: &SectionWork, vp: &Viewport, view: View) -> Result<Option<(Prim, Drawing)>, view3d::TraceError> {
+    let Some(id) = m.elements.id(vp.view).filter(|id| section_camera(m, *id, view).is_some()) else { return Ok(None) };
+    let (look, scale) = (Look::of(m, id), scale_of(m, id));
+    let fine = section_fine_of(m, id, view);
+    let mut projection = Drawing::new(view);
+    projection.weights = m.line_weights().at(vp.scale);
+    let mut whole: Option<Image> = None;
+    let parts = picture_parts(view).ok_or(view3d::TraceError)?;
+    let alone = parts.len() == 1;
+    for part in parts {
+        let Some((cam, clip)) = section_camera(m, id, part.view) else { continue };
+        let mut scene = Scene::traced_section(m, (&w.solids, &w.ranges, &w.placed, &w.boxes), (&cam, &clip, fine), (&look, scale));
+        let strokes = scene.take_strokes();
+        let mut image = scene.cut_detailed(&cam, &clip, &[], &look, &scan_detail_for(m, &cam, &look));
+        surfaces::attach(m, &scene, &look, &cam, &mut image);
+        let (from, at, size) = (part.from, part.at, part.size);
+        let window = [from.0, from.0 + size.0 + TRACE_SEAM, from.1, from.1 + size.1 + TRACE_SEAM];
+        let place = |(x, y): (f32, f32)| (x - from.0 as f32 + at.0 as f32, y - from.1 as f32 + at.1 as f32);
+        for path in scene.trace_cut(&mut image, window)? {
+            let Some((owner, sub)) = path.key else { continue };
+            projection.own(Some(owner));
+            projection.sub(sub);
+            let styled = sub.filter(|s| crate::styles::model_sub(s).is_some() || crate::graphics::CURTAIN_PARTS.contains(s));
+            let pen = style_of(m, Some(owner), styled).projection;
+            // The window starts at the part's own pixels.
+            let pts = path.points.into_iter().map(|[x, y]| (x as f32 + at.0 as f32, y as f32 + at.1 as f32)).collect();
+            projection.stroke(pts, pen, view3d::EDGE, None, path.closed);
+        }
+        // The families' model lines and their symbols, where nothing nearer hides them.
+        for stroke in &strokes {
+            if look.line_edge(stroke.owner, stroke.sub, stroke.color).is_none() {
+                continue;
+            }
+            projection.own(Some(stroke.owner));
+            projection.sub(stroke.sub);
+            let pen = style_of(m, Some(stroke.owner), stroke.sub).projection;
+            for run in Scene::stroke_runs(stroke, (&cam, &clip), &look, &image) {
+                projection.stroke(run.into_iter().map(place).collect(), pen, stroke.color, None, false);
+            }
+        }
+        if alone {
+            whole = Some(image);
+        } else {
+            whole.get_or_insert_with(|| Image::blank(view.width, view.height)).put(&image, from, at, size);
+        }
+    }
+    let Some(image) = whole else { return Ok(None) };
+    projection.own(None);
+    projection.sub(None);
+    look.dress(&mut projection);
+    projection.weigh(|_| false);
+    let mut over = section_base(m, w, id, view, 1.0, vp.scale);
+    surfaces::draw(&mut over, m, id, &image);
+    if regions::wanted(m, id) {
+        over.regions.projected(&image, view, &projection.prims);
+    }
+    let mut over = section_finish(m, id, over);
+    let caps = over.take_caps();
+    for (((prim, owner), part), cap) in over.prims.into_iter().zip(over.owners).zip(over.parts).zip(caps) {
+        keep(&mut projection, prim, owner, part, None, cap);
+    }
+    projection.notes = over.notes;
+    let bg = Prim::Image { at: (0.0, 0.0), width: image.width, height: image.height, rgba: image.rgba, ink: false, angle: 0.0, full: None };
+    Ok(Some((bg, projection)))
 }
 
 /// What section or elevation `id` draws over its picture through `view`: where its line cuts
@@ -5576,6 +5691,7 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
             Element::Text(n) if m.same(n.view, id) && noted.takes(n.at) => note(&mut d, m, n),
             Element::Annotation(a) if m.same(a.view, id) && noted.takes(a.at) => annotation_symbol(&mut d, m, a, false),
             Element::Table(t) if m.same(t.view, id) && noted.takes(t.at) => table::draw(&mut d, m, t),
+            Element::GraphicLegend(g) if m.same(g.view, id) => table::draw_graphic_legend(&mut d, m, g),
             Element::Dimension(dm) if dm.view.is_some_and(|v| m.same(v, id)) && noted.takes(dm.at) => dimension(&mut d, m, dm),
             Element::DetailLine(l) if m.same(l.view, id) => {
                 detail_line(&mut d, m, l);
@@ -5585,7 +5701,7 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
             // Its callouts' boundaries and marks, in the section or elevation they are fragments of.
             Element::DetailView(dv) if m.same(dv.parent, id) => {
                 detail_boundary(&mut d, dv);
-                detail_mark(&mut d, dv);
+                detail_mark(&mut d, m, dv);
             }
             // A tag of what the view sees, pointing at it in the view's drawing plane.
             Element::Tag(t) if section_letters(m, id, &noted, t) => {
@@ -5615,6 +5731,11 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
     d.owner = None;
     d.by_category(&m.line_patterns, |o, sub| style_of(m, o, sub));
     look.dress(&mut d);
+    for (i, owner) in d.regions.picture_owners.take().into_iter().flatten() {
+        if let Some(o) = d.owners.get_mut(i) {
+            *o = owner;
+        }
+    }
     d.weigh(|o| annotates(m, o));
     let at = (24.0 + font::width(&v.name, 16.0) / 2.0, view.height as f32 - 26.0);
     d.text_turned(&v.name, at, 16.0, 0.0, INK);
@@ -5908,10 +6029,11 @@ pub fn draw_at(m: &Model, level: impl Key, view: View, k: f32) -> Drawing {
     draw_plan(m, level, view, false, k, f64::from(k) * sheet::DENSITY / view.scale, false)
 }
 
-/// What detail view `id` shows of its parent: its region.
+/// What detail view `id` shows of its parent: its region. A reference callout has no drawing of its own: its mark opens the
+/// view it refers to.
 pub(crate) fn detail_extent(m: &Model, id: impl Key) -> Option<[P2; 2]> {
     match m.elements.get(id)? {
-        Element::DetailView(v) => Some(v.region),
+        Element::DetailView(v) => v.target.is_none().then_some(v.region),
         _ => None,
     }
 }
@@ -5945,6 +6067,128 @@ pub fn detail_at(m: &Model, id: impl Key, view: View, k: f32) -> Drawing {
     } else {
         section_at(m, id, view, k)
     }
+}
+
+/// What drafting view `id` shows, mm in its own coordinates: its crop, or everything drawn with a metre round it; none for
+/// another view.
+pub fn drafting_extent(m: &Model, id: impl Key) -> Option<[P2; 2]> {
+    let Element::DraftingView(v) = m.elements.get(id)? else { return None };
+    if let Some(crop) = v.crop {
+        return Some(crop);
+    }
+    let guid = m.guid(id);
+    let mut lo = P2(f64::INFINITY, f64::INFINITY);
+    let mut hi = P2(f64::NEG_INFINITY, f64::NEG_INFINITY);
+    let mut any = false;
+    for e in m.lookup().referrers(&guid).filter_map(|e| m.elements.get(e)) {
+        let pts: Vec<P2> = match e {
+            Element::DetailLine(l) if m.same(l.view, id) => l.curve.points(),
+            Element::FilledRegion(r) if m.same(r.view, id) => r.sketch.iter().flat_map(|c| c.points()).collect(),
+            Element::Text(n) if m.same(n.view, id) => std::iter::once(n.at).chain(n.leader).collect(),
+            Element::Annotation(a) if m.same(a.view, id) => std::iter::once(a.at).chain(annotation_corners(m, a)).collect(),
+            Element::Table(t) if m.same(t.view, id) => {
+                let (w, h) = table::size(m, t);
+                let n = v.scale;
+                vec![t.at, P2(t.at.0 + w * n, t.at.1 - h * n)]
+            }
+            Element::GraphicLegend(g) if m.same(g.view, id) => {
+                table::graphic_legend_bounds(m, g).map_or_else(Vec::new, |[lo, hi]| vec![lo, hi])
+            }
+            Element::Dimension(d) if d.view.is_some_and(|v| m.same(v, id)) => vec![d.at],
+            Element::RepeatingDetail(r) if m.same(r.view, id) => vec![r.start, r.end],
+            Element::DetailGroup(g) if m.same(g.view, id) => vec![g.at],
+            _ => continue,
+        };
+        for p in pts {
+            lo = P2(lo.0.min(p.0), lo.1.min(p.1));
+            hi = P2(hi.0.max(p.0), hi.1.max(p.1));
+            any = true;
+        }
+    }
+    // An empty view keeps a ten-metre sheet round its origin, so there is somewhere to draw.
+    Some(if any { [lo - P2(1000.0, 1000.0), hi + P2(1000.0, 1000.0)] } else { [P2(-5000.0, -5000.0), P2(5000.0, 5000.0)] })
+}
+
+/// Drafting view `id` fitted into `width` x `height` px, at its scale.
+pub fn drafting_fit(m: &Model, id: impl Key, width: u32, height: u32) -> View {
+    match drafting_extent(m, id) {
+        Some([lo, hi]) => fit(&[lo, hi], width, height, scale_of(m, id)),
+        None => fit(&[], width, height, scale_of(m, id)),
+    }
+}
+
+/// Drafting view `id` through `view`: its annotation alone, in its own coordinates. `k` is its annotation's size as it is laid
+/// out: [`annotation`] in an open view, 1.0 at paper size on a sheet.
+pub fn drafting_at(m: &Model, id: impl Key, view: View, k: f32) -> Drawing {
+    let n = f64::from(k) * sheet::DENSITY / view.scale;
+    let mut d = Drawing::new(view);
+    (d.k, d.paper, d.detail, d.weights) = (k, paper_of(n, view.scale), Detail::Fine, m.line_weights().at(n));
+    let Some(own_view) = m.elements.id(id) else { return d };
+    let look = Look::of(m, own_view);
+    d.pattern_styles = look.pattern_styles();
+    let own: Vec<(Id, &Element)> =
+        m.lookup().referrers(&m.guid(own_view)).filter(|e| look.shows(*e)).filter_map(|e| Some((e, m.elements.get(e)?))).collect();
+    // Its regions over the paper, under the lines; or, in a view whose detail elements were arranged (`draw_order.rs`), all of
+    // those, bottom first.
+    let arranged = crate::draw_order::arranged(m, own.iter().copied());
+    let stack: Vec<(Id, &Element)> = if arranged {
+        crate::draw_order::sort(m, own.iter().copied())
+            .into_iter()
+            .flat_map(|(id, e)| crate::draw_order::drawn(m, id, e))
+            .filter(|(id, _)| look.shows(*id))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let letters = |t: Id| look.shows(t);
+    for &(nid, e) in if arranged { &stack } else { &own } {
+        d.owner = Some(nid);
+        match e {
+            Element::FilledRegion(r) if m.same(r.view, own_view) => filled_region(&mut d, m, r),
+            Element::DetailLine(l) if arranged && m.same(l.view, own_view) => detail_line(&mut d, m, l),
+            Element::RepeatingDetail(r) if arranged && m.same(r.view, own_view) => detail_members(&mut d, m, &r.members(m)),
+            Element::Annotation(a) if arranged && m.same(a.view, own_view) => annotation_symbol(&mut d, m, a, false),
+            _ => {}
+        }
+    }
+    let mut rooms = None;
+    for &(nid, e) in &own {
+        if arranged && crate::draw_order::stacked(m, e).is_some() {
+            cloud_tags(&mut d, m, nid, letters);
+            continue;
+        }
+        d.owner = Some(nid);
+        match e {
+            Element::Text(n) if m.same(n.view, own_view) => note(&mut d, m, n),
+            Element::Annotation(a) if m.same(a.view, own_view) => annotation_symbol(&mut d, m, a, false),
+            Element::Table(t) if m.same(t.view, own_view) => table::draw(&mut d, m, t),
+            Element::GraphicLegend(g) if m.same(g.view, own_view) => table::draw_graphic_legend(&mut d, m, g),
+            Element::Dimension(dm) if dm.view.is_some_and(|v| m.same(v, own_view)) => dimension(&mut d, m, dm),
+            Element::DetailLine(l) if m.same(l.view, own_view) => {
+                detail_line(&mut d, m, l);
+                cloud_tags(&mut d, m, nid, letters);
+            }
+            Element::RepeatingDetail(r) if m.same(r.view, own_view) => detail_members(&mut d, m, &r.members(m)),
+            // A keynote of a place in it.
+            Element::Tag(t) if t.note.is_some() && m.tag_view(t).is_some_and(|v| m.same(v, own_view)) => {
+                if let Some(anchor) = m.tag_anchor(t) {
+                    let rooms = rooms.get_or_insert_with(|| crate::rooms::Rooms::new(m));
+                    tag_at(&mut d, m, t, rooms, (anchor, tag_turn(m, t, 0.0)), false);
+                }
+            }
+            _ => {}
+        }
+    }
+    d.owner = None;
+    d.by_category(&m.line_patterns, |o, sub| style_of(m, o, sub));
+    look.dress(&mut d);
+    d.weigh(|o| annotates(m, o));
+    d
+}
+
+/// [`drafting_at`] in an open view, its annotation at its own scale.
+pub fn drafting(m: &Model, id: impl Key, view: View) -> Drawing {
+    drafting_at(m, id, view, annotation(m, id, view))
 }
 
 /// How much finer a plan reads a scan's index where its cut plane cuts it, within [`crate::snap::CUT_BAND`], than elsewhere.
@@ -7919,6 +8163,7 @@ fn plan_raw_with_shapes(
             Element::Text(n) if m.annotation_in(e, key, up) && noted.takes(n.at) => note(&mut d, m, n),
             Element::Annotation(a) if m.annotation_in(e, key, up) && noted.takes(a.at) => annotation_symbol(&mut d, m, a, false),
             Element::Table(t) if m.annotation_in(e, key, up) && noted.takes(t.at) => table::draw(&mut d, m, t),
+            Element::GraphicLegend(g) if m.annotation_in(e, key, up) && noted.takes(g.at) => table::draw_graphic_legend(&mut d, m, g),
             Element::DetailLine(l) if m.annotation_in(e, key, up) => detail_line(&mut d, m, l),
             Element::RepeatingDetail(r) if m.annotation_in(e, key, up) => detail_members(&mut d, m, &r.members(m)),
             Element::Spot(sp) if sp.slope && m.annotation_in(e, key, up) && noted.takes(sp.at) => {
@@ -7936,7 +8181,7 @@ fn plan_raw_with_shapes(
             Element::DetailView(v) if m.same(v.parent, key) => {
                 detail_boundary(&mut d, v);
                 if inside(v.middle()) {
-                    detail_mark(&mut d, v);
+                    detail_mark(&mut d, m, v);
                 }
             }
             // A camera stands on its level's plan: a symbol at its eye, and a line to what it looks at.
@@ -8003,6 +8248,7 @@ pub(crate) fn plan_finish(
                         | Element::Text(_)
                         | Element::Annotation(_)
                         | Element::Table(_)
+                        | Element::GraphicLegend(_)
                         | Element::Spot(_)
                         | Element::NorthArrow(_)
                         | Element::Elevation(_)
@@ -13052,6 +13298,31 @@ fn section_reference(m: &Model, id: Id) -> Option<String> {
     })
 }
 
+/// How far a section's or elevation's label moves from its base place, in annotation pixels at `k = 1`: `offset` is mm on
+/// paper, x right and y up.
+fn label_offset_base(offset: [f64; 2]) -> (f32, f32) {
+    let d = sheet::DENSITY as f32;
+    (offset[0] as f32 * d, -offset[1] as f32 * d)
+}
+
+/// [`label_offset_base`] as a shift in model millimetres through `view`, whose annotation is `k` times its paper size.
+fn label_offset_model(view: &View, k: f32, offset: [f64; 2]) -> P2 {
+    let (dx, dy) = label_offset_base(offset);
+    let a = view.mm((0.0, 0.0));
+    view.mm((dx * k, dy * k)) - a
+}
+
+/// Where `offset` (mm on paper, x right and y up) moves a section's or elevation's label in the plan of `key`, model mm.
+fn plan_label_shift(m: &Model, key: Guid, offset: [f64; 2]) -> P2 {
+    if offset == [0.0, 0.0] {
+        return P2(0.0, 0.0);
+    }
+    let scale = scale_of(m, key);
+    let (sin, cos) = view_angle(m, key).to_radians().sin_cos();
+    let (x, y) = (offset[0] * scale, offset[1] * scale);
+    P2(x * cos + y * sin, -x * sin + y * cos)
+}
+
 /// A section's line in plan, dashed, with its head at its start (a flag pointing the way it
 /// looks, its label and sheet reference behind it) and a tick at its end. Its type says which marks and what text.
 fn section_mark(d: &mut Drawing, m: &Model, id: Id, v: &Section, view: Option<Guid>) {
@@ -13075,8 +13346,9 @@ fn section_mark(d: &mut Drawing, m: &Model, id: Id, v: &Section, view: Option<Gu
     };
     let owner = section_values(m, v, view);
     let angle = (v.end - v.start).1.atan2((v.end - v.start).0).to_degrees();
-    let start_drawn = start_heading.is_some_and(|h| heading_family(d, m, &h, &owner, &text, v.start, angle, view, false));
-    let end_drawn = end_heading.is_some_and(|h| heading_family(d, m, &h, &owner, &text, v.end, angle, view, false));
+    let shift = label_offset_model(&d.view, d.k, v.label_offset);
+    let start_drawn = start_heading.is_some_and(|h| heading_family(d, m, &h, &owner, &text, v.start + shift, angle, view, false));
+    let end_drawn = end_heading.is_some_and(|h| heading_family(d, m, &h, &owner, &text, v.end + shift, angle, view, false));
     if !start_drawn {
         let from = d.prims.len();
         match t.start_marker {
@@ -13094,13 +13366,14 @@ fn section_mark(d: &mut Drawing, m: &Model, id: Id, v: &Section, view: Option<Gu
         let ink = Rgb(t.text_color[0], t.text_color[1], t.text_color[2]);
         let size = t.text_size as f32;
         let back = font::width(&text, size) / 2.0 + 8.0;
-        let at = (a.0 - ux * back + t.heading.text_offset[0] as f32, a.1 - uy * back + t.heading.text_offset[1] as f32);
+        let (ox, oy) = label_offset_base(v.label_offset);
+        let at = (a.0 - ux * back + t.heading.text_offset[0] as f32 + ox, a.1 - uy * back + t.heading.text_offset[1] as f32 + oy);
         d.text(&text, at, size, ink);
         // Keep the reference close to the head even when a long section name reaches the view edge.
         if let Some(reference) = section_reference(m, id) {
             let back = font::width(&reference, size) / 2.0 + 8.0;
             let line = if uy > 0.0 { -1.4 * size } else { 1.4 * size };
-            d.text(&reference, (a.0 - ux * back + t.heading.text_offset[0] as f32, at.1 + line), size, ink);
+            d.text(&reference, (a.0 - ux * back + t.heading.text_offset[0] as f32 + ox, at.1 + line), size, ink);
         }
         d.grow(from, a);
     }
@@ -13133,7 +13406,7 @@ fn detail_boundary(d: &mut Drawing, v: &crate::model::DetailView) {
 
 /// A detail view's callout in its parent: a circle 8 mm across on the paper, holding its number, and a line to the middle
 /// of the fragment it shows. It grows with the view's annotation, as a section's mark does.
-fn detail_mark(d: &mut Drawing, v: &crate::model::DetailView) {
+fn detail_mark(d: &mut Drawing, m: &Model, v: &crate::model::DetailView) {
     // Its circle stands where its mark is, or just outside the fragment's north-east corner before it is moved: 4 mm on
     // the paper, as big as the view's annotation.
     let k = d.k;
@@ -13160,8 +13433,9 @@ fn detail_mark(d: &mut Drawing, v: &crate::model::DetailView) {
         .collect();
     d.push(Prim::Fill { rings: vec![ring.clone()], color: PAPER });
     d.stroke(ring, Pen::BUBBLE, INK, None, true);
-    // Its name, shrunk to fit the circle when it is long.
-    let text = v.label();
+    // Its number in the circle, as Revit marks a callout; a callout with none yet shows the view's name.
+    let text =
+        if v.number.trim().is_empty() { v.target.and_then(|t| m.view_name(t)).unwrap_or_else(|| v.label()) } else { v.number.trim() };
     let per_pixel = font::width(text, 1.0).max(1e-6);
     let height = (10.0 * k).min(1.6 * r / per_pixel).max(4.0 * k);
     d.text(text, at, height, INK);
@@ -13203,9 +13477,10 @@ const MARK_NAME_GAP: f32 = 6.0;
 const MARK_CLEAR: f32 = 4.0;
 
 /// Where the text of an elevation mark of type `t` stands, its centre at pixel `c` and looking (`lx`, `ly`): behind it.
-fn mark_text_at(t: &crate::headings::ElevationType, text: &str, c: (f32, f32), (lx, ly): (f32, f32)) -> (f32, f32) {
+fn mark_text_at(t: &crate::headings::ElevationType, text: &str, c: (f32, f32), (lx, ly): (f32, f32), offset: [f64; 2]) -> (f32, f32) {
+    let (ox, oy) = label_offset_base(offset);
     let back = MARK_R + MARK_NAME_GAP + font::width(text, t.text_size as f32) / 2.0 * lx.abs() + MARK_NAME_GAP * ly.abs();
-    (c.0 - lx * back + t.heading.text_offset[0] as f32, c.1 - ly * back + t.heading.text_offset[1] as f32)
+    (c.0 - lx * back + t.heading.text_offset[0] as f32 + ox, c.1 - ly * back + t.heading.text_offset[1] as f32 + oy)
 }
 
 /// The box an elevation mark takes in pixels (`[left, top, right, bottom]`), its ring, its arrow and its text, `k` times as
@@ -13215,7 +13490,7 @@ fn mark_text_at(t: &crate::headings::ElevationType, text: &str, c: (f32, f32), (
 pub(crate) fn elevation_mark_box(view: &View, m: &Model, v: &Section, k: f32) -> [f32; 4] {
     let c = view.px(crate::elevation::mark(v));
     let (t, text) = (m.elevation_type(v), m.elevation_heading_text(v));
-    let at = mark_text_at(&t, &text, c, looking_px(view, v));
+    let at = mark_text_at(&t, &text, c, looking_px(view, v), v.label_offset);
     let (w, h) = (font::width(&text, t.text_size as f32), t.text_size as f32);
     let reach = MARK_R + MARK_ARROW;
     let grown = |from: f32, to: f32| from + (to - from) * k;
@@ -13238,7 +13513,8 @@ fn elevation_mark(d: &mut Drawing, m: &Model, v: &Section, view: Option<Guid>) {
         let owner = elevation_values(m, v, view);
         let line = v.end - v.start;
         let angle = line.1.atan2(line.0).to_degrees();
-        if heading_family(d, m, &t.heading, &owner, &text, crate::elevation::mark(v), angle, view, false) {
+        let shift = label_offset_model(&d.view, d.k, v.label_offset);
+        if heading_family(d, m, &t.heading, &owner, &text, crate::elevation::mark(v) + shift, angle, view, false) {
             return;
         }
     }
@@ -13268,7 +13544,7 @@ fn elevation_mark(d: &mut Drawing, m: &Model, v: &Section, view: Option<Guid>) {
         crate::headings::ElevationMarker::None => {}
     }
     let ink = Rgb(t.text_color[0], t.text_color[1], t.text_color[2]);
-    d.text(&text, mark_text_at(&t, &text, c, (lx, ly)), t.text_size as f32, ink);
+    d.text(&text, mark_text_at(&t, &text, c, (lx, ly), v.label_offset), t.text_size as f32, ink);
     d.grow(from, c);
 }
 
@@ -14319,6 +14595,24 @@ component {"family":"Cutter","at":[0,0]}"#,
         (c.red(), c.green(), c.blue())
     }
 
+    /// The pixels element `id`'s lettering takes: left, top, right, bottom.
+    fn text_box(d: &Drawing, id: Id) -> Option<[f32; 4]> {
+        let mut b: Option<[f32; 4]> = None;
+        for (i, p) in d.prims.iter().enumerate() {
+            if d.owners.get(i) != Some(&Some(id)) || d.parts.get(i) != Some(&Part::Text) {
+                continue;
+            }
+            let Prim::Line { pts, .. } = p else { continue };
+            for q in pts {
+                b = Some(match b {
+                    None => [q.0, q.1, q.0, q.1],
+                    Some([l, t, r, bot]) => [l.min(q.0), t.min(q.1), r.max(q.0), bot.max(q.1)],
+                });
+            }
+        }
+        b
+    }
+
     /// Without its lookup a model finds its levels and hosts by going through every element, for each element it prepares:
     /// 116 s for the 100-storey tower, not 2 s. Every way of making a work builds it first.
     #[test]
@@ -14724,6 +15018,44 @@ component {"family":"Cutter","at":[0,0]}"#,
         let Some(Element::Elevation(e)) = s.model.elements.get(100011) else { panic!("no elevation") };
         let mid = e.start + (e.end - e.start) * 0.5;
         assert_eq!(d.pick(d.view.px(mid), 3.0), Some(100011), "the elevation's marker");
+    }
+
+    #[test]
+    fn a_section_or_elevation_label_offset_moves_its_label_and_footprint() {
+        let mut s = cut();
+        // Without the option, both labels sit where they always did, and report no offset.
+        assert_eq!(crate::commands::element_json(&s.model, 100010)["label_offset"], serde_json::json!([0.0, 0.0]));
+        assert_eq!(crate::commands::element_json(&s.model, 100011)["label_offset"], serde_json::json!([0.0, 0.0]));
+        let fitted = plan(&s.model, 100000, 800, 600);
+        let before = draw(&s.model, 100000, fitted.view);
+        let (section_before, elevation_before) =
+            (text_box(&before, 100010).expect("the section's label"), text_box(&before, 100011).expect("the elevation's label"));
+        let extent_before = plan_shows(&s.model, 100000);
+        let max_x = |pts: &[P2]| pts.iter().map(|p| p.0).fold(f64::MIN, f64::max);
+        let before_max = max_x(&extent_before);
+        // Five millimetres right on paper moves each label right by that much and leaves its height alone.
+        s.execute("modify", &serde_json::json!({"id": 100010, "label_offset": [5.0, 0.0]})).unwrap();
+        s.execute("modify", &serde_json::json!({"id": 100011, "label_offset": [5.0, 0.0]})).unwrap();
+        let after = draw(&s.model, 100000, fitted.view);
+        let expected = 5.0 * sheet::DENSITY * f64::from(after.k);
+        for (name, old, new) in [
+            ("section", section_before, text_box(&after, 100010).expect("the section's label")),
+            ("elevation", elevation_before, text_box(&after, 100011).expect("the elevation's label")),
+        ] {
+            let (dx, dy) = (((new[0] + new[2]) - (old[0] + old[2])) as f64 / 2.0, ((new[1] + new[3]) - (old[1] + old[3])) as f64 / 2.0);
+            assert!((dx - expected).abs() < 0.5, "{name}: moved {dx} px right, expected {expected}");
+            assert!(dy.abs() < 0.5, "{name}: moved {dy} px down");
+        }
+        // The plan's footprint grows with the label so a sheet frames and places it whole.
+        let scale = scale_of(&s.model, 100000);
+        let after_max = max_x(&plan_shows(&s.model, 100000));
+        assert!((after_max - before_max - 5.0 * scale).abs() < 1e-6, "{before_max} to {after_max} at 1:{scale}");
+        // A section made with the option keeps it; a value past the cap is refused.
+        let made = s.execute("section", &serde_json::json!({"start": [-1000, 3000], "end": [9000, 3000], "label_offset": [5, 0]})).unwrap();
+        assert_eq!(made["label_offset"], serde_json::json!([5.0, 0.0]));
+        let e =
+            s.execute("section", &serde_json::json!({"start": [-1000, 3000], "end": [9000, 3000], "label_offset": [1001, 0]})).unwrap_err();
+        assert!(e.contains("label offset"), "{e}");
     }
 
     #[test]

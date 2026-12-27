@@ -295,10 +295,9 @@ fn what_is_issued_stays_as_it_was_until_issued_is_cleared() {
     assert!(s.model.revisions.iter().all(|r| r.issued_sheets.is_empty()));
 }
 
-/// A file of each format from before the list, whatever other changes gave them their numbers.
+/// A file of each format from before the list (29's), whatever other changes gave them their numbers.
 #[test]
 fn a_file_from_before_the_list_gets_a_revision_for_each_text() {
-    // The list came in 29.
     for format in 22..29 {
         from_before_the_list(format);
     }

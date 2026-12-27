@@ -7754,7 +7754,8 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // The schedules' formula units, key tables, checks, unplaced rooms, column schedules and photos are 27's.
     // 28 is areas: area sets, types, lines, areas and area plans, and a schedule's group totals.
     // The project's list of revisions is 29's.
-    // 30 is another change's. A dimension to an element's midpoint is 31's.
+    // Drafting views, graphic schedules and graphic legends (a door's or window's elevation in a drafting view) are 30's.
+    // A dimension to an element's midpoint is 31's.
     assert_eq!(FORMAT, 31);
     let mut s = Session::new();
     house(&mut s);
