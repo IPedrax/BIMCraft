@@ -3356,7 +3356,8 @@ impl BimApp {
                     return false;
                 };
                 let Some(Element::Railing(rl)) = model.elements.get(id) else { return false };
-                let list = bimcraft_core::railings::parts_on_ray(&model, rl, cam.point_at(px(at), 0.0), cam.point_at(px(at), 1000.0));
+                let sight = cam.sight(px(at));
+                let list = bimcraft_core::railings::parts_on_ray(&model, rl, sight[0], sight[1]);
                 if list.is_empty() {
                     return false;
                 }
@@ -4346,7 +4347,8 @@ impl BimApp {
             let at = response.interact_pointer_pos();
             self.right_click_railing(&model, |rl| {
                 let at = at?;
-                bimcraft_core::railings::point_on_ray(&model, rl, cam.point_at(px(at), 0.0), cam.point_at(px(at), 1000.0))
+                let sight = cam.sight(px(at));
+                bimcraft_core::railings::point_on_ray(&model, rl, sight[0], sight[1])
             });
         }
         self.context_menu(&response);
