@@ -2794,10 +2794,12 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
     d.owner = Some(id);
     // Annotation as big as the view it will be in draws it.
     let on = m.annotation_plan(e);
-    d.k = on.map_or(1.0, |v| annotation(m, v, view));
+    // A sheet is paper: what is on it is drawn at its own size, whatever scale the project's views are at.
+    let paper = on.is_some_and(|v| m.sheet(v).is_some());
+    d.k = on.filter(|_| !paper).map_or(1.0, |v| annotation(m, v, view));
     // Its pens as the view it will be in draws them: annotation's, or the plan of its level's.
     let n = on.or_else(|| m.level_of(e)).map_or_else(|| m.units.default_scale(), |v| scale_of(m, v));
-    (d.weights, d.paper) = (m.line_weights().at(n), paper_of(n, view.scale));
+    (d.weights, d.paper) = (m.line_weights().at(n), if paper { 1.0 } else { paper_of(n, view.scale) });
     match e {
         Element::Dimension(dm) => dimension(&mut d, m, dm),
         Element::Tag(t) => tag(&mut d, m, t, &crate::rooms::Rooms::new(m), true),

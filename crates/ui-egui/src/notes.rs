@@ -17,6 +17,7 @@ use bimcraft_core::text::flow;
 use bimcraft_core::text::paragraphs::{self, List, MAX_LEVEL, ParagraphFormat};
 use bimcraft_core::text::paste::{self, Pasted};
 use bimcraft_core::text::{self, Format, Layout, Style, TextType};
+use bimcraft_core::units::Units;
 use bimcraft_i18n::msg;
 use egui::{Button, ComboBox, Context, Event, Id as UiId, Key, PointerButton, Pos2, Response, RichText, Shape, Stroke, Ui, vec2};
 use serde_json::{Value, json};
@@ -237,9 +238,27 @@ impl NoteEdit {
         }
     }
 
-    /// The picked paragraphs a level deeper, or less deep.
+    /// The picked paragraphs a level deeper, or less deep. A numbered one takes the numbers of the list it comes into: those
+    /// of the item before it at that level, else going deeper 1. a. i.
     pub(crate) fn indent(&mut self, deeper: bool) {
-        self.set_paragraphs(|f| f.level = if deeper { (f.level + 1).min(MAX_LEVEL) } else { f.level.saturating_sub(1) });
+        for i in self.picked() {
+            let Some(f) = self.paras.get(i).copied() else { return };
+            let level = if deeper { (f.level + 1).min(MAX_LEVEL) } else { f.level.saturating_sub(1) };
+            if level == f.level {
+                continue;
+            }
+            let before = self.paras[..i].iter().rev().take_while(|b| b.list.is_some() && b.level >= level).find(|b| b.level == level);
+            let list = match (f.list, before) {
+                (None, _) => None,
+                (_, Some(b)) => b.list,
+                (Some(List::Number), None) if deeper => Some(List::LowerLetter),
+                (Some(List::LowerLetter), None) if deeper => Some(List::LowerRoman),
+                (Some(List::LowerRoman), None) if deeper => Some(List::Number),
+                _ => f.list,
+            };
+            let numbered = list != Some(List::Bullet);
+            self.paras[i] = ParagraphFormat { level, list, start: f.start.filter(|_| numbered), resume: f.resume && numbered, ..f };
+        }
     }
 
     /// How much further in than their first line the picked paragraphs' others start, mm on paper; 0, as they come.
@@ -595,10 +614,13 @@ impl BimApp {
         let layout = self.note_laid(&m, &shown);
         let Some(mut e) = self.note_edit.take() else { return };
         let base = self.edited_type(&e).style();
+        // Esc closes a menu that is open, such as the lists', before it finishes the note.
+        let menu = egui::Popup::is_any_open(ctx);
         let events = ctx.input_mut(|i| {
-            let (mine, rest): (Vec<Event>, Vec<Event>) = std::mem::take(&mut i.events)
-                .into_iter()
-                .partition(|ev| matches!(ev, Event::Text(_) | Event::Key { .. } | Event::Copy | Event::Cut | Event::Paste(_)));
+            let (mine, rest): (Vec<Event>, Vec<Event>) = std::mem::take(&mut i.events).into_iter().partition(|ev| {
+                !(menu && matches!(ev, Event::Key { key: Key::Escape, .. }))
+                    && matches!(ev, Event::Text(_) | Event::Key { .. } | Event::Copy | Event::Cut | Event::Paste(_))
+            });
             i.events = rest;
             mine
         });
@@ -737,7 +759,7 @@ impl BimApp {
         }
         if let Some(g) = e.grip {
             match local.filter(|_| down) {
-                Some(q) => g.pull(&mut e.note, &layout, q),
+                Some(q) => g.pull(&mut e.note, &layout, q, model.units),
                 None => e.grip = None,
             }
             return;
@@ -904,17 +926,18 @@ impl Grip {
         }
     }
 
-    /// Note `n`, laid out as `l`, with this grip pulled to `to`: to the half millimetre.
-    pub(crate) fn pull(self, n: &mut Note, l: &Layout, to: (f64, f64)) {
-        let half = |x: f64| (x * 2.0).round() / 2.0;
+    /// Note `n`, laid out as `l`, with this grip pulled to `to`: to the half millimetre, or the 1/16" in feet or inches.
+    pub(crate) fn pull(self, n: &mut Note, l: &Layout, to: (f64, f64), units: Units) {
+        let step = if units.imperial() { 25.4 / 16.0 } else { 0.5 };
+        let snap = |x: f64| (x / step).round() * step;
         let columns = f64::from(l.columns.max(1));
         match self {
             Grip::Width => {
                 let each = (to.0 - 0.5 * l.size - l.column_gap * (columns - 1.0)) / columns;
-                n.width = Some(half(each).clamp((2.0 * l.size).max(1.0), *paragraphs::COLUMN_RANGE.end()));
+                n.width = Some(snap(each).clamp((2.0 * l.size).max(1.0), *paragraphs::COLUMN_RANGE.end()));
             }
             Grip::Height => {
-                n.column_height = Some(half(to.1 - 0.5 * l.size).clamp((2.0 * l.size).max(1.0), *paragraphs::COLUMN_RANGE.end()));
+                n.column_height = Some(snap(to.1 - 0.5 * l.size).clamp((2.0 * l.size).max(1.0), *paragraphs::COLUMN_RANGE.end()));
             }
         }
     }
@@ -1005,8 +1028,16 @@ impl BimApp {
                 .on_hover_text(t("The frames and arrows round these notes are on the screen only and never print"));
             let tip = t("Take this note away; the one before it shows its text again");
             if i > 0 && ui.button(t("Join with Previous Note")).on_hover_text(tip).clicked() {
-                self.run("delete", json!({"ids": [id]}));
-                self.selection = vec![run[i - 1]];
+                if self.run("delete", json!({"ids": [id]})).is_some() {
+                    // It may be on another sheet: where the text is now is what's shown.
+                    let to = run[i - 1];
+                    let m = &self.session.model;
+                    let on = m.elements.get(to).and_then(|e| m.annotation_plan(e)).and_then(|v| m.elements.id(v));
+                    if let Some(view) = on.filter(|v| self.text_view() != Some(*v)) {
+                        self.show_text(to, view);
+                    }
+                    self.selection = vec![to];
+                }
                 return;
             }
         }
@@ -1081,7 +1112,7 @@ impl BimApp {
             return;
         };
         let mut pulled = n.clone();
-        g.pull(&mut pulled, &layout, to);
+        g.pull(&mut pulled, &layout, to, model.units);
         if response.drag_stopped() {
             self.note_grip = None;
             if pulled != *n {

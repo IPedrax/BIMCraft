@@ -10972,6 +10972,12 @@ impl BimApp {
             Tool::PatternCorner(Some(_)) => return msg!("Click on Top Right Corner"),
             _ => {}
         }
+        if self.note_edit.is_some() {
+            return msg!("Type the note. Enter or a click outside it finishes; Shift+Enter starts a line.");
+        }
+        if self.note_after.is_some() && self.tool == Tool::Text {
+            return msg!("Click where the text goes on: in this view, or open another sheet or view first. Esc cancels.");
+        }
         match (self.sheet, &self.tool) {
             (Sheet::View3D, Tool::Modify) => {
                 return msg!(
@@ -12376,7 +12382,8 @@ impl BimApp {
         // The family document's views take Tab themselves (F10c), the project's canvas being out of sight. Tab steps the
         // reading's fields; Shift+Tab steps the lines of the wall under the pointer, which a chain in hand would
         // otherwise never reach, `Tab` being the fields' from its first point on. Where no chain is drawn, it is Tab.
-        if self.canvas.hovering() && self.active_family().is_none() && !ctx.egui_wants_keyboard_input() {
+        // A note being written has Tab for its lists.
+        if self.canvas.hovering() && self.active_family().is_none() && self.note_edit.is_none() && !ctx.egui_wants_keyboard_input() {
             for event in &raw.events {
                 if let Event::Key { key: Key::Tab, pressed: true, modifiers, .. } = event {
                     if modifiers.shift {

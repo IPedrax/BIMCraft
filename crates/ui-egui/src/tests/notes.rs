@@ -263,16 +263,16 @@ fn a_list_is_written_item_by_item_with_enter_tab_and_backspace() {
         let e = h.state().note_edit.clone().unwrap();
         bimcraft_core::text::paragraphs::marks(&e.text(), &e.paras).into_iter().map(Option::unwrap_or_default).collect::<Vec<_>>()
     };
-    assert_eq!(marks(&h), ["1.", "1.", "2."], "an empty sub-item's Enter takes it up a level");
+    assert_eq!(marks(&h), ["1.", "a.", "2."], "an empty sub-item's Enter takes it up a level");
     key(&mut h, Key::Home);
     key(&mut h, Key::Backspace);
-    assert_eq!(marks(&h), ["1.", "1.", ""]);
+    assert_eq!(marks(&h), ["1.", "a.", ""]);
     key(&mut h, Key::End);
     key(&mut h, Key::Enter);
     let n = note(&h, ids(&h, "text")[0]);
     assert_eq!(n.text, "Verify\nSub\nProtect");
     let set: Vec<_> = n.paragraphs.iter().map(|p| (p.from, p.to, p.list, p.level)).collect();
-    assert_eq!(set, [(0, 1, Some(List::Number), 0), (1, 2, Some(List::Number), 1), (2, 3, None, 1)]);
+    assert_eq!(set, [(0, 1, Some(List::Number), 0), (1, 2, Some(List::LowerLetter), 1), (2, 3, None, 1)]);
     // An empty item at the first level: Enter ends the list, and the next finishes.
     key(&mut h, Key::Escape);
     key(&mut h, Key::Escape);
@@ -280,9 +280,67 @@ fn a_list_is_written_item_by_item_with_enter_tab_and_backspace() {
     h.state_mut().note_edit.as_mut().unwrap().put(6, false);
     key(&mut h, Key::Enter);
     key(&mut h, Key::Enter);
-    assert_eq!(marks(&h), ["1.", "", "1.", ""]);
+    assert_eq!(marks(&h), ["1.", "", "a.", ""]);
     key(&mut h, Key::Enter);
     assert!(h.state().note_edit.is_none());
+}
+
+/// With the pointer over the drawing, where the click that began the note left it, Tab is the list's; Esc closes an open menu
+/// and leaves the note.
+#[test]
+fn tab_sets_a_lists_level_with_the_pointer_over_the_drawing_and_esc_closes_its_menu_first() {
+    use bimcraft_core::text::paragraphs::List;
+    let mut h = app_at(BOX, 0.05);
+    text_tool(&mut h);
+    click(&mut h, P2(2000.0, 2000.0));
+    typed(&mut h, "One");
+    h.state_mut().note_edit.as_mut().unwrap().set_list(Some(List::Number));
+    hover(&mut h, P2(3000.0, 1000.0));
+    assert!(h.state().canvas.hovering());
+    let at = |h: &Harness<BimApp>| {
+        let f = h.state().note_edit.as_ref().unwrap().paragraph();
+        (f.level, f.list)
+    };
+    key(&mut h, Key::Tab);
+    assert_eq!(at(&h), (1, Some(List::LowerLetter)));
+    h.key_press_modifiers(Modifiers::SHIFT, Key::Tab);
+    h.run();
+    assert_eq!(at(&h).0, 0);
+    h.get_by_label("List").click();
+    h.run();
+    assert!(egui::Popup::is_any_open(&h.ctx));
+    key(&mut h, Key::Escape);
+    assert!(!egui::Popup::is_any_open(&h.ctx) && h.state().note_edit.is_some());
+}
+
+/// Find (Ctrl+K) opens the windows the ribbon's buttons do.
+#[test]
+fn find_opens_find_replace_and_spelling() {
+    let mut h = app(BOX);
+    for query in ["spell", "find/"] {
+        chord(&mut h, Modifiers::COMMAND, Key::K);
+        h.event(egui::Event::Text(query.to_string()));
+        h.run();
+        key(&mut h, Key::Enter);
+    }
+    assert!(h.state().spelling.is_some() && h.state().find_replace.is_some());
+}
+
+/// A note joined with the one before it on another sheet: that sheet opens, where its text is now.
+#[test]
+fn joining_a_note_goes_to_where_its_text_is() {
+    let script = format!(
+        "{BOX}\nsheet {{\"number\": \"A1\", \"name\": \"Notes\"}}\nsheet {{\"number\": \"A2\", \"name\": \"More\"}}\n\
+         @a = text {{\"text\": \"One\\nTwo\\nThree\", \"view\": \"A1\", \"at\": [40, 200], \"width\": 30, \"column_height\": 6}}\n\
+         text {{\"continues\": \"@a\", \"view\": \"A2\", \"at\": [40, 200]}}"
+    );
+    let mut h = app(&script);
+    let (sheets, notes) = (ids(&h, "sheet"), ids(&h, "text"));
+    h.state_mut().open_sheet(Sheet::Paper(sheets[1]));
+    h.state_mut().selection = vec![notes[1]];
+    h.run();
+    press(&mut h, "Join with Previous Note");
+    assert_eq!((h.state().sheet, h.state().selection.clone()), (Sheet::Paper(sheets[0]), vec![notes[0]]));
 }
 
 /// A selected note's side dragged sets its width, in a plan and on a sheet, and its lines break to it; in columns, its
@@ -303,6 +361,7 @@ fn a_notes_side_and_foot_are_dragged_to_its_columns_width_and_height() {
     drag_screen(&mut h, from, egui::pos2(first.x + (from.x - first.x) / 3.0, from.y), PointerButton::Primary);
     let n = note(&h, id);
     let w = n.width.unwrap_or_else(|| panic!("no width: {}", h.state().status.text));
+    assert_eq!((w * 2.0).fract(), 0.0, "to the half millimetre");
     assert!(w > 5.0 && h.state().session.history().len() == steps + 1);
     assert_eq!(n.at, P2(1000.0, 5000.0), "the note stays where it is");
     assert!(bimcraft_core::render::note_layout(&h.state().session.model, &n).lines.len() >= 3);

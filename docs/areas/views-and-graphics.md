@@ -393,7 +393,7 @@ type's, or the note's own. `modify` with new `text` alone keeps the paragraphs' 
 
 On the desktop (`notes.rs`), the Options Bar of a note being written has List (with Start at 1 and Continue Numbering),
 Decrease and Increase Indent and Hanging (the hanging indent), for the paragraphs selected. In a list Enter starts the next item, and on an empty one
-goes up a level or ends the list; Tab and Shift+Tab change the level; Backspace at an item's start takes its number away
+goes up a level or ends the list; Tab and Shift+Tab change the level, and a numbered item takes the numbers of the list it comes into (1. a. i. going deeper); Backspace at an item's start takes its number away
 and leaves its text where it is. The frame of a note written or selected has a grip on its right side, its columns' width, and in
 columns one at the foot of the first, their height (`Grip`); its layout is kept from frame to frame (`note_laid`). Properties has the rest.
 

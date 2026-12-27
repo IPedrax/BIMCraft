@@ -131,6 +131,7 @@ impl BimApp {
             let words: Vec<(String, usize)> = d.words().cloned().collect();
             let said = match words.len() {
                 0 => t("No misspelled words.").to_string(),
+                1 => t("One word is not in the dictionary. Click it to see it.").to_string(),
                 n => tf("{} words are not in the dictionary. Click one to see it.", &[&n.to_string()]),
             };
             ui.label(RichText::new(d.left.clone().unwrap_or(said)).color(pal().muted));
