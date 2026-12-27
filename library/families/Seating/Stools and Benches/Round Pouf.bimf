@@ -1,0 +1,153 @@
+{
+ "category": "furniture",
+ "forms": [
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\nfn el(cx, cy, a, b, z) { let q = []; for i in 0..24 { q.push([cx + a * cosd(i * 15), cy + b * sind(i * 15), z]); } q }\n// A profile of [radius, height] turned round z, from its foot up and, where it is hollow, down inside\nfn lathe(prof) { stack(prof.map(|q| el(0, 0, max(q[0], 0.5), max(q[0], 0.5), q[1]))) }\n\n// ---- the family ----\nlet h = p.Height;\nlet o = [];\nlet r = p.Diameter / 2;\no.push(lathe([[r - 45, 0], [r - 12, 40], [r, h * 0.35], [r, h * 0.65], [r - 12, h - 45], [r - 50, h - 8], [r * 0.4, h]]).material(p.Upholstery_Material));\nlet q = [];\nfor i in 0..=24 { q.push([(r + 1) * cosd(i * 15), (r + 1) * sind(i * 15), h / 2]); }\no.push(sweep(ngon(8, 8), q).material(p.Piping_Material));\no\n",
+   "from": 0.0,
+   "guid": "0637d2c2-34ff-4936-8e28-11df761173b3",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998005,
+   "to": 0.0
+  }
+ ],
+ "name": "Round Pouf",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Diameter",
+   "value": 600
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 400
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Upholstery Material",
+   "value": "Rust Fabric"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Piping Material",
+   "value": "Tan Leather"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "Oat 800": {
+   "Diameter": 800,
+   "Height": 380,
+   "Upholstery Material": "Oat Fabric"
+  },
+  "Rust 600": {}
+ },
+ "materials": {
+  "Oat Fabric": {
+   "color": [
+    217,
+    206,
+    186
+   ],
+   "texture": {
+    "kind": "fabric",
+    "size": [
+     100,
+     100
+    ]
+   }
+  },
+  "Rust Fabric": {
+   "color": [
+    176,
+    96,
+    62
+   ],
+   "texture": {
+    "kind": "fabric",
+    "size": [
+     100,
+     100
+    ]
+   }
+  },
+  "Tan Leather": {
+   "color": [
+    168,
+    112,
+    72
+   ]
+  }
+ }
+}

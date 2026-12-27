@@ -76,6 +76,21 @@ fn a_stair_outside_its_code_lists_the_rules_in_a_popup() {
 }
 
 #[test]
+fn a_stair_whose_flights_overlap_says_so_in_its_properties() {
+    let mut h = app(BOX);
+    let path = json!([{"to": [2240, 0]}, {"to": [2850, 0], "landing": true}, {"to": [2850, -1300], "landing": true},
+        {"to": [2240, -1300], "landing": true}, {"to": [-300, -1300]}]);
+    let made = h.state_mut().run("stair", json!({"start": [0, 0], "width": 1200, "height": 3000, "path": path})).unwrap();
+    let id = made["id"].as_u64().unwrap();
+    h.state_mut().selection = vec![id];
+    h.run();
+    assert!(h.query_by_label_contains("Flights overlap").is_none());
+    h.state_mut().run("modify", json!({"id": id, "width": 1400}));
+    h.run();
+    assert!(h.query_by_label_contains("Flights overlap by").is_some(), "in place of Inside the rules");
+}
+
+#[test]
 fn a_code_changed_is_custom_and_is_saved_under_a_name_and_deleted() {
     let mut h = app(BOX);
     press(&mut h, "Manage");
@@ -193,6 +208,8 @@ fn building_codes_and_the_stair_tools_have_their_shortcuts_in_both_profiles() {
         shortcut(&mut h, "CK");
         assert_eq!(h.state().code_findings, Some(id), "CK: its code check (rev {rev})");
         h.state_mut().code_findings = None;
+        // The frame that closes it: a dialog on top keeps the keys from the window until it is gone.
+        h.run();
         shortcut(&mut h, "SY");
         assert_eq!(ids(&h, "stair").len(), 2, "SY: a stair for each storey (rev {rev})");
         shortcut(&mut h, "TS");
@@ -485,7 +502,7 @@ fn the_overview_picks_a_region_and_keeps_the_site_s_numbers() {
 /// The kinds of room are rows: a name, the room names that make one, the least area, width and height, and natural light.
 #[test]
 fn the_kinds_of_room_are_rows_with_their_area_height_and_natural_light() {
-    let mut h = app(BOX);
+    let mut h = app_tall(BOX);
     h.state_mut().run("building_code", json!({"set": "ibc"}));
     press(&mut h, "Manage");
     press(&mut h, "Building Codes");
@@ -717,7 +734,7 @@ fn building_codes_screenshots() {
 
 #[test]
 fn a_section_shows_its_words_as_text_and_its_tables_as_tables() {
-    let mut h = app(BOX);
+    let mut h = app_tall(BOX);
     h.state_mut().run("building_code", json!({"discipline": "electrical", "set": "nbr-5410", "amendments": ["copel"]})).unwrap();
     press(&mut h, "Manage");
     press(&mut h, "Building Codes");
