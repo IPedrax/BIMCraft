@@ -291,6 +291,26 @@ fn every_kind_of_form_takes_them() {
     near(built(&f, "T").2 / ((1200.0 * 800.0 - PI * 500.0 * 300.0) * 50.0), 1.0, 0.02);
 }
 
+/// Its first chord leans, and a cut square to that would leave the end past the line the curve starts square to.
+#[test]
+fn a_sweep_along_part_of_an_ellipse_or_a_spline_ends_square_to_the_curve() {
+    let c = [[-20, -20], [20, -20], [20, 20], [-20, 20]];
+    let small: Vec<Value> = (0..4).map(|k| json!({"start": c[k], "end": c[(k + 1) % 4]})).collect();
+    let along = |line: Value| {
+        let form = json!({"sketch": [line], "sweep": {"profile": small}});
+        built(&made(json!({"name": "K", "types": {"T": {}}, "forms": [form]})), "T")
+    };
+    // From (500, 0), running north, to (0, 300), running west: each end's face stands on an axis.
+    let (lo, hi, _) = along(json!({"centre": [0, 0], "radii": [500, 300], "span": [0, 90]}));
+    near(lo[0], 0.0, 0.01);
+    near(lo[1], 0.0, 0.01);
+    near(hi[0], 520.0, 0.5);
+    near(hi[1], 320.0, 0.5);
+    // A spline that starts north and ends south by its tangents.
+    let (lo, _, _) = along(json!({"fit": [[0, 0], [300, 300], [600, 0]], "start_tangent": [0, 1], "end_tangent": [0, -1]}));
+    near(lo[1], 0.0, 0.01);
+}
+
 #[test]
 fn chords_turn_no_more_than_an_arcs_and_a_finer_view_takes_more() {
     let turns = |c: &Curve| {

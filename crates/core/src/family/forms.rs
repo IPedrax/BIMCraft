@@ -18,6 +18,7 @@ use super::kernel::Mesh;
 use super::route::{PathLeg, Route};
 use super::sketch::{FormLine, MAX_SKETCH};
 use super::{Expr, Form, Frame};
+use crate::curves::Curve;
 use crate::geom::{P2, Region};
 use crate::model::TOL;
 use crate::sketch::SketchLine;
@@ -279,7 +280,7 @@ pub fn path<'a>(lines: &'a [FormLine], num: &mut dyn FnMut(&'a Expr) -> Result<f
     let curves: Vec<SketchLine> = lines.iter().map(|l| l.curve(num)).collect::<Result<_, _>>().map_err(|e| format!("its path: {e}"))?;
     // A lone circle: a closed path round it.
     if let [one] = curves.as_slice()
-        && let crate::curves::Curve::Circle { centre, radius } = &one.curve
+        && let Curve::Circle { centre, radius } = &one.curve
     {
         let n = super::fineness::ring(*radius);
         let points: Vec<P2> = (0..n)
@@ -295,7 +296,7 @@ pub fn path<'a>(lines: &'a [FormLine], num: &mut dyn FnMut(&'a Expr) -> Result<f
     let chorded: Vec<SketchLine> = curves.iter().map(super::sketch::chorded).collect();
     // A lone ellipse, or a spline that ends where it starts: a closed path round it.
     if let [one] = chorded.as_slice()
-        && let crate::curves::Curve::Poly { points, closed: true, .. } = &one.curve
+        && let Curve::Poly { points, closed: true, .. } = &one.curve
         && points.len() > 2
     {
         let points = points.clone();
@@ -351,10 +352,10 @@ pub fn path<'a>(lines: &'a [FormLine], num: &mut dyn FnMut(&'a Expr) -> Result<f
     let (at, way) = first.unwrap_or((points[0], P2(1.0, 0.0)));
     let n = points.len();
     let end_way = if closed { (points[1] - points[0]).unit() } else { (points[n - 1] - points[n - 2]).unit() };
-    // An arc's own tangent where the path starts or ends on one.
+    // The curve's own tangent where the path starts or ends on an arc, a part of an ellipse or a spline.
     let tangent = |k: usize, p: P2, chord: P2| match curves.get(k).map(|c| &c.curve) {
         // The arc's own way at an end is its chord turned by half its sweep.
-        Some(crate::curves::Curve::Poly { points: ends, arcs, closed: false }) => match (ends.as_slice(), arcs.first()) {
+        Some(Curve::Poly { points: ends, arcs, closed: false }) => match (ends.as_slice(), arcs.first()) {
             ([a, b], Some(turn)) if *turn != 0.0 => {
                 let half = if p.dist(*a) <= p.dist(*b) { -turn / 2.0 } else { turn / 2.0 };
                 let (sin, cos) = half.to_radians().sin_cos();
@@ -364,6 +365,17 @@ pub fn path<'a>(lines: &'a [FormLine], num: &mut dyn FnMut(&'a Expr) -> Result<f
             }
             _ => chord,
         },
+        Some(c @ (Curve::Ellipse { .. } | Curve::Spline { .. } | Curve::Fit { .. })) => {
+            let (from, to) = c.domain();
+            let t = c.tangent(if p.dist(c.at(from)) <= p.dist(c.at(to)) { from } else { to });
+            if !t.0.is_finite() || !t.1.is_finite() || t.length() < 0.5 {
+                chord
+            } else if t.dot(chord) < 0.0 {
+                t * -1.0
+            } else {
+                t
+            }
+        }
         _ => chord,
     };
     let ends = match (closed, order.first(), order.last()) {
