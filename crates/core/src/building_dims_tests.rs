@@ -297,7 +297,8 @@ fn a_type_change_replans_the_chains_it_changes() {
     let d = dimension_of(&s, id);
     assert_eq!(d.refs.len(), 3, "{d:?}");
     let faces: Vec<Face> = d.refs.iter().map(|r| r.face).collect();
-    assert_eq!(faces, vec![Face::Layer(0), Face::Layer(1), Face::Layer(2)]);
+    let expected: Vec<Face> = (0..=2).map(|k| crate::commands::building_plan::boundary_face(&s.model, s.model.guid(w), k)).collect();
+    assert_eq!(faces, expected);
     run(&mut s, "undo", json!({}));
     assert_eq!(dimension_of(&s, id).refs.len(), 4);
 }

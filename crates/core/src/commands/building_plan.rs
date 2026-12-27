@@ -176,7 +176,7 @@ struct AxisSegment {
 /// Whether the infinite line through `p` along unit direction `u` crosses the closed rectangle `[min_x, min_y, max_x, max_y]`.
 /// The face of wall `wall` at boundary `k` of `walls::boundaries` (0 exterior, `n` interior), in the
 /// layer-GUID face names the model uses now.
-fn boundary_face(m: &Model, wall: Guid, k: u32) -> Face {
+pub(crate) fn boundary_face(m: &Model, wall: Guid, k: u32) -> Face {
     let Some(Element::Wall(w)) = m.elements.id(wall).and_then(|id| m.elements.get(id)) else { return Face::Left };
     let n = walls::boundaries(m, w).len().saturating_sub(1) as u32;
     if k == 0 {

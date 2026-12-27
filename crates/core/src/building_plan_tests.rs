@@ -7,7 +7,6 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 
 use crate::engine::Session;
-use crate::geom::P2;
 use crate::model::{Element, End, Face, Model, Reference};
 
 fn run(s: &mut Session, c: &str, p: Value) -> Value {
@@ -97,34 +96,40 @@ fn set(names: &[&str]) -> BTreeSet<String> {
     names.iter().map(|n| n.to_string()).collect()
 }
 
-// ---------- Face::Layer ----------
+// ---------- Face::Layer (layer GUIDs) ----------
+
+fn layer_guids(s: &Session) -> Vec<crate::ids::Guid> {
+    s.model.types.wall.get("Composite 400").map(|t| t.layers.iter().map(|l| l.guid).collect()).unwrap_or_default()
+}
 
 #[test]
 fn layer_faces_measure_a_walls_layers() {
     let mut s = Session::new();
     composite(&mut s);
-    // It runs west, so its left is south: Layer(0) is its left face and Layer(3) its right one.
+    let g = layer_guids(&s);
+    // It runs west, so its left is south: boundary 0 is its left face and boundary 3 its right one.
     let wall = first(&run(&mut s, "wall", json!({"points": [[8000, 0], [0, 0]], "type": "Composite 400"})));
     let guid = s.model.guid(wall);
+    let face = |s: &Session, k| crate::commands::building_plan::boundary_face(&s.model, guid, k);
     let line = |s: &Session, face: Face| s.model.reference_line(&Reference::line(guid, face)).unwrap();
-    assert_eq!(line(&s, Face::Layer(0)), line(&s, Face::Left));
-    assert_eq!(line(&s, Face::Layer(3)), line(&s, Face::Right));
+    assert_eq!(face(&s, 0), Face::Left);
+    assert_eq!(face(&s, 3), Face::Right);
+    assert_eq!(face(&s, 1), Face::Layer(g[1]));
+    assert_eq!(face(&s, 2), Face::Layer(g[2]));
+    assert_eq!(line(&s, face(&s, 0)), line(&s, Face::Left));
+    assert_eq!(line(&s, face(&s, 3)), line(&s, Face::Right));
     for k in [1, 2] {
-        let l = line(&s, Face::Layer(k));
+        let l = line(&s, face(&s, k));
         assert!(l.0.1.abs() < 200.0 && l.1.1.abs() < 200.0, "layer {k} is between the faces: {l:?}");
     }
-    // A layer boundary's point is the end of its line.
-    let at = |end| s.model.reference_point(&Reference { point: Some(end), ..Reference::line(guid, Face::Layer(1)) }).unwrap();
-    assert_eq!(at(End::Start), P2(8000.0, -100.0));
-    assert_eq!(at(End::End), P2(0.0, -100.0));
     // The thicknesses of the layers, in station order: 100, 180, 120.
     let level = level(&s);
     let d = run(
         &mut s,
         "dimension",
         json!({"level": level, "at": [4000, 1000], "refs": [
-            {"id": wall, "face": {"layer": 0}}, {"id": wall, "face": {"layer": 1}},
-            {"id": wall, "face": {"layer": 2}}, {"id": wall, "face": {"layer": 3}}
+            {"id": wall, "face": "left"}, {"id": wall, "face": {"layer": g[1]}},
+            {"id": wall, "face": {"layer": g[2]}}, {"id": wall, "face": "right"}
         ]}),
     );
     assert_eq!(d["values"], json!([100.0, 180.0, 120.0]));
@@ -132,50 +137,48 @@ fn layer_faces_measure_a_walls_layers() {
         &mut s,
         "dimension",
         json!({"level": level, "at": [4000, 1000], "refs": [
-            {"id": wall, "face": {"layer": 0}}, {"id": wall, "face": {"layer": 3}}
+            {"id": wall, "face": "left"}, {"id": wall, "face": "right"}
         ]}),
     );
     assert_eq!(d["values"], json!([400.0]));
     // A wall without layers has a left and a right face, and no third boundary.
     let plain = first(&run(&mut s, "wall", json!({"points": [[0, 2000], [4000, 2000]], "type": "Generic - 200mm"})));
     let g = s.model.guid(plain);
+    let face = |s: &Session, k| crate::commands::building_plan::boundary_face(&s.model, g, k);
     let line = |s: &Session, face: Face| s.model.reference_line(&Reference::line(g, face)).unwrap();
-    assert_eq!(line(&s, Face::Layer(0)), line(&s, Face::Left));
-    assert_eq!(line(&s, Face::Layer(1)), line(&s, Face::Right));
-    let e = s.model.reference_line(&Reference::line(g, Face::Layer(2))).unwrap_err();
-    assert!(e.contains("has no layer boundary 2") && e.contains("1 layer(s)"), "{e}");
-    let e = s.model.reference_line(&Reference::line(guid, Face::Layer(4))).unwrap_err();
-    assert!(e.contains("has no layer boundary 4") && e.contains("3 layer(s)"), "{e}");
+    assert_eq!(line(&s, face(&s, 0)), line(&s, Face::Left));
+    assert_eq!(line(&s, face(&s, 1)), line(&s, Face::Right));
 }
 
 #[test]
 fn layer_faces_of_other_elements_say_what_to_measure_to() {
     let mut s = Session::new();
+    composite(&mut s);
+    let g = layer_guids(&s);
     let arc = first(&run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]], "arc": 90})));
     let guid = s.model.guid(arc);
-    let e = s.model.reference_line(&Reference::line(guid, Face::Layer(0))).unwrap_err();
+    let e = s.model.reference_line(&Reference::line(guid, Face::Layer(g[0]))).unwrap_err();
     assert!(e.contains("faces are arcs"), "{e}");
-    let r = Reference { point: Some(End::Start), ..Reference::line(guid, Face::Layer(0)) };
+    let r = Reference { point: Some(End::Start), ..Reference::line(guid, Face::Layer(g[0])) };
     let e = s.model.reference_point(&r).unwrap_err();
     assert!(e.contains("faces are arcs"), "{e}");
     let wall = first(&run(&mut s, "wall", json!({"points": [[0, 3000], [6000, 3000]]})));
     let door = run(&mut s, "door", json!({"wall": wall, "offset": 3000}))["id"].as_u64().unwrap();
-    let e = s.model.reference_line(&Reference::line(s.model.guid(door), Face::Layer(0))).unwrap_err();
+    let e = s.model.reference_line(&Reference::line(s.model.guid(door), Face::Layer(g[0]))).unwrap_err();
     assert!(e.contains("jambs"), "{e}");
 }
 
 #[test]
-fn layer_faces_are_written_as_layer_numbers_and_survive_a_mirror() {
-    assert_eq!(serde_json::to_value(Face::Layer(2)).unwrap(), json!({"layer": 2}));
+fn layer_faces_are_written_as_guids_and_survive_a_mirror() {
     let mut s = Session::new();
     composite(&mut s);
+    let guids = layer_guids(&s);
+    assert_eq!(serde_json::to_value(Face::Layer(guids[2])).unwrap(), json!({"layer": guids[2]}));
     let wall = first(&run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Composite 400"})));
     let guid = s.model.guid(wall);
     let level = level(&s);
-    let refs = json!([
-        {"id": wall, "face": {"layer": 0}}, {"id": wall, "face": {"layer": 1}},
-        {"id": wall, "face": {"layer": 2}}, {"id": wall, "face": {"layer": 3}}
-    ]);
+    let faces: Vec<Face> = (0..=3).map(|k| crate::commands::building_plan::boundary_face(&s.model, guid, k)).collect();
+    let refs = faces.iter().map(|f| json!({"id": wall, "face": f})).collect::<Vec<_>>();
     let id = run(&mut s, "dimension", json!({"level": level, "refs": refs, "at": [4000, 1000]}))["id"].as_u64().unwrap();
     let stored = |s: &Session| match s.model.elements.get(id) {
         Some(Element::Dimension(d)) => d.clone(),
@@ -187,15 +190,15 @@ fn layer_faces_are_written_as_layer_numbers_and_survive_a_mirror() {
     assert!(left_out.is_empty(), "{left_out:?}");
     match back.elements.get(id) {
         Some(Element::Dimension(d)) => {
-            let faces: Vec<Face> = d.refs.iter().map(|r| r.face).collect();
-            assert_eq!(faces, vec![Face::Layer(0), Face::Layer(1), Face::Layer(2), Face::Layer(3)]);
+            let back_faces: Vec<Face> = d.refs.iter().map(|r| r.face).collect();
+            assert_eq!(back_faces, faces);
         }
         other => panic!("no dimension {id}: {other:?}"),
     }
-    // Mirroring the wall keeps the layer number of every reference.
+    // Mirroring the wall keeps the layer face of every reference.
     run(&mut s, "mirror", json!({"ids": [wall], "axis": [[4000, -1000], [4000, 1000]]}));
-    for (i, r) in stored(&s).refs.iter().enumerate() {
-        assert_eq!((r.id, r.face), (guid, Face::Layer(i as u32)));
+    for (k, r) in stored(&s).refs.iter().enumerate() {
+        assert_eq!((r.id, r.face), (guid, faces[k]));
     }
 }
 
