@@ -68,18 +68,13 @@ pub(super) fn level_ends(line: &Line, r: &RailPart, curved: &dyn Fn(f64) -> bool
 }
 
 /// Where a cap `wide` over a post at `c` sits on a rail's centre lines `pieces`, the line going `u` there: which piece it is
-/// on, and how high; none where the rail is not level over the post, as in the middle of a flight.
-pub(super) fn seat(pieces: &[Vec<P3>], c: P2, u: P2, wide: f64) -> Option<(usize, f64)> {
-    let off = |path: &Vec<P3>| {
-        let near = |w: &[P3]| match w {
-            [a, b, ..] => geom::dist_to_segment(c, P2(a[0], a[1]), P2(b[0], b[1])),
-            _ => f64::MAX,
-        };
-        path.windows(2).map(near).fold(f64::MAX, f64::min)
-    };
+/// on, and how high; none where the rail is not level over the post, as in the middle of a flight. The rail is about `by` high there.
+pub(super) fn seat(pieces: &[Vec<P3>], c: P2, u: P2, wide: f64, by: f64) -> Option<(usize, f64)> {
+    let off = |path: &Vec<P3>| super::apart(path, c, by);
     let (k, path) = pieces.iter().enumerate().min_by(|a, b| off(a.1).total_cmp(&off(b.1)))?;
-    let z = path::height_at(path, c, 0.0)?;
-    let level = [-0.45, 0.45].into_iter().all(|k| path::height_at(path, c + u * (wide * k), 0.0).is_some_and(|q| (q - z).abs() < 1.0));
+    let z = path::height_at(path, c, 0.0, Some(by))?;
+    let level =
+        [-0.45, 0.45].into_iter().all(|k| path::height_at(path, c + u * (wide * k), 0.0, Some(by)).is_some_and(|q| (q - z).abs() < 1.0));
     level.then_some((k, z))
 }
 

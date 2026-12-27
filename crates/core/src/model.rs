@@ -608,7 +608,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// place of the part its number names as it is opened (`railings::place_edits`).
 ///
 /// 51: a railing type's rail says what it is for (`RailPart::role`) and what carries it (`RailPart::bracket`). A build that reads
-/// up to 50 would leave both out, and draw a handrail standing off nothing. A file of before holds neither and needs no step.
+/// up to 50 would leave both out, and draw a handrail standing off nothing. A railing goes up one storey of a stair
+/// (`Railing::storey`), round its well at each floor and round the opening at the top (`close_top`). A file of before holds none
+/// of them and needs no step.
 pub const FORMAT: u32 = 51;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
@@ -4090,6 +4092,12 @@ pub struct Railing {
     /// Up the middle of its stair, `side` none: which flight, and where across it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub middle: Option<RailingMiddle>,
+    /// Up one storey of a stair of several, the one that stands on this level; none, all the way up, round the well at each floor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storey: Option<Guid>,
+    /// Goes on at the top floor round the opening its stair leaves there, as a guard along the floor's edge.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub close_top: bool,
     /// What the newel at the foot of the stair it goes along stands on.
     #[serde(default)]
     pub newel_seat: NewelSeat,
@@ -5122,6 +5130,7 @@ macro_rules! visit_refs {
             Element::Railing(r) => {
                 f(& $($m)? r.level);
                 if let Some(g) = & $($m)? r.host { f(g) }
+                if let Some(g) = & $($m)? r.storey { f(g) }
                 for g in & $($m)? r.hosts { f(g) }
             }
             Element::Roof(r) => {
@@ -12560,7 +12569,8 @@ impl Model {
             Element::FramingSystem(sys) => sys.host.and_then(|h| self.elements.get(h)).and_then(|e| self.level_of(e)),
             Element::Stair(st) => Some(st.level),
             Element::Ramp(r) => Some(r.level),
-            // On a stair or a ramp, its host's.
+            // On a stair or a ramp, its host's, or that of the storey it goes up.
+            Element::Railing(r) if r.storey.is_some() => r.storey,
             Element::Railing(r) => r.host.and_then(|h| self.elements.get(h)).and_then(|e| self.level_of(e)).or(Some(r.level)),
             Element::Roof(r) => Some(r.level),
             // The one it was placed on, else the one it stands on.
@@ -19923,8 +19933,8 @@ impl Model {
                 }
                 let line = crate::stairs::railing(self, rl);
                 let length: f64 = line.windows(2).map(|w| w.first().zip(w.get(1)).map_or(0.0, |(a, b)| a.0.dist(b.0))).sum();
-                // A handrail up a flight its stair no longer has waits for it, drawn nowhere.
-                if length <= TOL && rl.middle.is_none() {
+                // A handrail up a flight its stair no longer has, or a railing up such a storey, waits for it, drawn nowhere.
+                if length <= TOL && rl.middle.is_none() && rl.storey.is_none() {
                     return Err(format!("{who}: its path has no length"));
                 }
                 crate::railings::check_count(self, &who, t, length)?;

@@ -2926,12 +2926,9 @@ fn all_nosings(m: &Model, st: &Stair, l: &Layout) -> Vec<Nosing> {
 /// The line railing `rl` is drawn along, in plan, as its path is edited: its path, or its stair's or ramp's walk line
 /// moved out to its side; a point in a straight line between the two round it left out, so a flight is one line.
 pub fn railing_plan(m: &Model, rl: &Railing) -> Vec<P2> {
-    let host = rl.host.and_then(|h| m.elements.get(h)).and_then(|e| layout(m, e));
+    let host = railing_layout(m, rl);
     let line: Vec<P2> = match (host, rl.side) {
-        (Some(l), Some(side)) if rl.path.is_empty() => {
-            let d = (l.width / 2.0 - railing_inset(m, rl, side)).max(0.0) * if side == Side::Left { 1.0 } else { -1.0 };
-            offset(&l.walk, d).into_iter().map(|(p, _)| p).collect()
-        }
+        (Some(l), Some(side)) if rl.path.is_empty() => along_side(m, rl, &l, side).into_iter().map(|(p, _)| p).collect(),
         (Some(l), None) if let Some(at) = rl.middle.filter(|_| rl.path.is_empty()) => {
             crate::railings::sides::line(&l, &at).into_iter().map(|(p, _)| p).collect()
         }
@@ -3022,6 +3019,141 @@ fn railing_inset(m: &Model, rl: &Railing, side: Side) -> f64 {
     }
 }
 
+/// The layout of what railing `rl` goes along: its stair's, or its one storey's; none where the stair has no such storey any more.
+pub(crate) fn railing_layout(m: &Model, rl: &Railing) -> Option<Layout> {
+    match (rl.host.and_then(|h| m.elements.get(h))?, rl.storey) {
+        (Element::Stair(st), Some(on)) => storeys(m, st).into_iter().find(|(level, _)| *level == on).map(|(_, l)| l),
+        (e, _) => layout(m, e),
+    }
+}
+
+/// Where a railing `d` to the left of the walk line of a stair whose storey `l` is goes round the well at a floor: from past the
+/// end of the flight that comes up to it, to before the start of the one that goes on above. None on the side people cross
+/// between the two, or where the flights are not side by side round one well.
+fn floor_turn(l: &Layout, d: f64) -> Option<(P2, P2)> {
+    let walk = |up: bool| {
+        let on =
+            |w: &[(P2, f64)]| w.first().zip(w.get(1)).filter(|(a, b)| a.0.dist(b.0) > 1e-6).map(|(a, b)| (a.0, b.0, (b.0 - a.0).unit()));
+        if up { l.walk.windows(2).rev().find_map(on) } else { l.walk.windows(2).find_map(on) }
+    };
+    let ((_, end, u), (start, _, v)) = (walk(true)?, walk(false)?);
+    let (a, b) = (end + u.perp() * d + u * RAILING_INSET, start + v.perp() * d - v * RAILING_INSET);
+    let s = b - a;
+    if s.length() < 1.0 {
+        return None;
+    }
+    // Turning into the well all the way, and no further than back the way it came.
+    let (side, w) = (d.signum(), s.unit());
+    let turn = |a: P2, b: P2| (a.cross(b) * side).atan2(a.dot(b));
+    let (first, second) = (turn(u, w), turn(w, v));
+    let inside = s.length() < end.dist(start) - 1.0 && first > 0.1 && second > 0.1 && first + second < std::f64::consts::PI + 0.02;
+    inside.then_some((a, b))
+}
+
+/// Whether railing `rl` goes on round the well of its stair from one storey to the next, on `side`.
+pub(crate) fn goes_round(m: &Model, host: crate::model::Guid, side: Side) -> bool {
+    let Some(Element::Stair(st)) = m.elements.get(host) else { return false };
+    let Some((_, l)) = storeys(m, st).into_iter().next() else { return false };
+    let d = (l.width / 2.0 - RAILING_INSET).max(0.0);
+    floor_turn(&l, if side == Side::Left { d } else { -d }).is_some()
+}
+
+/// The line of railing `rl` down `side` of `l`, what it goes along: a stair's of several storeys goes round the well at each floor,
+/// on the side that has one, and at the top floor on round the opening where it is to close it.
+fn along_side(m: &Model, rl: &Railing, l: &Layout, side: Side) -> Vec<(P2, f64)> {
+    let d = (l.width / 2.0 - railing_inset(m, rl, side)).max(0.0) * if side == Side::Left { 1.0 } else { -1.0 };
+    let all = match rl.host.and_then(|h| m.elements.get(h)) {
+        Some(Element::Stair(st)) if rl.storey.is_none() && (st.multistorey || rl.close_top) => storeys(m, st),
+        _ => return offset(&l.walk, d),
+    };
+    let mut out: Vec<(P2, f64)> = Vec::new();
+    for (i, (_, l)) in all.iter().enumerate() {
+        let next = all.get(i + 1);
+        let Some((a, b)) = floor_turn(l, d).filter(|_| next.is_some() || rl.close_top) else {
+            if next.is_some() {
+                // No way round: the walk line's side all along, as one.
+                return offset(&layout_of(&all), d);
+            }
+            out.extend(offset(&l.walk, d));
+            continue;
+        };
+        out.extend(offset(&l.walk, d));
+        let z = l.walk.last().map_or(0.0, |w| w.1);
+        out.push((a, z));
+        if next.is_some() {
+            out.push((b, z));
+        } else if let Some(far) = far_side(l, d) {
+            out.push((far, z));
+        }
+    }
+    out
+}
+
+/// The walk lines of `storeys`, one after another.
+fn layout_of(storeys: &[(crate::model::Guid, Layout)]) -> Vec<(P2, f64)> {
+    storeys.iter().flat_map(|(_, l)| l.walk.iter().copied()).collect()
+}
+
+/// The far side of the opening a stair leaves in the floor its storey `l` comes up to, from a railing `d` to the left of it: over
+/// the other side of the flight under it.
+fn far_side(l: &Layout, d: f64) -> Option<P2> {
+    let (a, b) = l.walk.windows(2).find_map(|w| w.first().zip(w.get(1)).filter(|(a, b)| a.0.dist(b.0) > 1e-6))?;
+    let v = (b.0 - a.0).unit();
+    Some(a.0 - v.perp() * d - v * RAILING_INSET)
+}
+
+/// How much of the line of railing `rl` closes the opening at the top floor, from the stair's last riser.
+pub(crate) fn closing(m: &Model, rl: &Railing) -> f64 {
+    let Some((side, Element::Stair(st))) = rl.side.zip(rl.host.and_then(|h| m.elements.get(h))) else { return 0.0 };
+    if !rl.close_top || rl.storey.is_some() || !rl.path.is_empty() {
+        return 0.0;
+    }
+    let Some((_, l)) = storeys(m, st).pop() else { return 0.0 };
+    let d = (l.width / 2.0 - railing_inset(m, rl, side)).max(0.0) * if side == Side::Left { 1.0 } else { -1.0 };
+    match (floor_turn(&l, d), far_side(&l, d)) {
+        (Some((a, _)), Some(far)) => RAILING_INSET + a.dist(far),
+        _ => 0.0,
+    }
+}
+
+/// Stair `st` as a railing stands on it: its layout, or that of its storey on level `storey`, with the floor at each end of the
+/// well a landing where its flights go round one.
+pub(crate) fn with_floors(m: &Model, st: &Stair, storey: Option<crate::model::Guid>) -> Option<Layout> {
+    let all = storeys(m, st);
+    let mut out: Option<Layout> = None;
+    for (level, mut l) in all {
+        if storey.is_some_and(|on| on != level) {
+            continue;
+        }
+        let round = l.width / 2.0 - RAILING_INSET;
+        if storey.is_none()
+            && [round, -round].into_iter().any(|d| floor_turn(&l, d).is_some())
+            && let Some(floor) = floor_between(&l)
+        {
+            l.pads.push(floor);
+        }
+        match &mut out {
+            None => out = Some(l),
+            Some(o) => {
+                o.runs.extend(l.runs);
+                o.pads.extend(l.pads);
+            }
+        }
+    }
+    out
+}
+
+/// The floor storey `l` comes up to, about its well: from its last riser to the first of the flight over its first.
+fn floor_between(l: &Layout) -> Option<Pad> {
+    let ends = |w: &[(P2, f64)]| w.first().zip(w.get(1)).filter(|(a, b)| a.0.dist(b.0) > 1e-6).map(|(a, b)| (a.0, b.0, (b.0 - a.0).unit()));
+    let ((_, end, u), (start, _, v)) = (l.walk.windows(2).rev().find_map(ends)?, l.walk.windows(2).find_map(ends)?);
+    let half = l.width / 2.0;
+    let corners = [(end, u, 1.0), (start, v, -1.0)]
+        .into_iter()
+        .flat_map(|(p, u, on)| [half, -half].into_iter().flat_map(move |d| [p + u.perp() * d, p + u.perp() * d + u * (on * 2.0 * half)]));
+    Some(Pad { ring: ccw(crate::geom::hull(corners.collect())), z: l.walk.last()?.1, tread: false })
+}
+
 /// The line a railing follows, in plan, with the height of what it runs along at each point: on a
 /// stair or a ramp, its walk line moved out to the side, `railing_inset` in from its edge; else
 /// its path, on its level and `base_offset` above it.
@@ -3045,12 +3177,9 @@ pub(crate) fn railing_of(m: &Model, rl: &Railing, t: &crate::model::RailingType)
         let line = crate::ramps::side(m, r, side == Side::Left);
         return offset(&line, if side == Side::Left { -RAILING_INSET } else { RAILING_INSET });
     }
-    let host = rl.host.and_then(|h| m.elements.get(h)).and_then(|e| layout(m, e));
+    let host = railing_layout(m, rl);
     let line = match (host, rl.side) {
-        (Some(l), Some(side)) if rl.path.is_empty() => {
-            let d = (l.width / 2.0 - railing_inset(m, rl, side)).max(0.0) * if side == Side::Left { 1.0 } else { -1.0 };
-            offset(&l.walk, d)
-        }
+        (Some(l), Some(side)) if rl.path.is_empty() => along_side(m, rl, &l, side),
         (Some(l), None) if let Some(at) = rl.middle.filter(|_| rl.path.is_empty()) => crate::railings::sides::line(&l, &at),
         _ => {
             let z = m.elevation(rl.level) + rl.base_offset;
@@ -3062,8 +3191,7 @@ pub(crate) fn railing_of(m: &Model, rl: &Railing, t: &crate::model::RailingType)
     }
     let plan: Vec<P2> = line.iter().map(|(p, _)| *p).collect();
     let fallback = m.elevation(rl.level) + rl.base_offset;
-    let hosts = crate::railings::hosts(rl);
-    let follow = |t: &crate::model::RailingType| crate::railings::follow(m, &hosts, &plan, rl.base_offset, fallback, t);
+    let follow = |t: &crate::model::RailingType| crate::railings::follow(m, rl, &plan, fallback, t);
     let line = crate::railings::by_hand(m, rl, &plan, t, follow(t), follow);
     crate::railings::seat::from_floor(m, rl, t, line)
 }

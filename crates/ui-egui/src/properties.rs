@@ -829,6 +829,7 @@ fn rows(category: &str) -> &'static [Row] {
                 Choice(&[("floor", msg!("Floor")), ("tread", msg!("First Tread"))]),
             ),
             ("Constraints", "landing_drop", msg!("Newel Drop Below Landings"), Length),
+            ("Constraints", "close_top", msg!("Closes the Top Floor's Opening"), Flag),
             ("Constraints", "flip", msg!("Flipped"), Flag),
             ("Dimensions", "height", "Height", LengthShown),
         ],

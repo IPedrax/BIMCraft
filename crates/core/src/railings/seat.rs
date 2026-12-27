@@ -11,7 +11,7 @@ pub(super) fn floor(m: &Model, rl: &Railing, t: &RailingType) -> Option<(f64, f6
     if rl.newel_seat != NewelSeat::Floor || rl.side.is_none() || !rl.path.is_empty() {
         return None;
     }
-    let host = rl.host.and_then(|h| m.elements.get(h)).filter(|e| matches!(e, Element::Stair(_)))?;
+    rl.host.and_then(|h| m.elements.get(h)).filter(|e| matches!(e, Element::Stair(_)))?;
     let posts = super::stack(t).1;
     let half = posts
         .iter()
@@ -21,7 +21,7 @@ pub(super) fn floor(m: &Model, rl: &Railing, t: &RailingType) -> Option<(f64, f6
             shaped.unwrap_or_else(|| section(p.shape, p.width, p.depth)) / 2.0
         })
         .fold(0.0, f64::max);
-    let foot = crate::stairs::layout(m, host)?.walk.first()?.1;
+    let foot = crate::stairs::railing_layout(m, rl)?.walk.first()?.1;
     (half > 0.0).then_some((foot + rl.base_offset, half))
 }
 
