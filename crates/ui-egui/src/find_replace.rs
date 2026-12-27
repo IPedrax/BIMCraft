@@ -143,26 +143,35 @@ impl BimApp {
     /// The view a text found is in opened, and the text selected.
     pub(crate) fn show_found(&mut self, h: &Hit) {
         let m = Arc::clone(&self.session.model);
-        let Some(e) = m.elements.get(h.shown) else { return };
+        if m.elements.get(h.shown).is_none() {
+            return;
+        }
         if h.kind == Kind::Rooms {
             self.go_to(vec![h.shown]);
             return;
         }
         if let Some(view) = h.view {
-            let sheet = match Pick::of_view(&m, view) {
-                _ if m.sheet(view).is_some() => Sheet::Paper(view),
-                Some(Pick::View(Sheet::Plan(p))) if Model::annotation_ceiling(e) => Sheet::Ceiling(p),
-                Some(Pick::View(s)) => s,
-                _ => return,
-            };
-            self.open_sheet(sheet);
-            if let (Element::Text(n), false) = (e, matches!(sheet, Sheet::Paper(_))) {
-                let P2(x, y) = n.at;
-                // Left of the window, which stands over the right of the drawing.
-                self.canvas.show(view, P2(x - 1000.0, y - 4000.0), P2(x + 14000.0, y + 4000.0));
-            }
+            self.show_text(h.shown, view);
         }
         self.selection = vec![h.shown];
+    }
+
+    /// The view, or the sheet, `view` that text `id` is in opened, near the text.
+    pub(crate) fn show_text(&mut self, id: Id, view: Id) {
+        let m = Arc::clone(&self.session.model);
+        let Some(e) = m.elements.get(id) else { return };
+        let sheet = match Pick::of_view(&m, view) {
+            _ if m.sheet(view).is_some() => Sheet::Paper(view),
+            Some(Pick::View(Sheet::Plan(p))) if Model::annotation_ceiling(e) => Sheet::Ceiling(p),
+            Some(Pick::View(s)) => s,
+            _ => return,
+        };
+        self.open_sheet(sheet);
+        if let (Element::Text(n), false) = (e, matches!(sheet, Sheet::Paper(_))) {
+            let P2(x, y) = n.at;
+            // Left of the window, which stands over the right of the drawing.
+            self.canvas.show(view, P2(x - 1000.0, y - 4000.0), P2(x + 14000.0, y + 4000.0));
+        }
     }
 
     pub(crate) fn find_replace_window(&mut self, ctx: &Context) {
@@ -224,7 +233,10 @@ impl BimApp {
                 });
             });
             ui.add_space(4.0);
-            let found = tf("Found {} in {} texts. Click one to see it.", &[&total.to_string(), &hits.len().to_string()]);
+            let found = match hits.len() {
+                1 => tf("Found {} in one text. Click it to see it.", &[&total.to_string()]),
+                n => tf("Found {} in {} texts. Click one to see it.", &[&total.to_string(), &n.to_string()]),
+            };
             let replaced = d.replaced.clone();
             let said = match (d.find.is_empty(), total) {
                 (true, _) => t("Type the words to find.").to_string(),

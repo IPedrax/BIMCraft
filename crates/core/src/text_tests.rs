@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use crate::engine::Session;
 use crate::geom::P2;
 use crate::model::{Element, Id, LeaderKind, Model, Note};
-use crate::render::{self, View};
+use crate::render::{self, Prim, View};
 use crate::text::flow;
 use crate::text::paragraphs::{self, ParagraphFormat};
 
@@ -1439,4 +1439,29 @@ fn marks_that_begin_no_element_are_read_once() {
         assert!(crate::text::paste::from_html(&html).unwrap().text.starts_with('<'));
     }
     assert!(start.elapsed().as_secs() < 20);
+}
+
+/// A note on a sheet is written and pulled at the size it is drawn there, whatever scale the project's views are at.
+#[test]
+fn a_note_sketched_on_a_sheet_is_drawn_as_the_sheet_draws_it() {
+    let mut s = Session::new();
+    run(&mut s, "sheet", json!({"number": "A1", "name": "Notes"}));
+    let id = id_of(&run(&mut s, "text", json!({"text": "Verify", "view": "A1", "at": [100, 200], "leader": [60, 150]})));
+    let on = crate::sheet::draw(&s.model, s.model.sheets()[0]).unwrap();
+    // Each line drawn: where from, and its width.
+    fn lines<'a>(of: impl Iterator<Item = &'a Prim>, out: &mut Vec<((f32, f32), f32)>) {
+        for p in of {
+            match p {
+                Prim::Line { pts, width, .. } => out.push((pts[0], *width)),
+                Prim::Fill { rings, .. } => out.push((rings[0][0], 0.0)),
+                Prim::Text { fallback, .. } => lines(fallback.iter(), out),
+                _ => {}
+            }
+        }
+    }
+    let (mut drawn, mut sketched) = (Vec::new(), Vec::new());
+    lines(on.prims.iter().zip(&on.owners).filter(|(_, o)| **o == Some(id)).map(|(p, _)| p), &mut drawn);
+    lines(render::sketch(&s.model, on.view, id, &s.model.elements[&id]).prims.iter(), &mut sketched);
+    assert!(drawn.len() > 2);
+    assert_eq!(sketched, drawn);
 }
