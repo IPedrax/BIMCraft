@@ -174,7 +174,8 @@ pub fn railing_findings(m: &Model, rl: &Railing) -> Vec<Finding> {
     if let Some(r) = guards(&t).filter(|_| guard.drop > 0.0 && drop > guard.drop + EPS) {
         let (name, least) = (&r.name, stairs.guard_min);
         if r.height < least - EPS {
-            let message = format!("railing: its guard, `{name}`, is {} mm high, under the {} mm `guard_min`: raise it", mm(r.height), mm(least));
+            let message =
+                format!("railing: its guard, `{name}`, is {} mm high, under the {} mm `guard_min`: raise it", mm(r.height), mm(least));
             say("guard_min", r.height, least, message);
         }
         // The worst way through of each rule.
@@ -215,15 +216,21 @@ pub fn railing_findings(m: &Model, rl: &Railing) -> Vec<Finding> {
         let name = &r.name;
         let (lo, hi) = (stairs.handrail_min, stairs.handrail_max);
         if r.height < lo - EPS {
-            let message = format!("railing: handrail `{name}` is {} mm high, under the {} mm `handrail_min`: raise it", mm(r.height), mm(lo));
+            let message =
+                format!("railing: handrail `{name}` is {} mm high, under the {} mm `handrail_min`: raise it", mm(r.height), mm(lo));
             say("handrail_min", r.height, lo, message);
         } else if r.height > hi + EPS {
-            let message = format!("railing: handrail `{name}` is {} mm high, over the {} mm `handrail_max`: lower it", mm(r.height), mm(hi));
+            let message =
+                format!("railing: handrail `{name}` is {} mm high, over the {} mm `handrail_max`: lower it", mm(r.height), mm(hi));
             say("handrail_max", r.height, hi, message);
         }
         for (rule, value, limit, what) in hand.grip(r, sections.get(i).and_then(Option::as_ref)) {
             let side = if value < limit { "under" } else { "over" };
-            let message = format!("railing: handrail `{name}` is {} mm {what}, {side} the {} mm `{rule}`: a hand can't close on it", mm(value), mm(limit));
+            let message = format!(
+                "railing: handrail `{name}` is {} mm {what}, {side} the {} mm `{rule}`: a hand can't close on it",
+                mm(value),
+                mm(limit)
+            );
             say(rule, value, limit, message);
         }
         // Clear of what carries it.
@@ -238,13 +245,20 @@ pub fn railing_findings(m: &Model, rl: &Railing) -> Vec<Finding> {
         };
         if let Some(clear) = clear.filter(|c| *c < hand.wall_clearance - EPS) {
             let least = hand.wall_clearance;
-            let message = format!("railing: {} mm clear behind handrail `{name}`, under the {} mm `wall_clearance`: stand it further off", mm(clear.max(0.0)), mm(least));
+            let message = format!(
+                "railing: {} mm clear behind handrail `{name}`, under the {} mm `wall_clearance`: stand it further off",
+                mm(clear.max(0.0)),
+                mm(least)
+            );
             say("wall_clearance", clear.max(0.0), least, message);
         }
         // One against a wall takes of the stair's width.
         if let (Some(Element::Stair(st)), Some(b)) = (host, r.bracket.as_ref().filter(|b| b.to == BracketTo::Wall)) {
             let out = b.reach + r.width / 2.0;
-            if hand.projection_max > 0.0 && out > hand.projection_max + EPS && st.width - (out - hand.projection_max) < stairs.width_min - EPS {
+            if hand.projection_max > 0.0
+                && out > hand.projection_max + EPS
+                && st.width - (out - hand.projection_max) < stairs.width_min - EPS
+            {
                 let message = format!(
                     "railing: handrail `{name}` stands {} mm out from the wall, over the {} mm `projection_max`: bring it nearer, or widen the stair",
                     mm(out),

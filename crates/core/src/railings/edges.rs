@@ -51,7 +51,9 @@ enum Along<'a> {
 type Box2 = (P2, P2);
 
 fn around(points: impl Iterator<Item = P2>) -> Box2 {
-    points.fold((P2(f64::MAX, f64::MAX), P2(f64::MIN, f64::MIN)), |(a, b), p| (P2(a.0.min(p.0), a.1.min(p.1)), P2(b.0.max(p.0), b.1.max(p.1))))
+    points.fold((P2(f64::MAX, f64::MAX), P2(f64::MIN, f64::MIN)), |(a, b), p| {
+        (P2(a.0.min(p.0), a.1.min(p.1)), P2(b.0.max(p.0), b.1.max(p.1)))
+    })
 }
 
 fn within((lo, hi): Box2, p: P2, by: f64) -> bool {
@@ -107,7 +109,8 @@ pub fn open(m: &Model, only: Option<&[Id]>, roofs: bool) -> Vec<Edge> {
         }
     }
     let ground = m.levels().iter().map(|(_, l)| l.elevation).fold(f64::MAX, f64::min);
-    let shafts: Vec<&Vec<P2>> = m.elements.values().filter_map(|e| if let Element::Shaft(s) = e { Some(&s.boundary) } else { None }).collect();
+    let shafts: Vec<&Vec<P2>> =
+        m.elements.values().filter_map(|e| if let Element::Shaft(s) = e { Some(&s.boundary) } else { None }).collect();
     let mut loops: Vec<(Id, Vec<P2>)> = Vec::new();
     for (id, e) in m.elements.iter().filter(|(id, _)| only.is_none_or(|o| o.contains(id))) {
         let (outline, holes) = match e {
@@ -233,12 +236,17 @@ pub fn lacking(m: &Model, only: Option<&[Id]>) -> Vec<(Id, Option<Side>, Lack)> 
         // One all the way up, or one in each storey.
         let every = |side: Side, is: &dyn Fn(&Railing) -> bool| {
             let there: Vec<&&Railing> = own.iter().filter(|r| r.side == Some(side) && is(r)).collect();
-            there.iter().any(|r| r.storey.is_none()) || (!storeys.is_empty() && storeys.iter().all(|s| there.iter().any(|r| r.storey == Some(*s))))
+            there.iter().any(|r| r.storey.is_none())
+                || (!storeys.is_empty() && storeys.iter().all(|s| there.iter().any(|r| r.storey == Some(*s))))
         };
         let of = |r: &Railing| m.types.railing.get(&r.type_name);
         let handrails = hand.both_sides && (matches!(e, Element::Stair(_)) || rise > hand.ramp_rise + 0.05);
         for side in [Side::Left, Side::Right] {
-            if drop > 0.0 && rise > drop + 0.05 && !every(side, &|r| of(r).is_some_and(|t| guards(t).is_some())) && !sides::along_wall(m, *id, side) {
+            if drop > 0.0
+                && rise > drop + 0.05
+                && !every(side, &|r| of(r).is_some_and(|t| guards(t).is_some()))
+                && !sides::along_wall(m, *id, side)
+            {
                 out.push((*id, Some(side), Lack::Guard));
             }
             if handrails && !every(side, &|r| of(r).is_some_and(|t| holds(t, &stairs))) {
