@@ -40,7 +40,7 @@ pub(crate) struct GuardCheck {
 }
 
 /// What each part of the list is headed by.
-const HEADS: [&str; 3] = [msg!("Edges with no guard"), msg!("Stairs and ramps"), msg!("Railings outside the building code")];
+const HEADS: [&str; 3] = [msg!("Edges with no guard"), msg!("Stairs and ramps"), msg!("Railings outside the rules")];
 
 /// How wide the window opens.
 const WIDTH: f32 = 400.0;
