@@ -965,7 +965,10 @@ A landing may
 be joined apart from the type too (`Railing::junctions`, `railing_junction`, `railings/junction.rs`; Landings in Properties):
 another `transition`, another `fitting`. The railing's line is its type's but from half way along the flight before that landing
 to half way along the one after, where it is the line the type would make joined that way (`junction::spliced`). A host taken
-off a railing takes what was changed by hand on it along (`Railing::drop_hosts`). A file from before 50 has each change given the place of the part its number named (`railings::place_edits`). Each kind is a category of its own, a subcategory of Railings in
+off a railing takes what was changed by hand on it along (`Railing::drop_hosts`). On a railing with a
+line of its own, a change stays where it stood when the line is redrawn or turned round (`railings::redrawn`). No two posts stand in
+one place and none past the railing's ends (`railings::check_posts`). A change whose part is gone waits, listed as `waiting`, until
+its part is back or `forget_waiting` lets it go. A file from before 50 has each change given the place of the part its number named (`railings::place_edits`). Each kind is a category of its own, a subcategory of Railings in
 Visibility/Graphics and Object Styles (`railingrail`, `railingpost`, `railingbaluster`, `railingpanel`; their solids tagged
 by `graphics::railing_tag`), and project parameters may be for them: an instance's value on the railing's part, a type's on
 its type's part. IFC has the railing as an `IfcRailing` made of its parts (`railings::ifc_class`): a rail an `IfcRailing`
