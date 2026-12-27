@@ -63,6 +63,9 @@ pub fn inputs(parameters: &[Parameter], values: &BTreeMap<String, Val>) -> BTree
                 (Some(Kind::Integer), Val::Number(x)) if x.abs() < 9e15 => Value::Integer(x.round() as i64),
                 (_, Val::Number(x)) => Value::Number(*x),
                 (_, Val::Text(t)) => Value::Text(t.clone()),
+                // A price reads as its number; an image left empty as no words.
+                (_, Val::Currency(amount)) => Value::Number(amount.number()),
+                (_, Val::Empty) => Value::Text(String::new()),
                 (_, v @ Val::Choice { .. }) => Value::Text(super::said_choice(v)),
             };
             (name.clone(), value)

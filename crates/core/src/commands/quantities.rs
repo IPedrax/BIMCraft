@@ -216,6 +216,7 @@ pub(super) fn quantities(s: &mut Session, p: &Value) -> R {
             ids: vec![Vec::new(); table_rows.len()],
             rows: table_rows,
             totals: None,
+            footers: Vec::new(),
         };
         write_table(c, &path, &table, "Quantities")?;
         if let Some(reply) = reply.as_object_mut() {

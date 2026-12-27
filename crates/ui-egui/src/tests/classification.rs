@@ -317,4 +317,27 @@ fn keynotes_are_loaded_from_the_offices_file_given_to_a_wall_and_listed_by_a_leg
     assert_eq!((sc.name.as_str(), sc.grouped), ("Keynote Legend", true));
     let t = bimcraft_core::schedule::table(&h.state().session.model, &sc).unwrap();
     assert_eq!(t.rows, [vec![json!("04 20"), json!("Brick, 100 mm")]]);
+
+    // The Filter tab's List speaks of notes, and offers sections too.
+    let view = json!({"start": [-500, -2000], "end": [4500, -2000], "depth": 3000, "name": "Wall Section"});
+    let section = h.state_mut().run("section", view).unwrap();
+    let section = section["id"].as_u64().or(section["ids"][0].as_u64()).unwrap();
+    let id = ids(&h, "schedule")[0];
+    let listed = |h: &Harness<BimApp>| match h.state().session.model.elements.get(id) {
+        Some(Element::Schedule(sc)) => sc.visible_in.clone(),
+        _ => panic!("schedule {id} is gone"),
+    };
+    h.state_mut().open_sheet(Sheet::Table(id));
+    h.run();
+    press(&mut h, "Edit Fields");
+    pick(&mut h, Role::Button, "Filter");
+    pick(&mut h, Role::RadioButton, "The notes on its sheet");
+    assert!(listed(&h).is_some_and(|v| v.is_sheet()));
+    assert!(h.query_by_label("On a sheet, this lists only the notes tagged in that sheet's views.").is_some());
+    pick(&mut h, Role::RadioButton, "The notes in these views:");
+    pick(&mut h, Role::ComboBox, "The notes in these views:");
+    let name = h.state().session.model.view_name(section).unwrap().to_string();
+    pick(&mut h, Role::CheckBox, &format!("Section: {name}"));
+    let guid = h.state().session.model.guid(section);
+    assert_eq!(listed(&h), Some(bimcraft_core::schedule::VisibleIn::Views(vec![guid])));
 }

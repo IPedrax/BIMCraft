@@ -1,0 +1,280 @@
+{
+ "category": "specialty",
+ "connectors": [
+  {
+   "at": [
+    "Width / 2 - 100",
+    0.0,
+    750.0
+   ],
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "domain": "cold",
+   "flow": "in",
+   "guid": "7171656a-e4fd-4300-b391-c89aa2e25757",
+   "id": 997932,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Cold water",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 20.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Width / 2 - 200",
+    0.0,
+    750.0
+   ],
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "domain": "waste",
+   "flow": "out",
+   "guid": "e8fb63c0-7ee3-4d31-9797-164d03d3de85",
+   "id": 997931,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Waste",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 40.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "-Width / 2 + 100",
+    0.0,
+    750.0
+   ],
+   "classification": "equipment",
+   "direction": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "guid": "38c735e1-cbc5-45d5-8de0-18c45e42e01b",
+   "id": 997930,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 1,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A cabinet's front from (x0, z0) to (x1, z1), standing before y, with a shadow gap round it\nfn front(x0, z0, x1, z1, y) { bx(x0 + 2, y - 19, z0 + 2, x1 - 2, y, z1 - 2) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\no.push(bx(-w / 2, -d + 25, 20, w / 2, 0, h).material(p.Body_Material));\nfor x in [-1, 1] { for y in [-60, -d + 80] { o.push(cyl(x * (w / 2 - 50), y, 22, 0, 20).material(\"Rubber\")); } }\no.push(front(-w / 2 - 2, 20, w / 2 + 2, h - 120, -d + 25).material(p.Body_Material));\no.push(bx(-w / 2, -d + 4, h - 120, w / 2, -d + 25, h).material(p.Panel_Material));\nlet c = h * 0.44;\no.push(extrude(ngon(200, 32).hole(ngon(160, 32)), 26).rotate_x(90).move(0, -d + 7, c).material(p.Ring_Material));\no.push(cyl(0, 0, 160, 0, 14).rotate_x(90).move(0, -d + 7, c).material(p.Door_Material));\n\no.push(cyl(0, 0, 32, 0, 24).rotate_x(90).move(0, -d + 4, h - 60).material(p.Ring_Material));\no.push(bx(-w / 2 + 20, -d + 1, h - 100, -w / 2 + 190, -d + 4, h - 20).material(p.Body_Material));\no.push(bx(70, -d + 1, h - 85, w / 2 - 40, -d + 4, h - 40).material(p.Door_Material));\no\n",
+   "from": 0.0,
+   "guid": "2e0d0125-9d54-4270-b8dc-e6da760d1269",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997929,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Cold water\no.push(mt(port([p.Width / 2.0 - 100, 0, 750], [0, 1, 0], 40, ngon(20 / 2.0, 24), ngon(20 / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Waste\no.push(mt(port([p.Width / 2.0 - 200, 0, 750], [0, 1, 0], 40, ngon(40 / 2.0, 24), ngon(40 / 2.0 + 5, 24)), \"White Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "f0015689-113d-4322-97f4-6d3e8674bf6d",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997928,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCELECTRICAPPLIANCE",
+  "predefined": "WASHINGMACHINE"
+ },
+ "name": "Washing Machine",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 600
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 600
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 850
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Body Material",
+   "value": "White Lacquer"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Panel Material",
+   "value": "White Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Ring Material",
+   "value": "Brushed Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Door Material",
+   "value": "Screen"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 230
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 2200
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "Graphite": {
+   "Body Material": "Cast Iron",
+   "Panel Material": "Cast Iron"
+  },
+  "White": {}
+ },
+ "materials": {
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Cast Iron": {
+   "color": [
+    62,
+    63,
+    66
+   ]
+  },
+  "Rubber": {
+   "color": [
+    40,
+    40,
+    42
+   ]
+  },
+  "Screen": {
+   "color": [
+    26,
+    28,
+    32
+   ]
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  },
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
+   ]
+  }
+ }
+}

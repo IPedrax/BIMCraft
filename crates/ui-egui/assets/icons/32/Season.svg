@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Season</title>
+<g transform="translate(0.4 0.3) scale(1.3000)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="12.00" cy="4.20" r="2.8" fill="#f4f4f2"/><circle cx="15.80" cy="6.96" r="2.8" fill="#f4f4f2"/><circle cx="14.35" cy="11.44" r="2.8" fill="#f4f4f2"/><circle cx="9.65" cy="11.44" r="2.8" fill="#f4f4f2"/><circle cx="8.20" cy="6.96" r="2.8" fill="#f4f4f2"/>
+<circle cx="12" cy="8.2" r="1.9" fill="#b3b3b1"/>
+<path d="M12 15.2V21.6" fill="none" stroke-width="1.2"/>
+<path d="M12 20.6C12.6 17.8 15 16.6 18 16.8 17.6 19.4 15.2 20.8 12 20.6Z" fill="#dededc"/>
+<path d="M12 19.4C11.4 17.6 9.4 16.6 7 16.9 7.4 18.9 9.4 19.9 12 19.4Z" fill="#dededc"/>
+</g>
+</g>
+</svg>

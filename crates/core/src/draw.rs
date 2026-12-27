@@ -13,6 +13,7 @@ use bimcraft_i18n::ui_msg;
 
 use serde::{Deserialize, Serialize};
 
+use crate::curves::MIN_LENGTH;
 use crate::curves::{self, Curve};
 use crate::geom::P2;
 use crate::model::{Element, Id, Model, TOL};
@@ -154,7 +155,7 @@ impl Shape {
     /// How many points make it; for one that takes any number, the fewest. Fillet Arc and Pick Lines pick lines
     /// instead (none).
     pub fn clicks(self, o: &Options) -> usize {
-        let sized = usize::from(!o.radius.is_some_and(|r| r > TOL));
+        let sized = usize::from(!o.radius.is_some_and(|r| r > MIN_LENGTH));
         match self {
             Shape::Line | Shape::Rectangle | Shape::TangentArc | Shape::Spline | Shape::FitSpline | Shape::Polyline => 2,
             Shape::Inscribed | Shape::Circumscribed | Shape::Circle => 1 + sized,
@@ -175,11 +176,11 @@ pub fn make(shape: Shape, points: &[P2], o: &Options, tangent: Option<P2>) -> Op
     if points.iter().any(|p| !p.is_finite()) {
         return None;
     }
-    let apart = |a: P2, b: P2| a.dist(b) > TOL;
-    let radius = o.radius.filter(|r| r.is_finite() && *r > TOL);
+    let apart = |a: P2, b: P2| a.dist(b) > MIN_LENGTH;
+    let radius = o.radius.filter(|r| r.is_finite() && *r > MIN_LENGTH);
     let made: Vec<Curve> = match (shape, points) {
         (Shape::Line, &[a, b]) if apart(a, b) => vec![Curve::line(a, b)],
-        (Shape::Rectangle, &[a, b]) if (a.0 - b.0).abs() > TOL && (a.1 - b.1).abs() > TOL => {
+        (Shape::Rectangle, &[a, b]) if (a.0 - b.0).abs() > MIN_LENGTH && (a.1 - b.1).abs() > MIN_LENGTH => {
             let ring = Curve::Poly { points: vec![a, P2(b.0, a.1), b, P2(a.0, b.1)], arcs: Vec::new(), closed: true };
             curves::explode(&grown(&ring, o.offset)?)
         }
@@ -200,7 +201,7 @@ pub fn make(shape: Shape, points: &[P2], o: &Options, tangent: Option<P2>) -> Op
                 (_, Some(p)) => centre.dist(*p),
                 _ => return None,
             };
-            if r <= TOL {
+            if r <= MIN_LENGTH {
                 return None;
             }
             vec![grown(&Curve::Circle { centre, radius: r }, o.offset)?]
@@ -229,7 +230,7 @@ pub fn make(shape: Shape, points: &[P2], o: &Options, tangent: Option<P2>) -> Op
         (Shape::Ellipse, &[c, a, b]) if apart(c, a) => {
             let u = (a - c).unit();
             let second = (b - c).cross(u).abs();
-            if second <= TOL {
+            if second <= MIN_LENGTH {
                 return None;
             }
             vec![grown(
@@ -242,7 +243,7 @@ pub fn make(shape: Shape, points: &[P2], o: &Options, tangent: Option<P2>) -> Op
             // left of `a` to `b`, else the other half.
             let (c, u) = ((a + b) * 0.5, (b - a).unit());
             let side = u.cross(t - c);
-            if side.abs() <= TOL {
+            if side.abs() <= MIN_LENGTH {
                 return None;
             }
             let span = if side > 0.0 { [0.0, 180.0] } else { [180.0, 360.0] };
@@ -508,8 +509,14 @@ pub fn pick(c: &Curve, at: P2, by: f64) -> Option<Curve> {
 pub fn element_curve(m: &Model, id: Id) -> Option<Curve> {
     match m.elements.get(id)? {
         Element::DetailLine(l) => Some(l.curve.clone()),
+        Element::AreaLine(l) => Some(l.curve.clone()),
         Element::Wall(w) => Some(Curve::arc(w.start, w.end, w.arc)),
         Element::Grid(g) => Some(Curve::line(g.start, g.end)),
+        // A curb's line, bends and all.
+        Element::Curb(r) if r.curb.is_some() => {
+            let points: Vec<P2> = crate::site::curb::points(r).iter().map(|p| P2(p[0], p[1])).collect();
+            Some(Curve::Poly { points, arcs: Vec::new(), closed: r.curb.as_ref().is_some_and(|l| l.closed) })
+        }
         crate::model::run_arm!(r) => Some(Curve::line(r.start, r.end)),
         _ => None,
     }
@@ -669,7 +676,8 @@ mod tests {
         assert!(ring.is_closed(), "back on its first point it closes");
         // Too few or too many points, or points on each other, make nothing.
         assert!(make(Shape::Arc, &[P2(0.0, 0.0), P2(1000.0, 0.0)], &o, None).is_none());
-        assert!(make(Shape::Line, &[P2(0.0, 0.0), P2(0.5, 0.0)], &o, None).is_none());
+        assert!(make(Shape::Line, &[P2(0.0, 0.0), P2(0.0005, 0.0)], &o, None).is_none());
+        assert!(make(Shape::Line, &[P2(0.0, 0.0), P2(0.5, 0.0)], &o, None).is_some(), "a line under a millimetre is drawn");
         assert!(make(Shape::Ellipse, &[P2(0.0, 0.0), P2(1000.0, 0.0), P2(2000.0, 0.0)], &o, None).is_none(), "flat");
         assert!(make(Shape::Line, &[P2(f64::NAN, 0.0), P2(1.0, 0.0)], &o, None).is_none());
     }

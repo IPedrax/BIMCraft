@@ -213,6 +213,37 @@ fn a_swept_blend_on_a_straight_line_is_a_frustum_on_its_side() {
 }
 
 #[test]
+fn a_swept_blend_turns_corners_and_changes_evenly_along_its_whole_path() {
+    let made_of = |sketch: Value, a: Vec<Value>, b: Vec<Value>| {
+        let s = made(json!([{"sketch": sketch, "sweep": {"profile": a, "end": b}}])).unwrap();
+        let (tris, v) = solid(family(&s), "A", 0);
+        assert!(watertight(&tris));
+        (tris, v)
+    };
+    let (big, small) = (rect(-100.0, 0.0, 100.0, 200.0), rect(-50.0, 0.0, 50.0, 100.0));
+    // Two lines in one: what one line makes, halfway through its change where they meet.
+    let straight = json!([line([0.0, 0.0], [300.0, 0.0]), line([300.0, 0.0], [1000.0, 0.0])]);
+    let (tris, v) = made_of(straight, big.clone(), small.clone());
+    assert!((v - frustum(1000.0, 40_000.0, 10_000.0)).abs() < 1e-2, "{v}");
+    let top = tris.iter().flatten().filter(|p| (p[0] - 300.0).abs() < 1e-6).map(|p| p[2]).fold(0.0, f64::max);
+    assert!((top - 170.0).abs() < 1e-6, "three tenths of the way from 200 to 100: {top}");
+    // Round a corner, the same profile at both ends: the sweep's prism, mitred.
+    let bend = json!([line([0.0, 0.0], [1000.0, 0.0]), line([1000.0, 0.0], [1000.0, 1000.0])]);
+    let (_, v) = made_of(bend.clone(), big.clone(), big.clone());
+    assert!((v - 40_000.0 * 2000.0).abs() < 1.0, "{v}");
+    // Changing round it: the mitre halfway, 150 by 150, and each end its own profile.
+    let (tris, _) = made_of(bend, big.clone(), small);
+    let on_mitre: Vec<P3> = tris.iter().flatten().copied().filter(|p| (p[0] + p[1] - 1000.0).abs() < 1e-6).collect();
+    let (lo, hi) = on_mitre.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| (lo.min(p[1]), hi.max(p[1])));
+    assert!((lo + 75.0).abs() < 1e-6 && (hi - 75.0).abs() < 1e-6, "{lo} {hi}");
+    let far: Vec<P3> = tris.iter().flatten().copied().filter(|p| (p[1] - 1000.0).abs() < 1e-6).collect();
+    assert!(far.iter().all(|p| (p[0] - 1000.0).abs() < 50.0 + 1e-6 && p[2] < 100.0 + 1e-6), "{far:?}");
+    // A big first profile is no trouble at a bend it has shrunk before.
+    let late = json!([line([0.0, 0.0], [2000.0, 0.0]), line([2000.0, 0.0], [2000.0, 60.0])]);
+    made_of(late, big, rect(-20.0, 0.0, 20.0, 40.0));
+}
+
+#[test]
 fn void_blends_and_sweeps_cut_the_solids_before_them() {
     let s = made(json!([
         {"sketch": sq(500.0), "to": 1000},
@@ -400,10 +431,11 @@ fn what_cant_be_blended_or_swept_is_refused_saying_why() {
             "intersect",
         ),
         (json!([{"sketch": [line([0.0, 0.0], [1000.0, 0.0])], "sweep": {"profile": []}}]), "no lines"),
-        // A swept blend along two lines.
+        // A swept blend round a closed path, and one whose second profile is too big for a bend near its end.
+        (json!([{"sketch": sq(500.0), "sweep": {"profile": sq(10.0), "end": sq(5.0)}}]), "needs two ends"),
         (
-            json!([{"sketch": [line([0.0, 0.0], [100.0, 0.0]), line([100.0, 0.0], [100.0, 100.0])], "sweep": {"profile": sq(10.0), "end": sq(5.0)}}]),
-            "one line or one arc",
+            json!([{"sketch": [line([0.0, 0.0], [1000.0, 0.0]), line([1000.0, 0.0], [1000.0, 100.0])], "sweep": {"profile": sq(10.0), "end": sq(400.0)}}]),
+            "too big",
         ),
         // A number that isn't one.
         (json!([{"sketch": [{"start": [0, 0], "end": ["W / 0", 0]}], "sweep": {"profile": sq(10.0)}}]), "number"),
