@@ -3212,7 +3212,7 @@ impl BimApp {
                 Some(id) => self.dimension_stair(id),
                 None => {
                     let text = t("Select one stair in a plan, a section or an elevation, then Dimension Stair.").to_string();
-                    self.status = Status { text, error: true, folders: Vec::new() };
+                    self.status = crate::Status { text, error: true, folders: Vec::new() };
                 }
             },
             "Convert to Sketch" => {
