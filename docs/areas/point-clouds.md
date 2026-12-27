@@ -162,6 +162,14 @@ small file's is. A read for other files or options, or before the project's othe
 it's taken once. A refusal, or Cancel, comes back to the box with its reason. The Properties palette shows a point cloud's level and offset
 (edited), its scan, file and points, its origin and angle; Visibility/Graphics lists `pointcloud` after the model's categories.
 
+## Classes
+
+A LAS or LAZ file may say what each point lies on: ground, a building, water (the classes of the LAS specification: formats 0 to 5
+keep one in the low five bits of byte 15, 6 to 10 in byte 16). They are read with the points (`Raw::class`), kept through thinning,
+stations put together and the index, and held by the scan (`Cloud::classes`, packed in the project file as intensities are). A file
+none of whose points is of a class past 1, Unassigned, has none. [Ground from a point cloud](site.md#ground-from-a-point-cloud)
+reads them; no view shows them yet.
+
 ## Every point, read as a view zooms in: a scan's index
 
 A project holds no more than `MAX_CLOUD_POINTS` (five million) points of its scans, so a scan of a billion is a thin one in it. Its
@@ -190,13 +198,13 @@ project's index. `move` and `copy` give this project its own: to `to`, or to `in
 renamed once whole, so a failed or cancelled copy leaves nothing, and a move deletes the first file after, or says it's `left`
 when it couldn't). A COPC file is the scan's own and is never moved or copied.
 
-**The file** (`cloud/index.rs`, BIMCraft's own, little-endian). A header of 128 bytes: `BIMPC\0\r\n`, the version (1), flags
-(colours, intensities), a random id (`u128`), the count, the scan's middle in its files' coordinates (as a `Cloud`'s origin), the
+**The file** (`cloud/index.rs`, BIMCraft's own, little-endian). A header of 128 bytes: `BIMPC\0\r\n`, the version (2 where the
+points have classes, else 1, which older versions read), flags (colours, intensities, classes), a random id (`u128`), the count, the scan's middle in its files' coordinates (as a `Cloud`'s origin), the
 root cube's lowest corner from it and its width, mm, and where the table of nodes starts and how many it has. Then each node's
 points, deflated; then the table, 32 bytes a node: its level, its key (x, y, z at that level), where its points are, their bytes and
 how many. A point's place is a `u32` along each axis of the root cube, so the node at level `l` holding it is its top `l` bits; a
 node stores the bits below them, the top 16 where that's within half a millimetre (`FINEST`) and all 32 where not, axis by axis,
-then each point's colour (3 bytes) and intensity (1), as the scan's are made (`Shade`, the file's range). Each point is in one node.
+then each point's colour (3 bytes), intensity (1) and class (1), as the scan's are made (`Shade`, the file's range). Each point is in one node.
 A node keeps one point in each cell of a 128³ grid of its cube and hands the rest to its children, down to a leaf of no more than
 32,768 (Potree's method): so the points of a level are `edge / 2^(l + 7)` apart at least, and the levels from the root are a
 sample that gets finer as it goes down. An index is hostile when read: its header, the table (the nodes' levels and keys in the
