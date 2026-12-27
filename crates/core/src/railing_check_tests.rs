@@ -43,7 +43,8 @@ fn a_low_rail_with_wide_gaps_is_told_what_to_change() {
     let id = run(&mut s, "railing", json!({"path": [[0, 0], [4000, 0]], "type": "Low"}))["ids"][0].clone();
     assert_eq!(broken(&mut s, &id), [("guard_min".to_string(), 500.0), ("opening".to_string(), 400.0)]);
     // Said on the element, as a stair's findings are.
-    let e = run(&mut s, "get", json!({"id": id}));
+    let n = id.as_u64().unwrap();
+    let e = crate::commands::element_json(&s.model, n);
     assert_eq!(e["code_check"], "Outside 2 rules", "{e}");
     // No building code, forgiving numbers: a rail that low is still told.
     run(&mut s, "building_code", json!({"set": "generic"}));
