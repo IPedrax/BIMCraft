@@ -14,6 +14,7 @@ use crate::walls::Plane;
 
 pub mod brackets;
 pub mod cap;
+pub mod edges;
 mod ends;
 pub mod hand;
 pub mod junction;

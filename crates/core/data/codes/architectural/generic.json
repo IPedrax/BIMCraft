@@ -37,7 +37,22 @@
    "extension_bottom_treads": 1.0,
    "reach": 0.0,
    "wall_clearance": 40.0,
-   "projection_max": 115.0
+   "projection_max": 115.0,
+   "grip_min": 0.0,
+   "grip_max": 0.0,
+   "perimeter_min": 0.0,
+   "perimeter_max": 0.0,
+   "across_max": 0.0,
+   "both_sides": false,
+   "ramp_rise": 0.0,
+   "returned": false
+  },
+  "guards": {
+   "drop": 1000.0,
+   "opening": 200.0,
+   "opening_above": 200.0,
+   "opening_from": 0.0,
+   "triangle": 250.0
   },
   "ramps": {
    "slope": 8.333333333333334,
@@ -72,6 +87,7 @@
  "kinds": {
   "stairs": "forgiving",
   "handrails": "forgiving",
+  "guards": "forgiving",
   "ramps": "forgiving",
   "doors": "forgiving",
   "rooms": "forgiving",

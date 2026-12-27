@@ -6065,7 +6065,7 @@ pub static ALL: &[Command] = &[
          that is outside a rule, its `id`, `category` and `findings`, each the `rule` broken, the element's `value`, the rule's \
          `limit` and a `message` saying what to change; `count` is how many in all; `room_area` compares the project's Room Area \
          Computation with the code's (`project`, `code`, `unit_boundary`, `agrees`, a `message`, and in `By Wall` the `walls` \
-         counted each way). Stairs, ramps, doors and rooms today. It reads and never changes an element: what is outside a rule \
+         counted each way). Stairs, ramps, doors, rooms and railings today; where a guard or a handrail is missing, `guard_check` lists. It reads and never changes an element: what is outside a rule \
          is still built",
         code_check,
     ),
@@ -6110,6 +6110,19 @@ pub static ALL: &[Command] = &[
          the stair's `value`, the rule's `limit` and a `message` saying what to change; `count` is how many findings there are in \
          all. It reads and never changes a stair: one outside the rules is still built",
         stair_check,
+    ),
+    other(
+        "guard_check",
+        ui_msg!("Check Guards"),
+        "{ids?: [id, …], roofs?: false} where people could fall and nothing stops them, and which railings are outside the \
+         project's building code, over the whole project or the elements in `ids`: `edges`, each stretch of a floor's edge or of an \
+         opening's (a roof's too with `roofs`) over a drop deeper than the code's `guards` rules let be, with no railing, wall or \
+         parapet as high as a guard along it: `on` (the floor), `level`, `from` and `to`, `length`, `z`, `drop`, `parapet` (the wall \
+         there that is too low, mm over the floor); `stairs`, each stair and ramp short of a guard on an open side, of a handrail on \
+         a side, or of handrails up its middle: `id`, `side`, `lacks` (guard|handrail|middle) and `count`; `railings`, each railing \
+         outside the rules, its `findings` as `code_check` has them. Every row has a `message` saying what to do; `count` is how many \
+         in all. It reads and changes nothing. The ground is what toposolids model, or the lowest level",
+        guard_check,
     ),
     edit(
         "frame",
@@ -8227,8 +8240,8 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
     if m.is_pinned(id) {
         extra.insert("pinned".into(), json!(true));
     }
-    // A ramp, a door or a room held to the project's building code: in short, and each finding (a stair's are below).
-    if parts.told && matches!(e, Element::Ramp(_) | Element::Door(_) | Element::Room(_)) {
+    // A ramp, a door, a room or a railing held to the project's building code: in short, and each finding (a stair's are below).
+    if parts.told && matches!(e, Element::Ramp(_) | Element::Door(_) | Element::Room(_) | Element::Railing(_)) {
         let outside = crate::codes::findings(m, id, e);
         let said = match outside.len() {
             0 => "Inside the rules".to_string(),
@@ -42357,6 +42370,60 @@ fn stair_check(s: &mut Session, p: &Value) -> R {
         }));
     }
     Ok(json!({"code": m.building_code().code, "stairs": stairs, "count": count}))
+}
+
+fn guard_check(s: &mut Session, p: &Value) -> R {
+    use crate::railings::edges::{self, Lack};
+    let c = "guard_check";
+    only(c, p, &["ids", "roofs"])?;
+    let m = &s.model;
+    let ids: Option<Vec<Id>> = if absent(p.get("ids")) { None } else { Some(ids_param(c, m, p)?) };
+    let ids = ids.as_deref();
+    let tenth = |v: f64| (v * 10.0).round() / 10.0;
+    let level_of = |id: Id| m.elements.get(id).and_then(|e| m.level_of(e)).and_then(|l| m.elements.id(l));
+    let least = tenth(m.stair_rules().guard_min);
+    let found: Vec<Value> = edges::open(m, ids, flag(c, p, "roofs")?)
+        .into_iter()
+        .map(|e| {
+            let drop = tenth(e.drop);
+            let message = if e.parapet > 0.0 {
+                format!("a drop of {drop} mm with a wall only {} mm high along it: raise it to {least} mm, or put a railing on it", tenth(e.parapet))
+            } else {
+                format!("a drop of {drop} mm with no guard along it: draw a railing {least} mm high there")
+            };
+            json!({"on": e.on, "level": level_of(e.on), "from": [tenth(e.from.0), tenth(e.from.1)], "to": [tenth(e.to.0), tenth(e.to.1)],
+                "length": tenth(e.from.dist(e.to)), "z": tenth(e.z), "drop": drop, "parapet": tenth(e.parapet), "message": message})
+        })
+        .collect();
+    let stairs: Vec<Value> = edges::lacking(m, ids)
+        .into_iter()
+        .map(|(id, side, lack)| {
+            let on = side.map_or("", |s| if s == Side::Left { "left" } else { "right" });
+            let (what, count, message) = match lack {
+                Lack::Guard => ("guard", 1, format!("no guard on its {on} side, which is open: give that side a railing with a guard")),
+                Lack::Handrail => ("handrail", 1, format!("no handrail on its {on} side: give that side a railing with a handrail")),
+                Lack::Middle(n) => {
+                    ("middle", n, format!("too wide for its two handrails: {n} more up the middle of each flight (`railing` with `middle_type`)"))
+                }
+            };
+            json!({"id": id, "category": m.elements.get(id).map(Element::category), "side": side, "lacks": what, "count": count, "message": message})
+        })
+        .collect();
+    let railings: Vec<Value> = m
+        .elements
+        .iter()
+        .filter(|(id, e)| matches!(e, Element::Railing(_)) && ids.is_none_or(|o| o.contains(id)))
+        .map(|(id, e)| (id, crate::codes::findings(m, *id, e)))
+        .filter(|(_, f)| !f.is_empty())
+        .map(|(id, f)| json!({"id": id, "findings": f}))
+        .collect();
+    let count = found.len() + stairs.len() + railings.iter().filter_map(|r| r["findings"].as_array()).map(Vec::len).sum::<usize>();
+    let more = found.len() >= edges::MAX_LISTED;
+    let mut reply = json!({"code": m.building_code().code, "edges": found, "stairs": stairs, "railings": railings, "count": count});
+    if more {
+        reply["warnings"] = json!([format!("only the first {} edges are listed; give `ids` to look at some floors", edges::MAX_LISTED)]);
+    }
+    Ok(reply)
 }
 
 fn units(s: &mut Session, p: &Value) -> R {
