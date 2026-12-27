@@ -136,6 +136,7 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         | Element::RebarDetail(_)
         | Element::ColumnSchedule(_)
         | Element::Table(_)
+        | Element::GraphicLegend(_)
         | Element::ProjectInfo(_)
         | Element::UnplacedRoom(_)
         | Element::View3D(_)

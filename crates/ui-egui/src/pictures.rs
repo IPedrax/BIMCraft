@@ -8,7 +8,7 @@ use std::sync::{Arc, Weak};
 
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model, PlacedImage};
-use bimcraft_core::render::{Drawing, Full, Prim, View};
+use bimcraft_core::render::{Drawing, Full, Prim, Rgb, View};
 use bimcraft_core::texture::{MAX_IMAGES, MAX_PLACED_SIDE, Picture};
 use bimcraft_core::{clipboard, graphics, photos, render};
 use bimcraft_i18n::msg;
@@ -40,6 +40,19 @@ pub(crate) fn side(p: &Prim, k: f64) -> Option<(&Picture, u32)> {
     let whole = |shown: u32, from: f64, to: f64| f64::from(shown) * k / (to - from).abs().max(f64::MIN_POSITIVE);
     let larger = whole(*width, l, r).max(whole(*height, t, b));
     Some((&full.picture, if larger > f64::from(PLACED) { MAX_PLACED_SIDE as u32 } else { PLACED }))
+}
+
+/// `picture` whole and without its colours, at most `side` pixels a side.
+pub(crate) fn grey(picture: &Picture, side: u32) -> ColorImage {
+    let (w, h) = picture.size();
+    let to = (f64::from(side) / w.max(h).max(1) as f64).min(1.0);
+    let size = [w, h].map(|n| (n as f64 * to).round().max(1.0) as usize);
+    let mut rgba = picture.rgba(size[0] as u32, size[1] as u32);
+    for px in rgba.as_chunks_mut::<4>().0 {
+        let Rgb(r, g, b) = Rgb(px[0], px[1], px[2]).grey();
+        (px[0], px[1], px[2]) = (r, g, b);
+    }
+    ColorImage::from_rgba_unmultiplied(size, &rgba)
 }
 
 /// One picture on the graphics card.
@@ -120,19 +133,7 @@ impl Loaded {
     pub(crate) fn of(&mut self, ctx: &Context, d: &Arc<Drawing>, sent: &mut Pictures) -> Vec<TextureId> {
         if !matches!(&self.0, Some((shown, _)) if shown.ptr_eq(&Arc::downgrade(d))) {
             let k = f64::from(ctx.pixels_per_point());
-            let loaded = d
-                .prims
-                .iter()
-                .filter_map(|p| match p {
-                    // A placed picture is the project's own, sent once for all the views.
-                    Prim::Image { full: Some(_), .. } => side(p, k).map(|(picture, side)| sent.texture(ctx, picture, side)),
-                    Prim::Image { width, height, rgba, .. } => {
-                        let pixels = ColorImage::from_rgba_unmultiplied([*width as usize, *height as usize], rgba);
-                        Some(ctx.load_texture("plan picture", pixels, TextureOptions::NEAREST))
-                    }
-                    _ => None,
-                })
-                .collect();
+            let loaded = crate::canvas::load_pictures(ctx, d, ("plan picture", TextureOptions::NEAREST), k, sent);
             self.0 = Some((Arc::downgrade(d), loaded));
         }
         self.0.as_ref().map(|(_, t)| t.iter().map(TextureHandle::id).collect()).unwrap_or_default()

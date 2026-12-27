@@ -339,6 +339,10 @@ impl BimApp {
     pub(crate) fn section_view(&mut self, ui: &mut Ui, id: Id) {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::CLICK | Sense::DRAG);
         let model = self.view_model();
+        let upright = bimcraft_core::routing::draw::Upright::of(&model, id);
+        if let Some(u) = &upright {
+            self.press_connector(ui, &response, &|q| u.seen(q));
+        }
         let ground = color(render::PAPER);
         // Under a background grid or an underlay drawn behind, the picture's paper is clear.
         let grid_background =
@@ -735,6 +739,7 @@ impl BimApp {
         if boxing {
             crate::canvas::paint_hovered(&p, place, &d, &boxed, self.thin);
         }
+        self.dimension_text_preview(&p, rect, &view, &model);
         if modifying && let Some((x, y)) = local {
             self.project_tab
                 .draw(&p, rect.min + egui::vec2(x, y), |q| place.pos(((q.0 / source_ppp[0]) as f32, (q.1 / source_ppp[1]) as f32)));
@@ -895,11 +900,24 @@ impl BimApp {
             .map(|(surface, (cam, _))| crate::sketch3d::Plane { cam, rect, ppp: 1.0, surface });
         let gripped = self.sketch3d_grab(ui, &response, profile);
         let held_picture = self.image_grip.is_some();
-        let boxed =
-            if gripped || held_picture || shifted.is_some() { Vec::new() } else { self.drag_box(ui, &response, rect, shown, inside) };
+        let dragged_text =
+            !gripped && !held_picture && shifted.is_none() && self.dimension_text_drag(ui, &response, rect, &view, id, false, &model);
+        let boxed = if gripped || held_picture || dragged_text || shifted.is_some() {
+            Vec::new()
+        } else {
+            self.drag_box(ui, &response, rect, shown, inside)
+        };
         self.cut.image = held;
         p.extend(boxed);
         p.extend(datum);
+        if let Some(u) = &upright {
+            let screen = |q| {
+                let (x, y) = view.px(u.seen(q));
+                Some(rect.min + egui::vec2(x, y))
+            };
+            let marks = self.connector_marks(ui, &model, hovered, None, &screen);
+            crate::connectors::paint(&p, &marks, ui.input(|i| i.pointer.latest_pos()));
+        }
         let clicked = self.clicked_at(&response).filter(|_| !picking).map(|at| (at.x - rect.min.x, at.y - rect.min.y));
         if let Some(plane) = profile {
             self.sketch3d(ui, &response, &p, plane, clicked.map(|q| rect.min + egui::vec2(q.0, q.1)), None, tab);

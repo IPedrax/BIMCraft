@@ -1,6 +1,7 @@
 //! A routed connector's section where it stands: the outline of what joins it (a pipe's or a round duct's circle, a duct's or
 //! a tray's rectangle, a flat oval), in the plane square to the way it faces, sized by its values. The family editor draws
-//! it about the connector's symbol, so its size and its heading show in every view.
+//! it about the connector's symbol, so its size and its heading show in every view; the fitting solver lines a run's section
+//! up with it the same way.
 //!
 //! A section has no turn of its own: its width lies level, across the way it faces, and its depth square to both (up, for a
 //! connector facing level). A connector facing straight up or down has its width along the family's x and its depth along y.
@@ -68,9 +69,7 @@ impl ConnectorValues {
     /// Its section's outline where it stands, in the family's axes ([`section_outline`] moved to `at`); none for a connector
     /// with no place, no direction or no section (a power, switch, data or earthing one).
     pub fn section(&self) -> Option<Vec<[f64; 3]>> {
-        if !self.kind.routed() {
-            return None;
-        }
+        self.kind.carrier()?;
         let at = self.at?;
         let outline = section_outline(self.direction?, self.shape, self.size, self.width, self.depth)?;
         Some(outline.into_iter().map(|p| [p[0] + at[0], p[1] + at[1], p[2] + at[2]]).collect())

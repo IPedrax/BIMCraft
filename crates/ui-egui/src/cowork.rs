@@ -348,7 +348,7 @@ impl BimApp {
         };
         // The pointer, in the drawing of the view it is over: a plan's model point, a section's or a sheet's own.
         let drawn = match self.sheet {
-            Sheet::Plan(k) | Sheet::Ceiling(k) | Sheet::Section(k) | Sheet::Paper(k) => Some(k),
+            Sheet::Plan(k) | Sheet::Ceiling(k) | Sheet::Section(k) | Sheet::Drafting(k) | Sheet::Paper(k) => Some(k),
             _ => None,
         };
         Presence {
