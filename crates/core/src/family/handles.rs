@@ -262,7 +262,7 @@ fn spots(c: &Curve) -> Vec<(usize, P2, P2)> {
 /// The way from an ellipse's centre to its `i`-th quarter: 0°, 90°, 180°, 270° along its own axes.
 fn quarter(radii: &[f64; 2], angle: f64, i: usize) -> P2 {
     let t = angle.to_radians();
-    let axis = if i % 2 == 0 { P2(t.cos(), t.sin()) } else { P2(-t.sin(), t.cos()) };
+    let axis = if i.is_multiple_of(2) { P2(t.cos(), t.sin()) } else { P2(-t.sin(), t.cos()) };
     axis * (radii[i % 2].signum() * if i < 2 { 1.0 } else { -1.0 })
 }
 
