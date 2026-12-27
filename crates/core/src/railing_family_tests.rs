@@ -1365,3 +1365,27 @@ fn close_top_is_for_the_side_of_a_well() {
     let made = run(&mut s, "railing", json!({"host": u, "close_top": true}));
     assert_eq!(closed(&s, &made), 1);
 }
+
+#[test]
+fn a_core_with_a_storey_too_low_for_its_flights_has_a_railing_on_each() {
+    let mut s = Session::new();
+    // The project's own second level stands 600 mm under the first of the core's.
+    let two = s.model.levels().iter().find(|(_, l)| l.name == "Level 2").unwrap().0;
+    run(&mut s, "modify", json!({"id": two, "elevation": 3000}));
+    for (i, z) in [3600, 7200].into_iter().enumerate() {
+        run(&mut s, "level", json!({"name": format!("C{}", i + 2), "elevation": z}));
+    }
+    let path = json!([{"to": [0, 3120]}, {"to": [1350, 3120], "landing": true}, {"to": [1350, 0]}]);
+    let stair = json!({"start": [0, 0], "path": path, "width": 1200, "tread": 280, "multistorey": true, "top_level": "C3"});
+    let stair = run(&mut s, "stair", stair)["id"].as_u64().unwrap();
+    run(&mut s, "railing", json!({"host": stair}));
+    let mut n = 0;
+    for e in s.model.elements.values() {
+        let Element::Railing(rl) = e else { continue };
+        let line = crate::stairs::railing(&s.model, rl);
+        assert!(rl.storey.is_some(), "one for each storey");
+        assert!(line.windows(2).all(|w| (w[0].0.0 - w[1].0.0).abs() < 0.1 || (w[0].0.1 - w[1].0.1).abs() < 0.1), "{line:?}");
+        n += 1;
+    }
+    assert_eq!(n, 6);
+}
