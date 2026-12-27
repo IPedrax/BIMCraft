@@ -540,7 +540,6 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// same to clouds (`revisions_from_text`). A sheet's `revision`, a text typed for it (23), stays as it was typed: its Revision says
 /// it while the sheet has none of the list's ([`Model::sheet_revision`]). A build that reads up to 28 would leave the list out and
 /// letter a GUID.
-pub const FORMAT: u32 = 39;
 ///
 /// 30 to 32 are other changes' numbers, which this version doesn't hold: a file marked with one of them opens by what is in it.
 ///
@@ -573,6 +572,7 @@ pub const FORMAT: u32 = 39;
 /// arrow (`Run::slope_arrow`); a routing preference may name no segments, its type then one size; a tray's segment may say how
 /// far apart its rungs are (`Segment::rungs`). A build that reads up to 38 would lose the systems, and what is worked
 /// out by them, on save. A file of 38 needs no step: its runs keep the systems they name.
+pub const FORMAT: u32 = 39;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
