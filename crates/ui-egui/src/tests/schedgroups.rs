@@ -148,7 +148,12 @@ fn a_schedule_on_a_sheet_is_split_and_goes_on_on_the_next_from_properties() {
     // Said on the sheet too, without picking the schedule.
     h.state_mut().selection.clear();
     h.run();
-    assert!(h.query_by_label_contains("Rows on no sheet").is_some());
+    // It says what to do, and a click on it offers the sheets.
+    h.get_by_label_contains("Continue on Sheet places them.").click();
+    h.run();
+    assert!(h.query_all_by_label("A2 - A2").count() > 1, "the browser's, and the menu's");
+    h.key_press(Key::Escape);
+    h.run();
     h.state_mut().selection = vec![vp];
     h.run();
     h.get_by_label("Continue on Sheet").scroll_to_me();
@@ -175,6 +180,35 @@ fn a_schedule_on_a_sheet_is_split_and_goes_on_on_the_next_from_properties() {
     assert!(h.query_all_by_label("Continued on sheet A2").next().is_some());
     assert_eq!(h.state().status.text, "Continued on sheet A2");
     assert!(h.query_by_label_contains("no sheet").is_none(), "the next holds all that is left");
+}
+
+/// A schedule that finds no room on a sheet is placed there all the same, and the status bar says so without a command's words.
+#[test]
+fn a_schedule_past_the_papers_edge_is_said_in_plain_words() {
+    let mut h = grouped();
+    let fields = json!(["Mark", "Type", "Level", "Width", "Height", "Comments", "Count", "Opening Area"]);
+    let doors = json!({"name": "All Doors", "category": "door", "fields": fields});
+    let schedule = h.state_mut().run("schedule", doors).unwrap()["id"].as_u64().unwrap();
+    let parameters =
+        json!([{"name": "Sheet Width", "kind": "length", "value": 100}, {"name": "Sheet Height", "kind": "length", "value": 100}]);
+    let block = json!({"name": "Tiny", "category": "title_block", "parameters": parameters, "types": {"Tiny": {}}});
+    h.state_mut().run("family", block).unwrap();
+    let sheet = |h: &mut Harness<BimApp>, n: &str, block: &str| {
+        h.state_mut().run("sheet", json!({"number": n, "name": "Doors", "title_block": block})).unwrap()["id"].as_u64().unwrap()
+    };
+    let small = sheet(&mut h, "S1", "Tiny: Tiny");
+    let large = sheet(&mut h, "L1", "none");
+    let plain = |h: &Harness<BimApp>| {
+        let status = &h.state().status;
+        assert!(!status.error && !status.text.contains(['`', '×']), "{}", status.text);
+        status.text.clone()
+    };
+    h.state_mut().place_view(small, "All Doors", json!({"sheet": small, "view": schedule}));
+    assert!(plain(&h).starts_with("All Doors goes past the paper's edge on S1 - Doors: move it,"), "{}", plain(&h));
+    let split = json!({"height": 35.0, "blocks": 1});
+    let vp = h.state_mut().run("place", json!({"sheet": large, "view": schedule, "split": split})).unwrap()["id"].as_u64().unwrap();
+    h.state_mut().continue_on(vp, small);
+    assert!(plain(&h).starts_with("Continued on sheet S1, past the paper's edge: move it,"), "{}", plain(&h));
 }
 
 #[test]

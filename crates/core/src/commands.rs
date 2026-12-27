@@ -5935,7 +5935,7 @@ pub static ALL: &[Command] = &[
          with any, all of them, (A and B) or C. `sort`: [field or {field, descending?, header?, footer?, count?}, …], in turn (its \
          first column unless it says; Phase Created and Phase Demolished in the project's order of phases, a phase never demolished \
          after the last). With `header`, each run of rows that share its value starts under a heading that says it; with `footer`, it \
-         ends in a row of its totals, of the totalled fields and Count of those rows alone; `count` says how many elements it is of. Up \
+         ends in a row of its totals, of the totalled fields and Count of those rows alone; `count` says how many elements it is of (a footer leaves it to the Count column, where one shows). Up \
          to four sort fields have them, and the reply's `groups` lists each heading and footer with the row it is `before`. \
          `grand_total: false` leaves out the totals row at the end. \
          `grouped`, a row for each set of the sort fields' values: Count and totals summed, and a field whose values differ \

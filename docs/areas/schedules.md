@@ -424,14 +424,14 @@ same rows with groups or without. `Table::lines` reads both down the page. A foo
 group's elements, also where `grouped` makes one row of several of them, and areas as they are rounded; a sum an open area is in
 says so. `Schedule::no_grand_total` leaves out the row at the end. Area Summary is made of these ([area plans](area-plans.md)).
 `groups::said` words a band: a text by itself, a number after its field's name, `Mark: none` for an empty one, `Total` before a
-footer that adds something up, and how many elements it is of.
+footer that adds something up, and how many elements it is of, but for a footer whose Count column says it.
 
 - **Kept:** the bands are made with the table and kept with it (`rows.rs`): an edit that changes one row groups the rows again and makes
   no other row, and turning a 3D view makes nothing.
 - **On a sheet** (`sheet.rs`, `Reading`): a heading stands across the table in the headings' lettering, bold, a step in for each group
   round it; a footer has its totals under their columns and says what they are of over the columns before them. The rules between
   columns stop where a text stands across them. The stripes go by the elements' rows.
-- **In the grid** (`schedgrid/groups.rs`): lines that can't be picked or typed in; the arrows go over them. Selected Only hides them.
+- **In the grid** (`schedgrid/groups.rs`): lines that can't be picked or typed in, headings on the bar's colour and totals in bold under a line; the arrows go over them. Selected Only hides them.
 - **In files** (`groups::laid_out`): `path` and `export` write them as rows of their own. The workbook that is edited in Excel and
   read back (`exchange.rs`) has them too, with the key `total` as the totals at the end have, and reads nothing back from them. With
   them the total at the end is a number, not a formula, which would count a group's rows twice.

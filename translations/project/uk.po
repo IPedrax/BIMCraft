@@ -1078,7 +1078,7 @@ msgstr "Ніколи"
 msgid "New Construction"
 msgstr "Нове будівництво"
 
-#: crates/core/src/schedule.rs:4130
+#: crates/core/src/schedule.rs:4134
 msgid "No"
 msgstr "Ні"
 
@@ -2052,7 +2052,7 @@ msgstr "Стільниця"
 msgid "Years to Maturity"
 msgstr "Років до зрілості"
 
-#: crates/core/src/schedule.rs:4130
+#: crates/core/src/schedule.rs:4134
 msgid "Yes"
 msgstr "Так"
 
