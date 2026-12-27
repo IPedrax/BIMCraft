@@ -162,7 +162,7 @@ pub fn open(m: &Model, only: Option<&[Id]>, roofs: bool) -> Vec<Edge> {
                         return None;
                     }
                     let mut parapet: f64 = 0.0;
-                    for (at, what) in along.iter().filter(|(at, _)| within(*at, p, BESIDE)) {
+                    for (_, what) in along.iter().filter(|(at, _)| within(*at, p, BESIDE)) {
                         match what {
                             Along::Railing(line) => {
                                 let near = line.windows(2).any(|w| {

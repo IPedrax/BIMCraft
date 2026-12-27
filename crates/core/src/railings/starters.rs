@@ -31,6 +31,8 @@ const OFF: f64 = 3.0 * INCH;
 /// The posts' section, and how far apart they are at most.
 const POST: f64 = 1.5 * INCH;
 const BAY: f64 = 48.0 * INCH;
+/// How far the bottom rail stands off the floor and the steps' nosings: near enough that no 6 inch ball gets in at a step's corner.
+const LOW: f64 = 1.0 * INCH;
 
 const TOP_RAIL: &str = "Top Rail";
 const BOTTOM_RAIL: &str = "Bottom Rail";
@@ -81,7 +83,7 @@ fn guard() -> RailingType {
     let top = RailPart { role: RailRole::Guard, extend_start: POST / 2.0, extend_end: POST / 2.0, ..rail(TOP_RAIL, POST, GUARD) };
     RailingType {
         height: GUARD,
-        rails: vec![top, rail(BOTTOM_RAIL, POST, 3.0 * INCH + POST / 2.0), carried],
+        rails: vec![top, rail(BOTTOM_RAIL, POST, LOW + POST), carried],
         posts: vec![post(TOP_RAIL)],
         transition: Transition::Raised,
         ..RailingType::default()
@@ -89,7 +91,7 @@ fn guard() -> RailingType {
 }
 
 fn panel(thickness: f64, material: String) -> PanelPart {
-    PanelPart { thickness, bottom: 3.0 * INCH + POST / 2.0, top: Some(TOP_RAIL.into()), material, ..PanelPart::default() }
+    PanelPart { thickness, bottom: LOW + POST, top: Some(TOP_RAIL.into()), material, ..PanelPart::default() }
 }
 
 /// Puts them in `m`, the starter library.
