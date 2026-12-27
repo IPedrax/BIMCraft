@@ -373,6 +373,13 @@ fn a_note_is_continued_in_another_with_a_click_and_written_across_both() {
     h.run();
     press(&mut h, "Join with Previous Note");
     assert_eq!((h.state().selection.clone(), ids(&h, "text").len()), (vec![first], 1));
+    assert!(h.query_by_label("Remove Empty Notes").is_none());
+    let made = h.state_mut().run("text", json!({"continues": first, "at": [9000, 0]})).unwrap()["id"].as_u64().unwrap();
+    h.state_mut().run("modify", json!({"id": first, "column_height": null}));
+    h.state_mut().selection = vec![made];
+    h.run();
+    press(&mut h, "Remove Empty Notes");
+    assert_eq!((h.state().selection.clone(), ids(&h, "text").len()), (vec![first], 1));
     assert_eq!(shown(&h, first), text(&h));
 }
 

@@ -402,10 +402,11 @@ those has no text of its own, points back at the first (`continues`) and knows w
 itself alone (`flow::layout`), in any view or on any sheet, with what those before it have no room for in their
 `column_height`, the numbers going on. A list's item goes over whole, unless it alone is taller than the note; then its line that breaks between the two goes on at the
 width of the second. `text {continues}` makes one,
-right after the note named. After each command `flow::settle` puts the runs it touched in order: what `modify` says to any of them of the
-text, type or spacing is said to all; the first deleted leaves the text to the next, and one after it gives what it showed back to the
+right after the note named. After each command `flow::settle` puts the runs it touched in order: the type or spacing `modify` gives any
+of them is given to all, and the text is the first's to change; the first deleted leaves the text to the next, and one after it gives what it showed back to the
 others; a copy of a whole run is a run, and of one note of it a note by itself that says what that one showed, its numbers kept
-(`flow::alone`). `elements` lists what each `shows`. A plan drawn again takes the whole run, as each note of it points at the first and that at the rest. On the desktop, Continue in
+(`flow::alone`); one note of a run isn't cut to the clipboard. `elements` lists what each `shows` and its place `from` in the
+text. A run is laid out once, each note from where the one before stopped, and kept in the core while it is as it was (`flow::laid`). A plan drawn again takes the whole run, as each note of it points at the first and that at the rest. On the desktop, Continue in
 Another Note (the Options Bar of a selected note) places the next with a click, in this view or after opening another; the
 notes of a selected one's run are framed and joined by arrows (on screen only), Join with Previous Note takes it out of the run again, and one written shows the part under the caret, which goes from note
 to note with it. FORMAT 52 holds it.

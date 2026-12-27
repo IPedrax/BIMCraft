@@ -1177,7 +1177,7 @@ msgstr ""
 msgid "A tag type for each common kind, the default of kinds that have none."
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:1268
+#: crates/ui-egui/src/notes.rs:1287
 #: crates/ui-egui/src/texttypes.rs:156
 msgid "A text type needs a name"
 msgstr ""
@@ -4235,7 +4235,7 @@ msgstr "Tavole"
 msgid "Bold"
 msgstr "Grassetto"
 
-#: crates/ui-egui/src/notes.rs:738
+#: crates/ui-egui/src/notes.rs:740
 msgid "Bold (Ctrl+B)"
 msgstr "Grassetto (Ctrl+B)"
 
@@ -4704,7 +4704,7 @@ msgstr ""
 #: crates/ui-egui/src/leveltypes.rs:190
 #: crates/ui-egui/src/leveltypes.rs:334
 #: crates/ui-egui/src/lineweights.rs:136
-#: crates/ui-egui/src/notes.rs:1135
+#: crates/ui-egui/src/notes.rs:1154
 #: crates/ui-egui/src/objectstyles.rs:208
 #: crates/ui-egui/src/sectiontypes.rs:198
 #: crates/ui-egui/src/sectiontypes.rs:330
@@ -4713,7 +4713,7 @@ msgstr ""
 msgid "Built-in — read-only"
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:772
+#: crates/ui-egui/src/notes.rs:774
 msgid "Bullets"
 msgstr ""
 
@@ -5947,7 +5947,7 @@ msgstr ""
 msgid "Check None"
 msgstr "Deseleziona tutto"
 
-#: crates/ui-egui/src/notes.rs:619
+#: crates/ui-egui/src/notes.rs:621
 msgid "Check Override Formatting in the Options Bar to make a part bold, italic or underlined."
 msgstr "Spunta Sostituisci formattazione nella Barra delle opzioni per rendere una parte in grassetto, corsivo o sottolineata."
 
@@ -6062,7 +6062,7 @@ msgstr "Verifica: fyk"
 msgid "Checking for updates…"
 msgstr "Controllo aggiornamenti…"
 
-#: crates/core/src/commands.rs:9651
+#: crates/core/src/commands.rs:9652
 #: crates/core/src/import.rs:6090
 msgid "Checking the model"
 msgstr "Verifica del modello"
@@ -7518,7 +7518,7 @@ msgstr "Clicca dove inizia la scala. Viene disegnata lungo la linea che clicchi,
 msgid "Click where the text goes on"
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:467
+#: crates/ui-egui/src/notes.rs:469
 msgid "Click where the text goes on: in this view, or open another sheet or view first. Esc cancels."
 msgstr ""
 
@@ -8406,11 +8406,11 @@ msgstr "Contenuto"
 msgid "Context"
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:792
+#: crates/ui-egui/src/notes.rs:794
 msgid "Continue Numbering"
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:946
+#: crates/ui-egui/src/notes.rs:965
 msgid "Continue in Another Note"
 msgstr ""
 
@@ -9492,7 +9492,7 @@ msgstr "Facciate continue"
 msgid "Curve preview"
 msgstr "Anteprima curva"
 
-#: crates/ui-egui/src/notes.rs:1028
+#: crates/ui-egui/src/notes.rs:1047
 msgid "Curved"
 msgstr "Curva"
 
@@ -9853,11 +9853,11 @@ msgstr ""
 msgid "Decision for {}"
 msgstr "Decisione per {}"
 
-#: crates/ui-egui/src/notes.rs:800
+#: crates/ui-egui/src/notes.rs:802
 msgid "Decrease Indent"
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:800
+#: crates/ui-egui/src/notes.rs:802
 msgid "Decrease Indent (Shift+Tab)"
 msgstr ""
 
@@ -10215,6 +10215,10 @@ msgstr ""
 msgid "Delete the index of {}? Its file is deleted for good; the scan keeps the points the project holds, and Rebuild Index can't bring it back."
 msgstr ""
 
+#: crates/ui-egui/src/notes.rs:954
+msgid "Delete the notes of these that have nothing left to show"
+msgstr ""
+
 #: crates/ui-egui/src/parameters.rs:1246
 msgid "Delete the parameters that no value, schedule, filter, tag or formula uses."
 msgstr ""
@@ -10355,7 +10359,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:29309
+#: crates/core/src/commands.rs:29310
 msgid "Dependent"
 msgstr "Dipendente"
 
@@ -10487,7 +10491,7 @@ msgstr "Scollega sommità/base"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Scollega sommità/base: sommità e basi di muri e pilastri tornano indipendenti"
 
-#: crates/core/src/commands.rs:28928
+#: crates/core/src/commands.rs:28929
 #: crates/ui-egui/src/draw.rs:888
 #: crates/ui-egui/src/editor/document.rs:1020
 #: crates/ui-egui/src/editor/document.rs:1700
@@ -11052,7 +11056,7 @@ msgid "Done."
 msgstr "Fatto."
 
 #: crates/core/src/commands.rs:797
-#: crates/core/src/commands.rs:24073
+#: crates/core/src/commands.rs:24074
 #: crates/core/src/table.rs:1172
 #: crates/core/src/tag_types.rs:909
 #: crates/ui-egui/src/curtain.rs:719
@@ -11193,7 +11197,7 @@ msgstr ""
 msgid "Downward"
 msgstr ""
 
-#: crates/core/src/commands.rs:28999
+#: crates/core/src/commands.rs:29000
 #: crates/ui-egui/src/fillpatterns.rs:594
 msgid "Drafting"
 msgstr "Disegno 2D"
@@ -11291,11 +11295,11 @@ msgstr ""
 msgid "Drag to move, wheel to zoom, double click to zoom in"
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:854
+#: crates/ui-egui/src/notes.rs:856
 msgid "Drag to set the column height"
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:853
+#: crates/ui-egui/src/notes.rs:855
 msgid "Drag to set the column width"
 msgstr ""
 
@@ -11597,7 +11601,7 @@ msgstr ""
 
 #: crates/ui-egui/src/leveltypes.rs:253
 #: crates/ui-egui/src/leveltypes.rs:403
-#: crates/ui-egui/src/notes.rs:1158
+#: crates/ui-egui/src/notes.rs:1177
 #: crates/ui-egui/src/sectiontypes.rs:262
 #: crates/ui-egui/src/sectiontypes.rs:380
 #: crates/ui-egui/src/texttypes.rs:435
@@ -13865,7 +13869,7 @@ msgstr "Alto"
 #: crates/core/src/graphics.rs:266
 #: crates/core/src/import.rs:2270
 #: crates/ui-egui/src/generate_layout.rs:231
-#: crates/ui-egui/src/notes.rs:719
+#: crates/ui-egui/src/notes.rs:721
 #: crates/ui-egui/src/properties.rs:1909
 #: crates/ui-egui/src/properties.rs:4091
 #: crates/ui-egui/src/properties.rs:4101
@@ -15383,9 +15387,9 @@ msgstr ""
 msgid "Gradient"
 msgstr ""
 
-#: crates/core/src/commands.rs:23943
-#: crates/core/src/commands.rs:23968
-#: crates/core/src/commands.rs:23971
+#: crates/core/src/commands.rs:23944
+#: crates/core/src/commands.rs:23969
+#: crates/core/src/commands.rs:23972
 #: crates/core/src/table.rs:547
 msgid "Graphic"
 msgstr ""
@@ -15421,7 +15425,7 @@ msgid "Graphic Overrides"
 msgstr "Sostituzioni grafiche"
 
 #: crates/core/src/commands.rs:3221
-#: crates/core/src/commands.rs:24074
+#: crates/core/src/commands.rs:24075
 #: crates/ui-egui/src/browser.rs:2562
 #: crates/ui-egui/src/lib.rs:8862
 #: crates/ui-egui/src/table_edit.rs:416
@@ -15836,11 +15840,11 @@ msgstr "Passa la sessione a questa persona: la ospita lei, e gli altri si sposta
 msgid "Handing the session to {}…"
 msgstr "Passaggio della sessione a {}…"
 
-#: crates/ui-egui/src/notes.rs:816
+#: crates/ui-egui/src/notes.rs:818
 msgid "Hanging indent: how much further in the other lines start than the first; a tab in the first line reaches there. 0: automatic"
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:815
+#: crates/ui-egui/src/notes.rs:817
 msgid "Hanging:"
 msgstr ""
 
@@ -17090,7 +17094,7 @@ msgstr ""
 msgid "In a 3D view, point to a wall: the sweep follows the cursor's height on the face it is on. Click to place it."
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:530
+#: crates/ui-egui/src/notes.rs:532
 msgid "In a list, Enter starts the next item and ends the list on an empty one; Tab and Shift+Tab change the level. A click outside finishes."
 msgstr ""
 
@@ -17213,11 +17217,11 @@ msgstr ""
 msgid "Included"
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:801
+#: crates/ui-egui/src/notes.rs:803
 msgid "Increase Indent"
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:801
+#: crates/ui-egui/src/notes.rs:803
 msgid "Increase Indent (Tab, in a list)"
 msgstr ""
 
@@ -17837,7 +17841,7 @@ msgstr ""
 msgid "Italic"
 msgstr "Corsivo"
 
-#: crates/ui-egui/src/notes.rs:739
+#: crates/ui-egui/src/notes.rs:741
 msgid "Italic (Ctrl+I)"
 msgstr "Corsivo (Ctrl+I)"
 
@@ -18056,7 +18060,7 @@ msgstr "Unisci in polilinea"
 msgid "Join into Polyline (PJ): the lines selected, meeting end to end, become one polyline"
 msgstr "Unisci in polilinea (PJ): le linee selezionate, collegate estremo con estremo, diventano un'unica polilinea"
 
-#: crates/ui-egui/src/notes.rs:939
+#: crates/ui-egui/src/notes.rs:941
 msgid "Join with Previous Note"
 msgstr ""
 
@@ -18675,7 +18679,7 @@ msgstr "Linea di richiamo"
 msgid "Leader Line Weight"
 msgstr "Spessore della linea di richiamo"
 
-#: crates/ui-egui/src/notes.rs:1026
+#: crates/ui-egui/src/notes.rs:1045
 msgid "Leader Type:"
 msgstr "Tipo di linea di richiamo:"
 
@@ -19402,7 +19406,7 @@ msgstr ""
 msgid "Linking {}"
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:798
+#: crates/ui-egui/src/notes.rs:800
 #: crates/ui-egui/src/panelsched.rs:229
 #: crates/ui-egui/src/properties.rs:8281
 msgid "List"
@@ -19424,7 +19428,7 @@ msgstr ""
 msgid "List {}"
 msgstr "Elenca {}"
 
-#: crates/ui-egui/src/notes.rs:776
+#: crates/ui-egui/src/notes.rs:778
 msgid "List: {}"
 msgstr ""
 
@@ -22688,7 +22692,7 @@ msgstr "Parametro di curva non normalizzato"
 #: crates/ui-egui/src/leveltypes.rs:370
 #: crates/ui-egui/src/materials.rs:690
 #: crates/ui-egui/src/materials.rs:693
-#: crates/ui-egui/src/notes.rs:771
+#: crates/ui-egui/src/notes.rs:773
 #: crates/ui-egui/src/orbit/sweep_edit.rs:668
 #: crates/ui-egui/src/plugins.rs:658
 #: crates/ui-egui/src/properties.rs:263
@@ -22975,7 +22979,7 @@ msgstr ""
 msgid "Note Block: click a sheet to write a numbered list of notes"
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:936
+#: crates/ui-egui/src/notes.rs:938
 msgid "Note {} of {}"
 msgstr ""
 
@@ -24336,7 +24340,7 @@ msgstr ""
 msgid "Overridden"
 msgstr "Sostituito"
 
-#: crates/ui-egui/src/notes.rs:731
+#: crates/ui-egui/src/notes.rs:733
 #: crates/ui-egui/src/properties.rs:528
 #: crates/ui-rune/src/props/table.rs:175
 msgid "Override Formatting"
@@ -26185,7 +26189,7 @@ msgstr "Inserisci finestra"
 msgid "Place Wire"
 msgstr "Inserisci cavo"
 
-#: crates/ui-egui/src/notes.rs:945
+#: crates/ui-egui/src/notes.rs:964
 msgid "Place a note that shows what this one has no room for, here or on another sheet; the numbering goes on"
 msgstr ""
 
@@ -26371,7 +26375,7 @@ msgstr ""
 msgid "Plant Library: Sources and Licences"
 msgstr ""
 
-#: crates/core/src/commands.rs:11119
+#: crates/core/src/commands.rs:11120
 msgid "Plant List"
 msgstr ""
 
@@ -27296,7 +27300,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:1255
-#: crates/core/src/commands.rs:17619
+#: crates/core/src/commands.rs:17620
 #: crates/core/src/tag_types.rs:924
 #: crates/ui-egui/src/site/toposolid.rs:115
 msgid "Property Line"
@@ -27788,8 +27792,8 @@ msgstr ""
 msgid "Reading the IFC file"
 msgstr ""
 
-#: crates/core/src/commands.rs:9583
-#: crates/core/src/commands.rs:9608
+#: crates/core/src/commands.rs:9584
+#: crates/core/src/commands.rs:9609
 msgid "Reading the file"
 msgstr "Lettura del file"
 
@@ -28410,6 +28414,10 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:11341
 msgid "Remove Curb from Edges: click an edge to take the curb along it away. Esc ends."
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:955
+msgid "Remove Empty Notes"
 msgstr ""
 
 #: crates/ui-egui/src/site/toposolid.rs:175
@@ -33274,7 +33282,7 @@ msgstr ""
 msgid "Start at"
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:789
+#: crates/ui-egui/src/notes.rs:791
 msgid "Start at 1"
 msgstr ""
 
@@ -33554,7 +33562,7 @@ msgid "Stormwater Runoff"
 msgstr ""
 
 #: crates/ui-egui/src/linestyles/creator.rs:89
-#: crates/ui-egui/src/notes.rs:1028
+#: crates/ui-egui/src/notes.rs:1047
 msgid "Straight"
 msgstr "Dritto"
 
@@ -34135,7 +34143,7 @@ msgstr "Sistema"
 #: crates/ui-egui/src/gridtypes.rs:79
 #: crates/ui-egui/src/leveltypes.rs:196
 #: crates/ui-egui/src/leveltypes.rs:340
-#: crates/ui-egui/src/notes.rs:1141
+#: crates/ui-egui/src/notes.rs:1160
 #: crates/ui-egui/src/properties.rs:6744
 #: crates/ui-egui/src/sectiontypes.rs:205
 #: crates/ui-egui/src/sectiontypes.rs:336
@@ -34398,7 +34406,7 @@ msgstr "Togli questo pianerottolo: le rampe ai suoi due lati diventano una sola"
 msgid "Take this library off the list; its file stays"
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:938
+#: crates/ui-egui/src/notes.rs:940
 msgid "Take this note away; the one before it shows its text again"
 msgstr ""
 
@@ -34617,7 +34625,7 @@ msgstr "Inserimento di prova"
 #: crates/ui-egui/src/keynote_list.rs:119
 #: crates/ui-egui/src/keynotes.rs:300
 #: crates/ui-egui/src/materials.rs:1050
-#: crates/ui-egui/src/notes.rs:1141
+#: crates/ui-egui/src/notes.rs:1160
 #: crates/ui-egui/src/parameters.rs:28
 #: crates/ui-egui/src/parameters.rs:45
 #: crates/ui-egui/src/properties.rs:9782
@@ -34735,7 +34743,7 @@ msgstr ""
 msgid "Text shown in grouped cells whose values differ, when Display custom text is chosen."
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:1302
+#: crates/ui-egui/src/notes.rs:1321
 msgid "Text type `{}`"
 msgstr ""
 
@@ -35096,7 +35104,7 @@ msgstr "L'edificio resta dov'è nel mondo: i numeri di ogni posizione vengono ri
 
 #: crates/ui-egui/src/leveltypes.rs:191
 #: crates/ui-egui/src/leveltypes.rs:335
-#: crates/ui-egui/src/notes.rs:1136
+#: crates/ui-egui/src/notes.rs:1155
 #: crates/ui-egui/src/sectiontypes.rs:199
 #: crates/ui-egui/src/sectiontypes.rs:331
 msgid "The built-in standard owns this type: make your own copy of the standard to change it."
@@ -35453,7 +35461,7 @@ msgstr "Il piede della perpendicolare dall'ultimo punto a un muro o a una grigli
 msgid "The forms changed while they were cut: nothing was done."
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:937
+#: crates/ui-egui/src/notes.rs:939
 msgid "The frames and arrows round these notes are on the screen only and never print"
 msgstr ""
 
@@ -36507,7 +36515,7 @@ msgstr ""
 msgid "The template {} isn't there any more; it was taken off the list."
 msgstr "Il modello {} non c'è più; è stato tolto dall'elenco."
 
-#: crates/ui-egui/src/notes.rs:456
+#: crates/ui-egui/src/notes.rs:458
 msgid "The text goes on in {}"
 msgstr ""
 
@@ -36812,7 +36820,7 @@ msgstr "C'è già uno script chiamato {}."
 msgid "There is a table {} already."
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:1271
+#: crates/ui-egui/src/notes.rs:1290
 #: crates/ui-egui/src/texttypes.rs:165
 msgid "There is a text type `{}` already"
 msgstr ""
@@ -37816,7 +37824,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr "Topologia: {} ({} triangoli)"
 
 #: crates/core/src/commands.rs:1312
-#: crates/core/src/commands.rs:17898
+#: crates/core/src/commands.rs:17899
 #: crates/core/src/site/graded.rs:100
 #: crates/core/src/site/import.rs:425
 #: crates/core/src/site/split.rs:329
@@ -38203,7 +38211,7 @@ msgstr ""
 msgid "Two Cut - Square"
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:1028
+#: crates/ui-egui/src/notes.rs:1047
 msgid "Two Segment"
 msgstr "A due segmenti"
 
@@ -38292,7 +38300,7 @@ msgstr "Parametri del tipo"
 #: crates/ui-egui/src/leveltypes.rs:184
 #: crates/ui-egui/src/leveltypes.rs:328
 #: crates/ui-egui/src/lib.rs:9360
-#: crates/ui-egui/src/notes.rs:1129
+#: crates/ui-egui/src/notes.rs:1148
 #: crates/ui-egui/src/properties.rs:6737
 #: crates/ui-egui/src/properties.rs:7552
 #: crates/ui-egui/src/sectiontypes.rs:192
@@ -38433,7 +38441,7 @@ msgstr "Scrivi la nota nella Barra delle opzioni, poi clicca dove va."
 msgid "Type the note in the Options Bar, then click where it goes: its top left corner."
 msgstr "Scrivi la nota nella Barra delle opzioni, poi clicca dove va: il suo angolo in alto a sinistra."
 
-#: crates/ui-egui/src/notes.rs:507
+#: crates/ui-egui/src/notes.rs:509
 msgid "Type the note: Shift+Enter breaks the line, Enter or a click outside it finishes."
 msgstr "Scrivi la nota: Maiusc+Invio va a capo, Invio o un clic fuori la termina."
 
@@ -38492,7 +38500,7 @@ msgstr ""
 
 #: crates/ui-egui/src/areas.rs:709
 #: crates/ui-egui/src/lib.rs:10619
-#: crates/ui-egui/src/notes.rs:721
+#: crates/ui-egui/src/notes.rs:723
 #: crates/ui-egui/src/plants.rs:947
 #: crates/ui-egui/src/typeprops.rs:88
 msgid "Type:"
@@ -38631,7 +38639,7 @@ msgstr "Vista sottostante"
 msgid "Underline"
 msgstr "Sottolineato"
 
-#: crates/ui-egui/src/notes.rs:740
+#: crates/ui-egui/src/notes.rs:742
 msgid "Underline (Ctrl+U)"
 msgstr "Sottolineato (Ctrl+U)"
 
@@ -38892,11 +38900,11 @@ msgstr "Sblocca"
 msgid "Unlock alignment"
 msgstr "Sblocca allineamento"
 
-#: crates/core/src/commands.rs:29876
+#: crates/core/src/commands.rs:29877
 msgid "Unnamed"
 msgstr "Senza nome"
 
-#: crates/core/src/commands.rs:9625
+#: crates/core/src/commands.rs:9626
 msgid "Unpacking the project"
 msgstr "Estrazione del progetto"
 
@@ -40619,7 +40627,7 @@ msgid "Winders:"
 msgstr "Gradini a ventaglio:"
 
 #: crates/core/src/commands.rs:815
-#: crates/core/src/commands.rs:24073
+#: crates/core/src/commands.rs:24074
 #: crates/core/src/table.rs:1172
 #: crates/core/src/tag_types.rs:910
 #: crates/ui-egui/src/curtain.rs:719

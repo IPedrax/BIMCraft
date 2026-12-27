@@ -1231,6 +1231,10 @@ pub fn layout_block(t: &TextType, text: &str, styles: &[Style], b: &Block) -> La
         }
         lines.push(Line { start: from, end, left, chars: row, mark, ..blank_line(i) });
         byte_start += line.len() + 1;
+        // Lines past what its height can hold are the next note's.
+        if b.cut && b.column_height.is_some_and(|h| lines.len() as f64 > f64::from(columns) * ((h / pitch).ceil() + 2.0)) {
+            break;
+        }
     }
     for l in &mut lines {
         // What a broken line ends in is no part of how wide it is.

@@ -12400,7 +12400,7 @@ pub(crate) fn detail_members(d: &mut Drawing, m: &Model, members: &[Element]) {
 /// A text note's type, laid out: what its drawing and a front end's editor read.
 pub fn note_layout(m: &Model, n: &Note) -> crate::text::Layout {
     if n.linked() {
-        return crate::text::flow::layout(m, n);
+        return crate::text::Layout::clone(&crate::text::flow::layout(m, n));
     }
     let t = m.text_types.get(&n.type_name).cloned().unwrap_or_default();
     crate::text::layout_block(&t, &n.text, &crate::text::styles(&t, &n.text, n.override_format, &n.runs), &n.block())

@@ -3138,7 +3138,7 @@ pub static ALL: &[Command] = &[
          paragraph alone). `line_spacing` (times the usual) and `paragraph_spacing` (mm on paper after each) are the type's \
          unless given. With `continues`, a note's id, and no `text`, it carries that note's text on, here or in another view: \
          that one shows what its `column_height` has room for (half its height, where it has none) and this one the rest, its \
-         numbers going on. `modify` of any of them sets the text, type and spacing of all; one deleted gives what it showed \
+         numbers going on (its `from`, in `elements`, is where it starts in the text). `modify` of any of them sets the type and spacing of all, and of the first the text; one deleted gives what it showed \
          back to the others",
         text_note,
     ),
@@ -9038,6 +9038,7 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             // What this one of a run of notes says of their text.
             if n.linked() {
                 extra.insert("shows".into(), json!(crate::text::flow::shown_text(m, n)));
+                extra.insert("from".into(), json!(crate::text::flow::shown(m, n).0));
             }
         }
         Element::Table(t) => {
@@ -35625,12 +35626,33 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
                 }
             }
         }
-        // One that carries another's text on hands its new text to that one (`text::flow::settle`).
-        let hands = matches!(e, Element::Text(old) if old.continues.is_some());
+        // One that carries another's text on has none of its own to change, and its characters are counted in that one's.
+        if let Element::Text(old) = e
+            && let Some(first) = old.continues
+        {
+            if let Some(k) = ["text", "runs", "paragraphs"].into_iter().find(|k| fields.contains_key(*k)) {
+                let first = m.elements.id(first).unwrap_or_default();
+                return Err(bad(
+                    c,
+                    format!("note {id} carries note {first}'s text on: give `{k}` to {first} (`from` says where this one starts in it)"),
+                ));
+            }
+            if fields.keys().any(|k| matches!(k.as_str(), "continues" | "part")) {
+                return Err(bad(
+                    c,
+                    "where a note stands in its run isn't set: `delete` it, and `text` with `continues` puts one after another",
+                ));
+            }
+        }
+        if let (Element::Text(_), true) = (e, fields.contains_key("then")) {
+            return Err(bad(
+                c,
+                "the notes a text carries on in aren't set: `delete` one to take it out, and `text` with `continues` puts one in",
+            ));
+        }
         // A note's new text keeps its runs and its paragraphs' lists on what didn't change, unless it is given its own.
         if let (Element::Text(old), Element::Text(n)) = (e, &mut e2)
             && old.text != n.text
-            && !hands
         {
             if !fields.contains_key("runs") {
                 n.runs = crate::text::remap(&old.text, &n.text, &old.runs);
@@ -39465,6 +39487,16 @@ fn cut_to_clipboard(s: &mut Session, p: &Value) -> R {
     only(c, p, &["ids", "id", "view"])?;
     let (made, held) = clipboard_of(c, s, p)?;
     refuse_pinned(c, &s.model, &held, "cut")?;
+    // One cut out of a run and pasted would say again what the rest of the run says in its place.
+    if let Some(id) = held.iter().find(|id| crate::text::flow::run_of(&s.model, **id).iter().any(|x| !held.contains(x))) {
+        return Err(bad(
+            c,
+            format!(
+                "note {id} carries on with others, which would show its text again: cut them all, or carry the text on where you want it \
+                 (Continue in Another Note, `text` with `continues`) and delete this one"
+            ),
+        ));
+    }
     delete(s, &json!({"ids": held})).map_err(|e| bad(c, e.trim_start_matches("delete: ")))?;
     Ok(json!({"clipboard": &*made.text, "count": made.count, "left_out": made.left_out, "deleted": held}))
 }
