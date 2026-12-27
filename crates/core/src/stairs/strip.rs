@@ -2,7 +2,7 @@
 //! step's finished top, set back from its front edge, between the stringers; its type says how wide, how far back and of what.
 
 use super::treads::{edges, made, sides};
-use super::{Layout, PartKind, Role, Shape, Solid, all_nosings, ccw, reach, run_stringers, pan};
+use super::{Layout, PartKind, Role, Shape, Solid, all_nosings, ccw, pan, reach, run_stringers};
 use crate::geom::{self, P2};
 use crate::model::{Model, Stair, StairType};
 use crate::walls::Plane;
