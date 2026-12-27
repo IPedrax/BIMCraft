@@ -1,0 +1,364 @@
+{
+ "category": "window",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\n// A window's ring from (x0, z0) to (x1, z1), f wide, between y0 and y1\nfn ring(x0, z0, x1, z1, f, y0, y1) { slab(rect(x0, z0, x1, z1).hole(rect(x0 + f, z0 + f, x1 - f, z1 - f)), y0, y1) }\n// The sills: outside sloping past the wall's face, and a board inside\nfn sills(w, t, y0, y1, out, inside) {\n    let q = [];\n    q.push(extrude(polygon([[y1, 0], [t / 2 + 40, -8], [t / 2 + 40, -32], [t / 2 + 34, -32], [t / 2 + 34, -13], [y1, -5]]), w).rotate_x(90).rotate_z(90).move(-w / 2, 0, 5).material(out));\n    if t / 2 + y0 > 5 { q.push(bx(-w / 2 - 30, -t / 2 - 45, -25, w / 2 + 30, -t / 2, 0).material(inside)); q.push(bx(-w / 2, -t / 2, -25, w / 2, y0, 0).material(inside)); }\n    q\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet t = p.Wall_Thickness;\nlet o = [];\nlet f = p.Frame_Width;\nlet y1 = t / 2 - min(p.Setback, t / 3);\nlet y0 = y1 - min(p.Frame_Depth, t);\nlet m = (y0 + y1) / 2;\no.push(sills(w, t, y0, y1, p.Sill_Material, p.Frame_Material));\no.push(ring(-w / 2, 0, w / 2, h, f, y0, y1).material(p.Frame_Material));\nfor y in [m - 12, m + 8] { o.push(bx(-w / 2 + f, y, f, w / 2 - f, y + 5, h - f).material(p.Glass_Material)); }\no.push(ring(-w / 2 + f, f, w / 2 - f, h - f, 14, m - 24, m + 24).material(p.Frame_Material));\no\n",
+   "from": 0.0,
+   "guid": "2410c53d-c776-443d-85fb-89a34d07ccca",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998220,
+   "to": 0.0,
+   "visibility": {
+    "plan": false
+   }
+  }
+ ],
+ "name": "Picture Window",
+ "operation": "fixed",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 2000
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 1600
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Sill Height",
+   "value": 700
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Frame Width",
+   "value": 55
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Frame Depth",
+   "value": 80
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Setback",
+   "value": 70
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "White Lacquer"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Glass Material",
+   "value": "Clear Glass"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Sill Material",
+   "value": "Pale Stone"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "29fbdfe2-0586-4f5d-9a73-e475175a6986",
+   "id": 998230,
+   "line": [
+    [
+     "-Width / 2",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness)"
+    ],
+    [
+     "Width / 2",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness)"
+    ],
+    [
+     "Width / 2",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3)"
+    ],
+    [
+     "-Width / 2",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3)"
+    ],
+    [
+     "-Width / 2",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness)"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "0f2ed6f0-fb90-448f-b560-b5d482ce1321",
+   "id": 998229,
+   "line": [
+    [
+     "-Width / 2 - 30",
+     "-Wall Thickness / 2 - 45"
+    ],
+    [
+     "Width / 2 + 30",
+     "-Wall Thickness / 2 - 45"
+    ],
+    [
+     "Width / 2 + 30",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "fbb1119f-9628-45f3-9bce-482060ee7a48",
+   "id": 998228,
+   "line": [
+    [
+     "-Width / 2 - 30",
+     "-Wall Thickness / 2 - 45"
+    ],
+    [
+     "-Width / 2 - 30",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "ca74be58-d517-49b6-8fb5-596e9ffc9acf",
+   "id": 998227,
+   "line": [
+    [
+     "-Width / 2",
+     "Wall Thickness / 2 + 40"
+    ],
+    [
+     "Width / 2",
+     "Wall Thickness / 2 + 40"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "af242f09-9f1f-42cf-afb0-ad3922a96cae",
+   "id": 998226,
+   "line": [
+    [
+     "Width / 2",
+     "Wall Thickness / 2"
+    ],
+    [
+     "Width / 2",
+     "Wall Thickness / 2 + 40"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "2626b23c-cf45-4a87-8093-bba60b496bac",
+   "id": 998225,
+   "line": [
+    [
+     "-Width / 2",
+     "Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2",
+     "Wall Thickness / 2 + 40"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "6dd38ce1-1940-4de4-9cc9-e5e7d09d6f3e",
+   "id": 998224,
+   "line": [
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + min(Frame Depth, Wall Thickness) / 2 + 10"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + min(Frame Depth, Wall Thickness) / 2 + 10"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "efcdf34e-4950-4215-96dc-878e76892643",
+   "id": 998223,
+   "line": [
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + min(Frame Depth, Wall Thickness) / 2 - 10"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness) + min(Frame Depth, Wall Thickness) / 2 - 10"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "f1962d50-57db-487b-857b-8c7dd3927f68",
+   "id": 998222,
+   "line": [
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness)"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3)"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "09439ff5-5e40-450e-bc07-4ddc277285c9",
+   "id": 998221,
+   "line": [
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3) - min(Frame Depth, Wall Thickness)"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2 - min(Setback, Wall Thickness / 3)"
+    ]
+   ],
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "2000 x 1600": {},
+  "3000 x 2000": {
+   "Height": 2000,
+   "Sill Height": 400,
+   "Width": 3000
+  },
+  "Oak 2000 x 1600": {
+   "Frame Material": "Oak"
+  },
+  "Slot 400 x 2000": {
+   "Height": 2000,
+   "Sill Height": 300,
+   "Width": 400
+  }
+ },
+ "materials": {
+  "Clear Glass": {
+   "color": [
+    178,
+    206,
+    222
+   ],
+   "transparency": 70
+  },
+  "Oak": {
+   "color": [
+    201,
+    166,
+    118
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  },
+  "Pale Stone": {
+   "color": [
+    228,
+    225,
+    218
+   ]
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

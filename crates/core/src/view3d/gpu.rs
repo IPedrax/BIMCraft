@@ -316,6 +316,7 @@ pub struct Owner {
     pub transparency: u8,
     /// The element's pattern frame as the card takes it: where its surface pattern starts (x, y) and its turn's sine and
     /// cosine, so a ground's top is textured on the plan's axes, as the processor draws it ([`crate::view3d::basis`]).
+    /// All zero for anything else (a roof, a wall): its texture runs along its own face.
     pub frame: [f32; 4],
 }
 
@@ -409,6 +410,8 @@ pub struct Mesh {
     pub texels: Vec<u32>,
     /// The view's edges, silhouettes and ambient shadows, which the card draws as the processor does.
     pub display: super::DisplayOptions,
+    /// Where the view's light comes from, worked out: the card shades with it as the processor does.
+    pub light: super::light::Lit,
     /// The triangles drawn of their own, in runs a view can leave out.
     pub groups: Vec<Group>,
     /// Each group's and each copy's middle, from the origin, and how far from it it reaches (a copy's shape as the card places
@@ -417,6 +420,8 @@ pub struct Mesh {
     /// [`instance_planes`](Self::instance_planes): what a box standing in for a group or a copy is placed from.
     pub cube: std::ops::Range<usize>,
     pub cube_planes: u32,
+    /// The same of a box standing in for a low-poly plant, which is never outlined ([`super::SOFT_PLANE`]).
+    pub soft_cube_planes: u32,
     /// Each shape's box, in its axes.
     shape_boxes: Vec<(P3, P3)>,
     group_spheres: Vec<(P3, f64)>,
@@ -544,13 +549,9 @@ impl Mesh {
                     out.0.extend(span.at.clone().zip(tris.iter()).filter(|(_, t)| part_shown(t)).map(|(i, _)| super::plane_number(i)));
                     let at = span.at.start.saturating_sub(from)..span.at.end.saturating_sub(from);
                     for (a, t) in out.1.get_mut(at).unwrap_or_default().iter_mut().zip(tris.iter()) {
-                        *a = if lines {
-                            0
-                        } else if plain {
-                            t.clearness()
-                        } else {
-                            t.clearness().max(look.transparency_of(t.curtain_part(), span.id))
-                        };
+                        // As the processor shades it, a demolished floor layer's own
+                        // transparency included: only that layer is seen through.
+                        *a = if lines { 0 } else { t.alpha(look) };
                     }
                     let [lo, hi] = span.bounds;
                     out.2 = widen(out.2, (lo, hi));
@@ -711,7 +712,7 @@ impl Mesh {
             .strokes
             .iter()
             .filter(|st| (plain || look.shows(st.owner)) && look.forms_show(st.vis, false))
-            .filter_map(|st| Some((st.owner, st.ends, look.line_edge(st.owner, st.sub, EDGE)?)))
+            .filter_map(|st| Some((st.owner, st.ends, look.line_edge(st.owner, st.sub, st.color)?)))
             .collect();
         let boxes: Vec<_> = scene.boxes.iter().filter(|(id, _)| !wireframe && (plain || look.shows(*id))).cloned().collect();
         // The box round what is shown (the box round its elements' boxes), the levels and the model lines.
@@ -738,9 +739,11 @@ impl Mesh {
             skins: vec![Skin::default(); scene.skins.len()],
             texels: Vec::new(),
             display: look.display(),
+            light: look.lit(),
             groups: Vec::new(),
             cube: 0..0,
             cube_planes: 0,
+            soft_cube_planes: 0,
             shape_boxes: Vec::new(),
             group_spheres: Vec::new(),
             copy_spheres: Vec::new(),
@@ -780,9 +783,12 @@ impl Mesh {
                 return n;
             }
             let n = *owners.entry(key).or_insert_with(|| {
-                let [ox, oy, turn] = frames.get(&id).copied().unwrap_or([0.0, 0.0, 0.0]);
-                let (sin, cos) = turn.to_radians().sin_cos();
-                mesh.owners.push(Owner { id, edge, transparency: alpha, frame: [ox as f32, oy as f32, sin as f32, cos as f32] });
+                // No ground (no pattern frame): a zero turn, which the shader reads as "its own face's axes".
+                let frame = frames.get(&id).map_or([0.0; 4], |&[ox, oy, turn]| {
+                    let (sin, cos) = turn.to_radians().sin_cos();
+                    [ox as f32, oy as f32, sin as f32, cos as f32]
+                });
+                mesh.owners.push(Owner { id, edge, transparency: alpha, frame });
                 mesh.owners.len() as u32
             });
             last = Some((key, n));
@@ -977,6 +983,8 @@ impl Mesh {
             }
             mesh.instance_planes.push(base.saturating_add(k as u32 / 2));
         }
+        mesh.soft_cube_planes = u32::try_from(mesh.instance_planes.len()).map_err(|_| too_many())?;
+        mesh.instance_planes.extend([base | super::SOFT_PLANE; 12]);
         mesh.cube = start..mesh.shape_vertices.len();
         // The textures used, in order.
         let mark = |mut used: Vec<bool>, v: &Vertex| {
@@ -1301,7 +1309,8 @@ impl Mesh {
         let vertices = runs(&own, &|k| self.groups.get(k).map_or(0..0, |g| g.range.clone()));
         let instances = runs(&copies, &|k| k..k + 1);
         // A box for each group and copy seen but not drawn: placed from the cube, at least a mm on each side.
-        let boxed = |lo: P3, hi: P3, at: P3, axes: [P3; 3], owner: u32| {
+        let boxed = |lo: P3, hi: P3, at: P3, axes: [P3; 3], owner: u32, plane: Option<u32>| {
+            let soft = plane.is_some_and(|p| super::is_soft(p as usize));
             let size: P3 = std::array::from_fn(|a| (hi[a] - lo[a]).max(1.0 / dot(axes[a], axes[a]).sqrt().max(1e-9)));
             let corner: P3 = std::array::from_fn(|i| at[i] + (0..3).map(|a| lo[a] * axes[a][i]).sum::<f64>());
             Instance {
@@ -1309,20 +1318,22 @@ impl Mesh {
                 axes: std::array::from_fn(|a| mul(axes[a], size[a]).map(|v| v as f32)),
                 owner,
                 clear_owner: 0,
-                planes: self.cube_planes,
+                planes: if soft { self.soft_cube_planes } else { self.cube_planes },
             }
         };
         let mut stand_ins = Vec::new();
         for (g, _) in self.groups.iter().zip(&own).filter(|(g, drawn)| within(&seen.vertices, g.range.start) && !**drawn) {
-            let owner = self.vertices.get(g.range.start).map_or(0, |v| v.owner);
-            stand_ins.push(boxed(g.lo, g.hi, [0.0; 3], [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], owner));
+            let first = self.vertices.get(g.range.start);
+            let owner = first.map_or(0, |v| v.owner);
+            stand_ins.push(boxed(g.lo, g.hi, [0.0; 3], [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], owner, first.map(|v| v.plane)));
         }
         for r in &seen.instances {
             for k in r.clone().filter(|k| !copies.get(*k).copied().unwrap_or(false)) {
                 let (Some(c), Some((lo, hi))) = (self.instances.get(k), shape_of(k).and_then(|n| self.shape_boxes.get(n))) else {
                     continue;
                 };
-                stand_ins.push(boxed(*lo, *hi, c.at.map(f64::from), c.axes.map(|a| a.map(f64::from)), c.owner));
+                let plane = self.instance_planes.get(c.planes as usize).copied();
+                stand_ins.push(boxed(*lo, *hi, c.at.map(f64::from), c.axes.map(|a| a.map(f64::from)), c.owner, plane));
             }
         }
         Nearest { seen: Visible { vertices, instances }, stand_ins }

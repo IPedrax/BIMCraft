@@ -17,7 +17,7 @@ use bimcraft_core::model::{Element, Id, Level, MAX_TEXT, Model, culprit};
 use crate::inventory::{Inventory, OST_LEVELS, Survey, Wants, category_name};
 use crate::records::{Record, TypeRecord};
 use crate::{Limits, Revit};
-use crate::{columns, ducts, floors, framing, generic, imported, openings, phases, pipes, roofs, rooms, systems, walls};
+use crate::{columns, ducts, floors, framing, generic, imported, openings, phases, pipes, roofs, rooms, sweeps, systems, walls};
 
 /// `OST_Materials`.
 pub(crate) const OST_MATERIALS: i64 = -2_000_700;
@@ -94,6 +94,8 @@ pub(crate) struct Import {
     pub curtain: BTreeSet<u32>,
     /// The doors and windows set in curtain walls, which come in as components (`generic.rs`).
     pub in_curtain: BTreeSet<u32>,
+    /// The wall sweeps rebuilt as BIMCraft's own on their walls (`sweeps.rs`), which `generic.rs` leaves alone.
+    pub swept: BTreeSet<u32>,
     /// The model's roof for each Revit roof made: the walls whose tops follow one name it.
     pub roofs: HashMap<u32, Id>,
     /// What was left out or noted, by (left out, kind, reason): the ids it concerned. Told as one line each in the end.
@@ -259,6 +261,7 @@ pub(crate) fn build(revit: &mut Revit, name: &str) -> Result<(Imported, HashMap<
         walls: HashMap::new(),
         curtain: BTreeSet::new(),
         in_curtain: BTreeSet::new(),
+        swept: BTreeSet::new(),
         roofs: HashMap::new(),
         groups: BTreeMap::new(),
         looks: BTreeMap::new(),
@@ -294,6 +297,7 @@ pub(crate) fn build(revit: &mut Revit, name: &str) -> Result<(Imported, HashMap<
     ducts::import(&mut cx, &facts, &gathered);
     framing::import(&mut cx, &facts, &gathered);
     imported::shaped(&mut cx, &facts, &gathered);
+    cx.swept = sweeps::import(&mut cx, &facts, &gathered);
     generic::import(&mut cx, &facts, &gathered, &inv);
     phases::apply(&mut cx, &facts, gathered.phases.as_ref());
     systems::colour(&mut cx, &facts, &gathered);

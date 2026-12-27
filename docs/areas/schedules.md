@@ -14,7 +14,9 @@ or windows under a name one of their families uses, unless it is that shared par
 others ([below](#formulas-and-the-numbers-shown)), a field with no value leaving it with none (an unset yes or no is no). Filters compare numbers as the schedule shows
 them, so two that show the same are equal. The seven schedules every project has (`schedule::VIEWS`) aren't elements
 until changed or placed (`schedule::standard`), and a schedule named as one of them, in any language or case, is that one; renaming a parameter renames it in schedules and in the formulas naming it. The last of them is the sheet list (`of: "sheet"`), the project's sheets by their numbers, a category
-no view draws.
+no view draws; its fields are a sheet's Number, Name, Type, Scale (its views', or its Scale Override), Created By, Approved
+By, Revision, Date, Scale Override and Title Block (its sheet type's, `Family: Type`), its current revision and that one's date, description and whom it was issued to and by, and the project
+parameters for sheets.
 
 A door's or a window's Head Height (`schedule::HEAD_HEIGHT`, `head_height` in its JSON and in `modify`) is how high its head
 stands over its level: its Elevation from Level and its height. It is worked out, never stored: Properties shows it
@@ -38,7 +40,19 @@ components. Planting schedules, whose rows are plants, don't list them.
 Every placed element has a Level and an Elevation from Level (`schedule::FROM_LEVEL`) in its schedule. The level is the one it
 is on, else the highest building story at or below it, worked out and never stored ([levels](levels-walls-roofs.md)); the
 elevation is how high it stands over that level by the point its own height setting measures: a window's or a door's bottom, a
-wall's, a column's or a stair's base, a floor's top, a ceiling's underside, a run's centre line at its lower end.
+wall's, a column's or a stair's base, a floor's top, a ceiling's or a soffit's underside, a
+downspout's foot, a run's centre line at its lower end. A fascia and a gutter stand as their roof does.
+
+Windows joined into one (`window_units.rs`) are worked out, never stored: `Model::window_units(wall)` reads one wall's openings, kept
+until the elements, types or families change. Two are of one unit when a gap of up to 25 mm parts them side by side with their heads or
+their sills in line, or one over the other with a side in line; a wider gap holds a stud, and they are two. They must stand in the same phases and
+design option, and a window that touches a door is of no unit. The text value Window Unit (a parameter of windows under one GUID, made
+when a window is first given it by `modify {params: {"Window Unit": "A"}}`) joins windows next to each other up to 300 mm apart that have the
+same text, and parts those whose texts differ. Every window has the fields Unit Width, Unit Height, Unit Count, Unit Size ("(3) 3⁰5⁰", or "(2) 3⁰5⁰, 5⁰5⁰" where they differ), Unit Overall Size ("9⁰5⁰"), Unit Mark (the text, else the mark of the first
+along the wall), Unit Head Height and Unit Sill Height, its own where it stands alone; a project parameter of the name is read instead. These always describe the whole
+unit: a filter that hides one of its windows doesn't change them. A window schedule with `by_unit`
+(One Row per Unit) lists each unit once: Count counts it as one, Unit Count its windows, a totalled field adds its windows up, and one that
+differs among them reads `<varies>`.
 
 A ramp's Slope is a percentage in its schedule and, with nothing over it to say so, `8.33%` in a tag, `1 : 12` where the
 project is in feet and inches, or degrees where its units say slopes are (`schedule::field_text_with`).
@@ -269,6 +283,14 @@ are in it, and how many stand in a row. `layout` works out the rest from the mod
 In the window, View > Schedules > Graphical Column Schedule makes one and opens its tab (`columnsched.rs`), with its choices in a bar over the
 drawing. A click on a strip selects every column it stands for. A deleted level is dropped from what the view names.
 
+## Totals under each group
+
+A sort field's `footer` ends each run of its value in a row of totals, and `grand_total: false` leaves out the one at the end.
+Such a row is the table's own (`Table::footers`, `Table::is_footer`) and stands for no element: the grid shows it bold and
+neither types in it, picks from it nor adds it up; checks and snapshots pass it by; a spreadsheet writes it with the key `total`,
+as it does the total at the end, and reads nothing back from it. With such rows the total at the end is a number, not a formula,
+which would count them twice.
+
 ## How a table is kept
 
 A schedule makes a row once and keeps it (`schedule/rows.rs`). After an edit, only the rows the edit reaches are made again and
@@ -312,6 +334,9 @@ deleted is forgotten, and a schedule left with none lists nothing and says so, n
 table and the file as that sheet has them; a table's cell on a sheet (`table.rs`) reads the schedule as that sheet has it. A
 total quoted to a reviewer (a building's area, its occupants) belongs in a schedule with this off.
 
+A keynote legend with it lists the notes *tagged* in those views ([classification](classification.md)), and takes sections,
+elevations and details of them as well as plans (`may_list`).
+
 ## Formulas and the numbers shown
 
 A schedule's formula works over what its fields are (`schedule/reckon.rs`), not only how many: a length times a length is an
@@ -320,7 +345,7 @@ when the formula is written. A number with no unit beside a length, an area or a
 written in (`Field.units`): `Area / 150` is square feet per person in a feet project, and stays so when the project's units
 change. The `schedule` and `modify` commands give a formula the project's units when it is made or changed
 (`schedule::settle_units`). `round`, `roundup` and `rounddown` round in those units, settled to six decimals first, so 3
-is never rounded up to 4 by float noise. A formula with no `units` is from a file before format 25: the family formula engine
+is never rounded up to 4 by float noise. A formula with no `units` is from a file before format 27: the family formula engine
 reads it as it did, in mm, m² and m³, over areas as `elements` tells them (0.01 m²), and its results don't change.
 
 A schedule's rows read areas, volumes and perimeters unrounded (`commands::element_facts`, `EXACT`): 450 sq ft is 450, where
@@ -341,8 +366,8 @@ A file (`FileUnits`) has the project's units, as numbers, with the unit in the h
 ## Ready-made schedules
 
 `schedule {template}` makes a schedule whole, and `schedule {templates: true}` lists what there is, from one table
-(`ready_made::ALL`): Door, Window and Room Finish Schedules and Room Areas, beside the bar lists, the Materials Summary and the
-Plant List, which keep code of their own. New Schedule lists the first four at its head, over the categories, with each one's
+(`ready_made::ALL`): Door, Window and Room Finish Schedules and Room Areas, beside the bar lists, the Materials Summary, the
+Plant List and the [Area Summary](area-plans.md), which keep code of their own. New Schedule lists the first four at its head, over the categories, with each one's
 headings and what it adds shown before it is made. What it makes is a schedule like any other, changed after as one likes.
 
 - `ready_made::plan` works out what making one would do and changes nothing, so the window shows it; `fill` does it.
@@ -375,8 +400,8 @@ GUIDs. `key_table` makes and changes one, `key_table_export` and `key_table_impo
 key, a unit in a heading being what its numbers are in; what can't be read is refused by its row and the rest comes in).
 
 An element holds only which row it picks: a project parameter of kind `key` with a `table`, its value the row's key in memory and
-the row's GUID in a file (`Model::rekey_picks`), an element's own or its type's, for any category but the project, materials and
-title blocks. Each column is then a read-only field of the category (`key_tables::looked_up`), worked out when read, so
+the row's GUID in a file (`Model::rekey_picks`), an element's own, its type's or a material's, for any category but the project and
+title blocks (a type parameter may be for materials too: each holds its own value). Each column is then a read-only field of the category (`key_tables::looked_up`), worked out when read, so
 schedules, formulas, filters, conditional formats and tags have it and a change to the table reaches every element at once with
 none of them written. The field is called as the column is where the pick is named as its table (`SM per Person` of the pick `Use`
 from the table `Use`), else with the pick in front (`Floor Finish Maker`), so four finishes of a room come from one list. No
@@ -572,8 +597,12 @@ own fields — Show title for Title, Wrap text/Row stripe for Cells, the legacy 
 zones and the Default Text Type untouched; **Reset Table** resets the five row heights and cell padding; **Reset Lines**
 resets all line rules, the title's frame lines and the fallback border line style and width.
 
+A sort field with `footer: true` ends each run of its value in a row of totals (`Total Livable`, then the fields that are
+totalled), and `schedule {grand_total: false}` leaves out the row of totals under everything. The command lists which rows are
+such totals in `footers`; on a sheet they are dressed as the totals row is.
+
 Not part of this model yet: splitting a long table into side-by-side column blocks on a sheet, fitting a table to the
-sheet's width, hiding a placed schedule only on sheets, subtotal rows between grouped rows, date formats (schedules have
+sheet's width, hiding a placed schedule only on sheets, date formats (schedules have
 no date fields), per-column unit overrides (project units apply; `show_units` toggles the unit's display), and deleting
 or renaming named styles.
 
@@ -686,7 +715,12 @@ as tall as the row's text needs). The TextTable dialog has the three fields unde
 Width.
 
 `legend {sheet, at, category: "wall", columns: ["Type", "Thickness"]}` lists a
-category's types, a sample beside each name. `note_block {sheet, at, width: 90,
+category's types, a sample beside each name: a filled region's patterns in their
+colours, a wall's, floor's, roof's or ceiling's layers as a section cuts them (a
+wall's exterior at the left, `render::type_sample`), and a struck box for a type
+with neither. With no `columns` it lists the name, and the thickness where the
+category's types have one. The dialog's Category lists the categories the
+project has types of, by name. `note_block {sheet, at, width: 90,
 items: ["Fire protection", "Install as drawn"]}` numbers its items and wraps
 them at `width` mm. Both are tables in the file and in `elements`, with
 `kind: "legend"` or `kind: "notes"`.
