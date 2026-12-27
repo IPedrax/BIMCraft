@@ -123,8 +123,10 @@ fn the_rows_kept_follow_an_edit_and_the_file_keeps_the_match() {
     assert_eq!(back.elements, s.model.elements);
     // One that joins as before is written as before.
     assert_eq!(made(&mut s, json!([{"field": "Mark", "op": "equals", "value": "A"}]), json!("all")), "A");
-    let text = s.model.to_json().unwrap();
-    assert!(!text.contains("\"match\"") && !text.contains("\"group\""));
+    // (Area types have a `group` of their own.)
+    let written = s.model.elements.values().filter(|e| matches!(e, crate::model::Element::Schedule(_)));
+    let text: String = written.map(|e| serde_json::to_string(e).unwrap()).collect();
+    assert!(text.contains("\"filters\"") && !text.contains("\"match\"") && !text.contains("\"group\""));
 }
 
 #[test]
