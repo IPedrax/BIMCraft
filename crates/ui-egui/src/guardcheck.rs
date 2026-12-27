@@ -29,6 +29,8 @@ pub(crate) struct GuardCheck {
     model: Weak<Model>,
     /// The edges, the stairs and ramps, and the railings.
     found: [Vec<Finding>; 3],
+    /// The edge last gone to: a floor has several, and one is lit.
+    gone: Option<[P2; 2]>,
     /// Where it stands; none until it's shown.
     at: Option<Pos2>,
 }
@@ -113,7 +115,7 @@ impl BimApp {
                 for (head, rows) in HEADS.iter().zip(&d.found).filter(|(_, rows)| !rows.is_empty()) {
                     ui.label(RichText::new(format!("{} ({})", t(head), rows.len())).strong());
                     for row in rows {
-                        if finding_row(ui, &row.text, self.selection == [row.id]).clicked() {
+                        if finding_row(ui, &row.text, self.selection == [row.id] && (row.at.is_none() || row.at == d.gone)).clicked() {
                             go = Some((row.id, row.at));
                         }
                     }
@@ -132,6 +134,7 @@ impl BimApp {
             d.at = Some(r.response.rect.min + r.inner.unwrap_or_default());
         }
         if let Some((id, at)) = go {
+            d.gone = at;
             self.go_to_guard(id, at);
         }
         if open {

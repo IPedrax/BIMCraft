@@ -3,7 +3,7 @@
 //! handrail. It looks over the whole project, so it is asked for (`guard_check`) and is no part of an element's own check.
 
 use super::{Host, sides};
-use crate::codes::guards::{GuardRules, climb, guards, holds};
+use crate::codes::guards::{GuardRules, climb, guards, holds, stacked};
 use crate::codes::handrails::HandrailRules;
 use crate::geom::{self, P2};
 use crate::model::{Element, Guid, Id, Model, Railing, Side};
@@ -88,7 +88,7 @@ pub fn open(m: &Model, only: Option<&[Id]>, roofs: bool) -> Vec<Edge> {
                 vec![a - P2(reach, reach), b + P2(reach, reach)]
             }
             Element::Railing(rl) => {
-                if m.types.railing.get(&rl.type_name).is_some_and(|t| guards(t).is_some()) {
+                if m.types.railing.get(&rl.type_name).is_some_and(|t| guards(&stacked(t)).is_some()) {
                     let line = crate::stairs::railing(m, rl);
                     along.push((around(line.iter().map(|q| q.0)), Along::Railing(line)));
                 }
@@ -261,17 +261,17 @@ pub fn lacking(m: &Model, only: Option<&[Id]>) -> Vec<(Id, Option<Side>, Lack)> 
             there.iter().any(|r| r.storey.is_none())
                 || (!storeys.is_empty() && storeys.iter().all(|s| there.iter().any(|r| r.storey == Some(*s))))
         };
-        let of = |r: &Railing| m.types.railing.get(&r.type_name);
+        let of = |r: &Railing| m.types.railing.get(&r.type_name).map(stacked);
         let handrails = hand.both_sides && (matches!(e, Element::Stair(_)) || rise > hand.ramp_rise + 0.05);
         for side in [Side::Left, Side::Right] {
             if drop > 0.0
                 && rise > drop + 0.05
-                && !every(side, &|r| of(r).is_some_and(|t| guards(t).is_some()))
+                && !every(side, &|r| of(r).is_some_and(|t| guards(&t).is_some()))
                 && !sides::along_wall(m, *id, side)
             {
                 out.push((*id, Some(side), Lack::Guard));
             }
-            if handrails && !every(side, &|r| of(r).is_some_and(|t| holds(t, &stairs))) {
+            if handrails && !every(side, &|r| of(r).is_some_and(|t| holds(&t, &stairs))) {
                 out.push((*id, Some(side), Lack::Handrail));
             }
         }

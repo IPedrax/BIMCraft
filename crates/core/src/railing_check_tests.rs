@@ -195,6 +195,10 @@ fn a_step_down_near_a_deep_drop_and_a_panel_between_posts() {
     let id = run(&mut s, "railing", json!({"path": [[0, 0], [4000, 0]], "level": "Level 2", "type": "Panel Railing - 1000mm"}))["ids"][0]
         .clone();
     assert_eq!(rules(&mut s, &id), ["guard_min"]);
+    // A type of one height and one spacing, with no parts of its own, guards an edge as any other.
+    run(&mut s, "delete", json!({"ids": [id]}));
+    run(&mut s, "railing", json!({"path": [[0, 0], [4000, 0]], "level": "Level 2", "type": "Railing - 1000mm"}));
+    assert_eq!(sides(&mut s), 2);
 }
 
 #[test]

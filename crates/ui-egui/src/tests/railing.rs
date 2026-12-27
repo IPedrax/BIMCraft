@@ -395,3 +395,33 @@ fn check_guards_lists_an_open_edge_and_a_click_goes_to_it() {
     h.run();
     assert!(h.query_by_label_contains("of edge over a drop").is_none());
 }
+
+/// Screenshots of Check Guards, light and dark: `SHOTS=<folder> … check_guards_shots -- --ignored`.
+#[test]
+#[ignore = "needs a graphics card or Mesa, and someone to look"]
+fn check_guards_shots() {
+    let folder = std::env::var("SHOTS").expect("SHOTS names a folder");
+    for (look, dark) in [("light", false), ("dark", true)] {
+        let mut h = app(BOX);
+        h.set_size(egui::vec2(1500.0, 850.0));
+        if dark {
+            h.ctx.set_theme(egui::Theme::Dark);
+        }
+        let s = h.state_mut();
+        s.run("building_code", json!({"set": "ibc"}));
+        s.run("units", json!({"length": "ft-in"}));
+        let ring = json!([[20000, 0], [29000, 0], [29000, 7000], [20000, 7000]]);
+        let well = json!([[23000, 2500], [26000, 2500], [26000, 4500], [23000, 4500]]);
+        s.run("floor", json!({"level": "Level 2", "boundary": ring, "openings": [well]}));
+        s.run("wall", json!({"level": "Level 2", "points": [[20000, 0], [20000, 7000]], "height": 2700}));
+        s.run("wall", json!({"level": "Level 2", "points": [[20000, 0], [29000, 0]], "height": 600}));
+        s.run("railing", json!({"level": "Level 2", "path": [[23000, 2500], [26000, 2500], [26000, 4500]]}));
+        s.run("stair", json!({"start": [29000, 6000], "end": [33500, 6000], "width": 1200}));
+        press(&mut h, "Manage");
+        press(&mut h, "Check Guards");
+        h.run_steps(4);
+        h.get_all_by_label_contains("of edge over a drop").nth(1).unwrap().click();
+        h.run_steps(4);
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("check-guards-{look}.png"))).unwrap();
+    }
+}
