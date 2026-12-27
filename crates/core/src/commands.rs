@@ -6085,6 +6085,18 @@ pub static ALL: &[Command] = &[
          proposals. `apply`: n makes the stair the nth proposal",
         stair_solve,
     ),
+    edit(
+        "stair_numbers",
+        ui_msg!("Number Stairs"),
+        &[],
+        "{prefix?, again?: bool} numbers the project's stairs: `Stair 1`, `Stair 2`, …, from the lowest up and, on one storey, from \
+         the top of the plan down and from left to right. Each number is the stair's Mark, which tags and schedules read. Stairs \
+         that have one keep it; those with none, and those that repeat another's, get the next; with `again` every stair is \
+         numbered from 1. `prefix` is what stands before the number (`\"ST-\"`; `\"\"` for the number alone), else what the \
+         stairs' marks have already. The reply lists the `numbered` as {id, mark}. Once stairs are numbered, a new one gets the \
+         next. `schedule {template: \"stair_schedule\"}` lists them, a row for each storey",
+        stair_numbers,
+    ),
     other(
         "stair_check",
         ui_msg!("Check Stairs"),
@@ -7603,6 +7615,7 @@ pub(crate) fn category(s: &str) -> String {
     match s.as_str() {
         "mass" | "masses" => "mass".into(),
         "switch" | "switches" => "switch".into(),
+        "stairstory" | "stairstories" => "stairstorey".into(),
         "pipeaccessory" | "pipeaccessories" => "pipeaccessory".into(),
         "ductaccessory" | "ductaccessories" => "ductaccessory".into(),
         "scopebox" | "scopeboxes" => "scopebox".into(),
@@ -27036,8 +27049,16 @@ fn stair(s: &mut Session, p: &Value) -> R {
     let level = st.level;
     let warnings = stair_warnings(&s.model, &st);
     let id = s.model_mut().insert(Element::Stair(st));
+    // A project that numbers its stairs numbers this one too, as it does its doors.
+    let mark = stairs::numbers::placed(&s.model, id);
+    if let Some(mark) = &mark {
+        stairs::numbers::give(s.model_mut(), &[(id, mark.clone())]).map_err(|e| bad(c, e))?;
+    }
     let railings = sides(c, s, p, id, level)?;
     let mut reply = json!({"id": id, "risers": n, "length": length, "railings": railings});
+    if let Some(mark) = mark {
+        reply["mark"] = json!(mark);
+    }
     if !warnings.is_empty() {
         reply["warnings"] = json!(warnings);
     }
@@ -42060,6 +42081,22 @@ fn stair_solve(s: &mut Session, p: &Value) -> R {
         *old = made;
     }
     Ok(reply)
+}
+
+fn stair_numbers(s: &mut Session, p: &Value) -> R {
+    let c = "stair_numbers";
+    only(c, p, &["prefix", "again"])?;
+    let prefix = string(c, p, "prefix")?;
+    if prefix
+        .as_ref()
+        .is_some_and(|x| x.chars().count() > 64 || x.chars().any(char::is_control) || x.ends_with(|d: char| d.is_ascii_digit()))
+    {
+        return Err(bad(c, "`prefix` is 64 characters at most, on one line, and doesn't end in a digit"));
+    }
+    let due = stairs::numbers::due(&s.model, prefix.as_deref(), flag(c, p, "again")?);
+    stairs::numbers::give(s.model_mut(), &due).map_err(|e| bad(c, e))?;
+    let numbered: Vec<Value> = due.iter().map(|(id, mark)| json!({"id": id, "mark": mark})).collect();
+    Ok(json!({"numbered": numbered}))
 }
 
 fn stair_check(s: &mut Session, p: &Value) -> R {
