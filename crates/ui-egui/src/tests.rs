@@ -10158,6 +10158,21 @@ fn edit_slopes_makes_a_vault_of_a_ceiling_and_takes_a_slope_off_again() {
     assert_eq!((field(&h, c, "slopes"), field(&h, c, "flat_at")), (Value::Null, Value::Null));
 }
 
+#[test]
+fn a_sloped_ceiling_of_tiles_says_its_grid_is_not_drawn() {
+    let mut h = app(BOX);
+    let s = &mut h.state_mut().session;
+    let square = json!([[0, 0], [6000, 0], [6000, 4000], [0, 4000]]);
+    s.execute("type", &json!({"category": "ceiling", "name": "Tiles", "thickness": 20, "grid": 600})).unwrap();
+    let c = s.execute("ceiling", &json!({"boundary": square, "type": "Tiles"})).unwrap()["id"].as_u64().unwrap();
+    h.state_mut().selection = vec![c];
+    h.run();
+    assert!(h.query_by_label("Tile Grid Drawn").is_none());
+    h.state_mut().session.execute("modify", &json!({"id": c, "slopes": [30, 0, 30, 0]})).unwrap();
+    h.run();
+    h.get_by_label("Tile Grid Drawn");
+}
+
 /// The slopes' labels of a tray whose slopes are too narrow for them stand on its flat top, off the line round it.
 #[test]
 fn edit_slopes_letters_a_narrow_slope_on_the_flat_top() {
