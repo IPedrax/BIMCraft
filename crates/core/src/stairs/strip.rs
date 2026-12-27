@@ -2,7 +2,7 @@
 //! step's finished top, set back from its front edge, between the stringers; its type says how wide, how far back and of what.
 
 use super::treads::{edges, made, sides};
-use super::{Layout, PartKind, Role, Shape, Solid, all_nosings, ccw, reach, run_stringers};
+use super::{Layout, PartKind, Role, Shape, Solid, all_nosings, ccw, reach, run_stringers, pan};
 use crate::geom::{self, P2};
 use crate::model::{Model, Stair, StairType};
 use crate::walls::Plane;
@@ -80,7 +80,9 @@ pub fn strips(m: &Model, st: &Stair, t: &StairType, l: &Layout) -> Vec<Strip> {
         let ring = match l.pads.iter().find(|p| (p.z - s.z).abs() < 1.0 && on(&p.ring)) {
             Some(p) => {
                 let behind = geom::clip(&p.ring, |q| (q - s.a).dot(back) - near);
-                geom::clip(&behind, |q| far - (q - s.a).dot(back))
+                let band = geom::clip(&behind, |q| far - (q - s.a).dot(back));
+                // Between the stringers, as the tread's pan is.
+                pan::held(l, &nosings, p, t).iter().fold(band, |ring, (q0, n)| geom::clip(&ring, |q| (q - *q0).dot(*n)))
             }
             None => vec![s.a + back * near, s.a + back * far, s.b + back * far, s.b + back * near],
         };
