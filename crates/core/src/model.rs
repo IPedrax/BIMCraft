@@ -590,12 +590,13 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// (`RunType::drip`, `Run::drip`), and the Irrigation Sprinkler and Irrigation Valve family categories; a build that reads up
 /// to 39 would leave irrigation pipes out, draw a following pipe at its stored offsets, lose drip rates on save, and
 /// leave a zone valve's place in its valve box (`Component::in_box`) out. A file of 39 needs no step: it holds none.
-/// 40 also: a railing type's rails may cross a landing level as high as the upper flight has them (`Transition::Raised`), each
-/// run over the posts, end in them or pass beside them (`RailPart.at_posts`, `PostPart.past`), bend by curved fittings
-/// (`fitting`) and widen to a cap over each post (`cap`), and a railing stand over a stair's closed stringer
-/// (`Railing.over_stringer`). An earlier build of 40 leaves these out of a file and lists them, and draws the rails joined on a
-/// slope; a file without them needs no step.
-pub const FORMAT: u32 = 40;
+///
+/// 45: a railing type's rails may cross a landing level as high as the upper flight has them (`Transition::Raised`), each run
+/// over the posts, end in them or pass beside them (`RailPart.at_posts`, `PostPart.past`), bend by curved fittings (`fitting`)
+/// and widen to a cap over each post (`cap`), and a railing stand over a stair's closed stringer (`Railing.over_stringer`). A
+/// build that reads up to 40 would refuse the project for the first, a value it doesn't know, and draw the rest otherwise. A
+/// file of before holds none of them and needs no step.
+pub const FORMAT: u32 = 45;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 

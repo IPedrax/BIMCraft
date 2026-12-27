@@ -668,13 +668,19 @@ pub fn build(
     let along = |r: &RailPart| ground.low.as_ref().filter(|_| on_low(r)).unwrap_or(&line);
     let curved = |r: &RailPart| fitting_of(t, r, carried) == Fitting::Eased;
     let rail = |name: &Option<String>| name.as_ref().and_then(|n| rails.iter().find(|r| &r.name == n));
+    // The highest rail, which a post or a baluster goes up to where it names none.
+    let highest = rails.iter().reduce(|a, b| if b.height > a.height { b } else { a });
     let plan: Vec<P2> = line.pts.iter().map(|(p, _)| *p).collect();
     let stretches = ground.stretches(&plan);
     let stations = line.stations();
     let mut uprights: Vec<(usize, &PostPart, f64)> = Vec::new();
     for (pi, p) in posts.iter().enumerate().filter(|(_, p)| p.kind == PostKind::Post) {
         let depth = section(p.shape, p.width, p.depth);
-        uprights.extend(post_places(p, depth, &line, &stations, &stretches).into_iter().map(|s| (pi, p, s)));
+        let places = post_places(p, depth, &line, &stations, &stretches);
+        // Under one cap where two would run into each other, as round a narrow well.
+        let over = rail(&p.top).or(highest.filter(|_| p.top.is_none()));
+        let cap = over.filter(|r| r.at_posts == AtPosts::Over).map_or(0.0, |r| r.cap);
+        uprights.extend(cap::shared(places, cap, line.length()).into_iter().map(|s| (pi, p, s)));
     }
     let mut at_posts: Vec<f64> = uprights.iter().map(|(_, _, s)| *s).collect();
     at_posts.sort_by(f64::total_cmp);
@@ -776,8 +782,6 @@ pub fn build(
     // Each named the how-manyth of its part it is along the line.
     uprights.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.total_cmp(&b.2)));
     let mut counted: Vec<usize> = vec![0; posts.len()];
-    // The highest rail, which a post or a baluster goes up to where it names none.
-    let highest = rails.iter().reduce(|a, b| if b.height > a.height { b } else { a });
     for (pi, p, s) in uprights {
         let over = rail(&p.top).or(highest.filter(|_| p.top.is_none()));
         let line = over.map_or(&line, along);
@@ -1618,6 +1622,10 @@ pub fn straighten(line: &[(P2, f64, bool)], extra: f64) -> Vec<(P2, f64)> {
     out
 }
 
+/// The widest cap a rail has over a post, and the farthest a post runs past a rail that ends in it, mm.
+const MAX_CAP: f64 = 1000.0;
+const MAX_PAST: f64 = 2000.0;
+
 fn number(what: &str, v: f64) -> Result<(), String> {
     if v.is_finite() && v.abs() <= crate::model::MAX_COORD { Ok(()) } else { Err(format!("{what}: {v} is not a usable number")) }
 }
@@ -1677,7 +1685,9 @@ pub fn check_type(m: &Model, n: &str, t: &RailingType) -> Result<(), String> {
             number(&format!("{what} {k}"), v)?;
         }
         if r.cap != 0.0 {
-            number(&format!("{what} cap"), r.cap)?;
+            if !(0.0..=MAX_CAP).contains(&r.cap) {
+                return Err(format!("{what}: a cap is from the rail's width to {MAX_CAP} mm wide, or 0 for none"));
+            }
             let width = r.profile.as_ref().and_then(|p| profile_section(m, p).ok()).map_or(r.width, |s| s.width);
             if r.cap < width {
                 return Err(format!(
@@ -1713,9 +1723,8 @@ pub fn check_type(m: &Model, n: &str, t: &RailingType) -> Result<(), String> {
             return Err(format!("{what}: only a post has a `start_family` or an `end_family`"));
         }
         if let Some(v) = p.past {
-            number(&format!("{what} past"), v)?;
-            if v < 0.0 || p.kind == PostKind::Baluster {
-                return Err(format!("{what}: `past` is how far a post runs past the rails that end in it, 0 mm or more"));
+            if !(0.0..=MAX_PAST).contains(&v) || p.kind == PostKind::Baluster {
+                return Err(format!("{what}: `past` is how far a post runs past the rails that end in it, 0 to {MAX_PAST} mm"));
             }
         }
         if p.per_tread > 0 && (p.kind == PostKind::Post || p.single) {
@@ -3037,7 +3046,8 @@ mod tests {
         for (bad, why) in [
             (with(40.0, "over", "usual"), "narrower"),
             (with(130.0, "stops", "usual"), "at_posts"),
-            (with(-1.0, "over", "usual"), "narrower"),
+            (with(-1.0, "over", "usual"), "1000"),
+            (with(1e9, "over", "usual"), "1000"),
         ] {
             let e = s.execute("type", &bad).err().unwrap().to_string();
             assert!(e.contains(why), "{e}");
@@ -3053,6 +3063,27 @@ mod tests {
         };
         let (first, again) = (kept(&s), kept(&s));
         assert!(first.iter().chain(&again).all(|u| u.shares(&first[0])));
+    }
+
+    #[test]
+    fn two_posts_nearer_than_their_caps_are_wide_are_one_under_one_cap() {
+        let (mut s, id, _) = u_well("easings");
+        let count = |s: &mut Session, cap: f64| {
+            run(
+                s,
+                "type",
+                json!({"category": "railing", "name": "Well", "transition": "raised",
+                    "rails": [{"name": "Top", "width": 60, "depth": 50, "height": 900, "cap": cap}],
+                    "posts": [{"name": "Newel", "width": 90, "spacing": 0, "top": "Top"}]}),
+            );
+            let made = caps(s, id);
+            let apart = made.iter().enumerate().flat_map(|(i, a)| made.iter().skip(i + 1).map(move |b| a.0.dist(b.0)));
+            assert!(apart.fold(f64::MAX, f64::min) > cap, "no two run into each other: {made:?}");
+            made.len()
+        };
+        // The well's two corners are 400 mm apart.
+        let two = count(&mut s, 130.0);
+        assert_eq!(count(&mut s, 450.0), two - 1);
     }
 
     #[test]
