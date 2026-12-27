@@ -38,15 +38,20 @@ pub(crate) fn lofted(m: &Model, id: Id, index: Option<&Index>) -> bool {
 /// voids of their own, which the voids cut (as [`super::prisms`] leaves them). Nothing for a wall that isn't ([`lofted`]): its
 /// prisms are its solid.
 pub(crate) fn pieces(m: &Model, id: Id, openings: bool, index: Option<&Index>) -> Vec<Piece> {
-    pieces_holed(m, id, openings, true, index)
+    pieces_holed(m, id, openings, true, index, &[])
+}
+
+/// [`pieces`] with its openings, cut across at `between` too ([`super::between_voids`]).
+pub(crate) fn pieces_apart(m: &Model, id: Id, index: Option<&Index>, between: &[f64]) -> Vec<Piece> {
+    pieces_holed(m, id, true, true, index, between)
 }
 
 /// [`pieces`] with every opening its rectangle, voids or none: what stands where cutting by the voids fails.
 pub(crate) fn pieces_rect(m: &Model, id: Id, index: Option<&Index>) -> Vec<Piece> {
-    pieces_holed(m, id, true, false, index)
+    pieces_holed(m, id, true, false, index, &[])
 }
 
-fn pieces_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&Index>) -> Vec<Piece> {
+fn pieces_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&Index>, between: &[f64]) -> Vec<Piece> {
     let Some(w) = m.wall(id) else { return Vec::new() };
     if !lofted(m, id, index) {
         return Vec::new();
@@ -76,7 +81,7 @@ fn pieces_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&
         let n = (len / STEP).ceil().clamp(1.0, 400.0) as usize;
         cuts.extend((1..n).map(|i| len * i as f64 / n as f64));
     }
-    cuts.extend(holes.iter().flat_map(|h| [h.s0, h.s1]).filter(|s| *s > 0.0 && *s < len));
+    cuts.extend(holes.iter().flat_map(|h| [h.s0, h.s1]).chain(between.iter().copied()).filter(|s| *s > 0.0 && *s < len));
     // An edited profile turns at its corners.
     cuts.extend(profile::stations(w).into_iter().filter(|s| *s > 0.0 && *s < len));
     cuts.sort_by(f64::total_cmp);

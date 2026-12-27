@@ -4,7 +4,7 @@
 mod tests {
     use bimcraft_core::engine::Session;
     use bimcraft_core::geom::P2;
-    use bimcraft_core::model::{Element, PlacedImage};
+    use bimcraft_core::model::{Element, Model, PlacedImage};
     use bimcraft_core::render::{self, Drawing, Prim, View};
     use bimcraft_core::{photos, sheet};
     use serde_json::{Value, json};
@@ -260,6 +260,27 @@ mod tests {
         fails(&mut s, "modify", json!({"ids": [v["id"]], "view": PLAN}));
         assert!(fails(&mut s, "modify", json!({"ids": [v["id"]], "level": PLAN})).contains("no level"));
         assert!(fails(&mut s, "modify", json!({"ids": [v["id"]], "snaps": true})).contains("snaps"));
+    }
+
+    #[test]
+    fn a_file_with_a_sheets_picture_is_of_a_format_older_builds_call_newer() {
+        let (mut s, id) = with_sheet();
+        run(&mut s, "image", json!({"data": data(8, 8, RED, BLUE), "view": "A101"}));
+        let text = s.model.to_json().unwrap();
+        let mut file: Value = serde_json::from_str(&text).unwrap();
+        assert!(file["format"].as_u64().unwrap() >= 30, "a build of 29 can't read a picture without a level: {}", file["format"]);
+        let (m, left_out) = Model::read(&text).unwrap();
+        assert!(left_out.is_empty(), "{left_out:?}");
+        let on = |m: &Model| m.elements.values().filter(|e| matches!(e, Element::Image(im) if im.view == Some(m.guid(id)))).count();
+        assert_eq!(on(&m), 1);
+
+        // And a file of 29, its picture in a plan, opens as it was.
+        let mut s = Session::new();
+        run(&mut s, "image", json!({"data": data(8, 8, RED, BLUE), "view": PLAN}));
+        file = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+        file["format"] = json!(29);
+        let (m, left_out) = Model::read(&file.to_string()).unwrap();
+        assert!(left_out.is_empty() && m.elements == s.model.elements, "{left_out:?}");
     }
 
     #[test]

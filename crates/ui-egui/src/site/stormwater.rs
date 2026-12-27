@@ -206,28 +206,31 @@ impl BimApp {
         let units = self.session.model.units;
         let Some(b) = self.site.flow_spacing.as_mut() else { return };
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::unique("site-flow-spacing"), t("Flow Spacing")).width(360.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    let l = ui.label(t("Arrows every:"));
-                    ui.add_sized([120.0, 20.0], TextEdit::singleline(&mut b.text).hint_text(t("By the view's scale")))
-                        .labelled_by(l.id)
-                        .on_hover_text(t("Blank: 10 mm apart on the view's paper, 2 m at 1:200"));
-                    ui.label(units.name());
-                });
-                if let Some(e) = &b.error {
+        let r = Modal::new(UiId::unique("site-flow-spacing"), t("Flow Spacing"))
+            .icon(crate::icons::Icon::TerrainAnalysis)
+            .width(360.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
                     ui.add_space(6.0);
-                    ui.label(RichText::new(e).color(pal().error));
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    close = ui.button(t("Cancel")).clicked();
-                    ok = ui.add(Button::new(t("OK"))).clicked();
+                    ui.horizontal(|ui| {
+                        let l = ui.label(t("Arrows every:"));
+                        ui.add_sized([120.0, 20.0], TextEdit::singleline(&mut b.text).hint_text(t("By the view's scale")))
+                            .labelled_by(l.id)
+                            .on_hover_text(t("Blank: 10 mm apart on the view's paper, 2 m at 1:200"));
+                        ui.label(units.name());
+                    });
+                    if let Some(e) = &b.error {
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(e).color(pal().error));
+                    }
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        close = ui.button(t("Cancel")).clicked();
+                        ok = ui.add(Button::new(t("OK"))).clicked();
+                    });
                 });
             });
-        });
         if ok {
             self.apply_flow_spacing();
         } else if close || r.should_close() {
@@ -269,74 +272,77 @@ impl BimApp {
         let (mut again, mut close) = (false, false);
         let mut show = None;
         let total: f64 = b.rows.iter().map(|r| r.area).sum();
-        let r = Modal::new(UiId::unique("site-catchments"), t("Catchments")).width(560.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    let l = ui.label(t("Rainfall:"));
-                    ui.add_sized([80.0, 20.0], TextEdit::singleline(&mut b.rainfall).hint_text(t("Automatic")))
-                        .labelled_by(l.id)
-                        .on_hover_text(t(
-                            "mm/h, for the place and the return period. Blank: the project's Site and Climate, else the storm code's",
-                        ));
-                    ui.label("mm/h");
-                    ui.add_space(12.0);
-                    ui.label(t("Runoff coefficient:"));
-                    let was = b.pick;
-                    ComboBox::from_id_salt("site-catchments-pick").selected_text(t(PICKS.get(b.pick).map_or("", |(_, n)| *n))).show_ui(
-                        ui,
-                        |ui| {
-                            for (i, (_, name)) in PICKS.iter().enumerate() {
-                                ui.selectable_value(&mut b.pick, i, t(name));
-                            }
-                        },
-                    );
-                    again |= was != b.pick;
-                    again |= ui.button(t("Work Out")).on_hover_text(t("Work the catchments out again")).clicked();
-                });
-                ui.add_space(6.0);
-                if let Some(e) = &b.error {
-                    ui.label(RichText::new(e).color(pal().error));
-                } else {
-                    ui.label(RichText::new(&b.said).color(pal().muted));
-                    ui.add_space(4.0);
-                    ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-                        Grid::new("site-catchments-grid").num_columns(5).striped(true).spacing([16.0, 6.0]).show(ui, |ui| {
-                            for head in [msg!("Drains To"), msg!("Area (m²)"), msg!("C"), msg!("Flow (L/min)"), ""] {
-                                ui.label(RichText::new(t(head)).color(pal().muted));
-                            }
-                            ui.end_row();
-                            for (i, row) in b.rows.iter().enumerate() {
-                                let what = match (row.kind.as_str(), row.id) {
-                                    ("drain", Some(id)) => tf("Drain {}", &[&id.to_string()]),
-                                    ("sink", _) => t("Low point").to_string(),
-                                    _ => t("Edge of the ground").to_string(),
-                                };
-                                ui.label(what);
-                                ui.label(format!("{:.1}", row.area));
-                                ui.label(format!("{:.2}", row.c));
-                                ui.label(format!("{:.1}", row.flow));
-                                if ui
-                                    .small_button(t("Show"))
-                                    .on_hover_text(tf("Show outfall {} in the plan", &[&(i + 1).to_string()]))
-                                    .clicked()
-                                {
-                                    show = Some((row.at, row.id.into_iter().collect::<Vec<Id>>()));
+        let r = Modal::new(UiId::unique("site-catchments"), t("Catchments")).icon(crate::icons::Icon::TerrainAnalysis).width(560.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        let l = ui.label(t("Rainfall:"));
+                        ui.add_sized([80.0, 20.0], TextEdit::singleline(&mut b.rainfall).hint_text(t("Automatic")))
+                            .labelled_by(l.id)
+                            .on_hover_text(t(
+                                "mm/h, for the place and the return period. Blank: the project's Site and Climate, else the storm code's",
+                            ));
+                        ui.label("mm/h");
+                        ui.add_space(12.0);
+                        ui.label(t("Runoff coefficient:"));
+                        let was = b.pick;
+                        ComboBox::from_id_salt("site-catchments-pick").selected_text(t(PICKS.get(b.pick).map_or("", |(_, n)| *n))).show_ui(
+                            ui,
+                            |ui| {
+                                for (i, (_, name)) in PICKS.iter().enumerate() {
+                                    ui.selectable_value(&mut b.pick, i, t(name));
+                                }
+                            },
+                        );
+                        again |= was != b.pick;
+                        again |= ui.button(t("Work Out")).on_hover_text(t("Work the catchments out again")).clicked();
+                    });
+                    ui.add_space(6.0);
+                    if let Some(e) = &b.error {
+                        ui.label(RichText::new(e).color(pal().error));
+                    } else {
+                        ui.label(RichText::new(&b.said).color(pal().muted));
+                        ui.add_space(4.0);
+                        ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                            Grid::new("site-catchments-grid").num_columns(5).striped(true).spacing([16.0, 6.0]).show(ui, |ui| {
+                                for head in [msg!("Drains To"), msg!("Area (m²)"), msg!("C"), msg!("Flow (L/min)"), ""] {
+                                    ui.label(RichText::new(t(head)).color(pal().muted));
                                 }
                                 ui.end_row();
-                            }
+                                for (i, row) in b.rows.iter().enumerate() {
+                                    let what = match (row.kind.as_str(), row.id) {
+                                        ("drain", Some(id)) => tf("Drain {}", &[&id.to_string()]),
+                                        ("sink", _) => t("Low point").to_string(),
+                                        _ => t("Edge of the ground").to_string(),
+                                    };
+                                    ui.label(what);
+                                    ui.label(format!("{:.1}", row.area));
+                                    ui.label(format!("{:.2}", row.c));
+                                    ui.label(format!("{:.1}", row.flow));
+                                    if ui
+                                        .small_button(t("Show"))
+                                        .on_hover_text(tf("Show outfall {} in the plan", &[&(i + 1).to_string()]))
+                                        .clicked()
+                                    {
+                                        show = Some((row.at, row.id.into_iter().collect::<Vec<Id>>()));
+                                    }
+                                    ui.end_row();
+                                }
+                            });
                         });
-                    });
-                    ui.add_space(4.0);
-                    ui.label(tf("{} m² of ground in all.", &[&format!("{total:.1}")]));
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    close = ui.button(t("Close")).clicked();
+                        ui.add_space(4.0);
+                        ui.label(tf("{} m² of ground in all.", &[&format!("{total:.1}")]));
+                    }
                 });
-            });
-        });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        close = ui.button(t("Close")).clicked();
+                    });
+                });
+            },
+        );
         if let Some((at, ids)) = show {
             self.site.catchments = None;
             self.show_on_ground(at, ids);
@@ -351,53 +357,56 @@ impl BimApp {
         let Some(b) = self.site.drainage.as_mut() else { return };
         let (mut again, mut close) = (false, false);
         let mut show = None;
-        let r = Modal::new(UiId::unique("site-drainage-check"), t("Drainage Check")).width(600.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    let l = ui.label(t("Let be standing water up to:"));
-                    ui.add_sized([70.0, 20.0], TextEdit::singleline(&mut b.tolerance).hint_text("0"))
-                        .labelled_by(l.id)
-                        .on_hover_text(t("A low point with less water standing than this is not reported"));
-                    ui.label("m²");
-                    again = ui.button(t("Check Again")).clicked();
-                });
-                ui.add_space(6.0);
-                if let Some(e) = &b.error {
-                    ui.label(RichText::new(e).color(pal().error));
-                } else if b.warnings.is_empty() {
-                    ui.label(t("Nothing to report: no ponding, no water running at a wall, no paving too flat."));
-                } else {
-                    ui.label(RichText::new(tf("Warnings ({}):", &[&b.warnings.len().to_string()])).strong());
-                    ScrollArea::vertical().max_height(340.0).show(ui, |ui| {
-                        for (i, w) in b.warnings.iter().enumerate() {
-                            ui.add_space(4.0);
-                            ui.horizontal(|ui| {
-                                if ui
-                                    .small_button(t("Show"))
-                                    .on_hover_text(tf("Show warning {} in the plan", &[&(i + 1).to_string()]))
-                                    .clicked()
-                                {
-                                    show = Some((w.at, w.ids.clone()));
-                                }
-                                let title = match w.kind.as_str() {
-                                    "ponding" => msg!("Ponding"),
-                                    "toward_wall" => msg!("Water at a wall"),
-                                    _ => msg!("Flat paving"),
-                                };
-                                ui.label(RichText::new(t(title)).strong());
-                            });
-                            ui.label(&w.message);
-                        }
+        let r = Modal::new(UiId::unique("site-drainage-check"), t("Drainage Check"))
+            .icon(crate::icons::Icon::TerrainAnalysis)
+            .width(600.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        let l = ui.label(t("Let be standing water up to:"));
+                        ui.add_sized([70.0, 20.0], TextEdit::singleline(&mut b.tolerance).hint_text("0"))
+                            .labelled_by(l.id)
+                            .on_hover_text(t("A low point with less water standing than this is not reported"));
+                        ui.label("m²");
+                        again = ui.button(t("Check Again")).clicked();
                     });
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    close = ui.button(t("Close")).clicked();
+                    ui.add_space(6.0);
+                    if let Some(e) = &b.error {
+                        ui.label(RichText::new(e).color(pal().error));
+                    } else if b.warnings.is_empty() {
+                        ui.label(t("Nothing to report: no ponding, no water running at a wall, no paving too flat."));
+                    } else {
+                        ui.label(RichText::new(tf("Warnings ({}):", &[&b.warnings.len().to_string()])).strong());
+                        ScrollArea::vertical().max_height(340.0).show(ui, |ui| {
+                            for (i, w) in b.warnings.iter().enumerate() {
+                                ui.add_space(4.0);
+                                ui.horizontal(|ui| {
+                                    if ui
+                                        .small_button(t("Show"))
+                                        .on_hover_text(tf("Show warning {} in the plan", &[&(i + 1).to_string()]))
+                                        .clicked()
+                                    {
+                                        show = Some((w.at, w.ids.clone()));
+                                    }
+                                    let title = match w.kind.as_str() {
+                                        "ponding" => msg!("Ponding"),
+                                        "toward_wall" => msg!("Water at a wall"),
+                                        _ => msg!("Flat paving"),
+                                    };
+                                    ui.label(RichText::new(t(title)).strong());
+                                });
+                                ui.label(&w.message);
+                            }
+                        });
+                    }
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        close = ui.button(t("Close")).clicked();
+                    });
                 });
             });
-        });
         if let Some((at, ids)) = show {
             self.site.drainage = None;
             self.show_on_ground(at, ids);

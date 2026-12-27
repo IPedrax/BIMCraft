@@ -79,7 +79,7 @@ fn a_picture_pasted_on_a_sheet_stands_on_its_paper_and_drags_there() {
     let to = placed(&h)[0].1.at;
     assert!(near(to, im.at + P2(60.0, 30.0), 2.0), "{to:?} {}", h.state().status.text);
     // Off the paper's edge, it stays whole on it.
-    let P2(wide, _) = h.state().session.model.sheet(id).and_then(|s| s.paper()).unwrap();
+    let P2(wide, _) = h.state().session.model.sheet_paper(id).unwrap();
     hover(&mut h, P2(wide - 2.0, 150.0));
     paste(&mut h, 192, 96);
     let last = placed(&h).pop().unwrap().1;
