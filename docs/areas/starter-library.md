@@ -15,6 +15,9 @@ A library is a `Model` (`starters::Library`): its families, system types and mat
 project (`.bimc`) or a template (`.bimt`) of the user's is one as it stands: to add a window to the library is to load it into
 that file and save it. There is no format of its own.
 
+What only some projects want is offered and not started with: `starters::own` adds it after `new_in`, as the railings of public
+buildings (`railings::starters::add`).
+
 ## `starters {category?, names?, path?, existing?}`
 
 With neither `category` nor `names` it lists the library by category and changes nothing. What the project has of each entry
