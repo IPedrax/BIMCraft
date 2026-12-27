@@ -70,7 +70,30 @@ there lost it to a stronger one, which cuts the rest as well.
 - An edit makes its neighbours again in the 3D view too: `weave::moved` says where an element cuts others otherwise than before,
   also where its own triangles don't show it.
 
-The tests (`view3d/weave_tests.rs`) cross every kind of element with every other and hold sampled points, in 3D and in a skewed
+## Where walls meet
+
+`crates/core/src/walls/run_on.rs`. Joined walls end at each other's faces or in a mitre, so nothing of them overlaps; by priority each
+layer first ends where it would be built to, and what it runs into is then cut as any overlap is.
+
+- A wall on another's side: each of its layers runs on through that wall's layers while it is the stronger, as far as the far
+  side of its core, never into the finish behind it. Brick meets brick through the plaster; a lining stops at the plaster.
+- A corner: the finishes outside both cores go round it and meet in a mitre, each core ends under the other's finish, and within
+  the cores the stronger runs on. Two alike walls keep their mitre.
+- Two walls of one type in line and a third between them are a wall on another's side; four in two such pairs are a crossing.
+- A corner of two alike walls with a third going on from it: the two keep their corner, the third ends on its outer side.
+
+A wall keeps the ends it has without priorities where it is curved, slanted, framed or has an edited profile; where a door or a
+window stands in the join; where Join Geometry joins the walls by hand; and at any other meeting of three walls or more. Its
+outline, rooms, dimensions, sweeps and quantities always keep them.
+
+## Plans
+
+`weave::level` cuts each layer's outline at the cut plane as the solids are cut, and the plan draws what is left with the
+section's `Bands`. A column, a beam or a footing shows its material's pattern instead of solid poché. Floors, roofs and ceilings
+the plane happens to be in cut nothing in a plan, since it doesn't draw them cut and would leave their place blank. A framed wall is drawn
+as it always is, less what is stronger than its structure. Coarse shows the outline alone.
+
+The tests (`view3d/run_on_tests.rs` for joins and plans, `view3d/weave_tests.rs` for the rest) cross every kind of element with every other and hold sampled points, in 3D and in a skewed
 section, to an oracle that works the owner out from the materials alone.
 
 ## IFC

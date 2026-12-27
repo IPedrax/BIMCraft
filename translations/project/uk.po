@@ -283,7 +283,7 @@ msgstr "Підсумки оздоблення стелі"
 msgid "Ceiling Luminaire"
 msgstr "Стельовий світильник"
 
-#: crates/core/src/render.rs:8855
+#: crates/core/src/render.rs:8954
 msgid "Ceiling Plan"
 msgstr "План стелі"
 
@@ -478,8 +478,8 @@ msgstr "Виїмка й насип"
 msgid "Cut to Clipboard"
 msgstr "Вирізати в буфер обміну"
 
-#: crates/core/src/render.rs:11115
-#: crates/core/src/render.rs:11645
+#: crates/core/src/render.rs:11214
+#: crates/core/src/render.rs:11744
 msgid "DN"
 msgstr "ВНИЗ"
 
@@ -821,7 +821,7 @@ msgstr "Засувка"
 
 #: crates/core/src/family.rs:5569
 #: crates/core/src/model.rs:7171
-#: crates/core/src/view3d.rs:4249
+#: crates/core/src/view3d.rs:4253
 msgid "Glass"
 msgstr "Скло"
 
@@ -1273,7 +1273,7 @@ msgid "Multi-Category Tag"
 msgstr "Багатокатегорійна марка"
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:8364
+#: crates/core/src/render.rs:8463
 msgid "NOT ENCLOSED"
 msgstr "НЕ ОГОРОДЖЕНО"
 
@@ -1622,8 +1622,8 @@ msgstr "Швидкорозʼємний водорозбір"
 msgid "RAFTERS"
 msgstr "КРОКВИ"
 
-#: crates/core/src/render.rs:8364
-#: crates/core/src/render.rs:8724
+#: crates/core/src/render.rs:8463
+#: crates/core/src/render.rs:8823
 msgid "REDUNDANT"
 msgstr "НАДЛИШКОВИЙ"
 
@@ -2303,8 +2303,8 @@ msgstr "Тип"
 msgid "Type Mark"
 msgstr "Марка типу"
 
-#: crates/core/src/render.rs:11115
-#: crates/core/src/render.rs:11645
+#: crates/core/src/render.rs:11214
+#: crates/core/src/render.rs:11744
 msgid "UP"
 msgstr "ВГОРУ"
 

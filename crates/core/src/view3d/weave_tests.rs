@@ -15,22 +15,22 @@ use crate::render::{self, Prim};
 use crate::view3d::{self, P3};
 
 /// A layer of an element as the view draws it: whose, which, its material, its triangles.
-struct Piece {
-    owner: Id,
-    layer: Option<usize>,
-    material: String,
+pub(super) struct Piece {
+    pub(super) owner: Id,
+    pub(super) layer: Option<usize>,
+    pub(super) material: String,
     tris: Vec<[P3; 3]>,
     lo: P3,
     hi: P3,
 }
 
 impl Piece {
-    fn holds(&self, p: P3) -> bool {
+    pub(super) fn holds(&self, p: P3) -> bool {
         (0..3).all(|c| self.lo[c] <= p[c] && p[c] <= self.hi[c]) && inside(&self.tris, p)
     }
 }
 
-fn pieces(s: &Session) -> Vec<Piece> {
+pub(super) fn pieces(s: &Session) -> Vec<Piece> {
     let m = &s.model;
     view3d::solids(m)
         .into_iter()
@@ -86,7 +86,7 @@ fn inside(tris: &[[P3; 3]], p: P3) -> bool {
 }
 
 /// How strong a skin is by the rules as they are written, worked out here again.
-fn strength(s: &Session, x: &Piece) -> (u64, u8, std::cmp::Reverse<String>) {
+pub(super) fn strength(s: &Session, x: &Piece) -> (u64, u8, std::cmp::Reverse<String>) {
     let kind = match s.model.elements.get(x.owner).unwrap() {
         Element::Column(_) | Element::StructuralColumn(_) => 7,
         Element::Beam(_) => 6,
@@ -128,13 +128,13 @@ fn skin_deep(all: &[Piece], (lo, hi): (P3, P3)) -> Vec<P3> {
     out
 }
 
-fn set(s: &mut Session, on: bool) {
+pub(super) fn set(s: &mut Session, on: bool) {
     run(s, "material_priorities", json!({"on": on}));
 }
 
 /// Holds what is drawn over the box to the oracle, in 3D: how many of the points more than one skin filled, so a test can say
 /// something was there to cut.
-fn check(s: &mut Session, what: &str, (lo, hi): (P3, P3)) -> usize {
+pub(super) fn check(s: &mut Session, what: &str, (lo, hi): (P3, P3)) -> usize {
     set(s, true);
     let after = pieces(s);
     // The materials stay as turning it on made them.
@@ -161,7 +161,7 @@ fn check(s: &mut Session, what: &str, (lo, hi): (P3, P3)) -> usize {
 }
 
 /// The types the scenes are made of, each of layers that are weaker and stronger than the others'.
-fn session() -> Session {
+pub(super) fn session() -> Session {
     let mut s = Session::new();
     let l = |f: &str, m: &str, t: f64| json!({"function": f, "material": m, "thickness": t});
     run(
@@ -187,14 +187,14 @@ fn session() -> Session {
     s
 }
 
-fn wall(s: &mut Session, p: Value) -> Id {
+pub(super) fn wall(s: &mut Session, p: Value) -> Id {
     run(s, "wall", p)["ids"][0].as_u64().unwrap()
 }
 
-const BRICK: &str = "Exterior - 300mm";
+pub(super) const BRICK: &str = "Exterior - 300mm";
 
 /// An element of kind `k` that fills some of the box from (2000, 1000, -500) to (4000, 3000, 1500), all of it near its middle.
-fn put(s: &mut Session, k: &str) -> Id {
+pub(super) fn put(s: &mut Session, k: &str) -> Id {
     let at = [3000.0, 2000.0];
     match k {
         "wall" => wall(s, json!({"points": [[0, 2000], [6000, 2000]], "type": BRICK, "height": 3000, "base_offset": -1000, "join": false})),
@@ -264,7 +264,7 @@ const KINDS: [&str; 15] = [
 const BOX: (P3, P3) = ([2300.0, 1300.0, -150.0], [3700.0, 2700.0, 1100.0]);
 
 /// What `f` fails with, added to `wrong`, so that each pair is looked at whatever the one before it did.
-fn told(wrong: &mut Vec<String>, f: impl FnOnce()) {
+pub(super) fn told(wrong: &mut Vec<String>, f: impl FnOnce()) {
     if let Err(e) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
         wrong.push(e.downcast_ref::<String>().cloned().unwrap_or_else(|| "it failed".into()));
     }

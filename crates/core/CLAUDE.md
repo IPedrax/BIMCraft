@@ -192,6 +192,7 @@ The core caches what it works out from the model and keeps the whole computation
   geometry definitions and allocation identities.
 - `ids/revisions.rs`: runtime revision columns. `bounds.rs`: byte-budgeted conservative primitive bounds. `family/bounds.rs`:
   conservative form envelopes without triangulation.
+- `walls/run_on.rs`: where each layer of a wall ends at a join by its material's priority, for what `view3d/weave.rs` draws.
 - `view3d/mend.rs`: the flat faces of a solid many cuts went through, made again from their outlines.
 - `view3d/weave.rs`: what overlaps cut by its materials' priorities, for every view that draws solids
   ([material priorities](../../docs/areas/material-priorities.md)).

@@ -22,7 +22,7 @@ use crate::geom::{self, P2};
 use crate::ids::Guid;
 use crate::model::{Element, Id, Layer, Model};
 use crate::priority;
-use crate::walls;
+use crate::walls::{self, run_on::RunOn};
 
 /// Two skins that share less than this along any axis only touch, mm.
 const TOUCHES: f64 = 0.01;
@@ -95,10 +95,14 @@ pub(crate) fn material<'a>(m: &'a Model, e: &'a Element, layer: Option<usize>, p
 
 /// How strong skin `layer` of element `id` is; none for an element that takes no part.
 pub(crate) fn rank(m: &Model, id: Id, e: &Element, layer: Option<usize>, phase: Option<&str>) -> Option<Rank> {
+    Some(Rank(strength(m, id, e, layer, phase)?, kind(m, id, e)?, Reverse(m.guid(id))))
+}
+
+/// What the material of skin `layer` of element `id` counts as; none for an element that takes no part.
+pub(crate) fn strength(m: &Model, id: Id, e: &Element, layer: Option<usize>, phase: Option<&str>) -> Option<u16> {
     let kind = kind(m, id, e)?;
     let of = material(m, e, layer, phase);
-    let strong = if of.is_empty() && kind >= 5 { priority::CARRIES } else { priority::of(m, of) };
-    Some(Rank(strong, kind, Reverse(m.guid(id))))
+    Some(if of.is_empty() && kind >= 5 { priority::CARRIES } else { priority::of(m, of) })
 }
 
 /// Whether Join Geometry has a say between `a` and `b`: theirs is what it says, whatever they are made of.
@@ -239,6 +243,7 @@ fn made(m: &Model, id: Id, e: &Element, view: In) -> Vec<Skin> {
     let (index, shafts, phase) = view;
     let mut components = crate::component_geometry::Components::new(m);
     let own = super::unwoven(m, &[(id, e)], index, &mut components, (shafts, phase), None);
+    let ends = RunOn::of(m, id, index);
     let mut out = Vec::new();
     for s in own.into_iter().filter(is_skin) {
         // A framed wall fills its structure layer whole: its members stand in it.
@@ -250,6 +255,7 @@ fn made(m: &Model, id: Id, e: &Element, view: In) -> Vec<Skin> {
                 continue;
             }
             let Some(rank) = rank(m, id, e, layer, phase) else { continue };
+            let s = m.wall(id).and_then(|w| ends.piece(m, w, &s, rank.0)).unwrap_or(s);
             let tris: Vec<[P3; 3]> = surface(&s).into_iter().map(|t| t.p).collect();
             if tris.is_empty() || !tris.iter().flatten().flatten().all(|v| v.is_finite()) {
                 continue;
@@ -301,13 +307,17 @@ pub(super) fn woven(m: &Model, id: Id, e: &Element, solids: Vec<Solid>, view: In
     if !m.material_priorities || kind(m, id, e).is_none() {
         return solids;
     }
-    let (_, shafts, phase) = view;
-    let ends = |s: &Solid| {
-        s.corners().iter().fold(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]), |(lo, hi): (P3, P3), p| {
+    let (index, shafts, phase) = view;
+    let ends = RunOn::of(m, id, index);
+    // As far out as its layers may run on.
+    let more = ends.reach();
+    let around = |s: &Solid| {
+        let (lo, hi) = s.corners().iter().fold(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]), |(lo, hi): (P3, P3), p| {
             (std::array::from_fn(|c| lo[c].min(p[c])), std::array::from_fn(|c| hi[c].max(p[c])))
-        })
+        });
+        ([lo[0] - more, lo[1] - more, lo[2]], [hi[0] + more, hi[1] + more, hi[2]])
     };
-    let boxes: Vec<(P3, P3)> = solids.iter().map(ends).collect();
+    let boxes: Vec<(P3, P3)> = solids.iter().map(around).collect();
     let all = solids
         .iter()
         .zip(&boxes)
@@ -319,7 +329,7 @@ pub(super) fn woven(m: &Model, id: Id, e: &Element, solids: Vec<Solid>, view: In
     // The strongest first: what they fill is most of what is taken, and the order is the same whatever was asked before.
     let mut stronger: Vec<&Skin> = found.iter().flat_map(|(_, skins)| skins.iter()).filter(|s| s.reaches(all)).collect();
     stronger.sort_by(|a, b| b.rank.cmp(&a.rank).then(a.layer.cmp(&b.layer)));
-    if stronger.is_empty() {
+    if stronger.is_empty() && ends.is_empty() {
         return solids;
     }
     let straight = m.wall(id).is_some_and(|w| w.arc == 0.0);
@@ -327,12 +337,12 @@ pub(super) fn woven(m: &Model, id: Id, e: &Element, solids: Vec<Solid>, view: In
     let mut out = Vec::new();
     let mut any = false;
     for (solid, bounds) in solids.iter().zip(&boxes) {
-        if !is_skin(solid) || !stronger.iter().any(|s| s.reaches(*bounds)) {
+        if !is_skin(solid) || (ends.is_empty() && !stronger.iter().any(|s| s.reaches(*bounds))) {
             // One that is a layer already says so in its bits; the rest are split as they always are.
             out.push(solid.clone());
             continue;
         }
-        let Some(pieces) = cut(m, (id, e), solid, &stronger, (shafts, phase), straight, &mut meter) else {
+        let Some(pieces) = cut(m, (id, e), solid, &stronger, (shafts, phase), (straight, &ends), &mut meter) else {
             // Too much to cut: the element whole, as it is drawn without priorities.
             return solids;
         };
@@ -347,8 +357,8 @@ pub(super) fn woven(m: &Model, id: Id, e: &Element, solids: Vec<Solid>, view: In
     if any { out } else { solids }
 }
 
-/// `solid` of element `id` by its layers, each less the `stronger` skins that reach it: `Some(None)` where none does, none
-/// where cutting it is too much.
+/// `solid` of element `id` by its layers, each with its `ends` where they run on to and less the `stronger` skins that reach it:
+/// `Some(None)` where nothing of it changes, none where cutting it is too much.
 #[allow(clippy::type_complexity)]
 fn cut(
     m: &Model,
@@ -356,13 +366,16 @@ fn cut(
     solid: &Solid,
     stronger: &[&Skin],
     (shafts, phase): (Option<&BTreeSet<Id>>, Option<&str>),
-    straight: bool,
+    (straight, ends): (bool, &RunOn),
     meter: &mut crate::csg::Meter,
 ) -> Option<Option<Vec<Solid>>> {
     let mut out = Vec::new();
     let mut any = false;
     for (piece, layer) in layered_with_omitting(m, solid.clone(), shafts, phase) {
         let own = rank(m, id, e, layer, phase)?;
+        let ran_on = m.wall(id).and_then(|w| ends.piece(m, w, &piece, own.0));
+        any |= ran_on.is_some();
+        let piece = ran_on.unwrap_or(piece);
         let lofted = matches!(&piece, Solid::Mesh { shared: true, round: true, .. });
         let (color, tex, vis, part) = match &piece {
             Solid::Box { color, tex, .. } | Solid::Slab { color, tex, .. } => (*color, *tex, 0, 0),
@@ -489,6 +502,92 @@ fn settled<'a>(void: &'a [[P3; 3]], solid: &[[P3; 3]]) -> Cow<'a, [[P3; 3]]> {
     };
     let mut done: HashMap<[u64; 3], P3> = HashMap::new();
     void.iter().map(|t| t.map(|p| *done.entry(p.map(f64::to_bits)).or_insert_with(|| set(p)))).collect()
+}
+
+/// A layer (none, of an element that has none) and a ring of it in plan, mm.
+pub(crate) type Ring = (Option<usize>, Vec<P2>);
+
+/// What the level plane at height `z` cuts of `tris`, as regions.
+fn across(tris: &[[P3; 3]], z: f64) -> Vec<Vec<P2>> {
+    let loops = super::level_outlines(tris, z).unwrap_or_default();
+    let loops: Vec<Vec<P2>> = loops.into_iter().map(super::straightened).filter(|l| l.len() >= 3).collect();
+    super::regions(&loops)
+}
+
+/// Element `id`'s skins where a plan cuts them at height `z`, before any other's cuts them.
+pub(crate) fn cut_at(m: &Model, id: Id, e: &Element, z: f64, view: In) -> Vec<Ring> {
+    let at = z + 0.01;
+    let cut = |s: &Skin| across(&s.tris, at).into_iter().map(|r| (s.layer, r)).collect::<Vec<_>>();
+    skins(m, id, e, view).iter().filter(|s| s.lo[2] < at && at < s.hi[2]).flat_map(cut).collect()
+}
+
+/// `rings` of element `id`, each of one of its layers where a plan cuts it at height `z`, as the materials there leave them: the
+/// ends of a wall's layers where they run on to, less what stronger skins fill. Only what a plan draws cut cuts there: a floor,
+/// a roof or a ceiling the plane happens to be in takes nothing, as the plan would leave its place blank.
+pub(crate) fn level(m: &Model, id: Id, e: &Element, rings: Vec<Ring>, z: f64, view: In) -> Vec<Ring> {
+    let (index, _, phase) = view;
+    let ends = RunOn::of(m, id, index);
+    let rings: Vec<(Option<usize>, Vec<P2>, Rank)> = rings
+        .into_iter()
+        .filter_map(|(layer, ring)| {
+            let rank = rank(m, id, e, layer, phase)?;
+            let ring = ends.ring(&ring, rank.0, z).unwrap_or(ring);
+            Some((layer, ring, rank))
+        })
+        .collect();
+    // A slice about the plane, cut as the solids are; it is looked at a hair over the plane, where what begins there stands.
+    let (under, over, at) = (z - 1.0, z + 1.0, z + 0.01);
+    let slice = |ring: &[P2]| {
+        let [x0, y0, x1, y1] = geom::ring_box(ring, 0.0);
+        ([x0, y0, at], [x1, y1, at + 2.0 * TOUCHES + 1e-6])
+    };
+    let all = rings
+        .iter()
+        .map(|(_, r, _)| slice(r))
+        .reduce(|(a, b), (c, d)| (std::array::from_fn(|k| a[k].min(c[k])), std::array::from_fn(|k| b[k].max(d[k]))));
+    let Some(all) = all else { return Vec::new() };
+    let drawn = |o: Id| m.elements.get(o).and_then(|e| kind(m, o, e)).is_some_and(|k| matches!(k, 3 | 5..=7));
+    let found: Vec<_> = cutters(m, id, all, view).into_iter().filter(|(o, _)| drawn(*o)).collect();
+    let mut stronger: Vec<&Skin> = found.iter().flat_map(|(_, skins)| skins.iter()).filter(|s| s.reaches(all)).collect();
+    stronger.sort_by(|a, b| b.rank.cmp(&a.rank).then(a.layer.cmp(&b.layer)));
+    let mut meter = crate::csg::Meter::default();
+    let mut out = Vec::new();
+    for (layer, ring, rank) in rings {
+        let near: Vec<&&Skin> = stronger.iter().filter(|s| s.rank > rank && s.reaches(slice(&ring))).collect();
+        if near.is_empty() {
+            out.push((layer, ring));
+            continue;
+        }
+        let whole = ring.clone();
+        let mut made = Vec::new();
+        Solid::Prism {
+            owner: id,
+            color: crate::render::Rgb(0, 0, 0),
+            tex: 0,
+            ring,
+            bottom: walls::Plane::flat(under),
+            top: walls::Plane::flat(over),
+            curve: None,
+            part: 0,
+            vis: 0,
+        }
+        .tris(&mut made);
+        let mut tris: Vec<[P3; 3]> = made.into_iter().map(|t| t.p).collect();
+        let mut fits = true;
+        for s in near {
+            match crate::csg::subtract_near(&tris, &[], &settled(&s.tris, &tris), &[], &mut meter) {
+                Ok((left, _)) => tris = left,
+                Err(_) => fits = false,
+            }
+        }
+        if !fits {
+            // Too much to cut: whole, as its solid is then.
+            out.push((layer, whole));
+            continue;
+        }
+        out.extend(across(&tris, at).into_iter().map(|r| (layer, r)));
+    }
+    out
 }
 
 /// Where element `id` cuts others otherwise in `after` than it did in `before`: round each skin of it that isn't the same in

@@ -3202,6 +3202,8 @@ fn hostile_params_never_panic_or_break_the_model() {
     ];
     let mut base = Session::new();
     house(&mut base);
+    // Its elements cut each other by material, so whatever a command makes is cut, and cuts.
+    base.execute("material_priorities", &json!({"on": true})).unwrap();
     let _ = base.execute("mass", &json!({"boundary": block(), "height": 9000}));
     // Another, lofted, which is 8.
     let _ = base.execute("mass", &json!({"boundary": block(), "height": 9000, "lean": [1500, 500]}));

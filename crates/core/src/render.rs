@@ -7222,23 +7222,25 @@ pub(crate) mod stage {
     pub(crate) const HOLE: u16 = 15;
     pub(crate) const CURTAIN_CUT: u16 = 16;
     pub(crate) const LAYER: u16 = 17;
+    /// The lines between what materials' priorities cut and what it meets, over both.
+    pub(crate) const SEAM: u16 = 18;
     /// Framed walls' members, over every wall's layers.
-    pub(crate) const MEMBER: u16 = 18;
+    pub(crate) const MEMBER: u16 = 19;
     /// What fills the opening of a door or window its phase takes down.
-    pub(crate) const INFILL: u16 = 19;
-    pub(crate) const OPENING: u16 = 20;
-    pub(crate) const PROJECTION: u16 = 21;
+    pub(crate) const INFILL: u16 = 20;
+    pub(crate) const OPENING: u16 = 21;
+    pub(crate) const PROJECTION: u16 = 22;
     /// Valve boxes' symbols, over the pipes in them, and then their valves'.
-    pub(crate) const BOX: u16 = 22;
-    pub(crate) const BOXED: u16 = 23;
-    pub(crate) const PROPERTY: u16 = 24;
+    pub(crate) const BOX: u16 = 23;
+    pub(crate) const BOXED: u16 = 24;
+    pub(crate) const PROPERTY: u16 = 25;
     /// Pictures in front of the model.
-    pub(crate) const FRONT: u16 = 25;
+    pub(crate) const FRONT: u16 = 26;
     /// The first pass over the model's layer ([`super::Drawing::model_under_regions`]).
-    pub(crate) const REGION: u16 = 26;
+    pub(crate) const REGION: u16 = 27;
     /// Site's origins: of no element a pass draws for.
-    pub(crate) const ORIGIN: u16 = 27;
-    pub(crate) const ANNOTATION: u16 = 28;
+    pub(crate) const ORIGIN: u16 = 28;
+    pub(crate) const ANNOTATION: u16 = 29;
 }
 
 /// What a plan's draw makes before it is finished ([`plan_finish`]): its primitives, each of its pass and the element that pass
@@ -8044,17 +8046,85 @@ fn plan_raw_with_shapes(
     let cut_detail = d.detail;
     let family_columns =
         |elements: &[(Id, &Element)], shapes: &mut PlanShapes<'_>| family_column_cuts(m, elements, range.cut, &look, cut_detail, shapes);
+    // What materials' priorities have a say over is cut as they leave each of its layers ([`view3d::weave::level`]); a framed
+    // wall as it always is, its members in the place of its structure.
+    let weaves = |id: Id, e: &Element| {
+        m.material_priorities && view3d::weave::kind(m, id, e).is_some() && m.wall(id).is_none_or(|w| m.wall_framing(w).is_none())
+    };
+    let woven = |outlines: Vec<(Id, Vec<P2>)>| -> Vec<(Id, Vec<view3d::weave::Ring>)> {
+        use rayon::prelude::*;
+        let mut by: std::collections::BTreeMap<Id, Vec<view3d::weave::Ring>> = std::collections::BTreeMap::new();
+        for (id, o) in outlines {
+            by.entry(id).or_default().push((None, o));
+        }
+        by.into_par_iter()
+            .filter_map(|(id, whole)| {
+                let e = m.elements.get(id)?;
+                let rings = match e {
+                    Element::Wall(w) if !m.type_layers("wall", &w.type_name).is_empty() => {
+                        let geometry = walls::layer_geometry_at(m, id, index, Some(range.cut));
+                        let band = |k| walls::profile::clip(w, range.cut - m.own_base(w), &geometry.band(k));
+                        let count = m.type_layers("wall", &w.type_name).len();
+                        (0..count)
+                            .flat_map(|k| band(k).into_iter().map(move |r| (Some(k), r)))
+                            .filter(|(_, r)| r.len() >= 3 && geom::area(r).abs() > 1e-6)
+                            .collect()
+                    }
+                    // What its solid is there: a steel beam's web, where that is all the plane passes through.
+                    _ => {
+                        let cut = view3d::weave::cut_at(m, id, e, range.cut, (index, Some(&shafts_not_cutting), look.phase()));
+                        if cut.is_empty() { whole } else { cut }
+                    }
+                };
+                let mut rings = view3d::weave::level(m, id, e, rings, range.cut, (index, Some(&shafts_not_cutting), look.phase()));
+                if let Element::Wall(w) = e {
+                    let layers = m.type_layers("wall", &w.type_name);
+                    rings.retain(|(k, _)| k.and_then(|k| layers.get(k)).is_none_or(|l| !look.hides_layer(l.function)));
+                }
+                Some((id, rings))
+            })
+            .collect()
+    };
+    let bands;
+    // What is cut of some elements: their outlines, and the rings of the layers of those cut by priority.
+    type Cut = (Vec<(Id, Vec<P2>)>, Vec<(Id, Vec<view3d::weave::Ring>)>);
+    let cut = |of: &[(Id, &Element)]| -> Cut {
+        let all = cut_outlines(m, of, range.cut, &look, index, Some(d.detail));
+        let (by_priority, plain): (Vec<_>, Vec<_>) =
+            all.into_iter().partition(|(id, _)| m.elements.get(*id).is_some_and(|e| weaves(*id, e)));
+        let cut = woven(by_priority);
+        let mut out = layered(plain);
+        if !cut.is_empty() {
+            out.extend(cut.iter().flat_map(|(id, rings)| rings.iter().map(|(_, r)| (*id, r.clone()))));
+            out.sort_by_key(|(id, _)| *id);
+        }
+        (out, cut)
+    };
     let outlines = match kept {
         // Those not drawn again are as they were (their layers already apart): what an outline joins is near it, and drawn
         // again with it.
         Some(mut kept) => {
-            kept.extend(layered(cut_outlines(m, mine, range.cut, &look, index, Some(d.detail))));
+            let (own, mut cut_so) = cut(mine);
+            if m.material_priorities {
+                // What meets them has its layers looked at, for the lines between.
+                let boxes: Vec<[f64; 4]> = own.iter().map(|(_, r)| geom::ring_box(r, 2.0)).collect();
+                let meets = |r: &[P2]| {
+                    let b = geom::ring_box(r, 0.0);
+                    boxes.iter().any(|a| a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3])
+                };
+                let beside: std::collections::BTreeSet<Id> = kept.iter().filter(|(_, r)| meets(r)).map(|(id, _)| *id).collect();
+                let beside: Vec<(Id, &Element)> = beside.into_iter().filter_map(|id| Some((id, m.elements.get(id)?))).collect();
+                cut_so.extend(cut(&beside).1);
+            }
+            bands = joins::Bands::level(m, cut_so, look.phase());
+            kept.extend(own);
             kept.extend(family_columns(mine, shapes));
             kept.sort_by_key(|(id, _)| *id);
             kept
         }
         None => {
-            let mut all = layered(cut_outlines(m, &elements, range.cut, &look, index, Some(d.detail)));
+            let (mut all, cut_so) = cut(&elements);
+            bands = joins::Bands::level(m, cut_so, look.phase());
             let of_families = family_columns(&elements, shapes);
             if !of_families.is_empty() {
                 all.extend(of_families);
@@ -8143,7 +8213,17 @@ fn plan_raw_with_shapes(
     // Framed walls' members, drawn once every wall's layers are: a wall that mitres with a framed one would otherwise clear
     // its own structure band over the end of the other's members.
     let mut framed_walls: Vec<(Id, std::sync::Arc<crate::framing::Framing>, Layer)> = Vec::new();
+    let mut pairs = if d.detail == Detail::Coarse { Vec::new() } else { bands.pairs(&[]) };
+    pairs.retain(|(a, b)| !look.no_fill(*a, true) && !look.no_fill(*b, true));
+    let mut joined = joins::Layers::of(&pairs);
     for (&id, e) in all() {
+        if bands.has(id) {
+            if d.detail != Detail::Coarse && !look.no_fill(id, true) {
+                d.drawing(Some(id));
+                bands.draw(&mut d, m, id, &mut joined);
+            }
+            continue;
+        }
         let Element::Wall(w) = e else { continue };
         d.drawing(Some(id));
         let layers = m.type_layers("wall", &w.type_name);
@@ -8161,6 +8241,13 @@ fn plan_raw_with_shapes(
             .filter(|_| !look.unframed())
             .and_then(|_| crate::framing::wall_omitting(m, id, &|o| omitted.contains(&o)).ok().flatten());
         let framed = framing.as_ref().and_then(|_| crate::framing::structure(m, w)).map(|(k, _)| k);
+        // What is stronger than its structure stands in its way, as a column does.
+        let mut columns = columns.clone();
+        if m.material_priorities
+            && let Some(strong) = view3d::weave::strength(m, id, e, crate::framing::structure(m, w).map(|(k, _)| k), look.phase())
+        {
+            columns.extend(bands.stronger(m, id, strong, look.phase()));
+        }
         for (k, layer) in layers.iter().enumerate() {
             let rings = walls::profile::clip(w, range.cut - m.own_base(w), &geometry.band(k));
             let room = layer.thickness * d.view.scale;
@@ -8188,6 +8275,18 @@ fn plan_raw_with_shapes(
             }
         }
         d.part(Part::Cut);
+    }
+    d.stage(stage::SEAM);
+    if !pairs.is_empty() {
+        // Those not drawn again have been put with the rest, for the lines of those that are.
+        bands.rest(&mut joined);
+        for (&id, _) in all() {
+            let own: Vec<(Id, Id)> = pairs.iter().filter(|(a, _)| *a == id).copied().collect();
+            if !own.is_empty() {
+                d.drawing(Some(id));
+                joins::seams(&mut d, m, &own, &std::collections::BTreeMap::new(), &joined, look.phase());
+            }
+        }
     }
     d.stage(stage::MEMBER);
     for (id, f, layer) in &framed_walls {

@@ -759,10 +759,14 @@ mod picking;
 pub mod shadow;
 pub use patch::{Patch, Patched};
 pub use picking::{PickCandidate, PointerCandidate, PointerKind};
+#[cfg(test)]
+mod run_on_tests;
 mod screen;
 mod tris;
 pub(crate) mod update;
 pub(crate) mod weave;
+#[cfg(test)]
+mod weave_odd_tests;
 #[cfg(test)]
 mod weave_tests;
 pub use caps::{CapSource, CapTri, Caps};

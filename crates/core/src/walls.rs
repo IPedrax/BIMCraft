@@ -10,6 +10,7 @@ use std::f64::consts::{PI, TAU};
 mod compound;
 mod index;
 pub(crate) mod profile;
+pub(crate) mod run_on;
 pub(crate) mod slant;
 pub mod sweep_ends;
 pub mod sweeps;

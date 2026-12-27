@@ -175,6 +175,44 @@ impl Bands {
         out
     }
 
+    /// Those of a plan's cut: of each element, its layers' `rings` as [`weave::level`] leaves them.
+    pub(super) fn level(m: &Model, cut: Vec<(Id, Vec<weave::Ring>)>, phase: Option<&str>) -> Bands {
+        let mut out = Bands::default();
+        for (owner, rings) in cut {
+            let Some(e) = m.elements.get(owner) else { continue };
+            out.owners.insert(owner);
+            // A hollow column's holes are no part of what it is made of.
+            let holes = m.column_holes(e);
+            let solid = |(layer, ring): weave::Ring| {
+                let pieces = holes.iter().fold(vec![ring], |pieces, hole| crate::walls::minus(&pieces, hole));
+                pieces.into_iter().map(move |r| (layer, r))
+            };
+            for (layer, ring) in rings.into_iter().flat_map(solid) {
+                let of = layer.and_then(|k| weave::layers(m, e, phase).get(k));
+                out.bands.push(Band {
+                    owner,
+                    layer,
+                    material: weave::material(m, e, layer, phase).to_string(),
+                    function: of.map_or(Function::Structure, |l| l.function),
+                    thickness: of.map(|l| l.thickness),
+                    ring,
+                });
+            }
+        }
+        out
+    }
+
+    /// The rings of what isn't `owner`'s and is stronger than `than`.
+    pub(super) fn stronger<'a>(&'a self, m: &'a Model, owner: Id, than: u16, phase: Option<&'a str>) -> impl Iterator<Item = &'a [P2]> {
+        self.bands
+            .iter()
+            .filter(move |b| {
+                let strong = || m.elements.get(b.owner).and_then(|e| weave::strength(m, b.owner, e, b.layer, phase));
+                b.owner != owner && strong().is_some_and(|s| s > than)
+            })
+            .map(|b| b.ring.as_slice())
+    }
+
     pub(super) fn has(&self, id: Id) -> bool {
         self.owners.contains(&id)
     }
@@ -202,6 +240,14 @@ impl Bands {
                     ring,
                 });
             }
+        }
+    }
+
+    /// The layers of those not drawn, put with the ones that were.
+    pub(super) fn rest(&self, drawn: &mut Layers) {
+        let done: std::collections::BTreeSet<Id> = drawn.rings.iter().map(|(o, ..)| *o).collect();
+        for b in self.bands.iter().filter(|b| !done.contains(&b.owner)) {
+            drawn.add(b.owner, &b.material, &b.ring);
         }
     }
 

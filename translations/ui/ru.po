@@ -9846,8 +9846,8 @@ msgstr "Цилиндр"
 msgid "Cyrillic Upper"
 msgstr "Прописные кириллические буквы"
 
-#: crates/core/src/render.rs:11115
-#: crates/core/src/render.rs:11645
+#: crates/core/src/render.rs:11214
+#: crates/core/src/render.rs:11744
 msgid "DN"
 msgstr "ВНИЗ"
 
@@ -21978,7 +21978,7 @@ msgid "N/S"
 msgstr "С/Ю"
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:8364
+#: crates/core/src/render.rs:8463
 msgid "NOT ENCLOSED"
 msgstr "НЕ ЗАМКНУТО"
 
@@ -27832,8 +27832,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:8364
-#: crates/core/src/render.rs:8724
+#: crates/core/src/render.rs:8463
+#: crates/core/src/render.rs:8823
 msgid "REDUNDANT"
 msgstr "ИЗБЫТОЧНОЕ"
 
@@ -39003,8 +39003,8 @@ msgstr "Типы через запятую (пусто — все):"
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:11115
-#: crates/core/src/render.rs:11645
+#: crates/core/src/render.rs:11214
+#: crates/core/src/render.rs:11744
 msgid "UP"
 msgstr "ВВЕРХ"
 
