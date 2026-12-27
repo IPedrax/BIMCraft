@@ -68,9 +68,8 @@ impl HandrailRules {
             }
             Some(s) => {
                 // Its largest outline.
-                let long = |q: &Vec<(f64, f64)>| {
-                    q.iter().zip(q.iter().cycle().skip(1)).map(|(a, b)| (a.0 - b.0).hypot(a.1 - b.1)).sum::<f64>()
-                };
+                let long =
+                    |q: &Vec<(f64, f64)>| q.iter().zip(q.iter().cycle().skip(1)).map(|(a, b)| (a.0 - b.0).hypot(a.1 - b.1)).sum::<f64>();
                 (s.rings.iter().map(long).fold(0.0, f64::max), s.width.max(crate::railings::rail_depth(r)))
             }
         };

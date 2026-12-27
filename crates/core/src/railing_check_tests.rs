@@ -30,7 +30,7 @@ fn rules(s: &mut Session, id: &Value) -> Vec<String> {
 
 /// A stair of two flights side by side, 4 feet wide, its well on the right.
 fn stair(s: &mut Session, y: f64) -> Value {
-    let path = json!([{"to": [0, y + 2500]}, {"to": [1400, y + 2500], "landing": true}, {"to": [1400, y]}]);
+    let path = json!([{"to": [0, y + 2500.0]}, {"to": [1400, y + 2500.0], "landing": true}, {"to": [1400, y]}]);
     run(s, "stair", json!({"start": [0, y], "path": path, "width": 1220, "tread": 280}))["id"].clone()
 }
 
@@ -113,7 +113,8 @@ fn a_bottom_rail_high_over_the_steps_lets_a_ball_in_at_the_corner_of_a_step() {
                 {"name": "Top", "width": 40, "depth": 40, "height": 1070}, {"name": "Bottom", "width": 40, "depth": 40, "height": height}],
                 "posts": [{"name": "Bar", "kind": "baluster", "width": 15, "depth": 15, "spacing": 110, "bottom": "Bottom", "top": "Top"}]}),
         );
-        let p = if host { json!({"host": st, "side": "right", "type": "B"}) } else { json!({"path": [[0, 9000], [5000, 9000]], "type": "B"}) };
+        let p =
+            if host { json!({"host": st, "side": "right", "type": "B"}) } else { json!({"path": [[0, 9000], [5000, 9000]], "type": "B"}) };
         let id = run(&mut s, "railing", p)["ids"][0].clone();
         let found = rules(&mut s, &id);
         run(&mut s, "undo", json!({}));
@@ -130,8 +131,13 @@ fn a_bottom_rail_high_over_the_steps_lets_a_ball_in_at_the_corner_of_a_step() {
 fn the_edges_of_a_mezzanine_with_no_guard_are_listed_until_a_railing_a_parapet_or_a_wall_stands_there() {
     let mut s = session();
     run(&mut s, "floor", json!({"boundary": [[-2000, -2000], [12000, -2000], [12000, 10000], [-2000, 10000]], "level": "Level 1"}));
-    let floor = run(&mut s, "floor", json!({"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "level": "Level 2",
-        "openings": [[[3000, 2000], [5000, 2000], [5000, 4000], [3000, 4000]]]}))["id"].clone();
+    let floor = run(
+        &mut s,
+        "floor",
+        json!({"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "level": "Level 2",
+        "openings": [[[3000, 2000], [5000, 2000], [5000, 4000], [3000, 4000]]]}),
+    )["id"]
+        .clone();
     let check = |s: &mut Session| run(s, "guard_check", json!({"ids": [floor]}))["edges"].as_array().unwrap().clone();
     let all = check(&mut s);
     assert_eq!(all.len(), 8, "four sides, and four of the opening: {all:?}");
@@ -157,7 +163,11 @@ fn the_edges_of_a_mezzanine_with_no_guard_are_listed_until_a_railing_a_parapet_o
     run(&mut s, "modify", json!({"id": handrail, "type": PICKETS}));
     assert_eq!(check(&mut s).len(), 1);
     // A floor close under it is no drop.
-    run(&mut s, "floor", json!({"boundary": [[-1500, 5900], [9000, 5900], [9000, 8000], [-1500, 8000]], "level": "Level 2", "offset": -400}));
+    run(
+        &mut s,
+        "floor",
+        json!({"boundary": [[-1500, 5900], [9000, 5900], [9000, 8000], [-1500, 8000]], "level": "Level 2", "offset": -400}),
+    );
     assert_eq!(check(&mut s), Vec::<Value>::new());
 }
 
@@ -186,12 +196,14 @@ fn a_stair_and_a_ramp_say_which_side_is_short_of_what() {
     run(&mut s, "railing", json!({"host": st, "side": "right", "type": MIDDLE}));
     assert_eq!(lacks(&mut s, &st), ["right guard"]);
     // A wide one is due a handrail up the middle.
-    let wide = run(&mut s, "stair", json!({"start": [9000, 0], "end": [9000, 100], "width": 2400, "railings": {"type": PICKETS}}))["id"].clone();
+    let wide =
+        run(&mut s, "stair", json!({"start": [9000, 0], "end": [9000, 100], "width": 2400, "railings": {"type": PICKETS}}))["id"].clone();
     assert_eq!(lacks(&mut s, &wide), ["middle middle"]);
     // A ramp that hardly rises needs neither; one that does needs handrails, and guards once it is high.
     let low = run(&mut s, "ramp", json!({"start": [20000, 0], "end": [20000, 100], "height": 150}))["id"].clone();
     let mid = run(&mut s, "ramp", json!({"start": [30000, 0], "end": [30000, 100], "height": 600}))["id"].clone();
-    let high = run(&mut s, "ramp", json!({"start": [40000, 0], "end": [40000, 100], "height": 1500, "railings": {"type": RAMP}}))["id"].clone();
+    let high =
+        run(&mut s, "ramp", json!({"start": [40000, 0], "end": [40000, 100], "height": 1500, "railings": {"type": RAMP}}))["id"].clone();
     assert_eq!(lacks(&mut s, &low), Vec::<String>::new());
     assert_eq!(lacks(&mut s, &mid), ["left handrail", "right handrail"]);
     assert_eq!(lacks(&mut s, &high), ["left guard", "right guard"]);

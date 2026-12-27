@@ -42387,7 +42387,10 @@ fn guard_check(s: &mut Session, p: &Value) -> R {
         .map(|e| {
             let drop = tenth(e.drop);
             let message = if e.parapet > 0.0 {
-                format!("a drop of {drop} mm with a wall only {} mm high along it: raise it to {least} mm, or put a railing on it", tenth(e.parapet))
+                format!(
+                    "a drop of {drop} mm with a wall only {} mm high along it: raise it to {least} mm, or put a railing on it",
+                    tenth(e.parapet)
+                )
             } else {
                 format!("a drop of {drop} mm with no guard along it: draw a railing {least} mm high there")
             };
