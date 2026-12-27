@@ -969,7 +969,12 @@ stair is one element from the foot to the top on the side of the stair's well: `
 floor (`floor_turn`), the floor there a landing to it (`with_floors`). On the side people cross at the floors there is one for each
 storey (`Railing::storey`, `sides::by_storey`); a stair that grows a storey gets one there (`sides::risen`), and one whose storey is
 gone waits, drawn nowhere. `Railing::close_top` takes the well's railing on round the opening at the top floor, its handrail ending
-with the stair (`stairs::closing`). A plan shows what the railing has in the storeys its level sees (`railings::between`). Each part of a railing is the `index`th of its type's
+with the stair (`stairs::closing`). `ramp` and `stair` take `railings: {type, wall_type, …}` and make them in the same step. On a ramp a
+handrail runs on level at both ends, and a curb along the open edge is a rail as high as it is deep, standing on the ramp. A panel is a
+sheet or welded wires (`PanelPart::mesh`, `railings/mesh.rs`): plumb ones counted from where the bay begins, the others along the
+panel's bottom; 3D and IFC have each wire, a plan the sheet they stand in (`Piece::Mesh`). The types for public buildings
+(`railings/starters.rs`: guards of pickets, glass, mesh and perforated panels, a pipe railing, handrails for a wall, the middle of a wide stair and a ramp)
+are offered by the starter library and not put in new projects. A plan shows what the railing has in the storeys its level sees (`railings::between`). Each part of a railing is the `index`th of its type's
 part along it (`PartAt`: a rail's pieces, a post's or a baluster's places, a panel's bays), and the railing may change one
 apart from its type (`Railing::parts`, `railing_part`; in the desktop, Tab over the selected railing picks one, Delete
 leaves it out): left out of the pattern, a post's or a baluster's height, a rail run on further, its own material, its own
