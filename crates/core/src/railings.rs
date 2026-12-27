@@ -792,7 +792,7 @@ pub fn build(
         let family = uprights::family_at(p, s, line.length());
         let (across, along_line) = family.and_then(|f| uprights::size(m, f)).unwrap_or((p.width, section(p.shape, p.width, p.depth)));
         let (low, high) = match family {
-            Some(_) => uprights::reach(&line, s, along_line / 2.0).unwrap_or((z, z)),
+            Some(_) => uprights::reach(line, s, along_line / 2.0).unwrap_or((z, z)),
             None => (z, z),
         };
         // On a rail, that rail's top. Lifted, over the railing's line (a stair's nosing line, a landing, a floor, run on
