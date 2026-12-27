@@ -1438,8 +1438,10 @@ fn levels(m: &Model, t: &RailingType, stretches: &[Stretch], corners: &[(f64, f6
             corner.map_or(0.0, |(room, tan)| most(&|r| past(r, tan) + of(r)) - room.max(0.0)).max(0.0)
         };
         let half = (slope.atan() / 2.0).tan();
-        let on_flight = need(upper, &|r| if eased(r) { path::fittings(r).0 * half } else { 0.0 }).min(tread / 2.0);
-        before = before.max(need(lower, &|r| if eased(r) { path::fittings(r).1 } else { 0.0 }));
+        // The rail's middle bends nearer to the corner than its top does, by half its depth.
+        let middle = |r: &RailPart| rail_depth(r) / 2.0;
+        let on_flight = need(upper, &|r| (if eased(r) { path::fittings(r).0 } else { r.bend } + middle(r)) * half).min(tread / 2.0);
+        before = before.max(need(lower, &|r| if eased(r) { path::fittings(r).1 } else { r.bend } + middle(r)));
         let (from, to) = if forward { (first.from, last.to + on_flight) } else { (first.from - on_flight, last.to) };
         out.push(Level { from, to, z: z + slope * on_flight });
     }
@@ -1722,10 +1724,8 @@ pub fn check_type(m: &Model, n: &str, t: &RailingType) -> Result<(), String> {
         if p.kind == PostKind::Baluster && (p.start_family.is_some() || p.end_family.is_some()) {
             return Err(format!("{what}: only a post has a `start_family` or an `end_family`"));
         }
-        if let Some(v) = p.past {
-            if !(0.0..=MAX_PAST).contains(&v) || p.kind == PostKind::Baluster {
-                return Err(format!("{what}: `past` is how far a post runs past the rails that end in it, 0 to {MAX_PAST} mm"));
-            }
+        if p.past.is_some_and(|v| !(0.0..=MAX_PAST).contains(&v) || p.kind == PostKind::Baluster) {
+            return Err(format!("{what}: `past` is how far a post runs past the rails that end in it, 0 to {MAX_PAST} mm"));
         }
         if p.per_tread > 0 && (p.kind == PostKind::Post || p.single) {
             return Err(format!(
@@ -3063,6 +3063,28 @@ mod tests {
         };
         let (first, again) = (kept(&s), kept(&s));
         assert!(first.iter().chain(&again).all(|u| u.shares(&first[0])));
+    }
+
+    #[test]
+    fn the_newel_a_railing_turns_round_at_a_landing_has_its_cap_whatever_the_room() {
+        let mut s = Session::new();
+        let path =
+            json!([{"to": [1680, 0]}, {"to": [2180, 0], "landing": true}, {"to": [2180, 500], "landing": true}, {"to": [2180, 3300]}]);
+        let stair = json!({"start": [0, 0], "path": path, "width": 1000, "height": 3000, "tread": 280});
+        let stair = run(&mut s, "stair", stair)["id"].as_u64().unwrap();
+        for fitting in ["usual", "mitred"] {
+            run(
+                &mut s,
+                "type",
+                json!({"category": "railing", "name": "Turn", "transition": "raised",
+                    "rails": [{"name": "Top", "width": 60, "depth": 62, "height": 915, "cap": 125, "fitting": fitting}],
+                    "posts": [{"name": "Newel", "width": 90, "spacing": 0, "top": "Top"}]}),
+            );
+            let id = run(&mut s, "railing", json!({"host": stair, "side": "left", "type": "Turn"}))["ids"][0].as_u64().unwrap();
+            let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+            let newels = parts(&s.model, rl).iter().filter(|p| p.at.kind == RailingPartKind::Post).count();
+            assert_eq!((newels, caps(&s, id).len()), (3, 3), "{fitting}: {:?}", top_rail(&s, id));
+        }
     }
 
     #[test]
