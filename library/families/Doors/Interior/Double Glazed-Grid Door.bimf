@@ -1,0 +1,353 @@
+{
+ "category": "door",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round bar along a path\nfn rod(path, r) { sweep(ngon(r, 20), path) }\n// Solids of a list, or one: moved, turned, mirrored, of a material\nfn mv(s, x, y, z) { if type_of(s) == \"array\" { s.map(|q| mv(q, x, y, z)) } else { s.move(x, y, z) } }\nfn mir(s) { if type_of(s) == \"array\" { s.map(|q| mir(q)) } else { s.mirror_x() } }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\n// Jambs and head round an opening w wide and h tall: open at the floor\nfn jambs(w, h, f, y0, y1) {\n    slab(polygon([[-w / 2, 0], [-w / 2 + f, 0], [-w / 2 + f, h - f], [w / 2 - f, h - f], [w / 2 - f, 0], [w / 2, 0], [w / 2, h], [-w / 2, h]]), y0, y1)\n}\n// The casings on the wall's two faces, c wide and k thick, lapping the frame\nfn casings(w, h, c, k, t) {\n    let a = w / 2 - 8;\n    let u = polygon([[-a - c, 0], [-a, 0], [-a, h - 8], [a, h - 8], [a, 0], [a + c, 0], [a + c, h - 8 + c], [-a - c, h - 8 + c]]);\n    [slab(u, t / 2, t / 2 + k), slab(u, -t / 2 - k, -t / 2)]\n}\n// Its strike's stop, behind a leaf as thick as lt that is flush with the outer face\nfn stops(w, h, f, lt, t) { jambs(w - 2 * f, h - f, 12, t / 2 - lt - 30, t / 2 - lt - 3) }\n// A leaf from x 0 to w, z 0 to h and y -t to 0. Each cell is [x0, z0, x1, z1, thickness, glass?], set in the leaf's middle\nfn leaf(w, h, t, cells, wood, glass) {\n    let o = rect(w, h);\n    for c in cells { o = o.hole(rect(c[0], c[1], c[2], c[3])); }\n    let q = [slab(o, -t, 0).material(wood)];\n    for c in cells {\n        let m = if c[5] { glass } else { wood };\n        q.push(bx(c[0], -t / 2 - c[4] / 2.0, c[1], c[2], -t / 2 + c[4] / 2.0, c[3]).material(m));\n        if !c[5] && c[4] > 14 && c[2] - c[0] > 120 {\n            q.push(bx(c[0] + 35, -t / 2 - c[4] / 2.0 - 5, c[1] + 35, c[2] - 35, -t / 2 + c[4] / 2.0 + 5, c[3] - 35).material(wood));\n        }\n    }\n    q\n}\n// Lever handles on both faces of a leaf t thick, their roses on (x, z), the levers toward -x\nfn levers(x, z, t) {\n    let q = [];\n    for s in [1, -1] {\n        let y = if s == 1 { 0 } else { -t };\n        q.push(bx(x - 22, min(y, y + s * 7), z - 22, x + 22, max(y, y + s * 7), z + 22));\n        q.push(rod([[x, y, z], [x, y + s * 48, z], [x - 118, y + s * 48, z]], 9));\n    }\n    q\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet t = p.Wall_Thickness;\nlet o = [];\nlet f = p.Frame_Width;\no.push(jambs(w, h, f, -t / 2, t / 2).material(p.Frame_Material));\nif p.Casing_Width > 0 { o.push(mt(casings(w, h, p.Casing_Width, 15, t), p.Frame_Material)); }\no.push(stops(w, h, f, p.Leaf_Thickness, t).material(p.Frame_Material));\n\nlet k = p.Leaf_Thickness;\nlet a = w / 2 - f - 4.5;\nlet b = h - f - 8;\n\nlet s = min(105.0, a * 0.16);\nlet bar = 28.0;\nlet nx = max(p.Columns, 1);\nlet nz = max(p.Rows, 1);\nlet low = max(p.Solid_Height, s * 1.8);\nlet cells = [];\nif p.Solid_Height > s * 3 { cells.push([s, s * 1.8, a - s, p.Solid_Height - s, 16, false]); }\nlet u = (a - 2 * s - bar * (nx - 1)) / nx;\nlet v = (b - s - low - bar * (nz - 1)) / nz;\nfor i in 0..nx { for j in 0..nz { cells.push([s + (u + bar) * i, low + (v + bar) * j, s + (u + bar) * i + u, low + (v + bar) * j + v, 8, true]); } }\nlet kept = o;\no = [];\n\no.push(mv(leaf(a, b, k, cells, p.Leaf_Material, p.Glass_Material), -w / 2 + f + 3, t / 2, 5));\no.push(mv(mt(levers(a - 60, 1045, k), p.Handle_Material), -w / 2 + f + 3, t / 2, 5));\nkept.push(o);\nkept.push(mir(o));\no = kept;\no\n",
+   "from": 0.0,
+   "guid": "6273643d-ac56-44d7-9963-a0eb64a9c39c",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998398,
+   "to": 0.0,
+   "visibility": {
+    "plan": false
+   }
+  }
+ ],
+ "name": "Double Glazed-Grid Door",
+ "operation": "double-swing",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1600
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 2100
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Sill Height",
+   "value": 0
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Frame Width",
+   "value": 45
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Casing Width",
+   "value": 60
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Leaf Thickness",
+   "value": 44
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Columns",
+   "value": 2
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Rows",
+   "value": 5
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Solid Height",
+   "value": 0
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Black Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Leaf Material",
+   "value": "Black Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Handle Material",
+   "value": "Black Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Glass Material",
+   "value": "Clear Glass"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "49f122b0-3c84-4774-9bc8-46d43e137f0a",
+   "id": 998404,
+   "line": [
+    [
+     "-Width / 2",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2",
+     "Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "5dad971a-6d6b-4dce-9663-a3625f9408fc",
+   "id": 998403,
+   "line": [
+    [
+     "Width / 2 - Frame Width",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "Width / 2",
+     "-Wall Thickness / 2"
+    ],
+    [
+     "Width / 2",
+     "Wall Thickness / 2"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "-Wall Thickness / 2"
+    ]
+   ],
+   "visibility": {}
+  },
+  {
+   "guid": "5658bbf7-6580-49de-bf4a-a4cc03f574c4",
+   "id": 998402,
+   "line": [
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2 + 1 * (Width / 2 - Frame Width)"
+    ],
+    [
+     "-Width / 2 + Frame Width + 1 * Leaf Thickness",
+     "Wall Thickness / 2 + 1 * (Width / 2 - Frame Width)"
+    ],
+    [
+     "-Width / 2 + Frame Width + 1 * Leaf Thickness",
+     "Wall Thickness / 2"
+    ],
+    [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2"
+    ]
+   ],
+   "subcategory": "Opening",
+   "visibility": {}
+  },
+  {
+   "arc": {
+    "centre": [
+     "-Width / 2 + Frame Width",
+     "Wall Thickness / 2"
+    ],
+    "from": 0.0,
+    "radius": "Width / 2 - Frame Width",
+    "to": 90.0
+   },
+   "guid": "888ca96b-110c-4644-acbf-b07c1a96871f",
+   "id": 998401,
+   "subcategory": "Opening",
+   "visibility": {}
+  },
+  {
+   "guid": "0daa3c72-3472-479c-9078-9f3a7c4ec1f6",
+   "id": 998400,
+   "line": [
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2 + 1 * (Width / 2 - Frame Width)"
+    ],
+    [
+     "Width / 2 - Frame Width + -1 * Leaf Thickness",
+     "Wall Thickness / 2 + 1 * (Width / 2 - Frame Width)"
+    ],
+    [
+     "Width / 2 - Frame Width + -1 * Leaf Thickness",
+     "Wall Thickness / 2"
+    ],
+    [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2"
+    ]
+   ],
+   "subcategory": "Opening",
+   "visibility": {}
+  },
+  {
+   "arc": {
+    "centre": [
+     "Width / 2 - Frame Width",
+     "Wall Thickness / 2"
+    ],
+    "from": 90.0,
+    "radius": "Width / 2 - Frame Width",
+    "to": 180.0
+   },
+   "guid": "7b03cdd1-ec94-4136-864c-a50585381dcd",
+   "id": 998399,
+   "subcategory": "Opening",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "1600 x 2100": {},
+  "1800 x 2400 Low Panel": {
+   "Height": 2400,
+   "Rows": 4,
+   "Solid Height": 700,
+   "Width": 1800
+  },
+  "White 1600 x 2100": {
+   "Frame Material": "White Lacquer",
+   "Handle Material": "Brass",
+   "Leaf Material": "White Lacquer"
+  }
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Brass": {
+   "color": [
+    190,
+    154,
+    86
+   ]
+  },
+  "Clear Glass": {
+   "color": [
+    178,
+    206,
+    222
+   ],
+   "transparency": 70
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

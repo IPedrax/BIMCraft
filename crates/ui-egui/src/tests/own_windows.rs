@@ -25,7 +25,7 @@ thread_local! {
 
 /// Windows of the app's own open as they do on the desktop: each runs its frame inside the main window's, as eframe's
 /// immediate viewports do, with the events sent to it ([`send`]).
-fn own_windows(h: &mut Harness<BimApp>) {
+pub(super) fn own_windows(h: &mut Harness<BimApp>) {
     h.ctx.set_embed_viewports(false);
     renderer();
     h.run();
@@ -62,6 +62,11 @@ fn renderer() {
         PASSES.with(|p| p.borrow_mut().insert(ids.this, out.platform_output.num_completed_passes));
         out.textures_delta.clear();
     });
+}
+
+/// The titles of the windows of the app's own shown so far.
+pub(super) fn shown() -> Vec<String> {
+    SHOWN.with(|s| s.borrow().values().map(|v| v.0.clone()).collect())
 }
 
 /// The window of the app's own whose title is `title`.
@@ -388,19 +393,27 @@ fn settings_rests_while_openrouters_model_list_is_open() {
         // Frames are stepped, not run to rest: a window that flickers never rests.
         h.run_steps(8);
         let w = window("Settings");
-        // The list's button, at the end of the Model row.
-        let at = pos2(656.0, 106.0);
-        let button = |pressed| Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
-        for e in [Event::PointerMoved(at), button(true), button(false)] {
-            QUEUE.with(|q| q.borrow_mut().entry(w).or_default().push(e));
-            h.step();
+        // The list's button ends the Model row, at the page's right edge: looked for down that edge, under the title, as the harness reads only the main
+        // window's widgets.
+        let open = || LISTS.with(|l| l.borrow().get(&w).copied()).unwrap_or(false);
+        let right = window_rect(w).width();
+        for (back, y) in (20..=60).step_by(8).flat_map(|back| (72..300).step_by(8).map(move |y| (back, y))) {
+            let at = pos2(right - back as f32, y as f32);
+            let button = |pressed| Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+            for e in [Event::PointerMoved(at), button(true), button(false)] {
+                QUEUE.with(|q| q.borrow_mut().entry(w).or_default().push(e));
+                h.step();
+            }
+            if open() {
+                break;
+            }
         }
         let mut sizes = vec![window_rect(w).size()];
         for _ in 0..20 {
             h.step();
             sizes.push(window_rect(w).size());
         }
-        assert!(LISTS.with(|l| l.borrow().get(&w).copied()).unwrap_or(false), "the model list is open");
+        assert!(open(), "the model list is open");
         sizes.dedup();
         assert!(sizes.len() <= 2, "names of {long}: the window went through {sizes:?}");
     }

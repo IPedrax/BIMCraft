@@ -818,6 +818,7 @@ fn far_b() -> Harness<'static, BimApp> {
 #[test]
 fn each_view_keeps_its_frame_while_another_is_shown() {
     let mut h = far_b();
+    super::family_views::narrow(&mut h);
     let at = |h: &Harness<BimApp>| editor(h).views.screen_of([300.0, 300.0, 0.0]).unwrap();
     let before = at(&h);
     pick(&mut h, &[Picked::Form(1)]);

@@ -4,6 +4,9 @@ Live co-editing of one project: a host's window holds the model, guests connect 
 cursors, cameras and selections, and shares one AI chat. The whole design, the decisions and the build order are in
 [COWORK-PLAN.md](../../COWORK-PLAN.md). This page says what is built.
 
+The desktop Co-Work dialog also offers [Central model](../worksharing-agents.md#working-with-a-central-model-in-the-desktop).
+Choose it to create or open a shared folder and publish edits with Save. This page covers **Live session**.
+
 ## Built: the engine's side (slice 1)
 
 `crates/core/src/cowork.rs`, with its tests in `cowork_tests.rs`. Nothing here touches the network.
@@ -257,7 +260,7 @@ the desktop wires it in slice 3.
   done". Meanwhile the session refuses an edit of anyone else's (`Session::project_held`, in `cowork::leased`), and a guest's
   edits wait on the host, in the order they came (at most 256), and run once it is given back (`release`), its holder leaves,
   or `TAKE_MAX` (2 min) runs out. The window takes it while a dialog that changes the whole project is open
-  (`BimApp::project_wide_dialog`: Object Styles, Line Weights, Line Styles, Fill Patterns, Materials, Project Parameters,
+  (`BimApp::project_wide_dialog`: Object Styles, Line Weights, Line Styles, Fill Patterns, Materials, Project Parameters, Key Tables,
   Phasing, Design Options, Project Information, Purge Unused, Technical Standards, Building Codes) and gives it back when it
   closes. Looking and selecting go on. Borrowing a level or a workset to work on alone, offline, is later.
 - **Reconnect** (slice 14). A guest whose line breaks (`GuestEvent::Lost`, not a host that said `ended`) isn't out: its window
