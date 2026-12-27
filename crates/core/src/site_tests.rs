@@ -2974,11 +2974,13 @@ fn a_survey_picks_the_same_point_or_edge_as_looking_in_every_one() {
     };
     let (mut one, mut two) = (0, 0);
     let mut rng = crate::site::scatter::Rng::new(3);
-    for _ in 0..150 {
-        let q = P2(rng.unit() * 40000.0, rng.unit() * 40000.0);
+    for k in 0..150 {
+        // Anywhere, and every third time beside a point of it, which is seldom come upon.
+        let aimed = picks.handles.get(k).filter(|_| k % 3 == 0);
+        let q = aimed.map_or_else(|| P2(rng.unit() * 40000.0, rng.unit() * 40000.0), |(q, _)| P2(q.0 + 90.0, q.1 - 60.0));
         let found = picks.in_plan(q, 250.0);
         assert_eq!(found, picked_by_every_point(&s.model, &f, 250.0, q, |p| P2(p[0], p[1])), "in plan at {q:?}");
-        let at = P2(rng.unit() * 1200.0, rng.unit() * 800.0);
+        let at = aimed.map_or_else(|| P2(rng.unit() * 1200.0, rng.unit() * 800.0), |(_, p)| P2(px(*p).0 + 1.5, px(*p).1 - 1.0));
         let seen = picks.in_3d(&cam, (at.0, at.1), 4.0);
         assert_eq!(seen, picked_by_every_point(&s.model, &f, 4.0, at, px), "in 3D at {at:?}");
         for n in [found.len(), seen.len()] {
