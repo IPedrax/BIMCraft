@@ -27409,7 +27409,7 @@ fn railing_junction(s: &mut Session, p: &Value) -> R {
     }
     let transition = own::<crate::model::Transition>(c, p, "transition", "continuous, gooseneck, separate or raised")?;
     let fitting = own::<crate::model::Fitting>(c, p, "fitting", "usual, eased or mitred")?;
-    if let Some(&(host, landing, _)) = which {
+    if let Some(&(host, landing, ..)) = which {
         if !rl.junctions.iter().any(|j| (j.host, j.landing) == (host, landing)) {
             rl.junctions.push(crate::model::RailingJunction { host, landing, ..Default::default() });
         }
