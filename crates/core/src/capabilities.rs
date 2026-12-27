@@ -116,6 +116,7 @@ pub static ALL: &[Capability] = &[
             "stair_opening",
             "stair_solve",
             "stair_check",
+            "stair_dimensions",
             "stair_storeys",
             "stair_numbers",
             "stair_display",
