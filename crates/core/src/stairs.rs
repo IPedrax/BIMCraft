@@ -3037,7 +3037,12 @@ fn floor_turn(l: &Layout, d: f64) -> Option<(P2, P2)> {
         if up { l.walk.windows(2).rev().find_map(on) } else { l.walk.windows(2).find_map(on) }
     };
     let ((_, end, u), (start, _, v)) = (walk(true)?, walk(false)?);
-    let (a, b) = (end + u.perp() * d + u * RAILING_INSET, start + v.perp() * d - v * RAILING_INSET);
+    let (mut a, mut b) = (end + u.perp() * d + u * RAILING_INSET, start + v.perp() * d - v * RAILING_INSET);
+    // Straight on along the floor's edge where one flight stops short of the other, and square across.
+    if u.dot(v) < -0.999 {
+        let past = (b - a).dot(u);
+        if past > 0.0 { a = a + u * past } else { b = b + v * past }
+    }
     let s = b - a;
     if s.length() < 1.0 {
         return None;
@@ -3082,7 +3087,7 @@ fn along_side(m: &Model, rl: &Railing, l: &Layout, side: Side) -> Vec<(P2, f64)>
         out.push((a, z));
         if next.is_some() {
             out.push((b, z));
-        } else if let Some(far) = far_side(l, d) {
+        } else if let Some(far) = far_side(l, b, d) {
             out.push((far, z));
         }
     }
@@ -3094,12 +3099,11 @@ fn layout_of(storeys: &[(crate::model::Guid, Layout)]) -> Vec<(P2, f64)> {
     storeys.iter().flat_map(|(_, l)| l.walk.iter().copied()).collect()
 }
 
-/// The far side of the opening a stair leaves in the floor its storey `l` comes up to, from a railing `d` to the left of it: over
-/// the other side of the flight under it.
-fn far_side(l: &Layout, d: f64) -> Option<P2> {
-    let (a, b) = l.walk.windows(2).find_map(|w| w.first().zip(w.get(1)).filter(|(a, b)| a.0.dist(b.0) > 1e-6))?;
-    let v = (b.0 - a.0).unit();
-    Some(a.0 - v.perp() * d - v * RAILING_INSET)
+/// The far side of the opening a stair leaves in the floor its storey `l` comes up to, from a railing `d` to the left of it that
+/// goes round the well to `b`: over the other side of the flight under it.
+fn far_side(l: &Layout, b: P2, d: f64) -> Option<P2> {
+    let (first, second) = l.walk.windows(2).find_map(|w| w.first().zip(w.get(1)).filter(|(a, b)| a.0.dist(b.0) > 1e-6))?;
+    Some(b - (second.0 - first.0).unit().perp() * (2.0 * d))
 }
 
 /// How much of the line of railing `rl` closes the opening at the top floor, from the stair's last riser.
@@ -3110,10 +3114,10 @@ pub(crate) fn closing(m: &Model, rl: &Railing) -> f64 {
     }
     let Some((_, l)) = storeys(m, st).pop() else { return 0.0 };
     let d = (l.width / 2.0 - railing_inset(m, rl, side)).max(0.0) * if side == Side::Left { 1.0 } else { -1.0 };
-    match (floor_turn(&l, d), far_side(&l, d)) {
-        (Some((a, _)), Some(far)) => RAILING_INSET + a.dist(far),
-        _ => 0.0,
-    }
+    let Some((a, b)) = floor_turn(&l, d) else { return 0.0 };
+    // From the last riser on to where it turns, and across.
+    let on = offset(&l.walk, d).last().map_or(0.0, |end| end.0.dist(a));
+    far_side(&l, b, d).map_or(0.0, |far| on + a.dist(far))
 }
 
 /// Stair `st` as a railing stands on it: its layout, or that of its storey on level `storey`, with the floor at each end of the
