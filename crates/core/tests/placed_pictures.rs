@@ -564,6 +564,10 @@ mod tests {
         let wide =
             d.prims.iter().find_map(|p| if let Prim::Image { width, .. } = p { Some(f64::from(*width) / d.view.scale) } else { None });
         assert!(wide.is_some_and(|w| (w - 40.0).abs() < 1.0), "{wide:?}");
+        // Its own `front` orders it, not Arrange.
+        let pic = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Image(_))).unwrap().0.to_owned();
+        let e = fails(&mut s, "arrange", json!({"ids": [pic], "to": "front"}));
+        assert!(e.contains("is an image: draw order is for"), "{e}");
         // Duplicated with it, and gone with it.
         let copy = run(&mut s, "duplicate_view", json!({"view": id}))["id"].as_u64().unwrap();
         assert_eq!(in_drafting(&s, copy, P2(50.0, 50.0)), RED);
