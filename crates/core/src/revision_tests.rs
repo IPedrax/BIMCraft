@@ -295,10 +295,11 @@ fn what_is_issued_stays_as_it_was_until_issued_is_cleared() {
     assert!(s.model.revisions.iter().all(|r| r.issued_sheets.is_empty()));
 }
 
-/// A file of each format from before the list, whatever other changes gave them their numbers.
+/// A file of each format from before the list, whatever other changes gave them their numbers: 30 to 37 were those of routing's
+/// own builds.
 #[test]
 fn a_file_from_before_the_list_gets_a_revision_for_each_text() {
-    for format in 22..=37 {
+    for format in (22..=28).chain(30..=37) {
         from_before_the_list(format);
     }
 }

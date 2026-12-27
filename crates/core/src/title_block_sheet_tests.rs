@@ -307,8 +307,9 @@ fn a_sheet_type_for_each_title_block(format: u32) {
     assert_eq!(sheet_type(&s, by_number("A2")), "A1");
     assert_eq!(sheet_type(&s, by_number("A3")), crate::model::SHEET_TYPE);
     assert_eq!(placed(&s, by_number("A1")), Some(("Test Title Block".into(), "A1".into())));
-    let again = s.model.to_json().unwrap();
-    assert!(!again.contains("\"orientation\""), "a sheet's paper is never written");
+    // The elements' alone: a cable tray's bend has an orientation of its own.
+    let again: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+    assert!(!again["elements"].to_string().contains("\"orientation\""), "a sheet's paper is never written");
 }
 
 #[test]
