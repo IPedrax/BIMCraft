@@ -2815,18 +2815,22 @@ mod tests {
                 })
                 .collect::<Vec<_>>()
         };
-        let long = |pts: &[(f32, f32)]| {
-            let (lo, hi) = pts.iter().fold((f32::MAX, f32::MIN), |(lo, hi), p| (lo.min(p.0), hi.max(p.0)));
-            hi - lo
-        };
         let seen = lines(&s);
         // The wall is outlined from end to end, 800 mm of paper, whatever the parts.
         let ends = seen.iter().filter(|(id, _)| *id == wall).flat_map(|(_, pts)| pts.iter().map(|p| p.0));
         let (lo, hi) = ends.fold((f32::MAX, f32::MIN), |(lo, hi), x| (lo.min(x), hi.max(x)));
         assert!((f64::from(hi - lo) - 800.0 * DENSITY).abs() < 4.0, "{lo} {hi}");
         for mark in marks {
-            let own: Vec<_> = seen.iter().filter(|(id, _)| *id == mark).collect();
-            assert!(own.iter().any(|(_, pts)| (f64::from(long(pts)) - 16.0 * DENSITY).abs() < 4.0), "a family's line is a line: {own:?}");
+            // One line, or two that lap over each other where the elevation's parts meet: 800 mm at 1:50, with no gap.
+            let mut own: Vec<(f32, f32)> = seen
+                .iter()
+                .filter(|(id, _)| *id == mark)
+                .map(|(_, pts)| pts.iter().fold((f32::MAX, f32::MIN), |(lo, hi), p| (lo.min(p.0), hi.max(p.0))))
+                .collect();
+            own.sort_by(|a, b| a.0.total_cmp(&b.0));
+            assert!(own.windows(2).all(|w| w[1].0 <= w[0].1), "a gap in it: {own:?}");
+            let (lo, hi) = own.iter().fold((f32::MAX, f32::MIN), |(lo, hi), p| (lo.min(p.0), hi.max(p.1)));
+            assert!((f64::from(hi - lo) - 16.0 * DENSITY).abs() < 4.0, "a family's line is a line: {own:?}");
         }
         assert!(!seen.iter().any(|(id, _)| *id == hidden), "behind the wall it isn't drawn");
         // The detail of it is traced too, and holds the one mark in its region.
