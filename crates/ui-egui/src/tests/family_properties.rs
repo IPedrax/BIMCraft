@@ -272,6 +272,21 @@ fn creates_connectors_panel_places_connectors_the_browser_lists_and_properties_t
 }
 
 #[test]
+fn a_duct_fittings_connector_takes_its_ducts_air() {
+    use bimcraft_core::family::{ConnectorKind, Domain, Expr};
+    let mut h = document(Category::DuctFitting);
+    press(&mut h, "Connector");
+    press(&mut h, "Duct Connector");
+    assert_eq!(editor(&h).selected_connector(), Some(0));
+    // It has no domain of its own, and starts round.
+    let c = editor(&h).draft_family().unwrap().connectors[0].clone();
+    assert_eq!((c.kind, c.domain, c.shape, c.size), (ConnectorKind::Duct, None, None, Some(Expr::Number(200.0))));
+    // Its domains are a duct's: the air it carries, or none.
+    choose(&mut h, "Connector Domain 1", "supply_air");
+    assert_eq!(editor(&h).draft_family().unwrap().connectors[0].domain, Some(Domain::SupplyAir));
+}
+
+#[test]
 fn a_duct_connector_is_shaped_and_sized_by_its_width_and_depth() {
     use bimcraft_core::family::{ConnectorKind, ConnectorShape, Domain, Expr};
     let mut h = document(Category::Mechanical);
@@ -325,4 +340,37 @@ fn undo_and_redo_take_a_placed_connector_away_and_put_it_back() {
     h.state_mut().family_redo();
     h.run();
     assert_eq!(editor(&h).draft_family().unwrap().connectors.len(), 1, "redone: back");
+}
+
+/// R-2's pictures, saved as `r2-*.png` in `BIMCRAFT_R2_DUMP`: New Family's categories in two columns, and a duct fitting's
+/// rectangular connector in Properties with its mark on the canvas.
+#[test]
+#[ignore = "saves screenshots for looking at"]
+fn r2_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_R2_DUMP") else { return };
+    let folder = std::path::PathBuf::from(folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let save = |h: &mut Harness<BimApp>, name: &str| {
+        h.hover_at(pos2(1590.0, 600.0));
+        h.run();
+        h.render().unwrap().save(folder.join(format!("r2-{name}.png"))).unwrap();
+    };
+    let mut h = document(Category::DuctFitting);
+    press(&mut h, "Connector");
+    press(&mut h, "Duct Connector");
+    choose(&mut h, "Connector Shape 1", "Rectangular");
+    type_into(&mut h, "Connector Width 1", "400");
+    type_into(&mut h, "Connector Depth 1", "200");
+    press(&mut h, "Create");
+    press(&mut h, "Connector");
+    press(&mut h, "Cable Tray Connector");
+    type_into(&mut h, "Connector Location X 2", "600");
+    press(&mut h, "Create");
+    press(&mut h, "Connector");
+    press(&mut h, "Conduit Connector");
+    type_into(&mut h, "Connector Location X 3", "-600");
+    save(&mut h, "connectors");
+    h.state_mut().new_family_dialog = Some(crate::editor::Template::Of(Category::DuctFitting));
+    h.run();
+    save(&mut h, "new-family");
 }

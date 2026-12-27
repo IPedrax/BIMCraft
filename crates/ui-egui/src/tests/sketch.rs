@@ -1584,3 +1584,153 @@ fn a_picked_line_joined_at_its_corner_still_follows_its_wall() {
     drag(&mut h, corner, P2(9000.0, -900.0));
     assert!(h.state().sketch.as_ref().is_some_and(|sk| sk.picks.len() < 2), "{:?}", lines(&h));
 }
+
+#[test]
+fn a_roof_sketchs_edges_lose_and_raise_their_slope_by_the_tools_and_by_what_is_picked() {
+    let mut h = app(&format!("{BOX}\n{SLOPED}"));
+    let roof = ids(&h, "roof")[0];
+    h.state_mut().selection = vec![roof];
+    h.state_mut().edit_boundary();
+    h.run();
+    assert_eq!(h.state().tool, Tool::Modify, "a roof's boundary opens with its edges to pick");
+    let says = |h: &Harness<BimApp>| -> Vec<bool> {
+        h.state().sketch.as_ref().unwrap().lines.iter().map(|l| l.defines_slope.unwrap_or(true)).collect()
+    };
+    let was = says(&h);
+    // Three lines by the tool, a second click on one changing nothing; undone one at a time.
+    press(&mut h, "No Slope");
+    for at in [P2(8000.0, 3000.0), P2(4000.0, 6000.0), P2(0.0, 3000.0), P2(0.0, 3000.0)] {
+        click(&mut h, at);
+    }
+    assert_eq!(says(&h).iter().filter(|s| **s).count(), 1);
+    h.state_mut().sketch.as_mut().unwrap().undo();
+    assert_eq!(says(&h).iter().filter(|s| **s).count(), 2);
+    h.run();
+    click(&mut h, P2(0.0, 3000.0));
+    // One picked in Modify, by the same button.
+    h.state_mut().set_tool(Tool::Modify);
+    h.run();
+    click(&mut h, P2(4000.0, 6000.0));
+    press(&mut h, "Defines Slope");
+    assert_eq!(h.state().tool, Tool::Modify, "with a line picked the button sets it at once");
+    assert_eq!(says(&h).iter().filter(|s| **s).count(), 2);
+    finish_edit_mode(&mut h);
+    assert!(h.state().sketch.is_none(), "{}", h.state().status.text);
+    assert_eq!(field(&h, roof, "gables"), json!([1, 3]), "from {was:?}");
+}
+
+#[test]
+fn the_roof_edge_picked_in_its_sketch_takes_a_typed_length_and_a_typed_distance() {
+    let mut h = app(&format!("{BOX}\n{SLOPED}"));
+    let roof = ids(&h, "roof")[0];
+    h.state_mut().selection = vec![roof];
+    h.state_mut().edit_boundary();
+    h.run();
+    let of = |h: &Harness<BimApp>, i: usize| {
+        let c = &h.state().sketch.as_ref().unwrap().lines[i].curve;
+        (c.start(), c.end())
+    };
+    let near = |a: P2, b: P2| a.dist(b) < 1e-6;
+    let steps = h.state().session.history().len();
+    // The south edge, 8 m long and 6 m from the north one.
+    click(&mut h, P2(4000.0, 0.0));
+    assert!(h.query_by_label("Temporary dimension 8000").is_some() && h.query_by_label("Temporary dimension 6000").is_some());
+    h.get_by_label("Temporary dimension 6000").click();
+    h.run();
+    h.event(Event::Text("7000".into()));
+    key(&mut h, Key::Enter);
+    let (a, b) = of(&h, 0);
+    assert!(near(a, P2(0.0, -1000.0)) && near(b, P2(8000.0, -1000.0)), "the whole edge moves square to itself: {a:?} {b:?}");
+    assert!(near(of(&h, 1).0, b) && near(of(&h, 3).1, a), "its neighbours follow");
+    assert_eq!(h.state().sketch.as_ref().unwrap().picked, [0].into(), "it stays picked");
+    h.get_by_label("Temporary dimension 8000").click();
+    h.run();
+    h.event(Event::Text("9000".into()));
+    key(&mut h, Key::Enter);
+    assert!(near(of(&h, 0).1, P2(9000.0, -1000.0)));
+    // Not a length: said, nothing moved. Then the two changes undone, one each.
+    h.get_by_label("Temporary dimension 9000").click();
+    h.run();
+    h.event(Event::Text("long".into()));
+    key(&mut h, Key::Enter);
+    assert!(h.state().status.error && near(of(&h, 0).1, P2(9000.0, -1000.0)));
+    h.state_mut().sketch.as_mut().unwrap().undo();
+    assert!(near(of(&h, 0).1, P2(8000.0, -1000.0)));
+    h.state_mut().sketch.as_mut().unwrap().undo();
+    assert!(near(of(&h, 0).0, P2(0.0, 0.0)));
+    assert_eq!(h.state().session.history().len(), steps, "nothing is the roof's until Finish");
+}
+
+#[test]
+fn a_roof_sketch_marks_the_lines_that_raise_a_slope_and_no_others() {
+    let marks = |h: &mut Harness<BimApp>| {
+        // The mark stands inside the footprint, its tip 13 px in from the line's middle.
+        let tip = |h: &Harness<BimApp>, at: P2, by: egui::Vec2| h.state().screen(at) + by;
+        let spots = [
+            tip(h, P2(4000.0, 0.0), egui::vec2(0.0, -11.0)),
+            tip(h, P2(8000.0, 3000.0), egui::vec2(-11.0, 0.0)),
+            tip(h, P2(4000.0, 6000.0), egui::vec2(0.0, 11.0)),
+            tip(h, P2(0.0, 3000.0), egui::vec2(11.0, 0.0)),
+        ];
+        h.state_mut().sketch.as_mut().unwrap().picked.clear();
+        h.hover_at(h.state().screen(P2(12000.0, 9000.0)));
+        h.run();
+        let picture = h.render().unwrap();
+        let scale = picture.width() as f32 / h.ctx.content_rect().width();
+        let ink = crate::style::canvas_pal().accent;
+        spots.map(|s| {
+            (-3..=3).any(|dx| {
+                (-3..=3).any(|dy| {
+                    let (x, y) = ((s.x * scale) as i32 + dx, (s.y * scale) as i32 + dy);
+                    let px = picture.get_pixel(x as u32, y as u32).0;
+                    [ink.r(), ink.g(), ink.b()].iter().zip(px).all(|(a, b)| a.abs_diff(b) < 40)
+                })
+            })
+        })
+    };
+    let mut h = app(r#"roof {"boundary":[[0,0],[8000,0],[8000,6000],[0,6000]], "slope":30, "gables":[1,2]}"#);
+    let roof = ids(&h, "roof")[0];
+    h.state_mut().selection = vec![roof];
+    h.state_mut().edit_boundary();
+    h.run();
+    assert_eq!(marks(&mut h), [true, false, false, true]);
+    press(&mut h, "Cancel Edit Mode");
+    h.state_mut().run("modify", json!({"id": roof, "slope": 0}));
+    h.state_mut().selection = vec![roof];
+    h.state_mut().edit_boundary();
+    h.run();
+    assert_eq!(marks(&mut h), [false; 4], "a flat roof's edges raise none");
+}
+
+#[test]
+fn edit_roof_pitches_turns_an_edges_slope_off_and_on_with_its_pitch() {
+    let mut h = app(r#"roof {"boundary":[[0,0],[8000,0],[8000,6000],[0,6000]], "slope":30, "slopes":[0,0,45,0], "gables":[1,3]}"#);
+    let roof = ids(&h, "roof")[0];
+    h.state_mut().selection = vec![roof];
+    h.run();
+    let before = h.state().session.model.clone();
+    let steps = h.state().session.history().len();
+    press(&mut h, "Edit roof pitches");
+    // An edge without a slope is there to pick too, and with a sloping one the choice is mixed.
+    click(&mut h, P2(8000.0, 1000.0));
+    assert!(h.query_by_label("Roof edges: 1 selected").is_some());
+    let ticked = |h: &Harness<BimApp>| h.get_by_role_and_label(Role::CheckBox, "Defines Slope").accesskit_node().toggled();
+    assert_eq!(ticked(&h), Some(egui::accesskit::Toggled::False));
+    click_with(&mut h, P2(4000.0, 6000.0), Modifiers::CTRL);
+    assert_eq!(ticked(&h), Some(egui::accesskit::Toggled::Mixed));
+    click(&mut h, P2(4000.0, 6000.0));
+    pick(&mut h, Role::CheckBox, "Defines Slope");
+    assert!(h.query_by_label("Pending slopes on or off: edges 3").is_some());
+    assert_eq!(*h.state().session.model, *before, "draft until Apply");
+    press(&mut h, "Apply pitches");
+    assert_eq!(field(&h, roof, "gables"), json!([1, 2, 3]));
+    assert_eq!(field(&h, roof, "slopes"), json!([0.0, 0.0, 45.0, 0.0]), "its pitch is kept for when it slopes again");
+    assert_eq!(h.state().session.history().len(), steps + 1);
+    press(&mut h, "Edit roof pitches");
+    for at in [P2(4000.0, 0.0), P2(8000.0, 1000.0)] {
+        click(&mut h, at);
+        pick(&mut h, Role::CheckBox, "Defines Slope");
+    }
+    press(&mut h, "Apply pitches");
+    assert_eq!(field(&h, roof, "gables"), json!([0, 2, 3]));
+}
