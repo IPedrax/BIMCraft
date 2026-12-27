@@ -343,3 +343,32 @@ fn a_post_is_added_from_the_right_click_menu_and_moved_in_properties() {
     press(&mut h, "Delete from Pattern");
     assert_eq!(posts(&h), 4);
 }
+
+#[test]
+fn a_rail_is_made_a_handrail_on_brackets_that_runs_on_past_its_stair() {
+    let mut h = app(BOX);
+    edit_railing(&mut h);
+    press(&mut h, "Top Rail");
+    let choose = |h: &mut Harness<BimApp>, from: &str, to: &str| {
+        h.get_all_by_role(Role::ComboBox).find(|c| c.value().as_deref() == Some(from)).unwrap().click_accesskit();
+        h.run();
+        press(h, to);
+        h.run();
+    };
+    let rail = |h: &Harness<BimApp>| h.state().session.model.types.railing["Railing - 1000mm"].rails[0].clone();
+    choose(&mut h, "Neither", "Handrail");
+    assert!(h.query_by_label("Bracket spacing").is_none(), "its bracket's rows once it has one");
+    choose(&mut h, "No brackets", "Brackets off a wall");
+    assert!(h.query_by_label("Wall to the rail's middle").is_some());
+    choose(&mut h, "Stops with the stair", "Runs on, then into the wall");
+    press(&mut h, "Apply");
+    let r = rail(&h);
+    assert_eq!(r.role, bimcraft_core::model::RailRole::Handrail);
+    let run = r.run_on.unwrap();
+    assert_eq!(run, bimcraft_core::railings::run_on_code(&h.state().session.model, bimcraft_core::model::RailEnd::Wall));
+    assert!(run.top > 0.0);
+    // Its wall taken away, it runs on and ends in the air: the window never holds what the engine refuses.
+    choose(&mut h, "Brackets off a wall", "No brackets");
+    press(&mut h, "Apply");
+    assert_eq!(rail(&h).run_on.unwrap().ends, bimcraft_core::model::RailEnd::Open);
+}

@@ -33,6 +33,7 @@ use crate::model::Model;
 pub mod checks;
 pub(crate) mod command;
 mod data;
+pub mod handrails;
 pub mod stairs;
 mod xml;
 
@@ -446,6 +447,14 @@ pub fn sections() -> &'static [SectionDef] {
                 ui_msg!("Risers, treads, widths, landings, winders, nosings, handrails and guards of stairs."),
                 &["stair", "stair_check", "stair_solve", "code_check"],
                 check_as::<StairRules>,
+            ),
+            s(
+                Architectural,
+                "handrails",
+                ui_msg!("Handrails"),
+                ui_msg!("How far handrails run on past a stair, when one is due in the middle, and how far they stand from the wall."),
+                &["railing", "type"],
+                check_as::<handrails::HandrailRules>,
             ),
             s(
                 Architectural,

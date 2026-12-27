@@ -5,7 +5,8 @@
 use crate::geom::{self, P2};
 use crate::model::{
     AtPosts, BracketTo, Element, Fitting, Grows, Guid, MAX_BALUSTERS, MAX_POINTS, Model, PanelPart, PartAt, PartShape, PlaceOn, Placing,
-    PostKind, PostPart, RailPart, RailProfile, Railing, RailingPartEdit, RailingPartKind, RailingPlace, RailingType, Transition,
+    PostKind, PostPart, RailEnd, RailPart, RailProfile, Railing, RailingPartEdit, RailingPartKind, RailingPlace, RailingType, RunOn,
+    Transition,
 };
 use crate::runs::Geom;
 use crate::view3d::P3;
@@ -13,10 +14,12 @@ use crate::walls::Plane;
 
 pub mod brackets;
 pub mod cap;
+mod ends;
 pub mod hand;
 pub mod junction;
 pub mod path;
 pub(crate) mod seat;
+pub mod sides;
 pub mod uprights;
 
 pub use path::sweep;
@@ -481,7 +484,10 @@ pub fn edited(m: &Model, t: &RailingType, parts: &mut Vec<Part>, edits: &[Railin
                 }
             }
             Piece::Sweep { path, .. } => {
-                *path = path::extended(path, e.extend_start, e.extend_end);
+                // One that runs on past its stair was run on before it turned into its wall or its post ([`build`]).
+                if !matches!(p.which, Which::Rail(ri) if t.rails.get(ri).is_some_and(|r| r.run_on.is_some())) {
+                    *path = path::extended(path, e.extend_start, e.extend_end);
+                }
             }
             Piece::Upright(_) => {}
         }
@@ -541,6 +547,9 @@ pub struct Ground {
     low: Option<Line>,
     /// The line of the rails under those raised over landings ([`carried`]), where some are.
     under: Option<Line>,
+    /// The floor at the foot of its stair and at its top, and how far its line runs past the first riser.
+    ends: Option<(f64, f64)>,
+    toe: f64,
     /// The floor under the newel at a stair's foot, where that stands in front of the first riser.
     foot: Option<f64>,
     /// How far the newels at landings run down below them.
@@ -556,13 +565,13 @@ const FINE: f64 = 20.0;
 impl Ground {
     /// Nothing under the line: the posts stand on it.
     pub fn none() -> Ground {
-        Ground { hosts: Vec::new(), lift: 0.0, low: None, under: None, foot: None, drop: 0.0 }
+        Ground { hosts: Vec::new(), lift: 0.0, low: None, under: None, foot: None, drop: 0.0, ends: None, toe: 0.0 }
     }
 
     /// The hosts `hosts` under `plan`, `lift` added to their tops.
     pub fn of(m: &Model, hosts: &[Guid], plan: &[P2], lift: f64) -> Ground {
         let hosts = hosts.iter().enumerate().filter_map(|(i, g)| Some((i, Host::of(m, *g, plan)?))).collect();
-        Ground { hosts, lift, low: None, under: None, foot: None, drop: 0.0 }
+        Ground { hosts, lift, low: None, under: None, foot: None, drop: 0.0, ends: None, toe: 0.0 }
     }
 
     /// What railing `rl`, of type `t`, stands on along `plan`, and the line its rails under the high ones follow.
@@ -575,8 +584,15 @@ impl Ground {
             let (rl, t) = junction::beneath(rl, t);
             Line::new(crate::stairs::railing_of(m, &rl, &t))
         });
-        let foot = seat::floor(m, rl, t).map(|(z, _)| z);
-        Ground { low, under, foot, drop: rl.landing_drop, ..Ground::of(m, &hosts(rl), plan, rl.base_offset) }
+        let seat = seat::floor(m, rl, t);
+        let (foot, toe) = (seat.map(|(z, _)| z), seat.map_or(0.0, |(_, half)| half));
+        let ends = t.rails.iter().any(|r| r.run_on.is_some()).then(|| {
+            let l = rl.host.and_then(|h| m.elements.get(h)).and_then(|e| crate::stairs::layout(m, e))?;
+            let own = rl.middle.and_then(|at| l.runs.get(at.flight)).map(|r| r.z);
+            let (z0, z1) = own.or(Some((l.walk.first()?.1, l.walk.last()?.1)))?;
+            Some((z0 + rl.base_offset, z1 + rl.base_offset))
+        });
+        Ground { low, under, foot, toe, ends: ends.flatten(), drop: rl.landing_drop, ..Ground::of(m, &hosts(rl), plan, rl.base_offset) }
     }
 
     /// The top of what is under `p`: a step, a landing or a surface.
@@ -779,6 +795,36 @@ pub fn build(
             _ => RailingPlace::default(),
         }
     };
+    // How the ends of the railing lie: which is the foot of a stair, how deep its treads are there, and the floor at each.
+    let climbs = line.pts.first().zip(line.pts.last()).map_or(0.0, |(a, b)| b.1 - a.1);
+    let tread = |start: bool| {
+        let is_foot = if start { climbs > 1.0 } else { climbs < -1.0 };
+        let step = |x: &&Stretch| x.step() && x.to - x.from > 1.0;
+        let mut steps: Vec<f64> = stretches.iter().filter(step).map(|x| x.to - x.from).collect();
+        // The usual tread: one cut short by where the railing begins is no measure.
+        steps.sort_by(f64::total_cmp);
+        steps.get(steps.len() / 2).copied().filter(|_| is_foot)
+    };
+    let feet = {
+        let z = |p: Option<&(P2, f64)>| p.map_or(0.0, |p| p.1);
+        let (a, b) = (z(line.pts.first()), z(line.pts.last()));
+        ground.ends.map_or([a, b], |(low, high)| if climbs >= 0.0 { [low, high] } else { [high, low] })
+    };
+    let run_on = |r: &RailPart, mut pts: Vec<(P2, f64)>, (first, last): (bool, bool)| {
+        let Some(run) = &r.run_on else { return pts };
+        // What a hand has run on goes before the turn into a wall or a post, not after it.
+        let by_hand = |start: bool| {
+            let own = hand.parts.iter().filter(|e| e.at.kind == RailingPartKind::Rail && e.at.name == r.name);
+            own.map(|e| if start { e.extend_start } else { e.extend_end }).fold(0.0, f64::max)
+        };
+        for (start, more) in [(true, r.extend_start), (false, r.extend_end)] {
+            let on = if start { line.pts.first() } else { line.pts.last() };
+            let Some((on, _)) = on.copied().filter(|_| if start { first } else { last }) else { continue };
+            let past = if start { ground.toe } else { 0.0 };
+            ends::run_on(&mut pts, r, run, &ends::End { start, on, tread: tread(start), past, more: more + by_hand(start) }, flip);
+        }
+        pts
+    };
     for (ri, r) in rails.iter().enumerate() {
         let d = rail_depth(r);
         let line = along(r);
@@ -796,15 +842,28 @@ pub fn build(
         };
         // Rails apart where the line steps: each a sweep of its own, the higher running on over the lower.
         let capped = r.cap > 0.0 && r.at_posts == AtPosts::Over;
-        let pieces: Vec<Vec<P3>> = match r.at_posts {
-            AtPosts::Stops => ended.0.iter().map(|piece| path::rail(&moved(piece), r)).collect(),
+        let mut pieces: Vec<Vec<P3>> = match r.at_posts {
+            AtPosts::Stops => {
+                let last = ended.0.len().saturating_sub(1);
+                let one = |(k, piece): (usize, &Vec<(P2, f64)>)| path::rail(&run_on(r, moved(piece), (k == 0, k == last)), r);
+                ended.0.iter().enumerate().map(one).collect()
+            }
             _ => {
                 let level = if capped { cap::level_ends(line, r, &|s| curved(r, s), &at_posts) } else { line.pts.clone() };
                 let apart = |p: P2| ways.transition(ways.station(line, p)) == Transition::Separate;
                 let bent = |p: P2| curved(r, ways.station(line, p));
-                path::rails(&moved(&level), r, &apart, ways.any(|s| curved(r, s)).then_some(&bent))
+                path::rails(&run_on(r, moved(&level), (true, true)), r, &apart, ways.any(|s| curved(r, s)).then_some(&bent))
             }
         };
+        if r.run_on.as_ref().is_some_and(|x| x.ends == RailEnd::Floor) {
+            let [a, b] = feet;
+            if let Some(path) = pieces.first_mut() {
+                ends::to_floor(path, r, true, a);
+            }
+            if let Some(path) = pieces.last_mut() {
+                ends::to_floor(path, r, false, b);
+            }
+        }
         if capped {
             for &s in &at_posts {
                 let Some((at, _, u)) = line.point(s) else { continue };
@@ -824,7 +883,9 @@ pub fn build(
         let last = pieces.len().saturating_sub(1);
         for (k, path) in pieces.iter().enumerate() {
             let place = piece_place(&pieces, k);
-            let path = path::extended(path, if k == 0 { r.extend_start } else { 0.0 }, if k == last { r.extend_end } else { 0.0 });
+            let free = r.run_on.is_none();
+            let (start, end) = (if free && k == 0 { r.extend_start } else { 0.0 }, if free && k == last { r.extend_end } else { 0.0 });
+            let path = path::extended(path, start, end);
             for profile in &rings {
                 out.push(Part {
                     piece: Piece::Sweep { path: path.clone(), profile: profile.clone(), width: r.width, depth: d, round },
@@ -1807,6 +1868,15 @@ pub fn straighten(line: &[(P2, f64, bool)], extra: f64) -> Vec<(P2, f64)> {
     out
 }
 
+/// How far a handrail runs on past the top of its stair, at most, mm.
+pub const MAX_RUN_ON: f64 = 3000.0;
+
+/// How a handrail runs on by the project's building code, `ends` how it ends.
+pub fn run_on_code(m: &Model, ends: RailEnd) -> RunOn {
+    let code = m.rules::<crate::codes::handrails::HandrailRules>();
+    RunOn { top: code.extension_top, bottom: code.extension_bottom_treads, ends }
+}
+
 /// How wide a bracket's arm is, how far it drops and how far it reaches, at most, mm.
 const MAX_BRACKET: f64 = 1000.0;
 /// The widest cap a rail has over a post, and the farthest a post runs past a rail that ends in it, mm.
@@ -1890,6 +1960,24 @@ pub fn check_type(m: &Model, n: &str, t: &RailingType) -> Result<(), String> {
         }
         if r.extend_start < 0.0 || r.extend_end < 0.0 {
             return Err(format!("{what}: a rail runs on 0 mm or more past its ends"));
+        }
+        if let Some(x) = &r.run_on {
+            if !(0.0..=MAX_RUN_ON).contains(&x.top) || !(0.0..=10.0).contains(&x.bottom) {
+                return Err(format!("{what}: it runs on 0 to {MAX_RUN_ON} mm past the top of a stair, and 0 to 10 treads past its foot"));
+            }
+            match x.ends {
+                RailEnd::Wall if r.bracket.as_ref().is_none_or(|b| b.to != BracketTo::Wall) => {
+                    return Err(format!(
+                        "{what}: it ends in the wall its brackets are on; give it a `bracket` to the wall, or end it another way"
+                    ));
+                }
+                RailEnd::Guard if r.offset.abs() <= r.width => {
+                    return Err(format!(
+                        "{what}: it ends back in the guard it stands beside; give it an `offset` past its width, or end it another way"
+                    ));
+                }
+                _ => {}
+            }
         }
         if let Some(b) = &r.bracket {
             for (k, v) in [("width", b.width), ("drop", b.drop)] {

@@ -955,9 +955,16 @@ and of that type, or the type is refused; renaming the family or its type follow
 without parts is the older one rail and balusters (`railings::stack`). A rail says what it is for (`RailPart::role`: guard, handrail, both or neither; IFC has a guard as GUARDRAIL), so a commercial
 railing is two systems in one: a guard with its posts and infill, and a handrail `beside` them at its own height. A handrail
 standing off the guard, or along a wall, is carried by brackets (`RailPart::bracket`, `railings/brackets.rs`): an arm under it,
-turned up into it, at each post or `spacing` apart, with a plate on a wall `reach` away. A railing a wall carries stands as far in from the stair's edge whatever
-stringer is under it (`stairs::railing_inset`). They are parts of the rail they carry
-(`Part::bracket`), so a rail left out takes its brackets along. Each part of a railing is the `index`th of its type's
+turned up into it, at each post or `spacing` apart, with a plate on a wall `reach` away. A railing a wall
+carries stands as far in from the stair's edge whatever stringer is under it (`stairs::railing_inset`). They are parts of the rail they carry
+(`Part::bracket`), so a rail left out takes its brackets along. A handrail runs on past its stair (`RailPart::run_on`,
+`railings/ends.rs`): level past the top riser, so many treads at the slope past the bottom one, then into its wall, back into
+the guard's last post, or down to the floor. `run_on: "code"` in the `type` command, and "As the building code asks" in Edit
+Railing, fill it from the building code's `handrails` section (`codes/handrails.rs`); the type keeps the numbers, so a project
+changes them and drawing a railing never reads the code. `railing` with `wall_type` gives each side of a stair the type it is
+due in one step: `wall_type` where a wall runs along the side, `type` where it is open (`railings/sides.rs`); a type with a
+handrail is flipped on the right side, so the handrail is over the steps on both. `middle_type` puts a handrail up the middle of
+each flight (`Railing::middle`) where the code's `reach` leaves some of the width out of reach. Each part of a railing is the `index`th of its type's
 part along it (`PartAt`: a rail's pieces, a post's or a baluster's places, a panel's bays), and the railing may change one
 apart from its type (`Railing::parts`, `railing_part`; in the desktop, Tab over the selected railing picks one, Delete
 leaves it out): left out of the pattern, a post's or a baluster's height, a rail run on further, its own material, its own

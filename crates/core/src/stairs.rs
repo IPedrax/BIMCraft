@@ -2932,6 +2932,9 @@ pub fn railing_plan(m: &Model, rl: &Railing) -> Vec<P2> {
             let d = (l.width / 2.0 - railing_inset(m, rl, side)).max(0.0) * if side == Side::Left { 1.0 } else { -1.0 };
             offset(&l.walk, d).into_iter().map(|(p, _)| p).collect()
         }
+        (Some(l), None) if let Some(at) = rl.middle.filter(|_| rl.path.is_empty()) => {
+            crate::railings::sides::line(&l, &at).into_iter().map(|(p, _)| p).collect()
+        }
         _ => rl.path.clone(),
     };
     let mut out: Vec<P2> = Vec::with_capacity(line.len());
@@ -3048,6 +3051,7 @@ pub(crate) fn railing_of(m: &Model, rl: &Railing, t: &crate::model::RailingType)
             let d = (l.width / 2.0 - railing_inset(m, rl, side)).max(0.0) * if side == Side::Left { 1.0 } else { -1.0 };
             offset(&l.walk, d)
         }
+        (Some(l), None) if let Some(at) = rl.middle.filter(|_| rl.path.is_empty()) => crate::railings::sides::line(&l, &at),
         _ => {
             let z = m.elevation(rl.level) + rl.base_offset;
             rl.path.iter().map(|p| (*p, z)).collect()
