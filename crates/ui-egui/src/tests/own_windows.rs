@@ -13,6 +13,8 @@ thread_local! {
     static SHOWN: RefCell<HashMap<ViewportId, (String, Rect)>> = RefCell::new(HashMap::new());
     /// How many passes each window's last frame ran: the last is the one shown.
     static PASSES: RefCell<HashMap<ViewportId, usize>> = RefCell::new(HashMap::new());
+    /// The last frame's paint shapes, when a test asks to capture one window.
+    static CAPTURE: RefCell<Option<(ViewportId, Vec<egui::epaint::ClippedShape>)>> = const { RefCell::new(None) };
     /// The events waiting for a window's next frame.
     static QUEUE: RefCell<HashMap<ViewportId, Vec<Event>>> = RefCell::new(HashMap::new());
 }
@@ -48,6 +50,13 @@ fn renderer() {
         let mut out = ctx.run_ui(input, |ui| viewport_ui_cb(ui));
         PASSES.with(|p| p.borrow_mut().insert(ids.this, out.platform_output.num_completed_passes));
         out.textures_delta.clear();
+        CAPTURE.with(|capture| {
+            if let Some((id, shapes)) = capture.borrow_mut().as_mut()
+                && *id == ids.this
+            {
+                *shapes = out.shapes;
+            }
+        });
     });
 }
 
@@ -140,6 +149,29 @@ fn edit_type_opens_in_a_window_of_its_own_and_escape_there_closes_it() {
     let escape = Event::Key { key: Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
     send(&mut h, dialog, [escape]);
     assert!(h.state().type_dialog.is_none(), "Escape in its window closes it");
+}
+
+#[test]
+fn native_type_properties_has_one_surface_and_outline() {
+    let mut h = app(BOX);
+    own_windows(&mut h);
+    let dialog = ViewportId::from_hash_of(("dialog", egui::Id::unique("type-properties")));
+    CAPTURE.with(|capture| capture.replace(Some((dialog, Vec::new()))));
+    h.state_mut().selection = vec![first_wall(&h)];
+    h.state_mut().edit_type();
+    h.run();
+    h.run();
+
+    let (_, shapes) = CAPTURE.with(|capture| capture.take()).expect("capture Type Properties");
+    let bounds = Rect::from_min_size(Pos2::ZERO, window_rect(dialog).size());
+    let chrome = super::popup::corner_rects(&shapes, bounds);
+    assert_eq!(chrome.len(), 1, "{chrome:?}");
+    let frame = chrome[0];
+    assert_eq!(frame.rect, bounds);
+    assert_eq!(frame.corner_radius, egui::CornerRadius::ZERO);
+    let palette = crate::style::pal();
+    assert_eq!(frame.fill, palette.surface);
+    assert_eq!(frame.stroke, egui::Stroke::new(1.0, palette.border));
 }
 
 #[test]
