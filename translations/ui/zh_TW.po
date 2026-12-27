@@ -5810,7 +5810,7 @@ msgstr ""
 msgid "Checking for updates…"
 msgstr "正在檢查更新…"
 
-#: crates/core/src/commands.rs:9173
+#: crates/core/src/commands.rs:9157
 #: crates/core/src/import.rs:5942
 msgid "Checking the model"
 msgstr ""
@@ -9978,7 +9978,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:27921
+#: crates/core/src/commands.rs:27905
 msgid "Dependent"
 msgstr "相關"
 
@@ -10094,7 +10094,7 @@ msgstr "分離頂部/底部"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:27639
+#: crates/core/src/commands.rs:27623
 #: crates/ui-egui/src/draw.rs:883
 #: crates/ui-egui/src/editor/document.rs:1020
 #: crates/ui-egui/src/editor/document.rs:1700
@@ -25370,7 +25370,7 @@ msgstr ""
 msgid "Plant Library: Sources and Licences"
 msgstr ""
 
-#: crates/core/src/commands.rs:10601
+#: crates/core/src/commands.rs:10585
 msgid "Plant List"
 msgstr ""
 
@@ -26284,7 +26284,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:1108
-#: crates/core/src/commands.rs:17029
+#: crates/core/src/commands.rs:17013
 #: crates/core/src/tag_types.rs:924
 #: crates/ui-egui/src/site/toposolid.rs:115
 msgid "Property Line"
@@ -26761,8 +26761,8 @@ msgstr ""
 msgid "Reading the IFC file"
 msgstr ""
 
-#: crates/core/src/commands.rs:9105
-#: crates/core/src/commands.rs:9130
+#: crates/core/src/commands.rs:9089
+#: crates/core/src/commands.rs:9114
 msgid "Reading the file"
 msgstr ""
 
@@ -36407,7 +36407,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:1165
-#: crates/core/src/commands.rs:17308
+#: crates/core/src/commands.rs:17292
 #: crates/core/src/site/graded.rs:100
 #: crates/core/src/site/import.rs:425
 #: crates/core/src/site/split.rs:329
@@ -37464,11 +37464,11 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr "解鎖對齊"
 
-#: crates/core/src/commands.rs:28440
+#: crates/core/src/commands.rs:28424
 msgid "Unnamed"
 msgstr "未命名"
 
-#: crates/core/src/commands.rs:9147
+#: crates/core/src/commands.rs:9131
 msgid "Unpacking the project"
 msgstr ""
 

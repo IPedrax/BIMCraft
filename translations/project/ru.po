@@ -161,7 +161,7 @@ msgstr ""
 msgid "Cable Tray"
 msgstr "Кабельный лоток"
 
-#: crates/core/src/commands.rs:12223
+#: crates/core/src/commands.rs:12207
 msgid "Camera"
 msgstr "Камера"
 
@@ -279,7 +279,7 @@ msgid "Copper"
 msgstr "Медь"
 
 #: crates/core/src/commands.rs:4797
-#: crates/core/src/commands.rs:28054
+#: crates/core/src/commands.rs:28038
 msgid "Copy"
 msgstr "Копия"
 
@@ -392,7 +392,7 @@ msgstr "Снос"
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:27921
+#: crates/core/src/commands.rs:27905
 msgid "Dependent"
 msgstr "Зависимый"
 
@@ -412,7 +412,7 @@ msgid "Desk"
 msgstr "Письменный стол"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:27639
+#: crates/core/src/commands.rs:27623
 msgid "Detail"
 msgstr "Узел"
 
@@ -508,9 +508,9 @@ msgstr "Электроосвещение"
 msgid "Electrical Power"
 msgstr "Силовое электрооборудование"
 
-#: crates/core/src/commands.rs:27474
-#: crates/core/src/commands.rs:27504
-#: crates/core/src/commands.rs:35281
+#: crates/core/src/commands.rs:27458
+#: crates/core/src/commands.rs:27488
+#: crates/core/src/commands.rs:35265
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Фасад"
@@ -894,7 +894,7 @@ msgstr "Длина"
 msgid "Letters"
 msgstr ""
 
-#: crates/core/src/commands.rs:15361
+#: crates/core/src/commands.rs:15345
 #: crates/core/src/model.rs:9242
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
@@ -963,7 +963,7 @@ msgstr "Марка"
 msgid "Masking"
 msgstr "Маскировка"
 
-#: crates/core/src/commands.rs:19723
+#: crates/core/src/commands.rs:19707
 #: crates/core/src/schedule.rs:1758
 #: crates/core/src/tag_types.rs:936
 msgid "Mass"
@@ -1015,7 +1015,7 @@ msgid "Membrane"
 msgstr "Мембрана"
 
 #: crates/core/src/commands.rs:8233
-#: crates/core/src/commands.rs:32813
+#: crates/core/src/commands.rs:32797
 #: crates/core/src/curtain.rs:339
 #: crates/core/src/family.rs:5456
 #: crates/core/src/model.rs:11767
@@ -1228,7 +1228,7 @@ msgstr "Площадь в плане"
 msgid "Plant Family"
 msgstr ""
 
-#: crates/core/src/commands.rs:10601
+#: crates/core/src/commands.rs:10585
 msgid "Plant List"
 msgstr ""
 
@@ -1265,8 +1265,8 @@ msgstr "Крыльцо"
 msgid "Profile"
 msgstr "Профиль"
 
-#: crates/core/src/commands.rs:8893
-#: crates/core/src/commands.rs:8948
+#: crates/core/src/commands.rs:8877
+#: crates/core/src/commands.rs:8932
 #: crates/core/src/engine.rs:1922
 msgid "Project"
 msgstr "Проект"
@@ -1275,7 +1275,7 @@ msgstr "Проект"
 msgid "Project Name"
 msgstr ""
 
-#: crates/core/src/commands.rs:17029
+#: crates/core/src/commands.rs:17013
 #: crates/core/src/tag_types.rs:924
 msgid "Property Line"
 msgstr "Граница участка"
@@ -1407,7 +1407,7 @@ msgstr "Крыша: лобовая доска"
 msgid "Roof: Gutter"
 msgstr "Крыша: водосточный желоб"
 
-#: crates/core/src/commands.rs:21171
+#: crates/core/src/commands.rs:21155
 #: crates/core/src/rooms/unplaced.rs:90
 #: crates/core/src/tag_types.rs:911
 msgid "Room"
@@ -1481,8 +1481,8 @@ msgstr "Стяжка"
 msgid "Seat Height"
 msgstr "Высота сиденья"
 
-#: crates/core/src/commands.rs:27360
-#: crates/core/src/commands.rs:35280
+#: crates/core/src/commands.rs:27344
+#: crates/core/src/commands.rs:35264
 #: crates/core/src/schedule.rs:1727
 #: crates/core/src/schedule.rs:1755
 msgid "Section"
@@ -1774,7 +1774,7 @@ msgstr "Верхний уровень"
 msgid "Top Offset"
 msgstr "Смещение сверху"
 
-#: crates/core/src/commands.rs:17308
+#: crates/core/src/commands.rs:17292
 #: crates/core/src/site/graded.rs:100
 #: crates/core/src/site/import.rs:425
 #: crates/core/src/site/split.rs:329
@@ -1867,7 +1867,7 @@ msgstr ""
 msgid "Unit Width"
 msgstr ""
 
-#: crates/core/src/commands.rs:28440
+#: crates/core/src/commands.rs:28424
 msgid "Unnamed"
 msgstr "Без имени"
 
