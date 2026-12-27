@@ -115,6 +115,8 @@ pub(crate) enum Action {
     LevelHeads(Option<crate::levelheads::Heads>),
     AddJog,
     RemoveJog,
+    /// One more post where the selected railing was right clicked (`railing_part`'s `add`).
+    AddRailingPost,
     /// The selection to the clipboard, taken away or kept; and the clipboard pasted by hand (`clipboard.rs`).
     Cut,
     CopyToClipboard,
@@ -183,6 +185,7 @@ impl Action {
             Action::LevelHeads(_) => msg!("Show Level Head"),
             Action::AddJog => msg!("Add Jog"),
             Action::RemoveJog => msg!("Remove Jog"),
+            Action::AddRailingPost => msg!("Add Post Here"),
         }
     }
 
@@ -439,6 +442,9 @@ impl BimApp {
             if bimcraft_core::relevel::can_change_level(m, &self.selection) {
                 groups.push(vec![Item::new(Action::ChangeLevel(None), true)]);
             }
+            if self.railing_post_at.is_some_and(|(id, _)| self.selection == [id]) {
+                groups.push(vec![Item::new(Action::AddRailingPost, true)]);
+            }
             // Levels in a section or an elevation: their heads there, and the jogs of those that have one.
             if self.level_heads_in_hand().is_some() {
                 let (jogged, straight) = self.level_jogs();
@@ -578,6 +584,7 @@ impl BimApp {
             Action::Recent(Some(i)) => self.repeat_tool(usize::from(i)),
             Action::LevelHeads(Some(heads)) => self.set_level_heads(heads),
             Action::AddJog => self.set_level_jogs(true),
+            Action::AddRailingPost => self.add_railing_post(),
             Action::RemoveJog => self.set_level_jogs(false),
             Action::ChangeLevel(Some(level)) => {
                 self.run("change_level", serde_json::json!({"ids": self.selection, "level": level}));

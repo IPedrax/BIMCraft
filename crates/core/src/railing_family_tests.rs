@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use crate::engine::Session;
 use crate::geom::P2;
-use crate::model::{Element, RailingPartKind};
+use crate::model::{Element, Model, RailingPartKind};
 use crate::railings::{self, Part, Piece};
 use crate::view3d::P3;
 
@@ -668,4 +668,147 @@ fn a_file_from_before_keeps_its_newels_on_the_tread_and_its_balusters_growing_at
     let (m, _) = crate::model::Model::read(&serde_json::to_string(&*s.model).unwrap()).unwrap();
     let Some(Element::Railing(rl)) = m.elements.get(id) else { panic!() };
     assert_eq!(rl.newel_seat, crate::model::NewelSeat::Floor);
+}
+
+/// The posts and the balusters of railing `id`, where along x each stands, and its height.
+fn along_x(s: &Session, id: u64, kind: RailingPartKind) -> Vec<(f64, f64)> {
+    let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+    let made = crate::railings::parts(&s.model, rl);
+    let prisms = made.iter().filter(|p| p.at.kind == kind).map(|p| p.piece.prisms()[0].clone());
+    let mut at: Vec<(f64, f64)> = prisms
+        .map(|(ring, low, high)| ((ring.iter().map(|q| q.0).sum::<f64>() / ring.len() as f64).round(), (high.z - low.z).round()))
+        .collect();
+    at.sort_by(|a, b| a.0.total_cmp(&b.0));
+    at
+}
+
+#[test]
+fn a_change_by_hand_stays_where_it_was_made_when_the_spacing_changes() {
+    let mut s = Session::new();
+    let ty = |spacing: f64| {
+        json!({"category": "railing", "name": "B", "rails": [{"name": "Top", "width": 50, "height": 1000}],
+        "posts": [{"name": "Post", "width": 40}, {"name": "Bar", "kind": "baluster", "width": 20, "spacing": spacing, "top": "Top"}]})
+    };
+    run(&mut s, "type", ty(400.0));
+    let id = run(&mut s, "railing", json!({"path": [[0, 0], [4000, 0]], "type": "B"}))["ids"][0].as_u64().unwrap();
+    run(&mut s, "railing_part", json!({"id": id, "part": {"kind": "baluster", "name": "Bar", "index": 4}, "height": 500}));
+    let short =
+        |s: &Session| along_x(s, id, RailingPartKind::Baluster).into_iter().filter(|b| b.1 == 500.0).map(|b| b.0).collect::<Vec<_>>();
+    let was = short(&s);
+    assert_eq!(was.len(), 1);
+    // Twice as many balusters: the short one is the one there, or the nearest.
+    run(&mut s, "type", ty(200.0));
+    let now = short(&s);
+    assert_eq!(now.len(), 1, "{now:?}");
+    assert!((now[0] - was[0]).abs() <= 101.0, "{was:?} {now:?}");
+    // And back again, on the very one.
+    run(&mut s, "type", ty(400.0));
+    assert_eq!(short(&s), was);
+    // A file from before has the change by its number: it is given the place of the part that has that number.
+    let mut old = serde_json::to_value(&s.model).unwrap();
+    old["format"] = json!(49);
+    let part = old["elements"].as_object_mut().unwrap().values_mut().find_map(|e| e.get_mut("parts")).unwrap();
+    assert!(part[0].as_object_mut().unwrap().remove("place").is_some());
+    s.model = std::sync::Arc::new(Model::read(&old.to_string()).unwrap().0);
+    assert_eq!(short(&s), was);
+    run(&mut s, "type", ty(200.0));
+    assert_eq!(short(&s), now, "found by its place from then on");
+}
+
+#[test]
+fn a_change_waits_while_the_part_it_was_made_to_is_not_there() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "type",
+        json!({"category": "railing", "name": "B", "rails": [{"name": "Top", "width": 50, "height": 1000}], "posts": [{"name": "Post", "width": 40, "spacing": 1000}]}),
+    );
+    let id = run(&mut s, "railing", json!({"path": [[0, 0], [6000, 0]], "type": "B"}))["ids"][0].as_u64().unwrap();
+    run(&mut s, "railing_part", json!({"id": id, "part": {"kind": "post", "name": "Post", "index": 5}, "height": 1500}));
+    let tall = |s: &Session| along_x(s, id, RailingPartKind::Post).into_iter().filter(|b| b.1 == 1500.0).map(|b| b.0).collect::<Vec<_>>();
+    assert_eq!(tall(&s), [5000.0]);
+    run(&mut s, "modify", json!({"id": id, "path": [[0, 0], [3000, 0]]}));
+    assert!(tall(&s).is_empty(), "none of the posts left is near it");
+    run(&mut s, "modify", json!({"id": id, "path": [[0, 0], [6000, 0]]}));
+    assert_eq!(tall(&s), [5000.0], "back where it was");
+}
+
+#[test]
+fn a_post_is_moved_taken_out_and_added_and_the_balusters_are_spaced_again() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "type",
+        json!({"category": "railing", "name": "B", "rails": [{"name": "Top", "width": 50, "height": 1000}],
+        "posts": [{"name": "Post", "width": 40, "spacing": 1000}, {"name": "Bar", "kind": "baluster", "width": 20, "spacing": 200, "top": "Top"}]}),
+    );
+    let id = run(&mut s, "railing", json!({"path": [[0, 0], [4000, 0]], "type": "B"}))["ids"][0].as_u64().unwrap();
+    let posts = |s: &Session| along_x(s, id, RailingPartKind::Post).into_iter().map(|p| p.0).collect::<Vec<_>>();
+    let bars = |s: &Session| along_x(s, id, RailingPartKind::Baluster).into_iter().map(|p| p.0).collect::<Vec<_>>();
+    // Every gap between uprights that stand side by side.
+    let gaps = |s: &Session| {
+        let mut all: Vec<f64> = posts(s).into_iter().chain(bars(s)).collect();
+        all.sort_by(f64::total_cmp);
+        all.windows(2).map(|w| w[1] - w[0]).collect::<Vec<_>>()
+    };
+    assert_eq!(posts(&s), [0.0, 1000.0, 2000.0, 3000.0, 4000.0]);
+    let one = |i: usize| json!({"kind": "post", "name": "Post", "index": i});
+    // Moved on by 300, clear of a column, say: the bays on both sides are laid out again.
+    run(&mut s, "railing_part", json!({"id": id, "part": one(1), "move": 300}));
+    assert_eq!(posts(&s), [0.0, 1300.0, 2000.0, 3000.0, 4000.0]);
+    assert!(gaps(&s).iter().all(|g| (50.0..=201.0).contains(g)), "{:?}", gaps(&s));
+    // Taken out: one bay where there were two, balusters where it stood, the others' numbers as they were.
+    run(&mut s, "railing_part", json!({"id": id, "part": one(2), "exclude": true}));
+    assert_eq!(posts(&s), [0.0, 1300.0, 3000.0, 4000.0]);
+    assert!(gaps(&s).iter().all(|g| (50.0..=201.0).contains(g)), "{:?}", gaps(&s));
+    run(&mut s, "railing_part", json!({"id": id, "part": one(3), "height": 1200}));
+    assert!(along_x(&s, id, RailingPartKind::Post).contains(&(3000.0, 1200.0)));
+    // One more, at the point of the railing nearest to where it is asked for, and moved on itself.
+    run(&mut s, "railing_part", json!({"id": id, "add": {"at": [3500, 80]}}));
+    assert_eq!(posts(&s), [0.0, 1300.0, 3000.0, 3500.0, 4000.0]);
+    let listed = run(&mut s, "railing_part", json!({"id": id}));
+    let mine = listed["parts"].as_array().unwrap().iter().find(|p| p["added"] == json!(true)).unwrap()["part"].clone();
+    run(&mut s, "railing_part", json!({"id": id, "part": mine, "move": -200, "height": 700}));
+    assert!(along_x(&s, id, RailingPartKind::Post).contains(&(3300.0, 700.0)));
+    // Kept in the file, and put back as the type has them.
+    let saved = serde_json::to_string(&s.model).unwrap();
+    let was = (posts(&s), bars(&s));
+    s.model = std::sync::Arc::new(Model::read(&saved).unwrap().0);
+    assert_eq!((posts(&s), bars(&s)), was);
+    run(&mut s, "railing_part", json!({"id": id, "part": mine, "exclude": true}));
+    run(&mut s, "railing_part", json!({"id": id, "part": one(2), "exclude": false}));
+    run(&mut s, "railing_part", json!({"id": id, "parts": [one(1), one(3)], "reset": true}));
+    assert_eq!(posts(&s), [0.0, 1000.0, 2000.0, 3000.0, 4000.0]);
+    let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+    assert!(rl.parts.is_empty(), "{:?}", rl.parts);
+    // A baluster is laid out between posts, never moved or added, and nonsense is refused.
+    assert!(
+        fails(&mut s, "railing_part", json!({"id": id, "part": {"kind": "baluster", "name": "Bar", "index": 0}, "move": 5}))
+            .contains("only a post")
+    );
+    assert!(fails(&mut s, "railing_part", json!({"id": id, "add": {"at": [1, 1], "name": "Newel"}})).contains("no post `Newel`"));
+}
+
+#[test]
+fn a_change_on_a_stair_stays_on_its_tread() {
+    let mut s = Session::new();
+    let ty = |n: usize| {
+        json!({"category": "railing", "name": "B", "rails": [{"name": "Top", "width": 50, "height": 900}],
+        "posts": [{"name": "Bar", "kind": "baluster", "width": 20, "per_tread": n, "top": "Top"}]})
+    };
+    run(&mut s, "type", ty(1));
+    let stair = run(&mut s, "stair", json!({"start": [0, 0], "direction": 0, "width": 1000}))["id"].as_u64().unwrap();
+    let id = run(&mut s, "railing", json!({"host": stair, "side": "left", "type": "B"}))["ids"][0].as_u64().unwrap();
+    run(&mut s, "railing_part", json!({"id": id, "part": {"kind": "baluster", "name": "Bar", "index": 6}, "material": "Default"}));
+    let changed = |s: &Session| {
+        let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+        let made = crate::railings::made(&s.model, rl);
+        let of = crate::railings::hand::edits_of(&rl.parts, &made);
+        made.iter().filter(|p| of.contains_key(&p.at)).map(|p| (p.place.on, p.place.flight, p.place.step)).collect::<Vec<_>>()
+    };
+    let was = changed(&s);
+    assert_eq!(was.len(), 1);
+    assert_eq!(was[0].0, crate::model::PlaceOn::Step);
+    run(&mut s, "type", ty(3));
+    assert_eq!(changed(&s), was, "three to a tread: one on the same tread");
 }

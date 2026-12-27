@@ -1339,6 +1339,8 @@ pub struct BimApp {
     railing_hosts: Option<railingtype::HostEdit>,
     /// The one part of the selected railing Tab has gone to: what Properties and Delete then act on.
     railing_part: Option<(Id, bimcraft_core::model::PartAt)>,
+    /// The selected railing a right click was on and where in plan, a post offered there.
+    railing_post_at: Option<(Id, P2)>,
     /// Go To View, while Edit Profile begun in a plan asks for a view that looks at the wall.
     go_to_view: Option<profile::GoToView>,
     /// The one part of the selected curtain wall Tab has gone to: what Properties and Delete then act on.
@@ -2985,6 +2987,7 @@ impl BimApp {
             curtain_opening_pick: None,
             curtain_wall_pick: None,
             railing_part: None,
+            railing_post_at: None,
             curtain_more: Vec::new(),
             curtain_hover: None,
             curtain_aim: None,

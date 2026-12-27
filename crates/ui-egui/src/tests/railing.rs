@@ -304,3 +304,42 @@ fn edit_railing_shapes_a_baluster_by_a_family() {
     let t = h.state().session.model.types.railing.get("Railing - 1000mm").cloned().unwrap();
     assert_eq!(t.posts[0].family.as_ref().map(|f| (f.family.as_str(), f.type_name.as_str())), Some(("Spindle", "Standard")));
 }
+
+#[test]
+fn a_post_is_added_from_the_right_click_menu_and_moved_in_properties() {
+    let script = format!(
+        "{BOX}\n{}\n{}",
+        r#"type {"category": "railing", "name": "P", "rails": [{"name": "Top", "width": 50, "height": 1000}], "posts": [{"name": "Post", "width": 50, "spacing": 1000}]}"#,
+        r#"railing {"path": [[1000, 500], [4000, 500]], "type": "P"}"#
+    );
+    let mut h = app(&script);
+    let railing = ids(&h, "railing")[0];
+    let posts = |h: &Harness<BimApp>| {
+        let m = &h.state().session.model;
+        let Some(Element::Railing(rl)) = m.elements.get(railing) else { panic!() };
+        bimcraft_core::railings::parts(m, rl).iter().filter(|p| p.at.kind == bimcraft_core::model::RailingPartKind::Post).count()
+    };
+    assert_eq!(posts(&h), 4);
+    let offered =
+        |h: &Harness<BimApp>| h.state().context_items().iter().flatten().any(|i| i.action == crate::context::Action::AddRailingPost);
+    h.state_mut().selection = vec![railing];
+    h.run();
+    assert!(!offered(&h), "only where the railing was right clicked");
+    let model = h.state().session.model.clone();
+    h.state_mut().right_click_railing(&model, |_| Some(P2(2500.0, 520.0)));
+    assert!(offered(&h));
+    h.state_mut().act(crate::context::Action::AddRailingPost);
+    h.run();
+    assert_eq!(posts(&h), 5);
+    // Tab picks it, and Properties says how far it is moved.
+    let list = {
+        let m = &h.state().session.model;
+        let Some(Element::Railing(rl)) = m.elements.get(railing) else { panic!() };
+        bimcraft_core::railings::parts_near(m, rl, P2(2500.0, 500.0), 30.0)
+    };
+    assert!(h.state_mut().railing_tab(railing, &list));
+    h.run();
+    assert!(h.query_by_label("Moved along the railing").is_some());
+    press(&mut h, "Delete from Pattern");
+    assert_eq!(posts(&h), 4);
+}

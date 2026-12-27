@@ -5070,6 +5070,10 @@ impl BimApp {
                 self.pick_up(chain, Modifiers::NONE);
                 self.canvas.chain_clear();
             }
+            let reach = f64::from(PICK) / view.scale;
+            self.right_click_railing(&model, |rl| {
+                local.map(|q| view.mm(q)).filter(|q| !bimcraft_core::railings::parts_near(&model, rl, *q, reach).is_empty())
+            });
             if self.tool == Tool::Modify
                 && let Some(q) = local
             {

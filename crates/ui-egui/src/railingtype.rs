@@ -687,7 +687,7 @@ impl RailingEditor {
         let (t, sections) = railings::profiled(m, &self.draft());
         let along = sample_length(&self.posts);
         let pieces =
-            railings::build(m, &t, &sections, vec![(P2(0.0, 0.0), 0.0), (P2(along, 0.0), 0.0)], &railings::Ground::none(), false).0;
+            railings::build(m, &t, &sections, vec![(P2(0.0, 0.0), 0.0), (P2(along, 0.0), 0.0)], &railings::Ground::none(), false, &[]).0;
         let top = railings::built_height(m, &self.draft()).max(100.0);
         let across = 400.0;
         let room = Rect::from_min_max(rect.min + vec2(24.0, 30.0), rect.max - vec2(24.0, 30.0));
@@ -1220,6 +1220,22 @@ impl BimApp {
         true
     }
 
+    /// A right click where `at` finds a point of railing `rl` in plan: a post is offered there, if the railing is selected alone
+    /// and its type has posts.
+    pub(crate) fn right_click_railing(&mut self, m: &Model, at: impl FnOnce(&bimcraft_core::model::Railing) -> Option<P2>) {
+        self.railing_post_at = railing_alone(m, &self.selection).and_then(|id| {
+            let Some(Element::Railing(rl)) = m.elements.get(id) else { return None };
+            let posts = m.types.railing.get(&rl.type_name)?.posts.iter().any(|p| p.kind == PostKind::Post);
+            Some((id, at(rl).filter(|_| posts)?))
+        });
+    }
+
+    /// Add Post Here: one more post where the railing was right clicked, picked for its Properties.
+    pub(crate) fn add_railing_post(&mut self) {
+        let Some((id, at)) = self.railing_post_at.take() else { return };
+        self.run("railing_part", json!({"id": id, "add": {"at": [at.0, at.1]}}));
+    }
+
     /// Delete with a part of a railing picked: that part left out of the railing's pattern, the railing kept.
     pub(crate) fn delete_railing_part(&mut self) -> bool {
         let Some((id, at)) = self.railing_part.take() else { return false };
@@ -1238,7 +1254,12 @@ impl BimApp {
         let Some((id, at)) = self.railing_part.clone() else {
             let Some(id) = railing_alone(m, &self.selection) else { return };
             let Some(Element::Railing(rl)) = m.elements.get(id) else { return };
-            let gone: Vec<&PartAt> = rl.parts.iter().filter(|e| e.excluded).map(|e| &e.at).collect();
+            let gone: Vec<PartAt> = if rl.parts.iter().any(|e| e.excluded) {
+                let of = railings::hand::edits_of(&rl.parts, &railings::made(m, rl));
+                of.into_iter().filter(|(_, i)| rl.parts.get(*i).is_some_and(|e| e.excluded)).map(|(at, _)| at).collect()
+            } else {
+                Vec::new()
+            };
             if !gone.is_empty() && ui.button(tf("Put Back Deleted Parts ({})", &[&gone.len().to_string()])).clicked() {
                 self.run("railing_part", json!({"id": id, "parts": gone, "exclude": false}));
             }
@@ -1247,8 +1268,8 @@ impl BimApp {
             return;
         };
         let Some(Element::Railing(rl)) = m.elements.get(id) else { return };
-        let edit = rl.parts.iter().find(|e| e.at == at).cloned().unwrap_or_default();
         let made = railings::made(m, rl);
+        let edit = railings::hand::edits_of(&rl.parts, &made).get(&at).and_then(|i| rl.parts.get(*i)).cloned().unwrap_or_default();
         let Some(piece) = railings::parts(m, rl).into_iter().find(|p| p.at == at) else { return };
         ui.label(RichText::new(part_title(&at)).strong());
         let sub = bimcraft_core::graphics::sub(at.kind.category()).map_or(at.kind.category(), |x| x.name);
@@ -1276,6 +1297,15 @@ impl BimApp {
                     ui.end_row();
                     if (h - now).abs() > 1e-6 && h > 0.0 {
                         changes = Some(json!({"height": h}));
+                    }
+                    if at.kind == RailingPartKind::Post {
+                        let mut along = edit.moved;
+                        ui.label(t("Moved along the railing"));
+                        length(ui, &mut along, m.units);
+                        ui.end_row();
+                        if (along - edit.moved).abs() > 1e-6 {
+                            changes = Some(json!({"move": along}));
+                        }
                     }
                 }
                 RailingPartKind::Rail => {
