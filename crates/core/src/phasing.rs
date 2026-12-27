@@ -2055,9 +2055,9 @@ mod tests {
         assert!(e.contains("curtain"), "{e}");
     }
 
-    /// The corner resolves with both walls' compositions in the view's phase, and the
-    /// compound corner (the finish wrapping the neighbour's structure) extends to the
-    /// added layer instead of falling back to a mitre.
+    /// The corner resolves with both walls' compositions in the view's phase, and
+    /// every layer boundary, the added lining's included, turns at the corner on
+    /// the diagonal the walls mitre on.
     #[test]
     fn a_corner_resolves_with_both_compositions_and_stays_compound_with_an_added_layer() {
         let mut s = Session::new();
@@ -2080,7 +2080,11 @@ mod tests {
         assert_eq!(geometry(&s, "Existing").lines.len(), 5, "the earlier phase keeps its corner");
         let after = geometry(&s, "New Construction");
         assert_eq!(after.lines.len(), 6, "the added lining is a layer of the corner");
-        assert!(after.compound_turns().contains(&Some(6)), "still compound with five layers, not a mitre: {:?}", after.compound_turns());
+        assert!(
+            after.compound_turns().contains(&Some(6)),
+            "every boundary turns at the corner with five layers: {:?}",
+            after.compound_turns()
+        );
     }
 
     /// Fabio's yard corner, 26/12/2026: ceramic on both concrete walls, and the corner
@@ -2123,9 +2127,9 @@ mod tests {
     }
 
     /// Fabio's unlike-thickness join, 26/12/2026: a thick wall meeting a thinner one
-    /// drew a diagonal triangle and a white sliver instead of a clean orthogonal step.
-    /// Collinear walls of unlike thickness end square at the node with a clean step;
-    /// perpendicular meetings are the compound corner or the ordinary mitre, a finish
+    /// drew a diagonal triangle and a white sliver. Meetings that were mitred at
+    /// 45 degrees stay mitred — a square-end rule turned them straight and left
+    /// graphic artefacts on the wall tops — and a finish follows the mitre,
     /// never running inside its neighbour. The corner square is solid throughout.
     #[test]
     fn walls_of_unlike_thickness_meet_square_with_a_clean_step() {
@@ -2143,8 +2147,8 @@ mod tests {
             }
             outlines
         };
-        // Collinear: 300 mm running into 200 mm, centrelines aligned. Each ends square
-        // at the node; the step is the 50 mm each side, no diagonal.
+        // Collinear: 300 mm running into 200 mm, centrelines aligned. They mitre
+        // on the diagonal through the node, as they did before any of this work.
         let mut s = Session::new();
         let ids = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"]
             .as_array()
@@ -2157,9 +2161,9 @@ mod tests {
         all.push(thin);
         covered(&s, &all, "Existing", P2(7700.0, -100.0), P2(8300.0, 100.0));
         let outline = crate::walls::outline_filtered_in_phase(&s.model, thin, None, &|_| true, Some("Existing"));
-        assert!(outline.iter().all(|p| p.0 >= 8000.0 - 1e-6), "the thin wall starts square at the node: {outline:?}");
-        // With ceramic on the thin wall in the renovation, the step grows by the tile
-        // on the clad side and still closes square.
+        assert!(outline.iter().any(|p| p.0 < 8000.0 - 1.0), "the thin wall mitres into the node on the diagonal, not square: {outline:?}");
+        // With ceramic on the thin wall in the renovation, the mitre grows by the
+        // tile on the clad side and still closes.
         run(
             &mut s,
             "wall_composition",
@@ -2304,6 +2308,140 @@ mod tests {
         );
         let geo = crate::walls::layer_geometry_in_phase(&s.model, stem, None, Some("New Construction"));
         assert!(geo.band(0).iter().all(|p| p.1 >= 150.0 - 1e-6), "the ceramic stops at the thick wall's face: {:?}", geo.band(0));
+    }
+
+    /// The side pairing at a corner, proved on Fabio's CasaV2 walls 100011/100012
+    /// and 100135/100137/100239, 26/12/2026. Walls drawn head to tail round a
+    /// corner meet exterior to exterior; reading the neighbour's opposite side
+    /// cut both finish bands by the wrong thickness — empty finish square where
+    /// the finish is on the corner's inner side (the yard walls, ceramic inside),
+    /// overlapped square where it is on the outer side (100386/100387, which
+    /// looked right because both finishes are brick). And at a three-arm node
+    /// the clad wall corners with the clad neighbour, not with the plain wall
+    /// running on: 100137's brick ran through 100135's structure and showed as
+    /// a thin line on its far face. Ends offset by the location lines they were
+    /// drawn on (100323/100246, 70 mm) still corner compound.
+    #[test]
+    fn head_to_tail_corners_pair_the_meeting_sides() {
+        // Yard walls 100011/100012: Generic - 250mm, ceramic 10 on the exterior
+        // side, which is the inner side of this corner. The finish square is
+        // x 4595..4605, y -3185..-3175, split on its diagonal, covered once.
+        let mut s = Session::new();
+        let ids = run(&mut s, "wall", json!({"points": [[-5520, -3310], [4730, -3310], [4730, 1565]], "type": "Generic - 250mm"}))["ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_u64().unwrap())
+            .collect::<Vec<_>>();
+        for id in &ids {
+            run(
+                &mut s,
+                "wall_composition",
+                json!({"id": id, "phase": "New Construction", "layers": [
+                    {"function": "finish", "material": "Rev Ceramico - Pedra Paulistinha", "thickness": 10},
+                    {"function": "structure", "material": "Concrete", "thickness": 250}
+                ]}),
+            );
+        }
+        let bands: Vec<_> =
+            ids.iter().map(|id| crate::walls::layer_geometry_in_phase(&s.model, *id, None, Some("New Construction")).band(0)).collect();
+        for point in [P2(4597.0, -3177.0), P2(4603.0, -3183.0)] {
+            let covering = bands.iter().filter(|band| crate::geom::contains(band, point)).count();
+            assert_eq!(covering, 1, "the inner finish square is split at 45 degrees, no void, no overlap, at {point:?}: {bands:?}");
+        }
+        // The outline keeps the mitre the walls had before the snapshot: the
+        // corner cap runs on the diagonal, no straight elbow on the wall top.
+        let outline = crate::walls::outline_filtered_in_phase(&s.model, ids[0], None, &|_| true, Some("New Construction"));
+        assert!(
+            outline.iter().any(|p| (p.0 - 4725.0).abs() < 1e-6 && (p.1 + 3305.0).abs() < 1e-6),
+            "the cap passes through the centre-line crossing on the diagonal: {outline:?}"
+        );
+
+        // Fabio's cement substrate between concrete and ceramic, 26/12/2026: with
+        // three layers the separation at the meeting stood out, a gap where the
+        // walls should meet. Layer by layer the meeting closes at 45 degrees:
+        // the ceramic square and the substrate square are each covered once,
+        // no band stopping short and none entering the neighbour.
+        let mut s = Session::new();
+        let ids = run(&mut s, "wall", json!({"points": [[-5520, -3310], [4730, -3310], [4730, 1565]], "type": "Generic - 250mm"}))["ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_u64().unwrap())
+            .collect::<Vec<_>>();
+        let layers = json!([
+            {"function": "finish", "material": "Ceramic", "thickness": 10},
+            {"function": "substrate", "material": "Cement", "thickness": 20},
+            {"function": "structure", "material": "Concrete", "thickness": 250},
+        ]);
+        for id in &ids {
+            run(&mut s, "wall_composition", json!({"id": id, "phase": "New Construction", "layers": layers}));
+        }
+        let ceramic: Vec<Vec<P2>> =
+            ids.iter().map(|id| crate::walls::layer_geometry_in_phase(&s.model, *id, None, Some("New Construction")).band(0)).collect();
+        let substrate: Vec<Vec<P2>> =
+            ids.iter().map(|id| crate::walls::layer_geometry_in_phase(&s.model, *id, None, Some("New Construction")).band(1)).collect();
+        for point in [P2(4577.0, -3157.0), P2(4583.0, -3163.0)] {
+            let covering = ceramic.iter().filter(|band| crate::geom::contains(band, point)).count();
+            assert_eq!(covering, 1, "the ceramic square is split at 45 degrees at {point:?}: {ceramic:?}");
+        }
+        for point in [P2(4589.0, -3169.0), P2(4601.0, -3181.0)] {
+            let covering = substrate.iter().filter(|band| crate::geom::contains(band, point)).count();
+            assert_eq!(covering, 1, "the substrate square is split at 45 degrees at {point:?}: {substrate:?}");
+            assert!(ceramic.iter().all(|band| !crate::geom::contains(band, point)), "no ceramic enters the substrate square at {point:?}");
+        }
+
+        // Three arms: the north wall's brick corners with the west wall's, and
+        // does not run south through the west wall's structure.
+        let mut s = Session::new();
+        let brick250 = json!([
+            {"function": "finish", "material": "Brick", "thickness": 10},
+            {"function": "structure", "material": "Concrete", "thickness": 250}
+        ]);
+        let west =
+            run(&mut s, "wall", json!({"points": [[-5520, 9490], [-3480, 9490]], "type": "Generic - 250mm"}))["ids"][0].as_u64().unwrap();
+        let north =
+            run(&mut s, "wall", json!({"points": [[-3480, 9490], [-3480, 17640]], "type": "Generic - 250mm"}))["ids"][0].as_u64().unwrap();
+        let _east =
+            run(&mut s, "wall", json!({"points": [[-3480, 9490], [2290, 9490]], "type": "Generic - 250mm"}))["ids"][0].as_u64().unwrap();
+        for id in [west, north] {
+            run(&mut s, "wall_composition", json!({"id": id, "phase": "New Construction", "layers": brick250}));
+        }
+        let north_band = crate::walls::layer_geometry_in_phase(&s.model, north, None, Some("New Construction")).band(0);
+        assert!(
+            !crate::geom::contains(&north_band, P2(-3610.0, 9500.0)),
+            "the north brick does not enter the west wall's structure: {north_band:?}"
+        );
+        assert!(north_band.iter().all(|p| p.1 >= 9615.0 - 1e-6), "the north brick stops at the west wall's core face: {north_band:?}");
+
+        // Ends offset 70 mm by their location lines: 100323 westward from
+        // (-3600, 9540), 100246 southward to (-3530, 9540), brick on the
+        // interior side of both. The corner is compound all the same, and the
+        // brick square x -3615..-3605, y 9615..9625 is covered once.
+        let mut s = Session::new();
+        let brick_in = json!([
+            {"function": "structure", "material": "", "thickness": 150},
+            {"function": "finish", "material": "Brick", "thickness": 10}
+        ]);
+        let small =
+            run(&mut s, "wall", json!({"points": [[-3600, 9540], [-5570, 9540]], "type": "Generic - 150mm"}))["ids"][0].as_u64().unwrap();
+        let return_wall =
+            run(&mut s, "wall", json!({"points": [[-3530, 17700], [-3530, 9540]], "type": "Generic - 150mm"}))["ids"][0].as_u64().unwrap();
+        for id in [small, return_wall] {
+            run(&mut s, "wall_composition", json!({"id": id, "phase": "New Construction", "layers": brick_in}));
+        }
+        let bands: Vec<_> = [small, return_wall]
+            .iter()
+            .map(|id| {
+                let geo = crate::walls::layer_geometry_in_phase(&s.model, *id, None, Some("New Construction"));
+                assert!(geo.compound_turns().contains(&Some(3)), "offset ends still corner compound: {:?}", geo.compound_turns());
+                geo.band(1)
+            })
+            .collect();
+        for point in [P2(-3614.0, 9616.0), P2(-3606.0, 9624.0)] {
+            let covering = bands.iter().filter(|band| crate::geom::contains(band, point)).count();
+            assert_eq!(covering, 1, "the offset corner's brick square is covered once at {point:?}: {bands:?}");
+        }
     }
 
     /// Fabio's small wall, 26/12/2026: Generic - 150mm, top attached, a Brick finish

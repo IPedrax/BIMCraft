@@ -5,6 +5,14 @@
 //! finishes either side of it may be any number, and the two walls need not carry the
 //! same ones — a finish one wall gains in a renovation and its neighbour does not still
 //! ends on the neighbour's face, as it does on site.
+//!
+//! Where a phase composition is in play the corner keeps the mitre the walls had
+//! before the snapshot: the outline is the ordinary diagonal cap and every layer
+//! boundary turns on the diagonal, the finishes meeting at 45 degrees. Extending
+//! the butt outline to snapshot walls turned meetings that were mitred into
+//! straight elbows, with graphic artefacts on the wall tops where Fabio's walls
+//! meet — the butt is the compound type's own corner, kept where no snapshot is
+//! involved, as it always was.
 use super::{Arm, WallEnd};
 use crate::geom::{self, P2};
 use crate::model::{Element, Function, Layer, Model, Wall};
@@ -18,6 +26,10 @@ pub(super) struct Butt {
     // Which band is the structure's, exterior first: the one `core` ends.
     pub(super) core_band: usize,
     pub(super) draw_seam: bool,
+    // A phase composition is in play: the corner mitres as it did before the
+    // snapshot, every band ending on the diagonal of its turns, the structure's
+    // included — no butt elbow in the outline or the core band.
+    pub(super) mitre: bool,
 }
 
 /// A wall's build-up in `phase` where a compound corner can share it: one structure
@@ -63,14 +75,20 @@ fn corner_layers<'a>(
     {
         return None;
     }
-    // An opening within the join can cut away a returning band. Leave it to the ordinary cap.
+    // An opening within the join can cut away a returning band. Leave the butt
+    // corner to the ordinary cap; a mitred composition corner is not barred —
+    // its bands end on the diagonal and the opening cuts them as it cuts any
+    // band. Barring it refused Fabio's 100137/100135 corner (a window near
+    // 100135's end), so 100137 mitred with the wall running on and its brick
+    // band ran through 100135's structure.
     let guid = m.guid(a.id);
-    let occupied = m.lookup().referrers(&guid).any(|id| {
-        let Some(e @ (Element::Door(o) | Element::Window(o))) = m.elements.get(id) else { return false };
-        let (middle, _) = m.opening_middle(o);
-        let station = if a.at_end { w.start.dist(w.end) - middle } else { middle };
-        m.opening_type_in_phase(e, phase).is_some_and(|t| station - t.width / 2.0 <= reach)
-    });
+    let occupied = !composed
+        && m.lookup().referrers(&guid).any(|id| {
+            let Some(e @ (Element::Door(o) | Element::Window(o))) = m.elements.get(id) else { return false };
+            let (middle, _) = m.opening_middle(o);
+            let station = if a.at_end { w.start.dist(w.end) - middle } else { middle };
+            m.opening_type_in_phase(e, phase).is_some_and(|t| station - t.width / 2.0 <= reach)
+        });
     (!occupied).then_some((layers, core))
 }
 
@@ -97,24 +115,39 @@ pub(super) fn corner(m: &Model, me: &Arm, other: &Arm, phase: Option<&str>) -> O
     // The walls need only stand together for some of their height: a corner where
     // one wall's top is offset from the other's, or their bases step, is the same
     // corner in plan, and the caps by height sort out where each stops. Requiring
-    // equal bases and tops refused most of Fabio's real corners.
-    if node(me, wall).dist(node(other, neighbour)) > 1e-6 || m.base_z(wall) >= m.top_z(neighbour) || m.base_z(neighbour) >= m.top_z(wall) {
+    // equal bases and tops refused most of Fabio's real corners. Their location
+    // lines need not end at the same point either: walls drawn on different lines
+    // meet with their ends offset by up to a thickness (`ends_meet`, which put
+    // these arms at the node), and the corner is still the crossing of their
+    // faces. Requiring coincident ends refused Fabio's 100323/100246 corner,
+    // offset 70 mm, and its finish bands mitred instead of closing.
+    let reach = me.thick.max(other.thick);
+    if node(me, wall).dist(node(other, neighbour)) > reach || m.base_z(wall) >= m.top_z(neighbour) || m.base_z(neighbour) >= m.top_z(wall) {
         return None;
     }
-    let reach = me.thick.max(other.thick);
     let composed = m.wall_snapshot_at(wall, phase).is_some() || m.wall_snapshot_at(neighbour, phase).is_some();
     let (mine, my_core) = corner_layers(m, me, reach, phase, composed)?;
     let (theirs, their_core) = corner_layers(m, other, reach, phase, composed)?;
     // Walk each arm clockwise to counterclockwise. Opposing sides meet in pairs: my
     // clockwise side against the other's counterclockwise, and the other way round.
-    // Which of a wall's sides is clockwise depends on which end leaves the node.
+    // Which of a wall's sides is clockwise depends on which end leaves the node:
+    // leaving from its end, its exterior face is clockwise; from its start, its
+    // interior face is. So the side of mine at the clockwise corner is exterior
+    // exactly when I leave from my end, and the side of the other's meeting it —
+    // its counterclockwise side — is exterior exactly when it leaves from its
+    // start. Pairing mine with the opposite designation of the other's, as an
+    // earlier version of this corner did, is only right when both walls leave
+    // from the same kind of end; drawn head to tail round a corner, as Fabio's
+    // yard walls are, exterior meets exterior and the pairing was wrong.
     let cw_is_exterior = |a: &Arm| a.at_end;
-    let agree = |my_exterior: bool| sides_agree(&side_layers(&mine, my_core, my_exterior), &side_layers(&theirs, their_core, !my_exterior));
+    let agree = |cw_side: bool| {
+        sides_agree(&side_layers(&mine, my_core, cw_side == me.at_end), &side_layers(&theirs, their_core, cw_side != other.at_end))
+    };
     // Where a phase composition is in play, finishes of unlike material still meet
     // on the corner's diagonal, as walls meet at 45 degrees: ceramic against brick
     // is cut on the bisector, neither entering the other nor leaving a void. The
     // material agreement is only asked of a corner no snapshot touches.
-    if !composed && (!agree(cw_is_exterior(me)) || !agree(!cw_is_exterior(me))) {
+    if !composed && (!agree(true) || !agree(false)) {
         return None;
     }
     let cross = |p, q| geom::line_intersection(p, p + me.way, q, q + other.way);
@@ -145,8 +178,26 @@ pub(super) fn corner(m: &Model, me: &Arm, other: &Arm, phase: Option<&str>) -> O
         let exterior = cw_side == cw_is_exterior(me);
         let from_core = if exterior { my_bounds[my_core] - my_bounds[k] } else { my_bounds[k] - my_bounds[my_core + 1] };
         // The neighbour's side that meets it, and how thick its finishes there are.
-        let their_side: f64 = side_layers(&theirs, their_core, !exterior).iter().map(|l| l.thickness).sum();
-        let into_theirs = (their_side - from_core).max(0.0);
+        // At the clockwise corner the neighbour's counterclockwise side meets mine,
+        // exterior exactly when it leaves from its start; at the other corner its
+        // clockwise side, exterior exactly when it leaves from its end. Reading the
+        // opposite side's thickness here — the pairing an earlier version made —
+        // cut every finish band of a head-to-tail corner by the wrong side: where
+        // the finish was on the corner's inner side both bands stopped at the
+        // corner point and left the finish square empty (Fabio's yard walls,
+        // ceramic inside), and where it was on the outer side both bands ran over
+        // the square and overlapped, which same-material finishes hid (his
+        // 100386/100387 corner, the one that looked right).
+        let their_side: f64 = side_layers(&theirs, their_core, cw_side != other.at_end).iter().map(|l| l.thickness).sum();
+        let my_side: f64 = side_layers(&mine, my_core, exterior).iter().map(|l| l.thickness).sum();
+        // Unlike build-ups on the meeting side — Fabio's 100386 gained a cement
+        // substrate its neighbour 100387 did not — still split the finish region
+        // on one shared polyline: straight along the thicker side's excess, then
+        // diagonal. Clamping the crossing to both sides' thicknesses is that
+        // polyline; running a boundary to the neighbour's face instead overlapped
+        // the neighbour's finish band in the corner square, coplanar faces
+        // disputing depth as the camera moved.
+        let into_theirs = (their_side - from_core).abs().min(my_side).min(their_side);
         if cw_side {
             // My boundary line, `d` in from my clockwise face; the neighbour's line
             // `into_theirs` in from its counterclockwise face.
@@ -193,8 +244,23 @@ pub(super) fn corner(m: &Model, me: &Arm, other: &Arm, phase: Option<&str>) -> O
         // only the core's order follows the way the wall leaves the node.
         core.reverse();
     }
+    // With a snapshot in play the outline is the mitre cap the walls had before
+    // it — corner point, centre-line crossing, corner point — and the bands end
+    // on their turns' diagonal. Without one, the compound type's butt outline.
+    let outline = if composed {
+        let hub = geom::line_intersection(me.centre, me.centre + me.way, other.centre, other.centre + other.way).unwrap_or(elbow);
+        vec![cw, hub, ccw]
+    } else {
+        vec![cw, core_cw, elbow, core_ccw, ccw]
+    };
     Some(WallEnd {
-        outline: vec![cw, core_cw, elbow, core_ccw, ccw],
-        butt: Some(Butt { turns, core, core_band: my_core, draw_seam: !through && mine[my_core].material != theirs[their_core].material }),
+        outline,
+        butt: Some(Butt {
+            turns,
+            core,
+            core_band: my_core,
+            draw_seam: !composed && !through && mine[my_core].material != theirs[their_core].material,
+            mitre: composed,
+        }),
     })
 }

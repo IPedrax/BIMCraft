@@ -817,7 +817,28 @@ fn end_geometry(
     let upright = |id: Id| m.wall(id).is_none_or(|x| x.slant == 0.0);
     let clad = m.wall_layers_at(w, phase).iter().any(|l| l.function != Function::Structure);
     if !through && upright(me.id) && (n == 2 || clad) {
-        for other in [prev, next] {
+        // At a node of three or more arms both neighbours may be perpendicular:
+        // the wall this one corners with, and the wall running on past the corner
+        // in line with it. The corner is with the clad neighbour — the one whose
+        // finishes these finishes meet. Trying the arms in angular order took
+        // whichever came first: Fabio's 100137 cornered with the unclad 100239
+        // running on instead of the brick 100135, so its brick band ran past the
+        // corner, through 100135's structure, and showed as a thin line on the
+        // far face. A clad neighbour is tried first; an unclad one still closes
+        // the corner where no clad neighbour does.
+        let clad_neighbour = |a: &Arm| {
+            m.wall(a.id).is_some_and(|o| {
+                m.wall_snapshot_at(o, phase).is_some() || m.wall_layers_at(o, phase).iter().any(|l| l.function != Function::Structure)
+            })
+        };
+        // Every perpendicular arm is a candidate, not only the angular
+        // neighbours: at Fabio's node the wall above (100323) also ends near
+        // 100137's start, so the brick 100135 was neither prev nor next and
+        // was never tried. Clad neighbours first, angular neighbours before
+        // the rest.
+        let mut candidates: Vec<&Arm> = arms.iter().filter(|a| a.id != me.id && me.way.dot(a.way).abs() < 1e-9).collect();
+        candidates.sort_by_key(|a| (!clad_neighbour(a), a.id != prev.id && a.id != next.id));
+        for other in candidates {
             if other.id != me.id
                 && upright(other.id)
                 && me.way.dot(other.way).abs() < 1e-9
@@ -827,18 +848,13 @@ fn end_geometry(
             }
         }
     }
-    // Walls of unlike thickness running on from one another end square at the node,
-    // with a clean step where the thickness changes, instead of mitring on the
-    // diagonal through the hub. Only collinear: running an arm on to the far face of
-    // a perpendicular wall, as an earlier version of this rule did, sent its finish
-    // band inside the neighbour — a finish stops at the obstacle it meets, as it
-    // stops at a door or a window — and broke joins that had been sound. A
-    // perpendicular meeting is the compound corner above, or the ordinary mitre.
-    let unlike = arms.iter().any(|a| (a.thick - me.thick).abs() > TOL);
-    let collinear = arms.iter().all(|a| me.way.dot(a.way).abs() > 1.0 - 1e-9);
-    if unlike && collinear && !through && arms.iter().all(|a| !a.leans) {
-        return WallEnd::plain(vec![me.cw, me.ccw]);
-    }
+    // Walls of unlike thickness running on from one another mitre on the diagonal
+    // through the hub, as they always did. A square-end rule here — and, before
+    // it, running an arm on to the far face of a perpendicular wall — turned
+    // meetings that were at 45 degrees into straight ones with graphic artefacts
+    // on the wall tops, and sent finish bands inside neighbours. The mitre is
+    // the meeting; a finish follows it and stops at the obstacle it meets, as it
+    // stops at a door or a window.
     let node = if at_end { w.end } else { w.start };
     let limit = arms.iter().map(|a| a.thick).fold(0.0, f64::max);
     // Where a wall leans, the walls' centre lines cross elsewhere at this height than at their foot: the corner is there, and
@@ -1132,11 +1148,13 @@ impl LayerGeometry {
         let mut ring: Vec<_> = a.iter().chain(b.iter().rev()).copied().collect();
         let n = ring.len();
         if let Some(start) = &self.butt[0]
+            && !start.mitre
             && k == start.core_band
         {
             [ring[0], ring[n - 1]] = start.core;
         }
         if let Some(end) = &self.butt[1]
+            && !end.mitre
             && k == end.core_band
         {
             [ring[a.len() - 1], ring[a.len()]] = end.core;
