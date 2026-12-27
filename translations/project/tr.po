@@ -1570,7 +1570,7 @@ msgstr "Profil"
 
 #: crates/core/src/commands.rs:9370
 #: crates/core/src/commands.rs:9425
-#: crates/core/src/engine.rs:1878
+#: crates/core/src/engine.rs:1882
 msgid "Project"
 msgstr "Proje"
 

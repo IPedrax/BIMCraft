@@ -2177,7 +2177,7 @@ msgstr ""
 msgid "Aligned to Selected Views"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:3830
+#: crates/ui-egui/src/orbit.rs:3831
 msgid "Aligned to wall"
 msgstr ""
 
@@ -16302,7 +16302,7 @@ msgid "Home"
 msgstr "Start"
 
 #: crates/ui-egui/src/footer.rs:388
-#: crates/ui-egui/src/orbit.rs:4560
+#: crates/ui-egui/src/orbit.rs:4562
 msgid "Home View"
 msgstr "Startansicht"
 
@@ -25249,7 +25249,7 @@ msgstr ""
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "Eine Ecke, eine Kante oder eine Fläche des Modells zum Bemaßen wählen."
 
-#: crates/ui-egui/src/orbit.rs:4274
+#: crates/ui-egui/src/orbit.rs:4275
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr ""
 
@@ -25257,7 +25257,7 @@ msgstr ""
 msgid "Pick a curved wall or an arc."
 msgstr "Eine gekrümmte Wand oder einen Bogen wählen."
 
-#: crates/ui-egui/src/orbit.rs:4188
+#: crates/ui-egui/src/orbit.rs:4189
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Fläche einer Wand, eines Bodens, einer Decke oder eines Dachs wählen, um es darauf zu platzieren."
 
@@ -40072,7 +40072,7 @@ msgstr ""
 msgid "Wall clearance"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:3829
+#: crates/ui-egui/src/orbit.rs:3830
 msgid "Wall clearance {}"
 msgstr ""
 
@@ -41367,7 +41367,7 @@ msgstr ""
 #: crates/ui-egui/src/canvas.rs:5202
 #: crates/ui-egui/src/editor/document.rs:2416
 #: crates/ui-egui/src/footer.rs:397
-#: crates/ui-egui/src/orbit.rs:4563
+#: crates/ui-egui/src/orbit.rs:4565
 #: crates/ui-egui/src/view_house.rs:1010
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
@@ -41862,11 +41862,11 @@ msgstr ""
 msgid "click on the curtain wall"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:4392
+#: crates/ui-egui/src/orbit.rs:4394
 msgid "click on the floor's top"
 msgstr "auf die Oberseite des Bodens klicken"
 
-#: crates/ui-egui/src/orbit.rs:4246
+#: crates/ui-egui/src/orbit.rs:4247
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr ""
 
@@ -42776,7 +42776,7 @@ msgstr "dieser Rechner"
 msgid "this project has no level or reference plane to set"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:4232
+#: crates/ui-egui/src/orbit.rs:4233
 #: crates/ui-egui/src/paper.rs:405
 #: crates/ui-egui/src/section.rs:1086
 msgid "this tool works in plan views: open one from the Project Browser"
@@ -43779,7 +43779,7 @@ msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:10766
 #: crates/ui-egui/src/orbit/gutters.rs:156
-#: crates/ui-egui/src/orbit.rs:3901
+#: crates/ui-egui/src/orbit.rs:3902
 #: crates/ui-egui/src/route_draw.rs:151
 msgid "{} of {} {}"
 msgstr "{} von {} {}"
