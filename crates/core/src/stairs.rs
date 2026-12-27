@@ -7,6 +7,7 @@ use crate::model::{Element, Model, RAILING_INSET, Railing, Ramp, Side, Stair, St
 use crate::units::Units;
 use crate::walls::Plane;
 
+pub mod measure;
 pub mod treads;
 pub mod trim;
 
@@ -1837,6 +1838,19 @@ pub fn overlap_said(m: &Model, by: f64) -> String {
 /// height from a step up to its underside, and the steps under it that are short of `least`, in plan. A floor or a
 /// ceiling cut open over a step (an opening of its own, or a shaft through it) is not over it.
 pub fn headroom(m: &Model, st: &Stair, least: f64) -> Vec<(crate::model::Id, f64, Vec<Vec<P2>>)> {
+    let mut out = Vec::new();
+    for (id, steps) in over_steps(m, st, least) {
+        let short: Vec<(Vec<P2>, f64)> = steps.into_iter().filter(|(_, _, h)| *h < least - 1e-6).map(|(r, _, h)| (r, h)).collect();
+        if let Some(least_here) = short.iter().map(|(_, c)| *c).reduce(f64::min) {
+            out.push((id, least_here, short.into_iter().map(|(r, _)| r).collect()));
+        }
+    }
+    out
+}
+
+/// What is over a stair's steps, no higher over them than `least` (and some of what is), each with the steps under it: the
+/// step's outline, its height, and how far over it the thing is, never less than nothing.
+pub(crate) fn over_steps(m: &Model, st: &Stair, least: f64) -> Vec<(crate::model::Id, Vec<(Vec<P2>, f64, f64)>)> {
     let steps = treads(m, st);
     let Some(lowest) = steps.iter().map(|(_, z)| *z).reduce(f64::min) else { return Vec::new() };
     let highest = steps.iter().map(|(_, z)| *z).fold(lowest, f64::max);
@@ -1942,13 +1956,13 @@ pub fn headroom(m: &Model, st: &Stair, least: f64) -> Vec<(crate::model::Id, f64
                 .map(|q| bottom.at(q) - z)
                 .reduce(f64::min)
         };
-        let short: Vec<(&Vec<P2>, f64)> = (steps.iter())
+        let under: Vec<(Vec<P2>, f64, f64)> = (steps.iter())
             // A step under its top: one inside its thickness has no headroom at all.
             .filter(|(_, z)| *z < *top - 1.0)
-            .filter_map(|(r, z)| clear(r, *z).filter(|h| *h < least - 1e-6).map(|h| (r, h.max(0.0))))
+            .filter_map(|(r, z)| clear(r, *z).map(|h| (r.clone(), *z, h.max(0.0))))
             .collect();
-        if let Some(least_here) = short.iter().map(|(_, c)| *c).reduce(f64::min) {
-            out.push((*id, least_here, short.into_iter().map(|(r, _)| r.clone()).collect()));
+        if !under.is_empty() {
+            out.push((*id, under));
         }
     }
     out

@@ -590,7 +590,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// (`RunType::drip`, `Run::drip`), and the Irrigation Sprinkler and Irrigation Valve family categories; a build that reads up
 /// to 39 would leave irrigation pipes out, draw a following pipe at its stored offsets, lose drip rates on save, and
 /// leave a zone valve's place in its valve box (`Component::in_box`) out. A file of 39 needs no step: it holds none.
-pub const FORMAT: u32 = 40;
+/// 46: a dimension measures to a stair's lines by name, in a section or an elevation too (`Face::Stair`), and reads its steps
+/// (`Dimension::steps`); a build that reads up to 45 would refuse the reference. A file of 45 needs no step: it holds none.
+pub const FORMAT: u32 = 46;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -2197,6 +2199,9 @@ pub enum Face {
     /// ([`Model::component_reference_lines`]). Its datums are its `Centre` (Center (Front/Back)) and `Across` (Center
     /// (Left/Right)), as a column's centre lines are. New in file format 21.
     Plane(Guid),
+    /// One of a stair's lines by name: a flight's foot, head or clear side, or where its headroom is least. New in file
+    /// format 46.
+    Stair(crate::stairs::measure::StairLine),
     /// The top and the bottom of what a section or an elevation sees edge on: a floor's or a ceiling's faces, a wall's top
     /// and base, a door's or a window's head and sill, a column's top and base. Only a section's or an elevation's
     /// dimension measures to them ([`crate::drawing_plane::reference`]). New in file format 21.
@@ -2255,6 +2260,7 @@ impl Face {
             Face::Start => "start",
             Face::End => "end",
             Face::Edge(_) => "edge",
+            Face::Stair(l) => l.name(),
             Face::Plane(_) => "reference plane",
             Face::Top => "top",
             Face::Bottom => "bottom",
@@ -2425,6 +2431,10 @@ pub struct Dimension {
     /// Whether a number too wide for its segment moves past the outer witness line; on unless turned off.
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub auto_text_outside: bool,
+    /// A segment between two of one stair's heights or risers reads its steps too: 12 risers at 6 7/8" = 6' 10 1/2"
+    /// ([`crate::stairs::measure::between`]). New in file format 46.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub steps: bool,
 }
 
 impl Default for Dimension {
@@ -2449,6 +2459,7 @@ impl Default for Dimension {
             locked: Vec::new(),
             alignment: false,
             auto_text_outside: true,
+            steps: false,
         }
     }
 }
@@ -14779,6 +14790,7 @@ impl Model {
             Face::Start => (c.at - u * w - v * d, c.at - u * w + v * d),
             Face::End => (c.at + u * w - v * d, c.at + u * w + v * d),
             Face::Edge(_)
+            | Face::Stair(_)
             | Face::Plane(_)
             | Face::Top
             | Face::Bottom
@@ -14819,7 +14831,14 @@ impl Model {
                 .get(i as usize)
                 .copied()
                 .ok_or_else(|| format!("stair {} has no edge {i} any more: it was changed; measure to it again", r.id)),
-            (Some(Element::Stair(_)), _) => Err(format!("stair {}'s lines are its edges (`face`: {{\"edge\": n}})", r.id)),
+            (Some(Element::Stair(st)), Face::Stair(l)) => {
+                crate::stairs::measure::in_plan(self, st, l).map_err(|e| format!("stair {}: {e}", self.shown(r.id)))
+            }
+            (Some(Element::Stair(_)), _) => Err(format!(
+                "stair {}'s lines are its edges (`face`: {{\"edge\": n}}) and its flights' (`face`: {{\"stair\": {{\"foot\": 0}}}})",
+                r.id
+            )),
+            (_, Face::Stair(_)) => Err(format!("element {} has no flights; only a stair does", r.id)),
             (_, Face::Edge(_)) => Err(format!("element {} has no numbered edges; only a stair does", r.id)),
             // A component's lines are its family's reference planes, placed where it stands.
             (Some(Element::Component(c)), face) => {
@@ -14881,6 +14900,7 @@ impl Model {
                     | Face::Right
                     | Face::Across
                     | Face::Edge(_)
+                    | Face::Stair(_)
                     | Face::Plane(_)
                     | Face::Top
                     | Face::Bottom
@@ -14914,6 +14934,7 @@ impl Model {
                     | Face::Right
                     | Face::Across
                     | Face::Edge(_)
+                    | Face::Stair(_)
                     | Face::Plane(_)
                     | Face::Top
                     | Face::Bottom
@@ -15364,6 +15385,7 @@ impl Model {
                     Some(*sum)
                 });
                 match t.string {
+                    crate::dims::DimString::Continuous if d.steps => self.stepped_labels(d, &values, &length),
                     crate::dims::DimString::Continuous => values.iter().map(|&v| length(v)).collect(),
                     crate::dims::DimString::Baseline => sums.map(length).collect(),
                     crate::dims::DimString::Ordinate => std::iter::once(0.0).chain(sums).map(length).collect(),
@@ -15382,6 +15404,23 @@ impl Model {
                 _ if equal => t.equality_text.clone(),
                 r if !r.is_empty() => r.to_string(),
                 _ => format!("{}{v}{}", d.text(i, "prefix"), d.text(i, "suffix")),
+            })
+            .collect()
+    }
+
+    /// A dimension's lengths with the steps each is of, where it is of a stair's: how many risers or treads, and how long each.
+    fn stepped_labels(&self, d: &Dimension, values: &[f64], length: &impl Fn(f64) -> String) -> Vec<String> {
+        let (_, stations) = self.stations(d);
+        (values.iter().enumerate())
+            .map(|(i, &v)| {
+                let (Some((_, _, a)), Some((_, _, b))) = (stations.get(i), stations.get(i + 1)) else { return length(v) };
+                let Some(steps) = crate::stairs::measure::between(self, d.view, a, b, v) else { return length(v) };
+                let words = if steps.risers {
+                    self.language.word("{count} risers at {each} = {total}")
+                } else {
+                    self.language.word("{count} treads at {each} = {total}")
+                };
+                (words.replace("{count}", &steps.count.to_string())).replace("{each}", &length(steps.each)).replace("{total}", &length(v))
             })
             .collect()
     }
