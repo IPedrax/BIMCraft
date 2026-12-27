@@ -5911,6 +5911,40 @@ impl BimApp {
         }
     }
 
+    /// Number Stairs: every stair of the project given its number, and how many got one said in the status line.
+    pub(crate) fn number_stairs(&mut self) {
+        let Some(reply) = self.run("stair_numbers", json!({})) else { return };
+        let n = reply["numbered"].as_array().map_or(0, Vec::len);
+        let text = match n {
+            0 if self.session.model.elements.values().any(|e| matches!(e, Element::Stair(_))) => {
+                t("Every stair has a number already, and keeps it.").to_string()
+            }
+            0 => t("The project has no stairs to number.").to_string(),
+            1 => t("Numbered 1 stair. Its number is its Mark, which tags and schedules read.").to_string(),
+            n => tf("Numbered {} stairs. A stair's number is its Mark, which tags and schedules read.", &[&n.to_string()]),
+        };
+        self.status = Status { text, error: false, folders: Vec::new() };
+    }
+
+    /// The one stair selected, where the view shown is one its dimensions can stand in: a plan, a section or an elevation.
+    pub(crate) fn stair_to_dimension(&self) -> Option<Id> {
+        let [id] = self.selected_stairs()[..] else { return None };
+        matches!(self.sheet, Sheet::Plan(_) | Sheet::Section(_)).then_some(id)
+    }
+
+    /// Dimension Stair: stair `id`'s dimensions placed in the view shown, and how many said in the status line.
+    pub(crate) fn dimension_stair(&mut self, id: Id) {
+        let (Sheet::Plan(view) | Sheet::Section(view)) = self.sheet else { return };
+        let view = self.session.model.guid(view);
+        let Some(reply) = self.run("stair_dimensions", json!({"id": id, "view": view})) else { return };
+        let text = match reply["placed"].as_array().map_or(0, Vec::len) {
+            0 => t("This view has this stair's dimensions already.").to_string(),
+            1 => t("Placed 1 dimension. It follows the stair.").to_string(),
+            n => tf("Placed {} dimensions. They follow the stair.", &[&n.to_string()]),
+        };
+        self.status = Status { text, error: false, folders: Vec::new() };
+    }
+
     /// The middle of what's selected: where Rotate turns it about until told otherwise.
     fn middle(&self) -> Option<P2> {
         // While sketching, the lines picked.
@@ -8297,30 +8331,33 @@ impl BimApp {
                 (Icon::Ceiling, "Ceiling", msg!("Ceiling: click inside a room for a ceiling out to its walls"), Tool::Ceiling),
             ],
         );
-        self.tools(
-            ui,
-            msg!("Circulation"),
-            &[
-                (
-                    Icon::Stair,
-                    "Stair",
-                    msg!("Stair: click where the stair starts, then where each flight or landing ends"),
-                    Tool::Stair(Vec::new()),
-                ),
-                (
-                    Icon::Ramp,
-                    "Ramp",
-                    msg!("Ramp: click where it starts, then where its run ends; a landing turns it"),
-                    Tool::Ramp(Vec::new()),
-                ),
-                (
-                    Icon::Railing,
-                    "Railing",
-                    msg!("Railing: click a stair or a ramp for one down each side, or click a path and press Enter"),
-                    Tool::Railing(Vec::new()),
-                ),
-            ],
-        );
+        let circulation: Tools = &[
+            (
+                Icon::Stair,
+                "Stair",
+                msg!("Stair: click where the stair starts, then where each flight or landing ends"),
+                Tool::Stair(Vec::new()),
+            ),
+            (Icon::Ramp, "Ramp", msg!("Ramp: click where it starts, then where its run ends; a landing turns it"), Tool::Ramp(Vec::new())),
+            (
+                Icon::Railing,
+                "Railing",
+                msg!("Railing: click a stair or a ramp for one down each side, or click a path and press Enter"),
+                Tool::Railing(Vec::new()),
+            ),
+        ];
+        panel(ui, msg!("Circulation"), |ui| {
+            for (icon, label, tip, tool) in circulation {
+                self.model_tool(ui, *icon, label, tip, tool);
+            }
+            // In the panel's list and the palette only, as the tools the ribbon has no width for: it is pressed once in a while.
+            let tip = msg!(
+                "Number Stairs: give every stair of the project its number (Stair 1, Stair 2, …), from the lowest level up. A stair that has a number keeps it."
+            );
+            if ribbon::listing() && big_button(ui, Icon::StairNumber, msg!("Number Stairs"), false, tip).clicked() {
+                self.number_stairs();
+            }
+        });
         // The area tools came after the tab was laid out: a window too narrow for them hands them over to the panel's list
         // before any other panel gives a tool up, so Room, Room Separator and the panels after them stay where they were.
         // On an area plan its own two tools are the next step, so they come first and are the ones kept.
@@ -9730,6 +9767,14 @@ impl BimApp {
                     if multi && big_button(ui, Icon::StairLevels, "Separate Storeys", false, tip).clicked() {
                         self.run("stair_storeys", json!({"id": id}));
                     }
+                }
+                let tip = msg!(
+                    "Dimension Stair: place this stair's dimensions in this view. A plan gets its treads and clear width; a section or an elevation its risers, whole rise and least headroom. They follow the stair."
+                );
+                if let Some(id) = self.stair_to_dimension()
+                    && big_button(ui, Icon::StairDimension, msg!("Dimension Stair"), false, tip).clicked()
+                {
+                    self.dimension_stair(id);
                 }
                 let tip = msg!("Code Check: see which building code rules this stair breaks, and what to change");
                 if let [id] = stairs.as_slice()

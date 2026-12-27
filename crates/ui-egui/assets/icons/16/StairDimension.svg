@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>StairDimension</title>
+<g transform="translate(0.38 0.48) scale(0.6569)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3.5 14.5v-3.7h4.8V7.1h4.8V3.4H18" fill="none"/>
+<path d="M3.5 19h14.5 M3.5 17v3.6 M18 17v3.6" fill="none"/>
+</g>
+</g>
+</svg>

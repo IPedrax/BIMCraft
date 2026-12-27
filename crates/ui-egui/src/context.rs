@@ -123,6 +123,8 @@ pub(crate) enum Action {
     Repeat,
     /// Recent Commands: `None` is the item that opens the list of the tools started last; `Some` the one picked from it.
     Recent(Option<u8>),
+    /// Dimension Stair: the selected stair's dimensions placed in the view shown.
+    DimensionStair,
 }
 
 impl Action {
@@ -148,6 +150,7 @@ impl Action {
             Action::StraightenLeader => msg!("Straighten Leader"),
             Action::ReattachLeader => msg!("Reattach Leader"),
             Action::PickNewHost => msg!("Pick New Host"),
+            Action::DimensionStair => msg!("Dimension Stair"),
             Action::SelectAllInstances => msg!("Select All Instances"),
             Action::SelectInstances(InstanceScope::View) => msg!("Visible in View"),
             Action::SelectInstances(InstanceScope::Project) => msg!("In Entire Project"),
@@ -355,6 +358,10 @@ impl BimApp {
                 if family {
                     edits.push(Item::new(Action::EditFamily, self.family_in_hand().is_some()));
                 }
+                // One stair, in a view its dimensions can stand in.
+                if self.stair_to_dimension().is_some() {
+                    edits.push(Item::new(Action::DimensionStair, true));
+                }
                 edits.extend([
                     Item::new(Action::EditType, self.can_edit_type()),
                     Item::new(
@@ -551,6 +558,11 @@ impl BimApp {
             Action::RestoreExcluded => self.restore_excluded(),
             Action::Delete => self.delete(),
             Action::PickNewHost => self.start_rehost(),
+            Action::DimensionStair => {
+                if let Some(id) = self.stair_to_dimension() {
+                    self.dimension_stair(id);
+                }
+            }
             Action::WorkPlane => self.open_work_plane(),
             Action::SelectAlongGrid => self.select_along_grid(),
             Action::ReloadCad => {

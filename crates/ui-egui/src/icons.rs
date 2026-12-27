@@ -275,6 +275,8 @@ icon_names! {
     TreadLock,
     StairFromTop,
     StairCheck,
+    StairNumber,
+    StairDimension,
     StairSketch,
     StairLevels,
     Fillet,
@@ -1424,6 +1426,19 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             // Steps, and a tick.
             g.line(&[(3.0, 21.0), (3.0, 17.0), (7.0, 17.0), (7.0, 13.0), (11.0, 13.0), (11.0, 9.0), (15.0, 9.0)]);
             g.line(&[(13.0, 17.0), (16.0, 20.0), (21.0, 13.0)]);
+        }
+        Icon::StairNumber => {
+            // Steps, and a number in its ring.
+            g.line(&[(3.0, 21.0), (3.0, 17.0), (7.0, 17.0), (7.0, 13.0), (11.0, 13.0), (11.0, 9.0), (15.0, 9.0)]);
+            g.circle((17.0, 16.5), 4.5);
+            g.line(&[(16.0, 15.2), (17.3, 14.2), (17.3, 19.0)]);
+        }
+        Icon::StairDimension => {
+            // Steps, and a dimension line under them with its two ticks.
+            g.line(&[(3.0, 16.0), (3.0, 12.0), (8.0, 12.0), (8.0, 8.0), (13.0, 8.0), (13.0, 4.0), (18.0, 4.0)]);
+            g.line(&[(3.0, 20.0), (18.0, 20.0)]);
+            g.line(&[(3.0, 18.0), (3.0, 22.0)]);
+            g.line(&[(18.0, 18.0), (18.0, 22.0)]);
         }
         Icon::StairSketch => {
             // Risers as loose lines, each with its two ends.
