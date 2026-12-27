@@ -15421,9 +15421,17 @@ impl Model {
                     self.language.word("{count} treads at {each} = {total}")
                 };
                 // A step's size reads in inches alone, as steps are called out: 6 7/8", never 0'-6 7/8".
-                let each = t.step_length(self.units, self.decimals, steps.count, steps.each).unwrap_or_else(|| length(steps.each));
+                let total = length(v);
+                let each = t.step_length(self.units, self.decimals, steps.count, steps.each).unwrap_or_else(|| {
+                    // A fraction takes no more places: a size that doesn't make the total as shown is marked as rounded.
+                    let shown = length(steps.each);
+                    let units = t.units.unwrap_or(self.units);
+                    let off =
+                        units.parse(&shown).zip(units.parse(&total)).is_some_and(|(e, v)| (e * f64::from(steps.count) - v).abs() > 1.0);
+                    if units.imperial() && off { format!("{shown}±") } else { shown }
+                });
                 let each = each.strip_prefix("0'-").map_or(each.as_str(), |inches| inches.strip_prefix("0 ").unwrap_or(inches));
-                (words.replace("{count}", &steps.count.to_string())).replace("{each}", each).replace("{total}", &length(v))
+                (words.replace("{count}", &steps.count.to_string())).replace("{each}", each).replace("{total}", &total)
             })
             .collect()
     }
