@@ -313,17 +313,31 @@ fn tab_sets_a_lists_level_with_the_pointer_over_the_drawing_and_esc_closes_its_m
     assert!(!egui::Popup::is_any_open(&h.ctx) && h.state().note_edit.is_some());
 }
 
-/// Find (Ctrl+K) opens the windows the ribbon's buttons do.
+/// Find (Ctrl+K) opens the windows the ribbon's buttons do, one in the other's place; Esc closes the one open, its field in use
+/// or not, after a tool in hand.
 #[test]
 fn find_opens_find_replace_and_spelling() {
     let mut h = app(BOX);
-    for query in ["spell", "find/"] {
-        chord(&mut h, Modifiers::COMMAND, Key::K);
+    let find = |h: &mut Harness<'_, BimApp>, query: &str| {
+        chord(h, Modifiers::COMMAND, Key::K);
         h.event(egui::Event::Text(query.to_string()));
         h.run();
-        key(&mut h, Key::Enter);
-    }
-    assert!(h.state().spelling.is_some() && h.state().find_replace.is_some());
+        key(h, Key::Enter);
+    };
+    let open = |h: &Harness<'_, BimApp>| (h.state().spelling.is_some(), h.state().find_replace.is_some());
+    find(&mut h, "spell");
+    assert_eq!(open(&h), (true, false));
+    find(&mut h, "find/");
+    assert_eq!(open(&h), (false, true));
+    assert!(h.ctx.text_edit_focused());
+    key(&mut h, Key::Escape);
+    assert_eq!(open(&h), (false, false));
+    find(&mut h, "spell");
+    text_tool(&mut h);
+    key(&mut h, Key::Escape);
+    assert_eq!((open(&h), h.state().tool.clone()), ((true, false), Tool::Modify));
+    key(&mut h, Key::Escape);
+    assert_eq!(open(&h), (false, false));
 }
 
 /// A note joined with the one before it on another sheet: that sheet opens, where its text is now.
