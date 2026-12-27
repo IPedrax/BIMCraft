@@ -1307,7 +1307,7 @@ fn a_railing_goes_up_a_stair_core_as_one_round_its_well_and_closes_it_at_the_top
     // The handrail ends with the stair, run on and back to the guard; the guard goes on.
     let far = |name: &str| {
         let rails = parts.iter().filter(|p| p.at.name == name && !p.bracket);
-        rails.filter_map(|p| if let Piece::Sweep { path, .. } = &p.piece { path.last().copied() } else { None }).last().unwrap()
+        rails.filter_map(|p| if let Piece::Sweep { path, .. } = &p.piece { path.last().copied() } else { None }).next_back().unwrap()
     };
     assert!((far("Top")[0] - -550.0).abs() < 60.0 && far("Hand")[0] > 700.0, "{:?} {:?}", far("Top"), far("Hand"));
     let arms = parts.iter().filter(|p| p.bracket).count();
