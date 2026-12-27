@@ -1389,3 +1389,21 @@ fn a_core_with_a_storey_too_low_for_its_flights_has_a_railing_on_each() {
     }
     assert_eq!(n, 6);
 }
+
+#[test]
+fn a_handrail_along_a_line_of_its_own_ends_where_it_was_drawn() {
+    let mut s = Session::new();
+    for ends in ["open", "guard", "wall", "floor"] {
+        run(
+            &mut s,
+            "type",
+            json!({"category": "railing", "name": "Hand", "rails": [{"name": "Hand", "shape": "circle", "width": 38, "height": 914,
+                "role": "handrail", "run_on": {"top": 304.8, "bottom": 1, "ends": ends}}]}),
+        );
+        let id = run(&mut s, "railing", json!({"path": [[0, 0], [4000, 0]], "type": "Hand"}))["ids"][0].as_u64().unwrap();
+        let path = rail_line(&s, id, "Hand");
+        let (lo, hi) = path.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| (lo.min(p[0]), hi.max(p[0])));
+        assert!(lo > -100.0 && hi < 4100.0, "{ends}: {lo} to {hi}");
+        run(&mut s, "delete", json!({"ids": [id]}));
+    }
+}
