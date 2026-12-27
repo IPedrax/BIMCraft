@@ -3018,7 +3018,8 @@ pub static ALL: &[Command] = &[
          from its bottom (null: its type's); `extend_start` and `extend_end` run a rail on, level, past its ends, on top of \
          what its type says; `material` is its own (null: its type's); `params` its values of the project's instance \
          parameters for its category (railingrail, railingpost, railingbaluster, railingpanel); `reset` takes every change \
-         off it first. A part is the `index`th of its type's part `name` along the railing (a rail's pieces, a post's or a \
+         off it first. A change whose part the type no longer lays out is kept and listed in the reply's `waiting`; \
+         `forget_waiting` lets those go. A part is the `index`th of its type's part `name` along the railing (a rail's pieces, a post's or a \
          baluster's places, a panel's bays); a change is kept with its place, the tread or landing it is on and how far along that, so it \
          stays there when the type's spacing changes. Returns {parts: [{kind, name, index, category, ifc, material, excluded, …}]}, \
          every part the railing has; with no change, only that",
