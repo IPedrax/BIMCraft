@@ -1848,9 +1848,11 @@ pub fn headroom(m: &Model, st: &Stair, least: f64) -> Vec<(crate::model::Id, f64
     out
 }
 
-/// What is over a stair's steps, no higher over them than `least` (and some of what is), each with the steps under it: the
-/// step's outline, its height, and how far over it the thing is, never less than nothing.
-pub(crate) fn over_steps(m: &Model, st: &Stair, least: f64) -> Vec<(crate::model::Id, Vec<(Vec<P2>, f64, f64)>)> {
+/// A step with something over it: its outline, its height, and how far over it the thing is, never less than nothing.
+pub(crate) type UnderStep = (Vec<P2>, f64, f64);
+
+/// What is over a stair's steps, no higher over them than `least` (and some of what is), each with the steps under it.
+pub(crate) fn over_steps(m: &Model, st: &Stair, least: f64) -> Vec<(crate::model::Id, Vec<UnderStep>)> {
     let steps = treads(m, st);
     let Some(lowest) = steps.iter().map(|(_, z)| *z).reduce(f64::min) else { return Vec::new() };
     let highest = steps.iter().map(|(_, z)| *z).fold(lowest, f64::max);
@@ -1956,7 +1958,7 @@ pub(crate) fn over_steps(m: &Model, st: &Stair, least: f64) -> Vec<(crate::model
                 .map(|q| bottom.at(q) - z)
                 .reduce(f64::min)
         };
-        let under: Vec<(Vec<P2>, f64, f64)> = (steps.iter())
+        let under: Vec<UnderStep> = (steps.iter())
             // A step under its top: one inside its thickness has no headroom at all.
             .filter(|(_, z)| *z < *top - 1.0)
             .filter_map(|(r, z)| clear(r, *z).map(|h| (r.clone(), *z, h.max(0.0))))
