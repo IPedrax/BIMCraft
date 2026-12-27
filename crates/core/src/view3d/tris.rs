@@ -21,6 +21,8 @@ struct Look {
     part: u8,
     /// The material a component's face is painted ([`Tri::paint`]).
     paint: u32,
+    /// Its visibility bits: none, or a low-poly plant's ([`crate::family::visibility::soft`]).
+    vis: u32,
 }
 
 impl Look {
@@ -31,13 +33,14 @@ impl Look {
             Some(_) => return None,
             None => None,
         };
-        (t.vis == 0).then_some(Look {
+        (t.vis == 0 || crate::family::visibility::softness(t.vis).is_some()).then_some(Look {
             color: [t.color.0, t.color.1, t.color.2],
             tex: t.tex,
             curve,
             face: t.face,
             part: t.part,
             paint: t.paint,
+            vis: t.vis,
         })
     }
 }
@@ -71,7 +74,7 @@ impl Copied {
             tex: l.tex,
             curve: l.curve.map(|k| (owner, k)),
             face: l.face,
-            vis: 0,
+            vis: l.vis,
             part: l.part,
             paint: l.paint,
         })

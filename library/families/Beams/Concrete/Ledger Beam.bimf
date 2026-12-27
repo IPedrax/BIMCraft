@@ -1,0 +1,194 @@
+{
+ "category": "beam",
+ "forms": [
+  {
+   "code": "// Solids of a list, or one: moved, turned, mirrored, of a material\nfn mv(s, x, y, z) { if type_of(s) == \"array\" { s.map(|q| mv(q, x, y, z)) } else { s.move(x, y, z) } }\n// A section drawn in y (across) and z (up, its top at 0), run along x from -l / 2 to l / 2\nfn run(profile, l) { extrude(profile, l).rotate_x(90).rotate_z(90).move(-l / 2, 0, 0) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet o = [];\nlet a = w / 2;\nlet e = p.Ledge;\nlet k = p.Ledge_Depth;\nlet b = if p.Both_Sides { [[-a, 0], [-a, -d + k], [-a - e, -d + k], [-a - e, -d]] } else { [[-a, 0], [-a, -d]] };\no.push(run(polygon([[a + e, -d], [a + e, -d + k], [a, -d + k], [a, 0]] + b), p.Length).material(p.Concrete_Material));\n\no = mv(o, 0, 0, p.Top_Height);\no\n",
+   "from": 0.0,
+   "guid": "8b2b0652-d0fd-4bc9-81d9-a2d37daf0c94",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997888,
+   "to": 0.0,
+   "visibility": {
+    "plan": false
+   }
+  }
+ ],
+ "name": "Ledger Beam",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 300
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 600
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Ledge",
+   "value": 150
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Ledge Depth",
+   "value": 250
+  },
+  {
+   "group": "visibility",
+   "kind": "yesno",
+   "name": "Both Sides",
+   "value": true
+  },
+  {
+   "group": "dimensions",
+   "instance": true,
+   "kind": "length",
+   "name": "Top Height",
+   "value": 3000
+  },
+  {
+   "group": "dimensions",
+   "instance": true,
+   "kind": "length",
+   "name": "Length",
+   "value": 6000
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Concrete Material",
+   "value": "Cast Concrete"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "b3933868-8bae-4015-9a27-48138d7d66e0",
+   "id": 997889,
+   "line": [
+    [
+     "-Length / 2",
+     "-Width / 2"
+    ],
+    [
+     "Length / 2",
+     "-Width / 2"
+    ],
+    [
+     "Length / 2",
+     "Width / 2"
+    ],
+    [
+     "-Length / 2",
+     "Width / 2"
+    ],
+    [
+     "-Length / 2",
+     "-Width / 2"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "Inverted T 600": {},
+  "Inverted T 800": {
+   "Depth": 800,
+   "Ledge Depth": 350,
+   "Width": 400
+  },
+  "L 600": {
+   "Both Sides": false
+  }
+ },
+ "materials": {
+  "Cast Concrete": {
+   "color": [
+    178,
+    176,
+    170
+   ],
+   "texture": {
+    "kind": "concrete",
+    "size": [
+     1000,
+     1000
+    ]
+   }
+  }
+ }
+}

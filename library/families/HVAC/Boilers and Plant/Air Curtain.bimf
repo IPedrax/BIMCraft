@@ -1,0 +1,316 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    "Width / 2 - 120",
+    "-Depth / 2",
+    "Bottom Height + Height + 50"
+   ],
+   "direction": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "domain": "hydronic_supply",
+   "flow": "in",
+   "guid": "26ddb026-e42f-4a07-80e9-7ab00b8df8c6",
+   "id": 998129,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Heating supply",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Pipe Size",
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Width / 2 - 200",
+    "-Depth / 2",
+    "Bottom Height + Height + 50"
+   ],
+   "direction": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "domain": "hydronic_return",
+   "flow": "out",
+   "guid": "efa3cd65-e478-49b6-879f-e4c1f8561585",
+   "id": 998128,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Heating return",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Pipe Size",
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "-Width / 2 + 120",
+    "-Depth / 2",
+    "Bottom Height + Height"
+   ],
+   "classification": "equipment",
+   "direction": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "guid": "ceba4597-765a-4f18-9120-b48fa09b52bc",
+   "id": 998127,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 1,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet b = p.Bottom_Height;\no.push(stack([rr(-w / 2, -d, w / 2, 0, 14, b), rr(-w / 2, -d, w / 2, 0, 14, b + h - 60), rr(-w / 2, -d + 60, w / 2, 0, 14, b + h)]).material(p.Casing_Material));\no.push(bx(-w / 2 + 40, -d + 40, b - 4, w / 2 - 40, -d + 110, b).material(\"Screen\"));\no.push(bx(-w / 2 + 40, -d + 72, b - 10, w / 2 - 40, -d + 77, b - 2).material(p.Casing_Material));\nlet n = floor((w - 120) / 45.0).to_int();\nfor i in 0..n { o.push(bx(-w / 2 + 60 + i * 45, -d - 3, b + 50, -w / 2 + 84 + i * 45, -d, b + h - 90).material(p.Grille_Material)); }\no\n",
+   "from": 0.0,
+   "guid": "2432d437-43ce-4650-84bc-711e90da08c8",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998126,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Heating supply\no.push(mt(port([p.Width / 2.0 - 120, -p.Depth / 2.0, p.Bottom_Height + p.Height + 50], [0, 0, 1], 55, ngon(p.Pipe_Size / 2.0, 24), ngon(p.Pipe_Size / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Heating return\no.push(mt(port([p.Width / 2.0 - 200, -p.Depth / 2.0, p.Bottom_Height + p.Height + 50], [0, 0, 1], 55, ngon(p.Pipe_Size / 2.0, 24), ngon(p.Pipe_Size / 2.0 + 5, 24)), \"Brushed Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "b41a89ec-aeec-44d3-b576-2cee12815032",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998125,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCUNITARYEQUIPMENT",
+  "predefined": "NOTDEFINED"
+ },
+ "name": "Air Curtain",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 1500
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 380
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 260
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Bottom Height",
+   "value": 2300
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Pipe Size",
+   "value": 20
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Casing Material",
+   "value": "White Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Grille Material",
+   "value": "Cast Iron"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 230
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 300
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "fbed2003-1c45-473c-a274-346731b44de6",
+   "id": 998131,
+   "line": [
+    [
+     "-Width / 2",
+     "-Depth"
+    ],
+    [
+     "Width / 2",
+     "-Depth"
+    ],
+    [
+     "Width / 2",
+     "0"
+    ],
+    [
+     "-Width / 2",
+     "0"
+    ],
+    [
+     "-Width / 2",
+     "-Depth"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  },
+  {
+   "guid": "209746fb-f4dd-46de-85c1-3825a98bd96e",
+   "id": 998130,
+   "line": [
+    [
+     "-Width / 2 + 40",
+     "-Depth + 75"
+    ],
+    [
+     "Width / 2 - 40",
+     "-Depth + 75"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "1000": {
+   "Load": 200,
+   "Width": 1000
+  },
+  "1500": {},
+  "2000": {
+   "Load": 400,
+   "Width": 2000
+  }
+ },
+ "materials": {
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Cast Iron": {
+   "color": [
+    62,
+    63,
+    66
+   ]
+  },
+  "Screen": {
+   "color": [
+    26,
+    28,
+    32
+   ]
+  },
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
+   ]
+  }
+ }
+}

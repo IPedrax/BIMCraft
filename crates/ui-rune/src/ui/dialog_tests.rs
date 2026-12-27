@@ -49,6 +49,146 @@ fn settle(rt: &mut Runtime<App>) {
 }
 
 #[test]
+fn manage_lists_select_by_id_as_a_dialog_and_typing_an_id_then_enter_selects_and_shows_it() {
+    use crate::discipline::Kind;
+    use crate::finder::Found;
+    let mut rt = window();
+    rt.poll = Some(super::poll);
+    let wall = rt
+        .state
+        .session
+        .model
+        .elements
+        .iter()
+        .find_map(|(id, e)| matches!(e, bimcraft_core::model::Element::Wall(_)).then_some(*id))
+        .expect("a wall of the sample");
+    rt.update(|s, _| s.select(vec![wall]));
+    rt.frame(0.0);
+    rt.frame(0.0);
+    tap(&mut rt, "manage");
+    let hits = rt.state.found();
+    let at = hits.iter().position(|h| h.found == Found::Discipline(Kind::ById)).expect("Select by ID is listed under Manage");
+    assert_eq!(
+        hits.iter().filter(|h| h.found == Found::Discipline(Kind::ById) || h.found == Found::Command("select_by_id")).count(),
+        1,
+        "one dialog row and no generic form row: {hits:?}"
+    );
+    tap(&mut rt, &format!("hit-{at}"));
+    settle(&mut rt);
+    assert!(rt.state.dialogs.find.is_none() && rt.state.dialogs.discipline.is_some(), "the row opens the dialog");
+    assert!(rt.find("discipline-area-0").is_some(), "the field is drawn");
+    assert!(rt.state.dialogs.discipline.as_ref().is_some_and(|o| o.dialog.edit(0).is_some_and(|e| e.focused)));
+    let foot_on = |rt: &Runtime<App>| {
+        rt.state.dialogs.discipline.as_ref().and_then(|o| o.dialog.foot().into_iter().find(|f| f.action == "ok")).is_some_and(|f| f.on)
+    };
+    assert!(!foot_on(&rt), "OK waits for something found");
+    // The keys are the dialog's: Delete does not delete the selected wall or anything else in the model.
+    let elements = rt.state.session.model.elements.len();
+    press(&mut rt, Key::Delete, Mods::default());
+    assert_eq!(rt.state.session.model.elements.len(), elements, "Delete did not reach the plan");
+    // The field took the focus when the dialog opened, so what is pasted goes into it.
+    rt.paste(wall.to_string());
+    rt.frame(0.0);
+    rt.frame(0.0);
+    settle(&mut rt);
+    let typed = wall.to_string();
+    assert_eq!(rt.state.dialogs.discipline.as_ref().and_then(|o| o.dialog.edit(0)).map(|e| e.text.as_str()), Some(typed.as_str()));
+    assert!(foot_on(&rt), "the summary found the element and OK is on");
+    let steps = rt.state.session.history().len();
+    press(&mut rt, Key::Enter, Mods::default());
+    settle(&mut rt);
+    assert!(rt.state.dialogs.discipline.is_none(), "Enter confirms and closes the dialog");
+    assert_eq!(rt.state.selection, [wall]);
+    assert_eq!(rt.state.palette.panel.ids, [wall], "Properties shows the selected element");
+    assert_eq!(rt.state.message.as_deref(), Some("Selected 1."));
+    assert_eq!(rt.state.session.history().len(), steps, "selection is no undo step");
+}
+
+#[test]
+fn manage_lists_ids_of_selection_and_it_shows_and_copies_the_selected_elements_names() {
+    use crate::discipline::Kind;
+    use crate::finder::Found;
+    let mem = rune::clipboard::memory();
+    let mut rt = window();
+    rt.use_clipboard(&mem);
+    rt.poll = Some(super::poll);
+    let walls: Vec<u64> = rt
+        .state
+        .session
+        .model
+        .elements
+        .iter()
+        .filter_map(|(id, e)| matches!(e, bimcraft_core::model::Element::Wall(_)).then_some(*id))
+        .take(2)
+        .collect();
+    assert_eq!(walls.len(), 2, "two walls of the sample");
+    let (a, b) = (walls[0], walls[1]);
+    let (na, nb) = (
+        bimcraft_core::inquiry::names(&rt.state.session.model, a).expect("the first wall's names"),
+        bimcraft_core::inquiry::names(&rt.state.session.model, b).expect("the second wall's names"),
+    );
+    rt.update(|s, _| s.select(vec![a, b]));
+    rt.frame(0.0);
+    rt.frame(0.0);
+    tap(&mut rt, "manage");
+    let hits = rt.state.found();
+    let at = hits.iter().position(|h| h.found == Found::Discipline(Kind::Ids)).expect("IDs of Selection is listed under Manage");
+    assert_eq!(
+        hits.iter().filter(|h| h.found == Found::Discipline(Kind::Ids) || h.found == Found::Command("ids_of")).count(),
+        1,
+        "one dialog row and no generic form row: {hits:?}"
+    );
+    tap(&mut rt, &format!("hit-{at}"));
+    settle(&mut rt);
+    assert!(rt.state.dialogs.find.is_none() && rt.state.dialogs.discipline.is_some(), "the row opens the dialog");
+    for key in [
+        "discipline-body",
+        "discipline-copy_row-0",
+        "discipline-copy_row-1",
+        "discipline-foot-copy_ids",
+        "discipline-foot-copy_guids",
+        "discipline-foot-copy_ifc",
+        "discipline-foot-copy_all",
+        "discipline-foot-close",
+    ] {
+        assert!(rt.find(key).is_some(), "{key} is in the dialog");
+    }
+    let dialog = &rt.state.dialogs.discipline.as_ref().expect("the dialog").dialog;
+    let shown: Vec<String> = dialog
+        .sections()
+        .into_iter()
+        .flat_map(|s| s.rows)
+        .flatten()
+        .filter_map(|c| match c {
+            crate::discipline::Cell::Text { text, .. } => Some(text),
+            _ => None,
+        })
+        .collect();
+    for text in [a.to_string(), b.to_string(), na.guid.to_string(), nb.ifc.clone(), na.name.clone()] {
+        assert!(shown.contains(&text), "{text} is shown: {shown:?}");
+    }
+    assert!(dialog.notes().contains(&"2 selected.".to_string()), "{:?}", dialog.notes());
+
+    tap(&mut rt, "discipline-foot-copy_ids");
+    settle(&mut rt);
+    assert_eq!(mem.text().map(|t| t.to_string()), Some(format!("{a}\n{b}")));
+    assert!(
+        rt.state.dialogs.discipline.as_ref().is_some_and(|o| o.dialog.notes().contains(&"Copied 2 IDs.".to_string())),
+        "{:?}",
+        rt.state.dialogs.discipline.as_ref().map(|o| o.dialog.notes())
+    );
+    let steps = rt.state.session.history().len();
+    tap(&mut rt, "discipline-copy_row-1");
+    settle(&mut rt);
+    assert_eq!(mem.text().map(|t| t.to_string()), Some(format!("{}\t{}\t{}", nb.id, nb.guid, nb.ifc)));
+    tap(&mut rt, "discipline-foot-close");
+    settle(&mut rt);
+    assert!(rt.state.dialogs.discipline.is_none(), "Close closes it");
+    assert_eq!(rt.state.selection, [a, b], "the selection is kept");
+    assert_eq!(rt.state.session.history().len(), steps, "looking at IDs is no undo step");
+}
+
+#[test]
 fn no_dialog_is_drawn_until_one_is_open() {
     let rt = window();
     assert!(rt.find("find-input").is_none() && rt.find("form-run").is_none());
@@ -91,6 +231,21 @@ fn escape_closes_a_dialog() {
     assert!(rt.find("form-run").is_some());
     press(&mut rt, Key::Escape, Mods::default());
     assert!(rt.state.dialogs.form.is_none() && rt.find("form-run").is_none(), "Escape closes a form");
+}
+
+#[test]
+fn escape_closes_a_markdown_report_and_the_close_button_closes_it_too() {
+    let mut rt = window();
+    rt.update(|s, _| s.open_report("Report".to_string(), "# Report\n\n- one\n", crate::discipline::report::Format::Markdown));
+    settle(&mut rt);
+    assert!(rt.state.dialogs.discipline.is_some(), "the report opens");
+    assert!(rt.find("discipline-foot-close").is_some(), "the report has its Close button");
+    press(&mut rt, Key::Escape, Mods::default());
+    assert!(rt.state.dialogs.discipline.is_none(), "Escape closes the Markdown report on the first press");
+    rt.update(|s, _| s.open_report("Report".to_string(), "plain", crate::discipline::report::Format::Text));
+    settle(&mut rt);
+    tap(&mut rt, "discipline-foot-close");
+    assert!(rt.state.dialogs.discipline.is_none(), "Close closes the report too");
 }
 
 #[test]
@@ -358,6 +513,77 @@ fn a_discipline_dialog_is_drawn_from_what_it_says_a_list_is_chosen_from_and_clos
     );
     tap(&mut rt, "discipline-foot-close");
     assert!(rt.state.dialogs.discipline.is_none() && rt.find("discipline-body").is_none(), "Close closes it");
+}
+
+#[test]
+fn a_report_offers_save_copy_close_and_saves_its_source_through_the_file_dialog() {
+    use crate::discipline::report::Format;
+    let dir = std::env::temp_dir().join(format!("bimcraft-rune-report-ui-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a folder");
+    let mut rt = window();
+    let source = "# Report\n\none\ntwo";
+    let text = source.to_string();
+    rt.update(move |s, _| s.open_report("01. Project report".to_string(), &text, Format::Markdown));
+    settle(&mut rt);
+    let x = |rt: &Runtime<App>, key: &str| rt.find(key).unwrap_or_else(|| panic!("{key} in the report")).0;
+    assert!(
+        x(&rt, "discipline-foot-save") < x(&rt, "discipline-foot-copy") && x(&rt, "discipline-foot-copy") < x(&rt, "discipline-foot-close"),
+        "Save, Copy, Close are left to right"
+    );
+    let body = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("discipline-body")).expect("the report body");
+    assert_eq!(body.scroll_axes, [false, true], "a narrow report only scrolls down");
+
+    tap(&mut rt, "discipline-foot-save");
+    rt.frame(0.0);
+    let (kind, options) = rt.file_dialog().expect("Save asks the system's dialog");
+    assert_eq!(kind, rune::FileDialogKind::Save);
+    assert_eq!(options.file_name.as_deref(), Some("01. Project report.md"));
+    assert_eq!(options.filters, vec![("Markdown".to_string(), vec!["md".to_string()])]);
+    rt.resolve_file_dialog(Some(dir.join("out"))).expect("the dialog answers");
+    rt.frame(0.0);
+    rt.frame(0.0);
+    assert_eq!(std::fs::read(dir.join("out.md")).expect("the report was written"), source.as_bytes());
+    assert!(rt.state.status().starts_with("Written to "), "{}", rt.state.status());
+    assert!(rt.find("discipline-foot-save").is_some(), "the report stays open");
+
+    let before = rt.state.status();
+    tap(&mut rt, "discipline-foot-save");
+    rt.frame(0.0);
+    rt.resolve_file_dialog(None).expect("a cancelled dialog");
+    rt.frame(0.0);
+    assert_eq!(rt.state.status(), before, "cancelling says nothing new");
+    assert!(rt.find("discipline-body").is_some(), "the report stays open");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_wide_report_scrolls_both_ways_and_copy_keeps_its_position() {
+    use crate::discipline::report::Format;
+    let mut rt = window();
+    let line = "z".repeat(160);
+    let source = format!("| A | B |\n|---|---|\n| {} | {} |\n\n```\n{}\n```\n", "x".repeat(120), "y".repeat(120), line);
+    let text = source.clone();
+    rt.update(move |s, _| s.open_report("Wide".to_string(), &text, Format::Markdown));
+    settle(&mut rt);
+    let body = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("discipline-body")).expect("the report body");
+    assert_eq!(body.scroll_axes, [true, true], "a wide report body scrolls sideways too");
+    let line_rect = |rt: &Runtime<App>| {
+        rt.elements().into_iter().find(|e| e.text.as_deref().is_some_and(|t| t.contains(line.as_str()))).map(|e| (e.rect, e.scrolled))
+    };
+    let before = line_rect(&rt).expect("the long code line is laid out");
+    let (x, y) = rt.find("discipline-body").expect("the body");
+    rt.wheel_xy(x, y, -2000.0, 0.0);
+    for _ in 0..240 {
+        rt.frame(1.0 / 60.0);
+    }
+    let after = line_rect(&rt).expect("still laid out");
+    assert!(after.0[0] < before.0[0] - 1.0 || after.1[0].abs() > 1.0, "the body scrolled right: {before:?} -> {after:?}");
+    // Copy takes the source and does not reset the horizontal position.
+    tap(&mut rt, "discipline-foot-copy");
+    assert!(rt.state.status().contains("copy") || !rt.state.status().contains("Written to "), "Copy says nothing in the status bar");
+    assert!(rt.find("discipline-foot-copy").is_some());
+    let copy = line_rect(&rt).expect("still laid out");
+    assert!((copy.0[0] - after.0[0]).abs() < 2.0, "Copy kept the sideways scroll: {after:?} -> {copy:?}");
 }
 
 #[test]
