@@ -815,7 +815,9 @@ the same line, face names and finish fallback as the UI. Pick Walls and Walls' O
 `outline_offset`: a positive one moves the line away from the wall, through its thickness, and a negative one toward its
 inside. The line Pick Walls places in a
 floor's sketch remembers its wall, face and offset (`picked`), and keeps it after Finish: while Pick Walls is on, the line the click would
-place is previewed on the face under the pointer, and Space flips it to the other face of its wall. Selecting the line in
+place is previewed on the face under the pointer, and Space flips it to the other face of its wall. Typing in the Offset field, Space flips it
+too, but in feet and inches a space inside a length (`1' 6"`, `6 1/2`) is typed (`space_typed`) and a second one flips. Lines
+picked on different faces, one wall's outside and the next one's inside, still run on to each other at the corner. Selecting the line in
 Modify shows the wall, Extend
 into wall (to core) and Offset, and Flip (or a double click) puts it on the other side of the wall. A line changed by hand
 (a grip, a trim, a fillet, an offset or a split) off its wall's face stops following its wall; one only run on or cut back
