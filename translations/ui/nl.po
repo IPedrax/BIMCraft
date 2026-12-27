@@ -8013,7 +8013,7 @@ msgstr ""
 msgid "Compact"
 msgstr "Compact"
 
-#: crates/core/src/phasing.rs:137
+#: crates/core/src/phasing.rs:138
 #: crates/ui-egui/src/phasing.rs:87
 msgid "Comparative"
 msgstr "Vergelijkend"
@@ -9681,8 +9681,8 @@ msgstr "Cilinder"
 msgid "Cyrillic Upper"
 msgstr "Cyrillisch hoofdletters"
 
-#: crates/core/src/render.rs:10613
-#: crates/core/src/render.rs:11143
+#: crates/core/src/render.rs:10627
+#: crates/core/src/render.rs:11157
 msgid "DN"
 msgstr "DN"
 
@@ -10268,10 +10268,10 @@ msgstr "Gesloopt"
 msgid "Demolished in this phase: shown in red here, gone from the next phase"
 msgstr ""
 
-#: crates/core/src/phasing.rs:118
-#: crates/core/src/phasing.rs:248
-#: crates/core/src/phasing.rs:255
-#: crates/core/src/phasing.rs:289
+#: crates/core/src/phasing.rs:119
+#: crates/core/src/phasing.rs:249
+#: crates/core/src/phasing.rs:256
+#: crates/core/src/phasing.rs:290
 #: crates/core/src/site/graded.rs:83
 #: crates/ui-egui/src/phasing.rs:75
 #: crates/ui-egui/src/site/toposolid.rs:598
@@ -10307,7 +10307,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:29245
+#: crates/core/src/commands.rs:29257
 msgid "Dependent"
 msgstr "Afhankelijk"
 
@@ -10439,7 +10439,7 @@ msgstr "Boven-/onderkant loskoppelen"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Boven-/onderkant loskoppelen: de boven- en onderkanten van de wanden en kolommen weer zelfstandig"
 
-#: crates/core/src/commands.rs:28864
+#: crates/core/src/commands.rs:28876
 #: crates/ui-egui/src/draw.rs:888
 #: crates/ui-egui/src/editor/document.rs:1020
 #: crates/ui-egui/src/editor/document.rs:1700
@@ -11004,7 +11004,7 @@ msgid "Done."
 msgstr "Klaar."
 
 #: crates/core/src/commands.rs:797
-#: crates/core/src/commands.rs:24013
+#: crates/core/src/commands.rs:24025
 #: crates/core/src/table.rs:1172
 #: crates/core/src/tag_types.rs:909
 #: crates/ui-egui/src/curtain.rs:719
@@ -11145,7 +11145,7 @@ msgstr ""
 msgid "Downward"
 msgstr ""
 
-#: crates/core/src/commands.rs:28935
+#: crates/core/src/commands.rs:28947
 #: crates/ui-egui/src/fillpatterns.rs:594
 msgid "Drafting"
 msgstr "Tekenen"
@@ -12901,8 +12901,8 @@ msgstr "Uitgesloten"
 msgid "Excluded Members"
 msgstr "Uitgesloten leden"
 
-#: crates/core/src/phasing.rs:118
-#: crates/core/src/phasing.rs:125
+#: crates/core/src/phasing.rs:119
+#: crates/core/src/phasing.rs:126
 msgid "Existing"
 msgstr "Bestaand"
 
@@ -15323,9 +15323,9 @@ msgstr ""
 msgid "Gradient"
 msgstr "Verloop"
 
-#: crates/core/src/commands.rs:23883
-#: crates/core/src/commands.rs:23908
-#: crates/core/src/commands.rs:23911
+#: crates/core/src/commands.rs:23895
+#: crates/core/src/commands.rs:23920
+#: crates/core/src/commands.rs:23923
 #: crates/core/src/table.rs:547
 msgid "Graphic"
 msgstr ""
@@ -15361,7 +15361,7 @@ msgid "Graphic Overrides"
 msgstr "Grafische overschrijvingen"
 
 #: crates/core/src/commands.rs:3209
-#: crates/core/src/commands.rs:24014
+#: crates/core/src/commands.rs:24026
 #: crates/ui-egui/src/browser.rs:2562
 #: crates/ui-egui/src/lib.rs:8846
 #: crates/ui-egui/src/table_edit.rs:416
@@ -21590,7 +21590,7 @@ msgid "N/S"
 msgstr "N/Z"
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:7895
+#: crates/core/src/render.rs:7909
 msgid "NOT ENCLOSED"
 msgstr "NIET OMSLOTEN"
 
@@ -21824,8 +21824,8 @@ msgstr "Nieuw"
 msgid "New Column"
 msgstr ""
 
-#: crates/core/src/phasing.rs:118
-#: crates/core/src/phasing.rs:125
+#: crates/core/src/phasing.rs:119
+#: crates/core/src/phasing.rs:126
 msgid "New Construction"
 msgstr "Nieuwbouw"
 
@@ -27190,7 +27190,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr "Eigenschappen boven de projectbrowser links, alle panelen en gereedschappen opnieuw getoond, zoals in het begin"
 
 #: crates/core/src/commands.rs:1255
-#: crates/core/src/commands.rs:17597
+#: crates/core/src/commands.rs:17609
 #: crates/core/src/tag_types.rs:924
 #: crates/ui-egui/src/site/toposolid.rs:115
 msgid "Property Line"
@@ -27357,8 +27357,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:7895
-#: crates/core/src/render.rs:8252
+#: crates/core/src/render.rs:7909
+#: crates/core/src/render.rs:8266
 msgid "REDUNDANT"
 msgstr "OVERBODIG"
 
@@ -31586,7 +31586,7 @@ msgstr "Tonen"
 msgid "Show + for positive values"
 msgstr "+ tonen bij positieve waarden"
 
-#: crates/core/src/phasing.rs:144
+#: crates/core/src/phasing.rs:145
 #: crates/ui-egui/src/phasing.rs:96
 msgid "Show All"
 msgstr "Alles tonen"
@@ -31603,7 +31603,7 @@ msgstr "Hart tonen"
 msgid "Show Comparative"
 msgstr "Vergelijking tonen"
 
-#: crates/core/src/phasing.rs:145
+#: crates/core/src/phasing.rs:146
 msgid "Show Complete"
 msgstr "Voltooid tonen"
 
@@ -31664,7 +31664,7 @@ msgstr "Massa tonen (MH): verbergt de massa's in deze weergave, of toont ze weer
 msgid "Show Name and Area"
 msgstr ""
 
-#: crates/core/src/phasing.rs:146
+#: crates/core/src/phasing.rs:147
 #: crates/ui-egui/src/phasing.rs:96
 msgid "Show New"
 msgstr "Nieuw tonen"
@@ -31673,11 +31673,11 @@ msgstr "Nieuw tonen"
 msgid "Show Placement Number"
 msgstr "Plaatsingsnummer tonen"
 
-#: crates/core/src/phasing.rs:147
+#: crates/core/src/phasing.rs:148
 msgid "Show Previous + Demolished"
 msgstr "Vorige + gesloopt tonen"
 
-#: crates/core/src/phasing.rs:148
+#: crates/core/src/phasing.rs:149
 msgid "Show Previous + New"
 msgstr "Vorige + nieuw tonen"
 
@@ -37694,7 +37694,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr "Topologie: {} ({} driehoeken)"
 
 #: crates/core/src/commands.rs:1312
-#: crates/core/src/commands.rs:17876
+#: crates/core/src/commands.rs:17888
 #: crates/core/src/site/graded.rs:100
 #: crates/core/src/site/import.rs:425
 #: crates/core/src/site/split.rs:329
@@ -38397,8 +38397,8 @@ msgstr "Types, gescheiden door komma's (leeg: alle):"
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:10613
-#: crates/core/src/render.rs:11143
+#: crates/core/src/render.rs:10627
+#: crates/core/src/render.rs:11157
 msgid "UP"
 msgstr "OMHOOG"
 
@@ -38770,7 +38770,7 @@ msgstr "Ontgrendelen"
 msgid "Unlock alignment"
 msgstr "Uitlijning ontgrendelen"
 
-#: crates/core/src/commands.rs:29812
+#: crates/core/src/commands.rs:29832
 msgid "Unnamed"
 msgstr "Naamloos"
 
@@ -40497,7 +40497,7 @@ msgid "Winders:"
 msgstr "Draaitreden:"
 
 #: crates/core/src/commands.rs:815
-#: crates/core/src/commands.rs:24013
+#: crates/core/src/commands.rs:24025
 #: crates/core/src/table.rs:1172
 #: crates/core/src/tag_types.rs:910
 #: crates/ui-egui/src/curtain.rs:719
