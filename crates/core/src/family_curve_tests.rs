@@ -730,6 +730,30 @@ fn a_sweeps_path_may_run_along_an_ellipse_or_a_spline_drawn_on_a_plane_of_its_ow
 }
 
 #[test]
+fn a_sweeps_ends_stand_square_to_the_curve_its_path_ends_on() {
+    let square = json!([{"start": [-50, -50], "end": [50, -50]}, {"start": [50, -50], "end": [50, 50]}, {"start": [50, 50], "end": [-50, 50]}, {"start": [-50, 50], "end": [-50, -50]}]);
+    // A quarter of an oval leaves each axis square to it; a fitted spline the way it was told; a spline towards its next point.
+    for (line, corners) in [
+        (json!({"centre": [0, 0], "radii": [2000, 1000], "span": [0, 90]}), [[1950.0, 0.0], [2050.0, 0.0], [0.0, 950.0], [0.0, 1050.0]]),
+        (
+            json!({"fit": [[0, 0], [1000, 800], [3000, 1000]], "start_tangent": [0, 1], "end_tangent": [1, 0]}),
+            [[-50.0, 0.0], [50.0, 0.0], [3000.0, 950.0], [3000.0, 1050.0]],
+        ),
+        (
+            json!({"control": [[0, 0], [0, 1000], [1000, 2000], [3000, 2000]]}),
+            [[-50.0, 0.0], [50.0, 0.0], [3000.0, 1950.0], [3000.0, 2050.0]],
+        ),
+    ] {
+        let f = made(json!({"name": "K", "types": {"T": {}}, "forms": [{"guid": FORM, "sketch": [line], "sweep": {"profile": square}}]}));
+        let tris: Vec<_> = f.pieces(&values(&f, "T")).unwrap().into_iter().flat_map(|p| p.tris).collect();
+        for [x, y] in corners {
+            let off = tris.iter().flatten().map(|q| (q[0] - x).hypot(q[1] - y)).fold(f64::MAX, f64::min);
+            assert!(off < 0.01, "{line}: its end is not square at ({x}, {y}), {off} off");
+        }
+    }
+}
+
+#[test]
 fn a_symbolic_curve_may_be_drawn_on_an_upright_plane_for_elevations() {
     let f = made(json!({"name": "K", "category": "generic", "types": {"T": {}}, "symbols": [
         {"line": [[0, 0], [10, 0]]},

@@ -43,6 +43,13 @@ pub fn label(c: Category) -> &'static str {
         Category::Drain => "Drains",
         Category::PipeFitting => "Pipe Fittings",
         Category::PipeAccessory => "Pipe Accessories",
+        Category::DuctFitting => "Duct Fittings",
+        Category::DuctAccessory => "Duct Accessories",
+        Category::CableTrayFitting => "Cable Tray Fittings",
+        Category::ConduitFitting => "Conduit Fittings",
+        // Not offered yet: Rune has no irrigation tools.
+        Category::IrrigationSprinkler => "Irrigation Sprinklers",
+        Category::IrrigationValve => "Irrigation Valves",
         Category::Equipment => "Electrical Equipment",
         Category::Outlet => "Outlets",
         Category::Switch => "Switches",
