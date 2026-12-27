@@ -88,3 +88,53 @@ fn a_stair_schedule_has_a_row_for_each_storey_of_each_stair() {
     assert_eq!(t["elements"].as_array().map(Vec::len), Some(4), "{t}");
     assert!([tower, small].iter().all(|id| t["elements"].to_string().contains(&id.to_string())), "each row picks its stair");
 }
+
+#[test]
+fn a_copy_gets_the_next_number_and_the_older_of_two_alike_keeps_its_own() {
+    let mut s = Session::new();
+    let a = stair(&mut s, 0.0, 0.0);
+    run(&mut s, "stair_numbers", json!({}));
+    // Up the plan, where numbering in reading order would come to the copy first.
+    let r = run(&mut s, "copy", json!({"ids": [a], "by": [0, 9000]}));
+    let copy = r["ids"][0].as_u64().unwrap();
+    assert_eq!((mark(&s, a), mark(&s, copy)), (json!("Stair 1"), json!("Stair 2")));
+    run(&mut s, "modify", json!({"id": copy, "params": {"Mark": "Stair 1"}}));
+    run(&mut s, "stair_numbers", json!({}));
+    assert_eq!((mark(&s, a), mark(&s, copy)), (json!("Stair 1"), json!("Stair 2")));
+    // Zeros are kept, and a name that is no number is copied as it is.
+    run(&mut s, "modify", json!({"id": a, "params": {"Mark": "ST-07"}}));
+    run(&mut s, "modify", json!({"id": copy, "params": {"Mark": "Egress"}}));
+    let of = |r: Value| r["ids"][0].as_u64().unwrap();
+    let (b, c) =
+        (of(run(&mut s, "copy", json!({"ids": [a], "by": [9000, 0]}))), of(run(&mut s, "copy", json!({"ids": [copy], "by": [9000, 0]}))));
+    assert_eq!((mark(&s, b), mark(&s, c)), (json!("ST-08"), json!("Egress")));
+    let r = run(&mut s, "stair_numbers", json!({"prefix": "E"}));
+    assert_eq!(r["numbered"].as_array().unwrap().len(), 1, "the second Egress: {r}");
+    assert!(run(&mut s, "stair_numbers", json!({"prefix": "E"}))["note"].as_str().unwrap().contains("again"));
+}
+
+#[test]
+fn a_stair_in_a_group_is_numbered_and_each_instance_has_its_own() {
+    let mut s = Session::new();
+    let (a, b) = (stair(&mut s, 0.0, 0.0), stair(&mut s, 0.0, -9000.0));
+    let wall = run(&mut s, "wall", json!({"points": [[0, 3000], [4000, 3000]]}))["ids"][0].as_u64().unwrap();
+    run(&mut s, "create_group", json!({"ids": [a, wall], "name": "Core"}));
+    run(&mut s, "stair_numbers", json!({}));
+    assert_eq!((mark(&s, a), mark(&s, b)), (json!("Stair 1"), json!("Stair 2")));
+    run(&mut s, "model_group", json!({"type": "Core", "at": [20000, 0]}));
+    let mut marks: Vec<String> = s.model.rare("stair").into_iter().map(|id| mark(&s, id).as_str().unwrap_or("none").to_string()).collect();
+    marks.sort();
+    assert_eq!(marks, ["Stair 1", "Stair 2", "Stair 3"]);
+}
+
+#[test]
+fn a_schedule_lists_stair_2_before_stair_10() {
+    let mut s = Session::new();
+    for i in 0..12 {
+        stair(&mut s, 0.0, -3000.0 * f64::from(i));
+    }
+    run(&mut s, "stair_numbers", json!({}));
+    let t = run(&mut s, "schedule", json!({"template": "stair_schedule"}));
+    let want: Vec<Value> = (1..=12).map(|n| json!(format!("Stair {n}"))).collect();
+    assert_eq!(column(&t, "Stair"), want);
+}

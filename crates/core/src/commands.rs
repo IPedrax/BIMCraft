@@ -6091,10 +6091,10 @@ pub static ALL: &[Command] = &[
         &[],
         "{prefix?, again?: bool} numbers the project's stairs: `Stair 1`, `Stair 2`, …, from the lowest up and, on one storey, from \
          the top of the plan down and from left to right. Each number is the stair's Mark, which tags and schedules read. Stairs \
-         that have one keep it; those with none, and those that repeat another's, get the next; with `again` every stair is \
+         that have one keep it; those with none, and those that repeat an older one's, get the next; with `again` every stair is \
          numbered from 1. `prefix` is what stands before the number (`\"ST-\"`; `\"\"` for the number alone), else what the \
          stairs' marks have already. The reply lists the `numbered` as {id, mark}. Once stairs are numbered, a new one gets the \
-         next. `schedule {template: \"stair_schedule\"}` lists them, a row for each storey",
+         next, and so does a copy. `schedule {template: \"stair_schedule\"}` lists them, a row for each storey",
         stair_numbers,
     ),
     other(
@@ -42096,7 +42096,11 @@ fn stair_numbers(s: &mut Session, p: &Value) -> R {
     let due = stairs::numbers::due(&s.model, prefix.as_deref(), flag(c, p, "again")?);
     stairs::numbers::give(s.model_mut(), &due).map_err(|e| bad(c, e))?;
     let numbered: Vec<Value> = due.iter().map(|(id, mark)| json!({"id": id, "mark": mark})).collect();
-    Ok(json!({"numbered": numbered}))
+    let mut reply = json!({"numbered": numbered});
+    if prefix.is_some() && due.is_empty() {
+        reply["note"] = json!("every stair has a number already, and keeps it; `again` numbers them all from 1 with this prefix");
+    }
+    Ok(reply)
 }
 
 fn stair_check(s: &mut Session, p: &Value) -> R {
