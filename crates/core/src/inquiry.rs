@@ -99,6 +99,31 @@ pub fn names(m: &Model, id: Id) -> Option<Names> {
     Some(Names { id, guid, ifc: crate::ifc::compress(guid.as_u128()), category: e.category().to_string(), name: name.to_string() })
 }
 
+/// The box round elements `ids` in the model, its least corner and its greatest: a run's ends, what a component builds and its
+/// connectors, and of anything else its bounds. None where none of them has a place.
+pub fn around(m: &Model, ids: &[Id]) -> Option<[crate::view3d::P3; 2]> {
+    let mut cache = crate::bounds::BoundsCache::new(1 << 20);
+    let mut all: Vec<crate::view3d::P3> = Vec::new();
+    for &id in ids {
+        if let crate::bounds::Bounds::Box(b) = cache.get(m, id) {
+            all.extend(b);
+        }
+        match m.elements.get(id) {
+            Some(Element::Component(c)) => {
+                all.push(m.component_placement(c).insertion);
+                all.extend(m.component_connectors(c).into_iter().filter_map(|(_, at, _)| at));
+            }
+            Some(e) => all.extend(m.run_geom(e).into_iter().flat_map(|g| [g.a, g.b])),
+            None => {}
+        }
+    }
+    let mut all = all.into_iter().filter(|p| p.iter().all(|x| x.is_finite()));
+    let first = all.next()?;
+    Some(all.fold([first, first], |[lo, hi], p| {
+        [std::array::from_fn(|i| f64::min(lo[i], p[i])), std::array::from_fn(|i| f64::max(hi[i], p[i]))]
+    }))
+}
+
 /// The plan to show elements `ids` in, and the rectangle they take in it, south-west corner then north-east: the plan of the
 /// level the first standing on one stands on (a level's own; grids and the rest, the lowest), where they are drawn there.
 /// None when the plan draws none of them (sheets, schedules, what its view hides).
