@@ -447,6 +447,10 @@ impl BimApp {
             i.events = rest;
             mine
         });
+        // Tab is the note's: it doesn't take the keyboard to the window's first button, which the next Enter would press.
+        if events.iter().any(|ev| matches!(ev, Event::Key { key: Key::Tab, .. })) {
+            ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+        }
         let mut finish = false;
         let mut hint = None;
         for ev in events {
@@ -666,7 +670,7 @@ fn list_options(ui: &mut Ui, e: &mut NoteEdit, units: bimcraft_core::units::Unit
     ] {
         let can = if deeper { f.level < MAX_LEVEL } else { f.level > 0 };
         let r = ui.add_enabled(can, Button::new(RichText::new(label).strong()).min_size(vec2(24.0, 22.0))).on_hover_text(t(tip));
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, can, t(name)));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, can, t(name)));
         if r.clicked() {
             e.indent(deeper);
         }
