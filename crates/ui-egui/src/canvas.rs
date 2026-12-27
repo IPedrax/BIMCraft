@@ -9277,8 +9277,8 @@ impl BimApp {
                     let found = crate::groups::picks(m, &d.in_box(from, q, q.0 < from.0), None, None, true);
                     self.pick_up(found, click_modifiers(ui));
                 }
-                // A camera's mark is drawn in plans, never in a drafting view.
-                Drag::Camera(_) => {}
+                // A camera's mark and a dimension's witness grips to model elements are a plan's, never a drafting view's.
+                Drag::Camera(_) | Drag::Witness { .. } => {}
             }
             taken = true;
         }
