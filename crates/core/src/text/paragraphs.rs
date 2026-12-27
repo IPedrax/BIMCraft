@@ -155,25 +155,25 @@ pub fn count(text: &str) -> usize {
 pub fn check(who: &str, set: &[Paragraphs], count: usize) -> Result<(), String> {
     let mut end = 0;
     for (i, p) in set.iter().enumerate() {
-        let who = format!("{who}: paragraphs {i}");
+        let who = format!("{who}: `paragraphs[{i}]`");
         if p.from >= p.to || p.to > count {
-            return Err(format!("{who} are {} to {}; give some of the text's {count}, counted from 0", p.from, p.to));
+            return Err(format!("{who} is {} to {}; give some of the text's {count}, counted from 0", p.from, p.to));
         }
         if p.from < end {
-            return Err(format!("{who} start at {}, inside those before them; give them in order, apart", p.from));
+            return Err(format!("{who} starts at {}, inside those before it; give them in order, apart", p.from));
         }
         if p.format() == ParagraphFormat::default() {
-            return Err(format!("{who} set nothing; give `list`, `level` or `hanging`"));
+            return Err(format!("{who} sets nothing; give `list`, `level` or `hanging`"));
         }
         if p.level > MAX_LEVEL {
-            return Err(format!("{who} are at level {}; a level is 0 to {MAX_LEVEL}", p.level));
+            return Err(format!("{who} is at level {}; a level is 0 to {MAX_LEVEL}", p.level));
         }
         let numbered = !matches!(p.list, None | Some(List::Bullet));
         if (p.start.is_some() || p.resume) && !(numbered && p.to == p.from + 1) {
             return Err(format!("{who}: `start` and `resume` are for one numbered paragraph, the first of its list"));
         }
         if p.start.is_some() && p.resume {
-            return Err(format!("{who} have both `start` and `resume`; give one"));
+            return Err(format!("{who} has both `start` and `resume`; give one"));
         }
         if p.start.is_some_and(|n| !(1..=MAX_START).contains(&n)) {
             return Err(format!("{who}: `start` is 1 to {MAX_START}"));

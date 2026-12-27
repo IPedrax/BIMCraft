@@ -899,6 +899,24 @@ fn columns_come_out_even_or_fill_to_their_height_in_turn() {
     run(&mut s, "modify", json!({"id": id, "column_height": 5, "columns": 2}));
     assert_eq!(per(&s), [1, 8, 0]);
     assert!(err(&mut s, "modify", json!({"id": id, "width": null})).contains("width"));
+    // Columns asked of a note with no width: as wide as its short lines.
+    run(&mut s, "modify", json!({"id": id, "columns": 1, "width": null, "column_height": null}));
+    let wide = render::note_layout(&s.model, &note(&s, id)).width;
+    run(&mut s, "modify", json!({"id": id, "columns": 3}));
+    let w = note(&s, id).width.unwrap();
+    assert!(w >= wide && w < wide + 0.6, "{w} for {wide}");
+    assert_eq!(per(&s), [3, 3, 3]);
+}
+
+#[test]
+fn what_an_agent_reads_has_a_notes_numbers_and_deep_levels_keep_room_for_their_text() {
+    let deep: Vec<_> = (0..9).map(|i| json!({"from": i, "to": i + 1, "list": "number", "level": i})).collect();
+    let (mut s, id) = with_note(&["Some words here"; 9].join("\n"), "2.5mm", json!({"width": 50, "paragraphs": deep}));
+    let l = render::note_layout(&s.model, &note(&s, id));
+    assert!(l.lines.iter().all(|l| l.end - l.start >= 4), "{:?}", lines(&s, id));
+    run(&mut s, "modify", json!({"id": id, "text": "Head\nOne\nTwo", "paragraphs": [{"from": 1, "to": 3, "list": "number"}]}));
+    let read = run(&mut s, "elements", json!({"ids": [id]}));
+    assert!(read.to_string().contains(r#""marks":[null,"1.","2."]"#), "{read}");
 }
 
 #[test]
@@ -939,7 +957,6 @@ fn a_note_set_in_what_it_cant_be_laid_out_in_is_refused() {
         json!({"width": 1e6}),
         json!({"width": 50, "columns": 0}),
         json!({"width": 50, "columns": 13}),
-        json!({"columns": 2}),
         json!({"column_gap": -1}),
         json!({"line_spacing": 0}),
         json!({"paragraph_spacing": 1e5}),
