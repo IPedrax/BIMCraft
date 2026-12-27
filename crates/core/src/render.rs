@@ -7617,8 +7617,7 @@ fn plan_raw_with_shapes(
             }
             // A roof soffit over the cut plane, under the view range's top: its outline, seen from below.
             Element::Soffit(so) if up => {
-                let (lo, hi) = soffit_span(m, so);
-                if range.cut < hi && lo <= range.top {
+                if soffit_pen(m, so, &range, true).is_some() {
                     d.drawing(Some(id));
                     d.owner = Some(id);
                     for ring in std::iter::once(&so.boundary).chain(&so.openings) {
@@ -7629,15 +7628,7 @@ fn plan_raw_with_shapes(
             _ if up => {}
             // A roof soffit: cut, its outline in the cut pen; under the cut, down to the view depth, its outline seen.
             Element::Soffit(so) => {
-                let (lo, hi) = soffit_span(m, so);
-                let pen = if lo < range.cut && range.cut < hi {
-                    Some(Pen::CUT)
-                } else if hi <= range.cut && hi > range.depth {
-                    Some(BY_CATEGORY)
-                } else {
-                    None
-                };
-                if let Some(pen) = pen {
+                if let Some(pen) = soffit_pen(m, so, &range, false) {
                     d.drawing(Some(id));
                     d.owner = Some(id);
                     for ring in std::iter::once(&so.boundary).chain(&so.openings) {
@@ -8061,6 +8052,25 @@ fn soffit_span(m: &Model, so: &crate::soffit::Soffit) -> (f64, f64) {
     m.soffit_slabs(so).iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (face, rise)| {
         face.iter().fold((lo, hi), |(lo, hi), q| (lo.min(q[2]), hi.max(q[2] + rise)))
     })
+}
+
+/// The pen a plan of range `r` (or `up`, a ceiling plan) draws soffit `so`'s outline in: none where it is out of the range.
+fn soffit_pen(m: &Model, so: &crate::soffit::Soffit, r: &PlanRange, up: bool) -> Option<Pen> {
+    let (lo, hi) = soffit_span(m, so);
+    if up {
+        (r.cut < hi && lo <= r.top).then_some(BY_CATEGORY)
+    } else if lo < r.cut && r.cut < hi {
+        Some(Pen::CUT)
+    } else {
+        (hi <= r.cut && hi > r.depth).then_some(BY_CATEGORY)
+    }
+}
+
+/// Whether plan `key` (or `up`, its ceiling plan) has soffit `so` in its view range. A soffit under an eave is most often over
+/// the floor plan's cut.
+pub fn soffit_in_range(m: &Model, key: Guid, so: &crate::soffit::Soffit, up: bool) -> bool {
+    let level = m.plan_level(key).map(|id| m.guid(id));
+    level.is_some_and(|level| soffit_pen(m, so, &plan_range_of(m, key, level, up), up).is_some())
 }
 
 /// Whether a plan of range `r` sees toposolid `t` of another level from above: none, where it doesn't; else whether it is in

@@ -215,9 +215,9 @@ fn a_soffits_sketch_lines_show_padlocks_that_a_click_opens_and_shuts() {
 }
 
 /// One eave's soffit takes no trims and no typed height: the eave, the edges at its ends and the wall, and the wall's line runs
-/// on to both edges, which are cut there; the Options Bar has the eave's underside from the first pick.
+/// on to both edges, which are cut there; the Options Bar has the height from the first pick, the board under the eave.
 #[test]
-fn one_eaves_soffit_closes_itself_and_starts_at_the_eaves_underside() {
+fn one_eaves_soffit_closes_itself_and_starts_under_the_eave() {
     for order in [[0, 1, 2, 3], [3, 0, 1, 2], [1, 3, 2, 0]] {
         let mut h = app(HOUSE);
         soffit_tool(&mut h);
@@ -225,11 +225,11 @@ fn one_eaves_soffit_closes_itself_and_starts_at_the_eaves_underside() {
             press(&mut h, if k == 3 { "Pick Walls" } else { "Pick Roof Edges" });
             click(&mut h, [P2(4000.0, -600.0), P2(8600.0, 3000.0), P2(-600.0, 3000.0), P2(4000.0, -20.0)][k]);
         }
-        assert_eq!(h.state().soffit_offset, "3000", "the eave's underside, shown");
+        assert_eq!(h.state().soffit_offset, "2981", "the board's thickness under the eave, shown");
         press(&mut h, "Finish Edit Mode");
         let made = soffits(&h);
         assert_eq!(made.len(), 1, "{order:?}: {}", h.state().status.text);
-        assert_eq!(made[0].offset, 3000.0);
+        assert_eq!(made[0].offset, 2981.0);
         let north = made[0].boundary.iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max);
         assert!(north < 1.0 && made[0].boundary.len() == 4, "the strip in front of the wall: {:?}", made[0].boundary);
         assert_eq!(made[0].locks.len(), 4, "every line still locked: {:?}", made[0].locks);
@@ -253,7 +253,7 @@ fn a_soffits_typed_height_is_kept_and_only_for_its_own_sketch() {
     soffit_tool(&mut h);
     press(&mut h, "Pick Roof Edges");
     click(&mut h, P2(4000.0, -600.0));
-    assert_eq!(h.state().soffit_offset, "3000");
+    assert_eq!(h.state().soffit_offset, "2981");
 }
 
 /// The height an eave gave is not the next soffit's: a sketch begun after it starts at the level again.
@@ -263,7 +263,7 @@ fn a_new_soffit_does_not_keep_the_last_ones_eave_height() {
     soffit_tool(&mut h);
     press(&mut h, "Pick Roof Edges");
     click(&mut h, P2(4000.0, -600.0));
-    assert_eq!(h.state().soffit_offset, "3000");
+    assert_eq!(h.state().soffit_offset, "2981");
     h.state_mut().cancel_sketch();
     h.run();
     soffit_tool(&mut h);
@@ -288,7 +288,33 @@ roof {"boundary": [[6000, 0], [10000, 0], [10000, 4000], [6000, 4000]], "slope":
     click(&mut h, P2(8000.0, 0.0));
     let said = h.state().status.clone();
     assert!(!said.error && said.text.contains("2500") && said.text.contains("3000"), "{said:?}");
-    assert_eq!(h.state().soffit_offset, "3000");
+    assert_eq!(h.state().soffit_offset, "2981");
+}
+
+/// The height an eave gives follows the type picked after it and the slope drawn: the board's top stays at the eave.
+#[test]
+fn a_soffits_eave_height_follows_its_type_and_its_slope() {
+    let mut h = app(&format!("{HOUSE}\ntype {{\"category\": \"soffit\", \"name\": \"Thick\", \"thickness\": 100}}"));
+    soffit_tool(&mut h);
+    press(&mut h, "Pick Roof Edges");
+    for p in [P2(4000.0, -600.0), P2(8600.0, 3000.0), P2(-600.0, 3000.0)] {
+        click(&mut h, p);
+    }
+    press(&mut h, "Pick Walls");
+    click(&mut h, P2(4000.0, -20.0));
+    h.state_mut().types.insert("soffit", "Thick".into());
+    h.run();
+    assert_eq!(h.state().soffit_offset, "2900");
+    h.state_mut().floor_slope = "30".into();
+    if let Some(sk) = h.state_mut().sketch.as_mut() {
+        sk.arrow = Some([P2(4000.0, -600.0), P2(4000.0, 0.0)]);
+    }
+    h.run();
+    assert_eq!(h.state().soffit_offset, "2885");
+    press(&mut h, "Finish Edit Mode");
+    let made = soffits(&h);
+    assert_eq!(made.len(), 1, "{}", h.state().status.text);
+    assert!((made[0].offset - (3000.0 - 100.0 / 30f64.to_radians().cos())).abs() < 1e-6, "{}", made[0].offset);
 }
 
 /// Started in the 3D view, the tool says in the box over the view where it sketches; choosing another tool takes it away.
@@ -300,9 +326,49 @@ fn roof_soffit_in_the_3d_view_says_to_open_a_plan() {
     soffit_tool(&mut h);
     assert!(h.state().status.text.contains("floor plan") && h.state().status.error, "{:?}", h.state().status);
     h.get_by_label("Dismiss");
+    assert_eq!(h.state().tool, Tool::Modify, "nothing started, so Properties doesn't speak of a new soffit");
     h.state_mut().set_tool(Tool::Modify);
     h.run();
     assert_eq!(h.state().status.text, "");
+}
+
+/// With a roof to go round, the tool starts on Pick Roof Edges, and the status bar says so; with none, on Line.
+#[test]
+fn roof_soffit_starts_on_pick_roof_edges_where_there_is_a_roof() {
+    let mut h = app(HOUSE);
+    soffit_tool(&mut h);
+    assert_eq!(h.state().tool, Tool::SketchPickRoof);
+    assert!(h.state().prompt().starts_with("Pick Roof Edges"), "{}", h.state().prompt());
+    press(&mut h, "Slope Arrow");
+    assert!(h.state().prompt().contains("tail"), "{}", h.state().prompt());
+    let mut h = app(r#"wall {"points": [[0, 0], [8000, 0]], "height": 3000}"#);
+    soffit_tool(&mut h);
+    assert!(matches!(h.state().tool, Tool::SketchLine(_)), "{:?}", h.state().tool);
+}
+
+/// The Type Selector's card has the soffit's own icon, the Roof drop-down's.
+#[test]
+fn the_soffits_type_card_has_the_tools_icon() {
+    assert_eq!(crate::properties::icon("soffit"), crate::icons::Icon::Soffit);
+}
+
+/// A soffit over the plan's cut isn't drawn there: Finish says where to look. One in the plan's range says nothing.
+#[test]
+fn finish_says_where_a_soffit_the_plan_does_not_show_is() {
+    for (height, seen) in [(None, false), (Some("500"), true)] {
+        let mut h = app(HOUSE);
+        soffit_tool(&mut h);
+        if let Some(z) = height {
+            type_into(&mut h, "Height Offset From Level:", z);
+        }
+        for p in [P2(4000.0, -600.0), P2(8600.0, 3000.0), P2(4000.0, 6600.0), P2(-600.0, 3000.0)] {
+            click(&mut h, p);
+        }
+        press(&mut h, "Finish Edit Mode");
+        assert_eq!(soffits(&h).len(), 1, "{}", h.state().status.text);
+        let said = &h.state().status;
+        assert!(!said.error && said.text.contains("3D view") != seen, "{height:?}: {}", said.text);
+    }
 }
 
 /// What Finish found wrong goes away with the Undo that takes back the line it was about.

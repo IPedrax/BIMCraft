@@ -2455,6 +2455,7 @@ impl BimApp {
         match target {
             Some(ContourTarget::Roof { .. }) => self.roof_sketch_options(ui),
             Some(ContourTarget::Soffit { .. }) => {
+                self.show_soffit_height();
                 let l = ui.label(t("Height Offset From Level:"));
                 let hint = self.session.model.units.name();
                 let field = ui.add(TextEdit::singleline(&mut self.soffit_offset).desired_width(84.0).hint_text(hint)).labelled_by(l.id);
@@ -2683,6 +2684,8 @@ impl BimApp {
                 msg!("Pick Walls: a boundary line on the wall's core face under the pointer.")
             }
             Tool::SketchPick => msg!("Pick Walls: a boundary line on the wall's finish face under the pointer."),
+            // A soffit's own tools say their steps with the other tools' (`BimApp::prompt`).
+            Tool::SketchPickRoof | Tool::SlopeArrow(_) => return None,
             // Move, Copy, Rotate and Mirror on the lines picked, as on a selection.
             Tool::Move(None) | Tool::Copy(None) => msg!("Click a base point to measure from."),
             Tool::Move(Some(_)) => msg!("Click where the base point goes, or type a distance and press Enter. Esc cancels."),
