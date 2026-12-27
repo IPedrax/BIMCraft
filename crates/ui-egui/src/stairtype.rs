@@ -64,6 +64,10 @@ pub(crate) struct StairDraft {
     /// The structure's material and the finishes', "" for none.
     material: String,
     cover_material: String,
+    /// What a steel pan stair's pans are filled with, "" for the structure's.
+    fill_material: String,
+    /// Whether a pan chosen in this dialog has been given its first sheet.
+    pan_started: bool,
     /// Whether its plans number its treads.
     numbers: bool,
     /// A monolithic stair's step profile, as it reads: square, or the riser slanted back by the nosing.
@@ -87,13 +91,22 @@ pub(crate) struct StairDraft {
     walk_rounded: bool,
 }
 
-/// What carries a stair's treads: as the core names each, as it reads, and what it means.
-const CONSTRUCTIONS: [(&str, &str, &str); 4] = [
+/// What carries a stair's treads: as the core names each, as it reads, and what it means. A steel pan stair is the core's
+/// `stringers` with a `pan`, and a choice of its own here, since it is built and sized as nothing else is.
+const CONSTRUCTIONS: [(&str, &str, &str); 5] = [
     ("monolithic", "Monolithic (Cast Concrete)", "One slab under the steps and the landings, cast in place."),
     ("stringers", "Stringers on Both Sides", "Treads held between two stringers, one along each side."),
+    (
+        "pan",
+        "Steel Pan on Stringers",
+        "Treads and landings of bent steel sheet filled with concrete, with plate risers, between two closed stringers.",
+    ),
     ("carriage", "Centre Stringer", "Treads resting on a single stringer down the middle."),
     ("treads", "Treads Fixed in a Wall", "Each tread fixed into the wall beside it, with nothing underneath."),
 ];
+
+/// The sheet a pan starts with when Steel Pan is chosen for a type that had none, in millimetres: a size to start from.
+const FIRST_PAN: f64 = 3.0;
 
 /// What a side of a stringed stair may be.
 const SIDES: [(&str, &str); 3] = [("closed", "Closed"), ("open", "Open (Cut to the Steps)"), ("none", "None")];
@@ -139,6 +152,7 @@ impl StairDraft {
     pub(crate) fn new(m: &Model, name: &str) -> StairDraft {
         let kind = m.types.stair.get(name).cloned().unwrap_or_default();
         let built = kind.built();
+        let pans = kind.pans();
         let own = serde_json::to_value(kind.rules).unwrap_or_default();
         let code = m.stair_rules();
         let said = |holds: Holds, x: f64| match holds {
@@ -190,12 +204,14 @@ impl StairDraft {
             fill: kind.fill,
             material: kind.material,
             cover_material: kind.cover_material,
+            fill_material: kind.fill_material.clone(),
+            pan_started: pans,
             numbers: kind.numbers,
             begin_riser: !kind.start_tread,
             end_riser: !kind.end_tread,
             construction: {
                 let w = word(serde_json::to_value(built));
-                CONSTRUCTIONS.iter().find(|(k, ..)| *k == w).map_or("monolithic", |(k, ..)| k)
+                if pans { "pan" } else { CONSTRUCTIONS.iter().find(|(k, ..)| *k == w).map_or("monolithic", |(k, ..)| k) }
             },
             landing_stringers: kind.landing_stringers,
             sides: [kind.left_stringer, kind.right_stringer].map(|s| key_of(&SIDES, serde_json::to_value(s))),
@@ -260,11 +276,30 @@ impl StairDraft {
         } else {
             "square"
         });
-        p["construction"] = json!(self.construction);
-        p["landing_stringers"] = json!(self.landing_stringers && matches!(self.construction, "stringers" | "carriage"));
-        p["left_stringer"] = json!(self.sides[0]);
-        p["right_stringer"] = json!(self.sides[1]);
-        p["finish_profile"] = json!(self.finish_profile);
+        p["construction"] = json!(self.built());
+        p["landing_stringers"] = json!(self.landing_stringers && matches!(self.built(), "stringers" | "carriage"));
+        p["fill_material"] = json!(self.fill_material);
+        if self.pans() {
+            // A pan stands between closed stringers, and its plate is its riser and its nosing: what it cannot have is
+            // taken off, where the command would refuse the type for it.
+            p["left_stringer"] = json!("closed");
+            p["right_stringer"] = json!("closed");
+            for key in ["nosing_return", "nosing_cove", "riser_cover", "cover_side"] {
+                p[key] = json!(0.0);
+            }
+            if p["pan"].as_f64().is_none_or(|x| x <= 0.0) {
+                return Err(t("Pan Thickness: give the sheet of the pans a thickness, more than 0").to_string());
+            }
+            // A shaped front edge is the tread finish's, and a pan with no finish has none to shape.
+            let finished = p["tread_cover"].as_f64().is_some_and(|x| x > 0.0);
+            p["finish_profile"] = json!(if finished { self.finish_profile } else { "square" });
+        } else {
+            // Solid treads: a pan left on would keep the stair a steel pan one.
+            p["pan"] = json!(0.0);
+            p["left_stringer"] = json!(self.sides[0]);
+            p["right_stringer"] = json!(self.sides[1]);
+            p["finish_profile"] = json!(self.finish_profile);
+        }
         p["arrow"] = json!(self.arrow);
         p["walk_start"] = json!(self.walk_start);
         p["cut_mark"] = json!(self.cut_mark);
@@ -276,28 +311,54 @@ impl StairDraft {
     /// The `type` command's parameters for the sizes that apply to what carries it: those that don't are left as they
     /// are, so switching back finds them again.
     pub(crate) fn used(&self, key: &str) -> bool {
-        let c = self.construction;
+        let c = self.built();
+        let pan = self.pans();
         match key {
+            "pan" => pan,
+            "stringer_web" | "stringer_flange" => c == "stringers",
+            "nosing_cove" => c != "monolithic" && !pan,
+            "riser_cover" => !pan,
             "waist" => c == "monolithic",
             "tread_thickness" | "riser_thickness" => c != "monolithic",
             "nosing" => c != "monolithic" || self.slanted(),
             "stringer_width" | "stringer_depth" => c == "stringers",
             "carriage_width" | "carriage_depth" => matches!(c, "stringers" | "carriage"),
             "cover_side" | "nosing_return" => self.has_open_side(),
-            "nosing_cove" => c != "monolithic",
             _ => true,
         }
     }
 
     /// Whether its treads run out to a side: past a stringer that isn't closed, or where none stands along the sides.
     fn has_open_side(&self) -> bool {
-        self.construction != "stringers" || self.sides.iter().any(|s| *s != "closed")
+        !self.pans() && (self.construction != "stringers" || self.sides.iter().any(|s| *s != "closed"))
+    }
+
+    /// Whether it is a steel pan stair: pans of sheet, filled, between closed stringers.
+    pub(crate) fn pans(&self) -> bool {
+        self.construction == "pan"
+    }
+
+    /// What carries it, as the core names it: a steel pan stair stands on stringers.
+    fn built(&self) -> &'static str {
+        if self.pans() { "stringers" } else { self.construction }
     }
 
     /// The whole of the type table for a stair type, in two parts: the Model (what carries it, its sizes, its finishes, its
     /// rules) and the Graphics (how its plans draw it). Only the sizes that apply to what carries it are shown.
     pub(crate) fn show(&mut self, tb: &mut Table, m: &Model, fields: &mut [crate::properties::TypeField]) {
         let hint = m.units.name();
+        // Steel Pan chosen for a type with no pan yet: a sheet to start from, since a pan of 0 is no pan.
+        if !self.pans() {
+            self.pan_started = false;
+        } else if !self.pan_started {
+            self.pan_started = true;
+            if let Some((.., typed, original)) = fields.iter_mut().find(|f| f.1 == "pan")
+                && m.units.parse(typed).is_none_or(|x| x <= 0.0)
+            {
+                *typed = m.field(FIRST_PAN);
+                original.edited = true;
+            }
+        }
         let mut size = |tb: &mut Table, key: &str, label: &str, about: &str| {
             if let Some((_, _, _, typed, original)) = fields.iter_mut().find(|f| f.1 == key) {
                 original.edited |= tb.text_changed(t(label), typed, hint, t(about));
@@ -322,6 +383,26 @@ impl StairDraft {
                     );
                 }
             }
+            "pan" => {
+                size(tb, "pan", msg!("Pan Thickness"), msg!("How thick the steel sheet of each tread's and landing's pan is."));
+                size(
+                    tb,
+                    "tread_thickness",
+                    msg!("Tread Thickness (Pan and Fill)"),
+                    msg!("How deep each tread is in all: the pan and the fill in it together."),
+                );
+                size(tb, "riser_thickness", msg!("Riser Plate Thickness"), msg!("How thick the steel plate of each riser is."));
+                size(tb, "nosing", msg!("Nosing"), msg!("How far each riser plate leans out, to the front edge of the tread above it."));
+                tb.note(t(
+                    "Both sides are closed stringers. A steel pan stair has no tread return, no cove under the nosing and no riser finish.",
+                ));
+                stringer_sizes(tb, &mut size);
+                tb.check_about(
+                    t("Stringers Round Landings"),
+                    &mut self.landing_stringers,
+                    t("Carry the stringers on round the free edges of each landing, so a landing is framed like its flights."),
+                );
+            }
             c => {
                 size(tb, "tread_thickness", msg!("Tread Thickness"), msg!("How thick each tread is."));
                 size(tb, "riser_thickness", msg!("Riser Thickness"), msg!("How thick each riser board is. Leave it at 0 for open risers."));
@@ -338,13 +419,7 @@ impl StairDraft {
                     tb.note(t(
                         "Left and right are as you walk up. An open side's stringer is cut under the treads, which run out over it. A stair can have the two the other way round: Swap Stringer Sides in its properties.",
                     ));
-                    size(tb, "stringer_width", msg!("Stringer Width"), msg!("How thick each side stringer is."));
-                    size(
-                        tb,
-                        "stringer_depth",
-                        msg!("Stringer Depth"),
-                        msg!("How deep each side stringer is, measured square to the slope."),
-                    );
+                    stringer_sizes(tb, &mut size);
                 }
                 if matches!(c, "stringers" | "carriage") {
                     let optional = if c == "stringers" { msg!("Centre Stringer Width (Optional)") } else { msg!("Centre Stringer Width") };
@@ -381,7 +456,9 @@ impl StairDraft {
         tb.group(msg!("Finishes"));
         tb.note(t("A finish laid over the treads and risers, such as stone or timber. Risers are measured from finish to finish."));
         size(tb, "tread_cover", msg!("Tread Finish Thickness"), msg!("How thick the finish on each tread and landing is. 0 for none."));
-        size(tb, "riser_cover", msg!("Riser Finish Thickness"), msg!("How thick the finish on the face of each riser is. 0 for none."));
+        if !self.pans() {
+            size(tb, "riser_cover", msg!("Riser Finish Thickness"), msg!("How thick the finish on the face of each riser is. 0 for none."));
+        }
         size(tb, "cover_nosing", msg!("Finish Nosing"), msg!("How far the tread finish stands out past the riser finish below it."));
         if self.has_open_side() {
             size(tb, "cover_side", msg!("Finish Side Overhang"), msg!("How far the tread finish stands out past an open side."));
@@ -391,6 +468,9 @@ impl StairDraft {
         tb.pick(t("Finish Material"), &mut self.cover_material, &materials);
         tb.group(msg!("Materials"));
         tb.pick(t("Structure Material"), &mut self.material, &materials);
+        if self.pans() {
+            tb.pick(t("Fill Material"), &mut self.fill_material, &materials);
+        }
         tb.group(msg!("Rules and Standards"));
         let units = m.units;
         let code = t(&m.building_code().name).to_string();
@@ -424,6 +504,24 @@ impl StairDraft {
         choose(tb, t("Cut Mark"), &mut self.cut_mark, &CUT_MARKS);
         tb.check_about(t("Tread Numbers"), &mut self.numbers, t("Number each tread in plan, from the bottom up."));
     }
+}
+
+/// The side stringers' rows: their size, and the web and flanges that make them channels.
+fn stringer_sizes(tb: &mut Table, size: &mut impl FnMut(&mut Table, &str, &str, &str)) {
+    size(tb, "stringer_width", msg!("Stringer Width"), msg!("How thick each side stringer is. A channel's: how far its flanges reach."));
+    size(tb, "stringer_depth", msg!("Stringer Depth"), msg!("How deep each side stringer is, measured square to the slope."));
+    size(
+        tb,
+        "stringer_web",
+        msg!("Channel Web Thickness"),
+        msg!("For steel channel stringers: how thick the web is, against the treads. Leave it and the flange at 0 for a solid stringer."),
+    );
+    size(
+        tb,
+        "stringer_flange",
+        msg!("Channel Flange Thickness"),
+        msg!("For steel channel stringers: how thick the top and bottom flanges are. Leave it and the web at 0 for a solid stringer."),
+    );
 }
 
 /// The Construction row: a drop-down of what carries the treads, each with a little side view of it.
@@ -471,6 +569,26 @@ fn construction_icon(ui: &mut Ui, key: &str) {
             outline.push(egui::pos2(x0 + 4.0, y0));
             outline.push(egui::pos2(x0, y0));
             p.add(egui::Shape::line(outline, ink));
+        }
+        "pan" => {
+            // Each pan a shallow tray with the riser plate leaning out to the nosing over it, on a stringer.
+            for i in 0..3 {
+                let a = step(i as f32);
+                p.add(egui::Shape::line(
+                    vec![
+                        egui::pos2(a.x + 1.5, a.y),
+                        egui::pos2(a.x, a.y - h),
+                        egui::pos2(a.x + w, a.y - h),
+                        egui::pos2(a.x + w, a.y - h + 2.0),
+                    ],
+                    ink,
+                ));
+                p.line_segment(
+                    [egui::pos2(a.x + 1.0, a.y - h + 1.2), egui::pos2(a.x + w - 0.5, a.y - h + 1.2)],
+                    egui::Stroke::new(1.4, pal().accent),
+                );
+            }
+            p.line_segment([egui::pos2(x0 + 2.0, y0 + 1.0), egui::pos2(x0 + 3.0 * w + 2.0, y0 - 3.0 * h + 1.0)], ink);
         }
         "stringers" | "carriage" => {
             for i in 0..3 {
@@ -592,7 +710,9 @@ fn rules(ui: &mut Ui, rows: &mut [Rule], units: Units, code: &str) {
                     Holds::Degrees => "°",
                     Holds::Number => "",
                 };
-                ui.add_enabled(rule.on[side], TextEdit::singleline(&mut rule.typed[side]).desired_width(64.0).hint_text(hint));
+                // Named by its tick box: a bare number has no unit to hint at, and a field with no name is one no reader finds.
+                ui.add_enabled(rule.on[side], TextEdit::singleline(&mut rule.typed[side]).desired_width(64.0).hint_text(hint))
+                    .labelled_by(tick.id);
             }
             ui.end_row();
         }
