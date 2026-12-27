@@ -1294,7 +1294,11 @@ pub struct BimApp {
     /// Where the selected note's grips were last painted.
     pub(crate) note_grips_at: Vec<(notes::Grip, Pos2)>,
     /// The notes laid out last, as they were and in their types (`BimApp::note_laid`).
-    pub(crate) note_layouts: Vec<(bimcraft_core::model::Note, bimcraft_core::text::TextType, Arc<bimcraft_core::text::Layout>)>,
+    pub(crate) note_layouts: Vec<(Vec<bimcraft_core::model::Note>, bimcraft_core::text::TextType, Arc<bimcraft_core::text::Layout>)>,
+    /// The project with a run's note as it is being written (`BimApp::note_written`): the project and the note it was made of.
+    note_model: Option<(Arc<Model>, bimcraft_core::model::Note, Arc<Model>)>,
+    /// Continue in Another Note: the note the next click of the Text tool carries on from.
+    pub(crate) note_after: Option<Id>,
     /// A table, legend or note block open in its editor.
     table_edit: Option<table_edit::TableEditor>,
     /// Text Type Properties, while it's open.
@@ -2961,6 +2965,8 @@ impl BimApp {
             note_grip: None,
             note_grips_at: Vec::new(),
             note_layouts: Vec::new(),
+            note_model: None,
+            note_after: None,
             table_edit: None,
             text_type_dialog: None,
             viewport_type_dialog: None,
@@ -5330,6 +5336,7 @@ impl BimApp {
             self.pasting = None;
         }
         self.note_arrow = None;
+        self.note_after = None;
         // Another tool takes the Options Bar: Walls' Outline's own closes, putting no outline in the sketch. The Modify
         // arrow is the one Walls' Outline itself uses, so choosing it leaves the mode on.
         self.sketch_line_chain = None;
@@ -10170,6 +10177,7 @@ impl BimApp {
                 Tool::Modify => {
                     self.slope_options(ui);
                     self.box_options(ui);
+                    self.note_selected_options(ui);
                 }
                 Tool::Member(_) => self.member_options(ui),
                 Tool::Stand(category) => self.stand_options(ui, category),
@@ -10529,6 +10537,10 @@ impl BimApp {
                             *now = m;
                         }
                     }
+                }
+                // Continue in Another Note: the text is there already.
+                Tool::Text if self.note_after.is_some() => {
+                    ui.label(t("Click where the text goes on"));
                 }
                 Tool::Text => {
                     let l = ui.label(t("Text:"));

@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
+pub mod flow;
 pub mod paragraphs;
 pub mod system;
 
@@ -1034,6 +1035,9 @@ pub struct Layout {
     pub columns: u32,
     pub column_width: Option<f64>,
     pub column_gap: f64,
+    /// The first character it was laid out from, and the first of what it had no room for where that is left to another note.
+    pub from: usize,
+    pub next: Option<usize>,
 }
 
 /// How a note's lines are set: what a note may say of itself beside its text and its characters' formatting.
@@ -1051,6 +1055,10 @@ pub struct Block<'a> {
     pub line_spacing: Option<f64>,
     pub paragraph_spacing: Option<f64>,
     pub paragraphs: &'a [paragraphs::Paragraphs],
+    /// The character it starts at: what comes before is in the notes this one carries on from.
+    pub from: usize,
+    /// It carries on in another note: what its columns have no room for is left out, and `Layout::next` says where that starts.
+    pub cut: bool,
 }
 
 /// `text` laid out in type `t`, each character in its `styles` (as [`styles`] gives them).
@@ -1140,10 +1148,20 @@ pub fn layout_block(t: &TextType, text: &str, styles: &[Style], b: &Block) -> La
             }
             None => (indent, indent + f.hanging.unwrap_or(0.0)),
         };
-        let start = index;
+        let begin = index;
+        index += line.chars().count();
+        // What the notes before it show; a paragraph they broke off in goes on as its other lines do.
+        if index < b.from {
+            index += 1;
+            byte_start += line.len() + 1;
+            continue;
+        }
+        let start = b.from.max(begin);
+        let end = index;
+        index += 1;
         let mut before = None;
         let mut chars: Vec<Placed> = Vec::with_capacity(line.len());
-        for (byte, ch) in line.char_indices() {
+        for (index, (byte, ch)) in (start..).zip(line.char_indices().skip(start - begin)) {
             let style = styles.get(index).copied().unwrap_or_default();
             let face = faces.of(style);
             let mut shape = shape(&face, ch);
@@ -1156,21 +1174,23 @@ pub fn layout_block(t: &TextType, text: &str, styles: &[Style], b: &Block) -> La
             let advance = f64::from(shape.advance) * size * wf;
             let text_range = byte_start + byte..byte_start + byte + ch.len_utf8();
             chars.push(Placed { index, text_range, shape, slant: face.slant, ch, x: 0.0, advance, style });
-            index += 1;
         }
-        let end = index;
         // Placed one after another, broken before the first that doesn't fit: after the last place it may be, else there.
         let mut mark = std::mem::take(marks.get_mut(i).unwrap_or(&mut Vec::new()));
         mark.iter_mut().for_each(|c| c.x += indent);
         let mut chars = chars.into_iter().peekable();
         let mut row: Vec<Placed> = Vec::new();
-        let (mut left, mut from) = (first, start);
+        let whole = start == begin;
+        if !whole {
+            mark.clear();
+        }
+        let (mut left, mut from) = (if whole { first } else { rest }, start);
         let mut x = left;
         let mut opening = None;
         let mut tabbed = false;
         while let Some(mut c) = chars.next() {
             // The first tab of a hanging paragraph reaches its other lines: a term, then what it means.
-            if c.ch == '\t' && !tabbed && from == start && f.list.is_none() && f.hanging.is_some() {
+            if c.ch == '\t' && !tabbed && whole && from == start && f.list.is_none() && f.hanging.is_some() {
                 tabbed = true;
                 if x < rest {
                     c.advance = rest - x;
@@ -1210,7 +1230,6 @@ pub fn layout_block(t: &TextType, text: &str, styles: &[Style], b: &Block) -> La
             }
         }
         lines.push(Line { start: from, end, left, chars: row, mark, ..blank_line(i) });
-        index += 1;
         byte_start += line.len() + 1;
     }
     for l in &mut lines {
@@ -1219,7 +1238,16 @@ pub fn layout_block(t: &TextType, text: &str, styles: &[Style], b: &Block) -> La
         l.width = last.map_or(0.0, |c| c.x + c.advance - l.left);
     }
 
-    pour(&mut lines, columns, b.column_height, size, pitch, after);
+    let mut fits = pour(&mut lines, columns, b.column_height, b.cut, size, pitch, after);
+    // A list's item goes over to the next note whole, unless it is all this one shows.
+    if let Some(item) = lines.get(fits).map(|l| l.paragraph).filter(|p| formats.get(*p).is_some_and(|f| f.list.is_some())) {
+        let first = lines.iter().position(|l| l.paragraph == item).unwrap_or(fits);
+        if first > 0 {
+            fits = first;
+        }
+    }
+    let next = lines.get(fits).map(|l| l.start);
+    lines.truncate(fits);
     if columns > 1
         && let Some(w) = b.width
     {
@@ -1243,6 +1271,8 @@ pub fn layout_block(t: &TextType, text: &str, styles: &[Style], b: &Block) -> La
         columns,
         column_width: b.width,
         column_gap: gap,
+        from: b.from,
+        next,
     }
 }
 
@@ -1264,8 +1294,9 @@ fn blank_line(paragraph: usize) -> Line {
 }
 
 /// `lines` put down the page, `pitch` apart and `after` more after each paragraph, in `columns`: each filled to `height`
-/// before the next, or, without one, all as low as the lowest height that holds them.
-fn pour(lines: &mut [Line], columns: u32, height: Option<f64>, size: f64, pitch: f64, after: f64) {
+/// before the next, or, without one, all as low as the lowest height that holds them. How many of them they hold: all, the
+/// last column running on, unless `cut`, where it is as high as the rest.
+fn pour(lines: &mut [Line], columns: u32, height: Option<f64>, cut: bool, size: f64, pitch: f64, after: f64) -> usize {
     let most = lines.len() as f64 * (pitch + after) + 2.0 * size;
     // Fills the columns to `h`, and says how many it would take.
     let mut fill = |h: f64, place: bool| -> u32 {
@@ -1276,7 +1307,7 @@ fn pour(lines: &mut [Line], columns: u32, height: Option<f64>, size: f64, pitch:
                 Some(p) if p != l.paragraph => y + after,
                 Some(_) => y,
             };
-            if before.is_some() && top + 1.3 * size > h + 1e-6 && (!place || column + 1 < columns) {
+            if before.is_some() && top + 1.3 * size > h + 1e-6 && (!place || cut || column + 1 < columns) {
                 column += 1;
                 top = 0.0;
             }
@@ -1289,7 +1320,8 @@ fn pour(lines: &mut [Line], columns: u32, height: Option<f64>, size: f64, pitch:
         column + 1
     };
     let h = match height {
-        _ if columns <= 1 => f64::INFINITY,
+        _ if columns <= 1 && !cut => f64::INFINITY,
+        None if columns <= 1 => f64::INFINITY,
         Some(h) => h,
         None => {
             let (mut lo, mut hi) = (0.0, most);
@@ -1301,6 +1333,7 @@ fn pour(lines: &mut [Line], columns: u32, height: Option<f64>, size: f64, pitch:
         }
     };
     fill(h, true);
+    lines.iter().position(|l| l.column >= columns).unwrap_or(lines.len())
 }
 
 impl Layout {

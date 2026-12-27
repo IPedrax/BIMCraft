@@ -3117,7 +3117,7 @@ pub static ALL: &[Command] = &[
         "text",
         ui_msg!("Text"),
         &["TX"],
-        "{text, at: [x, y], view?, ceiling?, type?, angle?, leader?: [x, y], leader_kind?, override_format?, runs?: [{from, to, \
+        "{text, continues?: id, at: [x, y], view?, ceiling?, type?, angle?, leader?: [x, y], leader_kind?, override_format?, runs?: [{from, to, \
          bold?, italic?, underline?}, …], width?, columns?, column_gap?, column_height?, line_spacing?, paragraph_spacing?, \
          paragraphs?: [{from, to, list?, level?, start?, resume?, hanging?}, …]} a text note, its first line's top left at `at`, in a view by name or id: a level's \
          plan (the lowest by default; `at` in plan mm; `ceiling: true`, its reflected ceiling plan), a section or an elevation (`at` along its line from its start, and \
@@ -3136,7 +3136,10 @@ pub static ALL: &[Command] = &[
          its other lines start than its first (in a list, from its number to its text), mm on paper; a list starts at 1 \
          after a paragraph no deeper that isn't of it, or at `start`, or counts on from the last with `resume` (each on one \
          paragraph alone). `line_spacing` (times the usual) and `paragraph_spacing` (mm on paper after each) are the type's \
-         unless given",
+         unless given. With `continues`, a note's id, and no `text`, it carries that note's text on, here or in another view: \
+         that one shows what its `column_height` has room for (half its height, where it has none) and this one the rest, its \
+         numbers going on. `modify` of any of them sets the text, type and spacing of all; one deleted gives what it showed \
+         back to the others",
         text_note,
     ),
     edit(
@@ -9031,6 +9034,10 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             if !n.paragraphs.is_empty() {
                 let formats = crate::text::paragraphs::formats(&n.paragraphs, crate::text::paragraphs::count(&n.text));
                 extra.insert("marks".into(), json!(crate::text::paragraphs::marks(&n.text, &formats)));
+            }
+            // What this one of a run of notes says of their text.
+            if n.linked() {
+                extra.insert("shows".into(), json!(crate::text::flow::shown_text(m, n)));
             }
         }
         Element::Table(t) => {
@@ -23346,10 +23353,28 @@ fn text_note(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, "a note's size is its text type's: give `type` (`text_type` lists them, and makes one of a size)"));
     }
     let keys = ["text", "at", "view", "ceiling", "type", "angle", "leader", "leader_kind", "override_format", "runs"];
-    let block = ["width", "columns", "column_gap", "column_height", "line_spacing", "paragraph_spacing", "paragraphs"];
+    let block = ["width", "columns", "column_gap", "column_height", "line_spacing", "paragraph_spacing", "paragraphs", "continues"];
     only(c, p, &[&keys[..], &block[..]].concat())?;
     let m = &s.model;
-    let text = note_text(c, p)?.ok_or_else(|| bad(c, "`text` is required"))?;
+    let after = match p.get("continues") {
+        v if absent(v) => None,
+        Some(v) => Some(element_id(c, m, v)?),
+        None => None,
+    };
+    if after.is_some()
+        && let Some(k) = ["text", "runs", "paragraphs", "type", "override_format", "line_spacing", "paragraph_spacing"]
+            .into_iter()
+            .find(|k| !absent(p.get(*k)))
+    {
+        return Err(bad(
+            c,
+            format!("a note that `continues` another says what that one has no room for, set as that one is: leave `{k}` out"),
+        ));
+    }
+    let text = match after {
+        Some(_) => String::new(),
+        None => note_text(c, p)?.ok_or_else(|| bad(c, "`text` is required"))?,
+    };
     let at = point_req(c, p, "at")?;
     let view = view_param(c, m, p, true)?;
     let type_name = match name_param(c, p, "type")? {
@@ -23394,7 +23419,10 @@ fn text_note(s: &mut Session, p: &Value) -> R {
         paragraphs,
         ..Note::new(m.guid(view), at, text, type_name)
     };
-    let id = s.model_mut().insert(Element::Text(n));
+    let id = match after {
+        Some(after) => crate::text::flow::carry_on(s.model_mut(), after, n).map_err(|e| bad(c, e))?,
+        None => s.model_mut().insert(Element::Text(n)),
+    };
     Ok(json!({"id": id}))
 }
 
@@ -35597,9 +35625,12 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
                 }
             }
         }
+        // One that carries another's text on hands its new text to that one (`text::flow::settle`).
+        let hands = matches!(e, Element::Text(old) if old.continues.is_some());
         // A note's new text keeps its runs and its paragraphs' lists on what didn't change, unless it is given its own.
         if let (Element::Text(old), Element::Text(n)) = (e, &mut e2)
             && old.text != n.text
+            && !hands
         {
             if !fields.contains_key("runs") {
                 n.runs = crate::text::remap(&old.text, &n.text, &old.runs);

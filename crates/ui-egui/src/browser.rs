@@ -2085,7 +2085,7 @@ impl BimApp {
 
     /// Something 2D drawn on a sheet, listed under it after its views: a click selects it, for Properties.
     fn drawn_leaf(&self, id: Id) -> Option<Node> {
-        let label = sheet_element_label(self.session.model.elements.get(id)?)?;
+        let label = sheet_element_label(&self.session.model, self.session.model.elements.get(id)?)?;
         Some(Node::leaf(&label, Act::Select(id), self.selection == [id]))
     }
 
@@ -2566,11 +2566,16 @@ fn sheet_table_label(tb: &bimcraft_core::table::Table) -> String {
 }
 
 /// A 2D element's short label: its type and its type's name (or a note's first words) where it has one.
-fn sheet_element_label(e: &Element) -> Option<String> {
+fn sheet_element_label(m: &Model, e: &Element) -> Option<String> {
     let titled = |kind: &str, name: &str| {
         if name.trim().is_empty() { kind.to_string() } else { tf("{}: {}", &[kind, name.trim()]) }
     };
     Some(match e {
+        // One that carries another's text on: the words of that one, and which note of theirs it is.
+        Element::Text(n) if n.continues.is_some() => {
+            let words = note_snippet(&bimcraft_core::text::flow::story(m, n).text);
+            titled(tc("category", "Text Note"), &format!("{words} ({})", n.part + 1))
+        }
         Element::Text(n) => titled(tc("category", "Text Note"), &note_snippet(&n.text)),
         Element::Annotation(a) => {
             let name = if a.type_name.trim().is_empty() { a.family.as_str() } else { a.type_name.as_str() };

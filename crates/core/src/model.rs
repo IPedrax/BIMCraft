@@ -597,7 +597,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// paragraphs in lists and indents (`Note::paragraphs`), with a line and paragraph spacing of its type's or its own
 /// (`line_spacing`, `paragraph_spacing`), and it holds up to 30,000 characters; a build that reads up to 47 would draw its
 /// lines unbroken and unnumbered, and lose the rest on save. An older file needs no step: it holds none.
-pub const FORMAT: u32 = 48;
+///
+/// 52: a text note may carry on in others (`Note::then`, `continues`, `part`), which have no text of their own; a build that
+/// reads up to 51 refuses a note without text. An older file needs no step: it holds none.
+pub const FORMAT: u32 = 52;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -2653,6 +2656,19 @@ pub struct Note {
     /// The lists its paragraphs are in, and their indents.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub paragraphs: Vec<crate::text::paragraphs::Paragraphs>,
+    /// The note whose text it carries on, having none itself, and which of those that do it is, from 1
+    /// ([`crate::text::flow`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub continues: Option<Guid>,
+    #[serde(default, skip_serializing_if = "is_no_part")]
+    pub part: u32,
+    /// The notes its text carries on in, in order, each with what those before it have no room for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub then: Vec<Guid>,
+}
+
+fn is_no_part(n: &u32) -> bool {
+    *n == 0
 }
 
 fn one_column() -> u32 {
@@ -2690,7 +2706,15 @@ impl Note {
             line_spacing: None,
             paragraph_spacing: None,
             paragraphs: Vec::new(),
+            continues: None,
+            part: 0,
+            then: Vec::new(),
         }
+    }
+
+    /// Whether it carries on from a note or in one.
+    pub fn linked(&self) -> bool {
+        self.continues.is_some() || !self.then.is_empty()
     }
 
     /// How its lines are set, as [`crate::text::layout_block`] reads it.
@@ -2703,6 +2727,8 @@ impl Note {
             line_spacing: self.line_spacing,
             paragraph_spacing: self.paragraph_spacing,
             paragraphs: &self.paragraphs,
+            from: 0,
+            cut: false,
         }
     }
 
@@ -5086,7 +5112,11 @@ macro_rules! visit_refs {
                     if let Some(p) = & $($m)? l.picked { f(& $($m)? p.wall) }
                 }
             }
-            Element::Text(n) => f(& $($m)? n.view),
+            Element::Text(n) => {
+                f(& $($m)? n.view);
+                if let Some(g) = & $($m)? n.continues { f(g) }
+                for g in & $($m)? n.then { f(g) }
+            }
             Element::Annotation(a) => f(& $($m)? a.view),
             Element::Table(t) => f(& $($m)? t.view),
             Element::GraphicLegend(g) => f(& $($m)? g.view),
@@ -16259,7 +16289,7 @@ impl Model {
                 if len > crate::text::MAX_NOTE {
                     return Err(format!("{who}: its text is {len} characters long; a note holds up to {}", crate::text::MAX_NOTE));
                 }
-                if n.text.trim().is_empty() {
+                if n.continues.is_none() && n.text.trim().is_empty() {
                     return Err(format!("{who}: a text note needs text"));
                 }
                 if n.size.is_some() {
@@ -18676,6 +18706,9 @@ impl Model {
             | Element::FilledRegion(FilledRegion { view, .. }) => {
                 view_ok(*view, true)?;
                 self.annotation_ok(&who, e)?;
+                if let Element::Text(n) = e {
+                    crate::text::flow::check(self, &who, self.guid(id), n)?;
+                }
                 if let Element::DetailLine(l) = e {
                     self.check_cloud(&who, l)?;
                 }

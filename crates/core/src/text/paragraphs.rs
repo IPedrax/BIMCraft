@@ -253,6 +253,12 @@ pub fn remap(old: &str, new: &str, set: &[Paragraphs]) -> Vec<Paragraphs> {
 /// What stands before each paragraph of `text`, set as `formats` say. A list counts on through blank lines and through
 /// what stands deeper than it, and starts anew after a paragraph no deeper that isn't of it.
 pub fn marks(text: &str, formats: &[ParagraphFormat]) -> Vec<Option<String>> {
+    let mark = |(i, n): (usize, Option<u32>)| Some(formats.get(i)?.list?.mark(n?));
+    numbers(text, formats).into_iter().enumerate().map(mark).collect()
+}
+
+/// The number each paragraph of `text` in a list comes to, as [`marks`] writes them.
+pub fn numbers(text: &str, formats: &[ParagraphFormat]) -> Vec<Option<u32>> {
     const LEVELS: usize = MAX_LEVEL as usize + 1;
     // The last number of each level, and the kind it counts in; `on` while a paragraph after it is of the same list.
     let mut last: [(u32, Option<List>, bool); LEVELS] = [(0, None, false); LEVELS];
@@ -275,7 +281,7 @@ pub fn marks(text: &str, formats: &[ParagraphFormat]) -> Vec<Option<String>> {
         };
         last[level] = (n, Some(list), true);
         last[level + 1..].iter_mut().for_each(|l| l.2 = false);
-        out.push(Some(list.mark(n)));
+        out.push(Some(n));
     }
     out
 }

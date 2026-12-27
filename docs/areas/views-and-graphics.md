@@ -397,7 +397,20 @@ goes up a level or ends the list; Tab and Shift+Tab change the level; Backspace 
 and leaves its text where it is. The frame of a note written or selected has a grip on its right side, its columns' width, and in
 columns one at the foot of the first, their height (`Grip`); its layout is kept from frame to frame (`note_laid`). Properties has the rest.
 
-FORMAT 48 holds these, and an older file has none of them. FORMAT 22 holds `letter_spacing`, which an older file reads as 0; a file of format 7 has notes with a `size`: reading it
+**A note carries on in others** (`text/flow.rs`): the first of a run holds the text and lists the rest (`Note::then`); each of
+those has no text of its own, points back at the first (`continues`) and knows which it is (`part`), so a note is laid out from
+itself alone (`flow::layout`), in any view or on any sheet, with what those before it have no room for in their
+`column_height`, the numbers going on. A list's item goes over whole, unless it alone is taller than the note; then its line that breaks between the two goes on at the
+width of the second. `text {continues}` makes one,
+right after the note named. After each command `flow::settle` puts the runs it touched in order: what `modify` says to any of them of the
+text, type or spacing is said to all; the first deleted leaves the text to the next, and one after it gives what it showed back to the
+others; a copy of a whole run is a run, and of one note of it a note by itself that says what that one showed, its numbers kept
+(`flow::alone`). `elements` lists what each `shows`. A plan drawn again takes the whole run, as each note of it points at the first and that at the rest. On the desktop, Continue in
+Another Note (the Options Bar of a selected note) places the next with a click, in this view or after opening another; the
+notes of a selected one's run are framed and joined by arrows (on screen only), Join with Previous Note takes it out of the run again, and one written shows the part under the caret, which goes from note
+to note with it. FORMAT 52 holds it.
+
+FORMAT 48 holds lists, columns and spacing, and an older file has none of them. FORMAT 22 holds `letter_spacing`, which an older file reads as 0; a file of format 7 has notes with a `size`: reading it
 gives each a type of that size (`Model::typed_notes`), and `Model::check` refuses a `size` left on one. A note holds up to `MAX_NOTE` (30,000) characters and `MAX_RUNS` (5,000) runs.
 
 Detail groups (`groups.rs`) are Revit's, and so are model groups: both are written up in [groups](groups.md). `create_group`
