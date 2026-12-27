@@ -63,6 +63,8 @@ enum Kind {
     PaperPoint,
     /// A length on paper, held in mm: in inches in a project of feet and inches.
     Paper,
+    /// The same, or nothing, which its hint names when blank: typed, or cleared.
+    PaperOr(&'static str),
     /// A mass's top outline: corners as `x, y`, parted by `;`, or blank for none.
     Outline,
     Flag,
@@ -195,6 +197,8 @@ fn relevant(e: &Value, key: &str) -> bool {
         // A datum's offsets are from its scope box's boundary: none without one.
         // (A beam's and a run's offsets of the same names are from their levels.)
         (_, "start_offset" | "end_offset") if matches!(e["category"].as_str(), Some("grid" | "level")) => !e["scope_box"].is_null(),
+        // A note's columns have a gap and a height once there are two.
+        (_, "column_gap" | "column_height") if e["category"] == "text" => e["columns"].as_f64().is_some_and(|n| n > 1.0),
         // An annotation crop is of a cropped view.
         (_, k) if k.starts_with("annotation_crop.") => crops(e),
         // An oblique parallel view is not turned by azimuth/elevation: it has its own oblique angle and scale instead.
@@ -518,6 +522,12 @@ fn rows(category: &str) -> &'static [Row] {
         "text" => &[
             ("Text", "text", "Text", Text),
             ("Text", "override_format", msg!("Override Formatting"), Flag),
+            ("Text", "line_spacing", msg!("Line Spacing"), NumberOr(msg!("By Type"))),
+            ("Text", "paragraph_spacing", msg!("Paragraph Spacing"), PaperOr(msg!("By Type"))),
+            ("Dimensions", "width", msg!("Column Width"), PaperOr(msg!("As written"))),
+            ("Dimensions", "columns", msg!("Columns"), NumberOr("1")),
+            ("Dimensions", "column_gap", msg!("Column Gap"), PaperOr(msg!("Automatic"))),
+            ("Dimensions", "column_height", msg!("Column Height"), PaperOr(msg!("Even columns"))),
             ("Other", "angle", "Rotation", Angle),
             ("Other", "at", "Location", Point),
         ],
@@ -1586,7 +1596,7 @@ fn shown(kind: Kind, v: &Value, f: &Format) -> String {
             _ => String::new(),
         },
         Length | LengthIf | Height | Limit(_) | CloudArc | Point => each(&length),
-        Paper => each(&|x| paper_text(f.units, x)),
+        Paper | PaperOr(_) => each(&|x| paper_text(f.units, x)),
         LengthShown => each(&read_length),
         MetresShown => each(&|x| read_length(x * 1000.0)),
         AreaShown => each(&|x| {
@@ -1650,7 +1660,8 @@ fn parse(kind: Kind, s: &str, units: Units) -> Result<Value, String> {
         Angle => angle_parsed(s),
         Length | LengthIf | Height => length(s).map(|x| json!(x)),
         Paper => paper_parsed(s, units).map(|x| json!(x)).ok_or_else(|| tf("`{}` is not a length", &[s.trim()])),
-        Limit(_) if s.trim().is_empty() => Ok(Value::Null),
+        Limit(_) | PaperOr(_) if s.trim().is_empty() => Ok(Value::Null),
+        PaperOr(_) => parse(Paper, s, units),
         CloudArc if s.trim().is_empty() => Ok(json!(bimcraft_core::revisions::PAPER)),
         CloudArc => length(s).map(|x| json!(x)),
         Limit(_) => length(s).map(|x| json!(x)),
@@ -5339,12 +5350,12 @@ impl BimApp {
                                 change = Some((key, Ok(json!(font))));
                             }
                         }
-                        Text | Number | Angle | Slope | Length | LengthIf | Point | PaperPoint | Paper | Outline | Height | Limit(_)
-                        | NumberOr(_) | CloudArc => {
+                        Text | Number | Angle | Slope | Length | LengthIf | Point | PaperPoint | Paper | PaperOr(_) | Outline | Height
+                        | Limit(_) | NumberOr(_) | CloudArc => {
                             // Blank across a selection may be values that differ, not nothing.
                             let paper_arc = crate::revisions::paper_arc(model);
                             let hint = match kind {
-                                Limit(hint) | NumberOr(hint) if ids.len() == 1 => t(hint),
+                                Limit(hint) | NumberOr(hint) | PaperOr(hint) if ids.len() == 1 => t(hint),
                                 CloudArc if ids.len() == 1 => paper_arc.as_str(),
                                 _ => "",
                             };

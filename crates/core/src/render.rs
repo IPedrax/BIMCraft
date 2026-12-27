@@ -12400,7 +12400,7 @@ pub(crate) fn detail_members(d: &mut Drawing, m: &Model, members: &[Element]) {
 /// A text note's type, laid out: what its drawing and a front end's editor read.
 pub fn note_layout(m: &Model, n: &Note) -> crate::text::Layout {
     let t = m.text_types.get(&n.type_name).cloned().unwrap_or_default();
-    crate::text::layout(&t, &n.text, &crate::text::styles(&t, &n.text, n.override_format, &n.runs))
+    crate::text::layout_block(&t, &n.text, &crate::text::styles(&t, &n.text, n.override_format, &n.runs), &n.block())
 }
 
 /// Where a note's layout lands in a drawing: the pixel of its top left, the pixels a mm of paper is, and how far it is

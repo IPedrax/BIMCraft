@@ -797,3 +797,161 @@ fn note_rendered_with_letter_spacing_is_wider_and_keeps_last_glyph() {
     let pdf1 = crate::pdf::pdf(&[(&d1, P2(200.0, 200.0))]);
     assert!(!pdf0.is_empty() && pdf0 != pdf1);
 }
+
+/// What each line of a note says, its number in front, with the column it is in.
+fn lines(s: &Session, id: Id) -> Vec<(u32, String)> {
+    let n = note(s, id);
+    let chars: Vec<char> = n.text.chars().collect();
+    let l = render::note_layout(&s.model, &n);
+    let say = |l: &crate::text::Line| {
+        let mark: String = l.mark.iter().map(|c| c.ch).collect();
+        let sep = if mark.is_empty() { "" } else { " " };
+        (l.column, format!("{mark}{sep}{}", chars[l.start..l.end].iter().collect::<String>().trim_end()))
+    };
+    l.lines.iter().map(say).collect()
+}
+
+#[test]
+fn a_note_with_a_width_breaks_its_lines_to_fit_and_every_character_keeps_its_place() {
+    let text = "Contractor shall verify all dimensions, in-field conditions and Supercalifragilisticexpialidocious\nEnd";
+    let (mut s, id) = with_note(text, "2.5mm", json!({}));
+    let one = render::note_layout(&s.model, &note(&s, id));
+    assert_eq!((one.lines.len(), one.lines[0].wrapped), (2, false));
+    run(&mut s, "modify", json!({"id": id, "width": 40}));
+    let l = render::note_layout(&s.model, &note(&s, id));
+    assert!(l.lines.len() > 4 && l.width == 40.0, "{:?}", lines(&s, id));
+    assert!(l.lines.iter().all(|l| l.left + l.width <= 40.0 + 1e-6), "nothing sticks out, not even a word wider than the note");
+    // Each character is on one line, in order, and a caret put at any place is found there again.
+    let mut at = 0;
+    for l in &l.lines {
+        assert_eq!(l.start, at);
+        at = if l.wrapped { l.end } else { l.end + 1 };
+    }
+    for i in 0..=text.chars().count() {
+        let (x, top, bottom) = l.caret(i);
+        assert_eq!(l.index_at((x, (top + bottom) / 2.0)), i);
+    }
+    // Words break after a space or a hyphen, not inside.
+    assert!(lines(&s, id)[0].1.ends_with("verify") || lines(&s, id)[0].1.ends_with("all"), "{:?}", lines(&s, id));
+    run(&mut s, "modify", json!({"id": id, "width": null}));
+    assert_eq!(render::note_layout(&s.model, &note(&s, id)), one);
+}
+
+#[test]
+fn a_numbered_list_hangs_its_text_beside_its_numbers_and_renumbers_as_it_changes() {
+    let item = "Verify all dimensions in the field before starting";
+    let text = format!("GENERAL\n{item}\nSub\n{item}\nSITE\n{item}");
+    let set = json!([{"from": 1, "to": 2, "list": "number"}, {"from": 2, "to": 3, "list": "lower_letter", "level": 1},
+                     {"from": 3, "to": 4, "list": "number"}, {"from": 5, "to": 6, "list": "number", "resume": true}]);
+    let (mut s, id) = with_note(&text, "2.5mm", json!({"width": 60, "paragraphs": set}));
+    let marks = |s: &Session| -> Vec<String> {
+        let l = render::note_layout(&s.model, &note(s, id));
+        l.lines.iter().map(|l| l.mark.iter().map(|c| c.ch).collect::<String>()).filter(|m| !m.is_empty()).collect()
+    };
+    assert_eq!(marks(&s), ["1.", "a.", "2.", "3."]);
+    let l = render::note_layout(&s.model, &note(&s, id));
+    let of = |p: usize| l.lines.iter().filter(|l| l.paragraph == p).collect::<Vec<_>>();
+    let first = of(1);
+    assert!(first.len() > 1 && first[1].mark.is_empty());
+    assert!(first.iter().all(|l| l.left == first[0].left && l.left > 5.0), "its other lines start under its first's text");
+    assert_eq!(first[0].mark[0].x, 0.0);
+    assert_eq!(of(2)[0].mark[0].x, first[0].left, "a deeper level's number stands under the text of the one above");
+    // An item put in between renumbers what comes after.
+    let more = text.replacen("\nSub", "\nNew item\nSub", 1);
+    run(&mut s, "modify", json!({"id": id, "text": more}));
+    assert_eq!(marks(&s), ["1.", "2.", "a.", "3.", "4."]);
+    assert_eq!(note(&s, id).text, more, "the numbers are no part of the text");
+    // The numbers are drawn.
+    let (plain, _) = with_note("x", "5mm", json!({}));
+    let (listed, _) = with_note("x", "5mm", json!({"paragraphs": [{"from": 0, "to": 1, "list": "bullet"}]}));
+    assert!(ink(&listed.model).0 > ink(&plain.model).0 && ink(&listed.model).2 > ink(&plain.model).2);
+}
+
+#[test]
+fn a_hanging_paragraphs_tab_reaches_where_its_other_lines_start() {
+    let text = "A.F.F.\tabove finished floor, measured to the top of the slab\nO.C.\ton center";
+    let (s, id) = with_note(text, "2.5mm", json!({"width": 60, "paragraphs": [{"from": 0, "to": 2, "hanging": 20}]}));
+    let l = render::note_layout(&s.model, &note(&s, id));
+    let x = |ch: usize| l.lines.iter().flat_map(|l| &l.chars).find(|c| c.index == ch).unwrap().x;
+    assert_eq!((x(7).round(), l.lines[1].left), (20.0, 20.0));
+    let second = text.chars().position(|c| c == 'O').unwrap();
+    assert!((x(second + 5) - 20.0).abs() < 1e-6 && x(second) == 0.0);
+}
+
+#[test]
+fn columns_come_out_even_or_fill_to_their_height_in_turn() {
+    let text = (1..=9).map(|i| format!("Item {i}")).collect::<Vec<_>>().join("\n");
+    let all = json!([{"from": 0, "to": 9, "list": "number"}]);
+    let (mut s, id) = with_note(&text, "2.5mm", json!({"width": 50, "columns": 3, "column_gap": 5, "paragraphs": all}));
+    let per = |s: &Session| (0..3).map(|c| lines(s, id).iter().filter(|l| l.0 == c).count()).collect::<Vec<_>>();
+    assert_eq!(per(&s), [3, 3, 3]);
+    let l = render::note_layout(&s.model, &note(&s, id));
+    assert_eq!((l.width, l.lines[3].top, l.lines[3].mark[0].x, l.lines[6].mark[0].x), (160.0, 0.0, 55.0, 110.0));
+    assert_eq!(lines(&s, id)[3].1, "4. Item 4", "the numbering goes on from column to column");
+    for i in 0..=text.chars().count() {
+        let (x, top, bottom) = l.caret(i);
+        assert_eq!(l.index_at((x, (top + bottom) / 2.0)), i);
+    }
+    // Four lines are 3 pitches and a line high: 15.25 mm.
+    run(&mut s, "modify", json!({"id": id, "column_height": 16}));
+    assert_eq!(per(&s), [4, 4, 1]);
+    // What no column has room for stays in the last.
+    run(&mut s, "modify", json!({"id": id, "column_height": 5, "columns": 2}));
+    assert_eq!(per(&s), [1, 8, 0]);
+    assert!(err(&mut s, "modify", json!({"id": id, "width": null})).contains("width"));
+}
+
+#[test]
+fn line_and_paragraph_spacing_are_the_types_unless_the_note_has_its_own() {
+    let (mut s, id) = with_note("a\nb\nc", "2.5mm", json!({}));
+    let tops = |s: &Session| render::note_layout(&s.model, &note(s, id)).lines.iter().map(|l| l.top).collect::<Vec<_>>();
+    assert_eq!(tops(&s), [0.0, 4.0, 8.0]);
+    run(&mut s, "text_type", json!({"name": "2.5mm", "line_spacing": 1.5, "paragraph_spacing": 2}));
+    assert_eq!(tops(&s), [0.0, 8.0, 16.0]);
+    run(&mut s, "modify", json!({"id": id, "line_spacing": 1, "paragraph_spacing": 1}));
+    assert_eq!(tops(&s), [0.0, 5.0, 10.0]);
+    assert!(err(&mut s, "text_type", json!({"name": "2.5mm", "line_spacing": 0.1})).contains("line spacing"));
+}
+
+#[test]
+fn a_set_note_survives_its_file_and_a_plain_one_writes_nothing_new() {
+    let (s, id) = with_note(
+        "a\nb",
+        "2.5mm",
+        json!({"width": 50, "columns": 2, "column_height": 30, "line_spacing": 1.2,
+        "paragraph_spacing": 1.5, "paragraphs": [{"from": 0, "to": 1, "list": "roman", "start": 4}, {"from": 1, "to": 2, "list": "roman"}]}),
+    );
+    let back = Model::read(&s.model.to_json().unwrap()).unwrap().0;
+    assert_eq!(back.elements.get(id), s.model.elements.get(id));
+    assert_eq!(lines(&s, id).iter().map(|l| l.1.as_str()).collect::<Vec<_>>(), ["IV. a", "V. b"]);
+    let (s, id) = with_note("a", "2.5mm", json!({}));
+    let v = serde_json::to_value(s.model.elements.get(id).unwrap()).unwrap().to_string();
+    for key in ["width", "columns", "paragraphs", "spacing"] {
+        assert!(!v.contains(key), "{v}");
+    }
+}
+
+#[test]
+fn a_note_set_in_what_it_cant_be_laid_out_in_is_refused() {
+    let (mut s, id) = with_note("a\nb", "2.5mm", json!({}));
+    for bad in [
+        json!({"width": 0}),
+        json!({"width": 1e6}),
+        json!({"width": 50, "columns": 0}),
+        json!({"width": 50, "columns": 13}),
+        json!({"columns": 2}),
+        json!({"column_gap": -1}),
+        json!({"line_spacing": 0}),
+        json!({"paragraph_spacing": 1e5}),
+        json!({"paragraphs": [{"from": 0, "to": 3, "list": "number"}]}),
+        json!({"paragraphs": [{"from": 0, "to": 1, "list": "stars"}]}),
+    ] {
+        let mut p = bad.clone();
+        p["id"] = json!(id);
+        err(&mut s, "modify", p);
+        let mut p = bad;
+        p["text"] = json!("a\nb");
+        p["at"] = json!([0, 0]);
+        err(&mut s, "text", p);
+    }
+}

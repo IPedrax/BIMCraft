@@ -3118,7 +3118,8 @@ pub static ALL: &[Command] = &[
         ui_msg!("Text"),
         &["TX"],
         "{text, at: [x, y], view?, ceiling?, type?, angle?, leader?: [x, y], leader_kind?, override_format?, runs?: [{from, to, \
-         bold?, italic?, underline?}, …]} a text note, its first line's top left at `at`, in a view by name or id: a level's \
+         bold?, italic?, underline?}, …], width?, columns?, column_gap?, column_height?, line_spacing?, paragraph_spacing?, \
+         paragraphs?: [{from, to, list?, level?, start?, resume?, hanging?}, …]} a text note, its first line's top left at `at`, in a view by name or id: a level's \
          plan (the lowest by default; `at` in plan mm; `ceiling: true`, its reflected ceiling plan), a section or an elevation (`at` along its line from its start, and \
          up), or a sheet by number (`at` in paper mm). Lettered as its text `type` says (2.5mm unless told; `text_type` \
          lists and makes them: its font, its size, its border), turned `angle` degrees counter-clockwise; with `leader`, a \
@@ -3127,7 +3128,15 @@ pub static ALL: &[Command] = &[
          shoulder's corner). Lines break at \\n. With `override_format`, each run makes characters `from` up to `to` \
          (counted in characters, a line break one) bold, italic or underlined (true), or not (false), whatever the type \
          says; they stay when the type changes, and `modify` with a new `text` alone keeps them on what didn't change. Font \
-         and size are the type's",
+         and size are the type's. `width` (mm on paper) breaks its lines to fit; with `columns` (2 to 12) it is each column's, \
+         `column_gap` mm apart (6), each filled to `column_height` mm before the next, or all as even as they can be without \
+         one. `paragraphs` sets paragraphs `from` up to `to` (counted from 0, a paragraph being what is between line breaks): \
+         `list` bullet|number|letter|lower_letter|roman|lower_roman puts a bullet or a number before each, never written in \
+         `text` and worked out anew as it changes; `level` 0 to 8 is how deep it stands; `hanging` is how much further in \
+         its other lines start than its first (in a list, from its number to its text), mm on paper; a list starts at 1 \
+         after a paragraph no deeper that isn't of it, or at `start`, or counts on from the last with `resume` (each on one \
+         paragraph alone). `line_spacing` (times the usual) and `paragraph_spacing` (mm on paper after each) are the type's \
+         unless given",
         text_note,
     ),
     edit(
@@ -3277,14 +3286,15 @@ pub static ALL: &[Command] = &[
         "text_type",
         ui_msg!("Text Types"),
         &[],
-        "{name?, font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, border_offset?, \
+        "{name?, font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, line_spacing?, paragraph_spacing?, color?, border?, border_offset?, \
          border_pen?, leader_arrowhead?, arrowhead_size?, like?, rename?, delete?: true} a text type of the project's: its `font`, any the system has, or one \
          BIMCraft carries (IBM Plex Sans, IBM Plex Mono, BIMCraft Lettering: single-stroke capitals); Arial, the default, \
          letters on any system (where it isn't installed, Liberation Sans, Arimo, Helvetica or the like stands in, else IBM \
          Plex Sans), and a font a file names that this system hasn't is stood in for likewise. Its capitals' height on paper \
          (`size`, mm, 2.5 for a new one), bold, italic and underlined or not (a family's own bold and italic faces where it has \
          them), `width_factor` (1: as the font draws it), `letter_spacing` (mm on paper added after every character of a \
-         line except the last; 0, from -2 to 20, negative tightens), its colour (\"#rrggbb\" or [r, g, b], black unless \
+         line except the last; 0, from -2 to 20, negative tightens), `line_spacing` (1: how far apart its lines stand, times the usual, 0.5 to 5), \
+         `paragraph_spacing` (mm on paper more after each line break; 0, up to 100), its colour (\"#rrggbb\" or [r, g, b], black unless \
          told), and whether a border is drawn round its notes, `border_offset` mm on paper out from their text (where a \
          leader starts too; 1), in pen `border_pen` (0 to 16; 1). Its notes' leaders end with `leader_arrowhead` \
          filled|filled_wide|empty|dot|empty_dot|none (filled_wide), `arrowhead_size` mm on paper long (2; 0 to 50). A new one starts as `like` says, or as 2.5mm Arial. A \
@@ -23330,7 +23340,9 @@ fn text_note(s: &mut Session, p: &Value) -> R {
     if p.get("size").is_some() {
         return Err(bad(c, "a note's size is its text type's: give `type` (`text_type` lists them, and makes one of a size)"));
     }
-    only(c, p, &["text", "at", "view", "ceiling", "type", "angle", "leader", "leader_kind", "override_format", "runs"])?;
+    let keys = ["text", "at", "view", "ceiling", "type", "angle", "leader", "leader_kind", "override_format", "runs"];
+    let block = ["width", "columns", "column_gap", "column_height", "line_spacing", "paragraph_spacing", "paragraphs"];
+    only(c, p, &[&keys[..], &block[..]].concat())?;
     let m = &s.model;
     let text = note_text(c, p)?.ok_or_else(|| bad(c, "`text` is required"))?;
     let at = point_req(c, p, "at")?;
@@ -23349,18 +23361,33 @@ fn text_note(s: &mut Session, p: &Value) -> R {
         Some(v) => serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`runs`: {e}")))?,
         None => Vec::new(),
     };
+    let paragraphs = match p.get("paragraphs").filter(|v| !v.is_null()) {
+        Some(v) => serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`paragraphs`: {e}")))?,
+        None => Vec::new(),
+    };
+    let columns = match p.get("columns").filter(|v| !v.is_null()) {
+        Some(v) => v
+            .as_f64()
+            .filter(|x| x.fract() == 0.0 && (0.0..=1000.0).contains(x))
+            .map(|x| x as u32)
+            .ok_or_else(|| bad(c, format!("`columns` is a whole number, 1 to {}, not {v}", crate::text::paragraphs::MAX_COLUMNS)))?,
+        None => 1,
+    };
     let n = Note {
-        view: m.guid(view),
         ceiling: ceiling_param(c, m, p, view)?,
-        at,
-        text,
-        type_name,
-        size: None,
         angle: num(c, p, "angle")?.unwrap_or(0.0),
         leader: point_opt(c, p, "leader")?,
         leader_kind,
         override_format: flag(c, p, "override_format")?,
         runs,
+        width: num(c, p, "width")?,
+        columns,
+        column_gap: num(c, p, "column_gap")?,
+        column_height: num(c, p, "column_height")?,
+        line_spacing: num(c, p, "line_spacing")?,
+        paragraph_spacing: num(c, p, "paragraph_spacing")?,
+        paragraphs,
+        ..Note::new(m.guid(view), at, text, type_name)
     };
     let id = s.model_mut().insert(Element::Text(n));
     Ok(json!({"id": id}))
@@ -24347,6 +24374,8 @@ fn text_type(s: &mut Session, p: &Value) -> R {
         "underline",
         "width_factor",
         "letter_spacing",
+        "line_spacing",
+        "paragraph_spacing",
         "color",
         "border",
         "border_offset",
@@ -24445,6 +24474,8 @@ fn text_type(s: &mut Session, p: &Value) -> R {
         ("size", &mut t.size),
         ("width_factor", &mut t.width_factor),
         ("letter_spacing", &mut t.letter_spacing),
+        ("line_spacing", &mut t.line_spacing),
+        ("paragraph_spacing", &mut t.paragraph_spacing),
         ("border_offset", &mut t.border_offset),
         ("arrowhead_size", &mut t.arrowhead_size),
     ] {
@@ -35561,12 +35592,16 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
                 }
             }
         }
-        // A note's new text keeps its runs on what didn't change, unless it is given runs of its own.
+        // A note's new text keeps its runs and its paragraphs' lists on what didn't change, unless it is given its own.
         if let (Element::Text(old), Element::Text(n)) = (e, &mut e2)
             && old.text != n.text
-            && !fields.contains_key("runs")
         {
-            n.runs = crate::text::remap(&old.text, &n.text, &old.runs);
+            if !fields.contains_key("runs") {
+                n.runs = crate::text::remap(&old.text, &n.text, &old.runs);
+            }
+            if !fields.contains_key("paragraphs") {
+                n.paragraphs = crate::text::paragraphs::remap(&old.text, &n.text, &old.paragraphs);
+            }
         }
         if let (Element::Viewport(old), Element::Viewport(new)) = (e, &mut e2) {
             new.angle = crate::model::normalize_angle(new.angle);
