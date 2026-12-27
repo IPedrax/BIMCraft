@@ -249,7 +249,7 @@ fn a_list_is_written_item_by_item_with_enter_tab_and_backspace() {
     text_tool(&mut h);
     click(&mut h, P2(2000.0, 2000.0));
     typed(&mut h, "Verify");
-    h.get_by_label("List:").click();
+    h.get_by_label("List").click();
     h.run();
     press(&mut h, "1. 2. 3.");
     key(&mut h, Key::Enter);
@@ -374,7 +374,7 @@ fn note_list_shots() {
         h.state_mut().note_edit.as_mut().unwrap().put(20, false);
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("note-writing-{name}.png"))).unwrap();
-        h.get_by_label("List:").click();
+        h.get_by_label("List").click();
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("note-list-{name}.png"))).unwrap();
     }

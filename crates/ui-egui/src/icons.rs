@@ -333,6 +333,8 @@ icon_names! {
     Stop,
     Pin,
     Unpin,
+    DecreaseIndent,
+    IncreaseIndent,
     TerrainAnalysis,
     Scatter,
     PlantingArea,
@@ -824,6 +826,15 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             if icon == Icon::Unpin {
                 g.line(&[(4.0, 21.0), (20.0, 3.0)]);
             }
+        }
+        Icon::DecreaseIndent | Icon::IncreaseIndent => {
+            // Lines of text, two of them pushed by an arrow.
+            for (x, y) in [(3.0, 4.5), (12.75, 9.5), (12.75, 14.5), (3.0, 19.5)] {
+                g.line(&[(x, y), (21.0, y)]);
+            }
+            g.line(&[(3.0, 12.0), (9.0, 12.0)]);
+            let (tip, back) = if icon == Icon::IncreaseIndent { (9.0, 6.0) } else { (3.0, 6.0) };
+            g.line(&[(back, 9.0), (tip, 12.0), (back, 15.0)]);
         }
         Icon::Array => {
             // The same block three times in a row, an arrow along them.
