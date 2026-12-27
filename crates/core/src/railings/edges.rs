@@ -150,6 +150,15 @@ pub fn open(m: &Model, only: Option<&[Id]>, roofs: bool) -> Vec<Edge> {
                     if top(p - side * INSIDE).is_some() || top(near).is_some_and(|q| z - q <= rules.drop) {
                         return None;
                     }
+                    // Where a stair or a ramp comes up to it, people walk on: its steps are no drop, however soon they go down.
+                    let steps = |(other, at, host): &(Id, Box2, Host)| {
+                        matches!(m.elements.get(*other), Some(Element::Stair(_) | Element::Ramp(_)))
+                            && within(*at, near, 0.0)
+                            && host.under(0, near, Some(z)).is_some_and(|x| (z - x.1).abs() <= rules.drop)
+                    };
+                    if tops.iter().any(steps) {
+                        return None;
+                    }
                     // How deep it is at `foot`: down to the highest of what is there at or under this edge, else to the ground.
                     let deep = |foot: P2| {
                         let mut found: Option<f64> = None;

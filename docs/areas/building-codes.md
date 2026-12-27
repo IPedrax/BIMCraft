@@ -156,7 +156,7 @@ has its highest as its guard. A guard is checked only where the stair or the ram
 `railings/edges.rs` looks for what is missing. It walks every edge in the project, so it runs when asked and is not in `codes::findings`. An edge
 counts where the floor stops, what a foot would land on past it is deeper than `drop` (another floor, a roof, the ground, a stair's step;
 the lowest level where nothing is modelled), and no guard, and no wall as high as `guard_min`, runs along it within 400 mm (what runs along the next edge guards none round the corner). A lower wall is reported with how high it
-is, to be raised. Not seen: a door or a window in the wall along an edge, and which roofs people go on, so roofs are looked at only with `roofs`.
+is, to be raised. Where a stair or a ramp comes up to it, it is no edge. Not seen: a door or a window in the wall along an edge, and which roofs people go on, so roofs are looked at only with `roofs`.
 
 ## Manage > Building Codes
 

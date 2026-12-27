@@ -202,6 +202,20 @@ fn a_step_down_near_a_deep_drop_and_a_panel_between_posts() {
 }
 
 #[test]
+fn a_steep_stair_that_comes_up_to_an_edge_opens_it() {
+    let mut s = session();
+    let ring = json!([[0, 0], [4000, 0], [4000, 4000], [0, 4000]]);
+    let floor = run(&mut s, "floor", json!({"boundary": ring, "level": "Level 2"}))["id"].clone();
+    run(&mut s, "building_code", json!({"set": "generic"}));
+    run(&mut s, "building_code", json!({"rules": {"guards": {"drop": 762.0, "drop_within": 914.4}}}));
+    // Its steps go down 860 mm within the reach the drop is looked for in.
+    run(&mut s, "stair", json!({"start": [7200, 2000], "end": [4000, 2000], "width": 1000, "tread": 220}));
+    let all = run(&mut s, "guard_check", json!({"ids": [floor]}))["edges"].as_array().unwrap().clone();
+    let open: f64 = all.iter().map(|e| e["length"].as_f64().unwrap()).sum();
+    assert!((open - 15000.0).abs() < 450.0, "{open}: {all:?}");
+}
+
+#[test]
 fn a_shaft_opens_an_edge_and_a_floor_beside_a_floor_does_not() {
     let mut s = session();
     let one = run(&mut s, "floor", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "level": "Level 2"}))["id"].clone();
