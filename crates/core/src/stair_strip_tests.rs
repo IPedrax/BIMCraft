@@ -15,7 +15,7 @@ fn stair(more: Value, strips: Value) -> (Session, u64) {
     run(&mut s, "material", json!({"name": "Yellow", "color": [240, 200, 20]}));
     let mut t = json!({"category": "stair", "name": "Steel Pan - Channel Stringers"});
     t.as_object_mut().unwrap().extend(strips.as_object().unwrap().clone());
-    run(&mut s, "edit_type", t);
+    run(&mut s, "type", t);
     let mut p = json!({"start": [0, 0], "angle": 0, "height": 3000, "width": 1200, "riser": 170, "tread": 280,
                        "type": "Steel Pan - Channel Stringers"});
     p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
@@ -110,6 +110,6 @@ fn a_type_without_strips_makes_none_and_a_bad_one_is_refused() {
     for bad in [json!({"strip_width": -1}), json!({"strip_setback": 1e9}), json!({"strip_material": "Nope"}), json!({"strip_ends": 3})] {
         let mut p = json!({"category": "stair", "name": "Steel Pan - Channel Stringers"});
         p.as_object_mut().unwrap().extend(bad.as_object().unwrap().clone());
-        assert!(s.execute("edit_type", &p).is_err(), "{bad}");
+        assert!(s.execute("type", &p).is_err(), "{bad}");
     }
 }
