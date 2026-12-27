@@ -91,7 +91,7 @@ fn a_winder_and_a_spiral_have_strips_that_stay_on_their_treads() {
 fn a_plan_draws_the_strips_and_ifc_gives_them_their_material() {
     let lines = |strip: Value| {
         let (s, id) = stair(json!({}), strip);
-        let level = *s.model.levels()[0].0;
+        let level = s.model.levels()[0].0;
         let view = crate::render::View { angle: 0.0, scale: 0.1, cx: 2000.0, cy: 0.0, width: 800, height: 600 };
         (crate::render::draw(&s.model, level, view).prims.len(), s, id)
     };
