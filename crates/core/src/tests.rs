@@ -2376,8 +2376,15 @@ fn a_new_project_comes_with_a_library_of_families() {
         let names: Vec<&str> = m.families.keys().map(String::as_str).collect();
         assert_eq!(
             names.len(),
-            10 + 6 + crate::fixtures::library(language).len() + 1 + 1 + 2,
-            "{names:?}: furniture, fittings, a door's and a window's of three kinds each, the tabs' fixtures, the plant family, the fascias' profile and the gutters' two"
+            10 + 6
+                + crate::fixtures::library(language).len()
+                + 1
+                + 1
+                + 2
+                + crate::routing::starters::library(language).len()
+                + crate::irrigation::starters::library(language).len(),
+            "{names:?}: furniture, fittings, a door's and a window's of three kinds each, the tabs' fixtures, the plant family, the fascias' \
+             profile, the gutters' two, the built-in fittings and the irrigation's"
         );
         // Every type of every family places and builds: a component's as one, a door's or a window's in a wall's opening.
         let mut s = Session::new();
@@ -5772,6 +5779,12 @@ fn a_section_a_hair_off_a_ridge_cuts_the_roof_once() {
             // One that weaves across is cut in two halves end to end, one from each slope.
             assert_eq!(cut, beside + usize::from(from != to), "turned {turn}, off the ridge by {from} and {to}");
         }
+        // Off by less than arithmetic leaves, it lies on the ridge, whichever way each end is off: sines differ in their last digit
+        // from one system to another.
+        for (from, to) in [(1e-9, -1e-9), (-1e-9, 1e-9), (1e-9, 0.0), (0.0, -1e-9)] {
+            let cut = count(&mut s, roof, at(-1000.0, 4000.0 + from), at(11000.0, 4000.0 + to));
+            assert_eq!(cut, beside, "turned {turn}, a hair off the ridge by {from} and {to}");
+        }
     }
     // A window's jamb is such a seam of its wall: a section right on it cuts the wall as one through the window does.
     let mut s = Session::new();
@@ -7738,7 +7751,7 @@ fn a_file_without_the_new_parameter_kinds_reads_as_before_and_one_with_them_take
 #[test]
 fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_refused_as_newer() {
     // The Family Editor took the format from 17 to 32 a step at a time before it was released, and none of that was. 0.12's
-    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 30 is
+    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 41 is
     // this release's, and what is past it, up to 32, is refused as any newer file is.
     use crate::model::{FORMAT, Model};
     // 22 is title block families' (a sheet's title block a family placed on it). Text types' letter spacing, a viewport
@@ -7753,12 +7766,19 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // 26 is family parameters' multiline text, images and currency amounts.
     // The schedules' formula units, key tables, checks, unplaced rooms, column schedules and photos are 27's.
     // 28 is areas: area sets, types, lines, areas and area plans, and a schedule's group totals.
-    // The project's list of revisions is 29's. 30 adds wall compositions by phase.
-    assert_eq!(FORMAT, 30);
+    // The project's list of revisions is 29's.
+    // Drafting views, graphic schedules and graphic legends (a door's or window's elevation in a drafting view) are 30's.
+    // A dimension to an element's midpoint is 31's.
+    // 33 a run's own size and a run type's routing preference; 34 duct, tray and conduit fittings; 35 a fitting family's contract with
+    // the solver; 36 fittings placed between runs; 37 a fitting rule's `when`; 38 a run's roll, a rule's `fits`, conduits bent in the run
+    // and a fitting contract's host and radius; 39 a run type's system and insulation, a pipe's slope arrow and a tray segment's rungs.
+    // 40 irrigation pipes, a run following the ground, drip lines, and the irrigation sprinkler and valve categories.
+    // 41 adds wall compositions by phase.
+    assert_eq!(FORMAT, 41);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
-    for old in FORMAT + 1..=32 {
+    for old in FORMAT + 1..=FORMAT + 2 {
         let mut was = v.clone();
         was["format"] = json!(old);
         let e = Model::read(&was.to_string()).unwrap_err();

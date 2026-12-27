@@ -922,7 +922,7 @@ pub fn builtin(name: Option<&str>, cat: Option<&str>) -> Option<(&'static str, &
 pub fn standard_id(m: &Model, cat: &str) -> Option<Id> {
     m.lookup().rare("schedule").find(|id| match m.elements.get(*id) {
         Some(Element::Schedule(sc)) => {
-            sc.category() == cat && (sc.standard || builtin(Some(&sc.name), None).is_some_and(|(of, _)| of == cat))
+            sc.graphic.is_none() && sc.category() == cat && (sc.standard || builtin(Some(&sc.name), None).is_some_and(|(of, _)| of == cat))
         }
         _ => false,
     })
@@ -938,6 +938,7 @@ pub fn named(m: &Model, name: &str) -> Option<Id> {
         return Some(id);
     }
     m.lookup().rare("schedule").find(|id| match m.elements.get(*id) {
+        Some(Element::Schedule(sc)) if sc.graphic.is_some() => false,
         Some(Element::Schedule(sc)) if twin.is_some() => builtin(Some(&sc.name), None) == twin,
         Some(Element::Schedule(sc)) => sc.name == name,
         _ => false,
@@ -1008,6 +1009,34 @@ const PLAN_AREA: Own = (msg!("Plan Area"), Kind::Area, From::Key("plan_area_m2")
 const WIDTH: Own = ("Width", Kind::Length, From::Key("width"));
 const HEIGHT: Own = ("Height", Kind::Length, From::Key("height"));
 const LENGTH: Own = ("Length", Kind::Length, From::Key("length"));
+/// A pipe's, duct's, tray's or conduit's line from joint to joint, where `Length` is between its fittings' connectors.
+const CENTRE_LINE_LENGTH: Own = (msg!("Centre Line Length"), Kind::Length, From::Key("centre_line_length"));
+/// A pipe's or duct's type's insulation.
+const INSULATION_THICKNESS: Own = (ui_msg!("Insulation Thickness"), Kind::Length, From::Key("insulation_thickness"));
+const INSULATION_MATERIAL: Own = (ui_msg!("Insulation Material"), Kind::Text, From::Key("insulation_material"));
+/// A fitting's (`routing::fitting::described`): its part, its size, its angle and its carrier.
+const FITTING: &[Own] = &[
+    ID,
+    FAMILY,
+    TYPE,
+    LEVEL,
+    (msg!("Part"), Kind::Text, From::Key("part")),
+    (msg!("Size"), Kind::Text, From::Key("size")),
+    (msg!("Angle"), Kind::Number, From::Key("angle")),
+    SYSTEM,
+    (msg!("Carrier"), Kind::Text, From::Key("carrier")),
+    COUNT,
+    PHASE_CREATED,
+    PHASE_DEMOLISHED,
+    DESIGN_OPTION,
+];
+/// What an irrigation element is in, by its zone's name.
+const ZONE: Own = (msg!("Zone"), Kind::Text, From::Key("zone"));
+const SPRINKLERS: Own = (msg!("Sprinklers"), Kind::Number, From::Key("sprinklers"));
+const FLOW: Own = (msg!("Flow"), Kind::Number, From::Key("flow_l_min"));
+const PRECIPITATION: Own = (msg!("Precipitation Rate"), Kind::Number, From::Key("precip_mm_h"));
+const VALVE_BOX: Own = (msg!("Valve Box"), Kind::Number, From::Key("box"));
+const MASTER_VALVE: Own = (msg!("Master Valve"), Kind::Number, From::Key("master"));
 const THICKNESS: Own = ("Thickness", Kind::Length, From::Key("thickness"));
 const DEPTH: Own = ("Depth", Kind::Length, From::Key("depth"));
 const SYSTEM: Own = (ui_msg!("System"), Kind::Text, From::Key("system"));
@@ -1500,9 +1529,100 @@ const OWN: &[(&str, usize, &[Own])] = &[
             LENGTH,
             ("Diameter", Kind::Length, From::Key("width")),
             COUNT,
+            CENTRE_LINE_LENGTH,
+            INSULATION_THICKNESS,
+            INSULATION_MATERIAL,
             PHASE_CREATED,
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
+        ],
+    ),
+    // An irrigation pipe's: a pipe's, and what a drip line gives and how deep one that follows the ground lies.
+    (
+        "irrigationpipe",
+        6,
+        &[
+            ID,
+            TYPE,
+            LEVEL,
+            SYSTEM,
+            LENGTH,
+            ("Diameter", Kind::Length, From::Key("width")),
+            COUNT,
+            CENTRE_LINE_LENGTH,
+            (msg!("Depth"), Kind::Length, From::Key("follow_depth")),
+            (msg!("Drip Rate"), Kind::Number, From::Key("drip_l_h_per_m")),
+            FLOW,
+            SPRINKLERS,
+            ZONE,
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
+    ),
+    // Sprinklers and irrigation valves: components of their categories, with what the zones say of them (`crate::irrigation::zones`).
+    (
+        "irrigationsprinkler",
+        9,
+        &[
+            ID,
+            FAMILY,
+            TYPE,
+            ZONE,
+            (msg!("Radius"), Kind::Length, From::Key("radius")),
+            (msg!("Arc"), Kind::Number, From::Key("arc")),
+            FLOW,
+            PRECIPITATION,
+            COUNT,
+            (msg!("Pressure"), Kind::Number, From::Key("pressure_kpa")),
+            LEVEL,
+            ("Host", Kind::Number, From::Ref("host_element")),
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
+    ),
+    (
+        "irrigationvalve",
+        9,
+        &[
+            ID,
+            FAMILY,
+            TYPE,
+            ZONE,
+            VALVE_BOX,
+            MASTER_VALVE,
+            SPRINKLERS,
+            FLOW,
+            COUNT,
+            LEVEL,
+            ("Host", Kind::Number, From::Ref("host_element")),
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
+    ),
+    // A row for each irrigation zone, its valve's (`crate::irrigation::runtime::rows`): what it feeds, wets, needs and how long it runs.
+    (
+        "irrigationzone",
+        9,
+        &[
+            ZONE,
+            (msg!("Valve"), Kind::Number, From::Key("valve")),
+            SPRINKLERS,
+            (msg!("Drip Length"), Kind::Length, From::Key("drip_mm")),
+            FLOW,
+            AREA,
+            PRECIPITATION,
+            (msg!("Water per Week"), Kind::Number, From::Key("need_mm_week")),
+            (msg!("Run Time per Week"), Kind::Number, From::Key("minutes_week")),
+            (msg!("Water Need Total"), Kind::Number, From::Key("litres_week")),
+            VALVE_BOX,
+            MASTER_VALVE,
+            (msg!("Source"), Kind::Number, From::Key("source")),
+            (msg!("Plants"), Kind::Number, From::Key("plants")),
+            LEVEL,
+            COUNT,
         ],
     ),
     (
@@ -1516,13 +1636,43 @@ const OWN: &[(&str, usize, &[Own])] = &[
             LENGTH,
             ("Diameter", Kind::Length, From::Key("width")),
             COUNT,
+            CENTRE_LINE_LENGTH,
             PHASE_CREATED,
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
         ],
     ),
-    ("cabletray", 7, &[ID, TYPE, LEVEL, SYSTEM, LENGTH, WIDTH, DEPTH, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
-    ("duct", 7, &[ID, TYPE, LEVEL, SYSTEM, LENGTH, WIDTH, DEPTH, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
+    (
+        "cabletray",
+        7,
+        &[ID, TYPE, LEVEL, SYSTEM, LENGTH, WIDTH, DEPTH, COUNT, CENTRE_LINE_LENGTH, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION],
+    ),
+    (
+        "duct",
+        7,
+        &[
+            ID,
+            TYPE,
+            LEVEL,
+            SYSTEM,
+            LENGTH,
+            WIDTH,
+            DEPTH,
+            COUNT,
+            CENTRE_LINE_LENGTH,
+            INSULATION_THICKNESS,
+            INSULATION_MATERIAL,
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
+    ),
+    // The fittings of each carrier, as Revit schedules Pipe Fittings apart from Duct Fittings: components of the carrier's
+    // fitting category, by their family's.
+    ("pipefitting", 9, FITTING),
+    ("ductfitting", 9, FITTING),
+    ("cabletrayfitting", 9, FITTING),
+    ("conduitfitting", 9, FITTING),
     (
         "cable",
         6,
@@ -1864,6 +2014,7 @@ pub fn built() -> Vec<&'static str> {
                     | "gutter"
                     | "propertyline"
                     | "planting"
+                    | "irrigationzone"
                     | "sheet"
                     | "keynote"
                     | crate::revisions::LIST
@@ -1908,7 +2059,7 @@ pub(crate) fn head_height(m: &Model, cat: &str, name: &str) -> bool {
 pub const FROM_LEVEL: &str = msg!("Elevation from Level");
 
 /// The categories it is a field of beside components, whose own field it is.
-const OVER_LEVEL: [&str; 39] = [
+const OVER_LEVEL: [&str; 46] = [
     "propertyline",
     "room",
     "door",
@@ -1936,6 +2087,13 @@ const OVER_LEVEL: [&str; 39] = [
     "conduit",
     "cabletray",
     "duct",
+    "pipefitting",
+    "ductfitting",
+    "cabletrayfitting",
+    "conduitfitting",
+    "irrigationpipe",
+    "irrigationsprinkler",
+    "irrigationvalve",
     "cable",
     "downconductor",
     "groundconductor",
@@ -2268,6 +2426,15 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
     }
     if let Some(v) = &sc.visible_in {
         check_visible_in(m, sc, v)?;
+    }
+    if let Some(g) = &sc.graphic {
+        if sc.takeoff.is_some() || !sc.fields.is_empty() || !sc.filters.is_empty() || !sc.sort.is_empty() || sc.grouped {
+            return Err("a graphic schedule has no fields, filters, sort or takeoff of its own".to_string());
+        }
+        if !sc.categories.is_empty() || sc.standard {
+            return Err("a graphic schedule has no categories or standard flag".to_string());
+        }
+        return crate::table::check_graphic_schedule(m, g);
     }
     if let Some(t) = &sc.takeoff {
         if category(&sc.of) != "takeoff" {
@@ -3023,6 +3190,8 @@ impl Row<'_> {
                 },
                 // An area no loop closes round has no number, which is no zero.
                 From::Key(k) if matches!(self.e, Element::Area(_)) && j.get(k).is_none_or(Value::is_null) => Value::Null,
+                // What the irrigation can't work out is blank, not none of it.
+                From::Key(k) if cat.starts_with("irrigation") && j.get(k).is_none_or(Value::is_null) => Value::Null,
                 From::Key(k) => serde_json::json!(measured(k)),
                 From::Ref(k) => {
                     let to = j.get(k).and_then(|g| serde_json::from_value::<crate::model::Guid>(g.clone()).ok());
@@ -3261,6 +3430,9 @@ fn sources<'a>(m: &'a Model, cat: &str, on: Option<Id>) -> Vec<(Id, &'a Element,
     }
     if cat == "planting" {
         return crate::plants::schedule::rows(m);
+    }
+    if cat == "irrigationzone" {
+        return crate::irrigation::runtime::rows(m);
     }
     let mut out = Vec::new();
     for (&id, e) in &m.elements {
@@ -3623,6 +3795,9 @@ pub fn table_on(m: &Model, sc: &Schedule, on: Option<Id>) -> Result<Table, Strin
 
 /// [`table_on`], of the rows `made` gives, sorted: every one made now, or those kept from before an edit ([`rows`]).
 fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows::Maker) -> Vec<Arc<rows::Made>>) -> Result<Table, String> {
+    if let Some(g) = &sc.graphic {
+        return Ok(crate::table::graphic_schedule_text(m, g));
+    }
     if let Some(t) = &sc.takeoff {
         return crate::takeoff::table(m, t);
     }

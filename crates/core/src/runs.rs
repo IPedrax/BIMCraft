@@ -38,6 +38,8 @@ pub const IFC: &[(&str, &str, &str)] = &[
     ("cable", "IFCCABLESEGMENT", ".CABLESEGMENT."),
     // IFC4 has no kerb (IFC4.3's IfcKerb): a curb is a member of a type of its own, which a file of BIMCraft's says.
     ("curb", "IFCMEMBER", ".USERDEFINED."),
+    // An irrigation pipe is a pipe segment of a type of its own, which its object type says.
+    ("irrigationpipe", "IFCPIPESEGMENT", ".USERDEFINED."),
 ];
 
 /// The IFC class and predefined type a run of `category` is written as.
@@ -95,8 +97,12 @@ impl Geom {
     pub fn of(m: &Model, r: &Run, t: &RunType) -> Geom {
         let base = m.elevation(r.level);
         let (z0, z1) = (base + r.offset, base + r.end_offset.unwrap_or(r.offset));
-        let depth = if t.round { t.width } else { t.depth };
-        let g = Geom { a: [r.start.0, r.start.1, z0], b: [r.end.0, r.end.1, z1], width: t.width, depth, round: t.round };
+        let sec = m.run_section(r, t);
+        // Following the ground, its ends stand under it by its depth, whatever its offsets say.
+        if let Some([z0, z1]) = r.follow.as_ref().and_then(|_| crate::irrigation::follow::ends(m, r)) {
+            return Geom { a: [r.start.0, r.start.1, z0], b: [r.end.0, r.end.1, z1], width: sec.width, depth: sec.depth, round: sec.round };
+        }
+        let g = Geom { a: [r.start.0, r.start.1, z0], b: [r.end.0, r.end.1, z1], width: sec.width, depth: sec.depth, round: sec.round };
         // Upright, it has no top or bottom to be the line.
         let shift = match r.justify {
             Justify::Top => -g.half(),
@@ -143,6 +149,15 @@ impl Geom {
     pub fn half(&self) -> f64 {
         let plan = self.plan_length();
         if plan > TOL { self.depth / 2.0 * self.length() / plan } else { 0.0 }
+    }
+
+    /// How far over its centre line the height its offsets give stands, as `justify` says.
+    pub fn over_centre(&self, justify: crate::model::Justify) -> f64 {
+        match justify {
+            crate::model::Justify::Top => self.half(),
+            crate::model::Justify::Centre => 0.0,
+            crate::model::Justify::Bottom => -self.half(),
+        }
     }
 
     /// Along it in plan: east when upright.
@@ -443,6 +458,59 @@ fn arms(m: &Model, id: Id, at_end: bool, g: &Geom, index: Option<&walls::Index>)
     (arms, through)
 }
 
+/// The runs of run `id`'s own category that meet it at its start (or with `at_end`, at its end), as [`arms`] finds them (both
+/// joining, lying flat, their heights overlapping): each one's width and its way in plan. A run that ends there gives its way
+/// leaving the node; one the node lies on, its way along; and its id. Walls are not among them. A strip footing's bars read these
+/// to run on across the footing they meet.
+pub(crate) fn meeting(m: &Model, id: Id, at_end: bool, g: &Geom) -> Vec<(f64, P2, Id)> {
+    let Some(e) = m.elements.get(id) else { return Vec::new() };
+    if !e.run().is_some_and(|r| r.join) || !joinable(g) {
+        return Vec::new();
+    }
+    let category = e.category();
+    let node = if at_end { P2(g.b[0], g.b[1]) } else { P2(g.a[0], g.a[1]) };
+    let (lo, hi) = g.z_span();
+    let index = m.wall_index();
+    let mut out = Vec::new();
+    for other in index.runs_near(node, lo, hi) {
+        let Some(o) = m.elements.get(other).filter(|_| other != id) else { continue };
+        let (Some(oe), Some(og)) = (o.run(), m.run_geom(o)) else { continue };
+        if !oe.join || o.category() != category || !joinable(&og) || !overlapped((lo, hi), og.z_span()) {
+            continue;
+        }
+        let (oa, ob) = (P2(og.a[0], og.a[1]), P2(og.b[0], og.b[1]));
+        if oa.dist(node) <= TOL || ob.dist(node) <= TOL || lying_on(&og, node).is_some() {
+            out.push((og.width, og.along(), other));
+        }
+    }
+    out
+}
+
+/// Whether another run of run `id`'s category meets it anywhere, joining as [`meeting`] has it: at one of its ends, or ending
+/// on its body (the run it ends on, at a T).
+pub(crate) fn met(m: &Model, id: Id, g: &Geom) -> bool {
+    if !meeting(m, id, false, g).is_empty() || !meeting(m, id, true, g).is_empty() {
+        return true;
+    }
+    let Some(e) = m.elements.get(id) else { return false };
+    if !e.run().is_some_and(|r| r.join) || !joinable(g) {
+        return false;
+    }
+    let (category, (lo, hi)) = (e.category(), g.z_span());
+    let (a, b) = (P2(g.a[0], g.a[1]), P2(g.b[0], g.b[1]));
+    let grow = g.width / 2.0 + TOL;
+    let index = crate::walls::RunsNear::new(m);
+    index.runs_near_box([a.0.min(b.0), a.1.min(b.1), a.0.max(b.0), a.1.max(b.1)], grow, lo, hi).into_iter().any(|other| {
+        let Some(o) = m.elements.get(other).filter(|_| other != id) else { return false };
+        let (Some(oe), Some(og)) = (o.run(), m.run_geom(o)) else { return false };
+        oe.join
+            && o.category() == category
+            && joinable(&og)
+            && overlapped((lo, hi), og.z_span())
+            && [og.a, og.b].iter().any(|p| lying_on(g, P2(p[0], p[1])).is_some())
+    })
+}
+
 /// Run `id`'s cap at its start (or with `at_end`, at its end): the corners closing it from its face on the
 /// clockwise side of the way it leaves the node round to the other, exactly as a wall's [`walls::cap`] closes
 /// its own — faces crossing near the node (no farther than the widest arm is wide: past that the end goes
@@ -525,18 +593,29 @@ pub fn outline(m: &Model, id: Id) -> Vec<P2> {
 pub(crate) fn outline_in(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<P2> {
     let Some(e) = m.elements.get(id) else { return Vec::new() };
     let Some(g) = m.run_geom(e) else { return Vec::new() };
-    if !joinable(&g) {
+    // A routed run ends square at the connectors of the fittings at its ends (`routing::fitting`): only its other ends
+    // join as runs do.
+    let (drawn, fitted) = crate::routing::fitting::drawn(m, id, &g);
+    if !joinable(&drawn) {
         return match e.run() {
-            Some(r) if r.start_extension != 0.0 || r.end_extension != 0.0 => g.extended(r.start_extension, r.end_extension).footprint(),
-            _ => g.footprint(),
+            Some(r) if r.start_extension != 0.0 || r.end_extension != 0.0 => drawn.extended(r.start_extension, r.end_extension).footprint(),
+            _ => drawn.footprint(),
         };
     }
     // Its faces are straight, so the caps alone carry the corners, as a straight wall's caps do: each cap's last
     // point lies on the face the next cap's first lies on, and the ring closes along the other face.
-    let (start, end) = (cap(m, id, false, &g, index), cap(m, id, true, &g, index));
+    let end_cap = |at_end: bool| {
+        if fitted[usize::from(at_end)] {
+            let square = run_arm(&drawn, at_end, true);
+            vec![square.cw, square.ccw]
+        } else {
+            cap(m, id, at_end, &g, index)
+        }
+    };
+    let (start, end) = (end_cap(false), end_cap(true));
     // Nothing joins it at either end: the plain rectangle, exactly as it was drawn before it could join.
-    if plain(&g, false, &start) && plain(&g, true, &end) {
-        return g.footprint();
+    if plain(&drawn, false, &start) && plain(&drawn, true, &end) {
+        return drawn.footprint();
     }
     let mut ring = start;
     ring.extend(end);
@@ -571,6 +650,10 @@ pub(crate) fn joined_cap(m: &Model, id: Id, at_end: bool, g: &Geom, index: Optio
 /// shares between round runs of a material. The same plane twice (a mitre of equal widths, whose cap is one
 /// straight line through the node) is taken once.
 pub(crate) fn end_cuts(m: &Model, id: Id, at_end: bool, g: &Geom, index: Option<&walls::Index>) -> Option<Vec<(P2, P2, P2)>> {
+    // An end a fitting joins ends square at its connector: the tube is cut short there, not by planes.
+    if crate::routing::fitting::cut_ends(m, id)[usize::from(at_end)].is_some() {
+        return None;
+    }
     let cap = joined_cap(m, id, at_end, g, index)?;
     let inside = if at_end { P2(g.a[0], g.a[1]) } else { P2(g.b[0], g.b[1]) };
     let cuts = cap_cuts(&cap, inside);
@@ -774,6 +857,11 @@ mod tests {
     fn run(level: crate::model::Guid, a: P2, b: P2, offset: f64, end_offset: Option<f64>, justify: Justify) -> Run {
         Run {
             curb: None,
+            size: None,
+            roll: 0.0,
+            slope_arrow: true,
+            follow: None,
+            drip: None,
             imported: None,
             type_name: "t".into(),
             level,
@@ -791,7 +879,19 @@ mod tests {
     }
 
     fn rect(width: f64, depth: f64) -> RunType {
-        RunType { width, depth, round: false, material: String::new(), profile: None, clear_section: None, lift: 0.0 }
+        RunType {
+            routing: None,
+            width,
+            depth,
+            round: false,
+            material: String::new(),
+            profile: None,
+            clear_section: None,
+            system: String::new(),
+            insulation: None,
+            drip: None,
+            lift: 0.0,
+        }
     }
 
     fn volume(tris: &[[P3; 3]]) -> f64 {
@@ -865,8 +965,19 @@ mod tests {
     #[test]
     fn a_round_run_is_a_closed_tube_turned_out() {
         let (m, level) = model();
-        let round =
-            RunType { width: 200.0, depth: 200.0, round: true, material: String::new(), profile: None, clear_section: None, lift: 0.0 };
+        let round = RunType {
+            routing: None,
+            width: 200.0,
+            depth: 200.0,
+            round: true,
+            material: String::new(),
+            profile: None,
+            clear_section: None,
+            system: String::new(),
+            insulation: None,
+            lift: 0.0,
+            drip: None,
+        };
         // From a point off the origin, where a cap turned the wrong way doesn't cancel in the volume.
         let from = P2(1000.0, -2000.0);
         for (by, end_offset) in
