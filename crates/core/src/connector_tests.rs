@@ -245,21 +245,21 @@ fn a_fitting_has_a_connector_at_each_end_of_its_diameter_and_takes_its_pipes_dom
 #[test]
 fn a_duct_connector_is_rectangular_with_a_width_and_depth() {
     let mut s = Session::new();
-    // A fan coil's two ends: rectangular, sized by its type; and a round spigot.
+    // A duct elbow's two ends: rectangular, sized by its type; and a round spigot on a damper.
     run(
         &mut s,
         "family",
         json!({
-            "name": "Fan Coil", "category": "mechanical",
+            "name": "Rect Elbow", "category": "ductfitting", "kind": "bend",
             "parameters": [{"name": "W", "kind": "length", "value": 400}, {"name": "D", "kind": "length", "value": 200}],
             "types": {"400x200": {}, "600x300": {"W": 600, "D": 300}},
             "connectors": [
-                {"kind": "duct", "domain": "return_air", "shape": "rect", "at": [-300, 0, 0], "direction": [-1, 0, 0], "width": "W", "depth": "D"},
-                {"kind": "duct", "domain": "supply_air", "shape": "rect", "at": [0, 300, 0], "direction": [0, 1, 0], "width": "W", "depth": "D"}
+                {"kind": "duct", "shape": "rect", "at": [-300, 0, 0], "direction": [-1, 0, 0], "width": "W", "depth": "D"},
+                {"kind": "duct", "shape": "rect", "at": [0, 300, 0], "direction": [0, 1, 0], "width": "W", "depth": "D"}
             ]
         }),
     );
-    let id = made(&mut s, json!({"family": "Fan Coil", "type": "600x300", "at": [1000, 0]}));
+    let id = made(&mut s, json!({"family": "Rect Elbow", "type": "600x300", "at": [1000, 0]}));
     let c = connectors(&s, id);
     assert_eq!(c.len(), 2, "{c:?}");
     for c in &c {
@@ -267,15 +267,15 @@ fn a_duct_connector_is_rectangular_with_a_width_and_depth() {
         assert_eq!((c["width"].as_f64(), c["depth"].as_f64(), c.get("size")), (Some(600.0), Some(300.0), None), "{c}");
     }
     assert!(near(&c[0]["at"], [700.0, 0.0, 0.0]), "{:?}", c[0]);
-    let f = &s.model.families["Fan Coil"];
+    let f = &s.model.families["Rect Elbow"];
     let v = f.connector_values("400x200", &Default::default()).unwrap();
     assert_eq!(
         (v[0].kind, v[0].shape, v[0].width, v[0].depth, v[0].size),
         (crate::family::ConnectorKind::Duct, crate::family::ConnectorShape::Rect, Some(400.0), Some(200.0), None)
     );
     // An oval one is sized the same way; a round one by its diameter, as a pipe's.
-    let duct = |c: Value| json!({"name": "D", "category": "mechanical", "types": {"A": {}}, "connectors": [c]});
-    let base = json!({"kind": "duct", "domain": "other", "at": [0, 0, 0], "direction": [1, 0, 0]});
+    let duct = |c: Value| json!({"name": "D", "category": "ductaccessory", "types": {"A": {}}, "connectors": [c]});
+    let base = json!({"kind": "duct", "at": [0, 0, 0], "direction": [1, 0, 0]});
     let with = |extra: Value| {
         let mut c = base.clone();
         c.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
@@ -285,7 +285,7 @@ fn a_duct_connector_is_rectangular_with_a_width_and_depth() {
     run(
         &mut s,
         "family",
-        json!({"name": "Spigot", "category": "mechanical", "types": {"A": {}}, "connectors": [with(json!({"size": 250}))]}),
+        json!({"name": "Spigot", "category": "ductaccessory", "types": {"A": {}}, "connectors": [with(json!({"size": 250}))]}),
     );
     let v = s.model.families["Spigot"].connector_values("A", &Default::default()).unwrap();
     assert_eq!((v[0].shape, v[0].size), (crate::family::ConnectorShape::Round, Some(250.0)));
@@ -314,7 +314,7 @@ fn a_duct_connector_is_rectangular_with_a_width_and_depth() {
     run(
         &mut s,
         "family",
-        json!({"name": "Tray Tee", "category": "equipment", "types": {"A": {}}, "connectors": [
+        json!({"name": "Tray Tee", "category": "cabletrayfitting", "kind": "tee", "types": {"A": {}}, "connectors": [
             {"kind": "tray", "shape": "rect", "width": 300, "depth": 100, "at": [-200, 0, 0], "direction": [-1, 0, 0]},
             {"kind": "tray", "shape": "rect", "width": 300, "depth": 100, "at": [200, 0, 0], "direction": [1, 0, 0]},
             {"kind": "tray", "shape": "rect", "width": 300, "depth": 100, "at": [0, 200, 0], "direction": [0, 1, 0]}
@@ -323,14 +323,53 @@ fn a_duct_connector_is_rectangular_with_a_width_and_depth() {
     run(
         &mut s,
         "family",
-        json!({"name": "Conduit Bend", "category": "equipment", "types": {"A": {}}, "connectors": [
+        json!({"name": "Conduit Bend", "category": "conduitfitting", "kind": "bend", "types": {"A": {}}, "connectors": [
             {"kind": "conduit", "size": 25, "at": [-100, 0, 0], "direction": [-1, 0, 0]},
             {"kind": "conduit", "size": 25, "at": [0, 100, 0], "direction": [0, 1, 0]}
         ]}),
     );
     // It all saves and opens as it was.
     let back = Model::from_json(&s.model.to_json().unwrap()).unwrap();
-    for f in ["Fan Coil", "D", "Spigot", "Tray Tee", "Conduit Bend"] {
+    for f in ["Rect Elbow", "D", "Spigot", "Tray Tee", "Conduit Bend"] {
+        assert_eq!(back.families[f], s.model.families[f], "{f}");
+    }
+}
+
+#[test]
+fn a_fan_coil_s_duct_connectors_carry_the_air_each_is_for() {
+    let mut s = Session::new();
+    // A fan coil's two ends: rectangular, sized by its type; and a round spigot.
+    run(
+        &mut s,
+        "family",
+        json!({
+            "name": "Fan Coil", "category": "mechanical",
+            "parameters": [{"name": "W", "kind": "length", "value": 400}, {"name": "D", "kind": "length", "value": 200}],
+            "types": {"400x200": {}, "600x300": {"W": 600, "D": 300}},
+            "connectors": [
+                {"kind": "duct", "domain": "return_air", "shape": "rect", "at": [-300, 0, 0], "direction": [-1, 0, 0], "width": "W", "depth": "D"},
+                {"kind": "duct", "domain": "supply_air", "shape": "rect", "at": [0, 300, 0], "direction": [0, 1, 0], "width": "W", "depth": "D"}
+            ]
+        }),
+    );
+    let v = s.model.families["Fan Coil"].connector_values("600x300", &Default::default()).unwrap();
+    let said = |c: &crate::family::ConnectorValues| (c.domain, c.width, c.depth);
+    use crate::family::Domain;
+    assert_eq!(
+        v.iter().map(said).collect::<Vec<_>>(),
+        [(Some(Domain::ReturnAir), Some(600.0), Some(300.0)), (Some(Domain::SupplyAir), Some(600.0), Some(300.0))]
+    );
+    // Its trays and conduits, on equipment, open as they were.
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Panel Entry", "category": "equipment", "types": {"A": {}}, "connectors": [
+            {"kind": "tray", "shape": "rect", "width": 300, "depth": 100, "at": [-200, 0, 0], "direction": [-1, 0, 0]},
+            {"kind": "conduit", "size": 25, "at": [-100, 0, 0], "direction": [-1, 0, 0]}
+        ]}),
+    );
+    let back = Model::from_json(&s.model.to_json().unwrap()).unwrap();
+    for f in ["Fan Coil", "Panel Entry"] {
         assert_eq!(back.families[f], s.model.families[f], "{f}");
     }
 }
@@ -387,11 +426,14 @@ fn a_domain_that_does_not_suit_its_connector_is_refused() {
         let e = fails(&mut s, "family", family(category, c.clone()));
         assert!(e.contains("domain") && e.contains(says), "{c}: {e}");
     }
-    // A duct connector needs its domain; a tray's and a conduit's may go without one (a tray carries power and data side by
-    // side).
+    // A duct connector needs its domain, unless a duct fitting's or accessory's, which takes its duct's; a tray's and a
+    // conduit's may go without one (a tray carries power and data side by side).
     let none = json!({"kind": "duct", "at": [0, 0, 0], "direction": [1, 0, 0], "size": 200});
-    let e = fails(&mut s, "family", family("equipment", none));
-    assert!(e.contains("domain") && e.contains("supply_air"), "{e}");
+    let e = fails(&mut s, "family", family("equipment", none.clone()));
+    assert!(e.contains("domain") && e.contains("duct fitting"), "{e}");
+    let mut f = family("ductfitting", none);
+    f["name"] = json!("Coupling");
+    run(&mut s, "family", f);
     let mut f = family("equipment", json!({"kind": "conduit", "at": [0, 0, 0], "direction": [1, 0, 0], "size": 25}));
     f["name"] = json!("Box");
     run(&mut s, "family", f);
