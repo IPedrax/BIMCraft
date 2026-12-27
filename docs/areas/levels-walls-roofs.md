@@ -758,7 +758,8 @@ Slopes go with their edges: through a move, a turn, a mirror (which turns the bo
 them on the edges that stay or are cut in two, and a sketch line's `slope` sets those along it (0 stops them sloping); `modify`
 with a new `boundary` and no `slopes` does the same. `modify {slopes: 30}` slopes every edge and `[]` makes it level again.
 
-In the desktop, Edit Slopes (`crates/ui-egui/src/ceilingslopes.rs`; Shape Editing with a ceiling selected, and Properties)
+In the desktop, Edit Slopes (`crates/ui-egui/src/ceilingslopes.rs`; Shape Editing with a ceiling selected, and its right-click
+menu; Finish or Esc leaves it)
 opens the reflected ceiling plan if another view is up. A click on an edge slopes it as the Options Bar says; one that slopes
 already is picked, its slope there to change, and clicked again it stops. Slope takes degrees, a pitch (`6/12`) or a percent.
 Slope All Edges makes a hip, Make Level takes every slope off, Flat Top At is `flat_at`, and Peak Height reads how high it gets.

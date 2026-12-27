@@ -3507,7 +3507,6 @@ impl BimApp {
             self.layer_picture(ui, &model);
             self.opening_picker(ui, &model);
             self.floor_slope(ui, &model);
-            self.ceiling_slope_button(ui);
             self.sketch_slope(ui);
             self.sketch_pick(ui);
             self.subdivide_offset_field(ui);

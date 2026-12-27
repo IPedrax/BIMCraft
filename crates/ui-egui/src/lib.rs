@@ -11174,10 +11174,14 @@ impl BimApp {
                 "Click its next point; Enter finishes it, the first point again closes it; Tab steps length and angle; Backspace or Ctrl+Z takes back the last point and line; Q pins a guide. Esc cancels."
             ),
             Tool::CeilingSlopes(None) => {
-                msg!("Click an edge of the ceiling: it rises from there at the Options Bar's slope. Click one that slopes to pick it.")
+                msg!(
+                    "Click an edge of the ceiling: it rises from there at the Options Bar's slope. Click one that slopes to pick it. Esc or Finish leaves Edit Slopes."
+                )
             }
             Tool::CeilingSlopes(Some(_)) => {
-                msg!("Type this edge's slope on the Options Bar and press Enter, or click it again to stop it sloping. Esc lets it go.")
+                msg!(
+                    "Type this edge's slope on the Options Bar and press Enter, or click it again to stop it sloping. Esc twice or Finish leaves Edit Slopes."
+                )
             }
             Tool::SlopeArrow(None) if self.sketching_soffit() => {
                 msg!("Click the slope arrow's tail: where the soffit's underside stays at its height offset.")
