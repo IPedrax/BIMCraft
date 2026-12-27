@@ -590,6 +590,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// (`RunType::drip`, `Run::drip`), and the Irrigation Sprinkler and Irrigation Valve family categories; a build that reads up
 /// to 39 would leave irrigation pipes out, draw a following pipe at its stored offsets, lose drip rates on save, and
 /// leave a zone valve's place in its valve box (`Component::in_box`) out. A file of 39 needs no step: it holds none.
+///
+/// 40 also: a schedule's filters may join by any of them (`match`) and in groups (`Filter::group`). A build of 40 without them
+/// leaves both out, says so, and lists only what matches every filter; a file without them reads as before.
 pub const FORMAT: u32 = 40;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -2967,6 +2970,9 @@ pub struct Schedule {
     pub fields: Vec<crate::schedule::Field>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub filters: Vec<crate::schedule::Filter>,
+    /// Whether a row matches all of its filters or any of them.
+    #[serde(rename = "match", default, skip_serializing_if = "crate::schedule::matching::Match::is_all")]
+    pub matching: crate::schedule::matching::Match,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sort: Vec<crate::schedule::Sort>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

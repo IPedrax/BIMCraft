@@ -1,4 +1,4 @@
-//! Ready-made schedules: a door, window, room finish or room areas schedule whole, by `schedule {template}`. Each is a
+//! Ready-made schedules: a door, window, room finish, finish quantities or room areas schedule whole, by `schedule {template}`. Each is a
 //! row of [`ALL`]: its columns, how it is sorted, and the project parameters it reads, which are made where the project has
 //! none. What it makes is a schedule like any other, changed after as one likes.
 //!
@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 use crate::family::{Group, Under};
 use crate::library::Kind as LibKind;
 use crate::model::{Guid, Model, ParameterKind, ProjectParameter, Schedule, Scope};
-use crate::schedule::{self, Field, Sort};
+use crate::schedule::{self, Field, Kind, Sort};
 use crate::type_mark;
 
 /// A parameter a ready-made schedule reads that no project has from the start: text of each element.
@@ -50,6 +50,8 @@ const CEILING_FINISH: Wanted = Wanted {
 enum Col {
     Own(&'static str),
     Total(&'static str),
+    /// A field, under another heading.
+    Headed(&'static str, &'static str),
     Needs(&'static Wanted),
 }
 
@@ -82,7 +84,7 @@ impl Ready {
 }
 
 /// All of them, in the order they are offered.
-pub static ALL: [Ready; 9] = [
+pub static ALL: [Ready; 14] = [
     Ready {
         key: "door_schedule",
         name: "Door Schedule",
@@ -143,6 +145,73 @@ pub static ALL: [Ready; 9] = [
         }),
     },
     Ready {
+        key: "room_finish_quantities",
+        name: msg!("Room Finish Quantities"),
+        says: ui_msg!("How much of each finish every room takes, less its doors and windows"),
+        category: "room",
+        recipe: Some(Recipe {
+            columns: &[
+                Col::Own("Number"),
+                Col::Own("Name"),
+                Col::Needs(&FLOOR_FINISH),
+                Col::Total("Floor Finish Area"),
+                Col::Needs(&BASE_FINISH),
+                Col::Total("Base Length"),
+                Col::Needs(&WALL_FINISH),
+                Col::Total("Wall Finish Area"),
+                Col::Needs(&CEILING_FINISH),
+                Col::Total("Ceiling Finish Area"),
+                Col::Headed("Unbounded Height", "Height"),
+            ],
+            sort: &["Number"],
+            grouped: false,
+        }),
+    },
+    Ready {
+        key: "floor_finish_totals",
+        name: msg!("Floor Finish Totals"),
+        says: ui_msg!("Each floor finish once, with its area in the whole building"),
+        category: "room",
+        recipe: Some(Recipe {
+            columns: &[Col::Needs(&FLOOR_FINISH), Col::Total("Count"), Col::Total("Floor Finish Area")],
+            sort: &["Floor Finish"],
+            grouped: true,
+        }),
+    },
+    Ready {
+        key: "base_finish_totals",
+        name: msg!("Base Finish Totals"),
+        says: ui_msg!("Each base finish once, with its length in the whole building"),
+        category: "room",
+        recipe: Some(Recipe {
+            columns: &[Col::Needs(&BASE_FINISH), Col::Total("Count"), Col::Total("Base Length")],
+            sort: &["Base Finish"],
+            grouped: true,
+        }),
+    },
+    Ready {
+        key: "wall_finish_totals",
+        name: msg!("Wall Finish Totals"),
+        says: ui_msg!("Each wall finish once, with its area in the whole building"),
+        category: "room",
+        recipe: Some(Recipe {
+            columns: &[Col::Needs(&WALL_FINISH), Col::Total("Count"), Col::Total("Wall Finish Area")],
+            sort: &["Wall Finish"],
+            grouped: true,
+        }),
+    },
+    Ready {
+        key: "ceiling_finish_totals",
+        name: msg!("Ceiling Finish Totals"),
+        says: ui_msg!("Each ceiling finish once, with its area in the whole building"),
+        category: "room",
+        recipe: Some(Recipe {
+            columns: &[Col::Needs(&CEILING_FINISH), Col::Total("Count"), Col::Total("Ceiling Finish Area")],
+            sort: &["Ceiling Finish"],
+            grouped: true,
+        }),
+    },
+    Ready {
         key: "room_areas",
         name: msg!("Room Areas"),
         says: ui_msg!("Each room's area inside its walls, added up. The building's square footage is more"),
@@ -189,6 +258,38 @@ pub static ALL: [Ready; 9] = [
         recipe: None,
     },
 ];
+
+/// Some of [`ALL`] that New Schedule offers as one entry and makes together, each still a schedule and a `template` of its own.
+pub struct Set {
+    /// What the entry is called, in English.
+    pub name: &'static str,
+    /// What they are for, in a line.
+    pub says: &'static str,
+    keys: &'static [&'static str],
+}
+
+impl Set {
+    /// The schedules of it, in order.
+    pub fn each(&self) -> impl Iterator<Item = &'static Ready> {
+        self.keys.iter().filter_map(|key| of(key))
+    }
+
+    /// Whether `ready` is the first of them: where in the list the entry stands.
+    pub fn starts_at(&self, ready: &Ready) -> bool {
+        self.keys.first() == Some(&ready.key)
+    }
+}
+
+static SETS: [Set; 1] = [Set {
+    name: ui_msg!("Finish Totals"),
+    says: ui_msg!("Each finish once, with how much of it the whole building takes"),
+    keys: &["floor_finish_totals", "base_finish_totals", "wall_finish_totals", "ceiling_finish_totals"],
+}];
+
+/// The set `ready` is offered in; none where it is an entry of its own.
+pub fn set_of(ready: &Ready) -> Option<&'static Set> {
+    SETS.iter().find(|s| s.keys.contains(&ready.key))
+}
 
 /// The one `template` calls `key`, where it is made here.
 pub fn of(key: &str) -> Option<&'static Ready> {
@@ -292,18 +393,20 @@ pub fn plan(m: &Model, ready: &Ready) -> Plan {
     plan.grouped = recipe.grouped;
     for col in recipe.columns {
         let column = match col {
-            Col::Own(name) | Col::Total(name) => name,
+            Col::Own(name) | Col::Total(name) | Col::Headed(name, _) => name,
             Col::Needs(w) => w.name,
         };
         let (name, total) = match col {
-            Col::Own(name) | Col::Total(name) => {
+            Col::Own(name) | Col::Total(name) | Col::Headed(name, _) => {
                 // Type Mark and Comments, by what the project calls them.
                 let name = type_mark::named(m, name).unwrap_or(name).to_string();
                 if !has(&name) {
                     plan.left.push((column, in_the_way(m, ready.category, &name)));
                     continue;
                 }
-                (name, matches!(col, Col::Total(_)))
+                // A parameter of the project's under the name may hold text, which has no total.
+                let adds = there.iter().any(|(n, k)| *n == name && !matches!(k, Kind::Text | Kind::YesNo | Kind::Image));
+                (name, matches!(col, Col::Total(_)) && adds)
             }
             Col::Needs(w) => match source(m, ready.category, w, &every) {
                 Source::There(name) => (name, false),
@@ -321,7 +424,8 @@ pub fn plan(m: &Model, ready: &Ready) -> Plan {
                 }
             },
         };
-        plan.fields.push(Field { name, total, ..Field::default() });
+        let heading = if let Col::Headed(_, heading) = col { Some(m.language.word(heading).to_string()) } else { None };
+        plan.fields.push(Field { name, total, heading, ..Field::default() });
         plan.columns.push(column);
     }
     if !plan.adds.is_empty() && !m.dictionaries.is_empty() {
@@ -331,9 +435,9 @@ pub fn plan(m: &Model, ready: &Ready) -> Plan {
     plan.sort = recipe
         .sort
         .iter()
-        .map(|name| type_mark::named(m, name).unwrap_or(name).to_string())
-        .filter(|name| plan.fields.iter().any(|f| f.name == *name))
-        .map(|field| Sort { field, descending: false, footer: false })
+        // By the recipe's name of the column: the project may call it otherwise, in its own language.
+        .filter_map(|name| plan.columns.iter().position(|c| c == name).and_then(|i| plan.fields.get(i)))
+        .map(|f| Sort { field: f.name.clone(), descending: false, footer: false })
         .collect();
     plan
 }

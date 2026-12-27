@@ -6261,7 +6261,7 @@ pub static ALL: &[Command] = &[
         "schedule",
         ui_msg!("Schedule"),
         &[],
-        "{name?, category?, categories?, fields?, filters?, sort?, grouped?, by_unit?, text_type?, border_pen?, border_line_style?, border_weight_mm?, suppress_zero?, show_zero?, appearance?, conditional?, total_label?, style?, save_style?, template?, templates?, host?, level?, show?, path?, units?: project|metric, calculate?: shown|exact, visible_in?: \"sheet\"|[view id]|null, sheet?} a schedule view, as Revit's View > Schedules makes one, \
+        "{name?, category?, categories?, fields?, filters?, match?: all|any, sort?, grouped?, by_unit?, text_type?, border_pen?, border_line_style?, border_weight_mm?, suppress_zero?, show_zero?, appearance?, conditional?, total_label?, style?, save_style?, template?, templates?, host?, level?, show?, path?, units?: project|metric, calculate?: shown|exact, visible_in?: \"sheet\"|[view id]|null, sheet?} a schedule view, as Revit's View > Schedules makes one, \
          and its table: columns, rows, the `elements` each row lists, and totals (and a .csv file with a path, or an .xlsx workbook for a path ending .xlsx, its numbers in the project's units with the \
          unit in the heading, or in mm, m² and m³ with `units: \"metric\"`; the reply is always in those). A new one needs `name` and `category`: rooms, \
          doors, windows, walls, floors, ceilings, roofs, columns, structural columns, footings, beams, strip footings, components, \
@@ -6325,8 +6325,10 @@ pub static ALL: &[Command] = &[
          value, and `feet_inches` reads a length as tags letter sizes, 3⁰ for 3'-0\", in a project in feet or inches; `total_format` the same for its totals row, when it differs; `varies` says what a grouped cell holding \
          several values shows (the word `<varies>`, custom text, or nothing without it). \
          `filters`: [{field, op: equals|not-equals|greater|greater-or-equal|less|less-or-equal|contains|not-contains|\
-         begins-with|not-begins-with|ends-with|not-ends-with|has-value|has-no-value, value}, …], the elements all of them \
-         keep (text in any case, numbers as the schedule shows them, an unset yes or no as no). `sort`: [field or {field, descending?}, …], in turn (its first column unless it says; Phase Created \
+         begins-with|not-begins-with|ends-with|not-ends-with|has-value|has-no-value, value, group?: 1 to 64}, …], the elements all of them \
+         keep (text in any case, numbers as the schedule shows them, an unset yes or no as no), or any of them with `match: \"any\"`. \
+         Filters of one `group` count as one and join the other way: with `match` all, a group is any of its filters, (A or B) and C; \
+         with any, all of them, (A and B) or C. `sort`: [field or {field, descending?}, …], in turn (its first column unless it says; Phase Created \
          and Phase Demolished in the project's order of phases, a phase never demolished after the last); \
          `grouped`, a row for each set of the sort fields' values: Count and totals summed, and a field whose values differ \
          left empty unless its `varies` says `<varies>` or custom text; `by_unit`, of windows, a row for each unit of windows joined \
@@ -6370,7 +6372,9 @@ pub static ALL: &[Command] = &[
          schedule of beams, columns, structural columns, footings, strip footings and floors, by level and category, with their count, \
          volume, formwork area and rebar weight, each totalled, as `quantities` works them out; it cannot split by a project parameter, \
          which `quantities` with `by` does. `template` \"door_schedule\", \"window_schedule\" (a row for each size, counted), \
-         \"room_finish_schedule\" or \"room_areas\" makes that schedule whole: it fills the Door or Window Schedule every project has \
+         \"room_finish_schedule\", \"room_finish_quantities\" (each room's floor, wall and ceiling finish areas and base length, \
+         less doors and windows), \"floor_finish_totals\", \"base_finish_totals\", \"wall_finish_totals\", \"ceiling_finish_totals\" \
+         (each finish once, added up over the building) or \"room_areas\" makes that schedule whole: it fills the Door or Window Schedule every project has \
          while the project hasn't changed it, else makes a new one with a number after its name (`name` says otherwise, \
          and one there is of that name is filled), the reply saying which, `filled` or `made`. The parameters its columns read are made where there are none \
          (`parameters_added`), or given to its category (`parameters_widened`), and a column it can't have is left out, `notes` saying why. `templates: true`, alone, lists them all. \
@@ -8157,7 +8161,7 @@ pub fn element_exact(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Value {
 
 /// [`element_json_with`], and its measures unrounded under [`EXACT`]: what a schedule's row is made of.
 pub(crate) fn element_facts(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Value {
-    element_facts_of(m, id, rooms, Parts { told: true, quantities: true })
+    element_facts_of(m, id, rooms, Parts { told: true, quantities: true, finishes: true })
 }
 
 /// What [`element_facts_of`] works out that costs more than reading the element: a schedule asks only for what it lists.
@@ -8168,6 +8172,8 @@ pub(crate) struct Parts {
     pub(crate) told: bool,
     /// Its areas and volume, measured from its solid, and what it takes of concrete, formwork and bars.
     pub(crate) quantities: bool,
+    /// How much of each finish a room takes ([`crate::rooms::finishes`]), found from its walls and their openings.
+    pub(crate) finishes: bool,
 }
 
 /// [`element_facts`], of `parts` alone; the rest of its costly values are left out.
@@ -9013,6 +9019,13 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             extra.insert("unbounded_height".into(), json!(height));
             // To 0.01 m³, as a room's volume is told.
             put_measure(&mut extra, "volume_m3", region.as_ref().map_or(0.0, |g| g.area() * height), Told { per: 1e9, places: 1e2 });
+            // Left out of a room that isn't enclosed, rather than none.
+            if let Some(f) = parts.finishes.then(|| rooms.finishes(r)).flatten() {
+                put_measure(&mut extra, "wall_finish_area_m2", f.walls, M2);
+                put_measure(&mut extra, "floor_finish_area_m2", f.floor, M2);
+                put_measure(&mut extra, "ceiling_finish_area_m2", f.ceiling, M2);
+                put_measure(&mut extra, "base_length_m", f.base, METRES);
+            }
         }
         Element::Text(n) => {
             extra.insert("level".into(), json!(m.level_of(e)));
@@ -11214,6 +11227,13 @@ fn schedule(s: &mut Session, p: &Value) -> R {
     if let Some(v) = named("filters", "field")? {
         (sc.filters, changed) = (read("filters", v)?, true);
     }
+    if let Some(v) = p.get("match").filter(|v| !v.is_null()) {
+        sc.matching = serde_json::from_value(v.clone()).map_err(|_| bad(c, format!("`match` is all or any, not {v}")))?;
+        changed = true;
+    }
+    if sc.filters.is_empty() {
+        schedule::matching::settle(&mut sc);
+    }
     if let Some(v) = named("sort", "field")? {
         (sc.sort, changed) = (read("sort", v)?, true);
     }
@@ -13083,6 +13103,9 @@ fn view_filter(s: &mut Session, p: &Value) -> R {
             t.graphics.filters.retain(|a| a.filter != name);
         }
         return Ok(json!({"name": name, "deleted": true}));
+    }
+    if !absent(p.get("match")) {
+        return Err(bad(c, "only a schedule's filters have a `match`; a view's filter holds every rule"));
     }
     let was = s.model.view_filters.get(&name).cloned();
     let mut f = was.clone().unwrap_or_default();
@@ -30951,6 +30974,7 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
                 if gone.contains(&sc.category()) {
                     sc.fields.retain(|f| f.name != name || f.formula.is_some());
                     sc.filters.retain(|f| f.field != name);
+                    schedule::matching::settle(sc);
                     sc.sort.retain(|s| s.field != name);
                     sc.conditional.retain(|c| c.field != name);
                     schedule::check::forget(sc, name);

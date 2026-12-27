@@ -302,7 +302,8 @@ reads says how far an edit reaches (`schedule/depends.rs`):
 | Their element, its type, its host and its level: marks, types, sizes, lengths, phases, project and family parameters | The rows of what changed and of what points at it |
 | The room a component is in | The same, while only components, doors and windows changed; else every row |
 | A wall's area, openings' area and volume | The same, and the walls near the one that changed |
-| Anything else: a floor's area, a room's, a member's bars, a circuit's load | Every row |
+| A room's area, perimeter, volume and finishes | The rooms of the levels whose bounding walls, columns, lines or openings changed; every row when a roof, a slab a column is attached to, or a kind not known to be harmless did |
+| Anything else: a floor's area, a member's bars, a circuit's load | Every row |
 
 A level, a type, a family, a material or a project setting changed makes every row again, on every core. A tag, a view, a sheet's
 viewport or a schedule's own look makes none. A material takeoff, wall sweeps and fascias are kept whole until something built or a
@@ -315,6 +316,13 @@ A schedule or a panel schedule goes on as many sheets as it is placed on, once o
 other view goes on one. A placement holds only its spot and its turn: the columns, widths, filters and looks are the
 schedule's, so a change shows on every sheet, and the table is worked out once for all of them. Place View on a sheet lists
 every schedule that isn't on that sheet. Deleting the schedule takes it off every sheet; deleting one placement, off that one.
+
+**Filters joined by and and by or** (`schedule/matching.rs`). A schedule lists the elements that match all of its filters, or any of
+them (`Schedule.matching`, `match` in the command). Filters of one `group` count as one and join the other way round, so all with a
+group is `(A or B) and C`, and any with one `(A and B) or C`. On the Filter tab the first list says all or any, a frame holds a group,
+and + Or (+ And, where any will do) beside a filter puts another with it: the same again, which changes no row until it is edited. Filter
+by This Value and Leave Out This Value narrow what is listed (`Match::narrowed`): where any will do they go with every choice. A
+view's filter (`ViewFilter`) holds every rule and refuses a group.
 
 `Schedule.visible_in` (List, on the Filter tab) lists only what plans show, before its filters: `"sheet"`, the plans on the sheet it stands on
 (everything where it stands on none, and its own page says so); or plans by name, wherever it stands. The plan is the judge
@@ -359,8 +367,9 @@ A file (`FileUnits`) has the project's units, as numbers, with the unit in the h
 ## Ready-made schedules
 
 `schedule {template}` makes a schedule whole, and `schedule {templates: true}` lists what there is, from one table
-(`ready_made::ALL`): Door, Window and Room Finish Schedules and Room Areas, beside the bar lists, the Materials Summary, the
-Plant List and the [Area Summary](area-plans.md), which keep code of their own. New Schedule lists the first four at its head, over the categories, with each one's
+(`ready_made::ALL`): Door, Window and Room Finish Schedules, Room Finish Quantities, a schedule of each finish's totals (floor,
+base, wall and ceiling) and Room Areas, beside the bar lists, the Materials Summary, the Plant List and the
+[Area Summary](area-plans.md), which keep code of their own. New Schedule lists all but those four at its head, over the categories, with each one's
 headings and what it adds shown before it is made. What it makes is a schedule like any other, changed after as one likes.
 
 - `ready_made::plan` works out what making one would do and changes nothing, so the window shows it; `fill` does it.
@@ -379,7 +388,34 @@ headings and what it adds shown before it is made. What it makes is a schedule l
   column. A parameter dictionary the project has loaded isn't read; a note says to import from it first.
 - Room Areas adds up the rooms, inside their walls. It is less than a building's square footage.
 
-A new one is a row of the table, with its translation in the project's catalogs; nothing else needs to know it.
+### Room finish quantities
+
+Room Finish Quantities lists each room's four finishes, each with how much of it the room takes; Floor, Base, Wall and Ceiling
+Finish Totals list each finish once, added up over the building (a grouped schedule, sorted by the finish), rooms with none
+given in a row of their own. New Schedule offers the four as one entry, Finish Totals (`ready_made::Set`), with a tick for each
+and those the project has greyed; the command has a `template` for each. They read the finishes the Room Finish Schedule does, so what is typed in one is in all.
+
+Floor Finish Area, Base Length, Wall Finish Area and Ceiling Finish Area are fields of every room, worked out when read and
+never stored (`rooms/finishes.rs`); a project parameter of the name is read instead, as with Head Height. The rules:
+
+- Always at the walls' finish faces, wherever the project measures rooms, so the floor's area is not the room's Area in a
+  project that measures at centre lines. A room that isn't enclosed, or has no place yet, has none: blank, not zero.
+- A wall goes from the room's bottom to its top (Unbounded Height, listed beside them as Height), and no higher or lower than the wall
+  itself stands: under a roof it is attached to, or as its profile was edited. A ceiling does not stop it: set the room's
+  Upper Limit and Limit Offset to the ceiling's height.
+- A room taller than the walls it was found among (a living room of two storeys, a wall for each) takes the walls over and under
+  them too, whatever their level, with their doors and windows, where they overlap in plan with the one below or stand on a
+  separation line. Where two overlap in height it counts once, the wall the room was found by first. A wall that stands over the
+  room's floor, away from its walls (a balcony's edge), is not counted.
+- Doors and windows in the room's walls are taken off by their width and height, on both sides of a wall two rooms share.
+- The base stops at doors, whatever their sill, and at windows down to the floor.
+- Columns that bound the room take the finish; room separation lines and curtain walls take none, nor a base.
+- The ceiling's area is the floor's: a sloped ceiling, a stair's or a shaft's opening and the floor inside a doorway are not counted.
+- A frozen room's edge whose wall has moved goes the room's full height, with no openings.
+
+Each room has one finish for each surface. A finish for each wall, and one that stops part way up, are not there yet.
+
+A new ready-made schedule is a row of the table, with its translation in the project's catalogs; nothing else needs to know it.
 
 A file inserted into a project that has its own Door Schedule brings its Door Schedule as an ordinary one, numbered
 (`insert.rs`, `second_standard`).

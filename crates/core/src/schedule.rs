@@ -1,7 +1,7 @@
 //! Schedules: one row per element of a category, as a schedule view lists them. Its fields are its
 //! columns: its category's own, the project parameters for it and, for components, doors and windows, their
 //! families' parameters; or calculated, worked out from the others by a formula, as a family's are. Its
-//! filters keep the elements every one of them holds for; its rows sort by its sort fields in turn
+//! filters keep the elements every one of them holds for, or any (`matching.rs`); its rows sort by its sort fields in turn
 //! (a phase by its place in the project's order, not its name) and, grouped, come together into one
 //! row for each set of their values. A multi-category schedule (`MULTI`) lists the elements of several
 //! categories, with the fields they share.
@@ -36,6 +36,9 @@ mod depends;
 pub mod exchange;
 #[cfg(test)]
 mod exchange_tests;
+pub mod matching;
+#[cfg(test)]
+mod matching_tests;
 pub(crate) mod rows;
 pub mod snapshot;
 #[cfg(test)]
@@ -794,6 +797,14 @@ pub struct Filter {
     pub op: Op,
     #[serde(default, skip_serializing_if = "Value::is_null")]
     pub value: Value,
+    /// The group of a schedule's filters it joins (1 to [`MAX_FIELDS`]), none being 0: see [`matching::Match`].
+    #[serde(default, skip_serializing_if = "alone", deserialize_with = "matching::group")]
+    pub group: u8,
+}
+
+/// Whether a filter is in no group.
+fn alone(group: &u8) -> bool {
+    *group == 0
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -2054,6 +2065,27 @@ pub(crate) fn head_height(m: &Model, cat: &str, name: &str) -> bool {
         && !m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == cat))
 }
 
+/// How much of each finish a room takes, at its walls' faces, less its doors and windows ([`crate::rooms::finishes`]): each
+/// field with what it holds and its key in the room's JSON. Worked out, and given way to by what a project already has of the
+/// name, as Head Height is.
+const FINISHES: [(&str, Kind, &str); 4] = [
+    (msg!("Floor Finish Area"), Kind::Area, "floor_finish_area_m2"),
+    (msg!("Base Length"), Kind::Length, "base_length_m"),
+    (msg!("Wall Finish Area"), Kind::Area, "wall_finish_area_m2"),
+    (msg!("Ceiling Finish Area"), Kind::Area, "ceiling_finish_area_m2"),
+];
+
+/// Which of a room's finishes' quantities `name` is, where it is one and not a project parameter of the name.
+fn finish(m: &Model, cat: &str, name: &str) -> Option<&'static (&'static str, Kind, &'static str)> {
+    let found = FINISHES.iter().find(|(n, _, _)| cat == "room" && *n == name)?;
+    (!m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == cat))).then_some(found)
+}
+
+/// Whether one of `names` is a finish's quantity ([`FINISHES`]), which costs a look at the walls round every room.
+fn of_finishes<'a>(mut names: impl Iterator<Item = &'a str>) -> bool {
+    names.any(|name| FINISHES.iter().any(|(n, _, _)| *n == name))
+}
+
 /// How high a thing is over the level it is on (`Model::elevation_from_level`). Worked out, and given way to by what a project
 /// already has of the name, as Head Height is.
 pub const FROM_LEVEL: &str = msg!("Elevation from Level");
@@ -2120,6 +2152,7 @@ fn over_level(m: &Model, cat: &str, name: &str) -> bool {
 pub(crate) fn worked_out(m: &Model, cat: &str, name: &str) -> bool {
     over_level(m, cat, name)
         || head_height(m, cat, name)
+        || finish(m, cat, name).is_some()
         || crate::type_mark::unset(m, cat, name)
         || name == "Level" && LEVEL_WORKED_OUT.contains(&cat)
 }
@@ -2230,6 +2263,9 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
     if over_level(m, cat, FROM_LEVEL) {
         add(FROM_LEVEL, Kind::Length);
     }
+    for (name, kind, _) in FINISHES.iter().filter(|(n, _, _)| finish(m, cat, n).is_some()) {
+        add(name, *kind);
+    }
     out
 }
 
@@ -2239,7 +2275,7 @@ pub(crate) fn material_of(m: &Model, id: impl crate::ids::Key) -> Option<String>
     let id = m.elements.id(id)?;
     let e = m.elements.get(id)?;
     let by = Reckoning::default();
-    let json = element_facts_of(m, id, &Rooms::new(m), Parts { told: false, quantities: false });
+    let json = element_facts_of(m, id, &Rooms::new(m), Parts { told: false, quantities: false, finishes: false });
     let row = Row { m, e, cat: m.filed_category(e), json, by: &by, done: BTreeMap::new() };
     row.material().as_str().map(String::from)
 }
@@ -2262,7 +2298,7 @@ pub(crate) fn field_value_with(m: &Model, id: impl crate::ids::Key, name: &str, 
         None => (MULTI, of(MULTI)?),
     };
     let by = Reckoning::default();
-    let parts = Parts { told: false, quantities: measured(name) };
+    let parts = Parts { told: false, quantities: measured(name), finishes: of_finishes(std::iter::once(name)) };
     let mut row = Row { m, e, cat, json: element_facts_of(m, id, rooms, parts), by: &by, done: BTreeMap::new() };
     match row.get(name) {
         Value::Null => None,
@@ -2440,7 +2476,7 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
         if category(&sc.of) != "takeoff" {
             return Err(format!("a takeoff's `of` is `takeoff`, not `{}`", sc.of));
         }
-        if !sc.fields.is_empty() || !sc.filters.is_empty() || !sc.sort.is_empty() || sc.grouped {
+        if !sc.fields.is_empty() || !sc.filters.is_empty() || !sc.sort.is_empty() || sc.grouped || !sc.matching.is_all() {
             return Err("a takeoff has no fields, filters or sort of its own: it groups them by its `by`".to_string());
         }
         return crate::takeoff::check(m, t);
@@ -2660,6 +2696,7 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
     if let Some(f) = fields.iter().find(|f| f.total && f.middle) {
         return Err(format!("field `{}`: calculation is either total or middle, not both", f.name));
     }
+    matching::sound(&sc.filters)?;
     for flt in &sc.filters {
         check_filter(flt, &kinds, &unknown)?;
     }
@@ -2949,6 +2986,9 @@ pub fn check_rules(m: &Model, cats: &[String], rules: &[Filter]) -> Result<(), S
     if rules.len() > MAX_FIELDS {
         return Err(format!("it has {} rules; a filter has up to {MAX_FIELDS}", rules.len()));
     }
+    if let Some(f) = rules.iter().find(|f| f.group != 0) {
+        return Err(format!("filter on `{}`: only a schedule's filters have a `group`; a view's filter holds every rule", f.field));
+    }
     for cat in cats {
         let available = fields(m, cat);
         let kinds: BTreeMap<&str, Kind> = available.iter().map(|(n, k)| (n.as_str(), *k)).collect();
@@ -2969,7 +3009,11 @@ pub fn picks(m: &Model, cats: &[String], rules: &[Filter]) -> BTreeSet<Id> {
     let by = Reckoning::default();
     let mut out = BTreeSet::new();
     let rooms = Rooms::new(m);
-    let parts = Parts { told: false, quantities: rules.iter().any(|f| measured(&f.field)) };
+    let parts = Parts {
+        told: false,
+        quantities: rules.iter().any(|f| measured(&f.field)),
+        finishes: of_finishes(rules.iter().map(|f| f.field.as_str())),
+    };
     for (&id, e) in &m.elements {
         let cat = m.filed_category(e);
         let Some(of) = kinds.get(cat) else { continue };
@@ -3299,6 +3343,13 @@ impl Row<'_> {
         }
         if head_height(m, cat, name) {
             return j.get("head_height").cloned().unwrap_or(Value::Null);
+        }
+        // A room that isn't enclosed, or has no place, has none, rather than one of zero.
+        if let Some((_, kind, key)) = finish(m, cat, name) {
+            let of = if exact { j.get(EXACT).and_then(|x| x.get(key)) } else { j.get(key) };
+            return of.and_then(Value::as_f64).map_or(Value::Null, |x| {
+                if *kind == Kind::Length { serde_json::json!(fine(x * 1000.0)) } else { serde_json::json!(finer(x)) }
+            });
         }
         if crate::window_units::fields(m, cat).any(|(n, _)| n == name) {
             return j.get("id").and_then(Value::as_u64).map_or(Value::Null, |id| m.window_unit_field(id, name));
@@ -4829,7 +4880,7 @@ mod tests {
     #[test]
     fn filters_compare_values_as_the_schedule_shows_them() {
         let (ft, feet) = (Units::FeetInches, Units::Feet);
-        let filter = |op, value| Filter { field: String::new(), op, value };
+        let filter = |op, value| Filter { field: String::new(), op, value, group: 0 };
         // 2'-11 7/16" typed is 900.1125 mm: a 900 mm door shows the same.
         assert!(keeps(&filter(Op::Equals, json!(900.1125)), &json!(900.0), Some(Kind::Length), ft));
         assert!(!keeps(&filter(Op::Equals, json!(910.0)), &json!(900.0), Some(Kind::Length), ft));
@@ -4907,7 +4958,7 @@ mod tests {
         );
         assert_eq!(t.ids.iter().map(Vec::len).collect::<Vec<_>>(), [2, 5]);
         sc.grouped = false;
-        sc.filters = vec![Filter { field: "Category".into(), op: Op::Equals, value: json!("Door") }];
+        sc.filters = vec![Filter { field: "Category".into(), op: Op::Equals, value: json!("Door"), group: 0 }];
         assert_eq!(table(&m, &sc).unwrap().rows.len(), 2);
     }
 

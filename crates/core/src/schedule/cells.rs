@@ -66,6 +66,7 @@ fn kept(m: &Model, e: &Element, name: &str) -> Result<Kept, &'static str> {
         }
         if super::over_level(m, cat, name)
             || super::head_height(m, cat, name)
+            || super::finish(m, cat, name).is_some()
             || (name == "Level" && super::LEVEL_WORKED_OUT.contains(&cat))
         {
             return Err(WORKED_OUT);
