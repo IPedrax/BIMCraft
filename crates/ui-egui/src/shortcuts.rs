@@ -421,6 +421,9 @@ const TOOL_COMMANDS: &[&str] = &[
     "railing",
     "room",
     "room_separator",
+    "area_plan",
+    "area_line",
+    "area",
     "level",
     "grid",
     "column",
@@ -452,6 +455,7 @@ const TOOL_COMMANDS: &[&str] = &[
     "move",
     "copy",
     "rotate",
+    "array",
     "mirror",
     "align",
     "offset",
@@ -536,6 +540,18 @@ const UI_ACTIONS: &[(&str, &str, Category, ActionKind, &str)] = &[
     ("ui.tool.mirror_draw", "Mirror Draw Axis", Category::Edit, ActionKind::Tool, "Mirror Draw Axis"),
     ("ui.view.3d", "3D View", Category::View, ActionKind::Immediate, "3D View"),
     ("ui.view.plan", "Floor Plan", Category::View, ActionKind::Immediate, "Floor Plan"),
+    ("ui.view.last_plan", msg!("Last Floor Plan"), Category::View, ActionKind::Immediate, "Last Floor Plan"),
+    ("ui.view.last_3d", msg!("Last 3D View"), Category::View, ActionKind::Immediate, "Last 3D View"),
+    ("ui.view.last_section", msg!("Last Section"), Category::View, ActionKind::Immediate, "Last Section"),
+    ("ui.view.last_sheet", msg!("Last Sheet"), Category::View, ActionKind::Immediate, "Last Sheet"),
+    ("ui.view.story_up", msg!("Go Up One Story"), Category::View, ActionKind::Immediate, "Go Up One Story"),
+    ("ui.view.story_down", msg!("Go Down One Story"), Category::View, ActionKind::Immediate, "Go Down One Story"),
+    ("ui.view.perspective", msg!("3D Perspective"), Category::View, ActionKind::Immediate, "3D Perspective"),
+    ("ui.view.axonometry", msg!("3D Axonometry"), Category::View, ActionKind::Immediate, "3D Axonometry"),
+    ("ui.edit.rotate_copy", msg!("Rotate a Copy"), Category::Edit, ActionKind::Tool, "Rotate a Copy"),
+    ("ui.edit.mirror", msg!("Mirror About Line"), Category::Edit, ActionKind::Tool, "Mirror About Line"),
+    ("ui.edit.mirror_copy", msg!("Mirror a Copy"), Category::Edit, ActionKind::Tool, "Mirror a Copy"),
+    ("ui.edit.element_settings", msg!("Element Settings"), Category::Edit, ActionKind::Dialog, "Element Settings"),
     ("ui.view.home", "Home", Category::View, ActionKind::Immediate, "Home"),
     ("ui.view.zoom_fit", "Zoom to Fit", Category::View, ActionKind::Immediate, "Zoom to Fit"),
     ("ui.view.thin_lines", "Thin Lines", Category::View, ActionKind::Immediate, "Thin Lines"),
@@ -557,12 +573,16 @@ const UI_ACTIONS: &[(&str, &str, Category, ActionKind, &str)] = &[
     ("ui.view.shaded", "Shaded", Category::View, ActionKind::Immediate, "Shaded"),
     ("ui.view.filters", "Filters", Category::View, ActionKind::Dialog, "Filters"),
     ("ui.view.templates", "View Templates", Category::View, ActionKind::Dialog, "View Templates"),
+    ("ui.view.revisions", "Revisions", Category::View, ActionKind::Dialog, "Revisions"),
+    ("ui.tool.revision_cloud", "Revision Cloud", Category::Annotate, ActionKind::Tool, "Revision Cloud"),
     ("ui.manage.phasing", "Phasing", Category::Manage, ActionKind::Dialog, "Phasing"),
     ("ui.manage.design_options", "Design Options", Category::Manage, ActionKind::Dialog, "Design Options"),
     ("ui.manage.run_script", msg!("Run Script"), Category::Manage, ActionKind::Dialog, "Run Script"),
     ("ui.pyaddins.run_script", msg!("Run PyAddin Script"), Category::Other, ActionKind::Immediate, "Run PyAddin Script"),
     // The Location window has no command of its own: the core's `location` needs its values, so the window is a row.
     ("ui.view.location", "Location", Category::Manage, ActionKind::Immediate, "Location"),
+    // Found by the library's name too: Find reads the id.
+    ("ui.insert.asset_manager_starter_library", msg!("Asset Manager"), Category::Manage, ActionKind::Immediate, "Asset Manager"),
     ("ui.palette.properties", "Properties", Category::Palettes, ActionKind::Immediate, "Properties"),
     ("ui.palette.browser", "Project Browser", Category::Palettes, ActionKind::Immediate, "Project Browser"),
     ("ui.assistant", "Assistant", Category::Palettes, ActionKind::Immediate, "Assistant"),
@@ -578,6 +598,10 @@ const UI_ACTIONS: &[(&str, &str, Category, ActionKind, &str)] = &[
     ("ui.snap.reset", "Turn Snap Override Off", Category::Snaps, ActionKind::Immediate, "Turn Snap Override Off"),
 ];
 
+/// How many of `DEFAULT_CHORDS`, from the first, the Revit-like set has: the files', the palettes', Undo, Redo, Delete and the
+/// stories'.
+const REVIT_CHORDS: usize = 15;
+
 /// The chords the BIMCraft profile starts with. The two-letter sequences come from the desktop's
 /// own table and the commands' aliases.
 const DEFAULT_CHORDS: &[(&str, &[&str])] = &[
@@ -591,10 +615,12 @@ const DEFAULT_CHORDS: &[(&str, &[&str])] = &[
     ("ui.palette.properties", &["Ctrl+1"]),
     ("ui.palette.browser", &["Ctrl+2"]),
     ("ui.file.export_pdf", &["Ctrl+P"]),
-    ("ui.view.home", &["Ctrl+D"]),
     ("cmd.undo", &["Ctrl+Z"]),
     ("cmd.redo", &["Ctrl+Shift+Z", "Ctrl+Y"]),
     ("cmd.delete", &["Delete"]),
+    ("ui.view.story_up", &["Ctrl+ArrowUp"]),
+    ("ui.view.story_down", &["Ctrl+ArrowDown"]),
+    ("ui.view.home", &["Ctrl+D"]),
     ("cmd.copy", &["Ctrl+Shift+D"]),
     ("cmd.rotate", &["Ctrl+R"]),
     ("cmd.mirror", &["Ctrl+M"]),
@@ -607,13 +633,39 @@ const DEFAULT_CHORDS: &[(&str, &[&str])] = &[
     ("ui.view.3d", &["F3"]),
     ("ui.view.plan", &["F2"]),
     ("ui.view.alignment_guides", &["F8"]),
+    ("ui.view.last_section", &["F6"]),
+    ("ui.view.last_sheet", &["F7"]),
+    ("ui.view.perspective", &["Shift+F3"]),
+    ("ui.view.axonometry", &["Ctrl+F3"]),
 ];
 
 /// The Archicad-like profile's extra chords, and its `Ctrl+D` for Move.
-const ARCHICAD_CHORDS: &[(&str, &[&str])] = &[("cmd.move", &["Ctrl+D"])];
+const ARCHICAD_CHORDS: &[(&str, &[&str])] = &[
+    ("cmd.move", &["Ctrl+D"]),
+    ("cmd.rotate", &["Ctrl+E"]),
+    ("ui.edit.rotate_copy", &["Ctrl+Shift+E"]),
+    ("ui.edit.mirror", &["Ctrl+M"]),
+    ("ui.edit.mirror_copy", &["Ctrl+Shift+M"]),
+    ("Create Group", &["Ctrl+G"]),
+    ("Ungroup", &["Ctrl+Shift+G"]),
+    ("ui.edit.element_settings", &["Ctrl+T"]),
+    ("ui.view.last_plan", &["F2"]),
+    ("ui.view.last_3d", &["F3"]),
+    // Ctrl+D is Move's here.
+    ("ui.view.home", &["Ctrl+Shift+H"]),
+];
 
 /// Two-letter bindings the Revit-style table does not have but the command catalog names.
 const EXTRA_SEQUENCES: &[(&str, &str)] = &[
+    // Building tools Revit gives no keys: letters that neither it nor the tables here use.
+    ("FO", "Floor"),
+    ("CE", "Ceiling"),
+    ("SG", "Stair"),
+    ("RW", "Ramp"),
+    ("RI", "Railing"),
+    ("SH", "Shaft Opening"),
+    ("RX", "Room Separator"),
+    ("EV", "Elevation"),
     ("PE", "Select Pinned Elements"),
     ("DU", "Duct"),
     ("FI", "Isolated Footing"),
@@ -789,15 +841,14 @@ fn command_category(id: &str, menu: Option<&str>) -> Category {
         | "import_cad"
         | "reload_cad"
         | "point_cloud" => Category::File,
-        "undo" | "redo" | "modify" | "move" | "copy" | "rotate" | "mirror" | "align" | "offset" | "corner" | "split" | "trim_extend"
-        | "delete" | "paint" | "linework" | "match_properties" | "fillet" | "join_polyline" | "explode" | "vertex" | "convert_spline"
-        | "create_group" | "ungroup" | "detail_line" | "detail_group" | "repeating_detail" | "flip" | "select_by_id" | "ids_of"
-        | "filter_selection" | "cut_geometry" | "uncut_geometry" | "join_geometry" | "switch_join_order" | "unjoin_geometry" => {
-            Category::Edit
-        }
+        "undo" | "redo" | "modify" | "move" | "copy" | "rotate" | "array" | "edit_array" | "mirror" | "align" | "offset" | "corner"
+        | "split" | "trim_extend" | "delete" | "paint" | "linework" | "match_properties" | "fillet" | "join_polyline" | "explode"
+        | "vertex" | "convert_spline" | "create_group" | "ungroup" | "detail_line" | "detail_group" | "repeating_detail" | "flip"
+        | "select_by_id" | "ids_of" | "filter_selection" | "cut_geometry" | "uncut_geometry" | "join_geometry" | "switch_join_order"
+        | "unjoin_geometry" => Category::Edit,
         "wall" | "door" | "window" | "floor" | "ceiling" | "roof" | "stair" | "ramp" | "railing" | "room" | "room_separator" | "shaft"
-        | "mass" | "show_mass" | "mass_floors" | "wall_by_face" | "floor_by_face" | "roof_by_face" | "update_by_face" | "component"
-        | "dormer" | "sketch" => Category::Architecture,
+        | "area" | "area_line" | "area_type" | "area_set" | "mass" | "show_mass" | "mass_floors" | "wall_by_face" | "floor_by_face"
+        | "roof_by_face" | "update_by_face" | "component" | "dormer" | "sketch" => Category::Architecture,
         "column"
         | "structural_column"
         | "beam"
@@ -813,6 +864,8 @@ fn command_category(id: &str, menu: Option<&str>) -> Category {
         | "place"
         | "crop"
         | "duplicate_view"
+        | "area_plan"
+        | "area_check"
         | "scale"
         | "detail"
         | "visual_style"
@@ -917,6 +970,9 @@ pub const ACTIONS: &[&str] = &[
     "Railing",
     "Room",
     msg!("Room Separator"),
+    "Area Plan",
+    "Area Line",
+    "Area",
     "Column",
     "Structural Column",
     "Beam",
@@ -940,6 +996,8 @@ pub const ACTIONS: &[&str] = &[
     msg!("Join Geometry"),
     msg!("Switch Join Order"),
     msg!("Unjoin Geometry"),
+    msg!("Join Roofs"),
+    msg!("Unjoin Roofs"),
     "Offset",
     "Demolish",
     "Match Properties",
@@ -949,6 +1007,7 @@ pub const ACTIONS: &[&str] = &[
     "Copy",
     "Rotate",
     "Scale",
+    "Array",
     "Mirror Pick Axis",
     "Mirror Draw Axis",
     "Zoom to Fit",
@@ -975,6 +1034,8 @@ pub const ACTIONS: &[&str] = &[
     "Duplicate View",
     "Filters",
     "View Templates",
+    "Revisions",
+    "Revision Cloud",
     "Phasing",
     "Design Options",
     "Wireframe",
@@ -1690,7 +1751,7 @@ impl Shortcuts {
     pub fn defaults(profile: Profile) -> Shortcuts {
         let chords: &[(&str, &[&str])] = match profile {
             Profile::BimCraft | Profile::Archicad => DEFAULT_CHORDS,
-            Profile::Revit => &DEFAULT_CHORDS[..10],
+            Profile::Revit => &DEFAULT_CHORDS[..REVIT_CHORDS],
             Profile::Empty | Profile::Custom => &[],
         };
         let mut s = Shortcuts {
@@ -1972,6 +2033,11 @@ impl Shortcuts {
 
 /// The starting bindings of one action under `profile`.
 pub fn defaults_for_action(profile: Profile, id: &str) -> Vec<Binding> {
+    if profile == Profile::Archicad {
+        // Only the winning command may recover an overridden chord on Reset.
+        static DEFAULTS: OnceLock<Shortcuts> = OnceLock::new();
+        return DEFAULTS.get_or_init(|| Shortcuts::defaults(profile)).bindings(id).to_vec();
+    }
     let Some(def) = registry().get(id) else { return Vec::new() };
     if !def.kind.bindable() || profile == Profile::Empty || profile == Profile::Custom {
         return Vec::new();
@@ -1979,8 +2045,8 @@ pub fn defaults_for_action(profile: Profile, id: &str) -> Vec<Binding> {
     let mut out: Vec<Binding> = def.defaults.iter().filter_map(|s| parse_binding(s).ok()).collect();
     let chord_sets: &[&[(&str, &[&str])]] = match profile {
         Profile::BimCraft => &[DEFAULT_CHORDS],
-        Profile::Archicad => &[DEFAULT_CHORDS, ARCHICAD_CHORDS],
-        Profile::Revit => &[&DEFAULT_CHORDS[..10]],
+        Profile::Archicad => &[],
+        Profile::Revit => &[&DEFAULT_CHORDS[..REVIT_CHORDS]],
         Profile::Empty | Profile::Custom => &[],
     };
     for set in chord_sets {
@@ -2742,6 +2808,19 @@ impl BimApp {
         self.shortcuts_dialog.preset_note = Some(tf("Preset “{}” deleted.", &[name]));
     }
 
+    /// Follow the layout only for untouched defaults. Named presets and hand-edited bindings stay in charge.
+    pub(crate) fn follow_layout_shortcuts(&mut self, entering: bool) {
+        let (from, to) = if entering { (Profile::BimCraft, Profile::Archicad) } else { (Profile::Archicad, Profile::BimCraft) };
+        if self.shortcuts.profile != from
+            || self.active_shortcut_preset.is_some()
+            || self.shortcuts.to_config().bindings != Config::defaults(from).bindings
+        {
+            return;
+        }
+        self.shortcuts = Shortcuts::defaults(to);
+        publish(&self.shortcuts);
+    }
+
     fn apply_shortcuts(&mut self) {
         self.shortcuts = self.shortcuts_dialog.pending.clone();
         self.active_shortcut_preset = self.shortcuts_dialog.active_preset.clone();
@@ -2784,6 +2863,10 @@ impl BimApp {
                 self.toggle_assistant();
                 true
             }
+            "ui.insert.asset_manager_starter_library" => {
+                self.open_asset_manager(ctx);
+                true
+            }
             "ui.settings.shortcuts" => {
                 self.open_shortcuts();
                 true
@@ -2798,6 +2881,51 @@ impl BimApp {
             }
             "ui.view.alignment_guides" | "ui.view.orthogonal_guides" => {
                 self.toggle_alignment_guides();
+                true
+            }
+            "ui.view.last_3d" => {
+                self.open_sheet(crate::Sheet::View3D);
+                true
+            }
+            "ui.view.last_plan" => {
+                self.ac_recall(0);
+                true
+            }
+            "ui.view.last_section" => {
+                self.ac_recall(1);
+                true
+            }
+            "ui.view.last_sheet" => {
+                self.ac_recall(2);
+                true
+            }
+            "ui.view.story_up" | "ui.view.story_down" => {
+                self.ac_story(id == "ui.view.story_up");
+                true
+            }
+            "ui.view.perspective" | "ui.view.axonometry" => {
+                self.ac_projection(id == "ui.view.perspective");
+                true
+            }
+            "ui.edit.rotate_copy" => {
+                self.rotate_copy = true;
+                self.execute_shortcut_action("Rotate")
+            }
+            "ui.edit.mirror" | "ui.edit.mirror_copy" => {
+                self.mirror_copy = id == "ui.edit.mirror_copy";
+                self.execute_shortcut_action("Mirror Draw Axis")
+            }
+            "cmd.rotate" if self.shortcuts.profile == Profile::Archicad => {
+                self.rotate_copy = false;
+                self.execute_shortcut_action("Rotate")
+            }
+            "ui.edit.element_settings" => {
+                if self.type_subject().is_some() {
+                    self.edit_type();
+                } else {
+                    self.show_palette(crate::dock::Palette::Properties, true);
+                    self.docking.activate(crate::dock::Palette::Properties);
+                }
                 true
             }
             "ui.view.plan" => {
@@ -2939,6 +3067,9 @@ impl BimApp {
             "Component" => self.set_tool(Tool::Component),
             "Room" => self.set_tool(Tool::Room),
             "Room Separator" => self.set_tool(Tool::RoomSeparator(None)),
+            "Area Plan" => self.open_area_plan(crate::areas::After::Nothing),
+            "Area Line" => self.area_line_tool(),
+            "Area" => self.area_tool(),
             "Level" => self.set_tool(Tool::Level),
             "Grid" => self.set_tool(Tool::Grid(None)),
             "Column" => self.set_tool(Tool::Column),
@@ -2972,6 +3103,8 @@ impl BimApp {
             "Join Geometry" => self.set_tool(Tool::JoinGeometry { mode: crate::JoinMode::Join, first: None }),
             "Switch Join Order" => self.set_tool(Tool::JoinGeometry { mode: crate::JoinMode::Switch, first: None }),
             "Unjoin Geometry" => self.set_tool(Tool::JoinGeometry { mode: crate::JoinMode::Unjoin, first: None }),
+            "Join Roofs" => self.set_tool(Tool::JoinRoofs),
+            "Unjoin Roofs" => self.unjoin_roof(),
             "Offset" => self.set_tool(Tool::Offset),
             "Demolish" => self.set_tool(Tool::Demolish),
             "Paint" => self.set_tool(Tool::Paint),
@@ -2979,6 +3112,7 @@ impl BimApp {
             "Copy" => self.set_tool(Tool::Copy(None)),
             "Rotate" => self.set_tool(Tool::Rotate { centre: P2(0.0, 0.0), start: None, place: false }),
             "Scale" => self.set_tool(Tool::Scale(crate::scale::Step::Choose)),
+            "Array" => self.set_tool(Tool::Array(crate::array::Step::Choose)),
             "Mirror Pick Axis" => self.set_tool(Tool::Mirror { draw: false, start: None }),
             "Mirror Draw Axis" => self.set_tool(Tool::Mirror { draw: true, start: None }),
             "Mirror" => self.set_tool(Tool::Mirror { draw: false, start: None }),
@@ -3019,6 +3153,8 @@ impl BimApp {
             "Duplicate View" => self.duplicate_plan("duplicate"),
             "Filters" => self.filters_dialog = Some(graphics::FiltersDialog::default()),
             "View Templates" => self.open_templates(),
+            "Revisions" => self.open_revisions(),
+            "Revision Cloud" => self.revision_cloud_tool(),
             "Phasing" => self.phasing_dialog = Some(phasing::PhasingDialog::default()),
             "Design Options" => self.options_dialog = Some(phasing::OptionsDialog::default()),
             "Section Box" => self.toggle_section_box(),
@@ -3151,7 +3287,7 @@ impl BimApp {
         // Esc while the preset name field is open closes the field, not the dialog.
         let mut preset_escape = false;
 
-        let r = Modal::new(UiId::unique("shortcuts"), t("Keyboard Shortcuts")).width(1280.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("shortcuts"), t("Keyboard Shortcuts")).icon(crate::icons::Icon::Keyboard).width(1280.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(4.0);
                 ui.label(
@@ -4133,6 +4269,28 @@ mod tests {
         assert!(!s.bindings(&guides).contains(&parse_binding("F11").unwrap()));
         let archicad = Shortcuts::defaults(Profile::Archicad);
         assert_eq!(archicad.binding_owner(parse_binding("Ctrl+D").unwrap()).map(|s| s.to_string()), Some("cmd.move".to_string()));
+    }
+
+    /// Letters given to two actions are only the first's: the other's never run, and nothing says so. Those meant to be shared are
+    /// named here.
+    #[test]
+    fn no_two_actions_are_given_the_same_letters_in_any_profile() {
+        for profile in [Profile::BimCraft, Profile::Revit, Profile::Archicad] {
+            let s = Shortcuts::defaults(profile);
+            let mut lost = Vec::new();
+            for a in registry().actions().iter().filter(|a| a.kind.bindable()) {
+                for keys in &a.defaults {
+                    let b = parse_binding(keys).unwrap();
+                    let owner = s.binding_owner(b).unwrap();
+                    if *owner != a.id {
+                        lost.push((*keys, a.label));
+                    }
+                }
+            }
+            lost.sort();
+            // CL is Revit's for both columns, the view on screen picking one; Mirror's letters are its two tools'.
+            assert_eq!(lost, [("CL", "Structural Column"), ("DM", "Mirror"), ("MM", "Mirror")], "{profile:?}");
+        }
     }
 
     #[test]

@@ -180,14 +180,17 @@ fn view_of(m: &Model, e: &Element) -> Option<Guid> {
         Element::Dimension3D(d) => Some(d.view),
         Element::CadImport(ci) => ci.view,
         Element::Image(im) => im.view,
-        Element::Tag(t) => t.view.or_else(|| m.level_of(e)),
         _ => m.annotation_plan(e),
     }
 }
 
 /// Where a view-specific element may be pasted: the frames it has a meaning in.
-fn fits(e: &Element, to: &Frame) -> bool {
+fn fits(m: &Model, e: &Element, to: &Frame) -> bool {
     match e {
+        // A note on a place is of its view, plan or section.
+        Element::Tag(t) if t.note.is_some() => matches!(to, Frame::Plan { .. } | Frame::Section { .. }),
+        // Wherever its cloud goes.
+        Element::Tag(t) if m.cloud(t.host).is_some() => !matches!(to, Frame::ThreeD),
         // A plan's: measured, named or drawn over a plan.
         Element::Dimension(_) | Element::Tag(_) | Element::CadImport(_) | Element::NorthArrow(_) => matches!(to, Frame::Plan { .. }),
         Element::Dimension3D(_) => matches!(to, Frame::ThreeD),
@@ -209,6 +212,7 @@ fn into_view(e: &mut Element, view: Guid, frame: &Frame, section: bool) {
                 *v = (l != view).then_some(view);
             }
         }
+        Element::Tag(t) if t.note.is_some() => (t.host, t.view) = (view, Some(view)),
         Element::Tag(Tag { view: v, .. }) => *v = plan(frame).filter(|l| *l != view).map(|_| view),
         Element::Dimension3D(d) => d.view = view,
         Element::CadImport(ci) => {
@@ -295,6 +299,10 @@ pub fn copy(m: &Model, ids: &[Id], view: Option<Id>) -> Result<Copied, String> {
         for g in m.elements.get(*id).map(Element::refs).unwrap_or_default() {
             if let Some(r) = m.elements.id(g) {
                 keep.insert(r);
+                // Where a tag's door is, its wall says: a tag without its door is pasted by that place.
+                if let (Some(Element::Tag(_)), Some(host)) = (m.elements.get(*id), m.elements.get(r)) {
+                    keep.extend(host.refs().into_iter().filter_map(|g| m.elements.id(g)));
+                }
             }
         }
     }
@@ -460,7 +468,7 @@ impl Clip {
         let e = self.model.elements.get(id)?;
         match sort(e).ok()? {
             Sort::Model => (!matches!(to, Frame::Sheet)).then_some(P2(0.0, 0.0)),
-            Sort::Annotation => fits(e, to).then(|| self.frame_of(e).map_or(P2(0.0, 0.0), |f| f.to(to))),
+            Sort::Annotation => fits(&self.model, e, to).then(|| self.frame_of(e).map_or(P2(0.0, 0.0), |f| f.to(to))),
         }
     }
 
@@ -738,7 +746,7 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                     leave(id, e, "it is drawn in a view: paste it into one (`view`, or `mode` views)".into());
                     continue;
                 };
-                if !fits(e, frame) {
+                if !fits(from, e, frame) {
                     leave(id, e, format!("can't be pasted into {}", frame.name()));
                     continue;
                 }
@@ -755,6 +763,25 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                 };
                 let was = clip.frame_of(from_e);
                 into_view(&mut e, *view, frame, matches!(was, Some(Frame::Section { .. })));
+                if let (Some(Element::Tag(Tag { note: Some(was), .. })), Element::Tag(Tag { note: Some(now), .. })) =
+                    (from.elements.get(id), &mut e)
+                {
+                    now.at = crate::geom::micron(map(was.at));
+                }
+                // A tag without what it names, moved or in another plan or project, names the one of its kind it comes to.
+                if let (Some(Element::Tag(was)), Element::Tag(now), Frame::Plan { level, .. }) = (from.elements.get(id), &mut e, frame)
+                    && now.note.is_none()
+                    && !asked_guids.contains(&was.host)
+                    && !(t.in_place && to.elements.contains_key(was.host))
+                {
+                    match crate::tag_hosts::pasted(to, from, was, now, *level, shift) {
+                        Ok(tag) => *now = tag,
+                        Err(why) => {
+                            leave(id, &e, why);
+                            continue;
+                        }
+                    }
+                }
                 // A picture from a plan or a section onto a sheet, or back, stays as big on paper as that view's scale makes it.
                 if let Element::Image(im) = &mut e {
                     im.width *= match (was, frame) {
@@ -790,7 +817,24 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                     *at = at.filter(|g| copied(g) || here(g));
                 }
             }
-            Element::Roof(r) => r.join = r.join.filter(|g| copied(g) || here(g)),
+            Element::Downspout(d) => {
+                if !copied(&d.roof) && !here(&d.roof) && to.elements.id(d.roof).is_none() {
+                    need = Some("it goes with the gutter it drains; copy its roof too");
+                }
+                d.wall = d.wall.filter(|g| copied(g) || to.elements.contains_key(*g));
+            }
+            // A roof or a floor pasted without the walls it was picked on lets them go: its edges stay where they are, drawn.
+            Element::Roof(r) => {
+                r.join = r.join.filter(|g| copied(g) || here(g));
+                for l in &mut r.sketch {
+                    l.picked = l.picked.take().filter(|p| copied(&p.wall));
+                }
+            }
+            Element::Floor(f) => {
+                for l in &mut f.sketch {
+                    l.picked = l.picked.take().filter(|p| copied(&p.wall));
+                }
+            }
             Element::Room(r) => {
                 for f in [&mut r.floor, &mut r.ceiling] {
                     if let Finish::Connected(g) = f
@@ -817,13 +861,20 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                     wp.ref_plane = wp.ref_plane.filter(|g| copied(g) || here(g));
                 }
             }
+            // Without its host it is a curb drawn free, standing as it did.
+            Element::Curb(r) => {
+                if let Some(l) = r.curb.as_deref_mut()
+                    && l.host.is_some_and(|h| !copied(&h) && !here(&h))
+                {
+                    (l.host, l.edges) = (None, Vec::new());
+                }
+            }
             Element::Railing(r) if r.host.is_some_and(|h| !copied(&h) && !here(&h)) => {
                 need = Some("it goes with its stair or ramp; copy that too")
             }
             Element::Rebar(r) if r.host.is_some_and(|h| !copied(&h) && !here(&h)) => {
                 need = Some("it goes with the element it reinforces; copy that too")
             }
-            Element::Tag(tg) if !copied(&tg.host) && !here(&tg.host) => need = Some("it goes with what it names; copy that too"),
             Element::Spot(s) if s.host.is_some_and(|h| !copied(&h) && !here(&h)) => {
                 need = Some("it goes with what it measures; copy that too")
             }
@@ -845,6 +896,7 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
         if let Some(joins) = e.joined_by_mut() {
             joins.retain(&copied);
         }
+        crate::fills::lock::copied(&mut e, |g| copied(g).then_some(*g));
         // Whatever else it points at must be copied with it or be this project's.
         if let Some(g) = e.refs().into_iter().find(|g| !copied(g) && !to.elements.contains_key(*g)) {
             leave(
@@ -926,6 +978,8 @@ fn relevel(e: &mut Element, from: &Model, to: &Model, levels: &BTreeMap<Guid, Op
             c.height = (top - from.elevation(c.level) - c.base_offset).max(1.0);
             (c.top_level, c.top_offset) = (None, 0.0);
         }
+        // Its `Height` is as tall as it stood already.
+        Element::Component(c) if lost(&c.top_level) => (c.top_level, c.top_offset) = (None, 0.0),
         Element::Shaft(crate::model::Shaft { level, top_level, height, base_offset, .. })
         | Element::Mass(crate::model::Mass { level, top_level, height, base_offset, .. })
             if lost(top_level) =>
