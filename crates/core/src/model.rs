@@ -13564,13 +13564,16 @@ impl Model {
     /// can't be found.
     pub fn quantities(&self, id: impl Key) -> Option<Quantities> {
         let id = self.elements.id(id)?;
-        match self.elements.get(id)? {
+        let mut q = match self.elements.get(id)? {
             Element::Wall(w) => self.wall_quantities(id, w),
             Element::Floor(f) => Some(self.floor_quantities(f)),
             Element::Ceiling(c) => Some(self.ceiling_quantities(c)),
             Element::Roof(r) => self.roof_quantities(r),
             _ => None,
-        }
+        }?;
+        // By material priority, what it holds of the places it shares.
+        q.volume = (q.volume + crate::view3d::weave::changes(self, id).values().sum::<f64>()).max(0.0);
+        Some(q)
     }
 
     /// [`Quantities::areas`].

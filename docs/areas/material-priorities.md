@@ -87,7 +87,7 @@ layer first ends where it would be built to, and what it runs into is then cut a
 
 A wall keeps the ends it has without priorities where it is curved, slanted, framed or has an edited profile; where a door or a
 window stands in the join; where Join Geometry joins the walls by hand; and at any other meeting of three walls or more. Its
-outline, rooms, dimensions, sweeps and quantities always keep them.
+outline, rooms, dimensions and sweeps always keep them.
 
 ## Plans
 
@@ -99,7 +99,12 @@ as it always is, less what is stronger than its structure. Coarse shows the outl
 The tests (`view3d/run_on_tests.rs` for joins and plans, `view3d/weave_tests.rs` for the rest) cross every kind of element with every other and hold sampled points, in 3D and in a skewed
 section, to an oracle that works the owner out from the materials alone.
 
+## Quantities
+
+Volumes, weights and takeoffs count a shared place once, for the element that keeps it ([quantities](quantities.md#where-elements-cut-each-other-by-material)).
+Areas of faces, formwork, rooms and lengths don't change.
+
 ## IFC
 
-Bodies are exported whole, as elements joined with Join Geometry are. A layer's priority goes out as
+Bodies are exported whole, as elements joined with Join Geometry are; an element's `NetVolume` is what it keeps. A layer's priority goes out as
 `IfcMaterialLayer.Priority`, which IFC4 counts out of 100, when the project uses them.

@@ -896,6 +896,8 @@ struct KeptWeave {
     near: Option<Arc<crate::view3d::weave::Near>>,
     skins: HashMap<(Id, u64), Arc<Vec<crate::view3d::weave::Skin>>>,
     triangles: usize,
+    /// What each element's layers gain and lose by it, once asked for.
+    changes: HashMap<Id, Arc<crate::view3d::weave::Changes>>,
 }
 
 /// A top's triangulation, by its outline and holes.
@@ -1945,6 +1947,7 @@ impl Derived {
                 near: None,
                 skins: HashMap::new(),
                 triangles: 0,
+                changes: HashMap::new(),
             });
         }
         now.as_mut().map(f)
@@ -1982,6 +1985,21 @@ impl Derived {
                 k.triangles += n;
             }
         });
+        made
+    }
+
+    /// What element `id`'s layers gain and lose where elements cut each other by material, made by `make` where it isn't kept.
+    pub(crate) fn changes(
+        &self,
+        m: &crate::model::Model,
+        id: Id,
+        make: impl FnOnce() -> crate::view3d::weave::Changes,
+    ) -> Arc<crate::view3d::weave::Changes> {
+        if let Some(Some(changes)) = self.weaving(m, |k| k.changes.get(&id).cloned()) {
+            return changes;
+        }
+        let made = Arc::new(make());
+        self.weaving(m, |k| k.changes.insert(id, Arc::clone(&made)));
         made
     }
 

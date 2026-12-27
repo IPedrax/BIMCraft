@@ -6153,7 +6153,7 @@ msgstr "Verificación: fyk"
 msgid "Checking for updates…"
 msgstr "Buscando actualizaciones…"
 
-#: crates/core/src/commands.rs:9727
+#: crates/core/src/commands.rs:9728
 #: crates/core/src/import.rs:6130
 msgid "Checking the model"
 msgstr ""
@@ -10477,7 +10477,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:29551
+#: crates/core/src/commands.rs:29552
 msgid "Dependent"
 msgstr "Dependiente"
 
@@ -10609,7 +10609,7 @@ msgstr "Separar parte superior/base"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:29143
+#: crates/core/src/commands.rs:29144
 #: crates/ui-egui/src/draw.rs:897
 #: crates/ui-egui/src/editor/document.rs:1020
 #: crates/ui-egui/src/editor/document.rs:1711
@@ -11175,7 +11175,7 @@ msgid "Done."
 msgstr ""
 
 #: crates/core/src/commands.rs:799
-#: crates/core/src/commands.rs:24272
+#: crates/core/src/commands.rs:24273
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:909
 #: crates/ui-egui/src/curtain.rs:719
@@ -11329,7 +11329,7 @@ msgstr ""
 msgid "Downward"
 msgstr ""
 
-#: crates/core/src/commands.rs:29214
+#: crates/core/src/commands.rs:29215
 #: crates/ui-egui/src/fillpatterns.rs:593
 msgid "Drafting"
 msgstr "Diseño"
@@ -15638,9 +15638,9 @@ msgstr ""
 msgid "Grand totals"
 msgstr ""
 
-#: crates/core/src/commands.rs:24136
-#: crates/core/src/commands.rs:24161
-#: crates/core/src/commands.rs:24164
+#: crates/core/src/commands.rs:24137
+#: crates/core/src/commands.rs:24162
+#: crates/core/src/commands.rs:24165
 #: crates/core/src/table.rs:584
 msgid "Graphic"
 msgstr ""
@@ -15676,7 +15676,7 @@ msgid "Graphic Overrides"
 msgstr "Reemplazos gráficos"
 
 #: crates/core/src/commands.rs:3238
-#: crates/core/src/commands.rs:24273
+#: crates/core/src/commands.rs:24274
 #: crates/ui-egui/src/browser.rs:2576
 #: crates/ui-egui/src/lib.rs:8954
 #: crates/ui-egui/src/table_edit.rs:433
@@ -20720,7 +20720,7 @@ msgstr "Materiales"
 msgid "Materials (QT): what the beams, columns, footings and floors come to in concrete, formwork and steel, by level"
 msgstr "Materiales (QT): lo que suman las vigas, pilares, zapatas y losas en hormigón, encofrado y acero, por nivel"
 
-#: crates/core/src/quantities.rs:355
+#: crates/core/src/quantities.rs:377
 msgid "Materials Summary"
 msgstr "Resumen de materiales"
 
@@ -25131,7 +25131,7 @@ msgstr ""
 msgid "Paste: click where the copies go; Esc cancels."
 msgstr ""
 
-#: crates/core/src/commands.rs:17079
+#: crates/core/src/commands.rs:17080
 msgid "Pasted picture"
 msgstr "Imagen pegada"
 
@@ -25366,7 +25366,7 @@ msgstr "Fase de demolición"
 msgid "Phase Filter"
 msgstr "Filtro de fase"
 
-#: crates/core/src/ifc.rs:4294
+#: crates/core/src/ifc.rs:4296
 msgid "Phase Filters"
 msgstr "Filtros de fase"
 
@@ -26753,7 +26753,7 @@ msgstr ""
 msgid "Plant Library: Sources and Licences"
 msgstr ""
 
-#: crates/core/src/commands.rs:11195
+#: crates/core/src/commands.rs:11196
 msgid "Plant List"
 msgstr ""
 
@@ -27689,7 +27689,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:1263
-#: crates/core/src/commands.rs:17808
+#: crates/core/src/commands.rs:17809
 #: crates/core/src/tag_types.rs:924
 #: crates/ui-egui/src/site/toposolid.rs:115
 msgid "Property Line"
@@ -28181,8 +28181,8 @@ msgstr ""
 msgid "Reading the IFC file"
 msgstr ""
 
-#: crates/core/src/commands.rs:9659
-#: crates/core/src/commands.rs:9684
+#: crates/core/src/commands.rs:9660
+#: crates/core/src/commands.rs:9685
 msgid "Reading the file"
 msgstr ""
 
@@ -38323,7 +38323,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:1320
-#: crates/core/src/commands.rs:18087
+#: crates/core/src/commands.rs:18088
 #: crates/core/src/site/graded.rs:100
 #: crates/core/src/site/import.rs:425
 #: crates/core/src/site/split.rs:329
@@ -39404,11 +39404,11 @@ msgstr "Desbloquear"
 msgid "Unlock alignment"
 msgstr "Desbloquear alineación"
 
-#: crates/core/src/commands.rs:30142
+#: crates/core/src/commands.rs:30143
 msgid "Unnamed"
 msgstr "Sin nombre"
 
-#: crates/core/src/commands.rs:9701
+#: crates/core/src/commands.rs:9702
 msgid "Unpacking the project"
 msgstr ""
 
@@ -41157,7 +41157,7 @@ msgid "Winders:"
 msgstr ""
 
 #: crates/core/src/commands.rs:817
-#: crates/core/src/commands.rs:24272
+#: crates/core/src/commands.rs:24273
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:910
 #: crates/ui-egui/src/curtain.rs:719

@@ -9,7 +9,7 @@
 
 use std::borrow::Cow;
 use std::cmp::Reverse;
-use std::collections::{BTreeSet, HashMap, HashSet, hash_map::DefaultHasher};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, hash_map::DefaultHasher};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
@@ -299,6 +299,39 @@ pub(crate) fn cutters(m: &Model, id: Id, bounds: (P3, P3), view: In) -> Vec<(Id,
         .filter(|o| *o != id && !view.0.is_some_and(|index| index.omits(*o)) && !joined_by_hand(m, id, *o) && together(*o))
         .filter_map(|o| Some((o, skins(m, o, m.elements.get(o)?, view))))
         .collect()
+}
+
+/// What each layer of an element (none, the whole of one of no layers) gains and loses, mm³, where elements cut each other by
+/// material. A layer nothing changes isn't in it.
+pub(crate) type Changes = BTreeMap<Option<usize>, f64>;
+
+/// What element `id`'s layers gain by running on at a join and lose to what is stronger, in the model whole. Added to what a layer
+/// comes to by itself it is what stands: an element nothing overlaps keeps its own number, to the last digit.
+pub(crate) fn changes(m: &Model, id: Id) -> Arc<Changes> {
+    if !m.material_priorities {
+        return Arc::default();
+    }
+    m.derived.changes(m, id, || {
+        let Some(e) = m.elements.get(id).filter(|e| kind(m, id, e).is_some()) else { return Changes::new() };
+        let view = (None, None, None);
+        let mut components = crate::component_geometry::Components::new(m);
+        let own = super::unwoven(m, &[(id, e)], None, &mut components, (None, None), None);
+        let mut out = Changes::new();
+        for (solids, sign) in [(woven(m, id, e, own.clone(), view), 1.0), (own, -1.0)] {
+            // A framed wall's members stand in its structure layer, which is counted whole.
+            for s in solids.into_iter().filter(|s| is_skin(s) && visibility::framing(s.vis()) != Some(true)) {
+                for (s, layer) in layered_with_omitting(m, s, None, None) {
+                    let mut made = Vec::new();
+                    s.tris(&mut made);
+                    let tris: Vec<[P3; 3]> = made.into_iter().map(|t| t.p).collect();
+                    *out.entry(layer).or_default() += sign * super::mesh_volume(&tris);
+                }
+            }
+        }
+        // Less than a cubic centimetre is what cutting and measuring rounds.
+        out.retain(|_, v| v.is_finite() && v.abs() > 1e3);
+        out
+    })
 }
 
 /// Element `id`'s `solids`, each skin of it less what stronger skins of other elements fill: where none reaches it, as they

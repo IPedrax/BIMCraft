@@ -161,7 +161,7 @@ pub(super) fn check(s: &mut Session, what: &str, (lo, hi): (P3, P3)) -> usize {
 }
 
 /// The types the scenes are made of, each of layers that are weaker and stronger than the others'.
-pub(super) fn session() -> Session {
+pub(crate) fn session() -> Session {
     let mut s = Session::new();
     let l = |f: &str, m: &str, t: f64| json!({"function": f, "material": m, "thickness": t});
     run(
@@ -194,7 +194,7 @@ pub(super) fn wall(s: &mut Session, p: Value) -> Id {
 pub(super) const BRICK: &str = "Exterior - 300mm";
 
 /// An element of kind `k` that fills some of the box from (2000, 1000, -500) to (4000, 3000, 1500), all of it near its middle.
-pub(super) fn put(s: &mut Session, k: &str) -> Id {
+pub(crate) fn put(s: &mut Session, k: &str) -> Id {
     let at = [3000.0, 2000.0];
     match k {
         "wall" => wall(s, json!({"points": [[0, 2000], [6000, 2000]], "type": BRICK, "height": 3000, "base_offset": -1000, "join": false})),
@@ -244,7 +244,7 @@ pub(super) fn put(s: &mut Session, k: &str) -> Id {
     }
 }
 
-const KINDS: [&str; 15] = [
+pub(crate) const KINDS: [&str; 15] = [
     "wall",
     "concrete wall",
     "curved wall",

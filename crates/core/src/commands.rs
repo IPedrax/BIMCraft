@@ -7752,7 +7752,6 @@ fn runs(extra: &mut Map<String, Value>, l: &stairs::Layout) {
 /// `plan_area_m2` where it has a plan, `volume_m3` (net), and `weight_kg` when its layers carry densities.
 fn planar_quantities(m: &Model, id: Id, extra: &mut Map<String, Value>) {
     let Some(q) = m.quantities(id) else { return };
-    let area_m2 = q.areas.net / 1e6;
     put_measure(extra, "area_m2", q.areas.net, M2);
     put_measure(extra, "openings_area_m2", q.areas.openings, M2);
     if let Some(plan) = q.plan {
@@ -7772,8 +7771,10 @@ fn planar_quantities(m: &Model, id: Id, extra: &mut Map<String, Value>) {
         let mut total_kg = 0.0;
         let mut weighed = false;
         // One coming down in that phase isn't counted, as a takeoff doesn't.
-        for layer in layers.iter().filter(|l| !l.demolished) {
+        let changes = crate::view3d::weave::changes(m, id);
+        for (k, layer) in layers.iter().enumerate().filter(|(_, l)| !l.demolished) {
             let Some(mat) = m.materials.get(&layer.material) else { continue };
+            let area_m2 = crate::takeoff::layer_area(q.areas.net, layer, changes.get(&Some(k)).copied()) / 1e6;
             if mat.mass_per_m2 > 0.0 {
                 total_kg += area_m2 * mat.mass_per_m2;
                 weighed = true;

@@ -428,6 +428,8 @@ pub mod priority;
 #[cfg(test)]
 mod priority_tests;
 #[cfg(test)]
+mod priority_volume_tests;
+#[cfg(test)]
 mod profile_cad_tests;
 #[cfg(test)]
 mod profile_template_tests;

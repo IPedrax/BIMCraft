@@ -132,8 +132,30 @@ pub fn take(m: &Model, ix: &Index, bars: &Bars, id: Id, e: &Element) -> Option<T
         Element::Floor(f) => Some(floor_take(m, ix, f)),
         _ => None,
     }?;
+    if m.material_priorities
+        && let Some(whole) = whole(m, id, e)
+    {
+        t.volume_m3 = whole;
+    }
     t.rebar_kg = bars.weight(m, m.guid(id));
     (t.volume_m3.is_finite() && t.formwork_m2.is_finite() && t.rebar_kg.is_finite()).then_some(t)
+}
+
+/// The concrete of a member where elements cut each other by material (m³): the whole of it, less what it loses to what is stronger.
+/// That says who holds the concrete where members meet, in place of the rules below; the formwork keeps them.
+fn whole(m: &Model, id: Id, e: &Element) -> Option<f64> {
+    let own = match e {
+        Element::Floor(f) => m.floor_volume(f),
+        Element::Beam(_) | Element::StripFooting(_) => {
+            let (t, g) = (m.run_type(e)?, m.run_geom(e)?);
+            section(g.width, g.depth, g.round, t.profile.as_ref()).0 * g.length()
+        }
+        _ => {
+            let (t, (bottom, top)) = (m.column_type(e)?, m.column_span(e));
+            section(t.width, t.depth, t.round, t.profile.as_ref()).0 * (top - bottom)
+        }
+    };
+    Some((own + crate::view3d::weave::changes(m, id).values().sum::<f64>()).max(0.0) / 1e9)
 }
 
 /// A beam's or a strip footing's section by its length. A rectangular beam is formed on its bottom and its two sides, a strip

@@ -768,7 +768,7 @@ pub(crate) mod weave;
 #[cfg(test)]
 mod weave_odd_tests;
 #[cfg(test)]
-mod weave_tests;
+pub(crate) mod weave_tests;
 pub use caps::{CapSource, CapTri, Caps};
 pub use fragments::{FragmentStats, SectionCache};
 pub(crate) use update::{Kept, Made as MadeAgain, Reach, draws, made_again};
