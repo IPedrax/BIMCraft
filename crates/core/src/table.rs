@@ -1469,9 +1469,11 @@ fn family_elevation(
     let values = f.values_in(type_name, &BTreeMap::new(), crate::family::DEFAULT_WALL).ok()?;
     let pieces = f.pieces(&values).ok()?;
     // An edge is known by its ends in the family's three axes: seen from the front, a front face's edge and a back face's
-    // may fall on each other, and the diagonals across the two would read as a crease between them.
+    // may fall on each other, and the diagonals across the two would read as a crease between them. So would those of two
+    // solids standing back to back (a sash's inside and outside halves), so each solid's edges are its own.
     type Corner = [i64; 3];
-    let mut edges: BTreeMap<(Corner, Corner), EdgeFaces> = BTreeMap::new();
+    let mut lines: Vec<Vec<P2>> = Vec::new();
+    let mut drawn: BTreeSet<((i64, i64), (i64, i64))> = BTreeSet::new();
     let micron = |v: f64| (v * 1000.0).round() as i64;
     let quant = |p: P2| (micron(p.0), micron(p.1));
     for piece in &pieces {
@@ -1480,6 +1482,7 @@ fn family_elevation(
         {
             continue;
         }
+        let mut edges: BTreeMap<(Corner, Corner), EdgeFaces> = BTreeMap::new();
         for tri in &piece.tris {
             let normal = tri_normal(*tri);
             let projected = [P2(tri[0][0], tri[0][2]), P2(tri[1][0], tri[1][2]), P2(tri[2][0], tri[2][2])];
@@ -1494,40 +1497,32 @@ fn family_elevation(
                 let (ka, kb) = (tri[k].map(micron), tri[(k + 1) % 3].map(micron));
                 let key = if ka < kb { (ka, kb) } else { (kb, ka) };
                 let entry = edges.entry(key).or_default();
-                if entry.faces.is_empty() {
+                if entry.normals.is_empty() {
                     entry.points = if ka < kb { (a, b) } else { (b, a) };
                 }
-                entry.faces.push((normal, piece.material.clone()));
+                entry.normals.push(normal);
             }
         }
-    }
-    let mut lines: Vec<Vec<P2>> = Vec::new();
-    let mut drawn: BTreeSet<((i64, i64), (i64, i64))> = BTreeSet::new();
-    for edge in edges.values() {
-        let keep = match edge.faces.as_slice() {
-            [] => false,
-            [(_, _)] => true,
-            faces => {
-                let (normal, material) = &faces[0];
-                faces.iter().skip(1).any(|(other, other_material)| {
-                    if other_material != material {
-                        return true;
-                    }
-                    let dot = normal[0] * other[0] + normal[1] * other[1] + normal[2] * other[2];
+        for edge in edges.values() {
+            let keep = match edge.normals.as_slice() {
+                [] => false,
+                [_] => true,
+                [first, others @ ..] => others.iter().any(|other| {
+                    let dot = first[0] * other[0] + first[1] * other[1] + first[2] * other[2];
                     dot.clamp(-1.0, 1.0).acos().to_degrees() > 20.0
-                })
+                }),
+            };
+            if !keep {
+                continue;
             }
-        };
-        if !keep {
-            continue;
-        }
-        let (a, b) = edge.points;
-        let (ka, kb) = (quant(a), quant(b));
-        if drawn.insert(if ka < kb { (ka, kb) } else { (kb, ka) }) {
-            lines.push(vec![a, b]);
-        }
-        if lines.len() > MAX_GRAPHIC_SEGMENTS {
-            return None;
+            let (a, b) = edge.points;
+            let (ka, kb) = (quant(a), quant(b));
+            if drawn.insert(if ka < kb { (ka, kb) } else { (kb, ka) }) {
+                lines.push(vec![a, b]);
+            }
+            if lines.len() > MAX_GRAPHIC_SEGMENTS {
+                return None;
+            }
         }
     }
     if lines.is_empty() {
@@ -1556,9 +1551,10 @@ fn family_elevation(
 
 #[derive(Default)]
 struct EdgeFaces {
-    /// The first face's endpoints, in the order of the edge's canonical key.
+    /// The first triangle's endpoints, in the order of the edge's canonical key.
     points: (P2, P2),
-    faces: Vec<([f64; 3], String)>,
+    /// The normals of the triangles that share it.
+    normals: Vec<[f64; 3]>,
 }
 
 /// A triangle's unit normal, or zero for a degenerate triangle.

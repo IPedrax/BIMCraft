@@ -504,7 +504,8 @@ impl BimApp {
                 });
                 ui.horizontal(|ui| {
                     ui.checkbox(&mut edit.graphic_wall, t("Show a piece of wall"));
-                    if edit.graphic_wall {
+                    // Greyed out, not hidden, so the row keeps its length as the box is ticked.
+                    ui.add_enabled_ui(edit.graphic_wall, |ui| {
                         let l = ui.label(t("Wall on each side:"));
                         ui.add(
                             DragValue::new(&mut edit.graphic_wall_around)
@@ -514,7 +515,7 @@ impl BimApp {
                                 .custom_parser(move |s| units.parse(s)),
                         )
                         .labelled_by(l.id);
-                    }
+                    });
                 });
                 let available: &[String] = if edit.category == "window" { &window_types } else { &door_types };
                 ui.horizontal(|ui| {

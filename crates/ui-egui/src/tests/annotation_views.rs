@@ -256,9 +256,10 @@ fn a_piece_of_wall_is_ticked_in_a_graphic_schedules_editor() {
     };
     h.state_mut().open_table_editor(id);
     h.run();
-    assert!(h.query_by_label("Wall on each side:").is_none(), "nothing to set until it is ticked");
+    let off = |h: &Harness<BimApp>| h.get_all_by_label("Wall on each side:").all(|n| n.accesskit_node().is_disabled());
+    assert!(off(&h), "greyed out until it is ticked");
     press(&mut h, "Show a piece of wall");
-    assert!(h.query_by_label("Wall on each side:").is_some());
+    assert!(!off(&h));
     apply_table(&mut h);
     assert_eq!(around(&h), Some(300.0), "{}", h.state().status.text);
     // Unticked again, there is none.

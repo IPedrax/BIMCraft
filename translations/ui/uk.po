@@ -32197,6 +32197,10 @@ msgstr "Показати підкладка"
 msgid "Show a picture from the internet"
 msgstr ""
 
+#: crates/ui-egui/src/table_edit.rs:506
+msgid "Show a piece of wall"
+msgstr ""
+
 #: crates/ui-egui/src/underlay.rs:306
 msgid "Show another view under this one"
 msgstr "Показати інший вид під цим"
@@ -40427,6 +40431,10 @@ msgstr "Настінні шари"
 #: crates/ui-egui/src/sketch.rs:2279
 msgid "Wall of a boundary line is gone: the line stays as drawn."
 msgstr "Стіна крайової лінії пішло: рядок залишається намальованою."
+
+#: crates/ui-egui/src/table_edit.rs:509
+msgid "Wall on each side:"
+msgstr ""
 
 #: crates/ui-egui/src/orbit/reveals.rs:259
 msgid "Wall {} can't take the groove there: {}"

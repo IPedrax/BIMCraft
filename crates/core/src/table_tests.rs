@@ -664,62 +664,6 @@ fn a_graphic_schedules_row_height_controls_each_row_and_has_its_default() {
     assert!(h0 > h20, "automatic height: {h0}");
 }
 
-#[test]
-fn a_graphic_schedule_and_a_legend_follow_the_renames_of_the_types_they_show() {
-    let mut s = Session::new();
-    let (family, ty) = s
-        .model
-        .families
-        .iter()
-        .find(|(_, f)| f.category == crate::family::Category::Door)
-        .map(|(n, f)| (n.clone(), f.types.keys().next().unwrap().clone()))
-        .unwrap();
-    // A type of the project's own, of no family, as an older file and an import have them.
-    s.model_mut()
-        .types
-        .door
-        .insert("Plain 900".into(), crate::model::OpeningType { width: 900.0, height: 2100.0, sill: 0.0, operation: None });
-    let (id, _) = graphic_schedule(&mut s, "door", json!({"types": [format!("{family}: {ty}"), "Plain 900"]}));
-    let view = run(&mut s, "drafting_view", json!({"name": "Doors"}))["id"].as_u64().unwrap();
-    let legend =
-        run(&mut s, "graphic_legend", json!({"view": view, "at": [0, 0], "type": format!("{family}: {ty}")}))["id"].as_u64().unwrap();
-    run(&mut s, "rename", json!({"family": family, "rename": "Entry Door"}));
-    run(&mut s, "rename", json!({"category": "door", "type": "Plain 900", "rename": "D1"}));
-    let g = schedule_graphic(&s.model, id);
-    assert_eq!(
-        g.types.iter().map(|t| (t.family.as_deref(), t.type_name.as_str())).collect::<Vec<_>>(),
-        [(Some("Entry Door"), ty.as_str()), (None, "D1")]
-    );
-    let Some(Element::GraphicLegend(l)) = s.model.elements.get(legend) else { panic!() };
-    assert_eq!((l.family.as_deref(), l.type_name.as_str()), (Some("Entry Door"), ty.as_str()));
-    // A file keeps them, whatever it holds the names as.
-    let file = serde_json::to_string(&*s.model).unwrap();
-    let read = Model::read(&file).unwrap().0;
-    assert_eq!(schedule_graphic(&read, id).types, g.types);
-}
-
-#[test]
-fn a_graphic_schedule_out_of_range_is_refused_and_its_text_is_a_table() {
-    let mut s = Session::new();
-    for bad in [
-        json!({"category": "door", "width": 1e300}),
-        json!({"category": "wall"}),
-        json!({"category": "door", "types": ["No such"]}),
-        json!({"category": "door", "merges": [{"row": 0, "col": 60, "span": 9}]}),
-    ] {
-        assert!(s.execute("graphic_schedule", &bad).is_err(), "{bad}");
-    }
-    let (id, _) = graphic_schedule(&mut s, "door", json!({}));
-    let Some(Element::Schedule(sc)) = s.model.elements.get(id) else { panic!() };
-    let t = crate::schedule::table(&s.model, sc).unwrap();
-    assert_eq!(t.columns.iter().map(|c| c.heading.as_str()).collect::<Vec<_>>(), ["Type", "Width", "Height"]);
-    assert_eq!(t.rows.len(), crate::table::opening_types(&s.model, "door").len());
-    // The browser keeps them in a group of their own, whatever they are called.
-    run(&mut s, "modify", json!({"id": id, "name": "Door Schedule 1"}));
-    let rows = crate::browser::rows(&s.model, crate::browser::Tree::Schedules);
-    assert!(rows.iter().any(|r| r.kind == crate::browser::RowKind::GraphicSchedule && r.element == Some(id)));
-}
-
 /// The piece of wall graphic schedule `id` shows round row `row`'s opening.
 fn wall_of(m: &crate::model::Model, id: Id, row: usize) -> crate::table::WallPiece {
     crate::table::shown(m, &schedule_table(m, id)).walls[row].clone().expect("a piece of wall")
@@ -816,6 +760,62 @@ fn a_familys_own_void_shapes_the_opening_and_its_casing_hides_the_wall() {
 }
 
 #[test]
+fn a_graphic_schedule_and_a_legend_follow_the_renames_of_the_types_they_show() {
+    let mut s = Session::new();
+    let (family, ty) = s
+        .model
+        .families
+        .iter()
+        .find(|(_, f)| f.category == crate::family::Category::Door)
+        .map(|(n, f)| (n.clone(), f.types.keys().next().unwrap().clone()))
+        .unwrap();
+    // A type of the project's own, of no family, as an older file and an import have them.
+    s.model_mut()
+        .types
+        .door
+        .insert("Plain 900".into(), crate::model::OpeningType { width: 900.0, height: 2100.0, sill: 0.0, operation: None });
+    let (id, _) = graphic_schedule(&mut s, "door", json!({"types": [format!("{family}: {ty}"), "Plain 900"]}));
+    let view = run(&mut s, "drafting_view", json!({"name": "Doors"}))["id"].as_u64().unwrap();
+    let legend =
+        run(&mut s, "graphic_legend", json!({"view": view, "at": [0, 0], "type": format!("{family}: {ty}")}))["id"].as_u64().unwrap();
+    run(&mut s, "rename", json!({"family": family, "rename": "Entry Door"}));
+    run(&mut s, "rename", json!({"category": "door", "type": "Plain 900", "rename": "D1"}));
+    let g = schedule_graphic(&s.model, id);
+    assert_eq!(
+        g.types.iter().map(|t| (t.family.as_deref(), t.type_name.as_str())).collect::<Vec<_>>(),
+        [(Some("Entry Door"), ty.as_str()), (None, "D1")]
+    );
+    let Some(Element::GraphicLegend(l)) = s.model.elements.get(legend) else { panic!() };
+    assert_eq!((l.family.as_deref(), l.type_name.as_str()), (Some("Entry Door"), ty.as_str()));
+    // A file keeps them, whatever it holds the names as.
+    let file = serde_json::to_string(&*s.model).unwrap();
+    let read = Model::read(&file).unwrap().0;
+    assert_eq!(schedule_graphic(&read, id).types, g.types);
+}
+
+#[test]
+fn a_graphic_schedule_out_of_range_is_refused_and_its_text_is_a_table() {
+    let mut s = Session::new();
+    for bad in [
+        json!({"category": "door", "width": 1e300}),
+        json!({"category": "wall"}),
+        json!({"category": "door", "types": ["No such"]}),
+        json!({"category": "door", "merges": [{"row": 0, "col": 60, "span": 9}]}),
+    ] {
+        assert!(s.execute("graphic_schedule", &bad).is_err(), "{bad}");
+    }
+    let (id, _) = graphic_schedule(&mut s, "door", json!({}));
+    let Some(Element::Schedule(sc)) = s.model.elements.get(id) else { panic!() };
+    let t = crate::schedule::table(&s.model, sc).unwrap();
+    assert_eq!(t.columns.iter().map(|c| c.heading.as_str()).collect::<Vec<_>>(), ["Type", "Width", "Height"]);
+    assert_eq!(t.rows.len(), crate::table::opening_types(&s.model, "door").len());
+    // The browser keeps them in a group of their own, whatever they are called.
+    run(&mut s, "modify", json!({"id": id, "name": "Door Schedule 1"}));
+    let rows = crate::browser::rows(&s.model, crate::browser::Tree::Schedules);
+    assert!(rows.iter().any(|r| r.kind == crate::browser::RowKind::GraphicSchedule && r.element == Some(id)));
+}
+
+#[test]
 fn a_boards_faces_draw_no_diagonals_where_the_front_and_the_back_split_alike() {
     let mut s = Session::new();
     // A casing round three sides, front and back triangulated alike: its two outlines and nothing across them.
@@ -827,6 +827,30 @@ fn a_boards_faces_draw_no_diagonals_where_the_front_and_the_back_split_alike() {
                "types": {"One": {}},
                "forms": [{"plane": "xz", "from": 100, "to": 130, "profile":
                    [[-550, 0], [-450, 0], [-450, 2100], [450, 2100], [450, 0], [550, 0], [550, 2200], [-550, 2200]]}]}),
+    );
+    let (id, _) = graphic_schedule(&mut s, "door", json!({"types": ["One"]}));
+    let sh = crate::table::shown(&s.model, &schedule_table(&s.model, id));
+    let lines = &sh.graphics[0].as_ref().expect("its elevation").lines;
+    assert_eq!(lines.len(), 8, "one line a side: {lines:?}");
+    assert!(lines.iter().all(|l| (l[0].0 - l[1].0).abs() < 1e-6 || (l[0].1 - l[1].1).abs() < 1e-6), "{lines:?}");
+}
+
+#[test]
+fn two_boards_back_to_back_draw_no_diagonals() {
+    let mut s = Session::new();
+    // A casing in an inside and an outside half, one against the other: the face they share is the back of one and the front of
+    // the other, split alike.
+    let half = |from: i32, to: i32| {
+        json!({"plane": "xz", "from": from, "to": to, "profile":
+            [[-550, 0], [-450, 0], [-450, 2100], [450, 2100], [450, 0], [550, 0], [550, 2200], [-550, 2200]]})
+    };
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Halves", "category": "door",
+               "parameters": [{"name": "Width", "value": 900}, {"name": "Height", "value": 2100}],
+               "types": {"One": {}},
+               "forms": [half(100, 130), half(130, 160)]}),
     );
     let (id, _) = graphic_schedule(&mut s, "door", json!({"types": ["One"]}));
     let sh = crate::table::shown(&s.model, &schedule_table(&s.model, id));
