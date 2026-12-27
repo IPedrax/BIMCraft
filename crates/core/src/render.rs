@@ -3907,6 +3907,46 @@ pub(crate) fn section_extent(m: &Model, w: &SectionWork, id: impl Key, scale: f6
     Some(HeadRoom::of(m, id).round(bare, f64::from(k) / scale))
 }
 
+/// What section or elevation `id` takes on paper at `scale` px per mm, along its line and up. Cropped, its crop is its middle:
+/// as much room either side for the heads of the levels in it, and over and under it for the grids that run past it
+/// ([`grids_past`]). Not cropped, [`section_extent`].
+pub(crate) fn section_on_paper(m: &Model, w: &SectionWork, id: impl Key, scale: f64) -> Option<[P2; 2]> {
+    let v = m.section_geometry(id)?;
+    let Some([bottom, top]) = v.crop else { return section_extent(m, w, id, scale, 1.0) };
+    let past = grids_past(m, id);
+    let bare = [P2(0.0, bottom - past), P2(v.start.dist(v.end), top + past)];
+    let more = HeadRoom::in_crop(m, id).evened(1.0 / scale, bare);
+    Some([bare[0] - more, bare[1] + more])
+}
+
+/// How far over and under what section or elevation `id` shows its frame leaves room for grids: cropped, only where it shows one.
+pub(crate) fn grids_past(m: &Model, id: impl Key) -> f64 {
+    let Some(v) = m.section_geometry(id) else { return 0.0 };
+    let shown = v.crop.is_none() || section_grids(m, &v, &Look::of(m, id), (0.0, v.start.dist(v.end))).next().is_some();
+    if shown { GRID_PAST } else { 0.0 }
+}
+
+/// The grids section or elevation `v` shows between `first` and `last` along its line, each with how far along it stands:
+/// those across its line that reach into its band (past its near clip, within its depth).
+fn section_grids<'a>(
+    m: &'a Model,
+    v: &'a Section,
+    look: &'a Look,
+    (first, last): (f64, f64),
+) -> impl Iterator<Item = (Id, &'a Grid, f64)> + 'a {
+    let u = (v.end - v.start).unit();
+    let past = |q: P2| (q - v.start).dot(v.looking());
+    let grids: Vec<Id> = m.lookup().grids().filter(|id| look.shows(*id)).collect();
+    grids.into_iter().filter_map(move |id| {
+        let Some(Element::Grid(g)) = m.elements.get(id) else { return None };
+        let along = (geom::line_intersection(v.start, v.end, g.start, g.end)? - v.start).dot(u);
+        let seen = past(g.start).max(past(g.end)) >= v.near.unwrap_or(0.0) - TOL
+            && v.depth.is_none_or(|far| past(g.start).min(past(g.end)) <= far)
+            && (first..=last).contains(&along);
+        seen.then_some((id, g, along))
+    })
+}
+
 /// Section or elevation `id` along its line, past its lowest and highest heights: all it shows but the names of its levels.
 /// Cropped, from its start to its end; else as far as anything it shows reaches, its pictures too.
 fn section_bare(m: &Model, w: &SectionWork, id: impl Key, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<[P2; 2]> {
@@ -3937,10 +3977,22 @@ pub(crate) struct HeadRoom {
 impl HeadRoom {
     /// The room of the levels of view `id`, found without its solids.
     pub(crate) fn of(m: &Model, id: impl Key) -> HeadRoom {
+        Self::of_levels(m, id, |_, _| true)
+    }
+
+    /// The room of the levels that cropped view `id` shows in its crop.
+    pub(crate) fn in_crop(m: &Model, id: impl Key) -> HeadRoom {
+        let look = Look::of(m, id);
+        let crop = m.section_geometry(id).and_then(|v| v.crop);
+        Self::of_levels(m, id, |level, l| look.shows(level) && crop.is_none_or(|[lo, hi]| (lo..=hi).contains(&l.elevation)))
+    }
+
+    /// The room of the levels of view `id` that `keep` keeps.
+    fn of_levels(m: &Model, id: impl Key, keep: impl Fn(Id, &crate::model::Level) -> bool) -> HeadRoom {
         let scale = scale_of(m, id);
         let v = m.section_geometry(id);
         let mut room = HeadRoom { sides: [0.0; 2], jogged: Vec::new() };
-        for (level, l) in m.levels() {
+        for (level, l) in m.levels().into_iter().filter(|(level, l)| keep(*level, l)) {
             let t = m.level_type(l);
             let ends = v.as_ref().and_then(|v| v.level_heads.get(&m.guid(level))).copied().unwrap_or_default();
             let [left, right] = End::ALL.map(|end| ends.shows(&t, end));
@@ -3971,6 +4023,12 @@ impl HeadRoom {
             .iter()
             .fold((lo.1, hi.1), |(bottom, top), (z, above, below)| (bottom.min(z + below * per_px), top.max(z + above * per_px)));
         [P2(lo.0 - left, bottom), P2(hi.0 + right, top)]
+    }
+
+    /// This room as much on both sides of the box `bare`, and as much over it as under it: how far it goes out along and up.
+    pub(crate) fn evened(&self, per_px: f64, bare: [P2; 2]) -> P2 {
+        let [lo, hi] = self.round(bare, per_px);
+        P2((bare[0].0 - lo.0).max(hi.0 - bare[1].0), (bare[0].1 - lo.1).max(hi.1 - bare[1].1))
     }
 
     /// Whether a jog takes a head up or down: only then may the room reach past what the view shows.
@@ -5603,26 +5661,17 @@ fn section_base_cancellable(
         }
     }
     // Grids running into what it sees: across its line, reaching into its band (past its near clip, within its depth).
-    let past = |q: P2| (q - v.start).dot(v.looking());
-    for (grid_id, e) in lookup.grids().filter(|id| look.shows(*id)).filter_map(|id| Some((id, m.elements.get(id)?))) {
+    for (grid_id, g, along) in section_grids(m, &v, &look, (first, last)) {
         if cancelled() {
             return None;
         }
-        if let Element::Grid(g) = e
-            && let Some(x) = geom::line_intersection(v.start, v.end, g.start, g.end)
-            && past(g.start).max(past(g.end)) >= v.near.unwrap_or(0.0) - TOL
-            && v.depth.is_none_or(|far| past(g.start).min(past(g.end)) <= far)
-            && (first..=last).contains(&(x - v.start).dot(u))
-        {
-            let along = (x - v.start).dot(u);
-            d.owner = Some(grid_id);
-            // On a scope box, it stands from the box's bottom to its top; else past every level.
-            let (bottom, top) = match g.scope_box.and_then(|b| m.elements.get(b)) {
-                Some(Element::ScopeBox(b)) => (b.bottom, b.top),
-                _ => (lo - GRID_PAST, hi + GRID_PAST),
-            };
-            grid(&mut d, m, g, P2(along, bottom), P2(along, top), Some(m.guid(id)));
-        }
+        d.owner = Some(grid_id);
+        // On a scope box, it stands from the box's bottom to its top; else past every level.
+        let (bottom, top) = match g.scope_box.and_then(|b| m.elements.get(b)) {
+            Some(Element::ScopeBox(b)) => (b.bottom, b.top),
+            _ => (lo - GRID_PAST, hi + GRID_PAST),
+        };
+        grid(&mut d, m, g, P2(along, bottom), P2(along, top), Some(m.guid(id)));
     }
     // Scope boxes its line crosses, where it is in their band: each as far along as its line runs inside, between its heights.
     for box_id in m.rare(crate::scope_box::CATEGORY) {
