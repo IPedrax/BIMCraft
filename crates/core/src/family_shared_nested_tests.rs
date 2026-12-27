@@ -358,6 +358,10 @@ fn a_shared_nested_family_of_symbols_alone_is_picked_by_its_lines() {
     let d = crate::render::draw(&s.model, n.level, view);
     let at = view.px(crate::geom::P2(250.0, 300.0));
     assert_eq!(d.pick_all(at, 3.0), vec![host, id]);
+    // Reflected ceiling plans have no host forms to bring the nested symbol into the view.
+    for drawing in [crate::render::draw_ceiling(&s.model, n.level, view), crate::render::draw_ceiling_near(&s.model, n.level, view)] {
+        assert_eq!(drawing.pick_all(at, 3.0), vec![host, id]);
+    }
 }
 
 /// A cabinet whose handle, shared, stands proud of its front, 400 up: seen in an elevation looking north at it, the handle is

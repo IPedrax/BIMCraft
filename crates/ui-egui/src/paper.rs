@@ -16,15 +16,16 @@ use egui::{
 };
 use serde_json::json;
 
-use crate::browser::DragSchedule;
+use crate::browser::{BrowserDrag, DragPlace};
 use crate::canvas::{PICK, Place, SNAP, click_modifiers, paint};
 use crate::lang::tf;
 use crate::pictures;
 use crate::style::pal;
 use crate::{BimApp, SCHEDULES, Sheet, Status, Tool};
 
-/// A viewport's title being dragged by hand: the viewport, its offset when picked up, and the paper point picked up at.
-#[derive(Clone, Copy)]
+/// A viewport's title being dragged by hand: the viewport, its type, its type's offset when picked up, and the paper point
+/// picked up at.
+#[derive(Clone)]
 struct TitleDrag {
     viewport: Id,
     start_offset: P2,
@@ -50,23 +51,30 @@ impl BimApp {
     pub(crate) fn paper_view(&mut self, ui: &mut Ui, id: Id) {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::CLICK | Sense::DRAG);
         let model = Arc::clone(&self.session.model);
-        let Some(size) = model.sheet(id).and_then(|s| s.paper()) else { return };
-        // The whole paper, 24 points clear of the edges.
+        let Some(size) = model.sheet_paper(id) else { return };
+        // The whole paper and what stands past its edge, 24 points clear of the edges.
         let fit = |w: u32, h: u32| {
+            let frames = model.on_sheet(id).into_iter().filter_map(|v| bimcraft_core::sheet::corners(&model, v)).flatten();
+            let far = frames.filter(|p| p.0.is_finite() && p.1.is_finite());
+            let (lo, hi) =
+                far.fold((P2(0.0, 0.0), size), |(lo, hi), p| (P2(lo.0.min(p.0), lo.1.min(p.1)), P2(hi.0.max(p.0), hi.1.max(p.1))));
             let room = |px: u32, mm: f64| (f64::from(px) - 48.0).max(1.0) / mm;
-            View { angle: 0.0, scale: room(w, size.0).min(room(h, size.1)), cx: size.0 / 2.0, cy: size.1 / 2.0, width: w, height: h }
+            let scale = room(w, hi.0 - lo.0).min(room(h, hi.1 - lo.1));
+            View { angle: 0.0, scale, cx: (lo.0 + hi.0) / 2.0, cy: (lo.1 + hi.1) / 2.0, width: w, height: h }
         };
         let Some((view, local)) = self.canvas.navigate(ui, &response, rect, id, fit) else { return };
         // Title block corners take a schedule's own corners, as object snap does in a plan.
         let snap = self.snaps_now().endpoint;
-        // A schedule dragged out of the Project Browser and let go over the paper: `place` makes the
+        // A view or a schedule dragged out of the Project Browser and let go over the paper: `place` makes the
         // viewport where the pointer is, as the command would; any other release here changes nothing.
-        if let Some(drag) = response.dnd_release_payload::<DragSchedule>() {
-            if let Some(q) = ui.input(|i| i.pointer.latest_pos()).filter(|q| rect.contains(*q)) {
+        if let Some(drag) = response.dnd_release_payload::<BrowserDrag>() {
+            if let Some(place) = drag.place.clone()
+                && let Some(q) = ui.input(|i| i.pointer.latest_pos()).filter(|q| rect.contains(*q))
+            {
                 let p = view.mm((q.x - rect.min.x, q.y - rect.min.y));
                 if (0.0..=size.0).contains(&p.0) && (0.0..=size.1).contains(&p.1) {
-                    let (at, _) = schedule_target(&model, id, &drag, p, view.scale, snap);
-                    self.drop_schedule(id, drag.as_ref().clone(), at);
+                    let (at, _) = place_target(&model, id, &place, p, view.scale, snap);
+                    self.drop_on_sheet(id, place, at);
                 }
             }
             // The model changed (or this was a release elsewhere): the next frame draws the sheet afresh.
@@ -133,7 +141,8 @@ impl BimApp {
             }
             None
         };
-        // A title dragged moves its viewport's title offset, not the viewport; a view dragged moves the view.
+        // A title dragged moves its own viewport's title offset, leaving other viewports of its type and the viewport
+        // frame where they are; a view dragged moves the view.
         if response.drag_started_by(PointerButton::Primary)
             && modify
             && !gripped
@@ -162,7 +171,7 @@ impl BimApp {
         if papers.title_drag.is_some() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             papers.title_drag = None;
         }
-        let title_by = papers.title_drag.zip(now).map(|(td, to)| {
+        let title_by = papers.title_drag.as_ref().zip(now).map(|(td, to)| {
             let d = to - td.from;
             P2(d.0.round(), d.1.round())
         });
@@ -178,13 +187,14 @@ impl BimApp {
         self.image_frames(&p, rect, &view, id, hovered);
         self.image_grip_overlay(ui, &p, rect, &view, id);
         crate::cowork::paint_plan(&p, &self.cowork, &self.cowork_seen, &model, ("sheet", id), rect, &view, (&d, at));
-        // A schedule being dragged: the frame it would take at the pointer, at its own size, snapped
+        // A view or a schedule being dragged: the frame it would take at the pointer, a schedule at its own size, snapped
         // by its corners to the sheet border's or the title block's when one is near.
-        if let Some(drag) = egui::DragAndDrop::payload::<DragSchedule>(ui.ctx())
+        if let Some(drag) = egui::DragAndDrop::payload::<BrowserDrag>(ui.ctx())
+            && let Some(place) = drag.place.as_ref()
             && let Some(q) = now.filter(|q| (0.0..=size.0).contains(&q.0) && (0.0..=size.1).contains(&q.1))
-            && let Some(sz) = schedule_size(&model, &drag)
+            && let Some(sz) = place_size(&model, id, place)
         {
-            let (at, snapped) = schedule_target(&model, id, &drag, q, view.scale, snap);
+            let (at, snapped) = place_target(&model, id, place, q, view.scale, snap);
             let frame =
                 Rect::from_center_size(rect.min + vec2(view.px(at).0, view.px(at).1), vec2(sz.0 as f32, sz.1 as f32) * (view.scale as f32));
             p.rect_stroke(frame, 0.0, Stroke::new(1.0, pal().accent), StrokeKind::Middle);
@@ -227,7 +237,7 @@ impl BimApp {
             }
         }
         // Where a dragged title would go: its box, moved.
-        if let (Some(td), Some(by)) = (self.paper.title_drag, title_by)
+        if let (Some(td), Some(by)) = (&self.paper.title_drag, title_by)
             && let Some([lo, hi]) = sheet::title_bounds(&model, td.viewport)
         {
             let corners =
@@ -364,18 +374,36 @@ impl BimApp {
         self.nav_bar(ui, rect, id);
     }
 
-    /// A schedule let go on sheet `sheet` at paper point `at`: `place` makes the viewport there,
+    /// Place View: `place` with `params` puts the view, named `name` in the list, where sheet `sheet` has room for it. One it has no
+    /// room for stands past the paper's edge: it is selected, to be moved, and the status bar says so.
+    pub(crate) fn place_view(&mut self, sheet: Id, name: &str, params: serde_json::Value) {
+        let Some(reply) = self.run("place", params) else { return };
+        if reply["warning"].is_string() {
+            if let Some(id) = reply["id"].as_u64() {
+                self.selection = vec![id];
+            }
+            let sheet = self.session.model.sheet(sheet).map_or_else(String::new, |s| format!("{} - {}", s.number, s.name));
+            let text = tf(
+                "{} doesn't fit in what is free on {}, so it's past the paper's edge: move it, or give it a smaller scale",
+                &[name, &sheet],
+            );
+            self.status = Status { text, error: false, folders: Vec::new() };
+        }
+    }
+
+    /// A view or a schedule let go on sheet `sheet` at paper point `at`: `place` makes the viewport there,
     /// as Run Script or MCP would, and it becomes the selection.
-    fn drop_schedule(&mut self, sheet: Id, drag: DragSchedule, at: P2) {
+    fn drop_on_sheet(&mut self, sheet: Id, drag: DragPlace, at: P2) {
         let (view, name) = match drag {
-            DragSchedule::Builtin(cat) => {
+            DragPlace::Builtin(cat) => {
                 let name = schedule::standard(&self.session.model, cat).1.name;
                 (json!(name), name)
             }
-            DragSchedule::Schedule(id) => {
+            DragPlace::Schedule(id) | DragPlace::View(id) => {
                 let name = self.session.model.view_name(id).unwrap_or_default().to_string();
                 (json!(id), name)
             }
+            DragPlace::Default3D => (json!("{3D}"), "{3D}".to_string()),
         };
         if let Some(reply) = self.run("place", json!({"sheet": sheet, "view": view, "at": [at.0, at.1]})) {
             if let Some(id) = reply["id"].as_u64() {
@@ -460,15 +488,17 @@ impl BimApp {
     }
 }
 
-/// How much paper a schedule being dragged would take: a built-in one's own table's size even
-/// before `place` makes it the project's, else its view's size.
-fn schedule_size(m: &Model, drag: &DragSchedule) -> Option<P2> {
+/// How much paper a view or a schedule being dragged would take on sheet `on`: a built-in schedule's own table's size even
+/// before `place` makes it the project's, a schedule's at its size, a view's at the scale `place` would give it.
+fn place_size(m: &Model, on: Id, drag: &DragPlace) -> Option<P2> {
     match drag {
-        DragSchedule::Builtin(cat) => match schedule::standard(m, cat) {
-            (Some(id), _) => sheet::size(m, id, 1.0),
-            (None, sc) => Some(sheet::schedule_size(m, &sc)),
+        DragPlace::Builtin(cat) => match schedule::standard(m, cat) {
+            (Some(id), _) => sheet::size_on(m, Some(on), id, 1.0),
+            (None, sc) => Some(sheet::schedule_size(m, &sc, Some(on))),
         },
-        DragSchedule::Schedule(id) => sheet::size(m, *id, 1.0),
+        DragPlace::Schedule(id) => sheet::size_on(m, Some(on), *id, 1.0),
+        DragPlace::View(id) => sheet::size(m, *id, sheet::default_scale(m, on, *id, 0.0, &sheet::TitleStyle::default())),
+        DragPlace::Default3D => None,
     }
 }
 
@@ -492,12 +522,13 @@ fn placed_schedule_frames(m: &Model, sheet: Id) -> Vec<[P2; 2]> {
 /// Where a dragged schedule's middle would be: at the pointer, or, within `SNAP` screen pixels, where
 /// one of its corners meets an end or a corner of the title block's lines or another schedule's corner, which is returned
 /// too to mark the snap.
-fn schedule_target(m: &Model, sheet: Id, drag: &DragSchedule, raw: P2, scale: f64, snap: bool) -> (P2, Option<P2>) {
+fn place_target(m: &Model, sheet: Id, drag: &DragPlace, raw: P2, scale: f64, snap: bool) -> (P2, Option<P2>) {
     let fallback = P2(raw.0.round(), raw.1.round());
-    if !snap {
+    // A view goes where it is let go; a schedule's corners take the title block's.
+    if !snap || !drag.is_schedule() {
         return (fallback, None);
     }
-    let Some(size) = schedule_size(m, drag) else { return (fallback, None) };
+    let Some(size) = place_size(m, sheet, drag) else { return (fallback, None) };
     // The ends and corners of the title block's lines (its border, its title box), as Revit snaps to a title block's lines,
     // and the corners of the schedules already placed on the sheet, so they line up.
     let mut corners = sheet::title_corners(m, sheet);

@@ -145,3 +145,35 @@ fn a_project_opens_on_a_drafting_view() {
     let start = s.model.starting_view.as_ref().and_then(|v| v.resolve(&s.model));
     assert_eq!(start, Some(crate::starting_view::Open::Section(view)));
 }
+
+#[test]
+fn the_project_browser_lists_it_and_the_callout_that_opens_it() {
+    use crate::browser::{Opens, RowKind, Tree, rows};
+    let mut s = house();
+    let view = id_of(&run(&mut s, "drafting_view", json!({"name": "Roof edge", "scale": 5})));
+    let callout = id_of(&run(&mut s, "detail_view", json!({"parent": "Level 1", "region": [[0, 0], [1000, 1000]], "drafting": view})));
+    let listed: Vec<_> = rows(&s.model, Tree::Views)
+        .into_iter()
+        .filter(|r| matches!(r.kind, RowKind::Drafting | RowKind::Callout))
+        .map(|r| (r.kind, r.element, r.opens, r.name))
+        .collect();
+    let open = Opens::Drafting(view);
+    let name = || "Roof edge".to_string();
+    assert_eq!(listed, [(RowKind::Callout, Some(callout), open, name()), (RowKind::Drafting, Some(view), open, name())]);
+}
+
+#[test]
+fn arrange_puts_a_region_over_its_lines() {
+    let mut s = Session::new();
+    let view = id_of(&run(&mut s, "drafting_view", json!({"name": "Edge"})));
+    let line = id_of(&run(&mut s, "detail_line", json!({"view": view, "start": [0, 500], "end": [1000, 500]})));
+    let square = json!([{"points": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]], "closed": true}]);
+    let region = id_of(&run(&mut s, "filled_region", json!({"view": view, "sketch": square})));
+    let first = |s: &Session, id: Id| {
+        let d = crate::render::drafting(&s.model, view, crate::render::drafting_fit(&s.model, view, 400, 400));
+        d.owners.iter().position(|o| *o == Some(id)).unwrap()
+    };
+    assert!(first(&s, region) < first(&s, line), "a region lies under the lines");
+    run(&mut s, "arrange", json!({"ids": [region], "to": "front"}));
+    assert!(first(&s, line) < first(&s, region), "brought to the front, over them");
+}

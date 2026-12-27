@@ -126,6 +126,7 @@ pub(crate) fn group_name(g: Group) -> &'static str {
         Group::Style => "Visual Style",
         Group::BackgroundGrid => msg!("Background Grids"),
         Group::Stairs => msg!("Stair Display"),
+        Group::Tags => msg!("Tag as You Draw"),
     }
 }
 
@@ -219,7 +220,7 @@ impl BimApp {
     }
 
     /// The view the active tab is of, when it is one whose graphics it keeps.
-    fn active_view_id(&self) -> Option<Id> {
+    pub(crate) fn active_view_id(&self) -> Option<Id> {
         match self.sheet {
             Sheet::Plan(id) | Sheet::Ceiling(id) | Sheet::Section(id) | Sheet::Drafting(id) => Some(id),
             Sheet::View3D => self.active_3d(),
@@ -446,7 +447,9 @@ impl BimApp {
         // A cell's dialog over it has its own OK and Cancel.
         let over = d.cell.is_some();
         let r = Modal::new(UiId::unique("visibility-graphics"), tf("Visibility/Graphics Overrides for {}", &[&d.title]))
-            .width(800.0)
+            .icon(crate::icons::Icon::Visibility)
+            // The table with all its columns, and the scrollbars of its rows and of a short window beside it.
+            .width(826.0)
             .min_height(500.0)
             .closable(!over)
             .show(ctx, |ui| {
@@ -519,7 +522,7 @@ impl BimApp {
                         ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                             apply = ui.button(t("Apply")).clicked();
                             cancel = ui.button(t("Cancel")).clicked();
-                            ok = ui.button(t("OK")).clicked();
+                            ok = ui.add(crate::popup::primary(t("OK"))).clicked();
                         });
                     } else {
                         ui.allocate_space(vec2(ui.available_width(), ui.spacing().interact_size.y));
@@ -529,8 +532,12 @@ impl BimApp {
         cell_window(ctx, &mut d, &model);
         if styles {
             // From a family document's view, the family's own: the family's category first, and the note that it changes the project.
-            self.object_styles_dialog = Some(match d.family.as_ref().and_then(|f| f.model.first()) {
-                Some(cat) => crate::objectstyles::ObjectStylesDialog::for_family(&model, cat),
+            self.object_styles_dialog = Some(match d.family.as_ref().and_then(|f| Some((f.doc, *f.model.first()?))) {
+                Some((doc, cat)) => {
+                    let (own, patterns) =
+                        self.family_of(doc).map(|ed| (ed.subcategories.clone(), ed.styles.line_patterns.clone())).unwrap_or_default();
+                    crate::objectstyles::ObjectStylesDialog::for_family(&model, cat, Some(doc), &own, &patterns)
+                }
                 None => crate::objectstyles::ObjectStylesDialog::new(&model),
             });
         }
@@ -577,7 +584,7 @@ impl BimApp {
         let model = Arc::clone(&self.session.model);
         let units = model.units;
         let (mut close, mut run, mut picked) = (false, None::<Value>, None::<String>);
-        let r = Modal::new(UiId::unique("view-filters"), t("Filters")).width(660.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("view-filters"), t("Filters")).icon(crate::icons::Icon::Filter).width(660.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
@@ -604,7 +611,7 @@ impl BimApp {
                 match model.view_filters.get(&d.picked) {
                     Some(f) => {
                         ui.add_space(6.0);
-                        ui.label(RichText::new(t("Categories")).strong());
+                        crate::style::section(ui, t("Categories"));
                         Grid::new("view-filter-categories").num_columns(4).spacing(vec2(16.0, 4.0)).show(ui, |ui| {
                             for (i, cat) in schedule::categories().into_iter().enumerate() {
                                 let mut on = f.categories.iter().any(|c| c == cat);
@@ -621,7 +628,7 @@ impl BimApp {
                             }
                         });
                         ui.add_space(6.0);
-                        ui.label(RichText::new(t("Filter Rules")).strong());
+                        crate::style::section(ui, t("Filter Rules"));
                         // The fields every one of its categories has.
                         let kinds: Vec<Vec<(String, schedule::Kind)>> = f.categories.iter().map(|c| schedule::fields(&model, c)).collect();
                         let names: Vec<String> = kinds
@@ -691,7 +698,7 @@ impl BimApp {
         if !open {
             return;
         }
-        let (mut edit, mut assign, mut set, mut stairs) = (false, false, None::<(&str, Value)>, None::<Id>);
+        let (mut edit, mut assign, mut set, mut stairs, mut tags) = (false, false, None::<(&str, Value)>, None::<Id>, None::<Id>);
         // The id the scale's field edits under: the view's own, which the 3D view's has no field for.
         let own_id = picked_detail.or(match self.sheet {
             Sheet::Plan(id) | Sheet::Ceiling(id) | Sheet::Section(id) | Sheet::Drafting(id) => Some(id),
@@ -811,6 +818,24 @@ impl BimApp {
                 }
                 ui.end_row();
             }
+            if let Sheet::Plan(id) | Sheet::Ceiling(id) = self.sheet {
+                let note = controlled(Group::Tags);
+                ui.label(t("Tag as You Draw")).on_hover_text(t(crate::tagdrawn::HINT));
+                let now = crate::tagdrawn::said(&shown.tag_new);
+                let r = ui.add_enabled_ui(note.is_none(), |ui| crate::properties::wide_button(ui, &now)).inner;
+                r.widget_info(|| {
+                    let mut info = WidgetInfo::labeled(Role::Button, note.is_none(), tf("Edit {}", &[t("Tag as You Draw")]));
+                    info.current_text_value = Some(now.clone());
+                    info
+                });
+                if r.clicked() {
+                    tags = Some(id);
+                }
+                if let Some(note) = note {
+                    r.on_disabled_hover_text(note);
+                }
+                ui.end_row();
+            }
             // A button naming the template, as Revit's: it opens the dialog to pick another, or none.
             ui.label(t("View Template"));
             let now = own.template.clone().unwrap_or_else(|| t("<None>").to_string());
@@ -833,6 +858,9 @@ impl BimApp {
         }
         if let Some(view) = stairs {
             self.open_stair_display(view);
+        }
+        if let Some(view) = tags {
+            self.open_tag_drawn(view);
         }
         if edit {
             self.open_graphics(0);
@@ -982,6 +1010,8 @@ const ROW_H: f32 = 22.0;
 fn child(ui: &mut Ui, r: Rect, layout: Layout) -> Ui {
     let mut c = ui.new_child(UiBuilder::new().max_rect(r).layout(layout));
     c.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
+    // No box taller than `r`, or a click near a row's edge would reach the next row's.
+    c.spacing_mut().interact_size.y = c.spacing().interact_size.y.min(r.height());
     c
 }
 
@@ -1097,7 +1127,7 @@ fn table(ui: &mut Ui, d: &mut VgDialog, model: &Model, rows: &[Row], cols: &Colu
                         name: row.name.clone(),
                         cell: *k,
                         over: row.over.clone(),
-                        start: row.start,
+                        start: row.start.clone(),
                     });
                 }
                 if !picked {
@@ -1176,6 +1206,7 @@ fn cell_window(ctx: &Context, d: &mut VgDialog, model: &Model) {
     let Some(mut e) = d.cell.take() else { return };
     let (mut ok, mut cancel) = (false, false);
     let r = Modal::new(UiId::unique("vg-cell"), t(e.cell.title()))
+        .icon(crate::icons::Icon::Visibility)
         .width(if matches!(e.cell, Cell::ProjectionPatterns | Cell::CutPatterns) { 440.0 } else { 360.0 })
         .show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
@@ -1223,7 +1254,7 @@ fn cell_window(ctx: &Context, d: &mut VgDialog, model: &Model) {
                     }
                     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                         cancel = ui.button(t("Cancel")).clicked();
-                        ok = ui.button(t("OK")).clicked();
+                        ok = ui.add(crate::popup::primary(t("OK"))).clicked();
                     });
                 });
             });
@@ -1275,8 +1306,12 @@ fn categories(ui: &mut Ui, d: &mut VgDialog, model: &Model, shown: &Graphics, na
     tops.sort_by_cached_key(|(_, name)| lang::sort_key(name));
     let mut rows: Vec<Row> = Vec::new();
     for (cat, name) in tops {
-        let subs: Vec<(&str, String)> = bimcraft_core::graphics::subcategories(cat).map(|s| (s.key, t(s.name).to_string())).collect();
-        let found: Vec<&(&str, String)> = subs.iter().filter(|(_, n)| n.to_lowercase().contains(&needle)).collect();
+        // Its built-in subcategories, then those the project's families brought (Lighting Fixtures > Lens).
+        let subs: Vec<(String, String)> = bimcraft_core::graphics::subcategories(cat)
+            .map(|s| (s.key.to_string(), t(s.name).to_string()))
+            .chain(model.subcategories_of(cat).map(|(k, s)| (k, s.name.clone())))
+            .collect();
+        let found: Vec<&(String, String)> = subs.iter().filter(|(_, n)| n.to_lowercase().contains(&needle)).collect();
         let matched = name.to_lowercase().contains(&needle);
         if !matched && (needle.is_empty() || found.is_empty()) {
             continue;
@@ -1284,7 +1319,7 @@ fn categories(ui: &mut Ui, d: &mut VgDialog, model: &Model, shown: &Graphics, na
         let open = d.unfolded.contains(cat) || (!needle.is_empty() && !found.is_empty());
         rows.push(row(cat, name, false, (!subs.is_empty()).then_some(open)));
         if open {
-            let shown_subs: Vec<&(&str, String)> = if matched { subs.iter().collect() } else { found };
+            let shown_subs: Vec<&(String, String)> = if matched { subs.iter().collect() } else { found };
             rows.extend(shown_subs.into_iter().map(|(key, n)| row(key, n.clone(), true, None)));
         }
     }
@@ -1321,7 +1356,14 @@ fn filters(ui: &mut Ui, d: &mut VgDialog, model: &Model, shown: &Graphics, enabl
     // A template's filters are only shown: editing them would go to the draft, which doesn't hold them.
     let start = bimcraft_core::styles::default_of("");
     let rows: Vec<Row> = (shown.filters.iter().enumerate())
-        .map(|(i, a)| Row { pick: Pick::Filter(i), name: a.filter.clone(), over: a.over.clone(), start, sub: false, fold: None })
+        .map(|(i, a)| Row {
+            pick: Pick::Filter(i),
+            name: a.filter.clone(),
+            over: a.over.clone(),
+            start: start.clone(),
+            sub: false,
+            fold: None,
+        })
         .collect();
     for (pick, o) in table(ui, d, model, &rows, &Columns { cells: &Cell::ALL, detail: false }, enabled) {
         put(d, model, &pick, o);
@@ -1396,7 +1438,7 @@ fn scan_colours(ui: &mut Ui, d: &mut VgDialog, model: &Model, shown: &Graphics, 
 
 fn elements(ui: &mut Ui, d: &mut VgDialog, model: &Model, selection: &[Id]) {
     let rows: Vec<Row> = (d.listed.iter())
-        .filter_map(|id| model.elements.get(id).map(|e| (*id, e.category())))
+        .filter_map(|id| model.elements.get(id).map(|e| (*id, model.filed_category(e))))
         .map(|(id, cat)| Row {
             pick: Pick::Element(id),
             name: element_name(model, id),
@@ -1462,7 +1504,7 @@ fn imported_layers(ui: &mut Ui, d: &mut VgDialog, model: &Model) {
         ui.label(RichText::new(t("The project has no CAD drawings: Insert > Import CAD brings one in.")).color(pal().muted));
         return;
     }
-    ui.label(RichText::new(t("Layers this view shows of each drawing")).strong());
+    crate::style::section(ui, t("Layers this view shows of each drawing"));
     ScrollArea::vertical().max_height(150.0).auto_shrink([false, true]).id_salt("vg-layers").show(ui, |ui| {
         for (name, cad) in &model.cads {
             egui::CollapsingHeader::new(name).id_salt(("vg-cad", name)).default_open(model.cads.len() == 1).show(ui, |ui| {
@@ -1573,7 +1615,7 @@ pub(crate) fn pen_name(p: Pen) -> String {
 /// A style's four settings, each with a box to override it: the line's colour, weight and dash, and
 /// the fill's colour. `section` names which, `weight` is the weight a new override starts at.
 fn style_rows(ui: &mut Ui, section: &str, s: &mut Style, weight: Pen) {
-    ui.label(RichText::new(t(section)).strong());
+    crate::style::section(ui, t(section));
     Grid::new(("vg-style", section)).num_columns(2).spacing(vec2(16.0, 4.0)).show(ui, |ui| {
         line_rows(ui, section, s, weight);
         fill_row(ui, section, s);
