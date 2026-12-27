@@ -96,7 +96,7 @@ fn a_section_s_dimensions_count_the_risers_and_find_the_least_headroom() {
     assert!(places.iter().zip(&values).all(|(p, v)| !p.leader && p.size[0] < *v), "{places:?} {values:?}");
     assert_eq!(made[2].1, ["10 treads at 11\" = 9'-2\""], "{r}");
     // A floor over the foot of the stair: the headroom is measured under it, and follows it.
-    run(&mut s, "floor", json!({"boundary": [[-500, -700], [2000, -700], [2000, 700], [-500, 700]], "offset": 3657.6}));
+    run(&mut s, "floor", json!({"boundary": [[-500, -700], [2000, -700], [2000, 600], [-500, 600]], "offset": 3657.6}));
     let r = run(&mut s, "stair_dimensions", json!({"id": id, "view": view}));
     let head = placed(&r);
     assert_eq!(head.len(), 1, "only the headroom is new: {r}");
