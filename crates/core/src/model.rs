@@ -541,10 +541,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// it while the sheet has none of the list's ([`Model::sheet_revision`]). A build that reads up to 28 would leave the list out and
 /// letter a GUID.
 ///
-/// 32: a project may hold dormer cuts (the `dormercut` category) and a roof the holes they make in it (`Roof::dormer_cuts`),
+/// 33: a project may hold dormer cuts (the `dormercut` category) and a roof the holes they make in it (`Roof::dormer_cuts`),
 /// which a build that reads up to 29 can't open: it knows no element of that kind. A file of 29 holds none, and needs no step.
-/// 30 and 31 are other changes', on their way.
-pub const FORMAT: u32 = 32;
+/// 30 to 32 are other changes', on their way.
+pub const FORMAT: u32 = 33;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -10099,7 +10099,7 @@ impl Model {
         // 26 to 27 (schedules' formula units, key tables, checks and snapshots, rooms not placed, column schedules, photos) has
         // none either: a file of 26 holds none of them.
         // 27 to 28 (areas: the starter sets in the project's language) and 28 to 29 (the list of revisions) are below.
-        // 29 to 32 (dormer cuts) has no step: a file of 29 holds none.
+        // 29 to 33 (dormer cuts) has no step: a file of 29 holds none.
         self.codes_from_386();
         // A material's patterns behind its foreground and its parameters need no step: a file without them has none.
         // A project older than format 21 had no material weights. From 21 onward a
