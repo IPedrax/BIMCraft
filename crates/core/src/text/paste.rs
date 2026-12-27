@@ -375,6 +375,11 @@ impl<'a> Iterator for Tokens<'a> {
                 self.0 = c.find("-->").map_or("", |i| &c[i + 3..]);
                 continue;
             }
+            // Looked at before its end is: a < that begins nothing may come again and again.
+            if !tag.starts_with(|c: char| c.is_ascii_alphabetic() || matches!(c, '/' | '!' | '?')) {
+                self.0 = tag;
+                return Some(Token::Text("<"));
+            }
             // Its end is a > outside its attributes' quotes.
             let mut quote = None;
             let end = tag.char_indices().take(MAX_TAG).find(|&(_, c)| {
@@ -387,11 +392,6 @@ impl<'a> Iterator for Tokens<'a> {
                 false
             });
             let end = end.map(|e| e.0).or_else(|| tag.find('>'));
-            let first = tag.chars().next();
-            if !first.is_some_and(|c| c.is_ascii_alphabetic() || matches!(c, '/' | '!' | '?')) {
-                self.0 = tag;
-                return Some(Token::Text("<"));
-            }
             let Some(end) = end else {
                 self.0 = "";
                 return None;

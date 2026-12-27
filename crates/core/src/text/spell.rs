@@ -20,6 +20,8 @@ const MAX_FOUND: usize = 1000;
 const MAX_SUGGESTED: usize = 6;
 /// What the dictionary may unpack to.
 const MAX_BYTES: u64 = 8 << 20;
+/// The words of one or two letters that are run together with the next.
+const SHORT: [&str; 16] = ["a", "an", "as", "at", "be", "by", "if", "in", "is", "it", "no", "of", "on", "or", "to", "we"];
 /// Capitals up to this long are an abbreviation's: GWB, TYP, HVAC.
 const ABBREVIATION: usize = 4;
 
@@ -207,7 +209,15 @@ pub fn suggest(word: &str, english: English) -> Vec<String> {
             let (mut a, mut b) = (low.clone(), its);
             a.sort_unstable();
             b.sort_unstable();
-            near.push((d * 10 + usize::from(w.rank) + first - if a == b || vowels { 4 } else { 0 }, w.word.to_string()));
+            // The word itself, but for its capital: a day or a name.
+            let likely = if d == 0 {
+                8
+            } else if a == b || vowels {
+                12
+            } else {
+                16
+            };
+            near.push((d * 10 + usize::from(w.rank) + first + likely, w.word.to_string()));
         }
     }
     // Two words run together.
@@ -217,14 +227,14 @@ pub fn suggest(word: &str, english: English) -> Vec<String> {
             .binary_search_by(|x| x.word.cmp(&w))
             .ok()
             .and_then(|i| words().get(i))
-            .is_some_and(|x| x.rank < 2 && (w.len() > 1 || w == "a"))
+            .is_some_and(|x| x.rank < 2 && (w.len() > 2 || SHORT.contains(&w.as_str())))
     };
     for i in 1..low.len() {
         if let Some((a, b)) = low.split_at_checked(i)
             && common(a)
             && common(b)
         {
-            near.push((5, a.iter().chain(&[' ']).chain(b).collect()));
+            near.push((17, a.iter().chain(&[' ']).chain(b).collect()));
         }
     }
     near.sort();
@@ -290,10 +300,16 @@ mod tests {
             ("alot", "a lot"),
             ("wainscotting", "wainscoting"),
             ("seperate", "separate"),
+            ("monday", "Monday"),
+            ("inthe", "in the"),
+            ("metre", "meter"),
+            ("centre", "center"),
         ] {
             let near = suggest(typed, English::American);
             assert_eq!(near.first().map(String::as_str), Some(meant), "{typed}: {near:?}");
         }
+        // Of a word that is right, others near it.
+        assert!(!suggest("wall", English::American).is_empty());
         assert!(suggest("xqzvbkjw", English::Both).is_empty() && suggest(&"a".repeat(500), English::Both).is_empty());
     }
 

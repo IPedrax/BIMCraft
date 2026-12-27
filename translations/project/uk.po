@@ -390,7 +390,7 @@ msgid "Copper"
 msgstr "Мідь"
 
 #: crates/core/src/commands.rs:5161
-#: crates/core/src/commands.rs:29651
+#: crates/core/src/commands.rs:29662
 msgid "Copy"
 msgstr "Копіювати"
 
@@ -503,7 +503,7 @@ msgstr "Знесення"
 msgid "Density"
 msgstr "Щільність"
 
-#: crates/core/src/commands.rs:29478
+#: crates/core/src/commands.rs:29489
 msgid "Dependent"
 msgstr "Залежний"
 
@@ -529,7 +529,7 @@ msgid "Desk"
 msgstr "Письмовий стіл"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:29097
+#: crates/core/src/commands.rs:29108
 msgid "Detail"
 msgstr "Деталь"
 
@@ -600,7 +600,7 @@ msgstr "Подвійне навісне"
 msgid "Down Conductor"
 msgstr "Струмовідвід"
 
-#: crates/core/src/commands.rs:29168
+#: crates/core/src/commands.rs:29179
 msgid "Drafting"
 msgstr "Креслярський вид"
 
@@ -648,9 +648,9 @@ msgstr "Електрика: освітлення"
 msgid "Electrical Power"
 msgstr "Електрика: живлення"
 
-#: crates/core/src/commands.rs:28807
-#: crates/core/src/commands.rs:28838
-#: crates/core/src/commands.rs:37440
+#: crates/core/src/commands.rs:28818
+#: crates/core/src/commands.rs:28849
+#: crates/core/src/commands.rs:37451
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Фасад"
@@ -1211,7 +1211,7 @@ msgid "Membrane"
 msgstr "Мембрана"
 
 #: crates/core/src/commands.rs:8700
-#: crates/core/src/commands.rs:34691
+#: crates/core/src/commands.rs:34702
 #: crates/core/src/curtain.rs:336
 #: crates/core/src/family.rs:5567
 #: crates/core/src/model.rs:12104
@@ -1900,8 +1900,8 @@ msgstr "Стяжка"
 msgid "Seat Height"
 msgstr "Висота сидіння"
 
-#: crates/core/src/commands.rs:28691
-#: crates/core/src/commands.rs:37439
+#: crates/core/src/commands.rs:28702
+#: crates/core/src/commands.rs:37450
 #: crates/core/src/schedule.rs:1877
 #: crates/core/src/schedule.rs:1905
 msgid "Section"
@@ -2311,7 +2311,7 @@ msgstr "Розмір блока"
 msgid "Unit Width"
 msgstr "Ширина блока"
 
-#: crates/core/src/commands.rs:30045
+#: crates/core/src/commands.rs:30056
 msgid "Unnamed"
 msgstr "Без назви"
 

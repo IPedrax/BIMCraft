@@ -12,7 +12,7 @@ use egui::{Align, Context, Grid, Id as UiId, Layout, Pos2, RichText, ScrollArea,
 use serde_json::json;
 
 use crate::BimApp;
-use crate::find_replace::{FIELD, WIDTH, Where, beside, options, where_row, words_round};
+use crate::find_replace::{FIELD, WIDTH, Where, beside, options, replaced, where_row, words_round};
 use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::style::pal;
@@ -34,6 +34,8 @@ pub(crate) struct Spelling {
     texts: Vec<Hit>,
     near: Vec<String>,
     with: String,
+    /// What the last change left in groups.
+    left: Option<String>,
     at: Option<Pos2>,
 }
 
@@ -95,6 +97,7 @@ impl BimApp {
             texts: Vec::new(),
             near: Vec::new(),
             with: String::new(),
+            left: None,
             at: None,
         });
     }
@@ -130,7 +133,7 @@ impl BimApp {
                 0 => t("No misspelled words.").to_string(),
                 n => tf("{} words are not in the dictionary. Click one to see it.", &[&n.to_string()]),
             };
-            ui.label(RichText::new(said).color(pal().muted));
+            ui.label(RichText::new(d.left.clone().unwrap_or(said)).color(pal().muted));
             let row = ui.spacing().interact_size.y;
             // As tall however many are left, and the suggestions as tall as two rows of them: the buttons stay under the pointer.
             ScrollArea::vertical().auto_shrink([false, false]).min_scrolled_height(150.0).max_height(150.0).show_rows(
@@ -139,7 +142,7 @@ impl BimApp {
                 words.len(),
                 |ui, rows| {
                     for (word, count) in words.get(rows).unwrap_or_default() {
-                        let text = if *count > 1 { format!("{word}   ×{count}") } else { word.clone() };
+                        let text = if *count > 1 { format!("{word}   {}", tf("{} times", &[&count.to_string()])) } else { word.clone() };
                         if ui.add(egui::Button::selectable(d.word.as_ref() == Some(word), text).truncate()).clicked() {
                             pick = Some(word.clone());
                         }
@@ -196,6 +199,7 @@ impl BimApp {
         }
         let mut show = pick.is_some();
         if let Some(word) = pick {
+            d.left = None;
             d.pick(&m, view, Some(word));
         } else if let Some(word) = d.word.clone().filter(|_| ignore || add || one || all) {
             if ignore {
@@ -214,7 +218,8 @@ impl BimApp {
                     p["view"] = json!(q.view);
                     p["ids"] = json!(q.ids);
                 }
-                self.run("find_replace", p);
+                let done = self.run("find_replace", p);
+                d.left = done.filter(|d| !d["in_groups"].is_null()).map(|d| replaced(&d));
             }
             d.look(&Arc::clone(&self.session.model), view);
             show = true;
