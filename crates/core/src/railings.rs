@@ -4,13 +4,14 @@
 
 use crate::geom::{self, P2};
 use crate::model::{
-    AtPosts, Element, Fitting, Grows, Guid, MAX_BALUSTERS, MAX_POINTS, Model, PanelPart, PartAt, PartShape, PlaceOn, Placing, PostKind,
-    PostPart, RailPart, RailProfile, Railing, RailingPartEdit, RailingPartKind, RailingPlace, RailingType, Transition,
+    AtPosts, BracketTo, Element, Fitting, Grows, Guid, MAX_BALUSTERS, MAX_POINTS, Model, PanelPart, PartAt, PartShape, PlaceOn, Placing,
+    PostKind, PostPart, RailPart, RailProfile, Railing, RailingPartEdit, RailingPartKind, RailingPlace, RailingType, Transition,
 };
 use crate::runs::Geom;
 use crate::view3d::P3;
 use crate::walls::Plane;
 
+pub mod brackets;
 pub mod cap;
 pub mod hand;
 pub mod junction;
@@ -196,6 +197,8 @@ pub struct Part {
     pub added: Option<usize>,
     /// Whether it is a post taken out by hand: not there, listed to be put back.
     pub gone: bool,
+    /// Whether it is a bracket of the rail it is of, not the rail: its own material stays, and it runs on nowhere.
+    pub bracket: bool,
     /// The material its type gives it, which a family's form with none of its own takes.
     own: String,
 }
@@ -203,7 +206,17 @@ pub struct Part {
 /// A family's form as part `at` of a railing: of its own material, or else of what the railing type gives it (`own`).
 fn upright_part(u: uprights::Upright, material: String, own: &str, which: Which, at: &PartAt, place: RailingPlace) -> Part {
     let material = if material.is_empty() { own.to_string() } else { material };
-    Part { piece: Piece::Upright(u), material, which, at: at.clone(), place, added: None, gone: false, own: own.to_string() }
+    Part {
+        piece: Piece::Upright(u),
+        material,
+        which,
+        at: at.clone(),
+        place,
+        added: None,
+        gone: false,
+        bracket: false,
+        own: own.to_string(),
+    }
 }
 
 impl Piece {
@@ -440,7 +453,7 @@ pub fn edited(m: &Model, t: &RailingType, parts: &mut Vec<Part>, edits: &[Railin
             Some(p) => {
                 plain_ones += 1;
                 let piece = plain_upright(p, P2(foot[0], foot[1]), along, foot[2], foot[2] + h);
-                vec![Part { piece, material: own.clone(), which, at: e.at.clone(), place, added, gone: false, own }]
+                vec![Part { piece, material: own.clone(), which, at: e.at.clone(), place, added, gone: false, bracket: false, own }]
             }
             None => forms.into_iter().map(|(u, material)| Part { added, ..upright_part(u, material, &own, which, &e.at, place) }).collect(),
         };
@@ -451,7 +464,7 @@ pub fn edited(m: &Model, t: &RailingType, parts: &mut Vec<Part>, edits: &[Railin
         let i = i.min(parts.len());
         parts.splice(i..i, made);
     }
-    for p in parts.iter_mut() {
+    for p in parts.iter_mut().filter(|p| !p.bracket) {
         let Some(e) = edits.iter().find(|e| e.at == p.at) else { continue };
         if let Some(mat) = &e.material {
             p.material.clone_from(mat);
@@ -821,8 +834,29 @@ pub fn build(
                     place,
                     added: None,
                     gone: false,
+                    bracket: false,
                     own: r.material.clone(),
                 });
+            }
+        }
+        if let Some(b) = &r.bracket {
+            for s in brackets::places(b, &at_posts, len).into_iter().take(MAX_BALUSTERS as usize) {
+                for bar in brackets::at(b, r, line, s, r.offset + across, &pieces, flip) {
+                    // Of the piece of the rail it carries.
+                    let k = line.point(s).and_then(|(p, ..)| nearest_piece(&pieces, p)).unwrap_or(0);
+                    let w = bar.width;
+                    out.push(Part {
+                        piece: Piece::Sweep { path: bar.path, profile: circle(w / 2.0), width: w, depth: w, round: true },
+                        material: b.material.clone(),
+                        which: Which::Rail(ri),
+                        at: PartAt { kind: RailingPartKind::Rail, name: r.name.clone(), index: k },
+                        place: piece_place(&pieces, k),
+                        added: None,
+                        gone: false,
+                        bracket: true,
+                        own: b.material.clone(),
+                    });
+                }
             }
         }
     }
@@ -954,7 +988,7 @@ pub fn build(
         }
         let piece = plain_upright(p, c, u, bottom, up);
         let own = p.material.clone();
-        out.push(Part { piece, material: own.clone(), which: Which::Post(pi), at: named, place, added, gone, own });
+        out.push(Part { piece, material: own.clone(), which: Which::Post(pi), at: named, place, added, gone, bracket: false, own });
     }
     if let Some(pn) = &panel {
         let rise = match rail(&pn.top) {
@@ -1004,6 +1038,7 @@ pub fn build(
                     place: hand::place(&stretches, len, (s0 + s1) / 2.0),
                     added: None,
                     gone: false,
+                    bracket: false,
                     own: pn.material.clone(),
                 });
             }
@@ -1312,6 +1347,16 @@ impl Host {
             .map(|r| (r.z.1 - r.z.0) / f64::from(r.risers) / r.going())
             .fold(0.0, f64::max)
     }
+}
+
+/// Which of a rail's centre lines `pieces` passes nearest to `p` in plan.
+fn nearest_piece(pieces: &[Vec<P3>], p: P2) -> Option<usize> {
+    let off = |w: &[P3]| match w {
+        [a, b, ..] => geom::dist_to_segment(p, P2(a[0], a[1]), P2(b[0], b[1])),
+        _ => f64::MAX,
+    };
+    let far = |path: &Vec<P3>| path.windows(2).map(off).fold(f64::MAX, f64::min);
+    pieces.iter().enumerate().min_by(|a, b| far(a.1).total_cmp(&far(b.1))).map(|(k, _)| k)
 }
 
 /// How far `p` is from the edge of `ring`.
@@ -1762,6 +1807,8 @@ pub fn straighten(line: &[(P2, f64, bool)], extra: f64) -> Vec<(P2, f64)> {
     out
 }
 
+/// How wide a bracket's arm is, how far it drops and how far it reaches, at most, mm.
+const MAX_BRACKET: f64 = 1000.0;
 /// The widest cap a rail has over a post, and the farthest a post runs past a rail that ends in it, mm.
 const MAX_CAP: f64 = 1000.0;
 const MAX_PAST: f64 = 2000.0;
@@ -1843,6 +1890,30 @@ pub fn check_type(m: &Model, n: &str, t: &RailingType) -> Result<(), String> {
         }
         if r.extend_start < 0.0 || r.extend_end < 0.0 {
             return Err(format!("{what}: a rail runs on 0 mm or more past its ends"));
+        }
+        if let Some(b) = &r.bracket {
+            for (k, v) in [("width", b.width), ("drop", b.drop)] {
+                if !(1.0..=MAX_BRACKET).contains(&v) {
+                    return Err(format!("{what}: its bracket's `{k}` is from 1 to {MAX_BRACKET} mm, not {v}"));
+                }
+            }
+            if !(0.0..=MAX_BRACKET).contains(&b.reach) || (b.to == BracketTo::Wall && b.reach < b.width) {
+                return Err(format!(
+                    "{what}: its bracket's `reach`, how far the wall is from the rail's middle, is up to {MAX_BRACKET} mm and more than the arm is wide"
+                ));
+            }
+            if b.spacing != 0.0 && !(50.0..=crate::model::MAX_COORD).contains(&b.spacing) {
+                return Err(format!("{what}: its brackets stand 50 mm apart or more, or 0 for one at each post"));
+            }
+            if b.spacing == 0.0 && (b.to == BracketTo::Wall || !t.posts.iter().any(|p| p.kind == PostKind::Post)) {
+                return Err(format!("{what}: with no post to carry it, its brackets say how far apart they stand (`spacing`)"));
+            }
+            if r.at_posts == AtPosts::Stops {
+                return Err(format!(
+                    "{what}: a rail that stops at the posts is carried by them; take its bracket off, or set `at_posts` to beside"
+                ));
+            }
+            material(&format!("{what} bracket"), &b.material)?;
         }
         material(&what, &r.material)?;
         check_values(m, &what, RailingPartKind::Rail.category(), &r.params, crate::model::Scope::Type)?;

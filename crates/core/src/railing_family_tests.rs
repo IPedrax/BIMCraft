@@ -986,3 +986,93 @@ fn what_a_hand_changed_stays_where_it_stood_when_the_path_is_redrawn() {
     run(&mut s, "move", json!({"ids": [id], "by": [500, 0]}));
     assert_eq!(tall(&s), [(-1500.0, 1400.0), (1500.0, 1300.0)]);
 }
+
+/// The brackets of railing `id`: each bar's points, and how wide it is.
+fn bars(s: &Session, id: u64) -> Vec<(Vec<P3>, f64)> {
+    let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+    let made = crate::railings::parts(&s.model, rl).into_iter().filter(|p| p.bracket);
+    made.map(|p| if let Piece::Sweep { path, width, .. } = p.piece { (path, width) } else { panic!() }).collect()
+}
+
+#[test]
+fn a_handrail_beside_a_guard_is_carried_on_brackets_off_its_posts() {
+    let mut s = Session::new();
+    let ty = |hand: Value| {
+        json!({"category": "railing", "name": "Guard", "rails": [{"name": "Top", "width": 40, "height": 1067, "role": "guard"}, hand],
+        "posts": [{"name": "Post", "width": 40, "spacing": 1000, "top": "Top"}]})
+    };
+    let hand = |more: Value| {
+        let mut h =
+            json!({"name": "Hand", "shape": "circle", "width": 38, "height": 900, "offset": -80, "at_posts": "beside", "role": "handrail"});
+        h.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        h
+    };
+    run(&mut s, "type", ty(hand(json!({"bracket": {}}))));
+    let id = run(&mut s, "railing", json!({"path": [[0, 0], [3000, 0]], "type": "Guard"}))["ids"][0].as_u64().unwrap();
+    let made = bars(&s, id);
+    assert_eq!(made.len(), 4, "one at each post: {made:?}");
+    for ((path, width), x) in made.iter().zip([0.0, 1000.0, 2000.0, 3000.0]) {
+        let (a, b) = (path[0], path[path.len() - 1]);
+        assert_eq!(*width, 12.0);
+        // Out of the post, 60 under the rail's underside, across and up into the rail.
+        assert!((a[0] - x).abs() < 0.01 && a[1].abs() < 0.01 && (a[2] - (900.0 - 38.0 - 60.0)).abs() < 0.01, "{path:?}");
+        assert!((b[1] + 80.0).abs() < 0.01 && b[2] > 862.0 && b[2] < 881.0, "{path:?}");
+    }
+    // A flipped railing has its handrail, and the brackets, on the other side.
+    run(&mut s, "modify", json!({"id": id, "flip": true}));
+    assert!(bars(&s, id).iter().all(|(p, _)| (p[p.len() - 1][1] - 80.0).abs() < 0.01));
+    // Run on by hand, or of a material of its own, the rail alone; left out, its brackets go too.
+    run(&mut s, "railing_part", json!({"id": id, "part": {"kind": "rail", "name": "Hand", "index": 0}, "extend_end": 300}));
+    assert_eq!(bars(&s, id).len(), 4);
+    assert!(bars(&s, id).iter().all(|(p, _)| p.iter().all(|q| q[0] < 3000.1)));
+    let file = crate::ifc::export(&s.model);
+    assert!(file.contains(".GUARDRAIL.") && file.contains(".HANDRAIL."));
+    run(&mut s, "railing_part", json!({"id": id, "part": {"kind": "rail", "name": "Hand", "index": 0}, "exclude": true}));
+    assert!(bars(&s, id).is_empty());
+    // What can't be is refused, saying what to do.
+    for (more, why) in [
+        (json!({"bracket": {"to": "wall", "reach": 60}}), "spacing"),
+        (json!({"bracket": {"to": "wall", "spacing": 1000}}), "reach"),
+        (json!({"bracket": {"width": 0}}), "width"),
+        (json!({"bracket": {"drop": 1e9}}), "drop"),
+        (json!({"bracket": {"spacing": 5}}), "50 mm"),
+        (json!({"bracket": {"material": "Unobtainium"}}), "Unobtainium"),
+        (json!({"bracket": {}, "at_posts": "stops"}), "beside"),
+    ] {
+        let e = fails(&mut s, "type", ty(hand(more)));
+        assert!(e.contains(why), "{e}");
+    }
+}
+
+#[test]
+fn a_wall_handrail_up_a_stair_stands_on_brackets_off_the_wall() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "type",
+        json!({"category": "railing", "name": "Wall rail", "rails": [{"name": "Hand", "shape": "circle", "width": 38, "height": 900, "at_posts": "beside",
+            "role": "handrail", "bracket": {"to": "wall", "spacing": 1200, "reach": 60}}]}),
+    );
+    let stair = run(&mut s, "stair", json!({"start": [0, 0], "angle": 90, "width": 1200}))["id"].as_u64().unwrap();
+    let id = run(&mut s, "railing", json!({"host": stair, "side": "left", "type": "Wall rail"}))["ids"][0].as_u64().unwrap();
+    let made = bars(&s, id);
+    assert!(made.len() >= 6 && made.len() % 2 == 0, "an arm and its plate each: {made:?}");
+    let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+    let line = crate::stairs::railing(&s.model, rl);
+    let x = line[0].0.0;
+    let mut last = f64::MIN;
+    for pair in made.chunks(2) {
+        let (arm, plate) = (&pair[0].0, &pair[1]);
+        assert!((arm[0][0] - (x - 60.0)).abs() < 0.01, "the wall is to the left, going up: {arm:?}");
+        assert!((plate.0[0][0] - (x - 60.0)).abs() < 0.01 && plate.1 > pair[0].1 * 3.0, "{plate:?}");
+        assert!(arm[0][1] - last < 1200.1 || last == f64::MIN);
+        assert!(arm[arm.len() - 1][2] > arm[0][2] + 50.0, "turned up into the rail");
+        last = arm[0][1];
+    }
+    // As far from the wall whatever the stair is built like: it stands on no stringer.
+    run(&mut s, "type", json!({"category": "stair", "name": "Steel", "construction": "stringers", "stringer_width": 38}));
+    run(&mut s, "modify", json!({"id": stair, "type": "Steel"}));
+    let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+    assert!(rl.over_stringer);
+    assert_eq!(crate::stairs::railing(&s.model, rl)[0].0.0, x);
+}

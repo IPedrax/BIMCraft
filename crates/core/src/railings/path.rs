@@ -363,6 +363,11 @@ fn round(pts: &[P3], corner: f64, bend: f64, thick: f64) -> Vec<P3> {
     out
 }
 
+/// `pts` with each bend rounded by `radius`.
+pub(super) fn rounded(pts: &[P3], radius: f64) -> Vec<P3> {
+    round(pts, radius, radius, 0.0)
+}
+
 /// Each stretch of `path` (repeated points left out) as `profile` stands at its two ends: its section level across (to its
 /// left) while the stretch is not upright, carried on unturned up an upright one (a gooseneck's rise), and cut at each
 /// bend on the plane halving it, so the stretch is a straight prism whose faces are flat and whose edges run along it; where

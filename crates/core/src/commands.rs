@@ -34346,7 +34346,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 p,
                 "rails",
                 old.rails,
-                "[{name, shape?: rectangle|circle, width, depth?, profile?: {family, type} (a profile family's type, in place of shape, width and depth), height, offset?, material?, bend?, corner?, fitting?: usual|eased|mitred, at_posts?: over|stops|beside, cap?, extend_start?, extend_end?, params?}, …]",
+                "[{name, shape?: rectangle|circle, width, depth?, profile?: {family, type} (a profile family's type, in place of shape, width and depth), height, offset?, material?, bend?, corner?, fitting?: usual|eased|mitred, at_posts?: over|stops|beside, cap?, role?: guard|handrail|both, bracket?: {to?: post|wall, spacing? (0: at each post), width?: 12, drop?: 60, reach? (the wall from the rail's middle, left of the line, right when flipped), material?}, extend_start?, extend_end?, params?}, …]",
             )?;
             let posts = part(
                 c,
