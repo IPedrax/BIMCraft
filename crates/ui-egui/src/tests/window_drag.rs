@@ -18,6 +18,27 @@ fn capture(h: &mut Harness<BimApp>, from: Pos2, to: Pos2) {
     assert!(h.state().orbit.placement_drag_active(), "window body took the primary drag");
 }
 
+/// A window on a level of its own, not its wall's, goes where the mouse takes it: its sill as people read it is above that level.
+#[test]
+fn a_window_on_its_own_level_drags_as_one_on_its_walls() {
+    let mut h = app(WALL);
+    press(&mut h, "Default 3D View");
+    let id = ids(&h, "window")[0];
+    h.state_mut().session.execute("modify", &json!({"id": id, "level": "Level 2"})).unwrap();
+    h.run();
+    let original = opening(&h.state().session.model, id);
+    assert!(original.level.is_some() && original.sill == 900.0, "{original:?}");
+    let from = h.state().screen3([2000.0, 0.0, 1500.0]);
+    let to = h.state().screen3([3600.0, 0.0, 1850.0]);
+    click_at(&mut h, from);
+    capture(&mut h, from, to);
+    h.event(button(to, false));
+    h.run();
+    let moved = opening(&h.state().session.model, id);
+    assert!((moved.offset - 3600.0).abs() <= 1.0 && (moved.sill - 1250.0).abs() <= 1.0, "{moved:?}");
+    assert_eq!(moved.level, original.level);
+}
+
 #[test]
 fn hosted_window_drag_moves_the_cut_and_commits_once() {
     let mut h = app(WALL);

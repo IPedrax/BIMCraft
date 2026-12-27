@@ -612,6 +612,7 @@ pub enum Evaluated {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Evaluation {
     /// Fully resolved type and instance parameters, sufficient for exact standalone replay.
+    #[serde(with = "replay_parameters")]
     pub parameters: BTreeMap<String, Val>,
     pub values: BTreeMap<String, Evaluated>,
     pub order: Vec<String>,
@@ -626,6 +627,43 @@ pub struct Evaluation {
     #[serde(skip)]
     winding: Option<(P3, P3)>,
 }
+// A replay carries no family parameter declarations. Distinguish a price from text containing the same decimal.
+mod replay_parameters {
+    use super::*;
+    use crate::family::Currency;
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(untagged)]
+    enum Saved<T> {
+        Price { currency: Currency },
+        Other(T),
+    }
+
+    pub(super) fn serialize<S: serde::Serializer>(values: &BTreeMap<String, Val>, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_map(values.iter().map(|(name, val)| {
+            let saved = match val {
+                Val::Currency(price) => Saved::Price { currency: *price },
+                _ => Saved::Other(val),
+            };
+            (name, saved)
+        }))
+    }
+
+    pub(super) fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<String, Val>, D::Error> {
+        let values = BTreeMap::<String, Saved<Val>>::deserialize(d)?;
+        Ok(values
+            .into_iter()
+            .map(|(name, saved)| {
+                let val = match saved {
+                    Saved::Price { currency } => Val::Currency(currency),
+                    Saved::Other(value) => value,
+                };
+                (name, val)
+            })
+            .collect())
+    }
+}
+
 impl Evaluation {
     pub fn replay(&self, definition: &Definition) -> Evaluation {
         definition.evaluate(&self.parameters, &self.placement)
@@ -706,6 +744,7 @@ pub fn read(expr: &Expr, values: &BTreeMap<String, Val>) -> Result<f64, String> 
         }
         Expr::Formula(s) => crate::family::eval(s, &mut |key| match values.get(key) {
             Some(Val::Number(n)) => Ok(*n),
+            Some(Val::Currency(n)) => Ok(n.number()),
             _ => Err(format!("Unknown numeric parameter `{key}`")),
         })?,
     };

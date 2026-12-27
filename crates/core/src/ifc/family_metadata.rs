@@ -49,7 +49,10 @@ fn properties(f: &Family, values: &BTreeMap<String, Val>, type_only: bool) -> Ve
                 (Kind::Volume, Val::Number(x)) => ("IFCVOLUMEMEASURE", ratio(x / 1e9)),
                 (Kind::Integer, Val::Number(x)) => ("IFCINTEGER", (*x as i64).to_string()),
                 (Kind::YesNo, Val::Number(x)) => ("IFCBOOLEAN", if *x == 0.0 { ".F." } else { ".T." }.into()),
-                (Kind::Text | Kind::Material | Kind::Url, Val::Text(t)) => ("IFCTEXT", s(t)),
+                (Kind::Text | Kind::MultilineText | Kind::Material | Kind::Url, Val::Text(t)) => ("IFCTEXT", s(t)),
+                // A family price has no project currency unit. Keep all four decimal places, including large amounts.
+                (Kind::Currency, Val::Currency(n)) => ("IFCTEXT", s(&n.to_string())),
+                (Kind::Image, _) => return None,
                 (Kind::FamilyType, v) => ("IFCTEXT", s(&crate::family::said_choice(v))),
                 _ => return None,
             };
@@ -89,6 +92,8 @@ impl Step {
         let attributes = classes::class(&entity).and_then(|c| c.2);
         if let Some(attributes) = attributes.filter(|_| self.schema != Schema::Ifc2x3 || v2x3::has_type(&class)) {
             let says = f.kind.is_some() || f.remembered().is_some();
+            // A column is one, as the project's own types of columns say.
+            let says = says || kind == ".COLUMN.";
             let predefined = if kind.is_empty() || says && kind != ".USERDEFINED." { &kind } else { ".NOTDEFINED." };
             let (before, after) = classes::around(attributes);
             let key = (class, before, after, format!("{name}:{type_name}"), None, Some((name.to_string(), variant)));

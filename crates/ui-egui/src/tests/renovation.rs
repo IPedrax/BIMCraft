@@ -41,7 +41,7 @@ fn a_wall_drawn_to_demolish_stands_before_the_work_and_comes_down_in_it_in_both_
         push(&mut h, "Draw To Demolish");
         assert_eq!(h.state().drawn_as, Some(bimcraft_core::phasing::Status::Demolished), "rev {rev}");
         let down = draw_wall(&mut h, P2(2000.0, 1500.0), P2(6000.0, 1500.0));
-        assert_eq!(phases(&h, down), (None, Some(json!(NEW))), "rev {rev}: the first phase, taken down in the work");
+        assert_eq!(phases(&h, down), (None, Some(json!("Demolition"))), "rev {rev}: the first phase, taken down in Demolition");
         // It stays chosen in any view, until another is.
         push(&mut h, "Draw New");
         let new = draw_wall(&mut h, P2(2000.0, 3000.0), P2(6000.0, 3000.0));
@@ -65,7 +65,7 @@ fn a_status_drawn_in_is_read_against_the_phase_the_view_shows() {
     h.run();
     push(&mut h, "Draw To Demolish");
     let down = draw_wall(&mut h, P2(2000.0, 1500.0), P2(6000.0, 1500.0));
-    assert_eq!(phases(&h, down), (None, Some(json!(NEW))), "the view's phase is the work, the one before it what stands");
+    assert_eq!(phases(&h, down), (None, Some(json!("Demolition"))), "the view's phase is the work, Demolition before it what comes down");
     push(&mut h, "Draw New");
     let new = draw_wall(&mut h, P2(2000.0, 3000.0), P2(6000.0, 3000.0));
     assert_eq!(phases(&h, new), (Some(json!(NEW)), None));
@@ -93,7 +93,7 @@ fn the_selection_is_given_a_status_in_one_undo_step_and_says_the_one_it_has_in_b
         h.state_mut().selection = vec![door];
         h.run();
         push(&mut h, "Set To Demolish");
-        assert_eq!(phases(&h, door).1, Some(json!(NEW)), "rev {rev}");
+        assert_eq!(phases(&h, door).1, Some(json!("Demolition")), "rev {rev}");
         h.state_mut().selection = vec![wall, door];
         h.run();
         assert!(h.query_by_label("Selection: Mixed").is_some(), "rev {rev}");
@@ -125,7 +125,8 @@ fn the_palette_sets_which_phase_of_the_work_the_view_shows() {
 
 #[test]
 fn a_project_of_one_phase_greys_the_palette_out_and_says_what_it_needs() {
-    let mut h = palette(&format!("phase {{\"name\": \"Existing\", \"delete\": true}}\n{BOX}"), false);
+    let script = format!("phase {{\"name\": \"Existing\", \"delete\": true}}\nphase {{\"name\": \"Demolition\", \"delete\": true}}\n{BOX}");
+    let mut h = palette(&script, false);
     for b in ["Draw Existing", "Draw To Demolish", "Draw New"] {
         assert!(is_disabled(&h, Role::Button, b), "{b}");
     }

@@ -3,7 +3,7 @@
  "discipline": "architectural",
  "name": "No building code",
  "default": true,
- "note": "No code's numbers: wide ranges round common practice, so a stair is reported only when it is far from any stair one would build. Ramps and doors: forgiving numbers; rooms: no kind is checked.",
+ "note": "No code's numbers: wide ranges round common practice, so a stair is reported only when it is far from any stair one would build. Ramps and doors: forgiving numbers; rooms: no kind is checked; zoning: no limits, which a town sets for each plot.",
  "sections": {
   "stairs": {
    "riser": 180,
@@ -52,12 +52,21 @@
    "area_measure": "unstated",
    "unit_boundary": "unstated",
    "kinds": []
+  },
+  "zoning": {
+   "max_coverage_pct": 0.0,
+   "max_far": 0.0,
+   "min_setback_front": 0.0,
+   "min_setback_side": 0.0,
+   "min_setback_rear": 0.0,
+   "max_height": 0.0
   }
  },
  "kinds": {
   "stairs": "forgiving",
   "ramps": "forgiving",
   "doors": "forgiving",
-  "rooms": "forgiving"
+  "rooms": "forgiving",
+  "zoning": "forgiving"
  }
 }
