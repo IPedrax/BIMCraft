@@ -218,3 +218,44 @@ fn a_landing_is_framed_all_round_but_where_its_flights_meet_it() {
     let edge = pad.ring.iter().map(|q| q.0).fold(0.0, f64::max);
     assert!(near(fill, edge - 75.0), "{fill} {edge}");
 }
+
+#[test]
+fn no_pan_or_fill_reaches_into_a_stringer() {
+    let turns = json!([{"at": 6, "turn": 90, "winders": 3}]);
+    let narrower = json!([{"to": [2520, 0]}, {"to": [3920, 0], "landing": true}, {"to": [6720, 0], "width": 900}]);
+    for own in [
+        json!({"landings": turns}),
+        json!({"spiral": {"radius": 1200}}),
+        json!({"path": narrower}),
+        json!({"landings": [{"at": 9, "turn": 180}]}),
+    ] {
+        let (s, id) = stair(json!({}), own.clone());
+        let all = solids(&s, id);
+        let (pans, steel): (Vec<&Solid>, Vec<&Solid>) = all.iter().partition(|x| x.role == Role::Fill);
+        let mut held = 0;
+        for x in steel.iter().filter(|x| x.kind == K::Supports) {
+            let tris = x.shape.tris();
+            let (low, high) = reach(&tris, 2);
+            let c = crate::geom::centroid(x.shape.plain().0);
+            for p in &pans {
+                let (z0, z1) = reach(&p.shape.tris(), 2);
+                // A stringer's web and its flanges, where the fill is at their height.
+                if z1 > low && z0 < high {
+                    held += 1;
+                    assert!(!crate::geom::contains(p.shape.plain().0, c), "{own}: fill in the stringer at {c:?}");
+                }
+            }
+        }
+        assert!(held > 0, "{own}");
+        for x in &all {
+            volume(&x.shape.tris());
+        }
+    }
+}
+
+#[test]
+fn a_flight_s_stringers_reach_as_far_as_its_first_riser_leans() {
+    let (s, id) = stair(json!({}), json!({}));
+    let foot = |k: K| solids(&s, id).iter().filter(|x| x.kind == k).map(|x| reach(&x.shape.tris(), 0).0).fold(f64::MAX, f64::min);
+    assert!(near(foot(K::Risers), -25.0) && near(foot(K::Supports), -25.0));
+}
