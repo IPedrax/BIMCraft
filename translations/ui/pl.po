@@ -527,6 +527,10 @@ msgstr "Punkty okręgu, elipsy lub łuku wzdłuż ich osi: wschód, północ, za
 msgid "A city, a country, an EPSG code or words of a name: São Paulo, Germany, 31983, UTM 23S"
 msgstr "Miasto, kraj, kod EPSG lub część nazwy: São Paulo, Germany, 31983, UTM 23S"
 
+#: crates/ui-egui/src/draw.rs:26
+msgid "A closed line, such as a whole ellipse or a circle, has no end to trim or extend: split it first, or trim to it."
+msgstr ""
+
 #: crates/ui-egui/src/key_tables.rs:904
 msgid "A column needs a name."
 msgstr ""
@@ -668,6 +672,10 @@ msgstr ""
 #: crates/ui-rune/src/family/dialogs/param.rs:311
 msgid "A family type parameter needs the category of the families whose types it picks."
 msgstr "Parametr typu rodziny wymaga kategorii rodzin, których typy wybiera."
+
+#: crates/ui-egui/src/editor/linework.rs:217
+msgid "A family's plans draw up to {} symbols: draw fewer."
+msgstr ""
 
 #: crates/ui-egui/src/dialog.rs:156
 msgid "A file dialog is already open ({}). Close it or wait."
@@ -2120,6 +2128,10 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/views.rs:3764
 msgid "Align stretches a side of a text's box onto a straight line."
+msgstr ""
+
+#: crates/ui-egui/src/editor/views.rs:3312
+msgid "Align takes a form's straight edge, a side the view sees edge on, its end, or a point of an ellipse or a spline: click on its outline."
 msgstr ""
 
 #: crates/ui-egui/src/editor/views.rs:3276
@@ -5814,6 +5826,14 @@ msgstr "Szerokość środkowej belki policzkowej"
 msgid "Centre Stringer Width (Optional)"
 msgstr "Szerokość środkowej belki policzkowej (opcjonalnie)"
 
+#: crates/ui-egui/src/editor/linework.rs:266
+msgid "Centre X"
+msgstr ""
+
+#: crates/ui-egui/src/editor/linework.rs:267
+msgid "Centre Y"
+msgstr ""
+
 #: crates/ui-egui/src/canvas.rs:10757
 msgid "Centreline"
 msgstr "Linia środkowa"
@@ -7191,6 +7211,10 @@ msgstr "Kliknij punkt wskazany przez wprowadzone współrzędne współdzielone:
 msgid "Click the point the spot coordinate reads; it snaps."
 msgstr "Kliknij punkt, którego współrzędne są wyświetlane; zostanie przyciągnięty."
 
+#: crates/ui-egui/src/editor/sketch.rs:2178
+msgid "Click the points of the shape; Finish Edit Mode keeps what is drawn."
+msgstr ""
+
 #: crates/ui-egui/src/editor/sketch.rs:2123
 #: crates/ui-rune/src/messages.rs:76
 msgid "Click the points of the shape; Finish Edit Mode when the lines close into loops."
@@ -7247,6 +7271,10 @@ msgstr ""
 #: crates/ui-egui/src/draw.rs:816
 msgid "Click the spline's first control point."
 msgstr "Kliknij pierwszy punkt kontrolny splajnu."
+
+#: crates/ui-egui/src/editor/sketch.rs:2160
+msgid "Click the spline's points; Enter or a double click ends it, and its first point again closes it."
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:11054
 msgid "Click the start of the angle on the model, about the centre shown."
@@ -7544,6 +7572,14 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:11323
 msgid "Click where the legend's top left goes."
+msgstr ""
+
+#: crates/ui-egui/src/editor/line_tool.rs:275
+msgid "Click where the line ends. Esc cancels."
+msgstr ""
+
+#: crates/ui-egui/src/editor/line_tool.rs:274
+msgid "Click where the line ends; the next starts there. Esc ends the chain."
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:11460
@@ -11533,6 +11569,10 @@ msgstr ""
 msgid "Draw the path: lines and arcs end to end, open or closed; then Edit Profile."
 msgstr "Narysuj ścieżkę z połączonych linii i łuków, otwartą lub zamkniętą; następnie wybierz Edytuj profil."
 
+#: crates/ui-egui/src/editor/sketch.rs:2169
+msgid "Draw the path: lines, arcs and curves end to end, open or closed; then Finish Edit Mode."
+msgstr ""
+
 #: crates/ui-egui/src/editor/sketch.rs:2114
 msgid "Draw the path: lines and arcs end to end, open or closed; then Finish Edit Mode."
 msgstr "Narysuj ścieżkę z połączonych linii i łuków, otwartą lub zamkniętą; następnie wybierz Zakończ tryb edycji."
@@ -12202,6 +12242,10 @@ msgstr "Edytuj linie"
 
 #: crates/ui-egui/src/editor/document.rs:3578
 msgid "Edit Lines: draw the profile's lines again in a sketch, Finish making them its outline"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1544
+msgid "Edit Lines: sketch them again, with every shape, their handles and Trim/Extend"
 msgstr ""
 
 #: crates/ui-egui/src/phasing.rs:544
@@ -14078,6 +14122,10 @@ msgstr ""
 msgid "Finish Edit Mode: the edges picked, end to end, become the path"
 msgstr ""
 
+#: crates/ui-egui/src/editor/sketch.rs:2352
+msgid "Finish Edit Mode: the lines and curves become symbolic lines the family's plans draw"
+msgstr ""
+
 #: crates/ui-egui/src/editor/sketch.rs:2303
 msgid "Finish Edit Mode: the lines, closed into loops, become the form"
 msgstr "Zakończ tryb edycji: linie zamknięte w pętle utworzą bryłę"
@@ -14090,6 +14138,10 @@ msgstr "Zakończ tryb edycji: linie zamknięte w pętle utworzą kontur i jego o
 
 #: crates/ui-egui/src/editor/sketch.rs:2295
 msgid "Finish Edit Mode: the lines, closed into loops, become the profile's outline"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:2344
+msgid "Finish Edit Mode: the path, lines, arcs and curves end to end, back to the sweep"
 msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:2287
@@ -14241,6 +14293,10 @@ msgstr "Odporność ogniowa elementów, strefy pożarowe i oddzielenia."
 #: crates/ui-rune/src/messages.rs:151
 msgid "First End"
 msgstr "Pierwszy koniec"
+
+#: crates/ui-egui/src/editor/linework.rs:268
+msgid "First Radius"
+msgstr ""
 
 #: crates/ui-egui/src/browser_org.rs:245
 msgid "First characters"
@@ -21540,6 +21596,10 @@ msgstr ""
 msgid "Modify | Swept Blend > Sketch Path"
 msgstr "Modyfikuj | Wyciągnięcie mieszane > Rysuj ścieżkę"
 
+#: crates/ui-egui/src/editor/sketch.rs:366
+msgid "Modify | Symbolic Lines"
+msgstr ""
+
 #: crates/ui-egui/src/editor/document.rs:666
 #: crates/ui-rune/src/messages.rs:251
 msgid "Modify | Symbols"
@@ -23282,6 +23342,10 @@ msgstr "Żaden element projektu z tego nie korzysta."
 msgid "Nothing is being sketched."
 msgstr "Nie jest rysowany żaden szkic."
 
+#: crates/ui-egui/src/editor/linework.rs:186
+msgid "Nothing is drawn: draw a line or a curve, or Cancel Edit Mode."
+msgstr ""
+
 #: crates/ui-egui/src/paper.rs:68
 msgid "Nothing is left to continue here"
 msgstr ""
@@ -23782,6 +23846,10 @@ msgstr "Odsunięcie od powierzchni:"
 
 #: crates/ui-egui/src/areas.rs:294
 msgid "Offset isn't a length: {}"
+msgstr ""
+
+#: crates/ui-egui/src/editor/symbol_edit.rs:198
+msgid "Offset takes a symbol's lines, arcs and curves."
 msgstr ""
 
 #: crates/ui-egui/src/editor/symbol_edit.rs:189
@@ -31030,6 +31098,10 @@ msgstr "Wysokość siedziska"
 msgid "Second End"
 msgstr "Drugi koniec"
 
+#: crates/ui-egui/src/editor/linework.rs:269
+msgid "Second Radius"
+msgstr ""
+
 #: crates/core/src/graphics.rs:223
 #: crates/core/src/graphics.rs:235
 #: crates/ui-egui/src/site/contour_display.rs:112
@@ -32574,6 +32646,10 @@ msgstr ""
 msgid "Sketch Path, Pick Path or Pick Edges for the path, then Finish Edit Mode. A plan sees the picked profile on edge: {3D} or an elevation shows it."
 msgstr ""
 
+#: crates/ui-egui/src/editor/sketch.rs:2391
+msgid "Sketch Path: draw the path on the work plane, lines, arcs and curves end to end"
+msgstr ""
+
 #: crates/ui-egui/src/editor/sketch.rs:2330
 msgid "Sketch Path: draw the path on the work plane, lines and arcs end to end"
 msgstr "Szkicuj ścieżkę: narysuj ją na płaszczyźnie roboczej jako połączone linie i łuki"
@@ -33230,6 +33306,10 @@ msgstr "Podziel element (SL): kliknij ścianę lub linię w miejscu podziału"
 
 #: crates/ui-egui/src/editor/symbol_edit.rs:137
 msgid "Split Element takes a line."
+msgstr ""
+
+#: crates/ui-egui/src/editor/symbol_edit.rs:130
+msgid "Split Element takes a line: an arc, a curve, a text or a region stays whole."
 msgstr ""
 
 #: crates/ui-egui/src/editor/symbol_edit.rs:129
@@ -34385,6 +34465,11 @@ msgstr "Symbol widoczny"
 msgid "Symbolic Arc"
 msgstr "Łuk symboliczny"
 
+#: crates/ui-egui/src/editor.rs:2432
+#: crates/ui-rune/src/family/props/symbol.rs:41
+msgid "Symbolic Ellipse"
+msgstr ""
+
 #: crates/ui-egui/src/editor/document.rs:1031
 #: crates/ui-egui/src/editor.rs:2435
 #: crates/ui-rune/src/family/props/symbol.rs:39
@@ -34399,6 +34484,10 @@ msgstr ""
 msgid "Symbolic Line: lines and arcs the family's plans draw, not part of its forms (a door's swing), drawn with the Draw panel's shapes"
 msgstr ""
 
+#: crates/ui-egui/src/editor/sketch.rs:2490
+msgid "Symbolic Line: lines and curves the family's plans draw, not part of its forms"
+msgstr ""
+
 #: crates/ui-egui/src/editor/cad_dialog.rs:31
 msgid "Symbolic Lines"
 msgstr ""
@@ -34411,6 +34500,15 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:2063
 msgid "Symbolic Profile Lines and Text"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:2431
+#: crates/ui-rune/src/family/props/symbol.rs:40
+msgid "Symbolic Spline"
+msgstr ""
+
+#: crates/ui-egui/src/editor/linework.rs:238
+msgid "Symbolic lines changed whose formulas are now numbers: {}"
 msgstr ""
 
 #: crates/core/src/family/select.rs:101
@@ -35541,6 +35639,10 @@ msgstr "Bieżący projekt zostanie zapisany w {}."
 #: crates/ui-egui/src/lib.rs:11507
 msgid "The cursor in shared coordinates: the active location's east and north, in the map system's unit"
 msgstr "Kursor we współrzędnych współdzielonych: wschodnia i północna współrzędna aktywnej lokalizacji w jednostkach układu mapy"
+
+#: crates/ui-egui/src/editor/symbol_edit.rs:192
+msgid "The curve is no longer there."
+msgstr ""
 
 #: crates/ui-egui/src/dormercut.rs:153
 msgid "The cut is closed: Enter, Finish or a click on empty space cuts the roof. Click a pick again to take it out."
@@ -38390,6 +38492,10 @@ msgstr "Przytnij/wydłuż jeden element: wskaż linię graniczną, a następnie 
 #: crates/ui-egui/src/sketch.rs:1993
 msgid "Trim/Extend Single Element: pick the line to trim or extend to, then the line to change, on the part to keep"
 msgstr "Przytnij/wydłuż jeden element: wskaż linię, do której przyciąć lub wydłużyć, a następnie linię do zmiany, po stronie pozostającej"
+
+#: crates/ui-egui/src/editor/symbol_edit.rs:74
+msgid "Trim/Extend takes a straight line of two points: an arc, a curve, a region or a line of more points stays as it is. Edit Lines trims an ellipse or a spline."
+msgstr ""
 
 #: crates/ui-egui/src/editor/symbol_edit.rs:73
 msgid "Trim/Extend takes a straight line of two points: an arc, a region or a line of more points stays as it is."

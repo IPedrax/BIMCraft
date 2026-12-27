@@ -164,6 +164,8 @@ mod family_code_tests;
 #[cfg(test)]
 mod family_constraint_tests;
 #[cfg(test)]
+mod family_curve_tests;
+#[cfg(test)]
 mod family_cutting_tests;
 #[cfg(test)]
 mod family_elevation_tests;

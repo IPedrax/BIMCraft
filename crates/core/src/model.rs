@@ -614,7 +614,12 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 44: a project may hold dormer cuts (the `dormercut` category) and a roof the holes they make in it (`Roof::dormer_cuts`),
 /// which a build that reads up to 43 can't open: it knows no element of that kind. A file of 43 holds none, and needs no step.
-pub const FORMAT: u32 = 44;
+///
+/// 45: a line of a form's or a profile family's sketch may be an ellipse, whole or part of one (`radii`, `angle`, `span`), or a
+/// spline (`control` and `knots`, or `fit` and its end tangents), and a dimension may measure to the ends of an ellipse's axes
+/// (`q0` to `q270`); a family's symbol may be such a curve (`Symbol.curve`). A build that reads up to 44 refuses them. A file
+/// without them needs no step.
+pub const FORMAT: u32 = 45;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -10556,7 +10561,7 @@ impl Model {
         // none either: a file of 26 holds none of them.
         // 27 to 28 (areas: the starter sets in the project's language) and 28 to 29 (the list of revisions) are below.
         // 41 (pictures on sheets and in sections, turned and cropped) and 42 (ceilings that slope) have none: an older file holds none of them.
-        // Nor have 43 (schedules in blocks) and 44 (dormer cuts).
+        // Nor have 43 (schedules in blocks), 44 (dormer cuts) and 45 (ellipses and splines in families).
         self.codes_from_386();
         self.cold_water_from_32();
         // A material's patterns behind its foreground and its parameters need no step: a file without them has none.

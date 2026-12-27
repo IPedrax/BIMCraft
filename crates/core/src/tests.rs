@@ -7793,7 +7793,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 41 is pictures without a level: on sheets and in sections. 42 is ceilings that slope: an older version would open one as level.
     // 43 is schedules standing in blocks that go on on other sheets.
     // 44 is dormer cuts, an element older versions do not know.
-    assert_eq!(FORMAT, 44);
+    // 45 is ellipses and splines in families.
+    assert_eq!(FORMAT, 45);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

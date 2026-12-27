@@ -4434,7 +4434,7 @@ pub static ALL: &[Command] = &[
          construction|dimensions|graphics|identity-data|materials-and-finishes|text|visibility|electrical|mechanical|plumbing|\
          structural|data|other, shared?: guid, reporting?, of?: category}], parameter?: {name, rename?, …a parameter's \
          fields}, delete_parameter?: [name, …], types?: {type: {parameter: value}}, forms?: [{host?: {plane: guid} | {line: guid, face: \
-         horizontal|vertical|start|end}, plane?: xy|xz|yz, sketch?: [{start: [a, b], end: [a, b], turn?, axis?} | {centre: [a, b], radius}, …], \
+         horizontal|vertical|start|end}, plane?: xy|xz|yz, sketch?: [{start: [a, b], end: [a, b], turn?, axis?} | {centre: [a, b], radius} | {centre: [a, b], radii: [a, b], angle?, span?: [from, to]} | {control: [[a, b], …], knots?} | {fit: [[a, b], …], start_tangent?: [a, b], end_tangent?: [a, b]}, …], \
          profile?: [[a, b], …], circle?: {centre: [a, b], radius}, axis?: [[a, b], [a, b]], from?, to, material?, visible?, visibility?, \
          void?, top?: [sketch lines] (a Blend: `sketch` its base at `from`, `top` its top at `to`, each one closed loop in the \
          host plane's axes), sweep?: {profile?: [sketch lines], end?: [sketch lines], family?: {family, type, params?: {parameter: value | \
@@ -4451,7 +4451,8 @@ pub static ALL: &[Command] = &[
          profile's y points out of `on_face`, else the first of `between`, and its x out past the edge), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
          on: Edit Vertices' Twist), code?: a script (Model by Code: its shape made by the code from the family's parameters, \
          in place of a sketch; see `model_by_code`), subcategory? (solid forms only)}], profile?: [sketch lines] (a profile family's cross-section: closed loops in its x and y, \
-         its origin what a sweep places, the host's face along y and the shape toward +x), symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | \
+         its origin what a sweep places, the host's face along y and the shape toward +x), symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | curve?: {centre, radii: [a, b], angle?, span?: [from, to]} | \
+         {control: [[x, y], …], knots?} | {fit: [[x, y], …], start_tangent?, end_tangent?} | \
          text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, \
          parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | \
          dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?} | \
@@ -4494,7 +4495,7 @@ pub static ALL: &[Command] = &[
          delete_ref_line?: [id | guid, …], model_lines?: [{guid?, start: [x, y, z], end: [x, y, z], host?: {plane: guid} | \
          {line: guid, face}, subcategory?, visibility?: {coarse?, medium?, fine?}}], model_line?: {id | guid, …}, \
          delete_model_line?: [id | guid, …], dimensions?: [{guid?, view?: plan|ceiling|front|back|left|right, refs: [{plane: guid} | \
-         {form: guid, end: start|end} | {form: guid, line: guid} | {form: guid, line: guid, point: start|end|centre} | \
+         {form: guid, end: start|end} | {form: guid, line: guid} | {form: guid, line: guid, point: start|end|centre|q0|q90|q180|q270} | \
          {line: guid, face: horizontal|vertical|start|end} | {model_line: guid, point?: start|end}, …], at: [x, y, z], kind?: aligned|radial|diameter, label?: parameter, \
          locked?: [{segment, length}], equal?, alignment?}], \
          dimension?: {id | guid, …a dimension's fields} (none: one added), delete_dimension?: [id | guid, …], \
@@ -4619,9 +4620,14 @@ pub static ALL: &[Command] = &[
          `axis`, a line in that plane, the profile is turned about it instead, `from` to `to` degrees (up to 360, right-handed \
          from the axis' first point toward its second; it can't cross the axis): a pipe, a bowl, a lamp shade. A form's profile is its \
          `sketch`, as Revit's Create Extrusion draws it: lines (`start` to `end`), arcs (`turn` degrees counter-clockwise from \
-         start to end; negative, clockwise) and whole circles (`centre`, `radius`), in any order, each number a number or a \
+         start to end; negative, clockwise), whole circles (`centre`, `radius`), ellipses (`centre`, `radii` along their axes, the first \
+         `angle` degrees from x, a radius below zero running its axis the other way, as a mirror's does; with `span`, the part \
+         from one angle round counter-clockwise to the other: `[0, 180]` is the top half, an elliptical arch) and splines (by `control` points, or through the points of `fit`; one that ends where it starts \
+         closes), in any order, each number a number or a \
          formula, joined end to end into loops: a loop inside another is a hole, several loops make one form of several solids; \
-         lines that don't close, cross or overlap are refused, named. A revolve's axis is a line of its sketch with `axis: \
+         lines that don't close, cross or overlap are refused, named. A dimension or a lock measures to an ellipse's `centre`, its \
+         ends and the ends of its axes (`q0`, `q90`, `q180`, `q270`, by angle), and to a spline's `start` and `end`; part of an \
+         ellipse and a spline follow their ends, so an arch over an opening widens with it and keeps its rise. A revolve's axis is a line of its sketch with `axis: \
          true`, one at most. `profile` (corners in turn), `circle` and `axis` are shorthands, read as such lines. A `void` is no \
          solid: it cuts the solid forms listed before it that it passes through, a hole, a notch, a sink's bowl, and is never \
          seen itself (forms listed after it are whole). A `door` or `window` family stands in a wall, placed with `door` or \
@@ -4651,8 +4657,8 @@ pub static ALL: &[Command] = &[
          lighting, outlet or switch family without one counts as zero load, which `inspect` warns of; `connectors` replace \
          their own, as `parameters`, `forms` and `symbols` do. The `symbols` of a family of any category are what its plan \
          draws besides its forms, in its own axes, turned and moved (and mirrored) with the component or opening and hidden at \
-         coarse detail: each one `line` (points), `arc` (degrees from +x counter-clockwise, up to a full turn), `text`, `dot`, \
-         `fill` or `flip`, one of them, with `visible` a yes/no parameter or formula and `color` the colour it draws in instead of the \
+         coarse detail: each one `line` (points), `arc` (degrees from +x counter-clockwise, up to a full turn), `curve` (an ellipse, whole or part \
+         of one, or a spline, in a sketch line's fields), `text`, `dot`, `fill` or `flip`, one of them, with `visible` a yes/no parameter or formula and `color` the colour it draws in instead of the \
          element's (a view's override of the element, its category or subcategory that sets a colour still wins). A `text` is lettered in BIMCraft's own strokes, capitals \
          `height` mm tall, `at` the middle of the line of text vertically (`align` says whether `at` is where it starts, its \
          middle or its end); its anchor moves with the component but its letters always read upright, left to right, never \
@@ -4663,11 +4669,11 @@ pub static ALL: &[Command] = &[
          ring inside another a hole), filled solid, or with the project's fill pattern `pattern` names. In category `annotation` \
          (a drawing in its own millimetres, placed by `annotation`) the rings after the first are holes, filled as the \
          project's filled region type `type` says (`Solid Black` without one; `Masking` hides what is under it), and `style` \
-         names the line style of a `line` or an `arc`. A `flip` is a flip arrow, one a way: `way` `hand` turns an instance over left to \
+         names the line style of a `line`, an `arc` or a `curve`. A `flip` is a flip arrow, one a way: `way` `hand` turns an instance over left to \
          right, `facing` front to back, by the `flip` command or a click on the arrow, which shows at `at` while the instance is \
          selected and never prints; it takes `visible` alone besides. A door's or a window's family with none has both, unless its \
          `options` `flip_arrows` is false. Symbols draw in the plan and ceiling plan of the component's level whatever height \
-         it has, and on no other level's. A `line` or an `arc` with an upright `host` (a plane of the family, or a face of one of its \
+         it has, and on no other level's. A `line`, an `arc` or a `curve` with an upright `host` (a plane of the family, or a face of one of its \
          reference lines, by GUID or id; Center (Front/Back) is `9e3c0a10-1f0b-4d8c-8a5e-0000000000a2`) is drawn on that plane instead, its points in the plane's own axes (along it, then up), \
          in the elevations and sections that see the plane other than edge on and never in plan or 3D: a window's opening lines, a \
          door's panels; `seen_from` one side of the plane alone (`front`, the way it faces), or `both`, the default. Its own element never hides it; what stands in front does. IFC leaves symbols out",
@@ -5274,8 +5280,9 @@ pub static ALL: &[Command] = &[
         "corner",
         ui_msg!("Trim/Extend to Corner"),
         &["TR"],
-        "{ids: [a, b], keep?: [[x, y], [x, y]]} trims or extends two walls, or two detail lines (lines or arcs), to meet where \
-         their lines (or circles) cross; `keep` is a point on the part of each to keep",
+        "{ids: [a, b], keep?: [[x, y], [x, y]]} trims or extends two walls, or two detail lines of any shape but a closed one, to meet \
+         where they cross, run on past their ends (a line straight, an arc round its circle, part of an ellipse round its \
+         ellipse, a spline straight on the way it ends); `keep` is a point on the part of each to keep",
         corner,
     ),
     edit(
@@ -5291,8 +5298,8 @@ pub static ALL: &[Command] = &[
         "trim_extend",
         ui_msg!("Trim/Extend Single Element"),
         &[],
-        "{boundary, ids: [id, …], keep: [[x, y], …]} trims or extends each detail line or area line (a line or an arc) and each \
-         straight wall of `ids` to where it meets `boundary` (a detail line, an area line, a wall's location line or a grid), \
+        "{boundary, ids: [id, …], keep: [[x, y], …]} trims or extends each detail line or area line (any shape but a closed one) and each \
+         straight wall of `ids` to where it meets `boundary` (a detail line, closed ones too, an area line, a wall's location line or a grid), \
          keeping the part of each its `keep` point is on; the walls that met a wall there, and its doors and windows, stay where \
          they are: \
          Revit's Trim/Extend Single Element, and Multiple Elements with several",
@@ -32450,6 +32457,11 @@ fn family_body(s: &mut Session, p: &Value) -> R {
                                 crate::curves::Curve::Circle { centre, radius } => {
                                     json!({"guid": l.guid, "id": l.id, "centre": [centre.0, centre.1], "radius": radius})
                                 }
+                                // An ellipse or a spline by its own numbers, as a sketch gives it.
+                                _ if l.bent() => {
+                                    let own = crate::family::sketch::lines_of(std::slice::from_ref(&drawn));
+                                    serde_json::to_value(own.first()?).ok()?
+                                }
                                 c => {
                                     json!({"guid": l.guid, "id": l.id, "start": [c.start().0, c.start().1], "end": [c.end().0, c.end().1]})
                                 }
@@ -40161,6 +40173,9 @@ fn corner(s: &mut Session, p: &Value) -> R {
         if keep.len() != 2 {
             return Err(bad(c, "`keep` is a point on each line, [[x, y], [x, y]]"));
         }
+        if let Some((id, l)) = [(*a, &la), (*b, &lb)].into_iter().find(|(_, l)| l.curve().is_closed()) {
+            return Err(bad(c, format!("{} {id} is closed, with no end to trim or extend; `split` opens it", l.what())));
+        }
         let (ca, cb) = crate::draw::corner(la.curve(), keep[0], lb.curve(), keep[1]).ok_or_else(|| {
             bad(c, "the lines don't meet, run on as far as need be: they're parallel, or an arc's circle misses the other")
         })?;
@@ -40426,6 +40441,9 @@ fn trim_extend(s: &mut Session, p: &Value) -> R {
         let what = l.what();
         if !drawn_in_view(m, &l, boundary) {
             return Err(bad(c, format!("{what} {id} is in another view than {boundary} is drawn in; trim it to a line of its own view")));
+        }
+        if l.curve().is_closed() {
+            return Err(bad(c, format!("{what} {id} is closed, with no end to trim or extend; `split` opens it")));
         }
         let x = crate::draw::meet(l.curve(), &edge, k).ok_or_else(|| bad(c, format!("{what} {id} never meets {boundary}")))?;
         let curve = crate::draw::trim_to(l.curve(), k, x)
