@@ -1,7 +1,7 @@
 //! Which sides of a stair run along a wall, and where the handrails between its two sides stand.
 
 use crate::geom::P2;
-use crate::model::{Element, Id, Model, RailingMiddle, Side, Stair};
+use crate::model::{Element, Guid, Id, Model, Railing, RailingMiddle, Side, Stair};
 
 /// How far from a stair's edge a wall may stand and still be the wall beside it, mm.
 const BESIDE: f64 = 150.0;
@@ -13,15 +13,19 @@ const HAND: f64 = 900.0;
 
 /// Whether `side` of stair or ramp `host` runs along walls: most of its edge has one beside it, as high as a hand on a rail.
 pub fn along_wall(m: &Model, host: Id, side: Side) -> bool {
-    let Some(l) = m.elements.get(host).and_then(|e| crate::stairs::layout(m, e)) else { return false };
+    let Some(e) = m.elements.get(host) else { return false };
+    let layouts: Vec<crate::stairs::Layout> = match e {
+        Element::Stair(st) => crate::stairs::storeys(m, st).into_iter().map(|(_, l)| l).collect(),
+        _ => crate::stairs::layout(m, e).into_iter().collect(),
+    };
     let out = if side == Side::Left { 1.0 } else { -1.0 };
-    let edge = crate::stairs::offset(&l.walk, out * l.width / 2.0);
+    let edges: Vec<Vec<(P2, f64)>> = layouts.iter().map(|l| crate::stairs::offset(&l.walk, out * l.width / 2.0)).collect();
     let near: Vec<(&crate::model::Wall, (f64, f64), (f64, f64))> = m
         .elements
         .values()
         .filter_map(|e| if let Element::Wall(w) = e { Some((w, crate::walls::faces(m, w), crate::walls::heights(m, w))) } else { None })
         .collect();
-    let up = l.walk.iter().map(|q| q.1).fold(f64::MIN, f64::max);
+    let up = layouts.iter().flat_map(|l| &l.walk).map(|q| q.1).fold(f64::MIN, f64::max);
     let beside = |p: P2, z: f64| {
         near.iter().any(|(w, faces, (base, top))| {
             // One that stops at the floor the stair climbs to is as high as it is asked to be.
@@ -36,7 +40,7 @@ pub fn along_wall(m: &Model, host: Id, side: Side) -> bool {
         })
     };
     let (mut all, mut walled) = (0usize, 0usize);
-    for w in edge.windows(2) {
+    for w in edges.iter().flat_map(|edge| edge.windows(2)) {
         let &[(a, za), (b, zb)] = w else { continue };
         let n = (a.dist(b) / EVERY).ceil().clamp(1.0, 1000.0) as usize;
         for k in 0..n {
@@ -46,6 +50,51 @@ pub fn along_wall(m: &Model, host: Id, side: Side) -> bool {
         }
     }
     all > 0 && walled as f64 >= MOST * all as f64
+}
+
+/// Each railing along a side of a stair of several storeys that people cross at the floors, one for each storey ([`Railing::storey`]);
+/// one on the side of the well as it is, going round it from floor to floor.
+pub fn by_storey(m: &Model, made: Vec<Railing>) -> Vec<Railing> {
+    let split = |r: Railing| {
+        let on = r.host.zip(r.side).filter(|_| r.path.is_empty() && r.storey.is_none());
+        let levels: Vec<Guid> = match on.and_then(|(h, side)| Some((m.elements.get(h)?, h, side))) {
+            Some((Element::Stair(st), h, side)) if st.multistorey && !crate::stairs::goes_round(m, h, side) => {
+                m.storeys(st).into_iter().map(|s| s.0).collect()
+            }
+            _ => Vec::new(),
+        };
+        if levels.len() < 2 { vec![r] } else { levels.into_iter().map(|on| Railing { storey: Some(on), ..r.clone() }).collect() }
+    };
+    made.into_iter().flat_map(split).collect()
+}
+
+/// The railings stairs `changed` since `before` ask for on storeys they have now and had not: each side's as on the storey below, with
+/// nothing changed by hand.
+pub(crate) fn risen(m: &Model, before: &Model, changed: &[Id]) -> Vec<Railing> {
+    let mut out = Vec::new();
+    for &id in changed {
+        let (Some(Element::Stair(now)), Some(Element::Stair(was))) = (m.elements.get(id), before.elements.get(id)) else { continue };
+        let (now, was) = (m.storeys(now), before.storeys(was));
+        if !now.iter().any(|s| was.iter().all(|w| w.0 != s.0)) {
+            continue;
+        }
+        let host = m.guid(id);
+        let own: Vec<&Railing> = (m.elements.values())
+            .filter_map(|e| if let Element::Railing(rl) = e { Some(rl) } else { None })
+            .filter(|rl| rl.host == Some(host) && rl.storey.is_some())
+            .collect();
+        for (i, on) in now.iter().enumerate().filter(|(_, s)| was.iter().all(|w| w.0 != s.0)) {
+            for side in [Side::Left, Side::Right] {
+                let up = |level: Guid| own.iter().find(|rl| rl.side == Some(side) && rl.storey == Some(level));
+                if up(on.0).is_some() {
+                    continue;
+                }
+                let Some(like) = now.iter().take(i).rev().find_map(|s| up(s.0)) else { continue };
+                out.push(Railing { storey: Some(on.0), parts: Vec::new(), junctions: Vec::new(), ..(*like).clone() });
+            }
+        }
+    }
+    out
 }
 
 /// The handrails stair `st` is due between its two sides: `between` of them up each flight, as far from each other as from the

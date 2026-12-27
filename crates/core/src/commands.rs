@@ -2975,10 +2975,10 @@ pub static ALL: &[Command] = &[
         "railing",
         ui_msg!("Railing"),
         &[],
-        "{host: a stair or a ramp, side?: left|right, over_stringer?: true, newel_seat?: floor|tread, landing_drop?: mm, type?, wall_type? (the type down a side that runs along a wall, `type` down an open one), middle_type? (the type of the handrails up the middle of its flights, as many as the building code's reach asks: none on a narrow stair)} | {path: [[x,y],…], level?, base_offset?, hosts?: [id,…], type?} a \
+        "{host: a stair or a ramp, side?: left|right, over_stringer?: true, newel_seat?: floor|tread, landing_drop?: mm, type?, wall_type? (the type down a side that runs along a wall, `type` down an open one), middle_type? (the type of the handrails up the middle of its flights, as many as the building code's reach asks: none on a narrow stair), close_top? (on round the opening at the top floor, from the side of the stair's well: a multistorey stair's does unless false)} | {path: [[x,y],…], level?, base_offset?, hosts?: [id,…], type?} a \
          railing along the stair's or the ramp's sides (both, or the one going up it on `side`), 50 mm in from its edges, or \
          `over_stringer` (unless false) along the middle of a stair's closed stringer, climbing with it, going where it goes, the newel at the stair's foot on the \
-         `floor` in front of the first riser or on the first `tread` (`newel_seat`), those at landings running `landing_drop` below them; or along `path`, `base_offset` mm above the level, or above the stairs, ramps \
+         `floor` in front of the first riser or on the first `tread` (`newel_seat`), those at landings running `landing_drop` below them; up a multistorey stair, one railing all the way on the side of its well, round it at each floor, and one for each storey on the side people cross there; or along `path`, `base_offset` mm above the level, or above the stairs, ramps \
          and floors in `hosts` where it passes over them (see `railing_hosts`). Its type stacks its rails, posts, balusters and \
          panel over what it runs along",
         railing,
@@ -8761,6 +8761,10 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             extra.insert("path".into(), json!(path));
             extra.insert("level".into(), json!(m.level_of(e)));
             extra.insert("height".into(), json!(m.types.railing.get(&rl.type_name).map(|t| crate::railings::built_height(m, t))));
+            // Whether it closes the opening at the top floor, said where it can, so a front end can switch it.
+            if rl.storey.is_none() && rl.host.zip(rl.side).is_some_and(|(h, side)| stairs::goes_round(m, h, side)) {
+                extra.insert("close_top".into(), json!(rl.close_top));
+            }
             let warnings = railing_warnings(m, &[id]);
             if !warnings.is_empty() {
                 extra.insert("warnings".into(), json!(warnings));
@@ -27096,6 +27100,8 @@ fn sides(c: &str, s: &mut Session, p: &Value, id: Id, level: Guid) -> Result<Vec
         landing_drop: 0.0,
         junctions: Vec::new(),
         middle: None,
+        storey: None,
+        close_top: false,
         parts: Vec::new(),
     };
     Ok([Side::Left, Side::Right].into_iter().map(|side| m.insert(Element::Railing(railing(side)))).collect())
@@ -27188,6 +27194,7 @@ fn railing(s: &mut Session, p: &Value) -> R {
         None => Default::default(),
     };
     let landing_drop = num(c, p, "landing_drop")?.unwrap_or(0.0);
+    let close = if absent(p.get("close_top")) { None } else { Some(flag(c, p, "close_top")?) };
     let base = |level, path, host, side| Railing {
         params: Default::default(),
         type_name: type_name.clone(),
@@ -27203,6 +27210,8 @@ fn railing(s: &mut Session, p: &Value) -> R {
         landing_drop,
         junctions: Vec::new(),
         middle: None,
+        storey: None,
+        close_top: false,
         parts: Vec::new(),
     };
     let made: Vec<Railing> = match id_opt(c, p, "host")? {
@@ -27227,6 +27236,16 @@ fn railing(s: &mut Session, p: &Value) -> R {
                 }
             }
             made.iter_mut().for_each(|r| r.flip = r.side == Some(Side::Right) && handrail(&r.type_name));
+            // Round the opening at the top floor, on the side of the well: a core's unless it says, one storey's where it does.
+            let core = matches!(m.elements.get(host), Some(Element::Stair(st)) if st.multistorey);
+            if close.unwrap_or(core) {
+                let round = |r: &Railing| r.host.zip(r.side).is_some_and(|(h, side)| crate::stairs::goes_round(m, h, side));
+                made.iter_mut().for_each(|r| r.close_top = round(r));
+                if close.is_some() && !made.iter().any(|r| r.close_top) {
+                    return Err(bad(c, "`close_top` goes on from the side of a stair's well, and there is none on that side"));
+                }
+            }
+            let mut made = crate::railings::sides::by_storey(m, made);
             if !absent(p.get("middle_type")) {
                 let own = string(c, p, "middle_type")?.unwrap_or_default();
                 let Some(Element::Stair(st)) = m.elements.get(host) else {
@@ -27255,7 +27274,9 @@ fn railing(s: &mut Session, p: &Value) -> R {
     let mut reply = json!({"ids": ids});
     if ids.iter().any(|id| matches!(m.elements.get(*id), Some(Element::Railing(rl)) if rl.host.is_some())) {
         let along = ids.iter().filter_map(|id| match m.elements.get(*id) {
-            Some(Element::Railing(rl)) => Some(json!({"id": id, "type": rl.type_name, "side": rl.side, "middle": rl.middle})),
+            Some(Element::Railing(rl)) => {
+                Some(json!({"id": id, "type": rl.type_name, "side": rl.side, "middle": rl.middle, "storey": rl.storey.map(|g| m.shown(g))}))
+            }
             _ => None,
         });
         reply["railings"] = along.collect();
@@ -27315,7 +27336,7 @@ fn railing_hosts(s: &mut Session, p: &Value) -> R {
     if rl.host.is_some_and(|h| remove.contains(&h)) {
         // Its line stays where it is, as a path; it stops following that stair or ramp.
         rl.path = stairs::railing(m, &rl).into_iter().map(|(p, _)| p).collect();
-        (rl.side, rl.middle) = (None, None);
+        (rl.side, rl.middle, rl.storey, rl.close_top) = (None, None, None, false);
     }
     rl.drop_hosts(|h| remove.contains(h));
     for g in add {
@@ -29956,6 +29977,32 @@ fn stair_storeys(s: &mut Session, p: &Value) -> R {
     }
     for st in it {
         made.push(s.model_mut().insert(Element::Stair(st)));
+    }
+    // Each railing goes with the stair of its storey; one all the way up is one along each, the last round the opening at the top.
+    let m = s.model_mut();
+    let own = m.guid(id);
+    let stairs: Vec<Guid> = std::iter::once(own).chain(made.iter().map(|id| m.guid(*id))).collect();
+    let along: Vec<(Id, Railing)> = (m.elements.iter())
+        .filter_map(|(id, e)| if let Element::Railing(rl) = e { Some((*id, rl.clone())) } else { None })
+        .filter(|(_, rl)| rl.host == Some(own) && rl.path.is_empty() && rl.middle.is_none())
+        .collect();
+    for (id, rl) in along {
+        if let Some(on) = rl.storey {
+            // One whose storey the stair has no more is gone with it.
+            match levels.iter().position(|l| *l == on).and_then(|i| stairs.get(i)) {
+                Some(host) => drop(m.elements.insert(id, Element::Railing(Railing { host: Some(*host), storey: None, ..rl }))),
+                None => drop(m.elements.remove(id)),
+            }
+            continue;
+        }
+        for (i, host) in stairs.iter().enumerate() {
+            let one = Railing { host: Some(*host), close_top: rl.close_top && i + 1 == stairs.len(), ..rl.clone() };
+            if i == 0 {
+                m.elements.insert(id, Element::Railing(one));
+            } else {
+                m.insert(Element::Railing(Railing { parts: Vec::new(), junctions: Vec::new(), ..one }));
+            }
+        }
     }
     Ok(json!({"id": id, "made": made}))
 }

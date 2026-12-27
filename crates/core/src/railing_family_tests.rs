@@ -4,7 +4,8 @@ use serde_json::{Value, json};
 
 use crate::engine::Session;
 use crate::geom::P2;
-use crate::model::{Element, Model, RailingPartKind};
+use crate::ids::Guid;
+use crate::model::{Element, Model, RailingPartKind, Side};
 use crate::railings::{self, Part, Piece};
 use crate::view3d::P3;
 
@@ -1239,4 +1240,119 @@ fn the_inside_handrail_goes_round_a_tight_well_unbroken_at_its_own_height() {
             assert!(p[2] - z < 914.0 + 120.0, "a well of {well}: {} over {z} at {p:?}", p[2] - z);
         }
     }
+}
+
+/// A core of three storeys, its stair round a 150 mm well with walls about it, and its railings: the stair, and each railing with its
+/// side and the storey it goes up.
+fn core(s: &mut Session) -> (u64, Vec<(u64, Side, Option<Guid>)>) {
+    for (i, z) in [3600, 7200, 10800, 14400].into_iter().enumerate() {
+        run(s, "level", json!({"name": format!("C{}", i + 2), "elevation": z}));
+    }
+    run(
+        s,
+        "type",
+        json!({"category": "railing", "name": "Core guard", "transition": "raised",
+            "rails": [{"name": "Top", "width": 45, "depth": 45, "height": 1067, "role": "guard"},
+                {"name": "Hand", "shape": "circle", "width": 38, "height": 914, "offset": -85, "at_posts": "beside", "role": "handrail",
+                    "corner": 70, "bend": 60, "bracket": {}, "run_on": "code"}],
+            "posts": [{"name": "Post", "width": 45, "depth": 45, "spacing": 1200, "top": "Top"},
+                {"name": "Picket", "kind": "baluster", "width": 14, "depth": 14, "spacing": 110, "top": "Top"}]}),
+    );
+    let path = json!([{"to": [0, 3400]}, {"to": [1350, 3400], "landing": true}, {"to": [1350, 0]}]);
+    let stair = json!({"start": [0, 0], "path": path, "width": 1200, "tread": 280, "multistorey": true, "top_level": "C4"});
+    let stair = run(s, "stair", stair)["id"].as_u64().unwrap();
+    let made = run(s, "railing", json!({"host": stair, "type": "Core guard"}));
+    let of = made["ids"].as_array().unwrap().iter().map(|id| {
+        let id = id.as_u64().unwrap();
+        let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+        (id, rl.side.unwrap(), rl.storey)
+    });
+    let of = of.collect();
+    (stair, of)
+}
+
+#[test]
+fn a_railing_goes_up_a_stair_core_as_one_round_its_well_and_closes_it_at_the_top() {
+    let mut s = Session::new();
+    let (stair, made) = core(&mut s);
+    // The well is to the right going up; people cross on the left at each floor.
+    let well: Vec<_> = made.iter().filter(|x| x.1 == Side::Right).collect();
+    assert_eq!((well.len(), well[0].2), (1, None), "{made:?}");
+    assert_eq!(made.iter().filter(|x| x.1 == Side::Left && x.2.is_some()).count(), 3, "{made:?}");
+    let Some(Element::Railing(rl)) = s.model.elements.get(well[0].0) else { panic!() };
+    assert!(rl.close_top);
+    let line = crate::stairs::railing(&s.model, rl);
+    let fell = line.windows(2).map(|w| w[0].1 - w[1].1).fold(0.0, f64::max);
+    assert!(fell < 1.0, "it only climbs: {fell}");
+    assert!(line[0].1 < 400.0 && (line.last().unwrap().1 - 10800.0).abs() < 1.0, "{line:?}");
+    // Round the well at each floor, clear of the steps; and at the top on over the flight below.
+    for z in [3600.0, 7200.0] {
+        let over = line.iter().filter(|q| q.1 >= z - 1.0 && q.1 < z + 400.0 && q.0.1 < 0.0).count();
+        assert!(over >= 2, "it crosses in front of the first risers at {z}: {line:?}");
+    }
+    assert!((line.last().unwrap().0.0 - -550.0).abs() < 1.0 && line.last().unwrap().0.1 < 0.0, "{line:?}");
+    let parts = railings::parts(&s.model, rl);
+    let tall = parts.iter().filter(|p| p.at.kind == RailingPartKind::Baluster).flat_map(|p| p.piece.prisms());
+    let tall = tall.map(|(ring, low, high)| high.at(ring[0]) - low.at(ring[0])).fold((f64::MAX, 0.0), |(a, b), h| (h.min(a), h.max(b)));
+    assert!(tall.0 > 500.0 && tall.1 < 1500.0, "{tall:?}");
+    // The handrail ends with the stair, run on and back to the guard; the guard goes on.
+    let far = |name: &str| {
+        let rails = parts.iter().filter(|p| p.at.name == name && !p.bracket);
+        rails.filter_map(|p| if let Piece::Sweep { path, .. } = &p.piece { path.last().copied() } else { None }).last().unwrap()
+    };
+    assert!((far("Top")[0] - -550.0).abs() < 60.0 && far("Hand")[0] > 700.0, "{:?} {:?}", far("Top"), far("Hand"));
+    let arms = parts.iter().filter(|p| p.bracket).count();
+    assert!(arms > 12, "brackets all the way up: {arms}");
+    // On every floor's plan.
+    let view = crate::render::View { angle: 0.0, scale: 0.1, cx: 700.0, cy: 1700.0, width: 800, height: 800 };
+    for level in s.model.levels().into_iter().filter(|(_, l)| l.elevation < 10801.0).map(|(id, _)| id).collect::<Vec<_>>() {
+        let drawing = crate::render::draw(&s.model, level, view);
+        let drawn = drawing.owners.iter().filter(|o| **o == Some(well[0].0)).count();
+        if s.model.elevation(s.model.guid(level)) % 3600.0 == 0.0 {
+            assert!(drawn > 10, "on the plan at {}: {drawn}", s.model.elevation(s.model.guid(level)));
+        }
+    }
+    // A storey more: the well's railing goes on, and the other side has one there.
+    let count = |s: &Session| s.model.elements.values().filter(|e| matches!(e, Element::Railing(_))).count();
+    assert_eq!(count(&s), 4);
+    run(&mut s, "modify", json!({"id": stair, "top_level": "C5"}));
+    assert_eq!(count(&s), 5);
+    let Some(Element::Railing(rl)) = s.model.elements.get(well[0].0) else { panic!() };
+    assert!((crate::stairs::railing(&s.model, rl).last().unwrap().1 - 14400.0).abs() < 1.0);
+    // Apart, each storey's stair has its own.
+    run(&mut s, "stair_storeys", json!({"id": stair}));
+    let on = |s: &Session| {
+        let own = s.model.elements.values().filter_map(|e| if let Element::Railing(rl) = e { Some(rl.clone()) } else { None });
+        own.collect::<Vec<_>>()
+    };
+    let apart = on(&s);
+    assert_eq!((apart.len(), apart.iter().filter(|r| r.close_top).count()), (8, 1));
+    assert!(apart.iter().all(|r| r.storey.is_none() && !railings::parts(&s.model, r).is_empty()));
+    run(&mut s, "undo", json!({}));
+    // Two fewer: theirs wait, drawn nowhere.
+    run(&mut s, "modify", json!({"id": stair, "top_level": "C3"}));
+    assert_eq!(count(&s), 5);
+    let drawn = s.model.elements.values().filter(|e| matches!(e, Element::Railing(rl) if !railings::parts(&s.model, rl).is_empty()));
+    assert_eq!(drawn.count(), 3);
+}
+
+#[test]
+fn close_top_is_for_the_side_of_a_well() {
+    let mut s = Session::new();
+    let straight = run(&mut s, "stair", json!({"start": [0, 0], "end": [4000, 0], "width": 1000}))["id"].as_u64().unwrap();
+    let e = s.execute("railing", &json!({"host": straight, "close_top": true})).unwrap_err().to_string();
+    assert!(e.contains("well"), "{e}");
+    // One storey round a well: open at the top unless it says.
+    let path = json!([{"to": [0, 2800]}, {"to": [1300, 2800], "landing": true}, {"to": [1300, 0]}]);
+    let u = run(&mut s, "stair", json!({"start": [0, 9000], "angle": 90, "width": 1000, "height": 3000}));
+    assert!(u["id"].is_u64());
+    let u = run(&mut s, "stair", json!({"start": [0, 0], "path": path, "width": 1000, "height": 3000}))["id"].as_u64().unwrap();
+    let closed = |s: &Session, made: &serde_json::Value| {
+        let on = made["ids"].as_array().unwrap().iter().filter_map(|id| s.model.elements.get(id.as_u64().unwrap()));
+        on.filter(|e| matches!(e, Element::Railing(rl) if rl.close_top)).count()
+    };
+    let made = run(&mut s, "railing", json!({"host": u}));
+    assert_eq!(closed(&s, &made), 0);
+    let made = run(&mut s, "railing", json!({"host": u, "close_top": true}));
+    assert_eq!(closed(&s, &made), 1);
 }

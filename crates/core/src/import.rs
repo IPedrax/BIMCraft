@@ -4878,6 +4878,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     landing_drop: 0.0,
                     junctions: Vec::new(),
                     middle: None,
+                    storey: None,
+                    close_top: false,
                     parts: Vec::new(),
                 };
                 let start = |side| stairs::railing(&m, &on(side)).first().copied();
@@ -4935,6 +4937,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     landing_drop: 0.0,
                     junctions: Vec::new(),
                     middle: None,
+                    storey: None,
+                    close_top: false,
                     parts: Vec::new(),
                 }
             }

@@ -1040,6 +1040,10 @@ impl Session {
                                 m.elements.insert(id, Element::Railing(rl));
                             }
                         }
+                        // A stair core grown by a storey has its railings there too.
+                        for rl in crate::railings::sides::risen(&self.model, &before, &changed) {
+                            self.model_mut().insert(Element::Railing(rl));
+                        }
                     }
                     // The drawings of sections on sheets stay put when their level heads take another room, whatever changed it. A
                     // viewport another person is editing is left alone, rather than the command refused.

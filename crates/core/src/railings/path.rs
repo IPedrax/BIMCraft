@@ -190,8 +190,9 @@ fn arc(out: &mut Vec<P3>, b: P3, u: P3, v: P3, reach: f64) {
 }
 
 /// How high the underside of a rail `half` deep each way round its centre line `path` is at `p` in plan (`half` 0, the line
-/// itself), by its stretch nearest there; where two are as near (a gooseneck's rise), the lower.
-pub(super) fn height_at(path: &[P3], p: P2, half: f64) -> Option<f64> {
+/// itself), by its stretch nearest there; where two are as near (a gooseneck's rise), the lower. Where the rail passes over itself, up
+/// a stair core or round a spiral, the turn of it that is about `by` high.
+pub(super) fn height_at(path: &[P3], p: P2, half: f64, by: Option<f64>) -> Option<f64> {
     let mut best: Option<(f64, f64)> = None;
     for w in path.windows(2) {
         let &[a, b] = w else { continue };
@@ -199,7 +200,11 @@ pub(super) fn height_at(path: &[P3], p: P2, half: f64) -> Option<f64> {
         let k = if ab.dot(ab) > 1e-9 { ((p - plan(a)).dot(ab) / ab.dot(ab)).clamp(0.0, 1.0) } else { 0.0 };
         // Straight down through a sloped rail is further than square through it.
         let through = half * (length(sub(b, a)) / ab.length().max(1e-9)).min(3.0);
-        let z = if ab.dot(ab) > 1e-9 { a[2] + (b[2] - a[2]) * k } else { a[2].min(b[2]) } - through;
+        let on = if ab.dot(ab) > 1e-9 { a[2] + (b[2] - a[2]) * k } else { a[2].min(b[2]) };
+        if by.is_some_and(|by| (on - by).abs() > super::TURN) {
+            continue;
+        }
+        let z = on - through;
         let away = p.dist(plan(a) + ab * k);
         if best.is_none_or(|(d, y)| away < d - 1e-3 || (away <= d + 1e-3 && z < y)) {
             best = Some((away, z));

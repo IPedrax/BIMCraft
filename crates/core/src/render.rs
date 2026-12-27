@@ -2762,7 +2762,9 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
                     extent.extend(l.runs.iter().flat_map(|r| r.ring()).chain(l.pads.into_iter().flat_map(|p| p.ring)));
                 }
             }
-            Element::Railing(rl) if m.level_of(e) == Some(level) => extent.extend(stairs::railing(m, rl).into_iter().map(|(p, _)| p)),
+            Element::Railing(rl) if rl.storey.is_none() && m.level_of(e) == Some(level) => {
+                extent.extend(stairs::railing(m, rl).into_iter().map(|(p, _)| p))
+            }
             crate::model::run_arm!(_) if m.level_of(e) == Some(level) => match crate::site::curb::Swept::of(m, e) {
                 Some(b) => extent.extend(b.rings().into_iter().flatten()),
                 None => extent.extend(crate::runs::outline_in(m, *id, index)),
@@ -11049,7 +11051,37 @@ fn ramp_below(d: &mut Drawing, m: &Model, r: &Ramp, range: &PlanRange) -> bool {
 /// Whether it is one the plan shows by its type (on its level or the next).
 #[allow(clippy::too_many_arguments)]
 fn railing(d: &mut Drawing, m: &Model, rl: &Railing, on: Option<Guid>, level: Guid, cut: f64, off: &[bool; 4], far: bool) -> bool {
+    // One all the way up a stair of several storeys: what it has in each, as one that goes up that storey alone.
+    let host = rl.host.filter(|_| rl.storey.is_none()).and_then(|h| m.elements.get(h));
+    if let Some(Element::Stair(st)) = host
+        && st.multistorey
+    {
+        let storeys = m.storeys(st);
+        let parts = crate::railings::parts(m, rl);
+        let mut shown = false;
+        for (i, (on, z, rise)) in storeys.iter().enumerate() {
+            let own = || crate::railings::between(m, rl, &parts, (*z, z + rise), i + 1 == storeys.len());
+            shown |= railing_storey(d, m, rl, own, *on, level, cut, off, far);
+        }
+        return shown;
+    }
     let Some(on) = on else { return false };
+    railing_storey(d, m, rl, || crate::railings::parts(m, rl), on, level, cut, off, far)
+}
+
+/// [`railing`], its `parts` those that stand on level `on`.
+#[allow(clippy::too_many_arguments)]
+fn railing_storey(
+    d: &mut Drawing,
+    m: &Model,
+    rl: &Railing,
+    parts: impl FnOnce() -> Vec<crate::railings::Part>,
+    on: Guid,
+    level: Guid,
+    cut: f64,
+    off: &[bool; 4],
+    far: bool,
+) -> bool {
     let t = m.types.railing.get(&rl.type_name);
     let ways = t.map(|t| t.plan).unwrap_or_default();
     let way = if on == level {
@@ -11078,7 +11110,7 @@ fn railing(d: &mut Drawing, m: &Model, rl: &Railing, on: Option<Guid>, level: Gu
             None => d.stroke(px, BY_CATEGORY, INK, dash, closed),
         }
     };
-    let mut parts = crate::railings::parts(m, rl);
+    let mut parts = parts();
     // What the view hides of its parts, by their subcategories.
     parts.retain(|p| !off.get(p.at.kind as usize).copied().unwrap_or(false));
     // Posts, balusters and panels first; over the cut plane none of them shows (a railing seen from above is its rails).
