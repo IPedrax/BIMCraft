@@ -10333,7 +10333,7 @@ impl BimApp {
                         now.take_if(|n| !names.contains(n));
                         let l = ui.label(t(label));
                         let shown = now.clone().unwrap_or_else(|| t(none).to_string());
-                        let combo = egui::ComboBox::from_id_salt(salt).selected_text(shown).show_ui(ui, |ui| {
+                        let combo = egui::ComboBox::from_id_salt(salt).selected_text(shown).height(400.0).show_ui(ui, |ui| {
                             ui.selectable_value(now, None, t(none));
                             for n in &names {
                                 ui.selectable_value(now, Some(n.clone()), n);

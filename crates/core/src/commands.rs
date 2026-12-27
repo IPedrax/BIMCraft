@@ -8774,6 +8774,10 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             extra.insert("path".into(), json!(path));
             extra.insert("level".into(), json!(m.level_of(e)));
             extra.insert("height".into(), json!(m.types.railing.get(&rl.type_name).map(|t| crate::railings::built_height(m, t))));
+            // How far its newels run below a landing, said along a stair, where there are landings and a first tread to stand on.
+            if rl.host.and_then(|h| m.elements.get(h)).is_some_and(|e| matches!(e, Element::Stair(_))) {
+                extra.insert("landing_drop".into(), json!(rl.landing_drop));
+            }
             // Whether it closes the opening at the top floor, said where it can, so a front end can switch it.
             if rl.storey.is_none() && rl.host.zip(rl.side).is_some_and(|(h, side)| stairs::goes_round(m, h, side)) {
                 extra.insert("close_top".into(), json!(rl.close_top));

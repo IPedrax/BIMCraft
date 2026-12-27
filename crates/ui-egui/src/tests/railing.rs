@@ -331,15 +331,7 @@ fn a_post_is_added_from_the_right_click_menu_and_moved_in_properties() {
     h.state_mut().act(crate::context::Action::AddRailingPost);
     h.run();
     assert_eq!(posts(&h), 5);
-    // Tab picks it, and Properties says how far it is moved.
-    let list = {
-        let m = &h.state().session.model;
-        let Some(Element::Railing(rl)) = m.elements.get(railing) else { panic!() };
-        bimcraft_core::railings::parts_near(m, rl, P2(2500.0, 500.0), 30.0)
-    };
-    assert!(h.state_mut().railing_tab(railing, &list));
-    h.run();
-    assert!(h.query_by_label("Moved along the railing").is_some());
+    assert!(h.query_by_label("Moved along the railing").is_some(), "the new post is the one picked");
     press(&mut h, "Delete from Pattern");
     assert_eq!(posts(&h), 4);
 }
@@ -396,6 +388,14 @@ fn check_guards_lists_an_open_edge_and_a_click_goes_to_it() {
         let at = h.state().screen(end);
         assert!(h.state().canvas.rect.contains(at) && at.x < window.left(), "{at:?} beside {window:?}");
     }
+    // A railing outside the rules is told in the project's units, without the engine's words.
+    h.state_mut().run("units", json!({"length": "ft-in"}));
+    let low = json!({"category": "railing", "name": "Low", "rails": [{"name": "Top", "width": 50, "height": 500}],
+        "posts": [{"name": "Bar", "kind": "baluster", "width": 20, "spacing": 100, "top": "Top"}]});
+    h.state_mut().run("type", low);
+    h.state_mut().run("railing", json!({"path": [[0, 9000], [3000, 9000]], "type": "Low"}));
+    h.run();
+    h.get_by_label("Low, Level 1: Guard height 1'-7 11/16\", at least 2'-11 7/16\"");
     h.state_mut().selection.clear();
     assert!(h.state().guard_edge().is_none(), "with the floor let go of, so is its edge");
     // A railing round it, and nothing is left to say of it.
@@ -403,6 +403,49 @@ fn check_guards_lists_an_open_edge_and_a_click_goes_to_it() {
     h.state_mut().run("railing", json!({"level": "Level 2", "path": round}));
     h.run();
     assert!(h.query_by_label_contains(" edge ·").is_none());
+}
+
+/// In a 3D view, whatever is nearer the camera or further than what it turns about: Tab and a right click find each post.
+#[test]
+fn in_3d_tab_and_a_right_click_find_every_post_near_and_far() {
+    let script = [
+        r#"type {"category": "railing", "name": "P", "rails": [{"name": "Top", "width": 50, "height": 1000}], "posts": [{"name": "Post", "width": 80, "spacing": 1000}]}"#,
+        r#"railing {"path": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "type": "P"}"#,
+    ];
+    let mut h = app(&script.join("\n"));
+    press(&mut h, "Default 3D View");
+    let railing = ids(&h, "railing")[0];
+    for (x, y) in [(1000.0, 0.0), (4000.0, 2000.0), (2000.0, 4000.0), (1000.0, 4000.0)] {
+        h.state_mut().selection = vec![railing];
+        h.state_mut().railing_part = None;
+        h.run();
+        let at = h.state().screen3([x, y, 500.0]);
+        h.hover_at(at);
+        h.run();
+        h.key_press(Key::Tab);
+        h.run();
+        let part = h.state().railing_part.clone().map(|(_, p)| p);
+        let m = &h.state().session.model;
+        let Some(Element::Railing(rl)) = m.elements.get(railing) else { panic!() };
+        let near = bimcraft_core::railings::parts_near(m, rl, P2(x, y), 1.0);
+        assert_eq!(part.as_ref(), near.first(), "the post at {x}, {y}");
+        h.state_mut().railing_part = None;
+        right_click_at(&mut h, at);
+        assert!(h.state().railing_post_at.is_some_and(|(_, p)| p.dist(P2(x, y)) < 60.0), "{:?} at {x}, {y}", h.state().railing_post_at);
+        key(&mut h, Key::Escape);
+    }
+}
+
+#[test]
+fn the_railing_types_lead_on_to_the_librarys() {
+    let mut h = app(&format!("{BOX}\nrailing {{\"path\": [[1000, 500], [4000, 500]]}}"));
+    let railing = ids(&h, "railing")[0];
+    h.state_mut().selection = vec![railing];
+    h.run();
+    press(&mut h, "Type Selector");
+    press(&mut h, "More Types…");
+    h.run_steps(4);
+    assert!(h.query_all_by_label_contains("Guard with Handrail - Pickets").next().is_some());
 }
 
 #[test]
@@ -425,6 +468,17 @@ fn a_railing_says_its_stair_by_name_and_sets_each_landing_in_a_group() {
         _ => None,
     };
     assert_eq!(own(&h), Some(bimcraft_core::model::Fitting::Mitred));
+    assert!(h.query_by_label("Starting Newel Stands On").is_some());
+    let ramp = h.state_mut().run("ramp", json!({"start": [9000, 0], "end": [9000, 100], "height": 600})).unwrap()["id"].clone();
+    h.state_mut().run("railing", json!({"host": ramp}));
+    let on_ramp = *ids(&h, "railing").last().unwrap();
+    h.state_mut().selection = vec![on_ramp];
+    h.run();
+    for stairs in ["Starting Newel Stands On", "Newel Drop Below Landings", "Closes the Top Floor's Opening"] {
+        assert!(h.query_by_label(stairs).is_none(), "{stairs} is of a stair's");
+    }
+    h.state_mut().selection = vec![railing];
+    h.run();
     press(&mut h, "Landings");
     assert!(h.query_by_label("Fittings").is_none(), "folded away");
 }

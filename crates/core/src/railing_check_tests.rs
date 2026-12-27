@@ -65,6 +65,14 @@ fn the_ready_made_guards_and_handrails_are_inside_the_ibc_on_a_stair_and_a_ramp(
     }
     let id = run(&mut s, "railing", json!({"host": ramp, "side": "left", "type": RAMP}))["ids"][0].clone();
     assert_eq!(broken(&mut s, &id), []);
+    // And with no building code picked, which holds them to its general numbers.
+    run(&mut s, "building_code", json!({"set": "generic"}));
+    for name in [PICKETS, GLASS, MESH, PERFORATED, WALL, MIDDLE] {
+        let id = run(&mut s, "railing", json!({"host": st, "side": "right", "type": name}))["ids"][0].clone();
+        assert_eq!(broken(&mut s, &id), [], "{name}");
+        run(&mut s, "undo", json!({}));
+    }
+    run(&mut s, "building_code", json!({"set": "ibc"}));
     // Three pipes are for where the public doesn't go: a ball passes between them.
     let id = run(&mut s, "railing", json!({"path": [[0, 9000], [5000, 9000]], "type": PIPE}))["ids"][0].clone();
     assert_eq!(rules(&mut s, &id), ["opening"]);

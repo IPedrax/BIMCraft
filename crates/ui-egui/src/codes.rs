@@ -122,6 +122,23 @@ fn advice(category: &str, rule: &str) -> Option<&'static str> {
         ("room", "side_min") => msg!("The room is too narrow for its kind. Move a wall to widen it."),
         ("room", "light_min") => msg!("The room's windows are too small for its floor. Add a window, or use larger windows."),
         ("room", "height_min") => msg!("The room's ceiling is too low. Raise the room's upper limit, or what is above it."),
+        ("railing", "guard_min") => msg!("The guard is too low. Raise it."),
+        ("railing", "opening") => msg!("The gaps in the guard are too wide. Stand its balusters or rails nearer to each other."),
+        ("railing", "triangle") => msg!("The gap between the steps and the bottom rail is too wide. Lower that rail."),
+        ("railing", "handrail_min") => msg!("The handrail is too low. Raise it."),
+        ("railing", "handrail_max") => msg!("The handrail is too high. Lower it."),
+        ("railing", "wall_clearance") => msg!("There is too little room for a hand behind the handrail. Stand it further off."),
+        ("railing", "projection_max") => {
+            msg!("The handrail stands too far out and narrows the stair. Bring it nearer, or widen the stair.")
+        }
+        ("railing", "grip_min" | "perimeter_min") => msg!("The handrail is too thin to hold well. Make it thicker."),
+        ("railing", "grip_max" | "perimeter_max" | "across_max") => {
+            msg!("The handrail is too thick for a hand to close on. Make it thinner.")
+        }
+        ("railing", "extension_top" | "extension_bottom_treads") => {
+            msg!("The handrail stops too soon. In Edit Railing, under Past the Stair, press Set to Building Code.")
+        }
+        ("railing", "returned") => msg!("The handrail ends in the air. End it at a wall, a guard or the floor."),
         (_, "riser_max") => msg!("The risers are too high. Add more risers so each one is lower, or lower the Riser in the Options Bar."),
         (_, "riser_min") => msg!("The risers are too low. Use fewer, higher risers."),
         (_, "going_min") => msg!("The treads are too shallow. Make them deeper."),
@@ -182,11 +199,46 @@ fn named(section: &str, rule: &str) -> (String, &'static str) {
         let unit = if rule == "flight_risers_max" { "" } else { "mm" };
         return (rule_label(rule).to_string(), unit);
     }
+    if let Some((_, label, unit)) = RAILINGS.iter().find(|(r, ..)| section == "railings" && *r == rule) {
+        return (t(label).to_string(), unit);
+    }
     if let Some((_, _, label, unit)) = RULES.iter().find(|(s, r, _, _)| *s == section && *r == rule) {
         return (t(label).to_string(), unit);
     }
     // Its key in words: `clear_width_min` is "Clear width min", `breaker_a` "Breaker (A)".
     (tree::human(rule), "")
+}
+
+/// What the rules for railings are called where one is broken, and how their numbers read. The rail each is about is the one
+/// Edit Railing has as its guard or its handrail.
+const RAILINGS: [(&str, &str, &str); 15] = [
+    ("guard_min", msg!("Guard height"), "mm"),
+    ("opening", msg!("Gap in the guard"), "mm"),
+    ("triangle", msg!("Gap over the steps"), "mm"),
+    ("handrail_min", msg!("Handrail height"), "mm"),
+    ("handrail_max", msg!("Handrail height"), "mm"),
+    ("wall_clearance", msg!("Space behind the handrail"), "mm"),
+    ("projection_max", msg!("Handrail out from the wall"), "mm"),
+    ("grip_min", msg!("Handrail thickness"), "mm"),
+    ("grip_max", msg!("Handrail thickness"), "mm"),
+    ("perimeter_min", msg!("Distance round the handrail"), "mm"),
+    ("perimeter_max", msg!("Distance round the handrail"), "mm"),
+    ("across_max", msg!("Handrail width"), "mm"),
+    ("extension_top", msg!("Handrail past the top step"), "mm"),
+    ("extension_bottom_treads", msg!("Handrail past the bottom step, in treads"), ""),
+    ("returned", msg!("Handrail ends in the air"), ""),
+];
+
+/// A railing's finding `f` in a line, its numbers in the project's units: what it has, and what the rule asks.
+pub(crate) fn railing_said(units: Units, f: &Value) -> String {
+    let rule = f["rule"].as_str().unwrap_or_default();
+    let (label, unit) = named("railings", rule);
+    if rule == "returned" {
+        return label;
+    }
+    let least = !matches!(rule, "opening" | "triangle") && !rule.ends_with("_max");
+    let words = if least { msg!("{} {}, at least {}") } else { msg!("{} {}, at most {}") };
+    tf(words, &[&label, &said(units, rule, unit, &f["value"]), &said(units, rule, unit, &f["limit"])])
 }
 
 /// What a stair rule that is a choice may be, as the core names each and as it is shown.
@@ -509,12 +561,13 @@ pub(crate) fn findings(ui: &mut Ui, m: &Model, category: &str, list: &Value) {
             "ramp" => "ramps",
             "door" => "doors",
             "room" => "rooms",
+            "railing" => "railings",
             _ => "stairs",
         };
         let (label, unit) = named(section, rule);
         ui.label(RichText::new(label).color(OUTSIDE).strong());
         // What it has and what the rule asks; a yes or no rule has no numbers.
-        if rule != "winders" {
+        if rule != "winders" && rule != "returned" {
             let (has, asks) = (f["value"].as_f64().unwrap_or(0.0), f["limit"].as_f64().unwrap_or(0.0));
             // Natural light is a share of the floor, read as a percentage.
             let (has, asks) =

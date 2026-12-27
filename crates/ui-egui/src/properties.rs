@@ -195,6 +195,9 @@ fn relevant(e: &Value, key: &str) -> bool {
         // A datum's offsets are from its scope box's boundary: none without one.
         // (A beam's and a run's offsets of the same names are from their levels.)
         (_, "start_offset" | "end_offset") if matches!(e["category"].as_str(), Some("grid" | "level")) => !e["scope_box"].is_null(),
+        // A railing's newel at the foot, its drop below landings and what it closes at the top are of one along a stair.
+        (_, "newel_seat" | "landing_drop") => !e["landing_drop"].is_null(),
+        (_, "close_top") => !e["close_top"].is_null(),
         // An annotation crop is of a cropped view.
         (_, k) if k.starts_with("annotation_crop.") => crops(e),
         // An oblique parallel view is not turned by azimuth/elevation: it has its own oblique angle and scale instead.
@@ -4637,6 +4640,7 @@ impl BimApp {
         }
         let mut picked = None;
         let mut picked_legend: Option<(String, String)> = None;
+        let mut more = false;
         // A component's list holds every family's types, more than a window has room for (issue 64): it scrolls, as tall as
         // the room on the selector's roomier side.
         let window = ui.ctx().content_rect();
@@ -4699,7 +4703,17 @@ impl BimApp {
                     }
                 }
             });
+            // The library has more railings than a project starts with.
+            if category == "railing" {
+                ui.separator();
+                let row = egui::Button::selectable(false, (t("More Types…"), egui::Atom::grow()));
+                let tip = t("Bring in ready-made railings from BIMCraft's library: guards with handrails, wall handrails, pipe rails");
+                more = ui.add_sized(vec2(ui.available_width(), 22.0), row).on_hover_text(tip).clicked();
+            }
         });
+        if more {
+            self.open_library(ui.ctx(), Some("railing"), crate::asset_manager::Back::Stay);
+        }
         if let Some((cat, chosen)) = picked_legend {
             for id in self.palette_ids() {
                 let same = match model.elements.get(id) {
