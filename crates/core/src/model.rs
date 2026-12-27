@@ -614,7 +614,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// lose the middle one's line. A file of before holds none of them and needs no step.
 /// 54: a railing goes up one storey of a stair (`Railing::storey`), round its well at each floor and round the opening at the
 /// top (`close_top`). An older build would draw each storey's up the whole stair. A file of before holds neither.
-pub const FORMAT: u32 = 54;
+/// 55: a railing's panel may be wires welded to a mesh (`PanelPart::mesh`), a solid sheet to an older build. A file of before
+/// holds none.
+pub const FORMAT: u32 = 55;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
