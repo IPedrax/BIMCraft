@@ -866,6 +866,34 @@ fn shortcuts() -> Vec<(&'static str, &'static str)> {
     out
 }
 
+/// Space in the offset field `id`, which holds `text`, turning the offset to its other side in `flip`; false when it doesn't:
+/// another key, another field, or a space that belongs to the length being typed (`1' 6"`, `6 1/2`), which the field
+/// then gets. A second space after such a one flips, and the first is taken out of the text again.
+fn space_flips(ctx: &Context, id: &str, text: &mut String, units: Units, flip: &mut bool) -> bool {
+    let id = egui::Id::unique(id);
+    if !ctx.memory(|m| m.has_focus(id)) {
+        return false;
+    }
+    let whole = TextEdit::load_state(ctx, id)
+        .and_then(|s| s.cursor.char_range())
+        .map(|r| r.as_sorted_char_range())
+        .is_some_and(|r| !r.is_empty() && r.end.0 - r.start.0 >= text.chars().count());
+    if !whole && space_typed(text, units) || !ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Space)) {
+        return false;
+    }
+    ctx.input_mut(|i| i.events.retain(|e| !matches!(e, Event::Text(t) if t.trim().is_empty())));
+    text.truncate(text.trim_end().len());
+    *flip = !*flip;
+    true
+}
+
+/// Whether a space typed after `text` is part of a length in feet and inches: after a foot mark in any project, and after a
+/// whole number in an imperial one; not after an inch mark, a decimal or another space.
+fn space_typed(text: &str, units: Units) -> bool {
+    let done = text.trim().is_empty() || text.ends_with(char::is_whitespace) || text.ends_with('"');
+    !done && (text.contains('\'') || units.imperial() && !text.contains('.'))
+}
+
 /// What an IFC import brought in, and the first few things it left out (the core's reasons, in
 /// English).
 fn import_note(file: &str, reply: &Value) -> String {
@@ -4360,33 +4388,23 @@ impl BimApp {
         }
         // Space in Walls' Outline's Offset field turns a centre-line offset from the inside to the outside, instead of
         // typing a space.
+        let units = self.session.model.units;
         if self.outline_pending
             && self.outline_side == crate::sketch::OutlineSide::Axis
-            && ctx.memory(|m| m.has_focus(egui::Id::unique("outline-offset")))
-            && pressed(Modifiers::NONE, Key::Space)
+            && space_flips(ctx, "outline-offset", &mut self.outline_offset, units, &mut self.outline_flip)
         {
-            self.outline_flip = !self.outline_flip;
-            ctx.input_mut(|i| i.events.retain(|e| !matches!(e, Event::Text(t) if t.trim().is_empty())));
             return;
         }
         // Space in Pick Walls' Offset field flips the line to the other face of its wall.
-        if matches!(self.tool, Tool::SketchPick)
-            && ctx.memory(|m| m.has_focus(egui::Id::unique("pick-offset")))
-            && pressed(Modifiers::NONE, Key::Space)
-        {
-            self.pick_flip = !self.pick_flip;
-            ctx.input_mut(|i| i.events.retain(|e| !matches!(e, Event::Text(t) if t.trim().is_empty())));
+        if matches!(self.tool, Tool::SketchPick) && space_flips(ctx, "pick-offset", &mut self.pick_offset, units, &mut self.pick_flip) {
             return;
         }
         // Space in the Offset field flips the side the offset is drawn on, instead of typing a space: the preview and
         // the line the last click makes follow it.
         if self.target().is_some()
             && self.shape().takes_offset()
-            && ctx.memory(|m| m.has_focus(egui::Id::unique("draw-offset")))
-            && pressed(Modifiers::NONE, Key::Space)
+            && space_flips(ctx, "draw-offset", &mut self.drawing.offset, units, &mut self.drawing.offset_flip)
         {
-            self.drawing.offset_flip = !self.drawing.offset_flip;
-            ctx.input_mut(|i| i.events.retain(|e| !matches!(e, Event::Text(t) if t.trim().is_empty())));
             return;
         }
         if ctx.input(|i| i.pointer.any_click()) {
