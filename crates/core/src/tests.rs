@@ -7771,8 +7771,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // The schedules' formula units, key tables, checks, unplaced rooms, column schedules and photos are 27's.
     // 28 is areas: area sets, types, lines, areas and area plans, and a schedule's group totals.
     // The project's list of revisions is 29's.
-    // 32 is dormer cuts'; 30 and 31 are other changes', on their way.
-    assert_eq!(FORMAT, 32);
+    // 33 is dormer cuts'; 30 to 32 are other changes', on their way.
+    assert_eq!(FORMAT, 33);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
