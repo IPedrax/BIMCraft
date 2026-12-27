@@ -94,6 +94,12 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL && df -h /
 
+      # The core's unit tests take rustc 13 GB to compile, and the desktop compiles beside them: on 2026-12-27 the runner (16 GB)
+      # was shut down over it (exit code 143, no test's name). Swap carries the peak, as it does on macOS's 7 GB.
+      - name: Swap
+        if: runner.os == 'Linux'
+        run: sudo fallocate -l 16G /swap-build && sudo chmod 600 /swap-build && sudo mkswap /swap-build && sudo swapon /swap-build && free -h
+
       # The X11, Wayland and GL headers egui's window builds against, as the release workflow installs them.
       - name: Linux libraries
         if: runner.os == 'Linux'
