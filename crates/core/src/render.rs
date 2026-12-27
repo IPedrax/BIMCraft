@@ -11105,7 +11105,20 @@ fn railing(d: &mut Drawing, m: &Model, rl: &Railing, on: Option<Guid>, level: Gu
                 // Each stretch's two sides, and its ends across.
                 let half = width / 2.0;
                 let flat: Vec<(P2, f64)> = path.iter().map(|q| (P2(q[0], q[1]), q[2])).collect();
-                for w in flat.windows(2) {
+                // A bend of slope alone doesn't show from above: one stretch across it, where both sides of it are cut alike.
+                let mut run: Vec<(P2, f64)> = Vec::with_capacity(flat.len());
+                for &q in &flat {
+                    if let [.., a, b] = run.as_slice()
+                        && a.0.dist(b.0) > 1e-6
+                        && (b.0.dist(q.0) < 1e-6 || (b.0 - a.0).unit().dot((q.0 - b.0).unit()) > 1.0 - 1e-9)
+                        && (a.1.min(b.1) >= cut) == (b.1.min(q.1) >= cut)
+                        && (a.1.min(q.1) >= cut) == (a.1.min(b.1) >= cut)
+                    {
+                        run.pop();
+                    }
+                    run.push(q);
+                }
+                for w in run.windows(2) {
                     let (&(a, za), &(b, zb)) = (&w[0], &w[1]);
                     if a.dist(b) < 1e-6 {
                         continue;

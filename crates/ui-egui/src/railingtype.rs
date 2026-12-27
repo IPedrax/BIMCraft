@@ -431,27 +431,27 @@ impl RailingEditor {
                 });
                 section(ui, msg!("Posts"), |ui| {
                     let ways = [
-                        (AtPosts::Over, t("Runs over them").to_string()),
-                        (AtPosts::Stops, t("Stops at them").to_string()),
-                        (AtPosts::Beside, t("Passes beside them").to_string()),
+                        (AtPosts::Over, t("Runs over").to_string()),
+                        (AtPosts::Stops, t("Stops at").to_string()),
+                        (AtPosts::Beside, t("Passes beside").to_string()),
                     ];
                     row(ui, msg!("At posts"), |ui| pick(ui, "rail-at-posts", &mut r.at_posts, &ways));
-                    if r.at_posts == AtPosts::Over {
-                        row(ui, msg!("Cap diameter"), |ui| length(ui, &mut r.cap, units));
-                    } else {
+                    let over = r.at_posts == AtPosts::Over;
+                    if !over {
                         r.cap = 0.0;
                     }
+                    row(ui, msg!("Cap diameter"), |ui| {
+                        ui.add_enabled_ui(over, |ui| length(ui, &mut r.cap, units));
+                    });
                 });
-                if r.at_posts == AtPosts::Over {
-                    hint(ui, msg!("A cap is the rail widened to a circle over each post where the rail is level. 0 makes none."));
-                }
+                hint(ui, msg!("A cap is the rail widened to a circle over each post it runs over, where it is level. 0 makes none."));
                 section(ui, msg!("Connections"), |ui| {
                     let bends = [
-                        (Fitting::Usual, t("By the connection").to_string()),
-                        (Fitting::Eased, t("Curved fittings").to_string()),
+                        (Fitting::Usual, t("As the connection says").to_string()),
+                        (Fitting::Eased, t("Curved fitting").to_string()),
                         (Fitting::Mitred, t("Mitered").to_string()),
                     ];
-                    row(ui, msg!("Changes of slope"), |ui| pick(ui, "rail-fitting", &mut r.fitting, &bends));
+                    row(ui, msg!("Where the slope changes"), |ui| pick(ui, "rail-fitting", &mut r.fitting, &bends));
                     row(ui, msg!("Round where the slope changes"), |ui| length(ui, &mut r.bend, units));
                     row(ui, msg!("Round at corners"), |ui| length(ui, &mut r.corner, units));
                 });
@@ -532,10 +532,14 @@ impl RailingEditor {
                     row(ui, msg!("Goes up to"), |ui| pick(ui, "post-top", &mut q.top, &refs(msg!("Top of the railing"))));
                     row(ui, msg!("Top offset"), |ui| length(ui, &mut q.top_offset, units));
                     // How far a newel runs past the rails that end in it.
-                    if post && self.rails.iter().any(|r| r.at_posts == AtPosts::Stops) {
+                    if post {
                         let was = q.past.unwrap_or(POST_PAST);
                         let mut now = was;
-                        row(ui, msg!("Past the rails that end in it"), |ui| length(ui, &mut now, units));
+                        row(ui, msg!("Height above the rail"), |ui| {
+                            ui.add_enabled_ui(self.rails.iter().any(|r| r.at_posts == AtPosts::Stops), |ui| length(ui, &mut now, units))
+                                .response
+                                .on_hover_text(t("How far the post stands above a rail that stops at it"));
+                        });
                         if now != was {
                             q.past = Some(now.max(0.0));
                         }
@@ -1078,10 +1082,10 @@ pub(crate) struct RailingRows {
 
 /// The connections, as the core names each and as it reads: where the rail is over a landing.
 const CONNECTIONS: [(Transition, &str); 4] = [
-    (Transition::Continuous, msg!("Slope Through")),
-    (Transition::Gooseneck, msg!("Level Low, Step Up at the Flight")),
-    (Transition::Raised, msg!("Level High, Step Down at the Flight")),
-    (Transition::Separate, msg!("Separate, Overlapping")),
+    (Transition::Continuous, msg!("Follows the Slope")),
+    (Transition::Gooseneck, msg!("Steps Up at the Flight (Level, Low)")),
+    (Transition::Raised, msg!("Steps Down at the Flight (Level, High)")),
+    (Transition::Separate, msg!("Separate Rails, Overlapping")),
 ];
 
 /// A type's line style as it reads: its name, or "(Default)" for none.

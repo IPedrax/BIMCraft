@@ -344,7 +344,7 @@ fn round(pts: &[P3], corner: f64, bend: f64, thick: f64) -> Vec<P3> {
         let turns = (plan(b) - plan(a)).unit().dot((plan(c) - plan(b)).unit()) < 0.99995;
         let radius = if turns { corner } else { bend };
         let angle = dot(u, v).clamp(-1.0, 1.0).acos();
-        if radius <= 0.0 || angle < 1e-3 || angle > std::f64::consts::PI - 0.05 {
+        if radius <= 0.0 || !(1e-3..=std::f64::consts::PI - 0.05).contains(&angle) {
             out.push(b);
             continue;
         }
