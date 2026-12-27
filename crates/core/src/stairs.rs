@@ -8,6 +8,7 @@ use crate::units::Units;
 use crate::walls::Plane;
 
 pub mod pan;
+pub mod strip;
 pub mod treads;
 pub mod trim;
 
@@ -2104,6 +2105,8 @@ pub enum Role {
     Cove,
     /// What fills a steel pan.
     Fill,
+    /// A contrast strip along a step's edge.
+    Strip,
 }
 
 impl Solid {
@@ -2128,6 +2131,8 @@ impl Solid {
             Role::Cove => of(t.riser_cover > 0.0),
             Role::Fill if !t.fill_material.is_empty() => &t.fill_material,
             Role::Fill => &t.material,
+            Role::Strip if !t.strip_material.is_empty() => &t.strip_material,
+            Role::Strip => of(t.tread_cover > 0.0),
             Role::Body | Role::Nosing => of(self.kind == PartKind::Finishes),
         }
     }
@@ -2195,6 +2200,7 @@ pub fn solids(m: &Model, st: &Stair) -> Option<Vec<Solid>> {
     let prism = |(kind, ring, low, high): Tagged| Solid { kind, role: Role::Body, shape: Shape::Prism(ring, low, high) };
     let mut out: Vec<Solid> = structure(m, st)?.into_iter().map(prism).collect();
     out.extend(treads::shaped(m, st).iter().cloned());
+    out.extend(strip::solids(m, st));
     out.extend(flat_covers(m, st).into_iter().map(|(ring, low, high)| prism((PartKind::Finishes, ring, low, high))));
     Some(out)
 }

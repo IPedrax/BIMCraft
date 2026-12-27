@@ -10805,6 +10805,15 @@ fn flights(d: &mut Drawing, m: &Model, st: &Stair, l: &stairs::Layout, cut: f64,
             }
         }
     }
+    // The contrast strips along its steps' edges: each strip's two long lines, its front one on the edge itself where it
+    // stands no way back from that.
+    if let Some(t) = kind {
+        for s in stairs::strip::strips(m, st, t, l) {
+            for (a, b) in s.lines(t.strip_setback > 0.0) {
+                line(d, a, b, s.z > cut + 1e-6, P::Runs);
+            }
+        }
+    }
     if look.numbers && !subs.hides(P::Numbers) {
         let from = d.prims.len();
         numbers(d, m, st, l, cut, look);

@@ -380,6 +380,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 40 also: a stair type's treads may be filled steel pans, and its stringers channels (`StairType.pan`, `fill_material`,
 /// `stringer_web`, `stringer_flange`). A build of 40 without them draws solid treads and stringers of the same sizes, and leaves
 /// them out when it saves.
+/// 40 also: a stair type may have a contrast strip along each step's edge (`StairType.strip_width`, `strip_setback`,
+/// `strip_material`, `strip_ends`). A build of 40 without it draws none, and leaves it out when it saves.
 /// 22 also: a family's form may be made by its code (`Form::code`, Model by Code: `family::code`), its shapes worked out
 /// from the family's parameters whenever it is built. A build that reads up to 21 refuses a file of 22 as newer, and an earlier
 /// build of 22 would leave the code out and refuse the form, which then has nothing to make it of; a file of 21 holds none,
@@ -6256,6 +6258,17 @@ pub struct StairType {
     pub stringer_web: f64,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub stringer_flange: f64,
+    /// A contrast strip across each step, this wide, `strip_setback` back from its front edge. 0: none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub strip_width: f64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub strip_setback: f64,
+    /// What it is made of; none for the tread's.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub strip_material: String,
+    /// On the first and the last step of each flight only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub strip_ends: bool,
     /// In plan: the head at the top of the walk line, the mark at its foot, and the break mark where the cut plane
     /// passes.
     #[serde(default, skip_serializing_if = "ArrowHead::is_usual")]
@@ -6417,8 +6430,15 @@ impl CutMark {
 
 impl StairType {
     /// The materials it names, each none (empty) or a name.
-    pub fn materials_mut(&mut self) -> [&mut String; 5] {
-        [&mut self.material, &mut self.cover_material, &mut self.nosing_material, &mut self.cove_material, &mut self.fill_material]
+    pub fn materials_mut(&mut self) -> [&mut String; 6] {
+        [
+            &mut self.material,
+            &mut self.cover_material,
+            &mut self.nosing_material,
+            &mut self.cove_material,
+            &mut self.fill_material,
+            &mut self.strip_material,
+        ]
     }
 
     /// The names it holds of library entries. (Its line styles and its fill may be ones the project no longer has: they follow nothing.)
@@ -6467,10 +6487,15 @@ impl StairType {
             fill_material,
             stringer_web: _,
             stringer_flange: _,
+            strip_width: _,
+            strip_setback: _,
+            strip_material,
+            strip_ends: _,
         } = self;
         crate::names::material(material, crate::names::Slot::by_name("material"), f);
         crate::names::material(cover_material, crate::names::Slot::by_name("covers"), f);
         crate::names::material(fill_material, crate::names::Slot::on("fill"), f);
+        crate::names::material(strip_material, crate::names::Slot::on("strip"), f);
         for (part, name, shape) in [("nosing", nosing_material, nosing_profile), ("cove", cove_material, cove_profile)] {
             crate::names::material(name, crate::names::Slot::on(part), f);
             if let Some(RailProfile { family, type_name }) = shape {
@@ -16522,6 +16547,8 @@ impl Model {
             ("pan", t.pan),
             ("stringer_web", t.stringer_web),
             ("stringer_flange", t.stringer_flange),
+            ("strip_width", t.strip_width),
+            ("strip_setback", t.strip_setback),
         ];
         for (what, v) in parts {
             if !(0.0..=5000.0).contains(&v) {
@@ -16560,6 +16587,7 @@ impl Model {
             ("nosing_material", &t.nosing_material),
             ("cove_material", &t.cove_material),
             ("fill_material", &t.fill_material),
+            ("strip_material", &t.strip_material),
         ];
         for (what, name) in materials {
             if !name.is_empty() && !self.materials.contains_key(name) {

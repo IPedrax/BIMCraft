@@ -3315,6 +3315,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     stairs::Role::Nosing => kind.map(|t| &t.nosing_material).filter(|n| !n.is_empty()),
                     stairs::Role::Cove => kind.map(|t| &t.cove_material).filter(|n| !n.is_empty()),
                     stairs::Role::Fill => kind.map(|t| &t.fill_material).filter(|n| !n.is_empty()),
+                    stairs::Role::Strip => kind.map(|t| &t.strip_material).filter(|n| !n.is_empty()),
                     stairs::Role::Body => None,
                 };
                 let (trims, rest): (Vec<_>, Vec<_>) = made.iter().flatten().partition(|s| trim(s).is_some());
@@ -3459,6 +3460,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     (stairs::Role::Nosing, "Stair Nosing", "MOLDING"),
                     (stairs::Role::Cove, "Stair Cove", "MOLDING"),
                     (stairs::Role::Fill, "Stair Pan Fill", "FLOORING"),
+                    (stairs::Role::Strip, "Stair Nosing Strip", "MOLDING"),
                 ];
                 for (k, (role, name, class)) in own.into_iter().enumerate() {
                     let of: Vec<&stairs::Solid> = trims.iter().copied().filter(|s| s.role == role).collect();
