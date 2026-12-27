@@ -52,6 +52,12 @@ fn mm(x: f64) -> f64 {
     (x * 10.0).round() / 10.0
 }
 
+/// Type `t` with the rails and balusters its one height and spacing stand for, where it has no parts of its own.
+pub fn stacked(t: &RailingType) -> RailingType {
+    let (rails, posts, panel) = railings::stack(t);
+    RailingType { rails, posts, panel, ..t.clone() }
+}
+
 /// Whether rail `r` of type `t` is a guard's: said to be one, or the highest of a type that says of none what it is for.
 pub fn guards(t: &RailingType) -> Option<&RailPart> {
     let said = |r: &&RailPart| matches!(r.role, RailRole::Guard | RailRole::Both);
@@ -154,9 +160,7 @@ pub fn railing_findings(m: &Model, rl: &Railing) -> Vec<Finding> {
     let mut out = Vec::new();
     let Some(t) = m.types.railing.get(&rl.type_name) else { return out };
     let (stairs, guard, hand) = (m.stair_rules(), m.rules::<GuardRules>(), m.rules::<HandrailRules>());
-    let (rails, posts, panel) = railings::stack(t);
-    let stacked = RailingType { rails, posts, panel, ..t.clone() };
-    let (t, sections) = railings::profiled(m, &stacked);
+    let (t, sections) = railings::profiled(m, &stacked(t));
     let host = rl.host.and_then(|h| m.elements.get(h));
     let step = match host {
         Some(Element::Stair(st)) => Some((m.flight(st).1, st.tread)).filter(|(r, g)| *r > 1.0 && *g > 1.0),
