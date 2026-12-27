@@ -291,26 +291,6 @@ fn every_kind_of_form_takes_them() {
     near(built(&f, "T").2 / ((1200.0 * 800.0 - PI * 500.0 * 300.0) * 50.0), 1.0, 0.02);
 }
 
-/// Its first chord leans, and a cut square to that would leave the end past the line the curve starts square to.
-#[test]
-fn a_sweep_along_part_of_an_ellipse_or_a_spline_ends_square_to_the_curve() {
-    let c = [[-20, -20], [20, -20], [20, 20], [-20, 20]];
-    let small: Vec<Value> = (0..4).map(|k| json!({"start": c[k], "end": c[(k + 1) % 4]})).collect();
-    let along = |line: Value| {
-        let form = json!({"sketch": [line], "sweep": {"profile": small}});
-        built(&made(json!({"name": "K", "types": {"T": {}}, "forms": [form]})), "T")
-    };
-    // From (500, 0), running north, to (0, 300), running west: each end's face stands on an axis.
-    let (lo, hi, _) = along(json!({"centre": [0, 0], "radii": [500, 300], "span": [0, 90]}));
-    near(lo[0], 0.0, 0.01);
-    near(lo[1], 0.0, 0.01);
-    near(hi[0], 520.0, 0.5);
-    near(hi[1], 320.0, 0.5);
-    // A spline that starts north and ends south by its tangents.
-    let (lo, _, _) = along(json!({"fit": [[0, 0], [300, 300], [600, 0]], "start_tangent": [0, 1], "end_tangent": [0, -1]}));
-    near(lo[1], 0.0, 0.01);
-}
-
 #[test]
 fn chords_turn_no_more_than_an_arcs_and_a_finer_view_takes_more() {
     let turns = |c: &Curve| {
@@ -746,6 +726,30 @@ fn a_sweeps_path_may_run_along_an_ellipse_or_a_spline_drawn_on_a_plane_of_its_ow
             .unwrap_err()
             .to_string();
         assert!(e.contains("path's leg"), "{e}");
+    }
+}
+
+#[test]
+fn a_sweeps_ends_stand_square_to_the_curve_its_path_ends_on() {
+    let square = json!([{"start": [-50, -50], "end": [50, -50]}, {"start": [50, -50], "end": [50, 50]}, {"start": [50, 50], "end": [-50, 50]}, {"start": [-50, 50], "end": [-50, -50]}]);
+    // A quarter of an oval leaves each axis square to it; a fitted spline the way it was told; a spline towards its next point.
+    for (line, corners) in [
+        (json!({"centre": [0, 0], "radii": [2000, 1000], "span": [0, 90]}), [[1950.0, 0.0], [2050.0, 0.0], [0.0, 950.0], [0.0, 1050.0]]),
+        (
+            json!({"fit": [[0, 0], [1000, 800], [3000, 1000]], "start_tangent": [0, 1], "end_tangent": [1, 0]}),
+            [[-50.0, 0.0], [50.0, 0.0], [3000.0, 950.0], [3000.0, 1050.0]],
+        ),
+        (
+            json!({"control": [[0, 0], [0, 1000], [1000, 2000], [3000, 2000]]}),
+            [[-50.0, 0.0], [50.0, 0.0], [3000.0, 1950.0], [3000.0, 2050.0]],
+        ),
+    ] {
+        let f = made(json!({"name": "K", "types": {"T": {}}, "forms": [{"guid": FORM, "sketch": [line], "sweep": {"profile": square}}]}));
+        let tris: Vec<_> = f.pieces(&values(&f, "T")).unwrap().into_iter().flat_map(|p| p.tris).collect();
+        for [x, y] in corners {
+            let off = tris.iter().flatten().map(|q| (q[0] - x).hypot(q[1] - y)).fold(f64::MAX, f64::min);
+            assert!(off < 0.01, "{line}: its end is not square at ({x}, {y}), {off} off");
+        }
     }
 }
 

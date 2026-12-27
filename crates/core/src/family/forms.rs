@@ -258,7 +258,7 @@ pub struct Path {
     pub way: P2,
     /// The way it runs at its last point: a Swept Blend's end profile plane.
     pub end_way: P2,
-    /// The way an open path runs at its two ends: along its line, or square to its arc's radius there, not along the arc's
+    /// The way an open path runs at its two ends: along its line, or its curve's own way there, not along the curve's
     /// first chord. None, a closed one.
     pub ends: Option<[P2; 2]>,
     /// The place in the sketch of the line each segment (from each point to the next) is of.
@@ -352,7 +352,7 @@ pub fn path<'a>(lines: &'a [FormLine], num: &mut dyn FnMut(&'a Expr) -> Result<f
     let (at, way) = first.unwrap_or((points[0], P2(1.0, 0.0)));
     let n = points.len();
     let end_way = if closed { (points[1] - points[0]).unit() } else { (points[n - 1] - points[n - 2]).unit() };
-    // The curve's own tangent where the path starts or ends on an arc, a part of an ellipse or a spline.
+    // A curve's own tangent where the path starts or ends on one.
     let tangent = |k: usize, p: P2, chord: P2| match curves.get(k).map(|c| &c.curve) {
         // The arc's own way at an end is its chord turned by half its sweep.
         Some(Curve::Poly { points: ends, arcs, closed: false }) => match (ends.as_slice(), arcs.first()) {
@@ -365,15 +365,14 @@ pub fn path<'a>(lines: &'a [FormLine], num: &mut dyn FnMut(&'a Expr) -> Result<f
             }
             _ => chord,
         },
-        Some(c @ (Curve::Ellipse { .. } | Curve::Spline { .. } | Curve::Fit { .. })) => {
+        Some(c @ (crate::curves::Curve::Ellipse { .. } | crate::curves::Curve::Spline { .. } | crate::curves::Curve::Fit { .. })) => {
             let (from, to) = c.domain();
-            let t = c.tangent(if p.dist(c.at(from)) <= p.dist(c.at(to)) { from } else { to });
-            if !t.0.is_finite() || !t.1.is_finite() || t.length() < 0.5 {
-                chord
-            } else if t.dot(chord) < 0.0 {
-                t * -1.0
-            } else {
-                t
+            let t = c.tangent(if p.dist(c.start()) <= p.dist(c.end()) { from } else { to });
+            match t.dot(chord) {
+                d if d > 0.5 => t,
+                d if d < -0.5 => t * -1.0,
+                // Points of it at one place leave it no way of its own there.
+                _ => chord,
             }
         }
         _ => chord,
