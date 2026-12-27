@@ -204,6 +204,12 @@ impl Scene {
         super::strokes_drawn(after, self.plants, out)
     }
 
+    /// The box round element `id`'s triangles.
+    #[cfg(test)]
+    pub(crate) fn span_box(&self, id: Id) -> Option<[P3; 2]> {
+        self.span(id).map(|s| s.bounds)
+    }
+
     /// Where element `id`'s triangles are.
     pub(super) fn span(&self, id: Id) -> Option<&Span> {
         let k = self.spans.binary_search_by_key(&id, |s| s.id).ok()?;
@@ -247,6 +253,8 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
     let mut made: HashMap<Id, K::Of> = HashMap::new();
     // What is to be made next: what the edit touched, then what touches what came out otherwise.
     let mut pending: BTreeSet<Id> = changed.iter().copied().chain(of_fascias).collect();
+    // A pipe that follows ground the edit touched moved with it, though nothing of its own changed.
+    pending.extend(crate::irrigation::follow::followers(after, &changed));
     // What came out otherwise in the round before, whose pointers either way are made in this one.
     let mut moved: Vec<Id> = Vec::new();
     for _ in 0..ROUNDS {
@@ -608,7 +616,7 @@ fn copies_of(
         let mut out = Vec::with_capacity(plants.len());
         let mut first = 0;
         for c in &plants {
-            let key = ShapeKey::Family(crate::component_geometry::SharedComponents::key(m, c));
+            let key = ShapeKey::Family(crate::component_geometry::SharedComponents::key(m, c), None);
             let shape = match keys.get(&key) {
                 Some(n) => *n,
                 None => {
@@ -622,6 +630,9 @@ fn copies_of(
         }
         return out;
     }
+    if crate::routing::preference::routed(e).is_some() {
+        return tubes_of(m, id, e, keys, shapes);
+    }
     copy_of(m, (id, e), drawn, keys, shapes).map(|copy| (0, copy)).into_iter().collect()
 }
 
@@ -629,6 +640,40 @@ fn copies_of(
 fn component_shape(m: &Model, c: &crate::model::Component, drawn: Plants) -> Vec<[P3; 3]> {
     let low = (drawn == Plants::LowPoly).then(|| crate::plants::lowpoly::local(m, c)).flatten();
     low.map_or_else(|| m.component_shown_pieces(c).iter().flat_map(|p| p.tris.iter().copied()).collect(), |low| low.tris)
+}
+
+/// The two copies a round routed run is, one after the other as its solids are: its hollow tube, seen at Fine, and its solid
+/// one, seen at the other levels. A conduit bent in the run is more than one tube, and a mitred end is its own: their own
+/// triangles, as [`copies_in`] finds.
+fn tubes_of(
+    m: &Model,
+    id: Id,
+    e: &Element,
+    keys: &mut HashMap<ShapeKey, usize>,
+    shapes: &mut Vec<Vec<[P3; 3]>>,
+) -> Vec<(usize, ComponentInstance)> {
+    let (Some(t), Some(g)) = (m.run_type(e), m.run_geom(e)) else { return Vec::new() };
+    if !g.round
+        || e.run().is_some_and(|r| r.follow.is_some())
+        || (matches!(e, Element::Conduit(_)) && crate::routing::carriers::bends(m, id).iter().any(Option::is_some))
+    {
+        return Vec::new();
+    }
+    let colour = m.system_colour(e).or_else(|| m.materials.get(&t.material).map(|x| x.color)).unwrap_or_default();
+    let k = crate::routing::shape::bore(m, e, g.width);
+    let place = crate::routing::fitting::drawn(m, id, &g).0;
+    let mut out = Vec::with_capacity(2);
+    let mut first = 0;
+    for bore in [(k * 1000.0).round() as u32, 0] {
+        let shape = *keys.entry(ShapeKey::Tube(t.material.clone(), bore, colour)).or_insert_with(|| {
+            shapes.push(if bore == 0 { crate::runs::unit_tube().0 } else { crate::routing::shape::unit_hollow(k).0 });
+            shapes.len() - 1
+        });
+        out.push((first, place.tube_place(id, shape)));
+        first += shapes.get(shape).map_or(0, Vec::len);
+    }
+    out.retain(|(_, c)| c.solid());
+    out
 }
 
 /// The one copy a component or a round run is.
@@ -643,7 +688,11 @@ fn copy_of(
         // A placed cut depends on the cutter as well as the component. Keep the actual triangles on an edit.
         Element::Component(c) if !c.void_cuts.is_empty() => None,
         Element::Component(c) => {
-            let key = ShapeKey::Family(crate::component_geometry::SharedComponents::key(m, c));
+            // Its forms at each detail level (a tray's fitting's) are more than one shape, seen one at a time.
+            if m.families.get(&c.family).and_then(|f| f.routing.as_ref()).is_some_and(|r| r.carrier == crate::routing::Carrier::CableTray) {
+                return None;
+            }
+            let key = ShapeKey::Family(crate::component_geometry::SharedComponents::key(m, c), m.system_colour(e));
             let shape = match keys.get(&key) {
                 Some(n) => *n,
                 None => {
@@ -659,7 +708,7 @@ fn copy_of(
             if !g.round || t.profile.is_some() {
                 return None;
             }
-            let key = ShapeKey::Tube(t.material.clone());
+            let key = ShapeKey::Tube(t.material.clone(), 0, m.materials.get(&t.material).map(|x| x.color).unwrap_or_default());
             let shape = match keys.get(&key) {
                 Some(n) => *n,
                 None => {

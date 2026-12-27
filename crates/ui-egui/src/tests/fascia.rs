@@ -354,7 +354,7 @@ fn a_click_on_a_fascia_selects_it_with_its_properties_flips_and_add_remove_segme
     assert!(length.ends_with("mm") || length.contains('\'') || length.contains('"'), "{length}");
     assert!(h.query_by_label(&length).is_some(), "{length}");
     // None of its roof's tools or Properties: Modify | Fascias is the fascia's.
-    for label in ["Gable Edge", "Edit Boundary", "Edit roof pitches"] {
+    for label in ["No Slope", "Defines Slope", "Edit Boundary", "Edit roof pitches"] {
         assert!(h.query_by_label(label).is_none(), "{label}");
     }
     press(&mut h, "Flip About Vertical Axis");
