@@ -836,6 +836,30 @@ fn a_boards_faces_draw_no_diagonals_where_the_front_and_the_back_split_alike() {
 }
 
 #[test]
+fn two_boards_back_to_back_draw_no_diagonals() {
+    let mut s = Session::new();
+    // A casing in an inside and an outside half, one against the other: the face they share is the back of one and the front of
+    // the other, split alike.
+    let half = |from: i32, to: i32| {
+        json!({"plane": "xz", "from": from, "to": to, "profile":
+            [[-550, 0], [-450, 0], [-450, 2100], [450, 2100], [450, 0], [550, 0], [550, 2200], [-550, 2200]]})
+    };
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Halves", "category": "door",
+               "parameters": [{"name": "Width", "value": 900}, {"name": "Height", "value": 2100}],
+               "types": {"One": {}},
+               "forms": [half(100, 130), half(130, 160)]}),
+    );
+    let (id, _) = graphic_schedule(&mut s, "door", json!({"types": ["One"]}));
+    let sh = crate::table::shown(&s.model, &schedule_table(&s.model, id));
+    let lines = &sh.graphics[0].as_ref().expect("its elevation").lines;
+    assert_eq!(lines.len(), 8, "one line a side: {lines:?}");
+    assert!(lines.iter().all(|l| (l[0].0 - l[1].0).abs() < 1e-6 || (l[0].1 - l[1].1).abs() < 1e-6), "{lines:?}");
+}
+
+#[test]
 fn a_doors_opening_is_cut_at_the_floor_its_wall_stands_on() {
     let mut s = Session::new();
     // Its void starts 50 mm under the floor, as one does so that no sliver of wall is left.
