@@ -1,0 +1,283 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    0.0,
+    "-Width / 2 - 70",
+    "Wheel Diameter * 0.775 + 160"
+   ],
+   "direction": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "domain": "exhaust_air",
+   "flow": "in",
+   "guid": "854c4f0d-94d5-4330-be7b-b4fe3c4d549e",
+   "id": 998648,
+   "kind": "duct",
+   "load_va": 0.0,
+   "name": "Air in",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Wheel Diameter",
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Wheel Diameter * 0.77 + 60",
+    0.0,
+    "Wheel Diameter * 1.055 + 160"
+   ],
+   "depth": "Wheel Diameter * 0.46",
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "exhaust_air",
+   "flow": "out",
+   "guid": "52851d4e-adc9-446e-abf0-9016afa04640",
+   "id": 998647,
+   "kind": "duct",
+   "load_va": 0.0,
+   "name": "Air out",
+   "poles": 1,
+   "power_factor": 1.0,
+   "shape": "rect",
+   "voltage": 0.0,
+   "width": "Width - 40"
+  },
+  {
+   "at": [
+    "-Wheel Diameter * 0.35 - 120",
+    "Width / 2 + 210",
+    190.0
+   ],
+   "classification": "equipment",
+   "direction": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "guid": "c184090f-74c0-4561-8980-d4a09c60e213",
+   "id": 998646,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 3,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\n\n// ---- the family ----\nlet w = p.Width;\nlet o = [];\n// a scroll blowing toward +x at its top, drawn in from the front, its motor on a frame behind\nlet r = p.Wheel_Diameter / 2.0;\nlet c = r * 1.55 + 160;\nlet q = [];\nfor i in 0..=30 { let a = 90 + i * 9.0; let e = r * (1.12 + 0.42 * i / 30.0); q.push([e * cosd(a), e * sind(a)]); }\nlet top = r * 1.12;\nlet q2 = [[r * 1.54, 0], [r * 1.54, top - 1]];\no.push(slab(polygon(q + [[r * 1.54, top]]), -w / 2, w / 2).move(0, 0, c).material(p.Housing_Material));\nfor y in [-w / 2 - 6, w / 2] { o.push(slab(polygon(q.map(|e| [e[0] * 1.04, e[1] * 1.04]) + [[r * 1.6, top * 1.04]]), y, y + 6).move(0, 0, c).material(p.Housing_Material)); }\no.push(bx(-r * 1.4, -w / 2, 0, r * 1.4, -w / 2 + 60, 60).material(p.Frame_Material));\no.push(bx(-r * 1.4, w / 2 + 420, 0, r * 1.4, w / 2 + 480, 60).material(p.Frame_Material));\nfor x in [-1, 1] { o.push(bx(x * r * 1.3 - 30, -w / 2, 0, x * r * 1.3 + 30, w / 2 + 480, 60).material(p.Frame_Material)); o.push(bx(x * r * 1.1 - 25, w / 2 + 6, 60, x * r * 1.1 + 25, w / 2 + 56, c).material(p.Frame_Material)); }\n// the shaft in its bearings, the motor beside and the belt's guard\no.push(cyl(0, 0, 25, 0, 380).rotate_x(-90).move(0, w / 2, c).material(\"Brushed Steel\"));\no.push(bx(-r * 1.1, w / 2 + 6, c - 90, r * 1.1, w / 2 + 330, c - 50).material(p.Frame_Material));\nfor y in [w / 2 + 60, w / 2 + 260] { o.push(bx(-60, y, c - 50, 60, y + 50, c + 45).material(p.Frame_Material)); }\no.push(cyl(0, 0, 120, 0, 300).rotate_x(-90).move(-r * 0.7, w / 2 + 60, 190).material(p.Motor_Material));\no.push(bx(-r * 0.7 - 110, w / 2 + 80, 60, -r * 0.7 + 110, w / 2 + 330, 90).material(p.Frame_Material));\nlet g = [[-r * 0.7 - 110, 110], [-r * 0.7 + 110, 110], [150, c], [90, c + 130], [-90, c + 130], [-150, c]];\no.push(slab(polygon(g), w / 2 + 370, w / 2 + 430).material(\"Signal Red\"));\no\n",
+   "from": 0.0,
+   "guid": "576812e8-1d58-4a00-bfce-c434c045bbb5",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998645,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Air in\no.push(mt(port([0, -p.Width / 2.0 - 70, p.Wheel_Diameter * 0.775 + 160], [0, -1, 0], 75, ngon(p.Wheel_Diameter / 2.0, 24), ngon(p.Wheel_Diameter / 2.0 + 12, 24)), \"Galvanized Steel\"));\n// Air out\no.push(mt(port([p.Wheel_Diameter * 0.77 + 60, 0, p.Wheel_Diameter * 1.055 + 160], [1, 0, 0], 65, rect(-(p.Width - 40) / 2.0 - 0, -(p.Wheel_Diameter * 0.46) / 2.0 - 0, (p.Width - 40) / 2.0 + 0, (p.Wheel_Diameter * 0.46) / 2.0 + 0), rect(-(p.Width - 40) / 2.0 - 20, -(p.Wheel_Diameter * 0.46) / 2.0 - 20, (p.Width - 40) / 2.0 + 20, (p.Wheel_Diameter * 0.46) / 2.0 + 20)), \"Galvanized Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "2a8d3b43-0b6f-44a1-8359-eb262c31b486",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998644,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCFAN",
+  "predefined": "CENTRIFUGALFORWARDCURVED"
+ },
+ "name": "Centrifugal Utility Fan",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Wheel Diameter",
+   "value": 500
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 420
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Housing Material",
+   "value": "White Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Cast Iron"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Motor Material",
+   "value": "Ink Blue Lacquer"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 400
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 2200
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "315": {
+   "Load": 1100,
+   "Wheel Diameter": 315,
+   "Width": 280
+  },
+  "500": {},
+  "800": {
+   "Load": 7500,
+   "Wheel Diameter": 800,
+   "Width": 640
+  }
+ },
+ "materials": {
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Cast Iron": {
+   "color": [
+    62,
+    63,
+    66
+   ]
+  },
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Ink Blue Lacquer": {
+   "color": [
+    52,
+    70,
+    92
+   ]
+  },
+  "Signal Red": {
+   "color": [
+    186,
+    44,
+    40
+   ]
+  },
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
+   ]
+  }
+ }
+}

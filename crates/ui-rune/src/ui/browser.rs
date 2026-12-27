@@ -5,7 +5,7 @@
 //! picked and what is typed are the same.
 
 use rune::tok::{Theme, type_};
-use rune::{Color, El, ScrollSpec, Tx, col, memo, row, text};
+use rune::{Color, El, Key, KeyEvent, Mods, ScrollSpec, Tx, col, memo, row, text};
 use rune_kit::{Kit, Menu, MenuItem, TextInput};
 
 use crate::app::App;
@@ -23,10 +23,15 @@ pub fn panel(s: &App, th: &Theme, layer: &mut Vec<El>) -> El {
         let rows = views.rows(&find);
         // Keeping to one kind, its group is all there is: what is in it, without it.
         let flat = views.tab != Tab::All && rows.len() == 1;
-        let lit = |e: &Entry| match e.pick {
-            Pick::Open if views.picked.len() > 1 => views.picked.contains(&e.kind),
-            Pick::Open => shown == e.kind,
-            _ => false,
+        let lit = |e: &Entry| {
+            if views.focus && views.cursor.as_deref() == Some(e.key.as_str()) {
+                return true;
+            }
+            match e.pick {
+                Pick::Open if views.picked.len() > 1 => views.picked.contains(&e.kind),
+                Pick::Open => shown == e.kind,
+                _ => false,
+            }
         };
         col().gap(2.0).children(rows.iter().flat_map(|(g, entries)| {
             // What is typed opens every group it finds something in, and a group with no name to press has no fold.
@@ -49,6 +54,7 @@ pub fn panel(s: &App, th: &Theme, layer: &mut Vec<El>) -> El {
         .fill(th.card)
         .padding(12.0)
         .gap(8.0)
+        .on_focus_within_change(|s: &mut App, within: bool, _: &mut Tx| s.browser_set_focus(within))
         .child(text(t("Project Browser")).font(type_::TITLE).color(th.text))
         .child(tabs(s, th))
         .child(search)
@@ -99,6 +105,14 @@ fn group(g: &Group, entries: &[&Entry], lit: &dyn Fn(&Entry) -> bool, folded: bo
         .child(text(if folded { "\u{25b8}" } else { "\u{25be}" }).font(type_::LABEL).color(th.text_secondary))
         .child(text(name).font(type_::LABEL).color(th.text_secondary).truncate())
         .on_press(move |s: &mut App| s.views.toggle(label))
+        .on_key(move |s: &mut App, key: &KeyEvent, _: &mut Tx| {
+            if key.mods == Mods::default() && key.key == Key::Enter && !s.browser_manual_tool() && !s.dialogs.any() {
+                s.views.toggle(label);
+                true
+            } else {
+                false
+            }
+        })
         .on_secondary_press(move |s: &mut App, p, _| s.open_browser_menu(Target::Group(label), p.x, p.y));
     std::iter::once(head).chain(rows).collect()
 }
@@ -106,6 +120,8 @@ fn group(g: &Group, entries: &[&Entry], lit: &dyn Fn(&Entry) -> bool, folded: bo
 /// A row: pressing it does what it is for (`App::press_row`); Ctrl and Shift pick views together.
 fn entry(e: &Entry, lit: bool, flat: bool, th: &Theme) -> El {
     let (kind, pick) = (e.kind, e.pick.clone());
+    let row_key = e.key.clone();
+    let focus_key = e.key.clone();
     let target = match &e.pick {
         Pick::Open => Target::View(e.kind),
         Pick::Type(category, name) => Target::Type(category.clone(), name.clone()),
@@ -125,7 +141,14 @@ fn entry(e: &Entry, lit: bool, flat: bool, th: &Theme) -> El {
         .child(text(e.label.clone()).font(type_::BODY).color(th.text).truncate())
         .on_press_tx(move |s: &mut App, tx: &mut Tx| {
             let m = tx.mods();
+            s.browser_click(&row_key);
             s.press_row(&pick, kind, m.shift, m.cmd);
+        })
+        .on_key(|s: &mut App, key: &KeyEvent, tx: &mut Tx| s.browser_key(key, tx))
+        .on_focus_change(move |s: &mut App, focused: bool, _: &mut Tx| {
+            if focused {
+                s.browser_click(&focus_key);
+            }
         })
         .on_secondary_press(move |s: &mut App, p, _| s.open_browser_menu(target.clone(), p.x, p.y))
 }

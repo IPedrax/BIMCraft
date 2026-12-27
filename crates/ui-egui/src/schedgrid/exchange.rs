@@ -174,37 +174,40 @@ impl BimApp {
     fn schedule_text_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.schedule_text.take() else { return };
         let (mut export, mut close) = (false, false);
-        let r = Modal::new(UiId::unique("schedule-text"), t("Export as Text")).width(420.0).show(ctx, |ui| {
-            popup::body(ui, |ui| {
-                let pick = |ui: &mut Ui, label: &str, all: &[(&str, &str)], at: &mut usize| {
-                    ui.horizontal(|ui| {
-                        let l = ui.label(tf("{}:", &[t(label)]));
-                        let said = all.get(*at).map_or("", |x| t(x.1));
-                        let c = ComboBox::from_id_salt(label).selected_text(said).width(160.0).show_ui(ui, |ui| {
-                            for (i, (_, word)) in all.iter().enumerate() {
-                                ui.selectable_value(at, i, t(word));
-                            }
+        let r = Modal::new(UiId::unique("schedule-text"), t("Export as Text")).icon(crate::icons::Icon::Schedule).width(420.0).show(
+            ctx,
+            |ui| {
+                popup::body(ui, |ui| {
+                    let pick = |ui: &mut Ui, label: &str, all: &[(&str, &str)], at: &mut usize| {
+                        ui.horizontal(|ui| {
+                            let l = ui.label(tf("{}:", &[t(label)]));
+                            let said = all.get(*at).map_or("", |x| t(x.1));
+                            let c = ComboBox::from_id_salt(label).selected_text(said).width(160.0).show_ui(ui, |ui| {
+                                for (i, (_, word)) in all.iter().enumerate() {
+                                    ui.selectable_value(at, i, t(word));
+                                }
+                            });
+                            c.response.labelled_by(l.id);
                         });
-                        c.response.labelled_by(l.id);
-                    });
-                };
-                pick(ui, msg!("Separator"), &SEPARATORS, &mut d.separator);
-                pick(ui, msg!("Quotes"), &QUOTES, &mut d.quotes);
-                ui.add_space(4.0);
-                ui.checkbox(&mut d.title, t(msg!("The schedule's title")));
-                ui.checkbox(&mut d.headings, t(msg!("Column headings")));
-                ui.checkbox(&mut d.totals, t(msg!("Totals")));
-                ui.checkbox(&mut d.shown, t(msg!("Values as the schedule shows them")));
-                ui.checkbox(&mut d.decimal_comma, t(msg!("A comma before the decimals")));
-                ui.checkbox(&mut d.guids, t(msg!("A column of GUIDs, so the file can be imported again")));
-            });
-            popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    close = ui.button(t("Cancel")).clicked();
-                    export = ui.button(t("Export…")).clicked();
+                    };
+                    pick(ui, msg!("Separator"), &SEPARATORS, &mut d.separator);
+                    pick(ui, msg!("Quotes"), &QUOTES, &mut d.quotes);
+                    ui.add_space(4.0);
+                    ui.checkbox(&mut d.title, t(msg!("The schedule's title")));
+                    ui.checkbox(&mut d.headings, t(msg!("Column headings")));
+                    ui.checkbox(&mut d.totals, t(msg!("Totals")));
+                    ui.checkbox(&mut d.shown, t(msg!("Values as the schedule shows them")));
+                    ui.checkbox(&mut d.decimal_comma, t(msg!("A comma before the decimals")));
+                    ui.checkbox(&mut d.guids, t(msg!("A column of GUIDs, so the file can be imported again")));
                 });
-            });
-        });
+                popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        close = ui.button(t("Cancel")).clicked();
+                        export = ui.add(crate::popup::primary(t("Export…"))).clicked();
+                    });
+                });
+            },
+        );
         if export {
             let (p, txt) = (d.params(), d.separator > 1);
             let csv = || rfd::AsyncFileDialog::new().add_filter("CSV", &["csv"]);
@@ -224,54 +227,65 @@ impl BimApp {
         let Review { path, schedule, report, ticked, error } = &mut d;
         let lines = lines(report);
         let every: Vec<&str> = list(report, "changed").iter().chain(list(report, "conflicts")).filter_map(|x| x["at"].as_str()).collect();
-        let r = Modal::new(UiId::unique("schedule-review"), t("Import Schedules")).width(800.0).min_height(420.0).show(ctx, |ui| {
-            popup::body(ui, |ui| {
-                ui.add(Label::new(RichText::new(path.as_str()).color(pal().muted)).truncate());
-                ui.add_space(4.0);
-                if every.is_empty() {
-                    ui.label(t("The file says nothing that the project doesn't."));
-                } else {
+        let r = Modal::new(UiId::unique("schedule-review"), t("Import Schedules"))
+            .icon(crate::icons::Icon::Schedule)
+            .width(800.0)
+            .min_height(420.0)
+            .show(ctx, |ui| {
+                popup::body(ui, |ui| {
+                    ui.add(Label::new(RichText::new(path.as_str()).color(pal().muted)).truncate());
+                    ui.add_space(4.0);
+                    if every.is_empty() {
+                        ui.label(t("The file says nothing that the project doesn't."));
+                    } else {
+                        ui.horizontal(|ui| {
+                            if ui.button(t("Tick All")).clicked() {
+                                ticked.extend(every.iter().map(|at| (*at).to_string()));
+                            }
+                            if ui.button(t("Tick None")).clicked() {
+                                ticked.clear();
+                            }
+                        });
+                        let words = [
+                            "",
+                            msg!("Cell"),
+                            msg!("Row"),
+                            msg!("Field"),
+                            msg!("When exported"),
+                            msg!("In the project"),
+                            msg!("In the file"),
+                        ];
+                        row(ui, |ui, i| {
+                            cell(ui, i, RichText::new(words.get(i).map_or("", |w| t(w))).strong());
+                        });
+                    }
+                    ui.separator();
+                    let height = (popup::body_room(ui) - 170.0).clamp(LINE * 4.0, 420.0);
+                    ScrollArea::vertical().id_salt("schedule-review").max_height(height).auto_shrink([false, true]).show_rows(
+                        ui,
+                        LINE,
+                        lines.len(),
+                        |ui, range| {
+                            for line in lines.get(range).into_iter().flatten() {
+                                self.review_line(ui, line, ticked);
+                            }
+                        },
+                    );
+                    if !error.is_empty() {
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(error.as_str()).color(pal().error));
+                    }
+                });
+                popup::footer(ui, |ui| {
                     ui.horizontal(|ui| {
-                        if ui.button(t("Tick All")).clicked() {
-                            ticked.extend(every.iter().map(|at| (*at).to_string()));
-                        }
-                        if ui.button(t("Tick None")).clicked() {
-                            ticked.clear();
-                        }
-                    });
-                    let words =
-                        ["", msg!("Cell"), msg!("Row"), msg!("Field"), msg!("When exported"), msg!("In the project"), msg!("In the file")];
-                    row(ui, |ui, i| {
-                        cell(ui, i, RichText::new(words.get(i).map_or("", |w| t(w))).strong());
-                    });
-                }
-                ui.separator();
-                let height = (popup::body_room(ui) - 170.0).clamp(LINE * 4.0, 420.0);
-                ScrollArea::vertical().id_salt("schedule-review").max_height(height).auto_shrink([false, true]).show_rows(
-                    ui,
-                    LINE,
-                    lines.len(),
-                    |ui, range| {
-                        for line in lines.get(range).into_iter().flatten() {
-                            self.review_line(ui, line, ticked);
-                        }
-                    },
-                );
-                if !error.is_empty() {
-                    ui.add_space(6.0);
-                    ui.label(RichText::new(error.as_str()).color(pal().error));
-                }
-            });
-            popup::footer(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(tf("Cells to write: {}", &[&ticked.len().to_string()]));
-                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                        close = ui.button(t("Cancel")).clicked();
-                        apply = ui.add_enabled(!ticked.is_empty(), egui::Button::new(t("Import"))).clicked();
+                        ui.label(tf("Cells to write: {}", &[&ticked.len().to_string()]));
+                        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                            close = ui.button(t("Cancel")).clicked();
+                            apply = ui.add_enabled(!ticked.is_empty(), crate::popup::primary(t("Import"))).clicked();
+                        });
                     });
                 });
             });
-        });
         if apply {
             let of = |key: &str, ticked_ones: bool| -> Vec<&str> {
                 list(report, key).iter().filter_map(|x| x["at"].as_str()).filter(|at| ticked.contains(*at) == ticked_ones).collect()

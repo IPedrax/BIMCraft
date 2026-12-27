@@ -4,6 +4,9 @@ Live co-editing of one project: a host's window holds the model, guests connect 
 cursors, cameras and selections, and shares one AI chat. The whole design, the decisions and the build order are in
 [COWORK-PLAN.md](../../COWORK-PLAN.md). This page says what is built.
 
+The desktop Co-Work dialog also offers [Central model](../worksharing-agents.md#working-with-a-central-model-in-the-desktop).
+Choose it to create or open a shared folder and publish edits with Save. This page covers **Live session**.
+
 ## Built: the engine's side (slice 1)
 
 `crates/core/src/cowork.rs`, with its tests in `cowork_tests.rs`. Nothing here touches the network.
