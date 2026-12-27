@@ -1371,6 +1371,30 @@ fn close_top_is_for_the_side_of_a_well() {
 }
 
 #[test]
+fn a_stair_with_railings_made_a_core_has_them_as_one_drawn_on_the_core() {
+    let mut s = Session::new();
+    let (stair, _) = core(&mut s);
+    let lines = |s: &Session| {
+        let mut all: Vec<_> = (s.model.elements.values())
+            .filter_map(|e| if let Element::Railing(rl) = e { Some(rl) } else { None })
+            .map(|rl| (rl.side == Some(Side::Left), rl.close_top, rl.flip, format!("{:.0?}", crate::stairs::railing(&s.model, rl))))
+            .collect();
+        all.sort();
+        all
+    };
+    let drawn = lines(&s);
+    let ids: Vec<_> = s.model.elements.iter().filter(|(_, e)| e.category() == "railing").map(|(id, _)| *id).collect();
+    run(&mut s, "delete", json!({"ids": ids}));
+    run(&mut s, "modify", json!({"id": stair, "multistorey": false, "top_level": "C2"}));
+    run(&mut s, "railing", json!({"host": stair, "type": "Core guard"}));
+    assert_eq!(lines(&s).len(), 2);
+    // Multistorey first, then its top, as a hand does in Properties.
+    run(&mut s, "modify", json!({"id": stair, "multistorey": true}));
+    run(&mut s, "modify", json!({"id": stair, "top_level": "C4"}));
+    assert_eq!(lines(&s), drawn);
+}
+
+#[test]
 fn a_core_with_a_storey_too_low_for_its_flights_has_a_railing_on_each() {
     let mut s = Session::new();
     // The project's own second level stands 600 mm under the first of the core's.

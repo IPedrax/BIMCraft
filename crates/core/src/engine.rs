@@ -1040,6 +1040,10 @@ impl Session {
                                 m.elements.insert(id, Element::Railing(rl));
                             }
                         }
+                        // A stair of one storey made a core: its railings are parted by storey as a core's are.
+                        for (id, rl) in crate::railings::sides::parted(&self.model, &before, &changed) {
+                            self.model_mut().elements.insert(id, Element::Railing(rl));
+                        }
                         // A stair core grown by a storey has its railings there too, and one a storey shorter none there.
                         for rl in crate::railings::sides::risen(&self.model, &before, &changed) {
                             self.model_mut().insert(Element::Railing(rl));
