@@ -7,6 +7,7 @@ use crate::engine::Session;
 use crate::geom::P2;
 use crate::model::{Element, Id, LeaderKind, Model, Note};
 use crate::render::{self, View};
+use crate::text::flow;
 
 fn run(s: &mut Session, c: &str, p: Value) -> Value {
     s.execute(c, &p).unwrap_or_else(|e| panic!("{c} {p}: {e}"))
@@ -1071,9 +1072,20 @@ fn a_plan_drawn_again_draws_every_note_of_the_run_an_edit_moves() {
 #[test]
 fn what_is_done_to_one_of_a_run_of_notes_holds_for_the_run() {
     let (mut s, a, b) = carried();
-    // Its text, type and spacing are said to any of them.
+    // Its type and spacing are said to any of them, its text to the first.
     let text = note(&s, a).text;
-    run(&mut s, "modify", json!({"id": b, "text": format!("{text}\nItem 13"), "type": "5mm"}));
+    for bad in [json!({"text": "Item 9"}), json!({"runs": []}), json!({"paragraphs": []}), json!({"part": 2}), json!({"continues": null})] {
+        let mut p = bad.clone();
+        p["id"] = json!(b);
+        let e = err(&mut s, "modify", p);
+        assert!(bad.get("text").is_none() || e.contains(&format!("note {a}'s text")), "{e}");
+    }
+    assert!(err(&mut s, "modify", json!({"id": a, "then": []})).contains("delete"));
+    let from = flow::shown(&s.model, &note(&s, b)).0;
+    assert!(run(&mut s, "elements", json!({"ids": [b]})).to_string().contains(&format!("\"from\":{from},")));
+    assert_eq!(text.chars().skip(from).collect::<String>(), flow::shown_text(&s.model, &note(&s, b)));
+    run(&mut s, "modify", json!({"id": b, "type": "5mm"}));
+    run(&mut s, "modify", json!({"id": a, "text": format!("{text}\nItem 13")}));
     assert_eq!(note(&s, a).text, format!("{text}\nItem 13"));
     assert_eq!((note(&s, a).type_name.as_str(), note(&s, b).text.as_str()), ("5mm", ""));
     assert_eq!(said(&s, &[a, b])[1].last().unwrap(), "13. Item 13", "its lists are kept");
@@ -1108,4 +1120,37 @@ fn copies_of_a_run_of_notes_are_a_run_and_a_copy_of_one_says_what_it_shows() {
         assert_eq!(&said(&s, &made)[0], says, "as it is there, numbers and all");
     }
     assert_eq!(said(&s, &[a, b]), two, "and the run is as it was");
+    // By the clipboard the same; one alone isn't cut, as the rest would say its text too.
+    let pasted = |s: &mut Session, all: &[Id]| {
+        run(s, "copy_to_clipboard", json!({"ids": all}));
+        ids(&run(s, "paste", json!({"view": 100_000, "at": [50000, 0]})))
+    };
+    let made = pasted(&mut s, &[a, b]);
+    assert_eq!((said(&s, &made), note(&s, made[1]).continues), (two.clone(), Some(s.model.guid(made[0]))));
+    let made = pasted(&mut s, &[b]);
+    assert!(!note(&s, made[0]).linked() && said(&s, &made)[0] == two[1]);
+    assert!(err(&mut s, "cut_to_clipboard", json!({"ids": [b]})).contains("carries on with others"));
+    run(&mut s, "cut_to_clipboard", json!({"ids": [a, b]}));
+    let made = ids(&run(&mut s, "paste", json!({"view": 100_000, "at": [0, 0]})));
+    assert_eq!(said(&s, &made), two);
+}
+
+/// A run is laid out once however many notes it has, and again only when one of them changes.
+#[test]
+fn a_long_run_is_laid_out_once() {
+    let text = (1..=400).map(|i| format!("Item {i} of the general notes of this set")).collect::<Vec<_>>().join("\n");
+    let (mut s, a) =
+        with_note(&text, "2.5mm", json!({"width": 80, "column_height": 16, "paragraphs": [{"from": 0, "to": 400, "list": "number"}]}));
+    let mut all = vec![a];
+    for i in 1..=60 {
+        let last = *all.last().unwrap();
+        let p = json!({"continues": last, "at": [i * 9000, 0], "column_height": 16});
+        all.push(run(&mut s, "text", p)["id"].as_u64().unwrap());
+    }
+    let first = flow::layout(&s.model, &note(&s, all[60]));
+    assert!(std::sync::Arc::ptr_eq(&first, &flow::layout(&s.model, &note(&s, all[60]))));
+    assert_eq!(all.iter().map(|id| flow::shown_text(&s.model, &note(&s, *id))).collect::<Vec<_>>().join("\n"), text);
+    run(&mut s, "modify", json!({"id": a, "column_height": 24}));
+    let l = flow::layout(&s.model, &note(&s, all[60]));
+    assert!(l.from > first.from);
 }

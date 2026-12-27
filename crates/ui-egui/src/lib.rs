@@ -1294,7 +1294,7 @@ pub struct BimApp {
     /// Where the selected note's grips were last painted.
     pub(crate) note_grips_at: Vec<(notes::Grip, Pos2)>,
     /// The notes laid out last, as they were and in their types (`BimApp::note_laid`).
-    pub(crate) note_layouts: Vec<(Vec<bimcraft_core::model::Note>, bimcraft_core::text::TextType, Arc<bimcraft_core::text::Layout>)>,
+    pub(crate) note_layouts: Vec<(bimcraft_core::model::Note, bimcraft_core::text::TextType, Arc<bimcraft_core::text::Layout>)>,
     /// The project with a run's note as it is being written (`BimApp::note_written`): the project and the note it was made of.
     note_model: Option<(Arc<Model>, bimcraft_core::model::Note, Arc<Model>)>,
     /// Continue in Another Note: the note the next click of the Text tool carries on from.

@@ -3,10 +3,10 @@
 //! back at it (`Note::continues`) and knows which it is (`Note::part`), so any of them is laid out from itself alone.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
-use super::paragraphs::{self, List, ParagraphFormat};
-use super::{Block, Layout, layout_block, styles};
+use super::paragraphs::{self, List, ParagraphFormat, Paragraphs};
+use super::{Block, Layout, Run, TextType, layout_block, styles};
 use crate::ids::{Changed, Guid};
 use crate::model::{Element, Id, Model, Note};
 
@@ -25,38 +25,99 @@ pub fn story<'a>(m: &'a Model, n: &'a Note) -> &'a Note {
     n.continues.and_then(|g| note(m, g)).unwrap_or(n)
 }
 
-/// Note `n` laid out: whole, or what it has room for of the text it carries on.
-pub fn layout(m: &Model, n: &Note) -> Layout {
-    let head = story(m, n);
-    let part = if n.continues.is_some() { n.part as usize } else { 0 };
-    let t = m.text_types.get(&head.type_name).cloned().unwrap_or_default();
-    let styles = styles(&t, &head.text, head.override_format, &head.runs);
-    let mut from = 0;
-    for i in 0..=part {
-        // The one asked for as it was given, which may be on its way to the model.
-        let of = if i == part {
-            n
-        } else if i == 0 {
-            head
-        } else {
-            let Some(n) = head.then.get(i - 1).and_then(|g| note(m, *g)) else { continue };
-            n
-        };
+/// What a run is laid out by: its text's type, the note that holds it, and how each of its notes is set.
+#[derive(PartialEq)]
+struct Key {
+    kind: TextType,
+    text: String,
+    runs: Vec<Run>,
+    paragraphs: Vec<Paragraphs>,
+    override_format: bool,
+    spacing: (Option<f64>, Option<f64>),
+    notes: Vec<(Option<f64>, u32, Option<f64>, Option<f64>)>,
+}
+
+impl Key {
+    /// Whether it is that of `notes`, the first of them holding the text, in `kind`.
+    fn is(&self, kind: &TextType, notes: &[&Note]) -> bool {
+        let Some(head) = notes.first() else { return false };
+        self.notes.len() == notes.len()
+            && self.notes.iter().zip(notes).all(|(k, n)| *k == Key::of_note(n))
+            && self.text == head.text
+            && self.runs == head.runs
+            && self.paragraphs == head.paragraphs
+            && self.override_format == head.override_format
+            && self.spacing == (head.line_spacing, head.paragraph_spacing)
+            && self.kind == *kind
+    }
+
+    fn of_note(n: &Note) -> (Option<f64>, u32, Option<f64>, Option<f64>) {
+        (n.width, n.columns, n.column_gap, n.column_height)
+    }
+}
+
+type Laid = Arc<Vec<Arc<Layout>>>;
+
+/// The runs laid out last, the newest first: a drawing asks for each note of a run, and a front end for them on every frame.
+static LAID: Mutex<Vec<(Key, Laid)>> = Mutex::new(Vec::new());
+const KEPT: usize = 16;
+
+/// Each of `notes`, a run, laid out from where the one before stopped; kept while what they are laid out by is as it was.
+fn laid(kind: &TextType, notes: &[&Note]) -> Laid {
+    {
+        let mut kept = LAID.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(i) = kept.iter().position(|(k, _)| k.is(kind, notes)) {
+            kept[..=i].rotate_right(1);
+            if let Some((_, l)) = kept.first() {
+                return Arc::clone(l);
+            }
+        }
+    }
+    let Some(head) = notes.first() else { return Laid::default() };
+    let styles = styles(kind, &head.text, head.override_format, &head.runs);
+    let (mut from, mut out) = (0, Vec::with_capacity(notes.len()));
+    for (i, n) in notes.iter().enumerate() {
         let block = Block {
             line_spacing: head.line_spacing,
             paragraph_spacing: head.paragraph_spacing,
             paragraphs: &head.paragraphs,
             from,
-            cut: i < head.then.len(),
-            ..of.block()
+            cut: i + 1 < notes.len(),
+            ..n.block()
         };
-        let l = layout_block(&t, &head.text, &styles, &block);
-        if i == part {
-            return l;
-        }
+        let l = layout_block(kind, &head.text, &styles, &block);
         from = l.next.unwrap_or(head.text.chars().count() + 1);
+        out.push(Arc::new(l));
     }
-    layout_block(&t, "", &[], &Block::default())
+    let out = Arc::new(out);
+    let key = Key {
+        kind: kind.clone(),
+        text: head.text.clone(),
+        runs: head.runs.clone(),
+        paragraphs: head.paragraphs.clone(),
+        override_format: head.override_format,
+        spacing: (head.line_spacing, head.paragraph_spacing),
+        notes: notes.iter().map(|n| Key::of_note(n)).collect(),
+    };
+    let mut kept = LAID.lock().unwrap_or_else(PoisonError::into_inner);
+    kept.insert(0, (key, Arc::clone(&out)));
+    kept.truncate(KEPT);
+    out
+}
+
+/// Note `n` laid out: whole, or what it has room for of the text it carries on.
+pub fn layout(m: &Model, n: &Note) -> Arc<Layout> {
+    let head = story(m, n);
+    let part = if n.continues.is_some() { n.part as usize } else { 0 };
+    // The one asked for as it was given, which may be on its way to the model.
+    let first = if part == 0 { n } else { head };
+    let rest = head.then.iter().enumerate().filter_map(|(i, g)| if i + 1 == part { Some(n) } else { note(m, *g) });
+    let notes: Vec<&Note> = std::iter::once(first).chain(rest).collect();
+    let kind = m.text_types.get(&head.type_name).cloned().unwrap_or_default();
+    match laid(&kind, &notes).get(part) {
+        Some(l) => Arc::clone(l),
+        None => Arc::new(layout_block(&kind, "", &[], &Block::default())),
+    }
 }
 
 /// What `n` shows of its text: characters from the first up to the second.
@@ -181,7 +242,7 @@ fn renumber(m: &mut Model, head: Guid, then: &[Guid]) {
 
 /// The runs a command changed put in order, its `before` the model it began from:
 /// - a first note deleted leaves its text to the next; one after it deleted, its text to those round it;
-/// - what a command says to one after the first of the text, its type or its spacing is said to all;
+/// - the type or spacing a command gives any of them is given to all;
 /// - copies of a whole run are a run, and of a part of one, notes by themselves that say what that part shows.
 pub fn settle(s: &mut crate::engine::Session, before: &Model) {
     let changed = changed(&s.model, before);
@@ -303,21 +364,6 @@ fn in_order(m: &mut Model, before: &Model, head: Guid) {
     let Some(mut say) = note(m, first).cloned() else { return };
     for g in &alive {
         let (Some(n), Some(was)) = (note(m, *g), note(before, *g)) else { continue };
-        if !n.text.is_empty() {
-            if n.paragraphs.is_empty() {
-                say.paragraphs = paragraphs::remap(&say.text, &n.text, &say.paragraphs);
-            }
-            if n.runs.is_empty() {
-                say.runs = super::remap(&say.text, &n.text, &say.runs);
-            }
-            say.text.clone_from(&n.text);
-        }
-        if !n.runs.is_empty() {
-            say.runs.clone_from(&n.runs);
-        }
-        if !n.paragraphs.is_empty() {
-            say.paragraphs.clone_from(&n.paragraphs);
-        }
         if n.type_name != was.type_name {
             say.type_name.clone_from(&n.type_name);
         }
@@ -384,16 +430,6 @@ pub fn check(m: &Model, who: &str, own: Guid, n: &Note) -> Result<(), String> {
         return Err(format!("{who}: a note that carries another on has no text of its own"));
     }
     Ok(())
-}
-
-/// The notes `n` is laid out by: those before it in its run, from the first, and itself.
-pub fn up_to<'a>(m: &'a Model, n: &'a Note) -> Vec<&'a Note> {
-    if n.continues.is_none() {
-        return vec![n];
-    }
-    let head = story(m, n);
-    let before = head.then.iter().take((n.part as usize).saturating_sub(1)).filter_map(|g| note(m, *g));
-    std::iter::once(head).chain(before).chain([n]).collect()
 }
 
 /// Every note of the run note `id` is of, first to last; it alone where it is of none.

@@ -294,10 +294,14 @@ fn taken(m: &Model, ids: &[Id]) -> Result<(BTreeSet<Id>, Vec<String>), String> {
 /// Elements `ids` of `m` to the clipboard, copied in view `view` (or none: a plan of their lowest level).
 pub fn copy(m: &Model, ids: &[Id], view: Option<Id>) -> Result<Copied, String> {
     let (mut take, left_out) = taken(m, ids)?;
-    // A note that carries on in others, or from one, is copied as a note by itself that says what it shows.
+    // A whole run of notes that carry on is copied as one; of a part of a run, each as a note by itself that says what it shows.
     let mut apart: BTreeMap<Id, Note> = BTreeMap::new();
+    let whole: BTreeSet<Id> =
+        take.iter().copied().filter(|id| crate::text::flow::run_of(m, *id).iter().all(|x| take.contains(x))).collect();
     take.retain(|id| match m.elements.get(*id) {
-        Some(Element::Text(n)) if n.linked() => crate::text::flow::alone(m, n).map(|n| apart.insert(*id, n)).is_some(),
+        Some(Element::Text(n)) if n.linked() && !whole.contains(id) => {
+            crate::text::flow::alone(m, n).map(|n| apart.insert(*id, n)).is_some()
+        }
         _ => true,
     });
     if take.is_empty() {

@@ -397,18 +397,20 @@ impl BimApp {
     /// Note `n` laid out, kept while it and its type are as they were: a view asks for the same one frame after frame.
     fn note_laid(&mut self, m: &Model, n: &Note) -> Arc<Layout> {
         let kind = m.text_types.get(&flow::story(m, n).type_name).cloned().unwrap_or_default();
-        // One that carries on from others is laid out as they leave it.
-        let of = flow::up_to(m, n);
-        if let Some(i) = self.note_layouts.iter().position(|(was, t, _)| was.iter().eq(of.iter().copied()) && *t == kind) {
+        // A run's layouts the core keeps.
+        if n.linked() {
+            return flow::layout(m, n);
+        }
+        if let Some(i) = self.note_layouts.iter().position(|(was, t, _)| was == n && *t == kind) {
             self.note_layouts[..=i].rotate_right(1);
             if let Some((_, _, l)) = self.note_layouts.first() {
                 return Arc::clone(l);
             }
         }
         let l = Arc::new(render::note_layout(m, n));
-        // The note, and as a drag is making it; with each other of its run, framed beside it.
-        self.note_layouts.truncate(1 + flow::story(m, n).then.len());
-        self.note_layouts.insert(0, (of.into_iter().cloned().collect(), kind, Arc::clone(&l)));
+        // The note, and as a drag is making it.
+        self.note_layouts.truncate(1);
+        self.note_layouts.insert(0, (n.clone(), kind, Arc::clone(&l)));
         l
     }
 
@@ -444,7 +446,7 @@ impl BimApp {
         }
         let holds = |id: &Id| match m.elements.get(*id) {
             Some(Element::Text(n)) => {
-                let l = render::note_layout(&m, n);
+                let l = flow::layout(&m, n);
                 (e.caret >= l.from && l.next.is_none_or(|x| e.caret < x)).then(|| (*id, m.elements.id(n.view)))
             }
             _ => None,
@@ -939,6 +941,23 @@ impl BimApp {
             if i > 0 && ui.button(t("Join with Previous Note")).on_hover_text(tip).clicked() {
                 self.run("delete", json!({"ids": [id]}));
                 self.selection = vec![run[i - 1]];
+                return;
+            }
+        }
+        // One that shows nothing can't be seen or picked.
+        let empty: Vec<Id> = run
+            .iter()
+            .copied()
+            .filter(|x| matches!(self.session.model.elements.get(*x), Some(Element::Text(n)) if n.linked() && flow::layout(&self.session.model, n).lines.is_empty()))
+            .collect();
+        if !empty.is_empty() {
+            let tip = t("Delete the notes of these that have nothing left to show");
+            if ui.button(t("Remove Empty Notes")).on_hover_text(tip).clicked() {
+                self.selection.retain(|x| !empty.contains(x));
+                if self.selection.is_empty() {
+                    self.selection.extend(run.first());
+                }
+                self.run("delete", json!({"ids": empty}));
                 return;
             }
         }
