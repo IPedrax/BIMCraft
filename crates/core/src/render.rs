@@ -4901,6 +4901,8 @@ fn section_base_cancellable(
         .map(|(s, _)| s)
         .collect();
     let near: Vec<&view3d::Solid> = near.into_iter().filter(|s| !hides_layers_of(m, &look, s.owner())).chain(split.iter()).collect();
+    // What materials' priorities have a say over is drawn from what is left of its layers, not from its type's ([`joins::Bands`]).
+    let mut bands = joins::Bands::of(m, &near, look.phase());
     // The cut pieces of forms drawn in a subcategory, each its owner's, its place among the owner's cuts and that subcategory.
     let mut subbed: Vec<(Id, usize, &'static str)> = Vec::new();
     // A family's form whose Visibility Settings keep it out of this view's cut isn't cut (F8).
@@ -4916,6 +4918,12 @@ fn section_base_cancellable(
         let bar = matches!(m.elements.get(s.owner()), Some(Element::Rebar(_)));
         let member = crate::family::visibility::framing(s.vis()) == Some(true);
         let joist = member && matches!(m.elements.get(s.owner()), Some(Element::Floor(_) | Element::Roof(_)));
+        if bands.has(s.owner()) {
+            bands.add(m, s, look.phase(), |piece| {
+                let rings = piece.section_cuts(v.start + u * first, u, last - first);
+                rings.into_iter().map(|r| r.into_iter().map(|q| P2(q.0 + first, q.1)).collect()).collect()
+            });
+        }
         // Cut from where the view begins, then back along the line from its start.
         for ring in s.section_cuts(v.start + u * first, u, last - first) {
             let ring: Vec<P2> = ring.into_iter().map(|q| P2(q.0 + first, q.1)).collect();
@@ -5142,7 +5150,10 @@ fn section_base_cancellable(
     // the line crosses its boundaries; a thin line up each boundary between two, as high as the wall
     // stands there, around its openings.
     let lookup = m.lookup();
-    let pairs = if d.detail == Detail::Coarse { Vec::new() } else { joins::pairs(m, &cuts) };
+    let mut pairs = if d.detail == Detail::Coarse { Vec::new() } else { joins::pairs(m, &cuts) };
+    if d.detail != Detail::Coarse {
+        pairs.extend(bands.pairs(&pairs));
+    }
     let mut joined = joins::Layers::of(&pairs);
     for (wall, w) in section_walls(m, &lookup, &v, first, last) {
         if cancelled() {
@@ -5152,7 +5163,7 @@ fn section_base_cancellable(
             continue;
         }
         let layers = m.type_layers("wall", &w.type_name);
-        if layers.is_empty() || !look.shows(wall) || d.detail == Detail::Coarse {
+        if layers.is_empty() || !look.shows(wall) || d.detail == Detail::Coarse || bands.has(wall) {
             continue;
         }
         d.owner = Some(wall);
@@ -5298,6 +5309,10 @@ fn section_base_cancellable(
     for (&owner, rings) in banded {
         if cancelled() {
             return None;
+        }
+        if bands.has(owner) {
+            bands.draw(&mut d, m, owner, &mut joined);
+            continue;
         }
         // A framed floor's: its members in their material, and its other pieces' layers where they lie.
         if let Some(Element::Floor(f)) = m.elements.get(owner)

@@ -311,6 +311,20 @@ pub fn give_status_down(m: &mut Model, id: Id, status: Status, at: usize, down: 
     Ok(())
 }
 
+/// Whether elements `a` and `b` ever stand together: neither is taken down before the other is made, and they aren't in two
+/// options of one set. What is made and taken down in one phase stands through it.
+pub(crate) fn stand_together(m: &Model, a: &Element, b: &Element) -> bool {
+    let life = |e: &Element| {
+        let created = value(m, e, CREATED).and_then(|n| index(m, n)).unwrap_or(0);
+        let demolished = value(m, e, DEMOLISHED).and_then(|n| index(m, n));
+        (created, demolished.map_or(usize::MAX, |d| d.max(created + 1)))
+    };
+    let ((made, down), (other_made, other_down)) = (life(a), life(b));
+    let option = |e| value(m, e, OPTION).and_then(|v| v.split_once(": "));
+    let apart = matches!((option(a), option(b)), (Some((set, x)), Some((other, y))) if set == other && x != y);
+    made < other_down && other_made < down && !apart
+}
+
 /// Whether anything in `m` is phased or in a design option.
 pub fn any(m: &Model) -> bool {
     match m.derived.made(&m.elements) {

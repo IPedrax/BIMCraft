@@ -39,8 +39,39 @@ volume and the other loses it. The first of these that tells them apart decides:
 It is one order over all the skins of the project, so every point has one owner, whatever order the elements were made in.
 A pair joined by hand (`join_geometry`) keeps that join's order: it is the exception to the rule.
 
+Two elements that never stand together cut nothing of each other: one taken down before the other is made, or two of different
+options of one set (`phasing::stand_together`).
+
 Taking part: walls, floors, roofs, ceilings, columns of both kinds, beams, footings. Not: curtain walls and their panels,
 doors, windows, components, stairs, railings, the ground, pipes and ducts, and shapes that came in from a file.
+
+A wall's sweeps and a roof's fascias and gutters stand out from it whole: they cut nothing and nothing cuts them. A framed
+wall's structure layer cuts as one solid layer, its studs in it.
+
+## How it is cut
+
+`crates/core/src/view3d/weave.rs`. An element's solids are made as they always are (its openings, shafts and joins taken out),
+split into its layers, and each layer loses what every stronger skin near it fills. What a skin fills is taken **before** any
+priority cuts it, so nothing recurses and the order of work doesn't matter. The place still has one owner: a skin that lost it
+there lost it to a stronger one, which cuts the rest as well.
+
+- `Near` finds the elements whose boxes meet, by tiles of the plan. `skins` are kept with the model (`Derived`), by element and
+  by what the view's phase leaves out.
+- A piece something was cut out of is a `Solid::Mesh` with `MeshDetails::Skin`, which says which layer it is. An element nothing
+  reaches keeps the solids it had. Where a cut is too much for the CSG, the element stays whole.
+- A corner of the cutter that only touches (within 0.01 mm) a corner or a face of what it cuts is set on it first (`settled`), so
+  two elements a hair apart leave no film between them, nor a strip of a face that closes nothing.
+- Each cut looks only at what is near its cutter (`csg::subtract_near`), so a slab two hundred columns go through is well within
+  the limit. After the cuts each flat face is made again from its outline (`view3d/mend.rs`): no line shows across it in 3D.
+- The 3D view, elevations, sections and what a section box cuts all draw these solids (`solids_in_capturing`).
+- A section draws what is left of each layer in its own material's cut pattern, a column, a beam or a footing in its type's
+  (`render/joins.rs`, `Bands`). Two elements of one material read as one where they meet; between two materials there is a thin
+  line, as between two layers.
+- An edit makes its neighbours again in the 3D view too: `weave::moved` says where an element cuts others otherwise than before,
+  also where its own triangles don't show it.
+
+The tests (`view3d/weave_tests.rs`) cross every kind of element with every other and hold sampled points, in 3D and in a skewed
+section, to an oracle that works the owner out from the materials alone.
 
 ## IFC
 

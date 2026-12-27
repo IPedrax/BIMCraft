@@ -9846,8 +9846,8 @@ msgstr "圓柱體"
 msgid "Cyrillic Upper"
 msgstr ""
 
-#: crates/core/src/render.rs:11100
-#: crates/core/src/render.rs:11630
+#: crates/core/src/render.rs:11115
+#: crates/core/src/render.rs:11645
 msgid "DN"
 msgstr "下"
 
@@ -21978,7 +21978,7 @@ msgid "N/S"
 msgstr ""
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:8349
+#: crates/core/src/render.rs:8364
 msgid "NOT ENCLOSED"
 msgstr "未封閉"
 
@@ -27832,8 +27832,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:8349
-#: crates/core/src/render.rs:8709
+#: crates/core/src/render.rs:8364
+#: crates/core/src/render.rs:8724
 msgid "REDUNDANT"
 msgstr "冗餘"
 
@@ -39003,8 +39003,8 @@ msgstr ""
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:11100
-#: crates/core/src/render.rs:11630
+#: crates/core/src/render.rs:11115
+#: crates/core/src/render.rs:11645
 msgid "UP"
 msgstr "上"
 

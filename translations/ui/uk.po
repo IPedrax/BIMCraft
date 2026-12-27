@@ -9846,8 +9846,8 @@ msgstr "Циліндр"
 msgid "Cyrillic Upper"
 msgstr "Верхня кирилиця"
 
-#: crates/core/src/render.rs:11100
-#: crates/core/src/render.rs:11630
+#: crates/core/src/render.rs:11115
+#: crates/core/src/render.rs:11645
 msgid "DN"
 msgstr "ВНИЗ"
 
@@ -21978,7 +21978,7 @@ msgid "N/S"
 msgstr "N/S"
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:8349
+#: crates/core/src/render.rs:8364
 msgid "NOT ENCLOSED"
 msgstr "НЕ ОГОРОДЖЕНО"
 
@@ -27832,8 +27832,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:8349
-#: crates/core/src/render.rs:8709
+#: crates/core/src/render.rs:8364
+#: crates/core/src/render.rs:8724
 msgid "REDUNDANT"
 msgstr "НАДЛИШКОВИЙ"
 
@@ -39003,8 +39003,8 @@ msgstr "Види, відокремлені комами"
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:11100
-#: crates/core/src/render.rs:11630
+#: crates/core/src/render.rs:11115
+#: crates/core/src/render.rs:11645
 msgid "UP"
 msgstr "ВГОРУ"
 

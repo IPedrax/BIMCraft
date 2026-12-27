@@ -192,6 +192,9 @@ The core caches what it works out from the model and keeps the whole computation
   geometry definitions and allocation identities.
 - `ids/revisions.rs`: runtime revision columns. `bounds.rs`: byte-budgeted conservative primitive bounds. `family/bounds.rs`:
   conservative form envelopes without triangulation.
+- `view3d/mend.rs`: the flat faces of a solid many cuts went through, made again from their outlines.
+- `view3d/weave.rs`: what overlaps cut by its materials' priorities, for every view that draws solids
+  ([material priorities](../../docs/areas/material-priorities.md)).
 - `view3d/update.rs`: a scene brought up to date by what an edit changed. `view3d/patch.rs`, `view3d/gpu/patch.rs`: an edit's patch over a scene and its card mesh, drawn and picked over them until the scene is made whole ([3D acceleration](../../docs/3d-acceleration-plan.md#an-edit-drawn-as-a-patch-2026-12-17)). `view3d/fragments.rs`: bounded primitive fragment reuse. `view3d/screen.rs`: what is near a pixel, for snapping in 3D (the Measure tool, a 3D dimension): a hierarchy over the scene's triangles, walked nearest first ([performance](../../docs/performance.md#the-measure-tool-on-a-big-3d-view-and-a-sections-pan-and-zoom-on-the-card-2026-12-06)).
 - `schedule/cells.rs`: `schedule_edit`, a schedule's cells written where their values are kept ([schedules](../../docs/areas/schedules.md#typing-in-the-grid)).
 - `photos.rs`: pictures as parameters' values (`image`), the `picture` command, and the column of photos a schedule gets ([schedules](../../docs/areas/schedules.md#photos-in-cells)).

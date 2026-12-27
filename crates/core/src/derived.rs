@@ -872,6 +872,9 @@ pub struct Derived {
     /// Walls with their reveals cut out ([`Derived::grooved`]), by what went into the cut: shared by the model's copies, so a
     /// view drawn again, or an edit elsewhere, cuts no groove again.
     grooved: Arc<Mutex<KeptGrooved>>,
+    /// Where the elements that cut each other by material are and what each fills before another cuts it
+    /// ([`crate::view3d::weave`]), with what they were made of.
+    weave: Mutex<Option<KeptWeave>>,
     /// What a view asks of each roof ([`roofs`]), by what the roof is made of: shared by the model's copies, so a plan drawn again
     /// after an edit works out only the roofs the edit changed.
     roofs: Arc<Mutex<roofs::Kept>>,
@@ -882,6 +885,18 @@ type KeptCeiling = Result<Arc<crate::ceilings::Shape>, String>;
 
 /// The most sloped ceilings kept; past that they are let go, all at once.
 const CEILINGS_KEPT: usize = 4096;
+
+/// What [`crate::view3d::weave`] keeps of a model: the token and version of the elements and the library it is of, the
+/// elements' boxes, and each element's skins by the view they are of, with how many triangles those are.
+struct KeptWeave {
+    of: (u64, u64),
+    types: crate::shared::Identity<crate::model::Types>,
+    families: crate::shared::Identity<BTreeMap<String, crate::family::Family>>,
+    materials: crate::shared::Identity<BTreeMap<String, crate::model::Material>>,
+    near: Option<Arc<crate::view3d::weave::Near>>,
+    skins: HashMap<(Id, u64), Arc<Vec<crate::view3d::weave::Skin>>>,
+    triangles: usize,
+}
 
 /// A top's triangulation, by its outline and holes.
 type KeptNet = (u64, Arc<crate::triangulation::Net>);
@@ -1911,6 +1926,63 @@ impl Derived {
         if let Ok(mut heights) = self.wall_heights.lock() {
             *heights = None;
         }
+        if let Ok(mut weave) = self.weave.lock() {
+            *weave = None;
+        }
+    }
+
+    /// What is kept of `m`'s weave, of `m` as it is now, given to `f`; none if another thread broke it.
+    fn weaving<T>(&self, m: &crate::model::Model, f: impl FnOnce(&mut KeptWeave) -> T) -> Option<T> {
+        let mut now = self.weave.lock().ok()?;
+        let of = m.elements.state();
+        let is = |k: &KeptWeave| k.of == of && k.types.is_of(&m.types) && k.families.is_of(&m.families) && k.materials.is_of(&m.materials);
+        if !now.as_ref().is_some_and(is) {
+            *now = Some(KeptWeave {
+                of,
+                types: m.types.identity(),
+                families: m.families.identity(),
+                materials: m.materials.identity(),
+                near: None,
+                skins: HashMap::new(),
+                triangles: 0,
+            });
+        }
+        now.as_mut().map(f)
+    }
+
+    /// Where the elements that cut each other by material are.
+    pub(crate) fn near(&self, m: &crate::model::Model) -> Arc<crate::view3d::weave::Near> {
+        if let Some(Some(near)) = self.weaving(m, |k| k.near.clone()) {
+            return near;
+        }
+        let made = Arc::new(crate::view3d::weave::Near::of(m));
+        self.weaving(m, |k| k.near = Some(Arc::clone(&made)));
+        made
+    }
+
+    /// The skins of the element and the view `key` says, made by `make` where none are kept.
+    pub(crate) fn skins(
+        &self,
+        m: &crate::model::Model,
+        key: (Id, u64),
+        make: impl FnOnce() -> Vec<crate::view3d::weave::Skin>,
+    ) -> Arc<Vec<crate::view3d::weave::Skin>> {
+        if let Some(Some(skins)) = self.weaving(m, |k| k.skins.get(&key).cloned()) {
+            return skins;
+        }
+        // Out of the lock: making one asks this model for other things it keeps.
+        let made = Arc::new(make());
+        let n = made.iter().map(|s| s.tris.len()).sum::<usize>();
+        self.weaving(m, |k| {
+            if k.triangles + n > crate::view3d::weave::KEPT_TRIANGLES {
+                k.skins.clear();
+                k.triangles = 0;
+            }
+            if k.skins.insert(key, Arc::clone(&made)).is_none() {
+                k.triangles += n;
+            }
+        });
+        made
     }
 
     /// A toposolid's whole top, kept by `key` (what it is made of), or made by `make` and kept.
@@ -2211,6 +2283,7 @@ impl Clone for Derived {
             grooved: Arc::clone(&self.grooved),
             treads: Arc::clone(&self.treads),
             roofs: Arc::clone(&self.roofs),
+            weave: Mutex::new(None),
         }
     }
 }

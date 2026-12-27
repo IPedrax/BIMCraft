@@ -69,6 +69,12 @@ impl Poly {
         })
     }
 
+    fn area(&self) -> f64 {
+        let first = self.v.first().copied().unwrap_or_default();
+        let twice = self.v.windows(2).skip(1).map(|w| dot(self.n, cross(sub(w[0], first), sub(w[1], first)))).sum::<f64>();
+        twice.abs() / 2.0
+    }
+
     fn flip(&mut self) {
         self.v.reverse();
         self.n = mul(self.n, -1.0);
@@ -318,6 +324,109 @@ pub fn subtract_tagged(
     Ok(a.polygons().iter().flat_map(|p| p.triangles().map(move |t| (t, p.tag))).unzip())
 }
 
+/// [`subtract_tagged`] for a solid that many voids are cut out of one after the other, each in its own place: what is away
+/// from `void` isn't looked at, and a face `void` takes nothing of stays the one triangle it was, so what a cut costs, and
+/// leaves behind, is what is near it. It fills what [`subtract`]'s does, in other triangles.
+pub(crate) fn subtract_near(
+    solid: &[[P3; 3]],
+    solid_tags: &[u32],
+    void: &[[P3; 3]],
+    void_tags: &[u32],
+    meter: &mut Meter,
+) -> Result<(Vec<[P3; 3]>, Vec<u32>), String> {
+    if solid.len().max(void.len()) > MAX_TRIANGLES * 5 || void.len() > MAX_TRIANGLES {
+        return Err(TOO_MUCH.to_string());
+    }
+    let tag = |tags: &[u32], i: usize| tags.get(i).copied().unwrap_or_default();
+    let (lo, hi) = bounds(void);
+    // A little more than the void, so that a face flush with one of its own is wholly in it.
+    let (lo, hi): (P3, P3) = (lo.map(|v| v - 1.0), hi.map(|v| v + 1.0));
+    let mut kept: Vec<([P3; 3], u32)> = Vec::with_capacity(solid.len());
+    let mut near: Vec<Poly> = Vec::new();
+    for (i, t) in solid.iter().enumerate() {
+        meter.work(3)?;
+        match Poly::of(t, tag(solid_tags, i)).filter(|_| !bounds_miss(bounds(std::slice::from_ref(t)), (lo, hi))) {
+            Some(p) => near.push(p),
+            None => kept.push((*t, tag(solid_tags, i))),
+        }
+    }
+    let cutter = Bsp::of(void, void_tags, meter)?;
+    // The solid as it is in that box: of its surface there alone, the tree says of every point of the box whether it is in it.
+    let mut local: Vec<Poly> = Vec::new();
+    for p in &near {
+        let mut part = Some(p.clone());
+        for (k, (low, high)) in lo.iter().zip(&hi).enumerate() {
+            for (sign, at) in [(1.0, *high), (-1.0, -*low)] {
+                let n: P3 = std::array::from_fn(|c| if c == k { sign } else { 0.0 });
+                let Some(q) = part.take() else { break };
+                meter.work(q.v.len())?;
+                part = match divide(n, at, q) {
+                    Side::On(q, _) | Side::Back(q) => Some(q),
+                    Side::Front(_) => None,
+                    Side::Across(_, back) => back,
+                };
+            }
+        }
+        local.extend(part);
+    }
+    if local.is_empty() {
+        // None of its surface is there: the void is all in it, a hollow, or all out of it.
+        let middle = std::array::from_fn(|k| (lo[k] + hi[k]) / 2.0);
+        if holds(solid, middle) {
+            kept.extend(void.iter().enumerate().map(|(i, [a, b, c])| ([*a, *c, *b], tag(void_tags, i))));
+        }
+        kept.extend(near.iter().flat_map(|p| p.triangles().map(|t| (t, p.tag))));
+        return Ok(kept.into_iter().unzip());
+    }
+    // Its surface outside the void: turned, so that a face flush with the void's goes and one that only touches it stays.
+    for p in near {
+        let mut turned = p.clone();
+        turned.flip();
+        let whole = turned.area();
+        let left = cutter.clip(vec![turned], meter)?;
+        if left.iter().map(Poly::area).sum::<f64>() >= whole - SLIVER {
+            kept.extend(p.triangles().map(|t| (t, p.tag)));
+            continue;
+        }
+        for mut q in left {
+            q.flip();
+            kept.extend(q.triangles().map(|t| (t, q.tag)));
+        }
+    }
+    // And the void's inside it, turned to face the hole; none that lies in a face of the solid.
+    let mut inside = Bsp { nodes: Vec::new() };
+    inside.build(local, meter)?;
+    inside.invert();
+    for p in void.iter().enumerate().filter_map(|(i, t)| Poly::of(t, tag(void_tags, i))) {
+        let whole = p.area();
+        let mut turned = p.clone();
+        turned.flip();
+        let mut left = inside.clip(vec![p], meter)?;
+        left.iter_mut().for_each(Poly::flip);
+        let left = inside.clip(left, meter)?;
+        if left.iter().map(Poly::area).sum::<f64>() >= whole - SLIVER {
+            kept.extend(turned.triangles().map(|t| (t, turned.tag)));
+        } else {
+            kept.extend(left.iter().flat_map(|q| q.triangles().map(|t| (t, q.tag))));
+        }
+    }
+    Ok(kept.into_iter().unzip())
+}
+
+/// Whether point `p`, on no face of it, is in closed surface `tris`: how many times it turns round the point.
+fn holds(tris: &[[P3; 3]], p: P3) -> bool {
+    let turns: f64 = tris
+        .iter()
+        .map(|t| {
+            let [a, b, c] = t.map(|q| sub(q, p));
+            let (la, lb, lc) = (dot(a, a).sqrt(), dot(b, b).sqrt(), dot(c, c).sqrt());
+            let down = la * lb * lc + dot(a, b) * lc + dot(b, c) * la + dot(c, a) * lb;
+            2.0 * dot(a, cross(b, c)).atan2(down)
+        })
+        .sum();
+    turns.abs() > 2.0 * std::f64::consts::PI
+}
+
 /// The volume either of two closed, outward-facing meshes fills, as one surface: what they share counted once. Two apart
 /// are both, as they are.
 pub fn union(a: &[[P3; 3]], b: &[[P3; 3]], meter: &mut Meter) -> Result<Vec<[P3; 3]>, String> {
@@ -489,5 +598,72 @@ mod tests {
         assert!(cut(&a, &b).is_empty());
         let contained = cuboid([100.0, 10.0, 10.0], [200.0, 20.0, 20.0]);
         assert!((volume(&cut(&first, &contained)) - 10_000.0).abs() < 1e-5);
+    }
+
+    /// A box turned `turn` radians about its middle, upright.
+    fn block(c: P3, half: P3, turn: f64) -> Vec<[P3; 3]> {
+        let at = |x: f64, y: f64, z: f64| {
+            let (x, y) = (x * half[0], y * half[1]);
+            [c[0] + x * turn.cos() - y * turn.sin(), c[1] + x * turn.sin() + y * turn.cos(), c[2] + z * half[2]]
+        };
+        let ring = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+        let mut out = Vec::new();
+        for i in 0..4 {
+            let ((ax, ay), (bx, by)) = (ring[i], ring[(i + 1) % 4]);
+            let (a, b, c, d) = (at(ax, ay, -1.0), at(bx, by, -1.0), at(bx, by, 1.0), at(ax, ay, 1.0));
+            out.extend([[a, b, c], [a, c, d]]);
+        }
+        let [a, b, c, d] = ring.map(|(x, y)| at(x, y, 1.0));
+        out.extend([[a, b, c], [a, c, d]]);
+        let [a, b, c, d] = ring.map(|(x, y)| at(x, y, -1.0));
+        out.extend([[a, c, b], [a, d, c]]);
+        out
+    }
+
+    #[test]
+    fn a_cut_near_it_fills_what_a_cut_of_the_whole_does() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut dice = |span: f64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % 1000) as f64 / 1000.0 * span
+        };
+        for n in 0..60 {
+            let (mut near, mut whole) = (block([0.0; 3], [3000.0, 2000.0, 150.0], 0.0), block([0.0; 3], [3000.0, 2000.0, 150.0], 0.0));
+            for k in 0..5 {
+                // Through it, half in it, flush with its top or its edge, inside it whole, and away from it.
+                let (x, y) = ((dice(6000.0) - 3000.0).round(), (dice(4000.0) - 2000.0).round());
+                let turn = if k % 2 == 0 { dice(1.5) } else { 0.0 };
+                let v = match (n + k) % 5 {
+                    0 => block([x, y, 0.0], [200.0, 150.0, 1000.0], turn),
+                    1 => block([x, y, 100.0], [300.0, 100.0, 50.0], turn),
+                    2 => block([2900.0, y, 0.0], [100.0, 400.0, 150.0], 0.0),
+                    3 => block([x / 2.0, y / 2.0, 0.0], [100.0, 100.0, 100.0], turn),
+                    _ => block([x, y, 5000.0], [100.0, 100.0, 100.0], turn),
+                };
+                near = subtract_near(&near, &[], &v, &[], &mut Meter::default()).unwrap().0;
+                whole = subtract(&whole, &v, &mut Meter::default()).unwrap();
+                let (a, b) = (volume(&near), volume(&whole));
+                assert!((a - b).abs() < 1.0, "{n} {k}: {a} is not {b}");
+                // Closed: it fills as much from wherever it is measured.
+                let moved: Vec<[P3; 3]> = near.iter().map(|t| t.map(|p| add(p, [7e4, -3e4, 5e4]))).collect();
+                assert!((volume(&moved) - a).abs() < 1.0, "{n} {k}: it is open");
+            }
+        }
+    }
+
+    #[test]
+    fn a_slab_that_two_hundred_columns_go_through_is_cut_within_what_one_cut_may_cost() {
+        let mut slab = block([0.0; 3], [50_000.0, 25_000.0, 100.0], 0.0);
+        let mut meter = Meter::default();
+        for (x, y) in (0..20).flat_map(|x| (0..10).map(move |y| (x, y))) {
+            let at = [f64::from(x) * 4800.0 - 45_600.0, f64::from(y) * 4800.0 - 21_600.0, 0.0];
+            slab = subtract_near(&slab, &[], &block(at, [200.0, 200.0, 2000.0], 0.0), &[], &mut meter).unwrap().0;
+        }
+        let want = 1e5 * 5e4 * 200.0 - 200.0 * 400.0 * 400.0 * 200.0;
+        assert!((volume(&slab) - want).abs() < 100.0, "{} is not {want}", volume(&slab));
+        assert!(slab.len() < 8_000, "{} triangles", slab.len());
+        println!("{} triangles, {} of the work left", slab.len(), meter.left());
     }
 }
