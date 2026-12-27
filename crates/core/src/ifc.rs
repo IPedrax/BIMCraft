@@ -2770,7 +2770,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             Element::Column(col) | Element::StructuralColumn(col) | Element::Footing(col) => {
                 let (Some(&(_, storey)), Some(t)) = (storeys.get(&col.level), m.column_type(e)) else { continue };
                 let (bottom, top) = m.column_span(e);
-                let at = w.place(Some(storey), (col.at.0, col.at.1, col.base_offset), Some(heading(col.angle)));
+                // Its body starts where the column does: on what it is attached to, else at its level and offset.
+                let at = w.place(Some(storey), (col.at.0, col.at.1, bottom - m.elevation(col.level)), Some(heading(col.angle)));
                 // Its section is its type's, which the type's material profile set holds too.
                 let section = Section::new(t.width, t.depth, t.round).with_profile(t.profile.as_ref());
                 let profile = w.section_profile(section.clone());
@@ -5085,6 +5086,26 @@ mod tests {
                 assert_eq!(attributes(&line).len(), count, "{line}");
             }
         }
+    }
+
+    #[test]
+    fn an_attached_column_is_written_and_read_back_where_it_stands() {
+        use crate::graphics::testing::run;
+        let mut s = Session::new();
+        let column = run(&mut s, "structural_column", json!({"at": [2000, 2000]}))["id"].as_u64().unwrap();
+        let level = s.model.elements.get(column).and_then(Element::column).map(|c| s.model.elevation(c.level)).unwrap();
+        let boundary = [[0, 0], [8000, 0], [8000, 6000], [0, 6000]];
+        // A floor whose top is 500 over the column's level: the column attached to it stands on it.
+        let floor = run(&mut s, "floor", json!({"boundary": boundary, "offset": 500}))["id"].as_u64().unwrap();
+        run(&mut s, "modify", json!({"id": column, "attach_base": floor}));
+        let span = |m: &crate::model::Model, id: Id| m.column_span(m.elements.get(id).unwrap());
+        let (bottom, top) = span(&s.model, column);
+        assert!((bottom - (level + 500.0)).abs() < 1e-6, "stands on the floor: {bottom}");
+        let read = crate::import::ifc(export(&s.model).as_bytes(), "x").unwrap().model;
+        let back: Vec<Id> = read.elements.iter().filter(|(_, e)| matches!(e, Element::StructuralColumn(_))).map(|(id, _)| *id).collect();
+        assert_eq!(back.len(), 1);
+        let (low, high) = span(&read, back[0]);
+        assert!((low - bottom).abs() < 0.01 && (high - top).abs() < 0.01, "{low} to {high}, written {bottom} to {top}");
     }
 
     #[test]
