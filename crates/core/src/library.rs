@@ -1712,6 +1712,7 @@ impl Model {
             }
             if let crate::model::Element::Railing(rl) = e {
                 rl.parts.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+                rl.junctions.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             }
             if let Some(edits) = floor_or_roof_edits(e) {
                 edits.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
@@ -2491,6 +2492,7 @@ pub(crate) fn element_parts(e: &Element) -> Vec<(&'static str, usize, Id, Guid)>
     }
     if let Element::Railing(rl) = e {
         out.extend(rl.parts.iter().enumerate().map(|(k, x)| ("railing part", k, x.id, x.guid)));
+        out.extend(rl.junctions.iter().enumerate().map(|(k, x)| ("railing junction", k, x.id, x.guid)));
     }
     if let Element::Floor(crate::model::Floor { framing_edits, .. }) | Element::Roof(crate::model::Roof { framing_edits, .. }) = e {
         out.extend(framing_edits.iter().enumerate().map(|(k, x)| ("framing edit", k, x.id, x.guid)));
@@ -2534,6 +2536,7 @@ fn element_parts_mut(e: &mut Element, f: &mut dyn FnMut(&mut Id, &mut Guid)) {
     }
     if let Element::Railing(rl) = e {
         rl.parts.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
+        rl.junctions.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
     }
     if let Some(edits) = floor_or_roof_edits(e) {
         edits.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));

@@ -68,18 +68,19 @@ fn plan(a: P3) -> P2 {
     P2(a[0], a[1])
 }
 
-/// Rail `r`'s centre lines along `line`: one, its bends made by curved fittings where `curved` ([`eased`]), else as the rail
-/// has them ([`rail`]); or, `apart`, one for each stretch between the line's upright steps, each ending there.
-pub fn rails(line: &[(P2, f64)], r: &RailPart, apart: bool, curved: bool) -> Vec<Vec<P3>> {
-    let rail = |line: &[(P2, f64)], r: &RailPart| if curved { eased(&centre(line, r), r) } else { rail(line, r) };
-    if !apart {
-        return vec![rail(line, r)];
-    }
+/// Rail `r`'s centre lines along `line`: one, or one for each stretch between the line's upright steps that are `apart`, each
+/// ending there. Where any is `curved`, its bends there are made by curved fittings ([`eased`]); else as the rail has them
+/// ([`rail`]).
+pub fn rails(line: &[(P2, f64)], r: &RailPart, apart: &dyn Fn(P2) -> bool, curved: Option<&dyn Fn(P2) -> bool>) -> Vec<Vec<P3>> {
+    let rail = |line: &[(P2, f64)], r: &RailPart| match curved {
+        Some(curved) => eased(&centre(line, r), r, curved),
+        None => rail(line, r),
+    };
     let mut out = Vec::new();
     let mut from = 0;
     for i in 0..line.len().saturating_sub(1) {
         let (Some(a), Some(b)) = (line.get(i), line.get(i + 1)) else { continue };
-        if a.0.dist(b.0) <= 1.0 + 1e-9 && (a.1 - b.1).abs() > 1.0 {
+        if a.0.dist(b.0) <= 1.0 + 1e-9 && (a.1 - b.1).abs() > 1.0 && apart(a.0) {
             if let Some(piece) = line.get(from..=i).filter(|p| p.len() >= 2) {
                 out.push(rail(piece, r));
             }
@@ -117,8 +118,8 @@ pub(super) fn fittings(r: &RailPart) -> (f64, f64) {
 
 /// `pts`, rail `r`'s centre line, with each bend of its slope an arc of its fitting's radius ([`fittings`]) and each turn in
 /// plan one of the rail's `corner`: where two bends' arcs don't both fit the stretch between them, both are smaller, a
-/// mitred corner taking none of it.
-fn eased(pts: &[P3], r: &RailPart) -> Vec<P3> {
+/// mitred corner taking none of it. One not `curved` is the rail's own `bend`.
+fn eased(pts: &[P3], r: &RailPart, curved: &dyn Fn(P2) -> bool) -> Vec<P3> {
     let n = pts.len();
     if n < 3 {
         return pts.to_vec();
@@ -136,6 +137,7 @@ fn eased(pts: &[P3], r: &RailPart) -> Vec<P3> {
         let turns = plan(d).length() > 1e-6 && plan(e).length() > 1e-6 && !steep(d) && !steep(e) && u.dot(v) < 0.99995;
         let radius = match () {
             () if turns => r.corner,
+            () if !curved(plan(b)) => r.bend,
             () if (steep(d) && level(e)) || (level(d) && steep(e)) => turn,
             () => easing,
         };

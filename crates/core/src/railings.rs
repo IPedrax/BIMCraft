@@ -13,6 +13,7 @@ use crate::walls::Plane;
 
 pub mod cap;
 pub mod hand;
+pub mod junction;
 pub mod path;
 pub(crate) mod seat;
 pub mod uprights;
@@ -399,7 +400,7 @@ pub fn parts(m: &Model, rl: &Railing) -> Vec<Part> {
     let plan: Vec<P2> = line.iter().map(|(p, _)| *p).collect();
     let ground = Ground::under_railing(m, rl, t, &plan);
     let (t, sections) = profiled(m, t);
-    let mut out = build(m, &t, &sections, line, &ground, rl.flip, &rl.parts).0;
+    let mut out = build(m, &t, &sections, line, &ground, rl.flip, Hand::of(rl)).0;
     edited(m, &t, &mut out, &rl.parts);
     out
 }
@@ -520,11 +521,13 @@ impl Stretch {
 /// What a railing's posts and balusters stand on: the tops of its hosts' steps, landings and surfaces, and the flights of
 /// steps its posts may be lined up with. None, they stand on its line.
 pub struct Ground {
-    hosts: Vec<Host>,
+    /// Each with which of the railing's hosts it is.
+    hosts: Vec<(usize, Host)>,
     lift: f64,
-    /// The line with each landing at its own height and straight up at the flight, where a rail needs it: one that ends in
-    /// its posts, or one under those raised over the landings ([`carried`]).
+    /// The line with each landing at its own height and straight up at the flight, where a rail ends in its posts.
     low: Option<Line>,
+    /// The line of the rails under those raised over landings ([`carried`]), where some are.
+    under: Option<Line>,
     /// The floor under the newel at a stair's foot, where that stands in front of the first riser.
     foot: Option<f64>,
     /// How far the newels at landings run down below them.
@@ -540,21 +543,27 @@ const FINE: f64 = 20.0;
 impl Ground {
     /// Nothing under the line: the posts stand on it.
     pub fn none() -> Ground {
-        Ground { hosts: Vec::new(), lift: 0.0, low: None, foot: None, drop: 0.0 }
+        Ground { hosts: Vec::new(), lift: 0.0, low: None, under: None, foot: None, drop: 0.0 }
     }
 
     /// The hosts `hosts` under `plan`, `lift` added to their tops.
     pub fn of(m: &Model, hosts: &[Guid], plan: &[P2], lift: f64) -> Ground {
-        Ground { hosts: hosts.iter().filter_map(|g| Host::of(m, *g, plan)).collect(), lift, low: None, foot: None, drop: 0.0 }
+        let hosts = hosts.iter().enumerate().filter_map(|(i, g)| Some((i, Host::of(m, *g, plan)?))).collect();
+        Ground { hosts, lift, low: None, under: None, foot: None, drop: 0.0 }
     }
 
     /// What railing `rl`, of type `t`, stands on along `plan`, and the line its rails under the high ones follow.
     fn under_railing(m: &Model, rl: &Railing, t: &RailingType, plan: &[P2]) -> Ground {
-        let own = || RailingType { transition: Transition::Gooseneck, extension: 0.0, ..t.clone() };
-        let needed = t.transition == Transition::Raised || t.rails.iter().any(|r| r.at_posts == AtPosts::Stops);
-        let low = needed.then(|| Line::new(crate::stairs::railing_of(m, rl, &own())));
+        let low = t.rails.iter().any(|r| r.at_posts == AtPosts::Stops).then(|| {
+            let own = RailingType { transition: Transition::Gooseneck, extension: 0.0, ..t.clone() };
+            Line::new(crate::stairs::railing_of(m, &Railing { junctions: Vec::new(), ..rl.clone() }, &own))
+        });
+        let under = junction::raises(rl, t).then(|| {
+            let (rl, t) = junction::beneath(rl, t);
+            Line::new(crate::stairs::railing_of(m, &rl, &t))
+        });
         let foot = seat::floor(m, rl, t).map(|(z, _)| z);
-        Ground { low, foot, drop: rl.landing_drop, ..Ground::of(m, &hosts(rl), plan, rl.base_offset) }
+        Ground { low, under, foot, drop: rl.landing_drop, ..Ground::of(m, &hosts(rl), plan, rl.base_offset) }
     }
 
     /// The top of what is under `p`: a step, a landing or a surface.
@@ -564,12 +573,12 @@ impl Ground {
 
     /// What is under `p` (the first host with anything there), the height of its top and a step's riser.
     fn under(&self, p: P2) -> Option<(Under, f64, f64)> {
-        self.hosts.iter().enumerate().find_map(|(i, h)| h.under(i, p)).map(|(u, z, r)| (u, z + self.lift, r))
+        self.hosts.iter().find_map(|(i, h)| h.under(*i, p)).map(|(u, z, r)| (u, z + self.lift, r))
     }
 
     /// How steep the steepest flight is, rise over going.
     fn pitch(&self) -> f64 {
-        self.hosts.iter().map(Host::pitch).fold(0.0, f64::max)
+        self.hosts.iter().map(|(_, h)| h.pitch()).fold(0.0, f64::max)
     }
 
     /// `plan` cut where what is under it changes: each stretch over one step, landing, ground or nothing, its ends found
@@ -668,7 +677,7 @@ fn nosed(all: &[Stretch], i: usize) -> (f64, f64) {
 /// and balusters standing on `ground`; each rail of its `sections` ([`profiled`]) swept as its profile is.
 /// Flipped, each part's offset goes to the other side of the line, and a profile is mirrored. A post or a baluster shaped by
 /// a family is built at the height it has there, and how the families fit is told apart. Its posts are moved, taken out and added
-/// as `edits` say, and the rest laid out between them.
+/// by `hand`, and the rest laid out between them; and the landings `hand` joins are joined so.
 pub fn build(
     m: &Model,
     t: &RailingType,
@@ -676,7 +685,7 @@ pub fn build(
     line: Vec<(P2, f64)>,
     ground: &Ground,
     flip: bool,
-    edits: &[RailingPartEdit],
+    hand: Hand,
 ) -> (Vec<Part>, uprights::Fit) {
     let (mut rails, mut posts, mut panel) = stack(t);
     if flip {
@@ -695,12 +704,12 @@ pub fn build(
     }
     let (mut heights, mut triangles) = (std::collections::BTreeSet::new(), 0usize);
     let mut out = Vec::new();
-    // The line rail `r` runs along: one that ends in its posts, or one under those raised over the landings, the low line.
-    let raised = t.transition == Transition::Raised;
+    // The line rail `r` runs along: one that ends in its posts, the low line; one under those raised over landings, theirs.
     let carried = carried(&rails, &posts);
-    let on_low = |r: &RailPart| r.at_posts == AtPosts::Stops || (raised && r.height < carried);
-    let along = |r: &RailPart| ground.low.as_ref().filter(|_| on_low(r)).unwrap_or(&line);
-    let curved = |r: &RailPart| fitting_of(t, r, carried) == Fitting::Eased;
+    let along = |r: &RailPart| match r.at_posts {
+        AtPosts::Stops => ground.low.as_ref().unwrap_or(&line),
+        _ => ground.under.as_ref().filter(|_| r.height < carried).unwrap_or(&line),
+    };
     let rail = |name: &Option<String>| name.as_ref().and_then(|n| rails.iter().find(|r| &r.name == n));
     // The highest rail, which a post or a baluster goes up to where it names none.
     let highest = rails.iter().reduce(|a, b| if b.height > a.height { b } else { a });
@@ -708,6 +717,12 @@ pub fn build(
     let stretches = ground.stretches(&plan);
     let stations = line.stations();
     let len = line.length();
+    // How the rails go at each landing: whether rail `r` is bent by curved fittings `s` along.
+    let ways = junction::Ways::new(t, hand.junctions, &stretches, len);
+    let curved = |r: &RailPart, s: f64| {
+        let r = RailPart { fitting: ways.fitting(s).unwrap_or(r.fitting), ..r.clone() };
+        fitting_of(ways.transition(s), &r, carried) == Fitting::Eased
+    };
     let names: Vec<&str> = posts.iter().filter(|p| p.kind == PostKind::Post).map(|p| p.name.as_str()).collect();
     let mut uprights: Vec<(usize, &PostPart, hand::Stand)> = Vec::new();
     for (pi, p) in posts.iter().enumerate().filter(|(_, p)| p.kind == PostKind::Post) {
@@ -717,7 +732,7 @@ pub fn build(
         let over = rail(&p.top).or(highest.filter(|_| p.top.is_none()));
         let cap = over.filter(|r| r.at_posts == AtPosts::Over).map_or(0.0, |r| r.cap);
         let rule = cap::shared(places, cap, len);
-        uprights.extend(hand::posts(edits, (&p.name, &names), &rule, &stretches, len).into_iter().map(|x| (pi, p, x)));
+        uprights.extend(hand::posts(hand.parts, (&p.name, &names), &rule, &stretches, len).into_iter().map(|x| (pi, p, x)));
     }
     let mut at_posts: Vec<f64> = uprights.iter().filter(|(_, _, x)| !x.gone).map(|(_, _, x)| x.s).collect();
     at_posts.sort_by(f64::total_cmp);
@@ -771,8 +786,10 @@ pub fn build(
         let pieces: Vec<Vec<P3>> = match r.at_posts {
             AtPosts::Stops => ended.0.iter().map(|piece| path::rail(&moved(piece), r)).collect(),
             _ => {
-                let level = if capped { cap::level_ends(line, r, curved(r), &at_posts) } else { line.pts.clone() };
-                path::rails(&moved(&level), r, t.transition == Transition::Separate, curved(r))
+                let level = if capped { cap::level_ends(line, r, &|s| curved(r, s), &at_posts) } else { line.pts.clone() };
+                let apart = |p: P2| ways.transition(ways.station(line, p)) == Transition::Separate;
+                let bent = |p: P2| curved(r, ways.station(line, p));
+                path::rails(&moved(&level), r, &apart, ways.any(|s| curved(r, s)).then_some(&bent))
             }
         };
         if capped {
@@ -787,7 +804,7 @@ pub fn build(
                 }
             }
         }
-        if capped || (curved(r) && r.at_posts != AtPosts::Stops) {
+        if capped || (ways.any(|s| curved(r, s)) && r.at_posts != AtPosts::Stops) {
             // Along the rail's own line across, not its profile's middle.
             drawn.push((r.name.as_str(), pieces.clone()));
         }
@@ -865,7 +882,7 @@ pub fn build(
             (PostKind::Post, _) if s < 1.0 && ground.foot.is_some() => ground.foot.unwrap_or(z) + p.bottom_offset,
             (PostKind::Post, _) if let Some(low) = seat::dropped(&stretches, s, along_line / 2.0, ground.drop) => low + p.bottom_offset,
             _ if p.bottom_offset > 0.0 => {
-                let under = ground.low.as_ref().filter(|_| raised).unwrap_or(main);
+                let under = ground.under.as_ref().unwrap_or(main);
                 beneath(under, 0.0).unwrap_or(z) + p.bottom_offset
             }
             _ => ground.at(c).or_else(|| ground.at(at)).unwrap_or(z) + p.bottom_offset,
@@ -1470,11 +1487,11 @@ fn carried(rails: &[RailPart], posts: &[PostPart]) -> f64 {
     tops.or_else(|| rails.iter().map(|r| r.height).reduce(f64::max)).unwrap_or(0.0)
 }
 
-/// How rail `r` of type `t` makes its changes of slope: where it doesn't say, curved if it is one of those raised over the
+/// How rail `r` makes its changes of slope where rails are joined by `transition`: where it doesn't say, curved if it is one of those raised over the
 /// landings (`carried` high or more), else mitred.
-fn fitting_of(t: &RailingType, r: &RailPart, carried: f64) -> Fitting {
+fn fitting_of(transition: Transition, r: &RailPart, carried: f64) -> Fitting {
     match r.fitting {
-        Fitting::Usual if t.transition == Transition::Raised && r.height >= carried && r.at_posts != AtPosts::Stops => Fitting::Eased,
+        Fitting::Usual if transition == Transition::Raised && r.height >= carried && r.at_posts != AtPosts::Stops => Fitting::Eased,
         Fitting::Usual => Fitting::Mitred,
         own => own,
     }
@@ -1495,7 +1512,7 @@ fn levels(m: &Model, t: &RailingType, stretches: &[Stretch], corners: &[(f64, f6
         ((r.width / 2.0 + r.corner) * tan.abs() + r.offset * tan).max(cap)
     };
     let most = |f: &dyn Fn(&RailPart) -> f64| rails.iter().map(f).fold(0.0, f64::max);
-    let eased = |r: &RailPart| fitting_of(t, r, carried) == Fitting::Eased;
+    let eased = |r: &RailPart| fitting_of(t.transition, r, carried) == Fitting::Eased;
     let mut out = Vec::new();
     let mut before = 0.0f64;
     let mut i = 0;
@@ -1543,6 +1560,35 @@ fn levels(m: &Model, t: &RailingType, stretches: &[Stretch], corners: &[(f64, f6
 /// The hosts a railing's heights follow: its stair or ramp first, then its `hosts`.
 pub fn hosts(rl: &Railing) -> Vec<Guid> {
     rl.host.into_iter().chain(rl.hosts.iter().copied()).collect()
+}
+
+/// `line`, the line [`follow`] gives railing `rl` along `plan` as type `t` joins it, each landing joined by hand as `rl` says.
+pub fn by_hand(
+    m: &Model,
+    rl: &Railing,
+    plan: &[P2],
+    t: &RailingType,
+    line: Vec<(P2, f64)>,
+    follow: impl Fn(&RailingType) -> Vec<(P2, f64)>,
+) -> Vec<(P2, f64)> {
+    if rl.junctions.is_empty() {
+        return line;
+    }
+    let len = plan.windows(2).filter_map(|w| Some(w.first()?.dist(*w.get(1)?))).sum();
+    let stretches = Ground::of(m, &hosts(rl), plan, rl.base_offset).stretches(plan);
+    type Way = (Option<Transition>, Option<Fitting>);
+    // Each way of joining once, however many landings are joined so.
+    let mut made: Vec<(Way, Vec<(P2, f64)>)> = Vec::new();
+    junction::zones(&rl.junctions, &stretches, len).iter().fold(line, |line, z| {
+        let way = (z.by.transition, z.by.fitting);
+        if !made.iter().any(|(k, _)| *k == way) {
+            made.push((way, follow(&junction::joined(t, z.by))));
+        }
+        match made.iter().find(|(k, _)| *k == way) {
+            Some((_, other)) => junction::spliced(&line, other, z.from, z.to),
+            None => line,
+        }
+    })
 }
 
 /// `plan`, its points given the heights of `hosts` under them (the first over each), `lift` above, as railing type `t`
@@ -1870,6 +1916,36 @@ pub fn place_near(m: &Model, rl: &Railing, p: P2) -> RailingPlace {
     hand::place(&stretches, line.length(), line.nearest(p))
 }
 
+/// What a railing has by hand, apart from its type: parts changed, and landings joined.
+#[derive(Clone, Copy, Default)]
+pub struct Hand<'a> {
+    pub parts: &'a [RailingPartEdit],
+    pub junctions: &'a [crate::model::RailingJunction],
+}
+
+impl<'a> Hand<'a> {
+    pub fn of(rl: &'a Railing) -> Hand<'a> {
+        Hand { parts: &rl.parts, junctions: &rl.junctions }
+    }
+}
+
+/// The landings railing `rl` crosses, each by which of its hosts it is on and which landing there, and its middle along the
+/// railing in plan; a turning landing under one flight's end is one.
+pub fn landings(m: &Model, rl: &Railing) -> Vec<(usize, usize, P2)> {
+    let line = Line::new(crate::stairs::railing(m, rl));
+    let plan: Vec<P2> = line.pts.iter().map(|(p, _)| *p).collect();
+    let mut out: Vec<(usize, usize, P2)> = Vec::new();
+    for x in Ground::of(m, &hosts(rl), &plan, rl.base_offset).stretches(&plan) {
+        if let Some(Under::Landing(host, landing)) = x.under
+            && !out.iter().any(|l| (l.0, l.1) == (host, landing))
+            && let Some((p, ..)) = line.point((x.from + x.to) / 2.0)
+        {
+            out.push((host, landing, p));
+        }
+    }
+    out
+}
+
 /// The most parts of one railing changed by hand.
 pub const MAX_EDITS: usize = 4096;
 
@@ -1880,7 +1956,7 @@ pub fn made(m: &Model, rl: &Railing) -> Vec<Part> {
     let line = crate::stairs::railing(m, rl);
     let plan: Vec<P2> = line.iter().map(|(p, _)| *p).collect();
     let (t, sections) = profiled(m, t);
-    build(m, &t, &sections, line, &Ground::under_railing(m, rl, &t, &plan), rl.flip, &rl.parts).0
+    build(m, &t, &sections, line, &Ground::under_railing(m, rl, &t, &plan), rl.flip, Hand::of(rl)).0
 }
 
 /// Gives each change of a file from before changes had places the place of the part its number named, its posts and balusters
@@ -1913,7 +1989,7 @@ pub fn fit(m: &Model, rl: &Railing) -> uprights::Fit {
     let line = crate::stairs::railing(m, rl);
     let plan: Vec<P2> = line.iter().map(|(p, _)| *p).collect();
     let (t, sections) = profiled(m, t);
-    let (mut parts, mut fit) = build(m, &t, &sections, line, &Ground::under_railing(m, rl, &t, &plan), rl.flip, &rl.parts);
+    let (mut parts, mut fit) = build(m, &t, &sections, line, &Ground::under_railing(m, rl, &t, &plan), rl.flip, Hand::of(rl));
     fit.plain += edited(m, &t, &mut parts, &rl.parts);
     fit
 }
@@ -2114,6 +2190,13 @@ pub fn check_values(
 pub fn check_edits(m: &Model, who: &str, rl: &Railing) -> Result<(), String> {
     if rl.parts.len() > MAX_EDITS {
         return Err(format!("{who}: {} parts changed by hand; a railing has up to {MAX_EDITS}", rl.parts.len()));
+    }
+    if rl.junctions.len() > junction::MAX_JUNCTIONS {
+        return Err(format!("{who}: {} landings joined by hand; a railing has up to {}", rl.junctions.len(), junction::MAX_JUNCTIONS));
+    }
+    let mut landings = std::collections::BTreeSet::new();
+    if let Some(j) = rl.junctions.iter().find(|j| !landings.insert((j.host, j.landing))) {
+        return Err(format!("{who}: its landing {} is joined by hand twice; join it once", j.landing));
     }
     for (i, e) in rl.parts.iter().enumerate() {
         let what = format!("{who} {}", named(&e.at));

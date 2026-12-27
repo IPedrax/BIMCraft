@@ -767,7 +767,8 @@ fn a_post_is_moved_taken_out_and_added_and_the_balusters_are_spaced_again() {
     run(&mut s, "railing_part", json!({"id": id, "add": {"at": [3500, 80]}}));
     assert_eq!(posts(&s), [0.0, 1300.0, 3000.0, 3500.0, 4000.0]);
     let listed = run(&mut s, "railing_part", json!({"id": id}));
-    let mine = listed["parts"].as_array().unwrap().iter().find(|p| p["added"] == json!(true)).unwrap()["part"].clone();
+    let mine = listed["parts"].as_array().unwrap().iter().find(|p| p["added"] == json!(true)).unwrap();
+    let mine = json!({"kind": mine["kind"], "name": mine["name"], "index": mine["index"]});
     run(&mut s, "railing_part", json!({"id": id, "part": mine, "move": -200, "height": 700}));
     assert!(along_x(&s, id, RailingPartKind::Post).contains(&(3300.0, 700.0)));
     // Kept in the file, and put back as the type has them.
@@ -794,7 +795,7 @@ fn a_change_on_a_stair_stays_on_its_tread() {
     let mut s = Session::new();
     let ty = |n: usize| {
         json!({"category": "railing", "name": "B", "rails": [{"name": "Top", "width": 50, "height": 900}],
-        "posts": [{"name": "Bar", "kind": "baluster", "width": 20, "per_tread": n, "top": "Top"}]})
+        "posts": [{"name": "Bar", "kind": "baluster", "width": 20, "per_tread": n, "spacing": 100, "top": "Top"}]})
     };
     run(&mut s, "type", ty(1));
     let stair = run(&mut s, "stair", json!({"start": [0, 0], "direction": 0, "width": 1000}))["id"].as_u64().unwrap();
@@ -811,4 +812,104 @@ fn a_change_on_a_stair_stays_on_its_tread() {
     assert_eq!(was[0].0, crate::model::PlaceOn::Step);
     run(&mut s, "type", ty(3));
     assert_eq!(changed(&s), was, "three to a tread: one on the same tread");
+}
+
+/// A U stair of three flights and two landings with a railing up its well, of a type whose rails follow the slope: the stair, the
+/// railing.
+fn two_landings(s: &mut Session) -> (u64, u64) {
+    let turn = |at: u32| json!({"at": at, "turn": -90});
+    let stair =
+        run(s, "stair", json!({"start": [0, 0], "angle": 90, "width": 1000, "landings": [turn(6), turn(12)]}))["id"].as_u64().unwrap();
+    run(
+        s,
+        "type",
+        json!({"category": "railing", "name": "W", "rails": [{"name": "Top", "width": 50, "height": 900}, {"name": "Low", "width": 40, "height": 100}],
+        "posts": [{"name": "Bar", "kind": "baluster", "width": 20, "per_tread": 2, "spacing": 100, "bottom": "Low", "top": "Top"}]}),
+    );
+    let id = run(s, "railing", json!({"host": stair, "side": "right", "type": "W"}))["ids"][0].as_u64().unwrap();
+    (stair, id)
+}
+
+/// Railing `id`'s line, each point with its height.
+fn line_of(s: &Session, id: u64) -> Vec<(P2, f64)> {
+    let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+    crate::stairs::railing(&s.model, rl)
+}
+
+/// How high `line` is where it steps straight up.
+fn upright_steps(line: &[(P2, f64)]) -> Vec<f64> {
+    line.windows(2).filter(|w| w[0].0.dist(w[1].0) < 1.01 && (w[0].1 - w[1].1).abs() > 1.0).map(|w| w[0].1).collect()
+}
+
+#[test]
+fn one_landing_is_joined_by_hand_and_the_others_stay_as_the_type_has_them() {
+    let mut s = Session::new();
+    let (_, id) = two_landings(&mut s);
+    let plain = line_of(&s, id);
+    assert!(upright_steps(&plain).is_empty());
+    let landings = run(&mut s, "railing_junction", json!({"id": id}))["landings"].as_array().unwrap().clone();
+    assert_eq!(landings.len(), 2, "{landings:?}");
+    // The second landing as a gooseneck: straight up at its flight, once, there.
+    run(&mut s, "railing_junction", json!({"id": id, "landing": landings[1]["landing"], "transition": "gooseneck"}));
+    let by_hand = line_of(&s, id);
+    let steps = upright_steps(&by_hand);
+    assert_eq!(steps.len(), 1, "{by_hand:?}");
+    // The line round the first landing is as it was, point for point.
+    let same = plain.iter().zip(&by_hand).take_while(|(a, b)| a.0.dist(b.0) < 0.01 && (a.1 - b.1).abs() < 0.01).count();
+    assert!(plain[same - 1].1 > landings_top(&s, id, 0), "as it was past the first landing: {plain:?} {by_hand:?}");
+    // The whole type as goosenecks: the same there.
+    let mut all = s.model.types.railing.get("W").cloned().unwrap();
+    all.transition = crate::model::Transition::Gooseneck;
+    let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+    let whole = crate::stairs::railing_of(&s.model, &crate::model::Railing { junctions: Vec::new(), ..rl.clone() }, &all);
+    assert!(upright_steps(&whole).iter().any(|z| (z - steps[0]).abs() < 0.01), "{whole:?}");
+    // By a point near it, and raised: its rails level over that landing at the flight's height, the low rail at the landing's own.
+    let at = landings[1]["at"].clone();
+    run(&mut s, "railing_junction", json!({"id": id, "at": at, "transition": "raised", "fitting": "mitred"}));
+    let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+    assert_eq!(rl.junctions.len(), 1);
+    assert!(rl.junctions[0].id != 0, "it has an id");
+    let raised = line_of(&s, id);
+    let high = |line: &[(P2, f64)]| {
+        let (x, y) = (landings[1]["at"][0].as_f64().unwrap(), landings[1]["at"][1].as_f64().unwrap());
+        let on = |w: &&[(P2, f64)]| crate::geom::dist_to_segment(P2(x, y), w[0].0, w[1].0) < 1.0;
+        line.windows(2).filter(on).map(|w| w[0].1.max(w[1].1)).fold(f64::MIN, f64::max)
+    };
+    assert!(high(&raised) > high(&plain) - 0.01 && high(&raised) > landings_top(&s, id, 1) + 100.0, "{raised:?}");
+    // Saved, and as the type says again.
+    let saved = serde_json::to_string(&s.model).unwrap();
+    s.model = std::sync::Arc::new(Model::read(&saved).unwrap().0);
+    assert_eq!(line_of(&s, id), raised);
+    run(&mut s, "railing_junction", json!({"id": id, "at": at, "transition": null, "fitting": null}));
+    assert_eq!(line_of(&s, id), plain);
+    assert!(fails(&mut s, "railing_junction", json!({"id": id, "landing": 9, "transition": "raised"})).contains("no landing 9"));
+    assert!(fails(&mut s, "railing_junction", json!({"id": id, "transition": "raised"})).contains("which landing"));
+    assert!(fails(&mut s, "railing_junction", json!({"id": id, "landing": 0, "transition": "wavy"})).contains("gooseneck"));
+}
+
+/// The top of the `k`th landing railing `id` crosses.
+fn landings_top(s: &Session, id: u64, k: usize) -> f64 {
+    let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+    let (_, pad, _) = crate::railings::landings(&s.model, rl)[k];
+    let stair = s.model.elements.get(rl.host.unwrap()).unwrap();
+    crate::stairs::layout(&s.model, stair).unwrap().pads[pad].z
+}
+
+#[test]
+fn a_landing_apart_ends_its_rails_there_and_a_host_taken_off_takes_its_changes_along() {
+    let mut s = Session::new();
+    let (stair, id) = two_landings(&mut s);
+    let rails = |s: &Session| {
+        let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+        let made = crate::railings::parts(&s.model, rl);
+        made.iter().filter(|p| p.at.kind == RailingPartKind::Rail && p.at.name == "Top").count()
+    };
+    assert_eq!(rails(&s), 1);
+    let first = run(&mut s, "railing_junction", json!({"id": id}))["landings"][0]["landing"].clone();
+    run(&mut s, "railing_junction", json!({"id": id, "landing": first, "transition": "separate"}));
+    assert_eq!(rails(&s), 2, "apart at that landing alone");
+    run(&mut s, "railing_part", json!({"id": id, "part": {"kind": "baluster", "name": "Bar", "index": 3}, "height": 300}));
+    run(&mut s, "railing_hosts", json!({"id": id, "remove": [stair]}));
+    let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
+    assert!(rl.junctions.is_empty() && rl.parts.is_empty(), "{rl:?}");
 }

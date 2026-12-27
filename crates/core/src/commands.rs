@@ -2995,6 +2995,17 @@ pub static ALL: &[Command] = &[
         railing_hosts,
     ),
     edit(
+        "railing_junction",
+        ui_msg!("Railing Junction"),
+        &[],
+        "{id, landing?: index, host?: index, at?: [x, y], transition?: continuous|gooseneck|separate|raised|null, fitting?: usual|eased|mitred|null} \
+         joins the rails of railing `id` at one landing apart from its type: `landing` as listed (of its `host`, the first unless it says), \
+         or the one nearest to `at`; `transition` is how the rails cross it and `fitting` how their changes of slope there are made (null: \
+         as its type says). Every other landing stays as its type has it. Returns {landings: [{host, on, landing, at, transition, \
+         fitting}]}, each landing the railing crosses; with no change, only that",
+        railing_junction,
+    ),
+    edit(
         "railing_part",
         ui_msg!("Railing Part"),
         &[],
@@ -27082,6 +27093,7 @@ fn sides(c: &str, s: &mut Session, p: &Value, id: Id, level: Guid) -> Result<Vec
         over_stringer: true,
         newel_seat: Default::default(),
         landing_drop: 0.0,
+        junctions: Vec::new(),
         parts: Vec::new(),
     };
     Ok([Side::Left, Side::Right].into_iter().map(|side| m.insert(Element::Railing(railing(side)))).collect())
@@ -27187,6 +27199,7 @@ fn railing(s: &mut Session, p: &Value) -> R {
         over_stringer: over_stringer && host.is_some(),
         newel_seat,
         landing_drop,
+        junctions: Vec::new(),
         parts: Vec::new(),
     };
     let made: Vec<Railing> = match id_opt(c, p, "host")? {
@@ -27249,10 +27262,9 @@ fn railing_hosts(s: &mut Session, p: &Value) -> R {
     if rl.host.is_some_and(|h| remove.contains(&h)) {
         // Its line stays where it is, as a path; it stops following that stair or ramp.
         rl.path = stairs::railing(m, &rl).into_iter().map(|(p, _)| p).collect();
-        rl.host = None;
         rl.side = None;
     }
-    rl.hosts.retain(|h| !remove.contains(h));
+    rl.drop_hosts(|h| remove.contains(h));
     for g in add {
         if let Some(e) = m.elements.get(g)
             && !matches!(e, Element::Stair(_) | Element::Ramp(_) | Element::Floor(_) | Element::Roof(_) | Element::Toposolid(_))
@@ -27269,6 +27281,72 @@ fn railing_hosts(s: &mut Session, p: &Value) -> R {
     let hosts: Vec<Id> = crate::railings::hosts(&rl).into_iter().filter_map(|g| m.elements.id(g)).collect();
     s.model_mut().elements.insert(id, Element::Railing(rl));
     Ok(json!({"hosts": hosts}))
+}
+
+/// The landings of a railing: how each is joined, and one joined by hand.
+fn railing_junction(s: &mut Session, p: &Value) -> R {
+    let c = "railing_junction";
+    let m = &s.model;
+    let id = ids_param(c, m, p)?.into_iter().next().ok_or_else(|| bad(c, "`id` is required"))?;
+    let Some(Element::Railing(rl)) = m.elements.get(id) else { return Err(bad(c, format!("{id} isn't a railing"))) };
+    let mut rl = rl.clone();
+    let landings = crate::railings::landings(m, &rl);
+    let index = |key: &str| match p.get(key) {
+        v if absent(v) => Ok(None),
+        Some(v) => v
+            .as_u64()
+            .and_then(|k| usize::try_from(k).ok())
+            .map(Some)
+            .ok_or_else(|| bad(c, format!("`{key}` is a number counted from 0, not {v}"))),
+        None => Ok(None),
+    };
+    let which = match (index("landing")?, point_opt(c, p, "at")?) {
+        (Some(k), _) => {
+            let host = index("host")?.unwrap_or(0);
+            let found = landings.iter().find(|l| (l.0, l.1) == (host, k));
+            Some(found.ok_or_else(|| bad(c, format!("railing {id} crosses no landing {k} of its host {host}; it lists those it does")))?)
+        }
+        (None, Some(q)) => {
+            let near = landings.iter().min_by(|a, b| a.2.dist(q).total_cmp(&b.2.dist(q)));
+            Some(near.ok_or_else(|| bad(c, format!("railing {id} crosses no landing")))?)
+        }
+        (None, None) => None,
+    };
+    fn own<T: serde::de::DeserializeOwned>(c: &str, p: &Value, key: &str, of: &str) -> Result<Option<Option<T>>, String> {
+        match p.get(key) {
+            None => Ok(None),
+            Some(Value::Null) => Ok(Some(None)),
+            Some(v) => serde_json::from_value(v.clone())
+                .map(|x| Some(Some(x)))
+                .map_err(|_| bad(c, format!("`{key}` is {of}, or null for the type's, not {v}"))),
+        }
+    }
+    let transition = own::<crate::model::Transition>(c, p, "transition", "continuous, gooseneck, separate or raised")?;
+    let fitting = own::<crate::model::Fitting>(c, p, "fitting", "usual, eased or mitred")?;
+    if let Some(&(host, landing, _)) = which {
+        if !rl.junctions.iter().any(|j| (j.host, j.landing) == (host, landing)) {
+            rl.junctions.push(crate::model::RailingJunction { host, landing, ..Default::default() });
+        }
+        for j in rl.junctions.iter_mut().filter(|j| (j.host, j.landing) == (host, landing)) {
+            j.transition = transition.unwrap_or(j.transition);
+            j.fitting = fitting.unwrap_or(j.fitting);
+        }
+        rl.junctions.retain(|j| j.transition.is_some() || j.fitting.is_some());
+    } else if transition.is_some() || fitting.is_some() {
+        return Err(bad(c, "say which landing: its number in `landing`, or a point near it in `at`"));
+    }
+    let hosts = crate::railings::hosts(&rl);
+    let listed: Vec<Value> = landings
+        .iter()
+        .map(|&(host, landing, at)| {
+            let j = rl.junctions.iter().find(|j| (j.host, j.landing) == (host, landing));
+            let on = hosts.get(host).and_then(|g| m.elements.id(*g));
+            json!({"host": host, "on": on, "landing": landing, "at": [at.0, at.1],
+                "transition": j.and_then(|j| j.transition), "fitting": j.and_then(|j| j.fitting)})
+        })
+        .collect();
+    s.model_mut().elements.insert(id, Element::Railing(rl));
+    Ok(json!({"landings": listed}))
 }
 
 fn railing_part(s: &mut Session, p: &Value) -> R {
@@ -41113,7 +41191,7 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
             }
             // A system loses the members that go; a member gone directly leaves its system.
             Some(Element::FramingSystem(sys)) => sys.members.retain(|g| !gone.contains(g)),
-            Some(Element::Railing(r)) => r.hosts.retain(|g| !gone.contains(g)),
+            Some(Element::Railing(r)) => r.drop_hosts(|g| gone.contains(g)),
             Some(Element::ColumnSchedule(cs)) => cs.forget(&gone),
             _ => {}
         }
@@ -41338,7 +41416,7 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
             Element::Roof(r) => vec![&mut r.join],
             Element::Door(o) | Element::Window(o) => vec![&mut o.level],
             Element::Railing(r) => {
-                r.hosts.retain(|g| !gone.contains(g));
+                r.drop_hosts(|g| gone.contains(g));
                 Vec::new()
             }
             Element::ColumnSchedule(cs) => {

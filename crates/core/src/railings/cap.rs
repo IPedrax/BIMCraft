@@ -35,7 +35,7 @@ pub(super) fn shared(places: Vec<f64>, wide: f64, len: f64) -> Vec<f64> {
 /// `line` with each end of it that has a post (`posts`: how far along they are) level over the rail's cap there: as high as
 /// the line is where the cap, and the easing past it where the rail is `curved`, ends. One that steps or turns nearer than that
 /// stays as it is.
-pub(super) fn level_ends(line: &Line, r: &RailPart, curved: bool, posts: &[f64]) -> Vec<(P2, f64)> {
+pub(super) fn level_ends(line: &Line, r: &RailPart, curved: &dyn Fn(f64) -> bool, posts: &[f64]) -> Vec<(P2, f64)> {
     let len = line.length();
     let mut pts = line.pts.clone();
     for end in [false, true] {
@@ -49,7 +49,7 @@ pub(super) fn level_ends(line: &Line, r: &RailPart, curved: bool, posts: &[f64])
         let (Some((_, za, ua)), Some((_, zb, ub))) = (line.point(at(0.0)), line.point(at(near))) else { continue };
         let slope = (zb - za).abs() / near.max(1e-9);
         // Its centre bends off the line its top is measured from, by half its depth.
-        let bend = if curved { path::fittings(r).0 } else { r.bend } + super::rail_depth(r) / 2.0;
+        let bend = if curved(here) { path::fittings(r).0 } else { r.bend } + super::rail_depth(r) / 2.0;
         let flat = near + bend * (slope.atan() / 2.0).tan();
         let Some((q, z, uc)) = line.point(at(flat)) else { continue };
         let straight = ua.dot(ub) > 0.9998 && ua.dot(uc) > 0.9998 && ((z - za).abs() - slope * flat).abs() < 1.0;

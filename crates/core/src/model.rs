@@ -601,6 +601,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// a landing's may run down below it (`landing_drop`), and a family's baluster grows at its bottom or at its top
 /// (`PostPart.grows`; `bottom` unless it says). A build that reads up to 48 would stand every newel on the tread and grow every
 /// baluster at its top. A file of before has them that way: it is told so as it is brought up.
+///
+/// 50: a change to a part of a railing is found by its place along it (`RailingPartEdit::place`), its posts may be moved and added
+/// one at a time (`moved`, `added`), and a landing joined apart from its type (`Railing::junctions`). A build that reads up to 49
+/// would put each change on the part that has its number now, and leave the rest out. A file of before has each change given the
+/// place of the part its number names as it is opened (`railings::place_edits`).
 pub const FORMAT: u32 = 50;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
@@ -4092,6 +4097,54 @@ pub struct Railing {
     /// a part's own values of parameters.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<RailingPartEdit>,
+    /// Its landings joined by hand, each apart from its type.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub junctions: Vec<RailingJunction>,
+}
+
+impl Railing {
+    /// Follows none of `gone` any more: what was changed by hand on one of them goes with it, and the rest stays on its own host.
+    pub fn drop_hosts(&mut self, gone: impl Fn(&Guid) -> bool) {
+        let was = crate::railings::hosts(self);
+        if self.host.is_some_and(|h| gone(&h)) {
+            self.host = None;
+        }
+        self.hosts.retain(|h| !gone(h));
+        let now = crate::railings::hosts(self);
+        let of = |host: usize| now.iter().position(|h| was.get(host) == Some(h));
+        let on = |p: &RailingPlace| matches!(p.on, PlaceOn::Step | PlaceOn::Landing);
+        self.parts.retain(|e| e.place.is_none_or(|p| !on(&p) || of(p.host).is_some()));
+        for p in self.parts.iter_mut().filter_map(|e| e.place.as_mut()).filter(|p| on(p)) {
+            p.host = of(p.host).unwrap_or(p.host);
+        }
+        self.junctions.retain(|j| of(j.host).is_some());
+        self.junctions.iter_mut().for_each(|j| j.host = of(j.host).unwrap_or(j.host));
+    }
+}
+
+/// A landing of a railing joined by hand, apart from its type: which of the railing's hosts it is on (`host`) and which landing
+/// there, counted from 0 going up; how the rails cross it (`transition`), and by what fittings (`fitting`), each its type's
+/// where it doesn't say.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RailingJunction {
+    #[serde(default, skip_serializing_if = "crate::ids::unset")]
+    pub id: crate::ids::Id,
+    #[serde(default, skip_serializing_if = "crate::ids::Guid::is_nil")]
+    pub guid: crate::ids::Guid,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub host: usize,
+    pub landing: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transition: Option<Transition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fitting: Option<Fitting>,
+}
+
+impl crate::library::HasPart for RailingJunction {
+    fn ident(&mut self) -> (&mut crate::ids::Id, &mut crate::ids::Guid) {
+        (&mut self.id, &mut self.guid)
+    }
 }
 
 /// Where along a railing a part of it is: what it is on (with `host`, which of the railing's, and `flight` and `step`, or which

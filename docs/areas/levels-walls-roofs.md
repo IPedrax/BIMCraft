@@ -961,7 +961,11 @@ values of parameters (`railings::edited`). A change is kept with its place, not 
 it, so it stays when the type's spacing changes; where no part is near, the change is kept and waits. A post may be moved along
 (`moved`), taken out or added (`added`, `railing_part`'s `add`; in the desktop, Add Post Here in the right-click menu) one at a
 time: `build` puts these in before it lays out bays, balusters and rails, so they are spaced again between the posts there are.
-A file from before 50 has each change given the place of the part its number named (`railings::place_edits`). Each kind is a category of its own, a subcategory of Railings in
+A landing may
+be joined apart from the type too (`Railing::junctions`, `railing_junction`, `railings/junction.rs`; Landings in Properties):
+another `transition`, another `fitting`. The railing's line is its type's but from half way along the flight before that landing
+to half way along the one after, where it is the line the type would make joined that way (`junction::spliced`). A host taken
+off a railing takes what was changed by hand on it along (`Railing::drop_hosts`). A file from before 50 has each change given the place of the part its number named (`railings::place_edits`). Each kind is a category of its own, a subcategory of Railings in
 Visibility/Graphics and Object Styles (`railingrail`, `railingpost`, `railingbaluster`, `railingpanel`; their solids tagged
 by `graphics::railing_tag`), and project parameters may be for them: an instance's value on the railing's part, a type's on
 its type's part. IFC has the railing as an `IfcRailing` made of its parts (`railings::ifc_class`): a rail an `IfcRailing`
