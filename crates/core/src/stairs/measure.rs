@@ -244,6 +244,15 @@ pub fn between(m: &Model, view: Option<Guid>, a: &Reference, b: &Reference, leng
     (i == j && alike(count, each)).then_some(Steps { count, risers: false, each })
 }
 
+/// Whether dimension `d` has steps to count, so that its `steps` changes what it reads: what the window offers it by.
+pub fn countable(m: &Model, d: &Dimension) -> bool {
+    matches!(d.kind, DimKind::Aligned | DimKind::Linear)
+        && m.stations(d).1.windows(2).any(|w| match w {
+            [(x, _, a), (y, _, b)] => between(m, d.view, a, b, y - x).is_some(),
+            _ => false,
+        })
+}
+
 /// The dimensions of stair `id` in `view`: a plan of the storey its flights climb from, or a section or an elevation. In plan,
 /// the treads along each flight, on the side away from the stair's middle, and the width between its stringers, a width for
 /// each that differs; in a section, the risers up its flights, its whole rise, the treads of the flights that run along the

@@ -60,6 +60,12 @@ fn a_plan_s_dimensions_count_the_treads_and_read_the_width_between_the_stringers
     // The stair changed, the dimensions read it as it is.
     run(&mut s, "modify", json!({"id": id, "tread": 304.8}));
     assert_eq!(reads(&s, made[0].0), ["10 treads at 1'-0\" = 10'-0\""]);
+    // The flights have steps to count, the width none.
+    let counts = |s: &Session, id: u64| match s.model.elements.get(id) {
+        Some(Element::Dimension(d)) => crate::stairs::measure::countable(&s.model, d),
+        _ => panic!("a dimension"),
+    };
+    assert!(counts(&s, made[0].0) && !counts(&s, made[1].0) && counts(&s, made[2].0));
     // The steps are the dimension's own to show.
     run(&mut s, "dimension", json!({"id": made[0].0, "steps": false}));
     assert_eq!(reads(&s, made[0].0), ["10'-0\""]);
