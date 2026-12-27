@@ -792,7 +792,7 @@ msgstr "Задвижка"
 
 #: crates/core/src/family.rs:5567
 #: crates/core/src/model.rs:7115
-#: crates/core/src/railings/starters.rs:136
+#: crates/core/src/railings/starters.rs:141
 #: crates/core/src/view3d.rs:4178
 msgid "Glass"
 msgstr "Стекло"
@@ -1217,6 +1217,7 @@ msgstr "Мембрана"
 #: crates/core/src/family.rs:5567
 #: crates/core/src/model.rs:12316
 #: crates/core/src/quantities.rs:112
+#: crates/core/src/railings/starters.rs:173
 msgid "Metal"
 msgstr "Металл"
 
