@@ -26,6 +26,12 @@ decision, 2026-11-03). The window says which before Apply, and undo brings them 
 (`type_value_rows`, for the types with such a dialog); Properties shows only instance parameters. A type duplicated in that dialog keeps
 its values (`copy_to`).
 
+## Picks
+
+A parameter of kind `key` holds a row of a [key table](schedules.md#your-own-tables), named by its `table`. Everything else of it is a
+parameter's: its categories, its scope, groups, IFC (as text). A dictionary or a parameter table writes it as text, since the
+table stays in the project; one read back over it leaves it the pick it is.
+
 ## In groups
 
 As Revit's Values are aligned per group type and Values can vary by group instance: `vary_by_group` on an instance parameter
@@ -145,6 +151,11 @@ params}`, the sheet's Properties), and one for `titleblock` on each title block 
 the same name letters it in a label: the sheet's value for one for sheets, its own for one for title blocks, the project's
 information for one for `project` (`title_block::values_on`). A placed title block can't be given a value of one for sheets or the
 project (`title_block::read_from`), and its Properties leave those out.
+
+A parameter for `sheet` may be a type parameter: its values are each sheet type's (`type_parameter {category: sheet, type,
+values}`, Edit Type of a sheet), keyed by the type's GUID, and a sheet's is its type's. Every sheet also has built-in
+parameters that are no project parameters and can't be deleted (`model::SHEET_FIELDS`): Sheet Number, Sheet Name, Created
+By, Approved By, Revision, Date, Scale Override, and Scale, read only, from its views ([title blocks](views-and-graphics.md#title-blocks)).
 
 ## The window
 

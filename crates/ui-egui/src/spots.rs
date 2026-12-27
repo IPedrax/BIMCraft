@@ -78,7 +78,7 @@ fn mm(x: &mut f64) -> DragValue<'_> {
 }
 
 /// A row choosing one of `options`, each a value and its label.
-fn choice<T: Copy + PartialEq>(tb: &mut Table, label: &str, value: &mut T, options: &[(T, &str)]) {
+pub(crate) fn choice<T: Copy + PartialEq>(tb: &mut Table, label: &str, value: &mut T, options: &[(T, &str)]) {
     let labels: Vec<String> = options.iter().map(|(_, l)| t(l).to_string()).collect();
     let mut now = options.iter().position(|(v, _)| v == value).and_then(|i| labels.get(i)).cloned().unwrap_or_default();
     tb.pick(label, &mut now, &labels);
@@ -88,8 +88,9 @@ fn choice<T: Copy + PartialEq>(tb: &mut Table, label: &str, value: &mut T, optio
 }
 
 /// How each arrowhead is named, as Revit's Leader Arrowhead lists them.
-pub(crate) const ARROWHEADS: [(Arrowhead, &str); 5] = [
+pub(crate) const ARROWHEADS: [(Arrowhead, &str); 6] = [
     (Arrowhead::Filled, msg!("Arrow Filled")),
+    (Arrowhead::FilledWide, msg!("Arrow Filled Wide")),
     (Arrowhead::Empty, msg!("Arrow Empty")),
     (Arrowhead::Dot, msg!("Dot Filled")),
     (Arrowhead::EmptyDot, msg!("Dot Empty")),
@@ -129,26 +130,29 @@ impl BimApp {
         let names: Vec<String> = model.spot_coordinate_types.keys().cloned().collect();
         let fonts = bimcraft_core::text::families();
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
-        let r = Modal::new(UiId::unique("spot-type-properties"), t("Type Properties")).width(typeprops::WIDTH).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                asked = typeprops::head(
-                    ui,
-                    "spot-type",
-                    &tf("System Family: {}", &[t("Spot Coordinates")]),
-                    &names,
-                    &d.name,
-                    &mut d.naming,
-                    true,
-                    true,
-                );
-                let below = typeprops::foot_height(ui, d.error.is_some());
-                typeprops::table(ui, "spot-type", below, |tb| type_rows(tb, &mut d, &fonts));
-                typeprops::error(ui, d.error.as_deref());
+        let r = Modal::new(UiId::unique("spot-type-properties"), t("Type Properties"))
+            .icon(crate::icons::Icon::TypeProperties)
+            .width(typeprops::WIDTH)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    asked = typeprops::head(
+                        ui,
+                        "spot-type",
+                        &tf("System Family: {}", &[t("Spot Coordinates")]),
+                        &names,
+                        &d.name,
+                        &mut d.naming,
+                        true,
+                        true,
+                    );
+                    let below = typeprops::foot_height(ui, d.error.is_some());
+                    typeprops::table(ui, "spot-type", below, |tb| type_rows(tb, &mut d, &fonts));
+                    typeprops::error(ui, d.error.as_deref());
+                });
+                crate::popup::footer(ui, |ui| {
+                    (ok, cancel, apply) = typeprops::foot(ui);
+                });
             });
-            crate::popup::footer(ui, |ui| {
-                (ok, cancel, apply) = typeprops::foot(ui);
-            });
-        });
         if cancel || r.should_close() {
             return;
         }
@@ -173,7 +177,7 @@ impl BimApp {
         }
         if ok || apply {
             let changed = model.spot_coordinate_types.get(&d.name) != Some(&d.t);
-            let mut result = if changed { self.exec("spot_coordinate_type", &d.params(&d.name)).map(|_| ()) } else { Ok(()) };
+            let edit = changed.then(|| ("spot_coordinate_type", d.params(&d.name)));
             let moved: Vec<Id> = d
                 .elements
                 .iter()
@@ -182,10 +186,8 @@ impl BimApp {
                     matches!(self.session.model.elements.get(*id), Some(Element::Spot(x)) if x.type_name.as_deref() != Some(d.name.as_str()))
                 })
                 .collect();
-            if ok && result.is_ok() && !moved.is_empty() {
-                result = self.exec("modify", &json!({"ids": moved, "type": d.name})).map(|_| ());
-            }
-            match result {
+            let assign = (ok && !moved.is_empty()).then(|| ("modify", json!({"ids": moved, "type": d.name})));
+            match self.exec_type(edit, assign) {
                 Ok(()) if ok => return,
                 Ok(()) => d.error = None,
                 Err(e) => d.error = Some(e),

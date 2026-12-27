@@ -1,0 +1,402 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    "-Length / 2 - 120",
+    0.0,
+    "Bottom Height + Height / 2"
+   ],
+   "direction": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "supply_air",
+   "flow": "in",
+   "guid": "e4d20d27-5d2f-4764-afe2-93496f338da4",
+   "id": 998478,
+   "kind": "duct",
+   "load_va": 0.0,
+   "name": "Supply air in",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Inlet",
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Length / 2 + 60",
+    0.0,
+    "Bottom Height + Height / 2"
+   ],
+   "depth": "Height - 60",
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "supply_air",
+   "flow": "out",
+   "guid": "f871712d-b985-48a0-b08d-a4b219a05074",
+   "id": 998477,
+   "kind": "duct",
+   "load_va": 0.0,
+   "name": "Supply air out",
+   "poles": 1,
+   "power_factor": 1.0,
+   "shape": "rect",
+   "voltage": 0.0,
+   "width": "Width - 40"
+  },
+  {
+   "at": [
+    "Length / 2 - 60",
+    "-Width / 2 - 55",
+    "Bottom Height + Height * 0.3"
+   ],
+   "direction": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "domain": "hydronic_supply",
+   "flow": "in",
+   "guid": "27d38555-5733-45d2-a8c3-e8ea48aab46f",
+   "id": 998476,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Heating water supply",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 15.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Length / 2 - 120",
+    "-Width / 2 - 55",
+    "Bottom Height + Height * 0.7"
+   ],
+   "direction": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "domain": "hydronic_return",
+   "flow": "out",
+   "guid": "9b6bce83-e037-4361-9633-2a701bd763b6",
+   "id": 998475,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Heating water return",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 15.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "-Length * 0.2",
+    "-Width / 2 - 95",
+    "Bottom Height + Height / 2"
+   ],
+   "classification": "equipment",
+   "direction": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "guid": "766c3e65-685c-4be6-a317-eb210f750f03",
+   "id": 998474,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 1,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  },
+  {
+   "at": [
+    "-Length * 0.3",
+    "-Width / 2 - 95",
+    "Bottom Height + Height / 2"
+   ],
+   "direction": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "guid": "6766919f-e639-4f05-94e1-faf84071e858",
+   "id": 998473,
+   "kind": "data",
+   "load_va": 0.0,
+   "name": "Controls",
+   "poles": 1,
+   "power_factor": 1.0,
+   "voltage": 0.0
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet o = [];\nlet l = p.Length / 2.0;\nlet b = p.Bottom_Height;\no.push(bx(-l, -w / 2, b, l, w / 2, b + h).material(p.Casing_Material));\no.push(bx(-l * 0.75, -w / 2 - 95, b + 50, -l * 0.1, -w / 2, b + h - 50).material(p.Controls_Material));\n// the reheat coil on the outlet\no.push(bx(l - 160, -w / 2 - 14, b - 8, l - 20, w / 2 + 14, b + h + 8).material(\"Brushed Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "c94031c0-d532-4821-94f7-92cabbd3a87f",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998472,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Supply air in\no.push(mt(port([-p.Length / 2.0 - 120, 0, p.Bottom_Height + p.Height / 2.0], [-1, 0, 0], 125, ngon(p.Inlet / 2.0, 24), ngon(p.Inlet / 2.0 + 12, 24)), \"Galvanized Steel\"));\n// Supply air out\no.push(mt(port([p.Length / 2.0 + 60, 0, p.Bottom_Height + p.Height / 2.0], [1, 0, 0], 65, rect(-(p.Width - 40) / 2.0 - 0, -(p.Height - 60) / 2.0 - 0, (p.Width - 40) / 2.0 + 0, (p.Height - 60) / 2.0 + 0), rect(-(p.Width - 40) / 2.0 - 20, -(p.Height - 60) / 2.0 - 20, (p.Width - 40) / 2.0 + 20, (p.Height - 60) / 2.0 + 20)), \"Galvanized Steel\"));\n// Heating water supply\no.push(mt(port([p.Length / 2.0 - 60, -p.Width / 2.0 - 55, p.Bottom_Height + p.Height * 0.3], [0, -1, 0], 45, ngon(15 / 2.0, 24), ngon(15 / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Heating water return\no.push(mt(port([p.Length / 2.0 - 120, -p.Width / 2.0 - 55, p.Bottom_Height + p.Height * 0.7], [0, -1, 0], 45, ngon(15 / 2.0, 24), ngon(15 / 2.0 + 5, 24)), \"Brushed Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "958d0348-3d02-4209-9a7c-f2e24caec9cf",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998471,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCAIRTERMINALBOX",
+  "predefined": "VARIABLEFLOWPRESSUREINDEPENDANT"
+ },
+ "name": "Variable Air Volume Box",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Length",
+   "value": 900
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 450
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 350
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Bottom Height",
+   "value": 2700
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Inlet",
+   "value": 250
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Casing Material",
+   "value": "Galvanized Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Controls Material",
+   "value": "White Steel"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 230
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 25
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "symbols": [
+  {
+   "guid": "58bd63e1-b2c6-44f7-a3f8-99e639bf0e12",
+   "id": 998481,
+   "line": [
+    [
+     "-(Length / 2)",
+     "-(Width / 2)"
+    ],
+    [
+     "Length / 2",
+     "-(Width / 2)"
+    ],
+    [
+     "Length / 2",
+     "Width / 2"
+    ],
+    [
+     "-(Length / 2)",
+     "Width / 2"
+    ],
+    [
+     "-(Length / 2)",
+     "-(Width / 2)"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  },
+  {
+   "guid": "142b8882-5552-4d58-992a-be436f0e287f",
+   "id": 998480,
+   "line": [
+    [
+     "-(Length / 2)",
+     "-(Width / 2)"
+    ],
+    [
+     "Length / 2",
+     "Width / 2"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  },
+  {
+   "guid": "318ced22-4d2e-43b3-b6c8-263864f77f28",
+   "id": 998479,
+   "line": [
+    [
+     "-(Length / 2)",
+     "Width / 2"
+    ],
+    [
+     "Length / 2",
+     "-(Width / 2)"
+    ]
+   ],
+   "style": "Overhead Lines",
+   "visibility": {}
+  }
+ ],
+ "types": {
+  "160": {
+   "Height": 280,
+   "Inlet": 160,
+   "Width": 350
+  },
+  "250": {},
+  "315": {
+   "Height": 420,
+   "Inlet": 315,
+   "Width": 600
+  }
+ },
+ "materials": {
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
+   ]
+  }
+ }
+}

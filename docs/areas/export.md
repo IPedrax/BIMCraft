@@ -79,11 +79,13 @@ Viewpoint positions use the IFC internal origin. On opening a viewpoint, BIMCraf
 and host component visibility. It lists unknown or ambiguous component references. Camera roll, linked visibility overrides,
 clipping planes, colours and issue editing are outside the current viewer.
 
-The tests are in `export_tests.rs` (through the commands) and in each format's file, through what it writes. A DXF is read
+The tests are in `export_tests.rs` (through the commands) and in each format's file, through what it writes. In a DXF the paper behind a tag, a dimension's text, a view's head or a masking region, and inside a note's hollow arrowhead, is a WIPEOUT (`line.rs`'s `MASKS`), so it
+hides what is under it in a CAD program too, an imported drawing's lines among it; the file asks for no frame round one. A DXF is read
 back with `dxf.rs`, a JPEG XL is decoded pixel for pixel, and a zip is opened. Outside the tests, the DXF was checked with
 ezdxf's audit, IFC4.3 and IFC2x3 with IfcOpenShell (CI validates `coverage-4x3.ifc`, `house-2x3.ifc` and
 `coverage-2x3.ifc`), and ODS by opening it in LibreOffice.
 
+- **OpenDocument spreadsheets** (`ods.rs`): a schedule as one.
 - **IFC2x3** (`ifc/v2x3.rs`) is the IFC4 writer's file turned as it is written: `Step::add` passes each entity through
   `v2x3::downgrade`, so an element kind added to the writer goes out in IFC2x3 with no code of its own. `v2x3/table.rs`
   (made by `ci/ifc2x3_table.py` from the two schemas IfcOpenShell carries; run it again when the writer names a new

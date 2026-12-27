@@ -571,7 +571,12 @@ fn point(v: &[f64], fields: &Fields, pose: &Pose, colour: &Colour) -> Option<Raw
         }
         (None, None) => return None,
     };
-    Some(Raw { p: pose.apply(p), intensity: fields.intensity.map(|i| v[i]), rgb: fields.rgb.map(|c| colour.of_values(c.map(|k| v[k]))) })
+    Some(Raw {
+        p: pose.apply(p),
+        intensity: fields.intensity.map(|i| v[i]),
+        rgb: fields.rgb.map(|c| colour.of_values(c.map(|k| v[k]))),
+        class: None,
+    })
 }
 
 /// Where a scan's own coordinates sit in the file's: a rotation, then a translation.

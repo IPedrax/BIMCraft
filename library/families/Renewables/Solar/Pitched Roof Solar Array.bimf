@@ -1,0 +1,244 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    "-(Columns * (Panel Width + 20) - 20) / 2 + 40",
+    "120 * cos(Roof Pitch) - (Roof Gap - 53) * sin(Roof Pitch)",
+    "120 * sin(Roof Pitch) + (Roof Gap - 53) * cos(Roof Pitch)"
+   ],
+   "direction": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "power",
+   "flow": "out",
+   "guid": "806ca8a6-0196-4307-ac25-eca4076336aa",
+   "id": 998623,
+   "kind": "conduit",
+   "load_va": 0.0,
+   "name": "DC output",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": 25.0,
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "-(Columns * (Panel Width + 20) - 20) / 2 - 60",
+    "Panel Length * 0.22 * cos(Roof Pitch) - (Roof Gap - 50) * sin(Roof Pitch)",
+    "Panel Length * 0.22 * sin(Roof Pitch) + (Roof Gap - 50) * cos(Roof Pitch)"
+   ],
+   "direction": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "guid": "74eb4202-4cf7-4ed5-94d6-169be7271766",
+   "id": 998622,
+   "kind": "earthing",
+   "load_va": 0.0,
+   "name": "Earth",
+   "poles": 1,
+   "power_factor": 1.0,
+   "voltage": 0.0
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\nfn pv(x, y, w, l, frame, cells) {\n    let q = [extrude(rect(0, 0, w, l).hole(rect(12, 12, w - 12, l - 12)), -30, 3).material(frame)];\n    let c = (w - 36.0) / 3; let k = (l - 44.0) / 2;\n    // its back in halves too: a plan covers a solid with another whose top is higher, wherever that top is\n    for j in 0..2 { q.push(bx(12, if j == 0 { 12 } else { l / 2.0 }, -14, w - 12, if j == 0 { l / 2.0 } else { l - 12 }, -10).material(\"White Lacquer\")); }\n    for i in 0..3 { for j in 0..2 { q.push(bx(18 + i * c + 2, 18 + j * (k + 8), -10, 18 + (i + 1) * c - 2, 18 + j * (k + 8) + k, 0).material(cells)); } }\n    q.map(|s| s.move(x, y, 0))\n}\nfn tilt(s, a, y, z) { s.map(|q| if type_of(q) == \"array\" { tilt(q, a, y, z) } else { q.rotate_x(a).move(0, y, z) }) }\n\n// ---- the family ----\nlet o = [];\nlet a = p.Panel_Width;\nlet l = p.Panel_Length;\nlet n = max(p.Columns, 1);\nlet m = max(p.Rows, 1);\nlet all = n * (a + 20) - 20.0;\nlet q = [];\nfor i in 0..n { for k in 0..m { q.push(pv(-all / 2 + i * (a + 20), k * (l + 20), a, l, p.Frame_Material, p.Cells_Material)); } }\n// two rails under each row, on hooks from the roof\nfor k in 0..m { for e in [0.22, 0.78] { let y = k * (l + 20) + e * l; q.push(bx(-all / 2 - 60, y - 20, -70, all / 2 + 60, y + 20, -30).material(p.Rail_Material));\n    let c = max((all / 1200.0).round().to_int(), 1) + 1; for i in 0..c { let x = -all / 2 + 80 + i * (all - 160) / max(c - 1, 1); q.push(bx(x - 15, y - 60, -p.Roof_Gap, x + 15, y + 20, -70).material(p.Rail_Material)); } } }\nq.push(bx(-all / 2 + 40, 60, -75, -all / 2 + 200, 180, -31).material(p.Frame_Material));\no.push(tilt(q, p.Roof_Pitch, -p.Roof_Gap * sind(p.Roof_Pitch), p.Roof_Gap * cosd(p.Roof_Pitch)));\no\n",
+   "from": 0.0,
+   "guid": "5381ff5a-d2a8-4aad-b540-c647b148e5a5",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998621,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCSOLARDEVICE",
+  "predefined": "SOLARPANEL"
+ },
+ "name": "Pitched Roof Solar Array",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Panel Width",
+   "value": 1134
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Panel Length",
+   "value": 1762
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Rows",
+   "value": 2
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Columns",
+   "value": 4
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Roof Pitch",
+   "value": 30
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Roof Gap",
+   "value": 110
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Black Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Cells Material",
+   "value": "Solar Cell"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Rail Material",
+   "value": "Galvanized Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "1 x 4": {
+   "Rows": 1
+  },
+  "2 x 4": {},
+  "2 x 4 at 45 Degrees": {
+   "Roof Pitch": 45
+  },
+  "2 x 6": {
+   "Columns": 6
+  },
+  "3 x 6": {
+   "Columns": 6,
+   "Rows": 3
+  },
+  "Single Panel": {
+   "Columns": 1,
+   "Rows": 1
+  }
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Solar Cell": {
+   "color": [
+    26,
+    36,
+    66
+   ]
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}
