@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>Hedge</title>
+<g transform="translate(-0.04 0.0) scale(0.6700)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2.8 16V9.6C2.8 7 6 6.6 7.4 8 8.8 5.6 12.4 5.6 13.4 7.8 15.4 5.8 21.2 6.4 21.2 10V16Z" fill="#ffffff"/>
+<path d="M7.2 16.5V20.5M16.8 16.5V20.5" fill="none"/>
+</g>
+</g>
+</svg>

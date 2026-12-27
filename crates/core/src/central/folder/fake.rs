@@ -656,3 +656,80 @@ fn fake_share_retries_an_unknown_creation_without_making_a_second_wall() {
         assert_eq!(reopened.central().head(), writer.central().head());
     }
 }
+
+#[test]
+fn fake_share_rechecks_edit_borrow_after_a_competing_edit() {
+    let (model, [first, second, _]) = project();
+    let guids = BTreeSet::from([model.guid(first), model.guid(second)]);
+    let share = FakeShare::default();
+    let mut editor = Folder::create(share.clone(), "editor", model).unwrap();
+    let mut peer = Folder::open(share.clone(), "peer").unwrap();
+    share.0.lock().unwrap().before_publish(log(1), move || {
+        assert_eq!(peer.submit("peer", 0, move_wall(second, 20)).unwrap().unwrap().version, 1);
+    });
+
+    assert!(editor.lease_for_edit("editor", 0, &guids).is_err());
+    editor.refresh().unwrap();
+    assert_eq!(editor.version(), 1);
+    assert!(editor.leases().is_empty());
+    assert_eq!(editor.lease_for_edit("editor", 1, &guids).unwrap(), 2);
+    assert!(guids.iter().all(|guid| editor.leases()[guid].writer == editor.writer()));
+}
+
+#[test]
+fn fake_share_rechecks_borrowed_submit_after_a_competing_break() {
+    use crate::central::MadeIn;
+    use std::time::{Duration, Instant};
+
+    for retry_unknown in [false, true] {
+        let (model, [wall, _, _]) = project();
+        let guid = model.guid(wall);
+        let share = FakeShare::default();
+        share.0.lock().unwrap().freeze_heartbeat = true;
+        let mut editor = Folder::create(share.clone(), "editor", model).unwrap();
+        let mut peer = Folder::open(share.clone(), "peer").unwrap();
+        let base = editor.lease_for_edit("editor", 0, &BTreeSet::from([guid])).unwrap();
+        let before = editor.central().head();
+        let batch = move_wall(wall, 10);
+        let first_seen = Instant::now();
+        assert!(peer.lease_at("peer", &[guid], first_seen).is_err());
+
+        if retry_unknown {
+            share.0.lock().unwrap().reply = Some((PublishReply::Dropped, 0));
+            assert!(matches!(editor.submit_borrowed("editor", base, MadeIn::default(), batch.clone()), Err(SubmitError::Unknown { .. })));
+        }
+        share.0.lock().unwrap().before_publish(log(2), move || {
+            assert_eq!(peer.lease_at("peer", &[guid], first_seen + Duration::from_secs(300)).unwrap(), 3);
+            assert_eq!(peer.release("peer", &[guid]).unwrap(), 4);
+        });
+
+        assert!(editor.submit_borrowed("editor", base, MadeIn::default(), batch).unwrap().is_err());
+        assert_eq!(editor.version(), 4);
+        assert_eq!(editor.central().head(), before);
+        assert!(editor.leases().is_empty());
+        assert_eq!(editor.take_breaks(), [guid]);
+        assert_eq!(editor.pending_submission(), None);
+    }
+}
+
+#[test]
+fn fake_share_resolves_an_uncertain_first_borrow_before_reporting_release() {
+    for reply in [PublishReply::Lost, PublishReply::Dropped] {
+        let (model, [first, _, _]) = project();
+        let guid = model.guid(first);
+        let share = FakeShare::default();
+        let mut editor = Folder::create(share.clone(), "editor", model).unwrap();
+        let hidden = matches!(reply, PublishReply::Lost);
+        share.0.lock().unwrap().reply = Some((reply, usize::MAX));
+        let error = editor.lease_for_edit("editor", 0, &BTreeSet::from([guid])).unwrap_err();
+        assert_eq!(editor.version(), 0);
+        if hidden {
+            assert!(editor.release("editor", &[]).is_err());
+            share.0.lock().unwrap().invisible.clear();
+        }
+        assert_eq!(editor.release("editor", &[]).unwrap(), 2);
+        let entry = Entry::parse(&share.0.lock().unwrap().files[&log(1)], 1, None).unwrap();
+        assert!(error.contains(&entry.nonce));
+        assert!(Folder::open(share, "reader").unwrap().leases().is_empty());
+    }
+}

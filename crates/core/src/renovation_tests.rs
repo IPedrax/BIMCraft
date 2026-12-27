@@ -17,17 +17,17 @@ fn id(v: &Value) -> u64 {
 }
 
 #[test]
-fn a_wall_drawn_to_be_demolished_stands_in_the_existing_phase_and_comes_down_in_the_new() {
+fn a_wall_drawn_to_be_demolished_stands_in_the_existing_phase_and_comes_down_in_demolition() {
     let mut s = Session::new();
     let r = run(&mut s, "renovation", json!({"status": "demolished"}));
     assert_eq!(r["status"], "demolished");
     assert_eq!((r["existing_phase"].clone(), r["new_phase"].clone()), (json!("Existing"), json!("New Construction")));
     let wall = id(&run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]]})));
-    // Made in the first phase, which holds no value, and taken down in the new one.
-    assert_eq!(params(&s, wall), json!({"Phase Demolished": "New Construction"}));
+    // Made in the first phase, which holds no value, and taken down in Demolition.
+    assert_eq!(params(&s, wall), json!({"Phase Demolished": "Demolition"}));
     // A door drawn meanwhile names its phase, or it would follow its wall.
     let door = id(&run(&mut s, "door", json!({"wall": wall, "offset": 1000})));
-    assert_eq!(params(&s, door), json!({"Phase Created": "Existing", "Phase Demolished": "New Construction"}));
+    assert_eq!(params(&s, door), json!({"Phase Created": "Existing", "Phase Demolished": "Demolition"}));
     assert_eq!(run(&mut s, "renovation", json!({}))["status"], "demolished");
 
     run(&mut s, "renovation", json!({"status": "new"}));
@@ -52,7 +52,7 @@ fn with_more_phases_new_is_the_phase_given_and_existing_the_one_before() {
     let r = run(&mut s, "renovation", json!({"status": "demolished", "phase": "New Construction"}));
     assert_eq!((r["existing_phase"].clone(), r["new_phase"].clone()), (json!("Existing"), json!("New Construction")));
     let wall = id(&run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]]})));
-    assert_eq!(params(&s, wall), json!({"Phase Demolished": "New Construction"}));
+    assert_eq!(params(&s, wall), json!({"Phase Demolished": "Demolition"}));
     // With no phase, the project's last.
     let r = run(&mut s, "renovation", json!({"status": "new"}));
     assert_eq!((r["existing_phase"].clone(), r["new_phase"].clone()), (json!("New Construction"), json!("Phase 3")));
@@ -80,7 +80,7 @@ fn new_given_to_a_wall_its_door_and_its_window_is_one_step_and_undo_takes_it_bac
     // Giving a status to elements leaves what the session draws in as it was.
     assert_eq!(r["status"], Value::Null);
     let r = run(&mut s, "renovation", json!({"status": "demolished", "ids": [walls[1]]}));
-    assert_eq!(params(&s, walls[1]), json!({"Phase Demolished": "New Construction"}));
+    assert_eq!(params(&s, walls[1]), json!({"Phase Demolished": "Demolition"}));
     assert_eq!(r["selection"], "demolished");
     assert_eq!(run(&mut s, "renovation", json!({"ids": [walls[0], walls[1]]}))["selection"], "mixed");
 
@@ -113,7 +113,9 @@ fn an_element_with_no_phase_or_no_status_is_refused_and_nothing_changes() {
 #[test]
 fn a_project_of_one_phase_has_no_renovation() {
     let mut s = Session::new();
+    // Down to one phase, as a project that deleted two of its three has.
     run(&mut s, "phase", json!({"name": "Existing", "delete": true}));
+    run(&mut s, "phase", json!({"name": "Demolition", "delete": true}));
     for p in [json!({}), json!({"status": "new"}), json!({"status": null})] {
         let e = s.execute("renovation", &p).unwrap_err();
         assert!(e.contains("one phase") && e.contains("New Construction"), "{p}: {e}");
