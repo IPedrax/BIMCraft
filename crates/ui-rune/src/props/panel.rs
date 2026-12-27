@@ -460,7 +460,8 @@ impl Ctx<'_> {
                 None if kind == Attached => read(t("No").to_string()),
                 None => read(String::new()),
             },
-            Text | Number | Angle | Length | LengthIf | Point | PaperPoint | Outline | Height | Limit(_) | NumberOr(_) | Scale => {
+            Text | Currency | Number | Angle | Length | LengthIf | Point | PaperPoint | Outline | Height | Limit(_) | NumberOr(_)
+            | Scale => {
                 // Blank across a selection may be values that differ, not nothing.
                 let hint = match kind {
                     Limit(hint) | NumberOr(hint) if one => t(hint),

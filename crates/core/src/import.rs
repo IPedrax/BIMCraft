@@ -2331,6 +2331,51 @@ fn material_colours(r: &Reader, ids: &[u64]) -> HashMap<String, ([u8; 3], u8)> {
     out
 }
 
+#[derive(Default)]
+struct MaterialProps {
+    density: Option<f64>,
+    mass_per_m2: Option<f64>,
+    grade: Option<String>,
+}
+
+/// Physical properties carried on materials via IFCMATERIALPROPERTIES: density (kg/m³),
+/// mass per area (kg/m²), and structural grade or strength class.
+fn material_properties(r: &Reader, ids: &[u64]) -> HashMap<String, MaterialProps> {
+    let mut out: HashMap<String, MaterialProps> = HashMap::new();
+    for e in ids.iter().filter_map(|id| r.get(*id)).filter(|e| e.name == "IFCMATERIALPROPERTIES") {
+        let Some(name) = r.at(e.args.get(3)).and_then(|m| text(m.args.first())).map(clip) else { continue };
+        let entry = out.entry(name).or_default();
+        for pid in refs(e.args.get(2)) {
+            let Some(p) = r.get(pid).filter(|p| p.name == "IFCPROPERTYSINGLEVALUE") else { continue };
+            let Some(prop_name) = text(p.args.first()) else { continue };
+            let number = |v: Option<&V>| match v {
+                Some(V::Typed(_, inner)) => real(Some(inner)),
+                other => real(other),
+            };
+            match prop_name {
+                "MassDensity" => {
+                    if let Some(v) = number(p.args.get(2)).filter(|v| v.is_finite() && (0.0..=crate::takeoff::MAX_DENSITY).contains(v)) {
+                        entry.density = Some(v);
+                    }
+                }
+                "MassPerArea" => {
+                    if let Some(v) = number(p.args.get(2)).filter(|v| v.is_finite() && (0.0..=crate::takeoff::MAX_MASS_PER_M2).contains(v))
+                    {
+                        entry.mass_per_m2 = Some(v);
+                    }
+                }
+                "Grade" | "StrengthClass" => {
+                    if let Some(v) = text(p.args.get(2)).map(str::trim).filter(|s| !s.is_empty()) {
+                        entry.grade = Some(clip(v));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
 /// The colour `styles` shade with, and how see-through they make it, percent (a shading's or rendering's second argument, 1 for
 /// clear): in IFC2x3 through style assignments; a surface style's, its
 /// shading's or its rendering's.
@@ -3033,8 +3078,10 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             slant: 0.0,
             profile: Vec::new(),
             framing_edits: Vec::new(),
+            surface_patterns: Default::default(),
             imported: None,
             sweeps: Vec::new(),
+            reveals: Vec::new(),
         };
         let id = m.insert(Element::Wall(wall));
         from.insert(id, who(w.ifc));
@@ -3272,6 +3319,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 shape,
                 framing: None,
                 framing_angle: None,
+                framing_edits: Vec::new(),
                 type_name,
                 level,
                 boundary: outer.into_iter().map(flat).collect(),
@@ -3283,8 +3331,11 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 exterior: false,
                 pattern_origin: P2(0.0, 0.0),
                 pattern_angle: 0.0,
+                pattern_lock: None,
                 joined_by: Vec::new(),
                 void_cuts: Vec::new(),
+                shaft_exclusions: Vec::new(),
+                compositions: Vec::new(),
             };
             // What doesn't fold into planes, or folds into others (a step, which a shape can't make), comes in as before: by
             // its largest face turned up.
@@ -3347,6 +3398,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             shape: Default::default(),
             framing: None,
             framing_angle: None,
+            framing_edits: Vec::new(),
             type_name,
             level,
             boundary: ring.into_iter().map(flat).collect(),
@@ -3358,8 +3410,11 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             exterior: false,
             pattern_origin: P2(0.0, 0.0),
             pattern_angle: 0.0,
+            pattern_lock: None,
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
+            shaft_exclusions: Vec::new(),
+            compositions: Vec::new(),
         };
         let fid = m.insert(Element::Floor(floor));
         from.insert(fid, who(id));
@@ -3410,6 +3465,9 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             boundary,
             openings: openings_of(id, holes),
             offset,
+            pattern_origin: None,
+            pattern_angle: 0.0,
+            pattern_lock: None,
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
         }));
@@ -3487,6 +3545,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     holes.into_iter().map(tidy_ring).partition(|h| cut.iter().any(|c| same(h, c)));
                 let roof = Roof {
                     fascias: Vec::new(),
+                    gutters: Vec::new(),
+                    surface_patterns: Vec::new(),
                     imported: None,
                     params: Default::default(),
                     sketch: Vec::new(),
@@ -3516,6 +3576,11 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     joined_by: Vec::new(),
                     void_cuts: Vec::new(),
                     framing: None,
+                    framing_edits: Vec::new(),
+                    rafter_cut: Default::default(),
+                    fascia_depth: 0.0,
+                    plate_offsets: Vec::new(),
+                    rafter_or_truss: None,
                 };
                 let proxy = m.roof_as_floor(&roof);
                 let meets = |p: &P3| {
@@ -3553,6 +3618,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 let offset = if pitched && below > 0.0 { 0.0 } else { -below };
                 let roof = Roof {
                     fascias: Vec::new(),
+                    gutters: Vec::new(),
+                    surface_patterns: Vec::new(),
                     imported: None,
                     params: Default::default(),
                     sketch: Vec::new(),
@@ -3573,6 +3640,11 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     joined_by: Vec::new(),
                     void_cuts: Vec::new(),
                     framing: None,
+                    framing_edits: Vec::new(),
+                    rafter_cut: Default::default(),
+                    fascia_depth: 0.0,
+                    plate_offsets: Vec::new(),
+                    rafter_or_truss: None,
                 };
                 match m.roof_faces(&roof) {
                     Ok(_) => {
@@ -3648,6 +3720,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             height: (height * 1000.0).round() / 1000.0,
             base_offset,
             sketch: Vec::new(),
+            params: Default::default(),
         }));
         from.insert(sid, who(id));
         origin.entry(id).or_insert(sid);
@@ -3935,6 +4008,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             .map(clip)
             .unwrap_or_default();
         let run = Run {
+            curb: None,
             imported: None,
             type_name,
             level,
@@ -3942,6 +4016,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             end: micron(r.flat(found.end)),
             offset: z0,
             end_offset: ((z1 - z0).abs() > 1e-6).then_some(z1),
+            start_extension: 0.0,
+            end_extension: 0.0,
             justify,
             join: true,
             system,
@@ -4278,6 +4354,9 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     at: None,
                     direction: None,
                     size: None,
+                    shape: None,
+                    width: None,
+                    depth: None,
                     poles: c.poles,
                     voltage: Expr::Number(c.voltage),
                     load_va,
@@ -4341,6 +4420,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 host: None,
                 panel: None,
                 void_cuts: Vec::new(),
+                top_level: None,
+                top_offset: 0.0,
                 face_paint: Vec::new(),
             };
             let cid = m.insert(Element::Component(c));
@@ -4591,9 +4672,15 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 {
                     // Of materials the project has; else of none.
                     let mut t = t;
-                    for name in [&mut t.material, &mut t.cover_material] {
+                    for name in t.materials_mut() {
                         if !m.materials.contains_key(name.as_str()) {
                             name.clear();
+                        }
+                    }
+                    // Its nosing and cove drawn by profiles the project has; else by the sizes they gave.
+                    for p in [&mut t.nosing_profile, &mut t.cove_profile] {
+                        if p.as_ref().is_some_and(|p| m.families.get(&p.family).is_none_or(|f| !f.types.contains_key(&p.type_name))) {
+                            *p = None;
                         }
                     }
                     // A type that breaks a rule stays out, and its stair comes in of none: the check would refuse the whole
@@ -4670,6 +4757,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             landings,
             line: Default::default(),
             offset: 0.0,
+            swap_stringers: false,
             spiral: None,
             sketch: Vec::new(),
             path: Vec::new(),
@@ -5010,6 +5098,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             type_name,
             host: Guid::of_id(host),
             offset: micron(P2((s0 + s1) / 2.0, 0.0)).0,
+            level: None,
             sill,
             mark,
             flip_facing,
@@ -5197,7 +5286,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 .or_else(|| levels.first().map(|(id, _)| *id))
                 .map(Guid::of_id)
                 .unwrap_or_default();
-            let pid = m.insert(Element::PropertyLine(crate::model::PropertyLine { name, level, points }));
+            let pid = m.insert(Element::PropertyLine(crate::model::PropertyLine::new(name, level, points)));
             if let Some(guid) = value(1, k).and_then(Guid::parse).filter(|g| g.pending().is_none()) {
                 plot_guids.insert(pid, guid.as_u128());
             }
@@ -5514,6 +5603,9 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             let Some(name) = name.filter(|n| ours || n != "LoadBearing") else { continue };
             let (kind, value) = match prop.args.get(2) {
                 Some(V::Typed(t, v)) => match (t.as_str(), &**v) {
+                    ("IFCTEXT", V::Str(s)) if called == crate::ifc::FAMILY_PARAMETERS => {
+                        (ParameterKind::Text, json!(s.chars().take(MAX_TEXT).collect::<String>()))
+                    }
                     ("IFCTEXT" | "IFCLABEL" | "IFCIDENTIFIER", V::Str(s)) => (ParameterKind::Text, json!(clip(s))),
                     ("IFCBOOLEAN" | "IFCLOGICAL", V::Enum(b)) if b == "T" || b == "F" => (ParameterKind::YesNo, json!(b == "T")),
                     ("IFCLENGTHMEASURE" | "IFCPOSITIVELENGTHMEASURE", v) => match real(Some(v)) {
@@ -5767,6 +5859,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             host: None,
             panel: None,
             void_cuts: Vec::new(),
+            top_level: None,
+            top_offset: 0.0,
             face_paint: Vec::new(),
         }));
         if let Some(cuts) = m.elements.get_mut(host).and_then(Element::void_cuts_mut) {
@@ -5789,6 +5883,19 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         if let Some(x) = m.materials.get_mut(&name) {
             x.color = colour;
             x.transparency = clear;
+        }
+    }
+    for (name, props) in material_properties(&r, &named(&["IFCMATERIALPROPERTIES"])) {
+        if let Some(x) = m.materials.get_mut(&name) {
+            if let Some(d) = props.density {
+                x.density = d;
+            }
+            if let Some(ma) = props.mass_per_m2 {
+                x.mass_per_m2 = ma;
+            }
+            if let Some(g) = props.grade {
+                x.grade = Some(g);
+            }
         }
     }
     // Where it lies on a map, where the file says and the project can keep it.
@@ -7273,7 +7380,6 @@ ENDSEC;END-ISO-10303-21;"
         let late = run(&mut s, "door", json!({"at": [8000, 1500]}))["id"].as_u64().unwrap();
         let room = run(&mut s, "room", json!({"point": [4000, 3000]}))["id"].as_u64().unwrap();
         let chair = run(&mut s, "component", json!({"family": "Chair", "at": [2000, 2000]}))["id"].as_u64().unwrap();
-        run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
         run(&mut s, "phase", json!({"name": "Landscape"}));
         let filter = json!({"name": "Renovation", "new": "overridden", "existing": "by-category", "demolished": "not-displayed", "temporary": "not-displayed"});
         run(&mut s, "phase_filter", filter);
@@ -7387,7 +7493,7 @@ ENDSEC;END-ISO-10303-21;"
         let _ = std::fs::remove_file(&path);
         assert_eq!(r["skipped"], json!([]));
         assert_eq!(phasing_of(&t.model), phasing_of(&s.model));
-        assert_eq!(t.model.phases, ["Existente", "Nova construção", phase]);
+        assert_eq!(t.model.phases, ["Existente", "Demolição", "Nova construção", phase]);
         assert_eq!(held(&t.model), held(&s.model));
     }
 
@@ -7397,7 +7503,6 @@ ENDSEC;END-ISO-10303-21;"
         use crate::graphics::testing::{house, run};
         let mut s = crate::engine::Session::new();
         let walls = house(&mut s);
-        run(&mut s, "phase", json!({"name": "Demolition", "before": "New Construction"}));
         run(&mut s, "option", json!({"set": "Facade", "options": ["Brick", "Glass"]}));
         run(&mut s, "phase_filter", json!({"name": "Renovation", "new": "overridden", "temporary": "not-displayed"}));
         run(&mut s, "phase", json!({"overrides": {"new": {"cut": {"color": [0, 0, 200]}}}}));
@@ -7472,21 +7577,19 @@ ENDSEC;END-ISO-10303-21;"
                 vec![(wall(0, 3000), json!({}))],
                 "phase or design option",
             ),
-            // A project that can't have these phases has none of the values that name a phase it doesn't.
+            // A project that can't have these phases falls back to a new project's, which
+            // name Demolition and New Construction too: the values that name them stand.
             (
                 "IFCTEXT('Existing'),IFCTEXT('Demolition')".into(),
                 "IFCTEXT('Existing'),IFCTEXT('Existing')".into(),
-                vec![
-                    (wall(4000, 6000), json!({"Phase Demolished": "New Construction"})),
-                    (wall(8000, 3000), json!({"Phase Created": "New Construction"})),
-                ],
+                vec![],
                 "the project's phases",
             ),
             // A list with something in it that isn't a name.
             (
                 "IFCTEXT('Existing'),IFCTEXT('Demolition')".into(),
                 "IFCTEXT('Existing'),IFCINTEGER(7)".into(),
-                vec![(wall(4000, 6000), json!({"Phase Demolished": "New Construction"}))],
+                vec![],
                 "the project's phases: it isn't a list of names",
             ),
             (r#"{"Facade":"#.into(), r#"{"Facade"#.into(), vec![(wall(0, 3000), json!({}))], "the project's design option sets"),

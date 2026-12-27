@@ -89,14 +89,16 @@ fn line_styles_and_patterns_are_made_changed_and_deleted_in_one_step() {
     type_into(&mut h, "Segment 4 Length", "1.5");
     type_into(&mut h, "Segment 2 Length", "0.5");
     press(&mut h, "Save Pattern");
-    // A style in it, in pen 6.
+    // A style in it, in pen 6, with a square end cap.
     press(&mut h, "Styles");
     press(&mut h, "New Style");
     type_into(&mut h, "Style 1: Name", "Fence Line");
     choose(&mut h, "Fence Line: Line Weight", "6 · 0.22 mm");
     choose(&mut h, "Fence Line: Pattern", "Fence");
-    // A style a project starts with, thinner.
+    choose(&mut h, "Fence Line: End Cap", "Square");
+    // A style a project starts with, thinner and with a diamond end cap.
     choose(&mut h, "Wide Lines: Line Weight", "8 · 0.28 mm");
+    choose(&mut h, "Wide Lines: End Cap", "Diamond");
     assert!(!h.state().session.model.line_styles.contains_key("Fence Line"), "nothing is the project's until OK");
     let steps = h.state().session.history().len();
     press(&mut h, "OK");
@@ -107,8 +109,12 @@ fn line_styles_and_patterns_are_made_changed_and_deleted_in_one_step() {
         [Segment::Dash(3.0), Segment::Space(0.5), Segment::DotLength(3.0), Segment::Space(1.5)],
         "a new pattern starts as a straight and a gap; added segments can be freely changed"
     );
-    assert_eq!(m.line_styles["Fence Line"], LineStyle { pen: Pen(6), color: [0, 0, 0], pattern: Some("Fence".into()) });
+    assert_eq!(
+        m.line_styles["Fence Line"],
+        LineStyle { pen: Pen(6), color: [0, 0, 0], pattern: Some("Fence".into()), cap: bimcraft_core::lines::LineCap::Square }
+    );
     assert_eq!(m.line_styles["Wide Lines"].pen, Pen(8));
+    assert_eq!(m.line_styles["Wide Lines"].cap, bimcraft_core::lines::LineCap::Diamond);
     assert_eq!(h.state().session.history().len(), steps + 1, "one undo step");
     assert_eq!(h.state().session.history().last(), Some(&"Line Styles"));
     // Renamed and deleted; a style in use is refused, saying why, and the dialog stays open to fix it.

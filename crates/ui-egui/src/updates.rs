@@ -11,7 +11,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use bimcraft_update::{Note, State};
-use egui::{Button, Color32, Context, Frame, Id, OpenUrl, ProgressBar, RichText, Stroke, Ui, ViewportCommand, vec2};
+use egui::{Context, Frame, Id, OpenUrl, ProgressBar, RichText, Stroke, Ui, ViewportCommand, vec2};
 
 use crate::lang::{t, tf};
 use crate::style::pal;
@@ -69,14 +69,17 @@ impl BimApp {
     pub(crate) fn installing_box(&self, ctx: &Context) {
         let Some(State::Installing { release, .. }) = self.updates.as_ref().map(|u| u.state()) else { return };
         let text = tf("Installing BIMCraft {}…", &[&release.version.to_string()]);
-        Modal::new(Id::unique("installing"), t("Updates")).width(580.0).closable(false).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label(RichText::new(text.as_str()).strong());
+        Modal::new(Id::unique("installing"), t("Updates")).icon(crate::icons::Icon::Settings).width(580.0).closable(false).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(RichText::new(text.as_str()).strong());
+                    });
                 });
-            });
-        });
+            },
+        );
     }
 
     /// The banner: the offer with its three answers, the download's progress, or the update ready to install.
@@ -176,7 +179,7 @@ impl BimApp {
     }
 }
 
-/// The banner's main button, in the accent as the File tab is: whether it was clicked.
+/// Whether the banner's primary action was clicked.
 fn primary(ui: &mut Ui, label: &str, tip: &str) -> bool {
-    ui.add(Button::new(RichText::new(t(label)).color(Color32::WHITE).strong()).fill(pal().accent)).on_hover_text(t(tip)).clicked()
+    ui.add(crate::popup::primary(t(label))).on_hover_text(t(tip)).clicked()
 }

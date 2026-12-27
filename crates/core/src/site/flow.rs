@@ -213,7 +213,7 @@ pub type Edge = ([[f64; 3]; 2], u32);
 /// Which way `plane` falls, a unit vector in plan, and how steeply; none when it is level.
 pub fn fall(plane: &Plane) -> Option<(P2, f64)> {
     let slope = plane.g.length();
-    (slope.is_finite() && slope >= FLAT).then(|| (P2(-plane.g.0 / slope, -plane.g.1 / slope), slope))
+    (slope.is_finite() && slope >= FLAT).then_some((P2(-plane.g.0 / slope, -plane.g.1 / slope), slope))
 }
 
 fn key(q: P2) -> (i64, i64) {

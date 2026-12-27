@@ -99,6 +99,11 @@ pub struct DictionaryRef {
 /// The categories whose elements have no type: a type parameter can't be for them. A room's type is its room type.
 pub const TYPELESS: [&str; 5] = ["stair", "ramp", "mass", "project", "material"];
 
+/// Whether a type parameter can't be for `category`. A material has no type, but holds a `keynote` beside types that do, by its own GUID.
+pub fn typeless(category: &str, keynote: bool) -> bool {
+    TYPELESS.contains(&category) && !(keynote && category == crate::materials::CATEGORY)
+}
+
 /// The category of project parameters a family's elements are.
 pub fn family_category(c: Category) -> &'static str {
     match c {
@@ -123,6 +128,8 @@ pub fn type_entry(e: &Element) -> Option<(LibKind, String)> {
         Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => &c.type_name,
         Element::Door(o) | Element::Window(o) => &o.type_name,
         Element::Room(r) => &r.type_name,
+        Element::Sheet(sh) => &sh.type_name,
+        Element::UnplacedRoom(r) => &r.type_name,
         run_arm!(r) => &r.type_name,
         _ => return None,
     };
@@ -143,10 +150,11 @@ pub fn value_of<'a>(m: &Model, e: &'a Element, name: &str, p: &'a ProjectParamet
     }
 }
 
-/// The category of parameters the library's type entry `kind` and `name` is for.
+/// The category of parameters the library's type entry `kind` and `name` is for, or a material's.
 pub(crate) fn category_of_type(m: &Model, kind: &LibKind, name: &str) -> Option<String> {
     match kind {
         LibKind::Type(c) => Some(c.clone()),
+        LibKind::Material => Some(crate::materials::CATEGORY.to_string()),
         LibKind::FamilyType => {
             let (family, _) = name.split_once(": ")?;
             Some(family_category(m.families.get(family)?.category).to_string())
@@ -158,8 +166,28 @@ pub(crate) fn category_of_type(m: &Model, kind: &LibKind, name: &str) -> Option<
 /// A family with a parameter of `name` that isn't tied to `p`, the project's of that name.
 pub(crate) fn family_clash<'a>(m: &'a Model, name: &str, p: &ProjectParameter) -> Option<&'a str> {
     let own = m.library.guid(&LibKind::Parameter, name);
+    // A family with a Type Mark, a Mark or Comments of its own keeps it: its elements read that one.
+    if own.is_some_and(|own| crate::type_mark::ALL.iter().any(|g| g.guid == own)) {
+        return None;
+    }
     let ours = |g: Guid| Some(g) == own || p.same_as.contains(&g);
     m.families.iter().find(|(_, f)| f.parameters.iter().any(|q| q.name == name && !q.shared.is_some_and(ours))).map(|(n, _)| n.as_str())
+}
+
+/// A door or window family with a parameter of `name`, where project parameter `p` of that name is for its category: its doors
+/// or windows read the family's, so the project's would never hold a value there. A project that has both keeps them; none is
+/// made anew.
+pub(crate) fn opening_family_clash<'a>(m: &'a Model, name: &str, p: &ProjectParameter) -> Option<&'a str> {
+    let own = m.library.guid(&LibKind::Parameter, name);
+    let ours = |g: Guid| Some(g) == own || p.same_as.contains(&g);
+    m.families
+        .iter()
+        .filter(|(_, f)| {
+            let cat = family_category(f.category);
+            matches!(cat, "door" | "window") && p.categories.iter().any(|c| c == cat)
+        })
+        .find(|(_, f)| f.parameters.iter().any(|q| q.name == name && !q.shared.is_some_and(ours)))
+        .map(|(n, _)| n.as_str())
 }
 
 /// A family with a parameter tied to the project's `name`.
@@ -239,7 +267,8 @@ pub(crate) fn switch_scope(m: &mut Model, name: &str, p: &mut ProjectParameter, 
 /// A parameter's kind, as a family's parameter holds it: an integer, an area and a volume go in a family as numbers.
 pub fn family_kind(k: ParameterKind) -> family::Kind {
     match k {
-        ParameterKind::Text => family::Kind::Text,
+        // A family has no pictures of its own: it would hold the name.
+        ParameterKind::Text | ParameterKind::Key | ParameterKind::Image => family::Kind::Text,
         ParameterKind::Length => family::Kind::Length,
         ParameterKind::Angle => family::Kind::Angle,
         ParameterKind::YesNo => family::Kind::YesNo,
@@ -250,7 +279,13 @@ pub fn family_kind(k: ParameterKind) -> family::Kind {
 /// A family's parameter's kind, as a definition holds it: a material's name as text.
 pub fn definition_kind(k: family::Kind) -> ParameterKind {
     match k {
-        family::Kind::Text | family::Kind::Material | family::Kind::Url | family::Kind::FamilyType => ParameterKind::Text,
+        family::Kind::Text
+        | family::Kind::MultilineText
+        | family::Kind::Image
+        | family::Kind::Currency
+        | family::Kind::Material
+        | family::Kind::Url
+        | family::Kind::FamilyType => ParameterKind::Text,
         family::Kind::Integer => ParameterKind::Integer,
         family::Kind::Area => ParameterKind::Area,
         family::Kind::Volume => ParameterKind::Volume,
@@ -272,6 +307,8 @@ pub fn kind_word(k: ParameterKind) -> &'static str {
         ParameterKind::Volume => "volume",
         ParameterKind::Angle => "angle",
         ParameterKind::YesNo => "yes/no",
+        ParameterKind::Key => "key",
+        ParameterKind::Image => "image",
     }
 }
 
@@ -380,6 +417,7 @@ pub(crate) fn rename_values(e: &mut Element, old: &str, new: &str) {
                 *text = rename_in_formula(text, old, new);
             }
         }
+        crate::schedule::check::renamed(sc, old, new);
     }
     if let Some(params) = e.params_mut()
         && let Some(v) = params.remove(old)
@@ -463,6 +501,10 @@ pub fn plan(m: &Model, rows: &[Definition], choices: &Choices) -> Vec<Planned> {
             continue;
         }
         let mut one = Planned { name: row.name.clone(), guid: row.guid, kind: row.kind, definition: row.clone(), ..Default::default() };
+        // A file has no key tables: a pick in one is text.
+        if one.kind == ParameterKind::Key {
+            (one.kind, one.definition.kind) = (ParameterKind::Text, ParameterKind::Text);
+        }
         let said = choices.scopes.get(&row.name).copied().or(row.scope);
         // A row that stops short still says what it would be.
         one.scope = said.unwrap_or_default();
@@ -555,16 +597,20 @@ pub fn plan(m: &Model, rows: &[Definition], choices: &Choices) -> Vec<Planned> {
                 if own && clean != name && m.parameters.contains_key(&clean) {
                     one.notes.push(format!("stays `{name}`, because the project has another parameter called `{clean}`"));
                 }
-                if row.kind != p.kind {
+                // Text is what a pick says, so a pick here stays one.
+                if p.kind == ParameterKind::Key && one.kind == ParameterKind::Text {
+                    (one.kind, one.definition.kind) = (p.kind, p.kind);
+                }
+                if one.kind != p.kind {
                     if has_values(m, &name) {
                         one.status = "conflict";
                         one.notes.push(format!(
                             "`{name}` is {} in the project and has values, but the file says {}. Remove the values first",
                             kind_word(p.kind),
-                            kind_word(row.kind)
+                            kind_word(one.kind)
                         ));
                     } else {
-                        one.notes.push(format!("changes from {} to {}", kind_word(p.kind), kind_word(row.kind)));
+                        one.notes.push(format!("changes from {} to {}", kind_word(p.kind), kind_word(one.kind)));
                     }
                 }
                 for (word, changed) in [
@@ -625,9 +671,10 @@ pub fn plan(m: &Model, rows: &[Definition], choices: &Choices) -> Vec<Planned> {
                 one.categories = cats.into_iter().collect();
             }
         }
+        let keynote = row.guid.is_some_and(crate::classification::keynotes::tags::is_guid);
         if one.status != "conflict"
             && one.scope == Scope::Type
-            && let Some(c) = one.categories.iter().find(|c| TYPELESS.contains(&c.as_str()))
+            && let Some(c) = one.categories.iter().find(|c| typeless(c, keynote))
         {
             let note = format!("{c}s have no types: make it an instance parameter, or take {c} off");
             one.status = "conflict";
@@ -640,17 +687,23 @@ pub fn plan(m: &Model, rows: &[Definition], choices: &Choices) -> Vec<Planned> {
             one.notes.push(format!("elements already use `{}` for something else: rename it in the file", one.here));
         }
         if one.status != "conflict"
-            && let Some(c) = one.categories.iter().find(|c| crate::schedule::own_field(c, &one.here))
+            && let Some(c) =
+                one.categories.iter().find(|c| crate::schedule::own_field(c, &one.here) || crate::schedule::head_height(m, c, &one.here))
         {
             let note = format!("{c}s already have their own `{}`: rename it in the file", one.here);
             one.status = "conflict";
             one.notes.push(note);
         }
         if one.status != "conflict"
-            && one.categories.iter().any(|c| c == "component")
+            && one
+                .categories
+                .iter()
+                .any(|c| c == "component" || (matches!(c.as_str(), "door" | "window") && !m.parameters.contains_key(&one.here)))
             && let Some(f) = m.families.iter().find_map(|(n, f)| {
                 let tied = |g: Guid| Some(g) == row.guid || m.library.guid(&LibKind::Parameter, &one.here) == Some(g);
-                f.parameters.iter().any(|q| q.name == one.here && !q.shared.is_some_and(tied)).then_some(n)
+                let cat = family_category(f.category);
+                let reads = one.categories.iter().any(|c| c == "component" || (c == cat && matches!(cat, "door" | "window")));
+                (reads && f.parameters.iter().any(|q| q.name == one.here && !q.shared.is_some_and(tied))).then_some(n)
             })
         {
             let note = format!("family `{f}` already has a parameter called `{}`: rename it in the file", one.here);
@@ -884,7 +937,8 @@ pub fn definition(m: &Model, name: &str) -> Option<Definition> {
     Some(Definition {
         guid: m.library.guid(&LibKind::Parameter, name),
         name: name.to_string(),
-        kind: p.kind,
+        // A pick's table stays in the project: elsewhere it is the text it says.
+        kind: if p.kind == ParameterKind::Key { ParameterKind::Text } else { p.kind },
         description: p.description.clone(),
         group: p.group.as_ref().map(|u| u.label().to_string()).unwrap_or_default(),
         read_only: Some(p.read_only),
@@ -1135,6 +1189,7 @@ pub fn usage(m: &Model, name: &str) -> Usage {
             _ => u.values += usize::from(holds_value(m, e, name)),
         }
     }
+    u.tags += m.tag_types.values().filter(|t| t.reads(name)).count();
     u.values += m.parameters.get(name).map_or(0, |p| p.type_values.len());
     u
 }
@@ -1189,6 +1244,9 @@ pub(crate) fn merge(s: &mut Session, p: &Value) -> R {
     model.sync_library();
     let a = model.parameters.get(&from).cloned().ok_or_else(|| bad(c, format!("there's no parameter `{from}`")))?;
     let b = model.parameters.get(&into).cloned().ok_or_else(|| bad(c, format!("there's no parameter `{into}`")))?;
+    if a.table != b.table {
+        return Err(bad(c, format!("`{from}` and `{into}` pick from different tables")));
+    }
     if a.kind != b.kind {
         return Err(bad(c, format!("`{from}` holds {} and `{into}` holds {}", kind_word(a.kind), kind_word(b.kind))));
     }
@@ -1243,6 +1301,7 @@ pub(crate) fn merge(s: &mut Session, p: &Value) -> R {
                 sc.fields.retain(|f| f.formula.is_some() || seen.insert(f.name.clone()));
                 sc.filters.iter_mut().filter(|f| f.field == from).for_each(|f| f.field = into.clone());
                 sc.sort.iter_mut().filter(|x| x.field == from).for_each(|x| x.field = into.clone());
+                crate::schedule::check::renamed(sc, &from, &into);
             }
             Element::Tag(t) if t.label.as_deref() == Some(from.as_str()) => t.label = Some(into.clone()),
             _ => {}
@@ -1264,6 +1323,9 @@ pub(crate) fn merge(s: &mut Session, p: &Value) -> R {
             }
             moved += 1;
         }
+    }
+    for p in m.tag_types.values_mut().flat_map(|t| &mut t.parts).filter(|p| p.parameter == from) {
+        p.parameter = into.clone();
     }
     for f in m.view_filters.values_mut() {
         f.rules.iter_mut().filter(|r| r.field == from).for_each(|r| r.field = into.clone());
@@ -1362,18 +1424,8 @@ pub(crate) fn family_transfer(s: &mut Session, p: &Value) -> R {
 }
 
 /// Today, `YYYY-MM-DD`, in UTC.
-fn today() -> String {
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    // Days to a civil date, after Howard Hinnant's `civil_from_days`.
-    let z = (secs / 86_400) as i64 + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
+pub(crate) fn today() -> String {
+    let (year, month, day) = crate::revisions::today();
     format!("{year:04}-{month:02}-{day:02}")
 }
 
@@ -1404,6 +1456,7 @@ fn named_type(c: &str, m: &Model, p: &Value, name: &str) -> Result<(LibKind, Str
 pub(crate) fn type_parameter(s: &mut Session, p: &Value) -> R {
     let c = "type_parameter";
     only(c, p, &["category", "family", "type", "values", "copy_to"])?;
+    let p = &*crate::type_mark::read(&s.model, p);
     let name = string(c, p, "type")?.ok_or_else(|| bad(c, "`type` is required"))?;
     let values = p.get("values").filter(|v| !v.is_null());
     let copy_to = string(c, p, "copy_to")?;
@@ -1421,6 +1474,21 @@ pub(crate) fn type_parameter(s: &mut Session, p: &Value) -> R {
     if let Some(v) = values {
         let map = v.as_object().ok_or_else(|| bad(c, "`values` gives each parameter a value, or null"))?;
         for (n, value) in map {
+            if crate::type_mark::unset(&synced, &cat, n) {
+                if value.is_null() {
+                    continue;
+                }
+                crate::type_mark::declare(&mut synced, &cat, n).map_err(|e| bad(c, e))?;
+            }
+            if let Some(why) = crate::type_mark::in_the_way(&synced, &cat, n) {
+                return Err(bad(c, why));
+            }
+            let value = match synced.parameters.get(n) {
+                Some(q) if q.kind == ParameterKind::Image => {
+                    &crate::photos::taken(&mut synced, value).map_err(|e| bad(c, format!("`{n}`: {e}")))?
+                }
+                _ => value,
+            };
             let q = synced.parameters.get(n).ok_or_else(|| bad(c, format!("there's no parameter `{n}`")))?;
             if q.scope != Scope::Type {
                 return Err(bad(c, format!("`{n}` is an instance parameter: its value is each element's, set with `modify`")));
@@ -1484,7 +1552,7 @@ pub(crate) fn family_add(s: &mut Session, p: &Value) -> R {
         .and_then(|v| serde_json::from_value(v).ok())
         .filter(|l: &Vec<String>| !l.is_empty())
         .ok_or_else(|| bad(c, "`families` is a list of families"))?;
-    let new: Vec<NewFamilyParameter> = p
+    let mut new: Vec<NewFamilyParameter> = p
         .get("parameters")
         .cloned()
         .ok_or_else(|| bad(c, "`parameters` is a list of parameters"))
@@ -1502,6 +1570,14 @@ pub(crate) fn family_add(s: &mut Session, p: &Value) -> R {
     }
     let m = s.model_mut();
     let mut report = Vec::new();
+    for q in &mut new {
+        if q.kind == family::Kind::Image && q.value.is_object() {
+            let pic: crate::texture::Picture = serde_json::from_value(q.value.take()).map_err(|e| bad(c, e))?;
+            let id = pic.id();
+            q.value = json!(id);
+            m.images.entry(id).or_insert(pic);
+        }
+    }
     for name in &families {
         let Some(f) = m.families.get_mut(name) else { continue };
         let (mut added, mut skipped) = (Vec::new(), Vec::new());
@@ -1522,6 +1598,7 @@ pub(crate) fn family_add(s: &mut Session, p: &Value) -> R {
             });
             added.push(q.name.clone());
         }
+        f.normalize_parameters().map_err(|e| bad(c, e))?;
         report.push(json!({"family": name, "added": added, "skipped": skipped}));
     }
     Ok(json!({"families": report}))

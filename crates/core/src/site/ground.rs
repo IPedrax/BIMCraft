@@ -199,7 +199,7 @@ pub fn ground_at(s: &mut Session, p: &Value) -> Result<Value, String> {
             Some((id, z, plane)) => {
                 let slope = plane.g.0.hypot(plane.g.1);
                 // The way down: against the gradient; none on the level.
-                let down = (slope > 1e-9).then(|| P2(-plane.g.0 / slope, -plane.g.1 / slope));
+                let down = (slope > 1e-9).then_some(P2(-plane.g.0 / slope, -plane.g.1 / slope));
                 json!({
                     "at": q,
                     "id": id,
