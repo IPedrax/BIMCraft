@@ -455,6 +455,8 @@ fn blank(type_name: &str, level: Guid) -> Run {
         size: None,
         roll: 0.0,
         slope_arrow: true,
+        follow: None,
+        drip: None,
         params: Default::default(),
     }
 }

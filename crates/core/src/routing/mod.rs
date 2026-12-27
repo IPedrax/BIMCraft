@@ -17,6 +17,7 @@ pub mod exchange;
 pub mod fitting;
 pub mod graph;
 pub mod layout;
+pub mod offered;
 pub mod ports;
 pub mod preference;
 pub mod settings;
@@ -59,8 +60,9 @@ pub use system::Insulation;
 
 use crate::codes::Discipline;
 
-/// The schedule categories of fittings: components, each of its family's category.
-pub const FITTING_CATEGORIES: [&str; 4] = ["pipefitting", "ductfitting", "cabletrayfitting", "conduitfitting"];
+/// The schedule categories of fittings and of irrigation's heads and valves: components, each of its family's category.
+pub const FITTING_CATEGORIES: [&str; 6] =
+    ["pipefitting", "ductfitting", "cabletrayfitting", "conduitfitting", "irrigationsprinkler", "irrigationvalve"];
 
 /// What a run carries along it: the four kinds of run that route.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -76,9 +78,23 @@ pub enum Carrier {
 impl Carrier {
     pub const ALL: [Carrier; 4] = [Carrier::Pipe, Carrier::Duct, Carrier::CableTray, Carrier::Conduit];
 
-    /// The carrier of run category `category` (`pipe`, `duct`, `cabletray`, `conduit`); none for another.
+    /// The carrier of run category `category` (`pipe` and `irrigationpipe`, `duct`, `cabletray`, `conduit`); none for another.
     pub fn of(category: &str) -> Option<Carrier> {
+        // An irrigation pipe is a pipe of a category of its own.
+        if category == crate::irrigation::PIPE {
+            return Some(Carrier::Pipe);
+        }
         Carrier::ALL.into_iter().find(|c| c.category() == category)
+    }
+
+    /// The run category a run of it of type `type_name` is: a pipe's type that only irrigation pipes have makes an
+    /// irrigation pipe; else its own (`category`).
+    pub fn run_category(self, m: &crate::model::Model, type_name: &str) -> &'static str {
+        let has = |cat: &str| m.types.runs.get(cat).is_some_and(|t| t.contains_key(type_name));
+        if self == Carrier::Pipe && !has("pipe") && has(crate::irrigation::PIPE) {
+            return crate::irrigation::PIPE;
+        }
+        self.category()
     }
 
     /// What one of its runs is called in a message: `pipe`, `duct`, `cable tray`, `conduit`.

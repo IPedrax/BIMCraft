@@ -138,6 +138,10 @@ fn press_accesskit(h: &mut Harness<BimApp>, label: &str) {
 }
 
 fn click_named(h: &mut Harness<BimApp>, label: &str, accesskit: bool) {
+    // In a window just resized, a label is where it stood before until the next frame lays it out again.
+    if h.input().screen_rect.is_some_and(|r| r != h.ctx.content_rect()) {
+        h.run();
+    }
     // A dialog is as tall as its window lets it be, so a control may lie below its form's edge: scrolled to, as a user would.
     named_node(h, label).scroll_to_me();
     h.run();
@@ -4686,6 +4690,9 @@ fn the_component_tool_places_a_familys_type_that_space_turns() {
     tool(&mut h, "Component");
     assert!(h.query_by_label("Modify | Place Component").is_some());
     press(&mut h, "Type Selector");
+    // The list holds every family's types: this one lies under its fold.
+    h.get_by_label("Bed: 900 x 2000").scroll_to_me();
+    h.run();
     press(&mut h, "Bed: 900 x 2000");
     // A quarter turn before it goes down, as Revit's Space gives.
     key(&mut h, Key::Space);
@@ -5428,8 +5435,8 @@ fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
     assert_eq!(
         categories.len(),
-        53,
-        "with Downspouts, Fascias, Gutters, Soffits, Wall Sweeps, Keynotes, Areas, Revisions, Revision Clouds and the four carriers' fittings"
+        57,
+        "with Downspouts, Fascias, Gutters, Soffits, Wall Sweeps, Keynotes, Areas, Revisions, Revision Clouds and the four carriers' fittings and irrigation's pipes, sprinklers, valves and zones"
     );
     assert!(categories.contains(&"wallsweep"));
     assert_eq!(categories.first().copied(), Some("area"));
@@ -8417,6 +8424,7 @@ mod codes;
 mod column_families;
 mod column_schedule;
 mod component_paint;
+mod connectors;
 mod contour;
 mod control;
 mod coordinates;
@@ -8453,6 +8461,7 @@ mod guides;
 mod gutter;
 mod hardscape;
 mod inspector;
+mod irrigation;
 mod join_roofs;
 mod key_tables;
 mod keynotes;

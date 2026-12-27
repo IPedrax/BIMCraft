@@ -2320,6 +2320,8 @@ pub(crate) fn family_category(c: Category) -> (&'static str, String) {
         Category::DuctAccessory => "ductaccessory",
         Category::CableTrayFitting => "cabletrayfitting",
         Category::ConduitFitting => "conduitfitting",
+        Category::IrrigationSprinkler => "irrigationsprinkler",
+        Category::IrrigationValve => "irrigationvalve",
         Category::Equipment => "equipment",
         Category::Outlet => "outlet",
         Category::Switch => "switch",

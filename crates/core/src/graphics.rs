@@ -28,7 +28,7 @@ mod fill_tests;
 /// The categories a plan, a section or a 3D view draws, and so may hide and override: those of the
 /// model, then those of the annotation. A family component is of its family's category (see [`COMPONENTS`]); `component`, which
 /// names them all, is no row of its own (see [`COMPONENT`]).
-pub const MODEL: [&str; 68] = [
+pub const MODEL: [&str; 71] = [
     "wall",
     "floor",
     "ceiling",
@@ -61,6 +61,7 @@ pub const MODEL: [&str; 68] = [
     "groundconductor",
     "cable",
     "curb",
+    "irrigationpipe",
     "hardscape",
     "rebar",
     "furniture",
@@ -97,6 +98,8 @@ pub const MODEL: [&str; 68] = [
     "railing",
     "roof",
     "site",
+    "irrigationsprinkler",
+    "irrigationvalve",
 ];
 /// What every family component is, named as a whole: an override, a view filter, a view template or a schedule that names
 /// `component` means every one of [`COMPONENTS`], as it did when they were one row. It is no row of Visibility/Graphics or
@@ -105,7 +108,7 @@ pub const COMPONENT: &str = "component";
 /// The categories of family components, the names a family's category goes by in a file: one row each in Visibility/Graphics
 /// and Object Styles, in [`MODEL`]. A door's or a window's family is placed in a wall as a door or a window, so it has none; a
 /// column's or a beam's is of the row the project's own columns and beams have, which `component` doesn't name.
-pub const COMPONENTS: [&str; 30] = [
+pub const COMPONENTS: [&str; 32] = [
     "furniture",
     "casework",
     "plumbing",
@@ -137,6 +140,8 @@ pub const COMPONENTS: [&str; 30] = [
     "planting",
     // Revit's Site: what stands on a site (a bench, a bollard), and the project's base points drawn there.
     "site",
+    "irrigationsprinkler",
+    "irrigationvalve",
 ];
 /// The categories of annotation a plan, a section or a 3D view draws. `camera` is a camera view's mark on its level's plan
 /// (Revit's Cameras), though the view itself is of category `view3d` ([`category_of`] tells them apart).
@@ -276,6 +281,11 @@ pub const SUBCATEGORIES: &[Sub] = &[
     Sub { key: "cabletrayrisedrop", parent: "cabletray", name: ui_msg!("Rise / Drop"), off: false },
     Sub { key: "conduitcenterline", parent: "conduit", name: ui_msg!("Center Line"), off: true },
     Sub { key: "conduitrisedrop", parent: "conduit", name: ui_msg!("Rise / Drop"), off: false },
+    // A drip line, drawn as one dotted line at every detail level.
+    Sub { key: "dripline", parent: "irrigationpipe", name: ui_msg!("Drip Line"), off: false },
+    // What a sprinkler wets: the edge of its throw, and a hatch over it, hidden unless a view shows it.
+    Sub { key: "irrigationthrow", parent: "irrigationsprinkler", name: ui_msg!("Throw"), off: false },
+    Sub { key: "irrigationcoverage", parent: "irrigationsprinkler", name: ui_msg!("Coverage"), off: true },
     // The insulation round a pipe or a duct: its lines beside the run in plan, its shell in 3D and in section.
     Sub { key: "pipeinsulation", parent: "pipe", name: ui_msg!("Insulation"), off: false },
     Sub { key: "ductinsulation", parent: "duct", name: ui_msg!("Insulation"), off: false },
@@ -428,6 +438,8 @@ pub fn component_category(category: crate::family::Category) -> Option<&'static 
         C::FireProtection => "fireprotection",
         C::FireAlarm => "firealarm",
         C::Entourage => "entourage",
+        C::IrrigationSprinkler => "irrigationsprinkler",
+        C::IrrigationValve => "irrigationvalve",
         C::Annotation | C::TitleBlock => "annotation",
         // A profile is never placed or drawn by itself; a baluster family, as its railing's part.
         C::Door | C::Window | C::Profile | C::Baluster => return None,
@@ -915,6 +927,9 @@ pub struct Graphics {
     /// through (Revit's Show Hidden Lines for MEP).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mep_hidden: Option<crate::routing::display::Hidden>,
+    /// What it colours its irrigation by, in place of the systems' colours: the view's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub irrigation_colors: Option<crate::irrigation::colours::By>,
 }
 
 /// How a 3D view draws its plants: not at all, as the plant family's simple shapes, or as low-poly ones
@@ -1046,6 +1061,7 @@ impl Graphics {
             && self.filters.is_empty()
             && self.elements.is_empty()
             && self.options.is_empty()
+            && self.irrigation_colors.is_none()
     }
 
     /// Whether a 3D view with these graphics draws category `c`: as [`Graphics::hides`] says, and one of [`OFF_IN_3D`] only
@@ -1646,6 +1662,8 @@ pub struct Look {
     /// The layers of each CAD drawing it hides, by the drawing's name.
     layers: BTreeMap<String, BTreeSet<String>>,
     paint: Arc<BTreeMap<Id, Override>>,
+    /// The colour a 3D view shades an element in where nothing in `paint` says one: the irrigation's, by what the view colours it by.
+    tint: Arc<BTreeMap<Id, [u8; 3]>>,
     /// How element `id`'s lines in subcategory `key` are drawn where the view says so of that subcategory: its row's override
     /// over its category's, under the filters and the element's own.
     sub_paint: Arc<BTreeMap<(Id, &'static str), Override>>,
@@ -1709,6 +1727,7 @@ impl Default for Look {
             shaft_cutters: Default::default(),
             layers: Default::default(),
             paint: Default::default(),
+            tint: Default::default(),
             sub_paint: Default::default(),
             linked: false,
             plain: Default::default(),
@@ -1806,6 +1825,7 @@ pub(crate) struct LookOf {
     halftone: u8,
     families: crate::shared::Identity<BTreeMap<String, crate::family::Family>>,
     types: crate::shared::Identity<crate::model::Types>,
+    codes: crate::shared::Identity<crate::codes::Codes>,
 }
 
 impl LookOf {
@@ -1821,6 +1841,7 @@ impl LookOf {
             halftone: m.halftone,
             families: m.families.identity(),
             types: m.types.identity(),
+            codes: m.codes.identity(),
         }
     }
 
@@ -1828,6 +1849,7 @@ impl LookOf {
     pub(crate) fn is(&self, m: &Model, own: &Graphics) -> bool {
         self.families.is_of(&m.families)
             && self.types.is_of(&m.types)
+            && self.codes.is_of(&m.codes)
             && self.own == *own
             && self.halftone == m.halftone
             && self.phases == m.phases
@@ -2093,6 +2115,23 @@ impl Look {
             each.put(m, &g, id, e, &mut into);
         }
         look.linked = m.elements.keys().next_back().is_some_and(|id| crate::link::is_linked(*id));
+        // The irrigation's colours lie under all of that, where it says none.
+        if let Some(by) = own.irrigation_colors {
+            let tint = crate::irrigation::colours::colours(m, by).of;
+            let under = |o: &mut Override, c: [u8; 3]| {
+                o.projection.color.get_or_insert(c);
+                o.cut.color.get_or_insert(c);
+            };
+            for (id, c) in &tint {
+                under(paint.entry(*id).or_default(), *c);
+            }
+            for ((id, _), o) in &mut sub_paint {
+                if let Some(c) = tint.get(id) {
+                    under(o, *c);
+                }
+            }
+            look.tint = tint.into();
+        }
         (look.hidden, look.paint, look.sub_paint, look.plain) = (hidden.into(), paint.into(), sub_paint.into(), plain.into());
         look
     }
@@ -2108,7 +2147,8 @@ impl Look {
             return Some(self.clone());
         }
         let g = own.resolved(m);
-        if !g.filters.is_empty() {
+        // Nor where it colours the irrigation: one pipe more may be another zone for all after it.
+        if !g.filters.is_empty() || own.irrigation_colors.is_some() {
             return None;
         }
         let each = Each::of(m, &g);
@@ -2225,7 +2265,7 @@ impl Look {
     /// The colour a 3D view shades element `id` in, `base` unless it says otherwise.
     pub fn surface(&self, id: Id, base: Rgb) -> Rgb {
         let Some(o) = self.over(id) else { return base };
-        let c = o.projection.fill.map_or(base, |[r, g, b]| Rgb(r, g, b));
+        let c = o.projection.fill.or_else(|| self.tint.get(&id).copied()).map_or(base, |[r, g, b]| Rgb(r, g, b));
         if o.halftone { self.fade.apply(c) } else { c }
     }
 
@@ -2309,6 +2349,7 @@ impl Look {
 
     /// [`Look::surface`], for what may be a part of a curtain wall.
     pub(crate) fn surface_of(&self, kind: Option<crate::curtain::PartKind>, id: Id, base: Rgb) -> Rgb {
+        let base = self.tint.get(&id).map_or(base, |[r, g, b]| Rgb(*r, *g, *b));
         self.coloured(kind, id, base, |o| o.projection.fill)
     }
 

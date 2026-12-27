@@ -82,10 +82,9 @@ pub fn ports_of(m: &Model, id: Id, e: &Element) -> Vec<Port> {
     }
     let Some((carrier, _)) = super::preference::routed(e) else { return Vec::new() };
     let Some(g) = m.run_geom(e) else { return Vec::new() };
-    let d = [g.b[0] - g.a[0], g.b[1] - g.a[1], g.b[2] - g.a[2]];
-    let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-    let u = if len > 1e-9 { d.map(|x| x / len) } else { [0.0; 3] };
-    vec![Port { id, end: End::Start, at: g.a, dir: u.map(|x| -x), carrier }, Port { id, end: End::End, at: g.b, dir: u, carrier }]
+    let course = crate::irrigation::follow::course(m, e).unwrap_or_else(|| vec![g.a, g.b]);
+    let [a, b] = crate::irrigation::follow::ways(&course);
+    vec![Port { id, end: End::Start, at: g.a, dir: a, carrier }, Port { id, end: End::End, at: g.b, dir: b, carrier }]
 }
 
 /// The ports of a model, by cell and by element.
@@ -241,6 +240,10 @@ pub fn dirty(before: &Model, after: &Model) -> Option<Vec<Joint>> {
         return None;
     }
     let (was, now) = (before.ports(), after.ports());
+    // Runs that follow edited ground: their ends moved with it.
+    let touched: BTreeSet<Id> = ids.iter().copied().collect();
+    let ids: Vec<Id> =
+        ids.into_iter().chain(crate::irrigation::follow::followers(after, &touched).into_iter().filter(|f| !touched.contains(f))).collect();
     let mut seen: BTreeSet<Cell> = BTreeSet::new();
     let mut out = Vec::new();
     for id in &ids {
@@ -258,24 +261,21 @@ pub fn dirty(before: &Model, after: &Model) -> Option<Vec<Joint>> {
         }
     }
     // The ends of the runs that stayed which a changed run now passes over: it is parted there for them.
-    let runs: Vec<(super::Carrier, crate::runs::Geom)> = ids
+    let runs: Vec<(super::Carrier, crate::runs::Geom, Vec<[f64; 3]>)> = ids
         .iter()
         .filter_map(|id| {
             let e = after.elements.get(*id)?;
-            Some((super::preference::routed(e)?.0, after.run_geom(e)?))
+            Some((super::preference::routed(e)?.0, after.run_geom(e)?, crate::irrigation::follow::course(after, e)?))
         })
         .collect();
     if runs.is_empty() {
         return Some(out);
     }
     for p in now.iter().filter(|p| matches!(p.end, End::Start | End::End) && !ids.contains(&p.id)) {
-        let on = |(carrier, g): &(super::Carrier, crate::runs::Geom)| {
-            *carrier == p.carrier && (0..3).all(|k| g.a[k].min(g.b[k]) - TOL <= p.at[k] && p.at[k] <= g.a[k].max(g.b[k]) + TOL) && {
-                let (way, to) = (crate::view3d::unit(crate::view3d::sub(g.b, g.a)), crate::view3d::sub(p.at, g.a));
-                let s = crate::view3d::dot(to, way);
-                let off: [f64; 3] = std::array::from_fn(|k| to[k] - way[k] * s);
-                crate::view3d::dot(off, off).sqrt() <= TOL
-            }
+        let on = |(carrier, g, course): &(super::Carrier, crate::runs::Geom, Vec<[f64; 3]>)| {
+            *carrier == p.carrier
+                && (0..2).all(|k| g.a[k].min(g.b[k]) - TOL <= p.at[k] && p.at[k] <= g.a[k].max(g.b[k]) + TOL)
+                && crate::irrigation::follow::place(course, p.at).is_some_and(|x| x.off <= TOL)
         };
         let Some(c) = cell(p.at).filter(|_| runs.iter().any(on)) else { continue };
         if (-1..=1).any(|dx| (-1..=1).any(|dy| (-1..=1).any(|dz| seen.contains(&[c[0] + dx, c[1] + dy, c[2] + dz])))) {
@@ -329,7 +329,9 @@ impl Model {
         let update = |parent: &Ports, ids: &BTreeSet<Id>| {
             #[cfg(test)]
             WORK.with(|w| w.set((w.get().0, w.get().1 + ids.len())));
-            parent.updated(self, ids)
+            // Runs that follow the ground move with it, though a command that edits the ground never touches them.
+            let more = crate::irrigation::follow::followers(self, ids);
+            if more.is_empty() { parent.updated(self, ids) } else { parent.updated(self, &ids.union(&more).copied().collect()) }
         };
         let ports = self.derived.ports(&self.elements, (&self.types, &self.codes, &self.families), make, update);
         // Its twin, which tests hold it to: the ports of every element.

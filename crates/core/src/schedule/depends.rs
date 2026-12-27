@@ -157,13 +157,15 @@ fn key(cat: &str, key: &str) -> Reach {
 }
 
 /// Whether element `e`'s row reads past [`Reach::Near`] whatever its fields: a wall or a column attached to a roof or a floor
-/// (its heights), an opening filling a curtain wall's cell (its size), a nested instance (its host's values). Such a row is
+/// (its heights), an opening filling a curtain wall's cell (its size), a nested instance (its host's values), a run that follows
+/// the ground (its heights and its length). Such a row is
 /// made again after every edit.
 pub(super) fn loose(e: &Element) -> bool {
     match e {
         Element::Wall(w) => w.attach_base.is_some() || w.attach_top.is_some(),
         Element::Door(o) | Element::Window(o) => o.cell.is_some(),
         Element::Nested(_) => true,
+        _ if crate::irrigation::follow::follows(e) => true,
         _ => e.column().is_some_and(|c| c.attach_base.is_some() || c.attach_top.is_some()),
     }
 }

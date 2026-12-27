@@ -157,7 +157,7 @@ pub(crate) fn kinds(key: &str) -> &'static [Category] {
 
 impl BimApp {
     /// A panel's buttons: icon, label, tooltip and the tool each picks.
-    fn buttons(&mut self, ui: &mut Ui, tools: &[(Icon, &str, &str, Tool)]) {
+    pub(crate) fn buttons(&mut self, ui: &mut Ui, tools: &[(Icon, &str, &str, Tool)]) {
         for (icon, label, tip, tool) in tools {
             if big_button(ui, *icon, label, same_tool(&self.tool, tool), tip).clicked() {
                 self.set_tool(tool.clone());
@@ -246,7 +246,7 @@ impl BimApp {
 
     /// A discipline's settings button: it opens Manage > Building Codes on the first of `keys`, the sections of its tab that
     /// hold the settings, and is lit while the window shows one of them.
-    fn settings_button(&mut self, ui: &mut Ui, icon: Icon, label: &str, tip: &str, d: Discipline, keys: &[&str]) {
+    pub(crate) fn settings_button(&mut self, ui: &mut Ui, icon: Icon, label: &str, tip: &str, d: Discipline, keys: &[&str]) {
         let open = self.codes_dialog.as_ref().is_some_and(|c| c.on_section(d, keys));
         if big_button(ui, icon, label, open, tip).clicked()
             && let Some(first) = keys.first()

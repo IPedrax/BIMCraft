@@ -70,11 +70,13 @@ pub fn cut_ends(m: &Model, id: Id) -> [Option<f64>; 2] {
     }
     let Some(g) = m.run_geom(e) else { return out };
     let Some(guid) = m.elements.guid(id) else { return out };
-    let len = g.length();
+    // Along its first and its last stretch where it follows the ground: a fitting stands at an end, on that stretch's line.
+    let Some(course) = crate::irrigation::follow::course(m, e) else { return out };
+    let len = crate::irrigation::follow::length(&course);
     if len <= 1e-9 {
         return out;
     }
-    let u = sub(g.b, g.a).map(|x| x / len);
+    let [start, end] = crate::irrigation::follow::ways(&course).map(|w| w.map(|x| -x));
     let look = m.lookup();
     for f in look.referrers(&guid) {
         let Some(Element::Component(c)) = m.elements.get(f) else { continue };
@@ -88,9 +90,9 @@ pub fn cut_ends(m: &Model, id: Id) -> [Option<f64>; 2] {
                 continue;
             }
             let Some(at) = placed.get(k).and_then(|p| p.1) else { continue };
-            let s = dot(sub(at, g.a), u);
+            let (s, back) = (dot(sub(at, g.a), start), dot(sub(at, g.b), end));
             // The nearer end is the one it joins; its cut runs from there into the run.
-            let (k, cut) = if s <= len / 2.0 { (0, s) } else { (1, len - s) };
+            let (k, cut) = if s <= back { (0, s) } else { (1, back) };
             let cut = cut.clamp(0.0, len);
             out[k] = Some(out[k].map_or(cut, |c: f64| c.max(cut)));
         }
@@ -107,11 +109,15 @@ pub fn cut_ends(m: &Model, id: Id) -> [Option<f64>; 2] {
 }
 
 /// Run `id`'s length between its fittings' connectors: its line less the two cuts ([`cuts`]). A conduit bent in the run
-/// counts its half of each bend's arc.
+/// counts its half of each bend's arc; a run that follows the ground is measured along it.
 pub fn cut_length(m: &Model, id: Id) -> Option<f64> {
     let e = m.elements.get(id)?;
     let g = m.run_geom(e)?;
     let [a, b] = cuts(m, id);
+    // One that follows the ground runs along it: its line less its cuts, measured along the ground.
+    if let Some(path) = crate::irrigation::follow::path(m, id, e) {
+        return Some(crate::irrigation::follow::length(&path));
+    }
     let arcs = if matches!(e, Element::Conduit(_)) {
         super::carriers::bends(m, id).iter().flatten().map(super::carriers::Bend::half_length).sum()
     } else {
@@ -125,6 +131,11 @@ pub fn drawn(m: &Model, id: Id, g: &crate::runs::Geom) -> (crate::runs::Geom, [b
     let ends = cut_ends(m, id);
     if ends == [None, None] {
         return (*g, [false, false]);
+    }
+    if let Some(path) = m.elements.get(id).and_then(|e| crate::irrigation::follow::path(m, id, e))
+        && let [a, .., b] = path.as_slice()
+    {
+        return (crate::runs::Geom { a: *a, b: *b, ..*g }, ends.map(|c| c.is_some()));
     }
     let [a, b] = ends.map(|c| c.unwrap_or(0.0));
     let len = g.length();

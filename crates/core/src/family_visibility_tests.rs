@@ -302,7 +302,7 @@ fn a_file_of_17_reads_with_no_settings_and_draws_as_it_did() {
     // A file of 17 had no generic plant families, whose forms are left out of plans by their Visibility Settings, and none
     // of the built-in fittings, whose single lines are drawn at Coarse.
     if let Some(families) = file["families"].as_object_mut() {
-        families.retain(|_, f| f["category"] != "planting" && f.get("routing").is_none());
+        families.retain(|_, f| f["category"] != "planting" && f["category"] != "pipefitting" && f.get("routing").is_none());
     }
     assert!(!file.to_string().contains("\"visibility\""));
     let read = crate::model::Model::from_json(&file.to_string()).unwrap();

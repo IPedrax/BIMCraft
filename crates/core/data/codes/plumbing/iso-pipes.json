@@ -13,7 +13,7 @@
   "EN 1401-1:2019, PVC-U pipes for non-pressure underground drainage and sewerage",
   "ABNT NBR 5688, PVC pipes and fittings for building sewage and vents, Série Normal (sizes as makers print them)"
  ],
- "note": "Pipe sizes of the international product standards: PE by ISO 4427 (EN 12201 prints the same series), copper by EN 1057, threaded steel by EN 10255's medium series. A catalogue: a project's code adds its own segments to these. The wall thicknesses are the standards' minimums as makers' tables print them, unchecked against the documents; the inside diameter is the outside less two walls. Brazil's PVC soldável (NBR 5648) is here too, with the fittings' equivalent lengths cold water is sized by, and PVC-U sewer pipe of stiffness class SN4 (EN 1401-1), and PVC esgoto of the Série Normal (NBR 5688), the DN 40 to 150 a building's drains are sized in.",
+ "note": "Pipe sizes of the international product standards: PE by ISO 4427 (EN 12201 prints the same series), copper by EN 1057, threaded steel by EN 10255's medium series. A catalogue: a project's code adds its own segments to these. The wall thicknesses are the standards' minimums as makers' tables print them, unchecked against the documents; the inside diameter is the outside less two walls. Brazil's PVC soldável (NBR 5648) is here too, with the fittings' equivalent lengths cold water is sized by, and PVC-U sewer pipe of stiffness class SN4 (EN 1401-1), and PVC esgoto of the Série Normal (NBR 5688), the DN 40 to 150 a building's drains are sized in. PE drip tubing (16 and 20 mm), the pipe drip lines are made of, is makers' practice.",
  "documents": {
   "iso4427": {
    "title": "ISO 4427-2",
@@ -82,7 +82,8 @@
   "pipe_segments.PVC esgoto (NBR 5688)": {
    "doc": "nbr5688",
    "item": "outside diameter and wall thickness of the Série Normal (building sewage and vents) by DN, as makers' tables print them (Tigre's and Amanco Wavin's catalogues), unchecked against the document; DN 100 is 110 mm outside and DN 150 160 mm. The roughness is a common figure for smooth plastic pipe"
-  }
+  },
+  "pipe_segments.PE Drip Tubing": "Makers' practice: inline drip tubing of low-density polyethylene, 16 and 20 mm outside with walls of about 1.2 and 1.3 mm, bent on about 10 times its outside diameter as makers advise; Hazen-Williams C of smooth plastic pipe. Unchecked against a document."
  },
  "kinds": {
   "pipe_segments": "practice"
@@ -572,6 +573,25 @@
       "dn": 150,
       "inner": 155.0,
       "outer": 160
+     }
+    ]
+   },
+   "PE Drip Tubing": {
+    "material": "PE",
+    "class": "drip tubing",
+    "roughness_mm": 0.007,
+    "hazen_williams_c": 140,
+    "flexible": 10,
+    "sizes": [
+     {
+      "dn": 16,
+      "inner": 13.6,
+      "outer": 16
+     },
+     {
+      "dn": 20,
+      "inner": 17.4,
+      "outer": 20
      }
     ]
    }

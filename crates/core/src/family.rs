@@ -176,6 +176,13 @@ pub enum Category {
     FireAlarm,
     /// What gives a drawing its scale and is no part of the building: a car, a bicycle.
     Entourage,
+    /// An irrigation sprinkler: a spray, a rotor, an impact head, a bubbler or a drip emitter, its arc and radius instance
+    /// values ([irrigation](../../../docs/areas/irrigation.md)).
+    #[serde(rename = "irrigationsprinkler")]
+    IrrigationSprinkler,
+    /// An irrigation valve: a zone valve, a master valve, a valve box holding valves, a quick coupler, a backflow preventer.
+    #[serde(rename = "irrigationvalve")]
+    IrrigationValve,
     Door,
     Window,
     /// A two-dimensional annotation family: lines, fills, text and labels in millimetres, placed on a sheet or a flat
@@ -206,7 +213,7 @@ pub enum Space {
 impl Category {
     /// The categories a component may be of (a door's or a window's family is placed in a wall), in the order an import reads
     /// them; not a column's, whose products an import reads as columns.
-    pub const PLACED: [Category; 23] = [
+    pub const PLACED: [Category; 25] = [
         Category::Furniture,
         Category::Plumbing,
         Category::Drain,
@@ -230,6 +237,8 @@ impl Category {
         Category::Rack,
         Category::Planting,
         Category::Site,
+        Category::IrrigationSprinkler,
+        Category::IrrigationValve,
     ];
 
     /// The categories a component may be of beside [`Category::PLACED`]'s, which an IFC import doesn't sort products into: it
@@ -267,6 +276,7 @@ impl Category {
                 | Category::DuctAccessory
                 | Category::CableTrayFitting
                 | Category::ConduitFitting
+                | Category::IrrigationValve
         )
     }
 
@@ -275,7 +285,7 @@ impl Category {
     pub fn fitting_of(self) -> Option<crate::routing::Carrier> {
         use crate::routing::Carrier;
         match self {
-            Category::PipeFitting | Category::PipeAccessory => Some(Carrier::Pipe),
+            Category::PipeFitting | Category::PipeAccessory | Category::IrrigationValve => Some(Carrier::Pipe),
             Category::DuctFitting | Category::DuctAccessory => Some(Carrier::Duct),
             Category::CableTrayFitting => Some(Carrier::CableTray),
             Category::ConduitFitting => Some(Carrier::Conduit),
@@ -323,6 +333,10 @@ impl Category {
             Category::FireProtection => ("IFCBUILDINGELEMENTPROXY", ".USERDEFINED.", Some("FireProtection")),
             Category::FireAlarm => ("IFCSENSOR", OPEN, None),
             Category::Entourage => ("IFCBUILDINGELEMENTPROXY", ".USERDEFINED.", Some("Entourage")),
+            // IFC4 has no irrigation head: a flow terminal (a class with no predefined type) of an object type a reader can
+            // filter on; a valve is a valve, told from a pipe accessory by its object type.
+            Category::IrrigationSprinkler => ("IFCFLOWTERMINAL", "", Some("IrrigationSprinkler")),
+            Category::IrrigationValve => ("IFCVALVE", OPEN, Some("IrrigationValve")),
             Category::Generic | Category::Door | Category::Window => ("IFCBUILDINGELEMENTPROXY", OPEN, None),
             // Annotation is no product and never reaches IFC, and a baluster family is written as its railing's part; the empty class says so where a caller asks.
             Category::Annotation | Category::TitleBlock | Category::Profile | Category::Baluster => ("", "", None),
@@ -367,6 +381,14 @@ impl Category {
                 ("transition", ".REDUCER."),
                 ("coupling", ".NOTDEFINED."),
                 ("cap", ".NOTDEFINED."),
+            ],
+            Category::IrrigationSprinkler => &[("spray", ""), ("rotor", ""), ("impact", ""), ("bubbler", ""), ("drip_emitter", "")],
+            Category::IrrigationValve => &[
+                ("zone_valve", ".ISOLATING."),
+                ("master_valve", ".SAFETYCUTOFF."),
+                ("valve_box", ".USERDEFINED."),
+                ("quick_coupler", ".DRAWOFFCOCK."),
+                ("backflow", ".DOUBLECHECK."),
             ],
             _ => &[],
         }
@@ -5526,6 +5548,7 @@ pub fn library(language: crate::language::Language) -> BTreeMap<String, Family> 
     families.extend(crate::plants::generic::library(language));
     families.push(crate::fascia::starters::family(language));
     families.extend(crate::gutter::starters::library(language));
+    families.extend(crate::irrigation::starters::library(language));
     families.into_iter().filter_map(|(name, v)| serde_json::from_value(v).ok().map(|f| (name, f))).collect()
 }
 

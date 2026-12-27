@@ -540,7 +540,6 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// same to clouds (`revisions_from_text`). A sheet's `revision`, a text typed for it (23), stays as it was typed: its Revision says
 /// it while the sheet has none of the list's ([`Model::sheet_revision`]). A build that reads up to 28 would leave the list out and
 /// letter a GUID.
-pub const FORMAT: u32 = 39;
 ///
 /// 30 to 32 are other changes' numbers, which this version doesn't hold: a file marked with one of them opens by what is in it.
 ///
@@ -573,6 +572,11 @@ pub const FORMAT: u32 = 39;
 /// arrow (`Run::slope_arrow`); a routing preference may name no segments, its type then one size; a tray's segment may say how
 /// far apart its rungs are (`Segment::rungs`). A build that reads up to 38 would lose the systems, and what is worked
 /// out by them, on save. A file of 38 needs no step: its runs keep the systems they name.
+/// 40: irrigation pipes (`Element::IrrigationPipe`), a run that follows the ground at a depth (`Run::follow`), drip lines
+/// (`RunType::drip`, `Run::drip`), and the Irrigation Sprinkler and Irrigation Valve family categories; a build that reads up
+/// to 39 would leave irrigation pipes out, draw a following pipe at its stored offsets, lose drip rates on save, and
+/// leave a zone valve's place in its valve box (`Component::in_box`) out. A file of 39 needs no step: it holds none.
+pub const FORMAT: u32 = 40;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -3544,6 +3548,14 @@ pub struct Run {
     /// A pipe's: whether plans draw its slope arrow where it falls (an instance parameter, Slope Arrow): on unless turned off.
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub slope_arrow: bool,
+    /// Whether it follows the ground: under a toposolid's top by a depth (`irrigation::Follow`), its heights worked out
+    /// from the ground at each point and never stored, so `offset` and `end_offset` are not read. An irrigation pipe's or a
+    /// pipe's only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follow: Option<crate::irrigation::Follow>,
+    /// A drip line's own rate, L/h a metre, over its type's (`RunType::drip`): an irrigation pipe's only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drip: Option<f64>,
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
@@ -3638,6 +3650,10 @@ pub struct Component {
     /// (`routing::FittingOf`). None for a component that is no fitting, or a fitting nothing joins.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fitting: Option<crate::routing::FittingOf>,
+    /// A zone valve's place in a valve box (`irrigation::boxes`): the box and its number there. None for any other component, and
+    /// a valve in no box.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_box: Option<crate::irrigation::boxes::InBox>,
 }
 
 /// A stair from `level` up to `top_level` (or `height` mm), climbing from the middle of its first
@@ -4670,6 +4686,7 @@ macro_rules! run_arm {
             | Element::GroundConductor($r)
             | Element::Cable($r)
             | Element::Curb($r)
+            | Element::IrrigationPipe($r)
     };
 }
 pub(crate) use run_arm;
@@ -4825,6 +4842,8 @@ macro_rules! visit_refs {
                 {
                     f(g)
                 }
+                // The ground it follows.
+                if let Some(x) = & $($m)? r.follow { f(& $($m)? x.host) }
             }
             Element::Nested(n) => {
                 f(& $($m)? n.host);
@@ -4843,6 +4862,7 @@ macro_rules! visit_refs {
                 if let Some(fit) = & $($m)? c.fitting {
                     for slot in & $($m)? fit.joins { if let Some(g) = slot { f(g) } }
                 }
+                if let Some(b) = & $($m)? c.in_box { f(& $($m)? b.of) }
             }
             Element::Railing(r) => {
                 f(& $($m)? r.level);
@@ -5398,6 +5418,10 @@ pub enum Element {
     /// A curb (a kerb): a run along the edge of paving or ground, its section a curb's shape (`profiles::Shape`), its
     /// top the height it was placed at.
     Curb(Run),
+    /// An irrigation pipe: a pipe of the routing carrier `Pipe` (it joins pipes, takes their fittings and segments) in a
+    /// category of its own, Revit-style, which may follow the ground at a depth (`Run::follow`) and be a drip line (its
+    /// type's `drip`) ([irrigation](../../../docs/areas/irrigation.md)).
+    IrrigationPipe(Run),
     /// A reinforcing bar in a concrete element, bent along its points.
     Rebar(Rebar),
     Component(Component),
@@ -5705,6 +5729,7 @@ impl Element {
             "groundconductor" => Some(Element::GroundConductor(r)),
             "cable" => Some(Element::Cable(r)),
             "curb" => Some(Element::Curb(r)),
+            "irrigationpipe" => Some(Element::IrrigationPipe(r)),
             _ => None,
         }
     }
@@ -5824,6 +5849,7 @@ impl Element {
             Element::GroundConductor(_) => "groundconductor",
             Element::Cable(_) => "cable",
             Element::Curb(_) => "curb",
+            Element::IrrigationPipe(_) => "irrigationpipe",
             // Scheduled, counted and tagged as the components are.
             Element::Component(_) | Element::Nested(_) => "component",
             Element::Stair(_) => "stair",
@@ -7178,13 +7204,27 @@ pub struct RunType {
     /// A pipe or duct type's insulation, round every run of it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub insulation: Option<crate::routing::Insulation>,
+    /// A drip line type's emitters: what a metre of it gives (`irrigation::Drip`). An irrigation pipe type's only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drip: Option<crate::irrigation::Drip>,
 }
 
 impl RunType {
     /// The names it holds of library entries.
     pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
-        let RunType { width: _, depth: _, round: _, material, profile: _, clear_section: _, lift: _, routing, system: _, insulation } =
-            self;
+        let RunType {
+            width: _,
+            depth: _,
+            round: _,
+            material,
+            profile: _,
+            clear_section: _,
+            lift: _,
+            routing,
+            system: _,
+            insulation,
+            drip: _,
+        } = self;
         crate::names::material(material, crate::names::Slot::MATERIAL, f);
         if let Some(r) = routing {
             r.names_mut(f);
@@ -7196,8 +7236,20 @@ impl RunType {
 }
 
 /// The categories whose elements are runs, as `Element::run` returns them.
-pub const RUN_CATEGORIES: [&str; 11] =
-    ["beam", "stripfooting", "pipe", "duct", "conduit", "cabletray", "wire", "downconductor", "groundconductor", "cable", "curb"];
+pub const RUN_CATEGORIES: [&str; 12] = [
+    "beam",
+    "stripfooting",
+    "pipe",
+    "duct",
+    "conduit",
+    "cabletray",
+    "wire",
+    "downconductor",
+    "groundconductor",
+    "cable",
+    "curb",
+    "irrigationpipe",
+];
 
 /// A roof type: how thick its roofs are across their slope and, a compound one, its layers from
 /// the top down.
@@ -7547,7 +7599,7 @@ pub struct Classification {
 pub const MAX_PROJECT_PARAMETERS: usize = 4096;
 
 /// The categories project parameters are for.
-pub const PARAMETER_CATEGORIES: [&str; 38] = [
+pub const PARAMETER_CATEGORIES: [&str; 39] = [
     "wall",
     "floor",
     "ceiling",
@@ -7581,6 +7633,7 @@ pub const PARAMETER_CATEGORIES: [&str; 38] = [
     "groundconductor",
     "cable",
     "curb",
+    "irrigationpipe",
     "hardscape",
     "project",
     "material",
@@ -9110,6 +9163,7 @@ impl Model {
             lift: 0.0,
             system: String::new(),
             insulation: None,
+            drip: None,
         };
         let beams = [
             ("Beam 200 x 500", run(200.0, 500.0, false, "Concrete")),
@@ -9508,6 +9562,12 @@ impl Model {
         // A plant's symbol is drawn in code: here with no GUID to vary it by, which reaches as far.
         if let Some(marks) = self.plant_marks(c, Guid::default()) {
             return marks;
+        }
+        // An irrigation head's or valve's are drawn in code at a size on paper: here at the project's own scale, and with its
+        // throw, which says how far it reaches, but not the hatch over it.
+        if let Some(marks) = crate::irrigation::symbol::of_component(self, c, self.units.default_scale()) {
+            let hatch = Some(crate::irrigation::symbol::COVERAGE);
+            return marks.into_iter().filter(|(_, sub, _)| *sub != hatch).collect();
         }
         // Its own symbols, and those of the nested instances standing upright on its level planes.
         if f.symbols.is_empty() && f.nested_instances.is_empty() {
@@ -11109,7 +11169,11 @@ impl Model {
             Element::Mass(ms) => ms.base_offset,
             Element::Shaft(sh) => sh.base_offset,
             Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => c.base_offset,
-            run_arm!(r) => r.end_offset.map_or(r.offset, |end| end.min(r.offset)),
+            // Following the ground it lies where that puts it, not at its stored offsets.
+            run_arm!(r) => match crate::irrigation::follow::ends(self, r).zip(self.run_geom(e)) {
+                Some(([a, b], g)) => a.min(b) + g.over_centre(r.justify) - self.elevation(r.level),
+                None => r.end_offset.map_or(r.offset, |end| end.min(r.offset)),
+            },
             Element::Stair(st) => st.base_offset,
             Element::Ramp(_) | Element::PropertyLine(_) => 0.0,
             Element::Railing(r) => match r.host.and_then(|h| self.elements.get(h)) {
@@ -11505,6 +11569,7 @@ impl Model {
             "groundconductor" => "Copper 9",
             "cable" => "Cat6",
             "curb" => "Curb 150 x 300",
+            "irrigationpipe" => "PE Irrigation",
             "hardscape" => "Paver - 75mm",
             _ => "Fixed 1200 x 1500",
         };
@@ -12123,7 +12188,8 @@ impl Model {
     }
 
     /// Whether element `e` is one a schedule of `cat` lists: of its filed category, or, a fitting, of its carrier's fittings'
-    /// (`pipefitting`, `ductfitting`, `cabletrayfitting`, `conduitfitting`), as Revit schedules Pipe Fittings by themselves.
+    /// (`pipefitting`, `ductfitting`, `cabletrayfitting`, `conduitfitting`), as Revit schedules Pipe Fittings by themselves; a
+    /// sprinkler or an irrigation valve, of its family's.
     pub fn filed_under(&self, e: &Element, cat: &str) -> bool {
         self.filed_category(e) == cat
             || (crate::routing::FITTING_CATEGORIES.contains(&cat)
@@ -16154,6 +16220,8 @@ impl Model {
         }
         // A joint that wants a fitting and has none (a run too short for its take-off, no rule for the size): left mitred.
         out.extend(crate::routing::solve::warnings(self));
+        out.extend(crate::irrigation::follow::warnings(self));
+        out.extend(crate::irrigation::boxes::warnings(self));
         // A face-hosted component its face no longer reaches (Revit's lost association): it keeps to the face's plane.
         out.extend(self.off_their_faces().into_iter().map(|(id, on)| {
             format!(
@@ -16999,6 +17067,12 @@ impl Model {
                 if let Some(section) = t.clear_section {
                     section.check(&who, cat, t)?;
                 }
+                if let Some(d) = &t.drip {
+                    if cat != crate::irrigation::PIPE {
+                        return Err(format!("{who}: only an irrigation pipe type is a drip line (`drip`)"));
+                    }
+                    d.check(&who)?;
+                }
                 text(&who, "material", &t.material)?;
                 if !t.material.is_empty() && !self.materials.contains_key(&t.material) {
                     return Err(format!("{who}: material `{}` isn't in the library; add it with `material`", t.material));
@@ -17220,6 +17294,8 @@ impl Model {
         }
         let meet = |a: &[f64; 4], b: &[f64; 4]| a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
         let mut affected: BTreeSet<Id> = changed.iter().copied().filter(|id| self.elements.contains_key(*id)).collect();
+        // The pipes that follow ground it touched: a sub-division moves its host's top, and doesn't point at them.
+        affected.extend(crate::irrigation::follow::followers(self, &changed));
         let lookup = self.lookup();
         // The walls they might join, and what points at what changed, on until nothing more does.
         if !boxes.is_empty() {
@@ -18853,6 +18929,8 @@ impl Model {
                 crate::electrical::check_panel(self, id, c)?;
                 crate::paint::check_faces(self, &who, c, f)?;
                 crate::plants::generic::check_component(&who, f, c)?;
+                crate::irrigation::head::check_component(&who, f, c)?;
+                crate::irrigation::boxes::check_component(&who, f, c)?;
                 crate::routing::fitting::check(self, &who, c, f)?;
                 if f.category.hosted() {
                     return Err(format!(
@@ -19058,6 +19136,16 @@ impl Model {
                         return Err(format!("{who}: only a duct or a cable tray is turned on its side (`roll`)"));
                     }
                     crate::routing::carriers::check_roll(r.roll).map_err(|e| format!("{who}: {e}"))?;
+                }
+                crate::irrigation::follow::check(self, &who, category, r)?;
+                if let Some(rate) = r.drip {
+                    if category != crate::irrigation::PIPE || rt.drip.is_none() {
+                        return Err(format!(
+                            "{who}: `drip` is a drip line's own rate, and its type `{}` is no drip line: give it a drip line type",
+                            r.type_name
+                        ));
+                    }
+                    crate::irrigation::drip::check_rate(&who, rate)?;
                 }
                 if r.curb.is_some() {
                     if !matches!(e, Element::Curb(_)) {

@@ -124,6 +124,54 @@ pub(crate) fn tube(g: &Geom, k: f64, planes: [Option<(P2, P2)>; 2]) -> (Vec<[P3;
     hollow([&ring(0, 1.0), &ring(1, 1.0), &ring(0, k), &ring(1, k)])
 }
 
+/// A round run of diameter `width` along `path`, straight in plan and folding up and down, hollow to `k` of its radius (0,
+/// solid): one closed skin, mitred at each fold, its two ends' triangles first, and how many those are.
+pub(crate) fn tube_along(path: &[P3], width: f64, k: f64) -> (Vec<[P3; 3]>, usize) {
+    let (Some(first), Some(last)) = (path.first(), path.last()) else { return (Vec::new(), 0) };
+    let way = sub(*last, *first);
+    let across = unit([-way[1], way[0], 0.0]);
+    let along: Vec<P3> = path.windows(2).map(|w| unit(sub(w[1], w[0]))).collect();
+    if along.is_empty() || !across.iter().all(|x| x.is_finite()) || across == [0.0; 3] {
+        return (Vec::new(), 0);
+    }
+    // The ring at each point, in the plane that halves its fold: on the tube before it and on the one after.
+    let ring = |i: usize, r: f64| -> Vec<P3> {
+        let (before, after) = (along[i.saturating_sub(1)], along[i.min(along.len() - 1)]);
+        let mean = unit(add(before, after));
+        let up = mul(cross(mean, across), 1.0 / dot(mean, before).max(0.1));
+        (0..SIDES)
+            .map(|j| {
+                let t = std::f64::consts::TAU * j as f64 / SIDES as f64;
+                add(path[i], add(mul(across, r * t.cos()), mul(up, r * t.sin())))
+            })
+            .collect()
+    };
+    let outer: Vec<Vec<P3>> = (0..path.len()).map(|i| ring(i, width / 2.0)).collect();
+    // Solid, its ends close on their centres and there is no inside.
+    let inner: Vec<Vec<P3>> = (0..path.len()).map(|i| ring(i, width / 2.0 * k.max(0.0))).collect();
+    let (mut ends, mut sides) = (Vec::new(), Vec::new());
+    for (i, (o, n)) in outer.windows(2).zip(inner.windows(2)).enumerate() {
+        let (tris, caps) = hollow([&o[0], &o[1], &n[0], &n[1]]);
+        // Each point of the ring has its four end triangles, two at the start and two at the end; and its four of the sides,
+        // two outside and two inside.
+        for (j, t) in tris.into_iter().enumerate() {
+            let (at_end, inside) = (j % 4 >= 2, j % 4 >= 2);
+            if j < caps {
+                if (!at_end && i == 0) || (at_end && i + 2 == path.len()) {
+                    ends.push(t);
+                }
+            } else if !inside || k > 0.0 {
+                sides.push(t);
+            }
+        }
+    }
+    let flat = |t: &[P3; 3]| t[0] == t[1] || t[1] == t[2] || t[2] == t[0];
+    ends.retain(|t| !flat(t));
+    let caps = ends.len();
+    ends.extend(sides);
+    (ends, caps)
+}
+
 /// A rectangle of a run's section, in its own axes: across it, to the left of the way it runs, and up it.
 pub(crate) type Rect = (P2, P2);
 

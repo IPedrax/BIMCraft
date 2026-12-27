@@ -1029,6 +1029,13 @@ const FITTING: &[Own] = &[
     PHASE_DEMOLISHED,
     DESIGN_OPTION,
 ];
+/// What an irrigation element is in, by its zone's name.
+const ZONE: Own = (msg!("Zone"), Kind::Text, From::Key("zone"));
+const SPRINKLERS: Own = (msg!("Sprinklers"), Kind::Number, From::Key("sprinklers"));
+const FLOW: Own = (msg!("Flow"), Kind::Number, From::Key("flow_l_min"));
+const PRECIPITATION: Own = (msg!("Precipitation Rate"), Kind::Number, From::Key("precip_mm_h"));
+const VALVE_BOX: Own = (msg!("Valve Box"), Kind::Number, From::Key("box"));
+const MASTER_VALVE: Own = (msg!("Master Valve"), Kind::Number, From::Key("master"));
 const THICKNESS: Own = ("Thickness", Kind::Length, From::Key("thickness"));
 const DEPTH: Own = ("Depth", Kind::Length, From::Key("depth"));
 const SYSTEM: Own = (ui_msg!("System"), Kind::Text, From::Key("system"));
@@ -1529,6 +1536,94 @@ const OWN: &[(&str, usize, &[Own])] = &[
             DESIGN_OPTION,
         ],
     ),
+    // An irrigation pipe's: a pipe's, and what a drip line gives and how deep one that follows the ground lies.
+    (
+        "irrigationpipe",
+        6,
+        &[
+            ID,
+            TYPE,
+            LEVEL,
+            SYSTEM,
+            LENGTH,
+            ("Diameter", Kind::Length, From::Key("width")),
+            COUNT,
+            CENTRE_LINE_LENGTH,
+            (msg!("Depth"), Kind::Length, From::Key("follow_depth")),
+            (msg!("Drip Rate"), Kind::Number, From::Key("drip_l_h_per_m")),
+            FLOW,
+            SPRINKLERS,
+            ZONE,
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
+    ),
+    // Sprinklers and irrigation valves: components of their categories, with what the zones say of them (`crate::irrigation::zones`).
+    (
+        "irrigationsprinkler",
+        9,
+        &[
+            ID,
+            FAMILY,
+            TYPE,
+            ZONE,
+            (msg!("Radius"), Kind::Length, From::Key("radius")),
+            (msg!("Arc"), Kind::Number, From::Key("arc")),
+            FLOW,
+            PRECIPITATION,
+            COUNT,
+            (msg!("Pressure"), Kind::Number, From::Key("pressure_kpa")),
+            LEVEL,
+            ("Host", Kind::Number, From::Ref("host_element")),
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
+    ),
+    (
+        "irrigationvalve",
+        9,
+        &[
+            ID,
+            FAMILY,
+            TYPE,
+            ZONE,
+            VALVE_BOX,
+            MASTER_VALVE,
+            SPRINKLERS,
+            FLOW,
+            COUNT,
+            LEVEL,
+            ("Host", Kind::Number, From::Ref("host_element")),
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
+    ),
+    // A row for each irrigation zone, its valve's (`crate::irrigation::runtime::rows`): what it feeds, wets, needs and how long it runs.
+    (
+        "irrigationzone",
+        9,
+        &[
+            ZONE,
+            (msg!("Valve"), Kind::Number, From::Key("valve")),
+            SPRINKLERS,
+            (msg!("Drip Length"), Kind::Length, From::Key("drip_mm")),
+            FLOW,
+            AREA,
+            PRECIPITATION,
+            (msg!("Water per Week"), Kind::Number, From::Key("need_mm_week")),
+            (msg!("Run Time per Week"), Kind::Number, From::Key("minutes_week")),
+            (msg!("Water Need Total"), Kind::Number, From::Key("litres_week")),
+            VALVE_BOX,
+            MASTER_VALVE,
+            (msg!("Source"), Kind::Number, From::Key("source")),
+            (msg!("Plants"), Kind::Number, From::Key("plants")),
+            LEVEL,
+            COUNT,
+        ],
+    ),
     (
         "conduit",
         6,
@@ -1918,6 +2013,7 @@ pub fn built() -> Vec<&'static str> {
                     | "gutter"
                     | "propertyline"
                     | "planting"
+                    | "irrigationzone"
                     | "sheet"
                     | "keynote"
                     | crate::revisions::LIST
@@ -1962,7 +2058,7 @@ pub(crate) fn head_height(m: &Model, cat: &str, name: &str) -> bool {
 pub const FROM_LEVEL: &str = msg!("Elevation from Level");
 
 /// The categories it is a field of beside components, whose own field it is.
-const OVER_LEVEL: [&str; 43] = [
+const OVER_LEVEL: [&str; 46] = [
     "propertyline",
     "room",
     "door",
@@ -1994,6 +2090,9 @@ const OVER_LEVEL: [&str; 43] = [
     "ductfitting",
     "cabletrayfitting",
     "conduitfitting",
+    "irrigationpipe",
+    "irrigationsprinkler",
+    "irrigationvalve",
     "cable",
     "downconductor",
     "groundconductor",
@@ -3081,6 +3180,8 @@ impl Row<'_> {
                 },
                 // An area no loop closes round has no number, which is no zero.
                 From::Key(k) if matches!(self.e, Element::Area(_)) && j.get(k).is_none_or(Value::is_null) => Value::Null,
+                // What the irrigation can't work out is blank, not none of it.
+                From::Key(k) if cat.starts_with("irrigation") && j.get(k).is_none_or(Value::is_null) => Value::Null,
                 From::Key(k) => serde_json::json!(measured(k)),
                 From::Ref(k) => {
                     let to = j.get(k).and_then(|g| serde_json::from_value::<crate::model::Guid>(g.clone()).ok());
@@ -3316,6 +3417,9 @@ fn sources<'a>(m: &'a Model, cat: &str, on: Option<Id>) -> Vec<(Id, &'a Element,
     }
     if cat == "planting" {
         return crate::plants::schedule::rows(m);
+    }
+    if cat == "irrigationzone" {
+        return crate::irrigation::runtime::rows(m);
     }
     let mut out = Vec::new();
     for (&id, e) in &m.elements {

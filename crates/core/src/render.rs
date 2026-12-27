@@ -1702,6 +1702,11 @@ fn plan_candidates(
     out.extend(tags_of_level(m, &lookup, level));
     out.extend(lookup.columns_between(lo, hi));
     out.extend(lookup.rare("framingsystem"));
+    // The fittings of the pipes that follow the ground, which show with them at any depth.
+    let buried: Vec<Id> = out.iter().copied().filter(|id| m.elements.get(*id).is_some_and(crate::irrigation::follow::follows)).collect();
+    for id in buried {
+        out.extend(lookup.referrers(&m.guid(id)).filter(|f| matches!(m.elements.get(*f), Some(Element::Component(_)))));
+    }
     out
 }
 
@@ -1784,6 +1789,8 @@ fn plan_filter<'a>(
             _ if e.column().is_some() => stands(m, *id, e, None).is_none_or(|(_, bottom, top)| reaches(bottom, top)),
             // A curb shows with the ground, at any height.
             Element::Curb(_) => true,
+            // So does a pipe that follows it, but under the ground of a storey over this one's range.
+            _ if e.run().is_some_and(|x| x.follow.is_some()) => m.run_geom(e).is_none_or(|g| g.z_span().0 <= r.top),
             _ if e.run().is_some() => m.run_geom(e).is_none_or(|g| {
                 let (bottom, top) = g.z_span();
                 reaches(bottom, top)
@@ -5117,6 +5124,27 @@ fn section_base_cancellable(
     if !pairs.is_empty() {
         joins::seams(&mut d, m, &pairs, &cuts, &joined, look.phase());
     }
+    // What is laid in the ground, cut with it: over the ground's layers, which hide what they are painted over.
+    if cuts.keys().any(|id| matches!(m.elements.get(*id), Some(Element::Toposolid(_)))) {
+        let laid = |id: Id| match m.elements.get(id) {
+            Some(Element::Component(c)) => m.families.get(&c.family).is_some_and(|f| f.category.fitting_of().is_some()),
+            Some(e) => crate::routing::preference::routed(e).is_some(),
+            None => false,
+        };
+        let laid: Vec<(Id, &Vec<Vec<P2>>)> = cuts.iter().filter(|(id, _)| laid(**id)).map(|(id, rings)| (*id, rings)).collect();
+        for (owner, rings) in &laid {
+            d.owner = Some(*owner);
+            d.fill(rings, PAPER);
+            d.fill(rings, POCHE);
+        }
+        let pieces: Vec<(Id, Vec<P2>)> = laid.iter().flat_map(|(owner, rings)| rings.iter().map(|r| (*owner, r.clone()))).collect();
+        for (owner, runs) in cut_edges(&pieces, 1.0 / d.view.scale, &|_| true) {
+            d.owner = Some(owner);
+            for run in runs {
+                ink_cut(&mut d, &run);
+            }
+        }
+    }
     for (mid, e) in lookup.rare("mass").filter(|id| look.shows(*id)).filter_map(|id| Some((id, m.elements.get(id)?))) {
         if cancelled() {
             return None;
@@ -5907,6 +5935,8 @@ pub(crate) const AREA_LABEL: [(f32, f32); 2] = [(-9.0, 13.0), (9.0, 12.0)];
 
 /// A dash, 2 mm on and 1 mm off on the paper.
 pub(crate) const DASHED: [f32; 2] = [10.0, 5.0];
+/// A drip line's: dots a little apart, as its emitters are.
+const DRIPS: [f32; 2] = [2.0, 4.0];
 
 /// `pattern`'s on and off lengths, pixels of a sheet's drawing, at `k` times them: none, so a solid line, where a repeat would be
 /// under two pixels or isn't a number, as a line pattern's is.
@@ -6485,14 +6515,17 @@ pub(crate) mod stage {
     pub(crate) const INFILL: u16 = 19;
     pub(crate) const OPENING: u16 = 20;
     pub(crate) const PROJECTION: u16 = 21;
-    pub(crate) const PROPERTY: u16 = 22;
+    /// Valve boxes' symbols, over the pipes in them, and then their valves'.
+    pub(crate) const BOX: u16 = 22;
+    pub(crate) const BOXED: u16 = 23;
+    pub(crate) const PROPERTY: u16 = 24;
     /// Pictures in front of the model.
-    pub(crate) const FRONT: u16 = 23;
+    pub(crate) const FRONT: u16 = 25;
     /// The first pass over the model's layer ([`super::Drawing::model_under_regions`]).
-    pub(crate) const REGION: u16 = 24;
+    pub(crate) const REGION: u16 = 26;
     /// Site's origins: of no element a pass draws for.
-    pub(crate) const ORIGIN: u16 = 25;
-    pub(crate) const ANNOTATION: u16 = 26;
+    pub(crate) const ORIGIN: u16 = 27;
+    pub(crate) const ANNOTATION: u16 = 28;
 }
 
 /// What a plan's draw makes before it is finished ([`plan_finish`]): its primitives, each of its pass and the element that pass
@@ -6955,6 +6988,7 @@ fn plan_raw_with_shapes(
         _ => None,
     }));
     let mut painted = PaintedTops::default();
+    let mut boxed: [Vec<Id>; 2] = Default::default();
     for (&id, e) in all().filter(|(id, _)| shown(**id)) {
         let Element::Component(c) = e else { continue };
         d.drawing(Some(id));
@@ -6967,7 +7001,9 @@ fn plan_raw_with_shapes(
         if let Some(candidate) = candidate.filter(|p| p.forms && !single) {
             let paint = d.detail == Detail::Fine && crate::paint::painted_at_all(m, c);
             let ((bottom, top), placed) = shapes.pieces(candidate, c, component_window, paint || !c.void_cuts.is_empty());
-            if !placed.is_empty() && (bottom < range.cut && top > range.depth || over_cut(m, e, &range, bottom)) {
+            // One in the ground with its pipes shows as they do.
+            let buried = bottom <= range.top && crate::irrigation::follow::fits(m, c);
+            if !placed.is_empty() && (bottom < range.cut && top > range.depth || over_cut(m, e, &range, bottom) || buried) {
                 if range.under(top) {
                     underlay.insert(id);
                 }
@@ -7016,7 +7052,10 @@ fn plan_raw_with_shapes(
         d.sub(None);
         // The symbols are annotation of the component's level and use their own detail visibility.
         let mut drew_marks = false;
-        if c.level == level {
+        if let Some(valve) = crate::irrigation::symbol::in_a_box(m, c).filter(|_| c.level == level) {
+            // Over the pipes, once they are drawn.
+            boxed[usize::from(valve)].push(id);
+        } else if c.level == level {
             if let Some(plant) = m.plant_marks(c, m.guid(id)) {
                 let style = m.families.get(&c.family).and_then(|f| crate::plants::generic::line_style(f, &c.type_name));
                 let bloom = resolved.season.and_then(|month| {
@@ -7028,6 +7067,10 @@ fn plan_raw_with_shapes(
                 });
                 drew_marks = !plant.is_empty();
                 plant_marks(&mut d, m, plant, style, &|s| resolved.hides(s), false, bloom);
+            } else if let Some(shown) = crate::irrigation::symbol::of_component(m, c, crate::graphics::scale_of(m, key)) {
+                // An irrigation head's or valve's symbol, at its size on this plan's paper, a head's throw and coverage apart.
+                drew_marks = !shown.is_empty();
+                plant_marks(&mut d, m, shown, None, &|s| resolved.hides(s), false, None);
             } else {
                 // A fitting's symbol is in its category's Single-Line Symbols, which a view hides apart from its body.
                 let own = fitting.and_then(|(_, category)| {
@@ -7566,7 +7609,7 @@ fn plan_raw_with_shapes(
                 Element::Component(c) => {
                     let Some(candidate) = components.get(&id) else { continue };
                     let ((bottom, top), pieces) = shapes.pieces(candidate, c, component_window, false);
-                    if bottom >= range.cut || top <= range.depth {
+                    if bottom >= range.cut || top <= range.depth && !crate::irrigation::follow::fits(m, c) {
                         continue;
                     }
                     for p in pieces.iter().filter(|p| plan_draws(p, d.detail, range.cut)) {
@@ -7865,6 +7908,18 @@ fn plan_raw_with_shapes(
     }
     // A name slid in along its own trace cuts it, as an elevation's names do; one beside it leaves it whole.
     cut_traces(&mut d, &lettered.on_trace);
+    // The valve boxes, opaque, and their valves on them: a symbol of its own size on paper, not a drawing of what is in the box.
+    for (stage, ids) in [stage::BOX, stage::BOXED].into_iter().zip(&boxed) {
+        d.stage(stage);
+        for &id in ids {
+            let Some(Element::Component(c)) = m.elements.get(id) else { continue };
+            d.drawing(Some(id));
+            d.owner = Some(id);
+            if let Some(shown) = crate::irrigation::symbol::of_component(m, c, crate::graphics::scale_of(m, key)) {
+                plant_marks(&mut d, m, shown, None, &|s| resolved.hides(s), false, None);
+            }
+        }
+    }
     // Property text waits for room bounds, independent of element creation order. Hidden,
     // other-level and cropped-out room tags never take space here.
     room_labels.sort_by(|a, b| b[3].total_cmp(&a[3]));
@@ -10946,11 +11001,22 @@ struct SeenRun {
     b: P2,
     za: f64,
     zb: f64,
+    /// Its centre line, where it follows the ground: its heights between those ends.
+    course: Option<Vec<[f64; 3]>>,
     /// Half its width in plan, as it is drawn: none where it is one line.
     half: f64,
     double: bool,
     /// Over the cut plane: dashed.
     over: bool,
+}
+
+impl SeenRun {
+    /// Its centre line's height `t` of the way from `a` to `b`.
+    fn z(&self, t: f64) -> f64 {
+        let at = self.a + (self.b - self.a) * t;
+        let over = self.course.as_deref().and_then(|c| crate::irrigation::follow::height(c, at));
+        over.unwrap_or(self.za + (self.zb - self.za) * t)
+    }
 }
 
 /// The lines of each pipe, duct, cable tray, conduit and fitting of `d` in the colour of the system it is of
@@ -11109,20 +11175,29 @@ fn routed_runs(
         let (carrier, _) = crate::routing::preference::routed(e)?;
         let g = m.run_geom(e)?;
         let (lo, hi) = g.z_span();
-        (range.depth - TOL < hi && lo <= range.top).then_some((carrier, g))
+        // One that follows the ground is seen as its ground is, however deep the plan looks: it lies under what is drawn.
+        let buried = e.run().is_some_and(|r| r.follow.is_some());
+        ((buried || range.depth - TOL < hi) && lo <= range.top).then_some((carrier, g))
     };
-    let horizontal = |id: Id, carrier: crate::routing::Carrier, g: &crate::runs::Geom| -> Option<SeenRun> {
+    // A drip line is one dotted line at every detail level, but where the cut plane passes through it.
+    let drips = |e: &Element, g: &crate::runs::Geom| {
+        let (lo, hi) = g.z_span();
+        let cut = lo <= range.cut && range.cut < hi;
+        !cut && matches!(e, Element::IrrigationPipe(_)) && m.run_type(e).is_some_and(|t| t.drip.is_some())
+    };
+    let horizontal = |id: Id, e: &Element, carrier: crate::routing::Carrier, g: &crate::runs::Geom| -> Option<SeenRun> {
         if g.vertical() {
             return None;
         }
         let (dg, _) = crate::routing::fitting::drawn(m, id, g);
-        let double = display::double(carrier, detail);
+        let double = display::double(carrier, detail) && !drips(e, g);
         Some(SeenRun {
             id,
             a: P2(dg.a[0], dg.a[1]),
             b: P2(dg.b[0], dg.b[1]),
             za: dg.a[2],
             zb: dg.b[2],
+            course: e.run().and_then(|r| crate::irrigation::follow::line(m, r)),
             half: if double { g.width / 2.0 } else { 0.0 },
             double,
             over: range.cut < g.z_span().0,
@@ -11132,14 +11207,14 @@ fn routed_runs(
     let mut over: Vec<(f64, f64, SeenRun)> = Vec::new();
     if hidden != Hidden::None {
         for &(id, e) in all {
-            if let Some(r) = seen(id, e).and_then(|(c, g)| horizontal(id, c, &g)) {
+            if let Some(r) = seen(id, e).and_then(|(c, g)| horizontal(id, e, c, &g)) {
                 over.push((r.a.0.min(r.b.0) - r.half, r.a.0.max(r.b.0) + r.half, r));
             }
         }
         over.sort_by(|x, y| x.0.total_cmp(&y.0));
     }
     let gap = settings.gap * paper;
-    let dash = d.dash(&DASHED);
+    let (dash, dots) = (d.dash(&DASHED), d.dash(&DRIPS));
     for &(id, e) in mine {
         let Some((carrier, g)) = seen(id, e) else { continue };
         d.drawing(Some(id));
@@ -11152,7 +11227,7 @@ fn routed_runs(
         if display::double(carrier, detail) && !at.graphics.hides(shell) {
             insulation_lines(d, m, id, e, &g, range.cut < lo);
         }
-        let Some(run) = horizontal(id, carrier, &g) else {
+        let Some(run) = horizontal(id, e, carrier, &g) else {
             if detail == Detail::Fine && lo <= range.cut && range.cut < hi {
                 cut_hollow(d, m, e, &g, carrier);
             }
@@ -11179,7 +11254,7 @@ fn routed_runs(
                 continue;
             }
             let Some((t, u)) = display::crossing(run.a, run.b, o.a, o.b) else { continue };
-            let (z, zo) = (run.za + (run.zb - run.za) * t, o.za + (o.zb - o.za) * u);
+            let (z, zo) = (run.z(t), o.z(u));
             if z + TOL < zo {
                 covers.push(display::band(o.a, o.b, o.half + gap, 0.0));
             }
@@ -11191,14 +11266,18 @@ fn routed_runs(
         } else {
             vec![run.a, run.b]
         };
+        let drip = drips(e, &g);
+        d.sub(drip.then_some("dripline"));
         for (part, inside) in display::split(&shape, &covers) {
             let dashed = run.over || (inside && hidden == Hidden::Dashed);
             if inside && hidden == Hidden::Gap {
                 continue;
             }
             let pts = part.iter().map(|p| d.view.px(*p)).collect();
-            d.stroke(pts, BY_CATEGORY, INK, if dashed { dash.clone() } else { None }, false);
+            let pattern = if drip { dots.clone() } else { dash.clone().filter(|_| dashed) };
+            d.stroke(pts, BY_CATEGORY, INK, pattern, false);
         }
+        d.sub(None);
         // A conduit bent in the run draws its half of each bend: its centre line, or both its sides.
         if matches!(e, Element::Conduit(_)) {
             for b in crate::routing::carriers::bends(m, id).into_iter().flatten() {

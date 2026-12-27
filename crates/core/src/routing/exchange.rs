@@ -9,7 +9,7 @@ use super::Carrier;
 use crate::family::Flow;
 use crate::ids::Guid;
 use crate::model::{Element, Id, Model};
-use crate::view3d::{P3, sub, unit};
+use crate::view3d::{P3, unit};
 
 /// The most ports a file's ports are worked out for: past it, none are written (a building of a million runs is no file's).
 pub const MAX_PORTS: usize = 2_000_000;
@@ -54,12 +54,12 @@ pub fn ports(m: &Model) -> Vec<Port> {
         if let Some((carrier, r)) = super::preference::routed(e) {
             let Some(g) = m.run_geom(e) else { continue };
             let (d, _) = super::fitting::drawn(m, id, &g);
-            let along = unit(sub(d.b, d.a));
-            if !along.iter().all(|x| x.is_finite()) || along == [0.0; 3] {
+            let course = crate::irrigation::follow::course(m, e).unwrap_or_else(|| vec![d.a, d.b]);
+            let [back, along] = crate::irrigation::follow::ways(&course);
+            if [back, along].iter().any(|w| !w.iter().all(|x| x.is_finite()) || *w == [0.0; 3]) {
                 continue;
             }
-            let domain = classification(m, carrier, m.run_system(carrier.category(), r));
-            let back = along.map(|x| -x);
+            let domain = classification(m, carrier, m.system_of(e));
             out.push(Port { owner: id, level: r.level, at: d.a, out: back, carrier, flow: Flow::In, domain: domain.clone(), index: 0 });
             out.push(Port { owner: id, level: r.level, at: d.b, out: along, carrier, flow: Flow::Out, domain, index: 1 });
             continue;
@@ -68,8 +68,8 @@ pub fn ports(m: &Model) -> Vec<Port> {
         // A fitting's connector carries what the run it joins carries.
         let joined = |k: usize| -> Option<String> {
             let g = c.fitting.as_ref()?.joins.get(k).copied().flatten()?;
-            let (carrier, r) = m.elements.id(g).and_then(|id| m.elements.get(id)).and_then(super::preference::routed)?;
-            classification(m, carrier, m.run_system(carrier.category(), r))
+            let e = m.elements.id(g).and_then(|id| m.elements.get(id))?;
+            classification(m, super::preference::routed(e)?.0, m.system_of(e))
         };
         for (k, (v, at, dir)) in m.component_connectors(c).into_iter().enumerate() {
             let (Some(carrier), Some(at), Some(dir)) = (v.kind.carrier(), at, dir) else { continue };

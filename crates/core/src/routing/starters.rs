@@ -634,6 +634,26 @@ fn tap(kit: &Kit, sec: &Sec, flange: &str, thick: &str, types: Value, host: Opti
     kit.family("tap", parameters, types, forms, symbols, connectors, routing)
 }
 
+/// A swing-joint riser: from a lateral's side (connector 1, facing −x, `Offset` back from the riser) along to the riser and
+/// up `Rise` to a sprinkler (connector 2, facing +z). It keeps no fitting contract, so the solver never places one; a
+/// sprinkler is set on it.
+fn swing_joint(kit: &Kit, sec: &Sec, w: &dyn Fn(&str) -> String, types: Value) -> Value {
+    let g = (kit.grow)(&sec.across());
+    let (offset, rise) = (w(msg!("Offset")), w(msg!("Rise")));
+    let back = format!("-{offset}");
+    let forms = vec![along_x(sec, &g, &back, "0"), extrusion(sec, &g, "xy", "0", &rise)];
+    let connectors = vec![
+        sec.connector(kit.connector, [back.clone(), zero(), zero()], [s("-1"), zero(), zero()]),
+        sec.connector(kit.connector, [zero(), zero(), rise.clone()], [zero(), zero(), s("1")]),
+    ];
+    let tick = format!("{} / 2 + {g}", sec.across());
+    let symbols = vec![kit.line(vec![[back, zero()], [zero(), zero()]]), kit.line(vec![[format!("-({tick})"), zero()], [tick, zero()]])];
+    let mut parameters = sec.parameters();
+    parameters.push(json!({"name": offset, "kind": "length", "instance": true, "value": 150}));
+    parameters.push(json!({"name": rise, "kind": "length", "instance": true, "value": 300}));
+    kit.family("coupling", parameters, types, forms, symbols, connectors, Value::Null)
+}
+
 /// The built-in fittings, as family definitions by name, in `language`.
 pub fn library(language: Language) -> Vec<(String, Value)> {
     let w = |e: &str| language.word(e).to_string();
@@ -673,6 +693,31 @@ pub fn library(language: Language) -> Vec<(String, Value)> {
         w(msg!("Pipe Saddle Tap")),
         tap(&pipe, &Sec::Round { d: nd.clone(), value: 25.0 }, &format!("{nd} * 0.4 + 10"), "15", standard(), None),
     ));
+
+    // Irrigation: insert fittings for PE pipe, a barbed body a little bigger than its pipe and a long insert past each end;
+    // a short-radius elbow; and the swing-joint riser a sprinkler stands on (no contract: the solver never places one).
+    let irrigation = Kit {
+        carrier: "pipe",
+        category: "pipefitting",
+        connector: "pipe",
+        material: (w("Material"), w(msg!("PVC"))),
+        grow: |d| format!("({d} * 0.12 + 2)"),
+        collar: |d| format!("({d} * 0.8 + 10)"),
+        single_at_medium: true,
+        open: false,
+    };
+    let insert = Some(format!("({nd} * 0.8 + 10)"));
+    out.push((
+        w(msg!("Insert Elbow")),
+        elbow(&irrigation, &main, &angle, &format!("{ratio} * {nd}"), vec![ratio_of(1.0)], standard(), insert, Bend::Level),
+    ));
+    out.push((w(msg!("Insert Tee")), junction(&irrigation, &main, &branch, standard(), false)));
+    out.push((w(msg!("Irrigation End Cap")), cap(&irrigation, &main, standard())));
+    out.push((
+        w(msg!("Irrigation Saddle Tap")),
+        tap(&irrigation, &Sec::Round { d: nd.clone(), value: 20.0 }, &format!("{nd} * 0.4 + 10"), "10", standard(), None),
+    ));
+    out.push((w(msg!("Swing Joint Riser")), swing_joint(&irrigation, &main, &w, standard())));
 
     // Ducts, round and rectangular: galvanised sheet, its body its duct's size, a collar past each joint.
     let duct = Kit {
@@ -1034,7 +1079,6 @@ fn system_of(carrier: super::Carrier, name: &str) -> &'static str {
     use super::Carrier;
     match (carrier, name) {
         (Carrier::Pipe, "PVC Sewer" | "PVC 110") => "Sanitary",
-        (Carrier::Pipe, "PE Irrigation") => "Irrigation",
         (Carrier::Pipe, "Copper" | "Copper 22") => "Domestic Hot Water",
         (Carrier::Pipe, _) => "Domestic Cold Water",
         (Carrier::Duct, _) => "Supply Air",
@@ -1060,13 +1104,13 @@ pub fn complete(m: &mut crate::model::Model) {
 
 /// The run types a new project starts with whose routing preferences take their sizes from a segment and name the built-in
 /// fittings: for each, its category, its name and the type. One whose segment the project's codes don't define is left out.
-pub fn run_types(m: &crate::model::Model, language: Language) -> Vec<(&'static str, &'static str, crate::model::RunType)> {
+pub fn run_types(m: &crate::model::Model, language: Language) -> Vec<(&'static str, String, crate::model::RunType)> {
     use super::{Carrier, SegmentRange};
     let w = |e: &str| language.word(e).to_string();
     let starters = [
         (Carrier::Pipe, "PVC Water", "PVC soldável (NBR 5648)", "PVC"),
         (Carrier::Pipe, "PVC Sewer", SEWER_SMALL, "PVC"),
-        (Carrier::Pipe, "PE Irrigation", "PE 100 SDR 11", "PVC"),
+        (Carrier::Pipe, "PE Water", "PE 100 SDR 11", "PVC"),
         (Carrier::Pipe, "Copper", "Copper R250", "Copper"),
         (Carrier::Pipe, "Steel EN 10255", "Steel EN 10255 M", "Metal"),
         (Carrier::Duct, "Round Duct", "Galvanised Steel Round", "Metal"),
@@ -1106,8 +1150,64 @@ pub fn run_types(m: &crate::model::Model, language: Language) -> Vec<(&'static s
             lift: 0.0,
             system: system.to_string(),
             insulation: None,
+            drip: None,
         };
-        out.push((carrier.category(), name, t));
+        out.push((carrier.category(), name.to_string(), t));
     }
+    out.extend(irrigation_types(m, language));
     out
+}
+
+/// The irrigation pipe types a new project starts with: PE laterals with insert fittings, a PVC main with a pipe's, and a drip
+/// line for each the irrigation code lists, of its segment's size, its emitters giving its rate.
+fn irrigation_types(m: &crate::model::Model, language: Language) -> Vec<(&'static str, String, crate::model::RunType)> {
+    use super::{Carrier, FittingRule, RoutingPreference, SegmentRange};
+    let w = |e: &str| language.word(e).to_string();
+    let rules = |names: &[&str]| -> Vec<FittingRule> { names.iter().map(|n| FittingRule { family: w(n), ..Default::default() }).collect() };
+    let segments = m.segments(Carrier::Pipe);
+    let system = if m.systems(Carrier::Pipe).contains_key("Irrigation") { "Irrigation" } else { "" };
+    let insert = |over: SegmentRange| RoutingPreference {
+        elbow: rules(&["Insert Elbow"]),
+        junction: rules(&["Insert Tee"]),
+        cross: Vec::new(),
+        union: rules(&["Pipe Coupling"]),
+        cap: rules(&["Irrigation End Cap"]),
+        tap: rules(&["Irrigation Saddle Tap"]),
+        ..standard(m, Carrier::Pipe, true, vec![over])
+    };
+    let whole = |segment: &str| SegmentRange { segment: segment.to_string(), min: None, max: None };
+    let first = |segment: &str| segments.get(segment).and_then(|s| s.sizes.first()).map(|z| z.outer);
+    let (pe, pvc) = ("PE 100 SDR 11", "PVC soldável (NBR 5648)");
+    let mut types: Vec<(String, Option<f64>, RoutingPreference, Option<crate::irrigation::Drip>)> = vec![
+        ("PE Irrigation".into(), first(pe), insert(whole(pe)), None),
+        ("PVC Irrigation Main".into(), first(pvc), standard(m, Carrier::Pipe, true, vec![whole(pvc)]), None),
+    ];
+    for row in &m.rules::<crate::irrigation::DripLines>().rows {
+        let outer = segments.get(&row.segment).and_then(|s| s.sizes.iter().find(|z| (z.dn - row.dn).abs() < 1e-9)).map(|z| z.outer);
+        let over = SegmentRange { segment: row.segment.clone(), min: Some(row.dn), max: Some(row.dn) };
+        let routing = RoutingPreference { transition: Vec::new(), tap: Vec::new(), ..insert(over) };
+        types.push((row.name.clone(), outer, routing, Some(row.drip())));
+    }
+    types
+        .into_iter()
+        .filter_map(|(name, outer, routing, drip)| {
+            let outer = outer?;
+            // Only a preference that holds with the project's families and codes.
+            routing.check(crate::irrigation::PIPE, &segments, m).ok()?;
+            let t = crate::model::RunType {
+                routing: Some(routing),
+                width: outer,
+                depth: outer,
+                round: true,
+                material: w("PVC"),
+                profile: None,
+                clear_section: None,
+                lift: 0.0,
+                system: system.into(),
+                insulation: None,
+                drip,
+            };
+            Some((crate::irrigation::PIPE, name, t))
+        })
+        .collect()
 }

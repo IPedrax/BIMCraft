@@ -6,7 +6,8 @@ transitions, caps, taps) are placed with, after every command, and that auto-rou
 `crates/core/src/routing/`. Pipes, ducts, trays and conduits stay `Run`s (`model.rs`); routing is what they have in common.
 
 The plan, its packages and what is still to come: `~/BIMCraft-flash/plans/routing-execution-plan.md` (R-1 to R-9, then
-irrigation on top).
+irrigation on top: [irrigation](irrigation.md), whose irrigation pipes are pipes of a category of their own,
+`Carrier::of("irrigationpipe")` being `Pipe`).
 
 ## Carriers
 
@@ -511,6 +512,21 @@ A pipe, a duct, a cable tray and a conduit are drawn alike in a plan, a section 
 - **In the 3D view** it is drawn on the **active work plane**, whatever its angle, moved by the Offset box square to it, in
   the plan's angle steps and whole 10 mm. A riser is square to the plane. A plane seen edge-on is refused, saying so.
 - The command is the carrier's own, with points in space: `pipe {points: [[x, y, z], …]}`, z the model's height.
+
+## Connectors of a component
+
+A component selected alone shows its connectors of the four carriers (`routing/offered.rs` says which; `ui-egui/src/connectors.rs`
+marks them) in a plan, a section or an elevation, and the 3D view: a round mark on a short line out of it, an arrow in it the way
+its water or air goes, its name beside it, and filled once something is joined there. The one under the pointer also says its size and
+whether it is connected. Marks that would lie on each other are spread side by side.
+
+- **Drawn from.** Press a mark and drag: a run of its carrier starts at the connector, at its height and of its size, and ends where
+  it is let go; let go on the mark, the run is begun and a click ends it. The run tool stays on, its chain going on from there. An
+  irrigation connector draws an irrigation pipe; a pipe's type is the one for the connector's domain, where a type says so.
+- **Drawn to.** While a run is drawn, what the pointer is over shows its marks; a click on one is on its connector, and the run
+  goes to that height with a riser where it needs one.
+- A fitting's joints aren't marked: they are its runs'. A valve box shows its inlet and each of its valves' outlets, numbered
+  ([irrigation](irrigation.md#valve-boxes)).
 
 ## The desktop: drawing with fittings
 

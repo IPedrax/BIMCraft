@@ -204,6 +204,12 @@ impl Scene {
         super::strokes_drawn(after, self.plants, out)
     }
 
+    /// The box round element `id`'s triangles.
+    #[cfg(test)]
+    pub(crate) fn span_box(&self, id: Id) -> Option<[P3; 2]> {
+        self.span(id).map(|s| s.bounds)
+    }
+
     /// Where element `id`'s triangles are.
     pub(super) fn span(&self, id: Id) -> Option<&Span> {
         let k = self.spans.binary_search_by_key(&id, |s| s.id).ok()?;
@@ -247,6 +253,8 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
     let mut made: HashMap<Id, K::Of> = HashMap::new();
     // What is to be made next: what the edit touched, then what touches what came out otherwise.
     let mut pending: BTreeSet<Id> = changed.iter().copied().chain(of_fascias).collect();
+    // A pipe that follows ground the edit touched moved with it, though nothing of its own changed.
+    pending.extend(crate::irrigation::follow::followers(after, &changed));
     // What came out otherwise in the round before, whose pointers either way are made in this one.
     let mut moved: Vec<Id> = Vec::new();
     for _ in 0..ROUNDS {
@@ -645,7 +653,10 @@ fn tubes_of(
     shapes: &mut Vec<Vec<[P3; 3]>>,
 ) -> Vec<(usize, ComponentInstance)> {
     let (Some(t), Some(g)) = (m.run_type(e), m.run_geom(e)) else { return Vec::new() };
-    if !g.round || (matches!(e, Element::Conduit(_)) && crate::routing::carriers::bends(m, id).iter().any(Option::is_some)) {
+    if !g.round
+        || e.run().is_some_and(|r| r.follow.is_some())
+        || (matches!(e, Element::Conduit(_)) && crate::routing::carriers::bends(m, id).iter().any(Option::is_some))
+    {
         return Vec::new();
     }
     let colour = m.system_colour(e).or_else(|| m.materials.get(&t.material).map(|x| x.color)).unwrap_or_default();

@@ -183,8 +183,11 @@ pub fn graph(m: &Model, carrier: Carrier, system: Option<&str>, level: Option<Gu
     let noun = carrier.noun();
     // The runs, their centre lines; the components' connectors of the carrier, placed.
     let mut runs: Vec<Pipe> = Vec::new();
+    let mut courses: HashMap<Id, Vec<[f64; 3]>> = HashMap::new();
     let mut points: Vec<([f64; 3], Joint)> = Vec::new();
     let mut through: Vec<Vec<usize>> = Vec::new();
+    // A sprinkler or a source over an irrigation pipe is joined to it by a swing joint: it counts as standing at its foot.
+    let feet = if carrier == Carrier::Pipe { crate::irrigation::stands::feet(m) } else { HashMap::new() };
     for (id, e) in m.elements.iter() {
         let id = *id;
         if let Some((of, r)) = super::preference::routed(e) {
@@ -192,7 +195,13 @@ pub fn graph(m: &Model, carrier: Carrier, system: Option<&str>, level: Option<Gu
                 continue;
             }
             let Some(g) = m.run_geom(e) else { continue };
-            runs.push((id, g.a, g.b, g.width, m.run_system(carrier.category(), r).to_string(), points.len()));
+            // One that follows the ground lies along it, not straight between its ends.
+            if r.follow.is_some()
+                && let Some(course) = crate::irrigation::follow::course(m, e)
+            {
+                courses.insert(id, course);
+            }
+            runs.push((id, g.a, g.b, g.width, m.system_of(e).to_string(), points.len()));
             points.push((g.a, Joint::RunEnd { run: id, end: false }));
             points.push((g.b, Joint::RunEnd { run: id, end: true }));
         } else if let Element::Component(c) = e {
@@ -213,7 +222,7 @@ pub fn graph(m: &Model, carrier: Carrier, system: Option<&str>, level: Option<Gu
                 if k.kind.carrier() != Some(carrier) {
                     continue;
                 }
-                let Some(mut at) = at else { continue };
+                let Some(mut at) = feet.get(&(id, index)).copied().or(at) else { continue };
                 if joins.is_some_and(|j| j.get(index).is_some_and(Option::is_some)) {
                     if anchored {
                         continue;
@@ -290,6 +299,7 @@ pub fn graph(m: &Model, carrier: Carrier, system: Option<&str>, level: Option<Gu
             }
         }
     }
+    let length = |id: &Id, a: [f64; 3], b: [f64; 3]| courses.get(id).map_or_else(|| dist(a, b), |c| crate::irrigation::follow::length(c));
     let mut sides: Vec<Vec<(f64, usize)>> = vec![Vec::new(); runs.len()];
     for (n, node) in nodes.iter().enumerate() {
         let p = node.at;
@@ -300,8 +310,14 @@ pub fn graph(m: &Model, carrier: Carrier, system: Option<&str>, level: Option<Gu
             if node.joints.iter().any(|j| matches!(j, Joint::RunEnd { run, .. } if run == id)) {
                 continue;
             }
-            let (t, d) = along(p, *a, *b);
-            let len = dist(*a, *b);
+            let (t, d) = match courses.get(id) {
+                Some(course) => {
+                    let len = crate::irrigation::follow::length(course).max(1e-9);
+                    crate::irrigation::follow::place(course, p).map_or((0.0, f64::INFINITY), |x| (x.along / len, x.off))
+                }
+                None => along(p, *a, *b),
+            };
+            let len = length(id, *a, *b);
             if d <= tol && t * len > tol && (1.0 - t) * len > tol {
                 sides[k].push((t, n));
             }
@@ -330,7 +346,7 @@ pub fn graph(m: &Model, carrier: Carrier, system: Option<&str>, level: Option<Gu
         let (first, last) = (at_point[*ends], at_point[*ends + 1]);
         let mut stops: Vec<(f64, usize)> = sides[k].clone();
         stops.sort_by(|x, y| x.0.total_cmp(&y.0));
-        let len = dist(*a, *b);
+        let len = length(id, *a, *b);
         let mut prev = (0.0, first);
         for s in stops.into_iter().chain(std::iter::once((1.0, last))) {
             edges.push(Edge { element: *id, from: prev.1, to: s.1, length: Some((s.0 - prev.0) * len) });

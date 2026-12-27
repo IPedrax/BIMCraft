@@ -11,10 +11,10 @@ use serde_json::json;
 fn session(script: &str) -> Session {
     let mut s = Session::new();
     // Runs that join with no fittings between them: what these tests are of.
-    for c in crate::routing::Carrier::ALL {
-        let names: Vec<String> = s.model.types.runs[c.category()].keys().cloned().collect();
+    for c in crate::routing::Carrier::ALL.map(crate::routing::Carrier::category).into_iter().chain([crate::irrigation::PIPE]) {
+        let names: Vec<String> = s.model.types.runs[c].keys().cloned().collect();
         for name in names {
-            s.execute("type", &json!({"category": c.category(), "name": name, "routing": null})).unwrap();
+            s.execute("type", &json!({"category": c, "name": name, "routing": null})).unwrap();
         }
     }
     s.script(script).unwrap();

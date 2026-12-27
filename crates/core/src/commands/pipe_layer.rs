@@ -120,8 +120,8 @@ fn drain_meeting(s: &Session, vent: &Tree, system: &str) -> Result<String, Strin
                 crate::routing::graph::Joint::RunEnd { run, .. } | crate::routing::graph::Joint::RunSide { run } => *run,
                 _ => continue,
             };
-            let Some(r) = m.elements.get(run).and_then(|e| e.run()) else { continue };
-            let own = m.run_system("pipe", r);
+            let Some(r) = m.elements.get(run) else { continue };
+            let own = m.system_of(r);
             if own != system && systems.get(own).is_some_and(|d| d.classification == "waste") {
                 found.insert(own.to_string());
             }

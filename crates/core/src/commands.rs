@@ -2552,7 +2552,7 @@ pub static ALL: &[Command] = &[
         "pipe",
         ui_msg!("Pipe"),
         &["PI"],
-        "{points: [[x,y],…] | [[x,y,z],…], closed?, type?, level?, offset?, end_offset?, slope?, justify?: top|centre|bottom, system?, size?, slope_arrow?} a pipe for each \
+        "{points: [[x,y],…] | [[x,y,z],…], closed?, type?, level?, offset?, end_offset?, slope?, justify?: top|centre|bottom, system?, size?, slope_arrow?, follow?} a pipe for each \
          segment of the points: its section the type's (category pipe: round, `width` the outside diameter), its `justify` line \
          (centre by default) `offset` mm over the level at its start (0: at the level) and `end_offset` at its end (the same: level), \
          for a single segment, so a drain falls and a riser rises; the same point twice and two heights make one stand upright. \
@@ -2562,8 +2562,105 @@ pub static ALL: &[Command] = &[
          ended and falls `slope` along its plan length from `offset`, the drawing's way downhill (negative rises); a pipe falling \
          under the plumbing code's least slope is named in the reply's `warnings`. `slope_arrow: false` hides the arrow a plan \
          draws beside it where it falls. Points [x,y,z] (the model's heights, with no `offset`, `end_offset` or `slope`) draw \
-         it in space, a riser and the runs either side of it in one; every run command takes them. Without `system` it is of its type's",
+         it in space, a riser and the runs either side of it in one; every run command takes them. Without `system` it is of its type's. `follow` {host, depth} lays it \
+         under a toposolid's top, as `irrigation_pipe` does",
         pipe,
+    ),
+    edit(
+        "irrigation_pipe",
+        ui_msg!("Irrigation Pipe"),
+        &["IP"],
+        "{points: [[x,y],…], closed?, type?, level?, offset?, end_offset?, slope?, justify?: top|centre|bottom, system?, size?, \
+         follow?: {host, depth}, drip?} an irrigation pipe for each segment of the points, as `pipe` lays a pipe (category \
+         irrigationpipe: a pipe to the routing engine, so it joins pipes and takes their segments, sizes and fittings; \
+         the starter types are \"PE Irrigation\", \"PVC Irrigation Main\" and drip lines). `follow` lays it under the top of \
+         toposolid `host` (its id or GUID): `depth` mm (0 to 5000) from the ground down to the pipe's centre line at every point, \
+         its heights worked out from the ground and never stored, so it breaks where the ground folds and moves when the \
+         ground is edited; `offset` and `end_offset` are not read. `modify {id, follow: null}` freezes it where it stands; \
+         `modify {id, follow: {host, depth}}` lays it again, and `modify {id, follow_depth}` changes its depth alone (null \
+         freezes it; on one that follows nothing, the ground under its start). A drip line type (one with `drip`, L/h a metre) gives water \
+         along its length; `drip` is a run's own rate over its type's. Its reply's ids; `element` gives a drip line's \
+         `flow_l_min` and `drip_l_h_per_m`, and a following one's `follow`",
+        irrigation_pipe,
+    ),
+    edit(
+        "sprinkler",
+        ui_msg!("Sprinkler"),
+        &["SK"],
+        "{at: [x,y], kind?: spray|rotor|impact|bubbler|drip_emitter, family?, type?, radius?: mm, arc?: degrees, start_angle?: \
+         degrees, flow?: L/min, popup?: mm, level?, offset?, host?} an irrigation sprinkler placed (a component of category \
+         irrigationsprinkler), by default a spray of its type's greatest radius and a full circle. The arc starts at `start_angle`, \
+         counter-clockwise from east, and goes on counter-clockwise. It stands on the top of the toposolid or floor under `at` and \
+         follows it when that is edited; `host` names another (an element's id or GUID, or as `component` takes it), or \
+         {level: name} for the level alone. `radius` and `arc` stay in the type's range (`Minimum Radius` … `Maximum Arc`). Its \
+         flow is its type's at that radius and arc unless `flow` says; `element` gives `flow_l_min`, `precip_mm_h` (set head to \
+         head) and `pressure_kpa`. Change them with `modify {id, params: {Radius, Arc, \"Start Angle\", \"Nozzle Flow\", \
+         \"Popup Height\"}}`. Plans draw its symbol at a size on paper, the edge of its throw (subcategory irrigationthrow) and, \
+         where a view shows subcategory irrigationcoverage, a hatch over what it wets",
+        crate::irrigation::commands::sprinkler,
+    ),
+    edit(
+        "valve",
+        ui_msg!("Irrigation Valve"),
+        &["VI"],
+        "{at: [x,y], kind?: zone_valve|master_valve|valve_box|quick_coupler|backflow, zone?: name, zones?: count|[name, …], size?, family?, type?, depth?: mm, \
+         box?: id, branching?, box_depth?: mm, angle?, reversed?, level?, host?} an irrigation valve placed (a component of category irrigationvalve), by default a zone \
+         valve. On an irrigation pipe, one with an inlet and an outlet parts it (`parted`: the two pipes), takes its size, and lets \
+         water through the way its source sends it, or the way the pipe was drawn; `reversed` turns it round. Elsewhere it stands \
+         on the toposolid or floor under it, at `angle`, its connectors `depth` (300) under that: the instance parameter \
+         `Pipe Depth`, which one on a pipe takes from its pipe. A zone valve's `zone` names what it feeds. A valve_box gets a zone valve for each \
+         of `zones` (0 to 100; without it, as many as its family says), a count named the next free Zone 1, 2…, numbered from its \
+         inlet (`valves`: their ids): in a row, or with `branching` in pairs out of both long sides. It is of the smallest type they \
+         fit in unless `type` says; where they don't fit they are made all the same, and `warnings` say what is short. `box_depth` is \
+         how deep the box is (150 under its pipes). Its instance parameters `Valves`, `Branching` and `Box Depth` change it later \
+         (`modify` with `params`): `Valves` adds valves or deletes the last. Draw each zone's pipe from its valve's outlet \
+         (`element`'s connectors). A zone valve placed in a box, or with `box`, is its next. A box moved, copied, turned, resized or \
+         deleted takes its valves along, which take their water from its inlet. A plan draws a box large enough to read its valves, \
+         and says when that is not to scale. Zones are worked out, never stored: `irrigation_check`",
+        crate::irrigation::commands::valve,
+    ),
+    other(
+        "irrigation_check",
+        ui_msg!("Check Irrigation"),
+        "{zone?: name} the irrigation as it is joined: `sources` (components with a pipe connector whose flow is out, of irrigation or \
+         cold water, with `Available Flow` L/min and `Available Pressure` kPa), `zones` (each zone valve's sprinklers, drip lines, \
+         flow, what its source gives, `max_sprinklers` the source can run at once, the fastest pipe, the worst head's pressure), \
+         `masters` (each master valve's zones), `boxes` (each valve box's valves and whether they fit) and `faults`: over_source_flow, no_source, \
+         empty_zone, mixed_heads, low_pressure, too_fast, unconnected, no_valve, master_feeds_sprinklers, zones_joined, backwards, \
+         box_tight. Pressure is Hazen-Williams' in the pipes and the height climbed; what valves and fittings lose is not counted. \
+         Before the valves a pipe carries its greatest zone, since zones water one at a time",
+        crate::irrigation::commands::irrigation_check,
+    ),
+    other(
+        "irrigation_schedule",
+        ui_msg!("Irrigation Run Times"),
+        "{weekly_mm?, eto_mm_week?, soil?: coarse_sandy|light_sandy|silt_loam|clay_loam|clay, days_per_week?: 1..7 (7), zone?: name} how \
+         long each zone waters: `need_mm_week`, what the plants it wets need (their own Water per Week, else their Water Need's share of \
+         the evapotranspiration `eto_mm_week`, weighed by the ground they take; with none, a lawn's; or `weekly_mm` for all), over \
+         `precip_mm_h`, its flow over the ground it wets (its throws, once where they overlap, and the planting areas its drip lines run \
+         through): `minutes_week`, `minutes_day`, `litres_week`. With `soil`, `cycles`: how a day's watering is broken so that the soil \
+         takes it in. The shares, the soils and the default evapotranspiration are the plumbing code's irrigation_water. Rain and \
+         uneven watering are not counted. A schedule of category `irrigationzone` lists the same by zone",
+        crate::irrigation::commands::irrigation_schedule,
+    ),
+    edit(
+        "irrigation_size",
+        ui_msg!("Size Irrigation Pipes"),
+        &[],
+        "{ids?: [pipe, …], zone?: name, max_velocity?: m/s, apply?} the smallest size of each irrigation pipe's type that carries its \
+         flow no faster than `max_velocity` (the plumbing code's irrigation_limits), all of them unless `ids` or `zone` says; `apply` \
+         sets them, and the fittings follow. A drip line keeps its size",
+        crate::irrigation::commands::irrigation_size,
+    ),
+    other(
+        "coverage",
+        ui_msg!("Sprinkler Coverage"),
+        "{on?: toposolid|floor|planting area, boundary?: [[x,y],…], ids?: [sprinkler, …]} how well sprinklers water a piece of \
+         ground: `area_m2`, `covered_m2`, `covered_percent`, `gaps` (the dry patches, the largest first: a point in each and its \
+         area), `head_to_head` (each head's throw reaches another head) and `short` (the heads that reach none), `flow_l_min` in \
+         all and `precip_mm_h` over the area, and `heads`, those that reach it (of `ids`, else all). By default the ground they \
+         all stand on. Read on a grid of points `read_every_mm` apart, so areas are to about that",
+        crate::irrigation::commands::coverage,
     ),
     edit(
         "duct",
@@ -2937,7 +3034,8 @@ pub static ALL: &[Command] = &[
          `types`, every type of the category. Or {view, at, \
          kind: surface_analysis, sheet?, title?, style?}: a legend of the view's analysis colours (`graphics`' \
          `surface_analysis`), a row for each band with its colour beside it, headed Elevation, Slope, Aspect or Cut and \
-         Fill; placed in the view, or on `sheet`; it lists the bands again when the view's analysis changes",
+         Fill; placed in the view, or on `sheet`; it lists the bands again when the view's analysis changes. `kind: \
+         irrigation_colors` is the same for what the view colours its irrigation by; `refresh_table` lists its zones again",
         legend_note,
     ),
     edit(
@@ -3556,7 +3654,7 @@ pub static ALL: &[Command] = &[
         &[],
         "{category: wall|floor|ceiling|door|window|column|structuralcolumn|footing|roof|railing|room|toposolid|framing|beam|stripfooting|pipe|duct|conduit|\
          cabletray|wire|downconductor|groundconductor|cable|curtainpanel|mullion|cornermullion|sheet|fascia|gutter|downspout, name, title_block? | thickness? | width?, height?, sill?, operation? | width?, depth?, round?, \
-         material?, profile?, shape?, web?, flange?, radius?, clear_section?, routing?, system?, insulation? | height?, spacing?, rails?, posts?, panel?, transition?, extra?, extension?, plan?, line_visible?, line_hidden? | floor?, floor_offset?, ceiling?, ceiling_offset?, colour?\
+         material?, profile?, shape?, web?, flange?, radius?, clear_section?, routing?, system?, insulation?, drip? | height?, spacing?, rails?, posts?, panel?, transition?, extra?, extension?, plan?, line_visible?, line_hidden? | floor?, floor_offset?, ceiling?, ceiling_offset?, colour?\
          | spacing?, layout?, thickness?, depth?, material?, bottom_plates?, top_plates?, kings?, jacks?, window_rough?, door_rough?, headers?, \
          sill_plates?, corner?, tee?, blocking?, stock?, rim?, lap?, bridging?, trimmers?, under_partitions?, ridge?} creates the type, or \
          changes it everywhere it's used. \
@@ -3573,6 +3671,8 @@ pub static ALL: &[Command] = &[
          Its `system` (one the codes define: pipe, duct, cable tray and conduit systems; null for none) is the system every run \
          of it is of, whose colour they are drawn in. A pipe or duct type's `insulation` ({thickness, material?}, or null) is \
          round every run of it. \
+         An irrigation pipe type's `drip` ({flow_l_h_per_m, spacing_mm?, pressure_kpa?}, or null) makes it a drip line: \
+         each metre of its runs gives that much water. \
          A wall type's `framing` (a framing type's name, null for none) frames every wall of it: one of its structure layers \
          must be marked `framed` (its layers' `framed: true`, one at most), and that layer is kept as thick as the framing \
          type's `depth`. A framing type (see `frame`; all mm, every field optional, a new one starting from 2x4 at 16\" for a bearing wall) has \
@@ -6043,7 +6143,10 @@ pub static ALL: &[Command] = &[
          family's simple shapes, or as low-poly ones of flat facets, which only Hidden Line outlines; a plan, a section and IFC keep the simple \
          ones), mep_hidden?: gap|dashed|none | null \
          (a plan's pipe, duct, cable tray or conduit passing under another: broken either side of the upper one by \
-         `routing_settings`' gap, the default; dashed there; or drawn through), reset?: true} what a view hides and how it draws the rest, as Revit's Visibility/Graphics does; with \
+         `routing_settings`' gap, the default; dashed there; or drawn through), irrigation_colors?: zone|valve|size|flow|system | null \
+         (irrigation pipes, their fittings, sprinklers and valves in a colour for each zone, for each valve they are after, for each \
+         size, or for each of five steps of flow, under this view's other overrides; `system`, the default, their systems' colours; the \
+         reply's `irrigation_key` says what each colour is, and `legend {view, at, kind: irrigation_colors}` lists them), reset?: true} what a view hides and how it draws the rest, as Revit's Visibility/Graphics does; with \
          none of those, the view's settings as they are. A category hidden (walls, floors, rooms, grids, dimensions, levels…, \
          in any case, singular or plural) leaves all its elements out of that view, and `hide_elements` the elements given. \
          `hide_groups` and `show_groups` take group instance ids and expand each group into its participants, setting or \
@@ -7871,6 +7974,22 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
     {
         extra.insert("plant".into(), told);
     }
+    // What a sprinkler throws and gives.
+    if let Element::Component(c) = e
+        && let Some(h) = m.families.get(&c.family).and_then(|f| crate::irrigation::Head::of(f, c))
+    {
+        extra.insert("kind".into(), json!(h.kind));
+        extra.insert("radius".into(), json!(h.radius));
+        extra.insert("arc".into(), json!(h.arc));
+        extra.insert("start_angle".into(), json!(h.start));
+        extra.insert("flow_l_min".into(), json!(h.flow_l_min().map(|q| (q * 1000.0).round() / 1000.0)));
+        extra.insert("precip_mm_h".into(), json!(h.precip_mm_h().map(hundredth)));
+        extra.insert("pressure_kpa".into(), json!(h.pressure_kpa));
+    }
+    // What an irrigation pipe carries, and which zone it, a sprinkler or a valve is of.
+    if let Some(said) = crate::irrigation::zones::described(m, id, e) {
+        extra.extend(said);
+    }
     // How big a plant that grows is shown, and from what: its age, the height it is planted at, or its mature size.
     if let Element::Component(c) = e
         && let Some(shown) = m.families.get(&c.family).and_then(|f| crate::plants::generic::shown(m, f, c))
@@ -8203,8 +8322,20 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
                 // the joints' points (`routing::fitting`), which a pipe's, duct's, tray's and conduit's schedule lists too.
                 let cut = crate::routing::fitting::cut_length(m, id).unwrap_or_else(|| g.length());
                 extra.insert("length".into(), json!(hundredth(cut)));
-                if (cut - g.length()).abs() > 1e-9 || crate::routing::preference::routed(e).is_some() {
-                    extra.insert("centre_line_length".into(), json!(hundredth(g.length())));
+                // One that follows the ground: its centre line runs along the ground too.
+                let line = e.run().and_then(|r| crate::irrigation::follow::line(m, r));
+                let centre = line.as_deref().map_or_else(|| g.length(), crate::irrigation::follow::length);
+                if (cut - centre).abs() > 1e-9 || crate::routing::preference::routed(e).is_some() {
+                    extra.insert("centre_line_length".into(), json!(hundredth(centre)));
+                }
+                if let Some(f) = e.run().and_then(|r| r.follow) {
+                    extra.insert("follow".into(), json!(f));
+                    extra.insert("follow_depth".into(), json!(f.depth));
+                }
+                // A drip line's rate and what it gives.
+                if let (Some(rate), Some(flow)) = (crate::irrigation::drip::rate(m, id), crate::irrigation::drip::flow_l_min(m, id)) {
+                    extra.insert("drip_l_h_per_m".into(), json!(rate));
+                    extra.insert("flow_l_min".into(), json!((flow * 1000.0).round() / 1000.0));
                 }
                 extra.insert("axis".into(), json!([g.a, g.b].map(|p| p.map(hundredth))));
                 // A duct's or a tray's turn about its axis (`Run::roll`), which Properties edits.
@@ -11153,6 +11284,7 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
         "season",
         "plants",
         "mep_hidden",
+        "irrigation_colors",
     ];
     if of_template && let Some(k) = views_own.iter().find(|k| given(k)).or(p.get("template").map(|_| &"template")) {
         return Err(bad(c, format!("`{k}` is a view's own; a template holds categories, filters, a phase and design options")));
@@ -11200,6 +11332,17 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
             let h: crate::routing::display::Hidden = serde_json::from_value(v.clone())
                 .map_err(|_| bad(c, "`mep_hidden` is gap, dashed or none (or null for the default, gap)"))?;
             g.mep_hidden = (h != crate::routing::display::Hidden::Gap).then_some(h);
+        }
+    }
+    // What the irrigation is coloured by: null or `system`, its systems' colours.
+    match p.get("irrigation_colors") {
+        None => {}
+        Some(Value::Null) => g.irrigation_colors = None,
+        Some(v) if v.as_str() == Some("system") => g.irrigation_colors = None,
+        Some(v) => {
+            let by = serde_json::from_value(v.clone())
+                .map_err(|_| bad(c, "`irrigation_colors` is zone, valve, size, flow or system (or null for the default, system)"))?;
+            g.irrigation_colors = Some(by);
         }
     }
     // Where stormwater runs: given whole, or null for none.
@@ -11566,8 +11709,13 @@ fn view_graphics(s: &mut Session, p: &Value) -> R {
     reply["buildable"] = json!(!in_force.hides(crate::site::limits::BUILDABLE));
     reply["plants"] = json!(g.plants);
     reply["mep_hidden"] = json!(g.mep_hidden.unwrap_or_default());
+    reply["irrigation_colors"] = json!(g.irrigation_colors.map_or("system", |by| by.key()));
+    if let Some(by) = g.irrigation_colors {
+        let key = crate::irrigation::colours::colours(m, by).key;
+        reply["irrigation_key"] = key.iter().map(|(name, color)| json!({"name": name, "color": color})).collect();
+    }
     // A legend of its bands in the view lists them as they are now.
-    if g.surface_analysis != was.surface_analysis
+    if (&g.surface_analysis, g.irrigation_colors) != (&was.surface_analysis, was.irrigation_colors)
         && let Some(v) = view
     {
         crate::table::refresh_analysis_legends(s.model_mut(), v);
@@ -16245,6 +16393,7 @@ fn import_mesh(s: &mut Session, p: &Value) -> R {
             top_offset: 0.0,
             face_paint: Vec::new(),
             fitting: None,
+            in_box: None,
         }));
         families.push(name);
         components.push(id);
@@ -23144,24 +23293,24 @@ fn legend_note(s: &mut Session, p: &Value) -> R {
     let m = &s.model;
     let edit_id = p.get("id").filter(|v| !absent(Some(v))).map(|v| element_id(c, m, v)).transpose()?;
     let edited = table_edit(c, m, p)?;
-    // A legend of a view's analysis colours: its bands, each beside its colour.
-    let analysis = crate::site::colours::LEGEND;
-    match string(c, p, "kind")?.as_deref() {
+    // A legend of a view's colours: its analysis' bands, or its irrigation's zones, valves, sizes or flows, each beside its colour.
+    let (kind, category) = (string(c, p, "kind")?, string(c, p, "category")?);
+    let of_view = |k: Option<&str>| crate::table::VIEW_LEGENDS.into_iter().find(|l| k == Some(*l));
+    match kind.as_deref() {
         None => {}
-        Some(k) if k == analysis => {}
+        k if of_view(k).is_some() => {}
         Some(k) => {
             return Err(bad(
                 c,
                 format!(
-                    "`kind` is {analysis}, for a legend of a view's analysis colours; a legend of types takes `category`, not `kind` {k}"
+                    "`kind` is {}, for a legend of a view's colours; a legend of types takes `category`, not `kind` {k}",
+                    crate::table::VIEW_LEGENDS.join(" or ")
                 ),
             ));
         }
     }
-    if string(c, p, "kind")?.as_deref() == Some(analysis)
-        || string(c, p, "category")?.as_deref() == Some(analysis)
-        || (edited.as_ref().is_some_and(|t| t.category == analysis) && absent(p.get("category")))
-    {
+    let kept = edited.as_ref().map(|t| t.category.as_str()).filter(|_| absent(p.get("category")));
+    if let Some(analysis) = of_view(kind.as_deref()).or_else(|| of_view(category.as_deref())).or_else(|| of_view(kept)) {
         let mut t = match edited.clone() {
             Some(t) => t,
             None => TableAnnotation {
@@ -23177,6 +23326,7 @@ fn legend_note(s: &mut Session, p: &Value) -> R {
             }
         }
         table_apply(c, p, &mut t)?;
+        t.category = analysis.to_string();
         // The view whose bands it lists: the one it is placed in, or the one named when it goes on a sheet.
         let of = match p.get("view").filter(|v| !absent(Some(v))) {
             Some(_) => m.guid(view_param(c, m, p, true)?),
@@ -23186,7 +23336,14 @@ fn legend_note(s: &mut Session, p: &Value) -> R {
             t.view = table_view(c, m, p)?;
         }
         if !crate::table::analysis_legend(m, &mut t, of) {
-            return Err(bad(c, "the view has no analysis colours to list: set them first (`graphics {view, surface_analysis: {kind}}`)"));
+            return Err(bad(
+                c,
+                if analysis == crate::irrigation::colours::LEGEND {
+                    "the view has no irrigation colours to list: set them first (`graphics {view, irrigation_colors}`)"
+                } else {
+                    "the view has no analysis colours to list: set them first (`graphics {view, surface_analysis: {kind}}`)"
+                },
+            ));
         }
         crate::table::check(m, &t).map_err(|e| bad(c, e))?;
         let (w, h) = crate::table::size(m, &t);
@@ -24641,6 +24798,7 @@ fn column_of_family(m: &Model, p: &Value, family: String, level: Guid, at: P2) -
         params.insert(crate::family::HEIGHT.to_string(), json!(height));
     }
     let mut made = Component {
+        in_box: None,
         tilt: None,
         adaptive: None,
         family,
@@ -25687,6 +25845,10 @@ fn duct(s: &mut Session, p: &Value) -> R {
     chain(s, p, "duct")
 }
 
+fn irrigation_pipe(s: &mut Session, p: &Value) -> R {
+    chain(s, p, crate::irrigation::PIPE)
+}
+
 fn conduit(s: &mut Session, p: &Value) -> R {
     chain(s, p, "conduit")
 }
@@ -25716,7 +25878,7 @@ pub(crate) fn chain(s: &mut Session, p: &Value, category: &str) -> R {
     let made = runs_of(&s.model, p, category)?;
     let m = s.model_mut();
     let ids: Vec<Id> = made.into_iter().map(|e| m.insert(e)).collect();
-    if category == "pipe" && !absent(p.get("slope")) {
+    if matches!(category, "pipe" | "irrigationpipe") && !absent(p.get("slope")) {
         let warnings = crate::routing::slope::below_least(&s.model, &ids);
         return Ok(json!({"ids": ids, "warnings": warnings}));
     }
@@ -25776,6 +25938,7 @@ fn from_catalogue(s: &mut Session, p: &Value, category: &str) {
             system: String::new(),
             insulation: None,
             lift: 0.0,
+            drip: None,
         };
         m.types.runs.entry("beam".into()).or_default().insert(name.to_string(), t);
     } else {
@@ -25803,6 +25966,7 @@ pub fn command_of(category: &str) -> &'static str {
         "groundconductor" => "ground_conductor",
         "cable" => "cabling",
         "curb" => "curb",
+        "irrigationpipe" => "irrigation_pipe",
         "footing" => "footing",
         _ => "column",
     }
@@ -25860,7 +26024,7 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
     let end_extension = end_ext_opt.unwrap_or(0.0);
     let slope = num(c, p, "slope")?;
     if let Some(sl) = slope {
-        if category != "pipe" {
+        if !matches!(category, "pipe" | "irrigationpipe") {
             return Err(bad(c, format!("a {category} takes no `slope`: only a pipe is drawn falling")));
         }
         if !sl.is_finite() || sl.abs() > 100.0 {
@@ -25881,6 +26045,14 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
     if !slope_arrow && category != "pipe" {
         return Err(bad(c, format!("a {category} has no `slope_arrow`: only a pipe does")));
     }
+    // Following the ground, and a drip line's own rate: an irrigation pipe's (a pipe may follow the ground too); the model's
+    // check says what's wrong with either.
+    let follow = match p.get("follow") {
+        v if absent(v) => None,
+        Some(v) => crate::irrigation::follow::param(m, v).map_err(|e| bad(c, e))?,
+        None => None,
+    };
+    let drip = num(c, p, "drip")?;
     let roll = num(c, p, "roll")?.unwrap_or(0.0);
     if roll != 0.0 {
         if !matches!(category, "duct" | "cabletray") {
@@ -25955,6 +26127,8 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
                         params: Default::default(),
                         roll: risers.get(k).copied().unwrap_or(roll),
                         slope_arrow,
+                        follow,
+                        drip,
                     },
                 )
             }
@@ -32463,6 +32637,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 lift,
                 system: String::new(),
                 insulation: None,
+                drip: None,
             };
             // Its curbs stand as much higher or lower as its Vertical Offset changed.
             let rise = lift - old.as_ref().map_or(lift, |t| t.lift);
@@ -32524,6 +32699,15 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 Some(v) => serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`clear_section`: {e}")))?,
                 None => old.as_ref().and_then(|t| t.clear_section),
             };
+            // A drip line's emitters ({flow_l_h_per_m, spacing_mm?, pressure_kpa?}): an irrigation pipe type's; null, none.
+            let drip = match p.get("drip") {
+                None => old.as_ref().and_then(|t| t.drip.clone()),
+                Some(Value::Null) => None,
+                Some(v) => Some(
+                    serde_json::from_value(v.clone())
+                        .map_err(|e| bad(c, format!("`drip` is {{flow_l_h_per_m, spacing_mm?, pressure_kpa?}}: {e}")))?,
+                ),
+            };
             let material = string(c, p, "material")?.or(old.map(|t| t.material)).or(steel_by_default.flatten()).unwrap_or_default();
             // The system its runs are of, one the codes define; set, its runs take it, whatever they were of.
             let system = match p.get("system") {
@@ -32563,7 +32747,19 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                     }
                 }
             }
-            let t = crate::model::RunType { routing, width, depth, round, material, profile, clear_section, lift: 0.0, system, insulation };
+            let t = crate::model::RunType {
+                routing,
+                width,
+                depth,
+                round,
+                material,
+                profile,
+                clear_section,
+                lift: 0.0,
+                system,
+                insulation,
+                drip,
+            };
             m.types.runs.entry(cat.clone()).or_default().insert(name.clone(), t.clone());
             // Its runs' sizes are still ones it comes in.
             if let Some(Some(t)) = m.types.runs.get(&cat).map(|ts| ts.get(&name)) {
@@ -33460,6 +33656,16 @@ fn modify_viewport_title(s: &mut Session, p: &Value, fields: &serde_json::Map<St
     }
 }
 
+/// Run `e`, following the ground, made to stay where it stands: its offsets `obj` the heights of its ends now.
+fn frozen(m: &Model, e: &Element, obj: &mut serde_json::Map<String, Value>) {
+    let (Some(r), Some(g)) = (e.run().filter(|r| r.follow.is_some()), m.run_geom(e)) else { return };
+    let shift = g.over_centre(r.justify);
+    let base = m.elevation(r.level);
+    let round = |z: f64| (z * 1e6).round() / 1e6;
+    obj.insert("offset".into(), json!(round(g.a[2] + shift - base)));
+    obj.insert("end_offset".into(), json!(round(g.b[2] + shift - base)));
+}
+
 fn modify(s: &mut Session, p: &Value) -> R {
     let c = "modify";
     let p = &*crate::type_mark::read(&s.model, p);
@@ -33766,6 +33972,40 @@ fn modify(s: &mut Session, p: &Value) -> R {
                         }
                     };
                     obj.insert("size".into(), json!(size));
+                    continue;
+                }
+                // Following the ground ({host, depth}), replaced whole; null freezes it: its offsets become the heights it
+                // stands at now, so it stays where it is.
+                "follow" if e.run().is_some() => {
+                    if val.is_null() {
+                        frozen(m, e, obj);
+                    }
+                    let follow = crate::irrigation::follow::param(m, val).map_err(|err| bad(c, err))?;
+                    obj.insert("follow".into(), json!(follow));
+                    continue;
+                }
+                // Its depth alone: under the ground it follows, or the ground under its start when it follows none yet; null
+                // freezes it, as `follow: null` does.
+                "follow_depth" if e.run().is_some() => {
+                    let follow = match (val, e.run()) {
+                        (Value::Null, _) | (_, None) => None,
+                        (_, Some(r)) => {
+                            let host = match r.follow {
+                                Some(f) => f.host,
+                                None => crate::irrigation::follow::host_at(m, r.start)
+                                    .map(|g| m.guid(g))
+                                    .ok_or_else(|| bad(c, format!("{} {id}: no toposolid lies under its start to follow", e.category())))?,
+                            };
+                            let depth = val
+                                .as_f64()
+                                .ok_or_else(|| bad(c, "`follow_depth` is how deep the pipe's centre line lies, mm, or null"))?;
+                            Some(crate::irrigation::Follow { host, depth })
+                        }
+                    };
+                    if follow.is_none() {
+                        frozen(m, e, obj);
+                    }
+                    obj.insert("follow".into(), json!(follow));
                     continue;
                 }
                 _ => val.clone(),
@@ -34958,6 +35198,10 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
             }
         }
     }
+    // A valve box carries the valves standing in it.
+    if end.is_none() {
+        ids = crate::irrigation::boxes::with_valves(m, &ids);
+    }
     let ids = ids.as_slice();
     let sides: Vec<(Id, Element)> = if end.is_none() && mo.mirror {
         on_sides.iter().filter_map(|id| Some((*id, side_mirrored(m, m.elements.get(*id)?)?))).collect()
@@ -35456,7 +35700,8 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
     }
     // A shared nested instance (T6b) is worked out again for a copy of its host, its tags staying with the original: alone, it
     // isn't copied.
-    let ids = with_hosts_carried(m, ids);
+    // A valve box brings the valves standing in it.
+    let ids = crate::irrigation::boxes::with_valves(m, &with_hosts_carried(m, ids));
     nested_apart(c, m, &ids, "copy")?;
     let tags_nested =
         |id: &Id| matches!(m.elements.get(id), Some(Element::Tag(t)) if matches!(m.elements.get(t.host), Some(Element::Nested(_))));
@@ -35599,6 +35844,7 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
         hosts.insert(m.guid(from), m.guid(id));
         made.push(id);
     }
+    crate::irrigation::boxes::renamed(m, &made);
     // Copied walls attached to roofs or floors copied with them attach to the copies, and are cut by the copies of the
     // components that cut them (Cut Geometry, T23).
     for id in &made {
@@ -35637,6 +35883,10 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
             if f.joins.iter().all(Option::is_none) {
                 cp.fitting = None;
             }
+        }
+        // A valve copied with its box is in the copy; copied alone, in none till it stands in one.
+        if let Some(Element::Component(cp)) = m.elements.get_mut(id) {
+            cp.in_box = cp.in_box.and_then(|b| hosts.get(&b.of).map(|of| crate::irrigation::boxes::InBox { of: *of, ..b }));
         }
         let ties = match m.elements.get_mut(id) {
             Some(Element::Wall(w)) => vec![&mut w.attach_top, &mut w.attach_base],
@@ -37675,7 +37925,8 @@ fn move_elements(s: &mut Session, p: &Value) -> R {
         let taken = if end.is_none() { crate::groups::with_members(&s.model, &ids_rest) } else { ids_rest.clone() };
         relocate(c, s, &taken, &Motion { map: &|q| q + by, slide: Some(by), mirror: false }, end)?;
     }
-    lift(c, s, &ids_rest, dz)?;
+    let raised = crate::irrigation::boxes::with_valves(&s.model, &ids_rest);
+    lift(c, s, &raised, dz)?;
     for l in levels {
         if let Some(Element::Level(level)) = s.model_mut().elements.get_mut(l) {
             level.elevation += dz;
@@ -39081,15 +39332,16 @@ pub(crate) fn delete(s: &mut Session, p: &Value) -> R {
     result
 }
 
-/// `delete`'s params with the members of the groups among them added, when there are any.
+/// `delete`'s params with the members of the groups and the valves of the valve boxes among them added, when there are any.
 fn with_members_param(s: &Session, p: &Value) -> Result<Option<Value>, String> {
     let m = &s.model;
     let Ok(ids) = ids_param("delete", m, p) else { return Ok(None) };
-    if crate::groups::commands::instances_in(m, &ids).is_empty() {
+    let all = crate::irrigation::boxes::with_valves(m, &ids);
+    if all.len() == ids.len() && crate::groups::commands::instances_in(m, &ids).is_empty() {
         return Ok(None);
     }
     let mut q = p.clone();
-    q["ids"] = json!(crate::groups::with_members(m, &ids));
+    q["ids"] = json!(crate::groups::with_members(m, &all));
     if let Some(o) = q.as_object_mut() {
         o.remove("id");
     }

@@ -1127,6 +1127,10 @@ impl Session {
                     }
                     // An array's items held to it: gone ones leave places, moved ones move or respace it.
                     crate::array::keep(self, &before)?;
+                    // A valve box has the valves it asks for, each in its place, whatever moved, resized or recounted it.
+                    if !REPLACES.contains(&cmd.id) {
+                        crate::irrigation::boxes::keep(self, &before)?;
+                    }
                     // A pattern locked to a line goes where that is now, after all that may move it.
                     crate::fills::side::keep(self, &before);
                     crate::fills::slope::keep(self, &before, redrawn, &followed_roofs)?;

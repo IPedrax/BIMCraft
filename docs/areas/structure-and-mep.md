@@ -7,7 +7,8 @@ Structure (`runs.rs`, `structure.rs`; the design for the five discipline tabs is
 (top, centre or bottom) at the start, `end_offset` at the end (level when none), `system` the name of the system it is in: a beam, a
 strip footing, a pipe (Plumbing), and what the other tabs draw (conduits, cable trays, down conductors, data cabling) as further
 `Element` variants over the same struct, as `Door` and `Window` share `Opening`; `model::run_arm!` is the pattern for any of them, so a
-place that treats runs alike names no category, and a new category is a line there.
+place that treats runs alike names no category, and a new category is a line there. Irrigation pipes are one of them, pipes to the
+routing engine in a category of their own ([irrigation](irrigation.md)).
 Joins: runs of one category lying flat whose heights overlap meet as walls do — mitred end to end at any angle, one ending on
 another's span stopping at its face (`runs::outline`, `runs::cap`, as `walls::cap` shapes a wall's; `runs::arms` finds the
 neighbours through `walls::Index`'s tiles for runs, or among every run when no index is given), and a strip footing also stops at

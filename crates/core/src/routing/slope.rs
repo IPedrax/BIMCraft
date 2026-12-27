@@ -33,8 +33,8 @@ pub fn of(m: &Model, id: Id) -> Option<(f64, P3, P3)> {
 
 /// The classification of pipe `id`'s system (`waste`, `storm`…), where the codes define it.
 pub fn domain(m: &Model, id: Id) -> Option<String> {
-    let r = m.elements.get(id)?.run()?;
-    m.systems(Carrier::Pipe).get(m.run_system("pipe", r)).map(|s| s.classification.clone())
+    let e = m.elements.get(id)?;
+    m.systems(Carrier::Pipe).get(m.system_of(e)).map(|s| s.classification.clone())
 }
 
 /// Whether pipe `id` runs horizontal, as the plumbing code tells (a drain at 2 % is).
@@ -94,6 +94,11 @@ pub fn regrade(m: &mut Model, ids: &[Id], percent: f64, from: Option<Id>) -> Res
         let e = m.elements.get(id).ok_or_else(|| format!("no element {id}"))?;
         if Carrier::of(e.category()) != Some(Carrier::Pipe) {
             return Err(format!("{id} is a {}, not a pipe: `slope` re-grades pipes", e.category()));
+        }
+        if e.run().is_some_and(|r| r.follow.is_some()) {
+            return Err(format!(
+                "pipe {id} follows the ground: its slope is the ground's; freeze it first (`modify {{id, follow: null}}`)"
+            ));
         }
         let g = m.run_geom(e).ok_or_else(|| format!("pipe {id} has no line"))?;
         ends.insert(id, (g.a, g.b));

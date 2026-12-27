@@ -33,7 +33,7 @@ pub(super) fn connect(s: &mut Session, p: &Value) -> R {
         return Err(bad(C, format!("{target} is no pipe, duct, cable tray or conduit: `to` names the run to join into")));
     };
     let run = run.clone();
-    let system = m.run_system(carrier.category(), &run).to_string();
+    let system = m.system_of(te).to_string();
     let placed = m.component_connectors(c);
     let domain = (!system.is_empty()).then(|| m.systems(carrier).get(&system).map(|s| s.classification.clone())).flatten();
     // Its connectors of the run's carrier, by their place among the family's.
@@ -90,17 +90,19 @@ pub(super) fn connect(s: &mut Session, p: &Value) -> R {
     }
     let level = c.level;
     // Its size: as asked, else the connector's where the run's type lists it, else the run's.
-    let ts = m.types.runs.get(carrier.category()).and_then(|ts| ts.get(&run.type_name));
-    let Some(t) = ts else { return Err(bad(C, format!("no {} type `{}`", carrier.category(), run.type_name))) };
+    // The runs it makes are of the target's category (an irrigation pipe's, into one).
+    let cat = te.category();
+    let ts = m.types.runs.get(cat).and_then(|ts| ts.get(&run.type_name));
+    let Some(t) = ts else { return Err(bad(C, format!("no {cat} type `{}`", run.type_name))) };
     let size = match p.get("size").filter(|v| !absent(Some(*v))) {
         None => cv
             .size
             .map(|dn| Size::Round { dn })
-            .filter(|sz| preference::check_size(m, carrier.category(), &run.type_name, t, sz).is_ok() && t.routing.is_some())
+            .filter(|sz| preference::check_size(m, cat, &run.type_name, t, sz).is_ok() && t.routing.is_some())
             .or(run.size),
         Some(v) => {
             let sz = Size::parse(v).map_err(|e| bad(C, e))?;
-            preference::check_size(m, carrier.category(), &run.type_name, t, &sz).map_err(|e| bad(C, e))?;
+            preference::check_size(m, cat, &run.type_name, t, &sz).map_err(|e| bad(C, e))?;
             Some(sz)
         }
     };
@@ -116,11 +118,13 @@ pub(super) fn connect(s: &mut Session, p: &Value) -> R {
             let [u, q] = [w[0], w[1]];
             let (zu, zq) = (u[2] - base, q[2] - base);
             Element::of_run(
-                carrier.category(),
+                cat,
                 Run {
                     size,
                     roll: 0.0,
                     slope_arrow: true,
+                    follow: None,
+                    drip: None,
                     imported: None,
                     type_name: run.type_name.clone(),
                     level: run.level,
