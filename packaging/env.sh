@@ -58,3 +58,10 @@ copy_docs() {
     cp "$ROOT/assets/fonts/$font/OFL.txt" "$dest/fonts/$font/"
   done
 }
+
+# The family library (library/families, what Insert > Insert Family shows), into `library/families` under a package's
+# directory: where the app looks for it (crates/core/src/family_library.rs).
+copy_library() {
+  mkdir -p "$1/library"
+  cp -R "$ROOT/library/families" "$1/library/"
+}

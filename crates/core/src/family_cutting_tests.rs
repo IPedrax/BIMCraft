@@ -227,9 +227,28 @@ fn every_family_builds_as_it_did_with_the_lists_empty() {
                     *tris = crate::csg::subtract(tris, void, &mut cuts).unwrap();
                 }
             }
-            let got = f.pieces(&values).map(|p| p.into_iter().map(|p| p.tris).collect::<Vec<_>>());
             let want: Vec<_> = want.into_iter().map(|(_, t)| t).filter(|t| !t.is_empty()).collect();
-            assert_eq!(got.as_ref().ok(), Some(&want), "{name}: type {t}");
+            // The fallback still performs exactly those mesh subtractions, in order.
+            let fallback = crate::family::with_drill_budget(0, || f.pieces(&values)).unwrap();
+            let tris: Vec<_> = fallback.into_iter().map(|p| p.tris).collect();
+            assert_eq!(tris, want, "{name}: type {t}");
+
+            // A profile hole triangulates the caps differently. Check each resulting solid in the same order.
+            let pieces = f.pieces(&values).unwrap();
+            assert_eq!(pieces.len(), want.len(), "{name}: type {t}");
+            for (p, expected) in pieces.iter().zip(&want) {
+                if p.tris == *expected {
+                    continue;
+                }
+                let volume = crate::ifc_geometry_tests::volume;
+                let (a, b) = (volume(&p.tris), volume(expected));
+                assert!((a - b).abs() <= 1e-8 * b.abs().max(1.), "{name}: type {t}, volume {a} versus {b}");
+                let (lo, hi) = crate::csg::bounds(&p.tris);
+                let (min, max) = crate::csg::bounds(expected);
+                for (a, b) in lo.into_iter().chain(hi).zip(min.into_iter().chain(max)) {
+                    assert!((a - b).abs() < 1e-6, "{name}: type {t}, bound {a} versus {b}");
+                }
+            }
         }
     }
     assert!(with_voids > 0, "some of them hold voids");

@@ -1,0 +1,148 @@
+{
+ "category": "structuralcolumn",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n\n// ---- the family ----\nlet h = p.Height;\nlet o = [];\nlet w = p.Diameter;\nlet d = p.Diameter;\n\nlet k = 0.0;\nif p.Base_Plate {\n    // a base plate on its bolts\n    k = p.Plate_Thickness;\n    let a = w / 2 + 75;\n    let b = d / 2 + 75;\n    o.push(bx(-a, -b, 0, a, b, k).material(p.Steel_Material));\n    for x in [-1, 1] { for y in [-1, 1] { o.push(cyl(x * (a - 35), y * (b - 35), 12, k, k + 45).material(p.Steel_Material)); o.push(extrude(ngon(20, 6), k, k + 16).move(x * (a - 35), y * (b - 35), 0).material(p.Steel_Material)); } }\n}\n\no.push(extrude(ngon(w / 2, 32).hole(ngon(w / 2 - p.Wall, 32)), k, h).material(p.Steel_Material));\no\n",
+   "from": 0.0,
+   "guid": "38e38c9a-0d57-48b8-86a6-33ffe5e7b952",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997970,
+   "to": 0.0
+  }
+ ],
+ "name": "Steel Tube Column",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Diameter",
+   "value": 219
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Wall",
+   "value": 10
+  },
+  {
+   "group": "dimensions",
+   "instance": true,
+   "kind": "length",
+   "name": "Height",
+   "value": 3000
+  },
+  {
+   "group": "visibility",
+   "kind": "yesno",
+   "name": "Base Plate",
+   "value": true
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Plate Thickness",
+   "value": 25
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Steel Material",
+   "value": "Galvanized Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "CHS 114 x 6": {
+   "Diameter": 114,
+   "Wall": 6
+  },
+  "CHS 219 x 10": {},
+  "CHS 324 x 12": {
+   "Diameter": 324,
+   "Wall": 12
+  }
+ },
+ "materials": {
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  }
+ }
+}

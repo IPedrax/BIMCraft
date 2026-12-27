@@ -317,7 +317,13 @@ impl BimApp {
         let Some(mut running) = self.pyaddins.running.take() else { return };
         self.made_in();
         let session = &mut self.session;
-        let events = running.run.poll(&mut |q| bridge::run(session, q, bridge::Access::Edit), PER_FRAME, Duration::ZERO);
+        let events = running.run.poll(
+            &mut |q| {
+                if self.central.is_some() { crate::central::inspect(session, q) } else { bridge::run(session, q, bridge::Access::Edit) }
+            },
+            PER_FRAME,
+            Duration::ZERO,
+        );
         self.active_option = self.session.option.clone();
         let mut select = None;
         if let Some(last) = &mut self.pyaddins.last {
@@ -1029,7 +1035,7 @@ impl BimApp {
             let found = self.pyaddins.python();
             let home = bimcraft_pyaddins::skill::home();
             let installed = home.as_deref().is_some_and(bimcraft_pyaddins::skill::installed);
-            let r = Modal::new(UiId::unique("pyaddins-python"), t("Python")).width(560.0).show(ctx, |ui| {
+            let r = Modal::new(UiId::unique("pyaddins-python"), t("Python")).icon(crate::icons::Icon::Code).width(560.0).show(ctx, |ui| {
                 crate::popup::body(ui, |ui| {
                     ui.label(
                         RichText::new(t("Scripts run in your own Python, 3.9 or newer: BIMCraft has none of its own. Leave the path empty to use the one found."))
@@ -1085,7 +1091,7 @@ impl BimApp {
                 });
                 crate::popup::footer(ui, |ui| {
                     ui.horizontal(|ui| {
-                        save = ui.button(t("OK")).clicked();
+                        save = ui.add(crate::popup::primary(t("OK"))).clicked();
                         find = ui.button(t("Find Again")).clicked();
                         close = ui.button(t("Cancel")).clicked();
                     });
@@ -1111,7 +1117,7 @@ impl BimApp {
         }
         if let Some(mut name) = self.pyaddins.new_script.take() {
             let (mut close, mut make) = (false, false);
-            let r = Modal::new(UiId::unique("pyaddins-new"), t("New Script")).width(420.0).show(ctx, |ui| {
+            let r = Modal::new(UiId::unique("pyaddins-new"), t("New Script")).icon(crate::icons::Icon::Code).width(420.0).show(ctx, |ui| {
                 crate::popup::body(ui, |ui| {
                     ui.label(t("Name"));
                     let r = ui.add(TextEdit::singleline(&mut name).desired_width(f32::INFINITY));
@@ -1120,7 +1126,7 @@ impl BimApp {
                 });
                 crate::popup::footer(ui, |ui| {
                     ui.horizontal(|ui| {
-                        make |= ui.button(t("Create")).clicked();
+                        make |= ui.add(crate::popup::primary(t("Create"))).clicked();
                         close = ui.button(t("Cancel")).clicked();
                     });
                 });
