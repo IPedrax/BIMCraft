@@ -8,12 +8,54 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::geom::P2;
+use crate::geom::{self, P2};
 use crate::ids::Key;
-use crate::model::{DimKind, Face, Model, Orient, Reference};
+use crate::model::{DimKind, Dimension, Face, Model, Orient, Reference};
 use crate::pen::Pen;
 use crate::text::TextType;
 use crate::units::Units;
+
+impl Model {
+    /// The next line of its element that dimension `d`'s reference `at` may measure to instead, as a click on its witness
+    /// line steps: a wall's centre line, its finish faces, then its core's; a door's or a window's centre line, then its
+    /// jambs. Of two faces the one the dimension reads first, the left one as a rule, comes first. A wall's other layers
+    /// aren't stepped through, nor a line `d` measures to already. None where there is no other.
+    pub fn next_reference(&self, d: &Dimension, at: usize) -> Option<Reference> {
+        let old = *d.refs.get(at)?;
+        if old.link.is_some() || old.point.is_some() {
+            return None;
+        }
+        let was = self.reference_line(&old).ok()?;
+        let (along, _) = self.stations(d);
+        let mut lines: Vec<(u8, f64, Reference, bool)> = self
+            .reference_lines(old.id)
+            .into_iter()
+            .filter(|(_, (a, b))| geom::parallel(*a, *b, was.0, was.1))
+            .filter_map(|(r, (a, b))| {
+                let rank = match r.face {
+                    Face::Centre => 0,
+                    Face::CoreLeft | Face::CoreRight => 2,
+                    Face::CoreCentre | Face::Layer(_) | Face::LayerInside(_) => return None,
+                    _ => 1,
+                };
+                // The one it has, by the line it lies on: a core face is the finish face of a wall with no layer over it.
+                let here = r == old || (was.0 - a).cross((b - a).unit()).abs() <= 1e-6;
+                Some((rank, a.dot(along), r, here))
+            })
+            .collect();
+        lines.sort_by(|x, y| x.0.cmp(&y.0).then(x.1.total_cmp(&y.1)));
+        let from = lines.iter().position(|l| l.3).map_or(0, |i| i + 1);
+        let count = lines.len();
+        (0..count).filter_map(|i| lines.get((from + i) % count)).filter(|l| !l.3).map(|l| l.2).find(|r| {
+            let mut trial = d.clone();
+            if let Some(slot) = trial.refs.get_mut(at) {
+                *slot = *r;
+            }
+            let (_, stations) = self.stations(&trial);
+            stations.len() == trial.refs.len() && stations.windows(2).all(|w| w[1].0 - w[0].0 > 1e-6)
+        })
+    }
+}
 
 /// How a project writes the sign of a positive value: `+` before it, or nothing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -483,20 +525,34 @@ impl Placing {
 }
 
 /// Which of a wall's lines a dimension takes when it is picked anywhere over the wall, as Revit's Dimension tools' Prefer
-/// says: its centre line, the nearer of its finish faces, its core's centre line, or the nearer of its core's faces. A line
-/// right under the pointer is taken whatever this says, and Tab reaches the others.
+/// says: its centre line, the nearer of its finish faces, its core's centre line, or the nearer of its core's faces (the
+/// framing's, which a wall with no core has at its finish faces). Tab reaches the others.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Prefer {
-    #[default]
     WallCentrelines,
     WallFaces,
     CoreCentre,
+    #[default]
     CoreFaces,
 }
 
 impl Prefer {
     /// Every choice, in the Options Bar's order.
     pub const ALL: [Prefer; 4] = [Prefer::WallCentrelines, Prefer::WallFaces, Prefer::CoreCentre, Prefer::CoreFaces];
+
+    /// Its name in the settings file.
+    pub fn key(self) -> &'static str {
+        match self {
+            Prefer::WallCentrelines => "wall-centerlines",
+            Prefer::WallFaces => "wall-faces",
+            Prefer::CoreCentre => "core-center",
+            Prefer::CoreFaces => "core-faces",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Prefer> {
+        Prefer::ALL.into_iter().find(|p| p.key() == key)
+    }
 
     /// Its name in the Options Bar.
     pub fn label(self) -> &'static str {
@@ -562,7 +618,8 @@ pub(crate) fn drop_lost_layers(s: &mut crate::engine::Session, before: &Model) -
     for (id, gone) in hit {
         let Some(crate::model::Element::Dimension(d)) = s.model.elements.get(id) else { continue };
         let mut d = d.clone();
-        d.refs.retain(|r| !gone.contains(r));
+        let left = d.refs.iter().filter(|r| !gone.contains(r)).copied().collect();
+        d.measure(left);
         if d.refs.len() < 2 {
             if crate::commands::delete(s, &serde_json::json!({"ids": [id]})).is_ok() {
                 said.push(format!("dimension {id} measured to a wall layer its new type doesn't have, and is deleted"));

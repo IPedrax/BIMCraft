@@ -2751,7 +2751,8 @@ fn aligned_dimensions_pick_parallel_references_then_place_the_line() {
     let dims = ids(&h, "dimension");
     assert_eq!((dims.len(), field(&h, dims[0], "values")), (1, json!([7800.0])));
     assert_eq!(h.state().tool, Tool::Dimension(DimMode::Aligned, Vec::new()), "the tool stays on for the next one");
-    // A wall across the first isn't picked; centre lines are, where the cursor is on them.
+    // A wall across the first isn't picked; centre lines are, once Prefer names them.
+    h.state_mut().dim_prefer = bimcraft_core::dims::Prefer::WallCentrelines;
     click(&mut h, P2(0.0, 3000.0));
     click(&mut h, P2(4000.0, 0.0));
     click(&mut h, P2(8000.0, 3000.0));
@@ -10035,7 +10036,8 @@ fn a_dimension_picked_over_a_wall_measures_to_the_line_prefer_names() {
     press(&mut h, "Annotate");
     press(&mut h, "Aligned");
     assert!(h.query_by_label("Prefer:").is_some(), "the Options Bar has Prefer");
-    assert_eq!(h.state().dim_prefer, bimcraft_core::dims::Prefer::WallCentrelines, "Revit's default");
+    assert_eq!(h.state().dim_prefer, bimcraft_core::dims::Prefer::CoreFaces, "it starts on the framing");
+    h.state_mut().dim_prefer = bimcraft_core::dims::Prefer::WallCentrelines;
     // Over the wall, between its lines: its centre line, to the grid.
     click(&mut h, P2(4000.0, 200.0));
     click(&mut h, P2(4000.0, 3000.0));
@@ -10066,8 +10068,9 @@ fn tab_over_a_wall_steps_through_its_core_and_layer_lines() {
             seen.push(r.face);
         }
     }
-    // The one a click would take first (the centre line, as Prefer says), then the rest, the core's and layers' among them.
-    assert_eq!(seen.first(), Some(&Face::Centre), "{seen:?}");
+    // The core's face, which Prefer names, is lit before Tab, so the first Tab goes to the nearest of the rest.
+    assert_eq!(h.state().dimension_reference_preview.map(|r| r.face), Some(Face::CoreLeft));
+    assert!(matches!(seen.first(), Some(Face::Centre | Face::Layer(_))), "{seen:?}");
     for f in [Face::Left, Face::Right, Face::CoreLeft, Face::CoreRight, Face::CoreCentre] {
         assert!(seen.contains(&f), "{f:?} in {seen:?}");
     }

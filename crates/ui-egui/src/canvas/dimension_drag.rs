@@ -1,6 +1,6 @@
 //! Direct manipulation of an ordinary plan dimension's witnesses.
 
-use bimcraft_core::model::End;
+use bimcraft_core::model::{End, WitnessGap};
 
 use super::*;
 
@@ -22,9 +22,16 @@ impl BimApp {
     }
 }
 
+impl BimApp {
+    /// Whether a plan shows the selected dimension's grips.
+    pub(crate) fn witness_grips_shown(&self) -> bool {
+        matches!(self.sheet, Sheet::Plan(key) | Sheet::Ceiling(key) if self.witness_dimension(&self.session.model, key).is_some())
+    }
+}
+
 impl Canvas {
     pub(crate) fn cancel_dimension_drag(&mut self) -> bool {
-        if matches!(self.drag, Some(Drag::Witness { .. })) {
+        if matches!(self.drag, Some(Drag::Witness { .. } | Drag::WitnessGap { .. })) {
             self.drag = None;
             return true;
         }
@@ -32,29 +39,67 @@ impl Canvas {
     }
 }
 
-pub(super) fn witness_grips(m: &Model, dim: &Dimension) -> impl Iterator<Item = (P2, Reference)> + use<> {
-    let (along, stations) = m.stations(dim);
-    let origin = dim.at;
-    stations.into_iter().flat_map(move |(dist, (a, b), r)| {
-        let tick = origin + along * dist;
-        let foot = a + (b - a) * geom::param_on_segment(tick, a, b);
-        [(tick, r), (foot, r)]
-    })
+/// A grip of a selected dimension's witness line.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Grip {
+    /// Where it meets the dimension line: dragged onto something else, it measures to that.
+    Target,
+    /// Where it starts, off what it measures: dragged along the witness line, it sets that gap.
+    Gap,
 }
 
-/// Dimension `dim` with its reference `old` replaced by what is at pixel `at`, and the line or point to highlight there. A
-/// point (an end, a corner, a midpoint) comes first; then lines as a click of the Dimension tool ranks them: one right under
-/// the pointer, a wall's line that `prefer` names, the nearest. A wall's core faces and layer lines are among them.
-pub(super) fn retarget(
+/// The two grips of each witness line of `dim`: where, whose and which.
+pub(super) fn witness_grips(m: &Model, dim: &Dimension) -> impl Iterator<Item = (P2, Reference, Grip)> + use<> {
+    render::witness_lines(m, dim)
+        .into_iter()
+        .flat_map(|w| [Some((w.tick, w.of, Grip::Target)), w.end.map(|end| (end, w.of, Grip::Gap))])
+        .flatten()
+}
+
+/// The grip under pixel `q`, the nearest; where two are as near, the one on the dimension line.
+pub(super) fn witness_grip_at(m: &Model, view: &View, dim: &Dimension, q: (f32, f32)) -> Option<(Reference, Grip)> {
+    let away = |p: P2| {
+        let (x, y) = view.px(p);
+        (x - q.0).hypot(y - q.1)
+    };
+    witness_grips(m, dim)
+        .map(|(p, r, g)| (away(p) + if matches!(g, Grip::Gap) { 0.5 } else { 0.0 }, r, g))
+        .filter(|(d, _, _)| *d <= PICK)
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, r, g)| (r, g))
+}
+
+/// The gap a drag of `of`'s witness line's end to pixel `q` gives it, model mm, and `dim` with it.
+pub(super) fn with_gap(m: &Model, view: &View, dim: &Dimension, of: Reference, q: (f32, f32)) -> Option<(f64, Dimension)> {
+    let line = render::witness_lines(m, dim).into_iter().find(|w| w.of == of)?;
+    let gap = (line.gap_to(view.mm(q)) * 100.0).round() / 100.0;
+    let mut next = dim.clone();
+    next.gaps.retain(|g| g.of != of);
+    next.gaps.push(WitnessGap { of, gap });
+    Some((gap, next))
+}
+
+/// What a drag of a witness line's grip may measure to instead: the reference, its line or point, and the dimension with it;
+/// no dimension for the reference it has.
+pub(super) struct Target {
+    pub(super) reference: Reference,
+    pub(super) line: Line,
+    pub(super) next: Option<Dimension>,
+}
+
+/// What `dim`'s witness line of `old` may go to at pixel `at`: first what letting go there takes, then what Tab steps to. A
+/// point (an end, a corner, a midpoint) comes first; then, as a click of the Dimension tool ranks them, the nearest of a
+/// wall's lines that `prefer` names or another element's nearest; then, over a wall, its other lines across it, nearest first.
+pub(super) fn retargets(
     m: &Model,
-    drawing: &Drawing,
+    drawing: &Shown,
     view: &View,
     dim: &Dimension,
     old: Reference,
     at: (f32, f32),
     prefer: Prefer,
-) -> Option<(Dimension, Line)> {
-    let index = dim.refs.iter().position(|r| *r == old)?;
+) -> Vec<Target> {
+    let Some(index) = dim.refs.iter().position(|r| *r == old) else { return Vec::new() };
     let p = view.mm(at);
     let reach = f64::from(PICK) / view.scale;
     let mut choices = Vec::new();
@@ -64,46 +109,139 @@ pub(super) fn retarget(
                 choices.push((0, q.dist(p), r, (q, q)));
             }
         }
-        for (r, (a, b)) in m.reference_lines(id) {
+        let wall = m.wall(id).is_some();
+        // Of a wall's lines Prefer names, the nearest the dimension hasn't yet: a core's face, say, in the place of another
+        // of its lines or not.
+        let own = m.guid(id);
+        let preferred = prefer
+            .faces()
+            .iter()
+            .map(|&face| Reference::line(own, face))
+            .filter(|r| wall && (*r == old || !dim.refs.contains(r)))
+            .filter_map(|r| Some((r, m.reference_line(&r).ok()?)))
+            .min_by(|x, y| geom::dist_to_segment(p, x.1.0, x.1.1).total_cmp(&geom::dist_to_segment(p, y.1.0, y.1.1)));
+        let first = preferred.map(|(r, _)| r);
+        for (r, (a, b)) in preferred.into_iter().chain(m.reference_lines(id).into_iter().filter(|(r, _)| Some(*r) != first)) {
             let mid = Reference { point: Some(End::Midpoint), ..r };
             // Layers' lines run too close together for their midpoints to be told apart, as for their ends.
             if !r.face.of_layers()
                 && let Ok(q) = m.reference_point(&mid)
                 && q.dist(p) <= reach
             {
-                choices.push((0, q.dist(p), mid, (q, q)));
+                // Over a wall, only Prefer's line's comes before that line.
+                choices.push((if wall && Some(r) != first { 2 } else { 0 }, q.dist(p), mid, (q, q)));
             }
             let distance = geom::dist_to_segment(p, a, b);
-            let preferred = m.wall(id).is_some() && prefer.faces().contains(&r.face);
-            let rank = if distance <= reach / 4.0 {
-                1
-            } else if preferred {
-                2
-            } else {
-                3
+            let near = distance <= 2.0 * reach;
+            let rank = match (wall, Some(r) == first) {
+                (true, true) => 1,
+                (false, _) if near => 1,
+                (true, false) if near => 2,
+                // Reached by Tab alone.
+                (true, false) if !matches!(r.face, Face::Start | Face::End) => 3,
+                _ => continue,
             };
-            if preferred || distance <= 2.0 * reach {
-                choices.push((rank, distance, r, (a, b)));
-            }
+            choices.push((rank, distance, r, (a, b)));
         }
     }
     choices.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
-    for (_, _, reference, marker) in choices {
+    let mut out: Vec<Target> = Vec::new();
+    for (rank, _, reference, line) in choices {
+        if out.is_empty() && rank == 3 {
+            break;
+        }
+        // Two lines in one place are one.
+        if out.iter().any(|t| t.reference.point.is_none() && reference.point.is_none() && same_line(t.line, line)) {
+            continue;
+        }
         if reference == old {
-            return None;
+            out.push(Target { reference, line, next: None });
+            continue;
         }
         if dim.refs.contains(&reference) {
             continue;
         }
         let mut trial = dim.clone();
         trial.refs[index] = reference;
+        trial.gaps.retain(|g| g.of != old);
         let (along, stations) = m.stations(&trial);
         if stations.len() == trial.refs.len()
             && stations.windows(2).all(|w| w[1].0 - w[0].0 > 1e-6)
             && stations.iter().all(|(_, (a, b), r)| r.point.is_some() || geom::parallel(*a, *b, P2(0.0, 0.0), along.perp()))
         {
-            return Some((trial, marker));
+            out.push(Target { reference, line, next: Some(trial) });
         }
     }
-    None
+    out
+}
+
+/// Whether two lines lie along one.
+pub(super) fn same_line(a: Line, b: Line) -> bool {
+    geom::parallel(a.0, a.1, b.0, b.1) && (b.0 - a.0).cross((a.1 - a.0).unit()).abs() <= 1e-6
+}
+
+impl BimApp {
+    /// What the witness line being dragged goes to at pixel `at`, Tab's step taken from what the pointer alone finds; the
+    /// steps begin again when that changes.
+    pub(super) fn witness_target(
+        &mut self,
+        m: &Model,
+        d: &Shown,
+        v: &View,
+        dim: &Dimension,
+        old: Reference,
+        at: (f32, f32),
+    ) -> Option<Target> {
+        let mut found = retargets(m, d, v, dim, old, at, self.dim_prefer);
+        let first = found.first()?.reference;
+        let (from, step) = self.canvas.witness_tab;
+        if from != Some(first) {
+            self.canvas.witness_tab = (Some(first), 0);
+            return Some(found.swap_remove(0));
+        }
+        let i = step % found.len();
+        Some(found.swap_remove(i))
+    }
+
+    /// A click at pixel `q` on a grip of the selected dimension, which is the grip's: on the dimension line, the witness line
+    /// goes on to the next line of what it measures ([`Model::next_reference`]). Whether there was one.
+    pub(super) fn witness_grip_click(&mut self, m: &Model, view: &View, key: Id, q: (f32, f32)) -> bool {
+        let again = self.canvas.witness_click.take().filter(|(_, _, at)| (at.0 - q.0).hypot(at.1 - q.1) <= PICK);
+        let Some((id, dim)) = self.witness_dimension(m, key) else { return false };
+        let again = again.filter(|(of, r, _)| *of == id && dim.refs.contains(r)).map(|(_, r, _)| (r, Grip::Target));
+        let Some((old, grip)) = again.or_else(|| witness_grip_at(m, view, dim, q)) else { return false };
+        if matches!(grip, Grip::Gap) {
+            return true;
+        }
+        let Some(at) = dim.refs.iter().position(|r| *r == old) else { return true };
+        let Some(next) = m.next_reference(dim, at) else {
+            let text = t("There is no other line here for this witness line to measure to").to_string();
+            self.status = Status { text, ..Status::default() };
+            return true;
+        };
+        let mut refs = dim.refs.clone();
+        refs[at] = next;
+        // Still the same element's, it keeps the gap it was given.
+        let gaps: Vec<Value> = dim.gap(&old).map(|gap| json!({"ref": at, "gap": gap})).into_iter().collect();
+        self.run("dimension", json!({"id": id, "refs": refs, "gaps": gaps}));
+        self.canvas.witness_click = Some((id, next, q));
+        true
+    }
+
+    /// Delete Witness Line: the selected dimension without the reference whose grip was right-clicked.
+    pub(crate) fn delete_witness_line(&mut self) {
+        let Some((id, of)) = self.canvas.witness_menu.take() else { return };
+        let Some(Element::Dimension(d)) = self.session.model.elements.get(id) else { return };
+        let refs: Vec<Reference> = d.refs.iter().filter(|r| **r != of).copied().collect();
+        self.run("dimension", json!({"id": id, "refs": refs}));
+    }
+
+    /// Whether the right-click menu, opened on a witness line's grip, may take that line out: two others are left.
+    pub(crate) fn witness_line_in_menu(&self) -> Option<bool> {
+        let (id, of) = self.canvas.witness_menu?;
+        match self.session.model.elements.get(id) {
+            Some(Element::Dimension(d)) if self.selection.as_slice() == [id] && d.refs.contains(&of) => Some(d.refs.len() > 2),
+            _ => None,
+        }
+    }
 }

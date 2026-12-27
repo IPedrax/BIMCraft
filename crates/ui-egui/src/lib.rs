@@ -1439,7 +1439,7 @@ pub struct BimApp {
     /// The reference of an element Tab is stepping over while a dimension is picked or its references are edited.
     dimension_reference_hover: Option<(Id, Reference)>,
     /// The reference a click would take now, before any Tab: lit so it is seen before it is picked, as Revit lights it.
-    dimension_reference_preview: Option<(Id, Reference)>,
+    dimension_reference_preview: Option<Reference>,
     /// A selected wall's angle being typed: the wall, whether it turns about its start (else its
     /// end), the angle so far.
     angle_edit: Option<(Id, bool, String)>,
@@ -6956,6 +6956,7 @@ impl BimApp {
         (fresh.tab_colors, fresh.tab_colors_open) = (std::mem::take(&mut self.tab_colors), self.tab_colors_open);
         (fresh.select_by_face, fresh.drag_on_selection) = (self.select_by_face, self.drag_on_selection);
         fresh.select_pinned = self.select_pinned;
+        fresh.dim_prefer = self.dim_prefer;
         (fresh.show_origin, fresh.show_view_name) = (self.show_origin, self.show_view_name);
         fresh.show_units = self.show_units;
         fresh.orbit_modifier = self.orbit_modifier;
@@ -10158,6 +10159,8 @@ impl BimApp {
                 }
                 Tool::Run("curb", _) | Tool::CurbEdges(_) => self.curb_options(ui),
                 Tool::Run(category, _) => self.run_options(ui, category),
+                // A dimension being edited, or selected alone in a plan: what its witness lines' grips take, dragged over a wall.
+                Tool::Modify if self.dimension_refs_edit.is_some() || self.witness_grips_shown() => self.prefer_options(ui),
                 Tool::Modify => {
                     self.slope_options(ui);
                     self.box_options(ui);
@@ -10487,25 +10490,7 @@ impl BimApp {
                 Tool::AreaWalls => self.area_walls_options(ui),
                 // Between endpoints: as the cursor lies, aligned, horizontal or vertical (Space steps them).
                 Tool::Dimension(mode, _) => {
-                    // Which of a wall's lines a click over it takes, as Revit's Prefer; a line right under the pointer and Tab
-                    // still reach the others.
-                    let l = ui.label(t("Prefer:"));
-                    let mut prefer = self.dim_prefer;
-                    ComboBox::from_id_salt("dimension-prefer")
-                        .selected_text(t(prefer.label()))
-                        .width(130.0)
-                        .show_ui(ui, |ui| {
-                            for p in bimcraft_core::dims::Prefer::ALL {
-                                ui.selectable_value(&mut prefer, p, t(p.label()));
-                            }
-                        })
-                        .response
-                        .labelled_by(l.id)
-                        .on_hover_text(t(
-                            "The line of a wall a click anywhere over it measures to. Tab steps to its other lines: its faces, \
-                             its core's and its layers'.",
-                        ));
-                    self.dim_prefer = prefer;
+                    self.prefer_options(ui);
                     ui.separator();
                     ui.label(t("Place:"));
                     for (m, label) in [
@@ -10575,6 +10560,26 @@ impl BimApp {
     /// Whether the family the Component tool places is work plane-based.
     fn placing_on_work_plane(&self) -> bool {
         self.placing().is_some_and(|(f, _)| self.session.model.families.get(&f).is_some_and(|f| f.work_plane_based))
+    }
+
+    /// The Options Bar's Prefer: which of a wall's lines a click over it measures to, while a dimension is made and while its
+    /// references are edited.
+    fn prefer_options(&mut self, ui: &mut Ui) {
+        let l = ui.label(t("Prefer:"));
+        let mut prefer = self.dim_prefer;
+        ComboBox::from_id_salt("dimension-prefer")
+            .selected_text(t(prefer.label()))
+            .width(130.0)
+            .show_ui(ui, |ui| {
+                for p in bimcraft_core::dims::Prefer::ALL {
+                    ui.selectable_value(&mut prefer, p, t(p.label()));
+                }
+            })
+            .response
+            .labelled_by(l.id)
+            .on_hover_text(t("The line of a wall a click anywhere over it measures to. Tab steps to its other lines: its faces, \
+                 its core's and its layers'."));
+        self.dim_prefer = prefer;
     }
 
     /// The Graphic Legend tool's Options Bar: the door or window category and the type placed in a drafting view.

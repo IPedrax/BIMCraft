@@ -1,7 +1,7 @@
 //! Vertical drawing tools share the core's plane and reference resolver. Model XY never receives
 //! a section cursor position; all mutations use the same commands as CLI/MCP.
 use super::*;
-use crate::canvas::{Place, paint};
+use crate::canvas::{Place, half_toned, paint};
 use bimcraft_core::{
     draw::Shape,
     drawing_plane,
@@ -104,22 +104,9 @@ impl BimApp {
                         }
                     }
                 }
-                if candidate.is_none()
-                    && refs.len() >= 2
-                    && let Some(at) = cursor
-                {
-                    let (kind, orient) = mode.kind_in(m, Some(guid), &refs, at);
-                    let dm = Dimension {
-                        level: guid,
-                        view: Some(guid),
-                        kind,
-                        orient,
-                        refs: refs.clone(),
-                        at,
-                        type_name: self.dimension_type_for(kind).unwrap_or_default(),
-                        ..Dimension::default()
-                    };
-                    let drawing = render::sketch(m, view, 0, &Element::Dimension(dm));
+                let new = cursor.map(|at| Dimension { level: guid, view: Some(guid), at, ..Dimension::default() });
+                if let Some(dm) = new.and_then(|new| self.dimension_following(m, mode, &refs, candidate, new)) {
+                    let drawing = half_toned(m, render::sketch(m, view, 0, &Element::Dimension(dm)));
                     paint(p, Place::at(rect.min), &drawing, &[], None, self.thin, &[]);
                 }
                 if clicked.is_some() {
