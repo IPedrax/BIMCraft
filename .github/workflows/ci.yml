@@ -240,6 +240,11 @@ jobs:
       - name: Clippy
         run: cargo clippy -p bimcraft-core --no-default-features --all-targets -- -D warnings
 
+      # The core's unit tests alone take rustc 13 GB to compile (2026-12-27), and beside the core itself more than the runner has: it
+      # was shut down on main twice. So they are compiled first and by themselves, as the sweeps' jobs do.
+      - name: Compile the unit tests
+        run: cargo test --config ci/fast-build.toml -p bimcraft-core --no-default-features --lib --no-run
+
       - name: Test
         run: cargo test --config ci/fast-build.toml -p bimcraft-core --no-default-features cloud
 
