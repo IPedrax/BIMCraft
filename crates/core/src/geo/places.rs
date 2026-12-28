@@ -41,7 +41,7 @@ pub const EXAMPLES: &[(&str, &str)] = &[
     (ui_msg!("Moscow: a shop with its rooms, doors and columns"), "https://www.openstreetmap.org/relation/17963272"),
     (ui_msg!("Moscow: a two-storey building made of parts"), "https://www.openstreetmap.org/relation/17747395"),
     (ui_msg!("Moscow: a block of flats with its stairs"), "https://www.openstreetmap.org/relation/17948426"),
-    (ui_msg!("Burgos, Spain: the old town round the cathedral"), "https://www.openstreetmap.org/#map=18/42.3408/-3.7044"),
+    (ui_msg!("Burgos, Spain: the cathedral"), "https://www.openstreetmap.org/relation/12074743"),
 ];
 
 /// The pair of degrees `lat` and `lon` say, if they are on the Earth.

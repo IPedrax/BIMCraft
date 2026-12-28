@@ -4792,7 +4792,7 @@ msgid "Bullnose"
 msgstr ""
 
 #: crates/core/src/geo/places.rs:44
-msgid "Burgos, Spain: the old town round the cathedral"
+msgid "Burgos, Spain: the cathedral"
 msgstr ""
 
 #: crates/core/src/lines.rs:169
