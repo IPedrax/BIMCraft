@@ -52,7 +52,10 @@ impl BimApp {
         };
         if gone > 0 && count > 1 {
             said.push(' ');
-            said.push_str(&tf("Deleted, with fewer than two left: {}", &[&gone.to_string()]));
+            said.push_str(&match gone {
+                1 => t("1 of them was deleted: it had fewer than two lines left.").to_string(),
+                n => tf("{} of them were deleted: they had fewer than two lines left.", &[&n.to_string()]),
+            });
         }
         ui.horizontal_wrapped(|ui| {
             ui.label(said);
@@ -62,7 +65,8 @@ impl BimApp {
         });
     }
 
-    /// Opens the view of the first of them, with those of that view that are left selected, and what they measure in sight.
+    /// Opens the view of the first of them, with those of that view that are left selected, and what they measure in sight, selected
+    /// itself when none of them is left.
     fn show_dimensions_lost(&mut self) {
         let lost = std::mem::take(&mut self.dimensions_lost);
         let Some(view) = lost.first().map(|l| l.view) else { return };
@@ -82,6 +86,12 @@ impl BimApp {
             }
         }
         self.selection = here.iter().filter(|l| !l.deleted).map(|l| l.id).collect();
+        // With none of them left, what they measured shows where they were.
+        if self.selection.is_empty() {
+            self.selection = on.into_iter().filter(|id| model.elements.get(*id).is_some()).collect();
+            self.selection.sort_unstable();
+            self.selection.dedup();
+        }
         // Those of the other views are still to be shown.
         self.dimensions_lost = lost.into_iter().filter(|l| l.view != view).collect();
     }
