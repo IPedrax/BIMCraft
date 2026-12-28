@@ -670,6 +670,60 @@ fn an_import_selects_its_buildings_and_offers_build_shell_for_them() {
     assert_eq!(count(&h, "wall"), 4 + 8);
 }
 
+/// The first house's own inside: two rooms and the door between them, on the ground, and one room over both.
+fn indoor_reply() -> String {
+    let at = |x: f64, y: f64| format!(r#"{{"lat":{},"lon":{}}}"#, HOME.1 + y * 0.000_18, HOME.0 + x * 0.000_2);
+    let room = |id: u32, x0: f64, x1: f64, tags: &str| {
+        let ring = [at(x0, 0.0), at(x1, 0.0), at(x1, 1.0), at(x0, 1.0), at(x0, 0.0)].join(",");
+        format!(r#"{{"type":"way","id":{id},"geometry":[{ring}],"tags":{{"indoor":"room",{tags}}}}}"#)
+    };
+    let door =
+        format!(r#"{{"type":"node","id":40,"lat":{},"lon":{},"tags":{{"door":"yes","level":"0"}}}}"#, HOME.1 + 0.000_09, HOME.0 + 0.000_1);
+    format!(
+        r#"{{"version":0.6,"elements":[{},{},{},{door}]}}"#,
+        room(30, 0.0, 0.5, r#""level":"0","name":"Kitchen""#),
+        room(31, 0.5, 1.0, r#""level":"0","name":"Parlour""#),
+        room(32, 0.0, 1.0, r#""level":"1","name":"Attic""#)
+    )
+}
+
+#[test]
+fn floor_plans_are_fetched_for_the_building_selected_and_its_ground_floor_is_shown() {
+    let mut h = located(Arc::new(Fake::new()));
+    press(&mut h, "Site");
+    press(&mut h, "Indoor Plans");
+    assert!(h.state().status.error, "nothing is selected: {}", h.state().status.text);
+    press(&mut h, "Import from OpenStreetMap");
+    fetch(&mut h);
+    until_fetched(&mut h);
+    press(&mut h, "Close");
+    let house = |e: &Element| matches!(e, Element::Mass(m) if m.params.get("OSM Id") == Some(&json!("way/1")));
+    let mass = h.state().session.model.elements.iter().find(|(_, e)| house(e)).map(|(id, _)| *id).unwrap();
+    h.state_mut().selection = vec![mass];
+    let fake = Arc::new(Fake { osm: indoor_reply(), ..Fake::new() });
+    h.state_mut().session.geo = Some(fake.clone());
+    let (steps, rooms) = (h.state().session.steps(false).len(), count(&h, "room"));
+    press(&mut h, "Indoor Plans");
+    assert!(query_shown(&h).contains("way[\"indoor\"]"), "what will be asked is shown");
+    fetch(&mut h);
+    until_fetched(&mut h);
+    assert_eq!((*fake.asked.lock().unwrap(), h.state().session.steps(false).len()), (1, steps + 1), "asked once, one undo step");
+    assert_eq!((count(&h, "room") - rooms, count(&h, "door")), (3, 1));
+    assert!(h.query_by_label_contains("3 rooms").is_some(), "what was made is said");
+    assert!(h.query_by_label_contains("OpenStreetMap contributors").is_some(), "with its credit");
+    press(&mut h, "Close");
+    // Again, it says there are plans already, in the box, until they are to be made again.
+    h.state_mut().selection = vec![mass];
+    press(&mut h, "Indoor Plans");
+    fetch(&mut h);
+    until_fetched(&mut h);
+    assert!(h.query_by_label_contains("has floor plans already").is_some());
+    pick(&mut h, Role::CheckBox, "Make again the plans a building has already");
+    fetch(&mut h);
+    until_fetched(&mut h);
+    assert_eq!(count(&h, "room") - rooms, 3);
+}
+
 /// Site > Import Toposurface > `source`.
 fn terrain_from(h: &mut Harness<BimApp>, source: &str) {
     press(h, "Site");

@@ -230,6 +230,7 @@ pub static ALL: &[Capability] = &[
             "fetch_osm",
             "import_osm",
             "building_shell",
+            "osm_floor_plans",
             "fetch_elevation",
             "landxml_import",
             "landxml_info",

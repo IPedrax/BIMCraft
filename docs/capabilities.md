@@ -120,7 +120,7 @@ How do I place plants, hedges and planting areas from a plant database?
 
 How do I bring in OpenStreetMap's buildings, elevation data or a LandXML survey?
 
-- Commands: `fetch_osm`, `import_osm`, `building_shell`, `fetch_elevation`, `landxml_import`, `landxml_info`, `landxml_export`, `georeference`
+- Commands: `fetch_osm`, `import_osm`, `building_shell`, `osm_floor_plans`, `fetch_elevation`, `landxml_import`, `landxml_info`, `landxml_export`, `georeference`
 - Docs: `docs/areas/osm-import.md`, `docs/areas/geofetch.md`, `docs/areas/landxml.md`
 
 ## structure
