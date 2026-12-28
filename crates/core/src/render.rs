@@ -50,7 +50,7 @@ mod joins;
 pub mod lit;
 mod pick;
 use dimensions::dimension;
-pub use dimensions::{DimensionLabel, WitnessLine, witness_lines};
+pub use dimensions::{DimensionLabel, TextSnap, TextSnaps};
 
 /// Where dimension `d`'s numbers stand in its view's plane, model mm: where each is drawn, its segment's centre for a
 /// leader, the centre its manual offset is measured from, its size and whether it draws a leader line.

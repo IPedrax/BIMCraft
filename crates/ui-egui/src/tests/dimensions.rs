@@ -184,6 +184,83 @@ fn dragging_a_dimension_number_moves_it_and_a_far_one_draws_a_leader() {
     assert!((off[0] - 500.0).abs() < 20.0 && (off[1] - 1500.0).abs() < 20.0, "{off:?}");
 }
 
+/// The model point shown at `p` on the screen.
+fn under(h: &Harness<BimApp>, p: egui::Pos2) -> P2 {
+    let (o, unit) = (h.state().screen(P2(0.0, 0.0)), h.state().screen(P2(1000.0, 0.0)));
+    let px = 1000.0 / f64::from(unit.x - o.x);
+    P2(f64::from(p.x - o.x) * px, f64::from(o.y - p.y) * px)
+}
+
+#[test]
+fn a_dragged_number_snaps_level_with_its_place_and_goes_back_to_it() {
+    let script = format!("{BOX}\ndimension {{\"refs\": [[100, 3000], [7900, 3000]], \"at\": [4000, -1000]}}");
+    let mut h = app_at(&script, 0.05);
+    let id = ids(&h, "dimension")[0];
+    let at = |h: &Harness<BimApp>| bimcraft_core::render::dimension_text_places(&h.state().session.model, &dimension(h, id))[0].at;
+    let own = at(&h);
+    // 100 mm is 5 px here: it stays in its row. The guide is there while it is held, not after.
+    let (from, to) = (h.state().screen(own), h.state().screen(own + P2(1500.0, 100.0)));
+    h.hover_at(from);
+    h.run();
+    h.event(Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    h.run();
+    h.hover_at(to);
+    h.run();
+    h.run();
+    assert_eq!(h.state().canvas.dimension_text_drag.map(|d| d.guides()), Some(1));
+    h.event(Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    h.run();
+    let off = dimension(&h, id).text_offset(0).expect("moved");
+    assert!((off[0] - 1500.0).abs() < 20.0 && off[1].abs() < 1e-6, "{off:?}");
+    // By its grip, back to within reach of where it was: the dimension lays it again.
+    let grip = h.get_by_label_contains("Move number").rect().center();
+    let now = at(&h);
+    let grip = under(&h, grip);
+    drag(&mut h, grip, grip + (own - now) + P2(80.0, -60.0));
+    assert_eq!(dimension(&h, id).text_offset(0), None);
+    assert_eq!(at(&h), own);
+    // Zoomed in, it still stands off the end of the number, which is drawn larger.
+    let level = h.state().session.model.levels()[0].0;
+    h.state_mut().canvas.zoom(level, 4.0);
+    h.state_mut().canvas.centre(level, own);
+    h.run();
+    h.run();
+    let place = bimcraft_core::render::dimension_text_places(&h.state().session.model, &dimension(&h, id))[0];
+    let off = under(&h, h.get_by_label_contains("Move number").rect().center()) - place.at;
+    assert!(off.length() > place.size[0] / 2.0 && off.length() < place.size[0], "{off:?} off a number {} wide", place.size[0]);
+    // A press on the grip alone moves nothing.
+    let grip = h.get_by_label_contains("Move number").rect().center();
+    let grip = under(&h, grip);
+    click(&mut h, grip);
+    assert_eq!((dimension(&h, id).text_offset(0), h.state().selection.clone()), (None, vec![id]));
+}
+
+#[test]
+fn a_number_has_its_grip_and_snaps_in_a_section_too() {
+    let mut h = app(&format!("{BOX}\nsection {{\"name\": \"Across\", \"start\": [4000, -2000], \"end\": [4000, 8000]}}"));
+    let view = ids(&h, "section")[0];
+    h.state_mut().open_sheet(Sheet::Section(view));
+    h.run();
+    // Up from Level 1 to Level 2, so the number reads up the page.
+    h.state_mut().tool = Tool::Dimension(DimMode::Aligned, Vec::new());
+    h.run();
+    let top = h.state().session.model.levels()[1].1.elevation;
+    for q in [P2(5000.0, 0.0), P2(5000.0, top), P2(9000.0, top / 2.0)] {
+        click(&mut h, q);
+    }
+    key(&mut h, Key::Escape);
+    let id = ids(&h, "dimension")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    h.run();
+    let grip = h.get_by_label_contains("Move number").rect().center();
+    let grip = under(&h, grip);
+    let px = 1.0 / h.state().screen(P2(1.0, 0.0)).distance(h.state().screen(P2(0.0, 0.0)));
+    drag(&mut h, grip, grip + P2(5.0 * f64::from(px), 60.0 * f64::from(px)));
+    let off = dimension(&h, id).text_offset(0).expect("moved");
+    assert!(off[1] > 40.0 * f64::from(px) && off[0].abs() < 1e-6, "{off:?}");
+}
+
 #[test]
 fn a_selected_dimension_shows_padlocks_and_eq_which_lock_its_segments_and_make_them_equal() {
     let script = format!(
