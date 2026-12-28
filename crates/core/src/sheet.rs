@@ -24,6 +24,7 @@ use crate::{font, schedule, table, view3d};
 mod columns;
 pub(crate) mod detail;
 mod panel;
+pub mod split;
 
 /// Paper px per mm in a sheet's drawing: plan lettering 10 px tall comes out 2 mm on paper.
 pub const DENSITY: f64 = 5.0;
@@ -203,6 +204,19 @@ pub fn size(m: &Model, view: impl Key, scale: f64) -> Option<P2> {
 /// [`size`] on sheet `on`: a schedule that lists only what the sheet's plans show is as long as it is there.
 pub fn size_on(m: &Model, on: Option<Id>, view: impl Key, scale: f64) -> Option<P2> {
     framing_in(m, &Work::new(), view, scale, on).map(|v| P2(f64::from(v.width) / DENSITY, f64::from(v.height) / DENSITY))
+}
+
+/// What viewport `vp` shows, framed: a schedule it splits, as its blocks stand ([`split`]).
+fn framing_of(m: &Model, work: &Work, vp: &Viewport) -> Option<View> {
+    match split::size(m, vp) {
+        Some((width, height)) => Some(View { angle: 0.0, scale: 1.0, cx: 0.0, cy: 0.0, width, height }),
+        None => framing_in(m, work, vp.view, vp.scale, m.elements.id(vp.sheet)),
+    }
+}
+
+/// How much paper viewport `vp` takes, mm, unturned and without its title.
+pub fn viewport_size(m: &Model, vp: &Viewport) -> Option<P2> {
+    framing_of(m, &Work::new(), vp).map(|v| P2(f64::from(v.width) / DENSITY, f64::from(v.height) / DENSITY))
 }
 
 /// How much paper schedule `sc` takes, mm: its own table's size, for one not yet in the model (a
@@ -499,7 +513,7 @@ pub fn frame(m: &Model, id: impl Key) -> Option<(View, (f32, f32))> {
 /// bottom right, bottom left of the plain frame, with the annotation its margins keep past it. None when it isn't a viewport or its view can't be framed.
 pub fn corners(m: &Model, id: impl Key) -> Option<[P2; 4]> {
     let Some(Element::Viewport(vp)) = m.elements.get(id) else { return None };
-    let P2(w, h) = size_on(m, m.elements.id(vp.sheet), vp.view, vp.scale)?;
+    let P2(w, h) = viewport_size(m, vp)?;
     let (sin, cos) = crate::render::sin_cos_degrees(vp.angle);
     let (sin, cos) = (f64::from(sin), f64::from(cos));
     let at = |(x, y): (f64, f64)| P2(vp.at.0 + x * cos - y * sin, vp.at.1 + x * sin + y * cos);
@@ -511,7 +525,7 @@ pub fn corners(m: &Model, id: impl Key) -> Option<[P2; 4]> {
 /// [`frame`], a section's of `work`.
 fn frame_in(m: &Model, work: &Work, id: impl Key) -> Option<(View, (f32, f32))> {
     let Some(Element::Viewport(vp)) = m.elements.get(id) else { return None };
-    let view = framing_in(m, work, vp.view, vp.scale, m.elements.id(vp.sheet))?;
+    let view = framing_of(m, work, vp)?;
     let (x, y) = page(m.sheet_paper(vp.sheet)?).px(vp.at);
     Some((view, (x - view.width as f32 / 2.0, y - view.height as f32 / 2.0)))
 }
@@ -1046,6 +1060,14 @@ fn footprint(
     Some(b)
 }
 
+/// The box around `size` mm of paper turned `angle` about its centre, relative to it.
+fn turned(P2(w, h): P2, angle: f64) -> [f64; 4] {
+    let (s, c) = crate::render::sin_cos_degrees(angle);
+    let (s, c) = (f64::from(s).abs(), f64::from(c).abs());
+    let (across, up) = ((w * c + h * s) / 2.0, (w * s + h * c) / 2.0);
+    [-across, -up, across, up]
+}
+
 /// Where views go by default on a sheet: the box they keep inside (its title block's drawing area, else the border 5 mm
 /// in), the title block they keep clear of (none in a drawing area, or on a sheet with no title block), the middle the
 /// first goes in, and the paper, mm.
@@ -1128,12 +1150,26 @@ pub fn spot(m: &Model, sheet: impl Key, view: impl Key, scale: f64, angle: f64) 
 }
 
 fn spot_with_title(m: &Model, sheet: Guid, view: impl Key, scale: f64, angle: f64, detail_number: Option<u64>, title: &TitleStyle) -> P2 {
-    free_spot(m, sheet, view, scale, angle, detail_number, title).unwrap_or_else(|| {
-        // Keep overflow backgrounds wholly beyond the paper so they cannot erase its border or title block.
-        let Room { middle, paper, inside, .. } = room(m, sheet);
-        let right = placed(m, sheet).iter().map(|b| b[2]).reduce(f64::max).unwrap_or(inside[2]);
-        P2(right.max(paper.0) + GAP - footprint(m, sheet, view, scale, angle, detail_number, title).unwrap_or([0.0; 4])[0], middle.1)
-    })
+    free_spot(m, sheet, view, scale, angle, detail_number, title)
+        .unwrap_or_else(|| past_paper(m, sheet, footprint(m, sheet, view, scale, angle, detail_number, title).unwrap_or([0.0; 4])))
+}
+
+/// Where what takes `taken` goes when the paper has no room for it.
+fn past_paper(m: &Model, sheet: Guid, taken: [f64; 4]) -> P2 {
+    // Keep overflow backgrounds wholly beyond the paper so they cannot erase its border or title block.
+    let Room { middle, paper, inside, .. } = room(m, sheet);
+    let right = placed(m, sheet).iter().map(|b| b[2]).reduce(f64::max).unwrap_or(inside[2]);
+    P2(right.max(paper.0) + GAP - taken[0], middle.1)
+}
+
+/// Where a schedule's viewport `size` mm large, turned `angle`, goes on sheet `sheet` when not told; and whether the paper
+/// holds it there.
+pub fn clear_spot(m: &Model, sheet: impl Key, size: P2, angle: f64) -> (P2, bool) {
+    let (sheet, taken) = (m.guid(sheet), turned(size, angle));
+    match free_box(m, sheet, taken) {
+        Some(at) => (at, true),
+        None => (past_paper(m, sheet, taken), false),
+    }
 }
 
 /// The footprints of the views on sheet `sheet`, where they stand.
@@ -1141,6 +1177,9 @@ fn placed(m: &Model, sheet: Guid) -> Vec<[f64; 4]> {
     m.on_sheet(sheet)
         .into_iter()
         .filter_map(|id| match m.elements.get(id) {
+            Some(Element::Viewport(v)) if v.sheet == sheet && (v.split.is_some() || v.continues.is_some()) => {
+                Some(moved(turned(viewport_size(m, v)?, v.angle), v.at))
+            }
             Some(Element::Viewport(v)) if v.sheet == sheet => {
                 Some(moved(footprint(m, sheet, v.view, v.scale, v.angle, v.detail_number, &TitleStyle::of(m, v))?, v.at))
             }
@@ -1151,8 +1190,12 @@ fn placed(m: &Model, sheet: Guid) -> Vec<[f64; 4]> {
 
 /// [`spot`] when it finds view `view` at 1 : `scale` a place in the sheet's room; none when the view must go off the paper.
 fn free_spot(m: &Model, sheet: Guid, view: impl Key, scale: f64, angle: f64, detail_number: Option<u64>, title: &TitleStyle) -> Option<P2> {
+    free_box(m, sheet, footprint(m, sheet, view, scale, angle, detail_number, title).unwrap_or([0.0; 4]))
+}
+
+/// The free spot on sheet `sheet` for what takes `taken` about its centre.
+fn free_box(m: &Model, sheet: Guid, taken: [f64; 4]) -> Option<P2> {
     let Room { inside: [west, south, east, north], title: reserved_title, middle, .. } = room(m, sheet);
-    let taken = footprint(m, sheet, view, scale, angle, detail_number, title).unwrap_or([0.0; 4]);
     let placed = placed(m, sheet);
     let reserved: Vec<[f64; 4]> = placed.iter().copied().chain(reserved_title).collect();
     // Candidate coordinates subtract and add half sizes; tolerate only their floating-point roundoff.
@@ -1477,6 +1520,7 @@ fn draw_lines(
 /// A schedule's table: its headings; its rows' cells as shown, its totals' last; each column's width, px and how its heading
 /// and cells align and its heading is turned; whether it has totals; its four zones' faces; its title, row heights, padding,
 /// vertical alignment, striping, conditional looks and rules.
+#[derive(Clone)]
 struct Table {
     /// The title as drawn: the schedule's name in the title zone's letter case.
     title: String,
@@ -1494,8 +1538,12 @@ struct Table {
     total_alignments: Vec<schedule::Alignment>,
     total_orientations: Vec<schedule::HeadingOrientation>,
     total_verticals: Vec<schedule::VerticalAlignment>,
-    /// Which rows are totals: its groups' and, last, its grand total.
-    totals: Vec<bool>,
+    /// What each row is.
+    kinds: Vec<Reading>,
+    /// Headings that stand over several columns' own: the first of them, the one after the last, and what it says.
+    over: Vec<(usize, usize, String)>,
+    /// The height they take at the top of the heading row, px; 0 without one.
+    over_h: f32,
     /// The project text type it is lettered in; none keeps the built-in single-stroke lettering.
     #[cfg_attr(not(test), allow(dead_code))]
     lettering: Option<crate::text::TextType>,
@@ -1527,6 +1575,45 @@ struct Table {
     border_line_style: Option<String>,
     border_weight_mm: Option<f64>,
 }
+
+/// What a row of a laid-out table is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reading {
+    /// An element's, or some elements': which of them, down the table.
+    Cells(usize),
+    /// A group's heading, across the table, `level` groups in.
+    Opens {
+        level: usize,
+    },
+    /// A group's totals: what they are of is said across the columns from the first of these to before the second.
+    Closes {
+        from: usize,
+        to: usize,
+    },
+    Totals,
+}
+
+impl Reading {
+    /// Whether it is lettered as totals are.
+    fn sums(self) -> bool {
+        matches!(self, Reading::Closes { .. } | Reading::Totals)
+    }
+
+    /// The columns text stands across in a table of `n`, where it does.
+    fn across(self, n: usize) -> Option<(usize, usize)> {
+        match self {
+            Reading::Opens { .. } => Some((0, n)),
+            Reading::Closes { from, to } if to > from + 1 => Some((from, to)),
+            _ => None,
+        }
+    }
+}
+
+/// What a group's heading and what its totals are of are lettered in, over their own face.
+const HEADED: schedule::CellLook = schedule::CellLook { text_color: None, background: None, bold: true };
+
+/// How far in a group's heading stands for each group round it, px.
+const INDENT: f32 = 3.0 * DENSITY as f32;
 
 /// Which part of a column a line belongs to, for its own border line style: its heading's lines, its cells' lines, or
 /// the line under the heading shared by both (the heading's style, else the cells').
@@ -1562,7 +1649,7 @@ impl ColumnBorders {
 
 /// Schedule `sc`, laid out as sheet `on` has it.
 fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table {
-    let empty = schedule::Table { columns: Vec::new(), rows: Vec::new(), ids: Vec::new(), totals: None, footers: Vec::new() };
+    let empty = schedule::Table { columns: Vec::new(), rows: Vec::new(), ids: Vec::new(), totals: None, bands: Vec::new() };
     let kept = schedule::table_kept_on(m, view, sc, on).ok();
     let t = kept.as_deref().unwrap_or(&empty);
     let base = sc.text_type.as_ref().and_then(|n| m.text_types.get(n).cloned());
@@ -1630,13 +1717,7 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
         let text = if v.is_string() { raw } else { schedule::affixed(c.total_prefix.as_deref(), c.total_suffix.as_deref(), raw) };
         schedule::in_case(&text, c.total_case)
     };
-    let mut totals: Vec<bool> = (0..t.rows.len()).map(|j| t.is_footer(j)).collect();
-    let mut rows: Vec<Vec<String>> = t
-        .rows
-        .iter()
-        .zip(&totals)
-        .map(|(r, total)| r.iter().zip(&t.columns).map(|(v, c)| if *total { said_total(c, v) } else { said(c, v) }).collect())
-        .collect();
+    let mut rows: Vec<Vec<String>> = t.rows.iter().map(|r| r.iter().zip(&t.columns).map(|(v, c)| said(c, v)).collect()).collect();
     let mut photos: BTreeMap<(usize, usize), crate::texture::Picture> = BTreeMap::new();
     for (i, c) in t.columns.iter().enumerate().filter(|(_, c)| c.kind == schedule::Kind::Image) {
         for (j, (row, ids)) in rows.iter_mut().zip(&t.ids).enumerate() {
@@ -1646,15 +1727,14 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
             }
         }
     }
-    if let Some(sums) = &t.totals {
-        let mut row: Vec<String> = sums.iter().zip(&t.columns).map(|(v, c)| said_total(c, v)).collect();
+    if let Some(totals) = &t.totals {
+        let mut row: Vec<String> = totals.iter().zip(&t.columns).map(|(v, c)| said_total(c, v)).collect();
         if let Some(first) = row.first_mut().filter(|f| f.is_empty()) {
             let label = sc.total_label.clone().unwrap_or_else(|| m.language.word(schedule::summary_word(sc)).to_string());
             let total_case = t.columns.first().map_or_else(|| app.zone_case(schedule::Zone::Total), |c| c.total_case);
             *first = schedule::in_case(&label, total_case);
         }
         rows.push(row);
-        totals.push(true);
     }
     let mut looks: Vec<Vec<schedule::CellLook>> = t
         .rows
@@ -1663,6 +1743,66 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
         .map(|row| row.iter().zip(&t.columns).map(|(v, c)| schedule::cell_look(&sc.conditional, &c.field, c.kind, v, m.units)).collect())
         .collect();
     schedule::snapshot::mark(m, view, sc, t, &mut looks);
+    let mut kinds: Vec<Reading> = (0..t.rows.len()).map(Reading::Cells).collect();
+    if !t.bands.is_empty() {
+        // The groups' headings and footers take their places between the rows.
+        let (mut plain, mut dressed) = (std::mem::take(&mut rows).into_iter(), std::mem::take(&mut looks).into_iter());
+        let mut pictures = std::mem::take(&mut photos);
+        kinds.clear();
+        for line in t.lines() {
+            match line {
+                schedule::groups::Line::Row(r) => {
+                    let j = rows.len();
+                    for ((_, i), p) in pictures.extract_if((r, 0)..=(r, usize::MAX), |_, _| true) {
+                        photos.insert((j, i), p);
+                    }
+                    rows.extend(plain.next());
+                    looks.extend(dressed.next());
+                    kinds.push(Reading::Cells(r));
+                }
+                schedule::groups::Line::Band(b) => {
+                    let Some(band) = t.bands.get(b) else { continue };
+                    let n = t.columns.len();
+                    let mut cells = vec![String::new(); n];
+                    let says = schedule::groups::said(m, band);
+                    if band.footer {
+                        for ((text, c), v) in cells.iter_mut().zip(&t.columns).zip(&band.cells) {
+                            *text = said_total(c, v);
+                        }
+                        let from = band.cells.iter().position(serde_json::Value::is_null).unwrap_or(n);
+                        let to = (from..n).find(|i| band.cells.get(*i).is_some_and(|v| !v.is_null())).unwrap_or(n);
+                        if let Some(text) = cells.get_mut(from) {
+                            *text = schedule::in_case(&says, app.zone_case(schedule::Zone::Total));
+                        }
+                        kinds.push(Reading::Closes { from, to });
+                    } else {
+                        if let Some(text) = cells.first_mut() {
+                            *text = schedule::in_case(&says, app.zone_case(schedule::Zone::Heading));
+                        }
+                        kinds.push(Reading::Opens { level: band.level });
+                    }
+                    rows.push(cells);
+                    looks.push(vec![schedule::CellLook::default(); n]);
+                }
+            }
+        }
+        rows.extend(plain);
+        looks.extend(dressed);
+    }
+    if t.totals.is_some() {
+        kinds.push(Reading::Totals);
+    }
+    // Columns side by side with the same heading over theirs share it.
+    let mut over: Vec<(usize, usize, String)> = Vec::new();
+    for (i, c) in t.columns.iter().enumerate() {
+        let Some(text) = c.over.as_deref().map(|o| schedule::in_case(m.language.word(o), app.zone_case(schedule::Zone::Heading))) else {
+            continue;
+        };
+        match over.last_mut() {
+            Some((_, to, last)) if *to == i && *last == text => *to = i + 1,
+            _ => over.push((i, i + 1, text)),
+        }
+    }
     let mut headings: Vec<String> = t
         .columns
         .iter()
@@ -1685,21 +1825,30 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
     let pad_y = app.cell_padding_mm.map(|mm| (mm * DENSITY) as f32).unwrap_or(PAD / 2.0);
     let wrap = app.wrap.unwrap_or(false);
     let vertical_align = app.vertical_alignment.unwrap_or_default();
-    let total_row = |j: usize| totals.get(j).copied().unwrap_or(false);
+    let columns = t.columns.len();
+    let kind = |j: usize| kinds.get(j).copied().unwrap_or(Reading::Totals);
+    // The face row `j` is lettered in at column `i`; a group's heading, as the headings are.
+    let face_of = |j: usize, i: usize| match kind(j) {
+        Reading::Opens { .. } => heading_faces.get(i),
+        k if k.sums() => total_faces.get(i),
+        _ => cell_faces.get(i),
+    };
+    // What stands across several columns, which no one of them is widened for.
+    let stands_across = |j: usize, i: usize| kind(j).across(columns).is_some_and(|(from, _)| from == i);
     // A column's own width on paper, else fitted to its heading (horizontal) and its widest cell; a turned heading fits its
     // column's lettering height alone.
-    let widths: Vec<f32> = (0..t.columns.len())
+    let mut widths: Vec<f32> = (0..t.columns.len())
         .map(|i| {
             if let Some(mm) = t.columns[i].width_mm {
                 return (mm * DENSITY) as f32;
             }
-            let (heading_face, cell_face, total_face) = (&heading_faces[i], &cell_faces[i], &total_faces[i]);
+            let (heading_face, cell_face) = (&heading_faces[i], &cell_faces[i]);
             let vertical = orientations.get(i) == Some(&schedule::HeadingOrientation::Vertical);
             let heading = if vertical { 0.0 } else { headings.get(i).map_or(0.0, |h| heading_face.measure(h)) };
             let mut widest = heading;
-            for (j, row) in rows.iter().enumerate() {
-                if let Some(text) = row.get(i) {
-                    widest = widest.max(if total_row(j) { total_face.measure(text) } else { cell_face.measure(text) });
+            for (j, row) in rows.iter().enumerate().filter(|(j, _)| !stands_across(*j, i)) {
+                if let (Some(text), Some(face)) = (row.get(i), face_of(j, i)) {
+                    widest = widest.max(face.measure(text));
                 }
             }
             let narrowest = if vertical { 2.0 * pad_x + cell_face.text_height() } else { 0.0 };
@@ -1707,6 +1856,25 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
             widest.max(narrowest) + 2.0 * pad_x
         })
         .collect();
+    // Columns too narrow together for what stands across them: the last of them fitted to its contents makes the room.
+    let mut across: Vec<(usize, usize, f32)> =
+        over.iter().filter_map(|(from, to, text)| Some((*from, *to, heading_faces.get(*from)?.measure(text)))).collect();
+    for (j, row) in rows.iter().enumerate() {
+        let k = kind(j);
+        if let Some((from, to)) = k.across(columns)
+            && let (Some(text), Some(face)) = (row.get(from), face_of(j, from))
+        {
+            let inset = if let Reading::Opens { level } = k { INDENT * level as f32 } else { 0.0 };
+            across.push((from, to, face.with_look(HEADED).measure(text) + inset));
+        }
+    }
+    for (from, to, wide) in across {
+        let short = wide + 2.0 * pad_x - widths.get(from..to).unwrap_or_default().iter().sum::<f32>();
+        let free = (from..to).rev().find(|i| t.columns.get(*i).is_some_and(|c| c.width_mm.is_none()));
+        if let Some(w) = free.and_then(|i| widths.get_mut(i)).filter(|_| short > 0.0) {
+            *w += short;
+        }
+    }
     // With wrapping, text in a column of its own width breaks at spaces to fit its inner width.
     if wrap {
         for (i, width) in widths.iter().enumerate() {
@@ -1719,9 +1887,8 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
             {
                 *text = wrap_text(&heading_faces[i], text, inner);
             }
-            for (j, row) in rows.iter_mut().enumerate() {
-                if let Some(text) = row.get_mut(i) {
-                    let face = if total_row(j) { &total_faces[i] } else { &cell_faces[i] };
+            for (j, row) in rows.iter_mut().enumerate().filter(|(j, _)| !stands_across(*j, i)) {
+                if let (Some(text), Some(face)) = (row.get_mut(i), face_of(j, i)) {
                     *text = wrap_text(face, text, inner);
                 }
             }
@@ -1747,11 +1914,13 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
         }
     }
     let head_min = row.max(heading_auto).max(heading_h + 2.0 * pad_y).max(if any_turned { turned + 2.0 * pad_x } else { 0.0 });
-    let head = app.heading_height_mm.map(|mm| (mm * DENSITY) as f32).unwrap_or(head_min).max(heading_h + 2.0 * pad_y).max(if any_turned {
-        turned + 2.0 * pad_x
-    } else {
-        0.0
-    });
+    let over_h = over.iter().filter_map(|(i, ..)| heading_faces.get(*i)).map(auto_row).fold(0.0f32, f32::max);
+    let head = over_h
+        + app.heading_height_mm.map(|mm| (mm * DENSITY) as f32).unwrap_or(head_min).max(heading_h + 2.0 * pad_y).max(if any_turned {
+            turned + 2.0 * pad_x
+        } else {
+            0.0
+        });
     let title_visible = app.title_visible.unwrap_or(true);
     let title_turned = app.title.orientation.unwrap_or_default() == schedule::HeadingOrientation::Vertical;
     let title_row = if title_visible {
@@ -1765,16 +1934,9 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
     };
     let mut row_heights = Vec::with_capacity(rows.len());
     for (j, cells) in rows.iter().enumerate() {
-        let is_total = total_row(j);
-        let content = cells
-            .iter()
-            .enumerate()
-            .filter_map(|(i, text)| {
-                let face = if is_total { total_faces.get(i) } else { cell_faces.get(i) }?;
-                Some(face.block_height(text))
-            })
-            .fold(0.0f32, f32::max)
-            + 2.0 * pad_y;
+        let is_total = kind(j).sums();
+        let content =
+            cells.iter().enumerate().filter_map(|(i, text)| Some(face_of(j, i)?.block_height(text))).fold(0.0f32, f32::max) + 2.0 * pad_y;
         let base = if is_total {
             app.total_height_mm.map(|mm| (mm * DENSITY) as f32).unwrap_or(total_auto)
         } else {
@@ -1798,7 +1960,9 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
         total_alignments,
         total_orientations,
         total_verticals,
-        totals,
+        kinds,
+        over,
+        over_h,
         lettering: base,
         title_face,
         heading_faces,
@@ -1947,16 +2111,27 @@ fn draw_rule(
 
 /// Schedule `sc` as a ruled table from its top left corner at `(x, y)` px: its title, then its
 /// headings and its rows, a column each, its totals under a heavier rule.
-fn table(d: &mut Drawing, m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>, (x, y): (f32, f32)) {
+fn table(d: &mut Drawing, m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>, at: (f32, f32)) {
     let t = table_of(m, view, sc, on);
-    if t.rows.is_empty()
-        && let Some(note) = schedule::nothing_shown(m, sc, on)
+    if t.rows.is_empty() {
+        note_empty(d, m, sc, on);
+    }
+    draw_table(d, m, &t, at);
+}
+
+/// Notes why schedule `sc` on sheet `on` lists nothing, where it lists what plans show and they show nothing of it.
+fn note_empty(d: &mut Drawing, m: &Model, sc: &Schedule, on: Option<Id>) {
+    if let Some(note) = schedule::nothing_shown(m, sc, on)
         && d.notes.len() < 32
         && !d.notes.contains(&note)
     {
         d.notes.push(note);
     }
-    let (w, h) = table_size(&t);
+}
+
+/// Table `t`, laid out, from its top left corner at `(x, y)` px.
+fn draw_table(d: &mut Drawing, m: &Model, t: &Table, (x, y): (f32, f32)) {
+    let (w, h) = table_size(t);
     // On whole pixels, so its rules come out crisp.
     let (x, y, w, h) = (x.round(), y.round(), w as f32, h as f32);
     let fill = |d: &mut Drawing, x0: f32, y0: f32, x1: f32, y1: f32, color: Rgb| {
@@ -1995,12 +2170,12 @@ fn table(d: &mut Drawing, m: &Model, view: Option<Id>, sc: &Schedule, on: Option
             let a = col_lefts[i];
             let b = a + width;
             if a > cursor + 0.01 {
-                draw_rule(d, m, &t, rule, default_pen, default_on, vec![(cursor, y0), (a, y0)], false);
+                draw_rule(d, m, t, rule, default_pen, default_on, vec![(cursor, y0), (a, y0)], false);
             }
             cursor = cursor.max(b);
         }
         if cursor < x + w - 0.01 {
-            draw_rule(d, m, &t, rule, default_pen, default_on, vec![(cursor, y0), (x + w, y0)], false);
+            draw_rule(d, m, t, rule, default_pen, default_on, vec![(cursor, y0), (x + w, y0)], false);
         }
     };
     // A contour side is already known to be shown (its own edge switch or rule decided it), so this draws it in the
@@ -2009,7 +2184,7 @@ fn table(d: &mut Drawing, m: &Model, view: Option<Id>, sc: &Schedule, on: Option
         draw_line(
             d,
             m,
-            &t,
+            t,
             pts,
             closed,
             rule.line_style.as_deref().or(t.border_line_style.as_deref()),
@@ -2043,7 +2218,7 @@ fn table(d: &mut Drawing, m: &Model, view: Option<Id>, sc: &Schedule, on: Option
             BorderZone::Cells => b.cell_style.as_deref(),
             BorderZone::Boundary => b.heading_style.as_deref().or(b.cell_style.as_deref()),
         };
-        draw_line(d, m, &t, pts, closed, style, b.pen, None, b.weight_mm, Pen::FINE);
+        draw_line(d, m, t, pts, closed, style, b.pen, None, b.weight_mm, Pen::FINE);
     };
     // Fills first, behind all rules and lettering: zone backgrounds, then a stripe on every other body row, then any
     // conditional background cell by cell.
@@ -2065,12 +2240,16 @@ fn table(d: &mut Drawing, m: &Model, view: Option<Id>, sc: &Schedule, on: Option
     for (j, row) in t.rows.iter().enumerate() {
         let row_top = row_tops[j];
         let row_h = t.row_heights[j];
-        let is_total = t.totals.get(j).copied().unwrap_or(false);
-        let stripe_here = !is_total && j % 2 == 1 && t.stripe.is_some();
+        let kind = t.kinds.get(j).copied().unwrap_or(Reading::Totals);
+        let stripe_here = matches!(kind, Reading::Cells(r) if r % 2 == 1) && t.stripe.is_some();
         let mut left = x;
         for i in 0..row.len() {
             let width = t.widths.get(i).copied().unwrap_or(0.0);
-            let face = if is_total { t.total_faces.get(i) } else { t.cell_faces.get(i) };
+            let face = match kind {
+                Reading::Opens { .. } => t.heading_faces.get(i),
+                k if k.sums() => t.total_faces.get(i),
+                _ => t.cell_faces.get(i),
+            };
             let bg = if stripe_here { t.stripe } else { face.and_then(|f| f.background) };
             if let Some(bg) = bg {
                 fill(d, left, row_top, left + width, row_top + row_h, bg);
@@ -2124,6 +2303,9 @@ fn table(d: &mut Drawing, m: &Model, view: Option<Id>, sc: &Schedule, on: Option
         for (i, text) in t.headings.iter().enumerate() {
             let width = t.widths.get(i).copied().unwrap_or(0.0);
             let alignment = t.heading_alignments.get(i).copied().unwrap_or_default();
+            // Under the heading it shares with those beside it, where it does.
+            let under = if t.over.iter().any(|(from, to, _)| (*from..*to).contains(&i)) { t.over_h } else { 0.0 };
+            let (top, high) = (top + under, t.head - under);
             let face = t.heading_faces.get(i).unwrap_or(&t.title_face);
             if t.orientations.get(i) == Some(&schedule::HeadingOrientation::Vertical) {
                 // After the quarter turn the heading's width on the page is its lettering height, so alignment places
@@ -2134,7 +2316,7 @@ fn table(d: &mut Drawing, m: &Model, view: Option<Id>, sc: &Schedule, on: Option
                     schedule::Alignment::Center => left + width / 2.0,
                     schedule::Alignment::Right => left + width - t.pad_x - cap / 2.0,
                 };
-                let center = (cx, top + t.head / 2.0);
+                let center = (cx, top + high / 2.0);
                 let start = d.prims.len();
                 draw_text(d, face, text, center.0, center.1);
                 d.rotate_from(start, center, 90.0);
@@ -2147,7 +2329,7 @@ fn table(d: &mut Drawing, m: &Model, view: Option<Id>, sc: &Schedule, on: Option
                     left,
                     width,
                     top,
-                    t.head,
+                    high,
                     alignment,
                     schedule::HeadingOrientation::Horizontal,
                     t.pad_x,
@@ -2157,20 +2339,45 @@ fn table(d: &mut Drawing, m: &Model, view: Option<Id>, sc: &Schedule, on: Option
             }
             left += width;
         }
+        for (from, to, text) in &t.over {
+            let (Some(left), Some(face)) = (col_lefts.get(*from).copied(), t.heading_faces.get(*from)) else { continue };
+            let width = t.widths.get(*from..*to).unwrap_or_default().iter().sum::<f32>();
+            let (across, down) = (schedule::HeadingOrientation::Horizontal, schedule::VerticalAlignment::Middle);
+            draw_lines(d, face, text, left, width, top, t.over_h, schedule::Alignment::Center, across, t.pad_x, down, t.pad_y);
+            let y0 = top + t.over_h;
+            draw_rule(d, m, t, &t.rules.columns, Pen::FINE, true, vec![(left, y0), (left + width, y0)], false);
+        }
         draw_hspans(d, &t.rules.header, Pen::MEDIUM, true, head_bottom, &boundary_over);
     }
     // Rows and their totals: each cell's text in its column's face with any conditional look.
     for (j, cells) in t.rows.iter().enumerate() {
         let row_top = row_tops[j];
         let row_h = t.row_heights[j];
-        let is_total = t.totals.get(j).copied().unwrap_or(false);
+        let kind = t.kinds.get(j).copied().unwrap_or(Reading::Totals);
+        let is_total = kind.sums();
         if j > 0 {
-            let (rule, pen) = if is_total { (&t.rules.totals, Pen::MEDIUM) } else { (&t.rules.rows, Pen::FINE) };
+            let (rule, pen) = if kind == Reading::Totals { (&t.rules.totals, Pen::MEDIUM) } else { (&t.rules.rows, Pen::FINE) };
             draw_hspans(d, rule, pen, true, row_top, &cell_over);
+        }
+        // What stands across several columns; the rest of its row, each under its own.
+        let across = kind.across(n);
+        if let Some((from, to)) = across
+            && let (Some(text), Some(left)) = (cells.get(from), col_lefts.get(from).copied())
+        {
+            let opens = matches!(kind, Reading::Opens { .. });
+            let inset = if let Reading::Opens { level } = kind { INDENT * level as f32 } else { 0.0 };
+            let face = if opens { t.heading_faces.get(from) } else { t.total_faces.get(from) }.unwrap_or(&t.title_face).with_look(HEADED);
+            let width = t.widths.get(from..to).unwrap_or_default().iter().sum::<f32>() - inset;
+            let (way, down) = (schedule::HeadingOrientation::Horizontal, schedule::VerticalAlignment::Middle);
+            draw_lines(d, &face, text, left + inset, width, row_top, row_h, schedule::Alignment::Left, way, t.pad_x, down, t.pad_y);
         }
         let mut left = x;
         for (i, text) in cells.iter().enumerate() {
             let width = t.widths.get(i).copied().unwrap_or(0.0);
+            if across.is_some_and(|(from, to)| (from..to).contains(&i)) {
+                left += width;
+                continue;
+            }
             let (alignment, orientation, vertical) = if is_total {
                 (
                     t.total_alignments.get(i).copied().unwrap_or_default(),
@@ -2223,7 +2430,22 @@ fn table(d: &mut Drawing, m: &Model, view: Option<Id>, sc: &Schedule, on: Option
             if let Some(i) = at {
                 column_line(d, i, vec![(bx, y0), (bx, y1)], false, zone);
             } else if k > 0 && k < n {
-                draw_rule(d, m, &t, &t.rules.columns, Pen::FINE, true, vec![(bx, y0), (bx, y1)], false);
+                // Broken where something stands across it.
+                let mut from =
+                    if zone == BorderZone::Heading && t.over.iter().any(|(a, b, _)| *a < k && k < *b) { y0 + t.over_h } else { y0 };
+                if zone == BorderZone::Cells {
+                    for (kind, (top, high)) in t.kinds.iter().zip(row_tops.iter().zip(&t.row_heights)) {
+                        if kind.across(n).is_some_and(|(a, b)| a < k && k < b) {
+                            if *top > from + 0.01 {
+                                draw_rule(d, m, t, &t.rules.columns, Pen::FINE, true, vec![(bx, from), (bx, *top)], false);
+                            }
+                            from = top + high;
+                        }
+                    }
+                }
+                if y1 > from + 0.01 {
+                    draw_rule(d, m, t, &t.rules.columns, Pen::FINE, true, vec![(bx, from), (bx, y1)], false);
+                }
             }
         }
     }
@@ -2701,6 +2923,7 @@ pub(crate) fn draw_with_projection(m: &Model, id: impl Key, traced: bool) -> Res
     let mut scene = None;
     let mut drawn = Vec::new();
     let work = Work::new();
+    split::note_lost(&mut d, m, guid);
     for (vid, vp) in views {
         let Some((view, (ox, oy))) = frame_in(m, &work, vid) else { continue };
         d.own(Some(vid));
@@ -2710,9 +2933,16 @@ pub(crate) fn draw_with_projection(m: &Model, id: impl Key, traced: bool) -> Res
         let start = d.prims.len();
         d.push(Prim::Fill { rings: vec![vec![(ox, oy), (ox + w, oy), (ox + w, oy + h), (ox, oy + h)]], color: PAPER });
         // A schedule's title is its first row; it has no view title under it.
-        let projection =
-            if traced && traces(m, vp.view) { render::section_trace(m, &work.of(m, vp.view), vp, view).map_err(|_| vid)? } else { None };
-        let titled = view_into(&mut d, m, &work, &mut scene, vp.view, m.elements.id(guid), view, (ox, oy), &mut drawn, projection);
+        let titled = if split::draw(&mut d, m, vp, (ox, oy)) {
+            Some(false)
+        } else {
+            let projection = if traced && traces(m, vp.view) {
+                render::section_trace(m, &work.of(m, vp.view), vp, view).map_err(|_| vid)?
+            } else {
+                None
+            };
+            view_into(&mut d, m, &work, &mut scene, vp.view, m.elements.id(guid), view, (ox, oy), &mut drawn, projection)
+        };
         // The view and its paper turn about its middle; its title, drawn after, stays horizontal.
         d.rotate_from(start, middle, vp.angle);
         if titled != Some(true) {
@@ -2810,6 +3040,40 @@ mod tests {
         let pm = tiny_skia::Pixmap::decode_png(png).unwrap();
         let c = pm.pixel(x as u32, y as u32).unwrap();
         (c.red(), c.green(), c.blue())
+    }
+
+    /// Groups' headings and footers are rows of the table between the elements', and a heading over two columns is over them
+    /// alone.
+    #[test]
+    fn a_grouped_schedule_is_laid_out_with_its_headings_its_footers_and_its_shared_headings() {
+        let mut s = Session::new();
+        s.script(
+            r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
+               wall {"points": [[4000,0],[4000,6000]]}
+               room {"point": [2000, 3000], "name": "Living"}
+               room {"point": [6000, 3000], "name": "Kitchen"}
+               sheet {"name": "Areas"}
+               schedule {"name": "Rooms", "category": "rooms", "fields": ["Name", {"name": "Area", "total": true, "over": "Size"}, {"name": "Perimeter", "over": "Size"}], "sort": [{"field": "Name", "header": true, "footer": true}]}
+               place {"sheet": "A101", "view": "Rooms", "at": [100, 220]}"#,
+        )
+        .unwrap();
+        let (id, sc) =
+            s.model.elements.iter().find_map(|(id, e)| if let Element::Schedule(sc) = e { Some((*id, sc.clone())) } else { None }).unwrap();
+        let t = table_of(&s.model, Some(id), &sc, None);
+        let group = |r: usize| [Reading::Opens { level: 0 }, Reading::Cells(r), Reading::Closes { from: 0, to: 1 }];
+        assert_eq!(t.kinds, [group(0).as_slice(), &group(1), &[Reading::Totals]].concat());
+        let first: Vec<&str> = t.rows.iter().map(|r| r[0].as_str()).collect();
+        assert_eq!(first, ["Kitchen", "Kitchen", "Total Kitchen", "Living", "Living", "Total Living", "Total"]);
+        assert_eq!(t.rows[1][1], t.rows[2][1], "one room, its own total");
+        assert_eq!(t.over, [(1, 3, "Size".to_string())]);
+        assert!(t.over_h > 0.0 && t.head > t.over_h);
+        assert_eq!((t.looks.len(), t.row_heights.len()), (7, 7));
+        // Without them it is as it always was.
+        s.execute("schedule", &serde_json::json!({"name": "Rooms", "sort": ["Name"], "fields": ["Name", {"name": "Area", "total": true}]}))
+            .unwrap();
+        let Some(Element::Schedule(sc)) = s.model.elements.get(id) else { panic!("the schedule") };
+        let t = table_of(&s.model, Some(id), sc, None);
+        assert_eq!((t.rows.len(), t.over_h, t.head), (3, 0.0, ROW));
     }
 
     fn traced_fixture_sheet(s: &mut Session, view: Id) -> (Id, Id) {
@@ -3153,7 +3417,7 @@ mod tests {
         let t = table_of(&s.model, Some(id), &sc, None);
         assert_eq!(t.headings, ["Name", "Area", "Big"]);
         assert_eq!(t.rows, [vec!["Living", "48.00 m²", "Yes"], vec!["Total", "48.00 m²", ""]]);
-        assert_eq!(t.totals.last(), Some(&true));
+        assert_eq!(t.kinds, [Reading::Cells(0), Reading::Totals]);
         // A row more than its rows and headings: its totals.
         let vp = s.model.elements.iter().find_map(|(id, e)| matches!(e, Element::Viewport(_)).then_some(*id)).unwrap();
         let (frame, _) = frame(&s.model, vp).unwrap();

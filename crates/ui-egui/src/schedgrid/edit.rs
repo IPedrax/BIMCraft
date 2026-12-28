@@ -6,10 +6,10 @@ use bimcraft_core::model::Id;
 use bimcraft_core::schedule::cells;
 use bimcraft_core::schedule::{Column, Kind};
 use bimcraft_i18n::msg;
-use egui::{Color32, CursorIcon, Event, Key, KeyboardShortcut, Modifiers, Rect, Response, Sense, TextEdit, Ui, WidgetInfo, pos2, vec2};
+use egui::{Color32, CursorIcon, Event, FontId, Key, KeyboardShortcut, Modifiers, Rect, Response, Sense, TextEdit, Ui, WidgetInfo, pos2, vec2};
 use serde_json::{Value, json};
 
-use super::{Asked, Lay, Reads, Shown, View};
+use super::{Asked, Cells, Lay, Reads, Shown, View};
 use crate::lang::{t, tf};
 use crate::style::pal;
 use crate::{BimApp, Status};
@@ -98,13 +98,17 @@ pub(super) fn begin(shown: &Shown, reads: &Reads, view: &mut View, typed: Option
 /// The field over the cell being written, and the list of what may be chosen under it. Enter writes and goes down, Tab along the
 /// row, Shift+Enter starts a line in a text; a click elsewhere writes. Escape, which leaves it as it was, is
 /// `BimApp::schedule_escape`'s.
-pub(super) fn field(ui: &mut Ui, cells: &Response, lay: &Lay, shown: &Shown, view: &mut View, asked: &mut Asked) {
+pub(super) fn field(ui: &mut Ui, cells: &Response, lay: &impl Cells, shown: &Shown, view: &mut View, asked: &mut Asked) {
     let Some(mut edit) = view.edit.take() else { return };
     let (r, c) = edit.cell;
     let (Some(_), Some(column)) = (shown.rows.get(r), shown.column(c)) else { return };
     let rect = lay.cell(r, c);
-    let (sight, id) = (lay.seen(c, true), cells.id.with("cell being written"));
-    let area = Rect::from_min_max(rect.min.max(sight.min), pos2(rect.right().max(rect.left() + 90.0), rect.bottom()));
+    let (sight, id) = (lay.sight(c), cells.id.with("cell being written"));
+    // On a sheet seen from afar the field is as tall as what is typed can be read at, over the cells round it.
+    let font = lay.lettering(c).map(|size| FontId::proportional(size.clamp(13.0, 40.0)));
+    let tall = font.as_ref().map_or(0.0, |f| f.size * 1.4 + 4.0);
+    let least = rect.min.max(sight.min);
+    let area = Rect::from_min_max(least, pos2(rect.right().max(rect.left() + 90.0), rect.bottom().max(least.y + tall)));
     // Before the field sees them.
     let (enter, tab, back) = ui.input_mut(|i| {
         let back = i.consume_key(Modifiers::SHIFT, Key::Tab);
@@ -116,6 +120,10 @@ pub(super) fn field(ui: &mut Ui, cells: &Response, lay: &Lay, shown: &Shown, vie
         TextEdit::multiline(&mut edit.text).desired_rows(1).return_key(shift_enter)
     } else {
         TextEdit::singleline(&mut edit.text)
+    };
+    let writing = match font {
+        Some(font) => writing.font(font),
+        None => writing,
     };
     let name = tf("Cell: {}", &[t(&column.field)]);
     let out = ui
@@ -167,7 +175,7 @@ pub(super) fn field(ui: &mut Ui, cells: &Response, lay: &Lay, shown: &Shown, vie
         if edit.text != edit.was {
             asked.set.extend(shown.set(r, c, json!(edit.text)));
         }
-        let (last, across) = (lay.rows.saturating_sub(1), lay.columns().saturating_sub(1));
+        let (last, across) = (lay.rows().saturating_sub(1), lay.columns().saturating_sub(1));
         if enter {
             view.go(((r + 1).min(last), c), false);
         } else if tab {

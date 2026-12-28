@@ -672,9 +672,7 @@ fn schedule_cell(m: &Model, s: &ScheduleSource, on: Option<crate::model::Id>) ->
     let Some(i) = t.columns.iter().position(|c| c.heading == s.field || bare(&c.heading) == bare(&s.field)) else { return String::new() };
     let kind = t.columns[i].kind;
     if s.total {
-        // Its groups' totals would count their rows twice.
-        let own = t.rows.iter().enumerate().filter(|(r, _)| !t.is_footer(*r));
-        let sum: f64 = own.filter_map(|(_, r)| r.get(i)).filter_map(Value::as_f64).sum();
+        let sum: f64 = t.rows.iter().filter_map(|r| r.get(i)).filter_map(Value::as_f64).sum();
         return schedule::shown_to(m.units, m.decimals, kind, &json!(sum));
     }
     let Some(v) = t.rows.first().and_then(|r| r.get(i)) else { return String::new() };
@@ -1303,7 +1301,7 @@ pub(crate) fn graphic_schedule_text(m: &Model, g: &GraphicSchedule) -> schedule:
         sh.headings.iter().skip(1).map(|h| schedule::Column { field: h.clone(), heading: h.clone(), ..Default::default() }).collect();
     let rows: Vec<Vec<serde_json::Value>> =
         sh.rows.into_iter().map(|r| r.into_iter().skip(1).map(serde_json::Value::String).collect()).collect();
-    schedule::Table { columns, ids: vec![Vec::new(); rows.len()], rows, totals: None, footers: Vec::new() }
+    schedule::Table { columns, ids: vec![Vec::new(); rows.len()], rows, totals: None, bands: Vec::new() }
 }
 
 /// The front elevation of a door or window type, or none when its sizes are degenerate. A family's elevation comes

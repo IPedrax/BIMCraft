@@ -140,8 +140,13 @@ fn dp_duplicates_the_plan_on_screen_and_a_ceiling_plan_stays_a_ceiling_plan() {
     shortcut(&mut h, "DP");
     assert_eq!(views(&h).len(), 2);
     assert!(matches!(h.state().sheet, Sheet::Ceiling(id) if id != copy), "{:?}", h.state().sheet);
-    // Not on a plan or a 3D view: it says so.
+    // On a schedule it is a schedule's; on a sheet, which has no duplicate yet, it says so.
     h.state_mut().open_sheet(Sheet::Schedule("door"));
+    h.run();
+    shortcut(&mut h, "DP");
+    assert!(matches!(h.state().sheet, Sheet::Table(_)), "{:?}", h.state().sheet);
+    let sheet = h.state_mut().run("sheet", json!({"number": "A101"})).and_then(|r| r["id"].as_u64()).unwrap();
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
     h.run();
     shortcut(&mut h, "DP");
     assert_eq!(views(&h).len(), 2);

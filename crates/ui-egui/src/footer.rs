@@ -301,10 +301,19 @@ impl BimApp {
     fn scale_and_detail(&mut self, ui: &mut Ui, view: &Value) {
         let now = self.graphics_shown();
         let units = self.session.model.units;
-        let n_now = now.scale_n(units);
+        // A view edited on its sheet has the scale it is placed at, which is the viewport's to change.
+        let placed = self.through.and_then(|t| match self.session.model.elements.get(t.viewport) {
+            Some(Element::Viewport(vp)) => Some((t.viewport, vp.scale)),
+            _ => None,
+        });
+        let n_now = placed.map_or_else(|| now.scale_n(units), |(_, n)| n);
+        let to = |n: f64| match placed {
+            Some((viewport, _)) => ("modify", json!({"id": viewport, "scale": n})),
+            None => ("scale", json!({"view": view, "scale": n})),
+        };
         let shown = units.scale(n_now);
         let (set_by, tip) = (
-            self.controlled_by(Group::Scale),
+            self.controlled_by(Group::Scale).filter(|_| placed.is_none()),
             msg!("Scale: the paper this view stands for, 1 : n of the model: its annotation and its line weights are that paper's"),
         );
         let r = menu_button(ui, msg!("Scale"), &shown, tip, set_by.as_deref());
@@ -313,7 +322,8 @@ impl BimApp {
             ui.set_min_width(150.0);
             for &n in units.scales() {
                 if ui.selectable_label(n_now == n, units.scale(n)).clicked() {
-                    self.run("scale", json!({"view": view, "scale": n}));
+                    let (command, params) = to(n);
+                            self.run(command, params);
                 }
             }
             ui.separator();
@@ -326,7 +336,8 @@ impl BimApp {
                 if edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                     match units.parse_scale(&self.scale_text) {
                         Some(n) => {
-                            self.run("scale", json!({"view": view, "scale": n}));
+                            let (command, params) = to(n);
+                            self.run(command, params);
                         }
                         None => {
                             self.status =

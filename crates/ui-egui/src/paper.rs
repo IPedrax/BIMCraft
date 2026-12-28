@@ -10,8 +10,9 @@ use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_core::render::{Drawing, Prim, View};
 use bimcraft_core::schedule;
-use bimcraft_core::sheet::{self, DENSITY};
+use bimcraft_core::sheet::{self, DENSITY, split};
 use bimcraft_core::texture::Picture;
+use bimcraft_i18n::msg;
 use egui::{
     Color32, ColorImage, PointerButton, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureId, TextureOptions, Ui, vec2,
 };
@@ -19,7 +20,7 @@ use serde_json::json;
 
 use crate::browser::{BrowserDrag, DragPlace};
 use crate::canvas::{PICK, Place, SNAP, click_modifiers, paint};
-use crate::lang::tf;
+use crate::lang::{t, tf};
 use crate::style::pal;
 use crate::{BimApp, SCHEDULES, Sheet, Status, Tool};
 
@@ -39,14 +40,61 @@ pub struct Papers {
     pub(crate) drawn: Option<(Arc<Model>, Id, Arc<Drawing>)>,
     pub(crate) pictures: Vec<TextureHandle>,
     photos: Photos,
+    /// The viewports whose schedules go on past every sheet, what each leaves over, and whether another can carry it on.
+    lost: Vec<(Id, split::Left, bool)>,
+    /// What the viewport shown in Properties leaves of its schedule, worked out once a change.
+    left: Option<(Arc<Model>, Id, Option<split::Left>)>,
     drag: Option<P2>,
     title_drag: Option<TitleDrag>,
     /// The rebar detail on screen between frames: drawn once a change, as a sheet is.
     pub(crate) detail: Option<(Arc<Model>, Id, Arc<Drawing>)>,
 }
 
+impl Papers {
+    /// What viewport `id` leaves of its schedule for one that carries it on.
+    pub(crate) fn left(&mut self, model: &Arc<Model>, id: Id) -> Option<split::Left> {
+        if let Some((_, _, left)) = self.left.as_ref().filter(|(m, at, _)| Arc::ptr_eq(m, model) && *at == id) {
+            return *left;
+        }
+        let left = split::left(model, id);
+        self.left = Some((Arc::clone(model), id, left));
+        left
+    }
+}
+
+/// What viewport's `left` over says: that it draws nothing, where nothing is left for it; how many rows are on no sheet or, where every row is on one, that group headings or totals are.
+pub(crate) fn left_over(left: split::Left) -> String {
+    if left.idle {
+        t(msg!("Nothing is left to continue here")).to_string()
+    } else if left.rows > 0 {
+        tf(msg!("Rows on no sheet: {}"), &[&left.rows.to_string()])
+    } else {
+        t(msg!("The last totals are on no sheet")).to_string()
+    }
+}
+
+/// The project's sheets, to pick one to continue a schedule on.
+pub(crate) fn sheets_menu(ui: &mut Ui, model: &Model) -> Option<Id> {
+    let mut on = None;
+    egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+        for sheet in model.sheets() {
+            let Some(s) = model.sheet(sheet) else { continue };
+            if ui.button(format!("{} - {}", s.number, t(&s.name))).clicked() {
+                on = Some(sheet);
+                ui.close();
+            }
+        }
+    });
+    on
+}
+
 /// The most pixels a side a sheet's photo is drawn from: one 30 mm wide, sharp zoomed in to four times its size.
 const PHOTO: f32 = 512.0;
+/// What to say of a schedule placed past the paper's edge, and of the sheet.
+const PAST: &str =
+    msg!("{} goes past the paper's edge on {}: move it, or stand it in blocks side by side with Split Schedule in Properties");
+/// The ink of a warning on the paper, which is white whatever the window's look.
+const LOST: Color32 = Color32::from_rgb(0xCC, 0x20, 0x20);
 
 /// The photos of the sheet on screen, on the graphics card: each picture sent once, however many cells show it, and kept
 /// through edits while the sheet shows it.
@@ -54,6 +102,20 @@ const PHOTO: f32 = 512.0;
 pub(crate) struct Photos(Vec<(Picture, TextureHandle)>);
 
 impl Photos {
+    /// The pictures of `d` on the graphics card, in the order it has them, from `last` where they were there.
+    fn of(&mut self, last: &Photos, ctx: &egui::Context, d: &Drawing) -> Vec<TextureHandle> {
+        let texture = |p: &Prim| match p {
+            // A schedule's photo from its own picture, so it is sharp zoomed in too.
+            Prim::Image { full: Some(photo), .. } => Some(self.texture(last, ctx, photo)),
+            Prim::Image { width, height, rgba, .. } => {
+                let pixels = ColorImage::from_rgba_unmultiplied([*width as usize, *height as usize], rgba);
+                Some(ctx.load_texture("sheet picture", pixels, TextureOptions::LINEAR))
+            }
+            _ => None,
+        };
+        d.prims.iter().filter_map(texture).collect()
+    }
+
     /// The texture of `photo`, one of what is drawn now, from `last`, what was drawn before, where it was there.
     fn texture(&mut self, last: &Photos, ctx: &egui::Context, photo: &Picture) -> TextureHandle {
         if let Some((_, there)) = self.0.iter().chain(&last.0).find(|(p, _)| p == photo) {
@@ -78,21 +140,15 @@ impl Papers {
     /// Keeps `d`, sheet `id` of `model`, as the drawing on screen, its pictures sent to the graphics card.
     pub(crate) fn show(&mut self, ctx: &egui::Context, model: Arc<Model>, id: Id, d: Arc<Drawing>) {
         let last = std::mem::take(&mut self.photos);
-        let photos = &mut self.photos;
-        self.pictures = d
-            .prims
-            .iter()
-            .filter_map(|p| match p {
-                // A schedule's photo from its own picture, so it is sharp zoomed in too.
-                Prim::Image { full: Some(photo), .. } => Some(photos.texture(&last, ctx, photo)),
-                Prim::Image { width, height, rgba, .. } => {
-                    let pixels = ColorImage::from_rgba_unmultiplied([*width as usize, *height as usize], rgba);
-                    Some(ctx.load_texture("sheet picture", pixels, TextureOptions::LINEAR))
-                }
-                _ => None,
-            })
-            .collect();
+        self.pictures = self.photos.of(&last, ctx, &d);
+        let carried = |vp: Id| split::left(&model, vp).is_some_and(|l| l.next.is_none() && l.lines > 0);
+        self.lost = split::lost(&model, id).into_iter().map(|(vp, left)| (vp, left, carried(vp))).collect();
         self.drawn = Some((model, id, d));
+    }
+
+    /// The pictures of `d`, part of the sheet on screen: its photos are the sheet's.
+    pub(crate) fn textures(&mut self, ctx: &egui::Context, d: &Drawing) -> Vec<TextureHandle> {
+        self.photos.of(&Photos::default(), ctx, d)
     }
 
     /// Whether the drawing kept is sheet `id`'s, of `model` as it is.
@@ -213,6 +269,32 @@ impl BimApp {
         let sheet_rect = Rect::from_two_pos(at.origin, rect.min + vec2(view.px(P2(size.0, 0.0)).0, view.px(P2(size.0, 0.0)).1));
         p.rect(sheet_rect, 0.0, Color32::WHITE, Stroke::new(1.0, pal().border), StrokeKind::Outside);
         paint(&p, at, &d, &self.selection, hovered, self.thin, &pictures);
+        // Rows on no sheet are said under their schedule, on screen and never on paper.
+        let mut on: Option<(Id, Id)> = None;
+        for (vp, left, more) in &self.paper.lost {
+            let Some(corners) = sheet::corners(&model, *vp) else { continue };
+            let (x, y) = corners.iter().fold((f64::MAX, f64::MAX), |(x, y), q| (x.min(q.0), y.min(q.1)));
+            let at = rect.min + vec2(view.px(P2(x, y)).0, view.px(P2(x, y)).1 + 4.0);
+            let mut said = left_over(*left);
+            if *more {
+                said = format!("{said}. {}", t(msg!("Continue on Sheet places them.")));
+            }
+            let drawn = p.text(at, egui::Align2::LEFT_TOP, &said, egui::FontId::proportional(13.0), LOST);
+            let line = ui.scope_id().with(("left over", *vp));
+            if !*more {
+                ui.interact(drawn, line, Sense::hover()).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
+                continue;
+            }
+            let r = ui.interact(drawn, line, Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &said));
+            if r.hovered() {
+                p.hline(drawn.x_range(), drawn.bottom(), Stroke::new(1.0, LOST));
+            }
+            egui::Popup::menu(&r).show(|ui| on = sheets_menu(ui, &model).map(|sheet| (*vp, sheet)).or(on));
+        }
+        if let Some((vp, sheet)) = on {
+            self.continue_on(vp, sheet);
+        }
         crate::cowork::paint_plan(&p, &self.cowork, &self.cowork_seen, &model, ("sheet", id), rect, &view, (&d, at));
         // A view or a schedule being dragged: the frame it would take at the pointer, a schedule at its own size, snapped
         // by its corners to the sheet border's or the title block's when one is near.
@@ -442,6 +524,21 @@ impl BimApp {
         true
     }
 
+    /// Continue on Sheet: what viewport `id` leaves of its schedule goes on on `sheet`, and the status bar says how that went.
+    pub(crate) fn continue_on(&mut self, id: Id, sheet: Id) {
+        let Some(reply) = self.run("place", json!({"sheet": sheet, "continues": id})) else { return };
+        let number = self.session.model.sheet(sheet).map(|s| s.number.clone()).unwrap_or_default();
+        let left = reply["rows_left"].as_u64().unwrap_or(0);
+        let text = if reply["warning"].is_string() {
+            tf(msg!("Continued on sheet {}, past the paper's edge: move it, or give it fewer or shorter blocks in Properties"), &[&number])
+        } else if left > 0 {
+            tf(msg!("Sheet {} is full, and rows are left over: {}. Continue it from there."), &[&number, &left.to_string()])
+        } else {
+            tf(msg!("Continued on sheet {}"), &[&number])
+        };
+        self.status = Status { text, error: false, folders: Vec::new() };
+    }
+
     /// Place View: `place` with `params` puts the view, named `name` in the list, where sheet `sheet` has room for it. One it has no
     /// room for stands past the paper's edge: it is selected, to be moved, and the status bar says so.
     pub(crate) fn place_view(&mut self, sheet: Id, name: &str, params: serde_json::Value) {
@@ -450,13 +547,25 @@ impl BimApp {
             if let Some(id) = reply["id"].as_u64() {
                 self.selection = vec![id];
             }
+            let table = self.placed_table(&reply);
             let sheet = self.session.model.sheet(sheet).map_or_else(String::new, |s| format!("{} - {}", s.number, s.name));
+            if table {
+                self.status = Status { text: tf(PAST, &[name, &sheet]), error: false, folders: Vec::new() };
+                return;
+            }
             let text = tf(
                 "{} doesn't fit in what is free on {}, so it's past the paper's edge: move it, or give it a smaller scale",
                 &[name, &sheet],
             );
             self.status = Status { text, error: false, folders: Vec::new() };
         }
+    }
+
+    /// Whether what `place` replied it made shows a schedule, which has no scale to make smaller.
+    fn placed_table(&self, reply: &serde_json::Value) -> bool {
+        let elements = &self.session.model.elements;
+        let Some(Element::Viewport(v)) = reply["id"].as_u64().and_then(|id| elements.get(id)) else { return false };
+        matches!(elements.get(v.view), Some(Element::Schedule(_)))
     }
 
     /// A view or a schedule let go on sheet `sheet` at paper point `at`: `place` makes the viewport there,
@@ -479,6 +588,7 @@ impl BimApp {
             }
             let sheet = self.session.model.sheet(sheet).map_or_else(String::new, |s| format!("{} - {}", s.number, s.name));
             let text = match reply["warning"].as_str() {
+                Some(_) if self.placed_table(&reply) => tf(PAST, &[&name, &sheet]),
                 Some(warning) => tf("Placed {} on {}: {}", &[&name, &sheet, warning]),
                 None => tf("Placed {} on {}", &[&name, &sheet]),
             };

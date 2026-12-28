@@ -129,7 +129,8 @@ every change to the schedule itself goes through the `schedule` command (`BimApp
 | A row's number | Picks the whole row |
 | A heading | A click picks the column's cells; a drag moves the column. Its arrow or a right click opens the menu: sort, rename, total, format, insert, hide, freeze |
 | A heading's right edge | A drag sets the width on paper (`Field::width_mm`, 5 px a millimetre at zoom 1); a double click lets go of it, and the column fits its cells |
-| The keyboard | Arrows, Tab, Home, End and the Page keys move; with Ctrl to the ends; Ctrl+A every cell; Ctrl+F the search, whose Enter goes to the next match and Shift+Enter to the one before; Ctrl with the wheel zooms, Zoom to Fit (Ctrl+0) puts it back; Escape lets go |
+| The keyboard | Arrows, Tab, Home, End and the Page keys move; with Ctrl to the ends; Ctrl+A every cell; Ctrl+F the search, whose Enter goes to the next match and Shift+Enter to the one before; Escape lets go |
+| Ctrl with the wheel, or a pinch | Anywhere over the grid, headings and empty ground too: zooms from 50 to 300 % about the pointer, the cell under it staying there. Zoom to Fit (Ctrl+0) puts it back |
 
 **As on Sheet** shows the fills, stripes, conditional looks and letter case the sheet has. **Hidden Columns** shows the fields the
 schedule hides, dimmed (`schedule::table_with_hidden`): a sheet and an export never have them. **Selected Only** leaves the rows of
@@ -283,14 +284,6 @@ are in it, and how many stand in a row. `layout` works out the rest from the mod
 In the window, View > Schedules > Graphical Column Schedule makes one and opens its tab (`columnsched.rs`), with its choices in a bar over the
 drawing. A click on a strip selects every column it stands for. A deleted level is dropped from what the view names.
 
-## Totals under each group
-
-A sort field's `footer` ends each run of its value in a row of totals, and `grand_total: false` leaves out the one at the end.
-Such a row is the table's own (`Table::footers`, `Table::is_footer`) and stands for no element: the grid shows it bold and
-neither types in it, picks from it nor adds it up; checks and snapshots pass it by; a spreadsheet writes it with the key `total`,
-as it does the total at the end, and reads nothing back from it. With such rows the total at the end is a number, not a formula,
-which would count them twice.
-
 ## How a table is kept
 
 A schedule makes a row once and keeps it (`schedule/rows.rs`). After an edit, only the rows the edit reaches are made again and
@@ -315,6 +308,13 @@ A schedule or a panel schedule goes on as many sheets as it is placed on, once o
 other view goes on one. A placement holds only its spot and its turn: the columns, widths, filters and looks are the
 schedule's, so a change shows on every sheet, and the table is worked out once for all of them. Place View on a sheet lists
 every schedule that isn't on that sheet. Deleting the schedule takes it off every sheet; deleting one placement, off that one.
+
+**Filters joined by and and by or** (`schedule/matching.rs`). A schedule lists the elements that match all of its filters, or any of
+them (`Schedule.matching`, `match` in the command). Filters of one `group` count as one and join the other way round, so all with a
+group is `(A or B) and C`, and any with one `(A and B) or C`. On the Filter tab the first list says all or any, a frame holds a group,
+and + Or (+ And, where any will do) beside a filter puts another with it: the same again, which changes no row until it is edited. Filter
+by This Value and Leave Out This Value narrow what is listed (`Match::narrowed`): where any will do they go with every choice. A
+view's filter (`ViewFilter`) holds every rule and refuses a group.
 
 `Schedule.visible_in` (List, on the Filter tab) lists only what plans show, before its filters: `"sheet"`, the plans on the sheet it stands on
 (everything where it stands on none, and its own page says so); or plans by name, wherever it stands. The plan is the judge
@@ -415,6 +415,54 @@ elsewhere by place; one value fills the range picked; each cell and each paste i
 further back than the window's opening. What can't be taken stays in red until put right or let go (Escape). A key typed over is
 renamed and its picks follow. Use On… makes the pick's parameter; Properties and Type Properties give a pick a drop-down
 (`key_tables::pick_list`), with what its row says under it; a click on Used by selects what picks the row (`key_tables::picking`). Schedule Properties marks such fields with the pick they come by.
+
+## Groups, their headings and totals
+
+A sort field may head and close the groups it makes (`Sort::header`, `footer`, `count`; up to four fields do). The heading and the
+totals of a group are **bands** (`schedule/groups.rs`): they stand between a table's rows (`Table::bands`, each with the row it is
+before) and are never among them. So a row stays its elements', and typing, checks, snapshots, Find, Excel and formulas read the
+same rows with groups or without. `Table::lines` reads both down the page. A footer adds up the totalled fields and Count, of its
+group's elements, also where `grouped` makes one row of several of them, and areas as they are rounded; a sum an open area is in
+says so. `Schedule::no_grand_total` leaves out the row at the end. Area Summary is made of these ([area plans](area-plans.md)).
+`groups::said` words a band: a text by itself, a number after its field's name, `Mark: none` for an empty one, `Total` before a
+footer that adds something up, and how many elements it is of, but for a footer whose Count column says it.
+
+- **Kept:** the bands are made with the table and kept with it (`rows.rs`): an edit that changes one row groups the rows again and makes
+  no other row, and turning a 3D view makes nothing.
+- **On a sheet** (`sheet.rs`, `Reading`): a heading stands across the table in the headings' lettering, bold, a step in for each group
+  round it; a footer has its totals under their columns and says what they are of over the columns before them. The rules between
+  columns stop where a text stands across them. The stripes go by the elements' rows.
+- **In the grid** (`schedgrid/groups.rs`): lines that can't be picked or typed in, headings on the bar's colour and totals in bold under a line; the arrows go over them. Selected Only hides them.
+- **In files** (`groups::laid_out`): `path` and `export` write them as rows of their own. The workbook that is edited in Excel and
+  read back (`exchange.rs`) has them too, with the key `total` as the totals at the end have, and reads nothing back from them. With
+  them the total at the end is a number, not a formula, which would count a group's rows twice.
+
+`Field::over` is a heading over a column's own; columns side by side that say the same share it. A file with one row of headings
+has both in one (`Column::full_heading`).
+
+## A long schedule on sheets
+
+A viewport of a schedule may split it (`Viewport::split`, `sheet/split.rs`): blocks of rows side by side, each under the headings,
+the title over the first. `height` is the tallest a block may be, `blocks` how many there are at most, `gap` how far apart they
+stand. `blocks` alone gives the least height that takes every row, so the blocks are about as tall as each other; `height` alone,
+as many blocks as it takes; with both, some rows may be left over, and another viewport of the schedule **continues** it
+(`Viewport::continues`), on the same sheet or another. Only the split is stored. Which rows a block holds is worked out from the
+kept table as the sheet is drawn, so a row added on the first sheet moves the last one of it to the next.
+
+- A block has one row at least, never ends on a group's heading, and never starts on totals, which take the last row over them along
+  (but where a group is taller than a block).
+- A continuation that nothing is left for draws nothing; `split::lost` has it too, `idle`, so the drawing's notes and the window say so.
+- A schedule still stands once on a sheet; what continues it may stand there too. `Model::check` holds the chain: the same schedule,
+  one continuation each, never round, and only of a viewport that may leave rows over (`height` and `blocks`). A schedule that
+  lists what its sheet's plans show (`visible_in: sheet`) has no continuation.
+- Deleting a viewport ties what continued it to the one before.
+- `place` answers with `rows_left`, and `lines_left` with the group headings and totals; Properties shows them, with Continue on
+  Sheet. A continuation takes the block height of what it carries on and, told no `split`, no number of blocks, so it holds all that
+  is left; where its sheet has no room for all, as many blocks as it has room for (`split::fitted`), and the rest goes on again.
+- What is left over and carried on by nothing, or reaches past the paper, is on no sheet (`split::lost`): the drawing notes it for `render` and `export`, and the
+  window says so under the schedule, on screen only.
+
+`duplicate_view` duplicates a schedule: all it is, on no sheet. The copy of one every project has is no category's standard.
 
 ## Formatting on sheets
 
@@ -590,12 +638,7 @@ own fields — Show title for Title, Wrap text/Row stripe for Cells, the legacy 
 zones and the Default Text Type untouched; **Reset Table** resets the five row heights and cell padding; **Reset Lines**
 resets all line rules, the title's frame lines and the fallback border line style and width.
 
-A sort field with `footer: true` ends each run of its value in a row of totals (`Total Livable`, then the fields that are
-totalled), and `schedule {grand_total: false}` leaves out the row of totals under everything. The command lists which rows are
-such totals in `footers`; on a sheet they are dressed as the totals row is.
-
-Not part of this model yet: splitting a long table into side-by-side column blocks on a sheet, fitting a table to the
-sheet's width, hiding a placed schedule only on sheets, date formats (schedules have
+Not part of this model yet: fitting a table to the sheet's width, hiding a placed schedule only on sheets, date formats (schedules have
 no date fields), per-column unit overrides (project units apply; `show_units` toggles the unit's display), and deleting
 or renaming named styles.
 ## Pipes, ducts, trays and conduits, and their fittings
