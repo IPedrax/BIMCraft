@@ -621,11 +621,13 @@ pub fn pick(m: &Model, cam: &crate::view3d::Camera, at: (f64, f64), within: f64,
             }
         }
         let along = crate::fascia::edge_runs(m, r);
-        for (k, (g, mouth)) in edges {
-            let Some((a, b)) = along.get(k).copied().flatten().filter(|(a, b)| a.dist(*b) > TOL) else { continue };
-            if crate::fascia::not_an_eave(m, r, k).is_some() {
-                continue;
-            }
+        // Each eave's stretches either side of a dormer cut's notch: no gutter hangs across one.
+        let stretches = edges.into_iter().flat_map(|(k, on)| {
+            let run = along.get(k).copied().flatten().filter(|_| crate::fascia::not_an_eave(m, r, k).is_none());
+            let past = run.map(|(a, b)| crate::dormer_cut::past_notches(r, a, b)).unwrap_or_default();
+            past.into_iter().map(move |ends| (k, on, ends))
+        });
+        for (k, (g, mouth), (a, b)) in stretches {
             let o = crate::gutter::outlet_on(m, r, g, k, (a, b), mouth, a);
             let lift = |q: P2| {
                 let q = q + o.outward() * o.out;

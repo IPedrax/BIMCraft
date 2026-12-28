@@ -81,6 +81,7 @@ pub(super) fn points(h: &Harness<BimApp>, i: usize) -> Vec<[f64; 2]> {
         .flat_map(|l| match &l.curve {
             FormCurve::Line { start, end, .. } => vec![[v(&start[0]), v(&start[1])], [v(&end[0]), v(&end[1])]],
             FormCurve::Circle { centre, .. } => vec![[v(&centre[0]), v(&centre[1])]],
+            _ => panic!("lines, arcs and circles"),
         })
         .collect()
 }
@@ -364,7 +365,7 @@ fn a_datum_and_a_formula_refuse_the_move() {
             assert_eq!(start[0], Expr::Formula("-W".into()), "its x keeps its formula");
             assert!(matches!(start[1], Expr::Number(y) if near(y, 300.0)), "{start:?} {}", status(&h));
         }
-        FormCurve::Circle { .. } => panic!(),
+        _ => panic!(),
     }
 }
 

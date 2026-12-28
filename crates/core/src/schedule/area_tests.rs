@@ -35,33 +35,37 @@ fn schedule(s: &Session) -> (Id, Schedule) {
 fn kept(s: &Session) -> Table {
     let (id, sc) = schedule(s);
     let (kept, whole) = (table_kept(&s.model, Some(id), &sc).unwrap(), table(&s.model, &sc).unwrap());
-    assert_eq!((&kept.rows, &kept.ids, &kept.footers, &kept.totals), (&whole.rows, &whole.ids, &whole.footers, &whole.totals));
+    assert_eq!((&kept.rows, &kept.ids, &kept.bands, &kept.totals), (&whole.rows, &whole.ids, &whole.bands, &whole.totals));
     (*kept).clone()
+}
+
+/// Its groups' totals of areas, each with the row it stands before.
+fn feet(t: &Table) -> Vec<(usize, Value)> {
+    t.bands.iter().filter(|b| b.footer).map(|b| (b.before, b.cells[1].clone())).collect()
 }
 
 #[test]
 fn kept_rows_and_their_groups_totals_follow_lines_types_and_groups() {
     let (mut s, ids, edge) = flat();
     let t = kept(&s);
-    assert_eq!((t.rows.len(), t.footers.clone()), (5, vec![2, 4]), "{:?}", t.rows);
-    assert_eq!((&t.rows[2][1], &t.rows[4][1]), (&json!(150.0), &json!(40.0)));
-    assert!(t.ids[2].is_empty() && t.is_footer(2) && !t.is_footer(1));
+    assert_eq!((t.rows.len(), feet(&t)), (3, vec![(2, json!(150.0)), (3, json!(40.0))]), "{:?}", t.rows);
 
     // The garage's type joins the others' group: one total, of all.
     run(&mut s, "area_type", json!({"name": "Garage", "group": "Livable"}));
     let t = kept(&s);
-    assert_eq!((t.footers.clone(), &t.rows[3][1]), (vec![3], &json!(190.0)), "{:?}", t.rows);
+    assert_eq!(feet(&t), [(3, json!(190.0))], "{:?}", t.rows);
     // An area named anew sorts where its name goes; one gone leaves the total.
     run(&mut s, "modify", json!({"id": ids[0], "name": "ZED"}));
     assert_eq!(kept(&s).rows.iter().filter(|r| r[0] == json!("ZED")).count(), 1);
     run(&mut s, "delete", json!({"ids": [ids[1]]}));
-    assert_eq!(kept(&s).rows[2][1], json!(140.0));
+    assert_eq!(feet(&kept(&s)), [(2, json!(140.0))]);
     // Its loop open, an area has no number and neither has the total; undone, both have.
     run(&mut s, "delete", json!({"ids": [edge]}));
     let t = kept(&s);
-    assert_eq!(t.rows.iter().filter(|r| r[1] == json!("NOT ENCLOSED")).count(), 2, "{:?}", t.rows);
+    assert_eq!(t.rows.iter().filter(|r| r[1] == json!("NOT ENCLOSED")).count(), 1, "{:?}", t.rows);
+    assert_eq!(feet(&t), [(2, json!("NOT ENCLOSED"))]);
     run(&mut s, "undo", json!({}));
-    assert_eq!(kept(&s).rows[2][1], json!(140.0));
+    assert_eq!(feet(&kept(&s)), [(2, json!(140.0))]);
 }
 
 #[test]
@@ -92,7 +96,7 @@ fn a_check_minds_an_open_area_and_never_a_groups_total() {
     let (id, sc) = schedule(&s);
     let t = table_kept(&s.model, Some(id), &sc).unwrap();
     for p in problems(&s.model, Some(id), &sc, &t).unwrap() {
-        assert_eq!((t.is_footer(p.row), &t.ids[p.row], p.column), (false, &p.ids, Some(1)));
+        assert_eq!((&t.ids[p.row], p.column), (&p.ids, Some(1)));
     }
 }
 
