@@ -28,6 +28,8 @@ fn every(wall: Id, roof: Id, glass: Id) -> Vec<Tool> {
         Tool::PickNewHost,
         Tool::Wall(vec![]),
         Tool::Door,
+        Tool::DormerCut,
+        Tool::CeilingSlopes(None),
         Tool::Window,
         Tool::WallSweep,
         Tool::WallReveal,

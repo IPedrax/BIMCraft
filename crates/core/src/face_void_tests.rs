@@ -220,6 +220,27 @@ fn a_drain_under_a_ceiling_cuts_it_and_its_ceiling_plan_shows_the_hole() {
 }
 
 #[test]
+fn a_drain_under_a_sloped_ceiling_leans_with_it_and_cuts_it() {
+    let mut s = Session::new();
+    drain(&mut s);
+    let p = json!({"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "slopes": [30, 0, 30, 0]});
+    let c = id_of(&run(&mut s, "ceiling", p));
+    let put = put(&mut s, "Drain", c, "bottom", json!([4000, 1500]));
+    let g = s.model.guid(c);
+    let at = s.model.face_at(g, crate::model::FaceRole::Bottom, [4000.0, 1500.0]).unwrap();
+    let rise = 30f64.to_radians().tan();
+    assert!((at.point[2] - (2600.0 + 1500.0 * rise)).abs() < 0.01 && at.normal[2] < -0.8, "{at:?}");
+    assert!(plumb(&s, c, 4000.0, 1500.0).is_empty());
+    assert_eq!(plumb(&s, c, 4000.0, 3500.0).len(), 2);
+    assert_eq!(voided(&ifc(&mut s), "IFCCOVERING"), 1);
+    // Steeper, the ceiling takes it up with it.
+    run(&mut s, "modify", json!({"id": c, "slopes": [45, 0, 45, 0]}));
+    let Some(crate::model::Element::Component(cp)) = s.model.elements.get(put) else { panic!("no drain") };
+    assert!((s.model.component_placement(cp).insertion[2] - 4100.0).abs() < 0.01);
+    assert!(plumb(&s, c, 4000.0, 1500.0).is_empty());
+}
+
+#[test]
 fn a_drain_on_a_sloped_roof_cuts_it_square_to_the_slope() {
     let mut s = Session::new();
     drain(&mut s);

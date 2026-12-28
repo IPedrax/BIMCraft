@@ -73,7 +73,7 @@ pub(crate) fn views(app: &BimApp) -> Views {
     const FLAT: Views = PLANS.and(LEVEL).and(DRAFTING);
     match &app.tool {
         // Level's elevation is typed in the Options Bar, whatever the view.
-        Tool::Modify | Tool::Level => ALL,
+        Tool::Modify | Tool::Level | Tool::Paste => ALL,
         Tool::WallSweep
         | Tool::WallReveal
         | Tool::Fascia
@@ -95,6 +95,7 @@ pub(crate) fn views(app: &BimApp) -> Views {
         | Tool::Fixture(_)
         | Tool::Attach
         | Tool::JoinRoofs
+        | Tool::DormerCut
         | Tool::SpecifyPoint
         | Tool::ModifySubElements
         | Tool::AddPoint
@@ -120,7 +121,6 @@ pub(crate) fn views(app: &BimApp) -> Views {
         }
         Tool::Mirror { .. } | Tool::Measure(_) => PLANS.and(SPACE).and(DRAFTING),
         Tool::Paint | Tool::Unpaint => SPACE,
-        Tool::Paste => MODEL.and(SHEETS),
         Tool::PickLevel => LEVEL,
         Tool::Text => FLAT.and(SHEETS),
         Tool::DetailLine(_) => FLAT,
@@ -173,6 +173,7 @@ pub(crate) fn views(app: &BimApp) -> Views {
         | Tool::Ceiling
         | Tool::Shaft(_)
         | Tool::Mass(_)
+        | Tool::CeilingSlopes(_)
         | Tool::SlopeArrow(_) => PLANS,
     }
 }

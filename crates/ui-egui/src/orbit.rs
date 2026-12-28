@@ -1267,6 +1267,25 @@ pub(crate) fn rgb(c: Color32) -> Rgb {
 
 /// What tests read of a view's picture.
 impl Orbit {
+    /// The camera the view was last drawn with.
+    pub(crate) fn camera(&self) -> Option<Camera> {
+        self.camera
+    }
+
+    /// How many of the camera's pixels a point of the window is.
+    pub(crate) fn pixels(&self) -> f64 {
+        f64::from(self.ppp)
+    }
+
+    /// The element under pixel `at`, and the point of it there.
+    pub(crate) fn under(&self, at: (f64, f64)) -> Option<(Id, P3)> {
+        let scene = self.scene.as_ref().map(|(_, s)| s.as_ref());
+        let hit = self.picker.as_ref()?.surface(scene, &self.camera?, at)?;
+        Some((hit.id, hit.at))
+    }
+}
+
+impl Orbit {
     /// The scale of the picture on screen, for a test of what a moving camera draws.
     #[cfg(test)]
     pub(crate) fn shown_scale(&self) -> Option<PictureScale> {
@@ -2587,6 +2606,7 @@ impl BimApp {
         let on_view = hover.filter(|at| rect.contains(*at)).map(px);
         if !placement_captured {
             self.opening_hover(&model, on_view);
+            self.dormer_hover_3d(on_view);
             self.camera_hover_3d(&model, on_view);
         }
         // Move, Copy, Rotate, Mirror and Level: the point a click takes.
@@ -4134,6 +4154,8 @@ impl BimApp {
             // A member of a group is picked as its group, as in a plan.
             Some(found) if modify => {
                 let chain = self.canvas.chain_members();
+                // A dormer cut by its outline, over the roof and the wall that meet there.
+                let found = click.and_then(|at| self.dormer_cut_under(px(at))).or(found);
                 let picked: Vec<Id> = if chain.is_empty() { found.into_iter().collect() } else { chain };
                 let found = self.group_picks(&model, &picked, true);
                 self.pick_up(found.clone(), click_modifiers(ui));
@@ -4184,6 +4206,7 @@ impl BimApp {
                 }
             }
             Some(_) if matches!(self.tool, Tool::Door | Tool::Window) => self.place_opening_3d(),
+            Some(on) if self.tool == Tool::DormerCut => self.dormer_cut_click(on.is_some()),
             Some(_) if by_camera::picks_by_camera(&self.tool) => self.camera_click(None),
             Some(_) if arraying => {}
             Some(_) if editing => self.edit_click(edit_point, edit_hit),
@@ -4254,6 +4277,7 @@ impl BimApp {
         }
         // The opening the Door or Window tool would place, as a shadow.
         self.paint_opening(&p, &screen);
+        self.paint_dormer_cut(&p, &screen);
         self.paint_by_camera(&p, &screen, true);
         self.paint_sweep_edit(ui, &p, &screen, hover, true);
         let marks = self.connector_marks(ui, &model, hovered, None, &|q| Some(screen(q)).filter(|at| at.is_finite()));
@@ -4497,6 +4521,7 @@ impl BimApp {
             return;
         }
         let bar = Rect::from_min_size(self.nav_corner(rect), vec2(32.0, 104.0));
+        self.canvas.bar = bar;
         p.rect(bar, 6.0, pal().surface, Stroke::new(1.0, pal().border), StrokeKind::Inside);
         ui.scope_builder(UiBuilder::new().max_rect(bar.shrink(3.0)).layout(Layout::top_down(Align::Center)), |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
