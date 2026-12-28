@@ -340,6 +340,14 @@ impl Tri {
         )
     }
 
+    /// Whose projection its edges are: its element's, and the row of Visibility/Graphics its part has.
+    fn projected_key(&self) -> ProjectedKey {
+        use crate::graphics::{RAILING_SUBS, STAIR_SUBS, StairPart, part_row};
+        let railing = || RAILING_SUBS.get(usize::from(self.part).checked_sub(STAIR_SUBS.len() + 1)?).copied();
+        let sub = self.curtain_part().map(part_row).or(StairPart::of_tag(self.part).map(StairPart::key)).or_else(railing);
+        (self.owner, sub)
+    }
+
     /// The colour of its edges in `look`: a demolished layer's in the demolished override's line
     /// colour, under whatever the view gives the floor itself. Else dark unless the view says; with `lines`, in a picture of
     /// lines alone (hidden line, wireframe, a section's), a run's or a fitting's its system's colour, as in plan.
@@ -7849,21 +7857,14 @@ impl Scene {
                     },
                 }
             },
-            |t| {
-                self.tris.get(t as usize).map(|t| {
-                    use crate::graphics::{RAILING_SUBS, STAIR_SUBS, StairPart, part_row};
-                    let railing = || RAILING_SUBS.get(usize::from(t.part).checked_sub(STAIR_SUBS.len() + 1)?).copied();
-                    let sub = t.curtain_part().map(part_row).or(StairPart::of_tag(t.part).map(StairPart::key)).or_else(railing);
-                    (t.owner, sub)
-                })
-            },
+            |t| self.tris.get(t as usize).map(|t| t.projected_key()),
         )?;
         for (pixel, &hit) in image.rgba.as_chunks_mut::<4>().0.iter_mut().zip(image.hit.iter()) {
             if !scan(hit) {
                 pixel.copy_from_slice(&[PAPER.0, PAPER.1, PAPER.2, 255]);
             }
         }
-        Ok(projected_lines::placed(self, (cam, clip), (x0, y0), paths))
+        Ok(projected_lines::placed(self, (cam, projected_lines::Ends::Clip(clip)), (x0, y0), paths))
     }
 
     /// The stretches of `stroke` that show in a cut's picture `image` through `cam` and `clip`, in its pixels: what the picture
@@ -7872,7 +7873,12 @@ impl Scene {
         if !(look.shows(stroke.owner) && look.forms_show(stroke.vis, false)) {
             return Vec::new();
         }
-        let Some((a, b)) = projected_stroke(cam, None, Some(clip), stroke.ends) else { return Vec::new() };
+        projected_stroke(cam, None, Some(clip), stroke.ends).map_or_else(Vec::new, |ends| Scene::runs(ends, cam, image))
+    }
+
+    /// The stretches of the line from `a` to `b` (each a pixel and its nearness) that nothing in `image`, taken through `cam`,
+    /// hides, in its pixels.
+    fn runs((a, b): (Px, Px), cam: &Camera, image: &Image) -> Vec<[(f32, f32); 2]> {
         let steps = (b.0 - a.0).abs().max((b.1 - a.1).abs()).ceil();
         if !steps.is_finite() || steps > 4.0 * f64::from(MAX_SIDE) {
             return Vec::new();
@@ -8429,6 +8435,20 @@ impl Scene {
         cancelled: &(dyn Fn() -> bool + Sync),
         more: &[Scan],
     ) -> Image {
+        self.picture_lined((cam, clip), tints, look, cancelled, more, true)
+    }
+
+    /// [`Scene::picture_with`]; without its lines (`lined` false: the edges, the components' own, the levels and the scope
+    /// boxes), what it leaves for [`view_lines`] to draw them over.
+    fn picture_lined(
+        &self,
+        (cam, clip): (&Camera, Option<&Clip>),
+        tints: &[(Id, Rgb)],
+        look: &Look,
+        cancelled: &(dyn Fn() -> bool + Sync),
+        more: &[Scan],
+        lined: bool,
+    ) -> Image {
         if cancelled() {
             return Image::empty();
         }
@@ -8483,7 +8503,7 @@ impl Scene {
         // a section's picture draws as ever. Hidden Line draws its edges whatever the view says.
         let display = if clip.is_some() { DisplayOptions::default() } else { look.display() };
         let shadows = display.ambient_shadows.then(|| ambient(&depth, (w, h), cam, cancelled));
-        let outlined = (display.silhouette > 0).then(|| {
+        let outlined = (lined && display.silhouette > 0).then(|| {
             let plane = |k: usize| hit.get(k).and_then(|t| self.planes.get(*t as usize)).map(|p| *p as usize);
             let lined = |k: usize, n: usize| flat || line_between((k, n), (w, h), &depth, &plane, cam);
             outlines(&depth, &plane, &lined, (w, h), cam, display.silhouette.min(MAX_SILHOUETTE), cancelled)
@@ -8491,7 +8511,7 @@ impl Scene {
         if cancelled() {
             return Image::empty();
         }
-        let edges = display.edges || flat;
+        let edges = lined && (display.edges || flat);
         // The scans' points, each a dot in its colour where nothing opaque is nearer; in a section's picture, those between its
         // line and its far clip. A pixel a point shows holds its scan's slot, after the triangles', and the point's colour.
         let first = self.tris.len();
@@ -8705,7 +8725,7 @@ impl Scene {
         // a view that looks this way, kept to a section's clip or a 3D view's section box, each picking its component and in
         // the selection's colour while it is selected (a section's kept paint too, so that a hover repaints them so).
         let mut section_paint = section_paint;
-        for st in &self.strokes {
+        for st in self.strokes.iter().filter(|_| lined) {
             if !((plain || look.shows(st.owner)) && look.forms_show(st.vis, false)) {
                 continue;
             }
@@ -8738,7 +8758,7 @@ impl Scene {
         // which draws its own), picked as the level.
         // Unselected, the two edges nearer the camera are left out, as in Revit; selected, all four.
         // Its head goes past the far edges' right end: its name lettered, all of it picking the level.
-        if clip.is_none() {
+        if lined && clip.is_none() {
             // The level's lines and the fill of its head, in the order they are drawn: a band applies them all, and keeps its
             // own rows, so the picture is the serial one.
             enum Action {
@@ -13256,6 +13276,7 @@ mod tests {
 
 mod projected_edges;
 mod projected_lines;
+pub(crate) mod view_lines;
 pub(crate) use projected_edges::TraceError;
 
 #[cfg(test)]
