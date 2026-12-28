@@ -1157,16 +1157,19 @@ pub static ALL: &[Command] = &[
         "building_shell",
         ui_msg!("Building Shell"),
         &[],
-        "{ids: [mass, …], storeys?, storey_height?, walls?, floors?, roof?, doors?, shape?, angle?, height?, orientation?} the outer \
+        "{ids: [mass, …], storeys?, storey_height?, walls?, floors?, roof?, doors?, colours?, shape?, angle?, height?, orientation?} the outer \
          walls, the floors at each storey and the roof of each mass, as OpenStreetMap's Simple 3D Buildings describe a \
          building: a wall on each plumb edge of the footprint; a floor at the base and over each storey (`storeys` of them, \
          else the mass's `OSM Levels`, else its height over `storey_height`, 3000 mm; they are spaced `storey_height` apart, \
-         else the facade's height over their number); and a roof on top of the walls, `shape` flat, hipped, pyramidal or gabled \
+         else the facade's height over their number); and a roof on top of the walls, `shape` flat, skillion, gabled, half-hipped, \
+         hipped, pyramidal, gambrel, mansard, saltbox, round, cone, dome or onion \
          (else the mass's `OSM Roof Shape`; other shapes are made flat and said in `notes`), its slope `angle` degrees, else \
          what makes it `height` mm tall (else `OSM Roof Angle`, `OSM Roof Height`), else 30; a gabled one has its ridge along \
          the footprint's longer side, or across it with `orientation: \"across\"`, and the walls at its upright ends rise to it; \
          and a door where the mass's `OSM Entrances` says OpenStreetMap maps an entrance, of the project's door type nearest its \
-         width. `walls`, `floors`, `roof`, `doors` (all true) leave one out. Up to 200 masses at a time, in one step; one that has walls, floors or a roof made by face already is \
+         width. A skillion falls the way the mass's `OSM Roof Direction` says. `colours` paints the outer walls and the roof as the \
+         mass's `OSM Colour` and `OSM Roof Colour` say, else with the library's material named by `OSM Material` and `OSM Roof \
+         Material`. `walls`, `floors`, `roof`, `doors`, `colours` (all true) leave one out. Up to 200 masses at a time, in one step; one that has walls, floors or a roof made by face already is \
          skipped (`update_by_face` makes them follow the mass). Ordinary elements from then on, marked as the by-face ones are",
         building_shell,
     ),
@@ -21689,7 +21692,25 @@ fn shell_doors(s: &mut Session, ms: &Mass, wall_ids: &[Id], facade: f64) -> (usi
 
 fn building_shell(s: &mut Session, p: &Value) -> R {
     let c = "building_shell";
-    only(c, p, &["ids", "id", "storeys", "storey_height", "walls", "floors", "roof", "doors", "shape", "angle", "height", "orientation"])?;
+    only(
+        c,
+        p,
+        &[
+            "ids",
+            "id",
+            "storeys",
+            "storey_height",
+            "walls",
+            "floors",
+            "roof",
+            "doors",
+            "shape",
+            "angle",
+            "height",
+            "orientation",
+            "colours",
+        ],
+    )?;
     let ids = ids_param(c, &s.model, p)?;
     if ids.is_empty() {
         return Err(bad(c, "`ids` [id, …] is required: the masses to build a shell for"));
@@ -21702,6 +21723,7 @@ fn building_shell(s: &mut Session, p: &Value) -> R {
     }
     let (walls, floors, roof) = (flag_or(c, p, "walls", true)?, flag_or(c, p, "floors", true)?, flag_or(c, p, "roof", true)?);
     let doors = flag_or(c, p, "doors", true)?;
+    let colours = flag_or(c, p, "colours", true)?;
     let storeys = match num(c, p, "storeys")? {
         None => None,
         Some(n) if n.fract() == 0.0 && (1.0..=massing::MAX_STOREYS as f64).contains(&n) => Some(n as usize),
@@ -21727,7 +21749,7 @@ fn building_shell(s: &mut Session, p: &Value) -> R {
     // The masses that have walls, floors or a roof made by face already.
     let held: BTreeSet<Guid> = s.model.elements.values().filter_map(|e| massing::face_of(e).map(|(mass, _)| mass)).collect();
     let (mut made, mut skipped, mut notes) = (Vec::new(), Vec::new(), Vec::new());
-    let (mut wall_count, mut floor_count, mut roof_count, mut door_count) = (0, 0, 0, 0);
+    let (mut wall_count, mut floor_count, mut roof_count, mut door_count, mut painted) = (0, 0, 0, 0, 0);
     for id in ids {
         if held.contains(&s.model.guid(id)) {
             skipped.push(
@@ -21809,7 +21831,7 @@ fn building_shell(s: &mut Session, p: &Value) -> R {
                 ));
                 plan = crate::shell::Plan { shape: crate::shell::Shape::Flat, gables: Vec::new(), notes: plan.notes };
             }
-            let trial = |slope: f64, gables: &[usize]| Roof {
+            let trial = |slope: f64, gables: &[usize], shape: crate::model::Shape| Roof {
                 fascias: Vec::new(),
                 dormer_cuts: Vec::new(),
                 gutters: Vec::new(),
@@ -21829,7 +21851,7 @@ fn building_shell(s: &mut Session, p: &Value) -> R {
                 extrusion: None,
                 sketch: Vec::new(),
                 params: Default::default(),
-                shape: Default::default(),
+                shape,
                 framing: None,
                 framing_edits: Vec::new(),
                 rafter_cut: Default::default(),
@@ -21840,12 +21862,13 @@ fn building_shell(s: &mut Session, p: &Value) -> R {
                 void_cuts: Vec::new(),
                 joined_by: Vec::new(),
             };
+            let wanted_angle = angle.or_else(|| param_number(&ms, "OSM Roof Angle")).filter(|a| *a > 0.0 && *a < 90.0);
+            let wanted_height = height.or_else(|| param_number(&ms, "OSM Roof Height")).filter(|h| *h > 0.0);
             let mut slope = 0.0;
+            let mut half_way = 0.0;
             if plan.shape != crate::shell::Shape::Flat {
-                let wanted_angle = angle.or_else(|| param_number(&ms, "OSM Roof Angle")).filter(|a| *a > 0.0 && *a < 90.0);
-                let wanted_height = height.or_else(|| param_number(&ms, "OSM Roof Height")).filter(|h| *h > 0.0);
                 // Laid out once at 45 degrees: it shows whether the footprint takes the roof, and how high it peaks (in proportion to the slope's tangent).
-                match roof_peak(&s.model, &trial(45.0, &plan.gables)) {
+                match roof_peak(&s.model, &trial(45.0, &plan.gables, Default::default())) {
                     Ok(peak45) => {
                         slope = match (wanted_angle, wanted_height) {
                             (Some(a), _) => a,
@@ -21857,24 +21880,77 @@ fn building_shell(s: &mut Session, p: &Value) -> R {
                                 .push(format!("a roof of that height needs a slope of {slope:.0}°: cut to {}°", crate::model::MAX_SLOPE));
                             slope = crate::model::MAX_SLOPE;
                         }
+                        half_way = peak45 * slope.to_radians().tan() / 2.0;
                     }
                     Err(why) => plan.notes.push(format!("a pitched roof does not fit this footprint ({why}): a flat roof")),
                 }
             }
-            let gables = if slope > 0.0 { plan.gables.clone() } else { Vec::new() };
+            let upright = if slope > 0.0 { plan.gables.clone() } else { Vec::new() };
+            let half_hipped = slope > 0.0 && plan.shape == crate::shell::Shape::HalfHipped;
+            // A shape no slope makes: a flat roof folded.
+            let tag = tag.trim().to_lowercase();
+            let mut folded = None;
+            if crate::shell::fold::folds(&tag) {
+                plan.notes.clear();
+                let ask = crate::shell::fold::Ask {
+                    orientation: across.as_deref().unwrap_or(""),
+                    down: roof_direction(&s.model, &ms, &ring),
+                    height: wanted_height,
+                    angle: wanted_angle,
+                };
+                let made = if ms.params.contains_key("OSM Cut Edges") {
+                    Err("it is a piece of a building with a courtyard".to_string())
+                } else if ring.len() > crate::model::MAX_ROOF_POINTS {
+                    Err(format!("its footprint has {} corners, more than {}", ring.len(), crate::model::MAX_ROOF_POINTS))
+                } else {
+                    let slopes =
+                        if tag == "mansard" { hipped_slopes(&s.model, &trial(45.0, &[], Default::default())) } else { Ok(Vec::new()) };
+                    slopes.and_then(|slopes| crate::shell::fold::fold(&ring, &tag, ask, &slopes)).and_then(|f| {
+                        // Laid out once, so a shape the footprint does not take is a note and not a failure.
+                        roof_peak(&s.model, &trial(0.0, &[], f.shape.clone())).map(|_| f)
+                    })
+                };
+                match made {
+                    Ok(f) => {
+                        plan.notes.extend(f.notes);
+                        folded = Some(f.shape);
+                    }
+                    Err(why) => plan.notes.push(format!("a {tag} roof is not made here ({why}): a flat roof")),
+                }
+            }
             let mut q = json!({"boundary": ring, "level": level, "offset": offset, "slope": slope, "overhang": 0});
-            if !gables.is_empty() {
-                q["gables"] = json!(gables);
+            if half_hipped {
+                q["plate_offsets"] = json!((0..ring.len()).map(|i| if upright.contains(&i) { half_way } else { 0.0 }).collect::<Vec<_>>());
+            } else if !upright.is_empty() {
+                q["gables"] = json!(upright);
             }
             let made_roof = self::roof(s, &q)?;
+            // The edges the roof stands over higher than its eaves.
+            let raised: Vec<usize> = match &folded {
+                Some(shape) => {
+                    let high: Vec<P2> = shape.points.iter().filter(|x| x.z > 1.0).map(|x| x.at).collect();
+                    let over = |(a, b): (P2, P2)| high.iter().any(|q| geom::dist_to_segment(*q, a, b) <= TOL);
+                    geom::ring_edges(&ring).enumerate().filter(|(_, e)| over(*e)).map(|(i, _)| i).collect()
+                }
+                None => upright.clone(),
+            };
             mark(s, &made_roof["id"], massing::FACE, json!({"mass": mass, "face": "top"}));
+            let report_shape = match &folded {
+                Some(_) => tag.clone(),
+                None if slope == 0.0 => "flat".to_string(),
+                None if half_hipped => "half-hipped".to_string(),
+                None => (if upright.is_empty() { "hipped" } else { "gabled" }).to_string(),
+            };
+            if let (Some(shape), Some(id)) = (folded, made_roof["id"].as_u64()) {
+                put_shape(s, id, shape);
+            }
             // The walls at a gabled roof's upright ends rise into its gable: their tops follow the roof's underside.
-            if !gables.is_empty()
+            if !raised.is_empty()
                 && let Some(roof_id) = made_roof["id"].as_u64()
             {
                 let roof_guid = s.model.guid(roof_id);
                 for id in &wall_ids {
-                    let on_gable = matches!(s.model.elements.get(*id).and_then(massing::face_of), Some((_, massing::Face::Edge(f))) if gables.contains(&f));
+                    let on_gable = matches!(s.model.elements.get(*id).and_then(massing::face_of), Some((_, massing::Face::Edge(f))) if raised.contains(&f));
                     if on_gable && let Some(Element::Wall(w)) = s.model_mut().elements.get_mut(*id) {
                         w.attach_top = Some(roof_guid);
                     }
@@ -21883,22 +21959,85 @@ fn building_shell(s: &mut Session, p: &Value) -> R {
             roof_count += 1;
             report["roof"] = made_roof["id"].clone();
             report["slope"] = json!(slope);
-            report["shape"] = json!(if slope == 0.0 {
-                "flat"
-            } else if gables.is_empty() {
-                "hipped"
-            } else {
-                "gabled"
-            });
+            report["shape"] = json!(report_shape);
             mine.extend(plan.notes);
+        }
+        if colours {
+            let roof_ids: Vec<Id> = report["roof"].as_u64().into_iter().collect();
+            for (ids, face, colour, material) in
+                [(&wall_ids, "exterior", "OSM Colour", "OSM Material"), (&roof_ids, "top", "OSM Roof Colour", "OSM Roof Material")]
+            {
+                if ids.is_empty() {
+                    continue;
+                }
+                match tagged_material(s, &ms, colour, material) {
+                    Ok(Some(name)) => {
+                        paint(s, &json!({"ids": ids, "face": face, "material": name}))?;
+                        painted += ids.len();
+                    }
+                    Ok(None) => {}
+                    Err(why) => mine.push(why),
+                }
+            }
         }
         notes.extend(mine.iter().map(|n| format!("mass {id}: {n}")));
         report["notes"] = json!(mine);
         made.push(report);
     }
     Ok(
-        json!({"shells": made, "walls": wall_count, "floors": floor_count, "roofs": roof_count, "doors": door_count, "skipped": skipped, "notes": notes}),
+        json!({"shells": made, "walls": wall_count, "floors": floor_count, "roofs": roof_count, "doors": door_count, "painted": painted, "skipped": skipped, "notes": notes}),
     )
+}
+
+/// The way down `OSM Roof Direction` gives mass `ms`'s roof over `ring`, in the plan: a bearing from true north, by the site's place
+/// on Earth where it has one, squared to the building when it is near enough.
+fn roof_direction(m: &Model, ms: &Mass, ring: &[P2]) -> Option<P2> {
+    let (bearing, slack) = crate::shell::fold::bearing(ms.params.get("OSM Roof Direction")?.as_str()?)?;
+    let (east, north) = bearing.to_radians().sin_cos();
+    let here = geom::centroid(ring);
+    let true_north = crate::geo::Projector::of(m).ok().and_then(|map| {
+        let (lon, lat) = map.lonlat(here).ok()?;
+        let up = (map.point(lon, lat + 1e-4).ok()? - map.point(lon, lat).ok()?).unit();
+        (up.0.is_finite() && up.1.is_finite() && up.dot(up) > 0.5).then_some(up)
+    });
+    let up = true_north.unwrap_or(P2(0.0, 1.0));
+    let down = up * north - up.perp() * east;
+    Some(crate::shell::fold::squared(ring, down, slack))
+}
+
+/// The slopes of hipped roof `r`, pitched at 45 degrees: each corner with how far in from the eaves it is.
+fn hipped_slopes(m: &Model, r: &Roof) -> Result<Vec<crate::shell::fold::Slope>, String> {
+    let base = m.elevation(r.level) + r.offset;
+    let faces = m.roof_faces(r)?;
+    let slopes = faces.iter().map(|(loops, plane)| match loops.as_slice() {
+        [outline] => Ok(outline.iter().map(|q| (*q, plane.at(*q) - base)).collect()),
+        _ => Err("a slope of it closes round itself".to_string()),
+    });
+    slopes.collect()
+}
+
+/// The material mass `ms`'s tag `colour` makes (added to the library if need be), else the library's own of the name its tag
+/// `material` gives; none when it says neither, and why when its colour is none.
+fn tagged_material(s: &mut Session, ms: &Mass, colour: &str, material: &str) -> Result<Option<String>, String> {
+    let text = |key: &str| ms.params.get(key).and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty());
+    let mut why = None;
+    if let Some(said) = text(colour) {
+        match crate::shell::fold::colour(said) {
+            Some((rgb, name)) => {
+                if !s.model.materials.contains_key(&name) {
+                    s.model_mut().materials.insert(name.clone(), crate::standard_colors::plain(rgb));
+                }
+                return Ok(Some(name));
+            }
+            None => why = Some(format!("{colour} `{said}` is not a colour (a CSS name, #rgb or #rrggbb): not painted")),
+        }
+    }
+    let plain = |t: &str| t.replace(['_', '-'], " ").to_lowercase();
+    let named = text(material).map(plain).and_then(|t| s.model.materials.keys().find(|k| plain(k) == t).cloned());
+    match (named, why) {
+        (None, Some(why)) => Err(why),
+        (named, _) => Ok(named),
+    }
 }
 
 /// Element `id`, made by face from a mass, as that mass has it now: what it becomes and whether that is any change; or why it cannot
@@ -21909,6 +22048,7 @@ fn follow_one(m: &Model, id: Id) -> Option<Result<(Element, bool), String>> {
     Some(match m.elements.get(mass) {
         Some(Element::Mass(ms)) => match massing::follow(&mut now, ms, m.elements.id(mass).unwrap_or_default(), face) {
             Ok(()) => {
+                refold(m, e, &mut now);
                 let changed = now != *e;
                 Ok((now, changed))
             }
@@ -21916,6 +22056,28 @@ fn follow_one(m: &Model, id: Id) -> Option<Result<(Element, bool), String>> {
         },
         _ => Err(format!("{} {id} was made from mass {mass}, which isn't there", e.category())),
     })
+}
+
+/// The shape of a folded roof `now` that has followed its mass from where `was` was: moved with it, or what of it lies in the new outline.
+fn refold(m: &Model, was: &Element, now: &mut Element) {
+    let (Element::Roof(was), Element::Roof(now)) = (was, now) else { return };
+    if now.shape.is_empty() || was.boundary == now.boundary {
+        return;
+    }
+    let (Some(a), Some(b)) = (was.boundary.first(), now.boundary.first()) else { return };
+    let by = *b - *a;
+    let moved = was.boundary.len() == now.boundary.len() && was.boundary.iter().zip(&now.boundary).all(|(p, q)| (*p + by).dist(*q) <= TOL);
+    if moved {
+        for x in &mut now.shape.points {
+            x.at = x.at + by;
+        }
+        for l in &mut now.shape.lines {
+            (l.a, l.b) = (l.a + by, l.b + by);
+        }
+    } else {
+        let holes: Vec<Vec<P2>> = now.courtyards.iter().chain(&now.openings).cloned().collect();
+        now.shape = shape_within(m, &m.roof_as_floor(was), &now.boundary, &holes).0;
+    }
 }
 
 fn update_by_face(s: &mut Session, p: &Value) -> R {

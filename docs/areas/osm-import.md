@@ -69,8 +69,8 @@ The scheme at https://wiki.openstreetmap.org/wiki/Simple_3D_Buildings, as far as
   `OSM Colour`, `OSM Material`, `OSM Roof Colour` and `OSM Roof Material`. A roof as tall as the building, or taller than what it
   stands on, is not believed.
 - **The shell**: `building_shell` ([masses](massing.md#building-shell)) makes the outer walls, a floor at each storey and a roof by those
-  tags, for the masses chosen (`detail` here, or Build Shell in the Site tab's Context panel on the desktop). Not read yet: skillion, half-hipped, gambrel,
-  mansard, dome, onion, round and saltbox roofs (flat roofs, said in the reply; `cone` is a hipped roof, a cone over a round footprint), colours and materials as BIMCraft materials.
+  tags, for the masses chosen (`detail` here, or Build Shell in the Site tab's Context panel on the desktop), painted in the colours they
+  give ([roof shapes and colours](massing.md#roof-shapes-and-colours)). The masses themselves stay uncoloured.
 
 ## What it makes
 
@@ -107,5 +107,5 @@ Fetching a box from Overpass instead of a file is `fetch_osm` ([geofetch](geofet
 
 Doors mapped as ways, steps and ramps at entrances, which way a door swings, and moving the doors when the mass moves
 (`update_by_face` leaves them). Roads, water and land use (a CAD-style drawing with layers is the likely route: the CAD import holds thousands of polylines as one
-element with layer visibility); GeoJSON; the other roof shapes; and a shell for a whole district in one go (a pitched roof is laid out
+element with layer visibility); GeoJSON; and a shell for a whole district in one go (a pitched roof is laid out
 again by every check after it, so thousands would slow every edit: a cache of roof faces would come first).

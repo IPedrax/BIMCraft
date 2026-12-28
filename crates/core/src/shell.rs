@@ -1,7 +1,10 @@
-//! The roof a building's tags ask for, as the roofs BIMCraft makes: flat, hipped (a pyramid is a hip on a square) and gabled. Pure:
+//! The roof a building's tags ask for, as the roofs BIMCraft makes: flat, hipped (a pyramid is a hip on a square), gabled and
+//! half-hipped here, the rest folded out of a flat one (`fold.rs`). Pure:
 //! `building_shell` turns the plan this makes into a roof. A footprint is a ring of points in mm; nothing here touches a model.
 
 use crate::geom::{self, P2};
+
+pub mod fold;
 
 /// The slope, degrees, of a pitched roof that is told neither its angle nor its height.
 pub const DEFAULT_SLOPE: f64 = 30.0;
@@ -14,6 +17,8 @@ pub enum Shape {
     Hipped,
     /// The edges at the two ends stay upright; the other two slope up to a ridge between them.
     Gabled,
+    /// Gabled, with the ends upright half way up and sloped from there.
+    HalfHipped,
 }
 
 /// What a roof is made of: its shape, the edges (numbered from the footprint's first point) that stay upright, and what was not as
@@ -80,12 +85,18 @@ pub fn plan(ring: &[P2], tag: &str, orientation: &str) -> Plan {
         // A cone is a hip over a round footprint: the skeleton of a many-sided ring.
         "hipped" | "pyramidal" | "cone" => made(Shape::Hipped, Vec::new(), Vec::new()),
         "gabled" => gabled(ring, orientation),
+        "half-hipped" | "half_hipped" => {
+            let gabled = gabled(ring, orientation);
+            if gabled.shape == Shape::Gabled { Plan { shape: Shape::HalfHipped, ..gabled } } else { gabled }
+        }
         other => {
             let shown: String = other.chars().take(40).collect();
             made(
                 Shape::Flat,
                 Vec::new(),
-                vec![format!("roof:shape `{shown}` is not made (flat, hipped, pyramidal and gabled are): a flat roof")],
+                vec![format!(
+                    "roof:shape `{shown}` is not made (flat, skillion, gabled, half-hipped, hipped, pyramidal, gambrel, mansard, saltbox, round, cone, dome and onion are): a flat roof"
+                )],
             )
         }
     }
@@ -162,7 +173,7 @@ mod tests {
             let p = plan(&ring, tag, "");
             assert_eq!((p.shape, p.notes.is_empty()), (shape, true), "{tag}");
         }
-        for tag in ["skillion", "dome", "onion", "mansard", "gambrel", "round", "saltbox", "half-hipped", "nonsense"] {
+        for tag in ["crosspitched", "nonsense"] {
             let p = plan(&ring, tag, "");
             assert_eq!(p.shape, Shape::Flat, "{tag}");
             assert!(p.notes[0].contains(tag), "{:?}", p.notes);

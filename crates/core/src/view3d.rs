@@ -5809,7 +5809,7 @@ enum Rule {
     /// A standard column's: its top and bottom where its base and top bounds are, its sides by which way they face, `right`
     /// along its angle.
     Column { right: P2, round: bool, ends: Box<(walls::Bound, walls::Bound)> },
-    /// A floor's, a roof's or a ceiling's: facing up or down.
+    /// A floor's, a roof's or a ceiling's: facing up, however steep (the foot of a dome is its top too), or down.
     Slab,
     /// Any other: all of it is one face.
     Whole,
@@ -5881,6 +5881,7 @@ impl Rule {
                     "front"
                 }
             }
+            Rule::Slab if n[2] > 0.01 => "top",
             Rule::Slab => crate::hosting::slab_side(n).map_or("", |f| f.name()),
             Rule::Whole => "all",
         }
@@ -12050,6 +12051,27 @@ mod tests {
 
     fn scene_base(s: &Session, id: u64) -> f64 {
         s.model.wall(id).map_or(0.0, |w| s.model.own_base(w))
+    }
+
+    #[test]
+    fn paint_covers_the_steep_foot_of_a_dome() {
+        use serde_json::json;
+        let mut s = Session::new();
+        let mass =
+            s.execute("mass", &json!({"boundary": [[0, 0], [6000, 0], [6000, 6000], [0, 6000]], "height": 6000})).unwrap()["id"].clone();
+        let made = s.execute("building_shell", &json!({"ids": [mass], "shape": "dome", "height": 3000})).unwrap();
+        let roof = made["shells"][0]["roof"].as_u64().unwrap();
+        s.execute("paint", &json!({"id": roof, "face": "top", "material": "Brick"})).unwrap();
+        let brick = s.model.materials["Brick"].color;
+        let scene = Scene::new(&s.model);
+        let mut slopes = 0;
+        for (i, t) in scene.tris.iter().enumerate().filter(|(_, t)| t.owner == roof) {
+            if unit(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0])))[2] > 0.05 {
+                assert_eq!((scene.faces.get(i).unwrap_or(""), [t.color.0, t.color.1, t.color.2]), ("top", brick));
+                slopes += 1;
+            }
+        }
+        assert!(slopes >= 24, "{slopes}");
     }
 
     #[test]

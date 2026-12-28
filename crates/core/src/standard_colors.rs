@@ -192,6 +192,18 @@ impl Collection {
     }
 }
 
+/// The basic material of a colour: solid on its surfaces and where it is cut.
+pub(crate) fn plain(rgb: [u8; 3]) -> Material {
+    Material {
+        color: rgb,
+        surface: Pattern::Solid,
+        surface_color: Some(rgb),
+        cut: Pattern::Solid,
+        cut_color: Some(rgb),
+        ..Material::default()
+    }
+}
+
 /// The colour a cell of a table says: `#rrggbb` or `rrggbb`.
 fn hex(cell: &str) -> Option<[u8; 3]> {
     let digits = cell.trim().trim_start_matches('#');
@@ -291,15 +303,7 @@ pub(crate) fn command(s: &mut Session, p: &Value) -> Result<Value, String> {
             if s.model.materials.contains_key(&name) {
                 return Ok(json!({"name": name, "created": false, "color": rgb}));
             }
-            let material = Material {
-                color: rgb,
-                surface: Pattern::Solid,
-                surface_color: Some(rgb),
-                cut: Pattern::Solid,
-                cut_color: Some(rgb),
-                ..Material::default()
-            };
-            s.model_mut().materials.insert(name.clone(), material);
+            s.model_mut().materials.insert(name.clone(), plain(rgb));
             Ok(json!({"name": name, "created": true, "color": rgb}))
         }
         "import" => {
