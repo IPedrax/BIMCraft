@@ -13527,6 +13527,18 @@ fn design_options(s: &mut Session, p: &Value) -> R {
         }
         let deleted = if gone.is_empty() { json!([]) } else { delete_elements(s, &gone)? };
         let m = s.model_mut();
+        // Group types follow: a member that goes leaves its type, one that stays is in no option there too.
+        let going: Vec<String> = existing.options.iter().filter(|o| keep.as_ref() != Some(o)).map(|o| format!("{set}: {o}")).collect();
+        let held = |e: &Element| e.params().and_then(|p| p.get(phasing::OPTION)).and_then(Value::as_str).map(str::to_string);
+        crate::groups::drop_members(m, |e| held(e).is_some_and(|o| going.contains(&o)));
+        if let Some(o) = &keep {
+            let primary = format!("{set}: {o}");
+            for e in crate::groups::member_elements_mut(m).filter(|e| held(e).as_ref() == Some(&primary)) {
+                if let Some(params) = e.params_mut() {
+                    params.remove(phasing::OPTION);
+                }
+            }
+        }
         for id in kept {
             if let Some(params) = m.elements.get_mut(id).and_then(Element::params_mut) {
                 params.remove(phasing::OPTION);
@@ -29650,28 +29662,29 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
     };
     // With detailing, what is annotated in the source itself (not in its parent) is copied into the new view, its own pictures too.
     let own = |e: &Element| m.annotation_plan(e) == Some(source) || matches!(e, Element::Image(im) if im.view == Some(source));
-    let mut notes: Vec<(Guid, Element)> =
-        m.elements.iter().filter(|(_, e)| mode == "detailing" && own(e)).map(|(id, e)| (m.guid(*id), e.clone())).collect();
-    // A cloud before its tags, which name the copy of it.
-    let of_cloud = |e: &Element| matches!(e, Element::Tag(t) if m.cloud(t.host).is_some());
-    notes.sort_by_key(|(_, e)| of_cloud(e));
-    let mut clouds: BTreeMap<Guid, Guid> = BTreeMap::new();
+    let notes: Vec<(Guid, Element)> =
+        m.elements.with_guids().filter(|(_, _, e)| mode == "detailing" && own(e)).map(|(_, g, e)| (g, e.clone())).collect();
+    let cloud = |e: &Element| matches!(e, Element::DetailLine(l) if l.cloud.is_some());
+    let clouds: BTreeSet<Guid> = notes.iter().filter(|(_, e)| cloud(e)).map(|(g, _)| *g).collect();
     let m = s.model_mut();
     let id = m.insert(Element::PlanView(new));
     let guid = m.guid(id);
     let copied = notes.len();
+    // Each copy by what it is a copy of: what they say of each other (a group of its members, a dimension of the lines it
+    // measures) is of the copies.
+    let mut copy_of: BTreeMap<Guid, Guid> = BTreeMap::new();
+    let mut copies: Vec<Id> = Vec::with_capacity(copied);
     for (was, mut e) in notes {
         match &mut e {
             Element::Dimension(d) => d.view = Some(guid),
-            Element::Tag(t) => match clouds.get(&t.host) {
-                Some(copy) => t.host = *copy,
-                None => {
-                    t.view = Some(guid);
-                    if t.note.is_some() {
-                        t.host = guid;
-                    }
+            // A revision tag is in the view of its cloud, whose copy it names below.
+            Element::Tag(t) if clouds.contains(&t.host) => {}
+            Element::Tag(t) => {
+                t.view = Some(guid);
+                if t.note.is_some() {
+                    t.host = guid;
                 }
-            },
+            }
             Element::Text(n) => n.view = guid,
             Element::NorthArrow(n) => n.view = guid,
             Element::Spot(sp) => sp.view = guid,
@@ -29684,10 +29697,17 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
             Element::Table(t) => t.view = guid,
             _ => {}
         }
-        let cloud = matches!(&e, Element::DetailLine(l) if l.cloud.is_some());
         let copy = m.insert(e);
-        if cloud {
-            clouds.insert(was, m.guid(copy));
+        copy_of.insert(was, m.guid(copy));
+        copies.push(copy);
+    }
+    for copy in copies {
+        if let Some(e) = m.elements.get_mut(copy) {
+            e.refs_mut(&mut |g| {
+                if let Some(to) = copy_of.get(g) {
+                    *g = *to;
+                }
+            });
         }
     }
     Ok(json!({"id": id, "name": name, "level": m.elements.id(level), "annotations": copied}))
