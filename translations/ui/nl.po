@@ -1232,6 +1232,10 @@ msgid "A toposolid holds at most {} points"
 msgstr ""
 
 #: crates/ui-egui/src/site/toposurface.rs:185
+msgid "A toposolid of the current type with the surface's points; more than 250,000 are thinned to fit"
+msgstr ""
+
+#: crates/ui-egui/src/site/toposurface.rs:185
 msgid "A toposolid of the current type with the surface's points; more than 19,000 are thinned to fit"
 msgstr ""
 

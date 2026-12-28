@@ -983,6 +983,39 @@ pub struct Toposolid {
     pub flat_top: Option<f64>,
 }
 
+impl Toposolid {
+    /// All of it but its shape, whose points may be a survey's: for what a reader of its other values is told, and for a copy
+    /// given another shape.
+    pub(crate) fn clone_light(&self) -> Toposolid {
+        // Each field by name, so one added is not forgotten here.
+        Toposolid {
+            shape: Shape::default(),
+            type_name: self.type_name.clone(),
+            level: self.level,
+            boundary: self.boundary.clone(),
+            openings: self.openings.clone(),
+            offset: self.offset,
+            interval: self.interval,
+            pattern_origin: self.pattern_origin,
+            pattern_angle: self.pattern_angle,
+            pattern_lock: self.pattern_lock,
+            name: self.name.clone(),
+            params: self.params.clone(),
+            host: self.host,
+            labels: self.labels.clone(),
+            smooth: self.smooth,
+            excavated_by: self.excavated_by.clone(),
+            dug_open: self.dug_open.clone(),
+            filled_under: self.filled_under.clone(),
+            graded_from: self.graded_from,
+            flat_bottom: self.flat_bottom,
+            path: self.path.clone(),
+            curbs: self.curbs.clone(),
+            flat_top: self.flat_top,
+        }
+    }
+}
+
 fn contour_interval() -> f64 {
     1000.0
 }
@@ -1860,14 +1893,15 @@ type ShapeMesh = (crate::triangulation::Triangulation, Vec<[f64; 3]>, Vec<walls:
 
 /// The most points a shape has, and the most split lines.
 pub const MAX_SHAPE_POINTS: usize = 2_000;
-/// The most points a toposolid's top has: a survey's, as Revit's 20,000 (`NativeToposolidMaxPointThreshold`), less room
-/// for its boundary's corners within what a triangulation takes ([`crate::triangulation::MAX_CORNERS`]).
-pub const MAX_TOPO_POINTS: usize = 19_000;
+/// The most points a toposolid's top has: a big survey's, and what is still quick to edit, since an edit works on the ground
+/// round it ([the site](../../../docs/areas/site.md#big-grounds)). Less than a triangulation takes
+/// ([`crate::triangulation::MAX_CORNERS`]), to leave room for its boundary's corners.
+pub const MAX_TOPO_POINTS: usize = 250_000;
 pub const MAX_SPLIT_LINES: usize = 2_000;
 /// The least mm between a toposolid's contour lines, the most levels its contours cut, and the most segments they have.
 pub const MIN_CONTOUR_INTERVAL: f64 = 10.0;
 pub const MAX_CONTOURS: usize = 1_000;
-pub const MAX_CONTOUR_SEGMENTS: usize = 20_000;
+pub const MAX_CONTOUR_SEGMENTS: usize = 2_000_000;
 
 /// A ceiling along `boundary` (counter-clockwise), open through its `openings` (holes inside it,
 /// apart), its underside `offset` mm above its level, its type's thickness over that; or its underside there at the walls and
@@ -13910,7 +13944,7 @@ impl Model {
 
     /// A toposolid's top in convex pieces, each counter-clockwise with the plane it lies in: its own, its sub-divisions taken
     /// out, or a sub-division's on its host's ([`crate::site::topo::top`]).
-    pub fn toposolid_faces(&self, t: &Toposolid) -> Vec<(Vec<P2>, walls::Plane)> {
+    pub fn toposolid_faces(&self, t: &Toposolid) -> crate::site::pieces::Top {
         crate::site::topo::top(self, t)
     }
 
@@ -13928,10 +13962,7 @@ impl Model {
             return None;
         }
         let v = Variable::of(self.type_layers("toposolid", &t.type_name))?;
-        let lowest = crate::site::topo::whole_top(self, t)
-            .iter()
-            .flat_map(|(ring, plane)| ring.iter().map(move |q| plane.at(*q)))
-            .fold(f64::INFINITY, f64::min);
+        let lowest = crate::site::topo::whole_top(self, t).range().0;
         lowest.is_finite().then(|| (walls::Plane::flat(lowest - self.toposolid_thickness(t)), v))
     }
 
@@ -13966,10 +13997,7 @@ impl Model {
 
     /// A toposolid's top's lowest and highest, mm.
     pub fn toposolid_range(&self, t: &Toposolid) -> (f64, f64) {
-        self.toposolid_faces(t)
-            .iter()
-            .flat_map(|(ring, plane)| ring.iter().map(move |q| plane.at(*q)))
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)))
+        self.toposolid_faces(t).range()
     }
 
     /// A shaped top's slab as one closed solid (`shape_solid_over`), `depth` under its top, plumb, or down to `under`.
@@ -14114,9 +14142,11 @@ impl Model {
             return Vec::new();
         }
         let key = |p: [f64; 3]| [p[0], p[1], p[2]].map(|v| (v * 100.0).round() as i64);
-        let mut seen = std::collections::HashSet::new();
-        let mut creases = Vec::new();
         let kept = self.kept_planes(f);
+        // A plane's corner has about one crease of its own.
+        let many = kept.as_ref().as_ref().map_or(0, |planes| planes.len() * 2);
+        let mut seen = std::collections::HashSet::with_capacity_and_hasher(many, crate::triangulation::ByEdge::default());
+        let mut creases = Vec::with_capacity(many);
         for (loops, plane) in kept.as_ref().as_deref().unwrap_or_default() {
             for ring in loops {
                 for (a, b) in geom::ring_edges(ring) {
@@ -14134,14 +14164,14 @@ impl Model {
     /// A shaped floor's folding lines, as Revit calls them: the creases between its planes (`shape_creases`) that no split
     /// line makes and that aren't its outline's or an opening's edges, in plan. What Convert Lines makes split lines.
     pub fn shape_folds(&self, f: &Floor) -> Vec<(P2, P2)> {
-        let rings: Vec<(P2, P2)> = std::iter::once(&f.boundary).chain(&f.openings).flat_map(|r| geom::ring_edges(r)).collect();
-        let lines: Vec<(P2, P2)> = f.shape.lines.iter().map(|l| (l.a, l.b)).collect();
-        let on = |segs: &[(P2, P2)], q: P2| segs.iter().any(|&(a, b)| geom::dist_to_segment(q, a, b) <= TOL);
-        self.shape_creases(f)
-            .into_iter()
-            .map(|[a, b]| (P2(a[0], a[1]), P2(b[0], b[1])))
-            .filter(|&(a, b)| !on(&rings, (a + b) * 0.5) && !on(&lines, (a + b) * 0.5))
-            .collect()
+        self.shape_fold_creases(f).into_iter().map(|[a, b]| (P2(a[0], a[1]), P2(b[0], b[1]))).collect()
+    }
+
+    /// [`shape_folds`](Self::shape_folds) where the top is.
+    pub(crate) fn shape_fold_creases(&self, f: &Floor) -> Vec<[[f64; 3]; 2]> {
+        let rings = std::iter::once(&f.boundary).chain(&f.openings).flat_map(|r| geom::ring_edges(r));
+        let apart = crate::site::pieces::Lines::of(rings.chain(f.shape.lines.iter().map(|l| (l.a, l.b))).collect());
+        self.shape_creases(f).into_iter().filter(|[a, b]| !apart.pass(P2((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0), TOL)).collect()
     }
 
     /// How far a floor's top lies above where it would be without its shape at `q`, mm: by the piece of its top over `q`,

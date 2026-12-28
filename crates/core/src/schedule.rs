@@ -2279,7 +2279,7 @@ pub(crate) fn material_of(m: &Model, id: impl crate::ids::Key) -> Option<String>
     let id = m.elements.id(id)?;
     let e = m.elements.get(id)?;
     let by = Reckoning::default();
-    let json = element_facts_of(m, id, &Rooms::new(m), Parts { told: false, quantities: false, finishes: false });
+    let json = element_facts_of(m, id, &Rooms::new(m), Parts { told: false, quantities: false, finishes: false, shape: false });
     let row = Row { m, e, cat: m.filed_category(e), json, by: &by, done: BTreeMap::new() };
     row.material().as_str().map(String::from)
 }
@@ -2302,7 +2302,7 @@ pub(crate) fn field_value_with(m: &Model, id: impl crate::ids::Key, name: &str, 
         None => (MULTI, of(MULTI)?),
     };
     let by = Reckoning::default();
-    let parts = Parts { told: false, quantities: measured(name), finishes: of_finishes(std::iter::once(name)) };
+    let parts = Parts { told: false, quantities: measured(name), finishes: of_finishes(std::iter::once(name)), shape: false };
     let mut row = Row { m, e, cat, json: element_facts_of(m, id, rooms, parts), by: &by, done: BTreeMap::new() };
     match row.get(name) {
         Value::Null => None,
@@ -3021,6 +3021,7 @@ pub fn picks(m: &Model, cats: &[String], rules: &[Filter]) -> BTreeSet<Id> {
         told: false,
         quantities: rules.iter().any(|f| measured(&f.field)),
         finishes: of_finishes(rules.iter().map(|f| f.field.as_str())),
+        shape: false,
     };
     for (&id, e) in &m.elements {
         let cat = m.filed_category(e);

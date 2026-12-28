@@ -1854,7 +1854,7 @@ pub static ALL: &[Command] = &[
          on the origin and its foot on 0, to the metre). `boundary` is in the project's coordinates. The surface keeps contours and breaklines as \
          edges, `simplify`s contours to within that many mm (50), leaves out closed loops under `ignore_loops_under` m², and \
          says in `notes` what it did with noise (crossing contours, repeated points); it is clipped to `boundary`, else to the \
-         points' hull. A survey with more corners than a toposolid holds (19,000) is simplified to fit. `outliers` ({k?, \
+         points' hull. A survey with more corners than a toposolid holds (250,000) is simplified to fit. `outliers` ({k?, \
          sigma?}, or true) leaves out spikes and holes: a point more than `sigma` (3.0) times its `k` (8) nearest \
          neighbours' median absolute deviation off their median height, unless one of them stands at its own height (a \
          ridge, a kerb); left out or null, every point is kept. Returns id, name, points, area_m2, top and notes; `moved`, \
@@ -1911,7 +1911,7 @@ pub static ALL: &[Command] = &[
          surface brought in from other software, kept for compatibility: it has no thickness and no type, stands at the \
          heights of its points (mm, the project's coordinates) on no level, and keeps `triangles` (places in `points`, from \
          0) exactly as given, so what comes in goes out unchanged. Without `triangles` the points are triangulated (Delaunay, \
-         `breaklines` along triangles' edges; 20,000 points at most that way). Up to 500,000 points. Refused where a \
+         `breaklines` along triangles' edges; 260,000 points at most that way). Up to 500,000 points. Refused where a \
          triangle names a point it has not, has no area in plan, or lies over another in plan (\"Toposurface X has \
          triangles N and M overlapping in plan\"). It is drawn in plans (its edges, and its contours every `interval` mm, \
          1000 unless given, every fifth a Primary Contour), 3D views and sections (its profile, a line), spot elevations \
@@ -1970,7 +1970,7 @@ pub static ALL: &[Command] = &[
         "{file | text, surfaces?: [names], position?, at?, acquire?, level?, as?, type?, simplify?} a LandXML 1.2 file's \
          surfaces as toposurfaces, kept as they came: each `<Surface>`'s points (`<P>` is northing, easting, elevation) and \
          faces exactly, its breaklines where they run through its points. A surface with no faces is triangulated from its \
-         contours, breaklines and data points (20,000 points at most that way); a file of CgPoints alone gives one surface \
+         contours, breaklines and data points (260,000 points at most that way); a file of CgPoints alone gives one surface \
          of them. Units are the file's (`linearUnit`: millimeter, centimeter, meter, kilometer, inch, foot, USSurveyFoot, \
          mile; metres where it names none). `surfaces` picks by name, else all come in (64 at most), placed together: \
          `position` center (the default: their middle on `at`, the origin unless given, their lowest point on `level`), \
@@ -2016,7 +2016,7 @@ pub static ALL: &[Command] = &[
         "{id, type?, level?, simplify?, boundary?, name?} Revit's Create Toposolid from Topography: a toposolid whose \
          outline is toposurface `id`'s (its widest edge loop; the holes in it are holes through the toposolid), or \
          `boundary` [[x,y],…], and whose shape points are the toposurface's points inside it, at their heights. A \
-         toposolid holds 19,000 points: more are thinned evenly to fit, and `simplify` (the share to keep, over 0 to 100 %) \
+         toposolid holds 250,000 points: more are thinned evenly to fit, and `simplify` (the share to keep, over 0 to 100 %) \
          then lets go those that shape the top least. An outline of more than 2,000 corners is straightened until it has \
          fewer. The toposurface stays as it is: delete it, or hide its category, when the toposolid takes its place. \
          `type` and `level` as `toposolid` takes them. Returns id, name, from, points (kept), of (the toposurface's inside \
@@ -8214,9 +8214,9 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
 }
 
 /// [`element_json_with`] with its measures unrounded, for who rounds them in the project's units: 555.70 sq ft is told as
-/// 51.63 m², which is 555.74 sq ft.
+/// 51.63 m², which is 555.74 sq ft. Without a toposolid's shape.
 pub fn element_exact(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Value {
-    let mut v = element_facts(m, id, rooms);
+    let mut v = element_facts_of(m, id, rooms, Parts { shape: false, ..Parts::ALL });
     if let Some(o) = v.as_object_mut()
         && let Some(Value::Object(exact)) = o.remove(EXACT)
     {
@@ -8227,7 +8227,7 @@ pub fn element_exact(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Value {
 
 /// [`element_json_with`], and its measures unrounded under [`EXACT`]: what a schedule's row is made of.
 pub(crate) fn element_facts(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Value {
-    element_facts_of(m, id, rooms, Parts { told: true, quantities: true, finishes: true })
+    element_facts_of(m, id, rooms, Parts::ALL)
 }
 
 /// What [`element_facts_of`] works out that costs more than reading the element: a schedule asks only for what it lists.
@@ -8240,6 +8240,12 @@ pub(crate) struct Parts {
     pub(crate) quantities: bool,
     /// How much of each finish a room takes ([`crate::rooms::finishes`]), found from its walls and their openings.
     pub(crate) finishes: bool,
+    /// A toposolid's points and split lines: no schedule and no palette shows them, and a survey's are hundreds of thousands.
+    pub(crate) shape: bool,
+}
+
+impl Parts {
+    const ALL: Parts = Parts { told: true, quantities: true, finishes: true, shape: true };
 }
 
 /// [`element_facts`], of `parts` alone; the rest of its costly values are left out.
@@ -9375,6 +9381,7 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
     // A toposurface's numbers are not serialised only to be replaced by their counts.
     let mut v = match e {
         Element::Toposurface(t) => serde_json::to_value(Element::Toposurface(t.clone_light())).unwrap_or_default(),
+        Element::Toposolid(t) if !parts.shape => serde_json::to_value(Element::Toposolid(t.clone_light())).unwrap_or_default(),
         _ => serde_json::to_value(e).unwrap_or_default(),
     };
     if let Some(o) = v.as_object_mut() {
@@ -28460,7 +28467,7 @@ fn shape_reply(m: &Model, id: Id, f: &Floor) -> Value {
 
 /// How many planes a floor's top is.
 fn shape_faces(m: &Model, f: &Floor) -> usize {
-    if f.shape.is_empty() { 1 } else { m.shape_planes(f).map_or(1, |planes| planes.len()) }
+    if f.shape.is_empty() { 1 } else { m.kept_planes(f).as_ref().as_ref().map_or(1, Vec::len) }
 }
 
 /// A floor's top at its lowest and its highest, mm above the project's zero, to the hundredth.

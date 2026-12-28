@@ -10711,7 +10711,7 @@ impl BimApp {
         let lit = hover.filter(|_| self.shape_grip.is_none()).and_then(|h| {
             if self.tool == Tool::ModifySubElements {
                 let q = view.mm((h.x - rect.min.x, h.y - rect.min.y));
-                crate::shape::Sub::of(&bimcraft_core::view3d::shape_pick_plan(m, f, q, 2.0 * f64::from(PICK) / view.scale))
+                crate::shape::Sub::of(&kept.picks.in_plan(q, 2.0 * f64::from(PICK) / view.scale))
             } else {
                 let near = marks.points.iter().map(|(q, ..)| (*q, at(*q).distance(h))).filter(|(_, d)| *d <= 8.0);
                 near.min_by(|a, b| a.1.total_cmp(&b.1)).map(|(q, _)| crate::shape::Sub::Point(q))
@@ -10722,7 +10722,7 @@ impl BimApp {
         crate::shape::draw_marks(&p, marks, |a| at(P2(a[0], a[1])), &picked, lit);
         // The creases the drag would leave where they'd be others, dashed over the ones there are, and the contours.
         if let Some(held) = self.shape_preview.clone() {
-            let kept = self.shape_cache.change(m, id, &kept, &held);
+            let kept = self.shape_cache.change(m, id, &kept, f, &held);
             for [a, b] in &kept.change.creases {
                 p.extend(egui::Shape::dashed_line(&[at(P2(a[0], a[1])), at(P2(b[0], b[1]))], Stroke::new(1.5, pal().accent), 6.0, 4.0));
             }
@@ -10743,8 +10743,9 @@ impl BimApp {
                 labels.push((s.at(), s.ends()));
             }
         }
+        let top = m.shape_tops(f);
         for (q, ends) in labels {
-            let text = self.heights_text(f, &ends);
+            let text = crate::shape::heights_text(m, f, &top, &ends, self.shape_base, 0.0);
             let held = self.shape_grip.is_some_and(|g| g.dist(q) <= TOL);
             if held {
                 let c = at(cursor.unwrap_or(q));

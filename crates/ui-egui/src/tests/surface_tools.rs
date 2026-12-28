@@ -358,6 +358,42 @@ fn a_held_drag_draws_no_contour_over_an_open_pit() {
     let_go(&mut h, b);
 }
 
+#[test]
+fn a_grounds_marks_and_picks_are_kept_while_the_cursor_moves_and_worked_out_again_after_an_edit() {
+    let (mut h, id) = on_slope();
+    topmost(&mut h, "Modify | Toposolids");
+    press(&mut h, "Modify Sub Elements");
+    for three_d in [false, true] {
+        if three_d {
+            press(&mut h, "Default 3D View");
+        }
+        // Opening a view and undoing leave the tool.
+        h.state_mut().selection = vec![id];
+        h.state_mut().set_tool(crate::Tool::ModifySubElements);
+        h.run();
+        assert_eq!(h.state().shaping(), Some(id));
+        let kept = |h: &mut Harness<BimApp>| {
+            let m = std::sync::Arc::clone(&h.state().session.model);
+            let f = m.shapeable(id).unwrap();
+            h.state_mut().shape_cache.marks(&m, id, &f)
+        };
+        let before = kept(&mut h);
+        let c = if three_d { h.state().orbit.rect.center() } else { h.state().canvas.rect.center() };
+        for k in 0..4 {
+            h.hover_at(c + egui::vec2(10.0 * k as f32, 5.0));
+            h.run();
+        }
+        assert!(std::rc::Rc::ptr_eq(&before, &kept(&mut h)), "a move of the cursor works nothing out again (3D: {three_d})");
+        let at = before.picks.handles[0].0;
+        h.state_mut().change_shape(id, &[json!({"from": [at.0, at.1], "z": 4321})]);
+        h.run();
+        let after = kept(&mut h);
+        assert!(!std::rc::Rc::ptr_eq(&before, &after), "an edit does");
+        assert_ne!(before.picks.handles[0].1, after.picks.handles[0].1);
+        h.state_mut().run("undo", json!({}));
+    }
+}
+
 /// Edit mode on a survey of thousands of points, and a drag held on it: with `BIMCRAFT_SITE_DUMP` set to a folder.
 #[test]
 fn big_survey_screenshots() {

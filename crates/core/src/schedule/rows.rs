@@ -168,6 +168,7 @@ impl Maker<'_> {
             told: false,
             quantities: names.iter().any(|n| super::measured(n)),
             finishes: super::of_finishes(names.iter().map(String::as_str)),
+            shape: false,
         };
         let some = |ids: &[Id]| -> Vec<Arc<Made>> {
             let rooms = Rooms::new(self.m);

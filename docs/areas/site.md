@@ -321,13 +321,13 @@ Smooth Shading and material, never its points.
 
 - **Made by** `toposurface {points, triangles?, breaklines?, name?, source?, interval?}`, which every importer goes
   through (`toposurface::make`): [`landxml_import`](landxml.md), IFC terrain, a point cloud and elevation data. Without `triangles` the points
-  are triangulated, `breaklines` along triangles' edges (20,000 points at most that way). Up to 500,000 points.
+  are triangulated, `breaklines` along triangles' edges (260,000 points at most that way). Up to 500,000 points.
 - **Checked** (`toposurface::check`): triangles name points it has, each has area in plan, and none lies over another
   in plan ("Toposurface X has triangles N and M overlapping in plan"; found through a grid, two that share an edge or a
   corner do not overlap).
 - **Create Toposolid** (`toposolid_from_toposurface {id, type?, level?, simplify?, boundary?, name?}`), Revit's Create
   Toposolid from Topography: its outline (the widest loop of its edges, the holes in it holes through the toposolid) or
-  a `boundary` given, and its points inside as shape points. A toposolid holds 19,000 points: more are thinned evenly
+  a `boundary` given, and its points inside as shape points. A toposolid holds 250,000 points: more are thinned evenly
   to fit, then `simplify` (the share to keep) lets go those that shape the top least; an outline of more than 2,000
   corners is straightened. The reply's `notes` say what was done. The toposurface stays.
 - **Shown**: plans whose view range reaches it draw its edges and its contours every `interval` mm, every fifth a
@@ -732,8 +732,48 @@ ignored test, since it measures; `timing_of_one_point_edits_on_big_surveys` prin
 - **A drag shows what it would leave**: while a point is held, in plan and in 3D, the creases and the contours it changes are
   drawn where they would be, only those that change (`ShapeCache`, `crates/ui-egui/src/shape.rs`), and letting go is one
   command.
+- **The cursor and the labels look nothing up in the whole survey**: what Modify Sub Elements can pick (`view3d::ShapePicks`:
+  points, corners, edges and folding lines, each where the top is) is worked out once for a state of the model and kept with
+  the marks, and each move of the cursor only measures how far they are; the height labels of a frame read one
+  `Model::shape_tops`. By hand: `a_hover_over_19k_points_takes_under_10_ms_in_release`.
 - **Crowded marks thin out**: past 300 points in sight none but the selected has its height written beside it, and the dots
   shrink and the creases go as the points come closer on the screen, so a survey seen whole still shows its contours.
+
+### Big grounds
+
+A survey is often a hundred thousand points and more, so a toposolid takes 250,000 (`MAX_TOPO_POINTS`). What keeps that
+usable is one rule: **a thing done at a place looks only at the ground there.** Code that walks a whole top for each point,
+line or cutter is quick on a dozen points and never comes back on a survey. What there is to keep to it:
+
+- **A top's pieces are found by where they lie** (`site/pieces.rs`: `Top`, `Pieces::near`), through a tree of boxes made the
+  first time it's asked. A sub-division, a path, a height under a point, a curb, a split, a sloped excavation and the ground
+  under a component ask it.
+- **A sub-division cuts only the pieces it lies over**, and the cut top is kept (`Derived::tops`), so many sub-divisions cost
+  what they cover, not the whole ground each.
+- **A drag is worked out on a patch** (`shape_change.rs`): the points round the held one are shaped apart, and where the patch
+  comes out the same as the ground at its rim, only the creases and contours inside differ. Where it doesn't, the whole ground
+  is worked out, as before; a test holds the one to the other over random moves.
+- **3D picks search a big element's triangles by place** (`view3d/screen.rs`, `Near`), and its mesh pairs each side with the
+  piece across it (`topo::ground_mesh`) instead of looking round every one.
+- **Letting go hands no list of points about**: the schedules and Properties don't write a ground's points out to read its type.
+
+Measured in the window on an M4 Pro, release build, 28 December 2026 (three sub-divisions at 99,856 points, twenty at 247,009):
+
+| | 99,856 points | 247,009 points |
+|---|---|---|
+| Import from a points file | 1.2 s | 3.5 s |
+| A frame with a point held, plan / 3D | 6 / 16 ms | 12 / 37 ms |
+| Letting go of it, until the plan shows it | 0.3 s | 0.8 s |
+| Letting go of it, until the 3D view shows it | 0.6 s | 1.7 s |
+| Undo | 0.2 s | 0.6 s |
+| 3D view first drawn | 0.5 s | 1.5 s |
+
+At half a million an import took 9 to 19 s, a frame in 3D 0.2 s and the window 9 GB, which is why the limit is where it is.
+
+`a_big_ground_worked_on_in_the_window` (`crates/ui-egui/src/tests/topo_perf.rs`, ignored, since it measures) does it all by
+hand in the window, plan and 3D: import, sub-divisions, drags, undo. `TOPO_N` is how many points, `TOPO_SUBS` how many
+sub-divisions: `TOPO_N=250000 TOPO_SUBS=20 cargo test --release -p bimcraft-ui-egui --lib -- --ignored --nocapture
+a_big_ground`.
 
 ## Simplify
 
@@ -745,8 +785,8 @@ neighbours first; split lines and their ends stay.
 `toposolid_import {file | text | import, …}`: a points file (CSV or text, columns `xyz`, `yxz`, `pnezd` or `penzd`, in mm,
 cm, m, in or ft) or a CAD import's points, lines and polylines at their elevations (`layers` to pick some), through #454's
 surface: contours kept as edges and simplified within `simplify` mm, closed loops under `ignore_loops_under` m² left out,
-clipped to `boundary`, its outline the toposolid's. A toposolid takes up to `MAX_TOPO_POINTS` (19,000) points, as Revit's
-20,000; more are simplified to it.
+clipped to `boundary`, its outline the toposolid's. A toposolid takes up to `MAX_TOPO_POINTS` (250,000) points; more are
+simplified to it ([big grounds](#big-grounds)).
 
 A points file is placed by `position` (`site/import.rs`, `place`), as Import CAD's Positioning: `center` (the default) puts
 its middle on `at` (the origin) and its lowest point on `level`, so a survey in a map's coordinates, kilometres off and a
@@ -1005,7 +1045,7 @@ flat at its offset, its perimeter kept.
   follows the top, so its volume is its plan area times its thickness).
 - `toposolid_range`, `toposolid_volume`, `toposolid_slabs` (the 3D view's slabs).
 - `toposolid_contours`: at each multiple of `interval` between its top's lowest and highest, the segments where the top
-  crosses that height (at most `MAX_CONTOURS`, 1,000 levels, and `MAX_CONTOUR_SEGMENTS`, 20,000 segments in all). A corner
+  crosses that height (at most `MAX_CONTOURS`, 1,000 levels, and `MAX_CONTOUR_SEGMENTS`, 2,000,000 segments in all). A corner
   exactly at a height counts as above it.
 
 The triangulation is the floor shape editor's (`triangulation::constrained`), not a second TIN engine.
