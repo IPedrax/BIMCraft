@@ -5847,11 +5847,7 @@ impl BimApp {
                 self.slope_sketch_line(hit, slopes);
             }
             Tool::GraphicLegend => {
-                self.status = Status {
-                    text: crate::lang::t("Graphic Legend is placed in a drafting view: open one from the Project Browser.").into(),
-                    error: true,
-                    folders: Vec::new(),
-                };
+                self.status = Status { text: crate::lang::t(crate::LEGEND_IN_DRAFTING).into(), error: true, folders: Vec::new() };
             }
             &Tool::Vertex { delete } if self.sketch.is_some() => self.vertex_click(None, v.mm(at), f64::from(PICK) / v.scale, delete),
             Tool::Split | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::Offset if self.sketch.is_some() => {

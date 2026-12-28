@@ -1081,6 +1081,9 @@ impl BimApp {
                 }
             }
             (Some(q), Tool::Keynote) => self.keynote_click(hovered, id, keynote_point(q)),
+            (Some(_), Tool::GraphicLegend) => {
+                self.status = Status { text: crate::lang::t(crate::LEGEND_IN_DRAFTING).into(), error: true, folders: Vec::new() };
+            }
             (Some(_), _) => {
                 self.status = Status {
                     text: crate::lang::t("this tool works in plan views: open one from the Project Browser").into(),

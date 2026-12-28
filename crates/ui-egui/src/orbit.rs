@@ -4227,6 +4227,9 @@ impl BimApp {
             Some(_) if matches!(self.tool, Tool::SweepWalls { .. }) => self.sweep_walls_click(),
             Some(_) if arraying => {}
             Some(_) if editing => self.edit_click(edit_point, edit_hit),
+            Some(_) if self.tool == Tool::GraphicLegend => {
+                self.status = Status { text: crate::lang::t(crate::LEGEND_IN_DRAFTING).into(), error: true, folders: Vec::new() };
+            }
             Some(_) => {
                 self.status = Status {
                     text: crate::lang::t("this tool works in plan views: open one from the Project Browser").into(),

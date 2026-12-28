@@ -182,13 +182,13 @@ fn a_detail_line_a_note_and_a_tag_in_a_callout_of_a_plan_are_the_callouts() {
 }
 
 #[test]
-fn the_graphic_legend_button_places_one_doors_elevation_in_a_drafting_view() {
+fn the_type_elevation_button_places_one_doors_elevation_in_a_drafting_view() {
     let mut h = app("");
     let view = h.state_mut().run("drafting_view", json!({"name": "Scheme", "scale": 1})).and_then(|r| r["id"].as_u64()).unwrap_or_default();
     h.state_mut().open_sheet(Sheet::Drafting(view));
     h.run();
     press(&mut h, "Annotate");
-    press_in_panel(&mut h, "Text", "Graphic Legend");
+    press_in_panel(&mut h, "Text", "Type Elevation");
     assert_eq!(h.state().tool, Tool::GraphicLegend);
     h.state_mut().place_graphic_legend_in_view(view, P2(100.0, 200.0));
     h.run();
@@ -208,6 +208,37 @@ fn the_graphic_legend_button_places_one_doors_elevation_in_a_drafting_view() {
     assert!(matches!(h.state().session.model.elements.get(h.state().selection[0]), Some(Element::GraphicLegend(_))));
     assert_eq!(h.state().tool, Tool::Modify);
     assert!(h.state().table_edit.is_none(), "it is an elevation scheme, not a table");
+}
+
+#[test]
+fn type_elevation_is_grey_outside_a_drafting_view_and_says_how_to_make_one() {
+    let mut h = app(ROOM);
+    press(&mut h, "Annotate");
+    if h.query_by_label("Type Elevation").is_none() {
+        press(&mut h, "Text ▾");
+    }
+    let button = h.get_by_label("Type Elevation");
+    assert!(button.accesskit_node().is_disabled(), "a plan can't take one");
+    let at = button.rect().center();
+    h.hover_at(at);
+    h.run_steps(8);
+    assert!(h.query_by_label_contains("View > Create > Drafting View").is_some(), "its tip says how to make a drafting view");
+    // Left on while another view opens, a click there says the same, never that it works in a plan.
+    let across = ids(&h, "section")[0];
+    for sheet in [Sheet::View3D, Sheet::Section(across)] {
+        h.state_mut().open_sheet(sheet);
+        h.run();
+        tool(&mut h, Tool::GraphicLegend);
+        let at = h.ctx.content_rect().center();
+        h.hover_at(at);
+        h.run();
+        for pressed in [true, false] {
+            h.event(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        }
+        h.run();
+        let status = &h.state().status;
+        assert!(status.error && status.text.contains("in a drafting view"), "{sheet:?}: {}", status.text);
+    }
 }
 
 #[test]

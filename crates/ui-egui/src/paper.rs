@@ -382,11 +382,7 @@ impl BimApp {
                     }
                 }
                 _ if self.tool == Tool::GraphicLegend => {
-                    self.status = Status {
-                        text: crate::lang::t("Graphic Legend is placed in a drafting view: open one from the Project Browser.").into(),
-                        error: true,
-                        folders: Vec::new(),
-                    };
+                    self.status = Status { text: crate::lang::t(crate::LEGEND_IN_DRAFTING).into(), error: true, folders: Vec::new() };
                 }
                 _ if self.tool == Tool::Table => {
                     let p = view.mm((q.x - rect.min.x, q.y - rect.min.y));
