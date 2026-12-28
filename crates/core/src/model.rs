@@ -47,6 +47,9 @@ pub type Line = (P2, P2);
 /// The least a section box runs on each axis, mm.
 pub const MIN_SECTION_BOX: f64 = 10.0;
 
+/// What the levels of a project of nothing stretch over ([`Model::model_extent`]).
+pub(crate) const EMPTY_LEVELS: [P2; 2] = [P2(-10_000.0, -10_000.0), P2(10_000.0, 10_000.0)];
+
 /// Height of a plan view's cut plane above its level, unless its view range says otherwise; rooms
 /// find the walls that bound them at this height.
 pub const CUT_HEIGHT: f64 = 1200.0;
@@ -11020,7 +11023,7 @@ impl Model {
             Some((lo, hi)) => {
                 [crate::commands::micron(lo - P2(LEVEL_PAST, LEVEL_PAST)), crate::commands::micron(hi + P2(LEVEL_PAST, LEVEL_PAST))]
             }
-            None => [P2(-10_000.0, -10_000.0), P2(10_000.0, 10_000.0)],
+            None => EMPTY_LEVELS,
         }
     }
 

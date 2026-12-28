@@ -781,6 +781,9 @@ pub struct Derived {
     outlines: Mutex<Option<KeptOutlines>>,
     /// Each schedule's table, with the token and version of the elements it is of.
     tables: Mutex<Option<KeptTables>>,
+    /// The box each drawn view on a sheet is framed by: a command's copy of the model starts with none, and is given those the
+    /// command can't have moved ([`crate::sheet::kept::carry`]).
+    view_boxes: Mutex<Option<KeptViewBoxes>>,
     /// Each dimension's direction and where its references stand along it ([`crate::model::Model::stations`]), with what they
     /// were found from: a snap asks every dimension of the view at each move of the pointer.
     anchors: Mutex<Option<KeptAnchors>>,
@@ -1049,6 +1052,13 @@ type KeptPlans = (u64, u64, HashMap<(Guid, crate::model::RoomArea, crate::model:
 type KeptOutlines = (u64, u64, crate::shared::Identity<crate::model::Types>, HashMap<(Guid, u64), Outlines>);
 /// A level's outlines, each in stretches along its walls.
 pub(crate) type Outlines = Arc<Vec<Vec<crate::areas::Run>>>;
+/// What each drawn view shows, as a box ([`crate::sheet::kept`]), of the elements in this state and of these types and families.
+type KeptViewBoxes = (
+    (u64, u64),
+    crate::shared::Identity<crate::model::Types>,
+    crate::shared::Identity<BTreeMap<String, crate::family::Family>>,
+    BTreeMap<Guid, crate::sheet::kept::Kept>,
+);
 type KeptTables = (u64, u64, HashMap<crate::schedule::TableKey, Arc<crate::schedule::Table>>);
 /// A dimension's direction and its references' places along it, from its line's point.
 pub(crate) type Anchors = Arc<(crate::geom::P2, Vec<f64>)>;
@@ -1379,6 +1389,49 @@ impl Derived {
             *now = Some((token, version, m.types.identity(), m.families.identity(), m.materials.identity(), made));
         }
         made
+    }
+
+    /// The box view `view` of `m` is framed by, where it is kept.
+    pub(crate) fn view_box_kept(&self, m: &crate::model::Model, view: Guid) -> Option<crate::sheet::kept::Kept> {
+        let kept = self.view_boxes.lock().ok()?;
+        let (state, types, families, boxes) = kept.as_ref()?;
+        (*state == m.elements.state() && types.is_of(&m.types) && families.is_of(&m.families)).then(|| boxes.get(&view).copied())?
+    }
+
+    /// The box view `view` of `m` is framed by: the one kept, or what `ask` finds; nothing is kept of what isn't a drawn view.
+    pub(crate) fn view_box(
+        &self,
+        m: &crate::model::Model,
+        view: Guid,
+        ask: impl FnOnce() -> Option<crate::sheet::kept::Kept>,
+    ) -> Option<crate::sheet::kept::Kept> {
+        if let Some(kept) = self.view_box_kept(m, view) {
+            return Some(kept);
+        }
+        let found = ask()?;
+        self.keep_view_boxes(m, BTreeMap::from([(view, found)]));
+        Some(found)
+    }
+
+    /// Keeps `boxes`, what views of `m` are framed by, beside those kept of it as it is.
+    pub(crate) fn keep_view_boxes(&self, m: &crate::model::Model, boxes: BTreeMap<Guid, crate::sheet::kept::Kept>) {
+        let Ok(mut kept) = self.view_boxes.lock() else { return };
+        match kept.as_mut() {
+            Some((state, types, families, all)) if *state == m.elements.state() && types.is_of(&m.types) && families.is_of(&m.families) => {
+                all.extend(boxes);
+            }
+            _ => *kept = Some((m.elements.state(), m.types.identity(), m.families.identity(), boxes)),
+        }
+    }
+
+    /// Keeps the boxes views are framed by through a change that moves none, a viewport put elsewhere on its sheet: those of
+    /// the elements in state `was` are of `elements` as they are.
+    pub(crate) fn view_boxes_stand(&self, was: (u64, u64), elements: &Elements) {
+        if let Ok(mut kept) = self.view_boxes.lock()
+            && let Some((state, ..)) = kept.as_mut().filter(|(state, ..)| *state == was)
+        {
+            *state = elements.state();
+        }
     }
 
     /// What `make` finds of the table of `key`'s schedule, kept until the elements change.
@@ -2152,6 +2205,7 @@ impl Clone for Derived {
             plans: Mutex::new(None),
             outlines: Mutex::new(None),
             tables: Mutex::new(None),
+            view_boxes: Mutex::new(None),
             anchors: Mutex::new(None),
             wall_volumes: Mutex::new(None),
             level_tags: Mutex::new(None),
