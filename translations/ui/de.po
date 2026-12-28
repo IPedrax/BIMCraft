@@ -32286,6 +32286,10 @@ msgid "Show the selected elements in a view of the model"
 msgstr ""
 
 #: crates/ui-egui/src/settings.rs:984
+msgid "Show the view's name in the corner of plans, sections and elevations"
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:984
 msgid "Show the view's name in the corner of plans"
 msgstr "Namen der Ansicht in der Ecke von Grundrissen anzeigen"
 
@@ -36154,6 +36158,10 @@ msgstr ""
 #: crates/ui-egui/src/linestyles.rs:115
 msgid "The name `{}` is already in use."
 msgstr "Der Name `{}` wird bereits verwendet."
+
+#: crates/ui-egui/src/settings.rs:985
+msgid "The name of the plan, section or elevation in its bottom left corner. It is drawn on the screen only, and the view's tab names it too"
+msgstr ""
 
 #: crates/ui-egui/src/settings.rs:985
 msgid "The name of the floor plan or ceiling plan in its bottom left corner. It is drawn on the screen only, and the view's tab names it too"
@@ -56834,3 +56842,9 @@ msgstr ""
 #: crates/ui-egui/src/editor/symbol_edit.rs:73
 #~ msgid "Trim/Extend takes a straight line of two points: an arc, a region or a line of more points stays as it is."
 #~ msgstr ""
+#: crates/ui-egui/src/settings.rs:984
+#~ msgid "Show the view's name in the corner of plans"
+#~ msgstr "Namen der Ansicht in der Ecke von Grundrissen anzeigen"
+#: crates/ui-egui/src/settings.rs:985
+#~ msgid "The name of the floor plan or ceiling plan in its bottom left corner. It is drawn on the screen only, and the view's tab names it too"
+#~ msgstr "Der Name des Grundrisses oder Deckengrundrisses in seiner linken unteren Ecke. Er wird nur auf dem Bildschirm gezeichnet, und die Registerkarte der Ansicht nennt ihn ebenfalls"
