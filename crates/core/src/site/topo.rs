@@ -696,83 +696,89 @@ fn side(slab: &Slab, a: P2, b: P2, others: &[&Slab]) -> Vec<[[f64; 3]; 3]> {
 /// plan, of any shape (a piece round a shaft is not convex), between its two planes. The triangles, each
 /// counter-clockwise seen from outside, and how many come before the tops.
 pub fn ground_mesh(slabs: &[Slab]) -> (Vec<[[f64; 3]; 3]>, usize) {
-    let low = |slab: &Slab, q: P2| [q.0, q.1, slab.bottom.at(q)];
-    let high = |slab: &Slab, q: P2| [q.0, q.1, slab.top.at(q)];
-    // Each side is drawn where no other slab stands against it ([`side`]): the slabs near it are found on a grid.
-    let boxes: Vec<[f64; 4]> = slabs
+    // Every ring counter-clockwise, so two side by side run along the side between them opposite ways.
+    let rings: Vec<std::borrow::Cow<'_, [P2]>> = slabs
         .iter()
-        .map(|s| {
-            s.ring.iter().fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |b, q| {
-                [b[0].min(q.0), b[1].min(q.1), b[2].max(q.0), b[3].max(q.1)]
-            })
+        .map(|slab| {
+            if geom::area(&slab.ring) < 0.0 {
+                std::borrow::Cow::Owned(slab.ring.iter().rev().copied().collect())
+            } else {
+                std::borrow::Cow::Borrowed(slab.ring.as_slice())
+            }
         })
         .collect();
-    let all = boxes.iter().fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |a, b| {
-        [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
-    });
-    let step = (((all[2] - all[0]) * (all[3] - all[1])).max(1.0) / slabs.len().max(1) as f64).sqrt().max(1.0) * 2.0;
-    let cell = |x: f64, y: f64| (((x - all[0]) / step).floor() as i64, ((y - all[1]) / step).floor() as i64);
-    let mut grid: std::collections::BTreeMap<(i64, i64), Vec<usize>> = std::collections::BTreeMap::new();
-    if all.iter().all(|v| v.is_finite()) {
-        for (i, b) in boxes.iter().enumerate() {
-            let ((x0, y0), (x1, y1)) = (cell(b[0], b[1]), cell(b[2], b[3]));
-            for x in x0..=x1 {
-                for y in y0..=y1 {
-                    grid.entry((x, y)).or_default().push(i);
-                }
-            }
+    let bits = |q: P2| ((q.0 + 0.0).to_bits() as usize, (q.1 + 0.0).to_bits() as usize);
+    // Which slab runs along each side: nearly every side of a ground's slabs is one other's too, corner to corner.
+    let mut along = std::collections::HashMap::with_capacity_and_hasher(slabs.len() * 3, crate::triangulation::ByEdge::default());
+    for (n, ring) in rings.iter().enumerate() {
+        for (a, b) in geom::ring_edges(ring) {
+            along.insert((bits(a), bits(b)), n);
         }
     }
-    // The slabs whose boxes reach near the side from `a` to `b`.
-    let near = |a: P2, b: P2| {
-        let pad = 0.05;
-        let ((x0, y0), (x1, y1)) = (cell(a.0.min(b.0) - pad, a.1.min(b.1) - pad), cell(a.0.max(b.0) + pad, a.1.max(b.1) + pad));
-        let mut out: Vec<usize> = Vec::new();
-        // A long side over a fine grid: every slab, once, rather than every cell.
-        if x1.saturating_sub(x0).saturating_add(1).saturating_mul(y1.saturating_sub(y0).saturating_add(1)) > slabs.len() as i64 {
-            out.extend(0..slabs.len());
-        } else {
-            for x in x0..=x1 {
-                for y in y0..=y1 {
-                    out.extend(grid.get(&(x, y)).into_iter().flatten().copied());
-                }
-            }
-            out.sort_unstable();
-            out.dedup();
-        }
-        out.retain(|&j| {
-            boxes.get(j).is_some_and(|q| {
-                q[0] <= a.0.max(b.0) + pad && q[2] >= a.0.min(b.0) - pad && q[1] <= a.1.max(b.1) + pad && q[3] >= a.1.min(b.1) - pad
-            })
-        });
-        out
+    // Whether the slab over the way stands against all of the side from `a` to `b`: as low and as high at both its ends, to
+    // the hundredth of a millimetre [`side`] allows, and so between them.
+    let shut = |slab: &Slab, a: P2, b: P2| {
+        along
+            .get(&(bits(b), bits(a)))
+            .and_then(|n| slabs.get(*n))
+            .is_some_and(|o| [a, b].into_iter().all(|q| o.bottom.at(q) - 0.01 <= slab.bottom.at(q) && o.top.at(q) + 0.01 >= slab.top.at(q)))
     };
-    let mut flat = Vec::new();
-    let mut tops = Vec::new();
-    for (own, slab) in slabs.iter().enumerate() {
-        if slab.ring.len() < 3 {
-            continue;
-        }
-        let mut ring = slab.ring.clone();
-        if geom::area(&ring) < 0.0 {
-            ring.reverse();
-        }
+    // What of any other side shows is found among the slabs near it.
+    let boxes: std::sync::OnceLock<super::pieces::BoxTree> = std::sync::OnceLock::new();
+    let near = |a: P2, b: P2| {
+        let tree = boxes.get_or_init(|| super::pieces::BoxTree::over(&rings.iter().map(|r| extent(r)).collect::<Vec<_>>()));
+        let [x0, y0, x1, y1] = extent(&[a, b]);
+        tree.near(&[x0 - 0.05, y0 - 0.05, x1 + 0.05, y1 + 0.05])
+    };
+    let one = |own: usize| -> (Vec<[[f64; 3]; 3]>, Vec<[[f64; 3]; 3]>) {
+        let (mut flat, mut tops) = (Vec::new(), Vec::new());
+        let (Some(slab), Some(ring)) = (slabs.get(own), rings.get(own).filter(|r| r.len() >= 3)) else { return (flat, tops) };
+        let low = |q: P2| [q.0, q.1, slab.bottom.at(q)];
+        let high = |q: P2| [q.0, q.1, slab.top.at(q)];
         let at = |i: usize| ring.get(i).copied().unwrap_or_default();
-        for [i, j, k] in geom::triangulate(&ring) {
+        // A triangle is one already, given as [`geom::triangulate`] gives it.
+        let whole = ring.len() == 3 && (at(1) - at(0)).cross(at(2) - at(1)) > 1e-3;
+        for [i, j, k] in if whole { vec![[2, 0, 1]] } else { geom::triangulate(ring) } {
             // The bottom faces down: each triangle turned the other way.
-            flat.push([low(slab, at(i)), low(slab, at(k)), low(slab, at(j))]);
-            tops.push([high(slab, at(i)), high(slab, at(j)), high(slab, at(k))]);
+            flat.push([low(at(i)), low(at(k)), low(at(j))]);
+            tops.push([high(at(i)), high(at(j)), high(at(k))]);
         }
-        let n = ring.len();
-        for k in 0..n {
-            let (a, b) = (at(k), at((k + 1) % n));
-            let others: Vec<&Slab> = near(a, b).into_iter().filter(|j| *j != own).filter_map(|j| slabs.get(j)).collect();
-            flat.extend(side(slab, a, b, &others));
+        for (a, b) in geom::ring_edges(ring) {
+            if !shut(slab, a, b) {
+                let others: Vec<&Slab> = near(a, b).into_iter().filter(|j| *j != own).filter_map(|j| slabs.get(j)).collect();
+                flat.extend(side(slab, a, b, &others));
+            }
         }
+        (flat, tops)
+    };
+    // A big ground's on every core, a run of slabs at a time, put together in their order.
+    const RUN: usize = 2048;
+    let run = |k: usize| -> (Vec<[[f64; 3]; 3]>, Vec<[[f64; 3]; 3]>) {
+        let (mut flat, mut tops) = (Vec::new(), Vec::new());
+        for own in k * RUN..((k + 1) * RUN).min(slabs.len()) {
+            let (f, t) = one(own);
+            flat.extend(f);
+            tops.extend(t);
+        }
+        (flat, tops)
+    };
+    let runs = slabs.len().div_ceil(RUN);
+    let parts: Vec<_> = match crate::view3d::render_pool().filter(|_| runs > 1) {
+        Some(pool) => {
+            use rayon::prelude::*;
+            pool.install(|| (0..runs).into_par_iter().map(run).collect())
+        }
+        None => (0..runs).map(run).collect(),
+    };
+    let caps = parts.iter().map(|(flat, _)| flat.len()).sum();
+    let mut all = Vec::with_capacity(parts.iter().map(|(flat, tops)| flat.len() + tops.len()).sum());
+    let mut top = Vec::new();
+    for (flat, tops) in parts {
+        all.extend(flat);
+        top.push(tops);
     }
-    let caps = flat.len();
-    flat.extend(tops);
-    (flat, caps)
+    all.extend(top.into_iter().flatten());
+    (all, caps)
 }
 
 #[cfg(test)]
@@ -939,5 +945,101 @@ mod tests {
         // Asked again, nothing is cut.
         assert!(std::sync::Arc::ptr_eq(&cut, &top(m, host)));
         assert_eq!(walls::SPLITS.with(std::cell::Cell::get), splits);
+    }
+
+    /// [`ground_mesh`] with every side's neighbours looked for on a grid, as it was first written: it is held to this.
+    fn mesh_by_grid(slabs: &[Slab]) -> (Vec<[[f64; 3]; 3]>, usize) {
+        let low = |slab: &Slab, q: P2| [q.0, q.1, slab.bottom.at(q)];
+        let high = |slab: &Slab, q: P2| [q.0, q.1, slab.top.at(q)];
+        // Each side is drawn where no other slab stands against it ([`side`]): the slabs near it are found on a grid.
+        let boxes: Vec<[f64; 4]> = slabs
+            .iter()
+            .map(|s| {
+                s.ring.iter().fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |b, q| {
+                    [b[0].min(q.0), b[1].min(q.1), b[2].max(q.0), b[3].max(q.1)]
+                })
+            })
+            .collect();
+        let all = boxes.iter().fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |a, b| {
+            [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
+        });
+        let step = (((all[2] - all[0]) * (all[3] - all[1])).max(1.0) / slabs.len().max(1) as f64).sqrt().max(1.0) * 2.0;
+        let cell = |x: f64, y: f64| (((x - all[0]) / step).floor() as i64, ((y - all[1]) / step).floor() as i64);
+        let mut grid: std::collections::BTreeMap<(i64, i64), Vec<usize>> = std::collections::BTreeMap::new();
+        if all.iter().all(|v| v.is_finite()) {
+            for (i, b) in boxes.iter().enumerate() {
+                let ((x0, y0), (x1, y1)) = (cell(b[0], b[1]), cell(b[2], b[3]));
+                for x in x0..=x1 {
+                    for y in y0..=y1 {
+                        grid.entry((x, y)).or_default().push(i);
+                    }
+                }
+            }
+        }
+        // The slabs whose boxes reach near the side from `a` to `b`.
+        let near = |a: P2, b: P2| {
+            let pad = 0.05;
+            let ((x0, y0), (x1, y1)) = (cell(a.0.min(b.0) - pad, a.1.min(b.1) - pad), cell(a.0.max(b.0) + pad, a.1.max(b.1) + pad));
+            let mut out: Vec<usize> = Vec::new();
+            // A long side over a fine grid: every slab, once, rather than every cell.
+            if x1.saturating_sub(x0).saturating_add(1).saturating_mul(y1.saturating_sub(y0).saturating_add(1)) > slabs.len() as i64 {
+                out.extend(0..slabs.len());
+            } else {
+                for x in x0..=x1 {
+                    for y in y0..=y1 {
+                        out.extend(grid.get(&(x, y)).into_iter().flatten().copied());
+                    }
+                }
+                out.sort_unstable();
+                out.dedup();
+            }
+            out.retain(|&j| {
+                boxes.get(j).is_some_and(|q| {
+                    q[0] <= a.0.max(b.0) + pad && q[2] >= a.0.min(b.0) - pad && q[1] <= a.1.max(b.1) + pad && q[3] >= a.1.min(b.1) - pad
+                })
+            });
+            out
+        };
+        let mut flat = Vec::new();
+        let mut tops = Vec::new();
+        for (own, slab) in slabs.iter().enumerate() {
+            if slab.ring.len() < 3 {
+                continue;
+            }
+            let mut ring = slab.ring.clone();
+            if geom::area(&ring) < 0.0 {
+                ring.reverse();
+            }
+            let at = |i: usize| ring.get(i).copied().unwrap_or_default();
+            for [i, j, k] in geom::triangulate(&ring) {
+                // The bottom faces down: each triangle turned the other way.
+                flat.push([low(slab, at(i)), low(slab, at(k)), low(slab, at(j))]);
+                tops.push([high(slab, at(i)), high(slab, at(j)), high(slab, at(k))]);
+            }
+            let n = ring.len();
+            for k in 0..n {
+                let (a, b) = (at(k), at((k + 1) % n));
+                let others: Vec<&Slab> = near(a, b).into_iter().filter(|j| *j != own).filter_map(|j| slabs.get(j)).collect();
+                flat.extend(side(slab, a, b, &others));
+            }
+        }
+        let caps = flat.len();
+        flat.extend(tops);
+        (flat, caps)
+    }
+
+    #[test]
+    fn a_ground_mesh_by_its_sides_is_the_one_every_side_looked_round_gives() {
+        for n in [8, 40] {
+            let (mut s, id) = divided(n);
+            s.execute("subdivide", &serde_json::json!({"id": id, "boundary": [[20000, 20000], [24000, 20000], [24000, 24000], [20000, 24000]], "offset": -900})).unwrap();
+            let Some(Element::Toposolid(host)) = s.model.elements.get(id) else { panic!("no ground") };
+            let slabs = slabs(&s.model, host);
+            let ((tris, caps), (every, tops)) = (ground_mesh(&slabs), mesh_by_grid(&slabs));
+            assert_eq!(caps, tops);
+            assert!(tris == every, "{} triangles, {} the long way", tris.len(), every.len());
+            // The sides of the sunk part show, and its edge.
+            assert!(caps > slabs.len() + 100);
+        }
     }
 }
