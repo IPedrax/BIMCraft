@@ -8677,6 +8677,7 @@ impl BimApp {
         if big_button(ui, Icon::Keynote, "Keynote", self.tool == Tool::Keynote, tip).clicked() {
             self.set_tool(Tool::Keynote);
         }
+        self.number_button(ui);
         let more = [
             (
                 Icon::MaterialTag,

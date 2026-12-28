@@ -75,6 +75,127 @@ fn manage_and_pyaddins_are_no_taller_than_the_other_tabs() {
     }
 }
 
+/// A sketched element's tool, from the tab it is on.
+fn sketch(h: &mut Harness<BimApp>, name: &str) {
+    if name == "Filled Region" {
+        press(h, "Annotate");
+        press(h, name);
+    } else {
+        tool(h, name);
+    }
+    h.run();
+}
+
+/// The Modify tools stood in three rows, taller than a big button, so the ribbon grew while a sketch was drawn.
+#[test]
+fn a_sketchs_ribbon_is_no_taller_than_the_other_tabs() {
+    let name = |h: &Harness<BimApp>, panel: &str| h.get_by_label(&format!("{panel} ▾")).rect().top();
+    for tool_name in ["Floor", "Ceiling", "Roof", "Filled Region", "Shaft"] {
+        let mut h = wide(BOX);
+        h.set_size(vec2(2600.0, 900.0));
+        press(&mut h, "Architecture");
+        h.run();
+        let usual = name(&h, "Build");
+        sketch(&mut h, tool_name);
+        h.run();
+        assert!(h.state().sketch.is_some(), "{tool_name} is sketched");
+        assert_eq!(name(&h, "Modify"), usual, "{tool_name}");
+        let mut rows: Vec<i32> = ["Align", "Offset", "Move", "Rotate", "Split Element", "Trim/Extend Multiple Elements"]
+            .iter()
+            .map(|l| h.get_by_label(l).rect().top().round() as i32)
+            .collect();
+        rows.sort_unstable();
+        rows.dedup();
+        assert_eq!(rows.len(), 2, "{tool_name}: {rows:?}");
+    }
+}
+
+#[test]
+fn number_is_on_annotate_and_not_on_site() {
+    let mut h = on_tab("Annotate");
+    assert!(h.query_by_label("Number").is_some());
+    press(&mut h, "Site");
+    assert!(h.query_by_label("Number").is_none());
+}
+
+#[test]
+fn toposolids_ways_are_rows_as_tall_as_import_toposurfaces() {
+    let mut h = on_tab("Site");
+    press(&mut h, "Import Toposurface");
+    let tall = h.get_by_label("From LandXML…").rect().height();
+    key(&mut h, Key::Escape);
+    press(&mut h, "Toposolid");
+    for way in ["By Sketch", "By Points"] {
+        assert_eq!(h.get_by_label(way).rect().height(), tall, "{way}");
+    }
+}
+
+#[test]
+fn a_locations_name_stands_level_with_its_numbers() {
+    let mut h = app(BOX);
+    press(&mut h, "Manage");
+    from_list(&mut h, "Project Location", "Location");
+    let (name, east) = (h.get_by_label("Location 1 name").rect(), h.get_by_label("Location 1 east").rect());
+    assert!((name.center().y - east.center().y).abs() < 0.6 && (name.height() - east.height()).abs() < 0.6, "{name:?} {east:?}");
+}
+
+#[test]
+fn the_interfaces_colours_stand_one_under_another() {
+    let mut h = app(BOX);
+    h.set_size(vec2(1400.0, 1300.0));
+    h.state_mut().settings_page = Some(crate::settings::Page::Interface);
+    h.run();
+    let left: Vec<f32> = swatches(&mut h).iter().map(|r| r.left()).collect();
+    assert!(left.iter().all(|x| *x == left[0]), "{left:?}");
+}
+
+/// The colour buttons of Settings > User Interface, each named by its label, scrolled into view.
+fn swatches(h: &mut Harness<BimApp>) -> Vec<egui::Rect> {
+    let labels = ["Accent colour", "Panel colour", "Canvas colour", "Text colour"];
+    h.get_by_role_and_label(Role::ColorWell, labels[3]).scroll_to_me();
+    h.run();
+    labels.iter().map(|l| h.get_by_role_and_label(Role::ColorWell, l).rect()).collect()
+}
+
+/// The dialogs and lists this PR touches, to look at: run with `BIMCRAFT_RIBBON_DUMP` a folder.
+#[test]
+fn dialog_pictures() {
+    let Ok(folder) = std::env::var("BIMCRAFT_RIBBON_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (look, theme) in [("light", egui::ThemePreference::Light), ("dark", egui::ThemePreference::Dark)] {
+        let mut h = app(BOX);
+        h.set_size(vec2(1500.0, 860.0));
+        h.ctx.set_theme(theme);
+        h.run();
+        let save = |h: &mut Harness<BimApp>, name: &str| {
+            h.run();
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("{look}-{name}.png"))).unwrap();
+        };
+        press(&mut h, "Site");
+        press(&mut h, "Toposolid");
+        save(&mut h, "toposolid");
+        key(&mut h, Key::Escape);
+        press(&mut h, "Manage");
+        from_list(&mut h, "Project Location", "Location");
+        save(&mut h, "location");
+        press(&mut h, "Cancel");
+        h.state_mut().settings_page = Some(crate::settings::Page::Interface);
+        h.run();
+        swatches(&mut h);
+        save(&mut h, "settings");
+        h.state_mut().settings_page = None;
+        press(&mut h, "Manage");
+        press(&mut h, "Materials");
+        for material in ["Bark", "Brick"] {
+            press(&mut h, material);
+            save(&mut h, &format!("materials-{material}"));
+        }
+        press(&mut h, "Cancel");
+        sketch(&mut h, "Filled Region");
+        save(&mut h, "region");
+    }
+}
+
 #[test]
 fn a_wide_name_breaks_at_a_space_or_after_a_slash() {
     assert_eq!(crate::two_lines("Visibility/Graphics"), ["Visibility/", "Graphics"]);

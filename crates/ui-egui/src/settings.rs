@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use egui::{
-    Align, Color32, ComboBox, Context, Id as UiId, Layout, Rect, RichText, Role, ScrollArea, Sense, Stroke, ThemePreference, Ui,
+    Align, Color32, ComboBox, Context, Grid, Id as UiId, Layout, Rect, RichText, Role, ScrollArea, Sense, Stroke, ThemePreference, Ui,
     WidgetInfo, pos2, vec2,
 };
 use serde_json::{Value, json};
@@ -902,6 +902,8 @@ impl BimApp {
         // Colours of the user's own over any theme, each showing what is drawn now until one is picked.
         let (now, ground) = (pal(), crate::canvas::color(bimcraft_core::render::PAPER));
         let rgb = |c: Color32| [c.r(), c.g(), c.b()];
+        // The labels in a column and the colours in the next, one under another.
+        Grid::new("settings-colours").num_columns(3).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
         for (label, tip, reset, kept, shown) in [
             (
                 msg!("Accent colour"),
@@ -934,7 +936,6 @@ impl BimApp {
                 now.text,
             ),
         ] {
-            ui.horizontal(|ui| {
                 let label = ui.label(t(label));
                 let mut picked = kept.unwrap_or(rgb(shown));
                 if crate::colour::srgb(ui, &mut picked).labelled_by(label.id).on_hover_text(t(tip)).changed() {
@@ -943,8 +944,9 @@ impl BimApp {
                 if kept.is_some() && ui.button(t(reset)).clicked() {
                     *kept = None;
                 }
-            });
-        }
+                ui.end_row();
+            }
+        });
         if self.text_colour.is_some_and(|c| c != rgb(now.text)) {
             let why = t("Your text colour was too close to the panels: it is made darker or lighter to read at 4.5:1");
             ui.label(RichText::new(why).color(now.muted));
