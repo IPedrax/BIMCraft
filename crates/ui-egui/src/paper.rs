@@ -1,7 +1,7 @@
 //! Sheets in the desktop app: the core's drawing of a sheet (its title block, its views at their
 //! scales, its schedules and notes) made at paper density once per change, and scaled as the view
 //! zooms, so lettering and line weights keep to the paper. Click a view to select it, drag it (or
-//! a note) to move it, double-click it to open it; the Text tool writes on the paper. Properties
+//! a note) to move it, double-click it to edit it here (`onsheet.rs`) or open it; the Text tool writes on the paper. Properties
 //! shows the sheet's parameters when nothing is selected.
 
 use std::sync::Arc;
@@ -36,8 +36,8 @@ struct TitleDrag {
 /// dragged (from which paper point).
 #[derive(Default)]
 pub struct Papers {
-    drawn: Option<(Arc<Model>, Id, Arc<Drawing>)>,
-    pictures: Vec<TextureHandle>,
+    pub(crate) drawn: Option<(Arc<Model>, Id, Arc<Drawing>)>,
+    pub(crate) pictures: Vec<TextureHandle>,
     photos: Photos,
     drag: Option<P2>,
     title_drag: Option<TitleDrag>,
@@ -74,22 +74,46 @@ impl Photos {
     }
 }
 
+impl Papers {
+    /// Keeps `d`, sheet `id` of `model`, as the drawing on screen, its pictures sent to the graphics card.
+    pub(crate) fn show(&mut self, ctx: &egui::Context, model: Arc<Model>, id: Id, d: Arc<Drawing>) {
+        let last = std::mem::take(&mut self.photos);
+        let photos = &mut self.photos;
+        self.pictures = d
+            .prims
+            .iter()
+            .filter_map(|p| match p {
+                // A schedule's photo from its own picture, so it is sharp zoomed in too.
+                Prim::Image { full: Some(photo), .. } => Some(photos.texture(&last, ctx, photo)),
+                Prim::Image { width, height, rgba, .. } => {
+                    let pixels = ColorImage::from_rgba_unmultiplied([*width as usize, *height as usize], rgba);
+                    Some(ctx.load_texture("sheet picture", pixels, TextureOptions::LINEAR))
+                }
+                _ => None,
+            })
+            .collect();
+        self.drawn = Some((model, id, d));
+    }
+
+    /// Whether the drawing kept is sheet `id`'s, of `model` as it is.
+    pub(crate) fn current(&self, model: &Arc<Model>, id: Id) -> bool {
+        matches!(&self.drawn, Some((m, s, _)) if Arc::ptr_eq(m, model) && *s == id)
+    }
+
+    /// Lets go of a view or a title being dragged.
+    pub(crate) fn let_go(&mut self) {
+        (self.drag, self.title_drag) = (None, None);
+    }
+}
+
 impl BimApp {
     /// Sheet `id`, filling `ui`.
     pub(crate) fn paper_view(&mut self, ui: &mut Ui, id: Id) {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::CLICK | Sense::DRAG);
         let model = Arc::clone(&self.session.model);
         let Some(size) = model.sheet_paper(id) else { return };
-        // The whole paper and what stands past its edge, 24 points clear of the edges.
-        let fit = |w: u32, h: u32| {
-            let frames = model.on_sheet(id).into_iter().filter_map(|v| bimcraft_core::sheet::corners(&model, v)).flatten();
-            let far = frames.filter(|p| p.0.is_finite() && p.1.is_finite());
-            let (lo, hi) =
-                far.fold((P2(0.0, 0.0), size), |(lo, hi), p| (P2(lo.0.min(p.0), lo.1.min(p.1)), P2(hi.0.max(p.0), hi.1.max(p.1))));
-            let room = |px: u32, mm: f64| (f64::from(px) - 48.0).max(1.0) / mm;
-            let scale = room(w, hi.0 - lo.0).min(room(h, hi.1 - lo.1));
-            View { angle: 0.0, scale, cx: (lo.0 + hi.0) / 2.0, cy: (lo.1 + hi.1) / 2.0, width: w, height: h }
-        };
+        // The whole paper and what stands past its edge.
+        let fit = |w: u32, h: u32| crate::onsheet::fit(crate::onsheet::whole(&model, id).unwrap_or([P2(0.0, 0.0), size]), w, h);
         let Some((view, local)) = self.canvas.navigate(ui, &response, rect, id, fit) else { return };
         // Title block corners take a schedule's own corners, as object snap does in a plan.
         let snap = self.snaps_now().endpoint;
@@ -115,24 +139,9 @@ impl BimApp {
             self.paper.title_drag = None;
         }
         let papers = &mut self.paper;
-        if !matches!(&papers.drawn, Some((m, s, _)) if Arc::ptr_eq(m, &model) && *s == id) {
+        if !papers.current(&model, id) {
             let d = sheet::draw(&model, id).unwrap_or_else(|| Drawing::new(view));
-            let last = std::mem::take(&mut papers.photos);
-            let photos = &mut papers.photos;
-            papers.pictures = d
-                .prims
-                .iter()
-                .filter_map(|p| match p {
-                    // A schedule's photo from its own picture, so it is sharp zoomed in too.
-                    Prim::Image { full: Some(photo), .. } => Some(photos.texture(&last, ui.ctx(), photo)),
-                    Prim::Image { width, height, rgba, .. } => {
-                        let pixels = ColorImage::from_rgba_unmultiplied([*width as usize, *height as usize], rgba);
-                        Some(ui.ctx().load_texture("sheet picture", pixels, TextureOptions::LINEAR))
-                    }
-                    _ => None,
-                })
-                .collect();
-            papers.drawn = Some((Arc::clone(&model), id, Arc::new(d)));
+            papers.show(ui.ctx(), Arc::clone(&model), id, Arc::new(d));
         }
         let Some((_, _, d)) = &papers.drawn else { return };
         let d = Arc::clone(d);
@@ -285,27 +294,7 @@ impl BimApp {
         {
             self.run("move", serde_json::json!({"ids": self.selection, "by": [by.0, by.1]}));
         }
-        // A double click on a view opens it; a click selects.
-        let view_of = |id: Id| match model.elements.get(id) {
-            Some(Element::Viewport(v)) => match model.elements.get(v.view) {
-                Some(Element::Level(_) | Element::PlanView(_)) => model.elements.id(v.view).map(Sheet::Plan),
-                Some(Element::Section(_) | Element::Elevation(_)) => model.elements.id(v.view).map(Sheet::Section),
-                Some(Element::DetailView(_)) if model.plan_level(v.view).is_some() => model.elements.id(v.view).map(Sheet::Plan),
-                Some(Element::DetailView(_)) => model.elements.id(v.view).map(Sheet::Section),
-                Some(Element::DraftingView(_)) => model.elements.id(v.view).map(Sheet::Drafting),
-                Some(Element::View3D(_)) => Some(Sheet::View3D),
-                Some(Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::ColumnSchedule(_)) => {
-                    model.elements.id(v.view).map(Sheet::Table)
-                }
-                Some(Element::Schedule(sc)) if sc.is_graphic() => model.elements.id(v.view).map(Sheet::Table),
-                Some(Element::Schedule(sc)) => match bimcraft_core::schedule::builtin(Some(&sc.name), None) {
-                    Some((cat, _)) => SCHEDULES.iter().find(|(c, _)| *c == cat).map(|(c, _)| Sheet::Schedule(c)),
-                    None => model.elements.id(v.view).map(Sheet::Table),
-                },
-                _ => None,
-            },
-            _ => None,
-        };
+        // A double click on a view goes into it, or opens it; a click selects.
         if response.double_clicked()
             && let Some(note) = hovered.filter(|h| crate::notes::is_note(&model, *h))
         {
@@ -330,17 +319,19 @@ impl BimApp {
             self.open_table_editor(schedule);
             return;
         }
+        // A double click goes into a view to edit it here; with Ctrl it opens in a tab of its own.
         if response.double_clicked()
-            && let Some(open) = hovered.and_then(view_of)
+            && !click_modifiers(ui).command
+            && let Some(viewport) = hovered
+            && self.enter_view(viewport)
         {
-            // A 3D view opens in the 3D tab from its own camera; another view opens as its own tab.
-            match hovered.and_then(|id| match model.elements.get(id) {
-                Some(Element::Viewport(v)) if matches!(model.elements.get(v.view), Some(Element::View3D(_))) => model.elements.id(v.view),
-                _ => None,
-            }) {
-                Some(view) => self.open_3d(Some(view)),
-                None => self.open_sheet(open),
-            }
+            ui.ctx().request_repaint();
+            return;
+        }
+        if response.double_clicked()
+            && let Some(viewport) = hovered
+            && self.open_placed(viewport)
+        {
             return;
         }
         if let Tool::ExportRegion(first) = self.tool {
@@ -413,6 +404,44 @@ impl BimApp {
         self.nav_bar(ui, rect, id);
     }
 
+    /// The tab the view, the schedule or the table viewport `id` shows opens in.
+    pub(crate) fn placed_view(&self, id: Id) -> Option<Sheet> {
+        let model = &self.session.model;
+        let Some(Element::Viewport(v)) = model.elements.get(id) else { return None };
+        let view = model.elements.id(v.view)?;
+        match model.elements.get(view)? {
+            Element::Level(_) | Element::PlanView(_) => Some(Sheet::Plan(view)),
+            Element::Section(_) | Element::Elevation(_) => Some(Sheet::Section(view)),
+            Element::DetailView(_) if model.plan_level(view).is_some() => Some(Sheet::Plan(view)),
+            Element::DetailView(_) => Some(Sheet::Section(view)),
+            Element::DraftingView(_) => Some(Sheet::Drafting(view)),
+            Element::View3D(_) => Some(Sheet::View3D),
+            Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::ColumnSchedule(_) => Some(Sheet::Table(view)),
+            Element::Schedule(sc) if sc.is_graphic() => Some(Sheet::Table(view)),
+            Element::Schedule(sc) => match schedule::builtin(Some(&sc.name), None) {
+                Some((cat, _)) => SCHEDULES.iter().find(|(c, _)| *c == cat).map(|(c, _)| Sheet::Schedule(c)),
+                None => Some(Sheet::Table(view)),
+            },
+            _ => None,
+        }
+    }
+
+    /// Opens what viewport `id` shows in a tab of its own, a 3D view in the 3D tab from its own camera. Whether there is any.
+    pub(crate) fn open_placed(&mut self, id: Id) -> bool {
+        match self.placed_view(id) {
+            Some(Sheet::View3D) => {
+                let view = match self.session.model.elements.get(id) {
+                    Some(Element::Viewport(v)) => self.session.model.elements.id(v.view),
+                    _ => None,
+                };
+                self.open_3d(view);
+            }
+            Some(open) => self.open_sheet(open),
+            None => return false,
+        }
+        true
+    }
+
     /// Place View: `place` with `params` puts the view, named `name` in the list, where sheet `sheet` has room for it. One it has no
     /// room for stands past the paper's edge: it is selected, to be moved, and the status bar says so.
     pub(crate) fn place_view(&mut self, sheet: Id, name: &str, params: serde_json::Value) {
@@ -466,7 +495,7 @@ impl BimApp {
         painter: &egui::Painter,
         model: &Model,
         sheet: Id,
-        view: &bimcraft_core::render::View,
+        view: &View,
         rect: Rect,
     ) {
         let (centre, start) = match self.tool {

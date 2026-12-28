@@ -311,7 +311,7 @@ impl BimApp {
 
     /// The view on screen, as a presence names it.
     fn on_screen(&self) -> Option<On> {
-        let (kind, id) = match self.sheet {
+        let (kind, id) = match self.tab_sheet() {
             Sheet::Plan(id) => ("plan", Some(id)),
             Sheet::Ceiling(id) => ("ceiling", Some(id)),
             Sheet::View3D => ("3d", self.active_3d()),
@@ -342,12 +342,12 @@ impl BimApp {
     /// Where this window is: its view, the pointer on its plan and the plan's zoom, its 3D camera, its selection.
     pub(crate) fn my_presence(&self) -> Presence {
         let m = &self.session.model;
-        let plan = match self.sheet {
+        let plan = match self.tab_sheet() {
             Sheet::Plan(k) | Sheet::Ceiling(k) => Some(k),
             _ => None,
         };
         // The pointer, in the drawing of the view it is over: a plan's model point, a section's or a sheet's own.
-        let drawn = match self.sheet {
+        let drawn = match self.tab_sheet() {
             Sheet::Plan(k) | Sheet::Ceiling(k) | Sheet::Section(k) | Sheet::Drafting(k) | Sheet::Paper(k) => Some(k),
             _ => None,
         };
@@ -355,18 +355,18 @@ impl BimApp {
             view: self.on_screen(),
             cursor: self.cowork_seen.pointer.filter(|(k, _)| Some(*k) == drawn).map(|(_, p)| p),
             zoom: plan.and_then(|k| self.canvas.view(k)).map(|v| (v.cx, v.cy, v.scale)),
-            camera: self.orbit.camera.filter(|_| self.sheet == Sheet::View3D).map(|c| Look::of(&c)),
+            camera: self.orbit.camera.filter(|_| self.tab_sheet() == Sheet::View3D).map(|c| Look::of(&c)),
             selection: self.selection.iter().take(MAX_SELECTION).filter_map(|id| m.elements.guid(*id)).collect(),
         }
     }
 
     /// What following shows now: the view, a plan's zoom, the 3D camera without its size (each window has its own).
     fn followed_now(&self) -> Shown {
-        let zoom = match self.sheet {
+        let zoom = match self.tab_sheet() {
             Sheet::Plan(k) | Sheet::Ceiling(k) => self.canvas.view(k).map(|v| (v.cx, v.cy, v.scale)),
             _ => None,
         };
-        (self.sheet, zoom, self.orbit.camera.map(|c| Camera { width: 0, height: 0, ..c }))
+        (self.tab_sheet(), zoom, self.orbit.camera.map(|c| Camera { width: 0, height: 0, ..c }))
     }
 
     /// Following someone: their view, their plan's zoom, their 3D camera, until the user moves the view themselves.
@@ -382,7 +382,7 @@ impl BimApp {
             return;
         }
         let Some(sheet) = o.presence.view.as_ref().and_then(|on| self.sheet_of(on)) else { return };
-        if sheet != self.sheet {
+        if sheet != self.tab_sheet() {
             self.open_sheet(sheet);
         }
         match (sheet, o.presence.zoom, o.presence.camera) {

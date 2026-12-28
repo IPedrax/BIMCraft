@@ -89,6 +89,10 @@ pub(crate) enum Action {
     ReloadCad,
     /// The camera selected in a plan: open its 3D view.
     OpenView,
+    /// The view selected on a sheet: edited there, or opened in a tab of its own; and the one being edited there finished.
+    EditOnSheet,
+    OpenPlaced,
+    FinishView,
     /// The 3D view's Work Plane dialog.
     WorkPlane,
     /// The selected walls' and runs' joins refused (Revit's Disallow Join), or taken up again.
@@ -162,6 +166,9 @@ impl Action {
             Action::Delete => "Delete",
             Action::ReloadCad => msg!("Reload CAD"),
             Action::OpenView => msg!("Open Camera View"),
+            Action::EditOnSheet => msg!("Edit View on Sheet"),
+            Action::OpenPlaced => msg!("Open View in Its Own Tab"),
+            Action::FinishView => msg!("Finish Editing View"),
             Action::WorkPlane => msg!("Set Work Plane…"),
             Action::DisallowJoin => msg!("Disallow Join"),
             Action::AllowJoin => msg!("Allow Join"),
@@ -334,6 +341,15 @@ impl BimApp {
             first.extend([Item::new(Action::Repeat, true), Item::new(Action::Recent(None), true)]);
         }
         let mut groups = vec![first];
+        // A view edited on its sheet: back to the sheet.
+        if self.through.is_some() {
+            groups.push(vec![Item::new(Action::FinishView, true)]);
+        }
+        if let (Sheet::Paper(_), [viewport]) = (self.sheet, self.selection.as_slice())
+            && self.placed_view(*viewport).is_some()
+        {
+            groups.push(vec![Item::new(Action::EditOnSheet, self.edits_on_sheet(*viewport)), Item::new(Action::OpenPlaced, true)]);
+        }
         if some {
             let m = &self.session.model;
             // A camera picked in a plan: open its 3D view, or delete it.
@@ -563,6 +579,17 @@ impl BimApp {
                     self.open_3d(Some(id));
                 }
             }
+            Action::EditOnSheet => {
+                if let Some(&id) = self.selection.first() {
+                    self.enter_view(id);
+                }
+            }
+            Action::OpenPlaced => {
+                if let Some(&id) = self.selection.first() {
+                    self.open_placed(id);
+                }
+            }
+            Action::FinishView => self.leave_view(),
             Action::DisallowJoin => self.set_joins(false),
             Action::AllowJoin => self.set_joins(true),
             Action::RemoveContourLabels => self.remove_contour_labels(),

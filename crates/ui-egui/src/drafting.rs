@@ -10,7 +10,7 @@ use bimcraft_core::table::TableKind;
 use egui::{Sense, Ui};
 use serde_json::json;
 
-use crate::canvas::{self, PICK, Place, click_modifiers, color, pos};
+use crate::canvas::{self, PICK, Place, click_modifiers, pos};
 use crate::{BimApp, Status, Tool};
 
 /// The tools that draw in a drafting view: annotation and what edits it. The rest need a model, and say so.
@@ -80,9 +80,8 @@ impl BimApp {
         let lit: Vec<Id> = self.lit_selection();
         let pick = |q: (f32, f32)| drawing.pick(q, PICK);
         let hovered = local.and_then(pick);
-        let p = ui.painter_at(rect);
-        p.rect_filled(rect, 0.0, color(render::PAPER));
-        canvas::paint(&p, Place::at(rect.min), &drawing, &lit, hovered, self.thin, &[]);
+        let (ground, p) = (self.view_ground(ui, rect, true), ui.painter_at(rect));
+        canvas::paint(&ground, Place::at(rect.min), &drawing, &lit, hovered, self.thin, &[]);
         // A region's boundary being sketched, over the drawing, as a plan draws it.
         if let Some(sk) = self.sketch.as_mut() {
             if matches!(self.tool, Tool::Modify) {

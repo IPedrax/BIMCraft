@@ -1216,7 +1216,8 @@ impl BimApp {
                         // Ctrl adds the view the window shows first, as the one picked before it.
                         if matches!(sel, BrowserSel::View(_))
                             && self.browser_sel.is_empty()
-                            && let Some(open) = order.iter().find(|s| matches!(s, BrowserSel::View(Pick::View(sh)) if *sh == self.sheet))
+                            && let Some(open) =
+                                order.iter().find(|s| matches!(s, BrowserSel::View(Pick::View(sh)) if *sh == self.tab_sheet()))
                         {
                             self.browser_sel.push(open.clone());
                         }
@@ -1448,8 +1449,8 @@ impl BimApp {
     pub(crate) fn browser_pick_shows_active(&self) -> bool {
         let [pick] = self.browser_picked.as_slice() else { return false };
         match *pick {
-            Pick::View(Sheet::View3D) => self.sheet == Sheet::View3D,
-            Pick::View(sheet) => self.sheet == sheet,
+            Pick::View(Sheet::View3D) => self.tab_sheet() == Sheet::View3D,
+            Pick::View(sheet) => self.tab_sheet() == sheet,
             Pick::View3D(id) => {
                 self.sheet == Sheet::View3D
                     && match (id, self.active_3d()) {
@@ -1475,7 +1476,7 @@ impl BimApp {
     /// A deletion that took the view on screen opens the first plan, or the 3D view when the project has no level left.
     fn leave_deleted_view(&mut self) {
         let m = &self.session.model;
-        let gone = match self.sheet {
+        let gone = match self.tab_sheet() {
             Sheet::Plan(id) | Sheet::Ceiling(id) => m.level(id).is_none() && m.elements.get(id).is_none(),
             Sheet::Section(id) | Sheet::Drafting(id) | Sheet::Table(id) => m.elements.get(id).is_none(),
             Sheet::Paper(id) => m.sheet(id).is_none(),
@@ -1884,7 +1885,7 @@ impl BimApp {
             Sheet::Ceiling(id) if m.plan_view(id).is_some_and(|v| v.ceiling) => Some(DragPlace::View(id)),
             _ => None,
         };
-        Node::leaf(name, Act::Open(sheet), self.sheet == sheet).with_drag(drag)
+        Node::leaf(name, Act::Open(sheet), self.tab_sheet() == sheet).with_drag(drag)
     }
 
     /// Legends: the tables, legends and note blocks on sheets and views, each opening the view that holds it.
@@ -2075,7 +2076,7 @@ impl BimApp {
             _ => return None,
         };
         let on = match act {
-            Act::Open(sheet) => self.sheet == sheet,
+            Act::Open(sheet) => self.tab_sheet() == sheet,
             _ => false,
         };
         let mut node = Node::leaf(&name, act, on).not_deletable();
