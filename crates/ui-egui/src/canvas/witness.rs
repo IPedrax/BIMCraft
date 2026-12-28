@@ -451,7 +451,9 @@ impl BimApp {
         }
         let Some(id) = w.of.filter(|_| self.tool == Tool::Modify) else { return false };
         let pointer = ui.input(|i| i.pointer.hover_pos());
-        w.stay = w.stay.filter(|s| pointer.is_some_and(|q| s.at.distance(q) <= REST));
+        // With the button down, by where it was pressed: a drag starts only once the pointer has left there.
+        let rests = ui.input(|i| i.pointer.press_origin().filter(|_| i.pointer.primary_down())).or(pointer);
+        w.stay = w.stay.filter(|s| rests.is_some_and(|q| s.at.distance(q) <= REST));
         let grip = pointer.and_then(|q| w.grip_at(q));
         // Left alone, what was shown is forgotten.
         w.step = w.step.filter(|(of, _)| grip.is_some_and(|g| g.of == *of));
@@ -475,7 +477,7 @@ impl BimApp {
             && let Some(at) = ui.input(|i| i.pointer.press_origin())
         {
             w.held = w.grip_at(at).map(|g| Held { of: g.of, over: Some(w.stepped(g.of).unwrap_or(g.on)), stepped: true, at });
-            w.step = None;
+            (w.step, w.stay) = (None, None);
         }
         let Some(mut held) = w.held else { return false };
         let m = Arc::clone(&self.session.model);
