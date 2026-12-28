@@ -232,7 +232,7 @@ How do I dimension a drawing, hold a dimension and note heights, slopes and coor
 
 How do I write text and draw detail lines, filled regions and patterns?
 
-- Commands: `text`, `text_type`, `detail_line`, `line_style`, `line_pattern`, `make_line_pattern`, `linework`, `convert_lines`, `convert_spline`, `join_polyline`, `explode`, `filled_region`, `filled_region_type`, `fill_pattern`, `make_fill_pattern`, `align_pattern`, `rotate_pattern`, `move_pattern`, `import_fill_patterns`, `export_fill_patterns`
+- Commands: `text`, `text_type`, `find_replace`, `check_spelling`, `spelling_words`, `detail_line`, `line_style`, `line_pattern`, `make_line_pattern`, `linework`, `convert_lines`, `convert_spline`, `join_polyline`, `explode`, `filled_region`, `filled_region_type`, `fill_pattern`, `make_fill_pattern`, `align_pattern`, `rotate_pattern`, `move_pattern`, `import_fill_patterns`, `export_fill_patterns`
 - Docs: `docs/areas/views-and-graphics.md`, `docs/areas/detail-items.md`
 
 ## views

@@ -468,6 +468,9 @@ pub static ALL: &[Capability] = &[
         commands: &[
             "text",
             "text_type",
+            "find_replace",
+            "check_spelling",
+            "spelling_words",
             "detail_line",
             "line_style",
             "line_pattern",

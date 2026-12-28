@@ -24,6 +24,11 @@ pub fn is_mark(c: char) -> bool {
     matches!(c, '\u{e31}' | '\u{e34}'..='\u{e3a}' | '\u{e47}'..='\u{e4e}')
 }
 
+/// Whether `c` is drawn on the letter before it, wholly or, as sara am's ring, in part: no line breaks before it.
+pub fn joins(c: char) -> bool {
+    is_mark(c) || c == SARA_AM
+}
+
 /// How each character of `run`, all of it Thai, is drawn in `face`, or in the first of the faces after it that has every
 /// one of them; none where no face has.
 pub fn shapes(face: &Face, run: &str) -> Option<Vec<Arc<Shape>>> {
@@ -31,7 +36,7 @@ pub fn shapes(face: &Face, run: &str) -> Option<Vec<Arc<Shape>>> {
     let mut rest = run;
     while !rest.is_empty() {
         // Cut before a letter, never before its mark, unless marks alone go on for longer than that.
-        let whole = |c: char| !is_mark(c) && c != SARA_AM;
+        let whole = |c: char| !joins(c);
         let end = rest.char_indices().enumerate().skip(LONGEST).find(|&(n, (_, c))| whole(c) || n >= 2 * LONGEST);
         let end = end.map_or(rest.len(), |(_, (i, _))| i);
         let (now, after) = rest.split_at(end);

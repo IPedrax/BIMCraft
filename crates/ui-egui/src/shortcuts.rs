@@ -470,6 +470,9 @@ const TOOL_COMMANDS: &[&str] = &[
 ];
 
 const DIALOG_COMMANDS: &[&str] = &[
+    "check_spelling",
+    "spelling_words",
+    "find_replace",
     "link",
     "purge",
     "units",
@@ -3157,6 +3160,8 @@ impl BimApp {
             "Unhide Category" => self.unhide_selection(true),
             "Override Graphics by Element" => self.override_selection(),
             "Purge Unused" => self.open_purge(),
+            "Find/Replace" => self.open_find_replace(),
+            "Check Spelling" | "Project Dictionary" => self.open_spelling(),
             "Link Model" => self.link_dialog = true,
             "Duplicate View" => self.duplicate_plan("duplicate"),
             "Filters" => self.filters_dialog = Some(graphics::FiltersDialog::default()),

@@ -16,6 +16,11 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
+pub mod find;
+pub mod flow;
+pub mod paragraphs;
+pub mod paste;
+pub mod spell;
 pub mod system;
 pub mod thai;
 
@@ -35,15 +40,22 @@ pub const ARROWHEAD_SIZE: f64 = 2.0;
 /// Range of a text type's letter spacing, mm on paper.
 pub const LETTER_SPACING_RANGE: std::ops::RangeInclusive<f64> = -2.0..=20.0;
 /// Formatting runs one note may have.
-pub const MAX_RUNS: usize = 1000;
-/// Characters one note may have.
-pub const MAX_NOTE: usize = 4000;
-/// From one line's top to the next, times the text size.
+pub const MAX_RUNS: usize = 5000;
+/// Characters one note may have: a sheet of general notes.
+pub const MAX_NOTE: usize = 30_000;
+/// From one line's top to the next, times the text size, where its type's or its note's line spacing is 1.
 pub const LINE_PITCH: f64 = 1.6;
 /// How far an italic letter leans: across, for each unit up.
 const SLANT: f32 = 0.2;
 /// Spaces a tab is.
 const TAB: usize = 4;
+/// How far one level of a note's paragraphs stands in from the one above it, times the text size, unless a number of the
+/// level above needs more.
+const INDENT: f64 = 3.0;
+/// The least a narrow column leaves beside a paragraph's indent, times its size: its number, and about ten letters.
+const DEEPEST: f64 = 9.0;
+/// The least room between a paragraph's number and its text, times the text size.
+const MARK_GAP: f64 = 0.6;
 
 /// The font a new text type has: on Windows and macOS, Arial itself; elsewhere, what stands in for it.
 pub const ARIAL: &str = "Arial";
@@ -191,11 +203,20 @@ pub struct TextType {
     pub italic: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub underline: bool,
+    /// Every letter drawn as a capital, the text itself as it was typed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub all_caps: bool,
     #[serde(default = "one", skip_serializing_if = "is_one")]
     pub width_factor: f64,
     /// Extra advance after every character but the last on a line, mm on paper.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub letter_spacing: f64,
+    /// How far apart its lines stand, times the usual.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub line_spacing: f64,
+    /// Extra room after each paragraph (each line break), mm on paper.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub paragraph_spacing: f64,
     #[serde(default)]
     pub color: [u8; 3],
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -255,8 +276,11 @@ impl Default for TextType {
             bold: false,
             italic: false,
             underline: false,
+            all_caps: false,
             width_factor: 1.0,
             letter_spacing: 0.0,
+            line_spacing: 1.0,
+            paragraph_spacing: 0.0,
             color: [0, 0, 0],
             border: false,
             border_offset: default_offset(),
@@ -294,6 +318,12 @@ impl TextType {
                 LETTER_SPACING_RANGE.end()
             ));
         }
+        if !paragraphs::LINE_SPACING_RANGE.contains(&self.line_spacing) {
+            return Err(format!("{who}: its line spacing, {}, isn't from 0.5 to 5 times the usual", self.line_spacing));
+        }
+        if !paragraphs::PARAGRAPH_SPACING_RANGE.contains(&self.paragraph_spacing) {
+            return Err(format!("{who}: its paragraph spacing, {} mm, isn't from 0 to 100", self.paragraph_spacing));
+        }
         if !(0.0..=50.0).contains(&self.border_offset) {
             return Err(format!("{who}: its border offset, {} mm, isn't from 0 to 50", self.border_offset));
         }
@@ -318,8 +348,11 @@ impl TextType {
             bold,
             italic,
             underline,
+            all_caps,
             width_factor,
             letter_spacing,
+            line_spacing,
+            paragraph_spacing,
             color,
             border,
             border_offset,
@@ -334,8 +367,11 @@ impl TextType {
             bold,
             italic,
             underline,
+            all_caps,
             width_factor,
             letter_spacing,
+            line_spacing,
+            paragraph_spacing,
             color,
             border,
             border_offset,
@@ -360,8 +396,11 @@ pub enum TextTypeFieldKind {
     Bold,
     Italic,
     Underline,
+    AllCaps,
     WidthFactor,
     LetterSpacing,
+    LineSpacing,
+    ParagraphSpacing,
     Color,
     Border,
     BorderOffset,
@@ -396,8 +435,11 @@ impl TextTypeField {
             TextTypeFieldKind::Bold => "bold",
             TextTypeFieldKind::Italic => "italic",
             TextTypeFieldKind::Underline => "underline",
+            TextTypeFieldKind::AllCaps => "all_caps",
             TextTypeFieldKind::WidthFactor => "width_factor",
             TextTypeFieldKind::LetterSpacing => "letter_spacing",
+            TextTypeFieldKind::LineSpacing => "line_spacing",
+            TextTypeFieldKind::ParagraphSpacing => "paragraph_spacing",
             TextTypeFieldKind::Color => "color",
             TextTypeFieldKind::Border => "border",
             TextTypeFieldKind::BorderOffset => "border_offset",
@@ -514,6 +556,16 @@ pub const TEXT_TYPE_FIELDS: &[TextTypeField] = &[
         mm: false,
     },
     TextTypeField {
+        kind: TextTypeFieldKind::AllCaps,
+        group: "Text",
+        label: "All Caps",
+        min: 0.0,
+        max: 0.0,
+        speed: 0.0,
+        decimals: 0,
+        mm: false,
+    },
+    TextTypeField {
         kind: TextTypeFieldKind::WidthFactor,
         group: "Text",
         label: "Width Factor",
@@ -530,6 +582,26 @@ pub const TEXT_TYPE_FIELDS: &[TextTypeField] = &[
         // shortcut: LETTER_SPACING_RANGE's ends repeated as literals; the_letter_spacing_field_spans_its_range keeps them equal.
         min: -2.0,
         max: 20.0,
+        speed: 0.05,
+        decimals: 2,
+        mm: true,
+    },
+    TextTypeField {
+        kind: TextTypeFieldKind::LineSpacing,
+        group: "Text",
+        label: "Line Spacing",
+        min: *paragraphs::LINE_SPACING_RANGE.start(),
+        max: *paragraphs::LINE_SPACING_RANGE.end(),
+        speed: 0.01,
+        decimals: 2,
+        mm: false,
+    },
+    TextTypeField {
+        kind: TextTypeFieldKind::ParagraphSpacing,
+        group: "Text",
+        label: "Paragraph Spacing",
+        min: *paragraphs::PARAGRAPH_SPACING_RANGE.start(),
+        max: *paragraphs::PARAGRAPH_SPACING_RANGE.end(),
         speed: 0.05,
         decimals: 2,
         mm: true,
@@ -973,15 +1045,40 @@ pub struct Placed {
 }
 
 /// A line of a note laid out: characters `start` up to `end` (its line break not among them), its `top` and `baseline` mm
-/// down from the note's top left.
+/// down from the note's top left, from `left` and `width` mm wide.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Line {
     pub start: usize,
     pub end: usize,
     pub top: f64,
     pub baseline: f64,
+    /// Where it starts, mm right of the note's left: its column's, its indent in.
+    pub left: f64,
     pub width: f64,
     pub chars: Vec<Placed>,
+    /// Its paragraph's number or bullet, on the first line of one in a list. No characters of the note's text.
+    pub mark: Vec<Placed>,
+    /// Which paragraph of the note it is of, and which column it is in.
+    pub paragraph: usize,
+    pub column: u32,
+    /// The paragraph goes on in the next line: this one was broken to fit its column.
+    pub wrapped: bool,
+}
+
+impl Line {
+    /// The place `x` of a caret before character `index` of it.
+    fn x_of(&self, index: usize) -> f64 {
+        self.chars.iter().find(|c| c.index >= index).map_or(self.left + self.width, |c| c.x)
+    }
+
+    /// The last place a caret has on it: before its line break, or before the last character of one broken to fit.
+    pub fn last(&self) -> usize {
+        if !self.wrapped {
+            return self.end;
+        }
+        // A Thai letter goes with the marks on it.
+        self.chars.iter().rfind(|c| !thai::is_mark(c.ch)).map_or(self.start, |c| c.index.max(self.start))
+    }
 }
 
 /// A note laid out in its type, mm on paper, x right and y down from its first line's top left, not turned.
@@ -992,13 +1089,41 @@ pub struct Layout {
     pub width_factor: f64,
     pub letter_spacing: f64,
     pub lines: Vec<Line>,
-    /// How wide its widest line is, and how far down its last line's descenders go.
+    /// How wide it is (its widest line, or its columns), and how far down its last line's descenders go.
     pub width: f64,
     pub height: f64,
+    /// How many columns it is in, how wide each is where the note says, and the gap between them.
+    pub columns: u32,
+    pub column_width: Option<f64>,
+    pub column_gap: f64,
+    /// The first character it was laid out from, and the first of what it had no room for where that is left to another note.
+    pub from: usize,
+    pub next: Option<usize>,
+}
+
+/// How a note's lines are set: what a note may say of itself beside its text and its characters' formatting.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Block<'a> {
+    /// How wide each column is, mm on paper: lines break to fit it. None, they are as long as they are written.
+    pub width: Option<f64>,
+    /// How many columns, side by side; 0 is 1.
+    pub columns: u32,
+    pub column_gap: Option<f64>,
+    /// How high each column is, mm on paper: each is filled in turn and the last takes what is left. None, they come out
+    /// as even as they can.
+    pub column_height: Option<f64>,
+    /// In place of the type's.
+    pub line_spacing: Option<f64>,
+    pub paragraph_spacing: Option<f64>,
+    pub paragraphs: &'a [paragraphs::Paragraphs],
+    /// The character it starts at: what comes before is in the notes this one carries on from.
+    pub from: usize,
+    /// It carries on in another note: what its columns have no room for is left out, and `Layout::next` says where that starts.
+    pub cut: bool,
 }
 
 /// How each character of `line` is drawn in its style's face, and whether that face is slanted.
-fn letters(line: &str, styles: &[Style], face: impl Fn(Style) -> Face) -> Vec<(Arc<Shape>, bool)> {
+fn letters(line: &str, styles: &[Style], mut face: impl FnMut(Style) -> Face) -> Vec<(Arc<Shape>, bool)> {
     // Stretches of one face, each laid out at once.
     let mut stretches: Vec<(Face, String)> = Vec::new();
     for (c, &style) in line.chars().zip(styles) {
@@ -1013,26 +1138,123 @@ fn letters(line: &str, styles: &[Style], face: impl Fn(Style) -> Face) -> Vec<(A
 
 /// `text` laid out in type `t`, each character in its `styles` (as [`styles`] gives them).
 pub fn layout(t: &TextType, text: &str, styles: &[Style]) -> Layout {
-    layout_in(t, text, styles, &resolve)
+    layout_block(t, text, styles, &Block::default())
 }
 
 /// [`layout`], each character's face as `resolve` gives it for the type's font, bold and italic.
+#[cfg(test)]
 fn layout_in(t: &TextType, text: &str, styles: &[Style], resolve: &dyn Fn(&str, bool, bool) -> Face) -> Layout {
-    let (font, size, wf) = (t.font.clone(), t.size, t.width_factor);
-    let letter = t.letter_spacing;
-    let mut lines = Vec::new();
-    let mut index = 0;
-    let mut byte_start = 0;
+    block_in(t, text, styles, &Block::default(), resolve)
+}
+
+/// The faces a text's four styles letter in, each looked up once.
+struct Faces<'a> {
+    font: &'a str,
+    resolve: &'a dyn Fn(&str, bool, bool) -> Face,
+    found: [Option<Face>; 4],
+}
+
+impl Faces<'_> {
+    fn of(&mut self, s: Style) -> Face {
+        let slot = &mut self.found[usize::from(s.bold) + 2 * usize::from(s.italic)];
+        slot.get_or_insert_with(|| (self.resolve)(self.font, s.bold, s.italic)).clone()
+    }
+}
+
+/// Whether a line may break after `c`, `next` coming after it.
+fn breaks_after(c: char, next: Option<char>) -> bool {
+    // Ideographs and kana break anywhere; the rest after a space, a tab or a hyphen between letters.
+    let wide = |c: char| matches!(c, '\u{2E80}'..='\u{A4CF}' | '\u{F900}'..='\u{FAFF}' | '\u{20000}'..='\u{3FFFF}');
+    match c {
+        ' ' | '\t' | '\u{2013}' | '\u{2014}' => true,
+        '-' => next.is_some_and(char::is_alphabetic),
+        c => wide(c) && next.is_some_and(|n| wide(n) && !matches!(n, '、' | '。' | '」' | '』' | '〉' | '》' | '〕')),
+    }
+}
+
+/// `text` laid out in type `t`, each character in its `styles`, set as `b` says: its paragraphs numbered and indented, its
+/// lines broken to its width and poured into its columns.
+pub fn layout_block(t: &TextType, text: &str, styles: &[Style], b: &Block) -> Layout {
+    block_in(t, text, styles, b, &resolve)
+}
+
+/// [`layout_block`], each character's face as `resolve` gives it for the type's font, bold and italic.
+fn block_in(t: &TextType, text: &str, styles: &[Style], b: &Block, resolve: &dyn Fn(&str, bool, bool) -> Face) -> Layout {
+    let (size, wf, letter) = (t.size, t.width_factor, t.letter_spacing);
+    // A Thai vowel or tone mark stands on the letter before it, with no space between.
+    let space = |next: Option<char>| if next.is_some_and(thai::is_mark) { 0.0 } else { letter };
+    let columns = if b.width.is_some() { b.columns.clamp(1, paragraphs::MAX_COLUMNS) } else { 1 };
+    let gap = b.column_gap.unwrap_or(paragraphs::COLUMN_GAP);
+    let pitch = LINE_PITCH * size * b.line_spacing.unwrap_or(t.line_spacing);
+    let after = b.paragraph_spacing.unwrap_or(t.paragraph_spacing);
+    let mut faces = Faces { font: &t.font, resolve, found: Default::default() };
+    let formats = if b.paragraphs.is_empty() { Vec::new() } else { paragraphs::formats(b.paragraphs, paragraphs::count(text)) };
+
+    // The numbers, each lettered as its paragraph's first character is, and how far in each level's text stands.
+    let mut marks: Vec<Vec<Placed>> = Vec::new();
+    let mut levels = [INDENT * size; paragraphs::MAX_LEVEL as usize + 1];
+    if !formats.is_empty() {
+        let mut index = 0;
+        for (i, (line, mark)) in text.split('\n').zip(paragraphs::marks(text, &formats)).enumerate() {
+            let style = Style { underline: false, ..styles.get(index).copied().unwrap_or(t.style()) };
+            let mut x = 0.0;
+            let placed: Vec<Placed> = mark
+                .iter()
+                .flat_map(|m| m.chars())
+                .map(|ch| {
+                    let face = faces.of(style);
+                    let shape = shape(&face, ch);
+                    let advance = f64::from(shape.advance) * size * wf;
+                    let at = x;
+                    x += advance;
+                    Placed { index, text_range: 0..0, shape, slant: face.slant, ch, x: at, advance, style }
+                })
+                .collect();
+            if !placed.is_empty()
+                && let Some(f) = formats.get(i)
+            {
+                let l = &mut levels[usize::from(f.level.min(paragraphs::MAX_LEVEL))];
+                *l = l.max(x + MARK_GAP * size);
+            }
+            marks.push(placed);
+            index += line.chars().count() + 1;
+        }
+    }
+
+    let mut lines: Vec<Line> = Vec::new();
+    let (mut index, mut byte_start) = (0, 0);
     for (i, line) in text.split('\n').enumerate() {
-        let top = i as f64 * LINE_PITCH * size;
-        let mut x = 0.0;
-        let mut chars = Vec::new();
-        let line_styles: Vec<Style> = line.chars().enumerate().map(|(n, _)| styles.get(index + n).copied().unwrap_or_default()).collect();
-        let letters = letters(line, &line_styles, |s| resolve(&font, s.bold, s.italic));
+        let f = formats.get(i).copied().unwrap_or_default();
+        let level = usize::from(f.level.min(paragraphs::MAX_LEVEL));
+        let indent: f64 = levels[..level].iter().sum();
+        // Deep levels in a narrow column stop where a few letters still fit beside them.
+        let indent = b.width.map_or(indent, |w| indent.min((w - DEEPEST * size).max(0.0)));
+        // Where its first line's text starts, and its others'.
+        let (first, rest) = match f.list {
+            Some(_) => {
+                let x = indent + f.hanging.unwrap_or(levels[level]);
+                (x, x)
+            }
+            None => (indent, indent + f.hanging.unwrap_or(0.0)),
+        };
+        let begin = index;
+        index += line.chars().count();
+        // What the notes before it show; a paragraph they broke off in goes on as its other lines do.
+        if index < b.from {
+            index += 1;
+            byte_start += line.len() + 1;
+            continue;
+        }
+        let start = b.from.max(begin);
+        let end = index;
+        index += 1;
         let mut before = None;
-        let mut rest = line.chars().skip(1);
-        for (((byte, ch), (mut shape, slant)), style) in line.char_indices().zip(letters).zip(line_styles) {
-            let next = rest.next();
+        let mut chars: Vec<Placed> = Vec::with_capacity(line.len());
+        // Lettered whole, as a mark stands by the letters round it, then taken from where this note starts.
+        let shown: String = line.chars().map(|ch| if t.all_caps { capital(ch) } else { ch }).collect();
+        let line_styles: Vec<Style> = (begin..end).map(|n| styles.get(n).copied().unwrap_or_default()).collect();
+        let lettered = letters(&shown, &line_styles, |s| faces.of(s)).into_iter().zip(shown.chars()).zip(line_styles);
+        for ((index, (byte, was)), (((mut shape, slant), ch), style)) in (begin..).zip(line.char_indices()).zip(lettered).skip(start - begin) {
             // Our lettering's ², drawn for a size, after a unit.
             if crate::font::power(before.replace(ch), ch) && shape.glyph.is_none() {
                 let (right, advance) = crate::font::POWER;
@@ -1041,45 +1263,222 @@ fn layout_in(t: &TextType, text: &str, styles: &[Style], resolve: &dyn Fn(&str, 
             }
             let advance = f64::from(shape.advance) * size * wf;
             let text_range = byte_start + byte..byte_start + byte + ch.len_utf8();
-            chars.push(Placed { index, text_range, shape, slant, ch, x, advance, style });
-            x += advance;
-            // A Thai vowel or tone mark stands on the letter before it, with no space between.
-            if next.is_some_and(|c| !thai::is_mark(c)) {
-                x += letter;
-            }
-            index += 1;
+            chars.push(Placed { index, text_range, shape, slant, ch, x: 0.0, advance, style });
         }
-        lines.push(Line { start: index - chars.len(), end: index, top, baseline: top + size, width: x, chars });
-        index += 1;
+        // Placed one after another, broken before the first that doesn't fit: after the last place it may be, else there.
+        let mut mark = std::mem::take(marks.get_mut(i).unwrap_or(&mut Vec::new()));
+        mark.iter_mut().for_each(|c| c.x += indent);
+        let mut chars = chars.into_iter().peekable();
+        let mut row: Vec<Placed> = Vec::new();
+        let whole = start == begin;
+        if !whole {
+            mark.clear();
+        }
+        let (mut left, mut from) = (if whole { first } else { rest }, start);
+        let mut x = left;
+        let mut opening = None;
+        let mut tabbed = false;
+        while let Some(mut c) = chars.next() {
+            // The first tab of a hanging paragraph reaches its other lines: a term, then what it means.
+            if c.ch == '\t' && !tabbed && whole && from == start && f.list.is_none() && f.hanging.is_some() {
+                tabbed = true;
+                if x < rest {
+                    c.advance = rest - x;
+                }
+            }
+            let blank = c.ch.is_whitespace();
+            // Where a line with no place to break is broken: never between a Thai letter and what stands on it.
+            let forced = if thai::joins(c.ch) { row.iter().rposition(|p| !thai::joins(p.ch)).unwrap_or(0) } else { row.len() };
+            let at: usize = opening.unwrap_or(forced);
+            if let Some(w) = b.width
+                && !blank
+                && at > 0
+                && x + c.advance > w + 1e-9
+            {
+                opening = None;
+                let over = row.split_off(at);
+                let next = over.first().map_or(c.index, |o| o.index);
+                let full = std::mem::replace(&mut row, over);
+                lines.push(Line {
+                    start: from,
+                    end: next,
+                    left,
+                    chars: full,
+                    mark: std::mem::take(&mut mark),
+                    wrapped: true,
+                    ..blank_line(i)
+                });
+                (left, from, x) = (rest, next, rest);
+                let nexts: Vec<char> = row.iter().skip(1).map(|o| o.ch).chain([c.ch]).collect();
+                for (o, next) in row.iter_mut().zip(nexts) {
+                    o.x = x;
+                    x += o.advance + space(Some(next));
+                }
+            }
+            c.x = x;
+            let next = chars.peek().map(|n| n.ch);
+            x += c.advance + space(next);
+            let open = breaks_after(c.ch, next);
+            row.push(c);
+            if open {
+                opening = Some(row.len());
+            }
+        }
+        lines.push(Line { start: from, end, left, chars: row, mark, ..blank_line(i) });
         byte_start += line.len() + 1;
+        // Lines past what its height can hold are the next note's.
+        if b.cut && b.column_height.is_some_and(|h| lines.len() as f64 > f64::from(columns) * ((h / pitch).ceil() + 2.0)) {
+            break;
+        }
     }
-    let width = lines.iter().map(|l| l.width).fold(0.0, f64::max);
-    let height = lines.last().map_or(size, |l| l.baseline + 0.3 * size);
-    Layout { font, size, width_factor: wf, letter_spacing: letter, lines, width, height }
+    for l in &mut lines {
+        // What a broken line ends in is no part of how wide it is.
+        let last = if l.wrapped { l.chars.iter().rfind(|c| !c.ch.is_whitespace()) } else { l.chars.last() };
+        l.width = last.map_or(0.0, |c| c.x + c.advance - l.left);
+    }
+
+    let mut fits = pour(&mut lines, columns, b.column_height, b.cut, size, pitch, after);
+    // A list's item goes over to the next note whole, unless it is all this one shows.
+    if let Some(item) = lines.get(fits).map(|l| l.paragraph).filter(|p| formats.get(*p).is_some_and(|f| f.list.is_some())) {
+        let first = lines.iter().position(|l| l.paragraph == item).unwrap_or(fits);
+        if first > 0 {
+            fits = first;
+        }
+    }
+    let next = lines.get(fits).map(|l| l.start);
+    lines.truncate(fits);
+    if columns > 1
+        && let Some(w) = b.width
+    {
+        for l in &mut lines {
+            let x = f64::from(l.column) * (w + gap);
+            l.left += x;
+            l.chars.iter_mut().chain(&mut l.mark).for_each(|c| c.x += x);
+        }
+    }
+    let widest = lines.iter().map(|l| l.left + l.width).fold(0.0, f64::max);
+    let width = b.width.map_or(widest, |w| f64::from(columns) * (w + gap) - gap);
+    let height = lines.iter().map(|l| l.baseline + 0.3 * size).fold(size, f64::max);
+    Layout {
+        font: t.font.clone(),
+        size,
+        width_factor: wf,
+        letter_spacing: letter,
+        lines,
+        width,
+        height,
+        columns,
+        column_width: b.width,
+        column_gap: gap,
+        from: b.from,
+        next,
+    }
+}
+
+/// `c` as a capital, where one letter is.
+fn capital(c: char) -> char {
+    let mut up = c.to_uppercase();
+    match (up.next(), up.next()) {
+        (Some(u), None) => u,
+        _ => c,
+    }
+}
+
+/// An empty line of paragraph `paragraph`, not placed yet.
+fn blank_line(paragraph: usize) -> Line {
+    Line {
+        start: 0,
+        end: 0,
+        top: 0.0,
+        baseline: 0.0,
+        left: 0.0,
+        width: 0.0,
+        chars: Vec::new(),
+        mark: Vec::new(),
+        paragraph,
+        column: 0,
+        wrapped: false,
+    }
+}
+
+/// `lines` put down the page, `pitch` apart and `after` more after each paragraph, in `columns`: each filled to `height`
+/// before the next, or, without one, all as low as the lowest height that holds them. How many of them they hold: all, the
+/// last column running on, unless `cut`, where it is as high as the rest.
+fn pour(lines: &mut [Line], columns: u32, height: Option<f64>, cut: bool, size: f64, pitch: f64, after: f64) -> usize {
+    let most = lines.len() as f64 * (pitch + after) + 2.0 * size;
+    // Fills the columns to `h`, and says how many it would take.
+    let mut fill = |h: f64, place: bool| -> u32 {
+        let (mut column, mut y, mut before) = (0, 0.0, None);
+        for l in lines.iter_mut() {
+            let mut top = match before {
+                None => 0.0,
+                Some(p) if p != l.paragraph => y + after,
+                Some(_) => y,
+            };
+            if before.is_some() && top + 1.3 * size > h + 1e-6 && (!place || cut || column + 1 < columns) {
+                column += 1;
+                top = 0.0;
+            }
+            if place {
+                (l.top, l.baseline, l.column) = (top, top + size, column);
+            }
+            y = top + pitch;
+            before = Some(l.paragraph);
+        }
+        column + 1
+    };
+    let h = match height {
+        _ if columns <= 1 && !cut => f64::INFINITY,
+        None if columns <= 1 => f64::INFINITY,
+        Some(h) => h,
+        None => {
+            let (mut lo, mut hi) = (0.0, most);
+            for _ in 0..40 {
+                let mid = (lo + hi) / 2.0;
+                if fill(mid, false) <= columns { hi = mid } else { lo = mid }
+            }
+            hi
+        }
+    };
+    fill(h, true);
+    lines.iter().position(|l| l.column >= columns).unwrap_or(lines.len())
 }
 
 impl Layout {
     /// Where a caret before character `index` stands: x, and its top and bottom, mm.
     pub fn caret(&self, index: usize) -> (f64, f64, f64) {
-        let line = self.lines.iter().find(|l| index <= l.end).or(self.lines.last());
-        let Some(l) = line else { return (0.0, 0.0, self.size) };
-        let x = l.chars.iter().find(|c| c.index >= index).map_or(l.width, |c| c.x);
-        (x, l.top - 0.2 * self.size, l.baseline + 0.3 * self.size)
+        let Some(l) = self.lines.get(self.line_of(index)) else { return (0.0, 0.0, self.size) };
+        (l.x_of(index), l.top - 0.2 * self.size, l.baseline + 0.3 * self.size)
     }
 
     /// The line the caret before character `index` is on.
     pub fn line_of(&self, index: usize) -> usize {
-        self.lines.iter().position(|l| index <= l.end).unwrap_or(self.lines.len().saturating_sub(1))
+        let on = |l: &Line| index < l.end || (index == l.end && !l.wrapped);
+        self.lines.iter().position(on).unwrap_or(self.lines.len().saturating_sub(1))
     }
 
-    /// The caret place nearest point `(x, y)` mm: on the line it's level with (the first above, the last below), before
-    /// the character whose middle is past it, never between a Thai letter and the marks on it.
+    /// How far right column `column` starts, mm.
+    pub fn column_left(&self, column: u32) -> f64 {
+        self.column_width.map_or(0.0, |w| f64::from(column) * (w + self.column_gap))
+    }
+
+    /// The caret place nearest point `(x, y)` mm: in the column it's nearest, on the line it's level with (the first above,
+    /// the last below), before the character whose middle is past it, never between a Thai letter and
+    /// the marks on it.
     pub fn index_at(&self, (x, y): (f64, f64)) -> usize {
-        let pitch = LINE_PITCH * self.size;
-        let n = self.lines.len();
-        let i = if y.is_finite() { ((y + 0.3 * self.size) / pitch).floor().clamp(0.0, n.saturating_sub(1) as f64) as usize } else { 0 };
-        let Some(l) = self.lines.get(i) else { return 0 };
-        l.chars.iter().find(|c| !thai::is_mark(c.ch) && x < c.x + c.advance / 2.0).map_or(l.end, |c| c.index)
+        let pitch = self.column_width.unwrap_or(0.0) + self.column_gap;
+        let last = self.lines.last().map_or(0, |l| l.column);
+        let column =
+            if x.is_finite() && pitch > 0.0 { ((x + self.column_gap / 2.0) / pitch).floor().clamp(0.0, f64::from(last)) as u32 } else { 0 };
+        let mut there = self.lines.iter().filter(|l| l.column == if self.columns > 1 { column } else { 0 });
+        let Some(mut l) = there.next() else { return 0 };
+        for next in there {
+            if !(y.is_finite() && y >= next.top - 0.3 * self.size) {
+                break;
+            }
+            l = next;
+        }
+        l.chars.iter().find(|c| !thai::is_mark(c.ch) && x < c.x + c.advance / 2.0).map_or(l.last(), |c| c.index)
     }
 
     /// The boxes characters `from` up to `to` take, line by line: left, top, right, bottom, mm.
@@ -1090,13 +1489,12 @@ impl Layout {
             if to <= l.start && !(from == to && from == l.start) || from > l.end {
                 continue;
             }
-            let x = |i: usize| l.chars.iter().find(|c| c.index >= i).map_or(l.width, |c| c.x);
-            let (a, b) = (x(from.max(l.start)), x(to.min(l.end)));
+            let (a, b) = (l.x_of(from.max(l.start)), l.x_of(to.min(l.end)));
             // The last selected character's advance ends at its glyph; the spacing before the next character is not
             // part of the selection.
             let b = if to > from.max(l.start) && to < l.end { b - self.letter_spacing } else { b };
             // A line break taken in shows as a sliver past its line's end.
-            let b = if to > l.end && from <= l.end { b + 0.3 * self.size } else { b };
+            let b = if to > l.end && from <= l.end && !l.wrapped { b + 0.3 * self.size } else { b };
             if b > a {
                 out.push([a, l.top - 0.2 * self.size, b, l.baseline + 0.3 * self.size]);
             }
@@ -1115,7 +1513,7 @@ impl Layout {
         let mut out = Drawn::default();
         let (size, wf) = (self.size as f32, self.width_factor as f32);
         for l in &self.lines {
-            for c in &l.chars {
+            for c in l.mark.iter().chain(&l.chars) {
                 let s = &c.shape;
                 let slant = if c.slant { SLANT } else { 0.0 };
                 let (x0, base) = (c.x as f32, l.baseline as f32);

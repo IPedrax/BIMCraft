@@ -56,6 +56,7 @@ mod favorites;
 mod fillpatterns;
 mod filter;
 mod find;
+mod find_replace;
 mod finishes;
 mod flips;
 mod fly;
@@ -170,6 +171,7 @@ mod sketch;
 mod sketch3d;
 pub mod software;
 pub mod spacemouse;
+mod spelling;
 mod spots;
 mod standards;
 mod start;
@@ -1350,6 +1352,18 @@ pub struct BimApp {
     pub(crate) note_arrow: Option<(Id, P2)>,
     /// The note being written on the canvas.
     note_edit: Option<notes::NoteEdit>,
+    /// The grip of the selected note's frame being dragged.
+    pub(crate) note_grip: Option<notes::Grip>,
+    /// Where the selected note's grips were last painted.
+    pub(crate) note_grips_at: Vec<(notes::Grip, Pos2)>,
+    /// How a note being written reads the system clipboard: its text, or its HTML ([`notes::system_clipboard`]).
+    pub(crate) note_clipboard: fn(bool) -> Option<String>,
+    /// The notes laid out last, as they were and in their types (`BimApp::note_laid`).
+    pub(crate) note_layouts: Vec<(bimcraft_core::model::Note, bimcraft_core::text::TextType, Arc<bimcraft_core::text::Layout>)>,
+    /// The project with a run's note as it is being written (`BimApp::note_written`): the project and the note it was made of.
+    note_model: Option<(Arc<Model>, bimcraft_core::model::Note, Arc<Model>)>,
+    /// Continue in Another Note: the note the next click of the Text tool carries on from.
+    pub(crate) note_after: Option<Id>,
     /// A table, legend or note block open in its editor.
     table_edit: Option<table_edit::TableEditor>,
     /// Text Type Properties, while it's open.
@@ -1744,6 +1758,10 @@ pub struct BimApp {
     pub(crate) place_loaded: Option<String>,
     /// Family files picked or dropped, being loaded into the project one after another.
     pub(crate) family_files: Option<Box<family_files::FamilyFiles>>,
+    /// Annotate > Spelling, while open.
+    pub(crate) spelling: Option<spelling::Spelling>,
+    /// Annotate > Find/Replace, while open.
+    pub(crate) find_replace: Option<find_replace::FindReplace>,
     /// Manage > Settings > Select by ID, while open.
     select_by_id: Option<inquiry::SelectById>,
     /// A change of type that would make walls on a line inside them curtain walls, waiting on which face to put the line on.
@@ -3089,6 +3107,12 @@ impl BimApp {
             note_leader_kind: LeaderKind::Straight,
             note_arrow: None,
             note_edit: None,
+            note_grip: None,
+            note_grips_at: Vec::new(),
+            note_clipboard: if cfg!(test) { |_| None } else { notes::system_clipboard },
+            note_layouts: Vec::new(),
+            note_model: None,
+            note_after: None,
             table_edit: None,
             text_type_dialog: None,
             viewport_type_dialog: None,
@@ -3314,6 +3338,8 @@ impl BimApp {
             family_browser: None,
             place_loaded: None,
             family_files: None,
+            find_replace: None,
+            spelling: None,
             select_by_id: None,
             curtain_location: None,
             run_script: None,
@@ -4794,9 +4820,11 @@ impl BimApp {
             if picked {
                 (self.pattern_picked, self.status) = (None, Status::default());
             } else if !self.cancel_tag_grip() && !self.cancel_pattern_pick() && !self.cancel_underlay_edit() {
-                // Check Guards stands beside the drawing: a tool in hand is put down before it closes.
+                // Check Guards, Find/Replace and Spelling stand beside the drawing: a tool in hand is put down before they close.
                 if matches!(self.tool, Tool::Modify) && self.guard_check.is_some() {
                     self.guard_check = None;
+                } else if matches!(self.tool, Tool::Modify) && (self.find_replace.is_some() || self.spelling.is_some()) {
+                    (self.find_replace, self.spelling) = (None, None);
                 } else {
                     self.escape();
                 }
@@ -5549,6 +5577,7 @@ impl BimApp {
             self.pasting = None;
         }
         self.note_arrow = None;
+        self.note_after = None;
         // Another tool takes the Options Bar: Walls' Outline's own closes, putting no outline in the sketch. The Modify
         // arrow is the one Walls' Outline itself uses, so choosing it leaves the mode on.
         self.sketch_line_chain = None;
@@ -8749,22 +8778,33 @@ impl BimApp {
         self.dimension_panel(ui);
         self.detail_panel(ui);
         self.region_panel(ui);
-        self.tools(
-            ui,
-            "Text",
-            &[
-                (Icon::Text, "Text", msg!("Text (TX): type the note in the Options Bar, then click where it goes"), Tool::Text),
-                (Icon::Schedule, "TextTable", msg!("TextTable: click a sheet, then edit its Markdown table"), Tool::Table),
-                (Icon::Legend, "Legend", msg!("Legend: click a sheet to list a category's types with a sample beside each"), Tool::Legend),
-                (
-                    Icon::GraphicLegend,
-                    "Type Elevation",
-                    msg!("Type Elevation: click in a drafting view to draw the front of the door or window type in the Options Bar, for a sheet of door or window types"),
-                    Tool::GraphicLegend,
-                ),
-                (Icon::Text, "Note Block", msg!("Note Block: click a sheet to write a numbered list of notes"), Tool::NoteBlock),
-            ],
-        );
+        let tools: Tools = &[
+            (Icon::Text, "Text", msg!("Text (TX): type the note in the Options Bar, then click where it goes"), Tool::Text),
+            (Icon::Schedule, "TextTable", msg!("TextTable: click a sheet, then edit its Markdown table"), Tool::Table),
+            (Icon::Legend, "Legend", msg!("Legend: click a sheet to list a category's types with a sample beside each"), Tool::Legend),
+            (
+                Icon::GraphicLegend,
+                "Type Elevation",
+                msg!("Type Elevation: click in a drafting view to draw the front of the door or window type in the Options Bar, for a sheet of door or window types"),
+                Tool::GraphicLegend,
+            ),
+            (Icon::Text, "Note Block", msg!("Note Block: click a sheet to write a numbered list of notes"), Tool::NoteBlock),
+        ];
+        panel(ui, "Text", |ui| {
+            for (icon, label, tip, tool) in tools {
+                self.model_tool(ui, *icon, label, tip, tool);
+            }
+            stacked(ui, |ui| {
+                let tip = msg!("Find/Replace: find words in the project's notes, dimensions, tables, rooms and sheets, and replace them");
+                if stacked_button(ui, Icon::Search, msg!("Find/Replace"), self.find_replace.is_some(), tip).clicked() {
+                    self.open_find_replace();
+                }
+                let tip = msg!("Spelling: check the words typed in the project against the dictionary, and change them");
+                if stacked_button(ui, Icon::Spelling, msg!("Spelling"), self.spelling.is_some(), tip).clicked() {
+                    self.open_spelling();
+                }
+            });
+        });
         self.tools(
             ui,
             "Measure",
@@ -10518,6 +10558,7 @@ impl BimApp {
                 Tool::Modify => {
                     self.slope_options(ui);
                     self.box_options(ui);
+                    self.note_selected_options(ui);
                 }
                 Tool::Member(_) => self.member_options(ui),
                 Tool::Stand(category) => self.stand_options(ui, category),
@@ -10892,6 +10933,10 @@ impl BimApp {
                             *now = m;
                         }
                     }
+                }
+                // Continue in Another Note: the text is there already.
+                Tool::Text if self.note_after.is_some() => {
+                    ui.label(t("Click where the text goes on"));
                 }
                 Tool::Text => {
                     let l = ui.label(t("Text:"));
@@ -11323,6 +11368,12 @@ impl BimApp {
             Tool::PatternCorner(None) => return msg!("Click on Bottom Left Corner"),
             Tool::PatternCorner(Some(_)) => return msg!("Click on Top Right Corner"),
             _ => {}
+        }
+        if self.note_edit.is_some() {
+            return msg!("Type the note. Enter or a click outside it finishes; Shift+Enter starts a line.");
+        }
+        if self.note_after.is_some() && self.tool == Tool::Text {
+            return msg!("Click where the text goes on: in this view, or open another sheet or view first. Esc cancels.");
         }
         match (self.sheet, &self.tool) {
             (Sheet::View3D, Tool::Modify) => {
@@ -12457,6 +12508,8 @@ impl BimApp {
         }
         self.import_cad_window(ctx);
         self.link_window(ctx);
+        self.find_replace_window(ctx);
+        self.spelling_window(ctx);
         self.select_by_id_window(ctx);
         self.run_script_window(ctx);
         self.work_plane_window(ctx);
@@ -12750,7 +12803,8 @@ impl BimApp {
         // The family document's views take Tab themselves (F10c), the project's canvas being out of sight. Tab steps the
         // reading's fields; Shift+Tab steps the lines of the wall under the pointer, which a chain in hand would
         // otherwise never reach, `Tab` being the fields' from its first point on. Where no chain is drawn, it is Tab.
-        if self.canvas.hovering() && self.active_family().is_none() && !ctx.egui_wants_keyboard_input() {
+        // A note being written has Tab for its lists.
+        if self.canvas.hovering() && self.active_family().is_none() && self.note_edit.is_none() && !ctx.egui_wants_keyboard_input() {
             for event in &raw.events {
                 if let Event::Key { key: Key::Tab, pressed: true, modifiers, .. } = event {
                     if modifiers.shift {

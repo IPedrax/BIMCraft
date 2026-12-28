@@ -3175,8 +3175,9 @@ pub static ALL: &[Command] = &[
         "text",
         ui_msg!("Text"),
         &["TX"],
-        "{text, at: [x, y], view?, ceiling?, type?, angle?, leader?: [x, y], leader_kind?, override_format?, runs?: [{from, to, \
-         bold?, italic?, underline?}, …]} a text note, its first line's top left at `at`, in a view by name or id: a level's \
+        "{text | html | continues: id, at: [x, y], view?, ceiling?, type?, angle?, leader?: [x, y], leader_kind?, override_format?, runs?: [{from, to, \
+         bold?, italic?, underline?}, …], width?, columns?, column_gap?, column_height?, line_spacing?, paragraph_spacing?, \
+         paragraphs?: [{from, to, list?, level?, start?, resume?, hanging?}, …]} a text note, its first line's top left at `at`, in a view by name or id: a level's \
          plan (the lowest by default; `at` in plan mm; `ceiling: true`, its reflected ceiling plan), a section or an elevation (`at` along its line from its start, and \
          up), or a sheet by number (`at` in paper mm). Lettered as its text `type` says (2.5mm unless told; `text_type` \
          lists and makes them: its font, its size, its border), turned `angle` degrees counter-clockwise; with `leader`, a \
@@ -3185,7 +3186,19 @@ pub static ALL: &[Command] = &[
          shoulder's corner). Lines break at \\n. With `override_format`, each run makes characters `from` up to `to` \
          (counted in characters, a line break one) bold, italic or underlined (true), or not (false), whatever the type \
          says; they stay when the type changes, and `modify` with a new `text` alone keeps them on what didn't change. Font \
-         and size are the type's",
+         and size are the type's. `width` (mm on paper) breaks its lines to fit; with `columns` (2 to 12) it is each column's, \
+         `column_gap` mm apart (6), each filled to `column_height` mm before the next, or all as even as they can be without \
+         one. `paragraphs` sets paragraphs `from` up to `to` (counted from 0, a paragraph being what is between line breaks): \
+         `list` bullet|number|letter|lower_letter|roman|lower_roman puts a bullet or a number before each, never written in \
+         `text` and worked out anew as it changes; `level` 0 to 8 is how deep it stands; `hanging` is how much further in \
+         its other lines start than its first (in a list, from its number to its text), mm on paper; a list starts at 1 \
+         after a paragraph no deeper that isn't of it, or at `start`, or counts on from the last with `resume` (each on one \
+         paragraph alone). `line_spacing` (times the usual) and `paragraph_spacing` (mm on paper after each) are the type's \
+         unless given. `html` in place of `text`: what Word, Google Docs or a browser writes, its lists, indents, bold, \
+         italic and underline read as the note's own. With `continues`, a note's id, and no `text`, it carries that note's text on, here or in another view: \
+         that one shows what its `column_height` has room for (half its height, where it has none) and this one the rest, its \
+         numbers going on (its `from`, in `elements`, is where it starts in the text). `modify` of any of them sets the type and spacing of all, and of the first the text; one deleted gives what it showed \
+         back to the others",
         text_note,
     ),
     edit(
@@ -3333,17 +3346,50 @@ pub static ALL: &[Command] = &[
         viewport_type,
     ),
     edit(
+        "find_replace",
+        ui_msg!("Find/Replace"),
+        &[],
+        "{find, with?, case?: bool, whole?: bool, in?: [notes|dimensions|tables|rooms|sheets, …], view?, ids?: [id, …]} finds words in the \
+         text typed in the project: text notes, what is typed at dimensions, note blocks, text tables and table headings, room names \
+         and sheet names (all, or those `in` names), everywhere, or in `view` or elements `ids` alone. Any case unless `case`; \
+         with `whole`, whole words alone. Without `with` it changes nothing and lists each `texts` {id, kind, view, count, text: the \
+         words round the first} and how many are `found`; with `with` (\"\" takes them out) it replaces them all and says how \
+         many it `replaced`; what is in a group is left, `in_groups` of them: change it in `edit_group`. A note's lists and bold stay as they are",
+        find_replace,
+    ),
+    other(
+        "check_spelling",
+        ui_msg!("Check Spelling"),
+        "{in?: [notes|dimensions|tables|rooms|sheets, …], view?, ids?: [id, …], english?: american|british|both, suggest?: word} lists the \
+         `words` typed in the project that no dictionary holds, each {word, count, suggestions: for the first twenty}, and changes nothing: put another in its \
+         place with `find_replace` {find, with, case: true, whole: true}. Where it looks is as `find_replace`'s. `english` is \
+         american by default in a project of feet or inches, both in others; the dictionary is English alone, so in a project of another \
+         language `english` must be said. Words of building are in it, and the project's own (`spelling_words`); what has a digit, \
+         a web address and capitals of up to four letters (GWB, TYP) are passed over. With `suggest` it only says whether that word is \
+         `right` and what is near it",
+        check_spelling,
+    ),
+    edit(
+        "spelling_words",
+        ui_msg!("Project Dictionary"),
+        &[],
+        "{add?: [word, …], remove?: [word, …]} puts words in the project's own dictionary or takes them out: `check_spelling` takes them \
+         as right whatever their case. Without either it lists its `words`",
+        spelling_words,
+    ),
+    edit(
         "text_type",
         ui_msg!("Text Types"),
         &[],
-        "{name?, font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, border_offset?, \
+        "{name?, font?, size?, bold?, italic?, underline?, all_caps?, width_factor?, letter_spacing?, line_spacing?, paragraph_spacing?, color?, border?, border_offset?, \
          border_pen?, leader_arrowhead?, arrowhead_size?, like?, rename?, delete?: true} a text type of the project's: its `font`, any the system has, or one \
          BIMCraft carries (IBM Plex Sans, IBM Plex Mono, BIMCraft Lettering: single-stroke capitals); Arial, the default, \
          letters on any system (where it isn't installed, Liberation Sans, Arimo, Helvetica or the like stands in, else IBM \
          Plex Sans), and a font a file names that this system hasn't is stood in for likewise. Its capitals' height on paper \
          (`size`, mm, 2.5 for a new one), bold, italic and underlined or not (a family's own bold and italic faces where it has \
-         them), `width_factor` (1: as the font draws it), `letter_spacing` (mm on paper added after every character of a \
-         line except the last; 0, from -2 to 20, negative tightens), its colour (\"#rrggbb\" or [r, g, b], black unless \
+         them), `all_caps` (every letter drawn as a capital, the text kept as typed), `width_factor` (1: as the font draws it), `letter_spacing` (mm on paper added after every character of a \
+         line except the last; 0, from -2 to 20, negative tightens), `line_spacing` (1: how far apart its lines stand, times the usual, 0.5 to 5), \
+         `paragraph_spacing` (mm on paper more after each line break; 0, up to 100), its colour (\"#rrggbb\" or [r, g, b], black unless \
          told), and whether a border is drawn round its notes, `border_offset` mm on paper out from their text (where a \
          leader starts too; 1), in pen `border_pen` (0 to 16; 1). Its notes' leaders end with `leader_arrowhead` \
          filled|filled_wide|empty|dot|empty_dot|none (filled_wide), `arrowhead_size` mm on paper long (2; 0 to 50). A new one starts as `like` says, or as 2.5mm Arial. A \
@@ -9186,6 +9232,16 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
         Element::Text(n) => {
             extra.insert("level".into(), json!(m.level_of(e)));
             extra.insert("size".into(), json!(m.text_types.get(&n.type_name).map(|t| t.size)));
+            // Its paragraphs' numbers, which are in no text of it: null where one has none.
+            if !n.paragraphs.is_empty() {
+                let formats = crate::text::paragraphs::formats(&n.paragraphs, crate::text::paragraphs::count(&n.text));
+                extra.insert("marks".into(), json!(crate::text::paragraphs::marks(&n.text, &formats)));
+            }
+            // What this one of a run of notes says of their text.
+            if n.linked() {
+                extra.insert("shows".into(), json!(crate::text::flow::shown_text(m, n)));
+                extra.insert("from".into(), json!(crate::text::flow::shown(m, n).0));
+            }
         }
         Element::Table(t) => {
             let sh = crate::table::shown(m, t);
@@ -23698,9 +23754,45 @@ fn text_note(s: &mut Session, p: &Value) -> R {
     if p.get("size").is_some() {
         return Err(bad(c, "a note's size is its text type's: give `type` (`text_type` lists them, and makes one of a size)"));
     }
-    only(c, p, &["text", "at", "view", "ceiling", "type", "angle", "leader", "leader_kind", "override_format", "runs"])?;
+    let keys = ["text", "at", "view", "ceiling", "type", "angle", "leader", "leader_kind", "override_format", "runs"];
+    let block = ["width", "columns", "column_gap", "column_height", "line_spacing", "paragraph_spacing", "paragraphs", "continues", "html"];
+    only(c, p, &[&keys[..], &block[..]].concat())?;
     let m = &s.model;
-    let text = note_text(c, p)?.ok_or_else(|| bad(c, "`text` is required"))?;
+    let after = match p.get("continues") {
+        v if absent(v) => None,
+        Some(v) => Some(element_id(c, m, v)?),
+        None => None,
+    };
+    if after.is_some()
+        && let Some(k) = ["text", "html", "runs", "paragraphs", "type", "override_format", "line_spacing", "paragraph_spacing"]
+            .into_iter()
+            .find(|k| !absent(p.get(*k)))
+    {
+        return Err(bad(
+            c,
+            format!("a note that `continues` another says what that one has no room for, set as that one is: leave `{k}` out"),
+        ));
+    }
+    // Text as a word processor writes it, which says its own lists and lettering.
+    let html = match p.get("html") {
+        v if absent(v) => None,
+        Some(Value::String(h)) => {
+            if let Some(k) = ["text", "runs", "paragraphs", "override_format"].into_iter().find(|k| !absent(p.get(*k))) {
+                return Err(bad(c, format!("`html` says the text and how it is set: leave `{k}` out")));
+            }
+            let read = crate::text::paste::from_html(h);
+            Some(read.ok_or_else(|| bad(c, format!("`html` has no text, or is longer than {} MB", crate::text::paste::MAX_HTML >> 20)))?)
+        }
+        _ => return Err(bad(c, "`html` must be text")),
+    };
+    if html.as_ref().is_some_and(|h| h.cut) {
+        return Err(bad(c, format!("`html` has more text than a note holds, {} characters", crate::text::MAX_NOTE)));
+    }
+    let text = match (&html, after) {
+        (Some(h), _) => h.text.clone(),
+        (_, Some(_)) => String::new(),
+        _ => note_text(c, p)?.ok_or_else(|| bad(c, "`text` is required"))?,
+    };
     let at = point_req(c, p, "at")?;
     let view = view_param(c, m, p, true)?;
     let type_name = match name_param(c, p, "type")? {
@@ -23712,25 +23804,46 @@ fn text_note(s: &mut Session, p: &Value) -> R {
         Some(n) => serde_json::from_value(Value::String(n.clone()))
             .map_err(|_| bad(c, format!("`leader_kind` is straight, two_segment or curved, not `{n}`")))?,
     };
-    let runs = match p.get("runs") {
+    let mut runs = match p.get("runs") {
         v if absent(v) => Vec::new(),
         Some(v) => serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`runs`: {e}")))?,
         None => Vec::new(),
     };
+    let mut paragraphs = match p.get("paragraphs").filter(|v| !v.is_null()) {
+        Some(v) => serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`paragraphs`: {e}")))?,
+        None => Vec::new(),
+    };
+    if let Some(h) = &html {
+        (runs, paragraphs) = (crate::text::runs(&h.formats), crate::text::paragraphs::paragraphs(&h.paragraphs));
+    }
+    let columns = match p.get("columns").filter(|v| !v.is_null()) {
+        Some(v) => v
+            .as_f64()
+            .filter(|x| x.fract() == 0.0 && (0.0..=1000.0).contains(x))
+            .map(|x| x as u32)
+            .ok_or_else(|| bad(c, format!("`columns` is a whole number, 1 to {}, not {v}", crate::text::paragraphs::MAX_COLUMNS)))?,
+        None => 1,
+    };
     let n = Note {
-        view: m.guid(view),
         ceiling: ceiling_param(c, m, p, view)?,
-        at,
-        text,
-        type_name,
-        size: None,
         angle: num(c, p, "angle")?.unwrap_or(0.0),
         leader: point_opt(c, p, "leader")?,
         leader_kind,
-        override_format: flag(c, p, "override_format")?,
+        override_format: flag(c, p, "override_format")? || !runs.is_empty() && html.is_some(),
         runs,
+        width: num(c, p, "width")?,
+        columns,
+        column_gap: num(c, p, "column_gap")?,
+        column_height: num(c, p, "column_height")?,
+        line_spacing: num(c, p, "line_spacing")?,
+        paragraph_spacing: num(c, p, "paragraph_spacing")?,
+        paragraphs,
+        ..Note::new(m.guid(view), at, text, type_name)
     };
-    let id = s.model_mut().insert(Element::Text(n));
+    let id = match after {
+        Some(after) => crate::text::flow::carry_on(s.model_mut(), after, n).map_err(|e| bad(c, e))?,
+        None => s.model_mut().insert(Element::Text(n)),
+    };
     Ok(json!({"id": id}))
 }
 
@@ -24711,6 +24824,126 @@ fn check_text_type_name(c: &str, raw: &str) -> Result<String, String> {
     Ok(name.to_string())
 }
 
+type TextScope = (Vec<crate::text::find::Kind>, Option<Id>, Option<BTreeSet<Id>>);
+
+/// Whose text a command looks in: the kinds `in`, `view` alone, `ids` alone.
+fn text_scope(c: &str, m: &Model, p: &Value) -> Result<TextScope, String> {
+    use crate::text::find::Kind;
+    let kinds = match p.get("in") {
+        v if absent(v) => Kind::ALL.to_vec(),
+        Some(Value::Array(a)) if !a.is_empty() => a
+            .iter()
+            .map(|v| Kind::ALL.into_iter().find(|k| v.as_str() == Some(k.key())))
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| bad(c, format!("`in` is some of {}", Kind::ALL.map(Kind::key).join(", "))))?,
+        _ => return Err(bad(c, format!("`in` is some of {}", Kind::ALL.map(Kind::key).join(", ")))),
+    };
+    let ids = match p.get("ids") {
+        v if absent(v) => None,
+        Some(Value::Array(a)) if a.len() <= MAX_POINTS => Some(a.iter().map(|v| element_id(c, m, v)).collect::<Result<BTreeSet<Id>, _>>()?),
+        _ => return Err(bad(c, "`ids` is [id, …]")),
+    };
+    let view = if absent(p.get("view")) { None } else { Some(view_param(c, m, p, true)?) };
+    Ok((kinds, view, ids))
+}
+
+fn find_replace(s: &mut Session, p: &Value) -> R {
+    use crate::text::find::{MAX_FIND, Query, grouped, hits, replace};
+    let c = "find_replace";
+    only(c, p, &["find", "with", "case", "whole", "in", "view", "ids"])?;
+    let line = |k: &str| match p.get(k) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(t)) if t.chars().count() <= MAX_FIND && !t.contains(|c: char| c.is_control() && c != '\t') => {
+            Ok(Some(t.clone()))
+        }
+        Some(_) => Err(bad(c, format!("`{k}` is text on one line, at most {MAX_FIND} characters"))),
+    };
+    let find = line("find")?.filter(|t| !t.is_empty()).ok_or_else(|| bad(c, "`find` is required: the words to find"))?;
+    let with = line("with")?;
+    let m = &s.model;
+    let (kinds, view, ids) = text_scope(c, m, p)?;
+    let q = Query { find, case: flag(c, p, "case")?, whole: flag(c, p, "whole")?, kinds, view, ids };
+    if let Some(with) = with {
+        // A command that changes nothing leaves no step to undo.
+        let found = hits(m, &q);
+        let leave = grouped(m, &found, s.group_scope().as_ref());
+        let left: usize = found.iter().filter(|h| leave.contains(&h.shown)).map(|h| h.count).sum();
+        let n = if found.len() > leave.len() { replace(s.model_mut(), &q, &with, &leave) } else { 0 };
+        return Ok(if left > 0 { json!({"replaced": n, "in_groups": left}) } else { json!({"replaced": n}) });
+    }
+    let found = hits(m, &q);
+    let total: usize = found.iter().map(|h| h.count).sum();
+    let texts: Vec<Value> = found
+        .iter()
+        .take(MAX_POINTS)
+        .map(|h| json!({"id": h.shown, "kind": h.kind.key(), "view": h.view, "count": h.count, "text": h.snippet}))
+        .collect();
+    Ok(json!({"found": total, "texts": texts}))
+}
+
+/// Which English a spelling command asks for: the project's own where it names none.
+fn english_param(c: &str, m: &Model, p: &Value) -> Result<crate::text::spell::English, String> {
+    use crate::text::spell::English;
+    if absent(p.get("english")) {
+        return English::of(m)
+            .ok_or_else(|| bad(c, "the dictionary is English and this project's language is not: say `english` to check it so"));
+    }
+    English::ALL
+        .into_iter()
+        .find(|e| p.get("english").and_then(Value::as_str) == Some(e.key()))
+        .ok_or_else(|| bad(c, format!("`english` is {}", English::ALL.map(English::key).join(", "))))
+}
+
+fn check_spelling(s: &mut Session, p: &Value) -> R {
+    use crate::text::{find::Query, spell};
+    /// How many words come with their suggestions.
+    const SUGGESTED: usize = 20;
+    let c = "check_spelling";
+    only(c, p, &["in", "view", "ids", "english", "suggest"])?;
+    let m = &s.model;
+    let english = english_param(c, m, p)?;
+    if let Some(word) = p.get("suggest").filter(|v| !v.is_null()) {
+        let word = word.as_str().ok_or_else(|| bad(c, "`suggest` is a word"))?;
+        return Ok(json!({"right": spell::right(m, word, english), "suggestions": spell::suggest(word, english)}));
+    }
+    let (kinds, view, ids) = text_scope(c, m, p)?;
+    let found = spell::misspelled(m, &Query { kinds, view, ids, ..Query::default() }, english);
+    let words: Vec<Value> = found
+        .iter()
+        .enumerate()
+        .map(|(i, (word, count))| match i {
+            // Each is a look through the whole dictionary.
+            0..SUGGESTED => json!({"word": word, "count": count, "suggestions": spell::suggest(word, english)}),
+            _ => json!({"word": word, "count": count}),
+        })
+        .collect();
+    Ok(json!({"words": words}))
+}
+
+fn spelling_words(s: &mut Session, p: &Value) -> R {
+    let c = "spelling_words";
+    only(c, p, &["add", "remove"])?;
+    let list = |k: &str| match p.get(k) {
+        v if absent(v) => Ok(Vec::new()),
+        Some(Value::Array(a)) if a.len() <= crate::text::spell::MAX_WORDS => a
+            .iter()
+            .map(|v| v.as_str().map(|w| w.trim().replace('’', "'")))
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| bad(c, format!("`{k}` is a list of words"))),
+        _ => Err(bad(c, format!("`{k}` is a list of at most {} words", crate::text::spell::MAX_WORDS))),
+    };
+    let (add, remove) = (list("add")?, list("remove")?);
+    if let Some(w) = remove.iter().find(|w| !s.model.spelling_words.contains(*w)) {
+        return Err(bad(c, format!("`{w}` is not one of the project's words")));
+    }
+    if !(add.is_empty() && remove.is_empty()) {
+        let words = &mut s.model_mut().spelling_words;
+        words.retain(|w| !remove.contains(w));
+        words.extend(add);
+    }
+    Ok(json!({"words": s.model.spelling_words}))
+}
+
 fn text_type(s: &mut Session, p: &Value) -> R {
     let c = "text_type";
     let keys = [
@@ -24719,8 +24952,11 @@ fn text_type(s: &mut Session, p: &Value) -> R {
         "bold",
         "italic",
         "underline",
+        "all_caps",
         "width_factor",
         "letter_spacing",
+        "line_spacing",
+        "paragraph_spacing",
         "color",
         "border",
         "border_offset",
@@ -24819,6 +25055,8 @@ fn text_type(s: &mut Session, p: &Value) -> R {
         ("size", &mut t.size),
         ("width_factor", &mut t.width_factor),
         ("letter_spacing", &mut t.letter_spacing),
+        ("line_spacing", &mut t.line_spacing),
+        ("paragraph_spacing", &mut t.paragraph_spacing),
         ("border_offset", &mut t.border_offset),
         ("arrowhead_size", &mut t.arrowhead_size),
     ] {
@@ -24826,7 +25064,13 @@ fn text_type(s: &mut Session, p: &Value) -> R {
             *slot = x;
         }
     }
-    for (key, slot) in [("bold", &mut t.bold), ("italic", &mut t.italic), ("underline", &mut t.underline), ("border", &mut t.border)] {
+    for (key, slot) in [
+        ("bold", &mut t.bold),
+        ("italic", &mut t.italic),
+        ("underline", &mut t.underline),
+        ("all_caps", &mut t.all_caps),
+        ("border", &mut t.border),
+    ] {
         if !absent(p.get(key)) {
             *slot = flag(c, p, key)?;
         }
@@ -36378,12 +36622,51 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
                 }
             }
         }
-        // A note's new text keeps its runs on what didn't change, unless it is given runs of its own.
+        // One that carries another's text on has none of its own to change, and its characters are counted in that one's.
+        if let Element::Text(old) = e
+            && let Some(first) = old.continues
+        {
+            if let Some(k) = ["text", "runs", "paragraphs"].into_iter().find(|k| fields.contains_key(*k)) {
+                let first = m.elements.id(first).unwrap_or_default();
+                return Err(bad(
+                    c,
+                    format!("note {id} carries note {first}'s text on: give `{k}` to {first} (`from` says where this one starts in it)"),
+                ));
+            }
+            if fields.keys().any(|k| matches!(k.as_str(), "continues" | "part")) {
+                return Err(bad(
+                    c,
+                    "where a note stands in its run isn't set: `delete` it, and `text` with `continues` puts one after another",
+                ));
+            }
+        }
+        if let (Element::Text(_), true) = (e, fields.contains_key("then")) {
+            return Err(bad(
+                c,
+                "the notes a text carries on in aren't set: `delete` one to take it out, and `text` with `continues` puts one in",
+            ));
+        }
+        // A note's new text keeps its runs and its paragraphs' lists on what didn't change, unless it is given its own.
         if let (Element::Text(old), Element::Text(n)) = (e, &mut e2)
             && old.text != n.text
-            && !fields.contains_key("runs")
         {
-            n.runs = crate::text::remap(&old.text, &n.text, &old.runs);
+            if !fields.contains_key("runs") {
+                n.runs = crate::text::remap(&old.text, &n.text, &old.runs);
+            }
+            if !fields.contains_key("paragraphs") {
+                n.paragraphs = crate::text::paragraphs::remap(&old.text, &n.text, &old.paragraphs);
+            }
+        }
+        // Columns asked of a note of no width are as wide as its lines shared out, or as its lines where those are short.
+        if let Element::Text(n) = &mut e2
+            && n.columns > 1
+            && n.columns <= crate::text::paragraphs::MAX_COLUMNS
+            && n.width.is_none()
+            && !fields.contains_key("width")
+        {
+            let widest = crate::render::note_layout(m, &Note { columns: 1, ..n.clone() }).width;
+            let each = (widest / f64::from(n.columns)).max(widest.min(40.0)).max(1.0);
+            n.width = Some((each * 2.0).ceil() / 2.0).filter(|w| crate::text::paragraphs::COLUMN_RANGE.contains(w));
         }
         if let (Element::Viewport(old), Element::Viewport(new)) = (e, &mut e2) {
             // Split another way, a schedule keeps its top left corner, unless it is moved too.
@@ -40262,6 +40545,16 @@ fn cut_to_clipboard(s: &mut Session, p: &Value) -> R {
     only(c, p, &["ids", "id", "view"])?;
     let (made, held) = clipboard_of(c, s, p)?;
     refuse_pinned(c, &s.model, &held, "cut")?;
+    // One cut out of a run and pasted would say again what the rest of the run says in its place.
+    if let Some(id) = held.iter().find(|id| crate::text::flow::run_of(&s.model, **id).iter().any(|x| !held.contains(x))) {
+        return Err(bad(
+            c,
+            format!(
+                "note {id} carries on with others, which would show its text again: cut them all, or carry the text on where you want it \
+                 (Continue in Another Note, `text` with `continues`) and delete this one"
+            ),
+        ));
+    }
     delete(s, &json!({"ids": held})).map_err(|e| bad(c, e.trim_start_matches("delete: ")))?;
     Ok(json!({"clipboard": &*made.text, "count": made.count, "left_out": made.left_out, "deleted": held}))
 }

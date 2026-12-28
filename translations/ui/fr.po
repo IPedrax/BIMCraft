@@ -1840,6 +1840,10 @@ msgstr ""
 msgid "Add the parameters of another file to this dictionary."
 msgstr ""
 
+#: crates/ui-egui/src/spelling.rs:185
+msgid "Add to Dictionary"
+msgstr ""
+
 #: crates/ui-egui/src/site/hardscape.rs:153
 msgid "Add to Edges"
 msgstr ""
@@ -2539,6 +2543,14 @@ msgstr ""
 
 #: crates/ui-egui/src/codes.rs:905
 msgid "Amendments:"
+msgstr ""
+
+#: crates/ui-egui/src/spelling.rs:44
+msgid "American"
+msgstr ""
+
+#: crates/ui-egui/src/spelling.rs:46
+msgid "American or British"
 msgstr ""
 
 #: crates/ui-egui/src/electrical.rs:447
@@ -3419,6 +3431,10 @@ msgstr "Comme l'indiquent les unités"
 
 #: crates/ui-egui/src/properties.rs:7502
 msgid "As thick as the framing type's Depth"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:543
+msgid "As written"
 msgstr ""
 
 #: crates/ui-egui/src/editor/revision_table.rs:249
@@ -4671,6 +4687,10 @@ msgstr ""
 msgid "Bringing the project up to date"
 msgstr ""
 
+#: crates/ui-egui/src/spelling.rs:45
+msgid "British"
+msgstr ""
+
 #: crates/ui-egui/src/mesh.rs:35
 msgid "Brought in {} objects as Generic Model families."
 msgstr "{} objets importés comme familles de Modèle générique."
@@ -4869,6 +4889,10 @@ msgstr ""
 #: crates/ui-egui/src/standards.rs:855
 #: crates/ui-egui/src/texttypes.rs:291
 msgid "Built-in — read-only"
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:843
+msgid "Bullets"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:2820
@@ -5969,6 +5993,14 @@ msgstr ""
 msgid "Chair"
 msgstr "Chaise"
 
+#: crates/ui-egui/src/spelling.rs:191
+msgid "Change"
+msgstr ""
+
+#: crates/ui-egui/src/spelling.rs:190
+msgid "Change All"
+msgstr ""
+
 #: crates/core/src/commands.rs:5212
 #: crates/ui-egui/src/context.rs:190
 msgid "Change Base Level"
@@ -6007,8 +6039,20 @@ msgstr ""
 msgid "Change Slope: type the slope in per cent in the Options Bar first"
 msgstr ""
 
+#: crates/ui-egui/src/spelling.rs:190
+msgid "Change it in every text"
+msgstr ""
+
+#: crates/ui-egui/src/spelling.rs:191
+msgid "Change it in the first text that has it, and go to the next"
+msgstr ""
+
 #: crates/ui-egui/src/codes.rs:1676
 msgid "Change the stair to this one. You can undo it."
+msgstr ""
+
+#: crates/ui-egui/src/spelling.rs:162
+msgid "Change to:"
 msgstr ""
 
 #: crates/ui-egui/src/site/landscape.rs:372
@@ -6177,6 +6221,10 @@ msgstr ""
 
 #: crates/core/src/commands.rs:2302
 msgid "Check Schedule"
+msgstr ""
+
+#: crates/core/src/commands.rs:3333
+msgid "Check Spelling"
 msgstr ""
 
 #: crates/core/src/commands.rs:6133
@@ -6615,6 +6663,10 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/cutting.rs:149
 msgid "Click a form: in the view, or its row in the forms list."
+msgstr ""
+
+#: crates/ui-egui/src/find_replace.rs:278
+msgid "Click a found text first"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:11457
@@ -7791,6 +7843,15 @@ msgstr "Cliquer à l'endroit où la ligne de séparation commence: un point, un 
 msgid "Click where the stair starts. It is drawn along the line you click, a flight or a landing at a time."
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:10694
+msgid "Click where the text goes on"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:11108
+#: crates/ui-egui/src/notes.rs:515
+msgid "Click where the text goes on: in this view, or open another sheet or view first. Esc cancels."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:11524
 msgid "Click where this flight ends, at the Options Bar's slope: past the top, the ramp is done. Landing, in the ribbon, draws a landing next; a double click or Enter finishes the ramp as drawn."
 msgstr ""
@@ -8199,9 +8260,21 @@ msgstr "Colonne (CL): cliquer à l'endroit où elle se dresse"
 msgid "Column Fit"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:545
+msgid "Column Gap"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:546
+msgid "Column Height"
+msgstr ""
+
 #: crates/ui-egui/src/curtain.rs:374
 #: crates/ui-rune/src/discipline/curtain.rs:366
 msgid "Column Justification"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:543
+msgid "Column Width"
 msgstr ""
 
 #: crates/ui-egui/src/schedgrid/exchange.rs:197
@@ -8665,6 +8738,14 @@ msgstr ""
 #: crates/ui-egui/src/site/mod.rs:249
 msgid "Context"
 msgstr "Contexte"
+
+#: crates/ui-egui/src/notes.rs:863
+msgid "Continue Numbering"
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:1062
+msgid "Continue in Another Note"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:6683
 msgid "Continue on Sheet"
@@ -10144,6 +10225,14 @@ msgstr ""
 msgid "Decision for {}"
 msgstr ""
 
+#: crates/ui-egui/src/notes.rs:871
+msgid "Decrease Indent"
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:871
+msgid "Decrease Indent (Shift+Tab)"
+msgstr ""
+
 #: crates/ui-egui/src/editor/visibility.rs:115
 #: crates/ui-rune/src/family/dialogs/visibility.rs:140
 msgid "Default"
@@ -10505,6 +10594,10 @@ msgstr ""
 
 #: crates/ui-egui/src/clouds.rs:181
 msgid "Delete the index of {}? Its file is deleted for good; the scan keeps the points the project holds, and Rebuild Index can't bring it back."
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:1051
+msgid "Delete the notes of these that have nothing left to show"
 msgstr ""
 
 #: crates/ui-egui/src/parameters.rs:1246
@@ -11611,6 +11704,14 @@ msgstr ""
 #: crates/ui-egui/src/site/map.rs:462
 msgid "Drag to move, wheel to zoom, double click to zoom in"
 msgstr "Glissez pour déplacer, molette pour zoomer, double clic pour rapprocher"
+
+#: crates/ui-egui/src/notes.rs:925
+msgid "Drag to set the column height"
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:924
+msgid "Drag to set the column width"
+msgstr ""
 
 #: crates/ui-egui/src/materials.rs:955
 msgid "Drag to turn it; double-click to set it straight"
@@ -13054,6 +13155,10 @@ msgstr ""
 msgid "Ends turned up"
 msgstr "Extrémités relevées"
 
+#: crates/ui-egui/src/spelling.rs:126
+msgid "English:"
+msgstr ""
+
 #: crates/ui-egui/src/scale.rs:226
 msgid "Enter a length above 0."
 msgstr ""
@@ -13153,6 +13258,10 @@ msgstr ""
 
 #: crates/ui-egui/src/adaptive_editor.rs:229
 msgid "Evaluation and host references"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:546
+msgid "Even columns"
 msgstr ""
 
 #: crates/ui-egui/src/schedgrid.rs:1281
@@ -14219,6 +14328,10 @@ msgstr ""
 msgid "Find/Replace: find words in the family's text, and replace them"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:8627
+msgid "Find/Replace: find words in the project's notes, dimensions, tables, rooms and sheets, and replace them"
+msgstr ""
+
 #: crates/ui-egui/src/editor/find_replace.rs:157
 msgid "Find/Replace: found in {} texts, selected"
 msgstr ""
@@ -15257,6 +15370,14 @@ msgstr ""
 #: crates/ui-rune/src/props/table.rs:306
 #: crates/ui-rune/src/props/table.rs:321
 msgid "Formwork Area"
+msgstr ""
+
+#: crates/ui-egui/src/find_replace.rs:239
+msgid "Found {} in one text. Click it to see it."
+msgstr ""
+
+#: crates/ui-egui/src/find_replace.rs:240
+msgid "Found {} in {} texts. Click one to see it."
 msgstr ""
 
 #: crates/ui-egui/src/structure.rs:190
@@ -16356,6 +16477,14 @@ msgstr "Transmettre la session à cette personne: elle l'héberge, et les autres
 msgid "Handing the session to {}…"
 msgstr "Transmission de la session à {}…"
 
+#: crates/ui-egui/src/notes.rs:887
+msgid "Hanging indent: how much further in the other lines start than the first; a tab in the first line reaches there. 0: automatic"
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:886
+msgid "Hanging:"
+msgstr ""
+
 #: crates/ui-egui/src/railingtype.rs:477
 msgid "Handrail"
 msgstr ""
@@ -17384,6 +17513,10 @@ msgstr ""
 msgid "If you don't, the changes since it was last saved are lost."
 msgstr "Sinon, les modifications depuis le dernier enregistrement sont perdues."
 
+#: crates/ui-egui/src/spelling.rs:184
+msgid "Ignore"
+msgstr ""
+
 #: crates/ui-egui/src/site/toposolid.rs:457
 msgid "Ignore loops under (m²)"
 msgstr ""
@@ -17714,6 +17847,10 @@ msgstr ""
 msgid "In a 3D view, point to a wall: the sweep follows the cursor's height on the face it is on. Click to place it."
 msgstr ""
 
+#: crates/ui-egui/src/notes.rs:578
+msgid "In a list, Enter starts the next item and ends the list on an empty one; Tab and Shift+Tab change the level. A click outside finishes."
+msgstr ""
+
 #: crates/ui-egui/src/scale.rs:81
 msgid "In a section or an elevation Scale takes detail lines, filled regions, dimensions, CAD drawings, images and PDFs: model elements are scaled in plans"
 msgstr ""
@@ -17834,8 +17971,20 @@ msgstr ""
 msgid "Include the steel list"
 msgstr ""
 
+#: crates/ui-egui/src/find_replace.rs:224
+msgid "Include:"
+msgstr ""
+
 #: crates/ui-egui/src/coordination.rs:247
 msgid "Included"
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:872
+msgid "Increase Indent"
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:872
+msgid "Increase Indent (Tab, in a list)"
 msgstr ""
 
 #: crates/ui-egui/src/array.rs:105
@@ -18681,6 +18830,10 @@ msgstr "Joindre en polyligne"
 msgid "Join into Polyline (PJ): the lines selected, meeting end to end, become one polyline"
 msgstr "Joindre en polyligne (PJ): les lignes sélectionnées, bout à bout, forment une seule polyligne"
 
+#: crates/ui-egui/src/notes.rs:1030
+msgid "Join with Previous Note"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:5680
 msgid "Joined to {}."
 msgstr ""
@@ -19377,6 +19530,10 @@ msgstr ""
 msgid "Leave the file's parameter out."
 msgstr ""
 
+#: crates/ui-egui/src/spelling.rs:184
+msgid "Leave the word as it is until this closes"
+msgstr ""
+
 #: crates/core/src/tag_types.rs:155
 #: crates/ui-egui/src/editor/options.rs:132
 #: crates/ui-egui/src/editor/revision_table.rs:153
@@ -19785,6 +19942,10 @@ msgstr "Motifs de ligne : les tirets, points, espaces et formes avec lesquels le
 msgid "Line Patterns: the family's own dashes, dots and spaces"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:541
+msgid "Line Spacing"
+msgstr ""
+
 #: crates/ui-egui/src/editor/line_tool.rs:492
 #: crates/ui-egui/src/editor/line_tool.rs:504
 #: crates/ui-egui/src/editor/revision_table.rs:357
@@ -20055,6 +20216,10 @@ msgstr ""
 #: crates/ui-egui/src/browser.rs:628
 msgid "List {}"
 msgstr "Liste {}"
+
+#: crates/ui-egui/src/notes.rs:847
+msgid "List: {}"
+msgstr ""
 
 #: crates/ui-egui/src/cowork.rs:837
 msgid "Listen on:"
@@ -20949,6 +21114,10 @@ msgstr "Volumes"
 msgid "Master Valve"
 msgstr ""
 
+#: crates/ui-egui/src/find_replace.rs:219
+msgid "Match Case"
+msgstr ""
+
 #: crates/core/src/commands.rs:4847
 #: crates/core/src/shortcuts.rs:126
 msgid "Match Properties"
@@ -20957,6 +21126,10 @@ msgstr "Reproduire les propriétés"
 #: crates/ui-egui/src/lib.rs:5310
 msgid "Match Properties: source type '{}' selected. Select target elements and press MA again."
 msgstr "Reproduire les propriétés: type source '{}' sélectionné. Sélectionner les éléments cibles et appuyer à nouveau sur MA."
+
+#: crates/ui-egui/src/find_replace.rs:220
+msgid "Match Whole Word Only"
+msgstr ""
 
 #: crates/ui-egui/src/editor/find_replace.rs:98
 msgid "Match case"
@@ -23120,6 +23293,10 @@ msgstr ""
 msgid "No members yet: its Framing Rule lays them once its contour is drawn and generate runs."
 msgstr ""
 
+#: crates/ui-egui/src/spelling.rs:135
+msgid "No misspelled words."
+msgstr ""
+
 #: crates/ui-egui/src/editor.rs:2258
 msgid "No parameter `{}`. Create it in Family Types, or use one of: {}"
 msgstr ""
@@ -23247,6 +23424,10 @@ msgstr ""
 
 #: crates/ui-egui/src/codes.rs:1449
 msgid "No source given."
+msgstr ""
+
+#: crates/ui-egui/src/spelling.rs:173
+msgid "No suggestions."
 msgstr ""
 
 #: crates/ui-egui/src/site/toposurface.rs:94
@@ -23690,6 +23871,14 @@ msgstr ""
 msgid "Note Block: click a sheet to write a numbered list of notes"
 msgstr ""
 
+#: crates/ui-egui/src/find_replace.rs:66
+msgid "Note Blocks and Tables"
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:1027
+msgid "Note {} of {}"
+msgstr ""
+
 #: crates/ui-egui/src/electrical.rs:440
 #: crates/ui-egui/src/keynote_tool.rs:246
 #: crates/ui-egui/src/keynote_tool.rs:251
@@ -23728,6 +23917,10 @@ msgstr ""
 
 #: crates/ui-egui/src/schedgrid/checks.rs:546
 msgid "Nothing changed."
+msgstr ""
+
+#: crates/ui-egui/src/find_replace.rs:246
+msgid "Nothing found for “{}”."
 msgstr ""
 
 #: crates/ui-egui/src/editor/clipboard.rs:158
@@ -24488,6 +24681,10 @@ msgstr ""
 
 #: crates/ui-egui/src/array.rs:117
 msgid "One space past"
+msgstr ""
+
+#: crates/ui-egui/src/spelling.rs:136
+msgid "One word is not in the dictionary. Click it to see it."
 msgstr ""
 
 #: crates/ui-egui/src/schedgrid/exchange.rs:127
@@ -25316,6 +25513,10 @@ msgstr ""
 msgid "Paper Size"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:542
+msgid "Paragraph Spacing"
+msgstr ""
+
 #: crates/core/src/alignment.rs:71
 #: crates/ui-egui/src/camera.rs:116
 #: crates/ui-egui/src/view_house.rs:1018
@@ -25571,6 +25772,14 @@ msgstr ""
 #: crates/core/src/commands.rs:17054
 msgid "Pasted picture"
 msgstr "Image collée"
+
+#: crates/ui-egui/src/notes.rs:644
+msgid "Pasted with its bold, italic and underline: Override Formatting is on. Ctrl+Shift+V pastes the text alone."
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:647
+msgid "Pasted with its lists and indents. Ctrl+Shift+V pastes the text alone."
+msgstr ""
 
 #: crates/ui-egui/src/clipboard.rs:539
 #: crates/ui-rune/src/app/clip.rs:168
@@ -27027,6 +27236,10 @@ msgstr "Placer une fenêtre"
 msgid "Place Wire"
 msgstr "Placer un câble"
 
+#: crates/ui-egui/src/notes.rs:1061
+msgid "Place a note that shows what this one has no room for, here or on another sheet; the numbering goes on"
+msgstr ""
+
 #: crates/ui-egui/src/framing_ui.rs:1056
 #: crates/ui-rune/src/discipline/framing_members.rs:260
 msgid "Place by 2 Clicks"
@@ -27983,6 +28196,10 @@ msgstr ""
 #: crates/ui-rune/src/ui/browser.rs:61
 msgid "Project Browser"
 msgstr "Navigateur de projet"
+
+#: crates/core/src/commands.rs:3345
+msgid "Project Dictionary"
+msgstr ""
 
 #: crates/core/src/commands.rs:4374
 #: crates/ui-egui/src/editor/edit_label.rs:336
@@ -29289,6 +29506,10 @@ msgstr ""
 msgid "Remove Curb from Edges: click an edge to take the curb along it away. Esc ends."
 msgstr ""
 
+#: crates/ui-egui/src/notes.rs:1052
+msgid "Remove Empty Notes"
+msgstr ""
+
 #: crates/ui-egui/src/site/toposolid.rs:175
 msgid "Remove Excavation: make the selected toposolid whole again where the elements selected with it cut it; alone, everywhere"
 msgstr ""
@@ -29623,6 +29844,14 @@ msgstr "Remplacer les importés de même nom"
 
 #: crates/ui-egui/src/schedgrid.rs:864
 msgid "Replace it in every cell that can be typed in, as one undo step"
+msgstr ""
+
+#: crates/ui-egui/src/find_replace.rs:274
+msgid "Replace it in every text of the list"
+msgstr ""
+
+#: crates/ui-egui/src/find_replace.rs:276
+msgid "Replace it in the text picked in the list, and go to the next"
 msgstr ""
 
 #: crates/ui-egui/src/shortcuts.rs:3431
@@ -32200,6 +32429,10 @@ msgstr "Sélectionné: {}."
 msgid "Selected {}; nothing has these: {}"
 msgstr "Sélectionné: {}; aucun élément pour: {}"
 
+#: crates/ui-egui/src/find_replace.rs:347
+msgid "Selection"
+msgstr ""
+
 #: crates/ui-egui/src/editor/document.rs:2856
 msgid "Selection Box"
 msgstr ""
@@ -32556,6 +32789,10 @@ msgstr ""
 #: crates/ui-rune/src/props/table.rs:243
 msgid "Sheet Name"
 msgstr "Nom de la feuille"
+
+#: crates/ui-egui/src/find_replace.rs:68
+msgid "Sheet Names"
+msgstr ""
 
 #: crates/core/src/browser.rs:138
 #: crates/core/src/family/title_block.rs:171
@@ -33846,6 +34083,16 @@ msgstr ""
 msgid "Specify {}"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:8632
+#: crates/ui-egui/src/spelling.rs:114
+#: crates/ui-egui/src/spelling.rs:115
+msgid "Spelling"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8631
+msgid "Spelling: check the words typed in the project against the dictionary, and change them"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:1131
 msgid "Spiral Post Diameter"
 msgstr ""
@@ -34271,6 +34518,10 @@ msgstr ""
 #: crates/ui-egui/src/site/landscape.rs:700
 #: crates/ui-egui/src/site/landscape.rs:728
 msgid "Start at"
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:860
+msgid "Start at 1"
 msgstr ""
 
 #: crates/ui-egui/src/project_templates.rs:209
@@ -35459,12 +35710,20 @@ msgstr ""
 msgid "Take the rooms picked off their plans, and their tags with them; they stay in the schedule"
 msgstr ""
 
+#: crates/ui-egui/src/spelling.rs:185
+msgid "Take the word as right in this project from now on"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:5820
 msgid "Take this landing away: the runs on its two sides become one"
 msgstr ""
 
 #: crates/ui-egui/src/asset_manager/rows.rs:145
 msgid "Take this library off the list; its file stays"
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:1029
+msgid "Take this note away; the one before it shows its text again"
 msgstr ""
 
 #: crates/ui-egui/src/site/planting.rs:485
@@ -35728,6 +35987,10 @@ msgstr ""
 
 #: crates/ui-egui/src/spots.rs:310
 msgid "Text Location"
+msgstr ""
+
+#: crates/ui-egui/src/find_replace.rs:64
+msgid "Text Notes"
 msgstr ""
 
 #: crates/ui-egui/src/dimtypes.rs:177
@@ -36531,6 +36794,10 @@ msgstr "Le pied de la perpendiculaire du dernier point à un mur ou un quadrilla
 msgid "The forms changed while they were cut: nothing was done."
 msgstr ""
 
+#: crates/ui-egui/src/notes.rs:1028
+msgid "The frames and arrows round these notes are on the screen only and never print"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:7446
 msgid "The framing members stand in this structure layer: one layer at most"
 msgstr ""
@@ -36887,6 +37154,10 @@ msgstr ""
 
 #: crates/ui-egui/src/generate_layout.rs:209
 msgid "The next solution"
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:641
+msgid "The note is full: the end of what was pasted was left out."
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:8613
@@ -37669,6 +37940,10 @@ msgstr ""
 msgid "The template {} isn't there any more; it was taken off the list."
 msgstr "Le gabarit {} n'existe plus ; il a été retiré de la liste."
 
+#: crates/ui-egui/src/notes.rs:504
+msgid "The text goes on in {}"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:10326
 msgid "The text type every column is lettered in unless the field sets its own Text Type in Formatting."
 msgstr ""
@@ -38232,6 +38507,10 @@ msgstr "Ce BIMCraft n'a pas accès au réseau."
 #: crates/ui-egui/src/asset_manager/rows.rs:123
 #: crates/ui-egui/src/asset_manager/rows.rs:129
 msgid "This Project"
+msgstr ""
+
+#: crates/ui-egui/src/find_replace.rs:343
+msgid "This View"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:10427
@@ -39701,6 +39980,10 @@ msgstr "Saisir la note dans la barre des options, puis cliquer à son emplacemen
 msgid "Type the note in the Options Bar, then click where it goes: its top left corner."
 msgstr "Saisir la note dans la barre des options, puis cliquer à son emplacement: son coin supérieur gauche."
 
+#: crates/ui-egui/src/lib.rs:11105
+msgid "Type the note. Enter or a click outside it finishes; Shift+Enter starts a line."
+msgstr ""
+
 #: crates/ui-egui/src/notes.rs:293
 msgid "Type the note: Shift+Enter breaks the line, Enter or a click outside it finishes."
 msgstr "Saisir la note: Maj+Entrée passe à la ligne, Entrée ou un clic à l'extérieur termine."
@@ -39739,6 +40022,10 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/writing.rs:195
 msgid "Type the text: Shift+Enter breaks the line, Enter or a click outside it finishes."
+msgstr ""
+
+#: crates/ui-egui/src/find_replace.rs:244
+msgid "Type the words to find."
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:11568
@@ -41762,6 +42049,10 @@ msgstr ""
 msgid "Where two walls or grids cross"
 msgstr "Là où deux murs ou quadrillages se croisent"
 
+#: crates/ui-egui/src/find_replace.rs:341
+msgid "Where:"
+msgstr ""
+
 #: crates/ui-rune/src/discipline/ramptype.rs:130
 msgid "Whether the ramp is solid down to its level or a slab of its layers, and how plans draw ramps of this type."
 msgstr ""
@@ -41808,6 +42099,10 @@ msgstr ""
 
 #: crates/ui-egui/src/key_tables.rs:37
 msgid "Whole Number"
+msgstr ""
+
+#: crates/ui-egui/src/find_replace.rs:342
+msgid "Whole Project"
 msgstr ""
 
 #: crates/ui-egui/src/curtain.rs:417
@@ -44643,6 +44938,10 @@ msgstr "{} héberge maintenant la session"
 msgid "{} hosts the session now: the others have moved there"
 msgstr "{} héberge maintenant la session: les autres s'y sont rendus"
 
+#: crates/ui-egui/src/find_replace.rs:324
+msgid "{} in groups left as they are: change them in Edit Group."
+msgstr ""
+
 #: crates/ui-egui/src/assistant.rs:297
 #: crates/ui-rune/src/ui/assistant/page.rs:157
 msgid "{} in · {} out · {} total"
@@ -44904,6 +45203,10 @@ msgstr ""
 msgid "{} made at {}"
 msgstr ""
 
+#: crates/ui-egui/src/find_replace.rs:381
+msgid "{} matches"
+msgstr ""
+
 #: crates/ui-rune/src/discipline/framing_members.rs:355
 msgid "{} members made, {} changed, {} removed."
 msgstr ""
@@ -45151,6 +45454,10 @@ msgstr ""
 msgid "{} redefined from lines"
 msgstr "{} redéfini à partir de lignes"
 
+#: crates/ui-egui/src/find_replace.rs:322
+msgid "{} replaced."
+msgstr ""
+
 #: crates/ui-egui/src/revisions.rs:583
 msgid "{} revisions picked"
 msgstr ""
@@ -45302,6 +45609,10 @@ msgstr ""
 msgid "{} things in this file are left out: this BIMCraft can't read them."
 msgstr ""
 
+#: crates/ui-egui/src/spelling.rs:148
+msgid "{} times"
+msgstr ""
+
 #: crates/ui-egui/src/keynotes.rs:101
 msgid "{} to decide below."
 msgstr ""
@@ -45402,6 +45713,10 @@ msgstr ""
 
 #: crates/ui-egui/src/codes/catalog.rs:97
 msgid "{} widths × {} depths"
+msgstr ""
+
+#: crates/ui-egui/src/spelling.rs:137
+msgid "{} words are not in the dictionary. Click one to see it."
 msgstr ""
 
 #: crates/ui-egui/src/editor/modify.rs:677

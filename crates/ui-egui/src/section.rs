@@ -867,13 +867,15 @@ impl BimApp {
         }
         p.extend(crop);
         p.extend(callout);
+        self.note_grip_press(ui, &response);
+        self.note_grips(ui, &response, &p, place, &d, id);
         // A placed picture's grips, and a drag from it moves it.
         if !picking {
             let from = response
                 .drag_started_by(egui::PointerButton::Primary)
                 .then(|| ui.input(|i| i.pointer.press_origin()))
                 .flatten()
-                .filter(|_| !self.framing_dragged())
+                .filter(|_| !self.framing_dragged() && self.note_grip.is_none())
                 .and_then(|o| pick(&self.cut, &d, (o.x - rect.min.x, o.y - rect.min.y)));
             self.image_grip_drag(ui, &response, rect, &own, id, from);
             self.image_grip_overlay(ui, &p, rect, &own, id);

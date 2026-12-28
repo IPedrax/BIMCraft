@@ -3080,10 +3080,12 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
     d.owner = Some(id);
     // Annotation as big as the view it will be in draws it.
     let on = m.annotation_plan(e);
-    d.k = on.map_or(1.0, |v| annotation(m, v, view));
+    // A sheet is paper: what is on it is drawn at its own size, whatever scale the project's views are at.
+    let paper = on.is_some_and(|v| m.sheet(v).is_some());
+    d.k = on.filter(|_| !paper).map_or(1.0, |v| annotation(m, v, view));
     // Its pens as the view it will be in draws them: annotation's, or the plan of its level's.
     let n = on.or_else(|| m.level_of(e)).map_or_else(|| m.units.default_scale(), |v| scale_of(m, v));
-    (d.weights, d.paper) = (m.line_weights().at(n), paper_of(n, view.scale));
+    (d.weights, d.paper) = (m.line_weights().at(n), if paper { 1.0 } else { paper_of(n, view.scale) });
     match e {
         Element::Dimension(dm) => dimension(&mut d, m, dm),
         Element::Tag(t) => tag(&mut d, m, t, &crate::rooms::Rooms::new(m), true),
@@ -13022,8 +13024,11 @@ pub(crate) fn detail_members(d: &mut Drawing, m: &Model, members: &[Element]) {
 
 /// A text note's type, laid out: what its drawing and a front end's editor read.
 pub fn note_layout(m: &Model, n: &Note) -> crate::text::Layout {
+    if n.linked() {
+        return crate::text::Layout::clone(&crate::text::flow::layout(m, n));
+    }
     let t = m.text_types.get(&n.type_name).cloned().unwrap_or_default();
-    crate::text::layout(&t, &n.text, &crate::text::styles(&t, &n.text, n.override_format, &n.runs))
+    crate::text::layout_block(&t, &n.text, &crate::text::styles(&t, &n.text, n.override_format, &n.runs), &n.block())
 }
 
 /// Where a note's layout lands in a drawing: the pixel of its top left, the pixels a mm of paper is, and how far it is
