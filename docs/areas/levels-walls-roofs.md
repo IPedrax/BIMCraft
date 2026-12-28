@@ -1018,7 +1018,23 @@ treads between the boards; open, cut under the treads, the risers mitred to it; 
 stair's `swap_stringers` has them the other way round, so one type does for both hands, and mirroring or flipping a stair
 sets it, so the side that was open stays open. Past an open side a tread stands out `nosing_return`, its nosing (in its
 `finish_profile`) carried round that end and run back as far past the riser over it, with the `nosing_cove` under it
-(`stairs/treads.rs`). Winders and curved flights have the open side but no returns yet: their treads end flush. A landing over
+(`stairs/treads.rs`). Winders and curved flights have the open side but no returns yet: their treads end flush. Between closed
+stringers a type's `pan` makes its treads and landings pans of steel sheet that thick, filled level (`fill_material`), with
+`tread_thickness` the pan and its fill together and the riser a plate leaning out by the `nosing`; `stringer_web` and
+`stringer_flange` make its stringers channels, toes out, their depth square to the slope (`stairs/pan.rs`, kept with the shaped treads;
+the fill has a role of its own, `Role::Fill`, so 3D, sections and IFC give it its material). In Type Properties a steel pan stair is a Construction
+of its own, Steel Pan on Stringers (`stairtype.rs`): it shows the pan's, the plate's and the channels' rows and the Fill Material,
+leaves out the rows a pan has nothing for, and OK sends `construction` stringers with the sides closed and those sizes at 0; another
+Construction sends `pan` 0. A type's `strip_width` puts a contrast strip on every tread's and landing's front edge, `strip_setback` back from it, or with
+`strip_ends` on each flight's first and last step only (`stairs/strip.rs`): a thin solid (`Role::Strip`) of its `strip_material`,
+stopped between closed stringers, which plans draw as its two lines and IFC gives as a covering.
+The dialog's Contrast Strip group holds the strip's width and, once it has one, its setback, material and the first-and-last-
+step tick box. Number Stairs is in the Circulation panel's list and the Tools palette (`BimApp::number_stairs`); Dimension
+Stair is on Modify | Stairs and in a selected stair's right-click menu, in a plan, a section or an elevation
+(`BimApp::dimension_stair`); and a dimension's Properties have Show Steps where `stairs::measure::countable` says it has
+steps to count.
+`stairs::landing_stringers` leaves out the
+stretch of a landing's edge a flight meets, and mitres corners. A landing over
 an open side has its stringer under it, and the nosing and the cove go on round its edge there in one piece with the front the
 flight climbs onto, as far as the next flight (`stairs/trim.rs`, `fronts`; the cove where `landing_stringers` gives it a board
 to stand against). The nosing and the cove may each be drawn by a profile family (`nosing_profile`, `cove_profile`), carried along the
@@ -1036,9 +1052,18 @@ Display row of a plan's Properties opens a dialog of By Type and the three level
 holds it too (`template {stairs}`, taken `from` a plan) and controls it as a setting of its own (`controls`' `stairs`,
 `Group::Stairs`, plans only, apart from its categories): a plan following it shows its stairs as it says and greys its row,
 and View Templates has the template's own Stair Display row. A stair's plan edges are
-references a dimension measures to (`Face::Edge`, `stairs::reference_edges`). IFC writes a stair's flights, landings, stringers
+references a dimension measures to (`Face::Edge`, `stairs::reference_edges`). Its flights' feet, heads and clear sides and the
+place its headroom is least are references by name (`Face::Stair`, `stairs/measure.rs`), which hold as risers come and go and
+which a section or an elevation measures too. A dimension with `steps` reads what lies between two of them, `12 risers at
+6 7/8" = 6' 10 1/2"`, or treads in plan, and only the length where the steps aren't of one size; a size that doesn't
+make the total as shown has one more decimal, or `±` in fractions of an inch; a count too long for its flight
+breaks onto two lines, then three, level beside a height, then leaves its length out (`render/dimensions.rs`, `numbers`). `stair_dimensions` places them
+all in a plan, a section or an elevation, and never one the view has. IFC writes a stair's flights, landings, stringers
 (`IfcMember .STRINGER.`) and finishes as its type builds them, with `Pset_StairCommon`, `Pset_StairFlightCommon`, the flights'
-lengths and `BIMCraft_Stair` (the stair and its type as JSON), which an import makes a stair again. `stair_storeys` makes a
+lengths and `BIMCraft_Stair` (the stair and its type as JSON), which an import makes a stair again. `stair_numbers` numbers the stairs, `Stair 1`,
+`Stair 2`, from the lowest up and in reading order; the number is the stair's Mark, so tags read it, and once stairs have
+numbers a new one gets the next, and so does a copy (`numbers::copied`, after every command) and each instance's of a group, the
+Mark varying by group instance (`stairs/numbers.rs`). `stair_storeys` makes a
 multistorey stair a stair for each storey; `stair_sketch {back}` makes a converted stair the stair it was (`Stair::unsketched`).
 A project's **building code** is the rules its stairs are held to (the codes, their sources, a project's own, XML, and the
 rule that every check is fast and spatial: [building codes](building-codes.md)): a new stair starts with its riser, going and

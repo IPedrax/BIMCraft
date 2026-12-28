@@ -1879,6 +1879,29 @@ const OWN: &[(&str, usize, &[Own])] = &[
         5,
         &[("Mass", Kind::Text, From::Key("mass")), LEVEL, AREA, ("Perimeter", Kind::Length, From::Metres("perimeter_m")), VOLUME, COUNT],
     ),
+    // A row for each storey each stair climbs (`stairs::numbers::rows`).
+    (
+        "stairstorey",
+        9,
+        &[
+            (msg!("Stair"), Kind::Text, From::Key("mark")),
+            LEVEL,
+            TOP_LEVEL,
+            WIDTH,
+            HEIGHT,
+            (msg!("Risers"), Kind::Number, From::Key("risers")),
+            (msg!("Riser Height"), Kind::Length, From::Key("riser_height")),
+            (msg!("Treads"), Kind::Number, From::Key("treads")),
+            (msg!("Tread"), Kind::Length, From::Key("tread")),
+            (msg!("Landings"), Kind::Number, From::Key("landings")),
+            TYPE,
+            ID,
+            COUNT,
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
+    ),
     // A row for each member of each framed wall, floor and roof (`sources`): grouped by Role, Section and Length with Count,
     // the cut list.
     (
@@ -2023,6 +2046,7 @@ pub fn built() -> Vec<&'static str> {
                     | "level"
                     | "mass"
                     | "massfloor"
+                    | "stairstorey"
                     | "framingmember"
                     | "wallsweep"
                     | "fascia"
@@ -2505,6 +2529,7 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
                 !matches!(
                     *c,
                     "massfloor"
+                        | "stairstorey"
                         | "framingmember"
                         | "wallsweep"
                         | "fascia"
@@ -3484,6 +3509,9 @@ fn sources<'a>(m: &'a Model, cat: &str, on: Option<Id>) -> Vec<(Id, &'a Element,
     }
     if cat == "framingmember" {
         return framing_members(m);
+    }
+    if cat == "stairstorey" {
+        return crate::stairs::numbers::rows(m);
     }
     if cat == "planting" {
         return crate::plants::schedule::rows(m);

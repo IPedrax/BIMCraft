@@ -1077,6 +1077,10 @@ msgstr ""
 msgid "Kitchen Sink"
 msgstr "Chậu rửa bếp"
 
+#: crates/core/src/schedule.rs:1896
+msgid "Landings"
+msgstr ""
+
 #: crates/core/src/family.rs:5569
 msgid "Leaf Material"
 msgstr "Vật liệu cánh"
@@ -2156,6 +2160,10 @@ msgstr ""
 msgid "Stair"
 msgstr "Cầu thang"
 
+#: crates/core/src/ready_made.rs:227
+msgid "Stair Schedule"
+msgstr ""
+
 #: crates/core/src/routing/starters.rs:660
 msgid "Standard"
 msgstr ""
@@ -2287,6 +2295,10 @@ msgstr ""
 #: crates/core/src/schedule.rs:1831
 msgid "Tread"
 msgstr "Mặt bậc"
+
+#: crates/core/src/schedule.rs:1894
+msgid "Treads"
+msgstr ""
 
 #: crates/core/src/panel_schedule.rs:271
 #: crates/core/src/panel_schedule.rs:276
@@ -2578,6 +2590,14 @@ msgstr "không có"
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
 msgstr "không gian"
+
+#: crates/core/src/model.rs:15725
+msgid "{count} risers at {each} = {total}"
+msgstr ""
+
+#: crates/core/src/model.rs:15727
+msgid "{count} treads at {each} = {total}"
+msgstr ""
 
 #~ msgid "bath"
 #~ msgstr ""

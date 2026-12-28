@@ -356,6 +356,26 @@ impl DimensionType {
             None => project.length_to(mm, project_decimals),
         }
     }
+
+    /// The size of each of `count` steps `each` long, with one more decimal place than a length shows, where the size as
+    /// shown times the count isn't what they are together: 9 risers of 176.47 in 1588 read 176.5. None where it is, and in
+    /// inches, which show sixteenths.
+    pub fn step_length(&self, project: Units, project_decimals: Option<u8>, count: u32, each: f64) -> Option<String> {
+        let units = self.units.unwrap_or(project);
+        let own = if self.units.is_some() { self.decimals } else { self.decimals.or(project_decimals) };
+        if units.imperial() {
+            return None;
+        }
+        let places = own.or(units.fewest())?;
+        let unit = match units {
+            Units::Centimetres => 10.0,
+            Units::Metres => 1000.0,
+            _ => 1.0,
+        } / 10f64.powi(i32::from(places));
+        let total = f64::from(count) * each;
+        let off = (each / unit).round() * unit * f64::from(count) - total;
+        (off.abs() > unit / 2.0).then(|| rounded(units, Some(places + 1), each))
+    }
 }
 
 /// A length in `units`, to `decimals` places after the point in mm, cm, m or decimal feet; else as the units show it.

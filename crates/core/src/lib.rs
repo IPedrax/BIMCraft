@@ -548,7 +548,15 @@ mod soffit_tests;
 mod spot_coordinate_tests;
 pub mod spots;
 #[cfg(test)]
+mod stair_dimension_tests;
+#[cfg(test)]
+mod stair_number_tests;
+#[cfg(test)]
+mod stair_pan_tests;
+#[cfg(test)]
 mod stair_side_tests;
+#[cfg(test)]
+mod stair_strip_tests;
 #[cfg(test)]
 mod stair_trim_tests;
 pub mod stairs;

@@ -1180,6 +1180,10 @@ msgstr "Wypełnienie jednolite nie ma linii."
 msgid "A station"
 msgstr "Stanowisko"
 
+#: crates/ui-egui/src/stairtype.rs:495
+msgid "A strip of another colour across each step near its front edge, so the edge is seen."
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:8050
 msgid "A structural grid near the cursor lends its own line and direction; off, grids cast nothing"
 msgstr "W pobliżu kursora siatka konstrukcyjna udostępnia własną linię i kierunek; po wyłączeniu siatki niczego nie przyciągają"
@@ -4374,6 +4378,10 @@ msgstr ""
 msgid "Both sides"
 msgstr ""
 
+#: crates/ui-egui/src/stairtype.rs:415
+msgid "Both sides are closed stringers. A steel pan stair has no tread return, no cove under the nosing and no riser finish."
+msgstr ""
+
 #: crates/ui-egui/src/editor/options.rs:132
 #: crates/ui-egui/src/editor/view_graphics.rs:352
 #: crates/ui-egui/src/editor.rs:2288
@@ -5973,6 +5981,20 @@ msgstr "Zmiany w typie wpływają na każdą wypełnioną regionację tego typu.
 #: crates/ui-egui/src/groups.rs:564
 msgid "Changes to groups are made in Edit Group. This change would make a group unlike the others of its type."
 msgstr "Zmiany w grupach wprowadza się w oknie Edytuj grupę. Ta zmiana sprawiłaby, że grupa różniłaby się od pozostałych tego typu."
+
+#: crates/ui-egui/src/properties.rs:1129
+#: crates/ui-egui/src/stairtype.rs:565
+msgid "Channel Flange Thickness"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1128
+#: crates/ui-egui/src/stairtype.rs:559
+msgid "Channel Web Thickness"
+msgstr ""
+
+#: crates/ui-egui/src/stairtype.rs:291
+msgid "Channel stringers need both a Channel Web Thickness and a Channel Flange Thickness. Give both, or leave both at 0 for solid stringers."
+msgstr ""
 
 #: crates/ui-egui/src/plugins.rs:979
 msgid "Channel: {}"
@@ -8590,6 +8612,10 @@ msgstr ""
 msgid "Contours"
 msgstr "Warstwice"
 
+#: crates/ui-egui/src/stairtype.rs:494
+msgid "Contrast Strip"
+msgstr ""
+
 #: crates/ui-egui/src/editor/document.rs:3687
 msgid "Control"
 msgstr ""
@@ -10891,6 +10917,16 @@ msgstr "Ograniczenia wymiarów"
 msgid "Dimension Line Extension"
 msgstr "Przedłużenie linii wymiarowej"
 
+#: crates/core/src/commands.rs:6160
+#: crates/ui-egui/src/context.rs:161
+#: crates/ui-egui/src/lib.rs:9883
+msgid "Dimension Stair"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9880
+msgid "Dimension Stair: place this stair's dimensions in this view. A plan gets its treads and clear width; a section or an elevation its risers, whole rise and least headroom. They follow the stair."
+msgstr ""
+
 #: crates/ui-egui/src/dimtypes.rs:119
 msgid "Dimension String Type"
 msgstr "Typ łańcucha wymiarowego"
@@ -13053,6 +13089,10 @@ msgstr ""
 msgid "Every slope-defining edge uses the new pitch. Upright edges keep their settings."
 msgstr "Każda krawędź określająca nachylenie używa nowego kąta. Krawędzie pionowe zachowują swoje ustawienia."
 
+#: crates/ui-egui/src/lib.rs:5993
+msgid "Every stair has a number already, and keeps it."
+msgstr ""
+
 #: crates/ui-egui/src/presets.rs:78
 msgid "Every tab and every tool"
 msgstr ""
@@ -13812,6 +13852,10 @@ msgstr "Wypełnienie"
 msgid "Fill Down"
 msgstr ""
 
+#: crates/ui-egui/src/stairtype.rs:515
+msgid "Fill Material"
+msgstr ""
+
 #: crates/core/src/commands.rs:7313
 msgid "Fill ODT Template"
 msgstr "Wypełnij szablon ODT"
@@ -14323,6 +14367,10 @@ msgstr "Pierwszy koniec"
 
 #: crates/ui-egui/src/editor/linework.rs:268
 msgid "First Radius"
+msgstr ""
+
+#: crates/ui-egui/src/stairtype.rs:507
+msgid "First and Last Step Only"
 msgstr ""
 
 #: crates/ui-egui/src/browser_org.rs:245
@@ -14948,6 +14996,14 @@ msgstr ""
 #: crates/ui-egui/src/stairtype.rs:369
 msgid "For spiral stairs: the post at the centre. Leave it at 0 for none."
 msgstr "W przypadku schodów kręconych: słupek pośrodku. Pozostaw 0, jeśli go nie ma."
+
+#: crates/ui-egui/src/stairtype.rs:566
+msgid "For steel channel stringers: how thick the top and bottom flanges are. Leave it and the web at 0 for a solid stringer."
+msgstr ""
+
+#: crates/ui-egui/src/stairtype.rs:560
+msgid "For steel channel stringers: how thick the web is, against the treads. Leave it and the flange at 0 for a solid stringer."
+msgstr ""
 
 #: crates/ui-egui/src/materials.rs:342
 msgid "Foreground"
@@ -16717,6 +16773,10 @@ msgstr "Sposób, w jaki operator sieci oblicza zapotrzebowanie jednego lokalu or
 msgid "How deep each side stringer is, measured square to the slope."
 msgstr "Głębokość każdego policzka bocznego, mierzona prostopadle do nachylenia."
 
+#: crates/ui-egui/src/stairtype.rs:405
+msgid "How deep each tread is in all: the pan and the fill in it together."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:10420
 msgid "How deep each tread is. Leave it empty to follow the rules."
 msgstr "Głębokość każdego stopnia. Pozostaw puste, aby zastosować wartości wynikające z reguł."
@@ -16745,9 +16805,17 @@ msgstr ""
 msgid "How far apart the plants stand along the line, and the rows from each other"
 msgstr ""
 
+#: crates/ui-egui/src/stairtype.rs:502
+msgid "How far back from the front edge of the step the strip starts. 0 puts it at the edge."
+msgstr ""
+
 #: crates/ui-egui/src/stairtype.rs:321
 msgid "How far each riser leans back from the front edge of the tread above it."
 msgstr "Odchylenie każdej podstopnicy od przedniej krawędzi stopnia powyżej."
+
+#: crates/ui-egui/src/stairtype.rs:413
+msgid "How far each riser plate leans out, to the front edge of the tread above it."
+msgstr ""
 
 #: crates/ui-egui/src/stairtype.rs:328
 msgid "How far each tread reaches out over the riser below it."
@@ -16924,6 +16992,10 @@ msgstr "Sposób łączenia poręczy na spoczniku i wyświetlania balustrady na r
 msgid "How thick each riser board is. Leave it at 0 for open risers."
 msgstr "Grubość każdej podstopnicy. Pozostaw 0, aby utworzyć otwarte stopnie."
 
+#: crates/ui-egui/src/stairtype.rs:554
+msgid "How thick each side stringer is. A channel's: how far its flanges reach."
+msgstr ""
+
 #: crates/ui-egui/src/stairtype.rs:341
 msgid "How thick each side stringer is."
 msgstr "Grubość każdego policzka bocznego."
@@ -16944,6 +17016,14 @@ msgstr "Grubość wykończenia powierzchni każdej podstopnicy. 0 oznacza brak."
 msgid "How thick the slab under the steps is, measured square to its slope."
 msgstr "Grubość płyty pod stopniami, mierzona prostopadle do jej nachylenia."
 
+#: crates/ui-egui/src/stairtype.rs:411
+msgid "How thick the steel plate of each riser is. Leave it at 0 for open risers."
+msgstr ""
+
+#: crates/ui-egui/src/stairtype.rs:400
+msgid "How thick the steel sheet of each tread's and landing's pan is."
+msgstr ""
+
 #: crates/ui-egui/src/welcome.rs:309
 msgid "How to contribute"
 msgstr ""
@@ -16959,6 +17039,10 @@ msgstr "Szerokość schodów. Zmień ją między kliknięciami, aby ustawić wł
 #: crates/ui-egui/src/stairtype.rs:351
 msgid "How wide the stringer down the middle is. Leave it at 0 for none."
 msgstr "Szerokość środkowego policzka. Pozostaw 0, jeśli go nie ma."
+
+#: crates/ui-egui/src/stairtype.rs:496
+msgid "How wide the strip across each step is. 0 for none."
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:5761
 msgid "How wide this flight or landing is; empty for as wide as the stair"
@@ -23559,6 +23643,15 @@ msgstr "Liczba"
 msgid "Number Elements"
 msgstr ""
 
+#: crates/core/src/commands.rs:6139
+#: crates/ui-egui/src/lib.rs:8452
+msgid "Number Stairs"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8450
+msgid "Number Stairs: give every stair of the project its number (Stair 1, Stair 2, …), from the lowest level up. A stair that has a number keeps it."
+msgstr ""
+
 #: crates/ui-egui/src/stairtype.rs:425
 msgid "Number each tread in plan, from the bottom up."
 msgstr "Numeruj stopnie na rzucie, od dołu do góry."
@@ -23590,8 +23683,16 @@ msgstr "Liczba:"
 msgid "Number: number the selected elements, in the order they were selected, into a project parameter"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:5996
+msgid "Numbered 1 stair. Its number is its Mark, which tags and schedules read."
+msgstr ""
+
 #: crates/ui-egui/src/site/landscape.rs:747
 msgid "Numbered {} elements."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5997
+msgid "Numbered {} stairs. A stair's number is its Mark, which tags and schedules read."
 msgstr ""
 
 #: crates/ui-egui/src/revisions.rs:368
@@ -24094,6 +24195,10 @@ msgstr ""
 
 #: crates/core/src/ready_made.rs:131
 msgid "One row for each room, by its number, with its finishes"
+msgstr ""
+
+#: crates/core/src/ready_made.rs:228
+msgid "One row for each storey of each stair, with its width, risers and treads"
 msgstr ""
 
 #: crates/core/src/ready_made.rs:111
@@ -24862,6 +24967,15 @@ msgstr "Malowanie (PT): nałóż materiał i jego teksturę na powierzchnię kli
 #: crates/ui-egui/src/settings.rs:981
 msgid "Palettes"
 msgstr "Palety"
+
+#: crates/ui-egui/src/properties.rs:1130
+#: crates/ui-egui/src/stairtype.rs:400
+msgid "Pan Thickness"
+msgstr ""
+
+#: crates/ui-egui/src/stairtype.rs:302
+msgid "Pan Thickness: give the sheet of the pans a thickness, more than 0"
+msgstr ""
 
 #: crates/core/src/commands.rs:2599
 #: crates/core/src/panel_schedule.rs:351
@@ -26663,6 +26777,10 @@ msgstr "Umieszczanie:"
 msgid "Placed"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:6015
+msgid "Placed 1 dimension. It follows the stair."
+msgstr ""
+
 #: crates/ui-egui/src/editor/options.rs:180
 msgid "Placed by two points, its Length the distance between them: the template it was made from decides."
 msgstr ""
@@ -26673,6 +26791,10 @@ msgstr ""
 
 #: crates/ui-egui/src/site/landscape.rs:660
 msgid "Placed {} components in group {}."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6016
+msgid "Placed {} dimensions. They follow the stair."
 msgstr ""
 
 #: crates/ui-egui/src/paper.rs:536
@@ -27836,6 +27958,10 @@ msgstr "Przywróć usunięte części ({})"
 
 #: crates/ui-egui/src/context.rs:152
 msgid "Put Tag Back"
+msgstr ""
+
+#: crates/ui-egui/src/stairtype.rs:509
+msgid "Put a strip on the first and the last step of each flight only. Off, every step has one."
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:9006
@@ -29770,6 +29896,10 @@ msgstr "Grubość wykończenia podstopnicy"
 msgid "Riser Height"
 msgstr "Wysokość podstopnicy"
 
+#: crates/ui-egui/src/stairtype.rs:410
+msgid "Riser Plate Thickness"
+msgstr ""
+
 #: crates/ui-egui/src/stairtype.rs:320
 #: crates/ui-rune/src/messages.rs:309
 msgid "Riser Slant"
@@ -31596,6 +31726,10 @@ msgstr "Najpierw wybierz jedną rampę, aby edytować jej typ."
 msgid "Select one roof: the one that runs into another"
 msgstr ""
 
+#: crates/ui-egui/src/shortcuts.rs:3214
+msgid "Select one stair in a plan, a section or an elevation, then Dimension Stair."
+msgstr ""
+
 #: crates/ui-rune/src/discipline/stairtype.rs:174
 msgid "Select one stair to edit its type first."
 msgstr "Najpierw wybierz jedne schody, aby edytować ich typ."
@@ -32277,6 +32411,10 @@ msgstr "Pokaż przestrzenie"
 #: crates/ui-egui/src/panelsched.rs:86
 msgid "Show Spares"
 msgstr "Pokaż pola rezerwowe"
+
+#: crates/ui-egui/src/properties.rs:526
+msgid "Show Steps"
+msgstr ""
 
 #: crates/ui-egui/src/viewporttype.rs:91
 msgid "Show Title"
@@ -33614,6 +33752,10 @@ msgstr "Wyświetlanie schodów"
 msgid "Stair Opening"
 msgstr "Otwór schodowy"
 
+#: crates/core/src/ready_made.rs:227
+msgid "Stair Schedule"
+msgstr ""
+
 #: crates/ui-rune/src/discipline/stairtype.rs:373
 msgid "Stair Type: {}"
 msgstr "Typ schodów: {}"
@@ -34109,6 +34251,20 @@ msgstr "Policzki i podpory"
 
 #: crates/core/src/tag_types.rs:926
 msgid "Strip Footing"
+msgstr ""
+
+#: crates/ui-egui/src/stairtype.rs:505
+msgid "Strip Material"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1132
+#: crates/ui-egui/src/stairtype.rs:501
+msgid "Strip Setback from Front Edge"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1131
+#: crates/ui-egui/src/stairtype.rs:496
+msgid "Strip Width"
 msgstr ""
 
 #: crates/core/src/codes.rs:85
@@ -36630,6 +36786,10 @@ msgstr ""
 msgid "The project has no sprinkler family: load one first."
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:5995
+msgid "The project has no stairs to number."
+msgstr ""
+
 #: crates/ui-egui/src/site/landscape.rs:685
 msgid "The project has no text or number parameter to number into: make one in Manage > Project Parameters first."
 msgstr ""
@@ -37922,6 +38082,10 @@ msgstr "Nie można jeszcze wyeksportować tego widoku."
 msgid "This view has no graphics to override."
 msgstr "Ten widok nie zawiera grafiki, której ustawienia widoczności można nadpisać."
 
+#: crates/ui-egui/src/lib.rs:6014
+msgid "This view has this stair's dimensions already."
+msgstr ""
+
 #: crates/ui-rune/src/sched.rs:154
 msgid "This view is not drawn in this window yet."
 msgstr "Ten widok nie został jeszcze narysowany w tym oknie."
@@ -38627,9 +38791,17 @@ msgstr ""
 msgid "Tread Thickness"
 msgstr "Grubość stopnia"
 
+#: crates/ui-egui/src/stairtype.rs:404
+msgid "Tread Thickness (Pan and Fill)"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:10417
 msgid "Tread:"
 msgstr "Stopień:"
+
+#: crates/core/src/schedule.rs:1894
+msgid "Treads"
+msgstr ""
 
 #: crates/ui-egui/src/parameters.rs:1481
 msgid "Treat the file's parameter as the project's one."
@@ -45838,6 +46010,12 @@ msgctxt "category"
 msgid "Stair"
 msgstr "Schody"
 
+#: crates/ui-egui/src/lang.rs:411
+#: crates/ui-rune/src/props/names.rs:60
+msgctxt "category"
+msgid "Stair Storey"
+msgstr ""
+
 #: crates/ui-egui/src/lang.rs:434
 #: crates/ui-rune/src/props/names.rs:77
 msgctxt "category"
@@ -46542,6 +46720,12 @@ msgstr "Współrzędne punktu"
 msgctxt "category-plural"
 msgid "Spot Elevations"
 msgstr "Rzędne punktu"
+
+#: crates/ui-egui/src/lang.rs:411
+#: crates/ui-rune/src/props/names.rs:60
+msgctxt "category-plural"
+msgid "Stair Storeys"
+msgstr ""
 
 #: crates/ui-egui/src/lang.rs:401
 #: crates/ui-rune/src/props/names.rs:52

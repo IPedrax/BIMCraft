@@ -2938,7 +2938,12 @@ pub static ALL: &[Command] = &[
          nosing, returned with it; `nosing_profile` and `cove_profile`, each {family, type} of a profile family (null: the shape the sizes give), \
          draw them instead: the nosing's origin at the tread's top on the riser's finished face, its family's `Thickness` parameter set to the tread's, \
          the cove's origin under the tread on that face, both drawn to the right; how far they reach sets `nosing` (`cover_nosing` over a cover), `nosing_return` where it is over 0 and \
-         `nosing_cove`; `nosing_material` and `cove_material` theirs, \"\" for the tread's and the riser's; `arrow` \
+         `nosing_cove`; `nosing_material` and `cove_material` theirs, \"\" for the tread's and the riser's; `pan`, a steel pan stair between closed stringers: \
+         the thickness of the sheet its treads and landings are pans of, filled with `fill_material` up to `tread_thickness` in all, its risers \
+         plate `riser_thickness` thick leaning out by `nosing` (0: solid treads); `stringer_web` and `stringer_flange`, both given, make \
+         closed side stringers channels with their toes out, inside `stringer_width` by `stringer_depth`; `strip_width`, a contrast strip \
+         across each step that wide (0: none), `strip_setback` back from its front edge, of `strip_material`, on every step or with \
+         `strip_ends` true on the first and the last of each flight; `arrow` \
          \"open\", \"filled\", \"hollow\", \"tick\" or \"none\", the head of the walk line in plan; `walk_start` \"none\", \"dot\" or \
          \"circle\", the mark at its foot; `cut_mark` \"zigzag\", \"double\", \"straight\" or \"wave\", the break mark; `walk_rounded` true to round the \
          walk line's corners at a landing); with none it is solid down to its level. \
@@ -3088,7 +3093,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Aligned Dimension"),
         &["DI"],
         "{refs: [ref, …], at: [x, y], level?, view?, ceiling?, kind?: aligned|linear|angular|radial|diameter|arc_length, orient?: \
-         horizontal|vertical, auto_text_outside?: true|false} `level` is the plan it is in: a level's, a plan view or a detail of a plan; `ceiling: true`, that \
+         horizontal|vertical, auto_text_outside?: true|false, steps?: bool} `level` is the plan it is in: a level's, a plan view or a detail of a plan; `ceiling: true`, that \
          plan's reflected ceiling plan rather than its floor plan. With a section/elevation `view`, `at` is [along, height] \
          and aligned/linear dimensions take explicit references: levels, grids perpendicular to the view line, detail lines \
          of that view, and what the view sees edge on of walls, floors, ceilings, columns, doors and windows: `face: top` or \
@@ -3107,7 +3112,8 @@ pub static ALL: &[Command] = &[
          of references they were on, and those of a pair gone are dropped), `at`, `kind`, `orient`, `type`, its text and \
          `equality` change when given; a dimension Align locked can't be edited until its lock is taken off. `auto_text_outside` \
          (true unless false) moves a number too wide for its segment past the outer witness line, as a narrow dimension needs \
-         at its scale; false keeps it between the witness lines. A ref is {id, face?}: a wall's centre (the default), left or right face (of its \
+         at its scale; false keeps it between the witness lines. `steps` reads the steps between two of a stair's lines, \
+         `12 risers at 6 7/8\" = 6' 10 1/2\"` between two heights in a section, or treads between two risers. A ref is {id, face?}: a wall's centre (the default), left or right face (of its \
          start-to-end direction), start or end; a door's or window's centre, or its jamb toward its wall's start or end; \
          a column's or structural column's centre line along its angle (the default; west to east at angle 0), `across`, \
          its centre line square to that (south to north), its left or right face (of its angle's direction: north or \
@@ -6147,6 +6153,18 @@ pub static ALL: &[Command] = &[
          proposals. `apply`: n makes the stair the nth proposal",
         stair_solve,
     ),
+    edit(
+        "stair_numbers",
+        ui_msg!("Number Stairs"),
+        &[],
+        "{prefix?, again?: bool} numbers the project's stairs: `Stair 1`, `Stair 2`, …, from the lowest up and, on one storey, from \
+         the top of the plan down and from left to right. Each number is the stair's Mark, which tags and schedules read. Stairs \
+         that have one keep it; those with none, and those that repeat an older one's, get the next; with `again` every stair is \
+         numbered from 1. `prefix` is what stands before the number (`\"ST-\"`; `\"\"` for the number alone), else what the \
+         stairs' marks have already. The reply lists the `numbered` as {id, mark}. Once stairs are numbered, a new one gets the \
+         next, and so does a copy. `schedule {template: \"stair_schedule\"}` lists them, a row for each storey",
+        stair_numbers,
+    ),
     other(
         "stair_check",
         ui_msg!("Check Stairs"),
@@ -6155,6 +6173,18 @@ pub static ALL: &[Command] = &[
          the stair's `value`, the rule's `limit` and a `message` saying what to change; `count` is how many findings there are in \
          all. It reads and never changes a stair: one outside the rules is still built",
         stair_check,
+    ),
+    edit(
+        "stair_dimensions",
+        ui_msg!("Dimension Stair"),
+        &[],
+        "{id, view, type?} places the dimensions of stair `id` in `view`, which follow the stair. In a plan (a level's, or a plan \
+         view) of the storey its flights climb from: the treads along each flight (`11 treads at 11\" = 10' 1\"`) and the clear \
+         width between its closed stringers. In a section or an elevation: the risers up each flight (`12 risers at 6 7/8\" = \
+         6' 10 1/2\"`), the whole rise, the treads of the flights that run along the view, and the headroom where it is least, \
+         which moves to wherever that is. `type` is a dimension type. One the view has already isn't placed again. Replies with \
+         `placed`, each as {id, reads}",
+        stair_dimensions,
     ),
     edit(
         "frame",
@@ -7672,6 +7702,7 @@ pub(crate) fn category(s: &str) -> String {
     match s.as_str() {
         "mass" | "masses" => "mass".into(),
         "switch" | "switches" => "switch".into(),
+        "stairstory" | "stairstories" => "stairstorey".into(),
         "pipeaccessory" | "pipeaccessories" => "pipeaccessory".into(),
         "ductaccessory" | "ductaccessories" => "ductaccessory".into(),
         "scopebox" | "scopeboxes" => "scopebox".into(),
@@ -22389,6 +22420,7 @@ fn dimension(s: &mut Session, p: &Value) -> R {
         locked: Vec::new(),
         alignment: false,
         auto_text_outside: flag_or(c, p, "auto_text_outside", true)?,
+        steps: flag(c, p, "steps")?,
     };
     let values: Vec<f64> = m.dimension_values(&d).into_iter().map(hundredth).collect();
     let auto_text_outside = d.auto_text_outside;
@@ -22550,6 +22582,9 @@ fn dimension_edit(s: &mut Session, p: &Value, g: Guid) -> R {
     }
     if !absent(p.get("equality")) {
         d.equality = flag(c, p, "equality")?;
+    }
+    if !absent(p.get("steps")) {
+        d.steps = flag(c, p, "steps")?;
     }
     let mut remap = false;
     if let Some(given) = p.get("refs").filter(|v| !v.is_null()) {
@@ -27311,8 +27346,16 @@ fn stair(s: &mut Session, p: &Value) -> R {
     let level = st.level;
     let warnings = stair_warnings(&s.model, &st);
     let id = s.model_mut().insert(Element::Stair(st));
+    // A project that numbers its stairs numbers this one too, as it does its doors.
+    let mark = stairs::numbers::placed(&s.model, id);
+    if let Some(mark) = &mark {
+        stairs::numbers::give(s.model_mut(), &[(id, mark.clone())]).map_err(|e| bad(c, e))?;
+    }
     let railings = sides(c, s, p, id, level)?;
     let mut reply = json!({"id": id, "risers": n, "length": length, "railings": railings});
+    if let Some(mark) = mark {
+        reply["mark"] = json!(mark);
+    }
     if !warnings.is_empty() {
         reply["warnings"] = json!(warnings);
     }
@@ -34568,6 +34611,14 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 nosing_material: string(c, p, "nosing_material")?.unwrap_or(old.nosing_material),
                 cove_profile: drawn("cove_profile", old.cove_profile)?,
                 cove_material: string(c, p, "cove_material")?.unwrap_or(old.cove_material),
+                pan: part("pan", old.pan)?,
+                fill_material: string(c, p, "fill_material")?.unwrap_or(old.fill_material),
+                stringer_web: part("stringer_web", old.stringer_web)?,
+                stringer_flange: part("stringer_flange", old.stringer_flange)?,
+                strip_width: part("strip_width", old.strip_width)?,
+                strip_setback: part("strip_setback", old.strip_setback)?,
+                strip_material: string(c, p, "strip_material")?.unwrap_or(old.strip_material),
+                strip_ends: if absent(p.get("strip_ends")) { old.strip_ends } else { flag(c, p, "strip_ends")? },
                 arrow: match p.get("arrow") {
                     v if absent(v) => old.arrow,
                     Some(v) => serde_json::from_value(v.clone())
@@ -37961,6 +38012,7 @@ fn same_reference(a: &Reference, b: &Reference) -> bool {
 fn reference_way(r: &Reference) -> String {
     let face = match r.face {
         Face::Edge(_) => "stair edge",
+        Face::Stair(l) => l.name(),
         f => f.name(),
     };
     match r.point {
@@ -42598,6 +42650,26 @@ fn stair_solve(s: &mut Session, p: &Value) -> R {
     Ok(reply)
 }
 
+fn stair_numbers(s: &mut Session, p: &Value) -> R {
+    let c = "stair_numbers";
+    only(c, p, &["prefix", "again"])?;
+    let prefix = string(c, p, "prefix")?;
+    if prefix
+        .as_ref()
+        .is_some_and(|x| x.chars().count() > 64 || x.chars().any(char::is_control) || x.ends_with(|d: char| d.is_ascii_digit()))
+    {
+        return Err(bad(c, "`prefix` is 64 characters at most, on one line, and doesn't end in a digit"));
+    }
+    let due = stairs::numbers::due(&s.model, prefix.as_deref(), flag(c, p, "again")?);
+    stairs::numbers::give(s.model_mut(), &due).map_err(|e| bad(c, e))?;
+    let numbered: Vec<Value> = due.iter().map(|(id, mark)| json!({"id": id, "mark": mark})).collect();
+    let mut reply = json!({"numbered": numbered});
+    if prefix.is_some() && due.is_empty() {
+        reply["note"] = json!("every stair has a number already, and keeps it; `again` numbers them all from 1 with this prefix");
+    }
+    Ok(reply)
+}
+
 fn stair_check(s: &mut Session, p: &Value) -> R {
     let c = "stair_check";
     only(c, p, &["ids"])?;
@@ -42620,6 +42692,43 @@ fn stair_check(s: &mut Session, p: &Value) -> R {
         }));
     }
     Ok(json!({"code": m.building_code().code, "stairs": stairs, "count": count}))
+}
+
+fn stair_dimensions(s: &mut Session, p: &Value) -> R {
+    use stairs::measure::Placing;
+    let c = "stair_dimensions";
+    only(c, p, &["id", "view", "type"])?;
+    let m = &s.model;
+    let id = element_id(c, m, p.get("id").unwrap_or(&Value::Null))?;
+    let Some(Element::Stair(st)) = m.elements.get(id) else {
+        return Err(bad(c, format!("{} {} isn't a stair", m.elements.get(id).map_or("nothing", |e| e.category()), m.shown(id))));
+    };
+    let shown = view_param(c, m, p, false)?;
+    let view = if m.section_geometry(shown).is_some() {
+        Placing::Section(m.guid(shown))
+    } else {
+        let (level, view) = plan_param(c, m, &json!({"level": shown}), "level")?;
+        Placing::Plan { level, view, ceiling: false }
+    };
+    let mut made = stairs::measure::placed(m, id, st, view, graphics::scale_of(m, shown))
+        .map_err(|e| bad(c, format!("stair {}: {e}", m.shown(id))))?;
+    if let Some(t) = name_param(c, p, "type")? {
+        made.iter_mut().for_each(|d| d.type_name.clone_from(&t));
+    }
+    // One of the same lines the view has already stays as it is, wherever it was dragged to.
+    let there = |d: &Dimension| {
+        m.elements.values().any(|e| {
+            matches!(e, Element::Dimension(o) if (o.level, o.view, o.ceiling, o.orient) == (d.level, d.view, d.ceiling, d.orient) && o.refs == d.refs)
+        })
+    };
+    made.retain(|d| !there(d));
+    let mut placed = Vec::new();
+    for d in made {
+        let reads = s.model.dimension_labels(&d);
+        let id = s.model_mut().insert(Element::Dimension(d));
+        placed.push(json!({"id": id, "reads": reads}));
+    }
+    Ok(json!({"placed": placed}))
 }
 
 fn units(s: &mut Session, p: &Value) -> R {
