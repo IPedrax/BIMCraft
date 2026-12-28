@@ -7773,7 +7773,12 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // the solver; 36 fittings placed between runs; 37 a fitting rule's `when`; 38 a run's roll, a rule's `fits`, conduits bent in the run
     // and a fitting contract's host and radius; 39 a run type's system and insulation, a pipe's slope arrow and a tray segment's rungs.
     // 40 irrigation pipes, a run following the ground, drip lines, and the irrigation sprinkler and valve categories.
-    assert_eq!(FORMAT, 40);
+    // 45 railings over a landing: how each rail meets the posts, its fittings and caps, and a railing over a closed stringer.
+    // 49 what a stair's foot newel stands on, a landing newel's drop, and which end of a family's baluster grows.
+    // 50 changes to a railing's parts kept by their place along it, posts moved and added, and a landing joined its own way.
+    // 51 what a rail is for and its brackets.
+    // 53 rails running on past a stair's end, and a railing up the middle of a flight.
+    assert_eq!(FORMAT, 53);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
