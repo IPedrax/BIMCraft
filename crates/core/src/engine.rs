@@ -363,6 +363,8 @@ pub fn touches_files(cmd: &Command, params: &Value) -> Option<Files> {
     let given = |key: &str| params.get(key).is_some_and(|v| !v.is_null());
     match cmd.files {
         Files::None => None,
+        // An image of a picture's bytes, or of one the project holds, reads none.
+        Files::Read if cmd.id == "image" && !given("path") => None,
         Files::Read => Some(Files::Read),
         Files::Write => Some(Files::Write),
         Files::Conditional => {
@@ -1014,7 +1016,7 @@ impl Session {
                 if self.model.publish_sets_dangle() {
                     self.model_mut().prune_publish_sets();
                 }
-                // A photo a value let go of leaves the project where nothing else uses it.
+                // A photo a value let go of, or an image taken out of its views, leaves the project where nothing else uses it.
                 if crate::photos::WRITES.contains(&cmd.id) {
                     crate::photos::tidy(self.model_mut(), &before);
                 }
@@ -1206,6 +1208,14 @@ impl Session {
                     // What it placed has parts and members of types to give ids.
                     if crate::groups::keep(self, &before, first_new)? && !self.model.library_in_step() {
                         self.model_mut().sync_library();
+                    }
+                    // The holes of the dormer cuts whose roofs or walls ended up changed, worked out last, from where they stand.
+                    let left_out = crate::dormer_cut::keep(self, &before, redrawn)?;
+                    // A copy whose cut couldn't come with it doesn't say it did.
+                    if !left_out.is_empty()
+                        && let Some(ids) = v.get_mut("ids").and_then(Value::as_array_mut)
+                    {
+                        ids.retain(|x| !x.as_u64().is_some_and(|x| left_out.contains(&x)));
                     }
                     // Area lines go where the walls they were taken from went.
                     v = crate::commands::follow_area_lines(self, &before, v);
