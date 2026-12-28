@@ -179,6 +179,52 @@ fn a_narrow_dimension_moves_its_number_past_the_outer_witness_line() {
 }
 
 #[test]
+fn a_dimension_type_says_whether_narrow_numbers_move_outside_and_a_dimension_may_differ() {
+    let mut s = Session::new();
+    let a = id_of(&run(&mut s, "detail_line", json!({"start": [0, 0], "end": [0, 1000]})));
+    let b = id_of(&run(&mut s, "detail_line", json!({"start": [350, 0], "end": [350, 1000]})));
+    let mut place = |more: serde_json::Value| {
+        let mut p = json!({"refs": [{"id": a}, {"id": b}], "at": [175, -500]});
+        for (k, v) in more.as_object().unwrap() {
+            p[k] = v.clone();
+        }
+        id_of(&run(&mut s, "dimension", p))
+    };
+    let (one, two) = (place(json!({})), place(json!({"auto_text_outside": true})));
+    let outside = |s: &Session, id: Id| {
+        let Some(Element::Dimension(d)) = s.model.elements.get(id) else { panic!("no dimension {id}") };
+        let (n, _) = s.model.crossings(d);
+        let drawn = crate::render::dimension_text_places(&s.model, d)[0];
+        let out = (drawn.at - d.at).dot(n) > 300.0;
+        assert_eq!(crate::commands::element_json(&s.model, id)["auto_text_outside"], json!(out), "it says how it is drawn");
+        out
+    };
+    assert!(outside(&s, one) && outside(&s, two));
+    // Off on the type, both keep their numbers inside: saying what the type says is no setting of its own.
+    let ty = |s: &mut Session, on: bool| run(s, "dimension_type", json!({"name": crate::dims::DIAGONAL, "auto_text_outside": on}));
+    ty(&mut s, false);
+    assert!(!outside(&s, one) && !outside(&s, two));
+    // One differs, whatever the type is put to, in a saved file too.
+    run(&mut s, "modify", json!({"id": two, "auto_text_outside": true}));
+    assert!(!outside(&s, one) && outside(&s, two));
+    let (m, left_out) = Model::read(&s.model.to_json().unwrap()).unwrap();
+    assert!(left_out.is_empty() && m.dimension_types == s.model.dimension_types, "{left_out:?}");
+    assert_eq!(m.elements.get(two), s.model.elements.get(two));
+    ty(&mut s, true);
+    run(&mut s, "modify", json!({"id": one, "auto_text_outside": false}));
+    assert!(!outside(&s, one) && outside(&s, two));
+    // Put back to what the type says, it follows the type again.
+    run(&mut s, "modify", json!({"id": one, "auto_text_outside": true}));
+    ty(&mut s, false);
+    assert!(!outside(&s, one));
+    let e = err(&mut s, "modify", json!({"id": one, "auto_text_outside": "no"}));
+    assert!(e.contains("boolean"), "{e}");
+    // An older file's types say nothing, and its dimensions only no.
+    let old: crate::dims::DimensionType = serde_json::from_value(json!({})).unwrap();
+    assert!(old.auto_text_outside);
+}
+
+#[test]
 fn a_dimension_number_can_be_dragged_and_gets_a_leader_when_far() {
     let mut s = Session::new();
     let a = id_of(&run(&mut s, "detail_line", json!({"start": [0, 0], "end": [0, 1000]})));
