@@ -283,6 +283,11 @@ are in it, and how many stand in a row. `layout` works out the rest from the mod
 In the window, View > Schedules > Graphical Column Schedule makes one and opens its tab (`columnsched.rs`), with its choices in a bar over the
 drawing. A click on a strip selects every column it stands for. A deleted level is dropped from what the view names.
 
+## The order of texts
+
+A field sorts its texts letter by letter in any case, with the numbers in them by value (`by_numbers` in `schedule/rows.rs`): D-2,
+D-2b, D-3, D-10, and Fixed 600 x 900 before Fixed 1200 x 1500.
+
 ## Totals under each group
 
 A sort field's `footer` ends each run of its value in a row of totals, and `grand_total: false` leaves out the one at the end.
