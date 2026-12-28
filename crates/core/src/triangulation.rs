@@ -507,12 +507,12 @@ pub fn pieces(outline: &[P2], holes: &[Vec<P2>]) -> Vec<Vec<P2>> {
 pub fn merge<P: Copy>(t: &Triangulation, planes: &[P], on: &dyn Fn(&P, usize) -> bool) -> Vec<(Vec<Vec<P2>>, P)> {
     let corner = |i: usize| t.points.get(i).copied().unwrap_or_default();
     let tris: Vec<([usize; 3], P)> = t.triangles.iter().zip(planes).map(|(k, p)| (*k, *p)).collect();
-    let edges: HashMap<(usize, usize), usize, ByEdge> = tris.iter().enumerate().flat_map(|(n, (k, _))| sides(*k).map(|e| (e, n))).collect();
+    let edges = Ways::of(t);
     // Each triangle's way to the first of its piece: union-find.
     let mut root: Vec<usize> = (0..tris.len()).collect();
     for (n, (k, p)) in tris.iter().enumerate() {
         for (a, b) in sides(*k) {
-            let Some(&m) = edges.get(&(b, a)).filter(|&&m| m > n) else { continue };
+            let Some(m) = edges.round(b, a).filter(|&m| m > n) else { continue };
             let Some((other, q)) = tris.get(m) else { continue };
             if other.iter().all(|&v| on(p, v)) && k.iter().all(|&v| on(q, v)) {
                 let (x, y) = (find(&mut root, n), find(&mut root, m));
@@ -522,19 +522,23 @@ pub fn merge<P: Copy>(t: &Triangulation, planes: &[P], on: &dyn Fn(&P, usize) ->
             }
         }
     }
-    let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    // Only the pieces of more than one are gathered: most of a survey's triangles lie in a plane of their own.
+    let mut groups: HashMap<usize, Vec<usize>, ByEdge> = HashMap::default();
     for n in 0..tris.len() {
         let r = find(&mut root, n);
-        groups.entry(r).or_default().push(n);
+        if r != n {
+            groups.entry(r).or_insert_with(|| vec![r]).push(n);
+        }
     }
-    let mut out = Vec::new();
-    for members in groups.values() {
-        let Some(&(alone, plane)) = members.first().and_then(|&n| tris.get(n)) else { continue };
-        // Most of a survey's triangles lie in a plane of their own.
-        if members.len() == 1 {
-            out.push((vec![alone.map(corner).to_vec()], plane));
+    let mut out = Vec::with_capacity(tris.len());
+    for (n, &(alone, plane)) in tris.iter().enumerate() {
+        if root.get(n) != Some(&n) {
             continue;
         }
+        let Some(members) = groups.get(&n) else {
+            out.push((vec![alone.map(corner).to_vec()], plane));
+            continue;
+        };
         let mine: HashSet<(usize, usize)> = members.iter().filter_map(|&n| tris.get(n)).flat_map(|(k, _)| sides(*k)).collect();
         let mut next: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
         for &(a, b) in mine.iter().filter(|(a, b)| !mine.contains(&(*b, *a))) {
@@ -569,6 +573,47 @@ pub fn merge<P: Copy>(t: &Triangulation, planes: &[P], on: &dyn Fn(&P, usize) ->
         }
     }
     out
+}
+
+/// The triangles by the edges they run round, looked up by an edge's first corner: a corner has few.
+struct Ways {
+    /// Where each corner's ways begin in `ways`, and where the last's end.
+    starts: Vec<usize>,
+    /// Each way's other corner, and its triangle.
+    ways: Vec<(usize, usize)>,
+}
+
+impl Ways {
+    fn of(t: &Triangulation) -> Ways {
+        let mut starts = vec![0usize; t.points.len() + 1];
+        let each = || t.triangles.iter().enumerate().flat_map(|(n, k)| sides(*k).map(|(a, b)| (a, b, n)));
+        for (a, ..) in each() {
+            if let Some(s) = starts.get_mut(a + 1) {
+                *s += 1;
+            }
+        }
+        let mut sum = 0;
+        for s in &mut starts {
+            sum += *s;
+            *s = sum;
+        }
+        let (mut next, mut ways) = (starts.clone(), vec![(usize::MAX, usize::MAX); sum]);
+        for (a, b, n) in each() {
+            if let Some(at) = next.get_mut(a)
+                && let Some(way) = ways.get_mut(*at)
+            {
+                *way = (b, n);
+                *at += 1;
+            }
+        }
+        Ways { starts, ways }
+    }
+
+    /// The triangle that runs from corner `a` to corner `b`.
+    fn round(&self, a: usize, b: usize) -> Option<usize> {
+        let (from, to) = (*self.starts.get(a)?, *self.starts.get(a + 1)?);
+        self.ways.get(from..to)?.iter().rev().find(|(end, _)| *end == b).map(|(_, n)| *n)
+    }
 }
 
 /// The first triangle of `x`'s piece, the way to it shortened for next time.
@@ -712,10 +757,10 @@ fn broke() -> String {
     "the triangulation broke: please report it, with the outline, the points and the lines".into()
 }
 
-/// The hash of an edge of the mesh: its corners' numbers are the mesh's own, so nothing given picks them, and a quick one
-/// does.
+/// The hash of an edge of the mesh, or of a crease by its ends: a quick one. The mesh's numbers are its own; a crease's ends
+/// are given, and places picked to collide would make a drawing slow, never wrong.
 #[derive(Clone, Copy, Debug, Default)]
-struct EdgeHash(u64);
+pub(crate) struct EdgeHash(u64);
 
 impl std::hash::Hasher for EdgeHash {
     fn finish(&self) -> u64 {
@@ -726,12 +771,16 @@ impl std::hash::Hasher for EdgeHash {
         bytes.iter().for_each(|b| self.write_usize(usize::from(*b)));
     }
 
+    fn write_i64(&mut self, n: i64) {
+        self.write_usize(n as usize);
+    }
+
     fn write_usize(&mut self, n: usize) {
         self.0 = (self.0.rotate_left(23) ^ n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
     }
 }
 
-type ByEdge = std::hash::BuildHasherDefault<EdgeHash>;
+pub(crate) type ByEdge = std::hash::BuildHasherDefault<EdgeHash>;
 
 /// Triangles over corners on the grid, and for each edge, the way a triangle runs round it, that triangle.
 #[derive(Clone, Debug)]
@@ -1652,5 +1701,113 @@ mod tests {
         assert!(net.edited(&square, &[], &with(P2(400.5, 400.0)), &[]).is_none(), "a hair from another");
         assert!(net.edited(&square, &[], &with(P2(5_000.0, -50.0)), &[]).is_none(), "outside");
         assert!(net.edited(&square, &[], &with(P2(5_050.0, 5_030.0)), &[]).is_some());
+    }
+
+    /// [`merge`] with its edges and pieces in maps, as it was first written: the one by corners is held to it.
+    fn merge_by_maps<P: Copy>(t: &Triangulation, planes: &[P], on: &dyn Fn(&P, usize) -> bool) -> Vec<(Vec<Vec<P2>>, P)> {
+        let corner = |i: usize| t.points.get(i).copied().unwrap_or_default();
+        let tris: Vec<([usize; 3], P)> = t.triangles.iter().zip(planes).map(|(k, p)| (*k, *p)).collect();
+        let edges: HashMap<(usize, usize), usize, ByEdge> =
+            tris.iter().enumerate().flat_map(|(n, (k, _))| sides(*k).map(|e| (e, n))).collect();
+        // Each triangle's way to the first of its piece: union-find.
+        let mut root: Vec<usize> = (0..tris.len()).collect();
+        for (n, (k, p)) in tris.iter().enumerate() {
+            for (a, b) in sides(*k) {
+                let Some(&m) = edges.get(&(b, a)).filter(|&&m| m > n) else { continue };
+                let Some((other, q)) = tris.get(m) else { continue };
+                if other.iter().all(|&v| on(p, v)) && k.iter().all(|&v| on(q, v)) {
+                    let (x, y) = (find(&mut root, n), find(&mut root, m));
+                    if let Some(r) = root.get_mut(x.max(y)) {
+                        *r = x.min(y);
+                    }
+                }
+            }
+        }
+        let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for n in 0..tris.len() {
+            let r = find(&mut root, n);
+            groups.entry(r).or_default().push(n);
+        }
+        let mut out = Vec::new();
+        for members in groups.values() {
+            let Some(&(alone, plane)) = members.first().and_then(|&n| tris.get(n)) else { continue };
+            // Most of a survey's triangles lie in a plane of their own.
+            if members.len() == 1 {
+                out.push((vec![alone.map(corner).to_vec()], plane));
+                continue;
+            }
+            let mine: HashSet<(usize, usize)> = members.iter().filter_map(|&n| tris.get(n)).flat_map(|(k, _)| sides(*k)).collect();
+            let mut next: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+            for &(a, b) in mine.iter().filter(|(a, b)| !mine.contains(&(*b, *a))) {
+                next.entry(a).or_default().push(b);
+            }
+            let traced = (next.values().all(|v| v.len() == 1)).then(|| {
+                let mut loops: Vec<Vec<P2>> = Vec::new();
+                let mut used = HashSet::new();
+                for &start in next.keys() {
+                    let mut ring = Vec::new();
+                    let mut v = start;
+                    while used.insert(v) {
+                        ring.push(corner(v));
+                        match next.get(&v).and_then(|n| n.first()) {
+                            Some(&w) => v = w,
+                            None => break,
+                        }
+                    }
+                    if ring.len() >= 3 {
+                        loops.push(ring);
+                    }
+                }
+                loops
+            });
+            let outlines = traced.as_ref().map_or(0, |ls| ls.iter().filter(|l| geom::area(l) > 0.0).count());
+            match traced {
+                Some(mut loops) if outlines == 1 => {
+                    loops.sort_by(|a, b| geom::area(b).total_cmp(&geom::area(a)));
+                    out.push((loops, plane));
+                }
+                _ => out.extend(members.iter().filter_map(|&n| tris.get(n)).map(|(k, p)| (vec![k.map(corner).to_vec()], *p))),
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn pieces_merged_by_corners_are_those_merged_by_maps() {
+        let mut rng = crate::site::scatter::Rng::new(21);
+        for (n, level) in [(30, 0.0), (400, 0.3), (900, 0.8), (900, 1.0)] {
+            // Points of which some lie on level ground, whole patches of it.
+            let far = 40_000.0;
+            let points: Vec<P2> = (0..n).map(|_| P2((rng.unit() * far).round(), (rng.unit() * far).round())).collect();
+            let outline = [P2(0.0, 0.0), P2(far, 0.0), P2(far, far), P2(0.0, far)];
+            let hole = vec![P2(18_000.3, 18_000.3), P2(22_000.3, 18_000.3), P2(22_000.3, 22_000.3), P2(18_000.3, 22_000.3)];
+            let inside: Vec<P2> = points.into_iter().filter(|p| !geom::contains(&hole, *p)).collect();
+            let t = constrained(&outline, &[hole], &inside, &[]).unwrap();
+            let z = |p: P2| {
+                if ((p.0 / 9000.0).floor() * 7.0 + (p.1 / 7000.0).floor() * 3.0) % 10.0 < level * 10.0 {
+                    0.0
+                } else {
+                    (p.0 / 3000.0).sin() * 800.0
+                }
+            };
+            let planes: Vec<(P2, f64)> = t
+                .triangles
+                .iter()
+                .map(|k| {
+                    let [a, b, c] = k.map(|i| t.points[i]);
+                    let (u, v) = (b - a, c - a);
+                    let (zu, zv, d) = (z(b) - z(a), z(c) - z(a), u.0 * v.1 - u.1 * v.0);
+                    let g = P2((zu * v.1 - zv * u.1) / d, (zv * u.0 - zu * v.0) / d);
+                    (g, z(a) - g.0 * a.0 - g.1 * a.1)
+                })
+                .collect();
+            let on = |(g, h): &(P2, f64), i: usize| {
+                let p = t.points[i];
+                (g.0 * p.0 + g.1 * p.1 + h - z(p)).abs() <= 0.01
+            };
+            let (now, before) = (merge(&t, &planes, &on), merge_by_maps(&t, &planes, &on));
+            assert_eq!(now, before);
+            assert!(level == 0.0 || now.len() < t.triangles.len(), "some lie in one plane");
+        }
     }
 }

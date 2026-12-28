@@ -32,6 +32,10 @@ const MOST_MOVED: usize = 64;
 /// What `held`, the shape a drag would leave element `id` with, changes of `was`, what it is; `whole` gives `was`'s lines, where
 /// all of them are needed.
 pub fn change(m: &Model, id: Id, was: &Floor, held: &Floor, whole: impl FnOnce() -> Whole) -> Change {
+    // A drag that has not left where it began yet.
+    if was.shape == held.shape && was.boundary == held.boundary && was.openings == held.openings {
+        return Change::default();
+    }
     if let Some(patch) = around(was, held) {
         // Worked out aside: a drag's hundreds of patches would push what is kept of whole grounds out.
         return patch.change(&Model { derived: m.derived.aside(), ..m.clone() }, id);
@@ -44,32 +48,7 @@ pub fn change(m: &Model, id: Id, was: &Floor, held: &Floor, whole: impl FnOnce()
 /// for a floor or a roof.
 pub fn contour_lines(m: &Model, id: Id, f: &Floor) -> Vec<[P3; 2]> {
     let Some(Element::Toposolid(t)) = m.elements.get(id) else { return Vec::new() };
-    // Each field by name: a survey's own points are not copied to be left.
-    let t = Toposolid {
-        shape: f.shape.clone(),
-        boundary: f.boundary.clone(),
-        openings: f.openings.clone(),
-        type_name: t.type_name.clone(),
-        level: t.level,
-        offset: t.offset,
-        interval: t.interval,
-        pattern_origin: t.pattern_origin,
-        pattern_angle: t.pattern_angle,
-        pattern_lock: t.pattern_lock.clone(),
-        name: t.name.clone(),
-        params: t.params.clone(),
-        host: t.host,
-        labels: Vec::new(),
-        smooth: t.smooth,
-        excavated_by: t.excavated_by.clone(),
-        dug_open: t.dug_open.clone(),
-        filled_under: t.filled_under.clone(),
-        graded_from: t.graded_from,
-        flat_bottom: t.flat_bottom,
-        path: t.path.clone(),
-        curbs: t.curbs.clone(),
-        flat_top: t.flat_top,
-    };
+    let t = Toposolid { shape: f.shape.clone(), boundary: f.boundary.clone(), openings: f.openings.clone(), ..t.clone_light() };
     crate::site::contours::shown_as(m, id, &t)
         .into_iter()
         .flat_map(|c| c.lines.into_iter().map(move |(a, b)| [[a.0, a.1, c.z], [b.0, b.1, c.z]]))
@@ -478,11 +457,19 @@ mod tests {
         held.shape.points[far].z += 300.0;
         let whole = || Whole { lines: m.shape_creases(&was), contours: contour_lines(m, id, &was) };
         let to = held.shape.points[far].at;
-        let change = change(m, id, &was, &held, whole);
+        let change = super::change(m, id, &was, &held, whole);
         assert!(!change.contours.is_empty());
         for [a, b] in &change.contours {
             let middle = P2((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0);
             assert!(middle.dist(to) < 5000.0, "a contour changed at {middle:?}, the point moved at {to:?}");
         }
+    }
+
+    #[test]
+    fn a_drag_not_yet_moved_works_nothing_out() {
+        let (s, id) = ground(900, false);
+        let was = s.model.shapeable(id).unwrap();
+        let none = change(&s.model, id, &was, &was.clone(), || panic!("the whole ground was asked for"));
+        assert!(none.creases.is_empty() && none.contours.is_empty());
     }
 }

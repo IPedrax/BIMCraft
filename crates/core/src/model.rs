@@ -983,6 +983,39 @@ pub struct Toposolid {
     pub flat_top: Option<f64>,
 }
 
+impl Toposolid {
+    /// All of it but its shape, whose points may be a survey's: for what a reader of its other values is told, and for a copy
+    /// given another shape.
+    pub(crate) fn clone_light(&self) -> Toposolid {
+        // Each field by name, so one added is not forgotten here.
+        Toposolid {
+            shape: Shape::default(),
+            type_name: self.type_name.clone(),
+            level: self.level,
+            boundary: self.boundary.clone(),
+            openings: self.openings.clone(),
+            offset: self.offset,
+            interval: self.interval,
+            pattern_origin: self.pattern_origin,
+            pattern_angle: self.pattern_angle,
+            pattern_lock: self.pattern_lock.clone(),
+            name: self.name.clone(),
+            params: self.params.clone(),
+            host: self.host,
+            labels: self.labels.clone(),
+            smooth: self.smooth,
+            excavated_by: self.excavated_by.clone(),
+            dug_open: self.dug_open.clone(),
+            filled_under: self.filled_under.clone(),
+            graded_from: self.graded_from,
+            flat_bottom: self.flat_bottom,
+            path: self.path.clone(),
+            curbs: self.curbs.clone(),
+            flat_top: self.flat_top,
+        }
+    }
+}
+
 fn contour_interval() -> f64 {
     1000.0
 }
@@ -14108,9 +14141,11 @@ impl Model {
             return Vec::new();
         }
         let key = |p: [f64; 3]| [p[0], p[1], p[2]].map(|v| (v * 100.0).round() as i64);
-        let mut seen = std::collections::HashSet::new();
-        let mut creases = Vec::new();
         let kept = self.kept_planes(f);
+        // A plane's corner has about one crease of its own.
+        let many = kept.as_ref().as_ref().map_or(0, |planes| planes.len() * 2);
+        let mut seen = std::collections::HashSet::with_capacity_and_hasher(many, crate::triangulation::ByEdge::default());
+        let mut creases = Vec::with_capacity(many);
         for (loops, plane) in kept.as_ref().as_deref().unwrap_or_default() {
             for ring in loops {
                 for (a, b) in geom::ring_edges(ring) {
@@ -14133,16 +14168,9 @@ impl Model {
 
     /// [`shape_folds`](Self::shape_folds) where the top is.
     pub(crate) fn shape_fold_creases(&self, f: &Floor) -> Vec<[[f64; 3]; 2]> {
-        let rings: Vec<(P2, P2)> = std::iter::once(&f.boundary).chain(&f.openings).flat_map(|r| geom::ring_edges(r)).collect();
-        let lines: Vec<(P2, P2)> = f.shape.lines.iter().map(|l| (l.a, l.b)).collect();
-        let on = |segs: &[(P2, P2)], q: P2| segs.iter().any(|&(a, b)| geom::dist_to_segment(q, a, b) <= TOL);
-        self.shape_creases(f)
-            .into_iter()
-            .filter(|[a, b]| {
-                let middle = P2((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0);
-                !on(&rings, middle) && !on(&lines, middle)
-            })
-            .collect()
+        let rings = std::iter::once(&f.boundary).chain(&f.openings).flat_map(|r| geom::ring_edges(r));
+        let apart = crate::site::pieces::Lines::of(rings.chain(f.shape.lines.iter().map(|l| (l.a, l.b))).collect());
+        self.shape_creases(f).into_iter().filter(|[a, b]| !apart.pass(P2((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0), TOL)).collect()
     }
 
     /// How far a floor's top lies above where it would be without its shape at `q`, mm: by the piece of its top over `q`,
