@@ -146,11 +146,20 @@ pub struct Step {
     /// The tags it took away, which another element made at their place takes back while the step stands
     /// ([`crate::tag_hosts`]).
     tags: Vec<crate::tag_hosts::Gone>,
+    /// The viewports it moved only for their drawings to stay still.
+    along: crate::sheet::Along,
 }
 
 /// The tags `steps` took away, in order, for the one step made of them.
 fn tags_of(steps: impl Iterator<Item = (Step, Arc<Model>)>) -> Vec<crate::tag_hosts::Gone> {
     steps.flat_map(|(st, _)| st.tags).collect()
+}
+
+/// The viewports `steps` moved along, for the one step made of them.
+fn along_of(steps: &[(Step, Arc<Model>)]) -> crate::sheet::Along {
+    let mut along = crate::sheet::Along::default();
+    steps.iter().for_each(|(st, _)| along.then(&st.along));
+    along
 }
 
 impl Step {
@@ -186,6 +195,7 @@ impl Step {
             inverse: false,
             undone: false,
             tags: Vec::new(),
+            along: Default::default(),
         }
     }
 }
@@ -238,6 +248,10 @@ pub struct Session {
     tags_gone: Vec<crate::tag_hosts::Gone>,
     /// Those the steps before a transaction remember, the latest first, while it runs.
     tags_before: Vec<crate::tag_hosts::Gone>,
+    /// The viewports moved along ([`Session::along`]) by work the model holds and the history doesn't.
+    pub(crate) along_before: crate::sheet::Along,
+    /// The elements no viewport among which is moved along: others hold them, as a central model tells its batches.
+    pub(crate) not_along: std::collections::BTreeSet<crate::ids::Guid>,
     undo: Vec<(Step, Arc<Model>)>,
     redo: Vec<(Step, Arc<Model>)>,
     /// How many times a command's model was checked, for tests that it was or wasn't.
@@ -512,6 +526,8 @@ impl Session {
             redo: Vec::new(),
             tags_gone: Vec::new(),
             tags_before: Vec::new(),
+            along_before: Default::default(),
+            not_along: Default::default(),
             #[cfg(test)]
             checks: 0,
             resets: 0,
@@ -657,6 +673,7 @@ impl Session {
         self.verified = Some(Arc::clone(&self.model));
         self.undo.clear();
         self.redo.clear();
+        self.along_before = Default::default();
     }
 
     /// [`Session::adopt`] of a model already shared: a Co-Work guest's copy showing the host's model as it last had it.
@@ -665,6 +682,7 @@ impl Session {
         self.verified = Some(Arc::clone(&self.model));
         self.undo.clear();
         self.redo.clear();
+        self.along_before = Default::default();
     }
 
     /// Reads the scan `point_cloud` with `params` would bring into `model` (opened from `path`), without changing anything:
@@ -948,6 +966,7 @@ impl Session {
         let before = Arc::clone(&self.model);
         let verified = self.verified.as_ref().is_some_and(|v| Arc::ptr_eq(v, &before));
         let (run, first_new, session) = (cmd.run, self.model.next_id, self.made_in());
+        let mut along = crate::sheet::Along::default();
         let result = catch_unwind(AssertUnwindSafe(|| run(self, params)))
             .unwrap_or_else(|p| Err(format!("internal error in `{}`: {}", cmd.id, panic_text(p.as_ref()))))
             .and_then(|mut v| {
@@ -1332,7 +1351,7 @@ impl Session {
                             return Ok(());
                         }
                         let checked = Arc::clone(&self.model);
-                        crate::sheet::stand(self.model_mut(), still);
+                        along = crate::sheet::stand(self.model_mut(), still);
                         self.model.check_changed(&checked)
                     })
                     .and_then(|()| crate::cowork::leased(self, &before))
@@ -1374,7 +1393,7 @@ impl Session {
                     self.mark_saved();
                 }
                 if cmd.undoable && !Arc::ptr_eq(&before, &self.model) {
-                    let step = self.stamped(Step { checked: verified, tags, ..Step::new(cmd.label, &before, &self.model) });
+                    let step = self.stamped(Step { checked: verified, tags, along, ..Step::new(cmd.label, &before, &self.model) });
                     before.derived.forget();
                     self.undo.push((step, before));
                     if self.undo.len() > UNDO_LIMIT {
@@ -2092,10 +2111,13 @@ impl Session {
         let (path, saved, made_in) = (self.path.clone(), self.saved.clone(), self.made_in());
         let remembered = self.tags_gone().cloned().collect();
         let tags_before = std::mem::replace(&mut self.tags_before, remembered);
+        let along_before = std::mem::take(&mut self.along_before);
         let (mut undo, redo, resets) = (std::mem::take(&mut self.undo), std::mem::take(&mut self.redo), self.resets);
         let result = catch_unwind(AssertUnwindSafe(|| f(self)))
             .unwrap_or_else(|p| Err(format!("internal error in `{label}`: {}", panic_text(p.as_ref()))));
         self.tags_before = tags_before;
+        let along = self.along();
+        self.along_before = along_before;
         match result {
             Err(e) => {
                 (self.model, self.path, self.saved) = (before, path, saved);
@@ -2110,7 +2132,7 @@ impl Session {
                     self.redo = redo;
                 } else {
                     let tags = tags_of(self.undo.drain(..));
-                    let step = self.stamped(Step { checked, tags, ..Step::new(label, &before, &self.model) });
+                    let step = self.stamped(Step { checked, tags, along, ..Step::new(label, &before, &self.model) });
                     before.derived.forget();
                     undo.push((step, before));
                     if undo.len() > UNDO_LIMIT {
@@ -2131,11 +2153,12 @@ impl Session {
     pub fn merge_steps(&mut self, from: &str, to: &str) {
         let run = self.undo.iter().rev().take_while(|(step, _)| step.label == from).count();
         let at = self.undo.len() - run;
+        let along = along_of(&self.undo[at..]);
         let mut steps = self.undo.drain(at..);
         let Some((mut first, before)) = steps.next() else { return };
         let mut tags = std::mem::take(&mut first.tags);
         tags.extend(tags_of(steps));
-        let step = Step { checked: first.checked, by: first.by, tags, ..self.stamped(Step::new(to, &before, &self.model)) };
+        let step = Step { checked: first.checked, by: first.by, tags, along, ..self.stamped(Step::new(to, &before, &self.model)) };
         before.derived.forget();
         self.undo.push((step, before));
     }
@@ -2145,6 +2168,14 @@ impl Session {
     pub(crate) fn tags_gone(&self) -> impl Iterator<Item = &crate::tag_hosts::Gone> {
         let steps = self.undo.iter().rev().filter(|(st, _)| !st.undone && st.by == self.author);
         steps.flat_map(|(st, _)| st.tags.iter().rev()).chain(&self.tags_before)
+    }
+
+    /// The viewports the history's steps moved only for what they show to stay still ([`crate::sheet::keep_still`]); within a
+    /// [`Session::transaction`], its own steps.
+    pub(crate) fn along(&self) -> crate::sheet::Along {
+        let mut along = self.along_before.clone();
+        along.then(&along_of(&self.undo));
+        along
     }
 
     /// `step` numbered, and by the session's author.
@@ -2169,9 +2200,10 @@ impl Session {
             return;
         }
         let mut squashed = self.undo.split_off(at);
+        let along = along_of(&squashed);
         let tags = squashed.iter_mut().flat_map(|(st, _)| std::mem::take(&mut st.tags)).collect();
         let (first, before) = squashed.swap_remove(0);
-        let step = Step { checked: first.checked, by: first.by, tags, ..self.stamped(Step::new(label, &before, &self.model)) };
+        let step = Step { checked: first.checked, by: first.by, tags, along, ..self.stamped(Step::new(label, &before, &self.model)) };
         self.undo.push((step, before));
     }
 
@@ -2341,14 +2373,9 @@ impl Session {
         let (mut ids, settings) = after.diff(&before);
         // The viewports it only moved along, for what they show to stay still, may have been moved again so by someone's edit since:
         // they are no part of it then, and stand as what they show asks once it is taken back.
+        let along: Vec<Id> = ids.iter().copied().filter(|id| step.along.only(&before, &after, *id)).collect();
         if !Arc::ptr_eq(&now, &after) {
-            let along = |id: &Id| {
-                let (was, is) = (before.elements.get(*id), after.elements.get(*id));
-                was.zip(is).is_some_and(|(was, is)| crate::revisions::stands_elsewhere(was, is))
-            };
-            if settings || !ids.iter().all(along) {
-                ids.retain(|id| !along(id));
-            }
+            ids.retain(|id| !along.contains(id));
         }
         // What it changed, as it left it.
         let moved: Vec<Id> = ids
@@ -2376,13 +2403,14 @@ impl Session {
                 }
             }
         }
+        let mut still_along = crate::sheet::Along::default();
         let checked = m.check_changed(&now).and_then(|()| {
             let still = self.kept_still(&now, &m);
             if still.is_empty() {
                 return Ok(());
             }
             let checked = m.clone();
-            crate::sheet::stand(&mut m, still);
+            still_along = crate::sheet::stand(&mut m, still);
             m.check_changed(&checked)
         });
         if let Err(e) = checked {
@@ -2399,7 +2427,8 @@ impl Session {
         let (n, inverse) = (step.n, !step.inverse);
         self.undo[at].0.undone = true;
         let checked = self.verified.as_ref().is_some_and(|v| Arc::ptr_eq(v, &now));
-        let step = Step { by: Some(by.into()), undoes: Some(n), inverse, checked, ..self.stamped(Step::new(&label, &now, &m)) };
+        let along = crate::sheet::Along::between(&now, &m, along.into_iter().chain(still_along.ids()));
+        let step = Step { by: Some(by.into()), undoes: Some(n), inverse, checked, along, ..self.stamped(Step::new(&label, &now, &m)) };
         now.derived.forget();
         self.undo.push((step, now));
         if self.undo.len() > UNDO_LIMIT {
@@ -2415,7 +2444,8 @@ impl Session {
     /// another person is editing, which are left alone.
     fn kept_still(&self, before: &Model, m: &Model) -> Vec<(Id, crate::geom::P2, crate::geom::P2)> {
         let mut still = crate::sheet::keep_still(before, m);
-        still.retain(|(id, ..)| m.elements.guid(*id).and_then(|g| self.held.get(&g)).is_none_or(|who| self.author.as_ref() == Some(who)));
+        let theirs = |g| self.not_along.contains(&g) || self.held.get(&g).is_some_and(|who| self.author.as_ref() != Some(who));
+        still.retain(|(id, ..)| !m.elements.guid(*id).is_some_and(theirs));
         still
     }
 
