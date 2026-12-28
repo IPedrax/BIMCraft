@@ -1323,7 +1323,7 @@ msgstr "Chiave API"
 msgid "API key:"
 msgstr "Chiave API:"
 
-#: crates/core/src/sheet.rs:2544
+#: crates/core/src/sheet.rs:2555
 msgid "AS INDICATED"
 msgstr "COME INDICATO"
 
