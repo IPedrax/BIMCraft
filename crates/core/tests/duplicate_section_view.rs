@@ -1,4 +1,4 @@
-//! Plain section duplication through the command used by the Project Browser.
+//! Section duplication through the command used by the Project Browser.
 use bimcraft_core::engine::Session;
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::Element;
@@ -62,11 +62,9 @@ fn duplicate_section_rejects_unsupported_modes_and_taken_names_without_changes()
     let mut s = Session::new();
     s.execute("section", &json!({"name": "Cut", "start": [0, 0], "end": [8000, 0]})).unwrap();
     let before = s.model.clone();
-    for mode in ["detailing", "dependent"] {
-        let error = s.execute("duplicate_view", &json!({"view": "Cut", "mode": mode})).unwrap_err();
-        assert!(error.contains("sections support only"), "{error}");
-        assert_eq!(s.model, before);
-    }
+    let error = s.execute("duplicate_view", &json!({"view": "Cut", "mode": "dependent"})).unwrap_err();
+    assert!(error.contains("sections support only"), "{error}");
+    assert_eq!(s.model, before);
     let error = s.execute("duplicate_view", &json!({"view": "Cut", "name": "Cut"})).unwrap_err();
     assert!(error.contains("already"), "{error}");
     assert_eq!(s.model, before);
@@ -93,4 +91,71 @@ fn duplicate_section_leaves_annotation_behind_and_undo_redo_restores_its_identit
     s.execute("redo", &json!({})).unwrap();
     assert_eq!(s.model, duplicated);
     assert_eq!(s.model.guid(copy), guid);
+}
+
+#[test]
+fn vertical_views_duplicate_detailing_and_rebind_dimensions_to_the_new_lines() {
+    for kind in ["section", "elevation"] {
+        let mut s = Session::new();
+        let view = s.execute(kind, &json!({"name": "Source", "start": [0, 0], "end": [8000, 0]})).unwrap()["id"].as_u64().unwrap();
+        let source = s.model.guid(view);
+        let mut lines = Vec::new();
+        for x in [800, 1800] {
+            let line = s.execute("detail_line", &json!({"view": view, "start": [x, 100], "end": [x, 1300]})).unwrap();
+            lines.push(line["id"].as_u64().unwrap());
+        }
+        let dimension = s
+            .execute(
+                "dimension",
+                &json!({"view": view, "refs": [{"id": lines[0], "face": "centre"}, {"id": lines[1], "face": "centre"}],
+                    "at": [1200, 2000]}),
+            )
+            .unwrap();
+        assert_eq!(dimension["values"], json!([1000.0]));
+        s.execute("text", &json!({"view": view, "at": [1000, 1000], "text": "Detail note"})).unwrap();
+        s.execute("text", &json!({"view": "Level 1", "at": [2000, 1000], "text": "Plan only"})).unwrap();
+
+        let before = s.model.clone();
+        let reply = s.execute("duplicate_view", &json!({"view": view, "mode": "detailing"})).unwrap();
+        let copy = reply["id"].as_u64().unwrap();
+        let target = s.model.guid(copy);
+        assert_ne!(source, target);
+        assert_eq!(reply["annotations"], 4, "{kind}");
+        assert_eq!(s.model.elements.get(copy).unwrap().category(), kind);
+        assert_eq!(s.model.elements.len(), before.elements.len() + 5);
+        for (id, e) in before.elements.iter() {
+            assert_eq!(s.model.elements.get(*id), Some(e), "source element {id}");
+        }
+
+        let copied_lines: Vec<_> = s
+            .model
+            .elements
+            .iter()
+            .filter(|(_, e)| matches!(e, Element::DetailLine(l) if l.view == target))
+            .map(|(id, _)| s.model.guid(*id))
+            .collect();
+        assert_eq!(copied_lines.len(), 2);
+        let copied_dimension = s
+            .model
+            .elements
+            .values()
+            .find_map(|e| match e {
+                Element::Dimension(d) if d.view == Some(target) => Some(d),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(copied_dimension.level, target);
+        assert_eq!(copied_dimension.refs.iter().map(|r| r.id).collect::<Vec<_>>(), copied_lines);
+        assert_eq!(s.model.dimension_values(copied_dimension), [1000.0]);
+        assert!(s.model.elements.values().any(|e| matches!(e, Element::Text(n) if n.view == target && n.text == "Detail note")));
+        let after = s.model.clone();
+
+        s.execute("undo", &json!({})).unwrap();
+        assert_eq!(s.model, before);
+        s.execute("redo", &json!({})).unwrap();
+        assert_eq!(s.model, after);
+        s.execute("delete", &json!({"id": view})).unwrap();
+        assert_eq!(s.model.elements.get(copy), after.elements.get(copy));
+        assert_eq!(s.model.elements.values().filter(|e| s.model.annotation_plan(e) == Some(target)).count(), 4);
+    }
 }

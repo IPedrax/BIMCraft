@@ -496,7 +496,7 @@ pub fn prepare_with_projection(
         (Takes::Model, _) => Content::Model { model: project.clone(), view: id.filter(|_| kind == Kind::View3D) },
         (Takes::Table, Some(id)) => match m.elements.get(id) {
             Some(Element::Schedule(sc)) => {
-                let t = crate::schedule::as_printed(m, sc, crate::schedule::table(m, sc)?);
+                let t = crate::schedule::groups::laid_out(m, sc, crate::schedule::as_printed(m, sc, crate::schedule::table(m, sc)?));
                 let photos = crate::photos::in_table(m, &t);
                 Content::Table(t, crate::schedule::FileUnits::of(m), photos)
             }

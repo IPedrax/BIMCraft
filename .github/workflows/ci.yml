@@ -56,6 +56,8 @@ jobs:
   #   restoring the other's cache rebuilt 68 of them on macOS. `rest` keeps the key of the one job that came before (`fast`).
   # - 120 minutes for Windows and macOS: a half takes 55 to 65 minutes on a cold cache. (150 and 180 were for one job doing both,
   #   which a green run took 85 and 120 minutes at the worst.)
+  #   Windows (core) has 150: compiling the core's tests alone took it 47 to 55 minutes, and on 2026-12-27 and 2026-12-28 slow
+  #   runners cut it off at 120 with no test failed (the runs that passed took 95 and 104).
   plan:
     name: Plan
     runs-on: ubuntu-22.04
@@ -69,7 +71,7 @@ jobs:
         run: |
           matrix='[
             {"name": "Linux", "runner": "ubuntu-22.04", "timeout": 150, "scope": "--workspace", "skip": true, "cache": "fast", "test_flags": "--config ci/fast-build.toml"},
-            {"name": "Windows (core)", "runner": "windows-latest", "timeout": 120, "part": "core", "scope": "-p bimcraft-core", "skip": true, "cache": "fast-core", "test_flags": "--config ci/fast-build.toml --timings"},
+            {"name": "Windows (core)", "runner": "windows-latest", "timeout": 150, "part": "core", "scope": "-p bimcraft-core", "skip": true, "cache": "fast-core", "test_flags": "--config ci/fast-build.toml --timings"},
             {"name": "Windows (the rest)", "runner": "windows-latest", "timeout": 120, "part": "rest", "scope": "--workspace --exclude bimcraft-core", "skip": false, "cache": "fast", "test_flags": "--config ci/fast-build.toml --timings"},
             {"name": "macOS (core)", "runner": "macos-15", "timeout": 120, "part": "core", "scope": "-p bimcraft-core", "skip": true, "cache": "fast-core", "test_flags": "--config ci/fast-build.toml --timings"},
             {"name": "macOS (the rest)", "runner": "macos-15", "timeout": 120, "part": "rest", "scope": "--workspace --exclude bimcraft-core", "skip": false, "cache": "fast", "test_flags": "--config ci/fast-build.toml --timings"}
