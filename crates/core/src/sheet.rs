@@ -2416,13 +2416,18 @@ fn view_into(
     view: View,
     (ox, oy): (f32, f32),
     drawn: &mut Vec<(usize, Id)>,
-    projection: Option<(Prim, Drawing)>,
+    projection: Option<(Option<Prim>, Drawing)>,
 ) -> Option<bool> {
     let inner = match m.elements.get(id) {
         Some(Element::Level(_) | Element::PlanView(_)) => render::draw_at(m, id, view, 1.0),
         Some(Element::Section(_) | Element::Elevation(_) | Element::DetailView(_)) if projection.is_some() => {
             let (background, drawing) = projection?;
-            d.push(background.moved(ox, oy));
+            // Only a scan's points are left in it, which keep their colours: a front end tells it by its part from a picture of lines.
+            if let Some(background) = background {
+                d.part(Part::Picture);
+                d.push(background.moved(ox, oy));
+                d.part(Part::Projection);
+            }
             drawing
         }
         Some(Element::Section(_) | Element::Elevation(_)) => {
@@ -2570,7 +2575,29 @@ pub fn draw_view(m: &Model, id: impl Key, scale: f64) -> Option<Drawing> {
 
 /// Sheet `id` on its paper: its title block, then each view on it, at its scale and titled.
 pub fn draw(m: &Model, id: impl Key) -> Option<Drawing> {
-    draw_with_projection(m, id, false).ok().flatten().map(|(d, _)| d)
+    draw_with_projection(m, id, Edges::Pictured).ok().flatten().map(|(d, _)| d)
+}
+
+/// Sheet `id` as the screen shows it, where it is zoomed into: [`draw`], but the edges its sections, elevations and details of them
+/// show past their lines are lines, sharp at every zoom, and not a picture. A view too busy to trace keeps its picture, and
+/// `busy`, kept between the drawings of one sheet, remembers it, so it isn't traced in vain after every edit.
+pub fn draw_on_screen(m: &Model, id: impl Key, busy: &mut Busy) -> Option<Drawing> {
+    draw_with_projection(m, id, Edges::WhereTheyCan(busy)).ok().flatten().map(|(d, _)| d)
+}
+
+/// The views of a sheet found too busy to trace, each in the frame it was found so in: in another it is tried again.
+#[derive(Clone, Debug, Default)]
+pub struct Busy(Vec<(crate::ids::Guid, View)>);
+
+/// How a sheet draws the edges that show past the lines of its sections and elevations.
+#[derive(Debug)]
+pub(crate) enum Edges<'a> {
+    /// In a picture.
+    Pictured,
+    /// As lines, or the sheet fails.
+    Traced,
+    /// As lines, or in a picture in a view too busy to trace.
+    WhereTheyCan(&'a mut Busy),
 }
 
 /// Whether view `id` shows a picture of what lies past a line, whose edges a sheet may trace: a section, an elevation or a
@@ -2583,11 +2610,16 @@ fn traces(m: &Model, id: crate::ids::Guid) -> bool {
     }
 }
 
+/// Whether picture `p` is paper and nothing else.
+fn blank(p: &Prim) -> bool {
+    matches!(p, Prim::Image { rgba, .. } if rgba.as_chunks::<4>().0.iter().all(|p| *p == [PAPER.0, PAPER.1, PAPER.2, 255]))
+}
+
 type SheetDrawing = (Drawing, Vec<(usize, Id)>);
 
 /// Draw the sheet and track its primitive owners, optionally tracing vector projection in placed sections and elevations.
 /// A trace that exceeds its budget fails the sheet with the viewport's id instead of returning a partial drawing.
-pub(crate) fn draw_with_projection(m: &Model, id: impl Key, traced: bool) -> Result<Option<SheetDrawing>, Id> {
+pub(crate) fn draw_with_projection(m: &Model, id: impl Key, mut edges: Edges<'_>) -> Result<Option<SheetDrawing>, Id> {
     let Some(paper) = m.sheet(id).and_then(|_| m.sheet_paper(id)) else { return Ok(None) };
     let guid = m.guid(id);
     // What is on it, in the order of its ids: its viewports, and the 2D drawn on it.
@@ -2617,8 +2649,25 @@ pub(crate) fn draw_with_projection(m: &Model, id: impl Key, traced: bool) -> Res
         let start = d.prims.len();
         d.push(Prim::Fill { rings: vec![vec![(ox, oy), (ox + w, oy), (ox + w, oy + h), (ox, oy + h)]], color: PAPER });
         // A schedule's title is its first row; it has no view title under it.
-        let projection =
-            if traced && traces(m, vp.view) { render::section_trace(m, &work.of(m, vp.view), vp, view).map_err(|_| vid)? } else { None };
+        let known = matches!(&edges, Edges::WhereTheyCan(busy) if busy.0.contains(&(vp.view, view)));
+        let traced = !known && !matches!(edges, Edges::Pictured) && traces(m, vp.view);
+        let projection = match traced.then(|| render::section_trace(m, &work.of(m, vp.view), vp, view)) {
+            None => None,
+            // On screen a background of nothing but paper, all but a scan's, is not worth a texture: the paper is under it.
+            Some(Ok(p)) => p.map(|(b, lines)| ((matches!(edges, Edges::Traced) || !blank(&b)).then_some(b), lines)),
+            Some(Err(_)) => match &mut edges {
+                Edges::WhereTheyCan(busy) => {
+                    busy.0.retain(|(v, _)| *v != vp.view);
+                    busy.0.push((vp.view, view));
+                    None
+                }
+                _ => return Err(vid),
+            },
+        };
+        if matches!(&edges, Edges::WhereTheyCan(busy) if busy.0.contains(&(vp.view, view))) {
+            let name = m.view_name(vp.view).unwrap_or_default();
+            d.notes.push(format!("\"{name}\" has too many edges to show as lines here: it is shown as a picture"));
+        }
         let titled = view_into(&mut d, m, &work, &mut scene, vp.view, m.elements.id(guid), view, (ox, oy), &mut drawn, projection);
         // The view and its paper turn about its middle; its title, drawn after, stays horizontal.
         d.rotate_from(start, middle, vp.angle);
@@ -2756,7 +2805,7 @@ mod tests {
         let (sheet, vp) = traced_fixture_sheet(&mut s, elevation);
         for n in [50.0, 100.0] {
             run(&mut s, "modify", json!({"id": vp, "scale": n, "angle": 90}));
-            let (d, drawn) = draw_with_projection(&s.model, sheet, true).unwrap().unwrap();
+            let (d, drawn) = draw_with_projection(&s.model, sheet, Edges::Traced).unwrap().unwrap();
             let image = |d: &Drawing| d.prims.iter().find(|p| matches!(p, Prim::Image { .. })).unwrap().clone();
             let Prim::Image { rgba, angle, .. } = image(&d) else { panic!("missing picture") };
             let Prim::Image { rgba: legacy, .. } = image(&draw(&s.model, sheet).unwrap()) else { panic!("missing legacy picture") };
@@ -2806,7 +2855,7 @@ mod tests {
         let (view, _) = frame(&s.model, vp).unwrap();
         assert!(view.width > view3d::MAX_SIDE, "{}", view.width);
         let lines = |s: &Session| {
-            let (d, drawn) = draw_with_projection(&s.model, sheet, true).unwrap().unwrap();
+            let (d, drawn) = draw_with_projection(&s.model, sheet, Edges::Traced).unwrap().unwrap();
             drawn
                 .iter()
                 .filter_map(|&(i, id)| match &d.prims[i] {
@@ -2850,13 +2899,43 @@ mod tests {
         }
         let sec = run(&mut s, "section", json!({"start": [-500, 0], "end": [6100, 0]}))["id"].as_u64().unwrap();
         let (sheet, vp) = traced_fixture_sheet(&mut s, sec);
-        assert!(draw_with_projection(&s.model, sheet, false).unwrap().is_some());
+        assert!(draw_with_projection(&s.model, sheet, Edges::Pictured).unwrap().is_some());
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("over-budget.pdf");
         let p = json!({"format": "pdf", "view": sheet, "path": path, "pdf": {"vector_projected_edges": true}});
         let error = s.execute("export", &p).unwrap_err();
         assert!(error.contains(&format!("viewport {vp} exceeded the projected edge trace budget")), "{error}");
         assert!(!path.exists());
+        // On screen it keeps its picture, and says so.
+        let mut busy = Busy::default();
+        let shown = draw_on_screen(&s.model, sheet, &mut busy).unwrap();
+        assert_eq!(busy.0.len(), 1, "remembered");
+        assert!(shown.prims.iter().any(|p| matches!(p, Prim::Image { .. })));
+        assert!(shown.notes.iter().any(|n| n.contains("too many edges")), "{:?}", shown.notes);
+    }
+
+    #[test]
+    fn on_screen_a_sheet_shows_the_lines_a_vector_pdf_may_and_only_they_differ_from_its_drawing() {
+        let mut s = Session::new();
+        s.script(crate::sample::SAMPLE).unwrap();
+        let sheet =
+            s.model.elements.iter().find_map(|(id, e)| matches!(e, Element::Sheet(sh) if sh.number == "A102").then_some(*id)).unwrap();
+        let of = |d: &Drawing| {
+            let lines = d.prims.iter().zip(&d.owners).filter_map(|(p, o)| match p {
+                Prim::Line { pts, width, color, closed, .. } => Some((*o, pts.clone(), *width, *color, *closed)),
+                _ => None,
+            });
+            lines.collect::<Vec<_>>()
+        };
+        let (traced, _) = draw_with_projection(&s.model, sheet, Edges::Traced).unwrap().unwrap();
+        let (screen, drawn) = draw_with_projection(&s.model, sheet, Edges::WhereTheyCan(&mut Busy::default())).unwrap().unwrap();
+        assert!(of(&screen) == of(&traced), "the screen's lines are the PDF's");
+        let pictures = |d: &Drawing| d.prims.iter().filter(|p| matches!(p, Prim::Image { .. })).count();
+        assert_eq!((pictures(&draw(&s.model, sheet).unwrap()), pictures(&screen)), (3, 0), "nothing left to show in a picture");
+        // Every line of a view is its viewport's on the paper.
+        for (i, _) in drawn {
+            assert!(matches!(s.model.elements.get(screen.owners[i].unwrap()), Some(Element::Viewport(_))));
+        }
     }
 
     #[test]
@@ -2883,7 +2962,7 @@ mod tests {
         );
         for masking in [false, true] {
             run(&mut s, "filled_region_type", json!({"name": "Blue", "masking": masking}));
-            let (d, drawn) = draw_with_projection(&s.model, sheet, true).unwrap().unwrap();
+            let (d, drawn) = draw_with_projection(&s.model, sheet, Edges::Traced).unwrap().unwrap();
             let (v, (ox, oy)) = frame(&s.model, vp).unwrap();
             let [inside, outside] = [1500.0, 2700.0].map(|x| P2(x, 1300.0)).map(|p| v.px(p)).map(|(x, y)| (x + ox, y + oy));
             assert!(drawn.iter().any(|&(i, id)| id == owner && matches!(&d.prims[i], Prim::Line { pts, color: Rgb(255, 0, 0), .. }

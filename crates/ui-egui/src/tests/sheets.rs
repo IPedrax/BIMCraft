@@ -646,3 +646,63 @@ fn dragging_a_viewports_title_moves_only_its_offset_from_the_base_place_in_one_u
     let (dx, dy) = (moved[0].as_f64().unwrap() - before[0].as_f64().unwrap(), moved[1].as_f64().unwrap() - before[1].as_f64().unwrap());
     assert!((dx - 8.0).abs() <= 2.0 && (dy + 4.0).abs() <= 2.0, "the hidden-scale title moved by the paper delta: {moved}");
 }
+
+/// The lines past the cut of a sheet's sections and elevations are lines on screen, sharp however far it is zoomed in, and made
+/// once: a zoom, a pan and a hover draw the ones there are.
+#[test]
+fn a_sheets_sections_and_elevations_are_lines_kept_through_a_zoom_a_pan_and_a_hover() {
+    use bimcraft_core::render::Prim;
+    let mut h = harness(bimcraft_core::sample::SAMPLE, 0.25, crate::style::Profile::BimCraft);
+    h.set_size(vec2(1600.0, 1000.0));
+    let sheet = |h: &Harness<BimApp>| {
+        let all = h.state().session.model.elements.iter();
+        all.filter_map(|(id, e)| matches!(e, Element::Sheet(sh) if sh.number == "A102").then_some(*id)).next().unwrap()
+    };
+    let id = sheet(&h);
+    h.state_mut().open_sheet(Sheet::Paper(id));
+    h.run();
+    let first = h.state().paper.kept().unwrap();
+    assert!(!first.prims.iter().any(|p| matches!(p, Prim::Image { .. })), "nothing on it is a picture");
+    // In the three looks, to look at: run with `BIMCRAFT_SHARP_DUMP` a folder.
+    let dump = |h: &mut Harness<BimApp>, name: &str| {
+        let Ok(folder) = std::env::var("BIMCRAFT_SHARP_DUMP") else { return };
+        std::fs::create_dir_all(&folder).unwrap();
+        for (look, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui", true, true)] {
+            h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+            h.state_mut().light_canvas = light_canvas;
+            h.run();
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("{name}-{look}.png"))).unwrap();
+        }
+    };
+    dump(&mut h, "whole");
+    // The slope of the south elevation's roof.
+    let r = h.state().view_rect;
+    let at = r.min + vec2(r.width() * 0.2, r.height() * 0.556);
+    let turn = |h: &mut Harness<BimApp>| {
+        h.hover_at(at);
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: vec2(0.0, 400.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::NONE,
+            source: egui::MouseWheelSource::Unknown,
+        });
+        h.run();
+    };
+    turn(&mut h);
+    // Off the paper, so the view isn't lit as hovered.
+    h.hover_at(r.left_top() - vec2(20.0, 0.0));
+    h.run();
+    dump(&mut h, "near");
+    let button =
+        |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Middle, pressed, modifiers: egui::Modifiers::NONE };
+    h.event(button(at, true));
+    h.run();
+    h.event(egui::Event::PointerMoved(at + vec2(60.0, 30.0)));
+    h.run();
+    h.event(button(at + vec2(60.0, 30.0), false));
+    h.run();
+    h.hover_at(at + vec2(120.0, 40.0));
+    h.run();
+    assert!(Arc::ptr_eq(&first, &h.state().paper.kept().unwrap()), "drawn once for a state of the model");
+}

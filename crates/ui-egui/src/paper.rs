@@ -37,6 +37,8 @@ struct TitleDrag {
 #[derive(Default)]
 pub struct Papers {
     drawn: Option<(Arc<Model>, Id, Arc<Drawing>)>,
+    /// Its views found too busy to show as lines.
+    busy: sheet::Busy,
     pictures: Vec<TextureHandle>,
     photos: Photos,
     drag: Option<P2>,
@@ -71,6 +73,14 @@ impl Photos {
         let texture = ctx.load_texture("sheet photo", image, options);
         self.0.push((photo.clone(), texture.clone()));
         texture
+    }
+}
+
+#[cfg(test)]
+impl Papers {
+    /// The drawing of the sheet on screen, as it is kept between frames.
+    pub(crate) fn kept(&self) -> Option<Arc<Drawing>> {
+        self.drawn.as_ref().map(|(_, _, d)| Arc::clone(d))
     }
 }
 
@@ -116,7 +126,10 @@ impl BimApp {
         }
         let papers = &mut self.paper;
         if !matches!(&papers.drawn, Some((m, s, _)) if Arc::ptr_eq(m, &model) && *s == id) {
-            let d = sheet::draw(&model, id).unwrap_or_else(|| Drawing::new(view));
+            if !matches!(&papers.drawn, Some((_, s, _)) if *s == id) {
+                papers.busy = sheet::Busy::default();
+            }
+            let d = sheet::draw_on_screen(&model, id, &mut papers.busy).unwrap_or_else(|| Drawing::new(view));
             let last = std::mem::take(&mut papers.photos);
             let photos = &mut papers.photos;
             papers.pictures = d

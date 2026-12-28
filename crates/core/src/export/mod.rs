@@ -504,7 +504,8 @@ pub fn prepare_with_projection(
         },
         (Takes::Drawing, Some(id)) if kind == Kind::Sheet => {
             let own = m.sheet_paper(id);
-            let (drawing, traced) = crate::sheet::draw_with_projection(m, id, vector_edges)
+            let edges = if vector_edges { crate::sheet::Edges::Traced } else { crate::sheet::Edges::Pictured };
+            let (drawing, traced) = crate::sheet::draw_with_projection(m, id, edges)
                 .map_err(|viewport| format!("viewport {viewport} exceeded the projected edge trace budget"))?
                 .ok_or_else(|| format!("sheet {title} can't be drawn"))?;
             let mut drawn = drawing.owners.clone();
