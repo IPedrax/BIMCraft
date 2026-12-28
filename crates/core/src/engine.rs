@@ -1032,23 +1032,6 @@ impl Session {
                     if !labels.is_empty() {
                         crate::symbol_set::write_labels(self.model_mut(), labels);
                     }
-                    // What is drawn of a view on a sheet stays put when its frame grows or shrinks, whatever changed it. A viewport
-                    // another person is editing is left alone, rather than the command refused.
-                    let still = crate::sheet::keep_still(&before, &self.model);
-                    if !still.is_empty() {
-                        let free = |id: Id| {
-                            self.model.elements.guid(id).and_then(|g| self.held.get(&g)).is_none_or(|who| self.author.as_ref() == Some(who))
-                        };
-                        let still: Vec<_> = still.into_iter().filter(|(id, ..)| free(*id)).collect();
-                        let m = self.model_mut();
-                        let was = m.elements.state();
-                        for (id, at, title) in still {
-                            if let Some(Element::Viewport(vp)) = m.elements.get_mut(id) {
-                                (vp.at, vp.title_offset) = (at, title);
-                            }
-                        }
-                        m.derived.view_boxes_stand(was, &m.elements);
-                    }
                 }
                 // A library in step needs nothing; after a verified model, what the command changed says whether it is.
                 let in_step = if verified { self.model.library_in_step_since(&before) } else { self.model.library_in_step() };
@@ -1337,6 +1320,20 @@ impl Session {
                             assert_eq!(checked, full, "check_changed differs from check after `{}` {params}", cmd.id);
                         }
                         checked
+                    })
+                    .and_then(|()| {
+                        // What is drawn of a view on a sheet stays put when its frame grows or shrinks, whatever changed it. Only
+                        // now, of a model that passes: a view is measured by what it draws, and what is refused may not draw.
+                        if !cmd.undoable || REPLACES.contains(&cmd.id) {
+                            return Ok(());
+                        }
+                        let still = self.kept_still(&before, &self.model);
+                        if still.is_empty() {
+                            return Ok(());
+                        }
+                        let checked = Arc::clone(&self.model);
+                        crate::sheet::stand(self.model_mut(), still);
+                        self.model.check_changed(&checked)
                     })
                     .and_then(|()| crate::cowork::leased(self, &before))
                     .map(|()| {
@@ -2341,7 +2338,18 @@ impl Session {
         let after = self.undo.get(at + 1).map_or_else(|| Arc::clone(&now), |(_, m)| Arc::clone(m));
         let step = &self.undo[at].0;
         let base = step.label.strip_prefix("Undo ").or_else(|| step.label.strip_prefix("Redo ")).unwrap_or(&step.label).to_string();
-        let (ids, settings) = after.diff(&before);
+        let (mut ids, settings) = after.diff(&before);
+        // The viewports it only moved along, for what they show to stay still, may have been moved again so by someone's edit since:
+        // they are no part of it then, and stand as what they show asks once it is taken back.
+        if !Arc::ptr_eq(&now, &after) {
+            let along = |id: &Id| {
+                let (was, is) = (before.elements.get(*id), after.elements.get(*id));
+                was.zip(is).is_some_and(|(was, is)| crate::revisions::stands_elsewhere(was, is))
+            };
+            if settings || !ids.iter().all(along) {
+                ids.retain(|id| !along(id));
+            }
+        }
         // What it changed, as it left it.
         let moved: Vec<Id> = ids
             .iter()
@@ -2368,7 +2376,16 @@ impl Session {
                 }
             }
         }
-        if let Err(e) = m.check_changed(&now) {
+        let checked = m.check_changed(&now).and_then(|()| {
+            let still = self.kept_still(&now, &m);
+            if still.is_empty() {
+                return Ok(());
+            }
+            let checked = m.clone();
+            crate::sheet::stand(&mut m, still);
+            m.check_changed(&checked)
+        });
+        if let Err(e) = checked {
             let after_it: Vec<String> = self.undo[at + 1..]
                 .iter()
                 .filter(|(st, _)| st.by.as_deref() != Some(by))
@@ -2392,6 +2409,14 @@ impl Session {
         self.model = Arc::new(m);
         self.verified = Some(Arc::clone(&self.model));
         Ok(label)
+    }
+
+    /// The viewports to move for what is drawn on sheets to stay where it was in `before` ([`crate::sheet::keep_still`]), but those
+    /// another person is editing, which are left alone.
+    fn kept_still(&self, before: &Model, m: &Model) -> Vec<(Id, crate::geom::P2, crate::geom::P2)> {
+        let mut still = crate::sheet::keep_still(before, m);
+        still.retain(|(id, ..)| m.elements.guid(*id).and_then(|g| self.held.get(&g)).is_none_or(|who| self.author.as_ref() == Some(who)));
+        still
     }
 
     /// Why a person's undo of step `at` is refused, `head` first: who last changed what it changed (`moved`, or the settings

@@ -238,6 +238,20 @@ pub fn delta(before: &Model, after: &Model) -> Result<Delta, String> {
     Ok(Delta::Settings { next_id: after.next_id, put, gone, settings, links, entries, dropped })
 }
 
+/// The elements `delta` brings to `before` that someone worked on: not the viewports it only moves along, for what they show to
+/// stay still on the paper as the views change. Those are nobody's edit, to light for the others or to hold for a moment. One
+/// moved with nothing else changed was moved by hand.
+pub fn worked_on(before: &Model, delta: &Delta) -> Vec<Id> {
+    let (put, more) = match delta {
+        Delta::Elements { put, gone, .. } => (put, !gone.is_empty()),
+        Delta::Settings { put, .. } => (put, true),
+        Delta::Whole { .. } => return Vec::new(),
+    };
+    let along = |p: &&Put| before.elements.get(p.id).is_some_and(|was| crate::revisions::stands_elsewhere(was, &p.element));
+    let by_hand = !more && put.iter().all(|p| along(&p));
+    put.iter().filter(|p| by_hand || !along(p)).map(|p| p.id).collect()
+}
+
 /// Each element of `ids` as `after` has it, and each gone.
 fn changed_elements(before: &Model, after: &Model, ids: std::collections::BTreeSet<Id>) -> (Vec<Put>, Vec<Id>) {
     let (mut put, mut gone) = (Vec::new(), Vec::new());
