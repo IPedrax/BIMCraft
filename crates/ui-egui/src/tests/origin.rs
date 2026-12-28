@@ -105,6 +105,11 @@ fn a_section_and_an_elevation_show_their_names_as_a_plan_does_until_the_settings
         h.state_mut().open_sheet(Sheet::Section(across));
         h.run();
         assert!(in_corner(&h, "Across"), "{profile}: a section's name, in the plan's label");
+        // Compact, the view control bar is under the view, and the name sits in the view's own corner.
+        h.state_mut().compact = true;
+        h.run();
+        assert!(in_corner(&h, "Across"), "{profile}: compact");
+        h.state_mut().compact = false;
         h.state_mut().show_view_name = false;
         h.run();
         assert!(!in_corner(&h, "Across"), "{profile}: off, no name in the corner");
@@ -186,18 +191,22 @@ fn view_name_shots() {
     for (dark, light_canvas, look) in [(false, false, "light"), (true, false, "dark"), (true, true, "dark-light-canvas")] {
         for profile in [crate::style::Profile::Rev, crate::style::Profile::BimCraft] {
             let layout = if profile == crate::style::Profile::Rev { "ribbon" } else { "palette" };
-            let mut h = super::software::drawn(&script, profile, dark, light_canvas);
-            let mut save = |h: &mut Harness<BimApp>, name: &str| {
-                for _ in 0..40 {
-                    h.run();
-                    std::thread::sleep(std::time::Duration::from_millis(50));
+            for (compact, cards) in [(false, "floating"), (true, "compact")] {
+                let mut h = super::software::drawn(&script, profile, dark, light_canvas);
+                h.state_mut().compact = compact;
+                let save = |h: &mut Harness<BimApp>, name: &str| {
+                    for _ in 0..40 {
+                        h.run();
+                        std::thread::sleep(std::time::Duration::from_millis(50));
+                    }
+                    let file = format!("{look}-{layout}-{cards}-{name}.png");
+                    h.render().unwrap().save(std::path::Path::new(&folder).join(file)).unwrap();
+                };
+                save(&mut h, "1-plan");
+                for (i, id) in ids(&h, "section").into_iter().enumerate() {
+                    h.state_mut().open_sheet(Sheet::Section(id));
+                    save(&mut h, if i == 0 { "2-section" } else { "3-elevation" });
                 }
-                h.render().unwrap().save(std::path::Path::new(&folder).join(format!("{look}-{layout}-{name}.png"))).unwrap();
-            };
-            save(&mut h, "1-plan");
-            for (i, id) in ids(&h, "section").into_iter().enumerate() {
-                h.state_mut().open_sheet(Sheet::Section(id));
-                save(&mut h, if i == 0 { "2-section" } else { "3-elevation" });
             }
         }
     }

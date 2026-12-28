@@ -9680,8 +9680,8 @@ msgstr "Válec"
 msgid "Cyrillic Upper"
 msgstr ""
 
-#: crates/core/src/render.rs:10613
-#: crates/core/src/render.rs:11143
+#: crates/core/src/render.rs:10617
+#: crates/core/src/render.rs:11147
 msgid "DN"
 msgstr "DOLŮ"
 
@@ -21589,7 +21589,7 @@ msgid "N/S"
 msgstr ""
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:7895
+#: crates/core/src/render.rs:7899
 msgid "NOT ENCLOSED"
 msgstr "NEUZAVŘENÝ OBVOD"
 
@@ -27356,8 +27356,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:7895
-#: crates/core/src/render.rs:8252
+#: crates/core/src/render.rs:7899
+#: crates/core/src/render.rs:8256
 msgid "REDUNDANT"
 msgstr "NADBYTEČNÁ"
 
@@ -31805,8 +31805,8 @@ msgid "Show the selected elements in a view of the model"
 msgstr ""
 
 #: crates/ui-egui/src/settings.rs:984
-msgid "Show the view's name in the corner of plans"
-msgstr "Zobrazit název pohledu v rohu půdorysů"
+msgid "Show the view's name in the corner of plans, sections and elevations"
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:7689
 msgid "Show the {} tab"
@@ -35617,8 +35617,8 @@ msgid "The name `{}` is already in use."
 msgstr "Název `{}` se již používá."
 
 #: crates/ui-egui/src/settings.rs:985
-msgid "The name of the floor plan or ceiling plan in its bottom left corner. It is drawn on the screen only, and the view's tab names it too"
-msgstr "Název půdorysu nebo půdorysu podhledu v jeho levém dolním rohu. Kreslí se pouze na obrazovce a název pohledu uvádí také jeho karta"
+msgid "The name of the plan, section or elevation in its bottom left corner. It is drawn on the screen only, and the view's tab names it too"
+msgstr ""
 
 #: crates/ui-egui/src/editor.rs:1189
 msgid "The nearest point of a symbolic line"
@@ -38396,8 +38396,8 @@ msgstr ""
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:10613
-#: crates/core/src/render.rs:11143
+#: crates/core/src/render.rs:10617
+#: crates/core/src/render.rs:11147
 msgid "UP"
 msgstr "NAHORU"
 
@@ -41576,7 +41576,7 @@ msgid "circle"
 msgstr "kružnice"
 
 #: crates/ui-egui/src/clipboard.rs:587
-#: crates/ui-egui/src/section.rs:1062
+#: crates/ui-egui/src/section.rs:1066
 msgid "click a level line"
 msgstr ""
 
@@ -42512,7 +42512,7 @@ msgstr ""
 
 #: crates/ui-egui/src/orbit.rs:4232
 #: crates/ui-egui/src/paper.rs:405
-#: crates/ui-egui/src/section.rs:1086
+#: crates/ui-egui/src/section.rs:1090
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr "tento nástroj funguje v půdorysných pohledech: otevřete některý z Prohlížeče projektu"
 
@@ -56147,3 +56147,9 @@ msgstr ""
 #: crates/core/src/codes.rs:661
 #~ msgid "The flow method, the maximum speed, the minimum pressure at a fixture, and the equivalent lengths of pipes and fittings."
 #~ msgstr ""
+#: crates/ui-egui/src/settings.rs:984
+#~ msgid "Show the view's name in the corner of plans"
+#~ msgstr "Zobrazit název pohledu v rohu půdorysů"
+#: crates/ui-egui/src/settings.rs:985
+#~ msgid "The name of the floor plan or ceiling plan in its bottom left corner. It is drawn on the screen only, and the view's tab names it too"
+#~ msgstr "Název půdorysu nebo půdorysu podhledu v jeho levém dolním rohu. Kreslí se pouze na obrazovce a název pohledu uvádí také jeho karta"

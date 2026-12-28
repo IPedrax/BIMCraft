@@ -9680,8 +9680,8 @@ msgstr "Walec"
 msgid "Cyrillic Upper"
 msgstr "Wielkie litery cyrylicy"
 
-#: crates/core/src/render.rs:10613
-#: crates/core/src/render.rs:11143
+#: crates/core/src/render.rs:10617
+#: crates/core/src/render.rs:11147
 msgid "DN"
 msgstr "DN"
 
@@ -21589,7 +21589,7 @@ msgid "N/S"
 msgstr "Północ/południe"
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:7895
+#: crates/core/src/render.rs:7899
 msgid "NOT ENCLOSED"
 msgstr "NIEZAMKNIĘTE"
 
@@ -27356,8 +27356,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:7895
-#: crates/core/src/render.rs:8252
+#: crates/core/src/render.rs:7899
+#: crates/core/src/render.rs:8256
 msgid "REDUNDANT"
 msgstr "NADMIAROWE"
 
@@ -31805,8 +31805,8 @@ msgid "Show the selected elements in a view of the model"
 msgstr ""
 
 #: crates/ui-egui/src/settings.rs:984
-msgid "Show the view's name in the corner of plans"
-msgstr "Pokaż nazwę widoku w rogu rzutów"
+msgid "Show the view's name in the corner of plans, sections and elevations"
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:7689
 msgid "Show the {} tab"
@@ -35617,8 +35617,8 @@ msgid "The name `{}` is already in use."
 msgstr "Nazwa `{}` jest już używana."
 
 #: crates/ui-egui/src/settings.rs:985
-msgid "The name of the floor plan or ceiling plan in its bottom left corner. It is drawn on the screen only, and the view's tab names it too"
-msgstr "Nazwa rzutu lub rzutu sufitu podwieszanego, wyświetlana w lewym dolnym rogu. Jest rysowana tylko na ekranie, a nazwa widoku pojawia się również na jego karcie"
+msgid "The name of the plan, section or elevation in its bottom left corner. It is drawn on the screen only, and the view's tab names it too"
+msgstr ""
 
 #: crates/ui-egui/src/editor.rs:1189
 msgid "The nearest point of a symbolic line"
@@ -38396,8 +38396,8 @@ msgstr "Typy oddzielone przecinkami (puste: wszystkie):"
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:10613
-#: crates/core/src/render.rs:11143
+#: crates/core/src/render.rs:10617
+#: crates/core/src/render.rs:11147
 msgid "UP"
 msgstr "GÓRA"
 
@@ -41576,7 +41576,7 @@ msgid "circle"
 msgstr "okrąg"
 
 #: crates/ui-egui/src/clipboard.rs:587
-#: crates/ui-egui/src/section.rs:1062
+#: crates/ui-egui/src/section.rs:1066
 msgid "click a level line"
 msgstr "kliknij linię poziomu"
 
@@ -42512,7 +42512,7 @@ msgstr "projekt nie zawiera poziomu ani płaszczyzny odniesienia do ustawienia"
 
 #: crates/ui-egui/src/orbit.rs:4232
 #: crates/ui-egui/src/paper.rs:405
-#: crates/ui-egui/src/section.rs:1086
+#: crates/ui-egui/src/section.rs:1090
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr "to narzędzie działa w widokach rzutu: otwórz taki widok z Przeglądarki projektu"
 
@@ -56421,3 +56421,9 @@ msgstr ""
 #: crates/core/src/codes.rs:661
 #~ msgid "The flow method, the maximum speed, the minimum pressure at a fixture, and the equivalent lengths of pipes and fittings."
 #~ msgstr "Metoda przepływu, maksymalna prędkość, minimalne ciśnienie przy urządzeniu oraz długości równoważne rur i kształtek."
+#: crates/ui-egui/src/settings.rs:984
+#~ msgid "Show the view's name in the corner of plans"
+#~ msgstr "Pokaż nazwę widoku w rogu rzutów"
+#: crates/ui-egui/src/settings.rs:985
+#~ msgid "The name of the floor plan or ceiling plan in its bottom left corner. It is drawn on the screen only, and the view's tab names it too"
+#~ msgstr "Nazwa rzutu lub rzutu sufitu podwieszanego, wyświetlana w lewym dolnym rogu. Jest rysowana tylko na ekranie, a nazwa widoku pojawia się również na jego karcie"

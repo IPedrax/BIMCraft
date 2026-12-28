@@ -9681,8 +9681,8 @@ msgstr "Цилиндр"
 msgid "Cyrillic Upper"
 msgstr "Прописные кириллические буквы"
 
-#: crates/core/src/render.rs:10613
-#: crates/core/src/render.rs:11143
+#: crates/core/src/render.rs:10617
+#: crates/core/src/render.rs:11147
 msgid "DN"
 msgstr "ВНИЗ"
 
@@ -21590,7 +21590,7 @@ msgid "N/S"
 msgstr "С/Ю"
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:7895
+#: crates/core/src/render.rs:7899
 msgid "NOT ENCLOSED"
 msgstr "НЕ ЗАМКНУТО"
 
@@ -27357,8 +27357,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:7895
-#: crates/core/src/render.rs:8252
+#: crates/core/src/render.rs:7899
+#: crates/core/src/render.rs:8256
 msgid "REDUNDANT"
 msgstr "ИЗБЫТОЧНОЕ"
 
@@ -31806,8 +31806,8 @@ msgid "Show the selected elements in a view of the model"
 msgstr ""
 
 #: crates/ui-egui/src/settings.rs:984
-msgid "Show the view's name in the corner of plans"
-msgstr "Показывать имя вида в углу плана"
+msgid "Show the view's name in the corner of plans, sections and elevations"
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:7689
 msgid "Show the {} tab"
@@ -35618,8 +35618,8 @@ msgid "The name `{}` is already in use."
 msgstr "Имя «{}» уже используется."
 
 #: crates/ui-egui/src/settings.rs:985
-msgid "The name of the floor plan or ceiling plan in its bottom left corner. It is drawn on the screen only, and the view's tab names it too"
-msgstr "Имя плана этажа или потолка в левом нижнем углу. Видно только на экране. Имя также указано на вкладке вида"
+msgid "The name of the plan, section or elevation in its bottom left corner. It is drawn on the screen only, and the view's tab names it too"
+msgstr ""
 
 #: crates/ui-egui/src/editor.rs:1189
 msgid "The nearest point of a symbolic line"
@@ -38397,8 +38397,8 @@ msgstr "Типы через запятую (пусто — все):"
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:10613
-#: crates/core/src/render.rs:11143
+#: crates/core/src/render.rs:10617
+#: crates/core/src/render.rs:11147
 msgid "UP"
 msgstr "ВВЕРХ"
 
@@ -41577,7 +41577,7 @@ msgid "circle"
 msgstr "окружность"
 
 #: crates/ui-egui/src/clipboard.rs:587
-#: crates/ui-egui/src/section.rs:1062
+#: crates/ui-egui/src/section.rs:1066
 msgid "click a level line"
 msgstr "Укажите линию уровня"
 
@@ -42513,7 +42513,7 @@ msgstr "в проекте нет доступных уровней или опо
 
 #: crates/ui-egui/src/orbit.rs:4232
 #: crates/ui-egui/src/paper.rs:405
-#: crates/ui-egui/src/section.rs:1086
+#: crates/ui-egui/src/section.rs:1090
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr "Инструмент работает на плане. Откройте план в диспетчере проекта"
 
@@ -46291,3 +46291,9 @@ msgstr ""
 #: crates/core/src/codes.rs:661
 #~ msgid "The flow method, the maximum speed, the minimum pressure at a fixture, and the equivalent lengths of pipes and fittings."
 #~ msgstr "Метод расчёта расхода, предельная скорость, минимальное давление у прибора и эквивалентные длины труб и фитингов."
+#: crates/ui-egui/src/settings.rs:984
+#~ msgid "Show the view's name in the corner of plans"
+#~ msgstr "Показывать имя вида в углу плана"
+#: crates/ui-egui/src/settings.rs:985
+#~ msgid "The name of the floor plan or ceiling plan in its bottom left corner. It is drawn on the screen only, and the view's tab names it too"
+#~ msgstr "Имя плана этажа или потолка в левом нижнем углу. Видно только на экране. Имя также указано на вкладке вида"
