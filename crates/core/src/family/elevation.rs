@@ -54,7 +54,7 @@ impl SeenFrom {
     }
 }
 
-/// A straight piece of a symbol on an upright plane, or a chord of its arc.
+/// A straight piece of a symbol on an upright plane, or a chord of its arc or its curve.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FacingLine {
     pub ends: [P3; 2],
@@ -382,14 +382,14 @@ impl Family {
         FacingLines { lines, solids, lifts: Mutex::default() }
     }
 
-    /// Whether symbol `sym` may be drawn on what it names: a line or an arc, on a plane or a reference line's plane the family
+    /// Whether symbol `sym` may be drawn on what it names: a line, an arc or a curve, on a plane or a reference line's plane the family
     /// has, in a family of the model rather than of paper.
     pub(super) fn check_symbol_host(&self, sym: &Symbol) -> Result<(), String> {
         if !sym.hosted() {
             return if sym.seen_from.is_both() {
                 Ok(())
             } else {
-                Err("`seen_from` is for a line or an arc on an upright `host`: give it one, or leave `seen_from` out".into())
+                Err("`seen_from` is for a line, an arc or a curve on an upright `host`: give it one, or leave `seen_from` out".into())
             };
         }
         if self.is_paper() || self.is_profile() {
@@ -397,7 +397,8 @@ impl Family {
         }
         if sym.text.is_some() || sym.dot.is_some() || sym.fill.is_some() {
             return Err(
-                "a `line` or an `arc` may be drawn on a `host`; a text, a dot and a fill are the plan's: leave its `host` out".into()
+                "a `line`, an `arc` or a `curve` may be drawn on a `host`; a text, a dot and a fill are the plan's: leave its `host` out"
+                    .into(),
             );
         }
         let on = self.frame(&sym.host).map_err(|e| format!("what it is drawn on, {e}"))?;
