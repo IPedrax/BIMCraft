@@ -187,6 +187,7 @@ mod tests;
 mod textformat;
 mod texttypes;
 mod titlebar;
+mod tool_views;
 mod triad;
 mod typeprops;
 mod underlay;
@@ -6516,39 +6517,15 @@ impl BimApp {
         self.snap_once = None;
         // A ruler belongs to the view it was laid in.
         self.measured = None;
-        // The tools that pick points work in plans (Text in sections and on sheets too, Spot
-        // Elevation in sections, Demolish in sections and 3D); any other view takes clicks to select.
-        let works = match sheet {
-            Sheet::Plan(_) | Sheet::Ceiling(_) => true,
-            // Pipes, ducts, cable trays and conduits are drawn in every view.
-            Sheet::Section(_) | Sheet::View3D if route_draw::routes(&self.tool) => true,
-            Sheet::Section(_) => {
-                matches!(
-                    self.tool,
-                    Tool::Text | Tool::Spot | Tool::Demolish | Tool::CurtainGrid { .. } | Tool::CurtainSegment { .. } | Tool::WallReveal
-                )
-            }
-            Sheet::View3D => matches!(
-                self.tool,
-                Tool::Demolish
-                    | Tool::Paint
-                    | Tool::Unpaint
-                    | Tool::CurtainGrid { .. }
-                    | Tool::CurtainSegment { .. }
-                    | Tool::WallReveal
-                    | Tool::Door
-                    | Tool::Window
-                    | Tool::Move(_)
-                    | Tool::Copy(_)
-                    | Tool::Rotate { .. }
-                    | Tool::Mirror { .. }
-            ),
-            Sheet::Paper(_) => self.tool == Tool::Text,
-            _ => false,
-        };
+        // A tool that works in the view opened stays in hand; another ends, and says where it works.
         // (A sketch is held in its plan: it takes the window back, with its tool, [`BimApp::track_sketch`].)
-        if !works && self.tool != Tool::Level && self.sketch_plan().is_none() {
-            self.tool = Tool::Modify;
+        if self.tool != Tool::Level && self.sketch_plan().is_none() {
+            if let Some(text) = self.tool_elsewhere(sheet) {
+                self.status = Status { text: t(text).into(), error: false, folders: Vec::new() };
+            }
+            if !self.tool_works_in(sheet) {
+                self.tool = Tool::Modify;
+            }
         }
         match &mut self.tool {
             Tool::Wall(chain) => chain.clear(),
@@ -6561,12 +6538,7 @@ impl BimApp {
             }
             Tool::Grade(_, start) => *start = None,
             // What it aimed at was the other view's; the run's height goes on.
-            Tool::WallReveal => {
-                self.reveal.aim = None;
-                if matches!(sheet, Sheet::Plan(_) | Sheet::Ceiling(_)) {
-                    self.status = Status { text: t(orbit::reveals::REVEAL_ELSEWHERE).into(), error: true, folders: Vec::new() };
-                }
-            }
+            Tool::WallReveal => self.reveal.aim = None,
             Tool::InterpolatePoint(_, picked) => picked.clear(),
             Tool::Stair(pts)
             | Tool::Ramp(pts)
@@ -10924,6 +10896,9 @@ impl BimApp {
         if self.picking_pattern_lines() {
             return msg!("Select fill pattern lines then press Enter");
         }
+        if let Some(elsewhere) = self.tool_elsewhere(self.sheet) {
+            return elsewhere;
+        }
         match self.tool {
             Tool::PatternCorner(None) => return msg!("Click on Bottom Left Corner"),
             Tool::PatternCorner(Some(_)) => return msg!("Click on Top Right Corner"),
@@ -10949,9 +10924,6 @@ impl BimApp {
             }
             (Sheet::Section(_) | Sheet::Paper(_), Tool::Text) => {
                 return msg!("Type the note in the Options Bar, then click where it goes.");
-            }
-            (view, Tool::GraphicLegend) if !matches!(view, Sheet::Drafting(_)) => {
-                return msg!("Graphic Legend is placed in a drafting view: open one from the Project Browser.");
             }
             (Sheet::Section(_) | Sheet::Paper(_), Tool::Component) if self.placing_annotation().is_some() => {
                 return msg!("Click where the annotation symbol goes.");
@@ -10985,13 +10957,6 @@ impl BimApp {
             (Sheet::Section(_), Tool::Align(Some(_))) => {
                 return msg!("Pick a line of a wall's or a roof's pattern: the whole pattern turns and moves onto the reference.");
             }
-            (Sheet::Section(_), Tool::Rotate { .. }) if self.picked_pattern().is_some() => {}
-            (Sheet::Section(_), Tool::DetailLine(_) | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::MaterialTag | Tool::Keynote) => {}
-            // Pipes, ducts, cable trays and conduits are drawn in every view; the 3D view takes the other runs too.
-            (Sheet::Section(_), tool) if route_draw::routes(tool) => {}
-            (Sheet::View3D, Tool::Run(..)) => {}
-            // Demolish picks in these views as it does in a plan; Paint in the 3D view alone.
-            (Sheet::View3D | Sheet::Section(_), Tool::Demolish) | (Sheet::View3D, Tool::Paint | Tool::Unpaint) => {}
             // Shape Editing works on the floor's top in the 3D view too.
             (Sheet::View3D, Tool::ModifySubElements) => {
                 return msg!(
@@ -11003,16 +10968,6 @@ impl BimApp {
                     "Click points along what to measure: each length and the total read beside them. Click the first point again to close it and read its area; Enter ends the chain, Esc clears it."
                 );
             }
-            (
-                Sheet::View3D,
-                Tool::AddPoint
-                | Tool::AddRemovePoint
-                | Tool::AddSplitLine(_)
-                | Tool::Attach
-                | Tool::JoinRoofs
-                | Tool::Trim(_)
-                | Tool::TrimTo { .. },
-            ) => {}
             (Sheet::View3D, Tool::Paste) => return msg!("Click on the work plane where the pasted elements go. Esc cancels."),
             (Sheet::View3D | Sheet::Section(_), Tool::WallSweep) => {
                 return msg!("Point to a wall: the sweep follows the cursor on the face it is on, halftone. Click to place it; Esc ends.");
@@ -11022,25 +10977,19 @@ impl BimApp {
                     "Point to a wall: the groove lights up where a click would cut it. Click off the walls or press Esc to finish."
                 );
             }
-            (Sheet::View3D, Tool::Fascia) => {
+            (Sheet::View3D | Sheet::Section(_), Tool::Fascia) => {
                 return msg!(
                     "Point to a roof's eave or gable: the edge nearest the cursor lights (its underside or its top). Click to hang a fascia from it, click one that has it to take it off; Esc ends."
                 );
             }
-            (Sheet::Section(_), Tool::Fascia) => return msg!("Roof: Fascia works in 3D views: open one from the Project Browser."),
-            (Sheet::View3D, Tool::Gutter) => {
+            (Sheet::View3D | Sheet::Section(_), Tool::Gutter) => {
                 return msg!(
                     "Point to a roof's eave edge or a fascia's edge: it lights where the gutter will hang. Click to add it, click one that has it to take it off; Esc ends."
                 );
             }
-            (Sheet::View3D, Tool::Downspout) => {
+            (Sheet::View3D | Sheet::Section(_), Tool::Downspout) => {
                 return msg!("Point to a gutter: the line its downspout will run down lights. Click to place it; Esc ends.");
             }
-            (Sheet::Section(_), Tool::Downspout) => {
-                return msg!("Roof: Downspout works in 3D views: open one from the Project Browser.");
-            }
-            (Sheet::Section(_), Tool::Gutter) => return msg!("Roof: Gutter works in 3D views: open one from the Project Browser."),
-            (Sheet::View3D | Sheet::Section(_), Tool::Soffit) => return SOFFIT_IN_PLAN,
             (Sheet::View3D, Tool::Door | Tool::Window) => {
                 return msg!("Point at a wall: the opening shows where a click puts it. Space flips it; Esc stops.");
             }
@@ -11061,18 +11010,6 @@ impl BimApp {
                 return msg!(
                     "Click where the new level goes: at the height of what is under the cursor, or, turned to a side with the triad, anywhere."
                 );
-            }
-            // A paste follows the cursor in these views as in a plan; a section's level lines are picked.
-            (Sheet::Section(_) | Sheet::Paper(_), Tool::Paste) | (Sheet::Section(_), Tool::PickLevel) => {}
-            // These go on a sheet: their prompts follow.
-            (Sheet::Paper(_), Tool::Table | Tool::Legend | Tool::NoteBlock) => {}
-            // Modify | Wall Sweeps' tools work where a sweep shows: their prompts follow.
-            (Sheet::View3D, Tool::SweepReturns { .. } | Tool::SweepWalls { .. } | Tool::FasciaSegments { .. }) => {}
-            (Sheet::Section(_), Tool::SweepReturns { .. } | Tool::SweepWalls { .. } | Tool::FasciaSegments { .. }) => {
-                return msg!("This tool works in 3D views: open one from the Project Browser.");
-            }
-            (Sheet::View3D | Sheet::Section(_) | Sheet::Paper(_), _) => {
-                return msg!("This tool works in plan views: open one from the Project Browser.");
             }
             _ => {}
         }

@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use crate::geom::{P2, Region};
 use crate::ids::Id;
 use crate::model::{Element, Model, Roof, TOL};
-use crate::view3d::P3;
+use crate::view3d::{P3, Sight};
 use crate::walls::sweeps::{Built, across};
 
 /// How many gutters one roof holds.
@@ -519,17 +519,18 @@ fn line_among(m: &Model, r: &Roof, k: usize, (a, b): (P2, P2), on: GutterOn, cor
     Some([[a.0 + n.0, a.1 + n.1, z], [b.0 + n.0, b.1 + n.1, z]])
 }
 
-/// The horizontal edge a gutter can hang on nearest pixel `at` of a 3D view seen by `cam`, within `within` pixels, of the
+/// The horizontal edge a gutter can hang on nearest pixel `at` of a view as `sight` sees it, within `within` pixels, of the
 /// roofs `shown`: a roof's eave at its underside or top, or an edge of the fascia there (a corner of its outline), as the
 /// roof's id, the eave's number, which, and the fascia's corner. Of two as near, the nearer the camera; what the Gutter
 /// tool picks, as Revit hangs a gutter on the edge clicked.
 pub fn host_at(
     m: &Model,
-    cam: &crate::view3d::Camera,
+    sight: impl Into<Sight>,
     at: (f64, f64),
     within: f64,
     shown: &dyn Fn(Id) -> bool,
 ) -> Option<(Id, usize, GutterOn, Option<usize>)> {
+    let sight = sight.into();
     let mut best: Option<(f64, f64, Id, usize, GutterOn, Option<usize>)> = None;
     for rid in m.rare("roof") {
         let Some(Element::Roof(r)) = m.elements.get(rid) else { continue };
@@ -538,17 +539,13 @@ pub fn host_at(
         }
         let along = crate::fascia::edge_runs(m, r);
         for k in crate::fascia::eaves(m, r) {
-            let Some(run) = along.get(k).copied().flatten() else { continue };
+            let Some(run) = along.get(k).copied().flatten().filter(|_| crate::fascia::faces(&sight, r, k)) else { continue };
             // The fascia's profile worked out once for the eave, not again for each of its corners.
             let all = crate::fascia::corners(m, r, k);
             let hosts =
                 [(GutterOn::Bottom, None), (GutterOn::Top, None)].into_iter().chain((0..all.len()).map(|c| (GutterOn::Fascia, Some(c))));
             for (on, corner) in hosts {
-                let Some([p, q]) = line_among(m, r, k, run, on, corner, &all) else { continue };
-                let (p, q) = (cam.project(p), cam.project(q));
-                if ![p.0, p.1, p.2, q.0, q.1, q.2].iter().all(|v| v.is_finite()) {
-                    continue;
-                }
+                let Some([p, q]) = line_among(m, r, k, run, on, corner, &all).and_then(|l| sight.line(l)) else { continue };
                 let gap = crate::geom::dist_to_segment(P2(at.0, at.1), P2(p.0, p.1), P2(q.0, q.1));
                 let near = p.2.max(q.2);
                 if gap <= within && best.is_none_or(|(bg, bn, ..)| gap < bg - 0.5 || (gap <= bg + 0.5 && near > bn)) {
@@ -569,14 +566,15 @@ const RIGHT_ON: f64 = 3.0;
 /// edge has a gutter of the type already, which the click takes off, it is the edge found.
 pub fn host_for(
     m: &Model,
-    cam: &crate::view3d::Camera,
+    sight: impl Into<Sight>,
     at: (f64, f64),
     within: f64,
     shown: &dyn Fn(Id) -> bool,
     type_name: &str,
     hung: Option<(Id, crate::ids::Guid)>,
 ) -> Option<(Id, usize, GutterOn, Option<usize>)> {
-    let found = host_at(m, cam, at, within, shown)?;
+    let sight = sight.into();
+    let found = host_at(m, sight, at, within, shown)?;
     let (id, k, on, corner) = found;
     let Some(Element::Roof(r)) = m.elements.get(id) else { return Some(found) };
     let run = hung.filter(|(roof, _)| *roof == id).and_then(|(_, guid)| r.gutters.iter().find(|g| g.guid == guid));
@@ -587,7 +585,7 @@ pub fn host_for(
     };
     let has = r.gutters.iter().any(|g| g.type_name == type_name && g.on == on && g.corner == corner && g.edges.contains(&k));
     let gap = |on, corner| -> Option<f64> {
-        let [p, q] = host_line(m, id, k, on, corner)?.map(|p| cam.project(p));
+        let [p, q] = host_line(m, id, k, on, corner)?.map(|p| sight.project(p));
         let gap = crate::geom::dist_to_segment(P2(at.0, at.1), P2(p.0, p.1), P2(q.0, q.1));
         gap.is_finite().then_some(gap)
     };

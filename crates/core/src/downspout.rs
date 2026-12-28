@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::geom::P2;
 use crate::ids::{Guid, Id};
 use crate::model::{Element, Model, Roof, TOL};
-use crate::view3d::P3;
+use crate::view3d::{P3, Sight};
 use crate::walls;
 
 /// The type a new project has.
@@ -603,10 +603,11 @@ pub(crate) fn keep(
     notes
 }
 
-/// The place on a gutter nearest pixel `at` of a 3D view seen by `cam`, within `within` pixels, of the roofs `shown`: the
+/// The place on a gutter nearest pixel `at` of a view as `sight` sees it, within `within` pixels, of the roofs `shown`: the
 /// roof's id and the place on its eave, to the millimetre, as `downspout` takes them. What the Downspout tool picks; of two as
 /// near, the nearer the camera.
-pub fn pick(m: &Model, cam: &crate::view3d::Camera, at: (f64, f64), within: f64, shown: &dyn Fn(Id) -> bool) -> Option<(Id, P2)> {
+pub fn pick(m: &Model, sight: impl Into<Sight>, at: (f64, f64), within: f64, shown: &dyn Fn(Id) -> bool) -> Option<(Id, P2)> {
+    let sight = sight.into();
     let mut best: Option<(f64, f64, Id, P2)> = None;
     for id in m.rare("roof") {
         let Some(Element::Roof(r)) = m.elements.get(id) else { continue };
@@ -623,18 +624,15 @@ pub fn pick(m: &Model, cam: &crate::view3d::Camera, at: (f64, f64), within: f64,
         let along = crate::fascia::edge_runs(m, r);
         for (k, (g, mouth)) in edges {
             let Some((a, b)) = along.get(k).copied().flatten().filter(|(a, b)| a.dist(*b) > TOL) else { continue };
-            if crate::fascia::not_an_eave(m, r, k).is_some() {
+            if crate::fascia::not_an_eave(m, r, k).is_some() || !crate::fascia::faces(&sight, r, k) {
                 continue;
             }
             let o = crate::gutter::outlet_on(m, r, g, k, (a, b), mouth, a);
             let lift = |q: P2| {
                 let q = q + o.outward() * o.out;
-                cam.project([q.0, q.1, o.z])
+                [q.0, q.1, o.z]
             };
-            let (p, q) = (lift(a), lift(b));
-            if ![p.0, p.1, p.2, q.0, q.1, q.2].iter().all(|v| v.is_finite()) {
-                continue;
-            }
+            let Some([p, q]) = sight.line([lift(a), lift(b)]) else { continue };
             let t = crate::geom::param_on_segment(P2(at.0, at.1), P2(p.0, p.1), P2(q.0, q.1)).clamp(0.0, 1.0);
             let on = (p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t);
             let gap = P2(at.0, at.1).dist(P2(on.0, on.1));
@@ -643,7 +641,7 @@ pub fn pick(m: &Model, cam: &crate::view3d::Camera, at: (f64, f64), within: f64,
                 continue;
             }
             // Nearness runs straight across the picture of a line, so this is the place under that pixel.
-            let [x, y, _] = cam.point_at(on, near);
+            let [x, y, _] = sight.point_at(on, near);
             // Clear of its ends, where two eaves are as near and the pipe would hang from the mitre.
             let clear = CORNER.min(a.dist(b) / 2.0);
             let along = (P2(x, y) - a).dot(o.along()).round().clamp(clear, a.dist(b) - clear);

@@ -13,41 +13,6 @@ use serde_json::json;
 use crate::canvas::{self, PICK, Place, click_modifiers, color, pos};
 use crate::{BimApp, Status, Tool};
 
-/// The tools that draw in a drafting view: annotation and what edits it. The rest need a model, and say so.
-fn draws_here(app: &BimApp) -> bool {
-    // An annotation family's symbol or a detail item, both of which the Component tool places.
-    if app.tool == Tool::Component {
-        return app.placing_annotation().is_some() || app.placing_detail_item().is_some();
-    }
-    matches!(
-        &app.tool,
-        Tool::Modify
-            | Tool::Move(_)
-            | Tool::Copy(_)
-            | Tool::Rotate { .. }
-            | Tool::Mirror { .. }
-            | Tool::Text
-            | Tool::DetailLine(_)
-            | Tool::Dimension(..)
-            | Tool::Angular(_)
-            | Tool::Round(..)
-            | Tool::DetailGroup
-            | Tool::RepeatingDetail(_)
-            | Tool::Table
-            | Tool::Legend
-            | Tool::GraphicLegend
-            | Tool::NoteBlock
-            | Tool::Measure(_)
-            | Tool::Split
-            | Tool::Trim(_)
-            | Tool::TrimTo { .. }
-            | Tool::Offset
-            | Tool::Linework
-            | Tool::SketchLine(_)
-            | Tool::SketchPick
-    )
-}
-
 impl BimApp {
     /// Places the Graphic Legend of the door or window chosen in the Options Bar at `at` in drafting view `view`, then selects
     /// it and returns to Modify.
@@ -120,12 +85,8 @@ impl BimApp {
         if let Some(at) = self.clicked_at(&response) {
             let q = (at.x - rect.min.x, at.y - rect.min.y);
             let mm = view.mm(q);
-            if !draws_here(self) {
-                self.status = Status {
-                    text: crate::lang::t("This tool needs a plan, a section or the 3D view: open one to use it.").into(),
-                    error: true,
-                    folders: Vec::new(),
-                };
+            if self.click_elsewhere(crate::Sheet::Drafting(id)) {
+                // Said where it does.
             } else if matches!(self.tool, Tool::Table) {
                 self.place_table_in_view(id, mm, TableKind::Table);
             } else if matches!(self.tool, Tool::Legend) {

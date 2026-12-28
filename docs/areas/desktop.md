@@ -1632,6 +1632,26 @@ offset from it (`relevel::can_change_level`); the level picked runs `change_leve
 base offset takes up the difference, a top tied to a level stays tied. Doors, windows, hosted components and group members are
 not offered it.
 
+## Where each tool works
+
+`tool_views.rs` has one table of the kinds of view each tool works in (`views`: plans and ceiling plans, sections and
+elevations, the 3D view, drafting views, sheets), with no catch-all, so a new tool doesn't build until it says. Three things
+read it: the status bar's prompt in a view the tool doesn't work in, a click there (`click_elsewhere`), which says the same and
+leaves the tool in hand, and what opening another view leaves in hand: a tool that works there stays, its picks begun again,
+and another gives way to Modify, the status bar saying where it works. `tests/tool_views.rs` tries every tool in every kind.
+
+## Tools that pick by a view's camera
+
+Wall: Sweep, Wall: Reveal, Roof: Fascia, Gutter and Downspout, and the tools of Modify | Wall Sweeps and | Fascias take a place
+on the model as the view's camera sees it, so they work alike in the 3D view and in sections and elevations. They have one entry,
+`orbit/by_camera.rs`: a view gives it an `Aim` (the pointer's pixel, the surface under it, what the view shows, and how it sees,
+the core's `view3d::Sight`) and it does the hover, the paint and the click. Modify's pick of a sweep, a fascia or a gutter goes
+through it too, with `Tab` going on to its wall or roof. A tool added to it works in all of these views at once.
+
+A section or an elevation offers only what it shows: an edge within its crop and depth, not behind its line, on a roof it doesn't
+hide. Of eaves on one line the nearer is taken. One that looks away from the view, or is seen end on, isn't offered, and a click on it
+says to use a view it faces. An eave hidden behind another roof or a wall is still offered, as in the 3D view.
+
 ## Drawing tools in sections and elevations
 
 Aligned/Linear Dimension picks levels, grids perpendicular to the view line, that view's detail-line references or endpoints, and the lines of the wall, floor, ceiling, column, door or window under the cursor that the view sees edge on: their tops and bottoms (a sill, a head, a slab's faces), and their faces, ends and jambs standing square to the view line (`drawing_plane::references`; issue 682). Pick references, then click away to place; Space cycles placement modes. Dimension types and instance text use the existing Properties controls. These dimensions follow their references but do not drive geometry, lock it or impose equality yet. Mesh silhouettes, oblique grids and datum display endpoints are not dimension references.

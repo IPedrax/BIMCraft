@@ -187,17 +187,12 @@ impl BimApp {
         self.orbit.sweep_edit.cutter
     }
 
-    /// The sweep tools' look at what is under pixel `at` of the 3D view showing `base`: the surface under it, and for Modify
-    /// Returns the selected sweep's end nearest it.
-    pub(super) fn sweep_edit_hover(&mut self, base: &Model, at: Option<(f64, f64)>) {
+    /// The sweep tools' look at what is under the pointer: the surface there, and for Modify Returns the selected sweep's end
+    /// nearest it.
+    pub(super) fn sweep_edit_hover(&mut self, aim: &by_camera::Aim) {
+        let base = aim.model;
         let tools = matches!(self.tool, Tool::Modify | Tool::SweepReturns { .. } | Tool::SweepWalls { .. });
-        let under = at.filter(|_| tools).and_then(|at| {
-            let o = &self.orbit;
-            let cam = o.camera?;
-            let scene = o.scene.as_ref().map(|(_, s)| s.as_ref());
-            let hit = o.picker.as_ref()?.surface(scene, &cam, at)?;
-            Some((hit.id, hit.at))
-        });
+        let under = aim.on.filter(|_| tools).map(|on| (on.id, on.at));
         // Off everything the last point stays, as Wall: Sweep keeps its aim, so a click just off the sweep still takes it.
         if under.is_some() || !tools {
             self.orbit.sweep_edit.under = under;
@@ -335,7 +330,8 @@ impl BimApp {
     }
 
     /// The selected sweep marked, the end Modify Returns would change lit, and the cutter for the pointer at `hover`.
-    pub(super) fn paint_sweep_edit(&mut self, ui: &Ui, p: &egui::Painter, screen: &dyn Fn(P3) -> Pos2, hover: Option<Pos2>) {
+    /// `grips`: with the end grips, in a view whose drags move them.
+    pub(crate) fn paint_sweep_edit(&mut self, ui: &Ui, p: &egui::Painter, screen: &dyn Fn(P3) -> Pos2, hover: Option<Pos2>, grips: bool) {
         self.orbit.sweep_edit.cutter = false;
         // The sweep under the pointer, lit in the hover's colour over its wall, which isn't lit.
         if let Some((wall, i)) = self.orbit.sweep_edit.hot.filter(|h| Some(*h) != self.sweep_in_hand()) {
@@ -366,7 +362,7 @@ impl BimApp {
         paint_tris(p, &sweeps::preview(m, wall, &shown), screen, tint);
         // The end grips, and while one is dragged the end where it would stand, with its offset from the wall's end.
         let o = &self.orbit.sweep_edit;
-        for g in grips(m, self.sweep_sel.filter(|_| self.tool == Tool::Modify)) {
+        for g in self::grips(m, self.sweep_sel.filter(|_| grips && self.tool == Tool::Modify)) {
             let held = o.grip.as_ref().filter(|h| h.key == g.key).zip(o.held);
             let at = screen(held.map_or(g.at, |(h, to)| h.at_offset(to)));
             if !at.is_finite() {

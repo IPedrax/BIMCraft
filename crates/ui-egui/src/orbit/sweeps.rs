@@ -7,8 +7,8 @@
 use super::*;
 use crate::profile_pick::Profiles;
 use bimcraft_core::family::profile::{self, Choice};
+use bimcraft_core::walls::Axis;
 use bimcraft_core::walls::sweeps::{self, SweepFace, WallSweep};
-use bimcraft_core::walls::{self, Axis};
 use serde_json::Value;
 
 /// The sweep a click in the 3D view would add: what `wall_sweep` would be given, and its triangles where it builds.
@@ -26,30 +26,15 @@ impl BimApp {
         picked.map(|c| (c.family, c.type_name))
     }
 
-    /// The Wall: Sweep tool's sweep at pixel `at` of the 3D view showing `base`; none while another tool is on, and none
+    /// The Wall: Sweep tool's sweep on the wall under the pointer, on its face there; none while another tool is on, and none
     /// off every wall, so a click on white space places nothing (it finishes the tool, as Revit's does).
-    pub(super) fn sweep_hover(&mut self, base: &Model, at: Option<(f64, f64)>) {
-        if self.tool != Tool::WallSweep {
-            self.orbit.sweep = None;
-            return;
-        }
-        self.orbit.sweep = at.and_then(|at| self.sweep_aim(base, at));
+    pub(super) fn sweep_hover(&mut self, aim: &by_camera::Aim) {
+        let on = aim.on.filter(|_| self.tool == Tool::WallSweep);
+        self.orbit.sweep = on.and_then(|on| self.sweep_aim_on(aim.model, on.id, on.at, on.exterior));
     }
 
-    /// What `wall_sweep` would be given for the wall under pixel `at`: the wall, its face on the cursor's side, the cursor's
-    /// height over the wall's base (whole millimetres); with the sweep it would make.
-    fn sweep_aim(&self, base: &Model, at: (f64, f64)) -> Option<SweepAim> {
-        let orbit = &self.orbit;
-        let cam = orbit.camera?;
-        let scene = orbit.scene.as_ref().map(|(_, s)| s.as_ref());
-        let hit = orbit.picker.as_ref()?.surface(scene, &cam, at)?;
-        let w = base.wall(hit.id)?;
-        // The wall's left is its exterior, as a sweep's faces go.
-        let exterior = Axis::of(w).project(P2(hit.at[0], hit.at[1])).1 >= walls::centre(base, w);
-        self.sweep_aim_on(base, hit.id, hit.at, exterior)
-    }
-
-    /// What `wall_sweep` would be given for wall `id` at `at` on its exterior or interior face, with the sweep it would make.
+    /// What `wall_sweep` would be given for wall `id` at `at` on its exterior or interior face (its height over the wall's base,
+    /// in whole millimetres), with the sweep it would make.
     fn sweep_aim_on(&self, base: &Model, id: Id, at: P3, exterior: bool) -> Option<SweepAim> {
         let w = base.wall(id)?;
         if w.slant != 0.0 {
@@ -87,17 +72,6 @@ impl BimApp {
             json!({"walls": [hit.0], "profile": profile, "type": type_name, "height": height, "face": face})
         };
         Some(SweepAim { params, tris: sweeps::preview(base, hit.0, &sweep) })
-    }
-
-    /// Wall: Sweep in a section or an elevation: the sweep on the face the ray from `a` through `b` (the cursor's, into the
-    /// view) meets first; none off every wall.
-    pub(crate) fn sweep_hover_ray(&mut self, base: &Model, ray: Option<(P3, P3)>, shown: &dyn Fn(Id) -> bool) {
-        if self.tool != Tool::WallSweep {
-            self.orbit.sweep = None;
-            return;
-        }
-        let hit = ray.and_then(|(a, b)| sweeps::wall_on_ray(base, a, b, shown));
-        self.orbit.sweep = hit.and_then(|(id, at, exterior)| self.sweep_aim_on(base, id, at, exterior));
     }
 
     /// The sweep a click would add, halftone, over the picture.

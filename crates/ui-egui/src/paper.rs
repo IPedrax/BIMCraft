@@ -381,13 +381,6 @@ impl BimApp {
                         }
                     }
                 }
-                _ if self.tool == Tool::GraphicLegend => {
-                    self.status = Status {
-                        text: crate::lang::t("Graphic Legend is placed in a drafting view: open one from the Project Browser.").into(),
-                        error: true,
-                        folders: Vec::new(),
-                    };
-                }
                 _ if self.tool == Tool::Table => {
                     let p = view.mm((q.x - rect.min.x, q.y - rect.min.y));
                     self.place_table(id, P2((p.0 * 2.0).round() / 2.0, (p.1 * 2.0).round() / 2.0), bimcraft_core::table::TableKind::Table);
@@ -400,13 +393,7 @@ impl BimApp {
                     let p = view.mm((q.x - rect.min.x, q.y - rect.min.y));
                     self.place_table(id, P2((p.0 * 2.0).round() / 2.0, (p.1 * 2.0).round() / 2.0), bimcraft_core::table::TableKind::Notes);
                 }
-                _ => {
-                    self.status = Status {
-                        text: crate::lang::t("this tool works in plan views: open one from the Project Browser").into(),
-                        error: true,
-                        folders: Vec::new(),
-                    }
-                }
+                _ => self.click_unplaced(Sheet::Paper(id)),
             }
         }
         self.context_menu(&response);

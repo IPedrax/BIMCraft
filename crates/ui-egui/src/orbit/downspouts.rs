@@ -18,6 +18,11 @@ pub(crate) struct DownspoutAim {
     pub(crate) line: Result<Vec<P3>, String>,
 }
 
+/// Whether pixel `at` is on a gutter, whichever way it faces the view of `aim`.
+pub(super) fn on_an_edge(aim: &by_camera::Aim, at: (f64, f64)) -> bool {
+    downspout::pick(aim.model, aim.sight.uncut(), at, REACH, aim.shown).is_some()
+}
+
 impl BimApp {
     /// The downspout type the tool places: the Type Selector's while the project still has it, else its first. None in a
     /// project from before downspouts, which gets one with its first.
@@ -26,13 +31,14 @@ impl BimApp {
         self.types.get("downspout").filter(|t| all.contains_key(*t)).cloned().or_else(|| all.keys().next().cloned())
     }
 
-    /// The tool's aim at pixel `at` of the 3D view showing `base`; none while another tool is on or off every gutter.
-    pub(super) fn downspout_hover(&mut self, base: &Model, at: Option<(f64, f64)>) {
+    /// The tool's aim in the view of `aim`; none while another tool is on or off every gutter.
+    pub(super) fn downspout_hover(&mut self, aim: &by_camera::Aim) {
+        let base = aim.model;
         self.orbit.downspout = None;
         if self.tool != Tool::Downspout {
             return;
         }
-        let Some((roof, at)) = at.zip(self.orbit.camera).and_then(|(at, cam)| downspout::pick(base, &cam, at, REACH, &|_| true)) else {
+        let Some((roof, at)) = aim.at.and_then(|at| downspout::pick(base, aim.sight, at, REACH, aim.shown)) else {
             return;
         };
         let name = self.downspout_type().unwrap_or_else(|| downspout::DEFAULT_TYPE.to_string());
@@ -51,8 +57,8 @@ impl BimApp {
         }
     }
 
-    /// A click of the tool in the 3D view: a downspout where it is lit. Says why where it can't be.
-    pub(crate) fn place_downspout_3d(&mut self) {
+    /// A click of the tool: a downspout where it is lit. Says why where it can't be.
+    pub(crate) fn place_downspout(&mut self) {
         let Some(aim) = self.orbit.downspout.take() else {
             self.status = Status { text: t("Click a roof's gutter to run a downspout from it.").into(), error: true, folders: Vec::new() };
             return;
