@@ -102,6 +102,77 @@ fn a_note_that_is_not_the_chains_stays_when_the_chain_goes() {
     assert_eq!(h.state().status.text, "Saved", "only the chain's own note goes with it");
 }
 
+/// The pointer moved about the plan for `steps` frames, as while working on.
+fn work_on(h: &mut Harness<BimApp>, steps: usize) {
+    for i in 0..steps {
+        hover(h, P2(7000.0 + (i % 2) as f64 * 200.0, 7000.0));
+    }
+}
+
+fn said(h: &mut Harness<BimApp>, text: &str, error: bool) {
+    h.state_mut().status = crate::Status { text: text.into(), error, folders: Vec::new() };
+    h.run();
+}
+
+#[test]
+fn an_error_and_a_note_leave_by_themselves_while_the_work_goes_on() {
+    let mut h = detailed();
+    said(&mut h, "Pictures go in floor plans: open one, then paste.", true);
+    work_on(&mut h, 20);
+    assert!(h.query_by_label("Error").is_some(), "there long enough to be read");
+    work_on(&mut h, 200);
+    assert!(h.state().status.text.is_empty() && h.query_by_label("Error").is_none(), "{}", h.state().status.text);
+    said(&mut h, "Copied 3 elements.", false);
+    work_on(&mut h, 200);
+    assert!(h.state().status.text.is_empty(), "{}", h.state().status.text);
+}
+
+#[test]
+fn a_message_waits_for_the_user_and_under_the_pointer() {
+    let mut h = detailed();
+    said(&mut h, "Pictures go in floor plans: open one, then paste.", true);
+    // Nobody at the machine: it is there when they come back.
+    for _ in 0..300 {
+        h.step();
+    }
+    assert!(h.query_by_label("Error").is_some(), "nobody was there to read it");
+    // Read with the pointer on it: it stays however long that takes.
+    let at = h.get_by_label("Error").rect().center();
+    for i in 0..300 {
+        h.hover_at(at + egui::vec2((i % 2) as f32, 0.0));
+        h.run();
+    }
+    assert!(h.query_by_label("Error").is_some(), "the pointer is on it");
+    // The pointer off it, it is given a moment more and goes.
+    work_on(&mut h, 5);
+    assert!(h.query_by_label("Error").is_some(), "not at once");
+    work_on(&mut h, 200);
+    assert!(h.state().status.text.is_empty(), "{}", h.state().status.text);
+}
+
+#[test]
+fn a_save_that_failed_is_said_until_it_is_dismissed() {
+    let mut h = detailed();
+    let nowhere = std::env::temp_dir().join(format!("bimcraft-no-such-{}", std::process::id())).join("deep").join("house.bimc");
+    assert!(!h.state_mut().save_to(&nowhere));
+    h.run();
+    assert!(h.state().status.error, "{}", h.state().status.text);
+    work_on(&mut h, 400);
+    assert!(h.query_by_label("Error").is_some(), "work that may be lost is said until it is read");
+}
+
+#[test]
+fn the_chain_note_stays_while_the_chain_is_lit() {
+    let mut h = detailed();
+    hover(&mut h, P2(3000.0, 1000.0));
+    key(&mut h, Key::Tab);
+    for i in 0..300 {
+        hover(&mut h, P2(3000.0 + (i % 2) as f64 * 100.0, 1000.0));
+    }
+    assert_eq!(h.state().canvas.chain_members().len(), 4);
+    assert!(h.state().status.text.contains("Chain: 4 lines"), "its keys still work");
+}
+
 #[test]
 fn tab_cycles_a_chain_and_the_elements_under_it() {
     let mut h = app(BOX);

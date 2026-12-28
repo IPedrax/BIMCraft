@@ -7,6 +7,80 @@ use std::path::PathBuf;
 use egui::text::{LayoutJob, TextFormat};
 use egui::{Align, Color32, FontId, Galley, Stroke, Vec2};
 
+/// How long a message in the box over the views is shown, counted only while the user is at work: [`NoteClock::tick`].
+#[derive(Default)]
+pub(crate) struct NoteClock {
+    /// The message the count is of.
+    text: String,
+    /// Seconds it has been shown with the user at work.
+    age: f64,
+    /// When the user last moved the pointer or pressed anything, in the window's time.
+    input: f64,
+    /// A message that stays until it is dismissed, as a save that failed: work may be lost while it goes unread.
+    stays: Option<String>,
+}
+
+impl NoteClock {
+    /// A note's seconds before any for its length.
+    const NOTE: f64 = 4.0;
+    /// An error's: it says why something didn't happen, and is read more slowly.
+    const ERROR: f64 = 6.0;
+    /// Seconds a character adds, and the most a message is given.
+    const PER_CHAR: f64 = 0.05;
+    const MOST: f64 = 20.0;
+    /// How long after the last input the user still counts as at work.
+    const AT_WORK: f64 = 2.0;
+    /// The most one frame counts: a frame that hung is no time the message was read in.
+    const FRAME: f64 = 0.1;
+    /// What a message has left, at least, once the pointer is off it.
+    const AFTER_HELD: f64 = 1.5;
+
+    /// The seconds at work `text` is shown for.
+    pub(crate) fn lasts(text: &str, error: bool) -> f64 {
+        let base = if error { Self::ERROR } else { Self::NOTE };
+        (base + text.chars().count() as f64 * Self::PER_CHAR).min(Self::MOST)
+    }
+
+    /// The message shown now stays until it is dismissed or another takes its place.
+    pub(crate) fn stay(&mut self, text: &str) {
+        self.stays = Some(text.to_string());
+    }
+
+    /// Whether the user counts as at work at `now`, so the box is worth another frame soon.
+    pub(crate) fn counting(&self, now: f64) -> bool {
+        self.stays.is_none() && now - self.input <= Self::AT_WORK
+    }
+
+    /// A frame with `text` shown (none when empty): whether its time is up. `input` is the user doing anything this
+    /// frame; `held` keeps it, as the pointer on it or what it speaks of still being there. Time counts only while the
+    /// user is at work, so a message that came up with nobody there is still there when they are back.
+    pub(crate) fn tick(&mut self, text: &str, error: bool, now: f64, dt: f64, input: bool, held: bool) -> bool {
+        if text != self.text {
+            self.text = text.to_string();
+            self.age = 0.0;
+            self.input = now;
+            if self.stays.as_deref() != Some(text) {
+                self.stays = None;
+            }
+        }
+        if text.is_empty() || self.stays.is_some() {
+            return false;
+        }
+        if input {
+            self.input = now;
+        }
+        let lasts = Self::lasts(text, error);
+        if held {
+            self.age = self.age.min(lasts - Self::AFTER_HELD);
+            return false;
+        }
+        if now - self.input <= Self::AT_WORK {
+            self.age += dt.clamp(0.0, Self::FRAME);
+        }
+        self.age >= lasts
+    }
+}
+
 /// Byte range in the message and the folder it opens.
 pub(crate) type LinkSpan = (Range<usize>, PathBuf);
 
@@ -117,6 +191,52 @@ pub(crate) fn glyph_rect(galley: &Galley, byte_index: usize) -> Option<egui::Rec
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `frames` frames a tenth of a second apart from `now` on; the time when it went, if it did.
+    fn run(c: &mut NoteClock, text: &str, error: bool, mut now: f64, frames: usize, input: bool, held: bool) -> Option<f64> {
+        for _ in 0..frames {
+            now += 0.1;
+            if c.tick(text, error, now, 0.1, input, held) {
+                return Some(now);
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn a_message_is_shown_for_its_length_of_time_at_work() {
+        let mut c = NoteClock::default();
+        let gone = run(&mut c, "Copied.", false, 0.0, 1000, true, false).unwrap();
+        assert!((4.0..5.0).contains(&gone), "{gone}");
+        let mut c = NoteClock::default();
+        let text = "Pictures go in floor plans, sections, elevations, drafting views and sheets: open one, then paste.";
+        let gone = run(&mut c, text, true, 0.0, 1000, true, false).unwrap();
+        assert!((10.0..12.0).contains(&gone), "{gone}");
+        assert!(NoteClock::lasts(&"x".repeat(5000), true) <= 20.0);
+    }
+
+    #[test]
+    fn time_away_and_a_frame_that_hung_do_not_count() {
+        let mut c = NoteClock::default();
+        assert_eq!(run(&mut c, "Copied.", false, 0.0, 10_000, false, false), None, "nobody there");
+        let mut c = NoteClock::default();
+        assert!(!c.tick("Copied.", false, 0.0, 0.0, true, false));
+        assert!(!c.tick("Copied.", false, 60.0, 60.0, true, false), "one long frame is a tenth of a second");
+    }
+
+    #[test]
+    fn a_new_message_starts_again_and_one_held_or_told_to_stay_does_not_go() {
+        let mut c = NoteClock::default();
+        assert_eq!(run(&mut c, "Copied.", false, 0.0, 30, true, false), None);
+        assert_eq!(run(&mut c, "Pasted.", false, 3.0, 30, true, false), None, "its own time from the start");
+        assert_eq!(run(&mut c, "Pasted.", false, 6.0, 1000, true, true), None, "held");
+        let gone = run(&mut c, "Pasted.", false, 106.0, 1000, true, false).unwrap();
+        assert!((107.4..107.8).contains(&gone), "a moment more once let go: {gone}");
+        c.tick("Could not save.", true, 200.0, 0.1, true, false);
+        c.stay("Could not save.");
+        assert_eq!(run(&mut c, "Could not save.", true, 200.0, 10_000, true, false), None);
+        assert!(run(&mut c, "Copied.", false, 2000.0, 1000, true, false).is_some(), "the next one goes as any");
+    }
 
     fn folder(path: &str) -> PathBuf {
         PathBuf::from(path)
