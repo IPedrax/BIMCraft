@@ -398,6 +398,34 @@ fn middle_moved(before: &Model, m: &Model, works: &[Work; 2], view: Guid, scale:
     Some(turn(by, now.angle))
 }
 
+/// The placed schedules that came out wider or longer than they were in `before`, or smaller, each with how far its viewport's
+/// middle goes for its top left corner to stay, mm of paper: a list grows down and to the right, as it is read. Laying a long
+/// schedule out takes time, so only those that list a kind of element the edit changed are measured.
+fn regrown(before: &Model, m: &Model) -> Vec<(Id, P2)> {
+    let kinds: Option<BTreeSet<&str>> = match m.elements.changed_since(&before.elements) {
+        Changed::Ids(ids) if before.same_settings(m) => {
+            Some(ids.iter().flat_map(|id| [before, m].map(|m| m.elements.get(*id).map(Element::category))).flatten().collect())
+        }
+        _ => None,
+    };
+    let listed = |id: Id| {
+        let (Element::Viewport(was), Element::Viewport(vp)) = (before.elements.get(id)?, m.elements.get(id)?) else { return None };
+        let (Element::Schedule(old), Element::Schedule(sc)) = (before.elements.get(vp.view)?, m.elements.get(vp.view)?) else {
+            return None;
+        };
+        if was != vp || sc.is_graphic() || old.is_graphic() {
+            return None;
+        }
+        let same = old == sc && kinds.as_ref().is_some_and(|k| !k.iter().any(|kind| sc.lists(kind)));
+        if same {
+            return None;
+        }
+        let grown = viewport_size(m, vp)? - viewport_size(before, was)?;
+        (grown != P2(0.0, 0.0)).then(|| (id, turn(P2(grown.0 / 2.0, -grown.1 / 2.0), vp.angle)))
+    };
+    m.lookup().rare("viewport").filter_map(listed).collect()
+}
+
 /// The viewports to move, each with its new `at` and `title_offset`, for what is drawn to stay where it stood on its sheets in
 /// `before`. A viewport stands by the middle of its frame, so a frame that grows or shrinks at one side (a wall drawn past the
 /// plan's edge, a crop dragged) would slide everything in it: the viewport moves by as much the other way. Its title hangs from

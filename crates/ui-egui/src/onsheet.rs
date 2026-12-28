@@ -230,7 +230,11 @@ impl BimApp {
             self.canvas.framed = None;
             return;
         };
-        let (Sheet::Plan(inner) | Sheet::Ceiling(inner) | Sheet::Section(inner) | Sheet::Drafting(inner)) = self.sheet else { return };
+        let (Sheet::Plan(inner) | Sheet::Ceiling(inner) | Sheet::Section(inner) | Sheet::Drafting(inner) | Sheet::Table(inner)) =
+            self.sheet
+        else {
+            return;
+        };
         let model = &self.session.model;
         let kept = self.surround.framed.as_ref().filter(|(m, t, f)| Arc::ptr_eq(m, model) && *t == through && f.inner == inner);
         let framed = match kept {

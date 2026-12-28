@@ -313,7 +313,8 @@ impl BimApp {
             ui.set_min_width(150.0);
             for &n in units.scales() {
                 if ui.selectable_label(n_now == n, units.scale(n)).clicked() {
-                    self.run("scale", json!({"view": view, "scale": n}));
+                    let (command, params) = to(n);
+                    self.run(command, params);
                 }
             }
             ui.separator();
