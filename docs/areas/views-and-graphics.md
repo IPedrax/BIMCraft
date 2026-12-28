@@ -1495,7 +1495,8 @@ name, or that says the same (`library::keep_known_parts`), so a publisher writes
 measures to, or makes it Not a Reference, takes the reference with it, and says so; one that tilts it out of the view's line is refused whole; `invalid_dimensions` deletes only the family's own. **The parts of a family** (`family_parts.rs`, file format 57). A component, a door and a window are measured to their
 family's reference planes and to the flat faces of its own solids, the faces its voids cut among them, as the line a plan, a section or an
 elevation sees each edge on as. A plane named for a side (Left to Top) is held by that name (`{"named": "left"}`), so another family that
-has one takes the dimension over; any other by its GUID (`{"plane": GUID}`); a face by its form and its own key (`{"solid": {"form", "cut"?,
+has one takes the dimension over; any other by its GUID (`{"plane": GUID}`), and given so, one with a side's name is held by the name
+(`Model::spelled`; a file of 47's as it is read), so no line is measured to twice; a face by its form and its own key (`{"solid": {"form", "cut"?,
 "face"}}`, the keys of `family/faces.rs`). What a shape has is worked out once for its family, type and values and kept with the model's
 copies (`Derived::family_parts`). `Model::reference_lines` lists an element's own lines alone, so a click takes what it did; the parts are a
 second list, `family_parts::picks`, which Tab steps on to after the own lines: those by the pointer, parallel to the first line picked, the

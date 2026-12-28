@@ -228,3 +228,76 @@ fn many_dimensions_losing_a_line_at_once_are_one_warning_with_their_ids() {
     assert!(said.starts_with("3 dimensions lost a line") && ids.iter().all(|d| said.contains(&d.to_string())), "{r}");
     assert_eq!(r["dimensions_lost"].as_array().map(Vec::len), Some(3));
 }
+
+/// A component, a wall west of it, and the GUID of its family's plane that is its Left.
+fn named_plane(s: &mut Session) -> (Id, Id) {
+    let mut f = window("Case", true);
+    f["category"] = json!("furniture");
+    f["ref_planes"][1]["guid"] = json!(SASH_LEFT);
+    run(s, "family", f);
+    let w = run(s, "wall", json!({"points": [[0, 0], [0, 3000]]}))["ids"][0].as_u64().unwrap_or_default();
+    (w, id(&run(s, "component", json!({"family": "Case", "type": "A", "at": [2500, 1000]}))))
+}
+
+const SASH_LEFT: &str = "8d4b3c6f-5e70-4b92-8dce-3f4a5b6c7d8e";
+
+fn faces(m: &Model, d: Id) -> Vec<Face> {
+    match m.elements.get(d) {
+        Some(Element::Dimension(dim)) => dim.refs.iter().map(|r| r.face).collect(),
+        other => panic!("{d} is {other:?}"),
+    }
+}
+
+#[test]
+fn a_plane_with_a_side_s_name_is_held_one_way_whoever_names_it_and_from_an_older_file() {
+    let mut s = Session::new();
+    let (w, c) = named_plane(&mut s);
+    let left = Face::Named(crate::family::Reference::Left);
+    let by_guid = json!({"id": c, "face": {"plane": SASH_LEFT}});
+    let by_name = json!({"id": c, "face": {"named": "left"}});
+    let twice = json!({"refs": [{"id": w}, by_guid, by_name], "at": [600, 500]});
+    let e = s.execute("dimension", &twice).err().unwrap_or_default();
+    assert!(e.contains("twice"), "{e}");
+    let d = id(&run(&mut s, "dimension", json!({"refs": [{"id": w}, by_guid], "at": [600, 500]})));
+    assert_eq!((faces(&s.model, d)[1], values(&s.model, d)), (left, vec![2250.0]));
+    // As a file of 47 has it, with a gap of its own on that line.
+    let c_guid = s.model.guid(c);
+    let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap_or_default()).unwrap_or_default();
+    file["format"] = json!(47);
+    let key = d.to_string();
+    let old = json!({"id": c_guid, "face": {"plane": SASH_LEFT}});
+    let dim = file["elements"].as_object_mut().and_then(|e| e.get_mut(&key)).unwrap_or_else(|| panic!("no element {key}"));
+    let dim = if dim.get("refs").is_some() {
+        dim
+    } else {
+        dim.as_object_mut().and_then(|o| o.values_mut().find(|v| v.get("refs").is_some())).unwrap()
+    };
+    dim["refs"][1] = old.clone();
+    dim["gaps"] = json!([{"of": old, "gap": 5.0}]);
+    let (read, left_out) = Model::read(&file.to_string()).unwrap_or_else(|e| panic!("{e}"));
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert_eq!((faces(&read, d)[1], values(&read, d)), (left, vec![2250.0]));
+    let Some(Element::Dimension(dim)) = read.elements.get(d) else { panic!("no dimension") };
+    assert_eq!(dim.gaps.iter().map(|g| g.of).collect::<Vec<_>>(), [dim.refs[1]]);
+}
+
+#[test]
+fn a_plane_given_another_name_is_still_the_plane_measured_to() {
+    let mut s = Session::new();
+    let (w, c) = named_plane(&mut s);
+    let d = id(&run(&mut s, "dimension", json!({"refs": [{"id": w}, {"id": c, "face": {"named": "left"}}], "at": [600, 500]})));
+    for (reference, want) in
+        [("strong", None), ("right", Some(crate::family::Reference::Right)), ("left", Some(crate::family::Reference::Left))]
+    {
+        let r = run(
+            &mut s,
+            "family",
+            json!({"name": "Case", "ref_planes": [
+            {"guid": SASH_LEFT, "name": "Sash", "start": [-250, -500, 0], "end": [-250, 500, 0], "up": [0, 0, 1], "reference": reference}]}),
+        );
+        assert!(r.get("dimensions_lost").is_none(), "{reference}: {r}");
+        let face = faces(&s.model, d)[1];
+        assert!(want.map_or(matches!(face, Face::Plane(_)), |n| face == Face::Named(n)), "{reference}: {face:?}");
+        assert_eq!(values(&s.model, d), [2250.0]);
+    }
+}

@@ -1618,3 +1618,53 @@ fn a_pillow_on_the_sample_house_s_bed_is_dimensioned() {
     let id = *ids(&h, "dimension").last().unwrap();
     assert_eq!(field(&h, id, "values"), json!([1440.0]), "{}", h.state().status.text);
 }
+
+#[test]
+fn a_named_plane_a_dimension_was_given_by_its_guid_is_taken_out_by_a_click_on_it() {
+    use bimcraft_core::model::Face;
+    const LEFT: &str = "8d4b3c6f-5e70-4b92-8dce-3f4a5b6c7d8e";
+    let case = json!({"name": "Case", "types": {"A": {}}, "forms": [{"profile": [[-200, -200], [200, -200], [200, 200], [-200, 200]], "from": 0, "to": 500}],
+                      "ref_planes": [{"guid": LEFT, "name": "Left", "start": [-300, -500, 0], "end": [-300, 500, 0], "up": [0, 0, 1], "reference": "left"}]});
+    let mut h = app(&format!(
+        "@w = wall {{\"points\": [[0, 0], [0, 3000]]}}\nfamily {case}\n@c = component {}\ndimension {}",
+        json!({"family": "Case", "type": "A", "at": [2500, 1000]}),
+        json!({"refs": [{"id": "@w.ids.0"}, {"id": "@c.id", "face": {"plane": LEFT}}, {"id": "@c.id", "face": "across"}], "at": [600, 2500]})
+    ));
+    let id = *ids(&h, "dimension").last().unwrap();
+    assert_eq!(dimension(&h, id).refs.len(), 3);
+    h.state_mut().selection = vec![id];
+    h.state_mut().start_dimension_refs_edit();
+    h.run();
+    click(&mut h, P2(2200.0, 1300.0));
+    press(&mut h, "Finish References");
+    let refs = dimension(&h, id).refs;
+    assert!(refs.len() == 2 && refs.iter().all(|r| !matches!(r.face, Face::Named(_) | Face::Plane(_))), "{refs:?}");
+}
+
+#[test]
+fn a_door_s_side_beyond_a_section_is_taken_from_either_side_of_its_line() {
+    use bimcraft_core::model::{Face, Reference};
+    let mut h = app(r#"@s = wall {"points": [[0, 4000], [5000, 4000]], "type": "Exterior - 300mm"}
+door {"host": "@s.ids.0", "at": [2500, 4000]}
+section {"start": [-1000, 2000], "end": [6000, 2000], "depth": 5000}"#);
+    let across = ids(&h, "section")[0];
+    h.state_mut().open_sheet(Sheet::Section(across));
+    h.run();
+    let m = std::sync::Arc::clone(&h.state().session.model);
+    let door = m.guid(ids(&h, "door")[0]);
+    let line = |face| bimcraft_core::drawing_plane::reference(&m, Some(m.guid(across)), &Reference::line(door, face)).unwrap();
+    for face in [Face::Start, Face::End] {
+        let (a, b) = line(face);
+        for off in [-2.0, 2.0] {
+            h.state_mut().set_tool(Tool::Dimension(DimMode::Aligned, Vec::new()));
+            let on = h.state().screen(P2(a.0, (a.1 + b.1) / 2.0)) + egui::vec2(off, 0.0);
+            h.hover_at(on);
+            h.run();
+            h.event(Event::PointerButton { pos: on, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+            h.event(Event::PointerButton { pos: on, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+            h.run();
+            let Tool::Dimension(_, refs) = h.state().tool.clone() else { panic!("{:?}", h.state().tool) };
+            assert_eq!(refs, [Reference::line(door, face)], "{off} px off {face:?}: {}", h.state().status.text);
+        }
+    }
+}
