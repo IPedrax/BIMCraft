@@ -118,6 +118,7 @@ mod materials;
 mod mep;
 mod mesh;
 mod minimap;
+mod mode_sign;
 mod motion;
 mod nested_tab;
 mod notes;
@@ -4181,7 +4182,9 @@ impl BimApp {
         if ac {
             self.ac_bars(ui);
         } else if style::rev() || family {
-            let card = style::card([true, true, true, false]);
+            let mut card = style::card([true, true, true, false]);
+            // A mode that has to be finished mutes the ribbon green, under its green tab.
+            card.fill = self.mode_ground(card.fill);
             Panel::top("ribbon")
                 .frame(card)
                 .show_separator_line(false)
@@ -4364,6 +4367,7 @@ impl BimApp {
         }
         self.temp_frame(ui);
         self.edit_group_frame(ui);
+        self.mode_frame(ui);
     }
 
     /// Properties (PP): shown, or hidden.
