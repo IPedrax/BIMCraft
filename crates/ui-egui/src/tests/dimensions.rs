@@ -1463,3 +1463,27 @@ section {"start": [-1000, 2000], "end": [6000, 2000], "depth": 5000}"#);
         }
     }
 }
+
+#[test]
+fn a_dimension_string_stays_in_sight_all_the_way_to_the_next_wall() {
+    let mut h = app(SAMPLE);
+    h.state_mut().set_tool(Tool::Dimension(DimMode::Aligned, Vec::new()));
+    let walk = |h: &mut Harness<BimApp>, from: P2, to: P2| {
+        for i in 0..=40 {
+            let at = from + (to - from) * (f64::from(i) / 40.0);
+            hover(h, at);
+            assert!(half_toned_lines(h) > 2, "{at:?}");
+        }
+    };
+    click(&mut h, P2(0.0, 1500.0));
+    click(&mut h, P2(6000.0, 1500.0));
+    // Over the wall just picked, along it, across the open and over the next one.
+    walk(&mut h, P2(6000.0, 1500.0), P2(6000.0, 3000.0));
+    walk(&mut h, P2(6000.0, 3000.0), P2(10000.0, 3000.0));
+    click(&mut h, P2(10000.0, 3000.0));
+    // And back over both, to where it is placed.
+    walk(&mut h, P2(10000.0, 3000.0), P2(-900.0, 1000.0));
+    click(&mut h, P2(-900.0, 1000.0));
+    let id = *ids(&h, "dimension").last().unwrap();
+    assert_eq!(dimension(&h, id).refs.len(), 3);
+}

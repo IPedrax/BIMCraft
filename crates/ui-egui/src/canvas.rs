@@ -8979,7 +8979,8 @@ impl BimApp {
     ) -> Option<Dimension> {
         let mut next = refs.to_vec();
         match candidate {
-            Some(r) if next.contains(&r) => next.retain(|x| *x != r),
+            // Over one it has, just picked or on the way to the next wall, the string stays: only the click takes it out.
+            Some(r) if next.contains(&r) => {}
             Some(r) => next.push(r),
             None => {}
         }
