@@ -193,6 +193,7 @@ The core caches what it works out from the model and keeps the whole computation
   geometry definitions and allocation identities.
 - `ids/revisions.rs`: runtime revision columns. `bounds.rs`: byte-budgeted conservative primitive bounds. `family/bounds.rs`:
   conservative form envelopes without triangulation.
+- `opening_heights.rs`: how high a door or a window placed in a section or an elevation stands, and the neighbours it lines up with ([the desktop](../../docs/areas/desktop.md#doors-windows-and-components-in-sections-and-elevations)).
 - `view3d/sight.rs`: how a view sees a line of the model (`Sight`), for the tools that pick an edge: a section's cut to what it shows.
 - `material_use.rs`: what elements are made of, for the Materials window's marks and `materials_used`.
 - `walls/run_on.rs`: where each layer of a wall ends at a join by its material's priority, for what `view3d/weave.rs` draws.
