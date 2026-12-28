@@ -1541,6 +1541,11 @@ Modify and drag it, and `dimension_text {id, segment, offset: [dx, dy]}` puts it
 `offset: null` clears it). `SegmentText::offset` keeps it; a number farther than `text_offset + 1.5 * text_size` paper mm from its
 segment's centre on the dimension line draws a leader line from that centre to the number's edge, as Revit's moved dimension text does,
 and the core's `render::dimension_text_places` gives the front end where each number stands for its overlay and drag.
+While it is dragged a number snaps, with a thin guide, to the row it stands in off its dimension line, the middle of its segment, the
+place the dimension lays it (dropped there it has no offset of its own), and the rows and columns of other moved numbers that read the
+same way within 100 paper mm (`render::TextSnaps`, found once as the drag begins, so moving the pointer walks no model). It works in plans,
+sections and elevations, and is off with the alignment guides. The selected dimension's numbers have a grip each, at the end farther from
+the witness lines (`canvas/dimension_number.rs`).
 
 A 3D view has dimensions of its own (`Element::Dimension3D`, the `dimension_3d` command; `dims3d.rs`), as Revit's aligned dimension in a 3D
 view: two references (`Ref3`), each a point of the model or a point on an edge (its two ends with it), and a point its line passes through,
