@@ -605,7 +605,7 @@ fn a_groups_total_in_the_grid_is_no_area_to_pick_or_to_type_in() {
     press(&mut h, "View");
     press(&mut h, "Schedules");
     press(&mut h, "Area Summary");
-    let total = h.get_by_label("Total Livable").rect().center();
+    let total = h.get_by_label_contains("Total Livable").rect().center();
     click_at(&mut h, total);
     assert!(h.state().selection.is_empty(), "a total stands for no element");
     shortcut(&mut h, "X");

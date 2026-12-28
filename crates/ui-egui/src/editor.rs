@@ -21,6 +21,7 @@ pub(crate) mod groups;
 pub(crate) mod handle_params;
 pub(crate) mod handles3d;
 pub(crate) mod line_tool;
+pub(crate) mod linework;
 pub(crate) mod lit3d;
 mod measure;
 pub(crate) mod modify;
@@ -499,6 +500,8 @@ impl ParamText {
 pub(crate) enum Part {
     Line,
     Arc,
+    /// An ellipse or a spline.
+    Curve,
     Text,
     Dot,
     Fill,
@@ -515,7 +518,7 @@ impl Part {
     }
 }
 
-/// A symbol as typed. `line` is a line's points; `centre` is an arc's or a dot's centre, a label's point or a flip arrow's middle; `radius` an arc's or a dot's radius or a label's height.
+/// A symbol as typed. `line` is a line's points, or a spline's; `centre` is an arc's or a dot's centre, a label's point or a flip arrow's middle; `radius` an arc's or a dot's radius or a label's height.
 #[derive(Clone, PartialEq)]
 struct SymbolText {
     /// Its id and GUID, which it keeps wherever it's moved to in the list.
@@ -526,13 +529,16 @@ struct SymbolText {
     /// Which side of an upright plane its line or arc is seen from.
     seen_from: SeenFrom,
     line: String,
+    /// An ellipse or a spline as the family has it, and an ellipse's numbers as typed: what they are now is `curve_now`.
+    curve: Option<Box<bimcraft_core::family::linework::SymbolCurve>>,
+    nums: Vec<String>,
     centre: [String; 2],
     radius: String,
     from: String,
     to: String,
     value: String,
     align: LabelAlign,
-    /// The project's line style its line or arc is drawn in; blank, Thin Lines.
+    /// The project's line style its line, arc or curve is drawn in; blank, Thin Lines.
     style: String,
     /// A Filled or Masking Region's sketch: its lines, as a drafting filled region's are drawn (Edit Boundary), numbers or
     /// formulas.
@@ -575,6 +581,8 @@ impl SymbolText {
             host: PlaneRef::default(),
             seen_from: SeenFrom::Both,
             line: String::new(),
+            curve: None,
+            nums: Vec::new(),
             centre: Default::default(),
             radius: String::new(),
             from: String::new(),
@@ -601,6 +609,8 @@ impl SymbolText {
         match part {
             Part::Line => SymbolText { line: s("0, 0\n0, 900"), ..base },
             Part::Arc => SymbolText { centre: [s("0"), s("0")], radius: s("900"), from: s("0"), to: s("90"), ..base },
+            // Drawn, never blank: its sketch gives it its curve.
+            Part::Curve => base,
             Part::Text => SymbolText { centre: [s("0"), s("0")], radius: s("100"), value: s("A"), ..base },
             Part::Dot => SymbolText { centre: [s("0"), s("0")], radius: s("20"), ..base },
             Part::Fill => {
@@ -650,6 +660,8 @@ impl SymbolText {
         if let Some(c) = &y.arc {
             (t.part, t.centre, t.radius, t.from, t.to) =
                 (Part::Arc, [ex(&c.centre[0]), ex(&c.centre[1])], ex(&c.radius), ex(&c.from), ex(&c.to));
+        } else if let Some(c) = &y.curve {
+            t.set_curve((**c).clone());
         } else if let Some(l) = &y.text {
             (t.part, t.centre, t.radius, t.value, t.align) =
                 (Part::Text, [ex(&l.at[0]), ex(&l.at[1])], ex(&l.height), l.value.clone(), l.align);
@@ -725,6 +737,7 @@ impl SymbolText {
                 let pattern = (!self.pattern.trim().is_empty()).then(|| self.pattern.trim().to_string());
                 Symbol { fill: Some(bimcraft_core::family::Fill { sketch: self.fill.clone(), type_name, pattern }), ..base }
             }
+            Part::Curve => Symbol { curve: self.curve_now()?.map(Box::new), ..base },
             Part::Revisions => {
                 let text_type = (!self.text_type.trim().is_empty()).then(|| self.text_type.clone());
                 Symbol { revisions: self.table.as_ref().map(|t| t.table(centre, text_expr(&self.radius), text_type)), ..base }
@@ -2118,9 +2131,9 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
             c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, format!("{} {n}", t("Symbol Line Style"))));
             ui.end_row();
         }
-        // A line's points.
-        if matches!(y.part, Part::Line | Part::Fill) {
-            if y.part == Part::Line {
+        // A line's points, or a spline's.
+        if matches!(y.part, Part::Line | Part::Fill) || y.spline() {
+            if y.part != Part::Fill {
                 // The label at the box's top, and the box no taller than its rows.
                 ui.with_layout(Layout::top_down(Align::Min), |ui| ui.label(t("Points")));
                 let rows = 3;
@@ -2153,10 +2166,14 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
             }
             return;
         }
-        if y.part == Part::Arc {
+        if matches!(y.part, Part::Arc | Part::Curve) {
             ui.label(t("Line Style"));
             pick_name(ui, ("fe-symbol-style", i), format!("{} {n}", t("Symbol Line Style")), &mut y.style, &choices.line_styles, w);
             ui.end_row();
+        }
+        if y.part == Part::Curve {
+            linework::rows(ui, y, &mut links, i, w);
+            return;
         }
         if let Part::Flip(way) = &mut y.part {
             ui.label(t("Flips"));
@@ -2395,7 +2412,7 @@ impl FamilyEditor {
     pub(crate) fn add_symbol(&mut self, part: Part) {
         self.last_tool = None;
         let host = match part {
-            Part::Line | Part::Arc => self.symbol_plane(),
+            Part::Line | Part::Arc | Part::Curve => self.symbol_plane(),
             Part::Text | Part::Dot | Part::Fill | Part::Revisions | Part::Flip(_) => PlaneRef::default(),
         };
         self.symbols.push(SymbolText { host, ..SymbolText::blank(part) });
@@ -2426,6 +2443,8 @@ impl FamilyEditor {
     pub(crate) fn symbol_name(&self, i: usize) -> String {
         let what = match self.symbols.get(i).map(|y| y.part) {
             Some(Part::Arc) => t("Symbolic Arc"),
+            Some(Part::Curve) if self.symbols.get(i).is_some_and(SymbolText::spline) => t("Symbolic Spline"),
+            Some(Part::Curve) => t("Symbolic Ellipse"),
             Some(Part::Text) => t("Text"),
             Some(Part::Dot) => t("Dot"),
             Some(Part::Fill) => t("Filled Region"),
@@ -2437,7 +2456,7 @@ impl FamilyEditor {
         format!("{}. {what}", i + 1)
     }
 
-    /// The symbols as the browser lists them: one entry for each line style (a line's or an arc's; blank, Thin Lines), each
+    /// The symbols as the browser lists them: one entry for each line style (a line's, an arc's or a curve's; blank, Thin Lines), each
     /// region's type (Masking Region on its own), and texts, labels and dots, each with the symbols in it by place. A family
     /// made from a CAD drawing has thousands of lines: listed one by one, they buried the rest.
     pub(crate) fn symbol_groups(&self) -> Vec<(String, Vec<usize>)> {
@@ -2445,7 +2464,7 @@ impl FamilyEditor {
         for (i, y) in self.symbols.iter().enumerate() {
             let named = |s: &str, none: &str| if s.trim().is_empty() { t(none).to_string() } else { s.to_string() };
             let key = match y.part {
-                Part::Line | Part::Arc => named(&y.style, "Thin Lines"),
+                Part::Line | Part::Arc | Part::Curve => named(&y.style, "Thin Lines"),
                 Part::Fill if y.fill_type == bimcraft_core::fills::MASKING => t("Masking Region").to_string(),
                 Part::Fill => {
                     let kind = if y.fill_type.trim().is_empty() { &y.pattern } else { &y.fill_type };

@@ -245,6 +245,7 @@ impl Family {
                     y.arc =
                         Some(Curve { centre: centre.clone(), radius: radius.clone(), from: Expr::Number(0.0), to: Expr::Number(360.0) });
                 }
+                bent => y.curve = super::linework::SymbolCurve::new(bent.clone()).map(Box::new),
             }
             made_symbols.push(y);
         }
@@ -264,10 +265,13 @@ impl Family {
                 ""
             };
             if !kind.is_empty() {
-                return Err(format!("symbol {} is {kind}: only symbolic lines and arcs convert to profile lines", i + 1));
+                return Err(format!("symbol {} is {kind}: only symbolic lines, arcs and curves convert to profile lines", i + 1));
             }
             for w in y.line.windows(2) {
                 made_lines.push(line(sketch::FormCurve::Line { start: w[0].clone(), end: w[1].clone(), turn: None }));
+            }
+            if let Some(c) = &y.curve {
+                made_lines.push(line(c.shape().clone()));
             }
             if let Some(c) = &y.arc {
                 let (from, to) = (n(&c.from)?, n(&c.to)?);
@@ -329,7 +333,7 @@ impl Family {
     /// Its symbolic lines carried with its outline as `flexed`, this profile (or its twin) with its dimensions and locks
     /// solved, has moved it: a point drawn as numbers on a corner of the outline stays on that corner, and one on a
     /// reference plane of its own that moved goes with the plane. A point drawn by a formula is the formula's; an arc, a
-    /// text, a dot or a fill stays where it is drawn.
+    /// curve, a text, a dot or a fill stays where it is drawn.
     pub(crate) fn symbols_following(&self, flexed: &Family, values: &BTreeMap<String, Val>) -> Vec<Symbol> {
         // Within a thousandth of a millimetre: a drawing's points rounded as a file keeps them.
         const ON: f64 = 1e-3;
@@ -342,6 +346,10 @@ impl Family {
                         Some((l.guid, P2(n(&start[0])?, n(&start[1])?), P2(n(&end[0])?, n(&end[1])?)))
                     }
                     sketch::FormCurve::Circle { .. } => None,
+                    _ => {
+                        let c = l.curve(&mut |e| number(e, values, &mut HashMap::new())).ok()?.curve;
+                        (!c.is_closed()).then(|| (l.guid, c.start(), c.end()))
+                    }
                 })
                 .collect()
         };

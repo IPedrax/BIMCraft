@@ -266,6 +266,8 @@ enum Act {
     Duplicate(Id, &'static str),
     /// A 3D view's: a duplicate of it, none for the default `{3D}` before anything has made it.
     Duplicate3D(Option<Id>, &'static str),
+    /// A duplicate of the schedule on this page.
+    DuplicateSchedule(Sheet),
     /// A right-click menu's Delete: what the browser's selection holds goes, as Delete takes it.
     DeleteSel,
     /// A right-click menu's command, with its parameters: Delete Type.
@@ -1252,6 +1254,7 @@ impl BimApp {
             }
             Act::Duplicate(view, mode) => self.duplicate_view_of(view, mode),
             Act::Duplicate3D(view, mode) => self.duplicate_3d(view, mode),
+            Act::DuplicateSchedule(schedule) => self.duplicate_schedule(schedule),
             Act::Underlay(source) => self.show_as_underlay(source),
             Act::DeleteSel => self.browser_delete(),
             Act::Do(command, params) => {
@@ -1994,7 +1997,10 @@ impl BimApp {
                 .with_drag(drag)
             }
             (RowKind::Elevation | RowKind::Section, Opens::Section(id)) => {
-                let mut menu = vec![(msg!("Duplicate"), Act::Duplicate(id, "duplicate"))];
+                let mut menu = vec![
+                    (msg!("Duplicate"), Act::Duplicate(id, "duplicate")),
+                    (msg!("Duplicate with Detailing"), Act::Duplicate(id, "detailing")),
+                ];
                 if self.underlay_target().is_some_and(|on| on != id) {
                     menu.push((msg!("Show as Underlay"), Act::Underlay(id)));
                 }
@@ -2016,9 +2022,17 @@ impl BimApp {
                     Some(_) => r.name.clone(),
                     None => t(SCHEDULES.iter().find(|(c, _)| *c == cat).map_or(r.name.as_str(), |(_, n)| n)).to_string(),
                 };
-                self.view_leaf(&name, Sheet::Schedule(cat)).renamed(Ren::BuiltinSchedule(cat)).not_deletable()
+                let menu = vec![(msg!("Duplicate"), Act::DuplicateSchedule(Sheet::Schedule(cat)))];
+                self.view_leaf(&name, Sheet::Schedule(cat)).renamed(Ren::BuiltinSchedule(cat)).not_deletable().with_menu(menu)
             }
-            (_, Opens::Table(id)) => self.view_leaf(&r.name, Sheet::Table(id)).renamed(Ren::View(id)),
+            (_, Opens::Table(id)) => {
+                let node = self.view_leaf(&r.name, Sheet::Table(id)).renamed(Ren::View(id));
+                // A panel schedule, a column schedule or a reinforcement detail isn't duplicated yet.
+                match m.elements.get(id) {
+                    Some(Element::Schedule(_)) => node.with_menu(vec![(msg!("Duplicate"), Act::DuplicateSchedule(Sheet::Table(id)))]),
+                    _ => node,
+                }
+            }
             (_, Opens::Sheet(id)) => {
                 let mut node = self.view_leaf(&r.name, Sheet::Paper(id)).renamed(Ren::Sheet(id));
                 node.sheet = true;
