@@ -9,7 +9,7 @@ use std::sync::Arc;
 use bimcraft_core::geom::P2;
 use bimcraft_core::graphics::{Look, VisualStyle};
 use bimcraft_core::model::{Element, Id, Model};
-use bimcraft_core::render::{Drawing, PAPER, Prim, Rgb, View};
+use bimcraft_core::render::{Drawing, PAPER, Part, Prim, Rgb, View};
 use bimcraft_core::schedule;
 use bimcraft_core::sheet::{self, DENSITY, Frame, split};
 use bimcraft_i18n::msg;
@@ -132,7 +132,7 @@ fn covers(corners: [Pos2; 4], pane: Rect) -> bool {
 pub(crate) enum Pictured {
     /// A view drawn in lines (a section, an elevation, a detail of one, a 3D view in hidden line or wireframe).
     Lines,
-    /// A shaded 3D view: the model's own colours on the paper.
+    /// A shaded 3D view, or a scan's points behind a section's lines: their own colours on the paper.
     Shaded,
     /// A photo, a schedule's picture, anything of the user's.
     Photo,
@@ -155,14 +155,16 @@ pub(crate) fn for_dark(what: Pictured, rgba: &[u8]) -> Option<Vec<Color32>> {
     }
 }
 
-/// What the picture a viewport `owner` of `model` draws is of: a view's own drawing of itself, or a photo.
-fn pictured(model: &Model, owner: Option<Id>, prim: &Prim) -> Pictured {
+/// What the picture a viewport `owner` of `model` draws is of: a view's own drawing of itself, or a photo. `part` tells a section's
+/// scan, whose edges are lines over it, from a picture of its lines.
+pub(crate) fn pictured(model: &Model, owner: Option<Id>, part: Part, prim: &Prim) -> Pictured {
     // A picture with a fuller one behind it is a schedule's photo; one a view fills with its own colour is ink already.
     if !matches!(prim, Prim::Image { full: None, ink: false, .. }) {
         return Pictured::Photo;
     }
     let Some(Element::Viewport(vp)) = owner.and_then(|id| model.elements.get(id)) else { return Pictured::Photo };
     match model.elements.get(vp.view) {
+        Some(Element::Section(_) | Element::Elevation(_) | Element::DetailView(_)) if part == Part::Picture => Pictured::Shaded,
         Some(Element::Section(_) | Element::Elevation(_) | Element::DetailView(_)) => Pictured::Lines,
         Some(Element::View3D(_)) if Look::of(model, vp.view).style() == VisualStyle::Shaded => Pictured::Shaded,
         Some(Element::View3D(_)) => Pictured::Lines,
@@ -251,10 +253,10 @@ impl BimApp {
             papers.pictures = crate::canvas::load_pictures(ui.ctx(), &d, ("sheet picture", TextureOptions::LINEAR), k, &mut self.pictures);
             // On dark paper a view's own picture of itself is made for it; a photo stays the store's.
             if ground.is_some() {
-                let images = d.prims.iter().zip(&d.owners).filter(|(p, _)| matches!(p, Prim::Image { .. }));
-                for (texture, (p, owner)) in papers.pictures.iter_mut().zip(images) {
+                let images = d.prims.iter().zip(&d.owners).zip(&d.parts).filter(|((p, _), _)| matches!(p, Prim::Image { .. }));
+                for (texture, ((p, owner), part)) in papers.pictures.iter_mut().zip(images) {
                     if let Prim::Image { width, height, rgba, .. } = p
-                        && let Some(pixels) = for_dark(pictured(&model, *owner, p), rgba)
+                        && let Some(pixels) = for_dark(pictured(&model, *owner, *part, p), rgba)
                         && pixels.len() == *width as usize * *height as usize
                     {
                         let image = egui::ColorImage::new([*width as usize, *height as usize], pixels);

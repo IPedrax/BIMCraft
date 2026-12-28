@@ -5,7 +5,7 @@ use super::light_canvas::app_keeping_uploads;
 use super::*;
 use crate::settings::Settings;
 use crate::style::{CANVAS_LIGHT, DARK};
-use bimcraft_core::render::{PAPER, Rgb};
+use bimcraft_core::render::{PAPER, Part, Prim, Rgb};
 use egui::epaint::ColorMode;
 use egui::{Color32, Shape};
 
@@ -120,20 +120,27 @@ fn on_a_dark_sheet_what_is_hovered_or_selected_is_lit_in_the_dark_palette() {
     h.hover_at(at);
     h.run();
     h.run();
-    let (_, fills, _) = painted(&h);
-    assert!(fills.contains(&CANVAS_LIGHT.hover_fill) && !fills.contains(&DARK.hover_fill), "white paper, #568");
+    // A view is lit by a border round it.
+    let (_, _, strokes) = painted(&h);
+    assert!(strokes.contains(&CANVAS_LIGHT.hover) && !strokes.contains(&DARK.hover), "white paper, #568");
     h.state_mut().dark_sheets = true;
     h.run();
     h.run();
-    let (_, fills, _) = painted(&h);
-    assert!(fills.contains(&DARK.hover_fill) && !fills.contains(&CANVAS_LIGHT.hover_fill), "dark paper takes the dark palette's");
+    let (_, _, strokes) = painted(&h);
+    assert!(strokes.contains(&DARK.hover) && !strokes.contains(&CANVAS_LIGHT.hover), "dark paper takes the dark palette's");
+    h.state_mut().selection = vec![vp];
+    h.run();
+    let (_, _, strokes) = painted(&h);
+    assert!(strokes.contains(&DARK.accent) && !strokes.contains(&CANVAS_LIGHT.accent), "selected too");
 }
 
 #[test]
-fn a_dark_sheets_section_picture_is_made_dark_once_and_neither_drawn_nor_loaded_again_by_a_pan() {
-    let (mut h, uploads) = app_keeping_uploads(&sheet());
+fn a_dark_sheets_view_picture_is_made_dark_once_and_neither_drawn_nor_loaded_again_by_a_pan() {
+    // A section's edges are lines on a sheet; a 3D view is a picture.
+    let view = "visual_style {\"style\": \"hidden_line\", \"view\": \"{3D}\"}\nplace {\"sheet\": \"A101\", \"view\": \"{3D}\"}";
+    let (mut h, uploads) = app_keeping_uploads(&format!("{}\n{view}", sheet()));
     open(&mut h);
-    let white = uploads.last(&h, "sheet picture").expect("the section's picture");
+    let white = uploads.last(&h, "sheet picture").expect("the 3D view's picture");
     assert_eq!(white.pixels().first(), Some(&Color32::WHITE), "its paper, as drawn");
     let drawn = h.state().paper.drawing().expect("the sheet's drawing");
     h.ctx.set_theme(egui::Theme::Dark);
@@ -182,6 +189,24 @@ fn a_dark_sheet_turns_a_views_lines_over_keeps_a_shaded_views_colours_and_leaves
     assert_eq!((shaded[0], shaded[2]), (ground, Color32::from_rgb(200, 30, 30)), "the model shaded as ever");
     assert!(for_dark(Pictured::Photo, &rgba).is_none(), "a photo is the user's: as it is");
     crate::style::set_canvas(false, None);
+}
+
+/// A section's scan is a picture behind its lines, told by its part: its points keep their colours. A section too busy for lines is
+/// a picture of them, turned over.
+#[test]
+fn a_dark_sheet_tells_a_sections_scan_from_a_picture_of_its_lines() {
+    use crate::paper::{Pictured, pictured};
+    let h = app(&sheet());
+    let m = &h.state().session.model;
+    let of = |name: &str| {
+        let shows = |e: &Element| matches!(e, Element::Viewport(v) if m.view_name(v.view) == Some(name));
+        m.elements.iter().find(|(_, e)| shows(e)).map(|(id, _)| *id)
+    };
+    let image = Prim::Image { at: (0.0, 0.0), width: 1, height: 1, rgba: vec![255; 4], ink: false, angle: 0.0, full: None };
+    assert!(of("Cut").is_some());
+    assert_eq!(pictured(m, of("Cut"), Part::Picture, &image), Pictured::Shaded);
+    assert_eq!(pictured(m, of("Cut"), Part::Projection, &image), Pictured::Lines);
+    assert_eq!(pictured(m, None, Part::Picture, &image), Pictured::Photo);
 }
 
 #[test]
