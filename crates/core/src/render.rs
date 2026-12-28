@@ -2642,6 +2642,7 @@ pub(crate) fn plan_shows(m: &Model, plan: impl Key) -> Vec<P2> {
     shows
 }
 
+/// `sheet::kept`'s `reach` takes of each element what this does: a kind that shows something more here shows it there too.
 fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
     // The plan's own guid says what it is: its graphics, range and annotation; its level is what it shows of the model.
     let level = m.plan_level(key).map_or(key, |l| m.guid(l));
