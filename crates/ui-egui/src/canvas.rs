@@ -29,6 +29,7 @@ use serde_json::{Value, json};
 use crate::draw;
 use crate::icons::Icon;
 use crate::lang::{t, tf};
+use crate::pictures::{self, Pictures};
 use crate::properties::number;
 use crate::style::{GuideInk, GuideStyle, canvas_pal, guide_ink, lit_pal, pal};
 use crate::{BimApp, JoinMode, Sheet, Status, Tool, icon_button, top_params};
@@ -244,7 +245,7 @@ pub(crate) struct NumberInk {
 pub(crate) struct PlanCache {
     shown: Option<PlanShot>,
     /// The pictures (a scan's) of the drawing shown, on the graphics card.
-    pub(crate) pictures: Option<(Weak<Drawing>, Vec<TextureHandle>)>,
+    pub(crate) pictures: pictures::Loaded,
     /// Its triangles on the graphics card.
     pub(crate) retained: crate::retained::Retained,
     /// Who makes the next drawing while a view moves.
@@ -528,20 +529,29 @@ impl PlanCache {
     }
 
     /// The pictures drawing `d` holds, in order, loaded once for as long as it is the one shown.
-    pub(crate) fn pictures(&mut self, ctx: &egui::Context, d: &Arc<Drawing>) -> Vec<TextureId> {
-        if !matches!(&self.pictures, Some((shown, _)) if shown.ptr_eq(&Arc::downgrade(d))) {
-            let loaded = load_pictures(ctx, d, "plan picture", TextureOptions::NEAREST);
-            self.pictures = Some((Arc::downgrade(d), loaded));
-        }
-        self.pictures.as_ref().map(|(_, t)| t.iter().map(TextureHandle::id).collect()).unwrap_or_default()
+    pub(crate) fn pictures(&mut self, ctx: &egui::Context, d: &Arc<Drawing>, sent: &mut Pictures) -> Vec<TextureId> {
+        self.pictures.of(ctx, d, sent)
     }
 }
 
-/// Textures for the pictures `d` holds, in the order `paint` consumes them (one per `Prim::Image`).
-pub(crate) fn load_pictures(ctx: &egui::Context, d: &Drawing, name: &str, options: TextureOptions) -> Vec<TextureHandle> {
+/// Textures for the pictures `d` holds, in the order `paint` consumes them (one per `Prim::Image`), each of the drawing's pixels
+/// `k` of the screen's large. A placed picture and a schedule's photo are the project's own, `sent` once for all the views; one
+/// with pixels of its own alone is loaded under the name and with the options given.
+pub(crate) fn load_pictures(
+    ctx: &egui::Context,
+    d: &Drawing,
+    (name, options): (&str, TextureOptions),
+    k: f64,
+    sent: &mut Pictures,
+) -> Vec<TextureHandle> {
     d.prims
         .iter()
         .filter_map(|p| match p {
+            // One printed without colour isn't as the views show it.
+            Prim::Image { full: Some(full), .. } if full.grey => {
+                pictures::side(p, k).map(|(picture, side)| ctx.load_texture(name, pictures::grey(picture, side), options))
+            }
+            Prim::Image { full: Some(_), .. } => pictures::side(p, k).map(|(picture, side)| sent.texture(ctx, picture, side)),
             Prim::Image { width, height, rgba, .. } => {
                 let pixels = ColorImage::from_rgba_unmultiplied([*width as usize, *height as usize], rgba);
                 Some(ctx.load_texture(name, pixels, options))
@@ -572,11 +582,16 @@ impl Shown {
         Shown { drawing, place: Place { k, ..Place::at(origin + offset) }, offset }
     }
 
+    /// The drawing itself, for what keeps something made of it.
+    pub(crate) fn drawing(&self) -> &Arc<Drawing> {
+        &self.drawing
+    }
+
     fn own(&self, (x, y): (f32, f32)) -> (f32, f32) {
         ((x - self.offset.x) / self.place.k, (y - self.offset.y) / self.place.k)
     }
 
-    fn pick(&self, at: (f32, f32), tol: f32) -> Option<Id> {
+    pub(crate) fn pick(&self, at: (f32, f32), tol: f32) -> Option<Id> {
         self.drawing.pick_all_kept(self.own(at), tol / self.place.k).first().copied()
     }
 
@@ -702,6 +717,8 @@ pub struct Canvas {
     lifted: Option<(Pos2, bool)>,
     /// A press on a connector's mark, till the button comes up: the run begun there is drawn by the drag (`connectors.rs`).
     pub(crate) pull: crate::connectors::Pull,
+    /// The view's navigation bar as it was drawn last: a press there is its buttons'.
+    pub(crate) bar: Rect,
     /// The frame (its input's time) in which a floating view was made the active one by a press or the wheel over it
     /// ([`BimApp::wake_floating`]): that press and that wheel are the view's, though its widget is a frame too new to have
     /// been hit by them.
@@ -786,6 +803,7 @@ impl Default for Canvas {
             press: None,
             lifted: None,
             pull: crate::connectors::Pull::default(),
+            bar: Rect::NOTHING,
             woke: None,
             prior: None,
             found: Cell::new(None),
@@ -1019,6 +1037,8 @@ impl Canvas {
     /// when, and on a release, whether it came up within [`QUICK`].
     pub(crate) fn track(&mut self, ui: &Ui, response: &Response) {
         self.over_view = response.hovered();
+        // A press on the navigation bar's buttons is theirs. egui gives the view under them the drag, and so the press.
+        let bar = std::mem::replace(&mut self.bar, Rect::NOTHING);
         let (pressed, released, now) = ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_released(), i.time));
         if pressed && response.is_pointer_button_down_on() {
             self.press = ui.input(|i| i.pointer.press_origin()).map(|at| (at, now));
@@ -1026,6 +1046,7 @@ impl Canvas {
             // A press and its release in one frame leave egui no origin: where the pointer pressed is.
             self.press = ui.input(|i| i.pointer.press_origin().or_else(|| i.pointer.interact_pos())).map(|at| (at, now));
         }
+        self.press = self.press.filter(|(at, _)| !bar.contains(*at));
         if !released && !ui.input(|i| i.pointer.primary_down()) {
             self.pull = crate::connectors::Pull::default();
         }
@@ -1397,8 +1418,15 @@ pub(crate) fn paint_prim(
                 }
             }
         }
-        Prim::Image { at: corner, width, height, ink, angle, .. } => {
-            if let Some(texture) = pictures.next() {
+        Prim::Image { at: corner, width, height, ink, angle, full, .. } => {
+            // What it shows of its texture: all of it, or the part of the project's picture that lies on it.
+            let shows = match full {
+                Some(full) => (full.ring(), full.part),
+                None => (vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], [0.0, 0.0, 1.0, 1.0]),
+            };
+            if let (Some(texture), (ring, [l, t, r, b])) = (pictures.next(), shows)
+                && !ring.is_empty()
+            {
                 // On a dark canvas a plan's picture (a scan's) is dimmed, so the ink lightened over it still reads; a sheet's
                 // paper stays white, and so does a scan the view fills with a colour of its own, which is ink itself.
                 let plain = if !at.paper && !*ink && crate::style::canvas_dark() { Color32::from_gray(120) } else { Color32::WHITE };
@@ -1410,15 +1438,15 @@ pub(crate) fn paint_prim(
                     let (dx, dy) = (x - middle.0, y - middle.1);
                     (middle.0 + dx * cos - dy * sin, middle.1 + dx * sin + dy * cos)
                 };
-                let local = [(0.0, 0.0), (w, 0.0), (0.0, h), (w, h)];
-                let uv = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)];
                 let mut mesh = Mesh { texture_id: *texture, ..Default::default() };
-                for ((x, y), (u, v)) in local.iter().zip(uv) {
-                    let (x, y) = turn((corner.0 + x, corner.1 + y));
-                    mesh.vertices.push(egui::epaint::Vertex { pos: at.pos((x, y)), uv: pos2(u, v), color: tint });
+                for &(x, y) in &ring {
+                    let uv = pos2((l + (r - l) * x) as f32, (t + (b - t) * y) as f32);
+                    let (x, y) = turn((corner.0 + w * x as f32, corner.1 + h * y as f32));
+                    mesh.vertices.push(egui::epaint::Vertex { pos: at.pos((x, y)), uv, color: tint });
                 }
-                mesh.add_triangle(0, 1, 2);
-                mesh.add_triangle(2, 1, 3);
+                for i in 2..ring.len() as u32 {
+                    mesh.add_triangle(0, i - 1, i);
+                }
                 out(Shape::mesh(mesh));
             }
         }
@@ -4068,6 +4096,7 @@ impl BimApp {
         // the press for a click, which the hand may have left by the time the button came up.
         // (Modify, here, is what is drawn nearest; Tab cycles through what is under the cursor.)
         let tool = self.tool.clone();
+        let dormer_sides = self.dormer_cut.picks.has_roofs();
         // Walls' Outline open: with Ctrl the wall under the pointer is what a click picks for it; without it the
         // sketch's lines are picked as Modify picks them.
         let outline_walls = self.outline_pending && (mods.ctrl || mods.command);
@@ -4204,6 +4233,7 @@ impl BimApp {
                 }
                 Tool::Dormer => model.roof_at(level, view.mm(q)),
                 Tool::RoofEdge { .. } if !sketching => model.roof_edge(level, view.mm(q), f64::from(PICK) / view.scale).map(|(id, _)| id),
+                Tool::DormerCut => d.pick_all(q, PICK).into_iter().find(|id| dormer_sides && model.wall(*id).is_some()),
                 Tool::Railing(path) if path.is_empty() => {
                     d.pick_all(q, PICK).into_iter().find(|id| matches!(model.elements.get(id), Some(Element::Stair(_) | Element::Ramp(_))))
                 }
@@ -4237,6 +4267,7 @@ impl BimApp {
             Some(sk) => sk.pick_chain.iter().map(|(id, _)| *id).collect(),
             None => c.chain_members(),
         };
+        self.dormer_hover_plan(level, local.map(|q| view.mm(q)), hovered, 1.0 / view.scale);
 
         // While a note is written here, the pointer is its editor's.
         let writing = self.writing_in(key);
@@ -4267,7 +4298,7 @@ impl BimApp {
         self.view_grip_drag(ui, &response, rect, &view);
         self.spot_grip_drag(ui, &response, rect, &view, level);
         self.tag_leader_drag(ui, &response, rect, &view, (level, key));
-        self.image_grip_drag(ui, &response, rect, &view);
+        self.image_grip_drag(ui, &response, rect, &view, key, None);
         self.scope_box_grip_drag(ui, &response, rect, &view, level);
         self.array_grip_drag(ui, &response, rect, &view);
         self.camera_grip_drag(ui, &response, rect, &view, level, key);
@@ -4609,7 +4640,7 @@ impl BimApp {
         let boxed: HashSet<Id> = self.canvas.boxed.iter().copied().collect();
         marked.retain(|id| !boxed.contains(id));
         let boxing = self.boxing(ui);
-        let pictures = self.canvas.drawing.pictures(ui.ctx(), &d.drawing);
+        let pictures = self.canvas.drawing.pictures(ui.ctx(), &d.drawing, &mut self.pictures);
         // Fillet Arc's lines picked so far, in the selection's colour.
         marked.extend(self.drawing.fillet.iter().filter_map(|(l, _)| match l {
             draw::Picked::Element(id) => Some(*id),
@@ -4632,7 +4663,18 @@ impl BimApp {
         // every sketch line is over the model.
         let kept = self.sketch.is_none()
             && pipeline.as_ref().is_some_and(|pipeline| {
-                self.canvas.drawing.retained.paint(ui.ctx(), pipeline, &p, place, rect.min, &d.drawing, &marked, painted_hover, self.thin)
+                self.canvas.drawing.retained.paint(
+                    ui.ctx(),
+                    pipeline,
+                    &p,
+                    place,
+                    rect.min,
+                    &d.drawing,
+                    &marked,
+                    painted_hover,
+                    self.thin,
+                    &pictures,
+                )
             });
         if !kept {
             paint(&p, place, &d, &marked, painted_hover, self.thin, &pictures);
@@ -4837,6 +4879,7 @@ impl BimApp {
                 self.sketch_preview(&p, &view, rect.min, q, c, hovered);
             }
         }
+        self.paint_dormer_cut(&p, &|q| pos(rect.min, view.px(P2(q[0], q[1]))));
         p.extend(crop);
         p.extend(callout);
         let lit: Vec<Id> = hovered.iter().chain(&self.selection).copied().collect();
@@ -5044,13 +5087,14 @@ impl BimApp {
         self.spot_grip_overlay(&ui.painter_at(rect), rect, &view, spot_cursor);
         let pointer = self.tag_grip.and_then(|_| ui.input(|i| i.pointer.latest_pos())).map(|q| (q.x, q.y));
         self.tag_leader_overlay(&ui.painter_at(rect), rect, &view, (level, key), pointer);
-        self.image_frames(&ui.painter_at(rect), rect, &view, hovered);
-        self.image_grip_overlay(ui, &ui.painter_at(rect), rect, &view);
+        self.image_frames(&ui.painter_at(rect), rect, &view, key, hovered);
+        self.image_grip_overlay(ui, &ui.painter_at(rect), rect, &view, key);
         self.routing_overlay(&ui.painter_at(rect), rect, level, &|q| view.px(q));
         crate::connectors::paint(&ui.painter_at(rect), &connectors, ui.input(|i| i.pointer.latest_pos()));
         self.layout_overlay(&ui.painter_at(rect), rect, &|q| view.px(q));
         self.scope_box_grip_overlay(ui, &ui.painter_at(rect), rect, &view, level);
         self.shape_overlay(ui, &model, &view, rect, level);
+        self.ceiling_slope_overlay(ui, &model, &view, rect);
         self.temporary_dimension(ui, &model, &view, rect);
         self.sketch_edge_dimension(ui, &model, &view, rect);
         if let Some((_, dim)) = self.witness_dimension(&model, key) {
@@ -5192,6 +5236,7 @@ impl BimApp {
             return;
         }
         let bar = Rect::from_min_size(self.nav_corner(rect), vec2(32.0, 80.0));
+        self.canvas.bar = bar;
         ui.painter_at(rect).rect(bar, 6.0, pal().surface, Stroke::new(1.0, pal().border), StrokeKind::Inside);
         ui.scope_builder(UiBuilder::new().max_rect(bar.shrink(3.0)).layout(Layout::top_down(Align::Center)), |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
@@ -5276,6 +5321,11 @@ impl BimApp {
             }
         }
         shapes
+    }
+
+    /// Whether a drag holds the crop region or a Callout's boundary or mark.
+    pub(crate) fn framing_dragged(&self) -> bool {
+        self.canvas.crop_drag.is_some() || self.canvas.callout_drag.is_some() || self.canvas.callout_mark_drag.is_some()
     }
 
     /// View `id`'s annotation crop over it, while it is on and its crop region shows: a dashed outline, and with Modify, a grip on
@@ -6612,6 +6662,10 @@ impl BimApp {
                 }
             }
             // On the roof's slope under the cursor, as the Options Bar says.
+            Tool::DormerCut => {
+                let on = hovered.is_some() || m.roof_at(level, v.mm(at)).is_some();
+                self.dormer_cut_click(on);
+            }
             Tool::Dormer => {
                 match (
                     hovered,
@@ -6647,6 +6701,8 @@ impl BimApp {
                     self.slope_roof_edge(m, id, i, slopes);
                 }
             }
+            // A ceiling's edge slopes, or its slope is picked.
+            &Tool::CeilingSlopes(picked) => self.ceiling_slope_click(picked, v.mm(at), f64::from(PICK) / v.scale),
             // The floor, ceiling and shaft tools open a contour from nothing; nothing is made until Finish Edit Mode.
             Tool::Floor => self.begin_contour(crate::contour::ContourTarget::Floor { level }),
             Tool::Ceiling => self.begin_contour(crate::contour::ContourTarget::Ceiling { level }),
@@ -9267,7 +9323,7 @@ impl BimApp {
         &self,
         p: &Painter,
         m: &Model,
-        d: &Drawing,
+        d: &Shown,
         v: &View,
         level: Id,
         key: Id,
@@ -9275,7 +9331,7 @@ impl BimApp {
         hovered: Option<Id>,
         shift: bool,
     ) {
-        let sc = Scene { p, m, d, place: Place::at(p.clip_rect().min), level, key, v };
+        let sc = Scene { p, m, d, place: d.place, level, key, v };
         self.preview(&sc, q, hovered, shift);
     }
 
@@ -9287,14 +9343,13 @@ impl BimApp {
         &mut self,
         p: &Painter,
         m: &Model,
-        d: &Drawing,
+        d: &Shown,
         v: &View,
         level: Id,
         rect: Rect,
         response: &Response,
         ui: &Ui,
         local: Option<(f32, f32)>,
-        place: Place,
     ) -> bool {
         let mut taken = false;
         // A release the view never saw (outside it, or the window) leaves no drag behind to swallow the next clicks.
@@ -9303,6 +9358,7 @@ impl BimApp {
         }
         if response.drag_started_by(PointerButton::Primary)
             && self.tool == Tool::Modify
+            && self.image_grip.is_none()
             && let Some(o) = ui.input(|i| i.pointer.press_origin())
         {
             let o = (o.x - rect.min.x, o.y - rect.min.y);
@@ -9321,7 +9377,7 @@ impl BimApp {
             let square = ui.input(|i| i.modifiers.shift) || self.constrain;
             let by = self.dragged(m, level, v, base, q, &self.selection, square);
             let (a, b) = (v.px(base), v.px(base + by));
-            ghost(p, place, d, &self.selection, &|q| q + vec2(b.0 - a.0, b.1 - a.1));
+            ghost(p, d.place, d, &self.selection, &|q| q + vec2(b.0 - a.0, b.1 - a.1));
             taken = true;
         } else if let (Some(Drag::Box(from)), Some(q)) = (self.canvas.drag, local) {
             p.extend(box_shapes(rect, from, q));

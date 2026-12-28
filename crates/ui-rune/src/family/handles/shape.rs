@@ -35,8 +35,8 @@ pub struct ShapeHandle {
     pub at: P2,
     /// The way out of the solid, in the family's axes: what a drag moves it along.
     pub way: [f64; 3],
-    /// The line's place in the form's sketch, and the way out in the plane's own axes.
-    pub line: usize,
+    /// Which side of the profile it is, and the way out in the plane's own axes.
+    pub side: hs::Side,
     pub out: P2,
     /// Why it can't be dragged, if it can't: it is drawn greyed.
     pub blocked: Option<String>,
@@ -125,13 +125,13 @@ pub fn shape_handles(
             continue;
         }
         // Tied to a parameter, its drag goes through it; a lock or EQ holding it, no handle.
-        let (blocked, param) = match drive(drawn, ty, i, Target::Edge(h.line, h.out)) {
+        let (blocked, param) = match drive(drawn, ty, i, Target::Edge(h.side(), h.out)) {
             Drive::Free => (None, None),
             Drive::Param(names) => (None, Some(names)),
             Drive::Refused(why) => (Some(why), None),
             Drive::Hidden => continue,
         };
-        out.push(ShapeHandle { at, way, line: h.line, out: h.out, blocked, param });
+        out.push(ShapeHandle { at, way, side: h.side(), out: h.out, blocked, param });
     }
     out
 }
@@ -168,7 +168,7 @@ impl HandleSnap {
     ) -> Option<HandleSnap> {
         let form = drawn.forms.get(i).filter(|x| !x.guid.is_nil())?;
         let own = match target {
-            Target::Edge(k, _) => DimRef::Sketch(form.guid, form.sketch.get(k).map(|l| l.guid).filter(|g| !g.is_nil())?),
+            Target::Edge(side, _) => form.side_ref(side)?,
             Target::End(end) => DimRef::Form(form.guid, if end { Extent::End } else { Extent::Start }),
         };
         let flexed = drawn.flexed(values).ok()?;
@@ -201,14 +201,14 @@ impl HandleSnap {
     }
 }
 
-/// Form `i` with edge `line` of its profile offset `d` mm along `out` (the plane's axes): the family `drawn` made again with it there,
+/// Form `i` with `side` of its profile offset `d` mm along `out` (the plane's axes): the family `drawn` made again with it there,
 /// where the profile and every type take it; else why not (the draft is not touched). `shown` is the family as the type previewed flexes it
 /// before the drag, which the constraints are held to.
-pub fn edge_to(drawn: &Family, shown: &Family, ty: &str, i: usize, line: usize, out: P2, d: f64) -> Result<Family, String> {
+pub fn edge_to(drawn: &Family, shown: &Family, ty: &str, i: usize, side: hs::Side, out: P2, d: f64) -> Result<Family, String> {
     let values = drawn.values(ty, &BTreeMap::new())?;
     let mut num = reader(&values);
     let form = drawn.forms.get(i).ok_or_else(|| t("It is no longer there.").to_string())?;
-    let lines = hs::offset_edge(&form.sketch, line, out, d, &mut num).map_err(said)?;
+    let lines = hs::offset_edge(&form.sketch, side, out, d, &mut num).map_err(said)?;
     let mut after = drawn.clone();
     if let Some(x) = after.forms.get_mut(i) {
         x.sketch = lines;
@@ -217,7 +217,7 @@ pub fn edge_to(drawn: &Family, shown: &Family, ty: &str, i: usize, line: usize, 
     if after.constrained() {
         let was = if form.guid.is_nil() { shown.forms.get(i) } else { shown.forms.iter().find(|f| f.guid == form.guid) };
         let was = was.map(|f| f.sketch.clone()).unwrap_or_default();
-        let expected = hs::offset_edge(&was, line, out, d, &mut num).map_err(said)?;
+        let expected = hs::offset_edge(&was, side, out, d, &mut num).map_err(said)?;
         let flexed = after.flexed(&values).map_err(|e| e.to_string())?;
         let now = flexed.forms.iter().find(|x| x.guid == form.guid && !form.guid.is_nil()).or_else(|| flexed.forms.get(i));
         if !now.is_some_and(|x| hs::same_place(&x.sketch, &expected, 1e-3, &mut num)) {
