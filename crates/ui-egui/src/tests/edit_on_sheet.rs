@@ -277,6 +277,165 @@ fn the_rest_of_the_sheet_is_drawn_again_off_the_windows_thread() {
     panic!("the sheet was never drawn again");
 }
 
+/// Eight doors marked D-1 to D-8 in a schedule on sheet A1, placed as `more` says, and the sheet open.
+fn doors_on_sheet(more: serde_json::Value) -> (Harness<'static, BimApp>, Id, Id) {
+    let mut script = BOX.to_string();
+    for i in 0..8 {
+        script += &format!("\ndoor {{\"at\": [{}, {}]}}", 1000 + (i % 4) * 1900, if i < 4 { 0 } else { 6000 });
+    }
+    script += "\nsheet {\"number\": \"A1\", \"name\": \"Lists\", \"title_block\": \"none\"}";
+    let mut h = app_at(&script, 0.05);
+    for (i, id) in ids(&h, "door").into_iter().enumerate() {
+        h.state_mut().run("modify", json!({"id": id, "mark": format!("D-{}", i + 1)}));
+    }
+    h.state_mut()
+        .run("schedule", json!({"name": "Doors", "category": "door", "fields": ["Id", "Mark", "Width", "Comments"], "sort": ["Mark"]}));
+    let mut place = json!({"sheet": "A1", "view": "Doors", "at": [200, 150]});
+    for (k, v) in more.as_object().unwrap() {
+        place[k] = v.clone();
+    }
+    let viewport = h.state_mut().run("place", place).unwrap()["id"].as_u64().unwrap();
+    let sheet = find(&h, |e| matches!(e, Element::Sheet(_)));
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    (h, sheet, viewport)
+}
+
+/// The middle on screen of the cell in the `r`th row shown and column `c`, worked out from the sheet's own layout.
+fn cell_px(h: &Harness<BimApp>, sheet: Id, viewport: Id, r: usize, c: usize) -> Pos2 {
+    let m = &h.state().session.model;
+    let [x0, y0, x1, y1] = bimcraft_core::sheet::split::cells(m, viewport).unwrap().cell(r, c).unwrap();
+    let (_, (ox, oy)) = bimcraft_core::sheet::frame(m, viewport).unwrap();
+    let (x, y) = (f64::from(ox + (x0 + x1) / 2.0), f64::from(oy + (y0 + y1) / 2.0));
+    let d = bimcraft_core::sheet::DENSITY;
+    paper_px(h, sheet, P2(x / d, m.sheet_paper(sheet).unwrap().1 - y / d))
+}
+
+fn mark_of(h: &Harness<BimApp>, door: Id) -> String {
+    let Some(Element::Door(d)) = h.state().session.model.elements.get(door) else { panic!("a door") };
+    d.mark.clone()
+}
+
+fn type_in(h: &mut Harness<BimApp>, text: &str) {
+    h.event(Event::Text(text.into()));
+    h.run();
+}
+
+#[test]
+fn a_double_click_goes_into_a_schedule_and_its_cells_are_typed_in_there() {
+    let (mut h, sheet, viewport) = doors_on_sheet(json!({}));
+    let tabs = h.state().views.clone();
+    let doors = ids(&h, "door");
+    let at = cell_px(&h, sheet, viewport, 2, 1);
+    double_click_at(&mut h, at);
+    h.run();
+    assert_eq!((h.state().tab_sheet(), &h.state().views), (Sheet::Paper(sheet), &tabs), "on the sheet's own tab");
+    assert!(matches!(h.state().sheet, Sheet::Table(_)) && !h.state().schedule_writes(), "going in opens no cell");
+    let corner = bimcraft_core::sheet::corners(&h.state().session.model, viewport).unwrap()[0];
+    // A click picks the cell and its door; a double click writes in it.
+    h.run_steps(15);
+    let at = cell_px(&h, sheet, viewport, 2, 1);
+    click_at(&mut h, at);
+    h.run();
+    assert_eq!(h.state().selection, [doors[2]]);
+    double_click_at(&mut h, at);
+    h.run();
+    assert!(h.state().schedule_writes(), "{}", h.state().status.text);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    type_in(&mut h, "D-3 with a mark much longer than it was");
+    key(&mut h, Key::Enter);
+    assert_eq!(mark_of(&h, doors[2]), "D-3 with a mark much longer than it was");
+    let now = bimcraft_core::sheet::corners(&h.state().session.model, viewport).unwrap()[0];
+    assert!(now.dist(corner) < 0.01, "a column wider, and its corner where it was: {corner:?}, {now:?}");
+    // Enter went to the cell below, where typing starts afresh; one undo step each.
+    type_in(&mut h, "X");
+    assert!(h.state().schedule_writes());
+    key(&mut h, Key::Escape);
+    assert!(!h.state().schedule_writes() && h.state().through.is_some(), "Esc gives up the cell and stays");
+    assert_eq!(mark_of(&h, doors[3]), "D-4");
+    type_in(&mut h, "D-44");
+    key(&mut h, Key::Tab);
+    assert_eq!(mark_of(&h, doors[3]), "D-44");
+    h.state_mut().run("undo", json!({}));
+    h.run();
+    assert_eq!((mark_of(&h, doors[3]).as_str(), h.state().through.is_some()), ("D-4", true));
+    h.run_steps(15);
+    let outside = paper_px(&h, sheet, P2(20.0, 20.0));
+    double_click_at(&mut h, outside);
+    h.run();
+    assert_eq!((h.state().sheet, h.state().through), (Sheet::Paper(sheet), None));
+}
+
+#[test]
+fn a_cell_that_cant_be_typed_in_says_why_and_a_range_is_filled_on_the_sheet() {
+    let (mut h, sheet, viewport) = doors_on_sheet(json!({}));
+    let doors = ids(&h, "door");
+    assert!(h.state_mut().enter_view(viewport));
+    h.run();
+    h.run_steps(15);
+    let at = cell_px(&h, sheet, viewport, 0, 0);
+    double_click_at(&mut h, at);
+    h.run();
+    assert!(!h.state().schedule_writes() && !h.state().status.text.is_empty(), "an id is not typed");
+    h.run_steps(15);
+    let at = cell_px(&h, sheet, viewport, 0, 3);
+    click_at(&mut h, at);
+    type_in(&mut h, "Oak");
+    key(&mut h, Key::Enter);
+    key(&mut h, Key::ArrowUp);
+    for _ in 0..3 {
+        h.key_press_modifiers(Modifiers::SHIFT, Key::ArrowDown);
+        h.run();
+    }
+    assert_eq!(h.state().selection.len(), 4, "the doors of the rows picked");
+    h.key_press_modifiers(Modifiers::COMMAND, Key::D);
+    h.run();
+    let said = |h: &Harness<BimApp>| {
+        let m = &h.state().session.model;
+        let sc = m.elements.iter().find(|(_, e)| matches!(e, Element::Schedule(_))).unwrap().0;
+        let Some(Element::Schedule(x)) = m.elements.get(*sc) else { panic!() };
+        let table = bimcraft_core::schedule::table_kept(m, Some(*sc), x).unwrap();
+        table.rows.iter().filter(|r| r[3] == "Oak").count()
+    };
+    assert_eq!(said(&h), 4, "{}", h.state().status.text);
+    assert_eq!(doors.len(), 8);
+}
+
+#[test]
+fn a_cell_in_a_later_block_of_a_split_schedule_is_typed_in() {
+    let (mut h, sheet, viewport) = doors_on_sheet(json!({"split": {"blocks": 2}}));
+    let doors = ids(&h, "door");
+    assert!(h.state_mut().enter_view(viewport));
+    h.run();
+    h.run_steps(15);
+    let (first, last) = (cell_px(&h, sheet, viewport, 0, 1), cell_px(&h, sheet, viewport, 7, 1));
+    assert!(last.x > first.x + 20.0, "in the block beside: {first} {last}");
+    double_click_at(&mut h, last);
+    h.run();
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    type_in(&mut h, "D-88");
+    key(&mut h, Key::Enter);
+    assert_eq!(mark_of(&h, doors[7]), "D-88");
+}
+
+#[test]
+fn the_view_control_bar_has_the_scale_the_view_is_placed_at_and_changes_that() {
+    let (mut h, sheet, viewport) = on_sheet(0.05, 50.0);
+    let plan = level(&h);
+    go_in(&mut h, sheet);
+    let name = |n: f64| h.state().session.model.units.scale(n);
+    let (fifty, twenty) = (name(50.0), name(20.0));
+    let bar = h.state().view_rect;
+    let button = h.get_all_by_label_contains(&fifty).map(|n| n.rect()).find(|r| r.center().y > bar.center().y);
+    click_at(&mut h, button.expect("the scale it is placed at, in the bar").center());
+    h.run();
+    h.get_all_by_label(&twenty).last().unwrap().click();
+    h.run();
+    let Some(Element::Viewport(v)) = h.state().session.model.elements.get(viewport) else { panic!() };
+    assert_eq!((v.scale, bimcraft_core::graphics::scale_of(&h.state().session.model, plan)), (20.0, 100.0));
+    assert!(h.state().through.is_some());
+}
+
 /// Pictures for people, to the folder `BIMCRAFT_SHOTS`: `cargo test edit_on_sheet_shots -- --ignored`.
 #[test]
 #[ignore = "writes pictures, on a graphics adapter"]

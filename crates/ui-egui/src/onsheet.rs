@@ -12,13 +12,15 @@ use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_core::render::{Drawing, View};
 use bimcraft_core::sheet::{self, DENSITY};
 use bimcraft_i18n::msg;
-use egui::{Color32, Painter, Rect, Stroke, StrokeKind, TextureHandle, TextureId, Ui};
+use egui::{Color32, Painter, Rect, Stroke, StrokeKind, TextureHandle, TextureId, Ui, vec2};
 
 use crate::canvas::{Place, paint};
-use crate::lang::{t, tf};
-use crate::style::pal;
+use crate::lang::t;
+use crate::style::{self, pal};
 use crate::{BimApp, Sheet, Status, Tool};
 
+/// How strongly the sheet round the view is drawn: weaker than halftone, which the view may have in it.
+const FADED: f32 = 0.35;
 /// How long the project rests after an edit before the sheet round the view is drawn again, seconds.
 const PAUSE: f64 = 0.4;
 
@@ -118,6 +120,13 @@ pub(crate) fn fit([lo, hi]: [P2; 2], w: u32, h: u32) -> View {
 type SheetJob = (Arc<Model>, Id);
 type SheetDone = (Arc<Model>, Id, Arc<Drawing>);
 
+/// The schedule typed in on its sheet, laid out and drawn once a change.
+pub(crate) struct Placed {
+    pub(crate) of: (Arc<Model>, Id),
+    pub(crate) cells: sheet::split::Cells,
+    pub(crate) pictures: Vec<TextureHandle>,
+}
+
 /// The sheet round the view being edited, between frames.
 #[derive(Default)]
 pub(crate) struct Surround {
@@ -126,6 +135,7 @@ pub(crate) struct Surround {
     /// The project last seen, since when, and whether the worker was asked for the sheet of it.
     seen: Option<(Arc<Model>, f64, bool)>,
     work: Option<crate::view_worker::Latest<SheetJob, SheetDone>>,
+    pub(crate) placed: Option<Placed>,
 }
 
 impl BimApp {
@@ -151,6 +161,8 @@ impl BimApp {
             Some(Element::Level(_) | Element::PlanView(_) | Element::DetailView(_)) if m.plan_level(view).is_some() => Sheet::Plan(view),
             Some(Element::Section(_) | Element::Elevation(_) | Element::DetailView(_)) => Sheet::Section(view),
             Some(Element::DraftingView(_)) => Sheet::Drafting(view),
+            // Its cells; its fields, sorting and filters are its own tab's.
+            Some(Element::Schedule(sc)) if !sc.is_graphic() => Sheet::Table(view),
             _ => return Err(None),
         };
         if vp.angle != 0.0 {
@@ -179,8 +191,7 @@ impl BimApp {
         };
         let through = Through { sheet, viewport: id };
         self.change_view_on_sheet(inner, Some(through));
-        let text = tf("Editing {} on the sheet. Double click outside it to finish.", &[&self.view_name(inner)]);
-        self.status = Status { text, error: false, folders: Vec::new() };
+        self.status = Status::default();
         true
     }
 
@@ -212,6 +223,8 @@ impl BimApp {
         self.browser_anchor = None;
         self.canvas.framed = None;
         self.surround = Surround::default();
+        // What was picked in a schedule here, by rows that may be others by now.
+        self.schedule_views.remove(&self.tab_sheet());
         self.through = through;
         self.sheet = view;
     }
@@ -230,7 +243,10 @@ impl BimApp {
             self.canvas.framed = None;
             return;
         };
-        let (Sheet::Plan(inner) | Sheet::Ceiling(inner) | Sheet::Section(inner) | Sheet::Drafting(inner)) = self.sheet else { return };
+        let (Sheet::Plan(inner) | Sheet::Ceiling(inner) | Sheet::Section(inner) | Sheet::Drafting(inner) | Sheet::Table(inner)) = self.sheet
+        else {
+            return;
+        };
         let model = &self.session.model;
         let kept = self.surround.framed.as_ref().filter(|(m, t, f)| Arc::ptr_eq(m, model) && *t == through && f.inner == inner);
         let framed = match kept {
@@ -273,7 +289,7 @@ impl BimApp {
                 let place = Place { origin: corner(P2(0.0, size.1)), k: (view.scale / DENSITY) as f32, paper: true, hide: None };
                 let pictures: Vec<TextureId> = self.paper.pictures.iter().map(TextureHandle::id).collect();
                 let mut faded = p.clone();
-                faded.multiply_opacity(1.0 - f32::from(model.halftone.min(100)) / 100.0);
+                faded.multiply_opacity(FADED);
                 paint(&faded, place, d, &[], None, self.thin, &pictures);
                 if !ready {
                     paint(&own, place, d, &[], None, self.thin, &pictures);
@@ -284,6 +300,12 @@ impl BimApp {
             own.rect_filled(frame, 0.0, paper);
         }
         p.rect_stroke(frame, 0.0, Stroke::new(3.0, pal().accent), StrokeKind::Outside);
+        // Its name on a tab over the corner: what tells a view gone into from one only selected.
+        let ink = style::ink_on(pal().accent);
+        let name = p.layout_no_wrap(self.view_name(self.sheet), egui::FontId::proportional(12.5), ink);
+        let tab = Rect::from_min_size(frame.min - vec2(3.0, name.size().y + 7.0), name.size() + vec2(16.0, 6.0));
+        p.rect_filled(tab, 0.0, pal().accent);
+        p.galley(tab.min + vec2(8.0, 3.0), name, ink);
         own
     }
 
@@ -337,5 +359,6 @@ impl BimApp {
             && self.editing_group().is_none()
             && self.railing_hosts.is_none()
             && self.writing().is_none()
+            && !self.schedule_writes()
     }
 }

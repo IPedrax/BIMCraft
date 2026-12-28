@@ -267,6 +267,48 @@ fn ctrl_and_the_wheel_zoom_the_grid_and_ctrl_0_puts_it_back() {
     assert!((back.height() - at.height()).abs() < 0.5, "{} is {} at {zoom}", at.height(), back.height());
 }
 
+/// The wheel turned by `y` points with Ctrl held, as a mouse sends it.
+fn ctrl_wheel(h: &mut Harness<BimApp>, at: Pos2, y: f32) {
+    h.hover_at(at);
+    h.key_down_modifiers(Modifiers::COMMAND, Key::F24);
+    h.event(Event::MouseWheel {
+        unit: MouseWheelUnit::Point,
+        delta: vec2(0.0, y),
+        phase: TouchPhase::Move,
+        modifiers: Modifiers::COMMAND,
+        source: egui::MouseWheelSource::Unknown,
+    });
+    h.key_up(Key::F24);
+    h.run();
+}
+
+#[test]
+fn ctrl_and_the_wheel_zoom_about_the_pointer_from_anywhere_over_the_grid() {
+    let mut h = doors();
+    h.set_size(vec2(1280.0, 570.0));
+    h.run();
+    let at = h.get_by_label("D-3").rect();
+    ctrl_wheel(&mut h, at.center(), 100.0);
+    let zoom = h.state_mut().schedule_view().zoom;
+    let big = h.get_by_label("D-3").rect();
+    assert!(zoom > 1.2 && (big.height() / at.height() - zoom).abs() < 0.1, "{zoom}: {} to {}", at.height(), big.height());
+    assert!(big.contains(at.center()), "the door under the pointer stays there: {at:?} to {big:?}");
+    // Back out again, over the headings, then over the empty ground beside the table.
+    let head = heading(&h, "Mark").center();
+    ctrl_wheel(&mut h, head, -100.0);
+    let out = h.state_mut().schedule_view().zoom;
+    assert!((out - 1.0).abs() < 0.05, "{out}");
+    let empty = h.state().view_rect.right_bottom() - vec2(60.0, 60.0);
+    ctrl_wheel(&mut h, empty, -100.0);
+    assert!(h.state_mut().schedule_view().zoom < 0.95);
+    // Elsewhere it is not the schedule's, though the grid has the keyboard.
+    let cell = h.get_by_label("D-1").rect().center();
+    click_at(&mut h, cell);
+    let before = h.state_mut().schedule_view().zoom;
+    ctrl_wheel(&mut h, pos2(100.0, 300.0), 100.0);
+    assert_eq!(h.state_mut().schedule_view().zoom, before);
+}
+
 /// What the doors' field `name` says, in the schedule's order.
 fn column_of(h: &Harness<BimApp>, c: usize) -> Vec<String> {
     let (id, sc) = h.state().shown_schedule().unwrap();

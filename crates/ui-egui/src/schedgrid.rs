@@ -7,7 +7,9 @@
 pub(crate) mod checks;
 mod edit;
 pub(crate) mod exchange;
+mod groups;
 pub(crate) mod photos;
+mod placed;
 mod rooms;
 
 use std::collections::HashSet;
@@ -71,6 +73,8 @@ pub(crate) struct View {
     wide: Option<(usize, f32)>,
     /// The heading being written: which column's, and what is typed.
     rename: Option<(usize, String)>,
+    /// The heading over several columns being written: the first of them, the one after the last, and what is typed.
+    above: Option<(usize, usize, String)>,
     /// The cell being written.
     edit: Option<edit::Edit>,
     /// Give the grid the keyboard back on the next frame.
@@ -82,6 +86,8 @@ pub(crate) struct View {
     marks: Option<Arc<checks::Marks>>,
     /// The grid's own place among what may have the keyboard.
     keys: Option<UiId>,
+    /// How far it is scrolled on the next frame, so that what was under the pointer stays there as it zooms.
+    scroll: Option<egui::Vec2>,
 }
 
 impl Default for View {
@@ -100,17 +106,25 @@ impl Default for View {
             fitted: None,
             wide: None,
             rename: None,
+            above: None,
             edit: None,
             back: false,
             replace: String::new(),
             menu_at: None,
             marks: None,
             keys: None,
+            scroll: None,
         }
     }
 }
 
 impl View {
+    /// Whether a cell is being typed in.
+    #[cfg(test)]
+    pub(crate) fn typing(&self) -> bool {
+        self.edit.is_some()
+    }
+
     /// The range picked: its first and last row, and its first and last column.
     pub(crate) fn range(&self) -> Option<[(usize, usize); 2]> {
         let (r, c) = self.at?;
@@ -186,15 +200,14 @@ impl Reads<'_> {
         if v.is_null() && i == 0 {
             return self.sc.total_label.clone().unwrap_or_else(|| t(schedule::summary_word(self.sc)).to_string());
         }
+        self.total_of(c, v)
+    }
+
+    fn total_of(&self, c: &Column, v: &Value) -> String {
         let text = self.value(c, c.total_format.as_ref().or(c.format.as_ref()), v);
         // A label isn't a sum: it takes no prefix, as on the sheet.
         let text = if v.is_string() { text } else { schedule::affixed(c.total_prefix.as_deref(), c.total_suffix.as_deref(), text) };
         if self.cased { schedule::in_case(&text, c.total_case) } else { text }
-    }
-
-    /// Row `r` of `table` under its column `i`: a group's totals read as the table's own do.
-    fn row(&self, table: &Table, r: usize, i: usize, c: &Column, v: &Value) -> String {
-        if table.is_footer(r) { self.total(i, c, v) } else { self.cell(c, v) }
     }
 
     fn heading(&self, c: &Column) -> String {
@@ -218,8 +231,13 @@ struct Lay {
     row: f32,
     /// The totals' height, under the last row: a line of text's, however tall its photos make the rows.
     foot: f32,
+    /// The headings' height, and how much of it, at the top, the headings columns share have; which columns stand under one.
     head: f32,
+    over: f32,
+    under: Vec<bool>,
     gutter: f32,
+    /// Which row each of the groups' headings and totals stands over, in order: a line of text's height each.
+    bands: Vec<usize>,
 }
 
 impl Lay {
@@ -244,8 +262,30 @@ impl Lay {
     }
 
     fn down(&self, r: usize) -> (f32, f32) {
-        let top = self.origin.y + self.head + r as f32 * self.row;
+        let bands = self.bands.partition_point(|before| *before <= r);
+        let top = self.origin.y + self.head + r as f32 * self.row + bands as f32 * self.foot;
         (top, top + if r < self.rows { self.row } else { self.foot })
+    }
+
+    /// The groups' headings and totals in sight, each with its top.
+    fn bands_in_sight(&self) -> impl Iterator<Item = (usize, f32)> {
+        let rows = self.in_sight();
+        let from = self.bands.partition_point(|before| *before < rows.start);
+        let to = self.bands.partition_point(|before| *before <= rows.end);
+        (from..to).filter_map(|i| {
+            let before = *self.bands.get(i)? as f32;
+            Some((i, self.origin.y + self.head + before * self.row + i as f32 * self.foot))
+        })
+    }
+
+    /// The first row that starts below `y`.
+    fn row_after(&self, y: f32) -> usize {
+        let (mut low, mut high) = (0, self.rows);
+        while low < high {
+            let middle = (low + high) / 2;
+            if self.down(middle).0 <= y { low = middle + 1 } else { high = middle }
+        }
+        low
     }
 
     fn cell(&self, r: usize, c: usize) -> Rect {
@@ -255,7 +295,8 @@ impl Lay {
 
     fn heading(&self, c: usize) -> Rect {
         let (x0, x1) = self.across(c);
-        Rect::from_min_max(pos2(x0, self.clip.top()), pos2(x1, self.clip.top() + self.head))
+        let over = if self.under.get(c) == Some(&true) { self.over } else { 0.0 };
+        Rect::from_min_max(pos2(x0, self.clip.top() + over), pos2(x1, self.clip.top() + self.head))
     }
 
     /// What of the window column `c` may draw in: right of the columns that stay, unless it is one.
@@ -267,10 +308,7 @@ impl Lay {
 
     /// The rows in sight.
     fn in_sight(&self) -> std::ops::Range<usize> {
-        let top = self.clip.top() + self.head - self.origin.y - self.head;
-        let first = (top / self.row).floor().max(0.0) as usize;
-        let last = ((top + self.clip.height()) / self.row).ceil().max(0.0) as usize;
-        first.min(self.rows)..last.min(self.rows)
+        self.row_after(self.clip.top() + self.head).saturating_sub(1)..self.row_after(self.clip.bottom())
     }
 
     /// The columns in sight.
@@ -285,7 +323,13 @@ impl Lay {
     }
 
     fn row_at(&self, y: f32) -> usize {
-        (((y - self.origin.y - self.head) / self.row).floor().max(0.0) as usize).min(self.rows.saturating_sub(1))
+        self.row_after(y).saturating_sub(1)
+    }
+
+    /// The cell under `p`: none over the totals under the last row or a group's heading or totals, which are no row.
+    fn cell_at(&self, p: Pos2) -> Option<(usize, usize)> {
+        let r = self.row_at(p.y);
+        (self.rows > 0 && (self.down(r).0..self.down(r).1).contains(&p.y)).then(|| (r, self.column_at(p.x)))
     }
 
     fn column_at(&self, x: f32) -> usize {
@@ -300,6 +344,70 @@ impl Lay {
         let c = self.column_at(x);
         let (x0, x1) = self.across(c);
         if x > (x0 + x1) / 2.0 { c + 1 } else { c }
+    }
+}
+
+/// Where a schedule's cells stand on screen, for what picks and types in them: the grid's ([`Lay`]), or a sheet's
+/// ([`placed::Paper`]).
+trait Cells {
+    fn rows(&self) -> usize;
+    fn columns(&self) -> usize;
+    fn cell(&self, r: usize, c: usize) -> Rect;
+    /// What of the window the cells of column `c` may draw in.
+    fn sight(&self, c: usize) -> Rect;
+    /// The cell under `p`: none over a total, a group's heading or empty ground.
+    fn at(&self, p: Pos2) -> Option<(usize, usize)>;
+    /// The cell a range dragged to `p` ends in, `was` where it says nothing new.
+    fn nearest(&self, p: Pos2, was: (usize, usize)) -> (usize, usize);
+    /// Whether `p` is over the numbers of the rows, which pick them whole.
+    fn numbers(&self, p: Pos2) -> bool;
+    /// Whether a range dragged to `p` scrolls on.
+    fn scrolls(&self, p: Pos2) -> bool;
+    /// How many rows Page Up and Page Down go.
+    fn page(&self) -> usize;
+    /// How large what is typed in column `c` is lettered; none, as the window's own fields are.
+    fn lettering(&self, c: usize) -> Option<f32>;
+}
+
+impl Cells for Lay {
+    fn rows(&self) -> usize {
+        self.rows
+    }
+
+    fn columns(&self) -> usize {
+        Lay::columns(self)
+    }
+
+    fn cell(&self, r: usize, c: usize) -> Rect {
+        Lay::cell(self, r, c)
+    }
+
+    fn sight(&self, c: usize) -> Rect {
+        self.seen(c, true)
+    }
+
+    fn at(&self, p: Pos2) -> Option<(usize, usize)> {
+        self.cell_at(p)
+    }
+
+    fn nearest(&self, p: Pos2, _: (usize, usize)) -> (usize, usize) {
+        (self.row_at(p.y), self.column_at(p.x))
+    }
+
+    fn numbers(&self, p: Pos2) -> bool {
+        p.x < self.clip.left() + self.gutter
+    }
+
+    fn scrolls(&self, p: Pos2) -> bool {
+        !self.clip.shrink(self.row).contains(p)
+    }
+
+    fn page(&self) -> usize {
+        ((self.clip.height() / self.row) as usize).saturating_sub(2).max(1)
+    }
+
+    fn lettering(&self, _: usize) -> Option<f32> {
+        None
     }
 }
 
@@ -323,11 +431,13 @@ fn write(ui: &Ui, rect: Rect, sight: Rect, text: &str, size: f32, color: Color32
         Alignment::Center => rect.center().x - galley.size().x / 2.0,
         Alignment::Right => rect.right() - pad - galley.size().x,
     };
-    let at = pos2(x, rect.center().y - galley.size().y / 2.0);
+    // On whole pixels, and bold by whole pixels more, so it is as bold at every zoom.
+    let dots = ui.ctx().pixels_per_point();
+    let at = pos2((x * dots).round() / dots, rect.center().y - galley.size().y / 2.0);
     let whole = !galley.elided;
     let painter = ui.painter().with_clip_rect(sight.intersect(rect).intersect(ui.clip_rect()));
     if bold {
-        painter.galley(at + vec2(0.5, 0.0), Arc::clone(&galley), color);
+        painter.galley(at + vec2((size * dots / 20.0).round().max(1.0) / dots, 0.0), Arc::clone(&galley), color);
     }
     painter.galley(at, galley, color);
     whole
@@ -347,9 +457,9 @@ fn widths(ui: &Ui, view: &mut View, table: &Arc<Table>, reads: &Reads) -> Vec<f3
             if c.kind == Kind::Image {
                 return (measure(&reads.heading(c)) + 18.0 + 2.0 * PAD).clamp(photos::WIDTH, *FIT.end());
             }
-            let some = table.rows.iter().enumerate().step_by(step);
-            let feet = table.footers.iter().take(FITTED).filter_map(|r| Some((*r, table.rows.get(*r)?)));
-            let cells = some.chain(feet).filter_map(|(r, row)| Some(reads.row(table, r, i, c, row.get(i)?)));
+            let feet = table.bands.iter().filter_map(|b| b.cells.get(i)).filter(|v| !v.is_null()).take(FITTED);
+            let cells = table.rows.iter().step_by(step).filter_map(|row| Some(reads.cell(c, row.get(i)?)));
+            let cells = cells.chain(feet.map(|v| reads.total_of(c, v)));
             let total = table.totals.iter().filter_map(|r| r.get(i)).map(|v| reads.total(i, c, v));
             let longest = cells.chain(total).max_by_key(|s| s.chars().count()).unwrap_or_default();
             // Its heading leaves room for the button beside it.
@@ -388,8 +498,7 @@ fn added(table: &Table, rows: &[usize], [(r0, r1), (c0, c1)]: [(usize, usize); 2
     let mut kinds: Vec<Kind> = Vec::new();
     for c in c0..=c1 {
         let kind = table.columns.get(c)?.kind;
-        // Its groups' totals would count their rows twice.
-        for r in rows.get(r0..=r1)?.iter().filter(|r| !table.is_footer(**r)) {
+        for r in rows.get(r0..=r1)? {
             let v = table.rows.get(*r)?.get(c)?;
             out.filled += usize::from(!v.is_null() && v.as_str() != Some(""));
             if let Some(x) = v.as_f64() {
@@ -417,7 +526,7 @@ fn filter_by(field: &str, v: &Value, keep: bool) -> Filter {
         (false, true) => (Op::Equals, v.clone()),
         (false, false) => (Op::NotEquals, v.clone()),
     };
-    Filter { field: field.to_string(), op, value }
+    Filter { field: field.to_string(), op, value, group: 0 }
 }
 
 /// The schedule as the grid draws it.
@@ -444,11 +553,6 @@ impl Shown<'_> {
 
     fn ids(&self, row: usize) -> &[Id] {
         self.rows.get(row).and_then(|r| self.table.ids.get(*r)).map_or(&[], Vec::as_slice)
-    }
-
-    /// Whether the row shown is a group's totals: nothing to pick, to type in or to filter by.
-    fn is_footer(&self, row: usize) -> bool {
-        self.rows.get(row).is_some_and(|r| self.table.is_footer(*r))
     }
 
     fn value(&self, row: usize, column: usize) -> Option<&Value> {
@@ -479,7 +583,8 @@ impl Shown<'_> {
     /// What a right click on column `c`'s heading, or its button, offers.
     fn heading_menu(&self, ui: &mut Ui, c: usize, view: &mut View, asked: &mut Asked) {
         let Some((i, f)) = self.field(c) else { return };
-        let sorted = self.sc.sort.first().filter(|s| s.field == f.name).map(|s| s.descending);
+        let sorted =
+            self.sc.sort.iter().find(|s| s.field == f.name || !(s.header || s.footer)).filter(|s| s.field == f.name).map(|s| s.descending);
         let item = |ui: &mut Ui, on: bool, enabled: bool, label: &str| {
             let hit = ui.add_enabled(enabled, egui::Button::new(t(label)).selected(on)).clicked();
             if hit {
@@ -487,11 +592,14 @@ impl Shown<'_> {
             }
             hit
         };
-        // First by this field; the ones it sorted by before come after it.
+        // First by this field, or first within the groups its rows stand in; the ones it sorted by before come after it.
         let sort = |descending: bool| {
-            let footer = self.sc.sort.iter().any(|s| s.field == f.name && s.footer);
-            let mut sort = vec![Sort { field: f.name.clone(), descending, footer }];
-            sort.extend(self.sc.sort.iter().filter(|s| s.field != f.name).cloned());
+            let (mut sort, rest): (Vec<Sort>, Vec<Sort>) = self.sc.sort.iter().cloned().partition(|s| s.header || s.footer);
+            match sort.iter_mut().find(|s| s.field == f.name) {
+                Some(group) => group.descending = descending,
+                None => sort.push(Sort { field: f.name.clone(), descending, ..Sort::default() }),
+            }
+            sort.extend(rest.into_iter().filter(|s| s.field != f.name));
             sort.truncate(schedule::MAX_FIELDS);
             json!({"sort": sort})
         };
@@ -503,12 +611,16 @@ impl Shown<'_> {
         }
         let filtered = self.sc.filters.iter().any(|x| x.field == f.name);
         if item(ui, false, self.open && filtered, msg!("Clear This Field's Filters")) {
-            let left: Vec<&Filter> = self.sc.filters.iter().filter(|x| x.field != f.name).collect();
+            let mut left: Vec<Filter> = self.sc.filters.iter().filter(|x| x.field != f.name).cloned().collect();
+            schedule::matching::tidy(&mut left);
             asked.change = Some(json!({"filters": left}));
         }
         ui.separator();
         if item(ui, false, self.open, msg!("Rename Heading")) {
             view.rename = Some((c, f.heading.clone().unwrap_or_else(|| t(&f.name).to_string())));
+        }
+        if item(ui, false, self.open, msg!("Heading Above…")) {
+            view.above = Some(groups::over(self, view, c));
         }
         let numbers = self.table.columns.get(c).is_some_and(|c| !(c.kind.worded() || c.kind == Kind::YesNo));
         if item(ui, f.total, self.open && numbers, msg!("Calculate Total")) {
@@ -563,10 +675,9 @@ impl Shown<'_> {
         }
     }
 
-    /// What a right click on a cell offers of the schedule, before what it offers of the row's elements.
-    fn cell_menu(&self, ui: &mut Ui, view: &View, asked: &mut Asked) {
-        let Some((r, c)) = view.menu_at.filter(|(r, _)| !self.is_footer(*r)) else { return };
-        let (Some((_, f)), Some(v)) = (self.field(c), self.value(r, c)) else { return };
+    /// What a right click on a photo's cell offers of it.
+    fn photo_menu(&self, ui: &mut Ui, (r, c): (usize, usize), asked: &mut Asked) {
+        let Some(v) = self.value(r, c) else { return };
         if self.is_photo(c) && self.can(r, c).is_ok() {
             if ui.button(t(msg!("Load Photo…"))).clicked() {
                 asked.photos = Some((r, c));
@@ -578,10 +689,16 @@ impl Shown<'_> {
             }
             ui.separator();
         }
+    }
+
+    /// What a right click on a cell offers of the schedule, before what it offers of the row's elements.
+    fn cell_menu(&self, ui: &mut Ui, view: &View, asked: &mut Asked) {
+        let Some((r, c)) = view.menu_at else { return };
+        self.photo_menu(ui, (r, c), asked);
+        let (Some((_, f)), Some(v)) = (self.field(c), self.value(r, c)) else { return };
         for (label, keep) in [(msg!("Filter by This Value"), true), (msg!("Leave Out This Value"), false)] {
             if ui.add_enabled(self.open, egui::Button::new(t(label))).clicked() {
-                let mut filters = self.sc.filters.clone();
-                filters.push(filter_by(&f.name, v, keep));
+                let filters = self.sc.matching.narrowed(&self.sc.filters, &filter_by(&f.name, v, keep));
                 asked.change = Some(json!({"filters": filters}));
                 ui.close();
             }
@@ -598,24 +715,24 @@ impl BimApp {
         self.run("schedule", change).is_some()
     }
 
-    /// How the schedule on screen is looked at.
+    /// How the schedule on screen is looked at: kept by its tab, the sheet's for one typed in there, whose rows are its own.
     pub(crate) fn schedule_view(&mut self) -> &mut View {
-        self.schedule_views.entry(self.sheet).or_default()
+        self.schedule_views.entry(self.tab_sheet()).or_default()
     }
 
     /// Whether something is being written in the schedule on screen.
     pub(crate) fn schedule_writes(&self) -> bool {
-        self.schedule_views.get(&self.sheet).is_some_and(|v| v.rename.is_some() || v.edit.is_some())
+        self.schedule_views.get(&self.tab_sheet()).is_some_and(|v| v.rename.is_some() || v.above.is_some() || v.edit.is_some())
     }
 
     /// Escape in the schedule on screen: what is being written is given up, else the cells picked are let go. (A field has
     /// lost the keyboard by then, and left to itself would write what it holds.)
     pub(crate) fn schedule_escape(&mut self) {
-        let Some(view) = self.schedule_views.get_mut(&self.sheet) else { return };
-        let (heading, cell) = (view.rename.take(), view.edit.take());
+        let Some(view) = self.schedule_views.get_mut(&self.tab_sheet()) else { return };
+        let (heading, cell) = (view.rename.take().is_some() || view.above.take().is_some(), view.edit.take());
         // The keys go on from the cell left.
         view.back = cell.is_some();
-        if heading.is_none() && cell.is_none() {
+        if !heading && cell.is_none() {
             view.at = None;
         }
     }
@@ -623,7 +740,7 @@ impl BimApp {
     /// Whether the keyboard is the schedule's grid's: no text is typed there, so Undo and Redo are the project's, and Ctrl+F
     /// finds in the schedule.
     pub(crate) fn schedule_has_keys(&self, ctx: &egui::Context) -> bool {
-        let keys = self.schedule_views.get(&self.sheet).and_then(|v| v.keys);
+        let keys = self.schedule_views.get(&self.tab_sheet()).and_then(|v| v.keys);
         keys.is_some_and(|id| ctx.memory(|m| m.has_focus(id)))
     }
 
@@ -873,7 +990,15 @@ impl BimApp {
         // Columns that stay leave at least half the window to the rest.
         let room = ui.available_width() / 2.0;
         let frozen = (0..=view.frozen).rev().find(|n| edges.get(*n).is_some_and(|w| *w <= room)).unwrap_or(0);
-        let (row, foot, head, gutter) = (photos::row(table) * k, ROW * k, HEAD * k, GUTTER * k);
+        if view.above.as_ref().is_some_and(|(_, to, _)| *to > table.columns.len()) {
+            view.above = None;
+        }
+        let over = groups::tall(shown, view) * k;
+        let (row, foot, head, gutter) = (photos::row(table) * k, ROW * k, HEAD * k + over, GUTTER * k);
+        let written = |c: usize| view.above.as_ref().is_some_and(|(from, to, _)| (*from..*to).contains(&c));
+        let under: Vec<bool> = table.columns.iter().enumerate().map(|(c, column)| column.over.is_some() || written(c)).collect();
+        // Rows alone, of a part of the table, are in no groups.
+        let bands: Vec<usize> = if view.selected_only { Vec::new() } else { table.bands.iter().map(|b| b.before).collect() };
         let last = shown.rows.len().saturating_sub(1);
         if view.at.is_some_and(|(r, c)| r > last || c >= table.columns.len()) {
             view.at = None;
@@ -890,17 +1015,25 @@ impl BimApp {
             }
             view.seen = self.selection.clone();
         }
-        let totals = usize::from(table.totals.is_some());
+        let feet = usize::from(table.totals.is_some()) + bands.len();
         let content =
-            vec2(gutter + edges.last().copied().unwrap_or(0.0) + 24.0, head + shown.rows.len() as f32 * row + totals as f32 * foot + 24.0);
+            vec2(gutter + edges.last().copied().unwrap_or(0.0) + 24.0, head + shown.rows.len() as f32 * row + feet as f32 * foot + 24.0);
+        let sight = ui.available_size();
         let source = ScrollSource { drag: DragScroll::Never, ..ScrollSource::default() };
         let grid = ui.scope_id().with("schedule grid");
         view.keys = Some(grid);
         let mut rect = Rect::NOTHING;
-        ScrollArea::both().id_salt("schedule scroll").auto_shrink([false, false]).scroll_source(source).show_viewport(ui, |ui, _| {
+        let mut area = ScrollArea::both().id_salt("schedule scroll").auto_shrink([false, false]).scroll_source(source);
+        if let Some(to) = view.scroll.take() {
+            // The scroll area still has the size from before the zoom, and would spring back to it.
+            ui.spacing_mut().scroll.kinetic.rubber_band = false;
+            area = area.scroll_offset(to.min(content - sight).max(egui::Vec2::ZERO));
+        }
+        area.show_viewport(ui, |ui, _| {
             ui.set_min_size(content);
             let origin = ui.min_rect().min;
-            let lay = Lay { clip: ui.clip_rect(), origin, edges, frozen, rows: shown.rows.len(), row, foot, head, gutter };
+            let lay =
+                Lay { clip: ui.clip_rect(), origin, edges, frozen, rows: shown.rows.len(), row, foot, head, over, under, gutter, bands };
             rect = Rect::from_min_size(lay.clip.min, vec2(gutter + lay.width(), content.y - 24.0)).intersect(lay.clip);
             if view.reveal {
                 view.reveal = false;
@@ -915,20 +1048,21 @@ impl BimApp {
             }
             self.schedule_body(ui, &lay, shown, reads, view);
             self.schedule_pointer(ui, &lay, shown, &cells, view, asked);
-            if cells.double_clicked() && !self.passive {
+            if cells.double_clicked() && !self.passive && cells.interact_pointer_pos().and_then(|p| lay.cell_at(p)).is_some() {
                 edit::begin(shown, reads, view, None, asked);
             }
             cells.context_menu(|ui| {
                 shown.cell_menu(ui, view, asked);
                 context::menu_body(ui, groups, lists, &mut asked.action);
             });
+            zoom(ui, &lay, view);
             if !self.passive {
                 edit::handle(ui, &cells, &lay, shown, reads, view, asked);
                 edit::field(ui, &cells, &lay, shown, view, asked);
             }
             self.schedule_headings(ui, &lay, shown, reads, view, asked);
             if !self.passive {
-                if cells.has_focus() && view.edit.is_none() && view.rename.is_none() {
+                if cells.has_focus() && view.edit.is_none() && view.rename.is_none() && view.above.is_none() {
                     edit::keys(ui, shown, reads, view, asked);
                 }
                 keys(ui, &cells, &lay, shown, view, asked);
@@ -956,7 +1090,6 @@ impl BimApp {
             let Some(row) = shown.rows.get(r).and_then(|r| table.rows.get(*r)) else { continue };
             let ids = shown.ids(r);
             let picked = ids.iter().any(|id| shown.selected.contains(id));
-            let footer = shown.is_footer(r);
             let (y0, y1) = lay.down(r);
             let below = lay.clip.top() + lay.head;
             let band = Rect::from_min_max(pos2(lay.clip.left(), y0.max(below)), pos2(edge, y1));
@@ -973,9 +1106,7 @@ impl BimApp {
                 let hidden = shown.field(c).is_some_and(|(_, f)| f.hidden);
                 let look = view.dressed.then(|| schedule::cell_look(&shown.sc.conditional, &column.field, column.kind, v, shown.m.units));
                 let look = look.unwrap_or_default();
-                let fill = if footer {
-                    if view.dressed { look.background.or(app.total.background).map_or(ground, ink) } else { pal().bar }
-                } else if view.dressed {
+                let fill = if view.dressed {
                     let stripe = app.stripe.filter(|_| r % 2 == 1);
                     look.background.or(stripe).or(app.cell.background).map_or(ground, ink)
                 } else {
@@ -998,20 +1129,19 @@ impl BimApp {
                 if range.is_some_and(|[(r0, r1), (c0, c1)]| (r0..=r1).contains(&r) && (c0..=c1).contains(&c)) {
                     painter.rect_filled(area, 0.0, pal().accent.gamma_multiply(0.16));
                 }
-                let said = if footer { reads.total(c, column, v) } else { reads.cell(column, v) };
+                let said = reads.cell(column, v);
                 if !find.is_empty() && said.to_lowercase().contains(&find) {
                     painter.rect_filled(area.shrink(1.0), 2.0, Color32::from_rgb(255, 214, 64).gamma_multiply(0.45));
                 }
                 let color = if hidden { dim } else { look.text_color.map_or(text, ink) };
                 let can = shown.can(r, c);
-                let color = if can.is_err() && !footer && !view.dressed { edit::muted(color) } else { color };
+                let color = if can.is_err() && !view.dressed { edit::muted(color) } else { color };
                 let photo = if column.kind == Kind::Image { bimcraft_core::photos::of_row(shown.m, ids, &column.field) } else { None };
                 let whole = match photo {
                     Some((id, photo)) => {
                         self.schedule_photos.draw(ui, id, photo, cell, area, column.alignment, k);
                         false
                     }
-                    None if footer => write(ui, cell, sight, &said, size, color, column.total_alignment, true),
                     None => write(ui, cell, sight, &said, size, color, column.alignment, look.bold || picked),
                 };
                 let empty = column.kind == Kind::Image && photo.is_none() && can.is_ok() && !self.passive;
@@ -1021,15 +1151,12 @@ impl BimApp {
                 ui.painter().vline(area.right(), area.y_range(), rule);
                 ui.painter().hline(area.x_range(), area.bottom(), rule);
                 let about = ui.interact(area, ui.scope_id().with(("cell", r, c)), Sense::hover());
-                about.widget_info(|| match footer {
-                    true => WidgetInfo::labeled(Role::Label, true, &said),
-                    false => WidgetInfo::selected(Role::Button, true, picked, &said),
-                });
+                about.widget_info(|| WidgetInfo::selected(Role::Button, true, picked, &said));
                 let mut tip: Vec<String> = Vec::new();
                 tip.extend((!whole).then(|| said.clone()));
                 tip.extend(mark.map(|mark| mark.tip(shown, reads, column)));
                 tip.extend(empty.then(|| t(photos::TIP).to_string()));
-                tip.extend(can.err().filter(|_| !footer).map(|why| t(why).to_string()));
+                tip.extend(can.err().map(|why| t(why).to_string()));
                 if !tip.is_empty() {
                     about.on_hover_text(tip.join("\n"));
                 }
@@ -1072,18 +1199,17 @@ impl BimApp {
             let foot = lay.cell(last, 0).bottom().min(lay.clip.bottom());
             ui.painter().vline(lay.held(), lay.clip.top()..=foot, Stroke::new(1.5, pal().muted));
         }
+        groups::draw(ui, lay, shown, reads, view);
     }
 
     /// Clicks and drags over the cells: a cell, a range of them, whole rows by their numbers; each picks what its rows list.
-    fn schedule_pointer(&mut self, ui: &Ui, lay: &Lay, shown: &Shown, cells: &Response, view: &mut View, asked: &mut Asked) {
-        if lay.rows == 0 {
+    fn schedule_pointer(&mut self, ui: &Ui, lay: &impl Cells, shown: &Shown, cells: &Response, view: &mut View, asked: &mut Asked) {
+        if lay.rows() == 0 {
             return;
         }
         let last = lay.columns().saturating_sub(1);
-        // The totals under the last row are no row to pick.
-        let on = |p: Pos2| (p.y < lay.down(lay.rows).0).then(|| (lay.row_at(p.y), lay.column_at(p.x)));
-        let whole = |p: Pos2| p.x < lay.clip.left() + lay.gutter;
-        if cells.hovered() {
+        let on = |p: Pos2| lay.at(p);
+        if cells.hovered() && ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| lay.lettering(0).is_none() || on(p).is_some()) {
             ui.ctx().set_cursor_icon(CursorIcon::Cell);
         }
         if cells.secondary_clicked() {
@@ -1095,35 +1221,34 @@ impl BimApp {
         {
             cells.request_focus();
             let keys = canvas::click_modifiers(ui);
-            if whole(p) {
+            if lay.numbers(p) {
                 (view.at, view.to) = (Some((r, 0)), (r, last));
             } else {
                 (view.at, view.to) = (Some((r, c)), (r, c));
             }
-            // A group's totals list nothing: what is picked stays.
-            asked.pick = (!shown.is_footer(r)).then(|| (shown.ids(r).to_vec(), keys));
+            asked.pick = Some((shown.ids(r).to_vec(), keys));
         }
         if cells.drag_started_by(egui::PointerButton::Primary)
             && let Some(p) = ui.input(|i| i.pointer.press_origin())
             && let Some((r, c)) = on(p)
         {
             cells.request_focus();
-            (view.at, view.to) = if whole(p) { (Some((r, 0)), (r, last)) } else { (Some((r, c)), (r, c)) };
+            (view.at, view.to) = if lay.numbers(p) { (Some((r, 0)), (r, last)) } else { (Some((r, c)), (r, c)) };
         }
+        let from = ui.input(|i| i.pointer.press_origin()).and_then(on);
         if cells.dragged_by(egui::PointerButton::Primary)
+            && from.is_some()
             && let Some(p) = cells.interact_pointer_pos()
         {
-            let to = (
-                lay.row_at(p.y),
-                if view.to.1 == last && view.at.is_some_and(|a| a.1 == 0) && whole(p) { last } else { lay.column_at(p.x) },
-            );
+            let (r, c) = lay.nearest(p, view.to);
+            let to = (r, if view.to.1 == last && view.at.is_some_and(|a| a.1 == 0) && lay.numbers(p) { last } else { c });
             if to != view.to {
                 view.to = to;
-                view.reveal = !lay.clip.shrink(lay.row).contains(p);
+                view.reveal = lay.scrolls(p);
             }
             ui.ctx().request_repaint();
         }
-        if cells.drag_stopped() {
+        if cells.drag_stopped() && view.at.is_some() {
             asked.pick = Some((picked_ids(shown, view), Modifiers::NONE));
         }
     }
@@ -1218,6 +1343,7 @@ impl BimApp {
             }
             ui.painter().vline(area.right(), area.y_range(), Stroke::new(1.0, pal().border));
         }
+        groups::headings(ui, lay, shown, view, asked);
         let corner = Rect::from_min_size(lay.clip.min, vec2(lay.gutter, lay.head));
         ui.painter().rect_filled(corner, 0.0, pal().panel);
         let all = ui.interact(corner, ui.scope_id().with("every cell"), Sense::click());
@@ -1249,22 +1375,30 @@ fn arrow(ui: &Ui, at: Pos2, half: f32, down: bool, color: Color32) {
     ui.painter().add(egui::Shape::convex_polygon(points, color, Stroke::NONE));
 }
 
+/// Ctrl with the wheel, or a pinch, anywhere over the grid: it zooms about the pointer, the cell under it staying there. Zoom to
+/// Fit (Ctrl+0) puts it back.
+fn zoom(ui: &Ui, lay: &Lay, view: &mut View) {
+    let (by, at) = ui.input(|i| (i.zoom_delta(), i.pointer.hover_pos()));
+    let Some(at) = at.filter(|_| by != 1.0 && ui.rect_contains_pointer(lay.clip)) else { return };
+    let zoom = (view.zoom * by).clamp(*ZOOM.start(), *ZOOM.end());
+    let by = zoom / view.zoom;
+    // Over the headings, or the columns that stay, there is nothing that scrolls that way to keep in its place.
+    let from = lay.clip.min;
+    let at = pos2(if at.x < lay.held() { from.x } else { at.x }, if at.y < from.y + lay.head { from.y } else { at.y });
+    view.scroll = Some((at - lay.origin) * by - (at - from));
+    view.zoom = zoom;
+    ui.ctx().request_repaint();
+}
+
 /// The keys the grid takes while it has them: arrows, Tab, Home, End and the Page keys move the cell, with Shift the range's
-/// corner; Ctrl+A takes every cell, Escape lets go; Ctrl with the wheel zooms, and Zoom to Fit (Ctrl+0) puts it back.
-fn keys(ui: &mut Ui, cells: &Response, lay: &Lay, shown: &Shown, view: &mut View, asked: &mut Asked) {
-    if cells.contains_pointer() || cells.has_focus() {
-        let zoom = ui.input(|i| i.zoom_delta());
-        if zoom != 1.0 {
-            view.zoom = (view.zoom * zoom).clamp(*ZOOM.start(), *ZOOM.end());
-        }
-    }
-    if !cells.has_focus() || lay.rows == 0 || view.rename.is_some() || view.edit.is_some() {
+/// corner; Ctrl+A takes every cell, Escape lets go.
+fn keys(ui: &mut Ui, cells: &Response, lay: &impl Cells, shown: &Shown, view: &mut View, asked: &mut Asked) {
+    if !cells.has_focus() || lay.rows() == 0 || view.rename.is_some() || view.above.is_some() || view.edit.is_some() {
         return;
     }
     let held = EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true };
     ui.memory_mut(|m| m.set_focus_lock_filter(cells.id, held));
-    let (rows, columns) = (lay.rows - 1, lay.columns().saturating_sub(1));
-    let page = ((lay.clip.height() / lay.row) as usize).saturating_sub(2).max(1);
+    let (rows, columns, page) = (lay.rows() - 1, lay.columns().saturating_sub(1), lay.page());
     let (r, c) = view.to;
     let mut go: Option<((usize, usize), bool)> = None;
     ui.input_mut(|i| {
@@ -1327,7 +1461,7 @@ fn next_match(table: &Table, reads: &Reads, what: &str, from: Option<(usize, usi
     let start = from.map_or(if back { 0 } else { all - 1 }, |(r, c)| (r * columns + c).min(all - 1));
     (1..=all).map(|n| if back { (start + all - n) % all } else { (start + n) % all }).map(|n| (n / columns, n % columns)).find(|(r, c)| {
         let cell = table.columns.get(*c).zip(table.rows.get(*r).and_then(|row| row.get(*c)));
-        cell.is_some_and(|(column, v)| reads.row(table, *r, *c, column, v).to_lowercase().contains(&what))
+        cell.is_some_and(|(column, v)| reads.cell(column, v).to_lowercase().contains(&what))
     })
 }
 

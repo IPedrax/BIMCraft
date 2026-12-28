@@ -590,7 +590,19 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// (`RunType::drip`, `Run::drip`), and the Irrigation Sprinkler and Irrigation Valve family categories; a build that reads up
 /// to 39 would leave irrigation pipes out, draw a following pipe at its stored offsets, lose drip rates on save, and
 /// leave a zone valve's place in its valve box (`Component::in_box`) out. A file of 39 needs no step: it holds none.
-pub const FORMAT: u32 = 40;
+///
+/// 40 also: a schedule's filters may join by any of them (`match`) and in groups (`Filter::group`). A build of 40 without them
+/// leaves both out, says so, and lists only what matches every filter; a file without them reads as before.
+///
+/// 40 also: a schedule's groups may have headings (`Sort::header`, `Sort::count`), and its columns share one (`Field::over`). A
+/// build of 40 without them leaves them out and says so.
+///
+/// 43: a schedule's viewport may stand in blocks (`Viewport::split`) that go on in another (`Viewport::continues`), on the same sheet
+/// too. A build without them would print the whole schedule in each, and refuse the file where two stand on one sheet, not saying
+/// why; it refuses a file of 43 as newer. An older file has none and needs no step. 41 and 42 are other changes' (pictures pasted on
+/// sheets and views, and sloped ceilings): until this version has them, a file of theirs is read without them, and `open` lists what
+/// is left out.
+pub const FORMAT: u32 = 43;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -2967,6 +2979,9 @@ pub struct Schedule {
     pub fields: Vec<crate::schedule::Field>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub filters: Vec<crate::schedule::Filter>,
+    /// Whether a row matches all of its filters or any of them.
+    #[serde(rename = "match", default, skip_serializing_if = "crate::schedule::matching::Match::is_all")]
+    pub matching: crate::schedule::matching::Match,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sort: Vec<crate::schedule::Sort>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -4761,6 +4776,31 @@ pub struct Viewport {
     /// title can sit where its sheet needs it; written only when not zero, one of FORMAT 22's.
     #[serde(default, skip_serializing_if = "is_origin")]
     pub title_offset: P2,
+    /// A schedule's rows in blocks side by side ([`crate::sheet::split`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split: Option<crate::sheet::split::Split>,
+    /// The viewport of the same schedule whose rows this one carries on, from the first that one leaves over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub continues: Option<Guid>,
+}
+
+impl Viewport {
+    /// `view` at the middle of nowhere on `sheet`, as one placed with nothing said is.
+    pub fn plain(sheet: Guid, view: Guid, scale: f64, angle: f64) -> Viewport {
+        Viewport {
+            sheet,
+            view,
+            type_name: String::new(),
+            at: P2(0.0, 0.0),
+            scale,
+            angle,
+            follow_scale: true,
+            detail_number: None,
+            title_offset: P2(0.0, 0.0),
+            split: None,
+            continues: None,
+        }
+    }
 }
 
 /// `degrees` brought into `[0, 360)`, counter-clockwise: what a viewport's `angle` is kept as. A number that isn't
@@ -4939,6 +4979,7 @@ macro_rules! visit_refs {
             Element::Viewport(v) => {
                 f(& $($m)? v.sheet);
                 f(& $($m)? v.view);
+                if let Some(g) = & $($m)? v.continues { f(g) }
             }
             run_arm!(r) => {
                 f(& $($m)? r.level);
@@ -19732,8 +19773,10 @@ impl Model {
                 if v.title_offset != P2(0.0, 0.0) && untitled {
                     return Err(format!("{who}: a schedule's title is its first row; it has no viewport title to set"));
                 }
+                crate::sheet::split::check(self, self.guid(id), v).map_err(|e| format!("{who}: {e}"))?;
                 if untitled {
-                    if !tables_placed.insert((v.view, v.sheet)) {
+                    // One that carries another on may stand beside it.
+                    if v.continues.is_none() && !tables_placed.insert((v.view, v.sheet)) {
                         return Err(format!("{who}: {name} is on sheet {} already; a schedule goes once on a sheet", sheet.number));
                     }
                 } else if let Some(other) = placed.insert(v.view, v.sheet) {

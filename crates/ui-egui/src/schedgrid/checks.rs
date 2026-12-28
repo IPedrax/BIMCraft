@@ -21,6 +21,7 @@ use crate::style::pal;
 use crate::{BimApp, Status};
 
 /// The cells of one table that fail a check, and those that changed since the snapshot it is compared with.
+#[derive(Default)]
 pub(crate) struct Marks {
     table: Option<Arc<Table>>,
     pub(crate) problems: Vec<Problem>,
