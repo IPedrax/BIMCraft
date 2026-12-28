@@ -28,7 +28,9 @@ impl Canvas {
             self.drag = None;
             return true;
         }
-        false
+        // A number let go of this way goes back where it was.
+        self.dimension_text_snaps = None;
+        self.dimension_text_drag.take().is_some()
     }
 }
 
