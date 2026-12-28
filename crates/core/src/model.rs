@@ -998,7 +998,7 @@ impl Toposolid {
             interval: self.interval,
             pattern_origin: self.pattern_origin,
             pattern_angle: self.pattern_angle,
-            pattern_lock: self.pattern_lock.clone(),
+            pattern_lock: self.pattern_lock,
             name: self.name.clone(),
             params: self.params.clone(),
             host: self.host,

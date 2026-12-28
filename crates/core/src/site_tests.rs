@@ -1486,7 +1486,7 @@ fn grid_of(s: &Session, ground: u64, step: usize) -> Vec<(P2, f64)> {
 fn sides_are_planes(s: &Session, ground: u64, outline: &[P2], k: f64) {
     for (ring, plane) in crate::site::topo::whole_top(&s.model, &toposolid_of(s, ground)).iter() {
         let steep = plane.g.length();
-        if steep < 1e-6 || crate::geom::area(&ring).abs() < 200.0 {
+        if steep < 1e-6 || crate::geom::area(ring).abs() < 200.0 {
             continue;
         }
         assert!((steep - k).abs() < 0.002, "{steep} steep, not {k}: {ring:?}");
