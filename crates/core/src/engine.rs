@@ -1039,11 +1039,13 @@ impl Session {
                         };
                         let still: Vec<_> = still.into_iter().filter(|(id, ..)| free(*id)).collect();
                         let m = self.model_mut();
+                        let was = m.elements.state();
                         for (id, at, title) in still {
                             if let Some(Element::Viewport(vp)) = m.elements.get_mut(id) {
                                 (vp.at, vp.title_offset) = (at, title);
                             }
                         }
+                        m.derived.view_boxes_stand(was, &m.elements);
                     }
                 }
                 // A library in step needs nothing; after a verified model, what the command changed says whether it is.
