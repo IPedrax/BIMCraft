@@ -15,7 +15,7 @@ msgstr ""
 msgid "A short name for this one, which tags and schedules show"
 msgstr ""
 
-#: crates/core/src/sheet.rs:2573
+#: crates/core/src/sheet.rs:2584
 msgid "AS INDICATED"
 msgstr "NHƯ GHI CHÚ"
 
@@ -1119,8 +1119,8 @@ msgstr "Bảng thống kê tầng"
 msgid "Light"
 msgstr ""
 
-#: crates/core/src/sheet.rs:723
-#: crates/core/src/sheet.rs:737
+#: crates/core/src/sheet.rs:734
+#: crates/core/src/sheet.rs:748
 msgid "Line"
 msgstr ""
 
@@ -1303,8 +1303,8 @@ msgstr "Xây mới"
 msgid "No"
 msgstr "Không"
 
-#: crates/core/src/sheet.rs:724
-#: crates/core/src/sheet.rs:738
+#: crates/core/src/sheet.rs:735
+#: crates/core/src/sheet.rs:749
 msgid "No Clip"
 msgstr ""
 
@@ -1601,7 +1601,7 @@ msgstr "Biên dạng"
 
 #: crates/core/src/commands.rs:9422
 #: crates/core/src/commands.rs:9477
-#: crates/core/src/engine.rs:1870
+#: crates/core/src/engine.rs:1867
 msgid "Project"
 msgstr "Dự án"
 

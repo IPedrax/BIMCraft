@@ -194,6 +194,8 @@ px side limit.
 What is drawn of a view stays where it is on the paper while the view changes. A viewport stands by the middle of its frame
 (`at`), so a frame growing at one side, by a wall drawn past an uncropped plan's edge or a crop dragged, would slide the whole
 drawing: after each command the engine moves the viewport by as much the other way (`sheet::keep_still`), in the same Undo.
+It measures only a model that has passed its check. In Co-Work such a move is nobody's edit (`cowork::worked_on`), and a
+person's own Undo leaves it out when others edited since.
 The title hangs from the frame's bottom left corner still, so it makes way for what is drawn there. A viewport the command
 itself placed, moved or changed (its scale, its angle) is left where that put it. Asking a view what it shows
 takes the whole model, so the box each placed view is framed by is kept with the model (`Derived::view_box`) and carried on to the

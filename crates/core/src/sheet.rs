@@ -519,6 +519,17 @@ pub(crate) fn keep_still(before: &Model, m: &Model) -> Vec<(Id, P2, P2)> {
     moved.into_iter().filter_map(to).collect()
 }
 
+/// Puts each viewport of `still` ([`keep_still`]) where it goes, with its title.
+pub(crate) fn stand(m: &mut Model, still: Vec<(Id, P2, P2)>) {
+    let was = m.elements.state();
+    for (id, at, title) in still {
+        if let Some(Element::Viewport(vp)) = m.elements.get_mut(id) {
+            (vp.at, vp.title_offset) = (at, title);
+        }
+    }
+    m.derived.view_boxes_stand(was, &m.elements);
+}
+
 /// A placed view's scale when none is given: its own, or, for an unscaled 3D view, the finest
 /// offered project scale from the default up at which [`spot`] finds it and its title a place in the
 /// sheet's room, clear of the views there and the title block (or in the title block's drawing
