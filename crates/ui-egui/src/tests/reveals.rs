@@ -49,7 +49,7 @@ fn aim_north(h: &mut Harness<BimApp>, m: &Model, q: [f64; 3], under: &dyn Fn(Id)
     let all = (f64::NEG_INFINITY, f64::INFINITY);
     let clip = Clip { near: f64::INFINITY, far: None, x: all, y: all };
     let on = On::wall_on_ray(m, [q[0], q[1] - 500.0, q[2]], q, under);
-    let aim = Aim { model: m, sight: (cam, clip).into(), at: Some((400.0, 300.0)), on, shown };
+    let aim = Aim { model: m, view: None, sight: (cam, clip).into(), at: Some((400.0, 300.0)), on, shown };
     h.state_mut().camera_hover(&aim);
 }
 
