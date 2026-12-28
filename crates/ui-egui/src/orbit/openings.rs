@@ -9,7 +9,7 @@
 use super::by_camera::{Aim, On};
 use super::*;
 use bimcraft_core::model::Element;
-use bimcraft_core::opening_heights::{self, Height, Stand};
+use bimcraft_core::opening_heights::{self, Stand};
 use bimcraft_core::walls::{self, Axis};
 use serde_json::Value;
 
@@ -33,7 +33,7 @@ pub(crate) struct OpeningAim {
 pub(crate) struct Heights {
     model: std::sync::Weak<Model>,
     view: Id,
-    found: Vec<Height>,
+    found: opening_heights::Heights,
 }
 
 /// A box's twelve edges, by its corners as [`OpeningAim::ghost`] has them.
@@ -124,8 +124,8 @@ impl BimApp {
             let kept = self.orbit.opening_heights.as_ref().filter(|k| k.view == view && std::ptr::eq(k.model.as_ptr(), base));
             let near = SNAP / px_per_mm([0.0, 0.0, 100.0]);
             let reach = if self.snaps_now().round { (near, opening_heights::step(base, near)) } else { (0.0, 0.0) };
-            let others = kept.map_or(&[][..], |k| &k.found);
-            opening_heights::stand(base, (door, host, &o), hit[2], others, (&aim.sight, aim.shown), reach)
+            let none = opening_heights::Heights::default();
+            opening_heights::stand(base, (door, host, &o), hit[2], kept.map_or(&none, |k| &k.found), (&aim.sight, aim.shown), reach)
         });
         if let Some(s) = &stand {
             params["level"] = json!(base.elements.id(s.level));
