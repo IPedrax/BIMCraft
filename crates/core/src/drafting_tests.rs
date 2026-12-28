@@ -185,3 +185,12 @@ fn the_browser_lists_drafting_views_and_what_a_reference_callout_opens() {
     let kinds: Vec<_> = found.iter().map(|r| (r.kind, r.element, r.name.as_str())).collect();
     assert_eq!(kinds, [(RowKind::Callout, Some(mark), "Eave"), (RowKind::Drafting, Some(view), "Eave")]);
 }
+
+#[test]
+fn a_project_opens_on_a_drafting_view() {
+    let mut s = Session::new();
+    let view = id_of(&run(&mut s, "drafting_view", json!({"name": "Edge"})));
+    run(&mut s, "starting_view", json!({"kind": "section", "view": view}));
+    let start = s.model.starting_view.as_ref().and_then(|v| v.resolve(&s.model));
+    assert_eq!(start, Some(crate::starting_view::Open::Section(view)));
+}
