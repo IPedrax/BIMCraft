@@ -77,6 +77,10 @@ pub(crate) struct View {
     above: Option<(usize, usize, String)>,
     /// The cell being written.
     edit: Option<edit::Edit>,
+    /// Where the keys go once what was typed is written: an element's row, wherever that sorts it to, and a column.
+    follow: Option<(Id, usize)>,
+    /// What was typed in the same frame after the Enter or Tab that wrote a cell, those keys in it: the next cells'.
+    late: String,
     /// Give the grid the keyboard back on the next frame.
     back: bool,
     pub(crate) replace: String,
@@ -108,6 +112,8 @@ impl Default for View {
             rename: None,
             above: None,
             edit: None,
+            follow: None,
+            late: String::new(),
             back: false,
             replace: String::new(),
             menu_at: None,
@@ -130,6 +136,15 @@ impl View {
         let (r, c) = self.at?;
         let (r1, c1) = self.to;
         Some([(r.min(r1), r.max(r1)), (c.min(c1), c.max(c1))])
+    }
+
+    /// Goes on to the row of [`View::follow`], in the table as it was sorted again.
+    fn catch_up(&mut self, shown: &Shown) {
+        if let Some((id, c)) = self.follow.take()
+            && let Some(r) = (0..shown.rows.len()).find(|r| shown.ids(*r).contains(&id))
+        {
+            self.go((r, c), false);
+        }
     }
 
     fn go(&mut self, to: (usize, usize), further: bool) {
@@ -827,6 +842,7 @@ impl BimApp {
                         marks: &marks,
                     };
                     let reads = Reads { m: &model, sc: &sc, show_units: self.show_units, cased: view.dressed };
+                    view.catch_up(&shown);
                     let below = 22.0;
                     let size = vec2(ui.available_width(), (ui.available_height() - below).max(60.0));
                     ui.allocate_ui(size, |ui| {
@@ -1393,7 +1409,13 @@ fn zoom(ui: &Ui, lay: &Lay, view: &mut View) {
 /// The keys the grid takes while it has them: arrows, Tab, Home, End and the Page keys move the cell, with Shift the range's
 /// corner; Ctrl+A takes every cell, Escape lets go.
 fn keys(ui: &mut Ui, cells: &Response, lay: &impl Cells, shown: &Shown, view: &mut View, asked: &mut Asked) {
-    if !cells.has_focus() || lay.rows() == 0 || view.rename.is_some() || view.above.is_some() || view.edit.is_some() {
+    if !cells.has_focus()
+        || view.follow.is_some()
+        || lay.rows() == 0
+        || view.rename.is_some()
+        || view.above.is_some()
+        || view.edit.is_some()
+    {
         return;
     }
     let held = EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true };

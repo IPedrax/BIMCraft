@@ -115,12 +115,35 @@ pub(super) fn field(ui: &mut Ui, cells: &Response, lay: &impl Cells, shown: &Sho
     });
     let least = rect.min.max(sight.min);
     let area = Rect::from_min_max(least, pos2(rect.right().max(rect.left() + wide.max(90.0)), rect.bottom().max(least.y + tall)));
-    // Before the field sees them.
+    // Before the field sees them: what comes after the key that writes the cell is the next one's. That key may have come in one
+    // frame with what opened the cell.
+    let due = view.late.chars().next().filter(|c| matches!(c, '\n' | '\t'));
     let (enter, tab, back) = ui.input_mut(|i| {
+        let from = if due.is_some() { Some(0) } else { i.events.iter().position(|e| writes(e).is_some()).map(|at| at + 1) };
+        if due.is_some() {
+            view.late.remove(0);
+        }
+        if let Some(from) = from {
+            hold(&mut i.events, from, &mut view.late);
+        }
         let back = i.consume_key(Modifiers::SHIFT, Key::Tab);
         (i.consume_key(Modifiers::NONE, Key::Enter), i.consume_key(Modifiers::NONE, Key::Tab), back)
     });
+    let (enter, tab) = (enter || due == Some('\n'), tab || due == Some('\t'));
     ui.painter().rect_filled(area.expand(1.0), 2.0, pal().surface);
+    let fresh = !edit.begun;
+    if fresh {
+        edit.begun = true;
+        // The keyboard is its from this frame on, so that no letter typed fast is lost. All of it picked, so typing replaces it;
+        // what was typed to open it is gone on from.
+        ui.memory_mut(|m| m.request_focus(id));
+        let mut state = egui::text_edit::TextEditState::default();
+        let end = egui::text::CCursor::new(edit.text.chars().count());
+        let from = if edit.typed { end } else { egui::text::CCursor::new(0) };
+        state.cursor.set_char_range(Some(egui::text::CCursorRange::two(from, end)));
+        // Ctrl+Z here goes back in what is typed in this cell, never to another's.
+        state.store(ui.ctx(), id);
+    }
     let shift_enter = KeyboardShortcut::new(Modifiers::SHIFT, Key::Enter);
     let writing = if column.kind == Kind::Text {
         TextEdit::multiline(&mut edit.text).desired_rows(1).return_key(shift_enter)
@@ -140,17 +163,9 @@ pub(super) fn field(ui: &mut Ui, cells: &Response, lay: &impl Cells, shown: &Sho
         .inner;
     let response = out.response.response;
     response.widget_info(|| WidgetInfo { label: Some(name.clone()), ..WidgetInfo::text_edit(true, "", &edit.text, "") });
-    if !edit.begun {
-        edit.begun = true;
+    // The click that opened it was elsewhere, for the field.
+    if fresh {
         response.request_focus();
-        // All of it picked, so typing replaces it; what was typed to open it is gone on from.
-        let mut state = out.state;
-        let end = egui::text::CCursor::new(edit.text.chars().count());
-        let from = if edit.typed { end } else { egui::text::CCursor::new(0) };
-        state.cursor.set_char_range(Some(egui::text::CCursorRange::two(from, end)));
-        // Ctrl+Z here goes back in what is typed in this cell, never to another's.
-        state.clear_undoer();
-        state.store(ui.ctx(), id);
     }
     let mut chosen = None;
     let list = listed(&edit);
@@ -176,19 +191,27 @@ pub(super) fn field(ui: &mut Ui, cells: &Response, lay: &impl Cells, shown: &Sho
         edit.text = choice;
     }
     // A press on the list takes the keyboard from the field, and is no click elsewhere.
-    let left = edit.begun && response.lost_focus() && !over;
+    let left = !fresh && response.lost_focus() && !over;
     if enter || tab || back || picked || left {
-        if edit.text != edit.was {
-            asked.set.extend(shown.set(r, c, json!(edit.text)));
-        }
+        let written = (edit.text != edit.was).then(|| shown.set(r, c, json!(edit.text))).flatten();
         let (last, across) = (lay.rows().saturating_sub(1), lay.columns().saturating_sub(1));
-        if enter {
-            view.go(((r + 1).min(last), c), false);
+        let to = if enter {
+            Some(((r + 1).min(last), c))
         } else if tab {
-            view.go((r, (c + 1).min(across)), false);
+            Some((r, (c + 1).min(across)))
         } else if back {
-            view.go((r, c.saturating_sub(1)), false);
+            Some((r, c.saturating_sub(1)))
+        } else {
+            None
+        };
+        if let Some(to) = to {
+            view.go(to, false);
+            // What is written may sort the row elsewhere, and others into its place: the keys go to the row that was next.
+            if written.is_some() {
+                view.follow = shown.ids(to.0).first().map(|id| (*id, to.1));
+            }
         }
+        asked.set.extend(written);
         if !left {
             cells.request_focus();
         }
@@ -204,23 +227,68 @@ fn listed(edit: &Edit) -> Vec<&String> {
     edit.choices.iter().filter(|c| all || c.to_lowercase().contains(&typed)).take(LISTED).collect()
 }
 
+/// The key that writes a cell and goes on, as `View::late` keeps it: Enter or Tab.
+fn writes(e: &Event) -> Option<char> {
+    match e {
+        Event::Key { key: Key::Enter, pressed: true, modifiers, .. } if modifiers.is_none() => Some('\n'),
+        Event::Key { key: Key::Tab, pressed: true, modifiers, .. } if modifiers.is_none() => Some('\t'),
+        _ => None,
+    }
+}
+
+/// Takes what is typed from the event at `from` on into `late`, to be typed in the cells it is for in the frames to come.
+fn hold(events: &mut Vec<Event>, from: usize, late: &mut String) {
+    let mut at = 0;
+    events.retain(|e| {
+        at += 1;
+        if at <= from {
+            return true;
+        }
+        match (e, writes(e)) {
+            (Event::Text(s), _) => late.push_str(s),
+            (_, Some(c)) => late.push(c),
+            _ => return true,
+        }
+        false
+    });
+}
+
 /// The keys that write, while the grid has the keyboard: F2, Enter and typing open the cell, Delete clears the range, Ctrl+D
 /// fills it from its first row; and the system's copy and paste.
 pub(super) fn keys(ui: &mut Ui, shown: &Shown, reads: &Reads, view: &mut View, asked: &mut Asked) {
-    let Some([(r0, r1), (c0, c1)]) = view.range() else { return };
+    // What was written is sorted in first.
+    if view.follow.is_some() {
+        return;
+    }
+    let Some([(r0, r1), (c0, c1)]) = view.range() else {
+        view.late.clear();
+        return;
+    };
+    // What is typed, up to the key that writes it; the rest waits for the field, and for the cell after it.
+    ui.input_mut(|i| {
+        let from = if view.late.is_empty() { i.events.iter().position(|e| matches!(e, Event::Text(_))) } else { Some(0) };
+        if let Some(from) = from {
+            hold(&mut i.events, from, &mut view.late);
+        }
+    });
+    // Enter after Enter opens the next cell, and what is typed then takes its place.
+    let entered = view.late.starts_with('\n');
+    if entered {
+        view.late.remove(0);
+    }
+    let end = view.late.find(['\n', '\t']).unwrap_or(view.late.len());
+    let typed: String = view.late.drain(..end).collect();
+    if typed.is_empty() {
+        view.late.clear();
+    }
     let (open, clear, fill) = ui.input_mut(|i| {
-        let open = i.consume_key(Modifiers::NONE, Key::F2) | i.consume_key(Modifiers::NONE, Key::Enter);
+        let open = entered | i.consume_key(Modifiers::NONE, Key::F2) | i.consume_key(Modifiers::NONE, Key::Enter);
         let clear = i.consume_key(Modifiers::NONE, Key::Delete) | i.consume_key(Modifiers::NONE, Key::Backspace);
         (open, clear, i.consume_key(Modifiers::COMMAND, Key::D))
     });
-    let mut typed = String::new();
     let (mut copied, mut pasted, mut picture) = (false, None, None);
     ui.input_mut(|i| {
         i.events.retain(|e| match e {
-            Event::Text(s) => {
-                typed.push_str(s);
-                false
-            }
             Event::Copy | Event::Cut => {
                 copied = true;
                 false
@@ -243,10 +311,10 @@ pub(super) fn keys(ui: &mut Ui, shown: &Shown, reads: &Reads, view: &mut View, a
         super::photos::paste(shown, view, &image, asked);
     } else if let Some(text) = pasted {
         paste(shown, view, &text, asked);
-    } else if open {
-        begin(shown, reads, view, None, asked);
     } else if !typed.trim().is_empty() {
         begin(shown, reads, view, Some(typed), asked);
+    } else if open {
+        begin(shown, reads, view, None, asked);
     } else if clear {
         for (r, c) in all([(r0, r1), (c0, c1)]) {
             asked.set.extend(shown.set(r, c, Value::Null));
