@@ -315,16 +315,110 @@ fn reheaded(before: &Model, m: &Model) -> BTreeMap<Guid, Vec<Id>> {
     placed
 }
 
-/// The viewports to move, each with its new `at` and `title_offset`, for the model to stay where it stood on its sheets in
-/// `before` although its level heads take another room in `m`: another type, a rename, a level deleted, a head turned on or
-/// jogged. A viewport stands by the middle of its frame, which has room for the heads, so it moves by half of what the room at
-/// one side gained over the other, and its title, which hangs from the frame's corner, moves back by as much. One placed or
-/// changed since `before` stays where it was put.
+/// The most elements a project has for every placed view to be framed again after an edit: past it, only the plans and drafting
+/// views an edited element names, since a section's or an elevation's frame asks of the whole model.
+const FRAMED_WHOLE: usize = 20_000;
+
+/// The placed views whose frames what changed since `before` may reach, each once, with the viewports each is on.
+fn reframed(before: &Model, m: &Model) -> BTreeMap<Guid, Vec<Id>> {
+    // The views named by what changed, and whether any of it is something a view shows.
+    let mut named: Option<BTreeSet<Guid>> = Some(BTreeSet::new());
+    let mut any = false;
+    match m.elements.changed_since(&before.elements) {
+        Changed::Ids(ids) => {
+            for id in ids {
+                for (model, e) in [(before, before.elements.get(id)), (m, m.elements.get(id))] {
+                    match e {
+                        None | Some(Element::Viewport(_) | Element::Sheet(_) | Element::Schedule(_) | Element::PanelSchedule(_)) => {
+                            continue;
+                        }
+                        Some(e) => {
+                            any = true;
+                            if let Some(named) = &mut named {
+                                named.insert(model.guid(id));
+                                named.extend(model.level_of(e));
+                                named.extend(model.annotation_plan(e));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Changed::All => (any, named) = (true, None),
+    }
+    // A type's or a family's size changes what is drawn of it.
+    any |= before.types != m.types || before.families != m.families;
+    let mut out: BTreeMap<Guid, Vec<Id>> = BTreeMap::new();
+    if !any {
+        return out;
+    }
+    let whole = m.elements.len() <= FRAMED_WHOLE;
+    for id in m.lookup().rare("viewport") {
+        let Some(Element::Viewport(vp)) = m.elements.get(id) else { continue };
+        let reached = match m.elements.get(vp.view) {
+            _ if named.as_ref().is_some_and(|n| n.contains(&vp.view)) => true,
+            Some(Element::Level(_) | Element::PlanView(_) | Element::DetailView(_)) if m.plan_level(vp.view).is_some() => {
+                whole || named.as_ref().is_none_or(|n| m.plan_level(vp.view).is_some_and(|l| n.contains(&m.guid(l))))
+            }
+            Some(Element::Section(_) | Element::Elevation(_) | Element::DetailView(_)) => whole,
+            _ => false,
+        };
+        if reached {
+            out.entry(vp.view).or_default().push(id);
+        }
+    }
+    out
+}
+
+/// How far the middle of view `view`'s frame moved over what the view draws between `before` and `m`, mm of the model as it lies
+/// on the paper. None where there is nothing to compare: a view new, turned, or looking another way.
+fn middle_moved(before: &Model, m: &Model, works: &[Work; 2], view: Guid, scale: f64) -> Option<P2> {
+    let was = framing_in(before, &works[0], view, scale, None)?;
+    let now = framing_in(m, &works[1], view, scale, None)?;
+    if was.angle != now.angle {
+        return None;
+    }
+    let mut by = P2(now.cx - was.cx, now.cy - was.cy);
+    // A section is measured along its own line, from where that starts.
+    match (before.section_geometry(view), m.section_geometry(view)) {
+        (Some(a), Some(b)) => {
+            let (u, v) = ((a.end - a.start).unit(), (b.end - b.start).unit());
+            if u.dist(v) > 1e-9 || a.looking().dist(b.looking()) > 1e-9 {
+                return None;
+            }
+            by = by + P2((b.start - a.start).dot(u), 0.0);
+        }
+        (None, None) => {}
+        _ => return None,
+    }
+    Some(turn(by, now.angle))
+}
+
+/// The viewports to move, each with its new `at` and `title_offset`, for what is drawn to stay where it stood on its sheets in
+/// `before`. A viewport stands by the middle of its frame, so a frame that grows or shrinks at one side (a wall drawn past the
+/// plan's edge, a crop dragged) would slide everything in it: the viewport moves by as much the other way. Its title hangs from
+/// the frame's corner still, and so makes way for what is drawn there. Level heads that take another room (another type, a
+/// rename, a level deleted, a head turned on or jogged) are the exception: the title too stays, moved back by what they took.
+/// One placed or changed since `before` stays where it was put.
 pub(crate) fn keep_still(before: &Model, m: &Model) -> Vec<(Id, P2, P2)> {
-    let mut moved = Vec::new();
+    let mut moved: BTreeMap<Id, (P2, P2)> = BTreeMap::new();
     // Views that say nothing of their levels have the same room at the same scale.
     let mut plain: [BTreeMap<u64, render::HeadRoom>; 2] = Default::default();
     let works: [Work; 2] = Default::default();
+    // The viewports of a view that neither came nor changed with it.
+    let kept = |id: Id| match (before.elements.get(id), m.elements.get(id)) {
+        (Some(Element::Viewport(a)), Some(Element::Viewport(b))) if a == b => Some(b),
+        _ => None,
+    };
+    let on_paper = |vp: &Viewport, by: P2| turn(by * (1.0 / vp.scale), vp.angle);
+    for (view, viewports) in reframed(before, m) {
+        for id in viewports {
+            let Some(vp) = kept(id) else { continue };
+            if let Some(by) = middle_moved(before, m, &works, view, vp.scale).filter(|by| by.dist(P2(0.0, 0.0)) > 1e-6) {
+                moved.insert(id, (on_paper(vp, by), P2(0.0, 0.0)));
+            }
+        }
+    }
     for (view, viewports) in reheaded(before, m) {
         if before.section_geometry(view).is_none() {
             continue;
@@ -349,30 +443,29 @@ pub(crate) fn keep_still(before: &Model, m: &Model) -> Vec<(Id, P2, P2)> {
         };
         let bare = [bare(0, before), bare(1, m)];
         for id in viewports {
-            let Some(Element::Viewport(vp)) = m.elements.get(id) else { continue };
-            if before.elements.get(id) != m.elements.get(id) {
-                continue;
-            }
-            // How far the room goes out past the bare box, mm on paper.
+            let Some(vp) = kept(id) else { continue };
+            // How far the room goes out past the bare box, mm of the model.
             let past = |i: usize| {
                 let [lo, hi] = rooms[i].round(bare[i], vp.scale / DENSITY);
-                [lo - bare[i][0], hi - bare[i][1]].map(|p| p * (1.0 / vp.scale))
+                [lo - bare[i][0], hi - bare[i][1]]
             };
             let (was, now) = (past(0), past(1));
-            let by = (now[0] + now[1] - was[0] - was[1]) * 0.5;
-            let grown = (now[1] - now[0] - (was[1] - was[0])) * 0.5;
+            let by = on_paper(vp, (now[0] + now[1] - was[0] - was[1]) * 0.5);
+            let grown = (now[1] - now[0] - (was[1] - was[0])) * (0.5 / vp.scale);
             let (sin, cos) = crate::render::sin_cos_degrees(vp.angle);
-            let (sin, cos) = (f64::from(sin), f64::from(cos));
-            let by = P2(by.0 * cos - by.1 * sin, by.0 * sin + by.1 * cos);
+            let (sin, cos) = (f64::from(sin).abs(), f64::from(cos).abs());
             // How far the turned frame's left and bottom go out from its middle.
-            let out = P2(grown.0 * cos.abs() + grown.1 * sin.abs(), grown.0 * sin.abs() + grown.1 * cos.abs());
-            let to = (crate::commands::micron(vp.at + by), crate::commands::micron(vp.title_offset + out - by));
-            if to != (vp.at, vp.title_offset) {
-                moved.push((id, to.0, to.1));
-            }
+            let out = P2(grown.0 * cos + grown.1 * sin, grown.0 * sin + grown.1 * cos);
+            // The whole frame's move has the heads' in it.
+            moved.entry(id).or_insert((by, P2(0.0, 0.0))).1 = out - by;
         }
     }
-    moved
+    let to = |(id, (by, title)): (Id, (P2, P2))| {
+        let vp = kept(id)?;
+        let to = (crate::commands::micron(vp.at + by), crate::commands::micron(vp.title_offset + title));
+        (to != (vp.at, vp.title_offset)).then_some((id, to.0, to.1))
+    };
+    moved.into_iter().filter_map(to).collect()
 }
 
 /// A placed view's scale when none is given: its own, or, for an unscaled 3D view, the finest
