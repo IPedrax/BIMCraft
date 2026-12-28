@@ -529,3 +529,26 @@ fn pdf_settings_screenshots() {
         }
     }
 }
+
+#[test]
+fn the_export_preview_shows_a_pasted_picture_from_the_one_texture_and_grey_where_it_prints_so() {
+    let (mut h, pictures) = export_harness("sheet {\"name\": \"Site\"}");
+    let sheet = h.state().session.model.sheets()[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    h.event(Event::PasteImage(Arc::new(egui::ColorImage::filled([96, 48], egui::Color32::from_rgb(200, 30, 30)))));
+    h.run();
+    let sent = h.state().pictures.uploads;
+    assert_eq!(sent, 1);
+    h.state_mut().open_export(Some("pdf"));
+    h.step();
+    wait_for_preview(&mut h);
+    assert_eq!(h.state().pictures.uploads, sent, "the texture the sheet has");
+    assert!(preview_pictures(&h, &pictures).is_empty());
+    h.state_mut().export_dialog.as_mut().unwrap().options.page.colour = bimcraft_core::export::page::Colour::Grey;
+    h.run();
+    let loaded = preview_pictures(&h, &pictures);
+    let (id, image) = loaded.last().expect("one of the preview's own");
+    assert!(image.pixels().iter().all(|p| p.r() == p.g() && p.g() == p.b() && p.r() > 50 && p.r() < 120), "{:?}", image.pixels().first());
+    assert!(!preview_meshes(&h, *id).is_empty());
+}
