@@ -1417,8 +1417,10 @@ command's step); a type's layers given again keep their GUIDs (`commands::keep_l
 them, so a moved layer takes its dimensions with it; without, by place when as many are given, else alike layers from
 each end, so one inserted or taken out moves no dimension onto another layer. The Dimension tool's Options Bar has Revit's **Prefer** (`dims::Prefer`: Wall
 centerlines, Wall faces, Center of core, or Faces of core, the default; the desktop remembers it between starts): a click anywhere over a
-wall takes the line it names nearest the pointer (`dims::preferred`), however near another line lies, and lights it (`pal().hover`, the
-element itself left untinted); Tab steps on from that line to every other line across the wall, nearest first (a door's and a window's are all
+wall takes the line it names nearest the pointer (`dims::preferred`), however near another line lies, and lights it: the drawn line itself turns
+the hover colour, where it is and as thick as it shows (`render::lit`, which leaves out what fills drawn later cover: a wall's
+outline shows only its half outside the layers), and a line of its own stands where none is drawn, as on a wall's centre line; the
+lines picked already are in the accent, and the element is left untinted; Tab steps on from that line to every other line across the wall, nearest first (a door's and a window's are all
 reached too). A section and an elevation pick the same way (`drawing_plane::picks`), but for a wall's top or bottom right under the
 pointer, which are taken as they are. A click on a witness line's
 grip steps through the lines most often wanted instead (`Model::next_reference`: a wall's centre line, faces and core faces; a door's or a

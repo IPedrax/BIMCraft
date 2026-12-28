@@ -1469,6 +1469,26 @@ pub(crate) fn paint_prim(
     }
 }
 
+/// The lines `d`, placed `at`, has along `r` drawn again in `ink`, where they are and as thick as they show: the line itself
+/// turned that colour. Whether there was one: nothing is drawn along a wall's centre line, or for a point.
+fn light(p: &Painter, m: &Model, at: Place, d: &Drawing, r: &Reference, thin: bool, ink: Color32) -> bool {
+    let k = at.k.max(f32::EPSILON);
+    let lit = d.lit(m, r, at.hide, &|width| on_screen(width, k, thin) / k);
+    for l in &lit {
+        let (pts, stroke) = ([at.pos(l.from), at.pos(l.to)], Stroke::new((l.width * k).max(1.0), ink));
+        match &l.dash {
+            Some(dash) => {
+                let on: Vec<f32> = dash.iter().step_by(2).map(|x| x * k).collect();
+                let off: Vec<f32> = dash.iter().skip(1).step_by(2).map(|x| x * k).collect();
+                p.extend(Shape::dashed_line_with_offset(&pts, stroke, &on, &off, 0.0));
+            }
+            // A path, which egui leaves where it is: a segment is moved onto whole pixels.
+            None => _ = p.add(Shape::line(pts.to_vec(), stroke)),
+        }
+    }
+    !lit.is_empty()
+}
+
 /// How far an edge's feather reaches each side of it, points: a pixel across in all, as egui feathers what it fills itself.
 const FEATHER: f32 = 0.5;
 
@@ -2687,7 +2707,8 @@ fn dimension_references(m: &Model, refs: &[Reference], id: Id, p: P2, near: f64,
             continue;
         }
         let d = geom::dist_to_segment(p, l.0, l.1);
-        let along = wall && !matches!(r.face, Face::Start | Face::End);
+        // A wall's own ends are far off; a door's and a window's are its sides.
+        let along = wall && (m.wall(id).is_none() || !matches!(r.face, Face::Start | Face::End));
         if d <= near || along {
             out.push((d, r));
         }
@@ -5032,7 +5053,9 @@ impl BimApp {
                     next = target.next;
                     let (a, b) = target.line;
                     let [a, b] = [a, b].map(|q| pos(rect.min, view.px(q)));
-                    if a == b {
+                    if light(&p, &model, place, &d, &target.reference, self.thin, canvas_pal().hover) {
+                        // Its own line, lit.
+                    } else if a == b {
                         p.circle_stroke(a, 5.0, Stroke::new(2.0, pal().accent));
                     } else {
                         p.line_segment([a, b], Stroke::new(2.0, pal().accent));
@@ -5199,7 +5222,7 @@ impl BimApp {
                 }
             }
         }
-        self.dimension_overlays(ui, &model, &view, rect, key);
+        self.dimension_overlays(ui, &model, (&*d, place), &view, rect, key);
         self.locks(ui, &model, &view, rect, key);
         self.pattern_locks(ui, &model, rect, &|q| pos(rect.min, view.px(q)), &d);
         self.flip_arrow_overlay(ui, &model, &view, rect, &d);
@@ -8906,7 +8929,7 @@ impl BimApp {
     }
 
     /// A selected element's dimensions, each number picked as [`dimension_highlights`](Self::dimension_highlights) says.
-    fn dimension_overlays(&mut self, ui: &mut Ui, m: &Model, v: &View, rect: Rect, key: Id) {
+    fn dimension_overlays(&mut self, ui: &mut Ui, m: &Model, shown: (&Drawing, Place), v: &View, rect: Rect, key: Id) {
         if let Some(edit) = &self.dimension_refs_edit {
             // The dimension as it is so far, in place of the one it was.
             if let Some(e @ Element::Dimension(d)) = m.elements.get(edit.id)
@@ -8919,21 +8942,22 @@ impl BimApp {
             }
             // What the dimension measures to so far, lit as long as it is edited: a click on one takes it out.
             let p = ui.painter_at(rect);
-            for (a, b) in edit.refs.iter().filter_map(|r| m.reference_geometry(r).ok()) {
+            let ink = canvas_pal().accent;
+            for (r, (a, b)) in edit.refs.iter().filter_map(|r| Some((r, m.reference_geometry(r).ok()?))) {
+                if light(&p, m, shown.1, shown.0, r, self.thin, ink) {
+                    continue;
+                }
                 let [a, b] = [a, b].map(|q| pos(rect.min, v.px(q)));
-                let ink = canvas_pal().hover;
                 if a.distance(b) > 1e-3 {
-                    // A strip with a halo, as a roof's edge is lit: a thin line would be lost in a wall's hatch.
-                    p.line_segment([a, b], Stroke::new(9.0, ink.gamma_multiply(0.3)));
                     p.line_segment([a, b], Stroke::new(3.0, ink));
                 } else {
                     p.circle_stroke(a, 5.0, Stroke::new(3.0, ink));
                 }
             }
-            self.dimension_reference_highlight(ui, m, v, rect);
+            self.dimension_reference_highlight(ui, m, shown, v, rect);
             return;
         }
-        self.dimension_reference_highlight(ui, m, v, rect);
+        self.dimension_reference_highlight(ui, m, shown, v, rect);
         self.dimension_segment_highlight(ui, m, v, rect);
         self.dimension_eq_hint(ui, m, v, rect, key);
         self.dimension_highlights(ui, m, v, rect, key);
@@ -9014,19 +9038,18 @@ impl BimApp {
     }
 
     /// The reference Tab picked on the element under the cursor, drawn over the plan: a line brightened, or a corner ringed.
-    fn dimension_reference_highlight(&self, ui: &Ui, m: &Model, v: &View, rect: Rect) {
-        // The one Tab reached in the accent; else the one a click would take, in the hover colour.
-        let (r, ink) = match (self.dimension_reference_hover, self.dimension_reference_preview) {
-            (Some((_, r)), _) => (r, canvas_pal().accent),
-            (None, Some(r)) => (r, canvas_pal().hover),
-            (None, None) => return,
-        };
+    fn dimension_reference_highlight(&self, ui: &Ui, m: &Model, (d, place): (&Drawing, Place), v: &View, rect: Rect) {
+        // The one Tab reached, else the one a click would take: the drawn line itself in the hover colour, what is picked
+        // already being in the accent.
+        let Some(r) = self.dimension_reference_hover.map(|(_, r)| r).or(self.dimension_reference_preview) else { return };
+        let ink = canvas_pal().hover;
         let Ok((a, b)) = m.reference_geometry(&r) else { return };
-        // Wider than what an edited dimension has lit already.
-        let wide = if self.dimension_refs_edit.is_some() { 6.0 } else { 3.5 };
         let p = ui.painter_at(rect);
+        if light(&p, m, place, d, &r, self.thin, ink) {
+            return;
+        }
         if a.dist(b) > 1e-9 {
-            p.line_segment([pos(rect.min, v.px(a)), pos(rect.min, v.px(b))], Stroke::new(wide, ink));
+            p.line_segment([pos(rect.min, v.px(a)), pos(rect.min, v.px(b))], Stroke::new(3.5, ink));
         } else {
             p.circle_stroke(pos(rect.min, v.px(a)), 6.0, Stroke::new(2.0, ink));
         }
@@ -10168,7 +10191,14 @@ impl BimApp {
                     .filter(|(id, _)| Some(*id) == hovered)
                     .map(|(_, r)| r)
                     .or_else(|| dimension_choice(m, refs, hovered, v.mm(q), 2.0 * f64::from(PICK) / v.scale, self.dim_prefer));
-                for r in refs.iter().chain(&candidate) {
+                // Each picked one's own line in the accent, dashes where none is drawn. The one under the pointer is lit over the
+                // plan (`dimension_reference_highlight`), and here in a view that has none of that (a drafting view).
+                let lit = self.dimension_reference_preview.is_some();
+                let under = candidate.iter().filter(|r| r.point.is_some() || !lit).map(|r| (r, canvas_pal().hover));
+                for (r, ink) in refs.iter().map(|r| (r, canvas_pal().accent)).chain(under) {
+                    if light(p, m, sc.place, sc.d, r, self.thin, ink) {
+                        continue;
+                    }
                     match (r.point, m.reference_geometry(r)) {
                         (Some(_), Ok((a, _))) => {
                             let c = sc.screen(a);
