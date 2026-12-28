@@ -206,6 +206,59 @@ fn go_to_takes_a_pair_pasted_from_a_map_and_says_when_it_is_not_one() {
 }
 
 #[test]
+fn a_buildings_link_picks_it_and_it_alone_is_imported() {
+    /// Answers a look-up with where the first building is, and anything else as the other fake does.
+    struct Finds(Fake);
+    impl GeoSource for Finds {
+        fn overpass(&self, b: &Bbox, query: &str) -> Result<Reply, String> {
+            let (s, w, n, e) = (HOME.1 - 0.001, HOME.0 - 0.001, HOME.1 + 0.001, HOME.0 + 0.001);
+            if query.contains("way(1)") {
+                let bounds = format!(r#"{{"minlat":{s},"minlon":{w},"maxlat":{n},"maxlon":{e}}}"#);
+                let text =
+                    format!(r#"{{"elements":[{{"type":"way","id":1,"bounds":{bounds},"tags":{{"building":"yes","name":"Casa"}}}}]}}"#);
+                return Ok(Reply { text, cached: false });
+            }
+            if query.contains("way(404)") {
+                return Ok(Reply { text: r#"{"elements":[]}"#.into(), cached: false });
+            }
+            self.0.overpass(b, query)
+        }
+
+        fn attribution(&self, what: &str) -> String {
+            self.0.attribution(what)
+        }
+    }
+    let settle = |h: &mut Harness<BimApp>, done: &dyn Fn(&Harness<BimApp>) -> bool| {
+        let start = Instant::now();
+        while !done(h) {
+            assert!(start.elapsed() < Duration::from_secs(20), "nothing came");
+            std::thread::sleep(Duration::from_millis(5));
+            h.step();
+        }
+        h.run();
+    };
+    let mut h = located(Arc::new(Fake::new()));
+    h.state_mut().session.geo = Some(Arc::new(Finds(Fake::new())));
+    press(&mut h, "Site");
+    press(&mut h, "Import from OpenStreetMap");
+    pick(&mut h, Role::RadioButton, "A box of degrees");
+    press(&mut h, "Pick on Map…");
+    type_into(&mut h, "Go to", "https://www.openstreetmap.org/way/404");
+    press(&mut h, "Go");
+    settle(&mut h, &|h| h.query_by_label_contains("no way/404").is_some());
+    type_into(&mut h, "Go to", "https://www.openstreetmap.org/way/1");
+    press(&mut h, "Go");
+    settle(&mut h, &|h| h.state().map().unwrap().area().is_some());
+    // The example places are one click away.
+    assert!(h.query_by_label("Examples").is_some());
+    press(&mut h, "Use This Box");
+    assert!(h.query_by_label_contains("Only this building: way/1, Casa").is_some());
+    fetch(&mut h);
+    until_fetched(&mut h);
+    assert_eq!(count(&h, "mass"), 1, "and not its neighbour");
+}
+
+#[test]
 fn with_no_fetcher_or_no_tiles_the_map_is_lines_and_the_box_can_still_be_drawn() {
     // No fetcher at all: a project placed, with nothing to fetch with.
     let mut h = app(BOX);

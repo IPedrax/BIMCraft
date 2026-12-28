@@ -1556,7 +1556,9 @@ and comes back through the unchanged command ([geofetch](geofetch.md#the-site-ta
 wait. Where the project is on Earth is Manage > Location's ([coordinates](coordinates.md)): with no place, the area box says so and
 Fetch is off. **Pick on Map** (`site/map.rs`), in the area box's box of degrees, opens OpenStreetMap's map (`GeoSource::tile`, two loader
 threads, only the tiles in view; the credit in the corner): drag to draw the box (Move map turns a drag back into a move; the wheel pressed
-or the right button always moves), wheel or double click to zoom about the pointer, Go to (a pair pasted from a map). The site's place is
+or the right button always moves), wheel or double click to zoom about the pointer, Go to (a pair pasted from a map, or a link: `geo::places`). A building's
+link (openstreetmap.org's, or the OSM Simple 3D Editor's) is looked up on a thread, its box drawn, and the area box then offers Only this building
+(`only`). Examples lists places to try an import on (`places::EXAMPLES`). The site's place is
 marked. With no fetcher or no tile, the map is its lines of latitude and longitude. The tests (`tests/site.rs`) use a fake fetcher.
 
 ## Pipes, ducts, cable trays and conduits

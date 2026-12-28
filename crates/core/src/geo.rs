@@ -7,6 +7,8 @@ use std::sync::Arc;
 
 use crate::geom::P2;
 
+pub mod places;
+
 /// The most area one fetch may cover, km².
 pub const MAX_FETCH_AREA_KM2: f64 = 25.0;
 /// The half-width of the box a fetch takes round the project's origin when it is given none, metres.
