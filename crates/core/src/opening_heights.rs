@@ -22,7 +22,10 @@ pub struct Height {
 /// The heights of the openings one view shows, and which of them a wall was found to hide there: asked of each once, the first
 /// time a window comes near it, since the pointer doesn't change the answer.
 #[derive(Default)]
-pub struct Heights(Vec<(Height, OnceLock<bool>)>);
+pub struct Heights(Vec<Asked>);
+
+/// A height, and whether no wall hides it, once asked.
+type Asked = (Height, OnceLock<bool>);
 
 /// The most walls-in-front questions one move of the pointer asks: each goes through the model's walls.
 const ASKED: usize = 4;
@@ -108,7 +111,7 @@ pub fn stand(
     // Nearest in height first, then nearest along: the first the view shows.
     let sill_with = |h: &Height| if h.head { h.at[2] - tall } else { h.at[2] };
     let from = sight.project(point_in(m, w, o, z)).0;
-    let mut by: Vec<(f64, f64, &(Height, OnceLock<bool>))> = others
+    let mut by: Vec<(f64, f64, &Asked)> = others
         .0
         .iter()
         .map(|other| ((sill_with(&other.0) - free).abs(), other))
