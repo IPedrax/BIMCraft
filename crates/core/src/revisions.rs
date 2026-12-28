@@ -967,6 +967,13 @@ fn places_revisions(m: &Model, id: Id) -> bool {
     }
 }
 
+/// Whether `id` is a viewport that only stands elsewhere on its sheet, as one is put to keep what it shows still: what it shows,
+/// and the clouds in it, are as they were.
+fn only_moved(before: &Model, now: &Model, id: Id) -> bool {
+    let (Some(Element::Viewport(was)), Some(Element::Viewport(is))) = (before.elements.get(id), now.elements.get(id)) else { return false };
+    crate::model::Viewport { at: is.at, title_offset: is.title_offset, ..was.clone() } == *is
+}
+
 /// Whether the number a revision has on a sheet may differ in `now`: numbered by sheet in either, and more changed than what
 /// no sheet's revisions come from.
 pub(crate) fn sheet_numbers_may_differ(before: &Model, now: &Model) -> bool {
@@ -980,7 +987,9 @@ pub(crate) fn sheet_numbers_may_differ(before: &Model, now: &Model) -> bool {
         return true;
     }
     match now.elements.changed_since(&before.elements) {
-        crate::ids::Changed::Ids(ids) => ids.into_iter().any(|id| places_revisions(before, id) || places_revisions(now, id)),
+        crate::ids::Changed::Ids(ids) => {
+            ids.into_iter().any(|id| (places_revisions(before, id) || places_revisions(now, id)) && !only_moved(before, now, id))
+        }
         crate::ids::Changed::All => true,
     }
 }
