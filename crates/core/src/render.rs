@@ -4183,7 +4183,7 @@ pub fn section_pick_all_of(m: &Model, work: &SectionWork, id: Id, view: View, pi
 
 /// The surface of element `owner` that section or elevation `id`, drawn through `view`, shows at pixel `at` of its picture
 /// `pixels`: the nearest of its surfaces the view keeps, a wall's sweeps and a roof's fascias and gutters with it. What
-/// tells which of those is under the pointer, and which of its faces.
+/// tells which of those is under the pointer, and which of its faces: that one's name, as paint has it, empty on none.
 pub fn section_surface(
     m: &Model,
     work: &SectionWork,
@@ -4191,14 +4191,14 @@ pub fn section_surface(
     (view, pixels): (View, View),
     owner: Id,
     at: (f64, f64),
-) -> Option<view3d::Surface> {
+) -> Option<(view3d::Surface, &'static str)> {
     let (cam, clip) = section_camera(m, id, pixels)?;
     if !work.serves(m, id) {
         return None;
     }
     let solids = (&work.solids, &work.ranges, &work.placed[..], &work.boxes[..]);
     let on = Scene::section_face(m, solids, (&cam, &clip, section_fine_of(m, id, view)), &Look::of(m, id), owner, at)?;
-    Some(on).filter(|s| s.at.iter().chain(&s.normal).all(|v| v.is_finite()))
+    Some(on).filter(|(s, _)| s.at.iter().chain(&s.normal).all(|v| v.is_finite()))
 }
 
 /// What section or elevation `id` sees past its line through `view`, in hidden line: the
