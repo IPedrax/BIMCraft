@@ -370,6 +370,9 @@ mod mass_blend_tests;
 pub mod massing;
 #[cfg(test)]
 mod material_tests;
+pub mod material_use;
+#[cfg(test)]
+mod material_use_tests;
 pub mod materials;
 pub mod memory;
 pub mod mesh_in;
@@ -424,6 +427,11 @@ mod planting_tests;
 pub mod plants;
 pub mod plumbing;
 pub mod printset;
+pub mod priority;
+#[cfg(test)]
+mod priority_tests;
+#[cfg(test)]
+mod priority_volume_tests;
 #[cfg(test)]
 mod profile_cad_tests;
 #[cfg(test)]

@@ -370,8 +370,8 @@ pub static ALL: &[Capability] = &[
     Capability {
         topic: "materials",
         question: "How do I set materials, colours and paint?",
-        commands: &["material", "standard_color", "paint"],
-        docs: &["docs/areas/materials.md"],
+        commands: &["material", "material_priorities", "materials_used", "standard_color", "paint"],
+        docs: &["docs/areas/materials.md", "docs/areas/material-priorities.md"],
     },
     Capability {
         topic: "parameters",

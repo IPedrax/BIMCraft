@@ -17942,6 +17942,10 @@ msgstr "Somente nesta planta, não em todas as plantas do seu nível"
 msgid "In use: {} with {}."
 msgstr ""
 
+#: crates/ui-egui/src/materials.rs:590
+msgid "In {} of {} selected"
+msgstr ""
+
 #: crates/core/src/units.rs:57
 msgid "Inches"
 msgstr "Polegadas"
@@ -18321,9 +18325,18 @@ msgstr ""
 msgid "Intersection"
 msgstr "Interseção"
 
+#: crates/ui-egui/src/materials.rs:748
+#: crates/ui-egui/src/properties.rs:7079
+msgid "Intersection Priority"
+msgstr ""
+
 #: crates/ui-egui/src/canvas.rs:1823
 #: crates/ui-rune/src/snapping.rs:44
 msgid "Intersection: {}, {}"
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:746
+msgid "Intersections"
 msgstr ""
 
 #: crates/ui-egui/src/key_tables.rs:776
@@ -20205,6 +20218,14 @@ msgstr "Lista"
 msgid "List What Changed Since…"
 msgstr ""
 
+#: crates/ui-egui/src/materials.rs:581
+msgid "List only what the selected elements are made of"
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:558
+msgid "List the strongest material first"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:8636
 msgid "List the tags that overlap, say nothing or are cut off in this view, or from another view, on every sheet"
 msgstr ""
@@ -21188,6 +21209,10 @@ msgstr ""
 msgid "Material Grade"
 msgstr ""
 
+#: crates/core/src/commands.rs:4035
+msgid "Material Priorities"
+msgstr ""
+
 #: crates/core/src/tag_types.rs:1521
 #: crates/ui-egui/src/lib.rs:3644
 #: crates/ui-egui/src/lib.rs:8616
@@ -21260,6 +21285,10 @@ msgstr "Resumo de materiais"
 #: crates/ui-rune/src/props/table.rs:127
 msgid "Materials and Finishes"
 msgstr "Materiais e acabamentos"
+
+#: crates/core/src/commands.rs:4050
+msgid "Materials of Selection"
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:9180
 msgid "Materials: the project's library, each material's colour in 3D and the patterns its cut and its surfaces show"
@@ -23836,6 +23865,11 @@ msgstr ""
 msgid "Not saved with the passphrase yet."
 msgstr "Ainda não salva com a senha-frase."
 
+#: crates/ui-egui/src/materials.rs:769
+#: crates/ui-egui/src/typeprops.rs:56
+msgid "Not set: it counts as 500."
+msgstr ""
+
 #: crates/core/src/codes/checks.rs:258
 #: crates/core/src/codes/checks.rs:303
 msgid "Not stated"
@@ -24382,6 +24416,14 @@ msgstr ""
 msgid "Of a category you pick."
 msgstr "De uma categoria à sua escolha."
 
+#: crates/ui-egui/src/materials.rs:640
+msgid "Of the selection"
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:578
+msgid "Of the selection: {}"
+msgstr ""
+
 #: crates/ui-egui/src/editor.rs:1212
 #: crates/ui-egui/src/editor.rs:1215
 #: crates/ui-egui/src/properties.rs:8016
@@ -24740,6 +24782,10 @@ msgstr ""
 #: crates/ui-rune/src/discipline/quantities.rs:456
 msgid "Only the selected elements"
 msgstr "Só os elementos selecionados"
+
+#: crates/ui-egui/src/materials.rs:566
+msgid "Only the selection's materials"
+msgstr ""
 
 #: crates/ui-egui/src/keynote_tool.rs:305
 msgid "Only this keynote"
@@ -28059,6 +28105,16 @@ msgstr ""
 
 #: crates/ui-egui/src/printsets.rs:318
 msgid "Print set {} saved."
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:546
+#: crates/ui-egui/src/properties.rs:4102
+#: crates/ui-egui/src/properties.rs:7465
+msgid "Priority"
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:1584
+msgid "Priority-based intersections"
 msgstr ""
 
 #: crates/ui-egui/src/schedgrid/checks.rs:285
@@ -32587,6 +32643,10 @@ msgstr "Definido pelo modelo de vista {}: mude o modelo, ou deixe de segui-lo."
 msgid "Set for this project"
 msgstr "Definido para este projeto"
 
+#: crates/ui-egui/src/typeprops.rs:55
+msgid "Set in the Materials window"
+msgstr ""
+
 #: crates/ui-egui/src/coordinates.rs:763
 msgid "Set it too"
 msgstr "Definir também"
@@ -33914,6 +33974,10 @@ msgstr ""
 #: crates/ui-egui/src/editor/revision_table.rs:248
 #: crates/ui-egui/src/editor/revision_table.rs:250
 msgid "Sort by Sequence"
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:550
+msgid "Sort by priority"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:9358
@@ -37769,6 +37833,10 @@ msgstr "Os tubos selecionados passam a cair com esta inclinação, em direção 
 msgid "The selected roof isn't over that one anywhere. Move it, or edit its footprint, so they overlap in plan."
 msgstr ""
 
+#: crates/ui-egui/src/materials.rs:578
+msgid "The selection has no material"
+msgstr ""
+
 #: crates/core/src/codes.rs:820
 msgid "The services a cable tray may carry: power, lighting, data, control."
 msgstr ""
@@ -37882,6 +37950,10 @@ msgstr ""
 
 #: crates/ui-egui/src/codes.rs:129
 msgid "The steps are too short for a comfortable stride. Deepen the treads, or use fewer risers."
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:767
+msgid "The stronger material keeps the volume where elements overlap."
 msgstr ""
 
 #: crates/ui-egui/src/display.rs:286
@@ -41617,6 +41689,10 @@ msgstr "Contorno das paredes"
 msgid "Walls' Outline: choose the line and the walls on the Options Bar, then press DRAW"
 msgstr ""
 
+#: crates/ui-egui/src/materials.rs:1582
+msgid "Walls, floors, roofs, ceilings, columns, beams and footings of this project cut each other by their materials' priorities, in every view. A pair joined with Join Geometry keeps that order."
+msgstr ""
+
 #: crates/ui-egui/src/sketch.rs:2250
 msgid "Walls: all"
 msgstr ""
@@ -41812,6 +41888,10 @@ msgstr ""
 #: crates/core/src/codes.rs:760
 msgid "What lawns and plants need of water in a week, as a share of the climate's evapotranspiration, and how fast soils take it in."
 msgstr "A água de que gramados e plantas precisam em uma semana, como parte da evapotranspiração do clima, e a rapidez com que os solos a absorvem."
+
+#: crates/ui-egui/src/typeprops.rs:57
+msgid "What one of no material counts as"
+msgstr ""
 
 #: crates/ui-egui/src/phasing.rs:76
 msgid "What stands before the work and what it takes down, drawn as the phases' overrides say"
@@ -46057,6 +46137,10 @@ msgstr "{}: na vista 3D, os pontos ficam numa face horizontal (o topo de um piso
 
 #: crates/ui-egui/src/key_tables.rs:604
 msgid "{}: it is there twice; the first one is taken."
+msgstr ""
+
+#: crates/ui-egui/src/materials.rs:593
+msgid "{}: layer {}"
 msgstr ""
 
 #: crates/ui-egui/src/guardcheck.rs:93

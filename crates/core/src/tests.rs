@@ -3202,6 +3202,8 @@ fn hostile_params_never_panic_or_break_the_model() {
     ];
     let mut base = Session::new();
     house(&mut base);
+    // Its elements cut each other by material, so whatever a command makes is cut, and cuts.
+    base.execute("material_priorities", &json!({"on": true})).unwrap();
     let _ = base.execute("mass", &json!({"boundary": block(), "height": 9000}));
     // Another, lofted, which is 8.
     let _ = base.execute("mass", &json!({"boundary": block(), "height": 9000, "lean": [1500, 500]}));
@@ -7832,7 +7834,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 55 railing panels of welded wire.
     // 56 the building code's guards, and more of its handrails' rules.
     // 57 a dimension to a part of a family.
-    assert_eq!(FORMAT, 57);
+    // 58 is materials' intersection priorities and the switch that uses them, and a column or footing type's material.
+    assert_eq!(FORMAT, 58);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

@@ -677,7 +677,12 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// one of its own solids (`Face::Solid`), on a component, a door or a window, in a plan, a section or an elevation. A build that
 /// reads up to 47 would refuse the dimension. A file of 47 holds every plane by its GUID (`Face::Plane`): one that has a
 /// side's name is held by it from then on (`Model::respell_planes`).
-pub const FORMAT: u32 = 57;
+///
+/// 58: a material's priority (`Material::priority`), and whether a project's elements cut each other by them
+/// (`Model::material_priorities`), and what a column's and a footing's type is made of (`ColumnType::material`); a build that
+/// reads up to 57 would lose them on save, and draw every element whole. A file of 57 needs no step: it holds none of them, and
+/// its project has the cutting off.
+pub const FORMAT: u32 = 58;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -1554,6 +1559,10 @@ pub struct Material {
     /// Its structural grade or strength class (for example "C30/37", "S355", "C24"); none when not specified.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grade: Option<String>,
+    /// How strong it is where elements overlap, 0 to [`crate::priority::MAX`]: the stronger keeps the volume. None, it says
+    /// nothing and counts as [`crate::priority::UNSET`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<u16>,
     /// Its values of the parameters every material has and of the project parameters for materials, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub parameters: BTreeMap<String, serde_json::Value>,
@@ -1595,6 +1604,7 @@ impl Default for Material {
             density: 0.0,
             mass_per_m2: 0.0,
             grade: None,
+            priority: None,
             parameters: BTreeMap::new(),
         }
     }
@@ -8144,6 +8154,9 @@ pub struct ColumnType {
     pub round: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<Profile>,
+    /// What it is made of, one of the library's materials; empty, it says nothing.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub material: String,
 }
 
 /// A run's type: a section `width` across by `depth` deep, or round, `width` across; made of `material` (one of the
@@ -8870,6 +8883,10 @@ pub struct Model {
     /// elevations `+3.600` and `±0.000`, level labels and fields unsigned).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signs: Option<crate::dims::Signs>,
+    /// Whether elements that overlap cut each other by their materials' priorities ([`crate::priority`]); off, each is whole
+    /// but for what Join Geometry says.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub material_priorities: bool,
     /// How many places before the point lengths round to, in the project's units: 1 to the nearest 10, 2 to 100, 3 to 1000;
     /// none, not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -9842,6 +9859,7 @@ impl Model {
             decimals: None,
             signs: None,
             rounding: None,
+            material_priorities: false,
             display: crate::units::DisplayUnits::default(),
             language,
             room_area: RoomArea::default(),
@@ -9963,6 +9981,7 @@ impl Model {
                     transparency,
                     density: mass.density,
                     mass_per_m2: mass.per_area,
+                    priority: crate::priority::starter(name),
                     ..Material::default()
                 },
             );
@@ -10032,6 +10051,7 @@ impl Model {
                 transparency,
                 density: mass.density,
                 mass_per_m2: mass.per_area,
+                priority: crate::priority::starter(name),
                 ..Material::default()
             };
             m.materials.insert(language.word(name).into(), material);
@@ -10116,18 +10136,23 @@ impl Model {
         for (n, w, h, s) in [("Fixed 1200 x 1500", 1200.0, 1500.0, 900.0), ("Fixed 600 x 900", 600.0, 900.0, 1100.0)] {
             m.types.window.insert(n.into(), OpeningType { width: w, height: h, sill: s, operation: None });
         }
-        m.types.column.insert("Rectangular 400 x 400".into(), ColumnType { width: 400.0, depth: 400.0, round: false, profile: None });
-        m.types.column.insert("Round 300".into(), ColumnType { width: 300.0, depth: 300.0, round: true, profile: None });
+        m.types.column.insert(
+            "Rectangular 400 x 400".into(),
+            ColumnType { width: 400.0, depth: 400.0, round: false, profile: None, material: String::new() },
+        );
+        m.types
+            .column
+            .insert("Round 300".into(), ColumnType { width: 300.0, depth: 300.0, round: true, profile: None, material: String::new() });
         // The structure's: concrete columns, footings, beams and strip footings.
         for (n, w, d, round) in [
             ("Concrete 300 x 300", 300.0, 300.0, false),
             ("Concrete 200 x 500", 200.0, 500.0, false),
             ("Concrete Round 400", 400.0, 400.0, true),
         ] {
-            m.types.structural_column.insert(n.into(), ColumnType { width: w, depth: d, round, profile: None });
+            m.types.structural_column.insert(n.into(), ColumnType { width: w, depth: d, round, profile: None, material: String::new() });
         }
         for (n, w) in [("Footing 1200 x 1200", 1200.0), ("Footing 1500 x 1500", 1500.0)] {
-            m.types.footing.insert(n.into(), ColumnType { width: w, depth: w, round: false, profile: None });
+            m.types.footing.insert(n.into(), ColumnType { width: w, depth: w, round: false, profile: None, material: String::new() });
         }
         let run = |width, depth, round, material: &str| RunType {
             routing: None,
@@ -14193,13 +14218,16 @@ impl Model {
     /// can't be found.
     pub fn quantities(&self, id: impl Key) -> Option<Quantities> {
         let id = self.elements.id(id)?;
-        match self.elements.get(id)? {
+        let mut q = match self.elements.get(id)? {
             Element::Wall(w) => self.wall_quantities(id, w),
             Element::Floor(f) => Some(self.floor_quantities(f)),
             Element::Ceiling(c) => Some(self.ceiling_quantities(c)),
             Element::Roof(r) => self.roof_quantities(r),
             _ => None,
-        }
+        }?;
+        // By material priority, what it holds of the places it shares.
+        q.volume = (q.volume + crate::view3d::weave::changes(self, id).values().sum::<f64>()).max(0.0);
+        Some(q)
     }
 
     /// [`Quantities::areas`].
@@ -18145,6 +18173,10 @@ impl Model {
                     }
                     p.check(&format!("{cat} type `{n}`"), t.width, t.depth, t.round)?;
                 }
+                text(&format!("{cat} type `{n}`"), "material", &t.material)?;
+                if !t.material.is_empty() && !self.materials.contains_key(&t.material) {
+                    return Err(format!("{cat} type `{n}`: material `{}` isn't in the library; add it with `material`", t.material));
+                }
             }
         }
         for (cat, types) in &self.types.runs {
@@ -21236,6 +21268,7 @@ impl Model {
             derived: _,
             code_cache: _,
             room_area_default,
+            material_priorities,
         } = self;
         *format == o.format
             && *name == o.name
@@ -21248,6 +21281,7 @@ impl Model {
             && *language == o.language
             && *room_area == o.room_area
             && *room_area_default == o.room_area_default
+            && *material_priorities == o.material_priorities
             && *halftone == o.halftone
             && *types == o.types
             && *materials == o.materials

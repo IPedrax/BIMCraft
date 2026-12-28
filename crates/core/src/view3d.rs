@@ -453,6 +453,12 @@ pub(crate) enum MeshDetails {
     /// Of a piece cut out of a curved wall, each triangle's curved surface as [`curve_tag`] writes it, 0 on a flat one: the
     /// wall's strips, each cut by itself, still make one face, with no line where one meets the next.
     Curves(Vec<u32>),
+    /// Of a piece that stronger materials cut ([`weave`]): which layer of its element it is, none of one that has none, and
+    /// each triangle's curved surface as [`MeshDetails::Curves`] has it, nothing where all are flat.
+    Skin {
+        layer: Option<usize>,
+        curves: Vec<u32>,
+    },
 }
 
 /// The first number of a curved surface that a void leaves in a wall, past any triangle's place in an element's mesh.
@@ -480,7 +486,7 @@ fn tagged_curve(tag: u32) -> Option<usize> {
 /// The curved surfaces of a piece's triangles, where it is one cut out of a curved wall.
 fn curves_of(details: Option<&MeshDetails>) -> &[u32] {
     match details {
-        Some(MeshDetails::Curves(curves)) => curves,
+        Some(MeshDetails::Curves(curves) | MeshDetails::Skin { curves, .. }) => curves,
         _ => &[],
     }
 }
@@ -745,6 +751,7 @@ impl PreparedSolids {
 mod caps;
 mod fragments;
 pub mod light;
+mod mend;
 mod patch;
 #[cfg(test)]
 mod patch_tests;
@@ -754,9 +761,16 @@ mod sight;
 pub use patch::{Patch, Patched};
 pub use picking::{PickCandidate, PointerCandidate, PointerKind};
 pub use sight::Sight;
+#[cfg(test)]
+mod run_on_tests;
 mod screen;
 mod tris;
 pub(crate) mod update;
+pub(crate) mod weave;
+#[cfg(test)]
+mod weave_odd_tests;
+#[cfg(test)]
+pub(crate) mod weave_tests;
 pub use caps::{CapSource, CapTri, Caps};
 pub use fragments::{FragmentStats, SectionCache};
 pub(crate) use update::{Kept, Made as MadeAgain, Reach, draws, made_again};
@@ -777,8 +791,8 @@ fn plane3((a, za): (P2, f64), (b, zb): (P2, f64), (c, zc): (P2, f64)) -> Option<
     Some(Plane { z: za - g.dot(a), g })
 }
 
-fn slab(owner: Id, color: Rgb, ring: &[P2], z: (f64, f64)) -> Solid {
-    Solid::Slab { owner, color, tex: 0, face: ring.iter().map(|p| [p.0, p.1, z.0]).collect(), rise: z.1 - z.0 }
+fn slab(owner: Id, (color, tex): (Rgb, u32), ring: &[P2], z: (f64, f64)) -> Solid {
+    Solid::Slab { owner, color, tex, face: ring.iter().map(|p| [p.0, p.1, z.0]).collect(), rise: z.1 - z.0 }
 }
 
 /// The triangles of the box through `c`, its corners counter-clockwise: four at its bottom, then four at its top.
@@ -980,6 +994,18 @@ impl Solid {
         }
     }
 
+    /// Of a piece that stronger materials cut ([`weave`]), which layer of its element it is, none of one that has none; none
+    /// for any other solid.
+    pub(crate) fn skin(&self) -> Option<Option<usize>> {
+        match self {
+            Solid::Mesh { details: Some(details), .. } => match details.as_ref() {
+                MeshDetails::Skin { layer, .. } => Some(*layer),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
     /// From its bottom to its top.
     pub(crate) fn heights(&self) -> (f64, f64) {
         match self {
@@ -1116,6 +1142,14 @@ impl Solid {
             && let MeshDetails::Sweep(arc) = details.as_ref()
         {
             return arc.section(p, u, len);
+        }
+        // One stronger materials cut has corners along its straight sides wherever a cut split a face of it.
+        if let Solid::Mesh { tris, .. } = self
+            && self.skin().is_some()
+            && let Some(loops) = slice_loops(tris, p, u)
+        {
+            let loops: Vec<Vec<P2>> = loops.into_iter().map(straightened).filter(|r| r.len() >= 3).collect();
+            return clipped(regions(&loops), len);
         }
         self.cuts(p, u, len)
     }
@@ -1265,14 +1299,32 @@ impl Solid {
 /// (a frame cut across its face is a ring round its opening). None where no loop closes, which only an open mesh
 /// leaves: the caller then falls back on its hull.
 pub(crate) fn slice(tris: &[[P3; 3]], p: P2, u: P2, len: f64) -> Option<Vec<Vec<P2>>> {
-    let loops = slice_loops(tris, p, u)?;
-    Some(
-        regions(&loops)
-            .into_iter()
-            .map(|piece| geom::clip(&geom::clip(&piece, |q| q.0), |q| len - q.0))
-            .filter(|piece| piece.len() >= 3 && geom::area(piece).abs() > 1e-6)
-            .collect(),
-    )
+    Some(clipped(regions(&slice_loops(tris, p, u)?), len))
+}
+
+/// What of each of a cut's `pieces` lies from 0 to `len` along it.
+fn clipped(pieces: Vec<Vec<P2>>, len: f64) -> Vec<Vec<P2>> {
+    pieces
+        .into_iter()
+        .map(|piece| geom::clip(&geom::clip(&piece, |q| q.0), |q| len - q.0))
+        .filter(|piece| piece.len() >= 3 && geom::area(piece).abs() > 1e-6)
+        .collect()
+}
+
+/// `ring` without the corners it doesn't turn at, to a thousandth of a mm.
+pub(crate) fn straightened(ring: Vec<P2>) -> Vec<P2> {
+    const OFF: f64 = 1e-3;
+    let mut out: Vec<P2> = Vec::with_capacity(ring.len());
+    // Measured from the last corner kept, so a curve of many small steps keeps its shape.
+    let n = ring.len();
+    for (i, q) in ring.iter().enumerate() {
+        let last = out.last().copied().or(ring.last().copied()).unwrap_or(*q);
+        let Some(next) = ring.get((i + 1) % n.max(1)) else { continue };
+        if q.dist(last) > OFF && geom::dist_to_segment(*q, last, *next) > OFF {
+            out.push(*q);
+        }
+    }
+    out
 }
 
 /// The regions a cut's `loops` ([`slice_loops`]) bound, each counter-clockwise: each loop with those just inside it taken
@@ -1959,6 +2011,10 @@ pub(crate) fn solids_and_extremes_deferred(
 /// there is wide: its box takes the widest type of its category in plan round it.
 fn lazy_run_box(m: &Model, id: Id, e: &Element) -> Option<[P3; 2]> {
     let r = e.run()?;
+    // One that other elements cut is made with them.
+    if m.material_priorities && weave::kind(m, id, e).is_some() {
+        return None;
+    }
     let g = m.run_geom(e)?;
     if !g.round {
         return None;
@@ -3611,6 +3667,27 @@ fn solids_in_capturing(
     (omitted, phase): (Option<&BTreeSet<Id>>, Option<&str>),
     capture: Option<&crate::render::ElevationCapture>,
 ) -> Vec<Solid> {
+    if !m.material_priorities {
+        return unwoven(m, elements, index, components, (omitted, phase), capture);
+    }
+    let mut out = Vec::new();
+    for &(id, e) in elements {
+        let own = unwoven(m, &[(id, e)], index, components, (omitted, phase), capture);
+        out.extend(weave::woven(m, id, e, own, (index, omitted, phase)));
+    }
+    out
+}
+
+/// [`solids_in_capturing`], each element whole but for its openings and what Join Geometry says: before materials' priorities
+/// cut it.
+fn unwoven(
+    m: &Model,
+    elements: &[(Id, &Element)],
+    index: Option<&walls::Index>,
+    components: &mut crate::component_geometry::Components,
+    (omitted, phase): (Option<&BTreeSet<Id>>, Option<&str>),
+    capture: Option<&crate::render::ElevationCapture>,
+) -> Vec<Solid> {
     let mut out = Vec::new();
     for &(id, e) in elements {
         // Drawn as another program drew it, while it is the element it was drawn for.
@@ -3640,21 +3717,23 @@ fn solids_in_capturing(
             Element::Toposurface(_) => out.extend(slab_solids(m, id, e, omitted, phase)),
             Element::Downspout(d) => out.extend(downspout_solid(m, id, d)),
             Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_) => {
-                let color = if matches!(e, Element::Column(_)) { WALL } else { STRUCTURE };
+                let plain = if matches!(e, Element::Column(_)) { WALL } else { STRUCTURE };
+                let made_of = m.column_type(e).map_or("", |t| t.material.as_str());
+                let (color, tex) = (m.materials.get(made_of).map_or(plain, |x| Rgb(x.color[0], x.color[1], x.color[2])), skin(m, made_of));
                 // Attached, its top follows what's over it, however that slopes: prisms, as a wall's.
                 let parts = walls::column_prisms(m, e);
                 if parts.is_empty() {
                     let span = m.column_span(e);
                     // A steel section's: its outline up its height, or a tube's pieces round its hole.
                     match e {
-                        Element::Column(_) => out.push(slab(id, color, &m.column_outline(e), span)),
-                        _ => out.extend(m.column_pieces(e).iter().map(|ring| slab(id, color, ring, span))),
+                        Element::Column(_) => out.push(slab(id, (color, tex), &m.column_outline(e), span)),
+                        _ => out.extend(m.column_pieces(e).iter().map(|ring| slab(id, (color, tex), ring, span))),
                     }
                 }
                 out.extend(parts.into_iter().map(|p| Solid::Prism {
                     owner: id,
                     color,
-                    tex: 0,
+                    tex,
                     ring: p.ring,
                     bottom: p.bottom,
                     top: p.top,
@@ -3816,7 +3895,7 @@ fn solids_in_capturing(
                     details: None,
                 });
             }
-            Element::Mass(ms) => out.push(slab(id, MASS, &ms.footprint(), m.span(ms.level, ms.base_offset, ms.top_level, ms.height))),
+            Element::Mass(ms) => out.push(slab(id, (MASS, 0), &ms.footprint(), m.span(ms.level, ms.base_offset, ms.top_level, ms.height))),
             // What its setbacks leave to build on, up to its height limit: hidden unless a view shows it.
             Element::PropertyLine(pl) => {
                 if let (regions, Some((base, top))) = crate::site::limits::volume(m, pl) {
@@ -3849,7 +3928,7 @@ fn solids_in_capturing(
                     let color = foliage.and_then(|n| m.materials.get(&n)).map_or(COMPONENT, |x| Rgb(x.color[0], x.color[1], x.color[2]));
                     let (lo, hi) = plants.iter().fold((f64::MAX, f64::MIN), |(lo, hi), c| (lo.min(c.offset), hi.max(c.offset)));
                     let base = m.elevation(a.level);
-                    out.push(slab(id, color, &a.boundary, (base + lo.min(hi), base + hi.max(lo) + height)));
+                    out.push(slab(id, (color, 0), &a.boundary, (base + lo.min(hi), base + hi.max(lo) + height)));
                 } else {
                     for (n, (c, place)) in plants.iter().zip(bed.places.iter()).enumerate() {
                         if let Some(solids) = low_poly_solids(m, components, (id, n, place.of), c) {
@@ -3983,7 +4062,7 @@ fn solids_in_capturing(
                         out.push(Solid::Box { owner: id, color: SLAB, tex: 0, frame, a, c, z: (base, run.z.0 + k * each) });
                     }
                 }
-                out.extend(l.pads.iter().map(|p| slab(id, SLAB, &p.ring, (base, p.z))));
+                out.extend(l.pads.iter().map(|p| slab(id, (SLAB, 0), &p.ring, (base, p.z))));
             }
             // Each run solid from its level up to its slope, each landing up to its top.
             Element::Ramp(r) => {
@@ -4661,6 +4740,10 @@ fn layers_of_omitting_inner(
     if s.vis() & crate::family::visibility::SWEEP != 0 {
         return vec![(s, None)];
     }
+    // One layer already: what stronger materials left of it.
+    if let Some(layer) = s.skin() {
+        return vec![(s, layer)];
+    }
     let layers = match m.elements.get(s.owner()) {
         // A wall drawn in its imported shape is in that shape's materials already.
         Some(e) if e.imported().is_some() && crate::imported::live(m, s.owner()).is_some() => &[],
@@ -4918,6 +5001,34 @@ fn layers_of_omitting_inner(
                         let prism = Solid::Prism { owner, color, tex, ring: piece, bottom: floor, top: hi, curve: None, part, vis };
                         out.push((prism, Some(k)));
                     }
+                }
+            }
+            out
+        }
+        // A sloped ceiling's piece: each layer along the slope of its underside, from that up; the uppermost as far as the top,
+        // which over a hip, a ridge or a valley may be another slope's, and none past it.
+        Solid::Prism { owner, color, tex, ring, bottom, top, curve: None, part, vis }
+            if matches!(m.elements.get(owner), Some(Element::Ceiling(_))) =>
+        {
+            let along = bottom.g.length().hypot(1.0);
+            let mut hi = bottom.z + total * along;
+            let mut out: Vec<(Solid, Option<usize>)> = Vec::new();
+            for (k, l) in layers.iter().enumerate().filter(|(_, l)| l.thickness > 1e-9) {
+                let lo = hi - l.thickness * along;
+                let (upper, lower) = (Plane { z: hi, g: bottom.g }, Plane { z: lo, g: bottom.g });
+                hi = lo;
+                let under_top = geom::clip(&ring, |q| top.at(q) - lower.at(q));
+                let pieces = if out.is_empty() {
+                    vec![(under_top, top)]
+                } else {
+                    vec![
+                        (geom::clip(&under_top, |q| top.at(q) - upper.at(q)), upper),
+                        (geom::clip(&under_top, |q| upper.at(q) - top.at(q)), top),
+                    ]
+                };
+                for (ring, top) in pieces.into_iter().filter(|(ring, _)| ring.len() >= 3 && geom::area(ring).abs() > 1e-6) {
+                    let (color, tex) = (colour(l, color), over(skin(m, &l.material), tex));
+                    out.push((Solid::Prism { owner, color, tex, ring, bottom: lower, top, curve: None, part, vis }, Some(k)));
                 }
             }
             out

@@ -23,6 +23,23 @@ A surface's ready-made pattern (`surface`: brick, crosshatch) shows in plans onl
 roofs, floors and ceilings in [elevations and sections](views-and-graphics.md#surface-patterns-in-elevations) too. The window's
 menu says so over each group.
 
+## Priority
+
+`Material::priority` (0 to 999) says which of two overlapping elements keeps the volume, in a project that turns
+[material priorities](material-priorities.md) on. The window's Intersections group sets it, the box after
+Favorites… in the footer is the project's switch, and **Priority** over the list sorts the materials by it, the strongest first, with each one's number.
+
+## What the selection is made of
+
+Select elements, then open Manage > Materials: the materials they are made of have a dot and a tint in the list, the first of
+them is picked and scrolled to, and pointing at one says how many of the selected elements hold it and which layers of which types it is.
+The line over the list, `Of the selection: 4`, lists those alone when clicked. With nothing selected the window is as it was.
+
+`crates/core/src/material_use.rs` works it out, and `materials_used {ids}` tells it to scripts and agents. It reads the one list of
+names (`names.rs`) for what an element names and what its type names in turn: layers, sweeps, panels and mullions, paint. A
+component, a door or a window is asked for the solids its own type builds instead, since its family also names what other types are
+made of. A group is made of what its members are.
+
 ## Image fills
 
 In place of both patterns, a surface or a cut may show a picture (`Material::surface_image`, `cut_image`; the `material` command's

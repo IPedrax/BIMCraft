@@ -58,6 +58,119 @@ fn the_window_is_narrowed_in_height_by_dragging_its_bottom_edge() {
     assert!(short.contains_rect(close), "{close:?} in {short:?}");
 }
 
+/// The number is typed or slid, the switch is the project's, and the list goes the strongest first when asked.
+#[test]
+fn a_priority_is_set_switched_on_and_sorted_by() {
+    let mut h = app(BOX);
+    h.set_size(egui::vec2(1500.0, 1000.0));
+    open_materials(&mut h);
+    let y = |h: &Harness<BimApp>, name: &str| h.get_by_role_and_label(Role::Button, name).rect().center().y;
+    press(&mut h, "Brick");
+    assert!(!h.state().session.model.material_priorities);
+    // The project's switch stands in the footer, after Favorites, away from what is the material's.
+    let footer = h.get_by_role_and_label(Role::Button, "Favorites…").rect();
+    let switch = h.get_by_role_and_label(Role::CheckBox, "Priority-based intersections").rect();
+    assert!(switch.left() > footer.right() && (switch.center().y - footer.center().y).abs() < 2.0, "{switch:?} beside {footer:?}");
+    press(&mut h, "Priority-based intersections");
+    // As every change here, the switch waits for OK.
+    let shown = |h: &Harness<BimApp>| Arc::clone(h.state().materials_dialog.as_ref().unwrap().shown().unwrap());
+    assert!(shown(&h).material_priorities && !h.state().session.model.material_priorities);
+    press(&mut h, "Sort by priority");
+    assert!(y(&h, "Metal") < y(&h, "Concrete") && y(&h, "Concrete") < y(&h, "Brick"));
+    h.state_mut().run("material", serde_json::json!({"name": "Brick", "priority": 990}));
+    h.run();
+    assert!(y(&h, "Brick") < y(&h, "Metal"));
+    // By name again.
+    press(&mut h, "Sort by priority");
+    assert!(y(&h, "Bark") < y(&h, "Brick") && y(&h, "Brick") < y(&h, "Ceramic tile"));
+    // The slider: pressed at its left end, it is the weakest there is.
+    let slider = h.get_by_role_and_label(Role::Slider, "Intersection Priority").rect();
+    let at = egui::pos2(slider.left() + 1.0, slider.center().y);
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerMoved(at));
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+        h.run();
+    }
+    assert_eq!(shown(&h).materials["Brick"].priority, Some(0));
+    assert_eq!(h.state().session.model.materials["Brick"].priority, Some(990), "the project's till OK");
+    press(&mut h, "OK");
+    h.run();
+    assert!(h.state().materials_dialog.is_none());
+    let m = &h.state().session.model;
+    assert!(m.material_priorities && m.materials["Brick"].priority == Some(0));
+}
+
+/// The rows of the list marked as the selection's, by name.
+fn marked(h: &Harness<BimApp>) -> Vec<String> {
+    let rows = h.get_all_by_role(Role::Button);
+    rows.filter(|n| n.accesskit_node().value().as_deref() == Some("Of the selection")).filter_map(|n| n.accesskit_node().label()).collect()
+}
+
+/// Opened on a selection, the window marks what it is made of, starts on the first of it and lists it alone when asked.
+#[test]
+fn the_selections_materials_are_marked_picked_and_listed_alone() {
+    let mut h = app(BOX);
+    h.set_size(egui::vec2(1500.0, 1000.0));
+    let layer = |f: &str, m: &str, t: f64| serde_json::json!({"function": f, "material": m, "thickness": t});
+    let layers = [layer("finish", "Plaster", 15.0), layer("structure", "Concrete", 200.0), layer("finish", "Plaster", 15.0)];
+    h.state_mut().run("type", serde_json::json!({"category": "wall", "name": "Core", "layers": layers}));
+    h.state_mut().run("wall", serde_json::json!({"points": [[0, 9000], [5000, 9000]], "type": "Core"}));
+    let core = *ids(&h, "wall").last().unwrap();
+    // Nothing selected: nothing is marked, and nothing says so.
+    open_materials(&mut h);
+    assert!(marked(&h).is_empty());
+    assert!(h.query_by_label("Only the selection's materials").is_none());
+    press(&mut h, "Cancel");
+    // A wall of a type that names no material is of none, and the list is as it always is.
+    h.state_mut().selection = vec![ids(&h, "wall")[0]];
+    h.run();
+    open_materials(&mut h);
+    assert!(marked(&h).is_empty() && h.query_by_label("Bark").is_some());
+    press(&mut h, "Cancel");
+    h.state_mut().selection = vec![core];
+    h.run();
+    open_materials(&mut h);
+    h.run();
+    assert!(
+        h.query_by_role_and_label(Role::Button, "Concrete")
+            .is_some_and(|n| n.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True))
+    );
+    press(&mut h, "Only the selection's materials");
+    h.run();
+    assert_eq!(marked(&h), ["Concrete", "Plaster"]);
+    assert!(h.query_by_role_and_label(Role::Button, "Brick").is_none(), "only those");
+    // The marks follow the model: renamed, the material is the selection's still.
+    h.state_mut().run("material", serde_json::json!({"name": "Concrete", "rename": "C30/37"}));
+    h.run();
+    h.run();
+    assert_eq!(marked(&h), ["C30/37", "Plaster"]);
+    press(&mut h, "Only the selection's materials");
+    h.run();
+    assert!(h.query_by_role_and_label(Role::Button, "Brick").is_some());
+    // The selection is as it was.
+    press(&mut h, "Cancel");
+    assert_eq!(h.state().selection, [core]);
+}
+
+/// Far down the list, the first material of the selection is scrolled to.
+#[test]
+fn the_list_opens_where_the_selections_first_material_is() {
+    let mut h = app(BOX);
+    h.set_size(egui::vec2(1500.0, 700.0));
+    h.state_mut().run("material", serde_json::json!({"name": "Zinc"}));
+    let layers = [serde_json::json!({"function": "structure", "material": "Zinc", "thickness": 100})];
+    h.state_mut().run("type", serde_json::json!({"category": "wall", "name": "Last", "layers": layers}));
+    h.state_mut().run("wall", serde_json::json!({"points": [[0, 9000], [5000, 9000]], "type": "Last"}));
+    open_materials(&mut h);
+    assert!(h.query_by_role_and_label(Role::Button, "Zinc").is_none(), "below what the list shows");
+    press(&mut h, "Cancel");
+    h.state_mut().selection = vec![*ids(&h, "wall").last().unwrap()];
+    h.run();
+    open_materials(&mut h);
+    h.run();
+    assert_eq!(marked(&h), ["Zinc"]);
+}
+
 #[test]
 fn each_pattern_is_picked_from_a_list_that_shows_it() {
     use bimcraft_core::model::Pattern;
@@ -409,9 +522,20 @@ fn materials_screenshots() {
                 h.run();
                 h.render().unwrap().save(std::path::Path::new(&folder).join(format!("materials-{profile}-{name}-{look}.png"))).unwrap();
             };
+            h.state_mut().run("wall", serde_json::json!({"points": [[0, 9000], [5000, 9000]], "type": "Exterior - 300mm"}));
+            h.state_mut().selection = ids(&h, "wall").last().copied().into_iter().collect();
+            open_materials(&mut h);
+            save(&mut h, "selection");
+            press(&mut h, "Only the selection's materials");
+            save(&mut h, "selection-only");
+            press(&mut h, "Close");
+            h.state_mut().selection.clear();
             open_materials(&mut h);
             press(&mut h, "Brick");
             save(&mut h, "window");
+            press(&mut h, "Sort by priority");
+            save(&mut h, "by-priority");
+            press(&mut h, "Sort by priority");
             pick(&mut h, Role::ComboBox, "Surface Background Pattern");
             save(&mut h, "patterns");
             key(&mut h, Key::Escape);
@@ -421,6 +545,21 @@ fn materials_screenshots() {
             press(&mut h, "Standard Color…");
             type_into(&mut h, "Search by code or name", "red");
             save(&mut h, "colors");
+            // Types' windows while the project goes by priorities.
+            let s = h.state_mut();
+            s.materials_dialog = None;
+            s.run("material_priorities", serde_json::json!({"on": true}));
+            for c in ["wall", "floor", "roof", "ceiling", "structuralcolumn", "beam"] {
+                let s = h.state_mut();
+                let m = s.session.model.clone();
+                let most = m.layered_types().filter(|(k, ..)| *k == c).max_by_key(|(.., l)| l.len()).map(|(_, n, ..)| n.to_string());
+                let name = most.unwrap_or_else(|| m.type_names(c)[0].to_string());
+                s.type_dialog = Some(crate::properties::TypeDialog::new(&m, c, name, Vec::new(), false));
+                save(&mut h, &format!("type-{c}"));
+            }
+            h.state_mut().type_dialog = None;
+            open_materials(&mut h);
+            save(&mut h, "on");
         }
     }
 }
