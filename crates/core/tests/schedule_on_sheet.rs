@@ -63,8 +63,9 @@ mod tests {
         for r in 0..10 {
             let [x0, y0, x1, y1] = cells.cell(r, 0).unwrap();
             assert!(x1 > x0 && y1 > y0);
-            let under = rules.iter().any(|(a, b, y)| (y - y1).abs() < 1.6 && *a <= x0 + 1.6 && *b >= x1 - 1.6);
-            assert!(under, "row {r}: no rule is drawn under {x0},{y0} to {x1},{y1}");
+            // The rule over it: under a block's last row stands the block's frame.
+            let over = rules.iter().any(|(a, b, y)| (y - y0).abs() < 1.6 && *a <= x0 + 1.6 && *b >= x1 - 1.6);
+            assert!(over, "row {r}: no rule is drawn over {x0},{y0} to {x1},{y1}");
             assert_eq!(cells.at((x0 + x1) / 2.0, (y0 + y1) / 2.0), Some((r, 0)));
             let [x2, _, x3, _] = cells.cell(r, 1).unwrap();
             assert_eq!(cells.at((x2 + x3) / 2.0, (y0 + y1) / 2.0), Some((r, 1)));
@@ -94,7 +95,7 @@ mod tests {
         let (mut s, sheet, vp) = walls(1, json!({}));
         let plan = run(&mut s, "place", json!({"sheet": sheet, "view": "Level 1", "at": [400, 300]}))["id"].as_u64().unwrap();
         assert!(split::cells(&s.model, plan).is_none());
-        let wall = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Wall(_))).map(|(id, _)| id).unwrap();
+        let wall = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Wall(_))).map(|(id, _)| *id).unwrap();
         assert!(split::cells(&s.model, wall).is_none());
         run(&mut s, "delete", json!({"ids": [wall]}));
         assert_eq!(split::cells(&s.model, vp).unwrap().rows().len(), 0);
@@ -115,7 +116,7 @@ mod tests {
                 sheet::viewport_size(&s.model, v).unwrap()
             };
             let narrow = wide(&s);
-            let wall = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Wall(_))).map(|(id, _)| id).unwrap();
+            let wall = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Wall(_))).map(|(id, _)| *id).unwrap();
             let long = "A mark much longer than any the schedule had before";
             run(&mut s, "schedule_edit", json!({"schedule": "Walls", "set": [{"ids": [wall], "field": "Mark", "value": long}]}));
             assert!(wide(&s).0 > narrow.0 + 5.0, "it is wider: {narrow:?}, {:?}", wide(&s));

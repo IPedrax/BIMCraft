@@ -47,6 +47,9 @@ pub type Line = (P2, P2);
 /// The least a section box runs on each axis, mm.
 pub const MIN_SECTION_BOX: f64 = 10.0;
 
+/// What the levels of a project of nothing stretch over ([`Model::model_extent`]).
+pub(crate) const EMPTY_LEVELS: [P2; 2] = [P2(-10_000.0, -10_000.0), P2(10_000.0, 10_000.0)];
+
 /// Height of a plan view's cut plane above its level, unless its view range says otherwise; rooms
 /// find the walls that bound them at this height.
 pub const CUT_HEIGHT: f64 = 1200.0;
@@ -3045,6 +3048,15 @@ impl Schedule {
     /// The category it's of, as elements name theirs: `room`.
     pub fn category(&self) -> String {
         crate::commands::category(&self.of)
+    }
+
+    /// Whether an element of category `kind` may be one of its rows.
+    pub(crate) fn lists(&self, kind: &str) -> bool {
+        let of = self.category();
+        if of != crate::schedule::MULTI {
+            return of == kind;
+        }
+        self.categories.is_empty() || self.categories.iter().any(|c| crate::commands::category(c) == kind)
     }
 
     /// Whether each sheet it is on has its own table of it, that sheet's revisions: so it may be on many.
@@ -11061,7 +11073,7 @@ impl Model {
             Some((lo, hi)) => {
                 [crate::commands::micron(lo - P2(LEVEL_PAST, LEVEL_PAST)), crate::commands::micron(hi + P2(LEVEL_PAST, LEVEL_PAST))]
             }
-            None => [P2(-10_000.0, -10_000.0), P2(10_000.0, 10_000.0)],
+            None => EMPTY_LEVELS,
         }
     }
 
