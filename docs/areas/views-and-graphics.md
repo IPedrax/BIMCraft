@@ -1473,13 +1473,21 @@ core does. `walls::reference_offset` places each line; `walls::layer_references`
 and finish faces, once each, the core's before the layers' (so a point on the studs' face finds the core's face), and
 `Model::reference_lines` and a section's `drawing_plane::references` offer them after the wall's own, which is what Tab steps
 through. A type change that takes away a layer a dimension measures to goes through, as Revit's does: the dimension loses that
-reference, or is deleted left with fewer than two, and the reply's `warning` says so (`dims::drop_lost_layers`, in the
+reference, or is deleted left with fewer than two, and the reply's `warning` says so (`dims::drop_lost_lines`, in the
 command's step); a type's layers given again keep their GUIDs (`commands::keep_layers`): by the GUIDs given, as Type Properties sends
 them, so a moved layer takes its dimensions with it; without, by place when as many are given, else alike layers from
 each end, so one inserted or taken out moves no dimension onto another layer. The Dimension tool's Options Bar has Revit's **Prefer** (`dims::Prefer`: Wall
-centerlines, the default, Wall faces, Center of core, Faces of core): a click anywhere over a wall takes the line it names nearest
-the pointer (`dims::preferred`), unless a line lies right under the pointer (within a pixel and a half), and lights it (`pal().hover`, the element itself left untinted), and Tab starts from that
-line and reaches every line across the wall. Floors already follow a wall's core: Pick Walls' **Extend into wall (to core)**,
+centerlines, Wall faces, Center of core, or Faces of core, the default; the desktop remembers it between starts): a click anywhere over a
+wall takes the line it names nearest the pointer (`dims::preferred`), however near another line lies, and lights it: the drawn line itself turns
+the hover colour, where it is and as thick as it shows (`render::lit`, which leaves out what fills drawn later cover: a wall's
+outline shows only its half outside the layers), and a line of its own stands where none is drawn, as on a wall's centre line; the
+lines picked already are in the accent, and the element is left untinted; Tab steps on from that line to every other line across the wall, nearest first (a door's and a window's are all
+reached too). A section and an elevation pick the same way (`drawing_plane::picks`), but for a wall's top or bottom right under the
+pointer, which are taken as they are. A click on a witness line's
+grip steps through the lines most often wanted instead (`Model::next_reference`: a wall's centre line, faces and core faces; a door's or a
+window's centre line, left and right jambs). From the first pick on, the dimension follows the pointer in the project's halftone
+(`BimApp::dimension_following`, painted over the plan or the section, which isn't drawn again): with the reference under the pointer in it,
+or, with nothing there and one pick, its string run to the pointer itself (`Dimension::loose`, never stored). Floors already follow a wall's core: Pick Walls' **Extend into wall (to core)**,
 on for a floor, as Revit's.
 
 A dimension (`Dimension`, the `dimension` command) measures the model as it is, so it follows what it measures. Its `refs` are lines
@@ -1498,9 +1506,25 @@ are its centre lines, `Centre` along it (Center (Front/Back)) and `Across` (Cent
 `Face::Plane(GUID)`. Where planes lie over each other, a point and the Dimension tool take a strong or named one before a weak one, as
 Revit prefers the strong reference. A component tilted off the plan or placed by adaptive points has none. The reference names the plane
 by its GUID, so a family loaded again (`family {path | definition, overwrite}`) keeps the project's dimensions to every plane it gives
-again with its GUID, wherever that plane now stands and in whatever order; a plane given with no GUID takes the one of the plane at its
-place before (`library::keep_parts`), so a publisher writes them. A load that takes away a plane a project dimension measures to, or makes
-it Not a Reference or tilts it, is refused whole, naming the dimension; `invalid_dimensions` deletes only the family's own. A linked model's element is
+again with its GUID, wherever that plane now stands and in whatever order; a plane given with no GUID takes the one of the plane of its
+name, or that says the same (`library::keep_known_parts`), so a publisher writes them. A load that takes away a plane a project dimension
+measures to, or makes it Not a Reference, takes the reference with it, and says so; one that tilts it out of the view's line is refused whole; `invalid_dimensions` deletes only the family's own. **The parts of a family** (`family_parts.rs`, file format 57). A component, a door and a window are measured to their
+family's reference planes and to the flat faces of its own solids, the faces its voids cut among them, as the line a plan, a section or an
+elevation sees each edge on as. A plane named for a side (Left to Top) is held by that name (`{"named": "left"}`), so another family that
+has one takes the dimension over; any other by its GUID (`{"plane": GUID}`), and given so, one with a side's name is held by the name
+(`Model::spelled`; a file of 47's as it is read), so no line is measured to twice; a face by its form and its own key (`{"solid": {"form", "cut"?,
+"face"}}`, the keys of `family/faces.rs`). What a shape has is worked out once for its family, type and values and kept with the model's
+copies (`Derived::family_parts`). `Model::reference_lines` lists an element's own lines alone, so a click takes what it did; the parts are a
+second list, `family_parts::picks`, which Tab steps on to after the own lines: those by the pointer, parallel to the first line picked, the
+nearest first, one for each place, a named plane before another plane before a face. Between a door's or a window's sides, where a
+click takes the wall or nothing, they come first, then the opening's own lines, then the wall's others. While Tab is inside a family, a label by the pointer says of
+what (`family_parts::label`). A part a view doesn't show is not gone; one its family no longer has is: `dims::drop_lost_lines` takes the
+reference out in the command's step, or the dimension with fewer than two left, and the reply lists them in `dimensions_lost`, which the
+window's note counts, with Show. For that to be true, a family's lists given again without ids are matched by what they say, not by
+place (`keep_forms`, `keep_planes`, `keep_form_lines`): a form taken away never leaves its name to the next. Not measured: nested families'
+parts, round faces, meshes, symbolic and model lines, and parts in a linked model from the window.
+
+A linked model's element is
 measured as Revit measures into a link: the reference keeps the link (`Reference::link`, the project's element) and the element's
 GUID in the linked file, which never change, so it survives the link moved, reloaded or linked twice (`link::origin_of` finds them
 for an element the views bring in, whose id there, from `LINKED` up, is given anew each time). It is measured in the link's model
@@ -1521,7 +1545,8 @@ arc's length along it (`reference_sweep`), all of it or, with two point referenc
 Each dimension has a dimension type (`dims.rs`, `Model::dimension_types`, a library entry `Kind::DimensionType`, the `dimension_type` command),
 Revit's type parameters with lengths in mm on paper: Dimension String Type (continuous, baseline, ordinate), tick mark (diagonal, arrow, open
 arrow, dot, none) and its size, line and tick pens, colour, dimension line extension, Witness Line Control (gap to element, or fixed to the
-dimension line with its length), witness line gap and extension, baseline spacing, centre marks, and its text: font (as text types take one,
+dimension line with its length), witness line gap (a witness line may have its own instead: `Dimension::gaps`, model millimetres
+from what it measures, the command's `gaps`, file format 47) and extension, baseline spacing, centre marks, and its text: font (as text types take one,
 `DimensionType::lettering`), size, bold, italic, underline, width factor, offset, opaque or transparent background, Read Convention, units and
 rounding (`DimensionType::length`), and the radius and diameter symbols and the equality text. A project starts with `Diagonal - 2.5mm Arial`,
 which aligned, linear, angular and arc length dimensions start in, and `Arrow - 2.5mm Arial`, which radial and diameter ones do

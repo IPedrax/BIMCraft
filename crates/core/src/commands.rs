@@ -3093,7 +3093,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Aligned Dimension"),
         &["DI"],
         "{refs: [ref, …], at: [x, y], level?, view?, ceiling?, kind?: aligned|linear|angular|radial|diameter|arc_length, orient?: \
-         horizontal|vertical, auto_text_outside?: true|false, steps?: bool} `level` is the plan it is in: a level's, a plan view or a detail of a plan; `ceiling: true`, that \
+         horizontal|vertical, auto_text_outside?: true|false, steps?: bool, gaps?: [{ref, gap}, …]} `level` is the plan it is in: a level's, a plan view or a detail of a plan; `ceiling: true`, that \
          plan's reflected ceiling plan rather than its floor plan. With a section/elevation `view`, `at` is [along, height] \
          and aligned/linear dimensions take explicit references: levels, grids perpendicular to the view line, detail lines \
          of that view, and what the view sees edge on of walls, floors, ceilings, columns, doors and windows: `face: top` or \
@@ -3113,7 +3113,9 @@ pub static ALL: &[Command] = &[
          `equality` change when given; a dimension Align locked can't be edited until its lock is taken off. `auto_text_outside` \
          (true unless false) moves a number too wide for its segment past the outer witness line, as a narrow dimension needs \
          at its scale; false keeps it between the witness lines. `steps` reads the steps between two of a stair's lines, \
-         `12 risers at 6 7/8\" = 6' 10 1/2\"` between two heights in a section, or treads between two risers. A ref is {id, face?}: a wall's centre (the default), left or right face (of its \
+         `12 risers at 6 7/8\" = 6' 10 1/2\"` between two heights in a section, or treads between two risers. With `id`, `gaps`: [{ref, gap}] starts the witness line of each \
+         reference named (`ref`, its index in `refs` from 0) `gap` mm of the model off what it measures, where its type \
+         starts them off the element; null goes back to its type's gap. A ref is {id, face?}: a wall's centre (the default), left or right face (of its \
          start-to-end direction), start or end; a door's or window's centre, or its jamb toward its wall's start or end; \
          a column's or structural column's centre line along its angle (the default; west to east at angle 0), `across`, \
          its centre line square to that (south to north), its left or right face (of its angle's direction: north or \
@@ -3121,7 +3123,11 @@ pub static ALL: &[Command] = &[
          a grid's line; a straight detail line, or its start or end (radial: a circle or an arc of one); a component's \
          reference planes that stand upright and are a reference, where it stands: its centre line along it (the default, \
          its family's Center (Front/Back)), `across` (Center (Left/Right)), or any other plane of its family by its GUID, \
-         `face: {plane: GUID}`. A linked model's element too: `{id, face?, link}`, `id` its GUID in the linked file and \
+         `face: {plane: GUID}`; a part of the family of a component, a door or a window, seen edge on in the view: a reference \
+         plane by the name of its side, `face: {named: left|center_left_right|right|front|center_front_back|back|bottom|\
+         center_elevation|top}`, or by its GUID, or a flat face of one of its own solids, `face: {solid: {form: GUID, cut?: \
+         GUID, face: start|end|{side: line GUID}}}`, `cut` the void or solid that made it; a command after which the family \
+         has it no more drops the reference and lists it in `dimensions_lost`. A linked model's element too: `{id, face?, link}`, `id` its GUID in the linked file and \
          `link` the link, or the id the views give it (from 100000000 up), which the dimension keeps as those; it is measured \
          where the link stands and follows it, is never locked or kept equal, and stays, undrawn, while the link isn't \
          loaded. With `point: \
@@ -19961,6 +19967,9 @@ fn flip(s: &mut Session, p: &Value) -> R {
     }
     for (id, refs) in dimensions {
         if let Some(Element::Dimension(d)) = m.elements.get_mut(id) {
+            // Flipped in place, each reference keeps its order: its witness line's gap goes with it.
+            let turned: Vec<_> = d.gaps.iter().filter_map(|g| Some((d.refs.iter().position(|r| *r == g.of)?, g.gap))).collect();
+            d.gaps = turned.into_iter().filter_map(|(i, gap)| Some(crate::model::WitnessGap { of: *refs.get(i)?, gap })).collect();
             d.refs = refs;
         }
     }
@@ -22419,6 +22428,8 @@ fn dimension(s: &mut Session, p: &Value) -> R {
         equal: false,
         locked: Vec::new(),
         alignment: false,
+        gaps: Vec::new(),
+        loose: None,
         auto_text_outside: flag_or(c, p, "auto_text_outside", true)?,
         steps: flag(c, p, "steps")?,
     };
@@ -22598,12 +22609,29 @@ fn dimension_edit(s: &mut Session, p: &Value, g: Guid) -> R {
         {
             return Err(bad(c, format!("`refs` has a duplicate: {} at {i} and {j}", reference_way(&refs[i]))));
         }
-        d.refs = refs;
+        d.measure(refs);
         remap = true;
+    }
+    for (i, v) in match p.get("gaps").filter(|v| !v.is_null()) {
+        Some(v) => v.as_array().filter(|a| a.len() <= MAX_POINTS).ok_or_else(|| bad(c, "`gaps` is [{ref, gap}, …]"))?.as_slice(),
+        None => &[],
+    }
+    .iter()
+    .enumerate()
+    {
+        only(c, v, &["ref", "gap"])?;
+        let at = v.get("ref").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok());
+        let of = at.and_then(|n| d.refs.get(n)).copied();
+        let of = of.ok_or_else(|| bad(c, format!("`gaps` {i}: `ref` is a reference of the dimension, 0 to {}", d.refs.len() - 1)))?;
+        d.gaps.retain(|g| g.of != of);
+        if let Some(gap) = num(c, v, "gap")? {
+            d.gaps.push(crate::model::WitnessGap { of, gap });
+        }
     }
     if !matches!(d.kind, DimKind::Aligned | DimKind::Linear) {
         d.equal = false;
         d.locked.clear();
+        d.gaps.clear();
     }
     let old_st = m.stations(&old).1;
     if remap {
@@ -32136,12 +32164,11 @@ pub(crate) fn family_reload(mut incoming: crate::family::Family, old: &crate::fa
         }
     }
     let mut old = old.clone();
-    crate::library::keep_parts(&mut old.forms, &mut incoming.forms);
-    old.forms.iter().zip(incoming.forms.iter_mut()).for_each(|(o, n)| n.keep_lines(o));
+    crate::family::keep_forms(&old.forms, &mut incoming.forms);
     crate::library::keep_parts(&mut old.symbols, &mut incoming.symbols);
     crate::library::keep_parts(&mut old.connectors, &mut incoming.connectors);
-    crate::library::keep_parts(&mut old.planes, &mut incoming.planes);
-    crate::library::keep_parts(&mut old.lines, &mut incoming.lines);
+    crate::family::keep_planes(&old.planes, &mut incoming.planes);
+    crate::family::keep_ref_lines(&old.lines, &mut incoming.lines);
     crate::library::keep_parts(&mut old.model_lines, &mut incoming.model_lines);
     crate::library::keep_parts(&mut old.dimensions, &mut incoming.dimensions);
     crate::library::keep_parts(&mut old.nested, &mut incoming.nested);
@@ -32668,7 +32695,7 @@ fn family_body(s: &mut Session, p: &Value) -> R {
             !own.iter().any(|q| q.level || q.guid == t.guid || !crate::ids::unset(&q.id) && q.id == t.id || q.name == t.name)
         });
         let top = top.map(|i| f.planes.remove(i));
-        crate::library::keep_parts(f.planes.get_mut(3..).unwrap_or_default(), &mut own);
+        crate::family::keep_planes(f.planes.get(3..).unwrap_or_default(), &mut own);
         patches.planes_replaced = own.len();
         own.extend(top);
         f.planes.truncate(3);
@@ -32680,7 +32707,7 @@ fn family_body(s: &mut Session, p: &Value) -> R {
     }
     if let Some(v) = p.get("ref_lines").filter(|v| !v.is_null()) {
         let mut lines: Vec<crate::family::RefLine> = serde_json::from_value(v.clone()).map_err(|e| field("ref_lines", e))?;
-        crate::library::keep_parts(&mut f.lines, &mut lines);
+        crate::family::keep_ref_lines(&f.lines, &mut lines);
         patches.lines_replaced = lines.len();
         f.lines = lines;
     }
@@ -32710,8 +32737,7 @@ fn family_body(s: &mut Session, p: &Value) -> R {
     let forms_were = f.forms.clone();
     if let Some(v) = p.get("forms").filter(|v| !v.is_null()) {
         let mut forms: Vec<crate::family::Form> = serde_json::from_value(v.clone()).map_err(|e| field("forms", e))?;
-        crate::library::keep_parts(&mut f.forms, &mut forms);
-        f.forms.iter().zip(forms.iter_mut()).for_each(|(o, n)| n.keep_lines(o));
+        crate::family::keep_forms(&f.forms, &mut forms);
         patches.forms_replaced = forms.len();
         f.forms = forms;
     }
@@ -37569,6 +37595,10 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
                 && let Some(Element::Dimension(d)) = m.elements.get_mut(id)
             {
                 for (index, mirrored) in changes {
+                    let Some(was) = d.refs.get(index).copied() else { continue };
+                    for g in d.gaps.iter_mut().filter(|g| g.of == was) {
+                        g.of = mirrored;
+                    }
                     d.refs[index] = mirrored;
                 }
             }
@@ -37831,7 +37861,7 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
         }
         match &mut e {
             Element::Dimension(d) => {
-                for r in &mut d.refs {
+                d.map_refs(|r| {
                     if let Some(&to) = hosts.get(&r.id) {
                         let opening = matches!(m.elements.get(r.id), Some(Element::Door(_) | Element::Window(_)));
                         let column = matches!(m.elements.get(r.id), Some(Element::Column(_) | Element::StructuralColumn(_)));
@@ -37840,7 +37870,7 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
                             *r = if column { r.mirrored_column() } else { r.mirrored(opening) };
                         }
                     }
-                }
+                });
             }
             Element::Tag(t) => {
                 t.host = hosts.get(&t.host).copied().unwrap_or(t.host);
@@ -38000,7 +38030,7 @@ fn resolved_reference(m: &Model, mut r: Reference) -> Reference {
     {
         r.id = g;
     }
-    r
+    m.spelled(r)
 }
 
 /// Whether two references name the same line or point.
@@ -39566,7 +39596,7 @@ fn dimension_segment(s: &mut Session, p: &Value) -> R {
     let refs_of = |part: &[(f64, Line, Reference)]| part.iter().map(|(_, _, r)| *r).collect::<Vec<_>>();
     let part = |refs: Vec<Reference>| {
         let mut part = d.clone();
-        part.refs = refs;
+        part.measure(refs);
         let (_, new_st) = s.model.stations(&part);
         part.locked = d
             .locked
@@ -41439,7 +41469,8 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
             continue;
         }
         let mut d = d.clone();
-        d.refs.retain(|r| !gone.contains(&r.target()));
+        let left = d.refs.iter().filter(|r| !gone.contains(&r.target())).copied().collect();
+        d.measure(left);
         if d.refs.len() < 2 {
             gone.insert(guid);
             // The oracle visits dimensions once in id order; preserve that ordering even
@@ -41723,7 +41754,8 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
             && d.refs.iter().any(|r| gone.contains(&r.target()))
         {
             let mut d = d.clone();
-            d.refs.retain(|r| !gone.contains(&r.target()));
+            let left = d.refs.iter().filter(|r| !gone.contains(&r.target())).copied().collect();
+            d.measure(left);
             if d.refs.len() < 2 {
                 gone.insert(guid);
             } else {

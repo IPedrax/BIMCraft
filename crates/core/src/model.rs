@@ -632,7 +632,15 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 46: a dimension measures to a stair's lines by name, in a section or an elevation too (`Face::Stair`), and reads its steps
 /// (`Dimension::steps`); a schedule lists stairs' storeys (`stairstorey`). A build that reads up to 45 would refuse the
 /// reference and the schedule. A file of 45 needs no step: it holds none.
-pub const FORMAT: u32 = 46;
+///
+/// 47: a dimension's witness lines may each keep a gap of their own from what they measure (`Dimension::gaps`); a build that
+/// reads up to 46 would draw them all at their type's gap, and lose them on save. A file of 46 needs no step: it holds none.
+///
+/// 57: a dimension measures to a part of a family: a reference plane by the name of its side (`Face::Named`), or a flat face of
+/// one of its own solids (`Face::Solid`), on a component, a door or a window, in a plan, a section or an elevation. A build that
+/// reads up to 47 would refuse the dimension. A file of 47 holds every plane by its GUID (`Face::Plane`): one that has a
+/// side's name is held by it from then on (`Model::respell_planes`).
+pub const FORMAT: u32 = 57;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -2307,6 +2315,11 @@ pub enum Face {
     /// file format 22.
     #[serde(rename = "layer-inside")]
     LayerInside(Guid),
+    /// The reference plane of an element's family that has this name of its sides and middles (Left to Top), whatever its
+    /// GUID, so a family changed for another that has one keeps the dimension ([`crate::family_parts`]). New in file format 57.
+    Named(crate::family::Reference),
+    /// A flat face of an element's family's own solid. New in file format 57.
+    Solid(crate::family_parts::SolidFace),
 }
 
 impl Face {
@@ -2352,7 +2365,14 @@ impl Face {
             Face::CoreCentre => "core centre line",
             Face::Layer(_) => "layer's exterior face",
             Face::LayerInside(_) => "layer's interior face",
+            Face::Named(_) => "named reference plane",
+            Face::Solid(_) => "face of a solid",
         }
+    }
+
+    /// Whether it is a part of an element's family: a reference plane or a solid's face.
+    pub fn of_family(self) -> bool {
+        matches!(self, Face::Plane(_) | Face::Named(_) | Face::Solid(_))
     }
 
     /// Whether it is one of a wall's lines across its thickness that only a wall has: its core's faces and centre line, and
@@ -2518,6 +2538,23 @@ pub struct Dimension {
     /// ([`crate::stairs::measure::between`]). New in file format 46.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub steps: bool,
+    /// Witness lines that keep a gap of their own from what they measure, over their type's Witness Line Gap to Element.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gaps: Vec<WitnessGap>,
+    /// Of a dimension being placed, never stored: where its string runs to while there is nothing under the pointer to
+    /// measure to, as one more point it measures.
+    #[serde(skip)]
+    pub loose: Option<P2>,
+}
+
+/// One witness line's own gap: how far from what it measures it starts, model mm, so it stays clear of the same things at
+/// any scale.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WitnessGap {
+    /// Which of the dimension's references it is of.
+    pub of: Reference,
+    pub gap: f64,
 }
 
 impl Default for Dimension {
@@ -2543,6 +2580,8 @@ impl Default for Dimension {
             alignment: false,
             auto_text_outside: true,
             steps: false,
+            gaps: Vec::new(),
+            loose: None,
         }
     }
 }
@@ -2615,6 +2654,22 @@ impl SegmentText {
 }
 
 impl Dimension {
+    /// The gap reference `r`'s witness line keeps for itself, model mm; none, its type's.
+    pub fn gap(&self, r: &Reference) -> Option<f64> {
+        self.gaps.iter().find(|g| g.of == *r).map(|g| g.gap)
+    }
+
+    /// Gives references `refs`, each witness line that is still there keeping its gap.
+    pub fn measure(&mut self, refs: Vec<Reference>) {
+        self.refs = refs;
+        self.gaps.retain(|g| self.refs.contains(&g.of));
+    }
+
+    /// Each reference as `f` makes it, in place, its witness line's gap going with it.
+    pub(crate) fn map_refs(&mut self, mut f: impl FnMut(&mut Reference)) {
+        self.refs.iter_mut().chain(self.gaps.iter_mut().map(|g| &mut g.of)).for_each(&mut f);
+    }
+
     /// Segment `i`'s text `field` (prefix, suffix, above, below or replace): its own, else the dimension's.
     pub fn text(&self, i: usize, field: &str) -> &str {
         let own =
@@ -5180,6 +5235,12 @@ macro_rules! visit_refs {
                     match & $($m)? r.link {
                         Some(link) => f(link),
                         None => f(& $($m)? r.id),
+                    }
+                }
+                for g in & $($m)? d.gaps {
+                    match & $($m)? g.of.link {
+                        Some(link) => f(link),
+                        None => f(& $($m)? g.of.id),
                     }
                 }
             }
@@ -10176,43 +10237,16 @@ impl Model {
     /// reference planes that stand upright and are a reference (Strong, Weak, or one of the named sides and middles; not Not
     /// a Reference), each where it stands for the component's values ([`crate::family::Family::flexed`]), mirrored if it is,
     /// turned and moved to where it stands, as its symbols are. Its datums are its centre lines: Center (Front/Back), along
-    /// it, its `Centre`, and Center (Left/Right), across it, its `Across`; every other plane is `Plane`, by its GUID. The weak
-    /// ones come last, so where planes lie over each other the nearest taken is a strong or a named one, as Revit prefers.
+    /// it, its `Centre`, and Center (Left/Right), across it, its `Across`; every other plane is `Named` by the side it is
+    /// (Left to Top), or `Plane`, by its GUID. The weak ones come last, so where planes lie over each other the nearest taken is a strong or a named one, as Revit prefers.
     /// None for a component tilted off the plan or placed by adaptive points, or whose family doesn't work out.
-    pub fn component_reference_lines(&self, c: &Component) -> Vec<(Face, Line)> {
-        let Some(f) = self.families.get(&c.family) else { return Vec::new() };
-        let placed = self.component_placement(c);
-        if !placed.upright || self.placed_by_points(c) {
+    pub fn component_reference_lines(&self, id: impl Key) -> Vec<(Face, Line)> {
+        let id = self.guid(id);
+        let Some(Element::Component(c)) = self.elements.get(id) else { return Vec::new() };
+        if !self.component_placement(c).upright {
             return Vec::new();
         }
-        let Ok(values) = self.component_values(f, c) else { return Vec::new() };
-        let Ok(flexed) = f.flexed(&values) else { return Vec::new() };
-        let flip = if c.mirrored { -1.0 } else { 1.0 };
-        let place = |p: [f64; 3]| {
-            let q = placed.place([p[0], flip * p[1], 0.0]);
-            P2(q[0], q[1])
-        };
-        // Upright: the plane's up runs plumb, so plan sees it edge on, as its line.
-        let upright = |u: [f64; 3]| u[2].abs() > 0.0 && u[0].hypot(u[1]) <= 1e-9 * u[2].abs();
-        let mut lines: Vec<(bool, Face, Line)> = flexed
-            .planes
-            .iter()
-            .filter(|pl| !pl.level && pl.reference != crate::family::Reference::NotAReference && upright(pl.up))
-            .filter_map(|pl| {
-                let face = match pl.guid {
-                    g if g == crate::family::CENTER_FRONT_BACK => Face::Centre,
-                    g if g == crate::family::CENTER_LEFT_RIGHT => Face::Across,
-                    g if g.is_nil() => return None,
-                    g => Face::Plane(g),
-                };
-                let (a, b) = (place(pl.start), place(pl.end));
-                let weak = pl.reference == crate::family::Reference::Weak;
-                (a.dist(b) > 1e-6 && a.is_finite() && b.is_finite()).then_some((weak, face, (a, b)))
-            })
-            .collect();
-        // A stable sort: the family's own order stands within the strong ones and within the weak.
-        lines.sort_by_key(|(weak, ..)| *weak);
-        lines.into_iter().map(|(_, face, l)| (face, l)).collect()
+        self.component_plane_lines(None, id)
     }
 
     /// Where component `c`'s room is found from: its family's room calculation point for its values, mirrored, turned and
@@ -10621,6 +10655,10 @@ impl Model {
         m.settle_origins(None);
         // Each component's shared nested instances as elements of their own, which no file holds (T6b).
         m.sync_nested();
+        // A dimension of 47 and older holds a family's plane by its GUID, one with a side's name too (FORMAT 57).
+        if was < 57 {
+            m.respell_planes(None);
+        }
         Ok((m, left_out))
     }
 
@@ -10688,6 +10726,7 @@ impl Model {
         // none either: a file of 26 holds none of them.
         // 27 to 28 (areas: the starter sets in the project's language) and 28 to 29 (the list of revisions) are below.
         // 41 (pictures on sheets and in sections, turned and cropped) and 42 (ceilings that slope) have none: an older file holds none of them.
+        // 47 to 57 (a dimension's named planes) is made in `after_read`, once names are names.
         // Nor have 43 (schedules in blocks), 44 (dormer cuts) and 45 (ellipses and splines in families).
         self.codes_from_386();
         self.cold_water_from_32();
@@ -15135,7 +15174,9 @@ impl Model {
             | Face::CoreRight
             | Face::CoreCentre
             | Face::Layer(_)
-            | Face::LayerInside(_) => {
+            | Face::LayerInside(_)
+            | Face::Named(_)
+            | Face::Solid(_) => {
                 return Err(format!("column {id} has no numbered edges or reference planes; measure to its centre lines or faces"));
             }
         })
@@ -15177,9 +15218,13 @@ impl Model {
             )),
             (_, Face::Stair(_)) => Err(format!("element {} has no flights; only a stair does", r.id)),
             (_, Face::Edge(_)) => Err(format!("element {} has no numbered edges; only a stair does", r.id)),
+            // A part of an element's family, where it stands.
+            (Some(Element::Component(_) | Element::Door(_) | Element::Window(_)), face) if face.of_family() => {
+                self.family_part_line(None, r.id, face)
+            }
             // A component's lines are its family's reference planes, placed where it stands.
-            (Some(Element::Component(c)), face) => {
-                self.component_reference_lines(c).into_iter().find(|(f, _)| *f == face).map(|(_, l)| l).ok_or_else(|| {
+            (Some(Element::Component(_)), face) => {
+                self.component_reference_lines(r.id).into_iter().find(|(f, _)| *f == face).map(|(_, l)| l).ok_or_else(|| {
                     format!(
                         "component {} has no such {} in plan: measure to its centre lines (`centre`, `across`) or to a reference \
                          plane of its family that stands upright and is a reference",
@@ -15188,7 +15233,9 @@ impl Model {
                     )
                 })
             }
-            (Some(e), Face::Plane(_)) => Err(format!("{} {} has no reference planes; only a component does", e.category(), r.id)),
+            (Some(e), face) if face.of_family() => {
+                Err(format!("{} {} has no parts of a family; only a component does, or a door or a window of a family", e.category(), r.id))
+            }
             (Some(Element::Grid(g)), Face::Centre) => Ok((g.start, g.end)),
             (Some(Element::Grid(_)), _) => Err(format!("grid {} has no faces; measure to its line", r.id)),
             (Some(e @ (Element::Column(_) | Element::StructuralColumn(_))), face) => self.column_reference_line(e, face, r.id),
@@ -15245,7 +15292,9 @@ impl Model {
                     | Face::CoreRight
                     | Face::CoreCentre
                     | Face::Layer(_)
-                    | Face::LayerInside(_) => {
+                    | Face::LayerInside(_)
+                    | Face::Named(_)
+                    | Face::Solid(_) => {
                         return Err(format!("{what} has a centre and two jambs, start and end; measure to one of those"));
                     }
                 };
@@ -15279,7 +15328,9 @@ impl Model {
                     | Face::CoreRight
                     | Face::CoreCentre
                     | Face::Layer(_)
-                    | Face::LayerInside(_) => Err(format!("detail line {} has a line and two ends; measure to one of those", r.id)),
+                    | Face::LayerInside(_)
+                    | Face::Named(_)
+                    | Face::Solid(_) => Err(format!("detail line {} has a line and two ends; measure to one of those", r.id)),
                 }
             }
             (Some(e), _) => Err(format!("{} {} isn't a wall, a door, a window, a column, a grid or a detail line", e.category(), r.id)),
@@ -15378,7 +15429,8 @@ impl Model {
         if let Some(o) = d.orient {
             return Some(o.along());
         }
-        let geo: Vec<Line> = d.refs.iter().filter_map(|r| crate::drawing_plane::reference(self, d.view, r).ok()).collect();
+        let mut geo: Vec<Line> = d.refs.iter().filter_map(|r| crate::drawing_plane::reference(self, d.view, r).ok()).collect();
+        geo.extend(d.loose.map(|p| (p, p)));
         if let Some((a, b)) = geo.iter().find(|(a, b)| a.dist(*b) > 1e-9) {
             return Some((*b - *a).unit().perp());
         }
@@ -15399,8 +15451,8 @@ impl Model {
                 .collect();
         }
         // A component's: its family's reference planes where it stands.
-        if let Some(Element::Component(c)) = self.elements.get(id) {
-            return self.component_reference_lines(c).into_iter().map(|(face, l)| (Reference::line(id, face), l)).collect();
+        if let Some(Element::Component(_)) = self.elements.get(id) {
+            return self.component_reference_lines(id).into_iter().map(|(face, l)| (Reference::line(id, face), l)).collect();
         }
         // A wall's core's and layers' lines, after its own.
         if let Some(Element::Wall(w)) = self.elements.get(id) {
@@ -15680,8 +15732,9 @@ impl Model {
 
     /// [`Model::crossings`], each with the reference it is of.
     pub fn stations(&self, d: &Dimension) -> (P2, Vec<(f64, Line, Reference)>) {
-        let lines: Vec<(Line, Reference)> =
+        let mut lines: Vec<(Line, Reference)> =
             d.refs.iter().filter_map(|r| Some((crate::drawing_plane::reference(self, d.view, r).ok()?, *r))).collect();
+        lines.extend(d.loose.map(|p| ((p, p), Reference::line(Guid::default(), Face::Centre))));
         let Some(n) = self.measured_along(d) else { return (P2(0.0, 0.0), Vec::new()) };
         let n = if n.0 < -1e-9 || (n.0.abs() <= 1e-9 && n.1 < 0.0) { n * -1.0 } else { n };
         let mut v: Vec<(f64, Line, Reference)> = lines
@@ -18847,6 +18900,14 @@ impl Model {
                         return Err(format!("{who}: segment {} is locked twice, at no length, or isn't a segment", l.segment));
                     }
                 }
+                for (i, g) in d.gaps.iter().enumerate() {
+                    if !d.refs.contains(&g.of) || d.gaps.iter().take(i).any(|o| o.of == g.of) {
+                        return Err(format!("{who}: a witness line's gap is of one of its references, given once"));
+                    }
+                    if !(0.0..=MAX_COORD).contains(&g.gap) {
+                        return Err(format!("{who}: a witness line's gap is 0 to {MAX_COORD} mm, not {}", g.gap));
+                    }
+                }
                 let mut segments = BTreeSet::new();
                 for st in &d.texts {
                     if st.segment >= MAX_POINTS || !segments.insert(st.segment) {
@@ -20747,7 +20808,7 @@ impl Model {
             && loaded.iter().zip(&o.loaded).all(|((a, x), (b, y))| a == b && Arc::ptr_eq(x, y))
     }
 
-    fn cat(&self, id: impl Key) -> &'static str {
+    pub(crate) fn cat(&self, id: impl Key) -> &'static str {
         self.elements.get(id).map_or("element", Element::category)
     }
 }

@@ -43,6 +43,7 @@ mod coordinates;
 pub mod cowork;
 mod curtain;
 mod dialog;
+mod dimensions_lost;
 mod dimtypes;
 mod display;
 mod dock;
@@ -1488,6 +1489,8 @@ pub struct BimApp {
     dim_edit_escaped: bool,
     /// Edit Dimension References, while it's on: the dimension, its references being picked, and where its line goes.
     dimension_refs_edit: Option<canvas::DimensionRefsEdit>,
+    /// The dimensions the last command took a line from, or deleted with it (`dimensions_lost`), till shown or dismissed.
+    dimensions_lost: Vec<dimensions_lost::Lost>,
     /// The dimension segment picked out of a chain, by Tab and a click: the dimension and which segment.
     dimension_segment: Option<(Id, usize)>,
     /// The segment Tab is stepping over now, highlighted until a click picks it.
@@ -1495,7 +1498,7 @@ pub struct BimApp {
     /// The reference of an element Tab is stepping over while a dimension is picked or its references are edited.
     dimension_reference_hover: Option<(Id, Reference)>,
     /// The reference a click would take now, before any Tab: lit so it is seen before it is picked, as Revit lights it.
-    dimension_reference_preview: Option<(Id, Reference)>,
+    dimension_reference_preview: Option<Reference>,
     /// A selected wall's angle being typed: the wall, whether it turns about its start (else its
     /// end), the angle so far.
     angle_edit: Option<(Id, bool, String)>,
@@ -3139,6 +3142,7 @@ impl BimApp {
             over_dimension_control: false,
             dim_edit_escaped: false,
             dimension_refs_edit: None,
+            dimensions_lost: Vec::new(),
             dimension_segment: None,
             dimension_segment_hover: None,
             dimension_reference_hover: None,
@@ -3561,6 +3565,9 @@ impl BimApp {
         // The core renames and drops the option with its set.
         self.active_option = self.session.option.clone();
         self.renovation_ran(id, params, &result);
+        if let Ok(v) = &result {
+            self.note_dimensions_lost(id, v);
+        }
         result
     }
 
@@ -7183,6 +7190,7 @@ impl BimApp {
         (fresh.tab_colors, fresh.tab_colors_open) = (std::mem::take(&mut self.tab_colors), self.tab_colors_open);
         (fresh.select_by_face, fresh.drag_on_selection) = (self.select_by_face, self.drag_on_selection);
         fresh.select_pinned = self.select_pinned;
+        fresh.dim_prefer = self.dim_prefer;
         (fresh.show_origin, fresh.show_view_name) = (self.show_origin, self.show_view_name);
         fresh.show_units = self.show_units;
         fresh.orbit_modifier = self.orbit_modifier;
@@ -10418,7 +10426,8 @@ impl BimApp {
             ui.set_min_height(24.0);
             // Finish and Cancel first, so they stand in one place whatever is sketched.
             self.mode_chips(ui);
-            if let Some(name) = self.context()
+            let mode = self.dimension_refs_edit.is_some().then(|| t("Edit Dimension References").to_string());
+            if let Some(name) = mode.or_else(|| self.context())
                 && (!style::archicad() || ui.available_width() > 760.)
             {
                 // Painted: the tab already names it for screen readers. A tool with no green tab is named here alone.
@@ -10479,6 +10488,8 @@ impl BimApp {
                 }
                 Tool::Run("curb", _) | Tool::CurbEdges(_) => self.curb_options(ui),
                 Tool::Run(category, _) => self.run_options(ui, category),
+                // A dimension being edited, or selected alone in a plan: what its witness lines' grips take, dragged over a wall.
+                Tool::Modify if self.dimension_refs_edit.is_some() || self.witness_grips_shown() => self.prefer_options(ui),
                 Tool::Modify => {
                     self.slope_options(ui);
                     self.box_options(ui);
@@ -10810,25 +10821,7 @@ impl BimApp {
                 Tool::AreaWalls => self.area_walls_options(ui),
                 // Between endpoints: as the cursor lies, aligned, horizontal or vertical (Space steps them).
                 Tool::Dimension(mode, _) => {
-                    // Which of a wall's lines a click over it takes, as Revit's Prefer; a line right under the pointer and Tab
-                    // still reach the others.
-                    let l = ui.label(t("Prefer:"));
-                    let mut prefer = self.dim_prefer;
-                    ComboBox::from_id_salt("dimension-prefer")
-                        .selected_text(t(prefer.label()))
-                        .width(130.0)
-                        .show_ui(ui, |ui| {
-                            for p in bimcraft_core::dims::Prefer::ALL {
-                                ui.selectable_value(&mut prefer, p, t(p.label()));
-                            }
-                        })
-                        .response
-                        .labelled_by(l.id)
-                        .on_hover_text(t(
-                            "The line of a wall a click anywhere over it measures to. Tab steps to its other lines: its faces, \
-                             its core's and its layers'.",
-                        ));
-                    self.dim_prefer = prefer;
+                    self.prefer_options(ui);
                     ui.separator();
                     ui.label(t("Place:"));
                     for (m, label) in [
@@ -10898,6 +10891,26 @@ impl BimApp {
     /// Whether the family the Component tool places is work plane-based.
     fn placing_on_work_plane(&self) -> bool {
         self.placing().is_some_and(|(f, _)| self.session.model.families.get(&f).is_some_and(|f| f.work_plane_based))
+    }
+
+    /// The Options Bar's Prefer: which of a wall's lines a click over it measures to, while a dimension is made and while its
+    /// references are edited.
+    fn prefer_options(&mut self, ui: &mut Ui) {
+        let l = ui.label(t("Prefer:"));
+        let mut prefer = self.dim_prefer;
+        ComboBox::from_id_salt("dimension-prefer")
+            .selected_text(t(prefer.label()))
+            .width(130.0)
+            .show_ui(ui, |ui| {
+                for p in bimcraft_core::dims::Prefer::ALL {
+                    ui.selectable_value(&mut prefer, p, t(p.label()));
+                }
+            })
+            .response
+            .labelled_by(l.id)
+            .on_hover_text(t("The line of a wall a click anywhere over it measures to. Tab steps to its other lines: its faces, \
+                 its core's and its layers'. With a dimension selected, it is what a witness line's grip dragged over a wall takes."));
+        self.dim_prefer = prefer;
     }
 
     /// The Graphic Legend tool's Options Bar: the door or window category and the type placed in a drafting view.
@@ -11294,7 +11307,9 @@ impl BimApp {
                 return msg!("Click an element the view sees to tag it here, its tag where you click, with the field in Label.");
             }
             (Sheet::Section(_), Tool::Dimension(..)) => {
-                return msg!("Pick levels, perpendicular grids or detail lines in this view, then click to place the dimension.");
+                return msg!(
+                    "Pick levels, perpendicular grids, detail lines or the lines of what this view shows, then click to place the dimension. Tab steps on through a wall's lines and into the parts of a door, a window or a component."
+                );
             }
             (Sheet::Section(_), Tool::Move(_)) if self.picked_pattern().is_some() => {}
             (Sheet::Section(_), Tool::Move(_)) => {
@@ -11371,9 +11386,7 @@ impl BimApp {
             return prompt;
         }
         if self.dimension_refs_edit.is_some() {
-            return msg!(
-                "Click a face, an axis or a corner to add it, the same one again to take it out; Tab steps over the references of the element under the cursor. Enter or the button confirms, Esc cancels."
-            );
+            return msg!("Click a reference to add it, or one it has to take it out. Tab steps through them.");
         }
         match &self.tool {
             Tool::Table => msg!("Click a sheet to place a TextTable, then edit its Markdown table."),
@@ -11574,7 +11587,9 @@ impl BimApp {
             Tool::Paint => msg!("Click a face to paint it with the material in the Options Bar; the 3D view orbits as ever."),
             Tool::Unpaint => msg!("Click a painted face to take its paint off."),
             Tool::Dimension(_, refs) if refs.is_empty() => {
-                msg!("Pick a wall line (Tab cycles its lines), a door, a window, a grid or an endpoint to measure from.")
+                msg!(
+                    "Pick a wall line, a door, a window, a grid or an endpoint to measure from. Tab steps on through a wall's lines and into the parts of a door, a window or a component."
+                )
             }
             Tool::Dimension(_, refs) if refs.len() == 1 => msg!("Pick the next reference or endpoint."),
             Tool::Dimension(..) => msg!(
@@ -11887,6 +11902,8 @@ impl BimApp {
         self.drop_chain_note();
         if self.status.text.is_empty() {
             self.note_clock.tick("", false, 0.0, 0.0, false, false);
+        }
+        if self.status.text.is_empty() && self.dimensions_lost.is_empty() {
             return;
         }
         let (title, color) = if self.status.error { (t("Error"), pal().error) } else { (t("Note"), pal().accent_ink) };
@@ -11908,6 +11925,7 @@ impl BimApp {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if icon_button(ui, Icon::Close, "Dismiss").clicked() {
                             self.status = Status::default();
+                            self.dimensions_lost.clear();
                         }
                         let said = was.as_deref() == Some(self.status.text.as_str());
                         if icon_button(ui, Icon::Copy, if said { "Copied" } else { "Copy" }).clicked() {
@@ -11917,6 +11935,10 @@ impl BimApp {
                         }
                     });
                 });
+                self.dimensions_lost_note(ui);
+                if self.status.text.is_empty() {
+                    return;
+                }
                 let spans = crate::status::link_spans(&self.status.text, &self.status.folders);
                 let font = egui::TextStyle::Body.resolve(ui.style());
                 let plain = ui.visuals().text_color();

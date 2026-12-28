@@ -47,9 +47,10 @@ mod dimensions;
 mod family_elevation;
 pub(crate) use family_elevation::{ElevationCapture, family_elevation};
 mod joins;
+pub mod lit;
 mod pick;
-pub use dimensions::DimensionLabel;
 use dimensions::dimension;
+pub use dimensions::{DimensionLabel, WitnessLine, witness_lines};
 
 /// Where dimension `d`'s numbers stand in its view's plane, model mm: where each is drawn, its segment's centre for a
 /// leader, the centre its manual offset is measured from, its size and whether it draws a leader line.

@@ -476,6 +476,18 @@ impl BimApp {
             Tool::PickLevel => pick_level(&d, q),
             _ => None,
         });
+        // What else is within a pick's reach of it, of the cut and of the picture: a dimension takes a line from either side of it.
+        let beside: Vec<Id> = match (local, &self.tool) {
+            (Some(q), Tool::Dimension(..)) => {
+                let (x, y) = unproject(q);
+                let image = self.cut.image.as_ref().filter(|_| displaying);
+                let reach = PICK / k;
+                let round = [(-reach, 0.0), (reach, 0.0), (0.0, -reach), (0.0, reach)];
+                let at = |(dx, dy): (f32, f32)| image?.pick(f64::from(x + dx) * source_ppp[0], f64::from(y + dy) * source_ppp[1]);
+                d.pick_all_kept((x, y), reach).into_iter().chain(round.into_iter().filter_map(at)).filter(|h| Some(*h) != hovered).collect()
+            }
+            _ => Vec::new(),
+        };
         let modifying = self.tool == Tool::Modify && !self.passive;
         let shown_view = displayed.filter(|(shown, ..)| Arc::ptr_eq(shown, &model)).map(|(_, _, view, pixels)| (*view, *pixels));
         let shown_pixels = shown_view.map(|(_, pixels)| pixels);
@@ -540,6 +552,8 @@ impl BimApp {
         if tab && self.tool == Tool::Keynote && self.keynote_of_place().is_none() {
             self.keynote_whole = !self.keynote_whole;
         }
+        // Placing a dimension, Tab steps through the lines under the pointer (`vertical_tools`).
+        self.canvas.reference_tab = tab && matches!(self.tool, Tool::Dimension(..));
         // The pattern of the wall selected, picked anywhere on the side that shows it.
         let tab = tab
             && !(modifying
@@ -654,8 +668,8 @@ impl BimApp {
             Tool::Modify => crate::groups::hover_lit(&model, hovered, scope.as_ref(), self.group_pick()),
             // It lights the layer alone.
             _ if layer => Vec::new(),
-            // Align lights the one line it would take.
-            Tool::Align(_) => Vec::new(),
+            // Align and Dimension light the one line a click would take.
+            Tool::Align(_) | Tool::Dimension(..) => Vec::new(),
             _ => hovered.into_iter().collect(),
         };
         for id in self.canvas.chain_members() {
@@ -673,7 +687,7 @@ impl BimApp {
         }
         let lit_hover =
             crate::curtain::tinted_hover(&model, &self.selection, hovered.filter(|id| !boxing && !lit_alone.contains(&Some(*id))))
-                .filter(|_| !layer);
+                .filter(|_| !layer && !matches!(self.tool, Tool::Dimension(..)));
         let mut tints: Vec<(Id, Rgb)> = lit
             .iter()
             .map(|id| (*id, rgb(canvas_pal().accent)))
@@ -1085,7 +1099,7 @@ impl BimApp {
             self.nav_bar(ui, rect, id);
             return;
         }
-        if self.vertical_tools(ui, &p, rect, view, id, local, clicked.filter(|_| fresh), hovered, (&d, place)) {
+        if self.vertical_tools(ui, &p, rect, view, id, local, clicked.filter(|_| fresh), hovered, &beside, (&d, place)) {
             if let (&Tool::Move(Some(a)), Some(b)) = (&self.tool, self.canvas.cursor) {
                 let ((ax, ay), (bx, by)) = (view.px(a), view.px(b));
                 if self.paint_shifted(&p, place, &d, egui::vec2(bx - ax, by - ay)) {

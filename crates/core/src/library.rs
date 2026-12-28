@@ -428,6 +428,65 @@ pub fn keep_parts<T: HasPart>(old: &mut [T], new: &mut [T]) {
     }
 }
 
+/// [`keep_parts`] for what dimensions and paint name by its GUID (a family's forms, planes and lines, a sketch's lines): each of
+/// `new` without an id of its own takes those of the one of `old` it is by what it says, not by its place, so one taken away or put
+/// in before others never hands its own to the next. `same` says two say the same, `like` that they are one all the same where
+/// the list grew or shrank. One changed where as many stand between those that stayed is the one at its place; what can't be
+/// told is new.
+pub fn keep_known_parts<T: HasPart + Clone>(old: &[T], new: &mut [T], same: impl Fn(&T, &T) -> bool, like: impl Fn(&T, &T) -> bool) {
+    let ident = |t: &T| {
+        let mut t = t.clone();
+        let (id, guid) = t.ident();
+        (*id, *guid)
+    };
+    let given: Vec<(Id, Guid)> = new.iter().map(ident).collect();
+    let taken = |(id, guid): (Id, Guid)| given.iter().any(|(i, g)| (!crate::ids::unset(i) && *i == id) || (!g.is_nil() && *g == guid));
+    let was: Vec<(usize, (Id, Guid))> = old.iter().map(ident).enumerate().filter(|(_, o)| !taken(*o)).collect();
+    let open: Vec<usize> = (0..new.len()).filter(|k| given.get(*k).is_some_and(|(i, g)| crate::ids::unset(i) && g.is_nil())).collect();
+    if was.is_empty() || open.is_empty() {
+        return;
+    }
+    let two = |i: usize, j: usize| Some((old.get(was.get(i)?.0)?, new.get(*open.get(j)?)?));
+    // Each pair compared once: a form's sketch is not a cheap thing to compare.
+    let alike: Vec<Vec<bool>> =
+        (0..was.len()).map(|i| (0..open.len()).map(|j| two(i, j).is_some_and(|(o, n)| same(o, n))).collect()).collect();
+    let exact = |i: usize, j: usize| alike.get(i).and_then(|row| row.get(j)).copied().unwrap_or(false);
+    let mut pairs = in_order(was.len(), open.len(), |i, j| exact(i, j).then_some(1));
+    // Those that stayed in their order hold the gaps between them; one moved past others is itself still.
+    let stayed = pairs.clone();
+    for j in 0..open.len() {
+        if !pairs.iter().any(|(_, b)| *b == j)
+            && let Some(i) = (0..was.len()).find(|i| exact(*i, j) && !pairs.iter().any(|(a, _)| a == i))
+        {
+            pairs.push((i, j));
+        }
+    }
+    let ends = stayed.iter().copied().chain(std::iter::once((was.len(), open.len())));
+    let (mut from, mut found) = ((0, 0), Vec::new());
+    for (i, j) in ends {
+        let left: Vec<usize> = (from.0..i).filter(|a| !pairs.iter().any(|(x, _)| x == a)).collect();
+        let come: Vec<usize> = (from.1..j).filter(|b| !pairs.iter().any(|(_, y)| y == b)).collect();
+        if left.len() == come.len() {
+            found.extend(left.into_iter().zip(come));
+        } else {
+            let one = |a: usize, b: usize| Some((*left.get(a)?, *come.get(b)?));
+            let known = in_order(left.len(), come.len(), |a, b| {
+                one(a, b).and_then(|(a, b)| two(a, b)).is_some_and(|(o, n)| like(o, n)).then_some(1)
+            });
+            found.extend(known.into_iter().filter_map(|(a, b)| one(a, b)));
+        }
+        from = (i + 1, j + 1);
+    }
+    pairs.extend(found);
+    let pairs: Vec<(usize, (Id, Guid))> = pairs.into_iter().filter_map(|(i, j)| Some((*open.get(j)?, was.get(i)?.1))).collect();
+    for (k, (id, guid)) in pairs {
+        if let Some(n) = new.get_mut(k) {
+            let (nid, nguid) = n.ident();
+            (*nid, *nguid) = (id, guid);
+        }
+    }
+}
+
 /// The pairs of `n` things and `m` others that weigh most in all, in the order both run: `weigh` says what a pair is worth, none for one
 /// that can't be.
 fn in_order(n: usize, m: usize, weigh: impl Fn(usize, usize) -> Option<u32>) -> Vec<(usize, usize)> {

@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::dims::{Background, DimString, DimensionType, Read, Tick, Witness};
+use crate::model::{Line, Reference};
 
 /// A dimension, of its kind.
 pub(super) fn dimension(d: &mut Drawing, m: &Model, dim: &Dimension) {
@@ -66,9 +67,15 @@ impl Ink {
     }
 
     /// A witness line along `u` from what it measures, which spans `ta` to `tb` along `u` from the dimension line's point
-    /// `c`, to the dimension line and past it; across it when what it measures crosses the dimension line.
-    fn witness(&self, d: &mut Drawing, c: P2, u: P2, ta: f64, tb: f64) {
-        let (gap, ext) = (self.t.witness_gap * self.mm, self.t.witness_extension * self.mm);
+    /// `c`, to the dimension line and past it; across it when what it measures crosses the dimension line. `own` is its own
+    /// gap from what it measures, model mm, else the type's.
+    fn witness(&self, d: &mut Drawing, c: P2, u: P2, (ta, tb): (f64, f64), own: Option<f64>) {
+        let ext = self.t.witness_extension * self.mm;
+        // Its own gap may reach as far as the dimension line, no farther.
+        let gap = match own {
+            Some(own) => own.min(ta.abs().min(tb.abs())),
+            None => self.t.witness_gap * self.mm,
+        };
         let (lo, hi) = (ta.min(tb), ta.max(tb));
         let (from, to) = match (lo > 0.0, hi < 0.0, self.t.witness) {
             (false, false, _) => (-ext, ext),
@@ -479,10 +486,11 @@ pub(crate) fn leader_distance_for(m: &Model, d: &Dimension) -> f64 {
 /// An aligned or linear dimension: its line through `at` (a baseline string's lines stacked out from it), a witness line
 /// from each reference, ticks where they meet, and the numbers.
 fn aligned(d: &mut Drawing, m: &Model, dim: &Dimension, ink: &Ink) {
-    let (n, cross) = m.crossings(dim);
-    if cross.is_empty() {
+    let (n, stations) = m.stations(dim);
+    if stations.is_empty() {
         return;
     }
+    let cross: Vec<(f64, Line)> = stations.iter().map(|(s, l, _)| (*s, *l)).collect();
     // Along the references, the side the text goes; a baseline string's lines step away from what it measures.
     let u = n.perp();
     let on = |s: f64, w: f64| dim.at + n * s + u * w;
@@ -507,7 +515,8 @@ fn aligned(d: &mut Drawing, m: &Model, dim: &Dimension, ink: &Ink) {
             _ => 0.0,
         };
         let c = on(s, w);
-        ink.witness(d, c, u, (a - c).dot(u), (b - c).dot(u));
+        let own = stations.get(k).and_then(|(_, _, r)| dim.gap(r));
+        ink.witness(d, c, u, ((a - c).dot(u), (b - c).dot(u)), own);
         for &(lw, i, j) in &lines {
             if k < i || k > j {
                 continue;
@@ -525,6 +534,57 @@ fn aligned(d: &mut Drawing, m: &Model, dim: &Dimension, ink: &Ink) {
     for (number, spot) in numbers(m, dim, &ink.t, ink.mm).iter().zip(&spots) {
         ink.draw_spot(d, &number.extra, &number.label, spot);
     }
+}
+
+/// A witness line of an aligned or linear dimension, as its grips take it.
+#[derive(Clone, Copy, Debug)]
+pub struct WitnessLine {
+    pub of: Reference,
+    /// Where it meets the dimension line.
+    pub tick: P2,
+    /// Where it starts, its gap off what it measures. None where it has no such end: across the dimension line, or as long
+    /// as its type fixes it.
+    pub end: Option<P2>,
+    /// What it measures, across from the tick, and the way from there to the dimension line.
+    foot: P2,
+    toward: P2,
+}
+
+impl WitnessLine {
+    /// The gap that starts it level with `p`, model mm: from nothing to all the way to the dimension line.
+    pub fn gap_to(&self, p: P2) -> f64 {
+        (p - self.foot).dot(self.toward).clamp(0.0, self.tick.dist(self.foot))
+    }
+}
+
+/// The witness lines of `dim`, an aligned or a linear one, as its view draws them.
+pub fn witness_lines(m: &Model, dim: &Dimension) -> Vec<WitnessLine> {
+    if !matches!(dim.kind, DimKind::Aligned | DimKind::Linear) {
+        return Vec::new();
+    }
+    let mm = scale_of(m, dim.view.unwrap_or(dim.level));
+    let t = m.dimension_type(dim);
+    let (n, stations) = m.stations(dim);
+    let u = n.perp();
+    stations
+        .into_iter()
+        .map(|(s, (a, b), of)| {
+            let tick = dim.at + n * s;
+            let (ta, tb) = ((a - tick).dot(u), (b - tick).dot(u));
+            let off = if ta.min(tb) > 0.0 {
+                ta.min(tb)
+            } else if ta.max(tb) < 0.0 {
+                ta.max(tb)
+            } else {
+                0.0
+            };
+            let foot = tick + u * off;
+            let toward = u * if off > 0.0 { -1.0 } else { 1.0 };
+            let gap = dim.gap(&of).unwrap_or(t.witness_gap * mm).min(off.abs());
+            let end = (off != 0.0 && t.witness == Witness::GapToElement).then(|| foot + toward * gap);
+            WitnessLine { of, tick, end, foot, toward }
+        })
+        .collect()
 }
 
 /// An angular dimension: an arc through `at` between its two lines, witness lines out along them to it, ticks at its
@@ -547,7 +607,7 @@ fn angular(d: &mut Drawing, m: &Model, dim: &Dimension, ink: &Ink) {
             .filter(|(a, b)| geom::parallel(*a, *b, o, o + u))
             .flat_map(|(a, b)| [(*a - o).dot(u), (*b - o).dot(u)])
             .fold(0.0, f64::max);
-        ink.witness(d, o + u * r, u, -r, reach - r);
+        ink.witness(d, o + u * r, u, (-r, reach - r), None);
         ink.tick(d, o + u * r, u, &[u.perp() * toward]);
     }
     for (i, (label, spot)) in m.dimension_labels(dim).iter().zip(&label_spots(m, dim, &ink.t, ink.mm)).enumerate() {
@@ -595,7 +655,7 @@ fn arc_length(d: &mut Drawing, m: &Model, dim: &Dimension, ink: &Ink) {
     let turn = sweep.signum();
     for (t, toward) in [(from, -turn), (from + sweep, turn)] {
         let u = ray(t);
-        ink.witness(d, o + u * r, u, radius - r, radius - r);
+        ink.witness(d, o + u * r, u, (radius - r, radius - r), None);
         ink.tick(d, o + u * r, u, &[u.perp() * toward]);
     }
     for (i, (label, spot)) in m.dimension_labels(dim).iter().zip(&label_spots(m, dim, &ink.t, ink.mm)).enumerate() {

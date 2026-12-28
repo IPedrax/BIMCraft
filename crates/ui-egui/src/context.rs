@@ -112,6 +112,8 @@ pub(crate) enum Action {
     SendBackward,
     /// Edit Dimension References: the selected dimension's references picked again.
     EditDimensionReferences,
+    /// Delete Witness Line, on a witness line's grip: what it measures to taken out of the selected dimension.
+    DeleteWitnessLine,
     /// Of a curtain wall's mullion picked: every mullion along its grid.
     SelectAlongGrid,
     /// Change Base Level: the selection put on a level where it stands (`change_level`). `None` is the item that opens the
@@ -186,6 +188,7 @@ impl Action {
             Action::SendToBack => msg!("Send to Back"),
             Action::SendBackward => msg!("Send Backward"),
             Action::EditDimensionReferences => msg!("Edit Dimension References"),
+            Action::DeleteWitnessLine => msg!("Delete Witness Line"),
             Action::SelectAlongGrid => msg!("Select Along Grid"),
             Action::Cut => msg!("Cut to Clipboard"),
             Action::CopyToClipboard => msg!("Copy to Clipboard"),
@@ -495,7 +498,11 @@ impl BimApp {
                 && let Some(bimcraft_core::model::Element::Dimension(d)) = m.elements.get(*id)
                 && !d.alignment
             {
-                groups.push(vec![Item::new(Action::EditDimensionReferences, true)]);
+                let mut items = vec![Item::new(Action::EditDimensionReferences, true)];
+                if self.witness_line_in_menu() {
+                    items.push(Item::new(Action::DeleteWitnessLine, true));
+                }
+                groups.push(items);
             }
         }
         // The clipboard: the selection to it, and it pasted here (by hand, else to the same place).
@@ -625,6 +632,7 @@ impl BimApp {
             Action::SendBackward => self.arrange("backward"),
             Action::Unpin => self.set_pinned(false),
             Action::EditDimensionReferences => self.start_dimension_refs_edit(),
+            Action::DeleteWitnessLine => self.delete_witness_line(),
             Action::Repeat => self.repeat_tool(0),
             Action::Recent(None) | Action::ChangeLevel(None) | Action::LevelHeads(None) => {}
             Action::Recent(Some(i)) => self.repeat_tool(usize::from(i)),

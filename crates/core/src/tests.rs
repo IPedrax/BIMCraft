@@ -7821,7 +7821,9 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 44 is dormer cuts, an element older versions do not know.
     // 45 is ellipses and splines in families.
     // 46 steel pan stairs, a stair type's contrast strips, the stair schedule, and dimensions to a stair's lines that count its steps.
-    assert_eq!(FORMAT, 46);
+    // 47 a dimension's witness lines' own gaps.
+    // 57 a dimension to a part of a family.
+    assert_eq!(FORMAT, 57);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

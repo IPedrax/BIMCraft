@@ -171,6 +171,14 @@ msgstr "1 modifica"
 msgid "1 clash"
 msgstr ""
 
+#: crates/ui-egui/src/dimensions_lost.rs:50
+msgid "1 dimension lost a line it measured to."
+msgstr ""
+
+#: crates/ui-egui/src/dimensions_lost.rs:49
+msgid "1 dimension was deleted: the line it measured to is gone."
+msgstr ""
+
 #: crates/ui-egui/src/revit.rs:206
 #: crates/ui-rune/src/app/revit.rs:111
 msgid "1 element"
@@ -187,6 +195,10 @@ msgstr "1 funzione"
 
 #: crates/ui-egui/src/areas.rs:308
 msgid "1 line brought back to its wall."
+msgstr ""
+
+#: crates/ui-egui/src/dimensions_lost.rs:56
+msgid "1 of them was deleted: it had fewer than two lines left."
 msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:678
@@ -5403,6 +5415,10 @@ msgstr ""
 msgid "Cancel Pattern"
 msgstr "Annulla motivo"
 
+#: crates/ui-egui/src/sketch.rs:2449
+msgid "Cancel References"
+msgstr ""
+
 #: crates/ui-egui/src/sketch.rs:2409
 msgid "Cancel Sketch"
 msgstr ""
@@ -5413,6 +5429,10 @@ msgstr ""
 
 #: crates/ui-egui/src/generate_layout.rs:235
 msgid "Cancel: close Generate Layout, building nothing"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:2448
+msgid "Cancel: the dimension as it was"
 msgstr ""
 
 #: crates/ui-egui/src/editor/groups.rs:1059
@@ -6645,6 +6665,10 @@ msgstr "Clicca un piano di riferimento, una linea di riferimento o uno spigolo d
 #: crates/ui-rune/src/messages.rs:69
 msgid "Click a reference plane, a reference line or a form's edge: a line of the path along it."
 msgstr "Clicca un piano di riferimento, una linea di riferimento o uno spigolo di una forma: una linea del percorso lungo di esso."
+
+#: crates/ui-egui/src/lib.rs:11225
+msgid "Click a reference to add it, or one it has to take it out. Tab steps through them."
+msgstr ""
 
 #: crates/ui-egui/src/orbit/downspouts.rs:57
 msgid "Click a roof's gutter to run a downspout from it."
@@ -10362,6 +10386,10 @@ msgstr "Elimina vertice: clicca un angolo di una polilinea o un punto di una spl
 #: crates/ui-rune/src/discipline/electrical.rs:452
 msgid "Delete Wire Type"
 msgstr "Elimina tipo di conduttore"
+
+#: crates/ui-egui/src/context.rs:188
+msgid "Delete Witness Line"
+msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:1285
 msgid "Delete from Pattern"
@@ -14254,6 +14282,10 @@ msgstr "Naso della finitura"
 msgid "Finish Picking"
 msgstr ""
 
+#: crates/ui-egui/src/sketch.rs:2445
+msgid "Finish References"
+msgstr ""
+
 #: crates/ui-egui/src/stairtype.rs:387
 #: crates/ui-rune/src/messages.rs:150
 msgid "Finish Side Overhang"
@@ -14323,6 +14355,10 @@ msgstr ""
 
 #: crates/ui-egui/src/sketch.rs:2437
 msgid "Finish: stop editing the railing's hosts"
+msgstr ""
+
+#: crates/ui-egui/src/sketch.rs:2444
+msgid "Finish: the dimension measures to what is lit"
 msgstr ""
 
 #: crates/ui-egui/src/editor/groups.rs:1053
@@ -25948,6 +25984,10 @@ msgstr ""
 msgid "Pick a symbol's line, on the part to keep."
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:11424
+msgid "Pick a wall line, a door, a window, a grid or an endpoint to measure from. Tab steps on through a wall's lines and into the parts of a door, a window or a component."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:11412
 msgid "Pick a wall line (Tab cycles its lines), a door, a window, a grid or an endpoint to measure from."
 msgstr ""
@@ -25997,6 +26037,10 @@ msgstr ""
 #: crates/ui-egui/src/coordinates.rs:823
 msgid "Pick in the View"
 msgstr "Scegli nella vista"
+
+#: crates/ui-egui/src/lib.rs:11112
+msgid "Pick levels, perpendicular grids, detail lines or the lines of what this view shows, then click to place the dimension. Tab steps on through a wall's lines and into the parts of a door, a window or a component."
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:11100
 msgid "Pick levels, perpendicular grids or detail lines in this view, then click to place the dimension."
@@ -28718,6 +28762,10 @@ msgstr "Torre di riferimento"
 
 #: crates/ui-egui/src/lib.rs:10571
 msgid "Reference a drafting view"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:1863
+msgid "Reference plane"
 msgstr ""
 
 #: crates/ui-egui/src/standards.rs:165
@@ -36309,6 +36357,10 @@ msgstr ""
 msgid "The line has no length."
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:10712
+msgid "The line of a wall a click anywhere over it measures to. Tab steps to its other lines: its faces, its core's and its layers'. With a dimension selected, it is what a witness line's grip dragged over a wall takes."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:10631
 msgid "The line of a wall a click anywhere over it measures to. Tab steps to its other lines: its faces, its core's and its layers'."
 msgstr ""
@@ -37580,6 +37632,10 @@ msgstr ""
 
 #: crates/ui-egui/src/keynote_list.rs:219
 msgid "There is no keynote {}. Pick one from the list."
+msgstr ""
+
+#: crates/ui-egui/src/canvas/dimension_drag.rs:238
+msgid "There is no other line here for this witness line to measure to"
 msgstr ""
 
 #: crates/ui-egui/src/site/planting.rs:361
@@ -42659,6 +42715,10 @@ msgstr "angolo {}: ogni angolo è `x, y`"
 msgid "created {}"
 msgstr ""
 
+#: crates/ui-egui/src/canvas.rs:1866
+msgid "cut edge"
+msgstr ""
+
 #: crates/core/src/library.rs:130
 msgid "design option"
 msgstr "opzione di progettazione"
@@ -43320,6 +43380,10 @@ msgstr "imposta tutte e cinque le schede"
 msgid "shaft: {}"
 msgstr "cavedio: {}"
 
+#: crates/ui-egui/src/canvas.rs:1864
+msgid "side"
+msgstr ""
+
 #: crates/ui-egui/src/canvas.rs:6765
 #: crates/ui-egui/src/canvas.rs:6789
 msgid "slope arrow: `{}` is not a slope"
@@ -43969,6 +44033,10 @@ msgstr ""
 msgid "{} defines the origin: it stays where it is."
 msgstr ""
 
+#: crates/ui-egui/src/dimensions_lost.rs:51
+msgid "{} dimensions lost a line they measured to."
+msgstr ""
+
 #: crates/ui-egui/src/paper.rs:500
 msgid "{} doesn't fit in what is free on {}, so it's past the paper's edge: move it, or give it a smaller scale"
 msgstr ""
@@ -44484,6 +44552,10 @@ msgstr "{} della selezione esclusi"
 
 #: crates/ui-egui/src/array.rs:793
 msgid "{} of the {} asked for fit: the rest would run past the end"
+msgstr ""
+
+#: crates/ui-egui/src/dimensions_lost.rs:57
+msgid "{} of them were deleted: they had fewer than two lines left."
 msgstr ""
 
 #: crates/ui-egui/src/site/limits.rs:475
