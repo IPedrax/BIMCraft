@@ -394,9 +394,9 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
   line and values change afterwards; left: a
   component's scale.
 - **Numbering**: ~~elements numbered in a row into a parameter, by ids or along a line~~ (#916: `number`).
-- **Ground from flat contours**: ~~contour lines imported flat, set to their heights by a start and an interval along a line
-  across them~~ (`flat_contours`, Site > Flat Contours); left: contours drawn in the project with detail lines, the heights
-  written in the drawing read from its text, and a ground from the edges of the elements round it.
+- **Ground from flat contours**: ~~contour lines imported flat, their pieces joined and their heights worked out from how they
+  lie and from the heights written in the drawing~~ (`flat_contours`, Site > Flat Contours); left: contours drawn in the project
+  with detail lines, and a ground from the edges of the elements round it.
 
 ---
 

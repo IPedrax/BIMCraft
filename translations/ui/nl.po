@@ -6419,6 +6419,10 @@ msgstr "Klik op een basispunt om vanaf te meten."
 msgid "Click a circle or an arc, then click where the dimension goes."
 msgstr "Klik op een cirkel of een boog en klik daarna waar de maatlijn komt."
 
+#: crates/ui-egui/src/site/flat.rs:318
+msgid "Click a contour to type its height. The wheel zooms, dragging pans."
+msgstr ""
+
 #: crates/ui-egui/src/draw.rs:218
 msgid "Click a corner of the rectangle."
 msgstr "Klik op een hoek van de rechthoek."
@@ -14381,6 +14385,14 @@ msgstr ""
 msgid "Flat Contours"
 msgstr ""
 
+#: crates/ui-egui/src/site/flat.rs:183
+msgid "Flat Contours: ground from a drawing whose contours are all drawn flat; their heights are worked out from how they lie"
+msgstr ""
+
+#: crates/ui-egui/src/site/toposolid.rs:449
+msgid "Flat Contours: works out each contour's height from how they lie"
+msgstr ""
+
 #: crates/ui-egui/src/site/toposolid.rs:449
 msgid "Flat Contours: a line across the contours gives each its height"
 msgstr ""
@@ -18673,6 +18685,10 @@ msgstr "Keukenspoelbak"
 msgid "Know the survey coordinates of one spot, such as a site corner or a benchmark? Type them here, press Pick Point and Specify, and click that spot in the view. The window hides while you pick and comes back so you can check before OK. A wall's corner gives its bottom; a floor, roof or ceiling gives its top."
 msgstr "Ken je de landmeetkundige coördinaten van één plek, zoals een hoek van het terrein of een referentiepunt? Typ ze hier, druk op Punt kiezen en Opgeven, en klik op die plek in de weergave. Het venster verdwijnt terwijl je kiest en komt terug zodat je kunt controleren voor OK. Een hoek van een wand geeft de onderkant; een vloer, dak of plafond geeft de bovenkant."
 
+#: crates/ui-egui/src/site/flat.rs:503
+msgid "Known heights"
+msgstr ""
+
 #: crates/ui-egui/src/view_house.rs:57
 msgid "LEFT"
 msgstr "LINKS"
@@ -20143,6 +20159,11 @@ msgstr ""
 
 #: crates/ui-egui/src/columnsched.rs:85
 msgid "Lowest column"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:142
+#: crates/ui-egui/src/site/flat.rs:513
+msgid "Lowest contour at"
 msgstr ""
 
 #: crates/core/src/model.rs:9337
@@ -21708,6 +21729,10 @@ msgstr "Adaptief punt verplaatsen"
 msgid "Move Down"
 msgstr "Omlaag verplaatsen"
 
+#: crates/ui-egui/src/site/flat.rs:576
+msgid "Move Every Height by {}"
+msgstr ""
+
 #: crates/ui-egui/src/site/flat.rs:529
 msgid "Move Every Start by {}"
 msgstr ""
@@ -22556,6 +22581,10 @@ msgstr ""
 msgid "No columns to draw: place columns, or change what the schedule lists."
 msgstr ""
 
+#: crates/ui-egui/src/site/flat.rs:334
+msgid "No contour has a height yet"
+msgstr ""
+
 #: crates/ui-egui/src/site/flat.rs:45
 msgid "No contours"
 msgstr ""
@@ -23032,6 +23061,10 @@ msgstr "Niet-genormaliseerde krommeparameter"
 #: crates/ui-rune/src/ui/types.rs:116
 msgid "None"
 msgstr "Geen"
+
+#: crates/ui-egui/src/site/flat.rs:507
+msgid "None in the drawing. Type the lowest contour's, or click a contour and type its own."
+msgstr ""
 
 #: crates/ui-egui/src/codes.rs:1195
 msgid "None of the chosen codes has this section yet."
@@ -28047,6 +28080,10 @@ msgstr ""
 
 #: crates/core/src/schedule/cells.rs:50
 msgid "Read from a key table: change it there, or pick another row"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:506
+msgid "Read from the drawing at {} contours."
 msgstr ""
 
 #: crates/ui-egui/src/site/landscape.rs:423
@@ -37378,6 +37415,10 @@ msgstr "Deze lijnen kunnen niet afgerond worden: kies twee rechte lijnen die elk
 msgid "These lines don't meet: pick two that would, on the parts to keep."
 msgstr "Deze lijnen raken elkaar niet: kies er twee die dat wel zouden doen, op de delen die blijven."
 
+#: crates/ui-egui/src/site/flat.rs:572
+msgid "These lines have heights of their own in the drawing: Create from Import makes ground of them as they are."
+msgstr ""
+
 #: crates/ui-egui/src/fillpatterns.rs:674
 msgid "These patterns to a PAT file, but the solid ones"
 msgstr "Deze patronen naar een PAT-bestand, behalve de massieve"
@@ -38602,6 +38643,10 @@ msgstr "Weigeren"
 #: crates/ui-egui/src/lib.rs:738
 msgid "Turn Snap Override Off"
 msgstr "Snap-overschrijving uitschakelen"
+
+#: crates/ui-egui/src/site/flat.rs:544
+msgid "Turn Upside Down"
+msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:3031
 msgid "Turn X along the wall at the origin; again for east"
@@ -40947,6 +40992,10 @@ msgstr ""
 
 #: crates/ui-egui/src/editor.rs:2114
 msgid "Which side's elevations draw it: a cabinet's door panels from the front alone"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:546
+msgid "Which way is up is a guess by the contours' shape: turn it, or give the highest and the lowest contour their heights"
 msgstr ""
 
 #: crates/ui-egui/src/editor/revision_table.rs:245

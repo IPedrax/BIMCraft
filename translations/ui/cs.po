@@ -6418,6 +6418,10 @@ msgstr "Klikněte na základní bod, od kterého chcete měřit."
 msgid "Click a circle or an arc, then click where the dimension goes."
 msgstr "Klikněte na kružnici nebo oblouk a potom do místa kóty."
 
+#: crates/ui-egui/src/site/flat.rs:318
+msgid "Click a contour to type its height. The wheel zooms, dragging pans."
+msgstr ""
+
 #: crates/ui-egui/src/draw.rs:218
 msgid "Click a corner of the rectangle."
 msgstr "Klikněte na roh obdélníku."
@@ -14380,6 +14384,14 @@ msgstr ""
 msgid "Flat Contours"
 msgstr ""
 
+#: crates/ui-egui/src/site/flat.rs:183
+msgid "Flat Contours: ground from a drawing whose contours are all drawn flat; their heights are worked out from how they lie"
+msgstr ""
+
+#: crates/ui-egui/src/site/toposolid.rs:449
+msgid "Flat Contours: works out each contour's height from how they lie"
+msgstr ""
+
 #: crates/ui-egui/src/site/toposolid.rs:449
 msgid "Flat Contours: a line across the contours gives each its height"
 msgstr ""
@@ -18672,6 +18684,10 @@ msgstr "Kuchyňský dřez"
 msgid "Know the survey coordinates of one spot, such as a site corner or a benchmark? Type them here, press Pick Point and Specify, and click that spot in the view. The window hides while you pick and comes back so you can check before OK. A wall's corner gives its bottom; a floor, roof or ceiling gives its top."
 msgstr ""
 
+#: crates/ui-egui/src/site/flat.rs:503
+msgid "Known heights"
+msgstr ""
+
 #: crates/ui-egui/src/view_house.rs:57
 msgid "LEFT"
 msgstr ""
@@ -20142,6 +20158,11 @@ msgstr ""
 
 #: crates/ui-egui/src/columnsched.rs:85
 msgid "Lowest column"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:142
+#: crates/ui-egui/src/site/flat.rs:513
+msgid "Lowest contour at"
 msgstr ""
 
 #: crates/core/src/model.rs:9337
@@ -21707,6 +21728,10 @@ msgstr ""
 msgid "Move Down"
 msgstr "Posunout dolů"
 
+#: crates/ui-egui/src/site/flat.rs:576
+msgid "Move Every Height by {}"
+msgstr ""
+
 #: crates/ui-egui/src/site/flat.rs:529
 msgid "Move Every Start by {}"
 msgstr ""
@@ -22555,6 +22580,10 @@ msgstr ""
 msgid "No columns to draw: place columns, or change what the schedule lists."
 msgstr ""
 
+#: crates/ui-egui/src/site/flat.rs:334
+msgid "No contour has a height yet"
+msgstr ""
+
 #: crates/ui-egui/src/site/flat.rs:45
 msgid "No contours"
 msgstr ""
@@ -23031,6 +23060,10 @@ msgstr ""
 #: crates/ui-rune/src/ui/types.rs:116
 msgid "None"
 msgstr "Žádný"
+
+#: crates/ui-egui/src/site/flat.rs:507
+msgid "None in the drawing. Type the lowest contour's, or click a contour and type its own."
+msgstr ""
 
 #: crates/ui-egui/src/codes.rs:1195
 msgid "None of the chosen codes has this section yet."
@@ -28046,6 +28079,10 @@ msgstr ""
 
 #: crates/core/src/schedule/cells.rs:50
 msgid "Read from a key table: change it there, or pick another row"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:506
+msgid "Read from the drawing at {} contours."
 msgstr ""
 
 #: crates/ui-egui/src/site/landscape.rs:423
@@ -37377,6 +37414,10 @@ msgstr "Tyto čáry nelze zaoblit: vyberte dvě rovné čáry, které se stýkaj
 msgid "These lines don't meet: pick two that would, on the parts to keep."
 msgstr "Tyto čáry se nesetkávají: vyberte dvě, které by se setkaly, na částech, které chcete zachovat."
 
+#: crates/ui-egui/src/site/flat.rs:572
+msgid "These lines have heights of their own in the drawing: Create from Import makes ground of them as they are."
+msgstr ""
+
 #: crates/ui-egui/src/fillpatterns.rs:674
 msgid "These patterns to a PAT file, but the solid ones"
 msgstr "Tyto vzory do souboru PAT, kromě plných"
@@ -38601,6 +38642,10 @@ msgstr "Odmítnout"
 #: crates/ui-egui/src/lib.rs:738
 msgid "Turn Snap Override Off"
 msgstr "Vypnout přepsání přichycení"
+
+#: crates/ui-egui/src/site/flat.rs:544
+msgid "Turn Upside Down"
+msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:3031
 msgid "Turn X along the wall at the origin; again for east"
@@ -40946,6 +40991,10 @@ msgstr ""
 
 #: crates/ui-egui/src/editor.rs:2114
 msgid "Which side's elevations draw it: a cabinet's door panels from the front alone"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:546
+msgid "Which way is up is a guess by the contours' shape: turn it, or give the highest and the lowest contour their heights"
 msgstr ""
 
 #: crates/ui-egui/src/editor/revision_table.rs:245

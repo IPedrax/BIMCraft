@@ -1388,19 +1388,19 @@ pub static ALL: &[Command] = &[
     other(
         "flat_contours",
         ui_msg!("Flat Contours"),
-        "{import: id, interval, lines?: [{line: [[x, y],…], start, falls?},…], layers?: [name,…], major_layers?: [name,…], \
+        "{import: id, interval?, known?: [{at: [x, y], z},…], lowest?, flip?, written?, layers?: [name,…], major_layers?: [name,…], \
          major_every?, gap?, zero?} the heights of the contours of placed drawing `import` (a cadimport) that is flat: every \
-         line drawn at 0, as many surveys come. Each of `lines` is drawn across contours, in the project's coordinates: the \
-         first it crosses is at `start` (mm, the survey's height), and each after it `interval` mm higher, or lower with \
-         `falls: true`. Where it crosses one contour twice running, or comes to one it or another line knows, it went over a \
-         top or through a bottom, and goes on the other way; where a slope turns between two different contours of one height \
-         (a pass, a valley), end the line there and draw another. `layers` hold the contours (every layer unless given) and \
-         `major_layers` the main ones, every `major_every`th (5): they are checked to stand at whole multiples. Pieces of a \
-         layer that touch, or face each other across up to `gap` mm (5000: a height written in the line), are one contour. \
-         Changes nothing. Returns contours, major, set, unset, unset_at: [[x, y],…], heights: [{z, contours, major}], shift \
-         (what every start seems to be off by, by the main contours, or null), issue_count and issues: [{at, message}]. Then \
-         `toposolid_import {import, layers, flat: {interval, lines, …}}` makes the ground, the survey's height `zero` (mm, 0) \
-         at the project's zero",
+         line drawn at 0. It works out by itself how the ground runs: pieces of a layer that touch, or face each other across a \
+         gap (up to `gap` mm, or a few times the drawing's usual one), are one contour, joined by a straight segment, and what \
+         faces what then says which lie one `interval` (mm) over which, and where ridges and valleys are. How high it is: by the \
+         numbers written at the contours, which tell the interval too (`written: false` leaves them unread); by `known`, the \
+         heights (mm) of the contours nearest these places; else by `lowest`, the lowest contour's (0). Which way is up is a guess \
+         where no two known heights say it (`guessed_up`): `flip: true` turns it, or give the highest and the lowest in `known`. \
+         `layers` hold the contours (every layer unless given), `major_layers` the main ones, every `major_every`th (5) where there \
+         are others between. Changes nothing. Returns contours, major, bridged (gaps joined), set, unset, unset_at, interval, by \
+         (written, known or lowest), read (contours with a written height), guessed_up, elevated (the lines have heights of their \
+         own: import them without `flat`), heights: [{z, contours, major, at}], shift (what every height seems off by, by the main \
+         contours, or null), issues: [{at, message}]. `toposolid_import`'s `flat` makes the ground, `zero` (mm, 0) at the project's",
         crate::site::flat::flat_contours,
     ),
     other(
@@ -1838,7 +1838,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Create from Import"),
         &[],
         "{file? | text?, order?: xyz|yxz|pnezd|penzd, units?: mm|cm|m|in|ft, position?: center|origin|shared, at?: [x, y], acquire?, \
-         import?, layers?: [name,…], flat?: {interval, lines, major_layers?, major_every?, gap?, zero?}, boundary?: [[x,y],…], \
+         import?, layers?: [name,…], flat?: {interval?, known?, lowest?, flip?, written?, major_layers?, major_every?, gap?, zero?}, boundary?: [[x,y],…], \
          simplify?, ignore_loops_under?, outliers?: {k?, sigma?}, type?, level?, name?} Revit's Toposolid > \
          Create from Import: a toposolid from a survey. \
          From a points file (`file`, a path, or its `text`): a point a line, its numbers apart by commas, semicolons, tabs or \
@@ -1846,8 +1846,8 @@ pub static ALL: &[Command] = &[
          in `units` (m by default); lines that aren't a point (a header, a comment) are left out. Or from placed drawing \
          `import` (a cadimport whose drawing has elevations: `elements` says which layers have them), its points, contours and \
          breaklines, of `layers` only when given: where the drawing is placed. A drawing whose contours are all flat at 0 takes \
-         `flat`, their heights as `flat_contours` works them out (try it there first); a contour no line reaches is left out, \
-         and the reply's `flat` says what `flat_contours` would. A points file's `position`: center (the default: \
+         `flat`, their heights as `flat_contours` works them out (try it there first; `{}` where they are written in it); a \
+         contour left without one is left out, and the reply's `flat` says what `flat_contours` would. A points file's `position`: center (the default: \
          its middle on `at`, the origin unless given, and its lowest point on `level`, its shape kept), origin (its coordinates \
          the project's, moved by `at`) or shared (its coordinates the site's, a survey's: it goes where the active location puts \
          them, turned to match, whichever `level` hosts it; `acquire: true` first sets the location from it, so its middle lands \
@@ -7422,7 +7422,7 @@ pub(crate) fn absent(v: Option<&Value>) -> bool {
 }
 
 /// `[x, y]` in mm, finite and within the model's limits.
-fn point(v: &Value) -> Option<P2> {
+pub(crate) fn point(v: &Value) -> Option<P2> {
     let p = match v.as_array()?.as_slice() {
         [x, y] => P2(x.as_f64()?, y.as_f64()?),
         _ => return None,
