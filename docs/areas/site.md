@@ -757,6 +757,19 @@ line or cutter is quick on a dozen points and never comes back on a survey. What
   piece across it (`topo::ground_mesh`) instead of looking round every one.
 - **Letting go hands no list of points about**: the schedules and Properties don't write a ground's points out to read its type.
 
+Measured in the window on an M4 Pro, release build, 28 December 2026 (three sub-divisions at 99,856 points, twenty at 247,009):
+
+| | 99,856 points | 247,009 points |
+|---|---|---|
+| Import from a points file | 1.2 s | 3.5 s |
+| A frame with a point held, plan / 3D | 6 / 16 ms | 12 / 37 ms |
+| Letting go of it, until the plan shows it | 0.3 s | 0.8 s |
+| Letting go of it, until the 3D view shows it | 0.6 s | 1.7 s |
+| Undo | 0.2 s | 0.6 s |
+| 3D view first drawn | 0.5 s | 1.5 s |
+
+At half a million an import took 9 to 19 s, a frame in 3D 0.2 s and the window 9 GB, which is why the limit is where it is.
+
 `a_big_ground_worked_on_in_the_window` (`crates/ui-egui/src/tests/topo_perf.rs`, ignored, since it measures) does it all by
 hand in the window, plan and 3D: import, sub-divisions, drags, undo. `TOPO_N` is how many points, `TOPO_SUBS` how many
 sub-divisions: `TOPO_N=250000 TOPO_SUBS=20 cargo test --release -p bimcraft-ui-egui --lib -- --ignored --nocapture
