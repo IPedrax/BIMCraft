@@ -189,8 +189,13 @@ What is drawn of a view stays where it is on the paper while the view changes. A
 (`at`), so a frame growing at one side, by a wall drawn past an uncropped plan's edge or a crop dragged, would slide the whole
 drawing: after each command the engine moves the viewport by as much the other way (`sheet::keep_still`), in the same Undo.
 The title hangs from the frame's bottom left corner still, so it makes way for what is drawn there. A viewport the command
-itself placed, moved or changed (its scale, its angle) is left where that put it. Framing a section asks of the whole model, so past `FRAMED_WHOLE` elements only the plans and
-drafting views that an edited element names are looked at.
+itself placed, moved or changed (its scale, its angle) is left where that put it. Asking a view what it shows
+takes the whole model, so the box each placed view is framed by is kept with the model (`Derived::view_box`) and carried on to the
+changed one (`sheet/kept.rs`): a cropped view's unless the view itself changed, an uncropped one's while everything the command
+changed, before and after, stays inside the box and still reaches each edge it reached. Only the other views are asked again, so an
+edit inside a building costs what it costs with no sheets. What an element reaches is its solids' box and what plans alone draw of
+it (`kept::reach`); a kind it doesn't know has the uncropped views asked. `kept::views_asked` counts them for the tests, and in the
+crate's own tests every box carried on is held to one asked afresh.
 
 A viewport may be turned on its sheet: `Viewport.angle` is degrees counter-clockwise about its middle (`at`), kept in
 `[0, 360)` and written only when it isn't 0 (FORMAT 21). Its frame, its paper and its contents turn together; its title
