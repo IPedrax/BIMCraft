@@ -4364,10 +4364,13 @@ floor {}"#,
         let cpu = scene.render_in(&cam, &[], &look);
         gpu.draw(&mesh, &cam, &[], PAPER).unwrap();
         let pixels = read(&gpu);
-        // What differs lies along edges: a pixel whose four neighbours differ too is a surface drawn otherwise.
+        // What differs lies along edges, a line up to two pixels wide: a pixel all eight of whose neighbours differ too is a
+        // surface drawn otherwise. (Its four alone let a 2 px diagonal edge through, which framed a little otherwise counted.)
         let differs = |k: usize| pixels[4 * k..4 * k + 3].iter().zip(&cpu.rgba[4 * k..4 * k + 3]).any(|(a, b)| a.abs_diff(*b) > 6);
         let w = 640;
-        let solid = (w..w * 479).filter(|&k| [k, k - 1, k + 1, k - w, k + w].iter().all(|&n| differs(n))).count();
+        let solid = (w + 1..w * 479 - 1)
+            .filter(|&k| [k - w - 1, k - w, k - w + 1, k - 1, k, k + 1, k + w - 1, k + w, k + w + 1].iter().all(|&n| differs(n)))
+            .count();
         assert!(solid < 40, "{solid} pixels differ across an area of the picture");
     }
 
