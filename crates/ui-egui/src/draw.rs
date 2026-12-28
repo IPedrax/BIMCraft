@@ -312,7 +312,7 @@ impl BimApp {
             Some(Target::Sketch) => self.drawing.sketch,
             Some(Target::Wall) => self.drawing.wall,
             // A reference plane is no chain of points: its tool keeps its two clicks, and picks a line when asked.
-            None if matches!(self.tool, Tool::ReferencePlane(_)) => self.drawing.datum,
+            None if self.datum_tool() => self.drawing.datum,
             None => Shape::Line,
         }
     }
@@ -577,21 +577,27 @@ impl BimApp {
         }
     }
 
-    /// Reference Plane's Draw panel, after the Modify tab's own panels: a line by its two ends, or along one picked, beside
-    /// it by Offset. A plane is straight, so no other shape is offered.
+    /// Whether the tool in hand lays one straight line in plan, by two clicks or along a line picked: a reference plane, a grid,
+    /// a room separation line. Each has [`Self::datum_panel`] on its green tab.
+    pub(crate) fn datum_tool(&self) -> bool {
+        matches!(self.tool, Tool::ReferencePlane(_) | Tool::Grid(_) | Tool::RoomSeparator(_))
+    }
+
+    /// The Draw panel of a reference plane, a grid or a room separation line, after the Modify tab's own panels: a line by
+    /// its two ends, or along one picked, beside it by Offset. Each is straight, so no other shape is offered.
     pub(crate) fn datum_panel(&mut self, ui: &mut Ui) {
         // Kept whole while the tab makes room: it is what the tool came for, and the Modify tab's own panels fold first.
         crate::ribbon::kept(ui, msg!("Draw"), |ui| {
             for (s, tip) in [
-                (Shape::Line, msg!("Line: click the reference plane's two ends")),
-                (
-                    Shape::PickLines,
-                    msg!("Pick Lines: click a straight line, a wall or a grid for a reference plane along it (beside it, with Offset)"),
-                ),
+                (Shape::Line, msg!("Line: click the line's two ends")),
+                (Shape::PickLines, msg!("Pick Lines: click a straight line, a wall or a grid to run along it (beside it, with Offset)")),
             ] {
                 if crate::big_button(ui, icon(s), s.label(), self.drawing.datum == s, tip).clicked() {
                     self.drawing.datum = s;
-                    self.tool = Tool::ReferencePlane(None);
+                    // A line half drawn is let go.
+                    if let Tool::ReferencePlane(start) | Tool::Grid(start) | Tool::RoomSeparator(start) = &mut self.tool {
+                        *start = None;
+                    }
                     self.clear_typed();
                 }
             }
@@ -602,7 +608,7 @@ impl BimApp {
         });
     }
 
-    /// Pick Lines' Offset for a reference plane: how far beside the picked line it runs, on the side clicked.
+    /// Pick Lines' Offset for [`Self::datum_tool`]'s line: how far beside the picked line it runs, on the side clicked.
     pub(crate) fn datum_offset(&mut self, ui: &mut Ui) {
         if self.drawing.datum != Shape::PickLines {
             return;
@@ -613,7 +619,7 @@ impl BimApp {
         ui.add(edit).labelled_by(l.id);
     }
 
-    /// The two ends of a picked line a reference plane can run along: a straight one's.
+    /// The two ends of a picked line a plane, a grid or a separation line can run along: a straight one's.
     pub(crate) fn straight_ends(c: &Curve) -> Option<(P2, P2)> {
         match c {
             Curve::Poly { points, arcs, closed: false } if points.len() == 2 && arcs.iter().all(|a| *a == 0.0) => {

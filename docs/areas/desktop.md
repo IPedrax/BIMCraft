@@ -1260,6 +1260,17 @@ fold button, inactive at the end they point to), a `•••` button before the
 order, and the wheel over the row scrolls sideways (vertical wheel right/left, Shift+wheel and horizontal trackpads as they
 come, consumed so the view below stays put). The active tab is scrolled minimally into view on any choice, shortcut,
 contextual tab, plugin tab or resize, and a tab reached with Tab/Shift+Tab is brought into view and activated with Enter/Space.
+
+**A tool's contextual tab.** A tool has a contextual tab only when it has something to show there (`BimApp::tool_tab`,
+`context_tab`): a mode to finish (a sketch, a stair), panels of its own (a wall's Draw, a sweep's Placement), or the few
+choices of a placing tool. A tool with none (Text, Tag, Section, Room, Level and the like) leaves the ribbon on the tab it was
+started from, the next tool a click away, and the Options Bar alone names it. A small tool keeps the Modify tab's panels where
+they are and adds its own after them (`tool_panels`; first, down the Tools palette, where the end is out of sight): Reference
+Plane, Grid and Room Separator a Draw panel of Line and Pick Lines with its Offset (`draw.rs` `datum_panel`: Pick Lines lays
+the line along a straight line, wall or grid, beside it by the Offset on the side clicked); Door, Window and Column Load Family
+and Tag on Placement, the plan's Tag as You Draw tick for that kind (`tool_tab.rs`); the dimension tools the Annotate tab's
+Dimension panel, so another kind is one click.
+
 When every tab fits, there are no chevrons, no `•••`, no extra gap and no scroll offset; its position is ephemeral window state,
 never kept in settings or the project. A tab taken out by its box in Edit Tools (`tabs_hidden`) is none of the row's: the `•••`
 button, **More tabs**, lists only tabs scrolled out of view, and "hidden" is said only of a tab taken out. In Edit Tools the row
