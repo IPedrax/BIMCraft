@@ -24,6 +24,12 @@ positions are preserved. `place` returns the chosen `scale` with its id and posi
 1" = 200'-0"), and 1 : n for any other. The Scale menu, Properties, templates and sheets' titles name them so, and a scale is typed
 as n, 1 : n, or two lengths (`1/4" = 1'-0"`).
 
+A viewport's frame is what its view draws and `ROOM` round it (`sheet::framing`). A cropped section, elevation or detail of
+one has its crop's middle for the frame's (`render::section_on_paper`), so its crop is centred where it is placed: names of
+levels take room, as much either side, only where the crop shows a level, and grids over and under it only where it shows a
+grid. Its paper and its picture cover its crop alone (`sheet::crop_box`), so its frame hides nothing of the view beside it.
+`keep_still` leaves such a viewport where it is when its heads take another room.
+
 With `detail_number`, `place` sets `Viewport::detail_number` on a section viewport to a positive integer unique on its
 sheet. Plans show a reference such as `3/A301` at the section head, and the sheet titles the viewport `N name`.
 Use `modify {detail_number: N}` on the viewport to renumber it or `modify {detail_number: null}` to clear its number.
@@ -888,9 +894,10 @@ Sections also accept plain `duplicate_view` (the default mode): **Project Browse
 The copy opens as an independent `Element::Section` with a new id and GUID and a unique default name (`<view> Copy 1`), or
 the supplied `name`. Its cut line, far clip depth, crop, graphics (including scale, detail and any assigned template) and
 underlay start as the source's. Rename and view edits affect the copy alone; template-controlled settings still follow the
-assigned template. The Browser opens the copy as `Sheet::Section`, even from a plan or ceiling plan. Plain duplication leaves
-annotations behind in the source view; `detailing` and `dependent` modes are refused for sections. Duplication of
-schedules and sheets remains unsupported.
+assigned template. The Browser opens the copy as `Sheet::Section`, even from a plan or ceiling plan. **Duplicate with Detailing**
+(`mode: "detailing"`) also copies the source view's annotations in the same undo step. Copied annotations get their own IDs and
+GUIDs. A copied dimension refers to the copied detail lines or to the shared model geometry it measures. Plain duplication
+leaves the annotations in the source. Duplication of schedules and sheets remains unsupported.
 
 A 3D view is duplicated too (`duplicate_view` with a 3D view, `{3D}` or `3D` for the default one, which needn't have been
 made and isn't made by it): a new `Element::View3D` with the source's camera, projection, section box, graphics, display
@@ -909,8 +916,9 @@ name or id and `mode: "duplicate"` (the default). The copy opens as an elevation
 line, reference, mark, far clip depth, crop, scale, detail level, graphics, assigned view template and underlay. Its name and
 view settings can be edited independently; template-controlled settings still follow the assigned template. Both views
 show the same building model, and the copy and its settings survive saving and reopening the project. Plain duplication
-leaves view-specific annotations, including text and detail lines, in the source. Elevation **Duplicate with Detailing**
-and **Duplicate as Dependent** are unsupported and are not offered. View > Duplicate View and DP stay with plans and the 3D view.
+leaves view-specific annotations, including text and detail lines, in the source. **Duplicate with Detailing** copies
+the elevation's annotations as it does for sections. **Duplicate as Dependent** applies to plans. View > Duplicate
+View and DP stay with plans and the 3D view.
 `Element::Elevation` holds its own `Section` settings and opens through `Sheet::Section`; the existing file format stores it.
 
 Fill patterns, filled region types and filled regions (`fills.rs`) follow line patterns and styles. A `FillPattern` is
@@ -1288,10 +1296,10 @@ Image and Link Image do: a picture of `Model::images` (`texture::Picture`, the o
 picture, at most `MAX_SIDE` px a side and `MAX_IMAGES` of them) with its middle on `at` on a level, `width` mm across and as tall as its
 pixels say, in every plan of its level or one (`view`). `render::images` draws it under the CAD drawings and the model: the
 picture's nearest pixel to each of the view's, clipped to the view, as one `Prim::Image` owned by the element, so it's picked,
-moved (`transform` moves its middle; a turn keeps it upright, a mirror is refused) and deleted as any element. Linked, it keeps
+moved, turned, mirrored and deleted as any element. Linked, it keeps
 its file (`path`), which `reload_image {id, path?}` reads again for every image of that picture and file, and Manage Links lists on
 its Images tab; the picture it showed goes when nothing else shows it. The Asset Manager lists it among the picture's users.
-A picture placed is kept up to `texture::MAX_PLACED_SIDE` (4096 px) a side, where a material's is kept to `MAX_SIDE` (1024):
+A picture placed is kept up to `texture::MAX_PLACED_SIDE` (4096 px) a side, where a material's is kept to `MAX_SIDE` (1024; a texture of a larger one is looked up from the level that fits, `Sampler`):
 `Picture::import_at`. A file that fits is kept byte for byte, so a JPEG stays the JPEG it came in as (`Picture::is_jpeg`), as
 small as it was; one halved to fit is written again as what it was (a JPEG at quality 90 through jpeg-encoder, or a PNG). A
 project file holds either under the picture's `png` key, which every version reads (both are known by their first bytes).
@@ -1336,13 +1344,50 @@ shorter than 2 points (a step of a curve followed) its line alone; a glyph's fil
 text doesn't crowd the snaps.
 
 An image draws under the model, or over it with `front` (Properties' Draw in Front of Model): `render::images` runs twice, under
-the CAD drawings and after the model. `flip_x` and `flip_y` are what `mirror` makes of it about an upright or a level line (a
-slanted axis is refused: it stands square to the plan). `modify` takes its `width`, and for its size two keys that aren't
+the CAD drawings and after the model. `flip_x` and `flip_y`, and its angle, are what `mirror` makes of it about
+any line. `modify` takes its `width`, and for its size two keys that aren't
 fields: `height`, and a PDF's `scale` (1 : n, its paper's size n times), each setting the width at its aspect; `elements` shows
-a PDF's `paper` and `scale`. In the desktop its corners are grips (`image_grips.rs`): a drag resizes it about the corner
-across, keeping its aspect, and the Modify tab offers only Move, Copy, the Mirrors and Delete while images alone are
-selected. Tests: `image_tests.rs`, `tests/manage_links.rs`. Still to come: on sheets and in sections, turned, and a PDF's clip
+a PDF's `paper` and `scale`. The right-click menu's Bring to Front and Send to Back set `front` of the images selected. In the
+desktop its corners are grips, on a sheet too (`image_grips.rs`): a drag resizes it about the corner
+across, keeping its aspect; bars on its edges crop it and a round grip over its top turns it, stopping at each 15 degrees. The Modify
+tab offers only Move, Copy, Rotate, the Mirrors and Delete while images alone are
+selected. Tests: `image_tests.rs`, `tests/manage_links.rs`. Still to come: a PDF's clip
 paths (everything on a page is drawn, clipped or not).
+
+A picture goes on a sheet too: `image {view: "A101"}`, with the paper's millimetres for `at` and `width` (96 px to the inch
+unless given). `PlacedImage::level` is then none and `view` the sheet, which `Model::check` holds it to. `sheet::draw` draws it over
+the sheet's views, whose white paper would hide it, and under its regions, lines and notes; with `front`, over all (Properties' Draw in Front of Lines there). `image` takes
+a file's bytes as `data` (base64) besides a `path`: what a paste gives, so it reads no file, and a plugin or a Co-Work guest may
+([copy and paste](copy-paste.md#pictures-from-other-programs)).
+
+An image turns (`PlacedImage::angle`, degrees counter-clockwise about its middle) and is cropped (`crop`, the shares of the picture
+cut off its own left, top, right and bottom). `at`, `width` and its height are of what the crop leaves, so all that asks where an
+image is asks `corners`, `place` and `unplace`, and `shown_at` and `picture_at` go between that and the whole picture, mirrored or
+not. `modify {crop}` alone keeps what is left where it stood, as large (`PlacedImage::cropped`; Reset Crop in the right-click menu
+is `crop: null`). A turned picture is one `Prim::Image` with an angle; a PDF's page is drawn square, cut to its crop and then turned
+(`render::pdf_page_turned`).
+
+A section, an elevation or a detail of one takes an image too (`view`, no level; `at` along the line and up, a detail's in its
+section's coordinates: `render::section_shift`). One in front is drawn over the model and under the view's regions and notes. One
+at the back is behind the model, a sky or a site photo: the section's own picture then has its paper cleared where no model stands
+(`Image::clear_paper`) and is laid over `render::section_behind`, in a PNG, on a sheet and in the window (`section.rs`, `Behind`,
+which keeps it with the model and the framing). A section with none at the back is drawn exactly as before. In a PDF/A-1 file, which
+allows nothing see-through, the section's own picture is laid on what is under it first (`Drawing::under_image`). A section that
+isn't cropped takes in its pictures as a plan does (`render::section_bare`).
+
+A turned picture can't be cut to a box by a smaller part of it, so `Full::cut` is the ring of it that shows: its view's edges
+(which on a sheet are its frame), a crop region's or a print's region's. `Prim::cut_turned` makes it; a PDF clips to it and the
+window draws it as that ring.
+
+A drawing holds none of a placed picture's pixels: its `Prim::Image` has an empty `rgba`, and in `full` the project's `Picture` and
+the part of it that lies there. What needs pixels asks `Prim::pixels` (a PNG, an SVG); a PDF embeds the picture itself, up to
+300 dpi (`pdf.rs`, `placed`); the window draws a quad of the picture's texture. `pictures.rs` in the window holds the textures: one
+for each of the project's pictures, sent once however many plans, sheets and schedule cells show it, through pans, zooms and edits
+(`a_picture_goes_on_the_card_once_through_pans_zooms_edits_and_views` counts them), at up to 2048 px a side, and once more whole
+when a view zooms in past that. Past 256 MB it lets go of those asked for longest ago that no view shows. A print in grey or black
+carries `Full::grey`, so its pictures are as fine as in colour. A plan's pictures under all the rest leave its
+lines on the card as they were kept (`retained::under`). What a plan takes in (`render::plan_shows`: its print, its place on a
+sheet, Zoom to Fit) reaches round its pictures, so one beside the building isn't cut off. Tests: `tests/placed_pictures.rs`, and the window's `tests/pictures.rs`.
 
 ## Grid types
 
@@ -1707,14 +1752,17 @@ round it) and number (`DR-01`, `DR-02`, …). `elements` gives `kind: "drafting"
 
 The browser's organisation (`browser.rs`) has it as `RowKind::Drafting`, a type of view like the others. On the desktop its
 annotation symbols and detail items are the Component tool's: Annotate > Annotation Symbol and Detail Component start it, as in a
-plan. Pasting into a drafting view is still to come.
+plan.
 
 Its coordinates are its own: `Model::plan_level` is none, `render::view_angle` is 0, and `drawing_plane::DrawingPlane::of`
 gives the identity plane (x right, y up, the origin at 0, 0), so the existing annotation works unchanged. `detail_line`,
 `filled_region`, `text`, `dimension`, `repeating_detail`, `detail_group`, `annotation` and `detail_component` name it in `view`
 and are in its millimetres, stacked in its draw order (`arrange`) as a section's are; a
 dimension measures its own detail lines (or points), because there is no model to measure. `render::drafting` (and
-`render::drafting_at` for a sheet) draws its annotation alone; `render::drafting_extent` gives its crop, else the bounds of
+`render::drafting_at` for a sheet) draws its annotation alone, over the pictures placed in it (`image {view}`, those with `front` over
+it all); the window draws a screen more on each side and moves that drawing, kept on the card, through a pan, drawing it again
+when the project changed, a zoom ended or the view came past it (`drafting::Drawn`); elements copy and paste
+between it and other views (`clipboard::Frame::Drafting`); `render::drafting_extent` gives its crop, else the bounds of
 what is drawn with a margin, and an empty view keeps a ten-metre sheet round its origin. `render::drafting_fit` fits it into
 a picture, as `render {view}` and the canvas do.
 

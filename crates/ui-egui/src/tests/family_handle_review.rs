@@ -145,14 +145,14 @@ fn every_handle_a_door_shows_drags_or_is_greyed_saying_why() {
         assert!(!shown.is_empty(), "form {i} shows handles");
         for (at, s) in shown {
             if let Some(why) = &s.blocked {
-                assert!(!why.is_empty(), "form {i} line {}: greyed, saying why", s.line);
+                assert!(!why.is_empty(), "form {i} line {}: greyed, saying why", s.side.line);
                 continue;
             }
             let before = editor(&h).draft_family().unwrap();
             let way = egui::vec2(s.way[0] as f32, -s.way[1] as f32).normalized();
             press_move(&mut h, at, at + way * 15.0);
             release(&mut h, at + way * 15.0);
-            assert_ne!(editor(&h).draft_family().unwrap(), before, "form {i} line {}: a blue handle drags: {:?}", s.line, status(&h));
+            assert_ne!(editor(&h).draft_family().unwrap(), before, "form {i} line {}: a blue handle drags: {:?}", s.side.line, status(&h));
             h.state_mut().family_undo();
             h.run();
             h.state_mut().active_family_mut().unwrap().select_form(i);
