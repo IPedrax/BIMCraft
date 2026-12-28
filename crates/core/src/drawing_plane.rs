@@ -6,7 +6,7 @@ use crate::model::{Element, End, Face, Line, Model, Reference, Section};
 
 /// The section line a vertical drawing is measured along: a detail's is its parent's, so its annotation keeps the parent's
 /// coordinates.
-fn section_plane(m: &Model, view: impl Key) -> Option<Section> {
+pub(crate) fn section_plane(m: &Model, view: impl Key) -> Option<Section> {
     match m.elements.get(view)? {
         Element::DetailView(d) => match m.elements.get(d.parent)? {
             Element::Section(v) | Element::Elevation(v) => Some(v.clone()),
@@ -148,6 +148,9 @@ pub(crate) fn extent(m: &Model, id: Guid, e: &Element) -> Option<(Vec<P2>, (f64,
             Some((f.boundary.clone(), (top - m.floor_depth(f), top)))
         }
         Element::Ceiling(c) => {
+            if c.sloped() {
+                return None;
+            }
             let under = m.elevation(c.level) + c.offset;
             let t = m.types.ceiling.get(&c.type_name).map_or(0.0, |t| t.thickness);
             Some((c.boundary.clone(), (under, under + t)))

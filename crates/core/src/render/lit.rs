@@ -3,6 +3,7 @@
 //! inner half of it, so the half outside them is all of it there is to light.
 
 use super::*;
+use crate::ids::Guid;
 use crate::model::Reference;
 
 /// How far off the model's line a drawn one may lie and still be drawn along it, px.
@@ -22,11 +23,22 @@ pub struct Stretch {
 impl Drawing {
     /// What shows of the lines this drawing has along `r`, each as wide as `wide` says a line of its width is drawn: empty for a
     /// point, and where nothing is drawn (a wall's centre line). Lines of what `r` is of, or for a wall's or an opening's, of
-    /// any wall, as where two meet either may own the line; nothing of `hide`, which isn't drawn.
-    pub fn lit(&self, m: &Model, r: &Reference, hide: Option<Id>, wide: &dyn Fn(f32) -> f32) -> Vec<Stretch> {
-        let Ok((a, b)) = m.reference_line(r) else { return Vec::new() };
+    /// any wall, as where two meet either may own the line; nothing of `hide`, which isn't drawn. `view` is the section or the
+    /// elevation drawn; none, a plan.
+    pub fn lit(&self, m: &Model, view: Option<Guid>, r: &Reference, hide: Option<Id>, wide: &dyn Fn(f32) -> f32) -> Vec<Stretch> {
         if r.point.is_some() {
             return Vec::new();
+        }
+        let view = view.filter(|v| crate::drawing_plane::section_plane(m, *v).is_some());
+        let line = match view {
+            Some(v) => crate::drawing_plane::reference(m, Some(v), r),
+            None => m.reference_line(r),
+        };
+        let Ok((mut a, mut b)) = line else { return Vec::new() };
+        // A section measures to a level and a grid as endless lines, and draws each as far as it goes.
+        if view.is_some() && matches!(m.elements.get(r.id), Some(Element::Level(_) | Element::Grid(_))) {
+            let u = (b - a).unit() * ((f64::from(self.view.width) + f64::from(self.view.height)) / self.view.scale);
+            (a, b) = (a - u, b + u);
         }
         let of = m.elements.id(r.id);
         let walls = matches!(m.elements.get(r.id), Some(Element::Wall(_) | Element::Door(_) | Element::Window(_)));
@@ -186,7 +198,7 @@ mod tests {
     #[test]
     fn a_wall_s_face_lights_the_half_of_its_outline_its_layers_leave_and_stops_at_a_window() {
         let (s, r, d) = drawn();
-        let lit = d.lit(&s.model, &r, None, &|w| w);
+        let lit = d.lit(&s.model, None, &r, None, &|w| w);
         let face = d.view.px(s.model.reference_line(&r).unwrap().0).1;
         let outline = d.pens.iter().zip(&d.prims).zip(&d.parts).find_map(|((_, p), part)| match p {
             Prim::Line { width, .. } if *part == Part::Cut => Some(*width),
@@ -206,12 +218,12 @@ mod tests {
     #[test]
     fn a_line_between_layers_lights_whole_and_a_centre_line_nothing_draws_doesn_t() {
         let (s, r, d) = drawn();
-        let core = d.lit(&s.model, &Reference { face: Face::CoreRight, ..r }, None, &|w| w);
+        let core = d.lit(&s.model, None, &Reference { face: Face::CoreRight, ..r }, None, &|w| w);
         assert!(!core.is_empty() && core.iter().all(|l| l.width > 0.0), "{core:?}");
         let y = d.view.px(s.model.reference_line(&Reference { face: Face::CoreRight, ..r }).unwrap().0).1;
         assert!(core.iter().any(|l| (l.from.1 - y).abs() < 0.1), "whole, so on the line itself: {core:?} on {y}");
-        assert_eq!(d.lit(&s.model, &Reference { face: Face::CoreCentre, ..r }, None, &|w| w), []);
+        assert_eq!(d.lit(&s.model, None, &Reference { face: Face::CoreCentre, ..r }, None, &|w| w), []);
         let owner = s.model.elements.id(r.id);
-        assert_eq!(d.lit(&s.model, &r, owner, &|w| w), [], "not what isn't drawn");
+        assert_eq!(d.lit(&s.model, None, &r, owner, &|w| w), [], "not what isn't drawn");
     }
 }

@@ -146,6 +146,7 @@ pub fn kind_of(_m: &Model, e: &Element) -> Result<Kind, String> {
         E::Soffit(_) => Err("a soffit follows its roof and walls, placed on its own, not in a group".into()),
         E::Downspout(_) => Err("a downspout hangs on its roof's gutter, placed on its own, not in a group".into()),
         E::Toposolid(_) => Err("a toposolid is the site's ground, placed on its own, not in a group".into()),
+        E::DormerCut(_) => Err("a dormer cut follows its roofs and its walls: group those without it".into()),
         E::Circuit(_) => Err("a circuit has no place: group its devices".into()),
         E::FramingSystem(_) => Err("a framing system has no place: group its members".into()),
         E::GraphicLegend(_) => Err("a graphic legend is placed on its own in a drafting view, not in a group".into()),
