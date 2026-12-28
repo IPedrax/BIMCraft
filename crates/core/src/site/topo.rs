@@ -691,6 +691,9 @@ fn side(slab: &Slab, a: P2, b: P2, others: &[&Slab]) -> Vec<[[f64; 3]; 3]> {
     tris
 }
 
+/// Triangles of a mesh, each by its corners.
+type Faces = Vec<[[f64; 3]; 3]>;
+
 /// A toposolid's slabs as one mesh: their bottoms and sides first, then their tops, which the 3D view shades as one smooth
 /// surface (Smooth Shading) or as one face of flat facets, so no edge runs between them either way. Each slab is a ring in
 /// plan, of any shape (a piece round a shaft is not convex), between its two planes. The triangles, each
@@ -730,7 +733,7 @@ pub fn ground_mesh(slabs: &[Slab]) -> (Vec<[[f64; 3]; 3]>, usize) {
         let [x0, y0, x1, y1] = extent(&[a, b]);
         tree.near(&[x0 - 0.05, y0 - 0.05, x1 + 0.05, y1 + 0.05])
     };
-    let one = |own: usize| -> (Vec<[[f64; 3]; 3]>, Vec<[[f64; 3]; 3]>) {
+    let one = |own: usize| -> (Faces, Faces) {
         let (mut flat, mut tops) = (Vec::new(), Vec::new());
         let (Some(slab), Some(ring)) = (slabs.get(own), rings.get(own).filter(|r| r.len() >= 3)) else { return (flat, tops) };
         let low = |q: P2| [q.0, q.1, slab.bottom.at(q)];
@@ -753,7 +756,7 @@ pub fn ground_mesh(slabs: &[Slab]) -> (Vec<[[f64; 3]; 3]>, usize) {
     };
     // A big ground's on every core, a run of slabs at a time, put together in their order.
     const RUN: usize = 2048;
-    let run = |k: usize| -> (Vec<[[f64; 3]; 3]>, Vec<[[f64; 3]; 3]>) {
+    let run = |k: usize| -> (Faces, Faces) {
         let (mut flat, mut tops) = (Vec::new(), Vec::new());
         for own in k * RUN..((k + 1) * RUN).min(slabs.len()) {
             let (f, t) = one(own);
