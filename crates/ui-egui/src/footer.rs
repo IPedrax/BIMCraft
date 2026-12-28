@@ -302,10 +302,7 @@ impl BimApp {
         let now = self.graphics_shown();
         let units = self.session.model.units;
         // A view edited on its sheet has the scale it is placed at, which is the viewport's to change.
-        let placed = self.through.and_then(|t| match self.session.model.elements.get(t.viewport) {
-            Some(Element::Viewport(vp)) => Some((t.viewport, vp.scale)),
-            _ => None,
-        });
+        let placed = self.placed_scale();
         let n_now = placed.map_or_else(|| now.scale_n(units), |(_, n)| n);
         let to = |n: f64| match placed {
             Some((viewport, _)) => ("modify", json!({"id": viewport, "scale": n})),

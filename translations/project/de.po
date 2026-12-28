@@ -14,7 +14,7 @@ msgstr ""
 msgid "A short name for this one, which tags and schedules show"
 msgstr ""
 
-#: crates/core/src/sheet.rs:2525
+#: crates/core/src/sheet.rs:2527
 msgid "AS INDICATED"
 msgstr ""
 
@@ -1094,8 +1094,8 @@ msgstr "Geschosstabelle"
 msgid "Light"
 msgstr ""
 
-#: crates/core/src/sheet.rs:677
-#: crates/core/src/sheet.rs:691
+#: crates/core/src/sheet.rs:679
+#: crates/core/src/sheet.rs:693
 msgid "Line"
 msgstr ""
 
@@ -1278,8 +1278,8 @@ msgstr "Neubau"
 msgid "No"
 msgstr "Nein"
 
-#: crates/core/src/sheet.rs:678
-#: crates/core/src/sheet.rs:692
+#: crates/core/src/sheet.rs:680
+#: crates/core/src/sheet.rs:694
 msgid "No Clip"
 msgstr ""
 

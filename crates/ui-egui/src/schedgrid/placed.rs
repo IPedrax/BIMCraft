@@ -190,7 +190,7 @@ fn mark(p: &Painter, paper: &Paper, shown: &Shown, view: &View) {
         if let Some([(r0, r1), (c0, c1)]) = range
             && (r0..=r1).contains(&r)
         {
-            p.rect_filled(paper.cell(r, c0).union(paper.cell(r, c1)), 0.0, pal().accent.gamma_multiply(0.16));
+            p.rect_filled(paper.cell(r, c0).union(paper.cell(r, c1)), 0.0, pal().accent.gamma_multiply(0.08));
         }
     }
     if view.at.is_some() {

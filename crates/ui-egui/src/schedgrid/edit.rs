@@ -108,9 +108,13 @@ pub(super) fn field(ui: &mut Ui, cells: &Response, lay: &impl Cells, shown: &Sho
     let (sight, id) = (lay.sight(c), cells.id.with("cell being written"));
     // On a sheet seen from afar the field is as tall as what is typed can be read at, over the cells round it.
     let font = lay.lettering(c).map(|size| FontId::proportional(size.clamp(13.0, 40.0)));
-    let tall = font.as_ref().map_or(0.0, |f| f.size * 1.4 + 4.0);
+    // There it is also as wide as what is typed, with room to go on.
+    let (tall, wide) = font.as_ref().map_or((0.0, 0.0), |f| {
+        let text = ui.painter().layout_no_wrap(edit.text.clone(), f.clone(), pal().text).size().x;
+        ((f.size * 1.4 + 4.0).max(22.0), (text + 3.0 * f.size).min(sight.width() / 2.0))
+    });
     let least = rect.min.max(sight.min);
-    let area = Rect::from_min_max(least, pos2(rect.right().max(rect.left() + 90.0), rect.bottom().max(least.y + tall)));
+    let area = Rect::from_min_max(least, pos2(rect.right().max(rect.left() + wide.max(90.0)), rect.bottom().max(least.y + tall)));
     // Before the field sees them.
     let (enter, tab, back) = ui.input_mut(|i| {
         let back = i.consume_key(Modifiers::SHIFT, Key::Tab);

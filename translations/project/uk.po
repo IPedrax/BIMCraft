@@ -15,7 +15,7 @@ msgstr "Коротка назва типу, яку показують марки
 msgid "A short name for this one, which tags and schedules show"
 msgstr "Коротка назва цього елемента, яку показують марки й специфікації"
 
-#: crates/core/src/sheet.rs:2525
+#: crates/core/src/sheet.rs:2527
 msgid "AS INDICATED"
 msgstr "ЯК ПОКАЗАНО"
 
@@ -1095,8 +1095,8 @@ msgstr "Відомість рівнів"
 msgid "Light"
 msgstr "Освітлення"
 
-#: crates/core/src/sheet.rs:677
-#: crates/core/src/sheet.rs:691
+#: crates/core/src/sheet.rs:679
+#: crates/core/src/sheet.rs:693
 msgid "Line"
 msgstr "Лінія"
 
@@ -1279,8 +1279,8 @@ msgstr "Нове будівництво"
 msgid "No"
 msgstr "Ні"
 
-#: crates/core/src/sheet.rs:678
-#: crates/core/src/sheet.rs:692
+#: crates/core/src/sheet.rs:680
+#: crates/core/src/sheet.rs:694
 msgid "No Clip"
 msgstr "Без відсікання"
 

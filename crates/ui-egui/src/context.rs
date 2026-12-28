@@ -93,6 +93,7 @@ pub(crate) enum Action {
     EditOnSheet,
     OpenPlaced,
     FinishView,
+    FinishSchedule,
     /// The 3D view's Work Plane dialog.
     WorkPlane,
     /// The selected walls' and runs' joins refused (Revit's Disallow Join), or taken up again.
@@ -169,6 +170,7 @@ impl Action {
             Action::EditOnSheet => msg!("Edit View on Sheet"),
             Action::OpenPlaced => msg!("Open View in Its Own Tab"),
             Action::FinishView => msg!("Finish Editing View"),
+            Action::FinishSchedule => msg!("Finish Editing Schedule"),
             Action::WorkPlane => msg!("Set Work Plane…"),
             Action::DisallowJoin => msg!("Disallow Join"),
             Action::AllowJoin => msg!("Allow Join"),
@@ -343,7 +345,8 @@ impl BimApp {
         let mut groups = vec![first];
         // A view edited on its sheet: back to the sheet.
         if self.through.is_some() {
-            groups.push(vec![Item::new(Action::FinishView, self.can_finish_view())]);
+            let finish = if matches!(self.sheet, Sheet::Table(_)) { Action::FinishSchedule } else { Action::FinishView };
+            groups.push(vec![Item::new(finish, self.can_finish_view())]);
         }
         if let (Sheet::Paper(_), [viewport]) = (self.sheet, self.selection.as_slice())
             && self.placed_view(*viewport).is_some()
@@ -589,8 +592,8 @@ impl BimApp {
                     self.open_placed(id);
                 }
             }
-            Action::FinishView if self.can_finish_view() => self.leave_view(),
-            Action::FinishView => {}
+            Action::FinishView | Action::FinishSchedule if self.can_finish_view() => self.leave_view(),
+            Action::FinishView | Action::FinishSchedule => {}
             Action::DisallowJoin => self.set_joins(false),
             Action::AllowJoin => self.set_joins(true),
             Action::RemoveContourLabels => self.remove_contour_labels(),

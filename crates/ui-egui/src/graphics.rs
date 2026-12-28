@@ -704,27 +704,38 @@ impl BimApp {
             Sheet::Plan(id) | Sheet::Ceiling(id) | Sheet::Section(id) | Sheet::Drafting(id) => Some(id),
             _ => None,
         });
+        // Edited on its sheet, a view has the scale it is placed at, as in the view control bar: the viewport's to change.
+        let placed = self.placed_scale().filter(|_| picked_detail.is_none());
+        let scale_now = placed.map_or_else(|| shown.scale_n(model.units), |(_, n)| n);
+        let rescale = |n: f64| match placed {
+            Some((viewport, _)) => ("modify", json!({"id": viewport, "scale": n})),
+            None => ("scale", json!({"view": view, "scale": n})),
+        };
         crate::properties::grid(ui, "graphics-properties", |ui| {
             let controlled = |g: Group| own.controlled_by(&model, g).map(controlled_note);
             if let Some(id) = own_id {
-                let note = controlled(Group::Scale);
+                let note = controlled(Group::Scale).filter(|_| placed.is_none());
+                let own_scale = shown.scale_n(model.units);
+                let own_scale = placed.filter(|(_, n)| *n != own_scale).map(|_| {
+                    tf("The scale it is placed at on this sheet. In its own tab the view is at {}.", &[&model.units.scale(own_scale)])
+                });
                 let label = ui.label(t("View Scale"));
-                let label = if let Some(n) = &note { label.on_hover_text(n) } else { label };
+                let label = if let Some(n) = note.as_ref().or(own_scale.as_ref()) { label.on_hover_text(n) } else { label };
                 ui.add_enabled_ui(note.is_none(), |ui| {
-                    if let Some(n) = scale_combo(ui, "view-scale", label.id, shown.scale_n(model.units), model.units) {
-                        set = Some(("scale", json!({"view": view, "scale": n})));
+                    if let Some(n) = scale_combo(ui, "view-scale", label.id, scale_now, model.units) {
+                        set = Some(rescale(n));
                     }
                 });
                 ui.end_row();
                 let label = ui.label(t("Scale Value 1:"));
-                let label = if let Some(n) = &note { label.on_hover_text(n) } else { label };
+                let label = if let Some(n) = note.as_ref().or(own_scale.as_ref()) { label.on_hover_text(n) } else { label };
                 ui.add_enabled_ui(note.is_none(), |ui| {
-                    if let Some(typed) = self.field(ui, id, "scale", shown.scale_n(model.units).to_string(), label.id, "") {
+                    if let Some(typed) = self.field(ui, id, "scale", scale_now.to_string(), label.id, "") {
                         match (typed.trim().is_empty(), model.units.parse_scale(&typed)) {
                             (true, _) => {
                                 self.status = Status { text: t("A view always has a scale").into(), error: true, folders: Vec::new() }
                             }
-                            (_, Some(n)) => set = Some(("scale", json!({"view": view, "scale": n}))),
+                            (_, Some(n)) => set = Some(rescale(n)),
                             _ => {
                                 self.status = Status { text: tf("`{}` is not a scale", &[typed.trim()]), error: true, folders: Vec::new() }
                             }

@@ -427,8 +427,10 @@ fn the_view_control_bar_has_the_scale_the_view_is_placed_at_and_changes_that() {
     let name = |n: f64| h.state().session.model.units.scale(n);
     let (fifty, twenty) = (name(50.0), name(20.0));
     assert!(painted_text(&h).contains(&fifty), "the scale it is placed at, in the bar");
+    assert_eq!(combo_value(&h, "View Scale"), fifty, "and in Properties");
     press(&mut h, "Scale");
     press(&mut h, &twenty);
+    assert_eq!(combo_value(&h, "View Scale"), twenty);
     let Some(Element::Viewport(v)) = h.state().session.model.elements.get(viewport) else { panic!() };
     assert_eq!((v.scale, bimcraft_core::graphics::scale_of(&h.state().session.model, plan)), (20.0, 100.0));
     assert!(h.state().through.is_some());
@@ -449,10 +451,12 @@ fn edit_on_sheet_shots() {
     let script = format!(
         "{BOX}\nwall {{\"points\": [[5000, 0], [5000, 6000]], \"height\": 3000}}\ndoor {{\"at\": [2000, 0]}}\nwindow {{\"at\": [6500, 0]}}\ndoor {{\"at\": [5000, 3000]}}\nroom {{\"point\": [2000, 3000], \"name\": \"Living\"}}\nroom {{\"point\": [6500, 3000], \"name\": \"Kitchen\"}}\nelevation {{\"reference\": [[0, 0], [8000, 0]], \"at\": [4000, -1200], \"name\": \"South\"}}\nsheet {{\"number\": \"A101\", \"name\": \"Plans\"}}\nplace {{\"sheet\": \"A101\", \"view\": \"Level 1\", \"scale\": 50, \"at\": [140, 195]}}\nplace {{\"sheet\": \"A101\", \"view\": \"South\", \"scale\": 100, \"at\": [140, 50]}}\nplace {{\"sheet\": \"A101\", \"view\": \"Room Schedule\", \"at\": [330, 240]}}"
     );
-    for (look, theme) in [("light", egui::Theme::Light), ("dark", egui::Theme::Dark)] {
+    let looks = [("light", egui::Theme::Light, false), ("dark", egui::Theme::Dark, false), ("mixed", egui::Theme::Dark, true)];
+    for (look, theme, light_canvas) in looks {
         for (layout, profile) in [("ribbon", crate::style::Profile::Rev), ("palette", crate::style::Profile::BimCraft)] {
             let mut h = harness_in(&script, 0.05, profile, [1500.0, 950.0]);
             h.ctx.set_theme(theme);
+            h.state_mut().light_canvas = light_canvas;
             let sheet = find(&h, |e| matches!(e, Element::Sheet(_)));
             let viewport = ids(&h, "viewport")[0];
             h.state_mut().open_sheet(Sheet::Paper(sheet));

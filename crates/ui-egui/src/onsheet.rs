@@ -271,6 +271,15 @@ impl BimApp {
         self.surround.framed = framed.map(|f| (Arc::clone(model), through, f));
     }
 
+    /// The viewport a view is edited through and the scale it is placed at: the one scale the window shows and changes there.
+    pub(crate) fn placed_scale(&self) -> Option<(Id, f64)> {
+        let through = self.through?;
+        match self.session.model.elements.get(through.viewport) {
+            Some(Element::Viewport(vp)) => Some((through.viewport, vp.scale)),
+            _ => None,
+        }
+    }
+
     /// The scale the view on screen is drawn at, when that isn't its own: a viewport placed at a scale of its own letters and
     /// weighs its lines at that one.
     pub(crate) fn scale_through(&self) -> Option<f64> {
