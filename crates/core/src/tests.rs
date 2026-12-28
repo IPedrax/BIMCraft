@@ -7822,19 +7822,6 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 43 is schedules standing in blocks that go on on other sheets.
     // 44 is dormer cuts, an element older versions do not know.
     // 45 is ellipses and splines in families.
-    // 46 steel pan stairs, a stair type's contrast strips, the stair schedule, and dimensions to a stair's lines that count its steps.
-    // 47 a dimension's witness lines' own gaps.
-    // 48 railings over a landing: how each rail meets the posts, its fittings and caps, and a railing over a closed stringer.
-    // 49 what a stair's foot newel stands on, a landing newel's drop, and which end of a family's baluster grows.
-    // 50 changes to a railing's parts kept by their place along it, posts moved and added, and a landing joined its own way.
-    // 51 what a rail is for and its brackets.
-    // 52 text notes' lists, columns, spacing and notes that carry on, a text type's all capitals, and the project's own dictionary.
-    // 53 rails running on past a stair's end, and a railing up the middle of a flight.
-    // 54 a railing on one storey of a stair, and round its well and the opening at the top.
-    // 55 railing panels of welded wire.
-    // 56 the building code's guards, and more of its handrails' rules.
-    // 57 a dimension to a part of a family.
-    // 58 is materials' intersection priorities and the switch that uses them, and a column or footing type's material.
     assert_eq!(FORMAT, 58);
     let mut s = Session::new();
     house(&mut s);

@@ -117,6 +117,41 @@ fn edit_type_on_a_dimension_opens_dimension_type_properties_where_a_duplicate_is
 }
 
 #[test]
+fn a_dimension_type_s_move_narrow_text_outside_holds_for_its_dimensions_but_one_that_differs() {
+    let narrow = |x: i32| {
+        format!(
+            r#"
+@a{x} = detail_line {{"start": [{x}, 1000], "end": [{x}, 2000]}}
+@b{x} = detail_line {{"start": [{}, 1000], "end": [{}, 2000]}}
+dimension {{"refs": [{{"id": "@a{x}.id"}}, {{"id": "@b{x}.id"}}], "at": [{x}, 2500]}}"#,
+            x + 100,
+            x + 100
+        )
+    };
+    let mut h = app(&format!("{BOX}{}{}", narrow(1000), narrow(3000)));
+    let all = ids(&h, "dimension");
+    let outside = |h: &Harness<BimApp>| [all[0], all[1]].map(|id| h.state().session.model.text_outside(&dimension(h, id)));
+    assert_eq!(outside(&h), [true, true]);
+    h.state_mut().selection = vec![all[0]];
+    h.run();
+    press(&mut h, "Edit Type");
+    // The type's own row, drawn after the dimension's in Properties behind it.
+    let row = |h: &Harness<BimApp>, click: bool| {
+        let rows: Vec<_> = h.get_all_by_role_and_label(Role::CheckBox, "Move Narrow Text Outside").collect();
+        assert_eq!(rows.len(), 2);
+        if click { rows[1].click() } else { rows[1].scroll_to_me() }
+    };
+    row(&h, false);
+    h.run();
+    row(&h, true);
+    h.run();
+    press(&mut h, "OK");
+    assert_eq!(outside(&h), [false, false], "{}", h.state().status.text);
+    pick(&mut h, Role::CheckBox, "Move Narrow Text Outside");
+    assert_eq!(outside(&h), [true, false], "ticked in Properties, this one differs");
+}
+
+#[test]
 fn arc_length_picks_an_arc_then_two_points_on_it_to_measure_between() {
     let on = |deg: f64| P2(3000.0 * deg.to_radians().cos(), 3000.0 * deg.to_radians().sin());
     let (a, b) = (on(30.0), on(60.0));

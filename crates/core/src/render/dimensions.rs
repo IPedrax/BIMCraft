@@ -329,6 +329,7 @@ fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot
     let labels = m.dimension_labels(d);
     let size = t.text_size * mm;
     let off = t.text_offset * mm;
+    let outside = d.auto_text_outside.unwrap_or(t.auto_text_outside);
     let mut out = Vec::new();
     match d.kind {
         DimKind::Aligned | DimKind::Linear => {
@@ -354,20 +355,7 @@ fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot
                         let width = widest(t, label, above, below, mm);
                         let span = s1 - s0;
                         let mid = (s0 + s1) / 2.0;
-                        if *stack != Stack::No {
-                            // The middle line's centre, past the lowest line of the three.
-                            let (along, up, out_by) = match stack {
-                                Stack::Level => (P2(1.0, 0.0), P2(0.0, 1.0), off + width / 2.0),
-                                _ => (n, u, 2.0 * off + size * 1.5),
-                            };
-                            let (anchor, centre) = (on(mid, 0.0), on(mid, 0.0) + u * out_by);
-                            let manual = d.text_offset(i);
-                            let mut placed = spot(t, mm, label, above, below, anchor, centre, centre, along, up, manual);
-                            placed.leader = (placed.at - centre).length() > leader_distance(t, mm);
-                            out.push(placed);
-                            continue;
-                        }
-                        let s = if d.auto_text_outside && width > span {
+                        let s = if outside && width > span {
                             // The outer witness line nearest the segment: the right one on a tie, so a lone narrow number goes
                             // east (or north) of its witness line.
                             if (last - mid) <= (mid - first) {
@@ -398,7 +386,7 @@ fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot
                         let width = widest(t, label, &above, &below, mm);
                         let span = s1 - prev;
                         let mid = (prev + s1) / 2.0;
-                        let s = if d.auto_text_outside && width > span { s1 + gap + width / 2.0 } else { mid };
+                        let s = if outside && width > span { s1 + gap + width / 2.0 } else { mid };
                         let anchor = on(mid, w);
                         let natural = anchor + u * (off + size / 2.0);
                         let auto_center = on(s, w) + u * (off + size / 2.0);

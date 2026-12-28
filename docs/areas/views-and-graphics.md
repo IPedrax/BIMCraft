@@ -1643,9 +1643,10 @@ nothing.
 `render/dimensions.rs` draws them all as the type says (`Ink`: its lines, ticks and witness lines, and its numbers laid out by `crate::text`
 over the paper where the background is opaque). A number wider than the segment between its witness lines moves past the outer witness
 line of the dimension string (the nearest one, the right on a tie; further out if another narrow number is already there), on paper
-millimetres, as a narrow dimension at its scale needs; a number that fits stays between its witness lines. `auto_text_outside` (true by
-default, the `dimension` command and Properties' Move Narrow Text Outside) turns that off per dimension, keeping every number between its
-witness lines as before. Any number may also be dragged to a place of its own in a plan or a section/elevation: grab it with
+millimetres, as a narrow dimension at its scale needs; a number that fits stays between its witness lines. Move Narrow Text Outside
+(`auto_text_outside`, true by default) turns that off, keeping every number between its witness lines: on the dimension type for all of
+its dimensions, and in a dimension's Properties, the `dimension` command or `modify` for one. A dimension holds a setting of its own only
+where it differs from its type's; set to what the type says, it follows the type again. Any number may also be dragged to a place of its own in a plan or a section/elevation: grab it with
 Modify and drag it, and `dimension_text {id, segment, offset: [dx, dy]}` puts it there by command (model mm in the view's plane from its natural place;
 `offset: null` clears it). `SegmentText::offset` keeps it; a number farther than `text_offset + 1.5 * text_size` paper mm from its
 segment's centre on the dimension line draws a leader line from that centre to the number's edge, as Revit's moved dimension text does,

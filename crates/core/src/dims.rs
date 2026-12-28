@@ -239,6 +239,9 @@ pub struct DimensionType {
     /// How far its numbers stand off the dimension line.
     #[serde(default = "text_offset")]
     pub text_offset: f64,
+    /// Whether a number too wide for its segment moves past the outer witness line, unless a dimension says otherwise.
+    #[serde(default = "yes")]
+    pub auto_text_outside: bool,
     #[serde(default)]
     pub background: Background,
     #[serde(default)]
@@ -326,6 +329,7 @@ impl Default for DimensionType {
             underline: false,
             width_factor: 1.0,
             text_offset: text_offset(),
+            auto_text_outside: true,
             background: Background::Opaque,
             read: Read::UpThenLeft,
             units: None,
