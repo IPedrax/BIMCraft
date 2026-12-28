@@ -1236,6 +1236,49 @@ fn a_section_takes_the_line_prefer_names_and_tab_reaches_the_others() {
 }
 
 #[test]
+fn tab_reaches_a_windows_centre_and_both_its_sides_from_near_any_of_them() {
+    use bimcraft_core::model::Face;
+    let mut h = app(&format!("{OUTSIDE_WALL}\nwindow {{\"host\": \"@s.ids.0\", \"at\": [5000, 0]}}"));
+    wall_across(&mut h, 60.0);
+    let window = h.state().session.model.guid(ids(&h, "window")[0]);
+    h.state_mut().set_tool(Tool::Dimension(DimMode::Aligned, Vec::new()));
+    // On its glass, on its centre line.
+    hover(&mut h, P2(5000.0, 0.0));
+    let mut found = Vec::new();
+    for _ in 0..6 {
+        key(&mut h, Key::Tab);
+        found.extend(h.state().dimension_reference_hover.map(|(_, r)| r).filter(|r| r.id == window && r.point.is_none()).map(|r| r.face));
+    }
+    for face in [Face::Centre, Face::Start, Face::End] {
+        assert!(found.contains(&face), "{face:?} in {found:?}");
+    }
+}
+
+#[test]
+fn the_line_a_click_would_take_turns_blue_itself_as_thick_as_it_is() {
+    use bimcraft_core::dims::Prefer;
+    let mut h = app(OUTSIDE_WALL);
+    wall_across(&mut h, 240.0);
+    let ink = crate::style::canvas_pal().hover;
+    let widths = |h: &mut Harness<BimApp>, prefer: Prefer| -> Vec<f32> {
+        h.state_mut().dim_prefer = prefer;
+        h.state_mut().set_tool(Tool::Dimension(DimMode::Aligned, Vec::new()));
+        hover(h, P2(5000.0, -60.0));
+        let lines = h.output().shapes.iter().filter_map(|s| match &s.shape {
+            egui::Shape::Path(p) if p.stroke.color == egui::epaint::ColorMode::Solid(ink) => Some(p.stroke.width),
+            egui::Shape::LineSegment { stroke, .. } if stroke.color == ink => Some(-stroke.width),
+            _ => None,
+        });
+        lines.collect()
+    };
+    // The outline's half that shows, thicker than the strip once drawn over it.
+    let face = widths(&mut h, Prefer::WallFaces);
+    assert!(!face.is_empty() && face.iter().all(|w| *w > 3.5), "{face:?}");
+    // Nothing is drawn along a core's centre: a line of its own.
+    assert_eq!(widths(&mut h, Prefer::CoreCentre), [-3.5]);
+}
+
+#[test]
 fn the_eq_button_steps_aside_for_a_witness_lines_grip() {
     let mut h = app(THREE_LINES);
     let id = ids(&h, "dimension")[0];
@@ -1309,5 +1352,23 @@ fn witness_line_screenshots() {
         shot(&mut h, "following");
         hover(&mut h, P2(4950.0, 1200.0));
         shot(&mut h, "following-to-a-wall");
+        // Close to a corner: the line a click would take, for each Prefer, and the lines an edited dimension has.
+        key(&mut h, Key::Escape);
+        let level = h.state().session.model.levels()[0].0;
+        let near = P2(600.0, 2900.0);
+        h.state_mut().canvas.centre(level, near);
+        h.run();
+        wall_across(&mut h, 240.0);
+        for prefer in bimcraft_core::dims::Prefer::ALL {
+            h.state_mut().dim_prefer = prefer;
+            h.state_mut().set_tool(Tool::Dimension(DimMode::Aligned, Vec::new()));
+            hover(&mut h, P2(600.0, 3100.0));
+            shot(&mut h, &format!("line-{}", prefer.key()));
+        }
+        h.state_mut().set_tool(Tool::Modify);
+        h.state_mut().selection = vec![id];
+        h.state_mut().start_dimension_refs_edit();
+        hover(&mut h, P2(600.0, 3100.0));
+        shot(&mut h, "line-editing");
     }
 }
