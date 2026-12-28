@@ -1030,8 +1030,8 @@ impl Session {
                     if !labels.is_empty() {
                         crate::symbol_set::write_labels(self.model_mut(), labels);
                     }
-                    // The drawings of sections on sheets stay put when their level heads take another room, whatever changed it. A
-                    // viewport another person is editing is left alone, rather than the command refused.
+                    // What is drawn of a view on a sheet stays put when its frame grows or shrinks, whatever changed it. A viewport
+                    // another person is editing is left alone, rather than the command refused.
                     let still = crate::sheet::keep_still(&before, &self.model);
                     if !still.is_empty() {
                         let free = |id: Id| {

@@ -185,6 +185,13 @@ with their aliases) are still what the standards' margins and the export's pages
 long side, 48 in: at the sheet drawing's 5 px/mm, a page is at most 6096 × 6096 px, below the render command's ordinary 8192
 px side limit.
 
+What is drawn of a view stays where it is on the paper while the view changes. A viewport stands by the middle of its frame
+(`at`), so a frame growing at one side, by a wall drawn past an uncropped plan's edge or a crop dragged, would slide the whole
+drawing: after each command the engine moves the viewport by as much the other way (`sheet::keep_still`), in the same Undo.
+The title hangs from the frame's bottom left corner still, so it makes way for what is drawn there. A viewport the command
+itself placed, moved or changed (its scale, its angle) is left where that put it. Framing a section asks of the whole model, so past `FRAMED_WHOLE` elements only the plans and
+drafting views that an edited element names are looked at.
+
 A viewport may be turned on its sheet: `Viewport.angle` is degrees counter-clockwise about its middle (`at`), kept in
 `[0, 360)` and written only when it isn't 0 (FORMAT 21). Its frame, its paper and its contents turn together; its title
 (the view's name, rule and scale) stays horizontal under the turned frame's bounds. `place` takes `angle`, `modify` sets
