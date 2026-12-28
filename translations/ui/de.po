@@ -1289,7 +1289,7 @@ msgstr ""
 msgid "API key:"
 msgstr ""
 
-#: crates/core/src/sheet.rs:2219
+#: crates/core/src/sheet.rs:2236
 msgid "AS INDICATED"
 msgstr ""
 
@@ -9680,8 +9680,8 @@ msgstr "Zylinder"
 msgid "Cyrillic Upper"
 msgstr ""
 
-#: crates/core/src/render.rs:10613
-#: crates/core/src/render.rs:11143
+#: crates/core/src/render.rs:10618
+#: crates/core/src/render.rs:11148
 msgid "DN"
 msgstr "DN"
 
@@ -15347,7 +15347,7 @@ msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:5851
 #: crates/ui-egui/src/lib.rs:10954
-#: crates/ui-egui/src/paper.rs:386
+#: crates/ui-egui/src/paper.rs:450
 msgid "Graphic Legend is placed in a drafting view: open one from the Project Browser."
 msgstr ""
 
@@ -21589,7 +21589,7 @@ msgid "N/S"
 msgstr ""
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:7895
+#: crates/core/src/render.rs:7900
 msgid "NOT ENCLOSED"
 msgstr "NICHT UMSCHLOSSEN"
 
@@ -26145,11 +26145,11 @@ msgstr ""
 msgid "Placed {} components in group {}."
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:454
+#: crates/ui-egui/src/paper.rs:518
 msgid "Placed {} on {}"
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:453
+#: crates/ui-egui/src/paper.rs:517
 msgid "Placed {} on {}: {}"
 msgstr ""
 
@@ -27356,8 +27356,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:7895
-#: crates/core/src/render.rs:8252
+#: crates/core/src/render.rs:7900
+#: crates/core/src/render.rs:8257
 msgid "REDUNDANT"
 msgstr "REDUNDANT"
 
@@ -38396,8 +38396,8 @@ msgstr ""
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:10613
-#: crates/core/src/render.rs:11143
+#: crates/core/src/render.rs:10618
+#: crates/core/src/render.rs:11148
 msgid "UP"
 msgstr "OBEN"
 
@@ -42511,7 +42511,7 @@ msgid "this project has no level or reference plane to set"
 msgstr ""
 
 #: crates/ui-egui/src/orbit.rs:4232
-#: crates/ui-egui/src/paper.rs:405
+#: crates/ui-egui/src/paper.rs:469
 #: crates/ui-egui/src/section.rs:1086
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr "dieses Werkzeug arbeitet in Grundrissen: einen im Projektbrowser öffnen"
@@ -42953,7 +42953,7 @@ msgstr ""
 msgid "{} defines the origin: it stays where it is."
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:426
+#: crates/ui-egui/src/paper.rs:490
 msgid "{} doesn't fit in what is free on {}, so it's past the paper's edge: move it, or give it a smaller scale"
 msgstr ""
 
