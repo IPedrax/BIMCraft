@@ -489,7 +489,7 @@ msgstr ""
 msgid "A band after the last, as wide as it"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:399
+#: crates/ui-egui/src/site/mod.rs:401
 msgid "A box of degrees"
 msgstr ""
 
@@ -623,7 +623,7 @@ msgstr ""
 msgid "A direction from the last point sticks to multiples of this angle, from east and from the line before; a dashed guide shows it"
 msgstr "Směr od posledního bodu se přichytává k násobkům tohoto úhlu od východu a od předchozí čáry; čárkované vodítko jej znázorňuje"
 
-#: crates/ui-egui/src/site/mod.rs:398
+#: crates/ui-egui/src/site/mod.rs:400
 msgid "A distance round the project's origin"
 msgstr ""
 
@@ -730,7 +730,7 @@ msgstr ""
 msgid "A heading over this one. Columns side by side with the same one share it."
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:511
+#: crates/ui-egui/src/site/mod.rs:513
 msgid "A height every: `{}` is not a length"
 msgstr ""
 
@@ -1238,7 +1238,7 @@ msgstr ""
 msgid "A toposolid takes walls' bases: choose Base, with walls selected."
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:652
+#: crates/ui-egui/src/site/mod.rs:654
 msgid "A toposurface of {} points"
 msgstr ""
 
@@ -4634,21 +4634,21 @@ msgstr ""
 msgid "Build"
 msgstr "Sestavit"
 
-#: crates/ui-egui/src/site/mod.rs:284
+#: crates/ui-egui/src/site/mod.rs:286
 #: crates/ui-egui/src/site/shell.rs:48
-#: crates/ui-egui/src/site/shell.rs:134
+#: crates/ui-egui/src/site/shell.rs:135
 msgid "Build Shell"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:780
+#: crates/ui-egui/src/site/mod.rs:796
 msgid "Build Shell for These…"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:781
+#: crates/ui-egui/src/site/mod.rs:797
 msgid "Build Shell for the buildings this import made or updated"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:282
+#: crates/ui-egui/src/site/mod.rs:284
 msgid "Build Shell: the outer walls, a floor at each storey, the roof and the doors of the selected buildings, as their OpenStreetMap tags describe them"
 msgstr ""
 
@@ -5269,8 +5269,8 @@ msgstr ""
 #: crates/ui-egui/src/site/landscape.rs:717
 #: crates/ui-egui/src/site/landscape.rs:807
 #: crates/ui-egui/src/site/map.rs:278
-#: crates/ui-egui/src/site/mod.rs:487
-#: crates/ui-egui/src/site/mod.rs:745
+#: crates/ui-egui/src/site/mod.rs:489
+#: crates/ui-egui/src/site/mod.rs:761
 #: crates/ui-egui/src/site/plans.rs:96
 #: crates/ui-egui/src/site/scanned.rs:113
 #: crates/ui-egui/src/site/shell.rs:71
@@ -7730,7 +7730,7 @@ msgstr ""
 #: crates/ui-egui/src/site/irrigation_check.rs:204
 #: crates/ui-egui/src/site/landscape.rs:529
 #: crates/ui-egui/src/site/limits.rs:229
-#: crates/ui-egui/src/site/mod.rs:777
+#: crates/ui-egui/src/site/mod.rs:793
 #: crates/ui-egui/src/site/stormwater.rs:341
 #: crates/ui-egui/src/site/stormwater.rs:406
 #: crates/ui-egui/src/steel.rs:488
@@ -8513,7 +8513,7 @@ msgstr "Konstrukce"
 msgid "Content"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:273
+#: crates/ui-egui/src/site/mod.rs:275
 msgid "Context"
 msgstr ""
 
@@ -8780,7 +8780,7 @@ msgstr "Měď"
 #: crates/ui-egui/src/lib.rs:10962
 #: crates/ui-egui/src/parameters.rs:1627
 #: crates/ui-egui/src/plugins.rs:582
-#: crates/ui-egui/src/site/mod.rs:212
+#: crates/ui-egui/src/site/mod.rs:214
 #: crates/ui-rune/src/discipline/framing_members.rs:259
 #: crates/ui-rune/src/discipline/ids_of_selection.rs:127
 #: crates/ui-rune/src/ui/cowork.rs:64
@@ -9385,7 +9385,7 @@ msgstr ""
 msgid "Create Toposolid from Toposurface"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:659
+#: crates/ui-egui/src/site/mod.rs:661
 msgid "Create Toposolid, on the Modify tab, makes ground to edit from it."
 msgstr ""
 
@@ -10481,7 +10481,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:29576
+#: crates/core/src/commands.rs:29575
 msgid "Dependent"
 msgstr "Závislý"
 
@@ -10613,7 +10613,7 @@ msgstr "Odpojit horní část / základnu"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:29168
+#: crates/core/src/commands.rs:29167
 #: crates/ui-egui/src/draw.rs:897
 #: crates/ui-egui/src/editor/document.rs:1020
 #: crates/ui-egui/src/editor/document.rs:1711
@@ -11179,7 +11179,7 @@ msgid "Done."
 msgstr ""
 
 #: crates/core/src/commands.rs:801
-#: crates/core/src/commands.rs:24297
+#: crates/core/src/commands.rs:24296
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:909
 #: crates/ui-egui/src/curtain.rs:719
@@ -11337,7 +11337,7 @@ msgstr ""
 msgid "Downward"
 msgstr ""
 
-#: crates/core/src/commands.rs:29239
+#: crates/core/src/commands.rs:29238
 #: crates/ui-egui/src/fillpatterns.rs:593
 msgid "Drafting"
 msgstr "Výkresové"
@@ -11554,7 +11554,7 @@ msgstr "Vykreslovat 3D pohled na grafické kartě"
 msgid "Draw the Framing System's contour, then Finish Edit Mode."
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:400
+#: crates/ui-egui/src/site/mod.rs:402
 msgid "Draw the box on a map"
 msgstr ""
 
@@ -13698,7 +13698,7 @@ msgstr ""
 msgid "Feet per second"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:488
+#: crates/ui-egui/src/site/mod.rs:490
 #: crates/ui-egui/src/site/plans.rs:97
 msgid "Fetch"
 msgstr ""
@@ -13707,19 +13707,19 @@ msgstr ""
 msgid "Fetch OpenStreetMap"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:726
+#: crates/ui-egui/src/site/mod.rs:742
 msgid "Fetching"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:720
+#: crates/ui-egui/src/site/mod.rs:736
 msgid "Fetching buildings from OpenStreetMap…"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:718
+#: crates/ui-egui/src/site/mod.rs:734
 msgid "Fetching floor plans from OpenStreetMap…"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:719
+#: crates/ui-egui/src/site/mod.rs:735
 msgid "Fetching the ground's heights…"
 msgstr ""
 
@@ -14935,6 +14935,10 @@ msgstr ""
 msgid "For spiral stairs: the post at the centre. Leave it at 0 for none."
 msgstr ""
 
+#: crates/ui-egui/src/site/mod.rs:723
+msgid "For the rooms and walls mapped inside buildings, select up to {} of them, then press Indoor Plans"
+msgstr ""
+
 #: crates/ui-egui/src/materials.rs:342
 msgid "Foreground"
 msgstr ""
@@ -15338,7 +15342,7 @@ msgstr ""
 msgid "From {}"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:654
+#: crates/ui-egui/src/site/mod.rs:656
 msgid "From {} to {} over the project's zero"
 msgstr ""
 
@@ -15516,11 +15520,11 @@ msgstr ""
 msgid "Give an API key in the Assistant settings, or set {} in the environment."
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:476
+#: crates/ui-egui/src/site/mod.rs:478
 msgid "Give the area first: the query is made from its box."
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:441
+#: crates/ui-egui/src/site/mod.rs:443
 msgid "Give the area first: the systems offered are the ones for its place."
 msgstr ""
 
@@ -15659,9 +15663,9 @@ msgstr ""
 msgid "Grand totals"
 msgstr ""
 
-#: crates/core/src/commands.rs:24161
-#: crates/core/src/commands.rs:24186
-#: crates/core/src/commands.rs:24189
+#: crates/core/src/commands.rs:24160
+#: crates/core/src/commands.rs:24185
+#: crates/core/src/commands.rs:24188
 #: crates/core/src/table.rs:584
 msgid "Graphic"
 msgstr ""
@@ -15697,7 +15701,7 @@ msgid "Graphic Overrides"
 msgstr "Grafická přepsání"
 
 #: crates/core/src/commands.rs:3259
-#: crates/core/src/commands.rs:24298
+#: crates/core/src/commands.rs:24297
 #: crates/ui-egui/src/browser.rs:2576
 #: crates/ui-egui/src/lib.rs:8954
 #: crates/ui-egui/src/table_edit.rs:433
@@ -16339,11 +16343,11 @@ msgstr ""
 msgid "Height from:"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:520
+#: crates/ui-egui/src/site/mod.rs:522
 msgid "Height of a building with none: `{}` is not a length"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:525
+#: crates/ui-egui/src/site/mod.rs:527
 msgid "Height of a level: `{}` is not a length"
 msgstr ""
 
@@ -17243,13 +17247,13 @@ msgstr ""
 msgid "Import Toposurface: terrain from other software, kept as it came, to show, measure and export; Create Toposolid makes ground to edit from it"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:276
-#: crates/ui-egui/src/site/mod.rs:354
-#: crates/ui-egui/src/site/mod.rs:703
+#: crates/ui-egui/src/site/mod.rs:278
+#: crates/ui-egui/src/site/mod.rs:356
+#: crates/ui-egui/src/site/mod.rs:712
 msgid "Import from OpenStreetMap"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:275
+#: crates/ui-egui/src/site/mod.rs:277
 msgid "Import from OpenStreetMap: the buildings round the site's place, fetched from Overpass, as masses on the ground"
 msgstr ""
 
@@ -17516,13 +17520,17 @@ msgstr ""
 msgid "Indicator as Prefix / Suffix"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:290
+#: crates/ui-egui/src/site/mod.rs:292
 #: crates/ui-egui/src/site/plans.rs:58
 #: crates/ui-egui/src/site/plans.rs:163
 msgid "Indoor Plans"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:288
+#: crates/ui-egui/src/site/mod.rs:802
+msgid "Indoor Plans for These…"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:290
 msgid "Indoor Plans: the storeys, rooms, corridors, columns and doors OpenStreetMap maps inside the selected buildings, fetched from Overpass"
 msgstr ""
 
@@ -21698,7 +21706,7 @@ msgstr ""
 msgid "Most Rows"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:416
+#: crates/ui-egui/src/site/mod.rs:418
 msgid "Most of the world's data has a height about every 30 m; some countries' every 10 m or finer"
 msgstr ""
 
@@ -22843,7 +22851,7 @@ msgstr ""
 msgid "No sheet matches"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:390
+#: crates/ui-egui/src/site/mod.rs:392
 msgid "No site location is set. Draw the area on the map, or type a box of degrees: the site is placed at its centre."
 msgstr ""
 
@@ -24671,8 +24679,8 @@ msgstr ""
 msgid "Overlapping: {} and {}"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:473
-#: crates/ui-egui/src/site/mod.rs:737
+#: crates/ui-egui/src/site/mod.rs:475
+#: crates/ui-egui/src/site/mod.rs:753
 #: crates/ui-egui/src/site/plans.rs:85
 msgid "Overpass query"
 msgstr ""
@@ -25865,7 +25873,7 @@ msgstr "Vyberte protínající se čáry a potom klikněte do místa kóty."
 msgid "Pick more references, or click away from them where the dimension line goes; Tab steps over the faces, axes and corners of the element under the cursor. A picked reference clicked again is taken out, Backspace takes out the last, Esc starts over. Space steps Auto, Aligned, Horizontal, Vertical."
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:400
+#: crates/ui-egui/src/site/mod.rs:402
 msgid "Pick on Map…"
 msgstr ""
 
@@ -27608,7 +27616,7 @@ msgstr "Nula projektu"
 msgid "Project materials"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:438
+#: crates/ui-egui/src/site/mod.rs:440
 msgid "Projected coordinate system"
 msgstr ""
 
@@ -27820,7 +27828,7 @@ msgstr ""
 msgid "Query"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:767
+#: crates/ui-egui/src/site/mod.rs:783
 msgid "Query used"
 msgstr ""
 
@@ -35032,8 +35040,8 @@ msgid "Terrain Analysis: colour the ground in this view by height, slope, aspect
 msgstr ""
 
 #: crates/core/src/commands.rs:1976
-#: crates/ui-egui/src/site/mod.rs:354
-#: crates/ui-egui/src/site/mod.rs:662
+#: crates/ui-egui/src/site/mod.rs:356
+#: crates/ui-egui/src/site/mod.rs:665
 msgid "Terrain from Elevation Data"
 msgstr ""
 
@@ -35931,7 +35939,7 @@ msgstr "Grafická karta nemohla vykreslit 3D pohled ({}): je vykreslován proces
 msgid "The graphics card stopped responding: restart BIMCraft to draw the 3D view again"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:425
+#: crates/ui-egui/src/site/mod.rs:427
 msgid "The ground at the project's origin"
 msgstr ""
 
@@ -35967,7 +35975,7 @@ msgstr ""
 msgid "The groups below become folders, to rename, nest and fill by dragging. New views go at the top."
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:426
+#: crates/ui-egui/src/site/mod.rs:428
 msgid "The height above the sea the site has in Location"
 msgstr ""
 
@@ -35988,7 +35996,7 @@ msgstr ""
 msgid "The height of the first contour it crosses"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:468
+#: crates/ui-egui/src/site/mod.rs:470
 msgid "The heights come from Terrain Tiles, open data on AWS, and make a toposurface. They are for context, not for a survey: trees and roofs may be in them."
 msgstr ""
 
@@ -36596,7 +36604,7 @@ msgstr "Projekt by pak měl {} upozornění."
 msgid "The project {} won't find its index any more."
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:231
+#: crates/ui-egui/src/site/mod.rs:233
 msgid "The project's site has no place on Earth yet: give it a map system and its latitude and longitude in Manage > Project Location > Location first."
 msgstr ""
 
@@ -36608,11 +36616,11 @@ msgstr ""
 msgid "The project's toposurfaces and toposolids, or those selected, as LandXML surfaces"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:424
+#: crates/ui-egui/src/site/mod.rs:426
 msgid "The project's zero"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:657
+#: crates/ui-egui/src/site/mod.rs:659
 msgid "The project's zero is {} m above the sea"
 msgstr ""
 
@@ -36751,6 +36759,10 @@ msgstr ""
 msgid "The room's windows are too small for its floor. Add a window, or use larger windows."
 msgstr ""
 
+#: crates/ui-egui/src/site/mod.rs:804
+msgid "The rooms, inner walls and doors OpenStreetMap maps inside these buildings, if any, and their shell"
+msgstr ""
+
 #: crates/ui-egui/src/array.rs:219
 msgid "The rows are a whole number, 1 or more."
 msgstr ""
@@ -36859,11 +36871,11 @@ msgstr ""
 msgid "The site and its masses, with the building that stands on it"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:458
+#: crates/ui-egui/src/site/mod.rs:460
 msgid "The site location will be set to {}, {}, EPSG:{}, in the same undo step as the buildings."
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:456
+#: crates/ui-egui/src/site/mod.rs:458
 msgid "The site location will be set to {}, {}, EPSG:{}, in the same undo step as the terrain."
 msgstr ""
 
@@ -37512,13 +37524,13 @@ msgstr ""
 msgid "This BIMCraft has no network access"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:381
+#: crates/ui-egui/src/site/mod.rs:383
 #: crates/ui-egui/src/site/plans.rs:64
 msgid "This BIMCraft has no network access (BIMCRAFT_NO_NETWORK is set, or it runs in a sandbox that has none)."
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:545
-#: crates/ui-egui/src/site/mod.rs:617
+#: crates/ui-egui/src/site/mod.rs:547
+#: crates/ui-egui/src/site/mod.rs:619
 msgid "This BIMCraft has no network access."
 msgstr ""
 
@@ -39374,7 +39386,7 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr "Odemknout zarovnání"
 
-#: crates/core/src/commands.rs:30167
+#: crates/core/src/commands.rs:30166
 msgid "Unnamed"
 msgstr "Nepojmenovaný"
 
@@ -41123,7 +41135,7 @@ msgid "Winders:"
 msgstr ""
 
 #: crates/core/src/commands.rs:819
-#: crates/core/src/commands.rs:24297
+#: crates/core/src/commands.rs:24296
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:910
 #: crates/ui-egui/src/curtain.rs:719
@@ -43484,11 +43496,11 @@ msgstr ""
 msgid "{} buildings already have walls, floors or a roof made by face: Update to Face makes them follow the mass"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:671
+#: crates/ui-egui/src/site/mod.rs:680
 msgid "{} buildings made, {} updated, {} left out"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:682
+#: crates/ui-egui/src/site/mod.rs:691
 msgid "{} buildings with courtyards cut into {} pieces that leave them open"
 msgstr ""
 
@@ -43599,7 +43611,7 @@ msgstr ""
 msgid "{} copy"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:678
+#: crates/ui-egui/src/site/mod.rs:687
 msgid "{} courtyards filled in"
 msgstr ""
 
@@ -43673,11 +43685,11 @@ msgstr ""
 msgid "{} ended the session"
 msgstr "{} ukončil(a) relaci"
 
-#: crates/ui-egui/src/site/mod.rs:690
+#: crates/ui-egui/src/site/mod.rs:699
 msgid "{} entrances and exits placed on their buildings"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:693
+#: crates/ui-egui/src/site/mod.rs:702
 msgid "{} entrances are not on any building"
 msgstr ""
 
@@ -44000,12 +44012,12 @@ msgstr ""
 msgid "{} keys in use aren't among these keynotes."
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:724
+#: crates/ui-egui/src/site/mod.rs:740
 msgid "{} km²"
 msgstr ""
 
 #: crates/ui-egui/src/site/map.rs:468
-#: crates/ui-egui/src/site/mod.rs:431
+#: crates/ui-egui/src/site/mod.rs:433
 msgid "{} km² (at most {})"
 msgstr ""
 
@@ -44169,7 +44181,7 @@ msgstr ""
 msgid "{} of {} risers"
 msgstr "{} z {} stupňů"
 
-#: crates/ui-egui/src/site/mod.rs:740
+#: crates/ui-egui/src/site/mod.rs:756
 msgid "{} of {} tiles"
 msgstr ""
 
@@ -44214,11 +44226,11 @@ msgstr ""
 msgid "{} opened without {} fields this version doesn't know; saving it leaves them out."
 msgstr "{} byl otevřen bez {} polí, která tato verze nezná; při uložení budou vynechána."
 
-#: crates/ui-egui/src/site/mod.rs:696
+#: crates/ui-egui/src/site/mod.rs:705
 msgid "{} outlines kept: their parts cover too little of them"
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:687
+#: crates/ui-egui/src/site/mod.rs:696
 msgid "{} outlines replaced by their building parts"
 msgstr ""
 
@@ -44509,7 +44521,7 @@ msgstr ""
 msgid "{} unframed."
 msgstr ""
 
-#: crates/ui-egui/src/site/mod.rs:675
+#: crates/ui-egui/src/site/mod.rs:684
 msgid "{} used the default height"
 msgstr ""
 
@@ -44790,7 +44802,7 @@ msgstr "{}: `{}` není platná délka"
 #: crates/ui-egui/src/properties.rs:7687
 #: crates/ui-egui/src/site/landscape.rs:636
 #: crates/ui-egui/src/site/limits.rs:65
-#: crates/ui-egui/src/site/mod.rs:226
+#: crates/ui-egui/src/site/mod.rs:228
 #: crates/ui-egui/src/stairtype.rs:242
 #: crates/ui-rune/src/discipline/stairtype.rs:299
 msgid "{}: `{}` is not a number"

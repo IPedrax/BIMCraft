@@ -61,7 +61,7 @@ hold its levels and offsets and `Top Outline`, its corners as `x, y` parted by `
 ## Building shell
 
 `building_shell {ids, storeys?, storey_height?, walls?, floors?, roof?, doors?, shape?, angle?, height?, orientation?}` (`commands.rs`, the pure
-roof planning in `shell.rs`) makes, for each mass chosen (up to 200 a command, one check, one undo step): a wall on each plumb edge
+roof planning in `shell.rs`) makes, for each mass chosen (up to 1000 a command, one check, one undo step): a wall on each plumb edge
 (`wall_by_face`); **a floor at the base and over each storey** on the mass's own level at `base_offset + k x rise` (the storeys: `storeys`,
 else the mass's `OSM Levels`, else its height over `storey_height`, 3000; `rise` is `storey_height`, else the facade's height over their
 number), each marked `Mass Face` = `{mass, face: {storey: k, rise}}` so `update_by_face` re-places it (`massing::Face::Storey`); and a

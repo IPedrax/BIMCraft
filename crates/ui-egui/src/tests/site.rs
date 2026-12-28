@@ -670,6 +670,41 @@ fn an_import_selects_its_buildings_and_offers_build_shell_for_them() {
     assert_eq!(count(&h, "wall"), 4 + 8);
 }
 
+#[test]
+fn an_import_offers_indoor_plans_for_its_buildings_or_says_how_to_get_them() {
+    let import = |osm: Option<String>| {
+        let mut fake = Fake::new();
+        fake.osm = osm.unwrap_or(fake.osm);
+        let mut h = located(Arc::new(fake));
+        press(&mut h, "Site");
+        press(&mut h, "Import from OpenStreetMap");
+        fetch(&mut h);
+        until_fetched(&mut h);
+        h
+    };
+    let mut h = import(None);
+    h.state_mut().session.geo = Some(Arc::new(Fake { osm: indoor_reply(), ..Fake::new() }));
+    let rooms = count(&h, "room");
+    press(&mut h, "Indoor Plans for These…");
+    assert!(query_shown(&h).contains("way[\"indoor\"]"), "the Indoor Plans box");
+    fetch(&mut h);
+    until_fetched(&mut h);
+    assert_eq!(count(&h, "room") - rooms, 3);
+    // More buildings than it takes: the box says to select some.
+    let at = |x: f64, y: f64| format!(r#"{{"lat":{},"lon":{}}}"#, HOME.1 + y * 0.000_18, HOME.0 + x * 0.000_2);
+    let houses: Vec<String> = (0..=bimcraft_core::geo::MAX_PLANNED)
+        .map(|i| {
+            let x = i as f64 * 2.0;
+            let ring = [at(x, 0.0), at(x + 1.0, 0.0), at(x + 1.0, 1.0), at(x, 1.0), at(x, 0.0)].join(",");
+            format!(r#"{{"type":"way","id":{},"geometry":[{ring}],"tags":{{"building":"yes"}}}}"#, i + 1)
+        })
+        .collect();
+    let h = import(Some(format!(r#"{{"version":0.6,"elements":[{}]}}"#, houses.join(","))));
+    assert!(h.query_by_label("Indoor Plans for These…").is_none());
+    assert!(h.query_by_label_contains("select up to 20 of them").is_some());
+    assert!(h.query_by_label("Build Shell for These…").is_some());
+}
+
 /// The first house's own inside: two rooms and the door between them, on the ground, and one room over both.
 fn indoor_reply() -> String {
     let at = |x: f64, y: f64| format!(r#"{{"lat":{},"lon":{}}}"#, HOME.1 + y * 0.000_18, HOME.0 + x * 0.000_2);

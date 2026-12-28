@@ -239,9 +239,8 @@ fn what_cannot_be_shelled_is_refused_and_the_project_stays_as_it_was() {
     assert!(refused(&mut s, json!({"ids": [m], "colour": "red"})).contains("colour"), "an unknown key is an error");
     assert_eq!(s.model.elements.len(), before);
     // More masses than one command shells.
-    let ids: Vec<Id> = (0..=crate::commands::MAX_SHELL as i32)
-        .map(|i| mass(&mut s, &[[20000 + i * 100, 0], [20050 + i * 100, 0], [20050 + i * 100, 50]], 3000))
-        .collect();
+    let one = s.model.elements[&m].clone();
+    let ids: Vec<Id> = (0..=crate::commands::MAX_SHELL).map(|_| s.model_mut().insert(one.clone())).collect();
     assert!(refused(&mut s, json!({"ids": ids})).contains(&crate::commands::MAX_SHELL.to_string()));
 }
 

@@ -58,7 +58,7 @@ msgstr "Затвердив"
 msgid "Arc"
 msgstr "Сектор поливу"
 
-#: crates/core/src/commands/osm_plans.rs:214
+#: crates/core/src/commands/osm_plans.rs:212
 #: crates/core/src/schedule.rs:1020
 #: crates/core/src/schedule.rs:1113
 #: crates/core/src/tag_types.rs:912
@@ -411,8 +411,8 @@ msgid "Copper"
 msgstr "Мідь"
 
 #: crates/core/src/commands.rs:5178
-#: crates/core/src/commands.rs:29532
-#: crates/core/src/commands.rs:29773
+#: crates/core/src/commands.rs:29531
+#: crates/core/src/commands.rs:29772
 msgid "Copy"
 msgstr "Копіювати"
 
@@ -420,7 +420,7 @@ msgstr "Копіювати"
 msgid "Copy to Clipboard"
 msgstr "Копіювати в буфер обміну"
 
-#: crates/core/src/commands/osm_plans.rs:213
+#: crates/core/src/commands/osm_plans.rs:211
 msgid "Corridor"
 msgstr "Коридор"
 
@@ -529,7 +529,7 @@ msgstr "Знесення"
 msgid "Density"
 msgstr "Щільність"
 
-#: crates/core/src/commands.rs:29576
+#: crates/core/src/commands.rs:29575
 msgid "Dependent"
 msgstr "Залежний"
 
@@ -555,7 +555,7 @@ msgid "Desk"
 msgstr "Письмовий стіл"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:29168
+#: crates/core/src/commands.rs:29167
 msgid "Detail"
 msgstr "Деталь"
 
@@ -592,7 +592,7 @@ msgstr "Розподільний щит"
 msgid "Distribution System"
 msgstr "Система розподілу"
 
-#: crates/core/src/commands.rs:24297
+#: crates/core/src/commands.rs:24296
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:909
 msgid "Door"
@@ -626,7 +626,7 @@ msgstr "Подвійне навісне"
 msgid "Down Conductor"
 msgstr "Струмовідвід"
 
-#: crates/core/src/commands.rs:29239
+#: crates/core/src/commands.rs:29238
 msgid "Drafting"
 msgstr "Креслярський вид"
 
@@ -674,9 +674,9 @@ msgstr "Електрика: освітлення"
 msgid "Electrical Power"
 msgstr "Електрика: живлення"
 
-#: crates/core/src/commands.rs:28878
-#: crates/core/src/commands.rs:28909
-#: crates/core/src/commands.rs:37655
+#: crates/core/src/commands.rs:28877
+#: crates/core/src/commands.rs:28908
+#: crates/core/src/commands.rs:37654
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Фасад"
@@ -834,14 +834,14 @@ msgstr "Скло"
 msgid "Grade"
 msgstr "Сорт"
 
-#: crates/core/src/commands.rs:24161
-#: crates/core/src/commands.rs:24186
-#: crates/core/src/commands.rs:24189
+#: crates/core/src/commands.rs:24160
+#: crates/core/src/commands.rs:24185
+#: crates/core/src/commands.rs:24188
 #: crates/core/src/table.rs:584
 msgid "Graphic"
 msgstr "Ескіз"
 
-#: crates/core/src/commands.rs:24298
+#: crates/core/src/commands.rs:24297
 msgid "Graphic Schedule"
 msgstr "графічна відомість"
 
@@ -1110,8 +1110,8 @@ msgstr "Довжина"
 msgid "Letters"
 msgstr "Літери"
 
-#: crates/core/src/commands/osm_plans.rs:196
-#: crates/core/src/commands/osm_plans.rs:441
+#: crates/core/src/commands/osm_plans.rs:194
+#: crates/core/src/commands/osm_plans.rs:439
 #: crates/core/src/commands.rs:16041
 #: crates/core/src/model.rs:9610
 #: crates/core/src/takeoff.rs:314
@@ -1247,7 +1247,7 @@ msgid "Membrane"
 msgstr "Мембрана"
 
 #: crates/core/src/commands.rs:8729
-#: crates/core/src/commands.rs:34880
+#: crates/core/src/commands.rs:34879
 #: crates/core/src/curtain.rs:336
 #: crates/core/src/family.rs:5569
 #: crates/core/src/model.rs:12176
@@ -1818,8 +1818,8 @@ msgstr "Дах: лобова дошка"
 msgid "Roof: Gutter"
 msgstr "Дах: ринва"
 
-#: crates/core/src/commands/osm_plans.rs:215
-#: crates/core/src/commands.rs:22026
+#: crates/core/src/commands/osm_plans.rs:213
+#: crates/core/src/commands.rs:22025
 #: crates/core/src/rooms/unplaced.rs:90
 #: crates/core/src/tag_types.rs:911
 msgid "Room"
@@ -1945,8 +1945,8 @@ msgstr "Стяжка"
 msgid "Seat Height"
 msgstr "Висота сидіння"
 
-#: crates/core/src/commands.rs:28762
-#: crates/core/src/commands.rs:37654
+#: crates/core/src/commands.rs:28761
+#: crates/core/src/commands.rs:37653
 #: crates/core/src/schedule.rs:1892
 #: crates/core/src/schedule.rs:1920
 msgid "Section"
@@ -2164,7 +2164,7 @@ msgstr "Квадратний"
 msgid "Stair"
 msgstr "Сходи"
 
-#: crates/core/src/commands/osm_plans.rs:212
+#: crates/core/src/commands/osm_plans.rs:210
 msgid "Stairs"
 msgstr "Сходи"
 
@@ -2360,7 +2360,7 @@ msgstr "Розмір блока"
 msgid "Unit Width"
 msgstr "Ширина блока"
 
-#: crates/core/src/commands.rs:30167
+#: crates/core/src/commands.rs:30166
 msgid "Unnamed"
 msgstr "Без назви"
 
@@ -2522,7 +2522,7 @@ msgstr "Ширина"
 msgid "Width 2"
 msgstr "Ширина 2"
 
-#: crates/core/src/commands.rs:24297
+#: crates/core/src/commands.rs:24296
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:910
 msgid "Window"

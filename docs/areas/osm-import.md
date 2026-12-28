@@ -82,7 +82,7 @@ Each keeps the project parameters `OSM Id` (`way/123`), `OSM Building`, `OSM Nam
 the command). **Importing again** updates a mass with the same `OSM Id` in place (same id and GUID, so walls made from it keep their
 link; what you added to its parameters stays); `replace: false` makes new ones. Masses with other ids are never touched.
 
-**Walls on request**: `detail: ["way/123", …]` (up to 200) also runs `building_shell` on those masses (the reply's `detail` says what
+**Walls on request**: `detail: ["way/123", …]` (up to 1000) also runs `building_shell` on those masses (the reply's `detail` says what
 was made, what was skipped because it has a shell already, and the notes). Everything else stays a mass: a district of thousands is one command, one model check, one undo step.
 
 ## Entrances, doors and exits
@@ -100,7 +100,7 @@ characters. The reply counts `entrances` (placed), `entrances_by_kind`, `entranc
 
 `osm_floor_plans {ids}` (`commands/osm_plans.rs`; the pure part is `osm/indoor.rs`; tests `osm_plans_tests.rs`) makes what is mapped inside
 the buildings chosen, by the Simple Indoor Tagging scheme (https://wiki.openstreetmap.org/wiki/Simple_Indoor_Tagging), building by building:
-any mass that is a piece or a part of a building stands for the whole of it, up to 20 masses a command. The indoor data is a file's
+any mass that is a piece or a part of a building stands for the whole of it, up to 20 buildings a command (`geo::MAX_PLANNED`). The indoor data is a file's
 (`path`, `data`), or fetched for the buildings' own box and ten metres round it (`geo::indoor_query`, [geofetch](geofetch.md#buildings)). A
 building with nothing in it, which is most of them, is refused and nothing changes. All of it is one undo step, with the data's credit.
 

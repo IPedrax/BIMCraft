@@ -7,14 +7,12 @@ use super::{
     MAX_FILE, Mapped, OSM_CREDIT, R, Session, Value, bad, building_shell, credit_data, cut_doors, declare_text, delete_ids, flag, flag_or,
     ids_param, json, level, num, only, param_number, read_text_file, room, room_separator, string, wall, window,
 };
-use crate::geo::{Bbox, Projector};
+use crate::geo::{Bbox, MAX_PLANNED, Projector};
 use crate::geom::{self, P2, Region};
 use crate::massing::{self, Face};
 use crate::model::{Element, Guid, Id, MAX_COORD, Mass, Model};
 use crate::osm::indoor::{self, Indoor, Kind, Space, Standing};
 
-/// The most masses one command takes: one box is fetched for them all.
-const MAX_BUILDINGS: usize = 20;
 /// The most elements one command makes.
 const MAX_MADE: usize = 20_000;
 /// The parameter that says which building's floor plans an element is of: the building's OSM id.
@@ -73,9 +71,6 @@ fn buildings(c: &str, m: &Model, ids: &[Id]) -> Result<Vec<Building>, String> {
     if ids.is_empty() {
         return Err(bad(c, "`ids` [id, …] is required: the buildings' masses, as `import_osm` makes them"));
     }
-    if ids.len() > MAX_BUILDINGS {
-        return Err(bad(c, format!("{} masses is more than the {MAX_BUILDINGS} one command takes: give fewer `ids`", ids.len())));
-    }
     let mut wanted = Vec::new();
     for id in ids {
         let Some(Element::Mass(ms)) = m.elements.get(*id) else { return Err(bad(c, format!("{id} isn't a mass"))) };
@@ -84,6 +79,9 @@ fn buildings(c: &str, m: &Model, ids: &[Id]) -> Result<Vec<Building>, String> {
         })?;
         if !wanted.contains(&osm_id) {
             wanted.push(osm_id);
+        }
+        if wanted.len() > MAX_PLANNED {
+            return Err(bad(c, format!("more than {MAX_PLANNED} buildings, the most one command takes: choose fewer (`ids`)")));
         }
     }
     let mut masses: BTreeMap<String, Vec<(Id, Mass)>> = BTreeMap::new();

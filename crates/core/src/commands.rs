@@ -1168,7 +1168,7 @@ pub static ALL: &[Command] = &[
          what makes it `height` mm tall (else `OSM Roof Angle`, `OSM Roof Height`), else 30; a gabled one has its ridge along \
          the footprint's longer side, or across it with `orientation: \"across\"`, and the walls at its upright ends rise to it; \
          and a door where the mass's `OSM Entrances` says OpenStreetMap maps an entrance, of the project's door type nearest its \
-         width. `walls`, `floors`, `roof`, `doors` (all true) leave one out. Up to 200 masses at a time, in one step; one that has walls, floors or a roof made by face already is \
+         width. `walls`, `floors`, `roof`, `doors` (all true) leave one out. Up to 1000 masses at a time, in one step; one that has walls, floors or a roof made by face already is \
          skipped (`update_by_face` makes them follow the mass). Ordinary elements from then on, marked as the by-face ones are",
         building_shell,
     ),
@@ -1182,7 +1182,7 @@ pub static ALL: &[Command] = &[
          and each `indoor=wall`, neighbours' shared edge once, and round corridors, with room separation lines where a corridor or an \
          area opens on another; a column for each `indoor=column`; a door at each door node, a passage at `door=no`; a window at each `window` node, in the outer wall or partition it is on, by its \
          `window:width`, `window:height` and `window:breast` (the sill); and a room for each, named by its `name`, else its `room`, and numbered by its `ref`. `ids` \
-         are up to 20 masses; any piece or part of a building is the whole of it. With no `path` or `data` (as `import_osm`'s) it is fetched \
+         are the masses of up to 20 buildings; any piece or part of a building is the whole of it. With no `path` or `data` (as `import_osm`'s) it is fetched \
          from Overpass, which needs a build with network access. Storeys are `storey_height` apart, else as the building's shell has \
          them, else its height over its `OSM Levels`, else 3000 mm. `type` is the partitions' wall type, else the project's thinnest. `shell` \
          (true) runs `building_shell` first for a building with none; partitions stop at the outer walls and never double them. A \
@@ -21083,9 +21083,8 @@ const MAX_SPLIT_CORNERS: usize = 200;
 /// The parameter that says which outline a building part belongs to.
 const OSM_PART_OF: &str = "OSM Part Of";
 
-/// The most masses one `building_shell` makes a shell for: a shell is about eleven elements, and every pitched roof is laid out
-/// again by each check after it.
-pub(crate) const MAX_SHELL: usize = 200;
+/// The most masses one `building_shell` makes a shell for: an old town's worth. A shell is about eleven elements.
+pub(crate) const MAX_SHELL: usize = 1000;
 
 /// The text of the file `path` names (relative to the project's folder), up to [`MAX_FILE`].
 fn read_text_file(s: &Session, c: &str, path: &str) -> Result<String, String> {

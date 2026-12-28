@@ -172,6 +172,30 @@ fn a_building_with_nothing_mapped_in_it_is_refused_and_left_as_it_was() {
 }
 
 #[test]
+fn a_building_of_many_parts_is_one_building_and_only_so_many_are_taken() {
+    let most = crate::geo::MAX_PLANNED as i64;
+    let mut parts = vec![rect(1, 0.0, 0.0, 60.0, 10.0, r#""building":"yes","height":"6""#)];
+    parts.extend((0..most + 10).map(|i| {
+        let x = i as f64 * 2.0;
+        rect(100 + i, x, 0.0, x + 2.0, 10.0, r#""building:part":"yes","height":"6""#)
+    }));
+    let mut s = Session::new();
+    crate::geo_tests::locate(&mut s, HOME.0, HOME.1);
+    let ids = run(&mut s, "import_osm", json!({"data": file(&parts)}))["ids"].clone();
+    assert_eq!(ids.as_array().unwrap().len() as i64, most + 10, "a mass for each part");
+    let inside = rect(200, 2.0, 2.0, 8.0, 8.0, r#""indoor":"room","level":"0""#);
+    let r = run(&mut s, "osm_floor_plans", json!({"ids": ids, "data": file(&[inside])}));
+    assert_eq!((r["buildings"].as_array().unwrap().len(), r["rooms"].clone()), (1, json!(1)));
+
+    let houses: Vec<String> =
+        (0..=most).map(|i| rect(i + 1, i as f64 * 20.0, 0.0, i as f64 * 20.0 + 10.0, 10.0, r#""building":"yes""#)).collect();
+    let mut s = Session::new();
+    crate::geo_tests::locate(&mut s, HOME.0, HOME.1);
+    let ids = run(&mut s, "import_osm", json!({"data": file(&houses)}))["ids"].clone();
+    assert!(refused(&mut s, json!({"ids": ids, "data": school()})).contains(&format!("more than {most} buildings")));
+}
+
+#[test]
 fn plans_are_made_once_and_again_only_when_asked_to() {
     let (mut s, mass, _) = project();
     run(&mut s, "osm_floor_plans", json!({"ids": [mass], "data": school()}));

@@ -165,6 +165,7 @@ impl BimApp {
             credit: v["attribution"].as_str().map(str::to_string),
             query: v["fetched"]["query"].as_str().map(str::to_string),
             masses: Vec::new(),
+            plans: false,
         });
     }
 }

@@ -131,6 +131,7 @@ impl BimApp {
         if more > 0 {
             lines.push(tf("… and {} more", &[&more.to_string()]));
         }
-        self.site.said = Some(Said { title: t("Build Shell").to_string(), lines, credit: None, query: None, masses: Vec::new() });
+        self.site.said =
+            Some(Said { title: t("Build Shell").to_string(), lines, credit: None, query: None, masses: Vec::new(), plans: false });
     }
 }
