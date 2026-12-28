@@ -623,7 +623,12 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 45 also: a graphic schedule may show a piece of wall round each opening (`GraphicSchedule::wall_around`); a build without
 /// it leaves the value out, says so, and draws the openings bare.
-pub const FORMAT: u32 = 45;
+///
+/// 58: a dimension type says whether its dimensions move a narrow number past their witness lines
+/// (`DimensionType::auto_text_outside`), and a dimension only where it differs. A build that reads up to 57 would leave the
+/// type's out and move the numbers it keeps inside, so it refuses a file of 58 as newer. An older file's types say yes, as every
+/// dimension did that didn't say no, so it needs no step.
+pub const FORMAT: u32 = 58;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -2464,9 +2469,10 @@ pub struct Dimension {
     /// they meet and never on paper.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub alignment: bool,
-    /// Whether a number too wide for its segment moves past the outer witness line; on unless turned off.
-    #[serde(default = "yes", skip_serializing_if = "is_yes")]
-    pub auto_text_outside: bool,
+    /// Whether a number too wide for its segment moves past the outer witness line, where it isn't as its type says
+    /// ([`crate::dims::DimensionType::auto_text_outside`], [`Model::text_outside`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_text_outside: Option<bool>,
 }
 
 impl Default for Dimension {
@@ -2490,7 +2496,7 @@ impl Default for Dimension {
             equal: false,
             locked: Vec::new(),
             alignment: false,
-            auto_text_outside: true,
+            auto_text_outside: None,
         }
     }
 }
@@ -15570,6 +15576,12 @@ impl Model {
     /// The type dimension `d` draws in: its own, else (a type deleted while a command runs) one as a project starts with.
     pub fn dimension_type(&self, d: &Dimension) -> crate::dims::DimensionType {
         self.dimension_types.get(&d.type_name).cloned().unwrap_or_default()
+    }
+
+    /// Whether dimension `d` moves a number too wide for its segment past the outer witness line: as it says itself, else as its
+    /// type does.
+    pub fn text_outside(&self, d: &Dimension) -> bool {
+        d.auto_text_outside.unwrap_or_else(|| self.dimension_type(d).auto_text_outside)
     }
 
     /// A length as a dimension of type `t` reads it ([`crate::dims::DimensionType::length`]), without zero feet where the

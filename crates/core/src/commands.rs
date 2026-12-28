@@ -3371,7 +3371,8 @@ pub static ALL: &[Command] = &[
          gap_to_element|fixed (Witness Line Control), `witness_length` when fixed (5), `witness_gap` off what it measures \
          (0.6), `witness_extension` past the dimension line (0.8), `centre_mark` on radial and diameter ones. Text: `font` (as \
          text types take; Arial), `text_size` (2.5), `bold`, `italic`, `underline`, `width_factor` (1), `text_offset` off \
-         the line (1), `background` opaque|transparent, `read` up_then_left|up_then_right (Read Convention), `units` (mm, cm, \
+         the line (1), `auto_text_outside` (true: a number too wide for its segment moves past the outer witness line; a \
+         dimension may differ, by `modify`), `background` opaque|transparent, `read` up_then_left|up_then_right (Read Convention), `units` (mm, cm, \
          m, in, ft, ft-in; null for the project's) and `decimals` (0 to 6; null as the units show), `radius_symbol` (R), \
          `diameter_symbol` (Ø), `equality_text` (EQ). A new one starts as `like` says, else as the default. A project starts \
          with `Diagonal - 2.5mm Arial` (aligned, linear, angular and arc length dimensions start in it) and `Arrow - 2.5mm \
@@ -8601,7 +8602,7 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
         Element::Dimension(d) => {
             extra.insert("values".into(), json!(m.dimension_values(d).into_iter().map(hundredth).collect::<Vec<_>>()));
             extra.insert("labels".into(), json!(m.dimension_labels(d)));
-            extra.insert("auto_text_outside".into(), json!(d.auto_text_outside));
+            extra.insert("auto_text_outside".into(), json!(m.text_outside(d)));
         }
         // A shared nested instance (T6b): what it is part of, and its family's values for its type.
         Element::Nested(n) => {
@@ -22349,10 +22350,13 @@ fn dimension(s: &mut Session, p: &Value) -> R {
         equal: false,
         locked: Vec::new(),
         alignment: false,
-        auto_text_outside: flag_or(c, p, "auto_text_outside", true)?,
+        auto_text_outside: None,
     };
+    // Its own only where it isn't as its type has it, whose changes it follows then.
+    let by_type = m.text_outside(&d);
+    let auto_text_outside = flag_or(c, p, "auto_text_outside", by_type)?;
+    let d = Dimension { auto_text_outside: Some(auto_text_outside).filter(|own| *own != by_type), ..d };
     let values: Vec<f64> = m.dimension_values(&d).into_iter().map(hundredth).collect();
-    let auto_text_outside = d.auto_text_outside;
     let id = s.model_mut().insert(Element::Dimension(d));
     Ok(json!({"id": id, "values": values, "auto_text_outside": auto_text_outside}))
 }
@@ -35642,6 +35646,13 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
                     obj.remove("top_level");
                     obj.remove("top_offset");
                     continue;
+                }
+                // As its type has it, a dimension goes back to following the type.
+                "auto_text_outside" if matches!(e, Element::Dimension(_)) => {
+                    let Element::Dimension(d) = e else { continue };
+                    let type_name = fields.get("type").and_then(Value::as_str).unwrap_or(&d.type_name);
+                    let by_type = m.dimension_types.get(type_name).is_none_or(|t| t.auto_text_outside);
+                    if *val == json!(by_type) { Value::Null } else { val.clone() }
                 }
                 "work_plane" if matches!(e, Element::Component(_)) && json!(m.work_plane_name_of(e)) == *val => continue,
                 // One slope for every edge of a ceiling.
