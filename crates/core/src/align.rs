@@ -155,6 +155,7 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         | Element::Spot(_)
         | Element::Tag(_)
         | Element::Rebar(_)
+        | Element::Part(_)
         | Element::Circuit(_)
         | Element::Annotation(_)
         | Element::NorthArrow(_) => Vec::new(),

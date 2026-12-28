@@ -262,7 +262,7 @@ fn into_view(e: &mut Element, view: Guid, frame: &Frame, section: bool) {
 }
 
 /// The elements a copy of `ids` takes: those, with what is hosted in them (a wall's doors and windows, a stair's railings,
-/// what's on a floor's face), as Revit copies a host with what it hosts; and what can't be copied, and why.
+/// what's on a floor's face, an element's parts), as Revit copies a host with what it hosts; and what can't be copied, and why.
 fn taken(m: &Model, ids: &[Id]) -> Result<(BTreeSet<Id>, Vec<String>), String> {
     let mut take = BTreeSet::new();
     let mut left_out = Vec::new();
@@ -306,6 +306,17 @@ fn taken(m: &Model, ids: &[Id]) -> Result<(BTreeSet<Id>, Vec<String>), String> {
     }
     // A dormer's roof and walls bring the cut under them, as they do copied in place.
     take.extend(crate::dormer_cut::copied_with(m, take.iter().copied().collect()).unwrap_or_default());
+    // A part has no place of its own: it goes with what it is a part of, found once everything hosted is.
+    let hosts: BTreeSet<Guid> = take.iter().map(|id| m.guid(*id)).collect();
+    take.retain(|id| match m.elements.get(*id) {
+        Some(Element::Part(p)) if !hosts.contains(&p.host) => {
+            left_out.push(format!("part {id}: copy element {}, which it is a part of", m.shown(p.host)));
+            false
+        }
+        _ => true,
+    });
+    let parts: Vec<Id> = take.iter().flat_map(|id| m.parts_of(*id)).collect();
+    take.extend(parts);
     if take.is_empty() {
         return Err(match left_out.first() {
             Some(why) => format!("nothing to copy: {why}"),

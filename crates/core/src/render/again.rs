@@ -157,6 +157,7 @@ fn inert(e: &Element) -> bool {
             | Element::DetailView(_)
             | Element::PlanView(_)
             | Element::Circuit(_)
+            | Element::Part(_)
             | Element::PanelSchedule(_)
             | Element::RebarDetail(_)
             | Element::ColumnSchedule(_)

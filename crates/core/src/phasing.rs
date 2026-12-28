@@ -194,11 +194,12 @@ pub fn index(m: &Model, name: &str) -> Option<usize> {
 }
 
 /// The value of built-in parameter `key` an element has: its own, or a door's or window's none, its
-/// wall's.
+/// wall's, and a part's none, that of what it is a part of.
 pub fn value<'a>(m: &'a Model, e: &'a Element, key: &str) -> Option<&'a str> {
     let own = e.params().and_then(|p| p.get(key)).and_then(Value::as_str);
     own.or_else(|| match e {
         Element::Door(o) | Element::Window(o) => m.wall(o.host)?.params.get(key)?.as_str(),
+        Element::Part(p) => m.elements.get(p.host)?.params()?.get(key)?.as_str(),
         _ => None,
     })
 }
@@ -272,8 +273,8 @@ pub fn drawn_in(m: &Model, status: Status, new: Option<&str>) -> Result<(Option<
 
 /// Gives element `id` the status `status` (new, existing or demolished) in the phase at `at`, the one before it being
 /// what stands: new is made in it; existing and demolished stand from before it (the phase they were made in, if that
-/// is before, else the one before), and are taken down in it or not. A door or window is given a phase of its own, so it
-/// no longer follows its wall. Refused for an element that holds no phase, or the temporary status.
+/// is before, else the one before), and are taken down in it or not. A door, a window or a part is given a phase of its own,
+/// so it no longer follows its host. Refused for an element that holds no phase, or the temporary status.
 pub fn give_status(m: &mut Model, id: Id, status: Status, at: usize) -> Result<(), String> {
     give_status_down(m, id, status, at, None)
 }
@@ -285,7 +286,7 @@ pub fn give_status_down(m: &mut Model, id: Id, status: Status, at: usize, down: 
     if e.params().is_none() {
         return Err(format!("{id} ({}) holds no phase: it belongs to a view or to the whole project", e.category()));
     }
-    let follows = matches!(e, Element::Door(_) | Element::Window(_));
+    let follows = matches!(e, Element::Door(_) | Element::Window(_) | Element::Part(_));
     let made = value(m, e, CREATED).and_then(|n| index(m, n)).unwrap_or(0);
     let existing = if at >= 2 && m.phases[at - 1] == m.language.word(msg!("Demolition")) { at - 2 } else { at - 1 };
     let created = match status {
@@ -469,11 +470,14 @@ fn set_held(m: &mut Model, key: &str, old: &str, new: &str) {
 /// Name the first phase in what was made in it, which holds no value: before another comes first, or it goes.
 pub(crate) fn pin_first(m: &mut Model) {
     let Some(first) = m.phases.first().cloned() else { return };
-    // A door or window follows its wall, which is named here too.
+    // A door or window follows its wall, and a part what it is a part of, which are named here too.
     let loose: Vec<Id> = m
         .elements
         .iter()
-        .filter(|(_, e)| !matches!(e, Element::Door(_) | Element::Window(_)) && e.params().is_some() && value(m, e, CREATED).is_none())
+        .filter(|(_, e)| {
+            let follows = matches!(e, Element::Door(_) | Element::Window(_) | Element::Part(_));
+            !follows && e.params().is_some() && value(m, e, CREATED).is_none()
+        })
         .map(|(id, _)| *id)
         .collect();
     for id in loose {

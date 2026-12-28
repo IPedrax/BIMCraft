@@ -44,7 +44,7 @@ Every placed element has a Level and an Elevation from Level (`schedule::FROM_LE
 is on, else the highest building story at or below it, worked out and never stored ([levels](levels-walls-roofs.md)); the
 elevation is how high it stands over that level by the point its own height setting measures: a window's or a door's bottom, a
 wall's, a column's or a stair's base, a floor's top, a ceiling's or a soffit's underside, a
-downspout's foot, a run's centre line at its lower end. A fascia and a gutter stand as their roof does.
+downspout's foot, a run's centre line at its lower end. A fascia and a gutter stand as their roof does, and a part as its host.
 
 Windows joined into one (`window_units.rs`) are worked out, never stored: `Model::window_units(wall)` reads one wall's openings, kept
 until the elements, types or families change. Two are of one unit when a gap of up to 25 mm parts them side by side with their heads or
@@ -85,7 +85,7 @@ and whose height holds it, so an outlet on a wall's face is in the room on that 
 `room_name`; a component outside every room, or over or under it, has none.
 A multi-category schedule (`of: "multicategory"`, `schedule::MULTI`, as Revit's Multi-Category Schedule) has a row for each
 element of the categories it lists (`Schedule::categories`; none, every built one, `schedule::built`: not rooms, levels,
-masses, mass floors, framing members and sheets) and the fields they share (`SHARED`): Category (the element's, as elements name theirs), Family, Type, Level, Count,
+masses, mass floors, framing members, sheets and parts, which are counted in what they are parts of) and the fields they share (`SHARED`): Category (the element's, as elements name theirs), Family, Type, Level, Count,
 Width, Height, Length, Thickness, Area and Openings Area, each its own category's field of that name where it has one
 holding the same and empty where not; a door's or a window's area is width by height. A wall's, floor's, ceiling's and
 roof's Area is the net surface `Model::quantities` works out (a wall's one face; a slab's or roof's surface by its slope),

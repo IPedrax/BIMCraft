@@ -408,6 +408,7 @@ pub fn category(category: &str, several: bool) -> String {
         "shaft" => (msg!("category", "Shaft Opening"), msg!("category-plural", "Shaft Openings")),
         "mass" => (msg!("category", "Mass"), msg!("category-plural", "Masses")),
         "material" => (msg!("category", "Material"), msg!("category-plural", "Materials")),
+        "part" => (msg!("category", "Building Part"), msg!("category-plural", "Building Parts")),
         "toposolid" => (msg!("category", "Toposolid"), msg!("category-plural", "Toposolids")),
         "toposurface" => (msg!("category", "Toposurface"), msg!("category-plural", "Toposurfaces")),
         "region" => (msg!("category", "Filled Region"), msg!("category-plural", "Filled Regions")),

@@ -2682,7 +2682,7 @@ pub(crate) fn boxes_overlap(a: &[[P3; 3]], b: &[[P3; 3]]) -> bool {
     (0..3).all(|i| lo[i] < w[i] && v[i] < hi[i])
 }
 
-fn mesh_volume(tris: &[[P3; 3]]) -> f64 {
+pub(crate) fn mesh_volume(tris: &[[P3; 3]]) -> f64 {
     let base = tris.first().map_or([0.0; 3], |t| t[0]);
     tris.iter()
         .map(|t| {
@@ -3284,7 +3284,7 @@ pub(crate) fn level_slice(tris: &[[P3; 3]], z: f64) -> Vec<Vec<P2>> {
 }
 
 /// The corners of the box round `tris`.
-fn tri_box(tris: &[[P3; 3]]) -> (P3, P3) {
+pub(crate) fn tri_box(tris: &[[P3; 3]]) -> (P3, P3) {
     tris.iter().flatten().fold(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]), |(lo, hi), p| {
         (std::array::from_fn(|k| lo[k].min(p[k])), std::array::from_fn(|k| hi[k].max(p[k])))
     })

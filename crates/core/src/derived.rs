@@ -116,8 +116,9 @@ fn found_otherwise(e: &Element) -> bool {
             | Element::StructuralColumn(_)
             | Element::FramingSystem(_)
             | Element::Tag(_)
-            // A 3D view's own: no plan shows it.
+            // A 3D view's own, and what no view draws: no plan shows them.
             | Element::Dimension3D(_)
+            | Element::Part(_)
     )
 }
 

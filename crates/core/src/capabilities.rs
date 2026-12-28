@@ -99,6 +99,12 @@ pub static ALL: &[Capability] = &[
         docs: &["docs/areas/levels-walls-roofs.md"],
     },
     Capability {
+        topic: "parts",
+        question: "How do I take a wall, floor, ceiling or roof apart into its layers, and measure and schedule each one?",
+        commands: &["create_parts", "part", "parts", "schedule"],
+        docs: &["docs/areas/parts.md", "docs/areas/schedules.md"],
+    },
+    Capability {
         topic: "roofs",
         question: "How do I make a roof with its soffits, fascias, gutters and dormers?",
         commands: &[

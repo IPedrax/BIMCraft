@@ -119,6 +119,7 @@ One line per module: what it owns. Its write-up is in `docs/areas/`.
 - The spatial core ([plan](docs/spatial-core-plan.md); each module in [crates/core/CLAUDE.md](crates/core/CLAUDE.md)): `derived.rs`, `rooms.rs`, `shared.rs`, `bounds.rs`, `family/bounds.rs`, `ids/revisions.rs`, `view3d/update.rs`, `view3d/fragments.rs`, `oracle_tests.rs`, `crosscheck.rs`.
 - `symbol_set.rs`: symbol sets, plan symbols `symbol_set` loads on demand (IEC 60617's, `data/iec-60617-symbols.json`; [families](docs/areas/families.md)).
 - `materials.rs`, `ral.rs`, `standard_colors.rs`: [materials](docs/areas/materials.md). `priority.rs`: [material priorities](docs/areas/material-priorities.md). `material_use.rs`: what a selection is made of.
+- `parts.rs`: [elements' parts](docs/areas/parts.md).
 - The sizing and checking commands, each by its standard, a module each, listed in [structure and MEP](docs/areas/structure-and-mep.md#sizing-and-checking-commands); their rules are the project's building codes' MEP](docs/areas/structure-and-mep.md#sizing-and-checking-commands).
 - `water.rs`, `reservoir.rs`: `water_size`, cold water by NBR 5626, and `reservoir_size`, its reservation. `plumbing.rs`: the fixtures library, a section of the plumbing code, which they and `drain_size` read.
 - `routing/`: pipes', ducts', trays' and conduits' segments, sizes, preferences, ports, fitting contract, built-in fittings and solver ([routing](docs/areas/routing.md)). `network.rs`: one carrier's network, never stored. `irrigation/`: [irrigation](docs/areas/irrigation.md).

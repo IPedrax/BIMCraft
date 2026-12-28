@@ -152,6 +152,7 @@ pub fn kind_of(_m: &Model, e: &Element) -> Result<Kind, String> {
         E::GraphicLegend(_) => Err("a graphic legend is placed on its own in a drafting view, not in a group".into()),
         E::ProjectInfo(_) => Err("the project's information is no group's".into()),
         E::Nested(_) => Err("a shared nested instance is part of its host: group the host".into()),
+        E::Part(_) => Err("a part goes with the element it is a part of, and neither goes in a group".into()),
     }
 }
 

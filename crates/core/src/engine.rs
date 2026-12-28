@@ -965,7 +965,7 @@ impl Session {
         let params = named.as_ref().unwrap_or(params);
         let before = Arc::clone(&self.model);
         let verified = self.verified.as_ref().is_some_and(|v| Arc::ptr_eq(v, &before));
-        let (run, first_new, session) = (cmd.run, self.model.next_id, self.made_in());
+        let (run, first_new, session, editing) = (cmd.run, self.model.next_id, self.made_in(), self.group_edit.clone());
         let mut along = crate::sheet::Along::default();
         let result = catch_unwind(AssertUnwindSafe(|| run(self, params)))
             .unwrap_or_else(|p| Err(format!("internal error in `{}`: {}", cmd.id, panic_text(p.as_ref()))))
@@ -1420,9 +1420,11 @@ impl Session {
         let tags = std::mem::take(&mut self.tags_gone);
         match result {
             Err(e) => {
-                // A refused command changes nothing: not the model, nor the phase and the option it asked the session for.
+                // A refused command changes nothing: not the model, nor the phase and the option it asked the session for, nor the
+                // group in Edit Group (a `finish_group` whose group can't be is finished once it is put right).
                 self.model = before;
                 self.make_in(session);
+                self.group_edit = editing;
                 Err(e)
             }
             Ok(v) => {
@@ -2280,6 +2282,15 @@ impl Session {
         let mut updates = Vec::new();
         for (&id, e) in self.model.elements.range(first..) {
             let Some(params) = e.params() else { continue };
+            // A part is in the phase and the option of what it is a part of, which is stamped: a copy loses its own.
+            if matches!(e, Element::Part(_)) {
+                let own = [(CREATED, phase.is_some()), (DEMOLISHED, phase.is_some() || demolish.is_some()), (OPTION, option.is_some())];
+                let changes = own.map(|(key, applies)| (copies && applies && params.contains_key(key)).then_some((key, None)));
+                if changes.iter().any(Option::is_some) {
+                    updates.push((id, changes));
+                }
+                continue;
+            }
             let follows = matches!(e, Element::Door(_) | Element::Window(_));
             let stamp_phase = phase.is_some() && (copies || !params.contains_key(CREATED));
             let stamp_option = option.is_some() && (copies || !params.contains_key(OPTION));

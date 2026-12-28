@@ -97,7 +97,7 @@ pub struct DictionaryRef {
 }
 
 /// The categories whose elements have no type: a type parameter can't be for them. A room's type is its room type.
-pub const TYPELESS: [&str; 5] = ["stair", "ramp", "mass", "project", "material"];
+pub const TYPELESS: [&str; 6] = ["stair", "ramp", "mass", "project", "material", "part"];
 
 /// Whether a type parameter can't be for `category`. A material has no type, but holds a `keynote` beside types that do, by its own GUID.
 pub fn typeless(category: &str, keynote: bool) -> bool {
