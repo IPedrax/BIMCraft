@@ -172,7 +172,7 @@ pub fn own_bands(kind: Kind, (lo, hi): (f64, f64)) -> Vec<Band> {
 /// The top of element `id` as it is coloured: a toposolid's own (a sub-division is coloured as itself), a toposurface's.
 fn top(m: &Model, id: Id) -> Vec<Piece> {
     match m.elements.get(id) {
-        Some(Element::Toposolid(t)) => crate::site::topo::top(m, t),
+        Some(Element::Toposolid(t)) => crate::site::topo::top(m, t).to_vec(),
         Some(Element::Toposurface(t)) => m.toposurface_kept(t).pieces.clone(),
         _ => Vec::new(),
     }

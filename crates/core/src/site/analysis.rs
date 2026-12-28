@@ -229,7 +229,7 @@ pub fn terrain_analysis(s: &mut Session, p: &Value) -> Result<Value, String> {
     let slopes = breaks(c, p, "slopes", 0.0, 1e6, "percent, 0 or more")?.map(|v| v.iter().map(|x| x / 100.0).collect::<Vec<f64>>());
     let elevations = breaks(c, p, "elevations", -MAX_COORD, MAX_COORD, "mm in the project's z")?;
     let grounds = grounds(c, m, &ids, subdivisions)?;
-    let pieces: Vec<Piece> = grounds.iter().flat_map(|(_, t)| topo::top(m, t)).collect();
+    let pieces: Vec<Piece> = grounds.iter().flat_map(|(_, t)| topo::top(m, t).to_vec()).collect();
     let Some(a) = measure(&pieces, slopes.as_deref(), elevations.as_deref()) else {
         return Err(bad(c, "there is no ground to read: a sub-division whose toposolid is gone, or an outline with no area"));
     };

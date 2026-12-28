@@ -7391,8 +7391,8 @@ fn plan_raw_with_shapes(
                 // pattern override for it, where it has one, in place of its material's: at any detail, patterned or not.
                 if !look.no_fill(id, false) && analysed.is_none() {
                     let rise = m.toposolid_thickness(t);
-                    for (ring, plane) in m.toposolid_faces(t) {
-                        for piece in m.less_shafts_omitting(&plane.lift(&ring), rise, Some(&shafts_not_cutting)).0 {
+                    for (ring, plane) in m.toposolid_faces(t).iter() {
+                        for piece in m.less_shafts_omitting(&plane.lift(ring), rise, Some(&shafts_not_cutting)).0 {
                             let replaced =
                                 override_patterns(&mut d, m, std::slice::from_ref(&piece), false, (t.pattern_origin, t.pattern_angle));
                             if !replaced
@@ -7428,8 +7428,8 @@ fn plan_raw_with_shapes(
                         }
                     }
                     // The edge: each side of a cut piece that lies in the cut plane, where its top comes through.
-                    for (ring, plane) in m.toposolid_faces(t) {
-                        let piece = geom::clip(&ring, |q| plane.at(q) - z);
+                    for (ring, plane) in m.toposolid_faces(t).iter() {
+                        let piece = geom::clip(ring, |q| plane.at(q) - z);
                         for (a, b) in geom::ring_edges(&piece) {
                             if (plane.at(a) - z).abs() < 1e-6 && (plane.at(b) - z).abs() < 1e-6 && a.dist(b) > 1e-6 {
                                 d.line(&[a, b], Pen::CUT, INK, false);
@@ -8888,11 +8888,7 @@ fn toposolid_seen(m: &Model, t: &crate::model::Toposolid, r: &PlanRange) -> Opti
 /// Where toposolid `t` of another level stands in a plan of range `r`, when the plan draws it: under its cut plane (seen
 /// from above, or in the underlay), or cut by it.
 fn toposolid_zone(m: &Model, t: &crate::model::Toposolid, r: &PlanRange) -> Option<Zone> {
-    let (lo, hi) = m
-        .toposolid_faces(t)
-        .into_iter()
-        .flat_map(|(ring, p)| ring.into_iter().map(move |q| p.at(q)))
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)));
+    let (lo, hi) = m.toposolid_range(t);
     match r.zone(lo, hi)? {
         Zone::Above => None,
         zone => Some(zone),

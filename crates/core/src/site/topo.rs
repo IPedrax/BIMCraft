@@ -10,6 +10,7 @@
 //! A toposolid follows its top, its thickness under it, unless its type has a variable layer: then its bottom is level,
 //! its thickness under the lowest point of its top, as Revit's is ([`Model::toposolid_under`]).
 
+use super::pieces::{self, Pieces, Top, extent, meet};
 use crate::geom::{self, P2};
 use crate::ids::Guid;
 use crate::model::{Element, Id, Model, Toposolid};
@@ -76,11 +77,16 @@ pub fn host_of<'m>(m: &'m Model, t: &Toposolid) -> Option<&'m Toposolid> {
 
 /// A toposolid's whole top as its points and split lines shape it, its sub-divisions not taken out: convex pieces with
 /// their planes. A sub-division's is its host's. Kept by what it is made of ([`crate::derived::Derived::top`]).
-pub fn whole_top(m: &Model, t: &Toposolid) -> Vec<Piece> {
+pub fn whole_top(m: &Model, t: &Toposolid) -> Top {
+    stamped_top(m, t).1
+}
+
+/// [`whole_top`], with the stamp of what it is made of.
+fn stamped_top(m: &Model, t: &Toposolid) -> (u64, Top) {
     let ground = match t.host {
         Some(_) => match host_of(m, t) {
             Some(h) => h,
-            None => return Vec::new(),
+            None => return (0, Top::default()),
         },
         None => t,
     };
@@ -110,18 +116,16 @@ pub fn whole_top(m: &Model, t: &Toposolid) -> Vec<Piece> {
     };
     // A plane no hole cuts comes as its outline, convex or not: in convex pieces here, as everything that reads a top
     // takes them.
-    m.derived
-        .top(key, || {
-            m.floor_faces(&f)
-                .into_iter()
-                .flat_map(|(ring, plane)| {
-                    let pieces = if ring.len() == 3 { vec![ring] } else { walls::convex_pieces(&ring) };
-                    pieces.into_iter().map(move |r| (r, plane))
-                })
-                .collect()
-        })
-        .as_ref()
-        .clone()
+    let top = m.derived.top(key, || {
+        m.floor_faces(&f)
+            .into_iter()
+            .flat_map(|(ring, plane)| {
+                let pieces = if ring.len() == 3 { vec![ring] } else { walls::convex_pieces(&ring) };
+                pieces.into_iter().map(move |r| (r, plane))
+            })
+            .collect::<Vec<Piece>>()
+    });
+    (key, top)
 }
 
 /// The parts of `ring` (convex, counter-clockwise) inside `region` (simple, either way round): convex pieces,
@@ -142,9 +146,32 @@ pub fn overlap(a: &[P2], b: &[P2]) -> f64 {
 
 /// What toposolid `t` shows on top: a host's whole top less its sub-divisions; a sub-division's, its host's top inside
 /// its boundary, raised by its offset. None for a sub-division whose host isn't there.
-pub fn top(m: &Model, t: &Toposolid) -> Vec<Piece> {
-    let whole = whole_top(m, t);
-    match t.host {
+pub fn top(m: &Model, t: &Toposolid) -> Top {
+    let (stamp, whole) = stamped_top(m, t);
+    let subs = subdivisions_of(m, t);
+    if t.host.is_none() && subs.is_empty() {
+        return whole;
+    }
+    // Kept as the whole one is, by that and what cuts it.
+    let key = {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        let ring = |r: &[P2], h: &mut std::collections::hash_map::DefaultHasher| {
+            r.len().hash(h);
+            r.iter().for_each(|q| (q.0.to_bits(), q.1.to_bits()).hash(h));
+        };
+        (0x70u8, stamp, t.host.is_some()).hash(&mut h);
+        if t.host.is_some() {
+            ring(&t.boundary, &mut h);
+            (t.offset.to_bits(), t.flat_top.map(f64::to_bits)).hash(&mut h);
+            if let Some(spec) = &t.path {
+                format!("{spec:?}").hash(&mut h);
+            }
+        }
+        subs.iter().for_each(|s| ring(&s.boundary, &mut h));
+        h.finish()
+    };
+    m.derived.top(key, || match t.host {
         // A path: its top tilted across, stretch by stretch of its centreline.
         Some(_) if t.path.is_some() => t
             .path
@@ -153,21 +180,44 @@ pub fn top(m: &Model, t: &Toposolid) -> Vec<Piece> {
         // A terrace: level at its own height.
         Some(_) if t.flat_top.is_some() => {
             let level = Plane::flat(t.flat_top.unwrap_or(0.0));
-            whole.iter().flat_map(|(ring, _)| inside(ring, &t.boundary).into_iter().map(move |r| (r, level))).collect()
+            under(&whole, &t.boundary).into_iter().map(|(_, ring, _)| (ring, level)).collect()
         }
-        Some(_) => whole
-            .iter()
-            .flat_map(|(ring, plane)| inside(ring, &t.boundary).into_iter().map(move |r| (r, Plane { z: plane.z + t.offset, ..*plane })))
-            .collect(),
+        Some(_) => {
+            under(&whole, &t.boundary).into_iter().map(|(_, ring, plane)| (ring, Plane { z: plane.z + t.offset, ..plane })).collect()
+        }
         None => {
-            let subs = subdivisions_of(m, t);
-            if subs.is_empty() {
-                return whole;
+            // Each sub-division takes out of the pieces it lies over, and the rest stay as they are.
+            let mut cut: std::collections::BTreeMap<usize, Vec<&[P2]>> = std::collections::BTreeMap::new();
+            for sub in &subs {
+                for (i, _) in whole.near(&extent(&sub.boundary)) {
+                    cut.entry(i).or_default().push(&sub.boundary);
+                }
             }
-            let regions: Vec<&[P2]> = subs.iter().map(|s| s.boundary.as_slice()).collect();
-            whole.iter().flat_map(|(ring, plane)| outside(ring, &regions).into_iter().map(move |r| (r, *plane))).collect()
+            let mut out = Vec::with_capacity(whole.len());
+            for (i, (ring, plane)) in whole.iter().enumerate() {
+                match cut.get(&i) {
+                    Some(regions) => out.extend(outside(ring, regions).into_iter().map(|r| (r, *plane))),
+                    // No sliver is left beside a sub-division, and so none elsewhere.
+                    None if ring.len() >= 3 && geom::area(ring).abs() > 1.0 => out.push((ring.clone(), *plane)),
+                    None => {}
+                }
+            }
+            out
+        }
+    })
+}
+
+/// The parts of `whole`'s pieces inside `region`, as [`inside`] gives them, each with its piece's place and plane.
+fn under(whole: &Pieces, region: &[P2]) -> Vec<(usize, Vec<P2>, Plane)> {
+    let parts: Vec<(pieces::Box2, Vec<P2>)> = walls::convex_pieces(region).into_iter().map(|p| (extent(&p), p)).collect();
+    let mut out = Vec::new();
+    for (i, (ring, plane)) in whole.near(&extent(region)) {
+        let around = extent(ring);
+        for (_, part) in parts.iter().filter(|(b, _)| meet(b, &around)) {
+            out.extend(walls::split(ring.clone(), part).0.map(|r| (i, r, *plane)));
         }
     }
+    out
 }
 
 /// The sub-divisions of host `t`, found by its GUID; none for a sub-division, or one the model doesn't hold.
@@ -200,7 +250,27 @@ pub fn subdivisions_of<'m>(m: &'m Model, t: &Toposolid) -> Vec<&'m Toposolid> {
 /// piece inside the sub-division, with the plane the ground is cut down to there (the sub-division's bottom). Under a
 /// terrace filled over the ground, that is the ground itself.
 pub fn left_under(m: &Model, sub: &Toposolid, ring: &[P2], plane: Plane) -> Vec<(Vec<P2>, Plane)> {
-    let pieces = inside(ring, &sub.boundary);
+    left(m, sub, inside(ring, &sub.boundary), plane)
+}
+
+/// [`left_under`] of every piece of `whole` the sub-divisions `subs` lie over, with that piece's plane: piece by piece, and
+/// each piece's sub-division by sub-division.
+fn all_left(m: &Model, whole: &Pieces, subs: &[&Toposolid]) -> Vec<(Vec<P2>, Plane, Plane)> {
+    let mut found: Vec<(usize, usize, Vec<P2>, Plane)> = subs
+        .iter()
+        .enumerate()
+        .flat_map(|(k, sub)| under(whole, &sub.boundary).into_iter().map(move |(i, ring, plane)| (i, k, ring, plane)))
+        .collect();
+    found.sort_by_key(|(i, k, ..)| (*i, *k));
+    found
+        .into_iter()
+        .filter_map(|(_, k, ring, plane)| Some((subs.get(k)?, ring, plane)))
+        .flat_map(|(sub, ring, plane)| left(m, sub, vec![ring], plane).into_iter().map(move |(r, left)| (r, left, plane)))
+        .collect()
+}
+
+/// What of `pieces`, the parts of a piece in `plane` inside sub-division `sub`, is left under it, with its top there.
+fn left(m: &Model, sub: &Toposolid, pieces: Vec<Vec<P2>>, plane: Plane) -> Vec<(Vec<P2>, Plane)> {
     match sub.flat_top {
         Some(level) => {
             let bottom = Plane::flat(level - m.toposolid_thickness(sub));
@@ -241,11 +311,11 @@ pub fn slabs(m: &Model, t: &Toposolid) -> Vec<Slab> {
 /// [`slabs`] before anything excavates them: the toposolid as its top, its type and its sub-divisions make it.
 pub fn whole_slabs(m: &Model, t: &Toposolid) -> Vec<Slab> {
     let thickness = m.toposolid_thickness(t);
-    let under = m.toposolid_under(t).map(|(plane, _)| plane);
+    let under_level = m.toposolid_under(t).map(|(plane, _)| plane);
     // A slab from `top` down: `rise` deep, or to the level underside.
     let slab = |ring: Vec<P2>, top: Plane, rise: f64| Slab {
         ring,
-        bottom: under.unwrap_or(Plane { z: top.z - rise, ..top }),
+        bottom: under_level.unwrap_or(Plane { z: top.z - rise, ..top }),
         top,
         crust: None,
         fill: false,
@@ -269,23 +339,21 @@ pub fn whole_slabs(m: &Model, t: &Toposolid) -> Vec<Slab> {
             let level = t.flat_top.unwrap_or(0.0);
             let (top, bottom) = (Plane::flat(level), Plane::flat(level - thickness));
             let mut out = Vec::new();
-            for (ring, ground) in whole_top(m, t) {
-                for piece in inside(&ring, &t.boundary) {
-                    let cut = geom::clip(&piece, |q| ground.at(q) - bottom.at(q));
-                    if cut.len() >= 3 && geom::area(&cut).abs() > 1e-6 {
-                        out.push(Slab { ring: cut, bottom, top, crust: None, fill: false });
-                    }
-                    let fill = geom::clip(&piece, |q| bottom.at(q) - ground.at(q));
-                    if fill.len() >= 3 && geom::area(&fill).abs() > 1e-6 {
-                        out.push(Slab { ring: fill, bottom: ground, top, crust: None, fill: false });
-                    }
+            for (_, piece, ground) in under(&whole_top(m, t), &t.boundary) {
+                let cut = geom::clip(&piece, |q| ground.at(q) - bottom.at(q));
+                if cut.len() >= 3 && geom::area(&cut).abs() > 1e-6 {
+                    out.push(Slab { ring: cut, bottom, top, crust: None, fill: false });
+                }
+                let fill = geom::clip(&piece, |q| bottom.at(q) - ground.at(q));
+                if fill.len() >= 3 && geom::area(&fill).abs() > 1e-6 {
+                    out.push(Slab { ring: fill, bottom: ground, top, crust: None, fill: false });
                 }
             }
             out
         }
         Some(_) => {
             let rise = thickness + t.offset.max(0.0);
-            top(m, t).into_iter().map(|(ring, plane)| slab(ring, plane, rise)).collect()
+            top(m, t).iter().map(|(ring, plane)| slab(ring.clone(), *plane, rise)).collect()
         }
         // A level bottom at a height of its own: down to it, and where the top comes nearer than the type's thickness,
         // that thickness still, the bottom dropping under it.
@@ -303,50 +371,42 @@ pub fn whole_slabs(m: &Model, t: &Toposolid) -> Vec<Slab> {
                     out.push(Slab { ring: thin, bottom: Plane { z: top.z - least, ..top }, top, crust, fill: false });
                 }
             };
-            for (ring, plane) in top(m, t) {
-                lay(ring, plane, thickness, None);
+            for (ring, plane) in top(m, t).iter() {
+                lay(ring.clone(), *plane, thickness, None);
             }
             // Under a sub-division, what is left of the ground below the sub-division's bottom.
             let subs = subdivisions_of(m, t);
-            for (ring, plane) in if subs.is_empty() { Vec::new() } else { whole_top(m, t) } {
-                for sub in &subs {
-                    for (piece, left) in left_under(m, sub, &ring, plane) {
-                        // As thick as the type under what is left, less what the sub-division took of it.
-                        let taken = plane.at(geom::centroid(&piece)) - left.at(geom::centroid(&piece));
-                        lay(piece, left, (thickness - taken).max(0.0), Some(plane));
-                    }
-                }
+            for (piece, left, plane) in all_left(m, &whole_top(m, t), &subs) {
+                // As thick as the type under what is left, less what the sub-division took of it.
+                let taken = plane.at(geom::centroid(&piece)) - left.at(geom::centroid(&piece));
+                lay(piece, left, (thickness - taken).max(0.0), Some(plane));
             }
             out
         }
         None => {
-            let mut out: Vec<Slab> = top(m, t).into_iter().map(|(ring, plane)| slab(ring, plane, thickness)).collect();
+            let mut out: Vec<Slab> = top(m, t).iter().map(|(ring, plane)| slab(ring.clone(), *plane, thickness)).collect();
             let subs = subdivisions_of(m, t);
             if subs.is_empty() {
                 return out;
             }
-            for (ring, plane) in whole_top(m, t) {
-                for sub in &subs {
-                    // What is left of the ground under the sub-division: from its bottom down.
-                    for (piece, left) in left_under(m, sub, &ring, plane) {
-                        match under {
-                            // Down to the ground's own underside, its type's thickness under its top.
-                            None => {
-                                let bottom = Plane { z: plane.z - thickness, ..plane };
-                                let kept = geom::clip(&piece, |q| left.at(q) - bottom.at(q) - 0.01);
-                                if kept.len() >= 3 && geom::area(&kept).abs() > 1e-6 {
-                                    out.push(Slab { ring: kept, bottom, top: left, crust: Some(plane), fill: false });
-                                }
-                            }
-                            // Down to the level underside, where the sub-division's bottom is still over it.
-                            Some(u) => {
-                                let kept = geom::clip(&piece, |q| left.at(q) - u.at(q));
-                                if kept.len() >= 3 && geom::area(&kept).abs() > 1e-6 {
-                                    let made = Slab { crust: Some(plane), ..slab(kept, left, 0.0) };
-                                    if made.rise() > 0.01 {
-                                        out.push(made);
-                                    }
-                                }
+            // What is left of the ground under each sub-division: from its bottom down.
+            for (piece, left, plane) in all_left(m, &whole_top(m, t), &subs) {
+                match under_level {
+                    // Down to the ground's own underside, its type's thickness under its top.
+                    None => {
+                        let bottom = Plane { z: plane.z - thickness, ..plane };
+                        let kept = geom::clip(&piece, |q| left.at(q) - bottom.at(q) - 0.01);
+                        if kept.len() >= 3 && geom::area(&kept).abs() > 1e-6 {
+                            out.push(Slab { ring: kept, bottom, top: left, crust: Some(plane), fill: false });
+                        }
+                    }
+                    // Down to the level underside, where the sub-division's bottom is still over it.
+                    Some(u) => {
+                        let kept = geom::clip(&piece, |q| left.at(q) - u.at(q));
+                        if kept.len() >= 3 && geom::area(&kept).abs() > 1e-6 {
+                            let made = Slab { crust: Some(plane), ..slab(kept, left, 0.0) };
+                            if made.rise() > 0.01 {
+                                out.push(made);
                             }
                         }
                     }
@@ -382,10 +442,10 @@ pub fn folds(m: &Model, t: &Toposolid) -> Vec<[[f64; 3]; 2]> {
     // Each edge of the top's convex pieces once, with the planes either side: a fold where two differ.
     type Edge = ((i64, i64), (i64, i64));
     let mut edges: std::collections::BTreeMap<Edge, (P2, P2, Vec<Plane>)> = std::collections::BTreeMap::new();
-    for (ring, plane) in whole_top(m, t) {
-        for (a, b) in geom::ring_edges(&ring) {
+    for (ring, plane) in whole_top(m, t).iter() {
+        for (a, b) in geom::ring_edges(ring) {
             let k = if key(a) <= key(b) { (key(a), key(b)) } else { (key(b), key(a)) };
-            edges.entry(k).or_insert_with(|| (a, b, Vec::new())).2.push(plane);
+            edges.entry(k).or_insert_with(|| (a, b, Vec::new())).2.push(*plane);
         }
     }
     let same = |p: &Plane, q: &Plane| (p.z - q.z).abs() < 1e-6 && p.g.dist(q.g) < 1e-9;
@@ -773,5 +833,89 @@ mod tests {
         let (tris, caps) = ground_mesh(&[slab(l.to_vec(), 1.0)]);
         let area: f64 = tris[caps..].iter().map(|[a, b, c]| ((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2.0).sum();
         assert!((area - 64.0).abs() < 1e-9, "{area}");
+    }
+
+    /// A rolling survey over a square 40 m wide, `n` by `n` points, with raised, sunk and level-topped sub-divisions, one of
+    /// them not convex and one along the ground's edge.
+    fn divided(n: usize) -> (crate::engine::Session, Id) {
+        let mut s = crate::engine::Session::new();
+        let mut rng = crate::site::scatter::Rng::new(5);
+        let step = 40_000.0 / n as f64;
+        let mut points = Vec::new();
+        for i in 0..n {
+            for j in 0..n {
+                let (x, y) = ((i as f64 + 0.2 + 0.6 * rng.unit()) * step, (j as f64 + 0.2 + 0.6 * rng.unit()) * step);
+                points.push(serde_json::json!([x.round(), y.round(), (900.0 * (x / 7000.0).sin() + 300.0 * rng.unit()).round()]));
+            }
+        }
+        let square = serde_json::json!([[0, 0], [40000, 0], [40000, 40000], [0, 40000]]);
+        let made = s.execute("toposolid", &serde_json::json!({"boundary": square, "points": points, "interval": 250})).unwrap();
+        let id = made["id"].as_u64().unwrap();
+        for p in [
+            serde_json::json!({"boundary": [[3000, 3000], [9000, 3500], [8000, 9000]], "offset": 150}),
+            serde_json::json!({"boundary": [[15000, 4000], [26000, 4000], [26000, 8000], [19000, 8000], [19000, 15000], [15000, 15000]], "offset": -400}),
+            serde_json::json!({"boundary": [[30000, 30000], [40000, 30000], [40000, 36000], [30000, 36000]]}),
+            serde_json::json!({"boundary": [[5000, 25000], [12000, 25000], [12000, 31000], [5000, 31000]], "flat_top": 500}),
+        ] {
+            let mut p = p;
+            p["id"] = serde_json::json!(id);
+            s.execute("subdivide", &p).unwrap();
+        }
+        (s, id)
+    }
+
+    #[test]
+    fn a_top_cut_only_where_its_sub_divisions_lie_is_the_one_every_piece_cut_gives() {
+        for n in [6, 24] {
+            let (s, id) = divided(n);
+            let m = &s.model;
+            let Some(Element::Toposolid(host)) = m.elements.get(id) else { panic!("no ground") };
+            let whole = whole_top(m, host);
+            let subs = subdivisions_of(m, host);
+            assert_eq!(subs.len(), 4);
+            // Every piece against every sub-division.
+            let regions: Vec<&[P2]> = subs.iter().map(|x| x.boundary.as_slice()).collect();
+            let every: Vec<Piece> =
+                whole.iter().flat_map(|(ring, plane)| outside(ring, &regions).into_iter().map(move |r| (r, *plane))).collect();
+            assert_eq!(top(m, host).to_vec(), every);
+            for sub in &subs {
+                let place = |plane: &Plane| match sub.flat_top {
+                    Some(z) => Plane::flat(z),
+                    None => Plane { z: plane.z + sub.offset, ..*plane },
+                };
+                let every: Vec<Piece> = whole
+                    .iter()
+                    .flat_map(|(ring, plane)| inside(ring, &sub.boundary).into_iter().map(move |r| (r, place(plane))))
+                    .collect();
+                assert!(!every.is_empty());
+                assert_eq!(top(m, sub).to_vec(), every);
+            }
+            let mut every = Vec::new();
+            for (ring, plane) in whole.iter() {
+                for sub in &subs {
+                    every.extend(left_under(m, sub, ring, *plane).into_iter().map(|(r, left)| (r, left, *plane)));
+                }
+            }
+            assert_eq!(all_left(m, &whole, &subs), every);
+            // The ground and what divides it fill its square between them, no spot twice.
+            let area = |top: &Top| top.iter().map(|(r, _)| geom::area(r).abs()).sum::<f64>();
+            let all = area(&top(m, host)) + subs.iter().map(|x| area(&top(m, x))).sum::<f64>();
+            assert!((all - 40_000.0 * 40_000.0).abs() < 100.0, "{all}");
+        }
+    }
+
+    #[test]
+    fn a_big_ground_cuts_only_the_pieces_its_sub_divisions_lie_over() {
+        let (s, id) = divided(60);
+        let m = &s.model;
+        let Some(Element::Toposolid(host)) = m.elements.get(id) else { panic!("no ground") };
+        m.derived.forget_tops();
+        walls::SPLITS.with(|n| n.set(0));
+        let cut = top(m, host);
+        let splits = walls::SPLITS.with(std::cell::Cell::get);
+        assert!(cut.len() > 6_000 && splits < cut.len() / 2, "{splits} cuts for {} pieces", cut.len());
+        // Asked again, nothing is cut.
+        assert!(std::sync::Arc::ptr_eq(&cut, &top(m, host)));
+        assert_eq!(walls::SPLITS.with(std::cell::Cell::get), splits);
     }
 }

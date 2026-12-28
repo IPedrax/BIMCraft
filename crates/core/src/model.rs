@@ -13910,7 +13910,7 @@ impl Model {
 
     /// A toposolid's top in convex pieces, each counter-clockwise with the plane it lies in: its own, its sub-divisions taken
     /// out, or a sub-division's on its host's ([`crate::site::topo::top`]).
-    pub fn toposolid_faces(&self, t: &Toposolid) -> Vec<(Vec<P2>, walls::Plane)> {
+    pub fn toposolid_faces(&self, t: &Toposolid) -> crate::site::pieces::Top {
         crate::site::topo::top(self, t)
     }
 
@@ -13928,10 +13928,7 @@ impl Model {
             return None;
         }
         let v = Variable::of(self.type_layers("toposolid", &t.type_name))?;
-        let lowest = crate::site::topo::whole_top(self, t)
-            .iter()
-            .flat_map(|(ring, plane)| ring.iter().map(move |q| plane.at(*q)))
-            .fold(f64::INFINITY, f64::min);
+        let lowest = crate::site::topo::whole_top(self, t).range().0;
         lowest.is_finite().then(|| (walls::Plane::flat(lowest - self.toposolid_thickness(t)), v))
     }
 
@@ -13966,10 +13963,7 @@ impl Model {
 
     /// A toposolid's top's lowest and highest, mm.
     pub fn toposolid_range(&self, t: &Toposolid) -> (f64, f64) {
-        self.toposolid_faces(t)
-            .iter()
-            .flat_map(|(ring, plane)| ring.iter().map(move |q| plane.at(*q)))
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)))
+        self.toposolid_faces(t).range()
     }
 
     /// A shaped top's slab as one closed solid (`shape_solid_over`), `depth` under its top, plumb, or down to `under`.

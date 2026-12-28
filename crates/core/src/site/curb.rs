@@ -40,7 +40,7 @@ struct Host {
 fn host(c: &str, m: &Model, id: Id) -> Result<Host, String> {
     let (level, top) = match m.elements.get(id) {
         Some(Element::Floor(f)) => (f.level, m.floor_faces(f)),
-        Some(Element::Toposolid(t)) => (t.level, crate::site::topo::top(m, t)),
+        Some(Element::Toposolid(t)) => (t.level, crate::site::topo::top(m, t).to_vec()),
         Some(e) => {
             return Err(bad(c, format!("{id} is a {}: curbs stand along a floor's, a hardscape's or a toposolid's outline", e.category())));
         }

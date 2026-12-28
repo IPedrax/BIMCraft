@@ -8,15 +8,18 @@ use crate::commands::{absent, bad, hundredth, id_opt, only, point_opt, points};
 use crate::engine::Session;
 use crate::geom::P2;
 use crate::model::{Element, Id, MAX_POINTS, Model, TOL};
-use crate::site::topo::{self, Piece};
+use crate::site::topo;
 use crate::walls::Plane;
 
 /// The tops of some toposolids, each with its box in plan, ready to be asked about many points.
 pub struct Ground {
-    tops: Vec<(Id, [P2; 2], Vec<Piece>)>,
+    tops: Vec<(Id, [P2; 2], super::pieces::Top)>,
     /// Toposurfaces, each with what is kept of it: read where a reading is asked ([`Ground::read`]), never stood on.
     surfaces: Vec<(Id, std::sync::Arc<crate::site::toposurface::Kept>)>,
 }
+
+/// How far round a place its pieces are looked for, mm: past what a point on an edge may be off it ([`in_convex`]).
+const NEAR: f64 = 10.0;
 
 /// Whether `q` is in convex `ring`, on its edge too: on the same side of every edge, whichever way round it runs.
 pub(crate) fn in_convex(ring: &[P2], q: P2) -> bool {
@@ -87,7 +90,7 @@ impl Ground {
             if q.0 < lo.0 - TOL || q.1 < lo.1 - TOL || q.0 > hi.0 + TOL || q.1 > hi.1 + TOL {
                 continue;
             }
-            for (ring, plane) in pieces {
+            for (_, (ring, plane)) in pieces.near(&[q.0 - NEAR, q.1 - NEAR, q.0 + NEAR, q.1 + NEAR]) {
                 if in_convex(ring, q) {
                     let z = plane.at(q);
                     if z.is_finite() && best.is_none_or(|(_, top, _)| z > top) {
@@ -126,7 +129,7 @@ impl Ground {
             if hi.0 < tl.0 - TOL || hi.1 < tl.1 - TOL || lo.0 > th.0 + TOL || lo.1 > th.1 + TOL {
                 continue;
             }
-            for (ring, _) in pieces {
+            for (_, (ring, _)) in pieces.near(&[lo.0 - NEAR, lo.1 - NEAR, hi.0 + NEAR, hi.1 + NEAR]) {
                 let n = ring.len();
                 for i in 0..n {
                     let (Some(c), Some(d)) = (ring.get(i), ring.get((i + 1) % n)) else { continue };

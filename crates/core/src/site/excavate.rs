@@ -268,9 +268,9 @@ pub fn outlines(m: &Model, t: &Toposolid) -> Vec<(P2, P2)> {
         return Vec::new();
     }
     let mut out = Vec::new();
-    for piece in topo::top(m, t) {
+    for piece in topo::top(m, t).iter() {
         let on_own = |q: P2| geom::ring_edges(&piece.0).any(|(a, b)| geom::dist_to_segment(q, a, b) <= 0.01);
-        for open in opened(&piece, &cutters) {
+        for open in opened(piece, &cutters) {
             out.extend(geom::ring_edges(&open).filter(|(a, b)| !on_own(P2((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0))));
         }
     }
@@ -518,7 +518,7 @@ fn sloped(s: &mut Session, c: &str, id: Id, by: &[Id], slope: f64, fill: bool) -
     };
     let at = |p: P2| format!("({:.0}, {:.0})", p.0, p.1);
     // The ground as it lies.
-    let lay = Lay::new(topo::whole_top(m, t));
+    let lay = Lay::new(topo::whole_top(m, t).to_vec());
     let edges: Vec<(P2, P2)> = std::iter::once(&f.boundary).chain(&f.openings).flat_map(|r| geom::ring_edges(r)).collect();
     let on_edge = |ring: &[P2], q: P2| sloped::off(ring, q) <= TOL;
     let on_ground = |q: P2| {

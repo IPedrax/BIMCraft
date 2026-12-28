@@ -28,9 +28,9 @@ pub struct CutFill {
 
 /// A ground's top as it is built: toposolid `t`'s own pieces and its sub-divisions'.
 pub fn ground(m: &Model, t: &Toposolid) -> Vec<Piece> {
-    let mut out = topo::top(m, t);
+    let mut out = topo::top(m, t).to_vec();
     for sub in topo::subdivisions_of(m, t) {
-        out.extend(topo::top(m, sub));
+        out.extend(topo::top(m, sub).iter().cloned());
     }
     out
 }
