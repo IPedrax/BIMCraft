@@ -64,7 +64,7 @@ How do I make floors, ceilings and shafts from a boundary or a sketch, and chang
 
 How do I make a roof with its soffits, fascias, gutters and dormers?
 
-- Commands: `roof`, `dormer`, `soffit`, `fascia`, `fascia_modify`, `fascia_remove`, `fascia_starters`, `gutter`, `gutter_modify`, `gutter_remove`, `gutter_starters`, `downspout`, `falls`
+- Commands: `roof`, `dormer`, `dormer_cut`, `soffit`, `fascia`, `fascia_modify`, `fascia_remove`, `fascia_starters`, `gutter`, `gutter_modify`, `gutter_remove`, `gutter_starters`, `downspout`, `falls`
 - Docs: `docs/areas/levels-walls-roofs.md`
 
 ## stairs
