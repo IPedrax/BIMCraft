@@ -19202,6 +19202,10 @@ msgstr "Obiettivo:"
 msgid "Let In"
 msgstr "Fai entrare"
 
+#: crates/ui-egui/src/settings.rs:1327
+msgid "Let agents move my view"
+msgstr "Permetti agli agenti di spostare la mia vista"
+
 #: crates/ui-egui/src/settings.rs:1286
 #: crates/ui-rune/src/ui/control.rs:64
 msgid "Let agents work on this project"
@@ -24016,6 +24020,10 @@ msgstr ""
 #: crates/ui-egui/src/railingtype.rs:572
 msgid "On the first and last step of each flight"
 msgstr ""
+
+#: crates/ui-egui/src/settings.rs:1328
+msgid "On, an agent can open a view, go to what it works on and select it, so you can watch. It waits while you draw, drag or sketch, and changes nothing in the project"
+msgstr "Attivo, un agente può aprire una vista, andare a ciò su cui lavora e selezionarlo, così puoi seguirlo. Aspetta mentre disegni, trascini o fai uno schizzo, e non cambia nulla nel progetto"
 
 #: crates/ui-egui/src/editor/options.rs:151
 msgid "On: 1 × 1 at 1:100 becomes 100 × 100 in the model. Off: it stays 1 × 1 in the model, a detail item."

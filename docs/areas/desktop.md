@@ -241,6 +241,19 @@ This is desktop state, not a model command or a field saved in the project file:
 `--connect`. Without a listening window the existing connection error applies; an older window without this bridge operation
 reports unknown op. The active view is within the connected window, independent of which operating-system window has focus.
 
+A connected agent can also move what the window shows, so who watches it work sees where: the MCP tool `desktop_show`, the bridge
+request `{"token": T, "op": "show", ...}` (`bridge::Show`, done by `agent_show.rs`), each part only if it is said. `view` opens a view
+by name (a sheet by its number), id or GUID, with `ceiling: true` its ceiling plan. `ids` selects elements and goes to them: in the
+view named or on screen, or, where the one on screen draws none of them, in the plan of their level, else in the 3D view;
+`select: false` goes there and leaves the selection, `ids: []` clears it. `extent` goes to two corners in the view's own axes instead (a
+plan's x and y, a section's distance along its line and height, a sheet's paper; three numbers in a 3D view), `fit: true` to all of
+the view, `margin` leaves mm round it. The reply is the context after it. The view is the user's, so it moves only with File > Settings >
+Agents > Let agents move my view ticked (off by default, kept as `agents.show`), and not at Home, in a family, in a sketch, with a tool
+in hand or while a pointer button is down. A request is worked out whole before any of it is done: one refused moves nothing. It
+changes no model and no undo history, so who may only read may ask it too: where the project keeps a 3D view's camera, the
+one an agent left (`Orbit::lent`) is on screen only, and is written back once the user's hand moves on from it. The Rune window
+does not do it yet and answers as a headless session does.
+
 File > Settings > Agents opens the same port without `--control`: Let agents work on this project, and its Port (0 for any free one),
 both kept in `settings.json` (`agents`), so the window opens it again at its next start once `--control` has had its say
 (`listen_as_kept`), with the same bridge file and the same rules. Unticked, the port is closed: a `Control` dropped stops listening
