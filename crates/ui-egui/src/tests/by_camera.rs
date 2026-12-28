@@ -9,6 +9,17 @@ family {"name": "Band", "category": "profile", "types": {"Small": {}}, "profile"
 roof {"boundary": [[-500, -500], [8500, -500], [8500, 6500], [-500, 6500]], "slope": 30, "offset": 1000}
 elevation {"at": [4000, -4000], "facing": "south"}"#;
 
+/// [`HOUSE`], and the same house with its roof drawn the other way round.
+fn both_ways() -> [String; 2] {
+    let round = "[[-500, -500], [-500, 6500], [8500, 6500], [8500, -500]]";
+    [HOUSE.to_string(), HOUSE.replace("[[-500, -500], [8500, -500], [8500, 6500], [-500, 6500]]", round)]
+}
+
+/// Where the edges `edges` of the roof stand: how far north each end is.
+fn norths(r: &Roof, edges: &[usize]) -> Vec<(f64, f64)> {
+    edges.iter().map(|k| r.edges().nth(*k).unwrap()).map(|(a, b)| (a.1, b.1)).collect()
+}
+
 /// The view of `script`'s elevation, open.
 fn elevation(script: &str) -> (Harness<'static, BimApp>, Id) {
     let mut h = wide(script);
@@ -59,7 +70,13 @@ fn tool(h: &mut Harness<BimApp>, tool: Tool) {
 
 #[test]
 fn fascia_lights_the_eave_that_faces_an_elevation_and_a_click_hangs_it_there() {
-    let (mut h, view) = elevation(HOUSE);
+    for script in both_ways() {
+        fascia_hangs_on_the_near_eave(&script);
+    }
+}
+
+fn fascia_hangs_on_the_near_eave(script: &str) {
+    let (mut h, view) = elevation(script);
     tool(&mut h, Tool::Fascia);
     assert!(!h.state().status.error, "{}", h.state().status.text);
     let (_, _, z) = the_roof(&h);
@@ -70,7 +87,7 @@ fn fascia_lights_the_eave_that_faces_an_elevation_and_a_click_hangs_it_there() {
     click_at(&mut h, at);
     let (_, r, _) = the_roof(&h);
     assert_eq!(r.fascias.len(), 1, "{}", h.state().status.text);
-    assert_eq!(r.fascias[0].edges, [0]);
+    assert_eq!(norths(&r, &r.fascias[0].edges), [(-500.0, -500.0)]);
     assert_eq!((h.state().tool.clone(), h.state().sheet), (Tool::Fascia, Sheet::Section(view)), "the tool goes on, in this view");
     // The same eave again: off.
     click_on(&mut h, view, [2000.0, -500.0, z]);
@@ -90,16 +107,25 @@ fn gutter_hangs_in_an_elevation_and_an_eave_seen_end_on_says_where_to_click_it()
     assert_eq!(h.state().tool, Tool::Gutter, "told, not ended");
     assert!(the_roof(&h).1.gutters.is_empty());
     // On a hipped roof the south eave takes one.
-    let (mut h, view) = elevation(HOUSE);
-    tool(&mut h, Tool::Gutter);
-    click_on(&mut h, view, [4000.0, -500.0, z]);
-    let (_, r, _) = the_roof(&h);
-    assert_eq!(r.gutters.iter().map(|g| g.edges.clone()).collect::<Vec<_>>(), [vec![0]], "{}", h.state().status.text);
+    for script in both_ways() {
+        let (mut h, view) = elevation(&script);
+        tool(&mut h, Tool::Gutter);
+        click_on(&mut h, view, [4000.0, -500.0, z]);
+        let (_, r, _) = the_roof(&h);
+        assert_eq!(r.gutters.len(), 1, "{}", h.state().status.text);
+        assert_eq!(norths(&r, &r.gutters[0].edges), [(-500.0, -500.0)]);
+    }
 }
 
 #[test]
 fn downspout_runs_down_from_the_gutter_that_faces_an_elevation() {
-    let (mut h, view) = elevation(HOUSE);
+    for script in both_ways() {
+        downspout_runs_down_from_the_near_gutter(&script);
+    }
+}
+
+fn downspout_runs_down_from_the_near_gutter(script: &str) {
+    let (mut h, view) = elevation(script);
     let (roof, ..) = the_roof(&h);
     h.state_mut().run("gutter", json!({"roof": roof, "type": "Half Round 5 in"})).unwrap();
     tool(&mut h, Tool::Downspout);

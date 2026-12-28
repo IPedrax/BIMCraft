@@ -6,8 +6,6 @@ use super::{Camera, Clip, P3};
 use crate::geom::P2;
 use crate::model::TOL;
 
-/// How long, in pixels, a line must be in a section or an elevation to be picked there: a shorter one is seen end on, a point.
-const END_ON: f64 = 6.0;
 /// How square to the view's line of sight (its cosine) an edge must stand to face it: less, and it is seen end on.
 const FACING: f64 = 0.01;
 
@@ -52,7 +50,7 @@ impl Sight {
     }
 
     /// The line `ends` on screen, each end its pixel and its nearness ([`Camera::project`]): the part of it a section or an
-    /// elevation shows. None where it shows none, or shows it end on.
+    /// elevation shows. None where it shows none.
     pub fn line(&self, ends: [P3; 2]) -> Option<[(f64, f64, f64); 2]> {
         let [p, q] = ends.map(|p| self.cam.project(p));
         if ![p.0, p.1, p.2, q.0, q.1, q.2].iter().all(|v| v.is_finite()) {
@@ -77,8 +75,7 @@ impl Sight {
             return None;
         }
         let at = |t: f64| (p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t, p.2 + (q.2 - p.2) * t);
-        let (a, b) = (at(from), at(to));
-        ((b.0 - a.0).hypot(b.1 - a.1) >= END_ON).then_some([a, b])
+        Some([at(from), at(to)])
     }
 
     /// Whether an edge whose outer side looks along `outward` in plan shows that side to a section or an elevation: a roof's far
@@ -109,10 +106,9 @@ mod tests {
         let line = [[-1000.0, 2000.0, 500.0], [1000.0, 2000.0, 500.0]];
         let [a, b] = open.line(line).unwrap();
         assert!((a.0 - 300.0).abs() < 1e-6 && (b.0 - 500.0).abs() < 1e-6 && (a.1 - 250.0).abs() < 1e-6, "{a:?} {b:?}");
-        // Behind the eye, past the far clip, end on.
+        // Behind the eye, past the far clip.
         assert!(open.line(line.map(|p| [p[0], -2000.0, p[2]])).is_none());
         assert!(sight(Clip { near: 0.0, far: Some(1000.0), x: ALL, y: ALL }).line(line).is_none());
-        assert!(open.line([[0.0, 1000.0, 0.0], [0.0, 4000.0, 0.0]]).is_none());
         // Cropped at the picture's middle column.
         let [a, b] = sight(Clip { near: 0.0, far: None, x: (400.0, 800.0), y: ALL }).line(line).unwrap();
         assert!((a.0 - 400.0).abs() < 1e-6 && (b.0 - 500.0).abs() < 1e-6, "{a:?} {b:?}");
@@ -170,6 +166,37 @@ mod tests {
             let on = crate::fascia::eave_at(&s.model, sight, (x, y), 8.0, &|_| true).map(|(id, k, _)| (id, k));
             assert_eq!(on, wing(&s, taken).map(|id| (id, 0)), "from {from}");
             assert_eq!(crate::gutter::host_at(&s.model, sight, (x, y), 8.0, &|_| true).map(|(id, k, ..)| (id, k)), on);
+        }
+    }
+
+    #[test]
+    fn an_eave_faces_the_view_whichever_way_the_roof_was_drawn_round() {
+        let outer = [[0.0, 0.0], [12000.0, 0.0], [12000.0, 12000.0], [0.0, 12000.0]];
+        let inner = [[4000.0, 4000.0], [8000.0, 4000.0], [8000.0, 8000.0], [4000.0, 8000.0]];
+        let back = |ring: [[f64; 2]; 4]| [ring[3], ring[2], ring[1], ring[0]];
+        for (boundary, courtyard) in [(outer, inner), (back(outer), inner), (outer, back(inner)), (back(outer), back(inner))] {
+            let mut s = crate::engine::Session::new();
+            s.execute("roof", &json!({"boundary": boundary, "courtyards": [courtyard], "slope": 30})).unwrap();
+            // From the south the south eave, from inside the courtyard its north one: never the far side's or the one behind.
+            for (from, taken) in [(-2000.0, 0.0), (6000.0, 8000.0)] {
+                let id = s.execute("section", &json!({"start": [-1000, from], "end": [13000, from]})).unwrap()["id"].as_u64().unwrap();
+                let view = crate::render::View { scale: 0.1, cx: 7000.0, cy: 3000.0, width: 1600, height: 800, angle: 0.0 };
+                let sight: Sight = crate::render::section_camera(&s.model, id, view).unwrap().into();
+                let Some((rid, Element::Roof(r))) = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Roof(_))) else { panic!() };
+                let z = s.model.roof_eave_height(r);
+                let (x, y, _) = sight.project([6000.0, taken, z]);
+                let on = |k: Option<usize>| k.and_then(|k| r.edges().nth(k)).map(|(a, b)| (a.1, b.1));
+                let fascia = crate::fascia::eave_at(&s.model, sight, (x, y), 8.0, &|_| true).map(|(_, k, _)| k);
+                assert_eq!(on(fascia), Some((taken, taken)), "from {from}, {boundary:?} {courtyard:?}");
+                let gutter = crate::gutter::host_at(&s.model, sight, (x, y), 8.0, &|_| true).map(|(_, k, ..)| k);
+                assert_eq!(on(gutter), Some((taken, taken)), "from {from}, {boundary:?} {courtyard:?}");
+                let rid = *rid;
+                if from < 0.0 {
+                    s.execute("gutter", &json!({"roof": rid, "type": "Half Round 5 in"})).unwrap();
+                }
+                let at = crate::downspout::pick(&s.model, sight, (x, y), 20.0, &|_| true).map(|(_, at)| at.1);
+                assert!(at.is_some_and(|y| (y - taken).abs() < 500.0), "from {from}: {at:?}");
+            }
         }
     }
 }

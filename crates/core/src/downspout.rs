@@ -624,7 +624,7 @@ pub fn pick(m: &Model, sight: impl Into<Sight>, at: (f64, f64), within: f64, sho
         let along = crate::fascia::edge_runs(m, r);
         for (k, (g, mouth)) in edges {
             let Some((a, b)) = along.get(k).copied().flatten().filter(|(a, b)| a.dist(*b) > TOL) else { continue };
-            if crate::fascia::not_an_eave(m, r, k).is_some() || !crate::fascia::faces(&sight, r, k) {
+            if crate::fascia::not_an_eave(m, r, k).is_some() || !sight.faces(crate::fascia::outward((a, b))) {
                 continue;
             }
             let o = crate::gutter::outlet_on(m, r, g, k, (a, b), mouth, a);

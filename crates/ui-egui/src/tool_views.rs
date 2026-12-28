@@ -48,6 +48,9 @@ impl Views {
     /// What the status bar says of a tool that works only in these, in a view of another kind.
     fn elsewhere(self) -> &'static str {
         match (self.has(PLANS), self.has(LEVEL), self.has(SPACE)) {
+            (true, false, false) if self.has(DRAFTING) => {
+                msg!("This tool works in plans and drafting views: open one from the Project Browser.")
+            }
             (true, false, false) => msg!("This tool works in plan views: open one from the Project Browser."),
             (true, true, false) => msg!("This tool works in plans, sections and elevations: open one from the Project Browser."),
             (true, false, true) => msg!("This tool works in plan and 3D views: open one from the Project Browser."),

@@ -15346,7 +15346,7 @@ msgstr "Параметри графічного відображення..."
 msgid "Graphic Legend"
 msgstr ""
 
-#: crates/ui-egui/src/tool_views.rs:197
+#: crates/ui-egui/src/tool_views.rs:200
 msgid "Graphic Legend is placed in a drafting view: open one from the Project Browser."
 msgstr ""
 
@@ -29356,7 +29356,7 @@ msgstr "Дах {}: висота звісу {} → {}"
 msgid "Roof: Downspout"
 msgstr "Дах: водостічна труба"
 
-#: crates/ui-egui/src/tool_views.rs:195
+#: crates/ui-egui/src/tool_views.rs:198
 msgid "Roof: Downspout places in a 3D view, a section or an elevation: open one and click a gutter."
 msgstr ""
 
@@ -29370,7 +29370,7 @@ msgstr "Дах: водостічна труба: у 3D-виді клацніть
 msgid "Roof: Fascia"
 msgstr ""
 
-#: crates/ui-egui/src/tool_views.rs:193
+#: crates/ui-egui/src/tool_views.rs:196
 msgid "Roof: Fascia places in a 3D view, a section or an elevation: open one and click a roof's eave."
 msgstr ""
 
@@ -29384,7 +29384,7 @@ msgstr ""
 msgid "Roof: Gutter"
 msgstr ""
 
-#: crates/ui-egui/src/tool_views.rs:194
+#: crates/ui-egui/src/tool_views.rs:197
 msgid "Roof: Gutter places in a 3D view, a section or an elevation: open one and click a roof's eave."
 msgstr ""
 
@@ -36961,7 +36961,7 @@ msgstr "Цей вимір заходів для лінії, яка пішов: �
 msgid "This eave is at {}; the soffit stays at the first eave picked, {}."
 msgstr ""
 
-#: crates/ui-egui/src/orbit/by_camera.rs:159
+#: crates/ui-egui/src/orbit/by_camera.rs:165
 msgid "This edge doesn't face this view: click it in the elevation or the section it faces, or in a 3D view."
 msgstr ""
 
@@ -37142,35 +37142,39 @@ msgstr "Цей скрипт не має кнопки на стрічку"
 msgid "This stair meets every rule of the project's building code."
 msgstr "Цей сход відповідає кожному правилам проєкту."
 
-#: crates/ui-egui/src/tool_views.rs:57
+#: crates/ui-egui/src/tool_views.rs:60
 msgid "This tool works in 3D views: open one from the Project Browser."
 msgstr ""
 
-#: crates/ui-egui/src/tool_views.rs:53
+#: crates/ui-egui/src/tool_views.rs:56
 msgid "This tool works in plan and 3D views: open one from the Project Browser."
 msgstr ""
 
-#: crates/ui-egui/src/tool_views.rs:51
+#: crates/ui-egui/src/tool_views.rs:54
 msgid "This tool works in plan views: open one from the Project Browser."
 msgstr "Цей інструмент працює в планових видах: відкрити один з браузерів проєкту."
 
 #: crates/ui-egui/src/tool_views.rs:52
-msgid "This tool works in plans, sections and elevations: open one from the Project Browser."
-msgstr ""
-
-#: crates/ui-egui/src/tool_views.rs:54
-msgid "This tool works in plans, sections, elevations and 3D views: open one from the Project Browser."
+msgid "This tool works in plans and drafting views: open one from the Project Browser."
 msgstr ""
 
 #: crates/ui-egui/src/tool_views.rs:55
-msgid "This tool works in sections and elevations: open one from the Project Browser."
+msgid "This tool works in plans, sections and elevations: open one from the Project Browser."
 msgstr ""
 
-#: crates/ui-egui/src/tool_views.rs:56
-msgid "This tool works in sections, elevations and 3D views: open one from the Project Browser."
+#: crates/ui-egui/src/tool_views.rs:57
+msgid "This tool works in plans, sections, elevations and 3D views: open one from the Project Browser."
 msgstr ""
 
 #: crates/ui-egui/src/tool_views.rs:58
+msgid "This tool works in sections and elevations: open one from the Project Browser."
+msgstr ""
+
+#: crates/ui-egui/src/tool_views.rs:59
+msgid "This tool works in sections, elevations and 3D views: open one from the Project Browser."
+msgstr ""
+
+#: crates/ui-egui/src/tool_views.rs:61
 msgid "This tool works on sheets and in drafting views: open one from the Project Browser."
 msgstr ""
 
@@ -39875,7 +39879,7 @@ msgstr ""
 msgid "Wall: Sweep"
 msgstr ""
 
-#: crates/ui-egui/src/tool_views.rs:191
+#: crates/ui-egui/src/tool_views.rs:194
 msgid "Wall: Sweep places in a 3D view, a section or an elevation: open one and click a wall."
 msgstr ""
 
@@ -41575,7 +41579,7 @@ msgid "circle"
 msgstr "коло"
 
 #: crates/ui-egui/src/clipboard.rs:587
-#: crates/ui-egui/src/section.rs:1054
+#: crates/ui-egui/src/section.rs:1056
 msgid "click a level line"
 msgstr "натисніть рядок рівня"
 

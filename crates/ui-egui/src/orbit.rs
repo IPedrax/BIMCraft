@@ -814,8 +814,8 @@ pub struct Orbit {
     downspout: Option<downspouts::DownspoutAim>,
     /// What the sweep tools of Modify | Wall Sweeps have under the cursor (`sweep_edit.rs`).
     sweep_edit: sweep_edit::Hover,
-    /// The pointer is on an edge the tool takes in other views, which this section or elevation sees end on or from behind.
-    turned_away: bool,
+    /// How a section or an elevation saw the pointer when a tool last looked: a click says why an edge there is not taken.
+    missed: Option<by_camera::Missed>,
     /// Move's or Copy's base point, as clicked in the 3D view: where a move on a plane facing the camera goes up from.
     base3: Option<P3>,
     /// The picture's size the camera was fitted to, while nothing has moved it since: a view that fits itself again as it is
@@ -938,7 +938,7 @@ impl Default for Orbit {
             gutter_hot: None,
             gutter_passed: None,
             sweep_edit: Default::default(),
-            turned_away: false,
+            missed: None,
             base3: None,
             fitted: None,
             slot: NEXT_SLOT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
@@ -4184,7 +4184,7 @@ impl BimApp {
                 }
             }
             Some(_) if matches!(self.tool, Tool::Door | Tool::Window) => self.place_opening_3d(),
-            Some(_) if by_camera::picks_by_camera(&self.tool) => self.camera_click(),
+            Some(_) if by_camera::picks_by_camera(&self.tool) => self.camera_click(None),
             Some(_) if arraying => {}
             Some(_) if editing => self.edit_click(edit_point, edit_hit),
             Some(_) => self.click_unplaced(Sheet::View3D),
