@@ -571,3 +571,25 @@ fn a_sweep_on_a_curved_wall_is_a_molding_covering_of_it_too() {
     assert_eq!(covers.len(), 1);
     assert_eq!(f.class(reference(&f.args(covers[0])[4])), "IFCWALL");
 }
+
+/// A sweep of a profile a new project starts with comes back as a family of its own name: the profile, which the project's
+/// fascia types are made of, stays a profile, and the file opens.
+#[test]
+fn a_sweep_of_a_starter_profile_comes_back_beside_the_profile() {
+    let mut s = Session::new();
+    let w = run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]]}))["ids"][0].clone();
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Fascia Board", "type": "1x6", "height": 2500}));
+    let path = std::env::temp_dir().join(format!("bimcraft-starter-sweep-{}.ifc", std::process::id()));
+    std::fs::write(&path, ifc::export(&s.model)).unwrap();
+    let mut back = Session::new();
+    run(&mut back, "open", json!({"path": path}));
+    let _ = std::fs::remove_file(&path);
+    assert!(back.model.families["Fascia Board"].is_profile());
+    let made = back
+        .model
+        .elements
+        .values()
+        .filter_map(|e| if let crate::model::Element::Component(c) = e { Some(c.family.as_str()) } else { None });
+    assert_eq!(made.collect::<Vec<_>>(), ["Fascia Board (2)"]);
+    assert_eq!(back.model.check(), Ok(()));
+}

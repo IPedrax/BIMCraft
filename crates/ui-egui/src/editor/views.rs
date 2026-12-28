@@ -154,6 +154,8 @@ pub(crate) enum SymbolNode {
     ArcGrip(usize),
     /// A text's box: a corner (0 to 3) or a side (4 to 7), as `text_box::grips` numbers them.
     Box(usize),
+    /// An ellipse's or a spline's handle, by its place among them (`Curve::handles`).
+    Curve(usize),
     /// A revision table's far edge, which sets its height.
     Height,
 }
@@ -195,7 +197,7 @@ fn arc_grips(y: &super::SymbolText) -> Option<[P2; 3]> {
 }
 
 /// The arc through `a`, `b` and `c`: its centre, radius, and the angles it runs from and to, so that it passes `b`.
-fn fit_arc(a: P2, b: P2, c: P2) -> Option<(P2, f64, f64, f64)> {
+pub(super) fn fit_arc(a: P2, b: P2, c: P2) -> Option<(P2, f64, f64, f64)> {
     let d = 2.0 * (a.0 * (b.1 - c.1) + b.0 * (c.1 - a.1) + c.0 * (a.1 - b.1));
     if d.abs() < 1e-9 {
         return None;
@@ -261,6 +263,15 @@ fn shift_symbol(y: &mut super::SymbolText, node: Option<SymbolNode>, d: P2) {
                 y.to = format!("{to}");
             }
         }
+        // A handle of it goes where the pointer is (`drag_curve`).
+        Part::Curve => {
+            if node.is_none()
+                && let Ok(Some(mut c)) = y.curve_now()
+            {
+                c.points_mut().into_iter().for_each(|p| *p = [shifted(&p[0], d.0), shifted(&p[1], d.1)]);
+                y.set_curve(c);
+            }
+        }
         // A region moves whole, each line of its sketch by `d`, its formulas kept.
         Part::Fill => {
             if node.is_none() {
@@ -292,6 +303,8 @@ type Stretch = (usize, usize, Option<(P2, P2)>);
 pub(crate) struct Views {
     /// The view shown; none, {3D}.
     pub(crate) shown: Option<Which>,
+    /// What Finish Edit Mode has to say though it went through, for the status bar.
+    pub(crate) note: Option<String>,
     /// Tile Windows is a layout of this document's open views for this session.
     pub(crate) tiled: bool,
     /// Inactive 2D panes have their own picture and fit; neither replaces the active view's cache.
@@ -954,6 +967,12 @@ impl FamilyEditor {
         // The forms drawn apart for an override or Reveal Hidden Elements, and the forms drawn in halftone.
         let apart = self.apart_forms(Some(which), &f, &values, &by_view);
         let mut shown = f.clone();
+        // The symbolic lines being sketched again, likewise.
+        for i in self.sketched_symbols() {
+            if let Some(y) = shown.symbols.get_mut(i) {
+                y.visible = Some(Expr::Number(0.0));
+            }
+        }
         let mut ghost = vec![false; shown.forms.len()];
         for (i, form) in shown.forms.iter_mut().enumerate().filter(|(_, form)| !form.void) {
             if self.temp_only_form(i) || self.kept_hides_form(Some(which), i) || editing == Some(i) {
@@ -1095,6 +1114,7 @@ impl FamilyEditor {
             (base.materials.len(), base.images.len()).hash(&mut h);
             // The form being sketched again, which the view leaves out.
             self.sketch.as_ref().and_then(|s| s.index).hash(&mut h);
+            self.sketched_symbols().hash(&mut h);
             (zoom.to_bits(), pan.0.to_bits(), pan.1.to_bits()).hash(&mut h);
             h.finish()
         };
@@ -1371,10 +1391,10 @@ impl FamilyEditor {
         let clicked = response.clicked() || released;
         let pointer = response.interact_pointer_pos().or_else(|| ui.input(|i| i.pointer.latest_pos()));
         if response.double_clicked() {
-            // A double-click ends a chain: its first click made the line.
+            // A double-click ends a chain, its first click having made the line; it makes a spline.
             self.snap_once = None;
             if draw.kind == SymbolKind::Lines {
-                draw.points.clear();
+                self.finish_line(&mut draw);
             }
         } else if clicked && let Some(p) = pointer.filter(|p| pane.contains(*p)).map(at_view).map(place_at) {
             self.snap_once = None;
@@ -1415,9 +1435,13 @@ impl FamilyEditor {
                 }
             }
         }
-        // Enter ends a chain; Escape too, and with none going puts the tool down.
+        // Enter ends a chain, and makes a spline; Escape lets one go, and with none going puts the tool down.
         if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-            draw.points.clear();
+            if draw.kind == SymbolKind::Lines {
+                self.finish_line(&mut draw);
+            } else {
+                draw.points.clear();
+            }
         }
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             if matches!(draw.kind, SymbolKind::Lines | SymbolKind::Array) && !draw.points.is_empty() {
@@ -1534,7 +1558,8 @@ impl FamilyEditor {
             let part = self.symbols.get(i).map(|y| y.part);
             match mark {
                 PaperMark::Line { pts, .. }
-                    if part == Some(super::Part::Line) || (which == Pieces::Curves && part == Some(super::Part::Arc)) =>
+                    if part == Some(super::Part::Line)
+                        || (which == Pieces::Curves && matches!(part, Some(super::Part::Arc | super::Part::Curve))) =>
                 {
                     out.extend(pts.windows(2).map(|w| (i, (w[0], w[1]))));
                 }
@@ -1609,13 +1634,18 @@ impl FamilyEditor {
         {
             return Some((i, Some(SymbolNode::Height)));
         }
-        let marks = bimcraft_core::family::annotation::marks_indexed(&f, &self.values()).unwrap_or_default();
+        let values = self.values();
+        let marks = bimcraft_core::family::annotation::marks_indexed(&f, &values).unwrap_or_default();
         for (i, mark) in marks {
             if let PaperMark::Line { pts, .. } = &mark {
                 // A grip first, so an end can be moved without moving the whole symbol.
                 if let Some(arc) = self.symbols.get(i).filter(|y| y.part == super::Part::Arc) {
                     if let Some(node) = arc_grips(arc).and_then(|g| g.iter().position(|p| p.dist(q) <= reach)) {
                         return Some((i, Some(SymbolNode::ArcGrip(node))));
+                    }
+                } else if let Some(grips) = self.curve_grips(i, &values) {
+                    if let Some(node) = grips.iter().position(|p| p.dist(q) <= reach) {
+                        return Some((i, Some(SymbolNode::Curve(node))));
                     }
                 } else if let Some(node) = pts.iter().position(|p| p.dist(q) <= reach) {
                     return Some((i, Some(SymbolNode::Line(node))));
@@ -1657,6 +1687,9 @@ impl FamilyEditor {
     }
 
     fn drag_symbol(&mut self, i: usize, node: Option<SymbolNode>, d: P2) {
+        if let (Some(SymbolNode::Curve(k)), Some((_, _, to))) = (node, self.views.symbol_drag) {
+            return self.drag_curve(i, k, to);
+        }
         if node == Some(SymbolNode::Height) {
             return self.drag_table(i, d);
         }
@@ -1688,6 +1721,9 @@ impl FamilyEditor {
                     }
                 }
                 Some(super::Part::Line) => pts.iter().copied().for_each(grip),
+                Some(super::Part::Curve) => {
+                    self.selected_symbol().and_then(|i| self.curve_grips(i, &self.values())).into_iter().flatten().for_each(grip);
+                }
                 _ => {}
             },
             // A region has no grips: Edit Boundary sketches it again, as a drafting filled region's.
@@ -2961,7 +2997,7 @@ impl FamilyEditor {
             && !picked_lines.is_empty()
             && let Some(sketch) = drawn.as_ref().and_then(|d| d.forms.first()).map(|f| &f.sketch)
         {
-            shapes.retain(|h| sketch.get(h.line).is_some_and(|l| picked_lines.contains(&l.guid)));
+            shapes.retain(|h| sketch.get(h.side.line).is_some_and(|l| picked_lines.contains(&l.guid)));
         }
         // The handle under the pointer that a drag takes, lit; a greyed one never is.
         let hover = response.hover_pos();
@@ -2980,8 +3016,8 @@ impl FamilyEditor {
         };
         // The side or end held, lined up with something: a dashed line through it, along what it lines up with.
         if self.lined_up() {
-            let (side, end) = (self.views.edge_drag.as_ref().map(|d| d.line()), self.views.end_drag.as_ref().map(|d| d.end));
-            let held = shapes.iter().find(|h| Some(h.line) == side).map(|h| (h.at, h.way));
+            let (side, end) = (self.views.edge_drag.as_ref().map(|d| d.side()), self.views.end_drag.as_ref().map(|d| d.end));
+            let held = shapes.iter().find(|h| Some(h.side) == side).map(|h| (h.at, h.way));
             let held = held.or_else(|| handles.iter().find(|h| Some(h.1) == end).map(|h| (h.0, h.3)));
             if let Some((at, way)) = held {
                 let centre = screen(at);
@@ -3036,9 +3072,9 @@ impl FamilyEditor {
                 match self.edge_drag(h, (Some((at_view(p), view)), Some(which), pass), f) {
                     Ok(d) => {
                         self.views.edge_drag = Some(d);
-                        begin_snap = Some((super::handle_params::Target::Edge(h.line, h.out), h.way, h.param.is_none()));
+                        begin_snap = Some((super::handle_params::Target::Edge(h.side, h.out), h.way, h.param.is_none()));
                         if let (Some(names), Some(i)) = (&h.param, self.selected_form()) {
-                            begin_param = Some((i, super::handle_params::Target::Edge(h.line, h.out), names.clone()));
+                            begin_param = Some((i, super::handle_params::Target::Edge(h.side, h.out), names.clone()));
                         }
                     }
                     Err(e) => problem = Some(e),
@@ -3273,7 +3309,7 @@ impl FamilyEditor {
                             Some(f) if !f.code.is_empty() => {
                                 t("A Model by Code form stands where its code puts it: Align neither takes nor moves it.")
                             }
-                            Some(_) => t("Align takes a form's straight edge, a side the view sees edge on, or its end: click on its outline."),
+                            Some(_) => t("Align takes a form's straight edge, a side the view sees edge on, its end, or a point of an ellipse or a spline: click on its outline."),
                             None => t("Pick a reference plane, an extrusion's end or a line of a form."),
                         }
                         .to_string());
@@ -3365,6 +3401,9 @@ impl FamilyEditor {
                     let pts: Vec<P2> = match mark {
                         PaperMark::Line { .. } if part == Some(super::Part::Arc) => {
                             self.symbols.get(i).and_then(arc_grips).map(|g| g.to_vec()).unwrap_or_default()
+                        }
+                        PaperMark::Line { .. } if part == Some(super::Part::Curve) => {
+                            self.curve_grips(i, &self.values()).unwrap_or_default()
                         }
                         PaperMark::Line { pts, .. } => pts,
                         PaperMark::Fill { shape, .. } => shape.lines.iter().flat_map(|l| [l.start(), l.end()]).collect(),

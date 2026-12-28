@@ -12,7 +12,7 @@ use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_core::render::{Drawing, View};
 use bimcraft_core::sheet::{self, DENSITY};
 use bimcraft_i18n::msg;
-use egui::{Color32, Painter, Rect, Stroke, StrokeKind, TextureHandle, TextureId, Ui, vec2};
+use egui::{Color32, Painter, Rect, Stroke, StrokeKind, TextureHandle, Ui, vec2};
 
 use crate::canvas::{Place, paint};
 use crate::lang::t;
@@ -195,12 +195,12 @@ impl BimApp {
         true
     }
 
-    /// Whether the view edited on its sheet may be finished now: a sketch, a toposolid's points, a group or a railing's hosts
+    /// Whether the view edited on its sheet may be finished now: a sketch, a toposolid's points, a dormer's cut, a group or a railing's hosts
     /// open in it are finished or cancelled first, in the view, where they are seen.
     pub(crate) fn can_finish_view(&self) -> bool {
         self.through.is_some()
             && self.sketch.is_none()
-            && !matches!(self.tool, Tool::ToposolidPoints { .. })
+            && !matches!(self.tool, Tool::ToposolidPoints { .. } | Tool::CeilingSlopes(_) | Tool::DormerCut)
             && self.editing_group().is_none()
             && self.railing_hosts.is_none()
     }
@@ -308,14 +308,15 @@ impl BimApp {
             let corner = |q: P2| rect.min + egui::Vec2::from(view.px(q));
             let on = Rect::from_two_pos(corner(P2(0.0, 0.0)), corner(size));
             p.rect(on, 0.0, Color32::WHITE, Stroke::new(1.0, pal().border), StrokeKind::Outside);
-            if let Some((_, _, d)) = self.paper.drawn.as_ref().filter(|(_, id, _)| *id == framed.paper) {
+            if let Some(d) = self.paper.drawn.as_ref().filter(|(_, id, _)| *id == framed.paper).map(|(.., d)| Arc::clone(d)) {
                 let place = Place { origin: corner(P2(0.0, size.1)), k: (view.scale / DENSITY) as f32, paper: true, hide: None };
-                let pictures: Vec<TextureId> = self.paper.pictures.iter().map(TextureHandle::id).collect();
+                let k = view.scale / DENSITY * f64::from(ui.ctx().pixels_per_point());
+                let pictures = self.paper.textures(ui.ctx(), k, &mut self.pictures);
                 let mut faded = p.clone();
                 faded.multiply_opacity(FADED);
-                paint(&faded, place, d, &[], None, self.thin, &pictures);
+                paint(&faded, place, &d, &[], None, self.thin, &pictures);
                 if !ready {
-                    paint(&own, place, d, &[], None, self.thin, &pictures);
+                    paint(&own, place, &d, &[], None, self.thin, &pictures);
                 }
             }
         }
@@ -337,7 +338,7 @@ impl BimApp {
     fn refresh_surround(&mut self, ui: &Ui, model: &Arc<Model>, id: Id) {
         let done = self.surround.work.as_ref().and_then(crate::view_worker::Latest::take);
         if let Some((made_of, _, d)) = done.filter(|(_, of, _)| *of == id) {
-            self.paper.show(ui.ctx(), made_of, id, d);
+            self.paper.show(made_of, id, d);
         }
         if self.paper.current(model, id) {
             return;

@@ -1416,6 +1416,175 @@ fn finish_bar_shots() {
     }
 }
 
+/// Types `text` as a keyboard does, a key press and its letter for each space, into the field that has the focus.
+fn type_keys(h: &mut Harness<BimApp>, text: &str) {
+    for c in text.chars() {
+        // The window hands a key press and its letter over in one frame.
+        let events = &mut h.input_mut().events;
+        if c == ' ' {
+            for pressed in [true, false] {
+                events.push(egui::Event::Key { key: Key::Space, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE });
+            }
+        }
+        events.push(egui::Event::Text(c.to_string()));
+        h.run();
+    }
+}
+
+#[test]
+fn a_space_inside_feet_and_inches_is_typed_and_after_them_flips() {
+    let mut h = app(&core_box());
+    h.state_mut().run("units", json!({"length": "ft-in"})).unwrap();
+    press(&mut h, "Floor");
+    press(&mut h, "Pick Walls");
+    text_field(&h, "Offset:").focus();
+    h.run();
+    type_keys(&mut h, "1' 6\"");
+    assert_eq!(h.state().pick_offset, "1' 6\"");
+    assert!(!h.state().pick_flip, "the space is part of the length");
+    // The south wall's inner core face is at 50, and 1'-6" is 457.2.
+    click(&mut h, P2(4000.0, 50.0));
+    assert!((line_y(&h, 0) - 507.2).abs() < 1e-6, "{:?}", lines(&h));
+    // After a finished length, Space flips the side as it does in millimetres.
+    text_field(&h, "Offset:").focus();
+    h.run();
+    key(&mut h, Key::Space);
+    assert_eq!(h.state().pick_offset, "1' 6\"");
+    assert!(h.state().pick_flip);
+}
+
+#[test]
+fn a_second_space_after_a_number_flips_and_takes_the_first_one_out() {
+    for (units, number) in [("ft-in", "18"), ("ft-in", "1'")] {
+        let mut h = app(&core_box());
+        h.state_mut().run("units", json!({"length": units})).unwrap();
+        press(&mut h, "Floor");
+        press(&mut h, "Pick Walls");
+        text_field(&h, "Offset:").focus();
+        h.run();
+        type_keys(&mut h, number);
+        type_keys(&mut h, " ");
+        assert!(!h.state().pick_flip, "{number}: the first space may be the length's");
+        type_keys(&mut h, " ");
+        assert!(h.state().pick_flip, "{number}: the second one flips");
+        assert_eq!(h.state().pick_offset, number);
+    }
+}
+
+#[test]
+fn a_space_in_feet_and_inches_is_typed_in_a_millimetre_project_and_one_after_decimal_feet_flips() {
+    let mut h = app(&core_box());
+    press(&mut h, "Floor");
+    press(&mut h, "Pick Walls");
+    text_field(&h, "Offset:").focus();
+    h.run();
+    type_keys(&mut h, "1' 6\"");
+    assert_eq!(h.state().pick_offset, "1' 6\"");
+    assert!(!h.state().pick_flip);
+    let mut h = app(&core_box());
+    h.state_mut().run("units", json!({"length": "ft"})).unwrap();
+    press(&mut h, "Floor");
+    press(&mut h, "Pick Walls");
+    text_field(&h, "Offset:").focus();
+    h.run();
+    type_keys(&mut h, "1.5 ");
+    assert!(h.state().pick_flip, "no decimal length has a space in it");
+    assert_eq!(h.state().pick_offset, "1.5");
+}
+
+#[test]
+fn a_space_in_a_drawn_lines_offset_is_typed_in_feet_and_inches() {
+    let mut h = app(&core_box());
+    h.state_mut().run("units", json!({"length": "ft-in"})).unwrap();
+    press(&mut h, "Wall");
+    text_field(&h, "Offset:").focus();
+    h.run();
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.run();
+    type_keys(&mut h, "6 1/2\"");
+    assert_eq!(h.state().drawing.offset, "6 1/2\"");
+    assert!(!h.state().drawing.offset_flip);
+}
+
+#[test]
+fn picked_walls_on_different_faces_close_their_corners() {
+    let mut h = app(&core_box());
+    press(&mut h, "Floor");
+    press(&mut h, "Pick Walls");
+    press(&mut h, "Extend Into Wall");
+    // The south and west walls on their outer finish faces, the other two on their inner ones.
+    for p in [P2(4000.0, -50.0), P2(7950.0, 3000.0), P2(4000.0, 5950.0), P2(-50.0, 3000.0)] {
+        click(&mut h, p);
+    }
+    let ls = lines(&h);
+    assert_eq!(ls.len(), 4, "{ls:?}");
+    assert!((line_y(&h, 0) + 100.0).abs() < 1e-6 && (line_y(&h, 2) - 5900.0).abs() < 1e-6, "{ls:?}");
+    press(&mut h, "Finish Edit Mode");
+    assert_eq!(ids(&h, "floor").len(), 1, "{}", h.state().status.text);
+}
+
+/// A floor's boundary picked wall by wall round `model`, at the points given; its message when Finish refuses.
+fn floor_picked(model: &str, core: bool, offset: &str, at: [P2; 4]) -> Result<(), String> {
+    let mut h = app(model);
+    press(&mut h, "Floor");
+    press(&mut h, "Pick Walls");
+    if !core {
+        press(&mut h, "Extend Into Wall");
+    }
+    type_into(&mut h, "Offset:", offset);
+    for p in at {
+        click(&mut h, p);
+    }
+    press(&mut h, "Finish Edit Mode");
+    if ids(&h, "floor").len() == 1 { Ok(()) } else { Err(format!("{} {:?}", h.state().status.text, lines(&h))) }
+}
+
+#[test]
+fn walls_picked_one_by_one_close_every_corner_whichever_faces_and_offset_they_take() {
+    let (out, inn) = (
+        [P2(4000.0, -50.0), P2(8050.0, 3000.0), P2(4000.0, 6050.0), P2(-50.0, 3000.0)],
+        [P2(4000.0, 50.0), P2(7950.0, 3000.0), P2(4000.0, 5950.0), P2(50.0, 3000.0)],
+    );
+    let mixed = [out[0], inn[1], out[2], inn[3]];
+    for (what, core, offset, at) in [
+        ("outside, inside, outside, inside", false, "0", mixed),
+        ("outside", false, "300", out),
+        ("outside, from the core", true, "300", out),
+        ("inside", false, "300", inn),
+    ] {
+        floor_picked(&core_box(), core, offset, at).unwrap_or_else(|e| panic!("{what}, {offset} out: {e}"));
+    }
+}
+
+#[test]
+fn a_wall_drawn_the_other_way_round_still_meets_its_neighbours_when_picked() {
+    // The east wall runs north to south, so its outside by name is the box's inside.
+    let model = r#"type {"category": "wall", "name": "C60", "layers": [{"function": "finish", "thickness": 50}, {"function": "structure", "thickness": 100}, {"function": "finish", "thickness": 50}]}
+wall {"points": [[0, 0], [8000, 0]], "type": "C60"}
+wall {"points": [[8000, 6000], [8000, 0]], "type": "C60"}
+wall {"points": [[8000, 6000], [0, 6000], [0, 0]], "type": "C60"}"#;
+    let at = [P2(4000.0, -50.0), P2(7950.0, 3000.0), P2(4000.0, 6050.0), P2(-50.0, 3000.0)];
+    floor_picked(model, false, "0", at).unwrap_or_else(|e| panic!("{e}"));
+}
+
+#[test]
+fn a_picked_line_joined_at_its_corner_still_follows_its_wall() {
+    let mut h = app(&core_box());
+    press(&mut h, "Floor");
+    press(&mut h, "Pick Walls");
+    type_into(&mut h, "Offset:", "300");
+    click(&mut h, P2(4000.0, -50.0));
+    click(&mut h, P2(8050.0, 3000.0));
+    h.run();
+    assert_eq!(h.state().sketch.as_ref().map(|sk| sk.picks.len()), Some(2), "{:?}", lines(&h));
+    key(&mut h, Key::Escape);
+    // The corner they share dragged by hand: the line dragged is an ordinary one after.
+    click(&mut h, P2(4000.0, -350.0));
+    let corner = lines(&h)[0].end();
+    drag(&mut h, corner, P2(9000.0, -900.0));
+    assert!(h.state().sketch.as_ref().is_some_and(|sk| sk.picks.len() < 2), "{:?}", lines(&h));
+}
+
 #[test]
 fn a_roof_sketchs_edges_lose_and_raise_their_slope_by_the_tools_and_by_what_is_picked() {
     let mut h = app(&format!("{BOX}\n{SLOPED}"));

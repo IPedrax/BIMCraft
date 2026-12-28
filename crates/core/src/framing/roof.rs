@@ -401,8 +401,7 @@ pub fn roof(m: &Model, id: Id) -> Result<Option<Framing>, String> {
     shafts.sort();
     shafts.dedup();
     let holes: Vec<Vec<P2>> = r
-        .openings
-        .iter()
+        .holes()
         .cloned()
         .chain(shafts.iter().filter_map(|sid| match m.elements.get(*sid) {
             Some(Element::Shaft(sh)) => Some(sh.boundary.clone()),
@@ -568,7 +567,7 @@ pub fn roof(m: &Model, id: Id) -> Result<Option<Framing>, String> {
         let outline = f.loops.first().cloned().unwrap_or_default();
         let shafts = m.less_shafts(&f.plane.lift(&outline), rise).1;
         let courtyards = f.loops.iter().skip(1).enumerate().map(|(i, c)| (format!("courtyard {i}"), format!("courtyard/{i}"), c.clone()));
-        let openings = r.openings.iter().enumerate().map(|(i, o)| (format!("opening {i}"), format!("opening/{i}"), o.clone())).chain(
+        let openings = r.holes().enumerate().map(|(i, o)| (format!("opening {i}"), format!("opening/{i}"), o.clone())).chain(
             shafts.iter().filter_map(|sid| match m.elements.get(*sid) {
                 Some(Element::Shaft(sh)) => Some((format!("shaft {sid}"), format!("opening/{}", m.guid(*sid)), sh.boundary.clone())),
                 _ => None,

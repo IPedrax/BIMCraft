@@ -47,7 +47,7 @@ pub static HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::
 
 /// The box round what drawn view `view` shows, as it lies on its paper: a plan's points turned as the plan is, a section's along
 /// its line and up, without the room of its level heads. The outer none is for what isn't a drawn view, the inner for one
-/// that shows nothing.
+/// that shows nothing. None too for a cropped section, elevation or detail of one, framed by its crop.
 pub(super) fn shown(m: &Model, work: &Work, view: Guid) -> Option<Option<Rect>> {
     kept(m, work, view).map(|k| k.shown)
 }
@@ -64,17 +64,13 @@ fn ask(m: &Model, work: &Work, view: Guid) -> Option<Kept> {
     let pts: Vec<P2> = match m.elements.get(view)? {
         // A plan turned to true north takes the paper it turned takes: its points as they lie on the sheet.
         Element::Level(_) | Element::PlanView(_) => render::plan_extent(m, view).into_iter().map(|p| turn(p, angle)).collect(),
-        Element::Section(v) | Element::Elevation(v) => {
+        // Cropped, what it has is its crop: `render::section_crop_on_paper` frames it.
+        _ if m.section_geometry(view).is_some_and(|v| v.crop.is_some()) => return None,
+        Element::Section(_) | Element::Elevation(_) => {
             let work = work.of(m, view);
-            let shown = Some(render::section_extent_bare(m, &work, view)?);
-            // Cropped, it shows its crop, wherever its levels end.
-            return Some(Kept { shown, levels: if v.crop.is_none() { work.level_extent(m) } else { None } });
+            return Some(Kept { shown: Some(render::section_extent_bare(m, &work, view)?), levels: work.level_extent(m) });
         }
-        Element::DetailView(v) => {
-            // A detail of a section or an elevation is seen along its own line, which starts where its region does.
-            let from = if m.section_geometry(view).is_some() { P2(v.region[0].0, 0.0) } else { P2(0.0, 0.0) };
-            render::detail_extent(m, view)?.into_iter().map(|p| turn(p - from, angle)).collect()
-        }
+        Element::DetailView(_) => render::detail_extent(m, view)?.into_iter().map(|p| turn(p, angle)).collect(),
         Element::DraftingView(_) => render::drafting_extent(m, view)?.into_iter().collect(),
         _ => return None,
     };

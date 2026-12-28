@@ -1,14 +1,16 @@
 //! The 2D canvas's triangles kept on the card: made once by egui's own tessellator from the shapes `canvas::paint` makes, and drawn
 //! by the sums and blending of egui's own shader, so a frame that changes nothing costs a draw call, and the pixels are the ones
-//! egui would have drawn. A window with no card, and a drawing with a picture, stay on `canvas::paint`.
+//! egui would have drawn. Pictures under all
+//! the rest are painted before them, a quad each. A window with no card, and a drawing with a picture over something else, stay on
+//! `canvas::paint`.
 //!
 //! While a view moves they are drawn moved, whole, until a worker's exact drawing and triangles replace them ([`make`], [`Retained::adopt`]).
 use crate::canvas::{self, Place};
 use bimcraft_core::model::Id;
-use bimcraft_core::render::Drawing;
+use bimcraft_core::render::{Drawing, Prim};
 use eframe::egui_wgpu::{self, wgpu};
 use egui::epaint::{self, TessellationOptions, Tessellator};
-use egui::{Context, Painter};
+use egui::{Context, Painter, TextureId};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -310,6 +312,14 @@ struct Key {
     look: Look,
 }
 
+impl Key {
+    /// [`Look::reach`], and all the drawing covers: one framed wider than the canvas (a drafting view's) is made whole.
+    fn reach(&self) -> egui::Rect {
+        let v = &self.drawing.view;
+        self.look.reach().union(egui::Rect::from_min_size(self.look.origin, egui::vec2(v.width as f32, v.height as f32)))
+    }
+}
+
 enum Kept {
     /// It draws nothing.
     Nothing,
@@ -377,11 +387,10 @@ impl Retained {
         selected: &[Id],
         hovered: Option<Id>,
         thin: bool,
+        pictures: &[TextureId],
     ) -> bool {
-        // What the shapes' own painter would do to them, and what needs a texture, is left to it.
-        if at.paper || p.opacity() != 1.0 || holds_picture(d) {
-            return false;
-        }
+        // What the shapes' own painter would do to them, and what needs a texture between them, is left to it.
+        let Some(under) = under(d).filter(|n| *n <= pictures.len() && !at.paper && p.opacity() == 1.0) else { return false };
         let look = Look::now(ctx, p, base, at.hide, thin);
         let moved = at.k != 1.0 || at.origin != base;
         let holds = |old: &Key| Arc::ptr_eq(&old.drawing, d) && old.look.same_ink(&look) && (moved || old.look.same_place(&look));
@@ -434,6 +443,17 @@ impl Retained {
                 self.built += 1;
             }
         }
+        // The pictures the rest is drawn over: each a quad.
+        if under > 0 && !matches!(self.kept, Some((_, Kept::TooBig)) | None) {
+            let set: HashSet<Id> = selected.iter().copied().collect();
+            let mut pictures = pictures.iter();
+            for ((prim, owner), part) in d.prims.iter().zip(&d.owners).zip(&d.parts).take(under) {
+                let mut out = |shape| {
+                    p.add(shape);
+                };
+                canvas::paint_prim(&mut out, p.clip_rect(), at, (prim, *owner, *part), &set, hovered, thin, &mut pictures);
+            }
+        }
         match self.kept.as_ref() {
             Some((old, Kept::Mesh(mesh, _))) => {
                 let draw = Draw {
@@ -464,8 +484,12 @@ impl Retained {
     }
 }
 
-fn holds_picture(d: &Drawing) -> bool {
-    d.prims.iter().any(|prim| matches!(prim, bimcraft_core::render::Prim::Image { .. }))
+/// How many pictures drawing `d` starts with, under all the rest; none where one is drawn over something else, which takes the
+/// shapes' own painter.
+fn under(d: &Drawing) -> Option<usize> {
+    let picture = |prim: &Prim| matches!(prim, Prim::Image { .. });
+    let first = d.prims.iter().take_while(|prim| picture(prim)).count();
+    (!d.prims.iter().skip(first).any(picture)).then_some(first)
 }
 
 /// A drawing's triangles, made away from the interface's thread.
@@ -483,9 +507,7 @@ pub(crate) fn make(
     hovered: Option<Id>,
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Option<Made> {
-    if holds_picture(&drawing) {
-        return None;
-    }
+    under(&drawing)?;
     let key = Key { drawing, look };
     let kept = build(pipeline, &key, selected, hovered, cancelled, None)?;
     Some(Made { key, kept })
@@ -566,7 +588,7 @@ fn build(
 ) -> Option<Kept> {
     use rayon::prelude::*;
     let d = &key.drawing;
-    let (at, reach, look) = (key.look.place(), key.look.reach(), &key.look);
+    let (at, reach, look) = (key.look.place(), key.reach(), &key.look);
     let set: HashSet<Id> = selected.iter().copied().collect();
     let hashes = hashes(d);
     let ranges = cuts(&hashes);
@@ -717,7 +739,7 @@ fn retint(pipeline: &Pipeline, key: &Key, mesh: &Mesh, tinted: &mut Tinted, sele
     if pieces > d.prims.len() / 4 + 16 {
         return false;
     }
-    let (at, reach, look) = (key.look.place(), key.look.reach(), &key.look);
+    let (at, reach, look) = (key.look.place(), key.reach(), &key.look);
     let mut tessellator = Tessellator::new(look.pixels_per_point, look.options, [1, 1], Vec::new());
     tessellator.set_clip_rect(reach);
     // All first: a piece that doesn't come out the same leaves what is kept as it was.
@@ -907,16 +929,16 @@ mod tests {
                 let mut retained = Retained::default();
                 let mut drew = false;
                 let kept = frame(&card, format, ppp, clip, |p, ctx| {
-                    drew = retained.paint(ctx, &pipeline, p, at, at.origin, &d, &selected, hovered, thin);
+                    drew = retained.paint(ctx, &pipeline, p, at, at.origin, &d, &selected, hovered, thin, &[]);
                 });
                 assert!(drew, "the kept triangles draw");
                 // And brought there from another tint, written in place.
                 let mut moved = Retained::default();
                 let other = frame(&card, format, ppp, clip, |p, ctx| {
-                    moved.paint(ctx, &pipeline, p, at, at.origin, &d, &[], Some(second), thin);
+                    moved.paint(ctx, &pipeline, p, at, at.origin, &d, &[], Some(second), thin, &[]);
                 });
                 let through = frame(&card, format, ppp, clip, |p, ctx| {
-                    moved.paint(ctx, &pipeline, p, at, at.origin, &d, &selected, hovered, thin);
+                    moved.paint(ctx, &pipeline, p, at, at.origin, &d, &selected, hovered, thin, &[]);
                 });
                 assert_eq!(moved.built, 1, "a change of tint keeps the triangles");
                 assert!(moved.retinted <= 1);
@@ -961,7 +983,7 @@ mod tests {
             let today = frame(&card, format, 1.0, clip, |p, _| canvas::paint(p, at, &d, &[], None, false, &[]));
             let mut retained = Retained::default();
             let kept = frame(&card, format, 1.0, clip, |p, ctx| {
-                retained.paint(ctx, &pipeline, p, at, at.origin, &d, &[], None, false);
+                retained.paint(ctx, &pipeline, p, at, at.origin, &d, &[], None, false, &[]);
             });
             let last = |v: &[u8]| {
                 let row = (clip.max.y as usize - 1) * SIDE[0] as usize * 4;
@@ -1046,6 +1068,45 @@ mod tests {
         assert!(differs <= crate::gpu::pixels_that_may_differ(), "{differs} pixels of the section's window differ");
     }
 
+    /// The whole app's window on a drafting view with a line selected, panned once drawn: `pipeline` given or not; and how many
+    /// times its triangles were made.
+    fn drafting_window(card: &(wgpu::Device, wgpu::Queue), format: wgpu::TextureFormat, pipeline: Option<Arc<Pipeline>>) -> (Vec<u8>, u64) {
+        let mut s = Session::new();
+        let mut made = |c: &str, p: serde_json::Value| s.execute(c, &p).unwrap()["id"].as_u64().unwrap();
+        let view = made("drafting_view", serde_json::json!({"name": "Eave", "scale": 5}));
+        let line = made("detail_line", serde_json::json!({"view": view, "points": [[-300, 0], [300, 200]]}));
+        made("text", serde_json::json!({"view": view, "at": [0, 400], "text": "Slate on battens"}));
+        let square = serde_json::json!([{"points": [[-600, -600], [600, -600], [600, -100], [-600, -100]], "closed": true}]);
+        made("filled_region", serde_json::json!({"view": view, "sketch": square}));
+        let mut app = crate::BimApp::new(s);
+        app.open_sheet(crate::Sheet::Drafting(view));
+        app.selection = vec![line];
+        app.card.canvas = pipeline;
+        app.theme_wanted = Some(egui::ThemePreference::Light);
+        let ctx = Context::default();
+        let mut outputs: Vec<_> = (0..8).map(|i| step(&mut app, &ctx, i)).collect();
+        let (times, built) = (app.drafted.times, app.drafted.retained.built);
+        let v = app.canvas.view(view).unwrap();
+        app.canvas.centre(view, bimcraft_core::geom::P2(v.cx + 40.0 / v.scale, v.cy - 24.0 / v.scale));
+        outputs.extend((8..11).map(|i| step(&mut app, &ctx, i)));
+        assert_eq!((app.drafted.times, app.drafted.retained.built), (times, built), "a pan makes nothing again");
+        (pixels((&card.0, &card.1), format, &ctx, outputs), built)
+    }
+
+    /// A drafting view's drawing on kept triangles, moved by a pan, is the window egui draws, a pixel at most where the card's
+    /// renderer rounds otherwise.
+    #[test]
+    fn a_drafting_view_panned_on_kept_triangles_is_the_window_egui_draws() {
+        let Some(card) = card() else { return };
+        let format = wgpu::TextureFormat::Bgra8Unorm;
+        let pipeline = Arc::new(Pipeline::new(&card.0, &card.1, format));
+        let (today, off) = drafting_window(&card, format, None);
+        let (kept, on) = drafting_window(&card, format, Some(pipeline));
+        assert!(off == 0 && on > 0, "the two paths are the two paths");
+        let differs = today.chunks(4).zip(kept.chunks(4)).filter(|(a, b)| a != b).count();
+        assert!(differs <= crate::gpu::pixels_that_may_differ(), "{differs} pixels of the drafting view's window differ");
+    }
+
     #[test]
     #[ignore = "exports family document pixels for visual inspection"]
     fn export_family_document_looks() {
@@ -1103,15 +1164,15 @@ mod tests {
         let at = Place::at(clip.min);
         let mut kept = Retained::default();
         for _ in 0..5 {
-            assert!(kept.paint(&ctx, &pipeline, &p, at, at.origin, &d, &[], None, false));
+            assert!(kept.paint(&ctx, &pipeline, &p, at, at.origin, &d, &[], None, false, &[]));
         }
         assert_eq!(kept.built, 1, "frames that change nothing make nothing");
-        assert!(kept.paint(&ctx, &pipeline, &p, at, at.origin, &d, &[], Some(owner), false));
-        assert!(kept.paint(&ctx, &pipeline, &p, at, at.origin, &d, &[owner], Some(owner), false));
-        assert!(kept.paint(&ctx, &pipeline, &p, at, at.origin, &d, &[owner], Some(owner), true));
+        assert!(kept.paint(&ctx, &pipeline, &p, at, at.origin, &d, &[], Some(owner), false, &[]));
+        assert!(kept.paint(&ctx, &pipeline, &p, at, at.origin, &d, &[owner], Some(owner), false, &[]));
+        assert!(kept.paint(&ctx, &pipeline, &p, at, at.origin, &d, &[owner], Some(owner), true, &[]));
         assert_eq!((kept.built, kept.retinted), (2, 2), "a tint writes its element where it is; Thin Lines makes the whole again");
         let again = Arc::new(render::draw(&m, level, view));
-        assert!(kept.paint(&ctx, &pipeline, &p, at, at.origin, &again, &[owner], Some(owner), true));
+        assert!(kept.paint(&ctx, &pipeline, &p, at, at.origin, &again, &[owner], Some(owner), true, &[]));
         assert_eq!(kept.built, 3, "another drawing shows");
     }
 
@@ -1127,12 +1188,12 @@ mod tests {
             let pipeline = Arc::new(Pipeline::new(&card.0, &card.1, format));
             let mut kept = Retained::default();
             frame(&card, format, 1.0, clip, |p, ctx| {
-                kept.paint(ctx, &pipeline, p, Place::at(base), base, &d, &[owner], None, false);
+                kept.paint(ctx, &pipeline, p, Place::at(base), base, &d, &[owner], None, false, &[]);
             });
             for by in [vec2(40.0, -25.0), vec2(-90.0, 60.0)] {
                 let at = Place::at(base + by);
                 let moved = frame(&card, format, 1.0, clip, |p, ctx| {
-                    assert!(kept.paint(ctx, &pipeline, p, at, base, &d, &[owner], None, false));
+                    assert!(kept.paint(ctx, &pipeline, p, at, base, &d, &[owner], None, false, &[]));
                 });
                 let today = frame(&card, format, 1.0, clip, |p, _| canvas::paint(p, at, &d, &[owner], None, false, &[]));
                 // A vertex's position is summed otherwise, in floats, so an edge's coverage may round the other way: this is what shows
@@ -1153,11 +1214,11 @@ mod tests {
             // A zoom scales them; and home again, the pixels they were made for.
             let home = frame(&card, format, 1.0, clip, |p, _| canvas::paint(p, Place::at(base), &d, &[owner], None, false, &[]));
             let scaled = frame(&card, format, 1.0, clip, |p, ctx| {
-                kept.paint(ctx, &pipeline, p, Place { k: 1.5, ..Place::at(base) }, base, &d, &[owner], None, false);
+                kept.paint(ctx, &pipeline, p, Place { k: 1.5, ..Place::at(base) }, base, &d, &[owner], None, false, &[]);
             });
             assert_ne!(home, scaled);
             let back = frame(&card, format, 1.0, clip, |p, ctx| {
-                kept.paint(ctx, &pipeline, p, Place::at(base), base, &d, &[owner], None, false);
+                kept.paint(ctx, &pipeline, p, Place::at(base), base, &d, &[owner], None, false, &[]);
             });
             assert_eq!(home, back);
             assert_eq!(kept.built, 1);
@@ -1188,7 +1249,7 @@ mod tests {
             let selected = vec![walls[0]];
             let d = Arc::new(d);
             frame(&card, format, 1.0, clip, |p, ctx| {
-                retained.paint(ctx, &pipeline, p, at, at.origin, &d, &selected, None, false);
+                retained.paint(ctx, &pipeline, p, at, at.origin, &d, &selected, None, false, &[]);
             });
             let edits = [
                 ("move", serde_json::json!({"ids": [walls[0]], "by": [0, 120]})),
@@ -1206,7 +1267,7 @@ mod tests {
                 let hovered = (i % 2 == 1).then_some(walls[2]);
                 let today = frame(&card, format, 1.0, clip, |p, _| canvas::paint(p, at, &d, &selected, hovered, false, &[]));
                 let through = frame(&card, format, 1.0, clip, |p, ctx| {
-                    assert!(retained.paint(ctx, &pipeline, p, at, at.origin, &d, &selected, hovered, false));
+                    assert!(retained.paint(ctx, &pipeline, p, at, at.origin, &d, &selected, hovered, false, &[]));
                 });
                 kept_any |= retained.runs_kept > 0;
                 let differs = today.chunks(4).zip(through.chunks(4)).filter(|(a, b)| a != b).count();

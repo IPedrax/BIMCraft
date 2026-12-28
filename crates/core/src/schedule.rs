@@ -2069,6 +2069,27 @@ pub(crate) fn head_height(m: &Model, cat: &str, name: &str) -> bool {
         && !m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == cat))
 }
 
+/// How much of each finish a room takes, at its walls' faces, less its doors and windows ([`crate::rooms::finishes`]): each
+/// field with what it holds and its key in the room's JSON. Worked out, and given way to by what a project already has of the
+/// name, as Head Height is.
+const FINISHES: [(&str, Kind, &str); 4] = [
+    (msg!("Floor Finish Area"), Kind::Area, "floor_finish_area_m2"),
+    (msg!("Base Length"), Kind::Length, "base_length_m"),
+    (msg!("Wall Finish Area"), Kind::Area, "wall_finish_area_m2"),
+    (msg!("Ceiling Finish Area"), Kind::Area, "ceiling_finish_area_m2"),
+];
+
+/// Which of a room's finishes' quantities `name` is, where it is one and not a project parameter of the name.
+fn finish(m: &Model, cat: &str, name: &str) -> Option<&'static (&'static str, Kind, &'static str)> {
+    let found = FINISHES.iter().find(|(n, _, _)| cat == "room" && *n == name)?;
+    (!m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == cat))).then_some(found)
+}
+
+/// Whether one of `names` is a finish's quantity ([`FINISHES`]), which costs a look at the walls round every room.
+fn of_finishes<'a>(mut names: impl Iterator<Item = &'a str>) -> bool {
+    names.any(|name| FINISHES.iter().any(|(n, _, _)| *n == name))
+}
+
 /// How high a thing is over the level it is on (`Model::elevation_from_level`). Worked out, and given way to by what a project
 /// already has of the name, as Head Height is.
 pub const FROM_LEVEL: &str = msg!("Elevation from Level");
@@ -2135,6 +2156,7 @@ fn over_level(m: &Model, cat: &str, name: &str) -> bool {
 pub(crate) fn worked_out(m: &Model, cat: &str, name: &str) -> bool {
     over_level(m, cat, name)
         || head_height(m, cat, name)
+        || finish(m, cat, name).is_some()
         || crate::type_mark::unset(m, cat, name)
         || name == "Level" && LEVEL_WORKED_OUT.contains(&cat)
 }
@@ -2245,6 +2267,9 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
     if over_level(m, cat, FROM_LEVEL) {
         add(FROM_LEVEL, Kind::Length);
     }
+    for (name, kind, _) in FINISHES.iter().filter(|(n, _, _)| finish(m, cat, n).is_some()) {
+        add(name, *kind);
+    }
     out
 }
 
@@ -2254,7 +2279,7 @@ pub(crate) fn material_of(m: &Model, id: impl crate::ids::Key) -> Option<String>
     let id = m.elements.id(id)?;
     let e = m.elements.get(id)?;
     let by = Reckoning::default();
-    let json = element_facts_of(m, id, &Rooms::new(m), Parts { told: false, quantities: false });
+    let json = element_facts_of(m, id, &Rooms::new(m), Parts { told: false, quantities: false, finishes: false });
     let row = Row { m, e, cat: m.filed_category(e), json, by: &by, done: BTreeMap::new() };
     row.material().as_str().map(String::from)
 }
@@ -2277,7 +2302,7 @@ pub(crate) fn field_value_with(m: &Model, id: impl crate::ids::Key, name: &str, 
         None => (MULTI, of(MULTI)?),
     };
     let by = Reckoning::default();
-    let parts = Parts { told: false, quantities: measured(name) };
+    let parts = Parts { told: false, quantities: measured(name), finishes: of_finishes(std::iter::once(name)) };
     let mut row = Row { m, e, cat, json: element_facts_of(m, id, rooms, parts), by: &by, done: BTreeMap::new() };
     match row.get(name) {
         Value::Null => None,
@@ -2992,7 +3017,11 @@ pub fn picks(m: &Model, cats: &[String], rules: &[Filter]) -> BTreeSet<Id> {
     let by = Reckoning::default();
     let mut out = BTreeSet::new();
     let rooms = Rooms::new(m);
-    let parts = Parts { told: false, quantities: rules.iter().any(|f| measured(&f.field)) };
+    let parts = Parts {
+        told: false,
+        quantities: rules.iter().any(|f| measured(&f.field)),
+        finishes: of_finishes(rules.iter().map(|f| f.field.as_str())),
+    };
     for (&id, e) in &m.elements {
         let cat = m.filed_category(e);
         let Some(of) = kinds.get(cat) else { continue };
@@ -3322,6 +3351,13 @@ impl Row<'_> {
         }
         if head_height(m, cat, name) {
             return j.get("head_height").cloned().unwrap_or(Value::Null);
+        }
+        // A room that isn't enclosed, or has no place, has none, rather than one of zero.
+        if let Some((_, kind, key)) = finish(m, cat, name) {
+            let of = if exact { j.get(EXACT).and_then(|x| x.get(key)) } else { j.get(key) };
+            return of.and_then(Value::as_f64).map_or(Value::Null, |x| {
+                if *kind == Kind::Length { serde_json::json!(fine(x * 1000.0)) } else { serde_json::json!(finer(x)) }
+            });
         }
         if crate::window_units::fields(m, cat).any(|(n, _)| n == name) {
             return j.get("id").and_then(Value::as_u64).map_or(Value::Null, |id| m.window_unit_field(id, name));

@@ -201,7 +201,7 @@ mod tests {
         let a = id(&run(&mut s, "place", json!({"sheet": sheet, "view": schedule, "split": {"height": 30, "blocks": 1}})));
         let b = id(&run(&mut s, "place", json!({"sheet": sheet, "continues": a})));
         let file = s.model.to_json().unwrap();
-        assert!(serde_json::from_str::<Value>(&file).unwrap()["format"].as_u64().unwrap() >= 32);
+        assert!(serde_json::from_str::<Value>(&file).unwrap()["format"].as_u64().unwrap() >= 43);
         let (back, left_out) = Model::read(&file).unwrap();
         assert!(left_out.is_empty(), "{left_out:?}");
         assert_eq!(split::shown(&back, b), split::shown(&s.model, b));

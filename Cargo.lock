@@ -647,6 +647,7 @@ dependencies = [
 name = "bimcraft-ui-egui"
 version = "1.0.0-pre.1"
 dependencies = [
+ "arboard",
  "bimcraft-assistant",
  "bimcraft-core",
  "bimcraft-cowork",
