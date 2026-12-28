@@ -9890,6 +9890,10 @@ msgstr "Темний"
 msgid "Dark Mode"
 msgstr "Темний режим"
 
+#: crates/ui-egui/src/settings.rs:856
+msgid "Dark Sheets"
+msgstr ""
+
 #: crates/ui-egui/src/settings.rs:593
 msgid "Dark UI, Light Canvas"
 msgstr "Темний інтерфейс, світле полотно"
@@ -11553,6 +11557,10 @@ msgstr "Намалюйте один контур із будь-якими отв
 #: crates/ui-egui/src/export/mod.rs:625
 msgid "Draw region…"
 msgstr "Намалювати область…"
+
+#: crates/ui-egui/src/settings.rs:855
+msgid "Draw sheets dark where the canvas is dark. On screen only: what is printed or exported stays white"
+msgstr ""
 
 #: crates/ui-egui/src/settings.rs:1040
 msgid "Draw the 3D view on the graphics card"

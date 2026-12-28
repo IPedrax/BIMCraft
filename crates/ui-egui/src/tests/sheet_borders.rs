@@ -73,14 +73,14 @@ fn a_view_on_a_sheet_under_the_pointer_keeps_its_colours_inside_a_border() {
 #[test]
 fn the_frames_are_worked_out_with_the_drawing_and_not_as_the_pointer_moves() {
     let (mut h, sheet) = sheet();
-    let was = std::sync::Arc::clone(h.state().paper.drawing().unwrap());
+    let was = h.state().paper.drawing().unwrap();
     assert_eq!(was.frames.len(), 2, "the view and the schedule");
     let c = paper_centre_of(&h, sheet);
     for step in 0..12 {
         h.hover_at(h.state().screen(bimcraft_core::geom::P2(c.0 - 100.0 + 20.0 * f64::from(step), c.1)));
         h.run();
     }
-    assert!(std::sync::Arc::ptr_eq(h.state().paper.drawing().unwrap(), &was), "moving the pointer over the views makes nothing anew");
+    assert!(std::sync::Arc::ptr_eq(&h.state().paper.drawing().unwrap(), &was), "moving the pointer over the views makes nothing anew");
 }
 
 fn paper_centre_of(h: &Harness<BimApp>, id: Id) -> bimcraft_core::geom::P2 {

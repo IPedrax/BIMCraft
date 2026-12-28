@@ -9889,6 +9889,10 @@ msgstr "Ciemny"
 msgid "Dark Mode"
 msgstr "Tryb ciemny"
 
+#: crates/ui-egui/src/settings.rs:856
+msgid "Dark Sheets"
+msgstr ""
+
 #: crates/ui-egui/src/settings.rs:593
 msgid "Dark UI, Light Canvas"
 msgstr "Ciemny interfejs, jasny obszar roboczy"
@@ -11552,6 +11556,10 @@ msgstr "Narysuj jeden obrys z ewentualnymi otworami wewnątrz; te linie utworzą
 #: crates/ui-egui/src/export/mod.rs:625
 msgid "Draw region…"
 msgstr "Narysuj obszar…"
+
+#: crates/ui-egui/src/settings.rs:855
+msgid "Draw sheets dark where the canvas is dark. On screen only: what is printed or exported stays white"
+msgstr ""
 
 #: crates/ui-egui/src/settings.rs:1040
 msgid "Draw the 3D view on the graphics card"

@@ -9889,6 +9889,10 @@ msgstr "Tmavý"
 msgid "Dark Mode"
 msgstr "Tmavý režim"
 
+#: crates/ui-egui/src/settings.rs:856
+msgid "Dark Sheets"
+msgstr ""
+
 #: crates/ui-egui/src/settings.rs:593
 msgid "Dark UI, Light Canvas"
 msgstr "Tmavé rozhraní, světlá kreslicí plocha"
@@ -11551,6 +11555,10 @@ msgstr "Nakreslete jeden obrys s případnými otvory uvnitř: tyto čáry tvoř
 
 #: crates/ui-egui/src/export/mod.rs:625
 msgid "Draw region…"
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:855
+msgid "Draw sheets dark where the canvas is dark. On screen only: what is printed or exported stays white"
 msgstr ""
 
 #: crates/ui-egui/src/settings.rs:1040

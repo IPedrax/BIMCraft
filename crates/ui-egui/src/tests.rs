@@ -8466,6 +8466,7 @@ mod coordination;
 mod cowork;
 mod curtain;
 mod curtain_shapes;
+mod dark_sheets;
 mod detail_items;
 mod dialog;
 mod dimensions;

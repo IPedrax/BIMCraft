@@ -661,7 +661,7 @@ fn a_sheets_sections_and_elevations_are_lines_kept_through_a_zoom_a_pan_and_a_ho
     let id = sheet(&h);
     h.state_mut().open_sheet(Sheet::Paper(id));
     h.run();
-    let first = h.state().paper.kept().unwrap();
+    let first = h.state().paper.drawing().unwrap();
     assert!(!first.prims.iter().any(|p| matches!(p, Prim::Image { .. })), "nothing on it is a picture");
     // In the three looks, to look at: run with `BIMCRAFT_SHARP_DUMP` a folder.
     let dump = |h: &mut Harness<BimApp>, name: &str| {
@@ -704,7 +704,7 @@ fn a_sheets_sections_and_elevations_are_lines_kept_through_a_zoom_a_pan_and_a_ho
     h.run();
     h.hover_at(at + vec2(120.0, 40.0));
     h.run();
-    assert!(Arc::ptr_eq(&first, &h.state().paper.kept().unwrap()), "drawn once for a state of the model");
+    assert!(Arc::ptr_eq(&first, &h.state().paper.drawing().unwrap()), "drawn once for a state of the model");
 }
 
 /// Thin Lines draws the lines past the cut one pixel wide, as it does the sheet's others.

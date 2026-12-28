@@ -9890,6 +9890,10 @@ msgstr "Koyu"
 msgid "Dark Mode"
 msgstr "Koyu Mod"
 
+#: crates/ui-egui/src/settings.rs:856
+msgid "Dark Sheets"
+msgstr ""
+
 #: crates/ui-egui/src/settings.rs:593
 msgid "Dark UI, Light Canvas"
 msgstr "Koyu Arayüz, Açık Tuval"
@@ -11553,6 +11557,10 @@ msgstr "Varsa içindeki boşluklarla birlikte tek bir dış hat çizin: bu çizg
 #: crates/ui-egui/src/export/mod.rs:625
 msgid "Draw region…"
 msgstr "Bölge çiz…"
+
+#: crates/ui-egui/src/settings.rs:855
+msgid "Draw sheets dark where the canvas is dark. On screen only: what is printed or exported stays white"
+msgstr ""
 
 #: crates/ui-egui/src/settings.rs:1040
 msgid "Draw the 3D view on the graphics card"

@@ -7,8 +7,9 @@
 use std::sync::Arc;
 
 use bimcraft_core::geom::P2;
+use bimcraft_core::graphics::{Look, VisualStyle};
 use bimcraft_core::model::{Element, Id, Model};
-use bimcraft_core::render::{Drawing, View};
+use bimcraft_core::render::{Drawing, PAPER, Prim, Rgb, View};
 use bimcraft_core::schedule;
 use bimcraft_core::sheet::{self, DENSITY, Frame, split};
 use bimcraft_i18n::msg;
@@ -41,6 +42,8 @@ pub struct Papers {
     pictures: Vec<TextureHandle>,
     /// How many pixels a side each of the project's pictures among them was asked at.
     sides: Vec<u32>,
+    /// The ground the pictures were made for: none for white paper, the dark paper's under Dark Sheets.
+    ground: Option<Color32>,
     /// The viewports whose schedules go on past every sheet, what each leaves over, and whether another can carry it on.
     lost: Vec<(Id, split::Left, bool)>,
     /// What the viewport shown in Properties leaves of its schedule, worked out once a change.
@@ -60,14 +63,6 @@ impl Papers {
         let left = split::left(model, id);
         self.left = Some((Arc::clone(model), id, left));
         left
-    }
-}
-
-#[cfg(test)]
-impl Papers {
-    /// The drawing of the sheet on screen, as it is kept between frames.
-    pub(crate) fn kept(&self) -> Option<Arc<Drawing>> {
-        self.drawn.as_ref().map(|(_, _, d)| Arc::clone(d))
     }
 }
 
@@ -100,7 +95,7 @@ pub(crate) fn sheets_menu(ui: &mut Ui, model: &Model) -> Option<Id> {
 /// What to say of a schedule placed past the paper's edge, and of the sheet.
 const PAST: &str =
     msg!("{} goes past the paper's edge on {}: move it, or stand it in blocks side by side with Split Schedule in Properties");
-/// The ink of a warning on the paper, which is white whatever the window's look.
+/// The ink of a warning on the paper, which reads on white and on the dark paper of Dark Sheets alike.
 const LOST: Color32 = Color32::from_rgb(0xCC, 0x20, 0x20);
 
 /// How wide the border round a hovered or selected frame draws, screen points, at any zoom; and the line round the part of
@@ -132,11 +127,54 @@ fn covers(corners: [Pos2; 4], pane: Rect) -> bool {
     [pane.left_top(), pane.right_top(), pane.right_bottom(), pane.left_bottom()].into_iter().all(inside)
 }
 
+/// What a picture on a sheet is of, which says how dark paper shows it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Pictured {
+    /// A view drawn in lines (a section, an elevation, a detail of one, a 3D view in hidden line or wireframe).
+    Lines,
+    /// A shaded 3D view: the model's own colours on the paper.
+    Shaded,
+    /// A photo, a schedule's picture, anything of the user's.
+    Photo,
+}
+
+/// The pixels of a picture of `what` for dark paper, or none where it is shown as it is.
+pub(crate) fn for_dark(what: Pictured, rgba: &[u8]) -> Option<Vec<Color32>> {
+    use crate::canvas::color;
+    let (pixels, _) = rgba.as_chunks::<4>();
+    match what {
+        Pictured::Photo => None,
+        // Paper and ink swap, as a section's picture does on a dark canvas.
+        Pictured::Lines => Some(pixels.iter().map(|&[r, g, b, _]| color(Rgb(r, g, b))).collect()),
+        // The model shaded as ever: only its ground is the paper's, as the 3D view's is.
+        Pictured::Shaded => {
+            let ground = color(PAPER);
+            let shown = |&[r, g, b, _]: &[u8; 4]| if Rgb(r, g, b) == PAPER { ground } else { Color32::from_rgb(r, g, b) };
+            Some(pixels.iter().map(shown).collect())
+        }
+    }
+}
+
+/// What the picture a viewport `owner` of `model` draws is of: a view's own drawing of itself, or a photo.
+fn pictured(model: &Model, owner: Option<Id>, prim: &Prim) -> Pictured {
+    // A picture with a fuller one behind it is a schedule's photo; one a view fills with its own colour is ink already.
+    if !matches!(prim, Prim::Image { full: None, ink: false, .. }) {
+        return Pictured::Photo;
+    }
+    let Some(Element::Viewport(vp)) = owner.and_then(|id| model.elements.get(id)) else { return Pictured::Photo };
+    match model.elements.get(vp.view) {
+        Some(Element::Section(_) | Element::Elevation(_) | Element::DetailView(_)) => Pictured::Lines,
+        Some(Element::View3D(_)) if Look::of(model, vp.view).style() == VisualStyle::Shaded => Pictured::Shaded,
+        Some(Element::View3D(_)) => Pictured::Lines,
+        _ => Pictured::Photo,
+    }
+}
+
 impl Papers {
-    /// The drawing of the sheet on screen, as it was last made.
+    /// The drawing of the sheet on screen.
     #[cfg(test)]
-    pub(crate) fn drawing(&self) -> Option<&Arc<Drawing>> {
-        self.drawn.as_ref().map(|(_, _, d)| d)
+    pub(crate) fn drawing(&self) -> Option<Arc<Drawing>> {
+        self.drawn.as_ref().map(|(_, _, d)| Arc::clone(d))
     }
 }
 
@@ -207,9 +245,24 @@ impl BimApp {
         // placed picture and a schedule's photo, are the store's.
         let k = view.scale / DENSITY * f64::from(ui.ctx().pixels_per_point());
         let sides: Vec<u32> = d.prims.iter().filter_map(|p| pictures::side(p, k)).map(|(_, side)| side).collect();
-        if fresh || sides.iter().zip(&papers.sides).any(|(now, was)| now > was) {
+        // Dark paper is a look: a new ground sends the pictures again, and never draws the sheet again.
+        let ground = crate::style::sheets_dark().then(|| crate::canvas::color(PAPER));
+        if fresh || papers.ground != ground || sides.iter().zip(&papers.sides).any(|(now, was)| now > was) {
             papers.pictures = crate::canvas::load_pictures(ui.ctx(), &d, ("sheet picture", TextureOptions::LINEAR), k, &mut self.pictures);
-            papers.sides = sides;
+            // On dark paper a view's own picture of itself is made for it; a photo stays the store's.
+            if ground.is_some() {
+                let images = d.prims.iter().zip(&d.owners).filter(|(p, _)| matches!(p, Prim::Image { .. }));
+                for (texture, (p, owner)) in papers.pictures.iter_mut().zip(images) {
+                    if let Prim::Image { width, height, rgba, .. } = p
+                        && let Some(pixels) = for_dark(pictured(&model, *owner, p), rgba)
+                        && pixels.len() == *width as usize * *height as usize
+                    {
+                        let image = egui::ColorImage::new([*width as usize, *height as usize], pixels);
+                        *texture = ui.ctx().load_texture("sheet picture", image, TextureOptions::LINEAR);
+                    }
+                }
+            }
+            (papers.sides, papers.ground) = (sides, ground);
         }
         let pictures: Vec<TextureId> = papers.pictures.iter().map(TextureHandle::id).collect();
         // The drawing's pixels on screen: the paper's top left corner, k screen px a drawing px.
@@ -217,6 +270,7 @@ impl BimApp {
             origin: rect.min + vec2(view.px(P2(0.0, size.1)).0, view.px(P2(0.0, size.1)).1),
             k: (view.scale / DENSITY) as f32,
             paper: true,
+            dark: crate::style::sheets_dark(),
             hide: writing,
         };
         let drawn = |q: Pos2| ((q.x - at.origin.x) / at.k, (q.y - at.origin.y) / at.k);
@@ -280,7 +334,7 @@ impl BimApp {
         let p = ui.painter_at(rect);
         p.rect_filled(rect, 0.0, pal().desk);
         let sheet_rect = Rect::from_two_pos(at.origin, rect.min + vec2(view.px(P2(size.0, 0.0)).0, view.px(P2(size.0, 0.0)).1));
-        p.rect(sheet_rect, 0.0, Color32::WHITE, Stroke::new(1.0, pal().border), StrokeKind::Outside);
+        p.rect(sheet_rect, 0.0, crate::canvas::sheet_paper(), Stroke::new(1.0, pal().border), StrokeKind::Outside);
         // A view, a schedule or a table keeps its own colours, a border round it when the pointer is on it or it is selected:
         // lit as a note or a tag is, its white ground and its solid arrows would take one tint and the arrows be lost.
         let framed = |id: &Id| frames.iter().any(|f| f.id == *id);
@@ -318,7 +372,7 @@ impl BimApp {
         let on_title = local.map(|(x, y)| rect.min + vec2(x, y)).filter(|_| modify && self.paper.drag.is_none()).and_then(title_at);
         let screen = |q: P2| rect.min + vec2(view.px(q).0, view.px(q).1);
         for f in frames.iter() {
-            let ink = crate::style::lit_pal(at.paper);
+            let ink = crate::style::lit_pal(at.white());
             let colour = match (self.selection.contains(&f.id), hovered == Some(f.id) || on_title == Some(f.id)) {
                 (true, _) => ink.accent,
                 (false, true) => ink.hover,
