@@ -9767,6 +9767,7 @@ mod nested_families;
 mod plan_window;
 mod preview_visibility;
 mod select_instances;
+mod sheet_borders;
 mod sheet_fit;
 
 mod view3d_tools;

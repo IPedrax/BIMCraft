@@ -37,12 +37,53 @@ struct TitleDrag {
 #[derive(Default)]
 pub struct Papers {
     drawn: Option<(Arc<Model>, Id, Arc<Drawing>)>,
+    /// What stands on that sheet in a frame of its own, worked out with the drawing: hovering asks the model nothing.
+    frames: Arc<[Frame]>,
     pictures: Vec<TextureHandle>,
     photos: Photos,
     drag: Option<P2>,
     title_drag: Option<TitleDrag>,
     /// The rebar detail on screen between frames: drawn once a change, as a sheet is.
     pub(crate) detail: Option<(Arc<Model>, Id, Arc<Drawing>)>,
+}
+
+/// A view, a schedule or a table as it stands on its sheet: a drawing of its own, which keeps its colours when the pointer is
+/// over it or it is selected, a border round it saying so.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Frame {
+    pub(crate) id: Id,
+    /// Its corners on the paper, mm, turned as it is: a view's crop, or all it draws where it has none, with the annotation
+    /// its margins keep.
+    pub(crate) corners: [P2; 4],
+    /// A view's title's box on the paper, mm: its least and greatest corners.
+    pub(crate) title: Option<[P2; 2]>,
+}
+
+/// The frames on sheet `sheet`, in the order they are drawn.
+fn frames(m: &Model, sheet: Id) -> Arc<[Frame]> {
+    let guid = m.guid(sheet);
+    let frame = |id: Id| match m.elements.get(id)? {
+        Element::Viewport(_) => Some(Frame { id, corners: sheet::corners(m, id)?, title: sheet::title_bounds(m, id) }),
+        Element::Table(t) if t.view == guid => Some(Frame { id, corners: table_corners(m, t)?, title: None }),
+        _ => None,
+    };
+    m.on_sheet(sheet).into_iter().filter_map(frame).collect()
+}
+
+/// How wide the border round a hovered or selected frame draws, screen points, at any zoom; and the line round the part of
+/// it the pointer is not on (a view's title, or the view when the pointer is on its title, which a drag moves alone).
+const BORDER: f32 = 3.0;
+const BORDER_THIN: f32 = 1.0;
+
+/// A line `width` wide round the turned box `corners` (screen points, in order), all of it outside the box, so what is drawn
+/// at the box's own edge still shows.
+fn border(p: &egui::Painter, corners: [Pos2; 4], width: f32, colour: Color32) {
+    let [a, b, c, d] = corners;
+    let (along, down) = ((b - a).normalized() * (width / 2.0), (d - a).normalized() * (width / 2.0));
+    let ring = vec![a - along - down, b + along - down, c + along + down, d - along + down];
+    if ring.iter().all(|q| q.x.is_finite() && q.y.is_finite()) {
+        p.add(Shape::closed_line(ring, Stroke::new(width, colour)));
+    }
 }
 
 /// The most pixels a side a sheet's photo is drawn from: one 30 mm wide, sharp zoomed in to four times its size.
@@ -71,6 +112,14 @@ impl Photos {
         let texture = ctx.load_texture("sheet photo", image, options);
         self.0.push((photo.clone(), texture.clone()));
         texture
+    }
+}
+
+impl Papers {
+    /// The frames of the sheet on screen, as they were last worked out.
+    #[cfg(test)]
+    pub(crate) fn frames(&self) -> &Arc<[Frame]> {
+        &self.frames
     }
 }
 
@@ -133,9 +182,11 @@ impl BimApp {
                 })
                 .collect();
             papers.drawn = Some((Arc::clone(&model), id, Arc::new(d)));
+            papers.frames = frames(&model, id);
         }
         let Some((_, _, d)) = &papers.drawn else { return };
         let d = Arc::clone(d);
+        let frames = Arc::clone(&papers.frames);
         let pictures: Vec<TextureId> = papers.pictures.iter().map(TextureHandle::id).collect();
         // The drawing's pixels on screen: the paper's top left corner, k screen px a drawing px.
         let at = Place {
@@ -151,13 +202,12 @@ impl BimApp {
         // The viewport whose title is under `q` on the paper, the last drawn on top, within 1 mm of the title's box.
         let title_at = |q: Pos2| -> Option<Id> {
             let paper = view.mm((q.x - rect.min.x, q.y - rect.min.y));
-            for &vid in model.on_sheet(id).iter().rev() {
-                let Some([lo, hi]) = sheet::title_bounds(&model, vid) else { continue };
-                if paper.0 >= lo.0 - 1.0 && paper.0 <= hi.0 + 1.0 && paper.1 >= lo.1 - 1.0 && paper.1 <= hi.1 + 1.0 {
-                    return Some(vid);
-                }
-            }
-            None
+            let on = |f: &&Frame| {
+                f.title.is_some_and(|[lo, hi]| {
+                    paper.0 >= lo.0 - 1.0 && paper.0 <= hi.0 + 1.0 && paper.1 >= lo.1 - 1.0 && paper.1 <= hi.1 + 1.0
+                })
+            };
+            frames.iter().rev().find(on).map(|f| f.id)
         };
         // A title dragged moves its own viewport's title offset, leaving other viewports of its type and the viewport
         // frame where they are; a view dragged moves the view.
@@ -203,8 +253,28 @@ impl BimApp {
         p.rect_filled(rect, 0.0, pal().desk);
         let sheet_rect = Rect::from_two_pos(at.origin, rect.min + vec2(view.px(P2(size.0, 0.0)).0, view.px(P2(size.0, 0.0)).1));
         p.rect(sheet_rect, 0.0, Color32::WHITE, Stroke::new(1.0, pal().border), StrokeKind::Outside);
-        paint(&p, at, &d, &self.selection, hovered, self.thin, &pictures);
+        // A view, a schedule or a table keeps its own colours, a border round it when the pointer is on it or it is selected:
+        // lit as a note or a tag is, its white ground and its solid arrows would take one tint and the arrows be lost.
+        let framed = |id: &Id| frames.iter().any(|f| f.id == *id);
+        let lit: Vec<Id> = self.selection.iter().copied().filter(|s| !framed(s)).collect();
+        paint(&p, at, &d, &lit, hovered.filter(|h| !framed(h)), self.thin, &pictures);
         crate::cowork::paint_plan(&p, &self.cowork, &self.cowork_seen, &model, ("sheet", id), rect, &view, (&d, at));
+        let on_title = local.map(|(x, y)| rect.min + vec2(x, y)).filter(|_| modify && self.paper.drag.is_none()).and_then(title_at);
+        let screen = |q: P2| rect.min + vec2(view.px(q).0, view.px(q).1);
+        for f in frames.iter() {
+            let ink = crate::style::lit_pal(at.paper);
+            let colour = match (self.selection.contains(&f.id), hovered == Some(f.id) || on_title == Some(f.id)) {
+                (true, _) => ink.accent,
+                (false, true) => ink.hover,
+                (false, false) => continue,
+            };
+            // On its title, which a drag moves alone, the title takes the border and the view the thin line.
+            let (frame, title) = if on_title == Some(f.id) { (BORDER_THIN, BORDER) } else { (BORDER, BORDER_THIN) };
+            border(&p, f.corners.map(screen), frame, colour);
+            if let Some([lo, hi]) = f.title {
+                border(&p, [P2(lo.0, hi.1), hi, P2(hi.0, lo.1), lo].map(screen), title, colour);
+            }
+        }
         // A view or a schedule being dragged: the frame it would take at the pointer, a schedule at its own size, snapped
         // by its corners to the sheet border's or the title block's when one is near.
         if let Some(drag) = egui::DragAndDrop::payload::<BrowserDrag>(ui.ctx())
