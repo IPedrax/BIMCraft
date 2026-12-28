@@ -8195,9 +8195,9 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
 }
 
 /// [`element_json_with`] with its measures unrounded, for who rounds them in the project's units: 555.70 sq ft is told as
-/// 51.63 m², which is 555.74 sq ft.
+/// 51.63 m², which is 555.74 sq ft. Without a toposolid's shape.
 pub fn element_exact(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Value {
-    let mut v = element_facts(m, id, rooms);
+    let mut v = element_facts_of(m, id, rooms, Parts { shape: false, ..Parts::ALL });
     if let Some(o) = v.as_object_mut()
         && let Some(Value::Object(exact)) = o.remove(EXACT)
     {
@@ -8208,7 +8208,7 @@ pub fn element_exact(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Value {
 
 /// [`element_json_with`], and its measures unrounded under [`EXACT`]: what a schedule's row is made of.
 pub(crate) fn element_facts(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Value {
-    element_facts_of(m, id, rooms, Parts { told: true, quantities: true, finishes: true })
+    element_facts_of(m, id, rooms, Parts::ALL)
 }
 
 /// What [`element_facts_of`] works out that costs more than reading the element: a schedule asks only for what it lists.
@@ -8221,6 +8221,12 @@ pub(crate) struct Parts {
     pub(crate) quantities: bool,
     /// How much of each finish a room takes ([`crate::rooms::finishes`]), found from its walls and their openings.
     pub(crate) finishes: bool,
+    /// A toposolid's points and split lines: no schedule and no palette shows them, and a survey's are hundreds of thousands.
+    pub(crate) shape: bool,
+}
+
+impl Parts {
+    const ALL: Parts = Parts { told: true, quantities: true, finishes: true, shape: true };
 }
 
 /// [`element_facts`], of `parts` alone; the rest of its costly values are left out.
@@ -9356,6 +9362,7 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
     // A toposurface's numbers are not serialised only to be replaced by their counts.
     let mut v = match e {
         Element::Toposurface(t) => serde_json::to_value(Element::Toposurface(t.clone_light())).unwrap_or_default(),
+        Element::Toposolid(t) if !parts.shape => serde_json::to_value(Element::Toposolid(t.clone_light())).unwrap_or_default(),
         _ => serde_json::to_value(e).unwrap_or_default(),
     };
     if let Some(o) = v.as_object_mut() {
@@ -28428,7 +28435,7 @@ fn shape_reply(m: &Model, id: Id, f: &Floor) -> Value {
 
 /// How many planes a floor's top is.
 fn shape_faces(m: &Model, f: &Floor) -> usize {
-    if f.shape.is_empty() { 1 } else { m.shape_planes(f).map_or(1, |planes| planes.len()) }
+    if f.shape.is_empty() { 1 } else { m.kept_planes(f).as_ref().as_ref().map_or(1, Vec::len) }
 }
 
 /// A floor's top at its lowest and its highest, mm above the project's zero, to the hundredth.

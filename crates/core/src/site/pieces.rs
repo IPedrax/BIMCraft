@@ -29,7 +29,7 @@ const FAN: usize = 16;
 /// Boxes in plan, to be asked which of them meet one: packed in rows across the whole, a node round every [`FAN`] of them,
 /// and one round every [`FAN`] of those, up to the one round all.
 #[derive(Debug)]
-struct BoxTree {
+pub(super) struct BoxTree {
     /// The boxes' numbers, in the order the first level's nodes hold them.
     order: Vec<u32>,
     /// The boxes in that order, then each level of nodes over the one before.
@@ -37,7 +37,7 @@ struct BoxTree {
 }
 
 impl BoxTree {
-    fn over(boxes: &[Box2]) -> BoxTree {
+    pub(super) fn over(boxes: &[Box2]) -> BoxTree {
         let all = boxes.iter().fold(extent(&[]), |b, x| [b[0].min(x[0]), b[1].min(x[1]), b[2].max(x[2]), b[3].max(x[3])]);
         // Cells about as wide as a node's boxes together, each row taken the other way from the one before.
         let across = ((boxes.len() as f64 / FAN as f64).sqrt().ceil()).clamp(1.0, 32_000.0);
@@ -65,7 +65,7 @@ impl BoxTree {
     }
 
     /// The numbers of the boxes that meet `b`, in order.
-    fn near(&self, b: &Box2) -> Vec<usize> {
+    pub(super) fn near(&self, b: &Box2) -> Vec<usize> {
         let mut open: Vec<usize> = vec![0];
         for level in self.levels.iter().rev() {
             // What of this level is open, each node that meets `b` opening the ones under it.
@@ -79,6 +79,29 @@ impl BoxTree {
         let mut found: Vec<usize> = open.into_iter().filter_map(|i| self.order.get(i).map(|n| *n as usize)).collect();
         found.sort_unstable();
         found
+    }
+}
+
+/// Lines in plan, to be asked whether a place lies on one.
+pub(crate) struct Lines {
+    tree: BoxTree,
+    lines: Vec<(P2, P2)>,
+}
+
+impl Lines {
+    pub(crate) fn of(lines: Vec<(P2, P2)>) -> Lines {
+        Lines { tree: BoxTree::over(&lines.iter().map(|(a, b)| extent(&[*a, *b])).collect::<Vec<_>>()), lines }
+    }
+
+    /// Whether `q` lies within `by` of one of them.
+    pub(crate) fn pass(&self, q: P2, by: f64) -> bool {
+        let near = |(a, b): &(P2, P2)| crate::geom::dist_to_segment(q, *a, *b) <= by;
+        // A few are sooner looked at than found.
+        if self.lines.len() <= FAN {
+            return self.lines.iter().any(near);
+        }
+        let round = [q.0 - by, q.1 - by, q.0 + by, q.1 + by];
+        self.tree.near(&round).into_iter().filter_map(|i| self.lines.get(i)).any(near)
     }
 }
 
@@ -210,5 +233,19 @@ mod tests {
         // One bigger than all the room is kept still: it is what is on the screen.
         kept.put(6, 'f', 500, 3, 100);
         assert_eq!((kept.get(6), kept.kept.len(), kept.size), (Some('f'), 1, 500));
+    }
+
+    #[test]
+    fn a_place_lies_on_a_line_as_each_line_looked_at_says() {
+        let mut rng = crate::site::scatter::Rng::new(9);
+        let mut at = |far: f64| P2((rng.unit() * far).round(), (rng.unit() * far).round());
+        for n in [0, 5, 300] {
+            let lines: Vec<(P2, P2)> = (0..n).map(|_| (at(1000.0), at(1000.0))).collect();
+            let found = Lines::of(lines.clone());
+            let ends = lines.iter().map(|(a, b)| (*a + *b) * 0.5).collect::<Vec<_>>();
+            for q in ends.into_iter().chain((0..2000).map(|_| at(1000.0))) {
+                assert_eq!(found.pass(q, 1.0), lines.iter().any(|(a, b)| crate::geom::dist_to_segment(q, *a, *b) <= 1.0));
+            }
+        }
     }
 }
