@@ -301,7 +301,13 @@ impl BimApp {
     fn scale_and_detail(&mut self, ui: &mut Ui, view: &Value) {
         let now = self.graphics_shown();
         let units = self.session.model.units;
-        let n_now = now.scale_n(units);
+        // A view edited on its sheet has the scale it is placed at, which is the viewport's to change.
+        let placed = self.placed_scale();
+        let n_now = placed.map_or_else(|| now.scale_n(units), |(_, n)| n);
+        let to = |n: f64| match placed {
+            Some((viewport, _)) => ("modify", json!({"id": viewport, "scale": n})),
+            None => ("scale", json!({"view": view, "scale": n})),
+        };
         let shown = units.scale(n_now);
         let (set_by, tip) = (
             self.controlled_by(Group::Scale),

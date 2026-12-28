@@ -47959,6 +47959,27 @@ msgctxt "category-plural"
 msgid "Graphic Legends"
 msgstr ""
 
+#: crates/ui-egui/src/sketch.rs:2381
+msgid "Back to the sheet. A double click outside does the same"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:10959
+msgid "Editing this schedule on its sheet: click a cell and type. Double click outside it to finish."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:10961
+msgid "Editing this view on its sheet: click to select, Tab for what's underneath, drag to box or to move. Double click outside it to finish."
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:173
+#: crates/ui-egui/src/sketch.rs:2382
+msgid "Finish Editing Schedule"
+msgstr ""
+
+#: crates/ui-egui/src/graphics.rs:720
+msgid "The scale it is placed at on this sheet. In its own tab the view is at {}."
+msgstr ""
+
 #: crates/ui-egui/src/notes.rs:614
 #~ msgid "Border Line Weight"
 #~ msgstr "Толщина линии рамки"
