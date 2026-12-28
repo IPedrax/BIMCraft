@@ -149,13 +149,12 @@ pub(crate) fn draw(picture: Picture, scale: f32) -> (Vec<u8>, u16, [u16; 2]) {
                     }
                 }
             }
-            if hits > 0 {
-                let i = (y * n + x) * 4;
-                for (j, s) in sum.iter().enumerate() {
-                    rgba[i + j] = (s / hits) as u8;
-                }
-                rgba[i + 3] = (hits * 255 / (SAMPLES * SAMPLES) as u32) as u8;
+            // Where nothing is drawn the pixel stays clear.
+            let i = (y * n + x) * 4;
+            for (j, s) in sum.iter().enumerate() {
+                rgba[i + j] = s.checked_div(hits).unwrap_or(0) as u8;
             }
+            rgba[i + 3] = (hits * 255 / (SAMPLES * SAMPLES) as u32) as u8;
         }
     }
     let [hx, hy] = picture.hotspot();
@@ -212,9 +211,9 @@ mod tests {
             let (rgba, side, [hx, hy]) = draw(Picture::Cross, scale);
             assert_eq!(rgba.len(), usize::from(side) * usize::from(side) * 4);
             assert_eq!((rgb(&rgba, side, hx, hy), alpha(&rgba, side, hx, hy)), ([0, 0, 0], 255), "the dot, at {scale}");
-            // Three and a half points out: past the dot's rim, short of the arm's.
-            let gap = (3.5 * scale) as u16;
-            assert_eq!(alpha(&rgba, side, hx + gap, hy), 0, "the gap, at {scale}");
+            // Between the dot's rim, two and a half points out, and the arm's, three and a half: clear.
+            let gap = ((12.5 + 3.25) * scale) as u16;
+            assert_eq!(alpha(&rgba, side, gap, hy), 0, "the gap, at {scale}");
             // Eight points out, on each arm: black.
             let arm = (8.0 * scale) as u16;
             for (x, y) in [(hx + arm, hy), (hx - arm, hy), (hx, hy + arm), (hx, hy - arm)] {
