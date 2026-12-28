@@ -11,7 +11,7 @@ msgstr ""
 msgid "A short name for this one, which tags and schedules show"
 msgstr ""
 
-#: crates/core/src/sheet.rs:2219
+#: crates/core/src/sheet.rs:2236
 msgid "AS INDICATED"
 msgstr "INDICADA"
 
@@ -263,7 +263,7 @@ msgstr "Acabamento do teto"
 msgid "Ceiling Luminaire"
 msgstr "Luminária de teto"
 
-#: crates/core/src/render.rs:8383
+#: crates/core/src/render.rs:8388
 msgid "Ceiling Plan"
 msgstr "Planta de forro"
 
@@ -457,8 +457,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr "Recortar para a área de transferência"
 
-#: crates/core/src/render.rs:10613
-#: crates/core/src/render.rs:11143
+#: crates/core/src/render.rs:10618
+#: crates/core/src/render.rs:11148
 msgid "DN"
 msgstr "DESCE"
 
@@ -1090,8 +1090,8 @@ msgstr "Tabela de níveis"
 msgid "Light"
 msgstr ""
 
-#: crates/core/src/sheet.rs:579
-#: crates/core/src/sheet.rs:593
+#: crates/core/src/sheet.rs:596
+#: crates/core/src/sheet.rs:610
 msgid "Line"
 msgstr ""
 
@@ -1244,7 +1244,7 @@ msgid "Multi-Category Tag"
 msgstr ""
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:7895
+#: crates/core/src/render.rs:7900
 msgid "NOT ENCLOSED"
 msgstr "NÃO DELIMITADO"
 
@@ -1274,8 +1274,8 @@ msgstr "Nova construção"
 msgid "No"
 msgstr "Não"
 
-#: crates/core/src/sheet.rs:580
-#: crates/core/src/sheet.rs:594
+#: crates/core/src/sheet.rs:597
+#: crates/core/src/sheet.rs:611
 msgid "No Clip"
 msgstr ""
 
@@ -1589,8 +1589,8 @@ msgstr "Válvula de engate rápido"
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:7895
-#: crates/core/src/render.rs:8252
+#: crates/core/src/render.rs:7900
+#: crates/core/src/render.rs:8257
 msgid "REDUNDANT"
 msgstr "REDUNDANTE"
 
@@ -2266,8 +2266,8 @@ msgstr "Tipo"
 msgid "Type Mark"
 msgstr ""
 
-#: crates/core/src/render.rs:10613
-#: crates/core/src/render.rs:11143
+#: crates/core/src/render.rs:10618
+#: crates/core/src/render.rs:11148
 msgid "UP"
 msgstr "SOBE"
 
