@@ -6,7 +6,9 @@ use bimcraft_core::model::Id;
 use bimcraft_core::schedule::cells;
 use bimcraft_core::schedule::{Column, Kind};
 use bimcraft_i18n::msg;
-use egui::{Color32, CursorIcon, Event, FontId, Key, KeyboardShortcut, Modifiers, Rect, Response, Sense, TextEdit, Ui, WidgetInfo, pos2, vec2};
+use egui::{
+    Color32, CursorIcon, Event, FontId, Key, KeyboardShortcut, Modifiers, Rect, Response, Sense, TextEdit, Ui, WidgetInfo, pos2, vec2,
+};
 use serde_json::{Value, json};
 
 use super::{Asked, Cells, Lay, Reads, Shown, View};

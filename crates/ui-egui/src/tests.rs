@@ -4002,11 +4002,12 @@ fn place_view_puts_schedules_and_the_3d_view_on_sheets() {
     press_in_panel(&mut h, "Sheet Composition", "Place View");
     assert!(h.query_by_label("Schedule: Room Schedule").is_none() && h.query_by_label("Schedule: Door Schedule").is_some());
     key(&mut h, Key::Escape);
-    // A double click on the schedule opens it.
+    // A double click on the schedule goes into it there: the project's own by now, on the sheet's tab.
     let vp = ids(&h, "viewport")[0];
     let at = field(&h, vp, "at");
     double_click(&mut h, P2(at[0].as_f64().unwrap(), at[1].as_f64().unwrap()));
-    assert_eq!(h.state().sheet, Sheet::Schedule("room"));
+    let sheet = ids(&h, "sheet")[0];
+    assert_eq!((h.state().sheet, h.state().tab_sheet()), (Sheet::Table(schedules[0]), Sheet::Paper(sheet)));
 }
 
 #[test]

@@ -195,7 +195,8 @@ changed one (`sheet/kept.rs`): a cropped view's unless the view itself changed, 
 changed, before and after, stays inside the box and still reaches each edge it reached. Only the other views are asked again, so an
 edit inside a building costs what it costs with no sheets. What an element reaches is its solids' box and what plans alone draw of
 it (`kept::reach`); a kind it doesn't know has the uncropped views asked. `kept::views_asked` counts them for the tests, and in the
-crate's own tests every box carried on is held to one asked afresh.
+crate's own tests every box carried on is held to one asked afresh. A schedule keeps its top left corner instead (`sheet::regrown`), as
+it is read: typing a longer word or adding a row makes it grow to the right and down.
 
 A viewport may be turned on its sheet: `Viewport.angle` is degrees counter-clockwise about its middle (`at`), kept in
 `[0, 360)` and written only when it isn't 0 (FORMAT 21). Its frame, its paper and its contents turn together; its title

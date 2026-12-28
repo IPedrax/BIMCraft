@@ -256,7 +256,8 @@ impl BimApp {
             self.canvas.framed = None;
             return;
         };
-        let (Sheet::Plan(inner) | Sheet::Ceiling(inner) | Sheet::Section(inner) | Sheet::Drafting(inner) | Sheet::Table(inner)) = self.sheet
+        let (Sheet::Plan(inner) | Sheet::Ceiling(inner) | Sheet::Section(inner) | Sheet::Drafting(inner) | Sheet::Table(inner)) =
+            self.sheet
         else {
             return;
         };
