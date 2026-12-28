@@ -8,19 +8,17 @@ use std::sync::Arc;
 
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model};
-use bimcraft_core::render::{Drawing, Prim, View};
+use bimcraft_core::render::{Drawing, View};
 use bimcraft_core::schedule;
 use bimcraft_core::sheet::{self, DENSITY, split};
-use bimcraft_core::texture::Picture;
 use bimcraft_i18n::msg;
-use egui::{
-    Color32, ColorImage, PointerButton, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureId, TextureOptions, Ui, vec2,
-};
+use egui::{Color32, PointerButton, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureId, TextureOptions, Ui, vec2};
 use serde_json::json;
 
 use crate::browser::{BrowserDrag, DragPlace};
 use crate::canvas::{PICK, Place, SNAP, click_modifiers, paint};
 use crate::lang::{t, tf};
+use crate::pictures;
 use crate::style::pal;
 use crate::{BimApp, SCHEDULES, Sheet, Status, Tool};
 
@@ -38,8 +36,9 @@ struct TitleDrag {
 #[derive(Default)]
 pub struct Papers {
     pub(crate) drawn: Option<(Arc<Model>, Id, Arc<Drawing>)>,
-    pub(crate) pictures: Vec<TextureHandle>,
-    photos: Photos,
+    pictures: Vec<TextureHandle>,
+    /// How many pixels a side each of the project's pictures among them was asked at; none until the drawing's are sent.
+    sides: Option<Vec<u32>>,
     /// The viewports whose schedules go on past every sheet, what each leaves over, and whether another can carry it on.
     lost: Vec<(Id, split::Left, bool)>,
     /// What the viewport shown in Properties leaves of its schedule, worked out once a change.
@@ -88,67 +87,32 @@ pub(crate) fn sheets_menu(ui: &mut Ui, model: &Model) -> Option<Id> {
     on
 }
 
-/// The most pixels a side a sheet's photo is drawn from: one 30 mm wide, sharp zoomed in to four times its size.
-const PHOTO: f32 = 512.0;
 /// What to say of a schedule placed past the paper's edge, and of the sheet.
 const PAST: &str =
     msg!("{} goes past the paper's edge on {}: move it, or stand it in blocks side by side with Split Schedule in Properties");
 /// The ink of a warning on the paper, which is white whatever the window's look.
 const LOST: Color32 = Color32::from_rgb(0xCC, 0x20, 0x20);
 
-/// The photos of the sheet on screen, on the graphics card: each picture sent once, however many cells show it, and kept
-/// through edits while the sheet shows it.
-#[derive(Default)]
-pub(crate) struct Photos(Vec<(Picture, TextureHandle)>);
-
-impl Photos {
-    /// The pictures of `d` on the graphics card, in the order it has them, from `last` where they were there.
-    fn of(&mut self, last: &Photos, ctx: &egui::Context, d: &Drawing) -> Vec<TextureHandle> {
-        let texture = |p: &Prim| match p {
-            // A schedule's photo from its own picture, so it is sharp zoomed in too.
-            Prim::Image { full: Some(photo), .. } => Some(self.texture(last, ctx, photo)),
-            Prim::Image { width, height, rgba, .. } => {
-                let pixels = ColorImage::from_rgba_unmultiplied([*width as usize, *height as usize], rgba);
-                Some(ctx.load_texture("sheet picture", pixels, TextureOptions::LINEAR))
-            }
-            _ => None,
-        };
-        d.prims.iter().filter_map(texture).collect()
-    }
-
-    /// The texture of `photo`, one of what is drawn now, from `last`, what was drawn before, where it was there.
-    fn texture(&mut self, last: &Photos, ctx: &egui::Context, photo: &Picture) -> TextureHandle {
-        if let Some((_, there)) = self.0.iter().chain(&last.0).find(|(p, _)| p == photo) {
-            let there = there.clone();
-            if !self.0.iter().any(|(p, _)| p == photo) {
-                self.0.push((photo.clone(), there.clone()));
-            }
-            return there;
-        }
-        let (w, h) = photo.size();
-        let to = (PHOTO / w.max(h).max(1) as f32).min(1.0);
-        let (w, h) = ((w as f32 * to).round().max(1.0) as u32, (h as f32 * to).round().max(1.0) as u32);
-        let image = ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &photo.rgba(w, h));
-        let options = TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..TextureOptions::LINEAR };
-        let texture = ctx.load_texture("sheet photo", image, options);
-        self.0.push((photo.clone(), texture.clone()));
-        texture
-    }
-}
-
 impl Papers {
-    /// Keeps `d`, sheet `id` of `model`, as the drawing on screen, its pictures sent to the graphics card.
-    pub(crate) fn show(&mut self, ctx: &egui::Context, model: Arc<Model>, id: Id, d: Arc<Drawing>) {
-        let last = std::mem::take(&mut self.photos);
-        self.pictures = self.photos.of(&last, ctx, &d);
+    /// Keeps `d`, sheet `id` of `model`, as the drawing on screen.
+    pub(crate) fn show(&mut self, model: Arc<Model>, id: Id, d: Arc<Drawing>) {
+        self.sides = None;
         let carried = |vp: Id| split::left(&model, vp).is_some_and(|l| l.next.is_none() && l.lines > 0);
         self.lost = split::lost(&model, id).into_iter().map(|(vp, left)| (vp, left, carried(vp))).collect();
         self.drawn = Some((model, id, d));
     }
 
-    /// The pictures of `d`, part of the sheet on screen: its photos are the sheet's.
-    pub(crate) fn textures(&mut self, ctx: &egui::Context, d: &Drawing) -> Vec<TextureHandle> {
-        self.photos.of(&Photos::default(), ctx, d)
+    /// The pictures of the sheet on screen, each of its drawing's pixels `k` of the screen's large: sent once a drawing, and again
+    /// where the view has zoomed in past what one was sent at. The project's own, a placed picture and a schedule's photo, are
+    /// `sent`'s, the store's.
+    pub(crate) fn textures(&mut self, ctx: &egui::Context, k: f64, sent: &mut pictures::Pictures) -> Vec<TextureId> {
+        let Some((_, _, d)) = &self.drawn else { return Vec::new() };
+        let sides: Vec<u32> = d.prims.iter().filter_map(|p| pictures::side(p, k)).map(|(_, side)| side).collect();
+        if self.sides.as_ref().is_none_or(|last| sides.iter().zip(last).any(|(now, was)| now > was)) {
+            self.pictures = crate::canvas::load_pictures(ctx, d, ("sheet picture", TextureOptions::LINEAR), k, sent);
+            self.sides = Some(sides);
+        }
+        self.pictures.iter().map(TextureHandle::id).collect()
     }
 
     /// Whether the drawing kept is sheet `id`'s, of `model` as it is.
@@ -194,14 +158,17 @@ impl BimApp {
         if self.tool != Tool::Modify {
             self.paper.title_drag = None;
         }
+        self.image_grip_drag(ui, &response, rect, &view, id, None);
+        let gripped = self.image_grip.is_some();
         let papers = &mut self.paper;
         if !papers.current(&model, id) {
             let d = sheet::draw(&model, id).unwrap_or_else(|| Drawing::new(view));
-            papers.show(ui.ctx(), Arc::clone(&model), id, Arc::new(d));
+            papers.show(Arc::clone(&model), id, Arc::new(d));
         }
         let Some((_, _, d)) = &papers.drawn else { return };
         let d = Arc::clone(d);
-        let pictures: Vec<TextureId> = papers.pictures.iter().map(TextureHandle::id).collect();
+        let k = view.scale / DENSITY * f64::from(ui.ctx().pixels_per_point());
+        let pictures = papers.textures(ui.ctx(), k, &mut self.pictures);
         // The drawing's pixels on screen: the paper's top left corner, k screen px a drawing px.
         let at = Place {
             origin: rect.min + vec2(view.px(P2(0.0, size.1)).0, view.px(P2(0.0, size.1)).1),
@@ -228,6 +195,7 @@ impl BimApp {
         // frame where they are; a view dragged moves the view.
         if response.drag_started_by(PointerButton::Primary)
             && modify
+            && !gripped
             && let Some(o) = ui.input(|i| i.pointer.press_origin())
         {
             if let Some(vid) = title_at(o)
@@ -238,7 +206,10 @@ impl BimApp {
                     Some(TitleDrag { viewport: vid, start_offset: v.title_offset, from: view.mm((o.x - rect.min.x, o.y - rect.min.y)) });
                 self.grab(vid);
             } else if let Some(vp) = pick(o).filter(|v| {
-                matches!(model.elements.get(v), Some(Element::Viewport(_) | Element::Text(_) | Element::Annotation(_) | Element::Table(_)))
+                matches!(
+                    model.elements.get(v),
+                    Some(Element::Viewport(_) | Element::Text(_) | Element::Annotation(_) | Element::Table(_) | Element::Image(_))
+                )
             }) {
                 papers.title_drag = None;
                 papers.drag = Some(view.mm((o.x - rect.min.x, o.y - rect.min.y)));
@@ -269,6 +240,8 @@ impl BimApp {
         let sheet_rect = Rect::from_two_pos(at.origin, rect.min + vec2(view.px(P2(size.0, 0.0)).0, view.px(P2(size.0, 0.0)).1));
         p.rect(sheet_rect, 0.0, Color32::WHITE, Stroke::new(1.0, pal().border), StrokeKind::Outside);
         paint(&p, at, &d, &self.selection, hovered, self.thin, &pictures);
+        self.image_frames(&p, rect, &view, id, hovered);
+        self.image_grip_overlay(ui, &p, rect, &view, id);
         // Rows on no sheet are said under their schedule, on screen and never on paper.
         let mut on: Option<(Id, Id)> = None;
         for (vp, left, more) in &self.paper.lost {
@@ -329,7 +302,11 @@ impl BimApp {
         // Where a dragged view or table would go: its frame, moved and snapped.
         if let Some(by) = by {
             for vp in &self.selection {
-                if let Some(corners) = element_corners(&model, *vp, id).or_else(|| sheet::corners(&model, *vp)) {
+                let outline = match model.elements.get(*vp) {
+                    Some(Element::Image(im)) => im.corners(&model),
+                    _ => element_corners(&model, *vp, id).or_else(|| sheet::corners(&model, *vp)),
+                };
+                if let Some(corners) = outline {
                     let pts: Vec<Pos2> = corners
                         .iter()
                         .map(|q| {

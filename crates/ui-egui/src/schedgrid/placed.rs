@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use bimcraft_core::model::Id;
-use bimcraft_core::render::{Prim, View as Camera};
+use bimcraft_core::render::View as Camera;
 use bimcraft_core::sheet::split;
 use egui::{Painter, TextureId};
 
@@ -170,8 +170,9 @@ impl BimApp {
             return Some(kept);
         }
         let cells = split::cells(model, viewport)?;
-        let some = cells.drawing.prims.iter().any(|p| matches!(p, Prim::Image { .. }));
-        let pictures = if some { self.paper.textures(ui.ctx(), &cells.drawing) } else { Vec::new() };
+        // Its photos are the sheet's, sent already.
+        let named = ("sheet picture", egui::TextureOptions::LINEAR);
+        let pictures = crate::canvas::load_pictures(ui.ctx(), &cells.drawing, named, 1.0, &mut self.pictures);
         Some(Placed { of: (Arc::clone(model), viewport), cells, pictures })
     }
 }

@@ -122,3 +122,6 @@ frame {"id":"@rafted"}
 # A planting area of two plants, one at an age: an element made of its plants, their shapes mapped.
 planting_area {"name": "Grove", "boundary": [[30000,0],[45000,0],[45000,10000],[30000,10000]], "density": 0.1, "mix": [{"family": "Plant", "type": "Generic Tree", "share": 40, "age": 8}, {"family": "Plant", "type": "Generic Shrub", "share": 60}]}
 hedge {"name": "East Hedge", "line": [[30000,-3000],[45000,-3000]], "plant": {"family": "Plant", "type": "Generic Shrub"}, "spacing": 1000, "rows": 2, "stagger": true}
+# A vault that goes flat, open through its ridge, and a level ceiling: a shell round each slope, and an extrusion.
+ceiling {"boundary":[[0,60000],[8000,60000],[8000,66000],[0,66000]],"offset":2400,"slopes":[30,0,30,0],"flat_at":3400,"openings":[[[3000,62000],[4000,62000],[4000,64000],[3000,64000]]]}
+ceiling {"boundary":[[10000,60000],[18000,60000],[18000,66000],[10000,66000]],"offset":2400}

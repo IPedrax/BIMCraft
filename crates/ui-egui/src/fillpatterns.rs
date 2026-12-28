@@ -399,15 +399,16 @@ pub(crate) fn paint_pattern(ui: &Ui, rect: egui::Rect, p: Option<&FillPattern>, 
 }
 
 /// A drop-down of the patterns (or none), named `label`, `row` the one picked.
-fn pattern_pick(ui: &mut Ui, row: &mut Option<usize>, names: &[(usize, String)], label: String, width: f32) {
+fn pattern_pick(ui: &mut Ui, row: &mut Option<usize>, names: &[(usize, String)], label: String) {
     let shown = row.and_then(|p| names.iter().find(|(i, _)| *i == p)).map_or_else(|| t("<None>").to_string(), |(_, n)| n.clone());
-    let c = ComboBox::from_id_salt(&label).selected_text(shown).width(width).show_ui(ui, |ui| {
+    let c = ComboBox::from_id_salt(&label).selected_text(&shown).width(ui.available_width()).truncate().show_ui(ui, |ui| {
         ui.selectable_value(row, None, t("<None>"));
         for (p, n) in names {
             ui.selectable_value(row, Some(*p), n);
         }
     });
     c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, label.clone()));
+    c.response.on_hover_text(shown);
 }
 
 /// The lines of pattern `d.editing`, one a row: its angle, origin and spacing; Delete; Add Line and Done, and a gap under them.
@@ -513,12 +514,10 @@ fn edit_type(ui: &mut Ui, d: &mut FillPatternsDialog, below: f32) {
             (&mut r.background, &mut r.background_color, msg!("Background Pattern"), msg!("Background Color")),
         ] {
             tb.row(t(label), |ui, _| {
-                let width = ui.available_width() - 30.0;
-                ui.scope(|ui| {
-                    ui.set_width(width);
-                    pattern_pick(ui, row, &pattern_names, t(label).to_string(), width);
+                open_patterns |= typeprops::picker_with_edit(ui, &tf("{}: Edit Patterns", &[t(label)]), |ui| {
+                    pattern_pick(ui, row, &pattern_names, t(label).to_string());
+                    true
                 });
-                open_patterns |= named_button(ui, "…", tf("{}: Edit Patterns", &[t(label)]));
             });
             tb.row(t(colour), |ui, _| colour_field(ui, rgb, t(colour).to_string()));
         }
