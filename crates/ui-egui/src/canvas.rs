@@ -2702,6 +2702,13 @@ fn dimension_parts(m: &Model, refs: &[Reference], id: Id, p: P2, near: f64) -> i
     family_parts::picks(m, None, id, p, near, first).into_iter().map(|(r, _)| r)
 }
 
+/// What Tab goes on to from `held` among `found`, whose first `own` a click takes without it, in a plan and in a section alike.
+/// The first of its own is lit already, so one Tab goes past it; with none to come back to, the last leads out again.
+pub(crate) fn tab_on(found: &[Reference], held: Option<Reference>, own: usize) -> Option<Reference> {
+    let next = held.and_then(|r| found.iter().position(|x| *x == r)).map_or(own.min(1), |i| i + 1);
+    if own > 0 { found.get(next % found.len()).copied() } else { found.get(next).copied() }
+}
+
 /// Whether Tab reaches every line across element `id`, however far from the pointer: a wall's, a door's, a window's.
 fn across_whole(m: &Model, id: Id) -> bool {
     matches!(m.elements.get(id), Some(Element::Wall(_) | Element::Door(_) | Element::Window(_)))
@@ -4009,14 +4016,8 @@ impl BimApp {
         }
         let mut reference_tabbed = false;
         if tabbed && let Some((id, candidates)) = &reference_context {
-            let next = match &self.dimension_reference_hover {
-                Some((held, r)) if held == id => candidates.iter().position(|x| x == r).unwrap_or(0) + 1,
-                // The first of its own is lit already: one Tab goes past it.
-                _ => reference_own.min(1),
-            };
-            // With no line of its own to come back to, the last part leads out of the family again.
-            let next = if reference_own > 0 { candidates.get(next % candidates.len()) } else { candidates.get(next) };
-            self.dimension_reference_hover = next.map(|r| (*id, *r));
+            let held = self.dimension_reference_hover.filter(|(held, _)| held == id).map(|(_, r)| r);
+            self.dimension_reference_hover = tab_on(candidates, held, reference_own).map(|r| (*id, r));
             reference_tabbed = true;
         }
         if self.dimension_segment_hover.is_some_and(|(id, _)| Some(id) != dim_under) {

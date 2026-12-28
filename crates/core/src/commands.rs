@@ -37932,7 +37932,7 @@ fn resolved_reference(m: &Model, mut r: Reference) -> Reference {
     {
         r.id = g;
     }
-    r
+    m.spelled(r)
 }
 
 /// Whether two references name the same line or point.

@@ -629,8 +629,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 57: a dimension measures to a part of a family: a reference plane by the name of its side (`Face::Named`), or a flat face of
 /// one of its own solids (`Face::Solid`), on a component, a door or a window, in a plan, a section or an elevation. A build that
-/// reads up to 47 would refuse the dimension. A file of 47 needs no step: a plane it holds by its GUID (`Face::Plane`) is still
-/// read so.
+/// reads up to 47 would refuse the dimension. A file of 47 holds every plane by its GUID (`Face::Plane`): one that has a
+/// side's name is held by it from then on (`Model::respell_planes`).
 pub const FORMAT: u32 = 57;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -10532,6 +10532,10 @@ impl Model {
         m.settle_origins(None);
         // Each component's shared nested instances as elements of their own, which no file holds (T6b).
         m.sync_nested();
+        // A dimension of 47 and older holds a family's plane by its GUID, one with a side's name too (FORMAT 57).
+        if was < 57 {
+            m.respell_planes(None);
+        }
         Ok((m, left_out))
     }
 
@@ -10599,6 +10603,7 @@ impl Model {
         // none either: a file of 26 holds none of them.
         // 27 to 28 (areas: the starter sets in the project's language) and 28 to 29 (the list of revisions) are below.
         // 41 (pictures on sheets and in sections, turned and cropped) and 42 (ceilings that slope) have none: an older file holds none of them.
+        // 47 to 57 (a dimension's named planes) is made in `after_read`, once names are names.
         // Nor have 43 (schedules in blocks), 44 (dormer cuts) and 45 (ellipses and splines in families).
         self.codes_from_386();
         self.cold_water_from_32();

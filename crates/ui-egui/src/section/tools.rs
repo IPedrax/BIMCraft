@@ -38,6 +38,7 @@ impl BimApp {
         local: Option<(f32, f32)>,
         clicked: Option<(f32, f32)>,
         hovered: Option<Id>,
+        beside: &[Id],
         drawn: (&render::Drawing, Place),
     ) -> bool {
         if self.route_in_section(ui, p, rect, view, id, local, clicked.is_some(), hovered) {
@@ -92,6 +93,21 @@ impl BimApp {
         match self.tool.clone() {
             Tool::Dimension(mode, mut refs) => {
                 let mut under = raw.zip(hovered).map(|(q, h)| (h, drawing_plane::picks(m, guid, h, q, near, &refs, self.dim_prefer)));
+                // Just off a door's side, or a wall's corner with another behind it, what is under the pointer has no line there: the
+                // nearest line of what is drawn within reach, as it is with nothing behind.
+                if let Some(q) = raw
+                    && under.as_ref().is_none_or(|(_, c)| c.is_empty())
+                {
+                    let away = |r: &bimcraft_core::model::Reference| {
+                        let (a, b) = drawing_plane::reference(m, Some(guid), r).ok()?;
+                        Some(bimcraft_core::geom::dist_to_segment(q, a, b)).filter(|far| *far <= near)
+                    };
+                    let lines = beside.iter().map(|h| (*h, drawing_plane::picks(m, guid, *h, q, near, &refs, self.dim_prefer)));
+                    let nearest = lines.filter_map(|(h, c)| Some((away(c.first()?)?, h, c))).min_by(|a, b| a.0.total_cmp(&b.0));
+                    if let Some((_, h, c)) = nearest {
+                        under = Some((h, c));
+                    }
+                }
                 let own = under.as_ref().map_or(0, |(_, c)| c.len());
                 // The one Tab reached, while the pointer stays where it can be picked. Past the element's own lines, or where none
                 // is near, it steps into its family, as in a plan.
@@ -105,9 +121,7 @@ impl BimApp {
                 let held = self.dimension_reference_hover.filter(|(h, r)| under.as_ref().is_some_and(|(u, c)| u == h && c.contains(r)));
                 self.dimension_reference_hover = held;
                 if tabbed && let Some((h, c)) = under.as_ref().filter(|(_, c)| !c.is_empty()) {
-                    let next = held.and_then(|(_, r)| c.iter().position(|x| *x == r)).map_or(own.min(1), |i| i + 1);
-                    let next = if own > 0 { c.get(next % c.len()) } else { c.get(next) };
-                    self.dimension_reference_hover = next.map(|r| (*h, *r));
+                    self.dimension_reference_hover = crate::canvas::tab_on(c, held.map(|(_, r)| r), own).map(|r| (*h, r));
                 }
                 let candidate = self
                     .dimension_reference_hover

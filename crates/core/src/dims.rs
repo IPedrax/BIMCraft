@@ -607,6 +607,13 @@ pub(crate) fn drop_lost_lines(s: &mut crate::engine::Session, before: &Model) ->
         f if f.of_family() => m.elements.get(r.id).is_some() && !m.has_family_part(r.id, f),
         _ => false,
     };
+    let respelled = s.model.respellings(Some(before));
+    if !respelled.is_empty() {
+        let m = s.model_mut();
+        for (id, d) in respelled {
+            m.elements.insert(id, crate::model::Element::Dimension(d));
+        }
+    }
     // What this model lost first, then which of it the one before had: each keeps its families' shapes, one model's at a time.
     let mut hit: Vec<(crate::model::Id, Vec<Reference>)> = Vec::new();
     for id in s.model.lookup().dimensions() {

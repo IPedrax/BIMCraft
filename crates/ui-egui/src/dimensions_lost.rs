@@ -1,6 +1,7 @@
 //! What a command took from under dimensions (a window given another family, a family edited), said once, in the note over the
 //! views' corner: how many, and Show, which goes to them.
 
+use bimcraft_core::drawing_plane::DrawingPlane;
 use bimcraft_core::geom::P2;
 use bimcraft_core::inquiry;
 use bimcraft_core::model::{Element, Id};
@@ -45,10 +46,11 @@ impl BimApp {
         }
         let (count, gone) = (self.dimensions_lost.len(), self.dimensions_lost.iter().filter(|l| l.deleted).count());
         let mut said = match count {
+            1 if gone == 1 => t("1 dimension was deleted: the line it measured to is gone.").to_string(),
             1 => t("1 dimension lost a line it measured to.").to_string(),
             n => tf("{} dimensions lost a line they measured to.", &[&n.to_string()]),
         };
-        if gone > 0 {
+        if gone > 0 && count > 1 {
             said.push(' ');
             said.push_str(&tf("Deleted, with fewer than two left: {}", &[&gone.to_string()]));
         }
@@ -70,8 +72,13 @@ impl BimApp {
         if let Some(view) = view {
             let section = matches!(model.elements.get(view), Some(Element::Section(_) | Element::Elevation(_)));
             self.open_sheet(if section { Sheet::Section(view) } else { Sheet::Plan(view) });
-            if let (false, Some([lo, hi])) = (section, inquiry::around(&model, &on)) {
-                self.canvas.show(view, P2(lo[0], lo[1]), P2(hi[0], hi[1]));
+            if let (Some([lo, hi]), Some(plane)) = (inquiry::around(&model, &on), DrawingPlane::of(&model, view)) {
+                // The box round them as the view sees it, whichever way it looks.
+                let seen: [P2; 8] =
+                    std::array::from_fn(|k| plane.project(std::array::from_fn(|i| if (k >> i) & 1 == 0 { lo[i] } else { hi[i] })));
+                let ends =
+                    seen.iter().fold((seen[0], seen[0]), |(a, b), p| (P2(a.0.min(p.0), a.1.min(p.1)), P2(b.0.max(p.0), b.1.max(p.1))));
+                self.canvas.show(view, ends.0, ends.1);
             }
         }
         self.selection = here.iter().filter(|l| !l.deleted).map(|l| l.id).collect();

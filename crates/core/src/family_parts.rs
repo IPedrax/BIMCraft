@@ -312,6 +312,66 @@ impl Model {
         }
     }
 
+    /// `r` with its plane held the one way a dimension holds it: a plane of a family that has a side's name, by that name. A file of
+    /// 47 and a command may hold it by its GUID, and one line under two names would be measured to twice.
+    pub(crate) fn spelled(&self, r: Reference) -> Reference {
+        let Face::Plane(g) = r.face else { return r };
+        let there = match r.link {
+            Some(link) => self.link_map(link).ok().map(|(other, _)| other),
+            None => Some(self),
+        };
+        let named = |m: &Model| {
+            let (family, _) = m.elements.get(r.id)?.family()?;
+            let name = m.families.get(family)?.planes.iter().find(|p| p.guid == g)?.reference;
+            (name.named() && m.has_family_part(r.id, Face::Named(name))).then_some(name)
+        };
+        there.and_then(named).map_or(r, |name| Reference { face: Face::Named(name), ..r })
+    }
+
+    /// Dimension `d` with each of its references as `spelled` says it, where that changes one.
+    fn respelled(d: &crate::model::Dimension, spelled: impl Fn(Reference) -> Reference) -> Option<crate::model::Dimension> {
+        if !d.refs.iter().any(|r| spelled(*r) != *r) {
+            return None;
+        }
+        let mut d = d.clone();
+        for r in d.refs.iter_mut().chain(d.gaps.iter_mut().map(|g| &mut g.of)) {
+            *r = spelled(*r);
+        }
+        Some(d)
+    }
+
+    /// Every dimension's planes held as [`Model::spelled`] says. `before`, the model a command was given: a plane that lost its
+    /// side's name in it, or got one, is still the plane that was measured to.
+    pub(crate) fn respell_planes(&mut self, before: Option<&Model>) {
+        for (id, d) in self.respellings(before) {
+            self.elements.insert(id, Element::Dimension(d));
+        }
+    }
+
+    /// The dimensions [`Model::respell_planes`] changes, as it leaves them.
+    pub(crate) fn respellings(&self, before: Option<&Model>) -> Vec<(crate::model::Id, crate::model::Dimension)> {
+        let now = |r: Reference| {
+            let (Face::Named(name), None, Some(before)) = (r.face, r.link, before) else { return self.spelled(r) };
+            if self.has_family_part(r.id, r.face) {
+                return r;
+            }
+            let was = before.elements.get(r.id).and_then(Element::family).and_then(|(f, _)| before.families.get(f));
+            let plane =
+                was.and_then(|f| f.planes.iter().find(|p| p.reference == name)).map(|p| Reference { face: Face::Plane(p.guid), ..r });
+            // Its family's own plane alone: another family's Left is found by its name.
+            plane.map(|p| self.spelled(p)).filter(|p| self.has_family_part(p.id, p.face)).unwrap_or(r)
+        };
+        self.lookup()
+            .dimensions()
+            .filter_map(|id| match self.elements.get(id) {
+                Some(Element::Dimension(d)) if d.refs.iter().any(|r| matches!(r.face, Face::Plane(_) | Face::Named(_))) => {
+                    Some((id, Self::respelled(d, now)?))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Whether element `id`'s family still has the part `face`, whatever a view sees of it.
     pub(crate) fn has_family_part(&self, id: Guid, face: Face) -> bool {
         self.placed_parts(id).is_some_and(|(parts, _)| parts.list.iter().any(|p| part_is(self, id, p, face)))

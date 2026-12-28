@@ -1243,7 +1243,7 @@ msgstr "Lámina impermeable"
 #: crates/core/src/commands.rs:34856
 #: crates/core/src/curtain.rs:336
 #: crates/core/src/family.rs:5571
-#: crates/core/src/model.rs:12210
+#: crates/core/src/model.rs:12215
 #: crates/core/src/quantities.rs:112
 msgid "Metal"
 msgstr "Metal"
