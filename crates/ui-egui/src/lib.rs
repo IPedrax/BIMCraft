@@ -585,6 +585,12 @@ pub struct Status {
     pub folders: Vec<PathBuf>,
 }
 
+/// What Tab says of the chain it lit: the note and the app's record of it (`BimApp::chain_note`), by which the note goes
+/// when the chain does. The two are fields set together, so a view that holds a part of the app borrowed can say it.
+pub(crate) fn chain_said(text: String) -> (Option<String>, Status) {
+    (Some(text.clone()), Status { text, error: false, folders: Vec::new() })
+}
+
 impl Status {
     /// Adds `folder` when its displayed path occurs in the message (one link per folder; text is unchanged).
     pub(crate) fn with_folder(mut self, folder: impl Into<PathBuf>) -> Self {
@@ -982,6 +988,10 @@ pub struct BimApp {
     /// The selected elements, in the order they were picked.
     pub selection: Vec<Id>,
     pub status: Status,
+    /// What Tab said of the chain it lit, while `status` still says it: a note that goes when the chain does.
+    chain_note: Option<String>,
+    /// How long the message in `status` has been shown: one that isn't told to stay leaves by itself.
+    note_clock: status::NoteClock,
     /// The interface's language: English unless told otherwise (the app asks the environment).
     pub lang: Lang,
     /// Where a font with Chinese glyphs comes from, when the window is put in Chinese.
@@ -2815,6 +2825,8 @@ impl BimApp {
             tool: Tool::Modify,
             selection: Vec::new(),
             status: Status::default(),
+            chain_note: None,
+            note_clock: status::NoteClock::default(),
             views: vec![first],
             front: first,
             floating: Vec::new(),
@@ -6810,6 +6822,9 @@ impl BimApp {
         }
         let reply = self.run("save", p);
         let saved = reply.is_some();
+        if !saved && self.status.error {
+            self.status_stays();
+        }
         // Someone synced keynotes into this file while it was open here: said, as they are in the project now.
         if let Some(r) = reply.filter(|r| !r["keynotes_taken_in"].is_null()) {
             let n = r["keynotes_taken_in"].to_string();
@@ -11680,13 +11695,49 @@ impl BimApp {
         });
     }
 
-    /// Why the last command failed, in a box over the views' bottom right corner until the next one works. Its text can be
+    /// The message now in `status` stays until it is dismissed: a save that failed, which may cost work if it goes unread.
+    pub(crate) fn status_stays(&mut self) {
+        self.note_clock.stay(&self.status.text);
+    }
+
+    /// The message in the box at `rect` leaves by itself once it has been shown long enough to read with the user at
+    /// work (`status::NoteClock`): the next thing done needn't wait on a box to be closed. It stays under the pointer,
+    /// while the chain it names the keys of is lit, and when it was told to (`status_stays`).
+    fn age_note(&mut self, ctx: &Context, rect: Rect) {
+        let (now, dt, input, pointer) =
+            ctx.input(|i| (i.time, f64::from(i.unstable_dt), !i.events.is_empty() || i.pointer.is_moving(), i.pointer.hover_pos()));
+        let held = self.chain_note.is_some() || pointer.is_some_and(|p| rect.expand(4.0).contains(p));
+        if self.note_clock.tick(&self.status.text, self.status.error, now, dt, input, held) {
+            self.status = Status::default();
+            ctx.request_repaint();
+        } else if !held && self.note_clock.counting(now) {
+            // Its time runs on between the pointer's moves.
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+    }
+
+    /// The chain's note goes once no chain is lit (the pointer left it, Escape, a click that took it): it names keys that
+    /// do nothing any more. Any other message that came since stays, an error above all.
+    fn drop_chain_note(&mut self) {
+        let Some(said) = &self.chain_note else { return };
+        if self.status.text != *said {
+            self.chain_note = None;
+        } else if !self.canvas.chain_active && !self.sketch.as_ref().is_some_and(|sk| sk.chain_active) {
+            self.chain_note = None;
+            self.status = Status::default();
+        }
+    }
+
+    /// Why the last command failed, in a box over the views' bottom right corner until the next one works or its time is up
+    /// (`age_note`). Its text can be
     /// copied, so a bug report can quote it (issue 566); folder paths in it are links that open the folder in the system's
     /// file manager. It is a layer of the views' own order, so it is raised to the top of it every frame: the windows a split
     /// lays out are layers of that order too, and one of them clicked or dragged after the note came up would otherwise hide
     /// it. Modal dialogs and menus stand above it in orders of their own.
     fn warning(&mut self, ctx: &Context) {
+        self.drop_chain_note();
         if self.status.text.is_empty() {
+            self.note_clock.tick("", false, 0.0, 0.0, false, false);
             return;
         }
         let (title, color) = if self.status.error { (t("Error"), pal().error) } else { (t("Note"), pal().accent_ink) };
@@ -11700,7 +11751,7 @@ impl BimApp {
         let at = view.right_bottom() - vec2(16.0, 16.0 + cover);
         let copied = egui::Id::unique("warning copied");
         let mut was: Option<String> = ctx.data_mut(|d| d.get_temp::<String>(copied));
-        Area::new(UiId::unique("warning")).order(Order::Middle).fixed_pos(at).pivot(Align2::RIGHT_BOTTOM).show(ctx, |ui| {
+        let shown = Area::new(UiId::unique("warning")).order(Order::Middle).fixed_pos(at).pivot(Align2::RIGHT_BOTTOM).show(ctx, |ui| {
             Frame::popup(ui.style()).fill(pal().surface).stroke(Stroke::new(1.0, color)).show(ui, |ui| {
                 ui.set_max_width(380.0);
                 ui.horizontal(|ui| {
@@ -11749,6 +11800,7 @@ impl BimApp {
             }
         });
         ctx.move_to_top(egui::LayerId::new(Order::Middle, UiId::unique("warning")));
+        self.age_note(ctx, shown.response.rect);
     }
 
     // ---------- the palettes: Properties, Project Browser (`dock.rs` docks them) ----------
