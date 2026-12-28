@@ -27,6 +27,26 @@ impl Model {
         }
         let was = self.reference_line(&old).ok()?;
         let (along, _) = self.stations(d);
+        let fits = |r: &Reference| {
+            let mut trial = d.clone();
+            if let Some(slot) = trial.refs.get_mut(at) {
+                *slot = *r;
+            }
+            let (_, stations) = self.stations(&trial);
+            stations.len() == trial.refs.len() && stations.windows(2).all(|w| w[1].0 - w[0].0 > 1e-6)
+        };
+        if let Some(w) = self.elements.id(old.id).and_then(|id| self.wall(id)) {
+            // This wall's other lines too: a dimension of its thickness has nothing else.
+            let others = d.refs.iter().enumerate().filter(|(i, _)| *i != at);
+            let others: Vec<f64> = others.filter_map(|(_, r)| Some(self.reference_line(r).ok()?.0.dot(along))).collect();
+            let rest = others.iter().sum::<f64>() / others.len().max(1) as f64;
+            let off = |face| self.reference_line(&Reference { face, ..old }).map_or(f64::MAX, |(a, _)| (a.dot(along) - rest).abs());
+            let near = if off(Face::Left) <= off(Face::Right) { Face::Left } else { Face::Right };
+            let next = self.faces_after(w, near, old.face);
+            if !next.is_empty() {
+                return next.into_iter().map(|face| Reference { face, ..old }).find(fits);
+            }
+        }
         let mut lines: Vec<(u8, f64, Reference, bool)> = self
             .reference_lines(old.id)
             .into_iter()

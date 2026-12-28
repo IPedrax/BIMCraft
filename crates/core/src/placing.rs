@@ -146,6 +146,29 @@ impl Model {
         lines.into_iter().map(|(_, face)| face).collect()
     }
 
+    /// The lines of wall `w` that come after its line `from`, in the order they stand from its face `near`, then round again from
+    /// there: what a click on a witness line's grip, of a temporary dimension or of one placed, goes through. None along a wall.
+    pub(crate) fn faces_after(&self, w: &Wall, near: Face, from: Face) -> Vec<Face> {
+        let Some(at) = self.depth_of(w, near, from) else { return Vec::new() };
+        let mut faces = self.faces_across(w, near);
+        let past = |face: &Face, by: f64| self.depth_of(w, near, *face).is_some_and(|x| x > at + by);
+        let next = faces.iter().position(|face| past(face, TOL)).unwrap_or(0);
+        faces.rotate_left(next);
+        faces.retain(|face| past(face, TOL) || !past(face, -TOL));
+        faces
+    }
+
+    /// `r`, or where a line `prefer` names lies in the same place across its wall, that one: a core's face on the wall's centre
+    /// line, say. Itself for a point, and for what isn't a wall's.
+    pub fn as_preferred(&self, r: Reference, prefer: Prefer) -> Reference {
+        let wall = self.elements.id(r.id).and_then(|id| self.wall(id)).filter(|_| r.point.is_none());
+        let Some(w) = wall else { return r };
+        let faces = prefer.faces();
+        let there = |face: &&Face| self.depth_of(w, r.face, **face).is_some_and(|by| by <= TOL);
+        let face = if faces.contains(&r.face) { r.face } else { faces.iter().find(there).copied().unwrap_or(r.face) };
+        Reference { face, ..r }
+    }
+
     /// How far behind wall `w`'s face `near` its line `face` lies.
     fn depth_of(&self, w: &Wall, near: Face, face: Face) -> Option<f64> {
         let off = |face| walls::reference_offset(self, w, face).and_then(Result::ok);

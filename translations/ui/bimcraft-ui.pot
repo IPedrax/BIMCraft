@@ -47962,3 +47962,7 @@ msgstr ""
 msgctxt "category-plural"
 msgid "Graphic Legends"
 msgstr ""
+
+#: crates/ui-egui/src/lib.rs:10718
+msgid "The line of a wall a click anywhere over it measures to. Tab steps to its other lines: its faces, its core's and its layers'. With a dimension or a wall selected, it is what a witness line's grip dragged over a wall takes."
+msgstr ""

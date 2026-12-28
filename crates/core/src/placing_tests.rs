@@ -467,3 +467,38 @@ fn a_permanent_dimension_has_room_for_its_numbers_on_the_left_of_its_line_run_ea
         assert_eq!(s.model.dimension_room(u, n, 100.0), room, "{u:?} {n:?}");
     }
 }
+
+#[test]
+fn a_far_end_goes_to_the_line_prefer_names_wherever_the_pointer_is_over_the_wall() {
+    let mut s = Session::new();
+    let w = wall(&mut s, 0.0, P2(0.0, 0.0), P2(6000.0, 0.0), 100);
+    let to =
+        run(&mut s, "wall", json!({"points": [[0, 3000], [6000, 3000]], "type": "Exterior - 300mm"}))["ids"][0].as_u64().unwrap() as Id;
+    let m = &s.model;
+    let depth = |face| m.reference_line(&Reference::line(m.guid(to), face)).unwrap().0.1;
+    for prefer in Prefer::ALL {
+        let named: Vec<f64> = prefer.faces().iter().map(|f| depth(*f)).collect();
+        for y in [2860.0, 2930.0, 3000.0, 3070.0, 3140.0] {
+            let (all, nearest) = m.placings_under(w, &[to], P2(3000.0, y), 50.0, prefer);
+            let r = nearest.unwrap();
+            let least = named.iter().map(|x| (x - y).abs()).fold(f64::MAX, f64::min);
+            assert!(((m.reference_line(&r).unwrap().0.1 - y).abs() - least).abs() < 1e-6, "{prefer:?} at {y}: {r:?}");
+            // Tab goes on from it, among the wall's lines in the order they stand.
+            let at: Vec<f64> = all.iter().map(|r| m.reference_line(r).unwrap().0.1).collect();
+            assert!(all.contains(&r) && at.windows(2).all(|x| x[1] - x[0] > 1e-6), "{prefer:?}: {at:?}");
+        }
+    }
+}
+
+#[test]
+fn of_two_lines_in_one_place_the_one_prefer_names_is_taken() {
+    let mut s = Session::new();
+    let made = s.execute("wall", &json!({"points": [[0, 0], [0, 4000]], "type": "Exterior - 300mm"})).unwrap();
+    let wall = made["ids"][0].as_u64().unwrap() as Id;
+    let line = |face| Reference::line(s.model.guid(wall), face);
+    // The core's outer face lies on this wall's centre line.
+    let cores = s.model.as_preferred(line(Face::Centre), Prefer::CoreFaces);
+    assert!(matches!(cores.face, Face::CoreLeft | Face::CoreRight), "{cores:?}");
+    assert_eq!(s.model.as_preferred(cores, Prefer::WallCentrelines), line(Face::Centre));
+    assert_eq!(s.model.as_preferred(line(Face::Left), Prefer::CoreFaces), line(Face::Left), "nothing else lies there");
+}
