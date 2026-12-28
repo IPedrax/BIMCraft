@@ -5335,8 +5335,14 @@ impl BimApp {
         self.scope_box_grip_overlay(ui, &ui.painter_at(rect), rect, &view, level);
         self.shape_overlay(ui, &model, &view, rect, level);
         self.ceiling_slope_overlay(ui, &model, &view, rect);
-        self.temporary_dimension(ui, &model, &view, rect);
-        self.sketch_edge_dimension(ui, &model, &view, rect);
+        // The active view's alone: another drawing the number being typed would take the keyboard from its field.
+        if !self.passive {
+            self.temporary_dimension(ui, &model, &view, rect, (&*d, place));
+            self.sketch_edge_dimension(ui, &model, &view, rect);
+        }
+        if self.canvas.drag.is_none() {
+            self.placed_witness_named(&ui.painter_at(rect), &model, &view, key, local, (&*d, place));
+        }
         if let Some((_, dim)) = self.witness_dimension(&model, key) {
             // On the dimension line, filled: what it measures to; at the witness line's end, open: its gap.
             for (at, of, which) in dimension_drag::witness_grips(&model, dim) {
