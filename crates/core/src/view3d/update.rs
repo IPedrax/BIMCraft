@@ -23,7 +23,7 @@ use crate::ids::Changed;
 use crate::model::{Element, Id, Model};
 
 /// How far past an element's box another's must lie not to be touched by it, mm: more than a wall's join reaches past its faces.
-const REACH: f64 = 10.0;
+pub(crate) const REACH: f64 = 10.0;
 
 /// Past this share of the elements made again, the whole scene is made instead.
 const MOST: usize = 4;
@@ -349,7 +349,7 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
 /// The roofs whose fascias may end elsewhere since `before` for what `changed` near them, though it didn't touch them: a level
 /// return ends on whatever wall stands behind it, a horizontal cut on whatever low roof lies under its foot. Of them all, only
 /// those a changed wall or roof is, or was, near.
-fn fascias_near(before: &Model, after: &Model, changed: &BTreeSet<Id>, thickest: f64) -> Vec<Id> {
+pub(crate) fn fascias_near(before: &Model, after: &Model, changed: &BTreeSet<Id>, thickest: f64) -> Vec<Id> {
     use crate::fascia::{level, rake};
     let roofs: Vec<(Id, &crate::model::Roof, bool, bool)> = after
         .rare("roof")

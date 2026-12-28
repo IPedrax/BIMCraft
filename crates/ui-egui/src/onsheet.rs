@@ -184,6 +184,16 @@ impl BimApp {
         true
     }
 
+    /// Whether the view edited on its sheet may be finished now: a sketch, a toposolid's points, a group or a railing's hosts
+    /// open in it are finished or cancelled first, in the view, where they are seen.
+    pub(crate) fn can_finish_view(&self) -> bool {
+        self.through.is_some()
+            && self.sketch.is_none()
+            && !matches!(self.tool, Tool::ToposolidPoints { .. })
+            && self.editing_group().is_none()
+            && self.railing_hosts.is_none()
+    }
+
     /// Finish Editing View: back to the sheet the view was edited on.
     pub(crate) fn leave_view(&mut self) {
         let Some(through) = self.through else { return };
@@ -198,7 +208,10 @@ impl BimApp {
         self.from_snap = None;
         self.snap_once = None;
         self.measured = None;
-        self.selection.clear();
+        // Coming out, what was picked stays picked, as it does from tab to tab.
+        if through.is_some() {
+            self.selection.clear();
+        }
         self.paper.let_go();
         self.canvas.drawing.suspend();
         self.underlay.suspend();
@@ -330,12 +343,6 @@ impl BimApp {
 
     /// Whether a double click outside the view edited on its sheet finishes: not while a tool, a sketch or a note has the hand.
     pub(crate) fn double_click_leaves(&self) -> bool {
-        self.through.is_some()
-            && !self.passive
-            && self.tool == Tool::Modify
-            && self.sketch.is_none()
-            && self.editing_group().is_none()
-            && self.railing_hosts.is_none()
-            && self.writing().is_none()
+        self.can_finish_view() && !self.passive && self.tool == Tool::Modify && self.writing().is_none()
     }
 }

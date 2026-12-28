@@ -313,3 +313,40 @@ fn edit_on_sheet_shots() {
         }
     }
 }
+
+#[test]
+fn what_is_edited_in_the_view_is_finished_before_the_view() {
+    let (mut h, sheet, _) = on_sheet(0.05, 100.0);
+    go_in(&mut h, sheet);
+    let plan = Sheet::Plan(level(&h));
+    assert!(h.query_by_label("Finish Editing View").is_some(), "the way out is offered");
+    let level = level(&h);
+    h.state_mut().begin_contour(crate::contour::ContourTarget::Floor { level });
+    h.run();
+    assert!(h.state().sketch.is_some());
+    assert!(h.query_by_label("Finish Editing View").is_none(), "one Finish at a time: the sketch's");
+    let outside = paper_px(&h, sheet, P2(20.0, 20.0));
+    double_click_at(&mut h, outside);
+    h.run();
+    assert_eq!((h.state().sheet, h.state().tab_sheet()), (plan, Sheet::Paper(sheet)), "still in the view on its sheet");
+    h.state_mut().sketch = None;
+    let wall = find(&h, |e| matches!(e, Element::Wall(_)));
+    select(&mut h, &[wall]);
+    assert!(h.state_mut().run("create_group", json!({"ids": [wall], "name": "One"})).is_some(), "{}", h.state().status.text);
+    let group = find(&h, |e| matches!(e, Element::ModelGroup(_)));
+    assert!(h.state_mut().run("edit_group", json!({"id": group})).is_some(), "{}", h.state().status.text);
+    h.run();
+    assert!(h.state().editing_group().is_some());
+    assert!(h.query_by_label("Finish Editing View").is_none(), "nor beside Edit Group's");
+}
+
+#[test]
+fn what_was_picked_in_the_view_stays_picked_on_coming_out() {
+    let (mut h, sheet, _) = on_sheet(0.05, 100.0);
+    go_in(&mut h, sheet);
+    let wall = find(&h, |e| matches!(e, Element::Wall(_)));
+    select(&mut h, &[wall]);
+    h.get_by_label("Finish Editing View").click();
+    h.run();
+    assert_eq!((h.state().sheet, h.state().selection.clone()), (Sheet::Paper(sheet), vec![wall]));
+}
