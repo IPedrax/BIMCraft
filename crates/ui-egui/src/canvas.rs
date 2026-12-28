@@ -3899,7 +3899,7 @@ impl BimApp {
             sk.chain_tab(local.map(|q| view.mm(q)), f64::from(PICK) / view.scale, shift_tab);
             let n = sk.chain_length();
             if n > 1 {
-                self.status = Status { text: crate::chain::status(n, sk.chain_truncated()), error: false, folders: Vec::new() };
+                (self.chain_note, self.status) = crate::chain_said(crate::chain::status(n, sk.chain_truncated()));
             } else if !self.status.error {
                 self.status = Status::default();
             }
@@ -3997,10 +3997,9 @@ impl BimApp {
                 if let Some(candidate) = c.chain_candidates.get(c.chain_index) {
                     if candidate.is_chain() {
                         let n = candidate.members().len();
-                        self.status = Status { text: crate::chain::status(n, candidate.truncated()), error: false, folders: Vec::new() };
+                        (self.chain_note, self.status) = crate::chain_said(crate::chain::status(n, candidate.truncated()));
                     } else {
-                        self.status =
-                            Status { text: crate::chain::element_status(&model, candidate.seed()), error: false, folders: Vec::new() };
+                        (self.chain_note, self.status) = crate::chain_said(crate::chain::element_status(&model, candidate.seed()));
                     }
                 }
             } else {

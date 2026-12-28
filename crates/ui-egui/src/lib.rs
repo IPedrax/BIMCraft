@@ -577,6 +577,12 @@ pub struct Status {
     pub folders: Vec<PathBuf>,
 }
 
+/// What Tab says of the chain it lit: the note and the app's record of it (`BimApp::chain_note`), by which the note goes
+/// when the chain does. The two are fields set together, so a view that holds a part of the app borrowed can say it.
+pub(crate) fn chain_said(text: String) -> (Option<String>, Status) {
+    (Some(text.clone()), Status { text, error: false, folders: Vec::new() })
+}
+
 impl Status {
     /// Adds `folder` when its displayed path occurs in the message (one link per folder; text is unchanged).
     pub(crate) fn with_folder(mut self, folder: impl Into<PathBuf>) -> Self {
@@ -946,6 +952,8 @@ pub struct BimApp {
     /// The selected elements, in the order they were picked.
     pub selection: Vec<Id>,
     pub status: Status,
+    /// What Tab said of the chain it lit, while `status` still says it: a note that goes when the chain does.
+    chain_note: Option<String>,
     /// The interface's language: English unless told otherwise (the app asks the environment).
     pub lang: Lang,
     /// Where a font with Chinese glyphs comes from, when the window is put in Chinese.
@@ -2764,6 +2772,7 @@ impl BimApp {
             tool: Tool::Modify,
             selection: Vec::new(),
             status: Status::default(),
+            chain_note: None,
             views: vec![first],
             front: first,
             floating: Vec::new(),
@@ -11541,12 +11550,25 @@ impl BimApp {
         });
     }
 
+    /// The chain's note goes once no chain is lit (the pointer left it, Escape, a click that took it): it names keys that
+    /// do nothing any more. Any other message that came since stays, an error above all.
+    fn drop_chain_note(&mut self) {
+        let Some(said) = &self.chain_note else { return };
+        if self.status.text != *said {
+            self.chain_note = None;
+        } else if !self.canvas.chain_active && !self.sketch.as_ref().is_some_and(|sk| sk.chain_active) {
+            self.chain_note = None;
+            self.status = Status::default();
+        }
+    }
+
     /// Why the last command failed, in a box over the views' bottom right corner until the next one works. Its text can be
     /// copied, so a bug report can quote it (issue 566); folder paths in it are links that open the folder in the system's
     /// file manager. It is a layer of the views' own order, so it is raised to the top of it every frame: the windows a split
     /// lays out are layers of that order too, and one of them clicked or dragged after the note came up would otherwise hide
     /// it. Modal dialogs and menus stand above it in orders of their own.
     fn warning(&mut self, ctx: &Context) {
+        self.drop_chain_note();
         if self.status.text.is_empty() {
             return;
         }

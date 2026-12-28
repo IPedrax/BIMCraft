@@ -68,6 +68,41 @@ fn moving_the_pointer_away_resets_the_chain() {
 }
 
 #[test]
+fn the_chain_note_goes_with_the_chain() {
+    // The pointer leaves the chain.
+    let mut h = detailed();
+    hover(&mut h, P2(3000.0, 1000.0));
+    key(&mut h, Key::Tab);
+    assert!(h.query_by_label("Note").is_some(), "said while the chain is lit");
+    hover(&mut h, P2(3200.0, 1000.0));
+    assert!(h.query_by_label("Note").is_some(), "kept along the same chain");
+    hover(&mut h, P2(7000.0, 7000.0));
+    assert!(h.state().status.text.is_empty(), "{}", h.state().status.text);
+    assert!(h.query_by_label("Note").is_none());
+    // Escape lets the chain go.
+    hover(&mut h, P2(3000.0, 1000.0));
+    key(&mut h, Key::Tab);
+    key(&mut h, Key::Escape);
+    assert!(h.state().status.text.is_empty(), "{}", h.state().status.text);
+    // A click takes it.
+    hover(&mut h, P2(3000.0, 1000.0));
+    key(&mut h, Key::Tab);
+    click(&mut h, P2(3000.0, 1000.0));
+    assert_eq!(h.state().selection.len(), 4);
+    assert!(h.state().status.text.is_empty(), "{}", h.state().status.text);
+}
+
+#[test]
+fn a_note_that_is_not_the_chains_stays_when_the_chain_goes() {
+    let mut h = detailed();
+    hover(&mut h, P2(3000.0, 1000.0));
+    key(&mut h, Key::Tab);
+    h.state_mut().status = crate::Status { text: "Saved".into(), error: false, folders: Vec::new() };
+    hover(&mut h, P2(7000.0, 7000.0));
+    assert_eq!(h.state().status.text, "Saved", "only the chain's own note goes with it");
+}
+
+#[test]
 fn tab_cycles_a_chain_and_the_elements_under_it() {
     let mut h = app(BOX);
     h.state_mut().run("detail_line", json!({"view": "Level 1", "start": [1000, 0], "end": [7000, 0]})).expect("a line");
