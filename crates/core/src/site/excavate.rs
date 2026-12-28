@@ -518,7 +518,7 @@ fn sloped(s: &mut Session, c: &str, id: Id, by: &[Id], slope: f64, fill: bool) -
     };
     let at = |p: P2| format!("({:.0}, {:.0})", p.0, p.1);
     // The ground as it lies.
-    let lay = Lay::new(topo::whole_top(m, t).to_vec());
+    let lay = Lay::new(topo::whole_top(m, t));
     let edges: Vec<(P2, P2)> = std::iter::once(&f.boundary).chain(&f.openings).flat_map(|r| geom::ring_edges(r)).collect();
     let on_edge = |ring: &[P2], q: P2| sloped::off(ring, q) <= TOL;
     let on_ground = |q: P2| {
