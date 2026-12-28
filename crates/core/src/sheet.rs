@@ -490,15 +490,61 @@ pub(crate) fn keep_still(before: &Model, m: &Model) -> Vec<(Id, P2, P2)> {
     moved.into_iter().filter_map(to).collect()
 }
 
-/// Puts each viewport of `still` ([`keep_still`]) where it goes, with its title.
-pub(crate) fn stand(m: &mut Model, still: Vec<(Id, P2, P2)>) {
+/// Puts each viewport of `still` ([`keep_still`]) where it goes, with its title; the moves made.
+pub(crate) fn stand(m: &mut Model, still: Vec<(Id, P2, P2)>) -> Along {
+    let mut along = Along::default();
     let was = m.elements.state();
     for (id, at, title) in still {
         if let Some(Element::Viewport(vp)) = m.elements.get_mut(id) {
+            along.0.insert(id, Some([(vp.at, vp.title_offset), (at, title)]));
             (vp.at, vp.title_offset) = (at, title);
         }
     }
     m.derived.view_boxes_stand(was, &m.elements);
+    along
+}
+
+/// Where a viewport stands: its `at` and its `title_offset`.
+type Stand = (P2, P2);
+
+/// The viewports [`stand`] moved, each from where to where: nobody's edit, so two people whose edits move the same view along
+/// are not in each other's way. None for one that was also moved some other way in between, by hand.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Along(BTreeMap<Id, Option<[Stand; 2]>>);
+
+impl Along {
+    /// These moves, then `more`.
+    pub(crate) fn then(&mut self, more: &Along) {
+        for (id, new) in &more.0 {
+            let whole = match self.0.get(id) {
+                None => *new,
+                Some(old) => old.zip(*new).filter(|([_, a], [b, _])| a == b).map(|([from, _], [_, to])| [from, to]),
+            };
+            self.0.insert(*id, whole);
+        }
+    }
+
+    /// Whether these moves are all that `id` changed by from `before` to `after`.
+    pub(crate) fn only(&self, before: &Model, after: &Model, id: Id) -> bool {
+        let Some(Some([from, to])) = self.0.get(&id) else { return false };
+        let (Some(was), Some(is)) = (before.elements.get(id), after.elements.get(id)) else { return false };
+        let stands = |e: &Element, s: &Stand| matches!(e, Element::Viewport(vp) if (vp.at, vp.title_offset) == *s);
+        stands(was, from) && stands(is, to) && crate::revisions::stands_elsewhere(was, is)
+    }
+
+    /// The moves of the viewports `ids` between `before` and `after`.
+    pub(crate) fn between(before: &Model, after: &Model, ids: impl IntoIterator<Item = Id>) -> Along {
+        let stand = |m: &Model, id: Id| match m.elements.get(id) {
+            Some(Element::Viewport(vp)) => Some((vp.at, vp.title_offset)),
+            _ => None,
+        };
+        Along(ids.into_iter().filter_map(|id| Some((id, Some([stand(before, id)?, stand(after, id)?])))).collect())
+    }
+
+    /// The viewports moved.
+    pub(crate) fn ids(&self) -> impl Iterator<Item = Id> + '_ {
+        self.0.keys().copied()
+    }
 }
 
 /// A placed view's scale when none is given: its own, or, for an unscaled 3D view, the finest

@@ -811,7 +811,7 @@ fn an_undo_after_another_edit_keeps_the_views_still() {
         by(&mut s, "Ana", "wall", json!({"points": [[0, later], [6000, later]]})).unwrap();
         still(&s, "as they drew");
         by(&mut s, "Bo", "undo", json!({})).unwrap();
-        assert!(!s.model.elements.contains_key(&bo));
+        assert!(!s.model.elements.contains_key(bo));
         still(&s, "as Bo undid");
         by(&mut s, "Bo", "redo", json!({})).unwrap();
         still(&s, "as Bo redid");
@@ -819,4 +819,27 @@ fn an_undo_after_another_edit_keeps_the_views_still() {
         by(&mut s, "Ana", "undo", json!({})).unwrap();
         still(&s, "as all is undone");
     }
+}
+
+/// Someone's undo of a viewport moved by hand together with a wall puts both back, though others drew since.
+#[test]
+fn an_undo_after_another_edit_puts_back_a_viewport_moved_by_hand() {
+    let mut s = house();
+    let at = |s: &Session, id: Id| match s.model.elements.get(id) {
+        Some(crate::model::Element::Viewport(vp)) => vp.at,
+        other => panic!("{other:?}"),
+    };
+    let id = *s.model.elements.iter().find(|(_, e)| matches!(e, crate::model::Element::Viewport(_))).unwrap().0;
+    let was = at(&s, id);
+    s.author = Some("Bo".into());
+    s.transaction("Move", |s| {
+        s.execute("move", &json!({"ids": [id], "by": [10, 0]}))?;
+        s.execute("wall", &json!({"points": [[1000, 1000], [2000, 1000]]}))
+    })
+    .unwrap();
+    assert!(at(&s, id).dist(was) > 9.0);
+    by(&mut s, "Ana", "level", json!({"name": "Attic", "elevation": 30000})).unwrap();
+    let theirs = at(&s, id);
+    by(&mut s, "Bo", "undo", json!({})).unwrap();
+    assert!((theirs.dist(at(&s, id)) - 10.0).abs() < 1e-6, "back by what Bo moved it");
 }
