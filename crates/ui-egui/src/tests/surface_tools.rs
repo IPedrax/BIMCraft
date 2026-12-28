@@ -269,7 +269,6 @@ fn the_site_tab_keeps_every_panel_in_sight_at_the_windows_usual_width() {
         "Season",
         "Plants",
         "Scatter",
-        "Number",
         "Step Walls",
         "Import from OpenStreetMap",
         "Build Shell",

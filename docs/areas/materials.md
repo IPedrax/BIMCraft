@@ -5,6 +5,11 @@ with New (Custom or Standard Color), Duplicate, Delete, a search and a star on e
 each switch between Pattern and Image. The
 right is its cube and its parameters. Every change is a `material` command.
 
+The window edits a draft: a `Session` of its own over the project's model (`Draft`), which it shows. **OK** runs the draft's commands on
+the project as one undo step and then writes the stars to the favorites; **Cancel**, Escape and the corner's close button drop both.
+OK takes in a value still being typed, and stays open when something is refused. When the project changes meanwhile (Co-Work), the
+draft is made again over it. The Asset Manager works on the project itself, so its button waits until nothing is pending.
+
 ## Patterns
 
 A material's surface and its cut each show a **foreground** over a **background** (`Material::surface`, `cut`, `surface_pattern`,

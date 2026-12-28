@@ -45,6 +45,12 @@ fn app_at(script: &str, step: f32) -> Harness<'static, BimApp> {
     harness(script, step, crate::style::Profile::Rev)
 }
 
+/// The project's library as the Materials window shows it: with the changes that wait for its OK, while it is open.
+fn library<'a>(h: &'a Harness<BimApp>) -> &'a bimcraft_core::model::Model {
+    let app = h.state();
+    app.materials_dialog.as_ref().and_then(|d| d.shown()).unwrap_or(&app.session.model)
+}
+
 /// `app` in a window wide enough for a selected wall's Modify tab: at 1280 its panels fold into lists (Clipboard, Modify, View...),
 /// so the tests that press Rotate, Delete and the like on a selection use this one.
 fn wide(script: &str) -> Harness<'static, BimApp> {
@@ -5260,25 +5266,25 @@ fn the_materials_window_edits_the_projects_library() {
     // A new one, picked: its cut pattern, then its name.
     press(&mut h, "New");
     press(&mut h, "Custom");
-    assert!(h.state().session.model.materials.contains_key("Material 1"));
+    assert!(library(&h).materials.contains_key("Material 1"));
     h.get_by_role_and_label(Role::ComboBox, "Cut Foreground Pattern").click();
     h.run();
     press(&mut h, "Diagonal");
-    assert_eq!(h.state().session.model.materials["Material 1"].cut, Pattern::Diagonal);
+    assert_eq!(library(&h).materials["Material 1"].cut, Pattern::Diagonal);
     // How see-through it is, on its slider (a click on the slider's track, then its arrow keys).
-    assert_eq!(h.state().session.model.materials["Material 1"].transparency, 0);
+    assert_eq!(library(&h).materials["Material 1"].transparency, 0);
     h.get_by_role_and_label(Role::Slider, "Transparency").focus();
     h.run();
     key(&mut h, Key::ArrowRight);
     key(&mut h, Key::ArrowRight);
-    assert_eq!(h.state().session.model.materials["Material 1"].transparency, 2);
+    assert_eq!(library(&h).materials["Material 1"].transparency, 2);
     type_into(&mut h, "Name", "Oak");
     key(&mut h, Key::Enter);
-    let m = &h.state().session.model.materials;
+    let m = &library(&h).materials;
     assert!(m.contains_key("Oak") && !m.contains_key("Material 1"), "{:?}", m.keys().collect::<Vec<_>>());
     press(&mut h, "Delete");
-    assert!(!h.state().session.model.materials.contains_key("Oak"));
-    press(&mut h, "Close");
+    assert!(!library(&h).materials.contains_key("Oak"));
+    press(&mut h, "Cancel");
     assert!(h.query_by_label("Cut Foreground Pattern").is_none());
 }
 
@@ -8131,7 +8137,7 @@ fn the_materials_window_gives_a_material_a_texture_and_keeps_it_in_the_favorites
     press(&mut h, "Materials");
     // Brick, with its pattern; give it a tile's, of its own size and turned.
     press(&mut h, "Brick");
-    let texture = |h: &Harness<BimApp>| h.state().session.model.materials["Brick"].texture.clone();
+    let texture = |h: &Harness<BimApp>| library(h).materials["Brick"].texture.clone();
     assert_eq!(texture(&h).map(|t| t.kind.name()), Some("brick"));
     // The form is taller than the dialog's body in this window: its field is brought into view first.
     h.get_by_role_and_label(Role::ComboBox, "Texture").scroll_to_me();
@@ -8151,10 +8157,11 @@ fn the_materials_window_gives_a_material_a_texture_and_keeps_it_in_the_favorites
     assert!(h.state().status.error && texture(&h) == Some(t));
     // Kept in the Favorites, once, whatever it is now.
     pick(&mut h, Role::CheckBox, "Favorite Brick");
+    assert!(!file.exists(), "nothing is kept before OK");
+    press(&mut h, "OK");
     let kept = bimcraft_core::favorites::Favorites::read(&file).unwrap();
     assert_eq!(kept.materials["Brick"].material.texture.as_ref().map(|t| t.angle), Some(45.0));
     // And, from the Favorites window, into the project again, under another name, since it has that one.
-    press(&mut h, "Close");
     press(&mut h, "Favorites");
     press(&mut h, "Add to Project");
     assert_eq!(h.state().session.model.materials["Brick 2"].texture.as_ref().map(|t| t.angle), Some(45.0));
@@ -8203,7 +8210,7 @@ component {{\"family\": \"Table\", \"type\": \"1600 x 900\", \"at\": [3000, 3000
     }
     h.run();
     // Settings.
-    press(&mut h, "Close");
+    press(&mut h, "Cancel");
     press(&mut h, "File");
     press(&mut h, "Settings");
     h.run();

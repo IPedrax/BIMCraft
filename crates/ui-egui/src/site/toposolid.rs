@@ -88,11 +88,16 @@ impl BimApp {
             );
             let r = big_button(ui, Icon::Toposolid, "Toposolid", on, tip);
             ribbon::choices(ui, &r, false, |ui| {
-                if ui.button(t("By Sketch")).clicked() {
+                ui.set_max_width(240.0);
+                let tip = msg!("Sketch the boundary on the plan's level");
+                if crate::menu_row(ui, Icon::Toposolid, "By Sketch", tip).clicked() {
                     self.toposolid_tool();
+                    ui.close();
                 }
-                if ui.button(t("By Points")).clicked() {
+                let tip = msg!("Click points, each with its height; their outline is the boundary");
+                if crate::menu_row(ui, Icon::ToposolidPoints, "By Points", tip).clicked() {
                     self.toposolid_by_points_tool();
+                    ui.close();
                 }
             });
             // What brings ground in, stacked: the tab keeps every panel in sight at the window's usual width.

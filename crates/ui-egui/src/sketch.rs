@@ -1954,7 +1954,7 @@ impl BimApp {
 
     /// Editing tools must remain available in the sketch's contextual ribbon.
     pub(crate) fn sketch_modify_panel(&mut self, ui: &mut Ui) {
-        // Laid out as Revit's Modify panel, three rows: Move, Copy, Rotate and the Mirrors take the lines picked
+        // Two rows, as tall as a big button, so the ribbon stands as it does on the other tabs: Move, Copy, Rotate and the Mirrors take the lines picked
         // (`sketch/transform.rs`) and are greyed until some are.
         let tools = [
             (Icon::Align, msg!("Align"), msg!("Align (AL): pick a reference line, then what to line up with it"), Tool::Align(None)),
@@ -2002,8 +2002,10 @@ impl BimApp {
         let profile = self.editing_roof_profile();
         let tools: Vec<_> = tools.into_iter().filter(|(_, _, _, tool)| !profile || !matches!(tool, Tool::Align(_))).collect();
         let picked = self.sketch.as_ref().is_some_and(|sk| !sk.picked.is_empty());
-        let columns = if profile && ribbon::listing() { 1 } else { tools.len().div_ceil(3) };
+        let columns = if profile && ribbon::listing() { 1 } else { tools.len().div_ceil(2) };
         panel(ui, "Modify", |ui| {
+            // Its name on the line the others' stand on.
+            ribbon::full_height(ui);
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 for row in tools.chunks(columns) {

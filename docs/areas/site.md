@@ -27,8 +27,8 @@ The desktop's Site tab (`ui-egui/src/site/`), as Revit's Massing & Site:
   has rows), Pattern Angle and Name; a sub-division's Sub-Divide Offset and its toposolid.
 - **Surface**: [Surface Tools](#surface-tools), [Hardscape](#hardscape) and [Curb](#curbs).
 - **Context**: Import from OpenStreetMap and Build Shell. Location stays on Manage.
-- **Landscape**: Terrain Analysis, Place Plant and Planting Area ([planting](planting.md#the-window)), Scatter, Number and
-  Step Walls ([landscape tools](#landscape-tools)).
+- **Landscape**: Terrain Analysis, Place Plant and Planting Area ([planting](planting.md#the-window)), Scatter and
+  Step Walls ([landscape tools](#landscape-tools)). Number is on Annotate > Tag, as it numbers any elements.
 - **Modify | Toposolids**, with a toposolid selected: Surface Tools, Excavate and Terrain Analysis too, so they are at
   hand without going back to the Site tab.
 
@@ -417,7 +417,7 @@ by Topography (the floor selected laid on the toposolid under it).
 
 The Site tab is as wide as its tools: one too many and its last panels fold into lists, their buttons out of sight. So
 Modify Site stacks Graded Region, Excavate and Remove Excavation, the Surface panel's three tools are small buttons
-stacked, and the Landscape panel stacks Terrain Analysis, Place Plant and Planting Area, then Scatter, Number and Step
+stacked, and the Landscape panel stacks Terrain Analysis, Place Plant and Planting Area, then Scatter and Step
 Walls (Modify | Toposolids keeps Terrain Analysis and Excavate big);
 `the_site_tab_keeps_every_panel_in_sight_at_the_windows_usual_width` holds the tab to 1280 px.
 
@@ -814,8 +814,9 @@ On the desktop they are the Site tab's Landscape panel (`ui-egui/src/site/landsc
 selected: Terrain Analysis over the toposolids selected, or every ground with none selected (two columns that fill the
 box: on the left what colours the plan and shows rain water, the old Analysis list; on the right the ground's totals,
 both tables side by side, read again with the breaks typed, and the cut and fill of a graded region),
-Scatter over the one toposolid or sub-division selected, Number over the selection in the order it was selected, and
-Step Walls over the walls selected (`retaining_wall`'s `walls`, with `step` and `bottom: stepped`). `ground_at` and
+Scatter over the one toposolid or sub-division selected, and
+Step Walls over the walls selected (`retaining_wall`'s `walls`, with `step` and `bottom: stepped`). Number, over the selection in
+the order it was selected, is on Annotate > Tag. `ground_at` and
 numbering `along` a line are the commands' alone so far.
 
 ### Terrain analysis
