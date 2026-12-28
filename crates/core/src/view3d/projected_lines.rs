@@ -38,7 +38,7 @@ struct Straight {
 impl Straight {
     fn through(a: P2, b: P2) -> Option<Straight> {
         let (d, l) = (b - a, (b.0 - a.0).hypot(b.1 - a.1));
-        (l.is_finite() && l > 1e-6 && a.is_finite()).then(|| Straight { at: a, along: P2(d.0 / l, d.1 / l) })
+        (l.is_finite() && l > 1e-6 && a.is_finite()).then_some(Straight { at: a, along: P2(d.0 / l, d.1 / l) })
     }
 
     /// Where `a x + b y + c` is 0, by its point nearest `near`; none where it hardly changes across the picture.

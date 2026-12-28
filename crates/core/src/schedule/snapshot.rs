@@ -77,17 +77,14 @@ pub struct Compared {
 }
 
 impl Kept {
-    /// Schedule `sc`'s table `t` as it is now, without its groups' totals: they are no elements' and change with the rows they add.
+    /// Schedule `sc`'s table `t` as it is now.
     fn of(m: &Model, view: Option<Id>, sc: &Schedule, t: &Table) -> Kept {
         Kept {
             schedule: view.map(|id| m.guid(id)),
             of: category(&sc.of),
             name: sc.name.clone(),
             columns: t.columns.iter().map(|c| KeptColumn { field: c.field.clone(), kind: c.kind }).collect(),
-            rows: (t.ids.iter().zip(&t.rows).enumerate())
-                .filter(|(r, _)| !t.is_footer(*r))
-                .map(|(_, (ids, row))| (ids.iter().map(|id| m.guid(*id)).collect(), row.clone()))
-                .collect(),
+            rows: (t.ids.iter().zip(&t.rows)).map(|(ids, row)| (ids.iter().map(|id| m.guid(*id)).collect(), row.clone())).collect(),
         }
     }
 
@@ -289,13 +286,7 @@ pub fn of_schedule<'a>(m: &'a Model, sc: &Schedule) -> Option<(&'a str, &'a Snap
 /// or with one taken before the schedule was made.
 pub fn since(m: &Model, view: Option<Id>, sc: &Schedule, table: &Table) -> Option<Comparison> {
     let (_, s) = of_schedule(m, sc)?;
-    let mut found = compared(m, s.table(m, view, sc)?, &Kept::of(m, view, sc, table), &table.columns);
-    if !table.footers.is_empty() {
-        let mut stands = std::mem::take(&mut found.rows).into_iter();
-        let stand = |r| if table.is_footer(r) { Some(Stand::Same) } else { stands.next() };
-        found.rows = (0..table.rows.len()).map_while(stand).collect();
-    }
-    Some(found)
+    Some(compared(m, s.table(m, view, sc)?, &Kept::of(m, view, sc, table), &table.columns))
 }
 
 /// How each row of `table`, on a sheet, stands to the snapshot. One that lists only what its sheet's plans show is a part of what was

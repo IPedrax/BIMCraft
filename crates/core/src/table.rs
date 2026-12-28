@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use crate::geom::P2;
 use crate::model::{Element, Guid, MAX_COORD, MAX_TEXT, Model};
 use crate::pen::Pen;
-use crate::render::{Drawing, INK, Prim, Rgb};
+use crate::render::{Drawing, INK, Part, Prim, Rgb};
 use crate::{font, schedule, sheet};
 
 /// The most columns, rows and merges one table holds.
@@ -37,6 +37,10 @@ pub const GRAPHIC_PAD: f64 = 2.0;
 /// The range a graphic schedule's own column width may ask for, paper millimetres.
 pub const MIN_GRAPHIC_WIDTH: f64 = 8.0;
 pub const MAX_GRAPHIC_WIDTH: f64 = 500.0;
+/// The most wall a graphic schedule shows on each side of an opening, millimetres of the model.
+pub const MAX_WALL_AROUND: f64 = 3000.0;
+/// The tone of that wall.
+pub const WALL_TONE: Rgb = Rgb(217, 217, 217);
 /// The most line segments a type's elevation may hold before it falls back to its clear opening.
 pub const MAX_GRAPHIC_SEGMENTS: usize = 20_000;
 /// The graphic schedule's columns of data, as stored in `Column::heading`.
@@ -65,6 +69,19 @@ pub struct TypeGraphic {
     pub bounds: [f64; 4],
     /// Polylines of at least two points each, mm.
     pub lines: Vec<Vec<P2>>,
+}
+
+/// The piece of wall a graphic schedule shows round a type's elevation, in the elevation's own millimetres.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WallPiece {
+    /// `[xmin, zmin, xmax, zmax]`: as far past the opening as was asked, a door's ending at the floor.
+    pub bounds: [f64; 4],
+    /// The opening's outlines in the wall: its host-cutting voids', or its width by its height.
+    pub holes: Vec<Vec<P2>>,
+    /// The family's faces that reach past the opening, its casing or its sill, which hide the wall behind them.
+    pub covers: Vec<Vec<P2>>,
+    /// Whether the wall stands on the floor: a door's.
+    pub floor: bool,
 }
 
 /// A graphic legend: one door's or one window's front elevation, placed in a drafting view at its actual size in the
@@ -143,12 +160,15 @@ pub struct GraphicSchedule {
     pub width: f64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub merges: Vec<Merge>,
+    /// How much wall to show on each side of each opening, millimetres of the model; 0, none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub wall_around: f64,
 }
 
 impl GraphicSchedule {
     /// The types it lists, given to `f` ([`crate::names`]).
     pub(crate) fn names_mut(&mut self, f: &mut dyn FnMut(&crate::library::Kind, &mut String)) {
-        let GraphicSchedule { category, types, columns: _, style: _, title: _, width: _, merges: _ } = self;
+        let GraphicSchedule { category, types, columns: _, style: _, title: _, width: _, merges: _, wall_around: _ } = self;
         for t in types {
             opening_names(category, &mut t.family, &mut t.type_name, f);
         }
@@ -177,6 +197,7 @@ impl GraphicSchedule {
             items: Vec::new(),
             width: self.width,
             graphic: Some(Graphic::Elevation),
+            wall_around: self.wall_around,
         }
     }
 
@@ -191,6 +212,7 @@ impl GraphicSchedule {
             title: t.title.clone(),
             width: t.width,
             merges: t.merges.clone(),
+            wall_around: t.wall_around,
         }
     }
 }
@@ -484,6 +506,9 @@ pub struct Table {
     /// What a graphic schedule draws in its first column; none for another table.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub graphic: Option<Graphic>,
+    /// How much wall a graphic schedule shows on each side of each opening, millimetres of the model; 0, none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub wall_around: f64,
 }
 
 impl Table {
@@ -507,16 +532,28 @@ pub struct Shown {
     pub legend: bool,
     pub graphic_schedule: bool,
     pub graphics: Vec<Option<TypeGraphic>>,
+    /// The piece of wall round each of `graphics`, where the schedule shows one.
+    pub walls: Vec<Option<WallPiece>>,
+}
+
+/// A graphic schedule's rows, with the elevation of each row's type and the wall round it.
+#[derive(Default)]
+struct GraphicRows {
+    rows: Vec<Vec<Cell>>,
+    graphics: Vec<Option<TypeGraphic>>,
+    walls: Vec<Option<WallPiece>>,
 }
 
 /// A table as it reads now: each source worked out from the model, then each formula over the
 /// columns' totals. Nothing is stored back: a drawing always reads the model as it is.
 pub fn shown(m: &Model, t: &Table) -> Shown {
     let graphic_schedule = t.kind == TableKind::GraphicSchedule;
-    let (source_rows, graphics): (Vec<Vec<Cell>>, Vec<Option<TypeGraphic>>) = match t.kind {
+    let GraphicRows { rows: source_rows, graphics, walls } = match t.kind {
         TableKind::GraphicSchedule => graphic_schedule_data(m, t),
-        TableKind::Legend if t.rows.is_empty() => (legend_rows(m, &t.category, &t.types, &t.columns), Vec::new()),
-        _ => (t.rows.clone(), Vec::new()),
+        TableKind::Legend if t.rows.is_empty() => {
+            GraphicRows { rows: legend_rows(m, &t.category, &t.types, &t.columns), ..GraphicRows::default() }
+        }
+        _ => GraphicRows { rows: t.rows.clone(), ..GraphicRows::default() },
     };
     let mut rows: Vec<Vec<String>> = source_rows
         .iter()
@@ -631,7 +668,7 @@ pub fn shown(m: &Model, t: &Table) -> Shown {
             widths.iter_mut().for_each(|w| *w = (*w * k).max(8.0));
         }
     }
-    Shown { headings, rows, widths, title_height, legend: t.kind == TableKind::Legend, graphic_schedule, graphics }
+    Shown { headings, rows, widths, title_height, legend: t.kind == TableKind::Legend, graphic_schedule, graphics, walls }
 }
 
 /// The width `text` takes at `height` mm, mm.
@@ -672,9 +709,7 @@ fn schedule_cell(m: &Model, s: &ScheduleSource, on: Option<crate::model::Id>) ->
     let Some(i) = t.columns.iter().position(|c| c.heading == s.field || bare(&c.heading) == bare(&s.field)) else { return String::new() };
     let kind = t.columns[i].kind;
     if s.total {
-        // Its groups' totals would count their rows twice.
-        let own = t.rows.iter().enumerate().filter(|(r, _)| !t.is_footer(*r));
-        let sum: f64 = own.filter_map(|(_, r)| r.get(i)).filter_map(Value::as_f64).sum();
+        let sum: f64 = t.rows.iter().filter_map(|r| r.get(i)).filter_map(Value::as_f64).sum();
         return schedule::shown_to(m.units, m.decimals, kind, &json!(sum));
     }
     let Some(v) = t.rows.first().and_then(|r| r.get(i)) else { return String::new() };
@@ -1262,14 +1297,15 @@ fn graphic_schedule_heading(m: &Model, key: &str) -> String {
 }
 
 /// A graphic schedule's rows and the elevation of each row's type, read from the model.
-fn graphic_schedule_data(m: &Model, t: &Table) -> (Vec<Vec<Cell>>, Vec<Option<TypeGraphic>>) {
+fn graphic_schedule_data(m: &Model, t: &Table) -> GraphicRows {
     let category = crate::commands::category(&t.category);
     if !matches!(category.as_str(), "door" | "window") || t.columns.is_empty() {
-        return (Vec::new(), Vec::new());
+        return GraphicRows::default();
     }
     let entries = select_opening_types(m, &category, &t.types).unwrap_or_default();
     let mut rows = Vec::with_capacity(entries.len());
     let mut graphics = Vec::with_capacity(entries.len());
+    let mut walls = Vec::with_capacity(entries.len());
     for e in &entries {
         let mut row = Vec::with_capacity(t.columns.len());
         row.push(Cell::literal(""));
@@ -1286,14 +1322,28 @@ fn graphic_schedule_data(m: &Model, t: &Table) -> (Vec<Vec<Cell>>, Vec<Option<Ty
             row.push(Cell::literal(text));
         }
         rows.push(row);
-        graphics.push(type_graphic(m, &category, e.family.as_deref(), &e.type_name, e.width, e.height));
+        if t.wall_around > 0.0 {
+            let mut faces = Vec::new();
+            let mut graphic = elevation(m, &category, e.family.as_deref(), &e.type_name, (e.width, e.height), Some(&mut faces));
+            let wall = wall_piece(m, e, t.wall_around, faces);
+            // The drawing is fitted with its wall, so the opening keeps its proportions to it.
+            if let (Some(g), Some(w)) = (&mut graphic, &wall) {
+                let (a, b) = (g.bounds, w.bounds);
+                g.bounds = [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])];
+            }
+            graphics.push(graphic);
+            walls.push(wall);
+        } else {
+            graphics.push(type_graphic(m, &category, e.family.as_deref(), &e.type_name, e.width, e.height));
+            walls.push(None);
+        }
     }
-    (rows, graphics)
+    GraphicRows { rows, graphics, walls }
 }
 
 /// The rows of a graphic schedule, read from the model.
 pub fn graphic_schedule_rows(m: &Model, t: &Table) -> Vec<Vec<Cell>> {
-    graphic_schedule_data(m, t).0
+    graphic_schedule_data(m, t).rows
 }
 
 /// What graphic schedule `g` says, as a schedule's table: its rows without their elevations, for a file of text and numbers.
@@ -1303,24 +1353,95 @@ pub(crate) fn graphic_schedule_text(m: &Model, g: &GraphicSchedule) -> schedule:
         sh.headings.iter().skip(1).map(|h| schedule::Column { field: h.clone(), heading: h.clone(), ..Default::default() }).collect();
     let rows: Vec<Vec<serde_json::Value>> =
         sh.rows.into_iter().map(|r| r.into_iter().skip(1).map(serde_json::Value::String).collect()).collect();
-    schedule::Table { columns, ids: vec![Vec::new(); rows.len()], rows, totals: None, footers: Vec::new() }
+    schedule::Table { columns, ids: vec![Vec::new(); rows.len()], rows, totals: None, bands: Vec::new() }
 }
 
 /// The front elevation of a door or window type, or none when its sizes are degenerate. A family's elevation comes
 /// from its forms in the front view at medium detail; a project-owned type is its clear opening's rectangle.
 pub fn type_graphic(m: &Model, category: &str, family: Option<&str>, type_name: &str, width: f64, height: f64) -> Option<TypeGraphic> {
+    elevation(m, category, family, type_name, (width, height), None)
+}
+
+/// [`type_graphic`], also collecting into `faces` the family's triangles as the elevation sees them, none for a type drawn
+/// as its clear opening.
+fn elevation(
+    m: &Model,
+    category: &str,
+    family: Option<&str>,
+    type_name: &str,
+    (width, height): (f64, f64),
+    mut faces: Option<&mut Vec<Vec<P2>>>,
+) -> Option<TypeGraphic> {
     if let Some(fname) = family
         && let Some(f) = m.families.get(fname)
     {
         let kind =
             if crate::commands::category(category) == "door" { crate::family::Category::Door } else { crate::family::Category::Window };
         if f.category == kind
-            && let Some(g) = family_elevation(f, type_name, width, height)
+            && let Some(g) = family_elevation(f, type_name, width, height, faces.as_deref_mut())
         {
             return Some(g);
         }
     }
+    if let Some(faces) = faces {
+        faces.clear();
+    }
     opening_rectangle(width, height)
+}
+
+/// The piece of wall round type `e`: `around` mm of it on each side of the opening (a door's stops at the floor), the opening
+/// the type cuts in a wall, and those of the elevation's `faces` that hide some of the wall. None for a degenerate opening.
+fn wall_piece(m: &Model, e: &OpeningTypeEntry, around: f64, faces: Vec<Vec<P2>>) -> Option<WallPiece> {
+    let clear = opening_rectangle(e.width, e.height)?;
+    let voids = e.family.as_ref().and_then(|name| m.families.get(name)).map(|f| void_outlines(f, &e.type_name)).unwrap_or_default();
+    let whole = voids.is_empty();
+    // `lines` is closed on its first point, which a ring leaves out.
+    let holes: Vec<Vec<P2>> = if whole {
+        clear.lines.iter().map(|l| l.iter().take(4).copied().collect()).collect()
+    } else {
+        voids.into_iter().map(ccw).collect()
+    };
+    let mut bounds = holes.iter().flatten().fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |b, p| {
+        [b[0].min(p.0), b[1].min(p.1), b[2].max(p.0), b[3].max(p.1)]
+    });
+    let floor = e.category == "door";
+    bounds[0] -= around;
+    bounds[2] += around;
+    bounds[3] += around;
+    bounds[1] = if floor { 0.0 } else { bounds[1] - around };
+    // A void that starts under the floor cuts no wall there, and leaves no outline below it.
+    let holes = if floor { holes.iter().map(|h| crate::geom::clip(h, |p| p.1)).filter(|h| h.len() >= 3).collect() } else { holes };
+    let [xmin, zmin, xmax, zmax] = clear.bounds;
+    let inside = |p: &P2| p.0 >= xmin && p.0 <= xmax && p.1 >= zmin && p.1 <= zmax;
+    let covers = faces.into_iter().filter(|f| crate::geom::area(f).abs() > 1e-3 && !(whole && f.iter().all(inside))).map(ccw).collect();
+    Some(WallPiece { bounds, holes, covers, floor })
+}
+
+/// The outlines the family's host-cutting voids leave in the middle of its wall, x along the wall and z up; none for a family
+/// without them, or that doesn't build, whose opening is its width by its height.
+fn void_outlines(f: &crate::family::Family, type_name: &str) -> Vec<Vec<P2>> {
+    let Ok(voids) = f.values_in(type_name, &BTreeMap::new(), crate::family::DEFAULT_WALL).and_then(|v| f.host_voids(&v)) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for tris in &voids {
+        let along = tris.iter().flatten().map(|p| p[0]);
+        let (lo, hi) = (along.clone().fold(f64::INFINITY, f64::min) - 1.0, along.fold(f64::NEG_INFINITY, f64::max) + 1.0);
+        if !(lo.is_finite() && hi.is_finite()) {
+            continue;
+        }
+        let rings = crate::view3d::slice(tris, P2(lo, 0.0), P2(1.0, 0.0), hi - lo).unwrap_or_default();
+        out.extend(rings.into_iter().map(|r| r.into_iter().map(|p| P2(p.0 + lo, p.1)).collect::<Vec<P2>>()).filter(|r| r.len() >= 3));
+    }
+    out
+}
+
+/// `ring` turned counter-clockwise, so rings filled together add up where they overlap.
+fn ccw(mut ring: Vec<P2>) -> Vec<P2> {
+    if crate::geom::area(&ring) < 0.0 {
+        ring.reverse();
+    }
+    ring
 }
 
 /// The clear opening as a rectangle, `Width × Height`, centred on x = 0 with its bottom at z = 0.
@@ -1338,65 +1459,70 @@ pub fn opening_rectangle(width: f64, height: f64) -> Option<TypeGraphic> {
 /// A family type's front elevation, projected to x–z from the forms `Family::pieces` builds: silhouette and crease
 /// edges (faces meeting above 20 degrees) of the forms visible in Front/Back at Medium detail, no triangulation
 /// diagonals. None where there is nothing to draw, so the caller falls back to the clear opening.
-fn family_elevation(f: &crate::family::Family, type_name: &str, width: f64, height: f64) -> Option<TypeGraphic> {
+fn family_elevation(
+    f: &crate::family::Family,
+    type_name: &str,
+    width: f64,
+    height: f64,
+    mut faces: Option<&mut Vec<Vec<P2>>>,
+) -> Option<TypeGraphic> {
     let values = f.values_in(type_name, &BTreeMap::new(), crate::family::DEFAULT_WALL).ok()?;
     let pieces = f.pieces(&values).ok()?;
-    type EdgeKey = ((i64, i64), (i64, i64));
-    let mut points: BTreeMap<(i64, i64), P2> = BTreeMap::new();
-    let mut edges: BTreeMap<EdgeKey, EdgeFaces> = BTreeMap::new();
-    let quant = |p: P2| ((p.0 * 1000.0).round() as i64, (p.1 * 1000.0).round() as i64);
+    // An edge is known by its ends in the family's three axes: seen from the front, a front face's edge and a back face's
+    // may fall on each other, and the diagonals across the two would read as a crease between them. So would those of two
+    // solids standing back to back (a sash's inside and outside halves), so each solid's edges are its own.
+    type Corner = [i64; 3];
+    let mut lines: Vec<Vec<P2>> = Vec::new();
+    let mut drawn: BTreeSet<((i64, i64), (i64, i64))> = BTreeSet::new();
+    let micron = |v: f64| (v * 1000.0).round() as i64;
+    let quant = |p: P2| (micron(p.0), micron(p.1));
     for piece in &pieces {
         if let Some(vis) = piece.vis
             && !vis.along(crate::family::visibility::Class::FrontBack, crate::graphics::Detail::Medium, false)
         {
             continue;
         }
+        let mut edges: BTreeMap<(Corner, Corner), EdgeFaces> = BTreeMap::new();
         for tri in &piece.tris {
             let normal = tri_normal(*tri);
             let projected = [P2(tri[0][0], tri[0][2]), P2(tri[1][0], tri[1][2]), P2(tri[2][0], tri[2][2])];
+            if let Some(faces) = faces.as_deref_mut() {
+                faces.push(projected.to_vec());
+            }
             for k in 0..3 {
                 let (a, b) = (projected[k], projected[(k + 1) % 3]);
-                let (ka, kb) = (quant(a), quant(b));
-                if ka == kb {
+                if quant(a) == quant(b) {
                     continue;
                 }
-                points.entry(ka).or_insert(a);
-                points.entry(kb).or_insert(b);
+                let (ka, kb) = (tri[k].map(micron), tri[(k + 1) % 3].map(micron));
                 let key = if ka < kb { (ka, kb) } else { (kb, ka) };
                 let entry = edges.entry(key).or_default();
-                if entry.faces.is_empty() {
+                if entry.normals.is_empty() {
                     entry.points = if ka < kb { (a, b) } else { (b, a) };
                 }
-                entry.faces.push((normal, piece.material.clone()));
+                entry.normals.push(normal);
             }
         }
-    }
-    let mut lines: Vec<Vec<P2>> = Vec::new();
-    for (key, edge) in &edges {
-        let keep = match edge.faces.as_slice() {
-            [] => false,
-            [(_, _)] => true,
-            faces => {
-                let (normal, material) = &faces[0];
-                faces.iter().skip(1).any(|(other, other_material)| {
-                    if other_material != material {
-                        return true;
-                    }
-                    let dot = normal[0] * other[0] + normal[1] * other[1] + normal[2] * other[2];
+        for edge in edges.values() {
+            let keep = match edge.normals.as_slice() {
+                [] => false,
+                [_] => true,
+                [first, others @ ..] => others.iter().any(|other| {
+                    let dot = first[0] * other[0] + first[1] * other[1] + first[2] * other[2];
                     dot.clamp(-1.0, 1.0).acos().to_degrees() > 20.0
-                })
+                }),
+            };
+            if !keep {
+                continue;
             }
-        };
-        if !keep {
-            continue;
-        }
-        let a = points.get(&key.0).copied().unwrap_or(edge.points.0);
-        let b = points.get(&key.1).copied().unwrap_or(edge.points.1);
-        if a.dist(b) > 1e-6 {
-            lines.push(vec![a, b]);
-        }
-        if lines.len() > MAX_GRAPHIC_SEGMENTS {
-            return None;
+            let (a, b) = edge.points;
+            let (ka, kb) = (quant(a), quant(b));
+            if drawn.insert(if ka < kb { (ka, kb) } else { (kb, ka) }) {
+                lines.push(vec![a, b]);
+            }
+            if lines.len() > MAX_GRAPHIC_SEGMENTS {
+                return None;
+            }
         }
     }
     if lines.is_empty() {
@@ -1425,9 +1551,10 @@ fn family_elevation(f: &crate::family::Family, type_name: &str, width: f64, heig
 
 #[derive(Default)]
 struct EdgeFaces {
-    /// The first face's endpoints, in the order of the edge's canonical key.
+    /// The first triangle's endpoints, in the order of the edge's canonical key.
     points: (P2, P2),
-    faces: Vec<([f64; 3], String)>,
+    /// The normals of the triangles that share it.
+    normals: Vec<[f64; 3]>,
 }
 
 /// A triangle's unit normal, or zero for a degenerate triangle.
@@ -1439,27 +1566,59 @@ fn tri_normal(tri: [[f64; 3]; 3]) -> [f64; 3] {
     if len > 1e-12 { [cross[0] / len, cross[1] / len, cross[2] / len] } else { [0.0; 3] }
 }
 
-/// Fit `g` into a `w × h` box (units of the canvas, y down) with `pad` on every side, centred and keeping its
-/// proportions. Returns polylines in the box's coordinates, from its top left corner; empty when there is nothing to fit.
-pub fn fit_graphic(g: &TypeGraphic, w: f64, h: f64, pad: f64) -> Vec<Vec<P2>> {
+/// Where [`fit_graphic`] puts a point of the elevation boxed by `bounds` in a `w × h` cell with `pad` on every side; none
+/// when there is nothing to fit.
+fn fitting([xmin, zmin, xmax, zmax]: [f64; 4], w: f64, h: f64, pad: f64) -> Option<impl Fn(P2) -> P2> {
     if !(w.is_finite() && h.is_finite() && pad.is_finite()) || w <= 2.0 * pad || h <= 2.0 * pad {
-        return Vec::new();
+        return None;
     }
-    let [xmin, zmin, xmax, zmax] = g.bounds;
     let (bw, bh) = (xmax - xmin, zmax - zmin);
     if !(bw.is_finite() && bh.is_finite() && bw > 1e-6 && bh > 1e-6) {
-        return Vec::new();
+        return None;
     }
     let s = ((w - 2.0 * pad) / bw).min((h - 2.0 * pad) / bh);
     if !(s.is_finite() && s > 0.0) {
-        return Vec::new();
+        return None;
     }
     let (cx, cy, mx, mz) = (w / 2.0, h / 2.0, (xmin + xmax) / 2.0, (zmin + zmax) / 2.0);
-    g.lines
-        .iter()
-        .filter(|l| l.len() >= 2)
-        .map(|line| line.iter().map(|p| P2(cx + (p.0 - mx) * s, cy - (p.1 - mz) * s)).collect())
-        .collect()
+    Some(move |p: P2| P2(cx + (p.0 - mx) * s, cy - (p.1 - mz) * s))
+}
+
+/// Fit `g` into a `w × h` box (units of the canvas, y down) with `pad` on every side, centred and keeping its
+/// proportions. Returns polylines in the box's coordinates, from its top left corner; empty when there is nothing to fit.
+pub fn fit_graphic(g: &TypeGraphic, w: f64, h: f64, pad: f64) -> Vec<Vec<P2>> {
+    let Some(at) = fitting(g.bounds, w, h, pad) else { return Vec::new() };
+    g.lines.iter().filter(|l| l.len() >= 2).map(|line| line.iter().map(|p| at(*p)).collect()).collect()
+}
+
+/// Draw the piece of wall `w` through `at`, which places its millimetres in the drawing: its tone with a thin edge, then the
+/// opening and what of the family hides the wall in the paper's white, for the elevation's lines to go over. `at` keeps
+/// rings' turn, so those that overlap add up in one fill.
+fn draw_wall(d: &mut Drawing, w: &WallPiece, at: impl Fn(P2) -> (f32, f32)) {
+    // Filled as a picture is: by the non-zero rule, and keeping its colours while the schedule is selected, whose tint over
+    // both fills alike would lose the opening in its wall.
+    let fill = |d: &mut Drawing, rings, color| {
+        let part = std::mem::replace(&mut d.part, Part::Picture);
+        d.push(Prim::Fill { rings, color });
+        d.part = part;
+    };
+    let ring = |r: &Vec<P2>| r.iter().map(|p| at(*p)).collect::<Vec<_>>();
+    let [xmin, zmin, xmax, zmax] = w.bounds;
+    let edge = vec![P2(xmin, zmin), P2(xmin, zmax), P2(xmax, zmax), P2(xmax, zmin)];
+    fill(d, vec![ring(&edge)], WALL_TONE);
+    // A window's wall is edged all round; its last side is given like the others, since a hairline the painter closes by
+    // itself comes out a pixel off level.
+    let round = if w.floor { ring(&edge) } else { edge.iter().chain(edge.first()).map(|p| at(*p)).collect() };
+    d.stroke(round, Pen::HAIRLINE, INK, None, false);
+    // The opening's edge is inked under the white, which leaves its outer half: a fine line round all its outlines
+    // together, with none where two of them meet.
+    for hole in &w.holes {
+        d.stroke(ring(hole), Pen::MEDIUM, INK, None, true);
+    }
+    fill(d, w.holes.iter().chain(&w.covers).map(ring).collect(), crate::render::PAPER);
+    if w.floor {
+        d.stroke(vec![at(P2(xmin, 0.0)), at(P2(xmax, 0.0))], Pen::HEAVY, INK, None, false);
+    }
 }
 
 /// A legend's rows made again from its category's types.
@@ -1554,6 +1713,9 @@ pub fn check(m: &Model, t: &Table) -> Result<(), String> {
             return Err(format!("{who}: merge at row {}, column {} doesn't fit the table", mrg.row + 1, mrg.col + 1));
         }
     }
+    if t.wall_around != 0.0 && t.kind != TableKind::GraphicSchedule {
+        return Err(format!("{who}: `wall_around` is for a graphic schedule only"));
+    }
     match t.kind {
         TableKind::Legend => {
             if t.graphic.is_some() {
@@ -1630,6 +1792,9 @@ fn check_graphic_schedule_table(m: &Model, t: &Table, who: &str, need_sheet: boo
         if c.label.chars().count() > MAX_TEXT {
             return Err(format!("{who}: column {}'s heading is too long", i + 1));
         }
+    }
+    if !(0.0..=MAX_WALL_AROUND).contains(&t.wall_around) {
+        return Err(format!("{who}: wall_around is 0 (no wall) to {MAX_WALL_AROUND} mm, not {}", t.wall_around));
     }
     if first.width != 0.0 && !(first.width.is_finite() && (MIN_GRAPHIC_WIDTH..=MAX_GRAPHIC_WIDTH).contains(&first.width)) {
         return Err(format!("{who}: graphic_width is 0 or {MIN_GRAPHIC_WIDTH} to {MAX_GRAPHIC_WIDTH} mm, not {}", first.width));
@@ -1759,6 +1924,14 @@ pub fn draw_at(d: &mut Drawing, m: &Model, t: &Table, (x, y): (f32, f32)) {
             if sh.graphic_schedule && !*heading && c == 0 {
                 // A graphic schedule's first column: the row's type elevation, fitted in its cell.
                 if let Some(Some(g)) = sh.graphics.get(model_row) {
+                    if let Some(Some(w)) = sh.walls.get(model_row)
+                        && let Some(fit) = fitting(g.bounds, merged, *height, GRAPHIC_PAD)
+                    {
+                        draw_wall(d, w, |p| {
+                            let p = fit(p);
+                            point(left + p.0, top + p.1)
+                        });
+                    }
                     for line in fit_graphic(g, merged, *height, GRAPHIC_PAD) {
                         if line.len() < 2 {
                             continue;

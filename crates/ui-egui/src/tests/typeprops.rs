@@ -42,9 +42,69 @@ fn every_kind_of_type_opens_in_one_dialog_of_one_size_with_family_type_duplicate
         (s.type_dialog, s.family_dialog, s.text_type_dialog, s.fill_patterns_dialog) = (None, None, None, None);
         h.run();
     }
-    // A wall type's dialog stands 3.6 px wider than the others with the Studio form: not yet found where it comes from.
-    assert!(widths.iter().all(|w| (w - widths[0]).abs() < 4.0), "one width: {widths:?}");
+    assert!(widths.iter().all(|w| (w - widths[0]).abs() <= 1.0), "one width: {widths:?}");
     assert_eq!(h.state().session.model.to_json().unwrap(), m.to_json().unwrap(), "looking changes nothing");
+}
+
+#[test]
+fn wall_type_fields_layer_and_actions_share_the_footer_edge_at_each_scale() {
+    let mut h = app_wide(BOX);
+    let wall = ids(&h, "wall")[0];
+    h.state_mut().select_and_edit_type(wall);
+    for scale in [1.0, 1.25, 1.5] {
+        h.set_pixels_per_point(scale);
+        h.run();
+        let dialog = area(&h, "type-properties");
+        let rect = |role, name| {
+            h.get_all_by_role_and_label(role, name)
+                .map(|n| n.rect())
+                .find(|r| dialog.contains(r.center()))
+                .unwrap_or_else(|| panic!("{name} in {dialog:?}"))
+        };
+        let button = |name| rect(Role::Button, name);
+        let edge = button("Apply").right();
+        for (role, name) in [
+            (Role::Button, "Rename…"),
+            (Role::DisclosureTriangle, "Construction"),
+            (Role::TextInput, "Width"),
+            (Role::Button, "Edit Framing Type"),
+            (Role::Button, "Insert Layer"),
+            (Role::Button, "Delete"),
+            (Role::TextInput, "Type Mark"),
+        ] {
+            let r = rect(role, name);
+            assert!((r.right() - edge).abs() <= 1.0, "{name} at {scale}: {r:?}, expected right edge {edge}");
+        }
+        let same_row = |a: egui::Rect, b: egui::Rect| {
+            assert!(
+                a.right() < b.left() && (a.top() - b.top()).abs() <= 1.0 && (a.bottom() - b.bottom()).abs() <= 1.0,
+                "{a:?} and {b:?} at {scale}"
+            );
+        };
+        same_row(button("Duplicate…"), button("Rename…"));
+        let function = rect(Role::ComboBox, "Function");
+        let material = rect(Role::ComboBox, "Material");
+        let thickness = rect(Role::TextInput, "Thickness");
+        same_row(function, material);
+        same_row(material, thickness);
+        same_row(thickness, button("Out"));
+        assert!(button("Insert Layer").bottom() < function.top());
+    }
+}
+
+#[test]
+fn both_pattern_edit_buttons_fit_their_type_rows() {
+    let mut h = app(CHAIR);
+    let region = ids(&h, "region")[0];
+    h.state_mut().select_and_edit_type(region);
+    h.run();
+    let edge = h.get_by_role_and_label(Role::Button, "Rename…").rect().right();
+    for label in ["Foreground Pattern", "Background Pattern"] {
+        let picker = h.get_by_role_and_label(Role::ComboBox, label).rect();
+        let button = h.get_by_role_and_label(Role::Button, &format!("{label}: Edit Patterns")).rect();
+        assert!((button.right() - edge).abs() <= 1.0, "{label} edit at {button:?}, expected right edge {edge}");
+        assert!(picker.right() < button.left() && picker.y_range() == button.y_range(), "{picker:?} beside {button:?}");
+    }
 }
 
 #[test]
