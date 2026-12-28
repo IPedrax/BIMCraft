@@ -9681,8 +9681,8 @@ msgstr "圆柱体"
 msgid "Cyrillic Upper"
 msgstr ""
 
-#: crates/core/src/render.rs:10613
-#: crates/core/src/render.rs:11143
+#: crates/core/src/render.rs:10617
+#: crates/core/src/render.rs:11147
 msgid "DN"
 msgstr "下"
 
@@ -21590,7 +21590,7 @@ msgid "N/S"
 msgstr ""
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:7895
+#: crates/core/src/render.rs:7899
 msgid "NOT ENCLOSED"
 msgstr "未封闭"
 
@@ -27357,8 +27357,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:7895
-#: crates/core/src/render.rs:8252
+#: crates/core/src/render.rs:7899
+#: crates/core/src/render.rs:8256
 msgid "REDUNDANT"
 msgstr "冗余"
 
@@ -31806,8 +31806,8 @@ msgid "Show the selected elements in a view of the model"
 msgstr ""
 
 #: crates/ui-egui/src/settings.rs:984
-msgid "Show the view's name in the corner of plans"
-msgstr "在平面的角落显示视图名称"
+msgid "Show the view's name in the corner of plans, sections and elevations"
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:7689
 msgid "Show the {} tab"
@@ -35618,8 +35618,8 @@ msgid "The name `{}` is already in use."
 msgstr "名称“{}”已被使用。"
 
 #: crates/ui-egui/src/settings.rs:985
-msgid "The name of the floor plan or ceiling plan in its bottom left corner. It is drawn on the screen only, and the view's tab names it too"
-msgstr "楼层平面或天花板平面的名称，显示在其左下角。仅绘制在屏幕上，视图的选项卡上也会标明该名称"
+msgid "The name of the plan, section or elevation in its bottom left corner. It is drawn on the screen only, and the view's tab names it too"
+msgstr ""
 
 #: crates/ui-egui/src/editor.rs:1189
 msgid "The nearest point of a symbolic line"
@@ -38397,8 +38397,8 @@ msgstr ""
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:10613
-#: crates/core/src/render.rs:11143
+#: crates/core/src/render.rs:10617
+#: crates/core/src/render.rs:11147
 msgid "UP"
 msgstr "上"
 
@@ -41577,7 +41577,7 @@ msgid "circle"
 msgstr "圆"
 
 #: crates/ui-egui/src/clipboard.rs:587
-#: crates/ui-egui/src/section.rs:1062
+#: crates/ui-egui/src/section.rs:1066
 msgid "click a level line"
 msgstr ""
 
@@ -42513,7 +42513,7 @@ msgstr ""
 
 #: crates/ui-egui/src/orbit.rs:4232
 #: crates/ui-egui/src/paper.rs:405
-#: crates/ui-egui/src/section.rs:1086
+#: crates/ui-egui/src/section.rs:1090
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr "此工具适用于平面视图：请从项目浏览器中打开一个"
 
@@ -56148,3 +56148,9 @@ msgstr ""
 #: crates/core/src/codes.rs:661
 #~ msgid "The flow method, the maximum speed, the minimum pressure at a fixture, and the equivalent lengths of pipes and fittings."
 #~ msgstr ""
+#: crates/ui-egui/src/settings.rs:984
+#~ msgid "Show the view's name in the corner of plans"
+#~ msgstr "在平面的角落显示视图名称"
+#: crates/ui-egui/src/settings.rs:985
+#~ msgid "The name of the floor plan or ceiling plan in its bottom left corner. It is drawn on the screen only, and the view's tab names it too"
+#~ msgstr "楼层平面或天花板平面的名称，显示在其左下角。仅绘制在屏幕上，视图的选项卡上也会标明该名称"
