@@ -1798,7 +1798,7 @@ impl Step {
     /// context); heights from `base`.
     fn railing(&mut self, m: &Model, id: Id, rl: &Railing, at: u64, base: f64, axis: u64) -> u64 {
         let height = m.types.railing.get(&rl.type_name).map_or(0.0, |t| crate::railings::built_height(m, t));
-        let pts: Vec<u64> = stairs::railing(m, rl)
+        let pts: Vec<u64> = stairs::railing_along(m, rl)
             .iter()
             .map(|(p, z)| self.add(format!("IFCCARTESIANPOINT(({},{},{}))", real(p.0), real(p.1), real(z + height - base))))
             .collect();
@@ -1810,18 +1810,40 @@ impl Step {
         let whole = self.add(format!("IFCRAILING({},$,{name},$,{name},#{rat},#{shape},'{id}',.GUARDRAIL.)", self.guid(ELEMENT, id)));
         // Its parts, the pieces of one part (a panel's along a bend) one product.
         let mut parts: Vec<(crate::model::PartAt, String, Vec<u64>, bool)> = Vec::new();
-        for part in crate::railings::parts(m, rl) {
+        let guards: Vec<&str> = m
+            .types
+            .railing
+            .get(&rl.type_name)
+            .map_or(&[][..], |t| &t.rails[..])
+            .iter()
+            .filter(|r| r.role == crate::model::RailRole::Guard)
+            .map(|r| r.name.as_str())
+            .collect();
+        let all = crate::railings::parts(m, rl);
+        // The rails with a cap over a post or on brackets: as face sets, all of it one kind of shape in a product.
+        let capped: Vec<&crate::model::PartAt> = all
+            .iter()
+            .filter(|p| {
+                p.at.kind == crate::model::RailingPartKind::Rail && (p.bracket || matches!(p.piece, crate::railings::Piece::Upright(_)))
+            })
+            .map(|p| &p.at)
+            .collect();
+        for part in &all {
             // A family's upright in its own shape, as a face set.
+            let mut set = |tris: Vec<[P3; 3]>| {
+                let tris: Vec<[P3; 3]> = tris.iter().map(|t| t.map(|p| [p[0], p[1], p[2] - base])).collect();
+                (vec![self.faceset(&tris)], true)
+            };
             let (breps, meshed) = match &part.piece {
-                crate::railings::Piece::Upright(u) => {
-                    let tris: Vec<[P3; 3]> = u.mesh().0.iter().map(|t| t.map(|p| [p[0], p[1], p[2] - base])).collect();
-                    (vec![self.faceset(&tris)], true)
+                crate::railings::Piece::Upright(u) => set(u.mesh().0),
+                crate::railings::Piece::Sweep { path, profile, .. } if capped.contains(&&part.at) => {
+                    set(crate::railings::sweep(path, profile).0)
                 }
                 piece => (piece.prisms().iter().map(|(ring, bottom, top)| self.prism(ring, bottom, top, base)).collect(), false),
             };
             match parts.iter_mut().find(|(a, ..)| *a == part.at) {
                 Some((_, _, all, _)) => all.extend(breps),
-                None => parts.push((part.at, part.material, breps, meshed)),
+                None => parts.push((part.at.clone(), part.material.clone(), breps, meshed)),
             }
         }
         let mut made = Vec::new();
@@ -1829,7 +1851,12 @@ impl Step {
         for (k, (part, material, breps, meshed)) in parts.into_iter().enumerate() {
             let shape = if meshed { self.tessellated(&breps) } else { self.solid(&breps, &[]) };
             let place = self.place(Some(rat), (0.0, 0.0, 0.0), None);
-            let (class, kind, user) = crate::railings::ifc_class(part.kind);
+            let (class, kind, user) = match crate::railings::ifc_class(part.kind) {
+                (class, _, user) if part.kind == crate::model::RailingPartKind::Rail && guards.contains(&part.name.as_str()) => {
+                    (class, "GUARDRAIL", user)
+                }
+                own => own,
+            };
             let label = s(&crate::railings::named(&part));
             let object = user.map_or_else(|| "$".to_string(), s);
             let tag = s(&format!("{id}/{k}"));

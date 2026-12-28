@@ -3046,7 +3046,9 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
                     extent.extend(l.runs.iter().flat_map(|r| r.ring()).chain(l.pads.into_iter().flat_map(|p| p.ring)));
                 }
             }
-            Element::Railing(rl) if m.level_of(e) == Some(level) => extent.extend(stairs::railing(m, rl).into_iter().map(|(p, _)| p)),
+            Element::Railing(rl) if rl.storey.is_none() && m.level_of(e) == Some(level) => {
+                extent.extend(stairs::railing(m, rl).into_iter().map(|(p, _)| p))
+            }
             crate::model::run_arm!(_) if m.level_of(e) == Some(level) => match crate::site::curb::Swept::of(m, e) {
                 Some(b) => extent.extend(b.rings().into_iter().flatten()),
                 None => extent.extend(crate::runs::outline_in(m, *id, index)),
@@ -11599,7 +11601,37 @@ fn ramp_below(d: &mut Drawing, m: &Model, r: &Ramp, range: &PlanRange) -> bool {
 /// Whether it is one the plan shows by its type (on its level or the next).
 #[allow(clippy::too_many_arguments)]
 fn railing(d: &mut Drawing, m: &Model, rl: &Railing, on: Option<Guid>, level: Guid, cut: f64, off: &[bool; 4], far: bool) -> bool {
+    // One all the way up a stair of several storeys: what it has in each, as one that goes up that storey alone.
+    let host = rl.host.filter(|_| rl.storey.is_none()).and_then(|h| m.elements.get(h));
+    if let Some(Element::Stair(st)) = host
+        && st.multistorey
+    {
+        let storeys = m.storeys(st);
+        let parts = crate::railings::parts(m, rl);
+        let mut shown = false;
+        for (i, (on, z, rise)) in storeys.iter().enumerate() {
+            let own = || crate::railings::between(m, rl, &parts, (*z, z + rise), i + 1 == storeys.len());
+            shown |= railing_storey(d, m, rl, own, *on, level, cut, off, far);
+        }
+        return shown;
+    }
     let Some(on) = on else { return false };
+    railing_storey(d, m, rl, || crate::railings::parts(m, rl), on, level, cut, off, far)
+}
+
+/// [`railing`], its `parts` those that stand on level `on`.
+#[allow(clippy::too_many_arguments)]
+fn railing_storey(
+    d: &mut Drawing,
+    m: &Model,
+    rl: &Railing,
+    parts: impl FnOnce() -> Vec<crate::railings::Part>,
+    on: Guid,
+    level: Guid,
+    cut: f64,
+    off: &[bool; 4],
+    far: bool,
+) -> bool {
     let t = m.types.railing.get(&rl.type_name);
     let ways = t.map(|t| t.plan).unwrap_or_default();
     let way = if on == level {
@@ -11628,32 +11660,51 @@ fn railing(d: &mut Drawing, m: &Model, rl: &Railing, on: Option<Guid>, level: Gu
             None => d.stroke(px, BY_CATEGORY, INK, dash, closed),
         }
     };
-    let mut parts = crate::railings::parts(m, rl);
+    let mut parts = parts();
     // What the view hides of its parts, by their subcategories.
     parts.retain(|p| !off.get(p.at.kind as usize).copied().unwrap_or(false));
     // Posts, balusters and panels first; over the cut plane none of them shows (a railing seen from above is its rails).
     for part in &parts {
         match &part.piece {
-            crate::railings::Piece::Prism(ring, bottom, _) => {
+            crate::railings::Piece::Prism(ring, bottom, _) | crate::railings::Piece::Mesh { sheet: (ring, bottom, _), .. } => {
                 let low = ring.iter().map(|q| bottom.at(*q)).fold(f64::MAX, f64::min);
                 if low < cut {
                     draw(d, ring.clone(), true, false);
                 }
             }
             crate::railings::Piece::Tube(g) if g.a[2].min(g.b[2]) < cut => draw(d, g.footprint(), true, false),
-            crate::railings::Piece::Upright(u) if u.bottom() < cut => draw(d, u.outline(), true, false),
+            crate::railings::Piece::Upright(u) if u.bottom() < cut && part.at.kind != crate::model::RailingPartKind::Rail => {
+                draw(d, u.outline(), true, false);
+            }
             _ => {}
         }
     }
-    // The rails over them, each stretch filled with the paper's white, hiding what is under it, and its two sides.
-    for part in &parts {
+    // The rails over them, each stretch filled with the paper's white, hiding what is under it, and its two sides; their brackets
+    // before them, under them.
+    for part in parts.iter().filter(|p| p.bracket).chain(parts.iter().filter(|p| !p.bracket)) {
         match &part.piece {
-            crate::railings::Piece::Prism(..) | crate::railings::Piece::Tube(_) | crate::railings::Piece::Upright(_) => {}
+            crate::railings::Piece::Prism(..)
+            | crate::railings::Piece::Tube(_)
+            | crate::railings::Piece::Upright(_)
+            | crate::railings::Piece::Mesh { .. } => {}
             crate::railings::Piece::Sweep { path, width, .. } => {
                 // Each stretch's two sides, and its ends across.
                 let half = width / 2.0;
                 let flat: Vec<(P2, f64)> = path.iter().map(|q| (P2(q[0], q[1]), q[2])).collect();
-                for w in flat.windows(2) {
+                // A bend of slope alone doesn't show from above: one stretch across it, where both sides of it are cut alike.
+                let mut run: Vec<(P2, f64)> = Vec::with_capacity(flat.len());
+                for &q in &flat {
+                    if let [.., a, b] = run.as_slice()
+                        && a.0.dist(b.0) > 1e-6
+                        && (b.0.dist(q.0) < 1e-6 || (b.0 - a.0).unit().dot((q.0 - b.0).unit()) > 1.0 - 1e-9)
+                        && (a.1.min(b.1) >= cut) == (b.1.min(q.1) >= cut)
+                        && (a.1.min(q.1) >= cut) == (a.1.min(b.1) >= cut)
+                    {
+                        run.pop();
+                    }
+                    run.push(q);
+                }
+                for w in run.windows(2) {
                     let (&(a, za), &(b, zb)) = (&w[0], &w[1]);
                     if a.dist(b) < 1e-6 {
                         continue;
@@ -11676,6 +11727,15 @@ fn railing(d: &mut Drawing, m: &Model, rl: &Railing, on: Option<Guid>, level: Gu
                     }
                 }
             }
+        }
+    }
+    // A rail's caps over its posts, over the rail they are on.
+    for part in parts.iter().filter(|p| p.at.kind == crate::model::RailingPartKind::Rail) {
+        let crate::railings::Piece::Upright(u) = &part.piece else { continue };
+        let over = u.bottom() >= cut;
+        if if over { above } else { below } != Shown::Out {
+            d.fill(&[u.outline()], PAPER);
+            draw(d, u.outline(), true, over);
         }
     }
     true

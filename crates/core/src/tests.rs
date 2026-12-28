@@ -7822,6 +7822,14 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 45 is ellipses and splines in families.
     // 46 steel pan stairs, a stair type's contrast strips, the stair schedule, and dimensions to a stair's lines that count its steps.
     // 47 a dimension's witness lines' own gaps.
+    // 48 railings over a landing: how each rail meets the posts, its fittings and caps, and a railing over a closed stringer.
+    // 49 what a stair's foot newel stands on, a landing newel's drop, and which end of a family's baluster grows.
+    // 50 changes to a railing's parts kept by their place along it, posts moved and added, and a landing joined its own way.
+    // 51 what a rail is for and its brackets.
+    // 53 rails running on past a stair's end, and a railing up the middle of a flight.
+    // 54 a railing on one storey of a stair, and round its well and the opening at the top.
+    // 55 railing panels of welded wire.
+    // 56 the building code's guards, and more of its handrails' rules.
     // 57 a dimension to a part of a family.
     assert_eq!(FORMAT, 57);
     let mut s = Session::new();

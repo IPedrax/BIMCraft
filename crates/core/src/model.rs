@@ -636,11 +636,40 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 47: a dimension's witness lines may each keep a gap of their own from what they measure (`Dimension::gaps`); a build that
 /// reads up to 46 would draw them all at their type's gap, and lose them on save. A file of 46 needs no step: it holds none.
 ///
+/// 48: a railing type's rails may cross a landing level as high as the upper flight has them (`Transition::Raised`), each run
+/// over the posts, end in them or pass beside them (`RailPart.at_posts`, `PostPart.past`), bend by curved fittings (`fitting`)
+/// and widen to a cap over each post (`cap`), and a railing stand over a stair's closed stringer (`Railing.over_stringer`). A
+/// build that reads up to 47 would refuse the project for the first, a value it doesn't know, and draw the rest otherwise. A
+/// file of before holds none of them and needs no step.
+/// 49: the newel at a stair's foot stands on the floor or on the first tread (`Railing.newel_seat`; `floor` unless it says),
+/// a landing's may run down below it (`landing_drop`), and a family's baluster grows at its bottom or at its top
+/// (`PostPart.grows`; `bottom` unless it says). A build that reads up to 48 would stand every newel on the tread and grow every
+/// baluster at its top. A file of before has them that way: it is told so as it is brought up.
+///
+/// 50: a change to a part of a railing is found by its place along it (`RailingPartEdit::place`), its posts may be moved and added
+/// one at a time (`moved`, `added`), and a landing joined apart from its type (`Railing::junctions`). A build that reads up to 49
+/// would put each change on the part that has its number now, and leave the rest out. A file of before has each change given the
+/// place of the part its number names as it is opened (`railings::place_edits`).
+///
+/// 51: a railing type's rail says what it is for (`RailPart::role`) and what carries it (`RailPart::bracket`). A build that reads
+/// up to 50 would leave both out, and draw a handrail standing off nothing. A file of before holds neither and needs no step.
+/// 53: a rail runs on past the end of its stair (`RailPart::run_on`), and a
+/// railing may be one up the middle of a flight (`Railing::middle`). An older build would end the rail at the last riser and
+/// lose the middle one's line. A file of before holds none of them and needs no step.
+/// 54: a railing goes up one storey of a stair (`Railing::storey`), round its well at each floor and round the opening at the
+/// top (`close_top`). An older build would draw each storey's up the whole stair. A file of before holds neither.
+/// 55: a railing's panel may be wires welded to a mesh (`PanelPart::mesh`), a solid sheet to an older build. A file of before
+/// holds none.
+/// 56: the building code has a `guards` section, and more rules in `handrails`, which an older build would refuse or leave out
+/// of a project's own rules. A file of before takes them from its code.
+///
 /// 57: a dimension measures to a part of a family: a reference plane by the name of its side (`Face::Named`), or a flat face of
 /// one of its own solids (`Face::Solid`), on a component, a door or a window, in a plan, a section or an elevation. A build that
 /// reads up to 47 would refuse the dimension. A file of 47 holds every plane by its GUID (`Face::Plane`): one that has a
 /// side's name is held by it from then on (`Model::respell_planes`).
 pub const FORMAT: u32 = 57;
+/// The most a newel at a landing runs down below it, mm.
+pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -4335,6 +4364,25 @@ pub struct Railing {
     /// right (into the stair, not outside it).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flip: bool,
+    /// Along the middle of the closed stringer on its side of a stair, where there is one, not [`RAILING_INSET`] in from the
+    /// stair's edge: a new one's; one of an older file stays where it was drawn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub over_stringer: bool,
+    /// Up the middle of its stair, `side` none: which flight, and where across it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub middle: Option<RailingMiddle>,
+    /// Up one storey of a stair of several, the one that stands on this level; none, all the way up, round the well at each floor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storey: Option<Guid>,
+    /// Goes on at the top floor round the opening its stair leaves there, as a guard along the floor's edge.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub close_top: bool,
+    /// What the newel at the foot of the stair it goes along stands on.
+    #[serde(default)]
+    pub newel_seat: NewelSeat,
+    /// How far its newels at landings run down below them, mm (0: they stand on them).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub landing_drop: f64,
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
@@ -4342,6 +4390,110 @@ pub struct Railing {
     /// a part's own values of parameters.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<RailingPartEdit>,
+    /// Its landings joined by hand, each apart from its type.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub junctions: Vec<RailingJunction>,
+}
+
+impl Railing {
+    /// Follows none of `gone` any more: what was changed by hand on one of them goes with it, and the rest stays on its own host.
+    pub fn drop_hosts(&mut self, gone: impl Fn(&Guid) -> bool) {
+        let was = crate::railings::hosts(self);
+        if self.host.is_some_and(|h| gone(&h)) {
+            self.host = None;
+        }
+        self.hosts.retain(|h| !gone(h));
+        let now = crate::railings::hosts(self);
+        let of = |host: usize| now.iter().position(|h| was.get(host) == Some(h));
+        let on = |p: &RailingPlace| matches!(p.on, PlaceOn::Step | PlaceOn::Landing);
+        self.parts.retain(|e| e.place.is_none_or(|p| !on(&p) || of(p.host).is_some()));
+        for p in self.parts.iter_mut().filter_map(|e| e.place.as_mut()).filter(|p| on(p)) {
+            p.host = of(p.host).unwrap_or(p.host);
+        }
+        self.junctions.retain(|j| of(j.host).is_some());
+        self.junctions.iter_mut().for_each(|j| j.host = of(j.host).unwrap_or(j.host));
+    }
+}
+
+/// Where a handrail between a stair's two sides stands: up its `flight`, counted from 0 going up, and how far `across` it, from 0
+/// at its left edge to 1 at its right.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RailingMiddle {
+    pub flight: usize,
+    pub across: f64,
+}
+
+impl RailingMiddle {
+    /// As it is in the stair's mirror image.
+    pub fn mirrored(self) -> RailingMiddle {
+        RailingMiddle { across: 1.0 - self.across, ..self }
+    }
+}
+
+/// A landing of a railing joined by hand, apart from its type: which of the railing's hosts it is on (`host`) and which landing
+/// there, counted from 0 going up; how the rails cross it (`transition`), and by what fittings (`fitting`), each its type's
+/// where it doesn't say.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RailingJunction {
+    #[serde(default, skip_serializing_if = "crate::ids::unset")]
+    pub id: crate::ids::Id,
+    #[serde(default, skip_serializing_if = "crate::ids::Guid::is_nil")]
+    pub guid: crate::ids::Guid,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub host: usize,
+    pub landing: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transition: Option<Transition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fitting: Option<Fitting>,
+}
+
+impl crate::library::HasPart for RailingJunction {
+    fn ident(&mut self) -> (&mut crate::ids::Id, &mut crate::ids::Guid) {
+        (&mut self.id, &mut self.guid)
+    }
+}
+
+/// Where along a railing a part of it is: what it is on (with `host`, which of the railing's, and `flight` and `step`, or which
+/// landing in `flight`, counted from 0 going up), and how far along that, mm, from where the railing comes to it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RailingPlace {
+    pub on: PlaceOn,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub host: usize,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub flight: usize,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub step: usize,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub along: f64,
+}
+
+/// What a [`RailingPlace`] is measured on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PlaceOn {
+    /// The railing's line, from its start: over no step or landing.
+    #[default]
+    Line,
+    Start,
+    End,
+    Step,
+    Landing,
+}
+
+/// What the newel at the foot of a stair stands on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NewelSeat {
+    /// The floor, its back to the first riser.
+    #[default]
+    Floor,
+    /// The first tread, over its riser.
+    Tread,
 }
 
 /// Which part of a railing: its `kind`, the type's part it is by `name` (none for a panel) and the `index`th of that part
@@ -4390,7 +4542,17 @@ pub struct RailingPartEdit {
     pub id: crate::ids::Id,
     #[serde(default, skip_serializing_if = "crate::ids::Guid::is_nil")]
     pub guid: crate::ids::Guid,
+    /// Which part it was made to. Its number is as it was then: `place` tells which it is now.
     pub at: PartAt,
+    /// Where that part was, which it is found by.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<RailingPlace>,
+    /// A post of its own at `place`, of the type's post part `at` names.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub added: bool,
+    /// How far on along the railing a post stands from where it would, mm (minus: back).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub moved: f64,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub excluded: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4409,6 +4571,8 @@ impl RailingPartEdit {
     /// Whether it changes nothing: what is kept of it once its last change is taken off.
     pub fn is_empty(&self) -> bool {
         !self.excluded
+            && !self.added
+            && self.moved == 0.0
             && self.height.is_none()
             && self.extend_start == 0.0
             && self.extend_end == 0.0
@@ -5286,6 +5450,7 @@ macro_rules! visit_refs {
             Element::Railing(r) => {
                 f(& $($m)? r.level);
                 if let Some(g) = & $($m)? r.host { f(g) }
+                if let Some(g) = & $($m)? r.storey { f(g) }
                 for g in & $($m)? r.hosts { f(g) }
             }
             Element::Roof(r) => {
@@ -7414,6 +7579,24 @@ pub struct RailPart {
     pub bend: f64,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub corner: f64,
+    /// How its changes of slope are made.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub fitting: Fitting,
+    /// Whether it runs over the posts, stops at them or passes beside them.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub at_posts: AtPosts,
+    /// A rail over the posts widens to a round cap this wide over each, its own section turned about the post (0: none).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub cap: f64,
+    /// What it is for: the rail to hold, the one that keeps people from falling, or both.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub role: RailRole,
+    /// What carries it where it stands off the posts or runs along a wall.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bracket: Option<Bracket>,
+    /// How far it runs on past the stair, as a building code asks of a handrail, and how it ends there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_on: Option<RunOn>,
     /// How far it runs on past the railing's start and past its end, level, the way the line goes there.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub extend_start: f64,
@@ -7422,6 +7605,31 @@ pub struct RailPart {
     /// Its values of the project's type parameters for rails (`railingrail`), by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
+}
+
+/// How a handrail runs on past the ends of its stair: `top` level past the top riser, mm, and `bottom` treads' depth past the
+/// bottom one, at the stair's slope (a railing along nothing sloped runs on `top` at both its ends); and where it `ends`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RunOn {
+    #[serde(default)]
+    pub top: f64,
+    #[serde(default)]
+    pub bottom: f64,
+    #[serde(default)]
+    pub ends: RailEnd,
+}
+
+/// Where a rail that runs on ends: in the air, turned to the wall its brackets are on, back into the guard's last post, or down
+/// to the floor.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RailEnd {
+    #[default]
+    Open,
+    Wall,
+    Guard,
+    Floor,
 }
 
 /// The profile family a rail is shaped by, or the baluster family a post or a baluster is, and its type of it.
@@ -7446,17 +7654,29 @@ impl RailPart {
             material,
             bend: _,
             corner: _,
+            fitting: _,
+            at_posts: _,
+            cap: _,
+            role: _,
+            bracket,
+            run_on: _,
             extend_start: _,
             extend_end: _,
             params: _,
             profile,
         } = self;
         crate::names::material(material, crate::names::Slot::on("rail"), f);
+        if let Some(b) = bracket {
+            crate::names::material(&mut b.material, crate::names::Slot::on("rail"), f);
+        }
         if let Some(RailProfile { family, type_name }) = profile {
             crate::names::profile(family, type_name, f);
         }
     }
 }
+
+/// How far a post runs past a rail that ends in it unless it says so, mm.
+pub const POST_PAST: f64 = 60.0;
 
 /// How a railing's line goes from a landing up to a flight that starts a riser above it (or down from one): climbing to
 /// it on a slope, or a gooseneck, level to the riser and then straight up.
@@ -7471,6 +7691,93 @@ pub enum Transition {
     Gooseneck,
     /// Not joined: each rail ends there, the higher running on over the lower.
     Separate,
+    /// Level over the landing as high as the upper flight has it, and down to the lower flight just before the landing, as
+    /// an over-the-post rail's gooseneck does.
+    Raised,
+}
+
+/// How a rail meets the posts it comes to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AtPosts {
+    /// It runs on over them: a post goes up to its underside.
+    #[default]
+    Over,
+    /// It ends in the post where it would turn or step: a flight's on its slope, a landing's level at the landing's own
+    /// height. A post that goes up to it runs past it (`PostPart.past`).
+    Stops,
+    /// It runs on beside them, by its `offset`: a post that goes up to it goes up to its top.
+    Beside,
+}
+
+/// What a rail is for, which a code asks its height, its grip and its ends by.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RailRole {
+    /// Neither: a middle or a bottom rail.
+    #[default]
+    None,
+    Guard,
+    Handrail,
+    /// One rail for both, as a house stair's.
+    Both,
+}
+
+/// The brackets carrying a rail: an arm `width` across that comes out level from the posts or the wall, `drop` under the rail,
+/// and turns up into it. One at each post, or `spacing` apart.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Bracket {
+    #[serde(default)]
+    pub to: BracketTo,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub spacing: f64,
+    #[serde(default = "bracket_width")]
+    pub width: f64,
+    #[serde(default = "bracket_drop")]
+    pub drop: f64,
+    /// To a wall: how far its face is from the rail's middle, to the left of the railing's line (to its right, flipped).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub reach: f64,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub material: String,
+}
+
+fn bracket_width() -> f64 {
+    12.0
+}
+
+fn bracket_drop() -> f64 {
+    60.0
+}
+
+impl Default for Bracket {
+    fn default() -> Bracket {
+        Bracket { to: BracketTo::Post, spacing: 0.0, width: bracket_width(), drop: bracket_drop(), reach: 0.0, material: String::new() }
+    }
+}
+
+/// What a rail's brackets come out of.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BracketTo {
+    /// The posts and balusters on the railing's line.
+    #[default]
+    Post,
+    Wall,
+}
+
+/// How a rail's changes of slope are made.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Fitting {
+    /// As the line asks: curved where it is raised over landings, else mitred.
+    #[default]
+    Usual,
+    /// Curved, by stair fittings in proportion to the rail (its `bend`, where it has one).
+    Eased,
+    /// Sharp, or rounded by its `bend`.
+    Mitred,
 }
 
 /// Where balusters stand in a bay: spread evenly over it, or their spacing apart from its start, round its middle or
@@ -7516,6 +7823,9 @@ pub struct PostPart {
     pub start_family: Option<RailProfile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end_family: Option<RailProfile>,
+    /// Which end of its family takes up the height one has over the shortest (a baluster only).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub grows: Grows,
     #[serde(default)]
     pub width: f64,
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -7554,6 +7864,9 @@ pub struct PostPart {
     pub top: Option<String>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub top_offset: f64,
+    /// How far a post runs past the rail it goes up to, where that one ends in it ([`AtPosts::Stops`]); none, [`POST_PAST`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub past: Option<f64>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub offset: f64,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -7561,6 +7874,17 @@ pub struct PostPart {
     /// Its values of the project's type parameters for its category (`railingpost` or `railingbaluster`), by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
+}
+
+/// Which end of a family's baluster grows with its height, its turnings kept together.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Grows {
+    /// The bottom: the turnings keep their place under the rail, so on treads they step up with it.
+    #[default]
+    Bottom,
+    /// As the family itself does with its `Height`, the top as a rule: the turnings keep their place over what it stands on.
+    Top,
 }
 
 impl PostPart {
@@ -7602,7 +7926,9 @@ impl PostPart {
             family,
             start_family,
             end_family,
+            grows: _,
             per_tread: _,
+            past: _,
         } = self;
         crate::names::material(material, crate::names::Slot::on("post"), f);
         for RailProfile { family, type_name } in [family, start_family, end_family].into_iter().flatten() {
@@ -7630,15 +7956,27 @@ pub struct PanelPart {
     pub side_gap: f64,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub material: String,
+    /// Welded wires in place of a sheet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mesh: Option<WireMesh>,
     /// Its values of the project's type parameters for panels (`railingpanel`), by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
 }
 
+/// A panel of welded wires, each `wire` thick, their middles `across` apart along the railing and `up` apart up it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WireMesh {
+    pub wire: f64,
+    pub across: f64,
+    pub up: f64,
+}
+
 impl PanelPart {
     /// The names it holds of library entries.
     pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
-        let PanelPart { thickness: _, offset: _, bottom: _, top: _, top_gap: _, side_gap: _, material, params: _ } = self;
+        let PanelPart { thickness: _, offset: _, bottom: _, top: _, top_gap: _, side_gap: _, material, mesh: _, params: _ } = self;
         crate::names::material(material, crate::names::Slot::on("panel"), f);
     }
 }
@@ -10607,6 +10945,10 @@ impl Model {
         if was <= 20 {
             m.place_old_groups(budget)?;
         }
+        // Changes to parts of railings are found by their places from 50 on, not by their numbers.
+        if was < 50 {
+            crate::railings::place_edits(&mut m);
+        }
         // A sheet of 22 and older is given the sheet type of the title block on it (FORMAT 23). A file of 25 to 28 may be of a build
         // without sheet types, those numbers being other changes': whether a sheet has a type tells.
         if was_before_29 {
@@ -11014,6 +11356,19 @@ impl Model {
             self.revisions_from_text();
         }
         // To 31 (a dimension to a midpoint) has no step: older files hold none.
+        // To 45: newels stood on the first tread, and a family's balusters grew as the family has it.
+        if self.before(49) {
+            for (_, e) in self.elements.iter_mut() {
+                if let Element::Railing(rl) = e
+                    && rl.side.is_some()
+                {
+                    rl.newel_seat = NewelSeat::Tread;
+                }
+            }
+            for t in self.types.railing.values_mut() {
+                t.posts.iter_mut().filter(|p| p.kind == PostKind::Baluster && p.family.is_some()).for_each(|p| p.grows = Grows::Top);
+            }
+        }
         self.format = FORMAT;
     }
 
@@ -12603,7 +12958,8 @@ impl Model {
             Element::FramingSystem(sys) => sys.host.and_then(|h| self.elements.get(h)).and_then(|e| self.level_of(e)),
             Element::Stair(st) => Some(st.level),
             Element::Ramp(r) => Some(r.level),
-            // On a stair or a ramp, its host's.
+            // On a stair or a ramp, its host's, or that of the storey it goes up.
+            Element::Railing(r) if r.storey.is_some() => r.storey,
             Element::Railing(r) => r.host.and_then(|h| self.elements.get(h)).and_then(|e| self.level_of(e)).or(Some(r.level)),
             Element::Roof(r) => Some(r.level),
             // The roof's it opens.
@@ -20058,10 +20414,25 @@ impl Model {
                 let t = known(&who, &rl.type_name, &self.types.railing)?;
                 level_ok(rl.level)?;
                 coord(&format!("{who} base_offset"), rl.base_offset)?;
+                coord(&format!("{who} landing_drop"), rl.landing_drop)?;
+                if !(0.0..=MAX_LANDING_DROP).contains(&rl.landing_drop) {
+                    return Err(format!("{who}: landing_drop is how far its newels run down below a landing, 0 to {MAX_LANDING_DROP} mm"));
+                }
                 match (rl.host, rl.side) {
                     (Some(h), Some(_)) => {
                         if !matches!(self.elements.get(h), Some(Element::Stair(_) | Element::Ramp(_))) {
                             return Err(format!("{who}: host {} isn't a stair or a ramp", self.shown(h)));
+                        }
+                    }
+                    (Some(h), None) if let Some(at) = rl.middle => {
+                        if !matches!(self.elements.get(h), Some(Element::Stair(_))) {
+                            return Err(format!(
+                                "{who}: host {} isn't a stair, whose flight a handrail goes up the middle of",
+                                self.shown(h)
+                            ));
+                        }
+                        if !(0.0..=1.0).contains(&at.across) {
+                            return Err(format!("{who}: `across` is from 0, the stair's left edge, to 1, its right, not {}", at.across));
                         }
                     }
                     (Some(_), None) => {
@@ -20093,7 +20464,8 @@ impl Model {
                 }
                 let line = crate::stairs::railing(self, rl);
                 let length: f64 = line.windows(2).map(|w| w.first().zip(w.get(1)).map_or(0.0, |(a, b)| a.0.dist(b.0))).sum();
-                if length <= TOL {
+                // A handrail up a flight its stair no longer has, or a railing up such a storey, waits for it, drawn nowhere.
+                if length <= TOL && rl.middle.is_none() && rl.storey.is_none() {
                     return Err(format!("{who}: its path has no length"));
                 }
                 crate::railings::check_count(self, &who, t, length)?;

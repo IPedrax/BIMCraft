@@ -2700,12 +2700,12 @@ fn a_railing_on_a_toposolid_follows_its_top() {
     // Its line's heights are the slope's under it: 200 at its start, 1800 at its end.
     let t = s.model.types.railing.get(&rl.type_name).cloned().unwrap_or_default();
     let plan: Vec<P2> = vec![P2(1000.0, 5000.0), P2(9000.0, 5000.0)];
-    let followed = crate::railings::follow(&s.model, &crate::railings::hosts(&rl), &plan, 0.0, 0.0, &t);
+    let followed = crate::railings::follow(&s.model, &rl, &plan, 0.0, &t);
     let (first, last) = (followed.first().unwrap(), followed.last().unwrap());
     assert!((first.1 - 200.0).abs() < 1.0 && (last.1 - 1800.0).abs() < 1.0, "{followed:?}");
     // The ground raised, it rises.
     run(&mut s, "modify", json!({"id": ground, "offset": 500}));
-    let followed = crate::railings::follow(&s.model, &crate::railings::hosts(&rl), &plan, 0.0, 0.0, &t);
+    let followed = crate::railings::follow(&s.model, &rl, &plan, 0.0, &t);
     assert!((followed.first().unwrap().1 - 700.0).abs() < 1.0, "{followed:?}");
 }
 

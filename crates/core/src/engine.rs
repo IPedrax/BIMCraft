@@ -1032,6 +1032,30 @@ impl Session {
                     if !labels.is_empty() {
                         crate::symbol_set::write_labels(self.model_mut(), labels);
                     }
+                    // What a hand changed of a railing stays where it stood when the railing's path is redrawn.
+                    if let crate::ids::Changed::Ids(changed) = self.model.changed_since(&before) {
+                        let changed: Vec<Id> = changed.into_iter().collect();
+                        let kept = crate::railings::redrawn(&self.model, &before, &changed);
+                        if !kept.is_empty() {
+                            let m = self.model_mut();
+                            for (id, rl) in kept {
+                                m.elements.insert(id, Element::Railing(rl));
+                            }
+                        }
+                        // A stair of one storey made a core: its railings are parted by storey as a core's are.
+                        for (id, rl) in crate::railings::sides::parted(&self.model, &before, &changed) {
+                            self.model_mut().elements.insert(id, Element::Railing(rl));
+                        }
+                        // A stair core grown by a storey has its railings there too, and one a storey shorter none there.
+                        for rl in crate::railings::sides::risen(&self.model, &before, &changed) {
+                            self.model_mut().insert(Element::Railing(rl));
+                        }
+                        let sunk = crate::railings::sides::sunk(&self.model, &before, &changed);
+                        if !sunk.is_empty() {
+                            // One that can't go (pinned) stays, and draws nothing.
+                            let _ = crate::commands::delete_ids(self, &sunk);
+                        }
+                    }
                     // The drawings of sections on sheets stay put when their level heads take another room, whatever changed it. A
                     // viewport another person is editing is left alone, rather than the command refused.
                     let still = crate::sheet::keep_still(&before, &self.model);

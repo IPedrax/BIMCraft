@@ -4086,6 +4086,21 @@ fn solids_in_capturing(
                         crate::railings::Piece::Prism(ring, bottom, top) => {
                             Solid::Prism { owner: id, color, tex, ring, bottom, top, curve: None, part: tag, vis: 0 }
                         }
+                        // Its wires as one solid.
+                        crate::railings::Piece::Mesh { wires, .. } => Solid::Mesh {
+                            owner: id,
+                            color,
+                            tex,
+                            tris: wires.iter().flat_map(|(ring, bottom, top)| crate::railings::prism_tris(ring, bottom, top)).collect(),
+                            caps: 0,
+                            round: false,
+                            shared: false,
+                            cut: true,
+                            vis: 0,
+                            part: tag,
+                            flat_top: false,
+                            details: None,
+                        },
                         crate::railings::Piece::Tube(g) => {
                             let (tris, caps) = g.tube();
                             Solid::Mesh {
@@ -9851,6 +9866,15 @@ impl Camera {
             }
             _ => add(self.target, add(add(mul(i_right, sx), mul(i_up, sy)), mul(i_back, z))),
         }
+    }
+
+    /// The line of sight through pixel `at`, as two points on it: the first in front of everything (in perspective, the eye), the
+    /// second further from the camera. What lies behind the target is on it as what lies before it is.
+    pub fn sight(&self, at: (f64, f64)) -> [P3; 2] {
+        /// In a parallel view, how far before the target it starts, mm: 10 km.
+        const BEFORE: f64 = 1e7;
+        let on = self.point_at(at, 0.0);
+        [self.eye().unwrap_or_else(|| self.point_at(at, BEFORE)), on]
     }
 
     /// Toward the camera from `p`: from anywhere the same way in a parallel view, toward the eye in perspective.

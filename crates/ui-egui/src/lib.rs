@@ -94,6 +94,7 @@ mod graphics;
 mod graphicsched;
 mod gridtypes;
 mod groups;
+mod guardcheck;
 mod guide_refs;
 mod headingui;
 pub mod icons;
@@ -1259,6 +1260,9 @@ pub struct BimApp {
     dormer_cut: dormercut::DormerCutting,
     /// Stairs and ramps made with a railing down each side; the Ramp tool's top, width and slope.
     railings: bool,
+    /// The Railing tool's types down a side along a wall and up the middle of a wide stair, where they aren't the one picked.
+    railing_wall: Option<String>,
+    railing_middle: Option<String>,
     ramp_top: Option<Option<Id>>,
     ramp_height: String,
     ramp_width: String,
@@ -1396,6 +1400,10 @@ pub struct BimApp {
     railing_hosts: Option<railingtype::HostEdit>,
     /// The one part of the selected railing Tab has gone to: what Properties and Delete then act on.
     railing_part: Option<(Id, bimcraft_core::model::PartAt)>,
+    /// The landings the railing in Properties crosses (`railingtype.rs`).
+    railing_landings: Option<railingtype::Landings>,
+    /// The selected railing a right click was on and where in plan, a post offered there.
+    railing_post_at: Option<(Id, P2)>,
     /// Go To View, while Edit Profile begun in a plan asks for a view that looks at the wall.
     go_to_view: Option<profile::GoToView>,
     /// The one part of the selected curtain wall Tab has gone to: what Properties and Delete then act on.
@@ -1726,6 +1734,7 @@ pub struct BimApp {
     options_dialog: Option<phasing::OptionsDialog>,
     purge_dialog: Option<purge::PurgeDialog>,
     tag_check: Option<tagcheck::TagCheck>,
+    guard_check: Option<guardcheck::GuardCheck>,
     pub(crate) manage_links: Option<manage_links::ManageLinks>,
     coordination: Option<coordination::Coordination>,
     pub(crate) asset_manager: Option<asset_manager::AssetManager>,
@@ -3026,6 +3035,8 @@ impl BimApp {
             dormer_window: true,
             dormer_cut: Default::default(),
             railings: true,
+            railing_wall: None,
+            railing_middle: None,
             ramp_top: Some(None),
             ramp_height: units.length(600.0),
             ramp_width: units.length(bimcraft_core::codes::library_rules::<bimcraft_core::codes::checks::RampRules>().width),
@@ -3111,6 +3122,8 @@ impl BimApp {
             curtain_opening_pick: None,
             curtain_wall_pick: None,
             railing_part: None,
+            railing_landings: None,
+            railing_post_at: None,
             curtain_more: Vec::new(),
             curtain_hover: None,
             curtain_aim: None,
@@ -3294,6 +3307,7 @@ impl BimApp {
             options_dialog: None,
             purge_dialog: None,
             tag_check: None,
+            guard_check: None,
             manage_links: None,
             coordination: None,
             asset_manager: None,
@@ -4780,7 +4794,12 @@ impl BimApp {
             if picked {
                 (self.pattern_picked, self.status) = (None, Status::default());
             } else if !self.cancel_tag_grip() && !self.cancel_pattern_pick() && !self.cancel_underlay_edit() {
-                self.escape();
+                // Check Guards stands beside the drawing: a tool in hand is put down before it closes.
+                if matches!(self.tool, Tool::Modify) && self.guard_check.is_some() {
+                    self.guard_check = None;
+                } else {
+                    self.escape();
+                }
             }
         }
         // Enter ends the 3D view's measured chain where it is.
@@ -9558,6 +9577,12 @@ impl BimApp {
             if big_button(ui, Icon::Check, "Coordination", open, tip).clicked() {
                 self.coordination.get_or_insert_with(coordination::Coordination::default).visible = true;
             }
+            let tip = msg!(
+                "Check Guards: list the edges people could fall from with nothing along them, the stairs and ramps short of a guard or a handrail, and the railings outside the building code"
+            );
+            if big_button(ui, Icon::Railing, "Check Guards", self.guard_check.is_some(), tip).clicked() {
+                self.open_guard_check();
+            }
         });
         panel(ui, "Phasing", |ui| {
             let tip = msg!("Phasing (PH): the project's phases in order, the phase filters that show them, and how a filter draws each");
@@ -10639,6 +10664,37 @@ impl BimApp {
                         ui.checkbox(&mut self.stair_clockwise, t("Clockwise"));
                     }
                     ui.checkbox(&mut self.railings, t("Railings"));
+                }
+                Tool::Railing(ref pts) if pts.is_empty() => {
+                    let names: Vec<String> = self.session.model.types.railing.keys().cloned().collect();
+                    let mut pick = |label: &'static str, salt: &str, none: &'static str, tip: &'static str, now: &mut Option<String>| {
+                        now.take_if(|n| !names.contains(n));
+                        let l = ui.label(t(label));
+                        let shown = now.clone().unwrap_or_else(|| t(none).to_string());
+                        let combo = egui::ComboBox::from_id_salt(salt).selected_text(shown).height(400.0).show_ui(ui, |ui| {
+                            ui.selectable_value(now, None, t(none));
+                            for n in &names {
+                                ui.selectable_value(now, Some(n.clone()), n);
+                            }
+                        });
+                        combo.response.labelled_by(l.id).on_hover_text(t(tip));
+                    };
+                    pick(
+                        msg!("Along a Wall:"),
+                        "railing-wall-type",
+                        msg!("The same type"),
+                        msg!("The railing type for a side of the stair that runs along a wall. The type picked goes down the open side."),
+                        &mut self.railing_wall,
+                    );
+                    pick(
+                        msg!("Up the Middle:"),
+                        "railing-middle-type",
+                        msg!("No railing"),
+                        msg!(
+                            "The railing type up the middle of each flight, where the stair is so wide that the building code asks for one."
+                        ),
+                        &mut self.railing_middle,
+                    );
                 }
                 Tool::Ramp(_) => {
                     if let Some(level) = self.plan_level() {
@@ -12363,6 +12419,7 @@ impl BimApp {
         self.tag_all_window(ctx);
         self.keynote_window(ctx);
         self.tag_check_window(ctx);
+        self.guard_check_window(ctx);
         self.section_type_window(ctx);
         self.elevation_type_window(ctx);
         self.curtain_editor_window(ctx);
