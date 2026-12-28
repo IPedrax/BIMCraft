@@ -20,6 +20,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use super::nested::Placed;
+use super::sketch::{FormCurve, FormLine};
 use super::{Expr, Family, PlaneRef, Symbol, Val};
 use crate::array::{Array, Fit, Kind, MAX_ITEMS, Rigid};
 use crate::geom::P2;
@@ -557,6 +558,9 @@ fn points(s: &Symbol, values: &BTreeMap<String, Val>) -> Vec<P2> {
         }
         out.push(centre);
     }
+    if let Some(c) = s.curve.as_ref().and_then(|c| c.curve(&mut |e| Ok(n(e))).ok()) {
+        out.extend(c.points());
+    }
     if let Some(d) = &s.dot {
         out.push(p(&d.centre[0], &d.centre[1]));
     }
@@ -667,18 +671,28 @@ pub fn transformed(s: &Symbol, f: &dyn Fn(P2) -> P2, turn: f64, k: f64, values: 
             l.angle = Some(Expr::Number(a));
         }
     }
+    // Each line's points (its ends, a centre, a spline's points) where `f` takes them, an arc turning the other way and an
+    // ellipse turned over where `f` mirrors, their radii scaled; all as numbers.
+    let o = f(P2(0.0, 0.0));
+    let kept = (f(P2(1.0, 0.0)) - o).cross(f(P2(0.0, 1.0)) - o) >= 0.0;
+    let sized = |l: &mut FormLine| match &mut l.curve {
+        FormCurve::Circle { radius, .. } => *radius = Expr::Number(num(radius) * k),
+        FormCurve::Ellipse { radii, angle, span, .. } => {
+            radii.iter_mut().for_each(|r| *r = Expr::Number(num(r) * k));
+            angle.iter_mut().chain(span.iter_mut().flatten()).for_each(|a| *a = Expr::Number(num(a)));
+        }
+        FormCurve::Line { turn, .. } => turn.iter_mut().for_each(|t| *t = Expr::Number(num(t))),
+        FormCurve::Spline { .. } | FormCurve::Fit { .. } => {}
+    };
+    if let Some(c) = &mut out.curve {
+        let l = c.line_mut();
+        l.map_points(|[x, y]| to(x, y), !kept);
+        sized(l);
+    }
     if let Some(fill) = &mut out.fill {
-        // Each line's ends (a circle's centre) where `f` takes them, an arc turning the other way where `f` mirrors, a
-        // circle's radius scaled; all as numbers.
-        let o = f(P2(0.0, 0.0));
-        let kept = (f(P2(1.0, 0.0)) - o).cross(f(P2(0.0, 1.0)) - o) >= 0.0;
         for l in &mut fill.sketch {
             l.map_points(|[x, y]| to(x, y), !kept);
-            match &mut l.curve {
-                super::sketch::FormCurve::Line { turn: Some(t), .. } => *t = Expr::Number(num(t)),
-                super::sketch::FormCurve::Circle { radius, .. } => *radius = Expr::Number(num(radius) * k),
-                super::sketch::FormCurve::Line { turn: None, .. } => {}
-            }
+            sized(l);
         }
     }
     if let Some(t) = &mut out.revisions {

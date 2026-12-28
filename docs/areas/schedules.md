@@ -129,7 +129,8 @@ every change to the schedule itself goes through the `schedule` command (`BimApp
 | A row's number | Picks the whole row |
 | A heading | A click picks the column's cells; a drag moves the column. Its arrow or a right click opens the menu: sort, rename, total, format, insert, hide, freeze |
 | A heading's right edge | A drag sets the width on paper (`Field::width_mm`, 5 px a millimetre at zoom 1); a double click lets go of it, and the column fits its cells |
-| The keyboard | Arrows, Tab, Home, End and the Page keys move; with Ctrl to the ends; Ctrl+A every cell; Ctrl+F the search, whose Enter goes to the next match and Shift+Enter to the one before; Ctrl with the wheel zooms, Zoom to Fit (Ctrl+0) puts it back; Escape lets go |
+| The keyboard | Arrows, Tab, Home, End and the Page keys move; with Ctrl to the ends; Ctrl+A every cell; Ctrl+F the search, whose Enter goes to the next match and Shift+Enter to the one before; Escape lets go |
+| Ctrl with the wheel, or a pinch | Anywhere over the grid, headings and empty ground too: zooms from 50 to 300 % about the pointer, the cell under it staying there. Zoom to Fit (Ctrl+0) puts it back |
 
 **As on Sheet** shows the fills, stripes, conditional looks and letter case the sheet has. **Hidden Columns** shows the fields the
 schedule hides, dimmed (`schedule::table_with_hidden`): a sheet and an export never have them. **Selected Only** leaves the rows of
@@ -177,7 +178,7 @@ name; formulas refuse it. A material's and a railing part's values are kept else
   any more is taken out when the value that held it changes, in a cell, by `modify` or by `type_parameter`
   (`photos::tidy`); one brought in with `picture` and not used yet stays. Opening a project reads each picture's size alone;
   its pixels are read the first time it is shown (`Picture::levels`). On a sheet the window sends each picture to the graphics
-  card once, however many cells show it and through edits (`paper::Photos`).
+  card once, however many cells show it and through edits (`pictures.rs`).
 - **In the window** (`schedgrid/photos.rs`): Insert Photo Column in a heading's menu adds the parameter and the field in one undo
   step (`photos::column`), each type's photo where the category has types. Ctrl+V puts the picture on the clipboard in the cells
   picked; double-click, Enter or Load Photo… asks for files, the first for that cell and the rest for the rows below, one for each
@@ -283,14 +284,6 @@ are in it, and how many stand in a row. `layout` works out the rest from the mod
 In the window, View > Schedules > Graphical Column Schedule makes one and opens its tab (`columnsched.rs`), with its choices in a bar over the
 drawing. A click on a strip selects every column it stands for. A deleted level is dropped from what the view names.
 
-## Totals under each group
-
-A sort field's `footer` ends each run of its value in a row of totals, and `grand_total: false` leaves out the one at the end.
-Such a row is the table's own (`Table::footers`, `Table::is_footer`) and stands for no element: the grid shows it bold and
-neither types in it, picks from it nor adds it up; checks and snapshots pass it by; a spreadsheet writes it with the key `total`,
-as it does the total at the end, and reads nothing back from it. With such rows the total at the end is a number, not a formula,
-which would count them twice.
-
 ## How a table is kept
 
 A schedule makes a row once and keeps it (`schedule/rows.rs`). After an edit, only the rows the edit reaches are made again and
@@ -302,7 +295,8 @@ reads says how far an edit reaches (`schedule/depends.rs`):
 | Their element, its type, its host and its level: marks, types, sizes, lengths, phases, project and family parameters | The rows of what changed and of what points at it |
 | The room a component is in | The same, while only components, doors and windows changed; else every row |
 | A wall's area, openings' area and volume | The same, and the walls near the one that changed |
-| Anything else: a floor's area, a room's, a member's bars, a circuit's load | Every row |
+| A room's area, perimeter, volume and finishes | The rooms of the levels whose bounding walls, columns, lines or openings changed; every row when a roof, a slab a column is attached to, or a kind not known to be harmless did |
+| Anything else: a floor's area, a member's bars, a circuit's load | Every row |
 
 A level, a type, a family, a material or a project setting changed makes every row again, on every core. A tag, a view, a sheet's
 viewport or a schedule's own look makes none. A material takeoff, wall sweeps and fascias are kept whole until something built or a
@@ -315,6 +309,13 @@ A schedule or a panel schedule goes on as many sheets as it is placed on, once o
 other view goes on one. A placement holds only its spot and its turn: the columns, widths, filters and looks are the
 schedule's, so a change shows on every sheet, and the table is worked out once for all of them. Place View on a sheet lists
 every schedule that isn't on that sheet. Deleting the schedule takes it off every sheet; deleting one placement, off that one.
+
+**Filters joined by and and by or** (`schedule/matching.rs`). A schedule lists the elements that match all of its filters, or any of
+them (`Schedule.matching`, `match` in the command). Filters of one `group` count as one and join the other way round, so all with a
+group is `(A or B) and C`, and any with one `(A and B) or C`. On the Filter tab the first list says all or any, a frame holds a group,
+and + Or (+ And, where any will do) beside a filter puts another with it: the same again, which changes no row until it is edited. Filter
+by This Value and Leave Out This Value narrow what is listed (`Match::narrowed`): where any will do they go with every choice. A
+view's filter (`ViewFilter`) holds every rule and refuses a group.
 
 `Schedule.visible_in` (List, on the Filter tab) lists only what plans show, before its filters: `"sheet"`, the plans on the sheet it stands on
 (everything where it stands on none, and its own page says so); or plans by name, wherever it stands. The plan is the judge
@@ -359,8 +360,9 @@ A file (`FileUnits`) has the project's units, as numbers, with the unit in the h
 ## Ready-made schedules
 
 `schedule {template}` makes a schedule whole, and `schedule {templates: true}` lists what there is, from one table
-(`ready_made::ALL`): Door, Window and Room Finish Schedules and Room Areas, beside the bar lists, the Materials Summary, the
-Plant List and the [Area Summary](area-plans.md), which keep code of their own. New Schedule lists the first four at its head, over the categories, with each one's
+(`ready_made::ALL`): Door, Window and Room Finish Schedules, Room Finish Quantities, a schedule of each finish's totals (floor,
+base, wall and ceiling) and Room Areas, beside the bar lists, the Materials Summary, the Plant List and the
+[Area Summary](area-plans.md), which keep code of their own. New Schedule lists all but those four at its head, over the categories, with each one's
 headings and what it adds shown before it is made. What it makes is a schedule like any other, changed after as one likes.
 
 - `ready_made::plan` works out what making one would do and changes nothing, so the window shows it; `fill` does it.
@@ -379,7 +381,34 @@ headings and what it adds shown before it is made. What it makes is a schedule l
   column. A parameter dictionary the project has loaded isn't read; a note says to import from it first.
 - Room Areas adds up the rooms, inside their walls. It is less than a building's square footage.
 
-A new one is a row of the table, with its translation in the project's catalogs; nothing else needs to know it.
+### Room finish quantities
+
+Room Finish Quantities lists each room's four finishes, each with how much of it the room takes; Floor, Base, Wall and Ceiling
+Finish Totals list each finish once, added up over the building (a grouped schedule, sorted by the finish), rooms with none
+given in a row of their own. New Schedule offers the four as one entry, Finish Totals (`ready_made::Set`), with a tick for each
+and those the project has greyed; the command has a `template` for each. They read the finishes the Room Finish Schedule does, so what is typed in one is in all.
+
+Floor Finish Area, Base Length, Wall Finish Area and Ceiling Finish Area are fields of every room, worked out when read and
+never stored (`rooms/finishes.rs`); a project parameter of the name is read instead, as with Head Height. The rules:
+
+- Always at the walls' finish faces, wherever the project measures rooms, so the floor's area is not the room's Area in a
+  project that measures at centre lines. A room that isn't enclosed, or has no place yet, has none: blank, not zero.
+- A wall goes from the room's bottom to its top (Unbounded Height, listed beside them as Height), and no higher or lower than the wall
+  itself stands: under a roof it is attached to, or as its profile was edited. A ceiling does not stop it: set the room's
+  Upper Limit and Limit Offset to the ceiling's height.
+- A room taller than the walls it was found among (a living room of two storeys, a wall for each) takes the walls over and under
+  them too, whatever their level, with their doors and windows, where they overlap in plan with the one below or stand on a
+  separation line. Where two overlap in height it counts once, the wall the room was found by first. A wall that stands over the
+  room's floor, away from its walls (a balcony's edge), is not counted.
+- Doors and windows in the room's walls are taken off by their width and height, on both sides of a wall two rooms share.
+- The base stops at doors, whatever their sill, and at windows down to the floor.
+- Columns that bound the room take the finish; room separation lines and curtain walls take none, nor a base.
+- The ceiling's area is the floor's: a sloped ceiling, a stair's or a shaft's opening and the floor inside a doorway are not counted.
+- A frozen room's edge whose wall has moved goes the room's full height, with no openings.
+
+Each room has one finish for each surface. A finish for each wall, and one that stops part way up, are not there yet.
+
+A new ready-made schedule is a row of the table, with its translation in the project's catalogs; nothing else needs to know it.
 
 A file inserted into a project that has its own Door Schedule brings its Door Schedule as an ordinary one, numbered
 (`insert.rs`, `second_standard`).
@@ -415,6 +444,54 @@ elsewhere by place; one value fills the range picked; each cell and each paste i
 further back than the window's opening. What can't be taken stays in red until put right or let go (Escape). A key typed over is
 renamed and its picks follow. Use On… makes the pick's parameter; Properties and Type Properties give a pick a drop-down
 (`key_tables::pick_list`), with what its row says under it; a click on Used by selects what picks the row (`key_tables::picking`). Schedule Properties marks such fields with the pick they come by.
+
+## Groups, their headings and totals
+
+A sort field may head and close the groups it makes (`Sort::header`, `footer`, `count`; up to four fields do). The heading and the
+totals of a group are **bands** (`schedule/groups.rs`): they stand between a table's rows (`Table::bands`, each with the row it is
+before) and are never among them. So a row stays its elements', and typing, checks, snapshots, Find, Excel and formulas read the
+same rows with groups or without. `Table::lines` reads both down the page. A footer adds up the totalled fields and Count, of its
+group's elements, also where `grouped` makes one row of several of them, and areas as they are rounded; a sum an open area is in
+says so. `Schedule::no_grand_total` leaves out the row at the end. Area Summary is made of these ([area plans](area-plans.md)).
+`groups::said` words a band: a text by itself, a number after its field's name, `Mark: none` for an empty one, `Total` before a
+footer that adds something up, and how many elements it is of, but for a footer whose Count column says it.
+
+- **Kept:** the bands are made with the table and kept with it (`rows.rs`): an edit that changes one row groups the rows again and makes
+  no other row, and turning a 3D view makes nothing.
+- **On a sheet** (`sheet.rs`, `Reading`): a heading stands across the table in the headings' lettering, bold, a step in for each group
+  round it; a footer has its totals under their columns and says what they are of over the columns before them. The rules between
+  columns stop where a text stands across them. The stripes go by the elements' rows.
+- **In the grid** (`schedgrid/groups.rs`): lines that can't be picked or typed in, headings on the bar's colour and totals in bold under a line; the arrows go over them. Selected Only hides them.
+- **In files** (`groups::laid_out`): `path` and `export` write them as rows of their own. The workbook that is edited in Excel and
+  read back (`exchange.rs`) has them too, with the key `total` as the totals at the end have, and reads nothing back from them. With
+  them the total at the end is a number, not a formula, which would count a group's rows twice.
+
+`Field::over` is a heading over a column's own; columns side by side that say the same share it. A file with one row of headings
+has both in one (`Column::full_heading`).
+
+## A long schedule on sheets
+
+A viewport of a schedule may split it (`Viewport::split`, `sheet/split.rs`): blocks of rows side by side, each under the headings,
+the title over the first. `height` is the tallest a block may be, `blocks` how many there are at most, `gap` how far apart they
+stand. `blocks` alone gives the least height that takes every row, so the blocks are about as tall as each other; `height` alone,
+as many blocks as it takes; with both, some rows may be left over, and another viewport of the schedule **continues** it
+(`Viewport::continues`), on the same sheet or another. Only the split is stored. Which rows a block holds is worked out from the
+kept table as the sheet is drawn, so a row added on the first sheet moves the last one of it to the next.
+
+- A block has one row at least, never ends on a group's heading, and never starts on totals, which take the last row over them along
+  (but where a group is taller than a block).
+- A continuation that nothing is left for draws nothing; `split::lost` has it too, `idle`, so the drawing's notes and the window say so.
+- A schedule still stands once on a sheet; what continues it may stand there too. `Model::check` holds the chain: the same schedule,
+  one continuation each, never round, and only of a viewport that may leave rows over (`height` and `blocks`). A schedule that
+  lists what its sheet's plans show (`visible_in: sheet`) has no continuation.
+- Deleting a viewport ties what continued it to the one before.
+- `place` answers with `rows_left`, and `lines_left` with the group headings and totals; Properties shows them, with Continue on
+  Sheet. A continuation takes the block height of what it carries on and, told no `split`, no number of blocks, so it holds all that
+  is left; where its sheet has no room for all, as many blocks as it has room for (`split::fitted`), and the rest goes on again.
+- What is left over and carried on by nothing, or reaches past the paper, is on no sheet (`split::lost`): the drawing notes it for `render` and `export`, and the
+  window says so under the schedule, on screen only.
+
+`duplicate_view` duplicates a schedule: all it is, on no sheet. The copy of one every project has is no category's standard.
 
 ## Formatting on sheets
 
@@ -590,12 +667,7 @@ own fields — Show title for Title, Wrap text/Row stripe for Cells, the legacy 
 zones and the Default Text Type untouched; **Reset Table** resets the five row heights and cell padding; **Reset Lines**
 resets all line rules, the title's frame lines and the fallback border line style and width.
 
-A sort field with `footer: true` ends each run of its value in a row of totals (`Total Livable`, then the fields that are
-totalled), and `schedule {grand_total: false}` leaves out the row of totals under everything. The command lists which rows are
-such totals in `footers`; on a sheet they are dressed as the totals row is.
-
-Not part of this model yet: splitting a long table into side-by-side column blocks on a sheet, fitting a table to the
-sheet's width, hiding a placed schedule only on sheets, date formats (schedules have
+Not part of this model yet: fitting a table to the sheet's width, hiding a placed schedule only on sheets, date formats (schedules have
 no date fields), per-column unit overrides (project units apply; `show_units` toggles the unit's display), and deleting
 or renaming named styles.
 ## Pipes, ducts, trays and conduits, and their fittings
@@ -731,7 +803,9 @@ their sheet, and are drawn in the element's own layer in exports.
 
 ## Graphic schedule
 
-`graphic_schedule {id?, name?, category?, types?, columns?, graphic_heading?, graphic_width?, title?, width?, style?, merges?}` makes a **Graphic Schedule** in the **Project Browser**: a schedule view (`Element::Schedule` with `graphic`) of door or window types, of which each type's front elevation is drawn in the first column, from the family's forms in the front view at medium detail (a project-owned type shows its clear opening rectangle). The drawing is vector and follows the family's Visibility Settings (`Front/Back`, `Medium`, never `only_when_cut`); edges where faces meet above 20 degrees and silhouette edges are kept, triangulation diagonals are not. A family with no drawable forms falls back to the opening rectangle. The graphic column is 32 mm wide (the `columns[0]` width; `graphic_width` asks for 8…500 mm or 0 for the default); data rows are 40 mm high when `style.row_height` is 0, and exactly `row_height` when it is set (10, 20 mm, …). Its types are held by family and type name (`table::OpeningRef`), so a rename follows them (`names.rs`) and a type it lists counts as used; `Family: Type` names one whether or not another type has its name. A [graphical column schedule](#graphical-column-schedules) is another thing: columns drawn against the levels. A **Legend** of doors is a table of samples and thicknesses; this one draws each type's elevation. A CSV or spreadsheet of it has its columns of text.
+`graphic_schedule {id?, name?, category?, types?, columns?, graphic_heading?, graphic_width?, wall_around?, title?, width?, style?, merges?}` makes a **Graphic Schedule** in the **Project Browser**: a schedule view (`Element::Schedule` with `graphic`) of door or window types, of which each type's front elevation is drawn in the first column, from the family's forms in the front view at medium detail (a project-owned type shows its clear opening rectangle). The drawing is vector and follows the family's Visibility Settings (`Front/Back`, `Medium`, never `only_when_cut`); edges where faces meet above 20 degrees and silhouette edges are kept, triangulation diagonals are not. A family with no drawable forms falls back to the opening rectangle. The graphic column is 32 mm wide (the `columns[0]` width; `graphic_width` asks for 8…500 mm or 0 for the default); data rows are 40 mm high when `style.row_height` is 0, and exactly `row_height` when it is set (10, 20 mm, …). Its types are held by family and type name (`table::OpeningRef`), so a rename follows them (`names.rs`) and a type it lists counts as used; `Family: Type` names one whether or not another type has its name. A [graphical column schedule](#graphical-column-schedules) is another thing: columns drawn against the levels. A **Legend** of doors is a table of samples and thicknesses; this one draws each type's elevation. A CSV or spreadsheet of it has its columns of text.
+
+`wall_around` (mm of the model, up to 3000; 0, the default, draws none) shows each opening in a piece of its wall: that much wall in a light tone on each side and over it, and under a window; a door's wall ends at the floor, a heavier line. The opening is the outline of the family's host-cutting voids where they pass the middle of the wall (so a splayed or rebated cut shows its middle), or its width by its height, and a casing or a sill that reaches past it hides the wall behind it (`table::WallPiece`). The elevation is fitted into its cell together with its wall, so more wall draws a smaller opening unless the column and the rows grow too. In the editor it is **Show a piece of wall** and **Wall on each side**, in the project's units. It is worked out with the rows, so a sheet draws it again only when the model changes.
 
 A Graphic Schedule is a schedule view like any other: `graphic_schedule` never takes `sheet`, `view` or `at`; it is listed under **Graphic Schedules** in the Project Browser (Schedules/Quantities), opened from there, and dragged onto a sheet or placed with `place {sheet, view: id, at}` through a viewport. Dragging and snapping work as for schedules (the pointer's frame snaps to the title block's line ends and corners and to the corners of schedules already placed). Deleting the schedule deletes its viewports; deleting a sheet keeps it in the browser.
 

@@ -93,6 +93,7 @@ pub static ALL: &[Capability] = &[
         commands: &[
             "roof",
             "dormer",
+            "dormer_cut",
             "soffit",
             "fascia",
             "fascia_modify",
