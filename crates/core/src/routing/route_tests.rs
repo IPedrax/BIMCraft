@@ -154,6 +154,24 @@ fn a_route_keeps_inside_the_ceiling_void_band() {
 }
 
 #[test]
+fn the_void_over_a_sloped_ceiling_starts_over_the_highest_it_gets() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "ceiling",
+        json!({"boundary": [[-1000, -1000], [8000, -1000], [8000, 6000], [-1000, 6000]], "offset": 2300, "slopes": 30, "flat_at": 2600}),
+    );
+    let r = run(
+        &mut s,
+        "route",
+        json!({"from": {"at": [0, 0, 2800]}, "to": {"at": [6000, 4000, 2800]}, "carrier": "pipe",
+        "type": "PVC Water", "size": 25, "elevation": "ceiling_void"}),
+    );
+    let low = r["band"][0].as_f64().unwrap();
+    assert!(low > 2600.0 && low < 2700.0, "{}", r["band"]);
+}
+
+#[test]
 fn bend_cost_trades_length_for_fewer_bends() {
     let mut s = Session::new();
     // Two walls across the way, each with a gap, the gaps a way apart: through them is short and bends four times;
