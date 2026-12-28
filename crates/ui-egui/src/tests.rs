@@ -1237,6 +1237,27 @@ fn the_wheel_zooms_about_the_cursor_and_the_middle_button_pans() {
 }
 
 #[test]
+fn a_long_zoom_keeps_the_point_under_the_cursor_on_a_canvas_of_a_fractional_size() {
+    // A display at 125% or 150% leaves the canvas a fraction of a point wide and high.
+    let mut h = harness_in(SAMPLE, 0.25, crate::style::Profile::Rev, [1280.7, 800.7]);
+    let p = P2(8000.0, 3500.0);
+    let at = h.state().screen(p);
+    h.hover_at(at);
+    for dy in [50.0, 50.0, -50.0, -50.0].repeat(5) {
+        h.event(Event::MouseWheel {
+            unit: MouseWheelUnit::Point,
+            delta: vec2(0.0, dy),
+            phase: TouchPhase::Move,
+            modifiers: Modifiers::NONE,
+            source: egui::MouseWheelSource::Unknown,
+        });
+        h.run();
+    }
+    let off = h.state().screen(p) - at;
+    assert!(off.length() < 0.5, "it slid by {off:?}");
+}
+
+#[test]
 fn the_browser_opens_level_plans_and_schedules() {
     let mut h = app_wide(SAMPLE);
     for label in ["Views (all)", "Floor Plans", "Schedules/Quantities (all)"] {
