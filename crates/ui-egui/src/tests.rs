@@ -8479,6 +8479,7 @@ mod dock_policy;
 mod dormer_cut;
 mod downspout;
 mod draw;
+mod edit_on_sheet;
 mod electrical;
 mod export;
 mod family_browser;

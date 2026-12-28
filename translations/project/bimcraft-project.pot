@@ -2605,4 +2605,3 @@ msgstr ""
 #: crates/core/src/model.rs:16333
 msgid "{count} treads at {each} = {total}"
 msgstr ""
-

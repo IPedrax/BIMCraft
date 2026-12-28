@@ -49,6 +49,8 @@ pub(crate) struct Shadow {
     base: Arc<Model>,
     sheet: Sheet,
     temp: Temp,
+    /// The scale it is drawn at in place of its own, on a sheet.
+    scale: Option<f64>,
     model: Arc<Model>,
 }
 
@@ -88,8 +90,8 @@ const REVEALED: &str = "#FF00FF";
 pub(crate) const HIGH_CONTRAST: [u8; 3] = [220, 20, 60];
 
 /// `base` with the graphics of the view `sheet` changed as `temp` says. `three_d` is the 3D view on screen (a camera view
-/// by id, or none for the default `{3D}`).
-fn shadowed(base: &Arc<Model>, sheet: Sheet, three_d: Option<Id>, temp: &Temp) -> Result<Arc<Model>, String> {
+/// by id, or none for the default `{3D}`), `scale` the one the view is held at in place of its own.
+fn shadowed(base: &Arc<Model>, sheet: Sheet, three_d: Option<Id>, temp: &Temp, scale: Option<f64>) -> Result<Arc<Model>, String> {
     let (view, id) = match sheet {
         // A dependent view hides what its parent does.
         Sheet::Plan(l) | Sheet::Ceiling(l) => {
@@ -132,7 +134,11 @@ fn shadowed(base: &Arc<Model>, sheet: Sheet, three_d: Option<Id>, temp: &Temp) -
             els.iter().copied().chain(by_category).map(|i| (i.to_string(), paint.clone())).collect::<serde_json::Map<_, _>>().into();
     }
     let mut s = Session::new();
-    s.reset((**base).clone(), None);
+    let mut model = (**base).clone();
+    if let (Some(scale), Some(id)) = (scale, id) {
+        graphics::hold_at_scale(&mut model, id, scale);
+    }
+    s.reset(model, None);
     if temp.hides() || temp.reveal {
         s.execute("graphics", &p)?;
     }
@@ -152,17 +158,24 @@ impl BimApp {
     /// graphics refuse (categories that follow a view template) ends it, and says why.
     pub(crate) fn view_model(&mut self) -> Arc<Model> {
         let base = self.linked_model();
-        let Some(temp) = self.temporary().filter(|t| t.hides() || t.reveal || t.section_box.is_some()).cloned() else { return base };
+        // A view edited on its sheet is drawn at the scale it is placed at.
+        let scale = self.scale_through();
+        let temp = self.temporary().filter(|t| t.hides() || t.reveal || t.section_box.is_some()).cloned();
+        if temp.is_none() && scale.is_none() {
+            return base;
+        }
+        let temp = temp.unwrap_or_default();
         if let Some(s) = &self.shadow
             && s.sheet == self.sheet
             && s.temp == temp
+            && s.scale == scale
             && Arc::ptr_eq(&s.base, &base)
         {
             return Arc::clone(&s.model);
         }
-        match shadowed(&base, self.sheet, self.active_3d(), &temp) {
+        match shadowed(&base, self.sheet, self.active_3d(), &temp, scale) {
             Ok(model) => {
-                self.shadow = Some(Shadow { base, sheet: self.sheet, temp, model: Arc::clone(&model) });
+                self.shadow = Some(Shadow { base, sheet: self.sheet, temp, scale, model: Arc::clone(&model) });
                 model
             }
             Err(e) => {
