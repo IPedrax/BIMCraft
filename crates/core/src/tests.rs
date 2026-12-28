@@ -9246,3 +9246,16 @@ fn a_project_in_ukrainian_names_what_it_makes_in_ukrainian() {
     assert_eq!(run(&mut t, "inspect", json!({}))["language"], "uk");
     let _ = std::fs::remove_file(path);
 }
+
+/// The views on sheets are measured, to stay still, only in a model that passes its check: a wall whose base is raised past its top
+/// is refused by name, never measured (nothing after a command's own run catches a panic).
+#[test]
+fn a_view_on_a_sheet_is_measured_only_in_a_model_that_passes() {
+    let mut s = Session::new();
+    let wall = json!({"points": [[0, 0], [8000, 0]], "height": 3000, "top_level": "Level 2"});
+    let w = s.execute("wall", &wall).unwrap()["ids"][0].clone();
+    s.execute("sheet", &json!({"number": "A1", "name": "Sheet", "title_block": "none"})).unwrap();
+    s.execute("place", &json!({"sheet": "A1", "view": "Level 1", "scale": 100, "at": [200, 150]})).unwrap();
+    let e = s.execute("modify", &json!({"id": w, "top_offset": -2999, "base_offset": 1e9})).unwrap_err();
+    assert!(e.contains("must be above its base"), "{e}");
+}
