@@ -17,9 +17,10 @@ use crate::units::Units;
 
 impl Model {
     /// The next line of its element that dimension `d`'s reference `at` may measure to instead, as a click on its witness
-    /// line steps: a wall's centre line, its finish faces, then its core's; a door's or a window's centre line, then its
-    /// jambs. Of two faces the one the dimension reads first, the left one as a rule, comes first. A wall's other layers
-    /// aren't stepped through, nor a line `d` measures to already. None where there is no other.
+    /// line steps: a wall's lines in the order they stand, layers too, from the face that looks at the rest of the dimension
+    /// and round again, as a temporary dimension's do (`Model::faces_after`); a door's or a window's centre line, then its
+    /// jambs, the one the dimension reads first before the other. Passes a line `d` measures to already. None where there is
+    /// no other.
     pub fn next_reference(&self, d: &Dimension, at: usize) -> Option<Reference> {
         let old = *d.refs.get(at)?;
         if old.link.is_some() || old.point.is_some() {
@@ -27,6 +28,25 @@ impl Model {
         }
         let was = self.reference_line(&old).ok()?;
         let (along, _) = self.stations(d);
+        let fits = |r: &Reference| {
+            let mut trial = d.clone();
+            if let Some(slot) = trial.refs.get_mut(at) {
+                *slot = *r;
+            }
+            let (_, stations) = self.stations(&trial);
+            stations.len() == trial.refs.len() && stations.windows(2).all(|w| w[1].0 - w[0].0 > 1e-6)
+        };
+        if let Some(w) = self.elements.id(old.id).and_then(|id| self.wall(id)) {
+            let others: Vec<f64> =
+                d.refs.iter().filter(|r| r.id != old.id).filter_map(|r| Some(self.reference_line(r).ok()?.0.dot(along))).collect();
+            let rest = others.iter().sum::<f64>() / others.len().max(1) as f64;
+            let off = |face| self.reference_line(&Reference { face, ..old }).map_or(f64::MAX, |(a, _)| (a.dot(along) - rest).abs());
+            let near = if off(Face::Left) <= off(Face::Right) { Face::Left } else { Face::Right };
+            let next = self.faces_after(w, near, old.face);
+            if !next.is_empty() {
+                return next.into_iter().map(|face| Reference { face, ..old }).find(fits);
+            }
+        }
         let mut lines: Vec<(u8, f64, Reference, bool)> = self
             .reference_lines(old.id)
             .into_iter()
@@ -46,14 +66,7 @@ impl Model {
         lines.sort_by(|x, y| x.0.cmp(&y.0).then(x.1.total_cmp(&y.1)));
         let from = lines.iter().position(|l| l.3).map_or(0, |i| i + 1);
         let count = lines.len();
-        (0..count).filter_map(|i| lines.get((from + i) % count)).filter(|l| !l.3).map(|l| l.2).find(|r| {
-            let mut trial = d.clone();
-            if let Some(slot) = trial.refs.get_mut(at) {
-                *slot = *r;
-            }
-            let (_, stations) = self.stations(&trial);
-            stations.len() == trial.refs.len() && stations.windows(2).all(|w| w[1].0 - w[0].0 > 1e-6)
-        })
+        (0..count).filter_map(|i| lines.get((from + i) % count)).filter(|l| !l.3).map(|l| l.2).find(fits)
     }
 }
 
