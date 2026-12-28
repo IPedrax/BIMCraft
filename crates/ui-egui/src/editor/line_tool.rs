@@ -1,32 +1,38 @@
 //! Line (an annotation family's Annotate > Detail) and Symbolic Line (any other family's): the project's Detail Line tool in
 //! the family's plan, and Symbolic Line in its elevations too, on the view's work plane (`OnPlane`), where Model Line makes the
 //! family's model lines, which its 3D view draws as well. The Draw panel's shapes
-//! (`bimcraft_core::draw`: lines, a rectangle, polygons, a circle and arcs, and Pick Lines) are clicked as a detail line's
-//! are, each shape made the moment it has its points, in the Line Style the ribbon has; the Options Bar's Chain starts the
-//! next where the last ended, Sides, Radius and Offset size it. What a shape makes is the family's symbols: a straight run a
-//! line, an arc or a circle an arc (`symbols_of`). Enter, a double-click or Escape ends a chain; Escape again puts the tool
-//! down. The family draws no spline or ellipse, so the gallery has none, as a form's sketch hasn't.
+//! (`bimcraft_core::draw`: lines, a rectangle, polygons, a circle, arcs, ellipses and splines, and Pick Lines) are clicked as a
+//! detail line's are, each shape made the moment it has its points, in the Line Style the ribbon has; the Options Bar's Chain
+//! starts the next where the last ended, Sides, Radius and Offset size it. What a shape makes is the family's symbols: a
+//! straight run a line, an arc or a circle an arc, an ellipse or a spline a curve (`symbols_of`). A spline takes points until
+//! Enter, a double-click or its first point again. Enter, a double-click or Escape ends a chain; Escape again puts the tool
+//! down.
 use super::select_box::Picked;
 use super::views::{SymbolDraw, SymbolKind};
 use super::*;
 use bimcraft_core::curves::Curve;
 use bimcraft_core::draw::{self as shapes, Options, Shape};
+use bimcraft_core::family::linework::SymbolCurve;
 use bimcraft_core::family::views::Which;
 use bimcraft_core::geom::P2;
 
 use crate::ribbon;
 
-/// The shapes the tool draws, in the Draw panel's order: a form sketch's lines and arcs, but Fillet Arc (it would cut symbols
+/// The shapes the tool draws, in the Draw panel's order: a form sketch's, but Fillet Arc (it would cut symbols
 /// back), and Pick Lines.
-pub(crate) const SHAPES: [Shape; 9] = [
+pub(crate) const SHAPES: [Shape; 13] = [
     Shape::Line,
     Shape::Rectangle,
     Shape::Inscribed,
     Shape::Circumscribed,
     Shape::Circle,
+    Shape::Ellipse,
+    Shape::PartialEllipse,
     Shape::Arc,
     Shape::CentreArc,
     Shape::TangentArc,
+    Shape::Spline,
+    Shape::FitSpline,
     Shape::PickLines,
 ];
 
@@ -127,6 +133,12 @@ impl OnPlane {
             let (from, to) = if self.mirrored() { (start - (to - from), start) } else { (start, start + (to - from)) };
             (symbol.from, symbol.to) = (n(from), n(to));
         }
+        // An ellipse or a spline just drawn, its numbers plain.
+        let drawn =
+            symbol.curve.as_ref().and_then(|c| c.curve(&mut |e| if let Expr::Number(x) = e { Ok(*x) } else { Err(String::new()) }).ok());
+        if let Some(c) = drawn.and_then(|c| SymbolCurve::of(&c.map(|q| self.point(q)))) {
+            symbol.set_curve(c);
+        }
         symbol
     }
 }
@@ -136,21 +148,21 @@ fn n(x: f64) -> String {
     number_text((x * 1000.0).round() / 1000.0 + 0.0)
 }
 
-/// The symbols a curve the Draw panel made is, in `style`: each straight run of a polyline a line, each of its arcs an arc,
-/// a circle an arc all the way round; anything else (none of the shapes make it) its points as a line.
-pub(super) fn symbols_of(c: &Curve, style: &str) -> Vec<SymbolText> {
+/// The symbols a curve the Draw panel made is, each like `look` (its line style, subcategory, colour and the rest) with an
+/// identity of its own: each straight run of a polyline a line, each of its arcs an arc, a circle an arc all the way round,
+/// an ellipse or a spline a curve.
+pub(super) fn symbols_of(c: &Curve, look: &SymbolText) -> Vec<SymbolText> {
+    let like = |part: Part| SymbolText { ident: (0, bimcraft_core::ids::Guid::new()), part, curve: None, ..look.clone() };
     let line = |pts: &[P2]| SymbolText {
         line: pts.iter().map(|p| format!("{}, {}", n(p.0), n(p.1))).collect::<Vec<_>>().join("\n"),
-        style: style.to_string(),
-        ..SymbolText::blank(Part::Line)
+        ..like(Part::Line)
     };
     let arc = |centre: P2, radius: f64, from: f64, to: f64| SymbolText {
         centre: [n(centre.0), n(centre.1)],
         radius: n(radius),
         from: n(from),
         to: n(to),
-        style: style.to_string(),
-        ..SymbolText::blank(Part::Arc)
+        ..like(Part::Arc)
     };
     match c {
         Curve::Poly { arcs, .. } => {
@@ -182,10 +194,14 @@ pub(super) fn symbols_of(c: &Curve, style: &str) -> Vec<SymbolText> {
             out
         }
         Curve::Circle { centre, radius } => vec![arc(*centre, *radius, 0.0, 360.0)],
-        _ => {
-            let pts = c.points();
-            if pts.len() >= 2 { vec![line(&pts)] } else { Vec::new() }
-        }
+        Curve::Ellipse { .. } | Curve::Spline { .. } | Curve::Fit { .. } => SymbolCurve::of(c)
+            .map(|c| {
+                let mut y = like(Part::Curve);
+                y.set_curve(c);
+                y
+            })
+            .into_iter()
+            .collect(),
     }
 }
 
@@ -246,6 +262,19 @@ impl FamilyEditor {
     /// Whether the line tool is on.
     pub(crate) fn drawing_lines(&self) -> bool {
         self.views.symbol.as_ref().is_some_and(|d| d.kind == SymbolKind::Lines)
+    }
+
+    /// What the status bar asks for next while the tool is on: a shape's next point as the project asks for it.
+    pub(super) fn line_prompt(&self) -> Option<&'static str> {
+        let draw = self.views.symbol.as_ref().filter(|_| self.drawing_lines())?;
+        let tool = &self.views.lines;
+        match tool.shape {
+            Shape::PickLines => Some(msg!("Pick Lines: click a reference plane, a reference line or a line drawn, to draw along it.")),
+            Shape::Line if draw.points.is_empty() => Some(msg!("Click where the line starts.")),
+            Shape::Line if tool.chain => Some(msg!("Click where the line ends; the next starts there. Esc ends the chain.")),
+            Shape::Line => Some(msg!("Click where the line ends. Esc cancels.")),
+            shape => crate::draw::points_prompt(shape, draw.points.len(), tool.options().radius.is_some()),
+        }
     }
 
     /// Whether what the line tool draws are model lines.
@@ -328,10 +357,10 @@ impl FamilyEditor {
         if let Some(on) = on.filter(|on| on.model) {
             return self.place_model_lines(curves, on);
         }
-        let style = self.views.lines.style.clone();
+        let look = SymbolText { style: self.views.lines.style.clone(), ..SymbolText::blank(Part::Line) };
         let made: Vec<SymbolText> = curves
             .iter()
-            .flat_map(|c| symbols_of(c, &style))
+            .flat_map(|c| symbols_of(c, &look))
             .map(|y| match on {
                 Some(on) => on.placed(y),
                 None => y,
@@ -365,6 +394,17 @@ impl FamilyEditor {
             }
             return None;
         }
+        // A spline takes points until Enter, a double-click or a click on its first point, which closes it.
+        if tool.shape.open_ended() {
+            let first = draw.points.first().copied().filter(|q| draw.points.len() >= 3 && q.dist(p) <= reach);
+            if draw.points.last().is_none_or(|q| q.dist(p) > 1e-6) {
+                draw.points.push(first.unwrap_or(p));
+            }
+            if first.is_some() {
+                self.finish_line(draw);
+            }
+            return None;
+        }
         draw.points.push(p);
         let tangent = self.tangent_at(draw, lines);
         match shapes::make(tool.shape, &draw.points, &o, tangent) {
@@ -389,6 +429,17 @@ impl FamilyEditor {
             }
             None => None,
         }
+    }
+
+    /// Enter or a double-click while the tool draws `draw`: a spline made of the points clicked, a chain let go.
+    pub(super) fn finish_line(&mut self, draw: &mut SymbolDraw) {
+        let tool = &self.views.lines;
+        let made = tool.shape.open_ended().then(|| shapes::make(tool.shape, &draw.points, &tool.options(), None)).flatten();
+        if let Some(made) = made {
+            draw.last = made.last().map(|c| (c.end(), c.tangent(c.domain().1)));
+            self.place_curves(&made, draw.on.as_ref());
+        }
+        draw.points.clear();
     }
 
     /// The way the line before ran where a tangent arc starts: the last one the tool made, else a line of the family's
