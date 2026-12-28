@@ -22,6 +22,7 @@ pub mod landxml;
 pub mod limits;
 pub mod numbering;
 pub mod path;
+pub mod pieces;
 pub mod planting;
 pub mod points;
 pub mod retaining;

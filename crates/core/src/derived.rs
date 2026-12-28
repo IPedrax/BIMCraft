@@ -831,17 +831,17 @@ pub struct Derived {
     framing: Mutex<Option<KeptFraming>>,
     /// Toposolids' whole tops ([`crate::site::topo::whole_top`]) by what they are made of: shared by the model's copies, so a
     /// survey of thousands of points is triangulated once, not at each draw.
-    tops: Arc<Mutex<HashMap<u64, Arc<Vec<crate::site::topo::Piece>>>>>,
+    tops: Arc<Mutex<crate::site::pieces::Recent<crate::site::pieces::Top>>>,
     /// The ground under each toposolid a pipe follows, with the toposolids and the levels it was made of as they were: shared
     /// by the model's copies, whose elements keep their revisions.
     grounds: Arc<Mutex<HashMap<Id, KeptGround>>>,
     /// Shaped tops' triangulations in plan ([`Model::triangulated`]) by what they are made of there: an outline, its
     /// holes, its points' places and its split lines, never a height. Shared by the model's copies, so the check after a
     /// command and the drawing after it triangulate once between them, and a point moved up or down not at all.
-    top_plans: Arc<Mutex<HashMap<u64, KeptPlan>>>,
+    top_plans: Arc<Mutex<crate::site::pieces::Recent<KeptPlan>>>,
     /// Shaped tops' planes ([`Model::shape_planes`]) by what they are made of, heights too: a command and the drawing after
     /// it ask for them again and again.
-    planes: Arc<Mutex<HashMap<u64, KeptPlanes>>>,
+    planes: Arc<Mutex<crate::site::pieces::Recent<KeptPlanes>>>,
     /// The last triangulation of each large top, by its outline and holes, for a change of its points or lines to start
     /// from ([`crate::triangulation::Net::edited`]): the one used last is last.
     nets: Arc<Mutex<Vec<KeptNet>>>,
@@ -929,8 +929,12 @@ pub(crate) type KeptPlanes = Arc<Result<Vec<crate::model::Slope>, String>>;
 const NETS_KEPT: usize = 8;
 const NET_CORNERS: usize = 200;
 
-/// The most toposolid tops kept; past that they are let go, all at once.
-const TOPS_KEPT: usize = 64;
+/// The most toposolid tops kept, and the most pieces in them together; past that the oldest are let go.
+const TOPS_KEPT: usize = 512;
+const PIECES_KEPT: usize = 6_000_000;
+
+/// The most grounds kept ([`Derived::ground`]); past that they are let go, all at once.
+const GROUNDS_KEPT: usize = 64;
 
 /// A profile family type's outline as [`crate::family::Family::profile_regions`] answers it.
 pub(crate) type Outline = Result<Arc<Vec<crate::geom::Region>>, String>;
@@ -1913,19 +1917,24 @@ impl Derived {
         }
     }
 
-    /// A toposolid's whole top, kept by `key` (what it is made of), or made by `make` and kept.
-    pub(crate) fn top(&self, key: u64, make: impl FnOnce() -> Vec<crate::site::topo::Piece>) -> Arc<Vec<crate::site::topo::Piece>> {
-        if let Ok(kept) = self.tops.lock()
-            && let Some(top) = kept.get(&key)
-        {
-            return Arc::clone(top);
-        }
-        let made = Arc::new(make());
+    /// Lets go of the tops kept, for a test of what making them takes.
+    #[cfg(test)]
+    pub(crate) fn forget_tops(&self) {
         if let Ok(mut kept) = self.tops.lock() {
-            if kept.len() >= TOPS_KEPT {
-                kept.clear();
-            }
-            kept.insert(key, Arc::clone(&made));
+            *kept = Default::default();
+        }
+    }
+
+    /// A toposolid's top, whole or cut, kept by `key` (what it is made of), or made by `make` and kept.
+    pub(crate) fn top(&self, key: u64, make: impl FnOnce() -> Vec<crate::site::topo::Piece>) -> crate::site::pieces::Top {
+        if let Ok(mut kept) = self.tops.lock()
+            && let Some(top) = kept.get(key)
+        {
+            return top;
+        }
+        let made: crate::site::pieces::Top = Arc::new(make().into());
+        if let Ok(mut kept) = self.tops.lock() {
+            kept.put(key, Arc::clone(&made), made.len(), TOPS_KEPT, PIECES_KEPT);
         }
         made
     }
@@ -1963,7 +1972,7 @@ impl Derived {
         }
         let made = Arc::new(make());
         if let Ok(mut kept) = self.grounds.lock() {
-            if kept.len() >= TOPS_KEPT {
+            if kept.len() >= GROUNDS_KEPT {
                 kept.clear();
             }
             kept.insert(id, (made_of, Arc::clone(&made)));
@@ -1990,34 +1999,28 @@ impl Derived {
 
     /// A shaped top's triangulation in plan, kept by `key` (what it is made of there), or made by `make` and kept.
     pub(crate) fn top_plan(&self, key: u64, make: impl FnOnce() -> Result<crate::triangulation::Triangulation, String>) -> KeptPlan {
-        if let Ok(kept) = self.top_plans.lock()
-            && let Some(plan) = kept.get(&key)
+        if let Ok(mut kept) = self.top_plans.lock()
+            && let Some(kept) = kept.get(key)
         {
-            return Arc::clone(plan);
+            return kept;
         }
         let made = Arc::new(make());
         if let Ok(mut kept) = self.top_plans.lock() {
-            if kept.len() >= TOPS_KEPT {
-                kept.clear();
-            }
-            kept.insert(key, Arc::clone(&made));
+            kept.put(key, Arc::clone(&made), made.as_ref().as_ref().map_or(1, |t| t.triangles.len()), TOPS_KEPT, PIECES_KEPT);
         }
         made
     }
 
     /// A shaped top's planes, kept by `key` (all it is made of), or made by `make` and kept.
     pub(crate) fn planes(&self, key: u64, make: impl FnOnce() -> Result<Vec<crate::model::Slope>, String>) -> KeptPlanes {
-        if let Ok(kept) = self.planes.lock()
-            && let Some(planes) = kept.get(&key)
+        if let Ok(mut kept) = self.planes.lock()
+            && let Some(kept) = kept.get(key)
         {
-            return Arc::clone(planes);
+            return kept;
         }
         let made = Arc::new(make());
         if let Ok(mut kept) = self.planes.lock() {
-            if kept.len() >= TOPS_KEPT {
-                kept.clear();
-            }
-            kept.insert(key, Arc::clone(&made));
+            kept.put(key, Arc::clone(&made), made.as_ref().as_ref().map_or(1, Vec::len), TOPS_KEPT, PIECES_KEPT);
         }
         made
     }

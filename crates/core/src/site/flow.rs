@@ -315,9 +315,9 @@ impl Net {
         for id in from {
             match m.elements.get(*id) {
                 Some(Element::Toposolid(t)) => {
-                    for (ring, plane) in topo::top(m, t) {
-                        for part in if covers.is_empty() { vec![ring] } else { topo::outside(&ring, &covers) } {
-                            add(&mut net, *id, part, plane);
+                    for (ring, plane) in topo::top(m, t).iter() {
+                        for part in if covers.is_empty() { vec![ring.clone()] } else { topo::outside(ring, &covers) } {
+                            add(&mut net, *id, part, *plane);
                         }
                     }
                 }
