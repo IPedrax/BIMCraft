@@ -4249,14 +4249,14 @@ pub(crate) fn section_trace(m: &Model, w: &SectionWork, vp: &Viewport, view: Vie
         let (from, at, size) = (part.from, part.at, part.size);
         let window = [from.0, from.0 + size.0 + TRACE_SEAM, from.1, from.1 + size.1 + TRACE_SEAM];
         let place = |(x, y): (f32, f32)| (x - from.0 as f32 + at.0 as f32, y - from.1 as f32 + at.1 as f32);
-        for path in scene.trace_cut(&mut image, window)? {
+        for path in scene.trace_cut((&cam, &clip), &mut image, window)? {
             let Some((owner, sub)) = path.key else { continue };
             projection.own(Some(owner));
             projection.sub(sub);
             let styled = sub.filter(|s| crate::styles::model_sub(s).is_some() || crate::graphics::CURTAIN_PARTS.contains(s));
             let pen = style_of(m, Some(owner), styled).projection;
             // The window starts at the part's own pixels.
-            let pts = path.points.into_iter().map(|[x, y]| (x as f32 + at.0 as f32, y as f32 + at.1 as f32)).collect();
+            let pts = path.points.into_iter().map(|P2(x, y)| ((x + f64::from(at.0)) as f32, (y + f64::from(at.1)) as f32)).collect();
             projection.stroke(pts, pen, view3d::EDGE, None, path.closed);
         }
         // The families' model lines and their symbols, where nothing nearer hides them.

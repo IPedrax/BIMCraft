@@ -7811,12 +7811,14 @@ impl Scene {
     }
 
     /// Trace the surfaces that show in `window` (columns from and to, rows from and to) of this cut's picture `image`, made
-    /// without strokes, and leave only paper and the scans' points in its background.
+    /// without strokes, and leave only paper and the scans' points in its background. The pixels say which edges show, and the
+    /// surfaces themselves where they lie (`projected_lines.rs`): each path's points, in the window's pixels.
     pub(crate) fn trace_cut(
         &self,
+        (cam, clip): (&Camera, &Clip),
         image: &mut Image,
         [x0, x1, y0, y1]: [u32; 4],
-    ) -> Result<Vec<projected_edges::Path<Option<ProjectedKey>>>, TraceError> {
+    ) -> Result<Vec<projected_lines::Line<Option<ProjectedKey>>>, TraceError> {
         use projected_edges::Sample;
         let first_scan = self.tris.len();
         let scan = |t: u32| t != u32::MAX && t as usize >= first_scan;
@@ -7850,7 +7852,7 @@ impl Scene {
                 pixel.copy_from_slice(&[PAPER.0, PAPER.1, PAPER.2, 255]);
             }
         }
-        Ok(paths)
+        Ok(projected_lines::placed(self, (cam, clip), (x0, y0), paths))
     }
 
     /// The stretches of `stroke` that show in a cut's picture `image` through `cam` and `clip`, in its pixels: what the picture
@@ -13231,6 +13233,7 @@ mod tests {
 }
 
 mod projected_edges;
+mod projected_lines;
 pub(crate) use projected_edges::TraceError;
 
 #[cfg(test)]
