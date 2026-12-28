@@ -45,6 +45,12 @@ fn plan(s: &mut Session) -> Value {
     run(s, "building_dimension_plan", json!({"level": level}))
 }
 
+/// A wall's layer boundary as the JSON a command takes: `layer` is a GUID in file format 22.
+fn boundary(s: &Session, wall: u64, k: u32) -> Value {
+    let face = crate::commands::building_plan::boundary_face(&s.model, s.model.guid(wall), k);
+    serde_json::to_value(face).unwrap()
+}
+
 fn chain<'a>(plan: &'a Value, key: &str) -> &'a Value {
     plan["chains"].as_array().unwrap().iter().find(|c| c["key"] == key).unwrap_or_else(|| panic!("no chain {key} in {plan}"))
 }
@@ -153,7 +159,7 @@ fn building_chain_auto_parameters_are_validated() {
     let e = err(
         &mut s,
         "dimension",
-        json!({"level": level2, "refs": [{"id": w2, "face": {"layer": 0}}, {"id": w2, "face": {"layer": 1}}], "at": [2000, 1000],
+        json!({"level": level2, "refs": [{"id": w2, "face": boundary(&s, w2, 0)}, {"id": w2, "face": boundary(&s, w2, 1)}], "at": [2000, 1000],
                "auto": {"kind": "building_chain", "level": level, "key": "k"}}),
     );
     assert!(e.contains("auto.level must be the dimension's level"), "{e}");
@@ -181,7 +187,7 @@ fn building_chain_auto_parameters_are_validated() {
     let made = run(
         &mut s,
         "dimension",
-        json!({"level": level, "refs": [{"id": w, "face": {"layer": 0}}, {"id": w, "face": {"layer": 1}}], "at": [0, 1000],
+        json!({"level": level, "refs": [{"id": w, "face": boundary(&s, w, 0)}, {"id": w, "face": boundary(&s, w, 1)}], "at": [0, 1000],
                "auto": {"kind": "building_chain", "level": guid, "key": "test:layers"}}),
     );
     assert_eq!(made["auto"], json!({"kind": "building_chain", "level": guid, "key": "test:layers"}));

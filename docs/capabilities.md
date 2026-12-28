@@ -64,7 +64,7 @@ How do I make floors, ceilings and shafts from a boundary or a sketch, and chang
 
 How do I make a roof with its soffits, fascias, gutters and dormers?
 
-- Commands: `roof`, `dormer`, `soffit`, `fascia`, `fascia_modify`, `fascia_remove`, `fascia_starters`, `gutter`, `gutter_modify`, `gutter_remove`, `gutter_starters`, `downspout`, `falls`
+- Commands: `roof`, `dormer`, `dormer_cut`, `soffit`, `fascia`, `fascia_modify`, `fascia_remove`, `fascia_starters`, `gutter`, `gutter_modify`, `gutter_remove`, `gutter_starters`, `downspout`, `falls`
 - Docs: `docs/areas/levels-walls-roofs.md`
 
 ## stairs
@@ -176,7 +176,7 @@ How do I choose the building codes a project follows, read their rules and check
 
 How do I load, make and place families, by hand or by code?
 
-- Commands: `family`, `family_library`, `starters`, `component`, `symbol_set`, `model_by_code`, `import_mesh`, `reload_mesh`, `family_parameter_add`, `family_parameter_transfer`, `favorite`, `annotation`, `detail_component`
+- Commands: `family`, `family_library`, `starters`, `component`, `symbol_set`, `model_by_code`, `import_mesh`, `reload_mesh`, `family_parameter_add`, `family_parameter_transfer`, `favorite`, `annotation`, `detail_component`, `component_boundary`, `component_grid`
 - Docs: `docs/areas/families.md`, `docs/areas/family-library.md`, `docs/areas/starter-library.md`, `docs/areas/model-by-code.md`
 
 ## types-and-names
@@ -225,7 +225,7 @@ How do I tag elements and note them with keynotes?
 
 How do I dimension a drawing, hold a dimension and note heights, slopes and coordinates?
 
-- Commands: `dimension`, `dimension_3d`, `dimension_type`, `dimension_text`, `dimension_segment`, `dimension_value`, `dimension_constraint`, `measure`, `spot`, `spot_elevation_type`, `spot_slope`, `spot_coordinate`, `spot_coordinate_type`, `north_arrow`, `level_type`, `level_head`, `arrange`
+- Commands: `dimension`, `dimension_3d`, `dimension_type`, `dimension_text`, `dimension_segment`, `dimension_value`, `dimension_constraint`, `measure`, `spot`, `spot_elevation_type`, `spot_slope`, `spot_coordinate`, `spot_coordinate_type`, `north_arrow`, `level_type`, `level_head`, `arrange`, `room_dimension_plan`, `door_dimension_plan`, `building_dimension_plan`
 - Docs: `docs/areas/views-and-graphics.md`
 
 ## text-and-lines
@@ -281,8 +281,15 @@ How do I move, copy, array, mirror, trim, split or delete elements?
 
 How do I find elements, read their fields and look at the model?
 
-- Commands: `elements`, `inspect`, `select_by_id`, `ids_of`, `select_instances`, `filter_selection`, `render`, `schema`, `capabilities`
+- Commands: `elements`, `inspect`, `select_by_id`, `ids_of`, `select_instances`, `filter_selection`, `render`, `box_hits`, `schema`, `capabilities`
 - Docs: `docs/areas/agent-catalog.md`, `docs/areas/looking-at-results.md`
+
+## luxcore
+
+How do I render a view or a material preview with LuxCore, and check its availability or progress?
+
+- Commands: `luxcore_render`, `luxcore_render_info`, `luxcore_materials`, `luxcore_material_preview`, `luxcore_render_status`, `luxcore_render_cancel`
+- Docs: `docs/areas/plugins.md`, `docs/areas/materials.md`
 
 ## files
 

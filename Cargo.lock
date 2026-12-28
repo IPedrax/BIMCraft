@@ -649,6 +649,7 @@ dependencies = [
 name = "bimcraft-ui-egui"
 version = "1.0.0-pre.1"
 dependencies = [
+ "arboard",
  "base64 0.22.1",
  "bimcraft-assistant",
  "bimcraft-core",

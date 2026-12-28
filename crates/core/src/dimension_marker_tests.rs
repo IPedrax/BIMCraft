@@ -115,7 +115,7 @@ fn a_copied_dimension_carries_its_marker() {
 
 #[test]
 fn a_dimension_marker_survives_save_and_open_in_format_22() {
-    assert_eq!(FORMAT, 22);
+    assert!(FORMAT >= 22);
     let mut s = Session::new();
     let (a, b) = walls(&mut s);
     let d = id(&run(&mut s, "dimension", json!({"refs": [{"id": a}, {"id": b}], "at": [1000, -1000], "marker": "bimcraft-scripts:09"})));
@@ -123,7 +123,7 @@ fn a_dimension_marker_survives_save_and_open_in_format_22() {
     run(&mut s, "save", json!({"path": path}));
     let text = std::fs::read_to_string(&path).unwrap();
     let file: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(file["format"], json!(22));
+    assert_eq!(file["format"], json!(FORMAT));
     assert!(text.contains("bimcraft-scripts:09"), "the marker is written to the file");
     let mut t = Session::new();
     run(&mut t, "open", json!({"path": path}));

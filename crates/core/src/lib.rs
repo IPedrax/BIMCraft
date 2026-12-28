@@ -50,6 +50,9 @@ mod carrier_fill;
 pub mod catalog;
 #[cfg(test)]
 mod ceiling_plan_tests;
+#[cfg(test)]
+mod ceiling_slope_tests;
+pub mod ceilings;
 pub mod central;
 #[cfg(test)]
 mod central_tests;
@@ -123,6 +126,9 @@ mod door_dims;
 #[cfg(test)]
 mod door_dims_tests;
 mod doors;
+pub mod dormer_cut;
+#[cfg(test)]
+mod dormer_cut_tests;
 pub mod downspout;
 #[cfg(test)]
 mod downspout_tests;
@@ -163,6 +169,8 @@ mod family_clipboard_tests;
 mod family_code_tests;
 #[cfg(test)]
 mod family_constraint_tests;
+#[cfg(test)]
+mod family_curve_tests;
 #[cfg(test)]
 mod family_cutting_tests;
 #[cfg(test)]
@@ -316,6 +324,8 @@ mod ifc_geometry_tests;
 mod ifc_member_tests;
 #[cfg(test)]
 mod ifc_sweep_tests;
+#[cfg(test)]
+mod ifc_wall_join_tests;
 #[cfg(test)]
 mod image_tests;
 pub mod import;

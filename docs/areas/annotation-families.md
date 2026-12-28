@@ -46,8 +46,8 @@ elevation. `modify` changes `at`, `angle`, `mirrored`, `type` and `params`; `mov
 
 ## Symbols
 
-- `line`, `arc` — the project's line style in `style` (`Thin Lines` by default); a circle is an `arc`
-  from 0 to 360°.
+- `line`, `arc`, `curve` (an ellipse or a spline, [its fields](families.md#ellipses-and-splines)) — the project's line
+  style in `style` (`Thin Lines` by default); a circle is an `arc` from 0 to 360°.
 - `fill` — its `sketch`, the lines round it as a drafting filled region's (a loop inside a loop is a hole; lines, arcs by
   `turn`, circles), solved by the project's `sketch::solve`; the project's fill type in `type`
   (`Masking`, `Solid Black`, a hatch). A mask hides the model under it, not other annotations.
@@ -105,12 +105,14 @@ On the Create tab (a 2D family has no Annotate tab), its Detail panel:
 
 - **Line** — the project's Detail Line (`editor/line_tool.rs`): its contextual tab "Modify | Place Lines" has Line Style
   (the family's own and the project's) and the Draw panel's shapes (Line, Rectangle, Inscribed and Circumscribed Polygon,
-  Circle, Start-End-Radius, Center-ends and Tangent End Arc, Pick Lines), the Options Bar Chain, Sides, Radius and Offset.
+  Circle, Ellipse, Partial Ellipse, Start-End-Radius, Center-ends and Tangent End Arc, Spline, Spline Through Points,
+  Pick Lines), the Options Bar Chain, Sides, Radius and Offset.
   Each shape is made the moment it has its points: a straight run is a line symbol, an arc or a circle an arc symbol (a
-  circle all the way round). Chained, the next starts where the last ended; Enter, a double-click or Escape ends a chain,
-  and Escape again puts the tool down. Pick Lines copies the reference plane, reference line or line clicked. The family
-  holds no spline or ellipse, so the gallery has none, as a form's sketch hasn't. An arc's start, middle and end are grips:
-  drag one and the arc is rebuilt through the other two.
+  circle all the way round), an ellipse or a spline a [curve](families.md#ellipses-and-splines). A spline takes points
+  until Enter, a double-click or a click on its first point, which closes it; Escape lets it go. Chained, the next starts where the last ended; Enter, a double-click or Escape ends a chain,
+  and Escape again puts the tool down. Pick Lines copies the reference plane, reference line or line clicked. An arc's
+  start, middle and end are grips: drag one and the arc is rebuilt through the other two. A curve has its handles, and
+  **Edit Lines**, with lines, arcs or curves selected, sketches them again together.
 - **Text** — a click places a text in the text type new texts take and opens it for writing where it stands, as a
   project's note is: typing writes, Shift+Enter breaks the line, Enter, Esc or a click outside finishes, and a new text
   left empty goes. A double click on a text opens it again, its whole text selected; one written over and left empty says
@@ -203,10 +205,11 @@ to each of its pieces, mitred at its corners, an arc its radius more or less; in
 its size on paper. Trim/Extend Single and Multiple take a boundary (a symbol's straight line, a reference line, a plane's
 trace or a form's edge), then each line to cut back or run on to it, the part clicked kept; Trim/Extend to Corner (TR)
 takes two lines to where they cross; Split Element cuts a line in two where it is clicked, the second part in the same
-groups (`editor/symbol_edit.rs`). They take straight lines of two points; in an elevation they work on a sketch alone.
+groups (`editor/symbol_edit.rs`). They take straight lines of two points (Offset a
+curve too, as a spline beside it); in an elevation they work on a sketch alone.
 
 Symbols in the plan are selected by clicking and moved by dragging. The selected symbol shows its
-grips: every point of a line and the start, middle and end of an arc; a region (Filled or Masking) has
+grips: every point of a line and the start, middle and end of an arc, and an ellipse's or a spline's handles; a region (Filled or Masking) has
 none, its lines changing by Edit Boundary. Drag a grip to change only it, or the symbol as a whole to move
 all its grips. The selected symbol's Properties are shown in Properties. A label naming a parameter
 the family does not have no longer blanks the view: it draws `{Parameter}` as a placeholder, and
@@ -248,7 +251,7 @@ A family carries its own line styles, line patterns, fill patterns and filled re
 - **Loaded**, the ones its symbols use come into the project, with the patterns those name. A name the project has
   already keeps the project's, which the family is then drawn in; where the family's own differs, the command's
   `warnings` say so. What nothing of it uses stays in the family.
-- **In the Family Editor**, Properties picks a line's or an arc's Line Style and a fill's Fill Type in drop-downs of the
+- **In the Family Editor**, Properties picks a line's, an arc's or a curve's Line Style and a fill's Fill Type in drop-downs of the
   family's own and the project's. Save, Favorites and Load into Project keep a copy of each of the project's it uses
   (`styles::keep_used`), so the family takes them to another project. Its canvas draws it in its own, over the
   project's of the same name (`styles::lay_over`).
