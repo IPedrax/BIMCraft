@@ -89,6 +89,7 @@ fn app_wide_tall(script: &str) -> Harness<'static, BimApp> {
 }
 
 fn harness_in(script: &str, step: f32, profile: crate::style::Profile, size: [f32; 2]) -> Harness<'static, BimApp> {
+    bimcraft_core::sheet::kept::HELD.store(true, std::sync::atomic::Ordering::Relaxed);
     let mut s = Session::new();
     s.script(script).unwrap();
     // The model a test starts on is what the window has open, not an unsaved change of the empty project before it.

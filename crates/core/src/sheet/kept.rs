@@ -41,6 +41,10 @@ pub(crate) struct Kept {
     pub(crate) levels: Option<Rect>,
 }
 
+/// Whether every box carried on is held to one asked afresh, in a build with debug assertions: the tests outside this crate set it.
+#[doc(hidden)]
+pub static HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// The box round what drawn view `view` shows, as it lies on its paper: a plan's points turned as the plan is, a section's along
 /// its line and up, without the room of its level heads. The outer none is for what isn't a drawn view, the inner for one
 /// that shows nothing.
@@ -93,11 +97,14 @@ fn cropped(m: &Model, view: Guid) -> bool {
     }
 }
 
-/// How far an element reaches: its solids, and what only plans draw of it.
+/// How far an element reaches: its solids, and what only plans draw of it. It must take all that `render::plan_shows_among` takes
+/// of a kind it knows.
 #[derive(Default, PartialEq)]
 struct Reach {
     solid: Option<[[f64; 3]; 2]>,
     flat: Vec<P2>,
+    /// The ends of its model lines, which a plan shows by their heights.
+    lines: Vec<[f64; 3]>,
 }
 
 /// Elements, each with how far it reached before an edit and reaches after it.
@@ -116,7 +123,7 @@ fn reach(m: &Model, id: Id) -> Option<Reach> {
         }
         lo.iter().chain(&hi).all(|x| x.is_finite()).then_some([lo, hi])
     };
-    let flat = |flat: Vec<P2>| Some(Reach { solid: None, flat });
+    let flat = |flat: Vec<P2>| Some(Reach { flat, ..Reach::default() });
     match e {
         // Views, and what stands on sheets: nothing of them is in a drawn view. A drafting view's own things are its own.
         Element::Viewport(_)
@@ -136,16 +143,25 @@ fn reach(m: &Model, id: Id) -> Option<Reach> {
         Element::Room(r) => flat(vec![r.point]),
         Element::RoomSeparator(s) => flat(vec![s.start, s.end]),
         Element::Wall(_) | Element::Floor(_) | Element::Ceiling(_) | Element::Column(_) | Element::StructuralColumn(_) => {
-            Some(Reach { solid: Some(solid()?), flat: Vec::new() })
+            Some(Reach { solid: Some(solid()?), ..Reach::default() })
         }
         // A plan draws an opening's leaves standing open: no further from it than it is wide.
         Element::Door(_) | Element::Window(_) => {
             let [lo, hi] = solid()?;
             let wide = m.opening_type(e)?.width + (hi[0] - lo[0]).max(hi[1] - lo[1]);
-            Some(Reach { solid: Some([lo, hi]), flat: vec![P2(lo[0] - wide, lo[1] - wide), P2(hi[0] + wide, hi[1] + wide)] })
+            let mut flat = vec![P2(lo[0] - wide, lo[1] - wide), P2(hi[0] + wide, hi[1] + wide)];
+            // An industrial door's equipment.
+            flat.extend(m.opening_pieces(e).into_iter().flat_map(|p| p.outline));
+            Some(Reach { solid: Some([lo, hi]), flat, ..Reach::default() })
         }
         Element::Component(c) => {
-            Some(Reach { solid: Some(solid()?), flat: m.component_marks(c).iter().flat_map(|(mark, ..)| mark.points()).collect() })
+            let mut flat = crate::component_geometry::Components::new(m).outlines(c);
+            flat.extend(m.component_marks(c).iter().flat_map(|(mark, ..)| mark.points()));
+            // Of every detail level: a view may have any.
+            let lines: Vec<_> = m.component_model_lines(c, None, true).into_iter().flat_map(|(ends, _)| ends).collect();
+            let solid = solid();
+            // One of nothing known of is asked for.
+            (solid.is_some() || !lines.is_empty() || !flat.is_empty()).then_some(Reach { solid, flat, lines })
         }
         _ => None,
     }
@@ -162,7 +178,8 @@ fn seen(m: &Model, view: Guid, r: &Reach) -> Option<Rect> {
         return round(&corners([lo, hi]).into_iter().flat_map(ends).collect::<Vec<_>>());
     }
     let angle = render::view_angle(m, view);
-    round(&r.solid.into_iter().flat_map(corners).chain(r.flat.iter().copied()).map(|p| turn(p, angle)).collect::<Vec<_>>())
+    let lines = r.lines.iter().map(|p| P2(p[0], p[1]));
+    round(&r.solid.into_iter().flat_map(corners).chain(r.flat.iter().copied()).chain(lines).map(|p| turn(p, angle)).collect::<Vec<_>>())
 }
 
 /// Whether something that took `was` of a view and takes `now` leaves the box `all` round everything there as it is: it stays
@@ -182,7 +199,7 @@ fn leaves([lo, hi]: Rect, was: Option<Rect>, now: Option<Rect>, steady: bool) ->
 fn steady(before: &Model, m: &Model, view: Guid, id: Id, [was, now]: &[Reach; 2]) -> bool {
     let (Some(a), Some(b)) = (before.elements.get(id), m.elements.get(id)) else { return false };
     let keys = [crate::phasing::CREATED, crate::phasing::DEMOLISHED, crate::phasing::OPTION];
-    let heights = |r: &Reach| r.solid.map(|[lo, hi]| (lo[2], hi[2]));
+    let heights = |r: &Reach| (r.solid.map(|[lo, hi]| (lo[2], hi[2])), r.lines.iter().map(|p| p[2]).collect::<Vec<_>>());
     Look::of(before, view).shows(id) == Look::of(m, view).shows(id)
         && keys.iter().all(|k| crate::phasing::value(before, a, k) == crate::phasing::value(m, b, k))
         && (m.section_geometry(view).is_some() || heights(was) == heights(now))
@@ -273,8 +290,10 @@ pub(super) fn carry(before: &Model, m: &Model, works: &[Work; 2], views: impl It
             again.insert(view);
         } else if let Some(kept) = before.derived.view_box_kept(before, view) {
             // Its twin, which tests hold it to: the view asked again.
-            #[cfg(test)]
-            assert_eq!(Some(kept), ask(m, &works[1], view), "what changed moved the box of view {view:?}");
+            #[cfg(any(test, debug_assertions))]
+            if cfg!(test) || HELD.load(std::sync::atomic::Ordering::Relaxed) {
+                assert_eq!(Some(kept), ask(m, &works[1], view), "what changed moved the box of view {view:?}");
+            }
             on.insert(view, kept);
         }
     }

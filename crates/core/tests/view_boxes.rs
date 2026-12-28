@@ -12,6 +12,7 @@ mod tests {
 
     /// A house of two storeys with a roof, its plan, a cropped plan, two elevations and a section on a sheet.
     fn house() -> (Session, Vec<Id>) {
+        bimcraft_core::sheet::kept::HELD.store(true, std::sync::atomic::Ordering::Relaxed);
         let mut s = Session::new();
         let shell = json!([[0, 0], [12000, 0], [12000, 8000], [0, 8000]]);
         run(&mut s, "wall", json!({"points": shell, "closed": true, "height": 3000}));
@@ -97,5 +98,37 @@ mod tests {
         // A type's thickness, which is the walls' of it.
         let ty = s.model.elements.values().find_map(|e| if let Element::Wall(w) = e { Some(w.type_name.clone()) } else { None }).unwrap();
         step(&mut s, "type", json!({"category": "wall", "name": ty, "thickness": 700}));
+    }
+
+    /// A component drawn mostly by a model line of its family, far longer than its solids, takes the plan's edge with it.
+    #[test]
+    fn a_components_model_lines_and_a_doors_equipment_move_the_frame() {
+        let (mut s, on) = house();
+        run(
+            &mut s,
+            "family",
+            json!({"name": "Long", "category": "generic", "types": {"A": {}},
+                   "forms": [{"profile": [[0, 0], [100, 0], [100, 100], [0, 100]], "to": 100}],
+                   "model_lines": [{"start": [0, 50, 0], "end": [6000, 50, 0]}]}),
+        );
+        let step = |s: &mut Session, command: &str, p: Value| {
+            let made = run(s, command, p.clone());
+            true_frames(s, &on, &format!("{command} {p}"));
+            made
+        };
+        let c = step(&mut s, "component", json!({"family": "Long", "at": [2000, 4000]}))["id"].clone();
+        step(&mut s, "move", json!({"ids": [c], "by": [8000, 0]}));
+        step(&mut s, "modify", json!({"id": c, "angle": 90}));
+        step(&mut s, "move", json!({"ids": [c], "by": [0, 3000]}));
+        step(&mut s, "mirror", json!({"ids": [c], "axis": [[0, 4000], [12000, 4000]], "copy": false}));
+        step(&mut s, "delete", json!({"ids": [c]}));
+        // A narrow tall sectional door, whose tracks reach in or out about as far as it is high.
+        step(&mut s, "type", json!({"category": "door", "name": "Gate", "width": 900, "height": 2900, "operation": "sectional"}));
+        let d = step(&mut s, "door", json!({"at": [3000, 0], "type": "Gate"}))["id"].clone();
+        for flipped in [true, false] {
+            step(&mut s, "modify", json!({"id": d, "flip_facing": flipped}));
+        }
+        step(&mut s, "move", json!({"ids": [d], "by": [4000, 0]}));
+        step(&mut s, "delete", json!({"ids": [d]}));
     }
 }
