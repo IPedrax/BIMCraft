@@ -5952,9 +5952,35 @@ pub struct LevelHead {
     pub corners: [P3; 4],
 }
 
-/// How tall a level's name is lettered in 3D, px; and the room round it.
+/// How tall a level's name is lettered in 3D, in head units ([`head_unit`]); and the room round it.
 const HEAD_TEXT: f32 = 11.0;
 const HEAD_PAD: f32 = 3.0;
+
+/// How many of the largest level plane's diagonal a level's lettering is tall in 3D: about its height on a plan's paper
+/// when the view is fitted over the model, and at least [`LEAST_HEAD`] mm.
+const HEAD_OF_DIAGONAL: f64 = 100.0;
+const LEAST_HEAD: f64 = 100.0;
+
+/// The model millimetres of one head unit, the same for every level of a scene, whatever the camera: a 3D view's level head
+/// is a size in the model, as its plane is, and grows and shrinks with it as the view zooms (only a plan's is a size on
+/// paper). `levels` are all of the scene's, before a section box cuts them, so cutting doesn't shrink the lettering.
+pub(crate) fn head_unit(levels: &[(Id, String, [P3; 4])]) -> f64 {
+    let diagonal = levels
+        .iter()
+        .flat_map(|(.., c)| [sub(c[2], c[0]), sub(c[3], c[1])].map(|d| dot(d, d).sqrt()))
+        .filter(|d| d.is_finite())
+        .fold(0.0, f64::max);
+    (diagonal / HEAD_OF_DIAGONAL).max(LEAST_HEAD) / f64::from(HEAD_TEXT)
+}
+
+/// How far past its plane's corners any of `shown`'s heads may reach, whichever way the camera looks: its length along the
+/// edge and its height. `levels` are all of the scene's, which give the head unit ([`head_unit`]).
+pub(crate) fn head_reach(levels: &[(Id, String, [P3; 4])], shown: &[(Id, String, [P3; 4])]) -> f64 {
+    let px = head_unit(levels);
+    let tall = f64::from(HEAD_TEXT + 2.0 * HEAD_PAD);
+    let along = shown.iter().map(|(_, name, _)| f64::from(crate::font::width(name, HEAD_TEXT) + 4.0 * HEAD_PAD)).fold(0.0, f64::max);
+    if shown.is_empty() { 0.0 } else { along.hypot(tall) * px }
+}
 
 /// The rows of pixels a job of the software picture draws.
 const RASTER_ROWS: usize = 32;
@@ -7555,7 +7581,7 @@ impl Scene {
         // The levels, which are lines and a head over the picture rather than surfaces: by what of them is drawn, as Revit
         // boxes them, the far edges of each plane and its head.
         let shown = |id: Id| look.shows(id).then_some((Rgb(0, 0, 0), false));
-        for marks in level_marks(&self.levels, cam, &shown) {
+        for marks in level_marks(&self.levels, cam, head_unit(&self.levels), &shown) {
             let head = marks.head.iter().copied();
             let ends = marks.lines.iter().filter(|(_, w)| *w == 2).flat_map(|([a, b], _)| [*a, *b]);
             let on: Vec<P2> = head
@@ -7770,7 +7796,7 @@ impl Scene {
     }
 
     pub fn level_heads(&self, cam: &Camera) -> Vec<LevelHead> {
-        heads(&self.levels, cam)
+        heads(&self.levels, cam, head_unit(&self.levels))
     }
 
     /// The picture `cam` takes. Elements in `tints` show halfway to their tint, and their edges in it.
@@ -8755,7 +8781,7 @@ impl Scene {
                 })
             };
             let boxes = box_marks(&self.boxes, cam, cut.map(|k| (k.lo, k.hi)), &styled);
-            for marks in level_marks(&levels, cam, &color).into_iter().chain(boxes) {
+            for marks in level_marks(&levels, cam, head_unit(&self.levels), &color).into_iter().chain(boxes) {
                 let (c, slot) = (marks.color, owners.len() as u32);
                 owners.push(marks.id);
                 for ([a, b], wide) in &marks.lines {
@@ -8865,8 +8891,7 @@ impl Scene {
 }
 
 /// Each of `levels`' heads as `cam` sees it: see [`LevelHead`].
-fn heads(levels: &[(Id, String, [P3; 4])], cam: &Camera) -> Vec<LevelHead> {
-    let px = 1.0 / cam.scale.max(1e-9);
+fn heads(levels: &[(Id, String, [P3; 4])], cam: &Camera, px: f64) -> Vec<LevelHead> {
     levels
         .iter()
         .map(|(id, name, c)| {
@@ -8895,10 +8920,10 @@ pub struct LevelMarks {
 
 /// The marks of each of `levels` that `color` gives a colour (and whether it is selected: all four edges, not the far two).
 /// Unselected, the two edges nearer the camera are left out, as in Revit. The head goes past the far edges' right end:
-/// its name lettered.
-fn level_marks(levels: &[(Id, String, [P3; 4])], cam: &Camera, color: &dyn Fn(Id) -> Option<(Rgb, bool)>) -> Vec<LevelMarks> {
+/// its name lettered, `px` model millimetres to a head unit ([`head_unit`]).
+fn level_marks(levels: &[(Id, String, [P3; 4])], cam: &Camera, px: f64, color: &dyn Fn(Id) -> Option<(Rgb, bool)>) -> Vec<LevelMarks> {
     let mut marks = Vec::new();
-    for ((id, _, corners), head) in levels.iter().zip(heads(levels, cam)) {
+    for ((id, _, corners), head) in levels.iter().zip(heads(levels, cam, px)) {
         let Some((color, selected)) = color(*id) else { continue };
         let near = nearest(cam, corners);
         let mut lines = Vec::new();
@@ -8910,7 +8935,7 @@ fn level_marks(levels: &[(Id, String, [P3; 4])], cam: &Camera, color: &dyn Fn(Id
             }
         }
         let [foot, along, ..] = head.corners;
-        let (d, px) = (unit(sub(along, foot)), 1.0 / cam.scale.max(1e-9));
+        let d = unit(sub(along, foot));
         let height = f64::from(HEAD_TEXT + 2.0 * HEAD_PAD);
         let to3 = |(x, y): (f32, f32)| add(add(foot, mul(d, f64::from(x) * px)), [0.0, 0.0, (height - f64::from(y)) * px]);
         for stroke in crate::font::strokes(&head.name, HEAD_PAD, HEAD_PAD + HEAD_TEXT, HEAD_TEXT) {

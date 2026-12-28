@@ -7622,6 +7622,32 @@ fn a_levels_plane_in_3d_hides_its_near_edges_until_selected_and_names_itself_on_
     assert!(lettered > 10, "{lettered}");
 }
 
+#[test]
+fn a_levels_head_in_3d_is_a_size_in_the_model_and_keeps_it_as_the_view_zooms() {
+    use crate::view3d::{AZIMUTH, ELEVATION, Scene};
+    let mut s = Session::new();
+    house(&mut s);
+    let scene = Scene::new(&s.model);
+    let cam = scene.fit(AZIMUTH, ELEVATION, 1600, 1000);
+    let heads = scene.level_heads(&cam);
+    assert!(!heads.is_empty());
+    // Zoomed in eight times and out eight times, each head stands where it stood, as big as it was: a plan's head is
+    // a size on paper, a 3D view's is one in the model.
+    for zoom in [8.0, 0.125] {
+        let zoomed = crate::view3d::Camera { scale: cam.scale * zoom, ..cam };
+        for (a, b) in heads.iter().zip(scene.level_heads(&zoomed)) {
+            assert_eq!(a.level, b.level);
+            for (p, q) in a.corners.iter().zip(b.corners) {
+                assert!((0..3).all(|i| (p[i] - q[i]).abs() < 1e-6), "zoomed {zoom}x: {:?} became {:?}", a.corners, b.corners);
+            }
+        }
+    }
+    // Fitted, the lettering is still about as tall as a plan's name on screen: neither a speck nor a banner.
+    let head = &heads[0];
+    let tall = cam.project(head.corners[0]).1 - cam.project(head.corners[3]).1;
+    assert!((5.0..60.0).contains(&tall), "{tall} px");
+}
+
 /// `v` as a file from before GUIDs: no `format`, elements numbered from 1, what points at one holding its number.
 fn before_guids(v: &Value) -> Value {
     fn walk(v: &mut Value, old: &std::collections::HashMap<String, u64>) {

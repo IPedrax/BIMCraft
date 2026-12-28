@@ -5,7 +5,10 @@ Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the
 Levels have elevations, and each is a plane over its `extent` (`Model::level_extent`; without one, `Model::model_extent`):
 sections and elevations draw a level over as much of its extent as they see, and the 3D view outlines it, depth-tested and
 picked as the level; unselected, its two edges nearer the camera are left out. Its name goes on a `view3d::LevelHead`, an
-unseen vertical plane past the right end of its far edges, where an elevation marker family will stand. Selected alone, a
+unseen vertical plane past the right end of its far edges, where an elevation marker family will stand. The head is a size
+in the model, not on paper as a plan's is: its lettering is a hundredth of the largest level plane's diagonal tall, at least
+100 mm (`view3d::head_unit`), the same for every level and whatever the zoom, so it grows and shrinks with the model as the view
+zooms, and a section box doesn't shrink it. Selected alone, a
 level's ends in a section are grips (`Model::level_extent_along`) and so are its plane's edge middles in 3D
 (`geom::edge_grips`, `Camera::on_plane`); both run `modify {extent}`.
 A section or an elevation cropped shows its line's length and its crop's heights; uncropped, everything along its line

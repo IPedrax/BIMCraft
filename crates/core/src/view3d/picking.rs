@@ -424,7 +424,7 @@ impl Scene {
                 }
             }
         }
-        for mark in level_marks(bounded.as_deref().unwrap_or(&self.levels), cam, &|id| {
+        for mark in level_marks(bounded.as_deref().unwrap_or(&self.levels), cam, head_unit(&self.levels), &|id| {
             look.shows(id).then(|| (EDGE, tints.iter().any(|(owner, _)| *owner == id)))
         }) {
             let lines: Vec<_> = mark.lines.iter().filter_map(|(s, _)| ray.line(*s)).collect();
@@ -834,7 +834,7 @@ mod tests {
         cam.scale = 0.5;
         let bx = ([-300., -200., -100.], [300., 200., 300.]);
         let look = Look::default().with_section_box(Some(bx));
-        let marks = level_marks(&levels_in(&scene.levels, bx), &cam, &|_| Some((EDGE, false)));
+        let marks = level_marks(&levels_in(&scene.levels, bx), &cam, head_unit(&scene.levels), &|_| Some((EDGE, false)));
         let head = marks[0].head.map(|p| cam.project(p));
         let (x, y) = ((head[0].0 + head[2].0) / 2., (head[0].1 + head[2].1) / 2.);
         assert!(scene.pick_all(&cam, (x, y), &look, None, &[], 4., &Detail::default()).iter().any(|c| c.id == 71));
