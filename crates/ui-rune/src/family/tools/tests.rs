@@ -54,7 +54,7 @@ fn corners(f: &Family, i: usize) -> Vec<[f64; 2]> {
         .iter()
         .filter_map(|l| match &l.curve {
             FormCurve::Line { start, .. } => Some([num(&start[0]), num(&start[1])]),
-            FormCurve::Circle { .. } => None,
+            _ => None,
         })
         .collect()
 }
