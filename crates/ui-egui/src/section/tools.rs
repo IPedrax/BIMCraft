@@ -101,10 +101,17 @@ impl BimApp {
                     self.dimension_reference_hover = Some((*h, c[(now + 1) % c.len()]));
                 }
                 let candidate = self.dimension_reference_hover.map(|(_, r)| r).or_else(|| under.and_then(|(_, c)| c.first().copied()));
-                for r in refs.iter().chain(candidate.iter()) {
+                for (i, r) in refs.iter().chain(candidate.iter()).enumerate() {
+                    let stroke = if i < refs.len() { stroke } else { egui::Stroke::new(1.5, canvas_pal().hover) };
+                    if crate::canvas::light(p, m, Some(guid), drawn.1, drawn.0, r, self.thin, stroke.color) {
+                        continue;
+                    }
                     if let Ok((a, b)) = drawing_plane::reference(m, Some(guid), r) {
                         if r.point.is_some() {
                             p.circle_stroke(screen(a), 5.0, stroke);
+                        } else if !matches!(m.elements.get(r.id), Some(Element::Level(_) | Element::Grid(_))) {
+                            // Nothing is drawn along it (a wall's middle): a thin line, as long as what it is of.
+                            p.line_segment([screen(a), screen(b)], stroke);
                         } else {
                             let u = (b - a).unit();
                             let centre = raw.unwrap_or(a);

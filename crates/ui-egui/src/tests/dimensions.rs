@@ -1236,6 +1236,50 @@ fn a_section_takes_the_line_prefer_names_and_tab_reaches_the_others() {
 }
 
 #[test]
+fn a_section_turns_the_drawn_line_blue_and_tints_no_wall() {
+    use bimcraft_core::dims::Prefer;
+    let ink = crate::style::canvas_pal().hover;
+    let blue = |h: &Harness<BimApp>| -> Vec<Vec<egui::Pos2>> {
+        let of = |s: &egui::epaint::ClippedShape| match &s.shape {
+            egui::Shape::Path(p) if p.stroke.color == egui::epaint::ColorMode::Solid(ink) => Some(p.points.clone()),
+            egui::Shape::LineSegment { points, stroke } if stroke.color == ink => Some(points.to_vec()),
+            _ => None,
+        };
+        h.output().shapes.iter().filter_map(of).collect()
+    };
+    let mut h = section_across();
+    let walls = ids(&h, "wall");
+    for prefer in [Prefer::WallFaces, Prefer::CoreFaces, Prefer::CoreCentre] {
+        h.state_mut().dim_prefer = prefer;
+        h.state_mut().set_tool(Tool::Dimension(DimMode::Aligned, Vec::new()));
+        hover(&mut h, P2(853.0, 1500.0));
+        let lines = blue(&h);
+        assert!(!lines.is_empty(), "{prefer:?}");
+        // Upright all of them, one above another: no hatching, nor the wall's other lines.
+        let x = lines[0][0].x;
+        assert!(lines.iter().flatten().all(|p| (p.x - x).abs() < 3.0), "{prefer:?} {lines:?}");
+        assert!(h.state().cut.tints.iter().all(|(id, _)| !walls.contains(id)), "{prefer:?}");
+        // What is picked stays lit along the wall, and not below it.
+        click(&mut h, P2(853.0, 1500.0));
+        hover(&mut h, P2(3000.0, 1500.0));
+        assert!(blue(&h).is_empty(), "{prefer:?}");
+    }
+}
+
+/// A wall the section sees beyond its cut has no line in its middle to measure to, so nothing there looks as if a click took it.
+#[test]
+fn a_wall_beyond_a_section_s_cut_is_not_lit_where_a_click_takes_nothing() {
+    let mut h = app(r#"wall {"points": [[0, 4000], [5000, 4000]], "type": "Exterior - 300mm"}
+section {"start": [-1000, 2000], "end": [6000, 2000], "depth": 5000}"#);
+    let (wall, across) = (ids(&h, "wall")[0], ids(&h, "section")[0]);
+    h.state_mut().open_sheet(Sheet::Section(across));
+    h.state_mut().set_tool(Tool::Dimension(DimMode::Aligned, Vec::new()));
+    h.run();
+    hover(&mut h, P2(3000.0, 1500.0));
+    assert!(h.state().cut.tints.iter().all(|(id, _)| *id != wall));
+}
+
+#[test]
 fn tab_reaches_a_windows_centre_and_both_its_sides_from_near_any_of_them() {
     use bimcraft_core::model::Face;
     let mut h = app(&format!("{OUTSIDE_WALL}\nwindow {{\"host\": \"@s.ids.0\", \"at\": [5000, 0]}}"));
@@ -1370,5 +1414,24 @@ fn witness_line_screenshots() {
         h.state_mut().start_dimension_refs_edit();
         hover(&mut h, P2(600.0, 3100.0));
         shot(&mut h, "line-editing");
+        // A section across a wall, with another beyond its cut.
+        let mut h = build(
+            r#"wall {"points": [[0, 0], [0, 4000]], "type": "Exterior - 300mm"}
+wall {"points": [[0, 4000], [5000, 4000]], "type": "Exterior - 300mm"}
+wall {"points": [[5000, 4000], [5000, 0]], "type": "Exterior - 300mm"}
+section {"start": [-1000, 2000], "end": [6000, 2000], "depth": 5000}"#,
+        );
+        h.set_pixels_per_point(2.0);
+        h.run();
+        h.set_size(egui::vec2(1200.0, 700.0));
+        h.ctx.set_theme(theme);
+        let across = ids(&h, "section")[0];
+        h.state_mut().open_sheet(Sheet::Section(across));
+        h.state_mut().set_tool(Tool::Dimension(DimMode::Aligned, Vec::new()));
+        hover(&mut h, P2(853.0, 1500.0));
+        shot(&mut h, "line-section");
+        click(&mut h, P2(853.0, 1500.0));
+        hover(&mut h, P2(3000.0, 1500.0));
+        shot(&mut h, "line-section-beyond");
     }
 }

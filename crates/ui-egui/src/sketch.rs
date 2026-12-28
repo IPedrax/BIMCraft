@@ -426,10 +426,11 @@ impl Sketch {
             .collect()
     }
 
-    /// Every line end at `from` moved to `to`: the lines joined there stay joined.
+    /// The handle at `from` dragged to `to`: the lines joined there, and those at the ends of an arch it moves, stay joined.
     pub fn move_end(&mut self, from: P2, to: P2) {
-        for l in &mut self.lines {
-            l.curve = l.curve.moved(from, to);
+        let curves = dragged(&self.lines, from, to);
+        for (l, c) in self.lines.iter_mut().zip(curves) {
+            l.curve = c;
         }
         self.wrong.clear();
     }
@@ -739,10 +740,11 @@ impl Sketch {
     /// line's grips at its ends; the line under the cursor named by its id. While a grip is dragged to `cursor`, the lines
     /// joined there follow it.
     pub fn paint(&self, p: &Painter, at: impl Fn(P2) -> Pos2, hovered: Option<usize>, cursor: Option<P2>, lit: &[usize], chain: &[usize]) {
-        let moved = |q: P2| match (self.drag, cursor) {
-            (Some(Drag::Grip(from)), Some(to)) if q.dist(from) <= TOL => to,
-            _ => q,
+        let held = match (self.drag, cursor) {
+            (Some(Drag::Grip(from)), Some(to)) => Some(dragged(&self.lines, from, to)),
+            _ => None,
         };
+        let curve = |i: usize, l: &SketchLine| held.as_ref().and_then(|h| h.get(i)).unwrap_or(&l.curve).clone();
         for (i, l) in self.lines.iter().enumerate() {
             let (width, colour) = match () {
                 () if self.picked.contains(&i) || lit.contains(&i) => (3.0, canvas_pal().accent),
@@ -751,10 +753,7 @@ impl Sketch {
                 () if l.style.as_deref() == Some(bimcraft_core::model::RAMP_RUN) => (2.0, RUN_LINE),
                 () => (2.0, SKETCH),
             };
-            let shown = match (self.drag, cursor) {
-                (Some(Drag::Grip(from)), Some(to)) => SketchLine { curve: l.curve.moved(from, to), ..l.clone() },
-                _ => l.clone(),
-            };
+            let shown = SketchLine { curve: curve(i, l), ..l.clone() };
             p.add(Shape::line(shown.points().into_iter().map(&at).collect(), Stroke::new(width, colour)));
         }
         // A soffit's slope arrow, in the sketch's colour, its head filled.
@@ -766,9 +765,9 @@ impl Sketch {
                 p.add(Shape::convex_polygon(vec![b, b - u + n, b - u - n], SKETCH, Stroke::NONE));
             }
         }
-        for l in self.picked.iter().filter_map(|&i| self.lines.get(i)) {
-            for q in l.curve.handles() {
-                let r = Rect::from_center_size(at(moved(q)), vec2(8.0, 8.0));
+        for (i, l) in self.picked.iter().filter_map(|&i| Some((i, self.lines.get(i)?))) {
+            for q in curve(i, l).handles() {
+                let r = Rect::from_center_size(at(q), vec2(8.0, 8.0));
                 p.rect_filled(r, 0.0, canvas_pal().surface);
                 p.rect_stroke(r, 0.0, Stroke::new(1.5, pal().accent), StrokeKind::Middle);
             }
@@ -777,6 +776,12 @@ impl Sketch {
             tag(p, at(l.1.middle()) + vec2(10.0, -10.0), Align2::LEFT_BOTTOM, l.0);
         }
     }
+}
+
+/// The curves of `lines` with the handle at `from` dragged to `to`.
+fn dragged(lines: &[SketchLine], from: P2, to: P2) -> Vec<bimcraft_core::curves::Curve> {
+    let curves: Vec<_> = lines.iter().map(|l| l.curve.clone()).collect();
+    bimcraft_core::draw::drag(&curves, from, to)
 }
 
 /// A soffit sketch line's padlock, as Revit shows it: the line, where on the screen it stands, whether it is shut, and whether
@@ -830,15 +835,9 @@ fn soffit_lines(sk: &Sketch, shut: bool) -> Vec<usize> {
 /// on the location line, the side of an earlier pick of the same wall, and the interior side when there is none. `core`
 /// takes the core face rather than the finish.
 pub(crate) fn picked_face(m: &Model, id: Id, w: &Wall, at: P2, picks: &BTreeMap<usize, Pick>, core: bool, flip: bool) -> Face {
-    let side = Axis::of(w).project(at).1;
-    let centre = walls::centre(m, w);
-    let left = if (side - centre).abs() <= TOL {
-        picks.iter().rev().find(|(_, p)| p.wall == id).is_none_or(|(_, p)| !matches!(p.face, Face::InteriorFinish | Face::InteriorCore))
-    } else {
-        side > centre
-    };
-    let face = (if left { Face::ExteriorFinish } else { Face::InteriorFinish }).with_core(core);
-    if flip { face.flipped() } else { face }
+    let earlier = picks.iter().rev().find(|(_, p)| p.wall == id);
+    let exterior = earlier.is_none_or(|(_, p)| !matches!(p.face, Face::InteriorFinish | Face::InteriorCore));
+    walls::picked_face(m, w, at, exterior, core, flip)
 }
 
 /// What a picked line's face is called, for the status bar and a tooltip: `Core — interior, Offset 0`.
@@ -2041,7 +2040,10 @@ impl BimApp {
         let family = if !sketching && (placing || self.tool == Tool::Modify) { self.family_in_hand() } else { None };
         // A shared nested instance selected whose family the project hasn't loaded on its own: Edit Family greyed, saying why.
         let unloaded = !sketching && self.tool == Tool::Modify && family.is_none() && self.nested_family_unloaded();
-        if !sketching && !points && !boundary && !profile && !placing && family.is_none() && !unloaded {
+        // Edit Slopes on a ceiling: the way out of it.
+        let sloping = !sketching && matches!(self.tool, Tool::CeilingSlopes(_));
+        let cutting = self.tool == Tool::DormerCut;
+        if !sketching && !points && !sloping && !cutting && !boundary && !profile && !placing && family.is_none() && !unloaded {
             return;
         }
         // A sketch's Mode is the tab's first panel on the ribbon, as Revit's: Cancel's X over Finish's check.
@@ -2072,7 +2074,7 @@ impl BimApp {
         }
         // Pushed to the right end by the room the rest leaves: its width as it was last drawn.
         ribbon::push_right(ui, self.mode_width);
-        if (sketching || points) && !ribbon::listing() {
+        if (sketching || points || sloping || cutting) && !ribbon::listing() {
             self.mode_shown = ui.ctx().cumulative_pass_nr();
         }
         let drawn = ui.scope(|ui| {
@@ -2087,6 +2089,15 @@ impl BimApp {
                     if inked_button(ui, Icon::Close, "Cancel Edit Mode", false, tip, Some(pal().error)).clicked() {
                         self.cancel_toposolid_points();
                     }
+                } else if cutting {
+                    let tip = msg!("Finish Edit Mode: cut the main roof along the sides picked. Enter does the same");
+                    if inked_button(ui, Icon::Check, "Finish Edit Mode", false, tip, Some(pal().context)).clicked() {
+                        self.dormer_cut_finish();
+                    }
+                    let tip = msg!("Cancel Edit Mode: drop the picks, leave the roof as it was");
+                    if inked_button(ui, Icon::Close, "Cancel Edit Mode", false, tip, Some(pal().error)).clicked() {
+                        self.dormer_cut_cancel();
+                    }
                 } else if sketching {
                     let tip = if self.editing_roof_profile() {
                         msg!("Finish Edit Mode: apply the open profile to the extrusion roof")
@@ -2099,6 +2110,10 @@ impl BimApp {
                     let tip = "Cancel Edit Mode: drop the lines, keep it as it was";
                     if crate::cancel_button(ui, "Cancel Edit Mode", tip).clicked() {
                         self.cancel_sketch();
+                    }
+                } else if sloping {
+                    if crate::finish_button(ui, msg!("Finish"), crate::ceilingslopes::FINISH).clicked() {
+                        self.finish_ceiling_slopes();
                     }
                 } else if profile {
                     let tip = msg!("Edit Profile: change the extrusion roof's open profile on its upright plane");
@@ -2369,14 +2384,16 @@ impl BimApp {
     }
 
     /// Finish and Cancel at the Options Bar's start while a sketch (or a toposolid's points), Edit Group, a railing's Edit
-    /// Hosts or Edit Dimension References is open. In the Tools palette's layout always, since the palette's own pair moves with the list over it; in the
+    /// Hosts, a ceiling's Edit Slopes (which has only Finish), or Edit Dimension References is open. In the Tools palette's layout always, since the palette's own pair moves with the list over it; in the
     /// ribbon's only while the ribbon doesn't show its own panel for it (another tab is open, or it is folded away).
     pub(crate) fn mode_chips(&mut self, ui: &mut Ui) {
         let points = matches!(self.tool, Tool::ToposolidPoints { .. });
         let group = self.editing_group().is_some();
         let hosts = self.railing_hosts.is_some();
         let refs = self.dimension_refs_edit.is_some();
-        if self.sketch.is_none() && !points && !group && !hosts && !refs {
+        let sloping = matches!(self.tool, Tool::CeilingSlopes(_));
+        let cutting = self.tool == Tool::DormerCut;
+        if self.sketch.is_none() && !points && !group && !hosts && !refs && !sloping && !cutting {
             return;
         }
         // The ribbon's own pair is enough while it shows: a second pair under it would be noise.
@@ -2392,6 +2409,15 @@ impl BimApp {
             let tip = msg!("Cancel Edit Mode: drop what was sketched, keep the model as it was");
             if mode_chip(ui, Icon::Close, msg!("Cancel"), msg!("Cancel Sketch"), cancel, tip).clicked() {
                 if points { self.cancel_toposolid_points() } else { self.cancel_sketch() }
+            }
+        } else if cutting {
+            let tip = msg!("Finish Edit Mode: cut the main roof along the sides picked. Enter does the same");
+            if mode_chip(ui, Icon::Check, msg!("Finish"), msg!("Finish Dormer Cut"), finish, tip).clicked() {
+                self.dormer_cut_finish();
+            }
+            let tip = msg!("Cancel Edit Mode: drop the picks, leave the roof as it was");
+            if mode_chip(ui, Icon::Close, msg!("Cancel"), msg!("Cancel Dormer Cut"), cancel, tip).clicked() {
+                self.dormer_cut_cancel();
             }
         } else if group {
             let tip = msg!("Finish Edit Group: the group's type becomes what it now is");
@@ -2423,6 +2449,10 @@ impl BimApp {
             if mode_chip(ui, Icon::Close, msg!("Cancel"), msg!("Cancel References"), cancel, tip).clicked() {
                 self.cancel_dimension_refs();
             }
+        } else if sloping
+            && mode_chip(ui, Icon::Check, msg!("Finish"), msg!("Finish Slopes"), finish, crate::ceilingslopes::FINISH).clicked()
+        {
+            self.finish_ceiling_slopes();
         }
         ui.add_space(4.0);
     }
