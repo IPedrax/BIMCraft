@@ -145,6 +145,11 @@ impl BimApp {
                     _ => None,
                 })
                 .collect();
+            let busy = papers.busy.untold(&model);
+            if !busy.is_empty() {
+                let text = tf("Too many edges to show as lines on the sheet, so shown as a picture: {}", &[&busy.join(", ")]);
+                self.status = Status { text, error: false, folders: Vec::new() };
+            }
             papers.drawn = Some((Arc::clone(&model), id, Arc::new(d)));
         }
         let Some((_, _, d)) = &papers.drawn else { return };

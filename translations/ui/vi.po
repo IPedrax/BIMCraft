@@ -15348,7 +15348,7 @@ msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:5851
 #: crates/ui-egui/src/lib.rs:10954
-#: crates/ui-egui/src/paper.rs:386
+#: crates/ui-egui/src/paper.rs:404
 msgid "Graphic Legend is placed in a drafting view: open one from the Project Browser."
 msgstr ""
 
@@ -26146,11 +26146,11 @@ msgstr ""
 msgid "Placed {} components in group {}."
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:454
+#: crates/ui-egui/src/paper.rs:472
 msgid "Placed {} on {}"
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:453
+#: crates/ui-egui/src/paper.rs:471
 msgid "Placed {} on {}: {}"
 msgstr ""
 
@@ -37521,6 +37521,10 @@ msgstr "Quá dày để xem trước ở kích thước này."
 msgid "Too high"
 msgstr ""
 
+#: crates/ui-egui/src/paper.rs:150
+msgid "Too many edges to show as lines on the sheet, so shown as a picture: {}"
+msgstr ""
+
 #: crates/ui-rune/src/props/panel.rs:187
 msgid "Too many to list ({})"
 msgstr ""
@@ -42512,7 +42516,7 @@ msgid "this project has no level or reference plane to set"
 msgstr ""
 
 #: crates/ui-egui/src/orbit.rs:4232
-#: crates/ui-egui/src/paper.rs:405
+#: crates/ui-egui/src/paper.rs:423
 #: crates/ui-egui/src/section.rs:1086
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr "công cụ này hoạt động trong khung nhìn mặt bằng: hãy mở một mặt bằng từ trình duyệt dự án"
@@ -42954,7 +42958,7 @@ msgstr ""
 msgid "{} defines the origin: it stays where it is."
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:426
+#: crates/ui-egui/src/paper.rs:444
 msgid "{} doesn't fit in what is free on {}, so it's past the paper's edge: move it, or give it a smaller scale"
 msgstr ""
 

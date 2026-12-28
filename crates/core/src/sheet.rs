@@ -2587,7 +2587,32 @@ pub fn draw_on_screen(m: &Model, id: impl Key, busy: &mut Busy) -> Option<Drawin
 
 /// The views of a sheet found too busy to trace, each in the frame it was found so in: in another it is tried again.
 #[derive(Clone, Debug, Default)]
-pub struct Busy(Vec<(crate::ids::Guid, View)>);
+pub struct Busy(Vec<BusyView>);
+
+#[derive(Clone, Debug)]
+struct BusyView {
+    view: crate::ids::Guid,
+    frame: View,
+    told: bool,
+}
+
+impl Busy {
+    fn holds(&self, view: crate::ids::Guid, frame: View) -> bool {
+        self.0.iter().any(|b| b.view == view && b.frame == frame)
+    }
+
+    fn add(&mut self, view: crate::ids::Guid, frame: View) {
+        let told = self.0.iter().any(|b| b.view == view && b.told);
+        self.0.retain(|b| b.view != view);
+        self.0.push(BusyView { view, frame, told });
+    }
+
+    /// The names of its views not asked for before, for a front end to say once that they are shown as pictures.
+    pub fn untold(&mut self, m: &Model) -> Vec<String> {
+        let new = |b: &mut BusyView| (!std::mem::replace(&mut b.told, true)).then_some(b.view);
+        self.0.iter_mut().filter_map(new).filter_map(|v| m.view_name(v).map(str::to_string)).collect()
+    }
+}
 
 /// How a sheet draws the edges that show past the lines of its sections and elevations.
 #[derive(Debug)]
@@ -2649,7 +2674,7 @@ pub(crate) fn draw_with_projection(m: &Model, id: impl Key, mut edges: Edges<'_>
         let start = d.prims.len();
         d.push(Prim::Fill { rings: vec![vec![(ox, oy), (ox + w, oy), (ox + w, oy + h), (ox, oy + h)]], color: PAPER });
         // A schedule's title is its first row; it has no view title under it.
-        let known = matches!(&edges, Edges::WhereTheyCan(busy) if busy.0.contains(&(vp.view, view)));
+        let known = matches!(&edges, Edges::WhereTheyCan(busy) if busy.holds(vp.view, view));
         let traced = !known && !matches!(edges, Edges::Pictured) && traces(m, vp.view);
         let projection = match traced.then(|| render::section_trace(m, &work.of(m, vp.view), vp, view)) {
             None => None,
@@ -2657,14 +2682,13 @@ pub(crate) fn draw_with_projection(m: &Model, id: impl Key, mut edges: Edges<'_>
             Some(Ok(p)) => p.map(|(b, lines)| ((matches!(edges, Edges::Traced) || !blank(&b)).then_some(b), lines)),
             Some(Err(_)) => match &mut edges {
                 Edges::WhereTheyCan(busy) => {
-                    busy.0.retain(|(v, _)| *v != vp.view);
-                    busy.0.push((vp.view, view));
+                    busy.add(vp.view, view);
                     None
                 }
                 _ => return Err(vid),
             },
         };
-        if matches!(&edges, Edges::WhereTheyCan(busy) if busy.0.contains(&(vp.view, view))) {
+        if matches!(&edges, Edges::WhereTheyCan(busy) if busy.holds(vp.view, view)) {
             let name = m.view_name(vp.view).unwrap_or_default();
             d.notes.push(format!("\"{name}\" has too many edges to show as lines here: it is shown as a picture"));
         }
@@ -2910,6 +2934,7 @@ mod tests {
         let mut busy = Busy::default();
         let shown = draw_on_screen(&s.model, sheet, &mut busy).unwrap();
         assert_eq!(busy.0.len(), 1, "remembered");
+        assert_eq!((busy.untold(&s.model), busy.untold(&s.model)), (vec!["Section 1".to_string()], vec![]), "told once");
         assert!(shown.prims.iter().any(|p| matches!(p, Prim::Image { .. })));
         assert!(shown.notes.iter().any(|n| n.contains("too many edges")), "{:?}", shown.notes);
     }

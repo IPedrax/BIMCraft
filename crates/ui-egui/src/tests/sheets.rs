@@ -706,3 +706,72 @@ fn a_sheets_sections_and_elevations_are_lines_kept_through_a_zoom_a_pan_and_a_ho
     h.run();
     assert!(Arc::ptr_eq(&first, &h.state().paper.kept().unwrap()), "drawn once for a state of the model");
 }
+
+/// Thin Lines draws the lines past the cut one pixel wide, as it does the sheet's others.
+#[test]
+fn thin_lines_thins_a_sheets_elevations() {
+    let mut h = harness(bimcraft_core::sample::SAMPLE, 0.25, crate::style::Profile::BimCraft);
+    let all = h.state().session.model.elements.iter();
+    let id = all.filter_map(|(id, e)| matches!(e, Element::Sheet(sh) if sh.number == "A102").then_some(*id)).next().unwrap();
+    h.state_mut().open_sheet(Sheet::Paper(id));
+    h.run();
+    let r = h.state().view_rect;
+    h.hover_at(r.min + vec2(r.width() * 0.2, r.height() * 0.556));
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: vec2(0.0, 400.0),
+        phase: egui::TouchPhase::Move,
+        modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
+    });
+    h.run();
+    // The widths of the long sloped lines: the elevation's roof, which was a picture.
+    fn slopes(s: &egui::Shape, out: &mut Vec<f32>) {
+        let mut line = |a: Pos2, b: Pos2, width: f32| {
+            let d = b - a;
+            if d.length() > 150.0 && (0.3..1.5).contains(&(d.y / d.x).abs()) {
+                out.push(width);
+            }
+        };
+        match s {
+            egui::Shape::LineSegment { points, stroke } => line(points[0], points[1], stroke.width),
+            egui::Shape::Path(p) => p.points.windows(2).for_each(|w| line(w[0], w[1], p.stroke.width)),
+            egui::Shape::Vec(v) => v.iter().for_each(|s| slopes(s, out)),
+            _ => {}
+        }
+    }
+    let widths = |h: &Harness<BimApp>| {
+        let mut out = Vec::new();
+        h.output().shapes.iter().for_each(|c| slopes(&c.shape, &mut out));
+        out
+    };
+    let thick = widths(&h);
+    assert!(!thick.is_empty() && thick.iter().all(|w| *w > 1.0), "{thick:?}");
+    h.state_mut().thin = true;
+    h.run();
+    let thin = widths(&h);
+    assert!(thin.len() == thick.len() && thin.iter().all(|w| *w == 1.0), "{thin:?}");
+}
+
+/// A view of too many edges is a picture on its sheet, and the status bar says which, once.
+#[test]
+fn a_view_too_busy_for_lines_is_named_once_in_the_status_bar() {
+    let mut script = String::from("type {\"category\":\"column\",\"name\":\"Strip\",\"width\":20,\"depth\":100}\n");
+    for i in 0..140 {
+        script += &format!("column {{\"at\":[{},500],\"type\":\"Strip\",\"height\":37000}}\n", 40 * i);
+    }
+    script += "section {\"name\":\"Strips\",\"start\":[-500,0],\"end\":[6100,0]}\n";
+    script +=
+        "sheet {\"name\":\"Views\",\"title_block\":\"none\"}\nplace {\"sheet\":\"A101\",\"view\":\"Strips\",\"at\":[210,145],\"scale\":50}";
+    let mut h = harness(&script, 0.25, crate::style::Profile::BimCraft);
+    // Its picture is 3940 px high, which a graphics card takes and egui without one does not.
+    h.input_mut().max_texture_side = Some(8192);
+    let sheet = ids(&h, "sheet")[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    assert!(h.state().status.text.ends_with("shown as a picture: Strips"), "{}", h.state().status.text);
+    h.state_mut().status = crate::Status::default();
+    h.state_mut().run("modify", json!({"id": sheet, "name": "Renamed"}));
+    h.run();
+    assert!(!h.state().status.text.contains("shown as a picture"), "{}", h.state().status.text);
+}

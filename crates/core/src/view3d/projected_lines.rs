@@ -137,7 +137,7 @@ impl Sides {
                 }
             }
         }
-        found.sort_unstable_by(|a, b| (a.0, a.1, a.2, a.3).cmp(&(b.0, b.1, b.2, b.3)));
+        found.sort_unstable_by_key(|s| (s.0, s.1, s.2, s.3));
         let mut all = Sides { sides: Vec::new(), by: HashMap::new() };
         for on in found.chunk_by(|a, b| (a.0, a.1, a.2) == (b.0, b.1, b.2)) {
             if let [x, y] = on
