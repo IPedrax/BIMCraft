@@ -22,6 +22,7 @@
 //! alone. The project's tools (grips, the section box, shape editing, sketching, dimensions, the work plane) stay in
 //! `BimApp::view3d`, between them.
 
+pub(crate) mod by_camera;
 mod downspouts;
 mod fascias;
 pub(crate) use fascias::FROM_PROFILES;
@@ -71,7 +72,7 @@ use crate::sketch3d::Plane;
 use crate::style::{canvas_pal, pal};
 use crate::triad::Ask;
 use crate::workplane::Picking;
-use crate::{BimApp, Status, Tool, icon_button};
+use crate::{BimApp, Sheet, Status, Tool, icon_button};
 
 /// What a picture is of: the model, the camera, the elements tinted, the ground it is drawn on (which says whether it is dark
 /// too), whether the card drew it, the section box it is cut to while one is dragged, and the caps it shows.
@@ -813,6 +814,8 @@ pub struct Orbit {
     downspout: Option<downspouts::DownspoutAim>,
     /// What the sweep tools of Modify | Wall Sweeps have under the cursor (`sweep_edit.rs`).
     sweep_edit: sweep_edit::Hover,
+    /// The pointer is on an edge the tool takes in other views, which this section or elevation sees end on or from behind.
+    turned_away: bool,
     /// Move's or Copy's base point, as clicked in the 3D view: where a move on a plane facing the camera goes up from.
     base3: Option<P3>,
     /// The picture's size the camera was fitted to, while nothing has moved it since: a view that fits itself again as it is
@@ -935,6 +938,7 @@ impl Default for Orbit {
             gutter_hot: None,
             gutter_passed: None,
             sweep_edit: Default::default(),
+            turned_away: false,
             base3: None,
             fitted: None,
             slot: NEXT_SLOT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
@@ -2583,13 +2587,7 @@ impl BimApp {
         let on_view = hover.filter(|at| rect.contains(*at)).map(px);
         if !placement_captured {
             self.opening_hover(&model, on_view);
-            self.sweep_hover(&model, on_view);
-            self.fascia_hover(&model, on_view);
-            self.gutter_hover(&model, on_view);
-            self.downspout_hover(&model, on_view);
-            self.hold_sweep_height(&model);
-            self.sweep_edit_hover(&model, on_view);
-            self.reveal_hover(&model, on_view);
+            self.camera_hover_3d(&model, on_view);
         }
         // Move, Copy, Rotate, Mirror and Level: the point a click takes.
         let edit_point = self.edit_point(&model, on_view, shift);
@@ -2688,10 +2686,7 @@ impl BimApp {
         // A sweep or a fascia picked is lit alone, over its wall or its roof (`sweep_edit.rs`, `fascias.rs`), which neither the
         // selection's tint nor the hover's takes.
         let mut lit_ids = self.lit_in_3d();
-        let lit_alone = [
-            self.sweep_in_hand().or(self.reveal.sel).map(|(wall, _)| wall),
-            self.fascia_lit_alone().or(self.gutter_sel).map(|(roof, _)| roof),
-        ];
+        let lit_alone = self.parts_lit_alone();
         lit_ids.extend_from_slice(self.coordination_lights(active));
         // In Edit Group only the group's own lights and picks, and the rest is greyed.
         let (scope, pick_mode) = (self.session.group_scope(), self.group_pick());
@@ -3443,39 +3438,14 @@ impl BimApp {
             if modify { crate::groups::hover_lit(&model, hovered, scope.as_ref(), pick_mode) } else { hovered.into_iter().collect() };
         // A wall's sweep under the pointer lights alone, as Revit preselects it (`sweep_edit.rs` paints it); Tab goes on to the
         // wall. So does a roof's fascia (`fascias.rs`), Tab going on to the roof.
-        let on_sweep = if modify {
-            sweep_edit::hovered_sweep(&model, hovered, &o.sweep_edit).or_else(|| fascias::hovered(&model, hovered, &o.sweep_edit))
-        } else {
-            None
-        };
-        if tabbed && on_sweep.is_some() {
-            o.sweep_edit.passed = on_sweep;
-        }
-        if o.sweep_edit.passed != on_sweep {
-            o.sweep_edit.passed = None;
-        }
-        let hot_sweep = on_sweep.filter(|_| o.sweep_edit.passed.is_none());
-        o.sweep_edit.hot = hot_sweep;
-        if let Some((host, _)) = hot_sweep {
-            hover_lit.retain(|id| *id != host);
-        }
-        // A roof's gutter under the pointer too: what a click takes is what lights (`gutters.rs`).
-        let on_gutter = if modify { gutters::hovered_gutter(&model, hovered, &o.sweep_edit) } else { None };
-        if tabbed && on_gutter.is_some() {
-            o.gutter_passed = on_gutter;
-        }
-        if o.gutter_passed != on_gutter {
-            o.gutter_passed = None;
-        }
-        o.gutter_hot = on_gutter.filter(|_| o.gutter_passed.is_none());
-        if let Some((roof, _)) = o.gutter_hot {
-            hover_lit.retain(|id| *id != roof);
-        }
-        // A reveal under the pointer lights the same way, its strip in place of its wall (`reveals.rs`).
-        if !self.passive
-            && let Some(wall) = self.reveal.light(hovered, modify && hot_sweep.is_none())
-        {
-            hover_lit.retain(|id| *id != wall);
+        // A roof's gutter too: what a click takes is what lights (`by_camera.rs`). Another pane's stands while it has the pointer.
+        if !self.passive {
+            let hosts = o.light_parts(&model, hovered, modify, tabbed);
+            hover_lit.retain(|id| !hosts.contains(&Some(*id)));
+            // A reveal under the pointer lights the same way, its strip in place of its wall (`reveals.rs`).
+            if let Some(wall) = self.reveal.light(hovered, modify && hosts[0].is_none()) {
+                hover_lit.retain(|id| *id != wall);
+            }
         }
         for id in self.canvas.chain_members() {
             if !hover_lit.contains(&id) {
@@ -4167,10 +4137,7 @@ impl BimApp {
                 let picked: Vec<Id> = if chain.is_empty() { found.into_iter().collect() } else { chain };
                 let found = self.group_picks(&model, &picked, true);
                 self.pick_up(found.clone(), click_modifiers(ui));
-                self.sweep_pick_up(&model, &found);
-                self.reveal_pick_up(&found);
-                self.fascia_pick_up(&model, &found);
-                self.gutter_pick_up(&model, &found);
+                self.part_pick_up(&model, &found);
                 self.canvas.chain_clear();
             }
             Some(Some(id)) if demolish => self.demolish(id),
@@ -4217,23 +4184,10 @@ impl BimApp {
                 }
             }
             Some(_) if matches!(self.tool, Tool::Door | Tool::Window) => self.place_opening_3d(),
-            Some(_) if self.tool == Tool::WallSweep => self.place_sweep_held(),
-            Some(_) if self.tool == Tool::WallReveal => self.place_reveal(),
-            Some(_) if self.tool == Tool::Fascia => self.place_fascia_3d(),
-            Some(_) if matches!(self.tool, Tool::FasciaSegments { .. }) => self.fascia_segments_click(),
-            Some(_) if self.tool == Tool::Gutter => self.place_gutter_3d(),
-            Some(_) if self.tool == Tool::Downspout => self.place_downspout_3d(),
-            Some(_) if matches!(self.tool, Tool::SweepReturns { .. }) => self.sweep_return_click(),
-            Some(_) if matches!(self.tool, Tool::SweepWalls { .. }) => self.sweep_walls_click(),
+            Some(_) if by_camera::picks_by_camera(&self.tool) => self.camera_click(),
             Some(_) if arraying => {}
             Some(_) if editing => self.edit_click(edit_point, edit_hit),
-            Some(_) => {
-                self.status = Status {
-                    text: crate::lang::t("this tool works in plan views: open one from the Project Browser").into(),
-                    error: true,
-                    folders: Vec::new(),
-                }
-            }
+            Some(_) => self.click_unplaced(Sheet::View3D),
             None => {}
         }
         if let Some(r) = specify_click {
@@ -4300,14 +4254,8 @@ impl BimApp {
         }
         // The opening the Door or Window tool would place, as a shadow.
         self.paint_opening(&p, &screen);
-        self.paint_sweep(&p, &screen);
-        self.paint_reveal(&p, &screen);
-        self.paint_fascia_selected(&p, &screen);
-        self.paint_fascia(&p, &screen);
-        self.paint_gutter_selected(&p, &screen);
-        self.paint_gutter(&p, &screen);
-        self.paint_downspout(&p, &screen);
-        self.paint_sweep_edit(ui, &p, &screen, hover);
+        self.paint_by_camera(&p, &screen, true);
+        self.paint_sweep_edit(ui, &p, &screen, hover, true);
         let marks = self.connector_marks(ui, &model, hovered, None, &|q| Some(screen(q)).filter(|at| at.is_finite()));
         crate::connectors::paint(&p, &marks, hover);
         // The edit tool's point, the shadow of what it would move and the line to it; on a plane facing the camera, a word saying so.

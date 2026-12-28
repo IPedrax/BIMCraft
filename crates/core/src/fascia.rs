@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use crate::geom::{P2, Region};
 use crate::ids::Id;
 use crate::model::{Element, Model, RafterCut, Roof, TOL};
-use crate::view3d::P3;
+use crate::view3d::{P3, Sight};
 use crate::walls::sweeps::Built;
 
 pub mod level;
@@ -645,26 +645,29 @@ fn stretches(lines: &[Vec<P3>]) -> Vec<[P3; 2]> {
     lines.iter().flat_map(|l| l.windows(2).map(|w| [w[0], w[1]])).collect()
 }
 
-/// The line of a level eave or a gable's edge nearest pixel `at` of a 3D view seen by `cam`, within `within` pixels, of the roofs `shown`: the
+/// Whether edge `k` of roof `r` is one the view `sight` takes from the side it looks from ([`Sight::faces`]).
+pub(crate) fn faces(sight: &Sight, r: &Roof, k: usize) -> bool {
+    // The roof is on an edge's left.
+    r.edges().nth(k).is_some_and(|(a, b)| sight.faces((b - a).unit().perp() * -1.0))
+}
+
+/// The line of a level eave or a gable's edge nearest pixel `at` of a view as `sight` sees it (a 3D view by its camera, a section
+/// or an elevation cut to what it shows), within `within` pixels, of the roofs `shown`: the
 /// roof's id, the edge's number and the line on its edge ([`ORIGINS`]: its underside or its top, as Revit's two edges),
 /// what the Fascia tool picks there. Of two as near, the nearer the camera.
 pub fn eave_at(
     m: &Model,
-    cam: &crate::view3d::Camera,
+    sight: impl Into<Sight>,
     at: (f64, f64),
     within: f64,
     shown: &dyn Fn(Id) -> bool,
 ) -> Option<(Id, usize, FasciaAt)> {
+    let sight = sight.into();
     let mut best: Option<(f64, f64, Id, usize, FasciaAt)> = None;
     for rid in m.rare("roof") {
-        if !shown(rid) {
-            continue;
-        }
-        for EdgeLine { edge: k, at: line, line: [p, q], .. } in edge_lines(m, rid).iter().copied() {
-            let (p, q) = (cam.project(p), cam.project(q));
-            if ![p.0, p.1, p.2, q.0, q.1, q.2].iter().all(|v| v.is_finite()) {
-                continue;
-            }
+        let Some(Element::Roof(r)) = m.elements.get(rid).filter(|_| shown(rid)) else { continue };
+        for EdgeLine { edge: k, at: line, line: ends, .. } in edge_lines(m, rid).iter().copied() {
+            let Some([p, q]) = sight.line(ends).filter(|_| faces(&sight, r, k)) else { continue };
             let (a, b, c) = (P2(p.0, p.1), P2(q.0, q.1), P2(at.0, at.1));
             let gap = crate::geom::dist_to_segment(c, a, b);
             let near = p.2.max(q.2);
@@ -681,10 +684,10 @@ const RIGHT_ON: f64 = 3.0;
 
 /// Whether a click at pixel `at`, which found the edge `found`, goes to the edge `same` of that eave instead, the one the run
 /// is on: not where the cursor is right on `found`, nor where `same` is far off (three times the reach `within`).
-pub(crate) fn keeps_to(cam: &crate::view3d::Camera, at: (f64, f64), within: f64, found: &[[P3; 2]], same: &[[P3; 2]]) -> bool {
+pub(crate) fn keeps_to(sight: &Sight, at: (f64, f64), within: f64, found: &[[P3; 2]], same: &[[P3; 2]]) -> bool {
     let gap = |line: &[[P3; 2]]| {
         let gaps = line.iter().map(|s| {
-            let [p, q] = s.map(|p| cam.project(p));
+            let [p, q] = s.map(|p| sight.project(p));
             crate::geom::dist_to_segment(P2(at.0, at.1), P2(p.0, p.1), P2(q.0, q.1))
         });
         gaps.fold(f64::NAN, f64::min)
@@ -699,14 +702,15 @@ pub(crate) fn keeps_to(cam: &crate::view3d::Camera, at: (f64, f64), within: f64,
 /// off, it is the line found.
 pub fn eave_for(
     m: &Model,
-    cam: &crate::view3d::Camera,
+    sight: impl Into<Sight>,
     at: (f64, f64),
     within: f64,
     shown: &dyn Fn(Id) -> bool,
     type_name: &str,
     current: Option<(Id, crate::ids::Guid)>,
 ) -> Option<(Id, usize, FasciaAt)> {
-    let (id, k, line) = eave_at(m, cam, at, within, shown)?;
+    let sight = sight.into();
+    let (id, k, line) = eave_at(m, sight, at, within, shown)?;
     let found = Some((id, k, line));
     let Some(Element::Roof(r)) = m.elements.get(id) else { return found };
     let run = current.filter(|(roof, _)| *roof == id).and_then(|(_, guid)| r.fascias.iter().find(|f| f.guid == guid));
@@ -715,7 +719,7 @@ pub fn eave_for(
     if same == line || has {
         return found;
     }
-    let keeps = keeps_to(cam, at, within, &edge_line(m, id, k, line), &edge_line(m, id, k, same));
+    let keeps = keeps_to(&sight, at, within, &edge_line(m, id, k, line), &edge_line(m, id, k, same));
     if keeps { Some((id, k, same)) } else { found }
 }
 

@@ -5,9 +5,9 @@
 //! wall; a click then selects it, with its own Properties, and Delete takes it off, never the wall.
 
 use super::*;
+use bimcraft_core::walls::Axis;
 use bimcraft_core::walls::sweeps::reveals::{self, WallReveal};
 use bimcraft_core::walls::sweeps::{self, SweepFace};
-use bimcraft_core::walls::{self, Axis};
 use egui::ComboBox;
 use serde_json::Value;
 
@@ -89,48 +89,30 @@ impl BimApp {
         })
     }
 
-    /// The tool's look, and Modify's, at what is under pixel `at` of the 3D view showing `base`.
-    pub(super) fn reveal_hover(&mut self, base: &Model, at: Option<(f64, f64)>) {
+    /// The tool's look, and in the 3D view Modify's (a section's is [`Self::reveal_light_ray`]), at what is under the pointer.
+    pub(super) fn reveal_hover(&mut self, aim: &by_camera::Aim) {
         // Another pane has the pointer: what it found stands.
         if self.passive {
             return;
         }
-        let hit = at.filter(|_| matches!(self.tool, Tool::WallReveal | Tool::Modify)).and_then(|at| {
-            let cam = self.orbit.camera?;
-            let scene = self.orbit.scene.as_ref().map(|(_, s)| s.as_ref());
-            let hit = self.orbit.picker.as_ref()?.surface(scene, &cam, at)?;
+        let (base, sight) = (aim.model, aim.sight);
+        let level = sight.is_cut();
+        let hit = aim.on.filter(|_| self.tool == Tool::WallReveal || self.tool == Tool::Modify && !level).map(|hit| {
             // The usual pixels' reach, in mm where the pointer is.
-            let (a, b) = (cam.project(hit.at), cam.project([hit.at[0], hit.at[1], hit.at[2] + 100.0]));
+            let (a, b) = (sight.project(hit.at), sight.project([hit.at[0], hit.at[1], hit.at[2] + 100.0]));
             let px = f64::hypot(b.0 - a.0, b.1 - a.1) / 100.0;
-            Some((hit, if px > 1e-6 { (f64::from(crate::canvas::PICK) / px).min(500.0) } else { 0.0 }, crate::canvas::SNAP / px.max(1e-6)))
+            (hit, if px > 1e-6 { (f64::from(crate::canvas::PICK) / px).min(500.0) } else { 0.0 }, crate::canvas::SNAP / px.max(1e-6))
         });
-        self.reveal.under = hit
-            .as_ref()
-            .filter(|_| self.tool == Tool::Modify)
-            .and_then(|(h, tol, _)| Some((h.id, reveals::which(base, h.id, h.at, *tol)?)));
+        if !(level && self.tool == Tool::Modify) {
+            self.reveal.under = hit
+                .as_ref()
+                .filter(|_| self.tool == Tool::Modify)
+                .and_then(|(h, tol, _)| Some((h.id, reveals::which(base, h.id, h.at, *tol)?)));
+        }
         if self.tool != Tool::WallReveal {
             return;
         }
-        self.reveal.aim = hit.and_then(|(h, _, reach)| {
-            let w = base.wall(h.id)?;
-            let exterior = Axis::of(w).project(P2(h.at[0], h.at[1])).1 >= walls::centre(base, w);
-            let look = self.orbit.look(base);
-            self.reveal_aim_on(base, h.id, h.at, exterior, reach, &|w| look.shows(w))
-        });
-    }
-
-    /// The tool in a section or an elevation: the face the ray from `a` through `b` meets first of the walls
-    /// `under` the cursor, a snap's pixels `reach` mm, in a view that draws the walls `shown`.
-    pub(crate) fn reveal_hover_ray(
-        &mut self,
-        base: &Model,
-        ray: Option<(P3, P3)>,
-        reach: f64,
-        under: &dyn Fn(Id) -> bool,
-        shown: &dyn Fn(Id) -> bool,
-    ) {
-        let hit = ray.and_then(|(a, b)| sweeps::wall_on_ray(base, a, b, under));
-        self.reveal.aim = hit.and_then(|(id, at, exterior)| self.reveal_aim_on(base, id, at, exterior, reach, shown));
+        self.reveal.aim = hit.and_then(|(h, _, reach)| self.reveal_aim_on(base, h.id, h.at, h.exterior, reach, aim.shown));
     }
 
     /// Modify in a section or an elevation, the pointer on wall `hovered`: the reveal the ray from `a` through `b` meets on it,

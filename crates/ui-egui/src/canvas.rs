@@ -5772,24 +5772,11 @@ impl BimApp {
             self.dimension_refs_click(m, key, v, at, hovered);
             return;
         }
-        if let Tool::CurtainSegment { .. } = self.tool {
-            self.status = Status {
-                text: t("a segment is picked in a section, an elevation or the 3D view").into(),
-                error: true,
-                folders: Vec::new(),
-            };
+        if self.click_elsewhere(self.sheet) {
             return;
         }
-        if let Tool::CurtainGrid { way, .. } = self.tool {
-            if way == bimcraft_core::curtain::GridWay::Horizontal {
-                self.status = Status {
-                    text: t("a horizontal grid is placed in a section, an elevation or the 3D view").into(),
-                    error: true,
-                    folders: Vec::new(),
-                };
-            } else {
-                self.curtain_grid_click();
-            }
+        if let Tool::CurtainGrid { .. } = self.tool {
+            self.curtain_grid_click();
             return;
         }
         // A soffit sketch's padlock clicked: opened or shut, nothing drawn.
@@ -5803,55 +5790,22 @@ impl BimApp {
         // A drafting view is its own 2D sheet: what is dimensioned there names the view, not a level.
         let drafting = matches!(m.elements.get(key), Some(Element::DraftingView(_)));
         match &self.tool {
-            Tool::Table | Tool::Legend | Tool::NoteBlock => {}
-            Tool::WallSweep => {
-                self.status = Status {
-                    text: t("Wall: Sweep places in a 3D view, a section or an elevation: open one and click a wall.").into(),
-                    error: true,
-                    folders: Vec::new(),
-                };
-            }
-            Tool::WallReveal => {
-                self.status = Status { text: t(crate::orbit::reveals::REVEAL_ELSEWHERE).into(), error: true, folders: Vec::new() };
-            }
-            Tool::Fascia => {
-                self.status = Status {
-                    text: t("Roof: Fascia places in a 3D view: open one and click a roof's eave.").into(),
-                    error: true,
-                    folders: Vec::new(),
-                };
-            }
-            Tool::Downspout => {
-                self.status = Status {
-                    text: t("Roof: Downspout places in a 3D view: open one and click a gutter.").into(),
-                    error: true,
-                    folders: Vec::new(),
-                };
-            }
-            Tool::Gutter => {
-                self.status = Status {
-                    text: t("Roof: Gutter places in a 3D view: open one and click a roof's eave.").into(),
-                    error: true,
-                    folders: Vec::new(),
-                };
-            }
-            Tool::SweepReturns { .. } | Tool::SweepWalls { .. } => {
-                self.status =
-                    Status { text: t("Modify Returns and Add/Remove Walls work in a 3D view.").into(), error: true, folders: Vec::new() };
-            }
-            Tool::FasciaSegments { .. } => {
-                self.status = Status { text: t("Add/Remove Segments works in a 3D view.").into(), error: true, folders: Vec::new() };
-            }
+            // Not a plan's (`tool_views.rs`); what a drafting view takes of them it took already.
+            Tool::Table
+            | Tool::Legend
+            | Tool::NoteBlock
+            | Tool::GraphicLegend
+            | Tool::WallSweep
+            | Tool::WallReveal
+            | Tool::Fascia
+            | Tool::Gutter
+            | Tool::Downspout
+            | Tool::SweepReturns { .. }
+            | Tool::SweepWalls { .. }
+            | Tool::FasciaSegments { .. } => {}
             &Tool::RoofEdge { slopes } if self.sketch.is_some() => {
                 let hit = self.sketch.as_ref().and_then(|sk| sk.line_at(v.mm(at), f64::from(PICK) / v.scale));
                 self.slope_sketch_line(hit, slopes);
-            }
-            Tool::GraphicLegend => {
-                self.status = Status {
-                    text: crate::lang::t("Graphic Legend is placed in a drafting view: open one from the Project Browser.").into(),
-                    error: true,
-                    folders: Vec::new(),
-                };
             }
             &Tool::Vertex { delete } if self.sketch.is_some() => self.vertex_click(None, v.mm(at), f64::from(PICK) / v.scale, delete),
             Tool::Split | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::Offset if self.sketch.is_some() => {

@@ -68,6 +68,11 @@ fn segment_aim(base: &Model, roof: Id, n: usize, edge: usize) -> Option<FasciaAi
     Some(FasciaAim { roof, edge, at: f.at, line, command, params, removing, other_way: false })
 }
 
+/// Whether pixel `at` is on an eave or a gable's edge (of roof `of`, if given), whichever way it faces the view of `aim`.
+pub(super) fn on_an_edge(aim: &by_camera::Aim, at: (f64, f64), of: Option<Id>) -> bool {
+    fascia::eave_at(aim.model, aim.sight.uncut(), at, REACH, &|id| of.is_none_or(|r| r == id) && (aim.shown)(id)).is_some()
+}
+
 /// The three ways the foot of a board up a gable is cut, as its End Cut lists them.
 const VERTICAL: &str = msg!("Vertical");
 const HORIZONTAL: &str = msg!("Horizontal");
@@ -208,12 +213,12 @@ impl BimApp {
         }
     }
 
-    /// Roof: Fascia's aim at pixel `at` of the 3D view showing `base`; none while another tool is on or off every eave.
-    pub(super) fn fascia_hover(&mut self, base: &Model, at: Option<(f64, f64)>) {
+    /// Roof: Fascia's aim, and Add/Remove Segments', in the view of `aim`; none while another tool is on or off every eave.
+    pub(super) fn fascia_hover(&mut self, aim: &by_camera::Aim) {
+        let base = aim.model;
         if let Tool::FasciaSegments { roof, fascia: n } = self.tool {
-            let cam = self.orbit.camera;
-            self.orbit.fascia = at.zip(cam).and_then(|(at, cam)| {
-                let (r, edge, _) = fascia::eave_at(base, &cam, at, REACH, &|id| id == roof)?;
+            self.orbit.fascia = aim.at.and_then(|at| {
+                let (r, edge, _) = fascia::eave_at(base, aim.sight, at, REACH, &|id| id == roof && (aim.shown)(id))?;
                 segment_aim(base, r, n, edge)
             });
             return;
@@ -223,10 +228,9 @@ impl BimApp {
             self.fascia_current = None;
             return;
         }
-        let cam = self.orbit.camera;
         let type_name = self.fascia_type().unwrap_or_default();
-        self.orbit.fascia = at.zip(cam).and_then(|(at, cam)| {
-            let (roof, edge, line) = fascia::eave_for(base, &cam, at, REACH, &|_| true, &type_name, self.fascia_current)?;
+        self.orbit.fascia = aim.at.and_then(|at| {
+            let (roof, edge, line) = fascia::eave_for(base, aim.sight, at, REACH, aim.shown, &type_name, self.fascia_current)?;
             self.fascia_aim(base, roof, edge, line)
         });
     }
@@ -236,7 +240,7 @@ impl BimApp {
     /// profile there.
     fn fascia_aim(&self, base: &Model, roof: Id, edge: usize, at: FasciaAt) -> Option<FasciaAim> {
         let Some(Element::Roof(r)) = base.elements.get(roof) else { return None };
-        // With no type yet the eave lights all the same; the click makes one or says what is missing (`place_fascia_3d`).
+        // With no type yet the eave lights all the same; the click makes one or says what is missing (`place_fascia`).
         let type_name = self.fascia_type().unwrap_or_default();
         let gable = self.fascia_gable;
         let on_eave = fascia::eave_line(base, roof, edge, at).is_some();
@@ -337,9 +341,9 @@ impl BimApp {
         }
     }
 
-    /// A click of Roof: Fascia in the 3D view: the eave under the cursor given its fascia, or one it has taken off. Says why
+    /// A click of Roof: Fascia: the eave under the cursor given its fascia, or one it has taken off. Says why
     /// where it can't be.
-    pub(crate) fn place_fascia_3d(&mut self) {
+    pub(crate) fn place_fascia(&mut self) {
         // With no fascia type, the click makes one of the project's first loaded profile; with none loaded, says what to do.
         let first = if self.fascia_wants_type() { self.fascia_profiles().first().and_then(|p| self.fascia_type_of(p)) } else { None };
         if self.fascia_wants_type() && first.is_none() {

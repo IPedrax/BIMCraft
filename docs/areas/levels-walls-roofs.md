@@ -177,7 +177,7 @@ height on the face it is on (`sweeps::preview`, the same mesh the wall will draw
 Options Bar (`sweeps::profiles`); a click runs `wall_sweep`. Horizontal or Vertical (`sweep_vertical`). In a section or an elevation (`section.rs`) it places on the face the
 cursor's ray into the view meets first (`sweeps::wall_on_ray`), of the walls the view shows (the one the picture has under
 the cursor, else any the view doesn't hide) and each face as far as it runs, shown and placed the same way. Modify Returns and
-Add/Remove Walls work in 3D views; in a section their prompt says so. After the first click the
+Add/Remove Walls work in the same views ([the tools that pick by a view's camera](desktop.md#tools-that-pick-by-a-views-camera)). After the first click the
 sweep's height in the model is held for the walls clicked after it, so their corners meet, until Restart Wall Sweep (Place
 Wall Sweep's Placement panel, with Horizontal and Vertical). A click on a sweep in Modify selects it with its wall
 (`walls/sweep_ends.rs`'s `which`; a vertical one where it stands up the face), lit alone, and brings Modify | Wall Sweeps (`orbit/sweep_edit.rs`): Add/Remove Walls runs
@@ -185,7 +185,7 @@ the same sweep along a wall clicked, at the same height, or takes it off a wall 
 Options in the Options Bar (Straight Cut or Return, and the Angle, as Revit's), marks the free end of the sweep nearest the cursor (`sweep_ends::ends`: each
 piece's two ends, where they stand, which way they point out, whether they are free and returned; vertical sweeps have
 none), the pointer a utility-knife cutter drawn in code, and a click runs `wall_sweep_returns` for that end at the Angle; Esc
-goes back to the sweep selected. A selected sweep's ends at the wall's start and end have grips; a drag along the wall runs
+goes back to the sweep selected. A selected sweep's ends at the wall's start and end have grips in a 3D view; a drag along the wall runs
 `wall_sweep_extent`, shortening or lengthening it, its return going with it; dragged past the other end it goes on past
 it, as in Revit, and the sweep runs between the two, but the two ends never meet in one point (within 1.6 mm). Delete with
 a sweep picked takes that sweep off, never the wall (`wall_sweep_remove`). While a sweep is in hand the Properties palette is its own, laid out as Revit's for a Wall Sweep (`sweep_properties`): the type selector (Wall Sweep over its "Family : Type"), Wall Sweeps (1) and Edit Type (its profile family's type), then Constraints (Offset From Wall, its wall's Level read only, Offset From Level or Distance Along Wall of a vertical one), Dimensions (Length, read only), Identity Data (Comments and Mark, `WallSweep::comments` and `mark`), Phasing (its wall's phases, read only) and Other (Face, Flip, Material, By Wall the wall's look); each change is one `wall_sweep_set`. In Modify the sweep under the pointer lights alone, over its wall, as Revit preselects it (`sweep_edit::hovered_sweep`); Tab goes on to the wall, and a click then takes the wall. In the 3D view the house and the navigation bar go under the Options Bar where it reaches over the house (`nav_corner`).
@@ -273,7 +273,7 @@ the profile family or of the fascia type follows, and Purge keeps a fascia type 
 the desktop, Roof on the ribbon is one button, as Revit's: its kinds are under its name (Roof by Footprint, Roof by
 Extrusion, Roof by Face, a rule, Roof: Fascia), with no button of its own for Roof by Extrusion, and the Build panel's list
 and BIMCraft's Tools palette, which have no drop-down, list each as a row, Roof by Face after Roof by Extrusion. Roof:
-Fascia works in a 3D view
+Fascia works in a 3D view, a section or an elevation
 (`orbit/fascias.rs`): the level eave nearest the cursor, within 10 pixels (`fascia::eave_at`), over both of the eave's lines
 (its underside and its top, as Revit offers a roof edge's two), lights along the whole eave in the canvas's pre-selection
 colour, as Revit lights what a click picks, with no halftone. The Type Selector picks the fascia type and Edit Type sets its
@@ -355,7 +355,7 @@ switch, as in Revit. They draw, cut and are checked as fascias are (`gutter::che
 `MAX_GUTTER_TRIANGLES`). Gutters are Roofs > Gutters (`roofgutter`), a subcategory a view shows or hides as Revit's
 (`Look::gutters_hidden`, the pieces packed as `visibility::GUTTER`), and `schedule {category: gutter}` lists them, a row for
 each (type, length, mark, roof, level). In the desktop, Roof: Gutter is the row after Fascia under Roof
-(`orbit/gutters.rs`): the edge nearest the cursor (`gutter::host_at`), a roof's eave at its underside or top or any edge of
+(`orbit/gutters.rs`), and works in the same views: the edge nearest the cursor (`gutter::host_at`), a roof's eave at its underside or top or any edge of
 a fascia, lights along its whole length in the pre-selection colour, as Fascia's does, with no halftone. The Type Selector
 picks the gutter type and Edit Type sets its Profile and Material (Gutter Type Properties); the Options Bar has nothing of
 its own, as Revit's. The first click starts a gutter of that type on that edge and the clicks after add their eaves to it,
@@ -365,7 +365,7 @@ the error colour and takes it off. Each end that isn't mitred is closed by an en
 trough, and only where it is a fair share of the profile's height), so a profile drawn solid, or upside down, has none. There
 is no setting for it. A new project has four gutter types in copper (`gutter/starters.rs`): Half Round 5 in, the first and so
 the tool's default, Half Round 6 in, K-Style 5 in and K-Style 6 in. A project without them
-takes them with `gutter_starters`, which the tool's first click runs where the project has no gutter type. A click on a placed gutter in the 3D view picks it and
+takes them with `gutter_starters`, which the tool's first click runs where the project has no gutter type. A click on a placed gutter in one of these views picks it and
 not its roof (`gutter::which`), as a fascia is picked: its Properties, the two flips, and
 Delete, which takes it alone and leaves nothing selected. It lights under the pointer in place of its roof, and Tab goes on to
 the roof. A note says how many downspouts went with a gutter. The tool
@@ -390,7 +390,7 @@ the copy's roof and wall; two can't be placed within a pipe's width of each othe
 with its roof when that is deleted, and stays out of groups. Its type (`types.downspout`)
 is round or rectangular, a size and a material; a new project has Round 3 in. It draws in 3D, sections and plans, is a
 category of its own with a schedule (type, level, length, mark), and exports as an IfcPipeSegment. In the desktop, Roof:
-Downspout follows Gutter under Roof (`orbit/downspouts.rs`): in a 3D view the line it will run down lights where the cursor
+Downspout follows Gutter under Roof (`orbit/downspouts.rs`): in a 3D view, a section or an elevation the line it will run down lights where the cursor
 is on a gutter, and a click places it. Left out: hangers and straps, conductor heads, any sizing or slope check, drains
 beyond the foot, and trim or sweeps on the wall in its way.
 

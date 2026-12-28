@@ -1141,7 +1141,7 @@ Tests: `surface_pattern_tests.rs`, `component_paint_plan_tests.rs`.
 ## The 3D scene's modules
 
 `view3d.rs` is the 3D scene, its software rasterizer and picking; `view3d/background.rs` its background; `view3d/light.rs` its light
-and `view3d/shadow.rs` its shadows; `view3d/gpu.rs` its graphics card mesh and picking; `view3d/caps.rs` what a section box cuts, filled; `view3d/tris.rs` its triangles, each shape held once.
+and `view3d/shadow.rs` its shadows; `view3d/gpu.rs` its graphics card mesh and picking; `view3d/caps.rs` what a section box cuts, filled; `view3d/tris.rs` its triangles, each shape held once; `view3d/sight.rs` how a view sees an edge a tool picks.
 
 ## A 3D view's background
 
