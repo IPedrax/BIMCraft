@@ -1050,7 +1050,7 @@ msgstr "Кухонна мийка"
 
 #: crates/core/src/schedule.rs:1881
 msgid "Landings"
-msgstr ""
+msgstr "Сходові майданчики"
 
 #: crates/core/src/family.rs:5567
 msgid "Leaf Material"
@@ -2129,7 +2129,7 @@ msgstr "Сходи"
 
 #: crates/core/src/ready_made.rs:158
 msgid "Stair Schedule"
-msgstr ""
+msgstr "Відомість сходів"
 
 #: crates/core/src/routing/starters.rs:660
 msgid "Standard"
@@ -2266,7 +2266,7 @@ msgstr "Проступ"
 
 #: crates/core/src/schedule.rs:1879
 msgid "Treads"
-msgstr ""
+msgstr "Проступи"
 
 #: crates/core/src/panel_schedule.rs:271
 #: crates/core/src/panel_schedule.rs:276
@@ -2549,11 +2549,11 @@ msgstr "просторовий"
 
 #: crates/core/src/model.rs:15495
 msgid "{count} risers at {each} = {total}"
-msgstr ""
+msgstr "Підсходинок: {count} по {each} = {total}"
 
 #: crates/core/src/model.rs:15497
 msgid "{count} treads at {each} = {total}"
-msgstr ""
+msgstr "Проступів: {count} по {each} = {total}"
 
 #: crates/core/src/starters/sheet.rs:65
 #~ msgid "Project number"

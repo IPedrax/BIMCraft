@@ -86,8 +86,9 @@ mod tests {
         let mut s = house();
         let t = make(&mut s, "window_schedule");
         assert_eq!(t["columns"], json!(["Type Mark", "Count", "Width", "Height", "Head Height", "Operation", "Type", "Comments"]));
-        assert_eq!(column(&t, "Count"), [json!(1.0), json!(2.0)]);
-        assert_eq!(column(&t, "Width"), [json!(1200.0), json!(600.0)]);
+        // By the numbers in their types: Fixed 600 x 900, then Fixed 1200 x 1500.
+        assert_eq!(column(&t, "Count"), [json!(2.0), json!(1.0)]);
+        assert_eq!(column(&t, "Width"), [json!(600.0), json!(1200.0)]);
         assert_eq!(t["totals"][1], 3.0);
         // It needs nothing of the project's.
         assert!(parameters(&s).is_empty());
