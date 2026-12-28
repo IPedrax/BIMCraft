@@ -7776,7 +7776,8 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // 45 railings over a landing: how each rail meets the posts, its fittings and caps, and a railing over a closed stringer.
     // 49 what a stair's foot newel stands on, a landing newel's drop, and which end of a family's baluster grows.
     // 50 changes to a railing's parts kept by their place along it, posts moved and added, and a landing joined its own way.
-    assert_eq!(FORMAT, 50);
+    // 51 what a rail is for and its brackets.
+    assert_eq!(FORMAT, 51);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
