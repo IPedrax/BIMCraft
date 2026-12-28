@@ -401,8 +401,9 @@ boundary + openings, level?, type?, offset?, slope?, arrow?}` makes one: `sketch
 Revit's Pick Roof Edges and Pick Walls, each loop a list of picks (`{roof, edge}`, `{wall, face?}` with `face` a wall's
 `exterior-finish` by default, `interior-finish` or a core face, or a drawn `[[x,y],[x,y]]`), each pick the line it lies on,
 trimmed to meet the next (`soffit::lines_of_loops`), so the roof's edges and the walls' outer faces make a ring with the
-house as its hole. Without `offset`, a soffit picked on a roof hangs at the underside of the first eave picked
-(`soffit::eave_offset`), else at its level. It slopes as a floor does: `slope` degrees along a slope `arrow`, or a sketch line with `defines_slope`
+house as its hole. Without `offset`, a soffit picked on a roof has its top at the underside of the first eave
+picked (`soffit::eave_offset`), its underside its thickness lower, plumb (`soffit::under_eave`), so the board is under the
+rafter tails; else it is at its level. It slopes as a floor does: `slope` degrees along a slope `arrow`, or a sketch line with `defines_slope`
 and `slope`, made into an arrow from its middle square across it into the outline (`soffit::arrow_of`); its slab is its
 thickness plumb over its underside, so thicker in plan by 1 / cos of the slope, and its slope is at most `MAX_SLOPE`, as a roof's.
 As Revit locks only the lines Pick Roof Edges and Pick Walls make, a line is locked only when it was picked (each pick of
@@ -414,6 +415,8 @@ eaves on one line); Edit Boundary keeps the locks of the lines it keeps (by thei
 and adds those `picked` names, and `modify {locks}` takes locks off, as Revit's padlock opens. After every command
 (`soffit::keep`, from the engine) a locked line is moved onto where its host is now and its neighbours run on along
 themselves to meet it again, so the soffit follows the roof and walls it was picked on; undo takes both back together. A
+soffit locked to an eave goes up and down with that eave (`eave_rise`: the roof's offset, its level or its slope changed),
+its height under the eave whatever it was: a typed height, or another type's thickness, doesn't unhook it. A
 soffit moved or redrawn by the command keeps only the locks that still hold; one the command made (a copy, a paste) keeps
 each lock that still lies along its host, takes the edge or face it lies along now (the roof copied with it), or lets go,
 and is never pulled back to the original's roof. A wall flipped keeps the soffit on the side it was on: the lock names the
@@ -427,17 +430,19 @@ Insert from File take it; groups don't (it follows its hosts). A floor plan draw
 passes through it and seen below the cut, down to the view depth; a ceiling plan draws it over the cut up to the range's
 top; the 3D view draws its slab in the ceiling colour; IFC writes an `IfcCovering` of `.USERDEFINED.` type `Soffit` with
 its covering quantities; schedules list it as "soffit". In the desktop, Roof: Soffit (under Roof, after Roof: Fascia) opens
-Create Soffit Boundary at once in a plan or a ceiling plan, with the Draw panel, Pick Walls and Pick Roof Edges: the roof
+Create Soffit Boundary at once in a plan or a ceiling plan, on Pick Roof Edges where the project has a roof, with the Draw
+panel, Pick Walls and Pick Roof Edges: the roof
 edge nearest the pointer (`soffit::roof_edge_near`, any edge, eave or rake) lights along its whole length in the
 pre-selection colour, a 6 px strip with a halo and no halftone, and a click puts a line on it; Finish sends the lines Pick
 Walls and Pick Roof Edges made as `picked` (a line drawn along an edge is not locked, as in Revit). Boundary Line and Slope
 Arrow head the Draw panel, as Revit's: Slope Arrow draws the sketch's arrow, tail then head, at the Options Bar's Slope, and
 Finish sends it as `arrow` and `slope` (Edit Boundary as a `modify` after). The Options Bar has the Height Offset From Level,
-which the first eave picked sets to its underside until a height is typed in that sketch (an eave picked at another height
+which the first eave picked sets, the board under it, until a height is typed in that sketch (an eave picked at another height
 says so; the next sketch starts at 0 again),
 and the Type Selector the soffit types; Finish makes it, and Edit Boundary redraws it. A wall picked across
 two roof edges that the eave between them already joins runs on to both, and they are cut there (`Sketch::close_on_roof`), so
-one eave's strip closes without trims. Started in a 3D view or a section, the tool says in the error box to open a plan. Revit's sketch padlocks: the line
+one eave's strip closes without trims. Finish says so when the soffit is outside the plan's view range
+(`render::soffit_in_range`), as most over the cut are. Started in a 3D view or a section, the tool says in the error box to open a plan. Revit's sketch padlocks: the line
 just picked and each line selected that lies along a roof's edge or a wall's face shows a padlock beside its middle, shut
 when locked (Pick Roof Edges' and Pick Walls' lines come in shut while the Options Bar's Lock is on; a drawn line comes in
 open), and what it lies along drawn dashed (`soffit::reference_of`); a click opens or shuts it, Finish locks the shut ones,

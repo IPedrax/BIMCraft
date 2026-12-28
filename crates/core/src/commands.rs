@@ -1344,7 +1344,7 @@ pub static ALL: &[Command] = &[
         &[],
         "{sketch?: [[[x,y],[x,y]],…] | loops?: [[pick, …], …] | boundary?: [[x,y],…], openings?, level?, type?, offset?, slope?, \
          arrow?: [[x,y],[x,y]]} a roof soffit (Revit's Roof: Soffit, category Roof Soffits): a slab sketched under a roof's eaves, \
-         its underside `offset` mm above its level (Height Offset From Level; left out, at the underside of the first eave picked, \
+         its underside `offset` mm above its level (Height Offset From Level; left out, its thickness under the first eave picked, \
          else at the level), its `type`'s layers under it (`type \
          {category: soffit, …}`). Its outline is a `sketch` (an outline and its holes, as a floor's), or `loops` of picks as \
          Pick Roof Edges and Pick Walls make them, each pick a roof's edge `{roof, edge}` (numbered as `gables` numbers them), \
@@ -17971,10 +17971,11 @@ fn soffit(s: &mut Session, p: &Value) -> R {
         None => said.map(|(_, a)| a),
     };
     let slope = num(c, p, "slope")?.or(said.map(|(s, _)| s)).unwrap_or(0.0);
-    let offset = num(c, p, "offset")?.or_else(|| crate::soffit::eave_offset(m, level, &hosts)).unwrap_or(0.0);
     if slope.abs() > MAX_SLOPE {
         return Err(bad(c, format!("`slope` must be from -{MAX_SLOPE}° to {MAX_SLOPE}°")));
     }
+    let eave = || crate::soffit::eave_offset(m, level, &hosts).map(|z| crate::soffit::under_eave(m, z, &type_name, slope));
+    let offset = num(c, p, "offset")?.or_else(eave).unwrap_or(0.0);
     let locks = crate::soffit::locks_of(m, &sketch, &picked, &hosts);
     let area = m2(geom::area(&boundary) - openings.iter().map(|o| geom::area(o).abs()).sum::<f64>());
     let so = crate::soffit::Soffit {
@@ -39659,7 +39660,7 @@ pub(crate) fn lift(c: &str, s: &mut Session, ids: &[Id], dz: f64) -> Result<(), 
 }
 
 /// A height to the micron.
-fn micron_z(z: f64) -> f64 {
+pub(crate) fn micron_z(z: f64) -> f64 {
     (z * 1e3).round() / 1e3 + 0.0
 }
 

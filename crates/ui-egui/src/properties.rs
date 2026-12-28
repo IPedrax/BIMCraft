@@ -1178,6 +1178,7 @@ pub(crate) fn icon(category: &str) -> Icon {
         "viewport" => Icon::PlaceView,
         "elevation" => Icon::Elevation,
         "tag" => Icon::Tag,
+        "soffit" => Icon::Soffit,
         "fascia" => Icon::Fascia,
         "dormercut" => Icon::DormerCut,
         "gutter" => Icon::Gutter,
