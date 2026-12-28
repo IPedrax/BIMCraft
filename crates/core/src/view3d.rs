@@ -29,7 +29,7 @@ thread_local! {
 }
 
 /// Shared CPU rendering workers, bounded so background work leaves input and I/O capacity.
-fn render_pool() -> Option<&'static rayon::ThreadPool> {
+pub(crate) fn render_pool() -> Option<&'static rayon::ThreadPool> {
     #[cfg(test)]
     if SERIAL_RENDERING.with(|serial| serial.get()) {
         return None;
