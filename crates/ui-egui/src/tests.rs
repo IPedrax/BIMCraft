@@ -9804,6 +9804,7 @@ mod select_instances;
 mod sheet_borders;
 mod sheet_fit;
 
+mod tool_tabs;
 mod topo_perf;
 mod view3d_tools;
 mod window_drag;

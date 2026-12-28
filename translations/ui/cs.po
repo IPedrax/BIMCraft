@@ -6648,6 +6648,10 @@ msgstr ""
 msgid "Click a stair or a ramp for a railing down each side, or the start of a path."
 msgstr "Klikněte na schodiště nebo rampu pro umístění zábradlí po obou stranách, případně na počátek trasy."
 
+#: crates/ui-egui/src/lib.rs:11362
+msgid "Click a straight line, a wall or a grid: the new line runs along it, beside it by the Offset."
+msgstr ""
+
 #: crates/ui-egui/src/canvas.rs:5995
 #: crates/ui-egui/src/lib.rs:11477
 msgid "Click a straight wall, a line or a slab's edge for the elevation to look at."
@@ -19560,6 +19564,10 @@ msgstr ""
 msgid "Line: a line between each two points clicked"
 msgstr "Čára: úsečka mezi každými dvěma body kliknutí"
 
+#: crates/ui-egui/src/draw.rs:592
+msgid "Line: click the line's two ends"
+msgstr ""
+
 #: crates/ui-egui/src/editor/document.rs:3498
 msgid "Line: draw lines in the plan, in the Subcategory beside it: profile lines, or symbolic profile lines"
 msgstr ""
@@ -25468,6 +25476,14 @@ msgstr "Vybrat čáry: klikněte na čáru, stěnu nebo osnovu pro kreslení pod
 #: crates/ui-egui/src/editor/line_tool.rs:272
 #: crates/ui-egui/src/editor/line_tool.rs:388
 msgid "Pick Lines: click a reference plane, a reference line or a line drawn, to draw along it."
+msgstr ""
+
+#: crates/ui-egui/src/draw.rs:593
+msgid "Pick Lines: click a straight line, a wall or a grid to run along it (beside it, with Offset)"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:6036
+msgid "Pick Lines: click a straight line, a wall or a grid to run along."
 msgstr ""
 
 #: crates/core/src/commands.rs:141
@@ -34789,6 +34805,10 @@ msgstr ""
 msgid "Tag on Placement"
 msgstr ""
 
+#: crates/ui-egui/src/tool_tab.rs:50
+msgid "Tag on Placement: this plan tags each one as it is placed (its Tag as You Draw)"
+msgstr ""
+
 #: crates/ui-egui/src/revisions.rs:136
 msgid "Tag only"
 msgstr ""
@@ -34812,6 +34832,10 @@ msgstr "Opatřený prvek popiskou"
 
 #: crates/ui-egui/src/tagcheck.rs:116
 msgid "Tagged twice: {}"
+msgstr ""
+
+#: crates/ui-egui/src/tool_tab.rs:55
+msgid "Tags are placed as you draw in a plan."
 msgstr ""
 
 #: crates/ui-egui/src/tagtypes.rs:386
@@ -37416,6 +37440,10 @@ msgstr "Zde není podhled, na který by se dal umístit."
 
 #: crates/ui-egui/src/lib.rs:10814
 msgid "There's no floor, roof or toposolid here to place it on."
+msgstr ""
+
+#: crates/ui-egui/src/tool_tab.rs:56
+msgid "There's no tag type for these yet: make one in Tag Types."
 msgstr ""
 
 #: crates/core/src/graphics.rs:264

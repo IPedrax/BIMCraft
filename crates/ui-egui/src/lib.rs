@@ -191,6 +191,7 @@ mod tests;
 mod textformat;
 mod texttypes;
 mod titlebar;
+mod tool_tab;
 mod triad;
 mod typeprops;
 mod underlay;
@@ -3778,6 +3779,74 @@ impl BimApp {
         }
     }
 
+    /// Whether `tool` has a green tab: one with choices of its own to show there, or a mode that has to be finished. A tool that
+    /// would only show the Modify tab's ordinary panels leaves the ribbon on the tab it was started from, where the next tool is
+    /// one click away; the Options Bar still names it.
+    pub(crate) fn tool_tab(tool: &Tool) -> bool {
+        !matches!(
+            tool,
+            Tool::Downspout
+                | Tool::Room
+                | Tool::Area
+                | Tool::ScopeBox(_)
+                | Tool::DetailGroup
+                | Tool::ModelGroup
+                | Tool::RepeatingDetail(_)
+                | Tool::Text
+                | Tool::Table
+                | Tool::Legend
+                | Tool::GraphicLegend
+                | Tool::NoteBlock
+                | Tool::Spot
+                | Tool::SpotSlope
+                | Tool::SpotCoordinate(_)
+                | Tool::NorthArrow
+                | Tool::Measure(_)
+                | Tool::LabelContours(..)
+                | Tool::GroundHeight
+                | Tool::InterpolatePoint(..)
+                | Tool::Grade(..)
+                | Tool::Excavate(..)
+                | Tool::CurbEdges(_)
+                | Tool::AnalysisLegend
+                | Tool::IrrigationLegend
+                | Tool::Tag
+                | Tool::MaterialTag
+                | Tool::Keynote
+                | Tool::FramingCallout(_)
+                | Tool::FramingTag
+                | Tool::Section(_)
+                | Tool::DetailView(_)
+                | Tool::Elevation
+                | Tool::Camera(_)
+                | Tool::Dormer
+                | Tool::Paint
+                | Tool::Unpaint
+                | Tool::ConnectInto(_)
+                | Tool::PickNewHost
+                | Tool::Level
+        )
+    }
+
+    /// The few panels of its own a placing tool adds to its green tab, where the Modify tab's panels leave room.
+    fn tool_panels(&mut self, ui: &mut Ui) {
+        if self.datum_tool() {
+            self.datum_panel(ui);
+        } else if self.placing_tool() {
+            self.placing_panels(ui);
+        } else if matches!(self.tool, Tool::Dimension(..) | Tool::Angular(_) | Tool::Round(..)) {
+            self.dimension_panel(ui);
+        }
+    }
+
+    /// The green tab's name, when there is one to show: [`Self::context`], but for a tool with nothing of its own.
+    pub(crate) fn context_tab(&self) -> Option<String> {
+        if self.sketch.is_none() && self.place_title(&self.tool).is_some() && !Self::tool_tab(&self.tool) {
+            return None;
+        }
+        self.context()
+    }
+
     /// Bring the contextual tab up, as Revit does for a tool or a selection.
     fn raise_context(&mut self) {
         if self.tab != Tab::Context {
@@ -4367,7 +4436,7 @@ impl BimApp {
         }
         // A split without a window on an edge, or fewer than two views, is the tabbed view again.
         self.settle_arrange();
-        if self.tab == Tab::Context && self.context().is_none() {
+        if self.tab == Tab::Context && self.context_tab().is_none() {
             self.tab = self.back;
         }
     }
@@ -5593,7 +5662,7 @@ impl BimApp {
             let m = &self.session.model;
             self.selection.retain(|id| tool == Tool::WallReveal && m.wall(*id).is_some());
         }
-        if tool != Tool::Modify && !picks {
+        if tool != Tool::Modify && !picks && (self.sketch.is_some() || Self::tool_tab(&tool)) {
             self.raise_context();
         }
         self.typed.clear();
@@ -7501,7 +7570,7 @@ impl BimApp {
                 // The tab that has just been picked (or a contextual tab that has just come) is brought into view: the row
                 // scrolls in a window too narrow for it, and its last tabs are out of sight.
                 let seen = UiId::unique("ribbon-tab-seen");
-                let context = self.context();
+                let context = self.context_tab();
                 let now = (tab_key(self.tab), context.clone());
                 let changed = ui.ctx().data(|d| d.get_temp::<(u64, Option<String>)>(seen)).as_ref() != Some(&now);
                 // A contextual tab that has just come shows, even while another tab stays picked.
@@ -8009,7 +8078,7 @@ impl BimApp {
                 }
                 ribbon::rows(ui, |ui| self.select_panel(ui));
                 ribbon::skip_select(true);
-                let context = self.context();
+                let context = self.context_tab();
                 if let Some(name) = &context {
                     ui.add_space(8.0);
                     ui.label(RichText::new(name).color(pal().context).strong());
@@ -9510,6 +9579,10 @@ impl BimApp {
             return;
         }
         self.sketch_starters(ui);
+        // Down the Tools palette, and in a list, the tool's own choices come first: at the end they would be out of sight.
+        if ribbon::listing() {
+            self.tool_panels(ui);
+        }
         if self.rehost_selected() {
             panel(ui, msg!("Host"), |ui| {
                 let tip = msg!(
@@ -10221,6 +10294,10 @@ impl BimApp {
                 self.set_tool(Tool::Unpaint);
             }
         });
+        // A tool's own few choices fill the room the Modify tab's panels leave, after them.
+        if !ribbon::listing() {
+            self.tool_panels(ui);
+        }
         self.mode_panel(ui);
     }
 
@@ -10312,10 +10389,13 @@ impl BimApp {
             if let Some(name) = self.context()
                 && (!style::archicad() || ui.available_width() > 760.)
             {
-                // Painted: the tab already names it for screen readers.
+                // Painted: the tab already names it for screen readers. A tool with no green tab is named here alone.
                 let font = FontId::proportional(13.0);
                 let size = ui.painter().layout_no_wrap(name.clone(), font.clone(), pal().text).size();
-                let (r, _) = ui.allocate_exact_size(size, Sense::hover());
+                let (r, named) = ui.allocate_exact_size(size, Sense::hover());
+                if self.context_tab().is_none() {
+                    named.widget_info(|| WidgetInfo::labeled(Role::Label, true, &name));
+                }
                 ui.painter().text(r.left_center(), Align2::LEFT_CENTER, name, font, pal().text);
                 ui.separator();
             }
@@ -10339,6 +10419,9 @@ impl BimApp {
             }
             match self.tool {
                 Tool::Wall(_) => self.wall_options(ui),
+                Tool::ReferencePlane(_) | Tool::Grid(_) | Tool::RoomSeparator(_) if self.profile != crate::style::Profile::Rev => {
+                    self.datum_offset(ui);
+                }
                 Tool::SweepReturns { .. } => self.sweep_return_options(ui),
                 Tool::Linework => self.linework_options(ui),
                 Tool::DetailGroup => self.group_options(ui),
@@ -11359,6 +11442,9 @@ impl BimApp {
             Tool::Gutter => msg!("In a 3D view, click a fascia or a roof's level eave to hang a gutter along it."),
             Tool::Soffit => msg!("Click in the plan to sketch the soffit's boundary."),
             Tool::Room => msg!("Click inside walls to place a room; the outline shows the room you'd get."),
+            Tool::ReferencePlane(_) | Tool::Grid(_) | Tool::RoomSeparator(_) if self.drawing.datum == draw::Shape::PickLines => {
+                msg!("Click a straight line, a wall or a grid: the new line runs along it, beside it by the Offset.")
+            }
             Tool::RoomSeparator(None) => msg!("Click the separation line's start."),
             Tool::Area if self.areas.name.trim().is_empty() => {
                 msg!("Type the area's name on the Options Bar, then click inside a loop of area lines.")
