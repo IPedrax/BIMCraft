@@ -147,7 +147,7 @@ fn the_site_tab_has_the_ground_and_the_context_and_massing_keeps_the_masses() {
     }
     press(&mut h, "Massing");
     assert!(h.query_by_label("Mass").is_some());
-    for label in ["Property Line", "Import from OpenStreetMap", "Build Shell"] {
+    for label in ["Property Line", "Import from OpenStreetMap", "Build Shell", "Indoor Plans"] {
         assert!(h.query_by_label(label).is_none(), "{label} moved to the Site tab");
     }
     // Location stays on Manage.
@@ -691,7 +691,7 @@ fn indoor_reply() -> String {
 fn floor_plans_are_fetched_for_the_building_selected_and_its_ground_floor_is_shown() {
     let mut h = located(Arc::new(Fake::new()));
     press(&mut h, "Site");
-    press(&mut h, "Indoor Plans");
+    press_in_panel(&mut h, "Context", "Indoor Plans");
     assert!(h.state().status.error, "nothing is selected: {}", h.state().status.text);
     press(&mut h, "Import from OpenStreetMap");
     fetch(&mut h);
@@ -703,18 +703,20 @@ fn floor_plans_are_fetched_for_the_building_selected_and_its_ground_floor_is_sho
     let fake = Arc::new(Fake { osm: indoor_reply(), ..Fake::new() });
     h.state_mut().session.geo = Some(fake.clone());
     let (steps, rooms) = (h.state().session.steps(false).len(), count(&h, "room"));
-    press(&mut h, "Indoor Plans");
+    press(&mut h, "Site");
+    press_in_panel(&mut h, "Context", "Indoor Plans");
     assert!(query_shown(&h).contains("way[\"indoor\"]"), "what will be asked is shown");
     fetch(&mut h);
     until_fetched(&mut h);
     assert_eq!((*fake.asked.lock().unwrap(), h.state().session.steps(false).len()), (1, steps + 1), "asked once, one undo step");
-    assert_eq!((count(&h, "room") - rooms, count(&h, "door")), (3, 1));
+    assert_eq!((count(&h, "room") - rooms, count(&h, "door")), (3, 2), "the shell's entrance, and the door inside");
     assert!(h.query_by_label_contains("3 rooms").is_some(), "what was made is said");
     assert!(h.query_by_label_contains("OpenStreetMap contributors").is_some(), "with its credit");
     press(&mut h, "Close");
     // Again, it says there are plans already, in the box, until they are to be made again.
     h.state_mut().selection = vec![mass];
-    press(&mut h, "Indoor Plans");
+    press(&mut h, "Site");
+    press_in_panel(&mut h, "Context", "Indoor Plans");
     fetch(&mut h);
     until_fetched(&mut h);
     assert!(h.query_by_label_contains("has floor plans already").is_some());
