@@ -238,7 +238,8 @@ pub const CIRCUIT_SET: &str = "BIMCraft_Circuit";
 pub const LOFT: &str = "BIMCraft_Mass";
 
 /// A wall's authored location line (`Location`), and the GlobalIds of the roof or floor its top and base follow
-/// (`AttachTop`, `AttachBase`). Its Axis representation lies on that location line.
+/// (`AttachTop`, `AttachBase`). Its Axis representation lies on that location line. `Base` and `Top` are its own base and top
+/// over its placement, where its joins leave it no body that low or that high.
 pub const WALL: &str = "BIMCraft_Wall";
 
 /// The object type a room separation line's virtual element carries, which the import reads it back by.
@@ -2462,9 +2463,22 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 let axis_rep = w.add(format!("IFCSHAPEREPRESENTATION(#{axis},'Axis','Curve2D',(#{line}))"));
                 // Its outline swept up, mitred where it joins others as the plan's is; attached to a roof or a floor, with an
                 // edited profile, or taller than what it joins, a closed shell for each of its prisms.
-                let shape = if walls::slant::lofted(m, id, None) {
+                // Its joins can leave a wall shorter than its neighbours are thick no body over some of its height, or none at all.
+                let mut reach: Option<(f64, f64)> = None;
+                let mut reaches = |z: f64| reach = Some(reach.map_or((z, z), |(lo, hi)| (lo.min(z), hi.max(z))));
+                let (lofted, plain) = (
+                    walls::slant::lofted(m, id, None),
+                    wl.attach_top.is_none()
+                        && wl.attach_base.is_none()
+                        && wl.profile.is_empty()
+                        && walls::cap_heights(m, id, None).is_empty(),
+                );
+                let pieces = if lofted { walls::slant::pieces(m, id, false, None) } else { Vec::new() };
+                let prisms = if lofted || plain { Vec::new() } else { walls::prisms(m, id, false) };
+                let shape = if !pieces.is_empty() {
                     // Slanted, or joined to a slanted wall: the pieces it is lofted from, each a closed face set in its frame.
-                    let sets: Vec<u64> = walls::slant::pieces(m, id, false, None)
+                    pieces.iter().flatten().flatten().for_each(|p| reaches(p[2] - base));
+                    let sets: Vec<u64> = pieces
                         .iter()
                         .map(|piece| {
                             let tris: Vec<[P3; 3]> = piece
@@ -2481,16 +2495,15 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                         .collect();
                     let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body',{},({}))", w.body, w.meshed(), refs(&sets)));
                     w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep},#{axis_rep}))"))
-                } else if wl.attach_top.is_none()
-                    && wl.attach_base.is_none()
-                    && wl.profile.is_empty()
-                    && walls::cap_heights(m, id, None).is_empty()
-                {
-                    let outline: Vec<P2> = walls::outline(m, id).into_iter().map(local).collect();
+                } else if prisms.is_empty() {
+                    // Nothing left of it, it is written whole, its ends square: a representation holds at least one item, and with
+                    // no body other programs would lose the wall.
+                    let outline = if plain && !lofted { walls::outline(m, id) } else { walls::square_outline(m, wl) };
+                    let outline: Vec<P2> = outline.into_iter().map(local).collect();
                     let profile = w.profile(&outline, &[]);
                     w.body(profile, 0.0, m.own_top(wl) - base, &[axis_rep])
                 } else {
-                    let breps: Vec<u64> = walls::prisms(m, id, false)
+                    let breps: Vec<u64> = prisms
                         .iter()
                         .map(|p| {
                             let mut ring = p.ring.clone();
@@ -2502,6 +2515,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                                 [l.0, l.1, plane.at(*q) - base]
                             };
                             let (bottom, top): (Vec<_>, Vec<_>) = ring.iter().map(|q| (up(q, &p.bottom), up(q, &p.top))).unzip();
+                            bottom.iter().chain(&top).for_each(|q| reaches(q[2]));
                             w.shell(&bottom, &top)
                         })
                         .collect();
@@ -2520,6 +2534,16 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     if let Some(to) = to.and_then(|g| m.elements.id(g)) {
                         let global = w.guid(ELEMENT, to);
                         props.push(w.add(format!("IFCPROPERTYSINGLEVALUE({},$,IFCIDENTIFIER({global}),$)", s(name))));
+                    }
+                }
+                // What of its height its body doesn't show, for the import to read; an attached end or an edited profile says its own.
+                if let Some((lo, hi)) = reach.filter(|_| wl.profile.is_empty()) {
+                    let top = m.own_top(wl) - base;
+                    if wl.attach_base.is_none() && lo > 1e-3 {
+                        props.push(w.typed_property("Base", "IFCLENGTHMEASURE", &real(0.0)));
+                    }
+                    if wl.attach_top.is_none() && hi < top - 1e-3 {
+                        props.push(w.typed_property("Top", "IFCLENGTHMEASURE", &real(top)));
                     }
                 }
                 w.define(ent, WALL, &props, (WALLED, WALLED_DEFINES), id);
@@ -2733,9 +2757,15 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             Element::Ceiling(c) => {
                 let Some(&(_, storey)) = storeys.get(&c.level) else { continue };
                 let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
-                // Its outline less its openings swept up through its thickness.
-                let profile = w.profile(&c.boundary, &c.openings);
-                let shape = w.body(profile, c.offset, m.types.ceiling.get(&c.type_name).map_or(0.0, |t| t.thickness), &[]);
+                // Its outline less its openings swept up through its thickness; a sloped one a shell round each piece, as a roof.
+                let shape = if c.sloped() {
+                    let elevation = m.elevation(c.level);
+                    let breps: Vec<u64> = m.ceiling_slabs(c).iter().map(|(face, rise)| w.brep(face, elevation, *rise)).collect();
+                    w.solid(&breps, &[])
+                } else {
+                    let profile = w.profile(&c.boundary, &c.openings);
+                    w.body(profile, c.offset, m.ceiling_thickness(c), &[])
+                };
                 let ent = w.add(format!(
                     "IFCCOVERING({},$,{},$,{},#{at},#{shape},'{id}',.CEILING.)",
                     w.guid(ELEMENT, id),
@@ -2746,12 +2776,11 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 products.insert(id, ent);
                 w.typed("IFCCOVERINGTYPE", ".CEILING.", &c.type_name, ent);
                 hosts.insert(id, (ent, at, m.elevation(c.level)));
-                let net: f64 =
-                    m.ceiling_slabs(c).iter().flat_map(|(face, rise)| m.less_shafts(face, *rise).0).map(|r| geom::area(&r).abs()).sum();
+                let areas = m.areas(id).unwrap_or_default();
                 let values = [
-                    ("Width", "LENGTH", m.types.ceiling.get(&c.type_name).map_or(0.0, |t| t.thickness)),
-                    ("GrossArea", "AREA", geom::area(&c.boundary).abs() / 1e6),
-                    ("NetArea", "AREA", net / 1e6),
+                    ("Width", "LENGTH", m.ceiling_thickness(c)),
+                    ("GrossArea", "AREA", if c.sloped() { areas.net + areas.openings } else { geom::area(&c.boundary).abs() } / 1e6),
+                    ("NetArea", "AREA", areas.net / 1e6),
                 ];
                 w.quantities(ent, "Qto_CoveringBaseQuantities", &values, id);
             }
@@ -2853,7 +2882,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             Element::Column(col) | Element::StructuralColumn(col) | Element::Footing(col) => {
                 let (Some(&(_, storey)), Some(t)) = (storeys.get(&col.level), m.column_type(e)) else { continue };
                 let (bottom, top) = m.column_span(e);
-                let at = w.place(Some(storey), (col.at.0, col.at.1, col.base_offset), Some(heading(col.angle)));
+                // Its body starts where the column does: on what it is attached to, else at its level and offset.
+                let at = w.place(Some(storey), (col.at.0, col.at.1, bottom - m.elevation(col.level)), Some(heading(col.angle)));
                 // Its section is its type's, which the type's material profile set holds too.
                 let section = Section::new(t.width, t.depth, t.round).with_profile(t.profile.as_ref());
                 let profile = w.section_profile(section.clone());
@@ -3675,6 +3705,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     // ProjectedArea stays the gross plan of the schema: its openings are filled, as GrossArea fills them.
                     let mut gross_roof = r.clone();
                     gross_roof.openings.clear();
+                    gross_roof.dormer_cuts.clear();
                     let projected: f64 = m.roof_faces(&gross_roof).map_or(0.0, |faces| {
                         faces
                             .iter()
@@ -5183,6 +5214,26 @@ mod tests {
                 assert_eq!(attributes(&line).len(), count, "{line}");
             }
         }
+    }
+
+    #[test]
+    fn an_attached_column_is_written_and_read_back_where_it_stands() {
+        use crate::graphics::testing::run;
+        let mut s = Session::new();
+        let column = run(&mut s, "structural_column", json!({"at": [2000, 2000]}))["id"].as_u64().unwrap();
+        let level = s.model.elements.get(column).and_then(Element::column).map(|c| s.model.elevation(c.level)).unwrap();
+        let boundary = [[0, 0], [8000, 0], [8000, 6000], [0, 6000]];
+        // A floor whose top is 500 over the column's level: the column attached to it stands on it.
+        let floor = run(&mut s, "floor", json!({"boundary": boundary, "offset": 500}))["id"].as_u64().unwrap();
+        run(&mut s, "modify", json!({"id": column, "attach_base": floor}));
+        let span = |m: &crate::model::Model, id: Id| m.column_span(m.elements.get(id).unwrap());
+        let (bottom, top) = span(&s.model, column);
+        assert!((bottom - (level + 500.0)).abs() < 1e-6, "stands on the floor: {bottom}");
+        let read = crate::import::ifc(export(&s.model).as_bytes(), "x").unwrap().model;
+        let back: Vec<Id> = read.elements.iter().filter(|(_, e)| matches!(e, Element::StructuralColumn(_))).map(|(id, _)| *id).collect();
+        assert_eq!(back.len(), 1);
+        let (low, high) = span(&read, back[0]);
+        assert!((low - bottom).abs() < 0.01 && (high - top).abs() < 0.01, "{low} to {high}, written {bottom} to {top}");
     }
 
     #[test]
