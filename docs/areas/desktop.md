@@ -1288,6 +1288,12 @@ order, and the wheel over the row scrolls sideways (vertical wheel right/left, S
 come, consumed so the view below stays put). The active tab is scrolled minimally into view on any choice, shortcut,
 contextual tab, plugin tab or resize, and a tab reached with Tab/Shift+Tab is brought into view and activated with Enter/Space.
 
+**A mode's sign.** A mode that has to be finished or cancelled (a sketch, a toposolid's points, a ceiling's slopes, a dormer
+cut) shows beyond its green tab (`mode_sign.rs`): the ribbon's ground takes a little of the tab's green (9 parts in a hundred
+in a light look, half that in a dark one, a least rise on the plain black look's black), a thin frame in the tab's green runs
+round the view, and the mode's name stands in the view's lower left corner, over the view's own. Edit Group keeps its own
+thicker frame and banner.
+
 **A tool's contextual tab.** A tool has a contextual tab only when it has something to show there (`BimApp::tool_tab`,
 `context_tab`): a mode to finish (a sketch, a stair), panels of its own (a wall's Draw, a sweep's Placement), or the few
 choices of a placing tool. A tool with none (Text, Tag, Section, Room, Level and the like) leaves the ribbon on the tab it was
