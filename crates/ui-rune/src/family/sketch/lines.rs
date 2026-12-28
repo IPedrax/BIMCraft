@@ -56,15 +56,22 @@ impl Lines {
             .min_by(|a, b| a.dist(p).total_cmp(&b.dist(p)))
     }
 
-    /// Every line end at `from` moved to `to`: the lines joined there stay joined. A place that is no number moves nothing.
+    /// The handle at `from` dragged to `to`: the lines joined there, and those at the ends of an arch it moves, stay joined. A place that is no number moves nothing.
     pub fn move_end(&mut self, from: P2, to: P2) {
         if !(from.is_finite() && to.is_finite()) {
             return;
         }
-        for l in &mut self.lines {
-            l.curve = l.curve.moved(from, to);
+        let curves = self.dragged(from, to);
+        for (l, c) in self.lines.iter_mut().zip(curves) {
+            l.curve = c;
         }
         self.wrong.clear();
+    }
+
+    /// The lines' curves with the handle at `from` dragged to `to`: what a drag shows before it is let go.
+    pub fn dragged(&self, from: P2, to: P2) -> Vec<bimcraft_core::curves::Curve> {
+        let curves: Vec<_> = self.lines.iter().map(|l| l.curve.clone()).collect();
+        bimcraft_core::draw::drag(&curves, from, to)
     }
 
     /// The lines a box between `a` and `b` (plane points) takes: wholly inside it, or, `crossing`, touched by it too.
