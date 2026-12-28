@@ -528,6 +528,10 @@ msgstr "圆、椭圆或圆弧沿其轴线的点：东、北、西、南"
 msgid "A city, a country, an EPSG code or words of a name: São Paulo, Germany, 31983, UTM 23S"
 msgstr ""
 
+#: crates/ui-egui/src/tool_views.rs:13
+msgid "A click does nothing here with this tool."
+msgstr ""
+
 #: crates/ui-egui/src/draw.rs:26
 msgid "A closed line, such as a whole ellipse or a circle, has no end to trim or extend: split it first, or trim to it."
 msgstr ""
@@ -29906,6 +29910,10 @@ msgstr ""
 msgid "Roof: Downspout"
 msgstr ""
 
+#: crates/ui-egui/src/tool_views.rs:199
+msgid "Roof: Downspout places in a 3D view, a section or an elevation: open one and click a gutter."
+msgstr ""
+
 #: crates/ui-egui/src/canvas.rs:5876
 msgid "Roof: Downspout places in a 3D view: open one and click a gutter."
 msgstr ""
@@ -29924,6 +29932,10 @@ msgstr ""
 msgid "Roof: Fascia"
 msgstr ""
 
+#: crates/ui-egui/src/tool_views.rs:197
+msgid "Roof: Fascia places in a 3D view, a section or an elevation: open one and click a roof's eave."
+msgstr ""
+
 #: crates/ui-egui/src/canvas.rs:5869
 msgid "Roof: Fascia places in a 3D view: open one and click a roof's eave."
 msgstr ""
@@ -29940,6 +29952,10 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:2769
 #: crates/ui-egui/src/orbit/gutters.rs:280
 msgid "Roof: Gutter"
+msgstr ""
+
+#: crates/ui-egui/src/tool_views.rs:198
+msgid "Roof: Gutter places in a 3D view, a section or an elevation: open one and click a roof's eave."
 msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:5883
@@ -37668,6 +37684,10 @@ msgstr ""
 msgid "This eave is at {}; the soffit stays at the first eave picked, {}."
 msgstr ""
 
+#: crates/ui-egui/src/orbit/by_camera.rs:165
+msgid "This edge doesn't face this view: click it in the elevation or the section it faces, or in a 3D view."
+msgstr ""
+
 #: crates/ui-egui/src/orbit/fascias.rs:357
 msgid "This edge has this fascia already, going the other way along the gable. Select the fascia and change Along a Gable in Properties."
 msgstr ""
@@ -37853,9 +37873,37 @@ msgstr ""
 msgid "This tool works in 3D views: open one from the Project Browser."
 msgstr ""
 
+#: crates/ui-egui/src/tool_views.rs:56
+msgid "This tool works in plan and 3D views: open one from the Project Browser."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:11202
 msgid "This tool works in plan views: open one from the Project Browser."
 msgstr "此工具适用于平面视图：请从项目浏览器中打开一个。"
+
+#: crates/ui-egui/src/tool_views.rs:52
+msgid "This tool works in plans and drafting views: open one from the Project Browser."
+msgstr ""
+
+#: crates/ui-egui/src/tool_views.rs:55
+msgid "This tool works in plans, sections and elevations: open one from the Project Browser."
+msgstr ""
+
+#: crates/ui-egui/src/tool_views.rs:57
+msgid "This tool works in plans, sections, elevations and 3D views: open one from the Project Browser."
+msgstr ""
+
+#: crates/ui-egui/src/tool_views.rs:58
+msgid "This tool works in sections and elevations: open one from the Project Browser."
+msgstr ""
+
+#: crates/ui-egui/src/tool_views.rs:59
+msgid "This tool works in sections, elevations and 3D views: open one from the Project Browser."
+msgstr ""
+
+#: crates/ui-egui/src/tool_views.rs:61
+msgid "This tool works on sheets and in drafting views: open one from the Project Browser."
+msgstr ""
 
 #: crates/ui-egui/src/editor/sketch_dims.rs:328
 msgid "This value would move a reference plane or a reference line, not the sketch: unlock what holds the line, or change the plane."
