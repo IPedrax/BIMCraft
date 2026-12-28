@@ -15,7 +15,7 @@ pub(crate) mod image;
 
 use crate::icons::{self, Icon};
 use crate::{BimApp, Sheet, Tool, mep, style};
-use egui::{CursorIcon, Id, LayerId, Order, Pos2, Rect, Ui, vec2};
+use egui::{CursorIcon, Id, LayerId, Order, Rect, Ui, vec2};
 pub(crate) use image::Picture;
 
 /// How the pointer looks over a view while a tool is in hand.
@@ -276,6 +276,6 @@ pub(crate) fn paint_symbol(painter: &egui::Painter, icon: Icon, rect: Rect, ink:
 
 /// Where the symbol stands for a pointer at `at`.
 #[cfg(test)]
-pub(crate) fn symbol_rect(at: Pos2) -> Rect {
+pub(crate) fn symbol_rect(at: egui::Pos2) -> Rect {
     Rect::from_min_size(at + OFFSET, vec2(SYMBOL, SYMBOL))
 }
