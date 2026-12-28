@@ -9803,6 +9803,12 @@ impl Camera {
         self.projector().at(p)
     }
 
+    /// [`project`](Self::project) for many points in a row: what is the same for all of them worked out once.
+    pub fn projected(&self) -> impl Fn(P3) -> (f64, f64, f64) + use<> {
+        let to = self.projector();
+        move |p| to.at(p)
+    }
+
     /// The model point that pixel `(x, y)` shows at nearness `z`, as [`project`](Self::project) gives it.
     pub fn point_at(&self, (x, y): (f64, f64), z: f64) -> P3 {
         let (back, right, up) = self.axes();

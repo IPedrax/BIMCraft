@@ -1893,14 +1893,15 @@ type ShapeMesh = (crate::triangulation::Triangulation, Vec<[f64; 3]>, Vec<walls:
 
 /// The most points a shape has, and the most split lines.
 pub const MAX_SHAPE_POINTS: usize = 2_000;
-/// The most points a toposolid's top has: a survey's, as Revit's 20,000 (`NativeToposolidMaxPointThreshold`), less room
-/// for its boundary's corners within what a triangulation takes ([`crate::triangulation::MAX_CORNERS`]).
-pub const MAX_TOPO_POINTS: usize = 19_000;
+/// The most points a toposolid's top has: a big survey's, and what is still quick to edit, since an edit works on the ground
+/// round it ([the site](../../../docs/areas/site.md#big-grounds)). Less than a triangulation takes
+/// ([`crate::triangulation::MAX_CORNERS`]), to leave room for its boundary's corners.
+pub const MAX_TOPO_POINTS: usize = 250_000;
 pub const MAX_SPLIT_LINES: usize = 2_000;
 /// The least mm between a toposolid's contour lines, the most levels its contours cut, and the most segments they have.
 pub const MIN_CONTOUR_INTERVAL: f64 = 10.0;
 pub const MAX_CONTOURS: usize = 1_000;
-pub const MAX_CONTOUR_SEGMENTS: usize = 20_000;
+pub const MAX_CONTOUR_SEGMENTS: usize = 2_000_000;
 
 /// A ceiling along `boundary` (counter-clockwise), open through its `openings` (holes inside it,
 /// apart), its underside `offset` mm above its level, its type's thickness over that; or its underside there at the walls and

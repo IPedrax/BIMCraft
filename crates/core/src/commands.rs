@@ -1854,7 +1854,7 @@ pub static ALL: &[Command] = &[
          on the origin and its foot on 0, to the metre). `boundary` is in the project's coordinates. The surface keeps contours and breaklines as \
          edges, `simplify`s contours to within that many mm (50), leaves out closed loops under `ignore_loops_under` m², and \
          says in `notes` what it did with noise (crossing contours, repeated points); it is clipped to `boundary`, else to the \
-         points' hull. A survey with more corners than a toposolid holds (19,000) is simplified to fit. `outliers` ({k?, \
+         points' hull. A survey with more corners than a toposolid holds (250,000) is simplified to fit. `outliers` ({k?, \
          sigma?}, or true) leaves out spikes and holes: a point more than `sigma` (3.0) times its `k` (8) nearest \
          neighbours' median absolute deviation off their median height, unless one of them stands at its own height (a \
          ridge, a kerb); left out or null, every point is kept. Returns id, name, points, area_m2, top and notes; `moved`, \
@@ -1911,7 +1911,7 @@ pub static ALL: &[Command] = &[
          surface brought in from other software, kept for compatibility: it has no thickness and no type, stands at the \
          heights of its points (mm, the project's coordinates) on no level, and keeps `triangles` (places in `points`, from \
          0) exactly as given, so what comes in goes out unchanged. Without `triangles` the points are triangulated (Delaunay, \
-         `breaklines` along triangles' edges; 20,000 points at most that way). Up to 500,000 points. Refused where a \
+         `breaklines` along triangles' edges; 260,000 points at most that way). Up to 500,000 points. Refused where a \
          triangle names a point it has not, has no area in plan, or lies over another in plan (\"Toposurface X has \
          triangles N and M overlapping in plan\"). It is drawn in plans (its edges, and its contours every `interval` mm, \
          1000 unless given, every fifth a Primary Contour), 3D views and sections (its profile, a line), spot elevations \
@@ -1970,7 +1970,7 @@ pub static ALL: &[Command] = &[
         "{file | text, surfaces?: [names], position?, at?, acquire?, level?, as?, type?, simplify?} a LandXML 1.2 file's \
          surfaces as toposurfaces, kept as they came: each `<Surface>`'s points (`<P>` is northing, easting, elevation) and \
          faces exactly, its breaklines where they run through its points. A surface with no faces is triangulated from its \
-         contours, breaklines and data points (20,000 points at most that way); a file of CgPoints alone gives one surface \
+         contours, breaklines and data points (260,000 points at most that way); a file of CgPoints alone gives one surface \
          of them. Units are the file's (`linearUnit`: millimeter, centimeter, meter, kilometer, inch, foot, USSurveyFoot, \
          mile; metres where it names none). `surfaces` picks by name, else all come in (64 at most), placed together: \
          `position` center (the default: their middle on `at`, the origin unless given, their lowest point on `level`), \
@@ -2016,7 +2016,7 @@ pub static ALL: &[Command] = &[
         "{id, type?, level?, simplify?, boundary?, name?} Revit's Create Toposolid from Topography: a toposolid whose \
          outline is toposurface `id`'s (its widest edge loop; the holes in it are holes through the toposolid), or \
          `boundary` [[x,y],…], and whose shape points are the toposurface's points inside it, at their heights. A \
-         toposolid holds 19,000 points: more are thinned evenly to fit, and `simplify` (the share to keep, over 0 to 100 %) \
+         toposolid holds 250,000 points: more are thinned evenly to fit, and `simplify` (the share to keep, over 0 to 100 %) \
          then lets go those that shape the top least. An outline of more than 2,000 corners is straightened until it has \
          fewer. The toposurface stays as it is: delete it, or hide its category, when the toposolid takes its place. \
          `type` and `level` as `toposolid` takes them. Returns id, name, from, points (kept), of (the toposurface's inside \
