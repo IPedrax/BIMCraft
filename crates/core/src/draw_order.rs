@@ -130,7 +130,8 @@ pub(crate) fn arrange(s: &mut crate::engine::Session, p: &Value) -> Result<Value
         let Some(e) = m.elements.get(*id) else { return Err(bad(format!("no element {id}"))) };
         let Some((view, ceiling, _, _)) = stacked(m, e) else {
             return Err(bad(format!(
-                "{id} is a {}: draw order is for detail items, detail lines, filled regions, repeating details and detail groups",
+                "{id} is {} {}: draw order is for detail items, detail lines, filled regions, repeating details and detail groups",
+                if e.category().starts_with(['a', 'e', 'i', 'o']) { "an" } else { "a" },
                 e.category()
             )));
         };

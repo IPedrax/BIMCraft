@@ -41,6 +41,8 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         return sketch.iter().filter(|l| !l.invisible).flat_map(|l| curve_lines(&l.curve)).collect();
     }
     match e {
+        // Its sides lie on its walls' faces, which are aligned to instead.
+        Element::DormerCut(_) => Vec::new(),
         Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => {
             let Some(t) = m.column_type(e) else { return Vec::new() };
             let mut out = if t.round { Vec::new() } else { path(&m.column_outline(e), true) };
@@ -76,7 +78,7 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         Element::Floor(f) => std::iter::once(&f.boundary).chain(&f.openings).flat_map(|r| path(r, true)).collect(),
         Element::Ceiling(c) => std::iter::once(&c.boundary).chain(&c.openings).flat_map(|r| path(r, true)).collect(),
         Element::Roof(r) => {
-            std::iter::once(m.roof_outline(r)).chain(r.courtyards.clone()).chain(r.openings.clone()).flat_map(|r| path(&r, true)).collect()
+            std::iter::once(m.roof_outline(r)).chain(r.courtyards.clone()).chain(r.holes().cloned()).flat_map(|r| path(&r, true)).collect()
         }
         Element::Shaft(s) => path(&s.boundary, true),
         Element::Mass(ms) => path(&ms.boundary, true),
@@ -104,7 +106,7 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         Element::PointCloud(p) => axes(p.at, p.angle, 100.0),
         Element::Link(l) => axes(l.at, l.angle, 100.0),
         // Its edges, square to the plan.
-        Element::Image(im) => im.bounds(m).map_or(Vec::new(), |[lo, hi]| path(&[lo, P2(hi.0, lo.1), hi, P2(lo.0, hi.1)], true)),
+        Element::Image(im) => im.corners(m).map_or(Vec::new(), |c| path(&c, true)),
         Element::CadImport(ci) => {
             let Some(cad) = m.cads.get(&ci.cad) else { return Vec::new() };
             let place = crate::model::cad_place(ci);

@@ -256,12 +256,15 @@ pub fn join_corners(m: &Model, lines: &mut [SketchLine], only: &[usize]) {
                 })
                 .fold(crate::model::TOL, f64::max);
             let reach = thick + 2.0 * pa.offset.abs() + crate::model::TOL;
+            // A line on one side of the corner and one on the other end on its diagonal. The faces' names don't say so: a wall
+            // drawn the other way round has its outside inside.
+            let diagonal = std::f64::consts::SQRT_2 * reach;
             let mut best: Option<(f64, bool, bool)> = None;
             for (a_start, b_start) in [(true, true), (true, false), (false, true), (false, false)] {
                 let ap = if a_start { as_ } else { ae };
                 let bp = if b_start { bs } else { be };
                 let d = ap.dist(bp);
-                if d <= reach && best.is_none_or(|(best, _, _)| d < best) {
+                if d <= diagonal && best.is_none_or(|(best, _, _)| d < best) {
                     best = Some((d, a_start, b_start));
                 }
             }
