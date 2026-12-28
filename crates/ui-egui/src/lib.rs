@@ -25,6 +25,7 @@ mod browser_org;
 mod cad;
 mod camera;
 mod canvas;
+mod ceilingslopes;
 mod cells;
 mod central;
 mod chain;
@@ -44,6 +45,7 @@ mod dialog;
 mod dimtypes;
 mod display;
 mod dock;
+mod dormercut;
 mod draw;
 mod editor;
 mod electrical;
@@ -62,6 +64,7 @@ mod framing_members;
 mod framing_ui;
 mod gpu;
 mod halftone;
+mod pictures;
 mod plant_pick;
 mod plants;
 mod plugin_form;
@@ -527,6 +530,10 @@ pub enum Tool {
     RoofEdge {
         slopes: bool,
     },
+    /// Edit Slopes: the selected ceiling's boundary edge clicked slopes; the edge picked, whose slope the Options Bar shows.
+    CeilingSlopes(Option<usize>),
+    /// Dormer Cut: the main roof, the dormer's roof, then each side of the hole (`dormercut.rs`).
+    DormerCut,
     /// Join Roofs: the selected roof runs into the roof clicked, ending where it meets that one's top.
     JoinRoofs,
     /// Attach the selected walls' tops (or, as the Options Bar says, their bases) to the roof or
@@ -889,6 +896,34 @@ fn shortcuts() -> Vec<(&'static str, &'static str)> {
     out
 }
 
+/// Space in the offset field `id`, which holds `text`, turning the offset to its other side in `flip`; false when it doesn't:
+/// another key, another field, or a space that belongs to the length being typed (`1' 6"`, `6 1/2`), which the field
+/// then gets. A second space after such a one flips, and the first is taken out of the text again.
+fn space_flips(ctx: &Context, id: &str, text: &mut String, units: Units, flip: &mut bool) -> bool {
+    let id = egui::Id::unique(id);
+    if !ctx.memory(|m| m.has_focus(id)) {
+        return false;
+    }
+    let whole = TextEdit::load_state(ctx, id)
+        .and_then(|s| s.cursor.char_range())
+        .map(|r| r.as_sorted_char_range())
+        .is_some_and(|r| !r.is_empty() && r.end.0 - r.start.0 >= text.chars().count());
+    if !whole && space_typed(text, units) || !ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Space)) {
+        return false;
+    }
+    ctx.input_mut(|i| i.events.retain(|e| !matches!(e, Event::Text(t) if t.trim().is_empty())));
+    text.truncate(text.trim_end().len());
+    *flip = !*flip;
+    true
+}
+
+/// Whether a space typed after `text` is part of a length in feet and inches: after a foot mark in any project, and after a
+/// whole number in an imperial one; not after an inch mark, a decimal or another space.
+fn space_typed(text: &str, units: Units) -> bool {
+    let done = text.trim().is_empty() || text.ends_with(char::is_whitespace) || text.ends_with('"');
+    !done && (text.contains('\'') || units.imperial() && !text.contains('.'))
+}
+
 /// What an IFC import brought in, and the first few things it left out (the core's reasons, in
 /// English).
 fn import_note(file: &str, reply: &Value) -> String {
@@ -973,8 +1008,10 @@ pub struct BimApp {
     pending_pick: Option<(Vec<Id>, Modifiers)>,
     /// How each schedule on screen is scrolled, zoomed and picked (`schedgrid.rs`).
     schedule_views: HashMap<Sheet, schedgrid::View>,
-    /// The photos schedules' cells show, on the graphics card.
-    schedule_photos: schedgrid::photos::Shown,
+    /// The project's pictures on the graphics card, one texture each for every view, sheet and cell that shows it.
+    pub(crate) pictures: pictures::Pictures,
+    /// What reads the system clipboard's picture.
+    pub(crate) clipboard_picture: fn() -> Option<Arc<egui::ColorImage>>,
     /// Each schedule row drawn this frame: its rectangle on screen and the elements it lists, so a click in a passive
     /// view can both make it active and pick the row.
     schedule_rows: Vec<(Sheet, Rect, Vec<Id>)>,
@@ -1204,6 +1241,8 @@ pub struct BimApp {
     dormer_width: String,
     dormer_height: String,
     dormer_window: bool,
+    /// Dormer Cut's picks and Options Bar (`dormercut.rs`).
+    dormer_cut: dormercut::DormerCutting,
     /// Stairs and ramps made with a railing down each side; the Ramp tool's top, width and slope.
     railings: bool,
     ramp_top: Option<Option<Id>>,
@@ -1228,6 +1267,8 @@ pub struct BimApp {
     soffit_typed: bool,
     soffit_eave: Option<f64>,
     floor_slope: String,
+    /// Edit Slopes' Options Bar.
+    ceiling_slopes: ceilingslopes::Fields,
     /// Add Point's elevation: above the floor's top as it would be without its shape, or with `shape_absolute`, above its
     /// level; empty, the top's height where it's clicked.
     shape_z: String,
@@ -1339,7 +1380,7 @@ pub struct BimApp {
     /// The selected tag's leader's grip being dragged.
     tag_grip: Option<(Id, tagleader::Part)>,
     /// The selected image's corner being dragged: the image, and which corner.
-    pub(crate) image_grip: Option<(Id, usize)>,
+    pub(crate) image_grip: Option<(Id, image_grips::Grip)>,
     /// The selected scope box's grip being dragged (`scope_box.rs`).
     pub(crate) scope_box_grip: Option<(Id, crate::scope_box::Grip)>,
     /// The array whose spacing grip is being dragged (`array.rs`).
@@ -1502,6 +1543,8 @@ pub struct BimApp {
     /// The graphics card the 3D view may be drawn on (Settings > Performance).
     card: gpu::Card,
     cut: section::Cut,
+    /// The drafting view on screen, as last drawn.
+    pub(crate) drafted: drafting::Drawn,
     minimap: minimap::Minimap,
     paper: paper::Papers,
     autosave: autosave::State,
@@ -1712,6 +1755,13 @@ pub struct BimApp {
     pub(crate) pasting: Option<clipboard::Pasting>,
     /// What the right-click menu (or a family tab's Find) asked of the clipboard, for the next frame.
     pub(crate) clip_request: Option<clipboard::Request>,
+    /// Where on the window the right-click menu was opened last, and where a paste asked in one goes.
+    pub(crate) menu_at: Option<egui::Pos2>,
+    pub(crate) paste_point: Option<egui::Pos2>,
+    /// Picture files dropped on the window, until the pointer says where.
+    pub(crate) dropped: Option<pictures::Drop>,
+    /// The picture Copy to Clipboard last put on the system clipboard, if that was one.
+    pub(crate) copied_picture: Option<pictures::Copied>,
     /// What Copy to Clipboard last kept on a family tab (`editor/clipboard.rs`): the window's, so it outlives views and tabs.
     pub(crate) family_clip: Option<editor::clipboard::Held>,
     /// A paste the ribbon asked the system clipboard's text for, when, and on which tab (a family document's, or none: the
@@ -2793,7 +2843,8 @@ impl BimApp {
             passive: false,
             pending_pick: None,
             schedule_views: HashMap::new(),
-            schedule_photos: Default::default(),
+            pictures: Default::default(),
+            clipboard_picture: pictures::reader(),
             schedule_rows: Vec::new(),
             docking: dock::Docking::default(),
             ac: archicad::Workspace::default(),
@@ -2918,6 +2969,7 @@ impl BimApp {
             dormer_width: units.length(1600.0),
             dormer_height: units.length(1200.0),
             dormer_window: true,
+            dormer_cut: Default::default(),
             railings: true,
             ramp_top: Some(None),
             ramp_height: units.length(600.0),
@@ -2934,6 +2986,7 @@ impl BimApp {
             soffit_typed: false,
             soffit_eave: None,
             floor_slope: "5".into(),
+            ceiling_slopes: ceilingslopes::Fields::of(Default::default()),
             shape_z: String::new(),
             shape_base: crate::shape::Base::default(),
             shape_along: true,
@@ -3088,6 +3141,7 @@ impl BimApp {
             active_3d: None,
             card: gpu::Card::default(),
             cut: section::Cut::default(),
+            drafted: Default::default(),
             minimap: minimap::Minimap::default(),
             paper: paper::Papers::default(),
             edit: None,
@@ -3210,6 +3264,10 @@ impl BimApp {
             pasting: None,
             paste_asked: None,
             clip_request: None,
+            menu_at: None,
+            paste_point: None,
+            dropped: None,
+            copied_picture: None,
             family_clip: None,
             paste_choose: None,
             paste_where: None,
@@ -3542,6 +3600,7 @@ impl BimApp {
             | Tool::Linework
             | Tool::Attach
             | Tool::RoofEdge { .. }
+            | Tool::CeilingSlopes(_)
             | Tool::JoinRoofs
             | Tool::SlopeArrow(_)
             | Tool::ModifySubElements
@@ -3629,6 +3688,7 @@ impl BimApp {
             Tool::Roof => Some(msg!("Create Roof Footprint")),
             Tool::ExtrusionRoof(_) => Some(msg!("Create Extrusion Roof")),
             Tool::Dormer => Some("Dormer"),
+            Tool::DormerCut => Some(dormercut::CUT_TOOL),
             Tool::Floor => Some(msg!("Create Floor")),
             Tool::Ceiling => Some(msg!("Place Ceiling")),
             Tool::Shaft(_) => Some(msg!("Create Shaft Opening")),
@@ -4445,33 +4505,23 @@ impl BimApp {
         }
         // Space in Walls' Outline's Offset field turns a centre-line offset from the inside to the outside, instead of
         // typing a space.
+        let units = self.session.model.units;
         if self.outline_pending
             && self.outline_side == crate::sketch::OutlineSide::Axis
-            && ctx.memory(|m| m.has_focus(egui::Id::unique("outline-offset")))
-            && pressed(Modifiers::NONE, Key::Space)
+            && space_flips(ctx, "outline-offset", &mut self.outline_offset, units, &mut self.outline_flip)
         {
-            self.outline_flip = !self.outline_flip;
-            ctx.input_mut(|i| i.events.retain(|e| !matches!(e, Event::Text(t) if t.trim().is_empty())));
             return;
         }
         // Space in Pick Walls' Offset field flips the line to the other face of its wall.
-        if matches!(self.tool, Tool::SketchPick)
-            && ctx.memory(|m| m.has_focus(egui::Id::unique("pick-offset")))
-            && pressed(Modifiers::NONE, Key::Space)
-        {
-            self.pick_flip = !self.pick_flip;
-            ctx.input_mut(|i| i.events.retain(|e| !matches!(e, Event::Text(t) if t.trim().is_empty())));
+        if matches!(self.tool, Tool::SketchPick) && space_flips(ctx, "pick-offset", &mut self.pick_offset, units, &mut self.pick_flip) {
             return;
         }
         // Space in the Offset field flips the side the offset is drawn on, instead of typing a space: the preview and
         // the line the last click makes follow it.
         if self.target().is_some()
             && self.shape().takes_offset()
-            && ctx.memory(|m| m.has_focus(egui::Id::unique("draw-offset")))
-            && pressed(Modifiers::NONE, Key::Space)
+            && space_flips(ctx, "draw-offset", &mut self.drawing.offset, units, &mut self.drawing.offset_flip)
         {
-            self.drawing.offset_flip = !self.drawing.offset_flip;
-            ctx.input_mut(|i| i.events.retain(|e| !matches!(e, Event::Text(t) if t.trim().is_empty())));
             return;
         }
         if ctx.input(|i| i.pointer.any_click()) {
@@ -4634,6 +4684,10 @@ impl BimApp {
             enter = false;
         }
         // Excavate's picking ends with Enter, as with Finish Picking.
+        if enter && self.tool == Tool::DormerCut {
+            self.dormer_cut_finish();
+            enter = false;
+        }
         if enter && matches!(self.tool, Tool::Excavate(..)) {
             self.excavate_picked();
             enter = false;
@@ -4757,6 +4811,11 @@ impl BimApp {
             self.undo_chain_point();
             backspace = false;
         }
+        // Backspace in Dormer Cut takes its last pick back.
+        if backspace && self.tool == Tool::DormerCut {
+            self.dormer_cut_back();
+            backspace = false;
+        }
         // Backspace while a dimension is being picked takes its last reference out.
         if backspace
             && self.typed_length.is_empty()
@@ -4854,6 +4913,10 @@ impl BimApp {
         // Space while Pick Walls is on: its line goes to the other face of the wall.
         if matches!(self.tool, Tool::SketchPick) && pressed(Modifiers::NONE, Key::Space) {
             self.pick_flip = !self.pick_flip;
+        }
+        // Space in Dormer Cut takes a wall on its other side.
+        if self.tool == Tool::DormerCut && pressed(Modifiers::NONE, Key::Space) {
+            self.dormer_cut.flip = !self.dormer_cut.flip;
         }
         // And on area lines' Pick Walls.
         if self.tool == Tool::AreaWalls && pressed(Modifiers::NONE, Key::Space) {
@@ -5477,8 +5540,15 @@ impl BimApp {
             let top = self.session.model.levels().last().map_or(0.0, |(_, l)| l.elevation);
             self.new_level = (self.session.model.field(top + 3000.0), String::new());
         }
-        let shaping =
-            matches!(tool, Tool::SlopeArrow(_) | Tool::ModifySubElements | Tool::AddPoint | Tool::AddRemovePoint | Tool::AddSplitLine(_));
+        let shaping = matches!(
+            tool,
+            Tool::CeilingSlopes(_)
+                | Tool::SlopeArrow(_)
+                | Tool::ModifySubElements
+                | Tool::AddPoint
+                | Tool::AddRemovePoint
+                | Tool::AddSplitLine(_)
+        );
         let placing_grid = matches!(
             tool,
             Tool::CurtainGrid { .. }
@@ -5515,6 +5585,9 @@ impl BimApp {
             (self.orbit.chain, self.orbit.chain_done) = (Vec::new(), None);
         }
         self.snap_once = None;
+        if tool == Tool::DormerCut {
+            self.dormer_cut_begin();
+        }
         self.from_snap = None;
         // Another tool places from its centre again; the same one keeps what the menu chose.
         if std::mem::discriminant(&tool) != std::mem::discriminant(&self.tool) {
@@ -6077,6 +6150,9 @@ impl BimApp {
         if self.cancel_roof_edge_edit() {
             return;
         }
+        if self.dormer_cut_escape() {
+            return;
+        }
         // Place Fascia, Place Gutter and Place Wall Sweep: the first Esc ends the run being placed and keeps the tool (the
         // next click starts another, as after Restart), the second goes back to Modify, as Revit's two Esc presses do.
         let run = match self.tool {
@@ -6247,6 +6323,7 @@ impl BimApp {
             Tool::DetailLine(pts) if !pts.is_empty() => Tool::DetailLine(Vec::new()),
             Tool::Shaft(Some(_)) => Tool::Shaft(None),
             Tool::SlopeArrow(Some(_)) => Tool::SlopeArrow(None),
+            Tool::CeilingSlopes(Some(_)) => Tool::CeilingSlopes(None),
             Tool::AddSplitLine(Some(_)) => Tool::AddSplitLine(None),
             Tool::ExtrusionRoof(pts) if !pts.is_empty() => Tool::ExtrusionRoof(Vec::new()),
             Tool::SketchLine(pts) if !pts.is_empty() => Tool::SketchLine(Vec::new()),
@@ -6574,6 +6651,7 @@ impl BimApp {
                     | Tool::Copy(_)
                     | Tool::Rotate { .. }
                     | Tool::Mirror { .. }
+                    | Tool::DormerCut
             ),
             Sheet::Paper(_) => self.tool == Tool::Text,
             _ => false,
@@ -6616,6 +6694,7 @@ impl BimApp {
             | Tool::AddRemovePoint
             | Tool::AddSplitLine(_)
             | Tool::RoofEdge { .. }
+            | Tool::CeilingSlopes(_)
             | Tool::JoinRoofs
             | Tool::ToposolidPoints { .. } => self.tool = Tool::Modify,
             _ => {}
@@ -7083,6 +7162,8 @@ impl BimApp {
         let mut dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
         // Over the Assistant palette, a file is for the message.
         self.drop_on_assistant(ctx, &mut dropped);
+        // A picture goes in the view it is dropped on.
+        self.take_dropped_pictures(ctx, &mut dropped);
         // On a project, a family is loaded into it.
         self.drop_on_project(&mut dropped);
         self.opens.extend(dropped);
@@ -8064,8 +8145,18 @@ impl BimApp {
     fn model_tool(&mut self, ui: &mut Ui, icon: Icon, label: &str, tip: &str, tool: &Tool) {
         // In the panel's list and the palette only: the ribbon has no width to spare for it, and the Wall tool's Type
         // Selector offers the same types.
-        let listed =
-            [CURTAIN_TOOL, SWEEP_TOOL, REVEAL_TOOL, FASCIA_TOOL, GUTTER_TOOL, SOFFIT_TOOL, DOWNSPOUT_TOOL, EXTRUSION_TOOL].contains(&label);
+        let listed = [
+            CURTAIN_TOOL,
+            SWEEP_TOOL,
+            REVEAL_TOOL,
+            FASCIA_TOOL,
+            GUTTER_TOOL,
+            SOFFIT_TOOL,
+            DOWNSPOUT_TOOL,
+            EXTRUSION_TOOL,
+            dormercut::CUT_TOOL,
+        ]
+        .contains(&label);
         if listed && !ribbon::listing() {
             return;
         }
@@ -8082,6 +8173,10 @@ impl BimApp {
         }
         // Roof drops down its kinds the same way, as Revit's Roof button does: by Footprint, by Extrusion, and what runs along its eaves.
         if label == "Roof" && !ribbon::listing() && self.roof_drop_down(ui, &r) {
+            return;
+        }
+        // Dormer's are the one-click dormer and Dormer Cut.
+        if label == "Dormer" && !ribbon::listing() && self.dormer_drop_down(ui, &r) {
             return;
         }
         if r.clicked() {
@@ -8385,12 +8480,8 @@ impl BimApp {
                     msg!("Shaft Opening: click two opposite corners; it cuts the floors, ceilings and roofs it passes through"),
                     Tool::Shaft(None),
                 ),
-                (
-                    Icon::Dormer,
-                    "Dormer",
-                    msg!("Dormer: click a roof's slope where its front wall goes; the roof opens under it"),
-                    Tool::Dormer,
-                ),
+                (Icon::Dormer, "Dormer", dormercut::DORMER_TIP, Tool::Dormer),
+                (Icon::DormerCut, dormercut::CUT_TOOL, dormercut::CUT_TIP, Tool::DormerCut),
             ],
         );
         // Datum, and the Work Plane's Set and Ref Plane beside its levels and grids, as Revit's Work Plane panel has them.
@@ -8691,6 +8782,9 @@ impl BimApp {
     /// Duplicate View (DP): a new plan view of the plan on screen (`mode` as the command says), opened as the kind of plan it
     /// was made from.
     pub(crate) fn duplicate_plan(&mut self, mode: &'static str) {
+        if matches!(self.sheet, Sheet::Schedule(_) | Sheet::Table(_)) {
+            return self.duplicate_schedule(self.sheet);
+        }
         match self.plan_key() {
             Some(key) => self.duplicate_view_of(key, mode),
             None if self.sheet == Sheet::View3D => self.duplicate_3d(self.active_3d(), mode),
@@ -8716,6 +8810,22 @@ impl BimApp {
         }
         if let Some(id) = self.run("duplicate_view", p).and_then(|r| r["id"].as_u64()) {
             self.open_3d(Some(id));
+        }
+    }
+
+    /// A duplicate of the schedule on page `of`, opened: the same fields, filters, sorting and look.
+    pub(crate) fn duplicate_schedule(&mut self, of: Sheet) {
+        let view = match of {
+            Sheet::Table(id) => json!(id),
+            Sheet::Schedule(cat) => match schedule::standard(&self.session.model, cat) {
+                (Some(id), _) => json!(id),
+                // One every project has, unchanged so far, goes by its name.
+                (None, _) => json!(SCHEDULES.iter().find(|(c, _)| *c == cat).map(|(_, name)| *name)),
+            },
+            _ => return,
+        };
+        if let Some(id) = self.run("duplicate_view", json!({"view": view})).and_then(|r| r["id"].as_u64()) {
+            self.open_sheet(Sheet::Table(id));
         }
     }
 
@@ -8821,17 +8931,15 @@ impl BimApp {
                     "Duplicate View (DP): a new plan of this level with its own annotation; with detailing, it starts with this plan's; as a dependent, it follows this plan's range and graphics"
                 )
             };
-            let r = ui
-                .add_enabled_ui(self.plan_key().is_some() || self.sheet == Sheet::View3D, |ui| {
-                    big_button(ui, Icon::Copy, "Duplicate View", false, tip)
-                })
-                .inner;
+            // A schedule has no annotation to take along, and none that depend on it; a 3D view has no dependents.
+            let table = matches!(self.sheet, Sheet::Schedule(_) | Sheet::Table(_));
+            let on = table || in_3d || self.plan_key().is_some();
+            let r = ui.add_enabled_ui(on, |ui| big_button(ui, Icon::Copy, "Duplicate View", false, tip)).inner;
             ribbon::choices(ui, &r, false, |ui| {
-                // A 3D view has no dependents.
                 let modes =
                     [("Duplicate", "duplicate"), ("Duplicate with Detailing", "detailing"), ("Duplicate as Dependent", "dependent")];
                 for (label, mode) in modes.into_iter().take(if in_3d { 2 } else { 3 }) {
-                    if ui.button(t(label)).clicked() {
+                    if ui.add_enabled(!table || mode == "duplicate", egui::Button::new(t(label))).clicked() {
                         self.duplicate_plan(mode);
                     }
                 }
@@ -9450,7 +9558,7 @@ impl BimApp {
         }
         // Revit's Modify panel: small buttons in rows. Those taking the selection need one.
         let some = !self.selection.is_empty();
-        // Images and PDFs alone: what they take, moving, copying, mirroring and deleting, and nothing that trims or paints.
+        // Images and PDFs alone: what they take, moving, copying, turning, mirroring and deleting, and nothing that trims or paints.
         let images = some && self.images_selected();
         // The button lit while its tool is on (the two Mirrors told apart by how they take the axis, the two Trim/Extends by
         // how many they take).
@@ -9786,6 +9894,7 @@ impl BimApp {
         self.sweep_panels(ui);
         self.reveal_panels(ui);
         self.fascia_panels(ui);
+        self.dormer_cut_panel(ui);
         self.gutter_panels(ui);
         self.generate_layout_panel(ui);
         self.routing_panel(ui);
@@ -9862,6 +9971,15 @@ impl BimApp {
                 self.roof_edge_buttons(ui);
                 if self.selected_shapeable().is_some() {
                     self.shape_tools(ui, roof);
+                }
+            });
+        }
+        // A ceiling selected: how its edges slope.
+        if self.selected_ceiling().is_some() && matches!(self.tool, Tool::Modify | Tool::CeilingSlopes(_)) {
+            panel(ui, msg!("Shape Editing"), |ui| {
+                let on = matches!(self.tool, Tool::CeilingSlopes(_));
+                if big_button(ui, Icon::SlopeArrow, msg!("Edit Slopes"), on, ceilingslopes::EDIT_SLOPES).clicked() {
+                    self.edit_ceiling_slopes();
                 }
             });
         }
@@ -9946,7 +10064,11 @@ impl BimApp {
                 for row in rows {
                     ui.horizontal(|ui| {
                         let taken = |tool: &Option<Tool>| {
-                            !images || matches!(tool, None | Some(Tool::Move(_) | Tool::Copy(_) | Tool::Scale(_) | Tool::Mirror { .. }))
+                            !images
+                                || matches!(
+                                    tool,
+                                    None | Some(Tool::Move(_) | Tool::Copy(_) | Tool::Rotate { .. } | Tool::Scale(_) | Tool::Mirror { .. })
+                                )
                         };
                         for (icon, label, tip, tool, enabled) in row.iter().filter(|b| taken(&b.3)) {
                             let active = tool.as_ref().is_some_and(|t| on(t, &self.tool) && *t != Tool::Modify);
@@ -10232,6 +10354,7 @@ impl BimApp {
                     let l = ui.label(t("Lens:"));
                     ui.add(TextEdit::singleline(&mut self.camera_lens).desired_width(48.0).hint_text("mm")).labelled_by(l.id);
                 }
+                Tool::CeilingSlopes(picked) => self.ceiling_slope_options(ui, picked),
                 Tool::SlopeArrow(_) => {
                     let l = ui.label(t("Slope:"));
                     ui.add(TextEdit::singleline(&mut self.floor_slope).desired_width(48.0).hint_text("°")).labelled_by(l.id);
@@ -10432,6 +10555,7 @@ impl BimApp {
                     .labelled_by(l.id);
                     ui.checkbox(&mut self.dormer_window, t("Window"));
                 }
+                Tool::DormerCut => self.dormer_cut_options(ui),
                 Tool::Level => self.level_options(ui),
                 Tool::Move(_) | Tool::Copy(_) | Tool::Rotate { .. } | Tool::Mirror { .. } => self.transform_options(ui),
                 Tool::Align(_) => {
@@ -11082,6 +11206,7 @@ impl BimApp {
                 );
             }
             (Sheet::Section(_), Tool::Fascia) => return msg!("Roof: Fascia works in 3D views: open one from the Project Browser."),
+            (Sheet::View3D, Tool::DormerCut) => return self.dormer_cut_prompt(),
             (Sheet::View3D, Tool::Gutter) => {
                 return msg!(
                     "Point to a roof's eave edge or a fascia's edge: it lights where the gutter will hang. Click to add it, click one that has it to take it off; Esc ends."
@@ -11459,6 +11584,7 @@ impl BimApp {
                 msg!("Click the line's end: the profile rises from it at the Options Bar's slope.")
             }
             Tool::ExtrusionRoof(_) => msg!("Click how far across the roof is swept, to either side of the line. Esc cancels."),
+            Tool::DormerCut => self.dormer_cut_prompt(),
             Tool::Dormer => msg!("Click a roof's slope where the dormer's front wall goes, across the slope."),
             Tool::RoofEdge { slopes: true } => msg!("Click an edge of a roof's footprint: it raises a slope again."),
             Tool::RoofEdge { slopes: false } => {
@@ -11484,6 +11610,16 @@ impl BimApp {
             Tool::DetailLine(_) => msg!(
                 "Click its next point; Enter finishes it, the first point again closes it; Tab steps length and angle; Backspace or Ctrl+Z takes back the last point and line; Q pins a guide. Esc cancels."
             ),
+            Tool::CeilingSlopes(None) => {
+                msg!(
+                    "Click an edge of the ceiling: it rises from there at the Options Bar's slope. Click one that slopes to pick it. Esc or Finish leaves Edit Slopes."
+                )
+            }
+            Tool::CeilingSlopes(Some(_)) => {
+                msg!(
+                    "Type this edge's slope on the Options Bar and press Enter, or click it again to stop it sloping. Esc twice or Finish leaves Edit Slopes."
+                )
+            }
             Tool::SlopeArrow(None) if self.sketching_soffit() => {
                 msg!("Click the slope arrow's tail: where the soffit's underside stays at its height offset.")
             }

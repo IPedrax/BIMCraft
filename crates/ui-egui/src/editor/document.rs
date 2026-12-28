@@ -1537,7 +1537,18 @@ impl BimApp {
                     if let Some(i) = ed.selected_nested() {
                         visibility_panel(ui, ed, super::visibility::Target::Nested(i));
                     }
-                    // A fill's rings sketched again (an annotation's may be dragged by their grips too).
+                    // Symbolic lines selected: sketched again, together. Not while the line tool draws, whose shapes need the room.
+                    if !ed.drawing_lines() && !ed.selected_linework().is_empty() {
+                        let mut edit = false;
+                        ribbon::panel(ui, msg!("Mode"), |ui| {
+                            let tip = msg!("Edit Lines: sketch them again, with every shape, their handles and Trim/Extend");
+                            edit = big_button(ui, Icon::Line, msg!("Edit Lines"), false, tip).clicked();
+                        });
+                        if edit && let Err(e) = ed.edit_linework() {
+                            self.status = Status { text: e, error: true, folders: Vec::new() };
+                        }
+                    }
+                    // A fill's rings sketched again.
                     let fill = |i: &usize| ed.symbols.get(*i).is_some_and(|y| y.part == super::Part::Fill);
                     if let Some(i) = ed.selected_symbol().filter(fill) {
                         let mut edit = false;
@@ -2649,6 +2660,10 @@ impl BimApp {
                 msg!("Click a face to paint it with the material in the Options Bar; the 3D view orbits as ever.")
             });
         }
+        // The line tool: what its shape takes next.
+        if let (None, Some(text)) = (ed.adaptive.as_ref(), ed.line_prompt()) {
+            return Some(text);
+        }
         // A Modify tool in hand, in a plan, an elevation or {3D}: its own prompt.
         if let (None, Some(m)) = (ed.adaptive.as_ref(), ed.views.modify.as_ref()) {
             return Some(super::modify::prompt(&m.tool, &ed.views.modify_options, false));
@@ -3125,6 +3140,9 @@ impl BimApp {
         // Sketch mode: Escape lets the shape's points go, then its tool; Delete takes the lines picked away; Ctrl+Z takes back
         // the sketch's own last change. The document's history waits for Finish.
         if let Some(s) = ed.sketch.as_mut() {
+            if ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
+                s.finish_curve();
+            }
             if s.pasting.is_some() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
                 // A paste following the pointer given up first.
                 s.pasting = None;
