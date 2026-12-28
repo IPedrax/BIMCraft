@@ -100,6 +100,9 @@ struct Reach {
     flat: Vec<P2>,
 }
 
+/// Elements, each with how far it reached before an edit and reaches after it.
+type Reaches = Vec<(Id, [Reach; 2])>;
+
 /// How far element `id` of `m` reaches; none where it isn't known.
 fn reach(m: &Model, id: Id) -> Option<Reach> {
     let Some(e) = m.elements.get(id) else { return Some(Reach::default()) };
@@ -186,7 +189,7 @@ fn steady(before: &Model, m: &Model, view: Guid, id: Id, [was, now]: &[Reach; 2]
 }
 
 /// Whether what changed, each element with how far it reached and reaches, leaves view `view` framed by `kept` as it is.
-fn stands(before: &Model, m: &Model, view: Guid, kept: Kept, changed: &BTreeSet<Id>, reaches: &[(Id, [Reach; 2])]) -> bool {
+fn stands(before: &Model, m: &Model, view: Guid, kept: Kept, changed: &BTreeSet<Id>, reaches: &Reaches) -> bool {
     let Some(all) = kept.shown else { return false };
     // Where nothing stood, the levels had a stretch of their own.
     let bare = m.section_geometry(view).is_some() && kept.levels.is_none_or(|e| e == crate::model::EMPTY_LEVELS);
@@ -219,7 +222,7 @@ pub(super) fn carry(before: &Model, m: &Model, works: &[Work; 2], views: impl It
     let known = !ruled;
     let few = changed.as_ref().filter(|ids| known && ids.len() <= MOST);
     // What changed, what stands in or on it and the walls it may join, before and after: made for the first view that asks.
-    let mut reaches: Option<Option<Vec<(Id, [Reach; 2])>>> = None;
+    let mut reaches: Option<Option<Reaches>> = None;
     let reached = |ids: &BTreeSet<Id>| {
         let thickest = m.types.wall.values().map(|t| t.thickness).filter(|t| t.is_finite()).fold(0.0, f64::max);
         // A fascia may end elsewhere for a wall near it.
