@@ -8530,20 +8530,20 @@ impl BimApp {
         let center_model = place.at + (drag.now - drag.base);
         let at = Rect::from_center_size(pos(rect.min, view.px(center_model)), size);
         let old = Rect::from_center_size(pos(rect.min, view.px(place.at)), old);
-        p.rect_filled(old, 0.0, canvas_pal().surface);
+        p.rect_filled(old, 0.0, color(render::PAPER));
         self.dimension_number_guides(p, rect, view, &drag, center_model);
         let anchor = pos(rect.min, view.px(place.anchor));
         if place.leader
             && let Some(edge) = box_edge(old.center(), old.size(), anchor)
         {
-            p.line_segment([anchor, edge], Stroke::new(3.0, canvas_pal().surface));
+            p.line_segment([anchor, edge], Stroke::new(3.0, color(render::PAPER)));
         }
         if (center_model - place.anchor).length() > render::dimension_leader_distance(m, d)
             && let Some(edge) = box_edge(at.center(), size, anchor)
         {
             p.line_segment([anchor, edge], Stroke::new(1.0, pal().accent));
         }
-        p.rect_filled(at, 2.0, canvas_pal().surface);
+        p.rect_filled(at, 2.0, color(render::PAPER));
         number.paint(p, at.center());
     }
 
@@ -8582,20 +8582,20 @@ impl BimApp {
             let (size, old) = (number.size, number.old);
             let at = Rect::from_center_size(at.center(), size);
             let old = Rect::from_center_size(pos(rect.min, v.px(place.at)), old);
-            p.rect_filled(old, 0.0, canvas_pal().surface);
+            p.rect_filled(old, 0.0, color(render::PAPER));
             self.dimension_number_guides(p, rect, v, drag, center_model);
             let anchor = pos(rect.min, v.px(place.anchor));
             if place.leader
                 && let Some(edge) = box_edge(old.center(), old.size(), anchor)
             {
-                p.line_segment([anchor, edge], Stroke::new(3.0, canvas_pal().surface));
+                p.line_segment([anchor, edge], Stroke::new(3.0, color(render::PAPER)));
             }
             if (center_model - place.anchor).length() > leader_distance
                 && let Some(edge) = box_edge(at.center(), size, anchor)
             {
                 p.line_segment([anchor, edge], Stroke::new(1.0, pal().accent));
             }
-            p.rect_filled(at, 2.0, canvas_pal().surface);
+            p.rect_filled(at, 2.0, color(render::PAPER));
             number.paint(p, at.center());
             self.over_dimension_control = true;
             return None;
@@ -8627,6 +8627,7 @@ impl BimApp {
     /// dragged to a place of their own, with a leader from the segment's centre when far enough; a continuous aligned or
     /// linear number is also a field whose typed length moves what the segment ends at (`dimension_value`), with a small
     /// Aa button under it opening the number's Dimension Text.
+    #[allow(clippy::too_many_arguments)]
     fn dimension_constraints(&mut self, ui: &mut Ui, m: &Model, v: &View, rect: Rect, key: Id, id: Id, d: &Dimension) {
         let p = ui.painter_at(rect);
         let screen = |q: P2| pos(rect.min, v.px(q));
