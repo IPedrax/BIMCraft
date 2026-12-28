@@ -4,7 +4,7 @@
 
 use super::*;
 
-fn dimension(h: &Harness<BimApp>, id: Id) -> bimcraft_core::model::Dimension {
+pub(super) fn dimension(h: &Harness<BimApp>, id: Id) -> bimcraft_core::model::Dimension {
     match h.state().session.model.elements.get(id) {
         Some(Element::Dimension(d)) => d.clone(),
         e => panic!("{id} is {e:?}"),
@@ -544,10 +544,10 @@ wall {"points": [[4000, 0], [4000, 3000]]}"#;
     let mut h = app(script);
     let walls = ids(&h, "wall");
     click(&mut h, P2(2000.0, 0.0));
-    h.get_by_label("Temporary dimension 4000").click();
+    h.get_by_label("Temporary dimension 3800").click();
     h.run();
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
-    h.event(Event::Text("6000".into()));
+    h.event(Event::Text("5800".into()));
     h.run();
     key(&mut h, Key::Enter);
     assert_eq!(field(&h, walls[0], "start"), json!([-1000.0, 0.0]), "{}", h.state().status.text);
@@ -627,13 +627,14 @@ fn a_permanent_dimension_at_a_joined_end_measures_to_the_perpendicular_wall() {
     let mut sides = vec![walls[1], walls[3]];
     sides.sort();
     assert_eq!(refs, sides, "the dimension measures to the perpendicular walls");
+    assert_eq!(field(&h, d, "values"), json!([7800.0]), "between their faces, 200 thick");
     // Changing it moves the whole east wall, which stays square, and the west wall stays put.
-    h.state_mut().run("dimension_value", json!({"id": d, "value": 9000}));
+    h.state_mut().run("dimension_value", json!({"id": d, "value": 8800}));
     h.run();
     assert_eq!(field(&h, walls[1], "start"), json!([9000.0, 0.0]), "{}", h.state().status.text);
     assert_eq!(field(&h, walls[1], "end"), json!([9000.0, 6000.0]), "the whole wall moved and stays square");
     assert_eq!(field(&h, walls[3], "start"), json!([0.0, 6000.0]), "the west wall stayed");
-    assert_eq!(field(&h, d, "values"), json!([9000.0]));
+    assert_eq!(field(&h, d, "values"), json!([8800.0]));
 }
 
 #[test]
@@ -1047,15 +1048,20 @@ fn each_click_on_a_witness_lines_grip_goes_on_to_the_next_line_of_its_wall() {
     // Clicked again and again in one place, though the grip goes with its line.
     let at = h.state().screen(witness_tick(&h, id, 1));
     let mut got = Vec::new();
-    for _ in 0..5 {
+    for _ in 0..12 {
         click_at(&mut h, at);
         let d = dimension(&h, id);
         assert_eq!((d.refs[0], d.gap(&d.refs[1])), (line, Some(700.0)), "{}", h.state().status.text);
         assert_eq!(h.state().selection, vec![id]);
         got.push(d.refs[1].face);
+        if d.refs[1].face == Face::Centre {
+            break;
+        }
     }
-    // This wall's core begins on its centre line: two lines in one place are one.
-    assert_eq!(got, [Face::Left, Face::Right, Face::CoreRight, Face::Centre, Face::Left]);
+    // On to the far face, round to the near one and through its layers back, each line once.
+    let place = |f: Face| got.iter().position(|x| *x == f);
+    assert!(place(Face::CoreRight) < place(Face::Right) && place(Face::Right).map(|i| i + 1) == place(Face::Left), "{got:?}");
+    assert!(got.last() == Some(&Face::Centre) && got.iter().any(|f| matches!(f, Face::Layer(_))), "{got:?}");
     assert!(h.state().dimension_text_dialog.is_none(), "two quick clicks are two steps");
     // A click on the other grip changes nothing; one a line has nowhere to go from says so.
     let before = dimension(&h, id);
@@ -1486,4 +1492,47 @@ fn a_dimension_string_stays_in_sight_all_the_way_to_the_next_wall() {
     click(&mut h, P2(-900.0, 1000.0));
     let id = *ids(&h, "dimension").last().unwrap();
     assert_eq!(dimension(&h, id).refs.len(), 3);
+}
+
+#[test]
+fn tab_on_a_placed_dimensions_grip_names_the_next_line_and_a_click_takes_it() {
+    use bimcraft_core::model::Face;
+    let mut h = app(TWO_LINES);
+    let (id, wall) = (ids(&h, "dimension")[0], ids(&h, "wall")[0]);
+    let guid = h.state().session.model.guid(wall);
+    let line = dimension(&h, id).refs[0];
+    h.state_mut().run("dimension", json!({"id": id, "refs": [line, bimcraft_core::model::Reference::line(guid, Face::Right)]}));
+    h.state_mut().selection = vec![id];
+    h.run();
+    let before = dimension(&h, id);
+    let steps = h.state().session.history().len();
+    let at = h.state().screen(witness_tick(&h, id, 1));
+    h.hover_at(at);
+    h.run();
+    assert!(painted(&h).iter().any(|s| s == "Wall Face"), "the line it is on is named");
+    // Round to the near face, then the one after it: shown, not taken.
+    let mut shown = Vec::new();
+    for _ in 0..2 {
+        key(&mut h, Key::Tab);
+        let (of, from, to) = h.state().canvas.witness_step.unwrap();
+        assert_eq!((of, from), (id, before.refs[1]));
+        shown.push(to.face);
+    }
+    assert!(shown[0] == Face::Left && shown[1] != Face::Left, "{shown:?}");
+    assert!(painted(&h).iter().any(|s| s == "Layer Face" || s == "Core Face" || s == "Wall Centreline"));
+    assert_eq!((dimension(&h, id), h.state().session.history().len()), (before.clone(), steps));
+    // Esc forgets it, the dimension staying selected; so does the pointer going.
+    key(&mut h, Key::Escape);
+    assert!(h.state().canvas.witness_step.is_none() && h.state().selection == [id]);
+    key(&mut h, Key::Tab);
+    h.hover_at(at + vec2(60.0, 60.0));
+    h.run();
+    assert!(h.state().canvas.witness_step.is_none());
+    h.hover_at(at);
+    h.run();
+    key(&mut h, Key::Tab);
+    key(&mut h, Key::Tab);
+    click_at(&mut h, at);
+    assert_eq!(dimension(&h, id).refs[1].face, shown[1], "the click takes what was shown");
+    assert_eq!(h.state().session.history().len(), steps + 1);
 }
