@@ -46,7 +46,7 @@ pub struct Cut {
     work: Option<(Arc<Model>, render::SectionWork)>,
     picking: PickWork,
     /// The last point of an element's surface asked for ([`Cut::surface`]): of what, and the answer.
-    surfaced: Option<(Surfaced, Option<bimcraft_core::view3d::Surface>)>,
+    surfaced: Option<(Surfaced, Option<Seen>)>,
     /// How many times a picture was drawn (by the core, for the drawing over it or for the texture): a tick of the test that a
     /// pan or a zoom draws it once.
     #[cfg(test)]
@@ -447,6 +447,17 @@ impl BimApp {
                 })
                 .or_else(|| cut.behind.pick(id, (x, y), PICK / k))
         };
+        // The element the picture itself shows there.
+        let image_at = |cut: &Cut, q: (f32, f32)| {
+            let (x, y) = unproject(q);
+            let image = cut.image.as_ref().filter(|_| displaying)?;
+            image.pick(f64::from(x) * source_ppp[0], f64::from(y) * source_ppp[1]).filter(|id| model.elements.contains_key(*id))
+        };
+        // The nearest of the lines there, else of what the picture shows, that a tool takes.
+        let pick_what = |cut: &Cut, d: &render::Drawing, q: (f32, f32), takes: &dyn Fn(Id) -> bool| {
+            let line = d.pick_all(unproject(q), PICK / k).into_iter().find(|id| takes(*id));
+            line.or_else(|| pick(cut, d, q).filter(|id| takes(*id))).or_else(|| image_at(cut, q).filter(|id| takes(*id)))
+        };
         // Modify and Demolish pick what is under the cursor, and the section tools take their references from it.
         let picks = matches!(
             self.tool,
@@ -474,6 +485,13 @@ impl BimApp {
         let hovered = local.and_then(|q| match self.tool {
             _ if picks => pick(&self.cut, &d, q),
             Tool::PickLevel => pick_level(&d, q),
+            // The surface seen there, whatever line passes over it: a line has no face.
+            Tool::Paint | Tool::Unpaint => image_at(&self.cut, q),
+            Tool::Attach => pick_what(&self.cut, &d, q, &|id| crate::orbit::attach_target(&model, id)),
+            Tool::JoinRoofs => {
+                let roof = self.selected_roof()?;
+                pick_what(&self.cut, &d, q, &|id| model.roof_join_refusal(roof, id).is_none())
+            }
             _ => None,
         });
         // What else is within a pick's reach of it, of the cut and of the picture: a dimension takes a line from either side of it.
@@ -1116,6 +1134,27 @@ impl BimApp {
         }
         match (clicked, &self.tool) {
             (Some(_), tool) if by_camera::picks_by_camera(tool) => self.camera_click(Some(id)),
+            (Some(_), Tool::Attach) => match hovered {
+                Some(id) => self.attach_to(id),
+                None => self.status = Status { text: crate::lang::t(self.prompt()).into(), error: true, folders: Vec::new() },
+            },
+            // The selected roof, into the one clicked; one it can't run into says why.
+            (Some(q), Tool::JoinRoofs) => {
+                let there = hovered.or_else(|| image_at(&self.cut, q));
+                self.join_roof_to(there);
+            }
+            (Some(q), Tool::Paint | Tool::Unpaint) => {
+                let on = image_at(&self.cut, q).zip(shown_view);
+                let seen = on.and_then(|(on, shot)| {
+                    let (x, y) = unproject(q);
+                    let pixel = (f64::from(x) * source_ppp[0], f64::from(y) * source_ppp[1]);
+                    self.cut.surface(&model, id, shot, on, pixel)
+                });
+                match seen {
+                    Some((s, face)) => self.paint_seen(&model, s, face),
+                    None => self.paint_face(id, None, false),
+                }
+            }
             (Some(_), Tool::Component) if self.placing_on_a_face() => self.place_on_face_aimed(),
             (Some(q), _) if self.curtain_face_tool() => {
                 let wall = match self.tool {
@@ -1217,7 +1256,7 @@ impl BimApp {
                 under.filter(|u| self.has_parts(model, *u)).and_then(|owner| {
                     let ((view, pixels), ppp) = shot?;
                     let (x, y) = drawn?;
-                    let on = self.cut.surface(model, id, (view, pixels), owner, (f64::from(x) * ppp[0], f64::from(y) * ppp[1]))?;
+                    let (on, _) = self.cut.surface(model, id, (view, pixels), owner, (f64::from(x) * ppp[0], f64::from(y) * ppp[1]))?;
                     Some(by_camera::On::of(model, on))
                 })
             }
@@ -1240,6 +1279,9 @@ impl BimApp {
     }
 }
 
+/// A surface a section shows, and which face of its element it is, as paint names it (empty on none).
+type Seen = (bimcraft_core::view3d::Surface, &'static str);
+
 /// What [`Cut::surface`] was asked: of which model, in which section and picture, which element, at which pixel.
 struct Surfaced {
     model: std::sync::Weak<Model>,
@@ -1249,14 +1291,7 @@ struct Surfaced {
 impl Cut {
     /// The surface of element `owner` under `pixel` of the picture shown, once its model's work is ready to be picked from. Kept
     /// while the pointer rests: a frame drawn again asks the same.
-    fn surface(
-        &mut self,
-        model: &Arc<Model>,
-        id: Id,
-        shot: (View, View),
-        owner: Id,
-        pixel: (f64, f64),
-    ) -> Option<bimcraft_core::view3d::Surface> {
+    fn surface(&mut self, model: &Arc<Model>, id: Id, shot: (View, View), owner: Id, pixel: (f64, f64)) -> Option<Seen> {
         let asked = (id, shot, owner, pixel);
         if let Some((of, found)) = &self.surfaced
             && of.asked == asked

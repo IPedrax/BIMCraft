@@ -1714,6 +1714,13 @@ heights, and a dashed line goes to the neighbour it is level with. The heights o
 The Component tool places a work plane-based family there with Place on Face, on the face under the cursor (a dot marks where).
 Any other component stands on what is under it, which a section doesn't say, so it is placed in a plan or a 3D view.
 
+## Attach, Join Roofs and Paint in sections and elevations
+
+Attach Top/Base and Join Roofs take what the view shows under the cursor, a cut line first, passing over what they don't take
+(`pick_what` in `section.rs`); a click on nothing they take says so and the tool goes on. Paint and Remove Paint take the face
+seen there, as in the 3D view: a wall's, floor's or roof's own, or one face of a component (`BimApp::paint_seen`). Paint started
+in another kind of view still opens the 3D view.
+
 ## Drawing tools in sections and elevations
 
 Aligned/Linear Dimension picks levels, grids perpendicular to the view line, that view's detail-line references or endpoints, and the lines of the wall, floor, ceiling, column, door or window under the cursor that the view sees edge on: their tops and bottoms (a sill, a head, a slab's faces), and their faces, ends and jambs standing square to the view line (`drawing_plane::references`; issue 682), and a stair's flights and its least headroom. Pick references, then click away to place; Space cycles placement modes. Dimension types and instance text use the existing Properties controls. These dimensions follow their references but do not drive geometry, lock it or impose equality yet. Mesh silhouettes, oblique grids and datum display endpoints are not dimension references.

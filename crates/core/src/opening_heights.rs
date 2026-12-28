@@ -243,8 +243,9 @@ mod tests {
         let (cam, _) = section_camera(&s.model, view, VIEW).unwrap();
         let (x, y, _) = cam.project([4000.0, -100.0, 1500.0]);
         let work = SectionWork::new_for_view(&s.model, view);
-        let on = section_surface(&s.model, &work, view, (VIEW, VIEW), south, (x, y)).unwrap();
+        let (on, face) = section_surface(&s.model, &work, view, (VIEW, VIEW), south, (x, y)).unwrap();
         assert!((on.normal[1] + 1.0).abs() < 1e-9, "toward the eye: {on:?}");
+        assert_eq!(face, "interior", "the wall runs east, its exterior to its left");
         assert!((on.at[1] + 100.0).abs() < 1.0 && (on.at[2] - 1500.0).abs() < 20.0, "{on:?}");
     }
 }
