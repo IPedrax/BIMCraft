@@ -197,6 +197,10 @@ msgstr ""
 msgid "1 line brought back to its wall."
 msgstr ""
 
+#: crates/ui-egui/src/dimensions_lost.rs:56
+msgid "1 of them was deleted: it had fewer than two lines left."
+msgstr ""
+
 #: crates/ui-egui/src/export/mod.rs:678
 msgid "1 page"
 msgstr ""
@@ -10422,10 +10426,6 @@ msgstr ""
 
 #: crates/ui-egui/src/browser.rs:1419
 msgid "Deleted {} items"
-msgstr ""
-
-#: crates/ui-egui/src/dimensions_lost.rs:55
-msgid "Deleted, with fewer than two left: {}"
 msgstr ""
 
 #: crates/core/src/panel_schedule.rs:273
@@ -32074,7 +32074,7 @@ msgstr "Phím tắt"
 
 #: crates/ui-egui/src/asset_manager/rows.rs:127
 #: crates/ui-egui/src/assistant.rs:286
-#: crates/ui-egui/src/dimensions_lost.rs:59
+#: crates/ui-egui/src/dimensions_lost.rs:62
 #: crates/ui-egui/src/editor/document.rs:3761
 #: crates/ui-egui/src/editor/document.rs:3780
 #: crates/ui-egui/src/editor/sketch.rs:2578
@@ -44144,6 +44144,10 @@ msgstr ""
 
 #: crates/ui-egui/src/array.rs:793
 msgid "{} of the {} asked for fit: the rest would run past the end"
+msgstr ""
+
+#: crates/ui-egui/src/dimensions_lost.rs:57
+msgid "{} of them were deleted: they had fewer than two lines left."
 msgstr ""
 
 #: crates/ui-egui/src/site/limits.rs:475
@@ -56748,4 +56752,7 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/lib.rs:11111
 #~ msgid "Pick levels, perpendicular grids or detail lines in this view, then click to place the dimension."
+#~ msgstr ""
+#: crates/ui-egui/src/dimensions_lost.rs:55
+#~ msgid "Deleted, with fewer than two left: {}"
 #~ msgstr ""

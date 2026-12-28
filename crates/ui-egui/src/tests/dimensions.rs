@@ -1584,11 +1584,23 @@ fn dimensions_that_lost_a_line_are_counted_in_a_note_whose_show_selects_them() {
     h.state_mut().run("modify", json!({"id": window, "family": "Fixed", "type": "A"})).unwrap();
     h.run();
     assert!(h.state().session.model.elements.get(alone).is_none());
-    h.get_by_label("2 dimensions lost a line they measured to. Deleted, with fewer than two left: 1");
+    h.get_by_label("2 dimensions lost a line they measured to. 1 of them was deleted: it had fewer than two lines left.");
     h.get_by_label("Show").click();
     h.run();
     assert_eq!(h.state().selection, [chain]);
     assert!(h.query_by_label("Show").is_none());
+    // The only one there was, deleted: what it measured is selected in its place.
+    h.state_mut().run("undo", json!({}));
+    h.state_mut().run("delete", json!({"ids": [chain]})).unwrap();
+    h.state_mut().run("modify", json!({"id": window, "family": "Fixed", "type": "A"})).unwrap();
+    h.state_mut().selection.clear();
+    h.run();
+    h.get_by_label("1 dimension was deleted: the line it measured to is gone.");
+    h.get_by_label("Show").click();
+    h.run();
+    let mut of = vec![ids(&h, "wall")[0], window];
+    of.sort_unstable();
+    assert_eq!(h.state().selection, of);
 }
 
 /// The sample house, its dimension tool on and the pointer on a pillow's left side, a Tab having lit it.
