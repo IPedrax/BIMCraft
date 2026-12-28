@@ -1881,7 +1881,7 @@ mod tests {
     /// ship them, so the real-data tests make them as his file has them.
     fn generic_types(s: &mut Session) {
         for mm in [150.0, 250.0] {
-            s.model.types.wall.insert(
+            s.model_mut().types.wall.insert(
                 format!("Generic - {mm:.0}mm"),
                 crate::model::WallType { thickness: mm, layers: Vec::new(), curtain: None, framing: None },
             );
