@@ -10985,6 +10985,8 @@ fn a_click_on_a_walls_witness_grip_is_the_grips_with_another_view_open_beside_it
     h.state_mut().open_sheet(Sheet::Ceiling(level));
     h.state_mut().open_sheet(Sheet::Plan(level));
     h.state_mut().float_view(Sheet::Ceiling(level), pos2(900.0, 500.0));
+    // Small, clear of the grips and the numbers.
+    h.state_mut().floating[0].size = vec2(260.0, 200.0);
     h.state_mut().open_sheet(Sheet::Plan(level));
     h.run();
     h.state_mut().selection = vec![mid];
@@ -11007,4 +11009,46 @@ fn a_click_on_a_walls_witness_grip_is_the_grips_with_another_view_open_beside_it
     }
     assert_eq!(h.state().selection, [mid], "the wall behind the grip isn't picked");
     assert!(here(&h, "Witness line 2: Wall Centreline").is_some(), "the grip went on");
+    // The numbers are the active view's alone, and one is typed over there.
+    assert_eq!(h.query_all_by_label("Temporary dimension 2950").count(), 1);
+    let window = &h.state().floating[0];
+    let number = h.get_by_label("Temporary dimension 2950").rect();
+    assert!(!egui::Rect::from_min_size(window.at, window.size).intersects(number), "{number:?}");
+    retype_dimension(&mut h, "2950", "2450");
+    assert_eq!(walls(&h)[3].0.0, 2500.0, "typed in the view it shows in");
+}
+
+#[test]
+fn a_drag_from_where_a_walls_grip_was_clicked_is_the_grips_however_far_it_went_on() {
+    let (mut h, mid) = three();
+    let level = h.state().session.model.levels()[0].0;
+    let scale = h.state().canvas.view(level).unwrap().scale;
+    h.state_mut().canvas.zoom(level, 0.2 / scale);
+    h.state_mut().canvas.centre(level, P2(1500.0, 3000.0));
+    h.run();
+    let at = witness(&h, 2, "Wall Face");
+    let press = |h: &mut Harness<BimApp>, at: Pos2, pressed: bool| {
+        h.event(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        h.run();
+    };
+    h.hover_at(at);
+    h.run();
+    for _ in 0..2 {
+        press(&mut h, at, true);
+        press(&mut h, at, false);
+        for _ in 0..60 {
+            h.step();
+        }
+    }
+    assert!(reads(&h, "3000"), "it went on to the far face, 100 from where it was clicked");
+    press(&mut h, at, true);
+    // Off the spot a little at a time, as a hand does.
+    let to = h.state().screen(P2(3000.0, 3000.0)) + vec2(60.0, 0.0);
+    for i in 1..=20 {
+        h.hover_at(at + (to - at) * (i as f32 / 20.0));
+        h.run();
+    }
+    assert!(h.state_mut().canvas.witnesses.cancel(), "the drag is its witness line's");
+    press(&mut h, to, false);
+    assert_eq!(h.state().selection, [mid]);
 }
