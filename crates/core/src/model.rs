@@ -2420,7 +2420,7 @@ fn nearest(lines: &[(Reference, Line)], at: P2, toward: P2) -> Option<Clearance>
 /// side of `at`, its arc through `at`. Radial: a round element's radius, its line toward `at`; diameter, across it through
 /// its centre. Arc length: how long an arc is along it, its line an arc through `at` round the same centre. It
 /// measures the model as it is, so it follows what it measures.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dimension {
     pub level: Guid,
@@ -2473,32 +2473,6 @@ pub struct Dimension {
     /// ([`crate::dims::DimensionType::auto_text_outside`], [`Model::text_outside`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_text_outside: Option<bool>,
-}
-
-impl Default for Dimension {
-    fn default() -> Dimension {
-        Dimension {
-            level: Guid::default(),
-            view: None,
-            ceiling: false,
-            kind: DimKind::default(),
-            orient: None,
-            refs: Vec::new(),
-            at: P2::default(),
-            type_name: String::new(),
-            prefix: String::new(),
-            suffix: String::new(),
-            above: String::new(),
-            below: String::new(),
-            replace: String::new(),
-            equality: false,
-            texts: Vec::new(),
-            equal: false,
-            locked: Vec::new(),
-            alignment: false,
-            auto_text_outside: None,
-        }
-    }
 }
 
 /// A dimension in a 3D view, as Revit's aligned dimension there: the distance between two points of the model, or square
