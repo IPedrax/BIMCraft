@@ -3729,7 +3729,11 @@ impl BimApp {
             }
         }
         // The section box's frame, as the held grip would leave it.
-        let screen = |p: P3| on_screen(&cam, rect, ppp, p);
+        let projected = cam.projected();
+        let screen = |p: P3| {
+            let (x, y, _) = projected(p);
+            rect.min + vec2(x as f32 / ppp, y as f32 / ppp)
+        };
         // A curtain wall selected shows by its outline, and the part Tab has picked, and the one it would go to, on it.
         if self.curtain_part.is_none() {
             for w in selection.iter().filter_map(|i| model.wall(*i).filter(|_| crate::curtain::is_curtain(&model, *i))) {
