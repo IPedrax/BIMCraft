@@ -591,12 +591,44 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// to 39 would leave irrigation pipes out, draw a following pipe at its stored offsets, lose drip rates on save, and
 /// leave a zone valve's place in its valve box (`Component::in_box`) out. A file of 39 needs no step: it holds none.
 ///
-/// 45: a railing type's rails may cross a landing level as high as the upper flight has them (`Transition::Raised`), each run
+/// 40 also: a schedule's filters may join by any of them (`match`) and in groups (`Filter::group`). A build of 40 without them
+/// leaves both out, says so, and lists only what matches every filter; a file without them reads as before.
+///
+/// 41: a placed picture may be on a sheet, where it has no level (`PlacedImage::level`). A build that reads up to 40 needs one and
+/// would refuse the whole model without saying that it is newer. An older file's pictures all have a level, so it needs no step.
+///
+/// 41 also: a placed picture may be in a section, an elevation or a detail of one, without a level too, turned
+/// (`PlacedImage::angle`) and cropped (`PlacedImage::crop`). An older file has none of these and needs no step.
+///
+/// 41 also: a placed picture may be in a drafting view, without a level too, at the view's own coordinates.
+///
+/// 42: a ceiling may slope (`Ceiling::slopes`, degrees for each edge of its boundary, and `Ceiling::flat_at`, where the slopes
+/// stop). A build that reads up to 41 would leave both out and draw it level, so it refuses a file of 42 as newer. An older file
+/// needs no step: its ceilings are level.
+///
+/// 43: a schedule's viewport may stand in blocks (`Viewport::split`) that go on in another (`Viewport::continues`), on the same sheet
+/// too. A build without them would print the whole schedule in each, and refuse the file where two stand on one sheet, not saying
+/// why; it refuses a file of 43 as newer. An older file has none and needs no step.
+///
+/// 43 also: a schedule's groups may have headings (`Sort::header`, `Sort::count`), and its columns share one (`Field::over`). A
+/// build of 42 without them leaves them out and says so.
+///
+/// 44: a project may hold dormer cuts (the `dormercut` category) and a roof the holes they make in it (`Roof::dormer_cuts`),
+/// which a build that reads up to 43 can't open: it knows no element of that kind. A file of 43 holds none, and needs no step.
+///
+/// 45: a line of a form's or a profile family's sketch may be an ellipse, whole or part of one (`radii`, `angle`, `span`), or a
+/// spline (`control` and `knots`, or `fit` and its end tangents), and a dimension may measure to the ends of an ellipse's axes
+/// (`q0` to `q270`); a family's symbol may be such a curve (`Symbol.curve`). A build that reads up to 44 refuses them. A file
+/// without them needs no step.
+///
+/// 45 also: a graphic schedule may show a piece of wall round each opening (`GraphicSchedule::wall_around`); a build without
+/// it leaves the value out, says so, and draws the openings bare.
+///
+/// 48: a railing type's rails may cross a landing level as high as the upper flight has them (`Transition::Raised`), each run
 /// over the posts, end in them or pass beside them (`RailPart.at_posts`, `PostPart.past`), bend by curved fittings (`fitting`)
 /// and widen to a cap over each post (`cap`), and a railing stand over a stair's closed stringer (`Railing.over_stringer`). A
-/// build that reads up to 40 would refuse the project for the first, a value it doesn't know, and draw the rest otherwise. A
+/// build that reads up to 47 would refuse the project for the first, a value it doesn't know, and draw the rest otherwise. A
 /// file of before holds none of them and needs no step.
-///
 /// 49: the newel at a stair's foot stands on the floor or on the first tread (`Railing.newel_seat`; `floor` unless it says),
 /// a landing's may run down below it (`landing_drop`), and a family's baluster grows at its bottom or at its top
 /// (`PostPart.grows`; `bottom` unless it says). A build that reads up to 48 would stand every newel on the tread and grow every
@@ -1861,7 +1893,8 @@ pub const MAX_CONTOURS: usize = 1_000;
 pub const MAX_CONTOUR_SEGMENTS: usize = 20_000;
 
 /// A ceiling along `boundary` (counter-clockwise), open through its `openings` (holes inside it,
-/// apart), its underside `offset` mm above its level, its type's thickness over that.
+/// apart), its underside `offset` mm above its level, its type's thickness over that; or its underside there at the walls and
+/// rising from the edges that slope (`slopes`), its thickness square to each slope.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Ceiling {
@@ -1872,6 +1905,14 @@ pub struct Ceiling {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub openings: Vec<Vec<P2>>,
     pub offset: f64,
+    /// How steeply it rises from each edge of its boundary, degrees, edge i from point i to the next: hips, valleys and ridges
+    /// where the slopes meet; 0, that edge doesn't slope and the wall there runs up to it, as under a gable. Empty: it is level
+    /// (`ceilings.rs`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slopes: Vec<f64>,
+    /// Where its slopes stop and it is level, its underside so many mm above its level; none, they rise until they meet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flat_at: Option<f64>,
     /// Where its tiles and its material's pattern start, plan mm; none where nobody laid them: its tiles then run through its
     /// middle, wherever its outline goes, and a pattern without tiles starts at the project's zero (`fills::lock::ceiling_start`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2785,16 +2826,21 @@ pub struct CadImport {
     pub colors: Colors,
 }
 
-/// A picture placed in a plan, as Revit's Insert > Image (and Link Image, with `path`), or a PDF's page as one, as Revit's
-/// Insert > PDF: the project's `picture` (one of
+/// A picture placed in a plan or on a sheet, as Revit's Insert > Image (and Link Image, with `path`), or a PDF's page as one, as
+/// Revit's Insert > PDF: the project's `picture` (one of
 /// `Model::images`) with its middle on `at` on `level`, `width` mm across and as tall as its pixels say. With a `view`, only
-/// that plan shows it; without, every plan of its level does. It is drawn under the model, as a CAD import is. Linked, it
+/// that plan shows it; without, every plan of its level does. On a sheet, its `view`, it has no level, and `at` and `width` are
+/// the paper's mm; in a section, an elevation or a detail of one it has none either, and `at` is along the line and up; nor in a drafting view, in whose own
+/// coordinates `at` is. It is
+/// drawn under the model, as a CAD import is (behind all a section shows), and on a sheet over its views and under its lines and
+/// notes. Linked, it
 /// keeps the file it came from, which `reload_image` reads again; the project holds the picture, so it opens without it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PlacedImage {
     pub picture: String,
-    pub level: Guid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<Guid>,
     pub at: P2,
     pub width: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2815,7 +2861,21 @@ pub struct PlacedImage {
     /// A PDF's page snapped to: its lines' and shapes' edges, their ends and middles, as a CAD import's (`snap.rs`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub snaps: bool,
+    /// How far it is turned about its middle, degrees counter-clockwise.
+    #[serde(default, skip_serializing_if = "is_level")]
+    pub angle: f64,
+    /// How much of its picture is cut off at the picture's own left, top, right and bottom, each a share of the whole of it:
+    /// `at`, `width` and its height are of what is left.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop: Option<[f64; 4]>,
 }
+
+fn is_level(angle: &f64) -> bool {
+    *angle == 0.0
+}
+
+/// The least of a picture's width or height a crop leaves.
+pub const LEAST_SHOWN: f64 = 0.001;
 
 /// The widest an image placed may be, mm: 10 km.
 pub const MAX_IMAGE_WIDTH: f64 = 1e7;
@@ -2835,15 +2895,117 @@ impl PlacedImage {
             && pw > 0.0
             && ph > 0.0
         {
-            return Some(self.width * ph / pw);
+            return Some(self.width * ph / pw * self.crop_aspect());
         }
-        (w > 0).then_some(self.width * h as f64 / w as f64)
+        (w > 0).then_some(self.width * h as f64 / w as f64 * self.crop_aspect())
     }
 
-    /// Its corners, lower left and upper right, in plan.
-    pub fn bounds(&self, m: &Model) -> Option<[P2; 2]> {
+    /// The share of its picture's width and height its crop leaves.
+    fn left(&self) -> (f64, f64) {
+        let [l, t, r, b] = self.crop.unwrap_or_default();
+        ((1.0 - l - r).max(LEAST_SHOWN), (1.0 - t - b).max(LEAST_SHOWN))
+    }
+
+    /// How much taller for its width its crop makes it.
+    fn crop_aspect(&self) -> f64 {
+        let (across, down) = self.left();
+        down / across
+    }
+
+    /// How wide the whole of its picture is where it stands, what its crop cuts off with it, mm.
+    pub fn whole_width(&self) -> f64 {
+        self.width / self.left().0
+    }
+
+    /// Where a point of its picture, 0 to 1 across and down the whole of it, is on what shows, 0 to 1 from its left and its top
+    /// as it stands, mirrored as it says; past those where the crop cuts it off.
+    pub(crate) fn shown_at(&self, (u, v): (f64, f64)) -> (f64, f64) {
+        let [l, t, ..] = self.crop.unwrap_or_default();
+        let (across, down) = self.left();
+        let (u, v) = ((u - l) / across, (v - t) / down);
+        (if self.flip_x { 1.0 - u } else { u }, if self.flip_y { 1.0 - v } else { v })
+    }
+
+    /// The point of its picture at `(s, t)` of what shows: [`PlacedImage::shown_at`] undone.
+    pub fn picture_at(&self, (s, t): (f64, f64)) -> (f64, f64) {
+        let [l, top, ..] = self.crop.unwrap_or_default();
+        let (across, down) = self.left();
+        let (s, t) = (if self.flip_x { 1.0 - s } else { s }, if self.flip_y { 1.0 - t } else { t });
+        (l + s * across, top + t * down)
+    }
+
+    /// A vector of the view turned by its angle, `back` or on.
+    fn turn(&self, q: P2, back: bool) -> P2 {
+        if self.angle == 0.0 {
+            return q;
+        }
+        let (sin, cos) = self.angle.to_radians().sin_cos();
+        let sin = if back { -sin } else { sin };
+        P2(q.0 * cos - q.1 * sin, q.0 * sin + q.1 * cos)
+    }
+
+    /// Where `(s, t)` of what shows, 0 to 1 from its left and its top, is in its view; `h` is its height.
+    pub fn place(&self, h: f64, (s, t): (f64, f64)) -> P2 {
+        if self.angle == 0.0 {
+            // From its corner, so what is a round number from there comes out as one.
+            return P2(self.at.0 - self.width / 2.0 + s * self.width, self.at.1 + h / 2.0 - t * h);
+        }
+        self.at + self.turn(P2((s - 0.5) * self.width, (0.5 - t) * h), false)
+    }
+
+    /// Where the view's point `q` is on what shows, 0 to 1 from its left and its top: [`PlacedImage::place`] undone.
+    pub fn unplace(&self, h: f64, q: P2) -> (f64, f64) {
+        if self.angle == 0.0 {
+            return ((q.0 - (self.at.0 - self.width / 2.0)) / self.width, (self.at.1 + h / 2.0 - q.1) / h);
+        }
+        let d = self.turn(q - self.at, true);
+        (0.5 + d.0 / self.width, 0.5 - d.1 / h)
+    }
+
+    /// The crop that puts edge `side` of what shows (0 its left as it stands, 1 its top, 2 its right, 3 its bottom) at `(s, t)` of
+    /// what shows now, as far as the picture goes and leaving some of it.
+    pub fn crop_to(&self, side: usize, (s, t): (f64, f64)) -> Option<[f64; 4]> {
+        // The least of what shows now that a drag leaves.
+        const LEFT: f64 = 0.02;
+        if !(s.is_finite() && t.is_finite()) {
+            return None;
+        }
+        // The whole picture's edges, which nothing goes past.
+        let (a, b) = (self.shown_at((0.0, 0.0)), self.shown_at((1.0, 1.0)));
+        let mut shown = [0.0, 0.0, 1.0, 1.0];
+        *shown.get_mut(side)? = match side {
+            0 => s.max(a.0.min(b.0)).min(1.0 - LEFT),
+            1 => t.max(a.1.min(b.1)).min(1.0 - LEFT),
+            2 => s.min(a.0.max(b.0)).max(LEFT),
+            _ => t.min(a.1.max(b.1)).max(LEFT),
+        };
+        let [s0, t0, s1, t1] = shown;
+        let ((u0, v0), (u1, v1)) = (self.picture_at((s0, t0)), self.picture_at((s1, t1)));
+        // To a hundred-millionth: a whole edge is a whole edge.
+        let cut = |v: f64| ((v * 1e8).round() / 1e8).clamp(0.0, 1.0);
+        Some([cut(u0.min(u1)), cut(v0.min(v1)), cut(1.0 - u0.max(u1)), cut(1.0 - v0.max(v1))])
+    }
+
+    /// Its corners in its view, in turn: lower left, lower right, upper right and upper left as it stands, turned with it.
+    pub fn corners(&self, m: &Model) -> Option<[P2; 4]> {
         let h = self.height(m)?;
-        Some([P2(self.at.0 - self.width / 2.0, self.at.1 - h / 2.0), P2(self.at.0 + self.width / 2.0, self.at.1 + h / 2.0)])
+        Some([(0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0)].map(|q| self.place(h, q)))
+    }
+
+    /// The least and greatest corners of the box round it, in its view.
+    pub fn bounds(&self, m: &Model) -> Option<[P2; 2]> {
+        let [a, b, c, d] = self.corners(m)?;
+        let of = |f: fn(f64, f64) -> f64| P2(f(f(a.0, b.0), f(c.0, d.0)), f(f(a.1, b.1), f(c.1, d.1)));
+        Some([of(f64::min), of(f64::max)])
+    }
+
+    /// It with `crop` in place of its own, what shows of both staying where it is and as large.
+    pub fn cropped(&self, m: &Model, crop: Option<[f64; 4]>) -> Option<PlacedImage> {
+        let h = self.height(m)?;
+        let mut im = PlacedImage { crop: crop.filter(|c| *c != [0.0; 4]), ..self.clone() };
+        im.at = self.place(h, self.shown_at(im.picture_at((0.5, 0.5))));
+        im.width = self.whole_width() * im.left().0;
+        Some(im)
     }
 }
 
@@ -2991,6 +3153,9 @@ pub struct Schedule {
     pub fields: Vec<crate::schedule::Field>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub filters: Vec<crate::schedule::Filter>,
+    /// Whether a row matches all of its filters or any of them.
+    #[serde(rename = "match", default, skip_serializing_if = "crate::schedule::matching::Match::is_all")]
+    pub matching: crate::schedule::matching::Match,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sort: Vec<crate::schedule::Sort>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -4342,6 +4507,10 @@ pub struct Roof {
     pub offset: f64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub openings: Vec<Vec<P2>>,
+    /// The holes its dormer cuts make ([`crate::dormer_cut`]), as they were last worked out: the engine writes them after a
+    /// command that touches a cut, so what reads a roof's holes ([`Roof::holes`]) has them without the cuts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dormer_cuts: Vec<Vec<P2>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub join: Option<Guid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4914,6 +5083,31 @@ pub struct Viewport {
     /// title can sit where its sheet needs it; written only when not zero, one of FORMAT 22's.
     #[serde(default, skip_serializing_if = "is_origin")]
     pub title_offset: P2,
+    /// A schedule's rows in blocks side by side ([`crate::sheet::split`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split: Option<crate::sheet::split::Split>,
+    /// The viewport of the same schedule whose rows this one carries on, from the first that one leaves over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub continues: Option<Guid>,
+}
+
+impl Viewport {
+    /// `view` at the middle of nowhere on `sheet`, as one placed with nothing said is.
+    pub fn plain(sheet: Guid, view: Guid, scale: f64, angle: f64) -> Viewport {
+        Viewport {
+            sheet,
+            view,
+            type_name: String::new(),
+            at: P2(0.0, 0.0),
+            scale,
+            angle,
+            follow_scale: true,
+            detail_number: None,
+            title_offset: P2(0.0, 0.0),
+            split: None,
+            continues: None,
+        }
+    }
 }
 
 /// `degrees` brought into `[0, 360)`, counter-clockwise: what a viewport's `angle` is kept as. A number that isn't
@@ -4999,6 +5193,11 @@ macro_rules! visit_refs {
             Element::ScopeBox(b) => {
                 for g in & $($m)? b.hidden_in { f(g) }
                 for g in & $($m)? b.shown_in { f(g) }
+            }
+            Element::DormerCut(c) => {
+                f(& $($m)? c.roof);
+                f(& $($m)? c.dormer);
+                for w in & $($m)? c.walls { f(& $($m)? w.wall) }
             }
             Element::RefPlane(_) | Element::Sheet(_) | Element::Link(_) | Element::ProjectInfo(_) | Element::Toposurface(_) | Element::DraftingView(_) => {}
             Element::UnplacedRoom(_) => {}
@@ -5092,6 +5291,7 @@ macro_rules! visit_refs {
             Element::Viewport(v) => {
                 f(& $($m)? v.sheet);
                 f(& $($m)? v.view);
+                if let Some(g) = & $($m)? v.continues { f(g) }
             }
             run_arm!(r) => {
                 f(& $($m)? r.level);
@@ -5179,7 +5379,7 @@ macro_rules! visit_refs {
                 if let Some(g) = & $($m)? ci.view { f(g) }
             }
             Element::Image(im) => {
-                f(& $($m)? im.level);
+                if let Some(g) = & $($m)? im.level { f(g) }
                 if let Some(g) = & $($m)? im.view { f(g) }
             }
             Element::RoomSeparator(rs) => f(& $($m)? rs.level),
@@ -5757,6 +5957,9 @@ pub enum Element {
     FramingSystem(FramingSystem),
     /// A scope box ([`crate::scope_box`]): an outline in plan between two heights that grids, levels and views follow.
     ScopeBox(crate::scope_box::ScopeBox),
+    /// A dormer cut ([`crate::dormer_cut`]): a main roof opened under a dormer's roof, inside its walls.
+    #[serde(rename = "dormercut")]
+    DormerCut(crate::dormer_cut::DormerCut),
 }
 
 impl Element {
@@ -6059,6 +6262,7 @@ impl Element {
             Element::Spot(_) => "spot",
             Element::NorthArrow(_) => "northarrow",
             Element::ScopeBox(_) => "scopebox",
+            Element::DormerCut(_) => crate::dormer_cut::CATEGORY,
             Element::Link(_) => "link",
             Element::PointCloud(_) => "pointcloud",
             Element::CadImport(_) => "cadimport",
@@ -10677,6 +10881,8 @@ impl Model {
         // 26 to 27 (schedules' formula units, key tables, checks and snapshots, rooms not placed, column schedules, photos) has
         // none either: a file of 26 holds none of them.
         // 27 to 28 (areas: the starter sets in the project's language) and 28 to 29 (the list of revisions) are below.
+        // 41 (pictures on sheets and in sections, turned and cropped) and 42 (ceilings that slope) have none: an older file holds none of them.
+        // Nor have 43 (schedules in blocks), 44 (dormer cuts) and 45 (ellipses and splines in families).
         self.codes_from_386();
         self.cold_water_from_32();
         // A material's patterns behind its foreground and its parameters need no step: a file without them has none.
@@ -11874,6 +12080,8 @@ impl Model {
         match e {
             Element::Dimension(d) => Some(d.view.unwrap_or(d.level)),
             Element::Tag(t) => self.tag_view(t),
+            // On a sheet; one in a plan lies in the plan's own place, as a CAD import does.
+            Element::Image(im) if im.level.is_none() => im.view,
             Element::Text(Note { view, .. })
             | Element::Annotation(Annotation { view, .. })
             | Element::Table(crate::table::Table { view, .. })
@@ -12453,7 +12661,7 @@ impl Model {
                     pts.extend(self.roof_outline(r).iter().map(|q| [q.0, q.1, 0.0]));
                 }
                 Some(Element::Ceiling(c)) => {
-                    z = Some((self.elevation(c.level) + c.offset, self.elevation(c.level) + c.offset));
+                    z = Some(self.ceiling_heights(c));
                     pts.extend(c.boundary.iter().map(|q| [q.0, q.1, 0.0]));
                 }
                 _ => {}
@@ -12535,7 +12743,7 @@ impl Model {
         match e {
             Element::PointCloud(pc) => Some(pc.level),
             Element::CadImport(ci) => Some(ci.level),
-            Element::Image(im) => Some(im.level),
+            Element::Image(im) => im.level,
             Element::ModelGroup(g) => Some(g.level),
             Element::Wall(w) => Some(w.level),
             Element::Floor(f) => Some(f.level),
@@ -12566,6 +12774,8 @@ impl Model {
             // On a stair or a ramp, its host's.
             Element::Railing(r) => r.host.and_then(|h| self.elements.get(h)).and_then(|e| self.level_of(e)).or(Some(r.level)),
             Element::Roof(r) => Some(r.level),
+            // The roof's it opens.
+            Element::DormerCut(c) => self.elements.get(c.roof).filter(|e| matches!(e, Element::Roof(_))).and_then(|e| self.level_of(e)),
             // The one it was placed on, else the one it stands on.
             Element::Door(_) | Element::Window(_) => self.opening_level(e),
             Element::Tag(t) if t.note.is_some() => self.plan_level(t.host).map(|l| self.guid(l)),
@@ -12779,7 +12989,7 @@ impl Model {
             type_name: String::new(),
             level: r.level,
             boundary: ccw(&r.boundary),
-            openings: r.courtyards.iter().chain(&r.openings).cloned().collect(),
+            openings: r.courtyards.iter().chain(r.holes()).cloned().collect(),
             offset: r.offset + self.types.roof.get(&r.type_name).map_or(0.0, |t| t.thickness),
             slope: 0.0,
             arrow: None,
@@ -12970,8 +13180,11 @@ impl Model {
             _ => return Err(format!("it joins element {h}, which isn't a roof that joins none")),
         };
         // Over the roof it joins, only where its top is over that one's.
+        // A dormer's cut in that one is under this roof, above which it stands clear, so it ends nothing: left in, it would only
+        // part the slopes along the hole's sides.
+        let uncut = Roof { dormer_cuts: Vec::new(), ..host.clone() };
         let tops: Vec<(Vec<P2>, walls::Plane)> = self
-            .roof_pieces(host)?
+            .roof_pieces(&uncut)?
             .into_iter()
             .flat_map(|(ring, p)| {
                 let top = walls::Plane { z: p.z + self.roof_rise(host, &p), ..p };
@@ -13238,11 +13451,15 @@ impl Model {
     /// None where they all rise alike (their tops meet over their undersides' lines), for any other roof, and where the
     /// moved footprint has no skeleton: its faces are then cut plumb, as before.
     pub(crate) fn roof_tops(&self, r: &Roof) -> Option<Vec<(Vec<P2>, walls::Plane)>> {
+        self.roof_tops_of(r, self.types.roof.get(&r.type_name).map_or(0.0, |t| t.thickness))
+    }
+
+    /// [`Model::roof_tops`] of roof `r` made `thickness` mm thick.
+    pub(crate) fn roof_tops_of(&self, r: &Roof, thickness: f64) -> Option<Vec<(Vec<P2>, walls::Plane)>> {
         if r.extrusion.is_some() || r.slope == 0.0 || !r.shape.is_empty() {
             return None;
         }
         let Footprint { rings, tans, speeds, plates, .. } = self.roof_footprint_skeleton(r).ok()?;
-        let thickness = self.types.roof.get(&r.type_name).map_or(0.0, |t| t.thickness);
         // How far out each edge moves: its rise over its slope; an upright one, none.
         let rises: Vec<f64> = tans.iter().map(|t| thickness * t.hypot(1.0)).collect();
         let sloped = || rises.iter().zip(&speeds).filter(|(_, v)| **v > 0.0).map(|(d, _)| *d);
@@ -13713,16 +13930,25 @@ impl Model {
         Quantities { areas: Areas { net, openings: (gross - net).max(0.0) }, plan: Some(plan), volume }
     }
 
-    /// A ceiling's net area and volume: its slabs less its shafts, its thickness over that.
+    /// A ceiling's net area and volume: its prisms less its shafts, by its underside's slopes, and a sloped one's plan; its
+    /// openings filled for what they take from it.
     fn ceiling_quantities(&self, c: &Ceiling) -> Quantities {
-        let net: f64 = self
-            .ceiling_slabs(c)
-            .iter()
-            .map(|(face, rise)| self.less_shafts(face, *rise).0.iter().map(|p| geom::area(p).abs()).sum::<f64>())
-            .sum();
-        let gross = geom::area(&c.boundary).abs();
-        let thickness = self.types.ceiling.get(&c.type_name).map_or(0.0, |t| t.thickness);
-        Quantities { areas: Areas { net, openings: (gross - net).max(0.0) }, plan: None, volume: net * thickness }
+        let (mut net, mut plan, mut volume) = (0.0, 0.0, 0.0);
+        for (ring, bottom, top) in self.ceiling_prisms(c) {
+            let rise = ring.iter().map(|q| top.at(*q) - bottom.at(*q)).fold(0.0, f64::max);
+            for piece in self.less_shafts(&bottom.lift(&ring), rise).0 {
+                let (area, at) = (geom::area(&piece).abs(), geom::centroid(&piece));
+                plan += area;
+                net += area * bottom.g.length().hypot(1.0);
+                volume += area * (top.at(at) - bottom.at(at));
+            }
+        }
+        let shape = self.ceiling_shape(c).ok().flatten();
+        let gross = match &shape {
+            Some(shape) => shape.under.iter().map(|(ring, p)| geom::area(ring).abs() * p.g.length().hypot(1.0)).sum(),
+            None => geom::area(&c.boundary).abs(),
+        };
+        Quantities { areas: Areas { net, openings: (gross - net).max(0.0) }, plan: shape.map(|_| plan), volume }
     }
 
     /// A roof's net areas and volume: its prisms less its shafts, by their slopes, and its plan;
@@ -13753,6 +13979,7 @@ impl Model {
         }
         let mut whole = r.clone();
         whole.openings.clear();
+        whole.dormer_cuts.clear();
         let gross: f64 = self
             .roof_prisms_under(&whole, tops)
             .into_iter()
@@ -13804,11 +14031,8 @@ impl Model {
 
     /// A roof's slopes less the holes in them and its openings, in convex pieces where a hole cuts one.
     pub fn roof_pieces(&self, r: &Roof) -> Result<Vec<(Vec<P2>, walls::Plane)>, String> {
-        Ok(self
-            .roof_faces(r)?
-            .into_iter()
-            .flat_map(|(loops, plane)| solid(&loops, &r.openings).into_iter().map(move |p| (p, plane)))
-            .collect())
+        let holes: Vec<Vec<P2>> = r.holes().cloned().collect();
+        Ok(self.roof_faces(r)?.into_iter().flat_map(|(loops, plane)| solid(&loops, &holes).into_iter().map(move |p| (p, plane))).collect())
     }
 
     /// A floor's top in `phase` (none: the project's last phase, the model-wide state): level, at
@@ -14333,12 +14557,16 @@ impl Model {
             .sum()
     }
 
-    /// A ceiling's slabs: its underside less its openings (in convex pieces once one cuts it), each
-    /// counter-clockwise; and its thickness.
+    /// A ceiling's slabs: its underside less its openings (in convex pieces once one cuts it, or slopes meet), each
+    /// counter-clockwise; and how far its top lies over it, plumb, at the most.
     pub fn ceiling_slabs(&self, c: &Ceiling) -> Vec<(Vec<[f64; 3]>, f64)> {
-        let under = walls::Plane::flat(self.elevation(c.level) + c.offset);
-        let t = self.types.ceiling.get(&c.type_name).map_or(0.0, |t| t.thickness);
-        solid(&[ccw(&c.boundary)], &c.openings).into_iter().map(|ring| (under.lift(&ring), t)).collect()
+        self.ceiling_prisms(c)
+            .into_iter()
+            .map(|(ring, bottom, top)| {
+                let rise = ring.iter().map(|q| top.at(*q) - bottom.at(*q)).fold(0.0, f64::max);
+                (bottom.lift(&ring), rise)
+            })
+            .collect()
     }
 
     /// A floor's, a ceiling's or a roof's slab: `face`, a flat polygon in space, counter-clockwise,
@@ -16120,12 +16348,15 @@ impl Model {
         Some((fall * 100.0, (fall > 1e-9).then(|| plane.g * (-1.0 / fall))))
     }
 
-    /// The plane of floor or roof `id`'s top over plan point `q`: of the piece over it, or within a millimetre of one.
+    /// The plane of floor or roof `id`'s top, or of ceiling `id`'s underside, over plan point `q`: of the piece over it, or
+    /// within a millimetre of one.
     pub fn top_plane_at(&self, id: impl Key, q: P2) -> Option<walls::Plane> {
         let near = |r: &[P2]| geom::contains(r, q) || geom::ring_edges(r).any(|(a, b)| geom::dist_to_segment(q, a, b) <= TOL);
         match self.elements.get(id)? {
             Element::Floor(f) => self.floor_faces(f).into_iter().find(|(r, _)| near(r)).map(|(_, p)| p),
             Element::Roof(r) => self.roof_prisms(r).into_iter().find(|(ring, ..)| near(ring)).map(|(_, _, top)| top),
+            // What is seen of a ceiling is its underside.
+            Element::Ceiling(c) => self.ceiling_under(c, q),
             // The ground there: the toposolid's own facet, or its sub-division's, the highest where two meet.
             Element::Toposolid(t) => crate::site::cutfill::ground(self, t)
                 .into_iter()
@@ -18499,6 +18730,7 @@ impl Model {
                 openings(&who, &c.boundary, &c.openings)?;
                 crate::sketch::check(&who, e.sketch().map_or(&[][..], Vec::as_slice))?;
                 coord(&format!("{who} offset"), c.offset)?;
+                self.check_ceiling_slopes(c).map_err(|e| format!("{who}: {e}"))?;
             }
             Element::Soffit(so) => {
                 known(&who, &so.type_name, &self.types.soffit)?;
@@ -19001,22 +19233,61 @@ impl Model {
                 if !self.images.contains_key(&im.picture) {
                     return Err(format!("{who}: the project holds no picture `{}`", im.picture));
                 }
-                level_ok(im.level)?;
+                if let Some(level) = im.level {
+                    level_ok(level)?;
+                }
                 point(&format!("{who} at"), im.at)?;
+                coord(&format!("{who} angle"), im.angle)?;
+                if let Some([l, t, r, b]) = im.crop
+                    && !([l, t, r, b].iter().all(|v| (0.0..1.0).contains(v)) && l + r <= 1.0 - LEAST_SHOWN && t + b <= 1.0 - LEAST_SHOWN)
+                {
+                    return Err(format!(
+                        "{who}: `crop` is the shares cut off its left, top, right and bottom, each from 0 to 1 and leaving some of it, not {:?}",
+                        [l, t, r, b]
+                    ));
+                }
                 if !(im.width.is_finite() && im.width > 0.0 && im.width <= MAX_IMAGE_WIDTH) {
                     return Err(format!("{who}: its width is above 0 and up to {MAX_IMAGE_WIDTH} mm, not {}", im.width));
                 }
                 if im.path.as_ref().is_some_and(|p| p.len() > MAX_TEXT) {
                     return Err(format!("{who}: its path is longer than {MAX_TEXT} bytes"));
                 }
-                if let Some(v) = im.view
-                    && !(matches!(self.elements.get(v), Some(Element::Level(_) | Element::PlanView(_)))
-                        && self.plan_level(v).map(|l| self.guid(l)) == Some(im.level))
-                {
-                    return Err(format!(
-                        "{who}: view {} isn't a plan of its level; an image shows in one of its level's plans",
-                        self.shown(v)
-                    ));
+                match (im.level, im.view) {
+                    (None, None) => {
+                        return Err(format!(
+                            "{who} is in no view: give it a level, or a sheet, a section, an elevation or a drafting view as its `view`"
+                        ));
+                    }
+                    (None, Some(_)) if im.snaps => {
+                        return Err(format!("{who}: `snaps` is an image's in a plan: one on a sheet or in a section has none"));
+                    }
+                    (Some(_), Some(v)) if matches!(self.elements.get(v), Some(Element::Sheet(_))) => {
+                        return Err(format!("{who} is on a sheet, which has no level: leave `level` out"));
+                    }
+                    (None, Some(v))
+                        if self.plan_level(v).is_some()
+                            || !match self.elements.get(v) {
+                                Some(Element::Sheet(_) | Element::Section(_) | Element::Elevation(_) | Element::DraftingView(_)) => true,
+                                // A reference callout has no drawing of its own.
+                                Some(Element::DetailView(d)) => d.target.is_none(),
+                                _ => false,
+                            } =>
+                    {
+                        return Err(format!(
+                            "{who}: view {} isn't a sheet, a section, an elevation, a detail of one or a drafting view; an image in a plan has its level",
+                            self.shown(v)
+                        ));
+                    }
+                    (Some(level), Some(v))
+                        if !(matches!(self.elements.get(v), Some(Element::Level(_) | Element::PlanView(_) | Element::DetailView(_)))
+                            && self.plan_level(v).map(|l| self.guid(l)) == Some(level)) =>
+                    {
+                        return Err(format!(
+                            "{who}: view {} isn't a plan of its level; an image shows in one of its level's plans",
+                            self.shown(v)
+                        ));
+                    }
+                    _ => {}
                 }
             }
             Element::CadImport(ci) => {
@@ -19064,6 +19335,7 @@ impl Model {
             }
             // Its rules, and those of what follows it, are `scope_box::check`'s, above.
             Element::ScopeBox(_) => {}
+            Element::DormerCut(c) => crate::dormer_cut::check(self, &who, c)?,
             Element::Toposurface(t) => crate::site::toposurface::check(self, &who, t)?,
             Element::NorthArrow(n) => {
                 if self.plan_level(n.view).is_none() {
@@ -19974,6 +20246,7 @@ impl Model {
                 for o in &r.openings {
                     boundary(&format!("{who} opening"), o)?;
                 }
+                crate::dormer_cut::check_rings(&who, &r.dormer_cuts)?;
                 if r.extrusion.is_some() && !r.courtyards.is_empty() {
                     return Err(format!("{who}: courtyards are holes in a roof's footprint; cut an extrusion roof with `openings`"));
                 }
@@ -20079,8 +20352,10 @@ impl Model {
                 if v.title_offset != P2(0.0, 0.0) && untitled {
                     return Err(format!("{who}: a schedule's title is its first row; it has no viewport title to set"));
                 }
+                crate::sheet::split::check(self, self.guid(id), v).map_err(|e| format!("{who}: {e}"))?;
                 if untitled {
-                    if !tables_placed.insert((v.view, v.sheet)) {
+                    // One that carries another on may stand beside it.
+                    if v.continues.is_none() && !tables_placed.insert((v.view, v.sheet)) {
                         return Err(format!("{who}: {name} is on sheet {} already; a schedule goes once on a sheet", sheet.number));
                     }
                 } else if let Some(other) = placed.insert(v.view, v.sheet) {
@@ -20927,7 +21202,7 @@ pub(crate) fn ccw(ring: &[P2]) -> Vec<P2> {
 }
 
 /// What lies inside `loops` (an outline, then holes in it) and outside `holes`: [`crate::triangulation::pieces`].
-fn solid(loops: &[Vec<P2>], holes: &[Vec<P2>]) -> Vec<Vec<P2>> {
+pub(crate) fn solid(loops: &[Vec<P2>], holes: &[Vec<P2>]) -> Vec<Vec<P2>> {
     let Some((outline, inner)) = loops.split_first() else { return Vec::new() };
     let cuts: Vec<Vec<P2>> = inner.iter().chain(holes).cloned().collect();
     crate::triangulation::pieces(outline, &cuts)
@@ -21032,7 +21307,7 @@ pub(crate) fn kept(who: &str, r: &Room) -> Result<(), String> {
     Ok(())
 }
 
-fn boundary(who: &str, ring: &[P2]) -> Result<(), String> {
+pub(crate) fn boundary(who: &str, ring: &[P2]) -> Result<(), String> {
     if ring.len() < 3 || ring.len() > MAX_POINTS {
         return Err(format!("{who}: a boundary needs 3 to {MAX_POINTS} points"));
     }
