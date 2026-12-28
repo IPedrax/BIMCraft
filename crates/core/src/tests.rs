@@ -7779,7 +7779,8 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // 51 what a rail is for and its brackets.
     // 53 rails running on past a stair's end, and a railing up the middle of a flight.
     // 54 a railing on one storey of a stair, and round its well and the opening at the top.
-    assert_eq!(FORMAT, 54);
+    // 55 railing panels of welded wire.
+    assert_eq!(FORMAT, 55);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
