@@ -810,7 +810,7 @@ fn system_box(m: &Model, sys: &crate::model::FramingSystem) -> Option<([f64; 3],
                 pts.extend(m.roof_outline(r).iter().map(|q| [q.0, q.1, 0.0]));
             }
             Some(Element::Ceiling(c)) => {
-                z = Some((m.elevation(c.level) + c.offset, m.elevation(c.level) + c.offset));
+                z = Some(m.ceiling_heights(c));
                 pts.extend(c.boundary.iter().map(|q| [q.0, q.1, 0.0]));
             }
             _ => {}
@@ -2997,8 +2997,19 @@ fn slab_solids(m: &Model, id: Id, e: &Element, omitted: Option<&BTreeSet<Id>>, p
             }
         }
         Element::Ceiling(c) => {
-            for (face, rise) in m.ceiling_slabs(c) {
-                slabs(&mut out, m, id, CEILING, face, rise, slab_tex(m, "ceiling", &c.type_name), omitted, &[]);
+            let tex = slab_tex(m, "ceiling", &c.type_name);
+            if !c.sloped() {
+                for (face, rise) in m.ceiling_slabs(c) {
+                    slabs(&mut out, m, id, CEILING, face, rise, tex, omitted, &[]);
+                }
+                return out;
+            }
+            // A sloped one's tops meet over where its undersides do, so its pieces aren't all of one plumb thickness.
+            for (ring, bottom, top) in m.ceiling_prisms(c) {
+                let rise = ring.iter().map(|q| top.at(*q) - bottom.at(*q)).fold(0.0, f64::max);
+                for piece in m.less_shafts_excluding(&bottom.lift(&ring), rise, omitted, &[]).0 {
+                    out.push(Solid::Prism { owner: id, color: CEILING, tex, ring: piece, bottom, top, curve: None, part: 0, vis: 0 });
+                }
             }
         }
         // Under a variable layer, a shaped roof's underside is level, faces of different slopes are mitred, under the
@@ -10299,6 +10310,17 @@ impl Image {
     /// paper. Where a background shows.
     pub fn empty_at(&self, i: usize) -> bool {
         self.hit.get(i).is_none_or(|t| *t == u32::MAX) && self.rgba.get(i * 4..i * 4 + 3) == Some(&[PAPER.0, PAPER.1, PAPER.2][..])
+    }
+
+    /// Clears the paper round the model, so what is painted under the picture shows there.
+    pub fn clear_paper(&mut self) {
+        for i in 0..self.rgba.len() / 4 {
+            if self.empty_at(i)
+                && let Some(px) = self.rgba.get_mut(i * 4..i * 4 + 4)
+            {
+                px.fill(0);
+            }
+        }
     }
 
     /// The picture's pixel at view point `(x, y)`: the view's coordinates, which a scaled picture maps to its own.
