@@ -3756,9 +3756,6 @@ impl BimApp {
 
     /// Draw the window without a parent frame for dialogs, as the test harness does.
     pub fn show(&mut self, ui: &mut Ui) {
-        // A tool's pointer that is a picture stays the window's until taken back: each frame starts without one, and the
-        // active view puts its tool's back (`cursor.rs`).
-        ui.ctx().set_cursor_image(None);
         self.show_with_parent(ui, None);
     }
 
@@ -3779,6 +3776,10 @@ impl BimApp {
     /// The whole window, parented to the frame it is drawn in: a file dialog is opened over it.
     fn show_with_parent(&mut self, ui: &mut Ui, frame: Option<&eframe::Frame>) {
         let ctx = ui.ctx().clone();
+        // A tool's pointer that is a picture stays the window's until taken back: each frame starts without one, and the
+        // active view puts its tool's back (`cursor.rs`). Here, since the start page and a family's views draw no such view.
+        ctx.set_cursor_image(None);
+        self.pointer_shown = None;
         self.card.watch_window(&ctx);
         self.in_frame = true;
         // On a slow frame (a software renderer's pass can take about a second) a click's press and release may land in frames
@@ -4093,6 +4094,10 @@ impl BimApp {
     /// A view and its view control bar, as the active view draws it: the bar floating over its foot, or (Compact) under it.
     fn view_body(&mut self, ui: &mut Ui) {
         self.give_orbit_modifier();
+        // A view that tracks no pointer (a schedule) has none over it.
+        if !self.passive {
+            self.canvas.over_view = false;
+        }
         let floating = !style::compact();
         if !floating {
             self.view_control_bar(ui);
