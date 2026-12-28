@@ -8489,6 +8489,7 @@ impl BimApp {
             let released = ui.input(|i| i.pointer.primary_released()) || !ui.input(|i| i.pointer.primary_down());
             if released {
                 self.canvas.dimension_text_drag = None;
+                self.canvas.dimension_text_snaps = None;
                 if (drag.now - drag.base).length() > 1e-6 {
                     // Dropped where the dimension lays it itself, it is the dimension's to lay again.
                     let offset = if drag.snap.normal { Value::Null } else { json!([drag.now.0, drag.now.1]) };

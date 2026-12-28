@@ -2,9 +2,9 @@
 
 use super::*;
 
-/// How far a number's grip stands off the end of the number, and its radius, px.
+/// How far a number's grip stands off the end of the number, and half its size, px.
 const GRIP_OFF: f32 = 8.0;
-const GRIP_RADIUS: f32 = 4.0;
+const GRIP_HALF: f32 = 4.0;
 
 /// How far the pointer goes before a number leaves its place, px: a press alone never moves it.
 const STARTS: f64 = 2.0;
@@ -135,7 +135,7 @@ impl BimApp {
             };
             let grip = if clear(ends[1]) > clear(ends[0]) + 1.0 { ends[1] } else { ends[0] };
             let r = ui.interact(
-                Rect::from_center_size(grip, Vec2::splat(2.0 * GRIP_RADIUS + 5.0)),
+                Rect::from_center_size(grip, Vec2::splat(2.0 * GRIP_HALF + 5.0)),
                 ui.scope_id().with(("dimension number grip", id, i)),
                 Sense::click_and_drag(),
             );
@@ -144,7 +144,9 @@ impl BimApp {
                 self.over_dimension_control = true;
             }
             let ink = if r.hovered() || r.dragged() { pal().hover } else { pal().accent };
-            p.circle(grip, GRIP_RADIUS, canvas_pal().surface, Stroke::new(1.5, ink));
+            // Square, apart from the round grips a witness line has.
+            let mark = Rect::from_center_size(grip, Vec2::splat(2.0 * GRIP_HALF - 1.0));
+            p.rect(mark, 1.0, color(render::PAPER), Stroke::new(1.5, ink), StrokeKind::Middle);
             if r.drag_started_by(PointerButton::Primary) {
                 let from = ui.input(|i| i.pointer.press_origin()).unwrap_or(grip);
                 self.hold_dimension_number(m, key, id, i, view.mm((from.x - rect.min.x, from.y - rect.min.y)), place);
