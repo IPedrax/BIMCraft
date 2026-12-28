@@ -422,7 +422,7 @@ msgstr ""
 
 #: crates/core/src/commands/osm_plans.rs:196
 msgid "Corridor"
-msgstr ""
+msgstr "Couloir"
 
 #: crates/core/src/schedule.rs:1064
 msgid "Count"
@@ -2166,7 +2166,7 @@ msgstr "Escalier"
 
 #: crates/core/src/commands/osm_plans.rs:195
 msgid "Stairs"
-msgstr ""
+msgstr "Escalier"
 
 #: crates/core/src/routing/starters.rs:660
 msgid "Standard"

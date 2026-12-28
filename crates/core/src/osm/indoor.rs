@@ -111,8 +111,11 @@ fn storeys(tags: &Tags) -> Vec<f64> {
     levels(&said)
 }
 
+/// Closed ways, without the first point again at the end.
+type Rings = Vec<Vec<LonLat>>;
+
 /// A multipolygon's outlines and holes.
-fn rings(osm: &Osm, r: &Relation) -> Result<(Vec<Vec<LonLat>>, Vec<Vec<LonLat>>), String> {
+fn rings(osm: &Osm, r: &Relation) -> Result<(Rings, Rings), String> {
     let (mut outers, mut inners) = (Vec::new(), Vec::new());
     for m in r.members.iter().filter(|m| m.kind == "way") {
         let points = if m.inline.is_empty() {
