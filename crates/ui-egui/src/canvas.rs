@@ -1153,8 +1153,8 @@ impl Canvas {
     /// Keep model point `p` at pixel `at` (canvas coordinates) with `scale` px per mm.
     fn hold(&mut self, level: Id, p: P2, at: Vec2, scale: f64) {
         let scale = scale.clamp(SCALE.0, SCALE.1);
-        // Where pixel `at` is from the middle, mm, turned back as the view is turned: the middle is `p` less that.
-        let (w, h) = (f64::from(self.rect.width()), f64::from(self.rect.height()));
+        // `at` from the middle, mm, turned back: the middle is `p` less that. By `View`'s whole pixels, or a fraction adds up.
+        let Some((w, h)) = self.view(level).map(|v| (f64::from(v.width), f64::from(v.height))) else { return };
         let (mut dx, mut dy) = ((f64::from(at.x) - w / 2.0) / scale, -(f64::from(at.y) - h / 2.0) / scale);
         if let Some(&angle) = self.turns.get(&level) {
             let (sin, cos) = angle.to_radians().sin_cos();
