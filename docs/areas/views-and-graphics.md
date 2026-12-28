@@ -1457,7 +1457,7 @@ core does. `walls::reference_offset` places each line; `walls::layer_references`
 and finish faces, once each, the core's before the layers' (so a point on the studs' face finds the core's face), and
 `Model::reference_lines` and a section's `drawing_plane::references` offer them after the wall's own, which is what Tab steps
 through. A type change that takes away a layer a dimension measures to goes through, as Revit's does: the dimension loses that
-reference, or is deleted left with fewer than two, and the reply's `warning` says so (`dims::drop_lost_layers`, in the
+reference, or is deleted left with fewer than two, and the reply's `warning` says so (`dims::drop_lost_lines`, in the
 command's step); a type's layers given again keep their GUIDs (`commands::keep_layers`): by the GUIDs given, as Type Properties sends
 them, so a moved layer takes its dimensions with it; without, by place when as many are given, else alike layers from
 each end, so one inserted or taken out moves no dimension onto another layer. The Dimension tool's Options Bar has Revit's **Prefer** (`dims::Prefer`: Wall
@@ -1490,9 +1490,24 @@ are its centre lines, `Centre` along it (Center (Front/Back)) and `Across` (Cent
 `Face::Plane(GUID)`. Where planes lie over each other, a point and the Dimension tool take a strong or named one before a weak one, as
 Revit prefers the strong reference. A component tilted off the plan or placed by adaptive points has none. The reference names the plane
 by its GUID, so a family loaded again (`family {path | definition, overwrite}`) keeps the project's dimensions to every plane it gives
-again with its GUID, wherever that plane now stands and in whatever order; a plane given with no GUID takes the one of the plane at its
-place before (`library::keep_parts`), so a publisher writes them. A load that takes away a plane a project dimension measures to, or makes
-it Not a Reference or tilts it, is refused whole, naming the dimension; `invalid_dimensions` deletes only the family's own. A linked model's element is
+again with its GUID, wherever that plane now stands and in whatever order; a plane given with no GUID takes the one of the plane of its
+name, or that says the same (`library::keep_known_parts`), so a publisher writes them. A load that takes away a plane a project dimension
+measures to, or makes it Not a Reference, takes the reference with it, and says so; one that tilts it out of the view's line is refused whole; `invalid_dimensions` deletes only the family's own. **The parts of a family** (`family_parts.rs`, file format 57). A component, a door and a window are measured to their
+family's reference planes and to the flat faces of its own solids, the faces its voids cut among them, as the line a plan, a section or an
+elevation sees each edge on as. A plane named for a side (Left to Top) is held by that name (`{"named": "left"}`), so another family that
+has one takes the dimension over; any other by its GUID (`{"plane": GUID}`); a face by its form and its own key (`{"solid": {"form", "cut"?,
+"face"}}`, the keys of `family/faces.rs`). What a shape has is worked out once for its family, type and values and kept with the model's
+copies (`Derived::family_parts`). `Model::reference_lines` lists an element's own lines alone, so a click takes what it did; the parts are a
+second list, `family_parts::picks`, which Tab steps on to after the own lines: those by the pointer, parallel to the first line picked, the
+nearest first, one for each place, a named plane before another plane before a face. Between a door's or a window's sides, where a
+click takes the wall or nothing, they come first, then the opening's own lines, then the wall's others. While Tab is inside a family, a label by the pointer says of
+what (`family_parts::label`). A part a view doesn't show is not gone; one its family no longer has is: `dims::drop_lost_lines` takes the
+reference out in the command's step, or the dimension with fewer than two left, and the reply lists them in `dimensions_lost`, which the
+window's note counts, with Show. For that to be true, a family's lists given again without ids are matched by what they say, not by
+place (`keep_forms`, `keep_planes`, `keep_form_lines`): a form taken away never leaves its name to the next. Not measured: nested families'
+parts, round faces, meshes, symbolic and model lines, and parts in a linked model from the window.
+
+A linked model's element is
 measured as Revit measures into a link: the reference keeps the link (`Reference::link`, the project's element) and the element's
 GUID in the linked file, which never change, so it survives the link moved, reloaded or linked twice (`link::origin_of` finds them
 for an element the views bring in, whose id there, from `LINKED` up, is given anew each time). It is measured in the link's model

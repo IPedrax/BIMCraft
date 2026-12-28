@@ -43,6 +43,29 @@ pub struct FormLine {
     pub axis: bool,
 }
 
+impl FormLine {
+    /// Whether it says what `other` does, whatever their ids.
+    fn says(&self, other: &FormLine) -> bool {
+        self.axis == other.axis && self.curve == other.curve
+    }
+}
+
+/// Each of `new` without an id of its own taking those of the line of `old` it is ([`crate::library::keep_known_parts`]): a
+/// side of a solid is named by its line, so a line taken away never leaves its name to the next.
+pub(crate) fn keep_form_lines(old: &[FormLine], new: &mut [FormLine]) {
+    crate::library::keep_known_parts(old, new, FormLine::says, |_, _| false);
+}
+
+/// Each of `new` without an id of its own taking those of the form of `old` it is, and its lines those of that form's.
+pub fn keep_forms(old: &[Form], new: &mut [Form]) {
+    crate::library::keep_known_parts(old, new, Form::says, Form::drawn_as);
+    for n in new.iter_mut().filter(|n| !n.guid.is_nil()) {
+        if let Some(o) = old.iter().find(|o| o.guid == n.guid) {
+            n.keep_lines(o);
+        }
+    }
+}
+
 /// What a sketch line is: from one end to the other, straight or turning; or a whole circle.
 #[derive(Clone, Debug, PartialEq)]
 pub enum FormCurve {
@@ -694,8 +717,8 @@ impl Form {
 
     /// Its profile's lines made `lines`, each without an id taking the one at its place before; its axis stays.
     pub fn set_boundary(&mut self, mut lines: Vec<FormLine>) {
-        let mut old: Vec<FormLine> = self.boundary().cloned().collect();
-        crate::library::keep_parts(&mut old, &mut lines);
+        let old: Vec<FormLine> = self.boundary().cloned().collect();
+        keep_form_lines(&old, &mut lines);
         let axis = self.axis_line().cloned();
         self.sketch = lines;
         self.sketch.extend(axis);
@@ -714,36 +737,62 @@ impl Form {
         }
     }
 
-    /// Its sketch's lines without an id of their own taking those of `old`'s by place, its profile's from its profile's and
-    /// its axis' from its axis': a form given again keeps its lines.
+    /// Its sketch's lines without an id of their own taking those of the lines of `old`'s they are ([`keep_form_lines`]), its
+    /// profile's from its profile's and its axis' from its axis': a form given again keeps its lines.
     pub fn keep_lines(&mut self, old: &Form) {
-        for axis in [false, true] {
-            let mut was = old.sketch.iter().filter(|l| l.axis == axis);
-            for l in self.sketch.iter_mut().filter(|l| l.axis == axis) {
-                let Some(o) = was.next() else { break };
-                if crate::ids::unset(&l.id) && l.guid.is_nil() {
-                    (l.id, l.guid) = (o.id, o.guid);
+        let (axis, was): (Vec<FormLine>, Vec<FormLine>) = old.sketch.iter().cloned().partition(|l| l.axis);
+        let mut own: Vec<FormLine> = self.boundary().cloned().collect();
+        keep_form_lines(&was, &mut own);
+        let mut own = own.into_iter();
+        for l in self.sketch.iter_mut() {
+            if !l.axis {
+                if let Some(kept) = own.next() {
+                    *l = kept;
                 }
+            } else if let Some(o) = axis.first().filter(|_| crate::ids::unset(&l.id) && l.guid.is_nil()) {
+                (l.id, l.guid) = (o.id, o.guid);
             }
         }
         // A Blend's top and a sweep's profiles (F6), each from its own.
-        let keep = |new: &mut [FormLine], old: &[FormLine]| {
-            for (l, o) in new.iter_mut().zip(old) {
-                if crate::ids::unset(&l.id) && l.guid.is_nil() {
-                    (l.id, l.guid) = (o.id, o.guid);
-                }
-            }
-        };
-        keep(&mut self.top, &old.top);
+        keep_form_lines(&old.top, &mut self.top);
         if let (Some(s), Some(o)) = (self.sweep.as_mut(), old.sweep.as_ref()) {
-            keep(&mut s.profile, &o.profile);
-            keep(&mut s.end, &o.end);
+            keep_form_lines(&o.profile, &mut s.profile);
+            keep_form_lines(&o.end, &mut s.end);
             for (l, o) in s.path.iter_mut().zip(&o.path) {
                 if crate::ids::unset(&l.id) && l.guid.is_nil() {
                     (l.id, l.guid) = (o.id, o.guid);
                 }
             }
         }
+    }
+
+    /// Whether it says what `other` does, whatever their ids and what cuts and joins them.
+    pub(crate) fn says(&self, other: &Form) -> bool {
+        let bare = |f: &Form| {
+            let mut f = f.clone();
+            (f.id, f.guid, f.pinned) = Default::default();
+            let sweep = f.sweep.iter_mut().flat_map(|s| s.profile.iter_mut().chain(&mut s.end));
+            for l in f.sketch.iter_mut().chain(&mut f.top).chain(sweep) {
+                (l.id, l.guid) = Default::default();
+            }
+            for l in f.sweep.iter_mut().flat_map(|s| &mut s.path) {
+                (l.id, l.guid) = Default::default();
+            }
+            f.cut_by.clear();
+            f.uncut_by.clear();
+            f.joined_by.clear();
+            f
+        };
+        bare(self) == bare(other)
+    }
+
+    /// Whether it is drawn as `other` is, one that says something: its solid side, the plane and the lines it is drawn with.
+    pub(crate) fn drawn_as(&self, other: &Form) -> bool {
+        let same = |a: &[FormLine], b: &[FormLine]| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.says(b));
+        !self.sketch.is_empty()
+            && (self.void, &self.host) == (other.void, &other.host)
+            && same(&self.sketch, &other.sketch)
+            && same(&self.top, &other.top)
     }
 
     /// Its sketch's numbers, each once, and its top's and profiles' (F6).

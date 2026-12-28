@@ -821,6 +821,8 @@ pub struct Derived {
     model_lines: Arc<Mutex<KeptLines<Vec<crate::family::ModelLinePart>>>>,
     /// Each shape's symbols on upright planes, shared as the model lines are.
     facing_lines: Arc<Mutex<KeptLines<crate::family::elevation::FacingLines>>>,
+    /// The planes and flat faces dimensions measure to on each shape ([`crate::family_parts`]), shared so too.
+    family_parts: Arc<Mutex<KeptLines<crate::family_parts::Parts>>>,
     /// What plans cut of columns' shapes in their own axes ([`Derived::column_cut`]), shared so too.
     column_cuts: Arc<Mutex<KeptLines<crate::render::ColumnCut, ColumnCutKey>>>,
     pub(crate) component_index: crate::component_geometry::index::Store,
@@ -2086,6 +2088,16 @@ impl Derived {
         kept_lines(&self.facing_lines, families, key, make, |lines| lines.bytes() + key_text(key))
     }
 
+    /// The parts of shape `key` a dimension may measure to, in its own axes, as [`Derived::model_lines`] keeps its model lines.
+    pub(crate) fn family_parts(
+        &self,
+        families: &crate::shared::Shared<BTreeMap<String, crate::family::Family>>,
+        key: &crate::component_geometry::Key,
+        make: impl FnOnce() -> crate::family_parts::Parts,
+    ) -> Arc<crate::family_parts::Parts> {
+        kept_lines(&self.family_parts, families, key, make, |parts| parts.bytes() + key_text(key))
+    }
+
     /// What a plan cuts of column shape `key` in its own axes, of families `families`: kept, or made by `make` and kept, as
     /// [`Derived::model_lines`] keeps its model lines.
     pub(crate) fn column_cut(
@@ -2193,6 +2205,7 @@ impl Clone for Derived {
             made_shapes: Arc::clone(&self.made_shapes),
             model_lines: Arc::clone(&self.model_lines),
             facing_lines: Arc::clone(&self.facing_lines),
+            family_parts: Arc::clone(&self.family_parts),
             column_cuts: Arc::clone(&self.column_cuts),
             component_index: self.component_index.clone(),
             schedule_rows: Arc::clone(&self.schedule_rows),

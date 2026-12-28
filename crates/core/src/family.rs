@@ -102,6 +102,8 @@ pub use planes::{
     CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, DATUMS, Face, Frame, MAX_LINES, MAX_PLANES, ModelLine, PlaneRef, Planes, REF_LEVEL, RefLine,
     RefPlane, Reference, datums,
 };
+pub use planes::{keep_planes, keep_ref_lines};
+pub use sketch::keep_forms;
 
 /// What a family is: how IFC names its components; a door or a window is hosted in a wall, which
 /// its `Width` and `Height` open.

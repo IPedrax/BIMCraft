@@ -1115,8 +1115,12 @@ impl Session {
                 if cmd.undoable {
                     crate::elevation::keep(self, &before, verified);
                 }
-                // A dimension to a wall layer the command took away loses it, as Revit drops it, and the reply warns.
-                let mut layer_notes = if cmd.undoable { crate::dims::drop_lost_layers(self, &before) } else { Vec::new() };
+                // A dimension to a wall layer or a family's part the command took away loses it, and the reply warns.
+                let (mut layer_notes, dimensions_lost) =
+                    if cmd.undoable { crate::dims::drop_lost_lines(self, &before) } else { Default::default() };
+                if !dimensions_lost.is_empty() && v.is_object() {
+                    v["dimensions_lost"] = json!(dimensions_lost);
+                }
                 // The roofs that follow their walls in this command, whose edges are numbered again.
                 let mut followed_roofs = crate::pick_walls::Roofs::new();
                 // Locked and equal dimensions moved what they measure to as the command moved it.

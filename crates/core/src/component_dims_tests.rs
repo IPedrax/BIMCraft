@@ -248,7 +248,7 @@ fn a_family_loaded_again_keeps_the_dimensions_to_its_planes_by_their_guids_each_
 }
 
 #[test]
-fn planes_loaded_again_without_guids_take_the_ones_at_their_place_so_reordered_they_move_a_dimension() {
+fn planes_loaded_again_without_guids_are_known_by_their_names_in_any_order() {
     let (s, _, _, to_wall, between) = two_cabinets(false);
     let load = |f: &dyn Fn(&mut Vec<Value>)| {
         let mut s = s.clone();
@@ -267,13 +267,13 @@ fn planes_loaded_again_without_guids_take_the_ones_at_their_place_so_reordered_t
     assert_eq!(load(&|own| own.reverse()), (vec![1300.0], vec![1400.0]));
     // Without, in their order: each takes back its own.
     assert_eq!(load(&unnamed), (vec![1300.0], vec![1400.0]));
-    // Without, reordered: Right takes Left's GUID and Left Right's, and the dimensions follow the GUIDs, unwarned.
+    // Without, reordered: each is still the one of its name.
     assert_eq!(
         load(&|own| {
             unnamed(own);
             own.reverse();
         }),
-        (vec![700.0], vec![2600.0])
+        (vec![1300.0], vec![1400.0])
     );
 }
 
@@ -281,7 +281,7 @@ fn planes_loaded_again_without_guids_take_the_ones_at_their_place_so_reordered_t
 type Loaded = (Result<(Vec<f64>, Vec<f64>), String>, bool);
 
 #[test]
-fn a_load_that_takes_away_a_measured_plane_or_its_reference_is_refused_whole_and_one_moving_it_is_followed() {
+fn a_load_that_takes_away_a_measured_plane_drops_what_measured_to_it_and_one_moving_it_is_followed() {
     let (s, _, _, to_wall, between) = two_cabinets(false);
     let load = |f: &dyn Fn(&mut Vec<Value>)| -> Loaded {
         let mut s = s.clone();
@@ -295,11 +295,23 @@ fn a_load_that_takes_away_a_measured_plane_or_its_reference_is_refused_whole_and
     let right = |own: &mut Vec<Value>, f: &dyn Fn(&mut Value)| own.iter_mut().filter(|p| p["guid"] == json!(SIDE_R)).for_each(f);
     let refused = |(r, unchanged): Loaded, what: &str| {
         let e = r.err().unwrap_or_else(|| panic!("{what} was loaded"));
-        assert!(e.contains("no such reference plane"), "{what}: {e}");
+        assert!(e.contains("isn't seen edge on"), "{what}: {e}");
         assert!(unchanged, "{what} changed the project");
     };
-    refused(load(&|own| own.retain(|p| p["guid"] != json!(SIDE_R))), "Right taken away");
-    refused(load(&|own| right(own, &|p| p["reference"] = json!("not_a_reference"))), "Right made Not a Reference");
+    // Both measured to Right and one thing more, so with it gone, or no reference any more, both go, and the reply says so.
+    for (what, change) in [
+        ("taken away", Box::new(|own: &mut Vec<Value>| own.retain(|p| p["guid"] != json!(SIDE_R))) as Box<dyn Fn(&mut Vec<Value>)>),
+        ("made Not a Reference", Box::new(|own: &mut Vec<Value>| right(own, &|p| p["reference"] = json!("not_a_reference")))),
+    ] {
+        let mut s = s.clone();
+        let mut file = cabinet_file(&s);
+        own_planes(&mut file, &change);
+        let r = run(&mut s, "family", json!({"definition": file, "overwrite": "version"}));
+        assert!(r["warning"].as_str().unwrap_or_default().contains("is deleted"), "{what}: {r}");
+        assert_eq!(r["dimensions_lost"].as_array().map(Vec::len), Some(2), "{what}: {r}");
+        assert!([to_wall, between].iter().all(|d| s.model.elements.get(*d).is_none()), "{what}");
+    }
+    // Laid flat it is there still, but no line in plan.
     refused(load(&|own| right(own, &|p| p["up"] = json!([1.0, 0.0, 0.0]))), "Right laid flat");
     // Moved 100 east, it is measured where it now stands.
     let (moved, _) = load(&|own| {
