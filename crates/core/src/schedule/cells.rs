@@ -66,6 +66,7 @@ fn kept(m: &Model, e: &Element, name: &str) -> Result<Kept, &'static str> {
         }
         if super::over_level(m, cat, name)
             || super::head_height(m, cat, name)
+            || super::finish(m, cat, name).is_some()
             || (name == "Level" && super::LEVEL_WORKED_OUT.contains(&cat))
         {
             return Err(WORKED_OUT);
@@ -579,7 +580,9 @@ pub(super) fn write_cells(s: &mut Session, c: &str, sc: &Schedule, set: &[Value]
     let m = &*started;
     let mut cells: Vec<Cell> = Vec::new();
     // What is to be written where a type keeps it, so two cells of one type don't undo each other.
-    let mut types: BTreeMap<(Kept, String), Value> = BTreeMap::new();
+    let mut types: BTreeMap<(Kept, String), (Value, usize)> = BTreeMap::new();
+    // The cells that say what one before them says of the same type: written with it, or refused with it.
+    let mut with: Vec<(usize, Value)> = Vec::new();
     let mut kinds: BTreeMap<(String, String), Option<Kind>> = BTreeMap::new();
     for (of, entry) in set.iter().enumerate() {
         only(c, entry, &["id", "ids", "field", "value"])?;
@@ -622,14 +625,17 @@ pub(super) fn write_cells(s: &mut Session, c: &str, sc: &Schedule, set: &[Value]
                 Ok(Some(cell)) => {
                     if matches!(cell.at, Kept::Type(..) | Kept::TypeParameter(..) | Kept::FamilyType(..)) {
                         match types.get(&(cell.at.clone(), cell.field.clone())) {
-                            Some(v) if *v == cell.value => continue,
-                            Some(v) => {
+                            Some((v, first)) if *v == cell.value => {
+                                with.push((*first, json!({"set": of, "id": id, "field": field})));
+                                continue;
+                            }
+                            Some((v, _)) => {
                                 let why = format!("another cell sets its type's value to {v}");
                                 refused.push(json!({"set": of, "id": id, "field": field, "reason": why}));
                                 continue;
                             }
                             None => {
-                                types.insert((cell.at.clone(), cell.field.clone()), cell.value.clone());
+                                types.insert((cell.at.clone(), cell.field.clone()), (cell.value.clone(), cells.len()));
                             }
                         }
                     }
@@ -646,7 +652,14 @@ pub(super) fn write_cells(s: &mut Session, c: &str, sc: &Schedule, set: &[Value]
         for (i, cell) in cells.iter().enumerate() {
             match put(s, cell, checked) {
                 Ok(()) => done.push(i),
-                Err(why) => not.push(no(cell, &why)),
+                Err(why) => {
+                    not.push(no(cell, &why));
+                    for (_, same) in with.iter().filter(|(first, _)| *first == i) {
+                        let mut same = same.clone();
+                        same["reason"] = json!(why);
+                        not.push(same);
+                    }
+                }
             }
         }
         (done, not)
