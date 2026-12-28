@@ -1254,7 +1254,9 @@ fn block_in(t: &TextType, text: &str, styles: &[Style], b: &Block, resolve: &dyn
         let shown: String = line.chars().map(|ch| if t.all_caps { capital(ch) } else { ch }).collect();
         let line_styles: Vec<Style> = (begin..end).map(|n| styles.get(n).copied().unwrap_or_default()).collect();
         let lettered = letters(&shown, &line_styles, |s| faces.of(s)).into_iter().zip(shown.chars()).zip(line_styles);
-        for ((index, (byte, was)), (((mut shape, slant), ch), style)) in (begin..).zip(line.char_indices()).zip(lettered).skip(start - begin) {
+        for ((index, (byte, was)), (((mut shape, slant), ch), style)) in
+            (begin..).zip(line.char_indices()).zip(lettered).skip(start - begin)
+        {
             // Our lettering's ², drawn for a size, after a unit.
             if crate::font::power(before.replace(ch), ch) && shape.glyph.is_none() {
                 let (right, advance) = crate::font::POWER;
@@ -1262,7 +1264,8 @@ fn block_in(t: &TextType, text: &str, styles: &[Style], b: &Block, resolve: &dyn
                 shape = Arc::new(Shape { strokes, advance, ..Shape::clone(&shape) });
             }
             let advance = f64::from(shape.advance) * size * wf;
-            let text_range = byte_start + byte..byte_start + byte + ch.len_utf8();
+            // (Of the text as written: a capital may take more bytes than its letter, or fewer.)
+            let text_range = byte_start + byte..byte_start + byte + was.len_utf8();
             chars.push(Placed { index, text_range, shape, slant, ch, x: 0.0, advance, style });
         }
         // Placed one after another, broken before the first that doesn't fit: after the last place it may be, else there.
@@ -1619,6 +1622,15 @@ mod tests {
     fn plain(text: &str) -> Layout {
         let t = TextType::default();
         layout(&t, text, &styles(&t, text, false, &[]))
+    }
+
+    #[test]
+    fn all_capitals_keep_each_characters_place_in_the_text_as_written() {
+        let t = TextType { all_caps: true, ..TextType::default() };
+        let text = "aıÿb";
+        let l = layout(&t, text, &styles(&t, text, false, &[]));
+        let of: Vec<_> = l.lines[0].chars.iter().map(|c| (c.ch, text.get(c.text_range.clone()))).collect();
+        assert_eq!(of, [('A', Some("a")), ('I', Some("ı")), ('Ÿ', Some("ÿ")), ('B', Some("b"))]);
     }
 
     #[test]

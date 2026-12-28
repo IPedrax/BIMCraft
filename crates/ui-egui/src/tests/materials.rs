@@ -528,7 +528,7 @@ fn materials_screenshots() {
             save(&mut h, "selection");
             press(&mut h, "Only the selection's materials");
             save(&mut h, "selection-only");
-            press(&mut h, "Close");
+            press(&mut h, "Cancel");
             h.state_mut().selection.clear();
             open_materials(&mut h);
             press(&mut h, "Brick");

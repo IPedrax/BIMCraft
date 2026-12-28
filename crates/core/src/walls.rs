@@ -386,7 +386,9 @@ pub fn reference_offset(m: &Model, w: &Wall, face: crate::model::Face) -> Option
         F::CoreCentre => Ok(core.map_or((ext + int) / 2.0, |c| (c.0 + c.1) / 2.0)),
         F::Layer(g) => layer(g, false),
         F::LayerInside(g) => layer(g, true),
-        F::Start | F::End | F::Across | F::Edge(_) | F::Stair(_) | F::Plane(_) | F::Top | F::Bottom | F::Named(_) | F::Solid(_) => return None,
+        F::Start | F::End | F::Across | F::Edge(_) | F::Stair(_) | F::Plane(_) | F::Top | F::Bottom | F::Named(_) | F::Solid(_) => {
+            return None;
+        }
     })
 }
 

@@ -1,6 +1,6 @@
 //! Thai lettering in IBM Plex Sans Thai (OFL, `test-fonts/OFL.txt`), read from its file so that no system font counts.
 
-use super::super::{Face, Shape, Source, Style, TextType, layout_in, pick, resolve, shapes, system};
+use super::super::{Block, Face, Shape, Source, Style, TextType, block_in, layout_in, pick, resolve, shapes, system};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -83,6 +83,28 @@ fn letter_spacing_goes_between_letters_and_not_before_a_mark() {
         layout_in(&t, "ชั้น", &[], &|_, _, _| plex_thai()).width
     };
     assert!((width(1.0) - width(0.0) - 1.0).abs() < 1e-6, "one space between two letters");
+}
+
+/// A note set in a width narrower than its words: a line breaks between letters, never before a mark or sara am, and a caret at a
+/// broken line's end stays off a letter's marks.
+#[test]
+fn a_line_is_never_broken_between_a_letter_and_what_stands_on_it() {
+    let t = TextType { letter_spacing: 0.4, ..TextType::default() };
+    let text = "ชั้นน้ำชั้นน้ำชั้น";
+    for tenths in 1..200 {
+        let width = f64::from(tenths) / 10.0;
+        let l = block_in(&t, text, &[], &Block { width: Some(width), ..Block::default() }, &|_, _, _| plex_thai());
+        for line in &l.lines {
+            assert!(
+                line.chars.first().is_some_and(|c| !super::joins(c.ch)),
+                "{width}: a line starts with {:?}",
+                line.chars.first().map(|c| c.ch)
+            );
+            assert!(line.chars.iter().find(|c| c.index == line.last()).is_none_or(|c| !super::is_mark(c.ch)), "{width}: the caret");
+        }
+        let shown: String = l.lines.iter().flat_map(|l| l.chars.iter().map(|c| c.ch)).collect();
+        assert_eq!(shown, text, "{width}: every character once");
+    }
 }
 
 #[test]

@@ -8785,7 +8785,9 @@ impl BimApp {
             (
                 Icon::GraphicLegend,
                 "Type Elevation",
-                msg!("Type Elevation: click in a drafting view to draw the front of the door or window type in the Options Bar, for a sheet of door or window types"),
+                msg!(
+                    "Type Elevation: click in a drafting view to draw the front of the door or window type in the Options Bar, for a sheet of door or window types"
+                ),
                 Tool::GraphicLegend,
             ),
             (Icon::Text, "Note Block", msg!("Note Block: click a sheet to write a numbered list of notes"), Tool::NoteBlock),
