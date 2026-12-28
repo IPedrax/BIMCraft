@@ -3954,7 +3954,7 @@ impl BimApp {
         if let (Some(f), Some(height)) = (&shaping, &tops) {
             // The creases the drag would leave where they'd be others, dashed over the ones there are, and the contours.
             if let (Some(id), Some(now), Some(held)) = (shaped, &kept, &preview) {
-                let kept = self.shape_cache.change(&model, id, now, held);
+                let kept = self.shape_cache.change(&model, id, now, f, held);
                 let seen = |[a, b]: &[P3; 2]| Some([screen(*a), screen(*b)]).filter(|[a, b]| a.is_finite() && b.is_finite());
                 for e in kept.change.creases.iter().filter_map(seen) {
                     p.extend(egui::Shape::dashed_line(&e, Stroke::new(1.5, pal().accent), 6.0, 4.0));

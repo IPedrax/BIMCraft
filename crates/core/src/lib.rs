@@ -522,6 +522,7 @@ mod section_dimension_tests;
 #[cfg(test)]
 mod section_fineness_tests;
 pub mod selection;
+pub mod shape_change;
 #[cfg(test)]
 mod shape_tests;
 pub mod shared;

@@ -10722,7 +10722,7 @@ impl BimApp {
         crate::shape::draw_marks(&p, marks, |a| at(P2(a[0], a[1])), &picked, lit);
         // The creases the drag would leave where they'd be others, dashed over the ones there are, and the contours.
         if let Some(held) = self.shape_preview.clone() {
-            let kept = self.shape_cache.change(m, id, &kept, &held);
+            let kept = self.shape_cache.change(m, id, &kept, f, &held);
             for [a, b] in &kept.change.creases {
                 p.extend(egui::Shape::dashed_line(&[at(P2(a[0], a[1])), at(P2(b[0], b[1]))], Stroke::new(1.5, pal().accent), 6.0, 4.0));
             }

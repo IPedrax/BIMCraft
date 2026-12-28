@@ -2164,6 +2164,20 @@ impl Derived {
     }
 }
 
+impl Derived {
+    /// A copy that keeps shaped tops to itself: for shapes tried and let go, whose hundreds would push what is kept of the
+    /// model's own out.
+    pub(crate) fn aside(&self) -> Derived {
+        Derived {
+            tops: Default::default(),
+            top_plans: Default::default(),
+            planes: Default::default(),
+            nets: Default::default(),
+            ..self.clone()
+        }
+    }
+}
+
 impl Clone for Derived {
     /// For the model's copy: what it starts from, this one's lookup. It is the copy's to bring up to date, if its elements
     /// were cloned from the elements this lookup is of, as they were then.

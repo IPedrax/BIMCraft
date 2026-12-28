@@ -3,10 +3,11 @@
 //! the plan point; this runs it.
 
 use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Floor, Id, Model, Shape, TOL};
+use bimcraft_core::model::{Floor, Id, Model, Shape, TOL};
 use serde_json::{Value, json};
 
 use bimcraft_core::geom;
+use bimcraft_core::shape_change::{self, Change, Whole, contour_lines};
 use bimcraft_core::view3d::{P3, ShapePicks};
 use egui::{Align2, FontId, Key, Painter, Pos2, Rect, Role, Sense, Stroke, TextEdit, Ui, WidgetInfo, vec2};
 
@@ -241,54 +242,6 @@ pub(crate) fn arrows(p: &Painter, c: Pos2) -> [Pos2; 2] {
 /// points and edges keep theirs, until the view is closer.
 pub(crate) const LABELS: usize = 300;
 
-/// What a drag of a shape would change, in plan or in the model: the creases it leaves, and a toposolid's contour lines,
-/// each only where they are not as they stand now.
-#[derive(Default)]
-pub(crate) struct Change {
-    pub creases: Vec<[P3; 2]>,
-    pub contours: Vec<[P3; 2]>,
-}
-
-/// How far `p` lies from the segment from `a` to `b`, in space.
-fn off(p: P3, [a, b]: &[P3; 2]) -> f64 {
-    let d = [0, 1, 2].map(|k| b[k] - a[k]);
-    let long: f64 = d.iter().map(|v| v * v).sum();
-    let t = if long > 0.0 { ((0..3).map(|k| (p[k] - a[k]) * d[k]).sum::<f64>() / long).clamp(0.0, 1.0) } else { 0.0 };
-    (0..3).map(|k| (p[k] - a[k] - d[k] * t).powi(2)).sum::<f64>().sqrt()
-}
-
-/// Those of `new` that do not lie along `old`'s: neither one of them, either way round to the hundredth of a millimetre, nor
-/// one cut elsewhere, as an even slope's lines are when its planes are merged another way.
-fn fresh(old: &[[P3; 2]], new: Vec<[P3; 2]>) -> Vec<[P3; 2]> {
-    let key = |[a, b]: &[P3; 2]| {
-        let (a, b) = (a.map(|v| (v * 100.0).round() as i64), b.map(|v| (v * 100.0).round() as i64));
-        if a <= b { (a, b) } else { (b, a) }
-    };
-    let have: std::collections::HashSet<_> = old.iter().map(key).collect();
-    let mut left: Vec<[P3; 2]> = new.iter().filter(|e| !have.contains(&key(e))).copied().collect();
-    let now: std::collections::HashSet<_> = new.iter().map(key).collect();
-    let gone: Vec<&[P3; 2]> = old.iter().filter(|e| !now.contains(&key(e))).collect();
-    // An edit leaves few of either: past that many, all of them count as changed.
-    if left.len().saturating_mul(gone.len()) <= 1_000_000 {
-        left.retain(|e| {
-            let middle = [0, 1, 2].map(|k| (e[0][k] + e[1][k]) / 2.0);
-            ![e[0], middle, e[1]].into_iter().all(|p| gone.iter().any(|g| off(p, g) <= 0.05))
-        });
-    }
-    left
-}
-
-/// The contour lines of toposolid `id` as `f` shapes it, in the model, where a view draws them: none over an open pit, and none
-/// for a floor or a roof.
-fn contour_lines(m: &Model, id: Id, f: &Floor) -> Vec<[P3; 2]> {
-    let Some(Element::Toposolid(t)) = m.elements.get(id) else { return Vec::new() };
-    let t = bimcraft_core::model::Toposolid { shape: f.shape.clone(), ..t.clone() };
-    bimcraft_core::site::contours::shown(m, &t)
-        .into_iter()
-        .flat_map(|c| c.lines.into_iter().map(move |(a, b)| [[a.0, a.1, c.z], [b.0, b.1, c.z]]))
-        .collect()
-}
-
 /// What edit mode keeps of the shape it draws, so a big survey's thousands of points are worked out once and not each
 /// frame: made of one state of the model, and one element of it.
 pub(crate) struct KeptMarks {
@@ -333,13 +286,16 @@ impl ShapeCache {
         kept
     }
 
-    /// What `held`, the shape a drag would leave element `id` with, changes of what `now` marks.
-    pub(crate) fn change(&mut self, m: &Model, id: Id, now: &KeptMarks, held: &Floor) -> std::rc::Rc<KeptChange> {
+    /// What `held`, the shape a drag would leave element `id` with, changes of `was`, which `now` marks.
+    pub(crate) fn change(&mut self, m: &Model, id: Id, now: &KeptMarks, was: &Floor, held: &Floor) -> std::rc::Rc<KeptChange> {
         if let Some(kept) = self.change.as_ref().filter(|k| k.shape == held.shape) {
             return std::rc::Rc::clone(kept);
         }
-        let old: Vec<[P3; 2]> = now.marks.creases.iter().chain(&now.marks.rims).chain(&now.marks.splits).copied().collect();
-        let change = Change { creases: fresh(&old, m.shape_creases(held)), contours: fresh(&now.contours, contour_lines(m, id, held)) };
+        let whole = || Whole {
+            lines: now.marks.creases.iter().chain(&now.marks.rims).chain(&now.marks.splits).copied().collect(),
+            contours: now.contours.clone(),
+        };
+        let change = shape_change::change(m, id, was, held, whole);
         let kept = std::rc::Rc::new(KeptChange { shape: held.shape.clone(), change });
         self.change = Some(std::rc::Rc::clone(&kept));
         kept

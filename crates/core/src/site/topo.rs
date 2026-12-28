@@ -147,8 +147,19 @@ pub fn overlap(a: &[P2], b: &[P2]) -> f64 {
 /// What toposolid `t` shows on top: a host's whole top less its sub-divisions; a sub-division's, its host's top inside
 /// its boundary, raised by its offset. None for a sub-division whose host isn't there.
 pub fn top(m: &Model, t: &Toposolid) -> Top {
+    top_less(m, t, &subdivisions_of(m, t))
+}
+
+/// [`top`] of `t`, which stands for toposolid `id` as an edit would leave it: less that one's sub-divisions, which the model
+/// finds by the ground it holds and not by one it doesn't.
+pub(crate) fn top_as(m: &Model, id: Id, t: &Toposolid) -> Top {
+    let subs = if t.host.is_some() { Vec::new() } else { divisions_of(m, m.guid(id)) };
+    top_less(m, t, &subs)
+}
+
+/// [`top`], `subs` being the sub-divisions of `t`.
+fn top_less(m: &Model, t: &Toposolid, subs: &[&Toposolid]) -> Top {
     let (stamp, whole) = stamped_top(m, t);
-    let subs = subdivisions_of(m, t);
     if t.host.is_none() && subs.is_empty() {
         return whole;
     }
@@ -188,7 +199,7 @@ pub fn top(m: &Model, t: &Toposolid) -> Top {
         None => {
             // Each sub-division takes out of the pieces it lies over, and the rest stay as they are.
             let mut cut: std::collections::BTreeMap<usize, Vec<&[P2]>> = std::collections::BTreeMap::new();
-            for sub in &subs {
+            for sub in subs {
                 for (i, _) in whole.near(&extent(&sub.boundary)) {
                     cut.entry(i).or_default().push(&sub.boundary);
                 }
@@ -218,6 +229,17 @@ fn under(whole: &Pieces, region: &[P2]) -> Vec<(usize, Vec<P2>, Plane)> {
         }
     }
     out
+}
+
+/// The sub-divisions on the toposolid of GUID `host`.
+fn divisions_of(m: &Model, host: crate::ids::Guid) -> Vec<&Toposolid> {
+    let ids = m.lookup().rare("toposolid").collect::<Vec<_>>();
+    ids.into_iter()
+        .filter_map(|id| match m.elements.get(id) {
+            Some(Element::Toposolid(x)) if x.host == Some(host) => Some(x),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The sub-divisions of host `t`, found by its GUID; none for a sub-division, or one the model doesn't hold.
