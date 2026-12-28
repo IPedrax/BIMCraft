@@ -768,27 +768,50 @@ left out and where the first of them stood.
 
 ## Ground from flat contours
 
-Most surveys come as a drawing whose contours are all drawn at 0, the main ones on one layer and those between on another, the
-main ones broken where their height is written. `flat_contours` (`site/flat.rs`) gives them heights by lines drawn across them:
-the first contour a line crosses is at its `start`, and each after it one `interval` higher, or lower with `falls`.
+Most surveys come as a drawing whose contours are all drawn at 0: main ones alone, or main ones on one layer and those between
+on another, broken where their height is written. `flat_contours` (`site/flat.rs`) works their heights out from how they lie; nobody
+draws lines across them.
 
-- **Which lines are one contour**: pieces of a layer that touch end to end, and two that face each other across up to `gap` mm
-  (5,000), what a height written in the line takes.
-- **Tops and bottoms**: where a line crosses one contour twice running, or comes to one whose height is known, it went over a top
-  or through a bottom, and counts the other way. Two different contours of one height with none between (a pass, a valley between
-  two hills) can't be told from a slope: end the line there and draw another.
-- **Checks**: the main contours stand at whole multiples of `major_every` intervals. Where all are off by as much, `shift` says
-  how much every start is off; where one is, a contour is missing beside it. Lines that disagree are `issues`, with the place.
-- **Ground**: `toposolid_import {import, layers, flat: {interval, major_layers, lines, zero}}` makes it. `zero` is the survey's
-  height that the project's zero stands at. A contour no line reached is left out, and the reply says how many.
+1. **Which pieces are one contour** (`flat/join.rs`). Pieces of a layer that touch end to end are one. The other ends are paired
+   across the gaps between them, all at once and as cheaply as can be in all: a pair costs its gap's width, more the less the two
+   ends run on towards each other, less where a number is written in the gap; it never crosses a contour or another pair. An end
+   left loose costs much inside the survey and little at its edge, where the ground beyond is empty. So a gap may be wider than
+   neighbouring contours are apart. The widest bridged is 2.5 times the drawing's usual gap, unless `gap` says. A pair is joined
+   by a straight segment, which the ground keeps as part of the contour.
+2. **How the ground runs** (`flat/rise.rs`). Lines are cast to both sides all along every contour, to the first other contour they
+   meet: two that face each other over bare ground. Between them the height differs by one interval, or by none over a ridge or
+   through a valley. The closer and the more alongside, the surer the slope goes on across; the surest are believed first and make
+   a tree over the contours, and that gives each its place and its uphill side. The rest must fit it: what doesn't is an issue.
+   Main contours with others between them check it: where one isn't `major_every` places from the next, a ridge was taken for a
+   slope, and the least sure link that puts it right is turned.
+3. **How high it is** (`flat/written.rs`). A number written in a contour's gap, or against it, is its height; how far apart they are
+   from one contour to the next is the interval, and most must agree, so coordinates and parcel numbers drop out. In metres,
+   or feet for a drawing in feet or inches. Two facing contours of known height say themselves whether a ridge lies between. `known`
+   gives the heights of contours at places, over what is written. With neither, the lowest contour is at `lowest` (0, or what puts
+   the main contours at whole multiples).
+
+Which way is up, where no two known heights say it, is a guess (`guessed_up`): water cuts valleys sharper than ridges, so contours
+bend sharpest where they point uphill, and closed ones stand round tops more often than hollows. `flip` turns it. What the lines
+can't say at all: a ridge between straight, parallel contours with no main one and no height near; give one height either side.
+
+**Issues** name the place: a contour that ends inside the survey, contours that don't fit together, a written or given height the others
+don't agree with, an interval other than the one written. `shift` says how much every height is off where all the main contours miss
+whole multiples by as much. `elevated` says the lines have heights of their own: `toposolid_import` without `flat` reads them.
+
+`toposolid_import {import, layers, flat: {interval, major_layers, known, zero, …}}` makes the ground; `zero` is the survey's height that the
+project's zero stands at.
 
 In the window (`ui-egui/src/site/flat.rs`): **Site > Model Site > Flat Contours**, or the link in Create from Import. It guesses
-the layers from their names (`flat::guess`: major, main, index; minor, sub, intermediate), draws the contours in the box, and a
-line dragged across them colours each by its height at once. Those left grey have none. A line that starts on a contour with a
-height starts at that height.
+the layers from their names (`flat::guess`: major, main, index, principal, maestra…; minor, sub, curva…) and shows every contour in the
+colour of its height at once, the gaps joined dotted. Where the drawing has heights written there is nothing to say: Make Toposolid.
+Where it has none, type Lowest contour at, and press Turn Upside Down if hills are hollows; or click a contour or two (the highest and the
+lowest) and type their heights. Joining is done again only when the drawing or its layers change (`flat::trace`), heights at each key
+(`Traced::heights`).
 
-`tools/contours/flat_contours.py` makes the drawing the tests read (`crates/core/tests/files/flat-contours.dxf`): made-up ground,
-in metres, its layers and breaks as offices draw them. The tests hold the ground made to the ground it was drawn from.
+`tools/contours/flat_contours.py` makes the drawings the tests read (`crates/core/tests/files/flat-contours.dxf`, and
+`flat-contours-valleys.dxf` with `--valleys`: main contours alone, gaps wider than the contours are apart): made-up ground, in metres. The
+tests hold each contour's height and the ground made to the ground they were drawn from. `BIMCRAFT_CONTOURS_DXF` and
+`BIMCRAFT_CONTOURS_LAYER` name a real survey whose lines have heights, read as if they had none and held to them.
 
 ## Edit Boundary and Smooth Shading
 

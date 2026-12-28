@@ -446,7 +446,7 @@ impl BimApp {
                             ui.label("");
                             flat = ui
                                 .link(t("Its contours are flat? Give them heights…"))
-                                .on_hover_text(t("Flat Contours: a line across the contours gives each its height"))
+                                .on_hover_text(t("Flat Contours: works out each contour's height from how they lie"))
                                 .clicked();
                             ui.end_row();
                         }

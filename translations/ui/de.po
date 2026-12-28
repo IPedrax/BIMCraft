@@ -830,8 +830,7 @@ msgstr "Eine Schleife braucht drei Linien: einen Punkt anklicken, der nicht der 
 msgid "A low point with less water standing than this is not reported"
 msgstr ""
 
-#: crates/ui-egui/src/site/flat.rs:124
-#: crates/ui-egui/src/site/flat.rs:436
+#: crates/ui-egui/src/site/flat.rs:32
 msgid "A main one every"
 msgstr ""
 
@@ -4564,7 +4563,7 @@ msgstr ""
 msgid "Bring in renamed"
 msgstr ""
 
-#: crates/ui-egui/src/site/flat.rs:179
+#: crates/ui-egui/src/site/flat.rs:194
 msgid "Bring the contour drawing in first: Insert > Import CAD."
 msgstr ""
 
@@ -5260,7 +5259,7 @@ msgstr ""
 #: crates/ui-egui/src/shortcuts.rs:4050
 #: crates/ui-egui/src/site/contour_display.rs:135
 #: crates/ui-egui/src/site/excavate.rs:207
-#: crates/ui-egui/src/site/flat.rs:296
+#: crates/ui-egui/src/site/flat.rs:330
 #: crates/ui-egui/src/site/landscape.rs:619
 #: crates/ui-egui/src/site/landscape.rs:717
 #: crates/ui-egui/src/site/landscape.rs:807
@@ -6417,6 +6416,10 @@ msgstr "Basispunkt anklicken, von dem aus gemessen wird."
 #: crates/ui-egui/src/editor/document.rs:580
 msgid "Click a circle or an arc, then click where the dimension goes."
 msgstr "Einen Kreis oder einen Bogen anklicken, dann an die Stelle der Bemaßung klicken."
+
+#: crates/ui-egui/src/site/flat.rs:318
+msgid "Click a contour to type its height. The wheel zooms, dragging pans."
+msgstr ""
 
 #: crates/ui-egui/src/draw.rs:218
 msgid "Click a corner of the rectangle."
@@ -8553,8 +8556,8 @@ msgstr ""
 
 #: crates/ui-egui/src/properties.rs:467
 #: crates/ui-egui/src/properties.rs:477
-#: crates/ui-egui/src/site/flat.rs:126
-#: crates/ui-egui/src/site/flat.rs:434
+#: crates/ui-egui/src/site/flat.rs:138
+#: crates/ui-egui/src/site/flat.rs:462
 msgid "Contour Interval"
 msgstr ""
 
@@ -10143,7 +10146,7 @@ msgstr ""
 #: crates/ui-egui/src/revisions.rs:567
 #: crates/ui-egui/src/shortcuts.rs:3446
 #: crates/ui-egui/src/site/contour_display.rs:119
-#: crates/ui-egui/src/site/flat.rs:500
+#: crates/ui-egui/src/site/flat.rs:531
 #: crates/ui-egui/src/standards.rs:921
 #: crates/ui-egui/src/templates.rs:506
 #: crates/ui-egui/src/texttypes.rs:309
@@ -11386,14 +11389,6 @@ msgstr ""
 msgid "Drag a face to move what it is of, from nothing to box; click a form, a nested instance, a reference plane, a reference line or a dimension to select it, Ctrl to add, Shift to take away."
 msgstr ""
 
-#: crates/ui-egui/src/site/flat.rs:300
-msgid "Drag a line across the contours first"
-msgstr ""
-
-#: crates/ui-egui/src/site/flat.rs:283
-msgid "Drag a line across the contours. The wheel zooms, the middle button pans."
-msgstr ""
-
 #: crates/ui-egui/src/archicad.rs:269
 msgid "Drag a rectangle to select elements in the plan"
 msgstr ""
@@ -11583,7 +11578,7 @@ msgstr ""
 
 #: crates/ui-egui/src/properties.rs:919
 #: crates/ui-egui/src/settings.rs:1079
-#: crates/ui-egui/src/site/flat.rs:424
+#: crates/ui-egui/src/site/flat.rs:452
 #: crates/ui-egui/src/site/toposolid.rs:434
 #: crates/ui-rune/src/props/table.rs:421
 msgid "Drawing"
@@ -14376,16 +14371,16 @@ msgid "Flat Bottom"
 msgstr ""
 
 #: crates/core/src/commands.rs:1390
-#: crates/ui-egui/src/site/flat.rs:273
+#: crates/ui-egui/src/site/flat.rs:308
 msgid "Flat Contours"
 msgstr ""
 
-#: crates/ui-egui/src/site/toposolid.rs:449
-msgid "Flat Contours: a line across the contours gives each its height"
+#: crates/ui-egui/src/site/flat.rs:183
+msgid "Flat Contours: ground from a drawing whose contours are all drawn flat; their heights are worked out from how they lie"
 msgstr ""
 
-#: crates/ui-egui/src/site/flat.rs:168
-msgid "Flat Contours: ground from a drawing whose contours have no heights; a line across them gives each its own"
+#: crates/ui-egui/src/site/toposolid.rs:449
+msgid "Flat Contours: works out each contour's height from how they lie"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:415
@@ -15870,11 +15865,11 @@ msgstr ""
 msgid "Ground Height"
 msgstr ""
 
-#: crates/ui-egui/src/site/flat.rs:245
+#: crates/ui-egui/src/site/flat.rs:280
 msgid "Ground made of {} contours"
 msgstr ""
 
-#: crates/ui-egui/src/site/flat.rs:246
+#: crates/ui-egui/src/site/flat.rs:281
 msgid "Ground made of {} contours; {} with no height left out"
 msgstr ""
 
@@ -16273,6 +16268,8 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:1118
 #: crates/ui-egui/src/properties.rs:7088
 #: crates/ui-egui/src/railingtype.rs:1227
+#: crates/ui-egui/src/site/flat.rs:131
+#: crates/ui-egui/src/site/flat.rs:525
 #: crates/ui-egui/src/site/limits.rs:504
 #: crates/ui-rune/src/options.rs:411
 msgid "Height"
@@ -16304,8 +16301,8 @@ msgstr "Höhenversatz:"
 msgid "Height above floor"
 msgstr ""
 
-#: crates/ui-egui/src/site/flat.rs:129
-#: crates/ui-egui/src/site/flat.rs:442
+#: crates/ui-egui/src/site/flat.rs:141
+#: crates/ui-egui/src/site/flat.rs:465
 msgid "Height at Project Zero"
 msgstr ""
 
@@ -18672,6 +18669,10 @@ msgstr "Küchenspüle"
 msgid "Know the survey coordinates of one spot, such as a site corner or a benchmark? Type them here, press Pick Point and Specify, and click that spot in the view. The window hides while you pick and comes back so you can check before OK. A wall's corner gives its bottom; a floor, roof or ceiling gives its top."
 msgstr ""
 
+#: crates/ui-egui/src/site/flat.rs:503
+msgid "Known heights"
+msgstr ""
+
 #: crates/ui-egui/src/view_house.rs:57
 msgid "LEFT"
 msgstr ""
@@ -18873,7 +18874,7 @@ msgid "Layer {}"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:7394
-#: crates/ui-egui/src/site/flat.rs:457
+#: crates/ui-egui/src/site/flat.rs:484
 #: crates/ui-egui/src/site/toposolid.rs:442
 #: crates/ui-rune/src/messages.rs:196
 msgid "Layers"
@@ -19561,10 +19562,6 @@ msgstr "Linien"
 msgid "Lines ({})"
 msgstr ""
 
-#: crates/ui-egui/src/site/flat.rs:476
-msgid "Lines across"
-msgstr ""
-
 #: crates/ui-egui/src/script.rs:66
 msgid "Lines after it run on the opened project and are not tried here."
 msgstr ""
@@ -20144,6 +20141,11 @@ msgstr ""
 msgid "Lowest column"
 msgstr ""
 
+#: crates/ui-egui/src/site/flat.rs:142
+#: crates/ui-egui/src/site/flat.rs:513
+msgid "Lowest contour at"
+msgstr ""
+
 #: crates/core/src/model.rs:9337
 msgid "MDF"
 msgstr ""
@@ -20193,7 +20195,7 @@ msgstr "Hauptmodell"
 msgid "Main Roof"
 msgstr ""
 
-#: crates/ui-egui/src/site/flat.rs:43
+#: crates/ui-egui/src/site/flat.rs:47
 msgid "Main contours"
 msgstr ""
 
@@ -20304,7 +20306,7 @@ msgstr "Primär machen"
 msgid "Make Starting View"
 msgstr ""
 
-#: crates/ui-egui/src/site/flat.rs:299
+#: crates/ui-egui/src/site/flat.rs:333
 msgid "Make Toposolid"
 msgstr ""
 
@@ -21707,8 +21709,8 @@ msgstr ""
 msgid "Move Down"
 msgstr "Nach unten"
 
-#: crates/ui-egui/src/site/flat.rs:529
-msgid "Move Every Start by {}"
+#: crates/ui-egui/src/site/flat.rs:576
+msgid "Move Every Height by {}"
 msgstr ""
 
 #: crates/ui-egui/src/cells.rs:676
@@ -22555,7 +22557,11 @@ msgstr ""
 msgid "No columns to draw: place columns, or change what the schedule lists."
 msgstr ""
 
-#: crates/ui-egui/src/site/flat.rs:45
+#: crates/ui-egui/src/site/flat.rs:334
+msgid "No contour has a height yet"
+msgstr ""
+
+#: crates/ui-egui/src/site/flat.rs:49
 msgid "No contours"
 msgstr ""
 
@@ -23032,6 +23038,10 @@ msgstr ""
 msgid "None"
 msgstr "Keine"
 
+#: crates/ui-egui/src/site/flat.rs:507
+msgid "None in the drawing. Type the lowest contour's, or click a contour and type its own."
+msgstr ""
+
 #: crates/ui-egui/src/codes.rs:1195
 msgid "None of the chosen codes has this section yet."
 msgstr ""
@@ -23051,10 +23061,6 @@ msgstr ""
 
 #: crates/ui-egui/src/publisher.rs:601
 msgid "None yet"
-msgstr ""
-
-#: crates/ui-egui/src/site/flat.rs:480
-msgid "None yet: drag one in the picture, from a contour whose height you know."
 msgstr ""
 
 #: crates/ui-egui/src/site/planting.rs:206
@@ -28048,6 +28054,10 @@ msgstr ""
 msgid "Read from a key table: change it there, or pick another row"
 msgstr ""
 
+#: crates/ui-egui/src/site/flat.rs:506
+msgid "Read from the drawing at {} contours."
+msgstr ""
+
 #: crates/ui-egui/src/site/landscape.rs:423
 msgid "Read from {} toposolid(s): the ones selected, or all of them when none is selected."
 msgstr ""
@@ -30702,7 +30712,7 @@ msgstr ""
 msgid "Saving"
 msgstr ""
 
-#: crates/ui-egui/src/site/flat.rs:116
+#: crates/ui-egui/src/site/flat.rs:125
 msgid "Say which layers hold the contours."
 msgstr ""
 
@@ -32957,7 +32967,7 @@ msgstr ""
 msgid "Snow"
 msgstr ""
 
-#: crates/ui-egui/src/site/flat.rs:530
+#: crates/ui-egui/src/site/flat.rs:577
 msgid "So the main contours stand at whole multiples of their interval"
 msgstr ""
 
@@ -33704,8 +33714,6 @@ msgstr ""
 
 #: crates/ui-egui/src/revisions.rs:218
 #: crates/ui-egui/src/revisions.rs:222
-#: crates/ui-egui/src/site/flat.rs:121
-#: crates/ui-egui/src/site/flat.rs:490
 msgid "Starts at"
 msgstr ""
 
@@ -34052,7 +34060,7 @@ msgstr "Stil"
 msgid "Styles"
 msgstr "Stile"
 
-#: crates/ui-egui/src/site/flat.rs:44
+#: crates/ui-egui/src/site/flat.rs:48
 msgid "Sub contours"
 msgstr ""
 
@@ -35929,7 +35937,7 @@ msgstr ""
 msgid "The height above the sea the site has in Location"
 msgstr ""
 
-#: crates/ui-egui/src/site/flat.rs:434
+#: crates/ui-egui/src/site/flat.rs:462
 msgid "The height between a contour and the next"
 msgstr ""
 
@@ -35940,10 +35948,6 @@ msgstr ""
 #: crates/ui-egui/src/site/planting.rs:300
 #: crates/ui-egui/src/site/planting.rs:499
 msgid "The height it is planted at, which wins over an age. Blank or 0 leaves it to the age"
-msgstr ""
-
-#: crates/ui-egui/src/site/flat.rs:493
-msgid "The height of the first contour it crosses"
 msgstr ""
 
 #: crates/ui-egui/src/site/mod.rs:438
@@ -36088,7 +36092,7 @@ msgstr ""
 msgid "The lowest point"
 msgstr ""
 
-#: crates/ui-egui/src/site/flat.rs:439
+#: crates/ui-egui/src/site/flat.rs:463
 msgid "The main contours are checked to stand at whole multiples"
 msgstr ""
 
@@ -36907,7 +36911,7 @@ msgstr ""
 msgid "The surfaces of a LandXML file, as they are"
 msgstr ""
 
-#: crates/ui-egui/src/site/flat.rs:445
+#: crates/ui-egui/src/site/flat.rs:468
 msgid "The survey's height that the project's zero stands at: the ground is made that much lower"
 msgstr ""
 
@@ -37364,6 +37368,10 @@ msgstr "Diese Linien können nicht abgerundet werden: zwei gerade Linien wählen
 #: crates/ui-egui/src/editor/sketch.rs:494
 msgid "These lines don't meet: pick two that would, on the parts to keep."
 msgstr "Diese Linien treffen sich nicht: zwei wählen, die sich treffen würden, auf den zu behaltenden Teilen."
+
+#: crates/ui-egui/src/site/flat.rs:572
+msgid "These lines have heights of their own in the drawing: Create from Import makes ground of them as they are."
+msgstr ""
 
 #: crates/ui-egui/src/fillpatterns.rs:674
 msgid "These patterns to a PAT file, but the solid ones"
@@ -38581,6 +38589,10 @@ msgstr "Abweisen"
 #: crates/ui-egui/src/lib.rs:738
 msgid "Turn Snap Override Off"
 msgstr "Fang-Überschreibung ausschalten"
+
+#: crates/ui-egui/src/site/flat.rs:544
+msgid "Turn Upside Down"
+msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:3031
 msgid "Turn X along the wall at the origin; again for east"
@@ -40928,6 +40940,10 @@ msgstr ""
 msgid "Which side's elevations draw it: a cabinet's door panels from the front alone"
 msgstr ""
 
+#: crates/ui-egui/src/site/flat.rs:546
+msgid "Which way is up is a guess by the contours' shape: turn it, or give the highest and the lowest contour their heights"
+msgstr ""
+
 #: crates/ui-egui/src/editor/revision_table.rs:245
 msgid "Which way it goes from its corner, which stays, as a sheet gets more revisions"
 msgstr ""
@@ -42244,7 +42260,7 @@ msgstr ""
 msgid "contains"
 msgstr "enthält"
 
-#: crates/ui-egui/src/site/flat.rs:438
+#: crates/ui-egui/src/site/flat.rs:463
 msgid "contours"
 msgstr ""
 
@@ -42361,10 +42377,6 @@ msgstr "nach oben gerichtet"
 #: crates/ui-egui/src/workplane.rs:585
 msgid "facing {}, {}° from level"
 msgstr "nach {} gerichtet, {}° zur Waagerechten"
-
-#: crates/ui-egui/src/site/flat.rs:494
-msgid "falls"
-msgstr ""
 
 #: crates/core/src/library.rs:123
 msgid "family"
@@ -42777,10 +42789,6 @@ msgstr ""
 
 #: crates/core/src/library.rs:162
 msgid "revision numbering"
-msgstr ""
-
-#: crates/ui-egui/src/site/flat.rs:494
-msgid "rises"
 msgstr ""
 
 #: crates/ui-egui/src/orbit/gutters.rs:156
@@ -44096,7 +44104,7 @@ msgstr ""
 msgid "{} of {} classified"
 msgstr ""
 
-#: crates/ui-egui/src/site/flat.rs:520
+#: crates/ui-egui/src/site/flat.rs:563
 msgid "{} of {} contours have a height"
 msgstr ""
 
@@ -44588,7 +44596,7 @@ msgstr "Der Schlüssel von {} hat in dieser Minute {} Anfragen gestellt: Fragen 
 msgid "{}'s window has no network for the assistant"
 msgstr "Das Fenster von {} hat kein Netzwerk für den Assistenten"
 
-#: crates/ui-egui/src/site/flat.rs:522
+#: crates/ui-egui/src/site/flat.rs:565
 msgid "{}, from {} to {}"
 msgstr ""
 
@@ -44600,7 +44608,7 @@ msgstr ""
 msgid "{}, used by {}"
 msgstr ""
 
-#: crates/ui-egui/src/site/flat.rs:525
+#: crates/ui-egui/src/site/flat.rs:568
 msgid "{}. The grey ones will be left out"
 msgstr ""
 
@@ -44713,7 +44721,7 @@ msgstr "{}: `{}` ist keine Höhe"
 #: crates/ui-egui/src/properties.rs:7681
 #: crates/ui-egui/src/railingtype.rs:1105
 #: crates/ui-egui/src/site/contour_display.rs:195
-#: crates/ui-egui/src/site/flat.rs:112
+#: crates/ui-egui/src/site/flat.rs:121
 #: crates/ui-egui/src/site/hardscape.rs:69
 #: crates/ui-egui/src/site/limits.rs:61
 #: crates/ui-egui/src/site/planting.rs:374
@@ -44747,7 +44755,7 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:6262
 #: crates/ui-egui/src/properties.rs:6325
 #: crates/ui-egui/src/properties.rs:6358
-#: crates/ui-egui/src/site/flat.rs:124
+#: crates/ui-egui/src/site/flat.rs:134
 #: crates/ui-egui/src/site/landscape.rs:116
 msgid "{}: `{}` is not a whole number"
 msgstr ""
@@ -56821,4 +56829,34 @@ msgstr ""
 #~ msgstr ""
 #: crates/ui-egui/src/editor/symbol_edit.rs:73
 #~ msgid "Trim/Extend takes a straight line of two points: an arc, a region or a line of more points stays as it is."
+#~ msgstr ""
+#: crates/ui-egui/src/site/flat.rs:300
+#~ msgid "Drag a line across the contours first"
+#~ msgstr ""
+#: crates/ui-egui/src/site/flat.rs:283
+#~ msgid "Drag a line across the contours. The wheel zooms, the middle button pans."
+#~ msgstr ""
+#: crates/ui-egui/src/site/toposolid.rs:449
+#~ msgid "Flat Contours: a line across the contours gives each its height"
+#~ msgstr ""
+#: crates/ui-egui/src/site/flat.rs:168
+#~ msgid "Flat Contours: ground from a drawing whose contours have no heights; a line across them gives each its own"
+#~ msgstr ""
+#: crates/ui-egui/src/site/flat.rs:476
+#~ msgid "Lines across"
+#~ msgstr ""
+#: crates/ui-egui/src/site/flat.rs:529
+#~ msgid "Move Every Start by {}"
+#~ msgstr ""
+#: crates/ui-egui/src/site/flat.rs:480
+#~ msgid "None yet: drag one in the picture, from a contour whose height you know."
+#~ msgstr ""
+#: crates/ui-egui/src/site/flat.rs:493
+#~ msgid "The height of the first contour it crosses"
+#~ msgstr ""
+#: crates/ui-egui/src/site/flat.rs:494
+#~ msgid "falls"
+#~ msgstr ""
+#: crates/ui-egui/src/site/flat.rs:494
+#~ msgid "rises"
 #~ msgstr ""
