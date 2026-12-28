@@ -36,6 +36,8 @@ struct TitleDrag {
 #[derive(Default)]
 pub struct Papers {
     drawn: Option<(Arc<Model>, Id, Arc<Drawing>)>,
+    /// Its views found too busy to show as lines.
+    busy: sheet::Busy,
     pictures: Vec<TextureHandle>,
     /// How many pixels a side each of the project's pictures among them was asked at.
     sides: Vec<u32>,
@@ -58,6 +60,14 @@ impl Papers {
         let left = split::left(model, id);
         self.left = Some((Arc::clone(model), id, left));
         left
+    }
+}
+
+#[cfg(test)]
+impl Papers {
+    /// The drawing of the sheet on screen, as it is kept between frames.
+    pub(crate) fn kept(&self) -> Option<Arc<Drawing>> {
+        self.drawn.as_ref().map(|(_, _, d)| Arc::clone(d))
     }
 }
 
@@ -175,7 +185,15 @@ impl BimApp {
         let papers = &mut self.paper;
         let fresh = !matches!(&papers.drawn, Some((m, s, _)) if Arc::ptr_eq(m, &model) && *s == id);
         if fresh {
-            let d = sheet::draw(&model, id).unwrap_or_else(|| Drawing::new(view));
+            if !matches!(&papers.drawn, Some((_, s, _)) if *s == id) {
+                papers.busy = sheet::Busy::default();
+            }
+            let d = sheet::draw_on_screen(&model, id, &mut papers.busy).unwrap_or_else(|| Drawing::new(view));
+            let busy = papers.busy.untold(&model);
+            if !busy.is_empty() {
+                let text = tf(msg!("Too many edges to show as lines on the sheet, so shown as a picture: {}"), &[&busy.join(", ")]);
+                self.status = Status { text, error: false, folders: Vec::new() };
+            }
             papers.sides.clear();
             let carried = |vp: Id| split::left(&model, vp).is_some_and(|l| l.next.is_none() && l.lines > 0);
             papers.lost = split::lost(&model, id).into_iter().map(|(vp, left)| (vp, left, carried(vp))).collect();

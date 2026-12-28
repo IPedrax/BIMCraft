@@ -38154,6 +38154,10 @@ msgstr "Zbyt gęste, aby wyświetlić podgląd w tym rozmiarze."
 msgid "Too high"
 msgstr ""
 
+#: crates/ui-egui/src/paper.rs:157
+msgid "Too many edges to show as lines on the sheet, so shown as a picture: {}"
+msgstr ""
+
 #: crates/ui-rune/src/props/panel.rs:187
 msgid "Too many to list ({})"
 msgstr "Zbyt wiele do wyświetlenia na liście ({})"

@@ -38155,6 +38155,10 @@ msgstr "Quá dày để xem trước ở kích thước này."
 msgid "Too high"
 msgstr ""
 
+#: crates/ui-egui/src/paper.rs:157
+msgid "Too many edges to show as lines on the sheet, so shown as a picture: {}"
+msgstr ""
+
 #: crates/ui-rune/src/props/panel.rs:187
 msgid "Too many to list ({})"
 msgstr ""
