@@ -6,8 +6,8 @@
 use bimcraft_i18n::msg;
 use egui::text::{CCursor, CCursorRange};
 use egui::{
-    Align, Button, DragValue, Frame, Grid, Id as UiId, Key, Label, Layout, Margin, Rect, RichText, Role, ScrollArea, Sense, Stroke,
-    TextEdit, Ui, UiBuilder, WidgetInfo, pos2, vec2,
+    Align, Button, DragValue, Frame, Id as UiId, Key, Label, Layout, Margin, Rect, RichText, Role, ScrollArea, Sense, Stroke, TextEdit, Ui,
+    UiBuilder, WidgetInfo, pos2, vec2,
 };
 
 use crate::lang::t;
@@ -31,8 +31,31 @@ const BODY: f32 = 430.0;
 /// The labels' column, a share of the table's width.
 const SPLIT: f32 = 0.41;
 
-/// A width each of the buttons beside the type, so they line up.
-const SIDE: f32 = 100.0;
+/// Width of a translated label in the dialog's current font.
+pub(crate) fn text_width(ui: &Ui, text: &str) -> f32 {
+    ui.painter().layout_no_wrap(text.to_owned(), egui::TextStyle::Body.resolve(ui.style()), pal().text).size().x.ceil()
+}
+
+/// A left-aligned label occupying its whole column, including when its text is short.
+pub(crate) fn column_label(ui: &mut Ui, width: f32, text: impl Into<egui::WidgetText>) -> egui::Response {
+    ui.allocate_ui(vec2(width, ui.spacing().interact_size.y), |ui| {
+        ui.set_width(width);
+        ui.add(Label::new(text).truncate())
+    })
+    .inner
+}
+
+/// A picker and its square edit button. The picker returns whether the selected item can be edited.
+pub(crate) fn picker_with_edit(ui: &mut Ui, edit: &str, picker: impl FnOnce(&mut Ui) -> bool) -> bool {
+    let side = ui.spacing().interact_size.y;
+    let width = (ui.available_width() - side - ui.spacing().item_spacing.x).max(0.0);
+    let enabled = ui.allocate_ui(vec2(width, side), picker).inner;
+    // The usual horizontal padding would make an ellipsis wider than the square reserved above.
+    ui.spacing_mut().button_padding.x = 4.0;
+    let r = ui.add_enabled(enabled, Button::new("…").min_size(vec2(side, side)));
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, edit));
+    r.on_hover_text(edit).clicked()
+}
 
 /// A new name being typed, under the type: for a copy of it, or for it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -69,78 +92,85 @@ pub(crate) fn head(
 ) -> Option<Head> {
     let mut asked = None;
     let focus = UiId::unique((salt, "naming-focus"));
-    let field = (WIDTH - SIDE - 90.0).max(160.0);
-    Grid::new((salt, "head")).num_columns(3).spacing(vec2(10.0, 6.0)).min_col_width(60.0).show(ui, |ui| {
-        ui.label(t("Family:"));
-        // A field that can't be changed: the family's name, read as the type's is.
-        Frame::new()
-            .fill(pal().panel)
-            .stroke(Stroke::new(1.0, pal().border))
-            .corner_radius(ui.visuals().widgets.inactive.corner_radius)
-            .inner_margin(Margin::symmetric(6, 2))
-            .show(ui, |ui| {
-                ui.set_width(field - 12.0);
-                ui.add(Label::new(family).truncate());
+    // Keep both actions beside the type they affect. Only a name being edited needs a third row.
+    let height = ui.spacing().interact_size.y;
+    let gap = 8.0;
+    let width = ui.available_width();
+    let widest = |labels: &[&str]| labels.iter().map(|s| text_width(ui, s)).fold(0.0, f32::max);
+    let label_width = widest(&[t("Family:"), t("Type:"), t("Name:")]).max(64.0).min(width * 0.2);
+    let action_width = widest(&[t("Duplicate…"), t("Rename…"), t("Create"), t("Rename")]) + 2.0 * ui.spacing().button_padding.x;
+    let side = action_width.max(100.0).min(width * 0.25);
+    let actions = if duplicate { 2.0 } else { 1.0 };
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing = vec2(gap, 6.0);
+        ui.horizontal(|ui| {
+            column_label(ui, label_width, t("Family:"));
+            let frame = Frame::new()
+                .fill(pal().panel)
+                .stroke(Stroke::new(1.0, pal().border))
+                .corner_radius(ui.visuals().widgets.inactive.corner_radius)
+                .inner_margin(Margin::symmetric(10, 0));
+            let size = vec2(ui.available_width(), height) - frame.total_margin().sum();
+            frame.show(ui, |ui| {
+                ui.spacing_mut().interact_size.y = size.y;
+                column_label(ui, size.x.max(0.0), family);
             });
-        ui.label("");
-        ui.end_row();
-
-        let l = ui.label(t("Type:"));
-        let c = egui::ComboBox::from_id_salt((salt, "type")).selected_text(current).width(field).height(320.0).show_ui(ui, |ui| {
-            for n in names {
-                if ui.selectable_label(n == current, n).clicked() && n != current {
-                    asked = Some(Head::Switch(n.clone()));
-                }
+        });
+        ui.horizontal(|ui| {
+            let l = column_label(ui, label_width, t("Type:"));
+            let field = (ui.available_width() - actions * (side + gap)).max(48.0);
+            ui.allocate_ui(vec2(field, height), |ui| {
+                let c = egui::ComboBox::from_id_salt((salt, "type")).selected_text(current).width(field).truncate().height(320.0).show_ui(
+                    ui,
+                    |ui| {
+                        for n in names {
+                            if ui.selectable_label(n == current, n).clicked() && n != current {
+                                asked = Some(Head::Switch(n.clone()));
+                            }
+                        }
+                    },
+                );
+                c.response.labelled_by(l.id).on_hover_text(current);
+            });
+            let button = |text, selected| Button::new(text).selected(selected).min_size(vec2(side, height)).truncate();
+            let duplicating = matches!(naming, Naming::Duplicate(_));
+            if duplicate && ui.add(button(t("Duplicate…"), duplicating)).clicked() {
+                *naming = if duplicating { Naming::None } else { Naming::Duplicate(format!("{current} 2")) };
+                ui.data_mut(|d| d.insert_temp(focus, true));
+            }
+            let renaming = matches!(naming, Naming::Rename(_));
+            if ui.add_enabled(rename, button(t("Rename…"), renaming)).clicked() {
+                *naming = if renaming { Naming::None } else { Naming::Rename(current.to_string()) };
+                ui.data_mut(|d| d.insert_temp(focus, true));
             }
         });
-        c.response.labelled_by(l.id);
-        let duplicating = matches!(naming, Naming::Duplicate(_));
-        if duplicate && ui.add(Button::new(t("Duplicate…")).selected(duplicating).min_size(vec2(SIDE, 0.0))).clicked() {
-            *naming = if duplicating { Naming::None } else { Naming::Duplicate(format!("{current} 2")) };
-            ui.data_mut(|d| d.insert_temp(focus, true));
-        }
-        ui.end_row();
-
-        let (label, accessible, verb, typed) = match naming {
-            Naming::Duplicate(s) => (t("Name:"), msg!("New type"), t("Create"), Some(s)),
-            Naming::Rename(s) => (t("Name:"), msg!("New name"), t("Rename"), Some(s)),
-            Naming::None => ("", "", "", None),
+        let (accessible, verb, typed) = match naming {
+            Naming::Duplicate(s) => (msg!("New type"), t("Create"), s),
+            Naming::Rename(s) => (msg!("New name"), t("Rename"), s),
+            Naming::None => return,
         };
-        ui.label(label);
-        let done = match typed {
-            Some(typed) => {
-                ui.horizontal(|ui| {
-                    let id = UiId::unique((salt, "naming"));
-                    let r = ui.add(TextEdit::singleline(typed).id(id).desired_width(field - 80.0));
-                    let name = t(accessible).to_string();
-                    r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, name.clone()));
-                    // Open, the field has the keyboard and its name selected, to type over.
-                    if ui.data_mut(|d| d.remove_temp::<bool>(focus)).is_some() {
-                        r.request_focus();
-                        if let Some(mut state) = TextEdit::load_state(ui.ctx(), id) {
-                            let all = CCursorRange::two(CCursor::new(0), CCursor::new(typed.chars().count()));
-                            state.cursor.set_char_range(Some(all));
-                            state.store(ui.ctx(), id);
-                        }
+        let done = ui
+            .horizontal(|ui| {
+                column_label(ui, label_width, t("Name:"));
+                let id = UiId::unique((salt, "naming"));
+                let field = (ui.available_width() - side - gap).max(48.0);
+                let r = ui.add_sized(vec2(field, height), TextEdit::singleline(typed).id(id));
+                let name = t(accessible).to_string();
+                r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, name.clone()));
+                // Open, the field has the keyboard and its name selected, to type over.
+                if ui.data_mut(|d| d.remove_temp::<bool>(focus)).is_some() {
+                    r.request_focus();
+                    if let Some(mut state) = TextEdit::load_state(ui.ctx(), id) {
+                        let all = CCursorRange::two(CCursor::new(0), CCursor::new(typed.chars().count()));
+                        state.cursor.set_char_range(Some(all));
+                        state.store(ui.ctx(), id);
                     }
-                    let entered = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-                    let clicked = ui.add(Button::new(verb).min_size(vec2(70.0, 0.0))).clicked();
-                    (entered || clicked).then(|| typed.trim().to_string())
-                })
-                .inner
-            }
-            None => {
-                ui.label("");
-                None
-            }
-        };
-        let renaming = matches!(naming, Naming::Rename(_));
-        let r = ui.add_enabled(rename, Button::new(t("Rename…")).selected(renaming).min_size(vec2(SIDE, 0.0)));
-        if r.clicked() {
-            *naming = if renaming { Naming::None } else { Naming::Rename(current.to_string()) };
-            ui.data_mut(|d| d.insert_temp(focus, true));
-        }
-        ui.end_row();
+                }
+                let entered = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                let clicked = ui.add(Button::new(verb).min_size(vec2(side, height)).truncate()).clicked();
+                (entered || clicked).then(|| typed.trim().to_string())
+            })
+            .inner;
         if let Some(name) = done.filter(|n| !n.is_empty()) {
             asked = Some(match naming {
                 Naming::Rename(_) => Head::Rename(name),
@@ -189,8 +219,8 @@ fn group_bar(ui: &mut Ui, group: &str, open: bool) -> bool {
     let y = r.center().y;
     let end = r.left() + galley.size().x;
     p.galley(pos2(r.left(), y - galley.size().y / 2.0), galley, ink);
-    p.hline((end + 10.0)..=(r.right() - 26.0), y, Stroke::new(1.0, crate::popup::soft_line()));
-    let c = pos2(r.right() - 12.0, y);
+    p.hline((end + 10.0)..=(r.right() - 20.0), y, Stroke::new(1.0, crate::popup::soft_line()));
+    let c = pos2(r.right() - 5.0, y);
     let chevron =
         if open { [vec2(-4.0, -2.0), vec2(0.0, 2.0), vec2(4.0, -2.0)] } else { [vec2(-2.0, -4.0), vec2(2.0, 0.0), vec2(-2.0, 4.0)] };
     p.add(egui::Shape::line(chevron.iter().map(|d| c + *d).collect(), Stroke::new(1.5, pal().icon)));

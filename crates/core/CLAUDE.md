@@ -188,7 +188,7 @@ The core caches what it works out from the model and keeps the whole computation
   by `import.rs`; `routing::fitting::described` a fitting's Part, Size, Angle, System and Carrier for schedules (by carrier:
   `pipefitting`…). `commands/routing_display.rs`: `routing_settings`.
 - `column_schedule.rs`: the graphical column schedule: columns by place, their locations by the grid lines, its choices; `sheet/columns.rs` draws it ([schedules](../../docs/areas/schedules.md#graphical-column-schedules)).
-- `rooms.rs`: rooms' boundaries, each level's found once for the model, its plan kept with `derived`. `rooms/unplaced.rs`: rooms not placed yet, added, placed and taken off their plans ([schedules](../../docs/areas/schedules.md#rooms-not-placed-yet)). `shared.rs`: copy-on-write
+- `rooms.rs`: rooms' boundaries, each level's found once for the model, its plan kept with `derived`. `rooms/unplaced.rs`: rooms not placed yet, added, placed and taken off their plans ([schedules](../../docs/areas/schedules.md#rooms-not-placed-yet)). `rooms/finishes.rs`: how much of each finish a room takes ([schedules](../../docs/areas/schedules.md#room-finish-quantities)). `shared.rs`: copy-on-write
   geometry definitions and allocation identities.
 - `ids/revisions.rs`: runtime revision columns. `bounds.rs`: byte-budgeted conservative primitive bounds. `family/bounds.rs`:
   conservative form envelopes without triangulation.
@@ -199,6 +199,8 @@ The core caches what it works out from the model and keeps the whole computation
 - `classification/keynotes.rs`: the office's keynotes read as a classification table, and a keynote legend's rows ([classification](../../docs/areas/classification.md#keynotes)). `classification/keynote_links.rs`: a
   linked file's keynotes used here, edited, and synced back into it one by one ([linked keynotes](../../docs/areas/classification.md#a-linked-files-keynotes)).
 - `schedule/check.rs`, `schedule/snapshot.rs`: what a schedule's cells are held to (`schedule_check`), and what changed since a snapshot or from another file (`schedule_snapshot`, `schedule_compare`) ([schedules](../../docs/areas/schedules.md#checks-and-what-changed-since-an-issue)).
+- `schedule/groups.rs`: the headings and totals of a schedule's groups, bands between its rows; `sheet/split.rs`: a schedule's viewport split into blocks and carried on by another ([schedules](../../docs/areas/schedules.md#groups-their-headings-and-totals)).
+- `schedule/matching.rs`: how a schedule's filters join: all, any, and groups that join the other way.
 - `schedule/rows.rs`: a schedule's rows kept between edits and across undo, shared by the model's copies: an edit makes again the
   rows it reaches and puts them back in their order. `schedule/depends.rs`: how far each field reads (`Reach`). A new field reads
   the whole model until it is listed there, which is slow and never wrong. `rows_tests.rs` edits at random and holds every
