@@ -179,8 +179,8 @@ the bars at their new places are checked against one another for the clearance.
 
 The check (`reinforce/norm.rs`). `check` names a structural code's Concrete section by its `standard` (`ConcreteRules`): the project's
 structural code's, with its amendments and changes, else one of the project's own codes', else BIMCraft's library's, read as `nbr6118:2014` is
-NBR 6118's (letters and digits, any case, any edition). The library has NBR 6118 (`structural/nbr-6118.json`, what a project that chose nothing
-is held to) and EN 1992-1-1's recommended values (`structural/eurocode.json`). One set of checks reads either, and a third standard is a data
+NBR 6118's (letters and digits, any case, any edition). The library has NBR 6118:2023 (`structural/nbr-6118.json`, what a project that chose nothing
+is held to, checked against the standard's text) and EN 1992-1-1's recommended values (`structural/eurocode.json`). One set of checks reads either, and a third standard is a data
 file: a country's National Annex is an amendment over the Eurocode that holds only the sections it changes. The library has Romania's
 (`structural/ro-na.json`, SR EN 1992-1-1:2004/NB:2008 over EN 1992-1-1:2004: Δc_dev of 5 mm for a slab, a column's least bar and steel
 and its stirrups' spacing, a slab's bar spacing; `dc_dev_slab` is the computed cover's rule for a slab's own Δc_dev), read from the annex's
@@ -197,7 +197,8 @@ cast on the ground, whatever the class; for a beam the most steel (of all the ba
 `stirrup_spacing_max`) and least ratio (`stirrup_ratio_sqrt_fck` sqrt(fck) / fyk of b s); for a column the least bar, the bar to the side, the
 fewest bars, the least and most steel, the spacing along a face where the code has it, the stirrups' least diameter and their spacing (in
 diameters of the thickest bar, or the thinnest with `stirrup_spacing_thinnest`); for a floor the thickest bar where the code has it and the
-spacing; for a footing and a strip footing the least diameter of the main bars (`footing`, a strip footing's are the bars across it; EN
+spacing, and where the code sets secondary bars apart (`secondary_spacing_max`, `secondary_share`: NBR 6118 20.1's 33 cm and 20 %) the
+lighter layer of a face taken as secondary, said in `not_checked` where only that keeps it from a note; for a footing and a strip footing the least diameter of the main bars (`footing`, a strip footing's are the bars across it; EN
 1992-1-1 9.8.2.1), their anchorage from the soil's pressure (9.8.2.2) said in `not_checked`, and where a document over the code has a mesh
 of its own (`footing_net`, Romania's NP 112-2014 II.6.1.1 (3) a, which II.7.6 (3) a sends a strip footing's bars across to), its least
 diameter, the least and most distance between the bars' centres and the ends turned up by d, or as far as the top cover lets them reach. For every host, the detailing rules, in one shape for both codes (#836): the least clear distance between bars side by side
@@ -207,14 +208,13 @@ lb,rqd = φ / 4 · fyd / fbd, lbd = α1 lb,rqd and at least `tension_min`, α1 =
 and a column's bars run past its top lap there with the bars above, all at one section (`lap`: l0 = α6 lb,rqd, α6 by the share lapped, at
 least `least`, and no lap of a bar over `bar_max`). What a bar list doesn't hold is taken on the safe side and said in the note: the bar at
 fyd (no As,req / As,prov and no α5), α2 = α3 = 1, an anchorage in tension. Each of these sections is optional: a code without one has
-its check skipped, named in the reply's `not_checked` as `what (why)`, apart from the notes (NBR 6118's code has none yet); so is a check that needs `fck` and `fyk` when they aren't given, said once for all the hosts. A rule a code hasn't is left out of its section and isn't checked; a formula two codes write differently is named by the data
+its check skipped, named in the reply's `not_checked` as `what (why)`, apart from the notes; so is a check that needs `fck` and `fyk` when they aren't given, said once for all the hosts. A rule a code hasn't is left out of its section and isn't checked; a formula two codes write differently is named by the data
 (`ratio_min_fctm`, `ratio_max_each_face`, `stirrup_spacing_thinnest`), and fctm from fck is the material's (Table 3.1), the only number in
 the module. A note never refuses: an engineer may know better, and the bars are made. Each note starts with the code's `standard` and the item
 its check names in `items` (`cover`, `cover_ground`, `beam_ratio`, `beam_skin`, `beam_stirrup`, `column_bars`, `column_ratio`, `column_spacing`,
 `column_stirrup`, `floor`, `spacing`, `anchorage`, `lap`, `lap_bar_max`). It reads only the bars made, so a limit that needs shear or the
-load is not in it (EN 1992-1-1's column steel of 0.10 NEd / fyd). The numbers are typed from handbooks, course material and public guides that print them, not
-from the standards' text, which is paid for: NBR 6118's items are the 2014 edition's at the level of the chapter's item, EN 1992-1-1's are the
-2004 edition's recommended values (its cover from Tables 4.3N and 4.4N, XD3 and XS3 a step over XD2 and XS2). Check one against a copy before relying on it. The desktop's Check row (Standard,
+load is not in it (EN 1992-1-1's column steel of 0.10 NEd / fyd). NBR 6118's numbers are the 2023 edition's, checked against its text, each source with its page; EN 1992-1-1's
+are typed from handbooks and public guides that print them, the 2004 edition's recommended values (its cover from Tables 4.3N and 4.4N, XD3 and XS3 a step over XD2 and XS2). Check one against a copy before relying on it. The desktop's Check row (Standard,
 then that standard's own fields: Aggressiveness class and fck, or Exposure class, fck and fyk) shows the notes inside the dialog, which stays
 open, with the bars made, so a field can change and OK remake them. What wasn't checked holds no dialog open: the status line says it after
 the bars ("Reinforced: 24 bars, 180 kg of steel; not checked: spacing's dg term (no aggregate)."), and a dialog kept open for notes lists it too.
