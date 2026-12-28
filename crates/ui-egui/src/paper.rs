@@ -10,7 +10,7 @@ use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_core::render::{Drawing, View};
 use bimcraft_core::schedule;
-use bimcraft_core::sheet::{self, DENSITY, split};
+use bimcraft_core::sheet::{self, DENSITY, Frame, split};
 use bimcraft_i18n::msg;
 use egui::{Color32, PointerButton, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureId, TextureOptions, Ui, vec2};
 use serde_json::json;
@@ -93,6 +93,43 @@ const PAST: &str =
 /// The ink of a warning on the paper, which is white whatever the window's look.
 const LOST: Color32 = Color32::from_rgb(0xCC, 0x20, 0x20);
 
+/// How wide the border round a hovered or selected frame draws, screen points, at any zoom; and the line round the part of
+/// it the pointer is not on (a view's title, or the view when the pointer is on its title, which a drag moves alone).
+const BORDER: f32 = 3.0;
+const BORDER_THIN: f32 = 1.0;
+
+/// A line `width` wide round the turned box `corners` (screen points, in order), all of it outside the box, so what is drawn
+/// at the box's own edge still shows.
+fn border(p: &egui::Painter, corners: [Pos2; 4], width: f32, colour: Color32) {
+    let [a, b, c, d] = corners;
+    let (along, down) = ((b - a).normalized() * (width / 2.0), (d - a).normalized() * (width / 2.0));
+    let ring = vec![a - along - down, b + along - down, c + along + down, d - along + down];
+    if ring.iter().all(|q| q.x.is_finite() && q.y.is_finite()) {
+        p.add(Shape::closed_line(ring, Stroke::new(width, colour)));
+    }
+}
+
+/// Whether all of `pane` lies inside the turned box `corners`: none of a border round the box would show in it.
+fn covers(corners: [Pos2; 4], pane: Rect) -> bool {
+    let inside = |q: Pos2| {
+        let side = |i: usize| {
+            let (a, b) = (corners[i], corners[(i + 1) % 4]);
+            (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x)
+        };
+        let s = [side(0), side(1), side(2), side(3)];
+        s.iter().all(|v| *v > 0.0) || s.iter().all(|v| *v < 0.0)
+    };
+    [pane.left_top(), pane.right_top(), pane.right_bottom(), pane.left_bottom()].into_iter().all(inside)
+}
+
+impl Papers {
+    /// The drawing of the sheet on screen, as it was last made.
+    #[cfg(test)]
+    pub(crate) fn drawing(&self) -> Option<&Arc<Drawing>> {
+        self.drawn.as_ref().map(|(_, _, d)| d)
+    }
+}
+
 impl BimApp {
     /// Sheet `id`, filling `ui`.
     pub(crate) fn paper_view(&mut self, ui: &mut Ui, id: Id) {
@@ -146,6 +183,8 @@ impl BimApp {
         }
         let Some((_, _, d)) = &papers.drawn else { return };
         let d = Arc::clone(d);
+        // What stands on the sheet in a frame of its own, as the drawing lists it: hovering and dragging ask the model nothing.
+        let frames = &d.frames;
         // Its pictures, once a drawing, and again where the view has zoomed in past what one was sent at. The project's own, a
         // placed picture and a schedule's photo, are the store's.
         let k = view.scale / DENSITY * f64::from(ui.ctx().pixels_per_point());
@@ -169,13 +208,12 @@ impl BimApp {
         // The viewport whose title is under `q` on the paper, the last drawn on top, within 1 mm of the title's box.
         let title_at = |q: Pos2| -> Option<Id> {
             let paper = view.mm((q.x - rect.min.x, q.y - rect.min.y));
-            for &vid in model.on_sheet(id).iter().rev() {
-                let Some([lo, hi]) = sheet::title_bounds(&model, vid) else { continue };
-                if paper.0 >= lo.0 - 1.0 && paper.0 <= hi.0 + 1.0 && paper.1 >= lo.1 - 1.0 && paper.1 <= hi.1 + 1.0 {
-                    return Some(vid);
-                }
-            }
-            None
+            let on = |f: &&Frame| {
+                f.title.is_some_and(|[lo, hi]| {
+                    paper.0 >= lo.0 - 1.0 && paper.0 <= hi.0 + 1.0 && paper.1 >= lo.1 - 1.0 && paper.1 <= hi.1 + 1.0
+                })
+            };
+            frames.iter().rev().find(on).map(|f| f.id)
         };
         // A title dragged moves its own viewport's title offset, leaving other viewports of its type and the viewport
         // frame where they are; a view dragged moves the view.
@@ -225,13 +263,17 @@ impl BimApp {
         p.rect_filled(rect, 0.0, pal().desk);
         let sheet_rect = Rect::from_two_pos(at.origin, rect.min + vec2(view.px(P2(size.0, 0.0)).0, view.px(P2(size.0, 0.0)).1));
         p.rect(sheet_rect, 0.0, Color32::WHITE, Stroke::new(1.0, pal().border), StrokeKind::Outside);
-        paint(&p, at, &d, &self.selection, hovered, self.thin, &pictures);
+        // A view, a schedule or a table keeps its own colours, a border round it when the pointer is on it or it is selected:
+        // lit as a note or a tag is, its white ground and its solid arrows would take one tint and the arrows be lost.
+        let framed = |id: &Id| frames.iter().any(|f| f.id == *id);
+        let lit: Vec<Id> = self.selection.iter().copied().filter(|s| !framed(s)).collect();
+        paint(&p, at, &d, &lit, hovered.filter(|h| !framed(h)), self.thin, &pictures);
         self.image_frames(&p, rect, &view, id, hovered);
         self.image_grip_overlay(ui, &p, rect, &view, id);
         // Rows on no sheet are said under their schedule, on screen and never on paper.
         let mut on: Option<(Id, Id)> = None;
         for (vp, left, more) in &self.paper.lost {
-            let Some(corners) = sheet::corners(&model, *vp) else { continue };
+            let Some(corners) = frames.iter().find(|f| f.id == *vp).map(|f| f.corners) else { continue };
             let (x, y) = corners.iter().fold((f64::MAX, f64::MAX), |(x, y), q| (x.min(q.0), y.min(q.1)));
             let at = rect.min + vec2(view.px(P2(x, y)).0, view.px(P2(x, y)).1 + 4.0);
             let mut said = left_over(*left);
@@ -255,6 +297,28 @@ impl BimApp {
             self.continue_on(vp, sheet);
         }
         crate::cowork::paint_plan(&p, &self.cowork, &self.cowork_seen, &model, ("sheet", id), rect, &view, (&d, at));
+        let on_title = local.map(|(x, y)| rect.min + vec2(x, y)).filter(|_| modify && self.paper.drag.is_none()).and_then(title_at);
+        let screen = |q: P2| rect.min + vec2(view.px(q).0, view.px(q).1);
+        for f in frames.iter() {
+            let ink = crate::style::lit_pal(at.paper);
+            let colour = match (self.selection.contains(&f.id), hovered == Some(f.id) || on_title == Some(f.id)) {
+                (true, _) => ink.accent,
+                (false, true) => ink.hover,
+                (false, false) => continue,
+            };
+            // On its title, which a drag moves alone, the title takes the border and the view the thin line.
+            let (frame, title) = if on_title == Some(f.id) { (BORDER_THIN, BORDER) } else { (BORDER, BORDER_THIN) };
+            let corners = f.corners.map(screen);
+            if covers(corners, rect) {
+                // Zoomed in until its edges are off screen: the border runs along the inside of the pane, so a selected view still says so.
+                p.rect_stroke(rect, 0.0, Stroke::new(frame, colour), StrokeKind::Inside);
+            } else {
+                border(&p, corners, frame, colour);
+            }
+            if let Some([lo, hi]) = f.title {
+                border(&p, [P2(lo.0, hi.1), hi, P2(hi.0, lo.1), lo].map(screen), title, colour);
+            }
+        }
         // A view or a schedule being dragged: the frame it would take at the pointer, a schedule at its own size, snapped
         // by its corners to the sheet border's or the title block's when one is near.
         if let Some(drag) = egui::DragAndDrop::payload::<BrowserDrag>(ui.ctx())
@@ -274,7 +338,7 @@ impl BimApp {
         // Rotate on a sheet: its centre and two clicks, or the Options Bar's angle.
         if matches!(self.tool, Tool::Rotate { .. }) {
             self.paper.drag = None;
-            self.paper_rotate(ui, &response, &p, &model, id, &view, rect);
+            self.paper_rotate(ui, &response, &p, &model, id, &view, rect, frames);
             self.nav_bar(ui, rect, id);
             return;
         }
@@ -290,7 +354,7 @@ impl BimApp {
             for vp in &self.selection {
                 let outline = match model.elements.get(*vp) {
                     Some(Element::Image(im)) => im.corners(&model),
-                    _ => element_corners(&model, *vp, id).or_else(|| sheet::corners(&model, *vp)),
+                    _ => frames.iter().find(|f| f.id == *vp).map(|f| f.corners),
                 };
                 if let Some(corners) = outline {
                     let pts: Vec<Pos2> = corners
@@ -310,7 +374,7 @@ impl BimApp {
         }
         // Where a dragged title would go: its box, moved.
         if let (Some(td), Some(by)) = (&self.paper.title_drag, title_by)
-            && let Some([lo, hi]) = sheet::title_bounds(&model, td.viewport)
+            && let Some([lo, hi]) = frames.iter().find(|f| f.id == td.viewport).and_then(|f| f.title)
         {
             let corners =
                 [P2(lo.0 + by.0, lo.1 + by.1), P2(hi.0 + by.0, lo.1 + by.1), P2(hi.0 + by.0, hi.1 + by.1), P2(lo.0 + by.0, hi.1 + by.1)];
@@ -550,6 +614,7 @@ impl BimApp {
         sheet: Id,
         view: &bimcraft_core::render::View,
         rect: Rect,
+        frames: &[Frame],
     ) {
         let (centre, start) = match self.tool {
             Tool::Rotate { centre, start, .. } => (centre, start),
@@ -576,7 +641,7 @@ impl BimApp {
             if !model.same(v.sheet, sheet) {
                 continue;
             }
-            let Some(corners) = sheet::corners(model, *id) else { continue };
+            let Some(corners) = frames.iter().find(|f| f.id == *id).map(|f| f.corners) else { continue };
             // The frame turns about its own middle and, when the centre is elsewhere, that middle orbits it too.
             let (ax, ay) = (v.at.0 - centre.0, v.at.1 - centre.1);
             let at = P2(centre.0 + ax * cos - ay * sin, centre.1 + ax * sin + ay * cos);

@@ -561,6 +561,15 @@ finished drag runs one `move`: `{"end": "eye"}` or `{"end": "target"}` for a nod
 puts it back; Escape cancels the drag without a command, and the preview marker and grips are the window's overlay only,
 never part of the plan's drawing or export.
 
+On a sheet, a view, a schedule or a table under the pointer or selected keeps its own colours, with a border round its
+frame (the core's `sheet::Frame`, which a sheet's `Drawing::frames` lists: a view's `sheet::corners`, so the crop, or all
+the view draws where it has none, with its annotation margins; a table's own box): `BORDER` screen points wide at any zoom,
+all of it outside the frame, in the hover colour under the pointer and the accent when selected, and a thin box round a
+view's title. With the pointer on the title, which a drag moves alone, the title takes the border and the view the thin
+line. Zoomed in until a lit frame's edges are off screen, the border runs along the inside of the pane. Notes, tags and
+other annotation on the paper light as ink, as in a plan. The frames come from the framing the sheet's drawing makes
+anyway, so no view is framed a second time, and the pointer moving, a drag's frame and Rotate's read the kept ones.
+
 On a sheet, Rotate (RO) turns the selected viewports and sheet notes about the middle of the selection (a viewport's
 `at`): the Options Bar's Angle and Enter, or two clicks, give the angle; Place Centre moves the centre; Space and
 Shift+Space turn ±90° and keep the tool. Properties shows a viewport's Rotation as a number and as 0°, 90°, 180° and
