@@ -3488,6 +3488,22 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"id": scope, "crop_visible": "x"}),
         json!({"id": on_box, "crop_visible": false}),
     ];
+    // A dormer cut's walls, faces, offsets and edges, in a model with no dormer to cut and one with two roofs that meet.
+    let roof = |s: &mut Session, p: Value| s.execute("roof", &p).ok().and_then(|r| r["id"].as_u64());
+    let (host, over) = (
+        roof(&mut base, json!({"boundary": [[50000, 0], [62000, 0], [62000, 8000], [50000, 8000]], "slope": 45, "gables": [1, 3]})),
+        roof(&mut base, json!({"boundary": [[54700, 700], [57300, 700], [57300, 5000], [54700, 5000]], "slope": 30, "offset": 2000})),
+    );
+    let front = base.execute("wall", &json!({"points": [[55000, 1000], [57000, 1000]]})).map_or(Value::Null, |r| r["ids"][0].clone());
+    let cuts = [
+        json!({"roof": host, "dormer": over, "walls": [front]}),
+        json!({"roof": host, "dormer": host, "walls": [front]}),
+        json!({"roof": host, "dormer": over, "walls": [{"wall": front, "offset": 1e300}]}),
+        json!({"roof": host, "dormer": over, "walls": [{"wall": front, "face": "location"}], "edges": [0, 0]}),
+        json!({"roof": host, "dormer": over, "walls": [front, front, host], "edges": [u64::MAX]}),
+        json!({"roof": over, "dormer": host, "walls": [front], "edges": [{"edge": 0, "offset": -1e300}]}),
+        json!({"id": host, "walls": vec![front.clone(); 1000]}),
+    ];
     // A distribution board with a circuit of a luminaire, and a second luminaire and an outlet out of it, which the circuit payloads
     // name: made after the views, so that no id the other payloads use moves.
     let place = |s: &mut Session, family: &str| {
@@ -3599,6 +3615,7 @@ fn hostile_params_never_panic_or_break_the_model() {
         .chain(grips)
         .chain(plots)
         .chain(scopes)
+        .chain(cuts)
         .chain(marks)
         .chain(circuits)
         .chain(face_paints)
@@ -7749,10 +7766,10 @@ fn a_file_without_the_new_parameter_kinds_reads_as_before_and_one_with_them_take
 }
 
 #[test]
-fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_refused_as_newer() {
+fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // The Family Editor took the format from 17 to 32 a step at a time before it was released, and none of that was. 0.12's
-    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 31 is
-    // this release's, and what is past it, up to 32, is refused as any newer file is.
+    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; what is
+    // past this release's is refused as newer.
     use crate::model::{FORMAT, Model};
     // 22 is title block families' (a sheet's title block a family placed on it). Text types' letter spacing, a viewport
     // title's own fields and oblique parallel 3D views are 22's too: a file of 21 opens as it is, without them.
@@ -7773,13 +7790,17 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // the solver; 36 fittings placed between runs; 37 a fitting rule's `when`; 38 a run's roll, a rule's `fits`, conduits bent in the run
     // and a fitting contract's host and radius; 39 a run type's system and insulation, a pipe's slope arrow and a tray segment's rungs.
     // 40 irrigation pipes, a run following the ground, drip lines, and the irrigation sprinkler and valve categories.
+    // 41 is pictures without a level: on sheets and in sections. 42 is ceilings that slope: an older version would open one as level.
+    // 43 is schedules standing in blocks that go on on other sheets.
+    // 44 is dormer cuts, an element older versions do not know.
+    // 45 is ellipses and splines in families.
     // 52 text notes' lists, columns, spacing and notes that carry on, a text type's all capitals, and the project's own
     // dictionary; the numbers between are other work's.
     assert_eq!(FORMAT, 52);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
-    for old in FORMAT + 1..=FORMAT + 2 {
+    for old in FORMAT + 1..=FORMAT + 3 {
         let mut was = v.clone();
         was["format"] = json!(old);
         let e = Model::read(&was.to_string()).unwrap_err();

@@ -212,6 +212,7 @@ icon_names! {
     ExtrusionRoof,
     RoofByFace,
     Dormer,
+    DormerCut,
     GableEdge,
     Materials,
     Component,
@@ -2090,6 +2091,16 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(18.0, 9.0), (14.0, 18.0)]);
             if !compact {
                 g.line(&[(10.0, 11.0), (10.0, 18.0)]);
+            }
+        }
+        Icon::DormerCut => {
+            // A roof slope with the hole of a gabled dormer in it, cut to a point up the slope: the pick edges stand out from it.
+            g.closed(&[(7.0, 3.0), (22.0, 3.0), (17.0, 21.0), (2.0, 21.0)]);
+            g.closed(&[(12.5, 6.5), (16.5, 11.0), (15.0, 17.0), (7.0, 17.0), (8.5, 11.0)]);
+            if !compact {
+                g.line(&[(9.0, 15.0), (11.0, 17.0)]);
+                g.line(&[(10.0, 11.5), (14.0, 15.5)]);
+                g.line(&[(12.0, 8.5), (15.5, 12.0)]);
             }
         }
         Icon::GableEdge => {
