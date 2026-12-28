@@ -4419,9 +4419,25 @@ pub static ALL: &[Command] = &[
          (but 7 / 2 is 3: write 7.0 / 2); sind, cosd, tand take degrees (Rhai's sin and cos radians); PI(); \
          if/else, for i in 0..n, while, fn f(x) { ... } (a function reads `p` too), let, arrays, push, print(x) \
          (returned in `printed`). Limits: 20 million operations, calls 48 deep, 4 million triangles made in all, 100000 in \
-         the form, 20 s; no files, clock, modules or eval. Also in the desktop's family editor: Create > Model by Code",
+         the form, 20 s; no files, clock, modules or eval. Also in the desktop's family editor: Create > Model by Code. \
+         MAKING A FAMILY is done with this command: `family {name, category, parameters, types}` first (the parameters the \
+         shape reads, the types and their values; a real category, not generic when another fits), then this with `dry_run` \
+         until every type builds as meant (read `bounds`), then without it, then `component {family, type, at}` to place it. \
+         Free-standing families are centred on the origin, furniture with its front toward -y",
         model_by_code::model_by_code,
-    ),
+    )
+    .keywords(&["family", "form", "shape", "code", "script", "rhai", "furniture", "fixture", "component", "parametric"])
+    .phrases(&[
+        "make a family",
+        "create a family",
+        "create a new family",
+        "new family",
+        "model a family",
+        "build a family",
+        "a family's shape",
+        "family as code",
+    ])
+    .see_also(&["family", "component", "family_library"]),
     edit_files(
         "family",
         ui_msg!("Load Family"),
@@ -4677,7 +4693,10 @@ pub static ALL: &[Command] = &[
          it has, and on no other level's. A `line`, an `arc` or a `curve` with an upright `host` (a plane of the family, or a face of one of its \
          reference lines, by GUID or id; Center (Front/Back) is `9e3c0a10-1f0b-4d8c-8a5e-0000000000a2`) is drawn on that plane instead, its points in the plane's own axes (along it, then up), \
          in the elevations and sections that see the plane other than edge on and never in plan or 3D: a window's opening lines, a \
-         door's panels; `seen_from` one side of the plane alone (`front`, the way it faces), or `both`, the default. Its own element never hides it; what stands in front does. IFC leaves symbols out",
+         door's panels; `seen_from` one side of the plane alone (`front`, the way it faces), or `both`, the default. Its own element never hides it; what stands in front does. IFC leaves symbols out. \
+         To MAKE A FAMILY's shape, give it here its name, category, parameters and types, then build its form with \
+         `model_by_code`: a script reading the parameters, checked for every type. Sketched `forms` are for editing one \
+         a person drew",
         family,
         Files::Conditional,
     )

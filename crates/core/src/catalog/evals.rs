@@ -44,6 +44,12 @@ pub static EVALS: &[Eval] = &[
     Eval { query: "схема полей стены", lang: "ru", expect: &["schema"] },
     Eval { query: "какие возможности есть в программе", lang: "ru", expect: &["capabilities"] },
     Eval { query: "capabilities of glazing", lang: "en", expect: &["capabilities", "glazing"] },
+    // A family is made with Model by Code: its form a script of the family's parameters.
+    Eval { query: "make a family", lang: "en", expect: &["model_by_code"] },
+    Eval { query: "create a new family", lang: "en", expect: &["model_by_code"] },
+    Eval { query: "model a table as a family", lang: "en", expect: &["model_by_code"] },
+    Eval { query: "build a family's shape", lang: "en", expect: &["model_by_code"] },
+    Eval { query: "создать семейство", lang: "ru", expect: &["model_by_code"] },
     // Negative queries: nothing in the catalog says these words.
     Eval { query: "qwertyuiop", lang: "en", expect: &[] },
     Eval { query: "teleport castle to mars", lang: "en", expect: &[] },
