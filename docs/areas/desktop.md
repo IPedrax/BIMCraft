@@ -915,6 +915,20 @@ state and its commands: the project's own types and a family's in `properties.rs
 pattern's … opens the Patterns tab. The dialogs are one width, and the table's body one height where the window has room, known from the first frame:
 a body that fitted its rows grew over a few frames, and a click meant for one row landed on the next. A refusal is said in the dialog.
 
+A layered type's Layers (`properties.rs`'s `layer_editor`; a wall's, a floor's, a roof's, a ceiling's, a hardscape's, a ramp's and a
+toposolid's). The rows run from a wall's exterior in, and from another's top down, and say so: a strip over the first row reads Exterior
+Side (Top Side) and one under the last Interior Side (Bottom Side). Each row has a handle to drag it by, Function, Material, Priority
+where the project goes by priorities, Thickness, Variable (a floor's, a roof's and a toposolid's), Framed on a structure layer alone,
+and square buttons drawn in code: an arrow up, an arrow down and a cross (called Up, Down and Delete). Insert Layer puts a finish on
+the outside or on top; resting the pointer between two rows, before the first or after the last shows a line there, and a click puts
+the layer in at that place (Insert Layer Here). The core's rows, the first structure layer to the last, are tinted with the accent and
+edged in it, since walls are placed and dimensioned by their core. Under the rows the table says the Total and the Core in the
+project's units, and the total in millimetres too where those are inches or feet. Beside the table the layers are drawn to scale in the
+rows' order (`layer_section.rs`): each in its material's colour and cut pattern, one too thin to see still a line, the core bracketed
+with its thickness and the whole with its own; a row under the pointer lights its layer in the drawing and a layer its row. A layered
+type's dialog is wider than the others by the drawing (`typeprops::SECTION`). Everything is the dialog's draft until OK or Apply, as
+before: one `type` command.
+
 ### Archicad profile
 
 Choose **File > Settings > User Interface > Archicad**. The project keeps its units, language and names.
