@@ -367,13 +367,19 @@ type has it already. A family's own bold and italic faces are taken where it has
 `wght` 700, any other is made bold by its outline drawn round heavier (our lettering by heavier strokes), and italic by
 slanting it. A character a face hasn't is lettered from Plex Sans, then Plex Mono, then the system's wide fonts
 (`system::FALLBACKS`: Noto Sans CJK, Microsoft YaHei, PingFang…), else drawn as the lettering's question mark.
-`text::shape` reads a glyph's outline with `ttf-parser` once and keeps it. `text_type` without a name lists the fonts
+`text::shape` reads a glyph's outline with `ttf-parser` once and keeps it. A line is laid out by `text::shapes`, which hands each
+stretch of Thai to `text/thai.rs`: `harfrust` places its vowels and tone marks by the font's own `GSUB` and `GPOS` tables (a
+tone over an upper vowel stands higher, sara am's ring goes under the tone), and each character still has one `Shape` and one
+`Placed`, a mark's 0 wide, so runs, carets and selections count characters as before; a font may draw a vowel and its tone as
+one glyph, which the vowel's shape then holds. No letter spacing goes before a mark, and a click never puts the caret there.
+Thai a face hasn't is lettered from `system::THAI` (Leelawadee UI, Tahoma, Noto Sans Thai, Thonburi…). Other scripts whose marks
+need placing (Arabic, Indic ones) are still drawn a character at a time. `text_type` without a name lists the fonts
 (`text::families`) and what letters each type here (`drawn_with`); Type Properties shows "drawn with" when that differs. A note may override bold, italic and underline on parts of itself: `override_format`
 lets its `runs` (character ranges, a line break one character) count, each setting any of the three either way, so a part
 stays bold, or not, whatever type the note gets. `modify` with new `text` alone keeps the runs on what didn't change
 (`text::remap`: the common start and end keep theirs, what came in takes the format before it). `text::layout` lays a note out
 in mm on paper (lines `LINE_PITCH` sizes apart, each character's place and width), adding `letter_spacing` after every
-character of a line except the last (so `Line.width`, `Layout.width` and `Layout.letter_spacing` keep it and `Placed.advance`
+character of a line except the last and those a Thai mark follows (so `Line.width`, `Layout.width` and `Layout.letter_spacing` keep it and `Placed.advance`
 stays the glyph's own width), and notes and title blocks carry it in
 `Prim::Text` with placement and exact fallback paint (letters as non-zero `Prim::Fill` rings, our lettering, Plex Mono's bold
 and underlines as lines; `Part::Text`). Existing painters draw that fallback. The desktop's editor reads the layout

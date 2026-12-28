@@ -288,6 +288,10 @@ pub const FALLBACKS: &[&str] = &[
     "Arial Unicode MS",
 ];
 
+/// The same for Thai, which none of those need have: Windows', then what macOS and Linux ship.
+pub const THAI: &[&str] =
+    &["Leelawadee UI", "Leelawadee", "Tahoma", "Noto Sans Thai", "Noto Sans Thai UI", "Thonburi", "Loma", "Garuda", "Arial Unicode MS"];
+
 #[cfg(test)]
 mod tests {
     use super::*;
