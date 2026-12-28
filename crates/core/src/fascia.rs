@@ -292,8 +292,10 @@ fn runs(m: &Model, r: &Roof, f: &Fascia) -> Vec<Run> {
         .filter(|k| not_an_eave(m, r, **k).is_none())
         .filter_map(|k| {
             let (a, b) = along.get(*k).copied().flatten()?;
-            (a.dist(b) > TOL).then(|| Run { a, b, on: eave_origin(m, r, *k, f.at), ends })
+            let on = eave_origin(m, r, *k, f.at);
+            Some(crate::dormer_cut::past_notches(r, a, b).into_iter().map(move |(a, b)| Run { a, b, on, ends }))
         })
+        .flatten()
         .chain(level::runs(m, r, f).0)
         .collect()
 }

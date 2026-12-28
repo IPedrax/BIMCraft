@@ -65,6 +65,8 @@ pub(crate) enum Action {
     PutTagBack,
     /// Another number for a keynote tag.
     ChangeKeynote,
+    /// Edit Slopes on the ceiling selected.
+    EditSlopes,
     /// The rooms the tags selected name, selected instead: a room with a tag has no label of its own to click.
     SelectRoom,
     /// Tags' leaders bent, straight again.
@@ -81,10 +83,14 @@ pub(crate) enum Action {
     Ungroup,
     /// The group selected in Edit Group.
     EditGroup,
+    /// The sides of the dormer cut selected, picked again.
+    EditDormerCut,
     /// The members selected excluded from their groups, or every excluded member of the groups selected back.
     ExcludeMember,
     RestoreExcluded,
     Delete,
+    /// The pictures selected shown whole again.
+    ResetCrop,
     /// The linked CAD drawings selected, read again from their files.
     ReloadCad,
     /// The camera selected in a plan: open its 3D view.
@@ -98,7 +104,8 @@ pub(crate) enum Action {
     /// The selected elements pinned where they are, or unpinned.
     Pin,
     Unpin,
-    /// Revit's Arrange: the selected detail elements up or down their view's draw order (`arrange`).
+    /// Revit's Arrange: the selected detail elements up or down their view's draw order (`arrange`). To the front and to the
+    /// back also for pictures: drawn over their view's lines, or under them.
     BringToFront,
     BringForward,
     SendToBack,
@@ -146,6 +153,7 @@ impl Action {
             Action::EditType => "Edit Type",
             Action::PutTagBack => msg!("Put Tag Back"),
             Action::ChangeKeynote => msg!("Change Keynote…"),
+            Action::EditSlopes => msg!("Edit Slopes"),
             Action::SelectRoom => msg!("Select Room"),
             Action::StraightenLeader => msg!("Straighten Leader"),
             Action::ReattachLeader => msg!("Reattach Leader"),
@@ -159,9 +167,11 @@ impl Action {
             Action::CreateGroup => msg!("Create Group"),
             Action::Ungroup => msg!("Ungroup"),
             Action::EditGroup => msg!("Edit Group"),
+            Action::EditDormerCut => msg!("Edit Dormer Cut"),
             Action::ExcludeMember => msg!("Exclude"),
             Action::RestoreExcluded => msg!("Restore All Excluded"),
             Action::Delete => "Delete",
+            Action::ResetCrop => msg!("Reset Crop"),
             Action::ReloadCad => msg!("Reload CAD"),
             Action::OpenView => msg!("Open Camera View"),
             Action::WorkPlane => msg!("Set Work Plane…"),
@@ -355,6 +365,9 @@ impl BimApp {
                 if self.rehost_selected() {
                     edits.push(Item::new(Action::PickNewHost, self.rehost_available()));
                 }
+                if self.dormer_cut_in_hand().is_some() {
+                    edits.push(Item::new(Action::EditDormerCut, true));
+                }
                 if family {
                     edits.push(Item::new(Action::EditFamily, self.family_in_hand().is_some()));
                 }
@@ -369,6 +382,9 @@ impl BimApp {
                     ),
                     Item::new(Action::Delete, true),
                 ]);
+                if self.selected_ceiling().is_some() && !matches!(self.tool, Tool::CeilingSlopes(_)) {
+                    edits.insert(0, Item::new(Action::EditSlopes, self.can_edit_slopes()));
+                }
                 if self.keynote_selected().is_some() {
                     edits.insert(0, Item::new(Action::ChangeKeynote, true));
                 }
@@ -427,6 +443,15 @@ impl BimApp {
                     _ => None,
                 })
                 .collect();
+            let front: Vec<bool> = self.pictures_selected().map(|(_, im)| im.front).collect();
+            if !front.is_empty() {
+                let mut items =
+                    vec![Item::new(Action::BringToFront, front.contains(&false)), Item::new(Action::SendToBack, front.contains(&true))];
+                if self.pictures_selected().any(|(_, im)| im.crop.is_some()) {
+                    items.push(Item::new(Action::ResetCrop, true));
+                }
+                groups.push(items);
+            }
             if !self.linked_cads().is_empty() {
                 groups.push(vec![Item::new(Action::ReloadCad, true)]);
             }
@@ -473,7 +498,10 @@ impl BimApp {
             }
         }
         // The clipboard: the selection to it, and it pasted here (by hand, else to the same place).
-        if matches!(self.sheet, Sheet::Plan(_) | Sheet::Ceiling(_) | Sheet::Section(_) | Sheet::Paper(_) | Sheet::View3D) {
+        if matches!(
+            self.sheet,
+            Sheet::Plan(_) | Sheet::Ceiling(_) | Sheet::Section(_) | Sheet::Drafting(_) | Sheet::Paper(_) | Sheet::View3D
+        ) {
             groups.push(vec![
                 Item::new(Action::Cut, some),
                 Item::new(Action::CopyToClipboard, some),
@@ -516,7 +544,10 @@ impl BimApp {
             Action::Cancel => self.escape(),
             Action::Cut => self.clip_request = Some(crate::clipboard::Request::Cut),
             Action::CopyToClipboard => self.clip_request = Some(crate::clipboard::Request::Copy),
-            Action::Paste => self.clip_request = Some(crate::clipboard::Request::Paste),
+            Action::Paste => {
+                self.paste_point = self.menu_at;
+                self.clip_request = Some(crate::clipboard::Request::Paste);
+            }
             Action::Finish => self.finish_open_shape(),
             Action::FinishPick => self.finish_pattern_lines(),
             Action::SnapFrom => self.start_snap_from(),
@@ -540,6 +571,7 @@ impl BimApp {
                     self.change_keynote(id);
                 }
             }
+            Action::EditSlopes => self.edit_ceiling_slopes(),
             Action::SelectRoom => self.selection = self.tagged_rooms(&self.selection),
             Action::StraightenLeader | Action::ReattachLeader => {
                 let field = if action == Action::StraightenLeader { "leader_bend" } else { "leader_end" };
@@ -553,12 +585,18 @@ impl BimApp {
             Action::CreateGroup => self.create_group(),
             Action::Ungroup => self.ungroup(),
             Action::EditGroup => self.edit_group(),
+            Action::EditDormerCut => {
+                if let Some(id) = self.dormer_cut_in_hand() {
+                    self.edit_dormer_cut(id);
+                }
+            }
             Action::ExcludeMember => self.exclude_selected(),
             Action::RestoreExcluded => self.restore_excluded(),
             Action::Delete => self.delete(),
             Action::PickNewHost => self.start_rehost(),
             Action::WorkPlane => self.open_work_plane(),
             Action::SelectAlongGrid => self.select_along_grid(),
+            Action::ResetCrop => self.uncrop_pictures(),
             Action::ReloadCad => {
                 for cad in self.linked_cads() {
                     self.run("reload_cad", serde_json::json!({"cad": cad}));
@@ -573,9 +611,11 @@ impl BimApp {
             Action::AllowJoin => self.set_joins(true),
             Action::RemoveContourLabels => self.remove_contour_labels(),
             Action::Pin => self.set_pinned(true),
-            Action::BringToFront => self.arrange("front"),
+            Action::BringToFront if self.arrangeable() => self.arrange("front"),
+            Action::BringToFront => self.order_pictures(true),
             Action::BringForward => self.arrange("forward"),
-            Action::SendToBack => self.arrange("back"),
+            Action::SendToBack if self.arrangeable() => self.arrange("back"),
+            Action::SendToBack => self.order_pictures(false),
             Action::SendBackward => self.arrange("backward"),
             Action::Unpin => self.set_pinned(false),
             Action::EditDimensionReferences => self.start_dimension_refs_edit(),
@@ -686,6 +726,9 @@ impl BimApp {
 
     /// The menu on a view's `response`, doing what's chosen from it.
     pub(crate) fn context_menu(&mut self, response: &Response) {
+        if response.secondary_clicked() {
+            self.menu_at = response.interact_pointer_pos().or_else(|| response.ctx.pointer_latest_pos());
+        }
         let groups = self.context_items();
         let lists = self.menu_lists();
         let mut chosen = None;
