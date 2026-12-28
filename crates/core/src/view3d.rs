@@ -7864,7 +7864,7 @@ impl Scene {
                 pixel.copy_from_slice(&[PAPER.0, PAPER.1, PAPER.2, 255]);
             }
         }
-        Ok(projected_lines::placed(self, (cam, projected_lines::Ends::Clip(clip)), (x0, y0), paths))
+        Ok(projected_lines::placed(self, (cam, projected_lines::Ends::Clip(clip)), (x0, y0), paths, 1.0))
     }
 
     /// The stretches of `stroke` that show in a cut's picture `image` through `cam` and `clip`, in its pixels: what the picture

@@ -6,6 +6,7 @@
 //! size its lettering makes it. Text notes go on the paper itself.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use bimcraft_i18n::msg;
 
@@ -2779,51 +2780,27 @@ fn view_into(
         }
         Some(Element::View3D(v)) => {
             let look = Look::of(m, id);
-            let cam = view3d::camera_of(m, v, view.scale, ROOM * DENSITY, &look);
-            // One scene for the sheet's 3D views, made again for one that draws its plants another way.
-            let plants = v.graphics.plants;
-            if scene.as_ref().is_some_and(|(drawn, _)| *drawn != plants) {
-                *scene = None;
-            }
-            let scene = &scene.get_or_insert_with(|| (plants, view3d::Scene::with_plants(m, plants))).1;
-            // What its section box cuts, filled.
-            let boxed = look.section_box().is_some();
-            let caps = if boxed { view3d::CapSource::new(m).caps_in(m, m.elements.id(id), &look) } else { view3d::Caps::default() };
-            let lines = match busy {
-                Some(busy) if view3d::view_lines::lined(&look) && !busy.holds(id, view) => {
-                    let lines = scene.view_lines(&cam, &look, &caps);
-                    if lines.is_err() {
-                        busy.add(id, view);
-                    }
-                    lines.ok()
-                }
-                _ => None,
+            let shown = match busy {
+                None => Arc::new(draw_3d(m, scene, (id, v), view, &look, None)),
+                Some(busy) => busy.drawn(m, id, view).unwrap_or_else(|| {
+                    let shown = Arc::new(draw_3d(m, scene, (id, v), view, &look, Some(&mut *busy)));
+                    busy.keep(m, id, view, Arc::clone(&shown));
+                    shown
+                }),
             };
+            if let Some(picture) = &shown.picture {
+                d.push(picture.clone().moved(ox, oy));
+            }
+            for (prim, owner) in shown.lines.prims.iter().zip(&shown.lines.owners) {
+                if let Some(owner) = owner {
+                    drawn.push((d.prims.len(), *owner));
+                }
+                d.push(prim.clone().moved(ox, oy));
+            }
+            let cam = &shown.cam;
             let mut inner = Drawing::new(view);
-            let img = match lines {
-                Some((tones, lines)) => {
-                    inner = view_lines(m, view, &look, lines);
-                    tones
-                }
-                None => {
-                    let mut img = scene.render_in(&cam, &[], &look);
-                    img.capped(&cam, &caps, &[], &look);
-                    Some(img)
-                }
-            };
-            if let Some(img) = img {
-                d.push(Prim::Image {
-                    at: (ox, oy),
-                    width: img.width,
-                    height: img.height,
-                    rgba: img.rgba,
-                    ink: false,
-                    angle: 0.0,
-                    full: None,
-                });
-            }
             // Its dimensions, over it: lines of the sheet's, at paper size.
-            for mk in crate::dims3d::marks(m, id, &cam, &look, DENSITY) {
+            for mk in crate::dims3d::marks(m, id, cam, &look, DENSITY) {
                 inner.own(Some(mk.owner));
                 inner.push(Prim::Line { pts: mk.pts, width: mk.width, color: mk.color, dash: None, closed: false });
             }
@@ -2888,43 +2865,138 @@ pub fn draw(m: &Model, id: impl Key) -> Option<Drawing> {
 }
 
 /// Sheet `id` as the screen shows it, where it is zoomed into: [`draw`], but the edges its sections, elevations and details of them
-/// show past their lines, and those of its 3D views in hidden line and wireframe, are lines, sharp at every zoom, and not a picture. A view too busy to trace keeps its picture, and
-/// `busy`, kept between the drawings of one sheet, remembers it, so it isn't traced in vain after every edit.
+/// show past their lines, and those of its 3D views in hidden line and wireframe, are lines, sharp at every zoom, and not a
+/// picture. A view too busy to trace keeps its picture. `busy`, kept between the drawings of one sheet, remembers it, so it isn't
+/// traced in vain after every edit, and holds what its 3D views draw, so an edit of the sheet itself makes none of them again.
 pub fn draw_on_screen(m: &Model, id: impl Key, busy: &mut Busy) -> Option<Drawing> {
-    draw_with_projection(m, id, Edges::WhereTheyCan(busy)).ok().flatten().map(|(d, _)| d)
+    let id = m.elements.id(id)?;
+    let on: Vec<Guid> = m
+        .on_sheet(id)
+        .into_iter()
+        .filter_map(|id| if let Some(Element::Viewport(v)) = m.elements.get(id) { Some(v.view) } else { None })
+        .collect();
+    busy.kept.retain(|k| on.contains(&k.view));
+    loop {
+        let (d, _) = draw_with_projection(m, id, Edges::WhereTheyCan(busy)).ok()??;
+        // The busiest view becomes a picture until the rest are few enough; the others are as they were.
+        let Some((view, frame)) = busy.heaviest_past_most() else { return Some(d) };
+        busy.add(view, frame);
+    }
 }
 
-/// The views of a sheet found too busy to trace, each in the frame it was found so in: in another it is tried again.
-#[derive(Clone, Debug, Default)]
-pub struct Busy(Vec<BusyView>);
+/// The most lines the 3D views of one sheet give together, which are drawn again at every step of a pan: past it, a picture is the
+/// lighter of the two.
+const MOST_LINES: usize = 100_000;
+
+/// The views of a sheet found too busy to trace, each in the frame it was found so in: in another it is tried again. With them,
+/// what its 3D views drew last.
+#[derive(Clone)]
+pub struct Busy {
+    views: Vec<BusyView>,
+    kept: Vec<Kept3D>,
+    most: usize,
+}
+
+impl Default for Busy {
+    fn default() -> Busy {
+        Busy { views: Vec::new(), kept: Vec::new(), most: MOST_LINES }
+    }
+}
 
 #[derive(Clone, Debug)]
 struct BusyView {
-    view: crate::ids::Guid,
+    view: Guid,
     frame: View,
     told: bool,
 }
 
+/// What a 3D view drew in its frame, but for its dimensions: its picture, if any, and its lines, of the project as it was then.
+#[derive(Clone)]
+struct Kept3D {
+    view: Guid,
+    frame: View,
+    of: Model,
+    drawn: Arc<Drawn3D>,
+}
+
+/// See [`Kept3D`].
+struct Drawn3D {
+    cam: view3d::Camera,
+    picture: Option<Prim>,
+    lines: Drawing,
+}
+
+/// Whether all that changed from `before` to `after` is what stands on sheets and in 2D views, which no 3D view shows.
+fn same_in_3d(before: &Model, after: &Model) -> bool {
+    let crate::ids::Changed::Ids(changed) = after.changed_since(before) else { return false };
+    let flat = |m: &Model, id: Id| {
+        m.elements.get(id).is_none_or(|e| {
+            matches!(
+                e,
+                Element::Viewport(_)
+                    | Element::Sheet(_)
+                    | Element::Schedule(_)
+                    | Element::Text(_)
+                    | Element::Table(_)
+                    | Element::DetailLine(_)
+                    | Element::FilledRegion(_)
+            )
+        })
+    };
+    changed.iter().all(|id| flat(before, *id) && flat(after, *id))
+}
+
 impl Busy {
-    fn holds(&self, view: crate::ids::Guid, frame: View) -> bool {
-        self.0.iter().any(|b| b.view == view && b.frame == frame)
+    fn holds(&self, view: Guid, frame: View) -> bool {
+        self.views.iter().any(|b| b.view == view && b.frame == frame)
     }
 
-    pub(crate) fn add(&mut self, view: crate::ids::Guid, frame: View) {
-        let told = self.0.iter().any(|b| b.view == view && b.told);
-        self.0.retain(|b| b.view != view);
-        self.0.push(BusyView { view, frame, told });
+    pub(crate) fn add(&mut self, view: Guid, frame: View) {
+        let told = self.views.iter().any(|b| b.view == view && b.told);
+        self.views.retain(|b| b.view != view);
+        self.views.push(BusyView { view, frame, told });
+        self.kept.retain(|k| k.view != view);
+    }
+
+    /// What 3D view `view` of `m` draws in `frame`, if it was drawn there and nothing it shows has changed since.
+    fn drawn(&self, m: &Model, view: Guid, frame: View) -> Option<Arc<Drawn3D>> {
+        self.kept.iter().find(|k| k.view == view && k.frame == frame && same_in_3d(&k.of, m)).map(|k| Arc::clone(&k.drawn))
+    }
+
+    /// One that lets a sheet's 3D views have no more than `most` lines.
+    #[cfg(test)]
+    pub(crate) fn of_most(most: usize) -> Busy {
+        Busy { most, ..Busy::default() }
+    }
+
+    /// Which drawings of 3D views it holds, by where they are.
+    #[cfg(test)]
+    pub(crate) fn kept_3d(&self) -> Vec<usize> {
+        self.kept.iter().map(|k| Arc::as_ptr(&k.drawn) as usize).collect()
+    }
+
+    fn keep(&mut self, m: &Model, view: Guid, frame: View, drawn: Arc<Drawn3D>) {
+        self.kept.retain(|k| k.view != view);
+        self.kept.push(Kept3D { view, frame, of: m.clone(), drawn });
+    }
+
+    /// The 3D view with the most lines, and its frame, where all of them together have more than a sheet's most.
+    fn heaviest_past_most(&self) -> Option<(Guid, View)> {
+        let lines = |k: &Kept3D| k.drawn.lines.prims.len();
+        if self.kept.iter().map(lines).sum::<usize>() <= self.most {
+            return None;
+        }
+        self.kept.iter().max_by_key(|k| lines(k)).map(|k| (k.view, k.frame))
     }
 
     /// The names of its views not asked for before, for a front end to say once that they are shown as pictures.
     pub fn untold(&mut self, m: &Model) -> Vec<String> {
         let new = |b: &mut BusyView| (!std::mem::replace(&mut b.told, true)).then_some(b.view);
-        self.0.iter_mut().filter_map(new).filter_map(|v| m.view_name(v).map(str::to_string)).collect()
+        self.views.iter_mut().filter_map(new).filter_map(|v| m.view_name(v).map(str::to_string)).collect()
     }
 }
 
 /// How a sheet draws the edges that show past the lines of its sections and elevations.
-#[derive(Debug)]
 pub(crate) enum Edges<'a> {
     /// In a picture.
     Pictured,
@@ -2932,6 +3004,46 @@ pub(crate) enum Edges<'a> {
     Traced,
     /// As lines, or in a picture in a view too busy to trace.
     WhereTheyCan(&'a mut Busy),
+}
+
+/// What 3D view `v`, `id` of `m`, draws in its frame `view` but for its dimensions: with `busy`, in lines where it is lines on paper
+/// and not too busy, which `busy` is told; else a picture. One scene for the sheet's 3D views, made again for one that draws its
+/// plants another way.
+fn draw_3d(
+    m: &Model,
+    scene: &mut Option<(crate::graphics::Plants, view3d::Scene)>,
+    (id, v): (Guid, &crate::model::View3D),
+    view: View,
+    look: &Look,
+    busy: Option<&mut Busy>,
+) -> Drawn3D {
+    let cam = view3d::camera_of(m, v, view.scale, ROOM * DENSITY, look);
+    let plants = v.graphics.plants;
+    if scene.as_ref().is_some_and(|(drawn, _)| *drawn != plants) {
+        *scene = None;
+    }
+    let scene = &scene.get_or_insert_with(|| (plants, view3d::Scene::with_plants(m, plants))).1;
+    // What its section box cuts, filled.
+    let boxed = look.section_box().is_some();
+    let caps = if boxed { view3d::CapSource::new(m).caps_in(m, m.elements.id(id), look) } else { view3d::Caps::default() };
+    let picture = |img: view3d::Image| Prim::Image {
+        at: (0.0, 0.0),
+        width: img.width,
+        height: img.height,
+        rgba: img.rgba,
+        ink: false,
+        angle: 0.0,
+        full: None,
+    };
+    if let Some(busy) = busy.filter(|b| view3d::view_lines::lined(look) && !b.holds(id, view)) {
+        match scene.view_lines(&cam, look, &caps, busy.most) {
+            Ok((tones, lines)) => return Drawn3D { cam, picture: tones.map(picture), lines: view_lines(m, view, look, lines) },
+            Err(_) => busy.add(id, view),
+        }
+    }
+    let mut img = scene.render_in(&cam, &[], look);
+    img.capped(&cam, &caps, &[], look);
+    Drawn3D { cam, picture: Some(picture(img)), lines: Drawing::new(view) }
 }
 
 /// `lines` of a 3D view in its frame `view`: the edges in their categories' projection pens, or the weight and pattern `look`
@@ -2949,9 +3061,11 @@ fn view_lines(m: &Model, view: View, look: &Look, lines: Vec<view3d::view_lines:
     }
     look.dress(&mut d);
     // Their colours have the view's say in them already, a halftone's too.
-    for (prim, l) in d.prims.iter_mut().zip(&edges) {
-        if let Prim::Line { color, .. } = prim {
-            *color = l.color;
+    if d.prims.len() == edges.len() {
+        for (prim, l) in d.prims.iter_mut().zip(&edges) {
+            if let Prim::Line { color, .. } = prim {
+                *color = l.color;
+            }
         }
     }
     d.weigh(|_| false);
@@ -3300,7 +3414,7 @@ mod tests {
         // On screen it keeps its picture, and says so.
         let mut busy = Busy::default();
         let shown = draw_on_screen(&s.model, sheet, &mut busy).unwrap();
-        assert_eq!(busy.0.len(), 1, "remembered");
+        assert_eq!(busy.views.len(), 1, "remembered");
         assert_eq!((busy.untold(&s.model), busy.untold(&s.model)), (vec!["Section 1".to_string()], vec![]), "told once");
         assert!(shown.prims.iter().any(|p| matches!(p, Prim::Image { .. })));
         assert!(shown.notes.iter().any(|n| n.contains("too many edges")), "{:?}", shown.notes);
