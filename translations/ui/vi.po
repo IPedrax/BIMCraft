@@ -37767,6 +37767,14 @@ msgstr "Khung nhìn đang hiển thị giai đoạn đầu tiên nên chưa có 
 msgid "This view's annotation crop hides what you placed: drag its round handles out, or turn Annotation Crop off."
 msgstr ""
 
+#: crates/ui-egui/src/orbit/sweeps.rs:131
+msgid "This wall already has this sweep at this height. Restart Wall Sweep to place one at another height."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/sweeps.rs:129
+msgid "This wall already has this sweep there."
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:4424
 #: crates/ui-egui/src/sketch.rs:1690
 msgid "This wall has no core: its faces are its finish faces."

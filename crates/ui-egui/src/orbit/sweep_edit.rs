@@ -332,6 +332,7 @@ impl BimApp {
             mark: String::new(),
         };
         aim.tris = sweeps::preview(base, id, &sweep);
+        aim.there = sweeps::lies_on(base, id, &sweep).is_some();
     }
 
     /// The selected sweep marked, the end Modify Returns would change lit, and the cutter for the pointer at `hover`.
