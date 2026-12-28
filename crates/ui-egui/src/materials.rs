@@ -89,19 +89,19 @@ type TypedPhysical = (String, f64, f64, Option<String>, [String; 3]);
 struct Draft {
     /// The project's model the draft was made of.
     base: Arc<Model>,
-    session: Session,
+    scratch: Session,
     commands: Vec<(&'static str, Value)>,
 }
 
 impl Draft {
     fn new(base: &Arc<Model>) -> Draft {
-        let mut session = Session::new();
-        session.reset_shared(Arc::clone(base), None);
-        Draft { base: Arc::clone(base), session, commands: Vec::new() }
+        let mut scratch = Session::new();
+        scratch.reset_shared(Arc::clone(base), None);
+        Draft { base: Arc::clone(base), scratch, commands: Vec::new() }
     }
 
     fn run(&mut self, command: &'static str, p: Value) -> Result<(), String> {
-        self.session.execute(command, &p)?;
+        self.scratch.execute(command, &p)?;
         self.commands.push((command, p));
         Ok(())
     }
@@ -240,7 +240,7 @@ impl MaterialsDialog {
     /// The materials as the window shows them.
     #[cfg(test)]
     pub(crate) fn shown(&self) -> Option<&Arc<Model>> {
-        self.draft.as_ref().map(|d| &d.session.model)
+        self.draft.as_ref().map(|d| &d.scratch.model)
     }
 
     /// Material `name` picked, what was being typed for the last one let go.
@@ -1366,7 +1366,7 @@ impl BimApp {
                 let hex = format!("#{r:02x}{g:02x}{b:02x}");
                 let p = json!({"name": name, "color": hex, "surface": "solid", "surface_color": hex, "cut": "solid", "cut_color": hex});
                 let project = Arc::clone(&self.session.model);
-                let there = d.draft(&project).session.model.materials.contains_key(&name);
+                let there = d.draft(&project).scratch.model.materials.contains_key(&name);
                 if there || self.change_material(d, "material", p) {
                     d.pick(name);
                     close = true;
@@ -1454,7 +1454,7 @@ impl BimApp {
     /// The Materials window: Manage > Materials. It shows and changes a draft of the project, which OK makes the project's.
     pub(crate) fn materials_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.materials_dialog.take() else { return };
-        let model = Arc::clone(&d.draft(&self.session.model).session.model);
+        let model = Arc::clone(&d.draft(&self.session.model).scratch.model);
         let mut asked = Asked::default();
         let (mut ok, mut close) = (false, false);
         let released = ctx.input(|i| !i.pointer.any_down());
@@ -1611,7 +1611,7 @@ impl BimApp {
             let dialog = rfd::AsyncFileDialog::new().add_filter(t("Pictures"), &["jpg", "jpeg", "png", "webp"]);
             self.ask_file(ctx, dialog, false, move |app, path| app.load_fill_image(&material, cut, &path));
         }
-        let shown = Arc::clone(&d.draft(&self.session.model).session.model);
+        let shown = Arc::clone(&d.draft(&self.session.model).scratch.model);
         if let Some(n) = asked.picked {
             d.pick(n);
         } else if !shown.materials.contains_key(&d.picked) {
