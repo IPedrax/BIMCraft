@@ -848,3 +848,37 @@ fn photos_in_the_grid_in_every_look() {
         save(&mut h, &format!("grid-{layout}-empty"));
     }
 }
+
+/// Marks typed down the column the schedule is sorted by go to the doors that were under each other, though each one written sorts
+/// away; and no letter is lost, however slow the frames.
+#[test]
+fn marks_typed_down_a_sorted_column_go_to_the_next_door_and_lose_no_letter() {
+    let mark = |h: &Harness<BimApp>, id: Id| match h.state().session.model.elements.get(id) {
+        Some(Element::Door(d)) => d.mark.clone(),
+        _ => panic!("a door"),
+    };
+    let key_down = |key: Key| Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
+    // A letter a frame, and all of it in one frame.
+    for at_once in [false, true] {
+        let mut h = doors();
+        let doors = ids(&h, "door");
+        let at = h.get_by_label("D-1").rect().center();
+        click_at(&mut h, at);
+        h.run();
+        for i in 1..=3 {
+            let typed = [Event::Text("X".into()), Event::Text(format!("{i}")), Event::Text("9".into()), key_down(Key::Enter)];
+            if at_once {
+                h.input_mut().events.extend(typed);
+            } else {
+                for event in typed {
+                    h.input_mut().events.push(event);
+                    h.step();
+                }
+            }
+        }
+        h.step();
+        h.run();
+        let marks: Vec<String> = doors.iter().take(4).map(|id| mark(&h, *id)).collect();
+        assert_eq!(marks, ["X19", "X29", "X39", "D-4"], "at once: {at_once}");
+    }
+}

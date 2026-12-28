@@ -98,6 +98,7 @@ impl BimApp {
         let reads = Reads { m: &model, sc: &sc, show_units: self.show_units, cased: false };
         let key = self.tab_sheet();
         let mut view = self.schedule_views.remove(&key).unwrap_or_default();
+        view.catch_up(&shown);
         view.keys = Some(response.id);
         let last = rows.len().saturating_sub(1);
         if view.at.is_some_and(|(r, c)| r > last || c >= paper.columns) || rows.is_empty() {
