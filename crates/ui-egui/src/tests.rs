@@ -10977,3 +10977,34 @@ wall {"points": [[0,-3000],[6000,-3000]], "type": "Interior - 100mm"}"#);
     let to: Vec<_> = ids(&h, "dimension").into_iter().map(|d| field(&h, d, "refs")[1]["id"].clone()).collect();
     assert_ne!(to[0], to[1]);
 }
+
+#[test]
+fn a_click_on_a_walls_witness_grip_is_the_grips_with_another_view_open_beside_it() {
+    let (mut h, mid) = three();
+    let level = h.state().session.model.levels()[0].0;
+    h.state_mut().open_sheet(Sheet::Ceiling(level));
+    h.state_mut().open_sheet(Sheet::Plan(level));
+    h.state_mut().float_view(Sheet::Ceiling(level), pos2(900.0, 500.0));
+    h.state_mut().open_sheet(Sheet::Plan(level));
+    h.run();
+    h.state_mut().selection = vec![mid];
+    h.run();
+    assert_eq!((h.state().sheet, h.state().floating.len()), (Sheet::Plan(level), 1));
+    // Its own, not the other view's.
+    let here = |h: &Harness<BimApp>, label: &str| {
+        let near = h.state().screen(P2(1500.0, 3000.0));
+        let all = h.query_all_by_label(label).map(|n| n.rect().center()).collect::<Vec<_>>();
+        all.into_iter().min_by(|a, b| a.distance(near).total_cmp(&b.distance(near)))
+    };
+    let at = here(&h, "Witness line 2: Wall Face").unwrap();
+    let windows = &h.state().floating[0];
+    assert!(!egui::Rect::from_min_size(windows.at, windows.size).contains(at), "{windows:?} {at:?}");
+    h.hover_at(at);
+    h.run();
+    for pressed in [true, false] {
+        h.event(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        h.run();
+    }
+    assert_eq!(h.state().selection, [mid], "the wall behind the grip isn't picked");
+    assert!(here(&h, "Witness line 2: Wall Centreline").is_some(), "the grip went on");
+}

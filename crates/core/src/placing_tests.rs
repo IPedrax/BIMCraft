@@ -498,3 +498,16 @@ fn a_far_end_goes_to_the_line_prefer_names_wherever_the_pointer_is_over_the_wall
         }
     }
 }
+
+#[test]
+fn of_two_lines_in_one_place_the_one_prefer_names_is_taken() {
+    let mut s = Session::new();
+    let made = s.execute("wall", &json!({"points": [[0, 0], [0, 4000]], "type": "Exterior - 300mm"})).unwrap();
+    let wall = made["ids"][0].as_u64().unwrap() as Id;
+    let line = |face| Reference::line(s.model.guid(wall), face);
+    // The core's outer face lies on this wall's centre line.
+    let cores = s.model.as_preferred(line(Face::Centre), Prefer::CoreFaces);
+    assert!(matches!(cores.face, Face::CoreLeft | Face::CoreRight), "{cores:?}");
+    assert_eq!(s.model.as_preferred(cores, Prefer::WallCentrelines), line(Face::Centre));
+    assert_eq!(s.model.as_preferred(line(Face::Left), Prefer::CoreFaces), line(Face::Left), "nothing else lies there");
+}
