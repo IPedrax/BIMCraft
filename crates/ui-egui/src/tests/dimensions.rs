@@ -236,6 +236,55 @@ fn a_dragged_number_snaps_level_with_its_place_and_goes_back_to_it() {
 }
 
 #[test]
+fn escape_lets_go_of_a_dragged_number_where_it_was() {
+    let script = format!("{BOX}\ndimension {{\"refs\": [[100, 3000], [7900, 3000]], \"at\": [4000, -1000]}}");
+    for by_grip in [false, true] {
+        let mut h = app_at(&script, 0.05);
+        let id = ids(&h, "dimension")[0];
+        h.state_mut().selection = vec![id];
+        h.run();
+        let own = bimcraft_core::render::dimension_text_places(&h.state().session.model, &dimension(&h, id))[0].at;
+        let from = if by_grip { h.get_by_label_contains("Move number").rect().center() } else { h.state().screen(own) };
+        let to = from + vec2(60.0, -60.0);
+        h.hover_at(from);
+        h.run();
+        h.event(Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+        h.run();
+        h.hover_at(to);
+        h.run();
+        assert!(h.state().canvas.dimension_text_drag.is_some());
+        key(&mut h, Key::Escape);
+        assert!(h.state().canvas.dimension_text_drag.is_none());
+        h.hover_at(to + vec2(20.0, 0.0));
+        h.run();
+        h.event(Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+        h.run();
+        assert_eq!((dimension(&h, id).text_offset(0), h.state().selection.clone()), (None, vec![id]), "by its grip: {by_grip}");
+    }
+}
+
+#[test]
+fn a_number_s_grip_keeps_off_the_equality_control() {
+    let script = format!(
+        "{BOX}\ngrid {{\"start\": [2000, -2000], \"end\": [2000, 8000]}}\ndimension {{\"refs\": [[0, 3000], [2000, 3000], [8000, 3000]], \"at\": [4000, -1000]}}"
+    );
+    let mut h = app(&script);
+    let id = ids(&h, "dimension")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    let eq = h.get_by_role_and_label(Role::CheckBox, "Equal").rect();
+    // The long segment's number put so the end nearer its start comes over EQ.
+    let place = bimcraft_core::render::dimension_text_places(&h.state().session.model, &dimension(&h, id))[1];
+    let half = h.get_by_label_contains("Dimension 6000").rect().width() / 2.0;
+    let want = under(&h, eq.center() + vec2(half + 8.0, 0.0)) - place.base;
+    h.state_mut().run("dimension_text", json!({"id": id, "segment": 1, "offset": [want.0, want.1]}));
+    h.run();
+    h.run();
+    let grip = h.get_by_label("Move number 6000").rect();
+    assert!(!grip.intersects(eq), "{grip:?} over {eq:?}");
+}
+
+#[test]
 fn a_number_has_its_grip_and_snaps_in_a_section_too() {
     let mut h = app(&format!("{BOX}\nsection {{\"name\": \"Across\", \"start\": [4000, -2000], \"end\": [4000, 8000]}}"));
     let view = ids(&h, "section")[0];

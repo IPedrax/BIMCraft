@@ -2483,6 +2483,11 @@ fn mirrored(a: Pos2, b: Pos2) -> impl Fn(Pos2) -> Pos2 {
     }
 }
 
+/// Where a dimension's equality control stands, over the middle of its chain at `middle`.
+fn eq_chip_at(middle: Pos2) -> Pos2 {
+    middle + vec2(0.0, -30.0)
+}
+
 /// The dimension and segment whose number lies under canvas-local point `local` in view `view`, among the dimensions
 /// annotated in plan `key`: what a drag from a number starts.
 fn dimension_text_under(m: &Model, key: Id, ceiling: bool, view: &View, rect: Rect, local: (f32, f32)) -> Option<(Id, usize)> {
@@ -8782,13 +8787,15 @@ impl BimApp {
         false
     }
 
-    /// While a dimension's number is dragged in a section or an elevation, draws it at the pointer, over where it was
-    /// drawn, with its leader when far enough: what the plan's own selected-dimension overlay draws for a plan.
+    /// While a dimension's number is dragged, draws it at the pointer, with its leader when far enough, and covers the number and
+    /// the leader the drawing has.
     pub(crate) fn dimension_text_preview(&self, p: &Painter, rect: Rect, view: &View, m: &Model) {
         let Some(drag) = self.canvas.dimension_text_drag else { return };
         let Some(Element::Dimension(d)) = m.elements.get(drag.id) else { return };
-        let Some(place) = render::dimension_text_places(m, d).get(drag.segment).copied() else { return };
-        let label = m.dimension_labels(d).get(drag.segment).cloned().unwrap_or_default();
+        let places = render::dimension_text_places(m, d);
+        let Some(place) = places.get(drag.segment).copied() else { return };
+        let labels = m.dimension_labels(d);
+        let label = labels.get(drag.segment).cloned().unwrap_or_default();
         let number = dimension_number::Dragged::of(p, view, &place, &label);
         let (size, old) = (number.size, number.old);
         let center_model = place.at + (drag.now - drag.base);
@@ -8800,7 +8807,15 @@ impl BimApp {
         if place.leader
             && let Some(edge) = box_edge(old.center(), old.size(), anchor)
         {
-            p.line_segment([anchor, edge], Stroke::new(3.0, color(render::PAPER)));
+            // Not across the numbers beside it, which stand over the leader in the drawing too.
+            let beside: Vec<Rect> = places
+                .iter()
+                .zip(&labels)
+                .enumerate()
+                .filter(|(i, _)| *i != drag.segment)
+                .map(|(_, (q, l))| Rect::from_center_size(pos(rect.min, view.px(q.at)), dimension_number::Dragged::of(p, view, q, l).size))
+                .collect();
+            dimension_number::cover_line(p, anchor, edge, &beside);
         }
         if (center_model - place.anchor).length() > render::dimension_leader_distance(m, d)
             && let Some(edge) = box_edge(at.center(), size, anchor)
@@ -8828,7 +8843,6 @@ impl BimApp {
         label: &str,
         place: &render::DimensionLabel,
         editable: bool,
-        leader_distance: f64,
     ) -> Option<Option<String>> {
         let look = NumberInk { size: 12.0, color: pal().accent };
         let font = FontId::proportional(look.size);
@@ -8840,27 +8854,8 @@ impl BimApp {
         if matches!(&self.dim_edit, Some((eid, ei, _)) if (*eid, *ei) == (id, segment)) {
             return self.number_field(ui, at, (id, segment), label, bimcraft_i18n::msg!("Dimension {}"), look);
         }
-        if let Some(drag) = &dragging {
-            // Cover the number and its leader where the plan drew them, then draw them at the pointer.
-            let number = dimension_number::Dragged::of(p, v, place, label);
-            let (size, old) = (number.size, number.old);
-            let at = Rect::from_center_size(at.center(), size);
-            let old = Rect::from_center_size(pos(rect.min, v.px(place.at)), old);
-            p.rect_filled(old, 0.0, color(render::PAPER));
-            self.dimension_number_guides(p, rect, v, drag, center_model);
-            let anchor = pos(rect.min, v.px(place.anchor));
-            if place.leader
-                && let Some(edge) = box_edge(old.center(), old.size(), anchor)
-            {
-                p.line_segment([anchor, edge], Stroke::new(3.0, color(render::PAPER)));
-            }
-            if (center_model - place.anchor).length() > leader_distance
-                && let Some(edge) = box_edge(at.center(), size, anchor)
-            {
-                p.line_segment([anchor, edge], Stroke::new(1.0, pal().accent));
-            }
-            p.rect_filled(at, 2.0, color(render::PAPER));
-            number.paint(p, at.center());
+        if dragging.is_some() {
+            self.dimension_text_preview(p, rect, v, m);
             self.over_dimension_control = true;
             return None;
         }
@@ -8948,7 +8943,6 @@ impl BimApp {
         let continuous = aligned_linear && m.dimension_type(d).string == bimcraft_core::dims::DimString::Continuous;
         let places = render::dimension_text_places(m, d);
         let labels = m.dimension_labels(d);
-        let leader_distance = render::dimension_leader_distance(m, d);
         let look = NumberInk { size: 12.0, color: pal().accent };
         for (i, (label, place)) in labels.iter().zip(&places).enumerate() {
             let dragging = self.canvas.dimension_text_drag.is_some_and(|dr| dr.id == id && dr.segment == i);
@@ -8976,8 +8970,7 @@ impl BimApp {
                     self.dimension_text_dialog = Some(crate::dimtypes::DimensionTextDialog::new(m, id, i));
                 }
             }
-            let Some(Some(typed)) = self.dimension_label_control(ui, &p, m, rect, v, key, id, i, label, place, continuous, leader_distance)
-            else {
+            let Some(Some(typed)) = self.dimension_label_control(ui, &p, m, rect, v, key, id, i, label, place, continuous) else {
                 continue;
             };
             match m.units.parse(&typed) {
@@ -9168,6 +9161,7 @@ impl BimApp {
             if !selected && !(hovered && d.equal) {
                 continue;
             }
+            let at = eq_chip_at(pos(rect.min, v.px(d.at + n * ((first + last) / 2.0))));
             let text = m.dimension_type(d).equality_text;
             let size = p.layout_no_wrap(text.clone(), FontId::proportional(12.0), pal().accent_ink).size() + vec2(10.0, 4.0);
             // Over the middle, or beside it where it would cover a witness line's grip, which could not be taken again.

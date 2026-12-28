@@ -9,6 +9,20 @@ const GRIP_HALF: f32 = 4.0;
 /// How far the pointer goes before a number leaves its place, px: a press alone never moves it.
 const STARTS: f64 = 2.0;
 
+/// Covers the line from `a` to `b` in the paper's colour, but not where it crosses `keep`.
+pub(super) fn cover_line(p: &Painter, a: Pos2, b: Pos2, keep: &[Rect]) {
+    let steps = ((b - a).length() / 2.0).ceil().clamp(1.0, 2000.0);
+    let at = |k: f32| a + (b - a) * (k / steps);
+    let mut k = 0.0;
+    while k < steps {
+        let (from, to) = (at(k), at(k + 1.0));
+        if !keep.iter().any(|r| r.contains(from) || r.contains(to)) {
+            p.line_segment([from, to], Stroke::new(3.0, color(render::PAPER)));
+        }
+        k += 1.0;
+    }
+}
+
 impl DimensionTextDrag {
     /// How many guides hold it.
     #[cfg(test)]
@@ -113,12 +127,15 @@ impl BimApp {
         let screen = |q: P2| pos(rect.min, view.px(q));
         let places = render::dimension_text_places(m, d);
         let labels = m.dimension_labels(d);
-        // What a grip keeps clear of: where the witness lines meet the dimension line, and the other numbers.
+        // What a grip keeps clear of: where the witness lines meet the dimension line, the equality control and the other numbers.
         let (n, cross) = match d.kind {
             DimKind::Aligned | DimKind::Linear => m.crossings(d),
             _ => (P2(1.0, 0.0), Vec::new()),
         };
-        let ticks: Vec<Pos2> = cross.iter().map(|(s, _)| screen(d.at + n * *s)).collect();
+        let mut taken: Vec<Pos2> = cross.iter().map(|(s, _)| screen(d.at + n * *s)).collect();
+        if let ([(first, _), .., (last, _)], true) = (cross.as_slice(), cross.len() > 2) {
+            taken.push(eq_chip_at(screen(d.at + n * ((first + last) / 2.0))));
+        }
         for (i, (place, label)) in places.iter().zip(&labels).enumerate() {
             if matches!(&self.dim_edit, Some((eid, ei, _)) if (*eid, *ei) == (id, i)) {
                 continue;
@@ -131,7 +148,7 @@ impl BimApp {
             let ends = [at - dir * (half + GRIP_OFF), at + dir * (half + GRIP_OFF)];
             let clear = |q: Pos2| {
                 let others = places.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, o)| screen(o.at));
-                ticks.iter().copied().chain(others).map(|t| t.distance(q)).fold(f32::INFINITY, f32::min)
+                taken.iter().copied().chain(others).map(|t| t.distance(q)).fold(f32::INFINITY, f32::min)
             };
             let grip = if clear(ends[1]) > clear(ends[0]) + 1.0 { ends[1] } else { ends[0] };
             let r = ui.interact(
