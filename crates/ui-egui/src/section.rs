@@ -1071,6 +1071,7 @@ impl BimApp {
         }
         self.over_dimension_control = false;
         self.pattern_locks(ui, &model, rect, &|q| rect.min + egui::vec2(view.px(q).0, view.px(q).1), &d);
+        self.dimension_number_grips(ui, &model, &view, rect, id);
         // A click on a padlock takes nothing behind it.
         let clicked = clicked.filter(|_| !self.over_dimension_control);
         let turning = matches!(self.tool, Tool::Rotate { .. }) && self.picked_pattern().is_some();
