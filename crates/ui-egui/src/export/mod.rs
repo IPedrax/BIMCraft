@@ -1200,7 +1200,7 @@ impl Preview {
                 Rect::from_min_size(corner + vec2(x as f32, y as f32) * s, vec2(cw as f32, ch as f32) * s)
             });
             let origin = corner + vec2(place.at.0 as f32, place.at.1 as f32) * s;
-            let at = Place { origin, k: place.k as f32 * s, paper: true, hide: None };
+            let at = Place { origin, k: place.k as f32 * s, paper: true, dark: false, hide: None };
             crate::canvas::paint(&painter.with_clip_rect(clip), at, drawing, &[], None, setup.hairlines, &pictures);
             if layout.margin > 0.0 {
                 painter.rect_stroke(clip, 0.0, Stroke::new(0.5, pal().accent.gamma_multiply(0.5)), StrokeKind::Outside);

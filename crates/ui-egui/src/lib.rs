@@ -1111,6 +1111,8 @@ pub struct BimApp {
     theme_wanted: Option<egui::ThemePreference>,
     /// Keep drawing backgrounds light even when the interface is dark.
     light_canvas: bool,
+    /// Sheets drawn dark where the canvas is dark: on screen only (`style::sheets_dark`).
+    dark_sheets: bool,
     tab: Tab,
     /// Where the ribbon goes back to when the contextual tab goes.
     back: Tab,
@@ -2848,6 +2850,7 @@ impl BimApp {
             window: window::Tracker::default(),
             theme_wanted: None,
             light_canvas: false,
+            dark_sheets: false,
             tab: Tab::Architecture,
             back: Tab::Architecture,
             types: BTreeMap::new(),
@@ -3801,6 +3804,7 @@ impl BimApp {
         }
         let look = style::Look {
             light_canvas: self.light_canvas,
+            dark_sheets: self.dark_sheets,
             compact: self.compact,
             profile: self.profile,
             scheme: self.scheme,
@@ -6967,6 +6971,7 @@ impl BimApp {
         fresh.ac.other_dock = self.ac.other_dock.take();
         crate::shortcuts::publish(&fresh.shortcuts);
         (fresh.light_canvas, fresh.scheme, fresh.accent) = (self.light_canvas, self.scheme, self.accent);
+        fresh.dark_sheets = self.dark_sheets;
         (fresh.panel_colour, fresh.canvas_colour, fresh.text_colour) = (self.panel_colour, self.canvas_colour, self.text_colour);
         fresh.styled = self.styled;
         fresh.theme_wanted = self.theme_wanted.take();

@@ -1177,6 +1177,12 @@ pub(crate) fn color(c: Rgb) -> Color32 {
     color_on(c, crate::style::canvas_dark())
 }
 
+/// A sheet's paper on screen: white as it prints, or the dark canvas's ground under Dark Sheets ([`crate::style::sheets_dark`]).
+/// What is drawn as a sheet (a graphic or a column schedule, a rebar detail), and a view drawn on one, stands on it.
+pub(crate) fn sheet_paper() -> Color32 {
+    if crate::style::sheets_dark() { color(render::PAPER) } else { Color32::WHITE }
+}
+
 /// `c` on a light canvas or a dark one, whatever the window's is.
 pub(crate) fn color_on(c: Rgb, dark: bool) -> Color32 {
     if !dark {
@@ -1207,19 +1213,26 @@ pub(crate) fn pos(origin: Pos2, (x, y): (f32, f32)) -> Pos2 {
 
 /// Where a drawing's pixels go on screen: its (0, 0) at `origin`, `k` screen px a drawing px (a
 /// sheet is drawn at paper density, and scaled as its view zooms). On `paper`, its colours stay
-/// as drawn in either theme.
+/// as drawn in either theme, unless the paper is `dark` (Dark Sheets: [`crate::style::sheets_dark`]), which takes the
+/// canvas's colours as a plan does.
 #[derive(Clone, Copy)]
 pub(crate) struct Place {
     pub origin: Pos2,
     pub k: f32,
     pub paper: bool,
+    /// The paper is drawn dark, on screen: only a view the user looks at says so, never a preview of what is printed.
+    pub dark: bool,
     /// What of the drawing is left out: a note being written, which its editor draws.
     pub hide: Option<Id>,
 }
 
 impl Place {
     pub(crate) fn at(origin: Pos2) -> Place {
-        Place { origin, k: 1.0, paper: false, hide: None }
+        Place { origin, k: 1.0, paper: false, dark: false, hide: None }
+    }
+    /// Whether this is white paper, its colours as drawn.
+    pub(crate) fn white(self) -> bool {
+        self.paper && !self.dark
     }
     pub(crate) fn pos(self, (x, y): (f32, f32)) -> Pos2 {
         self.origin + vec2(x, y) * self.k
@@ -1326,7 +1339,8 @@ pub(crate) fn paint_prim(
         }
         return;
     }
-    let color = |c: Rgb| if at.paper { Color32::from_rgb(c.0, c.1, c.2) } else { color(c) };
+    let white = at.white();
+    let color = |c: Rgb| if white { Color32::from_rgb(c.0, c.1, c.2) } else { color(c) };
     if owner.is_some() && owner == at.hide {
         return;
     }
@@ -1336,8 +1350,8 @@ pub(crate) fn paint_prim(
     let accent = match owner {
         // A picture keeps its colours, a tint over it lighting it (`image_frames`): lit line by line, a page would read as ink.
         _ if part == render::Part::Picture => None,
-        Some(id) if selected.contains(&id) => Some((lit_pal(at.paper).accent, lit_pal(at.paper).select_fill)),
-        Some(id) if Some(id) == hovered => Some((lit_pal(at.paper).hover, lit_pal(at.paper).hover_fill)),
+        Some(id) if selected.contains(&id) => Some((lit_pal(white).accent, lit_pal(white).select_fill)),
+        Some(id) if Some(id) == hovered => Some((lit_pal(white).hover, lit_pal(white).hover_fill)),
         _ => None,
     };
     match prim {
@@ -1400,7 +1414,8 @@ pub(crate) fn paint_prim(
         Prim::Image { at: corner, width, height, ink, angle, .. } => {
             if let Some(texture) = pictures.next() {
                 // On a dark canvas a plan's picture (a scan's) is dimmed, so the ink lightened over it still reads; a sheet's
-                // paper stays white, and so does a scan the view fills with a colour of its own, which is ink itself.
+                // paper stays white (a dark one's pictures are made for it where they are loaded: `paper::textures`), and so does
+                // a scan the view fills with a colour of its own, which is ink itself.
                 let plain = if !at.paper && !*ink && crate::style::canvas_dark() { Color32::from_gray(120) } else { Color32::WHITE };
                 let tint = accent.map_or(plain, |a| a.1);
                 let (w, h) = (*width as f32, *height as f32);
