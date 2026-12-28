@@ -8793,7 +8793,7 @@ impl BimApp {
         let center_model = place.at + (drag.now - drag.base);
         let at = Rect::from_center_size(pos(rect.min, view.px(center_model)), size);
         let old = Rect::from_center_size(pos(rect.min, view.px(place.at)), old);
-        p.rect_filled(old.expand2(vec2(2.0, 2.0)), 2.0, canvas_pal().surface);
+        p.rect_filled(old, 0.0, canvas_pal().surface);
         self.dimension_number_guides(p, rect, view, &drag, center_model);
         let anchor = pos(rect.min, view.px(place.anchor));
         if place.leader
@@ -8845,7 +8845,7 @@ impl BimApp {
             let (size, old) = (number.size, number.old);
             let at = Rect::from_center_size(at.center(), size);
             let old = Rect::from_center_size(pos(rect.min, v.px(place.at)), old);
-            p.rect_filled(old.expand2(vec2(2.0, 2.0)), 2.0, canvas_pal().surface);
+            p.rect_filled(old, 0.0, canvas_pal().surface);
             self.dimension_number_guides(p, rect, v, drag, center_model);
             let anchor = pos(rect.min, v.px(place.anchor));
             if place.leader
