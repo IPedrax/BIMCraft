@@ -17,7 +17,7 @@ pub(crate) use index::{Index, RunsNear, reach};
 
 use crate::curves::Curve;
 use crate::geom::{self, P2};
-use crate::model::{Element, Function, Guid, Id, Layer, Location, Model, Opening, TOL, Wall};
+use crate::model::{Element, Function, Guid, Id, Layer, Location, Model, Opening, Roof, TOL, Wall};
 
 /// A wall's location line, from its start to its end: straight, or an arc.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -315,7 +315,8 @@ pub fn centre_in_phase(m: &Model, w: &Wall, phase: Option<&str>) -> f64 {
 
 /// A wall's face across its thickness: its location line, a finish face or a core face. The exterior side is the
 /// one to its left, as [`faces`] says; `Centre` is the line half way through the wall.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Face {
     /// The line half way through the wall ([`centre`]).
     #[default]
@@ -424,6 +425,15 @@ pub fn face_offset_in_phase(m: &Model, w: &Wall, face: Face, phase: Option<&str>
         Face::ExteriorCore => core_faces_in_phase(m, w, phase).map(|c| c.0),
         Face::InteriorCore => core_faces_in_phase(m, w, phase).map(|c| c.1),
     }
+}
+
+/// The face of wall `w` a click at `at` takes: the side the cursor is on (the exterior one its left), and on the centre line
+/// itself the exterior where `exterior` says so. `core` takes the core's face rather than the finish's, `flip` the other side.
+pub fn picked_face(m: &Model, w: &Wall, at: P2, exterior: bool, core: bool, flip: bool) -> Face {
+    let off = Axis::of(w).project(at).1 - centre(m, w);
+    let left = if off.abs() <= TOL { exterior } else { off > 0.0 };
+    let face = (if left { Face::ExteriorFinish } else { Face::InteriorFinish }).with_core(core);
+    if flip { face.flipped() } else { face }
 }
 
 /// How far to the left of wall `w`'s location line the line along it that a dimension's `face` names lies: its centre line,
@@ -1157,6 +1167,14 @@ pub(crate) fn centre_line_filtered_in_phase(
     line
 }
 
+/// A wall's outline in plan with no wall joined to it: its faces from one end to the other, its ends square.
+pub(crate) fn square_outline(m: &Model, w: &Wall) -> Vec<P2> {
+    let (axis, (ext, int)) = (Axis::of(w), faces(m, w));
+    let mut ring = axis.points(0.0, axis.length(), ext);
+    ring.extend(axis.points(axis.length(), 0.0, int));
+    ring
+}
+
 /// Wall `id`'s outline in plan: its start cap, its exterior face, its end cap and its interior face.
 pub fn outline(m: &Model, id: Id) -> Vec<P2> {
     outline_in(m, id, None)
@@ -1378,8 +1396,12 @@ impl Bound {
             && let Some(Element::Roof(r)) = m.elements.get(rid)
         {
             let regions = m.derived.roof_bound(m, rid, top, || {
+                // A roof that runs into another ends where it meets that one's top. A wall under it that goes on past there keeps
+                // to the plane it would run on in, inside the other roof, rather than stand up through that to a height of its own.
+                let on = (!top && r.join.is_some()).then(|| m.roof_prisms(&Roof { join: None, ..r.clone() }));
                 m.roof_prisms(r)
                     .into_iter()
+                    .chain(on.into_iter().flatten())
                     .flat_map(|(ring, bottom, up)| {
                         let plane = if top { up } else { bottom };
                         convex_pieces(&ring).into_iter().map(move |c| (c, plane))
