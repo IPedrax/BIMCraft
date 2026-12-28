@@ -4112,7 +4112,14 @@ impl BimApp {
                 // An area line may lie on the wall already: the wall under it all the same.
                 Tool::AreaWalls => d.pick_all(q, PICK).into_iter().find(|id| model.wall(*id).is_some()),
                 // A line to draw along, or to round.
-                Tool::DetailLine(_) | Tool::Wall(_) | Tool::SketchLine(_) | Tool::ReferencePlane(_) if shape == draw::Shape::PickLines => {
+                Tool::DetailLine(_)
+                | Tool::Wall(_)
+                | Tool::SketchLine(_)
+                | Tool::ReferencePlane(_)
+                | Tool::Grid(_)
+                | Tool::RoomSeparator(_)
+                    if shape == draw::Shape::PickLines =>
+                {
                     d.pick_all(q, PICK).into_iter().find(|id| draw::element_curve(&model, *id).is_some())
                 }
                 Tool::Wall(_) if shape == draw::Shape::Fillet => {
@@ -6007,14 +6014,26 @@ impl BimApp {
                     self.make_walls(level, &[c]);
                 }
             }
-            // A reference plane along the line picked, beside it by the Offset on the side clicked.
-            Tool::ReferencePlane(_) if self.shape() == draw::Shape::PickLines => {
+            // A reference plane, a grid or a separation line along the line picked, beside it by the Offset on the side clicked.
+            Tool::ReferencePlane(_) | Tool::Grid(_) | Tool::RoomSeparator(_) if self.shape() == draw::Shape::PickLines => {
                 match hovered.and_then(|id| self.picked_curve(id, v.mm(at))).as_ref().and_then(Self::straight_ends) {
-                    Some((a, b)) => {
-                        self.run("reference_plane", json!({"start": point(a), "end": point(b), "level": level}));
-                    }
+                    Some((a, b)) => match self.tool {
+                        Tool::Grid(_) => {
+                            let mut params = json!({"start": point(a), "end": point(b)});
+                            if let Some(type_name) = self.grid_type_for() {
+                                params["type"] = json!(type_name);
+                            }
+                            self.run("grid", params);
+                        }
+                        Tool::RoomSeparator(_) => {
+                            self.run("room_separator", json!({"points": [point(a), point(b)], "level": level}));
+                        }
+                        _ => {
+                            self.run("reference_plane", json!({"start": point(a), "end": point(b), "level": level}));
+                        }
+                    },
                     None => {
-                        let text = t("Pick Lines: click a straight line, a wall or a grid for the reference plane to run along.");
+                        let text = t("Pick Lines: click a straight line, a wall or a grid to run along.");
                         self.status = Status { text: text.into(), error: false, folders: Vec::new() };
                     }
                 }
