@@ -74,7 +74,7 @@ fn a_run_goes_on_at_the_last_height_and_on_a_wall_that_has_that_groove_at_the_cu
     click(&mut h, first);
     assert_eq!(reveals(&h, front).len(), 1);
     let said = h.state().status.text.clone();
-    assert!(said.starts_with(&format!("Wall {front} can't take the groove there")) && !said.contains("wall_reveal"), "{said}");
+    assert!(said.starts_with("This wall already has this reveal at") && !h.state().status.error, "{said}");
     // Elsewhere on that wall the next is at the cursor, with no Restart.
     click(&mut h, 2000.0);
     let cut = reveals(&h, front);
@@ -123,7 +123,7 @@ fn started_in_a_plan_the_tool_says_where_it_places_and_goes_on_in_the_3d_view() 
     h.state_mut().set_tool(Tool::WallReveal);
     h.run();
     let said = &h.state().status;
-    assert!(said.error && said.text.contains("open one and click a wall"), "{}", said.text);
+    assert!(!said.error && said.text.contains("Open one to go on"), "{}", said.text);
     press(&mut h, "Default 3D View");
     assert_eq!((h.state().tool.clone(), h.state().status.text.as_str()), (Tool::WallReveal, ""));
     click_on(&mut h, front, 4000.0, 1200.0);
@@ -131,7 +131,7 @@ fn started_in_a_plan_the_tool_says_where_it_places_and_goes_on_in_the_3d_view() 
     // Back in the plan it says so again.
     let plan = h.state().views.iter().copied().find(|s| matches!(s, Sheet::Plan(_))).unwrap();
     h.state_mut().open_sheet(plan);
-    assert!(h.state().status.text.contains("open one and click a wall"), "{}", h.state().status.text);
+    assert!(h.state().status.text.contains("Open one to go on"), "{}", h.state().status.text);
 }
 
 #[test]

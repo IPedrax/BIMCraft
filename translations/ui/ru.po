@@ -37816,6 +37816,10 @@ msgstr "На виде показана первая стадия без пред
 msgid "This view's annotation crop hides what you placed: drag its round handles out, or turn Annotation Crop off."
 msgstr ""
 
+#: crates/ui-egui/src/orbit/reveals.rs:273
+msgid "This wall already has this reveal at {}."
+msgstr ""
+
 #: crates/ui-egui/src/orbit/sweeps.rs:131
 msgid "This wall already has this sweep at this height. Restart Wall Sweep to place one at another height."
 msgstr ""
@@ -40500,6 +40504,10 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:2761
 msgid "Wall: Reveal"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/reveals.rs:15
+msgid "Wall: Reveal places in a 3D view, a section or an elevation. Open one to go on."
 msgstr ""
 
 #: crates/ui-egui/src/orbit/reveals.rs:15
