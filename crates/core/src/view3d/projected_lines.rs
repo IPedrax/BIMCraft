@@ -6,7 +6,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::projected_edges::Path;
-use super::{Camera, Clip, P3, Scene};
+use super::{Camera, Clip, P3, Scene, cross, dot, sub};
 use crate::geom::P2;
 
 /// How far, px, a trace's point may lie from the edge it traces: half a pixel for the grid, one for its simplifying.
@@ -115,8 +115,9 @@ struct Sides {
 }
 
 impl Sides {
-    fn of(scene: &Scene, planes: &HashSet<u32>, place: &dyn Fn(P3) -> P2, size: P2) -> Sides {
+    fn of(scene: &Scene, planes: &HashSet<u32>, cam: &Camera, place: &dyn Fn(P3) -> P2, size: P2) -> Sides {
         type Corner = [i64; 3];
+        let (project, eye) = (cam.projector(), cam.eye());
         let name = |p: P3| p.map(|x| (x * 1e3).round() as i64);
         // Each side by its plane and its corners to a micron: how many triangles have it, and which way round each lies.
         let mut found: Vec<(u32, Corner, Corner, bool, [P2; 2])> = Vec::new();
@@ -126,14 +127,21 @@ impl Sides {
             }
             let Some(t) = scene.tris.get(i) else { continue };
             let at = t.p.map(place);
-            let turn = (at[1].0 - at[0].0) * (at[2].1 - at[0].1) - (at[1].1 - at[0].1) * (at[2].0 - at[0].0);
+            // Which way it faces. In perspective the eye says, as a corner may be behind it, where nothing has a place.
+            let turn = match eye {
+                Some(eye) => -dot(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0])), sub(eye, t.p[0])),
+                None => (at[1].0 - at[0].0) * (at[2].1 - at[0].1) - (at[1].1 - at[0].1) * (at[2].0 - at[0].0),
+            };
             let names = t.p.map(name);
             for (j, k) in [(0, 1), (1, 2), (2, 0)] {
                 let (a, b) = (names[j], names[k]);
-                if a != b && at[j].is_finite() && at[k].is_finite() {
+                let ends = if eye.is_none() { Some([at[j], at[k]]) } else { project.line_in_front(t.p[j], t.p[k]).map(|e| e.map(place)) };
+                if a != b
+                    && let Some(ends) = ends.filter(|e| e.iter().all(|p| p.is_finite()))
+                {
                     // Where the third corner lies of the side taken from its lesser corner: the same for the two triangles of a
                     // fold, where the surface turns from the viewer, and the other for two side by side.
-                    found.push((*plane, a.min(b), a.max(b), (turn > 0.0) == (a < b), [at[j], at[k]]));
+                    found.push((*plane, a.min(b), a.max(b), (turn > 0.0) == (a < b), ends));
                 }
             }
         }
@@ -170,9 +178,16 @@ impl Sides {
     }
 }
 
-/// `paths`, traced of `scene`'s cut through `cam` and `clip` in the window from pixel `from`, each point where the surfaces it
-/// runs between say it is.
-pub(super) fn placed<K: Clone>(scene: &Scene, (cam, clip): (&Camera, &Clip), from: (u32, u32), paths: Vec<Path<K>>) -> Vec<Line<K>> {
+/// What ends the surfaces of a picture where they go on: a section's clip, or a 3D view's section box, if it has one.
+#[derive(Clone, Copy)]
+pub(super) enum Ends<'a> {
+    Clip(&'a Clip),
+    Box(Option<(P3, P3)>),
+}
+
+/// `paths`, traced of `scene`'s picture through `cam` and what `cut` leaves of it, in the window from pixel `from`, each point
+/// where the surfaces it runs between say it is.
+pub(super) fn placed<K: Clone>(scene: &Scene, (cam, cut): (&Camera, Ends<'_>), from: (u32, u32), paths: Vec<Path<K>>) -> Vec<Line<K>> {
     let project = cam.projector();
     let from = P2(f64::from(from.0), f64::from(from.1));
     let place = |p: P3| {
@@ -182,10 +197,13 @@ pub(super) fn placed<K: Clone>(scene: &Scene, (cam, clip): (&Camera, &Clip), fro
     let plane = |t: u32| scene.planes.get(t as usize).copied();
     let planes: HashSet<u32> =
         paths.iter().flat_map(|p| &p.between).flat_map(|(t, other)| [Some(*t), *other]).flatten().filter_map(plane).collect();
-    let sides = Sides::of(scene, &planes, &place, P2(f64::from(cam.width), f64::from(cam.height)));
-    // How near the camera a triangle's plane is at each pixel: `a x + b y + c`.
+    let sides = Sides::of(scene, &planes, cam, &place, P2(f64::from(cam.width), f64::from(cam.height)));
+    // How near the camera a triangle's plane is at each pixel: `a x + b y + c`, in perspective too ([`super::Projector::at`]).
     let depth = |t: u32| -> Option<P3> {
-        let [a, b, c] = scene.tris.get(t as usize)?.p.map(|p| {
+        let p = scene.tris.get(t as usize)?.p;
+        let (parts, count) = project.in_front(&p);
+        let part = parts.first().filter(|_| count > 0)?;
+        let [a, b, c] = super::weighed(&p, part).map(|p| {
             let (x, y, z) = project.at(p);
             (P2(x, y) - from, z)
         });
@@ -198,12 +216,35 @@ pub(super) fn placed<K: Clone>(scene: &Scene, (cam, clip): (&Camera, &Clip), fro
         let (kx, ky) = ((du * v.1 - dv * u.1) / area, (dv * u.0 - du * v.0) / area);
         Some([kx, ky, a.1 - kx * a.0.0 - ky * a.0.1])
     };
-    let crop = [
-        Straight { at: P2(clip.x.0, 0.0) - P2(from.0, 0.0), along: P2(0.0, 1.0) },
-        Straight { at: P2(clip.x.1, 0.0) - P2(from.0, 0.0), along: P2(0.0, 1.0) },
-        Straight { at: P2(0.0, clip.y.0) - P2(0.0, from.1), along: P2(1.0, 0.0) },
-        Straight { at: P2(0.0, clip.y.1) - P2(0.0, from.1), along: P2(1.0, 0.0) },
-    ];
+    let crop = match cut {
+        Ends::Clip(clip) => vec![
+            Straight { at: P2(clip.x.0, 0.0) - P2(from.0, 0.0), along: P2(0.0, 1.0) },
+            Straight { at: P2(clip.x.1, 0.0) - P2(from.0, 0.0), along: P2(0.0, 1.0) },
+            Straight { at: P2(0.0, clip.y.0) - P2(0.0, from.1), along: P2(1.0, 0.0) },
+            Straight { at: P2(0.0, clip.y.1) - P2(0.0, from.1), along: P2(1.0, 0.0) },
+        ],
+        Ends::Box(_) => Vec::new(),
+    };
+    let depths: Vec<f64> = match cut {
+        Ends::Clip(clip) => [Some(clip.near), clip.far.map(|f| clip.near - f)].into_iter().flatten().collect(),
+        Ends::Box(_) => Vec::new(),
+    };
+    // Where the section box's faces go through a triangle.
+    let boxed = |t: u32| -> Vec<Straight> {
+        let (Ends::Box(Some((lo, hi))), Some(t)) = (cut, scene.tris.get(t as usize)) else { return Vec::new() };
+        let faces = (0..3).flat_map(|k| [(k, lo[k]), (k, hi[k])]);
+        faces
+            .filter_map(|(k, at)| {
+                let mut on = [(0, 1), (1, 2), (2, 0)].into_iter().filter_map(|(i, j)| {
+                    let (a, b) = (t.p[i], t.p[j]);
+                    let (da, db) = (a[k] - at, b[k] - at);
+                    ((da > 0.0) != (db > 0.0)).then(|| super::add(a, super::mul(super::sub(b, a), da / (da - db))))
+                });
+                let [a, b] = project.line_in_front(on.next()?, on.next()?)?;
+                Straight::through(place(a), place(b))
+            })
+            .collect()
+    };
     // The line a stretch from `a` to `b` lies on: the nearest to both its ends.
     let line = |a: P2, b: P2, (front, other): (u32, Option<u32>)| -> Option<Straight> {
         let middle = P2((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
@@ -230,9 +271,10 @@ pub(super) fn placed<K: Clone>(scene: &Scene, (cam, clip): (&Camera, &Clip), fro
         if let (Some(own), Some(other)) = (own, other.and_then(depth)) {
             take(Straight::level([own[0] - other[0], own[1] - other[1], own[2] - other[2]], middle), 0.05);
         }
-        for z in [Some(clip.near), clip.far.map(|f| clip.near - f)].into_iter().flatten() {
+        for z in &depths {
             take(own.and_then(|[a, b, c]| Straight::level([a, b, c - z], middle)), 0.05);
         }
+        boxed(front).into_iter().for_each(|s| take(Some(s), 0.05));
         crop.iter().for_each(|s| take(Some(*s), 0.05));
         best.map(|(_, s)| s)
     };
