@@ -11419,7 +11419,7 @@ msgstr ""
 msgid "Drag to move the jog and its head. Back level with the line, the jog is taken away."
 msgstr ""
 
-#: crates/ui-egui/src/canvas/dimension_number.rs:152
+#: crates/ui-egui/src/canvas/dimension_number.rs:153
 msgid "Drag to move this number. It snaps to its dimension line, its middle, its own place and other moved numbers"
 msgstr ""
 
@@ -21779,7 +21779,7 @@ msgstr ""
 msgid "Move map"
 msgstr ""
 
-#: crates/ui-egui/src/canvas/dimension_number.rs:141
+#: crates/ui-egui/src/canvas/dimension_number.rs:142
 msgid "Move number {}"
 msgstr ""
 
