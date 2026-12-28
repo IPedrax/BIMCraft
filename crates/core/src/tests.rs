@@ -7795,7 +7795,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 44 is dormer cuts, an element older versions do not know.
     // 45 is ellipses and splines in families.
     // 47 a dimension's witness lines' own gaps; 46 is kept for a change not in yet.
-    assert_eq!(FORMAT, 47);
+    // 57: a dimension to a part of a family; 48 to 56 are kept for changes not in yet.
+    assert_eq!(FORMAT, 57);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

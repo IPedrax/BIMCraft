@@ -3117,7 +3117,11 @@ pub static ALL: &[Command] = &[
          a grid's line; a straight detail line, or its start or end (radial: a circle or an arc of one); a component's \
          reference planes that stand upright and are a reference, where it stands: its centre line along it (the default, \
          its family's Center (Front/Back)), `across` (Center (Left/Right)), or any other plane of its family by its GUID, \
-         `face: {plane: GUID}`. A linked model's element too: `{id, face?, link}`, `id` its GUID in the linked file and \
+         `face: {plane: GUID}`; a part of the family of a component, a door or a window, seen edge on in the view: a reference \
+         plane by the name of its side, `face: {named: left|center_left_right|right|front|center_front_back|back|bottom|\
+         center_elevation|top}`, or by its GUID, or a flat face of one of its own solids, `face: {solid: {form: GUID, cut?: \
+         GUID, face: start|end|{side: line GUID}}}`, `cut` the void or solid that made it; a command after which the family \
+         has it no more drops the reference and lists it in `dimensions_lost`. A linked model's element too: `{id, face?, link}`, `id` its GUID in the linked file and \
          `link` the link, or the id the views give it (from 100000000 up), which the dimension keeps as those; it is measured \
          where the link stands and follows it, is never locked or kept equal, and stays, undrawn, while the link isn't \
          loaded. With `point: \
@@ -32070,12 +32074,11 @@ pub(crate) fn family_reload(mut incoming: crate::family::Family, old: &crate::fa
         }
     }
     let mut old = old.clone();
-    crate::library::keep_parts(&mut old.forms, &mut incoming.forms);
-    old.forms.iter().zip(incoming.forms.iter_mut()).for_each(|(o, n)| n.keep_lines(o));
+    crate::family::keep_forms(&old.forms, &mut incoming.forms);
     crate::library::keep_parts(&mut old.symbols, &mut incoming.symbols);
     crate::library::keep_parts(&mut old.connectors, &mut incoming.connectors);
-    crate::library::keep_parts(&mut old.planes, &mut incoming.planes);
-    crate::library::keep_parts(&mut old.lines, &mut incoming.lines);
+    crate::family::keep_planes(&old.planes, &mut incoming.planes);
+    crate::family::keep_ref_lines(&old.lines, &mut incoming.lines);
     crate::library::keep_parts(&mut old.model_lines, &mut incoming.model_lines);
     crate::library::keep_parts(&mut old.dimensions, &mut incoming.dimensions);
     crate::library::keep_parts(&mut old.nested, &mut incoming.nested);
@@ -32602,7 +32605,7 @@ fn family_body(s: &mut Session, p: &Value) -> R {
             !own.iter().any(|q| q.level || q.guid == t.guid || !crate::ids::unset(&q.id) && q.id == t.id || q.name == t.name)
         });
         let top = top.map(|i| f.planes.remove(i));
-        crate::library::keep_parts(f.planes.get_mut(3..).unwrap_or_default(), &mut own);
+        crate::family::keep_planes(f.planes.get(3..).unwrap_or_default(), &mut own);
         patches.planes_replaced = own.len();
         own.extend(top);
         f.planes.truncate(3);
@@ -32614,7 +32617,7 @@ fn family_body(s: &mut Session, p: &Value) -> R {
     }
     if let Some(v) = p.get("ref_lines").filter(|v| !v.is_null()) {
         let mut lines: Vec<crate::family::RefLine> = serde_json::from_value(v.clone()).map_err(|e| field("ref_lines", e))?;
-        crate::library::keep_parts(&mut f.lines, &mut lines);
+        crate::family::keep_ref_lines(&f.lines, &mut lines);
         patches.lines_replaced = lines.len();
         f.lines = lines;
     }
@@ -32644,8 +32647,7 @@ fn family_body(s: &mut Session, p: &Value) -> R {
     let forms_were = f.forms.clone();
     if let Some(v) = p.get("forms").filter(|v| !v.is_null()) {
         let mut forms: Vec<crate::family::Form> = serde_json::from_value(v.clone()).map_err(|e| field("forms", e))?;
-        crate::library::keep_parts(&mut f.forms, &mut forms);
-        f.forms.iter().zip(forms.iter_mut()).for_each(|(o, n)| n.keep_lines(o));
+        crate::family::keep_forms(&f.forms, &mut forms);
         patches.forms_replaced = forms.len();
         f.forms = forms;
     }

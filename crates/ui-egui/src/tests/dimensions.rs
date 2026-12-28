@@ -1433,5 +1433,188 @@ section {"start": [-1000, 2000], "end": [6000, 2000], "depth": 5000}"#,
         click(&mut h, P2(853.0, 1500.0));
         hover(&mut h, P2(3000.0, 1500.0));
         shot(&mut h, "line-section-beyond");
+        // A part of a family, in a window and on the sample house's bed, and what is said when a line is lost.
+        for (name, script) in [("part-window", sashed()), ("part-pillow", SAMPLE.to_string())] {
+            let mut h = build(&script);
+            h.set_pixels_per_point(2.0);
+            h.run();
+            h.set_size(egui::vec2(1400.0, 850.0));
+            h.ctx.set_theme(theme);
+            h.run();
+            if name == "part-pillow" {
+                on_a_pillow(&mut h);
+                shot(&mut h, name);
+                continue;
+            }
+            wall_across(&mut h, 60.0);
+            h.state_mut().set_tool(Tool::Dimension(DimMode::Aligned, Vec::new()));
+            hover(&mut h, P2(5800.0, 10.0));
+            key(&mut h, Key::Tab);
+            shot(&mut h, name);
+            click(&mut h, P2(5800.0, 10.0));
+            click(&mut h, P2(5000.0, 0.0));
+            click(&mut h, P2(5400.0, -900.0));
+            let window = ids(&h, "window")[0];
+            h.state_mut().run("modify", json!({"id": window, "family": "Fixed", "type": "A"})).unwrap();
+            h.run();
+            shot(&mut h, "part-lost");
+        }
     }
+}
+
+/// The outside wall with a window of a family in it, 2400 wide about (5000, 0), whose rail ends 400 mm in from its right side,
+/// far from any line of the window's own.
+fn sashed() -> String {
+    let rail = json!({"profile": [[0, -20], ["Width / 2 - 400", -20], ["Width / 2 - 400", 20], [0, 20]], "from": 0, "to": "Height",
+                      "subcategory": "Rail"});
+    let family = json!({"name": "Hung", "category": "window", "types": {"3050": {}}, "subcategories": [{"name": "Rail"}], "forms": [rail],
+                        "parameters": [{"name": "Width", "kind": "length", "value": 2400}, {"name": "Height", "kind": "length", "value": 1200},
+                                       {"name": "Sill Height", "kind": "length", "value": 900}]});
+    let plain = json!({"name": "Fixed", "category": "window", "types": {"A": {}},
+                       "forms": [{"profile": [[-50, -20], [50, -20], [50, 20], [-50, 20]], "from": 0, "to": 100}],
+                       "parameters": [{"name": "Width", "kind": "length", "value": 2400}, {"name": "Height", "kind": "length", "value": 1200},
+                                      {"name": "Sill Height", "kind": "length", "value": 900}]});
+    format!(
+        "{OUTSIDE_WALL}\nfamily {family}\nfamily {plain}\nwindow {}",
+        json!({"host": "@s.ids.0", "at": [5000, 0], "family": "Hung", "type": "3050"})
+    )
+}
+
+fn has_text(h: &Harness<BimApp>, said: &str) -> bool {
+    h.output().shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == said))
+}
+
+#[test]
+fn tab_steps_into_a_window_s_family_and_names_the_part_and_a_click_takes_it() {
+    use bimcraft_core::model::Face;
+    let mut h = app(&sashed());
+    wall_across(&mut h, 60.0);
+    let window = h.state().session.model.guid(ids(&h, "window")[0]);
+    h.state_mut().set_tool(Tool::Dimension(DimMode::Aligned, Vec::new()));
+    // No line of the window's own is here: nothing is lit until Tab.
+    hover(&mut h, P2(5800.0, 10.0));
+    let before = h.state().dimension_reference_preview;
+    assert!(before.is_none_or(|r| r.id != window), "{before:?}");
+    key(&mut h, Key::Tab);
+    let lit = h.state().dimension_reference_hover.map(|(_, r)| r);
+    assert!(lit.is_some_and(|r| r.id == window && matches!(r.face, Face::Solid(_))), "{lit:?}");
+    assert!(has_text(&h, "Hung 3050 : Rail, side"));
+    click(&mut h, P2(5800.0, 10.0));
+    let Tool::Dimension(_, refs) = h.state().tool.clone() else { panic!("{:?}", h.state().tool) };
+    assert_eq!(refs, [lit.unwrap()]);
+    // On past the parts: the window's own centre and sides, the wall's other lines, then the click's again.
+    h.state_mut().set_tool(Tool::Dimension(DimMode::Aligned, Vec::new()));
+    hover(&mut h, P2(5800.0, 10.0));
+    let mut found = Vec::new();
+    for _ in 0..30 {
+        key(&mut h, Key::Tab);
+        let Some((_, r)) = h.state().dimension_reference_hover else { break };
+        found.push(r);
+    }
+    assert_eq!(found[0], lit.unwrap());
+    for face in [Face::Centre, Face::Start, Face::End] {
+        assert!(found.iter().any(|r| r.id == window && r.face == face), "{face:?} in {found:?}");
+    }
+    assert!(found.last().is_some_and(|r| r.id != window) && h.state().dimension_reference_hover.is_none(), "{found:?}");
+    assert_eq!(h.state().dimension_reference_preview, before);
+    // Away from it, Tab's step is over.
+    hover(&mut h, P2(2000.0, 1500.0));
+    assert_eq!(h.state().dimension_reference_hover, None);
+    assert!(!has_text(&h, "Hung 3050 : Rail, side"));
+    // A click with no Tab takes the window's centre in its middle, as in a window with no parts.
+    h.state_mut().set_tool(Tool::Dimension(DimMode::Aligned, Vec::new()));
+    click(&mut h, P2(5000.0, 0.0));
+    let Tool::Dimension(_, refs) = h.state().tool.clone() else { panic!("{:?}", h.state().tool) };
+    assert!(refs.len() == 1 && refs[0].id == window && refs[0].face == Face::Centre, "{refs:?}");
+}
+
+#[test]
+fn a_witness_line_s_bubble_is_dragged_onto_a_part_with_tab_and_not_without() {
+    use bimcraft_core::model::Face;
+    let mut h = app(&format!(
+        "{}\ndimension {}",
+        sashed(),
+        json!({"refs": [{"id": "@s.ids.0", "face": "start"}, {"id": "@s.ids.0", "face": "end"}], "at": [5000, -900]})
+    ));
+    wall_across(&mut h, 60.0);
+    let id = *ids(&h, "dimension").last().unwrap();
+    let level = h.state().session.model.levels()[0].0;
+    h.state_mut().canvas.show(level, P2(0.0, -2000.0), P2(10000.0, 2000.0));
+    h.state_mut().selection = vec![id];
+    h.run();
+    let before = dimension(&h, id);
+    let (from, to) = (h.state().screen(P2(10000.0, -900.0)), h.state().screen(P2(5800.0, 10.0)));
+    drag_screen(&mut h, from, to, PointerButton::Primary);
+    let refs = dimension(&h, id).refs;
+    assert!(refs[0] == before.refs[0] && !refs[1].face.of_family(), "{refs:?}");
+    h.state_mut().run("undo", json!({}));
+    h.run();
+    assert_eq!(dimension(&h, id).refs, before.refs);
+    // The same drag with a Tab before letting go.
+    h.hover_at(from);
+    h.run();
+    h.event(Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    h.run();
+    for t in [0.5, 1.0] {
+        h.hover_at(from + (to - from) * t);
+        h.run();
+    }
+    key(&mut h, Key::Tab);
+    h.event(Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    h.run();
+    let refs = dimension(&h, id).refs;
+    assert!(refs[0] == before.refs[0] && matches!(refs[1].face, Face::Solid(_)), "{refs:?} {}", h.state().status.text);
+    assert_eq!(field(&h, id, "values"), json!([5800.0]));
+}
+
+#[test]
+fn dimensions_that_lost_a_line_are_counted_in_a_note_whose_show_selects_them() {
+    let mut h = app(&sashed());
+    let window = ids(&h, "window")[0];
+    let m = h.state().session.model.clone();
+    let part = bimcraft_core::family_parts::picks(&m, None, window, P2(5800.0, 10.0), 20.0, Some((P2(0.0, 0.0), P2(0.0, 1.0))))[0].0;
+    let wall = m.guid(ids(&h, "wall")[0]);
+    let mut lose = |refs: Value| {
+        let made = h.state_mut().run("dimension", json!({"refs": refs, "at": [5000, -900]}));
+        let made = made.unwrap_or_else(|| panic!("{}", h.state().status.text));
+        made["id"].as_u64().unwrap() as Id
+    };
+    let chain = lose(json!([{"id": wall, "face": "start"}, {"id": wall, "face": "end"}, part]));
+    let alone = lose(json!([{"id": wall, "face": "start"}, part]));
+    h.state_mut().run("modify", json!({"id": window, "family": "Fixed", "type": "A"})).unwrap();
+    h.run();
+    assert!(h.state().session.model.elements.get(alone).is_none());
+    h.get_by_label("2 dimensions lost a line they measured to. Deleted, with fewer than two left: 1");
+    h.get_by_label("Show").click();
+    h.run();
+    assert_eq!(h.state().selection, [chain]);
+    assert!(h.query_by_label("Show").is_none());
+}
+
+/// The sample house, its dimension tool on and the pointer on a pillow's left side, a Tab having lit it.
+fn on_a_pillow(h: &mut Harness<BimApp>) -> P2 {
+    let at = P2(7280.0, 6550.0);
+    let level = h.state().session.model.levels()[0].0;
+    h.state_mut().canvas.show(level, P2(6300.0, 4700.0), P2(9700.0, 7200.0));
+    h.state_mut().set_tool(Tool::Dimension(DimMode::Aligned, Vec::new()));
+    hover(h, at);
+    key(h, Key::Tab);
+    at
+}
+
+#[test]
+fn a_pillow_on_the_sample_house_s_bed_is_dimensioned() {
+    use bimcraft_core::model::Face;
+    let mut h = app(SAMPLE);
+    let at = on_a_pillow(&mut h);
+    let lit = h.state().dimension_reference_hover.map(|(_, r)| r);
+    assert!(lit.is_some_and(|r| matches!(r.face, Face::Solid(_))), "{lit:?}");
+    click(&mut h, at);
+    // The other pillow's right side, over the bed.
+    hover(&mut h, P2(8720.0, 6550.0));
+    key(&mut h, Key::Tab);
+    click(&mut h, P2(8720.0, 6550.0));
+    click(&mut h, P2(8000.0, 5500.0));
+    let id = *ids(&h, "dimension").last().unwrap();
+    assert_eq!(field(&h, id, "values"), json!([1440.0]), "{}", h.state().status.text);
 }

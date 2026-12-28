@@ -9,6 +9,7 @@ use std::sync::{Arc, Weak};
 
 use bimcraft_core::alignment::{AlignmentAxis, AlignmentResult};
 use bimcraft_core::dims::Prefer;
+use bimcraft_core::family_parts;
 use bimcraft_core::geom::{self, P2, micron};
 use bimcraft_core::model::{
     Clearance, Component, DEFAULT_HEIGHT, DimKind, Dimension, Element, Extrusion, Face, Floor, Id, Landing, Line, MAX_COORD, Mass, Model,
@@ -1854,6 +1855,19 @@ fn paste_ghost(p: &Painter, origin: Pos2, v: &View, ps: &crate::clipboard::Pasti
     }
 }
 
+/// What part `r` of a family is called: its element's family and type, then the part; none for an element's own line.
+fn family_part_name(m: &Model, r: &Reference) -> Option<String> {
+    let (of, part, kind) = family_parts::label(m, r)?;
+    let kind = match kind {
+        family_parts::Kind::Plane if !part.is_empty() => return Some(format!("{of} : {}", t(&part))),
+        family_parts::Kind::Plane => t("Reference plane"),
+        family_parts::Kind::Side => t("side"),
+        family_parts::Kind::End => t("end"),
+        family_parts::Kind::Cut => t("cut edge"),
+    };
+    Some(if part.is_empty() { format!("{of} : {kind}") } else { format!("{of} : {}, {kind}", t(&part)) })
+}
+
 /// A short reading drawn where a tool previews, on a soft background so it stays legible over
 /// what's drawn: `text` anchored at `at` as `align` says.
 pub(crate) fn tag(p: &Painter, at: Pos2, align: Align2, text: impl Into<String>) {
@@ -2679,6 +2693,13 @@ fn dimension_pick(m: &Model, refs: &[Reference], id: Id, p: P2, near: f64, prefe
     let line = first.and_then(|r| m.reference_line(r).ok());
     bimcraft_core::dims::preferred(m, id, p, prefer, |l| line.is_none_or(|(a, b)| geom::parallel(a, b, l.0, l.1)))
         .or_else(|| reference_for(m, DimKind::Aligned, first, id, p, near))
+}
+
+/// The parts of element `id`'s family at `p` that Tab steps on to after the element's own lines, for a dimension with `refs`
+/// ([`family_parts::picks`]).
+fn dimension_parts(m: &Model, refs: &[Reference], id: Id, p: P2, near: f64) -> impl Iterator<Item = Reference> {
+    let first = refs.iter().find(|r| r.point.is_none()).and_then(|r| m.reference_line(r).ok());
+    family_parts::picks(m, None, id, p, near, first).into_iter().map(|(r, _)| r)
 }
 
 /// Whether Tab reaches every line across element `id`, however far from the pointer: a wall's, a door's, a window's.
@@ -3943,16 +3964,41 @@ impl BimApp {
             _ => None,
         };
         let mut reference_context: Option<(Id, Vec<Reference>)> = None;
+        // How many of them are the element's own lines, which a click takes without Tab; the others are its family's parts.
+        let mut reference_own = 0;
         self.dimension_reference_preview = None;
         if let (Some(q), Some(refs)) = (local, reference_refs) {
             let near = 2.0 * f64::from(PICK) / view.scale;
             reference_context = dimension_target(&model, &d, &view, q, &refs, self.dim_prefer)
                 .map(|id| (id, dimension_references(&model, &refs, id, view.mm(q), near, self.dim_prefer)))
                 .filter(|(_, c)| !c.is_empty());
-            self.dimension_reference_preview = match &reference_context {
-                Some((_, c)) => c.first().copied(),
-                None => dimension_choice(&model, &refs, None, view.mm(q), near, self.dim_prefer),
-            };
+            reference_own = reference_context.as_ref().map_or(0, |(_, c)| c.len());
+            let click = reference_context.as_ref().and_then(|(_, c)| c.first().copied());
+            // Past its own lines, or where none is near, Tab steps into its family.
+            let inside = self.dimension_reference_hover.map(|(id, _)| id);
+            if tabbed || inside.is_some() {
+                let p = view.mm(q);
+                let parts = |id: Id| dimension_parts(&model, &refs, id, p, near).collect::<Vec<_>>();
+                let opening = |id: Id| matches!(model.elements.get(id), Some(Element::Door(_) | Element::Window(_)));
+                if let Some((id, c)) = reference_context.as_mut().filter(|(id, _)| model.wall(*id).is_none()) {
+                    let more: Vec<Reference> = parts(*id).into_iter().filter(|r| !c.contains(r)).collect();
+                    c.extend(more);
+                } else {
+                    // Between a door's or a window's sides a click takes its wall, or nothing; Tab, what is under the pointer in it,
+                    // then its own lines, then the wall's others.
+                    let wall = reference_context.is_some();
+                    let under = inside.into_iter().chain(d.pick_all_measured(q, PICK)).filter(|id| !wall || opening(*id));
+                    if let Some((id, mut c)) = under.map(|id| (id, parts(id))).find(|(_, c)| !c.is_empty()) {
+                        if opening(id) {
+                            c.extend(dimension_references(&model, &refs, id, p, near, self.dim_prefer));
+                        }
+                        c.extend(reference_context.take().into_iter().flat_map(|(_, own)| own.into_iter().skip(1)));
+                        reference_own = 0;
+                        reference_context = Some((id, c));
+                    }
+                }
+            }
+            self.dimension_reference_preview = click.or_else(|| dimension_choice(&model, &refs, None, view.mm(q), near, self.dim_prefer));
         }
         if self
             .dimension_reference_hover
@@ -3964,14 +4010,13 @@ impl BimApp {
         let mut reference_tabbed = false;
         if tabbed && let Some((id, candidates)) = &reference_context {
             let next = match &self.dimension_reference_hover {
-                Some((held, r)) if held == id => {
-                    let i = candidates.iter().position(|x| x == r).unwrap_or(0);
-                    candidates[(i + 1) % candidates.len()]
-                }
-                // The first is lit already: one Tab goes past it.
-                _ => candidates[1 % candidates.len()],
+                Some((held, r)) if held == id => candidates.iter().position(|x| x == r).unwrap_or(0) + 1,
+                // The first of its own is lit already: one Tab goes past it.
+                _ => reference_own.min(1),
             };
-            self.dimension_reference_hover = Some((*id, next));
+            // With no line of its own to come back to, the last part leads out of the family again.
+            let next = if reference_own > 0 { candidates.get(next % candidates.len()) } else { candidates.get(next) };
+            self.dimension_reference_hover = next.map(|r| (*id, *r));
             reference_tabbed = true;
         }
         if self.dimension_segment_hover.is_some_and(|(id, _)| Some(id) != dim_under) {
@@ -4200,6 +4245,8 @@ impl BimApp {
             self.keynote_whole = !self.keynote_whole;
         }
         let material = self.material_tag_in_hand(key);
+        // The element whose lines Tab is stepping through, which may not be the one a click without Tab takes.
+        let inside_family = self.dimension_reference_hover.map(|(id, _)| id);
         let keynote = (self.tool == Tool::Keynote && self.keynote_of_place().is_none()).then_some(self.keynote_whole);
         // Join Roofs: the roof selected, which runs into the one clicked.
         let joining = if self.tool == Tool::JoinRoofs { self.selected_roof() } else { None };
@@ -4226,7 +4273,7 @@ impl BimApp {
                 return d.pick_all(q, PICK).into_iter().find(|id| model.wall(*id).is_some());
             }
             if let Some(refs) = &refs_edited {
-                return dimension_target(&model, &d, &view, q, refs, dim_prefer);
+                return inside_family.or_else(|| dimension_target(&model, &d, &view, q, refs, dim_prefer));
             }
             match &tool {
                 Tool::Modify if sketching => None,
@@ -4278,7 +4325,7 @@ impl BimApp {
                 // Something to measure to: with a line parallel to the first one picked, or for an angle,
                 // one across it.
                 // A link's walls too, as Revit measures into a link: the command keeps the link and the wall's GUID there.
-                Tool::Dimension(_, refs) => dimension_target(&model, &d, &view, q, refs, dim_prefer),
+                Tool::Dimension(_, refs) => inside_family.or_else(|| dimension_target(&model, &d, &view, q, refs, dim_prefer)),
                 Tool::Angular(refs) if refs.len() < 2 => d
                     .pick_all(q, PICK)
                     .into_iter()
@@ -5105,6 +5152,7 @@ impl BimApp {
                     && let Some(target) = self.witness_target(&model, &d, &view, dim, reference, q)
                 {
                     next = target.next;
+                    self.family_part_tag(ui, &p, &model, &target.reference);
                     let (a, b) = target.line;
                     let [a, b] = [a, b].map(|q| pos(rect.min, view.px(q)));
                     if light(&p, &model, None, place, &d, &target.reference, self.thin, canvas_pal().hover) {
@@ -9112,6 +9160,7 @@ impl BimApp {
         let ink = canvas_pal().hover;
         let Ok((a, b)) = m.reference_geometry(&r) else { return };
         let p = ui.painter_at(rect);
+        self.family_part_tag(ui, &p, m, &r);
         if light(&p, m, None, place, d, &r, self.thin, ink) {
             return;
         }
@@ -9119,6 +9168,14 @@ impl BimApp {
             p.line_segment([pos(rect.min, v.px(a)), pos(rect.min, v.px(b))], Stroke::new(3.5, ink));
         } else {
             p.circle_stroke(pos(rect.min, v.px(a)), 6.0, Stroke::new(2.0, ink));
+        }
+    }
+
+    /// While Tab has stepped into a family, what `r` is a part of, by the pointer: "Double Hung 3050 : Sash".
+    pub(crate) fn family_part_tag(&self, ui: &Ui, p: &Painter, m: &Model, r: &Reference) {
+        let Some(at) = ui.input(|i| i.pointer.hover_pos()) else { return };
+        if let Some(said) = family_part_name(m, r) {
+            tag(p, at + vec2(16.0, 18.0), Align2::LEFT_TOP, said);
         }
     }
 

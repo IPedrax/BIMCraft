@@ -42,6 +42,7 @@ mod coordinates;
 pub mod cowork;
 mod curtain;
 mod dialog;
+mod dimensions_lost;
 mod dimtypes;
 mod display;
 mod dock;
@@ -1473,6 +1474,8 @@ pub struct BimApp {
     dim_edit_escaped: bool,
     /// Edit Dimension References, while it's on: the dimension, its references being picked, and where its line goes.
     dimension_refs_edit: Option<canvas::DimensionRefsEdit>,
+    /// The dimensions the last command took a line from, or deleted with it (`dimensions_lost`), till shown or dismissed.
+    dimensions_lost: Vec<dimensions_lost::Lost>,
     /// The dimension segment picked out of a chain, by Tab and a click: the dimension and which segment.
     dimension_segment: Option<(Id, usize)>,
     /// The segment Tab is stepping over now, highlighted until a click picks it.
@@ -3069,6 +3072,7 @@ impl BimApp {
             over_dimension_control: false,
             dim_edit_escaped: false,
             dimension_refs_edit: None,
+            dimensions_lost: Vec::new(),
             dimension_segment: None,
             dimension_segment_hover: None,
             dimension_reference_hover: None,
@@ -3491,6 +3495,9 @@ impl BimApp {
         // The core renames and drops the option with its set.
         self.active_option = self.session.option.clone();
         self.renovation_ran(id, params, &result);
+        if let Ok(v) = &result {
+            self.note_dimensions_lost(id, v);
+        }
         result
     }
 
@@ -11687,7 +11694,7 @@ impl BimApp {
     /// lays out are layers of that order too, and one of them clicked or dragged after the note came up would otherwise hide
     /// it. Modal dialogs and menus stand above it in orders of their own.
     fn warning(&mut self, ctx: &Context) {
-        if self.status.text.is_empty() {
+        if self.status.text.is_empty() && self.dimensions_lost.is_empty() {
             return;
         }
         let (title, color) = if self.status.error { (t("Error"), pal().error) } else { (t("Note"), pal().accent_ink) };
@@ -11709,6 +11716,7 @@ impl BimApp {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if icon_button(ui, Icon::Close, "Dismiss").clicked() {
                             self.status = Status::default();
+                            self.dimensions_lost.clear();
                         }
                         let said = was.as_deref() == Some(self.status.text.as_str());
                         if icon_button(ui, Icon::Copy, if said { "Copied" } else { "Copy" }).clicked() {
@@ -11718,6 +11726,10 @@ impl BimApp {
                         }
                     });
                 });
+                self.dimensions_lost_note(ui);
+                if self.status.text.is_empty() {
+                    return;
+                }
                 let spans = crate::status::link_spans(&self.status.text, &self.status.folders);
                 let font = egui::TextStyle::Body.resolve(ui.style());
                 let plain = ui.visuals().text_color();

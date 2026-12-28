@@ -194,6 +194,9 @@ mod family_options_tests;
 mod family_paint_tests;
 #[cfg(test)]
 mod family_parameter_tests;
+pub mod family_parts;
+#[cfg(test)]
+mod family_parts_tests;
 #[cfg(test)]
 mod family_pin_tests;
 #[cfg(test)]

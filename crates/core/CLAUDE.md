@@ -56,7 +56,8 @@ changes. A copy is a new element: a new id and a new GUID. IFC writes the GUID a
   names go in `Element::names_mut`, a setting's in `Model::names_mut`. A name added to something files already hold is
   `Slot::by_name`, since an older version can't read a GUID there. Then give `tests/library_names.rs` a row.
 - **Parts** hold their own `id` and `guid` (`Layer`, `Form`, `Symbol`; the `HasPart` trait, listed in `Library::parts` by
-  `parts_now`). An edit that gives a list again keeps them by place (`keep_parts`), a type's layers by what they are (`keep_layers`); the sync gives new ones (and a copy, which
+  `parts_now`). An edit that gives a list again keeps them by place (`keep_parts`), a type's layers by what they are (`keep_layers`), a family's forms, planes, reference lines and
+  sketch lines by what they say (`keep_known_parts`), as paint and dimensions name them; the sync gives new ones (and a copy, which
   holds another's, its own; the one that held it before keeps it). A new kind of part implements `HasPart` and goes in
   `parts_now`, `sync_parts` and `forget_parts`.
 

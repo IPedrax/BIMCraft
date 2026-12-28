@@ -592,37 +592,52 @@ pub fn preferred(m: &Model, id: impl Key, p: P2, prefer: Prefer, keep: impl Fn((
         .map(|(r, _)| r)
 }
 
-/// A dimension that measured to a wall's layer the command took away (the wall given another type, or its type's layers
-/// changed) loses that reference, as Revit drops it with a warning rather than refuse the edit; left with fewer than two, it
-/// is deleted. In the command's step. Says what went, for the reply's `warning`. Only a reference that was measured before
-/// the command goes: a command that names a layer a wall hasn't is still refused.
-pub(crate) fn drop_lost_layers(s: &mut crate::engine::Session, before: &Model) -> Vec<String> {
-    let lost = |m: &Model, r: &Reference| {
-        matches!(r.face, Face::Layer(_) | Face::LayerInside(_))
-            && r.link.is_none()
-            && m.wall(r.id).is_some_and(|w| matches!(crate::walls::reference_offset(m, w, r.face), Some(Err(_))))
+/// A dimension that measured to what the command took away from under it (a wall given another type, or its type's layers
+/// changed; a component, a door or a window given another family, or its family edited) loses that reference with a warning
+/// rather than have the edit refused; left with fewer than two, it is deleted. In the command's step. Says what went, for the
+/// reply's `warning`. Only a reference that was measured before the command goes: a command that names a line an element hasn't
+/// is still refused, and what is only out of a view's sight stays. With the words, what the reply's `dimensions_lost` holds:
+/// `{id, view, on, deleted}` for each, `on` the elements it measured to.
+pub(crate) fn drop_lost_lines(s: &mut crate::engine::Session, before: &Model) -> (Vec<String>, Vec<serde_json::Value>) {
+    let lost = |m: &Model, r: &Reference| match r.face {
+        _ if r.link.is_some() => false,
+        Face::Layer(_) | Face::LayerInside(_) => {
+            m.wall(r.id).is_some_and(|w| matches!(crate::walls::reference_offset(m, w, r.face), Some(Err(_))))
+        }
+        f if f.of_family() => m.elements.get(r.id).is_some() && !m.has_family_part(r.id, f),
+        _ => false,
     };
-    let lookup = s.model.lookup();
-    let hit: Vec<(crate::model::Id, Vec<Reference>)> = lookup
-        .dimensions()
-        .filter_map(|id| match (s.model.elements.get(id), before.elements.get(id)) {
-            (Some(crate::model::Element::Dimension(d)), Some(crate::model::Element::Dimension(was))) => {
-                let gone: Vec<Reference> =
-                    d.refs.iter().filter(|r| was.refs.contains(r) && lost(&s.model, r) && !lost(before, r)).copied().collect();
-                (!gone.is_empty()).then_some((id, gone))
-            }
-            _ => None,
-        })
-        .collect();
-    let mut said = Vec::new();
+    // What this model lost first, then which of it the one before had: each keeps its families' shapes, one model's at a time.
+    let mut hit: Vec<(crate::model::Id, Vec<Reference>)> = Vec::new();
+    for id in s.model.lookup().dimensions() {
+        let (Some(crate::model::Element::Dimension(d)), Some(crate::model::Element::Dimension(was))) =
+            (s.model.elements.get(id), before.elements.get(id))
+        else {
+            continue;
+        };
+        let gone: Vec<Reference> = d.refs.iter().filter(|r| was.refs.contains(r) && lost(&s.model, r)).copied().collect();
+        if !gone.is_empty() {
+            hit.push((id, gone));
+        }
+    }
+    for (_, gone) in &mut hit {
+        gone.retain(|r| !lost(before, r));
+    }
+    hit.retain(|(_, gone)| !gone.is_empty());
+    let (mut said, mut list) = (Vec::new(), Vec::new());
     for (id, gone) in hit {
         let Some(crate::model::Element::Dimension(d)) = s.model.elements.get(id) else { continue };
         let mut d = d.clone();
+        let what = lost_words(&s.model, id, &d, &gone);
+        let on: Vec<crate::model::Id> = d.refs.iter().filter_map(|r| s.model.elements.id(r.target())).collect();
+        let view = s.model.elements.id(d.view.unwrap_or(d.level));
+        let told = |deleted: bool| serde_json::json!({"id": id, "view": view, "on": on, "deleted": deleted});
         let left = d.refs.iter().filter(|r| !gone.contains(r)).copied().collect();
         d.measure(left);
         if d.refs.len() < 2 {
             if crate::commands::delete(s, &serde_json::json!({"ids": [id]})).is_ok() {
-                said.push(format!("dimension {id} measured to a wall layer its new type doesn't have, and is deleted"));
+                said.push(format!("{what}, and is deleted"));
+                list.push(told(true));
             }
         } else {
             // Its locks and segment texts follow the pairs of references they were on; those of a pair that lost one go.
@@ -639,10 +654,36 @@ pub(crate) fn drop_lost_layers(s: &mut crate::engine::Session, before: &Model) -
             });
             d.equal = d.equal && new_st.len() > 2;
             s.model_mut().elements.insert(id, crate::model::Element::Dimension(d));
-            said.push(format!("dimension {id} measured to a wall layer its new type doesn't have: it lost that reference"));
+            said.push(format!("{what}: it lost that reference"));
+            list.push(told(false));
         }
     }
-    said
+    // Many at once are one line: how many, and which.
+    if said.len() > 2 {
+        let ids = |deleted: bool| -> Vec<String> {
+            list.iter().filter(|l| l["deleted"] == deleted).filter_map(|l| l["id"].as_u64()).map(|id| id.to_string()).collect()
+        };
+        let (kept, gone) = (ids(false), ids(true));
+        let mut one = format!("{} dimensions lost a line they measured to", said.len());
+        if !kept.is_empty() {
+            one += &format!("; still there: {}", kept.join(", "));
+        }
+        if !gone.is_empty() {
+            one += &format!("; deleted, with fewer than two lines left: {}", gone.join(", "));
+        }
+        said = vec![one];
+    }
+    (said, list)
+}
+
+/// What dimension `d` measured to that is gone, `gone`, in words: which dimension, in which view, and on what.
+fn lost_words(m: &Model, id: crate::model::Id, d: &Dimension, gone: &[Reference]) -> String {
+    let Some(part) = gone.iter().find(|r| r.face.of_family()) else {
+        return format!("dimension {id} measured to a wall layer its new type doesn't have");
+    };
+    let place = d.view.and_then(|v| m.view_name(v)).map(|v| format!(" in {v}")).unwrap_or_default();
+    let of = m.elements.get(part.id).map_or("element", crate::model::Element::category);
+    format!("dimension {id}{place} measured to a {} {of} {} doesn't have any more", part.face.name(), m.shown(part.id))
 }
 
 /// Of element `id`'s round lines a dimension of `kind` measures (radial and diameter: a round column's edge, a curved

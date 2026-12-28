@@ -91,16 +91,31 @@ impl BimApp {
         self.tab_cycle = false;
         match self.tool.clone() {
             Tool::Dimension(mode, mut refs) => {
-                let under = raw.zip(hovered).map(|(q, h)| (h, drawing_plane::picks(m, guid, h, q, near, &refs, self.dim_prefer)));
-                // The one Tab reached, while the pointer stays where it can be picked.
+                let mut under = raw.zip(hovered).map(|(q, h)| (h, drawing_plane::picks(m, guid, h, q, near, &refs, self.dim_prefer)));
+                let own = under.as_ref().map_or(0, |(_, c)| c.len());
+                // The one Tab reached, while the pointer stays where it can be picked. Past the element's own lines, or where none
+                // is near, it steps into its family, as in a plan.
                 let tabbed = std::mem::take(&mut self.canvas.reference_tab);
+                if let (Some((h, c)), Some(q), true) = (&mut under, raw, tabbed || self.dimension_reference_hover.is_some()) {
+                    let first = refs.iter().find(|r| r.point.is_none());
+                    let first = first.and_then(|r| drawing_plane::reference(m, Some(guid), r).ok());
+                    let parts = bimcraft_core::family_parts::picks(m, Some(guid), *h, q, near, first);
+                    c.extend(parts.into_iter().map(|(r, _)| r));
+                }
                 let held = self.dimension_reference_hover.filter(|(h, r)| under.as_ref().is_some_and(|(u, c)| u == h && c.contains(r)));
                 self.dimension_reference_hover = held;
                 if tabbed && let Some((h, c)) = under.as_ref().filter(|(_, c)| !c.is_empty()) {
-                    let now = held.and_then(|(_, r)| c.iter().position(|x| *x == r)).unwrap_or(0);
-                    self.dimension_reference_hover = Some((*h, c[(now + 1) % c.len()]));
+                    let next = held.and_then(|(_, r)| c.iter().position(|x| *x == r)).map_or(own.min(1), |i| i + 1);
+                    let next = if own > 0 { c.get(next % c.len()) } else { c.get(next) };
+                    self.dimension_reference_hover = next.map(|r| (*h, *r));
                 }
-                let candidate = self.dimension_reference_hover.map(|(_, r)| r).or_else(|| under.and_then(|(_, c)| c.first().copied()));
+                let candidate = self
+                    .dimension_reference_hover
+                    .map(|(_, r)| r)
+                    .or_else(|| under.and_then(|(_, c)| c.first().copied().filter(|_| own > 0)));
+                if let Some((_, r)) = &self.dimension_reference_hover {
+                    self.family_part_tag(ui, p, m, r);
+                }
                 for (i, r) in refs.iter().chain(candidate.iter()).enumerate() {
                     let stroke = if i < refs.len() { stroke } else { egui::Stroke::new(1.5, canvas_pal().hover) };
                     if crate::canvas::light(p, m, Some(guid), drawn.1, drawn.0, r, self.thin, stroke.color) {
