@@ -1,13 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
 <title>ImportCad</title>
-<g transform="translate(-1.8 3.3) scale(1.3904)">
-<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
-<g transform="translate(.3 .4) scale(.74)">
-<path d="M5 3h10l4 4v14H5Z" fill="#f4f4f2"/>
-<path d="M15 3v4h4" fill="#b3b3b1"/>
-<path d="M7.8 15.5V10l4 1.8 3.7-1.6v5.3" fill="none"/>
-</g>
-<path d="M21.6 13.6H12.8 M15.6 10.8l-2.8 2.8 2.8 2.8" fill="none"/>
-</g>
+<g fill="none" stroke="#353535" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 3H18L24 9V29H6Z" fill="#f4f4f2"/>
+<path d="M18 3V9H24Z" fill="#b3b3b1"/>
+<rect x="2.6" y="11.5" width="24.8" height="10" rx="1.4" fill="#353535"/>
+<path d="M5.3 13.9L5.3 19.1L7.38 19.1Q10.5 19.1 10.5 16.5Q10.5 13.9 7.38 13.9Z M12.4 13.9L13.54 19.1L15 15.2L16.46 19.1L17.6 13.9 M24.7 14.73Q23.66 13.9 22.36 13.9Q19.5 13.9 19.5 16.5Q19.5 19.1 22.36 19.1Q23.92 19.1 24.7 18.37L24.7 16.76L22.72 16.76" stroke="#fff" stroke-width="1.45"/>
+<path d="M29.5 25.8H19.5M22.7 22.9L19.5 25.8L22.7 28.7" stroke="#fff" stroke-width="4.4"/>
+<path d="M29.5 25.8H19.5M22.7 22.9L19.5 25.8L22.7 28.7" stroke-width="1.7"/>
 </g>
 </svg>

@@ -6985,6 +6985,10 @@ msgstr ""
 msgid "Click points or the work plane; click the first point again to close the profile."
 msgstr ""
 
+#: crates/ui-egui/src/site/toposolid.rs:97
+msgid "Click points, each with its height; their outline is the boundary"
+msgstr ""
+
 #: crates/ui-egui/src/draw.rs:228
 msgid "Click the arc's centre."
 msgstr "單擊圓弧的圓心。"
@@ -21679,6 +21683,14 @@ msgstr ""
 msgid "Monolithic Slab Thickness"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:8704
+msgid "More Tags"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8703
+msgid "More Tags: tag a layer's material or a framing member, or call out the members a line crosses"
+msgstr ""
+
 #: crates/ui-rune/src/ui/dialog.rs:132
 #: crates/ui-rune/src/ui/dialog.rs:147
 msgid "More parameters"
@@ -27277,6 +27289,10 @@ msgstr ""
 msgid "Presets"
 msgstr "模板"
 
+#: crates/ui-egui/src/materials.rs:1544
+msgid "Press OK or Cancel first: it shows the project, without the changes made here"
+msgstr ""
+
 #: crates/ui-egui/src/railingtype.rs:1203
 msgid "Press Tab over a part to pick it alone."
 msgstr ""
@@ -32705,6 +32721,10 @@ msgstr ""
 msgid "Sketch a floor that lies on the selected toposolid's top"
 msgstr ""
 
+#: crates/ui-egui/src/site/toposolid.rs:92
+msgid "Sketch the boundary on the plan's level"
+msgstr ""
+
 #: crates/ui-egui/src/editor/sketch.rs:833
 #: crates/ui-egui/src/editor/sketch.rs:1090
 #: crates/ui-rune/src/app/family/sketch.rs:391
@@ -34730,6 +34750,14 @@ msgstr "全部標記"
 
 #: crates/ui-egui/src/tagcheck.rs:193
 msgid "Tag All {}"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8727
+msgid "Tag Layout"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8726
+msgid "Tag Layout: move tags clear of what they cover, or list the ones that overlap, say nothing or are cut off"
 msgstr ""
 
 #: crates/core/src/commands.rs:3621
@@ -37552,6 +37580,10 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:10427
 msgid "This building code does not allow winders. The stair is still built, and marked outside the rules."
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:943
+msgid "This changes the project's materials when you press OK, not on Load into Project; the project's Undo takes it back."
 msgstr ""
 
 #: crates/ui-egui/src/editor.rs:943

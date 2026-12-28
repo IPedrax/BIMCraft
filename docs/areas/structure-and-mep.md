@@ -828,7 +828,7 @@ after a new spacing a tag stays on the nth joist, wherever that now stands. A ca
 is moved, rotated, mirrored, scaled or copied with it, and a line that crosses none of the members reads `?`. Each tag reads
 the host's framing from the model's derived cache, so a plan works a floor's framing out once, however many tags it has. `Model::check` holds that the host is a wall, floor or roof, a tag has a member or a
 span and not both, a label only as `Mark` on a member's tag (it reads the member's mark, `?` without one, and the `tag` reply warns of a member
-that has none yet), `attach` only on a member's tag, `orientation` never on a callout, and a span's ends are finite, in range and apart. On the desktop, Annotate > Tag has
+that has none yet), `attach` only on a member's tag, `orientation` never on a callout, and a span's ends are finite, in range and apart. On the desktop, Annotate > Tag > More Tags has
 **Framing Callout** (two clicks across a framed host, or the same spot twice for the whole field) and **Framing Tag** (a click
 on a member). Between its two clicks a callout shows its line and what it will read; a framing tag outlines the member under the cursor, not
 its whole host, with what it will read. Framing a type with no structure layer says which box to tick in Edit Type. A member's tag takes `attach` (start, middle or end of the member, Revit's Tag Location; the start is the

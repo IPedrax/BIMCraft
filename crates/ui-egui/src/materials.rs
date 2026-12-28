@@ -1,12 +1,14 @@
 //! Manage > Materials: the project's library in three columns. On the left the materials, the user's favorites starred, with
 //! New (Custom or a standard colour), Duplicate and Delete; in the middle how the one picked looks: its colour, the foreground
 //! and background patterns of its surfaces and its cut, its texture; on the right its cube and its parameters. Every change is
-//! a `material` command, undone like any other.
+//! a `material` command, tried on a draft of the project ([`Draft`]) that the window shows; OK runs them all on the project as one
+//! undo step, and Cancel drops them.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use bimcraft_core::cowork::{self, Place};
 use bimcraft_core::engine::Session;
 use bimcraft_core::favorites::{self, Favorites};
 use bimcraft_core::materials::{BUILT_IN, CATEGORY, CUBE_VIEW, cube};
@@ -82,8 +84,35 @@ type TypedValues = (String, BTreeMap<String, Value>, BTreeMap<String, String>);
 /// A material's name, its physical properties (density, mass_per_m2, grade) and those fields as typed.
 type TypedPhysical = (String, f64, f64, Option<String>, [String; 3]);
 
+/// The project as the window's changes would leave it: a session of its own over the project's model, and the commands run there,
+/// which OK runs on the project.
+struct Draft {
+    /// The project's model the draft was made of.
+    base: Arc<Model>,
+    scratch: Session,
+    commands: Vec<(&'static str, Value)>,
+}
+
+impl Draft {
+    fn new(base: &Arc<Model>) -> Draft {
+        let mut scratch = Session::new();
+        scratch.reset_shared(Arc::clone(base), None);
+        Draft { base: Arc::clone(base), scratch, commands: Vec::new() }
+    }
+
+    fn run(&mut self, command: &'static str, p: Value) -> Result<(), String> {
+        self.scratch.execute(command, &p)?;
+        self.commands.push((command, p));
+        Ok(())
+    }
+}
+
 /// The window's state between frames.
 pub(crate) struct MaterialsDialog {
+    /// What was changed here and waits for OK.
+    draft: Option<Draft>,
+    /// OK was pressed: what was still being typed is taken in first, then everything is done.
+    finishing: bool,
     /// Opened from a family document (FE-19): it says the project's materials change, now.
     pub(crate) from_family: bool,
     picked: String,
@@ -92,8 +121,9 @@ pub(crate) struct MaterialsDialog {
     search: String,
     /// Whether the list shows the favorites alone.
     starred_only: bool,
-    /// The names the user keeps in their favorites.
+    /// The names the user keeps in their favorites, as starred here; and as the file had them.
     starred: BTreeSet<String>,
+    kept: BTreeSet<String>,
     /// The colours as picked, by the command's key: applied once the mouse lets go.
     pending: BTreeMap<&'static str, [u8; 3]>,
     /// Its transparency as set on the slider, percent (applied once the mouse lets go).
@@ -151,13 +181,17 @@ fn starred(path: Option<&PathBuf>) -> BTreeSet<String> {
 impl MaterialsDialog {
     pub(crate) fn new(m: &Model, favorites: Option<&PathBuf>) -> MaterialsDialog {
         let picked = m.materials.keys().next().cloned().unwrap_or_default();
+        let kept = starred(favorites);
         MaterialsDialog {
+            draft: None,
+            finishing: false,
             from_family: false,
             name: picked.clone(),
             picked,
             search: String::new(),
             starred_only: false,
-            starred: starred(favorites),
+            starred: kept.clone(),
+            kept,
             pending: BTreeMap::new(),
             clear: None,
             typed: BTreeMap::new(),
@@ -171,6 +205,42 @@ impl MaterialsDialog {
             colors: None,
             error: None,
         }
+    }
+
+    /// The draft over the project as it is now: made afresh, with the changes made here so far, when the project changed meanwhile
+    /// (someone in a Co-Work session, the Favorites window). A change that no longer goes is dropped, and said.
+    fn draft(&mut self, project: &Arc<Model>) -> &mut Draft {
+        let old = self.draft.take();
+        let draft = match old {
+            Some(d) if Arc::ptr_eq(&d.base, project) => d,
+            old => {
+                let mut fresh = Draft::new(project);
+                for (command, p) in old.map(|d| d.commands).unwrap_or_default() {
+                    if let Err(e) = fresh.run(command, p) {
+                        self.error = Some(e);
+                    }
+                }
+                fresh
+            }
+        };
+        self.draft.insert(draft)
+    }
+
+    /// Runs `command` on the draft: whether it went, and what is wrong said in the window when it didn't.
+    fn change(&mut self, project: &Arc<Model>, command: &'static str, p: Value) -> bool {
+        self.error = self.draft(project).run(command, p).err();
+        self.error.is_none()
+    }
+
+    /// Whether anything here waits for OK.
+    fn changed(&self) -> bool {
+        self.starred != self.kept || self.draft.as_ref().is_some_and(|d| !d.commands.is_empty())
+    }
+
+    /// The materials as the window shows them.
+    #[cfg(test)]
+    pub(crate) fn shown(&self) -> Option<&Arc<Model>> {
+        self.draft.as_ref().map(|d| &d.scratch.model)
     }
 
     /// Material `name` picked, what was being typed for the last one let go.
@@ -1295,7 +1365,9 @@ impl BimApp {
                 // A plain `material`, which a Co-Work guest's window sends to the host.
                 let hex = format!("#{r:02x}{g:02x}{b:02x}");
                 let p = json!({"name": name, "color": hex, "surface": "solid", "surface_color": hex, "cut": "solid", "cut_color": hex});
-                if self.session.model.materials.contains_key(&name) || self.run("material", p).is_some() {
+                let project = Arc::clone(&self.session.model);
+                let there = d.draft(&project).scratch.model.materials.contains_key(&name);
+                if there || self.change_material(d, "material", p) {
                     d.pick(name);
                     close = true;
                 }
@@ -1310,24 +1382,92 @@ impl BimApp {
     /// window.
     pub(crate) fn load_fill_image(&mut self, material: &str, cut: bool, path: &Path) {
         let key = if cut { "cut_image" } else { "surface_image" };
-        let ok = self.run("material", json!({"name": material, key: {"path": path.to_string_lossy()}})).is_some();
-        if let Some(d) = self.materials_dialog.as_mut() {
-            d.error = (!ok).then(|| self.status.text.clone());
-        }
+        self.load_picture(json!({"name": material, key: {"path": path.to_string_lossy()}}));
     }
 
-    /// The Materials window: Manage > Materials.
+    /// A `material` command that brings a picture in, once its file was picked: into the window's draft, or nowhere when the
+    /// window was closed meanwhile.
+    fn load_picture(&mut self, p: Value) {
+        let Some(mut d) = self.materials_dialog.take() else { return };
+        self.change_material(&mut d, "material", p);
+        self.materials_dialog = Some(d);
+    }
+
+    /// Runs `command` on window `d`'s draft of the project, and says in the status bar too what is wrong: whether it went.
+    fn change_material(&mut self, d: &mut MaterialsDialog, command: &'static str, p: Value) -> bool {
+        let ok = d.change(&self.session.model, command, p);
+        self.status = match &d.error {
+            Some(e) => Status { text: e.clone(), error: true, folders: Vec::new() },
+            None => Status::default(),
+        };
+        ok
+    }
+
+    /// OK: what was changed in window `d` done to the project, one undo step, then the stars to the user's favorites. False when
+    /// the project refused it, which the window says and stays open.
+    fn apply_materials(&mut self, d: &mut MaterialsDialog) -> bool {
+        let commands = d.draft.as_ref().map(|x| x.commands.clone()).unwrap_or_default();
+        if !commands.is_empty() {
+            // A Co-Work guest's picture goes to the host by itself, with its file, which a batch can't carry.
+            let files = matches!(self.cowork, Some(crate::cowork::Live::Guest(_)))
+                && commands.iter().any(|(c, p)| matches!(cowork::place(c, p), Place::Refused(_)));
+            let mut done = Ok(());
+            if files {
+                while let Some((c, p)) = d.draft.as_ref().and_then(|x| x.commands.first().cloned()) {
+                    done = self.exec(c, &p).map(drop);
+                    if done.is_err() {
+                        break;
+                    }
+                    // Done: not to be asked again if a later one is refused.
+                    if let Some(x) = d.draft.as_mut() {
+                        x.commands.remove(0);
+                    }
+                }
+            } else {
+                done = self.exec_batch("Materials", &commands).map(drop);
+            }
+            if let Err(e) = done {
+                self.status = Status { text: e.clone(), error: true, folders: Vec::new() };
+                d.error = Some(e);
+                return false;
+            }
+            d.draft = None;
+            self.status = Status::default();
+        }
+        let (on, off): (Vec<String>, Vec<String>) =
+            (d.starred.difference(&d.kept).cloned().collect(), d.kept.difference(&d.starred).cloned().collect());
+        for (action, name) in on.into_iter().map(|n| ("save", n)).chain(off.into_iter().map(|n| ("delete", n))) {
+            let p = self.favorite_params(action, "material", &name);
+            if self.run("favorite", p).is_none() {
+                d.error = Some(self.status.text.clone());
+                return false;
+            }
+            if action == "save" {
+                d.kept.insert(name);
+            } else {
+                d.kept.remove(&name);
+            }
+        }
+        true
+    }
+
+    /// The Materials window: Manage > Materials. It shows and changes a draft of the project, which OK makes the project's.
     pub(crate) fn materials_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.materials_dialog.take() else { return };
-        let model = Arc::clone(&self.session.model);
+        let model = Arc::clone(&d.draft(&self.session.model).scratch.model);
         let mut asked = Asked::default();
-        let mut close = false;
+        let (mut ok, mut close) = (false, false);
         let released = ctx.input(|i| !i.pointer.any_down());
         let r = Modal::new(UiId::unique("materials"), t("Materials"))
             .icon(crate::icons::Icon::Materials)
             .width(WIDTH)
             .resizable_height()
             .show(ctx, |ui| {
+                if d.finishing
+                    && let Some(id) = ui.memory(|m| m.focused())
+                {
+                    ui.memory_mut(|m| m.surrender_focus(id));
+                }
                 {
                     // As tall as the window lets the dialog be, so the columns fill it; on a short screen, tall enough to use. From the
                     // Family Editor a note stands over them, in a band of its own that starts at the title's hairline.
@@ -1368,9 +1508,12 @@ impl BimApp {
                         pos2(lib.right() + 1.0 + 23.0, whole.top() + 16.0),
                         pos2(aside.left() - 23.0, whole.bottom() - 16.0),
                     );
-                    let mut form = ui.new_child(egui::UiBuilder::new().max_rect(middle));
+                    // The scroll bar stands in the margin beside the column, so what scrolls is as wide with it as without.
+                    let bar = vec2(ui.spacing().scroll.allocated_width(), 0.0);
+                    let mut form = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(middle.min, middle.max + bar)));
                     form.set_clip_rect(clip);
                     ScrollArea::vertical().id_salt("material-settings").auto_shrink([false, false]).show(&mut form, |ui| {
+                        ui.set_max_width(middle.width());
                         if let Some(m) = picked {
                             settings(ui, &mut d, &model, m, &mut asked, released);
                         }
@@ -1384,23 +1527,29 @@ impl BimApp {
                     if let Some(m) = picked {
                         preview(&mut right, &mut d, &model, m);
                         heading(&mut right, t("Parameters"));
-                        ScrollArea::vertical().id_salt("material-values").auto_shrink([false, false]).show(&mut right, |ui| {
+                        let mut values =
+                            right.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(right.cursor().min, inner.max + bar)));
+                        ScrollArea::vertical().id_salt("material-values").auto_shrink([false, false]).show(&mut values, |ui| {
+                            ui.set_max_width(inner.width());
                             parameters(ui, &mut d, &model, &mut asked, self.show_units);
                         });
                     }
                 }
                 crate::popup::footer(ui, |ui| {
                     ui.horizontal(|ui| {
+                        // It works on the project, so what waits here is settled first.
                         asked.assets = ui
-                            .button(t("Asset Manager…"))
+                            .add_enabled(!d.changed(), Button::new(t("Asset Manager…")))
                             .on_hover_text(t("Where each material is used, and materials from a file or a library"))
+                            .on_disabled_hover_text(t("Press OK or Cancel first: it shows the project, without the changes made here"))
                             .clicked();
                         asked.favorites = ui.button(t("Favorites…")).clicked();
                         if let Some(e) = &d.error {
                             ui.colored_label(pal().error, e);
                         }
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            close = ui.add(crate::popup::primary(t("Close"))).clicked()
+                            close = ui.button(t("Cancel")).clicked();
+                            ok = ui.add(crate::popup::primary(t("OK"))).clicked();
                         });
                     });
                 });
@@ -1414,13 +1563,10 @@ impl BimApp {
             self.status = Status { text, error: true, folders: Vec::new() };
         }
         if let Some((name, on)) = asked.star {
-            let p = self.favorite_params(if on { "save" } else { "delete" }, "material", &name);
-            if self.run("favorite", p).is_some() {
-                if on {
-                    d.starred.insert(name);
-                } else {
-                    d.starred.remove(&name);
-                }
+            if on {
+                d.starred.insert(name);
+            } else {
+                d.starred.remove(&name);
             }
         }
         if asked.favorites {
@@ -1433,21 +1579,23 @@ impl BimApp {
         match asked.parameter {
             Some(Value::Null) => d.adding = None,
             Some(p) => {
-                if self.run("parameter", p).is_some() {
+                if self.change_material(&mut d, "parameter", p) {
                     d.adding = None;
                     d.values = None;
-                } else {
-                    d.error = Some(self.status.text.clone());
                 }
             }
             None => {}
         }
         let ran = asked.run.is_some();
         if let Some(p) = asked.run {
-            if self.run("material", p).is_some() {
-                d.error = None;
+            // A star given here goes with a new name, and with the material when it is deleted.
+            let (old, new) = (p["name"].as_str().map(String::from), p["rename"].as_str().map(String::from));
+            let gone = p["delete"] == json!(true);
+            if self.change_material(&mut d, "material", p) {
+                if old.is_some_and(|n| (gone || new.is_some()) && !d.kept.contains(&n) && d.starred.remove(&n)) {
+                    d.starred.extend(new);
+                }
             } else {
-                d.error = Some(self.status.text.clone());
                 asked.picked = None;
             }
         }
@@ -1455,7 +1603,7 @@ impl BimApp {
             let material = d.picked.clone();
             let dialog = rfd::AsyncFileDialog::new().add_filter(t("Pictures"), &["jpg", "jpeg", "png", "webp"]);
             self.ask_file(ctx, dialog, false, move |app, path| {
-                app.run("material", json!({"name": material, "texture": {"kind": "image", "path": path.to_string_lossy()}}));
+                app.load_picture(json!({"name": material, "texture": {"kind": "image", "path": path.to_string_lossy()}}));
             });
         }
         if let Some(cut) = asked.fill_picture {
@@ -1463,17 +1611,28 @@ impl BimApp {
             let dialog = rfd::AsyncFileDialog::new().add_filter(t("Pictures"), &["jpg", "jpeg", "png", "webp"]);
             self.ask_file(ctx, dialog, false, move |app, path| app.load_fill_image(&material, cut, &path));
         }
+        let shown = Arc::clone(&d.draft(&self.session.model).scratch.model);
         if let Some(n) = asked.picked {
             d.pick(n);
-        } else if !self.session.model.materials.contains_key(&d.picked) {
-            let colors = d.colors.take();
-            d = MaterialsDialog::new(&self.session.model, self.favorites_path.as_ref());
-            d.colors = colors;
+        } else if !shown.materials.contains_key(&d.picked) {
+            d.pick(shown.materials.keys().next().cloned().unwrap_or_default());
         } else if released && !ran {
             d.pending.clear();
             d.clear = None;
         }
-        if !(close || r.should_close()) {
+        close |= r.should_close();
+        // OK takes in what is still being typed first: its field lets go of the keyboard at the start of the next frame, which
+        // runs what it holds. What was typed wrong is said then, and the window stays.
+        if d.finishing && !close {
+            d.finishing = false;
+            close = d.error.is_none() && self.apply_materials(&mut d);
+        }
+        if ok && !close {
+            d.finishing = true;
+            d.error = None;
+            ctx.request_repaint();
+        }
+        if !close {
             self.materials_dialog = Some(d);
         }
     }
