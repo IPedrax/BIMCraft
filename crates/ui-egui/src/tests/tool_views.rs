@@ -159,7 +159,8 @@ fn sheets(h: &Harness<BimApp>) -> Vec<(Views, Sheet)> {
 #[test]
 fn the_list_these_tests_run_over_has_every_tool() {
     let source = include_str!("../lib.rs");
-    let body = source.split_once("pub enum Tool {").unwrap().1.split_once("\n}\n").unwrap().0;
+    // To the closing brace, whichever line ends the file was checked out with.
+    let body = source.split_once("pub enum Tool {").unwrap().1.split_once("\n}").unwrap().0;
     // A variant's line is one step in and starts with a capital.
     let named = body.lines().filter(|l| l.starts_with("    ") && l[4..].starts_with(|c: char| c.is_ascii_uppercase())).count();
     let mut listed: Vec<_> = every(1, 2, 3).iter().map(std::mem::discriminant).collect();
