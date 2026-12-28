@@ -26563,6 +26563,10 @@ msgstr ""
 msgid "Place This Plant"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:3625
+msgid "Place Type Elevation"
+msgstr ""
+
 #: crates/core/src/commands.rs:3709
 #: crates/ui-egui/src/lib.rs:9007
 msgid "Place View"
@@ -38849,6 +38853,18 @@ msgstr ""
 msgid "Type Category from"
 msgstr ""
 
+#: crates/core/src/commands.rs:3252
+msgid "Type Elevation"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2779
+msgid "Type Elevation draws the front of one door or window type in a drafting view. Make a drafting view with View > Create > Drafting View, or open one from the Project Browser."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8599
+msgid "Type Elevation: click in a drafting view to draw the front of the door or window type in the Options Bar, for a sheet of door or window types"
+msgstr ""
+
 #: crates/core/src/type_mark.rs:16
 msgid "Type Mark"
 msgstr ""
@@ -45825,6 +45841,11 @@ msgctxt "category"
 msgid "Toposurface"
 msgstr ""
 
+#: crates/ui-egui/src/lang.rs:452
+msgctxt "category"
+msgid "Type Elevation"
+msgstr ""
+
 #: crates/ui-egui/src/lang.rs:364
 #: crates/ui-rune/src/props/names.rs:24
 msgctxt "category"
@@ -46527,6 +46548,11 @@ msgstr ""
 #: crates/ui-egui/src/lang.rs:409
 msgctxt "category-plural"
 msgid "Toposurfaces"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:452
+msgctxt "category-plural"
+msgid "Type Elevations"
 msgstr ""
 
 #: crates/ui-egui/src/lang.rs:364

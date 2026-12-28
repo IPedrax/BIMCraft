@@ -26563,6 +26563,10 @@ msgstr "Розмістіть TextTable"
 msgid "Place This Plant"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:3625
+msgid "Place Type Elevation"
+msgstr ""
+
 #: crates/core/src/commands.rs:3709
 #: crates/ui-egui/src/lib.rs:9007
 msgid "Place View"
@@ -38849,6 +38853,18 @@ msgstr "Тип"
 msgid "Type Category from"
 msgstr "Тип категорії з"
 
+#: crates/core/src/commands.rs:3252
+msgid "Type Elevation"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2779
+msgid "Type Elevation draws the front of one door or window type in a drafting view. Make a drafting view with View > Create > Drafting View, or open one from the Project Browser."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8599
+msgid "Type Elevation: click in a drafting view to draw the front of the door or window type in the Options Bar, for a sheet of door or window types"
+msgstr ""
+
 #: crates/core/src/type_mark.rs:16
 msgid "Type Mark"
 msgstr ""
@@ -45825,6 +45841,11 @@ msgctxt "category"
 msgid "Toposurface"
 msgstr ""
 
+#: crates/ui-egui/src/lang.rs:452
+msgctxt "category"
+msgid "Type Elevation"
+msgstr ""
+
 #: crates/ui-egui/src/lang.rs:364
 #: crates/ui-rune/src/props/names.rs:24
 msgctxt "category"
@@ -46529,6 +46550,11 @@ msgctxt "category-plural"
 msgid "Toposurfaces"
 msgstr ""
 
+#: crates/ui-egui/src/lang.rs:452
+msgctxt "category-plural"
+msgid "Type Elevations"
+msgstr ""
+
 #: crates/ui-egui/src/lang.rs:364
 #: crates/ui-rune/src/props/names.rs:24
 msgctxt "category-plural"
@@ -46648,6 +46674,553 @@ msgstr ""
 msgctxt "valve box"
 msgid "In a Row"
 msgstr ""
+
+#: crates/ui-egui/src/notes.rs:614
+#~ msgid "Border Line Weight"
+#~ msgstr "Вага межі"
+#: crates/ui-egui/src/notes.rs:617
+#~ msgid "Leader/Border Offset"
+#~ msgstr "Зміщення виноски/межі"
+#: crates/ui-egui/src/curtain.rs:672
+#~ msgid "Replace with Wall"
+#~ msgstr "Замінити на"
+#: crates/ui-egui/src/notes.rs:615
+#~ msgid "Show Border"
+#~ msgstr "Показати кордон"
+#: crates/ui-egui/src/notes.rs:617
+#~ msgid "Border Line Weight"
+#~ msgstr "Вага межі"
+#: crates/ui-egui/src/notes.rs:620
+#~ msgid "Leader/Border Offset"
+#~ msgstr "Зміщення виноски/межі"
+#: crates/ui-egui/src/notes.rs:618
+#~ msgid "Show Border"
+#~ msgstr "Показати кордон"
+#: crates/ui-egui/src/lib.rs:7200
+#~ msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, halftone, and the Asset Manager"
+#~ msgstr "Налаштування анотацій: товщина ліній, стилі ліній, візерунки ліній і заливки, напівтони та менеджер ресурсів"
+#: crates/ui-egui/src/notes.rs:614
+#~ msgid "Border Line Weight"
+#~ msgstr "Вага межі"
+#: crates/ui-egui/src/notes.rs:617
+#~ msgid "Leader/Border Offset"
+#~ msgstr "Зміщення виноски/межі"
+#: crates/ui-egui/src/curtain.rs:672
+#~ msgid "Replace with Wall"
+#~ msgstr "Замінити на"
+#: crates/ui-egui/src/notes.rs:615
+#~ msgid "Show Border"
+#~ msgstr "Показати кордон"
+#: crates/ui-egui/src/notes.rs:617
+#~ msgid "Border Line Weight"
+#~ msgstr "Вага межі"
+#: crates/ui-egui/src/notes.rs:620
+#~ msgid "Leader/Border Offset"
+#~ msgstr "Зміщення виноски/межі"
+#: crates/ui-egui/src/notes.rs:618
+#~ msgid "Show Border"
+#~ msgstr "Показати кордон"
+#: crates/ui-egui/src/editor/document.rs:810
+#~ msgid "Void Forms: a void extrusion, blend, revolve, sweep or swept blend, sketched as a solid one is, which cuts the solids before it"
+#~ msgstr "Неймовірні форми: неїдна екструзія, суміш, революція, ковтання або ковтання суміш, намальована як тверда, яка ріже тверді речовини перед нею"
+#: crates/ui-egui/src/notes.rs:614
+#~ msgid "Border Line Weight"
+#~ msgstr "Вага межі"
+#: crates/ui-egui/src/notes.rs:617
+#~ msgid "Leader/Border Offset"
+#~ msgstr "Зміщення виноски/межі"
+#: crates/ui-egui/src/curtain.rs:672
+#~ msgid "Replace with Wall"
+#~ msgstr "Замінити на"
+#: crates/ui-egui/src/notes.rs:615
+#~ msgid "Show Border"
+#~ msgstr "Показати кордон"
+#: crates/ui-egui/src/notes.rs:617
+#~ msgid "Border Line Weight"
+#~ msgstr "Вага межі"
+#: crates/ui-egui/src/notes.rs:620
+#~ msgid "Leader/Border Offset"
+#~ msgstr "Зміщення виноски/межі"
+#: crates/ui-egui/src/notes.rs:618
+#~ msgid "Show Border"
+#~ msgstr "Показати кордон"
+#: crates/ui-egui/src/orbit/sweeps.rs:126
+#~ msgid "Click a straight wall to place the sweep on it."
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:6514
+#~ msgid "Open a plan to sketch a property line in."
+#~ msgstr "Відкрийте план, щоб накреслити лінію власності."
+#: crates/ui-egui/src/lib.rs:8803
+#~ msgid "Pick the component whose voids cut the wall. Esc picks another wall."
+#~ msgstr "Виберіть компонент, чиї порожнини прорізають стіну. Esc вибирає іншу стіну."
+#: crates/ui-egui/src/lib.rs:8794
+#~ msgid "Pick the element to cut: a wall, floor, roof, ceiling or component."
+#~ msgstr "Виберіть елемент для вирізання: стіну, підлогу, дах, стелю або компонент."
+#: crates/ui-egui/src/notes.rs:614
+#~ msgid "Border Line Weight"
+#~ msgstr "Вага межі"
+#: crates/ui-egui/src/notes.rs:617
+#~ msgid "Leader/Border Offset"
+#~ msgstr "Зміщення виноски/межі"
+#: crates/ui-egui/src/curtain.rs:672
+#~ msgid "Replace with Wall"
+#~ msgstr "Замінити на"
+#: crates/ui-egui/src/notes.rs:615
+#~ msgid "Show Border"
+#~ msgstr "Показати кордон"
+#: crates/ui-egui/src/notes.rs:617
+#~ msgid "Border Line Weight"
+#~ msgstr "Вага межі"
+#: crates/ui-egui/src/notes.rs:620
+#~ msgid "Leader/Border Offset"
+#~ msgstr "Зміщення виноски/межі"
+#: crates/ui-egui/src/notes.rs:618
+#~ msgid "Show Border"
+#~ msgstr "Показати кордон"
+#: crates/ui-egui/src/lib.rs:7200
+#~ msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, halftone, and the Asset Manager"
+#~ msgstr "Налаштування анотацій: товщина ліній, стилі ліній, візерунки ліній і заливки, напівтони та менеджер ресурсів"
+#: crates/ui-egui/src/notes.rs:614
+#~ msgid "Border Line Weight"
+#~ msgstr "Вага межі"
+#: crates/ui-egui/src/notes.rs:617
+#~ msgid "Leader/Border Offset"
+#~ msgstr "Зміщення виноски/межі"
+#: crates/ui-egui/src/curtain.rs:672
+#~ msgid "Replace with Wall"
+#~ msgstr "Замінити на"
+#: crates/ui-egui/src/notes.rs:615
+#~ msgid "Show Border"
+#~ msgstr "Показати кордон"
+#: crates/ui-egui/src/notes.rs:617
+#~ msgid "Border Line Weight"
+#~ msgstr "Вага межі"
+#: crates/ui-egui/src/notes.rs:620
+#~ msgid "Leader/Border Offset"
+#~ msgstr "Зміщення виноски/межі"
+#: crates/ui-egui/src/notes.rs:618
+#~ msgid "Show Border"
+#~ msgstr "Показати кордон"
+#: crates/ui-egui/src/editor/document.rs:810
+#~ msgid "Void Forms: a void extrusion, blend, revolve, sweep or swept blend, sketched as a solid one is, which cuts the solids before it"
+#~ msgstr "Неймовірні форми: неїдна екструзія, суміш, революція, ковтання або ковтання суміш, намальована як тверда, яка ріже тверді речовини перед нею"
+#: crates/ui-egui/src/notes.rs:614
+#~ msgid "Border Line Weight"
+#~ msgstr "Вага межі"
+#: crates/ui-egui/src/notes.rs:617
+#~ msgid "Leader/Border Offset"
+#~ msgstr "Зміщення виноски/межі"
+#: crates/ui-egui/src/curtain.rs:672
+#~ msgid "Replace with Wall"
+#~ msgstr "Замінити на"
+#: crates/ui-egui/src/notes.rs:615
+#~ msgid "Show Border"
+#~ msgstr "Показати кордон"
+#: crates/ui-egui/src/notes.rs:617
+#~ msgid "Border Line Weight"
+#~ msgstr "Вага межі"
+#: crates/ui-egui/src/notes.rs:620
+#~ msgid "Leader/Border Offset"
+#~ msgstr "Зміщення виноски/межі"
+#: crates/ui-egui/src/notes.rs:618
+#~ msgid "Show Border"
+#~ msgstr "Показати кордон"
+#: crates/ui-egui/src/orbit/sweeps.rs:126
+#~ msgid "Click a straight wall to place the sweep on it."
+#~ msgstr ""
+#: crates/ui-egui/src/orbit/sweep_edit.rs:456
+#~ msgid "Return Options"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:7299
+#~ msgid "Put a view on this sheet: one not on a sheet yet"
+#~ msgstr "Помістіть вид на цей аркуш: один ще не на аркуші"
+#: crates/ui-egui/src/properties.rs:6877
+#~ msgid "List only what the plans on the same sheet show"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:6889
+#~ msgid "Or only what these plans show:"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:1017
+#~ msgid "Give rooms, doors or other elements a list in Properties to pick a row from"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:1018
+#~ msgid "Pick It On…"
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:600
+#~ msgid "{} rows past the last were left out: they have no key."
+#~ msgstr ""
+#: crates/ui-egui/src/key_tables.rs:782
+#~ msgid "Replace the whole table: rows that aren't in the file go"
+#~ msgstr ""
+#: crates/core/src/ready_made.rs:89
+#~ msgid "One row for each door, with its size, type, fire rating and hardware"
+#~ msgstr ""
+#: crates/core/src/ready_made.rs:129
+#~ msgid "One row for each room, with its floor, base, wall and ceiling finishes"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:7528
+#~ msgid "Add the Column"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:7521
+#~ msgid "There can be a column now: {}"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:7481
+#~ msgid "Image: a PNG or JPEG picture placed under the model in the plans of this plan's level, moved and sized as an element"
+#~ msgstr "Зображення: зображення у форматі PNG або JPEG, розміщене під моделлю на планах цього рівня плану, переміщене та змінене як елемент"
+#: crates/ui-egui/src/mesh.rs:51
+#~ msgid "Images (PNG, JPEG)"
+#~ msgstr "Зображення (PNG, JPEG)"
+#: crates/ui-egui/src/lib.rs:7131
+#~ msgid "Tag every door and window in this view that has no tag"
+#~ msgstr "Позначте всі двері і вікно в цьому виді, що не має тегу"
+#: crates/ui-egui/src/editor/sketch.rs:1061
+#~ msgid "A filled region takes up to {} loops of up to {} points each: draw fewer, or with fewer arcs."
+#~ msgstr "Заповнена область займає до {} петель до {} точок кожна: намалюйте менше або з меншою кількістю дуг."
+#: crates/ui-egui/src/editor/document.rs:783
+#~ msgid "A profile is its outline alone: select it and Edit Extrusion to draw it again, and dimension, align and lock its lines to reference planes."
+#~ msgstr ""
+#: crates/ui-egui/src/editor/document.rs:789
+#~ msgid "A title block is two-dimensional: draw it with Symbolic Line, Text, Label and Filled Region."
+#~ msgstr "Блок заголовка є двовимірним: намалюйте його за допомогою символічної лінії, тексту, напису та заповненої області."
+#: crates/core/src/title_starters.rs:76
+#~ msgid "Address"
+#~ msgstr "Адреса"
+#: crates/ui-egui/src/editor/document.rs:791
+#~ msgid "An annotation family is two-dimensional: draw it with Symbolic Line, Text and Filled Region."
+#~ msgstr "Сімейство анотацій є двовимірним: намалюйте його за допомогою символічної лінії, тексту та заповненої області."
+#: crates/core/src/title_starters.rs:45
+#: crates/core/src/title_starters.rs:126
+#~ msgid "Approved by"
+#~ msgstr "Затвердив"
+#: crates/ui-egui/src/editor/document.rs:907
+#: crates/ui-egui/src/editor/document.rs:949
+#~ msgid "Arc"
+#~ msgstr "Арк"
+#: crates/ui-egui/src/editor/document.rs:906
+#~ msgid "Arc: click its start and its end, then a point the arc passes through"
+#~ msgstr "Дуга: клацніть її початок і кінець, потім точку, через яку проходить дуга"
+#: crates/ui-egui/src/editor/views.rs:1161
+#~ msgid "Arc: click the third point off the line through the first two"
+#~ msgstr "Дуга: клацніть третю точку від лінії, що проходить через перші дві"
+#: crates/core/src/title_starters.rs:65
+#: crates/core/src/title_starters.rs:85
+#: crates/core/src/title_starters.rs:126
+#~ msgid "Checked by"
+#~ msgstr "Перевірив"
+#: crates/core/src/title_starters.rs:35
+#: crates/core/src/title_starters.rs:57
+#: crates/core/src/title_starters.rs:75
+#~ msgid "Client"
+#~ msgstr "Замовник"
+#: crates/core/src/title_starters.rs:44
+#~ msgid "Created by"
+#~ msgstr "Створив"
+#: crates/ui-egui/src/properties.rs:4338
+#~ msgid "Custom ({} × {} mm)"
+#~ msgstr "Спеціальний ({} × {} мм)"
+#: crates/ui-egui/src/properties.rs:4334
+#~ msgid "Custom…"
+#~ msgstr "Спеціальний…"
+#: crates/core/src/family/title_block.rs:276
+#: crates/ui-egui/src/select_title_block.rs:62
+#~ msgid "Default Title Block"
+#~ msgstr "Основний напис за замовчуванням"
+#: crates/core/src/title_starters.rs:64
+#: crates/core/src/title_starters.rs:84
+#~ msgid "Drawn by"
+#~ msgstr "Розробив"
+#: crates/ui-egui/src/editor.rs:1667
+#~ msgid "Fill Type"
+#~ msgstr "Тип заливки"
+#: crates/ui-egui/src/editor/document.rs:927
+#~ msgid "Filled Region: click its ring's corners, then its first corner again or Enter"
+#~ msgstr "Заповнена область: клацніть кути її кільця, потім знову перший кут або натисніть Enter"
+#: crates/ui-egui/src/editor/document.rs:902
+#~ msgid "Line: click its points in the plan; Enter or a double-click closes it"
+#~ msgstr "Лінія: клацніть її точки на плані; Enter або подвійне клацання закриває його"
+#: crates/ui-egui/src/editor/document.rs:936
+#~ msgid "Masking Region: a filled region that hides the model under it"
+#~ msgstr "Область маскування: заповнена область, яка приховує під собою модель"
+#: crates/ui-egui/src/editor/options.rs:137
+#~ msgid "On: 1 × 1 at 1:100 becomes 100 × 100 in the model. Off: it stays 1 × 1 in the model."
+#~ msgstr "Увімкнено: 1 × 1 при 1:100 стає 100 × 100 у моделі. Вимкнено: у моделі залишається 1 × 1."
+#: crates/core/src/title_starters.rs:36
+#~ msgid "Organization"
+#~ msgstr "Організація"
+#: crates/core/src/title_starters.rs:56
+#~ msgid "Project no."
+#~ msgstr "Номер проєкту"
+#: crates/core/src/title_starters.rs:43
+#: crates/core/src/title_starters.rs:67
+#: crates/core/src/title_starters.rs:83
+#~ msgid "Rev."
+#~ msgstr "Ред."
+#: crates/ui-egui/src/properties.rs:5756
+#~ msgid "Select Title Block…"
+#~ msgstr "Вибрати основний штамп…"
+#: crates/ui-egui/src/properties.rs:5760
+#~ msgid "Select the title block: its own parameters and Edit Family"
+#~ msgstr "Виберіть основний штамп: його власні параметри та пункт «Редагувати сімейство»."
+#: crates/ui-egui/src/select_title_block.rs:57
+#~ msgid "Select titleblocks:"
+#~ msgstr "Виберіть заголовки:"
+#: crates/core/src/title_starters.rs:68
+#~ msgid "Sheet no."
+#~ msgstr "Номер аркуша"
+#: crates/core/src/title_starters.rs:60
+#~ msgid "Sheet title"
+#~ msgstr "Назва аркуша"
+#: crates/ui-egui/src/properties.rs:4360
+#: crates/ui-egui/src/properties.rs:4378
+#~ msgid "Size is {} to {} mm"
+#~ msgstr "Розмір {} до {} mm"
+#: crates/ui-egui/src/editor.rs:1671
+#~ msgid "Symbol Fill Type"
+#~ msgstr "Тип заповнення символів"
+#: crates/ui-egui/src/editor.rs:1803
+#~ msgid "Symbol Wrap Width"
+#~ msgstr "Ширина упаковки символів"
+#: crates/ui-egui/src/editor/document.rs:946
+#~ msgid "Symbolic Line: a line or an arc the family's plans draw, not part of its forms (a door's swing)"
+#~ msgstr "Символічна лінія: лінія або дуга, плани сімʼї, не частина його форми (від дверей)"
+#: crates/ui-egui/src/standards.rs:674
+#~ msgid "The built-in title box"
+#~ msgstr "Вбудована названа коробка"
+#: crates/ui-egui/src/editor/edit_label.rs:328
+#~ msgid "The project has no parameters: make them in Manage > Project Parameters."
+#~ msgstr "Проєкт не має параметрів: змусити їх керувати > Параметри проєкту."
+#: crates/ui-egui/src/editor/document.rs:1124
+#~ msgid "Trim/Extend to Corner works on a sketch's lines: edit a form's sketch (double-click the form) first."
+#~ msgstr "Трим/Екстенд до Corner працює на лініях ескізу: відредагувати ескіз форми (подвійне клацання форми) спочатку."
+#: crates/ui-egui/src/editor.rs:1802
+#~ msgid "Wrap Width"
+#~ msgstr "Ширина упаковки"
+#: crates/ui-egui/src/editor/modify.rs:611
+#~ msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
+#~ msgstr "{} працює на ескізних лініях: відредагувати ескіз форми (подвійне клацання форми) спочатку."
+#: crates/ui-egui/src/lib.rs:9696
+#~ msgid "Add Curb to Edges: click an edge of a hardscape, a floor or a toposolid. Each click stands a curb along that edge. Esc ends."
+#~ msgstr ""
+#: crates/ui-egui/src/orbit/fascias.rs:181
+#~ msgid "Click a roof's level eave to run the fascia along it."
+#~ msgstr ""
+#: crates/ui-egui/src/orbit/fascias.rs:222
+#~ msgid "Click an eave of the fascia's roof to add it to the fascia, or one it runs on to take it off."
+#~ msgstr ""
+#: crates/ui-egui/src/presets.rs:308
+#~ msgid "Each preset keeps its own palettes, panels, tools, scale and profile: save one, then Edit it"
+#~ msgstr "Кожен стиль зберігає власні палітри, панелі, інструменти, масштаб і профіль: збережіть один, потім відредагуйте його"
+#: crates/ui-egui/src/site/toposurface.rs:49
+#~ msgid "From LandXML…"
+#~ msgstr ""
+#: crates/ui-egui/src/materials.rs:463
+#~ msgid "Identity"
+#~ msgstr "Ідентичність"
+#: crates/ui-egui/src/site/toposurface.rs:47
+#~ msgid "Import Toposurface"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:9530
+#~ msgid "In a 3D view, click a roof's level eaves to run a fascia along them."
+#~ msgstr ""
+#: crates/ui-egui/src/orbit/fascias.rs:173
+#~ msgid "Make a fascia type first: load a profile family (category Profile), then a fascia type of it."
+#~ msgstr ""
+#: crates/ui-egui/src/presets.rs:199
+#~ msgid "No preset is selected: choose one in Project scale to keep the layout"
+#~ msgstr "Не вибрано жодного стилю: виберіть один у масштабі проєкту, щоб зберегти макет"
+#: crates/ui-egui/src/lib.rs:9664
+#~ msgid "Pick a wall face, centre line or end, a door, a window, a grid, or an endpoint to measure from."
+#~ msgstr "Виберіть поверхню стіни, центральну лінію або торець, двері, вікно, сітку або кінцеву точку для вимірювання."
+#: crates/ui-egui/src/properties.rs:2787
+#~ msgid "Pick the fascia's Profile"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:9445
+#~ msgid "Point to a roof's eave: the edge nearest the cursor lights (its underside or its top). Click to hang a fascia from it, click one that has it to take it off; Esc ends."
+#~ msgstr ""
+#: crates/ui-egui/src/presets.rs:262
+#: crates/ui-egui/src/presets.rs:400
+#~ msgid "Project scale"
+#~ msgstr "Масштаб проєкту"
+#: crates/ui-egui/src/presets.rs:302
+#~ msgid "Project scale:"
+#~ msgstr "Масштаб проєкту:"
+#: crates/ui-egui/src/lib.rs:2441
+#~ msgid "Roof: Fascia: in a 3D view, click a roof's level eaves to run a profile along them under the deck; corners mitre"
+#~ msgstr ""
+#: crates/ui-egui/src/materials.rs:473
+#~ msgid "Shading"
+#~ msgstr "Штани"
+#: crates/ui-egui/src/presets.rs:44
+#~ msgid "Studio"
+#~ msgstr "Студії"
+#: crates/ui-egui/src/presets.rs:352
+#~ msgid "The palettes, the panels, the tools shown, the profile, the project scale and the layout, kept under this name"
+#~ msgstr "Палітри, панелі, інструменти, показані, профіль, масштаб проєкту та макет, зберігаються під цією назвою"
+#: crates/ui-egui/src/ribbon.rs:249
+#~ msgid "The project scale leaves this panel out"
+#~ msgstr "Проєкт шкала залишає цю панель"
+#: crates/ui-egui/src/lib.rs:9163
+#~ msgid "There's no floor or roof here to place it on."
+#~ msgstr "Тут немає підлоги або даху."
+#: crates/ui-egui/src/lib.rs:3652
+#~ msgid "open a sheet to drop a schedule on it"
+#~ msgstr "Відкрийте аркуш, щоб зменшити розклад на ньому"
+#: crates/ui-egui/src/orbit.rs:2398
+#~ msgid "{}: in the 3D view it stands on a level face (the top of a floor, a flat roof or a level): point at one"
+#~ msgstr "{}: в 3D вид він стоїть на рівні обличчя (верхній поверх, плоский дах або рівень): точка на одному"
+#: crates/ui-egui/src/editor/sketch.rs:2062
+#: crates/ui-rune/src/family/sketch/finish.rs:121
+#~ msgid "A swept blend's path is one line or one arc."
+#~ msgstr "Шлях розгорнутого змішування — це одна лінія або одна дуга."
+#: crates/ui-egui/src/lib.rs:8622
+#~ msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, text types, halftone, and the Asset Manager"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:8658
+#~ msgid "Asset Manager: the project's materials, fill types and patterns, line patterns and styles and pictures, where each is used, and their import and export as a .bima file"
+#~ msgstr "Менеджер активів: матеріали проєкту, типи та шаблони заливки, шаблони ліній, стилі та зображення, де кожен використовується, а також їх імпорт та експорт як файл .bima"
+#: crates/ui-egui/src/railingtype.rs:440
+#~ msgid "Balusters fill the space between the posts. Spread evenly keeps them no more than this far apart. The other choices keep them exactly this far apart, starting from the start, the centre or the end of each bay, moved by the pattern offset. Only one in each bay places a single baluster, so you can build your own pattern from several."
+#~ msgstr "Балясини заповнюють простір між стійками. Рівномірно розподіляючи їх на відстані один від одного. Інші варіанти тримають їх на такій відстані одна від одної, починаючи від початку, центру або кінця кожної зони, переміщуючи зсув візерунка. Лише один у кожній бухті розміщує одну балясину, тому ви можете створити власний візерунок із кількох."
+#: crates/ui-egui/src/asset_manager.rs:187
+#~ msgid "Check it to export or delete it"
+#~ msgstr "Поставте прапорець, щоб експортувати або видалити"
+#: crates/ui-egui/src/lib.rs:10507
+#~ msgid "Click a wall to place the door. Space flips the hinge; the pointer's side of the wall sets the swing."
+#~ msgstr "Клацніть на стіну, щоб розташувати двері. Space flips the hinge; сторона вказівника стіни встановлює гойдалку."
+#: crates/ui-egui/src/properties.rs:5799
+#~ msgid "Edit Type…"
+#~ msgstr ""
+#: crates/ui-egui/src/editor.rs:1082
+#~ msgid "How far apart the coordinate grid's points are, in the family's millimetres (1 mm by default)"
+#~ msgstr "Відстань одна від одної між точками координатної сітки в міліметрах сімейства (1 мм за замовчуванням)"
+#: crates/ui-egui/src/railingtype.rs:381
+#~ msgid "Only one in each bay"
+#~ msgstr "Тільки по одному в кожній бухті"
+#: crates/ui-egui/src/properties.rs:5752
+#~ msgid "Parameters you can put in braces (for example {View Name}), with this view's values:"
+#~ msgstr ""
+#: crates/ui-egui/src/adaptive_editor.rs:14
+#: crates/ui-egui/src/adaptive_editor.rs:22
+#~ msgid "Position (mm)"
+#~ msgstr "Позиція (мм)"
+#: crates/ui-egui/src/editor/sketch.rs:2162
+#~ msgid "Profile 1: sketch the profile at the path's start, square to it"
+#~ msgstr "Профіль 1: намалюйте профіль на початку шляху під кутом до нього"
+#: crates/ui-egui/src/editor/sketch.rs:2164
+#~ msgid "Profile 2: sketch the profile at the path's end, square to it"
+#~ msgstr "Профіль 2: намалюйте профіль у кінці доріжки під кутом до нього"
+#: crates/ui-egui/src/editor/sketch.rs:1921
+#~ msgid "Sketch Path or Pick Path for the path, Edit Profile for the profile; Finish Edit Mode makes the sweep."
+#~ msgstr "Ескізний шлях або підібрати шлях, Редагувати профіль для профілю; Готовий режим редагування робить ковтання."
+#: crates/ui-egui/src/editor/sketch.rs:1919
+#~ msgid "Sketch Path or Pick Path for the path, Profile 1 and Profile 2 for its ends; Finish Edit Mode makes the swept blend."
+#~ msgstr "Ескізний шлях або підберіть шлях, профіль 1 і профіль 2 для його закінчення; режим оздоблювального редагування робить блендер."
+#: crates/ui-egui/src/lib.rs:10487
+#~ msgid "Space flips the hand or facing; the flip controls on the plan do the same."
+#~ msgstr "Простір застібає руку або облицювання; контроль за фіксатором на плані робимо однаково."
+#: crates/ui-egui/src/editor/document.rs:853
+#~ msgid "Swept Blend: a path of one line or arc, and a profile at each end, blended along it"
+#~ msgstr "Swept Blend: шлях однієї лінії або дуги, і профіль в кожному кінці, змішаний по ньому"
+#: crates/ui-egui/src/lib.rs:10492
+#~ msgid "This door has no swing to flip."
+#~ msgstr "Цей двері не має гойдалки для застібки."
+#: crates/ui-egui/src/lib.rs:10505
+#~ msgid "This door has no swing to flip. Click a wall to place it."
+#~ msgstr "Цей двері не має гойдалки для застібки. Натисніть на стіну, щоб розмістити його."
+#: crates/ui-egui/src/properties.rs:5779
+#~ msgid "Title Text Type"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:1693
+#~ msgid "`{}` is not a number from {} to {}"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:1664
+#~ msgid "`{}` is not a pen from 0 to {}"
+#~ msgstr ""
+#: crates/ui-egui/src/reinforce.rs:421
+#: crates/ui-rune/src/discipline/reinforce.rs:248
+#~ msgid "Select a beam, a column, a footing or a floor to reinforce first."
+#~ msgstr "Спочатку виберіть балку, колону, фундамент або підлогу, які потрібно армувати."
+#: crates/ui-egui/src/reinforce.rs:429
+#: crates/ui-rune/src/discipline/reinforce.rs:251
+#~ msgid "Select elements of one kind: all beams, all columns, all footings or all floors."
+#~ msgstr "Виберіть елементи одного типу: усі балки, усі колони, усі фундаменти або всі перекриття."
+#: crates/ui-egui/src/lib.rs:11129
+#~ msgid "Click an edge of a roof's footprint: it stands upright, a gable end; click it again to slope it."
+#~ msgstr "Click an edge of a roof's footprint: it stands upright, a gable end; клацніть його ще раз, щоб змінити нахил."
+#: crates/ui-egui/src/lib.rs:9640
+#~ msgid "Gable Edge"
+#~ msgstr "Гейбл Едж"
+#: crates/ui-egui/src/lib.rs:9639
+#~ msgid "Gable Edge: click an edge of a roof's footprint to stand it upright, a gable end; click again to slope it"
+#~ msgstr "Край фронтону: клацніть край відбитка даху, щоб поставити його вертикально, торець фронтону; натисніть ще раз, щоб змінити його"
+#: crates/core/src/codes.rs:661
+#~ msgid "The flow method, the maximum speed, the minimum pressure at a fixture, and the equivalent lengths of pipes and fittings."
+#~ msgstr "Метод потоку, максимальна швидкість, мінімальний тиск на фіксацію, а еквівалентні довжини труб і фітингів."
+#: crates/ui-egui/src/properties.rs:8239
+#~ msgid "Adds to the project: {}"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/sketch.rs:1176
+#~ msgid "A filled region of a family is drawn with lines, arcs and circles: draw this one with them."
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:8519
+#~ msgid "Annotation Symbol: click in a plan, a section or a drafting view to place the family and type in the Options Bar"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:11263
+#~ msgid "Click where the annotation symbol goes; the Options Bar names its family and type."
+#~ msgstr ""
+#: crates/ui-egui/src/editor/sketch.rs:2114
+#~ msgid "Draw the path: lines and arcs end to end, open or closed; then Finish Edit Mode."
+#~ msgstr "Намалюйте шлях: лінії та дуги впритул, розімкнуті чи закриті; потім завершити режим редагування."
+#: crates/ui-egui/src/editor/sketch.rs:2287
+#~ msgid "Finish Edit Mode: the path, lines and arcs end to end, back to the sweep"
+#~ msgstr "Завершити режим редагування: шлях, лінії та дуги від кінця до кінця, назад до розгортки"
+#: crates/ui-egui/src/lib.rs:10373
+#~ msgid "No annotation families: make one in the Family Editor, of category Annotation."
+#~ msgstr ""
+#: crates/ui-egui/src/editor/symbol_edit.rs:189
+#~ msgid "Offset takes a symbol's lines and arcs."
+#~ msgstr ""
+#: crates/ui-egui/src/pictures.rs:362
+#~ msgid "Pictures go in floor plans, sections, elevations and sheets: open one, then drop them there."
+#~ msgstr "Зображення розміщують на планах поверхів, розрізах, фасадах і аркушах: відкрийте один із них і перетягніть їх туди."
+#: crates/ui-egui/src/pictures.rs:296
+#: crates/ui-egui/src/pictures.rs:300
+#~ msgid "Pictures go in floor plans, sections, elevations and sheets: open one, then paste."
+#~ msgstr "Зображення розміщують на планах поверхів, розрізах, фасадах і аркушах: відкрийте один із них і вставте."
+#: crates/ui-egui/src/lib.rs:3555
+#~ msgid "Place Annotation Symbol"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/sketch.rs:2330
+#~ msgid "Sketch Path: draw the path on the work plane, lines and arcs end to end"
+#~ msgstr "Ескізний шлях: намалювати шлях на робочій площині, лінії і дуги кінець"
+#: crates/ui-egui/src/editor/symbol_edit.rs:129
+#~ msgid "Split Element takes a line: an arc, a text or a region stays whole."
+#~ msgstr ""
+#: crates/ui-egui/src/editor/symbol_edit.rs:73
+#~ msgid "Trim/Extend takes a straight line of two points: an arc, a region or a line of more points stays as it is."
+#~ msgstr ""
+#: crates/core/src/commands.rs:3252
+#~ msgid "Graphic Legend"
+#~ msgstr ""
+#: crates/ui-egui/src/canvas.rs:5901
+#: crates/ui-egui/src/lib.rs:11078
+#: crates/ui-egui/src/paper.rs:440
+#~ msgid "Graphic Legend is placed in a drafting view: open one from the Project Browser."
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:8588
+#~ msgid "Graphic Legend: click in a drafting view to place the front elevation of the door or window in the Options Bar"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:3621
+#~ msgid "Place Graphic Legend"
+#~ msgstr ""
+#: crates/ui-egui/src/lang.rs:452
+#~ msgctxt "category"
+#~ msgid "Graphic Legend"
+#~ msgstr ""
+#: crates/ui-egui/src/lang.rs:452
+#~ msgctxt "category-plural"
+#~ msgid "Graphic Legends"
+#~ msgstr ""
 
 #: crates/ui-egui/src/notes.rs:614
 #~ msgid "Border Line Weight"
