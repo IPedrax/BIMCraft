@@ -180,7 +180,7 @@ the bars at their new places are checked against one another for the clearance.
 The check (`reinforce/norm.rs`). `check` names a structural code's Concrete section by its `standard` (`ConcreteRules`): the project's
 structural code's, with its amendments and changes, else one of the project's own codes', else BIMCraft's library's, read as `nbr6118:2014` is
 NBR 6118's (letters and digits, any case, any edition). The library has NBR 6118:2023 (`structural/nbr-6118.json`, what a project that chose nothing
-is held to, checked against the standard's text) and EN 1992-1-1's recommended values (`structural/eurocode.json`). One set of checks reads either, and a third standard is a data
+is held to, checked against the standard's text; the 2014 edition stays as `structural/nbr-6118@2014.json` for the projects pinned to it) and EN 1992-1-1's recommended values (`structural/eurocode.json`). One set of checks reads either, and a third standard is a data
 file: a country's National Annex is an amendment over the Eurocode that holds only the sections it changes. The library has Romania's
 (`structural/ro-na.json`, SR EN 1992-1-1:2004/NB:2008 over EN 1992-1-1:2004: Δc_dev of 5 mm for a slab, a column's least bar and steel
 and its stirrups' spacing, a slab's bar spacing; `dc_dev_slab` is the computed cover's rule for a slab's own Δc_dev), read from the annex's

@@ -2011,6 +2011,11 @@ fn nbr_6118_2023_anchors_a_bar_by_its_steel_its_bond_and_the_concrete() {
     // CA-60's η1 is 1.0 in the 2023 edition: 8 mm at fyk 600, 2 x 521.7 / 1.282 = 814 mm.
     let text = notes(&mut s, arm(json!({"count": 3, "diameter": 8}), None, json!({"start": 400}), json!({"fyk": 600, "grade": "CA-60"})));
     assert!(text.contains("814 mm"), "{text}");
+    // The grade as a user may write it is the same steel.
+    for grade in ["ca-60", "CA 60", "ca60"] {
+        let text = notes(&mut s, arm(json!({"count": 3, "diameter": 8}), None, json!({"start": 400}), json!({"fyk": 600, "grade": grade})));
+        assert!(text.contains("814 mm"), "{grade}: {text}");
+    }
     // In a beam 330 mm deep the top bars are 292 mm over its bottom, within 30 cm of it: good bond, 603 mm.
     let t = crate::model::RunType { width: 200.0, depth: 330.0, ..Default::default() };
     s.model_mut().types.runs.entry("beam".into()).or_default().insert("Low".into(), t);
@@ -2085,6 +2090,33 @@ fn nbr_6118_2023_skin_bars_are_200_mm_apart_at_most_with_no_d_over_3() {
     assert_eq!(findings(&run(&mut s, "reinforce", arm(200.0))), json!([]));
 }
 
+/// A project pinned to NBR 6118:2014 keeps its rules: skin bars at most d/3 apart, and no bond, anchorage or lap.
+#[test]
+fn a_project_pinned_to_nbr_6118_2014_keeps_that_editions_rules() {
+    use crate::codes::Discipline;
+    let mut s = Session::new();
+    let r = run(&mut s, "building_code", json!({"discipline": "structural", "set": "nbr-6118"}));
+    assert_eq!(r["editions"], json!({"nbr-6118": "2023"}), "{r}");
+    s.model_mut().codes.structural.editions.insert("nbr-6118".into(), "2014".into());
+    assert_eq!(s.model.codes.editions_gone(Discipline::Structural), []);
+    assert_eq!(s.model.codes.find(Discipline::Structural, "nbr-6118").map(|c| c.edition.as_str()), Some("2014"));
+    let t = crate::model::RunType { width: 200.0, depth: 750.0, ..Default::default() };
+    s.model_mut().types.runs.entry("beam".into()).or_default().insert("Skin".into(), t);
+    let host = ids(&run(&mut s, "beam", json!({"points": [[0, 8000], [6000, 8000]], "type": "Skin"})))[0];
+    let r = run(
+        &mut s,
+        "reinforce",
+        json!({
+            "host": host, "cover": 25, "bottom": {"count": 3, "diameter": 16}, "top": {"count": 2, "diameter": 12.5},
+            "stirrup": {"diameter": 5, "spacing": 150}, "skin": {"diameter": 16, "spacing": 300}, "anchor": {"start": 100},
+            "check": "NBR 6118", "aggressiveness": 1, "fck": 25, "fyk": 500
+        }),
+    );
+    let text = r["notes"].to_string();
+    assert!(text.contains("225 mm apart, over the d/3 or 200 mm limit"), "{r}");
+    assert!(!text.contains("lbd") && r["not_checked"].to_string().contains("anchorage"), "{r}");
+}
+
 /// NBR 6118:2023's slab bars (20.1): the main ones at most min(2 h, 20 cm) apart, the secondary ones at most 33 cm and at least
 /// 20 % of the main ones. The lighter layer of a face is taken as secondary, and the reply says so where that matters.
 #[test]
@@ -2124,6 +2156,20 @@ fn nbr_6118_2023_lets_a_slabs_secondary_bars_go_to_33_cm_and_asks_20_percent_of_
         "reinforce",
         json!({"host": square, "cover": 20, "check": "NBR 6118", "aggressiveness": 1, "bottom": {"x": mesh, "y": mesh}}),
     );
+    let text = r["notes"].to_string();
+    assert!(text.contains("the bottom x bars are 246 mm apart") && text.contains("the bottom y bars are 246 mm apart"), "{r}");
+    assert!(!r["not_checked"].to_string().contains("secondary"), "{r}");
+    // A narrow hole between two y bars cuts three x bars in two: the layers are still alike, and both still main ones.
+    let holed = slab(
+        &mut s,
+        json!({"boundary": [[0, 20000], [3000, 20000], [3000, 23000], [0, 23000]], "openings": [[[110, 20200], [140, 20200], [140, 20820], [110, 20820]]]}),
+    );
+    let r = run(
+        &mut s,
+        "reinforce",
+        json!({"host": holed, "cover": 20, "check": "NBR 6118", "aggressiveness": 1, "bottom": {"x": mesh, "y": mesh}}),
+    );
+    assert_eq!((on(&s, holed, "bottom x").len(), on(&s, holed, "bottom y").len()), (16, 13), "{r}");
     let text = r["notes"].to_string();
     assert!(text.contains("the bottom x bars are 246 mm apart") && text.contains("the bottom y bars are 246 mm apart"), "{r}");
     assert!(!r["not_checked"].to_string().contains("secondary"), "{r}");

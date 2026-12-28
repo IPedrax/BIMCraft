@@ -672,7 +672,8 @@ impl Norm {
             rows.push((name, bars.iter().filter(|b| b.layer == name).filter_map(|b| Some((across(name, b)?, b.diameter))).collect()));
             let gap = widest(bars.iter().filter(|b| b.layer == name).filter_map(|b| across(name, b)).collect());
             let other = if name.ends_with('x') { name.replace(" x", " y") } else { name.replace(" y", " x") };
-            let lighter = per_metre(name).zip(per_metre(&other)).filter(|(mine, main)| mine < main);
+            // Alike within rounding (a hole that cuts some bars in two) is not lighter.
+            let lighter = per_metre(name).zip(per_metre(&other)).filter(|(mine, main)| *mine < *main * (1.0 - EPS));
             if let (Some(most), Some(share), Some((mine, main))) = (r.secondary_spacing_max, r.secondary_share, lighter) {
                 if mine < share * main - EPS {
                     notes.push(format!(

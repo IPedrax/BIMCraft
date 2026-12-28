@@ -25,6 +25,7 @@ files! {
     "architectural/qcvn-06-2022.json",
     "structural/generic.json",
     "structural/nbr-6118.json",
+    "structural/nbr-6118@2014.json",
     "structural/eurocode.json",
     "structural/ro-na.json",
     "structural/tcvn-5574-2018.json",

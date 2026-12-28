@@ -43,7 +43,7 @@
    "spacing": {"horizontal": {"mm": 20.0, "bars": 1.0, "aggregate": 1.2, "plus": 0.0}, "vertical": {"mm": 20.0, "bars": 1.0, "aggregate": 0.5, "plus": 0.0}},
    "items": {
     "cover": "7.4.7.2", "beam_ratio": "17.3.5.2", "beam_skin": "17.3.5.2.3", "beam_stirrup": "18.3.3.2",
-    "column_bars": "18.4.2.1", "column_ratio": "17.3.5.3", "column_spacing": "18.4.2.2", "column_stirrup": "18.4.3", "floor": "20.1",
+    "column_bars": "18.4.2.1 and 18.4.2.2", "column_ratio": "17.3.5.3", "column_spacing": "18.4.2.2", "column_stirrup": "18.4.3", "floor": "20.1",
     "spacing": "18.3.2.2 and 18.4.2.2", "anchorage": "9.4.2.5", "lap": "9.5.2.2", "lap_bar_max": "9.5.2"
    }
   }
