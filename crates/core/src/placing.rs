@@ -159,6 +159,17 @@ impl Model {
         faces
     }
 
+    /// `r`, or where a line `prefer` names lies in the same place across its wall, that one: a core's face on the wall's centre
+    /// line, say. Itself for a point, and for what isn't a wall's.
+    pub fn as_preferred(&self, r: Reference, prefer: Prefer) -> Reference {
+        let wall = self.elements.id(r.id).and_then(|id| self.wall(id)).filter(|_| r.point.is_none());
+        let Some(w) = wall else { return r };
+        let faces = prefer.faces();
+        let there = |face: &&Face| self.depth_of(w, r.face, **face).is_some_and(|by| by <= TOL);
+        let face = if faces.contains(&r.face) { r.face } else { faces.iter().find(there).copied().unwrap_or(r.face) };
+        Reference { face, ..r }
+    }
+
     /// How far behind wall `w`'s face `near` its line `face` lies.
     fn depth_of(&self, w: &Wall, near: Face, face: Face) -> Option<f64> {
         let off = |face| walls::reference_offset(self, w, face).and_then(Result::ok);

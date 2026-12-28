@@ -984,6 +984,27 @@ fn a_walls_lines_are_gone_through_in_the_order_they_stand_as_a_temporary_dimensi
 }
 
 #[test]
+fn the_lines_of_a_walls_thickness_dimension_come_in_one_order_wherever_the_wall_stands() {
+    use crate::model::Face;
+    let order = |x: i32| {
+        let mut s = Session::new();
+        let wall = made(&run(&mut s, "wall", json!({"points": [[x, 0], [x, 4000]], "type": "Exterior - 300mm"})));
+        let refs = json!([{"id": wall, "face": "left"}, {"id": wall, "face": "right"}]);
+        let id = made(&run(&mut s, "dimension", json!({"refs": refs, "at": [x, -2000]})));
+        let Some(Element::Dimension(d)) = s.model.elements.get(id) else { panic!("no dimension") };
+        let mut d = d.clone();
+        let at = d.refs.iter().position(|r| r.face == Face::Right).unwrap();
+        let mut offs = Vec::new();
+        for _ in 0..5 {
+            d.refs[at] = s.model.next_reference(&d, at).unwrap();
+            offs.push((s.model.reference_line(&d.refs[at]).unwrap().0.0 - f64::from(x)).round());
+        }
+        offs
+    };
+    assert_eq!(order(-9000), order(9000));
+}
+
+#[test]
 fn the_next_line_of_a_window_is_its_left_jamb_then_its_right_and_a_wall_passes_what_is_measured() {
     use crate::model::{Face, Reference};
     let mut s = Session::new();

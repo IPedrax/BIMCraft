@@ -1054,14 +1054,15 @@ fn each_click_on_a_witness_lines_grip_goes_on_to_the_next_line_of_its_wall() {
         assert_eq!((d.refs[0], d.gap(&d.refs[1])), (line, Some(700.0)), "{}", h.state().status.text);
         assert_eq!(h.state().selection, vec![id]);
         got.push(d.refs[1].face);
-        if d.refs[1].face == Face::Centre {
+        // The core's outer face lies on the centre line, and Prefer names the core's faces.
+        if d.refs[1].face == Face::CoreLeft {
             break;
         }
     }
     // On to the far face, round to the near one and through its layers back, each line once.
     let place = |f: Face| got.iter().position(|x| *x == f);
     assert!(place(Face::CoreRight) < place(Face::Right) && place(Face::Right).map(|i| i + 1) == place(Face::Left), "{got:?}");
-    assert!(got.last() == Some(&Face::Centre) && got.iter().any(|f| matches!(f, Face::Layer(_))), "{got:?}");
+    assert!(got.last() == Some(&Face::CoreLeft) && got.iter().any(|f| matches!(f, Face::Layer(_))), "{got:?}");
     assert!(h.state().dimension_text_dialog.is_none(), "two quick clicks are two steps");
     // A click on the other grip changes nothing; one a line has nowhere to go from says so.
     let before = dimension(&h, id);
@@ -1535,4 +1536,55 @@ fn tab_on_a_placed_dimensions_grip_names_the_next_line_and_a_click_takes_it() {
     click_at(&mut h, at);
     assert_eq!(dimension(&h, id).refs[1].face, shown[1], "the click takes what was shown");
     assert_eq!(h.state().session.history().len(), steps + 1);
+    // Tab all the way round is back on the line it has, which a click doesn't take again: it goes on from there.
+    let now = dimension(&h, id).refs[1];
+    h.hover_at(at);
+    h.run();
+    let tabs = (1..12).find(|_| {
+        key(&mut h, Key::Tab);
+        h.state().canvas.witness_step.is_none()
+    });
+    assert!(tabs.is_some_and(|n| n > 2), "{tabs:?}");
+    click_at(&mut h, at);
+    assert_ne!(dimension(&h, id).refs[1], now);
+}
+
+#[test]
+fn a_drag_from_where_a_grip_was_clicked_is_still_the_grips_though_it_went_on() {
+    use bimcraft_core::model::Face;
+    let mut h = app(TWO_LINES);
+    let (id, wall) = (ids(&h, "dimension")[0], ids(&h, "wall")[0]);
+    let guid = h.state().session.model.guid(wall);
+    let line = dimension(&h, id).refs[0];
+    h.state_mut().run("dimension", json!({"id": id, "refs": [line, bimcraft_core::model::Reference::line(guid, Face::Right)]}));
+    let level = h.state().session.model.levels()[0].0;
+    // Near enough that the wall's lines lie farther apart than a pick reaches.
+    h.state_mut().canvas.centre(level, P2(6000.0, 0.0));
+    wall_across(&mut h, 240.0);
+    h.state_mut().selection = vec![id];
+    // On the wall, where a drag that isn't the grip's would move it.
+    h.state_mut().run("dimension", json!({"id": id, "at": [5000, 200]}));
+    h.run();
+    let (at, before) = (h.state().screen(witness_tick(&h, id, 1)), walls(&h));
+    let press = |h: &mut Harness<BimApp>, at: Pos2, pressed: bool| {
+        h.event(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        h.run();
+    };
+    h.hover_at(at);
+    h.run();
+    press(&mut h, at, true);
+    press(&mut h, at, false);
+    let on = h.state().screen(witness_tick(&h, id, 1));
+    assert!(on.distance(at) > 12.0, "it went on from under the pointer: {on:?} {at:?}");
+    for _ in 0..60 {
+        h.step();
+    }
+    press(&mut h, at, true);
+    for t in [10.0, 20.0, 30.0] {
+        h.hover_at(at + vec2(0.0, t));
+        h.run();
+    }
+    assert!(h.state_mut().canvas.cancel_dimension_drag(), "the drag is its witness line's");
+    press(&mut h, at + vec2(0.0, 30.0), false);
+    assert_eq!((h.state().selection.clone(), walls(&h)), (vec![id], before));
 }

@@ -4450,9 +4450,7 @@ impl BimApp {
             self.canvas.prior = None;
             if outline_walls || self.ac.marquee {
                 self.canvas.drag = Some(Drag::Box(o));
-            } else if let Some((id, dim)) = self.witness_dimension(&model, key)
-                && let Some((reference, grip)) = witness_grip_at(&model, &view, dim, o)
-            {
+            } else if let Some((id, _, reference, grip)) = self.placed_witness_at(&model, &view, key, o) {
                 self.canvas.witness_tab = (None, 0);
                 self.canvas.drag = Some(match grip {
                     Grip::Target => Drag::Witness { id, key, reference },

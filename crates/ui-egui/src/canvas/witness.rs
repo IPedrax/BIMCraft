@@ -882,6 +882,11 @@ impl BimApp {
         }
         if lit {
             let on = step.unwrap_or(g.on);
+            // Two lines in one place go by the name Prefer gives.
+            let called = match on {
+                On::Line(r) => On::Line(b.m.as_preferred(r, self.dim_prefer)),
+                on => on,
+            };
             // The drawing's own line, lit; a thin one where none is drawn, as down a wall's middle.
             for r in self.measured(b.m, b.id, g.of, on) {
                 if !light(&b.p, b.m, None, b.shown.1, b.shown.0, &r, self.thin, canvas_pal().hover)
@@ -891,7 +896,7 @@ impl BimApp {
                 }
             }
             let at = if held { ui.input(|i| i.pointer.latest_pos()).unwrap_or(g.at) } else { g.at };
-            tag(&b.p, at + vec2(14.0, -14.0), Align2::LEFT_BOTTOM, name(b.m, on));
+            tag(&b.p, at + vec2(14.0, -14.0), Align2::LEFT_BOTTOM, name(b.m, called));
         }
         // Hollow on the drawing's own ground, so it reads as a thing to take and not as a tick; filled and larger under the pointer.
         let ink = canvas_pal();

@@ -250,7 +250,9 @@ impl BimApp {
         if let (Some(slot), Some(to)) = (shown.refs.get_mut(at), step) {
             *slot = to;
         }
-        self.canvas.witness_step = m.next_reference(&shown, at).map(|to| (id, of, to));
+        // Come round to the line it is on, there is nothing for a click to take there but the next, as before Tab.
+        let to = m.next_reference(&shown, at).map(|to| m.as_preferred(to, self.dim_prefer));
+        self.canvas.witness_step = to.filter(|to| *to != m.as_preferred(of, self.dim_prefer)).map(|to| (id, of, to));
         true
     }
 
@@ -290,7 +292,7 @@ impl BimApp {
         let step = self.placed_step(id, old);
         self.canvas.witness_step = None;
         let Some(at) = dim.refs.iter().position(|r| *r == old) else { return true };
-        let Some(next) = step.or_else(|| m.next_reference(dim, at)) else {
+        let Some(next) = step.or_else(|| m.next_reference(dim, at)).map(|to| m.as_preferred(to, self.dim_prefer)) else {
             let text = t("There is no other line here for this witness line to measure to").to_string();
             self.status = Status { text, ..Status::default() };
             return true;

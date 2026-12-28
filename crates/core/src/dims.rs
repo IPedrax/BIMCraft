@@ -37,8 +37,9 @@ impl Model {
             stations.len() == trial.refs.len() && stations.windows(2).all(|w| w[1].0 - w[0].0 > 1e-6)
         };
         if let Some(w) = self.elements.id(old.id).and_then(|id| self.wall(id)) {
-            let others: Vec<f64> =
-                d.refs.iter().filter(|r| r.id != old.id).filter_map(|r| Some(self.reference_line(r).ok()?.0.dot(along))).collect();
+            // This wall's other lines too: a dimension of its thickness has nothing else.
+            let others = d.refs.iter().enumerate().filter(|(i, _)| *i != at);
+            let others: Vec<f64> = others.filter_map(|(_, r)| Some(self.reference_line(r).ok()?.0.dot(along))).collect();
             let rest = others.iter().sum::<f64>() / others.len().max(1) as f64;
             let off = |face| self.reference_line(&Reference { face, ..old }).map_or(f64::MAX, |(a, _)| (a.dot(along) - rest).abs());
             let near = if off(Face::Left) <= off(Face::Right) { Face::Left } else { Face::Right };
