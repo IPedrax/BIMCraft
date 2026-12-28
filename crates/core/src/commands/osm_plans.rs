@@ -1,11 +1,11 @@
 //! `osm_floor_plans`: what OpenStreetMap maps inside the buildings an import brought in (`osm::indoor`), made into each building's
-//! levels, partitions, doors and rooms.
+//! levels, partitions, doors, windows and rooms.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
     MAX_FILE, Mapped, OSM_CREDIT, R, Session, Value, bad, building_shell, credit_data, cut_doors, declare_text, delete_ids, flag, flag_or,
-    ids_param, json, level, num, only, param_number, read_text_file, room, room_separator, string, wall,
+    ids_param, json, level, num, only, param_number, read_text_file, room, room_separator, string, wall, window,
 };
 use crate::geo::{Bbox, Projector};
 use crate::geom::{self, P2, Region};
@@ -28,6 +28,14 @@ const DOOR_REACH: f64 = 400.0;
 /// How wide a passage and a column are where nothing says, mm.
 const PASSAGE: f64 = 900.0;
 const COLUMN: f64 = 400.0;
+/// A window's width where nothing says, mm; its height and its sill as shares of a storey's.
+const WINDOW: f64 = 1000.0;
+const WINDOW_HEIGHT: f64 = 0.5;
+const WINDOW_SILL: f64 = 0.3;
+/// The lowest a window is made, mm: one its wall's top leaves less of is left out.
+const LOWEST_WINDOW: f64 = 100.0;
+/// The most window types an import makes.
+const MAX_WINDOW_TYPES: usize = 64;
 /// Levels nearer than this are one, mm.
 const SAME_LEVEL: f64 = 10.0;
 
@@ -41,6 +49,15 @@ struct Building {
 impl Building {
     fn holds(&self, p: P2) -> bool {
         self.masses.iter().any(|(_, ms)| geom::contains(&ms.footprint(), p))
+    }
+
+    /// How far `p` is from the building's outline, mm.
+    fn off(&self, p: P2) -> f64 {
+        let edges = |ring: Vec<P2>| {
+            let next: Vec<P2> = ring.iter().cycle().skip(1).take(ring.len()).copied().collect();
+            ring.into_iter().zip(next).map(|(a, z)| geom::dist_to_segment(p, a, z)).fold(f64::MAX, f64::min)
+        };
+        self.masses.iter().map(|(_, ms)| edges(ms.footprint())).fold(f64::MAX, f64::min)
     }
 }
 
@@ -212,7 +229,7 @@ fn made_before(m: &Model, b: &Building) -> Vec<Id> {
 
 pub(super) fn osm_floor_plans(s: &mut Session, p: &Value) -> R {
     let c = "osm_floor_plans";
-    only(c, p, &["ids", "id", "path", "data", "storey_height", "type", "shell", "doors", "rooms", "replace"])?;
+    only(c, p, &["ids", "id", "path", "data", "storey_height", "type", "shell", "doors", "windows", "rooms", "replace"])?;
     let ids = ids_param(c, &s.model, p)?;
     let all = buildings(c, &s.model, &ids)?;
     let told = match num(c, p, "storey_height")? {
@@ -225,6 +242,7 @@ pub(super) fn osm_floor_plans(s: &mut Session, p: &Value) -> R {
         None => partition_type(&s.model).ok_or_else(|| bad(c, "the project has no wall type for partitions: `type` makes one"))?,
     };
     let (shell, doors, rooms) = (flag_or(c, p, "shell", true)?, flag_or(c, p, "doors", true)?, flag_or(c, p, "rooms", true)?);
+    let windows = flag_or(c, p, "windows", true)?;
     let replace = flag(c, p, "replace")?;
     if !replace && let Some(b) = all.iter().find(|b| !made_before(&s.model, b).is_empty()) {
         return Err(bad(c, format!("{} has floor plans already: `replace: true` takes them away and makes them again", b.osm_id)));
@@ -296,23 +314,37 @@ pub(super) fn osm_floor_plans(s: &mut Session, p: &Value) -> R {
             None => elsewhere += 1,
         }
     }
-    if inside.iter().all(Vec::is_empty) {
+    // A window is of the building it is in, else of the one whose outline it is on.
+    let mut glazed: Vec<Vec<(&indoor::Window, P2)>> = all.iter().map(|_| Vec::new()).collect();
+    for w in indoor.windows.iter().filter(|_| windows) {
+        let Some(at) = point(&w.at) else { continue };
+        let on = || all.iter().map(|b| b.off(at)).enumerate().filter(|(_, d)| *d <= DOOR_REACH).min_by(|a, b| a.1.total_cmp(&b.1));
+        if let Some(list) = all.iter().position(|b| b.holds(at)).or_else(|| on().map(|(i, _)| i)).and_then(|i| glazed.get_mut(i)) {
+            list.push((w, at));
+        }
+    }
+    if glazed.iter().flatten().map(|(w, _)| w.levels.len()).sum::<usize>() > MAX_MADE {
+        return Err(bad(c, format!("more than {MAX_MADE} windows: give fewer buildings")));
+    }
+    if inside.iter().all(Vec::is_empty) && glazed.iter().all(Vec::is_empty) {
         return Err(bad(
             c,
-            "OpenStreetMap has no rooms mapped inside this building (`indoor=room` and the like): there is nothing to make a floor plan of",
+            "OpenStreetMap has no rooms mapped inside this building (`indoor=room` and the like), and no windows: there is nothing to make a floor plan of",
         ));
     }
-    for (name, categories) in [(PLAN, &["wall", "door", "room", "column"][..]), ("OSM Id", &["room", "door"]), ("OSM Room", &["room"])] {
+    for (name, categories) in
+        [(PLAN, &["wall", "door", "window", "room", "column"][..]), ("OSM Id", &["room", "door", "window"]), ("OSM Room", &["room"])]
+    {
         for category in categories {
             declare_text(s.model_mut(), name, category).map_err(|why| bad(c, why))?;
         }
     }
     let mut reports = Vec::new();
     let mut notes: Vec<String> = Vec::new();
-    let (mut walls_made, mut doors_made, mut rooms_made, mut removed) = (0usize, 0usize, 0usize, 0usize);
+    let (mut walls_made, mut doors_made, mut windows_made, mut rooms_made, mut removed) = (0usize, 0usize, 0usize, 0usize, 0usize);
     let mut selected: Vec<Id> = Vec::new();
-    for (b, spaces) in all.iter().zip(&inside) {
-        if spaces.is_empty() {
+    for ((b, spaces), glazed) in all.iter().zip(&inside).zip(&glazed) {
+        if spaces.is_empty() && glazed.is_empty() {
             notes.push(format!("{}: nothing is mapped inside it", b.osm_id));
             continue;
         }
@@ -329,13 +361,14 @@ pub(super) fn osm_floor_plans(s: &mut Session, p: &Value) -> R {
                 notes.extend(made["notes"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string));
             }
         }
-        let report = plan_building(s, c, b, spaces, &indoor, &map, &Ask { told, type_name: &type_name, doors, rooms })?;
+        let report = plan_building(s, c, b, spaces, glazed, &indoor, &map, &Ask { told, type_name: &type_name, doors, rooms })?;
         let count = |k: &str| report[k].as_u64().unwrap_or(0) as usize;
         walls_made += count("walls");
         doors_made += count("doors");
+        windows_made += count("windows");
         rooms_made += count("rooms");
-        if walls_made + doors_made + rooms_made > MAX_MADE {
-            return Err(bad(c, format!("more than {MAX_MADE} walls, doors and rooms: give fewer buildings")));
+        if walls_made + doors_made + windows_made + rooms_made > MAX_MADE {
+            return Err(bad(c, format!("more than {MAX_MADE} walls, doors, windows and rooms: give fewer buildings")));
         }
         notes.extend(report["notes"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|n| format!("{}: {n}", b.osm_id)));
         selected.extend(report["levels"].as_array().into_iter().flatten().filter_map(|l| l["id"].as_u64()));
@@ -350,7 +383,7 @@ pub(super) fn osm_floor_plans(s: &mut Session, p: &Value) -> R {
     selected.dedup();
     let credit = fetched.as_mut().and_then(|f| f.as_object_mut()?.remove("attribution")).unwrap_or(json!(OSM_CREDIT));
     let mut out = json!({
-        "buildings": reports, "walls": walls_made, "doors": doors_made, "rooms": rooms_made, "removed": removed, "levels": selected,
+        "buildings": reports, "walls": walls_made, "doors": doors_made, "windows": windows_made, "rooms": rooms_made, "removed": removed, "levels": selected,
         "elsewhere": elsewhere, "skipped": indoor.skipped.len(), "skipped_list": skipped, "notes": notes, "type": type_name,
         "attribution": credit,
     });
@@ -368,13 +401,24 @@ struct Ask<'a> {
     rooms: bool,
 }
 
-/// The levels, partitions, doors and rooms of one building.
-fn plan_building(s: &mut Session, c: &str, b: &Building, spaces: &[Placed], indoor: &Indoor, map: &Projector, ask: &Ask) -> R {
+/// The levels, partitions, doors, windows and rooms of one building.
+#[allow(clippy::too_many_arguments)]
+fn plan_building(
+    s: &mut Session,
+    c: &str,
+    b: &Building,
+    spaces: &[Placed],
+    glazed: &[(&indoor::Window, P2)],
+    indoor: &Indoor,
+    map: &Projector,
+    ask: &Ask,
+) -> R {
     let Some((_, first)) = b.masses.first() else { return Err(bad(c, format!("{} has no mass", b.osm_id))) };
     let ground = s.model.elevation(first.level);
     let rise = rise(&s.model, b, ask.told);
     let height = rise - slab(&s.model, b);
-    let mut storeys: Vec<f64> = spaces.iter().flat_map(|p| p.space.levels.iter().copied()).collect();
+    let mut storeys: Vec<f64> =
+        spaces.iter().flat_map(|p| &p.space.levels).chain(glazed.iter().flat_map(|(w, _)| &w.levels)).copied().collect();
     storeys.sort_by(f64::total_cmp);
     storeys.dedup();
     if storeys.len() > indoor::MAX_LEVELS {
@@ -404,6 +448,7 @@ fn plan_building(s: &mut Session, c: &str, b: &Building, spaces: &[Placed], indo
     let mut numbers: BTreeSet<String> =
         s.model.elements.values().filter_map(|e| if let Element::Room(r) = e { Some(r.number.clone()) } else { None }).collect();
     let (mut wall_count, mut door_count, mut room_count, mut separators, mut column_count, mut passages) = (0, 0, 0, 0, 0, 0);
+    let mut window_count = 0;
     let (mut levels, mut notes) = (Vec::new(), Vec::new());
     for ((n, _, level_id, made), stands) in plans.into_iter().zip(&outer) {
         let here: Vec<&Placed> = spaces.iter().filter(|p| p.space.levels.contains(&n)).collect();
@@ -469,6 +514,12 @@ fn plan_building(s: &mut Session, c: &str, b: &Building, spaces: &[Placed], indo
             passages += open;
             notes.extend(said);
         }
+        let on: Vec<(&indoor::Window, P2)> = glazed.iter().filter(|(w, _)| w.levels.contains(&n)).copied().collect();
+        if !on.is_empty() {
+            let (made, said) = windows_on(s, b, level_id, &on, within, rise);
+            window_count += made;
+            notes.extend(said.into_iter().map(|(id, why)| format!("{id} on storey {n} {why}")));
+        }
         if ask.rooms {
             for p in here.iter().filter(|p| !matches!(p.space.kind, Kind::Wall | Kind::Column)) {
                 let mut q = json!({"point": geom::micron(p.inside), "level": level_id, "name": room_name(&s.model, p.space)});
@@ -493,7 +544,7 @@ fn plan_building(s: &mut Session, c: &str, b: &Building, spaces: &[Placed], indo
         levels.push(json!({"osm": n, "id": level_id, "made": made, "name": super::level_name(&s.model, level_guid)}));
     }
     Ok(json!({"building": b.osm_id, "storey_height": rise, "levels": levels, "walls": wall_count, "separators": separators,
-              "doors": door_count, "passages": passages, "columns": column_count, "rooms": room_count, "notes": notes}))
+              "doors": door_count, "windows": window_count, "passages": passages, "columns": column_count, "rooms": room_count, "notes": notes}))
 }
 
 /// The column a space maps: its smallest rectangle, or round where it is drawn as a circle; a node's is square.
@@ -621,4 +672,127 @@ fn doors_on(
         }
     }
     (made.len(), open, notes)
+}
+
+/// A stretch of a wall an opening takes: along it from its start, and up from its base, mm.
+struct Hole {
+    wall: Id,
+    from: f64,
+    to: f64,
+    foot: f64,
+    head: f64,
+}
+
+/// The windows `on` a storey, whose level is `level_id` and whose height is `rise`, cut into the walls that stand there, outer ones and
+/// partitions alike, but none of another building's: how many, and what to say of each that has none or is not as mapped.
+fn windows_on(
+    s: &mut Session,
+    b: &Building,
+    level_id: Id,
+    on: &[(&indoor::Window, P2)],
+    within: [f64; 4],
+    rise: f64,
+) -> (usize, Vec<(String, String)>) {
+    struct Host {
+        id: Id,
+        start: P2,
+        end: P2,
+        base: f64,
+        top: f64,
+    }
+    let m = &s.model;
+    let floor = m.elevation(m.guid(level_id));
+    let near = |p: P2| p.0 >= within[0] && p.1 >= within[1] && p.0 <= within[2] && p.1 <= within[3];
+    let ours = |e: &Element| massing::face_of(e).is_none_or(|(mass, _)| b.masses.iter().any(|(id, _)| m.same(*id, mass)));
+    let hosts: Vec<Host> = m
+        .elements
+        .iter()
+        .filter_map(|(id, e)| match e {
+            Element::Wall(w) if w.arc == 0.0 && (near(w.start) || near(w.end)) && ours(e) => {
+                let plain = m.types.wall.get(&w.type_name).is_some_and(|t| t.curtain.is_none());
+                let (base, top) = m.span(w.level, w.base_offset, w.top_level, w.height);
+                plain.then_some(Host { id: *id, start: w.start, end: w.end, base, top })
+            }
+            _ => None,
+        })
+        .collect();
+    let by_guid: BTreeMap<Guid, Id> = hosts.iter().map(|h| (m.guid(h.id), h.id)).collect();
+    let mut holes: Vec<Hole> = m
+        .elements
+        .values()
+        .filter_map(|e| {
+            let (Element::Door(o) | Element::Window(o)) = e else { return None };
+            // What this command made names its wall by id still.
+            let wall = by_guid.get(&o.host).copied().or_else(|| hosts.iter().map(|h| h.id).find(|id| m.same(*id, o.host)))?;
+            let size = m.opening_type(e)?;
+            let (from, to) = (o.offset - size.width / 2.0, o.offset + size.width / 2.0);
+            Some(Hole { wall, from, to, foot: o.sill, head: o.sill + size.height })
+        })
+        .collect();
+    let cm = |x: f64| (x / 10.0).round() * 10.0;
+    let (mut made, mut notes) = (0, Vec::new());
+    for (w, at) in on {
+        let mut say = |why: String| notes.push((w.osm_id.clone(), why));
+        let (width, sill) = (cm(w.width.unwrap_or(WINDOW)), w.sill.unwrap_or(rise * WINDOW_SILL));
+        let foot = floor + sill;
+        // The wall it moves least along to be in, of those it is on that stand at its height.
+        let nearest = hosts
+            .iter()
+            .filter(|h| h.base <= foot + 1.0 && foot + LOWEST_WINDOW <= h.top && geom::dist_to_segment(*at, h.start, h.end) <= DOOR_REACH)
+            .filter_map(|h| {
+                let (length, unit) = (h.start.dist(h.end), (h.end - h.start).unit());
+                let edge = width / 2.0 + 50.0;
+                (length >= edge * 2.0).then(|| (h, (*at - h.start).dot(unit).clamp(edge, length - edge), unit))
+            })
+            .min_by(|(g, x, u), (h, y, v)| (g.start + *u * *x).dist(*at).total_cmp(&(h.start + *v * *y).dist(*at)));
+        let Some((host, along, _)) = nearest else {
+            say(format!("has no window: no straight wall {width:.0} mm wide or more is near it at its height"));
+            continue;
+        };
+        let height = cm(w.height.unwrap_or(rise * WINDOW_HEIGHT)).min(((host.top - foot) / 10.0).floor() * 10.0);
+        let hole = Hole {
+            wall: host.id,
+            from: along - width / 2.0,
+            to: along + width / 2.0,
+            foot: foot - host.base,
+            head: foot - host.base + height,
+        };
+        if holes.iter().any(|o| o.wall == hole.wall && o.from < hole.to && hole.from < o.to && o.foot < hole.head && hole.foot < o.head) {
+            say("has no window: it overlaps a door or a window there".into());
+            continue;
+        }
+        let Some(type_name) = window_type(s, width, height, sill) else {
+            say(format!("has no window: the project has {MAX_WINDOW_TYPES} window types from OpenStreetMap already"));
+            continue;
+        };
+        let q = json!({"wall": host.id, "offset": along, "level": level_id, "sill": sill, "type": type_name, "mark": w.number});
+        match window(s, &q) {
+            Ok(v) => {
+                super::mark(s, &v["id"], PLAN, json!(b.osm_id));
+                super::mark(s, &v["id"], "OSM Id", json!(w.osm_id));
+                holes.push(hole);
+                made += 1;
+                if !w.shape.is_empty() {
+                    say(format!("is `{}`: its window is a rectangle", w.shape));
+                }
+            }
+            Err(why) => say(format!("has no window: {}", why.replacen("window: ", "", 1))),
+        }
+    }
+    (made, notes)
+}
+
+/// The window type of this size: one the project has, else a new one named for it, up to a number of them.
+fn window_type(s: &mut Session, width: f64, height: f64, sill: f64) -> Option<String> {
+    let types = &s.model.types.window;
+    let same = |t: &crate::model::OpeningType| (t.width - width).abs() < 1.0 && (t.height - height).abs() < 1.0;
+    if let Some((name, _)) = types.iter().find(|(_, t)| same(t) && t.operation.is_none()) {
+        return Some(name.clone());
+    }
+    if types.keys().filter(|n| n.starts_with("OSM ")).count() >= MAX_WINDOW_TYPES {
+        return None;
+    }
+    let name = format!("OSM {width:.0} x {height:.0}");
+    s.model_mut().types.window.entry(name.clone()).or_insert(crate::model::OpeningType { width, height, sill, operation: None });
+    Some(name)
 }

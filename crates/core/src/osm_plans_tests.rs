@@ -72,6 +72,7 @@ pub(crate) fn sweep_payloads(s: &mut Session) -> Vec<(&'static str, Value)> {
         json!({"ids": [mass], "data": school()}),
         json!({"ids": [mass], "data": file(&[rect(1, 1.0, 1.0, 9.0, 9.0, r#""indoor":"room","level":"-200-200","repeat_on":"1e300""#)]), "storey_height": 20000}),
         json!({"ids": [mass, mass, 1e300], "data": {"elements": [5]}, "storey_height": -1e300, "type": 7, "shell": "x", "replace": 1}),
+        json!({"ids": [mass], "data": file(&[node(1, 5.0, 0.0, r#""window":"yes","level":"-200-200","window:width":"1e300""#)]), "windows": 7}),
         json!({"ids": [mass], "path": "/nonexistent/x.osm", "type": "", "storey_height": f64::MAX}),
     ]
     .map(|p| ("osm_floor_plans", p))
@@ -247,6 +248,86 @@ fn the_rooms_at_the_inner_corner_of_an_l_are_enclosed_and_no_partition_is_in_an_
         assert!(rooms(&s).iter().all(|r| area(&s, r) > 40.0), "at the walls' {at}");
     }
     assert!(walls.iter().all(|(_, w)| !w.join), "the outer walls keep their corner");
+}
+
+fn windows(s: &Session) -> Vec<(Id, crate::model::Opening)> {
+    s.model.elements.iter().filter_map(|(id, e)| if let Element::Window(o) = e { Some((*id, o.clone())) } else { None }).collect()
+}
+
+#[test]
+fn windows_are_cut_where_they_are_mapped_in_outer_walls_and_partitions() {
+    let (mut s, mass, _) = project();
+    let data = file(&[
+        rect(10, 0.0, 0.0, 10.0, 12.0, r#""indoor":"room","level":"0-1","name":"A""#),
+        rect(11, 10.0, 0.0, 20.0, 12.0, r#""indoor":"room","level":"0-1","name":"B""#),
+        // The same place on both storeys, its size and sill as tagged; one inside; one that says nothing of itself.
+        node(30, 5.0, 0.0, r#""window":"yes","level":"0-1","window:width":"1.8","window:height":"1.2","window:breast":"1","ref":"W1""#),
+        node(31, 10.0, 6.0, r#""window":"yes","level":"1","window:width":"0.8","window:shape":"circle""#),
+        node(32, 15.0, 12.0, r#""window":"yes""#),
+        // Not windows of a wall, a door with glass, one over another, one with no wall near it, and the neighbour's.
+        node(33, 14.0, 0.0, r#""window":"no","level":"0""#),
+        node(34, 16.0, 0.0, r#""window":"skylight","level":"0""#),
+        node(35, 10.0, 3.0, r#""window":"yes","door":"hinged","level":"0""#),
+        node(36, 5.5, 0.0, r#""window":"yes","level":"0""#),
+        node(37, 5.0, 6.0, r#""window":"yes","level":"0""#),
+        node(38, 45.0, 0.0, r#""window":"yes","level":"0""#),
+    ]);
+    let r = run(&mut s, "osm_floor_plans", json!({"ids": [mass], "data": data}));
+    assert_eq!((r["windows"].clone(), r["buildings"][0]["windows"].clone(), r["doors"].clone()), (json!(4), json!(4), json!(1)), "{r}");
+    let all = windows(&s);
+    let of = |osm: &str| all.iter().filter(|(_, o)| o.params["OSM Id"] == json!(osm)).map(|(id, _)| *id).collect::<Vec<_>>();
+    let told = |id: Id| {
+        let e = s.model.elements.get(id).unwrap();
+        let t = s.model.opening_type(e).unwrap();
+        (s.model.elevation(s.model.level_of(e).unwrap()), s.model.sill_height(e).round(), t.width, t.height)
+    };
+    let mut both: Vec<_> = of("node/30").into_iter().map(told).collect();
+    both.sort_by(|a, b| a.0.total_cmp(&b.0));
+    assert_eq!(both, [(0.0, 1000.0, 1800.0, 1200.0), (3500.0, 1000.0, 1800.0, 1200.0)]);
+    // Where nothing says: a metre wide, half a storey high, three tenths of one off the floor, on the ground floor.
+    assert_eq!(of("node/32").into_iter().map(told).collect::<Vec<_>>(), [(0.0, 1050.0, 1000.0, 1750.0)]);
+    // The one inside is in the partition, and the others in the shell's walls, where they are mapped.
+    let [inside] = of("node/31")[..] else { panic!("one: {all:?}") };
+    let host = |id: Id| all.iter().find(|(i, _)| *i == id).map(|(_, o)| o.host).unwrap();
+    assert!(partitions(&s).iter().any(|(id, _)| s.model.guid(*id) == host(inside)));
+    for id in of("node/30") {
+        let (_, o) = all.iter().find(|(i, _)| *i == id).unwrap();
+        let w = s.model.wall(o.host).unwrap();
+        assert!(!w.params.contains_key("OSM Floor Plan"));
+        let at = w.start + (w.end - w.start).unit() * o.offset;
+        assert!((at.0 - s.model.wall(host(inside)).unwrap().start.0 + 5000.0).abs() < 100.0, "five metres west of the partition: {at:?}");
+    }
+    let notes = r["notes"].to_string();
+    for part in [
+        "node/31 on storey 1 is `circle`",
+        "node/36 on storey 0 has no window: it overlaps",
+        "node/37 on storey 0 has no window: no straight wall",
+    ] {
+        assert!(notes.contains(part), "{part}: {notes}");
+    }
+    assert!(!notes.contains("node/38"), "the neighbour's is its own: {notes}");
+    // Made again, there are as many; not asked for, none.
+    run(&mut s, "osm_floor_plans", json!({"ids": [mass], "data": data, "replace": true}));
+    assert_eq!(windows(&s).len(), 4);
+    run(&mut s, "osm_floor_plans", json!({"ids": [mass], "data": data, "replace": true, "windows": false}));
+    assert_eq!(windows(&s).len(), 0);
+}
+
+#[test]
+fn a_building_with_only_its_windows_mapped_gets_a_shell_with_them() {
+    let (mut s, _, other) = project();
+    let odd = r#""window":"yes","level":"0","window:width":"1e999","window:height":"-3","window:breast":"tall""#;
+    let data = file(&[
+        node(30, 45.0, 0.0, odd),
+        node(31, 50.0, 0.0, r#""window":"yes","level":"0","window:height":"9","window:breast":"5""#),
+        node(32, 45.0, 10.0, r#""window":"yes","level":"0","window:breast":"5.95""#),
+    ]);
+    let r = run(&mut s, "osm_floor_plans", json!({"ids": [other], "data": data}));
+    assert_eq!((r["windows"].clone(), r["rooms"].clone()), (json!(2), json!(0)), "{r}");
+    // One mapped at a corner stands clear of it, and one too tall stops at the wall's top.
+    let tall = windows(&s).into_iter().find(|(_, o)| o.params["OSM Id"] == json!("node/31")).unwrap().0;
+    let e = s.model.elements.get(tall).unwrap();
+    assert!((900.0..=1000.0).contains(&s.model.opening_type(e).unwrap().height), "{:?}", s.model.opening_type(e));
 }
 
 /// A fetcher that keeps what it was asked.

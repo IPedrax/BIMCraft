@@ -122,11 +122,17 @@ building with nothing in it, which is most of them, is refused and nothing chang
 - **Doors**: a node with `door` or `indoor=door` in the partition nearest it (400 mm), by its `width`, `height` and `door`, marked with its `ref`; with
   no `level`, on every storey it has a partition on. `door=no` is a passage: a notch in the wall's foot, so the wall still bounds the rooms.
   One on the outer wall is the shell's.
+- **Windows** (`windows`, true): a node with `window` (not `no`, nor `skylight`, which is in a roof; one that is an entrance too is a door), as the
+  OSM Simple 3D Editor maps them, on each of its storeys (the ground's where it says none), in the straight wall it is on (400 mm) that stands
+  at its height: the building's outer walls, any wall that belongs to no other building, or a partition. By `window:width` (else `width`, else 1000 mm), `window:height` (else `height`,
+  else half a storey) and `window:breast`, its sill over the storey's floor (else three tenths of a storey); it stops at the wall's top and stands
+  50 mm off its ends. A `window:shape` or `window:top:shape` that isn't a rectangle is made one, with a note, and one that would overlap
+  a door or another window is left out, with a note. A building with windows mapped and no rooms gets its levels, its shell and them.
 - **Rooms**, one for each room, corridor and area on each storey: `name`, else what `room` says, else stairs or what it is; its number is
   its `ref` where no room has it. `OSM Room` keeps `room`, `OSM Id` the way.
 
 All but levels and separation lines carry `OSM Floor Plan`, the building's id: a second run is refused, unless `replace` takes them away
-first (your own changes to them too). Not made: stairs, elevators and ramps themselves (their rooms are), windows, floors with holes at
+first (your own changes to them too). Not made: stairs, elevators and ramps themselves (their rooms are), a window's shape, panes and material, floors with holes at
 stairs, the `height` of a room or a wall, gaps between rooms drawn apart (each gets its wall), and curved walls (they come as straight pieces).
 
 ## Checking it
@@ -138,7 +144,7 @@ Fetching a box from Overpass instead of a file is `fetch_osm` ([geofetch](geofet
 
 ## Not yet
 
-Doors mapped as ways, stairs and windows from indoor data, steps and ramps at entrances, which way a door swings, and moving the doors when the mass moves
+Doors mapped as ways, stairs from indoor data, windows a building's own tags describe (`window:count`), steps and ramps at entrances, which way a door swings, and moving the doors when the mass moves
 (`update_by_face` leaves them). Roads, water and land use (a CAD-style drawing with layers is the likely route: the CAD import holds thousands of polylines as one
 element with layer visibility); GeoJSON; the other roof shapes; and a shell for a whole district in one go (a pitched roof is laid out
 again by every check after it, so thousands would slow every edit: a cache of roof faces would come first).

@@ -679,8 +679,9 @@ fn indoor_reply() -> String {
     };
     let door =
         format!(r#"{{"type":"node","id":40,"lat":{},"lon":{},"tags":{{"door":"yes","level":"0"}}}}"#, HOME.1 + 0.000_09, HOME.0 + 0.000_1);
+    let window = format!(r#"{{"type":"node","id":41,"lat":{},"lon":{},"tags":{{"window":"yes","level":"0"}}}}"#, HOME.1, HOME.0 + 0.000_05);
     format!(
-        r#"{{"version":0.6,"elements":[{},{},{},{door}]}}"#,
+        r#"{{"version":0.6,"elements":[{},{},{},{door},{window}]}}"#,
         room(30, 0.0, 0.5, r#""level":"0","name":"Kitchen""#),
         room(31, 0.5, 1.0, r#""level":"0","name":"Parlour""#),
         room(32, 0.0, 1.0, r#""level":"1","name":"Attic""#)
@@ -711,6 +712,8 @@ fn floor_plans_are_fetched_for_the_building_selected_and_its_ground_floor_is_sho
     assert_eq!((*fake.asked.lock().unwrap(), h.state().session.steps(false).len()), (1, steps + 1), "asked once, one undo step");
     assert_eq!((count(&h, "room") - rooms, count(&h, "door")), (3, 2), "the shell's entrance, and the door inside");
     assert!(h.query_by_label_contains("3 rooms").is_some(), "what was made is said");
+    assert_eq!(count(&h, "window"), 1);
+    assert!(h.query_by_label_contains("1 windows").is_some(), "and the window");
     assert!(h.query_by_label_contains("OpenStreetMap contributors").is_some(), "with its credit");
     press(&mut h, "Close");
     // Again, it says there are plans already, in the box, until they are to be made again.

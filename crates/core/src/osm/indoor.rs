@@ -1,5 +1,5 @@
 //! What OpenStreetMap maps inside buildings (Simple Indoor Tagging): rooms, corridors and areas (`indoor=room|corridor|area`, closed
-//! ways and multipolygons), walls of their own (`indoor=wall`), columns (`indoor=column`), doors and passages (nodes), and the storeys they are on (`level`, `repeat_on`).
+//! ways and multipolygons), walls of their own (`indoor=wall`), columns (`indoor=column`), doors, passages and windows (nodes), and the storeys they are on (`level`, `repeat_on`).
 //! And the lines a floor's plan is drawn with: neighbours' shared edges made one, cut where others meet them, joined where they run
 //! on. No I/O and no model: `osm_floor_plans` projects it and makes the elements. What a file holds is hostile, as in [`super`].
 
@@ -69,11 +69,28 @@ pub struct Door {
     pub entrance: super::Entrance,
 }
 
+/// A window in a wall, inside or outside: a node with `window`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Window {
+    pub osm_id: String,
+    pub at: LonLat,
+    /// Its storeys; the ground's where the file does not say.
+    pub levels: Vec<f64>,
+    pub number: String,
+    /// mm, where it says: `window:width`, `window:height`, and `window:breast`, the sill over its storey's floor.
+    pub width: Option<f64>,
+    pub height: Option<f64>,
+    pub sill: Option<f64>,
+    /// What its `window:shape` or `window:top:shape` says where it isn't a rectangle; else empty.
+    pub shape: String,
+}
+
 /// What a file maps indoors.
 #[derive(Clone, Debug, Default)]
 pub struct Indoor {
     pub spaces: Vec<Space>,
     pub doors: Vec<Door>,
+    pub windows: Vec<Window>,
     /// The names `indoor=level` outlines give storeys, each with its outline.
     pub storeys: Vec<Space>,
     pub skipped: Vec<super::Skipped>,
@@ -223,6 +240,27 @@ pub fn read(osm: &Osm, o: &Options) -> Indoor {
             number: text(tags, &["ref"]),
             passage: tags.get("door").map(|d| d.trim()) == Some("no"),
             entrance: entrance_of(*id, *at, tags),
+        })
+        .collect();
+    found.windows = osm
+        .windows
+        .iter()
+        .map(|(id, at, tags)| {
+            let size = |keys: &[&str], least: f64| {
+                keys.iter().find_map(|k| super::length(tags.get(*k)?)).filter(|x| (least..=10_000.0).contains(x))
+            };
+            let levels = storeys(tags);
+            let shape = ["window:shape", "window:top:shape"].iter().map(|k| text(tags, &[k]).to_lowercase());
+            Window {
+                osm_id: format!("node/{id}"),
+                at: *at,
+                levels: if levels.is_empty() { vec![0.0] } else { levels },
+                number: text(tags, &["ref"]),
+                width: size(&["window:width", "width"], 100.0),
+                height: size(&["window:height", "height"], 100.0),
+                sill: size(&["window:breast"], 0.0),
+                shape: shape.into_iter().find(|t| !matches!(t.as_str(), "" | "rectangle" | "square")).unwrap_or_default(),
+            }
         })
         .collect();
     found

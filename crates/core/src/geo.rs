@@ -175,12 +175,12 @@ pub fn overpass_query(b: &Bbox, layers: Layers) -> String {
 }
 
 /// The Overpass QL that asks for what is mapped inside buildings in the box: rooms, corridors, areas, walls and storeys' outlines,
-/// and doors.
+/// doors and windows.
 pub fn indoor_query(b: &Bbox) -> String {
     let at = format!("({},{},{},{})", degrees(b.south), degrees(b.west), degrees(b.north), degrees(b.east));
     format!(
         "[out:json][timeout:60][maxsize:67108864];(way[\"indoor\"]{at};relation[\"indoor\"][\"type\"=\"multipolygon\"]{at};\
-         node[\"door\"]{at};node[\"entrance\"]{at};node[\"indoor\"=\"door\"]{at};);out geom;"
+         node[\"door\"]{at};node[\"entrance\"]{at};node[\"indoor\"=\"door\"]{at};node[\"window\"]{at};);out geom;"
     )
 }
 
