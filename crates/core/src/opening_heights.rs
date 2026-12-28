@@ -2,6 +2,8 @@
 //! that point is on, a window about the point, taking the height its type's sill has there or that of a neighbour's head or
 //! sill in the same view when it comes near one. What `door` and `window` take as `level` and `sill` is [`Stand`].
 
+use std::sync::OnceLock;
+
 use crate::ids::{Guid, Id};
 use crate::model::{Element, Model, Opening, TOL, Wall};
 use crate::view3d::{P3, Sight};
@@ -17,9 +19,17 @@ pub struct Height {
     pub head: bool,
 }
 
+/// The heights of the openings one view shows, and which of them a wall was found to hide there: asked of each once, the first
+/// time a window comes near it, since the pointer doesn't change the answer.
+#[derive(Default)]
+pub struct Heights(Vec<(Height, OnceLock<bool>)>);
+
+/// The most walls-in-front questions one move of the pointer asks: each goes through the model's walls.
+const ASKED: usize = 4;
+
 /// Every height a window can take from the doors and windows `shown`: their heads, and the windows' sills. Of the whole model,
-/// so a front end keeps it until the model changes.
-pub fn heights(m: &Model, shown: &dyn Fn(Id) -> bool) -> Vec<Height> {
+/// so a front end keeps it until the model or the view changes.
+pub fn heights(m: &Model, shown: &dyn Fn(Id) -> bool) -> Heights {
     let mut out = Vec::new();
     for (id, e) in m.elements.iter() {
         let (Element::Door(o) | Element::Window(o)) = e else { continue };
@@ -32,8 +42,8 @@ pub fn heights(m: &Model, shown: &dyn Fn(Id) -> bool) -> Vec<Height> {
             add(sill, false);
         }
     }
-    out.retain(|h| h.at.iter().all(|v| v.is_finite()));
-    out
+    out.retain(|h: &Height| h.at.iter().all(|v| v.is_finite()));
+    Heights(out.into_iter().map(|h| (h, OnceLock::new())).collect())
 }
 
 /// What a sill nothing holds rounds to with a snap reaching `near` mm: a free point's step ([`crate::snap::step`]), or in a
@@ -74,7 +84,7 @@ pub fn stand(
     m: &Model,
     (door, host, o): (bool, Id, &Opening),
     z: f64,
-    others: &[Height],
+    others: &Heights,
     (sight, shown): (&Sight, &dyn Fn(Id) -> bool),
     (near, step): (f64, f64),
 ) -> Option<Stand> {
@@ -98,15 +108,23 @@ pub fn stand(
     // Nearest in height first, then nearest along: the first the view shows.
     let sill_with = |h: &Height| if h.head { h.at[2] - tall } else { h.at[2] };
     let from = sight.project(point_in(m, w, o, z)).0;
-    let mut by: Vec<(f64, f64, &Height)> = others
+    let mut by: Vec<(f64, f64, &(Height, OnceLock<bool>))> = others
+        .0
         .iter()
-        .map(|h| ((sill_with(h) - free).abs(), h))
-        .filter(|(off, h)| *off <= near && fits(sill_with(h)))
-        .map(|(off, h)| (off, (sight.project(h.at).0 - from).abs(), h))
+        .map(|other| ((sill_with(&other.0) - free).abs(), other))
+        .filter(|(off, (h, _))| *off <= near && fits(sill_with(h)) && within(h, sight))
+        .map(|(off, other)| (off, (sight.project(other.0.at).0 - from).abs(), other))
         .collect();
     by.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
-    let with = by.into_iter().map(|(.., h)| h).find(|h| h.host == host || seen(m, h, sight, shown));
-    if let Some(h) = with.filter(|h| own.is_none_or(|s| (sill_with(h) - free).abs() <= (s - free).abs() + TOL)) {
+    let mut asked = 0;
+    let with = by.into_iter().map(|(.., other)| other).find(|(h, clear)| {
+        h.host == host
+            || clear.get().copied().unwrap_or_else(|| {
+                asked += 1;
+                asked <= ASKED && *clear.get_or_init(|| unhidden(m, h, sight, shown))
+            })
+    });
+    if let Some(h) = with.map(|(h, _)| h).filter(|h| own.is_none_or(|s| (sill_with(h) - free).abs() <= (s - free).abs() + TOL)) {
         let z = sill_with(h);
         return Some(on(story(m, w, z), z, Some(*h)));
     }
@@ -126,15 +144,21 @@ fn point_in(m: &Model, w: &Wall, o: &Opening, z: f64) -> P3 {
     [at.0, at.1, z]
 }
 
-/// Whether `sight`, a section's or an elevation's, shows the wall at height `h`, no other wall it shows before it: just over a head or
-/// under a sill, where the wall is whole.
-fn seen(m: &Model, h: &Height, sight: &Sight, shown: &dyn Fn(Id) -> bool) -> bool {
+/// Just over a head or under a sill, where the wall is whole.
+fn beside(h: &Height) -> P3 {
     let [x, y, z] = h.at;
-    let z = if h.head { z + 1.0 } else { z - 1.0 };
-    if sight.line([[x, y, z - 0.5], [x, y, z + 0.5]]).is_none() {
-        return false;
-    }
-    let (px, py, _) = sight.project([x, y, z]);
+    [x, y, if h.head { z + 1.0 } else { z - 1.0 }]
+}
+
+/// Whether height `h` is within what `sight`, a section's or an elevation's, shows of the model.
+fn within(h: &Height, sight: &Sight) -> bool {
+    let [x, y, z] = beside(h);
+    sight.line([[x, y, z - 0.5], [x, y, z + 0.5]]).is_some()
+}
+
+/// Whether no other wall `shown` stands before the wall at height `h`.
+fn unhidden(m: &Model, h: &Height, sight: &Sight, shown: &dyn Fn(Id) -> bool) -> bool {
+    let (px, py, _) = sight.project(beside(h));
     crate::walls::sweeps::wall_on_ray(m, sight.point_at((px, py), 0.0), sight.point_at((px, py), -1000.0), shown)
         .is_some_and(|(id, ..)| id == h.host)
 }
