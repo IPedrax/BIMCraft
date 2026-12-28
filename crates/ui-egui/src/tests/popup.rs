@@ -1,8 +1,51 @@
 //! Dialog title bars move the whole window; their close buttons discard drafts and their footers stay in reach.
 use super::*;
 
-fn area(h: &Harness<BimApp>, id: &str) -> egui::Rect {
+fn area<State>(h: &Harness<State>, id: &str) -> egui::Rect {
     h.ctx.memory(|m| m.area_rect(egui::Id::unique(id))).expect("open dialog")
+}
+
+/// Visible rectangles that reach a dialog's outer corners. The frame stroke can leave a one-point inset.
+pub(super) fn corner_rects(shapes: &[egui::epaint::ClippedShape], bounds: egui::Rect) -> Vec<&egui::epaint::RectShape> {
+    fn append<'a>(shape: &'a egui::Shape, bounds: egui::Rect, found: &mut Vec<&'a egui::epaint::RectShape>) {
+        match shape {
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    append(shape, bounds, found);
+                }
+            }
+            egui::Shape::Rect(rect)
+                if (rect.fill != egui::Color32::TRANSPARENT || !rect.stroke.is_empty())
+                    && (rect.rect.left() - bounds.left()).abs() < 2.0
+                    && (rect.rect.right() - bounds.right()).abs() < 2.0
+                    && ((rect.rect.top() - bounds.top()).abs() < 2.0 || (rect.rect.bottom() - bounds.bottom()).abs() < 2.0) =>
+            {
+                found.push(rect);
+            }
+            _ => {}
+        }
+    }
+
+    let mut found = Vec::new();
+    for shape in shapes {
+        append(&shape.shape, bounds, &mut found);
+    }
+    found
+}
+
+#[test]
+fn embedded_type_properties_keeps_its_rounded_corners() {
+    let mut h = app_tall(BOX);
+    h.state_mut().selection = vec![ids(&h, "wall")[0]];
+    h.state_mut().edit_type();
+    h.run();
+    let bounds = area(&h, "type-properties");
+    let chrome = corner_rects(&h.output().shapes, bounds);
+    assert_eq!(chrome.len(), 1, "{chrome:?}");
+    let frame = chrome[0];
+    assert_eq!(frame.corner_radius, egui::CornerRadius::same(crate::style::WINDOW_RADIUS));
+    assert_eq!(frame.fill, crate::style::pal().surface);
+    assert!(!frame.stroke.is_empty());
 }
 
 fn action(h: &Harness<BimApp>, id: &str, label: &str) -> egui::Rect {
@@ -230,7 +273,7 @@ fn every_dialog_keeps_its_size_from_frame_to_frame_with_its_buttons_at_the_botto
 }
 
 /// The gap between a dialog's right edge and its close button, whatever its content's width.
-fn corner_gap(h: &Harness<BimApp>, id: &str) -> f32 {
+fn corner_gap<State>(h: &Harness<State>, id: &str) -> f32 {
     let r = area(h, id);
     let label = crate::lang::t("Close dialog");
     let button = h.get_all_by_role_and_label(Role::Button, label).find(|n| r.contains_rect(n.rect())).expect("close button");
@@ -239,6 +282,25 @@ fn corner_gap(h: &Harness<BimApp>, id: &str) -> f32 {
 
 #[test]
 fn the_close_button_stays_in_the_corner_of_a_dialog_its_content_widens() {
+    let gap_of = |content_width| {
+        let id = "wide-content";
+        let mut h = Harness::builder().with_size([1100.0, 800.0]).with_step_dt(0.25).build_ui(move |ui| {
+            crate::popup::Modal::new(egui::Id::unique(id), "Wide Content").width(300.0).show(ui.ctx(), |ui| {
+                ui.set_min_width(content_width);
+                ui.label("Content");
+            });
+        });
+        h.run();
+        (corner_gap(&h, id), area(&h, id).width())
+    };
+    let (narrow_gap, narrow) = gap_of(300.0);
+    let (wide_gap, wide) = gap_of(500.0);
+    assert!(wide > narrow + 10.0, "the content widened the dialog: {wide}, {narrow}");
+    assert!((narrow_gap - wide_gap).abs() < 1.0, "the close button kept its gap: {narrow_gap}, {wide_gap}");
+}
+
+#[test]
+fn type_properties_has_the_same_width_for_walls_and_floors() {
     let gap_of = |script: &str| {
         let mut h = app(script);
         let floor = ids(&h, "floor");
@@ -247,9 +309,8 @@ fn the_close_button_stays_in_the_corner_of_a_dialog_its_content_widens() {
         h.run();
         (corner_gap(&h, "type-properties"), area(&h, "type-properties").width())
     };
-    // A floor type's layers are wider than the dialog asks to be; a wall type's are not, or less.
-    let (wall, narrow) = gap_of(BOX);
-    let (floor, wide) = gap_of(&format!("{BOX}\nfloor {{\"points\": [[0,0],[8000,0],[8000,6000],[0,6000]]}}"));
-    assert!(wide > narrow + 10.0, "the floor's dialog is the wider: {wide}, {narrow}");
-    assert!((wall - floor).abs() < 1.0, "the close button is as far from the edge in both: {wall}, {floor}");
+    let (wall_gap, wall_width) = gap_of(BOX);
+    let (floor_gap, floor_width) = gap_of(&format!("{BOX}\nfloor {{\"points\": [[0,0],[8000,0],[8000,6000],[0,6000]]}}"));
+    assert!((wall_width - floor_width).abs() < 1.0, "wall width {wall_width}, floor width {floor_width}");
+    assert!((wall_gap - floor_gap).abs() < 1.0, "wall gap {wall_gap}, floor gap {floor_gap}");
 }
