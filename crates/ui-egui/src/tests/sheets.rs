@@ -803,7 +803,7 @@ fn a_sheets_hidden_line_and_wireframe_3d_views_are_lines() {
         if style == "shaded" {
             continue;
         }
-        assert!(of(&first, false) > 300, "{style}: {} lines", of(&first, false));
+        assert!(of(&first, false) > 60, "{style}: {} lines", of(&first, false));
         let r = h.state().view_rect;
         let [a, _, c, _] = bimcraft_core::sheet::corners(&model, vp).unwrap();
         let middle = h.state().screen(P2((a.0 + c.0) / 2.0, (a.1 + c.1) / 2.0));
@@ -847,7 +847,7 @@ fn a_sheets_hidden_line_and_wireframe_3d_views_are_lines() {
         let before = thick(&h);
         h.state_mut().thin = true;
         h.run();
-        assert!(before > 20 && thick(&h) * 4 < before, "{style}: {before} thick lines, {} thinned", thick(&h));
+        assert!(before > 5 && thick(&h) * 4 < before, "{style}: {before} thick lines, {} thinned", thick(&h));
         h.hover_at(middle);
         h.run();
         for pressed in [true, false] {

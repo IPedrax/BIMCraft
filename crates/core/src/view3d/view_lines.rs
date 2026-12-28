@@ -4,7 +4,7 @@
 //! What is no line (shadows, a scan's points) stays a picture under them. Shaded is all picture.
 
 use super::projected_edges::{self, Sample, TraceError};
-use super::projected_lines::{self, Ends};
+use super::projected_lines::{self, Ends, Line};
 use super::{
     Boxed, Camera, Caps, DATUM, Image, MAX_SIDE, MAX_SILHOUETTE, OUTLINE_GAP, P3, ProjectedKey, Scene, add, box_marks, box_style, dot,
     level_marks, levels_in, mul, projected_stroke, wire_line,
@@ -14,8 +14,6 @@ use crate::graphics::{Look, VisualStyle};
 use crate::model::Id;
 use crate::render::Rgb;
 
-/// The most lines a view gives, which a sheet draws again at every step of a pan: past it, a picture is the lighter of the two.
-const MOST: usize = 150_000;
 /// The shortest edge of a wireframe drawn, px of the picture: 0.05 mm of paper, under the ends of the lines it runs between.
 const LEAST: f64 = 0.25;
 /// How much nearer than a cap, in pixels' worth, what stands in front of it is: a face the box cuts meets its cap at its outline.
@@ -50,6 +48,10 @@ pub(crate) struct ViewLine {
     pub(crate) weight: Weight,
 }
 
+/// A line drawn over the surfaces where nothing nearer hides it: its ends in the model, the box it is kept to, if any, and the line
+/// it is, without its points.
+type Over = ([P3; 2], Option<(P3, P3)>, ViewLine);
+
 /// Whether what `look` draws is lines on paper.
 pub(crate) fn lined(look: &Look) -> bool {
     look.style() != VisualStyle::Shaded
@@ -57,21 +59,31 @@ pub(crate) fn lined(look: &Look) -> bool {
 
 impl Scene {
     /// What the picture `cam` takes of what `look` shows is made of, with the caps of its section box: what is no line, if
-    /// anything, and its lines. An error where there are too many. Only for a `look` that is [`lined`].
-    pub(crate) fn view_lines(&self, cam: &Camera, look: &Look, caps: &Caps) -> Result<(Option<Image>, Vec<ViewLine>), TraceError> {
-        if look.style() == VisualStyle::Wireframe { Ok((None, self.wires(cam, look)?)) } else { self.hidden_lines(cam, look, caps) }
+    /// anything, and its lines. An error where there are more than `most`. Only for a `look` that is [`lined`].
+    pub(crate) fn view_lines(
+        &self,
+        cam: &Camera,
+        look: &Look,
+        caps: &Caps,
+        most: usize,
+    ) -> Result<(Option<Image>, Vec<ViewLine>), TraceError> {
+        if look.style() == VisualStyle::Wireframe {
+            Ok((None, self.wires(cam, look, most)?))
+        } else {
+            self.hidden_lines(cam, look, caps, most)
+        }
     }
 
     /// Every edge of what `look` shows, once where they lie one over the other, and the components' model lines.
-    fn wires(&self, cam: &Camera, look: &Look) -> Result<Vec<ViewLine>, TraceError> {
+    fn wires(&self, cam: &Camera, look: &Look, most: usize) -> Result<Vec<ViewLine>, TraceError> {
         let size = (cam.width as usize, cam.height as usize);
         let mut lines = Vec::new();
-        let mut wire = |ends: [P3; 2], (owner, sub): ProjectedKey, color: Rgb| {
+        let mut wire = |ends: [P3; 2], of: ProjectedKey, color: Rgb| {
             if let Some((p, q)) = wire_line(cam, look.section_box(), ends, size).filter(|(p, q)| p.dist(*q) >= LEAST) {
-                lines.push(ViewLine { points: vec![p, q], closed: false, owner, sub, color, weight: Weight::Pen });
+                lines.push((Line { points: vec![p, q], key: (of, color), closed: false }, None));
             }
             // Joined, they may be a few times fewer.
-            if lines.len() > 8 * MOST { Err(TraceError) } else { Ok(()) }
+            if lines.len() > most.saturating_mul(8) { Err(TraceError) } else { Ok(()) }
         };
         for &(i, ends) in self.edges() {
             if let Some(t) = self.tris.get(i).filter(|t| t.seen_in(look)) {
@@ -83,11 +95,15 @@ impl Scene {
                 wire(st.ends, (st.owner, st.sub), color)?;
             }
         }
-        let lines = joined(lines, 1e-3);
-        if lines.len() > MOST { Err(TraceError) } else { Ok(lines) }
+        let line = |l: Line<(ProjectedKey, Rgb)>| {
+            let ((owner, sub), color) = l.key;
+            ViewLine { points: l.points, closed: l.closed, owner, sub, color, weight: Weight::Pen }
+        };
+        let lines: Vec<ViewLine> = projected_lines::joined(lines, 0.0).into_iter().map(line).collect();
+        if lines.len() > most { Err(TraceError) } else { Ok(lines) }
     }
 
-    fn hidden_lines(&self, cam: &Camera, look: &Look, caps: &Caps) -> Result<(Option<Image>, Vec<ViewLine>), TraceError> {
+    fn hidden_lines(&self, cam: &Camera, look: &Look, caps: &Caps, most: usize) -> Result<(Option<Image>, Vec<ViewLine>), TraceError> {
         // The caps hide what is behind them, and draw their own outlines and patterns.
         let caps_alone = Caps { tris: caps.tris.clone(), lines: Vec::new() };
         let picture = |cam: &Camera| {
@@ -98,12 +114,12 @@ impl Scene {
         };
         let over = self.lines_over(cam, look, caps);
         let (finer, parts) = parts(cam);
-        let (mut traced, mut lines, mut tones) = (Vec::new(), Vec::new(), false);
+        let (mut lines, mut tones) = (Vec::new(), false);
         for (part, from) in &parts {
             let (image, first_cap) = picture(part);
             let place = |p: P2| P2((p.0 + from.0) / finer, (p.1 + from.1) / finer);
-            self.trace_part((part, cam), (&image, first_cap), look, |l| {
-                traced.push(ViewLine { points: l.points.into_iter().map(place).collect(), ..l });
+            self.trace_part((part, cam, finer), (&image, first_cap), look, |l| {
+                lines.push(ViewLine { points: l.points.into_iter().map(place).collect(), ..l });
             })?;
             // The rest are lines as they are, where nothing nearer hides them.
             for (ends, kept, l) in &over {
@@ -112,15 +128,14 @@ impl Scene {
                     let points = run.map(|(x, y)| place(P2(f64::from(x), f64::from(y)))).to_vec();
                     lines.push(ViewLine { points, ..l.clone() });
                 }
-                if lines.len() > MOST {
+                if lines.len() > most {
                     return Err(TraceError);
                 }
             }
             // Paper alone is not worth a picture: the sheet's is under it.
             tones |= image.rgba.as_chunks::<4>().0.iter().any(|p| *p != [255; 4]);
         }
-        let lines = [joined(traced, GAP), lines].concat();
-        if lines.len() > MOST {
+        if lines.len() > most {
             return Err(TraceError);
         }
         Ok((tones.then(|| picture(cam).0), lines))
@@ -130,7 +145,7 @@ impl Scene {
     /// `out`, in the part's pixels. The part's last row and column are its neighbour's first.
     fn trace_part(
         &self,
-        (cam, whole): (&Camera, &Camera),
+        (cam, whole, finer): (&Camera, &Camera, f64),
         (image, first_cap): (&Image, usize),
         look: &Look,
         mut out: impl FnMut(ViewLine),
@@ -154,7 +169,7 @@ impl Scene {
                 self.tris.get(t as usize).map(|t| (t.projected_key(), t.edge(look, true), outline))
             },
         )?;
-        for l in projected_lines::placed(self, (cam, Ends::Box(look.section_box())), (0, 0), paths) {
+        for l in projected_lines::placed(self, (cam, Ends::Box(look.section_box())), (0, 0), paths, GAP * finer) {
             let Some(((owner, sub), color, outline)) = l.key else { continue };
             let weight = if outline { Weight::Pixels(silhouette as f32) } else { Weight::Pen };
             out(ViewLine { points: l.points, closed: l.closed, owner, sub, color, weight });
@@ -164,7 +179,7 @@ impl Scene {
 
     /// What `cam` sees drawn over the surfaces, each by its ends in the model, the box it is kept to and, without its points, the
     /// line it is: the caps' outlines and patterns, the components' model lines, the levels and the scope boxes.
-    fn lines_over(&self, cam: &Camera, look: &Look, caps: &Caps) -> Vec<([P3; 2], Option<(P3, P3)>, ViewLine)> {
+    fn lines_over(&self, cam: &Camera, look: &Look, caps: &Caps) -> Vec<Over> {
         let line = |(owner, sub), color, weight| ViewLine { points: Vec::new(), closed: false, owner, sub, color, weight };
         let kept = look.section_box().map(|b| Boxed::new(cam, b)).map(|b| (b.lo, b.hi));
         let mut over: Vec<_> =
@@ -185,52 +200,6 @@ impl Scene {
         }
         over
     }
-}
-
-/// `lines`, those of two points that lie one after the other along one edge, no more than `gap` px apart, made one: the pixels
-/// break an edge where it runs a hair from another, and a wireframe's edges are the sides of its faces.
-fn joined(lines: Vec<ViewLine>, gap: f64) -> Vec<ViewLine> {
-    // Each line's straight by its angle and how far it passes from the picture's corner, and from where to where on it it goes.
-    let along = |l: &ViewLine| -> Option<((i64, i64), P2, (f64, f64))> {
-        let [a, b] = l.points[..] else { return None };
-        let (d, long) = (b - a, a.dist(b));
-        if !(long > 1e-3 && long.is_finite()) {
-            return None;
-        }
-        let d = P2(d.0 / long, d.1 / long);
-        let d = if d.0 < -1e-9 || (d.0.abs() <= 1e-9 && d.1 < 0.0) { P2(-d.0, -d.1) } else { d };
-        let (off, s, t) = (d.0 * a.1 - d.1 * a.0, a.0 * d.0 + a.1 * d.1, b.0 * d.0 + b.1 * d.1);
-        Some((((d.1.atan2(d.0) * 1e5).round() as i64, (off * 20.0).round() as i64), d, (s.min(t), s.max(t))))
-    };
-    let (mut on, mut out) = (Vec::new(), Vec::new());
-    for l in lines {
-        match along(&l) {
-            Some((name, d, span)) if !l.closed => on.push((name, d, span, l)),
-            _ => out.push(l),
-        }
-    }
-    let style = |l: &ViewLine| {
-        let thick = if let Weight::Pixels(px) = l.weight { px.to_bits() } else { 0 };
-        (l.owner, l.sub, (l.color.0, l.color.1, l.color.2), thick)
-    };
-    on.sort_by(|x, y| (x.0, style(&x.3)).cmp(&(y.0, style(&y.3))).then(x.2.0.total_cmp(&y.2.0)));
-    for run in on.chunk_by(|x, y| x.0 == y.0 && style(&x.3) == style(&y.3)) {
-        // The longest says best where the edge lies: the rest are carried onto it.
-        let Some((_, d, (s, _), long)) = run.iter().max_by(|x, y| (x.2.1 - x.2.0).total_cmp(&(y.2.1 - y.2.0))) else { continue };
-        let Some(first) = long.points.iter().copied().min_by(|p, q| (p.0 * d.0 + p.1 * d.1).total_cmp(&(q.0 * d.0 + q.1 * d.1))) else {
-            continue;
-        };
-        let at = |t: f64| P2(first.0 + d.0 * (t - s), first.1 + d.1 * (t - s));
-        let mut spans: Vec<(f64, f64)> = Vec::new();
-        for (.., (from, to), _) in run {
-            match spans.last_mut().filter(|last| *from <= last.1 + gap) {
-                Some(last) => last.1 = last.1.max(*to),
-                None => spans.push((*from, *to)),
-            }
-        }
-        out.extend(spans.into_iter().map(|(from, to)| ViewLine { points: vec![at(from), at(to)], ..long.clone() }));
-    }
-    out
 }
 
 /// How much finer than `cam`'s picture its view is traced, and the parts it is traced in, no larger than the largest picture:
@@ -304,7 +273,7 @@ mod tests {
         let scene = Scene::new(&s.model);
         let mut picture = scene.render_in(&cam, &[], &look);
         picture.capped(&cam, &caps, &[], &look);
-        let (_, lines) = scene.view_lines(&cam, &look, &caps).unwrap();
+        let (_, lines) = scene.view_lines(&cam, &look, &caps, 1_000_000).unwrap();
         let (w, h) = (i64::from(picture.width), i64::from(picture.height));
         let inked =
             |x: i64, y: i64| x >= 0 && y >= 0 && x < w && y < h && picture.rgba[4 * (y * w + x) as usize..][..3].iter().any(|c| *c < 200);
@@ -364,30 +333,6 @@ mod tests {
     }
 
     #[test]
-    fn an_edge_the_pixels_break_is_one_line_and_two_edges_stay_two() {
-        let line = |a: P2, b: P2| ViewLine {
-            points: vec![a, b],
-            closed: false,
-            owner: 100000,
-            sub: None,
-            color: super::super::EDGE,
-            weight: Weight::Pen,
-        };
-        let on = |t: f64| P2(100.0 + 0.8 * t, 50.0 + 0.6 * t);
-        let broken = vec![line(on(3.5), on(3.0)), line(on(0.0), on(2.4)), line(on(1.0), on(2.0)), line(on(9.0), on(12.0))];
-        let beside = line(P2(100.0, 51.0), P2(108.0, 57.0));
-        let red = ViewLine { color: Rgb(255, 0, 0), ..line(on(3.4), on(8.9)) };
-        let mut out = joined([broken, vec![beside, red]].concat(), GAP);
-        out.sort_by(|x, y| x.points[0].dist(on(0.0)).total_cmp(&y.points[0].dist(on(0.0))));
-        let ends: Vec<_> = out.iter().map(|l| (l.points[0], l.points[1])).collect();
-        let want = [(on(0.0), on(3.5)), (P2(100.0, 51.0), P2(108.0, 57.0)), (on(3.4), on(8.9)), (on(9.0), on(12.0))];
-        assert_eq!(ends.len(), 4, "{ends:?}");
-        for (e, w) in ends.iter().zip(want) {
-            assert!(e.0.dist(w.0) < 1e-9 && e.1.dist(w.1) < 1e-9, "{ends:?}");
-        }
-    }
-
-    #[test]
     fn a_view_wider_than_the_largest_picture_is_traced_in_parts_that_meet() {
         let mut s = Session::new();
         // Its wall runs right across the part's seam, at an angle on the paper.
@@ -408,7 +353,7 @@ mod tests {
                 let ((x, y, _), (u, v, _)) = (cam.project(p), part.project(p));
                 assert!((u + from.0 - 2.0 * x).hypot(v + from.1 - 2.0 * y) < 1e-6, "{u} {v} {from:?} {x} {y}");
             }
-            let (_, lines) = Scene::new(&s.model).view_lines(&cam, &look, &caps).unwrap();
+            let (_, lines) = Scene::new(&s.model).view_lines(&cam, &look, &caps, 1_000_000).unwrap();
             // The top edge of one face, from corner to corner with no gap.
             let scene = Scene::new(&s.model);
             let face = scene.tris.iter().flat_map(|t| t.p).filter(|p| p[2] > 2999.0).min_by(|a, b| a[1].total_cmp(&b[1])).unwrap();
@@ -436,7 +381,7 @@ mod tests {
                 run(&mut s, "camera", json!({"view": "{3D}", "eye": [-1500, -4000, 4300], "target": [2700, 517, 900], "lens": 24}));
             }
             let (cam, look, caps) = seen(&s, 50.0);
-            let (tones, lines) = Scene::new(&s.model).view_lines(&cam, &look, &caps).unwrap();
+            let (tones, lines) = Scene::new(&s.model).view_lines(&cam, &look, &caps, 1_000_000).unwrap();
             assert!(tones.is_none(), "{style}: nothing but lines is no picture");
             let ends: Vec<P2> = lines.iter().filter(|l| l.weight == Weight::Pen).flat_map(|l| l.points.clone()).collect();
             // Of the box's eight corners, hidden line shows all but the one at the back.
@@ -522,14 +467,67 @@ mod tests {
     }
 
     #[test]
-    fn a_view_of_too_many_lines_keeps_its_picture_and_is_remembered() {
-        let (s, sheet, _) = on_sheet(r#"visual_style {"style": "wireframe"}"#);
-        let mut busy = crate::sheet::Busy::default();
-        let vp = s.model.on_sheet(sheet).into_iter().next().unwrap();
-        let (view, _): (View, _) = crate::sheet::frame(&s.model, vp).unwrap();
-        busy.add(s.model.guid(s.model.default_3d().unwrap()), view);
+    fn a_view_of_too_many_lines_keeps_its_picture_and_the_note_says_so() {
+        for style in ["hidden_line", "wireframe"] {
+            let (s, sheet, _) = on_sheet(&format!(r#"visual_style {{"style": "{style}"}}"#));
+            let mut busy = crate::sheet::Busy::of_most(50);
+            let d = crate::sheet::draw_on_screen(&s.model, sheet, &mut busy).unwrap();
+            assert_eq!(pictures(&d), 1, "{style}");
+            assert!(d.notes.iter().any(|n| n.contains("too many edges")), "{style}: {:?}", d.notes);
+            assert_eq!(busy.untold(&s.model), ["{3D}"], "{style}");
+        }
+    }
+
+    #[test]
+    fn a_sheet_s_views_share_one_most_and_the_busiest_is_a_picture_first() {
+        let (mut s, sheet, d) = on_sheet(r#"visual_style {"style": "wireframe"}"#);
+        run(&mut s, "duplicate_view", json!({"view": "{3D}", "name": "Hidden"}));
+        run(&mut s, "visual_style", json!({"view": "Hidden", "style": "hidden_line"}));
+        let number = s.model.sheet(sheet).unwrap().number.clone();
+        run(&mut s, "place", json!({"sheet": number, "view": "Hidden", "at": [210, 60], "scale": 100}));
+        let wires = d.prims.iter().filter(|p| matches!(p, Prim::Line { .. })).count();
+        let mut busy = crate::sheet::Busy::of_most(wires);
         let d = crate::sheet::draw_on_screen(&s.model, sheet, &mut busy).unwrap();
-        assert_eq!(pictures(&d), 1);
-        assert!(d.notes.iter().any(|n| n.contains("too many edges")), "{:?}", d.notes);
+        assert_eq!(pictures(&d), 1, "together they are more than the most");
+        assert_eq!(busy.untold(&s.model), ["{3D}"], "the wireframe has the more lines");
+    }
+
+    #[test]
+    fn an_edit_of_the_sheet_draws_no_3d_view_again_and_one_of_the_model_does() {
+        for style in ["hidden_line", "shaded"] {
+            let (mut s, sheet, _) = on_sheet(&format!(r#"visual_style {{"style": "{style}"}}"#));
+            let mut busy = crate::sheet::Busy::default();
+            let fresh = |s: &Session| shapes(&crate::sheet::draw_on_screen(&s.model, sheet, &mut Default::default()).unwrap());
+            let kept = |s: &Session, busy: &mut crate::sheet::Busy| shapes(&crate::sheet::draw_on_screen(&s.model, sheet, busy).unwrap());
+            assert!(kept(&s, &mut busy) == fresh(&s));
+            let first = busy.kept_3d();
+            assert_eq!(first.len(), 1);
+            let vp = s.model.on_sheet(sheet).into_iter().next().unwrap();
+            run(&mut s, "modify", json!({"id": vp, "at": [220, 140]}));
+            run(&mut s, "text", json!({"view": sheet, "at": [30, 30], "text": "Moved"}));
+            assert!(kept(&s, &mut busy) == fresh(&s), "{style}: moved with its viewport");
+            assert_eq!(busy.kept_3d(), first, "{style}: not drawn again");
+            // The view's own look, a wall, and a colour.
+            for (command, params) in [
+                ("graphics", json!({"view": "{3D}", "categories": {"door": {"hidden": true}}})),
+                ("wall", json!({"points": [[-4000, 0], [-4000, 4000]]})),
+                ("undo", json!({})),
+            ] {
+                let before = busy.kept_3d();
+                run(&mut s, command, params);
+                assert!(kept(&s, &mut busy) == fresh(&s), "{style}: after {command}");
+                assert_ne!(busy.kept_3d(), before, "{style}: drawn again after {command}");
+            }
+        }
+    }
+
+    /// What `d` draws in lines and pictures, to compare.
+    fn shapes(d: &Drawing) -> Vec<(Vec<(f32, f32)>, f32, usize)> {
+        let of = |p: &Prim| match p {
+            Prim::Line { pts, width, .. } => Some((pts.clone(), *width, 0)),
+            Prim::Image { at, rgba, .. } => Some((vec![*at], 0.0, rgba.iter().map(|b| usize::from(*b)).sum())),
+            _ => None,
+        };
+        d.prims.iter().filter_map(of).collect()
     }
 }
