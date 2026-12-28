@@ -289,12 +289,13 @@ fn doors_on_sheet(more: serde_json::Value) -> (Harness<'static, BimApp>, Id, Id)
         h.state_mut().run("modify", json!({"id": id, "mark": format!("D-{}", i + 1)}));
     }
     h.state_mut()
-        .run("schedule", json!({"name": "Doors", "category": "door", "fields": ["Id", "Mark", "Width", "Comments"], "sort": ["Mark"]}));
+        .run("schedule", json!({"name": "Doors", "category": "door", "fields": ["Wall", "Mark", "Width", "Comments"], "sort": ["Mark"]}));
     let mut place = json!({"sheet": "A1", "view": "Doors", "at": [200, 150]});
     for (k, v) in more.as_object().unwrap() {
         place[k] = v.clone();
     }
-    let viewport = h.state_mut().run("place", place).unwrap()["id"].as_u64().unwrap();
+    let placed = h.state_mut().run("place", place);
+    let viewport = placed.unwrap_or_else(|| panic!("{}", h.state().status.text))["id"].as_u64().unwrap();
     let sheet = find(&h, |e| matches!(e, Element::Sheet(_)));
     h.state_mut().open_sheet(Sheet::Paper(sheet));
     h.run();
@@ -376,7 +377,7 @@ fn a_cell_that_cant_be_typed_in_says_why_and_a_range_is_filled_on_the_sheet() {
     let at = cell_px(&h, sheet, viewport, 0, 0);
     double_click_at(&mut h, at);
     h.run();
-    assert!(!h.state().schedule_writes() && !h.state().status.text.is_empty(), "an id is not typed");
+    assert!(!h.state().schedule_writes() && !h.state().status.text.is_empty(), "what is worked out is not typed");
     h.run_steps(15);
     let at = cell_px(&h, sheet, viewport, 0, 3);
     click_at(&mut h, at);
@@ -425,12 +426,9 @@ fn the_view_control_bar_has_the_scale_the_view_is_placed_at_and_changes_that() {
     go_in(&mut h, sheet);
     let name = |n: f64| h.state().session.model.units.scale(n);
     let (fifty, twenty) = (name(50.0), name(20.0));
-    let bar = h.state().view_rect;
-    let button = h.get_all_by_label_contains(&fifty).map(|n| n.rect()).find(|r| r.center().y > bar.center().y);
-    click_at(&mut h, button.expect("the scale it is placed at, in the bar").center());
-    h.run();
-    h.get_all_by_label(&twenty).last().unwrap().click();
-    h.run();
+    assert!(painted_text(&h).contains(&fifty), "the scale it is placed at, in the bar");
+    press(&mut h, "Scale");
+    press(&mut h, &twenty);
     let Some(Element::Viewport(v)) = h.state().session.model.elements.get(viewport) else { panic!() };
     assert_eq!((v.scale, bimcraft_core::graphics::scale_of(&h.state().session.model, plan)), (20.0, 100.0));
     assert!(h.state().through.is_some());
@@ -469,6 +467,16 @@ fn edit_on_sheet_shots() {
             let viewport = ids(&h, "viewport")[1];
             assert!(h.state_mut().enter_view(viewport));
             save(&mut h, &format!("{look}-{layout}-4-elevation"));
+            h.state_mut().leave_view();
+            h.run();
+            let viewport = ids(&h, "viewport")[2];
+            assert!(h.state_mut().enter_view(viewport));
+            h.run_steps(15);
+            let at = cell_px(&h, sheet, viewport, 1, 1);
+            click_at(&mut h, at);
+            save(&mut h, &format!("{look}-{layout}-5-schedule"));
+            double_click_at(&mut h, at);
+            save(&mut h, &format!("{look}-{layout}-6-cell"));
         }
     }
 }

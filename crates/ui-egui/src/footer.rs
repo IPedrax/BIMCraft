@@ -323,7 +323,7 @@ impl BimApp {
             for &n in units.scales() {
                 if ui.selectable_label(n_now == n, units.scale(n)).clicked() {
                     let (command, params) = to(n);
-                            self.run(command, params);
+                    self.run(command, params);
                 }
             }
             ui.separator();

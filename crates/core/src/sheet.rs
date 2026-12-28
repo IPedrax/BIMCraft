@@ -384,7 +384,9 @@ fn regrown(before: &Model, m: &Model) -> Vec<(Id, P2)> {
     };
     let listed = |id: Id| {
         let (Element::Viewport(was), Element::Viewport(vp)) = (before.elements.get(id)?, m.elements.get(id)?) else { return None };
-        let (Element::Schedule(old), Element::Schedule(sc)) = (before.elements.get(vp.view)?, m.elements.get(vp.view)?) else { return None };
+        let (Element::Schedule(old), Element::Schedule(sc)) = (before.elements.get(vp.view)?, m.elements.get(vp.view)?) else {
+            return None;
+        };
         if was != vp || sc.is_graphic() || old.is_graphic() {
             return None;
         }
