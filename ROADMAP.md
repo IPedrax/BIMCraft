@@ -243,7 +243,7 @@ This runs alongside the releases, roughly one item per release, because agent us
 |---|---|---|
 | **JSON Schema for every command's params** (generated from typed param structs), exposed in `list_commands` and as MCP `inputSchema`s | L | 0.5 to 0.6. RFC merged (#782); `list_commands` and `inspect_model` now give headings first and details on request (#853); in review: #859 adds `edit_profile`, a `schema` command, `capabilities`, search and evals |
 | Structured errors: a code, a field path and a suggestion, not only text | M | 0.6 — RFC merged (#782), not implemented yet |
-| ~~**MCP attached to the running desktop**~~: done through the window's control port and `mcp --connect`; `desktop_context` gives agents the selection and the active view (the camera not yet) | L | 0.6 |
+| ~~**MCP attached to the running desktop**~~: done through the window's control port and `mcp --connect`; `desktop_context` gives agents the selection and the active view (the camera not yet), and `desktop_show` lets them move the view and select, where the user allows it | L | 0.6 |
 | MCP resources (the model summary, element JSON, rendered views by URI) and prompts (for example "model a house from this brief") | M | 0.6 — not started |
 | MCP streamable HTTP transport and multiple sessions | M | 0.7 — not started |
 | Richer queries: by parameter value, room, host and 3D bounding box (done through `query_elements`). Relations bounded by and joined to remain | M | 0.7 |

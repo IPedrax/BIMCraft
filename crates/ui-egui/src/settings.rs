@@ -185,6 +185,8 @@ pub struct Settings {
     pub agents_listen: bool,
     pub agents_port: u16,
     pub agents_edit: bool,
+    /// Agents may move what the window shows.
+    pub agents_show: bool,
     /// The Assistant's provider and model, and the key if the user asked for it to be kept: scrambled or under a passphrase (`seal`), never as typed.
     pub assistant_provider: Provider,
     pub assistant_model: String,
@@ -252,7 +254,7 @@ impl Settings {
             "show_units": self.show_units,
             "shortcuts": self.shortcuts.to_json(),
             "system_title_bar": self.system_title_bar,
-            "agents": {"listen": self.agents_listen, "port": self.agents_port, "edit": self.agents_edit},
+            "agents": {"listen": self.agents_listen, "port": self.agents_port, "edit": self.agents_edit, "show": self.agents_show},
             // The key, only when the user asked for it to be kept, and then only sealed.
             "assistant": self.assistant_json(),
             "cowork": self.cowork.to_json(),
@@ -351,6 +353,7 @@ impl Settings {
             agents_listen: v["agents"]["listen"].as_bool().unwrap_or(base.agents_listen),
             agents_port: v["agents"]["port"].as_u64().and_then(|p| u16::try_from(p).ok()).unwrap_or(base.agents_port),
             agents_edit: v["agents"]["edit"].as_bool().unwrap_or(base.agents_edit),
+            agents_show: v["agents"]["show"].as_bool().unwrap_or(base.agents_show),
             assistant_provider: v["assistant"]["provider"].as_str().and_then(Provider::from_key).unwrap_or(base.assistant_provider),
             assistant_model: v["assistant"]["model"].as_str().filter(|m| model_ok(m)).map_or(base.assistant_model, str::to_string),
             // A text that is no sealed key (a damaged file, a hand's edit, the plain key an earlier build kept) is none.
@@ -662,7 +665,8 @@ impl BimApp {
         self.active_shortcut_preset = kept.shortcuts.active_preset.clone();
         crate::shortcuts::publish(&self.shortcuts);
         self.system_title_bar = kept.system_title_bar;
-        (self.agents.listen, self.agents.port, self.agents.edit) = (kept.agents_listen, kept.agents_port, kept.agents_edit);
+        (self.agents.listen, self.agents.port) = (kept.agents_listen, kept.agents_port);
+        (self.agents.edit, self.agents.show) = (kept.agents_edit, kept.agents_show);
         self.cowork_prefs = kept.cowork.clone();
         let a = &mut self.assistant;
         (a.provider, a.model, a.sealed) = (kept.assistant_provider, kept.assistant_model.clone(), kept.assistant_sealed.clone());
@@ -747,6 +751,7 @@ impl BimApp {
             agents_listen: self.agents.listen,
             agents_port: self.agents.port,
             agents_edit: self.agents.edit,
+            agents_show: self.agents.show,
             assistant_provider: self.assistant.provider,
             assistant_model: self.assistant.model.clone(),
             assistant_sealed: self.assistant.sealed.clone(),
@@ -1318,6 +1323,11 @@ impl BimApp {
         if !self.agents.edit {
             muted(ui, t("Agents may only read this project."));
         }
+        heading(ui, msg!("View"));
+        ui.checkbox(&mut self.agents.show, t("Let agents move my view")).on_hover_text(t(
+            "On, an agent can open a view, go to what it works on and select it, so you can watch. It waits while you draw, drag or \
+             sketch, and changes nothing in the project",
+        ));
     }
 }
 
