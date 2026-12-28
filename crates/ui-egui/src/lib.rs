@@ -9426,6 +9426,10 @@ impl BimApp {
             return;
         }
         self.sketch_starters(ui);
+        // Down the Tools palette, and in a list, the tool's own choices come first: at the end they would be out of sight.
+        if matches!(self.tool, Tool::ReferencePlane(_)) && ribbon::listing() {
+            self.datum_panel(ui);
+        }
         if self.rehost_selected() {
             panel(ui, msg!("Host"), |ui| {
                 let tip = msg!(
@@ -10137,6 +10141,10 @@ impl BimApp {
                 self.set_tool(Tool::Unpaint);
             }
         });
+        // A tool's own few choices fill the room the Modify tab's panels leave, after them.
+        if matches!(self.tool, Tool::ReferencePlane(_)) && !ribbon::listing() {
+            self.datum_panel(ui);
+        }
         self.mode_panel(ui);
     }
 
@@ -10255,6 +10263,7 @@ impl BimApp {
             }
             match self.tool {
                 Tool::Wall(_) => self.wall_options(ui),
+                Tool::ReferencePlane(_) if self.profile != crate::style::Profile::Rev => self.datum_offset(ui),
                 Tool::SweepReturns { .. } => self.sweep_return_options(ui),
                 Tool::Linework => self.linework_options(ui),
                 Tool::DetailGroup => self.group_options(ui),
@@ -11287,6 +11296,9 @@ impl BimApp {
             Tool::Level => "Type the new level's elevation in the Options Bar, then Create.",
             Tool::Grid(None) => msg!("Click to enter the grid's start point."),
             Tool::Grid(Some(_)) => msg!("Click to enter the grid's end point."),
+            Tool::ReferencePlane(_) if self.drawing.datum == draw::Shape::PickLines => {
+                msg!("Click a straight line, a wall or a grid: the reference plane runs along it, beside it by the Offset.")
+            }
             Tool::ReferencePlane(None) => msg!("Click to enter the reference plane's start point."),
             Tool::ReferencePlane(Some(_)) => msg!("Click to enter the reference plane's end point."),
             Tool::CurtainGrid { way: bimcraft_core::curtain::GridWay::Vertical, .. } => {

@@ -82,6 +82,8 @@ pub struct Drawing {
     pub detail: Shape,
     pub sketch: Shape,
     pub wall: Shape,
+    /// What the Reference Plane tool does with a click: Line, its two ends, or Pick Lines, along the line under it.
+    pub datum: Shape,
     pub sides: String,
     pub radius_on: bool,
     pub radius: String,
@@ -138,6 +140,7 @@ impl Default for Drawing {
             detail: Shape::Line,
             sketch: Shape::Line,
             wall: Shape::Line,
+            datum: Shape::Line,
             sides: "6".into(),
             radius_on: false,
             radius: "1000".into(),
@@ -308,6 +311,8 @@ impl BimApp {
             Some(Target::Detail) => self.drawing.detail,
             Some(Target::Sketch) => self.drawing.sketch,
             Some(Target::Wall) => self.drawing.wall,
+            // A reference plane is no chain of points: its tool keeps its two clicks, and picks a line when asked.
+            None if matches!(self.tool, Tool::ReferencePlane(_)) => self.drawing.datum,
             None => Shape::Line,
         }
     }
@@ -569,6 +574,52 @@ impl BimApp {
         if small_button(ui, Icon::PickRoofEdges, "Pick Roof Edges", roofs, tip).clicked() {
             self.leave_walls_outline();
             self.tool = Tool::SketchPickRoof;
+        }
+    }
+
+    /// Reference Plane's Draw panel, after the Modify tab's own panels: a line by its two ends, or along one picked, beside
+    /// it by Offset. A plane is straight, so no other shape is offered.
+    pub(crate) fn datum_panel(&mut self, ui: &mut Ui) {
+        // Kept whole while the tab makes room: it is what the tool came for, and the Modify tab's own panels fold first.
+        crate::ribbon::kept(ui, msg!("Draw"), |ui| {
+            for (s, tip) in [
+                (Shape::Line, msg!("Line: click the reference plane's two ends")),
+                (
+                    Shape::PickLines,
+                    msg!("Pick Lines: click a straight line, a wall or a grid for a reference plane along it (beside it, with Offset)"),
+                ),
+            ] {
+                if crate::big_button(ui, icon(s), s.label(), self.drawing.datum == s, tip).clicked() {
+                    self.drawing.datum = s;
+                    self.tool = Tool::ReferencePlane(None);
+                    self.clear_typed();
+                }
+            }
+            // On the ribbon the offset stands with what it belongs to; the Tools palette's rows leave it to the Options Bar.
+            if !crate::ribbon::in_palette() {
+                self.datum_offset(ui);
+            }
+        });
+    }
+
+    /// Pick Lines' Offset for a reference plane: how far beside the picked line it runs, on the side clicked.
+    pub(crate) fn datum_offset(&mut self, ui: &mut Ui) {
+        if self.drawing.datum != Shape::PickLines {
+            return;
+        }
+        let bad = self.unreadable().is_some_and(|(f, _)| f == Field::Offset);
+        let l = ui.label(t("Offset:"));
+        let edit = field(&mut self.drawing.offset, 70.0, bad).id(egui::Id::unique("draw-offset"));
+        ui.add(edit).labelled_by(l.id);
+    }
+
+    /// The two ends of a picked line a reference plane can run along: a straight one's.
+    pub(crate) fn straight_ends(c: &Curve) -> Option<(P2, P2)> {
+        match c {
+            Curve::Poly { points, arcs, closed: false } if points.len() == 2 && arcs.iter().all(|a| *a == 0.0) => {
+                Some((points[0], points[1]))
+            }
+            _ => None,
         }
     }
 
