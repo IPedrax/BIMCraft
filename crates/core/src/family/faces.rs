@@ -223,13 +223,27 @@ impl Traced {
         Traced { lines }
     }
 
-    /// The key of the line the edge from `a` to `b` lies along: the first that has it; [`FormFace::All`] where none does.
+    /// The key of the line the edge from `a` to `b` lies along: the nearest within [`crate::model::TOL`], the first of them where
+    /// several are as near (a curve's chord beside a corner is shorter than that, so the line it meets there is near too);
+    /// [`FormFace::All`] where none is.
     pub fn key(&self, a: P2, b: P2) -> FormFace {
         let inside = |p: P2, [lo, hi]: &[P2; 2]| p.0 >= lo.0 && p.0 <= hi.0 && p.1 >= lo.1 && p.1 <= hi.1;
+        // How far the edge's ends and its middle stray from the line drawn through `pts`, at most.
+        let off = |pts: &[P2]| {
+            let to = |q: P2| {
+                pts.windows(2)
+                    .map(|w| if let [c, d] = w { crate::geom::dist_to_segment(q, *c, *d) } else { f64::INFINITY })
+                    .fold(f64::INFINITY, f64::min)
+            };
+            to(a).max(to(b)).max(to(P2((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0)))
+        };
         self.lines
             .iter()
-            .find(|(_, pts, bx)| inside(a, bx) && inside(b, bx) && crate::sketch::along(pts, a, b))
-            .map_or(FormFace::All, |(k, _, _)| k.clone())
+            .filter(|(_, _, bx)| inside(a, bx) && inside(b, bx))
+            .map(|(k, pts, _)| (off(pts), k))
+            .filter(|(d, _)| *d <= crate::model::TOL)
+            .min_by(|x, y| x.0.total_cmp(&y.0))
+            .map_or(FormFace::All, |(_, k)| k.clone())
     }
 
     /// Each edge of each ring of `regions` (each outline, then its holes), keyed.
