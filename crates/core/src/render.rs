@@ -4367,6 +4367,8 @@ impl SectionOverlay {
         (!cancelled()).then_some(Self { id, base, levels, patterns: surfaces::Kept::default() })
     }
 
+    /// The section drawn over `picture`, as [`section_over`] draws it but for its name: a window letters that itself over
+    /// its canvas, as it does a plan's, and shows it in the view's tab.
     pub fn draw(&self, m: &Model, picture: Option<&Image>) -> Drawing {
         self.draw_cancellable(m, picture, &|| false).unwrap_or_else(|| Drawing::new(self.base.view))
     }
@@ -4408,7 +4410,7 @@ impl SectionOverlay {
             self.patterns.draw(&mut d, m, self.id, image);
             d.picture(m, self.id, image);
         }
-        section_finish_cancellable(m, self.id, d, cancelled)
+        section_finish_cancellable(m, self.id, d, false, cancelled)
     }
 }
 
@@ -5680,10 +5682,10 @@ pub fn section_tag_sketch(m: &Model, id: Id, view: View, t: &Tag) -> Option<Draw
 
 fn section_finish(m: &Model, id: Id, d: Drawing) -> Drawing {
     let view = d.view;
-    section_finish_cancellable(m, id, d, &|| false).unwrap_or_else(|| Drawing::new(view))
+    section_finish_cancellable(m, id, d, true, &|| false).unwrap_or_else(|| Drawing::new(view))
 }
 
-fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Drawing> {
+fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, titled: bool, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Drawing> {
     if cancelled() {
         return None;
     }
@@ -5790,8 +5792,10 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
         }
     }
     d.weigh(|o| annotates(m, o));
-    let at = (24.0 + font::width(&v.name, 16.0) / 2.0, view.height as f32 - 26.0);
-    d.text_turned(&v.name, at, 16.0, 0.0, INK);
+    if titled {
+        let at = (24.0 + font::width(&v.name, 16.0) / 2.0, view.height as f32 - 26.0);
+        d.text_turned(&v.name, at, 16.0, 0.0, INK);
+    }
     (!cancelled()).then_some(d)
 }
 
@@ -16419,6 +16423,23 @@ component {"family":"Cutter","at":[0,0]}"#,
         assert!(lettered_by(&d, named) > 0, "its name is lettered");
         assert_eq!(lettered_by(&d, bare), 0, "an unnamed one letters nothing");
         assert!(drawn_by(&d, bare) > 0, "and is still drawn");
+    }
+
+    /// A window letters a section's name itself, over its canvas, as it does a plan's: the drawing it paints has none, and an
+    /// image of the section keeps it.
+    #[test]
+    fn a_section_drawn_for_a_window_leaves_its_name_to_the_window() {
+        let mut s = house();
+        let id = s.execute("section", &serde_json::json!({"start": [-1000, 3000], "end": [9000, 3000]})).unwrap()["id"].as_u64().unwrap();
+        let view = section_fit(&s.model, id, 800, 600);
+        let titled = section(&s.model, id, view);
+        let work = SectionWork::new_for_view(&s.model, id);
+        let window = SectionOverlay::new(&s.model, &work, id, view).draw(&s.model, None);
+        let name = s.model.section_geometry(id).unwrap().name.clone();
+        let mut lettered = Drawing::new(view);
+        lettered.text_turned(&name, (0.0, 0.0), 16.0, 0.0, INK);
+        assert!(!lettered.prims.is_empty());
+        assert_eq!(titled.prims.len(), window.prims.len() + lettered.prims.len(), "the window's has all but the name");
     }
 
     /// The box the lettering element `id` owns in `d` covers, in pixels: `[left, top, right, bottom]`.
