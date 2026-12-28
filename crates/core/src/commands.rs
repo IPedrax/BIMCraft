@@ -3219,7 +3219,7 @@ pub static ALL: &[Command] = &[
     ),
     edit(
         "graphic_legend",
-        ui_msg!("Graphic Legend"),
+        ui_msg!("Type Elevation"),
         &[],
         "{id?, view, at: [x, y], category?: door | window, type?: name, title?, title_font?} one door's or one window's front \
          elevation in a drafting view, at its actual size in the view's millimetres (not a table): the family's forms in the \

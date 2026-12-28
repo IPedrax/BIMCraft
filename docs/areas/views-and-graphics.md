@@ -1748,13 +1748,13 @@ sheet (or placed with `place`) as a schedule, with the same snapping to title-bl
 Heading and width for every column, separate wide Title and Graphic heading rows, and Row Height controlling the rows);
 the same button is over the schedule's view, which shows the drawing a sheet has of it. See [Schedules and quantities](schedules.md#graphic-schedule).
 
-A **Graphic Legend** (`graphic_legend`, `Element::GraphicLegend`, category `graphiclegend`) is a single door's or window's
+A **Type Elevation** (called Graphic Legend before, as its command and file keys still are: `graphic_legend`, `Element::GraphicLegend`, category `graphiclegend`) is a single door's or window's
 front elevation in a drafting view, not a table: its family's forms projected to the front view at actual size in the view's
 millimetres about `at` (the middle of the opening's bottom), with an optional title lettered below. It lives only in a
-drafting view; the Annotate > Text panel's **Graphic Legend** tool places the type chosen in the Options Bar, whose narrow
+drafting view; the Annotate > Text panel's **Type Elevation** tool, grey in every other view with a tip on how to make a drafting view, places the type chosen in the Options Bar, whose narrow
 Category and Type drop-downs are only as wide as their widest name; the category defaults to Door's starter family type
 (`Single Door`, which draws its frame and handles, rather than a project type's plain rectangle). The command takes `view`,
-`at`, `category`, `type?` and `title?`. Selecting a Graphic Legend shows its Type Selector in Properties: a drop-down of
+`at`, `category`, `type?` and `title?`. Selecting one shows its Type Selector in Properties: a drop-down of
 the door and window types grouped under Door and Window; picking one changes its category and type through
 `graphic_legend {id, category, type}`. Its title is a parameter of the legend (Identity Data > Title in Properties, changed by
 `modify`), not a dialog; there is no separate Edit button. Its font is another parameter (Graphics > Font, `title_font`, a

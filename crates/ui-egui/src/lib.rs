@@ -2724,6 +2724,10 @@ const SOFFIT_TOOL: &str = msg!("Roof: Soffit");
 const SOFFIT_IN_PLAN: &str = msg!("Roof: Soffit sketches in a floor plan or a ceiling plan: open one from the Project Browser.");
 const SOFFIT_TIP: &str =
     msg!("Roof: Soffit: sketch the soffit under the eaves in a plan, picking the roof's edges and the walls' faces; its lines follow them");
+/// Where the Type Elevation tool works: its grey button's tip, and what a click anywhere else says.
+const LEGEND_IN_DRAFTING: &str = msg!(
+    "Type Elevation draws the front of one door or window type in a drafting view. Make a drafting view with View > Create > Drafting View, or open one from the Project Browser."
+);
 const DOWNSPOUT_TOOL: &str = msg!("Roof: Downspout");
 const DOWNSPOUT_TIP: &str =
     msg!("Roof: Downspout: in a 3D view, click a gutter to run a pipe from it back to the wall and down to the ground");
@@ -3559,7 +3563,7 @@ impl BimApp {
             Tool::Text => Some(msg!("Place Text")),
             Tool::Table => Some(msg!("Place TextTable")),
             Tool::Legend => Some(msg!("Place Legend")),
-            Tool::GraphicLegend => Some(msg!("Place Graphic Legend")),
+            Tool::GraphicLegend => Some(msg!("Place Type Elevation")),
             Tool::NoteBlock => Some(msg!("Place Note Block")),
             Tool::DetailGroup => Some(msg!("Place Detail Group")),
             Tool::ModelGroup => Some(msg!("Place Model Group")),
@@ -8042,6 +8046,13 @@ impl BimApp {
             self.types.get("wall").is_some_and(|n| self.session.model.types.wall.get(n).is_some_and(|t| t.curtain.is_some()));
         let wall = matches!(tool, Tool::Wall(_));
         let active = structure::same_tool(&self.tool, tool) && (!wall || curtain_type == (label == CURTAIN_TOOL));
+        // It draws in a drafting view alone: anywhere else its button is grey, and says where it works. Editing the ribbon
+        // still picks it.
+        if matches!(tool, Tool::GraphicLegend) && !self.in_drafting() && !ribbon::editing_tools() {
+            let r = ui.add_enabled_ui(false, |ui| big_button(ui, icon, label, active, tip)).inner;
+            r.on_disabled_hover_text(t(LEGEND_IN_DRAFTING));
+            return;
+        }
         let r = big_button(ui, icon, label, active, tip);
         // On the ribbon, Wall drops down its kinds from its name, as Revit's Wall button does: Wall, Curtain Wall and
         // Wall: Sweep and Wall: Reveal; its icon draws a wall.
@@ -8493,8 +8504,8 @@ impl BimApp {
                 (Icon::Legend, "Legend", msg!("Legend: click a sheet to list a category's types with a sample beside each"), Tool::Legend),
                 (
                     Icon::GraphicLegend,
-                    "Graphic Legend",
-                    msg!("Graphic Legend: click in a drafting view to place the front elevation of the door or window in the Options Bar"),
+                    "Type Elevation",
+                    msg!("Type Elevation: click in a drafting view to draw the front of the door or window type in the Options Bar, for a sheet of door or window types"),
                     Tool::GraphicLegend,
                 ),
                 (Icon::Text, "Note Block", msg!("Note Block: click a sheet to write a numbered list of notes"), Tool::NoteBlock),
@@ -10951,7 +10962,7 @@ impl BimApp {
                 return msg!("Type the note in the Options Bar, then click where it goes.");
             }
             (view, Tool::GraphicLegend) if !matches!(view, Sheet::Drafting(_)) => {
-                return msg!("Graphic Legend is placed in a drafting view: open one from the Project Browser.");
+                return LEGEND_IN_DRAFTING;
             }
             (Sheet::Section(_) | Sheet::Paper(_), Tool::Component) if self.placing_annotation().is_some() => {
                 return msg!("Click where the annotation symbol goes.");
