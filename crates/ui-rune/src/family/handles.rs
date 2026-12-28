@@ -280,7 +280,7 @@ impl FamilyDoc {
             return Err(why.to_string());
         }
         let target = match &held.what {
-            What::Edge(h) => Some(Target::Edge(h.line, h.out)),
+            What::Edge(h) => Some(Target::Edge(h.side, h.out)),
             What::End(end) => Some(Target::End(*end)),
             What::Grip(_) => None,
         };
@@ -350,7 +350,7 @@ impl FamilyDoc {
             }
             (What::Edge(sh), None) => {
                 let shown = drawn.flexed(&values).map(Cow::into_owned).unwrap_or_else(|_| drawn.clone());
-                edge_to(&drawn, &shown, &ty, h.form, sh.line, sh.out, h.d)?
+                edge_to(&drawn, &shown, &ty, h.form, sh.side, sh.out, h.d)?
             }
             (What::End(end), None) => {
                 let mut f = drawn.clone();
