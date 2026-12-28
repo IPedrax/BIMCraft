@@ -20,6 +20,8 @@ use crate::style::{dialog_room, dialog_row, pal, semibold};
 pub(crate) const WIDTH: f32 = 580.0;
 /// The column of a table of layers that says how strong each one's material is, and so how much wider its dialog is with it.
 pub(crate) const PRIORITY: f32 = 64.0;
+/// The room a table of layers gives the drawing of them beside it, and so how much wider a layered type's dialog is.
+pub(crate) const SECTION: f32 = 126.0;
 
 /// The least height of a row of the table: a value taller than it makes its row taller.
 const ROW: f32 = 31.0;

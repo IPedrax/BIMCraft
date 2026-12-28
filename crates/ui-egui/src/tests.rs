@@ -8477,6 +8477,7 @@ mod keynotes;
 mod korean;
 mod labels;
 mod landscape;
+mod layer_editor;
 mod light_canvas;
 mod lines;
 mod lineweights;
