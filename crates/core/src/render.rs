@@ -6015,7 +6015,7 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, titled: bool, c
         return None;
     }
     let Some(v) = m.section_geometry(id) else { return Some(d) };
-    let (lookup, look, view) = (m.lookup(), Look::of(m, id), d.view);
+    let (lookup, look) = (m.lookup(), Look::of(m, id));
     // A detail of a section keeps its annotation in its parent's coordinates: its own view starts where its region does,
     // so what is drawn in it moves back by that much.
     let shift = section_shift(m, id);
@@ -6125,10 +6125,15 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, titled: bool, c
     }
     d.weigh(|o| annotates(m, o));
     if titled {
-        let at = (24.0 + font::width(&v.name, 16.0) / 2.0, view.height as f32 - 26.0);
-        d.text_turned(&v.name, at, 16.0, 0.0, INK);
+        section_title(&mut d, &v.name);
     }
     (!cancelled()).then_some(d)
+}
+
+/// A section's or an elevation's `name` lettered at the bottom left of its drawing, as an image of it has it.
+fn section_title(d: &mut Drawing, name: &str) {
+    let at = (24.0 + font::width(name, 16.0) / 2.0, d.view.height as f32 - 26.0);
+    d.text_turned(name, at, 16.0, 0.0, INK);
 }
 
 /// The pictures placed in section, elevation or detail `id` that its `look` shows.
@@ -15784,7 +15789,10 @@ component {"family":"Cutter","at":[0,0]}"#,
             }
             let fresh = section_picture(&s.model, id, view, &tints).unwrap();
             image.same_as(&fresh).unwrap();
-            assert_eq!(png(&overlay.draw(&s.model, Some(&image))).unwrap(), png(&section_over(&s.model, id, view, &fresh)).unwrap());
+            // The window's drawing leaves the name to the window: with it lettered, it is the image's.
+            let mut kept = overlay.draw(&s.model, Some(&image));
+            section_title(&mut kept, &s.model.section_geometry(id).unwrap().name);
+            assert_eq!(png(&kept).unwrap(), png(&section_over(&s.model, id, view, &fresh)).unwrap());
         }
         assert_eq!(image.rgba, original, "clearing selection restores the original paint");
     }
