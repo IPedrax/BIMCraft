@@ -151,7 +151,7 @@ impl LinePattern {
                 }
                 Segment::Text { size, text: label, .. } => {
                     let face = Face::bundled(Source::Sans, false, false);
-                    let shapes: Vec<_> = label.chars().map(|c| text::shape(&face, c)).collect();
+                    let shapes: Vec<_> = text::shapes(&face, label);
                     let natural: f64 = shapes.iter().map(|s| s.advance as f64).sum();
                     let size = (size * k).min(length / natural.max(1e-9));
                     let mut x = start + (length - natural * size) / 2.0;
