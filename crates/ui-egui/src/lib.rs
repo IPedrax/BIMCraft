@@ -14,6 +14,7 @@ use bimcraft_i18n::msg;
 mod adaptive_editor;
 mod adaptive_place;
 mod adaptive_view;
+mod agent_show;
 mod archicad;
 mod areas;
 mod assistant;

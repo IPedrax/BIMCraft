@@ -94,6 +94,17 @@ impl Backend {
         }
     }
 
+    /// Moves what the window shows: `args` are the request's own (`bridge::Show`), which the window reads and checks.
+    fn desktop_show(&mut self, mut args: Value) -> Result<Value, String> {
+        match self {
+            Backend::Own(_) | Backend::Replica(_) => Err(bridge::NO_CONTEXT.into()),
+            Backend::Window(w) => {
+                args["op"] = json!("show");
+                w.ask(args)
+            }
+        }
+    }
+
     fn execute(&mut self, command: &str, params: &Value) -> Result<Value, String> {
         match self {
             Backend::Own(s) => s.execute(command, params),
@@ -217,6 +228,8 @@ impl crate::pyaddins::Target for Backend {
             Backend::Window(w) => f(&mut |r: &Request| match r {
                 Request::Hello => w.ask(json!({"op": "hello"})),
                 Request::Context => w.ask(json!({"op": "context"})),
+                // A PyAddin has no way to ask it (`bimcraft_pyaddins::run::message`).
+                Request::Show(_) => Err("a PyAddin does not move what the window shows".into()),
                 Request::Catalog => w.ask(json!({"op": "catalog"})),
                 Request::Execute { command, params, .. } => w.ask(json!({"op": "execute", "command": command, "params": params})),
                 Request::Script { text, atomic, dry_run, .. } => {
@@ -421,6 +434,17 @@ fn core_tools() -> Value {
     json!([
         {"name": "desktop_context", "description": "Read the connected desktop's current selection (element IDs, GUIDs and categories) and active view (kind, name, ID and GUID). Empty selection is []; Home has no active view (null). Built-in views without model elements have null IDs/GUIDs. Read-only; requires mcp --connect and never changes selection or navigation.",
          "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false}, "annotations": {"readOnlyHint": true}},
+        {"name": "desktop_show", "description": "Show the user something in the connected desktop window: open a view, go to elements or to a place in it, and select. \
+            `view` is a view's name (a plan by its level's, a sheet by its number, `{3D}`), ID or GUID, with `ceiling: true` its ceiling plan; without it, the view on screen, or where that draws none of `ids`, the plan or 3D view that shows them. \
+            `ids` (IDs, GUIDs or IFC GlobalIds) are selected and gone to; `select: false` leaves the selection alone, `ids: []` clears it. `extent` goes to two corners in mm instead: [[x, y], [x, y]] in a plan, \
+            [distance along its line, height] in a section or elevation, [x, y, z] corners in a 3D view. `fit: true` shows all of the view. `margin` is room round it in mm. \
+            It changes no model and no undo history, and answers with the desktop's context afterwards. Refused unless the user ticked File > Settings > Agents > Let agents move my view, and while they are drawing, dragging or in a sketch: tell them, or ask again later. Requires mcp --connect.",
+         "inputSchema": {"type": "object", "properties": {
+            "view": {"type": ["string", "integer"]}, "ceiling": {"type": "boolean"},
+            "ids": {"type": "array", "items": {"type": ["string", "integer"]}}, "select": {"type": "boolean"},
+            "extent": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "array", "minItems": 2, "maxItems": 3, "items": {"type": "number"}}},
+            "fit": {"type": "boolean"}, "margin": {"type": "number", "minimum": 0}}, "additionalProperties": false},
+         "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true}},
         {"name": "execute", "description": "Run any BIMCraft command with JSON params, e.g. wall {points: [[0,0],[5000,0]]}, door {at: [2500, 0]}, \
             room {point: [x, y], name}, modify {id, …fields}, delete {ids}, undo. On a central folder undo drops one pending line and assigns new GUIDs to elements recreated by replay. list_commands names all commands, and gives a command's parameters with its id as `filter`.",
          "inputSchema": {"type": "object", "properties": {"command": {"type": "string"}, "params": {"type": "object"}}, "required": ["command"]}},
@@ -626,6 +650,10 @@ impl Server {
                     return Err((INVALID_PARAMS, "`desktop_context` takes no arguments".into()));
                 }
                 b.desktop_context()
+            }
+            "desktop_show" => {
+                only_keys(name, &args, &bridge::Show::KEYS)?;
+                b.desktop_show(args)
             }
             "execute" => {
                 let params = args.get("params").cloned().unwrap_or_else(|| json!({}));
@@ -975,6 +1003,23 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
         assert_eq!(reply["result"]["content"][0]["text"], bimcraft_core::bridge::NO_CONTEXT);
         let bad = call(&mut s, 3, "tools/call", json!({"name": "desktop_context", "arguments": {"selection": [100002]}}));
         assert_eq!(bad["error"]["code"], INVALID_PARAMS);
+    }
+
+    #[test]
+    fn desktop_show_is_discoverable_takes_only_its_own_keys_and_needs_a_window() {
+        let mut s = Server::new();
+        let list = call(&mut s, 1, "tools/list", json!({}));
+        let tool = list["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "desktop_show").unwrap();
+        let keys: Vec<&str> = tool["inputSchema"]["properties"].as_object().unwrap().keys().map(String::as_str).collect();
+        assert!(keys.len() == bridge::Show::KEYS.len() && keys.iter().all(|k| bridge::Show::KEYS.contains(k)), "{keys:?}");
+        let reply = call(&mut s, 2, "tools/call", json!({"name": "desktop_show", "arguments": {"view": "Level 1"}}));
+        assert_eq!(reply["result"]["isError"], true);
+        assert_eq!(reply["result"]["content"][0]["text"], bimcraft_core::bridge::NO_CONTEXT);
+        // No argument stands in for the request's own words.
+        for bad in [json!({"zoom": 2}), json!({"fit": true, "op": "execute"}), json!({"fit": true, "token": "x"})] {
+            let reply = call(&mut s, 3, "tools/call", json!({"name": "desktop_show", "arguments": bad}));
+            assert_eq!(reply["error"]["code"], INVALID_PARAMS);
+        }
     }
 
     #[test]

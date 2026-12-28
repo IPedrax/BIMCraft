@@ -645,6 +645,17 @@ pub(crate) enum OnCard {
     Loading,
 }
 
+/// Where an agent asked a 3D view to go (`agent_show.rs`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Asked {
+    /// The box from its least corner to its greatest.
+    Box(P3, P3),
+    /// All the view shows.
+    Fit,
+    /// The fit asked for is being worked out.
+    Fitting,
+}
+
 /// What a picture shows: the model and its scene, the camera, the tints, the work plane's marks, the section box it is cut
 /// to (`dragged` while one of its grips is, a picture tells by that too, else `cut`, the model's) and the `caps` that fill what
 /// the box cuts, once made.
@@ -735,6 +746,10 @@ pub struct Orbit {
     fit_target: Option<Camera>,
     fit_requested: Option<Camera>,
     fit_from: Option<Camera>,
+    /// What an agent asked this view to go to (`agent_show.rs`), until it has a camera to bring there.
+    pub(crate) asked: Option<Asked>,
+    /// The camera an agent left: the project's own is written over once the user's hand moves on from it, never by the agent.
+    lent: Option<Camera>,
     /// A drag under way: whether it orbits (else it pans), where the pointer was last, and the model point it orbits about,
     /// the one under the pointer where it began (none: the target).
     drag: Option<(bool, Pos2, Option<P3>)>,
@@ -898,6 +913,8 @@ impl Default for Orbit {
             fit_target: None,
             fit_requested: None,
             fit_from: None,
+            asked: None,
+            lent: None,
             drag: None,
             about: None,
             select: None,
@@ -1329,6 +1346,42 @@ impl Orbit {
         }
     }
 
+    /// Goes where an agent asked, now that there is a camera; and notes the camera it leaves as lent. A frame's picture is prepared,
+    /// a fit's included, before this.
+    fn go_asked(&mut self) {
+        if self.camera.is_none() {
+            return;
+        }
+        match self.asked.take() {
+            Some(Asked::Box(lo, hi)) => {
+                self.cancel_fit();
+                self.glide = None;
+                self.show(lo, hi);
+                self.lent = self.camera;
+            }
+            Some(Asked::Fit) => {
+                self.glide = None;
+                self.fit();
+                self.asked = Some(Asked::Fitting);
+            }
+            Some(Asked::Fitting) if self.fitting() => self.asked = Some(Asked::Fitting),
+            Some(Asked::Fitting) => self.lent = self.camera,
+            None => {}
+        }
+    }
+
+    /// Whether `cam` is the one an agent left, whatever size the picture has been given since.
+    fn is_lent(&self, cam: &Camera) -> bool {
+        self.lent.is_some_and(|l| {
+            let now = cam.sized(l.width, l.height, l.lens);
+            let near = |a: f64, b: f64| (a - b).abs() <= 1e-6 * a.abs().max(1.0);
+            now.target.iter().zip(l.target).all(|(a, b)| near(*a, b))
+                && near(now.azimuth, l.azimuth)
+                && near(now.elevation, l.elevation)
+                && (now.scale / l.scale - 1.0).abs() <= 1e-6
+        })
+    }
+
     /// Whether a fit asked for (Zoom to Fit, Home) is still to come.
     pub(crate) fn fitting(&self) -> bool {
         self.fit_target.is_some()
@@ -1514,6 +1567,7 @@ impl Orbit {
         self.fit_requested = None;
         self.fit_from = None;
         self.fitting = false;
+        self.asked = None;
     }
 
     /// A model that differs from the last only in its section box, or in what the scene doesn't draw (a camera view's camera
@@ -2771,6 +2825,10 @@ impl BimApp {
         }
         if let Some(error) = o.prepare_fit(ui.ctx(), &model) {
             self.status = Status { text: crate::lang::tf("Could not fit the 3D view: {}", &[&error]), error: true, folders: Vec::new() };
+        }
+        if o.asked.is_some() {
+            o.go_asked();
+            ui.ctx().request_repaint();
         }
         // A model needing more memory than the machine has free is shown whole all the same: the view says so, plainly.
         if let Some(heavy) = o.heavy {
@@ -4434,6 +4492,7 @@ impl BimApp {
         if settled
             && self.orbit.fly.is_none()
             && !self.passive
+            && !self.orbit.is_lent(&cam)
             && stored.is_some()
             && built_key(&self.session.model, active) == current_built
             && let (Some(eye), Some(lens)) = (cam.eye(), lens)
@@ -4456,6 +4515,7 @@ impl BimApp {
         if settled
             && self.orbit.fly.is_none()
             && !self.passive
+            && !self.orbit.is_lent(&cam)
             && lens.is_none()
             && built_key(&self.session.model, active) == current_built
             && let Some(id) = active
