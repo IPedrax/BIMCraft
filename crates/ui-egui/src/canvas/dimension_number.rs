@@ -38,7 +38,8 @@ impl Dragged {
         let turned = |v: Vec2| vec2(v.x * dir.x.abs() + v.y * dir.y.abs(), v.x * dir.y.abs() + v.y * dir.x.abs());
         Self {
             size: turned(galley.size() + vec2(6.0, 0.0)),
-            old: turned(vec2(wide, high) + Vec2::splat(high * 0.4)),
+            // Its ground and highlight with it, up to the dimension line and no further.
+            old: turned(vec2(wide, high) + Vec2::splat(high * 0.72)),
             galley,
             angle: dir.y.atan2(dir.x),
         }
