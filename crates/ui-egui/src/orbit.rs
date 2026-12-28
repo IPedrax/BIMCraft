@@ -1029,7 +1029,7 @@ fn dim_ref(scene: &Scene, cam: &Camera, at: (f64, f64), under: Option<Surface>, 
 }
 
 /// Whether Attach Top/Base takes element `id`: a roof or a floor.
-fn attach_target(m: &Model, id: Id) -> bool {
+pub(crate) fn attach_target(m: &Model, id: Id) -> bool {
     use bimcraft_core::model::Element;
     // A roof or a floor; or the ground, a toposolid of its own, which a wall's base stands on.
     matches!(m.elements.get(id), Some(Element::Roof(_) | Element::Floor(_)))
@@ -2402,6 +2402,17 @@ impl BimApp {
             (false, None) => return,
         };
         self.run("paint", json!({"id": id, "face": face, "material": material}));
+    }
+
+    /// Paint or Remove Paint clicked on surface `on`, which paint names `face` (empty where it is on none): a component's face
+    /// where its family names one, else the element's.
+    pub(crate) fn paint_seen(&mut self, m: &Model, on: view3d::Surface, face: &'static str) {
+        let remove = self.tool == Tool::Unpaint;
+        // A face of no form of its family (an adaptive component's, an imported mesh's) takes paint on the whole of it.
+        match m.component_face(on.id, on.at, on.normal).filter(|at| !at.form.is_nil()) {
+            Some(at) => self.paint_component_face(on.id, at, remove),
+            None => self.paint_face(on.id, Some(face).filter(|f| !f.is_empty()), remove),
+        }
     }
 
     /// Paint (PT) on component `id`: the face `at` of it clicked takes the material in the Options Bar, painted on the shared
