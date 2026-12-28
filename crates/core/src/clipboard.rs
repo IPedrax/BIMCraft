@@ -970,6 +970,20 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
         }
         kept.push((id, e));
     }
+    // A component pasted without its wall can be left out above. A part must not bring it back
+    // through Insert from File's reference traversal, at its old position.
+    if kept.iter().any(|(_, e)| matches!(e, Element::Part(_))) {
+        let placed: BTreeSet<Guid> = kept.iter().map(|(id, _)| from.guid(*id)).collect();
+        kept.retain(|(id, e)| {
+            if let Element::Part(p) = e
+                && !placed.contains(&p.host)
+            {
+                leave(*id, e, "its host wasn't pasted".into());
+                return false;
+            }
+            true
+        });
+    }
     if kept.is_empty() {
         return Ok(Pasted { ids: Vec::new(), left_out });
     }

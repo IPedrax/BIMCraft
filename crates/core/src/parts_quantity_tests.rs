@@ -927,3 +927,28 @@ pub(crate) fn sweep_payloads(s: &mut Session) -> Vec<(&'static str, Value)> {
         ("graphics", json!({"view": 100000, "hide_elements": ids})),
     ]
 }
+
+#[test]
+fn the_eave_cut_removes_only_the_roof_layers_it_reaches() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "type",
+        json!({"category": "roof", "name": "Tiled", "layers": [{"function": "finish", "thickness": 50}, {"function": "structure", "thickness": 150}]}),
+    );
+    for cut in ["two_cut_plumb", "two_cut_square"] {
+        let roof = id_of(&run(
+            &mut s,
+            "roof",
+            json!({"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "type": "Tiled",
+                "slope": 30, "overhang": 0, "gable": true, "rafter_cut": cut, "fascia_depth": 80}),
+        ));
+        let parts = taken_apart(&mut s, roof);
+        if cut == "two_cut_plumb" {
+            // 80 mm of fascia leaves the 50 mm finish intact, even at its plumb thickness.
+            let expected = 48.0 * 0.05 / 30f64.to_radians().cos();
+            assert!(near(parts[0].1, expected), "{parts:?}");
+        }
+        as_drawn(&s.model, roof);
+    }
+}

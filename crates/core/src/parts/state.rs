@@ -246,6 +246,24 @@ impl Model {
             // A shaft that reaches into the slab cuts all of it, so every layer of it: found on the whole slab.
             let rise = ring.iter().map(|q| top.at(*q) - bottom.at(*q)).fold(0.0, f64::max);
             let rings = self.less_shafts_excluding(&bottom.lift(&ring), rise, None, uncut).0;
+            // Keep the layer planes of the uncut slope. Only the layers the eave cut reaches lose material.
+            if let (Element::Roof(roof), Some(k), None) = (e, k, variable)
+                && let Some((under, height)) = view3d::slope_under(self, roof, &ring, &top)
+            {
+                let shares = crate::framing::roof::shares(self, roof);
+                if let (Some(&t), Some(&b)) = (shares.get(k), shares.get(k + 1)) {
+                    for r in rings {
+                        for (piece, floor, hi) in view3d::roof_layer_at_eave(&r, bottom, under, height, t, b) {
+                            let piece = solid::without_spikes(piece);
+                            if piece.len() >= 3 {
+                                let way = solid::normal(&hi);
+                                pieces.push(Piece::prism(&piece, &floor, &hi, |t| solid::looks(t, |_| way, FLAT)));
+                            }
+                        }
+                    }
+                    continue;
+                }
+            }
             // The plane layer `k` starts at, and the one before it ends at.
             let depth = if variable.is_some() { top.z - bottom.z } else { 1.0 };
             let starts = Variable::bounds(variable, layers, depth);

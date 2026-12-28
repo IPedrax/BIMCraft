@@ -955,3 +955,24 @@ fn a_multi_category_schedule_counts_an_element_and_not_its_parts_again() {
     let e = fails(&mut s, "schedule", json!({"name": "Both", "category": "multicategory", "categories": ["walls", "parts"]}));
     assert!(e.contains("isn't a category a multi-category schedule lists"), "{e}");
 }
+
+#[test]
+fn a_part_cannot_bring_back_a_component_left_out_of_a_paste() {
+    let (mut s, wall) = historic();
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Plaque", "category": "generic", "types": {"A": {}}, "options": {"work_plane_based": true},
+            "forms": [{"profile": [[-200, -200], [200, -200], [200, 200], [-200, 200]], "to": 50}]}),
+    );
+    let face = json!({"face": {"element": wall, "face": "exterior"}});
+    let plaque = id_of(&run(&mut s, "component", json!({"family": "Plaque", "host": face, "at": [2000, 0, 1500]})));
+    run(&mut s, "create_parts", json!({"id": plaque}));
+    let clip = run(&mut s, "copy_to_clipboard", json!({"ids": [plaque], "view": 100000}));
+    let mut other = Session::new();
+    let before = other.model.clone();
+    let result = other.execute("paste", &json!({"clipboard": clip["clipboard"], "view": 100000, "by": [0, 5000]}));
+    let reason = result.expect_err("the plaque was copied without its wall");
+    assert!(reason.contains("nothing was pasted"), "{reason}");
+    assert_eq!(*other.model, *before);
+}

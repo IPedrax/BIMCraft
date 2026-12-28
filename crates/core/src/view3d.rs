@@ -5147,17 +5147,10 @@ fn layers_of_omitting_inner(
             let mut out = Vec::new();
             for (k, l) in layers.iter().enumerate().filter(|(_, l)| l.thickness > 1e-9) {
                 let (Some(&t), Some(&b)) = (shares.get(k), shares.get(k + 1)) else { continue };
-                let (hi, lo) = (Plane { z: under.z + rise * t, g: under.g }, Plane { z: under.z + rise * b, g: under.g });
-                // Where the layer lies over the piece's underside: on its own lower plane, or on the underside over it.
-                let above = geom::clip(&ring, |q| hi.at(q) - bottom.at(q));
-                for (piece, floor) in
-                    [(geom::clip(&above, |q| lo.at(q) - bottom.at(q)), lo), (geom::clip(&above, |q| bottom.at(q) - lo.at(q)), bottom)]
-                {
-                    if piece.len() >= 3 && geom::area(&piece).abs() > 1e-6 {
-                        let (color, tex) = (colour(l, color), over(skin(m, &l.material), tex));
-                        let prism = Solid::Prism { owner, color, tex, ring: piece, bottom: floor, top: hi, curve: None, part, vis };
-                        out.push((prism, Some(k)));
-                    }
+                for (piece, floor, hi) in roof_layer_at_eave(&ring, bottom, under, rise, t, b) {
+                    let (color, tex) = (colour(l, color), over(skin(m, &l.material), tex));
+                    let prism = Solid::Prism { owner, color, tex, ring: piece, bottom: floor, top: hi, curve: None, part, vis };
+                    out.push((prism, Some(k)));
                 }
             }
             out
@@ -5232,10 +5225,29 @@ fn layers_of_omitting_inner(
     }
 }
 
+/// Clip one roof layer against the eave cut. The layer planes follow the slope until the cut reaches them.
+pub(crate) fn roof_layer_at_eave(
+    ring: &[P2],
+    bottom: Plane,
+    under: Plane,
+    rise: f64,
+    t: f64,
+    b: f64,
+) -> impl Iterator<Item = (Vec<P2>, Plane, Plane)> {
+    let (hi, lo) = (Plane { z: under.z + rise * t, g: under.g }, Plane { z: under.z + rise * b, g: under.g });
+    let above = geom::clip(ring, |q| hi.at(q) - bottom.at(q));
+    // When the layer ends on the underside, the two half-planes coincide. Keep the piece only once.
+    let cut = if lo == bottom { Vec::new() } else { geom::clip(&above, |q| bottom.at(q) - lo.at(q)) };
+    [(geom::clip(&above, |q| lo.at(q) - bottom.at(q)), lo), (cut, bottom)]
+        .into_iter()
+        .filter(|(p, _)| p.len() >= 3 && geom::area(p).abs() > 1e-6)
+        .map(move |(piece, floor)| (piece, floor, hi))
+}
+
 /// The underside of the slope a piece of roof `r` a two cut ends lies on, and the roof's plumb thickness over it: from the
 /// slab piece it is cut from, the one under the same top over its middle. None for a roof with a plumb cut, whose pieces are
 /// those slabs.
-fn slope_under(m: &Model, r: &crate::model::Roof, ring: &[P2], top: &Plane) -> Option<(Plane, f64)> {
+pub(crate) fn slope_under(m: &Model, r: &crate::model::Roof, ring: &[P2], top: &Plane) -> Option<(Plane, f64)> {
     if r.rafter_cut.is_plumb() {
         return None;
     }
