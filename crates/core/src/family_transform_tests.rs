@@ -64,7 +64,10 @@ fn points(f: &Family, i: usize) -> Vec<[f64; 2]> {
         .iter()
         .flat_map(|l| match &l.curve {
             FormCurve::Line { start, end, .. } => vec![[v(&start[0]), v(&start[1])], [v(&end[0]), v(&end[1])]],
-            FormCurve::Circle { centre, .. } => vec![[v(&centre[0]), v(&centre[1])]],
+            _ => {
+                let c = l.curve(&mut |e| Ok(v(e))).unwrap().curve;
+                c.vertices().into_iter().chain([c.start()]).map(|p| [p.0, p.1]).collect()
+            }
         })
         .collect()
 }

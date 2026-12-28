@@ -854,7 +854,7 @@ fn command_category(id: &str, menu: Option<&str>) -> Category {
         | "unjoin_geometry" => Category::Edit,
         "wall" | "door" | "window" | "floor" | "ceiling" | "roof" | "stair" | "ramp" | "railing" | "room" | "room_separator" | "shaft"
         | "area" | "area_line" | "area_type" | "area_set" | "mass" | "show_mass" | "mass_floors" | "wall_by_face" | "floor_by_face"
-        | "roof_by_face" | "update_by_face" | "component" | "dormer" | "sketch" => Category::Architecture,
+        | "roof_by_face" | "update_by_face" | "component" | "dormer" | "dormer_cut" | "sketch" => Category::Architecture,
         "column"
         | "structural_column"
         | "beam"
