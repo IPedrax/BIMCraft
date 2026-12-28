@@ -2141,7 +2141,8 @@ impl crate::model::Element {
             | Element::PanelSchedule(_)
             | Element::RebarDetail(_)
             | Element::ProjectInfo(_)
-            | Element::ScopeBox(_) => {}
+            | Element::ScopeBox(_)
+            | Element::DormerCut(_) => {}
         }
         if let Some(g) = crate::graphics::graphics_mut(self) {
             graphics_refs(g, f);
