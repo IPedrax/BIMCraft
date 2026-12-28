@@ -5,6 +5,7 @@
 //! line edited becomes its number.
 use super::{FamilyEditor, Part, SymbolText};
 use crate::lang::t;
+use bimcraft_core::family::linework::SymbolCurve;
 use bimcraft_core::family::{Expr, Symbol, worth};
 use bimcraft_core::geom::P2;
 
@@ -70,7 +71,7 @@ impl FamilyEditor {
         match (self.symbols.get(i).map(|s| s.part), pts.as_slice()) {
             (Some(Part::Line), [a, b]) => Ok((y, (*a, *b))),
             _ => {
-                Err(t("Trim/Extend takes a straight line of two points: an arc, a region or a line of more points stays as it is.")
+                Err(t("Trim/Extend takes a straight line of two points: an arc, a curve, a region or a line of more points stays as it is. Edit Lines trims an ellipse or a spline.")
                     .to_string())
             }
         }
@@ -126,7 +127,7 @@ impl FamilyEditor {
     pub(crate) fn split_symbol(&mut self, i: usize, q: P2) -> Result<(), String> {
         let (y, pts) = self.symbol_now(i)?;
         if self.symbols.get(i).map(|s| s.part) != Some(Part::Line) || pts.len() < 2 {
-            return Err(t("Split Element takes a line: an arc, a text or a region stays whole.").to_string());
+            return Err(t("Split Element takes a line: an arc, a curve, a text or a region stays whole.").to_string());
         }
         // The piece clicked, and the point on it.
         let (k, x) = pts
@@ -163,8 +164,8 @@ impl FamilyEditor {
         Ok(())
     }
 
-    /// Offset: symbol `i` (a line, or an arc) `d` off the piece `(a, b)` of it that was picked, toward `q`: a line moved
-    /// square to each of its pieces, an arc its radius more or less.
+    /// Offset: symbol `i` (a line, an arc or a curve) `d` off the piece `(a, b)` of it that was picked, toward `q`: a line moved
+    /// square to each of its pieces, an arc its radius more or less, an ellipse or a spline a spline beside it.
     pub(crate) fn offset_symbol(&self, i: usize, (a, b): (P2, P2), q: P2, d: f64) -> Result<Symbol, String> {
         let (mut y, pts) = self.symbol_now(i)?;
         let values = self.values();
@@ -186,7 +187,15 @@ impl FamilyEditor {
                 c.radius = Expr::Number(r2);
                 Ok(y)
             }
-            _ => Err(t("Offset takes a symbol's lines and arcs.").to_string()),
+            // An ellipse or a spline beside itself, a spline of numbers, on the side of `q`.
+            Some(Part::Curve) => {
+                let c = y.curve.as_deref().ok_or_else(|| t("The curve is no longer there.").to_string())?;
+                let beside = bimcraft_core::draw::pick(&c.curve(&mut |e| worth(e, &values))?, q, d);
+                let made = beside.as_ref().and_then(SymbolCurve::of);
+                y.curve = Some(Box::new(made.ok_or_else(|| t("That line can't be offset so far.").to_string())?));
+                Ok(y)
+            }
+            _ => Err(t("Offset takes a symbol's lines, arcs and curves.").to_string()),
         }
     }
 
@@ -203,7 +212,7 @@ impl FamilyEditor {
     }
 }
 
-/// The points a line or an arc symbol `y` is drawn through, for an offset's preview.
+/// The points a line, an arc or a curve symbol `y` is drawn through, for an offset's preview.
 pub(crate) fn outline(y: &Symbol, values: &std::collections::BTreeMap<String, bimcraft_core::family::Val>) -> Vec<P2> {
     let n = |e: &Expr| worth(e, values).unwrap_or(0.0);
     if let Some(c) = &y.arc {
@@ -215,6 +224,9 @@ pub(crate) fn outline(y: &Symbol, values: &std::collections::BTreeMap<String, bi
                 P2(centre.0 + r * cs, centre.1 + r * s)
             })
             .collect();
+    }
+    if let Some(c) = &y.curve {
+        return c.curve(&mut |e| worth(e, values)).map(|c| c.points()).unwrap_or_default();
     }
     y.line.iter().map(|[x, z]| P2(n(x), n(z))).collect()
 }
