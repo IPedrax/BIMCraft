@@ -15,7 +15,7 @@ msgstr ""
 msgid "A short name for this one, which tags and schedules show"
 msgstr ""
 
-#: crates/core/src/sheet.rs:2555
+#: crates/core/src/sheet.rs:2601
 msgid "AS INDICATED"
 msgstr "COME INDICATO"
 
@@ -1119,8 +1119,8 @@ msgstr "Abaco piani"
 msgid "Light"
 msgstr ""
 
-#: crates/core/src/sheet.rs:705
-#: crates/core/src/sheet.rs:719
+#: crates/core/src/sheet.rs:751
+#: crates/core/src/sheet.rs:765
 msgid "Line"
 msgstr ""
 
@@ -1303,8 +1303,8 @@ msgstr "Nuova costruzione"
 msgid "No"
 msgstr "No"
 
-#: crates/core/src/sheet.rs:706
-#: crates/core/src/sheet.rs:720
+#: crates/core/src/sheet.rs:752
+#: crates/core/src/sheet.rs:766
 msgid "No Clip"
 msgstr ""
 
@@ -1601,7 +1601,7 @@ msgstr "Profilo"
 
 #: crates/core/src/commands.rs:9422
 #: crates/core/src/commands.rs:9477
-#: crates/core/src/engine.rs:1867
+#: crates/core/src/engine.rs:1886
 msgid "Project"
 msgstr "Progetto"
 
