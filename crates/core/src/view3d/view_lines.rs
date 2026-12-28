@@ -240,7 +240,7 @@ mod tests {
     use crate::engine::Session;
     use crate::geom::P2;
     use crate::model::Element;
-    use crate::render::{Drawing, Prim, View};
+    use crate::render::{Drawing, Prim};
     use crate::view3d::{CapSource, camera_of};
     use serde_json::{Value, json};
 
@@ -432,7 +432,7 @@ mod tests {
         );
         assert_eq!(pictures(&d), 1);
         let at = d.prims.iter().position(|p| matches!(p, Prim::Image { .. })).unwrap();
-        let Prim::Image { rgba, .. } = &d.prims[at] else { unreachable!() };
+        let Prim::Image { rgba, .. } = &d.prims[at] else { panic!("a picture") };
         assert!(rgba.chunks(4).any(|c| c[0] < 255), "it has the shadows");
         assert!(rgba.chunks(4).all(|c| c[0] > 60), "and no line");
         assert!(d.prims[at..].iter().filter(|p| matches!(p, Prim::Line { .. })).count() > 50, "the lines are over it");
@@ -521,8 +521,11 @@ mod tests {
         }
     }
 
+    /// A line's points and width, or a picture's place and the sum of its bytes.
+    type Shape = (Vec<(f32, f32)>, f32, usize);
+
     /// What `d` draws in lines and pictures, to compare.
-    fn shapes(d: &Drawing) -> Vec<(Vec<(f32, f32)>, f32, usize)> {
+    fn shapes(d: &Drawing) -> Vec<Shape> {
         let of = |p: &Prim| match p {
             Prim::Line { pts, width, .. } => Some((pts.clone(), *width, 0)),
             Prim::Image { at, rgba, .. } => Some((vec![*at], 0.0, rgba.iter().map(|b| usize::from(*b)).sum())),

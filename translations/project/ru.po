@@ -15,7 +15,7 @@ msgstr ""
 msgid "A short name for this one, which tags and schedules show"
 msgstr ""
 
-#: crates/core/src/sheet.rs:2481
+#: crates/core/src/sheet.rs:2482
 msgid "AS INDICATED"
 msgstr "ПО УКАЗАНИЮ"
 
@@ -283,7 +283,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Потолочный светильник"
 
-#: crates/core/src/render.rs:8839
+#: crates/core/src/render.rs:8844
 msgid "Ceiling Plan"
 msgstr "План потолка"
 
@@ -478,8 +478,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr "Вырезать в буфер обмена"
 
-#: crates/core/src/render.rs:11099
-#: crates/core/src/render.rs:11629
+#: crates/core/src/render.rs:11104
+#: crates/core/src/render.rs:11634
 msgid "DN"
 msgstr "ВНИЗ"
 
@@ -821,7 +821,7 @@ msgstr "Задвижка"
 
 #: crates/core/src/family.rs:5569
 #: crates/core/src/model.rs:7161
-#: crates/core/src/view3d.rs:4174
+#: crates/core/src/view3d.rs:4182
 msgid "Glass"
 msgstr "Стекло"
 
@@ -1119,8 +1119,8 @@ msgstr "Ведомость уровней"
 msgid "Light"
 msgstr ""
 
-#: crates/core/src/sheet.rs:631
-#: crates/core/src/sheet.rs:645
+#: crates/core/src/sheet.rs:632
+#: crates/core/src/sheet.rs:646
 msgid "Line"
 msgstr ""
 
@@ -1273,7 +1273,7 @@ msgid "Multi-Category Tag"
 msgstr ""
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:8348
+#: crates/core/src/render.rs:8353
 msgid "NOT ENCLOSED"
 msgstr "НЕ ЗАМКНУТО"
 
@@ -1303,8 +1303,8 @@ msgstr "Новое строительство"
 msgid "No"
 msgstr "Нет"
 
-#: crates/core/src/sheet.rs:632
-#: crates/core/src/sheet.rs:646
+#: crates/core/src/sheet.rs:633
+#: crates/core/src/sheet.rs:647
 msgid "No Clip"
 msgstr ""
 
@@ -1622,8 +1622,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:8348
-#: crates/core/src/render.rs:8708
+#: crates/core/src/render.rs:8353
+#: crates/core/src/render.rs:8713
 msgid "REDUNDANT"
 msgstr "ИЗБЫТОЧНОЕ"
 
@@ -2303,8 +2303,8 @@ msgstr "Тип"
 msgid "Type Mark"
 msgstr ""
 
-#: crates/core/src/render.rs:11099
-#: crates/core/src/render.rs:11629
+#: crates/core/src/render.rs:11104
+#: crates/core/src/render.rs:11634
 msgid "UP"
 msgstr "ВВЕРХ"
 

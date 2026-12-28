@@ -15,7 +15,7 @@ msgstr ""
 msgid "A short name for this one, which tags and schedules show"
 msgstr ""
 
-#: crates/core/src/sheet.rs:2481
+#: crates/core/src/sheet.rs:2482
 msgid "AS INDICATED"
 msgstr "NHƯ GHI CHÚ"
 
@@ -283,7 +283,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Đèn trần"
 
-#: crates/core/src/render.rs:8839
+#: crates/core/src/render.rs:8844
 msgid "Ceiling Plan"
 msgstr "Mặt bằng trần"
 
@@ -478,8 +478,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr "Cắt vào khay nhớ tạm"
 
-#: crates/core/src/render.rs:11099
-#: crates/core/src/render.rs:11629
+#: crates/core/src/render.rs:11104
+#: crates/core/src/render.rs:11634
 msgid "DN"
 msgstr "XUỐNG"
 
@@ -821,7 +821,7 @@ msgstr "Van cổng"
 
 #: crates/core/src/family.rs:5569
 #: crates/core/src/model.rs:7161
-#: crates/core/src/view3d.rs:4174
+#: crates/core/src/view3d.rs:4182
 msgid "Glass"
 msgstr "Kính"
 
@@ -1119,8 +1119,8 @@ msgstr "Bảng thống kê tầng"
 msgid "Light"
 msgstr ""
 
-#: crates/core/src/sheet.rs:631
-#: crates/core/src/sheet.rs:645
+#: crates/core/src/sheet.rs:632
+#: crates/core/src/sheet.rs:646
 msgid "Line"
 msgstr ""
 
@@ -1273,7 +1273,7 @@ msgid "Multi-Category Tag"
 msgstr ""
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:8348
+#: crates/core/src/render.rs:8353
 msgid "NOT ENCLOSED"
 msgstr "KHÔNG KHÉP KÍN"
 
@@ -1303,8 +1303,8 @@ msgstr "Xây mới"
 msgid "No"
 msgstr "Không"
 
-#: crates/core/src/sheet.rs:632
-#: crates/core/src/sheet.rs:646
+#: crates/core/src/sheet.rs:633
+#: crates/core/src/sheet.rs:647
 msgid "No Clip"
 msgstr ""
 
@@ -1622,8 +1622,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:8348
-#: crates/core/src/render.rs:8708
+#: crates/core/src/render.rs:8353
+#: crates/core/src/render.rs:8713
 msgid "REDUNDANT"
 msgstr "THỪA"
 
@@ -2303,8 +2303,8 @@ msgstr "Kiểu"
 msgid "Type Mark"
 msgstr ""
 
-#: crates/core/src/render.rs:11099
-#: crates/core/src/render.rs:11629
+#: crates/core/src/render.rs:11104
+#: crates/core/src/render.rs:11634
 msgid "UP"
 msgstr "LÊN"
 

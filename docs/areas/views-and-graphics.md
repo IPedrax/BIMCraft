@@ -210,7 +210,8 @@ section, an elevation or a detail of one are lines, in their categories' project
 the lines a PDF has with **Vector projected edges** ([export](export.md)); `sheet::draw`, a PNG and a PDF without it keep the picture.
 They are traced once for a state of the model, with the sheet's drawing: a zoom, a pan or a hover traces nothing. The picture's
 pixels say which edges show (`view3d/projected_edges.rs`) and the surfaces where each lies (`view3d/projected_lines.rs`). What a
-pixel of the picture, 0.2 mm on paper, doesn't catch is not drawn, and a strip narrower than that may come out in dashes. A view of
+pixel of the picture, 0.2 mm on paper, doesn't catch is not drawn. An edge the pixels break over a gap of a pixel is joined, never
+past the edge's own end (`joined`); a strip narrower than a pixel may still come out in dashes. A view of
 too many edges keeps its picture, which the drawing's notes and, once, the desktop's status bar say; `sheet::Busy` remembers it
 by its frame, so one that an edit makes lighter is tried again when its frame changes or its sheet is opened again. A scan's points stay a picture, and so do the blank faces
 over a picture placed at the view's back, which they hide.
@@ -221,8 +222,10 @@ camera, in the colours its picture has and its categories' projection pens. Wire
 parts where that is more than the largest picture, and an edge the pixels break is joined again; a section box ends the
 surfaces where its faces go through them, its caps give their own outlines and patterns, and a silhouette is as wide as the view
 says. Levels, scope boxes and components' model lines are cut where something nearer hides them. Shadows and a scan's points are no
-lines: they stay a picture under them (`Scene::picture_lined` without its lines). Shaded stays all picture, and so does a view of
-too many lines, by the same `Busy`. A PDF and a PNG keep the picture of a 3D view, whatever their options.
+lines: they stay a picture under them (`Scene::picture_lined` without its lines). Shaded stays all picture. A sheet's 3D
+views share one most of lines (`MOST_LINES`), as they are drawn again at each step of a pan: past it the busiest becomes a picture,
+by the same `Busy`. `Busy` also keeps what each 3D view drew, with the project it drew: an edit of nothing but sheets, viewports,
+schedules and 2D drafting (`same_in_3d`) draws none of them again. A PDF and a PNG keep the picture of a 3D view, whatever their options.
 
 A detail of a section or an elevation is seen along a line of its own, which starts where its region does, so on a sheet
 its frame is measured from there, not from the start of the view it is a detail of.
