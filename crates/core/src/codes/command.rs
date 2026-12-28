@@ -335,6 +335,8 @@ pub(crate) fn building_code(s: &mut Session, p: &Value) -> R {
                 choice.amendments.clear();
             }
             choice.code = Some(set.clone());
+            // Chosen again, a code is pinned to the edition in force, even where the library keeps the one pinned before.
+            choice.editions.remove(set);
             if !keep {
                 choice.changes.clear();
             }

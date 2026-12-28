@@ -2115,6 +2115,11 @@ fn a_project_pinned_to_nbr_6118_2014_keeps_that_editions_rules() {
     let text = r["notes"].to_string();
     assert!(text.contains("225 mm apart, over the d/3 or 200 mm limit"), "{r}");
     assert!(!text.contains("lbd") && r["not_checked"].to_string().contains("anchorage"), "{r}");
+    // Its amendments changed, it keeps 2014; chosen again, it takes the edition in force.
+    let r = run(&mut s, "building_code", json!({"discipline": "structural", "amendments": []}));
+    assert_eq!(r["editions"], json!({"nbr-6118": "2014"}), "{r}");
+    let r = run(&mut s, "building_code", json!({"discipline": "structural", "set": "nbr-6118"}));
+    assert_eq!(r["editions"], json!({"nbr-6118": "2023"}), "{r}");
 }
 
 /// NBR 6118:2023's slab bars (20.1): the main ones at most min(2 h, 20 cm) apart, the secondary ones at most 33 cm and at least
@@ -2205,6 +2210,32 @@ fn a_code_without_detailing_rules_skips_them_in_not_checked() {
     let r = run(&mut s, "reinforce", arm);
     assert_eq!(r["notes"], json!([]), "{r}");
     assert_eq!(r["not_checked"], json!(["spacing (no `spacing` rules)", "anchorage (no `bond` and `anchorage` rules)"]), "{r}");
+}
+
+/// A grade written as the code writes it is that grade, even where another spelled alike says otherwise: a project's own code
+/// with NBR 6118's numbers and `CA60` bonding as ribbed steel next to `CA-60`, indented.
+#[test]
+fn a_grade_spelled_as_the_code_has_it_wins_over_one_alike() {
+    use crate::codes::{BuildingCode, Discipline};
+    let mut s = Session::new();
+    let mut concrete = crate::codes::find(Discipline::Structural, "nbr-6118").unwrap().section("concrete").unwrap().clone();
+    concrete["bond"]["grades"]["CA60"] = json!("ribbed");
+    concrete.insert("standard".into(), json!("Twin 1"));
+    let mut own = BuildingCode { code: "twin".into(), name: "Twin".into(), discipline: Discipline::Structural, ..BuildingCode::default() };
+    own.sections.insert("concrete".into(), Value::Object(concrete));
+    s.model_mut().codes.own.push(own);
+    let host = beam(&mut s);
+    let arm = |grade: &str| {
+        json!({
+            "host": host, "cover": 25, "check": "Twin 1", "aggressiveness": 1, "fck": 25, "fyk": 600, "grade": grade,
+            "bottom": {"count": 3, "diameter": 8}, "stirrup": {"diameter": 5, "spacing": 150}, "anchor": {"start": 300}
+        })
+    };
+    // Indented, η1 1.0: 2 x 521.7 / 1.282 = 814 mm. Ribbed, η1 2.25: 362 mm.
+    let text = run(&mut s, "reinforce", arm("CA-60"))["notes"].to_string();
+    assert!(text.contains("814 mm"), "{text}");
+    let text = run(&mut s, "reinforce", arm("CA60"))["notes"].to_string();
+    assert!(text.contains("362 mm"), "{text}");
 }
 
 /// A slab's secondary limits go together, the share a fraction; a beam's d / `skin_spacing_d` only with the other skin rules.
