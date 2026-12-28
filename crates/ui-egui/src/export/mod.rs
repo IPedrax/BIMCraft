@@ -352,7 +352,7 @@ impl BimApp {
                         if format.paged() {
                             let vector_edges = d.vector_edges(format.id());
                             d.preview.ask(ctx, &model, shown, vector_edges);
-                            Self::export_side(ui, &mut d, format.as_ref());
+                            Self::export_side(ui, &mut d, format.as_ref(), &mut self.pictures);
                         } else {
                             let (rect, _) = ui.allocate_exact_size(PREVIEW, Sense::hover());
                             ui.painter().rect_filled(rect, 4.0, pal().surface);
@@ -660,8 +660,8 @@ impl BimApp {
     }
 
     /// Beside the form: the preview, a PDF's own settings under it, and what the pages come to.
-    fn export_side(ui: &mut Ui, d: &mut Dialog, format: &dyn Format) {
-        d.preview.show(ui, &d.options.page);
+    fn export_side(ui: &mut Ui, d: &mut Dialog, format: &dyn Format, sent: &mut crate::pictures::Pictures) {
+        d.preview.show(ui, &d.options.page, sent);
         ui.add_space(4.0);
         let laid = d.preview.layout(&d.options.page);
         // One line, whatever the preview's state: when it comes the line changes its words, not the dialog's height, so the
@@ -1154,7 +1154,7 @@ impl Preview {
     }
 
     /// The pages, the margins, and the drawing on them as the file will hold it.
-    fn show(&mut self, ui: &mut Ui, setup: &PageSetup) {
+    fn show(&mut self, ui: &mut Ui, setup: &PageSetup, sent: &mut crate::pictures::Pictures) {
         let (rect, _) = ui.allocate_exact_size(PREVIEW, Sense::hover());
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 4.0, pal().surface);
@@ -1178,7 +1178,12 @@ impl Preview {
         let pictures: Vec<egui::TextureId> = match &self.pictures {
             Some((k, textures)) if *k == key => textures.iter().map(egui::TextureHandle::id).collect(),
             _ => {
-                let loaded = crate::canvas::load_pictures(ui.ctx(), drawing, "export preview picture", egui::TextureOptions::LINEAR);
+                let loaded = {
+                    // Drawn as small as the page is on screen, each point of it some of the screen's pixels.
+                    let k = f64::from(s * ui.ctx().pixels_per_point());
+                    let own = ("export preview picture", egui::TextureOptions::LINEAR);
+                    crate::canvas::load_pictures(ui.ctx(), drawing, own, k, sent)
+                };
                 let ids = loaded.iter().map(egui::TextureHandle::id).collect();
                 self.pictures = Some((key, loaded));
                 ids
