@@ -212,8 +212,17 @@ They are traced once for a state of the model, with the sheet's drawing: a zoom,
 pixels say which edges show (`view3d/projected_edges.rs`) and the surfaces where each lies (`view3d/projected_lines.rs`). What a
 pixel of the picture, 0.2 mm on paper, doesn't catch is not drawn, and a strip narrower than that may come out in dashes. A view of
 too many edges keeps its picture, which the drawing's notes and, once, the desktop's status bar say; `sheet::Busy` remembers it
-by its frame, so one that an edit makes lighter is tried again when its frame changes or its sheet is opened again. A scan's points stay a picture, so do 3D views, and so do the blank faces
+by its frame, so one that an edit makes lighter is tried again when its frame changes or its sheet is opened again. A scan's points stay a picture, and so do the blank faces
 over a picture placed at the view's back, which they hide.
+
+A 3D view in hidden line or wireframe is lines on screen too (`view3d/view_lines.rs`, `Scene::view_lines`), parallel or through a
+camera, in the colours its picture has and its categories' projection pens. Wireframe's are the model's edges projected
+(`Scene::edges`), those in a row or one over the other joined. Hidden line's are traced as a section's are, but twice as finely, in
+parts where that is more than the largest picture, and an edge the pixels break is joined again; a section box ends the
+surfaces where its faces go through them, its caps give their own outlines and patterns, and a silhouette is as wide as the view
+says. Levels, scope boxes and components' model lines are cut where something nearer hides them. Shadows and a scan's points are no
+lines: they stay a picture under them (`Scene::picture_lined` without its lines). Shaded stays all picture, and so does a view of
+too many lines, by the same `Busy`. A PDF and a PNG keep the picture of a 3D view, whatever their options.
 
 A detail of a section or an elevation is seen along a line of its own, which starts where its region does, so on a sheet
 its frame is measured from there, not from the start of the view it is a detail of.
@@ -1232,8 +1241,8 @@ Tests: `surface_pattern_tests.rs`, `component_paint_plan_tests.rs`.
 
 ## The 3D scene's modules
 
-`view3d.rs` is the 3D scene, its software rasterizer and picking; `view3d/projected_edges.rs` and `view3d/projected_lines.rs` a section's edges as lines; `view3d/background.rs` its background; `view3d/light.rs` its light
-and `view3d/shadow.rs` its shadows; `view3d/gpu.rs` its graphics card mesh and picking; `view3d/caps.rs` what a section box cuts, filled; `view3d/tris.rs` its triangles, each shape held once; `view3d/sight.rs` how a view sees an edge a tool picks.
+`view3d.rs` is the 3D scene, its software rasterizer and picking; `view3d/projected_edges.rs` and `view3d/projected_lines.rs` a section's edges as lines, `view3d/view_lines.rs` a 3D view's; `view3d/background.rs` its background; `view3d/light.rs` its light
+and `view3d/shadow.rs` its shadows; `view3d/gpu.rs` its graphics card mesh and picking; `view3d/caps.rs` what a section box cuts, filled; `view3d/tris.rs` its triangles, each shape held once.
 
 ## A 3D view's background
 

@@ -2713,7 +2713,8 @@ pub(crate) fn keep_title_block(m: &mut Model, id: Id) -> bool {
 /// a section's and a 3D view's pictures, or a schedule's table; its own title left out (a sheet titles it under the frame).
 /// `on` is the sheet it stands on, if any. Whether it takes a title under its frame (a schedule's is its first row); none when it is no view a sheet holds. `drawn`
 /// gets the place in `d` of each primitive an element of the view draws, and the element, which `d` doesn't own (a sheet's
-/// viewport does). A revision schedule lists the revisions of `on`, the sheet it is on.
+/// viewport does). A revision schedule lists the revisions of `on`, the sheet it is on. With `busy`, a 3D view of lines (hidden
+/// line, wireframe) is drawn in lines, unless it is one `busy` holds or is found to be.
 #[allow(clippy::too_many_arguments)]
 fn view_into(
     d: &mut Drawing,
@@ -2726,6 +2727,7 @@ fn view_into(
     (ox, oy): (f32, f32),
     drawn: &mut Vec<(usize, Id)>,
     projection: Option<(Option<view3d::Image>, Drawing)>,
+    busy: Option<&mut Busy>,
 ) -> Option<bool> {
     let inner = match m.elements.get(id) {
         Some(Element::Level(_) | Element::PlanView(_)) => render::draw_at(m, id, view, 1.0),
@@ -2800,14 +2802,44 @@ fn view_into(
             if scene.as_ref().is_some_and(|(drawn, _)| *drawn != plants) {
                 *scene = None;
             }
-            let mut img = scene.get_or_insert_with(|| (plants, view3d::Scene::with_plants(m, plants))).1.render_in(&cam, &[], &look);
+            let scene = &scene.get_or_insert_with(|| (plants, view3d::Scene::with_plants(m, plants))).1;
             // What its section box cuts, filled.
-            if look.section_box().is_some() {
-                img.capped(&cam, &view3d::CapSource::new(m).caps_in(m, m.elements.id(id), &look), &[], &look);
-            }
-            d.push(Prim::Image { at: (ox, oy), width: img.width, height: img.height, rgba: img.rgba, ink: false, angle: 0.0, full: None });
-            // Its dimensions, over the picture: lines of the sheet's, at paper size.
+            let boxed = look.section_box().is_some();
+            let caps = if boxed { view3d::CapSource::new(m).caps_in(m, m.elements.id(id), &look) } else { view3d::Caps::default() };
+            let lines = match busy {
+                Some(busy) if view3d::view_lines::lined(&look) && !busy.holds(id, view) => {
+                    let lines = scene.view_lines(&cam, &look, &caps);
+                    if lines.is_err() {
+                        busy.add(id, view);
+                    }
+                    lines.ok()
+                }
+                _ => None,
+            };
             let mut inner = Drawing::new(view);
+            let img = match lines {
+                Some((tones, lines)) => {
+                    inner = view_lines(m, view, &look, lines);
+                    tones
+                }
+                None => {
+                    let mut img = scene.render_in(&cam, &[], &look);
+                    img.capped(&cam, &caps, &[], &look);
+                    Some(img)
+                }
+            };
+            if let Some(img) = img {
+                d.push(Prim::Image {
+                    at: (ox, oy),
+                    width: img.width,
+                    height: img.height,
+                    rgba: img.rgba,
+                    ink: false,
+                    angle: 0.0,
+                    full: None,
+                });
+            }
+            // Its dimensions, over it: lines of the sheet's, at paper size.
             for mk in crate::dims3d::marks(m, id, &cam, &look, DENSITY) {
                 inner.own(Some(mk.owner));
                 inner.push(Prim::Line { pts: mk.pts, width: mk.width, color: mk.color, dash: None, closed: false });
@@ -2855,7 +2887,7 @@ pub fn draw_view(m: &Model, id: impl Key, scale: f64) -> Option<Drawing> {
     d.weights = m.line_weights().at(m.units.default_scale());
     let mut scene = None;
     let mut drawn = Vec::new();
-    view_into(&mut d, m, &work, &mut scene, guid, None, view, (0.0, 0.0), &mut drawn, None)?;
+    view_into(&mut d, m, &work, &mut scene, guid, None, view, (0.0, 0.0), &mut drawn, None, None)?;
     // Alone, its elements own what they draw.
     for (i, owner) in drawn {
         if let Some(o) = d.owners.get_mut(i) {
@@ -2873,7 +2905,7 @@ pub fn draw(m: &Model, id: impl Key) -> Option<Drawing> {
 }
 
 /// Sheet `id` as the screen shows it, where it is zoomed into: [`draw`], but the edges its sections, elevations and details of them
-/// show past their lines are lines, sharp at every zoom, and not a picture. A view too busy to trace keeps its picture, and
+/// show past their lines, and those of its 3D views in hidden line and wireframe, are lines, sharp at every zoom, and not a picture. A view too busy to trace keeps its picture, and
 /// `busy`, kept between the drawings of one sheet, remembers it, so it isn't traced in vain after every edit.
 pub fn draw_on_screen(m: &Model, id: impl Key, busy: &mut Busy) -> Option<Drawing> {
     draw_with_projection(m, id, Edges::WhereTheyCan(busy)).ok().flatten().map(|(d, _)| d)
@@ -2895,7 +2927,7 @@ impl Busy {
         self.0.iter().any(|b| b.view == view && b.frame == frame)
     }
 
-    fn add(&mut self, view: crate::ids::Guid, frame: View) {
+    pub(crate) fn add(&mut self, view: crate::ids::Guid, frame: View) {
         let told = self.0.iter().any(|b| b.view == view && b.told);
         self.0.retain(|b| b.view != view);
         self.0.push(BusyView { view, frame, told });
@@ -2917,6 +2949,37 @@ pub(crate) enum Edges<'a> {
     Traced,
     /// As lines, or in a picture in a view too busy to trace.
     WhereTheyCan(&'a mut Busy),
+}
+
+/// `lines` of a 3D view in its frame `view`: the edges in their categories' projection pens, or the weight and pattern `look`
+/// gives them, each in the colour its picture has.
+fn view_lines(m: &Model, view: View, look: &Look, lines: Vec<view3d::view_lines::ViewLine>) -> Drawing {
+    use view3d::view_lines::Weight;
+    let mut d = Drawing::new(view);
+    d.weights = m.line_weights().at(DENSITY / view.scale);
+    let (edges, rest): (Vec<_>, Vec<_>) = lines.into_iter().partition(|l| l.weight == Weight::Pen);
+    let pts = |points: &[P2]| points.iter().map(|p| (p.0 as f32, p.1 as f32)).collect();
+    for l in &edges {
+        d.own(Some(l.owner));
+        d.sub(l.sub);
+        d.stroke(pts(&l.points), render::projection_pen(m, l.owner, l.sub), l.color, None, l.closed);
+    }
+    look.dress(&mut d);
+    // Their colours have the view's say in them already, a halftone's too.
+    for (prim, l) in d.prims.iter_mut().zip(&edges) {
+        if let Prim::Line { color, .. } = prim {
+            *color = l.color;
+        }
+    }
+    d.weigh(|_| false);
+    d.sub(None);
+    for l in rest {
+        let Weight::Pixels(width) = l.weight else { continue };
+        d.own(Some(l.owner));
+        d.push(Prim::Line { pts: pts(&l.points), width, color: l.color, dash: None, closed: l.closed });
+    }
+    d.own(None);
+    d
 }
 
 /// Whether view `id` shows a picture of what lies past a line, whose edges a sheet may trace: a section, an elevation or a
@@ -2995,11 +3058,14 @@ pub(crate) fn draw_with_projection(m: &Model, id: impl Key, mut edges: Edges<'_>
                     _ => return Err(vid),
                 },
             };
+            let busy = if let Edges::WhereTheyCan(busy) = &mut edges { Some(&mut **busy) } else { None };
+            let titled =
+                view_into(&mut d, m, &work, &mut scene, vp.view, m.elements.id(guid), view, (ox, oy), &mut drawn, projection, busy);
             if matches!(&edges, Edges::WhereTheyCan(busy) if busy.holds(vp.view, view)) {
                 let name = m.view_name(vp.view).unwrap_or_default();
                 d.notes.push(format!("\"{name}\" has too many edges to show as lines here: it is shown as a picture"));
             }
-            view_into(&mut d, m, &work, &mut scene, vp.view, m.elements.id(guid), view, (ox, oy), &mut drawn, projection)
+            titled
         };
         // The view and its paper turn about its middle; its title, drawn after, stays horizontal.
         d.rotate_from(start, middle, vp.angle);
