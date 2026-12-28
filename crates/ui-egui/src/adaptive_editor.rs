@@ -343,6 +343,8 @@ pub(crate) enum Slot {
     Radius,
     /// A text's Rotation.
     Rotation,
+    /// An ellipse's number, by its place among them (`SymbolCurve::exprs`).
+    Number(usize),
     /// A revision table's row height.
     Row,
     /// A revision table's height, User Defined.
