@@ -1062,7 +1062,7 @@ fn a_wall_handrail_up_a_stair_stands_on_brackets_off_the_wall() {
     let stair = run(&mut s, "stair", json!({"start": [0, 0], "angle": 90, "width": 1200}))["id"].as_u64().unwrap();
     let id = run(&mut s, "railing", json!({"host": stair, "side": "left", "type": "Wall rail"}))["ids"][0].as_u64().unwrap();
     let made = bars(&s, id);
-    assert!(made.len() >= 6 && made.len() % 2 == 0, "an arm and its plate each: {made:?}");
+    assert!(made.len() >= 6 && made.len().is_multiple_of(2), "an arm and its plate each: {made:?}");
     let Some(Element::Railing(rl)) = s.model.elements.get(id) else { panic!() };
     let line = crate::stairs::railing(&s.model, rl);
     let x = line[0].0.0;
