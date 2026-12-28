@@ -55,7 +55,7 @@ impl BimApp {
     /// elevation.
     fn mapped(&self) -> Option<Id> {
         let m = &self.session.model;
-        match self.sheet {
+        match self.tab_sheet() {
             Sheet::Plan(key) | Sheet::Ceiling(key) if m.plan_level(key).is_some() => Some(key),
             Sheet::Section(id) if m.section(id).is_some() => Some(id),
             _ => None,

@@ -633,6 +633,10 @@ pub struct Canvas {
     /// How much of its height the cards floating over the view (its tabs at the top, its view control bar at the foot) take
     /// between them, points: a view is fitted into the rest.
     pub(crate) room: f32,
+    /// The view edited on its sheet, and where it stands there: its camera is the paper's (`onsheet.rs`).
+    pub(crate) framed: Option<crate::onsheet::Framed>,
+    /// Whether this frame's double click was on the sheet, outside the view edited on it.
+    pub(crate) left: bool,
     /// The level shown last.
     level: Option<Id>,
     /// The model point under the cursor.
@@ -751,6 +755,8 @@ impl Default for Canvas {
             turns: BTreeMap::new(),
             rect: Rect::ZERO,
             room: 0.0,
+            framed: None,
+            left: false,
             level: None,
             cursor: None,
             over_view: false,
@@ -896,6 +902,10 @@ impl Canvas {
 
     /// View `level` (a plan's key, a section or an elevation) as it was last shown: its zoom, its middle and its size.
     pub(crate) fn view(&self, level: Id) -> Option<View> {
+        // A view edited on its sheet is seen as its paper is.
+        if let Some(f) = self.framed.filter(|f| f.inner == level) {
+            return Some(f.seen(self.view(f.paper)?));
+        }
         let c = self.cams.get(&level)?;
         Some(View {
             angle: self.turns.get(&level).copied().unwrap_or(0.0),
@@ -905,6 +915,13 @@ impl Canvas {
             width: self.rect.width().max(1.0) as u32,
             height: self.rect.height().max(1.0) as u32,
         })
+    }
+
+    /// What of `rect` a view's own drawing takes: all of it, or, of a view edited on its sheet, what its frame takes.
+    pub(crate) fn clip(&self, rect: Rect) -> Rect {
+        let Some(on) = self.framed.and_then(|f| Some(f.on_screen(self.view(f.paper)?, rect))) else { return rect };
+        let clip = on.intersect(rect);
+        if clip.is_positive() { clip } else { Rect::from_min_size(rect.min, Vec2::ZERO) }
     }
 
     /// Shows view `level` with its middle at `cx`, `cy` and `scale` pixels a millimetre: following someone in Co-Work.
@@ -1049,6 +1066,10 @@ impl Canvas {
         let scale = (0.7 * (w / dx).min(h / dy)).clamp(SCALE.0, SCALE.1);
         let (cx, cy) = ((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0);
         if scale.is_finite() && cx.is_finite() && cy.is_finite() {
+            if self.framed.is_some_and(|f| f.inner == level) {
+                self.hold(level, P2(cx, cy), self.rect.size() / 2.0, scale);
+                return;
+            }
             self.cams.insert(level, Camera { scale, cx: cx.clamp(-MAX_COORD, MAX_COORD), cy: cy.clamp(-MAX_COORD, MAX_COORD) });
         }
     }
@@ -1060,16 +1081,16 @@ impl Canvas {
 
     /// Worker-computed initial framing, installed only if navigation has not supplied one.
     pub(crate) fn has_view(&self, id: Id) -> bool {
-        self.cams.contains_key(&id)
+        self.cams.contains_key(&id) || self.framed.is_some_and(|f| f.inner == id)
     }
 
     pub(crate) fn fitted(&mut self, id: Id, view: View) {
         self.cams.entry(id).or_insert(Camera { scale: view.scale, cx: view.cx, cy: view.cy });
     }
 
-    /// Show all of `level` again, the next time it's drawn.
+    /// Show all of `level` again, the next time it's drawn: of a view edited on its sheet, the sheet.
     pub fn fit(&mut self, level: Id) {
-        self.cams.remove(&level);
+        self.cams.remove(&self.framed.filter(|f| f.inner == level).map_or(level, |f| f.paper));
     }
 
     /// View `id` (a plan's level, a section or an elevation) in `rect`, fitted by `fit` the first
@@ -1086,9 +1107,11 @@ impl Canvas {
         self.track(ui, response);
         self.rect = rect;
         self.level = Some(id);
-        self.cams.entry(id).or_insert_with(|| {
+        let framed = self.framed.filter(|f| f.inner == id);
+        self.cams.entry(framed.map_or(id, |f| f.paper)).or_insert_with(|| {
             // Clear of the cards floating over its top and foot, which take as much of each.
-            let v = fit(rect.width().max(1.0) as u32, (rect.height() - self.room).max(1.0) as u32);
+            let (w, h) = (rect.width().max(1.0) as u32, (rect.height() - self.room).max(1.0) as u32);
+            let v = framed.map_or_else(|| fit(w, h), |f| f.fit(w, h));
             Camera { scale: v.scale, cx: v.cx, cy: v.cy }
         });
         let woken = self.woken(ui);
@@ -1115,6 +1138,9 @@ impl Canvas {
             (Some(g), Some(at), Some(v)) if middle.1 => self.hold(id, g, at - rect.min, v.scale),
             _ => self.grab = None,
         }
+        self.left = framed.is_some()
+            && response.double_clicked()
+            && response.interact_pointer_pos().is_some_and(|at| !self.clip(rect).contains(at));
         Some((self.view(id)?, hover.map(|p| (p.x - rect.min.x, p.y - rect.min.y))))
     }
 
@@ -1152,6 +1178,11 @@ impl Canvas {
 
     /// Keep model point `p` at pixel `at` (canvas coordinates) with `scale` px per mm.
     fn hold(&mut self, level: Id, p: P2, at: Vec2, scale: f64) {
+        if let Some(f) = self.framed.filter(|f| f.inner == level) {
+            let (p, scale) = f.on_paper(p, scale);
+            self.hold(f.paper, p, at, scale);
+            return;
+        }
         let scale = scale.clamp(SCALE.0, SCALE.1);
         // Where pixel `at` is from the middle, mm, turned back as the view is turned: the middle is `p` less that.
         let (w, h) = (f64::from(self.rect.width()), f64::from(self.rect.height()));
@@ -3624,7 +3655,7 @@ impl BimApp {
         // The window drawn on the processor moves the last drawing too, while a worker makes the next: making one each frame cost
         // a pan most of its frame.
         let processor = self.drawn_on_processor.is_some();
-        let look = crate::retained::Look::now(ui.ctx(), &ui.painter_at(rect), rect.min, self.writing(), self.thin);
+        let look = crate::retained::Look::now(ui.ctx(), &ui.painter_at(self.canvas.clip(rect)), rect.min, self.writing(), self.thin);
         let c = &mut self.canvas;
         c.cursor = local.map(|q| view.mm(q));
         // Screen points, not the view's own: a panel opening moves the view, and a pointer that has not moved with it
@@ -4577,14 +4608,15 @@ impl BimApp {
             self.finish_stair_path(level);
         }
 
-        let p = ui.painter_at(rect);
-        p.rect_filled(rect, 0.0, color(render::PAPER));
-        self.paint_background_grid(&p, rect, view);
+        // The plan itself goes through `ground`, which keeps one edited on its sheet to its frame; what a hand does there, over
+        // all of it, through `p`.
+        let (ground, p) = (self.view_ground(ui, rect, true), ui.painter_at(rect));
+        self.paint_background_grid(&ground, rect, view);
         // The underlay, made once the plan is: behind it here, or over it below.
         let hold = self.canvas.drawing.busy();
         // A ceiling plan has none: the floor plan's is the level's.
         let under = if up { None } else { self.underlay_now(ui.ctx(), &model, key, view, hold) };
-        self.paint_underlay(ui.ctx(), &p, rect, view, under.as_ref(), false);
+        self.paint_underlay(ui.ctx(), &ground, rect, view, under.as_ref(), false);
         // The floor or roof being shaped is drawn as it is, not in the selection's colour: edit mode's marks are what's lit.
         let shaped = self.shaping();
         // A group selected lights its members; a curtain wall selected stays as it is drawn, for the part Tab picks to be seen.
@@ -4632,15 +4664,25 @@ impl BimApp {
         // every sketch line is over the model.
         let kept = self.sketch.is_none()
             && pipeline.as_ref().is_some_and(|pipeline| {
-                self.canvas.drawing.retained.paint(ui.ctx(), pipeline, &p, place, rect.min, &d.drawing, &marked, painted_hover, self.thin)
+                self.canvas.drawing.retained.paint(
+                    ui.ctx(),
+                    pipeline,
+                    &ground,
+                    place,
+                    rect.min,
+                    &d.drawing,
+                    &marked,
+                    painted_hover,
+                    self.thin,
+                )
             });
         if !kept {
-            paint(&p, place, &d, &marked, painted_hover, self.thin, &pictures);
+            paint(&ground, place, &d, &marked, painted_hover, self.thin, &pictures);
         }
         // Edit Group: the rest of the plan greyed under a wash of the paper, the group's own (and what Add points at) over it.
         if let Some(scope) = &scope {
             let keep: HashSet<Id> = scope.members.iter().copied().chain(painted_hover).collect();
-            grey_outside(&p, rect, place, &d, &keep, &marked, painted_hover, self.thin);
+            grey_outside(&ground, rect, place, &d, &keep, &marked, painted_hover, self.thin);
         }
         // A group under the pointer (a click takes it, Tab steps into it) has no lines of its own: its members light instead.
         if let Some(g) = painted_hover.filter(|g| model.elements.get(*g).and_then(bimcraft_core::groups::instance).is_some()) {
@@ -4679,7 +4721,7 @@ impl BimApp {
         if let Some((center, progress)) = self.canvas.dwell_view.get() {
             dwell_ring(&p, center, progress);
         }
-        self.paint_underlay(ui.ctx(), &p, rect, view, under.as_ref(), true);
+        self.paint_underlay(ui.ctx(), &ground, rect, view, under.as_ref(), true);
         self.underlay_pick(ui, &response, &p, rect, &view, key, Some(level));
         let kind = if up { "ceiling" } else { "plan" };
         crate::cowork::paint_plan(&p, &self.cowork, &self.cowork_seen, &model, (kind, key), rect, &view, (&d.drawing, d.place));

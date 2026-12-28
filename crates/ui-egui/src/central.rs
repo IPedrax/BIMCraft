@@ -337,6 +337,7 @@ impl BimApp {
         self.selection.clear();
         self.canvas.guides_reset();
         self.tool = Tool::Modify;
+        self.leave_view();
         let after = &self.session.model;
         let same = |sheet: &Sheet| match *sheet {
             Sheet::Plan(id) | Sheet::Ceiling(id) | Sheet::Table(id) | Sheet::Section(id) | Sheet::Drafting(id) | Sheet::Paper(id) => {
