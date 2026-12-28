@@ -1882,8 +1882,11 @@ knife are pictures of ours, drawn in code (`cursor/image.rs`: black with a white
 a dark view) and handed to the system as real cursors (`Context::set_cursor_image`), so they too move with the hand and
 never a frame behind, and are the same on Windows, macOS and Linux. A picture is drawn once for each screen scale and
 kept. Windows and X11 show a cursor's pixels as they are, so there it is drawn at the screen's scale; macOS sizes a
-cursor in points, so there it is drawn at 1. Where a window cannot take a picture (a floating view in a window of its
-own) the system's crosshair stands in.
+cursor in points from the one picture, so there it is drawn at 1 and is soft on a Retina screen; Wayland divides the
+picture by the window's scale, so the first rule holds there too. Where a window cannot take a picture (a floating view
+in a window of its own) the system's crosshair stands in. A tool's symbol is painted by the window beside the arrow, so
+it follows the arrow a frame behind. In a split or tiled window only the active view sets the pointer; the start page
+and a family's views show none, the window taking any picture back at the start of each frame.
 
 Every tool is named in one list, `cursor::of`, which has no catch-all: a new `Tool` does not compile until it says
 `Symbol` with its icon, `Cross` or `Knife`. `BimApp::show_tool_cursor` runs once the active view has drawn, and only
