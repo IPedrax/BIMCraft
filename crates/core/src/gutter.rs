@@ -539,7 +539,7 @@ pub fn host_at(
         }
         let along = crate::fascia::edge_runs(m, r);
         for k in crate::fascia::eaves(m, r) {
-            let Some(run) = along.get(k).copied().flatten().filter(|_| crate::fascia::faces(&sight, r, k)) else { continue };
+            let Some(run) = along.get(k).copied().flatten().filter(|run| sight.faces(crate::fascia::outward(*run))) else { continue };
             // The fascia's profile worked out once for the eave, not again for each of its corners.
             let all = crate::fascia::corners(m, r, k);
             let hosts =

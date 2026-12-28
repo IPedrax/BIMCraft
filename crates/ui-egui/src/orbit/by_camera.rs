@@ -4,7 +4,7 @@
 //! wired in here works in all of them, and none has a hover or a click of its own for one of them.
 //!
 //! What a section or an elevation adds is in the aim, not in the tools: its [`Sight`] is cut to what it shows and takes no
-//! edge seen end on or from behind. A click on such an edge says so (`Orbit::turned_away`) rather than end the tool.
+//! edge seen end on or from behind. A click on such an edge says so (`BimApp::on_an_edge_turned_away`) rather than end the tool.
 
 use super::*;
 use bimcraft_core::view3d::Sight;
@@ -42,6 +42,9 @@ pub(crate) struct Aim<'a> {
     /// Whether the view shows an element.
     pub(crate) shown: &'a dyn Fn(Id) -> bool,
 }
+
+/// How a section or an elevation saw the pointer when a tool last looked, for a click that finds nothing.
+pub(crate) type Missed = (Sight, (f64, f64));
 
 /// Whether `tool` is one of these: its clicks go to [`BimApp::camera_click`].
 pub(crate) fn picks_by_camera(tool: &Tool) -> bool {
@@ -122,13 +125,16 @@ impl BimApp {
         self.hold_sweep_height(aim.model);
         self.sweep_edit_hover(aim);
         self.reveal_hover(aim);
-        self.orbit.turned_away = self.on_an_edge_turned_away(aim);
+        self.orbit.missed = aim.at.filter(|_| aim.sight.is_cut()).map(|at| (aim.sight, at));
     }
 
-    /// Whether the pointer is on an edge the tool would take in the 3D view, but which this section or elevation sees end on,
-    /// from behind or not at all.
-    fn on_an_edge_turned_away(&self, aim: &Aim) -> bool {
-        let Some(at) = aim.at.filter(|_| aim.sight.is_cut()) else { return false };
+    /// Whether the pointer is on an edge the tool would take in the 3D view, but which section or elevation `view` sees end on,
+    /// from behind or not at all. Asked at a click alone: it looks at every roof again.
+    fn on_an_edge_turned_away(&self, view: Id) -> bool {
+        let Some((sight, at)) = self.orbit.missed else { return false };
+        let model = &self.session.model;
+        let look = bimcraft_core::graphics::Look::of(model, view);
+        let aim = &Aim { model, sight, at: Some(at), on: None, shown: &|id| look.shows(id) };
         let o = &self.orbit;
         match self.tool {
             Tool::Fascia if o.fascia.is_none() => fascias::on_an_edge(aim, at, None),
@@ -153,9 +159,9 @@ impl BimApp {
         }
     }
 
-    /// A click of the tool in hand where [`Self::camera_hover`] aimed it.
-    pub(crate) fn camera_click(&mut self) {
-        if std::mem::take(&mut self.orbit.turned_away) {
+    /// A click of the tool in hand where [`Self::camera_hover`] aimed it, in section or elevation `view` or in the 3D view.
+    pub(crate) fn camera_click(&mut self, view: Option<Id>) {
+        if view.is_some_and(|view| self.on_an_edge_turned_away(view)) {
             let text = t("This edge doesn't face this view: click it in the elevation or the section it faces, or in a 3D view.");
             self.status = Status { text: text.into(), error: true, folders: Vec::new() };
             return;

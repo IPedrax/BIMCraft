@@ -44,6 +44,8 @@ pub struct Cut {
     #[cfg(test)]
     work: Option<(Arc<Model>, render::SectionWork)>,
     picking: PickWork,
+    /// The last point of an element's surface asked for ([`Cut::surface`]): of what, and the answer.
+    surfaced: Option<(Surfaced, Option<bimcraft_core::view3d::P3>)>,
     /// How many times a picture was drawn (by the core, for the drawing over it or for the texture): a tick of the test that a
     /// pan or a zoom draws it once.
     #[cfg(test)]
@@ -1015,7 +1017,7 @@ impl BimApp {
             return;
         }
         match (clicked, &self.tool) {
-            (Some(_), tool) if by_camera::picks_by_camera(tool) => self.camera_click(),
+            (Some(_), tool) if by_camera::picks_by_camera(tool) => self.camera_click(Some(id)),
             (Some(q), _) if self.curtain_face_tool() => {
                 let wall = match self.tool {
                     Tool::CurtainGrid { wall, .. } | Tool::CurtainSegment { wall } => Some(wall),
@@ -1096,7 +1098,7 @@ type Under = (Option<Id>, Option<((View, View), [f64; 2])>, Option<(f32, f32)>);
 impl BimApp {
     /// The hover of the tools that pick by the camera (`orbit/by_camera.rs`) in section or elevation `id`, seen through `view`,
     /// the pointer at `local`.
-    fn camera_hover_section(&mut self, model: &Model, id: Id, view: View, local: Option<(f32, f32)>, (under, shot, drawn): Under) {
+    fn camera_hover_section(&mut self, model: &Arc<Model>, id: Id, view: View, local: Option<(f32, f32)>, (under, shot, drawn): Under) {
         let Some((cam, clip)) = render::section_camera(model, id, view) else { return };
         let look = by_camera::picks_by_camera(&self.tool).then(|| bimcraft_core::graphics::Look::of(model, id));
         let shown = |id: Id| look.as_ref().is_none_or(|l| l.shows(id));
@@ -1134,14 +1136,37 @@ impl BimApp {
     }
 }
 
+/// What [`Cut::surface`] was asked: of which model, in which section and picture, which element, at which pixel.
+struct Surfaced {
+    model: std::sync::Weak<Model>,
+    asked: (Id, (View, View), Id, (f64, f64)),
+}
+
 impl Cut {
-    /// The point of element `owner` under `pixel` of the picture shown, once its model's work is ready to be picked from.
-    fn surface(&self, model: &Model, id: Id, shot: (View, View), owner: Id, pixel: (f64, f64)) -> Option<bimcraft_core::view3d::P3> {
+    /// The point of element `owner` under `pixel` of the picture shown, once its model's work is ready to be picked from. Kept
+    /// while the pointer rests: a frame drawn again asks the same.
+    fn surface(
+        &mut self,
+        model: &Arc<Model>,
+        id: Id,
+        shot: (View, View),
+        owner: Id,
+        pixel: (f64, f64),
+    ) -> Option<bimcraft_core::view3d::P3> {
+        let asked = (id, shot, owner, pixel);
+        if let Some((of, found)) = &self.surfaced
+            && of.asked == asked
+            && of.model.as_ptr() == Arc::as_ptr(model)
+        {
+            return *found;
+        }
         let work = self.picking.get();
         let work = work.as_deref();
         #[cfg(test)]
-        let work = work.or_else(|| self.work.as_ref().filter(|(m, _)| std::ptr::eq(Arc::as_ptr(m), model)).map(|(_, work)| work));
-        render::section_surface(model, work?, id, shot, owner, pixel)
+        let work = work.or_else(|| self.work.as_ref().filter(|(m, _)| Arc::ptr_eq(m, model)).map(|(_, work)| work));
+        let found = render::section_surface(model, work?, id, shot, owner, pixel);
+        self.surfaced = Some((Surfaced { model: Arc::downgrade(model), asked }, found));
+        found
     }
 }
 

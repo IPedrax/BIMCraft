@@ -203,12 +203,20 @@ pub fn eaves(m: &Model, r: &Roof) -> Vec<usize> {
 /// The eaves of roof `r`, by its edges' numbers, each the way a fascia runs along it: the roof on its left, so the profile's +x
 /// (out from the roof) is to its right. As far along its edge as its own slope reaches (`Model::eave_extents`).
 pub(crate) fn edge_runs(m: &Model, r: &Roof) -> Vec<Option<(P2, P2)>> {
-    // The roof is inside its boundary and outside its courtyards: on the left of a boundary turning counter-clockwise and of
-    // a courtyard turning clockwise.
-    let turned = std::iter::once((&r.boundary, true))
+    m.eave_extents(r).into_iter().zip(turned(r)).map(|(run, turned)| run.map(|(a, b)| if turned { (b, a) } else { (a, b) })).collect()
+}
+
+/// Whether each edge of roof `r` has the roof on its right as the footprint was drawn. The roof is inside its boundary and
+/// outside its courtyards: on the left of a boundary turning counter-clockwise and of a courtyard turning clockwise.
+fn turned(r: &Roof) -> impl Iterator<Item = bool> + '_ {
+    std::iter::once((&r.boundary, true))
         .chain(r.courtyards.iter().map(|c| (c, false)))
-        .flat_map(|(ring, outer)| std::iter::repeat_n((crate::geom::area(ring) < 0.0) == outer, ring.len()));
-    m.eave_extents(r).into_iter().zip(turned).map(|(run, turned)| run.map(|(a, b)| if turned { (b, a) } else { (a, b) })).collect()
+        .flat_map(|(ring, outer)| std::iter::repeat_n((crate::geom::area(ring) < 0.0) == outer, ring.len()))
+}
+
+/// Which way out from the roof an eave run looks ([`edge_runs`]), in plan.
+pub(crate) fn outward((a, b): (P2, P2)) -> P2 {
+    (b - a).unit().perp() * -1.0
 }
 
 /// Where on a roof's eave the profile of a fascia (or anything else hung along it) has its origin, before its own offsets.
@@ -645,12 +653,6 @@ fn stretches(lines: &[Vec<P3>]) -> Vec<[P3; 2]> {
     lines.iter().flat_map(|l| l.windows(2).map(|w| [w[0], w[1]])).collect()
 }
 
-/// Whether edge `k` of roof `r` is one the view `sight` takes from the side it looks from ([`Sight::faces`]).
-pub(crate) fn faces(sight: &Sight, r: &Roof, k: usize) -> bool {
-    // The roof is on an edge's left.
-    r.edges().nth(k).is_some_and(|(a, b)| sight.faces((b - a).unit().perp() * -1.0))
-}
-
 /// The line of a level eave or a gable's edge nearest pixel `at` of a view as `sight` sees it (a 3D view by its camera, a section
 /// or an elevation cut to what it shows), within `within` pixels, of the roofs `shown`: the
 /// roof's id, the edge's number and the line on its edge ([`ORIGINS`]: its underside or its top, as Revit's two edges),
@@ -666,8 +668,11 @@ pub fn eave_at(
     let mut best: Option<(f64, f64, Id, usize, FasciaAt)> = None;
     for rid in m.rare("roof") {
         let Some(Element::Roof(r)) = m.elements.get(rid).filter(|_| shown(rid)) else { continue };
+        // Which edges the view sees from outside the roof ([`Sight::faces`]): a 3D view takes them all.
+        let sides = |((a, b), turned)| sight.faces(outward(if turned { (b, a) } else { (a, b) }));
+        let faces: Vec<bool> = if sight.is_cut() { r.edges().zip(turned(r)).map(sides).collect() } else { Vec::new() };
         for EdgeLine { edge: k, at: line, line: ends, .. } in edge_lines(m, rid).iter().copied() {
-            let Some([p, q]) = sight.line(ends).filter(|_| faces(&sight, r, k)) else { continue };
+            let Some([p, q]) = sight.line(ends).filter(|_| faces.get(k).copied().unwrap_or(true)) else { continue };
             let (a, b, c) = (P2(p.0, p.1), P2(q.0, q.1), P2(at.0, at.1));
             let gap = crate::geom::dist_to_segment(c, a, b);
             let near = p.2.max(q.2);
