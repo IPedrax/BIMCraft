@@ -218,10 +218,15 @@ impl BimApp {
     /// keeps its own cursor (a grip's hand, a region's crosshair) and no symbol, since there the click is its own and not
     /// the tool's.
     pub(crate) fn show_tool_cursor(&mut self, ui: &Ui) {
+        // Another view of a split or tiled window draws with nothing of the hand: it leaves the active view's pointer be,
+        // whichever of them draws last.
+        if self.passive {
+            return;
+        }
         self.pointer_shown = None;
         // A picture stays the window's cursor until it is taken back.
         ui.ctx().set_cursor_image(None);
-        if self.passive || !self.canvas.over_view {
+        if !self.canvas.over_view {
             return;
         }
         let cursor = self.tool_cursor();

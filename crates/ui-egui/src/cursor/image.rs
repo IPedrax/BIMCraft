@@ -23,7 +23,7 @@ impl Picture {
     pub(crate) fn hotspot(self) -> [f32; 2] {
         match self {
             Picture::Cross => [12.5, 12.5],
-            Picture::Knife => [4.5, 21.5],
+            Picture::Knife => [3.5, 20.5],
         }
     }
 }
@@ -103,8 +103,10 @@ fn cross() -> Vec<Layer> {
 /// The knife's layers, in points: its blade's tip at the hot spot, the knife leaning up and to the right from it. Along
 /// the knife `t` runs from the tip; `u` is across it.
 fn knife() -> Vec<Layer> {
-    let [ox, oy] = Picture::Knife.hotspot();
     let k = 1.45 * std::f32::consts::FRAC_1_SQRT_2;
+    // The blade's point is its back's end, one across from the knife's middle line: that is what stands on the hot spot.
+    let [hx, hy] = Picture::Knife.hotspot();
+    let (ox, oy) = (hx + k, hy + k);
     let at = |t: f32, u: f32| [ox + k * (t + u), oy - k * (t - u)];
     let outline = |points: &[(f32, f32)]| points.iter().map(|(t, u)| at(*t, *u)).collect::<Vec<P>>();
     // The blade: its back straight, its edge slanting to the tip.
@@ -119,6 +121,8 @@ fn knife() -> Vec<Layer> {
         layers.push(Layer::Fill(part.clone(), 0.0, colour));
         layers.push(Layer::Edge(part, 0.5, BLACK));
     }
+    // The point itself, black, so the click is on ink and not in the rim under the blade.
+    layers.push(Layer::Disc([hx, hy], 0.6, BLACK));
     layers
 }
 
@@ -232,10 +236,14 @@ mod tests {
     fn the_knife_leans_up_and_right_from_its_tip_at_the_hot_spot() {
         for scale in [1.0, 2.0] {
             let (rgba, side, [hx, hy]) = draw(Picture::Knife, scale);
-            assert!(alpha(&rgba, side, hx, hy) > 0, "the tip is drawn, at {scale}");
+            // The click lands on the blade's point, its black edge, and not in the white rim under it.
+            let [r, g, b] = rgb(&rgba, side, hx, hy);
+            assert!(alpha(&rgba, side, hx, hy) == 255 && r < 128 && g < 128 && b < 128, "the tip, at {scale}: {r} {g} {b}");
             // Along the knife, up and to the right: the handle, dark. Across from it, nothing.
             let along = (13.0 * scale) as u16;
-            assert_eq!(rgb(&rgba, side, hx + along, hy - along), HANDLE, "the handle, at {scale}");
+            // The knife's middle line runs a point below and right of its back, which starts at the tip.
+            let mid = scale as u16;
+            assert_eq!(rgb(&rgba, side, hx + along + mid, hy - along + mid), HANDLE, "the handle, at {scale}");
             assert_eq!(alpha(&rgba, side, hx + along, hy), 0, "below the handle, at {scale}");
             assert_eq!(alpha(&rgba, side, hx, hy - along), 0, "left of the handle, at {scale}");
             for i in 0..side {

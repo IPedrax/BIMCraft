@@ -138,6 +138,41 @@ fn the_setting_is_kept() {
 /// Pictures of the pointers, for looking at (`BIMCRAFT_SHOTS=dir`, `--ignored`): each tool's symbol as the window
 /// draws it, in the three looks. The system's pointer is not in a picture: `pointer.txt` says where it was.
 #[test]
+fn in_tiled_views_the_active_views_pointer_stands_whichever_view_draws_last() {
+    let mut h = app(WALLS);
+    let plan = h.state().sheet;
+    h.state_mut().open_sheet(Sheet::View3D);
+    h.run();
+    h.state_mut().tile_views();
+    h.run();
+    for active in [Sheet::View3D, plan] {
+        h.state_mut().open_sheet(active);
+        h.state_mut().set_tool(Tool::Split);
+        h.run();
+        let at = h.state().view_rect.center();
+        for _ in 0..2 {
+            h.hover_at(at);
+            h.run();
+        }
+        assert_eq!(h.state().arrange, crate::dock::Arrange::Tile);
+        assert_eq!(h.state().pointer_shown().map(|s| s.cursor), Some(Cursor::Knife), "{active:?}");
+        assert!(picture(&h).is_some(), "the knife's picture over {active:?}");
+    }
+}
+
+#[test]
+fn the_start_page_takes_the_tools_picture_back() {
+    let mut h = app(WALLS);
+    h.state_mut().set_tool(Tool::Section(None));
+    over(&mut h, P2(3000.0, 2000.0));
+    assert!(picture(&h).is_some());
+    h.state_mut().show_start_page();
+    h.run();
+    h.run();
+    assert_eq!((picture(&h), system(&h)), (None, CursorIcon::Default));
+}
+
+#[test]
 #[ignore = "writes pictures for a person to look at"]
 fn cursor_shots() {
     let Some(dir) = std::env::var_os("BIMCRAFT_SHOTS").map(std::path::PathBuf::from) else { return };
