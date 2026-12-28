@@ -343,7 +343,7 @@ impl BimApp {
         let mut groups = vec![first];
         // A view edited on its sheet: back to the sheet.
         if self.through.is_some() {
-            groups.push(vec![Item::new(Action::FinishView, true)]);
+            groups.push(vec![Item::new(Action::FinishView, self.can_finish_view())]);
         }
         if let (Sheet::Paper(_), [viewport]) = (self.sheet, self.selection.as_slice())
             && self.placed_view(*viewport).is_some()
@@ -589,7 +589,8 @@ impl BimApp {
                     self.open_placed(id);
                 }
             }
-            Action::FinishView => self.leave_view(),
+            Action::FinishView if self.can_finish_view() => self.leave_view(),
+            Action::FinishView => {}
             Action::DisallowJoin => self.set_joins(false),
             Action::AllowJoin => self.set_joins(true),
             Action::RemoveContourLabels => self.remove_contour_labels(),
