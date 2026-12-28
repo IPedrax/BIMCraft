@@ -21,14 +21,14 @@ fn norths(r: &Roof, edges: &[usize]) -> Vec<(f64, f64)> {
 }
 
 /// The view of `script`'s elevation, open.
-fn elevation(script: &str) -> (Harness<'static, BimApp>, Id) {
+pub(super) fn elevation(script: &str) -> (Harness<'static, BimApp>, Id) {
     let mut h = wide(script);
     let view = ids(&h, "elevation")[0];
     open(&mut h, view);
     (h, view)
 }
 
-fn open(h: &mut Harness<BimApp>, view: Id) {
+pub(super) fn open(h: &mut Harness<BimApp>, view: Id) {
     h.state_mut().open_sheet(Sheet::Section(view));
     h.run();
 }
@@ -41,7 +41,7 @@ fn px(h: &Harness<BimApp>, view: Id, q: [f64; 3]) -> Pos2 {
     h.state().canvas.rect.min + egui::vec2(x as f32, y as f32)
 }
 
-fn hover(h: &mut Harness<BimApp>, view: Id, q: [f64; 3]) -> Pos2 {
+pub(super) fn hover(h: &mut Harness<BimApp>, view: Id, q: [f64; 3]) -> Pos2 {
     let at = px(h, view, q);
     for _ in 0..3 {
         h.hover_at(at);
@@ -50,7 +50,7 @@ fn hover(h: &mut Harness<BimApp>, view: Id, q: [f64; 3]) -> Pos2 {
     at
 }
 
-fn click_on(h: &mut Harness<BimApp>, view: Id, q: [f64; 3]) {
+pub(super) fn click_on(h: &mut Harness<BimApp>, view: Id, q: [f64; 3]) {
     let at = hover(h, view, q);
     click_at(h, at);
 }
@@ -63,7 +63,7 @@ fn the_roof(h: &Harness<BimApp>) -> (Id, Roof, f64) {
     (id, r.clone(), m.roof_eave_height(r))
 }
 
-fn tool(h: &mut Harness<BimApp>, tool: Tool) {
+pub(super) fn tool(h: &mut Harness<BimApp>, tool: Tool) {
     h.state_mut().set_tool(tool);
     h.run();
 }
