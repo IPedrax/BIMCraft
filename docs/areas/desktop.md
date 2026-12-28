@@ -151,7 +151,9 @@ one's, with events sent to a window by its title or viewport; a lock taken twice
 A working aid is drawn over a plan's or a ceiling plan's canvas, in `canvas()` right after the drawing: the view's name in the
 bottom left corner (`BimApp::corner_name`, over the view control bar where that floats over the corner, `bar_cover`; a ceiling plan's
 reads `Level 1 (Ceiling Plan)`, as an image's does). It is the window's alone: `render::draw` hasn't it, so no PNG, sheet or
-printout does. File > Settings > User Interface > Plans has a box for it (`BimApp::show_view_name`; kept in `settings.json` as
+printout does. A section or an elevation has the same label (`section_view`): the drawing its window paints,
+`SectionOverlay::draw`, leaves the name out, where an image of the section (`render::section`) letters it in the drawing's own
+lettering. File > Settings > User Interface > Plans has a box for it (`BimApp::show_view_name`; kept in `settings.json` as
 `view_name`, on when the file doesn't say), and New and Open keep it. The screen-only origin marker it once had beside it is gone:
 where the project's 0, 0 is, is the Internal Origin's mark, Site's in Visibility/Graphics ([coordinates](coordinates.md)), so the
 view's graphics alone say whether it shows (`settings.json`'s `origin_marker` is still read and written, and does nothing). Tests:

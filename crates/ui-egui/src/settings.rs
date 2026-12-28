@@ -981,8 +981,8 @@ impl BimApp {
         heading(ui, msg!("Palettes"));
         self.palette_switches(ui);
         heading(ui, msg!("Plans"));
-        ui.checkbox(&mut self.show_view_name, t("Show the view's name in the corner of plans")).on_hover_text(t(
-            "The name of the floor plan or ceiling plan in its bottom left corner. It is drawn on the screen only, and the view's tab \
+        ui.checkbox(&mut self.show_view_name, t("Show the view's name in the corner of plans, sections and elevations")).on_hover_text(t(
+            "The name of the plan, section or elevation in its bottom left corner. It is drawn on the screen only, and the view's tab \
              names it too",
         ));
         later(ui, |ui| {

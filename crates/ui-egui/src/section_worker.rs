@@ -339,8 +339,9 @@ component {"family":"Desk","type":"1400 x 700","at":[30000,3000],"angle":37,"off
                 assert_eq!((image.pick(x, y), image.face(x, y)), (fresh.pick(x, y), fresh.face(x, y)));
             }
         }
-        assert_eq!(render::png(&frame.drawing).unwrap(), render::png(&render::section_over(m, id, frame.view, &fresh)).unwrap());
+        // The window's drawing: the section over its picture, but for its name, which the window letters itself.
         let overlay = render::SectionOverlay::new(m, &render::SectionWork::new(m), id, frame.view);
+        assert_eq!(render::png(&frame.drawing).unwrap(), render::png(&overlay.draw(m, Some(&fresh))).unwrap());
         assert_eq!(&frame.levels, overlay.levels());
     }
 
@@ -481,7 +482,11 @@ component {"family":"Desk","type":"1400 x 700","at":[30000,3000],"angle":37,"off
         assert_eq!(frame.image.as_ref().unwrap().rgba, fresh.rgba);
         assert_eq!(
             render::png(&frame.drawing).unwrap(),
-            render::png(&render::section_over(&request.model, request.id, frame.view, &fresh)).unwrap()
+            render::png(
+                &render::SectionOverlay::new(&request.model, &render::SectionWork::new(&request.model), request.id, frame.view)
+                    .draw(&request.model, Some(&fresh))
+            )
+            .unwrap()
         );
         let mut tinted = request;
         tinted.view = Some(frame.view);

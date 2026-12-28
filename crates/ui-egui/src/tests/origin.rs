@@ -1,4 +1,4 @@
-//! The view's name in a plan's corner: a working aid drawn on the screen, never in a drawing that is printed or exported, hidden
+//! The view's name in the corner of a plan, a section or an elevation: a working aid drawn on the screen, never in a drawing that is printed or exported, hidden
 //! by a box in File > Settings that `settings.json` keeps. The old origin marker is gone: where the project's 0, 0 is is the
 //! Internal Origin's mark, Site's in Visibility/Graphics, hidden until a view shows it.
 
@@ -98,6 +98,20 @@ fn a_ceiling_plan_has_its_name_too_and_the_3d_view_does_not() {
 }
 
 #[test]
+fn a_section_and_an_elevation_show_their_names_as_a_plan_does_until_the_settings_say_not() {
+    for (profile, build) in both_profiles() {
+        let mut h = build(&format!("{BOX}\nsection {{\"start\": [-1000,2000], \"end\": [9000,2000], \"name\": \"Across\"}}"));
+        let across = ids(&h, "section")[0];
+        h.state_mut().open_sheet(Sheet::Section(across));
+        h.run();
+        assert!(in_corner(&h, "Across"), "{profile}: a section's name, in the plan's label");
+        h.state_mut().show_view_name = false;
+        h.run();
+        assert!(!in_corner(&h, "Across"), "{profile}: off, no name in the corner");
+    }
+}
+
+#[test]
 fn the_name_is_the_corner_s_wherever_the_plan_is() {
     let mut h = app("wall {\"points\": [[50000,50000],[58000,50000]]}");
     h.run();
@@ -115,7 +129,7 @@ fn the_box_in_settings_turns_the_name_off_and_the_file_keeps_it() {
         h.state_mut().settings_page = Some(Page::Interface);
         h.run();
         assert!(h.query_by_label("Show the origin marker in plans").is_none(), "{profile}: Visibility/Graphics has it now");
-        let label = "Show the view's name in the corner of plans";
+        let label = "Show the view's name in the corner of plans, sections and elevations";
         let box_ = h.get_by_role_and_label(Role::CheckBox, label);
         assert_eq!(box_.accesskit_node().toggled(), Some(egui::accesskit::Toggled::True), "{profile}: on to begin with");
         box_.scroll_to_me();
@@ -157,4 +171,34 @@ fn a_settings_file_that_does_not_say_or_says_nonsense_leaves_both_on() {
     }
     let read = Settings::from_json(&json!({"origin_marker": false}), base.clone());
     assert!(!read.origin_marker && read.view_name, "each is read on its own");
+}
+
+/// Pictures of the name in the corner of a plan and of a section, for a look (not a check):
+/// `BIMCRAFT_SHOTS=/dir cargo test -p bimcraft-ui-egui view_name_shots -- --ignored`.
+#[test]
+#[ignore = "writes pictures"]
+fn view_name_shots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let script = format!(
+        "{BOX}\ndoor {{\"at\": [2000, 0]}}\nwindow {{\"at\": [5500, 0]}}\nsection {{\"start\": [-1000, 3000], \"end\": [9000, 3000], \"name\": \"Section 1\"}}\nsection {{\"start\": [-1000, -3000], \"end\": [9000, -3000], \"name\": \"North\"}}"
+    );
+    for (dark, light_canvas, look) in [(false, false, "light"), (true, false, "dark"), (true, true, "dark-light-canvas")] {
+        for profile in [crate::style::Profile::Rev, crate::style::Profile::BimCraft] {
+            let layout = if profile == crate::style::Profile::Rev { "ribbon" } else { "palette" };
+            let mut h = super::software::drawn(&script, profile, dark, light_canvas);
+            let mut save = |h: &mut Harness<BimApp>, name: &str| {
+                for _ in 0..40 {
+                    h.run();
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+                h.render().unwrap().save(std::path::Path::new(&folder).join(format!("{look}-{layout}-{name}.png"))).unwrap();
+            };
+            save(&mut h, "1-plan");
+            for (i, id) in ids(&h, "section").into_iter().enumerate() {
+                h.state_mut().open_sheet(Sheet::Section(id));
+                save(&mut h, if i == 0 { "2-section" } else { "3-elevation" });
+            }
+        }
+    }
 }

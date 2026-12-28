@@ -680,6 +680,10 @@ impl BimApp {
             crate::canvas::paint_hovered(&p, place, &d, &boxed, self.thin);
         }
         self.dimension_text_preview(&p, rect, &view, &model);
+        // The working aid a plan has: which view this is. On the screen only; the drawing has no name here.
+        if self.show_view_name {
+            self.corner_name(ui.ctx(), &p, rect, model.view_name(id).unwrap_or_default());
+        }
         if modifying && let Some((x, y)) = local {
             self.project_tab
                 .draw(&p, rect.min + egui::vec2(x, y), |q| place.pos(((q.0 / source_ppp[0]) as f32, (q.1 / source_ppp[1]) as f32)));
