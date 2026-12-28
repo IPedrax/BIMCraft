@@ -66,7 +66,11 @@ the menu it sits in, and gives a command's parameters with its id as filter: rea
 inspect_model (the model at a glance; part gives one of its lists whole, such as types) and query_elements, look at it with render (a PNG of a level's plan, with \
 ceiling: true its reflected ceiling plan, of a section or elevation by name, or of the 3D view with view \"{3D}\"; or a family \
 alone with family, type and mode \"3d\", \"plan\" or \"elevation\" — which draws in no project of yours), and save \
-to .bimc or .ifc. new and open work on files: they save the current project to its own file first when it has unsaved changes, \
+to .bimc or .ifc. To make a family (a table, a lamp, a fixture, any component the project lacks), build it with Model by Code: \
+family {name, category, parameters: [{name, kind, value}], types: {type: {parameter: value}}}, then model_by_code {family, code, \
+dry_run: true} (its form a short script of the parameters: let t = box(p.Width, p.Depth, 30); …, the last line the solid; its \
+functions are in model_by_code's parameters) until every type builds as meant, then the same without dry_run, then component \
+{family, type, at} to place it and render to look at it. new and open work on files: they save the current project to its own file first when it has unsaved changes, \
 and a project that has never been saved is refused unless discard_current is true.";
 
 /// What a refusal of a read-only server says lets the agent edit.
@@ -1385,6 +1389,18 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
             Backend::Own(session) => session.dirty(),
             Backend::Window(_) => false,
             Backend::Replica(r) => r.pending_lines() != 0,
+        }
+    }
+
+    #[test]
+    fn the_instructions_send_an_agent_asked_for_a_family_to_model_by_code() {
+        let mut s = Server::new();
+        let init = call(&mut s, 1, "initialize", json!({"protocolVersion": "2025-06-18"}));
+        let said = init["result"]["instructions"].as_str().unwrap();
+        let at = said.find("make a family").expect("the instructions say how to make a family");
+        let recipe = &said[at..];
+        for step in ["family {", "model_by_code {", "dry_run", "component {"] {
+            assert!(recipe.contains(step), "the recipe names `{step}`: {recipe}");
         }
     }
 
