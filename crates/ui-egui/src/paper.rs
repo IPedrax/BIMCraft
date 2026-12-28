@@ -7,8 +7,9 @@
 use std::sync::Arc;
 
 use bimcraft_core::geom::P2;
+use bimcraft_core::graphics::{Look, VisualStyle};
 use bimcraft_core::model::{Element, Id, Model};
-use bimcraft_core::render::{Drawing, Prim, View};
+use bimcraft_core::render::{Drawing, PAPER, Prim, Rgb, View};
 use bimcraft_core::schedule;
 use bimcraft_core::sheet::{self, DENSITY};
 use bimcraft_core::texture::Picture;
@@ -38,6 +39,8 @@ struct TitleDrag {
 pub struct Papers {
     drawn: Option<(Arc<Model>, Id, Arc<Drawing>)>,
     pictures: Vec<TextureHandle>,
+    /// The ground the pictures were made for: none for white paper, the dark paper's under Dark Sheets.
+    ground: Option<Color32>,
     photos: Photos,
     drag: Option<P2>,
     title_drag: Option<TitleDrag>,
@@ -71,6 +74,57 @@ impl Photos {
         let texture = ctx.load_texture("sheet photo", image, options);
         self.0.push((photo.clone(), texture.clone()));
         texture
+    }
+}
+
+/// What a picture on a sheet is of, which says how dark paper shows it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Pictured {
+    /// A view drawn in lines (a section, an elevation, a detail of one, a 3D view in hidden line or wireframe).
+    Lines,
+    /// A shaded 3D view: the model's own colours on the paper.
+    Shaded,
+    /// A photo, a schedule's picture, anything of the user's.
+    Photo,
+}
+
+/// The pixels of a picture of `what` for dark paper, or none where it is shown as it is.
+pub(crate) fn for_dark(what: Pictured, rgba: &[u8]) -> Option<Vec<Color32>> {
+    use crate::canvas::color;
+    let (pixels, _) = rgba.as_chunks::<4>();
+    match what {
+        Pictured::Photo => None,
+        // Paper and ink swap, as a section's picture does on a dark canvas.
+        Pictured::Lines => Some(pixels.iter().map(|&[r, g, b, _]| color(Rgb(r, g, b))).collect()),
+        // The model shaded as ever: only its ground is the paper's, as the 3D view's is.
+        Pictured::Shaded => {
+            let ground = color(PAPER);
+            let shown = |&[r, g, b, _]: &[u8; 4]| if Rgb(r, g, b) == PAPER { ground } else { Color32::from_rgb(r, g, b) };
+            Some(pixels.iter().map(shown).collect())
+        }
+    }
+}
+
+/// What the picture a viewport `owner` of `model` draws is of: a view's own drawing of itself, or a photo.
+fn pictured(model: &Model, owner: Option<Id>, prim: &Prim) -> Pictured {
+    // A picture with a fuller one behind it is a schedule's photo; one a view fills with its own colour is ink already.
+    if !matches!(prim, Prim::Image { full: None, ink: false, .. }) {
+        return Pictured::Photo;
+    }
+    let Some(Element::Viewport(vp)) = owner.and_then(|id| model.elements.get(id)) else { return Pictured::Photo };
+    match model.elements.get(vp.view) {
+        Some(Element::Section(_) | Element::Elevation(_) | Element::DetailView(_)) => Pictured::Lines,
+        Some(Element::View3D(_)) if Look::of(model, vp.view).style() == VisualStyle::Shaded => Pictured::Shaded,
+        Some(Element::View3D(_)) => Pictured::Lines,
+        _ => Pictured::Photo,
+    }
+}
+
+impl Papers {
+    /// The drawing of the sheet on screen.
+    #[cfg(test)]
+    pub(crate) fn drawing(&self) -> Option<Arc<Drawing>> {
+        self.drawn.as_ref().map(|(_, _, d)| Arc::clone(d))
     }
 }
 
@@ -115,33 +169,47 @@ impl BimApp {
             self.paper.title_drag = None;
         }
         let papers = &mut self.paper;
-        if !matches!(&papers.drawn, Some((m, s, _)) if Arc::ptr_eq(m, &model) && *s == id) {
+        // Dark paper, and the ground its views' pictures are made for: a look, which never draws the sheet again.
+        let ground = crate::style::sheets_dark().then(|| crate::canvas::color(PAPER));
+        let fresh = !matches!(&papers.drawn, Some((m, s, _)) if Arc::ptr_eq(m, &model) && *s == id);
+        if fresh {
             let d = sheet::draw(&model, id).unwrap_or_else(|| Drawing::new(view));
+            papers.drawn = Some((Arc::clone(&model), id, Arc::new(d)));
+        }
+        let Some((_, _, d)) = &papers.drawn else { return };
+        let d = Arc::clone(d);
+        // Its pictures on the graphics card: sent once a change of the sheet or of its paper's ground, never for a pan or a zoom.
+        if fresh || papers.ground != ground {
             let last = std::mem::take(&mut papers.photos);
             let photos = &mut papers.photos;
             papers.pictures = d
                 .prims
                 .iter()
-                .filter_map(|p| match p {
+                .zip(&d.owners)
+                .filter_map(|(p, owner)| match p {
                     // A schedule's photo from its own picture, so it is sharp zoomed in too.
                     Prim::Image { full: Some(photo), .. } => Some(photos.texture(&last, ui.ctx(), photo)),
                     Prim::Image { width, height, rgba, .. } => {
-                        let pixels = ColorImage::from_rgba_unmultiplied([*width as usize, *height as usize], rgba);
+                        let size = [*width as usize, *height as usize];
+                        let dark = ground.and_then(|_| for_dark(pictured(&model, *owner, p), rgba));
+                        let pixels = match dark {
+                            Some(pixels) if pixels.len() == size[0] * size[1] => ColorImage::new(size, pixels),
+                            _ => ColorImage::from_rgba_unmultiplied(size, rgba),
+                        };
                         Some(ui.ctx().load_texture("sheet picture", pixels, TextureOptions::LINEAR))
                     }
                     _ => None,
                 })
                 .collect();
-            papers.drawn = Some((Arc::clone(&model), id, Arc::new(d)));
+            papers.ground = ground;
         }
-        let Some((_, _, d)) = &papers.drawn else { return };
-        let d = Arc::clone(d);
         let pictures: Vec<TextureId> = papers.pictures.iter().map(TextureHandle::id).collect();
         // The drawing's pixels on screen: the paper's top left corner, k screen px a drawing px.
         let at = Place {
             origin: rect.min + vec2(view.px(P2(0.0, size.1)).0, view.px(P2(0.0, size.1)).1),
             k: (view.scale / DENSITY) as f32,
             paper: true,
+            dark: crate::style::sheets_dark(),
             hide: writing,
         };
         let drawn = |q: Pos2| ((q.x - at.origin.x) / at.k, (q.y - at.origin.y) / at.k);
@@ -202,7 +270,7 @@ impl BimApp {
         let p = ui.painter_at(rect);
         p.rect_filled(rect, 0.0, pal().desk);
         let sheet_rect = Rect::from_two_pos(at.origin, rect.min + vec2(view.px(P2(size.0, 0.0)).0, view.px(P2(size.0, 0.0)).1));
-        p.rect(sheet_rect, 0.0, Color32::WHITE, Stroke::new(1.0, pal().border), StrokeKind::Outside);
+        p.rect(sheet_rect, 0.0, crate::canvas::sheet_paper(), Stroke::new(1.0, pal().border), StrokeKind::Outside);
         paint(&p, at, &d, &self.selection, hovered, self.thin, &pictures);
         crate::cowork::paint_plan(&p, &self.cowork, &self.cowork_seen, &model, ("sheet", id), rect, &view, (&d, at));
         // A view or a schedule being dragged: the frame it would take at the pointer, a schedule at its own size, snapped

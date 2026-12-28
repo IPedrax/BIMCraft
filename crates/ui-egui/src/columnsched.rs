@@ -9,7 +9,7 @@ use bimcraft_core::model::{Element, Id};
 use bimcraft_core::render::View;
 use bimcraft_core::sheet::{self, DENSITY};
 use bimcraft_i18n::msg;
-use egui::{Color32, ComboBox, Rect, Sense, Stroke, StrokeKind, Ui, vec2};
+use egui::{ComboBox, Rect, Sense, Stroke, StrokeKind, Ui, vec2};
 use serde_json::{Value, json};
 
 use crate::canvas::{Place, paint};
@@ -171,7 +171,13 @@ impl BimApp {
         };
         let Some((view, _)) = self.canvas.navigate(ui, &response, rect, id, fit) else { return };
         let corner = |p: P2| rect.min + vec2(view.px(p).0, view.px(p).1);
-        let at = Place { origin: corner(P2(0.0, size.1)), k: (view.scale / DENSITY) as f32, paper: true, hide: None };
+        let at = Place {
+            origin: corner(P2(0.0, size.1)),
+            k: (view.scale / DENSITY) as f32,
+            paper: true,
+            dark: crate::style::sheets_dark(),
+            hide: None,
+        };
         // What a drawn piece stands for: every column it was drawn once for, by the one that owns it.
         let layout = column_schedule::layout(&model, cs);
         let pieces = || layout.stacks.iter().flat_map(|s| &s.pieces);
@@ -204,7 +210,7 @@ impl BimApp {
         p.rect(
             Rect::from_two_pos(at.origin, corner(P2(size.0, 0.0))),
             0.0,
-            Color32::WHITE,
+            crate::canvas::sheet_paper(),
             Stroke::new(1.0, pal().border),
             StrokeKind::Outside,
         );
