@@ -321,7 +321,16 @@ fn ceiling_void(m: &Model, from: &End) -> Result<(f64, f64), String> {
             && cl.level == level
         {
             let thick = m.types.ceiling.get(&cl.type_name).map_or(0.0, |t| t.thickness);
-            tops.push((crate::geom::contains(&cl.boundary, plan), base + cl.offset + thick));
+            // A sloped one's void starts over the highest it gets.
+            let top = match cl.sloped() {
+                true => m
+                    .ceiling_prisms(cl)
+                    .iter()
+                    .flat_map(|(ring, _, top)| ring.iter().map(|q| top.at(*q)))
+                    .fold(base + cl.offset + thick, f64::max),
+                false => base + cl.offset + thick,
+            };
+            tops.push((crate::geom::contains(&cl.boundary, plan), top));
         }
     }
     let low = tops

@@ -751,6 +751,41 @@ with them, and Properties has Rafter or Truss (None: at the eave). A new roof wh
 its base height at its walls: Finish makes it a `truss`, so its eaves hang the overhang's fall lower and still follow. No edge
 bears on a curved wall's face, so with one among them its `offset` is lowered by that fall instead.
 
+## Sloped ceilings
+
+`Ceiling::slopes` (file format 42) gives each edge of a ceiling's boundary a slope in degrees, edge i from point i to the
+next: 0, that edge doesn't slope and the wall there runs up to the ceiling, as under a gable; empty, the ceiling is level and
+its file is what it was. `Ceiling::flat_at` is where the slopes stop: its underside is level at that height over the level.
+`offset` is the underside along the sloped edges. A room's own ceiling stays level until `room_finish` lets it go.
+
+`ceilings.rs` works it out (`Model::ceiling_shape`): the undersides are a pitched roof's faces over a roof of the ceiling's
+outline that is never kept (`roof_faces_by_edge`), an edge without a slope its gable, and the tops meet where their planes cross
+(`roof_tops_of`), the thickness square to each slope. One sloped edge asks no skeleton, which refuses some rooms for it: it is
+a plane from that edge up, level at `offset` where the room turns back behind it; so are several edges in one line at one slope
+(a shed's, on both sides of a bay). A ceiling has no upright faces, so slopes that stand apart in height along an edge they
+share (`widest_step`) are refused, naming the edges they rise from: a jog in a wall that slopes makes them. Where the wall jogs
+into the room, a chimney breast's own edge is left upright; where it jogs out, the boundary is drawn straight across the bay and
+the bay has a ceiling of its own. `flat_at` then cuts each face where it gets
+there. Where several slopes leave part of a room none of them reaches, the command is refused and nothing changes. The shape is
+kept (`Derived::ceiling`) by what it is made of, its heights over `offset`, and shared by the model's copies: a pan, a turned
+camera or a level moved works nothing out again.
+
+`Model::ceiling_prisms` is what every reader takes: the 3D view, sections, areas (along the slope) and volumes, the headroom
+over a stair, the faces components stand on and cut, and IFC, whose body is then a shell round each piece as a roof's is
+(`Model::ceiling_slabs`). `ceiling_under` is the plane of its underside over a point and `ceiling_heights` its lowest and highest.
+The reflected ceiling plan draws the ridges, hips and valleys and the edges of the flat top (`Shape::creases`), its material's pattern and no tile grid (`elements` says `grid_drawn: false`, Properties Tile Grid Drawn),
+shows a ceiling that starts under its cut plane but rises over it, and a spot slope placed there reads the underside.
+
+Slopes go with their edges: through a move, a turn, a mirror (which turns the boundary round) and a copy; `edit_boundary` keeps
+them on the edges that stay or are cut in two, and a sketch line's `slope` sets those along it (0 stops them sloping); `modify`
+with a new `boundary` and no `slopes` does the same. `modify {slopes: 30}` slopes every edge and `[]` makes it level again.
+
+In the desktop, Edit Slopes (`crates/ui-egui/src/ceilingslopes.rs`; Shape Editing with a ceiling selected, and its right-click
+menu; Finish or Esc leaves it)
+opens the reflected ceiling plan if another view is up. A click on an edge slopes it as the Options Bar says; one that slopes
+already is picked, its slope there to change, and clicked again it stops. Slope takes degrees, a pitch (`6/12`) or a percent.
+Slope All Edges makes a hip, Make Level takes every slope off, Flat Top At is `flat_at`, and Peak Height reads how high it gets.
+
 Over the walls (`floor_outline`, which `roof_footprint` grows by the overhang), a loop of them standing free inside the outer
 ones, joined to none of them and with no room in it, is a courtyard, open through the floor and the roof; one joined to them,
 or with a room in it, is rooms, and both run over it.
@@ -780,7 +815,9 @@ the same line, face names and finish fallback as the UI. Pick Walls and Walls' O
 `outline_offset`: a positive one moves the line away from the wall, through its thickness, and a negative one toward its
 inside. The line Pick Walls places in a
 floor's sketch remembers its wall, face and offset (`picked`), and keeps it after Finish: while Pick Walls is on, the line the click would
-place is previewed on the face under the pointer, and Space flips it to the other face of its wall. Selecting the line in
+place is previewed on the face under the pointer, and Space flips it to the other face of its wall. Typing in the Offset field, Space flips it
+too, but in feet and inches a space inside a length (`1' 6"`, `6 1/2`) is typed (`space_typed`) and a second one flips. Lines
+picked on different faces, one wall's outside and the next one's inside, still run on to each other at the corner. Selecting the line in
 Modify shows the wall, Extend
 into wall (to core) and Offset, and Flip (or a double click) puts it on the other side of the wall. A line changed by hand
 (a grip, a trim, a fillet, an offset or a split) off its wall's face stops following its wall; one only run on or cut back
@@ -1118,6 +1155,43 @@ Revit has default shortcuts for Trim/Extend to Corner (TR), Offset (OF), Fillet 
 `corner`, `offset`, `fillet`, `split` and `detail_line` have; it has none for Trim/Extend to a boundary, vertices, Convert
 Spline, Edit Boundary, line patterns and styles or fill patterns, which have none here. Explode Polyline is EX, ours (PX is
 the desktop's Plumbing Fixture).
+
+## Dormer cuts
+
+`dormer_cut {roof, dormer, walls, edges?}` opens a main roof under a dormer modeled with ordinary walls and an ordinary roof
+(`dormer_cut.rs`). The hole is the part of `roof` that lies where the dormer roof's underside is over the main roof's top, so up the
+slope it ends along the lines the two roofs meet in, clipped by a face of each wall in `walls`: `{wall, face, core?, offset?}`,
+`face` `inside` or `outside` the dormer (or `exterior-finish` and the rest, as stored), `offset` mm past that face. The faces run on
+until they meet. `edges` names edges of the main roof the hole runs out through, notching the eave (a wall dormer), or `{edge,
+offset}` to stop short of one; a fascia and a gutter on such an edge
+stop each side of the notch (`past_notches`), the gutter closed by its end caps, and a downspout hung there goes to the nearer end. It goes plumb through the roof. A hole with a
+side nothing bounds is refused, naming the side, and so are a wall no side of the hole lies along, the two roofs the wrong way
+round (`roof` wholly under `dormer`) and a second cut of the same roofs at the same walls. The dormer's roof is joined to the main roof if it isn't yet (`join: false` leaves it).
+The built-in `dormer` command is a different thing: it makes its own walls and roof and a fixed opening.
+
+The cut is an element (category `dormercut`, id and GUID) holding both roofs, its walls and edges by GUID, and the outline it last
+made; the roof it opens keeps the outlines of all its cuts, joined where they touch, in `Roof::dormer_cuts`. Whatever reads a roof's
+openings (its faces, solids, framing, quantities, IFC, the 3D mesh) goes through `Roof::holes()`. `dormer_cut::keep` works a cut out
+again after a command that touched one of its roofs, its walls or a level, and never otherwise: turning a view or an edit elsewhere
+solves nothing (`SOLVED` counts them in a test). An edit that leaves a cut nothing to cut, or a side of its hole open that was
+closed (the front wall dragged back past the hole's peak), is refused, naming the cut and what stops it. A wall flipped keeps the hole on the side of the dormer it was
+picked on: `keep` turns its stored face over where the wall's side toward the dormer changed (`inner_faces`). The dormer's roof is parted
+along the main roof's slopes only, never along the hole, so a plan draws it as without the cut. Deleting either roof or the last of its walls deletes the cut; deleting one of several walls keeps the rest. Copying or mirroring
+the dormer's roof and walls together copies its cut, tied to the copies.
+
+In the window, Dormer Cut (`crates/ui-egui/src/dormercut.rs`) is under Dormer: the button's name opens its drop-down. What a click
+would take, in a plan or the 3D view, and what the picks make is `dormer_cut/pick.rs`: the two roofs (either order), then every side: walls on the side clicked, the
+sloped lines the roofs meet in, the eave. Such a line is the dormer roof's underside on the main roof's top, hidden inside the
+dormer's roof, so a click on the valley that shows, a roof's thickness out, takes it too (`Picking::valleys`). Space turns the next
+wall alone to its other side. Nothing is picked for the user. The engine always ends the hole where the roofs meet; the
+window asks for those lines to be clicked too, as it does for the walls. Finish and Cancel are the ribbon's Mode panel, or the Options Bar's
+first two where the ribbon doesn't show them, as a sketch's (`mode_panel`, `mode_chips`). A cut is selected in 3D by its outline, or from its
+roofs' and walls' contextual tab.
+
+What it doesn't do: a wall dormer moved up the roof keeps its notch out to the eave, in front of a front wall that isn't one of its
+picks; deleting a cheek opens that side without a word; a slanted wall bounds the hole by its face at its base; a cut can't be put in a group; a plan draws no
+hole inside a roof, as it draws no roof opening. A notch it does draw: the eave is broken there, with the notch's sides out to where the
+dormer's roof is over them (`broken_edge`, `notch_sides`).
 
 ## Framing members
 
