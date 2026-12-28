@@ -21,8 +21,8 @@ menu says so over each group.
 ## Priority
 
 `Material::priority` (0 to 999) says which of two overlapping elements keeps the volume, in a project that turns
-[material priorities](material-priorities.md) on. The window's Intersections group sets it and the switch, and **Priority** over
-the list sorts the materials by it, the strongest first, with each one's number.
+[material priorities](material-priorities.md) on. The window's Intersections group sets it, the box after
+Favorites… in the footer is the project's switch, and **Priority** over the list sorts the materials by it, the strongest first, with each one's number.
 
 ## Image fills
 

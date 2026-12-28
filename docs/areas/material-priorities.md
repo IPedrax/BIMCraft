@@ -12,13 +12,17 @@ a wall, floor, roof or ceiling type of no layers; a column, a beam or a footing 
 (`priority::UNSET`, `CARRIES`). The starter library's have theirs (`priority::STARTER`): what carries is stronger than what fills, what
 fills than what finishes. They are a place to start, not a standard's numbers.
 
-`material_priorities {on: true}`, or the box in the Materials window, turns the cutting on for the project. A project from
+`material_priorities {on: true}`, or **Priority-based intersections** in the Materials window's footer, turns the cutting on for the project. A project from
 before format 46 has it off and its materials say nothing: turned on the first time, the starter's materials that have no
 priority are given their own, and its structural column and footing types that name no material are given one: metal for a
 steel section, concrete for a type named so and for a footing. Nothing in an existing project changes until then.
 
 Column, structural column and footing types have a `material`, as beams' have: the `type` command and Edit Type set it, and the 3D
 view, schedules and IFC show it.
+
+While a project has it on, Edit Type and a floor's Instance Composition show how strong each layer's material is in a Priority
+column, to read (`typeprops::priority_label`); a column's, a beam's or a footing's type has it as a row under Material. The
+window is as much wider as the column. A ramp's or a toposolid's layers show theirs too, though those cut nothing.
 
 Whichever tool changes one, it is the project's (`Material::priority`, `Model::material_priorities`): saved, undone, sent to
 Co-Work's guests, copied with a duplicated material.

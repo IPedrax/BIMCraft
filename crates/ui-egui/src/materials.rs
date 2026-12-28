@@ -641,7 +641,7 @@ fn rail<N: egui::emath::Numeric>(ui: &mut Ui, value: &mut N, most: N, room: f32,
     r
 }
 
-/// How strong the material is where elements overlap, and whether the project's elements cut each other by it.
+/// How strong the material is where elements overlap.
 fn intersections(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material, asked: &mut Asked, released: bool) {
     heading(ui, t("Intersections"));
     Grid::new("material-priority").num_columns(2).spacing(vec2(10.0, 7.0)).min_col_width(LABEL).show(ui, |ui| {
@@ -671,13 +671,6 @@ fn intersections(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Materi
         ui.label(RichText::new(says).small().color(pal().muted));
         ui.end_row();
     });
-    let mut on = model.material_priorities;
-    let tip = t(
-        "Walls, floors, roofs, ceilings, columns, beams and footings of this project, in every view. A pair joined with Join Geometry keeps that order.",
-    );
-    if ui.checkbox(&mut on, t("Elements of this project cut each other by priority")).on_hover_text(tip).changed() {
-        asked.priorities = Some(on);
-    }
 }
 
 /// The middle column: how the material looks.
@@ -1481,6 +1474,15 @@ impl BimApp {
                             .on_hover_text(t("Where each material is used, and materials from a file or a library"))
                             .clicked();
                         asked.favorites = ui.button(t("Favorites…")).clicked();
+                        // The project's switch, not the picked material's: down here, away from what is.
+                        ui.add_space(10.0);
+                        let mut on = model.material_priorities;
+                        let tip = t(
+                            "Walls, floors, roofs, ceilings, columns, beams and footings of this project cut each other by their materials' priorities, in every view. A pair joined with Join Geometry keeps that order.",
+                        );
+                        if ui.checkbox(&mut on, t("Priority-based intersections")).on_hover_text(tip).changed() {
+                            asked.priorities = Some(on);
+                        }
                         if let Some(e) = &d.error {
                             ui.colored_label(pal().error, e);
                         }

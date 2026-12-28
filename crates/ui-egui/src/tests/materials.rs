@@ -67,7 +67,11 @@ fn a_priority_is_set_switched_on_and_sorted_by() {
     let y = |h: &Harness<BimApp>, name: &str| h.get_by_role_and_label(Role::Button, name).rect().center().y;
     press(&mut h, "Brick");
     assert!(!h.state().session.model.material_priorities);
-    press(&mut h, "Elements of this project cut each other by priority");
+    // The project's switch stands in the footer, after Favorites, away from what is the material's.
+    let footer = h.get_by_role_and_label(Role::Button, "Favorites…").rect();
+    let switch = h.get_by_role_and_label(Role::CheckBox, "Priority-based intersections").rect();
+    assert!(switch.left() > footer.right() && (switch.center().y - footer.center().y).abs() < 2.0, "{switch:?} beside {footer:?}");
+    press(&mut h, "Priority-based intersections");
     assert!(h.state().session.model.material_priorities);
     press(&mut h, "Sort by priority");
     assert!(y(&h, "Metal") < y(&h, "Concrete") && y(&h, "Concrete") < y(&h, "Brick"));
@@ -344,6 +348,21 @@ fn materials_screenshots() {
             press(&mut h, "Standard Color…");
             type_into(&mut h, "Search by code or name", "red");
             save(&mut h, "colors");
+            // Types' windows while the project goes by priorities.
+            let s = h.state_mut();
+            s.materials_dialog = None;
+            s.run("material_priorities", serde_json::json!({"on": true}));
+            for c in ["wall", "floor", "roof", "ceiling", "structuralcolumn", "beam"] {
+                let s = h.state_mut();
+                let m = s.session.model.clone();
+                let most = m.layered_types().filter(|(k, ..)| *k == c).max_by_key(|(.., l)| l.len()).map(|(_, n, ..)| n.to_string());
+                let name = most.unwrap_or_else(|| m.type_names(c)[0].to_string());
+                s.type_dialog = Some(crate::properties::TypeDialog::new(&m, c, name, Vec::new(), false));
+                save(&mut h, &format!("type-{c}"));
+            }
+            h.state_mut().type_dialog = None;
+            open_materials(&mut h);
+            save(&mut h, "on");
         }
     }
 }

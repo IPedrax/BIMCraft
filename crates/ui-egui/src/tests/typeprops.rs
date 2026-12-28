@@ -295,3 +295,77 @@ door {{"wall": 100002, "offset": 1500, {typ}}}"#
         assert_eq!(field(&h, overridden, "sill"), json!(0.0));
     }
 }
+
+/// With priorities on in the project, every type of layers shows beside each layer's material how strong it is, to read; what is of
+/// one material shows it under it. Off, nothing of it is there and the dialog is no wider.
+#[test]
+fn a_type_shows_its_materials_priorities_while_the_project_goes_by_them() {
+    use bimcraft_core::priority;
+    let two = |c: &str| {
+        format!(
+            r#"type {{"category": "{c}", "name": "Two", "layers": [{{"function": "structure", "material": "Timber", "thickness": 40}}, {{"function": "finish", "material": "Gypsum board", "thickness": 25}}]}}"#
+        )
+    };
+    let mut h = app_wide(&format!("{BOX}\n{}\n{}\n{}", two("ceiling"), two("floor"), two("roof")));
+    let shown = |h: &Harness<BimApp>, text: &str| h.query_all_by_role_and_label(Role::Label, text).count();
+    let open = |h: &mut Harness<BimApp>, category: &'static str, name: &str| {
+        let s = h.state_mut();
+        s.type_dialog = Some(crate::properties::TypeDialog::new(&s.session.model, category, name.into(), Vec::new(), false));
+        h.run();
+        area(h, "type-properties").width()
+    };
+    let m = h.state().session.model.clone();
+    let layered: Vec<(&'static str, String)> = ["wall", "floor", "roof", "ceiling"]
+        .into_iter()
+        .map(|c| (c, m.layered_types().find(|(k, .., layers)| *k == c && layers.len() > 1).unwrap().1.to_string()))
+        .collect();
+    let whole = ["column", "structuralcolumn", "footing", "beam"].map(|c| (c, m.type_names(c)[0].to_string()));
+    let mut narrow = 0.0;
+    for (c, n) in &layered {
+        narrow = open(&mut h, c, n);
+        assert_eq!(shown(&h, "Priority"), 0, "{c}: off");
+    }
+    for (c, n) in &whole {
+        open(&mut h, c, n);
+        assert_eq!(shown(&h, "Intersection Priority"), 0, "{c}: off");
+    }
+    h.state_mut().type_dialog = None;
+    h.state_mut().run("material_priorities", serde_json::json!({"on": true}));
+    let m = h.state().session.model.clone();
+    for (c, n) in &layered {
+        let wide = open(&mut h, c, n);
+        assert!(wide > narrow + 40.0, "{c}: {wide} is no wider than {narrow}");
+        assert_eq!(shown(&h, "Priority"), 1, "{c}");
+        let layers = m.type_layers(c, n);
+        for l in layers {
+            let same = layers.iter().filter(|o| priority::of(&m, &o.material) == priority::of(&m, &l.material)).count();
+            assert_eq!(shown(&h, &priority::of(&m, &l.material).to_string()), same, "{c}: {}", l.material);
+        }
+        // Another material picked, its number: the metal's, before anything is applied.
+        let d = h.state_mut().type_dialog.as_mut().unwrap();
+        d.set_layer_material(0, "Metal");
+        h.run();
+        assert_eq!(shown(&h, "950"), 1, "{c}: Metal picked");
+    }
+    for (c, n) in &whole {
+        open(&mut h, c, n);
+        assert_eq!(shown(&h, "Intersection Priority"), 1, "{c}");
+    }
+    assert_eq!(h.state().session.model.to_json().unwrap(), m.to_json().unwrap(), "looking changes nothing");
+}
+
+/// A floor's own build-up shows them too.
+#[test]
+fn a_floors_own_composition_shows_its_materials_priorities() {
+    let mut h = app_wide(&format!("{BOX}\n{}", r#"floor {"boundary": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]]}"#));
+    let of = *ids(&h, "floor").last().unwrap();
+    for on in [false, true] {
+        h.state_mut().run("material_priorities", serde_json::json!({"on": on}));
+        h.state_mut().selection = vec![of];
+        h.run();
+        if !on {
+            press(&mut h, "Edit Instance Composition…");
+        }
+        assert_eq!(h.query_all_by_role_and_label(Role::Label, "Priority").count(), usize::from(on));
+    }
+}
