@@ -73,19 +73,121 @@ fn a_view_on_a_sheet_under_the_pointer_keeps_its_colours_inside_a_border() {
 #[test]
 fn the_frames_are_worked_out_with_the_drawing_and_not_as_the_pointer_moves() {
     let (mut h, sheet) = sheet();
-    let was = std::sync::Arc::clone(h.state().paper.frames());
-    assert_eq!(was.len(), 2, "the view and the schedule");
+    let was = std::sync::Arc::clone(h.state().paper.drawing().unwrap());
+    assert_eq!(was.frames.len(), 2, "the view and the schedule");
     let c = paper_centre_of(&h, sheet);
     for step in 0..12 {
         h.hover_at(h.state().screen(bimcraft_core::geom::P2(c.0 - 100.0 + 20.0 * f64::from(step), c.1)));
         h.run();
     }
-    assert!(std::sync::Arc::ptr_eq(h.state().paper.frames(), &was), "moving the pointer over the views makes nothing anew");
+    assert!(std::sync::Arc::ptr_eq(h.state().paper.drawing().unwrap(), &was), "moving the pointer over the views makes nothing anew");
 }
 
 fn paper_centre_of(h: &Harness<BimApp>, id: Id) -> bimcraft_core::geom::P2 {
     let size = h.state().session.model.sheet_paper(id).unwrap();
     bimcraft_core::geom::P2(size.0 / 2.0, size.1 / 2.0)
+}
+
+#[test]
+fn a_view_under_the_pointer_and_another_selected_have_a_border_each() {
+    let (mut h, _) = sheet();
+    let ink = &crate::style::CANVAS_LIGHT;
+    let (plan, schedule) = (ids(&h, "viewport")[0], ids(&h, "viewport")[1]);
+    h.state_mut().selection = vec![schedule];
+    let k = h.render().unwrap().width() as f32 / 1280.0;
+    let (a, b) = (frame(&h, plan, k), frame(&h, schedule, k));
+    h.hover_at(egui::pos2((a[2] - 6.0 * k) / k, (a[3] - 6.0 * k) / k));
+    h.run();
+    let picture = h.render().unwrap();
+    let edge = |at: [f32; 4]| *picture.get_pixel(((at[0] + at[2]) / 2.0) as u32, (at[1] - 1.5 * k) as u32);
+    assert!(near(&edge(a), ink.hover), "the plan under the pointer: {:?}", edge(a));
+    assert!(near(&edge(b), ink.accent), "the schedule selected: {:?}", edge(b));
+}
+
+#[test]
+fn a_turned_view_has_its_border_turned_with_it() {
+    let (mut h, _) = sheet();
+    let ink = &crate::style::CANVAS_LIGHT;
+    let plan = ids(&h, "viewport")[0];
+    h.state_mut().run("modify", json!({"ids": [plan], "angle": 30.0})).unwrap();
+    h.state_mut().selection = vec![plan];
+    h.hover_at(egui::pos2(2.0, 2.0));
+    for _ in 0..3 {
+        h.run();
+    }
+    let picture = h.render().unwrap();
+    let k = picture.width() as f32 / 1280.0;
+    let c = bimcraft_core::sheet::corners(&h.state().session.model, plan).unwrap().map(|q| h.state().screen(q));
+    assert!((c[0].y - c[1].y).abs() > 20.0, "its top edge slopes");
+    // Just outside the middle of each side, away from the frame's middle.
+    let middle = c[0] + (c[2] - c[0]) / 2.0;
+    for i in 0..4 {
+        let side = c[i] + (c[(i + 1) % 4] - c[i]) / 2.0;
+        let out = side + (side - middle).normalized() * 1.5;
+        let p = *picture.get_pixel((out.x * k) as u32, (out.y * k) as u32);
+        assert!(near(&p, ink.accent), "side {i}: {p:?}");
+    }
+}
+
+#[test]
+fn a_table_on_a_sheet_keeps_its_colours_inside_a_border() {
+    let script = format!("{SCRIPT}\ntable {{\"view\": \"A101\", \"at\": [40, 270], \"rows\": [[\"Door\", \"Width\"], [\"D1\", \"900\"]]}}");
+    let mut h = software::drawn(&script, crate::style::Profile::Rev, false, false);
+    let sheet = ids(&h, "sheet")[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    for _ in 0..3 {
+        h.run();
+    }
+    let ink = &crate::style::CANVAS_LIGHT;
+    let table = h.state().paper.drawing().unwrap().frames.iter().find(|f| f.title.is_none() && f.corners[0].0 == 40.0).cloned().unwrap();
+    h.hover_at(egui::pos2(2.0, 2.0));
+    h.run();
+    let plain = h.render().unwrap();
+    let k = plain.width() as f32 / 1280.0;
+    let (a, b) = (h.state().screen(table.corners[0]), h.state().screen(table.corners[2]));
+    let at = [a.x * k, a.y * k, b.x * k, b.y * k];
+    h.state_mut().selection = vec![table.id];
+    h.run();
+    let selected = h.render().unwrap();
+    let edge = *selected.get_pixel(((at[0] + at[2]) / 2.0) as u32, (at[1] - 1.5 * k) as u32);
+    assert!(near(&edge, ink.accent), "a border in the selection's colour, {edge:?}");
+    assert!(same_inside(&plain, &selected, at, 2.0 * k, (2.0 * k, 2.0 * k), 40.0 * k), "the table is drawn as it was");
+}
+
+#[test]
+fn a_selected_view_zoomed_past_its_edges_has_its_border_along_the_pane() {
+    let (mut h, _) = sheet();
+    let ink = &crate::style::CANVAS_LIGHT;
+    let plan = ids(&h, "viewport")[0];
+    let c = bimcraft_core::sheet::corners(&h.state().session.model, plan).unwrap();
+    let middle = bimcraft_core::geom::P2((c[0].0 + c[2].0) / 2.0, (c[0].1 + c[2].1) / 2.0);
+    let at = h.state().screen(middle);
+    h.hover_at(at);
+    for _ in 0..40 {
+        h.event(Event::MouseWheel {
+            unit: MouseWheelUnit::Point,
+            delta: vec2(0.0, 120.0),
+            phase: TouchPhase::Move,
+            modifiers: Modifiers::NONE,
+            source: egui::MouseWheelSource::Unknown,
+        });
+        h.run();
+        let c = c.map(|q| h.state().screen(q));
+        if c[0].x < -50.0 && c[0].y < -50.0 && c[2].x > 1330.0 && c[2].y > 850.0 {
+            break;
+        }
+    }
+    let on = c.map(|q| h.state().screen(q));
+    assert!(on[0].x < 0.0 && on[2].x > 1280.0 && on[0].y < 0.0 && on[2].y > 800.0, "the view's edges are off screen: {on:?}");
+    h.state_mut().selection = vec![plan];
+    h.hover_at(egui::pos2(2.0, 2.0));
+    h.run();
+    let picture = h.render().unwrap();
+    let k = picture.width() as f32 / 1280.0;
+    // The sheet's pane ends above the status bar: looked for up the window's middle from the bottom.
+    let x = (at.x * k) as u32;
+    let found = (0..picture.height()).rev().any(|y| near(picture.get_pixel(x, y), ink.accent));
+    assert!(found, "a border in the selection's colour along the pane's edge");
 }
 
 /// Screenshots for a look (not a check): `BIMCRAFT_SHOTS=/dir cargo test -p bimcraft-ui-egui sheet_border_shots -- --ignored`.
@@ -138,5 +240,8 @@ fn sheet_border_shots() {
             h.run();
         }
         save(&mut h, "5-view-hovered-zoomed-in");
+        h.state_mut().selection = vec![plan];
+        h.hover_at(egui::pos2(2.0, 2.0));
+        save(&mut h, "6-view-selected-zoomed-in");
     }
 }

@@ -514,6 +514,9 @@ pub struct Drawing {
     /// The shared nested instances (T6b) drawn as part of their hosts' primitives: what Tab reaches inside a host, and what
     /// a front end outlines where one is selected or under the cursor.
     pub nested: Vec<NestedPick>,
+    /// A sheet's views, schedules and tables where they stand on it, in the order they are drawn ([`crate::sheet::Frame`]):
+    /// what a front end draws round one under the pointer or selected, with no view framed again.
+    pub frames: Vec<crate::sheet::Frame>,
     /// What the pens draw in this view, mm on paper: the project's line weights at its scale.
     pub(crate) weights: Weights,
     /// The element being drawn now, and the part of it.
@@ -636,6 +639,7 @@ impl Drawing {
             regions: regions::Layers::default(),
             notes: Vec::new(),
             nested: Vec::new(),
+            frames: Vec::new(),
             weights: Weights::default(),
             owner: None,
             part: Part::Projection,
@@ -4387,6 +4391,7 @@ impl SectionOverlay {
             regions: regions::Layers::new(b.regions.end(), Some(self.id)),
             notes: b.notes.clone(),
             nested: b.nested.clone(),
+            frames: b.frames.clone(),
             weights: b.weights,
             owner: None,
             part: b.part,
