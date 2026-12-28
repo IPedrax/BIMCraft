@@ -7,8 +7,8 @@
 //! Sans or Mono, under the OFL (`assets/fonts`, which every package carries with its licence). A font the system hasn't
 //! is stood in for by its look-alikes (Arial by Liberation Sans, Arimo, Helvetica…), else Plex Sans: so Arial, the
 //! default, letters a note on any system, and a project from another machine opens and draws. A character a face has
-//! no letter for is lettered from Plex Sans, then Plex Mono, then the system's wide fonts (CJK ones among them), else
-//! drawn as a question mark. Bold and italic are a family's own faces where it has them; else a face is made bold by
+//! no letter for is lettered from Plex Sans, then Plex Mono, then the system's wide fonts (CJK and Thai ones among them),
+//! else drawn as a question mark; Thai's vowels and tone marks stand where the font says (`thai.rs`). Bold and italic are a family's own faces where it has them; else a face is made bold by
 //! drawing its outlines and strokes heavier (a variable one by its weight) and italic by slanting it.
 
 use serde::{Deserialize, Serialize};
@@ -17,6 +17,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
 pub mod system;
+pub mod thai;
 
 use crate::language::Language;
 use crate::spots::Arrowhead;
@@ -787,7 +788,8 @@ pub struct Glyph {
 /// `fill`'s rings fill by the non-zero rule; its `strokes` are lines `stroke` wide.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Shape {
-    /// None for single-stroke lettering (including missing-character replacements) and tabs.
+    /// None for single-stroke lettering (including missing-character replacements), tabs, and a Thai character the font
+    /// moves or draws with two glyphs: only `fill` says where those stand.
     pub glyph: Option<Glyph>,
     pub fill: Vec<Vec<(f32, f32)>>,
     pub strokes: Vec<Vec<(f32, f32)>>,
@@ -816,20 +818,38 @@ pub fn shape(face: &Face, c: char) -> Arc<Shape> {
     s
 }
 
+/// How each character of `text`, one line of it, is drawn in `face`: Thai as its marks stand on its letters
+/// ([`thai::shapes`]), any other character on its own ([`shape`]).
+pub fn shapes(face: &Face, text: &str) -> Vec<Arc<Shape>> {
+    let mut out = Vec::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        let thai = thai::is_thai(c);
+        let end = rest.find(|c| thai::is_thai(c) != thai).unwrap_or(rest.len());
+        let (run, after) = rest.split_at(end);
+        match thai.then(|| thai::shapes(face, run)).flatten() {
+            Some(set) => out.extend(set),
+            None => out.extend(run.chars().map(|c| shape(face, c))),
+        }
+        rest = after;
+    }
+    out
+}
+
+/// The faces a letter `face` hasn't is looked for in: IBM Plex, then the system's that `fallbacks` names.
+fn stand_ins<'a>(face: &'a Face, fallbacks: &'a [&str]) -> impl Iterator<Item = Face> + 'a {
+    let bold = face.heavy || face.weight.is_some_and(|w| w >= 600);
+    let ours = [Source::Sans, Source::Mono].map(|s| Face::bundled(s, bold, face.slant));
+    ours.into_iter().chain(fallbacks.iter().filter_map(move |f| pick(system::index().family(f)?, bold, face.slant)))
+}
+
 fn made(face: &Face, c: char) -> Shape {
     if c == '\t' {
         let space = made(face, ' ');
         return Shape { advance: space.advance * TAB as f32, ..Shape::default() };
     }
-    let bold = face.heavy || face.weight.is_some_and(|w| w >= 600);
-    let ours = [Source::Sans, Source::Mono].map(|s| Face::bundled(s, bold, face.slant));
-    let index = system::index();
-    let wide = system::FALLBACKS.iter().filter_map(|f| index.family(f)).filter_map(|faces| pick(faces, bold, face.slant));
-    std::iter::once(face.clone())
-        .chain(ours)
-        .find_map(|f| drawn(&f, c))
-        .or_else(|| wide.into_iter().find_map(|f| drawn(&f, c)))
-        .unwrap_or_else(|| lettered(face.heavy, '?'))
+    let named = if thai::is_thai(c) { system::THAI } else { system::FALLBACKS };
+    drawn(face, c).or_else(|| stand_ins(face, named).find_map(|f| drawn(&f, c))).unwrap_or_else(|| lettered(face.heavy, '?'))
 }
 
 /// `c` in `face`, if it has a letter for it.
@@ -849,17 +869,10 @@ fn drawn(face: &Face, c: char) -> Option<Shape> {
         parsed.set_variation(ttf_parser::Tag::from_bytes(b"wght"), f32::from(w));
     }
     let glyph = parsed.glyph_index(c).filter(|g| g.0 != 0)?;
-    let em = f32::from(parsed.units_per_em().max(16));
-    // Its capitals' height as it says, else as its H stands (an older font's OS/2 table doesn't say), else half its em.
-    let h = || parsed.glyph_index('H').and_then(|g| parsed.glyph_bounding_box(g)).map(|b| b.y_max);
-    let cap = f32::from(parsed.capital_height().filter(|&h| h > 0).or_else(h).unwrap_or(0)).max(em * 0.5);
+    let (em, cap) = heights(&parsed);
     let advance = f32::from(parsed.glyph_hor_advance(glyph).unwrap_or(0)) / cap;
-    let mut out = Outline { k: 1.0 / cap, rings: Vec::new(), at: (0.0, 0.0) };
-    parsed.outline_glyph(glyph, &mut out);
-    let fill: Vec<Vec<(f32, f32)>> = out.rings.into_iter().filter(|r| r.len() > 2 && r.len() < 20_000).take(1000).collect();
-    // A bold the family hasn't: its outline drawn round in a heavy line.
-    let strokes = if face.heavy { fill.iter().map(|r| r.iter().chain(r.first()).copied().collect()).collect() } else { Vec::new() };
-    let stroke = if face.heavy { 0.07 } else { 0.0 };
+    let fill = rings(&parsed, glyph, cap);
+    let (strokes, stroke) = heavier(face, &fill);
     Some(Shape {
         glyph: Some(Glyph { face: face.clone(), id: glyph.0, cap_to_em: em / cap }),
         fill,
@@ -867,6 +880,29 @@ fn drawn(face: &Face, c: char) -> Option<Shape> {
         stroke,
         advance: advance + stroke,
     })
+}
+
+/// A font's em and its capitals' height, in its units.
+fn heights(parsed: &ttf_parser::Face) -> (f32, f32) {
+    let em = f32::from(parsed.units_per_em().max(16));
+    // Its capitals' height as it says, else as its H stands (an older font's OS/2 table doesn't say), else half its em.
+    let h = || parsed.glyph_index('H').and_then(|g| parsed.glyph_bounding_box(g)).map(|b| b.y_max);
+    (em, f32::from(parsed.capital_height().filter(|&h| h > 0).or_else(h).unwrap_or(0)).max(em * 0.5))
+}
+
+/// A glyph's outline, its font's capitals `cap` high made 1 high.
+fn rings(parsed: &ttf_parser::Face, glyph: ttf_parser::GlyphId, cap: f32) -> Vec<Vec<(f32, f32)>> {
+    let mut out = Outline { k: 1.0 / cap, rings: Vec::new(), at: (0.0, 0.0) };
+    parsed.outline_glyph(glyph, &mut out);
+    out.rings.into_iter().filter(|r| r.len() > 2 && r.len() < 20_000).take(1000).collect()
+}
+
+/// The lines that make `fill` bold in a face whose family has no bold, its outline drawn round, and how wide they are.
+fn heavier(face: &Face, fill: &[Vec<(f32, f32)>]) -> (Vec<Vec<(f32, f32)>>, f32) {
+    if !face.heavy {
+        return (Vec::new(), 0.0);
+    }
+    (fill.iter().map(|r| r.iter().chain(r.first()).copied().collect()).collect(), 0.07)
 }
 
 /// `c` in our lettering, its capital 1 high.
@@ -961,8 +997,27 @@ pub struct Layout {
     pub height: f64,
 }
 
+/// How each character of `line` is drawn in its style's face, and whether that face is slanted.
+fn letters(line: &str, styles: &[Style], face: impl Fn(Style) -> Face) -> Vec<(Arc<Shape>, bool)> {
+    // Stretches of one face, each laid out at once.
+    let mut stretches: Vec<(Face, String)> = Vec::new();
+    for (c, &style) in line.chars().zip(styles) {
+        let f = face(style);
+        match stretches.last_mut() {
+            Some((of, text)) if *of == f => text.push(c),
+            _ => stretches.push((f, c.to_string())),
+        }
+    }
+    stretches.iter().flat_map(|(f, text)| shapes(f, text).into_iter().map(|s| (s, f.slant))).collect()
+}
+
 /// `text` laid out in type `t`, each character in its `styles` (as [`styles`] gives them).
 pub fn layout(t: &TextType, text: &str, styles: &[Style]) -> Layout {
+    layout_in(t, text, styles, &resolve)
+}
+
+/// [`layout`], each character's face as `resolve` gives it for the type's font, bold and italic.
+fn layout_in(t: &TextType, text: &str, styles: &[Style], resolve: &dyn Fn(&str, bool, bool) -> Face) -> Layout {
     let (font, size, wf) = (t.font.clone(), t.size, t.width_factor);
     let letter = t.letter_spacing;
     let mut lines = Vec::new();
@@ -972,12 +1027,12 @@ pub fn layout(t: &TextType, text: &str, styles: &[Style]) -> Layout {
         let top = i as f64 * LINE_PITCH * size;
         let mut x = 0.0;
         let mut chars = Vec::new();
-        let count = line.chars().count();
+        let line_styles: Vec<Style> = line.chars().enumerate().map(|(n, _)| styles.get(index + n).copied().unwrap_or_default()).collect();
+        let letters = letters(line, &line_styles, |s| resolve(&font, s.bold, s.italic));
         let mut before = None;
-        for (n, (byte, ch)) in line.char_indices().enumerate() {
-            let style = styles.get(index).copied().unwrap_or_default();
-            let face = resolve(&font, style.bold, style.italic);
-            let mut shape = shape(&face, ch);
+        let mut rest = line.chars().skip(1);
+        for (((byte, ch), (mut shape, slant)), style) in line.char_indices().zip(letters).zip(line_styles) {
+            let next = rest.next();
             // Our lettering's ², drawn for a size, after a unit.
             if crate::font::power(before.replace(ch), ch) && shape.glyph.is_none() {
                 let (right, advance) = crate::font::POWER;
@@ -986,9 +1041,10 @@ pub fn layout(t: &TextType, text: &str, styles: &[Style]) -> Layout {
             }
             let advance = f64::from(shape.advance) * size * wf;
             let text_range = byte_start + byte..byte_start + byte + ch.len_utf8();
-            chars.push(Placed { index, text_range, shape, slant: face.slant, ch, x, advance, style });
+            chars.push(Placed { index, text_range, shape, slant, ch, x, advance, style });
             x += advance;
-            if n + 1 < count {
+            // A Thai vowel or tone mark stands on the letter before it, with no space between.
+            if next.is_some_and(|c| !thai::is_mark(c)) {
                 x += letter;
             }
             index += 1;
@@ -1017,13 +1073,13 @@ impl Layout {
     }
 
     /// The caret place nearest point `(x, y)` mm: on the line it's level with (the first above, the last below), before
-    /// the character whose middle is past it.
+    /// the character whose middle is past it, never between a Thai letter and the marks on it.
     pub fn index_at(&self, (x, y): (f64, f64)) -> usize {
         let pitch = LINE_PITCH * self.size;
         let n = self.lines.len();
         let i = if y.is_finite() { ((y + 0.3 * self.size) / pitch).floor().clamp(0.0, n.saturating_sub(1) as f64) as usize } else { 0 };
         let Some(l) = self.lines.get(i) else { return 0 };
-        l.chars.iter().find(|c| x < c.x + c.advance / 2.0).map_or(l.end, |c| c.index)
+        l.chars.iter().find(|c| !thai::is_mark(c.ch) && x < c.x + c.advance / 2.0).map_or(l.end, |c| c.index)
     }
 
     /// The boxes characters `from` up to `to` take, line by line: left, top, right, bottom, mm.
