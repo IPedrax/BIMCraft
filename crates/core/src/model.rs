@@ -21163,7 +21163,7 @@ impl Model {
         let index = self.derived.index(&self.elements, &self.types, || walls::Index::new(self), |parent, ids| parent.updated(self, ids));
         // Its twin, which tests hold it to: the index made of every element.
         #[cfg(test)]
-        assert!(index.same(&walls::Index::new(self)), "the walls' index brought up to date isn't the one made of every element");
+        index.hold(self);
         index
     }
 
