@@ -4630,11 +4630,15 @@ impl BimApp {
             self.typed.clear();
             self.schedule_escape();
             // A custom fill pattern picked is brought back, as Underlay Settings' Move or Rotate is stopped.
-            // A tag's leader's grip is let go. A pattern picked is let go of first, its element staying selected.
+            // A tag's leader's grip or a sweep's end is let go. A pattern picked is let go of first, its element staying selected.
             let picked = matches!(self.tool, Tool::Modify) && self.picked_pattern().is_some();
             if picked {
                 (self.pattern_picked, self.status) = (None, Status::default());
-            } else if !self.cancel_tag_grip() && !self.cancel_pattern_pick() && !self.cancel_underlay_edit() {
+            } else if !self.orbit.drop_sweep_grip()
+                && !self.cancel_tag_grip()
+                && !self.cancel_pattern_pick()
+                && !self.cancel_underlay_edit()
+            {
                 self.escape();
             }
         }

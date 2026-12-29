@@ -8118,6 +8118,10 @@ impl BimApp {
         if self.outline_pending {
             return None;
         }
+        // A sweep or a reveal picked is what's selected, not its wall, whose ends would look like its own.
+        if self.sweep_sel.or(self.reveal.sel).is_some() {
+            return None;
+        }
         let m = &self.session.model;
         match (self.selection.as_slice(), &self.tool) {
             (&[id], Tool::Modify)
@@ -9026,6 +9030,11 @@ impl BimApp {
             return;
         };
         if self.tool != Tool::Modify || self.canvas.drag.is_some() || self.canvas.grip.is_some() || self.drawing.grip.is_some() {
+            return;
+        }
+        // A sweep or a reveal picked shows none of its wall's.
+        if self.sweep_sel.or(self.reveal.sel).is_some() {
+            self.dim_edit = None;
             return;
         }
         match m.elements.get(id) {
