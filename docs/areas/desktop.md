@@ -112,8 +112,13 @@ so there the window follows the pointer, `own_window::resized`). While BIMCraft 
 one (`WindowLevel::AlwaysOnTop`); while another app has it they are ordinary windows. Their corners are the layout's: in Floating
 each asks the system for round corners when it is made (`egui_winit::round_borderless`, our change to the vendored
 egui-winit: winit's `with_corner_preference`), which Windows 11 gives and no other system has a setting for; in Compact it asks
-for none. The window stays opaque and is painted square, the system cutting the corners, so nothing depends on see-through
-windows, which the processor's renderer can't draw. A dialog drawn inside the main window (the tests) is round in Floating and
+for none. There the window stays opaque and is painted square, the system cutting the corners. On macOS and on Wayland
+the app rounds them itself (`own_window::paints_round`, `BimApp::round_windows`, set by `main.rs`): in Floating a dialog's
+window is see-through (`with_transparent`) and its ground is painted with `popup::WINDOW_RADIUS`, in Compact it is opaque
+and square. eframe gives every window the main window's kind of surface, so the main window is made see-through too, clears
+to nothing (`App::clear_color`) and is told it is opaque again once it is up (`own_window::round`). X11 stays square,
+since a see-through window needs a compositor nobody can ask for, and so does the processor's renderer, which can't draw
+one. A dialog drawn inside the main window (the tests) is round in Floating and
 square in Compact by its frame (`popup::studio_frame`). A floating view's header has Full Screen,
 Minimize (the system's), Dock (back onto the tab bar) and Close, and the system's close (Alt+F4, Cmd+W) closes it as Close does; the
 keys typed in it that nothing there took go to the main window's next frame (`BimApp::forwarded`, `raw_input_hook`), so

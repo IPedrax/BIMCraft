@@ -21,6 +21,8 @@ thread_local! {
     static ASKED: RefCell<HashMap<ViewportId, Vec2>> = RefCell::new(HashMap::new());
     /// Whether a list is open in each window after its last frame.
     static LISTS: RefCell<HashMap<ViewportId, bool>> = RefCell::new(HashMap::new());
+    /// Whether each window was last asked to be see-through.
+    static SEE_THROUGH: RefCell<HashMap<ViewportId, Option<bool>>> = RefCell::new(HashMap::new());
     /// The events waiting for a window's next frame.
     static QUEUE: RefCell<HashMap<ViewportId, Vec<Event>>> = RefCell::new(HashMap::new());
 }
@@ -42,6 +44,7 @@ fn renderer() {
         let size = if LATE.get() { had } else { asked };
         let rect = Rect::from_min_size(builder.position.unwrap_or(Pos2::ZERO), size);
         SHOWN.with(|s| s.borrow_mut().insert(ids.this, (builder.title.clone().unwrap_or_default(), rect)));
+        SEE_THROUGH.with(|s| s.borrow_mut().insert(ids.this, builder.transparent));
         let events = QUEUE.with(|q| q.borrow_mut().remove(&ids.this)).unwrap_or_default();
         let time = ctx.input(|i| i.time);
         let mut input = RawInput {
@@ -448,5 +451,57 @@ fn settings_rests_while_openrouters_model_list_is_open() {
         assert!(open(), "the model list is open");
         sizes.dedup();
         assert!(sizes.len() <= 2, "names of {long}: the window went through {sizes:?}");
+    }
+}
+
+/// Type Properties' window on a system that shows a see-through window (`round_windows`), in the layout asked for: whether it
+/// was asked to be see-through, and the corners its ground is painted with.
+fn dialog_ground(compact: bool) -> (Option<bool>, egui::CornerRadius) {
+    let mut h = app(BOX);
+    h.state_mut().round_windows = true;
+    h.state_mut().compact = compact;
+    own_windows(&mut h);
+    let dialog = ViewportId::from_hash_of(("dialog", egui::Id::unique("type-properties")));
+    CAPTURE.with(|capture| capture.replace(Some((dialog, Vec::new()))));
+    h.state_mut().selection = vec![first_wall(&h)];
+    h.state_mut().edit_type();
+    h.run();
+    h.run();
+    let (_, shapes) = CAPTURE.with(|capture| capture.take()).expect("capture Type Properties");
+    let bounds = Rect::from_min_size(Pos2::ZERO, window_rect(dialog).size());
+    let chrome = super::popup::corner_rects(&shapes, bounds);
+    assert_eq!(chrome.len(), 1, "{chrome:?}");
+    assert_eq!(chrome[0].rect, bounds);
+    (SEE_THROUGH.with(|s| s.borrow().get(&dialog).copied().flatten()), chrome[0].corner_radius)
+}
+
+/// Where the system shows a see-through window (macOS, Wayland), a dialog's window is one in the Floating layout and its
+/// ground is painted round, so the desktop shows at its corners.
+#[test]
+fn a_dialog_s_window_is_see_through_and_painted_round_in_the_floating_layout() {
+    let (see_through, corners) = dialog_ground(false);
+    assert_eq!(see_through, Some(true));
+    assert_eq!(corners, egui::CornerRadius::same(crate::style::WINDOW_RADIUS));
+}
+
+/// In Compact the same window is opaque and square.
+#[test]
+fn a_dialog_s_window_is_opaque_and_square_in_the_compact_layout() {
+    let (see_through, corners) = dialog_ground(true);
+    assert_eq!(see_through, Some(false));
+    assert_eq!(corners, egui::CornerRadius::ZERO);
+}
+
+/// Only macOS and a Wayland desktop show a see-through window drawn by the graphics card: Windows rounds a window itself, X11
+/// may have no compositor, and the processor's renderer has no see-through pixels.
+#[test]
+fn only_macos_and_wayland_on_a_graphics_card_paint_their_windows_round() {
+    use crate::own_window::{Desktop, paints_round};
+    assert!(paints_round(Desktop::Mac, false));
+    assert!(paints_round(Desktop::Wayland, false));
+    assert!(!paints_round(Desktop::X11, false));
+    assert!(!paints_round(Desktop::Windows, false));
+    for desktop in [Desktop::Mac, Desktop::Wayland, Desktop::X11, Desktop::Windows] {
+        assert!(!paints_round(desktop, true));
     }
 }
