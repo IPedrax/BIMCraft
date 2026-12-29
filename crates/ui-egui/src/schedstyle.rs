@@ -5,6 +5,7 @@
 use bimcraft_core::ids::Guid;
 use bimcraft_core::model::{Id, Model, Schedule};
 use bimcraft_core::schedule::Alignment;
+use bimcraft_core::schedule::layout::Side;
 use bimcraft_core::schedule::overrides::Override;
 use bimcraft_core::schedule::titles::TitleLine;
 use bimcraft_i18n::msg;
@@ -128,6 +129,35 @@ pub(crate) fn lines(ui: &mut Ui, sc: &Schedule) -> Option<Value> {
             change = Some(json!({"title_lines": lines}));
         }
     }
+    change
+}
+
+/// The Appearance tab's row for where its headings stand, and at a side how wide each element's column is: the change made, if any.
+pub(crate) fn layout(ui: &mut Ui, sc: &Schedule) -> Option<Value> {
+    let mut change = None;
+    ui.horizontal(|ui| {
+        ui.label(t(msg!("Headings at")));
+        for (side, label) in [(Side::Top, msg!("Top")), (Side::Left, msg!("Left")), (Side::Right, msg!("Right"))] {
+            if ui.selectable_label(sc.layout.headings == side, t(label)).clicked() && sc.layout.headings != side {
+                change = Some(json!({"layout": {"headings": side}}));
+            }
+        }
+        if sc.layout.headings == Side::Top {
+            return;
+        }
+        let own = sc.layout.column_mm;
+        let mut fitted = own.is_none();
+        if ui.checkbox(&mut fitted, t(msg!("Fit each column"))).changed() {
+            change = Some(json!({"layout": {"column_mm": if fitted { None } else { Some(30.0) }}}));
+        }
+        if let Some(mut mm) = own {
+            let r =
+                ui.add(DragValue::new(&mut mm).range(1.0..=2000.0).suffix(" mm")).on_hover_text(t(msg!("Each element's column on paper")));
+            if (r.drag_stopped() || r.lost_focus() || (r.changed() && !r.dragged() && !r.has_focus())) && Some(mm) != own {
+                change = Some(json!({"layout": {"column_mm": mm}}));
+            }
+        }
+    });
     change
 }
 

@@ -146,7 +146,7 @@ over it stays until a schedule is opened again, and leaving the schedule goes ba
 | Fields | Schedule Properties at its fields, with a calculated value to write, or at the picked column's format; Calculate Total |
 | Columns | A field put in after the column picked, columns taken out, renamed, moved, frozen, made as wide as typed (nothing typed: as their cells need), hidden and shown again; Show Hidden Columns shows them dimmed (`schedule::table_with_hidden`), which a sheet and an export never do |
 | Rows | Sorted by the column picked; filtered by the cell's value, or without it; the filters cleared; the Filter and Sorting tabs; a row for each instance; the rows numbered in a first column; in a room schedule, [Rooms](#rooms-not-placed-yet); Delete Rows. Highlight in Model opens the plan the selected elements are in; Selected Only leaves their rows |
-| Headings | One heading written over those of the columns picked, or taken away |
+| Headings | One heading written over those of the columns picked, or taken away; the headings over the columns, or down a side on a sheet |
 | Appearance | The style of every row, column or cell picked ([styles](#styles-of-rows-columns-and-cells)): text type, colours, bold, alignment, border and a row's height; all of them cleared. As on Sheet: the fills, stripes, conditional looks and letter case the sheet has. The columns' alignment, text type, borders and conditional formats, the Formatting and Appearance tabs, and their first look put back |
 | Data | [Spreadsheet](#to-a-spreadsheet-and-back), and [Check and Compare](#checks-and-what-changed-since-an-issue) |
 
@@ -782,6 +782,13 @@ grid shows them always, and what else the sheet has with As on Sheet.
 - A schedule follows the style it takes (`Schedule::style`, `schedule/styles.rs`): saved again, the style dresses every schedule that
   follows it. `schedule_style` renames and deletes styles, brings them from another project's file with the text types and line
   styles they need, and names the one new schedules take. A style holds no overrides: those are of one schedule's own rows.
+
+## Headings down a side
+
+`layout` (`schedule/layout.rs`) stands the headings at the left or the right on the sheet (`sheet/aside.rs`): each field a row,
+each element a column, `column_mm` wide or fitted, every text upright; a group's heading reads up its column. The table is the same
+one turned as it is drawn, so its rows in replies, in the grid and in files stay a row for each element, which is what they are typed
+in and read back by. Such a schedule is not split into blocks.
 
 ## Pipes, ducts, trays and conduits, and their fittings
 

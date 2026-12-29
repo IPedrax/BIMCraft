@@ -7840,7 +7840,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 61 is schedules of views, annotation symbols and materials.
     // 62 is a schedule's phase and design options, linked elements, and a schedule within another.
     // 63 is styles of a schedule's single rows, columns and cells, and styles schedules follow.
-    assert_eq!(FORMAT, 63);
+    // 64 is a schedule's headings at its left or right.
+    assert_eq!(FORMAT, 64);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

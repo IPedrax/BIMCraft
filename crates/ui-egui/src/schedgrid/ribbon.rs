@@ -358,20 +358,33 @@ const PANELS: &[Panel] = &[
                 }),
             )
             .needs(column)],
-            &[button(
-                Icon::SchedUngroupHeadings,
-                msg!("Ungroup Headings"),
-                msg!("Ungroup Headings: take away the heading over the columns picked"),
-                Do(|s, v, a| {
-                    if let Some((from, to, _)) = grouped(s, v) {
-                        a.change = groups::written(s, from, to, "");
-                    }
+            &[
+                button(
+                    Icon::SchedUngroupHeadings,
+                    msg!("Ungroup Headings"),
+                    msg!("Ungroup Headings: take away the heading over the columns picked"),
+                    Do(|s, v, a| {
+                        if let Some((from, to, _)) = grouped(s, v) {
+                            a.change = groups::written(s, from, to, "");
+                        }
+                    }),
+                )
+                .needs(|s, v| {
+                    column(s, v)?;
+                    grouped(s, v).map(|_| ()).ok_or(msg!("No heading stands over this column's"))
                 }),
-            )
-            .needs(|s, v| {
-                column(s, v)?;
-                grouped(s, v).map(|_| ()).ok_or(msg!("No heading stands over this column's"))
-            })],
+                button(
+                    Icon::SchedHeadingsSide,
+                    msg!("Headings at"),
+                    msg!("Headings at: over the columns, or down the left or right side of it on a sheet"),
+                    List(|_, ui, s, _, a| {
+                        if let Some(change) = schedstyle::layout(ui, s.sc) {
+                            a.change = Some(change);
+                        }
+                    }),
+                )
+                .lit(|s, _| s.sc.layout.headings != Default::default()),
+            ],
         ],
         named: false,
     },

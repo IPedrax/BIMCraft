@@ -44,6 +44,9 @@ pub(crate) mod formula;
 #[cfg(test)]
 mod formula_tests;
 mod late;
+pub mod layout;
+#[cfg(test)]
+mod layout_tests;
 mod lists;
 #[cfg(test)]
 mod lists_tests;
@@ -2948,6 +2951,7 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
     scope::check(m, sc)?;
     overrides::check(m, sc, &fields_of(sc))?;
     titles::check(m, &sc.title_lines)?;
+    sc.layout.check()?;
     if let Some(s) = sc.style.as_ref().filter(|s| !m.schedule_styles.contains_key(*s)) {
         return Err(format!("it follows schedule style `{s}`, which the project doesn't have"));
     }

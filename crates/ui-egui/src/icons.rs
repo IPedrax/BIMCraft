@@ -411,6 +411,7 @@ icon_names! {
     SchedCheck,
     SchedCompare,
     SchedEditGraphic,
+    SchedHeadingsSide,
     SchedRowStyle,
     SchedColumnStyle,
     SchedCellStyle,
@@ -861,6 +862,16 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.closed(&[(2.5, 6.5), (17.0, 6.5), (17.0, 10.5), (2.5, 10.5)]);
             g.line(&[(14.8, 14.8), (21.2, 21.2)]);
             g.line(&[(21.2, 14.8), (14.8, 21.2)]);
+        }
+        Icon::SchedHeadingsSide => {
+            // Headings down the side: a table with its first column picked out, and its elements beside it.
+            g.closed(&[(3.0, 4.0), (10.0, 4.0), (10.0, 20.0), (3.0, 20.0)]);
+            g.closed(&[(10.0, 4.0), (21.0, 4.0), (21.0, 20.0), (10.0, 20.0)]);
+            g.line(&[(3.0, 9.5), (21.0, 9.5)]);
+            g.line(&[(3.0, 14.5), (21.0, 14.5)]);
+            if !compact {
+                g.line(&[(15.5, 4.0), (15.5, 20.0)]);
+            }
         }
         Icon::SchedEditGraphic => {
             // A graphic schedule edited: a door's drawing in a table, and a pencil.

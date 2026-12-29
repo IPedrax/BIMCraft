@@ -6473,7 +6473,7 @@ pub static ALL: &[Command] = &[
         "schedule",
         ui_msg!("Schedule"),
         &[],
-        "{name?, category?, categories?, fields?, filters?, match?: all|any, sort?, grouped?, by_unit?, text_type?, border_pen?, border_line_style?, border_weight_mm?, suppress_zero?, show_zero?, appearance?, conditional?, total_label?, grand_total?, grand_count?, only?: [element id]|null, phase?, phase_filter?, options?, linked?, embed?, overrides?, override?, title_lines?, style?, save_style?, template?, templates?, host?, level?, show?, path?, units?: project|metric, calculate?: shown|exact, visible_in?: \"sheet\"|[view id]|null, sheet?} a schedule view, as Revit's View > Schedules makes one, \
+        "{name?, category?, categories?, fields?, filters?, match?: all|any, sort?, grouped?, by_unit?, text_type?, border_pen?, border_line_style?, border_weight_mm?, suppress_zero?, show_zero?, appearance?, conditional?, total_label?, grand_total?, grand_count?, only?: [element id]|null, phase?, phase_filter?, options?, linked?, embed?, overrides?, override?, title_lines?, layout?, style?, save_style?, template?, templates?, host?, level?, show?, path?, units?: project|metric, calculate?: shown|exact, visible_in?: \"sheet\"|[view id]|null, sheet?} a schedule view, as Revit's View > Schedules makes one, \
          and its table: columns, rows, the `elements` each row lists, and totals (and a .csv file with a path, or an .xlsx workbook for a path ending .xlsx, its numbers in the project's units with the \
          unit in the heading, or in mm, m² and m³ with `units: \"metric\"`; the reply is always in those). A new one needs `name` and `category`: rooms, \
          doors, windows, walls, floors, ceilings, roofs, columns, structural columns, footings, beams, strip footings, components, \
@@ -6601,7 +6601,9 @@ pub static ALL: &[Command] = &[
          `height_mm` a row's. A cell's goes over its row's, that over the conditional formats, those over its column's. `overrides` replaces \
          them all; `override`, a list of the same, changes the places it names and with no looks takes one out. `title_lines`: \
          [text or {text, text_type?, alignment?, background?, height_mm?}] are lines under the title, with the project's values where they \
-         say `[Project: Client Name]`. `style` names a schedule style the project keeps and applies its appearance, \
+         say `[Project: Client Name]`. `layout`: {headings: top|left|right, column_mm?} puts the headings down a side on its sheet, each \
+         element in a column of its own, `column_mm` wide or fitted; `rows` here, the window's grid and its files stay a row for each \
+         element. `style` names a schedule style the project keeps and applies its appearance, \
          conditional formats and named fields' visual formatting; `save_style` keeps this schedule's look under that name \
          (model `schedule_styles`). `appearance`, `conditional` and `fields` each replace the last; null or [] clears. The sheet \
          and the PDF drawn from it take the lettering, weights and looks; the on-screen schedule table stays a plain table for \
@@ -11627,6 +11629,22 @@ fn schedule(s: &mut Session, p: &Value) -> R {
             schedule::overrides::put(&mut sc.overrides, o);
         }
         changed = true;
+    }
+    match p.get("layout") {
+        None => {}
+        Some(Value::Null) => (sc.layout, changed) = (Default::default(), true),
+        Some(v) => {
+            // What it leaves out stays: a side alone, or a width alone.
+            let v = v.as_object().ok_or_else(|| bad(c, "`layout` is {headings?: top|left|right, column_mm?}"))?;
+            let mut now = serde_json::to_value(sc.layout).unwrap_or_default();
+            if let Some(now) = now.as_object_mut() {
+                now.extend(v.clone());
+                if now.get("headings").and_then(Value::as_str) == Some("top") && !v.contains_key("column_mm") {
+                    now.remove("column_mm");
+                }
+            }
+            (sc.layout, changed) = (serde_json::from_value(now).map_err(|e| bad(c, format!("`layout`: {e}")))?, true);
+        }
     }
     match p.get("title_lines") {
         None => {}

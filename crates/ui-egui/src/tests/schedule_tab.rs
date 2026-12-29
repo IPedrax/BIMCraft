@@ -289,6 +289,13 @@ fn rows_columns_and_cells_are_styled_from_the_tab() {
 }
 
 #[test]
+fn headings_go_to_the_side_from_the_tab() {
+    let mut h = wide_doors();
+    press(&mut h, "Headings at");
+    does(&mut h, "Right", |s| s.layout.headings == bimcraft_core::schedule::layout::Side::Right);
+}
+
+#[test]
 fn a_columns_look_is_set_and_put_back() {
     let mut h = wide_doors();
     pick_column(&mut h, "Width");

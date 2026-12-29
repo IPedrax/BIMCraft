@@ -21,6 +21,7 @@ use crate::text::TextType;
 use crate::viewport::TitleSource;
 use crate::{font, schedule, table, view3d};
 
+mod aside;
 mod columns;
 pub(crate) mod detail;
 mod panel;
@@ -1551,6 +1552,11 @@ struct Table {
     types: BTreeMap<String, crate::text::TextType>,
     /// The lines under its title, each with its lettering, where it stands across and its height, all within `title_row`.
     lines: Vec<(String, ZoneFace, schedule::Alignment, f32)>,
+    /// With its headings down a side ([`aside`]): which, an element's column on paper, each row's own size and the headings'.
+    side: schedule::layout::Side,
+    column: Option<f32>,
+    own_sizes: Vec<Option<f32>>,
+    heading_size: Option<f32>,
     rules: schedule::Rules,
     border_pen: Option<Pen>,
     border_line_style: Option<String>,
@@ -1826,7 +1832,8 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
     let total_verticals: Vec<schedule::VerticalAlignment> = t.columns.iter().map(|c| c.total_vertical_alignment).collect();
     let pad_x = app.cell_padding_mm.map(|mm| (mm * DENSITY) as f32).unwrap_or(PAD);
     let pad_y = app.cell_padding_mm.map(|mm| (mm * DENSITY) as f32).unwrap_or(PAD / 2.0);
-    let wrap = app.wrap.unwrap_or(false);
+    let side = sc.layout.headings;
+    let wrap = app.wrap.unwrap_or(false) && side == schedule::layout::Side::Top;
     let vertical_align = app.vertical_alignment.unwrap_or_default();
     let columns = t.columns.len();
     let kind = |j: usize| kinds.get(j).copied().unwrap_or(Reading::Totals);
@@ -1971,7 +1978,10 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
         };
         row_heights.push(base.max(content).max(1.0));
     }
-    Table {
+    let own_sizes = (0..rows.len())
+        .map(|j| if let Reading::Cells(r) = kind(j) { dress.height(t, r).map(|mm| (mm * DENSITY) as f32) } else { None })
+        .collect();
+    let laid = Table {
         title,
         headings,
         rows,
@@ -2023,7 +2033,12 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
         border_pen: sc.border_pen,
         border_line_style: sc.border_line_style.clone(),
         border_weight_mm: sc.border_weight_mm,
-    }
+        side,
+        column: sc.layout.column_mm.map(|mm| (mm * DENSITY) as f32),
+        own_sizes,
+        heading_size: app.heading_height_mm.map(|mm| (mm * DENSITY) as f32),
+    };
+    if side == schedule::layout::Side::Top { laid } else { aside::fitted(laid, app.wrap.unwrap_or(false), app.row_height_mm) }
 }
 
 /// The room a photo has in a column and a row of no size of their own, px: 30 by 25 mm.
@@ -2066,7 +2081,9 @@ fn photo(
 }
 
 fn table_size(t: &Table) -> (u32, u32) {
-    let columns: f32 = t.widths.iter().sum();
+    // With the headings down a side, `widths` are the fields' heights and `row_heights` the elements' widths.
+    let turned = t.side != schedule::layout::Side::Top;
+    let columns: f32 = if turned { t.head + t.row_heights.iter().sum::<f32>() } else { t.widths.iter().sum() };
     let title_span = if t.title_orientation == schedule::HeadingOrientation::Vertical {
         t.title_face.text_height()
     } else {
@@ -2074,7 +2091,7 @@ fn table_size(t: &Table) -> (u32, u32) {
     };
     let width = if t.title_visible { columns.max(2.0 * t.pad_x + title_span) } else { columns };
     let width = t.lines.iter().map(|(text, face, _, _)| 2.0 * t.pad_x + face.measure(text)).fold(width, f32::max);
-    let height = t.title_row + t.head + t.row_heights.iter().sum::<f32>();
+    let height = t.title_row + if turned { t.widths.iter().sum::<f32>() } else { t.head + t.row_heights.iter().sum::<f32>() };
     (width.ceil().max(1.0) as u32, height.ceil().max(1.0) as u32)
 }
 
@@ -2146,7 +2163,7 @@ fn table(d: &mut Drawing, m: &Model, view: Option<Id>, sc: &Schedule, on: Option
     if t.rows.is_empty() {
         note_empty(d, m, sc, on);
     }
-    draw_table(d, m, &t, at);
+    if t.side == schedule::layout::Side::Top { draw_table(d, m, &t, at) } else { aside::draw(d, m, &t, at) }
 }
 
 /// Notes why schedule `sc` on sheet `on` lists nothing, where it lists what plans show and they show nothing of it.

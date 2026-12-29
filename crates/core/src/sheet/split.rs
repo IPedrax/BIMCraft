@@ -204,7 +204,8 @@ fn split_of<'a>(m: &'a Model, vp: &Viewport) -> Option<&'a Schedule> {
         return None;
     }
     match m.elements.get(vp.view) {
-        Some(Element::Schedule(sc)) => Some(sc),
+        // With its headings down a side it stands whole ([`crate::schedule::layout`]).
+        Some(Element::Schedule(sc)) if sc.layout.headings == crate::schedule::layout::Side::Top => Some(sc),
         _ => None,
     }
 }
@@ -378,6 +379,12 @@ pub(crate) fn check(m: &Model, id: Guid, vp: &Viewport) -> Result<(), String> {
     };
     if sc.graphic.is_some() {
         return Err(format!("{} shows drawings, not rows, so it isn't split", sc.name));
+    }
+    if sc.layout.headings != crate::schedule::layout::Side::Top {
+        return Err(format!(
+            "{} has its headings at its side, so it isn't split; give its `layout` headings at the top, or take the viewport's `split` away",
+            sc.name
+        ));
     }
     if let Some(s) = &vp.split {
         s.check()?;

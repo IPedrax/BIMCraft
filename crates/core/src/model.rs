@@ -703,7 +703,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// follow a style (`style`), a conditional format compare with a field, take the whole row and show in one place, and a project name
 /// the style new schedules take (`schedule_style`). A build that reads up to 62 would draw its schedules without them. A file of 62
 /// needs no step.
-pub const FORMAT: u32 = 63;
+///
+/// 64: a schedule's headings may stand at its left or its right (`Schedule::layout`). A build that reads up to 63 would draw them at
+/// the top. A file of 63 needs no step.
+pub const FORMAT: u32 = 64;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -3471,6 +3474,9 @@ pub struct Schedule {
     /// Lines of text under its title.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub title_lines: Vec<crate::schedule::titles::TitleLine>,
+    /// Where its headings stand on its sheet: over its columns, or down a side with a column for each element.
+    #[serde(default, skip_serializing_if = "crate::schedule::layout::Layout::is_default")]
+    pub layout: crate::schedule::layout::Layout,
     /// The schedule style it follows: one saved again dresses it again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<String>,

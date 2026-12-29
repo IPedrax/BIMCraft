@@ -10502,6 +10502,7 @@ impl BimApp {
                                 });
                                 self.schedule_styles(ui, &model, made, &sc, &mut d.style_pick);
                                 titles_change = crate::schedstyle::lines(ui, &sc);
+                                titles_change = crate::schedstyle::layout(ui, &sc).or(titles_change);
                                 ui.separator();
                                 ui.add_space(4.0);
                                 ui.horizontal(|ui| {

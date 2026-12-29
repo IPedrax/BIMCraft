@@ -73,3 +73,16 @@ fn a_saved_style_is_followed_from_schedule_properties() {
     h.run();
     assert_eq!(schedule(&h).style.as_deref(), Some("Office"));
 }
+
+#[test]
+fn headings_go_to_the_left_from_the_appearance_tab() {
+    let mut h = doors();
+    h.state_mut().open_schedule_properties(4, None, Default::default());
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Left").click();
+    h.run();
+    assert_eq!(schedule(&h).layout.headings, bimcraft_core::schedule::layout::Side::Left);
+    h.get_by_label("Fit each column").click();
+    h.run();
+    assert_eq!(schedule(&h).layout.column_mm, Some(30.0));
+}
