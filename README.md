@@ -457,6 +457,7 @@ Get the latest version from the [releases page](https://github.com/IPedrax/BIMCr
 | System | Download |
 |---|---|
 | Windows (x64) | `.msi` installer, or a portable `.zip` |
+| Windows (ARM64) | Portable `.zip` |
 | Linux (x86_64, aarch64) | AppImage, Flatpak, `.deb`, `.rpm`, Arch package or tarball; riscv64 as `.deb`, `.rpm` and tarball |
 | macOS 11 or later (Apple silicon and Intel) | `.dmg`, and the CLI alone as a `.zip` |
 

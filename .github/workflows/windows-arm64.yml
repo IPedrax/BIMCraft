@@ -1,0 +1,55 @@
+name: Windows ARM64 portable
+
+on:
+  push:
+    branches: [main, 'IPedrax-Test/**']
+  pull_request:
+    paths:
+      - '.github/workflows/windows-arm64.yml'
+      - '.github/workflows/release.yml'
+      - 'packaging/windows/portable.ps1'
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
+    secrets:
+      BIMCRAFT_KEY_SECRET:
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-arm64-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  portable:
+    runs-on: windows-11-vs2026-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust
+        run: rustup toolchain install stable-aarch64-pc-windows-msvc --profile minimal
+
+      - name: Build ARM64
+        env:
+          CARGO_TARGET_AARCH64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+          BIMCRAFT_REQUIRE_KEY_SECRET: ${{ inputs.release && '1' || '' }}
+          BIMCRAFT_KEY_SECRET: ${{ inputs.release && secrets.BIMCRAFT_KEY_SECRET || '' }}
+        run: cargo +stable-aarch64-pc-windows-msvc build --release --locked --target aarch64-pc-windows-msvc --jobs 1 -p bimcraft -p bimcraft-cli
+
+      - name: Package and test the extracted ARM64 zip
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          packaging/windows/portable.ps1 -Version $version -Architecture arm64 -BinDir target/aarch64-pc-windows-msvc/release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bimcraft-windows-arm64
+          path: ${{ env.PORTABLE }}
+          if-no-files-found: error
+          compression-level: 0
