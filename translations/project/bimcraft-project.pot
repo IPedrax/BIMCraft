@@ -283,7 +283,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr ""
 
-#: crates/core/src/render.rs:8997
+#: crates/core/src/render.rs:9014
 msgid "Ceiling Plan"
 msgstr ""
 
@@ -478,8 +478,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr ""
 
-#: crates/core/src/render.rs:11272
-#: crates/core/src/render.rs:11869
+#: crates/core/src/render.rs:11289
+#: crates/core/src/render.rs:11886
 msgid "DN"
 msgstr ""
 
@@ -1279,7 +1279,7 @@ msgid "Multi-Category Tag"
 msgstr ""
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:8515
+#: crates/core/src/render.rs:8532
 msgid "NOT ENCLOSED"
 msgstr ""
 
@@ -1628,8 +1628,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:8515
-#: crates/core/src/render.rs:8866
+#: crates/core/src/render.rs:8532
+#: crates/core/src/render.rs:8883
 msgid "REDUNDANT"
 msgstr ""
 
@@ -2322,8 +2322,8 @@ msgstr ""
 msgid "Type Mark"
 msgstr ""
 
-#: crates/core/src/render.rs:11272
-#: crates/core/src/render.rs:11869
+#: crates/core/src/render.rs:11289
+#: crates/core/src/render.rs:11886
 msgid "UP"
 msgstr ""
 
@@ -2605,3 +2605,4 @@ msgstr ""
 #: crates/core/src/model.rs:16330
 msgid "{count} treads at {each} = {total}"
 msgstr ""
+
