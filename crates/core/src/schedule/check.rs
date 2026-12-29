@@ -139,7 +139,8 @@ fn read_as(m: &Model, sc: &Schedule) -> (Schedule, Vec<usize>) {
     };
     // Where it calculates with the numbers it shows, its formulas read its other columns as they are formatted.
     let reads = |f: &&Field| f.formula.is_some() || sc.calculate == Calculate::Shown;
-    let mut read: Vec<Field> = own.iter().filter(reads).map(plain).collect();
+    // A register is columns of its own, which no formula reads.
+    let mut read: Vec<Field> = own.iter().filter(|f| !super::register::is(&cat, f)).filter(reads).map(plain).collect();
     let mut at = Vec::new();
     for (i, c) in sc.checks.iter().enumerate() {
         let field = match &c.formula {
@@ -198,6 +199,9 @@ pub(super) fn sound(m: &Model, sc: &Schedule) -> Result<(), String> {
         let Some(kind) = kinds.get(&c.field).copied() else {
             return Err(format!("{who}: {cat}s have no such field"));
         };
+        if cat == "sheet" && c.field == super::register::FIELD {
+            return Err(format!("{who}: it is a column for each revision, which no check reads"));
+        }
         let has = [
             ("min", c.min.is_some(), c.rule == Rule::Range),
             ("max", c.max.is_some(), c.rule == Rule::Range),

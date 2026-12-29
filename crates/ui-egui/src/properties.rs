@@ -9652,6 +9652,31 @@ impl BimApp {
                                             }
                                             ui.end_row();
 
+                                            if schedule::register::is(&cat, &fields[i]) {
+                                                use schedule::register::Register;
+                                                let l = ui.label(t(msg!("Columns Headed by"))).on_hover_text(t(msg!(
+                                                    "Each revision has a column, headed by its description or its date. The heading above stands over them all."
+                                                )));
+                                                let word = |r: Register| match r {
+                                                    Register::Description => msg!("Revision Description"),
+                                                    Register::Date => msg!("Revision Date"),
+                                                };
+                                                let now = fields[i].register.unwrap_or_default();
+                                                let c = ComboBox::from_id_salt(("schedule-register", i))
+                                                    .selected_text(t(word(now)))
+                                                    .width(180.0)
+                                                    .show_ui(ui, |ui| {
+                                                        for by in Register::ALL {
+                                                            if ui.selectable_label(now == by, t(word(by))).clicked() && now != by {
+                                                                fields[i].register = Some(by);
+                                                                change = Some(json!({"fields": fields}));
+                                                            }
+                                                        }
+                                                    });
+                                                c.response.labelled_by(l.id);
+                                                ui.end_row();
+                                            }
+
                                             let l = ui.label(t(msg!("Heading Above"))).on_hover_text(t(msg!(
                                                 "A heading over this one. Columns side by side with the same one share it."
                                             )));

@@ -24,6 +24,7 @@ const LIST: f32 = 300.0;
 
 mod add_to_sheets;
 pub(crate) mod on_sheet;
+mod systems;
 
 /// What a row's cell holds: the command's key, the column's name and how wide it is.
 const TEXTS: [(&str, &str, f32); 5] = [
@@ -51,6 +52,8 @@ pub(crate) struct Dialog {
     asks: Option<Vec<Guid>>,
     /// Add to Sheet, while it is open over the window.
     adding: Option<add_to_sheets::Adding>,
+    /// A revision system being named or deleted, over the window.
+    system: Option<systems::Asked>,
     error: Option<String>,
 }
 
@@ -89,7 +92,7 @@ fn named(m: &Model, numbers: &[String], i: usize) -> String {
         (false, false) => format!("{number} - {what}"),
         (false, true) => number.to_string(),
         (true, false) => what.to_string(),
-        (true, true) => tf("Revision {}", &[&(i + 1).to_string()]),
+        (true, true) => tf("Revision {}", &[&m.revision_sequence(i).to_string()]),
     }
 }
 
@@ -99,7 +102,7 @@ pub(crate) fn combo(ui: &mut Ui, salt: (Id, &str), label: UiId, m: &Model, now: 
     let shown = now.and_then(|g| m.revision(g)).map(|(i, _)| named(m, &numbers, i)).unwrap_or_default();
     let mut picked = None;
     let c = ComboBox::from_id_salt(salt).selected_text(shown).width(ui.available_width()).truncate().show_ui(ui, |ui| {
-        for (i, r) in m.revisions.iter().enumerate().filter(|(_, r)| !r.issued || Some(r.guid) == now) {
+        for (i, r) in m.current_revisions().filter(|(_, r)| !r.issued || Some(r.guid) == now) {
             if ui.selectable_label(Some(r.guid) == now, named(m, &numbers, i)).clicked() && Some(r.guid) != now {
                 picked = Some(json!(r.guid));
             }
@@ -113,12 +116,12 @@ pub(crate) fn combo(ui: &mut Ui, salt: (Id, &str), label: UiId, m: &Model, now: 
 /// whole list was asked for.
 pub(crate) fn open_combo(ui: &mut Ui, label: UiId, m: &Model, now: &mut Option<Guid>) -> bool {
     let numbers = m.revision_numbers();
-    let open = |g: Guid| m.revision(g).filter(|(_, r)| !r.issued);
+    let open = |g: Guid| m.revision(g).filter(|(_, r)| !r.issued && m.is_current(r));
     let on = now.filter(|g| open(*g).is_some()).or_else(|| m.open_revision());
     let shown = on.and_then(open).map_or_else(|| t("New revision").to_string(), |(i, _)| named(m, &numbers, i));
     let mut list = false;
     let c = ComboBox::from_id_salt("cloud-revision").selected_text(shown).width(180.0).truncate().show_ui(ui, |ui| {
-        for (i, r) in m.revisions.iter().enumerate().filter(|(_, r)| !r.issued) {
+        for (i, r) in m.current_revisions().filter(|(_, r)| !r.issued) {
             if ui.selectable_label(Some(r.guid) == on, named(m, &numbers, i)).clicked() {
                 *now = Some(r.guid);
             }
@@ -327,6 +330,8 @@ impl BimApp {
         let r =
             Modal::new(UiId::unique("revisions"), t("Revisions")).icon(crate::icons::Icon::RevisionCloud).width(1000.0).show(ctx, |ui| {
                 crate::popup::body(ui, |ui| {
+                    d.systems(ui, m, &mut run);
+                    ui.separator();
                     d.list(ui, m, &mut run);
                     ui.add_space(6.0);
                     d.picked(ui, m, &mut run);
@@ -344,6 +349,9 @@ impl BimApp {
             match self.exec(cmd, &p) {
                 Ok(v) => {
                     d.error = None;
+                    if cmd == "revision_system" {
+                        d.switched(&self.session.model);
+                    }
                     if let Some(g) = v["guid"].as_str().and_then(Guid::parse) {
                         d.pick(g);
                     }
@@ -355,6 +363,7 @@ impl BimApp {
             self.numbering_dialog(ctx, &mut d);
             self.ask_delete_revisions(ctx, &mut d);
             self.add_to_sheets(ctx, &mut d);
+            self.ask_revision_system(ctx, &mut d);
             self.revisions = Some(d);
         }
     }
@@ -436,7 +445,8 @@ impl Dialog {
         if keys.shift
             && let Some((a, b)) = self.current.and_then(place).zip(place(g))
         {
-            self.more = m.revisions.iter().take(a.max(b) + 1).skip(a.min(b)).map(|r| r.guid).filter(|x| Some(*x) != self.current).collect();
+            let between = m.current_revisions().filter(|(i, _)| (a.min(b)..=a.max(b)).contains(i)).map(|(_, r)| r.guid);
+            self.more = between.filter(|x| Some(*x) != self.current).collect();
         } else if keys.command {
             if self.more.remove(&g) {
             } else if self.current == Some(g) {
@@ -470,9 +480,9 @@ impl Dialog {
                 }
                 head(ui, msg!("Show"));
                 ui.end_row();
-                for (i, r) in m.revisions.iter().enumerate() {
+                for (n, (i, r)) in m.current_revisions().enumerate() {
                     let on = self.is_picked(r.guid);
-                    let place = (i + 1).to_string();
+                    let place = (n + 1).to_string();
                     let pick = ui.selectable_label(on, &place);
                     let said = tf("Revision {}", &[&place]);
                     pick.widget_info(|| WidgetInfo::selected(Role::Button, true, on, &said));
@@ -551,7 +561,7 @@ impl Dialog {
                 }
             });
         });
-        if m.revisions.is_empty() {
+        if m.current_revisions().next().is_none() {
             ui.label(RichText::new(t("No revisions yet. The first cloud you draw starts one too.")).color(pal().muted));
         }
         if ui.button(t("New Revision")).clicked() {
@@ -577,7 +587,7 @@ impl Dialog {
 
     /// What the picked rows can do, and the sheets the one picked is on.
     fn picked(&mut self, ui: &mut Ui, m: &Model, run: &mut Vec<(&'static str, Value)>) {
-        let rows: Vec<Guid> = m.revisions.iter().map(|r| r.guid).filter(|g| self.is_picked(*g)).collect();
+        let rows: Vec<Guid> = m.current_revisions().map(|(_, r)| r.guid).filter(|g| self.is_picked(*g)).collect();
         if rows.len() > 1 {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(tf("{} revisions picked", &[&rows.len().to_string()])).strong());
@@ -587,10 +597,12 @@ impl Dialog {
         }
         let Some((i, r)) = self.current.and_then(|g| m.revision(g)) else { return };
         let numbers = m.revision_numbers();
-        let last = m.revisions.len();
+        // Its place among its own system's, and the rows beside it there.
+        let own: Vec<_> = m.revisions_of(&r.system).map(|(_, r)| r).collect();
+        let (at, last) = (own.iter().position(|o| o.guid == r.guid).unwrap_or(0), own.len());
         ui.horizontal(|ui| {
             ui.label(RichText::new(named(m, &numbers, i)).strong());
-            for (text, can, to) in [(msg!("Move Up"), i > 0, i), (msg!("Move Down"), i + 1 < last, i + 2)] {
+            for (text, can, to) in [(msg!("Move Up"), at > 0, at), (msg!("Move Down"), at + 1 < last, at + 2)] {
                 if ui.add_enabled(can && !r.issued, egui::Button::new(t(text))).clicked() {
                     run.push(("revision_move", json!({"id": r.guid, "to": to})));
                 }
@@ -599,12 +611,12 @@ impl Dialog {
                 (
                     msg!("Merge Up"),
                     msg!("Its clouds and sheets go to the revision above, whose words are kept; this row goes"),
-                    i.checked_sub(1).and_then(|k| m.revisions.get(k)),
+                    at.checked_sub(1).and_then(|k| own.get(k)),
                 ),
                 (
                     msg!("Merge Down"),
                     msg!("Its clouds and sheets go to the revision below, whose words are kept; this row goes"),
-                    m.revisions.get(i + 1),
+                    own.get(at + 1),
                 ),
             ];
             for (text, tip, other) in merges {

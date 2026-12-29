@@ -542,6 +542,7 @@ pub static ALL: &[Capability] = &[
             "revision_merge",
             "revision_delete",
             "revision_numbering",
+            "revision_system",
             "revision_settings",
             "print_set",
         ],

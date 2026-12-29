@@ -508,6 +508,7 @@ const BY_ENTRY: &[&str] = &[
     "wire_types",
     "demand_factors",
     "revision_numberings",
+    "revision_systems",
 ];
 
 /// What `delta`, from `before`, changed besides the elements: each setting by name, or for one that holds entries

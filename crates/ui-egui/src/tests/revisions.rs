@@ -415,3 +415,65 @@ fn numbered_by_sheet_the_list_says_so_and_the_schedule_opens_on_the_project() {
     h.run();
     assert!(h.query_all_by_label("Revision Schedule").next().is_some(), "opened as a view");
 }
+
+/// The name of the current revision system.
+fn system(h: &Harness<BimApp>) -> String {
+    h.state().session.model.revision_system.clone()
+}
+
+#[test]
+fn a_system_is_made_switched_to_and_back_and_its_list_is_the_one_shown() {
+    let mut h = opened(&format!("{BOX}\n{TWO}"));
+    press(&mut h, "New System…");
+    type_into(&mut h, "System Name", "Construction");
+    press(&mut h, "OK");
+    assert_eq!(system(&h), "Construction");
+    assert!(h.query_by_role_and_label(Role::TextInput, "Description 1").is_none(), "it starts with no revisions");
+    press(&mut h, "New Revision");
+    cell(&mut h, "Description 1", "For construction");
+    let m = std::sync::Arc::clone(&h.state().session.model);
+    let shown: Vec<&str> = m.current_revisions().map(|(_, r)| r.description.as_str()).collect();
+    assert_eq!(shown, ["For construction"]);
+    let steps = h.state().session.history().len();
+    h.get_by_role_and_label(Role::ComboBox, "Revision System").click();
+    h.run();
+    press(&mut h, "Main (2)");
+    assert_eq!((system(&h).as_str(), h.state().session.history().len()), ("Main", steps + 1));
+    assert!(h.query_by_role_and_label(Role::TextInput, "Description 2").is_some(), "its two are back");
+}
+
+#[test]
+fn a_system_is_duplicated_renamed_and_deleted_after_asking() {
+    let mut h = opened(&format!("{BOX}\n{TWO}"));
+    assert!(h.get_by_label("Delete System").accesskit_node().is_disabled(), "the only one");
+    press(&mut h, "Duplicate System…");
+    press(&mut h, "OK");
+    assert_eq!(system(&h), "Main 2");
+    press(&mut h, "Rename System…");
+    type_into(&mut h, "System Name", "Tender");
+    press(&mut h, "OK");
+    assert_eq!(system(&h), "Tender");
+    // A name another has stays asked for.
+    press(&mut h, "New System…");
+    type_into(&mut h, "System Name", "Main");
+    press(&mut h, "OK");
+    assert!(h.query_by_label("There's a revision system `Main` already").is_some());
+    press(&mut h, "Cancel");
+    press(&mut h, "Delete System");
+    assert!(h.query_by_label("Revisions deleted with it: 2").is_some());
+    press(&mut h, "Delete System and Revisions");
+    assert_eq!((system(&h).as_str(), h.state().session.model.revisions.len()), ("Main", 2));
+}
+
+#[test]
+fn a_moved_row_moves_among_its_own_systems() {
+    let mut h = app(&format!(
+        "{BOX}\n{TWO}\nrevision_system {{\"name\": \"B\", \"current\": true}}\nrevision {{\"description\": \"x\"}}\nrevision {{\"description\": \"y\"}}"
+    ));
+    open(&mut h);
+    press(&mut h, "Revision 1");
+    assert!(h.get_by_label("Move Up").accesskit_node().is_disabled(), "the first of its system");
+    assert!(h.get_by_label("Merge Up").accesskit_node().is_disabled());
+    press(&mut h, "Move Down");
+    assert_eq!(rows(&h), [row("1", "Permit set"), row("2", "Porch"), row("1", "y"), row("2", "x")]);
+}
