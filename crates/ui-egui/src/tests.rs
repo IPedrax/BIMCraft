@@ -9048,6 +9048,7 @@ mod mep;
 mod minimap;
 mod notes;
 mod objectstyles;
+mod openings_by_camera;
 mod orbit_key;
 mod orbit_picks;
 mod orbit_selection;

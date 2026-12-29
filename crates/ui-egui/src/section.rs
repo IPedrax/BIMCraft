@@ -46,7 +46,7 @@ pub struct Cut {
     work: Option<(Arc<Model>, render::SectionWork)>,
     picking: PickWork,
     /// The last point of an element's surface asked for ([`Cut::surface`]): of what, and the answer.
-    surfaced: Option<(Surfaced, Option<bimcraft_core::view3d::P3>)>,
+    surfaced: Option<(Surfaced, Option<bimcraft_core::view3d::Surface>)>,
     /// How many times a picture was drawn (by the core, for the drawing over it or for the texture): a tick of the test that a
     /// pan or a zoom draws it once.
     #[cfg(test)]
@@ -1117,6 +1117,7 @@ impl BimApp {
         }
         match (clicked, &self.tool) {
             (Some(_), tool) if by_camera::picks_by_camera(tool) => self.camera_click(Some(id)),
+            (Some(_), Tool::Component) if self.placing_on_a_face() => self.place_on_face_aimed(),
             (Some(q), _) if self.curtain_face_tool() => {
                 let wall = match self.tool {
                     Tool::CurtainGrid { wall, .. } | Tool::CurtainSegment { wall } => Some(wall),
@@ -1213,20 +1214,25 @@ impl BimApp {
                 // Depth grows toward the eye: into the view is less of it.
                 by_camera::On::wall_on_ray(model, cam.point_at(at, 0.0), cam.point_at(at, -1000.0), &faces)
             }),
-            _ if by_camera::wants_surface(&self.tool) => under.filter(|u| self.has_parts(model, *u)).and_then(|owner| {
-                let ((view, pixels), ppp) = shot?;
-                let (x, y) = drawn?;
-                let at = self.cut.surface(model, id, (view, pixels), owner, (f64::from(x) * ppp[0], f64::from(y) * ppp[1]))?;
-                Some(by_camera::On::of(model, owner, at))
-            }),
+            _ if by_camera::wants_surface(&self.tool) || self.placing_on_a_face() => {
+                under.filter(|u| self.has_parts(model, *u)).and_then(|owner| {
+                    let ((view, pixels), ppp) = shot?;
+                    let (x, y) = drawn?;
+                    let on = self.cut.surface(model, id, (view, pixels), owner, (f64::from(x) * ppp[0], f64::from(y) * ppp[1]))?;
+                    Some(by_camera::On::of(model, on))
+                })
+            }
             _ => None,
         };
-        self.camera_hover(&by_camera::Aim { model, sight: (cam, clip).into(), at, on, shown: &shown });
+        self.camera_hover(&by_camera::Aim { model, view: Some(id), sight: (cam, clip).into(), at, on, shown: &shown });
     }
 
     /// Whether the surface under the pointer on `id` matters: it has a sweep, a fascia or a gutter to pick, or is a wall a tool
-    /// of Modify | Wall Sweeps takes.
+    /// that works on walls takes, or anything a component could stand on the face of.
     fn has_parts(&self, m: &Model, id: Id) -> bool {
+        if self.placing_on_a_face() {
+            return true;
+        }
         match m.elements.get(id) {
             Some(Element::Wall(w)) => self.tool != Tool::Modify || !w.sweeps.is_empty(),
             Some(Element::Roof(r)) => !r.fascias.is_empty() || !r.gutters.is_empty(),
@@ -1242,7 +1248,7 @@ struct Surfaced {
 }
 
 impl Cut {
-    /// The point of element `owner` under `pixel` of the picture shown, once its model's work is ready to be picked from. Kept
+    /// The surface of element `owner` under `pixel` of the picture shown, once its model's work is ready to be picked from. Kept
     /// while the pointer rests: a frame drawn again asks the same.
     fn surface(
         &mut self,
@@ -1251,7 +1257,7 @@ impl Cut {
         shot: (View, View),
         owner: Id,
         pixel: (f64, f64),
-    ) -> Option<bimcraft_core::view3d::P3> {
+    ) -> Option<bimcraft_core::view3d::Surface> {
         let asked = (id, shot, owner, pixel);
         if let Some((of, found)) = &self.surfaced
             && of.asked == asked

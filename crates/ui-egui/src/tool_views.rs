@@ -86,9 +86,8 @@ pub(crate) fn views(app: &BimApp) -> Views {
         Tool::CurtainGrid { .. } => MODEL,
         // Pipes, ducts, cable trays and conduits are drawn in every view of the model.
         Tool::Run(..) if crate::route_draw::routes(&app.tool) => MODEL,
+        Tool::Door | Tool::Window => MODEL,
         Tool::Wall(_)
-        | Tool::Door
-        | Tool::Window
         | Tool::Column
         | Tool::Run(..)
         | Tool::Stand(_)
@@ -111,6 +110,8 @@ pub(crate) fn views(app: &BimApp) -> Views {
         // Annotation symbols go on what is flat, detail items on what shows the building at its size.
         Tool::Component if app.placing_annotation().is_some() => FLAT.and(SHEETS),
         Tool::Component if app.placing_detail_item().is_some() => FLAT,
+        // On a face, wherever one shows: anything else stands on what is under it, which a section doesn't say.
+        Tool::Component if app.placing_on_a_face() => MODEL,
         Tool::Component => PLANS.and(SPACE),
         Tool::Move(_) | Tool::Copy(_) | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::Dimension(..) => FLAT.and(SPACE),
         Tool::Array(_) | Tool::Demolish => MODEL,
@@ -197,6 +198,9 @@ impl BimApp {
             Tool::Fascia => msg!("Roof: Fascia places in a 3D view, a section or an elevation: open one and click a roof's eave."),
             Tool::Gutter => msg!("Roof: Gutter places in a 3D view, a section or an elevation: open one and click a roof's eave."),
             Tool::Downspout => msg!("Roof: Downspout places in a 3D view, a section or an elevation: open one and click a gutter."),
+            Tool::Component if kind == LEVEL && self.placing_on_work_plane() => {
+                msg!("Choose Place on Face in the Options Bar to place it on a face here, or open a plan or a 3D view.")
+            }
             Tool::Soffit => crate::SOFFIT_IN_PLAN,
             Tool::GraphicLegend => crate::LEGEND_IN_DRAFTING,
             _ => there.elsewhere(),

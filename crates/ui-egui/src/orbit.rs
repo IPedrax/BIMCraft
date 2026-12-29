@@ -46,7 +46,7 @@ use bimcraft_core::dims3d;
 use bimcraft_core::geom::{self, P2};
 use bimcraft_core::graphics::{Look, VisualStyle};
 use bimcraft_core::handles::{self, Handle, wall_drag::Stretch};
-use bimcraft_core::model::{Axonometric, Dimension3D, Element, Id, Model, Ref3, TOL, ViewCamera};
+use bimcraft_core::model::{Axonometric, Dimension3D, Element, FaceRole, Id, Model, Ref3, TOL, ViewCamera};
 use bimcraft_core::render::{self, Rgb};
 use bimcraft_core::snap::{self, Found, Kind, Reach, Snaps};
 use bimcraft_core::view3d;
@@ -813,6 +813,12 @@ pub struct Orbit {
     placement_drag: Option<PlacementDrag>,
     /// The door or window the Door or Window tool would place where the cursor is (`openings.rs`).
     opening: Option<openings::OpeningAim>,
+    /// Whether the wall under the pointer doesn't face the section or the elevation the pointer is in.
+    opening_end_on: bool,
+    /// The heights a section's or an elevation's windows can take, kept till the model or the view is another.
+    opening_heights: Option<openings::Heights>,
+    /// The face Place on Face would place on in the section or the elevation the pointer is in, and where on it.
+    placing_face: Option<(Id, FaceRole, P3)>,
     /// The sweep the Wall: Sweep tool would add where the cursor is (`sweeps.rs`).
     sweep: Option<sweeps::SweepAim>,
     /// The eave the Roof: Fascia tool would give or take a fascia where the cursor is (`fascias.rs`).
@@ -947,6 +953,9 @@ impl Default for Orbit {
             dim_witness: None,
             placement_drag: None,
             opening: None,
+            opening_end_on: false,
+            opening_heights: None,
+            placing_face: None,
             sweep: None,
             downspout: None,
             fascia: None,
@@ -2656,11 +2665,13 @@ impl BimApp {
                 self.orbit.placement_drag = Some(drag);
             }
         }
-        // Door and Window: the opening a click would make in the wall under the cursor.
+        // What a click of a tool that picks by the camera would do under the cursor.
         let on_view = hover.filter(|at| rect.contains(*at)).map(px);
         if !placement_captured {
-            self.opening_hover(&model, on_view);
             self.dormer_hover_3d(on_view);
+        }
+        // What it finds is every pane's: a 3D view beside the active view leaves it alone.
+        if !placement_captured && !self.passive {
             self.camera_hover_3d(&model, on_view);
         }
         // Move, Copy, Rotate, Mirror and Level: the point a click takes.
@@ -2752,8 +2763,8 @@ impl BimApp {
             _ => Vec::new(),
         };
         // Place on Face: the Component tool placing a work plane-based family on the face clicked.
-        let placing_on_face = matches!(self.tool, Tool::Component)
-            && (self.placing_sprinkler() || self.placing_valve() || (self.place_on_face && self.placing_on_work_plane()));
+        let placing_on_face =
+            matches!(self.tool, Tool::Component) && (self.placing_sprinkler() || self.placing_valve() || self.placing_on_a_face());
         // Site's points the view shows, and which is selected: read before the view's state is borrowed.
         let shown_points = self.points_in_3d();
         // A sweep or a fascia picked is lit alone, over its wall or its roof (`sweep_edit.rs`, `fascias.rs`), which neither the
@@ -4257,7 +4268,6 @@ impl BimApp {
                     self.site_click_3d(q, reach);
                 }
             }
-            Some(_) if matches!(self.tool, Tool::Door | Tool::Window) => self.place_opening_3d(),
             Some(on) if self.tool == Tool::DormerCut => self.dormer_cut_click(on.is_some()),
             Some(_) if by_camera::picks_by_camera(&self.tool) => self.camera_click(None),
             Some(_) if arraying => {}
@@ -4327,10 +4337,8 @@ impl BimApp {
         if patched {
             self.open_work_plane();
         }
-        // The opening the Door or Window tool would place, as a shadow.
-        self.paint_opening(&p, &screen);
         self.paint_dormer_cut(&p, &screen);
-        self.paint_by_camera(&p, &screen, true);
+        self.paint_by_camera(&p, &screen, !self.passive);
         self.paint_sweep_edit(ui, &p, &screen, true);
         let marks = self.connector_marks(ui, &model, hovered, None, &|q| Some(screen(q)).filter(|at| at.is_finite()));
         crate::connectors::paint(&p, &marks, hover);

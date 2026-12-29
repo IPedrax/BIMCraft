@@ -47820,6 +47820,34 @@ msgstr ""
 msgid "Move number {}"
 msgstr ""
 
+#: crates/ui-egui/src/tool_views.rs:202
+msgid "Choose Place on Face in the Options Bar to place it on a face here, or open a plan or a 3D view."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:11493
+msgid "Click the face of a wall, a floor, a ceiling or a roof to place it there."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/openings.rs:210
+msgid "Head Height {}"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:11484
+msgid "Point at a wall that faces the view: the door shows on the story under the cursor. Click to place it; Space flips it; Esc stops."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:11489
+msgid "Point at a wall that faces the view: the window follows the cursor, and lines up with the heads and sills near it. Click to place it; Space flips it; Esc stops."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/openings.rs:219
+msgid "Sill Height {}"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/openings.rs:230
+msgid "This wall doesn't face this view: place it in an elevation or a section the wall faces, in a plan or in a 3D view."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 pol (19,05 mm) margem de fixação"
