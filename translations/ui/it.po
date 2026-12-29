@@ -47848,6 +47848,34 @@ msgstr ""
 msgid "This wall doesn't face this view: place it in an elevation or a section the wall faces, in a plan or in a 3D view."
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:11721
+msgid "Click a face to paint it with the material in the Options Bar."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:10397
+msgid "Paint (PT): lay a material, and its texture, over the face you click in the 3D view, a section or an elevation"
+msgstr ""
+
+#: crates/ui-egui/src/orbit.rs:2483
+msgid "Painted with {}."
+msgstr ""
+
+#: crates/ui-egui/src/orbit.rs:2486
+msgid "Painted with {}. It has no surface pattern, which is all this view shows of a material: a 3D view shows its color."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:10401
+msgid "Remove Paint: take the paint off the face you click in the 3D view, a section or an elevation"
+msgstr ""
+
+#: crates/ui-egui/src/orbit.rs:2481
+msgid "The paint is off that face."
+msgstr ""
+
+#: crates/ui-egui/src/orbit.rs:2467
+msgid "The section cuts it there, and a cut has no face to paint: click a face it shows beyond the line."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "Margine di rilegatura 0,75 in (19,05 mm)"

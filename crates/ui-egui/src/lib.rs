@@ -5641,8 +5641,8 @@ impl BimApp {
         if tool == Tool::Trim(None) && self.corner_selected() {
             return;
         }
-        // Paint works in the 3D view: open it, as the tool asks.
-        if matches!(tool, Tool::Paint | Tool::Unpaint) && self.sheet != Sheet::View3D {
+        // Paint works in the 3D view, in sections and in elevations: from another, open the 3D view, as the tool asks.
+        if matches!(tool, Tool::Paint | Tool::Unpaint) && !matches!(self.sheet, Sheet::View3D | Sheet::Section(_)) {
             self.open_sheet(Sheet::View3D);
         }
         // Scale asks first whether there's anything here it takes, and then how.
@@ -5880,7 +5880,7 @@ impl BimApp {
         self.selection.iter().copied().filter(can).collect()
     }
 
-    /// Attach Top/Base's pick, in a plan or the 3D view: the selected walls and columns onto roof or floor `id`, then Modify, them
+    /// Attach Top/Base's pick, in every view of the model: the selected walls and columns onto roof or floor `id`, then Modify, them
     /// still selected. A toposolid takes walls' bases alone: the ground they stand on.
     pub(crate) fn attach_to(&mut self, id: Id) {
         let field = if self.attach_base { "attach_base" } else { "attach_top" };
@@ -5900,7 +5900,7 @@ impl BimApp {
         }
     }
 
-    /// Join Roofs' pick, in a plan or the 3D view: the selected roof runs into roof `host`, then Modify, it still selected. What
+    /// Join Roofs' pick, in every view of the model: the selected roof runs into roof `host`, then Modify, it still selected. What
     /// can't be joined says what to pick instead, and the tool stays on.
     pub(crate) fn join_roof_to(&mut self, host: Option<Id>) {
         use bimcraft_core::model::RoofJoinRefusal as Why;
@@ -10456,11 +10456,12 @@ impl BimApp {
                     }
                 }
             });
-            let tip = msg!("Paint (PT): lay a material, and its texture, over the face you click in the 3D view");
+            let tip =
+                msg!("Paint (PT): lay a material, and its texture, over the face you click in the 3D view, a section or an elevation");
             if big_button(ui, Icon::Paint, "Paint", self.tool == Tool::Paint, tip).clicked() {
                 self.set_tool(Tool::Paint);
             }
-            let tip = msg!("Remove Paint: take the paint off the face you click in the 3D view");
+            let tip = msg!("Remove Paint: take the paint off the face you click in the 3D view, a section or an elevation");
             if big_button(ui, Icon::Unpaint, "Remove Paint", self.tool == Tool::Unpaint, tip).clicked() {
                 self.set_tool(Tool::Unpaint);
             }
@@ -11791,6 +11792,9 @@ impl BimApp {
             Tool::DetailGroup | Tool::ModelGroup => msg!("Click where the group's origin goes."),
             Tool::RepeatingDetail(None) => msg!("Click where the repeating detail starts."),
             Tool::RepeatingDetail(Some(_)) => msg!("Click where it ends: the group repeats along the line every spacing."),
+            Tool::Paint if matches!(self.sheet, Sheet::Section(_)) => {
+                msg!("Click a face to paint it with the material in the Options Bar.")
+            }
             Tool::Paint => msg!("Click a face to paint it with the material in the Options Bar; the 3D view orbits as ever."),
             Tool::Unpaint => msg!("Click a painted face to take its paint off."),
             Tool::Dimension(_, refs) if refs.is_empty() => {

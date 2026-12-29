@@ -86,14 +86,12 @@ pub(crate) fn views(app: &BimApp) -> Views {
         Tool::CurtainGrid { .. } => MODEL,
         // Pipes, ducts, cable trays and conduits are drawn in every view of the model.
         Tool::Run(..) if crate::route_draw::routes(&app.tool) => MODEL,
-        Tool::Door | Tool::Window => MODEL,
+        Tool::Door | Tool::Window | Tool::Attach | Tool::JoinRoofs => MODEL,
         Tool::Wall(_)
         | Tool::Column
         | Tool::Run(..)
         | Tool::Stand(_)
         | Tool::Fixture(_)
-        | Tool::Attach
-        | Tool::JoinRoofs
         | Tool::DormerCut
         | Tool::SpecifyPoint
         | Tool::ModifySubElements
@@ -121,7 +119,7 @@ pub(crate) fn views(app: &BimApp) -> Views {
             if app.picked_pattern().is_some() { there.and(LEVEL) } else { there }
         }
         Tool::Mirror { .. } | Tool::Measure(_) => PLANS.and(SPACE).and(DRAFTING),
-        Tool::Paint | Tool::Unpaint => SPACE,
+        Tool::Paint | Tool::Unpaint => BY_CAMERA,
         Tool::PickLevel => LEVEL,
         Tool::Text => FLAT.and(SHEETS),
         Tool::DetailLine(_) => FLAT,

@@ -243,8 +243,36 @@ mod tests {
         let (cam, _) = section_camera(&s.model, view, VIEW).unwrap();
         let (x, y, _) = cam.project([4000.0, -100.0, 1500.0]);
         let work = SectionWork::new_for_view(&s.model, view);
-        let on = section_surface(&s.model, &work, view, (VIEW, VIEW), south, (x, y)).unwrap();
+        let (on, face) = section_surface(&s.model, &work, view, (VIEW, VIEW), south, (x, y)).unwrap();
         assert!((on.normal[1] + 1.0).abs() < 1e-9, "toward the eye: {on:?}");
+        assert_eq!(face, Some("interior"), "the wall runs east, its exterior to its left");
         assert!((on.at[1] + 100.0).abs() < 1.0 && (on.at[2] - 1500.0).abs() < 20.0, "{on:?}");
+    }
+
+    #[test]
+    fn where_a_section_cuts_an_element_no_face_of_it_shows() {
+        let mut s = crate::engine::Session::new();
+        let wall = |s: &mut crate::engine::Session, points: serde_json::Value| {
+            s.execute("wall", &json!({"points": points, "height": 3000})).unwrap()["ids"][0].as_u64().unwrap()
+        };
+        // Cut across by the line, and wholly beyond it.
+        let partition = wall(&mut s, json!([[4000, 1000], [4000, 5000]]));
+        let beyond = wall(&mut s, json!([[6000, 4000], [8000, 4000]]));
+        let slope = json!({"boundary": [[0, 0], [2000, 0], [2000, 6000], [0, 6000]], "slope": 30, "gables": [1, 2, 3]});
+        s.execute("roof", &slope).unwrap();
+        let roof = *s.model.elements.iter().find(|(_, e)| matches!(e, crate::model::Element::Roof(_))).unwrap().0;
+        let view = s.execute("section", &json!({"start": [-1000, 3000], "end": [11000, 3000]})).unwrap()["id"].as_u64().unwrap();
+        let (cam, _) = section_camera(&s.model, view, VIEW).unwrap();
+        let work = SectionWork::new_for_view(&s.model, view);
+        let face = |id, x: f64, z: f64| {
+            let (x, y, _) = cam.project([x, 3000.0, z]);
+            section_surface(&s.model, &work, view, (VIEW, VIEW), id, (x, y)).map(|(_, face)| face)
+        };
+        assert_eq!(face(partition, 4000.0, 1500.0), Some(None), "the cut");
+        assert!(matches!(face(beyond, 7000.0, 1500.0), Some(Some("interior" | "exterior"))), "{:?}", face(beyond, 7000.0, 1500.0));
+        // Down the roof's cut, no pixel is its underside's.
+        let on: Vec<_> = (0..200).filter_map(|k| face(roof, 1000.0, 2500.0 + 20.0 * f64::from(k))).collect();
+        assert!(on.contains(&None), "{on:?}");
+        assert!(!on.contains(&Some("bottom")), "{on:?}");
     }
 }
