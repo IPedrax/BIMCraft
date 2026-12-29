@@ -1866,6 +1866,68 @@ mod tests {
         assert_eq!(s.model.ceiling_layers_at(c, Some("New Construction")).len(), 2);
     }
 
+    /// Replacing a ceiling whole, as a gypsum ceiling for a timber one: its only layer, the
+    /// structure, is marked demolished in Demolition and a timber structure stands in New
+    /// Construction. The timber ceiling is there in the new phase — also when the ceiling
+    /// itself was marked demolished in Demolition on the way, as the element's own phasing
+    /// says in the properties while the replacement is being configured: a composition
+    /// standing after that phase is the ceiling standing there, so the element's demolition
+    /// no longer holds. With no snapshot after Demolition, the demolished ceiling is simply
+    /// gone from New Construction. A floor configured the same way stands its new structure.
+    #[test]
+    fn a_demolished_ceiling_structure_is_replaced_by_the_next_phases() {
+        let mut s = Session::new();
+        let ceiling = run(
+            &mut s,
+            "ceiling",
+            json!({"boundary": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], "level": "Level 1", "type": "Tile 600 x 600"}),
+        )["id"]
+            .as_u64()
+            .unwrap();
+        let gypsum = json!([{"function": "structure", "material": "Gypsum board", "thickness": 20, "demolished": true}]);
+        run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "Demolition", "layers": gypsum}));
+        // No snapshot after Demolition yet: nothing of the gypsum ceiling stands in New
+        // Construction, and the editor there does not seed the demolished layer back in.
+        let Some(Element::Ceiling(c)) = s.model.elements.get(ceiling) else { panic!("ceiling") };
+        assert!(s.model.ceiling_layers_at(c, Some("New Construction")).is_empty(), "demolished and not replaced: gone");
+        assert_eq!(s.model.ceiling_depth_at(c, Some("New Construction")), 0.0);
+        assert!(s.model.ceiling_demolished_layers_at(c, Some("New Construction")).is_empty());
+        let ty = &s.model.types.ceiling[&c.type_name];
+        assert!(c.seeded_layers(&s.model.phases, "New Construction", ty).iter().all(|l| !l.demolished), "no Demolish seeded forward");
+        // The element itself marked demolished in Demolition, as configuring the replacement
+        // left it, and then the timber composition standing in New Construction.
+        run(&mut s, "modify", json!({"id": ceiling, "params": {"Phase Demolished": "Demolition"}}));
+        let timber = json!([{"function": "structure", "material": "Timber", "thickness": 25}]);
+        run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "New Construction", "layers": timber}));
+        let Some(Element::Ceiling(c)) = s.model.elements.get(ceiling) else { panic!("ceiling") };
+        let layers = s.model.ceiling_layers_at(c, Some("New Construction"));
+        assert_eq!(layers.iter().map(|l| l.material.as_str()).collect::<Vec<_>>(), ["Timber"], "the timber ceiling stands");
+        assert_eq!(s.model.ceiling_depth_at(c, Some("New Construction")), 25.0);
+        assert!(
+            !c.params.contains_key("Phase Demolished"),
+            "a composition standing after the demolition phase stands the ceiling there: {:?}",
+            c.params
+        );
+        // And its geometry is built in a New Construction view.
+        run(&mut s, "graphics", json!({"view": "{3D}", "phase": "New Construction"}));
+        let solids = crate::view3d::solids_cancellable_for_view(&s.model, s.model.default_3d(), &|| false).unwrap();
+        assert!(solids.iter().any(|solid| solid.owner() == ceiling), "the timber ceiling is drawn in the new phase");
+
+        // The floor in the same scenario: structure demolished in Demolition, a new structure
+        // standing in New Construction.
+        let floor = run(&mut s, "floor", json!({"boundary": [[5000, 0], [9000, 0], [9000, 3000], [5000, 3000]], "level": "Level 1"}))["id"]
+            .as_u64()
+            .unwrap();
+        run(&mut s, "floor_composition", json!({"id": floor, "phase": "Demolition", "layers": gypsum}));
+        run(&mut s, "floor_composition", json!({"id": floor, "phase": "New Construction", "layers": timber}));
+        let Some(Element::Floor(f)) = s.model.elements.get(floor) else { panic!("floor") };
+        assert_eq!(
+            s.model.floor_layers_at(f, Some("New Construction")).iter().map(|l| l.material.as_str()).collect::<Vec<_>>(),
+            ["Timber"],
+            "the floor's new structure stands the same way"
+        );
+    }
+
     /// A sloped ceiling takes a snapshot like a flat one: its underside drops by the lining
     /// along the slope, and the shape still solves.
     #[test]

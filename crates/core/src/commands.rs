@@ -3,6 +3,7 @@
 //! command only has to read its parameters carefully.
 
 use bimcraft_i18n::{msg, ui_msg};
+use std::borrow::Cow;
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
@@ -7899,12 +7900,12 @@ fn planar_quantities(m: &Model, id: Id, extra: &mut Map<String, Value>) {
     }
     put_measure(extra, "volume_m3", q.volume, M3);
     let layers = m.elements.get(id).and_then(|e| match e {
-        Element::Wall(w) => m.types.wall.get(&w.type_name).map(|t| t.layers.as_slice()),
+        Element::Wall(w) => m.types.wall.get(&w.type_name).map(|t| Cow::Borrowed(t.layers.as_slice())),
         // Of its composition in the last phase, as its volume is.
-        Element::Floor(f) => Some(m.floor_layers_at(f, None)),
-        Element::Roof(r) => m.types.roof.get(&r.type_name).map(|t| t.layers.as_slice()),
+        Element::Floor(f) => Some(Cow::Borrowed(m.floor_layers_at(f, None))),
+        Element::Roof(r) => m.types.roof.get(&r.type_name).map(|t| Cow::Borrowed(t.layers.as_slice())),
         Element::Ceiling(c) => Some(m.ceiling_layers_at(c, None)),
-        Element::Soffit(so) => m.types.soffit.get(&so.type_name).map(|t| t.layers.as_slice()),
+        Element::Soffit(so) => m.types.soffit.get(&so.type_name).map(|t| Cow::Borrowed(t.layers.as_slice())),
         _ => None,
     });
     if let Some(layers) = layers {
@@ -20608,7 +20609,18 @@ fn ceiling_composition(s: &mut Session, p: &Value) -> R {
             && layers.iter().zip(&seeded).all(|(a, b)| same_layer(a, b))
             && bottom_offset == standing.and_then(|x| x.bottom_offset)
             && grid == standing.and_then(|x| x.grid);
-        if unchanged {
+        // A composition standing in a phase after the one the ceiling itself is marked
+        // demolished in is the ceiling standing there — a gypsum ceiling replaced whole by a
+        // timber one. The element's demolition, left on it while the replacement was being
+        // configured, would hide the new build-up in every later phase, so it no longer holds.
+        let stands_after_demolition = layers.iter().any(|l| !l.demolished && l.thickness > 0.0)
+            && current
+                .params
+                .get(phasing::DEMOLISHED)
+                .and_then(Value::as_str)
+                .and_then(|down| s.model.phases.iter().position(|n| n == down))
+                .is_some_and(|down| down < s.model.phases.iter().position(|n| n == &phase).unwrap_or(0));
+        if unchanged && !stands_after_demolition {
             return ceiling_composition_reply(s, id, &phase);
         }
         let composition = CeilingComposition { phase: phase.clone(), layers, bottom_offset, grid };
@@ -20617,7 +20629,12 @@ fn ceiling_composition(s: &mut Session, p: &Value) -> R {
         let Some(Element::Ceiling(ceiling)) = m.elements.get_mut(id) else {
             return Err(bad(c, format!("no ceiling {id}")));
         };
-        ceiling.set_composition(&phases, composition).map_err(|e| bad(c, e))?;
+        if !unchanged {
+            ceiling.set_composition(&phases, composition).map_err(|e| bad(c, e))?;
+        }
+        if stands_after_demolition {
+            ceiling.params.remove(phasing::DEMOLISHED);
+        }
     }
     ceiling_composition_reply(s, id, &phase)
 }

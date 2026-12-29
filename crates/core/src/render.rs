@@ -13,6 +13,7 @@
 //! elevations, over the 3D view's hidden-line picture of what lies beyond.
 
 use bimcraft_i18n::msg;
+use std::borrow::Cow;
 
 use std::collections::BTreeMap;
 use std::f64::consts::PI;
@@ -5514,8 +5515,8 @@ fn section_base_cancellable(
             continue;
         }
         let layers = match m.elements.get(owner) {
-            Some(Element::Floor(f)) => m.floor_layers_at(f, look.phase()),
-            Some(Element::Roof(r)) => m.type_layers("roof", &r.type_name),
+            Some(Element::Floor(f)) => Cow::Borrowed(m.floor_layers_at(f, look.phase())),
+            Some(Element::Roof(r)) => Cow::Borrowed(m.type_layers("roof", &r.type_name)),
             Some(Element::Ceiling(c)) => m.ceiling_layers_at(c, look.phase()),
             _ => continue,
         };
@@ -5541,7 +5542,7 @@ fn section_base_cancellable(
                 if zhi - zlo <= 1e-6 {
                     continue;
                 }
-                let bounds = crate::model::Variable::bounds(variable, layers, zhi - zlo);
+                let bounds = crate::model::Variable::bounds(variable, &layers, zhi - zlo);
                 for (k, layer) in layers.iter().enumerate() {
                     let (Some(&down_top), Some(&down_bottom)) = (bounds.get(k), bounds.get(k + 1)) else { continue };
                     let (top, bottom) = (zhi - down_top, zhi - down_bottom);
@@ -5569,7 +5570,7 @@ fn section_base_cancellable(
             // Where each layer starts down from the top at each end.
             let down = |top: P2, bottom: P2| {
                 let depth = top.1 - bottom.1;
-                crate::model::Variable::bounds(variable, layers, depth)
+                crate::model::Variable::bounds(variable, &layers, depth)
                     .into_iter()
                     .map(|x| if depth.abs() > 1e-9 { top + (bottom - top) * (x / depth) } else { top })
                     .collect::<Vec<P2>>()
@@ -12588,7 +12589,7 @@ fn roof_patterns(
     use crate::fills::Target;
     let over = pattern_style(d, false);
     let Some(x) =
-        (m.elements.get(id)).and_then(|e| m.materials.get(surfaces::material_of(m, id, e, "top")??)).filter(|x| x.surface_image.is_none())
+        (m.elements.get(id)).and_then(|e| m.materials.get(&surfaces::material_of(m, id, e, "top")??)).filter(|x| x.surface_image.is_none())
     else {
         return;
     };

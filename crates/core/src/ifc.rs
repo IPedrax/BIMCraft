@@ -10,6 +10,7 @@
 //! the project's phases and design option sets in one on the project.
 
 use bimcraft_i18n::ui_msg;
+use std::borrow::Cow;
 
 pub mod classes;
 mod coverings;
@@ -4035,15 +4036,17 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 "floor",
                 f.type_name.as_str(),
                 real(m.floor_top_at(f, None).at(f.boundary.first().copied().unwrap_or_default()) - m.elevation(f.level)),
-                m.floor_layers_at(f, None),
+                Cow::Borrowed(m.floor_layers_at(f, None)),
             ),
-            Some(Element::Roof(r)) => ("roof", r.type_name.as_str(), String::new(), m.type_layers("roof", &r.type_name)),
+            Some(Element::Roof(r)) => ("roof", r.type_name.as_str(), String::new(), Cow::Borrowed(m.type_layers("roof", &r.type_name))),
             Some(Element::Ceiling(c)) => ("ceiling", c.type_name.as_str(), String::new(), m.ceiling_layers_at(c, None)),
-            Some(Element::Soffit(so)) => ("soffit", so.type_name.as_str(), String::new(), m.type_layers("soffit", &so.type_name)),
+            Some(Element::Soffit(so)) => {
+                ("soffit", so.type_name.as_str(), String::new(), Cow::Borrowed(m.type_layers("soffit", &so.type_name)))
+            }
             _ => continue,
         };
         if !layers.is_empty() {
-            let key = serde_json::to_string(layers).unwrap_or_default();
+            let key = serde_json::to_string(&*layers).unwrap_or_default();
             slab_uses.entry((cat, name, offset, key)).or_insert_with(|| (layers.to_vec(), Vec::new())).1.push(ent);
         }
     }

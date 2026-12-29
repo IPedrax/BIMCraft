@@ -13,8 +13,13 @@ Implemented on this branch, following the floor's design (PR #1002) mirrored to 
   layer is editable and demolishable in the snapshot, as a floor's is.
 - Demolition is explicit per layer: a layer marked demolished in the demolition phase stays
   in that phase's build-up with the demolished override (a hatched band in section, measured
-  up from its underside, and a washed, hatched face in the ceiling plan), and the next
-  phase's composition no longer carries it.
+  up from its underside, and a washed, hatched face in the ceiling plan), and is gone from
+  every later phase, whether or not a new snapshot was written there. Replacing a ceiling
+  whole is its structure demolished in Demolition and a new structure standing in New
+  Construction — a gypsum ceiling for a timber one. The editor in a later phase seeds what
+  stands there, never the demolished layer with its mark, and a composition standing after
+  the phase the ceiling itself is marked demolished in stands the ceiling there, so the
+  element's demolition no longer hides the replacement.
 - The tile grid is part of the snapshot: each phase may tile its own way, and each phase's
   ceiling plan shows its own grid.
 - Sloped ceilings take snapshots like flat ones; the underside drops or rises along the slope.

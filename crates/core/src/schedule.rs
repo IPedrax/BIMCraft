@@ -7,6 +7,7 @@
 //! categories, with the fields they share.
 
 use bimcraft_i18n::{msg, ui_msg};
+use std::borrow::Cow;
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
@@ -3421,19 +3422,19 @@ impl Row<'_> {
         let (m, e) = (self.m, self.e);
         let ty = self.json.get("type").and_then(Value::as_str).unwrap_or_default();
         let layers = match e.category() {
-            "wall" => m.types.wall.get(ty).map(|t| t.layers.as_slice()),
+            "wall" => m.types.wall.get(ty).map(|t| Cow::Borrowed(t.layers.as_slice())),
             // A floor's in the last phase, which may be its own composition and not its type's.
             "floor" | "hardscape" => match e {
-                Element::Floor(f) => Some(m.floor_layers_at(f, None)),
+                Element::Floor(f) => Some(Cow::Borrowed(m.floor_layers_at(f, None))),
                 _ => None,
             },
-            "roof" => m.types.roof.get(ty).map(|t| t.layers.as_slice()),
+            "roof" => m.types.roof.get(ty).map(|t| Cow::Borrowed(t.layers.as_slice())),
             "ceiling" => match e {
                 Element::Ceiling(c) => Some(m.ceiling_layers_at(c, None)),
                 _ => None,
             },
-            "soffit" => m.types.soffit.get(ty).map(|t| t.layers.as_slice()),
-            "toposolid" => m.types.toposolid.get(ty).map(|t| t.layers.as_slice()),
+            "soffit" => m.types.soffit.get(ty).map(|t| Cow::Borrowed(t.layers.as_slice())),
+            "toposolid" => m.types.toposolid.get(ty).map(|t| Cow::Borrowed(t.layers.as_slice())),
             _ => None,
         };
         // Not one that comes down in that phase.

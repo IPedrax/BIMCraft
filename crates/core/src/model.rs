@@ -7,6 +7,7 @@
 
 use bimcraft_i18n::{msg, ui_msg};
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::f64::consts::{PI, TAU};
 use std::sync::Arc;
@@ -2069,23 +2070,36 @@ impl Ceiling {
             .map(|(_, c)| c)
     }
 
-    /// The layers effective in `phase`, or the legacy type layers when no snapshot applies.
-    pub fn composition_at<'a>(&'a self, phases: &[String], phase: &str, ceiling_type: &'a CeilingType) -> &'a [Layer] {
+    /// The layers effective in `phase`, or the legacy type layers when no snapshot applies: a
+    /// layer marked demolished stands in its snapshot's own phase, at its real thickness with
+    /// the demolished override, and is gone from later phases the snapshot is inherited into —
+    /// what was marked to come down there does not stand in the next phase, whether or not a
+    /// new snapshot was written there. A later snapshot carrying a like layer again is new
+    /// work, and stands: replacing a gypsum ceiling whole with a timber one is the structure
+    /// demolished in Demolition and a timber structure standing in New Construction.
+    pub fn composition_at<'a>(&'a self, phases: &[String], phase: &str, ceiling_type: &'a CeilingType) -> Cow<'a, [Layer]> {
         match self.snapshot_at(phases, phase) {
-            Some(c) => &c.layers,
-            None => &ceiling_type.layers,
+            Some(c) if c.phase != phase && c.layers.iter().any(|l| l.demolished) => {
+                Cow::Owned(c.layers.iter().filter(|l| !l.demolished).cloned().collect())
+            }
+            Some(c) => Cow::Borrowed(&c.layers),
+            None => Cow::Borrowed(&ceiling_type.layers),
         }
     }
 
-    /// The build-up an editor starts from in `phase`: the snapshot effective there, else the
-    /// type's layers, else — a type that holds only its thickness, as the factory types do — one
-    /// structure layer as thick as the type, of no material, as Edit Type shows it.
+    /// The build-up an editor starts from in `phase`: what stands there
+    /// ([`composition_at`](Self::composition_at)), else — a type that holds only its thickness,
+    /// as the factory types do, or a ceiling whose whole build-up was demolished in an earlier
+    /// phase and not yet replaced — one structure layer as thick as the type, of no material,
+    /// as Edit Type shows it, ready to become the replacement. The demolished layer itself is
+    /// never seeded into a later phase: editing it there would carry its Demolish mark into
+    /// the new work.
     pub fn seeded_layers(&self, phases: &[String], phase: &str, ceiling_type: &CeilingType) -> Vec<Layer> {
         let layers = self.composition_at(phases, phase, ceiling_type);
-        if layers.is_empty() && self.snapshot_at(phases, phase).is_none() {
+        if layers.is_empty() {
             vec![Layer { function: Function::Structure, material: String::new(), thickness: ceiling_type.thickness, ..Default::default() }]
         } else {
-            layers.to_vec()
+            layers.into_owned()
         }
     }
 
@@ -14576,9 +14590,9 @@ impl Model {
 
     /// A ceiling's layers in `phase` (none: last phase): the latest instance snapshot at or
     /// before that phase, falling back to the shared type for legacy ceilings.
-    pub fn ceiling_layers_at<'a>(&'a self, c: &'a Ceiling, phase: Option<&str>) -> &'a [Layer] {
-        let Some(ty) = self.types.ceiling.get(&c.type_name) else { return &[] };
-        self.floor_phase(phase).map_or(&ty.layers, |phase| c.composition_at(&self.phases, phase, ty))
+    pub fn ceiling_layers_at<'a>(&'a self, c: &'a Ceiling, phase: Option<&str>) -> Cow<'a, [Layer]> {
+        let Some(ty) = self.types.ceiling.get(&c.type_name) else { return Cow::Borrowed(&[]) };
+        self.floor_phase(phase).map_or(Cow::Borrowed(&ty.layers), |phase| c.composition_at(&self.phases, phase, ty))
     }
 
     /// A ceiling's tile grid in `phase` (none: last phase), mm square; 0, no tiles.
@@ -14588,16 +14602,28 @@ impl Model {
             .unwrap_or_else(|| self.types.ceiling.get(&c.type_name).map_or(0.0, |t| t.grid))
     }
 
-    /// Where ceiling `c`'s finished underside lies over its level in `phase` (none: last phase).
+    /// Where ceiling `c`'s finished underside lies over its level in `phase` (none: last
+    /// phase). A snapshot inherited past its own phase stands without its demolished layers:
+    /// the ones under everything left standing took the underside with them, so it rises by
+    /// their thickness, as demolishing a lining back to the structure raises it.
     pub fn ceiling_bottom_offset_at(&self, c: &Ceiling, phase: Option<&str>) -> f64 {
-        self.ceiling_snapshot_at(c, phase).and_then(|s| s.bottom_offset).unwrap_or(c.offset)
+        let Some(snapshot) = self.ceiling_snapshot_at(c, phase) else { return c.offset };
+        let bottom = snapshot.bottom_offset.unwrap_or(c.offset);
+        let Some(at) = self.floor_phase(phase) else { return bottom };
+        if snapshot.phase == at {
+            return bottom;
+        }
+        let below_standing: f64 = snapshot.layers.iter().rev().take_while(|l| l.demolished).map(|l| l.thickness.max(0.0)).sum();
+        bottom + below_standing
     }
 
     /// How thick ceiling `c` is in `phase` (none: last phase): once a snapshot applies there,
-    /// its layer thicknesses; before that, the shared type thickness.
+    /// the thicknesses of the layers standing there; before that, the shared type thickness.
+    /// A ceiling whose whole build-up was demolished in an earlier phase and not replaced is
+    /// nothing thick in the phases after it.
     pub fn ceiling_depth_at(&self, c: &Ceiling, phase: Option<&str>) -> f64 {
         match self.ceiling_snapshot_at(c, phase) {
-            Some(s) => s.layers.iter().map(|l| l.thickness.max(0.0)).sum(),
+            Some(_) => self.ceiling_layers_at(c, phase).iter().map(|l| l.thickness.max(0.0)).sum(),
             None => self.types.ceiling.get(&c.type_name).map_or(0.0, |t| t.thickness),
         }
     }
@@ -14609,6 +14635,11 @@ impl Model {
     /// simply no longer carries it.
     pub fn ceiling_demolished_layers_at(&self, c: &Ceiling, phase: Option<&str>) -> Vec<(Layer, f64)> {
         let Some(snapshot) = self.ceiling_snapshot_at(c, phase) else { return Vec::new() };
+        // Only in the snapshot's own phase: inherited past it, the layer is gone, not demolished
+        // work still to show.
+        if self.floor_phase(phase) != Some(snapshot.phase.as_str()) {
+            return Vec::new();
+        }
         let bottom = snapshot.bottom_offset.unwrap_or(c.offset);
         let total: f64 = snapshot.layers.iter().map(|l| l.thickness.max(0.0)).sum();
         let mut above = 0.0;
