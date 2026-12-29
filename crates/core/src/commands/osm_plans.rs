@@ -512,12 +512,14 @@ fn column_at(s: &mut Session, p: &Placed, level_id: Id, height: f64) -> Result<I
     let cm = |x: f64| (x / 10.0).round() * 10.0;
     let (width, depth) = if round { (cm(width), cm(width)) } else { (cm(width), cm(depth)) };
     let types = &s.model.types.column;
-    let there = types.iter().find(|(_, t)| t.width == width && t.depth == depth && t.round == round && t.profile.is_none());
+    let there = types
+        .iter()
+        .find(|(_, t)| t.width == width && t.depth == depth && t.round == round && t.profile.is_none() && t.material.is_empty());
     let type_name = match there {
         Some((name, _)) => name.clone(),
         None => {
             let name = if round { format!("OSM {width:.0} round") } else { format!("OSM {width:.0} x {depth:.0}") };
-            let new = crate::model::ColumnType { width, depth, round, profile: None };
+            let new = crate::model::ColumnType { width, depth, round, profile: None, material: String::new() };
             s.model_mut().types.column.entry(name.clone()).or_insert(new);
             name
         }
