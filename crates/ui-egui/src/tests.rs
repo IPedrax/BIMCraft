@@ -4354,7 +4354,9 @@ mass {"boundary": [[1000, 1000], [3000, 1000], [3000, 2000], [1000, 2000]], "nam
         browse_entry(&mut h, "Areas");
         missed.extend(english(&h, l));
         press(&mut h, &tr("Edit {}").replace("{}", tr("Fields")));
-        pick(&mut h, Role::Button, tr("Length"));
+        press(&mut h, tr("Add Field…"));
+        missed.extend(english(&h, l));
+        press(&mut h, tr("Done"));
         press(&mut h, tr("Calculated Value…"));
         missed.extend(english(&h, l));
         for tab in ["Filter", "Sorting/Grouping"] {
@@ -5604,7 +5606,10 @@ room {"point": [2000, 3000], "name": "Living"}"#;
     pick(&mut h, Role::Button, "Perimeter");
     press(&mut h, "Remove");
     pick(&mut h, Role::Button, "Area");
-    pick(&mut h, Role::CheckBox, "Calculate totals");
+    h.get_by_role_and_label(Role::ComboBox, "Calculation").click_accesskit();
+    h.run();
+    h.get_all_by_label("Calculate totals").last().expect("the item").click();
+    h.run();
     press(&mut h, "Calculated Value…");
     type_role(&mut h, Role::TextInput, "Name", "Cost");
     type_role(&mut h, Role::TextInput, "Formula", "Area * 120");
@@ -5688,7 +5693,6 @@ fn a_length_field_reads_as_tags_letter_sizes_from_its_formatting() {
     h.state_mut().open_sheet(Sheet::Table(sc));
     h.run();
     press(&mut h, "Edit Fields");
-    pick(&mut h, Role::Button, "Formatting");
     // A mark has no size to write so.
     pick(&mut h, Role::Button, "Mark");
     assert!(h.query_by_label("Feet and small inches").is_none());
@@ -9811,6 +9815,7 @@ mod multi_project;
 mod nested_families;
 mod plan_window;
 mod preview_visibility;
+mod schedule_window;
 mod select_instances;
 mod sheet_borders;
 mod sheet_fit;

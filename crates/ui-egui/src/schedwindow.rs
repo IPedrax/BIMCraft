@@ -1,0 +1,293 @@
+//! Schedule Properties' Fields tab: the schedule's columns as one list, in their order (picked, dragged to another place,
+//! taken out), and the fields there are to add, ticked in a list that is searched; the heading over a group of the dialog's rows.
+//! The dialog itself, and what a change does, is `properties.rs`'s `schedule_window`.
+
+use bimcraft_core::model::Model;
+use bimcraft_core::schedule::belongs::{self, Source};
+use bimcraft_core::schedule::{Field, Kind};
+use bimcraft_i18n::msg;
+use egui::{Align, Button, CursorIcon, Frame, Layout, Margin, RichText, Role, ScrollArea, Sense, Stroke, TextEdit, Ui, WidgetInfo, vec2};
+
+use crate::lang::t;
+use crate::schedfields;
+use crate::style::pal;
+
+/// How wide the list of columns is.
+const WIDTH: f32 = 236.0;
+
+/// What the list of columns shows beside the columns: whether the fields to add are listed in their place, what is
+/// searched for among them, and the column being dragged.
+#[derive(Default)]
+pub(crate) struct Columns {
+    adding: bool,
+    search: String,
+    drag: Option<usize>,
+}
+
+/// What was done in the list of columns.
+pub(crate) enum Did {
+    /// Another column was picked.
+    Picked,
+    Removed(usize),
+    /// A column taken from `from` to stand at `to`, counted once it is out.
+    Moved {
+        from: usize,
+        to: usize,
+    },
+    /// A field ticked, to be the last column.
+    Added(String),
+    /// A field's tick taken off.
+    TakenOut(String),
+    /// A calculated value is asked for.
+    Calculated,
+}
+
+/// The heading over a group of the dialog's rows: small, with a line to the right edge.
+pub(crate) fn section(ui: &mut Ui, text: &str) {
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(text).small().strong().color(pal().muted));
+        let rest = ui.available_rect_before_wrap();
+        if rest.width() > 8.0 {
+            ui.painter().hline(rest.x_range(), rest.center().y, Stroke::new(1.0, pal().border));
+        }
+    });
+    ui.add_space(2.0);
+}
+
+/// Whether cells whose value is zero are left empty, ticked or not: what it becomes, when it is changed.
+pub(crate) fn suppress_zero(ui: &mut Ui, now: bool) -> Option<bool> {
+    let mut on = now;
+    let tip = t(
+        "Shows an empty cell instead of 0 when a numeric field's value is zero (e.g. a parameter with no value); the sheet, PDF, on-screen table and CSV/XLSX exports all leave those cells empty.",
+    );
+    ui.add_space(4.0);
+    let changed = ui.checkbox(&mut on, t("Suppress zero")).on_hover_text(tip).changed();
+    ui.label(RichText::new(t("Cells whose value is 0 are left empty.")).weak().small());
+    changed.then_some(on)
+}
+
+/// What a field holds, as the dialog says it beside the field's name.
+pub(crate) fn kind_word(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Text => msg!("Text"),
+        Kind::Number => msg!("Number"),
+        Kind::Length => msg!("Length"),
+        Kind::Area => msg!("Area"),
+        Kind::Volume => msg!("Volume"),
+        Kind::YesNo => msg!("Yes/No"),
+        Kind::Image => msg!("Image"),
+    }
+}
+
+/// Where a column dragged to height `y` would stand among rows at `rows` (each its top and bottom): before the first row
+/// whose middle is below `y`, counted with the dragged one still in its place.
+fn gap(rows: &[(f32, f32)], y: f32) -> usize {
+    rows.iter().filter(|(top, bottom)| (top + bottom) / 2.0 < y).count()
+}
+
+/// The schedule's columns, `fields` in their order, in a frame `height` tall, with the buttons that add to them under it;
+/// or, while fields are being added, the `available` ones of `source` to tick. `picked` is the column whose settings show.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn list(
+    ui: &mut Ui,
+    m: &Model,
+    cat: &str,
+    fields: &[Field],
+    available: &[(String, Kind)],
+    picked: &mut Option<usize>,
+    source: &mut Option<Source>,
+    st: &mut Columns,
+    height: f32,
+) -> Option<Did> {
+    let mut did = None;
+    ui.vertical(|ui| {
+        ui.set_width(WIDTH);
+        Frame::new().fill(pal().surface).stroke(Stroke::new(1.0, pal().border)).corner_radius(5).inner_margin(Margin::same(6)).show(
+            ui,
+            |ui| {
+                ui.set_width(WIDTH - 14.0);
+                ui.set_height(height);
+                ui.horizontal(|ui| {
+                    let title = if st.adding { msg!("Fields to add") } else { msg!("Scheduled fields") };
+                    ui.label(RichText::new(t(title)).small().strong().color(pal().muted));
+                    if !st.adding {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.label(RichText::new(t(msg!("drag to reorder"))).small().color(pal().muted));
+                        });
+                    }
+                });
+                ui.separator();
+                if st.adding {
+                    if let Some(d) = to_add(ui, fields, available, source, cat, st) {
+                        did = Some(d);
+                    }
+                } else if let Some(d) = columns(ui, m, cat, fields, picked, st) {
+                    did = Some(d);
+                }
+            },
+        );
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            if st.adding {
+                if ui.add(crate::popup::primary(t(msg!("Done")))).clicked() {
+                    st.adding = false;
+                    st.search.clear();
+                }
+            } else {
+                if ui
+                    .add(crate::popup::primary(t(msg!("Add Field…"))))
+                    .on_hover_text(t(msg!("Tick the fields the schedule shows")))
+                    .clicked()
+                {
+                    st.adding = true;
+                }
+                if ui.button(t("Calculated Value…")).clicked() {
+                    did = Some(Did::Calculated);
+                }
+            }
+        });
+    });
+    did
+}
+
+/// The columns, each a row: a grip to drag it by, its field (and its heading, where it has one of its own), and on the
+/// picked one a cross that takes it out. A right click moves it up or down too, for who doesn't drag.
+fn columns(ui: &mut Ui, m: &Model, cat: &str, fields: &[Field], picked: &mut Option<usize>, st: &mut Columns) -> Option<Did> {
+    let mut did = None;
+    let mut rows: Vec<(f32, f32)> = Vec::with_capacity(fields.len());
+    let mut dropped = false;
+    ScrollArea::vertical().id_salt("scheduled").auto_shrink([false, false]).show(ui, |ui| {
+        let across = ui.max_rect().x_range();
+        for (i, f) in fields.iter().enumerate() {
+            let on = *picked == Some(i);
+            let row = ui.horizontal(|ui| {
+                let (grip, r) = ui.allocate_exact_size(vec2(12.0, 20.0), Sense::drag());
+                let r = r.on_hover_cursor(CursorIcon::Grab);
+                let ink = if r.hovered() || st.drag == Some(i) { pal().text } else { pal().muted };
+                for (dx, dy) in [(-2.5, -4.0), (2.5, -4.0), (-2.5, 0.0), (2.5, 0.0), (-2.5, 4.0), (2.5, 4.0)] {
+                    ui.painter().circle_filled(grip.center() + vec2(dx, dy), 1.1, ink);
+                }
+                if r.dragged() {
+                    st.drag = Some(i);
+                    ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
+                }
+                dropped |= r.drag_stopped();
+                let l = crate::properties::field_label(ui, m, cat, on, &f.name);
+                if l.clicked() && !on {
+                    *picked = Some(i);
+                    did = Some(Did::Picked);
+                }
+                l.context_menu(|ui| {
+                    if ui.add_enabled(i > 0, Button::new(t("Move Up"))).clicked() {
+                        did = Some(Did::Moved { from: i, to: i - 1 });
+                        ui.close();
+                    }
+                    if ui.add_enabled(i + 1 < fields.len(), Button::new(t("Move Down"))).clicked() {
+                        did = Some(Did::Moved { from: i, to: i + 1 });
+                        ui.close();
+                    }
+                    if ui.add_enabled(fields.len() > 1, Button::new(t("Remove"))).clicked() {
+                        did = Some(Did::Removed(i));
+                        ui.close();
+                    }
+                });
+                if let Some(heading) = f.heading.as_deref().filter(|h| !h.is_empty()) {
+                    ui.add(egui::Label::new(RichText::new(format!("· {heading}")).color(pal().muted)).truncate());
+                }
+                if on && fields.len() > 1 {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let (cell, x) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::click());
+                        let x = x.on_hover_text(t("Remove"));
+                        x.widget_info(|| WidgetInfo::labeled(Role::Button, true, t("Remove")));
+                        let ink = Stroke::new(1.4, if x.hovered() { pal().text } else { pal().muted });
+                        let (c, a) = (cell.center(), 3.5);
+                        ui.painter().line_segment([c + vec2(-a, -a), c + vec2(a, a)], ink);
+                        ui.painter().line_segment([c + vec2(-a, a), c + vec2(a, -a)], ink);
+                        if x.clicked() {
+                            did = Some(Did::Removed(i));
+                        }
+                    });
+                }
+            });
+            rows.push((row.response.rect.top(), row.response.rect.bottom()));
+        }
+        // The column in hand: a line where it would stand, and on letting go it stands there.
+        if let Some(from) = st.drag {
+            let y = ui.ctx().pointer_interact_pos().map(|p| p.y);
+            let at = y.map(|y| gap(&rows, y));
+            if let Some(at) = at {
+                let line = rows.get(at).map(|r| r.0).or_else(|| rows.last().map(|r| r.1));
+                if let Some(line) = line.filter(|_| at != from && at != from + 1) {
+                    ui.painter().hline(across, line - 1.0, Stroke::new(2.0, pal().accent));
+                }
+            }
+            if dropped {
+                if let Some(at) = at.filter(|at| *at != from && *at != from + 1) {
+                    did = Some(Did::Moved { from, to: if at > from { at - 1 } else { at } });
+                }
+                st.drag = None;
+            } else if !ui.input(|i| i.pointer.any_down()) {
+                st.drag = None;
+            }
+        }
+    });
+    did
+}
+
+/// The fields there are, of the source picked, each with a tick when it is a column: ticked, it becomes the last
+/// column; unticked, its column goes. What is typed narrows them, capitals aside.
+fn to_add(
+    ui: &mut Ui,
+    fields: &[Field],
+    available: &[(String, Kind)],
+    source: &mut Option<Source>,
+    cat: &str,
+    st: &mut Columns,
+) -> Option<Did> {
+    let mut did = None;
+    schedfields::from(ui, cat, source);
+    let hint = t(msg!("Search fields"));
+    let search = ui.add(TextEdit::singleline(&mut st.search).hint_text(hint).desired_width(f32::INFINITY));
+    search.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, hint));
+    let wanted = st.search.trim().to_lowercase();
+    ui.add_space(2.0);
+    ScrollArea::vertical().id_salt("available").auto_shrink([false, false]).show(ui, |ui| {
+        let mut any = false;
+        for (name, kind) in available.iter().filter(|(n, _)| belongs::split(n).map(|(s, _)| s) == *source) {
+            let shown = schedfields::named(name);
+            if !wanted.is_empty() && !shown.to_lowercase().contains(&wanted) {
+                continue;
+            }
+            any = true;
+            let mut on = fields.iter().any(|f| f.name == *name);
+            ui.horizontal(|ui| {
+                if ui.checkbox(&mut on, shown).changed() {
+                    did = Some(if on { Did::Added(name.clone()) } else { Did::TakenOut(name.clone()) });
+                }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.label(RichText::new(t(kind_word(*kind))).small().color(pal().muted));
+                });
+            });
+        }
+        if !any {
+            ui.label(RichText::new(t(msg!("No field matches"))).color(pal().muted));
+        }
+    });
+    did
+}
+
+#[cfg(test)]
+mod tests {
+    use super::gap;
+
+    #[test]
+    fn a_dragged_column_goes_before_the_first_row_whose_middle_is_below_the_pointer() {
+        let rows = [(0.0, 20.0), (20.0, 40.0), (40.0, 60.0)];
+        assert_eq!(gap(&rows, -5.0), 0);
+        assert_eq!(gap(&rows, 9.0), 0);
+        assert_eq!(gap(&rows, 11.0), 1);
+        assert_eq!(gap(&rows, 35.0), 2);
+        assert_eq!(gap(&rows, 500.0), 3);
+    }
+}

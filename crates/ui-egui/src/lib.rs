@@ -160,6 +160,7 @@ mod schedgrid;
 mod schedpaper;
 mod schedscope;
 mod schedstyle;
+mod schedwindow;
 mod scope_box;
 mod script;
 mod section;

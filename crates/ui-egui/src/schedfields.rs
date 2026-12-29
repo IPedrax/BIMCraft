@@ -50,7 +50,7 @@ pub(crate) fn calculation(ui: &mut Ui, i: usize, f: &mut Field, label: egui::Id)
     let now = [f.total, f.middle, f.least, f.greatest];
     let mut picked = now;
     let said = RECKONED.iter().find(|(r, _)| *r == now).map_or("", |(_, n)| n);
-    let c = ComboBox::from_id_salt(("schedule-calculation", i)).selected_text(t(said)).width(180.0).show_ui(ui, |ui| {
+    let c = ComboBox::from_id_salt(("schedule-calculation", i)).selected_text(t(said)).width(160.0).show_ui(ui, |ui| {
         for (r, name) in RECKONED {
             ui.selectable_value(&mut picked, r, t(name));
         }
@@ -70,7 +70,7 @@ pub(crate) fn shown_as(ui: &mut Ui, i: usize, f: &mut Field, kind: Kind) -> bool
         let project = t(msg!("As the project"));
         let c = ComboBox::from_id_salt(("schedule-unit", i))
             .selected_text(unit.clone().unwrap_or_else(|| project.to_string()))
-            .width(180.0)
+            .width(160.0)
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut unit, None, project);
                 for u in units {
@@ -89,7 +89,7 @@ pub(crate) fn shown_as(ui: &mut Ui, i: usize, f: &mut Field, kind: Kind) -> bool
             Some("") => t(msg!("Nothing")).to_string(),
             Some(s) => s.to_string(),
         };
-        let c = ComboBox::from_id_salt((label, i)).selected_text(said(value)).width(180.0).show_ui(ui, |ui| {
+        let c = ComboBox::from_id_salt((label, i)).selected_text(said(value)).width(160.0).show_ui(ui, |ui| {
             for v in [None, Some(String::new()), Some("–".to_string()), Some("-".to_string())] {
                 // With no value a cell is empty as it is.
                 if v.as_deref() == Some("") && plain == "Nothing" {
