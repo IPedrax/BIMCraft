@@ -3679,12 +3679,12 @@ impl BimApp {
         };
         let categories = self.selection_categories();
         // A floor's two buttons don't fit beside the filter label: they go on the line below it,
-        // where they cover nothing. Every other subject keeps its buttons on the label's line.
+        // where they cover nothing. A wall's likewise, unless it is a curtain wall: it has no
+        // layers to version. Every other subject keeps its buttons on the label's line.
         let floor_id = match subject {
             Subject::Element(id) if matches!(model.elements.get(id), Some(Element::Floor(_))) => Some(id),
             _ => None,
         };
-        // A wall's likewise, unless it is a curtain wall: it has no layers to version.
         let wall_id = match subject {
             Subject::Element(id) if matches!(model.elements.get(id), Some(Element::Wall(w)) if !curtain_type(&model, &w.type_name)) => {
                 Some(id)
@@ -3696,15 +3696,8 @@ impl BimApp {
                 ui.label(&filter);
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if floor_id.is_none() && ui.add_enabled(self.can_edit_type(), Button::new(t("Edit Type"))).clicked() {
+                if floor_id.is_none() && wall_id.is_none() && ui.add_enabled(self.can_edit_type(), Button::new(t("Edit Type"))).clicked() {
                     self.edit_type();
-                }
-                // A wall's composition button shares this row: a row of its own pushed
-                // the property rows down over the palette's foot.
-                if let Some(id) = wall_id
-                    && ui.button(t("Edit Instance Composition…")).clicked()
-                {
-                    self.open_wall_instance_composition(ui.ctx(), &model, id);
                 }
                 // Of several categories, the filter is a drop-down of them, as Revit's is: one picked is what the palette shows
                 // and edits, the selection staying as it is.
@@ -3734,13 +3727,18 @@ impl BimApp {
                 }
             });
         });
-        if let Some(id) = floor_id {
+        if floor_id.is_some() || wall_id.is_some() {
             ui.horizontal(|ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui.button(t("Edit Instance Composition…")).clicked() {
-                        self.open_floor_instance_composition(ui.ctx(), &model, id);
+                        if let Some(id) = floor_id {
+                            self.open_floor_instance_composition(ui.ctx(), &model, id);
+                        } else if let Some(id) = wall_id {
+                            self.open_wall_instance_composition(ui.ctx(), &model, id);
+                        }
                     }
-                    if ui.add_enabled(self.type_subject().is_some(), Button::new(t("Edit Type"))).clicked() {
+                    let can_edit = if wall_id.is_some() { self.can_edit_type() } else { self.type_subject().is_some() };
+                    if ui.add_enabled(can_edit, Button::new(t("Edit Type"))).clicked() {
                         self.edit_type();
                     }
                 });
@@ -4378,9 +4376,13 @@ impl BimApp {
         let mut cancel = false;
         let mut phase_changed = false;
 
-        let modal = Modal::new(UiId::unique(("wall-instance-composition-window", id)), t("Instance Wall Composition")).width(560.0).show(
-            ctx,
-            |ui| {
+        // As Type Properties, it says how strong each material is while the project goes by priorities.
+        let strong = model.material_priorities;
+        // Modal, as Type Properties is: nothing outside it takes a click until it closes.
+        let modal = Modal::new(UiId::unique(("wall-instance-composition-window", id)), t("Instance Wall Composition"))
+            .icon(Icon::Wall)
+            .width(560.0 + if strong { typeprops::PRIORITY } else { 0.0 })
+            .show(ctx, |ui| {
                 crate::popup::body(ui, |ui| {
                     ui.label(RichText::new(tf("Wall ID: {}", &[&id.to_string()])).strong());
                     ui.label(tf("Type: {} (shared type is not modified)", &[&wall.type_name]));
@@ -4427,19 +4429,29 @@ impl BimApp {
                     let mut move_down = None;
                     let last = layers.len().saturating_sub(1);
                     ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
-                        egui::Grid::new(("instance-wall-layers", id)).num_columns(5).striped(true).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
-                            let function = ui.label(RichText::new(t("Function")).color(pal().muted));
-                            let material = ui.label(RichText::new(t("Material")).color(pal().muted));
-                            let thickness = ui.label(RichText::new(t("Thickness (mm)")).color(pal().muted));
-                            ui.label(RichText::new(t("Demolish")).color(pal().muted));
-                            ui.label("");
-                            ui.end_row();
-                            ui.label(RichText::new(t("Exterior")).small().color(pal().muted));
-                            ui.label("");
-                            ui.label("");
-                            ui.label("");
-                            ui.label("");
-                            ui.end_row();
+                        egui::Grid::new(("instance-wall-layers", id))
+                            .num_columns(if strong { 6 } else { 5 })
+                            .striped(true)
+                            .spacing(vec2(8.0, 4.0))
+                            .show(ui, |ui| {
+                                let function = ui.label(RichText::new(t("Function")).color(pal().muted));
+                                let material = ui.label(RichText::new(t("Material")).color(pal().muted));
+                                if strong {
+                                    ui.label(RichText::new(t("Priority")).color(pal().muted));
+                                }
+                                let thickness = ui.label(RichText::new(t("Thickness (mm)")).color(pal().muted));
+                                ui.label(RichText::new(t("Demolish")).color(pal().muted));
+                                ui.label("");
+                                ui.end_row();
+                                ui.label(RichText::new(t("Exterior")).small().color(pal().muted));
+                                ui.label("");
+                                if strong {
+                                    ui.label("");
+                                }
+                                ui.label("");
+                                ui.label("");
+                                ui.label("");
+                                ui.end_row();
                             let structure_flags: Vec<bool> =
                                 layers.iter().map(|layer| layer.function == Function::Structure).collect();
                             for (index, layer) in layers.iter_mut().enumerate() {
@@ -4483,6 +4495,9 @@ impl BimApp {
                                             }
                                         });
                                     c.response.labelled_by(material.id);
+                                }
+                                if strong {
+                                    typeprops::priority_label(ui, model, &layer.material, bimcraft_core::priority::UNSET);
                                 }
                                 ui.add_sized([70.0, 20.0], egui::DragValue::new(&mut layer.thickness).speed(0.5).range(0.0..=5000.0))
                                     .labelled_by(thickness.id);
@@ -4569,18 +4584,14 @@ impl BimApp {
                             };
                         }
                     });
-                    ui.separator();
-                    ui.horizontal(|ui| {
-                        if ui.button(t("Cancel")).clicked() {
-                            cancel = true;
-                        }
-                        if ui.button(t("Apply to this phase")).clicked() {
-                            apply = true;
-                        }
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                        apply = ui.add(crate::popup::primary(t("Apply to this phase"))).clicked();
                     });
                 });
-            },
-        );
+            });
         if modal.should_close() {
             cancel = true;
         }
