@@ -9,6 +9,9 @@ use crate::geom::P2;
 use crate::model::{PartShape, RailPart};
 use crate::view3d::P3;
 
+/// The sharpest bend that is mitred, as the cosine of half its turn (150 degrees round): past it, as where a rail turns
+/// straight back round no well, a mitre would run far off, and each side ends square.
+const MITRE: f64 = 0.25;
 /// How many sides a round rail has.
 const SIDES: usize = 24;
 /// How far the rail's line may stray from the points it was given, mm, where the solver leaves points out.
@@ -65,20 +68,19 @@ fn plan(a: P3) -> P2 {
     P2(a[0], a[1])
 }
 
-/// The centre line of rail `r` along `line` (the railing's line where the rail stands, moved across by its offset, each
-/// point with the height of what it runs along): its top `height` over the line, measured straight up; the points left
-/// out where the line goes on straight, within [`STRAY`]; and each bend rounded.
-/// Rail `r`'s centre lines along `line`: one ([`rail`]); or, `apart`, one for each stretch between the line's upright
-/// steps, each ending there.
-pub fn rails(line: &[(P2, f64)], r: &RailPart, apart: bool) -> Vec<Vec<P3>> {
-    if !apart {
-        return vec![rail(line, r)];
-    }
+/// Rail `r`'s centre lines along `line`: one, or one for each stretch between the line's upright steps that are `apart`, each
+/// ending there. Where any is `curved`, its bends there are made by curved fittings ([`eased`]); else as the rail has them
+/// ([`rail`]).
+pub fn rails(line: &[(P2, f64)], r: &RailPart, apart: &dyn Fn(P2) -> bool, curved: Option<&dyn Fn(P2) -> bool>) -> Vec<Vec<P3>> {
+    let rail = |line: &[(P2, f64)], r: &RailPart| match curved {
+        Some(curved) => eased(&centre(line, r), r, curved),
+        None => rail(line, r),
+    };
     let mut out = Vec::new();
     let mut from = 0;
     for i in 0..line.len().saturating_sub(1) {
         let (Some(a), Some(b)) = (line.get(i), line.get(i + 1)) else { continue };
-        if a.0.dist(b.0) <= 1.0 + 1e-9 && (a.1 - b.1).abs() > 1.0 {
+        if a.0.dist(b.0) <= 1.0 + 1e-9 && (a.1 - b.1).abs() > 1.0 && apart(a.0) {
             if let Some(piece) = line.get(from..=i).filter(|p| p.len() >= 2) {
                 out.push(rail(piece, r));
             }
@@ -91,11 +93,124 @@ pub fn rails(line: &[(P2, f64)], r: &RailPart, apart: bool) -> Vec<Vec<P3>> {
     out
 }
 
+/// The centre line of rail `r` along `line` (the railing's line where the rail stands, moved across by its offset, each
+/// point with the height of what it runs along): its top `height` over the line, measured straight up; the points left
+/// out where the line goes on straight, within [`STRAY`]; and each bend rounded.
 pub fn rail(line: &[(P2, f64)], r: &RailPart) -> Vec<P3> {
     let d = super::rail_depth(r);
+    round(&centre(line, r), r.corner, r.bend, if r.shape == PartShape::Circle { r.width } else { r.width.max(d) })
+}
+
+/// The centre line of rail `r` along `line` before its bends are rounded.
+pub(super) fn centre(line: &[(P2, f64)], r: &RailPart) -> Vec<P3> {
+    let d = super::rail_depth(r);
     let raw: Vec<P3> = line.iter().map(|&(p, z)| [p.0, p.1, z + r.height - d / 2.0]).collect();
-    let kept = lowered(&simplify(&raw), d / 2.0);
-    round(&kept, r.corner, r.bend, if r.shape == PartShape::Circle { r.width } else { r.width.max(d) })
+    lowered(&simplify(&raw), d / 2.0)
+}
+
+/// The radii of rail `r`'s curved fittings: an easing's (between two slopes, or a slope and a gooseneck's rise), the rail's
+/// own `bend` or as stair fittings are in proportion to their depth; and a gooseneck's turn to level, which is tighter.
+pub(super) fn fittings(r: &RailPart) -> (f64, f64) {
+    let d = super::rail_depth(r);
+    let easing = if r.bend > 0.0 { r.bend } else { 3.5 * d };
+    (easing, easing.min(1.5 * d))
+}
+
+/// `pts`, rail `r`'s centre line, with each bend of its slope an arc of its fitting's radius ([`fittings`]) and each turn in
+/// plan one of the rail's `corner`: where two bends' arcs don't both fit the stretch between them, both are smaller, a
+/// mitred corner taking none of it. One not `curved` is the rail's own `bend`.
+fn eased(pts: &[P3], r: &RailPart, curved: &dyn Fn(P2) -> bool) -> Vec<P3> {
+    let n = pts.len();
+    if n < 3 {
+        return pts.to_vec();
+    }
+    let (easing, turn) = fittings(r);
+    let thick = if r.shape == PartShape::Circle { r.width } else { r.width.max(super::rail_depth(r)) };
+    let steep = |d: P3| plan(d).length() < 0.4 * length(d);
+    let level = |d: P3| d[2].abs() < 0.02 * length(d);
+    // Each bend's half angle's tangent, and how far back along its stretches its arc would start.
+    let mut bends: Vec<(f64, f64)> = vec![(0.0, 0.0); n];
+    for (w, bend) in pts.windows(3).zip(bends.iter_mut().skip(1)) {
+        let &[a, b, c] = w else { continue };
+        let (d, e) = (sub(b, a), sub(c, b));
+        let (u, v) = (plan(d).unit(), plan(e).unit());
+        let turns = plan(d).length() > 1e-6 && plan(e).length() > 1e-6 && !steep(d) && !steep(e) && u.dot(v) < 0.99995;
+        let radius = match () {
+            () if turns => r.corner,
+            () if !curved(plan(b)) => r.bend,
+            () if (steep(d) && level(e)) || (level(d) && steep(e)) => turn,
+            () => easing,
+        };
+        let angle = dot(unit(d), unit(e)).clamp(-1.0, 1.0).acos();
+        if radius > 0.0 && angle > 1e-3 && angle < std::f64::consts::PI - 0.05 {
+            let tan = (angle / 2.0).tan();
+            *bend = (tan, radius * tan);
+        }
+    }
+    let mut fits = vec![1.0f64; n];
+    for (i, w) in pts.windows(2).enumerate() {
+        let &[a, b] = w else { continue };
+        let wanted = bends.get(i).map_or(0.0, |b| b.1) + bends.get(i + 1).map_or(0.0, |b| b.1);
+        let room = length(sub(b, a));
+        if wanted > room {
+            fits.iter_mut().skip(i).take(2).for_each(|f| *f = f.min(room / wanted));
+        }
+    }
+    let mut out = Vec::with_capacity(n * 6);
+    out.extend(pts.first());
+    for (i, w) in pts.windows(3).enumerate() {
+        let &[a, b, c] = w else { continue };
+        let (&(tan, reach), &fit) = (bends.get(i + 1).unwrap_or(&(0.0, 0.0)), fits.get(i + 1).unwrap_or(&1.0));
+        let reach = reach * fit;
+        if tan <= 0.0 || reach / tan < thick / 2.0 {
+            out.push(b);
+            continue;
+        }
+        arc(&mut out, b, unit(sub(b, a)), unit(sub(c, b)), reach);
+    }
+    out.extend(pts.last());
+    out
+}
+
+/// The points of the arc round bend `b`, from way `u` into it to way `v` out of it, that starts and ends `reach` from it.
+fn arc(out: &mut Vec<P3>, b: P3, u: P3, v: P3, reach: f64) {
+    let angle = dot(u, v).clamp(-1.0, 1.0).acos();
+    let r = reach / (angle / 2.0).tan();
+    let (start, end) = (sub(b, mul(u, reach)), add(b, mul(v, reach)));
+    // The arc's middle: from the bend toward the inside, its radius over the half angle's cosine.
+    let centre = add(b, mul(unit(sub(v, u)), r / (angle / 2.0).cos()));
+    let (from, to) = (sub(start, centre), sub(end, centre));
+    let steps = (angle / ARC_STEP).ceil().max(1.0) as usize;
+    // Slerp between the two radii: each point on the arc.
+    for k in 0..=steps {
+        let t = k as f64 / steps as f64;
+        let (wa, wb) = (((1.0 - t) * angle).sin() / angle.sin(), (t * angle).sin() / angle.sin());
+        out.push(add(centre, add(mul(from, wa), mul(to, wb))));
+    }
+}
+
+/// How high the underside of a rail `half` deep each way round its centre line `path` is at `p` in plan (`half` 0, the line
+/// itself), by its stretch nearest there; where two are as near (a gooseneck's rise), the lower. Where the rail passes over itself, up
+/// a stair core or round a spiral, the turn of it that is about `by` high.
+pub(super) fn height_at(path: &[P3], p: P2, half: f64, by: Option<f64>) -> Option<f64> {
+    let mut best: Option<(f64, f64)> = None;
+    for w in path.windows(2) {
+        let &[a, b] = w else { continue };
+        let ab = plan(b) - plan(a);
+        let k = if ab.dot(ab) > 1e-9 { ((p - plan(a)).dot(ab) / ab.dot(ab)).clamp(0.0, 1.0) } else { 0.0 };
+        // Straight down through a sloped rail is further than square through it.
+        let through = half * (length(sub(b, a)) / ab.length().max(1e-9)).min(3.0);
+        let on = if ab.dot(ab) > 1e-9 { a[2] + (b[2] - a[2]) * k } else { a[2].min(b[2]) };
+        if by.is_some_and(|by| (on - by).abs() > super::TURN) {
+            continue;
+        }
+        let z = on - through;
+        let away = p.dist(plan(a) + ab * k);
+        if best.is_none_or(|(d, y)| away < d - 1e-3 || (away <= d + 1e-3 && z < y)) {
+            best = Some((away, z));
+        }
+    }
+    best.map(|(_, z)| z)
 }
 
 /// `path` run on level, `start` before its first point and `end` past its last, the way it goes in plan there.
@@ -236,7 +351,7 @@ fn round(pts: &[P3], corner: f64, bend: f64, thick: f64) -> Vec<P3> {
         let turns = (plan(b) - plan(a)).unit().dot((plan(c) - plan(b)).unit()) < 0.99995;
         let radius = if turns { corner } else { bend };
         let angle = dot(u, v).clamp(-1.0, 1.0).acos();
-        if radius <= 0.0 || angle < 1e-3 || angle > std::f64::consts::PI - 0.05 {
+        if radius <= 0.0 || !(1e-3..=std::f64::consts::PI - 0.05).contains(&angle) {
             out.push(b);
             continue;
         }
@@ -247,21 +362,15 @@ fn round(pts: &[P3], corner: f64, bend: f64, thick: f64) -> Vec<P3> {
             out.push(b);
             continue;
         }
-        let (start, end) = (sub(b, mul(u, reach)), add(b, mul(v, reach)));
-        // The arc's middle: from the bend toward the inside, its radius over the half angle's cosine.
-        let inward = unit(sub(v, u));
-        let centre = add(b, mul(inward, r / (angle / 2.0).cos()));
-        let (from, to) = (sub(start, centre), sub(end, centre));
-        let steps = (angle / ARC_STEP).ceil().max(1.0) as usize;
-        // Slerp between the two radii: each point on the arc.
-        for k in 0..=steps {
-            let t = k as f64 / steps as f64;
-            let (wa, wb) = (((1.0 - t) * angle).sin() / angle.sin(), (t * angle).sin() / angle.sin());
-            out.push(add(centre, add(mul(from, wa), mul(to, wb))));
-        }
+        arc(&mut out, b, u, v, reach);
     }
     out.extend(pts.last());
     out
+}
+
+/// `pts` with each bend rounded by `radius`.
+pub(super) fn rounded(pts: &[P3], radius: f64) -> Vec<P3> {
+    round(pts, radius, radius, 0.0)
 }
 
 /// Each stretch of `path` (repeated points left out) as `profile` stands at its two ends: its section level across (to its
@@ -293,7 +402,7 @@ pub(crate) fn stretches(path: &[P3], profile: &[(f64, f64)]) -> Vec<(Vec<P3>, Ve
                 let o = add(mul(f.1, a), mul(f.2, b));
                 let at = add(p, o);
                 match normal {
-                    Some(n) if dot(n, f.0).abs() > 1e-6 => add(at, mul(f.0, -dot(n, o) / dot(n, f.0))),
+                    Some(n) if dot(n, f.0).abs() > MITRE => add(at, mul(f.0, -dot(n, o) / dot(n, f.0))),
                     _ => at,
                 }
             })

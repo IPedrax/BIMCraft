@@ -330,3 +330,25 @@ fn ifc_writes_paving_as_a_slab_of_its_own_kind_and_a_curb_as_a_member_with_its_s
     assert!(member.contains(".USERDEFINED.") && member.to_uppercase().contains("'CURB'"), "{member}");
     assert!(file.contains("IFCARBITRARYCLOSEDPROFILEDEF"), "its section's outline");
 }
+
+/// The plans above the ground agree on a curb: it shows on its own level's whatever the view range, as the ground does, and on
+/// another's where that one's range reaches it, the highest level's no more than the rest.
+#[test]
+fn a_curb_shows_on_its_own_levels_plan_and_where_another_plans_range_reaches_it() {
+    // Straight, and bent: a line of its own.
+    for points in [json!([[0, 0], [5000, 0]]), json!([[0, 0], [5000, 0], [5000, 2000]])] {
+        let mut s = Session::new();
+        let three = id(&run(&mut s, "level", json!({"name": "Level 3", "elevation": 6000})));
+        let four = id(&run(&mut s, "level", json!({"name": "Level 4", "elevation": 9000})));
+        let c = ids(&run(&mut s, "curb", json!({"points": points})))[0];
+        let view = crate::render::View { scale: 0.1, cx: 2500.0, cy: 0.0, width: 800, height: 600, angle: 0.0 };
+        let shown = |s: &Session, plan: u64| crate::render::draw(&s.model, plan, view).owners.contains(&Some(c));
+        assert_eq!([100000, 100001, three, four].map(|l| shown(&s, l)), [true, false, false, false]);
+        // Far under its level, as at the foot of a slope, its own plan still shows it.
+        run(&mut s, "modify", json!({"id": c, "offset": -4000}));
+        assert!(shown(&s, 100000));
+        run(&mut s, "modify", json!({"id": c, "offset": 0}));
+        run(&mut s, "modify", json!({"id": 100001, "view_range": {"depth": -4000}}));
+        assert!(shown(&s, 100001), "a view depth down to the ground shows it");
+    }
+}
