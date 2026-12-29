@@ -1653,6 +1653,15 @@ A section or an elevation offers only what it shows: an edge within its crop and
 hide. Of eaves on one line the nearer is taken. One that looks away from the view, or is seen end on, isn't offered, and a click on it
 says to use a view it faces. An eave hidden behind another roof or a wall is still offered, as in the 3D view.
 
+The end grips of a sweep picked are dragged there too, on a wall whose face looks at the view: the end goes to where the pointer's
+line of sight meets that face (`EndPath::on_line`), on a curved wall as well.
+
+In a plan the tools of a sweep or a fascia already picked work the same way: Add/Remove Walls, Modify Returns and Add/Remove
+Segments (`camera_hover_plan`, which looks straight down through `render::plan_camera`). What is picked stays picked from view to
+view, and a plan lights it along the wall's face (`sweep_ends::plan_lines`) or the roof's edges, whether or not it draws it
+(`paint_parts_in_plan`); the face a click would run the sweep along lights too, in the error colour where it would be taken off.
+A new sweep isn't placed in a plan, which doesn't say how high it goes.
+
 ## Doors, windows and components in sections and elevations
 
 Door and Window place on the wall under the cursor where it faces the view (`On::face`): on one seen end on, or that the section
