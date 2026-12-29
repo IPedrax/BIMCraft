@@ -48074,6 +48074,22 @@ msgctxt "valve box"
 msgid "In a Row"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:11389
+msgid "Click a view on the sheet to select it, drag it to move it, double-click it to open it."
+msgstr "Eine Ansicht auf dem Plan anklicken, um sie auszuwählen, ziehen, um sie zu verschieben, doppelklicken, um sie zu öffnen."
+
+#: crates/ui-egui/src/properties.rs:7624
+msgid "Drag to move this layer"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:10401
+msgid "Remove Paint: take the paint off the face you click in the 3D view"
+msgstr "Farbe entfernen: Farbe von der angeklickten Fläche in der 3D-Ansicht abnehmen"
+
+#: crates/ui-egui/src/lib.rs:11016
+msgid "The line of a wall a click anywhere over it measures to. Tab steps to its other lines: its faces, its core's and its layers'. With a dimension selected, it is what a witness line's grip dragged over a wall takes."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 Zoll (19,05 mm) Binderand"
