@@ -109,7 +109,12 @@ the system's title bar, on any system (`own_window::borderless`: no decorations,
 lights either): each draws its own header, whose ground moves the window by the system's own move (`StartDrag`), so the
 system's snapping works, and thin zones along its edges resize it (`BeginResize` on Windows and Linux; macOS can't be asked,
 so there the window follows the pointer, `own_window::resized`). While BIMCraft has the focus its windows lie over the main
-one (`WindowLevel::AlwaysOnTop`); while another app has it they are ordinary windows. A floating view's header has Full Screen,
+one (`WindowLevel::AlwaysOnTop`); while another app has it they are ordinary windows. Their corners are the layout's: in Floating
+each asks the system for round corners when it is made (`egui_winit::round_borderless`, our change to the vendored
+egui-winit: winit's `with_corner_preference`), which Windows 11 gives and no other system has a setting for; in Compact it asks
+for none. The window stays opaque and is painted square, the system cutting the corners, so nothing depends on see-through
+windows, which the processor's renderer can't draw. A dialog drawn inside the main window (the tests) is round in Floating and
+square in Compact by its frame (`popup::studio_frame`). A floating view's header has Full Screen,
 Minimize (the system's), Dock (back onto the tab bar) and Close, and the system's close (Alt+F4, Cmd+W) closes it as Close does; the
 keys typed in it that nothing there took go to the main window's next frame (`BimApp::forwarded`, `raw_input_hook`), so
 shortcuts, Escape and Delete work there too. A dialog in a window of its own is as big as what it holds, measured each frame,
