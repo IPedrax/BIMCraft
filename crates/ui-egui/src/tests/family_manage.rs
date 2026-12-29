@@ -1,5 +1,5 @@
 //! FE-19: the family document's Manage tab. Object Styles, Materials and Project Units are the project's own dialogs, which
-//! say they change the project now (not on Load into Project), and whose changes are the project's steps: the family's Undo
+//! say they change the project (not on Load into Project), and whose changes are the project's steps: the family's Undo
 //! leaves them, the project's takes them back. Object Styles opens at the family's category. Purge Unused takes out of the
 //! family's draft what nothing in it uses, offered unticked, as one step of the family's history.
 use super::family_views::{editor, open};
@@ -23,12 +23,13 @@ fn materials_from_a_family_says_it_changes_the_project_and_its_change_is_the_pro
     let (mut h, _) = open(SHELF, "Shelf");
     manage(&mut h);
     press(&mut h, "Materials");
-    assert!(h.query_by_label_contains("changes the project's materials now").is_some(), "the dialog says so");
+    assert!(h.query_by_label_contains("changes the project's materials when you press OK").is_some(), "the dialog says so");
     let before = h.state().session.model.materials.len();
     press(&mut h, "New");
     press(&mut h, "Custom");
-    assert_eq!(h.state().session.model.materials.len(), before + 1, "a material of the project's, now");
-    press(&mut h, "Close");
+    assert_eq!(h.state().session.model.materials.len(), before, "not before OK");
+    press(&mut h, "OK");
+    assert_eq!(h.state().session.model.materials.len(), before + 1, "a material of the project's");
     // The family's Undo leaves it: it is no step of the family's.
     ctrl_z(&mut h);
     assert_eq!(h.state().session.model.materials.len(), before + 1, "the family's Undo doesn't take it back");
@@ -130,7 +131,7 @@ fn family_manage_screenshots() {
     press(&mut h, "Cancel");
     press(&mut h, "Materials");
     save(&mut h, "materials");
-    press(&mut h, "Close");
+    press(&mut h, "Cancel");
     press(&mut h, "Project Units");
     save(&mut h, "units");
     key(&mut h, Key::Escape);

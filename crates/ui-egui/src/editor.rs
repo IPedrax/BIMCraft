@@ -940,7 +940,7 @@ pub(crate) enum DocTab {
 pub(crate) const PROJECT_NOTE_STYLES: &str =
     msg!("This changes the project's object styles now, not on Load into Project; the project's Undo takes it back.");
 pub(crate) const PROJECT_NOTE_MATERIALS: &str =
-    msg!("This changes the project's materials now, not on Load into Project; the project's Undo takes it back.");
+    msg!("This changes the project's materials when you press OK, not on Load into Project; the project's Undo takes it back.");
 
 impl DocTab {
     /// Its English name, which its panels' keys carry: `tab:family:<name>/<panel>` (`ТЗ-019`).

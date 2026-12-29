@@ -1002,7 +1002,8 @@ mod tests {
         let pts: Vec<P2> = (0..=4 * triangulation::MAX_CORNERS).map(|i| P2(i as f64 * 10.0, (i % 2) as f64 * 5.0)).collect();
         let e = build(&[], &[Line::contour(0.0, pts, false)], &exact()).unwrap_err();
         // Refused up front, before cleaning, crossings or the triangulation look at them.
-        assert!(e.contains("80001") && e.contains("80000") && e.contains("a surface reads"), "{e}");
+        let most = 4 * triangulation::MAX_CORNERS;
+        assert!(e.contains(&(most + 1).to_string()) && e.contains(&most.to_string()) && e.contains("a surface reads"), "{e}");
     }
 
     #[test]

@@ -134,18 +134,42 @@ pub fn shown(m: &Model, ids: &[Id]) -> Option<(Id, [P2; 2])> {
     };
     let level = ids.iter().find_map(on).or_else(|| m.levels().first().map(|(id, _)| *id))?;
     let d = crate::render::plan(m, level, 2000, 2000);
+    drawn(&d, ids).map(|place| (level, place))
+}
+
+/// The view `named` names, by its name (a sheet by its number too), its id or its GUID, as a command's `view` does.
+pub fn view(m: &Model, named: &serde_json::Value) -> Result<Id, String> {
+    crate::commands::view_param("show", m, &serde_json::json!({ "view": named }), true)
+}
+
+/// The rectangle elements `ids` take in the drawing `d`, south-west corner then north-east. None where it draws none of them.
+pub fn drawn(d: &crate::render::Drawing, ids: &[Id]) -> Option<[P2; 2]> {
     let wanted: BTreeSet<Id> = ids.iter().copied().collect();
-    let pts: Vec<P2> = d
-        .prims
-        .iter()
-        .zip(&d.owners)
-        .filter(|(_, o)| o.is_some_and(|o| wanted.contains(&o)))
-        .flat_map(|(p, _)| p.points())
-        .map(|q| d.view.mm(q))
-        .collect();
-    let first = *pts.first()?;
-    let (lo, hi) = pts.iter().fold((first, first), |(lo, hi), q| (P2(lo.0.min(q.0), lo.1.min(q.1)), P2(hi.0.max(q.0), hi.1.max(q.1))));
-    Some((level, [lo, hi]))
+    let owned = d.prims.iter().zip(&d.owners).filter(|(_, o)| o.is_some_and(|o| wanted.contains(&o)));
+    let mut points = owned.flat_map(|(p, _)| p.points()).map(|q| d.view.mm(q));
+    let first = points.next()?;
+    let (lo, hi) = points.fold((first, first), |(lo, hi), q| (P2(lo.0.min(q.0), lo.1.min(q.1)), P2(hi.0.max(q.0), hi.1.max(q.1))));
+    Some([lo, hi])
+}
+
+/// The box round what the 3D view holds of elements `ids`, walls and floors with it, as `query_elements`' `bounds` has them; of what it
+/// holds none of, [`around`].
+pub fn solid(m: &Model, ids: &[Id]) -> Option<[crate::view3d::P3; 2]> {
+    let boxes = crate::view3d::bounds_among(m, &ids.iter().copied().collect());
+    let grown = |[lo, hi]: [crate::view3d::P3; 2], [a, b]: [crate::view3d::P3; 2]| {
+        [std::array::from_fn(|i| f64::min(lo[i], a[i])), std::array::from_fn(|i| f64::max(hi[i], b[i]))]
+    };
+    let held = boxes.into_values().reduce(grown);
+    held.or_else(|| around(m, ids))
+}
+
+/// The rectangle the box round elements `ids` takes in section or elevation `view`: along its line from its start, and up.
+pub fn in_section(m: &Model, view: Id, ids: &[Id]) -> Option<[P2; 2]> {
+    let (v, [lo, hi]) = (m.section_geometry(view)?, solid(m, ids)?);
+    let u = (v.end - v.start).unit();
+    let along = [(lo[0], lo[1]), (lo[0], hi[1]), (hi[0], lo[1]), (hi[0], hi[1])].map(|(x, y)| (P2(x, y) - v.start).dot(u));
+    let (left, right) = along.iter().fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(*x), b.max(*x)));
+    Some([P2(left, lo[2]), P2(right, hi[2])])
 }
 
 #[cfg(test)]
