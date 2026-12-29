@@ -1,8 +1,9 @@
 //! PDF: each source's drawing laid on pages by the page setup, all in one file when the job combines them, with a bookmark
-//! for each source.
+//! for each source, and each section's, elevation's and callout's mark a link to the view it opens ([`links`]).
 
 use super::super::{Content, Ctx, Family, Format, Options, Out, Prepared, Takes};
 use super::styled;
+use crate::export::links;
 use crate::export::page::{Layout, Tile};
 use crate::geom::P2;
 use crate::pdf::{Page, document};
@@ -85,9 +86,12 @@ impl Format for Pdf {
         for (_, paged, ..) in &laid {
             pictures.push(if options.pdf.raster { Some(super::picture::pages(paged, &options.page, ctx)?) } else { None });
         }
+        // Where each view is in the file, for the marks that open it.
+        let printed = links::printed(laid.iter().map(|(item, paged, layout, _)| (item.title.as_str(), &***paged, layout)));
         let mut pages = Vec::new();
         for ((item, paged, layout, restyled), pictures) in laid.iter().zip(pictures) {
             let drawing = restyled.as_ref().unwrap_or(&paged.drawing);
+            let heads = links::heads(paged);
             let mut pictures = pictures.map(Vec::into_iter);
             for (i, tile) in layout.pages.iter().enumerate() {
                 // A source's bookmark is on its first page; a source of many pages has one on each, numbered.
@@ -97,7 +101,9 @@ impl Format for Pdf {
                 };
                 let marks = if options.pdf.cut_marks { cut_marks(layout, tile) } else { Vec::new() };
                 let picture = pictures.as_mut().and_then(Iterator::next);
-                pages.push(Page { drawing, paper: layout.paper, place: Some(paged.place(layout, tile)), title, marks, picture });
+                let place = paged.place(layout, tile);
+                let links = links::links(&heads, &place, &printed);
+                pages.push(Page { drawing, paper: layout.paper, place: Some(place), title, marks, picture, links });
             }
         }
         // No bookmarks for a single page: there is nothing to go to.
@@ -150,6 +156,29 @@ mod tests {
         assert!(count(bytes, "/Dest ") == 2, "a bookmark for each sheet");
         // A3, as the sheets are: 420 × 297 mm.
         assert_eq!(count(bytes, "/MediaBox[0 0 1190.5511 841.8898]"), 2);
+    }
+
+    #[test]
+    fn a_sections_mark_is_a_link_in_a_file_that_has_its_sheet() {
+        let mut s = house();
+        s.script(
+            r#"section {"name": "Cut", "start": [-1000, 3000], "end": [9000, 3000]}
+               place {"sheet": "A102", "view": "Cut"}"#,
+        )
+        .unwrap();
+        let m: Arc<_> = s.model.clone();
+        let sheet = |number: &str| prepare(&m, &m, m.sheet_numbered(number), Takes::Drawing).unwrap();
+        let links = |items: &[Prepared], options: &Options| {
+            let out = Pdf.write(items, options, &Ctx::quiet()).unwrap();
+            count(&out[0].bytes, "/Subtype/Link")
+        };
+        // One at each end of its line.
+        assert_eq!(links(&[sheet("A101"), sheet("A102")], &Options::default()), 2);
+        assert_eq!(links(&[sheet("A101")], &Options::default()), 0, "its sheet isn't in the file");
+        // Pages made pictures have them too.
+        let mut raster = Options::default();
+        raster.pdf.raster = true;
+        assert_eq!(links(&[sheet("A101"), sheet("A102")], &raster), 2);
     }
 
     #[test]
