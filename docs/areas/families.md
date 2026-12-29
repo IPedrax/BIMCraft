@@ -595,6 +595,12 @@ A family placed for itself writes its type's text and URLs (an article number, i
 `BIMCraft_FamilyParameters` on the type object, where its shared nested children write every value; its sizes are its
 body's. An import gives them to each component as project parameters.
 
+**A device of several articles.** A wall switch is bought as a mechanism, a finishing set and a surround plate, each of a catalog of
+its own. Load each catalog as a family, give it its shape and `options: {shared: true}`, and `nest` them in the device; the
+device has a `familytype` parameter for each part (`of`: the parts' category), a type's or a component's, and a nested instance
+`label`led with it. The device carries the plan symbol and the connector, and each part is an element of its own in schedules
+and IFC, with its article number. A `.bimf` holds no materials: send them beside it (`export_assets`).
+
 ## Reference planes
 
 A family's `planes` (`family/planes.rs`) are Revit's reference planes, each a `RefPlane`: the line it was drawn as (`start`,
