@@ -75,6 +75,7 @@ fn a_family_the_project_has_keeps_its_kinds_and_takes_the_rows_values() {
     let r = s.execute("type_catalog", &json!({"path": path, "family": "New", "kinds": {"Gangs": "text"}})).unwrap();
     assert!(r["guessed_kinds"].get("Gangs").is_none());
     assert_eq!(s.model.families["New"].parameters[0].kind, Kind::Text);
+    assert_eq!(s.model.families["New"].category, crate::family::Category::Generic, "as its doc says");
     for (p, says) in [
         (json!({"path": path, "family": "Plate", "category": "outlet"}), "`category`"),
         (json!({"path": path, "types": ["triple"]}), "triple"),
@@ -153,6 +154,43 @@ fn a_placed_familys_words_go_out_to_ifc_on_its_type_and_come_back() {
         back.execute("open", &json!({"path": out})).unwrap();
         let held = back.model.elements.values().filter_map(|e| e.params()?.get("Article")).filter(|v| *v == "900-20000").count();
         assert_eq!(held, 2, "each component reads its type's: {category}");
+    }
+}
+
+#[test]
+fn a_device_picks_its_parts_from_catalogs_and_each_keeps_its_article_number() {
+    let dir = tempfile::tempdir().unwrap();
+    let plates = file(dir.path(), "Plates.txt", PLATES);
+    let keys = file(dir.path(), "Keys.txt", ";Article##OTHER##\nrocker;700-1\nknob;700-2\n");
+    let mut s = Session::new();
+    let mut device = json!({"name": "Device", "category": "switch", "types": {"A": {}}});
+    s.execute("family", &device).unwrap();
+    for (name, path, code) in [("Plates", &plates, "box(p.Width, 10, 80)"), ("Keys", &keys, "box(50, 12, 50)")] {
+        s.execute("type_catalog", &json!({"path": path, "family": name})).unwrap();
+        s.execute("model_by_code", &json!({"family": name, "code": code})).unwrap();
+        s.execute("family", &json!({"name": name, "options": {"shared": true}})).unwrap();
+        let part = dir.path().join(format!("{name}.bimf"));
+        s.execute("family", &json!({"name": name, "save": part})).unwrap();
+        s.execute("family", &json!({"name": "Device", "nest": {"path": part, "name": name}})).unwrap();
+    }
+    let pick = |family: &str, ty: &str| json!({"family": family, "type": ty});
+    device["parameters"] = json!([
+        {"name": "Plate", "kind": "familytype", "of": "generic", "instance": true, "value": pick("Plates", "single - white")},
+        {"name": "Key", "kind": "familytype", "of": "generic", "value": pick("Keys", "rocker")}]);
+    device["types"] = json!({"A": {"Key": pick("Keys", "rocker")}, "B": {"Key": pick("Keys", "knob")}});
+    device["nested_instances"] = json!([{"family": "Plates", "type": "single - white", "label": "Plate"},
+        {"family": "Keys", "type": "rocker", "label": "Key"}]);
+    s.execute("family", &device).unwrap();
+    s.execute("component", &json!({"family": "Device", "type": "A", "at": [0, 0]})).unwrap();
+    let other = json!({"Plate": pick("Plates", "double - white")});
+    s.execute("component", &json!({"family": "Device", "type": "B", "at": [500, 0], "params": other})).unwrap();
+    let list = s.execute("schedule", &json!({"name": "Order", "category": "components", "fields": ["Family", "Article"]})).unwrap();
+    let out = dir.path().join("out.ifc");
+    s.execute("save", &json!({"path": out})).unwrap();
+    let ifc = std::fs::read_to_string(&out).unwrap();
+    for article in ["700-1", "700-2", "900-10000", "900-20000"] {
+        assert!(list["rows"].to_string().contains(article), "{article}: {}", list["rows"]);
+        assert!(ifc.contains(&format!("IFCTEXT('{article}')")), "{article}");
     }
 }
 
