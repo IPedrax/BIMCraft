@@ -7802,7 +7802,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 54 a railing on one storey of a stair, and round its well and the opening at the top.
     // 55 railing panels of welded wire.
     // 56 the building code's guards, and more of its handrails' rules.
-    assert_eq!(FORMAT, 56);
+    // 59 more than one kind of post in a railing type.
+    assert_eq!(FORMAT, 59);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

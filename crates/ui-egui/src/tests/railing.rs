@@ -1,6 +1,7 @@
 //! Railings in the desktop: Edit Railing (its parts, its fixed size) and the screenshots of it.
 
 use super::*;
+use bimcraft_core::model::{PostKind, PostStand};
 
 /// Edit Railing for the project's plain railing type, "Railing - 1000mm", open over its Type Properties.
 fn edit_railing(h: &mut Harness<BimApp>) {
@@ -72,6 +73,39 @@ fn balusters_are_spaced_by_one_choice_that_shows_its_own_rows() {
     assert_eq!(baluster(&h), (0, false));
 }
 
+/// + Post again adds a second kind, at the start, as the usual one is; it is made bigger and stands where it is ticked.
+#[test]
+fn a_second_kind_of_post_is_added_at_the_start_and_stands_where_it_is_ticked() {
+    let mut h = app(BOX);
+    edit_railing(&mut h);
+    press(&mut h, "+ Post");
+    assert!(h.query_by_label("Stands at").is_none(), "the usual post stands everywhere");
+    press(&mut h, "+ Post");
+    assert!(h.query_by_label("Start Post").is_some() && h.query_by_label("Stands at").is_some());
+    assert!(h.query_by_label("Most space between").is_none() && h.query_by_label("Line up with steps").is_none());
+    // Its places are the first four boxes: the one it has stays, as it stands somewhere; another may be ticked.
+    let tick = |h: &mut Harness<BimApp>, k: usize| {
+        h.get_all_by_role(Role::CheckBox).filter(|c| c.accesskit_node().label().is_none()).nth(k).unwrap().click_accesskit();
+        h.run();
+    };
+    tick(&mut h, 0);
+    tick(&mut h, 2);
+    press(&mut h, "Apply");
+    let kinds = |h: &Harness<BimApp>| -> Vec<(String, Vec<PostStand>, f64)> {
+        let posts = &h.state().session.model.types.railing["Railing - 1000mm"].posts;
+        posts.iter().filter(|p| p.kind == PostKind::Post).map(|p| (p.name.clone(), p.stands.clone(), p.spacing)).collect()
+    };
+    let first = ("Post".to_string(), vec![], 1200.0);
+    assert_eq!(kinds(&h), [first.clone(), ("Start Post".to_string(), vec![PostStand::Start, PostStand::Landings], 0.0)]);
+    // The next ones take what is left, until nothing is.
+    press(&mut h, "+ Post");
+    press(&mut h, "Duplicate");
+    press(&mut h, "+ Post");
+    press(&mut h, "Apply");
+    let all = kinds(&h);
+    assert_eq!(all.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["Post", "Start Post", "End Post", "Corner Post"]);
+}
+
 /// What Edit Railing looks like: `BIMCRAFT_RAILING_DUMP=<folder>` writes it with a rail, a post and a baluster picked, in
 /// the three looks.
 #[test]
@@ -85,7 +119,8 @@ fn edit_railing_screenshots() {
         }
         edit_railing(&mut h);
         press(&mut h, "+ Post");
-        for (pick, name) in [("Top Rail", "rail"), ("Post", "post"), ("Baluster", "baluster")] {
+        press(&mut h, "+ Post");
+        for (pick, name) in [("Top Rail", "rail"), ("Post", "post"), ("Start Post", "start-post"), ("Baluster", "baluster")] {
             press(&mut h, pick);
             h.run_steps(6);
             h.render().unwrap().save(std::path::Path::new(&folder).join(format!("railing-{name}-{look}.png"))).unwrap();

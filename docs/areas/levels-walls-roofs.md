@@ -944,7 +944,10 @@ stands at the railing's start and end (unless `skip_ends`), at corners of 30 deg
 pieces), where each landing starts, turns and ends (unless `skip_landings`; one only on a landing too short for both, at
 its corner), on each flight's first and last step with `flight_ends`, and with `steps` on every so many steps, the count
 starting again after each post; between, off the steps it lines up with, at most `spacing` apart. A panel's bottom follows
-the nosing line, not the rail's (which runs higher where it joins two heights). A type has one kind of post; balusters are
+the nosing line, not the rail's (which runs higher where it joins two heights). A type has one usual kind of
+post, and others with places of their own (`PostPart.stands`: `start`, `end`, `landings`, `corners`; `railings/posts.rs`), a
+bigger newel at a stair's foot say: each place is one kind's, the usual one stands wherever no other does and alone has a
+spacing, and of two that would run into each other the one at the railing's start or end stays. Balusters are
 spread evenly in each bay, or their spacing apart from its start, centre or end (`justify`), moved by `shift`, or one only
 (`single`), or `per_tread` to a tread. Edit Railing asks which as one choice, Space by (Distance, Number per tread, One in each bay;
 `SpaceBy`), and shows only the rows of the one picked. A railing's `flip` mirrors every offset. In plan each part is drawn as it covers the floor, those under the cut
