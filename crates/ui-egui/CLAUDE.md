@@ -95,6 +95,7 @@ One line per module: what it owns. Read the module's file and, for the areas it 
 - `rehost.rs`: Pick New Host in plans, with snapshot-bound previews and commits through the shared command ([desktop](../../docs/areas/desktop.md)).
 - `background_grid.rs`: the view/template grid editor and canvas layer.
 - `length.rs`: a length's field, in the project's units ([lengths in fields](../../docs/areas/desktop.md#lengths-in-fields)): a new one uses `length::model`, or `length::paper` for a size on a sheet.
+- `editor/formula_cell.rs` displays formula suggestions in Family Types and handles keyboard and pointer selection.
 - `editor/typed.rs`: a sketch's lengths typed in the Family Editor.
 - `underlay.rs`: a view's underlay on screen: made on its own worker after the view, kept on the card, snapped to; Properties' Underlay group, Underlay Settings, and its Move and Rotate ([views and graphics](../../docs/areas/views-and-graphics.md#underlays)).
 - `welcome.rs`: the pages a newcomer steps through the first time, each choice live on the window ([the desktop](../../docs/areas/desktop.md#the-welcome)).
