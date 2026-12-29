@@ -471,6 +471,7 @@ dependencies = [
  "encoding_rs",
  "flate2",
  "getrandom 0.4.4",
+ "harfrust 0.15.0",
  "hayro",
  "image-webp",
  "jpeg-encoder",
@@ -488,6 +489,7 @@ dependencies = [
  "tempfile",
  "tiny-skia 0.11.4",
  "ttf-parser",
+ "unicode-general-category",
  "zip",
  "zune-core",
  "zune-jpeg",
@@ -1539,6 +1541,19 @@ dependencies = [
  "bytemuck",
  "read-fonts 0.41.0",
  "smallvec",
+]
+
+[[package]]
+name = "harfrust"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "865dcc4105d51c323d8fedbb2d75b5e9c8ecddf5613f74c82f851d0afbc97114"
+dependencies = [
+ "bitflags 2.13.2",
+ "bytemuck",
+ "read-fonts 0.46.0",
+ "smallvec",
+ "yoke",
 ]
 
 [[package]]
@@ -2909,7 +2924,7 @@ version = "0.12.0"
 source = "git+https://github.com/anomalyco/rune?rev=f9281c3e927923f867527a4f38ad917367c78f6a#f9281c3e927923f867527a4f38ad917367c78f6a"
 dependencies = [
  "fontique",
- "harfrust",
+ "harfrust 0.12.0",
  "hashbrown 0.17.2",
  "icu_locale_core",
  "icu_normalizer",
@@ -4622,6 +4637,12 @@ dependencies = [
  "tempfile",
  "windows-sys 0.61.2",
 ]
+
+[[package]]
+name = "unicode-general-category"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0b993bddc193ae5bd0d623b49ec06ac3e9312875fdae725a975c51db1cc1677f"
 
 [[package]]
 name = "unicode-ident"

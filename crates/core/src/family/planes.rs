@@ -820,3 +820,21 @@ impl Family {
         Ok(())
     }
 }
+
+/// Each of `new` without an id of its own taking those of the plane of `old` it is: the one of its name where it has one, else
+/// the one that says the same ([`crate::library::keep_known_parts`]).
+pub fn keep_planes(old: &[RefPlane], new: &mut [RefPlane]) {
+    let same = |a: &RefPlane, b: &RefPlane| {
+        if !a.name.is_empty() || !b.name.is_empty() {
+            return a.name == b.name;
+        }
+        (a.start, a.end, a.up, a.reference) == (b.start, b.end, b.up, b.reference)
+    };
+    crate::library::keep_known_parts(old, new, same, |_, _| false);
+}
+
+/// [`keep_planes`] for reference lines, which have no names.
+pub fn keep_ref_lines(old: &[RefLine], new: &mut [RefLine]) {
+    let same = |a: &RefLine, b: &RefLine| (a.start, a.end, &a.host, a.reference) == (b.start, b.end, &b.host, b.reference);
+    crate::library::keep_known_parts(old, new, same, |_, _| false);
+}

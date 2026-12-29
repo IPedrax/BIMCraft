@@ -117,8 +117,10 @@ pub static ALL: &[Capability] = &[
             "stair_opening",
             "stair_solve",
             "stair_check",
+            "stair_dimensions",
             "guard_check",
             "stair_storeys",
+            "stair_numbers",
             "stair_display",
             "ramp",
             "railing",
@@ -368,8 +370,8 @@ pub static ALL: &[Capability] = &[
     Capability {
         topic: "materials",
         question: "How do I set materials, colours and paint?",
-        commands: &["material", "standard_color", "paint"],
-        docs: &["docs/areas/materials.md"],
+        commands: &["material", "material_priorities", "materials_used", "standard_color", "paint"],
+        docs: &["docs/areas/materials.md", "docs/areas/material-priorities.md"],
     },
     Capability {
         topic: "parameters",
@@ -466,6 +468,9 @@ pub static ALL: &[Capability] = &[
         commands: &[
             "text",
             "text_type",
+            "find_replace",
+            "check_spelling",
+            "spelling_words",
             "detail_line",
             "line_style",
             "line_pattern",

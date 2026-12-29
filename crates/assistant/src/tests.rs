@@ -1288,3 +1288,12 @@ fn a_chat_is_written_into_a_folder_by_its_projects_path_read_back_and_removed() 
     big.set_len(crate::saved::MAX_SAVED + 1).unwrap();
     assert!(crate::saved::read(&dir.path().join("big"), a).is_none());
 }
+
+#[test]
+fn the_assistant_makes_a_family_with_model_by_code() {
+    let at = crate::SYSTEM.find("make a family").expect("the system prompt says how to make a family");
+    let recipe = &crate::SYSTEM[at..];
+    for step in ["family {", "model_by_code {", "dry_run", "component {"] {
+        assert!(recipe.contains(step), "the recipe names `{step}`: {recipe}");
+    }
+}

@@ -5,7 +5,10 @@ Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the
 Levels have elevations, and each is a plane over its `extent` (`Model::level_extent`; without one, `Model::model_extent`):
 sections and elevations draw a level over as much of its extent as they see, and the 3D view outlines it, depth-tested and
 picked as the level; unselected, its two edges nearer the camera are left out. Its name goes on a `view3d::LevelHead`, an
-unseen vertical plane past the right end of its far edges, where an elevation marker family will stand. Selected alone, a
+unseen vertical plane past the right end of its far edges, where an elevation marker family will stand. The head is a size
+in the model, not on paper as a plan's is: its lettering is a hundredth of the largest level plane's diagonal tall, at least
+100 mm (`view3d::head_unit`), the same for every level and whatever the zoom, so it grows and shrinks with the model as the view
+zooms, and a section box doesn't shrink it. Selected alone, a
 level's ends in a section are grips (`Model::level_extent_along`) and so are its plane's edge middles in 3D
 (`geom::edge_grips`, `Camera::on_plane`); both run `modify {extent}`.
 A section or an elevation cropped shows its line's length and its crop's heights; uncropped, everything along its line
@@ -140,7 +143,7 @@ the run would have; a run with no room for its returns stays square. `start_offs
 the wall's start and end (`wall_sweep_extent`, Revit's drag of a sweep's end), measured along the face the sweep runs on
 (`sweeps::run_length`), which a corner's join takes past the location line; its returns go with its ends, and only an
 end at the wall's own end mitres. `wall_sweep` and `wall_sweep_extent` refuse offsets that leave the sweep no length; a wall
-shortened under them after is no error, and the sweep isn't built until it fits again. In the same way `wall_sweep` and `wall_sweep_set` refuse a horizontal sweep whose profile misses the wall's height, wholly over its top or under its base (`sweeps::on_wall`: a cornice on the top or a band hanging under the base touches it), and a wall lowered or raised after leaves it unbuilt, never floating, until it is on the wall again. `wall_sweep_set` changes a placed sweep as Revit's Wall Sweeps in Properties: its profile and type, Offset From Wall (`offset`), Offset From Level (`height`, or `along` of a vertical one), its face, flip and material, and its Comments and Mark, keeping its id and GUID. A vertical sweep (`vertical`, `along`: Revit's Vertical placement) runs up the face from the
+shortened under them after is no error, and the sweep isn't built until it fits again. In the same way `wall_sweep` and `wall_sweep_set` refuse a horizontal sweep whose profile misses the wall's height, wholly over its top or under its base (`sweeps::on_wall`: a cornice on the top or a band hanging under the base touches it), and a wall lowered or raised after leaves it unbuilt, never floating, until it is on the wall again. Both refuse a sweep where the wall has the same one in the same place (`WallSweep::doubles`: profile, type, face, offset, flip and height, or `along`, over some of the same length, whatever the material); a double from an older file stays, and can be moved or taken off. Wall: Sweep's click goes further, since a second one lands on the front of the first sweep: nearer than the profile is tall (`sweeps::lies_on`) it adds nothing and says so. `wall_sweep_set` changes a placed sweep as Revit's Wall Sweeps in Properties: its profile and type, Offset From Wall (`offset`), Offset From Level (`height`, or `along` of a vertical one), its face, flip and material, and its Comments and Mark, keeping its id and GUID. A vertical sweep (`vertical`, `along`: Revit's Vertical placement) runs up the face from the
 wall's base to its top where the location line is `along` from the wall's start, the profile's +y the wall's own way, both
 ends square (`sweeps::vertical`); it has no returns or offsets, never mitres, and isn't built while it stands past a
 shortened wall's end, rather than refusing the edit; a door's or window's hole its origin line crosses, more than
@@ -177,7 +180,7 @@ height on the face it is on (`sweeps::preview`, the same mesh the wall will draw
 Options Bar (`sweeps::profiles`); a click runs `wall_sweep`. Horizontal or Vertical (`sweep_vertical`). In a section or an elevation (`section.rs`) it places on the face the
 cursor's ray into the view meets first (`sweeps::wall_on_ray`), of the walls the view shows (the one the picture has under
 the cursor, else any the view doesn't hide) and each face as far as it runs, shown and placed the same way. Modify Returns and
-Add/Remove Walls work in 3D views; in a section their prompt says so. After the first click the
+Add/Remove Walls work in the same views ([the tools that pick by a view's camera](desktop.md#tools-that-pick-by-a-views-camera)). After the first click the
 sweep's height in the model is held for the walls clicked after it, so their corners meet, until Restart Wall Sweep (Place
 Wall Sweep's Placement panel, with Horizontal and Vertical). A click on a sweep in Modify selects it with its wall
 (`walls/sweep_ends.rs`'s `which`; a vertical one where it stands up the face), lit alone, and brings Modify | Wall Sweeps (`orbit/sweep_edit.rs`): Add/Remove Walls runs
@@ -185,7 +188,7 @@ the same sweep along a wall clicked, at the same height, or takes it off a wall 
 Options in the Options Bar (Straight Cut or Return, and the Angle, as Revit's), marks the free end of the sweep nearest the cursor (`sweep_ends::ends`: each
 piece's two ends, where they stand, which way they point out, whether they are free and returned; vertical sweeps have
 none), the pointer a utility-knife cutter drawn in code, and a click runs `wall_sweep_returns` for that end at the Angle; Esc
-goes back to the sweep selected. A selected sweep's ends at the wall's start and end have grips; a drag along the wall runs
+goes back to the sweep selected. A selected sweep's ends at the wall's start and end have grips in a 3D view; a drag along the wall runs
 `wall_sweep_extent`, shortening or lengthening it, its return going with it; dragged past the other end it goes on past
 it, as in Revit, and the sweep runs between the two, but the two ends never meet in one point (within 1.6 mm). Delete with
 a sweep picked takes that sweep off, never the wall (`wall_sweep_remove`). While a sweep is in hand the Properties palette is its own, laid out as Revit's for a Wall Sweep (`sweep_properties`): the type selector (Wall Sweep over its "Family : Type"), Wall Sweeps (1) and Edit Type (its profile family's type), then Constraints (Offset From Wall, its wall's Level read only, Offset From Level or Distance Along Wall of a vertical one), Dimensions (Length, read only), Identity Data (Comments and Mark, `WallSweep::comments` and `mark`), Phasing (its wall's phases, read only) and Other (Face, Flip, Material, By Wall the wall's look); each change is one `wall_sweep_set`. In Modify the sweep under the pointer lights alone, over its wall, as Revit preselects it (`sweep_edit::hovered_sweep`); Tab goes on to the wall, and a click then takes the wall. In the 3D view the house and the navigation bar go under the Options Bar where it reaches over the house (`nav_corner`).
@@ -273,7 +276,7 @@ the profile family or of the fascia type follows, and Purge keeps a fascia type 
 the desktop, Roof on the ribbon is one button, as Revit's: its kinds are under its name (Roof by Footprint, Roof by
 Extrusion, Roof by Face, a rule, Roof: Fascia), with no button of its own for Roof by Extrusion, and the Build panel's list
 and BIMCraft's Tools palette, which have no drop-down, list each as a row, Roof by Face after Roof by Extrusion. Roof:
-Fascia works in a 3D view
+Fascia works in a 3D view, a section or an elevation
 (`orbit/fascias.rs`): the level eave nearest the cursor, within 10 pixels (`fascia::eave_at`), over both of the eave's lines
 (its underside and its top, as Revit offers a roof edge's two), lights along the whole eave in the canvas's pre-selection
 colour, as Revit lights what a click picks, with no halftone. The Type Selector picks the fascia type and Edit Type sets its
@@ -355,7 +358,7 @@ switch, as in Revit. They draw, cut and are checked as fascias are (`gutter::che
 `MAX_GUTTER_TRIANGLES`). Gutters are Roofs > Gutters (`roofgutter`), a subcategory a view shows or hides as Revit's
 (`Look::gutters_hidden`, the pieces packed as `visibility::GUTTER`), and `schedule {category: gutter}` lists them, a row for
 each (type, length, mark, roof, level). In the desktop, Roof: Gutter is the row after Fascia under Roof
-(`orbit/gutters.rs`): the edge nearest the cursor (`gutter::host_at`), a roof's eave at its underside or top or any edge of
+(`orbit/gutters.rs`), and works in the same views: the edge nearest the cursor (`gutter::host_at`), a roof's eave at its underside or top or any edge of
 a fascia, lights along its whole length in the pre-selection colour, as Fascia's does, with no halftone. The Type Selector
 picks the gutter type and Edit Type sets its Profile and Material (Gutter Type Properties); the Options Bar has nothing of
 its own, as Revit's. The first click starts a gutter of that type on that edge and the clicks after add their eaves to it,
@@ -365,7 +368,7 @@ the error colour and takes it off. Each end that isn't mitred is closed by an en
 trough, and only where it is a fair share of the profile's height), so a profile drawn solid, or upside down, has none. There
 is no setting for it. A new project has four gutter types in copper (`gutter/starters.rs`): Half Round 5 in, the first and so
 the tool's default, Half Round 6 in, K-Style 5 in and K-Style 6 in. A project without them
-takes them with `gutter_starters`, which the tool's first click runs where the project has no gutter type. A click on a placed gutter in the 3D view picks it and
+takes them with `gutter_starters`, which the tool's first click runs where the project has no gutter type. A click on a placed gutter in one of these views picks it and
 not its roof (`gutter::which`), as a fascia is picked: its Properties, the two flips, and
 Delete, which takes it alone and leaves nothing selected. It lights under the pointer in place of its roof, and Tab goes on to
 the roof. A note says how many downspouts went with a gutter. The tool
@@ -390,7 +393,7 @@ the copy's roof and wall; two can't be placed within a pipe's width of each othe
 with its roof when that is deleted, and stays out of groups. Its type (`types.downspout`)
 is round or rectangular, a size and a material; a new project has Round 3 in. It draws in 3D, sections and plans, is a
 category of its own with a schedule (type, level, length, mark), and exports as an IfcPipeSegment. In the desktop, Roof:
-Downspout follows Gutter under Roof (`orbit/downspouts.rs`): in a 3D view the line it will run down lights where the cursor
+Downspout follows Gutter under Roof (`orbit/downspouts.rs`): in a 3D view, a section or an elevation the line it will run down lights where the cursor
 is on a gutter, and a click places it. Left out: hangers and straps, conductor heads, any sizing or slope check, drains
 beyond the foot, and trim or sweeps on the wall in its way.
 
@@ -401,8 +404,9 @@ boundary + openings, level?, type?, offset?, slope?, arrow?}` makes one: `sketch
 Revit's Pick Roof Edges and Pick Walls, each loop a list of picks (`{roof, edge}`, `{wall, face?}` with `face` a wall's
 `exterior-finish` by default, `interior-finish` or a core face, or a drawn `[[x,y],[x,y]]`), each pick the line it lies on,
 trimmed to meet the next (`soffit::lines_of_loops`), so the roof's edges and the walls' outer faces make a ring with the
-house as its hole. Without `offset`, a soffit picked on a roof hangs at the underside of the first eave picked
-(`soffit::eave_offset`), else at its level. It slopes as a floor does: `slope` degrees along a slope `arrow`, or a sketch line with `defines_slope`
+house as its hole. Without `offset`, a soffit picked on a roof has its top at the underside of the first eave
+picked (`soffit::eave_offset`), its underside its thickness lower, plumb (`soffit::under_eave`), so the board is under the
+rafter tails; else it is at its level. It slopes as a floor does: `slope` degrees along a slope `arrow`, or a sketch line with `defines_slope`
 and `slope`, made into an arrow from its middle square across it into the outline (`soffit::arrow_of`); its slab is its
 thickness plumb over its underside, so thicker in plan by 1 / cos of the slope, and its slope is at most `MAX_SLOPE`, as a roof's.
 As Revit locks only the lines Pick Roof Edges and Pick Walls make, a line is locked only when it was picked (each pick of
@@ -414,6 +418,8 @@ eaves on one line); Edit Boundary keeps the locks of the lines it keeps (by thei
 and adds those `picked` names, and `modify {locks}` takes locks off, as Revit's padlock opens. After every command
 (`soffit::keep`, from the engine) a locked line is moved onto where its host is now and its neighbours run on along
 themselves to meet it again, so the soffit follows the roof and walls it was picked on; undo takes both back together. A
+soffit locked to an eave goes up and down with that eave (`eave_rise`: the roof's offset, its level or its slope changed),
+its height under the eave whatever it was: a typed height, or another type's thickness, doesn't unhook it. A
 soffit moved or redrawn by the command keeps only the locks that still hold; one the command made (a copy, a paste) keeps
 each lock that still lies along its host, takes the edge or face it lies along now (the roof copied with it), or lets go,
 and is never pulled back to the original's roof. A wall flipped keeps the soffit on the side it was on: the lock names the
@@ -427,17 +433,19 @@ Insert from File take it; groups don't (it follows its hosts). A floor plan draw
 passes through it and seen below the cut, down to the view depth; a ceiling plan draws it over the cut up to the range's
 top; the 3D view draws its slab in the ceiling colour; IFC writes an `IfcCovering` of `.USERDEFINED.` type `Soffit` with
 its covering quantities; schedules list it as "soffit". In the desktop, Roof: Soffit (under Roof, after Roof: Fascia) opens
-Create Soffit Boundary at once in a plan or a ceiling plan, with the Draw panel, Pick Walls and Pick Roof Edges: the roof
+Create Soffit Boundary at once in a plan or a ceiling plan, on Pick Roof Edges where the project has a roof, with the Draw
+panel, Pick Walls and Pick Roof Edges: the roof
 edge nearest the pointer (`soffit::roof_edge_near`, any edge, eave or rake) lights along its whole length in the
 pre-selection colour, a 6 px strip with a halo and no halftone, and a click puts a line on it; Finish sends the lines Pick
 Walls and Pick Roof Edges made as `picked` (a line drawn along an edge is not locked, as in Revit). Boundary Line and Slope
 Arrow head the Draw panel, as Revit's: Slope Arrow draws the sketch's arrow, tail then head, at the Options Bar's Slope, and
 Finish sends it as `arrow` and `slope` (Edit Boundary as a `modify` after). The Options Bar has the Height Offset From Level,
-which the first eave picked sets to its underside until a height is typed in that sketch (an eave picked at another height
+which the first eave picked sets, the board under it, until a height is typed in that sketch (an eave picked at another height
 says so; the next sketch starts at 0 again),
 and the Type Selector the soffit types; Finish makes it, and Edit Boundary redraws it. A wall picked across
 two roof edges that the eave between them already joins runs on to both, and they are cut there (`Sketch::close_on_roof`), so
-one eave's strip closes without trims. Started in a 3D view or a section, the tool says in the error box to open a plan. Revit's sketch padlocks: the line
+one eave's strip closes without trims. Finish says so when the soffit is outside the plan's view range
+(`render::soffit_in_range`), as most over the cut are. Started in a 3D view or a section, the tool says in the error box to open a plan. Revit's sketch padlocks: the line
 just picked and each line selected that lies along a roof's edge or a wall's face shows a padlock beside its middle, shut
 when locked (Pick Roof Edges' and Pick Walls' lines come in shut while the Options Bar's Lock is on; a drawn line comes in
 open), and what it lies along drawn dashed (`soffit::reference_of`); a click opens or shuts it, Finish locks the shut ones,
@@ -944,7 +952,12 @@ stands at the railing's start and end (unless `skip_ends`), at corners of 30 deg
 pieces), where each landing starts, turns and ends (unless `skip_landings`; one only on a landing too short for both, at
 its corner), on each flight's first and last step with `flight_ends`, and with `steps` on every so many steps, the count
 starting again after each post; between, off the steps it lines up with, at most `spacing` apart. A panel's bottom follows
-the nosing line, not the rail's (which runs higher where it joins two heights). A type has one kind of post; balusters are
+the nosing line, not the rail's (which runs higher where it joins two heights). A type has one usual kind of
+post, and others with places of their own (`PostPart.stands`: `start`, `end`, `landings`, `corners`; `railings/posts.rs`), a
+bigger newel at a stair's foot say: each place is one kind's, the usual one stands wherever no other does and alone has a
+spacing, and of two that would run into each other the one at the railing's start or end stays,
+else the one listed first. A post taken out or moved by hand stays so when another kind takes its place (`railings::hand::carried`);
+its height, material and values wait for its own kind. Balusters are
 spread evenly in each bay, or their spacing apart from its start, centre or end (`justify`), moved by `shift`, or one only
 (`single`), or `per_tread` to a tread. Edit Railing asks which as one choice, Space by (Distance, Number per tread, One in each bay;
 `SpaceBy`), and shows only the rows of the one picked. A railing's `flip` mirrors every offset. In plan each part is drawn as it covers the floor, those under the cut
@@ -1069,7 +1082,23 @@ treads between the boards; open, cut under the treads, the risers mitred to it; 
 stair's `swap_stringers` has them the other way round, so one type does for both hands, and mirroring or flipping a stair
 sets it, so the side that was open stays open. Past an open side a tread stands out `nosing_return`, its nosing (in its
 `finish_profile`) carried round that end and run back as far past the riser over it, with the `nosing_cove` under it
-(`stairs/treads.rs`). Winders and curved flights have the open side but no returns yet: their treads end flush. A landing over
+(`stairs/treads.rs`). Winders and curved flights have the open side but no returns yet: their treads end flush. Between closed
+stringers a type's `pan` makes its treads and landings pans of steel sheet that thick, filled level (`fill_material`), with
+`tread_thickness` the pan and its fill together and the riser a plate leaning out by the `nosing`; `stringer_web` and
+`stringer_flange` make its stringers channels, toes out, their depth square to the slope (`stairs/pan.rs`, kept with the shaped treads;
+the fill has a role of its own, `Role::Fill`, so 3D, sections and IFC give it its material). In Type Properties a steel pan stair is a Construction
+of its own, Steel Pan on Stringers (`stairtype.rs`): it shows the pan's, the plate's and the channels' rows and the Fill Material,
+leaves out the rows a pan has nothing for, and OK sends `construction` stringers with the sides closed and those sizes at 0; another
+Construction sends `pan` 0. A type's `strip_width` puts a contrast strip on every tread's and landing's front edge, `strip_setback` back from it, or with
+`strip_ends` on each flight's first and last step only (`stairs/strip.rs`): a thin solid (`Role::Strip`) of its `strip_material`,
+stopped between closed stringers, which plans draw as its two lines and IFC gives as a covering.
+The dialog's Contrast Strip group holds the strip's width and, once it has one, its setback, material and the first-and-last-
+step tick box. Number Stairs is in the Circulation panel's list and the Tools palette (`BimApp::number_stairs`); Dimension
+Stair is on Modify | Stairs and in a selected stair's right-click menu, in a plan, a section or an elevation
+(`BimApp::dimension_stair`); and a dimension's Properties have Show Steps where `stairs::measure::countable` says it has
+steps to count.
+`stairs::landing_stringers` leaves out the
+stretch of a landing's edge a flight meets, and mitres corners. A landing over
 an open side has its stringer under it, and the nosing and the cove go on round its edge there in one piece with the front the
 flight climbs onto, as far as the next flight (`stairs/trim.rs`, `fronts`; the cove where `landing_stringers` gives it a board
 to stand against). The nosing and the cove may each be drawn by a profile family (`nosing_profile`, `cove_profile`), carried along the
@@ -1088,9 +1117,18 @@ Display row of a plan's Properties opens a dialog of By Type and the three level
 holds it too (`template {stairs}`, taken `from` a plan) and controls it as a setting of its own (`controls`' `stairs`,
 `Group::Stairs`, plans only, apart from its categories): a plan following it shows its stairs as it says and greys its row,
 and View Templates has the template's own Stair Display row. A stair's plan edges are
-references a dimension measures to (`Face::Edge`, `stairs::reference_edges`). IFC writes a stair's flights, landings, stringers
+references a dimension measures to (`Face::Edge`, `stairs::reference_edges`). Its flights' feet, heads and clear sides and the
+place its headroom is least are references by name (`Face::Stair`, `stairs/measure.rs`), which hold as risers come and go and
+which a section or an elevation measures too. A dimension with `steps` reads what lies between two of them, `12 risers at
+6 7/8" = 6' 10 1/2"`, or treads in plan, and only the length where the steps aren't of one size; a size that doesn't
+make the total as shown has one more decimal, or `±` in fractions of an inch; a count too long for its flight
+breaks onto two lines, then three, level beside a height, then leaves its length out (`render/dimensions.rs`, `numbers`). `stair_dimensions` places them
+all in a plan, a section or an elevation, and never one the view has. IFC writes a stair's flights, landings, stringers
 (`IfcMember .STRINGER.`) and finishes as its type builds them, with `Pset_StairCommon`, `Pset_StairFlightCommon`, the flights'
-lengths and `BIMCraft_Stair` (the stair and its type as JSON), which an import makes a stair again. `stair_storeys` makes a
+lengths and `BIMCraft_Stair` (the stair and its type as JSON), which an import makes a stair again. `stair_numbers` numbers the stairs, `Stair 1`,
+`Stair 2`, from the lowest up and in reading order; the number is the stair's Mark, so tags read it, and once stairs have
+numbers a new one gets the next, and so does a copy (`numbers::copied`, after every command) and each instance's of a group, the
+Mark varying by group instance (`stairs/numbers.rs`). `stair_storeys` makes a
 multistorey stair a stair for each storey; `stair_sketch {back}` makes a converted stair the stair it was (`Stair::unsketched`).
 A project's **building code** is the rules its stairs are held to (the codes, their sources, a project's own, XML, and the
 rule that every check is fast and spatial: [building codes](building-codes.md)): a new stair starts with its riser, going and
