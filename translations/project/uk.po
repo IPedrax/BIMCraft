@@ -1163,7 +1163,7 @@ msgstr "ЕЛЕМЕНТИ"
 
 #: crates/core/src/revisions/systems.rs:18
 msgid "Main"
-msgstr ""
+msgstr "Основна"
 
 #: crates/core/src/routing/starters.rs:747
 msgid "Main Diameter"
@@ -1766,7 +1766,7 @@ msgstr "Хмара змін"
 
 #: crates/core/src/schedule/register.rs:18
 msgid "Revision Register"
-msgstr ""
+msgstr "Реєстр змін"
 
 #: crates/core/src/schedule.rs:924
 msgid "Revision Schedule"

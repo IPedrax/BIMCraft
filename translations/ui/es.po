@@ -225,6 +225,10 @@ msgstr ""
 msgid "1 up for every {} along ({}°)"
 msgstr ""
 
+#: crates/ui-egui/src/revisions/numbering.rs:125
+msgid "1, 2, 3"
+msgstr ""
+
 #: crates/ui-egui/src/classification.rs:387
 msgid "1. Load the tables you hold, from their .csv or .xlsx. BIMCraft ships none."
 msgstr ""
@@ -834,6 +838,10 @@ msgstr ""
 msgid "A line-based detail item is drawn at the model's size, its Length the distance between its points."
 msgstr ""
 
+#: crates/ui-egui/src/revisions/numbering.rs:127
+msgid "A list of values of your own"
+msgstr ""
+
 #: crates/ui-egui/src/coordinates.rs:351
 msgid "A location needs a name."
 msgstr "Una ubicación necesita un nombre."
@@ -968,7 +976,7 @@ msgstr ""
 msgid "A number you type or a parameter's; or a spacing, center to center, that sets how many the reach takes: the fewest that stay within a maximum, or the most that keep a minimum"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:211
+#: crates/ui-egui/src/revisions/numbering.rs:133
 msgid "A numbering keeps the type it was made with"
 msgstr ""
 
@@ -1333,6 +1341,10 @@ msgstr ""
 #: crates/ui-rune/src/discipline/electrical.rs:242
 msgid "A {} needs a name."
 msgstr "Cada {} necesita un nombre."
+
+#: crates/ui-egui/src/revisions/numbering.rs:126
+msgid "A, B, C, then AA, AB"
+msgstr ""
 
 #: crates/ui-egui/src/classification.rs:326
 msgid "AI Agent"
@@ -1870,7 +1882,7 @@ msgstr ""
 msgid "Add to Project"
 msgstr "Añadir al proyecto"
 
-#: crates/ui-egui/src/revisions.rs:672
+#: crates/ui-egui/src/revisions.rs:472
 msgid "Add to Sheet…"
 msgstr ""
 
@@ -1936,7 +1948,7 @@ msgstr ""
 msgid "Added fascia types 1x6 and 1x8. Click a roof's eave or gable edge to run a fascia along it."
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:652
+#: crates/ui-egui/src/revisions.rs:452
 msgid "Added to the sheet by hand"
 msgstr ""
 
@@ -2469,7 +2481,7 @@ msgstr "A lo largo de la cara superior"
 msgid "Along width"
 msgstr "A lo largo del ancho"
 
-#: crates/ui-egui/src/revisions.rs:148
+#: crates/ui-egui/src/revisions.rs:128
 msgid "Alphanumeric"
 msgstr ""
 
@@ -5013,16 +5025,16 @@ msgstr ""
 msgid "By percentage"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:698
+#: crates/ui-egui/src/revisions.rs:498
 msgid "By project"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:516
-#: crates/ui-egui/src/revisions.rs:698
+#: crates/ui-egui/src/revisions.rs:316
+#: crates/ui-egui/src/revisions.rs:498
 msgid "By sheet"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:707
+#: crates/ui-egui/src/revisions.rs:507
 msgid "By sheet, the first revision on every sheet is number 1"
 msgstr ""
 
@@ -5346,11 +5358,11 @@ msgstr ""
 #: crates/ui-egui/src/pyaddins.rs:1131
 #: crates/ui-egui/src/reinforce.rs:595
 #: crates/ui-egui/src/revisions/add_to_sheets.rs:39
+#: crates/ui-egui/src/revisions/numbering.rs:259
 #: crates/ui-egui/src/revisions/on_sheet.rs:52
 #: crates/ui-egui/src/revisions/systems.rs:135
 #: crates/ui-egui/src/revisions/systems.rs:176
-#: crates/ui-egui/src/revisions.rs:299
-#: crates/ui-egui/src/revisions.rs:421
+#: crates/ui-egui/src/revisions.rs:221
 #: crates/ui-egui/src/routing.rs:673
 #: crates/ui-egui/src/scale.rs:148
 #: crates/ui-egui/src/scale.rs:209
@@ -7923,7 +7935,7 @@ msgstr ""
 #: crates/ui-egui/src/publisher.rs:482
 #: crates/ui-egui/src/pyaddins.rs:625
 #: crates/ui-egui/src/rebar_detail.rs:174
-#: crates/ui-egui/src/revisions.rs:345
+#: crates/ui-egui/src/revisions.rs:174
 #: crates/ui-egui/src/revit.rs:266
 #: crates/ui-egui/src/schedgrid/checks.rs:570
 #: crates/ui-egui/src/script.rs:174
@@ -8039,11 +8051,11 @@ msgstr "Cerrar {}"
 msgid "Closes the Top Floor's Opening"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:138
+#: crates/ui-egui/src/revisions.rs:118
 msgid "Cloud and tag"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:683
+#: crates/ui-egui/src/revisions.rs:483
 msgid "Cloud arcs on paper"
 msgstr ""
 
@@ -9319,7 +9331,7 @@ msgstr "Recuento"
 msgid "Count By"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:697
+#: crates/ui-egui/src/revisions.rs:497
 msgid "Count revisions"
 msgstr ""
 
@@ -10174,7 +10186,7 @@ msgstr ""
 #: crates/core/src/schedule.rs:1980
 #: crates/ui-egui/src/display.rs:301
 #: crates/ui-egui/src/properties.rs:670
-#: crates/ui-egui/src/revisions.rs:32
+#: crates/ui-egui/src/revisions.rs:33
 #: crates/ui-rune/src/props/table.rs:252
 msgid "Date"
 msgstr ""
@@ -10394,7 +10406,7 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:2838
 #: crates/ui-egui/src/properties.rs:7499
 #: crates/ui-egui/src/properties.rs:7546
-#: crates/ui-egui/src/revisions.rs:577
+#: crates/ui-egui/src/revisions.rs:377
 #: crates/ui-egui/src/shortcuts.rs:3463
 #: crates/ui-egui/src/site/contour_display.rs:119
 #: crates/ui-egui/src/site/flat.rs:531
@@ -10474,7 +10486,7 @@ msgstr ""
 msgid "Delete Index…"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:284
+#: crates/ui-egui/src/revisions/numbering.rs:204
 msgid "Delete Numbering"
 msgstr ""
 
@@ -10505,11 +10517,11 @@ msgstr ""
 msgid "Delete Revision System"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:408
+#: crates/ui-egui/src/revisions.rs:208
 msgid "Delete Revisions"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:422
+#: crates/ui-egui/src/revisions.rs:222
 msgid "Delete Revisions and Clouds"
 msgstr ""
 
@@ -11113,7 +11125,6 @@ msgstr ""
 msgid "Dig only"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:227
 #: crates/ui-egui/src/site/landscape.rs:706
 #: crates/ui-egui/src/site/landscape.rs:740
 msgid "Digits"
@@ -11447,7 +11458,7 @@ msgstr "No guardar"
 #: crates/ui-egui/src/lib.rs:7659
 #: crates/ui-egui/src/lib.rs:7889
 #: crates/ui-egui/src/lib.rs:8142
-#: crates/ui-egui/src/revisions.rs:382
+#: crates/ui-egui/src/revisions/numbering.rs:230
 msgid "Done"
 msgstr "Hecho"
 
@@ -12019,6 +12030,10 @@ msgstr "Duplicar"
 msgid "Duplicate Checked"
 msgstr ""
 
+#: crates/ui-egui/src/revisions/numbering.rs:107
+msgid "Duplicate Numbering"
+msgstr ""
+
 #: crates/ui-egui/src/plants.rs:813
 msgid "Duplicate Plant"
 msgstr ""
@@ -12082,7 +12097,7 @@ msgstr "Duplicar con detalles"
 #: crates/ui-egui/src/lineweights.rs:166
 #: crates/ui-egui/src/objectstyles.rs:265
 #: crates/ui-egui/src/plants.rs:934
-#: crates/ui-egui/src/revisions.rs:277
+#: crates/ui-egui/src/revisions/numbering.rs:197
 #: crates/ui-egui/src/standards.rs:927
 #: crates/ui-egui/src/templates.rs:497
 #: crates/ui-egui/src/texttypes.rs:299
@@ -12557,6 +12572,10 @@ msgstr ""
 msgid "Edit Lines: sketch them again, with every shape, their handles and Trim/Extend"
 msgstr ""
 
+#: crates/ui-egui/src/revisions/numbering.rs:106
+msgid "Edit Numbering"
+msgstr ""
+
 #: crates/ui-egui/src/phasing.rs:544
 msgid "Edit Option"
 msgstr "Editar opción"
@@ -12836,7 +12855,7 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:7154
 #: crates/ui-egui/src/properties.rs:7163
 #: crates/ui-egui/src/properties.rs:7172
-#: crates/ui-egui/src/revisions.rs:272
+#: crates/ui-egui/src/revisions/numbering.rs:192
 #: crates/ui-egui/src/templates.rs:686
 #: crates/ui-egui/src/underlay.rs:325
 #: crates/ui-rune/src/discipline/codecheck.rs:527
@@ -15257,7 +15276,7 @@ msgstr ""
 msgid "For a drawing printed across several pages"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:676
+#: crates/ui-egui/src/revisions.rs:476
 msgid "For a sheet with a change and no cloud"
 msgstr ""
 
@@ -18487,8 +18506,8 @@ msgid "Isometric"
 msgstr ""
 
 #: crates/core/src/schedule.rs:1250
-#: crates/ui-egui/src/revisions.rs:476
-#: crates/ui-egui/src/revisions.rs:499
+#: crates/ui-egui/src/revisions.rs:276
+#: crates/ui-egui/src/revisions.rs:299
 msgid "Issued"
 msgstr ""
 
@@ -18506,15 +18525,15 @@ msgstr ""
 msgid "Issued To"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:35
+#: crates/ui-egui/src/revisions.rs:36
 msgid "Issued by"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:34
+#: crates/ui-egui/src/revisions.rs:35
 msgid "Issued to"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:653
+#: crates/ui-egui/src/revisions.rs:453
 msgid "Issued with this sheet"
 msgstr ""
 
@@ -18586,7 +18605,7 @@ msgid "It is built as drawn, but it breaks these rules:"
 msgstr "Se construye como se dibujó, pero no cumple estas reglas:"
 
 #: crates/ui-egui/src/revisions/on_sheet.rs:90
-#: crates/ui-egui/src/revisions.rs:585
+#: crates/ui-egui/src/revisions.rs:385
 msgid "It is issued: clear Issued first"
 msgstr ""
 
@@ -18608,7 +18627,7 @@ msgid "It is outside the range allowed"
 msgstr ""
 
 #: crates/ui-egui/src/revisions/on_sheet.rs:90
-#: crates/ui-egui/src/revisions.rs:651
+#: crates/ui-egui/src/revisions.rs:451
 msgid "It shows a cloud of this revision"
 msgstr ""
 
@@ -18658,11 +18677,11 @@ msgstr ""
 msgid "Its Project Base Point on this project's, turned as the two base points are"
 msgstr "Su Punto Base del Proyecto sobre el de este proyecto, girado como están los dos puntos base"
 
-#: crates/ui-egui/src/revisions.rs:613
+#: crates/ui-egui/src/revisions.rs:413
 msgid "Its clouds and sheets go to the revision above, whose words are kept; this row goes"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:618
+#: crates/ui-egui/src/revisions.rs:418
 msgid "Its clouds and sheets go to the revision below, whose words are kept; this row goes"
 msgstr ""
 
@@ -19763,11 +19782,11 @@ msgid "Let this session's chat use your AI key for others who have none? What th
 msgstr "¿Dejar que el chat de esta sesión use tu clave de IA para los demás que no tienen una? Lo que pidan se facturará a tu cuenta."
 
 #: crates/core/src/revisions.rs:51
-#: crates/ui-egui/src/revisions.rs:147
+#: crates/ui-egui/src/revisions.rs:127
 msgid "Letters"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:220
+#: crates/ui-egui/src/revisions/numbering.rs:150
 msgid "Letters Left Out"
 msgstr ""
 
@@ -21494,7 +21513,7 @@ msgstr ""
 msgid "Merge Checked Into:"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:617
+#: crates/ui-egui/src/revisions.rs:417
 msgid "Merge Down"
 msgstr ""
 
@@ -21510,7 +21529,7 @@ msgstr ""
 msgid "Merge Revisions"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:612
+#: crates/ui-egui/src/revisions.rs:412
 msgid "Merge Up"
 msgstr ""
 
@@ -21650,6 +21669,11 @@ msgstr "Mínimo"
 #: crates/ui-egui/src/editor/pivot.rs:354
 msgid "Minimum Angle"
 msgstr "Ángulo mínimo"
+
+#: crates/ui-egui/src/revisions/numbering.rs:72
+#: crates/ui-egui/src/revisions/numbering.rs:146
+msgid "Minimum Digits"
+msgstr ""
 
 #: crates/core/src/codes.rs:825
 msgid "Minimum Fixtures by Use"
@@ -22311,7 +22335,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/types_dialog.rs:895
 #: crates/ui-egui/src/project_templates.rs:332
 #: crates/ui-egui/src/properties.rs:9335
-#: crates/ui-egui/src/revisions.rs:605
+#: crates/ui-egui/src/revisions.rs:405
 #: crates/ui-egui/src/routing.rs:638
 #: crates/ui-rune/src/family/dialogs/types.rs:314
 #: crates/ui-rune/src/ui/family/panel/browser.rs:64
@@ -22360,7 +22384,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/types_dialog.rs:892
 #: crates/ui-egui/src/project_templates.rs:332
 #: crates/ui-egui/src/properties.rs:9327
-#: crates/ui-egui/src/revisions.rs:605
+#: crates/ui-egui/src/revisions.rs:405
 #: crates/ui-egui/src/routing.rs:634
 #: crates/ui-egui/src/tagtypes.rs:221
 #: crates/ui-egui/src/tagtypes.rs:222
@@ -22618,7 +22642,7 @@ msgstr "NO DELIMITADA"
 #: crates/ui-egui/src/pyaddins.rs:1123
 #: crates/ui-egui/src/railingtype.rs:411
 #: crates/ui-egui/src/railingtype.rs:580
-#: crates/ui-egui/src/revisions.rs:244
+#: crates/ui-egui/src/revisions/numbering.rs:166
 #: crates/ui-egui/src/texttypes.rs:361
 #: crates/ui-egui/src/workplane.rs:295
 #: crates/ui-rune/src/discipline/framing_system.rs:244
@@ -22859,6 +22883,10 @@ msgstr ""
 msgid "New Model by Code"
 msgstr ""
 
+#: crates/ui-egui/src/revisions/numbering.rs:105
+msgid "New Numbering"
+msgstr ""
+
 #: crates/ui-egui/src/adaptive_editor.rs:775
 #: crates/ui-egui/src/editor/types_dialog.rs:840
 #: crates/ui-egui/src/parameters.rs:989
@@ -22899,7 +22927,7 @@ msgstr ""
 msgid "New Project"
 msgstr "Nuevo proyecto"
 
-#: crates/ui-egui/src/revisions.rs:567
+#: crates/ui-egui/src/revisions.rs:367
 msgid "New Revision"
 msgstr ""
 
@@ -23050,7 +23078,7 @@ msgstr ""
 msgid "New point: {}"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:121
+#: crates/ui-egui/src/revisions.rs:101
 msgid "New revision"
 msgstr ""
 
@@ -23095,7 +23123,7 @@ msgid "Newels"
 msgstr ""
 
 #: crates/ui-egui/src/key_tables.rs:1114
-#: crates/ui-egui/src/revisions.rs:263
+#: crates/ui-egui/src/revisions/numbering.rs:189
 #: crates/ui-egui/src/texttypes.rs:296
 msgid "New…"
 msgstr ""
@@ -23416,7 +23444,7 @@ msgstr "Aún no hay proyectos recientes"
 msgid "No region drawn yet"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:565
+#: crates/ui-egui/src/revisions.rs:365
 msgid "No revisions yet. The first cloud you draw starts one too."
 msgstr ""
 
@@ -23548,7 +23576,7 @@ msgid "No {} templates yet: New from This View makes one from a view of the kind
 msgstr "Aún no hay plantillas de {}: Crear desde esta vista crea una a partir de una vista de ese tipo."
 
 #: crates/core/src/family/revision_table.rs:50
-#: crates/ui-egui/src/revisions.rs:31
+#: crates/ui-egui/src/revisions.rs:32
 msgid "No."
 msgstr ""
 
@@ -23646,9 +23674,9 @@ msgstr ""
 #: crates/ui-egui/src/railingtype.rs:1526
 #: crates/ui-egui/src/reinforce.rs:550
 #: crates/ui-egui/src/reinforce.rs:552
-#: crates/ui-egui/src/revisions.rs:140
-#: crates/ui-egui/src/revisions.rs:718
-#: crates/ui-egui/src/revisions.rs:727
+#: crates/ui-egui/src/revisions.rs:120
+#: crates/ui-egui/src/revisions.rs:518
+#: crates/ui-egui/src/revisions.rs:527
 #: crates/ui-egui/src/schedgrid/exchange.rs:52
 #: crates/ui-egui/src/sectiontypes.rs:146
 #: crates/ui-egui/src/sectiontypes.rs:167
@@ -24210,19 +24238,15 @@ msgstr ""
 msgid "Numbered {} stairs. A stair's number is its Mark, which tags and schedules read."
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:377
-#: crates/ui-egui/src/revisions.rs:475
-#: crates/ui-egui/src/revisions.rs:731
+#: crates/ui-egui/src/revisions/numbering.rs:226
+#: crates/ui-egui/src/revisions.rs:275
+#: crates/ui-egui/src/revisions.rs:531
 #: crates/ui-egui/src/standards.rs:702
 #: crates/ui-egui/src/standards.rs:729
 msgid "Numbering"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:202
-msgid "Numbering Name"
-msgstr ""
-
-#: crates/ui-egui/src/revisions.rs:709
+#: crates/ui-egui/src/revisions.rs:509
 msgid "Numbering…"
 msgstr ""
 
@@ -24242,7 +24266,7 @@ msgstr ""
 msgid "Numbers without a unit are in {}, {} and {}"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:146
+#: crates/ui-egui/src/revisions.rs:126
 msgid "Numeric"
 msgstr ""
 
@@ -24311,6 +24335,7 @@ msgstr ""
 #: crates/ui-egui/src/pyaddins.rs:1095
 #: crates/ui-egui/src/reinforce.rs:596
 #: crates/ui-egui/src/revisions/add_to_sheets.rs:40
+#: crates/ui-egui/src/revisions/numbering.rs:260
 #: crates/ui-egui/src/revisions/on_sheet.rs:53
 #: crates/ui-egui/src/revisions/systems.rs:136
 #: crates/ui-egui/src/routing.rs:674
@@ -24663,11 +24688,11 @@ msgstr ""
 msgid "On every … step"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:646
+#: crates/ui-egui/src/revisions.rs:446
 msgid "On no sheet yet"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:646
+#: crates/ui-egui/src/revisions.rs:446
 msgid "On sheets"
 msgstr ""
 
@@ -25115,7 +25140,7 @@ msgid "Orbit with the primary button and"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:9479
-#: crates/ui-egui/src/revisions.rs:472
+#: crates/ui-egui/src/revisions.rs:272
 msgid "Order"
 msgstr "Orden"
 
@@ -27943,7 +27968,7 @@ msgstr ""
 #: crates/ui-egui/src/parameters.rs:1850
 #: crates/ui-egui/src/properties.rs:530
 #: crates/ui-egui/src/properties.rs:10175
-#: crates/ui-egui/src/revisions.rs:214
+#: crates/ui-egui/src/revisions/numbering.rs:148
 #: crates/ui-egui/src/sectiontypes.rs:67
 #: crates/ui-egui/src/site/landscape.rs:704
 #: crates/ui-egui/src/spots.rs:355
@@ -30344,12 +30369,12 @@ msgid "Revision Tag"
 msgstr ""
 
 #: crates/ui-egui/src/revisions/systems.rs:171
-#: crates/ui-egui/src/revisions.rs:416
+#: crates/ui-egui/src/revisions.rs:216
 msgid "Revision clouds deleted with them: {}, and their tags."
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:95
-#: crates/ui-egui/src/revisions.rs:487
+#: crates/ui-egui/src/revisions.rs:75
+#: crates/ui-egui/src/revisions.rs:287
 msgid "Revision {}"
 msgstr ""
 
@@ -30371,12 +30396,12 @@ msgstr "Revisión:"
 
 #: crates/core/src/commands.rs:5829
 #: crates/ui-egui/src/lib.rs:9271
-#: crates/ui-egui/src/revisions.rs:244
-#: crates/ui-egui/src/revisions.rs:331
+#: crates/ui-egui/src/revisions/numbering.rs:166
+#: crates/ui-egui/src/revisions.rs:160
 msgid "Revisions"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:290
+#: crates/ui-egui/src/revisions/numbering.rs:211
 msgid "Revisions are numbered by it: give them another numbering first"
 msgstr ""
 
@@ -30401,7 +30426,7 @@ msgstr ""
 msgid "Revisions: the list of what was issued, each with its number, date and description, and its clouds"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:130
+#: crates/ui-egui/src/revisions.rs:110
 msgid "Revisions…"
 msgstr ""
 
@@ -31363,7 +31388,7 @@ msgid "Same as start"
 msgstr "Igual al inicio"
 
 #: crates/ui-egui/src/fillpatterns.rs:582
-#: crates/ui-egui/src/revisions.rs:244
+#: crates/ui-egui/src/revisions/numbering.rs:166
 #: crates/ui-egui/src/texttypes.rs:233
 msgid "Sample"
 msgstr "Muestra"
@@ -31380,6 +31405,10 @@ msgstr ""
 
 #: crates/ui-rune/src/ui/start.rs:128
 msgid "Sample house"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/numbering.rs:252
+msgid "Sample: {}"
 msgstr ""
 
 #: crates/core/src/fills.rs:428
@@ -31444,10 +31473,6 @@ msgstr ""
 
 #: crates/ui-egui/src/keynotes.rs:306
 msgid "Save Keynote"
-msgstr ""
-
-#: crates/ui-egui/src/revisions.rs:298
-msgid "Save Numbering"
 msgstr ""
 
 #: crates/ui-egui/src/linestyles/creator.rs:249
@@ -32686,6 +32711,7 @@ msgstr ""
 #: crates/ui-egui/src/generate_layout.rs:215
 #: crates/ui-egui/src/lib.rs:7522
 #: crates/ui-egui/src/pyaddins.rs:632
+#: crates/ui-egui/src/revisions/numbering.rs:142
 #: crates/ui-egui/src/settings.rs:796
 #: crates/ui-rune/src/finder.rs:159
 #: crates/ui-rune/src/ui/settings.rs:153
@@ -32936,8 +32962,8 @@ msgstr "Atajos de teclado"
 #: crates/ui-egui/src/editor/sketch.rs:2578
 #: crates/ui-egui/src/editor/work_plane.rs:219
 #: crates/ui-egui/src/printsets.rs:200
-#: crates/ui-egui/src/revisions.rs:481
-#: crates/ui-egui/src/revisions.rs:557
+#: crates/ui-egui/src/revisions.rs:281
+#: crates/ui-egui/src/revisions.rs:357
 #: crates/ui-egui/src/site/irrigation_check.rs:191
 #: crates/ui-egui/src/site/limits.rs:528
 #: crates/ui-egui/src/site/stormwater.rs:325
@@ -34647,8 +34673,8 @@ msgstr ""
 msgid "Starting View"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:221
-#: crates/ui-egui/src/revisions.rs:225
+#: crates/ui-egui/src/revisions/numbering.rs:69
+#: crates/ui-egui/src/revisions/numbering.rs:147
 msgid "Starts at"
 msgstr ""
 
@@ -35106,7 +35132,7 @@ msgstr "Sustrato"
 #: crates/ui-egui/src/parameters.rs:1852
 #: crates/ui-egui/src/properties.rs:531
 #: crates/ui-egui/src/properties.rs:10185
-#: crates/ui-egui/src/revisions.rs:215
+#: crates/ui-egui/src/revisions/numbering.rs:149
 #: crates/ui-egui/src/sectiontypes.rs:68
 #: crates/ui-egui/src/site/landscape.rs:705
 #: crates/ui-egui/src/spots.rs:355
@@ -35700,7 +35726,7 @@ msgstr ""
 msgid "Tag on Placement: this plan tags each one as it is placed (its Tag as You Draw)"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:139
+#: crates/ui-egui/src/revisions.rs:119
 msgid "Tag only"
 msgstr ""
 
@@ -35773,11 +35799,11 @@ msgstr "Quita las barras que este comando hizo para el elemento: las dibujadas a
 msgid "Take back what was changed here and isn't in the file yet"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:661
+#: crates/ui-egui/src/revisions.rs:461
 msgid "Take it off this sheet"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:662
+#: crates/ui-egui/src/revisions.rs:462
 msgid "Take off {}"
 msgstr ""
 
@@ -37244,7 +37270,7 @@ msgstr ""
 msgid "The number is 2 to {}, the original among them."
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:709
+#: crates/ui-egui/src/revisions.rs:509
 msgid "The numbering sequences this project has, and new ones"
 msgstr ""
 
@@ -38405,7 +38431,7 @@ msgstr ""
 msgid "There is too little room for a hand behind the handrail. Stand it further off."
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:192
+#: crates/ui-egui/src/revisions/numbering.rs:87
 msgid "There's a numbering `{}` already"
 msgstr ""
 
@@ -39863,8 +39889,7 @@ msgstr ""
 #: crates/ui-egui/src/parameters.rs:1820
 #: crates/ui-egui/src/properties.rs:9399
 #: crates/ui-egui/src/properties.rs:11264
-#: crates/ui-egui/src/revisions.rs:203
-#: crates/ui-egui/src/revisions.rs:244
+#: crates/ui-egui/src/revisions/numbering.rs:166
 #: crates/ui-egui/src/site/landscape.rs:583
 #: crates/ui-rune/src/ui/family/dims.rs:348
 #: crates/ui-rune/src/ui/types.rs:28
@@ -40284,7 +40309,7 @@ msgstr "Historial de deshacer"
 
 #: crates/ui-egui/src/coordinates.rs:1366
 #: crates/ui-egui/src/revisions/systems.rs:172
-#: crates/ui-egui/src/revisions.rs:417
+#: crates/ui-egui/src/revisions.rs:217
 msgid "Undo brings it back."
 msgstr "Deshacer lo recupera."
 
@@ -40873,7 +40898,7 @@ msgstr ""
 msgid "Values as the schedule shows them"
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:218
+#: crates/ui-egui/src/revisions/numbering.rs:153
 msgid "Values, by commas"
 msgstr ""
 
@@ -43006,7 +43031,7 @@ msgstr "`{}` no es una altura"
 #: crates/ui-egui/src/properties.rs:6718
 #: crates/ui-egui/src/properties.rs:6728
 #: crates/ui-egui/src/properties.rs:8776
-#: crates/ui-egui/src/revisions.rs:693
+#: crates/ui-egui/src/revisions.rs:493
 #: crates/ui-egui/src/roof_edges.rs:317
 #: crates/ui-egui/src/scale.rs:230
 #: crates/ui-egui/src/section_box.rs:101
@@ -45049,6 +45074,10 @@ msgstr ""
 msgid "{} is a sweep: its profile would face the wrong way, so it isn't mirrored or turned over."
 msgstr ""
 
+#: crates/ui-egui/src/revisions/numbering.rs:64
+msgid "{} is a whole number, {} to {}"
+msgstr ""
+
 #: crates/ui-egui/src/areas.rs:374
 msgid "{} is already in this loop, so {} has no square footage: draw a line between them, or delete one."
 msgstr ""
@@ -45403,7 +45432,7 @@ msgstr ""
 msgid "{} of {} {}"
 msgstr "{} de {} {}"
 
-#: crates/ui-egui/src/revisions.rs:83
+#: crates/ui-egui/src/revisions.rs:63
 msgid "{} on paper"
 msgstr ""
 
@@ -45524,7 +45553,7 @@ msgstr "{} redefinido a partir de líneas"
 msgid "{} replaced."
 msgstr ""
 
-#: crates/ui-egui/src/revisions.rs:593
+#: crates/ui-egui/src/revisions.rs:393
 msgid "{} revisions picked"
 msgstr ""
 
@@ -68640,4 +68669,10 @@ msgstr "En fila"
 #: crates/ui-egui/src/lang.rs:452
 #~ msgctxt "category-plural"
 #~ msgid "Graphic Legends"
+#~ msgstr ""
+#: crates/ui-egui/src/revisions.rs:202
+#~ msgid "Numbering Name"
+#~ msgstr ""
+#: crates/ui-egui/src/revisions.rs:298
+#~ msgid "Save Numbering"
 #~ msgstr ""

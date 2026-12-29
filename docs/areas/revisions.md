@@ -143,7 +143,9 @@ any has clouds it asks first, saying how many go, and deletes them and their tag
 it the command refuses). One issued among them, or one with a cloud in a group type, keeps them all.
 
 **Numbering…** lists the project's sequences, each with its type (Numeric, Alphanumeric, Letters), a sample and how many
-revisions use it: New, Edit, Duplicate (`revision_numbering` with `duplicate`) and Delete, for one not in use. A sequence keeps
+revisions use it: New, Edit, Duplicate (`revision_numbering` with `duplicate`) and Delete, for one not in use. Each opens a dialog of its own over the list
+(`revisions/numbering.rs`), a setting to a row, with a sample of the numbers as they are typed; what the type doesn't use is
+greyed, so nothing moves as it is picked. A sequence keeps
 the type it was made with.
 
 ## Different from Revit on purpose

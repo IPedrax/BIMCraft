@@ -7835,7 +7835,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 56 the building code's guards, and more of its handrails' rules.
     // 57 a dimension to a part of a family.
     // 58 is materials' intersection priorities and the switch that uses them, and a column or footing type's material.
-    assert_eq!(FORMAT, 58);
+    // 59 is revision systems, of which one is current, and a sheet list's Revision Register.
+    assert_eq!(FORMAT, 59);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

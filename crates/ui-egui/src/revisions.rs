@@ -2,7 +2,7 @@
 //! stands. Every change is a command of its own (`revision`, `revision_move`, `revision_merge`…), so each is a step of Undo, and
 //! an issued row is read only until its Issued is cleared. Under the list, what the picked rows can do (Ctrl or Cmd picks one
 //! more, Shift all between) and the sheets the one picked is on; at the foot, what all of them share: the clouds' arcs on paper
-//! and the numberings, in a dialog of their own ([`Sequences`]). Also the pickers of a revision which the cloud tool's Options
+//! and the numberings, in a dialog of their own ([`numbering`]). Also the pickers of a revision which the cloud tool's Options
 //! Bar and a cloud's Properties have.
 
 use std::collections::BTreeSet;
@@ -23,6 +23,7 @@ use crate::style::pal;
 const LIST: f32 = 300.0;
 
 mod add_to_sheets;
+mod numbering;
 pub(crate) mod on_sheet;
 mod systems;
 
@@ -47,7 +48,7 @@ pub(crate) struct Dialog {
     /// The arcs' length as typed.
     arc: Option<String>,
     /// The Numbering dialog, while it is open over the window.
-    sequences: Option<Sequences>,
+    sequences: Option<numbering::Sequences>,
     /// The revisions Delete was pressed for that have clouds: it asks first.
     asks: Option<Vec<Guid>>,
     /// Add to Sheet, while it is open over the window.
@@ -55,27 +56,6 @@ pub(crate) struct Dialog {
     /// A revision system being named or deleted, over the window.
     system: Option<systems::Asked>,
     error: Option<String>,
-}
-
-/// The Numbering dialog: the project's numbering sequences, and the one being made or changed.
-#[derive(Default)]
-struct Sequences {
-    current: Option<String>,
-    edit: Option<Edit>,
-    error: Option<String>,
-}
-
-/// A numbering sequence being made or changed.
-#[derive(Default)]
-struct Edit {
-    /// The name it has; empty, it is a new one.
-    was: String,
-    /// The one it is a copy of.
-    of: Option<String>,
-    name: String,
-    numbering: Numbering,
-    /// Its values as typed, by commas.
-    values: String,
 }
 
 /// The project's arcs on paper, as a field that is blank says it.
@@ -164,157 +144,6 @@ fn today(m: &Model) -> String {
     bimcraft_core::revisions::date(m, bimcraft_core::revisions::today())
 }
 
-impl Edit {
-    /// The command that makes or changes it.
-    fn params(&self) -> Value {
-        let (n, name) = (&self.numbering, self.name.trim());
-        let list: Vec<&str> = self.values.split(',').map(str::trim).filter(|v| !v.is_empty()).collect();
-        let mut p = json!({
-            "name": name, "count": key_of(&Count::ALL, n.count), "start": n.start, "digits": n.digits, "prefix": n.prefix,
-            "suffix": n.suffix, "skip": n.skip, "values": list,
-        });
-        if let Some(of) = &self.of {
-            p["name"] = json!(of);
-            p["duplicate"] = json!(name);
-        } else if !self.was.is_empty() {
-            p["name"] = json!(self.was);
-            if self.was != name {
-                p["rename"] = json!(name);
-            }
-        }
-        p
-    }
-
-    /// Why it can't be saved as `name`, which the command would take for a change of the one of that name.
-    fn refused(&self, m: &Model) -> Option<String> {
-        let name = self.name.trim();
-        (self.was.is_empty() && self.of.is_none() && m.revision_numberings.contains_key(name))
-            .then(|| tf("There's a numbering `{}` already", &[name]))
-    }
-
-    fn fields(&mut self, ui: &mut Ui) {
-        let n = &mut self.numbering;
-        Grid::new("revision-numbering").num_columns(4).spacing([10.0, 6.0]).show(ui, |ui| {
-            let text = |ui: &mut Ui, label: &str, v: &mut String, width: f32| {
-                let l = ui.label(t(label));
-                ui.add(TextEdit::singleline(v).desired_width(width)).labelled_by(l.id);
-            };
-            text(ui, msg!("Numbering Name"), &mut self.name, 160.0);
-            let l = ui.label(t("Type"));
-            // A sequence's type is given when it is made.
-            ui.add_enabled_ui(self.was.is_empty() && self.of.is_none(), |ui| {
-                let c = ComboBox::from_id_salt("revision-count").selected_text(t(count_name(n.count))).width(160.0).show_ui(ui, |ui| {
-                    for (_, c) in Count::ALL {
-                        ui.selectable_value(&mut n.count, c, t(count_name(c)));
-                    }
-                });
-                c.response.labelled_by(l.id).on_disabled_hover_text(t("A numbering keeps the type it was made with"));
-            });
-            ui.end_row();
-            text(ui, msg!("Prefix"), &mut n.prefix, 80.0);
-            text(ui, msg!("Suffix"), &mut n.suffix, 80.0);
-            ui.end_row();
-            match n.count {
-                Count::List => text(ui, msg!("Values, by commas"), &mut self.values, 260.0),
-                Count::Letters => {
-                    text(ui, msg!("Letters Left Out"), &mut n.skip, 80.0);
-                    let l = ui.label(t("Starts at"));
-                    ui.add(egui::DragValue::new(&mut n.start).range(1..=1000)).labelled_by(l.id);
-                }
-                Count::Numbers => {
-                    let l = ui.label(t("Starts at"));
-                    ui.add(egui::DragValue::new(&mut n.start).range(0..=1_000_000)).labelled_by(l.id);
-                    let l = ui.label(t("Digits"));
-                    ui.add(egui::DragValue::new(&mut n.digits).range(1..=9)).labelled_by(l.id);
-                }
-            }
-            ui.end_row();
-        });
-    }
-}
-
-impl Sequences {
-    /// What it holds: the sequences with what each gives its first revisions, what the one picked can do, and the one being
-    /// made or changed.
-    fn body(&mut self, ui: &mut Ui, m: &Model, run: &mut Vec<(&'static str, Value)>) {
-        let used = |name: &str| m.revisions.iter().filter(|r| r.numbering.as_deref() == Some(name)).count();
-        let free = self.edit.is_none();
-        egui::ScrollArea::vertical().id_salt("numbering-list").max_height(LIST).show(ui, |ui| {
-            Grid::new("numbering-rows").num_columns(4).spacing([16.0, 6.0]).striped(true).show(ui, |ui| {
-                for h in [msg!("Name"), msg!("Type"), msg!("Sample"), msg!("Revisions")] {
-                    ui.label(RichText::new(t(h)).color(pal().muted));
-                }
-                ui.end_row();
-                for (name, n) in &m.revision_numberings {
-                    let on = self.current.as_ref() == Some(name);
-                    if ui.add_enabled(free, egui::Button::selectable(on, name)).clicked() {
-                        self.current = Some(name.clone());
-                    }
-                    ui.label(t(count_name(n.count)));
-                    ui.label(sample(n));
-                    ui.label(used(name).to_string());
-                    ui.end_row();
-                }
-            });
-        });
-        ui.add_space(6.0);
-        let picked = self.current.as_ref().and_then(|name| m.revision_numberings.get_key_value(name));
-        ui.horizontal(|ui| {
-            if ui.add_enabled(free, egui::Button::new(t("New…"))).clicked() {
-                self.edit = Some(Edit::default());
-            }
-            let of = |name: &str, n: &Numbering| Edit {
-                numbering: n.clone(),
-                values: n.values.join(", "),
-                name: name.into(),
-                ..Edit::default()
-            };
-            if ui.add_enabled(free && picked.is_some(), egui::Button::new(t("Edit…"))).clicked()
-                && let Some((name, n)) = picked
-            {
-                self.edit = Some(Edit { was: name.clone(), ..of(name, n) });
-            }
-            if ui.add_enabled(free && picked.is_some(), egui::Button::new(t("Duplicate…"))).clicked()
-                && let Some((name, n)) = picked
-            {
-                let copy = (2..).map(|k| format!("{name} {k}")).find(|c| !m.revision_numberings.contains_key(c));
-                self.edit = Some(Edit { of: Some(name.clone()), ..of(&copy.unwrap_or_default(), n) });
-            }
-            let can = free && picked.is_some_and(|(name, _)| used(name) == 0);
-            let b = ui.add_enabled(can, egui::Button::new(t("Delete Numbering")));
-            if b.clicked()
-                && let Some((name, _)) = picked
-            {
-                run.push(("revision_numbering", json!({"name": name, "delete": true})));
-            }
-            b.on_disabled_hover_text(t("Revisions are numbered by it: give them another numbering first"));
-        });
-        let (mut save, mut cancel) = (false, false);
-        if let Some(e) = &mut self.edit {
-            ui.add_space(6.0);
-            ui.group(|ui| {
-                e.fields(ui);
-                ui.horizontal(|ui| {
-                    save = ui.button(t("Save Numbering")).clicked();
-                    cancel = ui.button(t("Cancel")).clicked();
-                });
-            });
-        }
-        if save && let Some(e) = &self.edit {
-            self.error = e.refused(m);
-            if self.error.is_none() {
-                run.push(("revision_numbering", e.params()));
-            }
-        }
-        if cancel {
-            (self.edit, self.error) = (None, None);
-        }
-        if let Some(e) = &self.error {
-            ui.label(RichText::new(e.as_str()).color(pal().error));
-        }
-    }
-}
-
 impl BimApp {
     pub(crate) fn open_revisions(&mut self) {
         let m = &self.session.model;
@@ -365,35 +194,6 @@ impl BimApp {
             self.add_to_sheets(ctx, &mut d);
             self.ask_revision_system(ctx, &mut d);
             self.revisions = Some(d);
-        }
-    }
-
-    /// The Numbering dialog, over the window.
-    fn numbering_dialog(&mut self, ctx: &Context, d: &mut Dialog) {
-        let Some(mut q) = d.sequences.take() else { return };
-        let model = std::sync::Arc::clone(&self.session.model);
-        let mut run: Vec<(&'static str, Value)> = Vec::new();
-        let mut close = false;
-        let r = Modal::new(UiId::unique("revision-numberings"), t("Numbering")).icon(crate::icons::Icon::RevisionCloud).width(640.0).show(
-            ctx,
-            |ui| {
-                crate::popup::body(ui, |ui| q.body(ui, &model, &mut run));
-                crate::popup::footer(ui, |ui| {
-                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| close = ui.button(t("Done")).clicked());
-                });
-            },
-        );
-        for (cmd, p) in run {
-            match self.exec(cmd, &p) {
-                Ok(v) => {
-                    q.current = v["name"].as_str().map(String::from);
-                    (q.edit, q.error) = (None, None);
-                }
-                Err(e) => q.error = Some(e),
-            }
-        }
-        if !(close || r.should_close()) {
-            d.sequences = Some(q);
         }
     }
 
@@ -707,7 +507,7 @@ impl Dialog {
             c.response.labelled_by(l.id).on_hover_text(t("By sheet, the first revision on every sheet is number 1"));
             ui.add_space(16.0);
             if ui.button(t("Numbering…")).on_hover_text(t("The numbering sequences this project has, and new ones")).clicked() {
-                self.sequences = Some(Sequences::default());
+                self.sequences = Some(numbering::Sequences::default());
             }
         });
     }

@@ -127,29 +127,36 @@ fn numbering_sequences_are_made_edited_duplicated_and_given_to_a_row() {
     let mut h = opened(&format!("{BOX}\n{TWO}"));
     press(&mut h, "Numbering\u{2026}");
     press(&mut h, "New\u{2026}");
-    type_into(&mut h, "Numbering Name", "Bulletins");
+    type_into(&mut h, "Name", "Bulletins");
     type_into(&mut h, "Prefix", "B-");
-    press(&mut h, "Save Numbering");
+    press(&mut h, "OK");
     assert!(h.query_by_label("B-1, B-2, B-3").is_some(), "listed with a sample");
     // The one just made is picked; a copy starts as it is, and its type stays.
     press(&mut h, "Duplicate\u{2026}");
-    assert_eq!(field_text(&h, "Numbering Name"), "Bulletins 2");
-    assert!(h.get_by_role_and_label(Role::ComboBox, "Type").accesskit_node().is_disabled());
+    assert_eq!(field_text(&h, "Name"), "Bulletins 2");
+    assert!(h.get_by_role_and_label(Role::RadioButton, "Alphanumeric").accesskit_node().is_disabled());
     type_into(&mut h, "Prefix", "C-");
-    press(&mut h, "Save Numbering");
+    press(&mut h, "OK");
     press(&mut h, "Edit\u{2026}");
-    type_into(&mut h, "Numbering Name", "Changes");
-    press(&mut h, "Save Numbering");
+    type_into(&mut h, "Name", "Changes");
+    press(&mut h, "OK");
     press(&mut h, "New\u{2026}");
-    type_into(&mut h, "Numbering Name", "Changes");
-    press(&mut h, "Save Numbering");
+    type_into(&mut h, "Name", "Changes");
+    press(&mut h, "OK");
     assert!(h.query_by_label("There's a numbering `Changes` already").is_some(), "a new one never writes over another");
     press(&mut h, "Cancel");
     press(&mut h, "New\u{2026}");
-    type_into(&mut h, "Numbering Name", "Sets");
-    choose(&mut h, "Type", "Alphanumeric");
-    type_into(&mut h, "Values, by commas", "Bid, Permit");
-    press(&mut h, "Save Numbering");
+    type_into(&mut h, "Name", "Sets");
+    assert!(h.get_by_role_and_label(Role::MultilineTextInput, "Values, by commas").accesskit_node().is_disabled(), "a list's alone");
+    h.get_by_role_and_label(Role::RadioButton, "Alphanumeric").click();
+    h.run();
+    assert!(h.get_by_role_and_label(Role::TextInput, "Starts at").accesskit_node().is_disabled());
+    h.get_by_role_and_label(Role::MultilineTextInput, "Values, by commas").click();
+    h.run();
+    h.event(Event::Text("Bid, Permit".into()));
+    h.run();
+    assert!(h.query_by_label("Sample: Bid, Permit").is_some(), "shown as it is typed");
+    press(&mut h, "OK");
     press(&mut h, "Done");
     let names: Vec<String> = h.state().session.model.revision_numberings.keys().cloned().collect();
     assert_eq!(names, ["Bulletins", "Changes", "Letters", "Numbers", "Sets"]);
@@ -160,6 +167,31 @@ fn numbering_sequences_are_made_edited_duplicated_and_given_to_a_row() {
     assert_eq!(rows(&h)[1].0, "");
     press(&mut h, "Issued 1");
     assert!(h.get_by_role_and_label(Role::ComboBox, "Numbering 1").accesskit_node().is_disabled());
+}
+
+#[test]
+fn a_numberings_fields_are_one_width_one_to_a_row_and_say_what_is_wrong() {
+    let mut h = opened(BOX);
+    press(&mut h, "Numbering\u{2026}");
+    press(&mut h, "New\u{2026}");
+    let at = |h: &Harness<BimApp>, label: &str| h.get_by_role_and_label(Role::TextInput, label).rect();
+    let all = ["Name", "Minimum Digits", "Starts at", "Prefix", "Suffix", "Letters Left Out"].map(|l| at(&h, l));
+    for w in all.windows(2) {
+        assert!(w[1].top() > w[0].bottom() && (w[1].left() - w[0].left()).abs() < 1.0, "a column, one to a row: {w:?}");
+        assert!((w[1].width() - w[0].width()).abs() < 1.0 && w[0].width() >= 330.0, "as wide as each other: {w:?}");
+    }
+    type_into(&mut h, "Name", "RFI");
+    type_into(&mut h, "Prefix", "RFI ");
+    type_into(&mut h, "Minimum Digits", "2");
+    assert!(h.query_by_label("Sample: RFI 01, RFI 02, RFI 03").is_some());
+    type_into(&mut h, "Starts at", "ten");
+    press(&mut h, "OK");
+    assert!(h.query_by_label("Starts at is a whole number, 0 to 1000000").is_some(), "it stays open and says so");
+    type_into(&mut h, "Starts at", "10");
+    key(&mut h, Key::Enter);
+    let n = &h.state().session.model.revision_numberings["RFI"];
+    assert_eq!((n.start, n.digits, n.prefix.as_str()), (10, 2, "RFI "));
+    assert!(h.query_by_role_and_label(Role::TextInput, "Prefix").is_none(), "Enter is OK");
 }
 
 #[test]
@@ -378,6 +410,9 @@ fn revision_screenshots() {
         press(&mut h, "Cancel");
         press(&mut h, "Numbering…");
         save(&mut h, "numbering");
+        press(&mut h, "New…");
+        save(&mut h, "numbering-new");
+        press(&mut h, "Cancel");
         press(&mut h, "Close");
         h.state_mut().revisions = None;
         let sheets = ids(&h, "sheet");
