@@ -338,11 +338,11 @@ pub fn typed(m: &Model, kind: Kind, v: &Value) -> Result<Value, String> {
         _ => return Err(format!("{v} is no value of a cell")),
     };
     // A decimal comma, as many languages write it, where no point says which is which.
-    let number = |s: &str| {
+    let pointed = |s: &str| {
         let s = s.trim().replace(['\u{a0}', ' '], "");
-        let s = if s.contains('.') { s.replace(',', "") } else { s.replace(',', ".") };
-        s.parse::<f64>().ok().filter(|x| x.is_finite())
+        if s.contains('.') { s.replace(',', "") } else { s.replace(',', ".") }
     };
+    let number = |s: &str| pointed(s).parse::<f64>().ok().filter(|x| x.is_finite());
     // Of a value in the project's units, without the unit it may be shown with.
     let bare = |s: &str| s.trim_end_matches(|c: char| !c.is_ascii_digit() && c != '.').to_string();
     match kind {
@@ -359,8 +359,8 @@ pub fn typed(m: &Model, kind: Kind, v: &Value) -> Result<Value, String> {
             let one = if kind == Kind::Area { m.display.area(m.units, 1e6).0 } else { m.display.volume(m.units, 1e9).0 };
             number(&bare(text)).filter(|_| one > 0.0).map(|x| json!(x / one)).ok_or_else(|| format!("`{text}` is no number"))
         }
-        Kind::Power => m.units.parse_power(text).map(|x| json!(x)).ok_or_else(|| format!("`{text}` is no power")),
-        Kind::Airflow => m.units.parse_airflow(text).map(|x| json!(x)).ok_or_else(|| format!("`{text}` is no airflow")),
+        Kind::Power => m.units.parse_power(&pointed(text)).map(|x| json!(x)).ok_or_else(|| format!("`{text}` is no power")),
+        Kind::Airflow => m.units.parse_airflow(&pointed(text)).map(|x| json!(x)).ok_or_else(|| format!("`{text}` is no airflow")),
         Kind::YesNo => {
             let is = |word: &str| text.eq_ignore_ascii_case(word) || text.to_lowercase() == m.language.word(word).to_lowercase();
             if is("Yes") || is("true") || text == "1" {

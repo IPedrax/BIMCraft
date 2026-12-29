@@ -1131,19 +1131,85 @@ fn space_while_placing_a_symbol_still_turns_it() {
     assert_eq!(label_position(&h, switch), Value::Null);
 }
 
-#[test]
-fn a_units_capacity_and_airflow_are_shown_and_typed_in_the_projects_units() {
-    let family = r#"family {"name": "Fan Coil", "category": "mechanical", "parameters": [{"name": "Capacity", "kind": "power", "value": 3500, "instance": true}, {"name": "Flow", "kind": "airflow", "value": 600, "instance": true}], "types": {"Standard": {}}, "forms": [{"profile": [[-500, -300], [500, -300], [500, 300], [-500, 300]], "from": 0, "to": 300}]}"#;
-    let mut h = app(&format!("{BOX}\n{family}\ncomponent {{\"family\": \"Fan Coil\", \"at\": [3000, 3000]}}"));
+const FAN_COIL: &str = r#"family {"name": "Fan Coil", "category": "mechanical", "parameters": [{"name": "Capacity", "kind": "power", "value": 3500, "instance": true}, {"name": "Flow", "kind": "airflow", "value": 600, "instance": true}, {"name": "Rated", "kind": "power", "value": 3516.853}, {"name": "Supply", "kind": "airflow", "value": 339.8021}, {"name": "Rows", "kind": "integer", "value": 2}], "types": {"Standard": {}}, "forms": [{"profile": [[-500, -300], [500, -300], [500, 300], [-500, 300]], "from": 0, "to": 300}]}
+component {"family": "Fan Coil", "at": [3000, 3000]}"#;
+
+/// The app with a [`FAN_COIL`] selected, in a project whose lengths are in `length`.
+fn fan_coil(length: &str) -> (Harness<'static, BimApp>, bimcraft_core::ids::Id) {
+    let mut h = app(&format!("{BOX}\n{FAN_COIL}\nunits {{\"length\": \"{length}\"}}"));
     let id = *h.state().session.model.elements.iter().find(|(_, e)| matches!(e, Element::Component(_))).unwrap().0;
     h.state_mut().selection = vec![id];
     h.run();
-    for (field, typed) in [("Capacity", "1 TR"), ("Flow", "100 l/s")] {
-        type_into(&mut h, field, typed);
-        key(&mut h, Key::Enter);
+    (h, id)
+}
+
+fn field_says(h: &Harness<BimApp>, label: &str) -> String {
+    text_field(h, label).accesskit_node().value().unwrap_or_default()
+}
+
+#[test]
+fn a_units_capacity_and_airflow_are_shown_and_typed_in_the_projects_units() {
+    for (length, capacity, flow) in [("mm", "3.5", "600"), ("ft", "11942.496", "353.147")] {
+        let (mut h, id) = fan_coil(length);
+        let number = |said: String| said.split(' ').next().unwrap_or_default().to_string();
+        assert_eq!((number(field_says(&h, "Capacity")), number(field_says(&h, "Flow"))), (capacity.into(), flow.into()), "{length}");
+        for (field, typed) in [("Capacity", "1 TR"), ("Flow", "100 l/s")] {
+            type_into(&mut h, field, typed);
+            key(&mut h, Key::Enter);
+        }
+        let m = &h.state().session.model;
+        let Some(Element::Component(c)) = m.elements.get(id) else { panic!() };
+        assert!((c.params["Capacity"].as_f64().unwrap() - 3516.85).abs() < 0.01, "{length}: {:?}", c.params);
+        assert_eq!(c.params["Flow"], json!(360.0), "{length}");
     }
-    let m = &h.state().session.model;
-    let Some(Element::Component(c)) = m.elements.get(id) else { panic!() };
-    assert!((c.params["Capacity"].as_f64().unwrap() - 3516.85).abs() < 0.01, "{:?}", c.params);
-    assert_eq!(c.params["Flow"], json!(360.0));
+}
+
+/// Type Properties shows a rounded kW or cfm: one left alone keeps what it is, on the type and on a copy.
+#[test]
+fn type_properties_keeps_a_power_and_an_airflow_nobody_typed() {
+    for length in ["mm", "ft"] {
+        let (mut h, _) = fan_coil(length);
+        let value = |h: &Harness<BimApp>, name: &str| match h.state().session.model.families["Fan Coil"]
+            .values("Standard", &Default::default())
+            .unwrap()[name]
+        {
+            bimcraft_core::family::Val::Number(x) => x,
+            _ => panic!("{name} is a number"),
+        };
+        h.get_by_label("Edit Type").click();
+        h.run();
+        type_into(&mut h, "Rows", "3");
+        h.get_all_by_label("Apply").last().unwrap().click();
+        h.run();
+        assert_eq!((value(&h, "Rows"), value(&h, "Rated"), value(&h, "Supply")), (3.0, 3516.853, 339.8021), "{length}");
+        type_into(&mut h, "Rated", "5 kW");
+        h.get_all_by_label("Apply").last().unwrap().click();
+        h.run();
+        assert_eq!((value(&h, "Rated"), value(&h, "Supply")), (5000.0, 339.8021), "{length}");
+    }
+}
+
+/// A schedule's filter and its conditional formats compare a capacity in the unit the schedule shows.
+#[test]
+fn a_schedules_filter_reads_a_capacity_in_the_projects_units() {
+    let mut h = app(&format!(
+        "{BOX}\n{FAN_COIL}\nschedule {{\"name\": \"Units\", \"category\": \"component\", \"fields\": [\"Type\", \"Capacity\"], \"filters\": [{{\"field\": \"Capacity\", \"op\": \"greater\", \"value\": 2500}}]}}"
+    ));
+    let id = ids(&h, "schedule")[0];
+    let threshold = |h: &Harness<BimApp>| match h.state().session.model.elements.get(id) {
+        Some(Element::Schedule(sc)) => sc.filters[0].value.clone(),
+        _ => panic!("schedule {id} is gone"),
+    };
+    h.state_mut().open_sheet(Sheet::Table(id));
+    h.run();
+    h.get_by_label("Edit Fields").click();
+    h.run();
+    h.get_all_by_role_and_label(Role::Button, "Filter").last().unwrap().click();
+    h.run();
+    assert_eq!(field_says(&h, "Filter by:"), "2.5");
+    for (typed, watts) in [("5", 5000.0), ("3500 W", 3500.0)] {
+        type_into(&mut h, "Filter by:", typed);
+        key(&mut h, Key::Enter);
+        assert_eq!(threshold(&h), json!(watts), "{typed}");
+    }
 }

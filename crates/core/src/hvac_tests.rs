@@ -36,6 +36,8 @@ fn capacity_and_airflow_are_scheduled_and_told_in_the_projects_units() {
     let t = run(&mut s, "schedule", total);
     assert_eq!(t["rows"], json!([["5 kW", 5000.0, 340.0], ["10 kW", 10000.0, 900.0]]), "{t}");
     assert!(t["totals"].to_string().contains("15000") && t["totals"].to_string().contains("1240"), "{t}");
+    // The command tells what is stored, and its headings say the unit of that.
+    assert_eq!(t["columns"], json!(["Type", "Cooling Capacity (W)", "Airflow (m³/h)"]), "{t}");
     // What a tag says; a schedule's heading gives the unit instead.
     let said = |s: &Session, n: &str| crate::schedule::field_said_with(&s.model, a, n, &crate::rooms::Rooms::new(&s.model)).unwrap();
     assert_eq!(crate::schedule::field_text(&s.model, a, "Airflow").unwrap(), "900");
@@ -51,6 +53,67 @@ fn a_saved_project_comes_back_as_it_was() {
     run(&mut s, "component", json!({"family": "Fan Coil", "at": [2000, 3000], "params": {"Airflow": 720}}));
     let file = s.model.to_json().unwrap();
     assert_eq!(crate::model::Model::from_json(&file).unwrap().to_json().unwrap(), file);
+}
+
+#[test]
+fn a_schedules_file_says_the_unit_its_numbers_are_in() {
+    let mut s = Session::new();
+    unit(&mut s);
+    run(&mut s, "component", json!({"family": "Fan Coil", "type": "5 kW", "at": [0, 0]}));
+    let dir = std::env::temp_dir().join(format!("bimcraft-hvac-schedule-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("units.csv");
+    let mut told = |units: &str| {
+        let p = json!({"category": "component", "fields": ["Cooling Capacity", "Airflow"], "units": units, "path": path});
+        run(&mut s, "schedule", p);
+        std::fs::read_to_string(&path).unwrap().trim_start_matches('\u{feff}').lines().map(String::from).collect::<Vec<_>>()
+    };
+    assert_eq!(told("metric")[..2], ["Cooling Capacity (W),Airflow (m³/h)", "5000.0,900.0"]);
+    assert_eq!(told("project")[..2], ["Cooling Capacity (kW),Airflow (m³/h)", "5.0,900.0"]);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_cell_reads_a_power_and_an_airflow_with_a_decimal_comma() {
+    use crate::schedule::{Kind, cells::typed};
+    let s = Session::new();
+    let read = |kind, text: &str| typed(&s.model, kind, &json!(text));
+    for (text, w) in [("3,5 kW", 3500.0), ("3.5 kW", 3500.0), ("3,5", 3500.0), ("3500 W", 3500.0), ("1,234.5 kW", 1_234_500.0)] {
+        assert_eq!(read(Kind::Power, text), Ok(json!(w)), "{text}");
+    }
+    for (text, q) in [("600,5 m³/h", 600.5), ("600.5", 600.5), ("1 200 m³/h", 1200.0), ("100 l/s", 360.0)] {
+        assert_eq!(read(Kind::Airflow, text), Ok(json!(q)), "{text}");
+    }
+    for bad in ["cold", "kW", "3 kW kW"] {
+        assert!(read(Kind::Power, bad).is_err() && read(Kind::Airflow, bad).is_err(), "{bad}");
+    }
+}
+
+/// A tag's family says a power and an airflow as a tag of no family does, whatever kind its own parameter is.
+#[test]
+fn a_tags_family_says_a_capacity_in_the_projects_units() {
+    let mut s = Session::new();
+    unit(&mut s);
+    let a = id(&run(&mut s, "component", json!({"family": "Fan Coil", "type": "10 kW", "at": [0, 0]})));
+    let label = |v: &str, y: f64| json!({"text": {"at": [0, y], "height": 2.5, "value": v}});
+    // The box shows only for a large unit: a formula still reads the watts.
+    let mut large = json!({"line": [[0, 0], [10, 0]]});
+    large["visible"] = json!("Cooling Capacity > 9000");
+    let parameters = json!([
+        {"name": "Cooling Capacity", "kind": "power", "instance": true, "value": 0},
+        {"name": "Airflow", "kind": "airflow", "instance": true, "value": 0}
+    ]);
+    let symbols = json!([label("{Cooling Capacity}", 0.0), label("{Airflow}", -5.0), large]);
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Load Tag", "category": "annotation", "types": {"Standard": {}}, "parameters": parameters, "symbols": symbols}),
+    );
+    run(&mut s, "tag_type", json!({"name": "Load", "of": "component", "family": "Load Tag"}));
+    let says = |s: &Session| s.model.tag_types["Load"].text(&s.model, s.model.guid(a), &crate::rooms::Rooms::new(&s.model));
+    assert_eq!(says(&s), "10.00 kW\n900 m³/h");
+    run(&mut s, "units", json!({"length": "ft"}));
+    assert_eq!(says(&s), "34121 Btu/h\n530 cfm");
 }
 
 fn entities<'a>(ifc: &'a str, class: &str) -> Vec<&'a str> {
@@ -79,6 +142,35 @@ fn ifc_writes_capacities_and_airflows_and_reads_them_back() {
     let kind = |n: &str| f.parameters.iter().find(|p| p.name == n).map(|p| p.kind);
     assert_eq!((kind("Cooling Capacity"), kind("Airflow")), (Some(crate::family::Kind::Power), Some(crate::family::Kind::Airflow)));
     assert_eq!((&c.params["Cooling Capacity"], &c.params["Airflow"]), (&json!(5000.0), &json!(720.0)));
+}
+
+#[test]
+fn an_airflow_too_large_to_convert_is_left_out() {
+    let mut s = Session::new();
+    unit(&mut s);
+    run(&mut s, "component", json!({"family": "Fan Coil", "type": "5 kW", "at": [0, 0], "params": {"Airflow": 720}}));
+    let ifc = crate::ifc::export(&s.model).replace("IFCVOLUMETRICFLOWRATEMEASURE(0.2)", "IFCVOLUMETRICFLOWRATEMEASURE(1.E303)");
+    let back = crate::import::ifc(ifc.as_bytes(), "back").unwrap().model;
+    let params = back.elements.values().find_map(|e| if let Element::Component(c) = e { Some(c.params.clone()) } else { None }).unwrap();
+    assert_eq!((params.get("Airflow"), params.get("Cooling Capacity")), (None, Some(&json!(5000.0))));
+}
+
+/// A file's values are counted wherever they land, so shared sets can't grow a project past what it holds.
+#[test]
+fn a_family_value_read_from_ifc_counts_and_a_types_leaves_the_components_own() {
+    use crate::import::{MAX_VALUES, OnFamily, put_on_family};
+    let mut s = Session::new();
+    unit(&mut s);
+    let c = id(&run(&mut s, "component", json!({"family": "Fan Coil", "type": "5 kW", "at": [0, 0]})));
+    let flow = ("Airflow", crate::family::Kind::Airflow);
+    let m = s.model_mut();
+    let says = |m: &crate::model::Model| m.elements.get(c).and_then(|e| e.params()?.get("Airflow").cloned());
+    let mut values = MAX_VALUES - 1;
+    assert_eq!(put_on_family(m, c, flow, &json!(720), true, &mut values), OnFamily::Put, "a type's, where nothing is said");
+    assert_eq!((says(m), values), (Some(json!(720)), MAX_VALUES));
+    assert_eq!(put_on_family(m, c, flow, &json!(1), true, &mut values), OnFamily::Kept);
+    assert_eq!(put_on_family(m, c, flow, &json!(1), false, &mut values), OnFamily::Full);
+    assert_eq!((says(m), values), (Some(json!(720)), MAX_VALUES));
 }
 
 /// For the hostile sweep (`tests::hostile_params_never_panic_or_break_the_model`): powers and airflows that aren't.

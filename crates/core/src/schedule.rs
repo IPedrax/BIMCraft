@@ -2365,6 +2365,12 @@ pub fn field_text_with(m: &Model, id: impl crate::ids::Key, name: &str, rooms: &
     Some(shown_to(m.units, m.decimals, kind, &v))
 }
 
+/// `v`, of `kind`, in the project's units and with its unit.
+pub(crate) fn said_with_unit(m: &Model, kind: Kind, v: &Value) -> String {
+    let show = Show { units: m.units, display: &m.display, decimals: m.decimals, show_units: true, signs: None, rounding: None };
+    shown_style(show, kind, v)
+}
+
 /// [`field_text_with`] as words of their own say it, with no heading over them: an area, a volume, a power
 /// or an airflow with its unit, unless the project's units leave it off.
 pub(crate) fn field_said_with(m: &Model, id: impl crate::ids::Key, name: &str, rooms: &Rooms) -> Option<String> {
@@ -2377,10 +2383,7 @@ pub(crate) fn field_said_with(m: &Model, id: impl crate::ids::Key, name: &str, r
             Some(crate::areas::shown(m, v.as_f64().unwrap_or(0.0) * 1e6))
         }
         (Kind::Area, v) if v.is_number() => Some(area_said(m, v.as_f64().unwrap_or(0.0) * 1e6)),
-        (kind @ (Kind::Area | Kind::Volume | Kind::Power | Kind::Airflow), v) => {
-            let show = Show { units: m.units, display: &m.display, decimals: m.decimals, show_units: true, signs: None, rounding: None };
-            Some(shown_style(show, kind, &v))
-        }
+        (kind @ (Kind::Area | Kind::Volume | Kind::Power | Kind::Airflow), v) => Some(said_with_unit(m, kind, &v)),
         _ => field_text_with(m, id, name, rooms),
     }
 }
@@ -4287,6 +4290,14 @@ pub fn heading(units: Units, column: &Column) -> String {
     }
 }
 
+/// A column's heading over its values as they are stored, which commands tell: an area's says m², a power's W.
+pub fn heading_stored(column: &Column) -> String {
+    match column.kind {
+        Kind::Power => format!(ui_msg!("{} ({})"), column.heading, "W"),
+        _ => heading(Units::Millimetres, column),
+    }
+}
+
 /// Where a column shows its unit: in its cells, in its heading (an explicit Hide units in its field format), or nowhere
 /// (the project's Show units in values is off for its quantity and the field follows the project).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4669,12 +4680,12 @@ fn by_unit(maker: &rows::Maker, rows: Vec<Arc<rows::Made>>) -> Vec<Arc<rows::Mad
 
 /// The units a schedule's file is written in.
 pub struct FileUnits {
-    /// The project's lengths, and its own areas and volumes; none, millimetres, m² and m³ as commands tell them.
+    /// The project's lengths, and its own areas and volumes; none, millimetres, m², m³, W and m³/h as commands tell them.
     project: Option<(Units, crate::units::DisplayUnits)>,
 }
 
 impl FileUnits {
-    /// Millimetres, m² and m³ whatever the project's units: as commands tell a schedule's rows.
+    /// Millimetres, m², m³, W and m³/h whatever the project's units: as commands tell a schedule's rows.
     pub fn metric() -> FileUnits {
         FileUnits { project: None }
     }
@@ -4687,7 +4698,7 @@ impl FileUnits {
     /// A column's heading: its unit in parentheses after a length's, an area's and a volume's.
     fn heading(&self, c: &Column) -> String {
         let Some((units, display)) = &self.project else {
-            return heading(Units::Millimetres, &Column { heading: c.full_heading(), ..c.clone() });
+            return heading_stored(&Column { heading: c.full_heading(), ..c.clone() });
         };
         let unit = match c.kind {
             Kind::Length => units.counted().1,

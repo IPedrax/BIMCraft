@@ -10,25 +10,36 @@ fn said(kind: Kind) -> bool {
     matches!(kind, Kind::Power | Kind::Airflow)
 }
 
+/// Whether `f`, or a family nested in it at any depth, has a power or an airflow.
+fn holds(f: &Family) -> bool {
+    f.parameters.iter().any(|p| said(p.kind)) || f.nested.iter().any(|n| holds(&n.family))
+}
+
 impl Step {
     /// The units of power (W) and of airflow (m³/s), where a placed family says either: a file with neither is as it was.
     pub(super) fn hvac_units(&mut self, m: &Model) -> Vec<u64> {
-        let of = |k: Kind| -> BTreeSet<&str> {
-            m.families.iter().filter(|(_, f)| f.parameters.iter().any(|p| p.kind == k)).map(|(n, _)| n.as_str()).collect()
-        };
-        let (powers, airflows) = (of(Kind::Power), of(Kind::Airflow));
-        if powers.is_empty() && airflows.is_empty() {
+        let holding: BTreeSet<&str> = m.families.iter().filter(|(_, f)| holds(f)).map(|(n, _)| n.as_str()).collect();
+        if holding.is_empty() {
             return Vec::new();
         }
         let (mut power, mut airflow) = (false, false);
         for e in m.elements.values() {
-            let family = match e {
-                Element::Component(c) => c.family.as_str(),
-                Element::Nested(n) => n.family.as_str(),
-                _ => continue,
+            // A shared nested family is as its host nests it, which the project may not have, or have another of that name.
+            let host = match e {
+                Element::Component(c) => Some(c),
+                Element::Nested(n) => m.nested_host(n),
+                _ => None,
             };
-            power |= powers.contains(family);
-            airflow |= airflows.contains(family);
+            if !host.is_some_and(|c| holding.contains(c.family.as_str())) {
+                continue;
+            }
+            for p in m.family_of(e).into_iter().flat_map(|f| &f.parameters) {
+                power |= p.kind == Kind::Power;
+                airflow |= p.kind == Kind::Airflow;
+            }
+            if power && airflow {
+                break;
+            }
         }
         let mut out = Vec::new();
         if power {
