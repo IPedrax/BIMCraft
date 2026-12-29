@@ -3382,7 +3382,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Text Types"),
         &[],
         "{name?, font?, size?, bold?, italic?, underline?, all_caps?, width_factor?, letter_spacing?, line_spacing?, paragraph_spacing?, color?, border?, border_offset?, \
-         border_pen?, leader_arrowhead?, arrowhead_size?, like?, rename?, delete?: true} a text type of the project's: its `font`, any the system has, or one \
+         border_pen?, background?: transparent|opaque, leader_arrowhead?, arrowhead_size?, like?, rename?, delete?: true} a text type of the project's: its `font`, any the system has, or one \
          BIMCraft carries (IBM Plex Sans, IBM Plex Mono, BIMCraft Lettering: single-stroke capitals); Arial, the default, \
          letters on any system (where it isn't installed, Liberation Sans, Arimo, Helvetica or the like stands in, else IBM \
          Plex Sans), and a font a file names that this system hasn't is stood in for likewise. Its capitals' height on paper \
@@ -3391,7 +3391,8 @@ pub static ALL: &[Command] = &[
          line except the last; 0, from -2 to 20, negative tightens), `line_spacing` (1: how far apart its lines stand, times the usual, 0.5 to 5), \
          `paragraph_spacing` (mm on paper more after each line break; 0, up to 100), its colour (\"#rrggbb\" or [r, g, b], black unless \
          told), and whether a border is drawn round its notes, `border_offset` mm on paper out from their text (where a \
-         leader starts too; 1), in pen `border_pen` (0 to 16; 1). Its notes' leaders end with `leader_arrowhead` \
+         leader starts too; 1), in pen `border_pen` (0 to 16; 1). An opaque `background` puts the paper behind its text, \
+         hiding what it crosses, out to its border (transparent unless told). Its notes' leaders end with `leader_arrowhead` \
          filled|filled_wide|empty|dot|empty_dot|none (filled_wide), `arrowhead_size` mm on paper long (2; 0 to 50). A new one starts as `like` says, or as 2.5mm Arial. A \
          project starts with 2.5mm, 3.5mm and 5mm, and the room tags' BIMCraft Lettering 2.6mm. `rename` renames it, its notes, tag types and annotation-family labels that fall \
          back to it following; `delete` takes it away while no note, schedule, style, tag type or annotation-family label uses it. Without `name`, it lists every type, the fonts this system has, the font that letters each type here \
@@ -4588,7 +4589,7 @@ pub static ALL: &[Command] = &[
          line_patterns?: {name: [{dash: mm} | {space: mm} | \"dot\", …], …} (its own named line patterns. On load the project \
          adds the patterns the family uses and keeps its definitions for names it already has), \
          text_types?: {name: {font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, \
-         border_offset?, border_pen?, leader_arrowhead?, arrowhead_size?}} (an annotation family's own text types, the whole map replaced: a text's `text_type` \
+         border_offset?, border_pen?, background?, leader_arrowhead?, arrowhead_size?}} (an annotation family's own text types, the whole map replaced: a text's `text_type` \
          names one, else the project's of that name; its size is the text's height), groups?: [{guid?, name, symbols?: [guid, …], \
          forms?: [guid, …], instances?: [guid, …]}] (Create Group: symbols by GUID, groups of one name one type; or 3D parts, \
          forms and nested instances, under a name of their own), arrays?: [{guid?, group: guid, kind?: linear|radial|matrix, \
@@ -24987,6 +24988,7 @@ fn text_type(s: &mut Session, p: &Value) -> R {
         "border",
         "border_offset",
         "border_pen",
+        "background",
         "leader_arrowhead",
         "arrowhead_size",
     ];
@@ -25106,6 +25108,9 @@ fn text_type(s: &mut Session, p: &Value) -> R {
     }
     if let Some(v) = p.get("border_pen").filter(|v| !v.is_null()) {
         t.border_pen = serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`border_pen`: {e}")))?;
+    }
+    if let Some(v) = p.get("background").filter(|v| !v.is_null()) {
+        t.background = serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`background`: {e}")))?;
     }
     if let Some(v) = p.get("leader_arrowhead").filter(|v| !v.is_null()) {
         t.leader_arrowhead = serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`leader_arrowhead`: {e}")))?;

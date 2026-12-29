@@ -360,7 +360,10 @@ there, in two segments (a shoulder level with the note, its lettering's height l
 that shoulder's corner (`LeaderKind`, the note's `leader_kind`; straight unless told). The type's `leader_arrowhead` ends it, from
 the list spot coordinates and tag types share (`spots::Arrowhead`: `filled`, `filled_wide`, `empty`, `dot`, `empty_dot`, `none`),
 `arrowhead_size` mm on paper long; unless told, `filled_wide` and 2 mm, the arrow notes had before they could choose, which the
-file leaves out. A project starts
+file leaves out. Its `background` (`dims::Background`, a dimension's: `opaque` or `transparent`, which the file leaves out)
+puts the paper behind the text of notes, viewport titles and annotation labels, out to the border where there is one
+(`render::text_background`), and a view draws such a note after the rest of its annotation (`render::opaque_note`), so it hides
+what it crosses whichever was placed first; a tag type and a dimension type have their own. A project starts
 with 2.5mm, 3.5mm and 5mm in Arial; `text_type` makes, renames and deletes them, and lists what uses each type (`usage`: notes and annotation-family labels that fall back to it, `text::text_type_usage`). Deleting a type in use is refused with the note ids or family and symbol named, and a rename follows notes and fallback labels of annotation families; a family's own type of the same name is left alone. A type's font is a name:
 any font the system has, or one we carry (IBM Plex Sans, IBM Plex Mono, BIMCraft Lettering: `font.rs`'s single-stroke
 lettering, capitals and lower case). `text/system.rs` lists the system's fonts once (`system::index`): it looks through the folders Linux, Windows
@@ -1035,7 +1038,7 @@ with a name the list has; region types are edited from a region with Edit Type, 
 Manage > Annotation Settings > Text Types (`texttypes.rs`) is the project's text types in one dialog: the scrolling list
 pinned to 2.5mm, 3.5mm and 5mm first and then alphabetical, showing each type's actual font (Drawn with: where the font is
 stood in for), size, used-by count and a `(standard)` mark for a type the technical standard owns; selecting one shows its
-properties on the right in the shared `notes::text_type_fields` form (Color, Border Line Weight, Show Border, Leader/Border
+properties on the right in the shared `notes::text_type_fields` form (Color, Border Line Weight, Background, Show Border, Leader/Border
 Offset, Text Font with Search fonts and the fallback hint, Text Size, Bold, Italic, Underline, Width Factor) and a Sample
 preview drawn through the core's layout and glyph outlines with Latin and Cyrillic in both cases, digits, `mm` and `m²`, and
 the border when Show Border is on. New…, Duplicate…, Rename… and Delete run `text_type` (the names checked in the dialog for
