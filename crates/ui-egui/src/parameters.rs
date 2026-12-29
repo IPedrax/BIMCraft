@@ -495,7 +495,7 @@ impl FamilyRow {
             _ if typed.is_empty() => Value::Null,
             Holds::Length => json!(m.units.parse(typed).ok_or_else(|| tf("{}: `{}` is not a length", &[&self.name, typed]))?),
             // The core says whether a whole number is whole, and an area or a volume is in the family's mm² or mm³.
-            Holds::Number | Holds::Angle | Holds::Integer | Holds::Area | Holds::Volume => {
+            Holds::Number | Holds::Angle | Holds::Integer | Holds::Area | Holds::Volume | Holds::Power | Holds::Airflow => {
                 json!(
                     typed
                         .parse::<f64>()

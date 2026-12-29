@@ -112,6 +112,10 @@ enum Kind {
     VolumeShown,
     /// A family's volume in mm³: shown in m³ or ft³.
     Mm3Shown,
+    /// A family's power in watts: shown in kW or Btu/h.
+    PowerShown,
+    /// A family's airflow in m³/h: shown in m³/h or cfm.
+    AirflowShown,
     /// A mass in kg, read only: shown in kg or lb.
     Weight,
     /// A density in kg/m³, read only: shown in kg/m³ or lb/ft³.
@@ -1430,12 +1434,20 @@ fn has_length_unit(text: &str) -> bool {
     text.ends_with("mm") || text.ends_with("cm") || text.ends_with('m') || text.contains('\'') || text.ends_with('"')
 }
 
+/// A power or an airflow in the project's units, with its unit where `show`.
+fn measured((x, unit): (f64, &str), show: bool) -> String {
+    let number = format!("{}", (x * 1e3).round() / 1e3 + 0.0);
+    if show { format!("{number} {unit}") } else { number }
+}
+
 /// A family's value as Family Types shows it: a length in the project's units, an area in m² or ft², a volume in m³ or ft³.
 pub(crate) fn family_shown(kind: Holds, raw: &str, units: Units, show_units: bool, display: &bimcraft_core::units::DisplayUnits) -> String {
     let Ok(x) = raw.trim().parse::<f64>() else {
         return raw.to_string();
     };
     let q = match kind {
+        Holds::Power => return measured(units.power(x), show_units),
+        Holds::Airflow => return measured(units.airflow(x), show_units),
         Holds::Length => bimcraft_core::units::Quantity::Length,
         Holds::Area => bimcraft_core::units::Quantity::Area,
         Holds::Volume => bimcraft_core::units::Quantity::Volume,
@@ -1491,6 +1503,8 @@ pub(crate) fn family_typed(kind: Holds, text: &str, units: Units) -> Result<Stri
         Holds::Length => units.parse(typed).map(plain).ok_or_else(|| tf("`{}` is not a length", &[typed])),
         Holds::Area => area_mm2(typed, units).map(plain).ok_or_else(|| tf("`{}` is not an area", &[typed])),
         Holds::Volume => volume_mm3(typed, units).map(plain).ok_or_else(|| tf("`{}` is not a volume", &[typed])),
+        Holds::Power => units.parse_power(typed).map(plain).ok_or_else(|| tf("`{}` is not a number", &[typed])),
+        Holds::Airflow => units.parse_airflow(typed).map(plain).ok_or_else(|| tf("`{}` is not a number", &[typed])),
         Holds::Angle => number(typed.trim_end_matches('°').trim()).map(plain).ok_or_else(|| tf("`{}` is not an angle", &[typed])),
         _ => Ok(typed.to_string()),
     }
@@ -1655,6 +1669,8 @@ fn shown(kind: Kind, v: &Value, f: &Format) -> String {
             let number = format!("{:.*}", f.places(q), f.round_for(q, volume));
             f.render(q, number, &format!("{:.*}", f.places(q), 0.0), unit)
         }),
+        PowerShown => each(&|x| measured(f.units.power(x), f.show_units)),
+        AirflowShown => each(&|x| measured(f.units.airflow(x), f.show_units)),
         Mm3Shown => each(&|x| {
             let q = bimcraft_core::units::Quantity::Volume;
             let (volume, unit) = f.display.volume(f.units, x);
@@ -1709,6 +1725,8 @@ fn parse(kind: Kind, s: &str, units: Units) -> Result<Value, String> {
         Mm2Shown => area_mm2_parsed(s, units),
         VolumeShown => volume_parsed(s, units),
         Mm3Shown => volume_mm3_parsed(s, units),
+        PowerShown => units.parse_power(s).map(|x| json!(x)).ok_or_else(|| tf("`{}` is not a number", &[s])),
+        AirflowShown => units.parse_airflow(s).map(|x| json!(x)).ok_or_else(|| tf("`{}` is not a number", &[s])),
         Outline if s.trim().is_empty() => Ok(Value::Null),
         Outline => s.split(';').map(|corner| parse(Point, corner, units)).collect::<Result<Vec<_>, _>>().map(Value::Array),
         // Lengths with feet and inches hold spaces: a comma parts x from y.
@@ -5117,7 +5135,8 @@ impl BimApp {
                         Values if v["kind"] == "angular" => {
                             ui.label(RichText::new(shown(Angle, val, &f)).color(pal().muted));
                         }
-                        LengthShown | AreaShown | Mm2Shown | VolumeShown | Mm3Shown | Weight | Ratio | MetresShown | Values => {
+                        LengthShown | AreaShown | Mm2Shown | VolumeShown | Mm3Shown | PowerShown | AirflowShown | Weight | Ratio
+                        | MetresShown | Values => {
                             ui.label(RichText::new(shown(kind, val, &f)).color(pal().muted));
                         }
                         LevelName => {
@@ -6190,6 +6209,8 @@ impl BimApp {
                 Holds::Length => Length,
                 Holds::Area => Mm2Shown,
                 Holds::Volume => Mm3Shown,
+                Holds::Power => PowerShown,
+                Holds::Airflow => AirflowShown,
                 Holds::Angle => Angle,
                 _ => Number,
             };
@@ -6253,7 +6274,14 @@ impl BimApp {
                         change = Some((p.name.clone(), Ok(json!(m))));
                     }
                 }
-                Holds::Length | Holds::Number | Holds::Angle | Holds::Integer | Holds::Area | Holds::Volume => {
+                Holds::Length
+                | Holds::Number
+                | Holds::Angle
+                | Holds::Integer
+                | Holds::Area
+                | Holds::Volume
+                | Holds::Power
+                | Holds::Airflow => {
                     if let Some(typed) = self.field(ui, id, &p.name, shown(kind, &val, fmt), name.id, "") {
                         change = Some((p.name.clone(), parse(kind, &typed, fmt.units)));
                     }
@@ -7689,7 +7717,9 @@ impl FamilyDialog {
                 };
                 let typed = |p: &bimcraft_core::family::Parameter| match values.get(&p.name) {
                     Some(Val::Number(x)) if p.kind == Holds::Length => length(*x),
-                    Some(Val::Number(x)) if matches!(p.kind, Holds::Area | Holds::Volume | Holds::Angle) => {
+                    Some(Val::Number(x))
+                        if matches!(p.kind, Holds::Area | Holds::Volume | Holds::Angle | Holds::Power | Holds::Airflow) =>
+                    {
                         family_shown(p.kind, &plain(*x), m.units, show_units, &m.display)
                     }
                     Some(Val::Number(x)) if p.kind == Holds::YesNo => (if *x != 0.0 { "1" } else { "0" }).to_string(),
@@ -7780,7 +7810,7 @@ impl FamilyDialog {
                         .map_or_else(|| units.parse(typed), |original| original.parse(units, typed))
                         .ok_or_else(|| tf("{}: `{}` is not a length", &[key, typed]))?
                 ),
-                Holds::Area | Holds::Volume | Holds::Angle => {
+                Holds::Area | Holds::Volume | Holds::Angle | Holds::Power | Holds::Airflow => {
                     json!(number(&family_typed(*kind, typed, units)?).ok_or_else(|| tf("{}: `{}` is not a number", &[key, typed]))?)
                 }
                 Holds::Number | Holds::Integer => {
@@ -7901,6 +7931,8 @@ impl BimApp {
                                     Holds::Angle => tb.text(key, typed, if d.show_units { "°" } else { "" }),
                                     Holds::Area => tb.text(key, typed, if d.show_units { model.units.area(0.0).1 } else { "" }),
                                     Holds::Volume => tb.text(key, typed, if d.show_units { model.units.volume(0.0).1 } else { "" }),
+                                    Holds::Power => tb.text(key, typed, if d.show_units { model.units.power(0.0).1 } else { "" }),
+                                    Holds::Airflow => tb.text(key, typed, if d.show_units { model.units.airflow(0.0).1 } else { "" }),
                                     Holds::FamilyType => {
                                         let choices = model
                                             .families
@@ -9356,7 +9388,7 @@ impl BimApp {
                                     change = Some(json!({"fields": fields}));
                                 }
                                 ui.end_row();
-                                if matches!(kind, schedule::Kind::Number | schedule::Kind::Length | schedule::Kind::Area) {
+                                if kind.numeric() {
                                     let l = ui.label(t("Calculate totals"));
                                     let mut on = fields[i].total;
                                     let r = ui.checkbox(&mut on, "");
@@ -9630,11 +9662,8 @@ impl BimApp {
                                 ui.vertical(|ui| {
                                     let i = picked;
                                     let kind = kind_of(&fields, &fields[i].name);
-                                    let numeric = matches!(
-                                        kind,
-                                        schedule::Kind::Number | schedule::Kind::Length | schedule::Kind::Area | schedule::Kind::Volume
-                                    );
-                                    let has_units = matches!(kind, schedule::Kind::Length | schedule::Kind::Area | schedule::Kind::Volume);
+                                    let numeric = kind.numeric();
+                                    let has_units = kind.has_units();
                                     let imperial_length = kind == schedule::Kind::Length && model.units.imperial();
                                     Grid::new("schedule-formatting-field")
                                         .num_columns(2)
@@ -10205,10 +10234,7 @@ impl BimApp {
                                 if ui.button(t("Copy formatting to all fields")).clicked() {
                                     let src = fields[picked].clone();
                                     let numeric_of = |f: &Field| {
-                                        matches!(
-                                            kind_of(&fields, &f.name),
-                                            schedule::Kind::Number | schedule::Kind::Length | schedule::Kind::Area | schedule::Kind::Volume
-                                        )
+                                        kind_of(&fields, &f.name).numeric()
                                     };
                                     let numeric: Vec<bool> = fields.iter().map(numeric_of).collect();
                                     let src_numeric = numeric.get(picked).copied().unwrap_or(false);
@@ -10730,15 +10756,9 @@ impl BimApp {
                                                     });
                                             });
                                             let kind = kind_of(&fields, &fields[picked].name);
-                                            let numeric = matches!(
-                                                kind,
-                                                schedule::Kind::Number
-                                                    | schedule::Kind::Length
-                                                    | schedule::Kind::Area
-                                                    | schedule::Kind::Volume
-                                            );
+                                            let numeric = kind.numeric();
                                             let has_units =
-                                                matches!(kind, schedule::Kind::Length | schedule::Kind::Area | schedule::Kind::Volume);
+                                                kind.has_units();
                                             let imperial_length = kind == schedule::Kind::Length && model.units.imperial();
                                             if numeric {
                                                 let mut sep = fields[picked].total_format.is_some();

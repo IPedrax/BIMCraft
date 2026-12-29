@@ -14,6 +14,7 @@ use bimcraft_i18n::ui_msg;
 pub mod classes;
 mod coverings;
 mod family_metadata;
+mod hvac;
 pub(crate) use family_metadata::FAMILY_PARAMETERS;
 mod v2x3;
 
@@ -106,6 +107,9 @@ const AREA_DEFINES: u64 = 121;
 const PLANTS_MATERIALS: u64 = 122;
 const PLANTS_PROPERTIES: u64 = 123;
 const PLANTS_DEFINES: u64 = 124;
+/// What a placed family says of its capacity and its airflow (`ifc/hvac.rs`).
+const HVAC_PSET: u64 = 135;
+const HVAC_DEFINES: u64 = 136;
 const DISTRIBUTION_SERVES: u64 = 81;
 const CIRCUIT_MEMBERS: u64 = 82;
 const CLASSIFIED: u64 = 83;
@@ -2315,6 +2319,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         "IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.)",
     ]
     .map(|u| w.add(u));
+    let units: Vec<u64> = units.into_iter().chain(w.hvac_units(m)).collect();
     let units = w.add(format!("IFCUNITASSIGNMENT(({}))", refs(&units)));
     // The project's information: its status is the project's phase, and its building's name and address the building's.
     let info = m.project_info();
@@ -3230,6 +3235,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     }
                 }
                 w.family_type(f, &cp.family, &cp.type_name, ent, false, None);
+                w.hvac_component(ent, id, f, m.component_values(f, cp).ok().as_ref());
                 // What it's made of: its material, or the set of them.
                 let relating = match made_of.as_slice() {
                     [] => None,

@@ -1,0 +1,61 @@
+//! Heating, ventilation and air conditioning in IFC: the units power and airflow are in, and what a placed family says of
+//! either, in [`FAMILY_PARAMETERS`] under its own names. A unit's cooling capacity has no property of IFC4's
+//! that fits (its sets ask for the sensible and the latent apart), so it is in the family's set alone, an `IfcPowerMeasure`.
+use super::family_metadata::properties;
+use super::*;
+use crate::family::{Family, Kind, Val};
+
+/// Whether a placed family's parameter of `kind` is written on it: its powers and airflows are.
+fn said(kind: Kind) -> bool {
+    matches!(kind, Kind::Power | Kind::Airflow)
+}
+
+impl Step {
+    /// The units of power (W) and of airflow (m³/s), where a placed family says either: a file with neither is as it was.
+    pub(super) fn hvac_units(&mut self, m: &Model) -> Vec<u64> {
+        let of = |k: Kind| -> BTreeSet<&str> {
+            m.families.iter().filter(|(_, f)| f.parameters.iter().any(|p| p.kind == k)).map(|(n, _)| n.as_str()).collect()
+        };
+        let (powers, airflows) = (of(Kind::Power), of(Kind::Airflow));
+        if powers.is_empty() && airflows.is_empty() {
+            return Vec::new();
+        }
+        let (mut power, mut airflow) = (false, false);
+        for e in m.elements.values() {
+            let family = match e {
+                Element::Component(c) => c.family.as_str(),
+                Element::Nested(n) => n.family.as_str(),
+                _ => continue,
+            };
+            power |= powers.contains(family);
+            airflow |= airflows.contains(family);
+        }
+        let mut out = Vec::new();
+        if power {
+            out.push(self.add("IFCSIUNIT(*,.POWERUNIT.,$,.WATT.)"));
+        }
+        if airflow {
+            let metre = self.add("IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.)");
+            let second = self.add("IFCSIUNIT(*,.TIMEUNIT.,$,.SECOND.)");
+            let cubed = self.add(format!("IFCDERIVEDUNITELEMENT(#{metre},3)"));
+            let each = self.add(format!("IFCDERIVEDUNITELEMENT(#{second},-1)"));
+            // IFC4.3 added the unit's name.
+            let name = if self.schema == Schema::Ifc4x3 { ",$" } else { "" };
+            out.push(self.add(format!("IFCDERIVEDUNIT((#{cubed},#{each}),.VOLUMETRICFLOWRATEUNIT.,${name})")));
+        }
+        out
+    }
+
+    /// What component `id` of family `f`, whose parameters are `values`, says of its capacity and its airflow.
+    pub(super) fn hvac_component(&mut self, ent: u64, id: Id, f: &Family, values: Option<&BTreeMap<String, Val>>) {
+        if !f.parameters.iter().any(|p| said(p.kind)) {
+            return;
+        }
+        let Some(values) = values else { return };
+        let props = properties(f, values, false, &|kind| said(kind));
+        let props = self.family_property_ids(&props);
+        if !props.is_empty() {
+            self.define(ent, FAMILY_PARAMETERS, &props, (HVAC_PSET, HVAC_DEFINES), id);
+        }
+    }
+}

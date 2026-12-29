@@ -304,6 +304,8 @@ pub mod headings;
 #[cfg(test)]
 mod host_void_tests;
 pub mod hosting;
+#[cfg(test)]
+mod hvac_tests;
 pub mod hydrant;
 pub mod ids;
 pub mod ifc;

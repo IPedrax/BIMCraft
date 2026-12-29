@@ -4547,7 +4547,7 @@ pub static ALL: &[Command] = &[
          Profile - Mullion|Profile - Rail|Profile - Reveal|Profile - Stair Nosing (a new profile family started as Revit's profile \
          templates start one: no outline, and notes on the centre planes saying where the host, wall, mullion centre, rail or \
          tread is, text a sweep's section never draws), parameters?: [{name, kind?: length|number|\
-         integer|angle|area|volume|yesno|material|text|multilinetext|image|currency|url|familytype, instance?, value?, formula?, group?: constraints|\
+         integer|angle|area|volume|power (W)|airflow (m³/h)|yesno|material|text|multilinetext|image|currency|url|familytype, instance?, value?, formula?, group?: constraints|\
          construction|dimensions|graphics|identity-data|materials-and-finishes|text|visibility|electrical|mechanical|plumbing|\
          structural|data|other, shared?: guid, reporting?, of?: category}], parameter?: {name, rename?, …a parameter's \
          fields}, delete_parameter?: [name, …], types?: {type: {parameter: value}}, forms?: [{host?: {plane: guid} | {line: guid, face: \

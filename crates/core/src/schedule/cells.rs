@@ -359,6 +359,8 @@ pub fn typed(m: &Model, kind: Kind, v: &Value) -> Result<Value, String> {
             let one = if kind == Kind::Area { m.display.area(m.units, 1e6).0 } else { m.display.volume(m.units, 1e9).0 };
             number(&bare(text)).filter(|_| one > 0.0).map(|x| json!(x / one)).ok_or_else(|| format!("`{text}` is no number"))
         }
+        Kind::Power => m.units.parse_power(text).map(|x| json!(x)).ok_or_else(|| format!("`{text}` is no power")),
+        Kind::Airflow => m.units.parse_airflow(text).map(|x| json!(x)).ok_or_else(|| format!("`{text}` is no airflow")),
         Kind::YesNo => {
             let is = |word: &str| text.eq_ignore_ascii_case(word) || text.to_lowercase() == m.language.word(word).to_lowercase();
             if is("Yes") || is("true") || text == "1" {
