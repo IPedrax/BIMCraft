@@ -463,7 +463,7 @@ fn done(ui: &mut Ui, age: f64) {
         ui.label(RichText::new(t("You can change all of this at any time in the settings")).size(15.0).color(pal().muted));
     });
     ui.add_space(20.0);
-    let chord = if cfg!(target_os = "macos") { "⌘," } else { "Ctrl+," };
+    let chord = crate::keys::kept("Ctrl+,");
     for (icon, what, place) in [
         (Icon::Settings, t("Layout, colours and preset"), tf("Settings ({}) > User Interface", &[chord])),
         (Icon::View3D, t("Orbit key"), tf("Settings ({}) > Graphics", &[chord])),
