@@ -4476,6 +4476,10 @@ msgstr ""
 msgid "Bottom Plates"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:7508
+msgid "Bottom Side"
+msgstr ""
+
 #: crates/ui-egui/src/spots.rs:346
 msgid "Bottom Value"
 msgstr ""
@@ -9175,6 +9179,10 @@ msgstr "Nosná vrstva: vnější"
 msgid "Core Face: Interior"
 msgstr "Nosná vrstva: vnitřní"
 
+#: crates/ui-egui/src/properties.rs:7535
+msgid "Core {}"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:2441
 msgid "Corner"
 msgstr ""
@@ -11697,6 +11705,10 @@ msgstr ""
 msgid "Drag along the line to move where the jog starts."
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:7634
+msgid "Drag to Reorder"
+msgstr ""
+
 #: crates/ui-egui/src/codes.rs:982
 msgid "Drag to change the order"
 msgstr ""
@@ -13705,6 +13717,10 @@ msgstr ""
 #: crates/ui-egui/src/canvas.rs:11160
 #: crates/ui-egui/src/sketch.rs:118
 msgid "Exterior Face"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7502
+msgid "Exterior Side"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:893
@@ -18091,6 +18107,10 @@ msgstr ""
 msgid "Insert Layer"
 msgstr "Vložit vrstvu"
 
+#: crates/ui-egui/src/properties.rs:7759
+msgid "Insert Layer Here"
+msgstr ""
+
 #: crates/ui-egui/src/framing_ui.rs:1052
 #: crates/ui-rune/src/discipline/framing_members.rs:258
 msgid "Insert Member"
@@ -18301,6 +18321,10 @@ msgstr ""
 #: crates/ui-egui/src/canvas.rs:11161
 #: crates/ui-egui/src/sketch.rs:117
 msgid "Interior Face"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7503
+msgid "Interior Side"
 msgstr ""
 
 #: crates/core/src/coordinates.rs:27
@@ -19438,6 +19462,10 @@ msgstr "Vrstvy"
 #: crates/ui-egui/src/graphics.rs:1507
 msgid "Layers this view shows of each drawing"
 msgstr "Vrstvy jednotlivých výkresů zobrazené v tomto pohledu"
+
+#: crates/ui-egui/src/layer_section.rs:90
+msgid "Layers, drawn to scale"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:3915
 #: crates/ui-rune/src/props/extras.rs:262
@@ -22462,6 +22490,14 @@ msgstr ""
 
 #: crates/ui-egui/src/array.rs:116
 msgid "Move to Last"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7504
+msgid "Move toward the exterior"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7505
+msgid "Move toward the interior"
 msgstr ""
 
 #: crates/ui-egui/src/codes.rs:984
@@ -35826,6 +35862,10 @@ msgstr ""
 msgid "Take this landing away: the runs on its two sides become one"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:7616
+msgid "Take this layer away"
+msgstr ""
+
 #: crates/ui-egui/src/asset_manager/rows.rs:145
 msgid "Take this library off the list; its file stays"
 msgstr ""
@@ -39381,6 +39421,10 @@ msgstr ""
 #: crates/ui-egui/src/framing_diagram.rs:51
 #: crates/ui-egui/src/properties.rs:2412
 msgid "Top Plates"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7508
+msgid "Top Side"
 msgstr ""
 
 #: crates/ui-egui/src/spots.rs:345

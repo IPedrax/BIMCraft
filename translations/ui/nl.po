@@ -4477,6 +4477,10 @@ msgstr "Onderregel"
 msgid "Bottom Plates"
 msgstr "Onderregels"
 
+#: crates/ui-egui/src/properties.rs:7508
+msgid "Bottom Side"
+msgstr ""
+
 #: crates/ui-egui/src/spots.rs:346
 msgid "Bottom Value"
 msgstr "Onderste waarde"
@@ -9176,6 +9180,10 @@ msgstr "Kernvlak: buitenkant"
 msgid "Core Face: Interior"
 msgstr "Kernvlak: binnenkant"
 
+#: crates/ui-egui/src/properties.rs:7535
+msgid "Core {}"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:2441
 msgid "Corner"
 msgstr "Hoek"
@@ -11698,6 +11706,10 @@ msgstr ""
 msgid "Drag along the line to move where the jog starts."
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:7634
+msgid "Drag to Reorder"
+msgstr ""
+
 #: crates/ui-egui/src/codes.rs:982
 msgid "Drag to change the order"
 msgstr "Slepen om de volgorde te wijzigen"
@@ -13707,6 +13719,10 @@ msgstr ""
 #: crates/ui-egui/src/sketch.rs:118
 msgid "Exterior Face"
 msgstr "Buitenvlak"
+
+#: crates/ui-egui/src/properties.rs:7502
+msgid "Exterior Side"
+msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:893
 #: crates/ui-egui/src/editor/sketch.rs:2683
@@ -18092,6 +18108,10 @@ msgstr ""
 msgid "Insert Layer"
 msgstr "Laag invoegen"
 
+#: crates/ui-egui/src/properties.rs:7759
+msgid "Insert Layer Here"
+msgstr ""
+
 #: crates/ui-egui/src/framing_ui.rs:1052
 #: crates/ui-rune/src/discipline/framing_members.rs:258
 msgid "Insert Member"
@@ -18303,6 +18323,10 @@ msgstr ""
 #: crates/ui-egui/src/sketch.rs:117
 msgid "Interior Face"
 msgstr "Binnenvlak"
+
+#: crates/ui-egui/src/properties.rs:7503
+msgid "Interior Side"
+msgstr ""
 
 #: crates/core/src/coordinates.rs:27
 #: crates/ui-egui/src/coordinates.rs:1502
@@ -19439,6 +19463,10 @@ msgstr "Lagen"
 #: crates/ui-egui/src/graphics.rs:1507
 msgid "Layers this view shows of each drawing"
 msgstr "Lagen die deze weergave van elke tekening toont"
+
+#: crates/ui-egui/src/layer_section.rs:90
+msgid "Layers, drawn to scale"
+msgstr ""
 
 #: crates/ui-egui/src/properties.rs:3915
 #: crates/ui-rune/src/props/extras.rs:262
@@ -22463,6 +22491,14 @@ msgstr ""
 
 #: crates/ui-egui/src/array.rs:116
 msgid "Move to Last"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7504
+msgid "Move toward the exterior"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7505
+msgid "Move toward the interior"
 msgstr ""
 
 #: crates/ui-egui/src/codes.rs:984
@@ -35827,6 +35863,10 @@ msgstr ""
 msgid "Take this landing away: the runs on its two sides become one"
 msgstr "Dit bordes weghalen: de trapdelen aan beide zijden worden één"
 
+#: crates/ui-egui/src/properties.rs:7616
+msgid "Take this layer away"
+msgstr ""
+
 #: crates/ui-egui/src/asset_manager/rows.rs:145
 msgid "Take this library off the list; its file stays"
 msgstr ""
@@ -39383,6 +39423,10 @@ msgstr "Bovenregel"
 #: crates/ui-egui/src/properties.rs:2412
 msgid "Top Plates"
 msgstr "Bovenregels"
+
+#: crates/ui-egui/src/properties.rs:7508
+msgid "Top Side"
+msgstr ""
 
 #: crates/ui-egui/src/spots.rs:345
 msgid "Top Value"
