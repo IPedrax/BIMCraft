@@ -685,7 +685,12 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// (`Model::material_priorities`), and what a column's and a footing's type is made of (`ColumnType::material`); a build that
 /// reads up to 57 would lose them on save, and draw every element whole. A file of 57 needs no step: it holds none of them, and
 /// its project has the cutting off.
-pub const FORMAT: u32 = 58;
+///
+/// 59: a dimension type says whether its dimensions move a narrow number past their witness lines
+/// (`DimensionType::auto_text_outside`), and a dimension only where it differs. A build that reads up to 58 would leave the
+/// type's out and move the numbers it keeps inside, so it refuses a file of 59 as newer. An older file's types say yes, as every
+/// dimension did that didn't say no, so it needs no step.
+pub const FORMAT: u32 = 59;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -2534,7 +2539,7 @@ pub(crate) fn nearest(lines: &[(Reference, Line)], at: P2, toward: P2) -> Option
 /// side of `at`, its arc through `at`. Radial: a round element's radius, its line toward `at`; diameter, across it through
 /// its centre. Arc length: how long an arc is along it, its line an arc through `at` round the same centre. It
 /// measures the model as it is, so it follows what it measures.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dimension {
     pub level: Guid,
@@ -2583,9 +2588,10 @@ pub struct Dimension {
     /// they meet and never on paper.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub alignment: bool,
-    /// Whether a number too wide for its segment moves past the outer witness line; on unless turned off.
-    #[serde(default = "yes", skip_serializing_if = "is_yes")]
-    pub auto_text_outside: bool,
+    /// Whether a number too wide for its segment moves past the outer witness line, where it isn't as its type says
+    /// ([`crate::dims::DimensionType::auto_text_outside`], [`Model::text_outside`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_text_outside: Option<bool>,
     /// A segment between two of one stair's heights or risers reads its steps too: 12 risers at 6 7/8" = 6' 10 1/2"
     /// ([`crate::stairs::measure::between`]). New in file format 46.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -2607,35 +2613,6 @@ pub struct WitnessGap {
     /// Which of the dimension's references it is of.
     pub of: Reference,
     pub gap: f64,
-}
-
-impl Default for Dimension {
-    fn default() -> Dimension {
-        Dimension {
-            level: Guid::default(),
-            view: None,
-            ceiling: false,
-            kind: DimKind::default(),
-            orient: None,
-            refs: Vec::new(),
-            at: P2::default(),
-            type_name: String::new(),
-            prefix: String::new(),
-            suffix: String::new(),
-            above: String::new(),
-            below: String::new(),
-            replace: String::new(),
-            equality: false,
-            texts: Vec::new(),
-            equal: false,
-            locked: Vec::new(),
-            alignment: false,
-            auto_text_outside: true,
-            steps: false,
-            gaps: Vec::new(),
-            loose: None,
-        }
-    }
 }
 
 /// A dimension in a 3D view, as Revit's aligned dimension there: the distance between two points of the model, or square
@@ -16284,6 +16261,12 @@ impl Model {
     /// The type dimension `d` draws in: its own, else (a type deleted while a command runs) one as a project starts with.
     pub fn dimension_type(&self, d: &Dimension) -> crate::dims::DimensionType {
         self.dimension_types.get(&d.type_name).cloned().unwrap_or_default()
+    }
+
+    /// Whether dimension `d` moves a number too wide for its segment past the outer witness line: as it says itself, else as its
+    /// type does.
+    pub fn text_outside(&self, d: &Dimension) -> bool {
+        d.auto_text_outside.unwrap_or_else(|| self.dimension_type(d).auto_text_outside)
     }
 
     /// A length as a dimension of type `t` reads it ([`crate::dims::DimensionType::length`]), without zero feet where the
