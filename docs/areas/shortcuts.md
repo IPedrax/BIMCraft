@@ -36,6 +36,7 @@ sentence reads `Cmd` or `Option`. Every translated text passes through it (`lang
 (`ShortcutSet::hints`), the right-click menu, Find, and the Keyboard Shortcuts window. Windows and Linux show the text as
 written. The keys are words, not `⌘` and `⌥`, because the window's fonts carry neither sign. What is typed into the
 window's search and what a file holds stay canonical.
+A text that explains Alt itself, as `Alt (Option on a Mac)` does in any language, loses the brackets there: a Mac reads Option once.
 
 ## Typing a sequence
 

@@ -21,7 +21,8 @@ pub fn shown(text: &str) -> Cow<'_, str> {
 
 /// `text` with a Mac's names for the keys when `mac`, and as it is otherwise: `Ctrl+Shift+S` is `Cmd+Shift+S`,
 /// `Alt+Enter` is `Option+Enter`, and so are the keys named alone in a sentence. A key is read only as a word of its
-/// own, so `Controls`, `Alternate` and `AltGr+Ą` stay.
+/// own, so `Controls`, `Alternate` and `AltGr+Ą` stay. Where a text says what Alt is on a Mac itself, in brackets after it
+/// (`Alt (Option on a Mac)`, in any language), the brackets go: there it is Option once.
 pub fn shown_on(text: &str, mac: bool) -> Cow<'_, str> {
     if !mac || !(text.contains("Ctrl") || text.contains("Alt")) {
         return Cow::Borrowed(text);
@@ -30,17 +31,17 @@ pub fn shown_on(text: &str, mac: bool) -> Cow<'_, str> {
     let mut rest = text;
     let mut word_before = false;
     while let Some(c) = rest.chars().next() {
-        let key = if word_before {
+        let found = if word_before {
             None
         } else {
             [("Ctrl", "Cmd"), ("Alt", "Option")].into_iter().find_map(|(key, mac)| {
                 let after = rest.strip_prefix(key)?;
-                (!after.chars().next().is_some_and(char::is_alphanumeric)).then_some((mac, after))
+                (!after.chars().next().is_some_and(char::is_alphanumeric)).then_some((key, mac, after))
             })
         };
-        if let Some((mac, after)) = key {
+        if let Some((key, mac, after)) = found {
             out.push_str(mac);
-            rest = after;
+            rest = if key == "Alt" { without_mac_note(after) } else { after };
             word_before = true;
         } else {
             out.push(c);
@@ -49,6 +50,17 @@ pub fn shown_on(text: &str, mac: bool) -> Cow<'_, str> {
         }
     }
     Cow::Owned(out)
+}
+
+/// `after` an Alt, without the brackets that follow it when they are about the Mac: ` (Option on a Mac)`, or the full-width
+/// ones Chinese writes. Every language names the Mac in Latin letters.
+fn without_mac_note(after: &str) -> &str {
+    let open = after.trim_start();
+    let note = open.strip_prefix('(').or_else(|| open.strip_prefix('（'));
+    match note.and_then(|n| n.split_once([')', '）'])) {
+        Some((note, rest)) if note.contains("Mac") => rest,
+        _ => after,
+    }
 }
 
 /// [`shown`] for a text that lives as long as the app, as the interface's words do: on a Mac the rewritten text is
@@ -108,6 +120,17 @@ mod tests {
         assert_eq!(shown_on("Click to select, Ctrl adds, Shift takes away.", true), "Click to select, Cmd adds, Shift takes away.");
         assert_eq!(shown_on("Вставить (Ctrl+V)", true), "Вставить (Cmd+V)");
         assert_eq!(shown_on("Hold Alt to copy", true), "Hold Option to copy");
+    }
+
+    #[test]
+    fn a_mac_says_option_once_where_a_text_names_it_beside_alt() {
+        assert_eq!(shown_on("Alt (Option on a Mac) and a drag pan", true), "Option and a drag pan");
+        assert_eq!(shown_on("Alt (Wahltaste auf dem Mac) und", true), "Option und");
+        assert_eq!(shown_on("Alt (Mac'te Option) ve", true), "Option ve");
+        assert_eq!(shown_on("Alt（Mac 上为 Option）和", true), "Option和");
+        assert_eq!(shown_on("Hold Alt (or Shift) to copy", true), "Hold Option (or Shift) to copy");
+        assert_eq!(shown_on("Alt (Option on a Mac", true), "Option (Option on a Mac");
+        assert_eq!(shown_on("Alt (Option on a Mac) and a drag pan", false), "Alt (Option on a Mac) and a drag pan");
     }
 
     #[test]
