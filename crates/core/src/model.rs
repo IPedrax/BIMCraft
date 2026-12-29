@@ -629,11 +629,67 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 45 also: a graphic schedule may show a piece of wall round each opening (`GraphicSchedule::wall_around`); a build without
 /// it leaves the value out, says so, and draws the openings bare.
 ///
-/// 58: a dimension type says whether its dimensions move a narrow number past their witness lines
-/// (`DimensionType::auto_text_outside`), and a dimension only where it differs. A build that reads up to 57 would leave the
-/// type's out and move the numbers it keeps inside, so it refuses a file of 58 as newer. An older file's types say yes, as every
+/// 46: a dimension measures to a stair's lines by name, in a section or an elevation too (`Face::Stair`), and reads its steps
+/// (`Dimension::steps`); a schedule lists stairs' storeys (`stairstorey`). A build that reads up to 45 would refuse the
+/// reference and the schedule. A file of 45 needs no step: it holds none.
+///
+/// 47: a dimension's witness lines may each keep a gap of their own from what they measure (`Dimension::gaps`); a build that
+/// reads up to 46 would draw them all at their type's gap, and lose them on save. A file of 46 needs no step: it holds none.
+///
+/// 48: a railing type's rails may cross a landing level as high as the upper flight has them (`Transition::Raised`), each run
+/// over the posts, end in them or pass beside them (`RailPart.at_posts`, `PostPart.past`), bend by curved fittings (`fitting`)
+/// and widen to a cap over each post (`cap`), and a railing stand over a stair's closed stringer (`Railing.over_stringer`). A
+/// build that reads up to 47 would refuse the project for the first, a value it doesn't know, and draw the rest otherwise. A
+/// file of before holds none of them and needs no step.
+/// 49: the newel at a stair's foot stands on the floor or on the first tread (`Railing.newel_seat`; `floor` unless it says),
+/// a landing's may run down below it (`landing_drop`), and a family's baluster grows at its bottom or at its top
+/// (`PostPart.grows`; `bottom` unless it says). A build that reads up to 48 would stand every newel on the tread and grow every
+/// baluster at its top. A file of before has them that way: it is told so as it is brought up.
+///
+/// 50: a change to a part of a railing is found by its place along it (`RailingPartEdit::place`), its posts may be moved and added
+/// one at a time (`moved`, `added`), and a landing joined apart from its type (`Railing::junctions`). A build that reads up to 49
+/// would put each change on the part that has its number now, and leave the rest out. A file of before has each change given the
+/// place of the part its number names as it is opened (`railings::place_edits`).
+///
+/// 51: a railing type's rail says what it is for (`RailPart::role`) and what carries it (`RailPart::bracket`). A build that reads
+/// up to 50 would leave both out, and draw a handrail standing off nothing. A file of before holds neither and needs no step.
+///
+/// 52: a text note may be set in a width and in columns (`Note::width`, `columns`, `column_gap`, `column_height`), its
+/// paragraphs in lists and indents (`Note::paragraphs`), with a line and paragraph spacing of its type's or its own
+/// (`line_spacing`, `paragraph_spacing`), and it holds up to 30,000 characters; a build that reads up to 51 would draw its
+/// lines unbroken and unnumbered, and lose the rest on save. An older file needs no step: it holds none.
+///
+/// 52 also: a text note may carry on in others (`Note::then`, `continues`, `part`), which have no text of their own; a build that
+/// reads up to 51 refuses a note without text. A text type may be all capitals (`all_caps`), and a project
+/// has words of its own (`spelling_words`). An older file needs no step: it holds none.
+///
+/// 53: a rail runs on past the end of its stair (`RailPart::run_on`), and a
+/// railing may be one up the middle of a flight (`Railing::middle`). An older build would end the rail at the last riser and
+/// lose the middle one's line. A file of before holds none of them and needs no step.
+/// 54: a railing goes up one storey of a stair (`Railing::storey`), round its well at each floor and round the opening at the
+/// top (`close_top`). An older build would draw each storey's up the whole stair. A file of before holds neither.
+/// 55: a railing's panel may be wires welded to a mesh (`PanelPart::mesh`), a solid sheet to an older build. A file of before
+/// holds none.
+/// 56: the building code has a `guards` section, and more rules in `handrails`, which an older build would refuse or leave out
+/// of a project's own rules. A file of before takes them from its code.
+///
+/// 57: a dimension measures to a part of a family: a reference plane by the name of its side (`Face::Named`), or a flat face of
+/// one of its own solids (`Face::Solid`), on a component, a door or a window, in a plan, a section or an elevation. A build that
+/// reads up to 47 would refuse the dimension. A file of 47 holds every plane by its GUID (`Face::Plane`): one that has a
+/// side's name is held by it from then on (`Model::respell_planes`).
+///
+/// 58: a material's priority (`Material::priority`), and whether a project's elements cut each other by them
+/// (`Model::material_priorities`), and what a column's and a footing's type is made of (`ColumnType::material`); a build that
+/// reads up to 57 would lose them on save, and draw every element whole. A file of 57 needs no step: it holds none of them, and
+/// its project has the cutting off.
+///
+/// 59: a dimension type says whether its dimensions move a narrow number past their witness lines
+/// (`DimensionType::auto_text_outside`), and a dimension only where it differs. A build that reads up to 58 would leave the
+/// type's out and move the numbers it keeps inside, so it refuses a file of 59 as newer. An older file's types say yes, as every
 /// dimension did that didn't say no, so it needs no step.
-pub const FORMAT: u32 = 58;
+pub const FORMAT: u32 = 59;
+/// The most a newel at a landing runs down below it, mm.
+pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -2533,6 +2589,27 @@ pub struct Dimension {
     /// ([`crate::dims::DimensionType::auto_text_outside`], [`Model::text_outside`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_text_outside: Option<bool>,
+    /// A segment between two of one stair's heights or risers reads its steps too: 12 risers at 6 7/8" = 6' 10 1/2"
+    /// ([`crate::stairs::measure::between`]). New in file format 46.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub steps: bool,
+    /// Witness lines that keep a gap of their own from what they measure, over their type's Witness Line Gap to Element.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gaps: Vec<WitnessGap>,
+    /// Of a dimension being placed, never stored: where its string runs to while there is nothing under the pointer to
+    /// measure to, as one more point it measures.
+    #[serde(skip)]
+    pub loose: Option<P2>,
+}
+
+/// One witness line's own gap: how far from what it measures it starts, model mm, so it stays clear of the same things at
+/// any scale.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WitnessGap {
+    /// Which of the dimension's references it is of.
+    pub of: Reference,
+    pub gap: f64,
 }
 
 /// A dimension in a 3D view, as Revit's aligned dimension there: the distance between two points of the model, or square

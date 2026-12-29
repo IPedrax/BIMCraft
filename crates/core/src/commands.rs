@@ -22549,7 +22549,10 @@ fn dimension(s: &mut Session, p: &Value) -> R {
         equal: false,
         locked: Vec::new(),
         alignment: false,
+        gaps: Vec::new(),
+        loose: None,
         auto_text_outside: None,
+        steps: flag(c, p, "steps")?,
     };
     // Its own only where it isn't as its type has it, whose changes it follows then.
     let by_type = m.text_outside(&d);

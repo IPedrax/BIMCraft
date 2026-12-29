@@ -355,6 +355,19 @@ fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot
                         let width = widest(t, label, above, below, mm);
                         let span = s1 - s0;
                         let mid = (s0 + s1) / 2.0;
+                        if *stack != Stack::No {
+                            // The middle line's centre, past the lowest line of the three.
+                            let (along, up, out_by) = match stack {
+                                Stack::Level => (P2(1.0, 0.0), P2(0.0, 1.0), off + width / 2.0),
+                                _ => (n, u, 2.0 * off + size * 1.5),
+                            };
+                            let (anchor, centre) = (on(mid, 0.0), on(mid, 0.0) + u * out_by);
+                            let manual = d.text_offset(i);
+                            let mut placed = spot(t, mm, label, above, below, anchor, centre, centre, along, up, manual);
+                            placed.leader = (placed.at - centre).length() > leader_distance(t, mm);
+                            out.push(placed);
+                            continue;
+                        }
                         let s = if outside && width > span {
                             // The outer witness line nearest the segment: the right one on a tie, so a lone narrow number goes
                             // east (or north) of its witness line.
