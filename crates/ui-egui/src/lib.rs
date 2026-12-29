@@ -217,7 +217,9 @@ use bimcraft_core::dims::Placing as DimMode;
 use bimcraft_core::engine::{self, Session};
 use bimcraft_core::files;
 use bimcraft_core::geom::P2;
-use bimcraft_core::model::{CEILING_HEIGHT, DimKind, Element, Id, Justify, LeaderKind, Location, Model, Reference, RoomArea, STAIR_WIDTH};
+use bimcraft_core::model::{
+    CEILING_HEIGHT, DimKind, Element, Id, Justify, LeaderKind, Location, MemberSide, Model, Reference, RoomArea, STAIR_WIDTH,
+};
 use bimcraft_core::snap::{Kind as Snap, Snaps};
 use bimcraft_core::units::Units;
 use bimcraft_core::{element_json, render, schedule, stairs};
@@ -1442,6 +1444,10 @@ pub struct BimApp {
     framing_member: Option<(Id, String)>,
     /// The framing member a Tab would go to next, under the cursor.
     framing_aim: Option<(Id, String)>,
+    /// The column or beam side whose finish is being set in its composition dialog, and the
+    /// phase it is set from: that face is lit and named in the view while the dialog stands,
+    /// so which face is which is seen, not remembered.
+    member_face_lit: Option<(Id, MemberSide, String)>,
     /// The stretch of a grid line Add/Remove Segments would take off or put back.
     curtain_segment_hover: Option<(Id, bimcraft_core::curtain::Address)>,
     /// The layout of the curtain wall a frame works with, kept while the model is the same.
@@ -3153,6 +3159,7 @@ impl BimApp {
             curtain_aim: None,
             framing_member: None,
             framing_aim: None,
+            member_face_lit: None,
             curtain_segment_hover: None,
             curtain_laid: Default::default(),
             curtain_seen: None,

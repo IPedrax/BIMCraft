@@ -52,6 +52,17 @@ impl Band {
     }
 }
 
+/// One side's finished face, for an editor to light while that side is being set: where it
+/// stands in plan (a segment for a vertical face, the footprint ring for a beam's soffit,
+/// which plan sees from above), its quad in space, and the plan direction it faces (zero
+/// for the soffit, which faces down).
+#[derive(Clone, Debug)]
+pub struct MemberFace {
+    pub plan: Vec<P2>,
+    pub quad: Vec<[f64; 3]>,
+    pub outward: P2,
+}
+
 /// A band's rectangle before its corners are cut, and one corner cut: the corner, the
 /// diagonal's direction and which side of it stands.
 type BandRect = [(f64, f64); 4];
@@ -353,6 +364,68 @@ impl Model {
             g.width / 2.0 + self.member_side_thickness(e, phase, MemberSide::Right),
         );
         [a + way * from - n * right, a + way * to - n * right, a + way * to + n * left, a + way * from + n * left].to_vec()
+    }
+
+    /// `side`'s finished face on `e` in `phase` — the structural face grown by that side's
+    /// stack there, run to the finished corners or the beam's physical ends — for an editor
+    /// to light while the side is being set, so which face is which is seen, not remembered.
+    /// A held side's face is still its face: lighting it shows what is held. None for a
+    /// member or a side that takes no finish.
+    pub fn member_side_face(&self, e: &Element, phase: Option<&str>, side: MemberSide) -> Option<MemberFace> {
+        if self.member_finish_refusal(e).is_some() || !self.member_sides(e).contains(&side) {
+            return None;
+        }
+        let thick = |side| self.member_side_thickness(e, phase, side);
+        match e {
+            Element::StructuralColumn(c) => {
+                let t = self.column_type(e)?;
+                let (u, v) = (heading(c.angle), heading(c.angle).perp());
+                let (x0, x1) = (-t.width / 2.0 - thick(MemberSide::Left), t.width / 2.0 + thick(MemberSide::Right));
+                let (y0, y1) = (-t.depth / 2.0 - thick(MemberSide::Front), t.depth / 2.0 + thick(MemberSide::Back));
+                let (a, b, outward) = match side {
+                    MemberSide::Right => ((x1, y0), (x1, y1), u),
+                    MemberSide::Left => ((x0, y1), (x0, y0), u * -1.0),
+                    MemberSide::Back => ((x1, y1), (x0, y1), v),
+                    MemberSide::Front => ((x0, y0), (x1, y0), v * -1.0),
+                    MemberSide::Bottom => return None,
+                };
+                let plan: Vec<P2> = [a, b].into_iter().map(|(x, y)| c.at + u * x + v * y).collect();
+                let (z0, z1) = self.column_span(e);
+                let quad =
+                    vec![[plan[0].0, plan[0].1, z0], [plan[1].0, plan[1].1, z0], [plan[1].0, plan[1].1, z1], [plan[0].0, plan[0].1, z1]];
+                Some(MemberFace { plan, quad, outward })
+            }
+            Element::Beam(r) => {
+                let g = self.run_geom(e)?;
+                let (a, b) = (P2(g.a[0], g.a[1]), P2(g.b[0], g.b[1]));
+                let way = (b - a).unit();
+                let n = way.perp();
+                let plan_scale = if g.length() > TOL { g.plan_length() / g.length() } else { 1.0 };
+                let (from, to) = (-r.start_extension * plan_scale, g.plan_length() + r.end_extension * plan_scale);
+                let (left, right) = (g.width / 2.0 + thick(MemberSide::Left), g.width / 2.0 + thick(MemberSide::Right));
+                let (z0, z1) = g.z_span();
+                let soffit = z0 - thick(MemberSide::Bottom);
+                let at = |along: f64, across: f64, z: f64| {
+                    let q = a + way * along + n * across;
+                    [q.0, q.1, z]
+                };
+                match side {
+                    MemberSide::Left | MemberSide::Right => {
+                        let across = if side == MemberSide::Left { left } else { -right };
+                        let plan = vec![a + way * from + n * across, a + way * to + n * across];
+                        let quad = vec![at(from, across, soffit), at(to, across, soffit), at(to, across, z1), at(from, across, z1)];
+                        Some(MemberFace { plan, quad, outward: n * across.signum() })
+                    }
+                    MemberSide::Bottom => {
+                        let plan = self.beam_finished_footprint(e, phase);
+                        let quad = vec![at(from, -right, soffit), at(to, -right, soffit), at(to, left, soffit), at(from, left, soffit)];
+                        Some(MemberFace { plan, quad, outward: P2(0.0, 0.0) })
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
     }
 
     /// Member `id`'s finish bands in `phase`, each layer's pieces standing clear of obstacles.

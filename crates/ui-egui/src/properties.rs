@@ -3200,6 +3200,42 @@ impl TypeDialog {
     }
 }
 
+/// What a member's side is called, in the dialog and on the face it lights in the view.
+pub(crate) fn member_side_label(side: MemberSide) -> &'static str {
+    match side {
+        MemberSide::Left => t("Left"),
+        MemberSide::Right => t("Right"),
+        MemberSide::Front => t("Front"),
+        MemberSide::Back => t("Back"),
+        MemberSide::Bottom => t("Bottom"),
+    }
+}
+
+/// The face whose finish is being set, lit and named in the view while its dialog stands:
+/// `ring` is the face on screen (a segment for a vertical face, a quad or footprint ring
+/// otherwise), `label_at` where its name stands. The picked part's colours, as a curtain
+/// part or a framing member Tab has picked is marked, with a glow under a segment so it
+/// is not lost on the member's own line.
+pub(crate) fn mark_member_face(p: &egui::Painter, ring: Vec<egui::Pos2>, side: MemberSide, label_at: egui::Pos2) {
+    if ring.len() < 2 || !label_at.is_finite() {
+        return;
+    }
+    let color = crate::curtain::picked_part_color();
+    if ring.len() == 2 {
+        p.add(Shape::line(ring.clone(), Stroke::new(7.0, color.gamma_multiply(0.35))));
+        p.line_segment([ring[0], ring[1]], Stroke::new(3.0, color));
+    } else {
+        crate::curtain::mark_part(p, ring, true);
+    }
+    let label = member_side_label(side);
+    let font = FontId::proportional(12.0);
+    let size = p.layout_no_wrap(label.to_string(), font.clone(), pal().accent).size() + vec2(10.0, 4.0);
+    let at = Rect::from_center_size(label_at, size);
+    p.rect_filled(at, 2.0, pal().surface);
+    p.rect_stroke(at, 2.0, Stroke::new(1.0, color), StrokeKind::Inside);
+    p.text(at.center(), Align2::CENTER_CENTER, label, font, pal().accent);
+}
+
 impl BimApp {
     /// What the palette shows and edits: the selection, or, while its filter is on one of the selection's categories, the part of the
     /// selection of that category. The selection itself stays as it is.
@@ -4371,19 +4407,16 @@ impl BimApp {
             Element::Beam(r) => (r.type_name.as_str(), t("Instance Beam Composition"), Icon::Beam),
             _ => return,
         };
-        let side_label = |side: MemberSide| match side {
-            MemberSide::Left => t("Left"),
-            MemberSide::Right => t("Right"),
-            MemberSide::Front => t("Front"),
-            MemberSide::Back => t("Back"),
-            MemberSide::Bottom => t("Bottom"),
-        };
+        let side_label = member_side_label;
         let mut apply = false;
         let mut cancel = false;
         let mut clear_snapshot = false;
         let strong = model.material_priorities;
+        // Over the window undimmed, as a dialog whose choices show there: the side being
+        // set is lit and named on the member behind it (`member_face_lit`).
         let modal = Modal::new(UiId::unique(("member-instance-composition-window", id)), title)
             .icon(icon)
+            .over_the_window()
             .width(560.0 + if strong { typeprops::PRIORITY } else { 0.0 })
             .show(ctx, |ui| {
                 crate::popup::body(ui, |ui| {
@@ -4584,6 +4617,13 @@ impl BimApp {
                 json!({"id": id, "phase": phase, "side": side.word(), "layers": layers})
             };
             done = self.run("member_composition", params).is_some();
+        }
+        // The side being set is lit in the view until the dialog closes; a change of side
+        // or phase asks for the frame that shows it where the view was drawn first.
+        let lit = (!done).then(|| (id, side, phase.clone()));
+        if self.member_face_lit != lit {
+            self.member_face_lit = lit;
+            ctx.request_repaint();
         }
         ctx.data_mut(|data| {
             data.insert_temp(open_key, !done);

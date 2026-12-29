@@ -1941,6 +1941,17 @@ mod tests {
         // exactly the finished rectangle less the core, by the height.
         let volume: f64 = s.model.member_bands(col, Some("New Construction")).iter().map(|b| b.volume(&s.model, &e)).sum();
         assert!((volume - (320.0 * 330.0 - 300.0 * 300.0) * 3000.0).abs() < 1.0, "{volume}");
+        // The face an editor lights while a side is being set: the finished face itself,
+        // run to the finished corners, facing out, over the column's height.
+        let face = s.model.member_side_face(&e, Some("New Construction"), crate::model::MemberSide::Right).unwrap();
+        assert_eq!(face.plan.len(), 2);
+        assert!(face.plan.iter().all(|q| q.0 == 170.0), "{:?}", face.plan);
+        assert_eq!((face.plan[0].1, face.plan[1].1), (-150.0, 180.0));
+        assert_eq!(face.outward, crate::geom::P2(1.0, 0.0));
+        assert_eq!(face.quad.len(), 4);
+        assert!(face.quad.iter().all(|q| q[0] == 170.0));
+        assert_eq!((face.quad[0][2], face.quad[2][2]), (0.0, 3000.0));
+        assert!(s.model.member_side_face(&e, None, crate::model::MemberSide::Bottom).is_none());
         // Room bounding follows the finished face.
         let level = s.model.levels()[0].0;
         assert!(s.model.bounding_columns(level).iter().any(|o| crate::geom::area(o).abs() > 100_000.0));
@@ -2016,6 +2027,16 @@ mod tests {
         let north = footprint.iter().map(|q| q.1).fold(f64::NEG_INFINITY, f64::max);
         assert!((north - (5000.0 + width / 2.0 + 15.0)).abs() < 1e-6, "left is north of a beam running east: {north}");
         assert_eq!(s.model.member_side_thickness(&e, Some("New Construction"), crate::model::MemberSide::Bottom), 15.0);
+        // The faces an editor lights: left is the north face, grown by its finish; the
+        // soffit is the footprint in plan and a quad under the beam, facing down.
+        let left = s.model.member_side_face(&e, Some("New Construction"), crate::model::MemberSide::Left).unwrap();
+        assert!(left.plan.iter().all(|q| (q.1 - north).abs() < 1e-6), "{:?}", left.plan);
+        assert_eq!(left.outward, crate::geom::P2(0.0, 1.0));
+        let bottom = s.model.member_side_face(&e, Some("New Construction"), crate::model::MemberSide::Bottom).unwrap();
+        assert_eq!(bottom.plan.len(), 4);
+        assert_eq!(bottom.outward, crate::geom::P2(0.0, 0.0));
+        assert!(bottom.quad.iter().all(|q| q[2] == bottom.quad[0][2]));
+        assert!(s.model.member_side_face(&e, None, crate::model::MemberSide::Front).is_none());
     }
 
     #[test]
