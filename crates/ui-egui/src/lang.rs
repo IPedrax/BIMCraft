@@ -408,6 +408,7 @@ pub fn category(category: &str, several: bool) -> String {
         "toposolid" => (msg!("category", "Toposolid"), msg!("category-plural", "Toposolids")),
         "toposurface" => (msg!("category", "Toposurface"), msg!("category-plural", "Toposurfaces")),
         "region" => (msg!("category", "Filled Region"), msg!("category-plural", "Filled Regions")),
+        "stairstorey" => (msg!("category", "Stair Storey"), msg!("category-plural", "Stair Storeys")),
         "massfloor" => (msg!("category", "Mass Floor"), msg!("category-plural", "Mass Floors")),
         // A type category, not an element's: its types under Families, Type Properties' system family.
         "framing" => (msg!("category", "Framing"), msg!("category-plural", "Framing Types")),
@@ -449,7 +450,7 @@ pub fn category(category: &str, several: bool) -> String {
         "groundconductor" => (msg!("category", "Earthing Conductor"), msg!("category-plural", "Earthing Conductors")),
         "text" => (msg!("category", "Text Note"), msg!("category-plural", "Text Notes")),
         "table" => (msg!("category", "TextTable"), msg!("category-plural", "TextTables")),
-        "graphiclegend" => (msg!("category", "Graphic Legend"), msg!("category-plural", "Graphic Legends")),
+        "graphiclegend" => (msg!("category", "Type Elevation"), msg!("category-plural", "Type Elevations")),
         "line" => (msg!("category", "Detail Line"), msg!("category-plural", "Lines")),
         "revision" => (msg!("category", "Revision"), msg!("category-plural", "Revisions")),
         "revisioncloud" => (msg!("category", "Revision Cloud"), msg!("category-plural", "Revision Clouds")),

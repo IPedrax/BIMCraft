@@ -317,7 +317,20 @@ fn taken(m: &Model, ids: &[Id]) -> Result<(BTreeSet<Id>, Vec<String>), String> {
 
 /// Elements `ids` of `m` to the clipboard, copied in view `view` (or none: a plan of their lowest level).
 pub fn copy(m: &Model, ids: &[Id], view: Option<Id>) -> Result<Copied, String> {
-    let (take, left_out) = taken(m, ids)?;
+    let (mut take, left_out) = taken(m, ids)?;
+    // A whole run of notes that carry on is copied as one; of a part of a run, each as a note by itself that says what it shows.
+    let mut apart: BTreeMap<Id, Note> = BTreeMap::new();
+    let whole: BTreeSet<Id> =
+        take.iter().copied().filter(|id| crate::text::flow::run_of(m, *id).iter().all(|x| take.contains(x))).collect();
+    take.retain(|id| match m.elements.get(*id) {
+        Some(Element::Text(n)) if n.linked() && !whole.contains(id) => {
+            crate::text::flow::alone(m, n).map(|n| apart.insert(*id, n)).is_some()
+        }
+        _ => true,
+    });
+    if take.is_empty() {
+        return Err("nothing to copy: the note shows none of the text it carries on".into());
+    }
     // What they point at goes too, so a paste knows where a door was in its wall, and the levels, so it knows their heights.
     let mut keep: BTreeSet<Id> = take.clone();
     for id in &take {
@@ -364,6 +377,11 @@ pub fn copy(m: &Model, ids: &[Id], view: Option<Id>) -> Result<Copied, String> {
     };
     let mut clip = m.clone();
     clip.elements.retain(|id, _| keep.contains(id));
+    for (id, n) in apart {
+        if let Some(e) = clip.elements.get_mut(id) {
+            *e = Element::Text(n);
+        }
+    }
     clip.pinned.clear();
     let project = clip.to_json()?;
     let head = serde_json::to_string(&source).map_err(|e| format!("the clipboard couldn't be written: {e}"))?;
