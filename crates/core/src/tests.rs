@@ -7840,7 +7840,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 58 is materials' intersection priorities and the switch that uses them, and a column or footing type's material.
     // 59 whether a narrow number moves outside, on the dimension type.
     // 60 is revision systems, of which one is current, and a sheet list's Revision Register.
-    assert_eq!(FORMAT, 60);
+    // 61 the parameters every project has from the start named before one has a value: Manufacturer, Fire Rating, a room's Department.
+    assert_eq!(FORMAT, 61);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

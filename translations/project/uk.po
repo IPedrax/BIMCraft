@@ -23,6 +23,10 @@ msgstr "ЯК ПОКАЗАНО"
 msgid "Above"
 msgstr "Зверху"
 
+#: crates/core/src/type_mark.rs:139
+msgid "Acoustic Rating"
+msgstr "Звукоізоляція"
+
 #: crates/core/src/commands.rs:5179
 msgid "Add Starter Fascias"
 msgstr "Додати початкові лобові дошки"
@@ -528,6 +532,10 @@ msgstr "Знесення"
 msgid "Density"
 msgstr "Щільність"
 
+#: crates/core/src/type_mark.rs:193
+msgid "Department"
+msgstr "Підрозділ"
+
 #: crates/core/src/commands.rs:30160
 msgid "Dependent"
 msgstr "Залежний"
@@ -596,6 +604,10 @@ msgstr "Система розподілу"
 #: crates/core/src/tag_types.rs:909
 msgid "Door"
 msgstr "Двері"
+
+#: crates/core/src/type_mark.rs:175
+msgid "Door Finish"
+msgstr "Оздоблення дверей"
 
 #: crates/core/src/schedule.rs:913
 msgid "Door Schedule"
@@ -798,6 +810,10 @@ msgstr "Глибина рами"
 #: crates/core/src/family.rs:5571
 msgid "Frame Material"
 msgstr "Матеріал рами"
+
+#: crates/core/src/type_mark.rs:166
+msgid "Frame Type"
+msgstr "Тип коробки"
 
 #: crates/core/src/family.rs:5569
 msgid "Frame Width"
@@ -1003,6 +1019,14 @@ msgstr "Марка основи"
 msgid "Host Type"
 msgstr "Тип основи"
 
+#: crates/core/src/type_mark.rs:133
+msgid "How long it withstands a fire, as the code writes it"
+msgstr "Скільки часу витримує пожежу, у позначеннях норм"
+
+#: crates/core/src/type_mark.rs:142
+msgid "How much sound it keeps out, as the code writes it"
+msgstr "Наскільки ізолює від звуку, у позначеннях норм"
+
 #: crates/core/src/irrigation/starters.rs:20
 msgid "Impact Sprinkler"
 msgstr "Імпульсний дощувач"
@@ -1042,6 +1066,10 @@ msgstr "Насос поливу"
 #: crates/core/src/routing/starters.rs:717
 msgid "Irrigation Saddle Tap"
 msgstr "Сідлова врізка поливної труби"
+
+#: crates/core/src/type_mark.rs:113
+msgid "Its maker's name or number for it"
+msgstr "Назва або номер, під яким його випускає виробник"
 
 #: crates/core/src/framing/tags.rs:163
 msgid "JOISTS"
@@ -1181,6 +1209,10 @@ msgstr "Ввід"
 msgid "Mains Tap"
 msgstr "Врізка у водопровід"
 
+#: crates/core/src/type_mark.rs:30
+msgid "Manufacturer"
+msgstr "Виробник"
+
 #: crates/core/src/model.rs:10037
 msgid "Marble"
 msgstr "Мармур"
@@ -1265,6 +1297,10 @@ msgstr "Метал"
 #: crates/core/src/schedule.rs:1771
 msgid "Minimum Temperature"
 msgstr "Мінімальна температура"
+
+#: crates/core/src/type_mark.rs:32
+msgid "Model"
+msgstr "Модель"
 
 #: crates/core/src/commands.rs:5187
 msgid "Modify Fascia"
@@ -1388,6 +1424,14 @@ msgstr "КРОК"
 #: crates/core/src/model.rs:10108
 msgid "OSB"
 msgstr "OSB"
+
+#: crates/core/src/type_mark.rs:202
+msgid "Occupancy"
+msgstr "Призначення"
+
+#: crates/core/src/type_mark.rs:211
+msgid "Occupant"
+msgstr "Користувач"
 
 #: crates/core/src/routing/starters.rs:642
 #: crates/core/src/schedule.rs:1058
@@ -2250,6 +2294,18 @@ msgstr "Тераса"
 msgid "Terrain"
 msgstr "Рельєф"
 
+#: crates/core/src/type_mark.rs:169
+msgid "The kind of frame round the door"
+msgstr "Вид дверної коробки"
+
+#: crates/core/src/type_mark.rs:187
+msgid "The set of hinges, lock and closer it takes"
+msgstr "Комплект завіс, замка й доводчика для дверей"
+
+#: crates/core/src/type_mark.rs:122
+msgid "The web page that describes it"
+msgstr "Вебсторінка з описом"
+
 #: crates/core/src/family.rs:5338
 #: crates/core/src/takeoff.rs:320
 msgid "Thickness"
@@ -2334,6 +2390,10 @@ msgstr "Розчеплення"
 msgid "Type"
 msgstr "Тип"
 
+#: crates/core/src/type_mark.rs:26
+msgid "Type Comments"
+msgstr "Коментарі до типу"
+
 #: crates/core/src/type_mark.rs:16
 msgid "Type Mark"
 msgstr "Марка типу"
@@ -2342,6 +2402,10 @@ msgstr "Марка типу"
 #: crates/core/src/render.rs:11881
 msgid "UP"
 msgstr "ВГОРУ"
+
+#: crates/core/src/type_mark.rs:34
+msgid "URL"
+msgstr "URL"
 
 #: crates/core/src/schedule.rs:1165
 msgid "Unbounded Height"
@@ -2523,6 +2587,38 @@ msgstr "Вага на метр"
 msgid "West"
 msgstr "Захід"
 
+#: crates/core/src/type_mark.rs:232
+msgid "What runs along the foot of its walls"
+msgstr "Оздоблення низу стін приміщення"
+
+#: crates/core/src/type_mark.rs:178
+msgid "What the leaf and the frame are finished with"
+msgstr "Оздоблення полотна й коробки"
+
+#: crates/core/src/type_mark.rs:205
+msgid "What the room is used for, as the code sorts uses"
+msgstr "Для чого використовують приміщення, за класифікацією норм"
+
+#: crates/core/src/type_mark.rs:250
+msgid "What the room's ceiling is finished with"
+msgstr "Оздоблення стелі приміщення"
+
+#: crates/core/src/type_mark.rs:223
+msgid "What the room's floor is finished with"
+msgstr "Оздоблення підлоги приміщення"
+
+#: crates/core/src/type_mark.rs:241
+msgid "What the room's walls are finished with"
+msgstr "Оздоблення стін приміщення"
+
+#: crates/core/src/type_mark.rs:95
+msgid "What the type is, in words"
+msgstr "Опис типу словами"
+
+#: crates/core/src/type_mark.rs:86
+msgid "What there is to say of the type"
+msgstr "Примітки до типу"
+
 #: crates/core/src/type_mark.rs:77
 msgid "What there is to say of this one"
 msgstr "Що варто сказати про цей елемент"
@@ -2530,6 +2626,18 @@ msgstr "Що варто сказати про цей елемент"
 #: crates/core/src/tag_types.rs:188
 msgid "When Moved Away"
 msgstr "Коли відсунуто"
+
+#: crates/core/src/type_mark.rs:104
+msgid "Who makes it"
+msgstr "Хто виготовляє"
+
+#: crates/core/src/type_mark.rs:196
+msgid "Who the room belongs to in the building"
+msgstr "Якому підрозділу належить приміщення"
+
+#: crates/core/src/type_mark.rs:214
+msgid "Who uses the room"
+msgstr "Хто користується приміщенням"
 
 #: crates/core/src/lines.rs:275
 msgid "Wide Lines"
@@ -2759,3 +2867,6 @@ msgstr "Проступів: {count} по {each} = {total}"
 #~ msgstr "Назва аркуша"
 #~ msgid "Title"
 #~ msgstr "Заголовок"
+#: crates/core/src/type_mark.rs:175
+#~ msgid "Finish"
+#~ msgstr ""

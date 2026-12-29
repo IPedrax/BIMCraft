@@ -1437,6 +1437,10 @@ msgstr "Acessibilidade"
 msgid "Accessible routes, turning spaces, reach ranges and accessible toilets."
 msgstr "Rotas acessíveis, áreas de giro, alcances e sanitários acessíveis."
 
+#: crates/core/src/type_mark.rs:139
+msgid "Acoustic Rating"
+msgstr ""
+
 #: crates/ui-egui/src/coordinates.rs:816
 msgid "Acquire"
 msgstr "Adquirir"
@@ -10816,6 +10820,10 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
+#: crates/core/src/type_mark.rs:193
+msgid "Department"
+msgstr ""
+
 #: crates/core/src/commands.rs:30160
 msgid "Dependent"
 msgstr "Dependente"
@@ -11543,6 +11551,10 @@ msgstr "Porta"
 #: crates/ui-egui/src/lib.rs:8594
 msgid "Door (DR): click a wall"
 msgstr "Porta (DR): clique numa parede"
+
+#: crates/core/src/type_mark.rs:175
+msgid "Door Finish"
+msgstr ""
 
 #: crates/ui-egui/src/framing_diagram.rs:43
 msgid "Door Rough Opening"
@@ -15556,6 +15568,10 @@ msgstr "Profundidade do batente"
 msgid "Frame Material"
 msgstr "Material do batente"
 
+#: crates/core/src/type_mark.rs:166
+msgid "Frame Type"
+msgstr ""
+
 #: crates/core/src/family.rs:5569
 msgid "Frame Width"
 msgstr "Largura do batente"
@@ -17394,6 +17410,10 @@ msgstr ""
 msgid "How large on paper a plan draws the symbols of sprinklers and valves."
 msgstr "O tamanho no papel com que uma planta desenha os símbolos de aspersores e válvulas."
 
+#: crates/core/src/type_mark.rs:133
+msgid "How long it withstands a fire, as the code writes it"
+msgstr ""
+
 #: crates/ui-egui/src/site/landscape.rs:598
 #: crates/ui-egui/src/site/landscape.rs:638
 msgid "How many a square metre"
@@ -17455,6 +17475,10 @@ msgstr ""
 
 #: crates/core/src/codes.rs:810
 msgid "How much of the rain runs off each kind of surface, which materials are which, and the least slope of paving."
+msgstr ""
+
+#: crates/core/src/type_mark.rs:142
+msgid "How much sound it keeps out, as the code writes it"
 msgstr ""
 
 #: crates/ui-egui/src/site/planting.rs:295
@@ -18870,6 +18894,10 @@ msgstr ""
 #: crates/ui-egui/src/links.rs:101
 msgid "Its location"
 msgstr "Seu local"
+
+#: crates/core/src/type_mark.rs:113
+msgid "Its maker's name or number for it"
+msgstr ""
 
 #: crates/ui-egui/src/cad.rs:125
 msgid "Its middle on the project's origin"
@@ -24646,6 +24674,14 @@ msgstr ""
 #: crates/ui-egui/src/camera.rs:144
 #: crates/ui-egui/src/properties.rs:622
 msgid "Oblique Scale"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:202
+msgid "Occupancy"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:211
+msgid "Occupant"
 msgstr ""
 
 #: crates/core/src/codes.rs:504
@@ -37316,6 +37352,10 @@ msgstr "A chave fica neste computador: a requisição é feita daqui. A resposta
 msgid "The key stays on this computer: the request is made from here. The answer holds for this session; the Co-Work dialog keeps a standing one."
 msgstr ""
 
+#: crates/core/src/type_mark.rs:169
+msgid "The kind of frame round the door"
+msgstr ""
+
 #: crates/ui-egui/src/generate_layout.rs:171
 msgid "The kind of solution to look through"
 msgstr "O tipo de solução a percorrer"
@@ -38171,6 +38211,10 @@ msgstr ""
 msgid "The session moved to {}: joining there"
 msgstr "A sessão passou para {}: entrando lá"
 
+#: crates/core/src/type_mark.rs:187
+msgid "The set of hinges, lock and closer it takes"
+msgstr ""
+
 #: crates/ui-egui/src/cowork.rs:857
 msgid "The shared AI chat: whoever has an AI key of their own uses it; one who has none is lent one."
 msgstr "O chat de IA compartilhado: quem tem uma chave de IA própria usa a sua; quem não tem recebe uma emprestada."
@@ -38476,6 +38520,10 @@ msgstr "O perfil da parede é esboçado em uma vista voltada para ela. Escolha u
 
 #: crates/ui-egui/src/areas.rs:824
 msgid "The walls of this level don't close round the building, so no lines were drawn: pick walls or draw them."
+msgstr ""
+
+#: crates/core/src/type_mark.rs:122
+msgid "The web page that describes it"
 msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:361
@@ -40221,6 +40269,10 @@ msgstr "Tipo"
 #: crates/ui-egui/src/classification.rs:434
 msgid "Type Category from"
 msgstr "Category do tipo de"
+
+#: crates/core/src/type_mark.rs:26
+msgid "Type Comments"
+msgstr ""
 
 #: crates/core/src/commands.rs:3294
 msgid "Type Elevation"
@@ -42248,6 +42300,10 @@ msgstr "A água de que gramados e plantas precisam em uma semana, como parte da 
 msgid "What one of no material counts as"
 msgstr ""
 
+#: crates/core/src/type_mark.rs:232
+msgid "What runs along the foot of its walls"
+msgstr ""
+
 #: crates/ui-egui/src/phasing.rs:76
 msgid "What stands before the work and what it takes down, drawn as the phases' overrides say"
 msgstr "O que existe antes da obra e o que ela demole, desenhado como dizem as substituições das fases"
@@ -42280,12 +42336,32 @@ msgstr ""
 msgid "What the 3D view shows where the model doesn't: a colour, two colours, a gradient or a picture"
 msgstr ""
 
+#: crates/core/src/type_mark.rs:178
+msgid "What the leaf and the frame are finished with"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:8716
 msgid "What the plans on its sheet show"
 msgstr ""
 
 #: crates/ui-egui/src/settings.rs:1190
 msgid "What the points read of scans' indexes may take while views draw them. Auto takes a share of the memory that's free"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:205
+msgid "What the room is used for, as the code sorts uses"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:250
+msgid "What the room's ceiling is finished with"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:223
+msgid "What the room's floor is finished with"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:241
+msgid "What the room's walls are finished with"
 msgstr ""
 
 #: crates/ui-egui/src/stairtype.rs:380
@@ -42298,6 +42374,10 @@ msgstr ""
 
 #: crates/ui-rune/src/discipline/framing_system.rs:231
 msgid "What the system frames, the rule it is made to and its numbers. A manual system draws its own contour."
+msgstr ""
+
+#: crates/core/src/type_mark.rs:95
+msgid "What the type is, in words"
 msgstr ""
 
 #: crates/ui-egui/src/settings.rs:954
@@ -42319,6 +42399,10 @@ msgstr "O que a obra constrói, sobre o que existia antes"
 #: crates/ui-egui/src/site/irrigation.rs:313
 msgid "What the zone it feeds is called. Blank names it by the valve"
 msgstr "Como se chama o setor que ela alimenta. Em branco, leva o nome da válvula"
+
+#: crates/core/src/type_mark.rs:86
+msgid "What there is to say of the type"
+msgstr ""
 
 #: crates/core/src/type_mark.rs:77
 msgid "What there is to say of this one"
@@ -42522,6 +42606,18 @@ msgstr ""
 
 #: crates/ui-egui/src/site/surface.rs:24
 msgid "Which way the ground faces: north, east, south or west"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:104
+msgid "Who makes it"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:196
+msgid "Who the room belongs to in the building"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:214
+msgid "Who uses the room"
 msgstr ""
 
 #: crates/ui-egui/src/cowork.rs:708

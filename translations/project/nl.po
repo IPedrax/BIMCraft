@@ -23,6 +23,10 @@ msgstr "ZOALS AANGEGEVEN"
 msgid "Above"
 msgstr ""
 
+#: crates/core/src/type_mark.rs:139
+msgid "Acoustic Rating"
+msgstr ""
+
 #: crates/core/src/commands.rs:5179
 msgid "Add Starter Fascias"
 msgstr ""
@@ -528,6 +532,10 @@ msgstr "Sloop"
 msgid "Density"
 msgstr ""
 
+#: crates/core/src/type_mark.rs:193
+msgid "Department"
+msgstr ""
+
 #: crates/core/src/commands.rs:30160
 msgid "Dependent"
 msgstr "Afhankelijk"
@@ -596,6 +604,10 @@ msgstr "Verdeelsysteem"
 #: crates/core/src/tag_types.rs:909
 msgid "Door"
 msgstr "Deur"
+
+#: crates/core/src/type_mark.rs:175
+msgid "Door Finish"
+msgstr ""
 
 #: crates/core/src/schedule.rs:913
 msgid "Door Schedule"
@@ -798,6 +810,10 @@ msgstr "Kozijndiepte"
 #: crates/core/src/family.rs:5571
 msgid "Frame Material"
 msgstr "Kozijnmateriaal"
+
+#: crates/core/src/type_mark.rs:166
+msgid "Frame Type"
+msgstr ""
 
 #: crates/core/src/family.rs:5569
 msgid "Frame Width"
@@ -1003,6 +1019,14 @@ msgstr "Merkteken host"
 msgid "Host Type"
 msgstr "Type host"
 
+#: crates/core/src/type_mark.rs:133
+msgid "How long it withstands a fire, as the code writes it"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:142
+msgid "How much sound it keeps out, as the code writes it"
+msgstr ""
+
 #: crates/core/src/irrigation/starters.rs:20
 msgid "Impact Sprinkler"
 msgstr ""
@@ -1041,6 +1065,10 @@ msgstr ""
 
 #: crates/core/src/routing/starters.rs:717
 msgid "Irrigation Saddle Tap"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:113
+msgid "Its maker's name or number for it"
 msgstr ""
 
 #: crates/core/src/framing/tags.rs:163
@@ -1181,6 +1209,10 @@ msgstr "Hoofdvoeding"
 msgid "Mains Tap"
 msgstr ""
 
+#: crates/core/src/type_mark.rs:30
+msgid "Manufacturer"
+msgstr ""
+
 #: crates/core/src/model.rs:10037
 msgid "Marble"
 msgstr "Marmer"
@@ -1264,6 +1296,10 @@ msgstr "Metaal"
 
 #: crates/core/src/schedule.rs:1771
 msgid "Minimum Temperature"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:32
+msgid "Model"
 msgstr ""
 
 #: crates/core/src/commands.rs:5187
@@ -1388,6 +1424,14 @@ msgstr ""
 #: crates/core/src/model.rs:10108
 msgid "OSB"
 msgstr "OSB"
+
+#: crates/core/src/type_mark.rs:202
+msgid "Occupancy"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:211
+msgid "Occupant"
+msgstr ""
 
 #: crates/core/src/routing/starters.rs:642
 #: crates/core/src/schedule.rs:1058
@@ -2250,6 +2294,18 @@ msgstr ""
 msgid "Terrain"
 msgstr ""
 
+#: crates/core/src/type_mark.rs:169
+msgid "The kind of frame round the door"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:187
+msgid "The set of hinges, lock and closer it takes"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:122
+msgid "The web page that describes it"
+msgstr ""
+
 #: crates/core/src/family.rs:5338
 #: crates/core/src/takeoff.rs:320
 msgid "Thickness"
@@ -2334,6 +2390,10 @@ msgstr "Afschakelstroom"
 msgid "Type"
 msgstr "Type"
 
+#: crates/core/src/type_mark.rs:26
+msgid "Type Comments"
+msgstr ""
+
 #: crates/core/src/type_mark.rs:16
 msgid "Type Mark"
 msgstr ""
@@ -2342,6 +2402,10 @@ msgstr ""
 #: crates/core/src/render.rs:11881
 msgid "UP"
 msgstr "OMHOOG"
+
+#: crates/core/src/type_mark.rs:34
+msgid "URL"
+msgstr ""
 
 #: crates/core/src/schedule.rs:1165
 msgid "Unbounded Height"
@@ -2523,12 +2587,56 @@ msgstr "Gewicht per meter"
 msgid "West"
 msgstr "West"
 
+#: crates/core/src/type_mark.rs:232
+msgid "What runs along the foot of its walls"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:178
+msgid "What the leaf and the frame are finished with"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:205
+msgid "What the room is used for, as the code sorts uses"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:250
+msgid "What the room's ceiling is finished with"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:223
+msgid "What the room's floor is finished with"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:241
+msgid "What the room's walls are finished with"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:95
+msgid "What the type is, in words"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:86
+msgid "What there is to say of the type"
+msgstr ""
+
 #: crates/core/src/type_mark.rs:77
 msgid "What there is to say of this one"
 msgstr ""
 
 #: crates/core/src/tag_types.rs:188
 msgid "When Moved Away"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:104
+msgid "Who makes it"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:196
+msgid "Who the room belongs to in the building"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:214
+msgid "Who uses the room"
 msgstr ""
 
 #: crates/core/src/lines.rs:275
@@ -2671,3 +2779,6 @@ msgstr ""
 #~ msgstr "Bladtitel"
 #~ msgid "Title"
 #~ msgstr "Titel"
+#: crates/core/src/type_mark.rs:175
+#~ msgid "Finish"
+#~ msgstr ""
