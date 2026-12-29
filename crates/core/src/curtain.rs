@@ -45,6 +45,14 @@ pub struct CurtainPanelType {
     pub offset: f64,
 }
 
+impl CurtainPanelType {
+    /// The names it holds of library entries.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let CurtainPanelType { thickness: _, material, offset: _ } = self;
+        crate::names::material(material, crate::names::Slot::MATERIAL, f);
+    }
+}
+
 /// A mullion's section: a rectangle, or a profile family's type (Revit's Profile on a mullion type). A profile is drawn as
 /// Revit's Profile - Mullion template has it: the interior above its y = 0 line and the exterior below, its origin on the grid
 /// line (the Center of Mullion) in the grid's plane. Revit mirrors it across that line into the wall (a user's test in
@@ -133,6 +141,15 @@ fn is_zero(v: &f64) -> bool {
 }
 
 impl MullionType {
+    /// The names it holds of library entries.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let MullionType { profile, offset_x: _, offset_y: _, material, rotation: _, auto_rotation: _, position: _ } = self;
+        if let MullionProfile::Family { family, type_name } = profile {
+            crate::names::profile(family, type_name, f);
+        }
+        crate::names::material(material, crate::names::Slot::MATERIAL, f);
+    }
+
     /// How wide a rectangle is along the wall's face; a profile's is its [`MullionType::section`]'s, and this is 0.
     pub fn width(&self) -> f64 {
         match self.profile {
@@ -3405,9 +3422,15 @@ pub(crate) fn sync(m: &mut Model) -> Vec<u64> {
 }
 
 /// A command's reply, saying which walls went with their cells.
-pub(crate) fn warn_of_lost(mut v: serde_json::Value, lost: &[u64]) -> serde_json::Value {
-    if let (false, Some(o)) = (lost.is_empty(), v.as_object_mut()) {
-        let says = format!("the cells of walls {lost:?} are no longer on their curtain walls, so those walls were removed");
+pub(crate) fn warn_of_lost(v: serde_json::Value, lost: &[u64]) -> serde_json::Value {
+    let says = (!lost.is_empty())
+        .then(|| format!("the cells of walls {lost:?} are no longer on their curtain walls, so those walls were removed"));
+    warned(v, says)
+}
+
+/// `says` said in the reply `v` as its warning, after the one it has.
+pub(crate) fn warned(mut v: serde_json::Value, says: Option<String>) -> serde_json::Value {
+    if let (Some(says), Some(o)) = (says, v.as_object_mut()) {
         let warning = match o.get("warning").and_then(serde_json::Value::as_str) {
             Some(was) => format!("{was}; {says}"),
             None => says,

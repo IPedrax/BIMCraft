@@ -17,6 +17,8 @@ thread_local! {
     static NOW: Cell<Fineness> = const { Cell::new(Fineness(None)) };
     /// While a build is [`recording`], the coarsest fineness any curve chorded so far would take more chords at.
     static NEEDS: Cell<Option<Needs>> = const { Cell::new(None) };
+    /// The default's chords a turn while a build is [`sparse`]; 0, [`super::SEGMENTS`].
+    static SPARSE: Cell<usize> = const { Cell::new(0) };
 }
 
 /// What a build recorded of its curves ([`recording`]): the coarsest fineness, `2^e` mm, at which any of them would take more
@@ -84,10 +86,23 @@ pub(crate) fn steps(turn: f64, radius: f64) -> usize {
     steps_at(turn, radius, Fineness::now().tolerance())
 }
 
+/// `f`, its curves of `chords` a turn where the default has [`super::SEGMENTS`]: a lighter shape for a view that draws less.
+pub(crate) fn sparse<T>(chords: usize, f: impl FnOnce() -> T) -> T {
+    struct Back(usize);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            SPARSE.set(self.0);
+        }
+    }
+    let _back = Back(SPARSE.replace(chords.clamp(3, super::SEGMENTS)));
+    f()
+}
+
 /// [`steps`] within `tolerance` mm, or at the default.
 fn steps_at(turn: f64, radius: f64, tolerance: Option<f64>) -> usize {
     let turns = turn.abs() / 360.0;
-    let default = (turns * super::SEGMENTS as f64 - 1e-9).ceil().max(1.0) as usize;
+    let whole = whole();
+    let default = (turns * whole as f64 - 1e-9).ceil().max(1.0) as usize;
     let Some(tol) = tolerance else { return default };
     if !(radius.is_finite() && radius > tol && turns.is_finite()) {
         return default;
@@ -128,12 +143,41 @@ pub(crate) fn ring(radius: f64) -> usize {
     steps(360.0, radius)
 }
 
+/// The points an ellipse or a spline is built through at the fineness now, both its ends among them: at the default, chords
+/// that turn no more than a [`super::SEGMENTS`]th of a turn each and stray from it no more of their length than an arc's do
+/// ([`arc_stray`]); finer, none straying further than the fineness allows.
+pub(crate) fn chorded(c: &crate::curves::Curve) -> Vec<crate::geom::P2> {
+    let turn = std::f64::consts::TAU / whole() as f64;
+    let (points, stray) = c.chorded(turn, arc_stray(), None, Fineness::MOST);
+    if let Some(was) = NEEDS.get() {
+        let mine = (FINEST..COARSEST).rev().find(|e| 2f64.powi(i32::from(*e)) < stray);
+        NEEDS.set(Some(was.max(mine)));
+    }
+    match Fineness::now().tolerance() {
+        Some(tol) if tol < stray => c.chorded(turn, arc_stray(), Some(tol), Fineness::MOST).0,
+        _ => points,
+    }
+}
+
+/// How far a chord of an arc turning a [`whole`]th of a turn strays from it, of the chord's length.
+fn arc_stray() -> f64 {
+    (std::f64::consts::TAU / whole() as f64 / 4.0).tan() / 2.0
+}
+
+/// The chords a whole turn takes at the default: [`super::SEGMENTS`], or fewer while a build is [`sparse`].
+fn whole() -> usize {
+    match SPARSE.get() {
+        0 => super::SEGMENTS,
+        n => n,
+    }
+}
+
 /// Allow for curves that extend beyond the bounds of the default mesh. [`finer_reach`] expands the box
 /// by this fraction of its diagonal before culling and testing for an intersection with the cut plane.
 ///
 ///
-/// A fineness changes only the curves [`steps`] chords: a sketch's arcs and circles and a revolve's turn (a family's sketches
-/// have no ellipses or splines). Each is cut evenly at corners on its curve, and at the default no chord turns more than a
+/// A fineness changes only the curves [`steps`] chords: a sketch's arcs and circles and a revolve's turn, and the
+/// ellipses and splines [`chorded`] cuts, whose chords stray no more of their length than an arc's. Each is cut evenly at corners on its curve, and at the default no chord turns more than a
 /// [`super::SEGMENTS`]th of a turn, its count rounded up (`steps_at`). A chord turning `t` strays from its arc by
 /// `tan(t / 4) / 2` of its length, and both its ends are corners of the default build, so it is no longer than the box's
 /// diagonal. A surface curved two ways (an arc revolved, or swept along an arc) strays from each quad of the default's

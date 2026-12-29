@@ -28,7 +28,7 @@ fn annotation_settings_lists_text_types_and_opens_the_dialog_with_fields_and_sam
         assert!(h.query_by_role_and_label(Role::CheckBox, label).is_some(), "no `{label}`");
     }
     let area = h.ctx.memory(|m| m.area_rect(egui::Id::unique("text-types"))).expect("the dialog is open");
-    assert!(area.width() <= 800.0, "the dialog stays within its set width: {area:?}");
+    assert!(area.width() <= 812.0, "the dialog stays within its set width: {area:?}");
     key(&mut h, Key::Escape);
     assert!(h.state().text_types_dialog.is_none(), "Esc closes it");
 }

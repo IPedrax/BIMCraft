@@ -1,10 +1,10 @@
 //! The Project Browser driven as a person drives it, headless: its tabs, the search, Ctrl and Shift on a row, the right click.
 
-use rune::{Env, Mods, PhysicalInput, Runtime, TextEdit};
+use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, Runtime, TextEdit};
 
 use crate::app::App;
 use crate::ui::view;
-use crate::views::{Tab, ViewKind};
+use crate::views::{Pick, Tab, ViewKind};
 
 fn window() -> Runtime<App> {
     let mut rt = Runtime::new(App::sample(), view, (1280.0, 800.0), Env::new(true, 1.0));
@@ -109,4 +109,132 @@ fn ctrl_on_a_row_picks_views_together_and_opens_none_and_a_right_click_opens_the
     assert!(rt.state.views.menu.is_none() && rt.find("browser-menu-menu").is_none(), "the item closed the menu");
     let ViewKind::Plan(copy) = rt.state.view else { panic!("the copy opened: {:?}", rt.state.view) };
     assert!(copy != a && copy != b, "a new plan view of the level, opened");
+}
+
+fn key_window() -> Runtime<App> {
+    let mut rt = window();
+    rt.on_key = Some(crate::ui::on_key);
+    rt
+}
+
+fn press(rt: &mut Runtime<App>, key: Key) {
+    rt.key(KeyEvent { key, mods: Mods::default() });
+    for _ in 0..3 {
+        rt.frame(0.3);
+    }
+}
+
+fn sheet_rows(rt: &Runtime<App>) -> Vec<(ViewKind, String)> {
+    rt.state
+        .views
+        .groups
+        .iter()
+        .find(|g| g.label == "Sheets (all)")
+        .map(|g| g.entries.iter().map(|e| (e.kind, e.key.clone())).collect())
+        .unwrap_or_default()
+}
+
+#[test]
+fn arrows_move_the_cursor_over_visible_rows_and_enter_opens_the_cursor_row() {
+    let mut rt = key_window();
+    let sheets = sheet_rows(&rt);
+    assert!(sheets.len() >= 3, "the sample has several sheets");
+    tap(&mut rt, "tab-sheets");
+    tap(&mut rt, &sheets[0].1);
+    assert_eq!(rt.state.view, sheets[0].0);
+    assert!(rt.state.browser_focused());
+    assert_eq!(rt.state.views.cursor.as_deref(), Some(sheets[0].1.as_str()), "the clicked row is the cursor");
+    press(&mut rt, Key::Down);
+    assert_eq!(rt.state.views.cursor.as_deref(), Some(sheets[1].1.as_str()));
+    assert_eq!(rt.state.view, sheets[0].0, "moving the cursor opens nothing");
+    assert_eq!(rt.state.views.picked, vec![sheets[1].0]);
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.view, sheets[1].0, "Enter opens the row under the cursor");
+    press(&mut rt, Key::End);
+    assert_eq!(rt.state.views.cursor.as_deref(), Some(sheets[2].1.as_str()));
+    press(&mut rt, Key::Home);
+    assert_eq!(rt.state.views.cursor.as_deref(), Some(sheets[0].1.as_str()));
+}
+
+#[test]
+fn enter_in_the_search_field_is_not_the_browsers() {
+    let mut rt = key_window();
+    let sheets = sheet_rows(&rt);
+    tap(&mut rt, "tab-sheets");
+    tap(&mut rt, &sheets[0].1);
+    press(&mut rt, Key::Down);
+    assert_eq!(rt.state.views.cursor.as_deref(), Some(sheets[1].1.as_str()));
+    tap(&mut rt, "browser-find");
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.view, sheets[0].0, "the search field's Enter does not open the cursor row");
+}
+
+#[test]
+fn a_manual_tool_keeps_enter_instead_of_the_browser() {
+    let mut rt = key_window();
+    let sheets = sheet_rows(&rt);
+    tap(&mut rt, "tab-sheets");
+    tap(&mut rt, &sheets[0].1);
+    press(&mut rt, Key::Down);
+    assert_eq!(rt.state.views.cursor.as_deref(), Some(sheets[1].1.as_str()));
+    rt.update(|s, _| s.set_tool("wall"));
+    for _ in 0..3 {
+        rt.frame(0.3);
+    }
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.view, sheets[0].0, "the tool's Enter does not open the browser row");
+    assert_eq!(rt.state.tool, Some("wall"));
+}
+
+fn sheet_entry(rt: &Runtime<App>, sheet: u64) -> crate::views::Entry {
+    let kind = ViewKind::Sheet(sheet);
+    rt.state.views.groups.iter().flat_map(|g| &g.entries).find(|e| e.kind == kind).cloned().expect("the sheet's row")
+}
+
+#[test]
+fn a_sheet_row_expands_with_its_marker_and_nested_rows_open_views_kept_open_for_search() {
+    let mut rt = window();
+    rt.update(|s, _| s.set_browser_tab(Tab::Sheets));
+    for _ in 0..3 {
+        rt.frame(0.3);
+    }
+    let sheet = rt
+        .state
+        .session
+        .model
+        .sheets()
+        .into_iter()
+        .find(|id| rt.state.session.model.sheet(*id).is_some_and(|s| s.number == "A101"))
+        .expect("A101");
+    let kind = ViewKind::Sheet(sheet);
+    let entry = sheet_entry(&rt, sheet);
+    let toggle = format!("{}-toggle", entry.key);
+    let plan = entry.children.iter().find(|c| matches!(c.kind, ViewKind::Plan(_))).cloned().expect("a plan on the sheet");
+    let other = entry.children.iter().find(|c| c.pick == Pick::Open && c.kind != plan.kind).cloned().expect("another view on the sheet");
+    assert!(rt.find(&plan.key).is_none(), "a sheet starts collapsed");
+    let at = rt.find(&toggle).expect("the sheet's marker");
+    assert!(rt.contains(&toggle, at.0, at.1), "the marker is on screen: {at:?}");
+
+    let before = rt.state.view;
+    tap(&mut rt, &toggle);
+    assert_eq!(rt.state.view, before, "the marker opens no view");
+    assert!(rt.state.views.sheet_expanded(kind));
+    assert!(rt.find(&plan.key).is_some() && rt.find(&other.key).is_some(), "the nested rows are shown");
+
+    tap(&mut rt, &other.key);
+    assert_eq!(rt.state.view, other.kind, "a nested row opens its view");
+    assert!(rt.state.views.sheet_expanded(kind) && rt.find(&plan.key).is_some(), "the sheet stays as it was");
+
+    tap(&mut rt, &toggle);
+    assert!(!rt.state.views.sheet_expanded(kind));
+    assert!(rt.find(&plan.key).is_none(), "folded again");
+
+    rt.update(|s, _| s.views_find = TextEdit::new("room schedule"));
+    for _ in 0..3 {
+        rt.frame(0.3);
+    }
+    assert!(rt.state.views_find_text() == "room schedule");
+    assert!(rt.find(&format!("sheet-{sheet}-toggle")).is_some());
+    assert!(rt.find(&other.key).is_some(), "a search shows the sheet open on its found nested row");
+    assert!(!rt.state.views.sheet_expanded(kind), "the search does not change the saved state");
 }

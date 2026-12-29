@@ -595,7 +595,7 @@ fn layer_pieces(s: &Session, id: Id) -> Vec<LayerPiece> {
     solids(&s.model)
         .into_iter()
         .filter(|x| x.owner() == id)
-        .flat_map(|x| crate::view3d::layered_with(&s.model, x))
+        .flat_map(|x| crate::view3d::layered_with_at(&s.model, x, None))
         .map(|(x, k)| {
             let mut tris = Vec::new();
             x.tris(&mut tris);

@@ -26,6 +26,8 @@ pub(crate) const OMNICLASS_TITLE: &str = msg!("OmniClass Title");
 pub(crate) const DEFAULT_ELEVATION: &str = msg!("Default Elevation");
 pub(crate) const FOLDING_MARKS: &str = msg!("Folding Marks");
 pub(crate) const DRAWING_AREA: &str = msg!("Drawing Area");
+pub(crate) const LINE_BASED: &str = msg!("Line Based");
+pub(crate) const FLIP_ARROWS: &str = msg!("Flip Arrows");
 
 /// The options as the document holds them: a flag each, the room calculation point (its coordinates numbers, mm, or formulas a
 /// file brought), the override of the category's rule for sections, the OmniClass number and title as typed, and the
@@ -38,6 +40,8 @@ pub(crate) struct OptionsText {
     pub(crate) text_upright: bool,
     /// An annotation family's labels turn with the instance, but a half-turn is flipped back to read.
     pub(crate) text_rotates: bool,
+    /// A detail item's: placed by two points, its `Length` the distance between them. Its template decides, as Revit's does.
+    pub(crate) line_based: bool,
     pub(crate) work_plane_based: bool,
     pub(crate) always_vertical: bool,
     pub(crate) cut_with_voids_when_loaded: bool,
@@ -52,6 +56,8 @@ pub(crate) struct OptionsText {
     pub(crate) drawing_area: Option<[String; 4]>,
     /// A title block's sheet prints the standard's folding marks.
     pub(crate) folding_marks: bool,
+    /// A door's or a window's family with no flip arrow placed turns over both ways; off, neither.
+    pub(crate) flip_arrows: bool,
 }
 
 impl OptionsText {
@@ -62,6 +68,7 @@ impl OptionsText {
             scale_with_view: f.scale_with_view,
             text_upright: f.text_upright,
             text_rotates: f.text_rotates,
+            line_based: f.line_based,
             work_plane_based: f.work_plane_based,
             always_vertical: f.always_vertical,
             cut_with_voids_when_loaded: f.cut_with_voids_when_loaded,
@@ -73,6 +80,7 @@ impl OptionsText {
             default_elevation: f.default_elevation,
             drawing_area: f.drawing_area.as_ref().map(|[[x0, y0], [x1, y1]]| [x0, y0, x1, y1].map(super::expr_text)),
             folding_marks: f.folding_marks,
+            flip_arrows: f.flip_arrows,
         }
     }
 
@@ -82,6 +90,7 @@ impl OptionsText {
         f.scale_with_view = self.scale_with_view;
         f.text_upright = self.text_upright;
         f.text_rotates = self.text_rotates;
+        f.line_based = self.line_based;
         f.work_plane_based = self.work_plane_based;
         f.always_vertical = self.always_vertical;
         f.cut_with_voids_when_loaded = self.cut_with_voids_when_loaded;
@@ -96,6 +105,7 @@ impl OptionsText {
             .as_ref()
             .map(|[x0, y0, x1, y1]| [[super::text_expr(x0), super::text_expr(y0)], [super::text_expr(x1), super::text_expr(y1)]]);
         f.folding_marks = self.folding_marks;
+        f.flip_arrows = self.flip_arrows || !f.category.hosted();
     }
 }
 
@@ -107,8 +117,9 @@ impl FamilyEditor {
 }
 
 /// The options' rows, in a two-column grid already begun: a label, then its value `w` wide, each row ended. `salt` keeps the
-/// dialog's fields apart from the palette's; `category` decides what Work Plane-Based allows and what By Category means.
-pub(crate) fn rows(ui: &mut Ui, o: &mut OptionsText, category: Category, units: Units, salt: &str, w: f32) {
+/// dialog's fields apart from the palette's; `category` decides what Work Plane-Based allows and what By Category means;
+/// `arrows`, whether the family has flip arrows placed.
+pub(crate) fn rows(ui: &mut Ui, o: &mut OptionsText, category: Category, arrows: bool, units: Units, salt: &str, w: f32) {
     // A title block's own, and none of a component's: it is a sheet's paper.
     if category == Category::TitleBlock {
         tick(ui, FOLDING_MARKS, &mut o.folding_marks, true)
@@ -131,10 +142,17 @@ pub(crate) fn rows(ui: &mut Ui, o: &mut OptionsText, category: Category, units: 
         }
         return;
     }
-    // An annotation family's own: a paper millimetre at 1:100 is 100 millimetres in the model.
-    if category.is_annotation() {
-        tick(ui, SCALE_WITH_VIEW, &mut o.scale_with_view, true)
-            .on_hover_text(t("On: 1 × 1 at 1:100 becomes 100 × 100 in the model. Off: it stays 1 × 1 in the model."));
+    // An annotation family's own: a paper millimetre at 1:100 is 100 millimetres in the model. Off, it is a detail item,
+    // drawn at the model's size; a line-based one stays so.
+    if category.is_symbol() {
+        if category.is_annotation() {
+            let enabled = !o.line_based;
+            tick(ui, SCALE_WITH_VIEW, &mut o.scale_with_view, enabled)
+                .on_hover_text(t("On: 1 × 1 at 1:100 becomes 100 × 100 in the model. Off: it stays 1 × 1 in the model, a detail item."))
+                .on_disabled_hover_text(t(
+                    "A line-based detail item is drawn at the model's size, its Length the distance between its points.",
+                ));
+        }
         ui.label(t("Text Rotation"));
         let upright = t("Upright").to_string();
         let rotates = t("Rotate with Family").to_string();
@@ -155,6 +173,20 @@ pub(crate) fn rows(ui: &mut Ui, o: &mut OptionsText, category: Category, units: 
         o.text_rotates = picked == rotates;
         ui.end_row();
     }
+    // A detail item's template decides it (File > New > Family > Detail Item line based), shown and never changed here.
+    if category.is_annotation() && !o.scale_with_view {
+        let mut line = o.line_based;
+        tick(ui, LINE_BASED, &mut line, false).on_disabled_hover_text(t(
+            "Placed by two points, its Length the distance between them: the template it was made from decides.",
+        ));
+    }
+    // A profile is lines a sweep builds: it isn't placed, cut or hosted, so it has none of a component's placement rows.
+    if category == Category::Profile {
+        tick(ui, SHARED, &mut o.shared, true);
+        text(ui, salt, OMNICLASS_NUMBER, &mut o.omniclass_number, w, Some("23.30.20.17"));
+        text(ui, salt, OMNICLASS_TITLE, &mut o.omniclass_title, w, None);
+        return;
+    }
     let hosted = category.hosted();
     // A door's or a window's family can't be one, though one a file made so can still be turned off.
     let allowed = !hosted || o.work_plane_based;
@@ -164,6 +196,12 @@ pub(crate) fn rows(ui: &mut Ui, o: &mut OptionsText, category: Category, units: 
     // sloped host to stay upright on, so it is shown greyed.
     tick(ui, ALWAYS_VERTICAL, &mut o.always_vertical, !category.is_paper())
         .on_disabled_hover_text(t("An annotation family is 2D: it has no sloped host to stay upright on."));
+    if hosted {
+        let free = !arrows || !o.flip_arrows;
+        tick(ui, FLIP_ARROWS, &mut o.flip_arrows, free)
+            .on_hover_text(t("On: with no flip arrow of its own, it turns over both ways. Off: it turns over neither way."))
+            .on_disabled_hover_text(t("It turns over as its flip arrows say. Delete them for a family that turns neither way."));
+    }
     tick(ui, CUT_WITH_VOIDS, &mut o.cut_with_voids_when_loaded, true);
     tick(ui, SHARED, &mut o.shared, true);
     let mut on = o.room_calculation_point.is_some();

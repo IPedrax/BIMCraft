@@ -37,7 +37,12 @@ fn dd_opens_the_dialog_and_make_makes_the_detail_and_opens_its_tab_in_both_profi
         // Its tab draws, read-only: a frame passes and nothing it shows is selected.
         h.run();
         assert!(h.state().selection.len() <= 1);
-        assert_eq!(h.state().rebar_details().len(), 1, "the Project Browser lists it");
+        let rows = bimcraft_core::browser::rows(&h.state().session.model, bimcraft_core::browser::Tree::Schedules);
+        assert_eq!(
+            rows.iter().filter(|r| r.kind == bimcraft_core::browser::RowKind::RebarDetail).count(),
+            1,
+            "the Project Browser lists it"
+        );
     }
 }
 

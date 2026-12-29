@@ -342,31 +342,36 @@ impl BimApp {
         let Some(ed) = self.active_family_mut() else { return };
         let Some(mut d) = ed.views.kept.range_dialog.take() else { return };
         let (mut ok, mut cancel) = (false, false);
-        let r = crate::popup::Modal::new(UiId::unique("family-view-range"), t("View Range")).width(340.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                Grid::new("family-view-range-fields").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
-                    for (i, (label, hint)) in
-                        [(t("Top"), t("Unlimited")), (t("Cut Plane"), ""), (t("Bottom"), ""), (t("View Depth"), "")].into_iter().enumerate()
-                    {
-                        let l = ui.label(label);
-                        ui.add_sized([160.0, ui.spacing().interact_size.y], TextEdit::singleline(&mut d.fields[i]).hint_text(hint))
-                            .labelled_by(l.id);
-                        ui.end_row();
+        let r = crate::popup::Modal::new(UiId::unique("family-view-range"), t("View Range"))
+            .icon(crate::icons::Icon::Template)
+            .width(340.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    Grid::new("family-view-range-fields").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
+                        for (i, (label, hint)) in
+                            [(t("Top"), t("Unlimited")), (t("Cut Plane"), ""), (t("Bottom"), ""), (t("View Depth"), "")]
+                                .into_iter()
+                                .enumerate()
+                        {
+                            let l = ui.label(label);
+                            ui.add_sized([160.0, ui.spacing().interact_size.y], TextEdit::singleline(&mut d.fields[i]).hint_text(hint))
+                                .labelled_by(l.id);
+                            ui.end_row();
+                        }
+                    });
+                    ui.label(RichText::new(t("Offsets from Ref. Level.")).color(pal().muted));
+                    if let Some(e) = &d.error {
+                        ui.label(RichText::new(e).color(pal().error));
                     }
                 });
-                ui.label(RichText::new(t("Offsets from Ref. Level.")).color(pal().muted));
-                if let Some(e) = &d.error {
-                    ui.label(RichText::new(e).color(pal().error));
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                    let size = vec2(76.0, 0.0);
-                    cancel = ui.add(Button::new(t("Cancel")).min_size(size)).clicked();
-                    ok = ui.add(Button::new(t("OK")).min_size(size)).clicked();
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                        let size = vec2(76.0, 0.0);
+                        cancel = ui.add(Button::new(t("Cancel")).min_size(size)).clicked();
+                        ok = ui.add(Button::new(t("OK")).min_size(size)).clicked();
+                    });
                 });
             });
-        });
         let mut keep = !(ok || cancel || r.should_close());
         if ok {
             let parse = |s: &str| units.parse(s);
@@ -508,9 +513,10 @@ impl BimApp {
         let Some(ed) = self.active_family_mut() else { return };
         let Some((which, forms, start, mut o)) = ed.views.kept.override_dialog.take() else { return };
         let (mut ok, mut cancel) = (false, false);
-        let r = crate::popup::Modal::new(UiId::unique("family-element-graphics"), t("View-Specific Element Graphics")).width(520.0).show(
-            ctx,
-            |ui| {
+        let r = crate::popup::Modal::new(UiId::unique("family-element-graphics"), t("View-Specific Element Graphics"))
+            .icon(crate::icons::Icon::Visibility)
+            .width(520.0)
+            .show(ctx, |ui| {
                 crate::popup::body(ui, |ui| {
                     crate::graphics::editor(ui, &mut o, true, which.is_none());
                 });
@@ -521,8 +527,7 @@ impl BimApp {
                         ok = ui.add(Button::new(t("OK")).min_size(size)).clicked();
                     });
                 });
-            },
-        );
+            });
         if ok && o != start {
             let mut g = ed.views.kept.graphics_of(which);
             for id in &forms {

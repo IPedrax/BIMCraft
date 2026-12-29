@@ -4,8 +4,8 @@
 //!
 //! The file, little-endian: a header of [`HEADER`] bytes, the nodes' points, then the table of nodes. A point's place is a
 //! `u32` along each axis of the root cube, so a node at level `l` is the points whose top `l` bits are its key; a node holds the
-//! bits below those (the top 16 of them where that's within half a millimetre, else all 32), then each point's colour and
-//! intensity, the whole deflated. A point is in one node only: a node keeps one point in each
+//! bits below those (the top 16 of them where that's within half a millimetre, else all 32), then each point's colour,
+//! intensity and class, the whole deflated. A point is in one node only: a node keeps one point in each
 //! cell of a [`GRID`]³ grid of its cube and hands the rest to its children, down to a leaf.
 
 use std::collections::HashMap;
@@ -24,8 +24,9 @@ use crate::progress::Progress;
 
 /// What a `.bimpc` file starts with.
 pub const MAGIC: [u8; 8] = *b"BIMPC\0\r\n";
-/// The version of the format this writes and reads.
-pub const VERSION: u32 = 1;
+/// The version of the format this writes and reads: 2 when the points have classes, which version 1 had not; an index
+/// without them is still written as 1, which older versions read.
+pub const VERSION: u32 = 2;
 /// How long the header is, bytes.
 const HEADER: u64 = 128;
 /// How long a node's entry in the table is, bytes.
@@ -42,8 +43,8 @@ pub const MAX_NODE_POINTS: u32 = 1 << 20;
 const MAX_NODE_BYTES: u32 = 64 << 20;
 /// The most points an index may hold: a trillion.
 pub const MAX_COUNT: u64 = 1_000_000_000_000;
-/// How long a point is while the index is built, bytes: its place, colour and intensity.
-const REC: usize = 16;
+/// How long a point is while the index is built, bytes: its place, colour, intensity and class.
+const REC: usize = 17;
 /// The finest a node stores its points' places, mm: past it, a node stores all 32 bits.
 const FINEST: f64 = 0.5;
 
@@ -62,6 +63,8 @@ pub struct Header {
     /// Whether its points have colours, and intensities.
     pub colour: bool,
     pub intensity: bool,
+    /// Whether they were classified.
+    pub classes: bool,
     table: u64,
     nodes: u64,
 }
@@ -82,6 +85,7 @@ pub struct NodePoints {
     pub points: Vec<[f32; 3]>,
     pub colours: Option<Vec<[u8; 3]>>,
     pub intensity: Option<Vec<u8>>,
+    pub classes: Option<Vec<u8>>,
 }
 
 impl NodePoints {
@@ -90,6 +94,7 @@ impl NodePoints {
         self.points.len() * 12
             + self.colours.as_ref().map_or(0, |c| c.len() * 3)
             + self.intensity.as_ref().map_or(0, Vec::len)
+            + self.classes.as_ref().map_or(0, Vec::len)
             + std::mem::size_of::<NodePoints>()
     }
 }
@@ -174,8 +179,8 @@ impl Header {
             at += s.len();
         };
         put(&MAGIC);
-        put(&VERSION.to_le_bytes());
-        put(&(u32::from(self.colour) | (u32::from(self.intensity) << 1)).to_le_bytes());
+        put(&(if self.classes { VERSION } else { 1 }).to_le_bytes());
+        put(&(u32::from(self.colour) | (u32::from(self.intensity) << 1) | (u32::from(self.classes) << 2)).to_le_bytes());
         put(&self.id.to_le_bytes());
         put(&self.count.to_le_bytes());
         for v in self.origin.iter().chain(&self.min).chain([&self.edge]) {
@@ -191,8 +196,8 @@ impl Header {
             return Err("it isn't a BIMCraft point cloud index (.bimpc)".into());
         }
         let version = u32_at(b, 8);
-        if version != VERSION {
-            return Err(format!("it's an index of version {version}; this BIMCraft reads version {VERSION}: build it again"));
+        if !(1..=VERSION).contains(&version) {
+            return Err(format!("it's an index of version {version}; this BIMCraft reads up to version {VERSION}: build it again"));
         }
         let flags = u32_at(b, 12);
         let id = b.get(16..32).map_or(0, |s| u128::from_le_bytes(s.try_into().unwrap_or([0; 16])));
@@ -216,7 +221,18 @@ impl Header {
         if table < HEADER || nodes.checked_mul(ENTRY).and_then(|n| n.checked_add(table)) != Some(size) {
             return Err(broken("its table of nodes isn't where it says, or it's cut short"));
         }
-        Ok(Header { id, count, origin, min, edge, colour: flags & 1 != 0, intensity: flags & 2 != 0, table, nodes })
+        Ok(Header {
+            id,
+            count,
+            origin,
+            min,
+            edge,
+            colour: flags & 1 != 0,
+            intensity: flags & 2 != 0,
+            classes: version >= 2 && flags & 4 != 0,
+            table,
+            nodes,
+        })
     }
 
     /// How many low bits of a place a node at `level` drops, and so how many it stores (16 or 32).
@@ -357,6 +373,7 @@ impl Index {
             return Ok(NodePoints {
                 colours: self.header.colour.then(Vec::new),
                 intensity: self.header.intensity.then(Vec::new),
+                classes: self.header.classes.then(Vec::new),
                 ..NodePoints::default()
             });
         }
@@ -370,7 +387,7 @@ impl Index {
 fn unpacked(h: &Header, n: &Node) -> usize {
     let wide = if h.shift(n.level) > 0 { 2 } else { 4 };
     let n = n.points as usize;
-    n * 3 * wide + if h.colour { n * 3 } else { 0 } + if h.intensity { n } else { 0 }
+    n * 3 * wide + if h.colour { n * 3 } else { 0 } + if h.intensity { n } else { 0 } + if h.classes { n } else { 0 }
 }
 
 fn decode(h: &Header, n: &Node, packed: &[u8]) -> Result<NodePoints, String> {
@@ -398,16 +415,22 @@ fn decode(h: &Header, n: &Node, packed: &[u8]) -> Result<NodePoints, String> {
         at += count * 3;
         c
     });
-    let intensity = h.intensity.then(|| b[at..at + count].to_vec());
-    Ok(NodePoints { points, colours, intensity })
+    let intensity = h.intensity.then(|| {
+        let i = b[at..at + count].to_vec();
+        at += count;
+        i
+    });
+    let classes = h.classes.then(|| b[at..at + count].to_vec());
+    Ok(NodePoints { points, colours, intensity, classes })
 }
 
-/// A point while the index is built: its place in the root cube, its colour and intensity.
+/// A point while the index is built: its place in the root cube, its colour, intensity and class.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Rec {
     q: [u32; 3],
     rgb: [u8; 3],
     i: u8,
+    class: u8,
 }
 
 impl Rec {
@@ -418,11 +441,12 @@ impl Rec {
         }
         b[12..15].copy_from_slice(&self.rgb);
         b[15] = self.i;
+        b[16] = self.class;
         b
     }
 
     fn of(b: &[u8]) -> Rec {
-        Rec { q: [0, 1, 2].map(|k| u32_at(b, 4 * k)), rgb: [b[12], b[13], b[14]], i: b[15] }
+        Rec { q: [0, 1, 2].map(|k| u32_at(b, 4 * k)), rgb: [b[12], b[13], b[14]], i: b[15], class: b[16] }
     }
 
     /// The node at `level` it lies in.
@@ -464,6 +488,9 @@ fn encode(h: &Header, level: u8, recs: &[Rec]) -> Vec<u8> {
     }
     if h.intensity {
         b.extend(recs.iter().map(|r| r.i));
+    }
+    if h.classes {
+        b.extend(recs.iter().map(|r| r.class));
     }
     let mut z = ZlibEncoder::new(Vec::new(), Compression::fast());
     let _ = z.write_all(&b);
@@ -665,12 +692,14 @@ pub(crate) fn build_tuned(
     let shades: Vec<_> = measured.iter().map(|(_, s)| (s.colour(), s.intensity.filter(|(lo, hi)| hi > lo))).collect();
     let colour = shades.iter().any(|(c, _)| c.is_some());
     let intensity = shades.iter().any(|(_, b)| b.is_some());
+    let classes = measured.iter().any(|(_, s)| s.classed);
     let mut id = [0u8; 16];
     if getrandom::fill(&mut id).is_err() {
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
         id = (nanos ^ u128::from(count) << 64).to_le_bytes();
     }
-    let header = Header { id: u128::from_le_bytes(id), count, origin, min: [-edge / 2.0; 3], edge, colour, intensity, table: 0, nodes: 0 };
+    let header =
+        Header { id: u128::from_le_bytes(id), count, origin, min: [-edge / 2.0; 3], edge, colour, intensity, classes, table: 0, nodes: 0 };
 
     // Sorted: each point into the bucket of its cube at the level where buckets hold about what a worker sorts.
     let mut level = 0_u8;
@@ -705,7 +734,7 @@ pub(crate) fn build_tuned(
                 }
                 None => 128,
             };
-            let r = Rec { q, rgb, i };
+            let r = Rec { q, rgb, i, class: raw.class.unwrap_or(super::NEVER_CLASSIFIED) };
             let key = r.key(level);
             let slot = match buckets.entry(key) {
                 std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
@@ -786,8 +815,14 @@ pub(crate) fn build_tuned(
             break;
         }
     }
-    let mut scan =
-        Scan { origin, points: Vec::new(), colours: colour.then(Vec::new), intensity: intensity.then(Vec::new), read: count as usize };
+    let mut scan = Scan {
+        origin,
+        points: Vec::new(),
+        colours: colour.then(Vec::new),
+        intensity: intensity.then(Vec::new),
+        classes: classes.then(Vec::new),
+        read: count as usize,
+    };
     let mut add = |p: NodePoints, every: usize| {
         for i in (0..p.points.len()).step_by(every.max(1)) {
             scan.points.push(p.points[i]);
@@ -796,6 +831,9 @@ pub(crate) fn build_tuned(
             }
             if let (Some(l), Some(from)) = (&mut scan.intensity, &p.intensity) {
                 l.push(from.get(i).copied().unwrap_or(128));
+            }
+            if let (Some(c), Some(from)) = (&mut scan.classes, &p.classes) {
+                c.push(from.get(i).copied().unwrap_or(super::NEVER_CLASSIFIED));
             }
         }
     };

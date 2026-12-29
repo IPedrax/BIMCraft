@@ -88,7 +88,7 @@ impl Own {
             common: self.common.iter().map(|c| ("en".to_string(), c.clone())).collect(),
             habit: self.habit.clone().unwrap_or_else(|| "perennial".into()),
             leaf: self.leaf.clone(),
-            mature_height: self.mature_height.unwrap_or([1000.0, 1000.0]),
+            mature_height: self.mature_height,
             mature_spread: self.mature_spread,
             years_to_mature: self.years_to_mature,
             growth_rate: self.growth_rate.clone(),
@@ -179,7 +179,7 @@ fn value(e: &Entry, key: &str, code: &str, own: Option<&Own>) -> Value {
         "family" => json!(e.family),
         "habit" => typed(own.is_none_or(|o| o.habit.is_some()), json!(e.habit)),
         "leaf" => json!(e.leaf),
-        "mature_height" => typed(own.is_none_or(|o| o.mature_height.is_some()), json!(e.mature_height)),
+        "mature_height" => json!(e.mature_height),
         "mature_spread" => json!(e.mature_spread),
         "years_to_mature" => json!(e.years_to_mature),
         "growth_rate" => json!(e.growth_rate),
@@ -205,7 +205,8 @@ fn value(e: &Entry, key: &str, code: &str, own: Option<&Own>) -> Value {
 /// over. What it leaves empty (and a toxicity it calls `unknown`) the type may type.
 pub fn given(e: &Entry, key: &str) -> bool {
     match key {
-        "plant" | "source" | "botanical" | "habit" | "mature_height" => true,
+        "plant" | "source" | "botanical" | "habit" => true,
+        "mature_height" => e.mature_height.is_some(),
         "common" => !e.common.is_empty(),
         "family" => e.family.is_some(),
         "leaf" => e.leaf.is_some(),

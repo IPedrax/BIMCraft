@@ -5,10 +5,11 @@
 //! label (a row in `lang::WORDS`), the group it joins in `context_items`, and its arm in `act`.
 
 use bimcraft_i18n::msg;
+use serde_json::json;
 
-use egui::{Button, Response};
+use egui::{Button, Response, Ui};
 
-use crate::lang::t;
+use crate::lang::{t, tf};
 use crate::{BimApp, Sheet, Tool};
 
 /// The two scopes offered wherever a type can select its instances.
@@ -48,6 +49,10 @@ pub(crate) enum Action {
     Finish,
     /// Enter: the detail lines selected are a custom fill pattern's (Fill Patterns' New Pattern > Custom).
     FinishPick,
+    /// O: the next click sets the local origin the next point is typed from.
+    SnapFrom,
+    /// Which point of the element being placed lands where it is placed: its start, centre or end.
+    Anchor(crate::canvas::Anchor),
     ZoomToFit,
     ZoomIn,
     ZoomOut,
@@ -56,6 +61,18 @@ pub(crate) enum Action {
     /// The Family Editor on the family of what is selected.
     EditFamily,
     EditType,
+    /// Tags moved by hand, back where their types put them.
+    PutTagBack,
+    /// Another number for a keynote tag.
+    ChangeKeynote,
+    /// Edit Slopes on the ceiling selected.
+    EditSlopes,
+    /// The rooms the tags selected name, selected instead: a room with a tag has no label of its own to click.
+    SelectRoom,
+    /// Tags' leaders bent, straight again.
+    StraightenLeader,
+    /// Tags' leaders ended elsewhere, on what they name again.
+    ReattachLeader,
     PickNewHost,
     SelectAllInstances,
     SelectInstances(InstanceScope),
@@ -66,10 +83,14 @@ pub(crate) enum Action {
     Ungroup,
     /// The group selected in Edit Group.
     EditGroup,
+    /// The sides of the dormer cut selected, picked again.
+    EditDormerCut,
     /// The members selected excluded from their groups, or every excluded member of the groups selected back.
     ExcludeMember,
     RestoreExcluded,
     Delete,
+    /// The pictures selected shown whole again.
+    ResetCrop,
     /// The linked CAD drawings selected, read again from their files.
     ReloadCad,
     /// The camera selected in a plan: open its 3D view.
@@ -83,17 +104,38 @@ pub(crate) enum Action {
     /// The selected elements pinned where they are, or unpinned.
     Pin,
     Unpin,
+    /// Revit's Arrange: the selected detail elements up or down their view's draw order (`arrange`). To the front and to the
+    /// back also for pictures: drawn over their view's lines, or under them.
+    BringToFront,
+    BringForward,
+    SendToBack,
+    SendBackward,
     /// Edit Dimension References: the selected dimension's references picked again.
     EditDimensionReferences,
+    /// Delete Witness Line, on a witness line's grip: what it measures to taken out of the selected dimension.
+    DeleteWitnessLine,
     /// Of a curtain wall's mullion picked: every mullion along its grid.
     SelectAlongGrid,
     /// Change Base Level: the selection put on a level where it stands (`change_level`). `None` is the item that opens the
     /// list of levels; `Some` the level picked from it.
     ChangeLevel(Option<bimcraft_core::model::Id>),
+    /// Show Level Head: the selected levels' heads in this section or elevation (`levelheads.rs`). `None` is the item that
+    /// opens the list.
+    LevelHeads(Option<crate::levelheads::Heads>),
+    AddJog,
+    RemoveJog,
+    /// One more post where the selected railing was right clicked (`railing_part`'s `add`).
+    AddRailingPost,
     /// The selection to the clipboard, taken away or kept; and the clipboard pasted by hand (`clipboard.rs`).
     Cut,
     CopyToClipboard,
     Paste,
+    /// Repeat: the last tool started again (Enter in Modify does the same).
+    Repeat,
+    /// Recent Commands: `None` is the item that opens the list of the tools started last; `Some` the one picked from it.
+    Recent(Option<u8>),
+    /// Dimension Stair: the selected stair's dimensions placed in the view shown.
+    DimensionStair,
 }
 
 impl Action {
@@ -103,13 +145,24 @@ impl Action {
             Action::Cancel => "Cancel",
             Action::Finish => msg!("Finish Drawing"),
             Action::FinishPick => "Finish",
+            Action::SnapFrom => msg!("Snap From"),
+            Action::Anchor(crate::canvas::Anchor::Start) => msg!("Place by Start"),
+            Action::Anchor(crate::canvas::Anchor::Centre) => msg!("Place by Centre"),
+            Action::Anchor(crate::canvas::Anchor::End) => msg!("Place by End"),
             Action::ZoomToFit => "Zoom to Fit",
             Action::ZoomIn => "Zoom In",
             Action::ZoomOut => "Zoom Out",
             Action::HomeView => "Home View",
             Action::EditFamily => "Edit Family",
             Action::EditType => "Edit Type",
+            Action::PutTagBack => msg!("Put Tag Back"),
+            Action::ChangeKeynote => msg!("Change Keynote…"),
+            Action::EditSlopes => msg!("Edit Slopes"),
+            Action::SelectRoom => msg!("Select Room"),
+            Action::StraightenLeader => msg!("Straighten Leader"),
+            Action::ReattachLeader => msg!("Reattach Leader"),
             Action::PickNewHost => msg!("Pick New Host"),
+            Action::DimensionStair => msg!("Dimension Stair"),
             Action::SelectAllInstances => msg!("Select All Instances"),
             Action::SelectInstances(InstanceScope::View) => msg!("Visible in View"),
             Action::SelectInstances(InstanceScope::Project) => msg!("In Entire Project"),
@@ -119,9 +172,11 @@ impl Action {
             Action::CreateGroup => msg!("Create Group"),
             Action::Ungroup => msg!("Ungroup"),
             Action::EditGroup => msg!("Edit Group"),
+            Action::EditDormerCut => msg!("Edit Dormer Cut"),
             Action::ExcludeMember => msg!("Exclude"),
             Action::RestoreExcluded => msg!("Restore All Excluded"),
             Action::Delete => "Delete",
+            Action::ResetCrop => msg!("Reset Crop"),
             Action::ReloadCad => msg!("Reload CAD"),
             Action::OpenView => msg!("Open Camera View"),
             Action::WorkPlane => msg!("Set Work Plane…"),
@@ -130,12 +185,23 @@ impl Action {
             Action::RemoveContourLabels => msg!("Remove Contour Labels"),
             Action::Pin => msg!("Pin"),
             Action::Unpin => msg!("Unpin"),
+            Action::BringToFront => msg!("Bring to Front"),
+            Action::BringForward => msg!("Bring Forward"),
+            Action::SendToBack => msg!("Send to Back"),
+            Action::SendBackward => msg!("Send Backward"),
             Action::EditDimensionReferences => msg!("Edit Dimension References"),
+            Action::DeleteWitnessLine => msg!("Delete Witness Line"),
             Action::SelectAlongGrid => msg!("Select Along Grid"),
             Action::Cut => msg!("Cut to Clipboard"),
             Action::CopyToClipboard => msg!("Copy to Clipboard"),
             Action::Paste => msg!("Paste"),
             Action::ChangeLevel(_) => msg!("Change Base Level"),
+            Action::Repeat => msg!("Repeat"),
+            Action::Recent(_) => msg!("Recent Commands"),
+            Action::LevelHeads(_) => msg!("Show Level Head"),
+            Action::AddJog => msg!("Add Jog"),
+            Action::RemoveJog => msg!("Remove Jog"),
+            Action::AddRailingPost => msg!("Add Post Here"),
         }
     }
 
@@ -144,6 +210,7 @@ impl Action {
         match self {
             Action::Cancel => Some("Esc"),
             Action::Finish | Action::FinishPick => Some("Enter"),
+            Action::SnapFrom => Some("O"),
             Action::ZoomToFit => Some("ZF"),
             Action::SelectAllInstances | Action::SelectInstances(InstanceScope::View) => Some("SA"),
             Action::HideElement => Some("EH"),
@@ -159,70 +226,114 @@ impl Action {
             Action::Cut => Some("Ctrl+X"),
             Action::CopyToClipboard => Some("Ctrl+C"),
             Action::Paste => Some("Ctrl+V"),
+            Action::Repeat => Some("Enter"),
             _ => None,
         }
     }
 }
 
-/// An item of the menu: what it does, and whether it can now.
+/// An item of the menu: what it does, whether it can now, and whether it is the choice in force (a tick beside it).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Item {
     pub action: Action,
     pub enabled: bool,
+    pub on: bool,
 }
 
 impl Item {
     fn new(action: Action, enabled: bool) -> Item {
-        Item { action, enabled }
+        Item { action, enabled, on: false }
     }
 }
 
 /// The levels Change Base Level offers: each level's id, what the list says of it, and whether the selection is on it.
 pub(crate) type Levels = Vec<(bimcraft_core::model::Id, String, bool)>;
 
+/// What the menu's lists say: Change Base Level's levels, and the names of the tools Repeat and Recent Commands start,
+/// newest first, translated.
+#[derive(Default)]
+pub(crate) struct Lists {
+    pub levels: Levels,
+    pub recent: Vec<String>,
+}
+
 /// The menu of `groups` on `response`'s right click; the item clicked goes to `chosen`. Free of the
-/// app, so a view drawing in a closure that holds it can still offer the menu. `levels` are Change Base Level's.
-pub(crate) fn menu(response: &Response, groups: &[Vec<Item>], levels: &Levels, chosen: &mut Option<Action>) {
-    response.context_menu(|ui| {
-        for (i, group) in groups.iter().filter(|g| !g.is_empty()).enumerate() {
-            if i > 0 {
-                ui.separator();
+/// app, so a view drawing in a closure that holds it can still offer the menu. `lists` are what its submenus offer.
+pub(crate) fn menu(response: &Response, groups: &[Vec<Item>], lists: &Lists, chosen: &mut Option<Action>) {
+    response.context_menu(|ui| menu_body(ui, groups, lists, chosen));
+}
+
+/// What the menu holds: for one that offers more besides.
+pub(crate) fn menu_body(ui: &mut Ui, groups: &[Vec<Item>], lists: &Lists, chosen: &mut Option<Action>) {
+    let levels = &lists.levels;
+    for (i, group) in groups.iter().filter(|g| !g.is_empty()).enumerate() {
+        if i > 0 {
+            ui.separator();
+        }
+        for item in group {
+            if item.action == Action::SelectAllInstances {
+                if let Some(scope) = instances_menu(ui, item.enabled, true) {
+                    *chosen = Some(Action::SelectInstances(scope));
+                }
+                continue;
             }
-            for item in group {
-                if item.action == Action::SelectAllInstances {
-                    if let Some(scope) = instances_menu(ui, item.enabled, true) {
-                        *chosen = Some(Action::SelectInstances(scope));
-                    }
-                    continue;
-                }
-                if item.action == Action::ChangeLevel(None) {
-                    ui.add_enabled_ui(item.enabled, |ui| {
-                        ui.menu_button(t(item.action.label()), |ui| {
-                            for (id, name, on) in levels {
-                                // The level it is on already is said, and changes nothing.
-                                if ui.add_enabled(!on, Button::new(name.as_str()).selected(*on)).clicked() {
-                                    *chosen = Some(Action::ChangeLevel(Some(*id)));
-                                    ui.close();
-                                }
-                            }
-                        });
-                    });
-                    continue;
-                }
-                let mut button = Button::new(t(item.action.label()));
-                let live = crate::shortcuts::hint_for_label(item.action.label());
-                if !live.is_empty() {
-                    button = button.shortcut_text(live.join(", "));
-                } else if let Some(keys) = item.action.shortcut() {
-                    button = button.shortcut_text(keys);
-                }
-                if ui.add_enabled(item.enabled, button).clicked() {
-                    *chosen = Some(item.action);
+            if item.action == Action::Repeat {
+                let Some(name) = lists.recent.first() else { continue };
+                if ui.button(tf("Repeat [{}]", &[name])).clicked() {
+                    *chosen = Some(Action::Repeat);
                     ui.close();
                 }
+                continue;
+            }
+            if item.action == Action::Recent(None) {
+                ui.menu_button(t(item.action.label()), |ui| {
+                    for (i, name) in lists.recent.iter().enumerate() {
+                        if ui.button(name.as_str()).clicked() {
+                            *chosen = Some(Action::Recent(u8::try_from(i).ok()));
+                            ui.close();
+                        }
+                    }
+                });
+                continue;
+            }
+            if item.action == Action::ChangeLevel(None) {
+                ui.add_enabled_ui(item.enabled, |ui| {
+                    ui.menu_button(t(item.action.label()), |ui| {
+                        for (id, name, on) in levels {
+                            // The level it is on already is said, and changes nothing.
+                            if ui.add_enabled(!on, Button::new(name.as_str()).selected(*on)).clicked() {
+                                *chosen = Some(Action::ChangeLevel(Some(*id)));
+                                ui.close();
+                            }
+                        }
+                    });
+                });
+                continue;
+            }
+            if item.action == Action::LevelHeads(None) {
+                ui.menu_button(t(item.action.label()), |ui| {
+                    for heads in crate::levelheads::Heads::ALL {
+                        if ui.button(heads.label()).clicked() {
+                            *chosen = Some(Action::LevelHeads(Some(heads)));
+                            ui.close();
+                        }
+                    }
+                });
+                continue;
+            }
+            let mut button = Button::new(t(item.action.label())).selected(item.on);
+            let live = crate::shortcuts::hint_for_label(item.action.label());
+            if !live.is_empty() {
+                button = button.shortcut_text(live.join(", "));
+            } else if let Some(keys) = item.action.shortcut() {
+                button = button.shortcut_text(keys);
+            }
+            if ui.add_enabled(item.enabled, button).clicked() {
+                *chosen = Some(item.action);
+                ui.close();
             }
         }
-    });
+    }
 }
 
 impl BimApp {
@@ -237,6 +348,10 @@ impl BimApp {
         if self.picking_pattern_lines() {
             first.insert(0, Item::new(Action::FinishPick, true));
         }
+        // Repeat and Recent Commands, once a placing tool has been used, outside a sketch.
+        if !self.recent_tools.is_empty() && self.sketch.is_none() {
+            first.extend([Item::new(Action::Repeat, true), Item::new(Action::Recent(None), true)]);
+        }
         let mut groups = vec![first];
         if some {
             let m = &self.session.model;
@@ -250,16 +365,24 @@ impl BimApp {
                 groups.push(vec![Item::new(Action::OpenView, true), Item::new(Action::Delete, true)]);
             } else {
                 // A family instance selected: its family, as Revit offers it.
-                let family = self.selection.iter().any(|id| m.elements.get(id).is_some_and(|e| e.family().is_some()));
+                let family = self.selection.iter().any(|id| m.elements.get(id).is_some_and(|e| e.family().is_some()))
+                    || self.family_in_hand().is_some();
                 let mut edits = Vec::new();
                 if self.rehost_selected() {
                     edits.push(Item::new(Action::PickNewHost, self.rehost_available()));
                 }
+                if self.dormer_cut_in_hand().is_some() {
+                    edits.push(Item::new(Action::EditDormerCut, true));
+                }
                 if family {
                     edits.push(Item::new(Action::EditFamily, self.family_in_hand().is_some()));
                 }
+                // One stair, in a view its dimensions can stand in.
+                if self.stair_to_dimension().is_some() {
+                    edits.push(Item::new(Action::DimensionStair, true));
+                }
                 edits.extend([
-                    Item::new(Action::EditType, self.type_subject().is_some()),
+                    Item::new(Action::EditType, self.can_edit_type()),
                     Item::new(
                         Action::SelectAllInstances,
                         self.selection
@@ -269,10 +392,36 @@ impl BimApp {
                     ),
                     Item::new(Action::Delete, true),
                 ]);
+                if self.selected_ceiling().is_some() && !matches!(self.tool, Tool::CeilingSlopes(_)) {
+                    edits.insert(0, Item::new(Action::EditSlopes, self.can_edit_slopes()));
+                }
+                if self.keynote_selected().is_some() {
+                    edits.insert(0, Item::new(Action::ChangeKeynote, true));
+                }
+                if !self.moved_tags().is_empty() {
+                    edits.push(Item::new(Action::PutTagBack, true));
+                }
+                if !self.tagged_rooms(&self.selection).is_empty() {
+                    edits.push(Item::new(Action::SelectRoom, true));
+                }
+                for (action, field) in [(Action::StraightenLeader, "leader_bend"), (Action::ReattachLeader, "leader_end")] {
+                    if !self.led_tags(field).is_empty() {
+                        edits.push(Item::new(action, true));
+                    }
+                }
                 groups.push(edits);
                 // What is pinned stays where it is until it is unpinned.
                 let pinned: Vec<bool> = self.selection.iter().map(|id| m.is_pinned(*id)).collect();
                 groups.push(vec![Item::new(Action::Pin, pinned.iter().any(|p| !*p)), Item::new(Action::Unpin, pinned.iter().any(|p| *p))]);
+                // Detail elements of one view go up and down its draw order.
+                if self.arrangeable() {
+                    groups.push(vec![
+                        Item::new(Action::BringToFront, true),
+                        Item::new(Action::BringForward, true),
+                        Item::new(Action::SendToBack, true),
+                        Item::new(Action::SendBackward, true),
+                    ]);
+                }
                 // A selection of one kind groups; a group comes apart, is edited, or gets its excluded members back; a member
                 // Tab picked is excluded.
                 // A mixed selection groups too: Create Group asks which kind to make of it.
@@ -304,6 +453,15 @@ impl BimApp {
                     _ => None,
                 })
                 .collect();
+            let front: Vec<bool> = self.pictures_selected().map(|(_, im)| im.front).collect();
+            if !front.is_empty() {
+                let mut items =
+                    vec![Item::new(Action::BringToFront, front.contains(&false)), Item::new(Action::SendToBack, front.contains(&true))];
+                if self.pictures_selected().any(|(_, im)| im.crop.is_some()) {
+                    items.push(Item::new(Action::ResetCrop, true));
+                }
+                groups.push(items);
+            }
             if !self.linked_cads().is_empty() {
                 groups.push(vec![Item::new(Action::ReloadCad, true)]);
             }
@@ -318,6 +476,18 @@ impl BimApp {
             // What stands on a level may go on another, where it is.
             if bimcraft_core::relevel::can_change_level(m, &self.selection) {
                 groups.push(vec![Item::new(Action::ChangeLevel(None), true)]);
+            }
+            if self.railing_post_at.is_some_and(|(id, _)| self.selection == [id]) {
+                groups.push(vec![Item::new(Action::AddRailingPost, true)]);
+            }
+            // Levels in a section or an elevation: their heads there, and the jogs of those that have one.
+            if self.level_heads_in_hand().is_some() {
+                let (jogged, straight) = self.level_jogs();
+                groups.push(vec![
+                    Item::new(Action::LevelHeads(None), true),
+                    Item::new(Action::AddJog, straight),
+                    Item::new(Action::RemoveJog, jogged),
+                ]);
             }
             if !joins.is_empty() {
                 groups.push(vec![
@@ -334,11 +504,18 @@ impl BimApp {
                 && let Some(bimcraft_core::model::Element::Dimension(d)) = m.elements.get(*id)
                 && !d.alignment
             {
-                groups.push(vec![Item::new(Action::EditDimensionReferences, true)]);
+                let mut items = vec![Item::new(Action::EditDimensionReferences, true)];
+                if self.witness_line_in_menu() {
+                    items.push(Item::new(Action::DeleteWitnessLine, true));
+                }
+                groups.push(items);
             }
         }
         // The clipboard: the selection to it, and it pasted here (by hand, else to the same place).
-        if matches!(self.sheet, Sheet::Plan(_) | Sheet::Ceiling(_) | Sheet::Section(_) | Sheet::Paper(_) | Sheet::View3D) {
+        if matches!(
+            self.sheet,
+            Sheet::Plan(_) | Sheet::Ceiling(_) | Sheet::Section(_) | Sheet::Drafting(_) | Sheet::Paper(_) | Sheet::View3D
+        ) {
             groups.push(vec![
                 Item::new(Action::Cut, some),
                 Item::new(Action::CopyToClipboard, some),
@@ -347,14 +524,32 @@ impl BimApp {
         }
         let zoom = vec![Item::new(Action::ZoomToFit, true), Item::new(Action::ZoomIn, true), Item::new(Action::ZoomOut, true)];
         match self.sheet {
-            Sheet::Plan(_) | Sheet::Ceiling(_) | Sheet::Section(_) | Sheet::Paper(_) => groups.push(zoom),
+            Sheet::Plan(_) | Sheet::Ceiling(_) | Sheet::Section(_) | Sheet::Drafting(_) | Sheet::Paper(_) => groups.push(zoom),
             Sheet::View3D => {
                 groups.push(vec![Item::new(Action::WorkPlane, self.sketch.is_none())]);
                 groups.push([vec![Item::new(Action::HomeView, true)], zoom].concat());
             }
             Sheet::Schedule(_) | Sheet::Table(_) | Sheet::Family(..) => {}
         }
+        self.placing_items(&mut groups);
         groups
+    }
+
+    /// What placing a point offers, first in the menu: Snap From before the rest of the first group, and Place by Start,
+    /// Centre or End as the group after it, the one in force ticked.
+    fn placing_items(&self, groups: &mut Vec<Vec<Item>>) {
+        if self.from_snap.is_none()
+            && self.can_snap_from()
+            && let Some(first) = groups.first_mut()
+        {
+            first.insert(0, Item::new(Action::SnapFrom, true));
+        }
+        if self.anchors() {
+            let now = self.anchor_now();
+            let anchors =
+                crate::canvas::Anchor::ALL.into_iter().map(|a| Item { action: Action::Anchor(a), enabled: true, on: now == Some(a) });
+            groups.insert(groups.len().min(1), anchors.collect());
+        }
     }
 
     /// Do what `action` says.
@@ -363,9 +558,14 @@ impl BimApp {
             Action::Cancel => self.escape(),
             Action::Cut => self.clip_request = Some(crate::clipboard::Request::Cut),
             Action::CopyToClipboard => self.clip_request = Some(crate::clipboard::Request::Copy),
-            Action::Paste => self.clip_request = Some(crate::clipboard::Request::Paste),
+            Action::Paste => {
+                self.paste_point = self.menu_at;
+                self.clip_request = Some(crate::clipboard::Request::Paste);
+            }
             Action::Finish => self.finish_open_shape(),
             Action::FinishPick => self.finish_pattern_lines(),
+            Action::SnapFrom => self.start_snap_from(),
+            Action::Anchor(a) => self.set_anchor(a),
             Action::ZoomToFit => self.fit(),
             Action::ZoomIn => self.zoom_view(1.25),
             Action::ZoomOut => self.zoom_view(0.8),
@@ -376,6 +576,21 @@ impl BimApp {
                 }
             }
             Action::EditType => self.edit_type(),
+            Action::PutTagBack => {
+                let ids = self.moved_tags();
+                self.run("modify", json!({"ids": ids, "offset": null}));
+            }
+            Action::ChangeKeynote => {
+                if let Some(id) = self.keynote_selected() {
+                    self.change_keynote(id);
+                }
+            }
+            Action::EditSlopes => self.edit_ceiling_slopes(),
+            Action::SelectRoom => self.selection = self.tagged_rooms(&self.selection),
+            Action::StraightenLeader | Action::ReattachLeader => {
+                let field = if action == Action::StraightenLeader { "leader_bend" } else { "leader_end" };
+                self.run("modify", json!({"ids": self.led_tags(field), field: null}));
+            }
             Action::SelectAllInstances => self.select_all_instances(),
             Action::SelectInstances(scope) => self.select_instances(serde_json::json!({"ids": self.selection}), scope),
             Action::HideElement => self.hide_selection(false),
@@ -384,12 +599,23 @@ impl BimApp {
             Action::CreateGroup => self.create_group(),
             Action::Ungroup => self.ungroup(),
             Action::EditGroup => self.edit_group(),
+            Action::EditDormerCut => {
+                if let Some(id) = self.dormer_cut_in_hand() {
+                    self.edit_dormer_cut(id);
+                }
+            }
             Action::ExcludeMember => self.exclude_selected(),
             Action::RestoreExcluded => self.restore_excluded(),
             Action::Delete => self.delete(),
             Action::PickNewHost => self.start_rehost(),
+            Action::DimensionStair => {
+                if let Some(id) = self.stair_to_dimension() {
+                    self.dimension_stair(id);
+                }
+            }
             Action::WorkPlane => self.open_work_plane(),
             Action::SelectAlongGrid => self.select_along_grid(),
+            Action::ResetCrop => self.uncrop_pictures(),
             Action::ReloadCad => {
                 for cad in self.linked_cads() {
                     self.run("reload_cad", serde_json::json!({"cad": cad}));
@@ -404,9 +630,22 @@ impl BimApp {
             Action::AllowJoin => self.set_joins(true),
             Action::RemoveContourLabels => self.remove_contour_labels(),
             Action::Pin => self.set_pinned(true),
+            Action::BringToFront if self.arrangeable() => self.arrange("front"),
+            Action::BringToFront => self.order_pictures(true),
+            Action::BringForward => self.arrange("forward"),
+            Action::SendToBack if self.arrangeable() => self.arrange("back"),
+            Action::SendToBack => self.order_pictures(false),
+            Action::SendBackward => self.arrange("backward"),
             Action::Unpin => self.set_pinned(false),
             Action::EditDimensionReferences => self.start_dimension_refs_edit(),
-            Action::ChangeLevel(None) => {}
+            Action::DeleteWitnessLine => self.delete_witness_line(),
+            Action::Repeat => self.repeat_tool(0),
+            Action::Recent(None) | Action::ChangeLevel(None) | Action::LevelHeads(None) => {}
+            Action::Recent(Some(i)) => self.repeat_tool(usize::from(i)),
+            Action::LevelHeads(Some(heads)) => self.set_level_heads(heads),
+            Action::AddJog => self.set_level_jogs(true),
+            Action::AddRailingPost => self.add_railing_post(),
+            Action::RemoveJog => self.set_level_jogs(false),
             Action::ChangeLevel(Some(level)) => {
                 self.run("change_level", serde_json::json!({"ids": self.selection, "level": level}));
             }
@@ -426,6 +665,31 @@ impl BimApp {
                 (id, format!("{}  ({})", l.name, m.with_unit(l.elevation)), here)
             })
             .collect()
+    }
+
+    /// Whether the selection is detail elements of one view, which Arrange moves up and down their draw order.
+    pub(crate) fn arrangeable(&self) -> bool {
+        let m = &self.session.model;
+        // A detail group's member draws at its group's place: the group is arranged, never the member alone.
+        let mut views = self.selection.iter().map(|id| {
+            m.elements
+                .get(*id)
+                .filter(|_| !bimcraft_core::draw_order::member(m, *id))
+                .and_then(|e| bimcraft_core::draw_order::stacked(m, e))
+        });
+        match views.next() {
+            Some(Some((view, ceiling, _, _))) => {
+                views.all(|v| v.is_some_and(|(v, c, _, _)| (v, c) == (view, ceiling))) && m.sheet(view).is_none()
+            }
+            _ => false,
+        }
+    }
+
+    /// The selected detail elements to the front or back of their view's draw order, or a step up or down it.
+    pub(crate) fn arrange(&mut self, to: &str) {
+        if self.arrangeable() {
+            self.run("arrange", serde_json::json!({"ids": self.selection, "to": to}));
+        }
     }
 
     /// Pin every selected element, or unpin them, as one command; those already as asked are left.
@@ -474,12 +738,21 @@ impl BimApp {
         names
     }
 
+    /// What the menu's lists say now.
+    pub(crate) fn menu_lists(&self) -> Lists {
+        let recent = self.recent_tools.iter().filter_map(|tool| self.place_title(tool)).map(|name| t(name).to_string()).collect();
+        Lists { levels: self.level_choices(), recent }
+    }
+
     /// The menu on a view's `response`, doing what's chosen from it.
     pub(crate) fn context_menu(&mut self, response: &Response) {
+        if response.secondary_clicked() {
+            self.menu_at = response.interact_pointer_pos().or_else(|| response.ctx.pointer_latest_pos());
+        }
         let groups = self.context_items();
-        let levels = self.level_choices();
+        let lists = self.menu_lists();
         let mut chosen = None;
-        menu(response, &groups, &levels, &mut chosen);
+        menu(response, &groups, &lists, &mut chosen);
         if let Some(action) = chosen {
             self.act(action);
         }

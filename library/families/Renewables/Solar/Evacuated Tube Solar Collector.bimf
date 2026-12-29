@@ -1,0 +1,260 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    "-(Tubes * Tube Spacing + 40) / 2 - 45",
+    "(Tube Length + 65) * cos(Roof Pitch) - (Roof Gap + 45) * sin(Roof Pitch)",
+    "(Tube Length + 65) * sin(Roof Pitch) + (Roof Gap + 45) * cos(Roof Pitch)"
+   ],
+   "direction": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "hydronic_return",
+   "flow": "in",
+   "guid": "0c858fed-6720-44ab-a7f2-ad6411076e77",
+   "id": 998023,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Solar return, cool",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Pipe Size",
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "(Tubes * Tube Spacing + 40) / 2 + 45",
+    "(Tube Length + 65) * cos(Roof Pitch) - (Roof Gap + 45) * sin(Roof Pitch)",
+    "(Tube Length + 65) * sin(Roof Pitch) + (Roof Gap + 45) * cos(Roof Pitch)"
+   ],
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "hydronic_supply",
+   "flow": "out",
+   "guid": "8567d077-3a6c-455c-acd6-2665e1c14d1b",
+   "id": 998022,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Solar flow, hot",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Pipe Size",
+   "voltage": 0.0
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n// An upright slab with rounded corners in plan\nfn rbox(x0, y0, z0, x1, y1, z1, r) { stack([rr(x0, y0, x1, y1, r, z0), rr(x0, y0, x1, y1, r, z1)]) }\nfn pv(x, y, w, l, frame, cells) {\n    let q = [extrude(rect(0, 0, w, l).hole(rect(12, 12, w - 12, l - 12)), -30, 3).material(frame)];\n    let c = (w - 36.0) / 3; let k = (l - 44.0) / 2;\n    // its back in halves too: a plan covers a solid with another whose top is higher, wherever that top is\n    for j in 0..2 { q.push(bx(12, if j == 0 { 12 } else { l / 2.0 }, -14, w - 12, if j == 0 { l / 2.0 } else { l - 12 }, -10).material(\"White Lacquer\")); }\n    for i in 0..3 { for j in 0..2 { q.push(bx(18 + i * c + 2, 18 + j * (k + 8), -10, 18 + (i + 1) * c - 2, 18 + j * (k + 8) + k, 0).material(cells)); } }\n    q.map(|s| s.move(x, y, 0))\n}\nfn tilt(s, a, y, z) { s.map(|q| if type_of(q) == \"array\" { tilt(q, a, y, z) } else { q.rotate_x(a).move(0, y, z) }) }\n\n// ---- the family ----\nlet o = [];\nlet n = max(p.Tubes, 2);\nlet l = p.Tube_Length;\nlet all = n * p.Tube_Spacing + 40.0;\nlet q = [];\nfor i in 0..n { let x = -all / 2 + 20 + (i + 0.5) * p.Tube_Spacing; q.push(extrude(ngon(29, 12), 0, l - 60).rotate_x(-90).move(x, 60, 45).material(p.Glass_Material)); q.push(extrude(ngon(33, 12), 0, 45).rotate_x(-90).move(x, 30, 45).material(\"Black Steel\")); }\nq.push(rbox(-all / 2, 0, 0, all / 2, 150, 140, 30).rotate_x(0).move(0, l - 10, -25).material(p.Manifold_Material));\nq.push(bx(-all / 2, 20, 0, all / 2, 80, 20).material(p.Rail_Material));\nfor x in [-all / 2 + 60, all / 2 - 100] { q.push(bx(x, 20, -30, x + 40, l + 130, 0).material(p.Rail_Material)); for y in [200, l - 100] { q.push(bx(x, y, -p.Roof_Gap, x + 40, y + 60, -30).material(p.Rail_Material)); } }\no.push(tilt(q, p.Roof_Pitch, -p.Roof_Gap * sind(p.Roof_Pitch), p.Roof_Gap * cosd(p.Roof_Pitch)));\no\n",
+   "from": 0.0,
+   "guid": "f49248d4-d9ae-4d15-a721-fe1f444ea21d",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998021,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Solar return, cool\no.push(mt(port([-(p.Tubes * p.Tube_Spacing + 40) / 2.0 - 45, (p.Tube_Length + 65) * cosd(p.Roof_Pitch) - (p.Roof_Gap + 45) * sind(p.Roof_Pitch), (p.Tube_Length + 65) * sind(p.Roof_Pitch) + (p.Roof_Gap + 45) * cosd(p.Roof_Pitch)], [-1, 0, 0], 50, ngon(p.Pipe_Size / 2.0, 24), ngon(p.Pipe_Size / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Solar flow, hot\no.push(mt(port([(p.Tubes * p.Tube_Spacing + 40) / 2.0 + 45, (p.Tube_Length + 65) * cosd(p.Roof_Pitch) - (p.Roof_Gap + 45) * sind(p.Roof_Pitch), (p.Tube_Length + 65) * sind(p.Roof_Pitch) + (p.Roof_Gap + 45) * cosd(p.Roof_Pitch)], [1, 0, 0], 50, ngon(p.Pipe_Size / 2.0, 24), ngon(p.Pipe_Size / 2.0 + 5, 24)), \"Brushed Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "d6987f01-820a-4f29-aaf1-dd5397fc28de",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998020,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCSOLARDEVICE",
+  "predefined": "SOLARCOLLECTOR"
+ },
+ "name": "Evacuated Tube Solar Collector",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Tubes",
+   "value": 20
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Tube Spacing",
+   "value": 80
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Tube Length",
+   "value": 1750
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Roof Pitch",
+   "value": 35
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Roof Gap",
+   "value": 90
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Pipe Size",
+   "value": 22
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Glass Material",
+   "value": "Absorber"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Manifold Material",
+   "value": "Brushed Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Rail Material",
+   "value": "Galvanized Steel"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "10 Tubes": {
+   "Tubes": 10
+  },
+  "20 Tubes": {},
+  "30 Tubes": {
+   "Tubes": 30
+  }
+ },
+ "materials": {
+  "Absorber": {
+   "color": [
+    34,
+    38,
+    58
+   ]
+  },
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "White Lacquer": {
+   "color": [
+    240,
+    239,
+    234
+   ]
+  }
+ }
+}

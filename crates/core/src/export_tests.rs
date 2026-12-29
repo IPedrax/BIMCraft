@@ -254,6 +254,23 @@ fn a_bar_and_a_structural_frame_export_as_ifc2x3() {
     assert!(!entities(&text, "IFCPIPESEGMENTTYPE").is_empty() && !entities(&text, "IFCBEAMTYPE").is_empty());
     assert!(entities(&text, "IFCFOOTINGTYPE").is_empty() && !entities(&text, "IFCFOOTING").is_empty());
     assert!(!text.contains("IFCMATERIALPROFILE"));
+    // Only like nests in like there (IfcRelNests' WR), so each port is joined to its element, and ends at its flow direction.
+    let ports = entities(&text, "IFCDISTRIBUTIONPORT");
+    assert!(
+        !ports.is_empty() && ports.iter().all(|l| l.ends_with(".SINK.);") || l.ends_with(".SOURCE.);") || l.ends_with(".SOURCEANDSINK.);")),
+        "{ports:?}"
+    );
+    assert!(entities(&text, "IFCRELNESTS").is_empty());
+    let joined = entities(&text, "IFCRELCONNECTSPORTTOELEMENT");
+    for port in &ports {
+        let n = port.split_once('=').map_or("", |(n, _)| n.trim());
+        assert_eq!(joined.iter().filter(|l| l.contains(&format!(",{n},#"))).count(), 1, "{port}");
+    }
+    let owner = entities(&text, "IFCOWNERHISTORY")
+        .first()
+        .and_then(|l| l.split_once('='))
+        .map_or(String::new(), |(n, _)| format!(",{},", n.trim()));
+    assert!(ports.iter().chain(&joined).all(|l| l.contains(&owner)), "{joined:?}");
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -467,4 +484,21 @@ fn a_print_set_holds_views_and_sheets_by_guid_and_exports_as_one_pdf() {
     run(&mut s, "print_set", json!({"name": "Issue A", "delete": true}));
     assert!(!s.model.print_sets.contains_key("Issue A"));
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A 3D view is a picture, which a DXF doesn't hold: it says so, in place of an empty drawing reported as written; the plans
+/// asked for beside it are written.
+#[test]
+fn a_3d_view_isnt_written_as_an_empty_dxf() {
+    let mut s = project();
+    run(&mut s, "perspective", json!({"view": "{3D}"}));
+    let dir = folder("dxf-3d");
+    let path = dir.join("view.dxf");
+    let e = s.execute("export", &json!({"format": "dxf", "view": "{3D}", "path": path})).unwrap_err();
+    assert!(e.contains("{3D}") && e.contains("a 3D view is a picture"), "{e}");
+    assert!(!path.exists());
+    let r = run(&mut s, "export", json!({"format": "dxf", "views": ["Level 1", "{3D}"], "folder": dir}));
+    assert_eq!(written(&r, &dir).len(), 1, "{r}");
+    assert_eq!(r["failed"].as_array().map(Vec::len), Some(1), "{r}");
+    let _ = std::fs::remove_dir_all(&dir);
 }

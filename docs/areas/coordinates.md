@@ -109,7 +109,7 @@ Visibility/Graphics, beside Spot Elevations). It has a type (`type`, `spots::Spo
 `spot_coordinate_types`, a library entry `Kind::SpotCoordinateType`), `leader` and `shoulder` (both on by default), and
 `end`, where its leader ends (else 8 mm on paper up and right of its point, `render::leader_end`). Its elevation reads the top
 of `host` at its point (what stands there when it is placed), else its level's. The type holds Revit's type parameters:
-Rotate with Component; the leader's arrowhead (`filled`, `empty`, `dot`, `empty_dot`, `none`), the arrowhead's size, the
+Rotate with Component; the leader's arrowhead (`filled`, `filled_wide`, `empty`, `dot`, `empty_dot`, `none`), the arrowhead's size, the
 leader's and the arrowhead's pens, the leader's colour, the symbol on the point (none, a cross, a target) and its size; the
 lettering (font, size, bold, italic, underline, width factor), the text's colour, its offsets from the leader and from the
 symbol, above or below the leader, an opaque or transparent background; the Coordinate Origin (`base`, `survey`, `internal`;

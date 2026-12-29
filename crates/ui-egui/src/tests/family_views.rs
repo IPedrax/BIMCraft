@@ -33,6 +33,15 @@ pub(super) fn open(script: &str, name: &str) -> (Harness<'static, BimApp>, Pictu
     (h, pictures)
 }
 
+/// The family's view as wide as beside BIMCraft's Tools palette, which a family's tab doesn't draw: for a test whose places or
+/// frame depend on it.
+pub(super) fn narrow(h: &mut Harness<BimApp>) {
+    h.set_size(vec2(1360.0, 1200.0));
+    for _ in 0..4 {
+        h.run();
+    }
+}
+
 fn boxed() -> (Harness<'static, BimApp>, Pictures) {
     open(BOX_FAMILY, "Box")
 }
@@ -104,10 +113,12 @@ pub(super) fn click_family(h: &mut Harness<BimApp>, p: [f64; 3]) {
 
 /// Form `n` (from 1) selected from the Project Browser's Forms list.
 pub(super) fn select_form(h: &mut Harness<BimApp>, n: usize) {
+    // The button: a status label can carry the same name.
     let label = format!("{n}. Extrusion");
-    h.get_by_label(&label).scroll_to_me();
+    h.get_by_role_and_label(Role::Button, &label).scroll_to_me();
     h.run();
-    press(h, &label);
+    h.get_by_role_and_label(Role::Button, &label).click();
+    h.run();
 }
 
 fn plane<'a>(h: &'a Harness<'_, BimApp>, name: &str) -> &'a bimcraft_core::family::RefPlane {
@@ -298,7 +309,7 @@ fn a_press_on_a_plane_not_selected_wobbling_a_few_points_moves_nothing() {
 const SILL_WINDOW: &str = r#"family {"name": "Sill Window", "category": "window", "parameters": [{"name": "Width", "value": 900}, {"name": "Height", "value": 1200}], "types": {"T": {}}, "ref_planes": [{"guid": "f1000000-0000-4000-8000-000000000003", "name": "Head", "start": [-1500, 0, 1200], "end": [1500, 0, 1200], "up": [0, 1, 0]}, {"guid": "f1000000-0000-4000-8000-000000000004", "name": "Sill", "start": [-1500, 0, 0], "end": [1500, 0, 0], "up": [0, 1, 0]}], "dimensions": [{"refs": [{"plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"}, {"plane": "f1000000-0000-4000-8000-000000000004"}], "view": "front", "at": [1300, 0, 0], "locked": [{"segment": 0, "length": 0}], "alignment": true}], "forms": [{"plane": "xz", "profile": [[-450, 0], [450, 0], [450, 1200], [-450, 1200]], "from": -40, "to": 40}]}"#;
 
 /// The pointer over family point `p` in the view shown.
-fn hover_family(h: &mut Harness<BimApp>, p: [f64; 3]) {
+pub(super) fn hover_family(h: &mut Harness<BimApp>, p: [f64; 3]) {
     let at = editor(h).views.screen_of(p).expect("a view shown");
     h.hover_at(at);
     h.run();
@@ -622,4 +633,27 @@ fn a_family_plan_is_painted_as_vectors_as_a_project_plan_is_with_no_picture_uplo
     // Its datums, drawn over it as lines: Ref. Level's line through the origin.
     let origin = editor(&h).views.screen_of([0.0, 0.0, 0.0]).expect("a view shown");
     assert!(painted_points(&h).iter().any(|p| (p.y - origin.y).abs() < 1.5), "Ref. Level painted at {origin:?}");
+}
+
+/// A new baluster draws in every view of its editor, though a project places one only in a railing.
+#[test]
+fn a_new_baluster_family_is_drawn_in_every_view_of_its_editor() {
+    let mut h = app("");
+    new_family_of(&mut h, "Balusters and Newels");
+    h.run();
+    for which in [Some(Which::Plan), Some(Which::Elevation(Side::Front)), Some(Which::Elevation(Side::Left)), None] {
+        view(&mut h, which);
+        h.run();
+        assert!(!h.state().status.error, "{which:?}: {}", h.state().status.text);
+        assert!(h.query_by_label_contains("isn't placed on its own").is_none(), "{which:?}");
+        if which.is_some() {
+            let img = editor(&h).view_pixels().expect("the view was drawn");
+            assert!(darkest(img.pixels()) < 200, "{which:?}: nothing is drawn");
+        }
+    }
+    // The base's corner in the front elevation: 45 wide, 200 tall.
+    view(&mut h, Some(Which::Elevation(Side::Front)));
+    h.run();
+    let none: Pictures = Default::default();
+    assert!(darkest(&around(&h, &none, [22.5, 0.0, 100.0], 2)) < 300, "the base's right edge");
 }

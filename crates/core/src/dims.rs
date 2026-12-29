@@ -8,12 +8,54 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::geom::P2;
+use crate::geom::{self, P2};
 use crate::ids::Key;
-use crate::model::{DimKind, Face, Model, Orient, Reference};
+use crate::model::{DimKind, Dimension, Face, Model, Orient, Reference};
 use crate::pen::Pen;
 use crate::text::TextType;
 use crate::units::Units;
+
+impl Model {
+    /// The next line of its element that dimension `d`'s reference `at` may measure to instead, as a click on its witness
+    /// line steps: a wall's centre line, its finish faces, then its core's; a door's or a window's centre line, then its
+    /// jambs. Of two faces the one the dimension reads first, the left one as a rule, comes first. A wall's other layers
+    /// aren't stepped through, nor a line `d` measures to already. None where there is no other.
+    pub fn next_reference(&self, d: &Dimension, at: usize) -> Option<Reference> {
+        let old = *d.refs.get(at)?;
+        if old.link.is_some() || old.point.is_some() {
+            return None;
+        }
+        let was = self.reference_line(&old).ok()?;
+        let (along, _) = self.stations(d);
+        let mut lines: Vec<(u8, f64, Reference, bool)> = self
+            .reference_lines(old.id)
+            .into_iter()
+            .filter(|(_, (a, b))| geom::parallel(*a, *b, was.0, was.1))
+            .filter_map(|(r, (a, b))| {
+                let rank = match r.face {
+                    Face::Centre => 0,
+                    Face::CoreLeft | Face::CoreRight => 2,
+                    Face::CoreCentre | Face::Layer(_) | Face::LayerInside(_) => return None,
+                    _ => 1,
+                };
+                // The one it has, by the line it lies on: a core face is the finish face of a wall with no layer over it.
+                let here = r == old || (was.0 - a).cross((b - a).unit()).abs() <= 1e-6;
+                Some((rank, a.dot(along), r, here))
+            })
+            .collect();
+        lines.sort_by(|x, y| x.0.cmp(&y.0).then(x.1.total_cmp(&y.1)));
+        let from = lines.iter().position(|l| l.3).map_or(0, |i| i + 1);
+        let count = lines.len();
+        (0..count).filter_map(|i| lines.get((from + i) % count)).filter(|l| !l.3).map(|l| l.2).find(|r| {
+            let mut trial = d.clone();
+            if let Some(slot) = trial.refs.get_mut(at) {
+                *slot = *r;
+            }
+            let (_, stations) = self.stations(&trial);
+            stations.len() == trial.refs.len() && stations.windows(2).all(|w| w[1].0 - w[0].0 > 1e-6)
+        })
+    }
+}
 
 /// How a project writes the sign of a positive value: `+` before it, or nothing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -356,6 +398,26 @@ impl DimensionType {
             None => project.length_to(mm, project_decimals),
         }
     }
+
+    /// The size of each of `count` steps `each` long, with one more decimal place than a length shows, where the size as
+    /// shown times the count isn't what they are together: 9 risers of 176.47 in 1588 read 176.5. None where it is, and in
+    /// inches, which show sixteenths.
+    pub fn step_length(&self, project: Units, project_decimals: Option<u8>, count: u32, each: f64) -> Option<String> {
+        let units = self.units.unwrap_or(project);
+        let own = if self.units.is_some() { self.decimals } else { self.decimals.or(project_decimals) };
+        if units.imperial() {
+            return None;
+        }
+        let places = own.or(units.fewest())?;
+        let unit = match units {
+            Units::Centimetres => 10.0,
+            Units::Metres => 1000.0,
+            _ => 1.0,
+        } / 10f64.powi(i32::from(places));
+        let total = f64::from(count) * each;
+        let off = (each / unit).round() * unit * f64::from(count) - total;
+        (off.abs() > unit / 2.0).then(|| rounded(units, Some(places + 1), each))
+    }
 }
 
 /// A length in `units`, to `decimals` places after the point in mm, cm, m or decimal feet; else as the units show it.
@@ -482,6 +544,175 @@ impl Placing {
     }
 }
 
+/// Which of a wall's lines a dimension takes when it is picked anywhere over the wall, as Revit's Dimension tools' Prefer
+/// says: its centre line, the nearer of its finish faces, its core's centre line, or the nearer of its core's faces (the
+/// framing's, which a wall with no core has at its finish faces). Tab reaches the others.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Prefer {
+    WallCentrelines,
+    WallFaces,
+    CoreCentre,
+    #[default]
+    CoreFaces,
+}
+
+impl Prefer {
+    /// Every choice, in the Options Bar's order.
+    pub const ALL: [Prefer; 4] = [Prefer::WallCentrelines, Prefer::WallFaces, Prefer::CoreCentre, Prefer::CoreFaces];
+
+    /// Its name in the settings file.
+    pub fn key(self) -> &'static str {
+        match self {
+            Prefer::WallCentrelines => "wall-centerlines",
+            Prefer::WallFaces => "wall-faces",
+            Prefer::CoreCentre => "core-center",
+            Prefer::CoreFaces => "core-faces",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Prefer> {
+        Prefer::ALL.into_iter().find(|p| p.key() == key)
+    }
+
+    /// Its name in the Options Bar.
+    pub fn label(self) -> &'static str {
+        match self {
+            Prefer::WallCentrelines => bimcraft_i18n::ui_msg!("Wall centerlines"),
+            Prefer::WallFaces => bimcraft_i18n::ui_msg!("Wall faces"),
+            Prefer::CoreCentre => bimcraft_i18n::ui_msg!("Center of core"),
+            Prefer::CoreFaces => bimcraft_i18n::ui_msg!("Faces of core"),
+        }
+    }
+
+    /// The lines of a wall it chooses among.
+    pub fn faces(self) -> &'static [Face] {
+        match self {
+            Prefer::WallCentrelines => &[Face::Centre],
+            Prefer::WallFaces => &[Face::Left, Face::Right],
+            Prefer::CoreCentre => &[Face::CoreCentre],
+            Prefer::CoreFaces => &[Face::CoreLeft, Face::CoreRight],
+        }
+    }
+}
+
+/// Of wall `id`'s lines that `prefer` chooses among and `keep` takes, the one nearest `p`: what a click over the wall
+/// measures to. None for what isn't a wall, or a wall none of whose lines `keep` takes.
+pub fn preferred(m: &Model, id: impl Key, p: P2, prefer: Prefer, keep: impl Fn((P2, P2)) -> bool) -> Option<Reference> {
+    let id = m.guid(id);
+    m.wall(id)?;
+    prefer
+        .faces()
+        .iter()
+        .map(|&face| Reference::line(id, face))
+        .filter_map(|r| {
+            let l = m.reference_line(&r).ok().filter(|l| keep(*l))?;
+            Some((r, crate::geom::dist_to_segment(p, l.0, l.1)))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(r, _)| r)
+}
+
+/// A dimension that measured to what the command took away from under it (a wall given another type, or its type's layers
+/// changed; a component, a door or a window given another family, or its family edited) loses that reference with a warning
+/// rather than have the edit refused; left with fewer than two, it is deleted. In the command's step. Says what went, for the
+/// reply's `warning`. Only a reference that was measured before the command goes: a command that names a line an element hasn't
+/// is still refused, and what is only out of a view's sight stays. With the words, what the reply's `dimensions_lost` holds:
+/// `{id, view, on, deleted}` for each, `on` the elements it measured to.
+pub(crate) fn drop_lost_lines(s: &mut crate::engine::Session, before: &Model) -> (Vec<String>, Vec<serde_json::Value>) {
+    let lost = |m: &Model, r: &Reference| match r.face {
+        _ if r.link.is_some() => false,
+        Face::Layer(_) | Face::LayerInside(_) => {
+            m.wall(r.id).is_some_and(|w| matches!(crate::walls::reference_offset(m, w, r.face), Some(Err(_))))
+        }
+        f if f.of_family() => m.elements.get(r.id).is_some() && !m.has_family_part(r.id, f),
+        _ => false,
+    };
+    let respelled = s.model.respellings(Some(before));
+    if !respelled.is_empty() {
+        let m = s.model_mut();
+        for (id, d) in respelled {
+            m.elements.insert(id, crate::model::Element::Dimension(d));
+        }
+    }
+    // What this model lost first, then which of it the one before had: each keeps its families' shapes, one model's at a time.
+    let mut hit: Vec<(crate::model::Id, Vec<Reference>)> = Vec::new();
+    for id in s.model.lookup().dimensions() {
+        let (Some(crate::model::Element::Dimension(d)), Some(crate::model::Element::Dimension(was))) =
+            (s.model.elements.get(id), before.elements.get(id))
+        else {
+            continue;
+        };
+        let gone: Vec<Reference> = d.refs.iter().filter(|r| was.refs.contains(r) && lost(&s.model, r)).copied().collect();
+        if !gone.is_empty() {
+            hit.push((id, gone));
+        }
+    }
+    for (_, gone) in &mut hit {
+        gone.retain(|r| !lost(before, r));
+    }
+    hit.retain(|(_, gone)| !gone.is_empty());
+    let (mut said, mut list) = (Vec::new(), Vec::new());
+    for (id, gone) in hit {
+        let Some(crate::model::Element::Dimension(d)) = s.model.elements.get(id) else { continue };
+        let mut d = d.clone();
+        let what = lost_words(&s.model, id, &d, &gone);
+        let on: Vec<crate::model::Id> = d.refs.iter().filter_map(|r| s.model.elements.id(r.target())).collect();
+        let view = s.model.elements.id(d.view.unwrap_or(d.level));
+        let told = |deleted: bool| serde_json::json!({"id": id, "view": view, "on": on, "deleted": deleted});
+        let left = d.refs.iter().filter(|r| !gone.contains(r)).copied().collect();
+        d.measure(left);
+        if d.refs.len() < 2 {
+            if crate::commands::delete(s, &serde_json::json!({"ids": [id]})).is_ok() {
+                said.push(format!("{what}, and is deleted"));
+                list.push(told(true));
+            }
+        } else {
+            // Its locks and segment texts follow the pairs of references they were on; those of a pair that lost one go.
+            let Some(crate::model::Element::Dimension(old)) = before.elements.get(id) else { continue };
+            let (old_st, new_st) = (before.stations(old).1, s.model.stations(&d).1);
+            let pair = |i: usize| Some((old_st.get(i)?.2, old_st.get(i + 1)?.2));
+            d.locked.retain_mut(|l| {
+                let found = pair(l.segment).and_then(|(a, b)| crate::commands::segment_of(&new_st, &a, &b));
+                found.map(|at| l.segment = at).is_some()
+            });
+            d.texts.retain_mut(|t| {
+                let found = pair(t.segment).and_then(|(a, b)| crate::commands::segment_of(&new_st, &a, &b));
+                found.map(|at| t.segment = at).is_some()
+            });
+            d.equal = d.equal && new_st.len() > 2;
+            s.model_mut().elements.insert(id, crate::model::Element::Dimension(d));
+            said.push(format!("{what}: it lost that reference"));
+            list.push(told(false));
+        }
+    }
+    // Many at once are one line: how many, and which.
+    if said.len() > 2 {
+        let ids = |deleted: bool| -> Vec<String> {
+            list.iter().filter(|l| l["deleted"] == deleted).filter_map(|l| l["id"].as_u64()).map(|id| id.to_string()).collect()
+        };
+        let (kept, gone) = (ids(false), ids(true));
+        let mut one = format!("{} dimensions lost a line they measured to", said.len());
+        if !kept.is_empty() {
+            one += &format!("; still there: {}", kept.join(", "));
+        }
+        if !gone.is_empty() {
+            one += &format!("; deleted, with fewer than two lines left: {}", gone.join(", "));
+        }
+        said = vec![one];
+    }
+    (said, list)
+}
+
+/// What dimension `d` measured to that is gone, `gone`, in words: which dimension, in which view, and on what.
+fn lost_words(m: &Model, id: crate::model::Id, d: &Dimension, gone: &[Reference]) -> String {
+    let Some(part) = gone.iter().find(|r| r.face.of_family()) else {
+        return format!("dimension {id} measured to a wall layer its new type doesn't have");
+    };
+    let place = d.view.and_then(|v| m.view_name(v)).map(|v| format!(" in {v}")).unwrap_or_default();
+    let of = m.elements.get(part.id).map_or("element", crate::model::Element::category);
+    format!("dimension {id}{place} measured to a {} {of} {} doesn't have any more", part.face.name(), m.shown(part.id))
+}
+
 /// Of element `id`'s round lines a dimension of `kind` measures (radial and diameter: a round column's edge, a curved
 /// wall's centre line or faces, a circle or an arc; arc length: a curved wall's or an arc), the one passing nearest `p`.
 pub fn round_at(m: &Model, id: impl Key, p: P2, kind: DimKind) -> Option<Reference> {
@@ -507,6 +738,41 @@ pub fn arc_point(m: &Model, arc: &Reference, id: impl Key, p: P2, near: f64) -> 
     let (r, d) = m.endpoint_at(id, p)?;
     let q = m.reference_point(&r).ok()?;
     (d <= near && (q.dist(c) - radius).abs() <= crate::model::TOL).then_some(r)
+}
+
+#[cfg(test)]
+mod prefer_tests {
+    use super::*;
+    use crate::engine::Session;
+    use serde_json::json;
+
+    #[test]
+    fn a_click_over_a_wall_takes_the_line_prefer_names_nearest_it() {
+        let mut s = Session::new();
+        let layers = json!([
+            {"function": "finish", "thickness": 100},
+            {"function": "substrate", "thickness": 20},
+            {"function": "structure", "thickness": 140},
+            {"function": "finish", "thickness": 20}
+        ]);
+        s.execute("type", &json!({"category": "wall", "name": "Studs", "layers": layers})).unwrap();
+        // Running east, so its exterior (left) is north: the exterior face at y 140, the studs from y 20 down to y -120.
+        let r = s.execute("wall", &json!({"points": [[0, 0], [5000, 0]], "type": "Studs"})).unwrap();
+        let wall = r["ids"][0].as_u64().unwrap();
+        let any = |_: (P2, P2)| true;
+        let pick = |prefer, y| preferred(&s.model, wall, P2(2500.0, y), prefer, any).map(|r| r.face);
+        assert_eq!(pick(Prefer::WallCentrelines, 130.0), Some(Face::Centre));
+        assert_eq!(pick(Prefer::WallFaces, 30.0), Some(Face::Left), "the nearer finish face");
+        assert_eq!(pick(Prefer::WallFaces, -30.0), Some(Face::Right));
+        assert_eq!(pick(Prefer::CoreCentre, 130.0), Some(Face::CoreCentre));
+        assert_eq!(pick(Prefer::CoreFaces, 100.0), Some(Face::CoreLeft), "the studs' exterior face");
+        assert_eq!(pick(Prefer::CoreFaces, -100.0), Some(Face::CoreRight));
+        // Not a wall: nothing.
+        let grid = s.execute("grid", &json!({"start": [0, 1000], "end": [5000, 1000]})).unwrap()["id"].as_u64().unwrap();
+        assert_eq!(preferred(&s.model, grid, P2(0.0, 1000.0), Prefer::WallFaces, any), None);
+        // `keep` takes none: nothing.
+        assert_eq!(preferred(&s.model, wall, P2(0.0, 0.0), Prefer::WallFaces, |_| false), None);
+    }
 }
 
 #[cfg(test)]

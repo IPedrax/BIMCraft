@@ -26,9 +26,10 @@ pub(crate) struct Hover {
     pub(super) grip: Option<Grip>,
     pub(super) held: Option<f64>,
     pub(super) hot_grip: Option<Grip>,
-    /// The sweep under the pointer in Modify, lit in place of its wall, as Revit preselects it; Tab goes on to the wall.
+    /// The sweep under the pointer in Modify, lit in place of its wall, as Revit preselects it; Tab goes on to the wall. Or a
+    /// roof's fascia, likewise (`fascias.rs`): the wall or the roof, and which of its sweeps or fascias.
     pub(super) hot: Option<(Id, usize)>,
-    /// The sweep under the pointer that Tab went on from, to its wall, until the pointer leaves it.
+    /// The sweep (or fascia) under the pointer that Tab went on from, to its wall (or roof), until the pointer leaves it.
     pub(super) passed: Option<(Id, usize)>,
 }
 
@@ -186,17 +187,12 @@ impl BimApp {
         self.orbit.sweep_edit.cutter
     }
 
-    /// The sweep tools' look at what is under pixel `at` of the 3D view showing `base`: the surface under it, and for Modify
-    /// Returns the selected sweep's end nearest it.
-    pub(super) fn sweep_edit_hover(&mut self, base: &Model, at: Option<(f64, f64)>) {
+    /// The sweep tools' look at what is under the pointer: the surface there, and for Modify Returns the selected sweep's end
+    /// nearest it.
+    pub(super) fn sweep_edit_hover(&mut self, aim: &by_camera::Aim) {
+        let base = aim.model;
         let tools = matches!(self.tool, Tool::Modify | Tool::SweepReturns { .. } | Tool::SweepWalls { .. });
-        let under = at.filter(|_| tools).and_then(|at| {
-            let o = &self.orbit;
-            let cam = o.camera?;
-            let scene = o.scene.as_ref().map(|(_, s)| s.as_ref());
-            let hit = o.picker.as_ref()?.surface(scene, &cam, at)?;
-            Some((hit.id, hit.at))
-        });
+        let under = aim.on.filter(|_| tools).map(|on| (on.id, on.at));
         // Off everything the last point stays, as Wall: Sweep keeps its aim, so a click just off the sweep still takes it.
         if under.is_some() || !tools {
             self.orbit.sweep_edit.under = under;
@@ -331,10 +327,12 @@ impl BimApp {
             mark: String::new(),
         };
         aim.tris = sweeps::preview(base, id, &sweep);
+        aim.there = sweeps::lies_on(base, id, &sweep).is_some();
     }
 
     /// The selected sweep marked, the end Modify Returns would change lit, and the cutter for the pointer at `hover`.
-    pub(super) fn paint_sweep_edit(&mut self, ui: &Ui, p: &egui::Painter, screen: &dyn Fn(P3) -> Pos2, hover: Option<Pos2>) {
+    /// `grips`: with the end grips, in a view whose drags move them.
+    pub(crate) fn paint_sweep_edit(&mut self, ui: &Ui, p: &egui::Painter, screen: &dyn Fn(P3) -> Pos2, hover: Option<Pos2>, grips: bool) {
         self.orbit.sweep_edit.cutter = false;
         // The sweep under the pointer, lit in the hover's colour over its wall, which isn't lit.
         if let Some((wall, i)) = self.orbit.sweep_edit.hot.filter(|h| Some(*h) != self.sweep_in_hand()) {
@@ -365,7 +363,7 @@ impl BimApp {
         paint_tris(p, &sweeps::preview(m, wall, &shown), screen, tint);
         // The end grips, and while one is dragged the end where it would stand, with its offset from the wall's end.
         let o = &self.orbit.sweep_edit;
-        for g in grips(m, self.sweep_sel.filter(|_| self.tool == Tool::Modify)) {
+        for g in self::grips(m, self.sweep_sel.filter(|_| grips && self.tool == Tool::Modify)) {
             let held = o.grip.as_ref().filter(|h| h.key == g.key).zip(o.held);
             let at = screen(held.map_or(g.at, |(h, to)| h.at_offset(to)));
             if !at.is_finite() {
@@ -513,29 +511,69 @@ impl BimApp {
     }
 }
 
-/// A sweep's triangles laid over the picture in `tint`, as one mesh: only those wholly on screen or near it (a corner behind the
-/// eye projects far off, or not at all), and no more than a wall's sweeps may make, so the overlay stays a small draw.
-fn paint_tris(p: &egui::Painter, tris: &[[P3; 3]], screen: &dyn Fn(P3) -> Pos2, tint: Color32) {
+/// How many times [`paint_tris`] halves a triangle that runs out of the picture, and the most pieces it draws in all.
+const HALVINGS: u8 = 14;
+const MAX_PIECES: usize = 4 * sweeps::MAX_SWEEP_TRIANGLES;
+/// The most pieces it looks at of one triangle.
+const MAX_LOOKS: usize = 512;
+
+/// A sweep's or a fascia's triangles laid over the picture in `tint`, as one mesh: only what is on screen or near it (a corner behind the
+/// eye projects far off, or not at all), and no more than a wall's sweeps may make, so the overlay stays a small draw. A
+/// triangle as long as its eave, seen close, runs far out of the picture: it is halved until the pieces in it are found.
+pub(super) fn paint_tris(p: &egui::Painter, tris: &[[P3; 3]], screen: &dyn Fn(P3) -> Pos2, tint: Color32) {
     let near = p.clip_rect().expand(p.clip_rect().size().max_elem().max(1.0) * 4.0);
     let mut mesh = egui::Mesh::default();
+    let mut left: Vec<([P3; 3], u8)> = Vec::new();
     for t in tris.iter().take(sweeps::MAX_SWEEP_TRIANGLES) {
-        let q = t.map(screen);
-        if q.iter().all(|v| v.is_finite() && near.contains(*v)) {
-            let base = mesh.vertices.len() as u32;
-            for v in q {
-                mesh.colored_vertex(v, tint);
+        left.push((*t, 0));
+        let mut looks = 0;
+        while let Some((t, halved)) = left.pop().filter(|_| looks < MAX_LOOKS) {
+            looks += 1;
+            let q = t.map(screen);
+            let finite = q.iter().all(|v| v.is_finite());
+            if finite && q.iter().all(|v| near.contains(*v)) {
+                if mesh.vertices.len() / 3 >= MAX_PIECES {
+                    break;
+                }
+                let base = mesh.vertices.len() as u32;
+                for v in q {
+                    mesh.colored_vertex(v, tint);
+                }
+                mesh.add_triangle(base, base + 1, base + 2);
+                continue;
             }
-            mesh.add_triangle(base, base + 1, base + 2);
+            // Wholly behind the eye, or to one side of the picture: nothing of it shows.
+            let beside = q.iter().all(|v| !v.is_finite())
+                || finite
+                    && (q.iter().all(|v| v.x < near.left())
+                        || q.iter().all(|v| v.x > near.right())
+                        || q.iter().all(|v| v.y < near.top())
+                        || q.iter().all(|v| v.y > near.bottom()));
+            if halved < HALVINGS && !beside {
+                left.extend(halves(t).map(|half| (half, halved + 1)));
+            }
         }
+        left.clear();
     }
     if !mesh.is_empty() {
         p.add(egui::Shape::mesh(mesh));
     }
 }
 
-/// What the Wall Sweeps palette shows for a profile family's type: Revit's "Family : Type".
-fn profile_label(family: &str, type_name: &str) -> String {
-    format!("{family} : {type_name}")
+/// Triangle `t` cut in two across the middle of its longest side.
+fn halves(t: [P3; 3]) -> [[P3; 3]; 2] {
+    let side = |a: P3, b: P3| (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>();
+    let [a, b, c] = t;
+    let (ab, bc, ca) = (side(a, b), side(b, c), side(c, a));
+    let (a, b, c) = if ab >= bc && ab >= ca {
+        (a, b, c)
+    } else if bc >= ca {
+        (b, c, a)
+    } else {
+        (c, a, b)
+    };
+    let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, (a[2] + b[2]) / 2.0];
+    [[a, mid, c], [mid, b, c]]
 }
 
 impl BimApp {
@@ -554,14 +592,9 @@ impl BimApp {
         let show_units = self.show_units;
         let length_text = |mm: f64| crate::properties::length_text(&model, mm, show_units);
         let mut change: Option<Value> = None;
-        let profiles = sweeps::profiles(&model);
-        let options: Vec<String> = profiles.iter().flat_map(|(f, types)| types.iter().map(move |ty| profile_label(f, ty))).collect();
-        let current = profile_label(&sw.profile, &sw.type_name);
-        if let Some(picked) = crate::properties::selector_card(ui, Icon::SweepHorizontal, t("Wall Sweep"), &current, &options)
-            && let Some((f, ty)) =
-                profiles.iter().flat_map(|(f, types)| types.iter().map(move |ty| (f, ty))).find(|(f, ty)| profile_label(f, ty) == picked)
-        {
-            change = Some(json!({"profile": f, "type": ty}));
+        let current = bimcraft_core::family::profile::Choice::new(sw.profile.as_str(), sw.type_name.as_str());
+        if let Some(c) = crate::profile_pick::Profiles::of(&model).card(ui, Icon::SweepHorizontal, t("Wall Sweep"), &current) {
+            change = Some(json!({"profile": c.family, "type": c.type_name}));
         }
         ui.horizontal(|ui| {
             ui.label(tf("Wall Sweeps ({})", &["1"]));
@@ -672,5 +705,26 @@ impl BimApp {
             }
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_triangle_running_far_out_of_the_picture_is_painted_where_it_crosses_it() {
+        // An eave seen close: 100 px high and a million long, with the picture somewhere along it.
+        let tris = [[[-300_000.0, 0.0, 0.0], [700_000.0, 0.0, 0.0], [700_000.0, 100.0, 0.0]]];
+        let ctx = egui::Context::default();
+        let picture = egui::Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0));
+        let mut out = ctx.run_ui(egui::RawInput { screen_rect: Some(picture), ..Default::default() }, |ui| {
+            let p = ui.ctx().layer_painter(egui::LayerId::background());
+            paint_tris(&p, &tris, &|q| Pos2::new(q[0] as f32, q[1] as f32 + 300.0), Color32::RED);
+        });
+        out.textures_delta.clear();
+        let drawn = out.shapes.iter().fold(egui::Rect::NOTHING, |r, s| r.union(s.shape.visual_bounding_rect()));
+        assert!(drawn.left() <= 0.0 && drawn.right() >= 800.0, "across the picture: {drawn:?}");
+        assert!(drawn.width() < 20_000.0 && drawn.top() >= 299.0 && drawn.bottom() <= 401.0, "and not far past it: {drawn:?}");
     }
 }

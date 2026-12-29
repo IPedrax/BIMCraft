@@ -1,0 +1,144 @@
+{
+ "category": "column",
+ "forms": [
+  {
+   "code": "let h = p.Height;\nlet o = [];\n// facets that turn half a side at each storey of the shaft\nlet r = p.Diameter / 2;\nlet n = max(min(p.Sides, 24), 3);\nlet m = max(floor(h / (r * 3.2)).to_int(), 2);\nlet pts = [[0, 0, 0]];\nfor j in 0..=m { for i in 0..n { let a = (i + (j % 2) * 0.5) * 360.0 / n; let e = if j % 2 == 0 { r } else { r * 0.84 }; pts.push([e * cosd(a), e * sind(a), h * j / m]); } }\npts.push([0, 0, h]);\nlet faces = [];\nlet last = pts.len() - 1;\nfor i in 0..n { let k = (i + 1) % n;\n    faces.push([0, 1 + k, 1 + i]);\n    for j in 0..m { let a = 1 + j * n; let b = a + n;\n        if j % 2 == 0 { faces.push([a + i, a + k, b + i]); faces.push([a + k, b + k, b + i]); }\n        else { faces.push([a + i, a + k, b + k]); faces.push([a + i, b + k, b + i]); } }\n    faces.push([last, last - n + i, last - n + k]); }\no.push(mesh(pts, faces).material(p.Body_Material));\no\n",
+   "from": 0.0,
+   "guid": "67871b08-fefc-41e2-8958-b35fb449c72d",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 997929,
+   "to": 0.0
+  }
+ ],
+ "name": "Faceted Column",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Diameter",
+   "value": 450
+  },
+  {
+   "group": "dimensions",
+   "instance": true,
+   "kind": "length",
+   "name": "Height",
+   "value": 3000
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Sides",
+   "value": 8
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Body Material",
+   "value": "Cast Concrete"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "Eight Sides": {},
+  "Six Sides Brass": {
+   "Body Material": "Brass",
+   "Diameter": 300,
+   "Sides": 6
+  },
+  "Twelve Sides": {
+   "Diameter": 700,
+   "Sides": 12
+  }
+ },
+ "materials": {
+  "Brass": {
+   "color": [
+    190,
+    154,
+    86
+   ]
+  },
+  "Cast Concrete": {
+   "color": [
+    178,
+    176,
+    170
+   ],
+   "texture": {
+    "kind": "concrete",
+    "size": [
+     1000,
+     1000
+    ]
+   }
+  }
+ }
+}

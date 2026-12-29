@@ -41,12 +41,19 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         return sketch.iter().filter(|l| !l.invisible).flat_map(|l| curve_lines(&l.curve)).collect();
     }
     match e {
+        // Its sides lie on its walls' faces, which are aligned to instead.
+        Element::DormerCut(_) => Vec::new(),
         Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => {
             let Some(t) = m.column_type(e) else { return Vec::new() };
             let mut out = if t.round { Vec::new() } else { path(&m.column_outline(e), true) };
             out.extend(axes(c.at, c.angle, t.width.max(t.depth) / 2.0));
             out
         }
+        Element::Curb(crate::model::Run { curb: Some(_), .. }) => crate::site::curb::Swept::of(m, e).map_or_else(Vec::new, |b| {
+            let mut out: Vec<Line> = b.rings().iter().flat_map(|ring| path(ring, true)).collect();
+            out.extend(b.lines());
+            out
+        }),
         crate::model::run_arm!(r) => {
             let mut out = m.run_geom(e).map_or_else(Vec::new, |g| {
                 if g.vertical() && g.round { axes(r.start, 0.0, g.width / 2.0) } else { path(&g.footprint(), true) }
@@ -56,6 +63,8 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         }
         Element::FramingMember(mb) => vec![(P2(mb.start[0], mb.start[1]), P2(mb.end[0], mb.end[1]))],
         Element::FramingSystem(sys) => sys.path.map(|[a, b]| (a, b)).into_iter().collect(),
+        // Its place along its gutter.
+        Element::Downspout(d) => axes(d.at, 0.0, 100.0),
         Element::Component(c) => {
             let mut out: Vec<Line> = m.component_pieces(c).into_iter().filter(|p| !p.round).flat_map(|p| path(&p.outline, true)).collect();
             out.extend(axes(c.at, c.angle, 100.0));
@@ -69,24 +78,27 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         Element::Floor(f) => std::iter::once(&f.boundary).chain(&f.openings).flat_map(|r| path(r, true)).collect(),
         Element::Ceiling(c) => std::iter::once(&c.boundary).chain(&c.openings).flat_map(|r| path(r, true)).collect(),
         Element::Roof(r) => {
-            std::iter::once(m.roof_outline(r)).chain(r.courtyards.clone()).chain(r.openings.clone()).flat_map(|r| path(&r, true)).collect()
+            std::iter::once(m.roof_outline(r)).chain(r.courtyards.clone()).chain(r.holes().cloned()).flat_map(|r| path(&r, true)).collect()
         }
         Element::Shaft(s) => path(&s.boundary, true),
         Element::Mass(ms) => path(&ms.boundary, true),
         Element::Toposolid(t) => path(&t.boundary, true),
+        Element::Soffit(so) => std::iter::once(&so.boundary).chain(&so.openings).flat_map(|r| path(r, true)).collect(),
         Element::Toposurface(t) => t.edges().iter().flat_map(|r| path(r, true)).collect(),
         Element::DetailLine(l) => curve_lines(&l.curve),
         Element::FilledRegion(r) => r.sketch.iter().filter(|l| !l.invisible).flat_map(|l| curve_lines(&l.curve)).collect(),
         // A group's members are elements of their own, with their own lines.
-        Element::DetailGroup(_) | Element::ModelGroup(_) => Vec::new(),
+        Element::DetailGroup(_) | Element::ModelGroup(_) | Element::Array(_) => Vec::new(),
         Element::RepeatingDetail(r) => r.members(m).iter().flat_map(|e| element_lines(m, e)).collect(),
         Element::Stair(_) | Element::Ramp(_) => crate::stairs::layout(m, e).map_or_else(Vec::new, |l| {
             l.runs.iter().flat_map(|r| path(&r.ring(), true)).chain(l.pads.iter().flat_map(|p| path(&p.ring, true))).collect()
         }),
         Element::Railing(r) => path(&crate::stairs::railing(m, r).iter().map(|(p, _)| *p).collect::<Vec<_>>(), false),
         Element::RoomSeparator(r) => vec![(r.start, r.end)],
+        Element::AreaLine(l) => curve_lines(&l.curve),
         Element::PropertyLine(pl) => geom::ring_edges(&pl.points).collect(),
         Element::PlantingArea(a) => geom::ring_edges(&a.boundary).collect(),
+        Element::Hedge(h) => path(&h.line, false),
         // Its outline's edges, which another element lines up with and which line up with another.
         Element::ScopeBox(b) => geom::ring_edges(&b.outline).collect(),
         Element::Section(s) | Element::Elevation(s) => vec![(s.start, s.end)],
@@ -94,7 +106,7 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         Element::PointCloud(p) => axes(p.at, p.angle, 100.0),
         Element::Link(l) => axes(l.at, l.angle, 100.0),
         // Its edges, square to the plan.
-        Element::Image(im) => im.bounds(m).map_or(Vec::new(), |[lo, hi]| path(&[lo, P2(hi.0, lo.1), hi, P2(lo.0, hi.1)], true)),
+        Element::Image(im) => im.corners(m).map_or(Vec::new(), |c| path(&c, true)),
         Element::CadImport(ci) => {
             let Some(cad) = m.cads.get(&ci.cad) else { return Vec::new() };
             let place = crate::model::cad_place(ci);
@@ -118,15 +130,20 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         | Element::Level(_)
         | Element::Dimension(_)
         | Element::Dimension3D(_)
+        | Element::Area(_)
         | Element::Sheet(_)
         | Element::Viewport(_)
         | Element::Schedule(_)
         | Element::PanelSchedule(_)
         | Element::RebarDetail(_)
+        | Element::ColumnSchedule(_)
         | Element::Table(_)
+        | Element::GraphicLegend(_)
         | Element::ProjectInfo(_)
+        | Element::UnplacedRoom(_)
         | Element::View3D(_)
         | Element::PlanView(_)
+        | Element::DraftingView(_)
         | Element::DetailView(_) => Vec::new(),
         Element::Room(_)
         | Element::Spot(_)
@@ -192,15 +209,15 @@ pub fn sketch_lines(
 
 /// A turn around the target line's midpoint, then the shortest translation onto the reference.
 /// Parallel lines pointing in opposite directions do not cause a half turn.
-pub(crate) struct Placement {
+pub struct Placement {
     pub(crate) about: P2,
-    pub(crate) angle: f64,
+    pub angle: f64,
     pub(crate) by: P2,
 }
 
 impl Placement {
-    pub(crate) fn new(reference: Line, line: Line) -> Result<Self, String> {
-        if reference.0.dist(reference.1) <= TOL || line.0.dist(line.1) <= TOL {
+    pub fn new(reference: Line, line: Line) -> Result<Self, String> {
+        if reference.0.dist(reference.1) <= 1e-6 || line.0.dist(line.1) <= 1e-6 {
             return Err("align: a reference or target line has no length".into());
         }
         let (u, v) = ((reference.1 - reference.0).unit(), (line.1 - line.0).unit());
@@ -226,9 +243,14 @@ impl Placement {
         Ok(p)
     }
 
-    pub(crate) fn map(&self, q: P2) -> P2 {
+    /// Apply the motion in model coordinates before any rounding for storage.
+    pub fn point(&self, q: P2) -> P2 {
         let (s, c) = self.angle.to_radians().sin_cos();
         let d = q - self.about;
-        crate::commands::micron(self.about + P2(d.0 * c - d.1 * s, d.0 * s + d.1 * c) + self.by)
+        self.about + P2(d.0 * c - d.1 * s, d.0 * s + d.1 * c) + self.by
+    }
+
+    pub(crate) fn map(&self, q: P2) -> P2 {
+        crate::commands::micron(self.point(q))
     }
 }

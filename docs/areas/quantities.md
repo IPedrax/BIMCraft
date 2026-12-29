@@ -26,11 +26,31 @@ heading alike (`Volume`, `12.34`). A field explicitly set to Hide units keeps th
 symbol as in the project whatever the heading's case) and leaves the cell a number. Exports keep numbers as numbers and the
 unit in the heading, so a sum still adds them.
 
-A wall's net side is its net volume over its thickness (`walls::prisms`, `walls::prism_volume`), so an arched window cuts
+A wall's net side is its net volume over its thickness (`view3d::wall_volume`: its prisms, or its lofted pieces where it leans or
+meets a wall that does, so a slanted wall is measured along its slope), so an arched window cuts
 its arc, not its bounding rectangle; a wall of no known thickness has no area (null, not 0) and `Model::warnings` says
 which wall and why. A ceiling is flat, so its surface and plan are the same. A roof whose faces can't be found has no
 area, and a warning says so. The gross areas are not exposed: they are only what the two numbers above are worked out
 from.
+
+## Where elements cut each other by material
+
+In a project that turns [material priorities](material-priorities.md) on, a place two elements share is counted once, for the one
+whose material keeps it. `weave::changes` gives what each layer gains and loses (mm³) from the solids the views draw, and
+that is added to what the layer comes to by itself, so what nothing overlaps keeps its own number to the last digit.
+
+| What | Follows it |
+|---|---|
+| `volume_m3`, `Volume`, IFC `NetVolume` | of walls, floors, roofs, ceilings and concrete members. A steel member has its `Weight` |
+| `weight_kg` | each layer's, by what stands of it |
+| a takeoff's rows | each layer's volume, and its area as that volume over its thickness, so area × thickness is still the volume; mass, waste and totals follow |
+| areas of elements | no: a wall's face and a floor's surface are what they are |
+| formwork, rebar | no: the rules below |
+
+For concrete members it takes the place of the rules below that share the concrete out (clear beam length, floor over a beam,
+floor over a column): a column is counted whole through the slab, and the slab less it. Off, those rules are as they were.
+A wall's openings and shafts are taken out first, as always. A framed wall's structure layer counts as one solid layer. The tests are
+`priority_volume_tests.rs`: hand-worked boxes, and every pair of kinds against what the two share.
 
 ## Changed in this version
 

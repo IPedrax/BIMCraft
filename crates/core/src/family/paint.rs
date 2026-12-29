@@ -44,8 +44,10 @@ impl Form {
                 on_profile
                     && match (self.sweep.as_ref(), along) {
                         (None, _) => along.is_none(),
-                        (Some(_), Some(g)) => !g.is_nil() && self.sketch.iter().any(|l| l.guid == *g),
-                        (Some(_), None) => self.sketch.iter().any(|l| l.guid.is_nil()),
+                        (Some(_), Some(g)) => {
+                            !g.is_nil() && (self.sketch.iter().any(|l| l.guid == *g) || self.legs().iter().any(|l| l.guid == *g))
+                        }
+                        (Some(_), None) => self.sketch.iter().any(|l| l.guid.is_nil()) || self.legs().iter().any(|l| l.guid.is_nil()),
                     }
             }
             FormFace::TopSide(line) => !line.is_nil() && top.iter().any(|l| l.guid == *line),

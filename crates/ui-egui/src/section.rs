@@ -7,14 +7,15 @@
 use std::sync::Arc;
 
 use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Id, Model};
+use bimcraft_core::model::{Element, Id, Model, Tag};
 use bimcraft_core::render::{self, Rgb, View};
 use bimcraft_core::view3d::{Image, MAX_SIDE};
 use egui::{Color32, ColorImage, Context, Rect, Sense, TextureHandle, TextureOptions, Ui, pos2};
 use serde_json::json;
 
 use crate::canvas::{PICK, Place, click_modifiers, color, paint};
-use crate::orbit::rgb;
+use crate::orbit::{by_camera, rgb};
+use crate::pictures::Loaded;
 use crate::project_tab;
 use crate::section_worker::{Frame, PickWork, Renderer, Request};
 use crate::style::canvas_pal;
@@ -39,11 +40,13 @@ pub struct Cut {
     generation: u64,
     /// The drawing over the picture and its generation, model, view and framing.
     /// Region ink is repainted on interaction from retained model cuts and the tinted picture.
-    drawn: Option<Drawn>,
+    pub(crate) drawn: Option<Drawn>,
     /// What every section of a model asks of all of it, kept with the model (a snapshot) it was made of.
     #[cfg(test)]
     work: Option<(Arc<Model>, render::SectionWork)>,
     picking: PickWork,
+    /// The last point of an element's surface asked for ([`Cut::surface`]): of what, and the answer.
+    surfaced: Option<(Surfaced, Option<bimcraft_core::view3d::P3>)>,
     /// How many times a picture was drawn (by the core, for the drawing over it or for the texture): a tick of the test that a
     /// pan or a zoom draws it once.
     #[cfg(test)]
@@ -59,6 +62,9 @@ pub struct Cut {
     ground: Color32,
     #[cfg(test)]
     overlay: Option<render::SectionOverlay>,
+    /// The pictures placed at the section's back, and the textures of those in the drawing over it.
+    behind: Behind,
+    textures: Loaded,
     mode: Mode,
     worker: Option<Latest<Request, Frame>>,
     /// The drawing over the picture as triangles kept on the card, as a plan's are.
@@ -74,6 +80,49 @@ pub struct Cut {
     /// The elements this frame showed moving, from the picture; none while Move shows nothing.
     #[cfg(test)]
     ghost_now: Option<Vec<Id>>,
+}
+
+/// A section's pictures at the back, drawn: of which model and section, in which framing, and what of them is there.
+type BehindDrawn = (std::sync::Weak<Model>, Id, View, Option<Arc<render::Drawing>>);
+
+/// The pictures at a section's back, drawn under its own picture: kept while the model and the framing are the same.
+#[derive(Default)]
+struct Behind {
+    /// Whether the section has any.
+    any: Option<(std::sync::Weak<Model>, Id, bool)>,
+    drawn: Option<BehindDrawn>,
+    pictures: Loaded,
+}
+
+impl Behind {
+    fn any(&mut self, model: &Arc<Model>, id: Id) -> bool {
+        let weak = Arc::downgrade(model);
+        match &self.any {
+            Some((m, of, any)) if m.ptr_eq(&weak) && *of == id => *any,
+            _ => {
+                let any = render::section_has_behind(model, id);
+                self.any = Some((weak, id, any));
+                any
+            }
+        }
+    }
+
+    fn drawing(&mut self, model: &Arc<Model>, id: Id, view: View) -> Option<Arc<render::Drawing>> {
+        let weak = Arc::downgrade(model);
+        if !self.any(model, id) {
+            self.drawn = None;
+            return None;
+        }
+        if !matches!(&self.drawn, Some((m, of, v, _)) if m.ptr_eq(&weak) && *of == id && *v == view) {
+            self.drawn = Some((weak, id, view, render::section_behind(model, id, view).map(Arc::new)));
+        }
+        self.drawn.as_ref().and_then(|(.., d)| d.clone())
+    }
+
+    /// The picture under `at`, a pixel of the view it was drawn for.
+    fn pick(&self, id: Id, at: (f32, f32), tol: f32) -> Option<Id> {
+        self.drawn.as_ref().filter(|(_, of, ..)| *of == id).and_then(|(.., d)| d.as_ref()?.pick(at, tol))
+    }
 }
 
 // UI harnesses use deterministic inline execution; worker tests exercise real threads.
@@ -216,8 +265,8 @@ impl Cut {
         }
         self.generation += 1;
         // The picture, and the drawing over it, which keeps its regions' ink from it: the whole model's work once for both.
-        if !self.work.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model)) {
-            self.work = Some((Arc::clone(model), render::SectionWork::new(model)));
+        if !self.work.as_ref().is_some_and(|(m, w)| Arc::ptr_eq(m, model) && w.serves(model, id)) {
+            self.work = Some((Arc::clone(model), render::SectionWork::new_for_view(model, id)));
         }
         if let Some((_, work)) = &self.work {
             self.overlay = Some(render::SectionOverlay::new(model, work, id, view));
@@ -282,13 +331,24 @@ impl Cut {
 }
 
 impl BimApp {
+    /// Where level `level`'s line starts and stops along the section on screen.
+    #[cfg(test)]
+    pub(crate) fn cut_levels(&self, level: Id) -> Option<(f64, f64)> {
+        self.cut.levels.get(&level).copied()
+    }
+
     /// Section or elevation `id`, filling `ui`.
     pub(crate) fn section_view(&mut self, ui: &mut Ui, id: Id) {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::CLICK | Sense::DRAG);
         let model = self.view_model();
+        let upright = bimcraft_core::routing::draw::Upright::of(&model, id);
+        if let Some(u) = &upright {
+            self.press_connector(ui, &response, &|q| u.seen(q));
+        }
         let ground = color(render::PAPER);
         // Under a background grid or an underlay drawn behind, the picture's paper is clear.
-        let grid_background = self.background_grid().shown() || crate::underlay::Layer::behind(&model, id);
+        let grid_background =
+            self.background_grid().shown() || crate::underlay::Layer::behind(&model, id) || self.cut.behind.any(&model, id);
         if self.cut.mode.0 {
             self.cut.poll(ui.ctx(), &model, id, ground, grid_background);
             if !self.canvas.has_view(id) {
@@ -319,7 +379,8 @@ impl BimApp {
         let Some((view, local)) = self.canvas.navigate(ui, &response, rect, id, fit) else { return };
         // Where the pointer is on the section's drawing, for the others in a Co-Work session.
         self.cowork_seen.pointer = local.map(|q| (id, view.mm(q)));
-        let crop = self.crop_grips(ui, &response, rect, &view, id);
+        let mut crop = self.crop_grips(ui, &response, rect, &view, id);
+        crop.extend(self.annotation_grips(ui, &response, rect, &view, id));
         let callout = self.callout_grips(ui, &response, rect, &view, id);
         let level_ends = self
             .cut
@@ -329,7 +390,14 @@ impl BimApp {
             .and_then(|_| self.selection.first().filter(|_| self.selection.len() == 1))
             .and_then(|level| self.cut.levels.get(level))
             .copied();
-        let datum = self.level_grips(ui, &response, rect, &view, id, level_ends);
+        let mut datum = self.level_grips(ui, &response, rect, &view, id, level_ends);
+        // Every selected level's heads and jogs, where the picture on screen has its line.
+        let shown = self.cut.shown.as_ref().is_some_and(|(m, shown, ..)| Arc::ptr_eq(m, &model) && *shown == id);
+        let ends: Vec<(Id, (f64, f64))> =
+            self.selection.iter().filter(|_| shown).filter_map(|l| Some((*l, *self.cut.levels.get(l)?))).collect();
+        if !self.writing_in(id) {
+            datum.extend(self.level_head_controls(ui, rect, &view, id, &ends));
+        }
         // The picture at the screen's pixels, framed as the drawing is in points.
         let ppp = f64::from(ui.ctx().pixels_per_point());
         let side = |v: u32| ((f64::from(v) * ppp).round().max(1.0) as u32).min(MAX_SIDE);
@@ -337,7 +405,8 @@ impl BimApp {
         let ground = color(render::PAPER);
         // Framing/model changes rebuild visibility; interaction changes only paint.
         // Under a background grid or an underlay drawn behind, the picture's paper is clear.
-        let grid_background = self.background_grid().shown() || crate::underlay::Layer::behind(&model, id);
+        let grid_background =
+            self.background_grid().shown() || crate::underlay::Layer::behind(&model, id) || self.cut.behind.any(&model, id);
         // A new canvas colour, or the background grid shown or hidden, paints the same picture's paper again.
         if self.cut.ground != ground || self.cut.grid_background != grid_background {
             self.cut.upload(ui.ctx(), ground, grid_background);
@@ -366,11 +435,17 @@ impl BimApp {
         let offset = view.px(source.mm((0.0, 0.0)));
         let place = Place { origin: rect.min + egui::vec2(offset.0, offset.1), k, hide: self.writing(), ..Place::at(rect.min) };
         let unproject = |(x, y): (f32, f32)| ((x - offset.0) / k, (y - offset.1) / k);
-        // Under the cursor: what's drawn over the picture, else what the picture shows.
+        // The pictures at its back, framed as the picture over them is.
+        let behind = self.cut.behind.drawing(&model, id, source);
+        // Under the cursor: what's drawn over the picture, else what the picture shows, else what is behind it.
         let pick = |cut: &Cut, d: &render::Drawing, (x, y): (f32, f32)| {
             let (x, y) = unproject((x, y));
             d.pick((x, y), PICK / k)
-                .or_else(|| cut.image.as_ref().filter(|_| displaying)?.pick(f64::from(x) * source_ppp[0], f64::from(y) * source_ppp[1]))
+                .or_else(|| {
+                    let image = cut.image.as_ref().filter(|_| displaying)?;
+                    image.pick_within(f64::from(x) * source_ppp[0], f64::from(y) * source_ppp[1], f64::from(PICK / k) * source_ppp[0])
+                })
+                .or_else(|| cut.behind.pick(id, (x, y), PICK / k))
         };
         // Modify and Demolish pick what is under the cursor, and the section tools take their references from it.
         let picks = matches!(
@@ -378,14 +453,19 @@ impl BimApp {
             Tool::Modify
                 | Tool::Demolish
                 | Tool::Dimension(..)
+                | Tool::Align(_)
                 | Tool::Move(_)
                 | Tool::Copy(_)
+                | Tool::Array(_)
                 | Tool::Level
                 | Tool::DetailLine(_)
                 | Tool::Trim(_)
                 | Tool::TrimTo { .. }
                 | Tool::Text
                 | Tool::Spot
+                | Tool::Tag
+                | Tool::MaterialTag
+                | Tool::Keynote
         );
         // The level line under the cursor, though a wall or a floor lies nearer: what Aligned to Picked Level takes.
         let pick_level =
@@ -396,6 +476,18 @@ impl BimApp {
             Tool::PickLevel => pick_level(&d, q),
             _ => None,
         });
+        // What else is within a pick's reach of it, of the cut and of the picture: a dimension takes a line from either side of it.
+        let beside: Vec<Id> = match (local, &self.tool) {
+            (Some(q), Tool::Dimension(..)) => {
+                let (x, y) = unproject(q);
+                let image = self.cut.image.as_ref().filter(|_| displaying);
+                let reach = PICK / k;
+                let round = [(-reach, 0.0), (reach, 0.0), (0.0, -reach), (0.0, reach)];
+                let at = |(dx, dy): (f32, f32)| image?.pick(f64::from(x + dx) * source_ppp[0], f64::from(y + dy) * source_ppp[1]);
+                d.pick_all_kept((x, y), reach).into_iter().chain(round.into_iter().filter_map(at)).filter(|h| Some(*h) != hovered).collect()
+            }
+            _ => Vec::new(),
+        };
         let modifying = self.tool == Tool::Modify && !self.passive;
         let shown_view = displayed.filter(|(shown, ..)| Arc::ptr_eq(shown, &model)).map(|(_, _, view, pixels)| (*view, *pixels));
         let shown_pixels = shown_view.map(|(_, pixels)| pixels);
@@ -457,6 +549,20 @@ impl BimApp {
                 }
             });
         }
+        if tab && self.tool == Tool::Keynote && self.keynote_of_place().is_none() {
+            self.keynote_whole = !self.keynote_whole;
+        }
+        // Placing a dimension, Tab steps through the lines under the pointer (`vertical_tools`).
+        self.canvas.reference_tab = tab && matches!(self.tool, Tool::Dimension(..));
+        // The pattern of the wall selected, picked anywhere on the side that shows it.
+        let tab = tab
+            && !(modifying
+                && local.is_some_and(|q| {
+                    let line = d.pattern_line(unproject(q), PICK / k);
+                    let shows = |id| d.owners.iter().zip(&d.parts).any(|(of, part)| *of == Some(id) && *part == render::Part::Pattern);
+                    self.pattern_tab(&model, view.mm(q), |id| line.is_some_and(|(of, _)| of == id) || hovered == Some(id) && shows(id))
+                }));
+        let tab = tab && !(modifying && (self.reveal.tab() || self.orbit.tab_parts()));
         let nested = |host| render::section_nested(&model, id, source, host);
         let candidates = |front| {
             let (Some(at), Some((view, pixels))) = (local.map(unproject), shown_view) else { return (vec![front], Vec::new()) };
@@ -495,7 +601,7 @@ impl BimApp {
             }
             let n = self.canvas.chain_members().len();
             if n > 1 {
-                self.status = Status { text: crate::chain::status(n, self.canvas.chain_truncated()), error: false, folders: Vec::new() };
+                (self.chain_note, self.status) = crate::chain_said(crate::chain::status(n, self.canvas.chain_truncated()));
             } else if !self.status.error {
                 self.status = Status::default();
             }
@@ -532,12 +638,38 @@ impl BimApp {
             ui.ctx().request_repaint();
         }
         let hovered = self.canvas.chain_seed().or_else(|| if modifying { self.project_tab.current() } else { hovered });
+        if !self.passive {
+            let shot = shown_view.map(|shot| (shot, source_ppp));
+            let under = local.and_then(|q| pick(&self.cut, &d, q));
+            self.camera_hover_section(&model, id, view, local, (hovered.or(under), shot, local.map(unproject)));
+        }
+        let layer = !self.passive && local.is_some_and(|q| self.lights_a_layer(hovered, id, view.mm(q)));
         // A selected group lights its members, and a curtain wall selected stays as it is drawn, for the part Tab picks to be
         // seen on it; a group under the pointer lights its members, as a click would take it; in Edit Group the rest is greyed.
-        let lit = crate::curtain::tinted_selection(&model, &self.lit_selection());
+        let mut lit = crate::curtain::tinted_selection(&model, &self.lit_selection());
+        // A wall's sweep or reveal, a roof's fascia or gutter picked, or under the pointer in Modify, is lit alone, in its wall's
+        // or its roof's place (`orbit/by_camera.rs`).
+        let mut lit_alone = self.parts_lit_alone().to_vec();
+        lit.retain(|id| !lit_alone.contains(&Some(*id)));
+        if modifying {
+            let ray = local.zip(render::section_camera(&model, id, view)).map(|(q, (cam, _))| {
+                let at = (f64::from(q.0), f64::from(q.1));
+                (cam.point_at(at, 0.0), cam.point_at(at, -1000.0))
+            });
+            let hosts = self.orbit.light_parts(&model, hovered.filter(|_| !self.canvas.holds(ui)), true, false);
+            let hovered = hovered.filter(|_| hosts[0].is_none());
+            lit_alone.extend(hosts);
+            lit_alone.push(self.reveal_light_ray(&model, hovered, ray, f64::from(PICK) / view.scale));
+        } else if !self.passive {
+            self.orbit.light_parts(&model, None, false, false);
+        }
         let scope = self.session.group_scope();
         let mut hover_lit = match self.tool {
             Tool::Modify => crate::groups::hover_lit(&model, hovered, scope.as_ref(), self.group_pick()),
+            // It lights the layer alone.
+            _ if layer => Vec::new(),
+            // Align and Dimension light the one line a click would take.
+            Tool::Align(_) | Tool::Dimension(..) => Vec::new(),
             _ => hovered.into_iter().collect(),
         };
         for id in self.canvas.chain_members() {
@@ -545,14 +677,24 @@ impl BimApp {
                 hover_lit.push(id);
             }
         }
-        let lit_hover = crate::curtain::tinted_hover(&model, &self.selection, hovered);
+        hover_lit.retain(|id| !lit_alone.contains(&Some(*id)));
+        // While a selection box is dragged, what it would take is lit, not what lies under the pointer.
+        let boxing = self.boxing(ui);
+        let boxed: std::collections::HashSet<Id> = self.canvas.boxed.iter().copied().filter(|_| boxing).collect();
+        let lit: Vec<Id> = lit.into_iter().filter(|id| !boxed.contains(id)).collect();
+        if boxing {
+            hover_lit.clone_from(&self.canvas.boxed);
+        }
+        let lit_hover =
+            crate::curtain::tinted_hover(&model, &self.selection, hovered.filter(|id| !boxing && !lit_alone.contains(&Some(*id))))
+                .filter(|_| !layer && !matches!(self.tool, Tool::Dimension(..)));
         let mut tints: Vec<(Id, Rgb)> = lit
             .iter()
             .map(|id| (*id, rgb(canvas_pal().accent)))
             .chain(
                 hover_lit
                     .iter()
-                    .filter(|h| !lit.contains(h) && !(self.selection.contains(h) && crate::curtain::is_curtain(&model, **h)))
+                    .filter(|h| boxing || !lit.contains(h) && !(self.selection.contains(h) && crate::curtain::is_curtain(&model, **h)))
                     .map(|h| (*h, rgb(canvas_pal().hover))),
             )
             .collect();
@@ -597,6 +739,10 @@ impl BimApp {
         let hold = self.cut.worker.as_ref().is_some_and(Latest::busy);
         let under = self.underlay_now(ui.ctx(), &model, id, view, hold);
         self.paint_underlay(ui.ctx(), &p, rect, view, under.as_ref(), false);
+        if let Some(b) = &behind {
+            let textures = self.cut.behind.pictures.of(ui.ctx(), b, &mut self.pictures);
+            paint(&p, place, b, &lit, lit_hover, self.thin, &textures);
+        }
         let image_rect = Rect::from_min_size(place.origin, egui::vec2(source.width as f32, source.height as f32) * k);
         if let Some(t) = self.cut.texture.as_ref().filter(|_| displaying) {
             p.image(t.id(), image_rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
@@ -608,11 +754,22 @@ impl BimApp {
         }
         // On the card, from triangles kept while the drawing is the same, as a plan is drawn; else egui's shapes.
         let pipeline = self.card.canvas();
-        let kept = pipeline
-            .as_ref()
-            .is_some_and(|pipeline| self.cut.retained.paint(ui.ctx(), pipeline, &p, place, rect.min, &d, &lit, lit_hover, self.thin));
+        let textures = self.cut.textures.of(ui.ctx(), &d, &mut self.pictures);
+        let kept = pipeline.as_ref().is_some_and(|pipeline| {
+            self.cut.retained.paint(ui.ctx(), pipeline, &p, place, rect.min, &d, &lit, lit_hover, self.thin, &textures)
+        });
         if !kept {
-            paint(&p, place, &d, &lit, lit_hover, self.thin, &[]);
+            paint(&p, place, &d, &lit, lit_hover, self.thin, &textures);
+        }
+        let own = crate::pictures::own_place(&model, id, view);
+        self.image_frames(&p, rect, &own, id, hovered);
+        if boxing {
+            crate::canvas::paint_hovered(&p, place, &d, &boxed, self.thin);
+        }
+        self.dimension_text_preview(&p, rect, &view, &model);
+        // The working aid a plan has: which view this is. On the screen only; the drawing has no name here.
+        if self.show_view_name {
+            self.corner_name(ui.ctx(), &p, rect, model.view_name(id).unwrap_or_default());
         }
         if modifying && let Some((x, y)) = local {
             self.project_tab
@@ -628,23 +785,10 @@ impl BimApp {
                 let (x, y, _) = cam.project(c);
                 rect.min + egui::vec2(x as f32, y as f32)
             };
-            // Wall: Sweep: the sweep a click would add to the face under the cursor, halftone.
-            if self.tool == Tool::WallSweep {
-                let ray = local.map(|q| {
-                    let at = (f64::from(q.0), f64::from(q.1));
-                    // Depth grows toward the eye: into the view is less of it.
-                    (cam.point_at(at, 0.0), cam.point_at(at, -1000.0))
-                });
-                // Only a wall the view shows: the one under the cursor, where the picture names one; else any it doesn't hide.
-                let under = local.and_then(|q| pick(&self.cut, &d, q));
-                let look = bimcraft_core::graphics::Look::of(&model, id);
-                let shown = |w: Id| match under {
-                    Some(u) if model.wall(u).is_some() => u == w,
-                    _ => look.shows(w),
-                };
-                self.sweep_hover_ray(&model, ray, &shown);
-                self.hold_sweep_height(&model);
-                self.paint_sweep(&p, &screen);
+            // What the tools that pick by the camera would do at the pointer, and their parts picked or under it.
+            self.paint_by_camera(&p, &screen, !self.passive);
+            if !self.passive {
+                self.paint_sweep_edit(ui, &p, &screen, response.hover_pos(), false);
             }
             // A curtain wall selected shows by its outline, and the part Tab has picked, and the one it would go to, on it.
             if self.curtain_part.is_none() {
@@ -723,7 +867,33 @@ impl BimApp {
         }
         p.extend(crop);
         p.extend(callout);
-        // A drag draws a selection box: it takes what the drawing over the picture has in it, and
+        self.note_grip_press(ui, &response);
+        self.note_grips(ui, &response, &p, place, &d, id);
+        // A placed picture's grips, and a drag from it moves it.
+        if !picking {
+            let from = response
+                .drag_started_by(egui::PointerButton::Primary)
+                .then(|| ui.input(|i| i.pointer.press_origin()))
+                .flatten()
+                .filter(|_| !self.framing_dragged() && self.note_grip.is_none())
+                .and_then(|o| pick(&self.cut, &d, (o.x - rect.min.x, o.y - rect.min.y)));
+            self.image_grip_drag(ui, &response, rect, &own, id, from);
+            self.image_grip_overlay(ui, &p, rect, &own, id);
+        }
+        let item = self.detail_item_grips(ui, &p, &response, rect, view, id);
+        p.extend(item);
+        // A drag on what has its pattern picked shifts the pattern.
+        let pressed = ui.input(|i| i.pointer.press_origin()).map(|o| (o.x - rect.min.x, o.y - rect.min.y));
+        let over =
+            pressed.zip(self.picked_pattern()).filter(|_| response.drag_started() && self.image_grip.is_none()).is_some_and(|(q, of)| {
+                pick(&self.cut, &d, q) == Some(of) || d.pattern_line(unproject(q), PICK / k).is_some_and(|(id, _)| id == of)
+            });
+        let shifted = self.pattern_drag(ui, &response, rect, &view, over);
+        if let Some(by) = shifted {
+            let ((ax, ay), (bx, by)) = (view.px(P2(0.0, 0.0)), view.px(by));
+            self.paint_shifted(&p, place, &d, egui::vec2(bx - ax, by - ay));
+        }
+        // Any other draws a selection box: it takes what the drawing over the picture has in it, and
         // what the picture shows.
         let held = self.cut.image.take();
         let image = held.as_ref().filter(|_| displaying);
@@ -731,21 +901,38 @@ impl BimApp {
             let (a, b) = (unproject(a), unproject(b));
             let scaled = |q: (f32, f32)| (f64::from(q.0) * source_ppp[0], f64::from(q.1) * source_ppp[1]);
             let mut found = d.in_box(a, b, crossing);
+            found.extend(behind.as_ref().map(|d| d.in_box(a, b, crossing)).unwrap_or_default());
             found.extend(image.map(|i| i.in_box(scaled(a), scaled(b), crossing)).unwrap_or_default());
             found.sort_unstable();
             found.dedup();
             found
         };
+        let shown = ([Arc::as_ptr(&d) as usize, image.map_or(0, |i| Arc::as_ptr(i) as usize)], view);
         // Edit Profile sketched here: its lines on the wall's face, a drag from a picked line's end holding its grip, not a box.
         let profile = self
             .sketch_face_in(Sheet::Section(id))
             .zip(render::section_camera(&model, id, view))
             .map(|(surface, (cam, _))| crate::sketch3d::Plane { cam, rect, ppp: 1.0, surface });
         let gripped = self.sketch3d_grab(ui, &response, profile);
-        let boxed = if gripped { Vec::new() } else { self.drag_box(ui, &response, rect, inside) };
+        let held_picture = self.image_grip.is_some();
+        let dragged_text =
+            !gripped && !held_picture && shifted.is_none() && self.dimension_text_drag(ui, &response, rect, &view, id, false, &model);
+        let boxed = if gripped || held_picture || dragged_text || shifted.is_some() {
+            Vec::new()
+        } else {
+            self.drag_box(ui, &response, rect, shown, inside)
+        };
         self.cut.image = held;
         p.extend(boxed);
         p.extend(datum);
+        if let Some(u) = &upright {
+            let screen = |q| {
+                let (x, y) = view.px(u.seen(q));
+                Some(rect.min + egui::vec2(x, y))
+            };
+            let marks = self.connector_marks(ui, &model, hovered, None, &screen);
+            crate::connectors::paint(&p, &marks, ui.input(|i| i.pointer.latest_pos()));
+        }
         let clicked = self.clicked_at(&response).filter(|_| !picking).map(|at| (at.x - rect.min.x, at.y - rect.min.y));
         if let Some(plane) = profile {
             self.sketch3d(ui, &response, &p, plane, clicked.map(|q| rect.min + egui::vec2(q.0, q.1)), None, tab);
@@ -771,11 +958,26 @@ impl BimApp {
             }
             P2((p.0 / 10.0).round() * 10.0, (p.1 / 10.0).round() * 10.0)
         };
-        // A double click on a detail's callout opens the detail.
+        // A double click on a detail's callout opens the detail; a reference callout opens the drafting view it refers to.
         if response.double_clicked()
             && let Some(id) = hovered.filter(|id| matches!(model.elements.get(*id), Some(Element::DetailView(_))))
         {
-            self.open_sheet(if model.plan_level(id).is_some() { Sheet::Plan(id) } else { Sheet::Section(id) });
+            let sheet = match model.elements.get(id) {
+                Some(Element::DetailView(v)) if v.target.is_some() => {
+                    v.target.and_then(|t| model.elements.id(t)).map_or(Sheet::Section(id), Sheet::Drafting)
+                }
+                _ if model.plan_level(id).is_some() => Sheet::Plan(id),
+                _ => Sheet::Section(id),
+            };
+            self.open_sheet(sheet);
+            return;
+        }
+        // On a keynote, its number.
+        if response.double_clicked()
+            && self.tool == Tool::Modify
+            && let Some(on) = hovered.filter(|h| matches!(model.elements.get(*h), Some(Element::Tag(t)) if model.tags_keynote(t)))
+        {
+            self.change_keynote(on);
             return;
         }
         // A double click on a note writes in it.
@@ -808,16 +1010,112 @@ impl BimApp {
             let r = egui::Rect::from_two_pos(screen(lo), screen(hi));
             ui.painter_at(rect).rect_stroke(r, 0.0, egui::Stroke::new(1.0, crate::style::pal().accent), egui::StrokeKind::Middle);
         }
+        // The tag a click would place on what is under the cursor, its head at the cursor, as a plan shows it.
+        if self.tool == Tool::Tag
+            && !self.passive
+            && let Some(q) = local
+            && let Some(on) = hovered.filter(|h| !matches!(model.elements.get(*h), Some(Element::Tag(_))))
+            && let Some(offset) = tag_head(&model, id, on, at(q))
+            && let Some(host) = model.elements.guid(on)
+        {
+            let type_name = self.tag_type_for(on);
+            let label = Some(self.tag_label.trim().to_string()).filter(|l| !l.is_empty() && type_name.is_none());
+            let tag = Tag {
+                host,
+                view: model.elements.guid(id),
+                ceiling: false,
+                offset: Some(offset),
+                orientation: model.new_tag_orientation(type_name.as_ref(), self.tag_orientation),
+                type_name,
+                leader: self.tag_leader.then_some(true),
+                leader_bend: None,
+                leader_end: None,
+                leader_side: None,
+                prefix: String::new(),
+                suffix: String::new(),
+                above: String::new(),
+                below: String::new(),
+                found: false,
+                by_view: false,
+                note: None,
+                part: None,
+                label,
+                member: None,
+                span: None,
+                attach: bimcraft_core::model::Attach::Middle,
+            };
+            if let Some(sketched) = render::section_tag_sketch(&model, id, view, &tag) {
+                let owner = [model.next_id];
+                crate::canvas::ghost(&ui.painter_at(rect), crate::canvas::Place::at(rect.min), &sketched, &owner, &|pt| pt);
+            }
+        }
+        // The material tag a click would place, and the layer it names, lit.
+        if self.tool == Tool::MaterialTag
+            && !self.passive
+            && let Some(q) = local
+            && let Some(on) = hovered
+            && let Ok(tag) = self.material_tag(on, id, view.mm(q))
+            && let Some(sketched) = render::section_tag_sketch(&model, id, view, &self.tag_placed(tag))
+        {
+            let (p, place) = (ui.painter_at(rect), crate::canvas::Place::at(rect.min));
+            crate::canvas::light_layer(&p, &d, place, on, place.pos(q));
+            crate::canvas::ghost(&p, place, &sketched, &[model.next_id], &|pt| pt);
+        }
+        // A layer is the one under the pointer itself; a place may snap.
+        let of_place = self.keynote_of_place().is_some();
+        let keynote_point = |q: (f32, f32)| if of_place { at(q) } else { view.mm(q) };
+        // The keynote a click would place, and the layer it numbers, lit.
+        if self.tool == Tool::Keynote
+            && !self.passive
+            && let Some(q) = local
+            && let Some(tag) = self.keynote_previewed(hovered, id, keynote_point(q))
+        {
+            let (p, place) = (ui.painter_at(rect), crate::canvas::Place::at(rect.min));
+            if let Some(on) = hovered.filter(|_| tag.part.is_some()) {
+                crate::canvas::light_layer(&p, &d, place, on, place.pos(q));
+            }
+            if let Some(sketched) = render::section_tag_sketch(&model, id, view, &self.tag_placed(tag)) {
+                crate::canvas::ghost(&p, place, &sketched, &[model.next_id], &|pt| pt);
+            }
+        }
         // Only edit through the model generation being displayed. A stale picture must never
         // lend a reference to geometry from a newer snapshot.
         let fresh = self.cut.shown.as_ref().is_some_and(|(m, v, ..)| *v == id && Arc::ptr_eq(m, &model));
-        if self.vertical_tools(ui, &p, rect, view, id, local, clicked.filter(|_| fresh), hovered) {
+        if let Some(picked) = self.pattern_lines() {
+            crate::pattern_pick::paint(&p, place, &d, &picked, egui::Stroke::new(2.0, canvas_pal().hover), &|q| q);
+        }
+        self.over_dimension_control = false;
+        self.pattern_locks(ui, &model, rect, &|q| rect.min + egui::vec2(view.px(q).0, view.px(q).1), &d);
+        // A click on a padlock takes nothing behind it.
+        let clicked = clicked.filter(|_| !self.over_dimension_control);
+        let turning = matches!(self.tool, Tool::Rotate { .. }) && self.picked_pattern().is_some();
+        if turning || matches!(self.tool, Tool::Align(_)) {
+            let (cursor, pick) = (local.map(|q| view.mm(q)), clicked.is_some() && fresh);
+            if turning {
+                self.section_turn(&p, rect, view, place, &d, cursor, pick);
+            } else {
+                let line = local.filter(|_| fresh).and_then(|q| d.pattern_line(unproject(q), PICK / k));
+                self.section_align(&p, rect, view, id, cursor, pick, hovered, line);
+            }
+            self.context_menu(&response);
+            self.nav_bar(ui, rect, id);
+            return;
+        }
+        if self.vertical_tools(ui, &p, rect, view, id, local, clicked.filter(|_| fresh), hovered, &beside, (&d, place)) {
+            if let (&Tool::Move(Some(a)), Some(b)) = (&self.tool, self.canvas.cursor) {
+                let ((ax, ay), (bx, by)) = (view.px(a), view.px(b));
+                if self.paint_shifted(&p, place, &d, egui::vec2(bx - ax, by - ay)) {
+                    // Over the lines, to be read.
+                    let at = rect.min + egui::vec2(bx + 12.0, by - 12.0);
+                    crate::canvas::tag(&p, at, egui::Align2::LEFT_BOTTOM, model.length(a.dist(b)));
+                }
+            }
             self.context_menu(&response);
             self.nav_bar(ui, rect, id);
             return;
         }
         match (clicked, &self.tool) {
-            (Some(_), Tool::WallSweep) => self.place_sweep_held(),
+            (Some(_), tool) if by_camera::picks_by_camera(tool) => self.camera_click(Some(id)),
             (Some(q), _) if self.curtain_face_tool() => {
                 let wall = match self.tool {
                     Tool::CurtainGrid { wall, .. } | Tool::CurtainSegment { wall } => Some(wall),
@@ -840,7 +1138,8 @@ impl BimApp {
                 } else {
                     self.group_picks(&self.session.model, &chain, true)
                 };
-                self.pick_up(found, click_modifiers(ui));
+                self.pick_up(found.clone(), click_modifiers(ui));
+                self.part_pick_up(&model, &found);
                 self.canvas.chain_clear();
             }
             (Some(q), Tool::Demolish) => {
@@ -857,13 +1156,24 @@ impl BimApp {
             (Some(q), Tool::Spot) => {
                 self.run("spot", json!({"at": [at(q).0, at(q).1], "view": id}));
             }
-            (Some(_), _) => {
-                self.status = Status {
-                    text: crate::lang::t("this tool works in plan views: open one from the Project Browser").into(),
-                    error: true,
-                    folders: Vec::new(),
+            // The element clicked, tagged in this view (issue 894), as the Tag tool's Options Bar says.
+            (Some(q), Tool::Tag) => {
+                if let Some(host) = pick(&self.cut, &d, q).filter(|h| !matches!(model.elements.get(*h), Some(Element::Tag(_)))) {
+                    let mut p = self.tag_asked(host);
+                    p["view"] = json!(id);
+                    if let Some(offset) = tag_head(&model, id, host, at(q)) {
+                        p["offset"] = json!(offset);
+                    }
+                    self.run("tag", p);
                 }
             }
+            (Some(q), Tool::MaterialTag) => {
+                if let Some(host) = hovered {
+                    self.place_material_tag(host, id, view.mm(q));
+                }
+            }
+            (Some(q), Tool::Keynote) => self.keynote_click(hovered, id, keynote_point(q)),
+            (Some(_), _) => self.click_unplaced(Sheet::Section(id)),
             (None, _) => {}
         }
         // A right click on Tab's chain takes it before the menu opens, as a click does.
@@ -877,6 +1187,91 @@ impl BimApp {
         self.context_menu(&response);
         self.nav_bar(ui, rect, id);
     }
+}
+
+/// What of a section is under the pointer: the element, the picture on screen (how it is framed, and its pixels to one of the
+/// drawing's), and the pointer in that drawing.
+type Under = (Option<Id>, Option<((View, View), [f64; 2])>, Option<(f32, f32)>);
+
+impl BimApp {
+    /// The hover of the tools that pick by the camera (`orbit/by_camera.rs`) in section or elevation `id`, seen through `view`,
+    /// the pointer at `local`.
+    fn camera_hover_section(&mut self, model: &Arc<Model>, id: Id, view: View, local: Option<(f32, f32)>, (under, shot, drawn): Under) {
+        let Some((cam, clip)) = render::section_camera(model, id, view) else { return };
+        let look = by_camera::picks_by_camera(&self.tool).then(|| bimcraft_core::graphics::Look::of(model, id));
+        let shown = |id: Id| look.as_ref().is_none_or(|l| l.shows(id));
+        let at = local.map(|q| (f64::from(q.0), f64::from(q.1)));
+        let on = match self.tool {
+            // The face the pointer's ray meets first, which a sweep or a groove goes on, not the sweep in front of it. Only of a
+            // wall the view shows: the one under the pointer, where the picture names one; else any it doesn't hide.
+            Tool::WallSweep | Tool::WallReveal => at.and_then(|at| {
+                let faces = |w: Id| match under {
+                    Some(u) if model.wall(u).is_some() => u == w,
+                    _ => shown(w),
+                };
+                // Depth grows toward the eye: into the view is less of it.
+                by_camera::On::wall_on_ray(model, cam.point_at(at, 0.0), cam.point_at(at, -1000.0), &faces)
+            }),
+            _ if by_camera::wants_surface(&self.tool) => under.filter(|u| self.has_parts(model, *u)).and_then(|owner| {
+                let ((view, pixels), ppp) = shot?;
+                let (x, y) = drawn?;
+                let at = self.cut.surface(model, id, (view, pixels), owner, (f64::from(x) * ppp[0], f64::from(y) * ppp[1]))?;
+                Some(by_camera::On::of(model, owner, at))
+            }),
+            _ => None,
+        };
+        self.camera_hover(&by_camera::Aim { model, sight: (cam, clip).into(), at, on, shown: &shown });
+    }
+
+    /// Whether the surface under the pointer on `id` matters: it has a sweep, a fascia or a gutter to pick, or is a wall a tool
+    /// of Modify | Wall Sweeps takes.
+    fn has_parts(&self, m: &Model, id: Id) -> bool {
+        match m.elements.get(id) {
+            Some(Element::Wall(w)) => self.tool != Tool::Modify || !w.sweeps.is_empty(),
+            Some(Element::Roof(r)) => !r.fascias.is_empty() || !r.gutters.is_empty(),
+            _ => false,
+        }
+    }
+}
+
+/// What [`Cut::surface`] was asked: of which model, in which section and picture, which element, at which pixel.
+struct Surfaced {
+    model: std::sync::Weak<Model>,
+    asked: (Id, (View, View), Id, (f64, f64)),
+}
+
+impl Cut {
+    /// The point of element `owner` under `pixel` of the picture shown, once its model's work is ready to be picked from. Kept
+    /// while the pointer rests: a frame drawn again asks the same.
+    fn surface(
+        &mut self,
+        model: &Arc<Model>,
+        id: Id,
+        shot: (View, View),
+        owner: Id,
+        pixel: (f64, f64),
+    ) -> Option<bimcraft_core::view3d::P3> {
+        let asked = (id, shot, owner, pixel);
+        if let Some((of, found)) = &self.surfaced
+            && of.asked == asked
+            && of.model.as_ptr() == Arc::as_ptr(model)
+        {
+            return *found;
+        }
+        let work = self.picking.get();
+        let work = work.as_deref();
+        #[cfg(test)]
+        let work = work.or_else(|| self.work.as_ref().filter(|(m, _)| Arc::ptr_eq(m, model)).map(|(_, work)| work));
+        let found = render::section_surface(model, work?, id, shot, owner, pixel);
+        self.surfaced = Some((Surfaced { model: Arc::downgrade(model), asked }, found));
+        found
+    }
+}
+
+/// How far `head`, a point of view `id`, is from where a tag of `host` points in it, mm: a tag's head goes where the click is.
+fn tag_head(m: &Model, id: Id, host: Id, head: P2) -> Option<P2> {
+    let anchor = bimcraft_core::drawing_plane::DrawingPlane::of(m, id)?.project(m.tag_point(host)?);
+    Some(P2((head.0 - anchor.0).round(), (head.1 - anchor.1).round()))
 }
 
 #[cfg(test)]
