@@ -47886,6 +47886,22 @@ msgctxt "category-plural"
 msgid "Graphic Legends"
 msgstr ""
 
+#: crates/ui-egui/src/orbit.rs:2429
+msgid "Painted with {}."
+msgstr ""
+
+#: crates/ui-egui/src/orbit.rs:2432
+msgid "Painted with {}. It has no surface pattern, which is all this view shows of a material: a 3D view shows its color."
+msgstr ""
+
+#: crates/ui-egui/src/orbit.rs:2427
+msgid "The paint is off that face."
+msgstr ""
+
+#: crates/ui-egui/src/orbit.rs:2413
+msgid "The section cuts it there, and a cut has no face to paint: click a face it shows beyond the line."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0.75 英寸 (19.05 mm) 装订边距"

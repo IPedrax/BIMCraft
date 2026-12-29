@@ -1718,8 +1718,10 @@ Any other component stands on what is under it, which a section doesn't say, so 
 
 Attach Top/Base and Join Roofs take what the view shows under the cursor, a cut line first, passing over what they don't take
 (`pick_what` in `section.rs`); a click on nothing they take says so and the tool goes on. Paint and Remove Paint take the face
-seen there, as in the 3D view: a wall's, floor's or roof's own, or one face of a component (`BimApp::paint_seen`). Paint started
-in another kind of view still opens the 3D view.
+seen there, as in the 3D view: a wall's, floor's or roof's own, or one face of a component (`BimApp::paint_seen`). Where
+the section cuts an element it shows no face, and a click there says so. The status bar says what was painted, and that only a 3D view
+shows it where the material has no surface pattern. A click made before the picture is drawn with the last one's paint waits
+for it. Paint started in another kind of view still opens the 3D view.
 
 ## Drawing tools in sections and elevations
 

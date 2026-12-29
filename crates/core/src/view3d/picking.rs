@@ -450,7 +450,8 @@ impl Scene {
 
     /// Element `owner`'s own surface that pixel `at` of a section shows, of what the section keeps of it: where
     /// [`section_pick_all`](Self::section_pick_all) finds that one element, without going through the others; and which of its
-    /// faces that is, as paint names them ([`gpu::Hit::face`]).
+    /// faces that is, as paint names them ([`gpu::Hit::face`]). No face where the section cuts it: what shows there is the cut, over
+    /// the inside of a face beyond.
     pub(crate) fn section_face(
         m: &Model,
         (solids, ranges, ..): Work<'_>,
@@ -458,7 +459,7 @@ impl Scene {
         look: &Look,
         owner: Id,
         at: (f64, f64),
-    ) -> Option<(Surface, &'static str)> {
+    ) -> Option<(Surface, Option<&'static str>)> {
         if crate::link::is_linked(owner)
             || !look.shows(owner)
             || !(at.0 >= 0. && at.1 >= 0. && at.0 < f64::from(cam.width) && at.1 < f64::from(cam.height))
@@ -474,7 +475,12 @@ impl Scene {
         // The ray goes through the pixel's middle, and the depth is that point's.
         let middle = (ray.at.0, ray.at.1);
         let on = surface_of(cam, middle, owner, &tri.p)?;
-        let face = rules_of(m, std::iter::once(owner)).get(&owner).map_or("", |r| r.face(&tri.p));
+        // Seen from inside, of an element that comes before the line: cut there. A mesh made inside out may be seen so uncut.
+        let [a, b, c] = tri.p;
+        let inside = dot(cross(sub(b, a), sub(c, a)), cam.axes().0) < 0.0;
+        let before = |t: &Tri| t.p.iter().any(|p| cam.project(*p).2 > clip.near + TOL);
+        let cut = inside && tris.iter().any(before);
+        let face = (!cut).then(|| rules_of(m, std::iter::once(owner)).get(&owner).map_or("", |r| r.face(&tri.p)));
         Some((Surface { at: cam.point_at(middle, depth), ..on }, face))
     }
 

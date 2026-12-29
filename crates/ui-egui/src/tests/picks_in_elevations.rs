@@ -69,6 +69,8 @@ fn paint_takes_the_face_an_elevation_shows_and_remove_paint_takes_it_off() {
     let at = [1000.0, -100.0, 1000.0];
     click_on(&mut h, view, at);
     assert_eq!(painted(&h, south), json!({"interior": "Red"}), "{}", h.state().status.text);
+    // Red has no surface pattern, and an elevation draws nothing else of a material.
+    assert!(!h.state().status.error && h.state().status.text.contains("a 3D view shows its color"), "{}", h.state().status.text);
     // Of a component, the face clicked alone.
     click_on(&mut h, view, [6000.0, -2300.0, 300.0]);
     let c = ids(&h, "component")[0];

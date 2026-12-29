@@ -47,6 +47,8 @@ pub struct Cut {
     picking: PickWork,
     /// The last point of an element's surface asked for ([`Cut::surface`]): of what, and the answer.
     surfaced: Option<(Surfaced, Option<Seen>)>,
+    /// Paint's clicks waiting for the picture to be drawn with the paint before them: in which view, with which tool, and where.
+    late: Vec<(Id, Tool, P2)>,
     /// How many times a picture was drawn (by the core, for the drawing over it or for the texture): a tick of the test that a
     /// pan or a zoom draws it once.
     #[cfg(test)]
@@ -1132,6 +1134,28 @@ impl BimApp {
             self.nav_bar(ui, rect, id);
             return;
         }
+        // Paint is click after click, and each draws the picture again: a click that comes sooner waits for it.
+        if !self.passive {
+            let late = &mut self.cut.late;
+            late.retain(|(at, tool, _)| *at == id && *tool == self.tool);
+            if let Some(q) = clicked.filter(|_| late.len() < MAX_LATE && matches!(self.tool, Tool::Paint | Tool::Unpaint)) {
+                late.push((id, self.tool.clone(), view.mm(q)));
+            }
+            if let Some(shot) = shown_view.filter(|_| !self.cut.late.is_empty() && self.cut.can_pick(&model)) {
+                let (.., at) = self.cut.late.remove(0);
+                let q = view.px(at);
+                let seen = image_at(&self.cut, q).and_then(|on| {
+                    let (x, y) = unproject(q);
+                    let pixel = (f64::from(x) * source_ppp[0], f64::from(y) * source_ppp[1]);
+                    let cut = self.cut.cuts_at(&model, id, shot, pixel);
+                    self.cut.surface(&model, id, shot, on, pixel).map(|(s, face)| (s, face.filter(|_| !cut)))
+                });
+                match seen {
+                    Some((s, face)) => self.paint_seen(&model, s, face),
+                    None => self.paint_face(id, None, false),
+                }
+            }
+        }
         match (clicked, &self.tool) {
             (Some(_), tool) if by_camera::picks_by_camera(tool) => self.camera_click(Some(id)),
             (Some(_), Tool::Attach) => match hovered {
@@ -1143,18 +1167,8 @@ impl BimApp {
                 let there = hovered.or_else(|| image_at(&self.cut, q));
                 self.join_roof_to(there);
             }
-            (Some(q), Tool::Paint | Tool::Unpaint) => {
-                let on = image_at(&self.cut, q).zip(shown_view);
-                let seen = on.and_then(|(on, shot)| {
-                    let (x, y) = unproject(q);
-                    let pixel = (f64::from(x) * source_ppp[0], f64::from(y) * source_ppp[1]);
-                    self.cut.surface(&model, id, shot, on, pixel)
-                });
-                match seen {
-                    Some((s, face)) => self.paint_seen(&model, s, face),
-                    None => self.paint_face(id, None, false),
-                }
-            }
+            // Above, once the picture shows what the click before it painted.
+            (Some(_), Tool::Paint | Tool::Unpaint) => {}
             (Some(_), Tool::Component) if self.placing_on_a_face() => self.place_on_face_aimed(),
             (Some(q), _) if self.curtain_face_tool() => {
                 let wall = match self.tool {
@@ -1256,8 +1270,10 @@ impl BimApp {
                 under.filter(|u| self.has_parts(model, *u)).and_then(|owner| {
                     let ((view, pixels), ppp) = shot?;
                     let (x, y) = drawn?;
-                    let (on, _) = self.cut.surface(model, id, (view, pixels), owner, (f64::from(x) * ppp[0], f64::from(y) * ppp[1]))?;
-                    Some(by_camera::On::of(model, on))
+                    let (on, face) = self.cut.surface(model, id, (view, pixels), owner, (f64::from(x) * ppp[0], f64::from(y) * ppp[1]))?;
+                    let on = by_camera::On::of(model, on);
+                    // A cut looks no way: nothing goes on a face there.
+                    Some(by_camera::On { normal: on.normal.filter(|_| face.is_some()), ..on })
                 })
             }
             _ => None,
@@ -1279,8 +1295,12 @@ impl BimApp {
     }
 }
 
-/// A surface a section shows, and which face of its element it is, as paint names it (empty on none).
-type Seen = (bimcraft_core::view3d::Surface, &'static str);
+/// The most clicks of Paint that wait for a picture.
+const MAX_LATE: usize = 32;
+
+/// A surface a section shows, and which face of its element it is, as paint names it: empty where it has no name for it, none
+/// on a cut.
+type Seen = (bimcraft_core::view3d::Surface, Option<&'static str>);
 
 /// What [`Cut::surface`] was asked: of which model, in which section and picture, which element, at which pixel.
 struct Surfaced {
@@ -1289,6 +1309,26 @@ struct Surfaced {
 }
 
 impl Cut {
+    /// Whether model `model`'s work is ready to be picked from.
+    fn can_pick(&self, model: &Arc<Model>) -> bool {
+        #[cfg(test)]
+        if self.work.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model)) {
+            return true;
+        }
+        #[cfg(not(test))]
+        let _ = model;
+        self.picking.get().is_some()
+    }
+
+    /// Whether the section cuts something under `pixel` of the picture shown. Asked at a click: it goes through all that is there.
+    fn cuts_at(&self, model: &Arc<Model>, id: Id, shot: (View, View), pixel: (f64, f64)) -> bool {
+        let work = self.picking.get();
+        let work = work.as_deref();
+        #[cfg(test)]
+        let work = work.or_else(|| self.work.as_ref().filter(|(m, _)| Arc::ptr_eq(m, model)).map(|(_, work)| work));
+        work.is_some_and(|work| render::section_cuts_at(model, work, id, shot, pixel))
+    }
+
     /// The surface of element `owner` under `pixel` of the picture shown, once its model's work is ready to be picked from. Kept
     /// while the pointer rests: a frame drawn again asks the same.
     fn surface(&mut self, model: &Arc<Model>, id: Id, shot: (View, View), owner: Id, pixel: (f64, f64)) -> Option<Seen> {
@@ -1363,6 +1403,50 @@ mod worker_tests {
         harness.state_mut().open_sheet(Sheet::Plan(100000));
         assert!(harness.state().cut.worker.is_none(), "closing a section must cancel its worker");
     }
+    #[test]
+    fn a_click_of_paint_before_the_picture_shows_the_last_one_waits_for_it() {
+        let (mut harness, id) = harness();
+        settle(&mut harness, id);
+        harness.state_mut().set_tool(Tool::Paint);
+        settle(&mut harness, id);
+        let model = Arc::clone(&harness.state().session.model);
+        let walls: Vec<Id> = model.elements.iter().filter(|(_, e)| matches!(e, Element::Wall(_))).map(|(id, _)| *id).collect();
+        let click = |harness: &mut egui_kittest::Harness<BimApp>, p: P2| {
+            let at = harness.state().screen(p);
+            harness.hover_at(at);
+            harness.step();
+            for pressed in [true, false] {
+                let button = egui::PointerButton::Primary;
+                harness.event(egui::Event::PointerButton { pos: at, button, pressed, modifiers: egui::Modifiers::NONE });
+                harness.step();
+            }
+        };
+        // The north wall seen beyond the line, twice at once: its paint, and the same paint again, neither refused.
+        let undo = harness.state().session.history().len();
+        for x in [3000.0, 6000.0, 4000.0] {
+            click(&mut harness, P2(x, 1500.0));
+            assert!(!harness.state().status.error, "{}", harness.state().status.text);
+        }
+        for _ in 0..4 {
+            settle(&mut harness, id);
+        }
+        assert!(harness.state().cut.late.is_empty());
+        let painted = harness.state().session.model.elements.get(walls[2]).and_then(|e| e.params()?.get("Paint").cloned());
+        assert!(painted.is_some() && harness.state().session.history().len() > undo, "{painted:?}");
+        assert!(harness.state().status.text.starts_with("Painted with"), "{}", harness.state().status.text);
+        // On the cut of a wall there is no face to paint.
+        let undo = harness.state().session.history().len();
+        // The west wall's is where the north wall's mitred end lies just beyond it, too.
+        click(&mut harness, P2(1000.0, 1500.0));
+        settle(&mut harness, id);
+        assert!(
+            harness.state().status.error && harness.state().status.text.contains("a cut has no face"),
+            "{}",
+            harness.state().status.text
+        );
+        assert_eq!(harness.state().session.history().len(), undo);
+    }
+
     #[test]
     fn navigation_reprojects_the_displayed_picture_and_picks_that_same_generation() {
         let (mut harness, id) = harness();
