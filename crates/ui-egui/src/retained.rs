@@ -273,6 +273,8 @@ pub(crate) struct Look {
     /// A sheet's: how many times its drawing's size its triangles are made, all of the paper's and in the paper's colours. None, a
     /// plan's or a section's, made as they are shown.
     paper: Option<f32>,
+    /// A sheet's paper drawn dark (Dark Sheets: [`Place::dark`]), its ink in the dark canvas's colours.
+    dark_paper: bool,
 }
 
 impl Look {
@@ -288,19 +290,20 @@ impl Look {
             thin,
             hide,
             paper: None,
+            dark_paper: false,
         }
     }
 
     /// A sheet's, where `at` puts it on a canvas painted through `p`.
     pub(crate) fn sheet(ctx: &Context, p: &Painter, at: Place, thin: bool) -> Look {
-        Look { paper: Some(at.k), ..Look::now(ctx, p, at.origin, at.hide, thin) }
+        Look { paper: Some(at.k), dark_paper: at.dark, ..Look::now(ctx, p, at.origin, at.hide, thin) }
     }
 
     /// Whether triangles of this look, wherever they were made, are those of `o`.
     fn same_ink(&self, o: &Look) -> bool {
         self.pixels_per_point == o.pixels_per_point
             && self.options == o.options
-            && (self.dark, self.ground, self.thin, self.hide) == (o.dark, o.ground, o.thin, o.hide)
+            && (self.dark, self.ground, self.thin, self.hide, self.dark_paper) == (o.dark, o.ground, o.thin, o.hide, o.dark_paper)
             && self.paper.is_some() == o.paper.is_some()
     }
 
@@ -310,7 +313,13 @@ impl Look {
     }
 
     fn place(&self) -> Place {
-        Place { hide: self.hide, k: self.paper.unwrap_or(1.0), paper: self.paper.is_some(), ..Place::at(self.origin) }
+        Place {
+            hide: self.hide,
+            k: self.paper.unwrap_or(1.0),
+            paper: self.paper.is_some(),
+            dark: self.dark_paper,
+            ..Place::at(self.origin)
+        }
     }
 
     /// How far round the canvas triangles are made: half of it again each way, so a pan shows what is there before the exact drawing
@@ -1140,15 +1149,18 @@ mod tests {
         let clip = Rect::from_min_max(pos2(37.0, 21.0), pos2(811.0, 603.0));
         for format in [wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureFormat::Bgra8UnormSrgb] {
             let pipeline = Arc::new(Pipeline::new(&card.0, &card.1, format));
-            for (ppp, k, origin, selected, hovered, thin, dark) in [
-                (1.0, 0.4, pos2(60.0, 40.0), vec![], None, false, false),
-                (1.0, 0.4, pos2(60.0, 40.0), vec![], None, false, true),
-                (1.5, 0.3, pos2(40.0, 30.0), vec![], None, true, false),
-                (1.0, 1.7, pos2(-900.0, -700.0), vec![], Some(viewport), false, false),
-                (1.0, 1.7, pos2(-900.0, -700.0), vec![viewport], None, false, true),
+            // `dark_paper`: Dark Sheets, which draws the paper in the dark canvas's colours.
+            for (ppp, k, origin, selected, hovered, thin, dark, dark_paper) in [
+                (1.0, 0.4, pos2(60.0, 40.0), vec![], None, false, false, false),
+                (1.0, 0.4, pos2(60.0, 40.0), vec![], None, false, true, false),
+                (1.5, 0.3, pos2(40.0, 30.0), vec![], None, true, false, false),
+                (1.0, 1.7, pos2(-900.0, -700.0), vec![], Some(viewport), false, false, false),
+                (1.0, 1.7, pos2(-900.0, -700.0), vec![viewport], None, false, true, false),
+                (1.0, 0.4, pos2(60.0, 40.0), vec![], None, false, true, true),
+                (1.0, 1.7, pos2(-900.0, -700.0), vec![viewport], None, false, true, true),
             ] {
                 crate::style::set_canvas(dark, None);
-                let at = Place { origin, k, paper: true, hide: None };
+                let at = Place { origin, k, paper: true, dark: dark_paper, hide: None };
                 let today = frame(&card, format, ppp, clip, |p, _| canvas::paint(p, at, &d, &selected, hovered, thin, &[]));
                 let mut retained = Retained::default();
                 let mut shown = Shown::Not;
@@ -1157,7 +1169,7 @@ mod tests {
                 });
                 assert_eq!(shown, Shown::Exact, "the kept triangles draw");
                 assert!(today.iter().any(|b| *b != today[0]), "the frame holds something");
-                assert_eq!(unlike(&today, &kept), 0, "{format:?} at {ppp}, {k} times (dark {dark}, thin {thin})");
+                assert_eq!(unlike(&today, &kept), 0, "{format:?} at {ppp}, {k} times (dark {dark}/{dark_paper}, thin {thin})");
             }
         }
         crate::style::set_canvas(false, None);
@@ -1175,7 +1187,7 @@ mod tests {
         let mut retained = Retained::default();
         // What a frame shows, what egui would, and whether it is that; `worker`, once a worker has made what was wanted.
         let show = |retained: &mut Retained, origin, k, hovered, worker: bool| {
-            let at = Place { origin, k, paper: true, hide: None };
+            let at = Place { origin, k, paper: true, dark: false, hide: None };
             let mut shown = Shown::Not;
             let kept = frame(&card, format, 1.0, clip, |p, ctx| {
                 if worker {
