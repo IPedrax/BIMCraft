@@ -3577,7 +3577,8 @@ pub static ALL: &[Command] = &[
          {family?, type?, offset?, params?, bindings?, text_offset?, label?}, `numbering` {mode manual|auto, style \
          arabic|cyrillic_upper, next?, prefix?, suffix?, separator?, exclude?}, and \
          its text's `font` (BIMCraft Lettering), `text_size`, `bold`, `italic`, `underline`, `width_factor` and \
-         `text_color`. A new one starts as `like` says, else as the default. A project starts with `Section Head`. \
+         `text_color`. The label and the bindings read the section's {number}, {name}, {type}, {scale}, and {sheet} and \
+         {detail_number}, where its view is drawn. A new one starts as `like` says, else as the default. A project starts with `Section Head`. \
          `rename` renames it, its sections following; `delete` takes it away while none is of it. Without `name`, it \
          lists every type and the system's fonts. Under a built-in technical standard its section types are read-only: \
          `custom_standard` makes a copy",
@@ -3720,11 +3721,16 @@ pub static ALL: &[Command] = &[
         "section",
         ui_msg!("Section"),
         &["CR"],
-        "{start: [x,y], end: [x,y], near?, depth?, name?, type?, number?, label_offset?: [dx, dy]} a section view along the line, \
+        "{start: [x,y], end: [x,y], near?, depth?, name?, type?, number?, label_offset?: [dx, dy], target?: a section's name or id} \
+         a section view along the line, \
          looking to its left (drawn west to east, it looks north): it cuts the model at the line and sees from `near` mm past \
          it (0, its line, without one) to `depth` mm past it, or everything without a far clip. `type` names a section type; at \
          an automatic type a new section takes the next `number`. `label_offset` moves its label in plan, mm on paper (x right, \
-         y up; none, where it draws by default)",
+         y up; none, where it draws by default). With `target`, it is a reference section instead: a mark for a place built as \
+         another section shows it, with no view of its own (so no `name`, `number`, `near` or `depth`). Its mark opens that \
+         section, and its head prints that one's number, name and sheet, whatever they become; it is of that section's type \
+         unless `type` says, which is how a head may tell the two apart. It goes when that section is deleted. `modify` with \
+         `target` puts it on another section, or makes one of a section that is a view; with null, it is a view of its own again",
         section,
     ),
     edit(
@@ -3862,7 +3868,7 @@ pub static ALL: &[Command] = &[
         "{sheet?, view, with, delete_source?} Revit's Replace View on Sheet: the viewport of `view` on `sheet` (its only sheet \
          when not given) shows `with` instead, keeping its place, turn, scale policy and detail number. The replaced view stays \
          in the project, unplaced, with its annotation, unless `delete_source` and it is on no other sheet and no reference \
-         callout opens it. One undo step; a `warning` says when the two views' paper sizes part or the new one reaches past \
+         callout or section opens it. One undo step; a `warning` says when the two views' paper sizes part or the new one reaches past \
          the paper",
         replace_view,
     ),
@@ -5030,7 +5036,7 @@ pub static ALL: &[Command] = &[
          or axonometric angles. For one wall end, `keep_wall_connections: true` refuses a drag that would change which walls \
          are joined. One \
          section or elevation takes `end` as the part its grips in plan move: `line` (the line it starts at, the way it \
-         looks), `start` or `end` (an end along the line, while it is cropped), `far` (its far clip, changing `depth`) and, \
+         looks), `start` or `end` (an end along the line, while it is cropped; a reference section's always), `far` (its far clip, changing `depth`) and, \
          an elevation, `mark` (its mark alone, anywhere: past its reference it turns round and its line comes over)",
         move_elements,
     ),
@@ -7784,12 +7790,25 @@ pub(crate) fn view_param(c: &str, m: &Model, p: &Value, sheets: bool) -> Result<
             };
             found.ok_or_else(|| bad(c, format!("no view named `{n}`")))
         }
-        Some(v) => serde_json::from_value::<Guid>(v.clone())
-            .ok()
-            .and_then(|g| m.elements.id(g))
-            .ok_or_else(|| bad(c, format!("`view`: {v} is not a view"))),
+        Some(v) => {
+            let id = serde_json::from_value::<Guid>(v.clone())
+                .ok()
+                .and_then(|g| m.elements.id(g))
+                .ok_or_else(|| bad(c, format!("`view`: {v} is not a view")))?;
+            no_reference_section(c, m, id)?;
+            Ok(id)
+        }
         None => plan(),
     }
+}
+
+/// Refused where `id` is a reference section, a mark with no drawing of its own: the error names the section it opens.
+fn no_reference_section(c: &str, m: &Model, id: Id) -> Result<(), String> {
+    if !m.is_reference_section(id) {
+        return Ok(());
+    }
+    let opened = m.section_opened(id).map_or_else(|| "the section it opens".to_string(), |t| format!("{} ({t})", view_title(m, t)));
+    Err(bad(c, format!("section {id} is a reference section: it has no drawing of its own; use {opened} instead")))
 }
 
 /// `type`, or the category's default ([`Model::default_type`]) when not given. [`Model::check`]
@@ -9087,8 +9106,17 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
                 json!(v.type_name.clone().or_else(|| crate::headings::default_section_type(&m.section_types).cloned())),
             );
             extra.insert("number".into(), json!(v.number));
-            extra.insert("heading_text".into(), json!(m.section_heading_text(v)));
+            extra.insert("heading_text".into(), json!(m.section_heading_text(m.elements.guid(id), v)));
             extra.insert("label_offset".into(), json!(v.label_offset));
+            // A reference section's name and number are those of the section it opens.
+            if let Some(t) = v.target {
+                let opened = m.section(t);
+                extra.insert("target".into(), json!(t));
+                extra.insert("target_id".into(), json!(m.elements.id(t)));
+                extra.insert("target_name".into(), json!(opened.map(|s| &s.name)));
+                extra.insert("name".into(), json!(opened.map(|s| &s.name)));
+                extra.insert("number".into(), json!(opened.and_then(|s| s.number.as_ref())));
+            }
         }
         Element::Elevation(v) => {
             let l = v.looking();
@@ -11154,6 +11182,11 @@ fn render_view(s: &mut Session, p: &Value) -> R {
     // A section or elevation, by name or id.
     let named = |id: &Id, v: &Section| view.and_then(Value::as_str) == Some(v.name.as_str()) || view.and_then(Value::as_u64) == Some(*id);
     let cut = m.elements.iter().find_map(|(id, e)| match e {
+        // A reference section, by its id, draws the section it opens.
+        Element::Section(Section { target: Some(t), .. }) if view.and_then(Value::as_u64) == Some(*id) => {
+            Some((m.elements.id(*t)?, m.section(*t)?.name.clone(), e.category()))
+        }
+        Element::Section(Section { target: Some(_), .. }) => None,
         Element::Section(v) | Element::Elevation(v) if named(id, v) => Some((*id, v.name.clone(), e.category())),
         _ => None,
     });
@@ -29335,17 +29368,77 @@ pub fn roof_footprint(m: &Model, level: impl Key, overhang: f64) -> Result<(Vec<
     Ok((tidy(&geom::grow(&outline, d)), courtyards))
 }
 
+/// The section `v` names, by name or id, for a reference section to open: one that is a view.
+fn section_by(c: &str, m: &Model, v: &Value) -> Result<Id, String> {
+    let found = match v {
+        Value::String(n) if Guid::parse(n).is_none() => m.view_named(n),
+        other => serde_json::from_value::<Guid>(other.clone()).ok().and_then(|g| m.elements.id(g)),
+    };
+    found
+        .filter(|id| matches!(m.elements.get(*id), Some(Element::Section(v)) if v.target.is_none()))
+        .ok_or_else(|| bad(c, format!("`target`: {v} isn't a section with a view of its own; give one's name or id")))
+}
+
+/// The number a new section of type `t` takes when none is given: at an automatic type, the next.
+fn new_section_number(m: &Model, t: &crate::headings::SectionType) -> Option<String> {
+    (t.numbering.mode == crate::headings::NumberingMode::Auto)
+        .then(|| t.numbering.next.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| m.next_section_number()))
+}
+
+/// Section `id`, `old`, as `modify` changed it to `v`, held to what it is now. A reference section keeps its line, its type and its
+/// label's place alone, the rest being the section's it opens; let go of that one, it is a view of its own again, with a name and a
+/// number as a new one takes them.
+fn retarget_section(c: &str, m: &Model, id: Id, old: &Section, v: &mut Section, fields: &Map<String, Value>) -> Result<(), String> {
+    let given = |k: &&str| fields.get(*k).is_some_and(|x| !x.is_null());
+    let Some(target) = v.target else {
+        if old.target.is_some() {
+            if !given(&"name") {
+                v.name = m.free_view_name(m.language.word("Section"), true);
+            }
+            if v.number.is_none() {
+                v.number = new_section_number(m, &m.section_type(v));
+            }
+        }
+        return Ok(());
+    };
+    let own = ["name", "number", "near", "depth", "crop", "annotation_crop", "scope_box", "underlay"];
+    if let Some(k) = own.into_iter().find(given) {
+        return Err(bad(
+            c,
+            format!("section {id} is a reference section, a mark with no view of its own: its `{k}` is section {}'s", m.shown(target)),
+        ));
+    }
+    if old.target != Some(target)
+        && let Some(opened) = m.section(target)
+    {
+        v.refer_to(target, &opened.name);
+    }
+    Ok(())
+}
+
 fn section(s: &mut Session, p: &Value) -> R {
     let c = "section";
     let (start, end, near, depth) = (point_req(c, p, "start")?, point_req(c, p, "end")?, num(c, p, "near")?, num(c, p, "depth")?);
     let label_offset = point_opt(c, p, "label_offset")?.map_or([0.0, 0.0], |q| [q.0, q.1]);
     // 0 is its line, which a file leaves out: kept as none. A negative or NaN near is left for the model to refuse.
     let near = near.filter(|n| *n != 0.0);
-    let name = match string(c, p, "name")? {
-        Some(n) => n,
-        None => s.model.free_view_name(s.model.language.word("Section"), true),
-    };
     let m = &s.model;
+    // The section a reference section opens.
+    let target = match p.get("target").filter(|v| !v.is_null()) {
+        Some(v) => Some(section_by(c, m, v)?),
+        None => None,
+    };
+    if target.is_some()
+        && let Some(k) = ["name", "number", "near", "depth"].into_iter().find(|k| !absent(p.get(*k)))
+    {
+        return Err(bad(c, format!("a reference section is a mark, with no view of its own: leave `{k}` out; it is its `target`'s")));
+    }
+    let opened = target.and_then(|t| m.section(t));
+    let name = match (string(c, p, "name")?, opened) {
+        (Some(n), _) => n,
+        (None, Some(o)) => o.name.clone(),
+        (None, None) => m.free_view_name(m.language.word("Section"), true),
+    };
     let type_name = match name_param(c, p, "type")? {
         Some(t) if m.section_types.contains_key(&t) => Some(t),
         Some(t) => return Err(bad(c, format!("there's no section type `{t}`; `section_type` lists them"))),
@@ -29353,6 +29446,8 @@ fn section(s: &mut Session, p: &Value) -> R {
     };
     // A project that adopts the standard's annotation types gives a new section its adopted type.
     let type_name = type_name.or_else(|| m.adopt_dimension_types.then(|| m.adopted_section_type_name()).flatten());
+    // A reference section looks as the section it opens does, unless it is told otherwise.
+    let type_name = type_name.or_else(|| opened.and_then(|o| o.type_name.clone()));
     let t = type_name
         .as_ref()
         .and_then(|n| m.section_types.get(n))
@@ -29361,10 +29456,8 @@ fn section(s: &mut Session, p: &Value) -> R {
         .unwrap_or_default();
     let number = match string(c, p, "number")? {
         Some(n) => Some(n),
-        None if t.numbering.mode == crate::headings::NumberingMode::Auto => {
-            Some(t.numbering.next.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| m.next_section_number()))
-        }
-        None => None,
+        None if target.is_some() => None,
+        None => new_section_number(m, &t),
     };
     let v = Section {
         name: name.clone(),
@@ -29384,11 +29477,18 @@ fn section(s: &mut Session, p: &Value) -> R {
         underlay: None,
         scope_box: None,
         label_offset,
+        target: target.map(|t| m.guid(t)),
     };
-    let heading_text = m.section_heading_text(&v);
+    let heading_text = m.section_heading_text(None, &v);
     let shown_type = type_name.or_else(|| crate::headings::default_section_type(&m.section_types).cloned());
+    let number = opened.map_or(number, |o| o.number.clone());
     let id = s.model_mut().insert(Element::Section(v));
-    Ok(json!({"id": id, "name": name, "number": number, "type": shown_type, "heading_text": heading_text, "label_offset": label_offset}))
+    let mut out =
+        json!({"id": id, "name": name, "number": number, "type": shown_type, "heading_text": heading_text, "label_offset": label_offset});
+    if let Some(t) = target {
+        out["target_id"] = json!(t);
+    }
+    Ok(out)
 }
 
 fn elevation(s: &mut Session, p: &Value) -> R {
@@ -29481,6 +29581,7 @@ fn elevation(s: &mut Session, p: &Value) -> R {
             underlay: None,
             scope_box: None,
             label_offset,
+            target: None,
         };
         let heading_text = m.elevation_heading_text(&v);
         let id = s.model_mut().insert(Element::Elevation(v));
@@ -29539,6 +29640,7 @@ fn elevation(s: &mut Session, p: &Value) -> R {
                 underlay: None,
                 scope_box: None,
                 label_offset,
+                target: None,
             };
             let heading_text = m.elevation_heading_text(&v);
             (m.insert(Element::Elevation(v)), name, number, heading_text)
@@ -31177,11 +31279,15 @@ fn place(s: &mut Session, p: &Value) -> R {
                 }
             }
         },
-        Some(v) => serde_json::from_value::<Guid>(v.clone())
-            .ok()
-            .and_then(|g| m.elements.id(g))
-            .filter(|id| m.view_name(*id).is_some())
-            .ok_or_else(|| bad(c, format!("`view`: {v} is not a plan, a section, an elevation, a schedule or a 3D view")))?,
+        Some(v) => {
+            let found = serde_json::from_value::<Guid>(v.clone()).ok().and_then(|g| m.elements.id(g));
+            if let Some(id) = found {
+                no_reference_section(c, m, id)?;
+            }
+            found
+                .filter(|id| m.view_name(*id).is_some())
+                .ok_or_else(|| bad(c, format!("`view`: {v} is not a plan, a section, an elevation, a schedule or a 3D view")))?
+        }
         None => return Err(bad(c, "`view`, a level's, section's, elevation's, schedule's or 3D view's name or id, is required")),
     };
     // A reference callout has no drawing of its own: the view it opens goes on the sheet.
@@ -31351,15 +31457,17 @@ pub(crate) fn title_text_param(c: &str, v: Option<&Value>) -> Result<String, Str
     }
 }
 
-/// A view named by `key`, by its name or id; a reference callout is refused, having no drawing of its own.
+/// A view named by `key`, by its name or id; a reference callout or a reference section is refused, having no drawing of its own.
 fn view_by(c: &str, m: &Model, p: &Value, key: &str) -> Result<Id, String> {
     let found = match p.get(key) {
         Some(Value::String(n)) if Guid::parse(n).is_none() => m.view_named(n).ok_or_else(|| bad(c, format!("no view named `{n}`")))?,
-        Some(v) => serde_json::from_value::<Guid>(v.clone())
-            .ok()
-            .and_then(|g| m.elements.id(g))
-            .filter(|id| m.view_name(*id).is_some())
-            .ok_or_else(|| bad(c, format!("`{key}`: {v} is not a view")))?,
+        Some(v) => {
+            let found = serde_json::from_value::<Guid>(v.clone()).ok().and_then(|g| m.elements.id(g));
+            if let Some(id) = found {
+                no_reference_section(c, m, id)?;
+            }
+            found.filter(|id| m.view_name(*id).is_some()).ok_or_else(|| bad(c, format!("`{key}`: {v} is not a view")))?
+        }
         None => return Err(bad(c, format!("`{key}`, a view's name or id, is required"))),
     };
     if let Some(Element::DetailView(v)) = m.elements.get(found)
@@ -31459,12 +31567,16 @@ fn replace_view(s: &mut Session, p: &Value) -> R {
     // The replaced view stays in the project, unless it is to go and nothing else holds it.
     let mut deleted = false;
     if flag(c, p, "delete_source")? {
-        let opened =
-            s.model.lookup().referrers(&s.model.guid(from)).any(
-                |id| matches!(s.model.elements.get(id), Some(Element::DetailView(v)) if v.target.is_some_and(|t| s.model.same(t, from))),
-            );
-        if opened {
-            return Err(bad(c, "a reference callout opens the replaced view: delete that callout first, or leave `delete_source` off"));
+        let opened = s.model.lookup().referrers(&s.model.guid(from)).find_map(|id| match s.model.elements.get(id)? {
+            Element::DetailView(v) => v.target.is_some_and(|t| s.model.same(t, from)).then_some("callout"),
+            Element::Section(v) => v.target.is_some_and(|t| s.model.same(t, from)).then_some("section"),
+            _ => None,
+        });
+        if let Some(mark) = opened {
+            return Err(bad(
+                c,
+                format!("a reference {mark} opens the replaced view: delete that {mark} first, or leave `delete_source` off"),
+            ));
         }
         delete_ids(s, &[from])?;
         deleted = true;
@@ -36375,6 +36487,8 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
                 "category" if obj.get("category") == Some(val) => continue,
                 "category" => return Err(bad(c, "`category` can't change; delete the element and create another")),
                 "level" | "top_level" if val.is_string() => json!(level_param(c, m, p, k)?),
+                // The section a reference section opens; null, a view of its own again.
+                "target" if matches!(e, Element::Section(_)) && !val.is_null() => json!(m.guid(section_by(c, m, val)?)),
                 // A sheet's title block is its sheet type's, and its paper the title block's.
                 "title_block" if matches!(e, Element::Sheet(_)) => {
                     return Err(bad(
@@ -36613,6 +36727,9 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
         // the model to refuse.
         if let Element::Section(section) | Element::Elevation(section) = &mut e2 {
             section.near = section.near.filter(|n| *n != 0.0);
+        }
+        if let (Element::Section(old), Element::Section(section)) = (e, &mut e2) {
+            retarget_section(c, m, id, old, section, fields)?;
         }
         // Editing a parallel 3D view's azimuth or elevation changes its axonometric preset: isometric while the angles are
         // still the isometric ones, free otherwise. A reset that gives `axonometric` itself keeps what it asks for.
@@ -38342,7 +38459,8 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
         match &mut e {
             Element::Grid(g) => g.name = next_grid_name(m),
             Element::ScopeBox(b) => b.name = crate::scope_box::free_name(m, &b.name),
-            Element::Section(v) => v.name = m.free_view_name(m.language.word("Section"), true),
+            // A reference section's copy opens the same section, whose name it goes by.
+            Element::Section(v) if v.target.is_none() => v.name = m.free_view_name(m.language.word("Section"), true),
             Element::Elevation(v) => v.name = m.free_view_name(m.language.word("Elevation"), true),
             Element::Room(r) => {
                 r.number = next_room_number(m);
@@ -42046,6 +42164,8 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 Some(Element::PlanView(v)) => gone.contains(&v.level) || v.parent.is_some_and(|p| gone.contains(&p)),
                 // A detail goes with its parent, as its callout does with it; a reference callout with the view it opens.
                 Some(Element::DetailView(v)) => gone.contains(&v.parent) || v.target.is_some_and(|t| gone.contains(&t)),
+                // A reference section goes with the section it opens.
+                Some(Element::Section(v)) => v.target.is_some_and(|t| gone.contains(&t)),
                 Some(Element::Tag(t)) => gone.contains(&t.host) || t.view.is_some_and(|v| gone.contains(&v)),
                 Some(Element::Dimension(d)) => d.view.is_some_and(|v| gone.contains(&v)),
                 Some(Element::Dimension3D(d)) => gone.contains(&d.view),
@@ -42341,6 +42461,8 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
                         Element::PlanView(v) => gone.contains(&v.level) || v.parent.is_some_and(|p| gone.contains(&p)),
                         // A detail goes with its parent; a reference callout with the view it opens.
                         Element::DetailView(v) => gone.contains(&v.parent) || v.target.is_some_and(|t| gone.contains(&t)),
+                        // A reference section goes with the section it opens.
+                        Element::Section(v) => v.target.is_some_and(|t| gone.contains(&t)),
                         Element::Tag(t) => gone.contains(&t.host) || t.view.is_some_and(|v| gone.contains(&v)),
                         Element::Dimension(d) => d.view.is_some_and(|v| gone.contains(&v)),
                         Element::Dimension3D(d) => gone.contains(&d.view),

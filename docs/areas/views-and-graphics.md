@@ -1884,7 +1884,7 @@ shows everything again; what the copies measure, tag or group is the copy's own;
 `Viewport::view`: the viewport keeps its place, turn, scale policy and detail number (a section's number is taken afresh
 when it has none), and a `warning` says when the two views' paper sizes part or the new one reaches past the paper. The
 replaced view stays in the project, unplaced, with its annotation, unless `delete_source` and nothing else holds it (no
-other sheet, no reference callout opening it). One command is one undo step.
+other sheet, no reference callout or [reference section](#reference-sections) opening it). One command is one undo step.
 
 A **reference callout** (`detail_view {parent, region, drafting}`) is a mark on a plan, section or elevation that opens an
 existing drafting view instead of making a fragment: `DetailView::target` holds it, `render::detail_extent` gives none (it
@@ -2087,7 +2087,8 @@ A section and an elevation have a type too: `SectionType` and `ElevationType` (`
 (`circle_flag`, `arrow`, `annotation_family`, `none`), its heading and its numbering. A section may have a different
 annotation family at each end (`start_family`, `end_family`); an elevation's family is in `heading.family`. While an end's
 marker isn't `annotation_family`, its family fields are shown greyed and are not used. The heading's `label` is a template over `{number}`, `{name}`,
-`{type}` and `{scale}`; none keeps the view's old name, so an old drawing is unchanged. `text_offset` moves the built-in text
+`{type}` and `{scale}`, and of a section, `{sheet}` and `{detail_number}`: the number of the sheet its view is on and its own there, nothing
+while it is on none; none keeps the view's old name, so an old drawing is unchanged. `text_offset` moves the built-in text
 on paper. A heading may name an annotation family (`heading.family`) with a family type, an offset and instance-parameter
 values. The family draws the head instead of the built-in mark: its instance text parameters are bound to the view's own
 values (`Title ← {name}`, `Mark ← {number}`, `Name ← {name}`, `Elevation ← {value}`), and its labels read them. If the family,
@@ -2105,6 +2106,27 @@ and take both, with the finished `heading_text`.
 Edits are in Section/Elevation Type Properties (`sectiontypes.rs`), opened by Edit Type. The marker, heading label and text
 offset, numbering and lettering are there; the preview shows the head. Level and spot dialogs (`leveltypes.rs`) also carry a
 Heading group with the same label and text-offset fields; their families are reserved for the same family work.
+
+### Reference sections
+
+A place built as another section shows it needs that section's mark, not one more view. A **reference section** (`section {start, end,
+target}`) is that mark: `Section::target` holds the section it opens, and it is no view of its own. `Model::section`, `Model::views`
+and `Model::view_name` give none for it, so it has no row in the Project Browser, goes on no sheet and holds no annotation; a command
+that needs a drawing refuses it and names the section it opens (`Model::section_opened`). It holds its line, its type and its label's
+place, and `Model::check` refuses the rest (a number, clips, a crop, an underlay), as it does a target that isn't a section or is a
+reference section itself.
+
+Its head prints the target's values, all but `{type}` (`Model::section_values`): `{number}`, as the target's type writes it, `{name}`,
+`{sheet}` and `{detail_number}`. They are read each time it is drawn, so a section renamed, renumbered or put on another sheet is so on every
+mark that opens it. It starts of the target's type, so the two heads look alike. A project that tells them apart (a `SIM` beside the number, say)
+gives it a section type of its own, whose heading label or annotation family has the word: nothing in the program does. Deleting the mark
+leaves the section; deleting the section takes the marks that open it, as reference callouts go with their drafting view.
+
+`modify {id, target}` puts it on another section, or makes one of a section that is a view, which must have nothing drawn in it and
+be on no sheet; `target: null` makes it a view of its own again, with a name and a number as a new one takes them. In the desktop
+(`section_reference.rs`) the Section tool's Options Bar has **Reference another section** and the section to open, Properties a
+**Reference** group for a section picked on a plan, and a double click on the mark opens the target. The ends of its line move freely
+(`elevation::grips`), since it crops nothing.
 
 ## Starting view
 

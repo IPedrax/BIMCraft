@@ -536,6 +536,8 @@ mod section_box_tests;
 mod section_dimension_tests;
 #[cfg(test)]
 mod section_fineness_tests;
+#[cfg(test)]
+mod section_reference_tests;
 pub mod selection;
 pub mod shape_change;
 #[cfg(test)]

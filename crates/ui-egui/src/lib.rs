@@ -160,6 +160,7 @@ mod scope_box;
 mod script;
 mod section;
 mod section_box;
+mod section_reference;
 mod section_worker;
 mod sectiontypes;
 mod select_title_block;
@@ -6730,7 +6731,8 @@ impl BimApp {
 
     /// The first section (or elevation) in id order in a tab: whether there is one.
     pub(crate) fn open_first_section(&mut self, elevation: bool) -> bool {
-        let found = self.session.model.rare(if elevation { "elevation" } else { "section" }).first().copied();
+        let m = &self.session.model;
+        let found = m.rare(if elevation { "elevation" } else { "section" }).into_iter().find(|id| m.section(*id).is_some());
         found.inspect(|id| self.open_sheet(Sheet::Section(*id))).is_some()
     }
 
@@ -6890,7 +6892,8 @@ impl BimApp {
             own.chain(m.plan_views(id).into_iter().map(|(v, pv)| (json!(v), tf("Floor Plan: {}", &[&pv.name]), pv.name.as_str())))
         });
         let cuts = m.elements.iter().filter_map(|(id, e)| match e {
-            Element::Section(v) => Some((json!(id), tf("Section: {}", &[&v.name]), v.name.as_str())),
+            // A reference section is a mark, and no view to place.
+            Element::Section(v) if v.target.is_none() => Some((json!(id), tf("Section: {}", &[&v.name]), v.name.as_str())),
             Element::Elevation(v) => Some((json!(id), tf("Elevation: {}", &[&v.name]), v.name.as_str())),
             _ => None,
         });
@@ -10875,6 +10878,7 @@ impl BimApp {
                         .labelled_by(l.id);
                     }
                 }
+                Tool::Section(_) => self.section_options(ui),
                 Tool::DetailView(_) => {
                     ui.checkbox(&mut self.drawing.detail_reference, t("Reference a drafting view"));
                     if self.drawing.detail_reference {

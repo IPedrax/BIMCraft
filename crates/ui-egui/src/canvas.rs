@@ -4673,7 +4673,8 @@ impl BimApp {
         }
         let double_clicked = !from_reference && response.double_clicked();
         // A double click on a section's or an elevation's mark opens its view, as in Revit; on a note, writes in it.
-        if double_clicked && let Some(id) = hovered.filter(|id| model.section(*id).is_some()) {
+        // A reference section's mark opens the section it refers to.
+        if double_clicked && let Some(id) = hovered.and_then(|id| model.section_opened(id)) {
             self.open_sheet(Sheet::Section(id));
             return;
         }
@@ -4779,7 +4780,7 @@ impl BimApp {
                 // A dimension's control keeps a click over it (its number, EQ, padlock or text button), but a mark that
                 // opens a view or a note, or is written in, is the click's: a double click there must not be held back.
                 let opens = found.is_some_and(|id| {
-                    model.section(id).is_some()
+                    model.section_opened(id).is_some()
                         || matches!(model.elements.get(id), Some(Element::View3D(_)))
                         || crate::notes::is_note(&model, id)
                 });
@@ -7829,9 +7830,7 @@ impl BimApp {
             },
             Tool::Section(start) => match start.take() {
                 None => *start = Some(p),
-                Some(a) if a.dist(p) > TOL => {
-                    self.run("section", json!({"start": point(a), "end": point(p)}));
-                }
+                Some(a) if a.dist(p) > TOL => self.make_section(a, p),
                 Some(a) => *start = Some(a),
             },
             Tool::Camera(start) => match start.take() {
@@ -8372,7 +8371,7 @@ impl BimApp {
     fn view_extent_overlay(&self, ui: &Ui, m: &Model, view: &View, rect: Rect) {
         use bimcraft_core::elevation;
         let Some((id, v, is_elevation)) = self.view_gripped() else { return };
-        if m.section(id).is_none() {
+        if m.section_opened(id).is_none() {
             return;
         }
         let v = match (self.canvas.view_grip, ui.input(|i| i.pointer.latest_pos())) {
@@ -10048,6 +10047,7 @@ impl BimApp {
                     underlay: None,
                     scope_box: None,
                     label_offset: [0.0, 0.0],
+                    target: None,
                 }));
                 return;
             }
@@ -10078,6 +10078,7 @@ impl BimApp {
                         underlay: None,
                         scope_box: None,
                         label_offset: [0.0, 0.0],
+                        target: None,
                     }));
                 }
                 return;
