@@ -47811,6 +47811,14 @@ msgstr ""
 msgid "Witness line {}: {}"
 msgstr ""
 
+#: crates/ui-egui/src/canvas/dimension_number.rs:173
+msgid "Drag to move this number. It snaps to its dimension line, its middle, its own place and other moved numbers"
+msgstr ""
+
+#: crates/ui-egui/src/canvas/dimension_number.rs:160
+msgid "Move number {}"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "okraj pro vazbu 0,75 in (19,05 mm)"

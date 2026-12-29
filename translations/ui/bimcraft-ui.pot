@@ -47811,3 +47811,11 @@ msgstr ""
 #: crates/ui-egui/src/canvas/witness.rs:594
 msgid "Witness line {}: {}"
 msgstr ""
+
+#: crates/ui-egui/src/canvas/dimension_number.rs:173
+msgid "Drag to move this number. It snaps to its dimension line, its middle, its own place and other moved numbers"
+msgstr ""
+
+#: crates/ui-egui/src/canvas/dimension_number.rs:160
+msgid "Move number {}"
+msgstr ""
