@@ -54,6 +54,9 @@ changes (`Session::dirty`). Only saving a project file (`.bimc`, `.bimcraft`, `.
 | Schedule | CSV, XLSX, ODS |
 | Coordination | BCF 2.1 and 3.0 (a 3D view's camera, a snapshot, the selected elements and the hidden ones) |
 
+A 3D view is a picture, which a line drawing doesn't hold: DXF and DWG refuse it and say what to export it as; on a sheet
+it is left out of the sheet's lines.
+
 ## Coordination
 
 Manage > Inquiry > Coordination has a category-pair clash check and a BCF issue browser. Enter comma-separated category

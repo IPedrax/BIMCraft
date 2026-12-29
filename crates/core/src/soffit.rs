@@ -312,8 +312,20 @@ fn reversed(m: &Model, before: &Model, host: Guid) -> bool {
     u.dot(v) < 0.0 && u.cross(v).abs() < 1e-6
 }
 
+/// How far the eave that soffit `so` is locked to went up from `before` to `m`: the soffit goes up with it, its height under the
+/// eave whatever it was. None where the eave is where it was. `locks` are its locks as they stand in `m`, their edges numbered
+/// anew.
+fn eave_rise(m: &Model, before: &Model, so: &Soffit, locks: &[Lock]) -> Option<f64> {
+    so.locks.iter().filter(|k| k.edge.is_some()).find_map(|k| {
+        let now = locks.iter().find(|n| n.line == k.line && n.host == k.host)?;
+        let by = eave_offset(m, so.level, std::slice::from_ref(now))? - eave_offset(before, so.level, std::slice::from_ref(k))?;
+        (by.is_finite() && by.abs() > 1e-6).then_some(by)
+    })
+}
+
 /// After a command: every soffit whose locked lines' hosts moved follows them, its sketch redrawn ([`followed`]) and its
-/// outline solved again from it; one whose sketch would no longer close keeps its outline. A lock whose host is gone goes.
+/// outline solved again from it; one whose sketch would no longer close keeps its outline. One locked to an eave goes up
+/// and down with it ([`eave_rise`]). A lock whose host is gone goes.
 pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model, redrawn: bool, followed_roofs: &crate::pick_walls::Roofs) {
     let m = &s.model;
     let mut changes: Vec<(Id, Soffit)> = Vec::new();
@@ -322,6 +334,8 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model, redrawn: bool
         crate::ids::Changed::Ids(ids) => Some(ids),
         crate::ids::Changed::All => None,
     };
+    // A level moved takes the eaves of its roofs with it, which it doesn't touch.
+    let levels = changed.as_ref().is_some_and(|ids| ids.iter().any(|id| matches!(m.elements.get(*id), Some(Element::Level(_)))));
     let soffits: Vec<Id> = m.lookup().rare("soffit").collect();
     for id in soffits {
         let Some(Element::Soffit(so)) = m.elements.get(id) else { continue };
@@ -329,6 +343,7 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model, redrawn: bool
             continue;
         }
         if let Some(ids) = &changed
+            && !levels
             && !ids.contains(&id)
             && !so.locks.iter().any(|k| before.elements.id(k.host).is_none_or(|h| ids.contains(&h)))
         {
@@ -408,6 +423,9 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model, redrawn: bool
                 // It would no longer close: it keeps the sketch it had, and the locks that are still true of it.
                 next.sketch.clone_from(&so.sketch);
                 next.locks = locks_kept(m, &next.sketch, &so.locks);
+            }
+            if let Some(by) = eave_rise(m, before, so, &next.locks) {
+                next.offset = crate::commands::micron_z(next.offset + by);
             }
         }
         if next != *so {
@@ -716,8 +734,20 @@ pub fn lines_of_loops(m: &Model, loops: &[Vec<Pick>], id_of: &dyn Fn(&serde_json
     Ok((out, picked, hosts))
 }
 
-/// The Height Offset From Level, from `level`, a soffit picked on `hosts` starts at: the underside of the roof at the first of
-/// them that is a level eave, so the soffit hangs at the roof and not at the level. None without one (only walls or rakes).
+/// How far under a roof's eave a new soffit of type `type_name`, sloped at `slope` degrees, starts: its thickness, plumb, so
+/// that its board is under the rafter tails it is nailed to and not inside the roof.
+fn eave_drop(m: &Model, type_name: &str, slope: f64) -> f64 {
+    m.types.soffit.get(type_name).map_or(0.0, |t| t.thickness) / slope.to_radians().cos().max(1e-6)
+}
+
+/// Where a new soffit of type `type_name`, sloped at `slope` degrees, starts under an eave whose underside is at `eave`: its
+/// underside, to the micron.
+pub fn under_eave(m: &Model, eave: f64, type_name: &str, slope: f64) -> f64 {
+    crate::commands::micron_z(eave - eave_drop(m, type_name, slope))
+}
+
+/// How high over `level` the underside of the roof is at the first of `hosts` that is a level eave: where the top of a soffit
+/// picked on them starts ([`under_eave`]). None without one (only walls or rakes).
 pub fn eave_offset(m: &Model, level: Guid, hosts: &[Lock]) -> Option<f64> {
     hosts.iter().find_map(|k| {
         let Some(Element::Roof(r)) = m.elements.id(k.host).and_then(|id| m.elements.get(id)) else { return None };

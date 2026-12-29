@@ -661,13 +661,19 @@ fn a_sheets_sections_and_elevations_are_lines_kept_through_a_zoom_a_pan_and_a_ho
     let id = sheet(&h);
     h.state_mut().open_sheet(Sheet::Paper(id));
     h.run();
-    let first = h.state().paper.kept().unwrap();
+    let first = h.state().paper.drawing().unwrap();
     assert!(!first.prims.iter().any(|p| matches!(p, Prim::Image { .. })), "nothing on it is a picture");
     // In the three looks, to look at: run with `BIMCRAFT_SHARP_DUMP` a folder.
     let dump = |h: &mut Harness<BimApp>, name: &str| {
         let Ok(folder) = std::env::var("BIMCRAFT_SHARP_DUMP") else { return };
         std::fs::create_dir_all(&folder).unwrap();
-        for (look, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui", true, true)] {
+        for (look, dark, light_canvas, dark_sheets) in [
+            ("light", false, false, false),
+            ("dark", true, false, false),
+            ("dark-ui", true, true, false),
+            ("dark-sheets", true, false, true),
+        ] {
+            h.state_mut().dark_sheets = dark_sheets;
             h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
             h.state_mut().light_canvas = light_canvas;
             h.run();
@@ -704,7 +710,7 @@ fn a_sheets_sections_and_elevations_are_lines_kept_through_a_zoom_a_pan_and_a_ho
     h.run();
     h.hover_at(at + vec2(120.0, 40.0));
     h.run();
-    assert!(Arc::ptr_eq(&first, &h.state().paper.kept().unwrap()), "drawn once for a state of the model");
+    assert!(Arc::ptr_eq(&first, &h.state().paper.drawing().unwrap()), "drawn once for a state of the model");
 }
 
 /// Thin Lines draws the lines past the cut one pixel wide, as it does the sheet's others.
@@ -794,7 +800,7 @@ fn a_sheets_hidden_line_and_wireframe_3d_views_are_lines() {
         let (vp, sheet) = on.unwrap();
         h.state_mut().open_sheet(Sheet::Paper(sheet));
         h.run();
-        let first = h.state().paper.kept().unwrap();
+        let first = h.state().paper.drawing().unwrap();
         let of = |d: &bimcraft_core::render::Drawing, image: bool| {
             let own = d.prims.iter().zip(&d.owners).filter(|(_, o)| **o == Some(vp));
             own.filter(|(p, _)| if image { matches!(p, Prim::Image { .. }) } else { matches!(p, Prim::Line { .. }) }).count()
@@ -810,7 +816,13 @@ fn a_sheets_hidden_line_and_wireframe_3d_views_are_lines() {
         let dump = |h: &mut Harness<BimApp>, name: &str| {
             let Ok(folder) = std::env::var("BIMCRAFT_SHARP_DUMP") else { return };
             std::fs::create_dir_all(&folder).unwrap();
-            for (look, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui", true, true)] {
+            for (look, dark, light_canvas, dark_sheets) in [
+                ("light", false, false, false),
+                ("dark", true, false, false),
+                ("dark-ui", true, true, false),
+                ("dark-sheets", true, false, true),
+            ] {
+                h.state_mut().dark_sheets = dark_sheets;
                 h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
                 h.state_mut().light_canvas = light_canvas;
                 h.run();
@@ -830,7 +842,7 @@ fn a_sheets_hidden_line_and_wireframe_3d_views_are_lines() {
         h.hover_at(r.left_top() - vec2(20.0, 0.0));
         h.run();
         dump(&mut h, "near");
-        assert!(Arc::ptr_eq(&first, &h.state().paper.kept().unwrap()), "{style}: drawn once for a state of the model");
+        assert!(Arc::ptr_eq(&first, &h.state().paper.drawing().unwrap()), "{style}: drawn once for a state of the model");
         fn widths(s: &egui::Shape, out: &mut Vec<f32>) {
             match s {
                 egui::Shape::LineSegment { points, stroke } if points[0].distance(points[1]) > 60.0 => out.push(stroke.width),
