@@ -154,7 +154,7 @@ pub(super) fn type_catalog(s: &mut Session, p: &Value) -> R {
     };
     let mut family = match (old, category) {
         (Some(f), _) => f.clone(),
-        (None, None) => Family::default(),
+        (None, None) => Family { category: Category::Generic, ..Family::default() },
         (None, Some(v)) => {
             let category: Category = serde_json::from_value(v.clone()).map_err(|e| bad(C, format!("`category`: {e}")))?;
             Family { category, ..Family::default() }
