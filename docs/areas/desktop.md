@@ -1704,6 +1704,7 @@ is on it, the middle of its stretch of wall within the snap's reach, a door swin
 facing out of it (Space flips them, as in a plan), a window at its type's sill. Before the click its shadow shows there: the box it
 would fill, as wide and tall as its type and as deep as the wall, drawn over the picture. Nothing is made again for it, so the view
 never waits on the cursor and a click is never lost to a picture being made. The click runs `door` or `window`, one undo step.
+In a section or an elevation they also set the height: [below](#doors-windows-and-components-in-sections-and-elevations).
 
 Move (MV), Copy (CO), Rotate (RO) and Mirror (MM, DM) work there too (`orbit/tools3d.rs`), through the same handlers as a plan's
 (`shift_selection`, `turn`, `reflect`). Their points are taken as the drawing tools take theirs, on the face under the cursor and
@@ -1733,7 +1734,7 @@ and another gives way to Modify, the status bar saying where it works. `tests/to
 
 ## Tools that pick by a view's camera
 
-Wall: Sweep, Wall: Reveal, Roof: Fascia, Gutter and Downspout, and the tools of Modify | Wall Sweeps and | Fascias take a place
+Wall: Sweep, Wall: Reveal, Roof: Fascia, Gutter and Downspout, the tools of Modify | Wall Sweeps and | Fascias, Door and Window take a place
 on the model as the view's camera sees it, so they work alike in the 3D view and in sections and elevations. They have one entry,
 `orbit/by_camera.rs`: a view gives it an `Aim` (the pointer's pixel, the surface under it, what the view shows, and how it sees,
 the core's `view3d::Sight`) and it does the hover, the paint and the click. Modify's pick of a sweep, a fascia or a gutter goes
@@ -1742,6 +1743,41 @@ through it too, with `Tab` going on to its wall or roof. A tool added to it work
 A section or an elevation offers only what it shows: an edge within its crop and depth, not behind its line, on a roof it doesn't
 hide. Of eaves on one line the nearer is taken. One that looks away from the view, or is seen end on, isn't offered, and a click on it
 says to use a view it faces. An eave hidden behind another roof or a wall is still offered, as in the 3D view.
+
+The end grips of a sweep picked are dragged there too, on a wall whose face looks at the view: the end goes to where the pointer's
+line of sight meets that face (`EndPath::on_line`), on a curved wall as well. `Esc` during the drag leaves the end where it was, the
+sweep still picked. Add/Remove Walls lights the sweep where a click would run it, in the error colour where it would be taken off;
+where that is the side of the wall a section or an elevation doesn't see, the click changes nothing and says so.
+
+In a plan the tools of a sweep or a fascia already picked work the same way: Add/Remove Walls, Modify Returns and Add/Remove
+Segments (`camera_hover_plan`, which looks straight down through `render::plan_camera`). What is picked stays picked from view to
+view, and a plan lights it along the wall's face (`sweep_ends::plan_lines`) or the roof's edges, whether or not it draws it
+(`paint_parts_in_plan`); the face a click would run the sweep along lights too, in the error colour where it would be taken off.
+A new sweep isn't placed in a plan, which doesn't say how high it goes.
+
+## Doors, windows and components in sections and elevations
+
+Door and Window place on the wall under the cursor where it faces the view (`On::face`): on one seen end on, or that the section
+cuts across, a click places nothing and says why. A click just off the wall, within the snap's reach of the shadow, still takes the
+last place; farther off the shadow goes. Here they set the height too, which the core works out (`opening_heights::stand`)
+and the command takes as `level` and `sill`. A door stands on the floor of the story the cursor is on, or of the one the wall
+starts on where the wall is too low over it. A window's middle follows the cursor. Within the snap's reach it takes its type's
+sill above the story, or the head or the sill of another door or window, whichever is nearer: one in the same wall, or in another
+that no wall hides from the view. Between those its sill rounds to the snaps' step, a whole inch (a half, a quarter zoomed in)
+in feet and inches; with Snaps Off it follows the cursor. It never leaves the wall. The shadow says the window's head and sill
+heights, and a dashed line goes to the neighbour it is level with. The heights of a view's openings are kept until the model changes.
+
+The Component tool places a work plane-based family there with Place on Face, on the face under the cursor (a dot marks where).
+Any other component stands on what is under it, which a section doesn't say, so it is placed in a plan or a 3D view.
+
+## Attach, Join Roofs and Paint in sections and elevations
+
+Attach Top/Base and Join Roofs take what the view shows under the cursor, a cut line first, passing over what they don't take
+(`pick_what` in `section.rs`); a click on nothing they take says so and the tool goes on. Paint and Remove Paint take the face
+seen there, as in the 3D view: a wall's, floor's or roof's own, or one face of a component (`BimApp::paint_seen`). Where
+the section cuts an element it shows no face, and a click there says so. The status bar says what was painted, and that only a 3D view
+shows it where the material has no surface pattern. A click made before the picture is drawn with the last one's paint waits
+for it. Paint started in another kind of view still opens the 3D view.
 
 ## Drawing tools in sections and elevations
 

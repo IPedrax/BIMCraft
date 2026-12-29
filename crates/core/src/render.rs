@@ -4117,6 +4117,21 @@ fn head_width(m: &Model, l: &crate::model::Level, t: &crate::elevation_types::Le
     text + marker + t.heading.text_offset[0].abs() as f32
 }
 
+/// The camera that looks straight down on a plan drawn through `view`: what the tools that pick by a view's camera are given in
+/// one. It keeps everything, whatever the plan cuts away.
+pub fn plan_camera(view: &View) -> Camera {
+    Camera {
+        azimuth: -90.0 - view.angle,
+        elevation: 90.0,
+        scale: view.scale,
+        target: [view.cx, view.cy, 0.0],
+        width: view.width,
+        height: view.height,
+        lens: None,
+        oblique: None,
+    }
+}
+
 /// The camera, and what it keeps, that show what section or elevation `id` sees through `view`.
 pub fn section_camera(m: &Model, id: impl Key, view: View) -> Option<(Camera, Clip)> {
     let v = m.section_geometry(id)?;
@@ -4222,9 +4237,10 @@ pub fn section_pick_all_of(m: &Model, work: &SectionWork, id: Id, view: View, pi
     Scene::section_pick_all(m, solids, (&cam, &clip, section_fine_of(m, id, view)), &Look::of(m, id), at)
 }
 
-/// The point of element `owner` that section or elevation `id`, drawn through `view`, shows at pixel `at` of its picture
-/// `pixels`: on the nearest of its surfaces the view keeps, a wall's sweeps and a roof's fascias and gutters with it. What
-/// tells which of those is under the pointer.
+/// The surface of element `owner` that section or elevation `id`, drawn through `view`, shows at pixel `at` of its picture
+/// `pixels`: the nearest of its surfaces the view keeps, a wall's sweeps and a roof's fascias and gutters with it. What
+/// tells which of those is under the pointer, and which of its faces: that one's name, as paint has it, empty where paint has no
+/// name for it; none where the section cuts the element, which shows no face of it there.
 pub fn section_surface(
     m: &Model,
     work: &SectionWork,
@@ -4232,14 +4248,30 @@ pub fn section_surface(
     (view, pixels): (View, View),
     owner: Id,
     at: (f64, f64),
-) -> Option<view3d::P3> {
+) -> Option<(view3d::Surface, Option<&'static str>)> {
     let (cam, clip) = section_camera(m, id, pixels)?;
     if !work.serves(m, id) {
         return None;
     }
     let solids = (&work.solids, &work.ranges, &work.placed[..], &work.boxes[..]);
-    let point = Scene::section_point(m, solids, (&cam, &clip, section_fine_of(m, id, view)), &Look::of(m, id), owner, at)?;
-    Some(point).filter(|p| p.iter().all(|v| v.is_finite()))
+    let on = Scene::section_face(m, solids, (&cam, &clip, section_fine_of(m, id, view)), &Look::of(m, id), owner, at)?;
+    Some(on).filter(|(s, _)| s.at.iter().chain(&s.normal).all(|v| v.is_finite()))
+}
+
+/// Whether section `id` cuts something at pixel `at` of `pixels`: what shows there is the cut, whatever has a face just beyond it (the
+/// mitred end of a wall that meets the one cut lies on that one's).
+pub fn section_cuts_at(m: &Model, work: &SectionWork, id: Id, (view, pixels): (View, View), at: (f64, f64)) -> bool {
+    let cut = |owner| section_surface(m, work, id, (view, pixels), owner, at).is_some_and(|(_, face)| face.is_none());
+    let mut owners: Vec<Id> = section_pick_all_of(m, work, id, view, pixels, at).iter().map(|c| c.id).collect();
+    owners.sort_unstable();
+    owners.dedup();
+    owners.into_iter().any(cut)
+}
+
+/// Whether a face painted with material `name` looks painted in a section or an elevation, which draws a surface's pattern and not its
+/// colour or its picture.
+pub fn paint_shows_in_section(m: &Model, name: &str) -> bool {
+    m.materials.get(name).is_some_and(|x| surfaces::patterned(m, x))
 }
 
 /// What section or elevation `id` sees past its line through `view`, in hidden line: the
@@ -15527,6 +15559,18 @@ mod sweep_tests;
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_plans_camera_sees_a_point_where_the_plan_draws_it() {
+        for angle in [0.0, 30.0, -110.0] {
+            let view = super::View { scale: 0.07, cx: 1200.0, cy: -800.0, width: 900, height: 700, angle };
+            let cam = super::plan_camera(&view);
+            for q in [super::P2(0.0, 0.0), super::P2(5000.0, 300.0), super::P2(-2500.0, 4100.0)] {
+                let ((x, y), (u, v, _)) = (view.px(q), cam.project([q.0, q.1, 2400.0]));
+                assert!((f64::from(x) - u).abs() < 1e-3 && (f64::from(y) - v).abs() < 1e-3, "{angle}: {x} {y}, {u} {v}");
+            }
+        }
+    }
+
     use super::*;
     use crate::engine::Session;
     use crate::units::Units;

@@ -6357,6 +6357,10 @@ msgstr ""
 msgid "Choose Amendments…"
 msgstr ""
 
+#: crates/ui-egui/src/tool_views.rs:195
+msgid "Choose Place on Face in the Options Bar to place it on a face here, or open a plan or a 3D view."
+msgstr ""
+
 #: crates/ui-egui/src/adaptive_view.rs:1000
 #: crates/ui-rune/src/ui/family/adaptive.rs:490
 msgid "Choose Point and click on the work plane."
@@ -6625,6 +6629,10 @@ msgstr "单击体量的一个面：墙立于其上。"
 #: crates/ui-egui/src/workplane.rs:588
 msgid "Click a face of the model for the work plane. Esc goes back to the dialog."
 msgstr "点击模型的一个面作为工作平面。按 Esc 返回对话框。"
+
+#: crates/ui-egui/src/lib.rs:11725
+msgid "Click a face to paint it with the material in the Options Bar."
+msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:2660
 #: crates/ui-egui/src/lib.rs:11717
@@ -7261,6 +7269,10 @@ msgstr "单击镜像轴的终点。"
 #: crates/ui-egui/src/structure.rs:50
 msgid "Click the end of the run. Esc stops the chain."
 msgstr "单击线路的终点。按 Esc 停止连续绘制。"
+
+#: crates/ui-egui/src/lib.rs:11498
+msgid "Click the face of a wall, a floor, a ceiling or a roof to place it there."
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:11861
 msgid "Click the first corner of the mass's footprint."
@@ -16569,6 +16581,10 @@ msgstr ""
 msgid "Head Height"
 msgstr ""
 
+#: crates/ui-egui/src/orbit/openings.rs:210
+msgid "Head Height {}"
+msgstr ""
+
 #: crates/ui-egui/src/levelheads.rs:156
 msgid "Head at the left of {}"
 msgstr ""
@@ -25508,6 +25524,18 @@ msgstr "油漆"
 msgid "Paint (PT): lay a material, and its texture, over the face you click in the 3D view"
 msgstr "油漆 (PT)：在三维视图中为您单击的面铺上材质及其纹理"
 
+#: crates/ui-egui/src/lib.rs:10401
+msgid "Paint (PT): lay a material, and its texture, over the face you click in the 3D view, a section or an elevation"
+msgstr ""
+
+#: crates/ui-egui/src/orbit.rs:2483
+msgid "Painted with {}."
+msgstr ""
+
+#: crates/ui-egui/src/orbit.rs:2486
+msgid "Painted with {}. It has no surface pattern, which is all this view shows of a material: a 3D view shows its color."
+msgstr ""
+
 #: crates/ui-egui/src/dock.rs:1011
 #: crates/ui-egui/src/lib.rs:7566
 #: crates/ui-egui/src/presets.rs:515
@@ -27706,6 +27734,14 @@ msgstr ""
 msgid "Point angle to true north"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:11489
+msgid "Point at a wall that faces the view: the door shows on the story under the cursor. Click to place it; Space flips it; Esc stops."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:11494
+msgid "Point at a wall that faces the view: the window follows the cursor, and lines up with the heads and sills near it. Click to place it; Space flips it; Esc stops."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:11491
 msgid "Point at a wall: the opening shows where a click puts it. Space flips it; Esc stops."
 msgstr ""
@@ -29619,6 +29655,10 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:10421
 msgid "Remove Paint"
 msgstr "移除油漆"
+
+#: crates/ui-egui/src/lib.rs:10405
+msgid "Remove Paint: take the paint off the face you click in the 3D view, a section or an elevation"
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:10420
 msgid "Remove Paint: take the paint off the face you click in the 3D view"
@@ -33334,6 +33374,10 @@ msgstr "窗台"
 #: crates/core/src/family.rs:495
 msgid "Sill Height"
 msgstr "窗台高度"
+
+#: crates/ui-egui/src/orbit/openings.rs:219
+msgid "Sill Height {}"
+msgstr ""
 
 #: crates/ui-egui/src/framing_diagram.rs:57
 #: crates/ui-egui/src/properties.rs:2416
@@ -37262,6 +37306,10 @@ msgstr ""
 msgid "The page, the colours and the format's own settings"
 msgstr ""
 
+#: crates/ui-egui/src/orbit.rs:2481
+msgid "The paint is off that face."
+msgstr ""
+
 #: crates/ui-egui/src/presets.rs:441
 msgid "The palettes, the tabs, the panels and the tools shown, the profile and the layout, kept under this name"
 msgstr ""
@@ -37814,6 +37862,10 @@ msgstr ""
 msgid "The section box is a 3D view's: open one first."
 msgstr ""
 
+#: crates/ui-egui/src/orbit.rs:2467
+msgid "The section cuts it there, and a cut has no face to paint: click a face it shows beyond the line."
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:2727
 msgid "The section each role's members take, by role."
 msgstr ""
@@ -37983,6 +38035,10 @@ msgstr ""
 
 #: crates/ui-egui/src/site/flat.rs:468
 msgid "The survey's height that the project's zero stands at: the ground is made that much lower"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/sweep_edit.rs:424
+msgid "The sweep runs on the other side of this wall: click the wall in a view of that side, in a plan or in a 3D view."
 msgstr ""
 
 #: crates/ui-rune/src/discipline/framing_system.rs:172
@@ -38906,6 +38962,10 @@ msgstr ""
 
 #: crates/ui-egui/src/orbit/sweeps.rs:103
 msgid "This wall already has this sweep there."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/openings.rs:230
+msgid "This wall doesn't face this view: place it in an elevation or a section the wall faces, in a plan or in a 3D view."
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:4486

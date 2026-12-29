@@ -4867,11 +4867,15 @@ impl BimApp {
             self.typed.clear();
             self.schedule_escape();
             // A custom fill pattern picked is brought back, as Underlay Settings' Move or Rotate is stopped.
-            // A tag's leader's grip is let go. A pattern picked is let go of first, its element staying selected.
+            // A tag's leader's grip or a sweep's end is let go. A pattern picked is let go of first, its element staying selected.
             let picked = matches!(self.tool, Tool::Modify) && self.picked_pattern().is_some();
             if picked {
                 (self.pattern_picked, self.status) = (None, Status::default());
-            } else if !self.cancel_tag_grip() && !self.cancel_pattern_pick() && !self.cancel_underlay_edit() {
+            } else if !self.orbit.drop_sweep_grip()
+                && !self.cancel_tag_grip()
+                && !self.cancel_pattern_pick()
+                && !self.cancel_underlay_edit()
+            {
                 // Check Guards, Find/Replace and Spelling stand beside the drawing: a tool in hand is put down before they close.
                 if matches!(self.tool, Tool::Modify) && self.guard_check.is_some() {
                     self.guard_check = None;
@@ -5641,8 +5645,8 @@ impl BimApp {
         if tool == Tool::Trim(None) && self.corner_selected() {
             return;
         }
-        // Paint works in the 3D view: open it, as the tool asks.
-        if matches!(tool, Tool::Paint | Tool::Unpaint) && self.sheet != Sheet::View3D {
+        // Paint works in the 3D view, in sections and in elevations: from another, open the 3D view, as the tool asks.
+        if matches!(tool, Tool::Paint | Tool::Unpaint) && !matches!(self.sheet, Sheet::View3D | Sheet::Section(_)) {
             self.open_sheet(Sheet::View3D);
         }
         // Scale asks first whether there's anything here it takes, and then how.
@@ -5880,7 +5884,7 @@ impl BimApp {
         self.selection.iter().copied().filter(can).collect()
     }
 
-    /// Attach Top/Base's pick, in a plan or the 3D view: the selected walls and columns onto roof or floor `id`, then Modify, them
+    /// Attach Top/Base's pick, in every view of the model: the selected walls and columns onto roof or floor `id`, then Modify, them
     /// still selected. A toposolid takes walls' bases alone: the ground they stand on.
     pub(crate) fn attach_to(&mut self, id: Id) {
         let field = if self.attach_base { "attach_base" } else { "attach_top" };
@@ -5900,7 +5904,7 @@ impl BimApp {
         }
     }
 
-    /// Join Roofs' pick, in a plan or the 3D view: the selected roof runs into roof `host`, then Modify, it still selected. What
+    /// Join Roofs' pick, in every view of the model: the selected roof runs into roof `host`, then Modify, it still selected. What
     /// can't be joined says what to pick instead, and the tool stays on.
     pub(crate) fn join_roof_to(&mut self, host: Option<Id>) {
         use bimcraft_core::model::RoofJoinRefusal as Why;
@@ -6052,7 +6056,7 @@ impl BimApp {
     /// hand with it. With doors and windows selected, it steps each through all its family can turn.
     fn opening_space(&mut self) -> bool {
         match self.tool {
-            Tool::Door | Tool::Window if self.plan_level().is_some() => return self.place_space(self.tool == Tool::Door),
+            Tool::Door | Tool::Window if self.tool_works_in(self.sheet) => return self.place_space(self.tool == Tool::Door),
             Tool::Modify if self.sketch.is_none() => {
                 let ids = self.flippable();
                 if ids.is_empty() {
@@ -10456,11 +10460,12 @@ impl BimApp {
                     }
                 }
             });
-            let tip = msg!("Paint (PT): lay a material, and its texture, over the face you click in the 3D view");
+            let tip =
+                msg!("Paint (PT): lay a material, and its texture, over the face you click in the 3D view, a section or an elevation");
             if big_button(ui, Icon::Paint, "Paint", self.tool == Tool::Paint, tip).clicked() {
                 self.set_tool(Tool::Paint);
             }
-            let tip = msg!("Remove Paint: take the paint off the face you click in the 3D view");
+            let tip = msg!("Remove Paint: take the paint off the face you click in the 3D view, a section or an elevation");
             if big_button(ui, Icon::Unpaint, "Remove Paint", self.tool == Tool::Unpaint, tip).clicked() {
                 self.set_tool(Tool::Unpaint);
             }
@@ -11060,8 +11065,13 @@ impl BimApp {
     }
 
     /// Whether the family the Component tool places is work plane-based.
-    fn placing_on_work_plane(&self) -> bool {
+    pub(crate) fn placing_on_work_plane(&self) -> bool {
         self.placing().is_some_and(|(f, _)| self.session.model.families.get(&f).is_some_and(|f| f.work_plane_based))
+    }
+
+    /// Whether the Component tool places its family on the face clicked: a work plane-based one, with Place on Face.
+    pub(crate) fn placing_on_a_face(&self) -> bool {
+        matches!(self.tool, Tool::Component) && self.place_on_face && self.placing_on_work_plane()
     }
 
     /// The Options Bar's Prefer: which of a wall's lines a click over it measures to, while a dimension is made and while its
@@ -11147,7 +11157,10 @@ impl BimApp {
             self.place_on_face = true;
         }
         if self.place_on_face {
-            ui.checkbox(&mut self.rotate_after, t("Rotate after placement"));
+            // Rotate doesn't turn it in a section or an elevation.
+            if !matches!(self.sheet, Sheet::Section(_)) {
+                ui.checkbox(&mut self.rotate_after, t("Rotate after placement"));
+            }
             return;
         }
         let level = self.plan_level().and_then(|l| self.session.model.level(l).map(|l| l.name.clone())).unwrap_or_default();
@@ -11266,6 +11279,7 @@ impl BimApp {
         let at = params["at"].as_array().and_then(|a| Some(P2(a.first()?.as_f64()?, a.get(1)?.as_f64()?)));
         let Some(made) = self.run("component", params) else { return };
         if self.rotate_after
+            && !matches!(self.sheet, Sheet::Section(_))
             && let (Some(id), Some(at)) = (made["id"].as_u64(), at)
         {
             self.selection = vec![id];
@@ -11545,6 +11559,19 @@ impl BimApp {
             (Sheet::View3D, Tool::Door | Tool::Window) => {
                 return msg!("Point at a wall: the opening shows where a click puts it. Space flips it; Esc stops.");
             }
+            (Sheet::Section(_), Tool::Door) => {
+                return msg!(
+                    "Point at a wall that faces the view: the door shows on the story under the cursor. Click to place it; Space flips it; Esc stops."
+                );
+            }
+            (Sheet::Section(_), Tool::Window) => {
+                return msg!(
+                    "Point at a wall that faces the view: the window follows the cursor, and lines up with the heads and sills near it. Click to place it; Space flips it; Esc stops."
+                );
+            }
+            (Sheet::Section(_), Tool::Component) if self.placing_on_a_face() => {
+                return msg!("Click the face of a wall, a floor, a ceiling or a roof to place it there.");
+            }
             (Sheet::View3D, Tool::Move(None) | Tool::Copy(None)) => {
                 return msg!("Click the base point on the model. Turned to a side with the triad, points go up and down as well as along.");
             }
@@ -11769,6 +11796,9 @@ impl BimApp {
             Tool::DetailGroup | Tool::ModelGroup => msg!("Click where the group's origin goes."),
             Tool::RepeatingDetail(None) => msg!("Click where the repeating detail starts."),
             Tool::RepeatingDetail(Some(_)) => msg!("Click where it ends: the group repeats along the line every spacing."),
+            Tool::Paint if matches!(self.sheet, Sheet::Section(_)) => {
+                msg!("Click a face to paint it with the material in the Options Bar.")
+            }
             Tool::Paint => msg!("Click a face to paint it with the material in the Options Bar; the 3D view orbits as ever."),
             Tool::Unpaint => msg!("Click a painted face to take its paint off."),
             Tool::Dimension(_, refs) if refs.is_empty() => {
