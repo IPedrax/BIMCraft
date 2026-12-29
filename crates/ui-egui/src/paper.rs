@@ -20,7 +20,9 @@ use crate::browser::{BrowserDrag, DragPlace};
 use crate::canvas::{PICK, Place, SNAP, click_modifiers, paint};
 use crate::lang::{t, tf};
 use crate::pictures;
+use crate::retained::{self, Retained, Shown};
 use crate::style::pal;
+use crate::view_worker::{Cancel, Latest};
 use crate::{BimApp, SCHEDULES, Sheet, Status, Tool};
 
 /// A viewport's title being dragged by hand: the viewport, its type, its type's offset when picked up, and the paper point
@@ -48,10 +50,77 @@ pub struct Papers {
     lost: Vec<(Id, split::Left, bool)>,
     /// What the viewport shown in Properties leaves of its schedule, worked out once a change.
     left: Option<(Arc<Model>, Id, Option<split::Left>)>,
+    /// The drawing as the card draws it, and the zoom it is shown at, since when.
+    layers: Vec<Layer>,
+    zoom: Option<(f32, f64)>,
+    /// Who makes the layers for the zoom and the tints they are shown at.
+    work: Option<Latest<SheetJob, Vec<retained::Made>>>,
     drag: Option<P2>,
     title_drag: Option<TitleDrag>,
     /// The rebar detail on screen between frames: drawn once a change, as a sheet is.
     pub(crate) detail: Option<(Arc<Model>, Id, Arc<Drawing>)>,
+}
+
+/// What of a sheet the card draws at once, in the drawing's order: its primitives up to a picture, kept on the card, or the
+/// picture (which of the sheet's), a texture egui draws.
+enum Layer {
+    Kept(Arc<Drawing>, Box<Retained>),
+    Picture(Arc<Drawing>, usize),
+}
+
+/// A sheet's layers' triangles asked of a worker.
+struct SheetJob {
+    pipeline: Arc<retained::Pipeline>,
+    layers: Vec<Arc<Drawing>>,
+    look: retained::Look,
+    selected: Vec<Id>,
+    hovered: Option<Id>,
+}
+
+fn sheet_job(job: SheetJob, cancel: &Cancel) -> Option<Vec<retained::Made>> {
+    let SheetJob { pipeline, layers, look, selected, hovered } = job;
+    layers.into_iter().map(|d| retained::make(&pipeline, d, look, &selected, hovered, &|| cancel.cancelled())).collect()
+}
+
+/// More pictures than this and the sheet is drawn by egui whole: each cuts it in two.
+const MOST_PICTURES: usize = 64;
+
+/// How long after its last step a zoom has stopped, seconds: the sheet is then made for where it stopped.
+const ZOOM_STOPS: f64 = 0.12;
+
+/// `d` cut into layers at its pictures, what `before` kept handed on in order: an edit changes little of a sheet. Empty, too many.
+fn layers(d: &Arc<Drawing>, before: Vec<Layer>) -> Vec<Layer> {
+    let mut before = before.into_iter().filter_map(|l| match l {
+        Layer::Kept(_, kept) => Some(kept),
+        Layer::Picture(..) => None,
+    });
+    let pictures: Vec<usize> = (0..d.prims.len()).filter(|i| matches!(d.prims.get(*i), Some(Prim::Image { .. }))).collect();
+    if pictures.is_empty() {
+        return vec![Layer::Kept(Arc::clone(d), before.next().unwrap_or_default())];
+    }
+    if pictures.len() > MOST_PICTURES {
+        return Vec::new();
+    }
+    let part = |range: std::ops::Range<usize>| {
+        let mut part = Drawing::new(d.view);
+        part.prims = d.prims.get(range.clone()).unwrap_or_default().to_vec();
+        part.owners = d.owners.get(range.clone()).unwrap_or_default().to_vec();
+        part.parts = d.parts.get(range).unwrap_or_default().to_vec();
+        Arc::new(part)
+    };
+    let mut out = Vec::new();
+    let mut from = 0;
+    for (n, i) in pictures.into_iter().enumerate() {
+        if from < i {
+            out.push(Layer::Kept(part(from..i), before.next().unwrap_or_default()));
+        }
+        out.push(Layer::Picture(part(i..i + 1), n));
+        from = i + 1;
+    }
+    if from < d.prims.len() {
+        out.push(Layer::Kept(part(from..d.prims.len()), before.next().unwrap_or_default()));
+    }
+    out
 }
 
 impl Papers {
@@ -63,6 +132,94 @@ impl Papers {
         let left = split::left(model, id);
         self.left = Some((Arc::clone(model), id, left));
         left
+    }
+
+    /// Whether the zoom, `k` this frame, has stopped; until it has, a frame is asked for when it will have.
+    fn zoom_stopped(&mut self, ui: &Ui, k: f32) -> bool {
+        let now = ui.input(|i| i.time);
+        let since = match self.zoom {
+            Some((last, since)) if last == k => since,
+            Some(_) => now,
+            None => f64::NEG_INFINITY,
+        };
+        self.zoom = Some((k, since));
+        let left = ZOOM_STOPS - (now - since);
+        if left > 0.0 {
+            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(left.min(ZOOM_STOPS)));
+        }
+        left <= 0.0
+    }
+
+    /// Whether a worker is making layers.
+    #[cfg(test)]
+    pub(crate) fn at_work(&self) -> bool {
+        self.work.as_ref().is_some_and(Latest::busy)
+    }
+
+    /// Draws the sheet's layers where `at` puts them, from what the card keeps of them, and asks a worker for what they lack: at
+    /// another zoom once it has stopped, or gone too far to pass for it. The frame waits for none of it.
+    #[allow(clippy::too_many_arguments)]
+    fn paint_kept(
+        &mut self,
+        ui: &Ui,
+        pipeline: &Arc<retained::Pipeline>,
+        p: &egui::Painter,
+        at: Place,
+        selected: &[Id],
+        hovered: Option<Id>,
+        thin: bool,
+        pictures: &[TextureId],
+    ) {
+        for made in self.work.as_ref().and_then(Latest::take).into_iter().flatten() {
+            if let Some(kept) = self.layers.iter_mut().find_map(|l| match l {
+                Layer::Kept(d, kept) if made.of(d) => Some(kept),
+                _ => None,
+            }) {
+                kept.adopt(made);
+            }
+        }
+        // Without its worker a layer is made in the frame, from nothing.
+        if self.work.as_ref().is_some_and(|w| w.take_error().is_some()) {
+            for layer in &mut self.layers {
+                if let Layer::Kept(_, kept) = layer {
+                    **kept = Retained::default();
+                }
+            }
+        }
+        let (mut stale, mut far) = (false, false);
+        for layer in &mut self.layers {
+            match layer {
+                Layer::Kept(d, kept) => match kept.paint_sheet(ui.ctx(), pipeline, p, at, d, selected, hovered, thin) {
+                    Shown::Not => paint(p, at, d, selected, hovered, thin, &[]),
+                    Shown::Stale(k) => (stale, far) = (true, far || !retained::NEAR.contains(&k)),
+                    Shown::Exact => {}
+                },
+                Layer::Picture(d, n) => paint(p, at, d, selected, hovered, thin, pictures.get(*n..).unwrap_or_default()),
+            }
+        }
+        let still = self.zoom_stopped(ui, at.k);
+        if !stale {
+            return;
+        }
+        let wake = ui.ctx().clone();
+        let work = self.work.get_or_insert_with(|| Latest::new(sheet_job, move || wake.request_repaint()));
+        // One at a time, for where the sheet is when it starts.
+        if !work.busy() && (still || far) {
+            let layers = self.layers.iter().filter_map(|l| match l {
+                Layer::Kept(d, _) => Some(Arc::clone(d)),
+                Layer::Picture(..) => None,
+            });
+            work.request(SheetJob {
+                pipeline: Arc::clone(pipeline),
+                layers: layers.collect(),
+                look: retained::Look::sheet(ui.ctx(), p, at, thin),
+                selected: selected.to_vec(),
+                hovered,
+            });
+        }
+        // One that doesn't start is asked for again by the next frame.
+        let _ = work.start();
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(16));
     }
 }
 
@@ -237,7 +394,12 @@ impl BimApp {
             papers.sides.clear();
             let carried = |vp: Id| split::left(&model, vp).is_some_and(|l| l.next.is_none() && l.lines > 0);
             papers.lost = split::lost(&model, id).into_iter().map(|(vp, left)| (vp, left, carried(vp))).collect();
-            papers.drawn = Some((Arc::clone(&model), id, Arc::new(d)));
+            let d = Arc::new(d);
+            // Another sheet's are of another zoom: this one's first frame makes its own.
+            let before = std::mem::take(&mut papers.layers);
+            let same = papers.drawn.as_ref().is_some_and(|(_, last, _)| *last == id);
+            papers.layers = layers(&d, if same { before } else { Vec::new() });
+            papers.drawn = Some((Arc::clone(&model), id, d));
         }
         let Some((_, _, d)) = &papers.drawn else { return };
         let d = Arc::clone(d);
@@ -276,7 +438,8 @@ impl BimApp {
             hide: writing,
         };
         let drawn = |q: Pos2| ((q.x - at.origin.x) / at.k, (q.y - at.origin.y) / at.k);
-        let pick = |q: Pos2| d.pick(drawn(q), PICK / at.k);
+        // Through the drawing's grid: the pointer is looked under at every frame.
+        let pick = |q: Pos2| d.pick_all_kept(drawn(q), PICK / at.k).first().copied();
         let modify = self.tool == Tool::Modify;
         let hovered = local.map(|(x, y)| rect.min + vec2(x, y)).filter(|_| modify && self.paper.drag.is_none()).and_then(pick);
         self.note_grip_press(ui, &response);
@@ -344,7 +507,13 @@ impl BimApp {
         // lit as a note or a tag is, its white ground and its solid arrows would take one tint and the arrows be lost.
         let framed = |id: &Id| frames.iter().any(|f| f.id == *id);
         let lit: Vec<Id> = self.selection.iter().copied().filter(|s| !framed(s)).collect();
-        paint(&p, at, &d, &lit, hovered.filter(|h| !framed(h)), self.thin, &pictures);
+        let lit_hover = hovered.filter(|h| !framed(h));
+        match self.card.canvas() {
+            Some(pipeline) if !self.paper.layers.is_empty() => {
+                self.paper.paint_kept(ui, &pipeline, &p, at, &lit, lit_hover, self.thin, &pictures);
+            }
+            _ => paint(&p, at, &d, &lit, lit_hover, self.thin, &pictures),
+        }
         self.image_frames(&p, rect, &view, id, hovered);
         self.image_grip_overlay(ui, &p, rect, &view, id);
         // Rows on no sheet are said under their schedule, on screen and never on paper.
