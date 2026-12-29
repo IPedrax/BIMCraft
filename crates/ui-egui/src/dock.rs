@@ -1223,10 +1223,10 @@ impl BimApp {
 
     /// The rectangle the active view takes this frame: the pane its tab shows, or the column, row or cell it stands in.
     pub(crate) fn active_rect(&self) -> Rect {
-        if let Some((_, r)) = self.placements.iter().find(|(s, _)| *s == self.sheet) {
+        if let Some((_, r)) = self.placements.iter().find(|(s, _)| *s == self.tab_sheet()) {
             return *r;
         }
-        if let Some(f) = self.floating.iter().find(|f| f.sheet == self.sheet) {
+        if let Some(f) = self.floating.iter().find(|f| f.sheet == self.tab_sheet()) {
             return Rect::from_min_size(f.at, f.size);
         }
         self.tab_pane
@@ -1284,7 +1284,8 @@ impl BimApp {
             }
         }
         self.floating.clear();
-        self.front = if self.views.contains(&self.sheet) { self.sheet } else { self.views.last().copied().unwrap_or(self.sheet) };
+        let shown = self.tab_sheet();
+        self.front = if self.views.contains(&shown) { shown } else { self.views.last().copied().unwrap_or(shown) };
         self.arrange = if self.project_views() >= 2 { Arrange::Tile } else { Arrange::Tabs };
         self.reconcile_tabs();
     }
@@ -1319,7 +1320,8 @@ impl BimApp {
         }
         self.floating.clear();
         self.arrange = Arrange::Tabs;
-        self.front = if self.views.contains(&self.sheet) { self.sheet } else { self.views.last().copied().unwrap_or(self.sheet) };
+        let shown = self.tab_sheet();
+        self.front = if self.views.contains(&shown) { shown } else { self.views.last().copied().unwrap_or(shown) };
         self.reconcile_tabs();
     }
 
@@ -1465,7 +1467,7 @@ impl BimApp {
     /// or notch there was spent on making it so. The pointer only passing over it leaves the active view as it is, and so the
     /// tool in hand. Call between the window's title and its drawing.
     fn wake_floating(&mut self, ui: &Ui, sheet: Sheet) {
-        if sheet == self.sheet {
+        if sheet == self.tab_sheet() {
             return;
         }
         let rect = ui.available_rect_before_wrap();
@@ -1532,9 +1534,9 @@ impl BimApp {
     fn view_window_title(&mut self, ui: &mut Ui, sheet: Sheet, origin: Pos2, dock: bool, drag: bool) {
         let sense = if drag || crate::own_window::inside(ui) { Sense::click_and_drag() } else { Sense::click() };
         let (rect, back) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), sense);
-        let title = self.view_title(sheet);
+        let title = self.tab_name_through(sheet).unwrap_or_else(|| self.view_title(sheet));
         back.widget_info(|| WidgetInfo::labeled(Role::Label, true, &title));
-        let active = sheet == self.sheet;
+        let active = sheet == self.tab_sheet();
         let p = ui.painter();
         p.rect_filled(rect, CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, if active { pal().select_fill } else { pal().bar });
         p.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, pal().border));
@@ -1598,7 +1600,7 @@ impl BimApp {
     /// the active one, as in Revit.
     pub(crate) fn view_pane(&mut self, ui: &mut Ui, sheet: Sheet) {
         ui.push_id(("view", sheet), |ui| {
-            if sheet == self.sheet {
+            if sheet == self.tab_sheet() {
                 self.view_body(ui);
                 return;
             }
@@ -1607,7 +1609,7 @@ impl BimApp {
             // leaves behind (a camera fitted, the cursor) is put back as the active view had it.
             let rest = self.canvas.at_rest();
             let (canvas, view_rect) = (std::mem::replace(&mut self.canvas, rest), self.view_rect);
-            let active = std::mem::replace(&mut self.sheet, sheet);
+            let active = (std::mem::replace(&mut self.sheet, sheet), self.through.take());
             self.passive = true;
             ui.scope(|ui| {
                 ui.disable();
@@ -1615,7 +1617,7 @@ impl BimApp {
                 self.view_body(ui);
             });
             self.passive = false;
-            (self.sheet, self.canvas, self.view_rect) = (active, canvas, view_rect);
+            ((self.sheet, self.through), self.canvas, self.view_rect) = (active, canvas, view_rect);
             let activate = ui.interact(rect, ui.scope_id().with("activate"), Sense::click());
             if activate.clicked() {
                 // A schedule row under the first click both makes the view active and picks what the row lists; a click

@@ -123,6 +123,7 @@ mod motion;
 mod nested_tab;
 mod notes;
 mod objectstyles;
+mod onsheet;
 mod opening;
 mod orbit;
 mod own_window;
@@ -991,6 +992,9 @@ pub struct BimApp {
     classification: Option<classification::ClassificationManager>,
     /// The active view, which takes the tools: a tab of `views`, or one of `floating`.
     pub sheet: Sheet,
+    /// The sheet that view is edited on, when it was gone into there rather than opened in a tab of its own (`onsheet.rs`).
+    through: Option<onsheet::Through>,
+    surround: onsheet::Surround,
     pub tool: Tool,
     /// The selected elements, in the order they were picked.
     pub selection: Vec<Id>,
@@ -2929,6 +2933,8 @@ impl BimApp {
             placements: Vec::new(),
             tab_pane: Rect::NOTHING,
             passive: false,
+            through: None,
+            surround: onsheet::Surround::default(),
             pending_pick: None,
             schedule_views: HashMap::new(),
             pictures: Default::default(),
@@ -4107,7 +4113,7 @@ impl BimApp {
         self.dialog_answered(&ctx);
         self.poll_family_files(&ctx);
         self.watch_window(&ctx);
-        let view = self.view_title(self.sheet);
+        let view = self.view_title(self.tab_sheet());
         let title = match self.family_title() {
             Some(family) => format!("{family} · BIMCraft"),
             None => self.window_title(&view),
@@ -4218,7 +4224,7 @@ impl BimApp {
             let g = style::gap().max(4);
             let front = self.front;
             // A schedule's table keeps its rows clear of the tabs.
-            let table = matches!(self.sheet, Sheet::Schedule(_) | Sheet::Table(_));
+            let table = matches!(self.tab_sheet(), Sheet::Schedule(_) | Sheet::Table(_));
             let arranged = self.arrange != dock::Arrange::Tabs;
             if arranged {
                 // Every part is a window of its own with a header: the snapped columns and rows beside, and the tabbed pane in
@@ -4319,7 +4325,7 @@ impl BimApp {
 
     /// What the active view is drawn on: paper for a drawing, the desk round a sheet, a schedule's ground.
     fn backdrop(&self) -> Color32 {
-        match self.sheet {
+        match self.tab_sheet() {
             Sheet::Paper(_) => pal().desk,
             Sheet::Schedule(_) | Sheet::Table(_) => pal().surface,
             _ => canvas::color(render::PAPER),
@@ -4356,6 +4362,13 @@ impl BimApp {
         self.pane = self.view_rect;
         // The plan sets the cursor each frame it shows.
         self.canvas.cursor = None;
+        self.frame_through();
+        // On a sheet a view is drawn in the paper's own colours, whatever the canvas's are: white, but under Dark Sheets.
+        let ground = self.canvas.framed.filter(|_| !style::sheets_dark()).map(|_| (style::canvas_dark(), style::canvas_ground()));
+        if ground.is_some() {
+            style::set_canvas(false, None);
+        }
+        let leaves = self.double_click_leaves();
         match self.sheet {
             Sheet::Plan(key) | Sheet::Ceiling(key) if self.session.model.plan_level(key).is_some() => self.canvas(ui, key),
             Sheet::Plan(_) | Sheet::Ceiling(_) => {
@@ -4365,11 +4378,19 @@ impl BimApp {
             Sheet::Section(id) => self.section_view(ui, id),
             Sheet::Drafting(id) => self.drafting_view(ui, id),
             Sheet::Paper(id) => self.paper_view(ui, id),
+            Sheet::Table(id) if self.canvas.framed.is_some() => self.schedule_on_sheet(ui, id),
             Sheet::Schedule(_) | Sheet::Table(_) => self.schedule(ui),
             // A family document's views are its own (`family_central`).
             Sheet::Family(..) => {}
         }
         self.show_tool_cursor(ui);
+        if let Some((dark, ground)) = ground {
+            style::set_canvas(dark, ground);
+        }
+        if leaves && std::mem::take(&mut self.canvas.left) {
+            self.leave_view();
+            ui.ctx().request_repaint();
+        }
         // A view or a schedule let go over the views while no sheet is open has nowhere to go.
         if ui.input(|i| i.pointer.any_released())
             && ui.ui_contains_pointer()
@@ -4401,6 +4422,10 @@ impl BimApp {
     /// Follow what the last command removed: the selection, views of levels that are gone, and
     /// the contextual tab once its tool or selection is.
     fn tidy(&mut self) {
+        // A view edited on its sheet is finished when an edit, an undo or someone else took it, its viewport or the sheet away.
+        if !self.through_holds() {
+            self.leave_view();
+        }
         // The Options Bar's lengths, rewritten in the project's units when they change.
         let (from, to) = (self.units, self.session.model.units);
         if from != to {
@@ -4495,19 +4520,19 @@ impl BimApp {
             let floated = self.floating.last().map(|f| f.sheet);
             self.sheet = self.views.last().copied().or(floated).unwrap_or(Sheet::Plan(m.levels().first().map_or(0, |(id, _)| *id)));
         }
-        let floats = self.floating.iter().any(|f| f.sheet == self.sheet);
+        let tab = self.tab_sheet();
+        let floats = self.floating.iter().any(|f| f.sheet == tab);
         // The tab bar is never empty: the last view floating comes back to it.
         if floats && self.views.is_empty() {
-            let sheet = self.sheet;
-            self.floating.retain(|f| f.sheet != sheet);
-        } else if !floats && !self.views.contains(&self.sheet) {
-            self.views.push(self.sheet);
+            self.floating.retain(|f| f.sheet != tab);
+        } else if !floats && !self.views.contains(&tab) {
+            self.views.push(tab);
         }
-        if !self.floating.iter().any(|f| f.sheet == self.sheet) {
-            self.front = self.sheet;
+        if !self.floating.iter().any(|f| f.sheet == tab) {
+            self.front = tab;
         }
         if !self.views.contains(&self.front) {
-            self.front = self.views.last().copied().unwrap_or(self.sheet);
+            self.front = self.views.last().copied().unwrap_or(tab);
         }
         // A split without a window on an edge, or fewer than two views, is the tabbed view again.
         self.settle_arrange();
@@ -6697,6 +6722,8 @@ impl BimApp {
                     o.camera = Some(c.zoom(factor, (f64::from(c.width) / 2.0, f64::from(c.height) / 2.0)));
                 }
             }
+            // One typed in on its sheet zooms with it.
+            Sheet::Table(id) if self.through.is_some() => self.canvas.zoom(id, factor),
             Sheet::Schedule(_) | Sheet::Table(_) | Sheet::Family(..) => {}
         }
     }
@@ -6711,6 +6738,7 @@ impl BimApp {
                     ed.zoom_to_fit();
                 }
             }
+            Sheet::Table(id) if self.through.is_some() => self.canvas.fit(id),
             Sheet::Schedule(_) | Sheet::Table(_) => self.schedule_view().zoom = 1.0,
         }
     }
@@ -6764,6 +6792,8 @@ impl BimApp {
 
     /// Open a view in a tab, or bring its tab forward.
     pub(crate) fn open_sheet(&mut self, sheet: Sheet) {
+        // A view edited on its sheet is finished first.
+        self.leave_view();
         self.ac_remember(self.sheet);
         self.ac_remember(sheet);
         if matches!(sheet, Sheet::View3D | Sheet::Section(_)) {
@@ -6972,7 +7002,7 @@ impl BimApp {
         }
         if self.floats(sheet) {
             self.floating.retain(|f| f.sheet != sheet);
-            if self.sheet == sheet {
+            if self.tab_sheet() == sheet {
                 self.open_sheet(self.front);
             }
             self.settle_arrange();
@@ -6984,7 +7014,7 @@ impl BimApp {
         }
         self.views.retain(|v| *v != sheet);
         self.remove_tab(projects::TabOwner::Project(self.project_seq), sheet);
-        if self.sheet == sheet
+        if self.tab_sheet() == sheet
             && let Some(&last) = self.views.last()
         {
             self.open_sheet(last);
@@ -9294,7 +9324,7 @@ impl BimApp {
         });
         panel(ui, "Windows", |ui| {
             if big_button(ui, Icon::CloseInactive, "Close Inactive", false, "Close every view but this one").clicked() {
-                let active = self.sheet;
+                let active = self.tab_sheet();
                 self.views.retain(|v| *v == active);
                 self.floating.retain(|f| f.sheet == active);
                 let active_owner = self.project_seq;
@@ -10451,8 +10481,8 @@ impl BimApp {
             return;
         }
         // Nothing to set: Modify, and a paste being placed.
-        // Edit Group and a railing's Edit Hosts have their Finish there, whatever the tool.
-        let mode = self.editing_group().is_some() || self.railing_hosts.is_some();
+        // Edit Group, a railing's Edit Hosts and a view edited on its sheet have their Finish there, whatever the tool.
+        let mode = self.editing_group().is_some() || self.railing_hosts.is_some() || self.through.is_some();
         if self.context().is_none()
             && self.pipes_to_slope().is_empty()
             && self.box_selected().is_none()
@@ -10464,7 +10494,7 @@ impl BimApp {
             return;
         }
         // Over a schedule it would hide the controls of the grid, whose rows pick what a contextual tab is of; the ribbon names it.
-        if matches!(self.sheet, Sheet::Schedule(_) | Sheet::Table(_)) && self.tool == Tool::Modify {
+        if matches!(self.tab_sheet(), Sheet::Schedule(_) | Sheet::Table(_)) && self.tool == Tool::Modify {
             self.options_rect = Rect::NOTHING;
             return;
         }
@@ -11367,6 +11397,14 @@ impl BimApp {
         if let Some(hint) = self.railing_hosts_prompt() {
             return hint;
         }
+        if self.through.is_some() && self.tool == Tool::Modify && self.editing_group().is_none() {
+            return match self.sheet {
+                Sheet::Table(_) => msg!("Editing this schedule on its sheet: click a cell and type. Double click outside it to finish."),
+                _ => msg!(
+                    "Editing this view on its sheet: click to select, Tab for what's underneath, drag to box or to move. Double click outside it to finish."
+                ),
+            };
+        }
         match self.group_pick() {
             Some(groups::GroupPick::Add) if self.tool == Tool::Modify => {
                 return msg!("Add to Group: click a greyed element, or drag a box, to add it to the group. Esc or Add again stops.");
@@ -11405,7 +11443,7 @@ impl BimApp {
                 );
             }
             (Sheet::Paper(_), Tool::Modify) => {
-                return msg!("Click a view on the sheet to select it, drag it to move it, double-click it to open it.");
+                return msg!("Click a view on the sheet to select it, drag it to move it, double-click it to edit it here.");
             }
             (Sheet::Section(_), Tool::Modify) => {
                 return msg!("Click to select what the view cuts or sees; the middle button pans, the wheel zooms.");

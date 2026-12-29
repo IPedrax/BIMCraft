@@ -95,6 +95,7 @@ fn app_wide_tall(script: &str) -> Harness<'static, BimApp> {
 }
 
 fn harness_in(script: &str, step: f32, profile: crate::style::Profile, size: [f32; 2]) -> Harness<'static, BimApp> {
+    bimcraft_core::sheet::kept::HELD.store(true, std::sync::atomic::Ordering::Relaxed);
     let mut s = Session::new();
     s.script(script).unwrap();
     // The model a test starts on is what the window has open, not an unsaved change of the empty project before it.
@@ -4030,11 +4031,12 @@ fn place_view_puts_schedules_and_the_3d_view_on_sheets() {
     press_in_panel(&mut h, "Sheet Composition", "Place View");
     assert!(h.query_by_label("Schedule: Room Schedule").is_none() && h.query_by_label("Schedule: Door Schedule").is_some());
     key(&mut h, Key::Escape);
-    // A double click on the schedule opens it.
+    // A double click on the schedule goes into it there: the project's own by now, on the sheet's tab.
     let vp = ids(&h, "viewport")[0];
     let at = field(&h, vp, "at");
     double_click(&mut h, P2(at[0].as_f64().unwrap(), at[1].as_f64().unwrap()));
-    assert_eq!(h.state().sheet, Sheet::Schedule("room"));
+    let sheet = ids(&h, "sheet")[0];
+    assert_eq!((h.state().sheet, h.state().tab_sheet()), (Sheet::Table(schedules[0]), Sheet::Paper(sheet)));
 }
 
 #[test]
@@ -8480,6 +8482,7 @@ mod dock_policy;
 mod dormer_cut;
 mod downspout;
 mod draw;
+mod edit_on_sheet;
 mod electrical;
 mod export;
 mod family_browser;

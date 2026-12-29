@@ -3937,6 +3937,10 @@ msgstr "Voltar às penas com que um projeto começa"
 msgid "Back to the project ({}D)"
 msgstr "Voltar ao projeto ({}D)"
 
+#: crates/ui-egui/src/sketch.rs:2399
+msgid "Back to the sheet. A double click outside does the same"
+msgstr ""
+
 #: crates/ui-egui/src/fillpatterns.rs:775
 msgid "Back to the type"
 msgstr "Voltar ao tipo"
@@ -6839,6 +6843,10 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:11609
 msgid "Click a stretch of a grid line in a section, an elevation or the 3D view to take it off or put it back. Esc ends."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:11426
+msgid "Click a view on the sheet to select it, drag it to move it, double-click it to edit it here."
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:11408
@@ -12707,6 +12715,10 @@ msgstr ""
 msgid "Edit Vertices"
 msgstr "Editar vértices"
 
+#: crates/ui-egui/src/context.rs:187
+msgid "Edit View on Sheet"
+msgstr ""
+
 #: crates/ui-egui/src/editor/dimensions.rs:1379
 msgid "Edit Witness Lines"
 msgstr ""
@@ -12781,6 +12793,14 @@ msgstr "Editando grupo de detalhes"
 #: crates/ui-egui/src/groups.rs:255
 msgid "Editing model group"
 msgstr "Editando grupo de modelos"
+
+#: crates/ui-egui/src/lib.rs:11382
+msgid "Editing this schedule on its sheet: click a cell and type. Double click outside it to finish."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:11384
+msgid "Editing this view on its sheet: click to select, Tab for what's underneath, drag to box or to move. Double click outside it to finish."
+msgstr ""
 
 #: crates/ui-egui/src/classification.rs:376
 msgid "Edition"
@@ -14460,6 +14480,16 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:2348
 msgid "Finish Edit Mode: the profile, closed into loops, back to the sweep"
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:190
+#: crates/ui-egui/src/sketch.rs:2400
+msgid "Finish Editing Schedule"
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:189
+#: crates/ui-egui/src/sketch.rs:2400
+msgid "Finish Editing View"
 msgstr ""
 
 #: crates/core/src/model.rs:1397
@@ -24824,6 +24854,10 @@ msgstr "Abrir recente"
 #: crates/ui-egui/src/profile.rs:152
 msgid "Open View"
 msgstr "Abrir vista"
+
+#: crates/ui-egui/src/context.rs:188
+msgid "Open View in Its Own Tab"
+msgstr ""
 
 #: crates/ui-egui/src/coordination.rs:191
 msgid "Open Viewpoint"
@@ -37721,6 +37755,10 @@ msgstr "A chave de API salva está bloqueada: desbloqueie-a nas configurações 
 msgid "The scale"
 msgstr "A escala"
 
+#: crates/ui-egui/src/graphics.rs:720
+msgid "The scale it is placed at on this sheet. In its own tab the view is at {}."
+msgstr ""
+
 #: crates/ui-egui/src/schedgrid/exchange.rs:196
 msgid "The schedule's title"
 msgstr ""
@@ -38793,6 +38831,10 @@ msgstr ""
 
 #: crates/ui-rune/src/sched.rs:154
 msgid "This view is not drawn in this window yet."
+msgstr ""
+
+#: crates/ui-egui/src/onsheet.rs:169
+msgid "This view is turned on its sheet, so it opened in a tab of its own."
 msgstr ""
 
 #: crates/ui-egui/src/editor/groups.rs:418
@@ -68546,3 +68588,6 @@ msgstr "Em linha"
 #~ msgctxt "category-plural"
 #~ msgid "Graphic Legends"
 #~ msgstr ""
+#: crates/ui-egui/src/lib.rs:11388
+#~ msgid "Click a view on the sheet to select it, drag it to move it, double-click it to open it."
+#~ msgstr "Clique numa vista da folha para selecioná-la, arraste para movê-la, clique duas vezes para abri-la."

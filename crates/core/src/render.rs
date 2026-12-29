@@ -2923,6 +2923,7 @@ pub(crate) fn plan_shows(m: &Model, plan: impl Key) -> Vec<P2> {
     shows
 }
 
+/// `sheet::kept`'s `reach` takes of each element what this does: a kind that shows something more here shows it there too.
 fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
     // The plan's own guid says what it is: its graphics, range and annotation; its level is what it shows of the model.
     let level = m.plan_level(key).map_or(key, |l| m.guid(l));
@@ -3716,6 +3717,11 @@ impl SectionWork {
         Some(out)
     }
 
+    /// What the levels of `m`, the model it was made of, stretch over in plan.
+    pub(crate) fn level_extent(&self, m: &Model) -> Option<[P2; 2]> {
+        self.extent(m, &|| false)
+    }
+
     /// [`Model::model_extent`] of `m`, the model it was made of.
     /// Kept only when it is whole: a query cancelled part of the way sets nothing.
     fn extent(&self, m: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<[P2; 2]> {
@@ -3926,16 +3932,22 @@ pub fn section_fit_cancellable(
 /// laid out at: from its start to its end, past its lowest and highest heights, with room at each side for the widest level
 /// head there.
 pub(crate) fn section_extent(m: &Model, w: &SectionWork, id: impl Key, scale: f64, k: f32) -> Option<[P2; 2]> {
-    let bare = section_bare(m, w, id, &|| false)?;
+    let id = m.guid(id);
+    let bare = section_extent_bare(m, w, id)?;
     Some(HeadRoom::of(m, id).round(bare, f64::from(k) / scale))
 }
 
-/// What section or elevation `id` takes on paper at `scale` px per mm, along its line and up. Cropped, its crop is its middle:
-/// as much room either side for the heads of the levels in it, and over and under it for the grids that run past it
-/// ([`grids_past`]). Not cropped, [`section_extent`].
-pub(crate) fn section_on_paper(m: &Model, w: &SectionWork, id: impl Key, scale: f64) -> Option<[P2; 2]> {
+/// [`section_extent`] without the room of its level heads: the same at every scale.
+pub(crate) fn section_extent_bare(m: &Model, w: &SectionWork, id: impl Key) -> Option<[P2; 2]> {
+    section_bare(m, w, id, &|| false)
+}
+
+/// What cropped section or elevation `id` takes on paper at `scale` px per mm, along its line and up: its crop is its middle,
+/// with as much room either side for the heads of the levels in it, and over and under it for the grids that run past it
+/// ([`grids_past`]). None for one not cropped.
+pub(crate) fn section_crop_on_paper(m: &Model, id: impl Key, scale: f64) -> Option<[P2; 2]> {
     let v = m.section_geometry(id)?;
-    let Some([bottom, top]) = v.crop else { return section_extent(m, w, id, scale, 1.0) };
+    let [bottom, top] = v.crop?;
     let past = grids_past(m, id);
     let bare = [P2(0.0, bottom - past), P2(v.start.dist(v.end), top + past)];
     let more = HeadRoom::in_crop(m, id).evened(1.0 / scale, bare);
