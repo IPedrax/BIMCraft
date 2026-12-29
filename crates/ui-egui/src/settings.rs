@@ -1138,15 +1138,15 @@ impl BimApp {
                 self.two_fingers = f;
             }
         });
-        ui.label(RichText::new(t("In every view. A pinch always zooms, and so does a mouse wheel.")).small().color(pal().muted));
+        ui.label(RichText::new(t("A pinch zooms in every view, and so does a mouse wheel.")).small().color(pal().muted));
         ui.label(
             RichText::new(t("With Pan, hold Shift to orbit a 3D view with two fingers. Alt (Option on a Mac) and a drag pan every view."))
                 .small()
                 .color(pal().muted),
         );
-        if cfg!(not(target_os = "macos")) {
+        if !crate::scrolling::told() {
             ui.label(
-                RichText::new(t("Two fingers zoom where the system doesn't tell a trackpad from a mouse wheel."))
+                RichText::new(t("This system can't tell a trackpad from a mouse wheel, so two fingers zoom here."))
                     .small()
                     .color(pal().muted),
             );

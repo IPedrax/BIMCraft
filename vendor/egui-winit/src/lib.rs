@@ -29,8 +29,6 @@ pub mod clipboard;
 mod dropped_file;
 mod safe_area;
 mod window_settings;
-#[cfg(target_os = "windows")]
-pub mod windows_scroll;
 
 pub use window_settings::{WindowGeometry, WindowSettings};
 
