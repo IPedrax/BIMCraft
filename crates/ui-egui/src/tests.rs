@@ -45,6 +45,12 @@ fn app_at(script: &str, step: f32) -> Harness<'static, BimApp> {
     harness(script, step, crate::style::Profile::Rev)
 }
 
+/// The project's library as the Materials window shows it: with the changes that wait for its OK, while it is open.
+fn library<'a>(h: &'a Harness<BimApp>) -> &'a bimcraft_core::model::Model {
+    let app = h.state();
+    app.materials_dialog.as_ref().and_then(|d| d.shown()).unwrap_or(&app.session.model)
+}
+
 /// `app` in a window wide enough for a selected wall's Modify tab: at 1280 its panels fold into lists (Clipboard, Modify, View...),
 /// so the tests that press Rotate, Delete and the like on a selection use this one.
 fn wide(script: &str) -> Harness<'static, BimApp> {
@@ -1234,6 +1240,27 @@ fn the_wheel_zooms_about_the_cursor_and_the_middle_button_pans() {
         let s = h.state().screen(p);
         assert!(s.x.is_finite() && s.y.is_finite());
     }
+}
+
+#[test]
+fn a_long_zoom_keeps_the_point_under_the_cursor_on_a_canvas_of_a_fractional_size() {
+    // A display at 125% or 150% leaves the canvas a fraction of a point wide and high.
+    let mut h = harness_in(SAMPLE, 0.25, crate::style::Profile::Rev, [1280.7, 800.7]);
+    let p = P2(8000.0, 3500.0);
+    let at = h.state().screen(p);
+    h.hover_at(at);
+    for dy in [50.0, 50.0, -50.0, -50.0].repeat(5) {
+        h.event(Event::MouseWheel {
+            unit: MouseWheelUnit::Point,
+            delta: vec2(0.0, dy),
+            phase: TouchPhase::Move,
+            modifiers: Modifiers::NONE,
+            source: egui::MouseWheelSource::Unknown,
+        });
+        h.run();
+    }
+    let off = h.state().screen(p) - at;
+    assert!(off.length() < 0.5, "it slid by {off:?}");
 }
 
 #[test]
@@ -2751,7 +2778,8 @@ fn aligned_dimensions_pick_parallel_references_then_place_the_line() {
     let dims = ids(&h, "dimension");
     assert_eq!((dims.len(), field(&h, dims[0], "values")), (1, json!([7800.0])));
     assert_eq!(h.state().tool, Tool::Dimension(DimMode::Aligned, Vec::new()), "the tool stays on for the next one");
-    // A wall across the first isn't picked; centre lines are, where the cursor is on them.
+    // A wall across the first isn't picked; centre lines are, once Prefer names them.
+    h.state_mut().dim_prefer = bimcraft_core::dims::Prefer::WallCentrelines;
     click(&mut h, P2(0.0, 3000.0));
     click(&mut h, P2(4000.0, 0.0));
     click(&mut h, P2(8000.0, 3000.0));
@@ -5260,25 +5288,25 @@ fn the_materials_window_edits_the_projects_library() {
     // A new one, picked: its cut pattern, then its name.
     press(&mut h, "New");
     press(&mut h, "Custom");
-    assert!(h.state().session.model.materials.contains_key("Material 1"));
+    assert!(library(&h).materials.contains_key("Material 1"));
     h.get_by_role_and_label(Role::ComboBox, "Cut Foreground Pattern").click();
     h.run();
     press(&mut h, "Diagonal");
-    assert_eq!(h.state().session.model.materials["Material 1"].cut, Pattern::Diagonal);
+    assert_eq!(library(&h).materials["Material 1"].cut, Pattern::Diagonal);
     // How see-through it is, on its slider (a click on the slider's track, then its arrow keys).
-    assert_eq!(h.state().session.model.materials["Material 1"].transparency, 0);
+    assert_eq!(library(&h).materials["Material 1"].transparency, 0);
     h.get_by_role_and_label(Role::Slider, "Transparency").focus();
     h.run();
     key(&mut h, Key::ArrowRight);
     key(&mut h, Key::ArrowRight);
-    assert_eq!(h.state().session.model.materials["Material 1"].transparency, 2);
+    assert_eq!(library(&h).materials["Material 1"].transparency, 2);
     type_into(&mut h, "Name", "Oak");
     key(&mut h, Key::Enter);
-    let m = &h.state().session.model.materials;
+    let m = &library(&h).materials;
     assert!(m.contains_key("Oak") && !m.contains_key("Material 1"), "{:?}", m.keys().collect::<Vec<_>>());
     press(&mut h, "Delete");
-    assert!(!h.state().session.model.materials.contains_key("Oak"));
-    press(&mut h, "Close");
+    assert!(!library(&h).materials.contains_key("Oak"));
+    press(&mut h, "Cancel");
     assert!(h.query_by_label("Cut Foreground Pattern").is_none());
 }
 
@@ -5441,8 +5469,8 @@ fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
     assert_eq!(
         categories.len(),
-        57,
-        "with Downspouts, Fascias, Gutters, Soffits, Wall Sweeps, Keynotes, Areas, Revisions, Revision Clouds and the four carriers' fittings and irrigation's pipes, sprinklers, valves and zones"
+        58,
+        "with Downspouts, Fascias, Gutters, Soffits, Wall Sweeps, Keynotes, Areas, Revisions, Revision Clouds and the four carriers' fittings and irrigation's pipes, sprinklers, valves and zones, and stairs by storey"
     );
     assert!(categories.contains(&"wallsweep"));
     assert_eq!(categories.first().copied(), Some("area"));
@@ -8131,7 +8159,7 @@ fn the_materials_window_gives_a_material_a_texture_and_keeps_it_in_the_favorites
     press(&mut h, "Materials");
     // Brick, with its pattern; give it a tile's, of its own size and turned.
     press(&mut h, "Brick");
-    let texture = |h: &Harness<BimApp>| h.state().session.model.materials["Brick"].texture.clone();
+    let texture = |h: &Harness<BimApp>| library(h).materials["Brick"].texture.clone();
     assert_eq!(texture(&h).map(|t| t.kind.name()), Some("brick"));
     // The form is taller than the dialog's body in this window: its field is brought into view first.
     h.get_by_role_and_label(Role::ComboBox, "Texture").scroll_to_me();
@@ -8151,10 +8179,11 @@ fn the_materials_window_gives_a_material_a_texture_and_keeps_it_in_the_favorites
     assert!(h.state().status.error && texture(&h) == Some(t));
     // Kept in the Favorites, once, whatever it is now.
     pick(&mut h, Role::CheckBox, "Favorite Brick");
+    assert!(!file.exists(), "nothing is kept before OK");
+    press(&mut h, "OK");
     let kept = bimcraft_core::favorites::Favorites::read(&file).unwrap();
     assert_eq!(kept.materials["Brick"].material.texture.as_ref().map(|t| t.angle), Some(45.0));
     // And, from the Favorites window, into the project again, under another name, since it has that one.
-    press(&mut h, "Close");
     press(&mut h, "Favorites");
     press(&mut h, "Add to Project");
     assert_eq!(h.state().session.model.materials["Brick 2"].texture.as_ref().map(|t| t.angle), Some(45.0));
@@ -8203,7 +8232,7 @@ component {{\"family\": \"Table\", \"type\": \"1600 x 900\", \"at\": [3000, 3000
     }
     h.run();
     // Settings.
-    press(&mut h, "Close");
+    press(&mut h, "Cancel");
     press(&mut h, "File");
     press(&mut h, "Settings");
     h.run();
@@ -8439,6 +8468,7 @@ mod coordination;
 mod cowork;
 mod curtain;
 mod curtain_shapes;
+mod dark_sheets;
 mod detail_items;
 mod dialog;
 mod dimensions;
@@ -8679,6 +8709,7 @@ fn show_mass_hides_and_shows_the_masses_in_the_view_on_screen() {
 }
 
 mod reveals;
+mod ribbon_groups;
 mod roof_menu;
 mod sketch_ribbon;
 mod structure;
@@ -9683,6 +9714,7 @@ fn a_grids_type_is_chosen_in_the_type_selector_and_edited_in_its_type_properties
 mod background_grid;
 mod box_preview;
 mod stair_display;
+mod stair_tools;
 mod tag_drawn;
 
 mod extrusion_properties;
@@ -9775,8 +9807,11 @@ mod nested_families;
 mod plan_window;
 mod preview_visibility;
 mod select_instances;
+mod sheet_borders;
 mod sheet_fit;
 
+mod tool_tabs;
+mod topo_perf;
 mod view3d_tools;
 mod window_drag;
 
@@ -10043,7 +10078,8 @@ fn a_dimension_picked_over_a_wall_measures_to_the_line_prefer_names() {
     press(&mut h, "Annotate");
     press(&mut h, "Aligned");
     assert!(h.query_by_label("Prefer:").is_some(), "the Options Bar has Prefer");
-    assert_eq!(h.state().dim_prefer, bimcraft_core::dims::Prefer::WallCentrelines, "Revit's default");
+    assert_eq!(h.state().dim_prefer, bimcraft_core::dims::Prefer::CoreFaces, "it starts on the framing");
+    h.state_mut().dim_prefer = bimcraft_core::dims::Prefer::WallCentrelines;
     // Over the wall, between its lines: its centre line, to the grid.
     click(&mut h, P2(4000.0, 200.0));
     click(&mut h, P2(4000.0, 3000.0));
@@ -10074,8 +10110,9 @@ fn tab_over_a_wall_steps_through_its_core_and_layer_lines() {
             seen.push(r.face);
         }
     }
-    // The one a click would take first (the centre line, as Prefer says), then the rest, the core's and layers' among them.
-    assert_eq!(seen.first(), Some(&Face::Centre), "{seen:?}");
+    // The core's face, which Prefer names, is lit before Tab, so the first Tab goes to the nearest of the rest.
+    assert_eq!(h.state().dimension_reference_preview.map(|r| r.face), Some(Face::CoreLeft));
+    assert!(matches!(seen.first(), Some(Face::Centre | Face::Layer(_))), "{seen:?}");
     for f in [Face::Left, Face::Right, Face::CoreLeft, Face::CoreRight, Face::CoreCentre] {
         assert!(seen.contains(&f), "{f:?} in {seen:?}");
     }

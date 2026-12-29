@@ -5,7 +5,10 @@ Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the
 Levels have elevations, and each is a plane over its `extent` (`Model::level_extent`; without one, `Model::model_extent`):
 sections and elevations draw a level over as much of its extent as they see, and the 3D view outlines it, depth-tested and
 picked as the level; unselected, its two edges nearer the camera are left out. Its name goes on a `view3d::LevelHead`, an
-unseen vertical plane past the right end of its far edges, where an elevation marker family will stand. Selected alone, a
+unseen vertical plane past the right end of its far edges, where an elevation marker family will stand. The head is a size
+in the model, not on paper as a plan's is: its lettering is a hundredth of the largest level plane's diagonal tall, at least
+100 mm (`view3d::head_unit`), the same for every level and whatever the zoom, so it grows and shrinks with the model as the view
+zooms, and a section box doesn't shrink it. Selected alone, a
 level's ends in a section are grips (`Model::level_extent_along`) and so are its plane's edge middles in 3D
 (`geom::edge_grips`, `Camera::on_plane`); both run `modify {extent}`.
 A section or an elevation cropped shows its line's length and its crop's heights; uncropped, everything along its line
@@ -140,7 +143,7 @@ the run would have; a run with no room for its returns stays square. `start_offs
 the wall's start and end (`wall_sweep_extent`, Revit's drag of a sweep's end), measured along the face the sweep runs on
 (`sweeps::run_length`), which a corner's join takes past the location line; its returns go with its ends, and only an
 end at the wall's own end mitres. `wall_sweep` and `wall_sweep_extent` refuse offsets that leave the sweep no length; a wall
-shortened under them after is no error, and the sweep isn't built until it fits again. In the same way `wall_sweep` and `wall_sweep_set` refuse a horizontal sweep whose profile misses the wall's height, wholly over its top or under its base (`sweeps::on_wall`: a cornice on the top or a band hanging under the base touches it), and a wall lowered or raised after leaves it unbuilt, never floating, until it is on the wall again. `wall_sweep_set` changes a placed sweep as Revit's Wall Sweeps in Properties: its profile and type, Offset From Wall (`offset`), Offset From Level (`height`, or `along` of a vertical one), its face, flip and material, and its Comments and Mark, keeping its id and GUID. A vertical sweep (`vertical`, `along`: Revit's Vertical placement) runs up the face from the
+shortened under them after is no error, and the sweep isn't built until it fits again. In the same way `wall_sweep` and `wall_sweep_set` refuse a horizontal sweep whose profile misses the wall's height, wholly over its top or under its base (`sweeps::on_wall`: a cornice on the top or a band hanging under the base touches it), and a wall lowered or raised after leaves it unbuilt, never floating, until it is on the wall again. Both refuse a sweep where the wall has the same one in the same place (`WallSweep::doubles`: profile, type, face, offset, flip and height, or `along`, over some of the same length, whatever the material); a double from an older file stays, and can be moved or taken off. Wall: Sweep's click goes further, since a second one lands on the front of the first sweep: nearer than the profile is tall (`sweeps::lies_on`) it adds nothing and says so. `wall_sweep_set` changes a placed sweep as Revit's Wall Sweeps in Properties: its profile and type, Offset From Wall (`offset`), Offset From Level (`height`, or `along` of a vertical one), its face, flip and material, and its Comments and Mark, keeping its id and GUID. A vertical sweep (`vertical`, `along`: Revit's Vertical placement) runs up the face from the
 wall's base to its top where the location line is `along` from the wall's start, the profile's +y the wall's own way, both
 ends square (`sweeps::vertical`); it has no returns or offsets, never mitres, and isn't built while it stands past a
 shortened wall's end, rather than refusing the edit; a door's or window's hole its origin line crosses, more than
@@ -401,8 +404,9 @@ boundary + openings, level?, type?, offset?, slope?, arrow?}` makes one: `sketch
 Revit's Pick Roof Edges and Pick Walls, each loop a list of picks (`{roof, edge}`, `{wall, face?}` with `face` a wall's
 `exterior-finish` by default, `interior-finish` or a core face, or a drawn `[[x,y],[x,y]]`), each pick the line it lies on,
 trimmed to meet the next (`soffit::lines_of_loops`), so the roof's edges and the walls' outer faces make a ring with the
-house as its hole. Without `offset`, a soffit picked on a roof hangs at the underside of the first eave picked
-(`soffit::eave_offset`), else at its level. It slopes as a floor does: `slope` degrees along a slope `arrow`, or a sketch line with `defines_slope`
+house as its hole. Without `offset`, a soffit picked on a roof has its top at the underside of the first eave
+picked (`soffit::eave_offset`), its underside its thickness lower, plumb (`soffit::under_eave`), so the board is under the
+rafter tails; else it is at its level. It slopes as a floor does: `slope` degrees along a slope `arrow`, or a sketch line with `defines_slope`
 and `slope`, made into an arrow from its middle square across it into the outline (`soffit::arrow_of`); its slab is its
 thickness plumb over its underside, so thicker in plan by 1 / cos of the slope, and its slope is at most `MAX_SLOPE`, as a roof's.
 As Revit locks only the lines Pick Roof Edges and Pick Walls make, a line is locked only when it was picked (each pick of
@@ -414,6 +418,8 @@ eaves on one line); Edit Boundary keeps the locks of the lines it keeps (by thei
 and adds those `picked` names, and `modify {locks}` takes locks off, as Revit's padlock opens. After every command
 (`soffit::keep`, from the engine) a locked line is moved onto where its host is now and its neighbours run on along
 themselves to meet it again, so the soffit follows the roof and walls it was picked on; undo takes both back together. A
+soffit locked to an eave goes up and down with that eave (`eave_rise`: the roof's offset, its level or its slope changed),
+its height under the eave whatever it was: a typed height, or another type's thickness, doesn't unhook it. A
 soffit moved or redrawn by the command keeps only the locks that still hold; one the command made (a copy, a paste) keeps
 each lock that still lies along its host, takes the edge or face it lies along now (the roof copied with it), or lets go,
 and is never pulled back to the original's roof. A wall flipped keeps the soffit on the side it was on: the lock names the
@@ -427,17 +433,19 @@ Insert from File take it; groups don't (it follows its hosts). A floor plan draw
 passes through it and seen below the cut, down to the view depth; a ceiling plan draws it over the cut up to the range's
 top; the 3D view draws its slab in the ceiling colour; IFC writes an `IfcCovering` of `.USERDEFINED.` type `Soffit` with
 its covering quantities; schedules list it as "soffit". In the desktop, Roof: Soffit (under Roof, after Roof: Fascia) opens
-Create Soffit Boundary at once in a plan or a ceiling plan, with the Draw panel, Pick Walls and Pick Roof Edges: the roof
+Create Soffit Boundary at once in a plan or a ceiling plan, on Pick Roof Edges where the project has a roof, with the Draw
+panel, Pick Walls and Pick Roof Edges: the roof
 edge nearest the pointer (`soffit::roof_edge_near`, any edge, eave or rake) lights along its whole length in the
 pre-selection colour, a 6 px strip with a halo and no halftone, and a click puts a line on it; Finish sends the lines Pick
 Walls and Pick Roof Edges made as `picked` (a line drawn along an edge is not locked, as in Revit). Boundary Line and Slope
 Arrow head the Draw panel, as Revit's: Slope Arrow draws the sketch's arrow, tail then head, at the Options Bar's Slope, and
 Finish sends it as `arrow` and `slope` (Edit Boundary as a `modify` after). The Options Bar has the Height Offset From Level,
-which the first eave picked sets to its underside until a height is typed in that sketch (an eave picked at another height
+which the first eave picked sets, the board under it, until a height is typed in that sketch (an eave picked at another height
 says so; the next sketch starts at 0 again),
 and the Type Selector the soffit types; Finish makes it, and Edit Boundary redraws it. A wall picked across
 two roof edges that the eave between them already joins runs on to both, and they are cut there (`Sketch::close_on_roof`), so
-one eave's strip closes without trims. Started in a 3D view or a section, the tool says in the error box to open a plan. Revit's sketch padlocks: the line
+one eave's strip closes without trims. Finish says so when the soffit is outside the plan's view range
+(`render::soffit_in_range`), as most over the cut are. Started in a 3D view or a section, the tool says in the error box to open a plan. Revit's sketch padlocks: the line
 just picked and each line selected that lies along a roof's edge or a wall's face shows a padlock beside its middle, shut
 when locked (Pick Roof Edges' and Pick Walls' lines come in shut while the Options Bar's Lock is on; a drawn line comes in
 open), and what it lies along drawn dashed (`soffit::reference_of`); a click opens or shuts it, Finish locks the shut ones,
@@ -915,7 +923,25 @@ over the lower part until it meets that part's line, higher there than it need b
 `extra`, 200 mm, the most it allows) and within a going and a half; where it would not meet (an inner corner's flight
 running beside the other) a joining slope steeper than the lower line meets it instead (`railings::envelope`). A
 `gooseneck` runs level to the step and goes straight up or down there, the higher side running on over the lower by
-`extension`; `separate` ends each rail there. Two flights across each other, one less than the headroom over the other, are
+`extension`; `separate` ends each rail there. `raised` takes the rail level over the landing as high as the
+upper flight has it (`railings::levels`), running on into that flight as far as the corner, the easing and the cap there need,
+and drops it straight to the lower flight just before the landing, so no stretch both turns in plan and climbs. Only the rail the
+balusters go up to and those over it take that line: a rail under them keeps the landing's own height and steps at the flight. For
+a pipe handrail that must stay as high over the landing as over the steps, use `gooseneck` with the rail's `bend`.
+
+Each rail says how it meets the posts (`at_posts`). `over` runs on over them, a post coming up to its underside. `stops` ends it in
+the middle of the post where it would turn or step (`railings::ended_at_posts`): a flight's straight on its slope, a landing's level
+at the landing's own height, the newel that goes up to it running past the highest end by its `past` (60 mm); at a corner with no
+post the rail is mitred, at a step with none it ends there. `beside` runs on past them by its `offset`, a post coming up to its top.
+Its changes of slope are its `fitting`: `eased` makes each a curved fitting (`path::eased`: an easing 3.5 times the rail's depth in
+radius, or its `bend`, the turn to level 1.5 times, smaller where they don't fit), and posts and balusters go up to the curve;
+`mitred` is the same line sharp, or rounded by its `bend`; `usual` is eased where the rail is raised over landings, else mitred. A
+rail over the posts with a `cap` widens to a round cap that wide over each post it is level on (`railings/cap.rs`): the rail's own
+section turned about the post, one shape kept for the type. An end on a slope with a post is made level as far as its cap and
+easing reach; a post along a flight, or at a step, has no cap. In IFC a rail with caps is written as face sets.
+
+A rail that turns straight back on itself, round a well as narrow as nothing, ends square there
+(`path::MITRE`): a mitre would run off the building. Two flights across each other, one less than the headroom over the other, are
 warned of (`stairs::crowded`; `flights_overlap` and `warnings` in the stair's facts, "Flights overlap by" in the desktop in
 place of "Inside the rules"). Past a stair's flights, landings and winders the stair is no host; over a
 floor, a roof or a toposolid it is their top as the 3D view has it (`view3d::top_solids`: slopes, shape points and survey
@@ -954,8 +980,15 @@ element): a height the family can't be built at (that one is drawn plain), a fam
 under, or a top that may come out through a sloped rail (a true cut there is still to do). IFC has each as a face set of its
 own shape. Balusters may instead stand so many on each tread (`PostPart.per_tread`, `railings::on_treads`): spread evenly along
 the flight, the first one's face over the riser's, each tread the same; on landings and off the stair they keep their
-spacing. A railing's line down a stair's side is 50 mm in from its edge, so balusters meant to stand over an open stringer take
-an `offset` outward: 31 mm centres them on one 38 mm thick. A rail runs on, level, `extend_start` and `extend_end` past the
+spacing. Between the last on a tread and a post no farther off than they are apart (and a baluster's own width, where the post takes the
+next one's place), none is added; farther off, the gap is filled as on the treads. A railing's line down a stair's side is
+50 mm in from its edge, so balusters meant to stand over an open stringer take
+an `offset` outward: 31 mm centres them on one 38 mm thick. The newel at a stair's foot stands on the floor, its back to the first riser and the rails run on to
+it, or on the first tread: the railing's `newel_seat` (`railings/seat.rs`). Those at landings stand on them, or run down below them
+by the railing's `landing_drop`. Balusters of a family on one tread are of different heights: they `grow` at the `bottom`, built as
+high as the shortest with the foot of each run down the rest, so their turnings step up with the rail, or at the `top` as the family's
+`Height` has it, their turnings level with each other. Over a closed stringer the line of a railing with `over_stringer` (each
+new one; one of an older file stays where it was) runs along the middle of the board (`stairs::railing_inset`). A rail runs on, level, `extend_start` and `extend_end` past the
 railing's ends (`path::extended`). A profiled rail (`railings::profiled`, `profile_section`) is its profile's outlines swept:
 the profile's x across, to the left of the railing's line, its y up, and its origin at the rail's `height` on the rail's line
 (plus its `offset`), as Revit sweeps a rail's profile (its stock profiles hang from their origin, so their top is the
@@ -964,11 +997,45 @@ go up to it meet its underside, and the plan and IFC draw it (IFC as boxes along
 railing mirrors the profile. Holes in a profile are left out (a rail is closed). The sweep closes the ends of a section that
 isn't convex by ears (`geom::triangulate`), a convex one's by a fan. The profile must be the project's, a profile family,
 and of that type, or the type is refused; renaming the family or its type follows into the rail, and Purge keeps it. Its `height` is worked out, the top of its highest rail; a type
-without parts is the older one rail and balusters (`railings::stack`). Each part of a railing is the `index`th of its type's
+without parts is the older one rail and balusters (`railings::stack`). A rail says what it is for (`RailPart::role`: guard, handrail, both or neither; IFC has a guard as GUARDRAIL), so a commercial
+railing is two systems in one: a guard with its posts and infill, and a handrail `beside` them at its own height. A handrail
+standing off the guard, or along a wall, is carried by brackets (`RailPart::bracket`, `railings/brackets.rs`): an arm under it,
+turned up into it, at each post or `spacing` apart, with a plate on a wall `reach` away. A railing a wall
+carries stands as far in from the stair's edge whatever stringer is under it (`stairs::railing_inset`). They are parts of the rail they carry
+(`Part::bracket`), so a rail left out takes its brackets along. A handrail runs on past its stair (`RailPart::run_on`,
+`railings/ends.rs`): level past the top riser, so many treads at the slope past the bottom one, then into its wall, back into
+the guard's last post, or down to the floor. One along a line of its own ends where it was drawn. `run_on: "code"` in the `type` command, and "Set to Building Code" in Edit
+Railing, fill it from the building code's `handrails` section (`codes/handrails.rs`); the type keeps the numbers, so a project
+changes them and drawing a railing never reads the code. `railing` with `wall_type` gives each side of a stair the type it is
+due in one step: `wall_type` where a wall runs along the side, `type` where it is open (`railings/sides.rs`); a type with a
+handrail is flipped on the right side, so the handrail is over the steps on both. `middle_type` puts a handrail up the middle of
+each flight (`Railing::middle`) where the code's `reach` leaves some of the width out of reach. A railing up a multistorey
+stair is one element from the foot to the top on the side of the stair's well: `stairs::along_side` takes it round the well at each
+floor (`floor_turn`), the floor there a landing to it (`with_floors`). On the side people cross at the floors there is one for each
+storey (`Railing::storey`, `sides::by_storey`); a stair that grows a storey gets one there (`sides::risen`), and one whose storey is
+gone waits, drawn nowhere. `Railing::close_top` takes the well's railing on round the opening at the top floor, its handrail ending
+with the stair (`stairs::closing`). `ramp` and `stair` take `railings: {type, wall_type, …}` and make them in the same step. On a ramp a
+handrail runs on level at both ends, and a curb along the open edge is a rail as high as it is deep, standing on the ramp. A panel is a
+sheet or welded wires (`PanelPart::mesh`, `railings/mesh.rs`): plumb ones counted from where the bay begins, the others along the
+panel's bottom; 3D and IFC have each wire, a plan the sheet they stand in (`Piece::Mesh`). The types for public buildings
+(`railings/starters.rs`: guards of pickets, glass, mesh and perforated panels, a pipe railing, handrails for a wall, the middle of a wide stair and a ramp)
+are offered by the starter library and not put in new projects. A plan shows what the railing has in the storeys its level sees (`railings::between`). Each part of a railing is the `index`th of its type's
 part along it (`PartAt`: a rail's pieces, a post's or a baluster's places, a panel's bays), and the railing may change one
 apart from its type (`Railing::parts`, `railing_part`; in the desktop, Tab over the selected railing picks one, Delete
 leaves it out): left out of the pattern, a post's or a baluster's height, a rail run on further, its own material, its own
-values of parameters (`railings::edited`). Each kind is a category of its own, a subcategory of Railings in
+values of parameters (`railings::edited`). A change is kept with its place, not its number (`RailingPartEdit::place`,
+`railings/hand.rs`): the tread or landing it is on, or the railing's line, and how far along that. The part nearest there has
+it, so it stays when the type's spacing changes; where no part is near, the change is kept and waits. A post may be moved along
+(`moved`), taken out or added (`added`, `railing_part`'s `add`; in the desktop, Add Post Here in the right-click menu) one at a
+time: `build` puts these in before it lays out bays, balusters and rails, so they are spaced again between the posts there are.
+A landing may
+be joined apart from the type too (`Railing::junctions`, `railing_junction`, `railings/junction.rs`; Landings in Properties):
+another `transition`, another `fitting`. The railing's line is its type's but from half way along the flight before that landing
+to half way along the one after, where it is the line the type would make joined that way (`junction::spliced`). A host taken
+off a railing takes what was changed by hand on it along (`Railing::drop_hosts`). On a railing with a
+line of its own, a change stays where it stood when the line is redrawn or turned round (`railings::redrawn`). No two posts stand in
+one place and none past the railing's ends (`railings::check_posts`). A change whose part is gone waits, listed as `waiting`, until
+its part is back or `forget_waiting` lets it go. A file from before 50 has each change given the place of the part its number named (`railings::place_edits`). Each kind is a category of its own, a subcategory of Railings in
 Visibility/Graphics and Object Styles (`railingrail`, `railingpost`, `railingbaluster`, `railingpanel`; their solids tagged
 by `graphics::railing_tag`), and project parameters may be for them: an instance's value on the railing's part, a type's on
 its type's part. IFC has the railing as an `IfcRailing` made of its parts (`railings::ifc_class`): a rail an `IfcRailing`
@@ -1010,7 +1077,23 @@ treads between the boards; open, cut under the treads, the risers mitred to it; 
 stair's `swap_stringers` has them the other way round, so one type does for both hands, and mirroring or flipping a stair
 sets it, so the side that was open stays open. Past an open side a tread stands out `nosing_return`, its nosing (in its
 `finish_profile`) carried round that end and run back as far past the riser over it, with the `nosing_cove` under it
-(`stairs/treads.rs`). Winders and curved flights have the open side but no returns yet: their treads end flush. A landing over
+(`stairs/treads.rs`). Winders and curved flights have the open side but no returns yet: their treads end flush. Between closed
+stringers a type's `pan` makes its treads and landings pans of steel sheet that thick, filled level (`fill_material`), with
+`tread_thickness` the pan and its fill together and the riser a plate leaning out by the `nosing`; `stringer_web` and
+`stringer_flange` make its stringers channels, toes out, their depth square to the slope (`stairs/pan.rs`, kept with the shaped treads;
+the fill has a role of its own, `Role::Fill`, so 3D, sections and IFC give it its material). In Type Properties a steel pan stair is a Construction
+of its own, Steel Pan on Stringers (`stairtype.rs`): it shows the pan's, the plate's and the channels' rows and the Fill Material,
+leaves out the rows a pan has nothing for, and OK sends `construction` stringers with the sides closed and those sizes at 0; another
+Construction sends `pan` 0. A type's `strip_width` puts a contrast strip on every tread's and landing's front edge, `strip_setback` back from it, or with
+`strip_ends` on each flight's first and last step only (`stairs/strip.rs`): a thin solid (`Role::Strip`) of its `strip_material`,
+stopped between closed stringers, which plans draw as its two lines and IFC gives as a covering.
+The dialog's Contrast Strip group holds the strip's width and, once it has one, its setback, material and the first-and-last-
+step tick box. Number Stairs is in the Circulation panel's list and the Tools palette (`BimApp::number_stairs`); Dimension
+Stair is on Modify | Stairs and in a selected stair's right-click menu, in a plan, a section or an elevation
+(`BimApp::dimension_stair`); and a dimension's Properties have Show Steps where `stairs::measure::countable` says it has
+steps to count.
+`stairs::landing_stringers` leaves out the
+stretch of a landing's edge a flight meets, and mitres corners. A landing over
 an open side has its stringer under it, and the nosing and the cove go on round its edge there in one piece with the front the
 flight climbs onto, as far as the next flight (`stairs/trim.rs`, `fronts`; the cove where `landing_stringers` gives it a board
 to stand against). The nosing and the cove may each be drawn by a profile family (`nosing_profile`, `cove_profile`), carried along the
@@ -1020,7 +1103,8 @@ own, and its family's `Thickness` parameter, where it has one, is set to the tre
 every type. How far they reach sets the sizes the rules, the plans and the railings read (`trim::sized`, after any command that
 changed a family or a type). `nosing_material` and `cove_material` are theirs, the tread's and the riser's with none
 (`Solid::material`); a nosing with a material is a piece of its own with no profile drawn too. In IFC
-each that has its own material is an `IfcCovering .MOLDING.` of the stair's, with that material. A solid's part (`graphics::StairPart`: runs, risers, landings, supports, finishes, headroom), which a view's stair subcategories hide and
+each that has its own material is an `IfcCovering .MOLDING.` of the stair's, with that material. A section draws the structure, the finishes, the nosings and the
+coves apart, each in its material's cut pattern with a thin line round it (`render::stair_pieces`), but in coarse detail. A solid's part (`graphics::StairPart`: runs, risers, landings, supports, finishes, headroom), which a view's stair subcategories hide and
 override (Visibility/Graphics, `graphics::STAIR_SUBS`; Headroom, `stairs::clearance`, off until shown). A finish's front edge
 takes the type's `finish_profile` (`stairs::profiled`); its plan symbol, its `arrow`, `walk_start`, `cut_mark` and
 `walk_rounded`; a plan view may show every stair its own way (`stair_display`, `Graphics::stairs`): in the desktop, one Stair
@@ -1028,9 +1112,18 @@ Display row of a plan's Properties opens a dialog of By Type and the three level
 holds it too (`template {stairs}`, taken `from` a plan) and controls it as a setting of its own (`controls`' `stairs`,
 `Group::Stairs`, plans only, apart from its categories): a plan following it shows its stairs as it says and greys its row,
 and View Templates has the template's own Stair Display row. A stair's plan edges are
-references a dimension measures to (`Face::Edge`, `stairs::reference_edges`). IFC writes a stair's flights, landings, stringers
+references a dimension measures to (`Face::Edge`, `stairs::reference_edges`). Its flights' feet, heads and clear sides and the
+place its headroom is least are references by name (`Face::Stair`, `stairs/measure.rs`), which hold as risers come and go and
+which a section or an elevation measures too. A dimension with `steps` reads what lies between two of them, `12 risers at
+6 7/8" = 6' 10 1/2"`, or treads in plan, and only the length where the steps aren't of one size; a size that doesn't
+make the total as shown has one more decimal, or `±` in fractions of an inch; a count too long for its flight
+breaks onto two lines, then three, level beside a height, then leaves its length out (`render/dimensions.rs`, `numbers`). `stair_dimensions` places them
+all in a plan, a section or an elevation, and never one the view has. IFC writes a stair's flights, landings, stringers
 (`IfcMember .STRINGER.`) and finishes as its type builds them, with `Pset_StairCommon`, `Pset_StairFlightCommon`, the flights'
-lengths and `BIMCraft_Stair` (the stair and its type as JSON), which an import makes a stair again. `stair_storeys` makes a
+lengths and `BIMCraft_Stair` (the stair and its type as JSON), which an import makes a stair again. `stair_numbers` numbers the stairs, `Stair 1`,
+`Stair 2`, from the lowest up and in reading order; the number is the stair's Mark, so tags read it, and once stairs have
+numbers a new one gets the next, and so does a copy (`numbers::copied`, after every command) and each instance's of a group, the
+Mark varying by group instance (`stairs/numbers.rs`). `stair_storeys` makes a
 multistorey stair a stair for each storey; `stair_sketch {back}` makes a converted stair the stair it was (`Stair::unsketched`).
 A project's **building code** is the rules its stairs are held to (the codes, their sources, a project's own, XML, and the
 rule that every check is fast and spatial: [building codes](building-codes.md)): a new stair starts with its riser, going and

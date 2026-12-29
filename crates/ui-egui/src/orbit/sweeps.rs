@@ -15,6 +15,8 @@ use serde_json::Value;
 pub(crate) struct SweepAim {
     pub(crate) params: Value,
     pub(crate) tris: Vec<[P3; 3]>,
+    /// The wall has this sweep there already: a click would lay a second one over it.
+    pub(crate) there: bool,
 }
 
 impl BimApp {
@@ -71,7 +73,7 @@ impl BimApp {
         } else {
             json!({"walls": [hit.0], "profile": profile, "type": type_name, "height": height, "face": face})
         };
-        Some(SweepAim { params, tris: sweeps::preview(base, hit.0, &sweep) })
+        Some(SweepAim { params, tris: sweeps::preview(base, hit.0, &sweep), there: sweeps::lies_on(base, hit.0, &sweep).is_some() })
     }
 
     /// The sweep a click would add, halftone, over the picture.
@@ -95,6 +97,16 @@ impl BimApp {
             self.finish_placing();
             return;
         };
+        // The tool stays on after a click, so a double click is a second one: nothing would show the sweep it lays on the first.
+        if aim.there {
+            let text = if aim.params["vertical"] == true {
+                t("This wall already has this sweep there.")
+            } else {
+                t("This wall already has this sweep at this height. Restart Wall Sweep to place one at another height.")
+            };
+            self.status = Status { text: text.into(), error: false, folders: Vec::new() };
+            return;
+        }
         self.run("wall_sweep", aim.params);
     }
 

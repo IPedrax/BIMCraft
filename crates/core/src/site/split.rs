@@ -6,7 +6,7 @@
 //! was, the line gets a corner wherever it crosses a fold of the old top, each such corner a point of both pieces at the
 //! old top's height, and the folds of the old top the line crosses become split lines of the pieces.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde_json::{Value, json};
 
@@ -15,10 +15,13 @@ use crate::engine::Session;
 use crate::geom::{self, P2};
 use crate::model::{Element, Id, MAX_POINTS, MAX_SPLIT_LINES, Model, Shape, ShapePoint, SplitLine, TOL, Toposolid};
 use crate::site::ground::in_convex;
-use crate::site::topo::{self, Piece};
+use crate::site::pieces::{Box2, Pieces, extent};
+use crate::site::topo;
 
 /// The least a piece is, mm² in plan: a square metre.
 pub const MIN_PIECE: f64 = 1e6;
+/// Places of the cut nearer than this are one, mm.
+const SAME: f64 = 0.01;
 /// What says the line cut nothing.
 const MISSES: &str = "the split line does not cut the toposolid: draw it across its boundary, or a closed loop inside it";
 
@@ -50,6 +53,18 @@ impl Face {
         self.holds(q) && !self.on_edge(q)
     }
 
+    /// Whether the part of a line from `a` to `b`, which meets its edges at its ends at most, runs through it: inside, and
+    /// not along an edge. One too short to tell from the edge it ends at (a fold crossed a hair before the outline) does
+    /// where it is inside at all.
+    fn crossed(&self, a: P2, b: P2) -> bool {
+        let middle = (a + b) * 0.5;
+        if a.dist(b) > 4.0 * TOL {
+            return self.within(middle);
+        }
+        let on = self.rings().any(|r| geom::ring_edges(r).any(|(c, d)| geom::dist_to_segment(middle, c, d) <= SAME));
+        !on && geom::contains(&self.outer, middle) && !self.holes.iter().any(|h| geom::contains(h, middle))
+    }
+
     fn rings(&self) -> impl Iterator<Item = &Vec<P2>> {
         std::iter::once(&self.outer).chain(&self.holes)
     }
@@ -67,17 +82,21 @@ fn hit(a: P2, b: P2, c: P2, d: P2) -> Option<(f64, f64)> {
     // A hair past either end counts: a line drawn to an edge meets it.
     let slack = |len: f64| if len > 0.0 { 1e-3 / len } else { 0.0 };
     let (st, su) = (slack(a.dist(b)), slack(c.dist(d)));
-    ((-st..=1.0 + st).contains(&t) && (-su..=1.0 + su).contains(&u)).then_some((t.clamp(0.0, 1.0), u.clamp(0.0, 1.0)))
+    // Two that run almost alike divide by next to nothing: they cross only where both say they do.
+    let one = (a + r * t).dist(c + e * u) <= SAME;
+    (one && (-st..=1.0 + st).contains(&t) && (-su..=1.0 + su).contains(&u)).then_some((t.clamp(0.0, 1.0), u.clamp(0.0, 1.0)))
 }
 
-/// A point well inside the simple ring `ring`: the middle of one of its triangles.
+/// A point well inside the simple ring `ring`: the middle of the largest of its triangles. One along sides that run nearly
+/// straight on may be thinner than [`TOL`], its middle as good as on the edge.
 fn interior(ring: &[P2]) -> Option<P2> {
     let at = |i: usize| ring.get(i).copied();
-    geom::triangulate(ring).into_iter().find_map(|[i, j, k]| {
+    let sized = geom::triangulate(ring).into_iter().filter_map(|[i, j, k]| {
         let (a, b, c) = (at(i)?, at(j)?, at(k)?);
         let area = ((b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)).abs();
-        (area > 1e-3).then_some(P2((a.0 + b.0 + c.0) / 3.0, (a.1 + b.1 + c.1) / 3.0))
-    })
+        (area > 1e-3).then_some((area, P2((a.0 + b.0 + c.0) / 3.0, (a.1 + b.1 + c.1) / 3.0)))
+    });
+    sized.max_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, q)| q)
 }
 
 /// The legs of a chain: each pair of points in a row, and the last back to the first when it is closed.
@@ -97,25 +116,28 @@ pub fn cut(boundary: &[P2], holes: &[Vec<P2>], chain: &[P2], closed: bool) -> Re
     let line = legs(chain, closed);
     for (i, (a, b)) in line.iter().enumerate() {
         for (j, (c, d)) in line.iter().enumerate().skip(i + 1) {
-            // Legs in a row share an end, as the first and last of a closed one do.
-            let apart = |p: P2, q: P2| p.dist(q) > 1e-3;
-            if let Some((t, u)) = hit(*a, *b, *c, *d) {
+            // Legs in a row share an end, as the first and last of a closed one do, and straight ones meet nowhere else.
+            if j == i + 1 || (closed && i == 0 && j == line.len() - 1) {
+                continue;
+            }
+            if let Some((t, _)) = hit(*a, *b, *c, *d) {
                 let at = *a + (*b - *a) * t;
-                let shared = !apart(at, *a) || !apart(at, *b);
-                let ends = (t < 1e-9 || t > 1.0 - 1e-9) && (u < 1e-9 || u > 1.0 - 1e-9);
-                if !(shared && ends) || (j > i + 1 && !(closed && i == 0 && j == line.len() - 1)) {
-                    return Err(format!("the split line crosses itself at ({:.0}, {:.0}): draw it without", at.0, at.1));
-                }
+                return Err(format!("the split line crosses itself at ({:.0}, {:.0}): draw it without", at.0, at.1));
             }
         }
     }
     // The graph: every edge of the area, and the line's legs inside it, each cut where another meets it.
     let mut nodes: Vec<P2> = Vec::new();
-    let mut index: BTreeMap<(i64, i64), usize> = BTreeMap::new();
+    let mut index: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    // One place worked out along the outline and along the line is a hair apart: it is the corner there is within `SAME`.
     let mut node = |q: P2| -> usize {
-        let key = ((q.0 * 100.0).round() as i64, (q.1 * 100.0).round() as i64);
-        *index.entry(key).or_insert_with(|| {
+        let (x, y) = ((q.0 / SAME).floor() as i64, (q.1 / SAME).floor() as i64);
+        let near = (-1..=1).flat_map(|i| (-1..=1).map(move |j| (x.saturating_add(i), y.saturating_add(j))));
+        let there =
+            near.filter_map(|c| index.get(&c)).flatten().copied().filter(|i| nodes.get(*i).is_some_and(|n| n.dist(q) <= SAME)).min();
+        there.unwrap_or_else(|| {
             nodes.push(q);
+            index.entry((x, y)).or_default().push(nodes.len() - 1);
             nodes.len() - 1
         })
     };
@@ -123,13 +145,13 @@ pub fn cut(boundary: &[P2], holes: &[Vec<P2>], chain: &[P2], closed: bool) -> Re
     let mut edges: BTreeSet<(usize, usize)> = BTreeSet::new();
     let mut drawn: BTreeSet<(usize, usize)> = BTreeSet::new();
     // An edge from `a` to `b` in parts, at each `cuts` along it.
-    let mut parts = |a: P2, b: P2, mut cuts: Vec<f64>, kept: &mut dyn FnMut(P2) -> bool, into: &mut BTreeSet<(usize, usize)>| {
+    let mut parts = |a: P2, b: P2, mut cuts: Vec<f64>, kept: &dyn Fn(P2, P2) -> bool, into: &mut BTreeSet<(usize, usize)>| {
         cuts.extend([0.0, 1.0]);
         cuts.sort_by(f64::total_cmp);
         for w in cuts.windows(2) {
             let (Some(t0), Some(t1)) = (w.first(), w.get(1)) else { continue };
             let (p, q) = (a + (b - a) * *t0, a + (b - a) * *t1);
-            if !kept((p + q) * 0.5) {
+            if !kept(p, q) {
                 continue;
             }
             let (i, j) = (node(p), node(q));
@@ -140,11 +162,11 @@ pub fn cut(boundary: &[P2], holes: &[Vec<P2>], chain: &[P2], closed: bool) -> Re
     };
     for (a, b) in &around {
         let cuts = line.iter().filter_map(|(c, d)| hit(*a, *b, *c, *d).map(|(t, _)| t)).collect();
-        parts(*a, *b, cuts, &mut |_| true, &mut edges);
+        parts(*a, *b, cuts, &|_, _| true, &mut edges);
     }
     for (c, d) in &line {
         let cuts = around.iter().filter_map(|(a, b)| hit(*c, *d, *a, *b).map(|(t, _)| t)).collect();
-        parts(*c, *d, cuts, &mut |mid| whole.within(mid), &mut drawn);
+        parts(*c, *d, cuts, &|p, q| whole.crossed(p, q), &mut drawn);
     }
     if nodes.len() > MAX_POINTS.saturating_mul(4) {
         return Err(format!("the split makes more than {} corners: draw a simpler line", MAX_POINTS.saturating_mul(4)));
@@ -231,9 +253,15 @@ pub fn cut(boundary: &[P2], holes: &[Vec<P2>], chain: &[P2], closed: bool) -> Re
     Ok(faces)
 }
 
+/// `b` grown by [`TOL`] all round.
+fn grown(b: Box2) -> Box2 {
+    [b[0] - TOL, b[1] - TOL, b[2] + TOL, b[3] + TOL]
+}
+
 /// The old top at `q`, mm in the project's z: the plane of the piece it lies in, the nearest's past them all.
-fn height(old: &[Piece], q: P2) -> Option<f64> {
-    old.iter().find(|(ring, _)| in_convex(ring, q)).map(|(_, plane)| plane.at(q)).or_else(|| {
+fn height(old: &Pieces, q: P2) -> Option<f64> {
+    let here = [q.0 - TOL, q.1 - TOL, q.0 + TOL, q.1 + TOL];
+    old.near(&here).filter(|(_, (ring, _))| in_convex(ring, q)).min_by_key(|(i, _)| *i).map(|(_, (_, plane))| plane.at(q)).or_else(|| {
         let near = |ring: &[P2]| geom::ring_edges(ring).map(|(a, b)| geom::dist_to_segment(q, a, b)).fold(f64::INFINITY, f64::min);
         old.iter().min_by(|a, b| near(&a.0).total_cmp(&near(&b.0))).map(|(_, plane)| plane.at(q))
     })
@@ -241,10 +269,15 @@ fn height(old: &[Piece], q: P2) -> Option<f64> {
 
 /// The line with a corner wherever it crosses a fold of the old top or one of its split lines, and the folds it crosses:
 /// the edges of the pieces of the old top it passes through.
-fn folded(chain: &[P2], closed: bool, old: &[Piece], lines: &[SplitLine]) -> (Vec<P2>, Vec<(P2, P2)>) {
+fn folded(chain: &[P2], closed: bool, old: &Pieces, lines: &[SplitLine]) -> (Vec<P2>, Vec<(P2, P2)>) {
     let line = legs(chain, closed);
     let mut crossed: Vec<(P2, P2)> = Vec::new();
-    for (ring, _) in old {
+    // The pieces a leg may pass through, each once, as they come in the top.
+    let mut beside: BTreeSet<usize> = BTreeSet::new();
+    for (a, b) in &line {
+        beside.extend(old.near(&grown(extent(&[*a, *b]))).map(|(i, _)| i));
+    }
+    for (ring, _) in beside.into_iter().filter_map(|i| old.get(i)) {
         let through =
             line.iter().any(|(a, b)| in_convex(ring, (*a + *b) * 0.5) || geom::ring_edges(ring).any(|(c, d)| hit(*a, *b, c, d).is_some()));
         if through {
@@ -285,10 +318,44 @@ fn inside(face: &Face, line: (P2, P2), split: &[(P2, P2)]) -> Vec<(P2, P2)> {
         .collect()
 }
 
+/// Places found by where they are, in cells [`TOL`] wide: a survey's are too many to look through for each line.
+struct Ends(HashMap<(i64, i64), Vec<(usize, P2)>>);
+
+impl Ends {
+    fn cell(q: P2) -> (i64, i64) {
+        ((q.0 / TOL).floor() as i64, (q.1 / TOL).floor() as i64)
+    }
+
+    fn of(places: impl Iterator<Item = P2>) -> Ends {
+        let mut cells: HashMap<(i64, i64), Vec<(usize, P2)>> = HashMap::new();
+        for (i, q) in places.enumerate() {
+            cells.entry(Ends::cell(q)).or_default().push((i, q));
+        }
+        Ends(cells)
+    }
+
+    /// The first of them within [`TOL`] of `q`.
+    fn at(&self, q: P2) -> Option<P2> {
+        let (x, y) = Ends::cell(q);
+        (-1..=1)
+            .flat_map(|i| (-1..=1).map(move |j| (x.saturating_add(i), y.saturating_add(j))))
+            .filter_map(|c| self.0.get(&c))
+            .flatten()
+            .filter(|(_, e)| e.dist(q) <= TOL)
+            .min_by_key(|(i, _)| *i)
+            .map(|(_, e)| *e)
+    }
+}
+
 /// The piece of toposolid `t` over `face`: the points and split lines of `t` that lie in it, a point at the old top's
 /// height on each corner the split made, and the folds the split line crossed as split lines.
-fn piece(t: &Toposolid, face: &Face, old: &[Piece], base: f64, split: &[(P2, P2)], crossed: &[(P2, P2)]) -> Toposolid {
-    let mut points: Vec<ShapePoint> = t.shape.points.iter().filter(|x| face.holds(x.at)).cloned().collect();
+fn piece(t: &Toposolid, face: &Face, old: &Pieces, base: f64, split: &[(P2, P2)], crossed: &[(P2, P2)]) -> Toposolid {
+    // A point a hair over the split line is the other piece's alone; one on it, both's.
+    let over = |q: P2| {
+        let off = || split.iter().map(|(a, b)| geom::dist_to_segment(q, *a, *b)).fold(f64::INFINITY, f64::min);
+        (!geom::contains(&face.outer, q) || face.holes.iter().any(|h| geom::contains(h, q))) && (SAME..=TOL).contains(&off())
+    };
+    let mut points: Vec<ShapePoint> = t.shape.points.iter().filter(|x| face.holds(x.at) && !over(x.at)).cloned().collect();
     let was_corner = |q: P2| std::iter::once(&t.boundary).chain(&t.openings).flatten().any(|c| c.dist(q) <= TOL);
     for q in face.rings().flatten().copied() {
         if was_corner(q) || points.iter().any(|x| x.at.dist(q) <= TOL) {
@@ -298,8 +365,8 @@ fn piece(t: &Toposolid, face: &Face, old: &[Piece], base: f64, split: &[(P2, P2)
         points.push(ShapePoint { at: q, z, ..Default::default() });
     }
     // An end of a line is a point of the piece or a corner of it: the point or corner itself, where one is that near.
-    let ends: Vec<P2> = points.iter().map(|x| x.at).chain(face.rings().flatten().copied()).collect();
-    let end = |q: P2| ends.iter().find(|e| e.dist(q) <= TOL).copied();
+    let ends = Ends::of(points.iter().map(|x| x.at).chain(face.rings().flatten().copied()));
+    let end = |q: P2| ends.at(q);
     let mut lines: Vec<SplitLine> = Vec::new();
     let mut have: BTreeSet<[(i64, i64); 2]> = BTreeSet::new();
     let mut add = |a: P2, b: P2, lines: &mut Vec<SplitLine>| {
@@ -454,4 +521,78 @@ pub fn split_toposolid(s: &mut Session, p: &Value) -> Result<Value, String> {
         moved.push(other);
     }
     Ok(json!({"ids": ids, "pieces": ids.len(), "subdivisions": subdivisions, "moved": moved}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A survey's outline runs nearly straight from point to point: a triangle of it may be thinner than what counts as on
+    /// its edge, and a piece was not to be told by the middle of that one.
+    #[test]
+    fn an_outline_of_nearly_straight_sides_is_cut_in_two() {
+        let sides = |by: f64| {
+            let mut out = Vec::new();
+            for (a, b) in
+                [(P2(0.0, 0.0), P2(1e5, 0.0)), (P2(1e5, 0.0), P2(1e5, 1e5)), (P2(1e5, 1e5), P2(0.0, 1e5)), (P2(0.0, 1e5), P2(0.0, 0.0))]
+            {
+                let off = (b - a).unit().perp() * -by;
+                out.extend([a, a + (b - a) * 0.25 + off * 0.75, a + (b - a) * 0.5 + off, a + (b - a) * 0.75 + off * 0.75]);
+            }
+            out
+        };
+        for by in [0.0, 0.5, 2.0, 500.0] {
+            for turn in 0..16 {
+                let mut ring = sides(by);
+                ring.rotate_left(turn);
+                let faces = cut(&ring, &[], &[P2(-1e6, 3e4), P2(1e6, 3e4)], false).unwrap();
+                assert_eq!(faces.len(), 2, "bowed {by} mm, from corner {turn}");
+                assert!((faces.iter().map(Face::area).sum::<f64>() - geom::area(&ring)).abs() < 1e3);
+            }
+        }
+    }
+
+    /// Where the line meets the outline is worked out along the one and along the other, a hair apart: one corner, wherever
+    /// the two fall.
+    #[test]
+    fn a_line_with_a_corner_on_the_outline_cuts_it_wherever_that_is() {
+        for k in 0..2_000 {
+            let k = f64::from(k);
+            let lean = |q: P2| P2(q.0 + (q.1 * 0.01234 + k) * 1.00371, q.1 * 1.00173 + q.0 * 0.0217);
+            let ring: Vec<P2> = [P2(0.0, 0.0), P2(1e5, 0.0), P2(1e5, 1e5), P2(0.0, 1e5)].map(lean).to_vec();
+            let old = Pieces::from(vec![(ring.clone(), crate::walls::Plane::flat(0.0))]);
+            let (chain, _) = folded(&[P2(-1e6, 3e4 + 7.31 * k), P2(1e6, 4e4 - 3.17 * k)], false, &old, &[]);
+            assert_eq!(chain.len(), 4, "a corner where it comes in and one where it goes out");
+            assert_eq!(cut(&ring, &[], &chain, false).unwrap().len(), 2, "line {k}");
+        }
+    }
+
+    /// A survey as it comes, a point every couple of metres and none quite in line, cut across at many places.
+    #[test]
+    fn a_survey_is_cut_wherever_the_line_goes() {
+        let mut seed = 7u64;
+        let mut unit = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as f64 / (1u64 << 31) as f64
+        };
+        let mut missed = Vec::new();
+        for survey in 0..12 {
+            let text: String = (0..400)
+                .map(|i| {
+                    format!("{:.3},{:.3},{:.3}\n", f64::from(i % 20) * 2.0 + unit() * 0.6, f64::from(i / 20) * 2.0 + unit() * 0.6, unit())
+                })
+                .collect();
+            let mut s = Session::new();
+            let ground = s.execute("toposolid_import", &json!({"text": text, "units": "m"})).unwrap()["id"].clone();
+            for line in 0..12 {
+                let y = -15_000.0 + 2_500.0 * f64::from(line);
+                let made = s.execute("split_toposolid", &json!({"id": ground, "sketch": [[-1e6, y], [1e6, y]]}));
+                match made {
+                    Ok(_) => drop(s.execute("undo", &json!({})).unwrap()),
+                    Err(e) => missed.push(format!("survey {survey}, y {y}: {e}")),
+                }
+            }
+        }
+        assert!(missed.is_empty(), "{} of 144: {:#?}", missed.len(), missed.iter().take(4).collect::<Vec<_>>());
+    }
 }

@@ -30,7 +30,7 @@ const ALONG: f64 = 1.0e-9;
 /// finish the surface doesn't model.
 const DRAIN_REACH: f64 = 500.0;
 /// The most pieces a surface is followed over.
-pub const MAX_PIECES: usize = 300_000;
+pub const MAX_PIECES: usize = 600_000;
 /// The most paths traced from a seed grid, and the most edges and arrows told or drawn.
 pub const MAX_PATHS: usize = 5_000;
 pub const MAX_LINES: usize = 50_000;
@@ -315,9 +315,9 @@ impl Net {
         for id in from {
             match m.elements.get(*id) {
                 Some(Element::Toposolid(t)) => {
-                    for (ring, plane) in topo::top(m, t) {
-                        for part in if covers.is_empty() { vec![ring] } else { topo::outside(&ring, &covers) } {
-                            add(&mut net, *id, part, plane);
+                    for (ring, plane) in topo::top(m, t).iter() {
+                        for part in if covers.is_empty() { vec![ring.clone()] } else { topo::outside(ring, &covers) } {
+                            add(&mut net, *id, part, *plane);
                         }
                     }
                 }
@@ -349,7 +349,15 @@ impl Net {
             }
         }
         net.index = Index::of(&net.pieces);
-        net.sides = (0..net.pieces.len() as u32).map(|i| net.across(i)).collect();
+        // Each piece's sides are looked for on their own: a big ground's on every core.
+        let count = net.pieces.len() as u32;
+        net.sides = match (count >= 4096).then(crate::view3d::render_pool).flatten() {
+            Some(pool) => {
+                use rayon::prelude::*;
+                pool.install(|| (0..count).into_par_iter().map(|i| net.across(i)).collect())
+            }
+            None => (0..count).map(|i| net.across(i)).collect(),
+        };
         Ok(net)
     }
 
