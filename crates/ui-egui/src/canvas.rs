@@ -2483,9 +2483,21 @@ fn mirrored(a: Pos2, b: Pos2) -> impl Fn(Pos2) -> Pos2 {
     }
 }
 
-/// Where a dimension's equality control stands, over the middle of its chain at `middle`.
-fn eq_chip_at(middle: Pos2) -> Pos2 {
-    middle + vec2(0.0, -30.0)
+/// What the equality control of dimension `d` reads and where it stands: over the middle of its chain at `middle`, or beside it
+/// where it would cover a grip of a witness line of the `selected` dimension, which could not be taken again.
+fn eq_chip(p: &Painter, m: &Model, d: &Dimension, middle: P2, v: &View, rect: Rect, selected: bool) -> (String, Rect) {
+    let text = m.dimension_type(d).equality_text;
+    let size = p.layout_no_wrap(text.clone(), FontId::proportional(12.0), pal().accent_ink).size() + vec2(10.0, 4.0);
+    let middle = pos(rect.min, v.px(middle));
+    let grips: Vec<Pos2> = match selected {
+        true => dimension_drag::witness_grips(m, d).map(|(at, ..)| pos(rect.min, v.px(at))).collect(),
+        false => Vec::new(),
+    };
+    let aside = size.x / 2.0 + PICK + 8.0;
+    let spots = [(0.0, -30.0), (aside, -30.0), (-aside, -30.0), (0.0, -54.0), (0.0, 30.0)].map(|(x, y)| middle + vec2(x, y));
+    let clear = |at: &Pos2| !grips.iter().any(|g| Rect::from_center_size(*at, size).expand(PICK).contains(*g));
+    let at = spots.into_iter().find(clear).unwrap_or(spots[0]);
+    (text, Rect::from_center_size(at, size))
 }
 
 /// The dimension and segment whose number lies under canvas-local point `local` in view `view`, among the dimensions
@@ -5377,7 +5389,7 @@ impl BimApp {
                 }
             }
         }
-        self.dimension_overlays(ui, &model, &view, rect, key);
+        self.dimension_overlays(ui, &model, (&*d, place), &view, rect, key);
         self.dimension_number_grips(ui, &model, &view, rect, key);
         self.locks(ui, &model, &view, rect, key);
         self.pattern_locks(ui, &model, rect, &|q| pos(rect.min, view.px(q)), &d);
@@ -8970,7 +8982,8 @@ impl BimApp {
                     self.dimension_text_dialog = Some(crate::dimtypes::DimensionTextDialog::new(m, id, i));
                 }
             }
-            let Some(Some(typed)) = self.dimension_label_control(ui, &p, m, rect, v, key, id, i, label, place, continuous) else {
+            let editable = continuous && m.dimension_takes_value(d, i);
+            let Some(Some(typed)) = self.dimension_label_control(ui, &p, m, rect, v, key, id, i, label, place, editable) else {
                 continue;
             };
             match m.units.parse(&typed) {
@@ -9161,20 +9174,7 @@ impl BimApp {
             if !selected && !(hovered && d.equal) {
                 continue;
             }
-            let at = eq_chip_at(pos(rect.min, v.px(d.at + n * ((first + last) / 2.0))));
-            let text = m.dimension_type(d).equality_text;
-            let size = p.layout_no_wrap(text.clone(), FontId::proportional(12.0), pal().accent_ink).size() + vec2(10.0, 4.0);
-            // Over the middle, or beside it where it would cover a witness line's grip, which could not be taken again.
-            let middle = pos(rect.min, v.px(d.at + n * ((first + last) / 2.0)));
-            let grips: Vec<Pos2> = match selected {
-                true => dimension_drag::witness_grips(m, d).map(|(at, ..)| pos(rect.min, v.px(at))).collect(),
-                false => Vec::new(),
-            };
-            let aside = size.x / 2.0 + PICK + 8.0;
-            let spots = [(0.0, -30.0), (aside, -30.0), (-aside, -30.0), (0.0, -54.0), (0.0, 30.0)].map(|(x, y)| middle + vec2(x, y));
-            let clear = |at: &Pos2| !grips.iter().any(|g| Rect::from_center_size(*at, size).expand(PICK).contains(*g));
-            let at = spots.into_iter().find(clear).unwrap_or(spots[0]);
-            let chip = Rect::from_center_size(at, size);
+            let (text, chip) = eq_chip(&p, m, d, d.at + n * ((first + last) / 2.0), v, rect, selected);
             let r = ui.interact(chip, ui.scope_id().with(("dimension eq", id)), Sense::click());
             if r.hovered() {
                 self.over_dimension_control = true;
@@ -9189,7 +9189,7 @@ impl BimApp {
             };
             p.rect_filled(chip, 3.0, pal().surface);
             p.rect_stroke(chip, 3.0, Stroke::new(1.0, ink), StrokeKind::Inside);
-            p.text(at, Align2::CENTER_CENTER, text, FontId::proportional(12.0), ink);
+            p.text(chip.center(), Align2::CENTER_CENTER, text, FontId::proportional(12.0), ink);
             if !d.equal {
                 p.line_segment([chip.left_bottom() + vec2(4.0, -3.0), chip.right_top() + vec2(-4.0, 3.0)], Stroke::new(1.2, ink));
             }

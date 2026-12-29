@@ -133,8 +133,9 @@ impl BimApp {
             _ => (P2(1.0, 0.0), Vec::new()),
         };
         let mut taken: Vec<Pos2> = cross.iter().map(|(s, _)| screen(d.at + n * *s)).collect();
+        taken.extend(dimension_drag::witness_grips(m, d).map(|(at, ..)| screen(at)));
         if let ([(first, _), .., (last, _)], true) = (cross.as_slice(), cross.len() > 2) {
-            taken.push(eq_chip_at(screen(d.at + n * ((first + last) / 2.0))));
+            taken.push(eq_chip(&p, m, d, d.at + n * ((first + last) / 2.0), view, rect, true).1.center());
         }
         for (i, (place, label)) in places.iter().zip(&labels).enumerate() {
             if matches!(&self.dim_edit, Some((eid, ei, _)) if (*eid, *ei) == (id, i)) {
