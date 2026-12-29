@@ -47954,6 +47954,10 @@ msgstr ""
 msgid "With Pan, hold Shift to orbit a 3D view with two fingers. Alt (Option on a Mac) and a drag pan every view."
 msgstr ""
 
+#: crates/core/src/commands.rs:4807
+msgid "Load Type Catalog"
+msgstr ""
+
 #~ msgid ""
 #~ "Configure national and international technical drawing standards (NBR, ISO, "
 #~ "ANSI, EU). Adapting the program applies standard line weights, sheet "

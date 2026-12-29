@@ -47951,3 +47951,7 @@ msgstr ""
 #: crates/ui-egui/src/settings.rs:1167
 msgid "With Pan, hold Shift to orbit a 3D view with two fingers. Alt (Option on a Mac) and a drag pan every view."
 msgstr ""
+
+#: crates/core/src/commands.rs:4807
+msgid "Load Type Catalog"
+msgstr ""
