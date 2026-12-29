@@ -231,6 +231,11 @@ parameter opens on the loaded dictionary that holds its GUID; name, Type or Inst
 draft, so it is refused with the command's reason while a formula or a form uses it; Move Up and Move Down within a group and
 Ascending and Descending sorting each group, since `Family::parameters`' order is saved and is the order every list shows.
 Lookup tables are not there, and a type catalog is loaded by a command (*Type catalogs*).
+In Family Types, suggestions appear below the formula cell as you type. Parameter names that start with the typed text
+come first, followed by other matches and functions. Matching ignores case. Parameters that would introduce a circular
+reference are omitted. Use the arrow keys to select a suggestion and Enter or Tab to insert it, or click a suggestion.
+A function leaves the caret inside its parentheses. A complete parameter name stays as typed unless you choose another
+suggestion. Escape dismisses the suggestions while keeping the dialog open.
 The editor keeps text drafts (`FormText`, `ParamText`, ...) and changes the project's family only when Load into Project
 or Load into Project and Close runs a `family` command. Close Family discards the draft. Save Family and Add to Favorites
 prepare a private `Session`, so saving never implicitly loads the draft into the project. The preview is a scratch
@@ -2991,6 +2996,7 @@ planes, components hosted on them or on faces (Place on Face), and where a compo
 - `family/styles.rs`: a family's own line styles, line patterns, fill patterns and filled region types, brought into a project when it is loaded ([annotation families](annotation-families.md#styles-a-family-carries)).
 - `family/revision_table.rs`: the table of a sheet's revisions a title block draws ([revisions](revisions.md)).
 - `family/title_block.rs`: title block families: each type's paper (its Sheet Width and Sheet Height), the drawing area, folding marks, the canvas's outlines and the starter ([annotation families](annotation-families.md#title-blocks)).
+- `family/suggest.rs`: what a formula being typed may go on with, parameters then functions.
 - `family/views.rs`: a family's plans and elevations.
 - `family/views/displayed.rs`: displayed geometry for picking in the family editor's floor plan and elevations.
 - `family/sketch.rs`: forms' sketches. `family/handles.rs`: shape handles on a profile's edges. `family/linework.rs`: ellipses and splines as symbolic lines.
@@ -3021,7 +3027,8 @@ In `crates/ui-egui`, the Family Editor:
 
 - `editor.rs`: family drafts. `editor/document.rs`: the family document every family opens as. `editor/tabs.rs`: the documents open, as tabs beside the project's, and the rules for closing them.
 - `editor/association.rs`: parameter associations. `editor/extrusion.rs`: a selected form's Properties.
-- `editor/exists.rs`: Family Already Exists. `editor/types_dialog.rs`: Family Types.
+- `editor/exists.rs`: Family Already Exists. `editor/types_dialog.rs`: Family Types. `editor/formula_cell.rs`: its formula cell's
+  list of suggestions.
 - `editor/temp_hide.rs`: the document's Temporary Hide/Isolate. `editor/views.rs`: its plans and elevations.
   `editor/view_graphics.rs`: each view's graphics for the session: Visibility/Graphics, visual style, Graphic Display
   Options, View Range, Selection Box, Hide in View and Override Graphics.
