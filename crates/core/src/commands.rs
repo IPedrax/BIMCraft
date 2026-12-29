@@ -3720,9 +3720,11 @@ pub static ALL: &[Command] = &[
         "section",
         ui_msg!("Section"),
         &["CR"],
-        "{start: [x,y], end: [x,y], near?, depth?, name?, type?, number?, label_offset?: [dx, dy]} a section view along the line, \
+        "{start: [x,y], end: [x,y], near?, depth?, name?, type?, number?, label_offset?: [dx, dy], view?} a section view along the line, \
          looking to its left (drawn west to east, it looks north): it cuts the model at the line and sees from `near` mm past \
-         it (0, its line, without one) to `depth` mm past it, or everything without a far clip. `type` names a section type; at \
+         it (0, its line, without one) to `depth` mm past it, or everything without a far clip. `view` is the plan it is cut in: \
+         from a plan naming a phase it inherits that phase (and its phase filter), is named for it (`Section 1 - Existing`) \
+         unless `name` is given, and its marker then shows only in plans of that phase. `type` names a section type; at \
          an automatic type a new section takes the next `number`. `label_offset` moves its label in plan, mm on paper (x right, \
          y up; none, where it draws by default)",
         section,
@@ -3731,7 +3733,7 @@ pub static ALL: &[Command] = &[
         "elevation",
         ui_msg!("Elevation"),
         &[],
-        "{on?: id, reference?: [[x,y],[x,y]], facing?: north|south|east|west, at?: [x,y], start?, end?, near?, depth?, name?, \
+        "{on?: id, reference?: [[x,y],[x,y]], facing?: north|south|east|west, at?: [x,y], start?, end?, near?, depth?, name?, view?, \
          type?, number?, label_offset?: [dx, dy]} an elevation view. It sees from `near` mm past its line (0, its line, without one) to `depth` mm \
          past it, or everything without a far clip. With `on` (a wall, a line, a floor's, roof's or ceiling's edge, a grid or any element with a straight \
          edge, the project's or a link's by the id its view gives it) and `at`, it looks square at that element's straight edge \
@@ -3740,7 +3742,8 @@ pub static ALL: &[Command] = &[
          elevation as `reference`, a line of its own and no tie to the element: moved to the line's other side the elevation \
          turns round to look at it still, and `modify` with `reference` null lets it go. Without those, of the building's \
          side `facing` (North shows the north side, looking south), from 3 m out, or through `at`; with `at` alone, of the \
-         side it's on; with `start` and `end`, along that line, looking to its left; with none, the four not there yet",
+         side it's on; with `start` and `end`, along that line, looking to its left; with none, the four not there yet. `view` is \
+         the plan it is placed in, inherited and named for as `section`'s is, its marker then showing only in that phase's plans",
         elevation,
     ),
     edit(
@@ -12312,6 +12315,17 @@ fn view_graphics(s: &mut Session, p: &Value) -> R {
     {
         return Err(bad(c, format!("`plants` is how a 3D view draws its plants, and {} is no 3D view", view_title(m, v))));
     }
+    // A section or elevation whose name is still the generated one is renamed for its new phase,
+    // in the same step; a name written by hand is never touched.
+    let renamed = match (view.and_then(|v| m.elements.get(v)), p.get("phase").and_then(Value::as_str)) {
+        (Some(Element::Section(v)), Some(to)) if was.phase.as_deref() != Some(to) => {
+            crate::phasing::phased_view_rename(m, &v.name, m.language.word("Section"), graphics::phase_of(m, &was), to)
+        }
+        (Some(Element::Elevation(v)), Some(to)) if was.phase.as_deref() != Some(to) => {
+            crate::phasing::phased_view_rename(m, &v.name, m.language.word("Elevation"), graphics::phase_of(m, &was), to)
+        }
+        _ => None,
+    };
     let mut g = was.clone();
     edit_graphics(c, m, p, &mut g, false, view)?;
     if g != was
@@ -12327,6 +12341,11 @@ fn view_graphics(s: &mut Session, p: &Value) -> R {
             None => s.model_mut().insert(Element::View3D(View3D::default_view())),
         };
         set_graphics(s.model_mut(), v, g.clone());
+        if let Some(name) = renamed
+            && let Some(Element::Section(v) | Element::Elevation(v)) = s.model_mut().elements.get_mut(v)
+        {
+            v.name = name;
+        }
         view = Some(v);
     }
     let m = &s.model;
@@ -29335,15 +29354,38 @@ pub fn roof_footprint(m: &Model, level: impl Key, overhang: f64) -> Result<(Vec<
     Ok((tidy(&geom::grow(&outline, d)), courtyards))
 }
 
+/// The phase a new section or elevation inherits from the plan it was cut in (`view`), with the
+/// graphics that show it: phase and phase filter together, as a template holds them. No `view`, or a
+/// plan naming no phase, inherits nothing — the member is born as it always was, showing everywhere.
+fn origin_phase(c: &str, m: &Model, p: &Value) -> Result<Option<(String, Graphics)>, String> {
+    if absent(p.get("view")) {
+        return Ok(None);
+    }
+    let view = view_param(c, m, p, false)?;
+    if m.plan_level(view).is_none() {
+        return Err(bad(c, "`view` is the plan the cut is made in: a level's plan or a plan view"));
+    }
+    let Some(own) = graphics::graphics_of(m, view) else { return Ok(None) };
+    let resolved = own.resolved(m);
+    Ok(resolved.phase.clone().map(|phase| {
+        let g = Graphics { phase: Some(phase.clone()), phase_filter: resolved.phase_filter.clone(), ..Default::default() };
+        (phase, g)
+    }))
+}
+
 fn section(s: &mut Session, p: &Value) -> R {
     let c = "section";
     let (start, end, near, depth) = (point_req(c, p, "start")?, point_req(c, p, "end")?, num(c, p, "near")?, num(c, p, "depth")?);
     let label_offset = point_opt(c, p, "label_offset")?.map_or([0.0, 0.0], |q| [q.0, q.1]);
     // 0 is its line, which a file leaves out: kept as none. A negative or NaN near is left for the model to refuse.
     let near = near.filter(|n| *n != 0.0);
+    let origin = origin_phase(c, &s.model, p)?;
     let name = match string(c, p, "name")? {
         Some(n) => n,
-        None => s.model.free_view_name(s.model.language.word("Section"), true),
+        None => match &origin {
+            Some((phase, _)) => s.model.free_phased_view_name(s.model.language.word("Section"), phase),
+            None => s.model.free_view_name(s.model.language.word("Section"), true),
+        },
     };
     let m = &s.model;
     let type_name = match name_param(c, p, "type")? {
@@ -29380,7 +29422,7 @@ fn section(s: &mut Session, p: &Value) -> R {
         annotation_crop: None,
         reference: None,
         mark: None,
-        graphics: Graphics::default(),
+        graphics: origin.map_or_else(Graphics::default, |(_, g)| g),
         underlay: None,
         scope_box: None,
         label_offset,
@@ -29417,6 +29459,7 @@ fn elevation(s: &mut Session, p: &Value) -> R {
         .unwrap_or_default();
     let number = string(c, p, "number")?;
     let shown_type = type_name.clone().or_else(|| crate::headings::default_elevation_type(&m.elevation_types).cloned());
+    let origin = origin_phase(c, m, p)?;
     let nothing = || bad(c, "there are no walls or floors to look at; draw some, or give `start` and `end`");
     // The line it looks at: an element's edge, or one given.
     let reference = match (p.get("on").filter(|v| !v.is_null()), p.get("reference").filter(|v| !v.is_null())) {
@@ -29459,7 +29502,10 @@ fn elevation(s: &mut Session, p: &Value) -> R {
         }
         let (start, end) =
             crate::elevation::new_line(line, mid).ok_or_else(|| bad(c, "`at` is on the reference; give a point beside it"))?;
-        let name = name.unwrap_or_else(|| m.free_view_name(m.language.word("Elevation"), true));
+        let name = name.unwrap_or_else(|| match &origin {
+            Some((phase, _)) => m.free_phased_view_name(m.language.word("Elevation"), phase),
+            None => m.free_view_name(m.language.word("Elevation"), true),
+        });
         let number = number
             .clone()
             .or_else(|| if t.numbering.mode == crate::headings::NumberingMode::Auto { Some(m.next_elevation_number(&t)) } else { None });
@@ -29477,7 +29523,7 @@ fn elevation(s: &mut Session, p: &Value) -> R {
             annotation_crop: None,
             reference: Some([line.0, line.1]),
             mark: None,
-            graphics: Graphics::default(),
+            graphics: origin.clone().map_or_else(Graphics::default, |(_, g)| g),
             underlay: None,
             scope_box: None,
             label_offset,
@@ -29490,7 +29536,14 @@ fn elevation(s: &mut Session, p: &Value) -> R {
         }));
     }
     let lines: Vec<(String, P2, P2)> = match (point_opt(c, p, "start")?, point_opt(c, p, "end")?) {
-        (Some(a), Some(b)) => vec![(name.unwrap_or_else(|| m.free_view_name(m.language.word("Elevation"), true)), a, b)],
+        (Some(a), Some(b)) => vec![(
+            name.unwrap_or_else(|| match &origin {
+                Some((phase, _)) => m.free_phased_view_name(m.language.word("Elevation"), phase),
+                None => m.free_view_name(m.language.word("Elevation"), true),
+            }),
+            a,
+            b,
+        )],
         (None, None) => {
             let sides = match (facing, at) {
                 (Some(f), _) => vec![f],
@@ -29508,7 +29561,14 @@ fn elevation(s: &mut Session, p: &Value) -> R {
             let mut lines = Vec::new();
             for f in sides {
                 let (a, b) = m.elevation_line(f, at).ok_or_else(nothing)?;
-                lines.push((name.clone().unwrap_or_else(|| m.free_view_name(m.language.word(f.name()), false)), a, b));
+                lines.push((
+                    name.clone().unwrap_or_else(|| match &origin {
+                        Some((phase, _)) => m.free_view_name(&format!("{} - {phase}", m.language.word(f.name())), false),
+                        None => m.free_view_name(m.language.word(f.name()), false),
+                    }),
+                    a,
+                    b,
+                ));
             }
             lines
         }
@@ -29535,7 +29595,7 @@ fn elevation(s: &mut Session, p: &Value) -> R {
                 annotation_crop: None,
                 reference: None,
                 mark: None,
-                graphics: Graphics::default(),
+                graphics: origin.clone().map_or_else(Graphics::default, |(_, g)| g),
                 underlay: None,
                 scope_box: None,
                 label_offset,

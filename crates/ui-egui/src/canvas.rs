@@ -6218,7 +6218,7 @@ impl BimApp {
             Tool::Level => {}
             Tool::Elevation => match hovered {
                 Some(id) => {
-                    self.run("elevation", json!({"on": id, "at": point(round(v.mm(at)))}));
+                    self.run("elevation", json!({"on": id, "at": point(round(v.mm(at))), "view": self.plan_key()}));
                 }
                 None => {
                     self.status = Status {
@@ -7830,7 +7830,7 @@ impl BimApp {
             Tool::Section(start) => match start.take() {
                 None => *start = Some(p),
                 Some(a) if a.dist(p) > TOL => {
-                    self.run("section", json!({"start": point(a), "end": point(p)}));
+                    self.run("section", json!({"start": point(a), "end": point(p), "view": self.plan_key()}));
                 }
                 Some(a) => *start = Some(a),
             },
@@ -10031,7 +10031,14 @@ impl BimApp {
             &Tool::Section(Some(start)) => {
                 let end = self.found(sc, q, &[start], shift);
                 sketched(&Element::Section(Section {
-                    name: m.free_view_name("Section", true),
+                    name: match self
+                        .plan_key()
+                        .and_then(|k| bimcraft_core::graphics::graphics_of(m, k))
+                        .and_then(|g| g.resolved(m).phase.clone())
+                    {
+                        Some(phase) => m.free_phased_view_name(m.language.word("Section"), &phase),
+                        None => m.free_view_name(m.language.word("Section"), true),
+                    },
                     type_name: None,
                     number: None,
                     level_heads: Default::default(),
@@ -10056,7 +10063,14 @@ impl BimApp {
                 if let Some(line) = hovered.and_then(|id| bimcraft_core::elevation::reference(m, id, at))
                     && let Some((start, end)) = bimcraft_core::elevation::new_line(line, bimcraft_core::elevation::place(line, at))
                 {
-                    let name = m.free_view_name(m.language.word("Elevation"), true);
+                    let name = match self
+                        .plan_key()
+                        .and_then(|k| bimcraft_core::graphics::graphics_of(m, k))
+                        .and_then(|g| g.resolved(m).phase.clone())
+                    {
+                        Some(phase) => m.free_phased_view_name(m.language.word("Elevation"), &phase),
+                        None => m.free_view_name(m.language.word("Elevation"), true),
+                    };
                     let reference = Some([line.0, line.1]);
                     // The edge it would look at, and the mark where it would stand.
                     p.line_segment([sc.screen(line.0), sc.screen(line.1)], stroke);

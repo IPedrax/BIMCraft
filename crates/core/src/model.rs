@@ -15324,6 +15324,26 @@ impl Model {
             .unwrap_or_default()
     }
 
+    /// The first `base N - phase` no view has, N free across phases: `base N`, `base N - …` and
+    /// `base N Copy …` all take their N, so a cut per phase never repeats a number.
+    pub fn free_phased_view_name(&self, base: &str, phase: &str) -> String {
+        let mut taken: BTreeSet<&str> = self.views().into_iter().filter_map(|id| self.view_name(id)).collect();
+        taken.extend(self.levels().into_iter().map(|(_, l)| l.name.as_str()));
+        let used: BTreeSet<u32> = taken
+            .iter()
+            .filter_map(|n| n.strip_prefix(base)?.strip_prefix(' '))
+            .filter_map(|rest| {
+                let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+                let tail = &rest[digits.len()..];
+                (!digits.is_empty() && (tail.is_empty() || tail.starts_with(" - ") || tail.starts_with(" Copy")))
+                    .then(|| digits.parse().ok())?
+            })
+            .collect();
+        let n = (1..).find(|n| !used.contains(n)).unwrap_or(1);
+        let name = format!("{base} {n} - {phase}");
+        if taken.contains(name.as_str()) { self.free_view_name(&name, false) } else { name }
+    }
+
     /// The box around the walls (faces included) and floors in plan.
     pub fn footprint(&self) -> Option<(P2, P2)> {
         use rayon::prelude::*;
