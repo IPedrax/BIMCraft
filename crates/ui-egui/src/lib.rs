@@ -155,6 +155,7 @@ mod roof_edges;
 mod route_draw;
 mod routing;
 mod scale;
+mod schedfields;
 mod schedgrid;
 mod scope_box;
 mod script;

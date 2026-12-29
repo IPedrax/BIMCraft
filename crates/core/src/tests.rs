@@ -1675,7 +1675,7 @@ fn calculated_fields_work_out_formulas_over_the_rows_other_fields() {
         (json!([{"name": "Area", "formula": "1"}]), "call it something else"),
         (json!([{"name": "X", "formula": "(1 + Area"}]), "isn't closed"),
         (json!([{"name": "X", "formula": "sqrt(Area, 2)"}]), "sqrt"),
-        (json!([{"name": "X", "formula": "Area", "kind": "text"}]), "number"),
+        (json!([{"name": "X", "formula": "Name", "kind": "number"}]), "comes to text"),
         (json!(["Colour"]), "Colour"),
         (json!(["Name", "Name"]), "twice"),
         (json!([{"name": "Name", "total": true}]), "total"),
@@ -7835,7 +7835,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 56 the building code's guards, and more of its handrails' rules.
     // 57 a dimension to a part of a family.
     // 58 is materials' intersection priorities and the switch that uses them, and a column or footing type's material.
-    assert_eq!(FORMAT, 58);
+    // 59 is a schedule's fields of what its elements belong to, and formulas of text.
+    assert_eq!(FORMAT, 59);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

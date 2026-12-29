@@ -361,6 +361,35 @@ total quoted to a reviewer (a building's area, its occupants) belongs in a sched
 A keynote legend with it lists the notes *tagged* in those views ([classification](classification.md)), and takes sections,
 elevations and details of them as well as plans (`may_list`).
 
+## Fields from elsewhere, text, and shares
+
+`schedule/belongs.rs` gives an element fields of what it belongs to: `From Room: Name`, `To Room: Area`, `Room: Number` (a
+component's), `Host: Type`, `Level: Elevation`, `Project: Client Name`. A source's fields are those of its own category's schedule
+and hold what they hold there; `fields_for` adds the ones a schedule names to its category's, and `belongs::all` lists every one for
+the window. The `schedule` command's reply lists them under `sources`. A door goes to the room on the side it opens to and from the
+one behind it, looked for just past the wall's faces; its `swap_rooms` says the two the other way. A parameter renamed or deleted
+is followed in `Host: …` too, and never in a formula's quoted text (`formula::renamed`). How far such a field reads is in
+`depends::belonging`: the room's name and number as far as a component's own `Room Number`, a wall's type no further than the door
+that points at it, and what is measured of either, everything.
+
+`schedule/formula.rs` is a layer of text over the formulas of numbers. The reader is a family's (`family::parse_text`), and what is
+of numbers alone is worked out as before, over its units (below). Besides, text goes in quotes and is joined by `&`, compared and
+cut (`upper`, `lower`, `trim`, `len`, `left`, `right`, `mid`, `contains`, `number`, `hasvalue`), and a name with other letters goes in
+brackets: `Mark & " / " & [To Room: Name]`. Each piece a number is made from text is worked out first and stands as that number
+(`With::reduced`), so a length stays one through an `if` that compares text. `formula::check` says before anything is worked out
+what doesn't go together. A number in text is how many of the formula's unit it is, to two places; a field with no value adds
+nothing to a text, and leaves a number with none.
+
+A field with `of_row` is worked out last (`schedule/late.rs`), from the row as it shows: a group's sums and its Count among them, and
+what a column adds up to over the schedule (`total(Area)`) or the row's group by the first sort field (`subtotal(Area)`). A
+percentage is `100 * Area / total(Area)`. It reads the schedule's own columns alone, hidden ones too, and nothing sorts or filters
+by it.
+
+A column is reckoned one way: `total`, `middle`, or `least` and `greatest`, together a range (`2000 – 4000`). Its `format` may name a
+`unit` of its own, which its heading, its totals, what is typed in it and a file's column are in too. `zero` and `empty` are what
+its cells say for zero and for no value, on screen, on a sheet and in the file `path` names, never in the data; a totals row says
+`zero` alone.
+
 ## Formulas and the numbers shown
 
 A schedule's formula works over what its fields are (`schedule/reckon.rs`), not only how many: a length times a length is an

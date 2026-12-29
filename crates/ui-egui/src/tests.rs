@@ -8564,6 +8564,7 @@ mod route_draw;
 mod routing;
 mod run_script_shortcut;
 mod scale;
+mod schedfields;
 mod schedgrid;
 mod schedgroups;
 mod schedule_tab;

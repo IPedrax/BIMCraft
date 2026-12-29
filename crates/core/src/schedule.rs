@@ -26,6 +26,7 @@ use crate::rooms::Rooms;
 use crate::texture::Picture;
 use crate::units::Units;
 
+pub mod belongs;
 pub mod cells;
 #[cfg(test)]
 mod cells_tests;
@@ -36,6 +37,10 @@ mod depends;
 pub mod exchange;
 #[cfg(test)]
 mod exchange_tests;
+pub(crate) mod formula;
+#[cfg(test)]
+mod formula_tests;
+mod late;
 pub mod matching;
 #[cfg(test)]
 mod matching_tests;
@@ -608,6 +613,9 @@ pub struct FieldFormat {
     /// Whether numbers show a comma every three places before the point.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thousands: Option<bool>,
+    /// The unit a length, an area or a volume is shown in, by its name in commands (`m`, `m2`, `ft3`); the project's when unsaid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
     /// Whether a length reads as window and door tags letter one, in feet and small raised inches: 3⁰, 2¹⁰. In a project in
     /// feet or inches; a metric one's lengths read as they do without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -662,6 +670,23 @@ pub struct Field {
     /// Averaged (arithmetic mean) in a totals row under the rows, and over each group. Exclusive with `total`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub middle: bool,
+    /// The least of its values, over each group and under the rows; with `greatest`, both, as a range. Exclusive with the
+    /// two above.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub least: bool,
+    /// The greatest of its values, likewise.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub greatest: bool,
+    /// A calculated field worked out from the row as it stands, a group's sums and counts among it, rather than from each
+    /// element; its formula reads the schedule's other columns and what they add up to (`total(Area)`, `subtotal(Area)`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub of_row: bool,
+    /// What its cells say in place of zero, `-` or nothing; zero when unsaid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zero: Option<String>,
+    /// What its cells say where there is no value; nothing when unsaid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub empty: Option<String>,
     /// Its cells' alignment; follows the appearance's Cells alignment when unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alignment: Option<Alignment>,
@@ -744,6 +769,11 @@ pub struct Field {
 }
 
 impl Field {
+    /// Whether anything is worked out of its column, over each group and under the rows.
+    pub fn reckons(&self) -> bool {
+        self.total || self.middle || self.least || self.greatest
+    }
+
     /// Whether the column's heading or cells name text type `name`.
     pub fn uses_text_type(&self, name: &str) -> bool {
         [self.text_type.as_deref(), self.heading_text_type.as_deref(), self.cell_text_type.as_deref()].contains(&Some(name))
@@ -845,6 +875,9 @@ pub struct Column {
     pub kind: Kind,
     /// The word its heading writes its unit as, where that isn't the unit's own.
     pub unit: Option<String>,
+    /// What its cells say in place of zero, and where there is no value.
+    pub zero: Option<String>,
+    pub empty: Option<String>,
     pub alignment: Alignment,
     pub cell_orientation: HeadingOrientation,
     pub vertical_alignment: VerticalAlignment,
@@ -2229,6 +2262,21 @@ fn taken(m: &Model, cat: &str, name: &str) -> bool {
         || m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == cat))
 }
 
+/// Every field schedule `sc` names: its columns', its filters', its sort's and its checks', and those its formulas read.
+fn read_by(sc: &Schedule) -> BTreeSet<String> {
+    let formulas = sc.fields.iter().filter_map(|f| f.formula.as_deref()).chain(sc.checks.iter().filter_map(|c| c.formula.as_deref()));
+    let read = formulas.flat_map(|t| formula::names(t).unwrap_or_default());
+    let own = sc.fields.iter().map(|f| &f.name).chain(sc.sort.iter().map(|x| &x.field)).chain(sc.filters.iter().map(|f| &f.field));
+    let more = sc.conditional.iter().map(|c| &c.field).chain(sc.checks.iter().map(|c| &c.field));
+    own.chain(more).cloned().chain(read).collect()
+}
+
+/// The fields there are for schedule `sc` of category `cat`: its category's, and those it names of what its elements belong to
+/// ([`belongs`]).
+pub fn fields_for(m: &Model, cat: &str, sc: &Schedule) -> Vec<(String, Kind)> {
+    belongs::with(m, cat, fields(m, cat), read_by(sc))
+}
+
 /// Category `cat`'s fields, each once, with what it holds: its own, then the project parameters
 /// for it and, for components, doors and windows, the parameters of their families.
 pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
@@ -2304,7 +2352,7 @@ pub(crate) fn material_of(m: &Model, id: impl crate::ids::Key) -> Option<String>
     let e = m.elements.get(id)?;
     let by = Reckoning::default();
     let json = element_facts_of(m, id, &Rooms::new(m), Parts { told: false, quantities: false, finishes: false, shape: false });
-    let row = Row { m, e, cat: m.filed_category(e), json, by: &by, done: BTreeMap::new() };
+    let row = Row { m, e, cat: m.filed_category(e), json, by: &by, belongs: &belongs::Nothing, done: BTreeMap::new() };
     row.material().as_str().map(String::from)
 }
 
@@ -2327,7 +2375,8 @@ pub(crate) fn field_value_with(m: &Model, id: impl crate::ids::Key, name: &str, 
     };
     let by = Reckoning::default();
     let parts = Parts { told: false, quantities: measured(name), finishes: of_finishes(std::iter::once(name)), shape: false };
-    let mut row = Row { m, e, cat, json: element_facts_of(m, id, rooms, parts), by: &by, done: BTreeMap::new() };
+    let belongs = belongs::Belongs::new(m, rooms);
+    let mut row = Row { m, e, cat, json: element_facts_of(m, id, rooms, parts), by: &by, belongs: &belongs, done: BTreeMap::new() };
     match row.get(name) {
         Value::Null => None,
         v => Some((kind, v)),
@@ -2553,7 +2602,7 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
             return Err(format!("it has {n} {what}; a schedule has up to {MAX_FIELDS}"));
         }
     }
-    let available = fields(m, &cat);
+    let available = fields_for(m, &cat, sc);
     let mut kinds: BTreeMap<&str, Kind> = available.iter().map(|(n, k)| (n.as_str(), *k)).collect();
     let unknown = |n: &str| {
         let names: Vec<&str> = available.iter().map(|(n, _)| n.as_str()).collect();
@@ -2587,8 +2636,11 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
                 if kinds.contains_key(f.name.as_str()) && taken(m, &cat, &f.name) {
                     return Err(format!("calculated field `{}`: {cat}s have a field of that name; call it something else", f.name));
                 }
-                if matches!(f.kind, Some(Kind::Text | Kind::Image)) {
-                    return Err(format!("calculated field `{}`: a formula comes to a number, a length, an area or yes or no", f.name));
+                if f.kind == Some(Kind::Image) {
+                    return Err(format!(
+                        "calculated field `{}`: a formula comes to a number, a length, an area, a volume, text or yes or no",
+                        f.name
+                    ));
                 }
                 if formula.chars().count() > MAX_FORMULA {
                     return Err(format!("calculated field `{}`: a formula is up to {MAX_FORMULA} characters", f.name));
@@ -2711,22 +2763,30 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
     }
     for f in &fields {
         match (&f.formula, f.units) {
-            (Some(formula), Some(_)) => {
+            (Some(formula), _) => {
                 let kind = |n: &str| kinds.get(n).copied().unwrap_or_default();
-                reckon::check(formula, f.kind.unwrap_or_default(), &kind).map_err(|e| format!("calculated field `{}`: {e}", f.name))?;
+                formula::check(formula, f.units, f.kind.unwrap_or_default(), &kind)
+                    .map_err(|e| format!("calculated field `{}`: {e}", f.name))?;
             }
             (None, Some(_)) => return Err(format!("field `{}`: only a calculated field has `units`; give it a formula", f.name)),
             _ => {}
         }
     }
-    if let Some(f) = fields.iter().find(|f| {
-        (f.total || f.middle) && !matches!(kinds.get(f.name.as_str()), Some(Kind::Number | Kind::Length | Kind::Area | Kind::Volume))
-    }) {
+    if let Some(f) = fields
+        .iter()
+        .find(|f| f.reckons() && !matches!(kinds.get(f.name.as_str()), Some(Kind::Number | Kind::Length | Kind::Area | Kind::Volume)))
+    {
         let k = kinds.get(f.name.as_str()).copied().unwrap_or_default();
         return Err(format!("field `{}` holds {}; only numbers, lengths and areas total or average", f.name, holding(k)));
     }
-    if let Some(f) = fields.iter().find(|f| f.total && f.middle) {
-        return Err(format!("field `{}`: calculation is either total or middle, not both", f.name));
+    if let Some(f) = fields.iter().find(|f| usize::from(f.total) + usize::from(f.middle) + usize::from(f.least || f.greatest) > 1) {
+        return Err(format!("field `{}`: calculation is either total or middle, or least and greatest, not both", f.name));
+    }
+    late::sound(sc, &fields)?;
+    for (what, text) in fields.iter().flat_map(|f| [("zero", &f.zero), ("empty", &f.empty)]) {
+        if text.as_ref().is_some_and(|t| t.chars().count() > MAX_TEXT || t.contains(['\n', '\r'])) {
+            return Err(format!("`{what}`, what a cell says in its place, is one line of up to {MAX_TEXT} characters"));
+        }
     }
     matching::sound(&sc.filters)?;
     for flt in &sc.filters {
@@ -2763,6 +2823,14 @@ fn check_format(who: &str, fmt: &FieldFormat, kind: Option<Kind>) -> Result<(), 
         && kind != Kind::Length
     {
         return Err(format!("{who} holds {}; only a length reads in feet and small inches (`feet_inches`)", holding(kind)));
+    }
+    if let (Some(unit), Some(kind)) = (fmt.unit.as_deref(), kind)
+        && !units_of(kind).contains(&unit)
+    {
+        return Err(match units_of(kind).as_slice() {
+            [] => format!("{who} holds {}, which has no unit", holding(kind)),
+            units => format!("{who} holds {}: its `unit` is one of {}, not `{unit}`", holding(kind), units.join(", ")),
+        });
     }
     for (what, text) in [("prefix", fmt.prefix.as_deref()), ("suffix", fmt.suffix.as_deref())] {
         if let Some(text) = text
@@ -3051,7 +3119,8 @@ pub fn picks(m: &Model, cats: &[String], rules: &[Filter]) -> BTreeSet<Id> {
     for (&id, e) in &m.elements {
         let cat = m.filed_category(e);
         let Some(of) = kinds.get(cat) else { continue };
-        let mut row = Row { m, e, cat, json: element_facts_of(m, id, &rooms, parts), by: &by, done: BTreeMap::new() };
+        let json = element_facts_of(m, id, &rooms, parts);
+        let mut row = Row { m, e, cat, json, by: &by, belongs: &belongs::Nothing, done: BTreeMap::new() };
         if rules.iter().all(|f| keeps(f, &row.get(&f.field), of.get(&f.field).copied(), m.units)) {
             out.insert(id);
         }
@@ -3085,11 +3154,9 @@ fn follow<'a>(
     let who = format!("calculated field `{name}`");
     path.push(name);
     let mut below = 0;
-    for n in family::names(formula).map_err(|e| format!("{who}: {e}"))? {
+    for n in formula::names(formula).map_err(|e| format!("{who}: {e}"))? {
         match kinds.get(n.as_str()) {
             None => return Err(format!("{who}: {}", unknown(&n))),
-            Some(Kind::Image) => return Err(format!("{who}: `{n}` is a picture, and a formula reads numbers")),
-            Some(Kind::Text) => return Err(format!("{who}: `{n}` is text, and a formula reads numbers")),
             Some(_) => below = below.max(follow(&n, formulas, kinds, unknown, path, depths)?),
         }
     }
@@ -3133,28 +3200,46 @@ impl Reckoning<'_> {
     }
 }
 
+impl Reckoning<'_> {
+    /// Calculated field `f` worked out, its fields' values from `get`; nothing where it comes to none.
+    fn worked(&self, m: &Model, f: &Formula, get: &mut dyn FnMut(&str) -> Value) -> Value {
+        let words = [m.language.word("Yes"), m.language.word("No")];
+        let kinds = |n: &str| self.kind(n);
+        match (formula::eval(f.text, &formula::With { units: f.units, kinds: &kinds, words }, f.kind, get), f.kind) {
+            (Ok(formula::Val::Text(s)), _) if s.is_empty() => Value::Null,
+            (Ok(formula::Val::Text(s)), _) => Value::String(s),
+            (Ok(formula::Val::Number(x)), Kind::YesNo) => Value::Bool(x != 0.0),
+            (Ok(formula::Val::Number(x)), Kind::Area | Kind::Volume) if f.units.is_some() => serde_json::json!(finer(x)),
+            (Ok(formula::Val::Number(x)), _) => serde_json::json!(fine(x)),
+            (Err(_), _) => Value::Null,
+        }
+    }
+}
+
 /// `v`, of a column holding `kind` in `format`, as the number its cell shows: the one a person adds up from the sheet.
 fn as_shown(m: &Model, kind: Kind, format: Option<&FieldFormat>, v: Value) -> Value {
     let Some(x) = v.as_f64() else { return v };
     let places = format.and_then(|f| f.decimals);
     let to = |x: f64, places: u8| format!("{x:.*}", usize::from(places)).parse::<f64>().unwrap_or(x);
+    let (units, display) = in_unit(m.units, &m.display, kind, format);
+    let (units, display) = (units, &*display);
     let r = match kind {
         Kind::Length => {
-            let x = m.rounding.map_or(x, |digits| m.units.round_before(x, digits));
-            if format.is_some_and(|f| f.feet_inches == Some(true)) && m.units.imperial() {
+            let x = m.rounding.map_or(x, |digits| units.round_before(x, digits));
+            if format.is_some_and(|f| f.feet_inches == Some(true)) && units.imperial() {
                 // Lettered as a size, finer than the project shows its lengths.
                 fine(crate::size_text::to_finest(x))
             } else {
-                m.units.parse(&m.units.length_to(x, places.or(m.decimals))).map_or(x, fine)
+                units.parse(&units.length_to(x, places.or(m.decimals))).map_or(x, fine)
             }
         }
         Kind::Area => {
-            let per = 1.0 / m.display.area(m.units, 1e6).0;
-            finer(to(m.display.area(m.units, x * 1e6).0, places.unwrap_or(2)) * per)
+            let per = 1.0 / display.area(units, 1e6).0;
+            finer(to(display.area(units, x * 1e6).0, places.unwrap_or(2)) * per)
         }
         Kind::Volume => {
-            let per = 1.0 / m.display.volume(m.units, 1e9).0;
-            finer(to(m.display.volume(m.units, x * 1e9).0, places.unwrap_or(3)) * per)
+            let per = 1.0 / display.volume(units, 1e9).0;
+            finer(to(display.volume(units, x * 1e9).0, places.unwrap_or(3)) * per)
         }
         Kind::Number => {
             let scale = 10f64.powi(i32::from(places.unwrap_or(2)));
@@ -3172,6 +3257,8 @@ struct Row<'a> {
     cat: &'a str,
     json: Value,
     by: &'a Reckoning<'a>,
+    /// What its element belongs to.
+    belongs: &'a dyn belongs::Above,
     done: BTreeMap<String, Value>,
 }
 
@@ -3191,11 +3278,7 @@ impl Row<'_> {
             Some(_) if path.iter().any(|p| p == name) || path.len() >= family::MAX_CHAIN => Value::Null,
             Some(f) => {
                 path.push(name.to_string());
-                let number = |n: &str, v: Value| match v {
-                    Value::Bool(b) => Ok(if b { 1.0 } else { 0.0 }),
-                    v => v.as_f64().ok_or_else(|| format!("`{n}` has no number")),
-                };
-                let x = match f.units {
+                let v = match f.units {
                     Some(units) => {
                         // A column shown in other units than the formula's has no number there to check it by: its exact one.
                         let here = reckon::FormulaUnits::of(self.m);
@@ -3205,22 +3288,17 @@ impl Row<'_> {
                             Kind::Volume => units.volume != here.volume,
                             _ => false,
                         };
-                        reckon::eval(f.text, units, f.kind, &|n| by.kind(n), &mut |n: &str| {
+                        by.worked(self.m, f, &mut |n: &str| {
                             let exact = other(n) && !by.formulas.contains_key(n);
-                            number(n, if exact { self.field_of(self.cat, n, true) } else { self.read(n, path) })
+                            if exact { self.own(n, true) } else { self.read(n, path) }
                         })
                     }
-                    None => family::eval(f.text, &mut |n: &str| number(n, self.input(n, path))),
+                    None => by.worked(self.m, f, &mut |n: &str| self.input(n, path)),
                 };
                 path.pop();
-                match (x, f.kind) {
-                    (Ok(x), Kind::YesNo) => Value::Bool(x != 0.0),
-                    (Ok(x), Kind::Area | Kind::Volume) if f.units.is_some() => serde_json::json!(finer(x)),
-                    (Ok(x), _) => serde_json::json!(fine(x)),
-                    (Err(_), _) => Value::Null,
-                }
+                v
             }
-            None => self.field_of(self.cat, name, true),
+            None => self.own(name, true),
         };
         self.done.insert(name.to_string(), v.clone());
         v
@@ -3241,7 +3319,15 @@ impl Row<'_> {
     /// Field `name` as a formula reads it: a calculated one's own value, any other's as `elements` tells it (an area to
     /// 0.01 m²), which formulas were written on and keep their results by.
     fn input(&mut self, name: &str, path: &mut Vec<String>) -> Value {
-        if self.by.formulas.contains_key(name) { self.read(name, path) } else { self.field_of(self.cat, name, false) }
+        if self.by.formulas.contains_key(name) { self.read(name, path) } else { self.own(name, false) }
+    }
+
+    /// Field `name` that isn't calculated: its element's, or that of what its element belongs to ([`belongs`]).
+    fn own(&self, name: &str, exact: bool) -> Value {
+        match belongs::split(name).filter(|_| !own_field(self.cat, name) && !self.m.parameters.contains_key(name)) {
+            Some((source, field)) => self.belongs.value(self.e, &self.json, source, field),
+            None => self.field_of(self.cat, name, exact),
+        }
     }
 
     /// Category `cat`'s field `name` of its element: its own, a project parameter's, or its family's. Its measures are
@@ -3776,10 +3862,10 @@ fn framing_members(m: &Model) -> Vec<(Id, &Element, Value)> {
 /// what they read in something else: `Area / 150` is then wrong with nothing on the sheet to show it.
 pub fn older_formulas(m: &Model, sc: &Schedule) -> Vec<String> {
     let now = reckon::FormulaUnits::of(m);
-    let available = fields(m, &category(&sc.of));
+    let available = fields_for(m, &category(&sc.of), sc);
     let mut out = Vec::new();
     for f in sc.fields.iter().filter(|f| f.units.is_none()) {
-        let Some(names) = f.formula.as_deref().and_then(|t| family::names(t).ok()) else { continue };
+        let Some(names) = f.formula.as_deref().and_then(|t| formula::names(t).ok()) else { continue };
         let misread = names.iter().any(|n| {
             let calculated = sc.fields.iter().find(|o| o.name == *n && o.formula.is_some()).map(|o| o.kind.unwrap_or_default());
             match calculated.or_else(|| available.iter().find(|(a, _)| a == n).map(|(_, k)| *k)) {
@@ -3890,16 +3976,19 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
     if own(&cat).1.is_empty() {
         return Err(format!("no schedule of `{}`; there are schedules of: {}, {MULTI}", sc.of, categories().join(", ")));
     }
-    let available = fields(m, &cat);
+    let available = fields_for(m, &cat, sc);
     let fields = chosen(sc, &cat);
+    // What is worked out of the rows as they stand waits for them, and its kind is known.
+    let late = fields.iter().filter(|f| f.of_row).map(|f| (f.name.as_str(), f.kind.unwrap_or_default()));
     let by = Reckoning {
         formulas: fields
             .iter()
+            .filter(|f| !f.of_row)
             .filter_map(|f| {
                 Some((f.name.as_str(), Formula { text: f.formula.as_deref()?, kind: f.kind.unwrap_or_default(), units: f.units }))
             })
             .collect(),
-        kinds: available.iter().map(|(n, k)| (n.as_str(), *k)).collect(),
+        kinds: available.iter().map(|(n, k)| (n.as_str(), *k)).chain(late).collect(),
         shown: (sc.calculate == Calculate::Shown).then(|| fields.iter().map(|f| (f.name.as_str(), f.format.as_ref())).collect()),
     };
     let app = &sc.appearance;
@@ -3923,6 +4012,10 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
             let mut total_format = f.total_format.clone();
             let (old_fp, old_fs) = format.as_mut().map_or((None, None), |fmt| (fmt.prefix.take(), fmt.suffix.take()));
             let (old_tp, old_ts) = total_format.as_mut().map_or((None, None), |fmt| (fmt.prefix.take(), fmt.suffix.take()));
+            // A total is in its column's unit unless it has its own.
+            if let (Some(t), Some(of)) = (&mut total_format, &format) {
+                t.unit = t.unit.take().or_else(|| of.unit.clone());
+            }
             let format = format.filter(|fmt| !fmt.is_empty());
             let total_format = total_format.filter(|fmt| !fmt.is_empty());
             Column {
@@ -3935,6 +4028,8 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
                 },
                 // An area's labels and its schedule say one unit.
                 unit: (cat == "area" && f.formula.is_none() && f.name == "Area").then(|| crate::areas::unit(m)),
+                zero: f.zero.clone(),
+                empty: f.empty.clone(),
                 alignment: cell_alignment,
                 cell_orientation,
                 vertical_alignment: f.vertical_alignment.unwrap_or(default_cell_vertical),
@@ -3965,7 +4060,7 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
             }
         })
         .collect();
-    let kind_of = |n: &str| by.formulas.get(n).map(|f| f.kind).or_else(|| available.iter().find(|(a, _)| a == n).map(|(_, k)| *k));
+    let kind_of = |n: &str| by.formulas.get(n).map(|f| f.kind).or_else(|| by.kinds.get(n).copied());
     // An area is shown rounded, by the one rule its plan's label and every total go by ([`crate::areas`]).
     let areas: Vec<usize> = (0..fields.len()).filter(|i| fields.get(*i).is_some_and(|f| of_area(&cat, f))).collect();
     let sort: Vec<(&str, bool)> = match (sc.sort.is_empty(), sc.grouped, fields.first()) {
@@ -3988,8 +4083,10 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
     if sc.by_unit {
         rows = by_unit(&maker, rows);
     }
-    let summed = |f: &Field| f.total || (f.formula.is_none() && f.name == "Count");
     let counted = |f: &Field, v: &Value| by.counted(m, &f.name, v.clone());
+    let summed = |f: &Field| (f.total && !f.of_row) || (f.formula.is_none() && f.name == "Count");
+    let extremes =
+        |f: &Field, column: &mut dyn Iterator<Item = &Value>| late::extremes(m, by.kind(&f.name), f, column.map(|v| counted(f, v)));
     // Areas in m², added as areas are: each rounded, as its label reads.
     let area_total = |f: &Field, column: &mut dyn Iterator<Item = &Value>| -> Value {
         let column: Vec<&Value> = column.collect();
@@ -3998,11 +4095,12 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
             if parts.is_empty() { Value::Null } else { sum(parts.into_iter()) }
         })
     };
-    let totals = (!sc.no_grand_total && fields.iter().any(|f| f.total || f.middle)).then(|| {
+    let totals = (!sc.no_grand_total && fields.iter().any(Field::reckons)).then(|| {
         let column = |i: usize, f: &Field| rows.iter().filter_map(|r| r.cells.get(i)).map(|v| counted(f, v)).collect::<Vec<_>>();
         let of = |(i, f): (usize, &Field)| match (f.total, f.middle) {
             (true, _) => sum(column(i, f).into_iter()),
             (false, true) => average(column(i, f).into_iter()),
+            _ if f.least || f.greatest => extremes(f, &mut rows.iter().filter_map(|r| r.cells.get(i))),
             _ => Value::Null,
         };
         fields.iter().enumerate().map(of).collect()
@@ -4025,6 +4123,8 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
             let mut column = rows.iter().filter_map(|r| r.cells.get(i));
             if f.middle && !f.total {
                 average(column.map(|v| counted(f, v)))
+            } else if f.least || f.greatest {
+                extremes(f, &mut column)
             } else if areas.contains(&i) && f.total {
                 area_total(f, &mut column)
             } else if summed(f) && cat == "area" {
@@ -4043,6 +4143,16 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
             bands.iter_mut().filter(|b| b.footer).for_each(|b| b.counted = false);
         }
     }
+    // Which of the elements' rows each row of the table is of, where a field is worked out from the row.
+    let late = fields.iter().any(|f| f.of_row);
+    let mut spans: Vec<std::ops::Range<usize>> = Vec::new();
+    for (k, row) in rows.iter().enumerate().filter(|_| late) {
+        match spans.last_mut() {
+            Some(s) if sc.grouped && rows.get(s.start).is_some_and(|first| first.groups_with(row)) => s.end = k + 1,
+            _ => spans.push(k..k + 1),
+        }
+    }
+    let each = if late { rows.clone() } else { Vec::new() };
     let (rows, ids) = if sc.grouped {
         let mut groups: Vec<Vec<&rows::Made>> = Vec::new();
         for made in &rows {
@@ -4063,6 +4173,8 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
                         let column = g.iter().filter_map(|r| r.cells.get(i));
                         if f.middle {
                             average(column.map(|v| counted(f, v)))
+                        } else if f.least || f.greatest {
+                            extremes(f, &mut { column })
                         } else if areas.contains(&i) && f.total {
                             area_total(f, &mut { column })
                         } else if summed(f) && cat == "area" {
@@ -4099,6 +4211,13 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
         };
         rows.iter().map(|r| (cells(r), r.ids().collect())).unzip()
     };
+    let mut rows: Vec<Vec<Value>> = rows;
+    let mut totals: Option<Vec<Value>> = totals;
+    if late {
+        let late = late::Late { m, fields: &fields, by: &by, made: &each, spans: &spans, areas: &areas };
+        late.work(&mut rows);
+        late.close(&rows, &mut totals, &mut bands);
+    }
     // A revision's row picks its clouds.
     let ids: Vec<Vec<Id>> = if cat == crate::revisions::LIST {
         let clouds =
@@ -4108,8 +4227,7 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
         ids
     };
     let shown: Vec<usize> = fields.iter().enumerate().filter(|(_, f)| !f.hidden).map(|(i, _)| i).collect();
-    let (mut columns, mut rows) = (columns, rows);
-    let mut totals: Option<Vec<Value>> = totals;
+    let mut columns = columns;
     // The grand total of areas adds the rows as they are shown.
     if let Some(totals) = &mut totals {
         for &i in areas.iter().filter(|i| fields.get(**i).is_some_and(|f| f.total)) {
@@ -4271,6 +4389,8 @@ pub fn unit_show(display: &crate::units::DisplayUnits, fallback: bool, kind: Kin
 /// `UnitShow::Heading` puts it there (the unit symbol keeps the project's own lettering, never the heading's case).
 pub fn heading_shown(units: Units, display: &crate::units::DisplayUnits, show: UnitShow, case: TextCase, column: &Column) -> String {
     let heading = in_case(&column.heading, case);
+    let own = column.format.as_ref().filter(|f| f.unit.is_some());
+    let (units, display) = in_unit(units, display, column.kind, own);
     let unit = match show {
         UnitShow::Heading => match column.kind {
             Kind::Length if !units.imperial() => Some(units.name()),
@@ -4280,7 +4400,7 @@ pub fn heading_shown(units: Units, display: &crate::units::DisplayUnits, show: U
         },
         _ => None,
     };
-    match unit.map(|u| column.unit.as_deref().unwrap_or(u)) {
+    match unit.map(|u| column.unit.as_deref().filter(|_| own.is_none()).unwrap_or(u)) {
         Some(unit) => format!(ui_msg!("{} ({})"), heading, unit),
         None => heading,
     }
@@ -4338,6 +4458,8 @@ pub fn shown_style(show: Show<'_>, kind: Kind, v: &Value) -> String {
 pub fn shown_formatted(show: Show<'_>, kind: Kind, format: Option<&FieldFormat>, v: &Value) -> String {
     let mut show = resolved(show, kind);
     let Some(format) = format else { return shown_places(show, kind, None, false, v) };
+    let (units, display) = in_unit(show.units, show.display, kind, Some(format));
+    show = Show { units, display: &display, ..show };
     if let Some(decimals) = format.decimals {
         show.decimals = Some(decimals);
     }
@@ -4354,6 +4476,49 @@ pub fn shown_formatted(show: Show<'_>, kind: Kind, format: Option<&FieldFormat>,
         return text;
     }
     format!("{}{}{}", format.prefix.as_deref().unwrap_or(""), text, format.suffix.as_deref().unwrap_or(""))
+}
+
+/// What a cell of column `c` says in place of `v`, a zero or no value, where the column says something else for it.
+pub fn stand_in<'a>(c: &'a Column, v: &Value) -> Option<&'a str> {
+    match v {
+        Value::Null => c.empty.as_deref(),
+        Value::String(s) if s.is_empty() => c.empty.as_deref(),
+        v if v.as_f64() == Some(0.0) => c.zero.as_deref(),
+        _ => None,
+    }
+}
+
+/// The units a value of `kind` is shown in where `format` names one of its own: a length's, and how areas and volumes are.
+pub fn in_unit<'a>(
+    units: Units,
+    display: &'a crate::units::DisplayUnits,
+    kind: Kind,
+    format: Option<&FieldFormat>,
+) -> (Units, std::borrow::Cow<'a, crate::units::DisplayUnits>) {
+    use std::borrow::Cow;
+    let Some(name) = format.and_then(|f| f.unit.as_deref()) else { return (units, Cow::Borrowed(display)) };
+    match kind {
+        Kind::Length => (Units::from_name(name).unwrap_or(units), Cow::Borrowed(display)),
+        Kind::Area => {
+            let area = crate::units::AreaUnit::from_name(name).or(display.area);
+            (units, Cow::Owned(crate::units::DisplayUnits { area, ..display.clone() }))
+        }
+        Kind::Volume => {
+            let volume = crate::units::VolumeUnit::from_name(name).or(display.volume);
+            (units, Cow::Owned(crate::units::DisplayUnits { volume, ..display.clone() }))
+        }
+        _ => (units, Cow::Borrowed(display)),
+    }
+}
+
+/// The names of the units a value of `kind` may be shown in.
+pub fn units_of(kind: Kind) -> Vec<&'static str> {
+    match kind {
+        Kind::Length => Units::ALL.iter().map(|u| u.name()).collect(),
+        Kind::Area => crate::units::AreaUnit::ALL.iter().map(|u| u.name()).collect(),
+        Kind::Volume => crate::units::VolumeUnit::ALL.iter().map(|u| u.name()).collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// [`shown_style`], with `places` decimal places on numbers, areas and volumes when a field's format asks for them, and a
@@ -4642,10 +4807,11 @@ impl FileUnits {
         let Some((units, display)) = &self.project else {
             return heading(Units::Millimetres, &Column { heading: c.full_heading(), ..c.clone() });
         };
+        let (own, display) = in_unit(*units, display, c.kind, c.format.as_ref());
         let unit = match c.kind {
-            Kind::Length => units.counted().1,
-            Kind::Area => display.area(*units, 0.0).1,
-            Kind::Volume => display.volume(*units, 0.0).1,
+            Kind::Length => own.counted().1,
+            Kind::Area => display.area(own, 0.0).1,
+            Kind::Volume => display.volume(own, 0.0).1,
             _ => return c.full_heading(),
         };
         format!(ui_msg!("{} ({})"), c.full_heading(), unit)
@@ -4654,10 +4820,11 @@ impl FileUnits {
     /// A cell's value, in the unit its heading names.
     fn value(&self, c: &Column, v: &Value) -> Value {
         let (Some((units, display)), Some(x)) = (&self.project, v.as_f64()) else { return v.clone() };
+        let (own, display) = in_unit(*units, display, c.kind, c.format.as_ref());
         match c.kind {
-            Kind::Length => serde_json::json!(fine(x / units.counted().0)),
-            Kind::Area => serde_json::json!(fine(display.area(*units, x * 1e6).0)),
-            Kind::Volume => serde_json::json!(fine(display.volume(*units, x * 1e9).0)),
+            Kind::Length => serde_json::json!(fine(x / own.counted().0)),
+            Kind::Area => serde_json::json!(fine(display.area(own, x * 1e6).0)),
+            Kind::Volume => serde_json::json!(fine(display.volume(own, x * 1e9).0)),
             _ => v.clone(),
         }
     }

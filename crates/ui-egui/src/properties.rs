@@ -5,6 +5,7 @@
 //! when it breaks a rule, and undone like any other change.
 
 use crate::popup::Modal;
+use crate::schedfields;
 use crate::schedgrid::Opens;
 
 use bimcraft_i18n::msg;
@@ -327,6 +328,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Other", "flip_facing", msg!("Flip Facing"), Flag),
             ("Other", "flip_hand", msg!("Flip Hand"), Flag),
             ("Other", "slanted", msg!("Slanted with Wall"), Flag),
+            ("Other", "swap_rooms", msg!("Swap From and To Room"), Flag),
             ("Other", "code_check", msg!("Building Code"), Shown),
         ],
         "window" => &[
@@ -342,6 +344,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Other", "flip_facing", "Flip Facing", Flag),
             ("Other", "flip_hand", "Flip Hand", Flag),
             ("Other", "slanted", "Slanted with Wall", Flag),
+            ("Other", "swap_rooms", "Swap From and To Room", Flag),
         ],
         "room" => &[
             ("Constraints", "level", "Level", Level),
@@ -2028,7 +2031,7 @@ fn type_values(m: &Model, category: &str, guid: Option<Guid>, show_units: bool) 
 fn field_label(ui: &mut Ui, m: &Model, cat: &str, on: bool, name: &str) -> egui::Response {
     let picks = m.parameters.get(name).is_some_and(|p| p.table.is_some());
     let from = if picks { Some(t("key").to_string()) } else { core_key_tables::look(m, cat, name).map(|l| tf("from {}", &[l.pick])) };
-    let Some(from) = from else { return ui.selectable_label(on, t(name)) };
+    let Some(from) = from else { return ui.selectable_label(on, crate::schedfields::named(name)) };
     let r = ui.add(Button::selectable(on, (name, RichText::new(format!("· {from}")).color(pal().muted))));
     r.widget_info(|| WidgetInfo::selected(Role::Button, true, on, name));
     r
@@ -8643,6 +8646,8 @@ const SCHEDULE_TABS: [&str; 5] = [msg!("Fields"), "Filter", msg!("Sorting/Groupi
 #[derive(Default)]
 pub(crate) struct ScheduleDialog {
     tab: usize,
+    /// Whose fields the Fields tab lists: none, the category's own.
+    source: Option<schedule::belongs::Source>,
     available: Option<String>,
     scheduled: Option<usize>,
     calculated: Option<(String, schedule::Kind, String)>,
@@ -8664,10 +8669,12 @@ pub(crate) struct ScheduleDialog {
 }
 
 /// What a calculated field comes to, as Schedule Properties names it.
-const RESULTS: [(schedule::Kind, &str); 4] = [
+const RESULTS: [(schedule::Kind, &str); 6] = [
     (schedule::Kind::Number, "Number"),
     (schedule::Kind::Length, "Length"),
     (schedule::Kind::Area, "Area"),
+    (schedule::Kind::Volume, "Volume"),
+    (schedule::Kind::Text, "Text"),
     (schedule::Kind::YesNo, "Yes/No"),
 ];
 
@@ -9228,7 +9235,7 @@ impl BimApp {
         let model = Arc::clone(&self.session.model);
         let units = model.units;
         let cat = sc.category();
-        let available = schedule::fields(&model, &cat);
+        let available = schedule::belongs::all(&model, &cat);
         let mut fields: Vec<Field> = if sc.fields.is_empty() { schedule::defaults(&cat) } else { sc.fields.clone() };
         let kind_of = |fields: &[Field], name: &str| -> schedule::Kind {
             match fields.iter().find(|f| f.name == name && f.formula.is_some()) {
@@ -9278,10 +9285,12 @@ impl BimApp {
                             ui.vertical(|ui| {
                                 ui.set_width(220.0);
                                 ui.label(RichText::new(t("Available fields:")).strong());
+                                schedfields::from(ui, &cat, &mut d.source);
                                 ui.push_id("available", |ui| {
                                     ScrollArea::vertical().max_height(220.0).min_scrolled_height(220.0).show(ui, |ui| {
                                         ui.set_width(210.0);
-                                        for (name, _) in available.iter().filter(|(n, _)| !shown.contains(n)) {
+                                        let of = |n: &str| schedule::belongs::split(n).map(|(s, _)| s) == d.source;
+                                        for (name, _) in available.iter().filter(|(n, _)| of(n) && !shown.contains(n)) {
                                             if field_label(ui, &model, &cat, d.available.as_ref() == Some(name), name).clicked() {
                                                 d.available = Some(name.clone());
                                             }
@@ -9358,7 +9367,7 @@ impl BimApp {
                             let kind = kind_of(&fields, &fields[i].name);
                             Grid::new("schedule-field").num_columns(2).spacing(vec2(12.0, 6.0)).min_col_width(130.0).show(ui, |ui| {
                                 let l = ui.label(t("Heading"));
-                                let now = fields[i].heading.clone().unwrap_or_else(|| t(&fields[i].name).to_string());
+                                let now = fields[i].heading.clone().unwrap_or_else(|| schedfields::named(&fields[i].name));
                                 if let Some(typed) = self.field(ui, key, &format!("heading.{i}"), now, l.id, "") {
                                     let typed = typed.trim();
                                     fields[i].heading = (!typed.is_empty() && typed != fields[i].name).then(|| typed.to_string());
@@ -9372,6 +9381,9 @@ impl BimApp {
                                     r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, t("Calculate totals")));
                                     if r.labelled_by(l.id).changed() {
                                         fields[i].total = on;
+                                        if on {
+                                            (fields[i].middle, fields[i].least, fields[i].greatest) = (false, false, false);
+                                        }
                                         change = Some(json!({"fields": fields}));
                                     }
                                     ui.end_row();
@@ -9383,6 +9395,9 @@ impl BimApp {
                                         change = Some(json!({"fields": fields}));
                                     }
                                     ui.end_row();
+                                    if schedfields::of_row(ui, &mut fields[i]) {
+                                        change = Some(json!({"fields": fields}));
+                                    }
                                     // What the formula's bare numbers count, and an older one put in the project's units.
                                     ui.label("");
                                     ui.horizontal(|ui| {
@@ -9464,11 +9479,11 @@ impl BimApp {
                             let mut gone = None;
                             for (i, s) in sort.iter_mut().enumerate() {
                                 let caption = ui.label(t(if i == 0 { msg!("Sort by:") } else { msg!("Then by:") }));
-                                    let c = ComboBox::from_id_salt(("sort-field", i)).selected_text(t(&s.field)).width(170.0).show_ui(
+                                    let c = ComboBox::from_id_salt(("sort-field", i)).selected_text(schedfields::named(&s.field)).width(170.0).show_ui(
                                         ui,
                                         |ui| {
                                         for n in &names {
-                                            if ui.selectable_label(*n == s.field, t(n)).clicked() && *n != s.field {
+                                            if ui.selectable_label(*n == s.field, schedfields::named(n)).clicked() && *n != s.field {
                                                 s.field = n.clone();
                                                 edited = true;
                                             }
@@ -9652,7 +9667,7 @@ impl BimApp {
                                         .max_col_width(230.0)
                                         .show(ui, |ui| {
                                             let l = ui.label(t("Heading"));
-                                            let now = fields[i].heading.clone().unwrap_or_else(|| t(&fields[i].name).to_string());
+                                            let now = fields[i].heading.clone().unwrap_or_else(|| schedfields::named(&fields[i].name));
                                             if let Some(typed) = self.field(ui, key, &format!("format-heading.{i}"), now, l.id, "") {
                                                 let typed = typed.trim();
                                                 fields[i].heading =
@@ -10063,38 +10078,15 @@ impl BimApp {
                                                 .on_hover_text(t(
                                                     "No calculation shows each row's value. Calculate totals sums this numeric field over each group and in the totals row. Calculate middle shows the arithmetic mean (average) there instead.",
                                                 ));
-                                            let selected = if fields[i].total {
-                                                "Calculate totals"
-                                            } else if fields[i].middle {
-                                                "Calculate middle"
-                                            } else {
-                                                "No calculation"
-                                            };
                                             ui.add_enabled_ui(numeric, |ui| {
-                                                let c = ComboBox::from_id_salt(("schedule-calculation", i))
-                                                    .selected_text(t(selected))
-                                                    .width(180.0)
-                                                    .show_ui(ui, |ui| {
-                                                        for (mode, label) in [
-                                                            (0, "No calculation"),
-                                                            (1, "Calculate totals"),
-                                                            (2, "Calculate middle"),
-                                                        ] {
-                                                            let chosen = match mode {
-                                                                0 => !fields[i].total && !fields[i].middle,
-                                                                1 => fields[i].total,
-                                                                _ => fields[i].middle,
-                                                            };
-                                                            if ui.selectable_label(chosen, t(label)).clicked() && !chosen {
-                                                                fields[i].total = mode == 1;
-                                                                fields[i].middle = mode == 2;
-                                                                change = Some(json!({"fields": fields}));
-                                                            }
-                                                        }
-                                                    });
-                                                c.response.labelled_by(l.id);
+                                                if schedfields::calculation(ui, i, &mut fields[i], l.id) {
+                                                    change = Some(json!({"fields": fields}));
+                                                }
                                             });
                                             ui.end_row();
+                                            if schedfields::shown_as(ui, i, &mut fields[i], kind) {
+                                                change = Some(json!({"fields": fields}));
+                                            }
 
                                             let l = ui.label(t("Multiple values indication")).on_hover_text(t(
                                                 "What a grouped row shows when its cells hold different values. It affects grouped schedules only: when Itemize every instance is on in Sorting/Grouping, every row is one element.",

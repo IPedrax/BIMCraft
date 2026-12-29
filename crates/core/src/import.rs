@@ -5163,6 +5163,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             flip_facing,
             flip_hand,
             slanted: false,
+            swap_rooms: false,
             cell: None,
         };
         let oid = m.insert(if is_door { Element::Door(op) } else { Element::Window(op) });

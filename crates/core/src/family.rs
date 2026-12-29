@@ -2402,9 +2402,12 @@ fn unit_word(chars: &[char]) -> Option<usize> {
 }
 
 /// A formula, read.
+#[derive(Clone)]
 pub(crate) enum Node {
     /// A number, and what its unit makes it: 0 none, 1 a length, 2 an area, 3 a volume.
     Number(f64, u8),
+    /// Text in quotes, which only a schedule's formula holds ([`parse_text`]).
+    Text(String),
     Name(String),
     Minus(Box<Node>),
     /// A sum's or a product's first term, then each operator and term after it: flat, so a long one
@@ -2421,11 +2424,13 @@ struct Reader {
     depth: usize,
     /// Where each number read ends, in order; none for one that says its unit.
     numbers: Vec<Option<usize>>,
+    /// Whether it reads text in quotes, `&` and names in brackets too, as a schedule's formulas have.
+    text: bool,
 }
 
 impl Reader {
     fn new(formula: &str) -> Reader {
-        Reader { chars: formula.chars().collect(), at: 0, depth: 0, numbers: Vec::new() }
+        Reader { chars: formula.chars().collect(), at: 0, depth: 0, numbers: Vec::new(), text: false }
     }
 
     /// The formula from its first character to its last; or why it doesn't read, with where it stopped: a character of it
@@ -2504,7 +2509,7 @@ impl Reader {
 
     fn compare(&mut self) -> Result<Node, String> {
         self.deeper()?;
-        let a = self.sum()?;
+        let a = self.joined()?;
         let op = match self.peek() {
             Some('<') => {
                 self.at += 1;
@@ -2523,9 +2528,36 @@ impl Reader {
                 return Ok(a);
             }
         };
-        let b = self.sum()?;
+        let b = self.joined()?;
         self.depth -= 1;
         Ok(Node::Op(op, Box::new(a), Box::new(b)))
+    }
+
+    /// Sums joined into one text by `&`, where text is read.
+    fn joined(&mut self) -> Result<Node, String> {
+        let first = self.sum()?;
+        let mut rest = Vec::new();
+        while self.text && self.eat('&') {
+            rest.push(('&', self.sum()?));
+        }
+        Ok(if rest.is_empty() { first } else { Node::Chain(Box::new(first), rest) })
+    }
+
+    /// Everything up to `end`, which is doubled where it is meant itself.
+    fn quoted(&mut self, end: char) -> Result<String, String> {
+        let mut out = String::new();
+        loop {
+            let Some(&c) = self.chars.get(self.at) else { return Err(format!("a `{end}` is missing at its end")) };
+            self.at += 1;
+            if c != end {
+                out.push(c);
+            } else if self.chars.get(self.at) == Some(&end) {
+                self.at += 1;
+                out.push(end);
+            } else {
+                return Ok(out);
+            }
+        }
     }
 
     fn sum(&mut self) -> Result<Node, String> {
@@ -2574,6 +2606,14 @@ impl Reader {
 
     fn atom(&mut self) -> Result<Node, String> {
         match self.peek() {
+            Some('"') if self.text => {
+                self.at += 1;
+                self.quoted('"').map(Node::Text)
+            }
+            Some('[') if self.text => {
+                self.at += 1;
+                self.quoted(']').map(|n| Node::Name(n.trim().to_string()))
+            }
             Some('(') => {
                 self.at += 1;
                 let a = self.compare()?;
@@ -2640,6 +2680,7 @@ fn truth(b: bool) -> f64 {
 fn value(n: &Node, get: &mut dyn FnMut(&str) -> Result<f64, String>) -> Result<f64, String> {
     Ok(match n {
         Node::Number(x, _) => *x,
+        Node::Text(s) => return Err(format!("\"{s}\" isn't a number")),
         Node::Name(name) => get(name)?,
         Node::Minus(a) => -value(a, get)?,
         Node::Chain(first, rest) => {
@@ -2727,12 +2768,25 @@ fn rounded(x: f64, way: fn(f64) -> f64) -> f64 {
 const FUNCTIONS: &str =
     "if, and, or, not, min, max, abs, sqrt, round, roundup, rounddown, sin, cos, tan, asin, acos, atan, exp, ln, log and pi()";
 
+/// Whether function `f` is one there is and takes `n` values; or why not.
+pub(crate) fn takes(f: &str, n: usize) -> Result<(), String> {
+    let fits = match f.to_lowercase().as_str() {
+        "if" => n == 3,
+        "and" | "or" | "min" | "max" => n > 0,
+        "pi" => n == 0,
+        "not" | "abs" | "sqrt" | "round" | "roundup" | "rounddown" | "sin" | "cos" | "tan" | "asin" | "acos" | "atan" | "exp" | "ln"
+        | "log" => n == 1,
+        _ => return Err(format!("`{f}` isn't a function: there are {FUNCTIONS}")),
+    };
+    if fits { Ok(()) } else { Err(format!("`{f}` doesn't take {n} values")) }
+}
+
 /// The names `formula` reads, in every branch of its `if`s; or why it can't be worked out: it
 /// doesn't read, or calls a function there isn't or with the wrong number of values.
 pub fn names(formula: &str) -> Result<Vec<String>, String> {
     fn walk(n: &Node, out: &mut Vec<String>) -> Result<(), String> {
         match n {
-            Node::Number(..) => {}
+            Node::Number(..) | Node::Text(_) => {}
             Node::Name(name) if !out.contains(name) => out.push(name.clone()),
             Node::Name(_) => {}
             Node::Minus(a) => walk(a, out)?,
@@ -2747,17 +2801,7 @@ pub fn names(formula: &str) -> Result<Vec<String>, String> {
                 walk(b, out)?;
             }
             Node::Call(f, args) => {
-                let fits = match f.to_lowercase().as_str() {
-                    "if" => args.len() == 3,
-                    "and" | "or" | "min" | "max" => !args.is_empty(),
-                    "pi" => args.is_empty(),
-                    "not" | "abs" | "sqrt" | "round" | "roundup" | "rounddown" | "sin" | "cos" | "tan" | "asin" | "acos" | "atan"
-                    | "exp" | "ln" | "log" => args.len() == 1,
-                    _ => return Err(format!("`{f}` isn't a function: there are {FUNCTIONS}")),
-                };
-                if !fits {
-                    return Err(format!("`{f}` doesn't take {} values", args.len()));
-                }
+                takes(f, args.len())?;
                 for a in args {
                     walk(a, out)?;
                 }
@@ -2787,6 +2831,21 @@ pub(crate) fn parse(formula: &str) -> Result<Node, String> {
         return Err("a formula is empty".into());
     }
     Reader::new(formula).whole().map_err(|e| format!("formula `{formula}`: {e}"))
+}
+
+/// `formula`, read as a schedule's is: a family's with text in quotes (`"` doubled inside it), joined by `&`, and names in
+/// brackets, which may hold any letter.
+pub(crate) fn parse_text(formula: &str) -> Result<Node, String> {
+    if formula.trim().is_empty() {
+        return Err("a formula is empty".into());
+    }
+    Reader { text: true, ..Reader::new(formula) }.whole().map_err(|e| format!("formula `{formula}`: {e}"))
+}
+
+/// `node` worked out as a family's formula is, its names' values from `get`.
+pub(crate) fn worked_node(node: &Node, get: &mut dyn FnMut(&str) -> Result<f64, String>) -> Result<f64, String> {
+    let x = value(node, get)?;
+    if x.is_finite() { Ok(x) } else { Err(format!("it comes to {x}, which isn't a number")) }
 }
 
 /// `formula`, read as `node`, worked out: a number, or why it isn't one.

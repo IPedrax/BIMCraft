@@ -682,7 +682,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// (`Model::material_priorities`), and what a column's and a footing's type is made of (`ColumnType::material`); a build that
 /// reads up to 57 would lose them on save, and draw every element whole. A file of 57 needs no step: it holds none of them, and
 /// its project has the cutting off.
-pub const FORMAT: u32 = 58;
+///
+/// 59: a schedule reads fields of what its elements belong to (`Host: Type`, `To Room: Name`), its formulas work with text, and
+/// may be worked out from the row as shown (`Field::of_row`); a door's or a window's two rooms may be taken the other way
+/// (`Opening::swap_rooms`). A build that reads up to 58 would refuse the schedule. A file of 58 needs no step: it holds none.
+pub const FORMAT: u32 = 59;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -2134,6 +2138,9 @@ pub struct Opening {
     /// the wall has leant to halfway up it. The wall is cut the same either way. Nothing changes in an upright wall.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub slanted: bool,
+    /// Its From Room and To Room taken the other way than it opens.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub swap_rooms: bool,
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
@@ -22007,6 +22014,7 @@ mod tests {
             flip_facing: false,
             flip_hand: false,
             slanted: false,
+            swap_rooms: false,
             cell: None,
         })
     }

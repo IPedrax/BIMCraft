@@ -798,7 +798,8 @@ pub static ALL: &[Command] = &[
         "door",
         ui_msg!("Door"),
         &["DR"],
-        "{at: [x,y] | wall: id, offset?, sill?, type?, family?, level?, mark?, flip_facing?, flip_hand?, slanted?} in the wall under `at`, \
+        "{at: [x,y] | wall: id, offset?, sill?, type?, family?, level?, mark?, flip_facing?, flip_hand?, slanted?, swap_rooms? (its From Room \
+         and To Room in schedules taken the other way)} in the wall under `at`, \
          or in `wall` centred `offset` mm from its start; `sill` raises it off its level and defaults to the type's \
          sill (0 if unset; a family's `Sill Height`), under the wall's top; without `level`, prefer the lowest level at or above elevation 0 \
          whose plan cuts a wall there, then the highest below 0; with `family`, a door family's `type` (its first by default), \
@@ -816,7 +817,7 @@ pub static ALL: &[Command] = &[
         "window",
         ui_msg!("Window"),
         &["WN"],
-        "{at: [x,y] | wall: id, offset?, sill?, type?, family?, level?, mark?, flip_facing?, flip_hand?, slanted?} like door; `sill` defaults to the \
+        "{at: [x,y] | wall: id, offset?, sill?, type?, family?, level?, mark?, flip_facing?, flip_hand?, slanted?, swap_rooms?} like door; `sill` defaults to the \
          type's (a family's `Sill Height`) and must be under the wall's top, while its head may rise past the top, as Revit \
          lets it (the wall is notched up to its top). In a curtain wall, `wall` with `column` and `row` fills that panel with \
          the window family, as a door does (ТЗ-082)",
@@ -6479,8 +6480,11 @@ pub static ALL: &[Command] = &[
          category has none; `category` \
          alone reads its own (Room Schedule, Door Schedule, Window Schedule, Wall Schedule, Floor Schedule, Level Schedule, \
          Sheet List, Revision Schedule, each the project's once changed). `fields`: its columns, in order, each a field's name (`available` lists them: its \
-         category's own, Count, project parameters, a component's family's parameters) or {name, formula?, kind?: \
-         number|length|area|yesno, heading?, over? (a heading over its own, shared by the columns beside it that say the same), total?, middle? (total sums, middle averages; exclusive), alignment?: left|center|right \
+         category's own, Count, project parameters, a component's family's parameters; and, listed by `sources`, a field of what the element belongs \
+         to, `Host: Type`, `Level: Elevation`, `From Room: Name` and `To Room: Name` of a door or a window, `Room: Number` of a \
+         component, `Project: Client Name`) or {name, formula?, kind?: \
+         number|length|area|volume|text|yesno, of_row?, heading?, over? (a heading over its own, shared by the columns beside it that say the same), total?, middle?, least?, greatest? (total sums, middle averages, least and greatest together give a range such as `2000 – 4000`; exclusive), \
+         zero?, empty? (what its cells say for zero and for no value), alignment?: left|center|right \
          (none follows the appearance's Cells alignment), \
          heading_alignment?: left|center|right (none follows Heading alignment, then the cells'), \
          heading_orientation?: horizontal|vertical (none follows the appearance's Heading orientation), \
@@ -6498,9 +6502,14 @@ pub static ALL: &[Command] = &[
          to border_line_style), border_pen?: 0..16 (legacy when no style), \
          border_weight_mm?: 0.01..20 (this column's own border width on paper, over the style's pen), prefix?: text before \
          every non-empty cell of the field, suffix?: text after it (text columns included), \
-         hidden?, format?: {decimals?: 0..6, show_units?, \
+         hidden?, format?: {decimals?: 0..6, unit?: a length's mm|cm|m|in|ft|ft-in, an area's or a volume's as in `units`, show_units?, \
          thousands?, feet_inches?, prefix?, suffix?}, total_format?: the same, varies?: \"varies\"|{custom: text}}; with a formula, a \
-         calculated field worked out from the row's other fields: `roundup(Area / 150)`, `Width * Height` with kind area. A length times a length \
+         calculated field worked out from the row's other fields: `roundup(Area / 150)`, `Width * Height` with kind area. With kind text it \
+         joins text by `&`: `Mark & \" / \" & [To Room: Name]`, text in quotes (`\"\"` for one inside) and a name that has other letters in \
+         brackets; `if`, comparisons, upper, lower, trim, len, left, right, mid, contains, number and hasvalue take text too. With \
+         `of_row` it is worked out from the row as shown, a group's sums among it, over the schedule's own columns (hidden ones too) \
+         and what they add up to: `100 * Area / total(Area)`, `subtotal(Area)` over the row's group by the first sort field; nothing \
+         sorts or filters by it. A length times a length \
          is an area, and a number beside a length or an area is in the formula's `units`: {length: mm|cm|m|in|ft, area: mm2|cm2|m2|in2|ft2, \
          volume: mm3|cm3|m3|in3|ft3}, the project's when the formula is made or changed, and kept when the project's change (a field \
          told with a formula and no `units` is an old one, in mm, m² and m³); \
@@ -11608,6 +11617,14 @@ fn schedule(s: &mut Session, p: &Value) -> R {
         if sc.suppress_zero {
             file.bands.iter_mut().flat_map(|b| &mut b.cells).filter(|v| v.as_f64() == Some(0.0)).for_each(|v| *v = Value::Null);
         }
+        // What a column says for zero and for no value.
+        for row in file.rows.iter_mut() {
+            for (v, col) in row.iter_mut().zip(&file.columns) {
+                if let Some(text) = schedule::stand_in(col, v) {
+                    *v = json!(text);
+                }
+            }
+        }
         file = schedule::groups::laid_out(m, &sc, file);
         if sc.suppress_zero {
             for row in file.rows.iter_mut().chain(file.totals.iter_mut()) {
@@ -11630,6 +11647,11 @@ fn schedule(s: &mut Session, p: &Value) -> R {
     let columns: Vec<String> = t.columns.iter().map(|col| crate::schedule::heading(Units::Millimetres, col)).collect();
     let available: Vec<String> = crate::schedule::fields(m, &category(&sc.of)).into_iter().map(|(n, _)| n).collect();
     let mut out = json!({"id": id, "name": sc.name, "category": category(&sc.of), "columns": columns, "rows": t.rows, "elements": t.ids, "available": available, "calculate": sc.calculate});
+    if sc.takeoff.is_none() {
+        let of = category(&sc.of);
+        let names = |s: &schedule::belongs::Source| s.fields(m, &of).into_iter().map(|(n, _)| n).collect::<Vec<_>>();
+        out["sources"] = schedule::belongs::of(&of).iter().map(|s| (s.label().to_string(), json!(names(s)))).collect();
+    }
     if category(&sc.of) == schedule::MULTI {
         out["categories"] = json!(schedule::listed(&sc));
     }
@@ -20292,6 +20314,7 @@ fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Element, String>
         flip_facing: flag(c, p, "flip_facing")?,
         flip_hand: flag(c, p, "flip_hand")?,
         slanted: flag(c, p, "slanted")?,
+        swap_rooms: flag(c, p, "swap_rooms")?,
         cell,
     };
     Ok(m.opening_on(
@@ -31993,14 +32016,7 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
         let held = model_groups.values_mut().chain(detail_groups.values_mut()).flat_map(|t| t.members.iter_mut().map(|x| &mut x.element));
         for e in elements.values_mut().chain(held) {
             if let Element::Schedule(sc) = e {
-                if gone.contains(&sc.category()) {
-                    sc.fields.retain(|f| f.name != name || f.formula.is_some());
-                    sc.filters.retain(|f| f.field != name);
-                    schedule::matching::settle(sc);
-                    sc.sort.retain(|s| s.field != name);
-                    sc.conditional.retain(|c| c.field != name);
-                    schedule::check::forget(sc, name);
-                }
+                sc.drop_parameter(name, gone);
                 continue;
             }
             let (cat, family) = (e.category(), e.family().and_then(|(f, _)| families.get(f)));
@@ -32203,23 +32219,7 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
                     t.label = Some(to.clone());
                 }
                 if let Element::Schedule(sc) = e {
-                    if param.categories.contains(&category(&sc.of)) {
-                        for f in &mut sc.fields {
-                            if let Some(text) = &mut f.formula {
-                                *text = crate::parameters::rename_in_formula(text, &name, &to);
-                            }
-                        }
-                        let swap = |n: &mut String| {
-                            if *n == name {
-                                *n = to.clone();
-                            }
-                        };
-                        sc.fields.iter_mut().filter(|f| f.formula.is_none()).for_each(|f| swap(&mut f.name));
-                        sc.filters.iter_mut().for_each(|f| swap(&mut f.field));
-                        sc.sort.iter_mut().for_each(|s| swap(&mut s.field));
-                        sc.conditional.iter_mut().for_each(|c| swap(&mut c.field));
-                        schedule::check::renamed(sc, &name, &to);
-                    }
+                    sc.rename_parameter(&name, &to, &param.categories);
                     continue;
                 }
                 let cat = e.category();
@@ -35717,6 +35717,7 @@ const PLACED_BY: &[&str] = &[
     "flip_facing",
     "flip_hand",
     "slanted",
+    "swap_rooms",
     "slant",
     "level",
     "top_level",

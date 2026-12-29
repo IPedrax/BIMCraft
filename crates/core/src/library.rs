@@ -1896,8 +1896,15 @@ pub(crate) fn option_ref(set: &str, option: &str, f: &mut dyn FnMut(&Kind, &mut 
 
 /// The fields, and the phases and design options compared, a schedule's or a view filter's rules name.
 pub(crate) fn rules_refs(fields: &mut [&mut String], rules: &mut [crate::schedule::Filter], f: &mut dyn FnMut(&Kind, &mut String)) {
+    // A field of what an element belongs to (`Host: Fire Rating`) names the parameter after its source.
+    let named = |name: &mut String, f: &mut dyn FnMut(&Kind, &mut String)| {
+        let Some((source, field)) = crate::schedule::belongs::split(name) else { return f(&Kind::Parameter, name) };
+        let mut field = field.to_string();
+        f(&Kind::Parameter, &mut field);
+        *name = format!("{}: {field}", source.label());
+    };
     for name in fields.iter_mut() {
-        f(&Kind::Parameter, name);
+        named(name, f);
     }
     for r in rules {
         let kind = match r.field.as_str() {
@@ -1905,7 +1912,7 @@ pub(crate) fn rules_refs(fields: &mut [&mut String], rules: &mut [crate::schedul
             crate::phasing::OPTION => Some(Kind::DesignOption),
             _ => None,
         };
-        f(&Kind::Parameter, &mut r.field);
+        named(&mut r.field, f);
         if let (Some(kind), serde_json::Value::String(v)) = (kind, &mut r.value) {
             f(&kind, v);
         }

@@ -215,6 +215,9 @@ impl Reads<'_> {
     }
 
     fn cell(&self, c: &Column, v: &Value) -> String {
+        if let Some(text) = schedule::stand_in(c, v) {
+            return text.to_string();
+        }
         let text = schedule::affixed(c.prefix.as_deref(), c.suffix.as_deref(), self.value(c, c.format.as_ref(), v));
         if self.cased { schedule::in_case(&text, c.cell_case) } else { text }
     }
@@ -227,6 +230,9 @@ impl Reads<'_> {
     }
 
     fn total_of(&self, c: &Column, v: &Value) -> String {
+        if let Some(text) = schedule::stand_in(c, v).filter(|_| v.is_number()) {
+            return text.to_string();
+        }
         let text = self.value(c, c.total_format.as_ref().or(c.format.as_ref()), v);
         // A label isn't a sum: it takes no prefix, as on the sheet.
         let text = if v.is_string() { text } else { schedule::affixed(c.total_prefix.as_deref(), c.total_suffix.as_deref(), text) };
@@ -234,7 +240,7 @@ impl Reads<'_> {
     }
 
     fn heading(&self, c: &Column) -> String {
-        let named = Column { heading: t(&c.heading).to_string(), ..c.clone() };
+        let named = Column { heading: crate::schedfields::named(&c.heading), ..c.clone() };
         let show = schedule::unit_show(&self.m.display, self.show_units, c.kind, c.format.as_ref());
         let case = if self.cased { c.heading_case } else { schedule::TextCase::AsTyped };
         schedule::heading_shown(self.m.units, &self.m.display, show, case, &named)

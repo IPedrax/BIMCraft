@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use rayon::prelude::*;
 use serde_json::Value;
 
+use super::belongs::{Above, Belongs};
 use super::depends::{self, Reach};
 use super::matching::Match;
 use super::reckon::FormulaUnits;
@@ -154,8 +155,8 @@ impl Maker<'_> {
 
     /// Every field it reads: its columns', its filters' and its sort's, and those its formulas read.
     fn names(&self) -> BTreeSet<String> {
-        let read = self.by.formulas.values().flat_map(|f| crate::family::names(f.text).unwrap_or_default());
-        let own = self.fields.iter().map(|f| f.name.clone()).chain(self.sc.filters.iter().map(|f| f.field.clone()));
+        let read = self.by.formulas.values().flat_map(|f| super::formula::names(f.text).unwrap_or_default());
+        let own = self.fields.iter().filter(|f| !f.of_row).map(|f| f.name.clone()).chain(self.sc.filters.iter().map(|f| f.field.clone()));
         let sorted = self.sort.iter().map(|(n, _)| n.to_string());
         own.chain(sorted).chain(read).filter(|n| !self.by.formulas.contains_key(n.as_str())).collect()
     }
@@ -170,12 +171,12 @@ impl Maker<'_> {
     }
 
     /// Element `e`'s row, unless a filter leaves it out.
-    fn row(&self, id: Id, e: &Element, json: Value) -> Option<Made> {
-        let mut row = Row { m: self.m, e, cat: self.cat, json, by: self.by, done: BTreeMap::new() };
+    fn row(&self, id: Id, e: &Element, json: Value, belongs: &dyn Above) -> Option<Made> {
+        let mut row = Row { m: self.m, e, cat: self.cat, json, by: self.by, belongs, done: BTreeMap::new() };
         if !self.sc.matching.keeps(&self.sc.filters, |f| keeps(f, &row.get(&f.field), self.kind(&f.field), self.m.units)) {
             return None;
         }
-        let mut cells: Vec<Value> = self.fields.iter().map(|f| row.get(&f.name)).collect();
+        let mut cells: Vec<Value> = self.fields.iter().map(|f| if f.of_row { Value::Null } else { row.get(&f.name) }).collect();
         // An area with no loop round it says so, and so does each total it would be in. A second area in a loop counts nothing.
         if matches!(e, Element::Area(_)) && row.json.get("shares_loop_with").is_none() {
             for (f, v) in self.fields.iter().zip(&mut cells) {
@@ -200,9 +201,10 @@ impl Maker<'_> {
         };
         let some = |ids: &[Id]| -> Vec<Arc<Made>> {
             let rooms = Rooms::new(self.m);
+            let belongs = Belongs::new(self.m, &rooms);
             ids.iter()
                 .filter_map(|id| Some((*id, self.m.elements.get(*id)?)))
-                .filter_map(|(id, e)| self.row(id, e, element_facts_of(self.m, id, &rooms, parts)).map(Arc::new))
+                .filter_map(|(id, e)| self.row(id, e, element_facts_of(self.m, id, &rooms, parts), &belongs).map(Arc::new))
                 .collect()
         };
         if ids.len() < SPREAD {
@@ -240,7 +242,10 @@ impl Maker<'_> {
         let mut rows = if self.plain() {
             self.of(&self.elements())
         } else {
-            sources(self.m, self.cat, self.on).into_iter().filter_map(|(id, e, json)| self.row(id, e, json).map(Arc::new)).collect()
+            let rooms = Rooms::new(self.m);
+            let belongs = Belongs::new(self.m, &rooms);
+            let made = |(id, e, json): (Id, _, Value)| self.row(id, e, json, &belongs).map(Arc::new);
+            sources(self.m, self.cat, self.on).into_iter().filter_map(made).collect()
         };
         rows.sort_by(|a, b| self.order(a, b));
         rows
@@ -258,7 +263,7 @@ impl Maker<'_> {
 
 /// What of a field its cells are made by: its name, its formula, what that gives and the units it was written in, and, where
 /// the schedule calculates with the numbers it shows, its format.
-type Defined = (String, Option<String>, Option<Kind>, Option<FormulaUnits>, Option<FieldFormat>);
+type Defined = (String, Option<String>, Option<Kind>, Option<FormulaUnits>, Option<FieldFormat>, bool);
 
 /// What a schedule's rows are made by: with the same, of the same model, they are the same rows.
 #[derive(Clone, Debug, PartialEq)]
@@ -384,7 +389,7 @@ pub(super) fn table(m: &Model, key: &TableKey, sc: &Schedule, on: Option<Id>) ->
     let mut keep = None;
     let defined = |f: &Field| -> Defined {
         let format = f.format.clone().filter(|_| sc.calculate == Calculate::Shown);
-        (f.name.clone(), f.formula.clone(), f.kind, f.units, format)
+        (f.name.clone(), f.formula.clone(), f.kind, f.units, format, f.of_row)
     };
     let made = super::table_of(m, sc, on, &mut |maker| {
         let definition = Definition {

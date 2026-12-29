@@ -1672,10 +1672,17 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
         if v.is_boolean() { m.language.word(&s).to_string() } else { s }
     };
     let said = |c: &schedule::Column, v: &serde_json::Value| {
+        if let Some(text) = schedule::stand_in(c, v) {
+            return text.to_string();
+        }
         let text = schedule::affixed(c.prefix.as_deref(), c.suffix.as_deref(), show_raw(c, c.format.as_ref(), v));
         schedule::in_case(&text, c.cell_case)
     };
     let said_total = |c: &schedule::Column, v: &serde_json::Value| {
+        // A column with no total has none to stand for.
+        if let Some(text) = schedule::stand_in(c, v).filter(|_| v.is_number()) {
+            return text.to_string();
+        }
         let raw = show_raw(c, c.total_format.as_ref().or(c.format.as_ref()), v);
         // A label isn't a sum: it takes no prefix.
         let text = if v.is_string() { raw } else { schedule::affixed(c.total_prefix.as_deref(), c.total_suffix.as_deref(), raw) };
@@ -1771,7 +1778,7 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
         .columns
         .iter()
         .map(|c| {
-            let column = schedule::Column { heading: m.language.word(&c.heading).to_string(), ..c.clone() };
+            let column = schedule::Column { heading: schedule::belongs::said(&c.heading, |w| m.language.word(w).to_string()), ..c.clone() };
             let show = schedule::unit_show(&m.display, show_units, c.kind, c.format.as_ref());
             schedule::heading_shown(m.units, &m.display, show, c.heading_case, &column)
         })

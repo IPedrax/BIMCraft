@@ -325,6 +325,12 @@ pub fn one_of_its_choices(m: &Model, id: Id, name: &str) -> bool {
 /// What is typed in a cell holding `kind`, as the model keeps it: a length in mm, an area in m², a yes or no. A text typed as a
 /// length is read in the project's units; null and an empty text are no value.
 pub fn typed(m: &Model, kind: Kind, v: &Value) -> Result<Value, String> {
+    typed_as(m, kind, None, v)
+}
+
+/// [`typed`], in a column of `format`, whose own unit it is in where it has one.
+fn typed_as(m: &Model, kind: Kind, format: Option<&super::FieldFormat>, v: &Value) -> Result<Value, String> {
+    let (units, display) = super::in_unit(m.units, &m.display, kind, format);
     let text = match v {
         Value::Null => return Ok(Value::Null),
         _ if kind == Kind::Image && crate::photos::id_of(v).is_some() => return Ok(v.clone()),
@@ -350,13 +356,13 @@ pub fn typed(m: &Model, kind: Kind, v: &Value) -> Result<Value, String> {
         // `write_cells` makes a picture of what is given for one before it gets here.
         Kind::Image => Err(format!("`{text}` is no picture")),
         Kind::Length => {
-            let text = if m.units.decimals().is_some() && !text.contains('.') { text.replace(',', ".") } else { text.to_string() };
-            m.units.parse(&text).map(|x| json!(x)).ok_or_else(|| format!("`{text}` is no length"))
+            let text = if units.decimals().is_some() && !text.contains('.') { text.replace(',', ".") } else { text.to_string() };
+            units.parse(&text).map(|x| json!(x)).ok_or_else(|| format!("`{text}` is no length"))
         }
         Kind::Number => number(text).map(|x| json!(x)).ok_or_else(|| format!("`{text}` is no number")),
         // One of the unit shown, in m² or m³.
         Kind::Area | Kind::Volume => {
-            let one = if kind == Kind::Area { m.display.area(m.units, 1e6).0 } else { m.display.volume(m.units, 1e9).0 };
+            let one = if kind == Kind::Area { display.area(units, 1e6).0 } else { display.volume(units, 1e9).0 };
             number(&bare(text)).filter(|_| one > 0.0).map(|x| json!(x / one)).ok_or_else(|| format!("`{text}` is no number"))
         }
         Kind::YesNo => {
@@ -605,7 +611,8 @@ pub(super) fn write_cells(s: &mut Session, c: &str, sc: &Schedule, set: &[Value]
                     Some(given) if kind == Kind::Image => given.as_ref().map_err(String::clone)?,
                     _ => value,
                 };
-                let mut value = typed(m, kind, value)?;
+                let format = sc.fields.iter().find(|f| f.name == field).and_then(|f| f.format.as_ref());
+                let mut value = typed_as(m, kind, format, value)?;
                 // A phase is one of the project's, a level one of its levels: said here, for the reason to be plain.
                 if at == Kept::Own("type") && value.is_null() {
                     return Err("it needs a type".into());

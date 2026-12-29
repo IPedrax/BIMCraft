@@ -17,6 +17,8 @@ pub const MAX_LEVELS: usize = 4;
 pub struct Band {
     /// The row it stands over; as many as there are rows, under the last.
     pub before: usize,
+    /// The first row of its group.
+    pub from: usize,
     /// Whether it closes its group with its totals; else it opens it.
     pub footer: bool,
     /// Which of the sort fields groups it, the outermost 0.
@@ -91,6 +93,7 @@ pub(super) fn bands(
         let (s, (field, kind, format), of) = (sort.get(level)?, named.get(level)?, made.get(from..to)?);
         Some(Band {
             before: if footer { rows.get(to).copied().unwrap_or(end) } else { *rows.get(from)? },
+            from: *rows.get(from)?,
             footer,
             level,
             field: field.clone(),
@@ -149,11 +152,15 @@ pub fn said(m: &Model, band: &Band) -> String {
         Show { units: m.units, display: &m.display, decimals: m.decimals, show_units: true, signs: m.signs.clone(), rounding: m.rounding };
     let empty = band.value.is_null() || band.value.as_str() == Some("");
     let value = if empty {
-        format!("{}: {}", m.language.word(&band.field), word(bimcraft_i18n::msg!("none")))
+        format!("{}: {}", super::belongs::said(&band.field, |w| m.language.word(w).to_string()), word(bimcraft_i18n::msg!("none")))
     } else {
         let value = super::shown_formatted(show, band.kind, band.format.as_ref(), &band.value);
         let value = if band.value.is_boolean() { m.language.word(&value).to_string() } else { value };
-        if band.kind == Kind::Text { value } else { format!("{}: {value}", m.language.word(&band.field)) }
+        if band.kind == Kind::Text {
+            value
+        } else {
+            format!("{}: {value}", super::belongs::said(&band.field, |w| m.language.word(w).to_string()))
+        }
     };
     let sums = band.cells.iter().any(|v| !v.is_null());
     let named = if band.footer { format!("{} {value}", word(bimcraft_i18n::msg!("Total"))) } else { value };
