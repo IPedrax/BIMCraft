@@ -33,6 +33,8 @@ use crate::model::Model;
 pub mod checks;
 pub(crate) mod command;
 mod data;
+pub mod guards;
+pub mod handrails;
 pub mod stairs;
 mod xml;
 
@@ -446,6 +448,22 @@ pub fn sections() -> &'static [SectionDef] {
                 ui_msg!("Risers, treads, widths, landings, winders, nosings, handrails and guards of stairs."),
                 &["stair", "stair_check", "stair_solve", "code_check"],
                 check_as::<StairRules>,
+            ),
+            s(
+                Architectural,
+                "handrails",
+                ui_msg!("Handrails"),
+                ui_msg!("How far handrails run on past a stair, where one is due, their grip, and how far they stand from the wall."),
+                &["railing", "type", "code_check", "guard_check"],
+                check_as::<handrails::HandrailRules>,
+            ),
+            s(
+                Architectural,
+                "guards",
+                ui_msg!("Guards"),
+                ui_msg!("How deep a drop needs a guard, and the widest openings through one."),
+                &["code_check", "guard_check"],
+                check_as::<guards::GuardRules>,
             ),
             s(
                 Architectural,
@@ -2262,6 +2280,7 @@ pub fn findings(m: &Model, _id: crate::ids::Id, e: &crate::model::Element) -> Ve
     match e {
         crate::model::Element::Stair(st) => stair_findings(m, st),
         crate::model::Element::Ramp(r) => checks::ramp_findings(m, r),
+        crate::model::Element::Railing(rl) => guards::railing_findings(m, rl),
         crate::model::Element::Door(o) => checks::door_findings(m, e, o),
         crate::model::Element::Room(r) => checks::room_findings(m, r),
         _ => Vec::new(),

@@ -7,10 +7,11 @@
 use std::sync::Arc;
 
 use bimcraft_core::geom::P2;
+use bimcraft_core::graphics::{Look, VisualStyle};
 use bimcraft_core::model::{Element, Id, Model};
-use bimcraft_core::render::{Drawing, View};
+use bimcraft_core::render::{Drawing, PAPER, Part, Prim, Rgb, View};
 use bimcraft_core::schedule;
-use bimcraft_core::sheet::{self, DENSITY, split};
+use bimcraft_core::sheet::{self, DENSITY, Frame, split};
 use bimcraft_i18n::msg;
 use egui::{Color32, PointerButton, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureId, TextureOptions, Ui, vec2};
 use serde_json::json;
@@ -36,9 +37,13 @@ struct TitleDrag {
 #[derive(Default)]
 pub struct Papers {
     pub(crate) drawn: Option<(Arc<Model>, Id, Arc<Drawing>)>,
+    /// Its views found too busy to show as lines.
+    pub(crate) busy: sheet::Busy,
     pictures: Vec<TextureHandle>,
     /// How many pixels a side each of the project's pictures among them was asked at; none until the drawing's are sent.
     sides: Option<Vec<u32>>,
+    /// The ground the pictures were made for: none for white paper, the dark paper's under Dark Sheets.
+    ground: Option<Color32>,
     /// The viewports whose schedules go on past every sheet, what each leaves over, and whether another can carry it on.
     lost: Vec<(Id, split::Left, bool)>,
     /// What the viewport shown in Properties leaves of its schedule, worked out once a change.
@@ -90,13 +95,94 @@ pub(crate) fn sheets_menu(ui: &mut Ui, model: &Model) -> Option<Id> {
 /// What to say of a schedule placed past the paper's edge, and of the sheet.
 const PAST: &str =
     msg!("{} goes past the paper's edge on {}: move it, or stand it in blocks side by side with Split Schedule in Properties");
-/// The ink of a warning on the paper, which is white whatever the window's look.
+/// The ink of a warning on the paper, which reads on white and on the dark paper of Dark Sheets alike.
 const LOST: Color32 = Color32::from_rgb(0xCC, 0x20, 0x20);
 
+/// How wide the border round a hovered or selected frame draws, screen points, at any zoom; and the line round the part of
+/// it the pointer is not on (a view's title, or the view when the pointer is on its title, which a drag moves alone).
+const BORDER: f32 = 3.0;
+const BORDER_THIN: f32 = 1.0;
+
+/// A line `width` wide round the turned box `corners` (screen points, in order), all of it outside the box, so what is drawn
+/// at the box's own edge still shows.
+fn border(p: &egui::Painter, corners: [Pos2; 4], width: f32, colour: Color32) {
+    let [a, b, c, d] = corners;
+    let (along, down) = ((b - a).normalized() * (width / 2.0), (d - a).normalized() * (width / 2.0));
+    let ring = vec![a - along - down, b + along - down, c + along + down, d - along + down];
+    if ring.iter().all(|q| q.x.is_finite() && q.y.is_finite()) {
+        p.add(Shape::closed_line(ring, Stroke::new(width, colour)));
+    }
+}
+
+/// Whether all of `pane` lies inside the turned box `corners`: none of a border round the box would show in it.
+fn covers(corners: [Pos2; 4], pane: Rect) -> bool {
+    let inside = |q: Pos2| {
+        let side = |i: usize| {
+            let (a, b) = (corners[i], corners[(i + 1) % 4]);
+            (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x)
+        };
+        let s = [side(0), side(1), side(2), side(3)];
+        s.iter().all(|v| *v > 0.0) || s.iter().all(|v| *v < 0.0)
+    };
+    [pane.left_top(), pane.right_top(), pane.right_bottom(), pane.left_bottom()].into_iter().all(inside)
+}
+
+/// What a picture on a sheet is of, which says how dark paper shows it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Pictured {
+    /// A view drawn in lines (a section, an elevation, a detail of one, a 3D view in hidden line or wireframe).
+    Lines,
+    /// A shaded 3D view, or a scan's points behind a section's lines: their own colours on the paper.
+    Shaded,
+    /// A photo, a schedule's picture, anything of the user's.
+    Photo,
+}
+
+/// The pixels of a picture of `what` for dark paper, or none where it is shown as it is.
+pub(crate) fn for_dark(what: Pictured, rgba: &[u8]) -> Option<Vec<Color32>> {
+    use crate::canvas::color;
+    let (pixels, _) = rgba.as_chunks::<4>();
+    match what {
+        Pictured::Photo => None,
+        // Paper and ink swap, as a section's picture does on a dark canvas.
+        Pictured::Lines => Some(pixels.iter().map(|&[r, g, b, _]| color(Rgb(r, g, b))).collect()),
+        // The model shaded as ever: only its ground is the paper's, as the 3D view's is.
+        Pictured::Shaded => {
+            let ground = color(PAPER);
+            let shown = |&[r, g, b, _]: &[u8; 4]| if Rgb(r, g, b) == PAPER { ground } else { Color32::from_rgb(r, g, b) };
+            Some(pixels.iter().map(shown).collect())
+        }
+    }
+}
+
+/// What the picture a viewport `owner` of `model` draws is of: a view's own drawing of itself, or a photo. `part` tells a section's
+/// scan, whose edges are lines over it, from a picture of its lines.
+pub(crate) fn pictured(model: &Model, owner: Option<Id>, part: Part, prim: &Prim) -> Pictured {
+    // A picture with a fuller one behind it is a schedule's photo; one a view fills with its own colour is ink already.
+    if !matches!(prim, Prim::Image { full: None, ink: false, .. }) {
+        return Pictured::Photo;
+    }
+    let Some(Element::Viewport(vp)) = owner.and_then(|id| model.elements.get(id)) else { return Pictured::Photo };
+    match model.elements.get(vp.view) {
+        Some(Element::Section(_) | Element::Elevation(_) | Element::DetailView(_)) if part == Part::Picture => Pictured::Shaded,
+        Some(Element::Section(_) | Element::Elevation(_) | Element::DetailView(_)) => Pictured::Lines,
+        Some(Element::View3D(_)) if Look::of(model, vp.view).style() == VisualStyle::Shaded => Pictured::Shaded,
+        Some(Element::View3D(_)) => Pictured::Lines,
+        _ => Pictured::Photo,
+    }
+}
+
 impl Papers {
-    /// Keeps `d`, sheet `id` of `model`, as the drawing on screen.
-    pub(crate) fn show(&mut self, model: Arc<Model>, id: Id, d: Arc<Drawing>) {
+    /// The drawing of the sheet on screen.
+    #[cfg(test)]
+    pub(crate) fn drawing(&self) -> Option<Arc<Drawing>> {
+        self.drawn.as_ref().map(|(_, _, d)| Arc::clone(d))
+    }
+
+    /// Keeps `d`, sheet `id` of `model`, as the drawing on screen, and `busy`, its views too busy to show as lines.
+    fn show(&mut self, model: Arc<Model>, id: Id, d: Arc<Drawing>, busy: sheet::Busy) {
         self.sides = None;
+        self.busy = busy;
         let carried = |vp: Id| split::left(&model, vp).is_some_and(|l| l.next.is_none() && l.lines > 0);
         self.lost = split::lost(&model, id).into_iter().map(|(vp, left)| (vp, left, carried(vp))).collect();
         self.drawn = Some((model, id, d));
@@ -106,11 +192,26 @@ impl Papers {
     /// where the view has zoomed in past what one was sent at. The project's own, a placed picture and a schedule's photo, are
     /// `sent`'s, the store's.
     pub(crate) fn textures(&mut self, ctx: &egui::Context, k: f64, sent: &mut pictures::Pictures) -> Vec<TextureId> {
-        let Some((_, _, d)) = &self.drawn else { return Vec::new() };
+        let Some((model, _, d)) = &self.drawn else { return Vec::new() };
         let sides: Vec<u32> = d.prims.iter().filter_map(|p| pictures::side(p, k)).map(|(_, side)| side).collect();
-        if self.sides.as_ref().is_none_or(|last| sides.iter().zip(last).any(|(now, was)| now > was)) {
+        // Dark paper is a look: a new ground sends the pictures again, and never draws the sheet again.
+        let ground = crate::style::sheets_dark().then(|| crate::canvas::color(PAPER));
+        if self.ground != ground || self.sides.as_ref().is_none_or(|last| sides.iter().zip(last).any(|(now, was)| now > was)) {
             self.pictures = crate::canvas::load_pictures(ctx, d, ("sheet picture", TextureOptions::LINEAR), k, sent);
-            self.sides = Some(sides);
+            // On dark paper a view's own picture of itself is made for it; a photo stays the store's.
+            if ground.is_some() {
+                let images = d.prims.iter().zip(&d.owners).zip(&d.parts).filter(|((p, _), _)| matches!(p, Prim::Image { .. }));
+                for (texture, ((p, owner), part)) in self.pictures.iter_mut().zip(images) {
+                    if let Prim::Image { width, height, rgba, .. } = p
+                        && let Some(pixels) = for_dark(pictured(model, *owner, *part, p), rgba)
+                        && pixels.len() == *width as usize * *height as usize
+                    {
+                        let image = egui::ColorImage::new([*width as usize, *height as usize], pixels);
+                        *texture = ctx.load_texture("sheet picture", image, TextureOptions::LINEAR);
+                    }
+                }
+            }
+            (self.sides, self.ground) = (Some(sides), ground);
         }
         self.pictures.iter().map(TextureHandle::id).collect()
     }
@@ -120,6 +221,11 @@ impl Papers {
         matches!(&self.drawn, Some((m, s, _)) if Arc::ptr_eq(m, model) && *s == id)
     }
 
+    /// The views of sheet `id` found too busy to show as lines, for its next drawing: none when another was on screen.
+    pub(crate) fn busy_on(&self, id: Id) -> sheet::Busy {
+        self.drawn.as_ref().filter(|(_, s, _)| *s == id).map(|_| self.busy.clone()).unwrap_or_default()
+    }
+
     /// Lets go of a view or a title being dragged.
     pub(crate) fn let_go(&mut self) {
         (self.drag, self.title_drag) = (None, None);
@@ -127,6 +233,16 @@ impl Papers {
 }
 
 impl BimApp {
+    /// Keeps `d`, sheet `id` of `model`, as the drawing on screen, and says once which of its views were too busy to show as lines.
+    pub(crate) fn show_paper(&mut self, model: Arc<Model>, id: Id, d: Arc<Drawing>, mut busy: sheet::Busy) {
+        let untold = busy.untold(&model);
+        if !untold.is_empty() {
+            let text = tf(msg!("Too many edges to show as lines on the sheet, so shown as a picture: {}"), &[&untold.join(", ")]);
+            self.status = Status { text, error: false, folders: Vec::new() };
+        }
+        self.paper.show(model, id, d, busy);
+    }
+
     /// Sheet `id`, filling `ui`.
     pub(crate) fn paper_view(&mut self, ui: &mut Ui, id: Id) {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::CLICK | Sense::DRAG);
@@ -160,13 +276,16 @@ impl BimApp {
         }
         self.image_grip_drag(ui, &response, rect, &view, id, None);
         let gripped = self.image_grip.is_some();
-        let papers = &mut self.paper;
-        if !papers.current(&model, id) {
-            let d = sheet::draw(&model, id).unwrap_or_else(|| Drawing::new(view));
-            papers.show(Arc::clone(&model), id, Arc::new(d));
+        if !self.paper.current(&model, id) {
+            let mut busy = self.paper.busy_on(id);
+            let d = sheet::draw_on_screen(&model, id, &mut busy).unwrap_or_else(|| Drawing::new(view));
+            self.show_paper(Arc::clone(&model), id, Arc::new(d), busy);
         }
+        let papers = &mut self.paper;
         let Some((_, _, d)) = &papers.drawn else { return };
         let d = Arc::clone(d);
+        // What stands on the sheet in a frame of its own, as the drawing lists it: hovering and dragging ask the model nothing.
+        let frames = &d.frames;
         let k = view.scale / DENSITY * f64::from(ui.ctx().pixels_per_point());
         let pictures = papers.textures(ui.ctx(), k, &mut self.pictures);
         // The drawing's pixels on screen: the paper's top left corner, k screen px a drawing px.
@@ -174,27 +293,30 @@ impl BimApp {
             origin: rect.min + vec2(view.px(P2(0.0, size.1)).0, view.px(P2(0.0, size.1)).1),
             k: (view.scale / DENSITY) as f32,
             paper: true,
+            dark: crate::style::sheets_dark(),
             hide: writing,
         };
         let drawn = |q: Pos2| ((q.x - at.origin.x) / at.k, (q.y - at.origin.y) / at.k);
         let pick = |q: Pos2| d.pick(drawn(q), PICK / at.k);
         let modify = self.tool == Tool::Modify;
-        let hovered = local.map(|(x, y)| rect.min + vec2(x, y)).filter(|_| modify && papers.drag.is_none()).and_then(pick);
+        let hovered = local.map(|(x, y)| rect.min + vec2(x, y)).filter(|_| modify && self.paper.drag.is_none()).and_then(pick);
+        self.note_grip_press(ui, &response);
+        let papers = &mut self.paper;
         // The viewport whose title is under `q` on the paper, the last drawn on top, within 1 mm of the title's box.
         let title_at = |q: Pos2| -> Option<Id> {
             let paper = view.mm((q.x - rect.min.x, q.y - rect.min.y));
-            for &vid in model.on_sheet(id).iter().rev() {
-                let Some([lo, hi]) = sheet::title_bounds(&model, vid) else { continue };
-                if paper.0 >= lo.0 - 1.0 && paper.0 <= hi.0 + 1.0 && paper.1 >= lo.1 - 1.0 && paper.1 <= hi.1 + 1.0 {
-                    return Some(vid);
-                }
-            }
-            None
+            let on = |f: &&Frame| {
+                f.title.is_some_and(|[lo, hi]| {
+                    paper.0 >= lo.0 - 1.0 && paper.0 <= hi.0 + 1.0 && paper.1 >= lo.1 - 1.0 && paper.1 <= hi.1 + 1.0
+                })
+            };
+            frames.iter().rev().find(on).map(|f| f.id)
         };
         // A title dragged moves its own viewport's title offset, leaving other viewports of its type and the viewport
         // frame where they are; a view dragged moves the view.
         if response.drag_started_by(PointerButton::Primary)
             && modify
+            && self.note_grip.is_none()
             && !gripped
             && let Some(o) = ui.input(|i| i.pointer.press_origin())
         {
@@ -238,14 +360,18 @@ impl BimApp {
         let p = ui.painter_at(rect);
         p.rect_filled(rect, 0.0, pal().desk);
         let sheet_rect = Rect::from_two_pos(at.origin, rect.min + vec2(view.px(P2(size.0, 0.0)).0, view.px(P2(size.0, 0.0)).1));
-        p.rect(sheet_rect, 0.0, Color32::WHITE, Stroke::new(1.0, pal().border), StrokeKind::Outside);
-        paint(&p, at, &d, &self.selection, hovered, self.thin, &pictures);
+        p.rect(sheet_rect, 0.0, crate::canvas::sheet_paper(), Stroke::new(1.0, pal().border), StrokeKind::Outside);
+        // A view, a schedule or a table keeps its own colours, a border round it when the pointer is on it or it is selected:
+        // lit as a note or a tag is, its white ground and its solid arrows would take one tint and the arrows be lost.
+        let framed = |id: &Id| frames.iter().any(|f| f.id == *id);
+        let lit: Vec<Id> = self.selection.iter().copied().filter(|s| !framed(s)).collect();
+        paint(&p, at, &d, &lit, hovered.filter(|h| !framed(h)), self.thin, &pictures);
         self.image_frames(&p, rect, &view, id, hovered);
         self.image_grip_overlay(ui, &p, rect, &view, id);
         // Rows on no sheet are said under their schedule, on screen and never on paper.
         let mut on: Option<(Id, Id)> = None;
         for (vp, left, more) in &self.paper.lost {
-            let Some(corners) = sheet::corners(&model, *vp) else { continue };
+            let Some(corners) = frames.iter().find(|f| f.id == *vp).map(|f| f.corners) else { continue };
             let (x, y) = corners.iter().fold((f64::MAX, f64::MAX), |(x, y), q| (x.min(q.0), y.min(q.1)));
             let at = rect.min + vec2(view.px(P2(x, y)).0, view.px(P2(x, y)).1 + 4.0);
             let mut said = left_over(*left);
@@ -269,6 +395,28 @@ impl BimApp {
             self.continue_on(vp, sheet);
         }
         crate::cowork::paint_plan(&p, &self.cowork, &self.cowork_seen, &model, ("sheet", id), rect, &view, (&d, at));
+        let on_title = local.map(|(x, y)| rect.min + vec2(x, y)).filter(|_| modify && self.paper.drag.is_none()).and_then(title_at);
+        let screen = |q: P2| rect.min + vec2(view.px(q).0, view.px(q).1);
+        for f in frames.iter() {
+            let ink = crate::style::lit_pal(at.white());
+            let colour = match (self.selection.contains(&f.id), hovered == Some(f.id) || on_title == Some(f.id)) {
+                (true, _) => ink.accent,
+                (false, true) => ink.hover,
+                (false, false) => continue,
+            };
+            // On its title, which a drag moves alone, the title takes the border and the view the thin line.
+            let (frame, title) = if on_title == Some(f.id) { (BORDER_THIN, BORDER) } else { (BORDER, BORDER_THIN) };
+            let corners = f.corners.map(screen);
+            if covers(corners, rect) {
+                // Zoomed in until its edges are off screen: the border runs along the inside of the pane, so a selected view still says so.
+                p.rect_stroke(rect, 0.0, Stroke::new(frame, colour), StrokeKind::Inside);
+            } else {
+                border(&p, corners, frame, colour);
+            }
+            if let Some([lo, hi]) = f.title {
+                border(&p, [P2(lo.0, hi.1), hi, P2(hi.0, lo.1), lo].map(screen), title, colour);
+            }
+        }
         // A view or a schedule being dragged: the frame it would take at the pointer, a schedule at its own size, snapped
         // by its corners to the sheet border's or the title block's when one is near.
         if let Some(drag) = egui::DragAndDrop::payload::<BrowserDrag>(ui.ctx())
@@ -288,7 +436,7 @@ impl BimApp {
         // Rotate on a sheet: its centre and two clicks, or the Options Bar's angle.
         if matches!(self.tool, Tool::Rotate { .. }) {
             self.paper.drag = None;
-            self.paper_rotate(ui, &response, &p, &model, id, &view, rect);
+            self.paper_rotate(ui, &response, &p, &model, id, &view, rect, frames);
             self.nav_bar(ui, rect, id);
             return;
         }
@@ -299,12 +447,13 @@ impl BimApp {
             self.nav_bar(ui, rect, id);
             return;
         }
+        self.note_grips(ui, &response, &p, at, &d, id);
         // Where a dragged view or table would go: its frame, moved and snapped.
         if let Some(by) = by {
             for vp in &self.selection {
                 let outline = match model.elements.get(*vp) {
                     Some(Element::Image(im)) => im.corners(&model),
-                    _ => element_corners(&model, *vp, id).or_else(|| sheet::corners(&model, *vp)),
+                    _ => frames.iter().find(|f| f.id == *vp).map(|f| f.corners),
                 };
                 if let Some(corners) = outline {
                     let pts: Vec<Pos2> = corners
@@ -324,7 +473,7 @@ impl BimApp {
         }
         // Where a dragged title would go: its box, moved.
         if let (Some(td), Some(by)) = (&self.paper.title_drag, title_by)
-            && let Some([lo, hi]) = sheet::title_bounds(&model, td.viewport)
+            && let Some([lo, hi]) = frames.iter().find(|f| f.id == td.viewport).and_then(|f| f.title)
         {
             let corners =
                 [P2(lo.0 + by.0, lo.1 + by.1), P2(hi.0 + by.0, lo.1 + by.1), P2(hi.0 + by.0, hi.1 + by.1), P2(lo.0 + by.0, hi.1 + by.1)];
@@ -431,13 +580,6 @@ impl BimApp {
                         }
                     }
                 }
-                _ if self.tool == Tool::GraphicLegend => {
-                    self.status = Status {
-                        text: crate::lang::t("Graphic Legend is placed in a drafting view: open one from the Project Browser.").into(),
-                        error: true,
-                        folders: Vec::new(),
-                    };
-                }
                 _ if self.tool == Tool::Table => {
                     let p = view.mm((q.x - rect.min.x, q.y - rect.min.y));
                     self.place_table(id, P2((p.0 * 2.0).round() / 2.0, (p.1 * 2.0).round() / 2.0), bimcraft_core::table::TableKind::Table);
@@ -450,13 +592,7 @@ impl BimApp {
                     let p = view.mm((q.x - rect.min.x, q.y - rect.min.y));
                     self.place_table(id, P2((p.0 * 2.0).round() / 2.0, (p.1 * 2.0).round() / 2.0), bimcraft_core::table::TableKind::Notes);
                 }
-                _ => {
-                    self.status = Status {
-                        text: crate::lang::t("this tool works in plan views: open one from the Project Browser").into(),
-                        error: true,
-                        folders: Vec::new(),
-                    }
-                }
+                _ => self.click_unplaced(Sheet::Paper(id)),
             }
         }
         self.context_menu(&response);
@@ -584,6 +720,7 @@ impl BimApp {
         sheet: Id,
         view: &View,
         rect: Rect,
+        frames: &[Frame],
     ) {
         let (centre, start) = match self.tool {
             Tool::Rotate { centre, start, .. } => (centre, start),
@@ -610,7 +747,7 @@ impl BimApp {
             if !model.same(v.sheet, sheet) {
                 continue;
             }
-            let Some(corners) = sheet::corners(model, *id) else { continue };
+            let Some(corners) = frames.iter().find(|f| f.id == *id).map(|f| f.corners) else { continue };
             // The frame turns about its own middle and, when the centre is elsewhere, that middle orbits it too.
             let (ax, ay) = (v.at.0 - centre.0, v.at.1 - centre.1);
             let at = P2(centre.0 + ax * cos - ay * sin, centre.1 + ax * sin + ay * cos);

@@ -326,6 +326,7 @@ impl BimApp {
             }
             Err(text) => {
                 self.status = Status { text, error: true, folders: Vec::new() };
+                self.status_stays();
                 false
             }
         }
