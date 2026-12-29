@@ -48,6 +48,8 @@ pub struct Papers {
     lost: Vec<(Id, split::Left, bool)>,
     /// What the viewport shown in Properties leaves of its schedule, worked out once a change.
     left: Option<(Arc<Model>, Id, Option<split::Left>)>,
+    /// The grips of the placed schedule selected.
+    pub(crate) table: crate::schedpaper::Placed,
     drag: Option<P2>,
     title_drag: Option<TitleDrag>,
     /// The rebar detail on screen between frames: drawn once a change, as a sheet is.
@@ -221,7 +223,8 @@ impl BimApp {
             self.paper.title_drag = None;
         }
         self.image_grip_drag(ui, &response, rect, &view, id, None);
-        let gripped = self.image_grip.is_some();
+        let (grips, on_grip) = self.schedule_grips(ui, &response, &model, &view, rect);
+        let gripped = self.image_grip.is_some() || on_grip;
         let papers = &mut self.paper;
         let fresh = !matches!(&papers.drawn, Some((m, s, _)) if Arc::ptr_eq(m, &model) && *s == id);
         if fresh {
@@ -427,6 +430,7 @@ impl BimApp {
             return;
         }
         self.note_grips(ui, &response, &p, at, &d, id);
+        p.extend(grips);
         // Where a dragged view or table would go: its frame, moved and snapped.
         if let Some(by) = by {
             for vp in &self.selection {

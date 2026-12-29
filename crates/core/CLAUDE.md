@@ -213,6 +213,7 @@ The core caches what it works out from the model and keeps the whole computation
 - `schedule/scope.rs`, `schedule/embed.rs`: a schedule of a phase, of design options, of linked models too; and one within another ([schedules](../../docs/areas/schedules.md#a-phase-design-options-links-and-a-schedule-within-another)).
 - `schedule/overrides.rs`, `schedule/titles.rs`, `schedule/styles.rs`: the styles of single rows, columns and cells, lines under the title, and the styles schedules follow ([schedules](../../docs/areas/schedules.md#styles-of-rows-columns-and-cells)).
 - `schedule/layout.rs`, `sheet/aside.rs`: a schedule's headings down a side of it ([schedules](../../docs/areas/schedules.md#headings-down-a-side)).
+- `sheet/placing.rs`: a schedule shown another way on one sheet, and where its columns stand there ([schedules](../../docs/areas/schedules.md#shown-another-way-on-one-sheet)).
 - `schedule/matching.rs`: how a schedule's filters join: all, any, and groups that join the other way.
 - `schedule/rows.rs`: a schedule's rows kept between edits and across undo, shared by the model's copies: an edit makes again the
   rows it reaches and puts them back in their order. `schedule/depends.rs`: how far each field reads (`Reach`). A new field reads

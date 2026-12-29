@@ -25,6 +25,7 @@ mod aside;
 mod columns;
 pub(crate) mod detail;
 mod panel;
+pub mod placing;
 pub mod split;
 
 /// Paper px per mm in a sheet's drawing: plan lettering 10 px tall comes out 2 mm on paper.
@@ -1643,6 +1644,11 @@ impl ColumnBorders {
 
 /// Schedule `sc`, laid out as sheet `on` has it.
 fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table {
+    table_as(m, view, sc, on, &placing::Placing::default())
+}
+
+/// [`table_of`], its columns as wide together as `placing` says. Its title and headings are there whatever it says.
+fn table_as(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>, placing: &placing::Placing) -> Table {
     let empty = schedule::Table::default();
     let kept = schedule::table_kept_on(m, view, sc, on).ok();
     let t = kept.as_deref().unwrap_or(&empty);
@@ -1833,7 +1839,9 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
     let pad_x = app.cell_padding_mm.map(|mm| (mm * DENSITY) as f32).unwrap_or(PAD);
     let pad_y = app.cell_padding_mm.map(|mm| (mm * DENSITY) as f32).unwrap_or(PAD / 2.0);
     let side = sc.layout.headings;
-    let wrap = app.wrap.unwrap_or(false) && side == schedule::layout::Side::Top;
+    let told = placing.width_mm.map(|mm| (mm * DENSITY) as f32);
+    let fit = told.filter(|_| side == schedule::layout::Side::Top);
+    let wrap = (app.wrap.unwrap_or(false) || fit.is_some()) && side == schedule::layout::Side::Top;
     let vertical_align = app.vertical_alignment.unwrap_or_default();
     let columns = t.columns.len();
     let kind = |j: usize| kinds.get(j).copied().unwrap_or(Reading::Totals);
@@ -1886,10 +1894,15 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
             *w += short;
         }
     }
+    // Told how wide to be together, they keep to their shares of it.
+    if let Some(fit) = fit {
+        let all: f32 = widths.iter().sum();
+        widths.iter_mut().for_each(|w| *w *= fit / all.max(1.0));
+    }
     // With wrapping, text in a column of its own width breaks at spaces to fit its inner width.
     if wrap {
         for (i, width) in widths.iter().enumerate() {
-            if t.columns.get(i).is_none_or(|c| c.width_mm.is_none()) {
+            if fit.is_none() && t.columns.get(i).is_none_or(|c| c.width_mm.is_none()) {
                 continue;
             }
             let inner = (*width - 2.0 * pad_x).max(1.0);
@@ -2038,7 +2051,11 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
         own_sizes,
         heading_size: app.heading_height_mm.map(|mm| (mm * DENSITY) as f32),
     };
-    if side == schedule::layout::Side::Top { laid } else { aside::fitted(laid, app.wrap.unwrap_or(false), app.row_height_mm) }
+    if side == schedule::layout::Side::Top {
+        return laid;
+    }
+    let all = told.map(|w| (w, placing.headings != Some(false)));
+    aside::fitted(laid, app.wrap.unwrap_or(false) || all.is_some(), app.row_height_mm, all)
 }
 
 /// The room a photo has in a column and a row of no size of their own, px: 30 by 25 mm.
@@ -2163,7 +2180,7 @@ fn table(d: &mut Drawing, m: &Model, view: Option<Id>, sc: &Schedule, on: Option
     if t.rows.is_empty() {
         note_empty(d, m, sc, on);
     }
-    if t.side == schedule::layout::Side::Top { draw_table(d, m, &t, at) } else { aside::draw(d, m, &t, at) }
+    draw_table(d, m, &t, at);
 }
 
 /// Notes why schedule `sc` on sheet `on` lists nothing, where it lists what plans show and they show nothing of it.
@@ -2178,6 +2195,9 @@ fn note_empty(d: &mut Drawing, m: &Model, sc: &Schedule, on: Option<Id>) {
 
 /// Table `t`, laid out, from its top left corner at `(x, y)` px.
 fn draw_table(d: &mut Drawing, m: &Model, t: &Table, (x, y): (f32, f32)) {
+    if t.side != schedule::layout::Side::Top {
+        return aside::draw(d, m, t, (x, y));
+    }
     let (w, h) = table_size(t);
     // On whole pixels, so its rules come out crisp.
     let (x, y, w, h) = (x.round(), y.round(), w as f32, h as f32);

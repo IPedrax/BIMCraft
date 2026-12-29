@@ -3785,6 +3785,7 @@ impl BimApp {
             ui.add_enabled_ui(held.is_none(), |ui| {
                 self.viewport_title_offset_properties(ui, &model, &ids);
                 self.viewport_rotation(ui, &model, &ids);
+                self.schedule_placing(ui, &model, &ids);
                 self.schedule_split(ui, &model, &ids);
                 self.element_phasing(ui, &model, &ids);
             });

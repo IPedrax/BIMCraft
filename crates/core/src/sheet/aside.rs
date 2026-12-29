@@ -20,8 +20,8 @@ const BLANK: f32 = 0.5;
 const ACROSS: HeadingOrientation = HeadingOrientation::Horizontal;
 
 /// `t` measured for its headings at a side: `widths` become its fields' heights, `row_heights` its elements' widths, `head` the
-/// width of its headings and `over_h` that of the headings over them.
-pub(super) fn fitted(mut t: Table, wrap: bool, row_height_mm: Option<f64>) -> Table {
+/// width of its headings and `over_h` that of the headings over them. `all`: how wide it is to be, and whether its headings are there.
+pub(super) fn fitted(mut t: Table, wrap: bool, row_height_mm: Option<f64>, all: Option<(f32, bool)>) -> Table {
     let pads = 2.0 * t.pad_x;
     let n = t.headings.len();
     // The headings: as wide as the widest, or as wide as they are told to be.
@@ -34,6 +34,11 @@ pub(super) fn fitted(mut t: Table, wrap: bool, row_height_mm: Option<f64>) -> Ta
     }
     let widest = t.headings.iter().zip(&t.heading_faces).map(|(text, face)| face.measure(text) + pads).fold(0.0, f32::max);
     t.head = t.heading_size.unwrap_or(0.0).max(over + widest);
+    // Told how wide to be in all, the elements share what the headings leave.
+    if let Some((all, headed)) = all {
+        t.column = Some(((all - if headed { t.head } else { 0.0 }) / t.rows.len().max(1) as f32).max(NARROW));
+        t.own_sizes.fill(None);
+    }
     // Each element's column.
     let mut across = Vec::with_capacity(t.rows.len());
     let mut standing = 0.0f32;
@@ -55,7 +60,7 @@ pub(super) fn fitted(mut t: Table, wrap: bool, row_height_mm: Option<f64>) -> Ta
             across.push(own.unwrap_or(ROW).max(face.text_height() + 2.0 * t.pad_y));
             continue;
         }
-        let told = own.or(t.column.filter(|_| !total));
+        let told = own.or(t.column.filter(|_| !total || all.is_some()));
         let mut wide = 0.0f32;
         for (i, text) in row.iter_mut().enumerate() {
             let Some(face) = faces.get(i) else { continue };

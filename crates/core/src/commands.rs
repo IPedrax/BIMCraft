@@ -3805,7 +3805,7 @@ pub static ALL: &[Command] = &[
          border_offset?, border_pen?} or null, \
          title_type?: legacy text type name or null, title_text?: template, \
          title_source?: standard|family, title_family?: family name or {family, type?, offset?, params?, bindings?}, \
-         split?: {height?, blocks?, gap?}, continues?: viewport id} puts the \
+         split?: {height?, blocks?, gap?}, continues?: viewport id, table?: {title?: bool, headings?: bool, width_mm?}} puts the \
          view on the sheet at 1 : `scale` (by default the view's own, see `scale`; an \
          unscaled 3D view uses the finest offered project scale from the default up that fits the sheet's room, or the coarsest \
          if none fits; a schedule keeps its size), its middle `at` mm from the paper's bottom left corner (by default in a free \
@@ -3835,7 +3835,7 @@ pub static ALL: &[Command] = &[
          again: each up to `height` mm tall, title and headings with it, up to `blocks` of them, `gap` mm apart (5 by default); with \
          `blocks` alone they are as even as they come. The reply's `blocks` counts each one's lines (rows, group headings and totals). What a `height` and `blocks` leave over, `rows_left` counts, and `lines_left` with its group headings and totals; a viewport of \
          the same schedule placed with `continues`, the id of the one it carries on, shows it, on that sheet or another, in blocks as tall \
-         and as many as it takes, or as the sheet has room for, unless told otherwise; its `view` may be left out. `modify` changes `split` (null undoes it). A schedule (Room Schedule, Door Schedule…) or the 3D view ({3D}, seen from \
+         and as many as it takes, or as the sheet has room for, unless told otherwise; its `view` may be left out. `modify` changes `split` (null undoes it). `table` hides a schedule's title or headings there, and fits its columns to `width_mm` together, its texts wrapped; `modify` takes it whole too (null: as the schedule is). A schedule (Room Schedule, Door Schedule…) or the 3D view ({3D}, seen from \
          `azimuth` and `elevation` degrees) comes to be as it's first placed",
         place,
     ),
@@ -11351,7 +11351,22 @@ fn with_notes(mut reply: Value, notes: &[String]) -> Value {
     reply
 }
 
+/// What of `schedule`'s changes makes its table another size on paper.
+const RESIZES: [&str; 8] = ["fields", "appearance", "layout", "override", "overrides", "title_lines", "style", "text_type"];
+
 fn schedule(s: &mut Session, p: &Value) -> R {
+    // Made wider or taller, one on a sheet keeps its top left corner there, not its middle.
+    let name = p.get("name").and_then(Value::as_str).filter(|_| RESIZES.iter().any(|k| p.get(*k).is_some()));
+    let id = name.and_then(|n| schedule::named(&s.model, n.trim()));
+    let was = id.map(|id| sheet::placing::stands(&s.model, id)).unwrap_or_default();
+    let out = schedule_as_told(s, p)?;
+    if !was.is_empty() {
+        sheet::placing::keep_corners(s.model_mut(), &was);
+    }
+    Ok(out)
+}
+
+fn schedule_as_told(s: &mut Session, p: &Value) -> R {
     let c = "schedule";
     // A schedule of many kinds has Mark and Comments by those names, whatever the project calls the parameters.
     let multi = p.get("category").and_then(Value::as_str).is_some_and(|k| category(k) == schedule::MULTI)
@@ -31277,6 +31292,13 @@ fn place(s: &mut Session, p: &Value) -> R {
     if let Some(split) = &split {
         split.check().map_err(|e| bad(c, e))?;
     }
+    // One that carries another on looks as that one does.
+    let table: sheet::placing::Placing = match p.get("table") {
+        None => before.as_ref().map(|(_, vp)| vp.table).unwrap_or_default(),
+        Some(Value::Null) => Default::default(),
+        Some(v) => serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`table`: {e}")))?,
+    };
+    table.check().map_err(|e| bad(c, e))?;
     let continues = before.as_ref().map(|(g, _)| *g);
     let carried = before.as_ref().and_then(|(_, vp)| m.elements.id(vp.view)).filter(|_| p.get("view").is_none());
     let view = match p.get("view") {
@@ -31349,16 +31371,16 @@ fn place(s: &mut Session, p: &Value) -> R {
     let mut past = None;
     let mut at = at;
     if at.is_none() && continues.is_some() && p.get("split").is_none() {
-        let on = Viewport { split, continues, ..Viewport::plain(s.model.guid(sheet), s.model.guid(view), scale, angle) };
+        let on = Viewport { split, continues, table, ..Viewport::plain(s.model.guid(sheet), s.model.guid(view), scale, angle) };
         if let Some((as_fits, there)) = sheet::split::fitted(&s.model, &on) {
             (split, at) = (Some(as_fits), Some(there));
         }
     }
     let at = match at {
         Some(at) => at,
-        None if split.is_some() || continues.is_some() => {
+        None if split.is_some() || continues.is_some() || !table.is_default() => {
             // As large as its blocks stand, not as its whole table does.
-            let on = Viewport { split, continues, ..Viewport::plain(s.model.guid(sheet), s.model.guid(view), scale, angle) };
+            let on = Viewport { split, continues, table, ..Viewport::plain(s.model.guid(sheet), s.model.guid(view), scale, angle) };
             let taken = sheet::viewport_size(&s.model, &on).ok_or_else(|| bad(c, "it has no size on paper"))?;
             let (at, holds) = sheet::clear_spot(&s.model, sheet, taken, angle);
             past = (!holds).then(|| {
@@ -31400,6 +31422,7 @@ fn place(s: &mut Session, p: &Value) -> R {
         title_offset,
         split,
         continues,
+        table,
     }));
     let mut out = json!({
         "id": id, "at": at, "scale": scale, "angle": angle, "type": type_name,
@@ -36814,15 +36837,14 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
             n.width = Some((each * 2.0).ceil() / 2.0).filter(|w| crate::text::paragraphs::COLUMN_RANGE.contains(w));
         }
         if let (Element::Viewport(old), Element::Viewport(new)) = (e, &mut e2) {
-            // Split another way, a schedule keeps its top left corner, unless it is moved too.
-            if old.split != new.split
+            // Split or shown another way, a schedule keeps its top left corner, unless it is moved too.
+            if (old.split != new.split || old.table != new.table)
                 && !fields.contains_key("at")
                 && new.split.is_none_or(|s| s.check().is_ok())
+                && new.table.check().is_ok()
                 && let (Some(was), Some(is)) = (sheet::viewport_size(m, old), sheet::viewport_size(m, new))
             {
-                let (sin, cos) = new.angle.to_radians().sin_cos();
-                let (dx, dy) = ((is.0 - was.0) / 2.0, (was.1 - is.1) / 2.0);
-                new.at = P2(new.at.0 + dx * cos - dy * sin, new.at.1 + dx * sin + dy * cos);
+                new.at = sheet::placing::same_corner(new, was, is);
             }
             new.angle = crate::model::normalize_angle(new.angle);
             if new.follow_scale && (!old.follow_scale || fields.get("follow_scale") == Some(&Value::Bool(true))) {

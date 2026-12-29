@@ -8568,6 +8568,7 @@ mod schedfields;
 mod schedfilters;
 mod schedgrid;
 mod schedgroups;
+mod schedpaper;
 mod schedscope;
 mod schedstyle;
 mod schedule_tab;

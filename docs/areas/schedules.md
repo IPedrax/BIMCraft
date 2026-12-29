@@ -590,6 +590,15 @@ kept table as the sheet is drawn, so a row added on the first sheet moves the la
 
 `duplicate_view` duplicates a schedule: all it is, on no sheet. The copy of one every project has is no category's standard.
 
+### Shown another way on one sheet
+
+A viewport's `table` (`sheet/placing.rs`) leaves out the title or the headings on that sheet, and fits the columns to `width_mm`
+together: they keep their shares of it and their texts wrap. The schedule itself, and its other sheets, stay as they are. A
+continuation counts the rows before it as each part really stands.
+
+The grips over the columns of a placed schedule selected (`schedpaper.rs`) set a column's `width_mm`; of one fitted to a width, that
+width. Whatever makes a schedule larger or smaller (`schedule`, `modify`), its viewports keep their top left corners.
+
 ## Formatting on sheets
 
 A schedule's `Schedule` holds its formatting: `text_type` (a text type of the project's: its title, headings and cells

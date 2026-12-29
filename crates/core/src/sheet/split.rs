@@ -7,7 +7,7 @@ use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 
-use super::{DENSITY, Reading, Table, draw_table, table_of, table_size};
+use super::{DENSITY, Reading, Table, draw_table, placing, table_size};
 use crate::ids::{Guid, Id};
 use crate::model::{Element, Model, Schedule, Viewport};
 use crate::render::Drawing;
@@ -152,9 +152,11 @@ fn before(m: &Model, vp: &Viewport) -> Option<Vec<Viewport>> {
 }
 
 fn placed(m: &Model, vp: &Viewport, sc: &Schedule) -> Placed {
-    let mut table = table_of(m, m.elements.id(vp.view), sc, m.elements.id(vp.sheet));
+    let mut table = placing::table(m, vp, sc);
     let from = before(m, vp).unwrap_or_default().iter().fold(0, |from, v| {
-        let shown = blocks(&table, v.split.as_ref(), from);
+        // One with its own title, headings or width holds other rows in as much paper.
+        let own = (v.table != vp.table || v.sheet != vp.sheet).then(|| placing::table(m, v, sc));
+        let shown = blocks(own.as_ref().unwrap_or(&table), v.split.as_ref(), from);
         shown.last().map_or(from, |b| b.end)
     });
     if vp.continues.is_some() {
@@ -210,9 +212,17 @@ fn split_of<'a>(m: &'a Model, vp: &Viewport) -> Option<&'a Schedule> {
     }
 }
 
-/// How large what viewport `vp` shows is on paper, px, where it splits its schedule.
+/// [`split_of`], and the schedule it shows otherwise than its own view does ([`placing::Placing`]).
+fn own_of<'a>(m: &'a Model, vp: &Viewport) -> Option<&'a Schedule> {
+    split_of(m, vp).or_else(|| match m.elements.get(vp.view) {
+        Some(Element::Schedule(sc)) if !vp.table.is_default() && !sc.is_graphic() => Some(sc),
+        _ => None,
+    })
+}
+
+/// How large what viewport `vp` shows is on paper, px, where it splits its schedule or shows it its own way.
 pub(super) fn size(m: &Model, vp: &Viewport) -> Option<(u32, u32)> {
-    let placed = placed(m, vp, split_of(m, vp)?);
+    let placed = placed(m, vp, own_of(m, vp)?);
     let (mut wide, mut tall) = (1.0f32, 1.0f32);
     for (part, (x, y)) in placed.parts() {
         let (w, h) = table_size(&part);
@@ -221,9 +231,9 @@ pub(super) fn size(m: &Model, vp: &Viewport) -> Option<(u32, u32)> {
     Some((wide.ceil() as u32, tall.ceil() as u32))
 }
 
-/// Draws what viewport `vp` shows of its schedule from `(x, y)` px, where it splits it; whether it does.
+/// Draws what viewport `vp` shows of its schedule from `(x, y)` px, where it splits it or shows it its own way; whether it does.
 pub(super) fn draw(d: &mut Drawing, m: &Model, vp: &Viewport, (x, y): (f32, f32)) -> bool {
-    let Some(sc) = split_of(m, vp) else { return false };
+    let Some(sc) = own_of(m, vp) else { return false };
     let on: Option<Id> = m.elements.id(vp.sheet);
     let placed = placed(m, vp, sc);
     if placed.idle(vp) {
@@ -371,6 +381,12 @@ pub(crate) fn relinked(m: &Model, ids: impl Iterator<Item = Id>, gone: &BTreeSet
 
 /// Whether viewport `vp`'s split and what it runs on from are sound.
 pub(crate) fn check(m: &Model, id: Guid, vp: &Viewport) -> Result<(), String> {
+    if !vp.table.is_default() {
+        vp.table.check()?;
+        if !matches!(m.elements.get(vp.view), Some(Element::Schedule(sc)) if !sc.is_graphic()) {
+            return Err("`table`, its title, headings and width there, is for a placed schedule of rows".into());
+        }
+    }
     if vp.split.is_none() && vp.continues.is_none() {
         return Ok(());
     }

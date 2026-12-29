@@ -706,7 +706,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 64: a schedule's headings may stand at its left or its right (`Schedule::layout`). A build that reads up to 63 would draw them at
 /// the top. A file of 63 needs no step.
-pub const FORMAT: u32 = 64;
+///
+/// 65: a viewport may show its schedule without its title or headings, or fitted to a width (`Viewport::table`). A build that reads
+/// up to 64 would draw it otherwise, over what stands beside it. A file of 64 needs no step.
+pub const FORMAT: u32 = 65;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -5409,6 +5412,13 @@ pub struct Viewport {
     /// The viewport of the same schedule whose rows this one carries on, from the first that one leaves over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub continues: Option<Guid>,
+    /// How a schedule's table stands there: its title and headings, its width.
+    #[serde(
+        default,
+        deserialize_with = "crate::sheet::placing::or_none",
+        skip_serializing_if = "crate::sheet::placing::Placing::is_default"
+    )]
+    pub table: crate::sheet::placing::Placing,
 }
 
 impl Viewport {
@@ -5426,6 +5436,7 @@ impl Viewport {
             title_offset: P2(0.0, 0.0),
             split: None,
             continues: None,
+            table: Default::default(),
         }
     }
 }
