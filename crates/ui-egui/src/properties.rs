@@ -4380,7 +4380,7 @@ impl BimApp {
                         bottom = seed_bottom(&phase);
                         grid = seed_grid(&phase);
                     }
-                    let is_custom = ceiling.compositions.iter().any(|c| c.phase == phase);
+                    let is_custom = ceiling.snapshot_at(&model.phases, &phase).is_some();
                     ui.label(
                         RichText::new(if is_custom {
                             t("Instance-specific composition")
@@ -4535,8 +4535,20 @@ impl BimApp {
                     }
                     ui.horizontal(|ui| {
                         if ui.button(t("Add Layer")).clicked() {
-                            let material = model.materials.keys().next().cloned().unwrap_or_else(|| "New Material".into());
-                            layers.push(Layer { function: Function::Finish, material, thickness: 10.0, ..Default::default() });
+                            if layers.is_empty() {
+                                // Nothing stands in this phase — the build-up was demolished in
+                                // an earlier one. The layer the designer creates here is the
+                                // new structure, theirs to give a material and a thickness.
+                                layers.push(Layer {
+                                    function: Function::Structure,
+                                    material: String::new(),
+                                    thickness: ceiling_type.thickness,
+                                    ..Default::default()
+                                });
+                            } else {
+                                let material = model.materials.keys().next().cloned().unwrap_or_else(|| "New Material".into());
+                                layers.push(Layer { function: Function::Finish, material, thickness: 10.0, ..Default::default() });
+                            }
                         }
                         if ui.button(t("Restore Ceiling Type composition")).clicked() {
                             // The type's build-up as the editor seeds it, implicit structure and all.

@@ -16,10 +16,13 @@ Implemented on this branch, following the floor's design (PR #1002) mirrored to 
   up from its underside, and a washed, hatched face in the ceiling plan), and is gone from
   every later phase, whether or not a new snapshot was written there. Replacing a ceiling
   whole is its structure demolished in Demolition and a new structure standing in New
-  Construction — a gypsum ceiling for a timber one. The editor in a later phase seeds what
-  stands there, never the demolished layer with its mark, and a composition standing after
-  the phase the ceiling itself is marked demolished in stands the ceiling there, so the
-  element's demolition no longer hides the replacement.
+  Construction — a gypsum ceiling for a timber one. The demolished layer is not in the
+  next phase's editor list: where nothing stands, the list is empty and the designer
+  creates the new structure there while configuring that phase. Marking the whole
+  build-up demolished in the phase the ceiling itself is marked demolished in clears the
+  element's own mark — the layer marks carry the demolition — so the ceiling stays
+  selectable in the phases after, and a composition standing after the demolition phase
+  stands the ceiling there.
 - The tile grid is part of the snapshot: each phase may tile its own way, and each phase's
   ceiling plan shows its own grid.
 - Sloped ceilings take snapshots like flat ones; the underside drops or rises along the slope.

@@ -2088,15 +2088,15 @@ impl Ceiling {
     }
 
     /// The build-up an editor starts from in `phase`: what stands there
-    /// ([`composition_at`](Self::composition_at)), else — a type that holds only its thickness,
-    /// as the factory types do, or a ceiling whose whole build-up was demolished in an earlier
-    /// phase and not yet replaced — one structure layer as thick as the type, of no material,
-    /// as Edit Type shows it, ready to become the replacement. The demolished layer itself is
-    /// never seeded into a later phase: editing it there would carry its Demolish mark into
-    /// the new work.
+    /// ([`composition_at`](Self::composition_at)). A type that holds only its thickness, as
+    /// the factory types do, seeds one structure layer as thick as the type, of no material,
+    /// as Edit Type shows it. But a ceiling whose whole build-up was demolished in an earlier
+    /// phase seeds an empty list: the demolished layer is not in the next phase's list, and
+    /// the designer creates the new structure there while configuring that phase — the
+    /// system does not put a replacement in for them.
     pub fn seeded_layers(&self, phases: &[String], phase: &str, ceiling_type: &CeilingType) -> Vec<Layer> {
         let layers = self.composition_at(phases, phase, ceiling_type);
-        if layers.is_empty() {
+        if layers.is_empty() && self.snapshot_at(phases, phase).is_none() {
             vec![Layer { function: Function::Structure, material: String::new(), thickness: ceiling_type.thickness, ..Default::default() }]
         } else {
             layers.into_owned()
@@ -17543,13 +17543,6 @@ impl Model {
                 }
                 if comp.grid.is_some_and(|g| !g.is_finite() || g < 0.0) {
                     out.push(format!("ceiling {id}'s composition for phase `{}` has an invalid grid", comp.phase));
-                }
-                if !comp.layers.is_empty() && comp.layers.iter().all(|l| l.demolished) {
-                    out.push(format!(
-                        "ceiling {id}'s composition for phase `{}` marks every layer demolished: the ceiling itself is what comes down there; \
-                         mark the ceiling demolished in that phase instead, or leave a layer standing",
-                        comp.phase
-                    ));
                 }
                 for layer in &comp.layers {
                     if !layer.thickness.is_finite() || layer.thickness < 0.0 {

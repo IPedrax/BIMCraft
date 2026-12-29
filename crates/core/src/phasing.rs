@@ -1885,18 +1885,29 @@ mod tests {
             .as_u64()
             .unwrap();
         let gypsum = json!([{"function": "structure", "material": "Gypsum board", "thickness": 20, "demolished": true}]);
+        // The element itself marked demolished in Demolition too, as the Demolish tool in
+        // the demolition view left it: marking the whole build-up demolished there is the
+        // replacement being configured, so the element's own mark no longer holds it down
+        // in the phases after, where the designer has to select it to create the new
+        // structure.
+        run(&mut s, "modify", json!({"id": ceiling, "params": {"Phase Demolished": "Demolition"}}));
         run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "Demolition", "layers": gypsum}));
-        // No snapshot after Demolition yet: nothing of the gypsum ceiling stands in New
-        // Construction, and the editor there does not seed the demolished layer back in.
         let Some(Element::Ceiling(c)) = s.model.elements.get(ceiling) else { panic!("ceiling") };
+        assert!(!c.params.contains_key("Phase Demolished"), "the layer marks carry the demolition: {:?}", c.params);
+        assert!(
+            !s.model.warnings().iter().any(|w| w.contains("marks every layer demolished")),
+            "a ceiling build-up demolished whole is a replacement, not a warning"
+        );
+        // No snapshot after Demolition yet: nothing of the gypsum ceiling stands in New
+        // Construction, and the editor's list there is empty — the demolished layer is not
+        // in it, and no replacement is seeded in for the designer to create.
         assert!(s.model.ceiling_layers_at(c, Some("New Construction")).is_empty(), "demolished and not replaced: gone");
         assert_eq!(s.model.ceiling_depth_at(c, Some("New Construction")), 0.0);
         assert!(s.model.ceiling_demolished_layers_at(c, Some("New Construction")).is_empty());
         let ty = &s.model.types.ceiling[&c.type_name];
-        assert!(c.seeded_layers(&s.model.phases, "New Construction", ty).iter().all(|l| !l.demolished), "no Demolish seeded forward");
-        // The element itself marked demolished in Demolition, as configuring the replacement
-        // left it, and then the timber composition standing in New Construction.
-        run(&mut s, "modify", json!({"id": ceiling, "params": {"Phase Demolished": "Demolition"}}));
+        assert!(c.seeded_layers(&s.model.phases, "New Construction", ty).is_empty(), "an empty list to create the new structure in");
+        // The designer creates the timber structure in New Construction while configuring
+        // it, and the same ceiling stands there again.
         let timber = json!([{"function": "structure", "material": "Timber", "thickness": 25}]);
         run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "New Construction", "layers": timber}));
         let Some(Element::Ceiling(c)) = s.model.elements.get(ceiling) else { panic!("ceiling") };
