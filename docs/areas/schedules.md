@@ -284,6 +284,11 @@ are in it, and how many stand in a row. `layout` works out the rest from the mod
 In the window, View > Schedules > Graphical Column Schedule makes one and opens its tab (`columnsched.rs`), with its choices in a bar over the
 drawing. A click on a strip selects every column it stands for. A deleted level is dropped from what the view names.
 
+## The order of texts
+
+A field sorts its texts letter by letter in any case, with the numbers in them by value (`by_numbers` in `schedule/rows.rs`): D-2,
+D-2b, D-3, D-10, and Fixed 600 x 900 before Fixed 1200 x 1500.
+
 ## How a table is kept
 
 A schedule makes a row once and keeps it (`schedule/rows.rs`). After an edit, only the rows the edit reaches are made again and
@@ -380,6 +385,9 @@ headings and what it adds shown before it is made. What it makes is a schedule l
 - A door family's own Fire Rating is its doors' alone: the project's is made all the same, for the others, and the two share the
   column. A parameter dictionary the project has loaded isn't read; a note says to import from it first.
 - Room Areas adds up the rooms, inside their walls. It is less than a building's square footage.
+
+- Stair Schedule is of category `stairstorey`, a row for each storey a stair climbs (`Row` of `schedule/rows.rs`): its number, the
+  level it leaves and the one it reaches, its width, risers and treads. Its rows come in the order of the numbers.
 
 ### Room finish quantities
 
