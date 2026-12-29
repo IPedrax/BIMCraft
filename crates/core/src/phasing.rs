@@ -1202,11 +1202,30 @@ mod tests {
         assert!(!owned(&plan(&s, 100000), bare).is_empty());
         run(&mut s, "graphics", json!({"view": 100000, "phase": "Demolition"}));
         assert!(owned(&plan(&s, 100000), bare).is_empty());
-        // Elevations likewise.
-        let elev = run(&mut s, "elevation", json!({"start": [0, -2000], "end": [8000, -2000], "view": 100000}))["id"].as_u64().unwrap();
-        assert!(!owned(&plan(&s, 100000), elev).is_empty(), "born in the demolition plan, shown there");
+        // Elevations likewise: born naming no phase, shown everywhere until one is declared.
+        let elev = run(&mut s, "elevation", json!({"start": [0, -2000], "end": [8000, -2000]}))["id"].as_u64().unwrap();
+        assert!(!owned(&plan(&s, 100000), elev).is_empty(), "no phase declared, shown as today");
+        run(&mut s, "graphics", json!({"view": elev, "phase": "Demolition"}));
+        assert!(!owned(&plan(&s, 100000), elev).is_empty(), "declared demolition, shown in its plan");
         run(&mut s, "graphics", json!({"view": 100000, "phase": "Existing"}));
         assert!(owned(&plan(&s, 100000), elev).is_empty());
+
+        // No mandatory order. Cuts first, views duplicated after: the twin set to another
+        // phase marks only that phase's plan, the original only its own.
+        let twin = run(&mut s, "duplicate_view", json!({"view": bare, "mode": "duplicate"}))["id"].as_u64().unwrap();
+        run(&mut s, "graphics", json!({"view": twin, "phase": "Demolition"}));
+        assert!(!owned(&plan(&s, 100000), bare).is_empty(), "existing plan, existing cut");
+        assert!(owned(&plan(&s, 100000), twin).is_empty(), "the demolition twin does not mark it");
+        // Views first, cuts after: the plan duplicated and set to its phase, the cut made
+        // in it marks that plan and not the other.
+        let plan_copy = run(&mut s, "duplicate_view", json!({"view": 100000}))["id"].as_u64().unwrap();
+        run(&mut s, "graphics", json!({"view": plan_copy, "phase": "Demolition"}));
+        let late = run(&mut s, "section", json!({"start": [-1000, 1000], "end": [9000, 1000]}))["id"].as_u64().unwrap();
+        run(&mut s, "graphics", json!({"view": late, "phase": "Demolition"}));
+        assert!(!owned(&plan(&s, plan_copy), late).is_empty(), "declared demolition, shown there");
+        assert!(!owned(&plan(&s, plan_copy), twin).is_empty(), "and the earlier twin marks it too");
+        assert!(owned(&plan(&s, 100000), late).is_empty(), "but not the existing plan");
+        assert!(owned(&plan(&s, plan_copy), bare).is_empty(), "nor does the existing cut mark the demolition plan");
     }
 
     #[test]

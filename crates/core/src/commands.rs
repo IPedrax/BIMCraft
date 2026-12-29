@@ -3720,12 +3720,9 @@ pub static ALL: &[Command] = &[
         "section",
         ui_msg!("Section"),
         &["CR"],
-        "{start: [x,y], end: [x,y], near?, depth?, name?, type?, number?, label_offset?: [dx, dy], view?} a section view along the line, \
+        "{start: [x,y], end: [x,y], near?, depth?, name?, type?, number?, label_offset?: [dx, dy]} a section view along the line, \
          looking to its left (drawn west to east, it looks north): it cuts the model at the line and sees from `near` mm past \
-         it (0, its line, without one) to `depth` mm past it, or everything without a far clip. `view` is the plan it is cut in: \
-         it is tied to that plan and named for it (`Section 1 - Casa-Atual`) unless `name` is given, its generated name \
-         following the plan's as a ceiling plan's does until it is renamed itself; from a plan naming a phase it also \
-         inherits that phase (and its phase filter), and its marker then shows only in plans of that phase. `type` names a section type; at \
+         it (0, its line, without one) to `depth` mm past it, or everything without a far clip. `type` names a section type; at \
          an automatic type a new section takes the next `number`. `label_offset` moves its label in plan, mm on paper (x right, \
          y up; none, where it draws by default)",
         section,
@@ -3734,7 +3731,7 @@ pub static ALL: &[Command] = &[
         "elevation",
         ui_msg!("Elevation"),
         &[],
-        "{on?: id, reference?: [[x,y],[x,y]], facing?: north|south|east|west, at?: [x,y], start?, end?, near?, depth?, name?, view?, \
+        "{on?: id, reference?: [[x,y],[x,y]], facing?: north|south|east|west, at?: [x,y], start?, end?, near?, depth?, name?, \
          type?, number?, label_offset?: [dx, dy]} an elevation view. It sees from `near` mm past its line (0, its line, without one) to `depth` mm \
          past it, or everything without a far clip. With `on` (a wall, a line, a floor's, roof's or ceiling's edge, a grid or any element with a straight \
          edge, the project's or a link's by the id its view gives it) and `at`, it looks square at that element's straight edge \
@@ -3743,8 +3740,7 @@ pub static ALL: &[Command] = &[
          elevation as `reference`, a line of its own and no tie to the element: moved to the line's other side the elevation \
          turns round to look at it still, and `modify` with `reference` null lets it go. Without those, of the building's \
          side `facing` (North shows the north side, looking south), from 3 m out, or through `at`; with `at` alone, of the \
-         side it's on; with `start` and `end`, along that line, looking to its left; with none, the four not there yet. `view` is \
-         the plan it is placed in, tied, named and phase-inherited as `section`'s is",
+         side it's on; with `start` and `end`, along that line, looking to its left; with none, the four not there yet",
         elevation,
     ),
     edit(
@@ -3899,9 +3895,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Duplicate View"),
         &["DP"],
         "{view, mode?: duplicate|detailing|dependent, name?, seen?} duplicates a plan (a level's own plan, or a plan view), a \
-         section, an elevation, a 3D view or a schedule. Sections and elevations keep their cut or direction and view settings; \
-         one tied to a plan and still named for it takes the next of that plan's names. A plan's duplicate (not a dependent) \
-         copies the sections and elevations tied to it, tied to the copy and named for it, as its ceiling plan is. \
+         section, an elevation, a 3D view or a schedule. Sections and elevations keep their cut or direction and view settings. \
          `detailing` copies their annotations. Dimensions measure the shared model or the new detail lines. \
          A 3D view (`{3D}` or `3D` for the default one, which needn't have been made) gives a new 3D view with the \
          same camera, projection, section box, graphics, display options, background and work plane; `detailing` copies its 3D \
@@ -29341,96 +29335,15 @@ pub fn roof_footprint(m: &Model, level: impl Key, overhang: f64) -> Result<(Vec<
     Ok((tidy(&geom::grow(&outline, d)), courtyards))
 }
 
-/// The plan a new section or elevation is cut in (`view`): its GUID, to tie the member to, its name, to name the member
-/// for, and the graphics of its phase — phase and phase filter together, as a template holds them — when it names one.
-/// No `view` ties nothing and inherits nothing: the member is born as it always was, showing everywhere.
-fn origin_plan(c: &str, m: &Model, p: &Value) -> Result<Option<(Guid, String, Graphics)>, String> {
-    if absent(p.get("view")) {
-        return Ok(None);
-    }
-    let view = view_param(c, m, p, false)?;
-    if m.plan_level(view).is_none() {
-        return Err(bad(c, "`view` is the plan the cut is made in: a level's plan or a plan view"));
-    }
-    let name = m.view_name(view).unwrap_or_default().to_string();
-    let graphics = graphics::graphics_of(m, view).map(|own| own.resolved(m)).and_then(|resolved| {
-        resolved.phase.clone().map(|phase| Graphics {
-            phase: Some(phase),
-            phase_filter: resolved.phase_filter.clone(),
-            ..Default::default()
-        })
-    });
-    Ok(Some((m.guid(view), name, graphics.unwrap_or_default())))
-}
-
-/// The sections and elevations tied to plan `origin` renamed for it, `from` becoming `to`: a generated name follows its
-/// plan's, as a ceiling plan's does until it is renamed itself; a name written by hand, and one whose new name is taken,
-/// stays. The cut itself is untouched: it still shows the whole section, across levels as it always has.
-fn origin_renames(m: &Model, origin: Guid, from: &str, to: &str, skip: &BTreeSet<Id>) -> Vec<(Id, Element)> {
-    if from == to {
-        return Vec::new();
-    }
-    let mut taken: BTreeSet<String> = m.views().into_iter().filter_map(|id| m.view_name(id).map(str::to_string)).collect();
-    taken.extend(m.levels().into_iter().map(|(_, l)| l.name.clone()));
-    let mut out = Vec::new();
-    for (id, e) in &m.elements {
-        if skip.contains(id) {
-            continue;
-        }
-        let (v, elevation) = match e {
-            Element::Section(v) => (v, false),
-            Element::Elevation(v) => (v, true),
-            _ => continue,
-        };
-        if v.origin != Some(origin) {
-            continue;
-        }
-        let Some(head) = m.generated_member_head(&v.name, from) else { continue };
-        let target = format!("{head} - {to}");
-        if target != v.name && taken.contains(&target) {
-            continue;
-        }
-        taken.remove(&v.name);
-        taken.insert(target.clone());
-        let mut v = v.clone();
-        v.name = target;
-        out.push((*id, if elevation { Element::Elevation(v) } else { Element::Section(v) }));
-    }
-    out
-}
-
-/// The name a copy of section or elevation `v` takes: tied to a plan and still generated, the next of its plan's names, as
-/// a duplicated plan's ceiling plan takes the copy's name; otherwise `<name> Copy 1`, as a duplicate always has.
-fn member_copy_name(m: &Model, v: &Section, elevation: bool) -> String {
-    if let Some(plan) = v.origin.and_then(|g| m.view_name(g))
-        && let Some(head) = m.generated_member_head(&v.name, plan)
-    {
-        let base = m.language.word(if elevation { "Elevation" } else { "Section" });
-        if head.starts_with(base) {
-            return m.free_origin_view_name(base, plan);
-        }
-        let mut taken: BTreeSet<&str> = m.views().into_iter().filter_map(|id| m.view_name(id)).collect();
-        taken.extend(m.levels().into_iter().map(|(_, l)| l.name.as_str()));
-        if let Some(name) = (2..).map(|n| format!("{head} {n} - {plan}")).find(|n| !taken.contains(n.as_str())) {
-            return name;
-        }
-    }
-    m.free_view_name(&format!("{} {}", v.name, m.language.word("Copy")), true)
-}
-
 fn section(s: &mut Session, p: &Value) -> R {
     let c = "section";
     let (start, end, near, depth) = (point_req(c, p, "start")?, point_req(c, p, "end")?, num(c, p, "near")?, num(c, p, "depth")?);
     let label_offset = point_opt(c, p, "label_offset")?.map_or([0.0, 0.0], |q| [q.0, q.1]);
     // 0 is its line, which a file leaves out: kept as none. A negative or NaN near is left for the model to refuse.
     let near = near.filter(|n| *n != 0.0);
-    let origin = origin_plan(c, &s.model, p)?;
     let name = match string(c, p, "name")? {
         Some(n) => n,
-        None => match &origin {
-            Some((_, plan, _)) => s.model.free_origin_view_name(s.model.language.word("Section"), plan),
-            None => s.model.free_view_name(s.model.language.word("Section"), true),
-        },
+        None => s.model.free_view_name(s.model.language.word("Section"), true),
     };
     let m = &s.model;
     let type_name = match name_param(c, p, "type")? {
@@ -29467,11 +29380,10 @@ fn section(s: &mut Session, p: &Value) -> R {
         annotation_crop: None,
         reference: None,
         mark: None,
-        graphics: origin.as_ref().map_or_else(Graphics::default, |(_, _, g)| g.clone()),
+        graphics: Graphics::default(),
         underlay: None,
         scope_box: None,
         label_offset,
-        origin: origin.as_ref().map(|(guid, _, _)| *guid),
     };
     let heading_text = m.section_heading_text(&v);
     let shown_type = type_name.or_else(|| crate::headings::default_section_type(&m.section_types).cloned());
@@ -29505,7 +29417,6 @@ fn elevation(s: &mut Session, p: &Value) -> R {
         .unwrap_or_default();
     let number = string(c, p, "number")?;
     let shown_type = type_name.clone().or_else(|| crate::headings::default_elevation_type(&m.elevation_types).cloned());
-    let origin = origin_plan(c, m, p)?;
     let nothing = || bad(c, "there are no walls or floors to look at; draw some, or give `start` and `end`");
     // The line it looks at: an element's edge, or one given.
     let reference = match (p.get("on").filter(|v| !v.is_null()), p.get("reference").filter(|v| !v.is_null())) {
@@ -29548,10 +29459,7 @@ fn elevation(s: &mut Session, p: &Value) -> R {
         }
         let (start, end) =
             crate::elevation::new_line(line, mid).ok_or_else(|| bad(c, "`at` is on the reference; give a point beside it"))?;
-        let name = name.unwrap_or_else(|| match &origin {
-            Some((_, plan, _)) => m.free_origin_view_name(m.language.word("Elevation"), plan),
-            None => m.free_view_name(m.language.word("Elevation"), true),
-        });
+        let name = name.unwrap_or_else(|| m.free_view_name(m.language.word("Elevation"), true));
         let number = number
             .clone()
             .or_else(|| if t.numbering.mode == crate::headings::NumberingMode::Auto { Some(m.next_elevation_number(&t)) } else { None });
@@ -29569,11 +29477,10 @@ fn elevation(s: &mut Session, p: &Value) -> R {
             annotation_crop: None,
             reference: Some([line.0, line.1]),
             mark: None,
-            graphics: origin.as_ref().map_or_else(Graphics::default, |(_, _, g)| g.clone()),
+            graphics: Graphics::default(),
             underlay: None,
             scope_box: None,
             label_offset,
-            origin: origin.as_ref().map(|(guid, _, _)| *guid),
         };
         let heading_text = m.elevation_heading_text(&v);
         let id = s.model_mut().insert(Element::Elevation(v));
@@ -29583,25 +29490,14 @@ fn elevation(s: &mut Session, p: &Value) -> R {
         }));
     }
     let lines: Vec<(String, P2, P2)> = match (point_opt(c, p, "start")?, point_opt(c, p, "end")?) {
-        (Some(a), Some(b)) => vec![(
-            name.unwrap_or_else(|| match &origin {
-                Some((_, plan, _)) => m.free_origin_view_name(m.language.word("Elevation"), plan),
-                None => m.free_view_name(m.language.word("Elevation"), true),
-            }),
-            a,
-            b,
-        )],
+        (Some(a), Some(b)) => vec![(name.unwrap_or_else(|| m.free_view_name(m.language.word("Elevation"), true)), a, b)],
         (None, None) => {
             let sides = match (facing, at) {
                 (Some(f), _) => vec![f],
                 (None, Some(q)) => vec![m.facing_from(q).ok_or_else(nothing)?],
                 (None, None) => {
-                    let there = |f: &Facing| {
-                        m.elements.values().any(|e| {
-                            matches!(e, Element::Elevation(v) if v.name == m.language.word(f.name())
-                                || origin.as_ref().is_some_and(|(_, plan, _)| m.generated_member_head(&v.name, plan).as_deref() == Some(m.language.word(f.name()))))
-                        })
-                    };
+                    let there =
+                        |f: &Facing| m.elements.values().any(|e| matches!(e, Element::Elevation(v) if v.name == m.language.word(f.name())));
                     let missing: Vec<Facing> = Facing::ALL.into_iter().filter(|f| !there(f)).collect();
                     if missing.is_empty() {
                         return Err(bad(c, "the four building elevations are there already"));
@@ -29612,14 +29508,7 @@ fn elevation(s: &mut Session, p: &Value) -> R {
             let mut lines = Vec::new();
             for f in sides {
                 let (a, b) = m.elevation_line(f, at).ok_or_else(nothing)?;
-                lines.push((
-                    name.clone().unwrap_or_else(|| match &origin {
-                        Some((_, plan, _)) => m.free_view_name(&format!("{} - {plan}", m.language.word(f.name())), false),
-                        None => m.free_view_name(m.language.word(f.name()), false),
-                    }),
-                    a,
-                    b,
-                ));
+                lines.push((name.clone().unwrap_or_else(|| m.free_view_name(m.language.word(f.name()), false)), a, b));
             }
             lines
         }
@@ -29646,11 +29535,10 @@ fn elevation(s: &mut Session, p: &Value) -> R {
                 annotation_crop: None,
                 reference: None,
                 mark: None,
-                graphics: origin.as_ref().map_or_else(Graphics::default, |(_, _, g)| g.clone()),
+                graphics: Graphics::default(),
                 underlay: None,
                 scope_box: None,
                 label_offset,
-                origin: origin.as_ref().map(|(guid, _, _)| *guid),
             };
             let heading_text = m.elevation_heading_text(&v);
             (m.insert(Element::Elevation(v)), name, number, heading_text)
@@ -30268,13 +30156,10 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
     }
     let name = match string(c, p, "name")? {
         Some(n) => n,
-        None => match vertical {
-            Some((section, elevation)) => member_copy_name(m, section, elevation),
-            None => {
-                let word = m.language.word(if mode == "dependent" { msg!("Dependent") } else { "Copy" });
-                m.free_view_name(&format!("{} {word}", view_title(m, view)), true)
-            }
-        },
+        None => {
+            let word = m.language.word(if mode == "dependent" { msg!("Dependent") } else { "Copy" });
+            m.free_view_name(&format!("{} {word}", view_title(m, view)), true)
+        }
     };
     if let Some((section, elevation)) = vertical {
         let mut new = section.clone();
@@ -30402,32 +30287,6 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
         m.elements.with_guids().filter(|(_, _, e)| mode == "detailing" && own(e)).map(|(_, g, e)| (g, e.clone())).collect();
     let cloud = |e: &Element| matches!(e, Element::DetailLine(l) if l.cloud.is_some());
     let clouds: BTreeSet<Guid> = notes.iter().filter(|(_, e)| cloud(e)).map(|(g, _)| *g).collect();
-    // The sections and elevations tied to the source plan are copied with it, tied to the copy and named for it, as its
-    // ceiling plan comes with a duplicate under the copy's name. A dependent shows its parent's, so it copies none.
-    let source_name = view_title(m, view);
-    let tied: Vec<(Guid, Section, bool)> = if dependent {
-        Vec::new()
-    } else {
-        m.elements
-            .with_guids()
-            .filter_map(|(_, g, e)| match e {
-                Element::Section(v) if v.origin == Some(source) => Some((g, v.clone(), false)),
-                Element::Elevation(v) if v.origin == Some(source) => Some((g, v.clone(), true)),
-                _ => None,
-            })
-            .collect()
-    };
-    // With detailing, what is annotated in a copied section or elevation is copied into its copy too.
-    let tied_notes: Vec<(Guid, Element)> = if mode == "detailing" {
-        let tied_guids: BTreeSet<Guid> = tied.iter().map(|(g, _, _)| *g).collect();
-        m.elements
-            .with_guids()
-            .filter(|(_, _, e)| m.annotation_plan(e).is_some_and(|v| tied_guids.contains(&v)))
-            .map(|(_, g, e)| (g, e.clone()))
-            .collect()
-    } else {
-        Vec::new()
-    };
     let m = s.model_mut();
     let id = m.insert(Element::PlanView(new));
     let guid = m.guid(id);
@@ -30472,48 +30331,7 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
             });
         }
     }
-    let mut sections = 0;
-    let mut tied_copy_of: BTreeMap<Guid, Guid> = BTreeMap::new();
-    for (was, mut v, elevation) in tied {
-        v.name = match m.generated_member_head(&v.name, &source_name) {
-            Some(head) => {
-                let target = format!("{head} - {name}");
-                if m.view_named(&target).is_none() && !m.levels().into_iter().any(|(_, l)| l.name == target) {
-                    target
-                } else {
-                    // The head's number is taken under the copy's name: the next free one for it.
-                    let base = m.language.word(if elevation { "Elevation" } else { "Section" });
-                    if head.starts_with(base) {
-                        m.free_origin_view_name(base, &name)
-                    } else {
-                        let taken: BTreeSet<&str> = m.views().into_iter().filter_map(|id| m.view_name(id)).collect();
-                        (2..).map(|n| format!("{head} {n} - {name}")).find(|n| !taken.contains(n.as_str())).unwrap_or(target)
-                    }
-                }
-            }
-            None => m.free_view_name(&format!("{} {}", v.name, m.language.word("Copy")), true),
-        };
-        v.origin = Some(guid);
-        let copy = m.insert(if elevation { Element::Elevation(v) } else { Element::Section(v) });
-        tied_copy_of.insert(was, m.guid(copy));
-        sections += 1;
-    }
-    let mut tied_copies = Vec::new();
-    for (was, e) in tied_notes {
-        let copy = m.insert(e);
-        tied_copy_of.insert(was, m.guid(copy));
-        tied_copies.push(copy);
-    }
-    for copy in tied_copies {
-        if let Some(e) = m.elements.get_mut(copy) {
-            e.refs_mut(&mut |g| {
-                if let Some(to) = tied_copy_of.get(g) {
-                    *g = *to;
-                }
-            });
-        }
-    }
-    Ok(json!({"id": id, "name": name, "level": m.elements.id(level), "annotations": copied, "sections": sections}))
+    Ok(json!({"id": id, "name": name, "level": m.elements.id(level), "annotations": copied}))
 }
 
 /// Where a 3D view is looked at from on screen, which `duplicate_view` stands its copy at.
@@ -36972,26 +36790,6 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
     }
     edited.extend(rescaled);
     edited.extend(section_updates);
-    // A plan renamed renames the sections and elevations tied to it whose names are still the generated ones, in the same
-    // step, as a ceiling plan follows its plan's name until it is renamed itself. A level's own plan is the level while it
-    // has no primary plan of its own.
-    {
-        let skip: BTreeSet<Id> = edited.iter().map(|(id, _)| *id).collect();
-        let mut renamed = Vec::new();
-        for (id, e2) in &edited {
-            let (origin, from, to) = match (m.elements.get(*id), e2) {
-                (Some(Element::PlanView(old)), Element::PlanView(new)) if old.name != new.name => {
-                    (m.guid(*id), old.name.clone(), new.name.clone())
-                }
-                (Some(Element::Level(old)), Element::Level(new)) if old.name != new.name && m.primary_plan(*id, false).is_none() => {
-                    (m.guid(*id), old.name.clone(), new.name.clone())
-                }
-                _ => continue,
-            };
-            renamed.extend(origin_renames(m, origin, &from, &to, &skip));
-        }
-        edited.extend(renamed);
-    }
     // A footing under a wall raised or lowered goes with it, unless the command set the footing itself.
     for (fid, e) in following {
         if !ids.contains(&fid) {
@@ -38544,8 +38342,8 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
         match &mut e {
             Element::Grid(g) => g.name = next_grid_name(m),
             Element::ScopeBox(b) => b.name = crate::scope_box::free_name(m, &b.name),
-            Element::Section(v) => v.name = member_copy_name(m, v, false),
-            Element::Elevation(v) => v.name = member_copy_name(m, v, true),
+            Element::Section(v) => v.name = m.free_view_name(m.language.word("Section"), true),
+            Element::Elevation(v) => v.name = m.free_view_name(m.language.word("Elevation"), true),
             Element::Room(r) => {
                 r.number = next_room_number(m);
             }
@@ -41958,27 +41756,7 @@ fn rename(s: &mut Session, p: &Value) -> R {
                     scope_box: l.view_scope_box,
                     area_set: None,
                 };
-                let made = s.model_mut().insert(Element::PlanView(view));
-                // The sections and elevations tied to the level's plan are tied to the plan it now is, and follow its name.
-                if !ceiling {
-                    let renamed = origin_renames(&s.model, level_guid, &from, &to, &BTreeSet::new());
-                    let m = s.model_mut();
-                    let made_guid = m.guid(made);
-                    for (sid, mut e) in renamed {
-                        if let Element::Section(v) | Element::Elevation(v) = &mut e {
-                            v.origin = Some(made_guid);
-                        }
-                        m.elements.insert(sid, e);
-                    }
-                    for e in m.elements.values_mut() {
-                        if let Element::Section(v) | Element::Elevation(v) = e
-                            && v.origin == Some(level_guid)
-                        {
-                            v.origin = Some(made_guid);
-                        }
-                    }
-                }
-                id = Some(made);
+                id = Some(s.model_mut().insert(Element::PlanView(view)));
                 created = true;
             }
         },
@@ -42372,8 +42150,6 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
             Some(Element::Component(c)) => c.panel.as_ref().and_then(|p| p.supply_from).is_some_and(|up| gone.contains(&up)),
             // An area line taken from a wall that goes stays where it is, no wall's.
             Some(Element::AreaLine(l)) => l.picked.is_some_and(|p| gone.contains(&p.wall)),
-            // A section or elevation whose plan goes stays, tied to none, name and phase kept.
-            Some(Element::Section(v) | Element::Elevation(v)) => v.origin.is_some_and(|g| gone.contains(&g)),
             // A circuit loses the devices that go, and stays, a spare, when none is left.
             Some(Element::Circuit(x)) => x.devices.iter().any(|d| gone.contains(d)),
             // A framing system loses the members that go; a member gone directly leaves its system.
@@ -42512,7 +42288,6 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 l.picked = None;
                 let_go += 1;
             }
-            Some(Element::Section(v) | Element::Elevation(v)) => v.origin = None,
             // A system loses the members that go; a member gone directly leaves its system.
             Some(Element::FramingSystem(sys)) => sys.members.retain(|g| !gone.contains(g)),
             Some(Element::Railing(r)) => r.drop_hosts(|g| gone.contains(g)),
@@ -42748,7 +42523,6 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
             Element::Column(col) | Element::StructuralColumn(col) => vec![&mut col.attach_top, &mut col.attach_base],
             Element::Roof(r) => vec![&mut r.join],
             Element::Door(o) | Element::Window(o) => vec![&mut o.level],
-            Element::Section(v) | Element::Elevation(v) => vec![&mut v.origin],
             Element::Railing(r) => {
                 r.drop_hosts(|g| gone.contains(g));
                 Vec::new()

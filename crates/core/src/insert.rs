@@ -150,12 +150,6 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
         if let Element::Component(c) = &mut e {
             c.in_box = c.in_box.filter(|b| coming.contains(&b.of));
         }
-        // A section or elevation tied to a plan that doesn't come along is tied to none here, name and phase kept.
-        if let Element::Section(v) | Element::Elevation(v) = &mut e
-            && v.origin.is_some_and(|g| !coming.contains(&g) && !instead.contains_key(&g))
-        {
-            v.origin = None;
-        }
         e.refs_mut(&mut |r| {
             if let Some(n) = instead.get(r) {
                 *r = *n;

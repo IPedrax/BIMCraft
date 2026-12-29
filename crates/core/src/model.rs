@@ -682,11 +682,7 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// (`Model::material_priorities`), and what a column's and a footing's type is made of (`ColumnType::material`); a build that
 /// reads up to 57 would lose them on save, and draw every element whole. A file of 57 needs no step: it holds none of them, and
 /// its project has the cutting off.
-///
-/// 59: a section or an elevation may name the plan it was cut in (`Section::origin`), whose name its own generated name
-/// follows, as a ceiling plan follows its plan's until it is renamed itself. A build that reads up to 58 would leave the
-/// tie out on save. A file of 58 needs no step: it holds none, and its sections keep the names they have.
-pub const FORMAT: u32 = 59;
+pub const FORMAT: u32 = 58;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -5072,11 +5068,6 @@ pub struct Section {
     /// How far its label moves from its place in plan, mm on paper: x right, y up.
     #[serde(default, skip_serializing_if = "is_default")]
     pub label_offset: [f64; 2],
-    /// The plan it was cut in, as an annotation names its view: its generated name follows that plan's name, as a ceiling
-    /// plan's follows its plan's until it is renamed itself. None, a section of before or one made naming no plan: it
-    /// keeps its name as it stands. The plan going leaves it none, name and phase kept.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub origin: Option<Guid>,
 }
 
 impl Section {
@@ -5421,11 +5412,9 @@ macro_rules! visit_refs {
                     if let crate::view_range::Base::Level(g) = b { f(g) }
                 }
             }
-            Element::Section(Section { underlay, scope_box, origin, .. })
-            | Element::Elevation(Section { underlay, scope_box, origin, .. }) => {
+            Element::Section(Section { underlay, scope_box, .. }) | Element::Elevation(Section { underlay, scope_box, .. }) => {
                 if let Some(u) = underlay { f(& $($m)? u.view) }
                 if let Some(g) = scope_box { f(g) }
-                if let Some(g) = origin { f(g) }
             }
             Element::View3D(v) => {
                 if let Some(g) = & $($m)? v.scope_box { f(g) }
@@ -15312,7 +15301,6 @@ impl Model {
                 s.reference = parent.reference;
                 s.graphics = d.graphics.clone();
                 s.underlay = None;
-                s.origin = None;
                 s.level_heads = d.level_heads.clone();
                 Some(s)
             }
@@ -15334,35 +15322,6 @@ impl Model {
             .map(|n| if n == 1 && !numbered { base.to_string() } else { format!("{base} {n}") })
             .find(|n| !taken.contains(n.as_str()))
             .unwrap_or_default()
-    }
-
-    /// The first `base N - origin` no view has: the name a section or elevation cut in plan `origin` is born with, as a
-    /// ceiling plan is born with its plan's name. The number is free for that plan alone, so the same cut made in two plans
-    /// is `Section 1 - Casa-Atual` and `Section 1 - Casa-Reforma`.
-    pub fn free_origin_view_name(&self, base: &str, origin: &str) -> String {
-        let mut taken: BTreeSet<&str> = self.views().into_iter().filter_map(|id| self.view_name(id)).collect();
-        taken.extend(self.levels().into_iter().map(|(_, l)| l.name.as_str()));
-        (1..).map(|n| format!("{base} {n} - {origin}")).find(|n| !taken.contains(n.as_str())).unwrap_or_default()
-    }
-
-    /// The generated head of a section's or elevation's name for plan `origin` — `Section 1` of `Section 1 - Casa-Atual`,
-    /// `North` of `North - Casa-Atual` — none for a name written by hand, which no renaming of the plan touches.
-    pub fn generated_member_head(&self, name: &str, origin: &str) -> Option<String> {
-        let head = name.strip_suffix(&format!(" - {origin}"))?;
-        let numbered = [self.language.word("Section"), self.language.word("Elevation")].into_iter().any(|base| {
-            head.strip_prefix(base)
-                .and_then(|rest| rest.strip_prefix(' '))
-                .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
-        });
-        let facing = Facing::ALL.into_iter().any(|f| {
-            let word = self.language.word(f.name());
-            head == word
-                || head
-                    .strip_prefix(word)
-                    .and_then(|rest| rest.strip_prefix(' '))
-                    .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
-        });
-        (numbered || facing).then(|| head.to_string())
     }
 
     /// The box around the walls (faces included) and floors in plan.
@@ -20167,11 +20126,6 @@ impl Model {
                     }
                 }
                 v.graphics.check(self).map_err(|e| format!("{who}: {e}"))?;
-                if let Some(origin) = v.origin
-                    && self.plan_level(origin).is_none()
-                {
-                    return Err(format!("{who}: origin {} isn't a plan it was cut in", self.shown(origin)));
-                }
                 crate::level_heads::check(self, &v.level_heads).map_err(|e| format!("{who}: {e}"))?;
                 if let Some(t) = &v.type_name {
                     let (what, there) = match e {
