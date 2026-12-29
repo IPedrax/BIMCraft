@@ -27,6 +27,16 @@ Chords and sequences are read from the **physical key position**, not from the c
 
 Modifiers are matched **exactly**: `Ctrl+D` and `Ctrl+Shift+D` are different bindings. Holding a key down does not repeat the command.
 
+### How a Mac shows them
+
+`Ctrl` in a binding is the system's primary key, which on a Mac is Command. Files, the saved settings and the app's own
+words keep the canonical `Ctrl+S` on every system. What a Mac shows is rewritten in one place, `keys::shown`
+(`crates/ui-egui/src/keys.rs`): `Ctrl+S` reads `Cmd+S`, `Alt+Enter` reads `Option+Enter`, and a key named alone in a
+sentence reads `Cmd` or `Option`. Every translated text passes through it (`lang::t`), and so do a tooltip's hints
+(`ShortcutSet::hints`), the right-click menu, Find, and the Keyboard Shortcuts window. Windows and Linux show the text as
+written. The keys are words, not `⌘` and `⌥`, because the window's fonts carry neither sign. What is typed into the
+window's search and what a file holds stay canonical.
+
 ## Typing a sequence
 
 Sequences are typed plainly, without Ctrl (Cmd on a Mac): `W` and `A` for Wall, a letter at a time. A key held with Ctrl, Alt or Cmd is never part of a sequence: it runs only the chord Keyboard Shortcuts assigned it, and does nothing when none was assigned. Digits and a unit still make a typed length while a tool takes one, and a letter typed after them belongs to the length.
