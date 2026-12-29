@@ -9805,6 +9805,7 @@ mod multi_project;
 mod nested_families;
 mod plan_window;
 mod preview_visibility;
+mod refine3d;
 mod select_instances;
 mod sheet_borders;
 mod sheet_fit;

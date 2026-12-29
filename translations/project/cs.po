@@ -822,7 +822,7 @@ msgstr "Šoupátko"
 #: crates/core/src/family.rs:5571
 #: crates/core/src/model.rs:7652
 #: crates/core/src/railings/starters.rs:141
-#: crates/core/src/view3d.rs:4270
+#: crates/core/src/view3d.rs:4299
 msgid "Glass"
 msgstr "Sklo"
 

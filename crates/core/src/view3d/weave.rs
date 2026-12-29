@@ -242,7 +242,7 @@ pub(crate) fn skins(m: &Model, id: Id, e: &Element, view: In) -> Arc<Vec<Skin>> 
 fn made(m: &Model, id: Id, e: &Element, view: In) -> Vec<Skin> {
     let (index, shafts, phase) = view;
     let mut components = crate::component_geometry::Components::new(m);
-    let own = super::unwoven(m, &[(id, e)], index, &mut components, (shafts, phase), None);
+    let own = super::unwoven(m, &[(id, e)], index, &mut components, (shafts, phase, &super::Finer::new()), None);
     let ends = RunOn::of(m, id, index);
     let mut out = Vec::new();
     for s in own.into_iter().filter(is_skin) {
@@ -315,7 +315,7 @@ pub(crate) fn changes(m: &Model, id: Id) -> Arc<Changes> {
         let Some(e) = m.elements.get(id).filter(|e| kind(m, id, e).is_some()) else { return Changes::new() };
         let view = (None, None, None);
         let mut components = crate::component_geometry::Components::new(m);
-        let own = super::unwoven(m, &[(id, e)], None, &mut components, (None, None), None);
+        let own = super::unwoven(m, &[(id, e)], None, &mut components, (None, None, &super::Finer::new()), None);
         let mut out = Changes::new();
         for (solids, sign) in [(woven(m, id, e, own.clone(), view), 1.0), (own, -1.0)] {
             // A framed wall's members stand in its structure layer, which is counted whole.

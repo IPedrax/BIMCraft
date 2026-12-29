@@ -2202,6 +2202,52 @@ impl Gpu {
         Ok(false)
     }
 
+    pub(crate) fn holds_mesh(&self, mesh: &Arc<Mesh>) -> bool {
+        self.mesh.as_ref().is_some_and(|up| Arc::ptr_eq(&up.mesh, mesh))
+    }
+
+    /// Keep the displayed mesh when the card cannot hold a complete refinement beside it.
+    pub(crate) fn preload_refinement(&mut self, ctx: &egui::Context, mesh: &Arc<Mesh>) -> Result<bool, String> {
+        self.loss.alive()?;
+        let fixed = |m: &Mesh| {
+            m.shape_vertices.len() as u64 * STRIDE
+                + m.instances.len() as u64 * INSTANCE
+                + m.instance_planes.len() as u64 * 4
+                + m.texels.len() as u64 * 4
+                + m.owners.len() as u64 * OWNER
+                + m.skins.len() as u64 * SKIN
+        };
+        let held = self.mesh.as_ref().map_or(0, |up| up.held + fixed(&up.mesh));
+        let needed = fixed(mesh) + mesh.vertices.len() as u64 * STRIDE + mesh.wires.len() as u64 * WIRE + mesh.dots.len() as u64 * DOT;
+        if needed > self.room().bytes.saturating_sub(held) {
+            return Err(TOO_LITTLE.into());
+        }
+        let ready = self.preload(ctx, Some(mesh))?;
+        if ready
+            && self.preloaded.as_ref().is_some_and(|up| {
+                KINDS.iter().any(|kind| {
+                    let store = up.store(*kind);
+                    store.buffers.iter().any(|buffer| buffer.is_none())
+                })
+            })
+        {
+            return Err(TOO_LITTLE.into());
+        }
+        Ok(ready)
+    }
+
+    /// Cancel an upload belonging to a superseded refinement.
+    pub(crate) fn cancel_upload_for(&mut self, mesh: &Arc<Mesh>) {
+        if self.upload_requested.as_ref().is_some_and(|asked| Arc::ptr_eq(asked, mesh)) {
+            self.suspend_upload();
+        }
+        if self.preloaded.as_ref().is_some_and(|up| Arc::ptr_eq(&up.mesh, mesh))
+            && let Some(up) = self.preloaded.take()
+        {
+            crate::view_worker::drop_later(up);
+        }
+    }
+
     /// How many bytes of its own vertices the parked mesh holds.
     fn parked_bytes(&self) -> u64 {
         self.parked.as_ref().map_or(0, |up| up.held)

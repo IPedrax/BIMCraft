@@ -829,6 +829,14 @@ share one device-loss callback. It requests a repaint so even a stationary 3D vi
 BIMCraft retires the lost renderer for the session and keeps the reason on the Performance page. The window itself draws
 through the same device, so the status bar asks the user to restart BIMCraft to restore the 3D view.
 
+In the interactive project and Family Editor 3D views, visible component curves gain detail after the
+camera has been still for 200 ms. Each component uses a power-of-two tolerance based on its
+apparent size. In perspective this lets nearby copies show smoother curves than distant copies.
+The current picture stays available while a worker builds the replacement. The processor and
+graphics card pick from the geometry they display, and section box fills follow the same chord
+bands. Edits carry the bands of surviving components forward. Export and sheet scenes use the
+default chord tolerance.
+
 A 3D view's **Graphic Display Options** (Revit's GD) are `View3D::display`, a `view3d::DisplayOptions`: `edges` (on unless turned
 off; only Shaded leaves them out, as Hidden Line and Wireframe always draw them), `silhouette` (an outline that many px wide, 0 to
 `MAX_SILHOUETTE`, 10, checked in `Model::check`; 0 for none) and `ambient_shadows` (off unless turned on), set by the
