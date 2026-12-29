@@ -212,6 +212,7 @@ pub(super) fn component(s: &mut Session, p: &Value) -> R {
                 face_paint: Vec::new(),
                 fitting: None,
                 in_box: None,
+                hangs: None,
             }
         }
         Some(Given::Face(element, face)) => {
@@ -242,6 +243,7 @@ pub(super) fn component(s: &mut Session, p: &Value) -> R {
                 face_paint: Vec::new(),
                 fitting: None,
                 in_box: None,
+                hangs: None,
             }
         }
         given => {
@@ -271,6 +273,7 @@ pub(super) fn component(s: &mut Session, p: &Value) -> R {
                 face_paint: Vec::new(),
                 fitting: None,
                 in_box: None,
+                hangs: None,
             };
             comp.offset = match offset {
                 Some(o) => o,

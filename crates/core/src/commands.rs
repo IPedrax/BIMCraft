@@ -57,6 +57,7 @@ mod column_schedule;
 mod connect;
 mod cut_geometry;
 mod fittings;
+mod hanger;
 mod join_geometry;
 mod model_by_code;
 mod pipe_layer;
@@ -2858,6 +2859,22 @@ pub static ALL: &[Command] = &[
         conduit,
     ),
     edit(
+        "hanger",
+        ui_msg!("Hanger"),
+        &["HG"],
+        "{ids: [duct | pipe | conduit | cable tray | cable | component, …], at?: [[x, y], …], count?, spacing?, family?, type?} hangers \
+         that hold each of `ids` from the structure over it: on a run at the points `at` (each taken to its line), or `count` of \
+         them spread evenly, or as many as keep two no further apart than `spacing` mm, or one at its middle; on a component at \
+         the points `at`, or one at each corner. A trapeze holds a rectangular run, a clevis a round one and a rod a component, \
+         unless `family` (of category hanger) says. The rod runs straight up to the lowest underside of a floor, a roof or a beam \
+         at or over the top of what hangs, at that point; a ceiling, a wall or an opening is no support. It is worked out again \
+         when the host, the structure or the hanger changes, and the hanger goes with its host. With nothing over it a hanger \
+         stays, its `Supported` no and its rod as its family draws it, and `warnings` says so. No spacing is assumed: it is a \
+         standard's. Replies {ids, hangers: [{id, support, rod_length}], warnings?}",
+        hanger::hanger,
+    )
+    .menu("HVAC > Hanger"),
+    edit(
         "cable_tray",
         ui_msg!("Cable Tray"),
         &["CT"],
@@ -4542,7 +4559,7 @@ pub static ALL: &[Command] = &[
         "family",
         ui_msg!("Load Family"),
         &[],
-        "{name?, category?: furniture|casework|plumbing|lighting|mechanical|specialty|audiovisual|fireprotection|firealarm|entourage|planting|site|column|\
+        "{name?, category?: furniture|casework|plumbing|lighting|mechanical|hanger|specialty|audiovisual|fireprotection|firealarm|entourage|planting|site|column|\
          structuralcolumn|beam|generic|door|window|profile, template?: Profile|Profile - Hosted|\
          Profile - Mullion|Profile - Rail|Profile - Reveal|Profile - Stair Nosing (a new profile family started as Revit's profile \
          templates start one: no outline, and notes on the centre planes saying where the host, wall, mullion centre, rail or \
@@ -8801,6 +8818,13 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             // Its work plane, as Properties shows it, and its Offset from Host: on a level, its height over it.
             extra.insert("work_plane".into(), json!(m.work_plane_name(cp)));
             extra.insert("offset_from_host".into(), json!(cp.host.map_or(cp.offset, |h| h.offset)));
+            // A hanger's: what it holds, and what holds it up.
+            if let Some(h) = cp.hangs {
+                extra.insert("host_element".into(), json!(h.host));
+                if parts.told {
+                    extra.insert("support".into(), json!(m.hanger_support(id)));
+                }
+            }
             // What it is hosted on, a face's element or a reference plane (Revit's Host); none on a level.
             if let Some(h) = cp.host {
                 extra.insert("host_element".into(), json!(h.host.guid()));
@@ -17048,6 +17072,7 @@ fn import_mesh(s: &mut Session, p: &Value) -> R {
             face_paint: Vec::new(),
             fitting: None,
             in_box: None,
+            hangs: None,
         }));
         families.push(name);
         components.push(id);
@@ -26239,6 +26264,7 @@ fn column_of_family(m: &Model, p: &Value, family: String, level: Guid, at: P2) -
     }
     let mut made = Component {
         in_box: None,
+        hangs: None,
         tilt: None,
         adaptive: None,
         family,
@@ -38439,6 +38465,8 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
         // A valve copied with its box is in the copy; copied alone, in none till it stands in one.
         if let Some(Element::Component(cp)) = m.elements.get_mut(id) {
             cp.in_box = cp.in_box.and_then(|b| hosts.get(&b.of).map(|of| crate::irrigation::boxes::InBox { of: *of, ..b }));
+            // A hanger copied with what it holds holds the copy; copied alone, the same, at its new point.
+            crate::hangers::onto(cp, &hosts);
         }
         let ties = match m.elements.get_mut(id) {
             // A dormer's roof copied with the roof it runs into runs into that one's copy.
@@ -42040,7 +42068,10 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 Some(Element::Rebar(rb)) => rb.host.is_some_and(|h| gone.contains(&h)),
                 // A sub-division goes with its toposolid.
                 Some(Element::Toposolid(t)) => t.host.is_some_and(|h| gone.contains(&h)),
-                Some(Element::Component(cp)) => cp.host.is_some_and(|h| gone.contains(&h.host.guid())),
+                // A hanger goes with what it holds.
+                Some(Element::Component(cp)) => {
+                    cp.host.is_some_and(|h| gone.contains(&h.host.guid())) || cp.hangs.is_some_and(|h| gone.contains(&h.host))
+                }
                 // A shared nested instance's element goes with its host.
                 Some(Element::Nested(n)) => gone.contains(&n.host),
                 Some(Element::PlanView(v)) => gone.contains(&v.level) || v.parent.is_some_and(|p| gone.contains(&p)),
@@ -42324,7 +42355,9 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
                         Element::Downspout(d) => gone.contains(&d.roof),
                         Element::Rebar(rb) => rb.host.is_some_and(|h| gone.contains(&h)),
                         Element::Toposolid(t) => t.host.is_some_and(|h| gone.contains(&h)),
-                        Element::Component(cp) => cp.host.is_some_and(|h| gone.contains(&h.host.guid())),
+                        Element::Component(cp) => {
+                            cp.host.is_some_and(|h| gone.contains(&h.host.guid())) || cp.hangs.is_some_and(|h| gone.contains(&h.host))
+                        }
                         Element::Nested(n) => gone.contains(&n.host),
                         // A circuit hangs on its board.
                         Element::Circuit(x) => gone.contains(&x.panel),

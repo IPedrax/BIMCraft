@@ -186,6 +186,8 @@ pub enum Category {
     /// An irrigation valve: a zone valve, a master valve, a valve box holding valves, a quick coupler, a backflow preventer.
     #[serde(rename = "irrigationvalve")]
     IrrigationValve,
+    /// What a duct, a pipe, a tray or a unit hangs by from the structure over it ([`crate::hangers`]).
+    Hanger,
     Door,
     Window,
     /// A two-dimensional annotation family: lines, fills, text and labels in millimetres, placed on a sheet or a flat
@@ -216,7 +218,7 @@ pub enum Space {
 impl Category {
     /// The categories a component may be of (a door's or a window's family is placed in a wall), in the order an import reads
     /// them; not a column's, whose products an import reads as columns.
-    pub const PLACED: [Category; 25] = [
+    pub const PLACED: [Category; 26] = [
         Category::Furniture,
         Category::Plumbing,
         Category::Drain,
@@ -242,6 +244,7 @@ impl Category {
         Category::Site,
         Category::IrrigationSprinkler,
         Category::IrrigationValve,
+        Category::Hanger,
     ];
 
     /// The categories a component may be of beside [`Category::PLACED`]'s, which an IFC import doesn't sort products into: it
@@ -340,6 +343,8 @@ impl Category {
             // filter on; a valve is a valve, told from a pipe accessory by its object type.
             Category::IrrigationSprinkler => ("IFCFLOWTERMINAL", "", Some("IrrigationSprinkler")),
             Category::IrrigationValve => ("IFCVALVE", OPEN, Some("IrrigationValve")),
+            // IFC4 has no hanger among a discrete accessory's types: user-defined, of an object type a reader can filter on.
+            Category::Hanger => ("IFCDISCRETEACCESSORY", ".USERDEFINED.", Some("Hanger")),
             Category::Generic | Category::Door | Category::Window => ("IFCBUILDINGELEMENTPROXY", OPEN, None),
             // Annotation is no product and never reaches IFC, and a baluster family is written as its railing's part; the empty class says so where a caller asks.
             Category::Annotation | Category::TitleBlock | Category::Profile | Category::Baluster => ("", "", None),
@@ -393,6 +398,8 @@ impl Category {
                 ("quick_coupler", ".DRAWOFFCOCK."),
                 ("backflow", ".DOUBLECHECK."),
             ],
+            // How it holds what hangs, which IFC4 has no type for.
+            Category::Hanger => &[("trapeze", ".USERDEFINED."), ("clevis", ".USERDEFINED."), ("rod", ".USERDEFINED.")],
             _ => &[],
         }
     }

@@ -270,8 +270,9 @@ const FIXTURE_TOOLS: &[FixtureTool] = &[
 
 #[test]
 fn each_discipline_tab_has_its_tools_and_none_of_the_architecture_tabs() {
-    let tabs: [(&str, &[&str]); 4] = [
+    let tabs: [(&str, &[&str]); 5] = [
         ("Plumbing", &["Pipe", "Plumbing Fixture", "Pipe Fitting", "Pipe Accessory"]),
+        ("HVAC", &["Duct", "Hanger"]),
         ("Electrical", &["Electrical Equipment", "Device", "Lighting Fixture", "Conduit", "Cable Tray", "Wire"]),
         ("Lightning Protection", &["Air Terminal", "Down Conductor", "Earthing Electrode", "Inspection Box", "Earthing Conductor"]),
         ("Data", &["Data Outlet", "Voice Outlet", "Rack", "Patch Panel", "Cable Tray", "Cabling"]),
@@ -1129,6 +1130,28 @@ fn space_while_placing_a_symbol_still_turns_it() {
     ctrl_space(&mut h);
     assert_eq!(h.state().session.history().len(), steps, "Ctrl+Space is Modify's");
     assert_eq!(label_position(&h, switch), Value::Null);
+}
+
+/// The hangers there are.
+fn hangers(h: &Harness<BimApp>) -> Vec<bimcraft_core::model::Component> {
+    let held = |e: &Element| if let Element::Component(c) = e { c.hangs.is_some().then(|| c.clone()) } else { None };
+    h.state().session.model.elements.values().filter_map(held).collect()
+}
+
+#[test]
+fn a_hanger_goes_on_the_duct_clicked_and_says_when_nothing_is_over_it() {
+    let mut h = app(&format!("{BOX}\nduct {{\"points\": [[1000,1000],[6000,1000]], \"offset\": 2500}}"));
+    from_tab(&mut h, "HVAC", "Hanger");
+    let steps = |h: &Harness<BimApp>| h.state().session.history().len();
+    let before = steps(&h);
+    click(&mut h, P2(4000.0, 4000.0));
+    assert!(h.state().status.error && steps(&h) == before, "on nothing: {}", h.state().status.text);
+    click(&mut h, P2(3000.0, 1000.0));
+    let made = hangers(&h);
+    assert_eq!((made.len(), steps(&h)), (1, before + 1), "one undo step: {}", h.state().status.text);
+    assert!(h.state().status.error, "nothing over it holds it: {}", h.state().status.text);
+    h.state_mut().run("undo", json!({}));
+    assert!(hangers(&h).is_empty());
 }
 
 #[test]

@@ -2502,6 +2502,10 @@ impl BimApp {
             }
             Tool::Column => self.place_column(plane.level, at, plane.offset),
             Tool::Stand(category) => self.place_stand_lifted(plane.level, at, category, plane.offset),
+            Tool::Fixture("hanger") => {
+                self.status =
+                    Status { text: t("Place hangers in a plan: click what each holds.").into(), error: true, folders: Vec::new() };
+            }
             Tool::Component | Tool::Fixture(_) => {
                 if self.placing_annotation().is_some() {
                     self.status = Status {

@@ -1,13 +1,13 @@
 //! Heating, ventilation and air conditioning in IFC: the units power and airflow are in, and what a placed family says of
-//! either, in [`FAMILY_PARAMETERS`] under its own names. A unit's cooling capacity has no property of IFC4's
+//! either, and of how it hangs, in [`FAMILY_PARAMETERS`] under its own names. A unit's cooling capacity has no property of IFC4's
 //! that fits (its sets ask for the sensible and the latent apart), so it is in the family's set alone, an `IfcPowerMeasure`.
 use super::family_metadata::properties;
 use super::*;
-use crate::family::{Family, Kind, Val};
+use crate::family::{Category, Family, Kind, Val};
 
-/// Whether a placed family's parameter of `kind` is written on it: its powers and airflows are.
-fn said(kind: Kind) -> bool {
-    matches!(kind, Kind::Power | Kind::Airflow)
+/// Whether a placed family's parameter of `kind` is written on it: of a hanger any, of anything else its powers and airflows.
+fn said(f: &Family, kind: Kind) -> bool {
+    f.category == Category::Hanger || matches!(kind, Kind::Power | Kind::Airflow)
 }
 
 impl Step {
@@ -46,13 +46,13 @@ impl Step {
         out
     }
 
-    /// What component `id` of family `f`, whose parameters are `values`, says of its capacity and its airflow.
+    /// What component `id` of family `f`, whose parameters are `values`, says of its capacity, its airflow and how it hangs.
     pub(super) fn hvac_component(&mut self, ent: u64, id: Id, f: &Family, values: Option<&BTreeMap<String, Val>>) {
-        if !f.parameters.iter().any(|p| said(p.kind)) {
+        if !f.parameters.iter().any(|p| said(f, p.kind)) {
             return;
         }
         let Some(values) = values else { return };
-        let props = properties(f, values, false, &|kind| said(kind));
+        let props = properties(f, values, false, &|kind| said(f, kind));
         let props = self.family_property_ids(&props);
         if !props.is_empty() {
             self.define(ent, FAMILY_PARAMETERS, &props, (HVAC_PSET, HVAC_DEFINES), id);

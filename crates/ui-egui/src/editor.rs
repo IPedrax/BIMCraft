@@ -1746,7 +1746,7 @@ pub(super) fn ghosted(f: &Family, values: &BTreeMap<String, bimcraft_core::famil
 }
 
 /// The categories a family may be of, in the order they're offered.
-pub(crate) const CATEGORIES: [Category; 39] = [
+pub(crate) const CATEGORIES: [Category; 40] = [
     Category::Furniture,
     Category::Casework,
     Category::Plumbing,
@@ -1755,6 +1755,7 @@ pub(crate) const CATEGORIES: [Category; 39] = [
     Category::PipeAccessory,
     Category::DuctFitting,
     Category::DuctAccessory,
+    Category::Hanger,
     Category::CableTrayFitting,
     Category::ConduitFitting,
     Category::Equipment,
@@ -1826,6 +1827,7 @@ pub(crate) fn category_label(c: Category) -> String {
         Category::IrrigationSprinkler => msg!("Irrigation Sprinklers"),
         Category::IrrigationValve => msg!("Irrigation Valves"),
         Category::DuctFitting => msg!("Duct Fittings"),
+        Category::Hanger => msg!("Hangers"),
         Category::DuctAccessory => msg!("Duct Accessories"),
         Category::CableTrayFitting => msg!("Cable Tray Fittings"),
         Category::ConduitFitting => msg!("Conduit Fittings"),

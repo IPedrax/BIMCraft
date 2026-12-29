@@ -922,6 +922,7 @@ fn fit(m: &Model, site: &Site, family: &str, type_name: &str, role: &FittingRole
             top_level: None,
             top_offset: 0.0,
             in_box: None,
+            hangs: None,
         };
         // Its family's zero at the joint, wherever its insertion point is.
         let o = super::fitting::origin(m, &draft);
@@ -994,6 +995,7 @@ fn component(p: &Placed, old: Option<&Component>) -> Component {
         top_offset: 0.0,
         fitting: None,
         in_box: None,
+        hangs: None,
     });
     if !same_family {
         c.face_paint.clear();

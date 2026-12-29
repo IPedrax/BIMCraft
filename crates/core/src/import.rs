@@ -4495,6 +4495,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 face_paint: Vec::new(),
                 fitting: None,
                 in_box: None,
+                hangs: None,
             };
             let cid = m.insert(Element::Component(c));
             from.insert(cid, who(id));
@@ -5675,6 +5676,14 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         // What BIMCraft writes in sets of its own, other than the parameters, it reads into fields.
         let called = text(set.args.get(2)).unwrap_or("");
         let ours = matches!(called, crate::ifc::PARAMETERS | crate::ifc::FAMILY_PARAMETERS);
+        // A hanger's rod and sizes are its shape's, which came in as it was drawn: they drive nothing here, and are left.
+        let hanger = |id: &Id| match m.elements.get(*id) {
+            Some(Element::Component(c)) => m.families.get(&c.family).is_some_and(|f| f.category == Category::Hanger),
+            _ => false,
+        };
+        if called == crate::ifc::FAMILY_PARAMETERS && on.iter().filter_map(|x| elements_from.get(x)).flatten().any(hanger) {
+            continue;
+        }
         if !ours && !crate::ifc::foreign_set(called) {
             continue;
         }
@@ -5979,6 +5988,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             face_paint: Vec::new(),
             fitting: None,
             in_box: None,
+            hangs: None,
         }));
         if let Some(cuts) = m.elements.get_mut(host).and_then(Element::void_cuts_mut) {
             cuts.push(Guid::of_id(by));

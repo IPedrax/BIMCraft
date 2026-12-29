@@ -299,6 +299,9 @@ pub mod gutter;
 mod gutter_tests;
 pub mod handles;
 #[cfg(test)]
+mod hanger_tests;
+pub mod hangers;
+#[cfg(test)]
 mod hardscape_tests;
 pub mod headings;
 #[cfg(test)]

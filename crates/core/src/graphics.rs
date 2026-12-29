@@ -28,7 +28,7 @@ mod fill_tests;
 /// The categories a plan, a section or a 3D view draws, and so may hide and override: those of the
 /// model, then those of the annotation. A family component is of its family's category (see [`COMPONENTS`]); `component`, which
 /// names them all, is no row of its own (see [`COMPONENT`]).
-pub const MODEL: [&str; 71] = [
+pub const MODEL: [&str; 72] = [
     "wall",
     "floor",
     "ceiling",
@@ -100,6 +100,7 @@ pub const MODEL: [&str; 71] = [
     "site",
     "irrigationsprinkler",
     "irrigationvalve",
+    "hanger",
 ];
 /// What every family component is, named as a whole: an override, a view filter, a view template or a schedule that names
 /// `component` means every one of [`COMPONENTS`], as it did when they were one row. It is no row of Visibility/Graphics or
@@ -108,7 +109,7 @@ pub const COMPONENT: &str = "component";
 /// The categories of family components, the names a family's category goes by in a file: one row each in Visibility/Graphics
 /// and Object Styles, in [`MODEL`]. A door's or a window's family is placed in a wall as a door or a window, so it has none; a
 /// column's or a beam's is of the row the project's own columns and beams have, which `component` doesn't name.
-pub const COMPONENTS: [&str; 32] = [
+pub const COMPONENTS: [&str; 33] = [
     "furniture",
     "casework",
     "plumbing",
@@ -142,6 +143,7 @@ pub const COMPONENTS: [&str; 32] = [
     "site",
     "irrigationsprinkler",
     "irrigationvalve",
+    "hanger",
 ];
 /// The categories of annotation a plan, a section or a 3D view draws. `camera` is a camera view's mark on its level's plan
 /// (Revit's Cameras), though the view itself is of category `view3d` ([`category_of`] tells them apart).
@@ -440,6 +442,7 @@ pub fn component_category(category: crate::family::Category) -> Option<&'static 
         C::Entourage => "entourage",
         C::IrrigationSprinkler => "irrigationsprinkler",
         C::IrrigationValve => "irrigationvalve",
+        C::Hanger => "hanger",
         C::Annotation | C::TitleBlock => "annotation",
         // A profile is never placed or drawn by itself; a baluster family, as its railing's part.
         C::Door | C::Window | C::Profile | C::Baluster => return None,
