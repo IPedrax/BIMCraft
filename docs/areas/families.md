@@ -215,7 +215,7 @@ parameter opens on the loaded dictionary that holds its GUID; name, Type or Inst
 `Family::rename_parameter` does; Delete Parameter, the `family` command's `delete_parameter` on a private session holding the
 draft, so it is refused with the command's reason while a formula or a form uses it; Move Up and Move Down within a group and
 Ascending and Descending sorting each group, since `Family::parameters`' order is saved and is the order every list shows.
-Lookup tables and type catalogs are not there.
+Lookup tables are not there, and a type catalog is loaded by a command (*Type catalogs*).
 The editor keeps text drafts (`FormText`, `ParamText`, ...) and changes the project's family only when Load into Project
 or Load into Project and Close runs a `family` command. Close Family discards the draft. Save Family and Add to Favorites
 prepare a private `Session`, so saving never implicitly loads the draft into the project. The preview is a scratch
@@ -570,6 +570,30 @@ The description, visibility and user-modifiable flag stay in the file: a family'
 nothing in BIMCraft reads them yet (no tooltip, no hidden parameters, no read-only values), so no `FORMAT` step was needed.
 An export of a parameter the file doesn't have writes it visible, modifiable and with no description. When BIMCraft enforces
 user-modifiable values, the flag becomes a `Parameter` field and a FORMAT of its own.
+
+## Type catalogs
+
+`type_catalog` (`commands/type_catalog.rs`) reads the `.txt` a manufacturer puts beside a Revit family: a first row of
+`Name##KIND##UNITS` columns after an empty cell, then a row for each type, its name first, parted by `;` or `,`, in UTF-8, UTF-16
+or Windows-1252, a decimal comma or a point. The layout is the one files users hold show. It adds the types to `family`, or
+makes that family with the columns as its parameters and no shape, which `model_by_code` then draws from them: one script
+for a whole range. So a maker's range comes in from its table, with nothing taken from its `.rfa` but what `bimcraft-cli info`
+says of it ([Revit files](revit-import.md)).
+
+- **Kinds.** Most columns are `OTHER`, which says nothing. The family's own parameter of the name gives the kind, else the
+  `kinds` given, else a guess the reply lists in `guessed_kinds`: a material by its column's name or its values' colours, yes
+  or no where every value is 0 or 1, a whole number to 99 (a count), else text, so an article number stays as written.
+- **Values.** Lengths, areas, volumes and angles come in as millimetres, mm², mm³ and degrees; any other measure (volts, watts)
+  is the number the file gives. An empty cell sets nothing. A type the family has takes the row's values and keeps the rest.
+- **Materials.** One the project hasn't is made, in the colour its name says (`rgb 250 250 250`), else grey and listed in
+  `materials_plain`, since a type can't hold a material that isn't in the library.
+- **Names.** What a formula here can't say in a parameter's name (`Two-way switch`) becomes a space, listed in `renamed`.
+- **Left out, and listed**: a unit it doesn't know, a second column or row of a name, a cell that isn't of its kind, a parameter
+  the family works out or an instance sets, and a nested family's types.
+
+A family placed for itself writes its type's text and URLs (an article number, its maker) to IFC as
+`BIMCraft_FamilyParameters` on the type object, where its shared nested children write every value; its sizes are its
+body's. An import gives them to each component as project parameters.
 
 ## Reference planes
 

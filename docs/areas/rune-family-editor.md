@@ -272,7 +272,7 @@ inside the dialog, which stays open. A dialog starts from a copy of the draft's 
 
 ### Not in slice 5
 
-- Family Types' lookup tables and type catalogs (egui has none either), the parameters the core works out from the opening's geometry (the
+- Family Types' lookup tables and type catalogs (egui has none either; the `type_catalog` command loads one), the parameters the core works out from the opening's geometry (the
   Area row of a door or a window), and the table's greyed look for a value a formula works out (the cell shows what it comes to).
 - Cancel takes back the commands the dialog made, not what egui's text draft held: a New Type or a deleted parameter is a command at once, so a
   second Undo after Cancel is not needed but a typed value that was never applied is simply dropped.

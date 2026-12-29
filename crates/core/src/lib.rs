@@ -451,6 +451,8 @@ pub mod titleblock;
 mod toposurface_tests;
 pub mod triad;
 pub mod triangulation;
+#[cfg(test)]
+mod type_catalog_tests;
 pub mod underlay;
 #[cfg(test)]
 mod underlay_tests;

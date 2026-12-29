@@ -95,6 +95,26 @@ fn an_atom_entry_gives_the_title_the_omniclass_and_the_product_version() {
 }
 
 #[test]
+fn a_familys_atom_entry_gives_its_types_and_what_their_parameters_hold() {
+    let xml = r#"<entry xmlns:A="urn:schemas-autodesk-com:partatom"><title>Socket</title><A:family type="user"><Host>Face</Host>
+        <A:variationCount>2</A:variationCount><A:part type="user"><title>single</title>
+        <Module_Length type="shared" id="5638a012-be15-49c5-bab8-bd203b3c0609" typeOfParameter="Length" units="mm">70</Module_Length>
+        <Base_depth displayName="Base &amp; depth" type="custom" typeOfParameter="D&#322;ugo&#347;&#263;" units="mm">43</Base_depth>
+        <Model type="system" typeOfParameter="Text"></Model></A:part>
+        <A:part type="user"><title>double</title></A:part></A:family></entry>"#;
+    let atom = crate::atom::Atom::parse(xml.as_bytes()).unwrap();
+    assert_eq!(atom.title.as_deref(), Some("Socket"), "a type's title is not the document's");
+    assert_eq!(atom.types.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["single", "double"]);
+    let values = &atom.types[0].values;
+    assert_eq!((values[0].name.as_str(), values[0].value.as_str()), ("Module_Length", "70"));
+    assert_eq!((values[0].kind.as_deref(), values[0].units.as_deref()), (Some("Length"), Some("mm")));
+    assert_eq!(values[0].shared.as_deref(), Some("5638a012-be15-49c5-bab8-bd203b3c0609"));
+    assert_eq!((values[1].name.as_str(), values[1].shared.as_deref()), ("Base & depth", None));
+    assert_eq!(values[1].kind.as_deref(), Some("D\u{142}ugo\u{15b}\u{107}"), "in the language of the Revit that saved it");
+    assert_eq!((values.len(), values[2].value.as_str()), (3, ""));
+}
+
+#[test]
 fn an_atom_entry_that_is_not_xml_or_is_hostile_is_an_error() {
     for bad in [&b"<entry><title>cut"[..], b"\xff\xfe\x00 not utf8", b"<entry><a><b>"] {
         assert!(crate::atom::Atom::parse(bad).is_err(), "{:?}", String::from_utf8_lossy(bad));
