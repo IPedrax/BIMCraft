@@ -283,7 +283,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Luminaria de techo"
 
-#: crates/core/src/render.rs:9014
+#: crates/core/src/render.rs:9029
 msgid "Ceiling Plan"
 msgstr "Plano de cielo raso"
 
@@ -478,8 +478,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr ""
 
-#: crates/core/src/render.rs:11289
-#: crates/core/src/render.rs:11886
+#: crates/core/src/render.rs:11304
+#: crates/core/src/render.rs:11901
 msgid "DN"
 msgstr "BAJA"
 
@@ -1279,7 +1279,7 @@ msgid "Multi-Category Tag"
 msgstr ""
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:8532
+#: crates/core/src/render.rs:8547
 msgid "NOT ENCLOSED"
 msgstr "NO DELIMITADA"
 
@@ -1628,8 +1628,8 @@ msgstr "Boca de acople rápido"
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:8532
-#: crates/core/src/render.rs:8883
+#: crates/core/src/render.rs:8547
+#: crates/core/src/render.rs:8898
 msgid "REDUNDANT"
 msgstr "REDUNDANTE"
 
@@ -2322,8 +2322,8 @@ msgstr "Tipo"
 msgid "Type Mark"
 msgstr ""
 
-#: crates/core/src/render.rs:11289
-#: crates/core/src/render.rs:11886
+#: crates/core/src/render.rs:11304
+#: crates/core/src/render.rs:11901
 msgid "UP"
 msgstr "SUBE"
 

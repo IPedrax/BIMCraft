@@ -4824,7 +4824,14 @@ impl BimApp {
                 && !self.cancel_pattern_pick()
                 && !self.cancel_underlay_edit()
             {
-                self.escape();
+                // Check Guards, Find/Replace and Spelling stand beside the drawing: a tool in hand is put down before they close.
+                if matches!(self.tool, Tool::Modify) && self.guard_check.is_some() {
+                    self.guard_check = None;
+                } else if matches!(self.tool, Tool::Modify) && (self.find_replace.is_some() || self.spelling.is_some()) {
+                    (self.find_replace, self.spelling) = (None, None);
+                } else {
+                    self.escape();
+                }
             }
         }
         // Enter ends the 3D view's measured chain where it is.

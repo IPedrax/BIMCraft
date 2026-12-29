@@ -4346,7 +4346,7 @@ impl BimApp {
             self.open_work_plane();
         }
         self.paint_dormer_cut(&p, &screen);
-        self.paint_by_camera(&p, &screen, true);
+        self.paint_by_camera(&p, &screen, !self.passive);
         self.paint_sweep_edit(ui, &p, &screen, hover, Some(&(&cam).into()));
         let marks = self.connector_marks(ui, &model, hovered, None, &|q| Some(screen(q)).filter(|at| at.is_finite()));
         crate::connectors::paint(&p, &marks, hover);
