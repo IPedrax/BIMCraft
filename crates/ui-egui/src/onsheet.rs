@@ -12,7 +12,7 @@ use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_core::render::{Drawing, View};
 use bimcraft_core::sheet::{self, DENSITY};
 use bimcraft_i18n::msg;
-use egui::{Color32, Painter, Rect, Stroke, StrokeKind, TextureHandle, Ui, vec2};
+use egui::{Painter, Rect, Stroke, StrokeKind, TextureHandle, Ui, vec2};
 
 use crate::canvas::{Place, paint};
 use crate::lang::t;
@@ -117,8 +117,8 @@ pub(crate) fn fit([lo, hi]: [P2; 2], w: u32, h: u32) -> View {
 }
 
 /// A sheet asked of the worker, and what it made.
-type SheetJob = (Arc<Model>, Id);
-type SheetDone = (Arc<Model>, Id, Arc<Drawing>);
+type SheetJob = (Arc<Model>, Id, sheet::Busy);
+type SheetDone = (Arc<Model>, Id, Arc<Drawing>, sheet::Busy);
 
 /// The schedule typed in on its sheet, laid out and drawn once a change.
 pub(crate) struct Placed {
@@ -203,6 +203,7 @@ impl BimApp {
             && !matches!(self.tool, Tool::ToposolidPoints { .. } | Tool::CeilingSlopes(_) | Tool::DormerCut)
             && self.editing_group().is_none()
             && self.railing_hosts.is_none()
+            && self.dimension_refs_edit.is_none()
     }
 
     /// Finish Editing View: back to the sheet the view was edited on.
@@ -307,9 +308,15 @@ impl BimApp {
         if let Some(size) = model.sheet_paper(framed.paper) {
             let corner = |q: P2| rect.min + egui::Vec2::from(view.px(q));
             let on = Rect::from_two_pos(corner(P2(0.0, 0.0)), corner(size));
-            p.rect(on, 0.0, Color32::WHITE, Stroke::new(1.0, pal().border), StrokeKind::Outside);
+            p.rect(on, 0.0, crate::canvas::sheet_paper(), Stroke::new(1.0, pal().border), StrokeKind::Outside);
             if let Some(d) = self.paper.drawn.as_ref().filter(|(_, id, _)| *id == framed.paper).map(|(.., d)| Arc::clone(d)) {
-                let place = Place { origin: corner(P2(0.0, size.1)), k: (view.scale / DENSITY) as f32, paper: true, hide: None };
+                let place = Place {
+                    origin: corner(P2(0.0, size.1)),
+                    k: (view.scale / DENSITY) as f32,
+                    paper: true,
+                    dark: style::sheets_dark(),
+                    hide: None,
+                };
                 let k = view.scale / DENSITY * f64::from(ui.ctx().pixels_per_point());
                 let pictures = self.paper.textures(ui.ctx(), k, &mut self.pictures);
                 let mut faded = p.clone();
@@ -337,8 +344,8 @@ impl BimApp {
     /// have paused.
     fn refresh_surround(&mut self, ui: &Ui, model: &Arc<Model>, id: Id) {
         let done = self.surround.work.as_ref().and_then(crate::view_worker::Latest::take);
-        if let Some((made_of, _, d)) = done.filter(|(_, of, _)| *of == id) {
-            self.paper.show(made_of, id, d);
+        if let Some((made_of, _, d, busy)) = done.filter(|(_, of, ..)| *of == id) {
+            self.show_paper(made_of, id, d, busy);
         }
         if self.paper.current(model, id) {
             return;
@@ -360,14 +367,15 @@ impl BimApp {
             return;
         }
         let wake = ui.ctx().clone();
+        let busy = self.paper.busy_on(id);
         let work = self.surround.work.get_or_insert_with(|| {
-            let draw = |(model, id): SheetJob, cancel: &crate::view_worker::Cancel| {
-                let d = sheet::draw(&model, id).filter(|_| !cancel.cancelled())?;
-                Some((model, id, Arc::new(d)))
+            let draw = |(model, id, mut busy): SheetJob, cancel: &crate::view_worker::Cancel| {
+                let d = sheet::draw_on_screen(&model, id, &mut busy).filter(|_| !cancel.cancelled())?;
+                Some((model, id, Arc::new(d), busy))
             };
             crate::view_worker::Latest::new(draw, move || wake.request_repaint())
         });
-        work.request((Arc::clone(model), id));
+        work.request((Arc::clone(model), id, busy));
         // A worker that can't start leaves the sheet faded as it was: it is drawn afresh on leaving.
         let _ = work.start();
         let _ = work.take_error();

@@ -86,7 +86,15 @@ impl BimApp {
         let middle = rect.min + egui::Vec2::from(seen.px(bimcraft_core::geom::P2(0.0, 0.0)));
         let origin = middle - vec2(size.width as f32, size.height as f32) * k / 2.0;
         let pictures: Vec<TextureId> = placed.pictures.iter().map(egui::TextureHandle::id).collect();
-        paint(&p, Place { origin, k, paper: true, hide: None }, &placed.cells.drawing, &[], None, self.thin, &pictures);
+        paint(
+            &p,
+            Place { origin, k, paper: true, dark: crate::style::sheets_dark(), hide: None },
+            &placed.cells.drawing,
+            &[],
+            None,
+            self.thin,
+            &pictures,
+        );
 
         let cells = &placed.cells;
         let table = &cells.table;

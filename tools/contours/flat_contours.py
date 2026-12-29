@@ -3,9 +3,12 @@
 layers of their own, the main ones broken where their height is written.
 
     python3 tools/contours/flat_contours.py crates/core/tests/files/flat-contours.dxf
+    python3 tools/contours/flat_contours.py --valleys crates/core/tests/files/flat-contours-valleys.dxf
 
 The ground is `ground` below, 160 m by 120 m: a slope with a hill and a hollow on it. Contours are 1 m apart, a main one every
-5 m. No survey is in it. Standard library only.
+5 m. With `--valleys` it is `valleys`, 900 m by 600 m, as a mapping office draws one: main contours alone, 5 m apart, each
+broken 15 m wide for its height every 350 m or so, wider than neighbours are apart where it is steep. No survey is in either.
+Standard library only.
 """
 
 import math
@@ -20,6 +23,14 @@ def ground(x, y):
     hill = 9.0 * math.exp(-((x - 105.0) ** 2 / 700.0 + (y - 75.0) ** 2 / 420.0))
     hollow = -5.0 * math.exp(-((x - 45.0) ** 2 / 300.0 + (y - 35.0) ** 2 / 260.0))
     return 100.03 + 0.07 * x + 0.035 * y + hill + hollow
+
+
+def valleys(x, y):
+    """The height at x, y, metres: ridges and winding valleys that fall to the east."""
+    bend = 40.0 * math.sin(y / 95.0) + 18.0 * math.sin(y / 41.0 + 1.0)
+    valley = 34.0 * math.exp(-(((x - 330.0 + bend) / 70.0) ** 2)) + 30.0 * math.exp(-(((y - 330.0 + 0.6 * bend) / 60.0) ** 2)) * (x / 900.0)
+    top = 26.0 * math.exp(-(((x - 610.0) / 110.0) ** 2 + ((y - 150.0) / 80.0) ** 2))
+    return 868.3 - 0.052 * x + 9.0 * math.sin(x / 120.0) * math.cos(y / 105.0) + top - valley
 
 
 def contour(z):
@@ -88,7 +99,42 @@ def broken(line, gap):
     return first, last, point(along[-1] / 2), math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
 
 
-def main(path):
+def gaps(line, gap, every):
+    """The line in pieces with `gap` metres taken out about every `every` metres, and the middle of each gap with the way
+    the line goes there. A line that closes stays whole when it is too short to break."""
+    along = [0.0]
+    for a, b in zip(line, line[1:]):
+        along.append(along[-1] + math.dist(a, b))
+    count = int(along[-1] / every + 0.5)
+    if count == 0 or along[-1] < 4 * gap:
+        return [line], []
+    cuts = [(k + 0.5) * along[-1] / count for k in range(count)]
+
+    def point(s):
+        for (a, b), (p, q) in zip(zip(line, line[1:]), zip(along, along[1:])):
+            if p <= s <= q and q > p:
+                t = (s - p) / (q - p)
+                return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+        return line[-1]
+
+    bounds = [0.0] + [s for c in cuts for s in (c - gap / 2, c + gap / 2)] + [along[-1]]
+    pieces = []
+    for lo, hi in zip(bounds[::2], bounds[1::2]):
+        pieces.append([point(lo)] + [p for p, s in zip(line, along) if lo + 0.01 < s < hi - 0.01] + [point(hi)])
+    if line[0] == line[-1]:
+        # Its first piece and its last are one, over where the line happens to begin.
+        pieces = [pieces[-1] + pieces[0][1:]] + pieces[1:-1]
+    words = []
+    for c in cuts:
+        a, b = point(c - gap / 2), point(c + gap / 2)
+        words.append((((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))))
+    return pieces, words
+
+
+def main(path, winding):
+    global WIDE, HIGH, CELL, ground
+    if winding:
+        WIDE, HIGH, CELL, ground = 900.0, 600.0, 7.5, valleys
     out = []
 
     def put(*pairs):
@@ -108,7 +154,18 @@ def main(path):
     for name, color, weight in (("0", 7, -3), (MINOR, 33, 13), (MAJOR, 32, 35), (TEXT, 32, 18), (FRAME, 7, 25)):
         put((0, "LAYER"), (2, name), (70, 0), (62, color), (6, "CONTINUOUS"), (370, weight))
     put((0, "ENDTAB"), (0, "ENDSEC"), (0, "SECTION"), (2, "ENTITIES"))
-    for z in range(90, 130):
+    for z in range(700, 1000, 5) if winding else []:
+        for line in contour(float(z)):
+            if sum(math.dist(a, b) for a, b in zip(line, line[1:])) < 20.0:
+                continue
+            pieces, words = gaps(line, 15.0, 350.0)
+            for piece in pieces:
+                polyline(MAJOR, piece)
+            for (x, y), turn in words:
+                turn = (turn + 90.0) % 180.0 - 90.0
+                put((0, "TEXT"), (8, TEXT), (10, x), (20, y), (30, 0.0), (40, 4.0), (1, z), (50, turn))
+                put((72, 1), (73, 2), (11, x), (21, y), (31, 0.0))
+    for z in [] if winding else range(90, 130):
         major = z % 5 == 0
         for n, line in enumerate(contour(float(z))):
             long = sum(math.dist(a, b) for a, b in zip(line, line[1:]))
@@ -135,4 +192,4 @@ def main(path):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(sys.argv[-1], "--valleys" in sys.argv)
