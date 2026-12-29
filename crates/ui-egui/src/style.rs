@@ -424,6 +424,8 @@ thread_local! {
     static DARK_ON: Cell<bool> = const { Cell::new(false) };
     /// Canvas darkness is independent of the surrounding interface.
     static CANVAS_DARK: Cell<bool> = const { Cell::new(false) };
+    /// Whether sheets are drawn dark this frame: the user asked for it, and the canvas is dark.
+    static SHEETS_DARK: Cell<bool> = const { Cell::new(false) };
     /// The user's canvas colour, the paper the views are drawn on, when there is one.
     static GROUND: Cell<Option<Color32>> = const { Cell::new(None) };
     /// Whether this frame lays the window out flush (Compact) rather than in cards (Floating).
@@ -474,6 +476,12 @@ pub fn canvas_dark() -> bool {
     CANVAS_DARK.with(Cell::get)
 }
 
+/// Whether a sheet (and what is drawn as one: a graphic or a column schedule, a rebar detail) is dark this frame, on screen only:
+/// the user ticked Dark Sheets and the canvas is dark. A light canvas keeps its sheets white, and so does all that is printed.
+pub fn sheets_dark() -> bool {
+    SHEETS_DARK.with(Cell::get)
+}
+
 /// The paper the views are drawn on, when the user picked its colour: `canvas::color` draws the drawing's white in it.
 pub fn canvas_ground() -> Option<Color32> {
     GROUND.with(Cell::get)
@@ -483,6 +491,8 @@ pub fn canvas_ground() -> Option<Color32> {
 /// that paints for the interface's takes both, as `canvas::color` reads them.
 pub(crate) fn set_canvas(dark: bool, ground: Option<Color32>) {
     CANVAS_DARK.with(|c| c.set(dark));
+    // A sheet is no darker than its canvas.
+    SHEETS_DARK.with(|s| s.set(s.get() && dark));
     GROUND.with(|g| g.set(ground));
 }
 
@@ -492,10 +502,10 @@ pub fn canvas_pal() -> &'static Palette {
     if canvas_dark() { &DARK } else { &CANVAS_LIGHT }
 }
 
-/// The colours what is selected or hovered is lit in where it is drawn: on a sheet the paper's, which is white whatever the
-/// canvas is (#568), so [`CANVAS_LIGHT`]; elsewhere [`canvas_pal`].
-pub fn lit_pal(paper: bool) -> &'static Palette {
-    if paper { &CANVAS_LIGHT } else { canvas_pal() }
+/// The colours what is selected or hovered is lit in where it is drawn: on white paper (a sheet's, unless sheets are dark:
+/// [`sheets_dark`]) the paper's, which is white whatever the canvas is (#568), so [`CANVAS_LIGHT`]; elsewhere [`canvas_pal`].
+pub fn lit_pal(white: bool) -> &'static Palette {
+    if white { &CANVAS_LIGHT } else { canvas_pal() }
 }
 
 /// The guide and live-drawing ink, which follows the drawing's ground rather than the interface's: plum on a light paper,
@@ -631,6 +641,8 @@ impl Profile {
 pub struct Look {
     /// The drawing stays light in a dark interface.
     pub light_canvas: bool,
+    /// Sheets are drawn dark where the canvas is: on screen only.
+    pub dark_sheets: bool,
     /// The cards sit flush and square (Compact) rather than floating.
     pub compact: bool,
     pub profile: Profile,
@@ -649,6 +661,7 @@ pub fn follow(ctx: &Context, look: Look) {
     let ground = look.canvas_colour.map(|[r, g, b]| Color32::from_rgb(r, g, b));
     // A canvas in the user's colour takes the ink that reads on it, whatever the interface is: never black lines on black.
     CANVAS_DARK.with(|d| d.set(ground.map_or(dark() && !look.light_canvas, |g| ink_on(g) == Color32::WHITE)));
+    SHEETS_DARK.with(|s| s.set(look.dark_sheets && canvas_dark()));
     GROUND.with(|g| g.set(ground));
     COMPACT.with(|c| c.set(look.compact));
     ARCHICAD.with(|a| a.set(look.profile == Profile::Archicad));

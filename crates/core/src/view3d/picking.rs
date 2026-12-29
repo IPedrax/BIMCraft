@@ -302,7 +302,8 @@ impl Scene {
         if look.style() == VisualStyle::Wireframe || under.is_some_and(|(_, z)| z == f64::INFINITY) {
             return None;
         }
-        self.candidates_on_screen(cam, at, reach, look).into_iter().find_map(|(c, on)| {
+        // Nearest first, so what hides a line is looked for only until one is taken.
+        self.candidates_on_screen(cam, at, reach, look).find_map(|(c, on)| {
             let taken = under.is_none_or(|(id, z)| {
                 let slack = cam.slack(1.5, z);
                 match c.kind {
@@ -324,21 +325,25 @@ impl Scene {
     /// click, hover and Tab take near the pointer; another kind joins them by adding its own before the sort. Every one is
     /// listed: a caller that wants each once keeps the first of each [`key`](PointerCandidate::key).
     pub fn pointer_candidates(&self, cam: &Camera, at: (f64, f64), reach: f64, look: &Look) -> Vec<PointerCandidate> {
-        self.candidates_on_screen(cam, at, reach, look).into_iter().map(|(c, _)| c).collect()
+        self.candidates_on_screen(cam, at, reach, look).map(|(c, _)| c).collect()
     }
 
-    /// The [`pointer_candidates`](Self::pointer_candidates), each with its point nearest the pointer, in pixels.
-    fn candidates_on_screen(&self, cam: &Camera, at: (f64, f64), reach: f64, look: &Look) -> Vec<(PointerCandidate, (f64, f64))> {
-        if look.style() == VisualStyle::Wireframe {
-            return Vec::new();
-        }
+    /// The [`pointer_candidates`](Self::pointer_candidates), each with its point nearest the pointer, in pixels. Whether a
+    /// line is hidden is looked for as it is asked for: a ground's contours and folds are many near one pixel.
+    fn candidates_on_screen<'a>(
+        &'a self,
+        cam: &'a Camera,
+        at: (f64, f64),
+        reach: f64,
+        look: &'a Look,
+    ) -> impl Iterator<Item = (PointerCandidate, (f64, f64))> + use<'a> {
         let k = cam.projector();
         let pointer = P2(at.0, at.1);
-        let seen = |(x, y, z): (f64, f64, f64)| self.unhidden((cam, &k), (x, y), look, z + 1.0 + 2.0 / cam.scale.max(1e-9), false);
         let line = |owner, off, depth| PointerCandidate { owner, part: None, kind: PointerKind::Line, off, depth };
         let mut near: Vec<(PointerCandidate, (f64, f64))> = self
             .strokes
             .iter()
+            .filter(|_| look.style() != VisualStyle::Wireframe)
             .filter(|s| {
                 look.shows(s.owner)
                     && !crate::link::is_linked(s.owner)
@@ -351,18 +356,21 @@ impl Scene {
                 let off = geom::dist_to_segment(pointer, p, q);
                 let t = geom::param_on_segment(pointer, p, q);
                 let on = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, a.2 + (b.2 - a.2) * t);
-                (off <= reach && seen(on)).then(|| (line(s.owner, off, on.2), (on.0, on.1)))
+                (off <= reach).then(|| (line(s.owner, off, on.2), (on.0, on.1)))
             })
             .collect();
-        let faces = self.seen_near(cam, at, reach, look, false);
+        let faces = if look.style() == VisualStyle::Wireframe { Vec::new() } else { self.seen_near(cam, at, reach, look, false) };
         let edges = self.edges_seen(cam, at, reach, &faces, false);
+        // The edges are of those the camera sees already.
         near.extend(self.edges_among(cam, at, reach, look, &edges, false).filter_map(|(i, _, p)| {
             let (x, y, z) = k.at(p);
             let owner = self.tris.get(i)?.owner;
             Some((PointerCandidate { owner, part: None, kind: PointerKind::Edge, off: (x - at.0).hypot(y - at.1), depth: z }, (x, y)))
         }));
         near.sort_by(|(a, _), (b, _)| a.off.total_cmp(&b.off).then(b.depth.total_cmp(&a.depth)));
-        near
+        near.into_iter().filter(move |(c, on)| {
+            c.kind != PointerKind::Line || self.unhidden((cam, &k), *on, look, c.depth + 1.0 + 2.0 / cam.scale.max(1e-9), false)
+        })
     }
 
     /// On Tab, resolve each distinct owner intersecting this pixel through the displayed 3D camera, nearest first.
@@ -424,7 +432,7 @@ impl Scene {
                 }
             }
         }
-        for mark in level_marks(bounded.as_deref().unwrap_or(&self.levels), cam, &|id| {
+        for mark in level_marks(bounded.as_deref().unwrap_or(&self.levels), cam, head_unit(&self.levels), &|id| {
             look.shows(id).then(|| (EDGE, tints.iter().any(|(owner, _)| *owner == id)))
         }) {
             let lines: Vec<_> = mark.lines.iter().filter_map(|(s, _)| ray.line(*s)).collect();
@@ -870,7 +878,7 @@ mod tests {
         cam.scale = 0.5;
         let bx = ([-300., -200., -100.], [300., 200., 300.]);
         let look = Look::default().with_section_box(Some(bx));
-        let marks = level_marks(&levels_in(&scene.levels, bx), &cam, &|_| Some((EDGE, false)));
+        let marks = level_marks(&levels_in(&scene.levels, bx), &cam, head_unit(&scene.levels), &|_| Some((EDGE, false)));
         let head = marks[0].head.map(|p| cam.project(p));
         let (x, y) = ((head[0].0 + head[2].0) / 2., (head[0].1 + head[2].1) / 2.);
         assert!(scene.pick_all(&cam, (x, y), &look, None, &[], 4., &Detail::default()).iter().any(|c| c.id == 71));

@@ -195,7 +195,7 @@ impl BimApp {
                 msg!("Choose Place on Face in the Options Bar to place it on a face here, or open a plan or a 3D view.")
             }
             Tool::Soffit => crate::SOFFIT_IN_PLAN,
-            Tool::GraphicLegend => msg!("Graphic Legend is placed in a drafting view: open one from the Project Browser."),
+            Tool::GraphicLegend => crate::LEGEND_IN_DRAFTING,
             _ => there.elsewhere(),
         })
     }

@@ -20,7 +20,7 @@ use crate::model::{Element, Id, Model, Schedule};
 use crate::rooms::Rooms;
 
 /// What a value sorts and groups by: numbers (and numeric text such as marks "2" and "10") by value first, then other text,
-/// in any case first.
+/// in any case first, the numbers in it by value too (`Stair 2` before `Stair 10`).
 #[derive(Clone, Debug)]
 pub(super) struct Key {
     number: Option<f64>,
@@ -41,9 +41,36 @@ impl Key {
             (Some(x), Some(y)) => x.total_cmp(&y),
             (Some(_), None) => Ordering::Less,
             (None, Some(_)) => Ordering::Greater,
-            (None, None) => self.lower.cmp(&other.lower).then_with(|| self.text.cmp(&other.text)),
+            (None, None) => by_numbers(&self.lower, &other.lower).then_with(|| self.text.cmp(&other.text)),
         }
     }
+}
+
+/// Two texts letter by letter, with each number in them by value, however long: `D-2`, `D-2b`, `D-3`, `D-10`.
+fn by_numbers(a: &str, b: &str) -> Ordering {
+    let (mut a, mut b) = (a, b);
+    loop {
+        let ((x, after_x), (y, after_y)) = (number_first(a), number_first(b));
+        if !x.is_empty() && !y.is_empty() {
+            let (p, q) = (x.trim_start_matches('0'), y.trim_start_matches('0'));
+            match p.len().cmp(&q.len()).then_with(|| p.cmp(q)) {
+                Ordering::Equal => (a, b) = (after_x, after_y),
+                unlike => return unlike,
+            }
+            continue;
+        }
+        let (mut rest_a, mut rest_b) = (a.chars(), b.chars());
+        match (rest_a.next(), rest_b.next()) {
+            (None, None) => return Ordering::Equal,
+            (p, q) if p == q => (a, b) = (rest_a.as_str(), rest_b.as_str()),
+            (p, q) => return p.cmp(&q),
+        }
+    }
+}
+
+/// The digits `text` starts with, and what follows them.
+fn number_first(text: &str) -> (&str, &str) {
+    text.split_at(text.bytes().take_while(u8::is_ascii_digit).count())
 }
 
 /// A row made: its element, its cells (one for each field, hidden ones too), and what it sorts by.
@@ -97,6 +124,7 @@ fn plain(cat: &str) -> bool {
             | "planting"
             | "irrigationzone"
             | "massfloor"
+            | "stairstorey"
             | KEYNOTE
             | crate::revisions::LIST
     )
@@ -168,6 +196,7 @@ impl Maker<'_> {
             told: false,
             quantities: names.iter().any(|n| super::measured(n)),
             finishes: super::of_finishes(names.iter().map(String::as_str)),
+            shape: false,
         };
         let some = |ids: &[Id]| -> Vec<Arc<Made>> {
             let rooms = Rooms::new(self.m);

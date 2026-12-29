@@ -543,6 +543,21 @@ fn a_section_shows_a_scan_between_its_line_and_its_far_clip() {
 }
 
 #[test]
+fn on_screen_a_sheets_section_keeps_its_scan_in_a_picture_of_its_own() {
+    let mut s = Session::new();
+    run(&mut s, "point_cloud", json!({"path": scan("sheet-screen", "floors.xyz", &floors()), "origin": "file"}));
+    let v = run(&mut s, "section", json!({"start": [-1000, -1000], "end": [7000, -1000]}))["id"].as_u64().unwrap();
+    let sheet = run(&mut s, "sheet", json!({"name": "Scan", "title_block": "none"}))["id"].as_u64().unwrap();
+    run(&mut s, "place", json!({"sheet": sheet, "view": v, "at": [210, 150], "scale": 50}));
+    let d = crate::sheet::draw_on_screen(&s.model, sheet, &mut crate::sheet::Busy::default()).unwrap();
+    let pictures: Vec<_> = d.prims.iter().zip(&d.parts).filter(|(p, _)| matches!(p, render::Prim::Image { .. })).collect();
+    let [(render::Prim::Image { rgba, ink, .. }, part)] = pictures[..] else { panic!("{} pictures", pictures.len()) };
+    // Told from a picture of lines, which a dark sheet turns light, by its part.
+    assert_eq!((*ink, *part), (false, render::Part::Picture));
+    assert!(rgba.as_chunks::<4>().0.iter().any(|p| red(render::Rgb(p[0], p[1], p[2]))), "its red points are in it");
+}
+
+#[test]
 fn a_section_shows_a_scan_between_its_near_and_far_clips() {
     let mut s = Session::new();
     // Four red points in a row across the view, 1, 4, 6 and 7 m past the line (looking north from y = -1 m). Their
