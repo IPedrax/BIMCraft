@@ -48137,6 +48137,54 @@ msgstr ""
 msgid "Colours of the walls and the roof"
 msgstr "Kleuren van de wanden en het dak"
 
+#: crates/ui-egui/src/site/map.rs:379
+msgid "A latitude and longitude, or a link of openstreetmap.org or of the OSM Simple 3D Editor: a building's own link picks that building"
+msgstr "Een breedte- en lengtegraad, of een link van openstreetmap.org of van de OSM Simple 3D Editor: de link van een gebouw kiest dat gebouw"
+
+#: crates/core/src/geo/places.rs:44
+msgid "Burgos, Spain: the cathedral"
+msgstr "Burgos, Spanje: de kathedraal"
+
+#: crates/ui-egui/src/site/map.rs:385
+msgid "Examples"
+msgstr "Voorbeelden"
+
+#: crates/ui-egui/src/site/map.rs:212
+msgid "Looking up {}…"
+msgstr "{} opzoeken…"
+
+#: crates/core/src/geo/places.rs:38
+msgid "Louisville, USA: a building from the OSM Simple 3D Editor"
+msgstr "Louisville, VS: een gebouw uit de OSM Simple 3D Editor"
+
+#: crates/core/src/geo/places.rs:43
+msgid "Moscow: a block of flats with its stairs"
+msgstr "Moskou: een flatgebouw met trappen"
+
+#: crates/core/src/geo/places.rs:41
+msgid "Moscow: a shop with its rooms, doors and columns"
+msgstr "Moskou: een winkel met ruimten, deuren en kolommen"
+
+#: crates/core/src/geo/places.rs:42
+msgid "Moscow: a two-storey building made of parts"
+msgstr "Moskou: een gebouw van twee verdiepingen in delen"
+
+#: crates/ui-egui/src/site/mod.rs:440
+msgid "Only this building: {}"
+msgstr "Alleen dit gebouw: {}"
+
+#: crates/ui-egui/src/site/mod.rs:440
+msgid "Only this building: {}, {}"
+msgstr "Alleen dit gebouw: {}, {}"
+
+#: crates/ui-egui/src/site/map.rs:395
+msgid "Places to try an import on"
+msgstr "Plaatsen om een import mee te proberen"
+
+#: crates/ui-egui/src/site/map.rs:233
+msgid "{} is not a building: the box is round where it is"
+msgstr "{} is geen gebouw: het kader ligt om de plek waar het is"
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 in (19,05 mm) bindmarge"
@@ -71317,3 +71365,12 @@ msgstr "Kleuren van de wanden en het dak"
 #~ msgctxt "category-plural"
 #~ msgid "Graphic Legends"
 #~ msgstr ""
+#: crates/core/src/geo/places.rs:38
+#~ msgid "Louisville, USA: a building mapped inside"
+#~ msgstr ""
+#: crates/ui-egui/src/site/map.rs:395
+#~ msgid "Places mapped in more than their outline, to try an import on"
+#~ msgstr ""
+#: crates/core/src/geo/places.rs:44
+#~ msgid "Burgos, Spain: the old town round the cathedral"
+#~ msgstr "Burgos, Spanje: de oude stad rond de kathedraal"

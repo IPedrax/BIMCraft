@@ -48134,6 +48134,54 @@ msgstr ""
 msgid "Colours of the walls and the roof"
 msgstr ""
 
+#: crates/ui-egui/src/site/map.rs:379
+msgid "A latitude and longitude, or a link of openstreetmap.org or of the OSM Simple 3D Editor: a building's own link picks that building"
+msgstr ""
+
+#: crates/core/src/geo/places.rs:44
+msgid "Burgos, Spain: the cathedral"
+msgstr ""
+
+#: crates/ui-egui/src/site/map.rs:385
+msgid "Examples"
+msgstr ""
+
+#: crates/ui-egui/src/site/map.rs:212
+msgid "Looking up {}…"
+msgstr ""
+
+#: crates/core/src/geo/places.rs:38
+msgid "Louisville, USA: a building from the OSM Simple 3D Editor"
+msgstr ""
+
+#: crates/core/src/geo/places.rs:43
+msgid "Moscow: a block of flats with its stairs"
+msgstr ""
+
+#: crates/core/src/geo/places.rs:41
+msgid "Moscow: a shop with its rooms, doors and columns"
+msgstr ""
+
+#: crates/core/src/geo/places.rs:42
+msgid "Moscow: a two-storey building made of parts"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:440
+msgid "Only this building: {}"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:440
+msgid "Only this building: {}, {}"
+msgstr ""
+
+#: crates/ui-egui/src/site/map.rs:395
+msgid "Places to try an import on"
+msgstr ""
+
+#: crates/ui-egui/src/site/map.rs:233
+msgid "{} is not a building: the box is round where it is"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "Margine di rilegatura 0,75 in (19,05 mm)"
@@ -68947,4 +68995,13 @@ msgstr ""
 #: crates/ui-egui/src/lang.rs:452
 #~ msgctxt "category-plural"
 #~ msgid "Graphic Legends"
+#~ msgstr ""
+#: crates/core/src/geo/places.rs:38
+#~ msgid "Louisville, USA: a building mapped inside"
+#~ msgstr ""
+#: crates/ui-egui/src/site/map.rs:395
+#~ msgid "Places mapped in more than their outline, to try an import on"
+#~ msgstr ""
+#: crates/core/src/geo/places.rs:44
+#~ msgid "Burgos, Spain: the old town round the cathedral"
 #~ msgstr ""
