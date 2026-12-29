@@ -48132,6 +48132,10 @@ msgctxt "category-plural"
 msgid "Graphic Legends"
 msgstr ""
 
+#: crates/ui-egui/src/site/shell.rs:74
+msgid "Colours of the walls and the roof"
+msgstr ""
+
 #~ msgid ""
 #~ "Configure national and international technical drawing standards (NBR, ISO, "
 #~ "ANSI, EU). Adapting the program applies standard line weights, sheet "

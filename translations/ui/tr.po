@@ -48133,6 +48133,10 @@ msgctxt "category-plural"
 msgid "Graphic Legends"
 msgstr ""
 
+#: crates/ui-egui/src/site/shell.rs:74
+msgid "Colours of the walls and the roof"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:6378
 #~ msgid "A new sheet, with a title block"
 #~ msgstr "Antetli yeni bir pafta"

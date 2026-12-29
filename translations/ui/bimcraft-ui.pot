@@ -48129,3 +48129,7 @@ msgstr ""
 msgctxt "category-plural"
 msgid "Graphic Legends"
 msgstr ""
+
+#: crates/ui-egui/src/site/shell.rs:74
+msgid "Colours of the walls and the roof"
+msgstr ""

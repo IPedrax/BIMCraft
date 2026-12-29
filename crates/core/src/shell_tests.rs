@@ -141,9 +141,10 @@ fn a_gabled_roof_stands_its_short_ends_upright_and_across_swaps_them() {
 fn a_shape_that_is_not_made_is_a_flat_roof_and_a_note() {
     let mut s = Session::new();
     let m = house(&mut s);
-    let r = run(&mut s, "building_shell", json!({"ids": [m], "shape": "skillion"}));
-    assert_eq!(roof_of(&s).1.slope, 0.0);
-    assert!(r["notes"].to_string().contains("skillion"), "{r}");
+    let r = run(&mut s, "building_shell", json!({"ids": [m], "shape": "crosspitched"}));
+    let flat = roof_of(&s).1;
+    assert!(flat.slope == 0.0 && flat.shape.is_empty());
+    assert!(r["notes"].to_string().contains("crosspitched"), "{r}");
     let mut s = Session::new();
     let l = mass(&mut s, &[[0, 0], [10000, 0], [10000, 3000], [3000, 3000], [3000, 10000], [0, 10000]], 6000);
     let r = run(&mut s, "building_shell", json!({"ids": [l], "shape": "gabled"}));
@@ -395,4 +396,230 @@ fn the_walls_at_a_gabled_roofs_ends_rise_into_its_gable_and_the_others_stay_unde
     // And the shell is as valid as ever: undone, it is gone.
     run(&mut s, "undo", json!({}));
     assert!(of(&s, "wall").is_empty());
+}
+
+// ---- the other roof shapes and the colours of Simple 3D Buildings ----
+
+/// `house` with the text parameters `tags`, as an import leaves them.
+fn tagged(s: &mut Session, ring: &[[i32; 2]], tags: &[(&str, &str)]) -> Id {
+    let m = mass(s, ring, 9000);
+    for (name, value) in tags {
+        run(s, "parameter", json!({"name": name, "kind": "text", "categories": ["mass"]}));
+        run(s, "modify", json!({"id": m, "params": {*name: value}}));
+    }
+    m
+}
+
+const HOUSE: [[i32; 2]; 4] = [[0, 0], [10000, 0], [10000, 6000], [0, 6000]];
+
+/// How high the roof's underside is over the walls at `p`, mm.
+fn rise(s: &Session, p: P2) -> f64 {
+    let (_, r) = roof_of(s);
+    let base = s.model.elevation(r.level) + r.offset;
+    s.model
+        .roof_faces(&r)
+        .unwrap()
+        .iter()
+        .filter(|(loops, _)| {
+            loops.first().is_some_and(|l| {
+                crate::geom::contains(l, p) || crate::geom::ring_edges(l).any(|(a, b)| crate::geom::dist_to_segment(p, a, b) < 0.1)
+            })
+        })
+        .map(|(_, plane)| plane.at(p) - base)
+        .fold(f64::MIN, f64::max)
+}
+
+fn close(a: f64, b: f64) {
+    assert!((a - b).abs() < 1.0, "{a} is not {b}");
+}
+
+/// The shell of the 10 m by 6 m house with a roof of `shape`, 3 m tall, and the reply.
+fn roofed(shape: &str) -> (Session, Value) {
+    let mut s = Session::new();
+    let m = house(&mut s);
+    let r = run(&mut s, "building_shell", json!({"ids": [m], "shape": shape, "height": 3000}));
+    assert_eq!(r["shells"][0]["shape"], shape, "{r}");
+    let roof = roof_of(&s).0;
+    close(peak(&s, roof), 3000.0);
+    (s, r)
+}
+
+#[test]
+fn a_skillion_falls_the_way_its_direction_says_and_the_walls_rise_to_it() {
+    // Down to the east: the west side is the high one.
+    let mut s = Session::new();
+    let m = tagged(&mut s, &HOUSE, &[("OSM Roof Shape", "skillion"), ("OSM Roof Height", "2000"), ("OSM Roof Direction", "E")]);
+    let r = run(&mut s, "building_shell", json!({"ids": [m]}));
+    assert_eq!(r["notes"], json!([]), "{r}");
+    for (x, z) in [(0.0, 2000.0), (5000.0, 1000.0), (10000.0, 0.0)] {
+        close(rise(&s, P2(x, 3000.0)), z);
+    }
+    assert_eq!(s.model.roof_faces(&roof_of(&s).1).unwrap().len(), 1, "one plane");
+    let tops = crate::view3d::tops_at(&s.model, P2(100.0, 3000.0));
+    let west = of(&s, "wall").iter().find(|(_, e)| matches!(e, Element::Wall(w) if w.start.0 < 1.0 && w.end.0 < 1.0)).unwrap().0;
+    assert!(tops[&west] > 10900.0, "the west wall rises to the roof: {}", tops[&west]);
+    // A bearing a little off the walls is the walls'; one well off them is kept.
+    for (bearing, level) in [("94", true), ("120", false)] {
+        let mut s = Session::new();
+        let m = tagged(&mut s, &HOUSE, &[("OSM Roof Shape", "skillion"), ("OSM Roof Height", "2000"), ("OSM Roof Direction", bearing)]);
+        run(&mut s, "building_shell", json!({"ids": [m]}));
+        assert_eq!((rise(&s, P2(10000.0, 0.0)) - rise(&s, P2(10000.0, 6000.0))).abs() < 1.0, level, "{bearing}");
+    }
+    // With no direction it falls across the building, and says so.
+    let (s, r) = roofed("skillion");
+    close(rise(&s, P2(0.0, 3000.0)), 1500.0);
+    assert!(r["notes"].to_string().contains("direction"), "{r}");
+}
+
+#[test]
+fn a_skillion_covers_a_footprint_that_is_no_rectangle() {
+    let mut s = Session::new();
+    let l = [[0, 0], [10000, 0], [10000, 3000], [3000, 3000], [3000, 10000], [0, 10000]];
+    let m = tagged(&mut s, &l, &[("OSM Roof Shape", "skillion"), ("OSM Roof Height", "1000"), ("OSM Roof Direction", "180")]);
+    run(&mut s, "building_shell", json!({"ids": [m]}));
+    for (p, z) in [(P2(1000.0, 10000.0), 1000.0), (P2(9000.0, 3000.0), 300.0), (P2(9000.0, 0.0), 0.0)] {
+        close(rise(&s, p), z);
+    }
+}
+
+#[test]
+fn a_gambrel_a_saltbox_and_a_round_roof_fold_along_the_ridge() {
+    // The ridge runs along x at y = 3000; the eaves are the long sides.
+    let (s, _) = roofed("gambrel");
+    close(rise(&s, P2(5000.0, 0.0)), 0.0);
+    close(rise(&s, P2(5000.0, 3000.0)), 3000.0);
+    assert!(rise(&s, P2(5000.0, 1000.0)) > 1200.0, "steep first, then shallow");
+    assert_eq!(s.model.roof_faces(&roof_of(&s).1).unwrap().len(), 4);
+    let (s, _) = roofed("saltbox");
+    assert_eq!(s.model.roof_faces(&roof_of(&s).1).unwrap().len(), 2);
+    assert!((rise(&s, P2(5000.0, 1500.0)) - rise(&s, P2(5000.0, 4500.0))).abs() > 300.0, "its ridge is off the middle");
+    let (s, _) = roofed("round");
+    // Half a circle of 3 m: at half the radius it is sqrt(3)/2 of the height, less what a chord loses.
+    let z = rise(&s, P2(5000.0, 1500.0));
+    assert!((2540.0..2600.0).contains(&z), "{z}");
+    // The end walls follow it up to the ridge.
+    let tops = crate::view3d::tops_at(&s.model, P2(9900.0, 3000.0));
+    let east = of(&s, "wall").iter().find(|(_, e)| matches!(e, Element::Wall(w) if w.start.0 > 9999.0 && w.end.0 > 9999.0)).unwrap().0;
+    assert!(tops[&east] > 11900.0, "{}", tops[&east]);
+}
+
+#[test]
+fn a_half_hipped_roof_is_a_gable_whose_ends_slope_from_half_way_up() {
+    let (s, _) = roofed("half-hipped");
+    close(rise(&s, P2(0.0, 3000.0)), 1500.0);
+    close(rise(&s, P2(5000.0, 3000.0)), 3000.0);
+    close(rise(&s, P2(5000.0, 0.0)), 0.0);
+}
+
+#[test]
+fn a_mansard_is_steep_at_its_foot_on_every_side_whatever_the_footprint() {
+    let (s, _) = roofed("mansard");
+    for p in [P2(5000.0, 900.0), P2(900.0, 3000.0), P2(9100.0, 3000.0), P2(5000.0, 5100.0)] {
+        close(rise(&s, p), 2100.0);
+    }
+    close(rise(&s, P2(5000.0, 3000.0)), 3000.0);
+    let mut s = Session::new();
+    let l = mass(&mut s, &[[0, 0], [10000, 0], [10000, 4000], [4000, 4000], [4000, 10000], [0, 10000]], 6000);
+    let r = run(&mut s, "building_shell", json!({"ids": [l], "shape": "mansard", "height": 2000}));
+    assert_eq!(r["shells"][0]["shape"], "mansard", "{r}");
+    close(peak(&s, roof_of(&s).0), 2000.0);
+}
+
+#[test]
+fn a_dome_and_an_onion_rise_to_a_point_over_the_middle_of_a_round_footprint() {
+    let ring: Vec<[i32; 2]> = (0..32)
+        .map(|i| {
+            let a = f64::from(i) / 32.0 * std::f64::consts::TAU;
+            [(4000.0 * a.cos()) as i32, (4000.0 * a.sin()) as i32]
+        })
+        .collect();
+    let mut at = Vec::new();
+    for shape in ["dome", "onion"] {
+        let mut s = Session::new();
+        let m = mass(&mut s, &ring, 6000);
+        let r = run(&mut s, "building_shell", json!({"ids": [m], "shape": shape, "height": 4000}));
+        assert_eq!(r["shells"][0]["shape"], shape, "{r}");
+        close(rise(&s, P2(0.0, 0.0)), 4000.0);
+        close(rise(&s, P2(4000.0, 0.0)), 0.0);
+        at.push(rise(&s, P2(2000.0, 0.0)));
+        assert_eq!(r["notes"].to_string().contains("onion"), shape == "onion", "{r}");
+    }
+    assert!((3300.0..3465.0).contains(&at[0]) && at[1] < at[0], "a hemisphere, and slimmer: {at:?}");
+}
+
+#[test]
+fn a_roof_that_cannot_be_folded_is_flat_and_says_why() {
+    // A dome over a U, whose middle does not see its corners; and any of them over a piece of a building cut round its courtyard.
+    let mut s = Session::new();
+    let u = [[0, 0], [9000, 0], [9000, 9000], [8000, 9000], [8000, 1000], [1000, 1000], [1000, 9000], [0, 9000]];
+    let m = mass(&mut s, &u, 6000);
+    let r = run(&mut s, "building_shell", json!({"ids": [m], "shape": "dome"}));
+    assert_eq!(r["shells"][0]["shape"], "flat", "{r}");
+    assert!(r["notes"].to_string().contains("dome"), "{r}");
+    let mut s = Session::new();
+    let m = tagged(&mut s, &HOUSE, &[("OSM Roof Shape", "round"), ("OSM Cut Edges", "1")]);
+    let r = run(&mut s, "building_shell", json!({"ids": [m]}));
+    assert_eq!(r["shells"][0]["shape"], "flat", "{r}");
+    assert!(r["notes"].to_string().contains("courtyard"), "{r}");
+    // A height no roof has is cut, not refused.
+    let mut s = Session::new();
+    let m = house(&mut s);
+    let r = run(&mut s, "building_shell", json!({"ids": [m], "shape": "gambrel", "height": 1e9}));
+    assert!(r["notes"].to_string().contains("75"), "{r}");
+}
+
+#[test]
+fn a_folded_roof_follows_its_mass() {
+    let (mut s, r) = roofed("gambrel");
+    let m = r["shells"][0]["mass"].clone();
+    run(&mut s, "modify", json!({"id": m, "boundary": [[500, 0], [10500, 0], [10500, 6000], [500, 6000]]}));
+    run(&mut s, "update_by_face", json!({"mass": m}));
+    close(rise(&s, P2(10500.0, 3000.0)), 3000.0);
+    close(rise(&s, P2(500.0, 0.0)), 0.0);
+    // Shorter: what is inside the new outline stays as it was.
+    run(&mut s, "modify", json!({"id": m, "boundary": [[500, 0], [8500, 0], [8500, 6000], [500, 6000]]}));
+    run(&mut s, "update_by_face", json!({"mass": m}));
+    close(rise(&s, P2(8500.0, 3000.0)), 3000.0);
+}
+
+/// The material painted on `face` of `e`.
+fn painted(e: &Element, face: &str) -> Option<String> {
+    let params = match e {
+        Element::Wall(w) => &w.params,
+        Element::Roof(r) => &r.params,
+        _ => return None,
+    };
+    params.get(crate::paint::KEY)?.get(face)?.as_str().map(str::to_string)
+}
+
+#[test]
+fn the_colours_of_the_tags_are_painted_on_the_walls_and_the_roof() {
+    let mut s = Session::new();
+    let m = tagged(&mut s, &HOUSE, &[("OSM Colour", "#C84"), ("OSM Roof Colour", "Dark Red")]);
+    let r = run(&mut s, "building_shell", json!({"ids": [m]}));
+    assert_eq!(r["painted"], 5, "{r}");
+    for (_, e) in of(&s, "wall") {
+        assert_eq!(painted(&e, "exterior").as_deref(), Some("OSM #cc8844"));
+        assert_eq!(painted(&e, "interior"), None);
+    }
+    assert_eq!(painted(&of(&s, "roof")[0].1, "top").as_deref(), Some("CSS darkred"));
+    assert_eq!(s.model.materials["OSM #cc8844"].color, [0xcc, 0x88, 0x44]);
+    assert_eq!(s.model.materials["CSS darkred"].color, [139, 0, 0]);
+    // One undo step takes the materials back too.
+    run(&mut s, "undo", json!({}));
+    assert!(!s.model.materials.contains_key("OSM #cc8844"));
+    let r = run(&mut s, "building_shell", json!({"ids": [m], "colours": false}));
+    assert_eq!(r["painted"], 0);
+    assert!(of(&s, "wall").iter().all(|(_, e)| painted(e, "exterior").is_none()));
+}
+
+#[test]
+fn a_material_tag_takes_the_librarys_material_of_that_name_and_a_colour_that_is_none_is_a_note() {
+    let mut s = Session::new();
+    run(&mut s, "material", json!({"name": "Roof Tiles", "color": [150, 60, 40]}));
+    let m = tagged(&mut s, &HOUSE, &[("OSM Roof Material", "roof_tiles"), ("OSM Material", "unobtainium"), ("OSM Colour", "#12\u{e9}")]);
+    let r = run(&mut s, "building_shell", json!({"ids": [m]}));
+    assert_eq!(painted(&of(&s, "roof")[0].1, "top").as_deref(), Some("Roof Tiles"), "{r}");
+    assert!(of(&s, "wall").iter().all(|(_, e)| painted(e, "exterior").is_none()));
+    assert!(r["notes"].to_string().contains("not a colour"), "{r}");
 }
