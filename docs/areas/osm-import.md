@@ -82,7 +82,7 @@ Each keeps the project parameters `OSM Id` (`way/123`), `OSM Building`, `OSM Nam
 the command). **Importing again** updates a mass with the same `OSM Id` in place (same id and GUID, so walls made from it keep their
 link; what you added to its parameters stays); `replace: false` makes new ones. Masses with other ids are never touched.
 
-**Walls on request**: `detail: ["way/123", …]` (up to 200) also runs `building_shell` on those masses (the reply's `detail` says what
+**Walls on request**: `detail: ["way/123", …]` (up to 1000) also runs `building_shell` on those masses (the reply's `detail` says what
 was made, what was skipped because it has a shell already, and the notes). Everything else stays a mass: a district of thousands is one command, one model check, one undo step.
 
 ## Entrances, doors and exits
@@ -96,6 +96,45 @@ characters. The reply counts `entrances` (placed), `entrances_by_kind`, `entranc
 20) and `entrances_dropped` (what did not fit the parameter). Bad numbers (`1e999`, `-1`, `tall`) leave the number out, not the entrance.
 `building_shell` then cuts each into the wall nearest it as a door ([masses](massing.md#building-shell)).
 
+## Floor plans
+
+`osm_floor_plans {ids}` (`commands/osm_plans.rs`; the pure part is `osm/indoor.rs`; tests `osm_plans_tests.rs`) makes what is mapped inside
+the buildings chosen, by the Simple Indoor Tagging scheme (https://wiki.openstreetmap.org/wiki/Simple_Indoor_Tagging), building by building:
+any mass that is a piece or a part of a building stands for the whole of it, up to 20 buildings a command (`geo::MAX_PLANNED`). The indoor data is a file's
+(`path`, `data`), or fetched for the buildings' own box and ten metres round it (`geo::indoor_query`, [geofetch](geofetch.md#buildings)). A
+building with nothing in it, which is most of them, is refused and nothing changes. All of it is one undo step, with the data's credit.
+
+- **Storeys**: `level` and `repeat_on`, lists and ranges (`0;1`, `0-3`, `-2--1`), 0 the ground's. Each is a level at the building's level plus
+  that many storeys, the project's own where one is there already (10 mm). A storey is `storey_height`, else what the building's shell
+  has, else its height over `OSM Levels`, else 3000 mm. A new level is called what the `indoor=level` outline's `name` says, else `Level` and
+  its `level:ref` (`Level LG`), else its count (the storey over the ground's is `Level 2`; the one under it, `Level -1`). What says no storey is
+  on the ground's, and is counted.
+- **The shell** (`shell`, true): `building_shell` first, for a building with none, so the outer walls, the floors and the roof are there.
+- **Partitions** in `type`, else the project's thinnest wall type: round each `indoor=room`, along each `indoor=wall`, and round an
+  `indoor=corridor` where no corridor or area is beside it. `indoor::lines` makes the edges one storey's plan has: corners within 20 mm are
+  one, an edge is cut where another's corner lies on it, what two rooms share is one wall, and a wall runs on through what meets it.
+  They stop under the slab. An edge along a wall that stands already is left to it, and one that ends at such a wall is brought to its middle
+  (`indoor::beside`), whether the rooms are drawn up to the outline or a wall's thickness short of it.
+  A third wall at a corner of two outer walls would break their join and leave the rooms open, so a partition that ends there has
+  Allow Join off, and a short room separation line in the wall runs to where their centre lines cross (`indoor::closing`).
+- **Room separation lines** where a corridor or an `indoor=area` opens on another.
+- **Columns**: `indoor=column`, an outline (round when drawn as a circle) or a node (`width` or `diameter`, else 400 mm), to the centimetre.
+- **Doors**: a node with `door` or `indoor=door` in the partition nearest it (400 mm), by its `width`, `height` and `door`, marked with its `ref`; with
+  no `level`, on every storey it has a partition on. `door=no` is a passage: a notch in the wall's foot, so the wall still bounds the rooms.
+  One on the outer wall is the shell's.
+- **Windows** (`windows`, true): a node with `window` (not `no`, nor `skylight`, which is in a roof; one that is an entrance too is a door), as the
+  OSM Simple 3D Editor maps them, on each of its storeys (the ground's where it says none), in the straight wall it is on (400 mm) that stands
+  at its height: the building's outer walls, any wall that belongs to no other building, or a partition. By `window:width` (else `width`, else 1000 mm), `window:height` (else `height`,
+  else half a storey) and `window:breast`, its sill over the storey's floor (else three tenths of a storey); it stops at the wall's top and stands
+  50 mm off its ends. A `window:shape` or `window:top:shape` that isn't a rectangle is made one, with a note, and one that would overlap
+  a door or another window is left out, with a note. A building with windows mapped and no rooms gets its levels, its shell and them.
+- **Rooms**, one for each room, corridor and area on each storey: `name`, else what `room` says, else stairs or what it is; its number is
+  its `ref` where no room has it. `OSM Room` keeps `room`, `OSM Id` the way.
+
+All but levels and separation lines carry `OSM Floor Plan`, the building's id: a second run is refused, unless `replace` takes them away
+first (your own changes to them too). Not made: stairs, elevators and ramps themselves (their rooms are), a window's shape, panes and material, floors with holes at
+stairs, the `height` of a room or a wall, gaps between rooms drawn apart (each gets its wall), and curved walls (they come as straight pieces).
+
 ## Checking it
 
 `bimcraft-cli run --cmd 'location {"name": "Internal", "crs": "EPSG:32723", "latitude": ..., "longitude": ...}' --cmd 'import_osm {"path": "block.json"}' --save /tmp/block.ifc` and `python
@@ -105,7 +144,7 @@ Fetching a box from Overpass instead of a file is `fetch_osm` ([geofetch](geofet
 
 ## Not yet
 
-Doors mapped as ways, steps and ramps at entrances, which way a door swings, and moving the doors when the mass moves
+Doors mapped as ways, stairs from indoor data, windows a building's own tags describe (`window:count`), steps and ramps at entrances, which way a door swings, and moving the doors when the mass moves
 (`update_by_face` leaves them). Roads, water and land use (a CAD-style drawing with layers is the likely route: the CAD import holds thousands of polylines as one
 element with layer visibility); GeoJSON; and a shell for a whole district in one go (a pitched roof is laid out
 again by every check after it, so thousands would slow every edit: a cache of roof faces would come first).

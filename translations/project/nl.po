@@ -419,6 +419,10 @@ msgstr "Kopie"
 msgid "Copy to Clipboard"
 msgstr "Kopiëren naar klembord"
 
+#: crates/core/src/commands/osm_plans.rs:211
+msgid "Corridor"
+msgstr "Gang"
+
 #: crates/core/src/schedule.rs:1064
 msgid "Count"
 msgstr "Aantal"
@@ -2169,6 +2173,10 @@ msgstr "Trap"
 #: crates/core/src/ready_made.rs:227
 msgid "Stair Schedule"
 msgstr ""
+
+#: crates/core/src/commands/osm_plans.rs:210
+msgid "Stairs"
+msgstr "Trap"
 
 #: crates/core/src/routing/starters.rs:660
 msgid "Standard"

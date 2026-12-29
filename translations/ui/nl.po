@@ -4761,9 +4761,9 @@ msgstr "Bouwen"
 msgid "Build Shell"
 msgstr "Schil bouwen"
 
-#: crates/ui-egui/src/site/mod.rs:741
+#: crates/ui-egui/src/site/mod.rs:796
 msgid "Build Shell for These…"
-msgstr ""
+msgstr "Schil bouwen voor deze…"
 
 #: crates/ui-egui/src/site/mod.rs:742
 msgid "Build Shell for the buildings this import made or updated"
@@ -4772,6 +4772,10 @@ msgstr ""
 #: crates/ui-egui/src/site/mod.rs:258
 msgid "Build Shell: the outer walls, a floor at each storey, the roof and the doors of the selected buildings, as their OpenStreetMap tags describe them"
 msgstr "Schil bouwen: de buitenwanden, een vloer per bouwlaag, het dak en de deuren van de geselecteerde gebouwen, zoals hun OpenStreetMap-tags ze beschrijven"
+
+#: crates/ui-egui/src/site/plans.rs:79
+msgid "Build the shell of a building that has none"
+msgstr "Bouw de schil van een gebouw dat er geen heeft"
 
 #: crates/ui-egui/src/site/limits.rs:294
 msgid "Buildable"
@@ -11534,6 +11538,10 @@ msgstr ""
 msgid "Doors and Openings"
 msgstr "Deuren en openingen"
 
+#: crates/ui-egui/src/site/plans.rs:80
+msgid "Doors and passages"
+msgstr "Deuren en doorgangen"
+
 #: crates/ui-egui/src/site/shell.rs:63
 msgid "Doors at the entrances"
 msgstr "Deuren aan de ingangen"
@@ -14079,6 +14087,10 @@ msgstr "Ophalen"
 msgid "Fetching buildings from OpenStreetMap…"
 msgstr "Gebouwen ophalen uit OpenStreetMap…"
 
+#: crates/ui-egui/src/site/mod.rs:734
+msgid "Fetching floor plans from OpenStreetMap…"
+msgstr "Plattegronden ophalen uit OpenStreetMap…"
+
 #: crates/ui-egui/src/site/mod.rs:683
 msgid "Fetching the ground's heights…"
 msgstr ""
@@ -14086,6 +14098,10 @@ msgstr ""
 #: crates/core/src/site/heights.rs:272
 msgid "Fetching the heights"
 msgstr ""
+
+#: crates/ui-egui/src/site/plans.rs:75
+msgid "Few buildings are mapped inside: stations, malls, schools and museums are the likeliest."
+msgstr "Van weinig gebouwen is het interieur in kaart gebracht: stations, winkelcentra, scholen en musea maken de meeste kans."
 
 #: crates/ui-egui/src/properties.rs:10715
 #: crates/ui-egui/src/schedgrid/exchange.rs:253
@@ -15081,6 +15097,10 @@ msgstr "Plattegrond: {}"
 msgid "Floor Plans"
 msgstr "Plattegronden"
 
+#: crates/core/src/commands.rs:1177
+msgid "Floor Plans from OpenStreetMap"
+msgstr "Plattegronden uit OpenStreetMap"
+
 #: crates/core/src/schedule.rs:916
 msgid "Floor Schedule"
 msgstr "Vloerstaat"
@@ -15340,6 +15360,10 @@ msgstr ""
 #: crates/ui-egui/src/stairtype.rs:560
 msgid "For steel channel stringers: how thick the web is, against the treads. Leave it and the flange at 0 for a solid stringer."
 msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:723
+msgid "For the rooms and walls mapped inside buildings, select up to {} of them, then press Indoor Plans"
+msgstr "Voor de ruimten en wanden die in gebouwen zijn ingetekend: selecteer er hoogstens {} en druk op Plattegronden binnen"
 
 #: crates/ui-egui/src/materials.rs:459
 msgid "Foreground"
@@ -18059,6 +18083,20 @@ msgstr ""
 #: crates/ui-egui/src/spots.rs:353
 msgid "Indicator as Prefix / Suffix"
 msgstr "Indicator als voorvoegsel / achtervoegsel"
+
+#: crates/ui-egui/src/site/mod.rs:292
+#: crates/ui-egui/src/site/plans.rs:58
+#: crates/ui-egui/src/site/plans.rs:163
+msgid "Indoor Plans"
+msgstr "Plattegronden binnen"
+
+#: crates/ui-egui/src/site/mod.rs:802
+msgid "Indoor Plans for These…"
+msgstr "Plattegronden binnen voor deze…"
+
+#: crates/ui-egui/src/site/mod.rs:290
+msgid "Indoor Plans: the storeys, rooms, corridors, columns and doors OpenStreetMap maps inside the selected buildings, fetched from Overpass"
+msgstr "Plattegronden binnen: de verdiepingen, ruimten, gangen, kolommen en deuren die OpenStreetMap binnen de geselecteerde gebouwen kent, opgehaald via Overpass"
 
 #: crates/core/src/codes.rs:704
 msgid "Indoor temperatures and humidity for heating and cooling."
@@ -20998,6 +21036,10 @@ msgstr "Maak een staat, of open er een"
 #: crates/ui-rune/src/ui/library.rs:99
 msgid "Make active"
 msgstr "Actief maken"
+
+#: crates/ui-egui/src/site/plans.rs:83
+msgid "Make again the plans a building has already"
+msgstr "Maak de plattegronden die een gebouw al heeft opnieuw"
 
 #: crates/ui-egui/src/export/mod.rs:602
 #: crates/ui-egui/src/publisher.rs:471
@@ -30967,6 +31009,10 @@ msgstr ""
 msgid "Rooms and Habitability"
 msgstr "Ruimtes en bewoonbaarheid"
 
+#: crates/ui-egui/src/site/plans.rs:82
+msgid "Rooms, with their names and numbers"
+msgstr "Ruimten, met hun namen en nummers"
+
 #: crates/ui-egui/src/properties.rs:2297
 msgid "Rose"
 msgstr "Roze"
@@ -37911,6 +37957,10 @@ msgstr "Het type van de ruimte heeft er geen om te maken"
 msgid "The room's windows are too small for its floor. Add a window, or use larger windows."
 msgstr "De ramen van de ruimte zijn te klein voor haar vloer. Voeg een raam toe of gebruik grotere ramen."
 
+#: crates/ui-egui/src/site/mod.rs:804
+msgid "The rooms, inner walls and doors OpenStreetMap maps inside these buildings, if any, and their shell"
+msgstr "De ruimten, binnenwanden en deuren die OpenStreetMap in deze gebouwen kent, als die er zijn, en hun schil"
+
 #: crates/ui-egui/src/array.rs:219
 msgid "The rows are a whole number, 1 or more."
 msgstr ""
@@ -41995,6 +42045,10 @@ msgstr "Waarin Puntenwolken met hoog contrast, op de weergavebalk, de scans van 
 msgid "What Is Under the Pointer"
 msgstr ""
 
+#: crates/ui-egui/src/site/plans.rs:71
+msgid "What OpenStreetMap maps inside the selected buildings ({}): their storeys, rooms, corridors and columns."
+msgstr "Wat OpenStreetMap binnen de geselecteerde gebouwen ({}) kent: hun verdiepingen, ruimten, gangen en kolommen."
+
 #: crates/ui-egui/src/properties.rs:10091
 msgid "What a grouped row shows when its cells hold different values. It affects grouped schedules only: when Itemize every instance is on in Sorting/Grouping, every row is one element."
 msgstr ""
@@ -45622,6 +45676,10 @@ msgstr ""
 msgid "{} parameters are in the project."
 msgstr "{} parameters zitten in het project."
 
+#: crates/ui-egui/src/site/plans.rs:144
+msgid "{} partitions, {} doors, {} passages and {} columns"
+msgstr "{} binnenwanden, {} deuren, {} doorgangen en {} kolommen"
+
 #: crates/ui-egui/src/fillpatterns.rs:204
 msgid "{} pattern imported."
 msgstr "{} patroon geïmporteerd."
@@ -45712,6 +45770,10 @@ msgstr "{} daken voorzien van regelwerk {}: {} elementen."
 #: crates/ui-egui/src/lib.rs:5927
 msgid "{} roofs run into this one: select one of them to unjoin it"
 msgstr ""
+
+#: crates/ui-egui/src/site/plans.rs:143
+msgid "{} rooms on {} storeys"
+msgstr "{} ruimten op {} verdiepingen"
 
 #: crates/ui-egui/src/codes/tree.rs:436
 #: crates/ui-egui/src/codes/tree.rs:451
@@ -45957,6 +46019,10 @@ msgstr "{} werd gestopt."
 #: crates/ui-egui/src/codes/catalog.rs:97
 msgid "{} widths × {} depths"
 msgstr ""
+
+#: crates/ui-egui/src/site/plans.rs:147
+msgid "{} windows"
+msgstr "{} ramen"
 
 #: crates/ui-egui/src/spelling.rs:137
 msgid "{} words are not in the dictionary. Click one to see it."
