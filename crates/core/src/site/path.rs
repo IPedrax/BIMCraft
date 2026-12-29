@@ -225,14 +225,14 @@ fn within(ring: &[P2], region: &[P2]) -> Vec<P2> {
 
 /// A path's top over its host's whole top `whole`: each piece of it under the path, with the plane of its top (the
 /// ground's, raised by the path's offset and tilted across) and the plane it is tilted from (the ground's, raised).
-pub fn pieces(t: &Toposolid, spec: &PathSpec, whole: &[topo::Piece]) -> Vec<(Vec<P2>, Plane, Plane)> {
+pub fn pieces(t: &Toposolid, spec: &PathSpec, whole: &super::pieces::Pieces) -> Vec<(Vec<P2>, Plane, Plane)> {
     let k = spec.cross_slope / 100.0;
     let mut out = Vec::new();
     for strip in strips(spec) {
         // How the top falls across this strip: one way, or from the centreline down on both sides.
         let fall = if spec.crown { -k.abs() * strip.side } else { k };
         let tilt = Plane { z: -fall * strip.a.dot(strip.normal), g: strip.normal * fall };
-        for (ring, plane) in whole {
+        for (_, (ring, plane)) in whole.near(&super::pieces::extent(&strip.ring)) {
             let part = within(ring, &strip.ring);
             if part.len() >= 3 && geom::area(&part).abs() > 1e-6 {
                 let base = Plane { z: plane.z + t.offset, g: plane.g };

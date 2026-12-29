@@ -25,7 +25,7 @@ fn told(h: &mut Harness<BimApp>, category: &str, id: Id) -> Value {
 fn the_landscape_tools_wait_for_what_they_work_on() {
     let mut h = wide(GROUND);
     press(&mut h, "Site");
-    for tool in ["Scatter", "Number", "Step Walls"] {
+    for tool in ["Scatter", "Step Walls"] {
         press(&mut h, tool);
         assert!(h.query_by_label("Cancel").is_none() && h.query_by_label("Close").is_none(), "{tool} opened with nothing selected");
     }
@@ -121,8 +121,8 @@ parameter {"name": "Tree No", "kind": "text", "categories": ["component"]}"#;
     // Selected last to first.
     h.state_mut().selection = chairs.iter().rev().copied().collect();
     h.run();
-    press(&mut h, "Site");
-    press(&mut h, "Number");
+    press(&mut h, "Annotate");
+    from_list(&mut h, "Tag", "Number");
     assert!(h.query_by_label("3 elements, numbered in the order they were selected.").is_some());
     type_into(&mut h, "Prefix", "T-");
     type_into(&mut h, "Digits", "2");
@@ -137,8 +137,8 @@ fn number_asks_for_a_parameter_when_the_project_has_none() {
     let mut h = wide(r#"component {"family": "Chair", "at": [1000, 1000]}"#);
     h.state_mut().selection = ids(&h, "component");
     h.run();
-    press(&mut h, "Site");
-    press(&mut h, "Number");
+    press(&mut h, "Annotate");
+    from_list(&mut h, "Tag", "Number");
     assert!(h.query_by_label_contains("no text or number parameter").is_some());
     press(&mut h, "Cancel");
 }
@@ -237,7 +237,8 @@ fn landscape_screenshots() {
     save(&mut h, "scatter");
     press(&mut h, "OK");
     save(&mut h, "scattered");
-    press(&mut h, "Number");
+    press(&mut h, "Annotate");
+    from_list(&mut h, "Tag", "Number");
     save(&mut h, "number");
     press(&mut h, "Cancel");
     h.state_mut().selection = ids(&h, "wall");
