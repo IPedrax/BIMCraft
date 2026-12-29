@@ -53,6 +53,15 @@ impl BimApp {
     }
 }
 
+/// Manage > Plugins: in a window this wide the tab's last panels are folded, each a list under its name.
+fn open_plugins(h: &mut Harness<BimApp>) {
+    press(h, "Manage");
+    if h.query_by_label("Plugins").is_none() {
+        press(h, "Macros ▾");
+    }
+    press(h, "Plugins");
+}
+
 fn app_with_plugins(path: &Path) -> Harness<'static, BimApp> {
     let plugins = Plugins::load_from(Some(path));
     assert!(plugins.plugins[0].status.is_loaded(), "{:?}", plugins.plugins[0].status);
@@ -104,8 +113,7 @@ fn the_plugins_window_asks_for_file_access_and_the_user_grants_it() {
     let mut h = app(SAMPLE);
     h.state_mut().use_plugins(Plugins::load_from(Some(dir.path())));
     h.run();
-    press(&mut h, "Manage");
-    press(&mut h, "Plugins");
+    open_plugins(&mut h);
     h.run();
     // The window says which plugin asks and why, and that it may not yet.
     assert!(h.query_by_label("File access").is_some(), "the window asks");
@@ -152,8 +160,7 @@ fn the_plugins_window_allows_updating_and_shows_the_channel() {
     let mut h = app(SAMPLE);
     h.state_mut().use_plugins(Plugins::load_from(Some(dir.path())));
     h.run();
-    press(&mut h, "Manage");
-    press(&mut h, "Plugins");
+    open_plugins(&mut h);
     h.run();
     // The row names the channel and the key before anything is allowed, and says what allowing means.
     assert!(h.query_by_label("Plugin updates").is_some());
@@ -600,8 +607,7 @@ fn the_plugins_window_lists_a_plugin_and_switches_it_off_so_its_tab_goes() {
     let dir = tempfile::tempdir().unwrap();
     folder(dir.path());
     let Some(mut h) = window_with_plugins(dir.path()) else { return };
-    press(&mut h, "Manage");
-    press(&mut h, "Plugins");
+    open_plugins(&mut h);
     let body = h.state().plugins.log().iter().map(|e| e.text.clone()).collect::<Vec<_>>().join(" ");
     assert!(body.contains("loaded"), "the window has the log: {body}");
     press(&mut h, "Disable");
@@ -648,8 +654,7 @@ fn a_panel_of_a_disabled_plugin_is_kept_in_the_layout_and_comes_back_when_it_is_
     h.state_mut().show_palette(palette, true);
     h.run();
     assert!(h.state().docking.shown(palette));
-    press(&mut h, "Manage");
-    press(&mut h, "Plugins");
+    open_plugins(&mut h);
     press(&mut h, "Disable");
     h.run();
     h.run();
