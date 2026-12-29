@@ -1798,7 +1798,7 @@ impl Step {
     /// context); heights from `base`.
     fn railing(&mut self, m: &Model, id: Id, rl: &Railing, at: u64, base: f64, axis: u64) -> u64 {
         let height = m.types.railing.get(&rl.type_name).map_or(0.0, |t| crate::railings::built_height(m, t));
-        let pts: Vec<u64> = stairs::railing(m, rl)
+        let pts: Vec<u64> = stairs::railing_along(m, rl)
             .iter()
             .map(|(p, z)| self.add(format!("IFCCARTESIANPOINT(({},{},{}))", real(p.0), real(p.1), real(z + height - base))))
             .collect();
@@ -1810,18 +1810,40 @@ impl Step {
         let whole = self.add(format!("IFCRAILING({},$,{name},$,{name},#{rat},#{shape},'{id}',.GUARDRAIL.)", self.guid(ELEMENT, id)));
         // Its parts, the pieces of one part (a panel's along a bend) one product.
         let mut parts: Vec<(crate::model::PartAt, String, Vec<u64>, bool)> = Vec::new();
-        for part in crate::railings::parts(m, rl) {
+        let guards: Vec<&str> = m
+            .types
+            .railing
+            .get(&rl.type_name)
+            .map_or(&[][..], |t| &t.rails[..])
+            .iter()
+            .filter(|r| r.role == crate::model::RailRole::Guard)
+            .map(|r| r.name.as_str())
+            .collect();
+        let all = crate::railings::parts(m, rl);
+        // The rails with a cap over a post or on brackets: as face sets, all of it one kind of shape in a product.
+        let capped: Vec<&crate::model::PartAt> = all
+            .iter()
+            .filter(|p| {
+                p.at.kind == crate::model::RailingPartKind::Rail && (p.bracket || matches!(p.piece, crate::railings::Piece::Upright(_)))
+            })
+            .map(|p| &p.at)
+            .collect();
+        for part in &all {
             // A family's upright in its own shape, as a face set.
+            let mut set = |tris: Vec<[P3; 3]>| {
+                let tris: Vec<[P3; 3]> = tris.iter().map(|t| t.map(|p| [p[0], p[1], p[2] - base])).collect();
+                (vec![self.faceset(&tris)], true)
+            };
             let (breps, meshed) = match &part.piece {
-                crate::railings::Piece::Upright(u) => {
-                    let tris: Vec<[P3; 3]> = u.mesh().0.iter().map(|t| t.map(|p| [p[0], p[1], p[2] - base])).collect();
-                    (vec![self.faceset(&tris)], true)
+                crate::railings::Piece::Upright(u) => set(u.mesh().0),
+                crate::railings::Piece::Sweep { path, profile, .. } if capped.contains(&&part.at) => {
+                    set(crate::railings::sweep(path, profile).0)
                 }
                 piece => (piece.prisms().iter().map(|(ring, bottom, top)| self.prism(ring, bottom, top, base)).collect(), false),
             };
             match parts.iter_mut().find(|(a, ..)| *a == part.at) {
                 Some((_, _, all, _)) => all.extend(breps),
-                None => parts.push((part.at, part.material, breps, meshed)),
+                None => parts.push((part.at.clone(), part.material.clone(), breps, meshed)),
             }
         }
         let mut made = Vec::new();
@@ -1829,7 +1851,12 @@ impl Step {
         for (k, (part, material, breps, meshed)) in parts.into_iter().enumerate() {
             let shape = if meshed { self.tessellated(&breps) } else { self.solid(&breps, &[]) };
             let place = self.place(Some(rat), (0.0, 0.0, 0.0), None);
-            let (class, kind, user) = crate::railings::ifc_class(part.kind);
+            let (class, kind, user) = match crate::railings::ifc_class(part.kind) {
+                (class, _, user) if part.kind == crate::model::RailingPartKind::Rail && guards.contains(&part.name.as_str()) => {
+                    (class, "GUARDRAIL", user)
+                }
+                own => own,
+            };
             let label = s(&crate::railings::named(&part));
             let object = user.map_or_else(|| "$".to_string(), s);
             let tag = s(&format!("{id}/{k}"));
@@ -2088,7 +2115,9 @@ fn wall_quantities(m: &Model, id: Id, wl: &crate::model::Wall) -> Vec<(&'static 
     if width > 0.0 {
         values.extend([("GrossSideArea", "AREA", gross / width / 1e6), ("NetSideArea", "AREA", net / width / 1e6)]);
     }
-    values.extend([("GrossVolume", "VOLUME", gross / 1e9), ("NetVolume", "VOLUME", net / 1e9)]);
+    // By material priority, less what it loses and with what its layers gain by running on: the gross is never less.
+    let net = m.volume(id).unwrap_or(net);
+    values.extend([("GrossVolume", "VOLUME", gross.max(net) / 1e9), ("NetVolume", "VOLUME", net / 1e9)]);
     values
 }
 
@@ -3340,10 +3369,12 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 let mut parts = Vec::new();
                 let mut flights = Vec::new();
                 let made = stairs::solids(m, st);
-                // Its nosings and its coves of a material of their own are parts of their own, below.
+                // Its nosings, its coves and its pans' fill of a material of their own are parts of their own, below.
                 let trim = |s: &stairs::Solid| match s.role {
                     stairs::Role::Nosing => kind.map(|t| &t.nosing_material).filter(|n| !n.is_empty()),
                     stairs::Role::Cove => kind.map(|t| &t.cove_material).filter(|n| !n.is_empty()),
+                    stairs::Role::Fill => kind.map(|t| &t.fill_material).filter(|n| !n.is_empty()),
+                    stairs::Role::Strip => kind.map(|t| &t.strip_material).filter(|n| !n.is_empty()),
                     stairs::Role::Body => None,
                 };
                 let (trims, rest): (Vec<_>, Vec<_>) = made.iter().flatten().partition(|s| trim(s).is_some());
@@ -3484,16 +3515,20 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                         w.add(format!("IFCCOVERING({},$,'Stair Finish',$,$,#{cat},#{shape},$,.FLOORING.)", w.guid(STAIR_COVERS, id))),
                     );
                 }
-                for (k, (role, name)) in
-                    [(stairs::Role::Nosing, "Stair Nosing"), (stairs::Role::Cove, "Stair Cove")].into_iter().enumerate()
-                {
+                let own = [
+                    (stairs::Role::Nosing, "Stair Nosing", "MOLDING"),
+                    (stairs::Role::Cove, "Stair Cove", "MOLDING"),
+                    (stairs::Role::Fill, "Stair Pan Fill", "FLOORING"),
+                    (stairs::Role::Strip, "Stair Nosing Strip", "MOLDING"),
+                ];
+                for (k, (role, name, class)) in own.into_iter().enumerate() {
                     let of: Vec<&stairs::Solid> = trims.iter().copied().filter(|s| s.role == role).collect();
                     let Some(material) = of.first().and_then(|s| trim(s)) else { continue };
                     let bodies: Vec<u64> = of.iter().map(|s| w.stair_body(&s.shape, true, base)).collect();
                     let shape = w.tessellated(&bodies);
                     let place = w.place(Some(at), (0.0, 0.0, 0.0), None);
                     let part = w.part(id, k);
-                    let covering = w.add(format!("IFCCOVERING({},$,'{name}',$,$,#{place},#{shape},$,.MOLDING.)", w.guid(STAIR_TRIM, part)));
+                    let covering = w.add(format!("IFCCOVERING({},$,'{name}',$,$,#{place},#{shape},$,.{class}.)", w.guid(STAIR_TRIM, part)));
                     parts.push(covering);
                     let material = w.material(m, material);
                     w.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,(#{covering}),#{material})", w.guid(STAIR_TRIM_MATERIALS, part)));

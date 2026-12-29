@@ -1,9 +1,8 @@
 //! A structural code's usual limits on the bars `reinforce` makes, as notes: the check asks, it never refuses, and it designs
 //! nothing. The limits are the Structural tab's Concrete section of a building code ([`ConcreteRules`]), and one set of checks
-//! reads any code's: BIMCraft's library has NBR 6118:2014's (`data/codes/structural/nbr-6118.json`) and EN 1992-1-1:2004's
-//! recommended values (`data/codes/structural/eurocode.json`), over which a country's National Annex is an amendment. Both were
-//! typed from course material, handbooks and public guides, not read from the standards' own text (which is paid for): check
-//! one against your copy before relying on it. Where two codes differ in a formula and not only in a number, the section says
+//! reads any code's: BIMCraft's library has NBR 6118:2023's (`data/codes/structural/nbr-6118.json`, checked against the
+//! standard's text) and EN 1992-1-1:2004's recommended values (`data/codes/structural/eurocode.json`, typed from public guides),
+//! over which a country's National Annex is an amendment: check one against your copy before relying on it. Where two codes differ in a formula and not only in a number, the section says
 //! which (`ratio_min_fctm`, `ratio_max_each_face`, `stirrup_spacing_thinnest`): the method is here, the numbers never are.
 //! Each note cites the code's standard and the item its rule names. A limit that needs what a bar list doesn't hold (shear, the
 //! load) is not here. The detailing rules (the computed cover, bond, anchorage, laps and the clear distance between bars) are
@@ -83,7 +82,7 @@ pub struct BeamRules {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ratio_min_fck_max: Option<f64>,
     /// A beam deeper than `skin_from_depth` (mm) wants skin bars of `skin_ratio` of the section on each face, at most
-    /// `skin_spacing_max` mm and d / `skin_spacing_d` apart: the four together, or none.
+    /// `skin_spacing_max` mm apart: the three together, or none. And at most d / `skin_spacing_d` apart, where the code has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skin_from_depth: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -145,6 +144,14 @@ pub struct FloorRules {
     pub bar_thickness_ratio: Option<f64>,
     pub spacing_thickness: f64,
     pub spacing_max: f64,
+    /// Where the code sets a slab's secondary bars apart from its main ones: at most `secondary_spacing_max` mm apart, and at
+    /// least `secondary_share` of the main bars' steel a metre; both, or neither. A bar list doesn't say which bars are the main
+    /// ones: the lighter layer of a face (less steel a metre than the other) is taken as secondary, and where only that keeps
+    /// it from a note the reply's `not_checked` says so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secondary_spacing_max: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secondary_share: Option<f64>,
 }
 
 /// A footing's main bars (a strip footing's are the bars across it): the least diameter, mm.
@@ -199,12 +206,17 @@ impl crate::codes::Section for ConcreteRules {
             return Err("concrete: `ground_least` is a cover from 0 to 500 mm".into());
         }
         let (b, c, f) = (&self.beam, &self.column, &self.floor);
-        let skin = [b.skin_from_depth, b.skin_ratio, b.skin_spacing_max, b.skin_spacing_d];
-        if skin.iter().any(Option::is_some) && skin.iter().any(Option::is_none) {
+        let skin = [b.skin_from_depth, b.skin_ratio, b.skin_spacing_max];
+        if (skin.iter().any(Option::is_some) && skin.iter().any(Option::is_none))
+            || (b.skin_spacing_d.is_some() && b.skin_from_depth.is_none())
+        {
             return Err(
-                "concrete: a beam's skin rules go together: `skin_from_depth`, `skin_ratio`, `skin_spacing_max` and `skin_spacing_d`"
+                "concrete: a beam's skin rules go together: `skin_from_depth`, `skin_ratio` and `skin_spacing_max`, and `skin_spacing_d` with them"
                     .into(),
             );
+        }
+        if f.secondary_spacing_max.is_some() != f.secondary_share.is_some() || f.secondary_share.is_some_and(|k| k > 1.0) {
+            return Err("concrete: a floor's `secondary_spacing_max` and `secondary_share` go together, the share a fraction".into());
         }
         if c.bar_spacing_sides.is_some() != c.bar_spacing_max.is_some() {
             return Err("concrete: a column's `bar_spacing_sides` and `bar_spacing_max` go together".into());
@@ -216,10 +228,13 @@ impl crate::codes::Section for ConcreteRules {
             b.stirrup_width_ratio,
             b.stirrup_spacing_max,
             b.stirrup_ratio_sqrt_fck,
+            b.skin_spacing_d,
             c.bar_side_ratio,
             c.bar_spacing_sides,
             c.bar_spacing_max,
             f.bar_thickness_ratio,
+            f.secondary_spacing_max,
+            f.secondary_share,
         ];
         let numbers = [
             b.ratio_max,
@@ -358,8 +373,8 @@ fn pc(x: f64) -> f64 {
     (100.0 * x * 1e9).round() / 1e9
 }
 
-/// The concrete's mean tensile strength, MPa, from its characteristic strength (EN 1992-1-1 Table 3.1; NBR 6118 8.2.5 has
-/// the same below C50): the material's physics, which a code's ratio of it reads.
+/// The concrete's mean tensile strength, MPa, from its characteristic strength (EN 1992-1-1 Table 3.1; NBR 6118:2023 8.2.5
+/// has the same): the material's physics, which a code's ratio of it reads.
 pub(super) fn fctm(fck: f64) -> f64 {
     if fck <= 50.0 { 0.30 * fck.powf(2.0 / 3.0) } else { 2.12 * (1.0 + (fck + 8.0) / 10.0).ln() }
 }
@@ -473,7 +488,7 @@ impl Norm {
             },
             _ => {}
         }
-        if let (Some(from), Some(ratio), Some(most), Some(over_d)) = (r.skin_from_depth, r.skin_ratio, r.skin_spacing_max, r.skin_spacing_d)
+        if let (Some(from), Some(ratio), Some(most)) = (r.skin_from_depth, r.skin_ratio, r.skin_spacing_max)
             && h > from
         {
             let skin = self.cite("beam_skin");
@@ -486,9 +501,14 @@ impl Norm {
                 ));
             } else {
                 let gap = widest(on(bars, &["skin"]).filter_map(|b| b.path.first().map(|p| along(f, f.c, *p))).collect());
-                let limit = (d / over_d).min(most);
+                let limit = r.skin_spacing_d.map_or(most, |over_d| (d / over_d).min(most));
                 if gap > limit + EPS {
-                    notes.push(format!("{skin}: skin bars {gap:.0} mm apart, over the d/{over_d} or {most} mm limit ({limit:.0} mm)"));
+                    notes.push(match r.skin_spacing_d {
+                        Some(over_d) => {
+                            format!("{skin}: skin bars {gap:.0} mm apart, over the d/{over_d} or {most} mm limit ({limit:.0} mm)")
+                        }
+                        None => format!("{skin}: skin bars {gap:.0} mm apart, over the {most} mm most"),
+                    });
                 }
             }
         }
@@ -636,11 +656,40 @@ impl Norm {
             notes.push(format!("{cite}: bars of {dl} mm are over 1/{k} of the slab's thickness ({:.1} mm)", thick / k));
         }
         let limit = (r.spacing_thickness * thick).min(r.spacing_max);
+        let across = |name: &str, b: &Bar| b.path.get(b.path.len() / 2).map(|p| if name.ends_with('x') { p[1] } else { p[0] });
+        // A layer's steel a metre: its bars' mean area over the mean distance between them, two bars or more.
+        let per_metre = |name: &str| {
+            let mut xs: Vec<f64> = bars.iter().filter(|b| b.layer == name).filter_map(|b| across(name, b)).collect();
+            xs.sort_by(f64::total_cmp);
+            xs.dedup_by(|a, b| (*a - *b).abs() < TOL);
+            let layer: Vec<f64> = bars.iter().filter(|b| b.layer == name).map(|b| area(b.diameter)).collect();
+            let (Some(first), Some(last)) = (xs.first(), xs.last()) else { return None };
+            let mean = (last - first) / (xs.len() - 1).max(1) as f64;
+            (xs.len() >= 2 && mean > TOL).then(|| layer.iter().sum::<f64>() / layer.len() as f64 * 1000.0 / mean)
+        };
         let mut rows = Vec::new();
         for name in ["bottom x", "bottom y", "top x", "top y"] {
-            let across = |b: &Bar| b.path.get(b.path.len() / 2).map(|p| if name.ends_with('x') { p[1] } else { p[0] });
-            rows.push((name, bars.iter().filter(|b| b.layer == name).filter_map(|b| Some((across(b)?, b.diameter))).collect()));
-            let gap = widest(bars.iter().filter(|b| b.layer == name).filter_map(across).collect());
+            rows.push((name, bars.iter().filter(|b| b.layer == name).filter_map(|b| Some((across(name, b)?, b.diameter))).collect()));
+            let gap = widest(bars.iter().filter(|b| b.layer == name).filter_map(|b| across(name, b)).collect());
+            let other = if name.ends_with('x') { name.replace(" x", " y") } else { name.replace(" y", " x") };
+            // Alike within rounding (a hole that cuts some bars in two) is not lighter.
+            let lighter = per_metre(name).zip(per_metre(&other)).filter(|(mine, main)| *mine < *main * (1.0 - EPS));
+            if let (Some(most), Some(share), Some((mine, main))) = (r.secondary_spacing_max, r.secondary_share, lighter) {
+                if mine < share * main - EPS {
+                    notes.push(format!(
+                        "{cite}: the {name} bars are {mine:.0} mm2/m, under {} % of the {other} bars' {main:.0} mm2/m, the least for secondary bars",
+                        pc(share)
+                    ));
+                }
+                if gap > most + EPS {
+                    notes.push(format!("{cite}: the {name} bars are {gap:.0} mm apart, over the {most} mm most for secondary bars"));
+                } else if gap > limit + EPS {
+                    notes.skip(format!(
+                        "the {name} bars' {gap:.0} mm spacing as main bars (lighter than the {other} bars: taken as secondary, {most} mm most)"
+                    ));
+                }
+                continue;
+            }
             if gap > limit + EPS {
                 notes.push(format!(
                     "{cite}: the {name} bars are {gap:.0} mm apart, over the {limit:.0} mm most ({} h, and {} mm)",

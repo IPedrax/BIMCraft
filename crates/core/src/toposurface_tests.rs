@@ -243,15 +243,23 @@ fn a_large_toposurface_saves_and_reads_through_the_zip() {
     assert_eq!(after.points.len(), 100_489);
     assert!(after == before, "the points and triangles read are the ones saved");
     let _ = std::fs::remove_file(&path);
-    // More than a toposolid holds: thinned evenly to fit, and said so.
-    let ground = run(&mut again, "toposolid_from_toposurface", json!({"id": surface}));
+}
+
+#[test]
+fn a_toposurface_of_more_points_than_a_toposolid_holds_is_thinned_to_fit() {
+    let mut s = Session::new();
+    // 505 by 505: 255,025 points.
+    let (points, triangles) = rolling(505, 1000.0);
+    let surface = id(&run(&mut s, "toposurface", json!({"points": points, "triangles": triangles, "interval": 200})));
+    let ground = run(&mut s, "toposolid_from_toposurface", json!({"id": surface}));
     let kept = ground["points"].as_u64().unwrap();
-    assert!(kept <= 19_000 && kept > 12_000, "{kept}");
-    assert_eq!(ground["of"], 100_489);
-    assert!(ground["notes"][0].as_str().unwrap().contains("simplified from 100489"), "{}", ground["notes"]);
+    let most = crate::model::MAX_TOPO_POINTS as u64;
+    assert!(kept <= most && kept > most / 2, "{kept}");
+    assert_eq!(ground["of"], 255_025);
+    assert!(ground["notes"][0].as_str().unwrap().contains("simplified from 255025"), "{}", ground["notes"]);
     let at = [[158_300.0, 158_700.0], [20_400.0, 290_100.0], [300_000.0, 12_000.0]];
-    let read = run(&mut again, "ground_at", json!({"points": at, "id": id(&ground)}));
-    let kept = again.model.toposurface_kept(&after);
+    let read = run(&mut s, "ground_at", json!({"points": at, "id": id(&ground)}));
+    let kept = s.model.toposurface_kept(&surface_of(&s, surface));
     for (k, q) in at.iter().enumerate() {
         let (z, want) = (read["points"][k]["z"].as_f64().unwrap(), kept.height(P2(q[0], q[1])).unwrap());
         assert!((z - want).abs() < 60.0, "at {q:?}: {z}, the surface {want}");
