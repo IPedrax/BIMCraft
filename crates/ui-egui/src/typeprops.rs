@@ -76,6 +76,19 @@ pub(crate) fn picker_with_edit(ui: &mut Ui, edit: &str, picker: impl FnOnce(&mut
     r.on_hover_text(edit).clicked()
 }
 
+/// A picker and a worded button beside it, which says `edit` with an ellipsis and is called by `edit`: a square of three dots
+/// was too easily missed. The picker returns whether the selected item can be edited.
+pub(crate) fn picker_with_button(ui: &mut Ui, edit: &str, picker: impl FnOnce(&mut Ui) -> bool) -> bool {
+    let side = ui.spacing().interact_size.y;
+    let text = format!("{edit}…");
+    let button = text_width(ui, &text) + 2.0 * ui.spacing().button_padding.x + 4.0;
+    let width = (ui.available_width() - button - ui.spacing().item_spacing.x).max(0.0);
+    let enabled = ui.allocate_ui(vec2(width, side), picker).inner;
+    let r = ui.add_enabled(enabled, Button::new(text).min_size(vec2(button, side)));
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, edit));
+    r.clicked()
+}
+
 /// A new name being typed, under the type: for a copy of it, or for it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) enum Naming {

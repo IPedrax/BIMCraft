@@ -1,4 +1,4 @@
-//! A layered type's Layers in Type Properties: which side is which, each layer moved by its arrows or dragged, one put in
+//! A layered type's Layers in Type Properties: which side is which, each layer dragged by its handle, one put in
 //! between two others, the core marked, the total, and the layers drawn to scale beside the table.
 
 use super::*;
@@ -64,22 +64,34 @@ fn a_floors_layers_say_top_and_bottom() {
 }
 
 #[test]
-fn a_layer_moves_by_its_arrows_and_goes_by_its_cross() {
+fn a_layer_goes_by_its_cross_and_has_no_arrows() {
     let mut h = open();
-    assert!(h.query_by_label("Out").is_none() && h.query_by_label("In").is_none(), "arrows, for a wall as for a floor");
-    // The outermost has nowhere further out to go, the innermost nowhere further in.
-    let enabled = |h: &Harness<BimApp>, label: &'static str, n| {
-        let id = nth!(h, Role::Button, label, n);
-        !h.get_by(|n| n.id() == id).accesskit_node().is_disabled()
-    };
-    assert!(!enabled(&h, "Up", 0) && enabled(&h, "Down", 0) && enabled(&h, "Up", 3) && !enabled(&h, "Down", 3));
-    // The brick goes in one, the plaster out one, and the insulation, now outermost, goes.
-    press_nth(&mut h, "Down", 0);
-    press_nth(&mut h, "Up", 3);
+    for gone in ["Out", "In", "Up", "Down"] {
+        assert_eq!(h.query_all(By::new().role(Role::Button).label(gone)).filter(|n| n.rect().width() < 40.0).count(), 0, "{gone}");
+    }
     press_nth(&mut h, "Delete", 0);
     press(&mut h, "OK");
     let now = layers(&h);
-    assert_eq!(now.iter().map(|l| l.0.as_str()).collect::<Vec<_>>(), ["Brick", "Plaster", "Concrete block"]);
+    assert_eq!(now.iter().map(|l| l.0.as_str()).collect::<Vec<_>>(), ["Insulation", "Concrete block", "Plaster"]);
+}
+
+#[test]
+fn a_row_without_arrows_gives_their_room_to_the_material() {
+    let h = open();
+    let rect = |role, label: &'static str| {
+        let id = nth!(h, role, label, 0);
+        h.get_by(|n| n.id() == id).rect()
+    };
+    let (function, material) = (rect(Role::ComboBox, "Function"), rect(Role::ComboBox, "Material"));
+    assert!(material.width() >= function.width() + 20.0 && material.width() >= 170.0, "{material:?} {function:?}");
+}
+
+#[test]
+fn framing_has_a_worded_button_beside_a_shorter_picker() {
+    let h = open();
+    let id = nth!(h, Role::Button, "Edit Framing Type", 0);
+    let edit = h.get_by(|n| n.id() == id).rect();
+    assert!(edit.width() > 100.0, "a worded button, not a square: {edit:?}");
 }
 
 #[test]
@@ -104,8 +116,8 @@ fn a_click_on_the_edge_of_a_rows_box_or_between_two_rows_buttons_puts_no_layer_i
     // The top edge of a Thickness box, and the gap between one row's Down and the next row's Up.
     let thick = rect(&h, Role::TextInput, "Thickness", 1);
     click_at(&mut h, egui::pos2(thick.center().x, thick.top() + 0.5));
-    let (down, up) = (rect(&h, Role::Button, "Down", 1), rect(&h, Role::Button, "Up", 2));
-    click_at(&mut h, egui::pos2(down.center().x, (down.bottom() + up.top()) / 2.0));
+    let (above, below) = (rect(&h, Role::Button, "Delete", 1), rect(&h, Role::Button, "Delete", 2));
+    click_at(&mut h, egui::pos2(above.center().x, (above.bottom() + below.top()) / 2.0));
     press(&mut h, "OK");
     assert_eq!(layers(&h).len(), 4, "only the plus takes the click");
 }

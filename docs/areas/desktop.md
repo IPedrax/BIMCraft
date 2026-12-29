@@ -893,13 +893,15 @@ a body that fitted its rows grew over a few frames, and a click meant for one ro
 
 A layered type's Layers (`properties.rs`'s `layer_editor`; a wall's, a floor's, a roof's, a ceiling's, a hardscape's, a ramp's and a
 toposolid's). The rows run from a wall's exterior in, and from another's top down, and say so: a strip over the first row reads Exterior
-Side (Top Side) and one under the last Interior Side (Bottom Side). Each row has a handle to drag it by, Function, Material, Priority
-where the project goes by priorities, Thickness, Variable (a floor's, a roof's and a toposolid's), Framed on a structure layer alone,
-and square buttons drawn in code: an arrow up, an arrow down and a cross (called Up, Down and Delete). Insert Layer puts a finish on
+Side (Top Side) and one under the last Interior Side (Bottom Side). Each row has a handle to drag it by, a strip down its left edge with six dots (the accent's on a core row),
+Function, Material, Priority where the project goes by priorities, Thickness, Variable (a floor's, a roof's and a toposolid's),
+Framed on a structure layer alone, and a square button with a cross drawn in code (called Delete). A layer is moved by dragging
+its handle and no other way: arrows took the room a material's name needs. Framing, above the table, has a shorter picker and a
+worded button, Edit Framing Type… (`typeprops::picker_with_button`), since a square of three dots was missed. Insert Layer puts a finish on
 the outside or on top (10 mm, or half an inch where the project counts in inches); resting the pointer between two rows, before the
 first or after the last shows a line there with a plus at its start, and a click on the plus puts the layer in at that place (Insert
-Layer Here): the line itself takes no click, since the rows' boxes stand closer than it could be missed. The core's rows, the first structure layer to the last, are tinted with the accent and
-edged in it, since walls are placed and dimensioned by their core. Beside the Layers heading, where they stay in sight however many
+Layer Here): the line itself takes no click, since the rows' boxes stand closer than it could be missed. The core's rows, the first structure layer to the last, are tinted with the accent,
+their handles in it, since walls are placed and dimensioned by their core. Beside the Layers heading, where they stay in sight however many
 layers there are, stand the Total and the Core in the project's units, and the total in millimetres too where those are inches or feet. Beside the table the layers are drawn to scale in the
 rows' order (`layer_section.rs`), from the top of the Construction group, whose rows (Width, Framing) stand to its right
 (`typeprops::Table::beside`), so that the drawing is as tall as the group, and where the rows run past what the dialog shows it keeps to the part shown, the whole of it in sight while the rows scroll beside it: each in its material's colour and cut pattern, one too thin to see still a line, the core bracketed
