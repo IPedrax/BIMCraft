@@ -8516,7 +8516,7 @@ msgstr ""
 msgid "Continue on Sheet"
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:239
+#: crates/ui-egui/src/paper.rs:407
 msgid "Continue on Sheet places them."
 msgstr ""
 
@@ -8524,12 +8524,12 @@ msgstr ""
 msgid "Continued from sheet {}"
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:480
+#: crates/ui-egui/src/paper.rs:648
 #: crates/ui-egui/src/properties.rs:6677
 msgid "Continued on sheet {}"
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:476
+#: crates/ui-egui/src/paper.rs:644
 msgid "Continued on sheet {}, past the paper's edge: move it, or give it fewer or shorter blocks in Properties"
 msgstr ""
 
@@ -15662,7 +15662,7 @@ msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:5901
 #: crates/ui-egui/src/lib.rs:11078
-#: crates/ui-egui/src/paper.rs:440
+#: crates/ui-egui/src/paper.rs:608
 msgid "Graphic Legend is placed in a drafting view: open one from the Project Browser."
 msgstr ""
 
@@ -23345,7 +23345,7 @@ msgstr ""
 msgid "Nothing is drawn: draw a line or a curve, or Cancel Edit Mode."
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:67
+#: crates/ui-egui/src/paper.rs:224
 msgid "Nothing is left to continue here"
 msgstr ""
 
@@ -26586,11 +26586,11 @@ msgstr ""
 msgid "Placed {} components in group {}."
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:536
+#: crates/ui-egui/src/paper.rs:704
 msgid "Placed {} on {}"
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:535
+#: crates/ui-egui/src/paper.rs:703
 msgid "Placed {} on {}: {}"
 msgstr ""
 
@@ -30343,7 +30343,7 @@ msgstr ""
 msgid "Rows added in the file, which make no elements: {}"
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:69
+#: crates/ui-egui/src/paper.rs:226
 msgid "Rows on no sheet: {}"
 msgstr ""
 
@@ -31994,7 +31994,7 @@ msgstr ""
 msgid "Sheet Width"
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:478
+#: crates/ui-egui/src/paper.rs:646
 msgid "Sheet {} is full, and rows are left over: {}. Continue it from there."
 msgstr ""
 
@@ -35982,7 +35982,7 @@ msgstr ""
 msgid "The kinds this plan tags: what you draw of them has a tag, and ticking a kind tags what is there already"
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:71
+#: crates/ui-egui/src/paper.rs:228
 msgid "The last totals are on no sheet"
 msgstr ""
 
@@ -43129,7 +43129,7 @@ msgid "this project has no level or reference plane to set"
 msgstr ""
 
 #: crates/ui-egui/src/orbit.rs:4255
-#: crates/ui-egui/src/paper.rs:459
+#: crates/ui-egui/src/paper.rs:627
 #: crates/ui-egui/src/section.rs:1164
 msgid "this tool works in plan views: open one from the Project Browser"
 msgstr "dieses Werkzeug arbeitet in Grundrissen: einen im Projektbrowser öffnen"
@@ -43571,7 +43571,7 @@ msgstr ""
 msgid "{} defines the origin: it stays where it is."
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:500
+#: crates/ui-egui/src/paper.rs:668
 msgid "{} doesn't fit in what is free on {}, so it's past the paper's edge: move it, or give it a smaller scale"
 msgstr ""
 
@@ -43703,7 +43703,7 @@ msgstr ""
 msgid "{} given {}."
 msgstr ""
 
-#: crates/ui-egui/src/paper.rs:92
+#: crates/ui-egui/src/paper.rs:249
 msgid "{} goes past the paper's edge on {}: move it, or stand it in blocks side by side with Split Schedule in Properties"
 msgstr ""
 
