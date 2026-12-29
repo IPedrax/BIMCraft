@@ -3333,6 +3333,8 @@ fn hostile_params_never_panic_or_break_the_model() {
     targeted.extend(crate::framing_floor_tests::sweep_payloads(&mut base));
     // A framed gable roof open through a skylight, and the payloads that frame, query and retype it.
     targeted.extend(crate::framing_roof_tests::sweep_payloads(&mut base));
+    // Powers and airflows that a family can't hold, and one it can.
+    targeted.extend(crate::hvac_tests::sweep_payloads());
     // A link's keynotes, in use and one of them changed, with the real ids.
     targeted.extend(crate::keynote_link_tests::sweep_payloads(&mut base));
     let line = |slope: Value| json!({"start": [0, 0], "end": [8000, 0], "slope": slope});
@@ -7835,7 +7837,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 56 the building code's guards, and more of its handrails' rules.
     // 57 a dimension to a part of a family.
     // 58 is materials' intersection priorities and the switch that uses them, and a column or footing type's material.
-    assert_eq!(FORMAT, 58);
+    // 59 is power and airflow as kinds of family parameter.
+    assert_eq!(FORMAT, 59);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

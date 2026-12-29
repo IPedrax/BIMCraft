@@ -229,7 +229,6 @@ fn clip(text: &str) -> String {
 /// "Stair", with no type behind the name to tell it by.
 const MARKED: [&str; 6] = ["beam", "column", "structuralcolumn", "footing", "stripfooting", "floor"];
 
-/// A property's name as a project parameter's: what a formula can say, each character it can't made a space.
 /// How a value read from a file comes in as a project parameter's: the property set it came in (none: the project's own), the
 /// classification system it is a code of, and whether it is a type's, which its occurrences' own values of the name win over.
 #[derive(Clone, Copy, Default)]
@@ -237,8 +236,39 @@ struct How<'a> {
     set: Option<&'a str>,
     classification: Option<&'a Classification>,
     weak: bool,
+    /// What it holds as a parameter of its component's own family, where BIMCraft wrote it as one: a power or an airflow.
+    of_family: Option<crate::family::Kind>,
 }
 
+/// Puts `value` as `name`, of `kind`, on component `id` as an instance parameter of its own family, which is given it where it
+/// lacks it; false where `id` is no component, or its family has no room for it or means something else by the name.
+fn put_on_family(m: &mut Model, id: Id, name: &str, kind: crate::family::Kind, value: &serde_json::Value) -> bool {
+    let Some(Element::Component(c)) = m.elements.get(id) else { return false };
+    let of = c.family.clone();
+    let Some(f) = m.families.get(&of) else { return false };
+    match f.parameters.iter().find(|p| p.name == name) {
+        Some(p) if p.kind == kind && p.instance && p.formula.is_none() => {}
+        None if f.parameters.len() < crate::family::MAX_PARAMETERS && !m.parameters.contains_key(name) => {
+            let p = crate::family::Parameter {
+                name: name.to_string(),
+                kind,
+                instance: true,
+                value: serde_json::json!(0),
+                ..Default::default()
+            };
+            if let Some(f) = m.families.get_mut(&of) {
+                f.parameters.push(p);
+            }
+        }
+        _ => return false,
+    }
+    if let Some(params) = m.elements.get_mut(id).and_then(Element::params_mut) {
+        params.insert(name.to_string(), value.clone());
+    }
+    true
+}
+
+/// A property's name as a project parameter's: what a formula can say, each character it can't made a space.
 pub(crate) fn parameter_name(raw: &str) -> Option<String> {
     let spaced: String = raw.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { ' ' }).collect();
     Some(spaced.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|n| crate::family::nameable(n))
@@ -5552,6 +5582,11 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
     let mut put =
         |m: &mut Model, skipped: &mut Vec<String>, on: &[u64], name: &str, kind: ParameterKind, value: &serde_json::Value, how: &How| {
             for id in on.iter().filter_map(|x| elements_from.get(x)).flatten() {
+                if let Some(kind) = how.of_family
+                    && put_on_family(m, *id, name, kind, value)
+                {
+                    continue;
+                }
                 let Some(el) = m.elements.get(id) else { continue };
                 let cat = el.category();
                 // A component's parameter may not be one a family of the project has, whichever family it is: `Model::check` refuses it.
@@ -5689,6 +5724,15 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                         Some(x) => (ParameterKind::Angle, json!((x.to_degrees() * 1e6).round() / 1e6)),
                         None => continue,
                     },
+                    // A unit's capacity in watts, and an airflow, written in m³/s, in m³/h.
+                    ("IFCPOWERMEASURE", v) if ours => match real(Some(v)) {
+                        Some(x) => (ParameterKind::Number, json!(x)),
+                        None => continue,
+                    },
+                    ("IFCVOLUMETRICFLOWRATEMEASURE", v) if ours => match real(Some(v)) {
+                        Some(x) => (ParameterKind::Number, json!((x * 3600.0 * 1e3).round() / 1e3)),
+                        None => continue,
+                    },
                     ("IFCREAL" | "IFCINTEGER" | "IFCNUMERICMEASURE" | "IFCCOUNTMEASURE", v) => match real(Some(v)) {
                         Some(x) => (ParameterKind::Number, json!(x)),
                         None => continue,
@@ -5701,7 +5745,15 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 continue;
             }
             // A property renamed to be a parameter's name goes back out by that name: it keeps a set only by its own.
-            let how = How { set: how.set.filter(|_| name == raw), ..how };
+            let of_family = match prop.args.get(2) {
+                Some(V::Typed(t, _)) if called == crate::ifc::FAMILY_PARAMETERS => match t.as_str() {
+                    "IFCPOWERMEASURE" => Some(crate::family::Kind::Power),
+                    "IFCVOLUMETRICFLOWRATEMEASURE" => Some(crate::family::Kind::Airflow),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let how = How { set: how.set.filter(|_| name == raw), of_family, ..how };
             if !put(&mut m, &mut skipped, &on, &name, kind, &value, &how) {
                 break 'sets;
             }

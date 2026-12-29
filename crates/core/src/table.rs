@@ -1183,6 +1183,14 @@ fn graphic_family_value(m: &Model, kind: Option<crate::family::Kind>, value: &cr
             let (v, unit) = m.units.volume(*x);
             format!("{} {unit}", graphic_value_number(v))
         }
+        (Some(Kind::Power), Val::Number(x)) => {
+            let (v, unit) = m.units.power(*x);
+            format!("{} {unit}", graphic_value_number(v))
+        }
+        (Some(Kind::Airflow), Val::Number(x)) => {
+            let (v, unit) = m.units.airflow(*x);
+            format!("{} {unit}", graphic_value_number(v))
+        }
         (Some(Kind::Length), Val::Number(x)) => m.units.length_to(*x, m.decimals),
         (_, Val::Number(x)) => graphic_value_number(*x),
         (_, Val::Currency(x)) => x.to_string(),

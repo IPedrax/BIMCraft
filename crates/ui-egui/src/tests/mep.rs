@@ -1130,3 +1130,20 @@ fn space_while_placing_a_symbol_still_turns_it() {
     assert_eq!(h.state().session.history().len(), steps, "Ctrl+Space is Modify's");
     assert_eq!(label_position(&h, switch), Value::Null);
 }
+
+#[test]
+fn a_units_capacity_and_airflow_are_shown_and_typed_in_the_projects_units() {
+    let family = r#"family {"name": "Fan Coil", "category": "mechanical", "parameters": [{"name": "Capacity", "kind": "power", "value": 3500, "instance": true}, {"name": "Flow", "kind": "airflow", "value": 600, "instance": true}], "types": {"Standard": {}}, "forms": [{"profile": [[-500, -300], [500, -300], [500, 300], [-500, 300]], "from": 0, "to": 300}]}"#;
+    let mut h = app(&format!("{BOX}\n{family}\ncomponent {{\"family\": \"Fan Coil\", \"at\": [3000, 3000]}}"));
+    let id = *h.state().session.model.elements.iter().find(|(_, e)| matches!(e, Element::Component(_))).unwrap().0;
+    h.state_mut().selection = vec![id];
+    h.run();
+    for (field, typed) in [("Capacity", "1 TR"), ("Flow", "100 l/s")] {
+        type_into(&mut h, field, typed);
+        key(&mut h, Key::Enter);
+    }
+    let m = &h.state().session.model;
+    let Some(Element::Component(c)) = m.elements.get(id) else { panic!() };
+    assert!((c.params["Capacity"].as_f64().unwrap() - 3516.85).abs() < 0.01, "{:?}", c.params);
+    assert_eq!(c.params["Flow"], json!(360.0));
+}

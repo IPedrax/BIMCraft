@@ -540,6 +540,10 @@ pub enum Kind {
     /// A type of a family of the category its parameter's `of` names, which the family nests (T24): `{"family", "type"}`, or
     /// none. A nested instance labelled with it shows that family's type.
     FamilyType,
+    /// Watts, as a cooling capacity; schedules and labels show kW, or Btu/h in feet and inches.
+    Power,
+    /// Cubic metres per hour; schedules and labels show m³/h, or cfm in feet and inches.
+    Airflow,
 }
 
 impl Kind {
@@ -565,6 +569,8 @@ impl Kind {
             Kind::Volume => "a volume",
             Kind::Url => "a URL",
             Kind::FamilyType => "a family type",
+            Kind::Power => "a power",
+            Kind::Airflow => "an airflow",
         }
     }
 }
@@ -753,11 +759,12 @@ pub struct Parameter {
 
 impl Parameter {
     /// The heading it is listed under: its own, else its kind's (lengths, areas, volumes and angles under Dimensions,
-    /// materials under Materials and Finishes, the rest under Other).
+    /// materials under Materials and Finishes, powers and airflows under Mechanical, the rest under Other).
     pub fn group(&self) -> Under {
         self.group.clone().unwrap_or(Under::Group(match self.kind {
             Kind::Length | Kind::Area | Kind::Volume | Kind::Angle => Group::Dimensions,
             Kind::Material => Group::MaterialsAndFinishes,
+            Kind::Power | Kind::Airflow => Group::Mechanical,
             _ => Group::Other,
         }))
     }
@@ -2842,7 +2849,7 @@ pub(crate) fn read(p: &Parameter, v: &Value) -> Result<Val, String> {
             Value::Null => Ok(Val::Number(0.0)),
             v => v.as_f64().filter(|x| x.is_finite()).map(|x| Val::Number(truth(x != 0.0))).ok_or_else(|| bad("yes or no")),
         },
-        Kind::Length | Kind::Number | Kind::Angle | Kind::Area | Kind::Volume => match v {
+        Kind::Length | Kind::Number | Kind::Angle | Kind::Area | Kind::Volume | Kind::Power | Kind::Airflow => match v {
             Value::Null => Ok(Val::Number(0.0)),
             v => v.as_f64().filter(|x| x.is_finite()).map(Val::Number).ok_or_else(|| bad("a number")),
         },
@@ -5017,10 +5024,11 @@ fn said_text_in(
         rest = &rest[close + 1..];
         match values.get(name) {
             Some(Val::Number(x)) => {
-                // An area or a volume in m² or m³, as schedules show them.
+                // An area or a volume in m² or m³ and a power in kW, as schedules show them.
                 let x = match parameters.iter().find(|p| p.name == name).map(|p| p.kind) {
                     Some(Kind::Area) => x / 1e6,
                     Some(Kind::Volume) => x / 1e9,
+                    Some(Kind::Power) => x / 1e3,
                     _ => *x,
                 };
                 let plain = format!("{x:.3}");
