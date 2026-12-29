@@ -271,12 +271,6 @@ impl RailingEditor {
             PostStand::End => q.end_family.take(),
             PostStand::Landings | PostStand::Corners => None,
         };
-        let base = match at {
-            PostStand::Start => "Start Post",
-            PostStand::End => "End Post",
-            PostStand::Landings => "Landing Post",
-            PostStand::Corners => "Corner Post",
-        };
         let mut p = PostPart {
             stands: vec![at],
             family: own.or(q.family.clone()),
@@ -289,7 +283,8 @@ impl RailingEditor {
             flight_ends: false,
             ..q.clone()
         };
-        p.name = Self::fresh(base, self.posts.iter().map(|p| p.name.clone()));
+        // Named as any post is, not after its place: that is ticked, and may be ticked otherwise.
+        p.name = Self::fresh(&p.name, self.posts.iter().map(|p| p.name.clone()));
         self.posts.push(p);
         self.selected = Some(Which::Post(self.posts.len() - 1));
     }
@@ -374,8 +369,8 @@ impl RailingEditor {
             let full = one && railings::posts::free(&self.posts).is_empty();
             let post = ui.add_enabled_ui(!full, |ui| ui.add_sized(wide, egui::Button::new(t("+ Post"))));
             let tip = match (full, one) {
-                (true, _) => t("The start, the end, the landings and the corners each have a kind of post already."),
-                (false, true) => t("Add another kind of post, such as a bigger one at the foot of the stairs"),
+                (true, _) => t("The start, the end, the landings and the corners each have a post of their own already."),
+                (false, true) => t("Add another post, and tick where it stands"),
                 (false, false) => t("Add posts"),
             };
             if post.inner.on_hover_text(tip).on_disabled_hover_text(tip).clicked() {
@@ -684,7 +679,7 @@ impl RailingEditor {
                 let placed = !q.stands.is_empty();
                 if placed {
                     section(ui, msg!("Stands at"), |ui| stands_at(ui, &mut q.stands, &taken));
-                    hint(ui, msg!("This kind stands only there. The other posts stand everywhere else."));
+                    hint(ui, msg!("This post stands only where it is ticked. The other posts stand everywhere else."));
                 }
                 section(ui, msg!("Shape"), |ui| {
                     let mut now = (if q.family.is_some() { PartShape::Rectangle } else { q.shape }, q.family.clone());
