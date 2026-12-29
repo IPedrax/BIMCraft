@@ -23,10 +23,15 @@ Implemented on this branch, following the floor's design (PR #1002) mirrored to 
   in the next phase's editor list: where nothing stands, the list is empty, with no
   implicit structure seeded in its place. The composition for every phase is configured
   from any view where the original ceiling is visible — in the Existing view, its
-  behaviour in all three or more phases — in one sitting: phases edited in the dialog
-  are kept while configuring, each seeding the phases after it, so marking the
-  structure demolished in Demolition and moving on to New Construction already opens
-  the empty list there, before anything is applied; Apply writes every edited phase.
+  behaviour in all three or more phases — in one sitting, in whatever order the
+  designer visits them: there is no right sequence for configuring a project whose
+  phases live in one file. Only a phase actually changed is kept while configuring;
+  a phase merely looked at is seeded afresh when entered again, from the phases
+  edited so far. Adjusting Existing's material first and then marking the structure
+  demolished in Demolition, looking at New Construction before anything is edited, or
+  marking the demolition before adjusting Existing all open the same empty list in
+  New Construction, before anything is applied; Apply writes the phases edited, and
+  never a phase merely looked at.
   Marking the whole build-up demolished in the phase the ceiling itself is marked
   demolished in clears the element's own mark — the layer marks carry the demolition —
   and a composition standing after the demolition phase stands the ceiling there.

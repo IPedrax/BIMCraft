@@ -2038,6 +2038,83 @@ mod tests {
         assert_eq!(seeded.iter().map(|l| l.material.as_str()).collect::<Vec<_>>(), ["Gypsum board"], "standing layers seed on");
     }
 
+    /// There is no right sequence for configuring the phases: a designer may draw,
+    /// adjust the existing build-up to get the design right, then mark the demolition
+    /// and set the later phases, or visit them in any other order. Every order that
+    /// edits Existing's material and marks the structure demolished in Demolition
+    /// seeds New Construction's list empty, and Apply writes only the phases edited.
+    #[test]
+    fn a_ceiling_draft_seeds_the_next_phase_empty_in_any_order_of_configuring() {
+        use crate::model::{CeilingComposition, CeilingCompositionDraft, Function, Layer};
+
+        let mut s = Session::new();
+        let ceiling = run(
+            &mut s,
+            "ceiling",
+            json!({"boundary": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], "level": "Level 1", "type": "Tile 600 x 600"}),
+        )["id"]
+            .as_u64()
+            .unwrap();
+        let Some(Element::Ceiling(c)) = s.model.elements.get(ceiling) else { panic!("ceiling") };
+        let ty = &s.model.types.ceiling[&c.type_name];
+        let phases = &s.model.phases;
+        // One sitting, driven as the dialog drives it: enter a phase, leave it with
+        // the layers as they stand there. `edit` changes the material of the layer
+        // standing there; `demolish` marks it; `look` changes nothing.
+        let sitting = |steps: &[(&str, &str)]| {
+            let mut draft = CeilingCompositionDraft::default();
+            let mut shown = Vec::new();
+            for (phase, act) in steps {
+                let (mut layers, bottom_offset, grid) = draft.enter(c, phases, phase, ty);
+                shown = layers.clone();
+                match *act {
+                    "edit" => layers[0].material = "Gypsum board".into(),
+                    "demolish" => layers[0].demolished = true,
+                    "create" => {
+                        layers =
+                            vec![Layer { function: Function::Structure, material: "Timber".into(), thickness: 20.0, ..Default::default() }]
+                    }
+                    _ => {}
+                }
+                draft.leave(CeilingComposition { phase: (*phase).into(), layers, bottom_offset, grid });
+            }
+            (draft, shown)
+        };
+        // Existing adjusted first, then the demolition marked: the order that failed.
+        let (draft, shown) = sitting(&[("Existing", "edit"), ("Demolition", "demolish"), ("New Construction", "look")]);
+        assert!(shown.is_empty(), "empty after Existing edited and Demolition marked: {shown:?}");
+        assert_eq!(
+            draft.edited_in_phase_order(phases).iter().map(|c| c.phase.as_str()).collect::<Vec<_>>(),
+            ["Existing", "Demolition"],
+            "only the phases edited are written"
+        );
+        // New Construction looked at first, before anything is edited.
+        let (_, shown) =
+            sitting(&[("New Construction", "look"), ("Existing", "edit"), ("Demolition", "demolish"), ("New Construction", "look")]);
+        assert!(shown.is_empty(), "empty though New Construction was looked at first: {shown:?}");
+        // The demolition marked before the existing build-up is adjusted.
+        let (_, shown) = sitting(&[("Demolition", "demolish"), ("Existing", "edit"), ("New Construction", "look")]);
+        assert!(shown.is_empty(), "empty though the demolition was marked first: {shown:?}");
+        // New Construction looked at while the build-up still stands there, then the
+        // demolition marked.
+        let (_, shown) =
+            sitting(&[("Existing", "edit"), ("New Construction", "look"), ("Demolition", "demolish"), ("New Construction", "look")]);
+        assert!(shown.is_empty(), "empty though New Construction stood when looked at: {shown:?}");
+        // Only the demolition marked, nothing else touched.
+        let (draft, shown) = sitting(&[("Demolition", "demolish"), ("New Construction", "look")]);
+        assert!(shown.is_empty(), "empty with only the demolition marked: {shown:?}");
+        assert_eq!(draft.edited_in_phase_order(phases).len(), 1, "only Demolition is written");
+        // A new structure created in New Construction first stands as made, whichever
+        // earlier phase is edited afterwards.
+        let (draft, shown) =
+            sitting(&[("New Construction", "create"), ("Existing", "edit"), ("Demolition", "demolish"), ("New Construction", "look")]);
+        assert_eq!(shown.iter().map(|l| l.material.as_str()).collect::<Vec<_>>(), ["Timber"], "the created structure stands");
+        assert_eq!(
+            draft.edited_in_phase_order(phases).iter().map(|c| c.phase.as_str()).collect::<Vec<_>>(),
+            ["Existing", "Demolition", "New Construction"]
+        );
+    }
+
     /// A sloped ceiling takes a snapshot like a flat one: its underside drops by the lining
     /// along the slope, and the shape still solves.
     #[test]

@@ -1366,6 +1366,8 @@ pub struct BimApp {
     pub(crate) note_after: Option<Id>,
     /// A table, legend or note block open in its editor.
     table_edit: Option<table_edit::TableEditor>,
+    /// Instance Ceiling Composition, while it's open.
+    ceiling_composition_dialog: Option<properties::CeilingCompositionDialog>,
     /// Text Type Properties, while it's open.
     text_type_dialog: Option<notes::TextTypeDialog>,
     /// Viewport Type Properties, while it's open.
@@ -3114,6 +3116,7 @@ impl BimApp {
             note_model: None,
             note_after: None,
             table_edit: None,
+            ceiling_composition_dialog: None,
             text_type_dialog: None,
             viewport_type_dialog: None,
             text_types_dialog: None,
