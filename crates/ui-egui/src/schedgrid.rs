@@ -532,6 +532,14 @@ fn added(table: &Table, rows: &[usize], [(r0, r1), (c0, c1)]: [(usize, usize); 2
     Some(out)
 }
 
+/// What the menu calls the columns of a Revision Register headed by `by`.
+fn headed(by: schedule::register::Register) -> &'static str {
+    match by {
+        schedule::register::Register::Description => msg!("Head Columns by Description"),
+        schedule::register::Register::Date => msg!("Head Columns by Date"),
+    }
+}
+
 /// The filter that keeps the rows holding what `v` is, or that leaves them out.
 fn filter_by(field: &str, v: &Value, keep: bool) -> Filter {
     let empty = v.is_null() || v.as_str() == Some("");
@@ -586,7 +594,8 @@ impl Shown<'_> {
     fn moved(&self, column: usize, gap: usize) -> Option<Value> {
         let from = *self.of.get(column)?;
         let to = self.of.get(gap).copied().unwrap_or(self.fields.len());
-        if gap == column || gap == column + 1 {
+        // A register's columns are one field's, which moves whole.
+        if to == from || to == from + 1 {
             return None;
         }
         let mut fields = self.fields.to_vec();
@@ -631,7 +640,9 @@ impl Shown<'_> {
             asked.change = Some(json!({"filters": left}));
         }
         ui.separator();
-        if item(ui, false, self.open, msg!("Rename Heading")) {
+        // A register's columns are headed by their revisions; Heading Above is over them all.
+        let register = schedule::register::is(&self.sc.category(), f);
+        if item(ui, false, self.open && !register, msg!("Rename Heading")) {
             view.rename = Some((c, f.heading.clone().unwrap_or_else(|| t(&f.name).to_string())));
         }
         if item(ui, false, self.open, msg!("Heading Above…")) {
@@ -643,6 +654,14 @@ impl Shown<'_> {
                 f.total = !f.total;
                 f.middle = f.middle && !f.total;
             });
+        }
+        if register {
+            let now = f.register.unwrap_or_default();
+            for by in schedule::register::Register::ALL {
+                if item(ui, now == by, self.open, headed(by)) && now != by {
+                    asked.change = self.with(c, |f| f.register = Some(by));
+                }
+            }
         }
         if item(ui, false, self.open, msg!("Format…")) {
             asked.dialog = Some((3, Some(i)));
@@ -712,7 +731,9 @@ impl Shown<'_> {
         self.photo_menu(ui, (r, c), asked);
         let (Some((_, f)), Some(v)) = (self.field(c), self.value(r, c)) else { return };
         for (label, keep) in [(msg!("Filter by This Value"), true), (msg!("Leave Out This Value"), false)] {
-            if ui.add_enabled(self.open, egui::Button::new(t(label))).clicked() {
+            // A register's cell is one revision's number, and its field all the sheet's.
+            let own = !schedule::register::is(&self.sc.category(), f);
+            if ui.add_enabled(self.open && own, egui::Button::new(t(label))).clicked() {
                 let filters = self.sc.matching.narrowed(&self.sc.filters, &filter_by(&f.name, v, keep));
                 asked.change = Some(json!({"filters": filters}));
                 ui.close();
@@ -829,7 +850,7 @@ impl BimApp {
                         .collect();
                     let open = sc.takeoff.is_none();
                     let fields = if open { schedule::fields_of(&sc) } else { Vec::new() };
-                    let of: Vec<usize> = (0..fields.len()).filter(|i| view.hidden || fields.get(*i).is_some_and(|f| !f.hidden)).collect();
+                    let of = if open { schedule::columns_of(&model, &sc, view.hidden) } else { Vec::new() };
                     let shown = Shown {
                         m: &model,
                         sc: &sc,

@@ -896,3 +896,39 @@ fn marks_typed_down_a_sorted_column_go_to_the_next_door_and_lose_no_letter() {
         assert_eq!(marks, ["X19", "X29", "X39", "D-4"], "at once: {at_once}");
     }
 }
+
+/// A sheet list with a register of two revisions on screen, the first on A1.
+fn registered() -> Harness<'static, BimApp> {
+    let mut h = app(&format!(
+        "{BOX}\nsheet {{\"number\": \"A1\", \"name\": \"Plans\"}}\nsheet {{\"number\": \"A2\", \"name\": \"Roof\"}}\n\
+         revision {{\"description\": \"Permit\", \"date\": \"5 Jan\", \"add_to\": [\"A1\"]}}\nrevision {{\"description\": \"Tender\", \"date\": \"9 Feb\"}}\n\
+         schedule {{\"category\": \"sheet\", \"fields\": [\"Number\", \"Revision Register\", \"Name\"]}}"
+    ));
+    browse(&mut h, "Sheet List");
+    h
+}
+
+#[test]
+fn a_registers_columns_are_headed_by_description_or_date_and_are_one_field() {
+    let mut h = registered();
+    heading(&h, "Permit");
+    heading(&h, "Tender");
+    let at = h.get_by_label("Column: Tender").rect().center();
+    click_at(&mut h, at);
+    assert!(h.get_by_label("Rename Heading").accesskit_node().is_disabled(), "it is the revision's");
+    key(&mut h, Key::Escape);
+    column(&mut h, "Tender", "Head Columns by Date");
+    heading(&h, "5 Jan");
+    heading(&h, "9 Feb");
+    assert_eq!(names(&h), ["Number", "Revision Register", "Name"]);
+    // The column after them is still its own field.
+    column(&mut h, "Name", "Hide Column");
+    assert!(on_screen(&h).fields[2].hidden);
+    // Dropped on its own columns it stays; past the last, it moves whole.
+    let steps = h.state().session.history().len();
+    let (a, b) = (heading(&h, "5 Jan"), heading(&h, "9 Feb"));
+    drag(&mut h, a.center(), b.center());
+    assert_eq!((names(&h).len(), h.state().session.history().len()), (3, steps));
+    column(&mut h, "9 Feb", "Hide Column");
+    assert!(on_screen(&h).fields[1].hidden, "any of its columns hides them all");
+}

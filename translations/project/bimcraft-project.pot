@@ -2617,3 +2617,11 @@ msgstr ""
 #: crates/core/src/model.rs:16325
 msgid "{count} treads at {each} = {total}"
 msgstr ""
+
+#: crates/core/src/revisions/systems.rs:18
+msgid "Main"
+msgstr ""
+
+#: crates/core/src/schedule/register.rs:18
+msgid "Revision Register"
+msgstr ""

@@ -48087,6 +48087,140 @@ msgstr "Verf verwijderen: haal de verf van het vlak waarop je klikt in de 3D-wee
 msgid "The line of a wall a click anywhere over it measures to. Tab steps to its other lines: its faces, its core's and its layers'. With a dimension selected, it is what a witness line's grip dragged over a wall takes."
 msgstr ""
 
+#: crates/ui-egui/src/revisions/numbering.rs:125
+msgid "1, 2, 3"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/numbering.rs:127
+msgid "A list of values of your own"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/systems.rs:93
+msgid "A project has one revision system at the least"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/numbering.rs:126
+msgid "A, B, C, then AA, AB"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:9657
+msgid "Columns Headed by"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/systems.rs:167
+msgid "Delete Revision System"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/systems.rs:84
+msgid "Delete System"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/systems.rs:177
+msgid "Delete System and Revisions"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/numbering.rs:107
+msgid "Duplicate Numbering"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/systems.rs:36
+msgid "Duplicate Revision System"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/systems.rs:74
+msgid "Duplicate System…"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:9658
+msgid "Each revision has a column, headed by its description or its date. The heading above stands over them all."
+msgstr ""
+
+#: crates/ui-egui/src/revisions/numbering.rs:106
+msgid "Edit Numbering"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:459
+msgid "Head Columns by Date"
+msgstr ""
+
+#: crates/ui-egui/src/schedgrid.rs:458
+msgid "Head Columns by Description"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/systems.rs:95
+msgid "It has issued revisions: clear Issued first"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/systems.rs:79
+msgid "Its revisions, none issued. Clouds stay with the system copied."
+msgstr ""
+
+#: crates/core/src/revisions/systems.rs:18
+msgid "Main"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/numbering.rs:72
+#: crates/ui-egui/src/revisions/numbering.rs:146
+msgid "Minimum Digits"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/numbering.rs:105
+msgid "New Numbering"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/systems.rs:34
+msgid "New Revision System"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/systems.rs:68
+msgid "New System…"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/systems.rs:35
+msgid "Rename Revision System"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/systems.rs:71
+msgid "Rename System…"
+msgstr ""
+
+#: crates/core/src/schedule/register.rs:18
+msgid "Revision Register"
+msgstr ""
+
+#: crates/core/src/commands.rs:5898
+#: crates/ui-egui/src/revisions/systems.rs:55
+msgid "Revision System"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/systems.rs:170
+msgid "Revisions deleted with it: {}"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/numbering.rs:252
+msgid "Sample: {}"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/systems.rs:125
+msgid "System Name"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/systems.rs:145
+msgid "There's a revision system `{}` already"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/systems.rs:65
+msgid "Views and sheets show the revisions, clouds and tags of this system. The others are hidden, not changed."
+msgstr ""
+
+#: crates/core/src/library.rs:165
+msgid "revision system"
+msgstr ""
+
+#: crates/ui-egui/src/revisions/numbering.rs:64
+msgid "{} is a whole number, {} to {}"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 in (19,05 mm) bindmarge"
