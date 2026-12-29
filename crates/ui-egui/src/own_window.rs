@@ -44,7 +44,11 @@ pub(crate) fn level(focused: bool) -> WindowLevel {
 
 /// A window with no system title bar or frame, on every system. macOS's borderless windows keep their Minimize (winit leaves
 /// them miniaturizable), and the title stays the window's name in the taskbar and the window list.
+///
+/// Its corners are the layout's, where the system can round a window with no frame (Windows 11): round in Floating, square in
+/// Compact. The window stays opaque, so nothing is painted round here: the system cuts the corners.
 pub(crate) fn borderless(builder: ViewportBuilder) -> ViewportBuilder {
+    egui_winit::round_borderless(!crate::style::compact());
     builder
         .with_decorations(false)
         .with_titlebar_shown(false)
