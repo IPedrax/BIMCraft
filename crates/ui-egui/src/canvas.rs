@@ -189,6 +189,7 @@ struct Camera {
 }
 
 mod dimension_drag;
+mod dimension_number;
 mod witness;
 
 use dimension_drag::{Grip, same_line, witness_grip_at};
@@ -228,6 +229,8 @@ pub(crate) struct DimensionTextDrag {
     from: P2,
     base: P2,
     now: P2,
+    /// What holds it there.
+    snap: render::TextSnap,
 }
 
 /// Edit Dimension References: the dimension being edited, its references as they are being picked, and where its line goes.
@@ -717,6 +720,8 @@ pub struct Canvas {
     pub(crate) dimension_text_drag: Option<DimensionTextDrag>,
     /// The selected wall's temporary dimensions: the references picked for them, and the grip being dragged.
     pub(crate) witnesses: witness::Witnesses,
+    /// What that number snaps to, found as its drag began.
+    pub(crate) dimension_text_snaps: Option<render::TextSnaps>,
     /// A part of the selected section or elevation being dragged in plan: the view, the part (its line, an end, its far
     /// clip) and the model point it was taken at.
     view_grip: Option<(Id, bimcraft_core::elevation::Part, P2)>,
@@ -825,6 +830,7 @@ impl Default for Canvas {
             grip: None,
             dimension_text_drag: None,
             witnesses: witness::Witnesses::default(),
+            dimension_text_snaps: None,
             view_grip: None,
             stair_grip: None,
             stair_part: None,
@@ -2490,6 +2496,23 @@ fn mirrored(a: Pos2, b: Pos2) -> impl Fn(Pos2) -> Pos2 {
         let d = q - a;
         a + u * (2.0 * d.dot(u)) - d
     }
+}
+
+/// What the equality control of dimension `d` reads and where it stands: over the middle of its chain at `middle`, or beside it
+/// where it would cover a grip of a witness line of the `selected` dimension, which could not be taken again.
+fn eq_chip(p: &Painter, m: &Model, d: &Dimension, middle: P2, v: &View, rect: Rect, selected: bool) -> (String, Rect) {
+    let text = m.dimension_type(d).equality_text;
+    let size = p.layout_no_wrap(text.clone(), FontId::proportional(12.0), pal().accent_ink).size() + vec2(10.0, 4.0);
+    let middle = pos(rect.min, v.px(middle));
+    let grips: Vec<Pos2> = match selected {
+        true => dimension_drag::witness_grips(m, d).map(|(at, ..)| pos(rect.min, v.px(at))).collect(),
+        false => Vec::new(),
+    };
+    let aside = size.x / 2.0 + PICK + 8.0;
+    let spots = [(0.0, -30.0), (aside, -30.0), (-aside, -30.0), (0.0, -54.0), (0.0, 30.0)].map(|(x, y)| middle + vec2(x, y));
+    let clear = |at: &Pos2| !grips.iter().any(|g| Rect::from_center_size(*at, size).expand(PICK).contains(*g));
+    let at = spots.into_iter().find(clear).unwrap_or(spots[0]);
+    (text, Rect::from_center_size(at, size))
 }
 
 /// The dimension and segment whose number lies under canvas-local point `local` in view `view`, among the dimensions
@@ -5381,7 +5404,7 @@ impl BimApp {
         self.ceiling_slope_overlay(ui, &model, &view, rect);
         // The active view's alone: another drawing the number being typed would take the keyboard from its field.
         if !self.passive {
-            self.temporary_dimension(ui, &model, &view, rect, (&*d, place));
+            self.temporary_dimension(ui, &model, &view, rect, (&*d, place), key);
             self.sketch_edge_dimension(ui, &model, &view, rect);
         }
         if self.canvas.drag.is_none() {
@@ -5401,6 +5424,7 @@ impl BimApp {
             }
         }
         self.dimension_overlays(ui, &model, (&*d, place), &view, rect, key);
+        self.dimension_number_grips(ui, &model, &view, rect, key);
         self.locks(ui, &model, &view, rect, key);
         self.pattern_locks(ui, &model, rect, &|q| pos(rect.min, view.px(q)), &d);
         self.flip_arrow_overlay(ui, &model, &view, rect, &d);
@@ -8767,21 +8791,23 @@ impl BimApp {
             return false;
         }
         let pointer = ui.input(|i| i.pointer.latest_pos());
-        let model_at = |p: Pos2| view.mm((p.x - rect.min.x, p.y - rect.min.y));
         if let Some(mut drag) = self.canvas.dimension_text_drag {
             if !matches!(m.elements.get(drag.id), Some(Element::Dimension(_))) {
                 self.canvas.dimension_text_drag = None;
                 return false;
             }
             if let Some(p) = pointer {
-                drag.now = drag.base + (model_at(p) - drag.from);
+                drag = self.dimension_number_at(view, drag, (p.x - rect.min.x, p.y - rect.min.y));
             }
             self.canvas.dimension_text_drag = Some(drag);
             let released = ui.input(|i| i.pointer.primary_released()) || !ui.input(|i| i.pointer.primary_down());
             if released {
                 self.canvas.dimension_text_drag = None;
+                self.canvas.dimension_text_snaps = None;
                 if (drag.now - drag.base).length() > 1e-6 {
-                    let _ = self.run("dimension_text", json!({"id": drag.id, "segment": drag.segment, "offset": [drag.now.0, drag.now.1]}));
+                    // Dropped where the dimension lays it itself, it is the dimension's to lay again.
+                    let offset = if drag.snap.normal { Value::Null } else { json!([drag.now.0, drag.now.1]) };
+                    let _ = self.run("dimension_text", json!({"id": drag.id, "segment": drag.segment, "offset": offset}));
                 }
             }
             return true;
@@ -8797,45 +8823,53 @@ impl BimApp {
                 let Some(Element::Dimension(d)) = m.elements.get(id) else { return false };
                 let places = render::dimension_text_places(m, d);
                 let Some(place) = places.get(segment) else { return false };
-                let base = place.at - place.base;
                 self.selection = vec![id];
                 self.dimension_segment = None;
                 self.dimension_segment_hover = None;
-                self.canvas.dimension_text_drag = Some(DimensionTextDrag { id, segment, from: view.mm(local), base, now: base });
-                self.over_dimension_control = true;
+                self.hold_dimension_number(m, key, id, segment, view.mm(local), place);
                 return true;
             }
         }
         false
     }
 
-    /// While a dimension's number is dragged in a section or an elevation, draws it at the pointer, over where it was
-    /// drawn, with its leader when far enough: what the plan's own selected-dimension overlay draws for a plan.
+    /// While a dimension's number is dragged, draws it at the pointer, with its leader when far enough, and covers the number and
+    /// the leader the drawing has.
     pub(crate) fn dimension_text_preview(&self, p: &Painter, rect: Rect, view: &View, m: &Model) {
         let Some(drag) = self.canvas.dimension_text_drag else { return };
         let Some(Element::Dimension(d)) = m.elements.get(drag.id) else { return };
-        let Some(place) = render::dimension_text_places(m, d).get(drag.segment).copied() else { return };
-        let label = m.dimension_labels(d).get(drag.segment).cloned().unwrap_or_default();
-        let look = NumberInk { size: 12.0, color: pal().accent };
-        let font = FontId::proportional(look.size);
-        let size = p.layout_no_wrap(label.clone(), font.clone(), look.color).size() + vec2(10.0, 4.0);
+        let places = render::dimension_text_places(m, d);
+        let Some(place) = places.get(drag.segment).copied() else { return };
+        let labels = m.dimension_labels(d);
+        let label = labels.get(drag.segment).cloned().unwrap_or_default();
+        let number = dimension_number::Dragged::of(p, view, &place, &label);
+        let (size, old) = (number.size, number.old);
         let center_model = place.at + (drag.now - drag.base);
         let at = Rect::from_center_size(pos(rect.min, view.px(center_model)), size);
-        let old = Rect::from_center_size(pos(rect.min, view.px(place.at)), size);
-        p.rect_filled(old.expand2(vec2(2.0, 2.0)), 2.0, pal().surface);
+        let old = Rect::from_center_size(pos(rect.min, view.px(place.at)), old);
+        p.rect_filled(old, 0.0, color(render::PAPER));
+        self.dimension_number_guides(p, rect, view, &drag, center_model);
         let anchor = pos(rect.min, view.px(place.anchor));
         if place.leader
-            && let Some(edge) = box_edge(old.center(), size, anchor)
+            && let Some(edge) = box_edge(old.center(), old.size(), anchor)
         {
-            p.line_segment([anchor, edge], Stroke::new(3.0, pal().surface));
+            // Not across the numbers beside it, which stand over the leader in the drawing too.
+            let beside: Vec<Rect> = places
+                .iter()
+                .zip(&labels)
+                .enumerate()
+                .filter(|(i, _)| *i != drag.segment)
+                .map(|(_, (q, l))| Rect::from_center_size(pos(rect.min, view.px(q.at)), dimension_number::Dragged::of(p, view, q, l).size))
+                .collect();
+            dimension_number::cover_line(p, anchor, edge, &beside);
         }
         if (center_model - place.anchor).length() > render::dimension_leader_distance(m, d)
             && let Some(edge) = box_edge(at.center(), size, anchor)
         {
             p.line_segment([anchor, edge], Stroke::new(1.0, pal().accent));
         }
-        p.rect_filled(at, 2.0, pal().surface);
-        p.text(at.center(), Align2::CENTER_CENTER, label, font, pal().accent);
+        p.rect_filled(at, 2.0, color(render::PAPER));
+        number.paint(p, at.center());
     }
 
     /// A selected dimension's number `label` of `segment` at `place`: a click edits its length when `editable` (continuous
@@ -8849,12 +8883,12 @@ impl BimApp {
         m: &Model,
         rect: Rect,
         v: &View,
+        key: Id,
         id: Id,
         segment: usize,
         label: &str,
         place: &render::DimensionLabel,
         editable: bool,
-        leader_distance: f64,
     ) -> Option<Option<String>> {
         let look = NumberInk { size: 12.0, color: pal().accent };
         let font = FontId::proportional(look.size);
@@ -8867,22 +8901,7 @@ impl BimApp {
             return self.number_field(ui, at, (id, segment), label, bimcraft_i18n::msg!("Dimension {}"), look);
         }
         if dragging.is_some() {
-            // Cover the number and its leader where the plan drew them, then draw them at the pointer.
-            let old = Rect::from_center_size(pos(rect.min, v.px(place.at)), size);
-            p.rect_filled(old.expand2(vec2(2.0, 2.0)), 2.0, pal().surface);
-            let anchor = pos(rect.min, v.px(place.anchor));
-            if place.leader
-                && let Some(edge) = box_edge(old.center(), size, anchor)
-            {
-                p.line_segment([anchor, edge], Stroke::new(3.0, pal().surface));
-            }
-            if (center_model - place.anchor).length() > leader_distance
-                && let Some(edge) = box_edge(at.center(), size, anchor)
-            {
-                p.line_segment([anchor, edge], Stroke::new(1.0, pal().accent));
-            }
-            p.rect_filled(at, 2.0, pal().surface);
-            p.text(at.center(), Align2::CENTER_CENTER, label, font, pal().accent);
+            self.dimension_text_preview(p, rect, v, m);
             self.over_dimension_control = true;
             return None;
         }
@@ -8901,10 +8920,7 @@ impl BimApp {
         }
         if r.drag_started_by(PointerButton::Primary) {
             let origin = ui.input(|i| i.pointer.press_origin()).unwrap_or(at.center());
-            let base = place.at - place.base;
-            self.canvas.dimension_text_drag =
-                Some(DimensionTextDrag { id, segment, from: v.mm((origin.x - rect.min.x, origin.y - rect.min.y)), base, now: base });
-            self.over_dimension_control = true;
+            self.hold_dimension_number(m, key, id, segment, v.mm((origin.x - rect.min.x, origin.y - rect.min.y)), place);
         } else if r.double_clicked() {
             // A double click just off the number, on its line, may be this control's: the number's Dimension Text, as the
             // canvas opens it (a double click on the number itself has its first click open the field).
@@ -8921,7 +8937,8 @@ impl BimApp {
     /// dragged to a place of their own, with a leader from the segment's centre when far enough; a continuous aligned or
     /// linear number is also a field whose typed length moves what the segment ends at (`dimension_value`), with a small
     /// Aa button under it opening the number's Dimension Text.
-    fn dimension_constraints(&mut self, ui: &mut Ui, m: &Model, v: &View, rect: Rect, id: Id, d: &Dimension) {
+    #[allow(clippy::too_many_arguments)]
+    fn dimension_constraints(&mut self, ui: &mut Ui, m: &Model, v: &View, rect: Rect, key: Id, id: Id, d: &Dimension) {
         let p = ui.painter_at(rect);
         let screen = |q: P2| pos(rect.min, v.px(q));
         let aligned_linear = matches!(d.kind, DimKind::Aligned | DimKind::Linear);
@@ -8972,7 +8989,6 @@ impl BimApp {
         let continuous = aligned_linear && m.dimension_type(d).string == bimcraft_core::dims::DimString::Continuous;
         let places = render::dimension_text_places(m, d);
         let labels = m.dimension_labels(d);
-        let leader_distance = render::dimension_leader_distance(m, d);
         let look = NumberInk { size: 12.0, color: pal().accent };
         for (i, (label, place)) in labels.iter().zip(&places).enumerate() {
             let dragging = self.canvas.dimension_text_drag.is_some_and(|dr| dr.id == id && dr.segment == i);
@@ -9001,7 +9017,7 @@ impl BimApp {
                 }
             }
             let editable = continuous && m.dimension_takes_value(d, i);
-            let Some(Some(typed)) = self.dimension_label_control(ui, &p, m, rect, v, id, i, label, place, editable, leader_distance) else {
+            let Some(Some(typed)) = self.dimension_label_control(ui, &p, m, rect, v, key, id, i, label, place, editable) else {
                 continue;
             };
             match m.units.parse(&typed) {
@@ -9192,19 +9208,7 @@ impl BimApp {
             if !selected && !(hovered && d.equal) {
                 continue;
             }
-            let text = m.dimension_type(d).equality_text;
-            let size = p.layout_no_wrap(text.clone(), FontId::proportional(12.0), pal().accent_ink).size() + vec2(10.0, 4.0);
-            // Over the middle, or beside it where it would cover a witness line's grip, which could not be taken again.
-            let middle = pos(rect.min, v.px(d.at + n * ((first + last) / 2.0)));
-            let grips: Vec<Pos2> = match selected {
-                true => dimension_drag::witness_grips(m, d).map(|(at, ..)| pos(rect.min, v.px(at))).collect(),
-                false => Vec::new(),
-            };
-            let aside = size.x / 2.0 + PICK + 8.0;
-            let spots = [(0.0, -30.0), (aside, -30.0), (-aside, -30.0), (0.0, -54.0), (0.0, 30.0)].map(|(x, y)| middle + vec2(x, y));
-            let clear = |at: &Pos2| !grips.iter().any(|g| Rect::from_center_size(*at, size).expand(PICK).contains(*g));
-            let at = spots.into_iter().find(clear).unwrap_or(spots[0]);
-            let chip = Rect::from_center_size(at, size);
+            let (text, chip) = eq_chip(&p, m, d, d.at + n * ((first + last) / 2.0), v, rect, selected);
             let r = ui.interact(chip, ui.scope_id().with(("dimension eq", id)), Sense::click());
             if r.hovered() {
                 self.over_dimension_control = true;
@@ -9219,7 +9223,7 @@ impl BimApp {
             };
             p.rect_filled(chip, 3.0, pal().surface);
             p.rect_stroke(chip, 3.0, Stroke::new(1.0, ink), StrokeKind::Inside);
-            p.text(at, Align2::CENTER_CENTER, text, FontId::proportional(12.0), ink);
+            p.text(chip.center(), Align2::CENTER_CENTER, text, FontId::proportional(12.0), ink);
             if !d.equal {
                 p.line_segment([chip.left_bottom() + vec2(4.0, -3.0), chip.right_top() + vec2(-4.0, 3.0)], Stroke::new(1.2, ink));
             }
@@ -9433,7 +9437,7 @@ impl BimApp {
     /// The selected wall's length as a temporary dimension beside it, as Revit shows one; a door's or a window's two,
     /// to the ends of its wall. A click on a number types a new length: a wall's end moves (the walls joined there
     /// follow), an opening slides along its wall.
-    fn temporary_dimension(&mut self, ui: &mut Ui, m: &Model, v: &View, rect: Rect, shown: (&Drawing, Place)) {
+    fn temporary_dimension(&mut self, ui: &mut Ui, m: &Model, v: &View, rect: Rect, shown: (&Drawing, Place), key: Id) {
         self.over_dimension_control = false;
         // Editing a dimension's references, a click on its line is for what it measures to: its number and its padlocks wait.
         if self.dimension_refs_edit.is_some() {
@@ -9455,7 +9459,7 @@ impl BimApp {
             Some(e @ (Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_) | Element::Component(_))) => {
                 return self.standing_dimension(ui, m, v, rect, id, e);
             }
-            Some(Element::Dimension(d)) => return self.dimension_constraints(ui, m, v, rect, id, d),
+            Some(Element::Dimension(d)) => return self.dimension_constraints(ui, m, v, rect, key, id, d),
             Some(Element::ModelGroup(_) | Element::DetailGroup(_)) => {
                 if let Some(array) = bimcraft_core::array::of_group(m, id) {
                     return self.array_controls(ui, m, v, rect, array);

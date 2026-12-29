@@ -11693,6 +11693,10 @@ msgstr "Przeciągnij, aby zmienić kolejność"
 msgid "Drag to move the jog and its head. Back level with the line, the jog is taken away."
 msgstr ""
 
+#: crates/ui-egui/src/canvas/dimension_number.rs:173
+msgid "Drag to move this number. It snaps to its dimension line, its middle, its own place and other moved numbers"
+msgstr ""
+
 #: crates/ui-egui/src/editor/document.rs:2704
 msgid "Drag to move what is selected (what a lock, a label or a formula holds stays, and the move is refused); click to select, Ctrl to add, Shift to take away."
 msgstr "Przeciągnij, aby przesunąć zaznaczenie (elementy zablokowane lub powiązane etykietą albo formułą pozostaną na miejscu, a ich przesunięcie zostanie odrzucone); kliknij, aby zaznaczyć, Ctrl, aby dodać, a Shift, aby odjąć."
@@ -22389,6 +22393,10 @@ msgstr ""
 #: crates/ui-egui/src/site/map.rs:306
 msgid "Move map"
 msgstr "Przesuń mapę"
+
+#: crates/ui-egui/src/canvas/dimension_number.rs:160
+msgid "Move number {}"
+msgstr ""
 
 #: crates/ui-egui/src/lib.rs:11735
 msgid "Move over the ground: its height, slope and the way it falls read beside the cursor. Click to keep a reading."
