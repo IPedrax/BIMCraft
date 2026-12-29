@@ -51,6 +51,7 @@ mod join_geometry;
 mod model_by_code;
 mod quantities;
 mod rebar_detail;
+mod type_catalog;
 mod work_plane;
 mod writer;
 
@@ -3459,6 +3460,23 @@ pub static ALL: &[Command] = &[
         Files::Conditional,
     )
     .menu("Manage > Family Editor"),
+    edit_files(
+        "type_catalog",
+        ui_msg!("Load Type Catalog"),
+        &[],
+        "{path, family?, category?, kinds?: {column: length|number|integer|angle|area|volume|yesno|material|text|url}, types?: [name, …], \
+         dry_run?: true} a type catalog's rows as types of `family` (without it, the one named as the file): the `.txt` a \
+         manufacturer puts beside a Revit family, its first row `Name##KIND##UNITS` columns, then a row a type, its name first. A \
+         family the project hasn't is made, of `category` (generic), with the columns as its parameters and no shape: draw one with \
+         `model_by_code`, reading them. One it has gets the types, a type of the same name the row's values, and the parameters \
+         it lacks. `types` loads only those. Lengths come in as millimetres; a decimal comma is read. An `OTHER` column says no \
+         kind: a family's own parameter gives it, else `kinds`, else it is guessed (`guessed_kinds` in the reply: check them; \
+         `bimcraft-cli info` on the `.rfa` beside it lists the real ones). A material the project hasn't is made, in the \
+         colour its name says (`rgb 250 250 250`), else grey (`materials_plain`: give them theirs with `material`). A name a formula couldn't say \
+         (`Two-way`) loses what it can't (`renamed`). Returns `types_added`, `types_changed`, `parameters_added`, `left_out`",
+        type_catalog::type_catalog,
+        Files::Read,
+    ),
     edit(
         "symbol_set",
         ui_msg!("Load Symbol Set"),

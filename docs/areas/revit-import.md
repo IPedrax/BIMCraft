@@ -5,7 +5,9 @@ Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the
 - Revit files: Autodesk's files are never committed. Download sample projects into folders of their own outside the repo (the
   URLs, sizes and hashes are in [docs/rvt-provenance.md](../rvt-provenance.md)), then `BIMCRAFT_RVT_SAMPLES=<folder> cargo test -p
   bimcraft-rvt` runs the real-file tests (they skip when it is unset; the variable takes several folders, parted like a PATH) and
-  `bimcraft-cli info x.rvt` shows what a file holds. `bimcraft-cli run x.rvt --save /tmp/plan.png` imports one (`--cmd 'render
+  `bimcraft-cli info x.rvt` shows what a file holds. Of a `.rfa` it lists under `family` each type with its
+  parameters' values, kinds (in the language of the Revit that saved it), units and shared GUIDs, from `PartAtom`; `type_catalog`
+  says the types are in the `.txt` beside it ([type catalogs](families.md#type-catalogs)). `bimcraft-cli run x.rvt --save /tmp/plan.png` imports one (`--cmd 'render
   {"view": "{3D}", "path": "/tmp/3d.png"}'` for the 3D view; look at both) and `--save out.ifc` writes it as IFC, which IfcOpenShell
   validates (`express_rules=True`) and builds shapes of, to compare with rvt-rs's own export. After touching the reader, compare it
   with rvt-rs built from its own clone and target directory on the same files (a measuring stick, never a dependency), pin what
