@@ -53,7 +53,8 @@ fn modify_returns_turns_the_end_nearest_the_pointer_in_a_plan() {
     plan(&mut h);
     press(&mut h, "Modify Returns");
     hover(&mut h, P2(200.0, -200.0));
-    assert!(h.state().sweep_end_hot().is_some_and(|e| e.at[0].abs() < 200.0) && h.state().cutter_shown());
+    assert!(h.state().sweep_end_hot().is_some_and(|e| e.at[0].abs() < 200.0));
+    assert_eq!(h.state().pointer_shown().map(|s| s.cursor), Some(crate::cursor::Cursor::Knife), "the knife stands for the pointer");
     click(&mut h, P2(200.0, -200.0));
     let returns = h.state().session.model.wall(walls[0]).unwrap().sweeps[0].returns;
     assert!(returns.start ^ returns.end, "that end alone: {returns:?}, {}", h.state().status.text);
