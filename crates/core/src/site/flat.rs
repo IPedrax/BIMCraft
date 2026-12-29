@@ -391,7 +391,7 @@ impl Traced {
             .collect();
         let Some((r, _)) = mains.first().copied() else { return (None, Vec::new()) };
         if mains.iter().all(|(x, _)| (x - r).abs() <= 0.5) {
-            return ((r > 0.0).then(|| if r > step / 2.0 { step - r } else { -r }), Vec::new());
+            return ((r > 0.0).then_some(if r > step / 2.0 { step - r } else { -r }), Vec::new());
         }
         let mut by: BTreeMap<i64, usize> = BTreeMap::new();
         mains.iter().for_each(|(r, _)| *by.entry(r.round() as i64).or_default() += 1);
