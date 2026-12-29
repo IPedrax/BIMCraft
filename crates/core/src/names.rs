@@ -321,6 +321,7 @@ impl Model {
             reinforcement: _,
             print_sets: _,
             starting_view: _,
+            spelling_words: _,
             plant_databases: _,
             voltages: _,
             wire_types: _,

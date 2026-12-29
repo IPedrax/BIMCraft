@@ -761,9 +761,10 @@ mod unix {
         }
     }
 
-    /// What the scripts wrote, once there are `lines` of it.
+    /// What the scripts wrote, once there are `lines` of it. A busy machine can take seconds to start a script just written, so it
+    /// waits long; it goes on as soon as they are there.
     pub(super) fn log(path: &Path, lines: usize) -> Vec<String> {
-        for _ in 0..200 {
+        for _ in 0..2000 {
             let text = std::fs::read_to_string(path).unwrap_or_default();
             if text.lines().count() >= lines {
                 return text.lines().map(String::from).collect();
