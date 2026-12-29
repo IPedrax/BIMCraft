@@ -4364,10 +4364,13 @@ floor {}"#,
         let cpu = scene.render_in(&cam, &[], &look);
         gpu.draw(&mesh, &cam, &[], PAPER).unwrap();
         let pixels = read(&gpu);
-        // What differs lies along edges: a pixel whose four neighbours differ too is a surface drawn otherwise.
+        // What differs lies along edges and in the strips where two layers of a cut wall touch: both are seen through and equally near,
+        // so which one's colour shows is the card's rounding, three or four pixels wide here. A surface drawn otherwise is wider: a
+        // pixel differs across an area where all the five by five round it do, 760 of them when what is flush came in front.
         let differs = |k: usize| pixels[4 * k..4 * k + 3].iter().zip(&cpu.rgba[4 * k..4 * k + 3]).any(|(a, b)| a.abs_diff(*b) > 6);
-        let w = 640;
-        let solid = (w..w * 479).filter(|&k| [k, k - 1, k + 1, k - w, k + w].iter().all(|&n| differs(n))).count();
+        let (w, h) = (640, 480);
+        let across = |x: usize, y: usize| (y - 2..=y + 2).all(|b| (x - 2..=x + 2).all(|a| differs(b * w + a)));
+        let solid = (2..h - 2).flat_map(|y| (2..w - 2).map(move |x| (x, y))).filter(|&(x, y)| across(x, y)).count();
         assert!(solid < 40, "{solid} pixels differ across an area of the picture");
     }
 
