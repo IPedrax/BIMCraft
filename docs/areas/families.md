@@ -718,7 +718,7 @@ says of it ([Revit files](revit-import.md)).
 
 A family placed for itself writes its type's text and URLs (an article number, its maker) to IFC as
 `BIMCraft_FamilyParameters` on the type object, where its shared nested children write every value; its sizes are its
-body's. An import gives them to each component as project parameters.
+body's, and a plant's `Model` and `Plan Symbol`, which choose its drawing, are left out. An import gives them to each component as project parameters.
 
 **A device of several articles.** A wall switch is bought as a mechanism, a finishing set and a surround plate, each of a catalog of
 its own. Load each catalog as a family, give it its shape and `options: {shared: true}`, and `nest` them in the device; the
