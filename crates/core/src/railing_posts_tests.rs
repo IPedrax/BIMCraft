@@ -192,6 +192,21 @@ fn a_post_taken_out_or_moved_by_hand_stays_so_when_another_kind_takes_its_place(
 }
 
 #[test]
+fn along_a_plain_line_a_change_goes_to_another_kind_on_the_very_spot_only() {
+    use crate::model::{PartAt, PlaceOn, RailingPartEdit, RailingPlace};
+    let at = |name: &str| PartAt { kind: RailingPartKind::Post, name: name.to_string(), index: 0 };
+    let place = |on, along| RailingPlace { on, along, ..Default::default() };
+    let to = |on, along| {
+        let e = RailingPartEdit { at: at("Newel"), place: Some(place(on, 1000.0)), excluded: true, ..Default::default() };
+        crate::railings::hand::resolved(&[e], &[(at("Corner"), place(on, along), None)])[0].is_some()
+    };
+    assert!(to(PlaceOn::Line, 1000.0));
+    assert!(!to(PlaceOn::Line, 1150.0), "a post beside it is another post");
+    // On a landing each kind stands half its own depth in.
+    assert!(to(PlaceOn::Landing, 1150.0));
+}
+
+#[test]
 fn a_post_put_by_hand_is_the_usual_one_unless_it_is_named() {
     let mut s = Session::new();
     run(&mut s, "type", typed(&[starting(), usual()]));

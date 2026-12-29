@@ -2115,7 +2115,9 @@ fn wall_quantities(m: &Model, id: Id, wl: &crate::model::Wall) -> Vec<(&'static 
     if width > 0.0 {
         values.extend([("GrossSideArea", "AREA", gross / width / 1e6), ("NetSideArea", "AREA", net / width / 1e6)]);
     }
-    values.extend([("GrossVolume", "VOLUME", gross / 1e9), ("NetVolume", "VOLUME", net / 1e9)]);
+    // By material priority, less what it loses and with what its layers gain by running on: the gross is never less.
+    let net = m.volume(id).unwrap_or(net);
+    values.extend([("GrossVolume", "VOLUME", gross.max(net) / 1e9), ("NetVolume", "VOLUME", net / 1e9)]);
     values
 }
 
@@ -2921,7 +2923,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 }
                 // Placed by the middle of its section: the mid-depth centre, 5.
                 if matches!(e, Element::Footing(_)) {
-                    w.typed_member("IFCFOOTINGTYPE", ".PAD_FOOTING.", &col.type_name, (section, String::new()), 5, ent);
+                    w.typed_member("IFCFOOTINGTYPE", ".PAD_FOOTING.", &col.type_name, (section, t.material.clone()), 5, ent);
                     let area = if t.round { std::f64::consts::PI * t.width * t.width / 4.0 } else { t.width * t.depth };
                     let volume = area * (top - bottom) / 1e9;
                     let values = [
@@ -2933,7 +2935,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     ];
                     w.quantities(ent, "Qto_FootingBaseQuantities", &values, id);
                 } else {
-                    w.typed_member("IFCCOLUMNTYPE", ".COLUMN.", &col.type_name, (section, String::new()), 5, ent);
+                    w.typed_member("IFCCOLUMNTYPE", ".COLUMN.", &col.type_name, (section, t.material.clone()), 5, ent);
                     let values = member_quantities(t.width, t.depth, t.round, top - bottom, t.profile.as_ref(), net_of(id, e));
                     w.quantities(ent, "Qto_ColumnBaseQuantities", &values, id);
                 }
@@ -3367,10 +3369,12 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 let mut parts = Vec::new();
                 let mut flights = Vec::new();
                 let made = stairs::solids(m, st);
-                // Its nosings and its coves of a material of their own are parts of their own, below.
+                // Its nosings, its coves and its pans' fill of a material of their own are parts of their own, below.
                 let trim = |s: &stairs::Solid| match s.role {
                     stairs::Role::Nosing => kind.map(|t| &t.nosing_material).filter(|n| !n.is_empty()),
                     stairs::Role::Cove => kind.map(|t| &t.cove_material).filter(|n| !n.is_empty()),
+                    stairs::Role::Fill => kind.map(|t| &t.fill_material).filter(|n| !n.is_empty()),
+                    stairs::Role::Strip => kind.map(|t| &t.strip_material).filter(|n| !n.is_empty()),
                     stairs::Role::Body => None,
                 };
                 let (trims, rest): (Vec<_>, Vec<_>) = made.iter().flatten().partition(|s| trim(s).is_some());
@@ -3511,16 +3515,20 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                         w.add(format!("IFCCOVERING({},$,'Stair Finish',$,$,#{cat},#{shape},$,.FLOORING.)", w.guid(STAIR_COVERS, id))),
                     );
                 }
-                for (k, (role, name)) in
-                    [(stairs::Role::Nosing, "Stair Nosing"), (stairs::Role::Cove, "Stair Cove")].into_iter().enumerate()
-                {
+                let own = [
+                    (stairs::Role::Nosing, "Stair Nosing", "MOLDING"),
+                    (stairs::Role::Cove, "Stair Cove", "MOLDING"),
+                    (stairs::Role::Fill, "Stair Pan Fill", "FLOORING"),
+                    (stairs::Role::Strip, "Stair Nosing Strip", "MOLDING"),
+                ];
+                for (k, (role, name, class)) in own.into_iter().enumerate() {
                     let of: Vec<&stairs::Solid> = trims.iter().copied().filter(|s| s.role == role).collect();
                     let Some(material) = of.first().and_then(|s| trim(s)) else { continue };
                     let bodies: Vec<u64> = of.iter().map(|s| w.stair_body(&s.shape, true, base)).collect();
                     let shape = w.tessellated(&bodies);
                     let place = w.place(Some(at), (0.0, 0.0, 0.0), None);
                     let part = w.part(id, k);
-                    let covering = w.add(format!("IFCCOVERING({},$,'{name}',$,$,#{place},#{shape},$,.MOLDING.)", w.guid(STAIR_TRIM, part)));
+                    let covering = w.add(format!("IFCCOVERING({},$,'{name}',$,$,#{place},#{shape},$,.{class}.)", w.guid(STAIR_TRIM, part)));
                     parts.push(covering);
                     let material = w.material(m, material);
                     w.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,(#{covering}),#{material})", w.guid(STAIR_TRIM_MATERIALS, part)));
@@ -4000,7 +4008,13 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             };
             // The variable layer (MOD-16) says so in its description: IFC has no word of its own for a layer that tapers.
             let description = if l.variable { "'Variable'" } else { "$" };
-            ids.push(w.add(format!("IFCMATERIALLAYER({material},{},$,$,{description},{category},$)", real(l.thickness))));
+            // Its priority, which IFC4 counts out of 100, where the project's elements cut each other by them.
+            let priority = if m.material_priorities {
+                (f64::from(crate::priority::of(m, &l.material)) * 100.0 / f64::from(crate::priority::MAX)).round().to_string()
+            } else {
+                "$".to_string()
+            };
+            ids.push(w.add(format!("IFCMATERIALLAYER({material},{},$,$,{description},{category},{priority})", real(l.thickness))));
         }
         w.add(format!("IFCMATERIALLAYERSET(({}),{},$)", refs(&ids), s(name)))
     };
