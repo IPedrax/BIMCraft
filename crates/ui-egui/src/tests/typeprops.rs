@@ -53,7 +53,8 @@ fn every_kind_of_type_opens_in_one_dialog_of_one_size_with_family_type_duplicate
 
 #[test]
 fn wall_type_fields_layer_and_actions_share_the_footer_edge_at_each_scale() {
-    let mut h = app_wide(BOX);
+    // Tall enough that the dialog, with its layers' strips and total, does not scroll at the largest scale.
+    let mut h = app_wide_tall(BOX);
     let wall = ids(&h, "wall")[0];
     h.state_mut().select_and_edit_type(wall);
     for scale in [1.0, 1.25, 1.5] {
@@ -152,7 +153,7 @@ fn rename_in_type_properties_renames_a_wall_type_and_a_family_type_and_what_is_o
 }
 
 impl BimApp {
-    fn select_and_edit_type(&mut self, id: Id) {
+    pub(super) fn select_and_edit_type(&mut self, id: Id) {
         self.selection = vec![id];
         self.edit_type();
     }

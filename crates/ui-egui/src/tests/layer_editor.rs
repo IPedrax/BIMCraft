@@ -19,18 +19,20 @@ fn layers(h: &Harness<BimApp>) -> Vec<(String, f64)> {
     h.state().session.model.types.wall["Exterior - 300mm"].layers.iter().map(|l| (l.material.clone(), l.thickness)).collect()
 }
 
-/// The `n`th node of `role` called `label` in Type Properties: the window behind it has buttons of the same names.
-fn nth(h: &Harness<BimApp>, role: Role, label: &'static str, n: usize) -> egui::accesskit::NodeId {
-    let dialog = h.ctx.memory(|m| m.area_rect(egui::Id::unique("type-properties"))).expect("Type Properties is open");
-    h.query_all(By::new().role(role).label(label))
-        .filter(|n| dialog.contains(n.rect().center()))
-        .nth(n)
-        .map(|n| n.accesskit_node().id())
-        .unwrap_or_else(|| panic!("no {label} {n}"))
+/// The id of the `n`th node of `role` called `label` in Type Properties: the window behind it has buttons of the same names.
+macro_rules! nth {
+    ($h:expr, $role:expr, $label:expr, $n:expr) => {{
+        let dialog = $h.ctx.memory(|m| m.area_rect(egui::Id::unique("type-properties"))).expect("Type Properties is open");
+        $h.query_all(By::new().role($role).label($label))
+            .filter(|n| dialog.contains(n.rect().center()))
+            .nth($n)
+            .map(|n| n.accesskit_node().id())
+            .unwrap_or_else(|| panic!("no {} {}", $label, $n))
+    }};
 }
 
 fn press_nth(h: &mut Harness<BimApp>, label: &'static str, n: usize) {
-    let id = nth(h, Role::Button, label, n);
+    let id = nth!(h, Role::Button, label, n);
     h.get_by(|n| n.id() == id).click();
     h.run();
 }
@@ -67,7 +69,7 @@ fn a_layer_moves_by_its_arrows_and_goes_by_its_cross() {
     assert!(h.query_by_label("Out").is_none() && h.query_by_label("In").is_none(), "arrows, for a wall as for a floor");
     // The outermost has nowhere further out to go, the innermost nowhere further in.
     let enabled = |h: &Harness<BimApp>, label: &'static str, n| {
-        let id = nth(h, Role::Button, label, n);
+        let id = nth!(h, Role::Button, label, n);
         !h.get_by(|n| n.id() == id).accesskit_node().is_disabled()
     };
     assert!(!enabled(&h, "Up", 0) && enabled(&h, "Down", 0) && enabled(&h, "Up", 3) && !enabled(&h, "Down", 3));
@@ -96,7 +98,7 @@ fn a_layer_is_put_in_between_two_others() {
 fn a_layer_is_dragged_by_its_handle_to_where_it_is_dropped() {
     let mut h = open();
     let handle = |h: &Harness<BimApp>, n| {
-        let id = nth(h, Role::Button, "Drag to Reorder", n);
+        let id = nth!(h, Role::Button, "Drag to Reorder", n);
         h.get_by(|n| n.id() == id).rect().center()
     };
     // The brick, dropped under the block core's middle: it stands between the core and the plaster.
@@ -111,7 +113,7 @@ fn a_layer_is_dragged_by_its_handle_to_where_it_is_dropped() {
 fn the_layers_say_their_total_and_their_core_and_follow_what_is_typed() {
     let mut h = open();
     assert!(h.query_by_label("Total 300 mm").is_some() && h.query_by_label("Core 140 mm").is_some());
-    let thick = nth(&h, Role::TextInput, "Thickness", 0);
+    let thick = nth!(h, Role::TextInput, "Thickness", 0);
     h.get_by(|n| n.id() == thick).focus();
     h.run();
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
