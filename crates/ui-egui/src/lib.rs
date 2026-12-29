@@ -724,7 +724,7 @@ type Buttons<'a> = &'a [(Icon, &'a str, &'a str, Option<Tool>, bool)];
 
 /// The desktop's own two-letter shortcuts, which [`BimApp::shortcut`] takes before the commands'
 /// aliases, and what Keyboard Shortcuts (KS) calls them.
-const SHORTCUTS: [(&str, &str); 70] = [
+const SHORTCUTS: [(&str, &str); 71] = [
     ("3D", "3D View"),
     ("MD", "Modify"),
     ("SB", "Floor: Structural"),
@@ -743,6 +743,7 @@ const SHORTCUTS: [(&str, &str); 70] = [
     ("VP", "Properties"),
     ("NP", "Project Browser"),
     ("SA", "Select All Instances"),
+    ("FF", msg!("Filter Selection")),
     ("AG", msg!("Alignment Guides")),
     ("OG", msg!("Orthogonal Guides")),
     ("SE", msg!("Snap to Endpoints")),
