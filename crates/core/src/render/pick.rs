@@ -59,11 +59,18 @@ impl Grid {
 
     /// The primitives whose boxes come within `tol` px of `at`, in the order they are drawn.
     pub(crate) fn near(&self, at: (f32, f32), tol: f32) -> Vec<usize> {
+        self.within(at, at, tol)
+    }
+
+    /// The primitives whose boxes come within `tol` px of the box between `a` and `b`, in the order they are drawn.
+    pub(crate) fn within(&self, a: (f32, f32), b: (f32, f32), tol: f32) -> Vec<usize> {
         let r = tol.max(0.0) + 1.0;
-        let reach = |b: &[f32; 4]| b[0] - r <= at.0 && at.0 <= b[2] + r && b[1] - r <= at.1 && at.1 <= b[3] + r;
-        let c = [(at.0 - r) / CELL, (at.1 - r) / CELL, (at.0 + r) / CELL, (at.1 + r) / CELL].map(|v| v.floor());
+        let (lo, hi) = ((a.0.min(b.0), a.1.min(b.1)), (a.0.max(b.0), a.1.max(b.1)));
+        let reach = |b: &[f32; 4]| b[0] - r <= hi.0 && lo.0 <= b[2] + r && b[1] - r <= hi.1 && lo.1 <= b[3] + r;
+        let c = [(lo.0 - r) / CELL, (lo.1 - r) / CELL, (hi.0 + r) / CELL, (hi.1 + r) / CELL].map(|v| v.floor());
         let mut out: Vec<u32> = self.wide.clone();
-        if c.iter().all(|v| v.is_finite() && v.abs() < 1e9) {
+        let few = |c: &[f32; 4]| f64::from(c[2] - c[0] + 1.0) * f64::from(c[3] - c[1] + 1.0) <= self.len.max(64) as f64;
+        if c.iter().all(|v| v.is_finite() && v.abs() < 1e9) && few(&c) {
             let [x0, y0, x1, y1] = c.map(|v| v as i64);
             for x in x0..=x1 {
                 for y in y0..=y1 {

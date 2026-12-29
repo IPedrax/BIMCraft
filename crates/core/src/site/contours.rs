@@ -136,7 +136,11 @@ pub fn datum(m: &Model, t: &Toposolid) -> f64 {
 /// Toposolid `t`'s contour lines, lowest first: where its own top ([`crate::site::topo::top`]) crosses each of its
 /// [`levels`].
 pub fn lines(m: &Model, t: &Toposolid) -> Vec<Contour> {
-    let top = crate::site::topo::top(m, t);
+    lines_on(m, t, &crate::site::topo::top(m, t))
+}
+
+/// [`lines`] of `t`, whose top is `top`.
+fn lines_on(m: &Model, t: &Toposolid, top: &crate::site::pieces::Pieces) -> Vec<Contour> {
     if top.is_empty() {
         return Vec::new();
     }
@@ -213,7 +217,16 @@ pub fn lines(m: &Model, t: &Toposolid) -> Vec<Contour> {
 /// Toposolid `t`'s contour lines as a view draws them: its [`lines`], less where something digs the ground open
 /// ([`crate::site::excavate::Pits`]), whose lines would hang over the pit.
 pub fn shown(m: &Model, t: &Toposolid) -> Vec<Contour> {
-    let mut out = lines(m, t);
+    clear_of_pits(m, t, lines(m, t))
+}
+
+/// [`shown`] of `t`, which stands for toposolid `id` as an edit would leave it.
+pub(crate) fn shown_as(m: &Model, id: crate::ids::Id, t: &Toposolid) -> Vec<Contour> {
+    clear_of_pits(m, t, lines_on(m, t, &crate::site::topo::top_as(m, id, t)))
+}
+
+/// `out`, contour lines of `t`, but for what of them lies over its open pits.
+fn clear_of_pits(m: &Model, t: &Toposolid, mut out: Vec<Contour>) -> Vec<Contour> {
     if out.is_empty() {
         return out;
     }

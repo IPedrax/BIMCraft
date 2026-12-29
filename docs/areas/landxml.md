@@ -19,7 +19,7 @@ tests, each on a file written in the test, are `landxml_tests.rs` and, for the w
   surface, as runs of those points; a vertex that is no point of it is left out.
 - **A surface with no faces** is triangulated from its `<Contours>` (`<Contour elev><PntList2D>`, northing and easting in
   pairs), its breaklines and its `<DataPoints>`: contours and breaklines run along triangles' edges
-  (`site/surface.rs`, 20,000 points at most). `made_from` says which: `tin`, `contours` or `points`.
+  (`site/surface.rs`, 260,000 points at most). `made_from` says which: `tin`, `contours` or `points`.
 - **CgPoints**: counted (`cg_points`). A file with no surface and three or more of them with a height gives one surface
   of them, triangulated.
 - **The coordinate system** (`<CoordinateSystem>`'s `name`, `epsgCode`, `ogcWktCode`): told in the reply, never
