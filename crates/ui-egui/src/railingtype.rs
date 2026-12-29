@@ -10,8 +10,8 @@ use bimcraft_core::family::Category;
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{
     AtPosts, Bracket, BracketTo, Element, Fitting, Grows, Id, MAX_COORD, Model, POST_PAST, PanelPart, ParameterKind, PartAt, PartShape,
-    Placing, PostKind, PostPart, RailEnd, RailPart, RailProfile, RailRole, RailingPartKind, RailingType, RunOn, Scope, Transition,
-    WireMesh,
+    Placing, PostKind, PostPart, PostStand, RailEnd, RailPart, RailProfile, RailRole, RailingPartKind, RailingType, RunOn, Scope,
+    Transition, WireMesh,
 };
 use bimcraft_core::railings::{self, Piece, Which};
 use bimcraft_core::units::Units;
@@ -47,6 +47,39 @@ pub(crate) struct RailingEditor {
     /// The part picked; none, the whole railing's settings.
     selected: Option<Which>,
     error: Option<String>,
+}
+
+/// Whether `p` is the type's usual post, wherever no other kind stands.
+fn usual(p: &PostPart) -> bool {
+    p.kind == PostKind::Post && p.stands.is_empty()
+}
+
+/// The places a kind of post has to itself, ticked: never none, and not one another kind has (`taken`: its name).
+fn stands_at(ui: &mut Ui, stands: &mut Vec<PostStand>, taken: &dyn Fn(PostStand) -> Option<String>) {
+    for x in PostStand::ALL {
+        let label = match x {
+            PostStand::Start => msg!("Start (foot of the stairs)"),
+            PostStand::End => msg!("End (head of the stairs)"),
+            PostStand::Landings => msg!("Landings"),
+            PostStand::Corners => msg!("Corners"),
+        };
+        row(ui, label, |ui| {
+            let mut on = stands.contains(&x);
+            let other = taken(x);
+            let tip = match &other {
+                Some(name) => tf("{} stands there.", &[name]),
+                None => t("It stands in one place at least. Remove the part to have no such post.").to_string(),
+            };
+            let free = other.is_none() && !(on && stands.len() == 1);
+            if ui.add_enabled(free, egui::Checkbox::without_text(&mut on)).on_disabled_hover_text(tip).changed() {
+                stands.retain(|y| *y != x);
+                if on {
+                    stands.push(x);
+                }
+                stands.sort();
+            }
+        });
+    }
 }
 
 /// How long the preview's side view is, mm: two bays of the posts' spacing, or 2.4 m.
@@ -219,6 +252,39 @@ impl RailingEditor {
             PostKind::Post => PostPart { name, kind, width: 60.0, depth: 60.0, spacing: 1200.0, top, ..PostPart::default() },
             PostKind::Baluster => PostPart { name, kind, width: 20.0, depth: 20.0, spacing: 120.0, top, ..PostPart::default() },
         };
+        if kind == PostKind::Post && self.posts.iter().any(usual) {
+            self.add_kind();
+            return;
+        }
+        self.posts.push(p);
+        self.selected = Some(Which::Post(self.posts.len() - 1));
+    }
+
+    /// One more kind of post: the usual one again, at the first place no kind has to itself yet, to be made other than it.
+    fn add_kind(&mut self) {
+        let (Some(at), Some(q)) = (railings::posts::free(&self.posts).first().copied(), self.posts.iter_mut().find(|p| usual(p))) else {
+            return;
+        };
+        // A newel the usual post has there is this one's now.
+        let own = match at {
+            PostStand::Start => q.start_family.take(),
+            PostStand::End => q.end_family.take(),
+            PostStand::Landings | PostStand::Corners => None,
+        };
+        let mut p = PostPart {
+            stands: vec![at],
+            family: own.or(q.family.clone()),
+            start_family: None,
+            end_family: None,
+            spacing: 0.0,
+            steps: 0,
+            skip_ends: false,
+            skip_landings: false,
+            flight_ends: false,
+            ..q.clone()
+        };
+        // Named as any post is, not after its place: that is ticked, and may be ticked otherwise.
+        p.name = Self::fresh(&p.name, self.posts.iter().map(|p| p.name.clone()));
         self.posts.push(p);
         self.selected = Some(Which::Post(self.posts.len() - 1));
     }
@@ -238,6 +304,7 @@ impl RailingEditor {
                 self.rails.push(r);
                 self.selected = Some(Which::Rail(self.rails.len() - 1));
             }
+            Some(Which::Post(i)) if self.posts.get(i).is_some_and(|p| p.kind == PostKind::Post) => self.add_kind(),
             Some(Which::Post(i)) => {
                 let Some(mut p) = self.posts.get(i).cloned() else { return };
                 p.name = Self::fresh(&p.name, self.posts.iter().map(|p| p.name.clone()));
@@ -298,9 +365,14 @@ impl RailingEditor {
             if ui.add_sized(wide, egui::Button::new(t("+ Rail"))).on_hover_text(t("Add a rail")).clicked() {
                 self.add_rail();
             }
-            let one = self.posts.iter().any(|p| p.kind == PostKind::Post);
-            let post = ui.add_enabled_ui(!one, |ui| ui.add_sized(wide, egui::Button::new(t("+ Post"))));
-            let tip = if one { t("A railing has one kind of post. Change the one it has.") } else { t("Add posts") };
+            let one = self.posts.iter().any(usual);
+            let full = one && railings::posts::free(&self.posts).is_empty();
+            let post = ui.add_enabled_ui(!full, |ui| ui.add_sized(wide, egui::Button::new(t("+ Post"))));
+            let tip = match (full, one) {
+                (true, _) => t("The start, the end, the landings and the corners each have a post of their own already."),
+                (false, true) => t("Add another post, and tick where it stands"),
+                (false, false) => t("Add posts"),
+            };
             if post.inner.on_hover_text(tip).on_disabled_hover_text(tip).clicked() {
                 self.add_post(PostKind::Post);
             }
@@ -573,6 +645,14 @@ impl RailingEditor {
             }
             Some(Which::Post(i)) => {
                 let another_post = self.posts.iter().enumerate().any(|(k, p)| k != i && p.kind == PostKind::Post);
+                let others: Vec<(PostStand, String)> = self
+                    .posts
+                    .iter()
+                    .enumerate()
+                    .filter(|(k, _)| *k != i)
+                    .flat_map(|(_, p)| p.stands.iter().map(|x| (*x, p.name.clone())))
+                    .collect();
+                let taken = |x: PostStand| others.iter().find(|(y, _)| *y == x).map(|(_, name)| name.clone());
                 let Some(q) = self.posts.get_mut(i) else { return };
                 let post = q.kind == PostKind::Post;
                 ui.heading(if post { tf("Post: {}", &[&q.name]) } else { tf("Baluster: {}", &[&q.name]) });
@@ -587,9 +667,20 @@ impl RailingEditor {
                     // A post is no row of balusters: neither way of spacing one is a post's.
                     if q.kind == PostKind::Post {
                         (q.per_tread, q.single) = (0, false);
+                    } else {
+                        if !q.stands.is_empty() && q.spacing == 0.0 {
+                            q.spacing = 120.0;
+                        }
+                        q.stands.clear();
                     }
                 });
                 hint(ui, msg!("A post always stands on the floor or the stair. A baluster can also stand on a rail."));
+                // Whether it has places of its own, not every place no other kind has.
+                let placed = !q.stands.is_empty();
+                if placed {
+                    section(ui, msg!("Stands at"), |ui| stands_at(ui, &mut q.stands, &taken));
+                    hint(ui, msg!("This post stands only where it is ticked. The other posts stand everywhere else."));
+                }
                 section(ui, msg!("Shape"), |ui| {
                     let mut now = (if q.family.is_some() { PartShape::Rectangle } else { q.shape }, q.family.clone());
                     row(ui, msg!("Shape"), |ui| pick(ui, "post-shape", &mut now, &uprights));
@@ -622,10 +713,15 @@ impl RailingEditor {
                     let others: Vec<(Option<RailProfile>, String)> = std::iter::once((None, t("Same as posts").to_string()))
                         .chain(uprights.iter().filter(|((_, f), _)| f.is_some()).map(|((_, f), label)| (f.clone(), label.clone())))
                         .collect();
-                    if others.len() > 1 {
+                    let [start, end] = [PostStand::Start, PostStand::End].map(|x| taken(x).is_none());
+                    if others.len() > 1 && !placed && (start || end) {
                         section(ui, msg!("Newels"), |ui| {
-                            row(ui, msg!("Start newel"), |ui| pick(ui, "post-start", &mut q.start_family, &others));
-                            row(ui, msg!("End newel"), |ui| pick(ui, "post-end", &mut q.end_family, &others));
+                            if start {
+                                row(ui, msg!("Start newel"), |ui| pick(ui, "post-start", &mut q.start_family, &others));
+                            }
+                            if end {
+                                row(ui, msg!("End newel"), |ui| pick(ui, "post-end", &mut q.end_family, &others));
+                            }
                         });
                     }
                 } else {
@@ -687,6 +783,7 @@ impl RailingEditor {
                         }
                     }
                     let label = match by {
+                        _ if placed => None,
                         _ if post => Some(msg!("Most space between")),
                         SpaceBy::Distance => Some(msg!("Space between")),
                         SpaceBy::PerTread => Some(msg!("Space between on landings")),
@@ -695,7 +792,7 @@ impl RailingEditor {
                     if let Some(label) = label {
                         row(ui, label, |ui| length(ui, &mut q.spacing));
                     }
-                    if post {
+                    if post && !placed {
                         let mut ends = !q.skip_ends;
                         row(ui, msg!("At the start and end"), |ui| {
                             if ui.checkbox(&mut ends, "").changed() {
@@ -725,14 +822,14 @@ impl RailingEditor {
                     }
                     row(ui, msg!("Side offset"), |ui| length(ui, &mut q.offset));
                 });
-                if post {
+                if post && !placed {
                     hint(
                         ui,
                         msg!(
                             "Posts go at the ends, at corners and where landings start, turn and end. Between them they are no more than this far apart. On a stair they can stand on every few steps instead: the count starts again after each post."
                         ),
                     );
-                } else {
+                } else if !post {
                     hint(ui, SpaceBy::of(q).about());
                 }
                 ui.add_space(6.0);
@@ -1466,7 +1563,11 @@ impl BimApp {
         };
         let Some(Element::Railing(rl)) = m.elements.get(id) else { return };
         let made = railings::made(m, rl);
-        let edit = railings::hand::edits_of(&rl.parts, &made).get(&at).and_then(|i| rl.parts.get(*i)).cloned().unwrap_or_default();
+        let edit = railings::hand::edits_of(&rl.parts, &made)
+            .get(&at)
+            .and_then(|i| rl.parts.get(*i))
+            .map(|e| railings::hand::carried(e, &at))
+            .unwrap_or_default();
         let Some(piece) = railings::parts(m, rl).into_iter().find(|p| p.at == at) else { return };
         ui.label(RichText::new(part_title(&at)).strong());
         let sub = bimcraft_core::graphics::sub(at.kind.category()).map_or(at.kind.category(), |x| x.name);

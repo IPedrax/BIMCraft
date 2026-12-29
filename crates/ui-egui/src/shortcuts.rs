@@ -470,6 +470,9 @@ const TOOL_COMMANDS: &[&str] = &[
 ];
 
 const DIALOG_COMMANDS: &[&str] = &[
+    "check_spelling",
+    "spelling_words",
+    "find_replace",
     "link",
     "purge",
     "units",
@@ -515,6 +518,8 @@ const IMMEDIATE_COMMANDS: &[&str] = &[
     "join_polyline",
     "explode",
     "stair_storeys",
+    "stair_numbers",
+    "stair_dimensions",
     "create_group",
     "ungroup",
     "delete",
@@ -3155,6 +3160,8 @@ impl BimApp {
             "Unhide Category" => self.unhide_selection(true),
             "Override Graphics by Element" => self.override_selection(),
             "Purge Unused" => self.open_purge(),
+            "Find/Replace" => self.open_find_replace(),
+            "Check Spelling" | "Project Dictionary" => self.open_spelling(),
             "Link Model" => self.link_dialog = true,
             "Duplicate View" => self.duplicate_plan("duplicate"),
             "Filters" => self.filters_dialog = Some(graphics::FiltersDialog::default()),
@@ -3207,6 +3214,14 @@ impl BimApp {
                     self.code_check(*id);
                 }
             }
+            "Number Stairs" => self.number_stairs(),
+            "Dimension Stair" => match self.stair_to_dimension() {
+                Some(id) => self.dimension_stair(id),
+                None => {
+                    let text = t("Select one stair in a plan, a section or an elevation, then Dimension Stair.").to_string();
+                    self.status = crate::Status { text, error: true, folders: Vec::new() };
+                }
+            },
             "Convert to Sketch" => {
                 self.run("stair_sketch", json!({"id": self.selection.first()}));
             }

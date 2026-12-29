@@ -164,14 +164,14 @@ pub(super) fn cove_steps(size: f64, top: f64) -> Vec<(f64, f64)> {
 }
 
 /// A flight's own axes: along it and across to its left, to plan.
-struct Frame<'a>(&'a Run);
+pub(super) struct Frame<'a>(pub(super) &'a Run);
 
 impl Frame<'_> {
     fn plan(&self, (x, y): (f64, f64)) -> P2 {
         self.0.start + self.0.u * x + self.0.u.perp() * y
     }
 
-    fn ring(&self, pts: &[(f64, f64)]) -> Vec<P2> {
+    pub(super) fn ring(&self, pts: &[(f64, f64)]) -> Vec<P2> {
         pts.iter().map(|q| self.plan(*q)).collect()
     }
 }
@@ -251,7 +251,7 @@ fn cove_outline(face: f64, back: f64, [left, right]: [Edge; 2], size: f64) -> (V
 }
 
 /// A ring standing upright along the flight, as (along, height) points counter-clockwise, from `y0` to `y1` across it.
-fn upright(f: &Frame, side: &[(f64, f64)], y0: f64, y1: f64) -> Vec<[P3; 3]> {
+pub(super) fn upright(f: &Frame, side: &[(f64, f64)], y0: f64, y1: f64) -> Vec<[P3; 3]> {
     let n = side.len();
     let ring: Vec<P2> = side.iter().map(|&(x, z)| P2(x, z)).collect();
     let ears = geom::triangulate(&ring);
@@ -404,11 +404,12 @@ pub(crate) fn builds() -> usize {
     BUILDS.with(|n| n.get())
 }
 
-/// The solids of stair `st`'s flights that are meshes, where its type makes any ([`made`]): each tread (or its cover), the
+/// The solids of stair `st`'s flights that are meshes, where its type makes any ([`made`]; a steel pan stair's treads, risers
+/// and landings, [`super::pan`]): each tread (or its cover), the
 /// cove under it and each cut stringer. Kept until what they are made of changes: the stair, its type, the heights of its
 /// storeys or the outline of a profile it names.
 pub fn shaped(m: &Model, st: &Stair) -> Arc<Vec<Solid>> {
-    let Some(t) = m.types.stair.get(&st.type_name).filter(|t| made(t, st)) else { return Arc::default() };
+    let Some(t) = m.types.stair.get(&st.type_name).filter(|t| t.pans() || made(t, st)) else { return Arc::default() };
     let mut h = std::collections::hash_map::DefaultHasher::new();
     // All of the stair and its type, numbers to the last digit.
     format!("{st:?} {t:?} {:?} {:?}", m.stair_span(st), m.storeys(st)).hash(&mut h);
@@ -424,6 +425,9 @@ fn build(m: &Model, st: &Stair, t: &StairType) -> Vec<Solid> {
     BUILDS.with(|n| n.set(n.get() + 1));
     let l = super::stair(m, st);
     let floors: Vec<f64> = m.storeys(st).into_iter().map(|s| s.1).collect();
+    if t.pans() {
+        return super::pan::build(m, st, t, &l, &floors);
+    }
     let fin = t.tread_cover.max(0.0);
     let risers = t.riser_thickness > 0.0;
     let rc = if risers { t.riser_cover.max(0.0) } else { 0.0 };

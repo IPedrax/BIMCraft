@@ -146,6 +146,7 @@ mod tests {
                 "level"
                     | "sheet"
                     | "massfloor"
+                    | "stairstorey"
                     | "framingmember"
                     | "rebar"
                     | "keynote"
