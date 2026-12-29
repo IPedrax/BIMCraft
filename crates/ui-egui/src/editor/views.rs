@@ -4107,10 +4107,14 @@ impl FamilyEditor {
     pub(super) fn zoom_and_pan(&mut self, ui: &Ui, response: &egui::Response, which: Which, view: View) {
         let mut frame = self.views.frames.get(&which).copied().unwrap_or((1.0, (0.0, 0.0)));
         let before = frame;
+        let mut slid = egui::Vec2::ZERO;
         if response.hovered() {
-            let scroll = ui.input(|i| i.smooth_scroll_delta.y);
-            if scroll != 0.0 {
-                frame.0 = (frame.0 * f64::from(scroll * 0.003).exp()).clamp(0.05, 50.0);
+            crate::scrolling::over(ui.ctx());
+            let scroll;
+            (slid, scroll) = crate::scrolling::read(ui);
+            let factor = f64::from(scroll * 0.003).exp() * f64::from(ui.input(|i| i.zoom_delta()));
+            if factor.is_finite() && factor != 1.0 {
+                frame.0 = (frame.0 * factor).clamp(0.05, 50.0);
                 // The view's middle moves by what keeps the point under the pointer where it is. The drawing is the pane's size only
                 // up to a cap, so its middle is asked of the view, not of the pane.
                 if let (Some(p), Some(pane)) = (response.hover_pos(), self.views.pane) {
@@ -4120,8 +4124,9 @@ impl FamilyEditor {
                 }
             }
         }
-        if response.dragged_by(PointerButton::Middle) {
-            let d = response.drag_delta();
+        let dragged = if response.dragged_by(PointerButton::Middle) { response.drag_delta() } else { egui::Vec2::ZERO };
+        let d = dragged + slid;
+        if d != egui::Vec2::ZERO {
             frame.1 = (frame.1.0 - f64::from(d.x) / view.scale, frame.1.1 + f64::from(d.y) / view.scale);
         }
         if frame != before {
