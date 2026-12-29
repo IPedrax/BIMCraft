@@ -283,7 +283,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Plafoniera"
 
-#: crates/core/src/render.rs:8860
+#: crates/core/src/render.rs:8877
 msgid "Ceiling Plan"
 msgstr "Pianta dei controsoffitti"
 
@@ -478,8 +478,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr "Taglia negli appunti"
 
-#: crates/core/src/render.rs:11120
-#: crates/core/src/render.rs:11650
+#: crates/core/src/render.rs:11137
+#: crates/core/src/render.rs:11667
 msgid "DN"
 msgstr "GIÙ"
 
@@ -1273,7 +1273,7 @@ msgid "Multi-Category Tag"
 msgstr ""
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:8369
+#: crates/core/src/render.rs:8386
 msgid "NOT ENCLOSED"
 msgstr "NON CHIUSA"
 
@@ -1622,8 +1622,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:8369
-#: crates/core/src/render.rs:8729
+#: crates/core/src/render.rs:8386
+#: crates/core/src/render.rs:8746
 msgid "REDUNDANT"
 msgstr "RIDONDANTE"
 
@@ -2303,8 +2303,8 @@ msgstr "Tipo"
 msgid "Type Mark"
 msgstr ""
 
-#: crates/core/src/render.rs:11120
-#: crates/core/src/render.rs:11650
+#: crates/core/src/render.rs:11137
+#: crates/core/src/render.rs:11667
 msgid "UP"
 msgstr "SU"
 
