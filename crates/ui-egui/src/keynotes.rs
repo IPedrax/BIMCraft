@@ -110,7 +110,7 @@ impl BimApp {
         let Some(mut d) = self.keynotes_dialog.take() else { return };
         let mut open = true;
         let shown = crate::popup::Modal::new(egui::Id::unique("keynotes"), t("Keynotes"))
-            .icon(crate::icons::Icon::Keynote)
+            .icon(crate::icons::Icon::Keynotes)
             .width(680.0)
             .min_height(520.0)
             .show(ctx, |ui| {

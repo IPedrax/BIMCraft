@@ -767,17 +767,19 @@ fn phasing_here(to: &Model, e: &mut Element) -> Vec<String> {
     why
 }
 
-/// The names and numbers that must differ, taken: a level's or a view's name, a grid's, a sheet's number.
+/// The names and numbers that must differ, taken: a level's or a view's name, a grid's, a reference plane's, a sheet's number.
 struct Names {
     views: BTreeSet<String>,
     grids: BTreeSet<String>,
     sheets: BTreeSet<String>,
     scope_boxes: BTreeSet<String>,
+    planes: BTreeSet<String>,
 }
 
 impl Names {
     fn of(m: &Model, whole: bool) -> Names {
-        let mut n = Names { views: BTreeSet::new(), grids: BTreeSet::new(), sheets: BTreeSet::new(), scope_boxes: BTreeSet::new() };
+        let none = BTreeSet::new;
+        let mut n = Names { views: none(), grids: none(), sheets: none(), scope_boxes: none(), planes: none() };
         for (id, e) in &m.elements {
             if whole && let Element::Level(l) = e {
                 n.views.insert(l.name.clone());
@@ -786,6 +788,7 @@ impl Names {
                 Element::Grid(g) => n.grids.insert(g.name.clone()),
                 Element::ScopeBox(b) => n.scope_boxes.insert(b.name.clone()),
                 Element::Sheet(sh) => n.sheets.insert(sh.number.clone()),
+                Element::RefPlane(p) => n.planes.insert(p.name.clone()),
                 _ => m.view_name(*id).is_some_and(|v| n.views.insert(v.to_string())),
             };
         }
@@ -809,6 +812,8 @@ impl Names {
             Element::Grid(g) => (&mut g.name, &mut self.grids),
             Element::ScopeBox(b) => (&mut b.name, &mut self.scope_boxes),
             Element::Sheet(sh) => (&mut sh.number, &mut self.sheets),
+            // Any number of planes have no name.
+            Element::RefPlane(p) if !p.name.is_empty() => (&mut p.name, &mut self.planes),
             _ => return,
         };
         if taken.contains(name.as_str()) {
@@ -1172,6 +1177,27 @@ mod tests {
         assert_eq!(s.model.model_groups["Model Group 1"].members.len(), 1, "this project's own stays as it was");
         assert_eq!(crate::groups::members(&s.model, here).len(), 2);
         assert_eq!(crate::groups::conflicts(&s.model, here), Vec::<String>::new());
+        assert_eq!(s.model.check(), Ok(()));
+    }
+
+    /// A reference plane's name is one plane's: one of a name taken here comes in as `name 2`, as a grid does, and what is
+    /// hosted on it follows it.
+    #[test]
+    fn reference_planes_come_in_under_names_of_their_own() {
+        let mut a = Session::new();
+        run(&mut a, "reference_plane", json!({"name": "RP", "start": [0, 0], "end": [1000, 0]}));
+        run(&mut a, "reference_plane", json!({"start": [0, 900], "end": [1000, 900]}));
+        let path = std::env::temp_dir().join(format!("bimcraft-insert-planes-{}.bimc", std::process::id()));
+        run(&mut a, "save", json!({"path": path}));
+        let mut s = Session::new();
+        run(&mut s, "reference_plane", json!({"name": "RP", "start": [0, 500], "end": [1000, 500]}));
+        run(&mut s, "insert", json!({"path": path}));
+        run(&mut s, "insert", json!({"path": path}));
+        let _ = std::fs::remove_file(&path);
+        let mut names: Vec<&str> =
+            s.model.elements.values().filter_map(|e| if let Element::RefPlane(p) = e { Some(p.name.as_str()) } else { None }).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["", "", "RP", "RP 2", "RP 3"], "an unnamed one stays so");
         assert_eq!(s.model.check(), Ok(()));
     }
 }
