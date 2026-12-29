@@ -8264,6 +8264,10 @@ msgstr ""
 msgid "Colours"
 msgstr ""
 
+#: crates/ui-egui/src/site/shell.rs:74
+msgid "Colours of the walls and the roof"
+msgstr "Kleuren van de wanden en het dak"
+
 #: crates/core/src/commands.rs:2674
 #: crates/core/src/tag_types.rs:914
 #: crates/ui-egui/src/curtain.rs:374

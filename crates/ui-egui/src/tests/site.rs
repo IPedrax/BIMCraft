@@ -564,6 +564,26 @@ fn build_shell_needs_buildings_selected_and_a_storey_height_that_is_a_length() {
 }
 
 #[test]
+fn build_shell_paints_the_buildings_colours_unless_unticked() {
+    let mut h = imported_and_selected();
+    let id = h.state().selection[0];
+    h.state_mut().session.execute("modify", &json!({"id": id, "params": {"OSM Colour": "red"}})).unwrap();
+    h.run();
+    let painted = |h: &Harness<'static, BimApp>| {
+        h.state().session.model.elements.values().filter(|e| e.params().is_some_and(|p| p.contains_key("Paint"))).count()
+    };
+    press(&mut h, "Build Shell");
+    pick(&mut h, Role::CheckBox, "Colours of the walls and the roof");
+    press(&mut h, "OK");
+    assert_eq!(painted(&h), 0);
+    press(&mut h, "Close");
+    h.state_mut().session.execute("undo", &json!({})).unwrap();
+    press(&mut h, "Build Shell");
+    press(&mut h, "OK");
+    assert_eq!(painted(&h), 4);
+}
+
+#[test]
 fn an_import_says_how_many_entrances_it_placed_and_build_shell_cuts_them_as_doors() {
     let mut h = located(Arc::new(Fake::new()));
     press(&mut h, "Site");
