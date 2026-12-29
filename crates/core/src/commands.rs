@@ -6465,7 +6465,10 @@ pub static ALL: &[Command] = &[
          and its table: columns, rows, the `elements` each row lists, and totals (and a .csv file with a path, or an .xlsx workbook for a path ending .xlsx, its numbers in the project's units with the \
          unit in the heading, or in mm, m² and m³ with `units: \"metric\"`; the reply is always in those). A new one needs `name` and `category`: rooms, \
          doors, windows, walls, floors, ceilings, roofs, columns, structural columns, footings, beams, strip footings, components, \
-         stairs, ramps, railings, levels, sheets, revision clouds or revisions (Number, Date, Description, Sequence, Issued, Issued To, Issued By, Count, in the \
+         stairs, ramps, railings, levels, sheets (one `modify {unlisted: true}` leaves out is not listed), `views` (a row for each, with \
+         View Name, View Type, View Scale, Sheet Number, Sheet Name, Detail Number, Associated Level, Detail Level and View Template), \
+         `annotations` (the symbols of annotation families placed), `materiallayer` (a material takeoff: a row for each layer and framing of \
+         each wall, floor, roof and ceiling, with Material, Category, Type, Function, Thickness, Area, Volume, Mass, Level, Density), revision clouds or revisions (Number, Date, Description, Sequence, Issued, Issued To, Issued By, Count, in the \
          list's order; on each sheet it lists the revisions that sheet has; `sheet`, a number or \
          id, reads it as that sheet shows it); `structuralframing`, a row for each framing member a plugin materialized \
          (`framing_members`), with Host, Host Type, System, Role, Section, Length, Volume, Mass, Key, Level and Count; `framingmembers`, a row for each member of every framed wall (Host, Host Type, \
@@ -9061,6 +9064,7 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             extra.insert("paper".into(), json!(m.sheet_paper(id)));
             let on: Vec<Id> =
                 m.elements.iter().filter(|(_, e)| matches!(e, Element::Viewport(v) if m.same(v.sheet, id))).map(|(id, _)| *id).collect();
+            extra.insert("views".into(), json!(on.len()));
             extra.insert("viewports".into(), json!(on));
             // The last of its revisions, as its title block says it; and its Revision, that one's number or the text typed.
             for (_, key, v) in m.current_revision_said(id) {
@@ -13412,13 +13416,10 @@ fn view_filter(s: &mut Session, p: &Value) -> R {
                 .map(|v| {
                     let given = v.as_str().ok_or_else(|| bad(c, format!("`categories`: {v} is not a category")))?;
                     let name = category(given);
-                    if schedule::categories().contains(&name.as_str()) {
+                    if schedule::filtered().contains(&name.as_str()) {
                         Ok(name)
                     } else {
-                        Err(bad(
-                            c,
-                            format!("`{given}` isn't a category filters pick from; there are: {}", schedule::categories().join(", ")),
-                        ))
+                        Err(bad(c, format!("`{given}` isn't a category filters pick from; there are: {}", schedule::filtered().join(", "))))
                     }
                 })
                 .collect::<Result<_, _>>()?;
@@ -35690,6 +35691,7 @@ fn layered(
 /// The fields that put an element where it is, which `modify` does not change on a pinned element: the desktop's
 /// temporary dimensions, level and shape grips and sketch boundaries all go through it. A new placing field goes here.
 const PLACED_BY: &[&str] = &[
+    "unlisted",
     "start",
     "end",
     "at",

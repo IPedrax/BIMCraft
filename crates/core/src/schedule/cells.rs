@@ -53,6 +53,13 @@ const BY_LEVEL: &str = ui_msg!("Its height is up to a level: change its top cons
 /// Where field `name` of element `e` is kept, or why it can't be written.
 fn kept(m: &Model, e: &Element, name: &str) -> Result<Kept, &'static str> {
     let cat = m.filed_category(e);
+    // A view of the View List: its name is typed, what it is and where it stands is read.
+    if own(cat).1.iter().all(|(n, _, _)| *n != name)
+        && own("view").1.iter().any(|(n, _, _)| *n == name)
+        && m.views().iter().any(|id| m.elements.get(*id).is_some_and(|x| std::ptr::eq(x, e)))
+    {
+        return if name == "View Name" { Ok(Kept::Name) } else { Err(WORKED_OUT) };
+    }
     let from = |cat: &str| own(cat).1.iter().find(|(n, _, _)| *n == name).map(|(_, _, from)| from);
     if let Some(from) = from(cat) {
         return own_field(m, e, from);
@@ -219,7 +226,7 @@ pub fn editable(m: &Model, sc: &Schedule, id: Id, name: &str) -> Result<(), &'st
     let e = m.elements.get(id).ok_or(NONE_HERE)?;
     // A curtain wall's parts, a wall's sweeps, a mass's floors and a roof's boards are rows of their host's.
     let listed = category(&sc.of);
-    if listed != MULTI && !m.filed_under(e, &listed) {
+    if listed != MULTI && listed != "view" && !m.filed_under(e, &listed) {
         return Err(WORKED_OUT);
     }
     // In a schedule of several categories a size is what each has of its own; a family's parameter that happens to be called so
@@ -601,7 +608,12 @@ pub(super) fn write_cells(s: &mut Session, c: &str, sc: &Schedule, set: &[Value]
         for id in ids {
             let Some(e) = m.elements.get(id) else { continue };
             let known = kinds.entry((m.filed_category(e).to_string(), field.to_string())).or_insert_with(|| {
-                super::fields(m, m.filed_category(e)).into_iter().chain(super::fields(m, MULTI)).find(|(n, _)| n == field).map(|(_, k)| k)
+                super::fields(m, m.filed_category(e))
+                    .into_iter()
+                    .chain(super::fields(m, MULTI))
+                    .chain(super::fields(m, "view"))
+                    .find(|(n, _)| n == field)
+                    .map(|(_, k)| k)
             });
             let ready = || -> Result<Option<Cell>, String> {
                 editable(m, sc, id, field).map_err(String::from)?;

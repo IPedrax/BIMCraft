@@ -142,6 +142,8 @@ fn plain(cat: &str) -> bool {
             | "irrigationzone"
             | "massfloor"
             | "stairstorey"
+            | "view"
+            | "materiallayer"
             | KEYNOTE
             | crate::revisions::LIST
     )
@@ -157,7 +159,12 @@ pub(super) fn stand_for(m: &Model, sc: &Schedule, cat: &str) -> Vec<Id> {
         let cats: BTreeSet<&str> = cats.iter().map(String::as_str).collect();
         return m.elements.iter().filter(|(_, e)| cats.iter().any(|c| m.filed_under(e, c))).map(|(id, _)| *id).collect();
     }
-    m.elements.iter().filter(|(_, e)| m.filed_under(e, cat)).map(|(id, _)| *id).collect()
+    m.elements.iter().filter(|(_, e)| m.filed_under(e, cat) && in_list(e)).map(|(id, _)| *id).collect()
+}
+
+/// Whether a schedule of its category lists `e`: a sheet may be kept out of the sheet list.
+fn in_list(e: &Element) -> bool {
+    !matches!(e, Element::Sheet(s) if s.unlisted)
 }
 
 /// How many elements' rows a core makes at a time; fewer than this are made on one.
@@ -260,7 +267,11 @@ impl Maker<'_> {
     /// Whether element `id` is one it has a row of, before its filters.
     fn has(&self, id: Id) -> bool {
         let Some(e) = self.m.elements.get(id) else { return false };
-        if self.cat == MULTI { listed(self.sc).iter().any(|c| self.m.filed_under(e, c)) } else { self.m.filed_under(e, self.cat) }
+        if self.cat == MULTI {
+            listed(self.sc).iter().any(|c| self.m.filed_under(e, c))
+        } else {
+            self.m.filed_under(e, self.cat) && in_list(e)
+        }
     }
 
     /// How row `a` stands to `b`, by its sort fields alone.
@@ -368,9 +379,9 @@ fn changed(m: &Model, before: &Model) -> BTreeSet<Id> {
 /// [`depends::reached`], of a schedule of `cat`: a keynote legend says which of its elements are tagged, so a tag reaches it too.
 fn still(m: &Model, before: &Model, cat: &str, reach: Reach, changed: &BTreeSet<Id>) -> Option<BTreeSet<Id>> {
     let tag = |id: &Id| [before, m].into_iter().any(|m| matches!(m.elements.get(*id), Some(Element::Tag(_))));
-    // A sheet's scale is its viewports', and its revisions are those of the clouds it shows: anything drawn may reach a schedule
+    // A view may be of any kind and stand on any sheet. A sheet's scale is its viewports', and its revisions are those of the clouds it shows: anything drawn may reach a schedule
     // of sheets, of clouds or of revisions.
-    if matches!(cat, "sheet" | crate::revisions::CLOUD | crate::revisions::LIST) && !changed.is_empty() {
+    if matches!(cat, "sheet" | "view" | crate::revisions::CLOUD | crate::revisions::LIST) && !changed.is_empty() {
         return None;
     }
     if cat == KEYNOTE && changed.iter().any(tag) {

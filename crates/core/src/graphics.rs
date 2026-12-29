@@ -1254,11 +1254,11 @@ impl ViewFilter {
     /// Whether it is sound: categories there are schedules of, and rules every one of them has.
     pub fn check(&self, m: &Model) -> Result<(), String> {
         if self.categories.is_empty() {
-            return Err(format!("it needs categories, one or more of: {}", schedule::categories().join(", ")));
+            return Err(format!("it needs categories, one or more of: {}", schedule::filtered().join(", ")));
         }
         for c in &self.categories {
-            if !schedule::categories().contains(&c.as_str()) {
-                return Err(format!("`{c}` isn't a category filters pick from; there are: {}", schedule::categories().join(", ")));
+            if !schedule::filtered().contains(&c.as_str()) {
+                return Err(format!("`{c}` isn't a category filters pick from; there are: {}", schedule::filtered().join(", ")));
             }
         }
         schedule::check_rules(m, &self.categories, &self.rules)

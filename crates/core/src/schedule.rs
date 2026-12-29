@@ -43,6 +43,9 @@ pub(crate) mod formula;
 #[cfg(test)]
 mod formula_tests;
 mod late;
+mod lists;
+#[cfg(test)]
+mod lists_tests;
 pub mod matching;
 #[cfg(test)]
 mod matching_tests;
@@ -2051,8 +2054,50 @@ const OWN: &[(&str, usize, &[Own])] = &[
             ("Current Revision Issued By", Kind::Text, From::Key("current_revision_issued_by")),
             // Its sheet type's, read only: `Family: Type`, or nothing.
             (msg!("Title Block"), Kind::Text, From::Key("title_block")),
+            // How many views and schedules stand on it.
+            (msg!("Views"), Kind::Number, From::Key("views")),
+            COUNT,
         ],
     ),
+    // A row for each view, and one for each layer and each framing of a wall, a floor, a roof or a ceiling (`lists`).
+    (
+        "view",
+        5,
+        &[
+            (msg!("View Name"), Kind::Text, From::Key("name")),
+            (msg!("View Type"), Kind::Text, From::Key("kind")),
+            (msg!("View Scale"), Kind::Text, From::Key("scale_text")),
+            (msg!("Sheet Number"), Kind::Text, From::Key("sheet_number")),
+            (msg!("Sheet Name"), Kind::Text, From::Key("sheet_name")),
+            (msg!("Detail Number"), Kind::Text, From::Key("detail_number")),
+            (msg!("Associated Level"), Kind::Text, From::Key("level_name")),
+            (msg!("Detail Level"), Kind::Text, From::Key("detail_text")),
+            (msg!("View Template"), Kind::Text, From::Key("template")),
+            COUNT,
+        ],
+    ),
+    (
+        "materiallayer",
+        8,
+        &[
+            (msg!("Material"), Kind::Text, From::Key("material")),
+            (msg!("Category"), Kind::Text, From::Category),
+            TYPE,
+            (msg!("Function"), Kind::Text, From::Key("function")),
+            THICKNESS,
+            AREA,
+            VOLUME,
+            (msg!("Mass"), Kind::Number, From::Key("mass_kg")),
+            LEVEL,
+            (msg!("Density"), Kind::Number, From::Key("density")),
+            COUNT,
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
+    ),
+    // The symbols of annotation families placed on views and sheets.
+    ("annotation", 2, &[TYPE, COUNT, FAMILY]),
     // The revision clouds of the project's own views and sheets, never a linked model's.
     (
         crate::revisions::CLOUD,
@@ -2097,6 +2142,11 @@ pub fn categories() -> Vec<&'static str> {
     OWN.iter().map(|(c, _, _)| *c).collect()
 }
 
+/// The categories view filters pick from: those schedules are of, but the lists of views, of materials and of annotation symbols.
+pub fn filtered() -> Vec<&'static str> {
+    categories().into_iter().filter(|c| *c != "annotation" && !lists::LISTS.contains(c)).collect()
+}
+
 /// Every category with fields: schedules' own, then what schedules aren't of (`MORE`).
 pub fn all_categories() -> Vec<&'static str> {
     categories().into_iter().chain(MORE.iter().map(|(c, _, _)| *c)).collect()
@@ -2124,6 +2174,9 @@ pub fn built() -> Vec<&'static str> {
                     | "planting"
                     | "irrigationzone"
                     | "sheet"
+                    | "view"
+                    | "materiallayer"
+                    | "annotation"
                     | "keynote"
                     | crate::revisions::LIST
                     | crate::revisions::CLOUD
@@ -2522,7 +2575,7 @@ pub(crate) fn holding(k: Kind) -> &'static str {
 
 /// Whether a plan shows any `cat`, so a schedule of them may list only what plans show ([`VisibleIn`]).
 pub fn shows_in_plans(cat: &str) -> bool {
-    !matches!(cat, "takeoff" | "sheet" | "level" | "circuit" | crate::revisions::LIST | crate::revisions::CLOUD)
+    !matches!(cat, "takeoff" | "sheet" | "view" | "level" | "circuit" | crate::revisions::LIST | crate::revisions::CLOUD)
 }
 
 /// What is wrong with schedule `sc` listing only what `v`'s plans show.
@@ -2534,6 +2587,7 @@ fn check_visible_in(m: &Model, sc: &Schedule, v: &VisibleIn) -> Result<(), Strin
             match cat.as_str() {
                 "takeoff" => "quantities of materials",
                 "sheet" => "sheets",
+                "view" => "views",
                 "level" => "levels",
                 crate::revisions::LIST => "revisions",
                 crate::revisions::CLOUD => "annotation",
@@ -2638,6 +2692,9 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
                         | "fascia"
                         | "gutter"
                         | "sheet"
+                        | "view"
+                        | "materiallayer"
+                        | "annotation"
                         | "keynote"
                         | crate::revisions::LIST
                         | crate::revisions::CLOUD
@@ -3688,6 +3745,12 @@ fn sources<'a>(m: &'a Model, cat: &str, on: Option<Id>) -> Vec<(Id, &'a Element,
     if cat == keynotes::KEYNOTE {
         return keynotes::rows(m);
     }
+    if cat == "view" {
+        return lists::views(m);
+    }
+    if cat == "materiallayer" {
+        return lists::materials(m);
+    }
     if cat == "gutter" {
         return gutters(m);
     }
@@ -3864,7 +3927,16 @@ fn reads_types(sc: &Schedule) -> bool {
     sc.takeoff.is_some()
         || matches!(
             category(&sc.of).as_str(),
-            "wallsweep" | "fascia" | "gutter" | "area" | "sheet" | keynotes::KEYNOTE | crate::revisions::LIST | crate::revisions::CLOUD
+            "wallsweep"
+                | "fascia"
+                | "gutter"
+                | "area"
+                | "sheet"
+                | "view"
+                | "materiallayer"
+                | keynotes::KEYNOTE
+                | crate::revisions::LIST
+                | crate::revisions::CLOUD
         )
 }
 

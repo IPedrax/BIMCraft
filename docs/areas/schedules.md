@@ -284,6 +284,17 @@ off its plan again: its tags go, and the floor and ceiling made for it unless `k
 tab has a Rooms list (Add Room, Place Room, Unplace Room), and the Room tool's Options Bar picks which room a click places,
 going on to the next one not placed.
 
+## Lists of views, symbols and materials
+
+Three categories whose rows no wall or door is (`schedule/lists.rs`):
+
+- `view`, Revit's View List: a row for each view, with its kind, its scale, its level and the sheet it is on.
+- `materiallayer`, a material takeoff: a row for each layer and framing of each wall, floor, roof and ceiling. An element has many rows,
+  so what is asked of a row (a pick, a check) is asked of its element, and its cells aren't typed.
+- `annotation`, the symbols of annotation families placed in views.
+
+A sheet with `unlisted` (Hidden from Sheet List in Properties) is on no sheet list; it is printed and exported as any other.
+
 ## Keynote legends
 
 A schedule of `keynotes` lists the keynotes in use by key, each once with its text; New Schedule names it Keynote Legend.

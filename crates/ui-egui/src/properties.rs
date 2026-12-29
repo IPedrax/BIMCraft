@@ -666,6 +666,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Identity Data", "approved_by", msg!("Approved By"), Text),
             ("Identity Data", "revision", msg!("Revision"), Text),
             ("Identity Data", "revisions", msg!("Revisions on Sheet"), SheetRevisions),
+            ("Identity Data", "unlisted", msg!("Hidden from Sheet List"), Flag),
             ("Identity Data", "current_revision", msg!("Current Revision"), Shown),
             ("Identity Data", "current_revision_date", msg!("Current Revision Date"), Shown),
             ("Identity Data", "current_revision_description", msg!("Current Revision Description"), Shown),

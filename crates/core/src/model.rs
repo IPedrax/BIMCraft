@@ -691,7 +691,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// field parts its groups by an empty line and puts values of its own first (`Sort::blank`, `order`), and a schedule lists
 /// chosen elements alone (`Schedule::only`). A build that reads up to 59 would refuse the filter and list every element. A file
 /// of 59 needs no step: it holds none.
-pub const FORMAT: u32 = 60;
+///
+/// 61: a schedule may be of views, of materials or of annotation symbols, and a sheet may be kept out of the sheet list
+/// (`Sheet::unlisted`). A build that reads up to 60 would refuse the schedule and list the sheet. A file of 60 needs no step.
+pub const FORMAT: u32 = 61;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -5156,6 +5159,9 @@ pub struct Sheet {
     /// What its Scale says in place of its views' scale, when it says anything ([`crate::sheet::scale_text`]).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub scale_override: String,
+    /// Kept out of the sheet list (Revit's Appears in Sheet List, off).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unlisted: bool,
     /// Its values of project parameters for sheets, by name, as an element's are: what its title block's labels of them
     /// letter.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
