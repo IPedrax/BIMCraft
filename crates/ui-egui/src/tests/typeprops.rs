@@ -63,9 +63,11 @@ fn wall_type_fields_layer_and_actions_share_the_footer_edge_at_each_scale() {
         };
         let button = |name| rect(Role::Button, name);
         let edge = button("Apply").right();
+        assert!((button("Rename…").right() - edge).abs() <= 1.0, "Rename… at {scale}, expected right edge {edge}");
+        // A wall's rows are more than fit, so they end where their scroll bar starts: all of them at one edge.
+        let rows = rect(Role::DisclosureTriangle, "Construction").right();
+        assert!((0.0..=17.0).contains(&(edge - rows)), "rows to {rows}, the footer to {edge}, at {scale}");
         for (role, name) in [
-            (Role::Button, "Rename…"),
-            (Role::DisclosureTriangle, "Construction"),
             (Role::TextInput, "Width"),
             (Role::Button, "Edit Framing Type"),
             (Role::Button, "Insert Layer"),
@@ -73,7 +75,7 @@ fn wall_type_fields_layer_and_actions_share_the_footer_edge_at_each_scale() {
             (Role::TextInput, "Type Mark"),
         ] {
             let r = rect(role, name);
-            assert!((r.right() - edge).abs() <= 1.0, "{name} at {scale}: {r:?}, expected right edge {edge}");
+            assert!((r.right() - rows).abs() <= 1.0, "{name} at {scale}: {r:?}, expected right edge {rows}");
         }
         let same_row = |a: egui::Rect, b: egui::Rect| {
             assert!(
@@ -482,5 +484,81 @@ fn a_floors_own_composition_shows_its_materials_priorities() {
             press(&mut h, "Edit Instance Composition…");
         }
         assert_eq!(h.query_all_by_role_and_label(Role::Label, "Priority").count(), usize::from(on));
+    }
+}
+
+/// The text fields `names` of the Type Properties dialog, top to bottom.
+fn rows_of(h: &Harness<'_, BimApp>, names: &[&'static str]) -> Vec<&'static str> {
+    let dialog = area(h, "type-properties");
+    let mut at: Vec<(f32, &'static str)> = names
+        .iter()
+        .filter_map(|n| {
+            Some((
+                h.get_all_by_role_and_label(Role::TextInput, n).map(|x| x.rect()).find(|r| dialog.x_range().contains(r.center().x))?.top(),
+                *n,
+            ))
+        })
+        .collect();
+    at.sort_by(|a, b| a.0.total_cmp(&b.0));
+    at.into_iter().map(|(_, n)| n).collect()
+}
+
+#[test]
+fn what_every_type_says_of_itself_has_rows_that_stay_in_their_order() {
+    const ROWS: [&str; 8] = ["Type Mark", "Type Comments", "Description", "Manufacturer", "Model", "URL", "Fire Rating", "Acoustic Rating"];
+    let mut h = app_wide(BOX);
+    let wall = ids(&h, "wall")[0];
+    h.state_mut().select_and_edit_type(wall);
+    h.run();
+    assert_eq!(rows_of(&h, &ROWS), ROWS);
+    assert!(h.state().session.model.parameters.is_empty(), "looking makes none");
+    type_role(&mut h, Role::TextInput, "Fire Rating", "EI 60");
+    type_role(&mut h, Role::TextInput, "Model", "Party 250");
+    // The dialog's own, not the Properties palette's.
+    let dialog = area(&h, "type-properties");
+    h.get_all_by_role_and_label(Role::Button, "Apply").find(|b| dialog.contains(b.rect().center())).unwrap().click();
+    h.run();
+    let m = h.state().session.model.clone();
+    let read = |name| bimcraft_core::schedule::field_text(&m, wall, name);
+    assert_eq!((read("Fire Rating").as_deref(), read("Model").as_deref()), (Some("EI 60"), Some("Party 250")));
+    assert_eq!(m.parameters.len(), 2, "those given and no other");
+    assert_eq!(rows_of(&h, &ROWS), ROWS, "a row stays where it was once it has a value");
+}
+
+#[test]
+fn a_room_has_its_department_and_finishes_in_properties() {
+    let mut h = app_wide(&format!("{BOX}\nroom {{\"point\": [2000, 1500], \"name\": \"Office\"}}"));
+    let room = ids(&h, "room")[0];
+    h.state_mut().selection = vec![room];
+    h.run();
+    for (name, value) in [("Department", "Sales"), ("Occupancy", "B"), ("Floor Finish", "Oak")] {
+        type_role(&mut h, Role::TextInput, name, value);
+        assert_eq!(bimcraft_core::schedule::field_text(&h.state().session.model, room, name).as_deref(), Some(value));
+    }
+}
+
+/// The dialog and the palette with them, in the three looks: `BIMCRAFT_PARAMS_DUMP=<folder>` writes the pictures.
+#[test]
+#[ignore]
+fn the_parameters_every_project_has_are_drawn() {
+    let Some(folder) = std::env::var_os("BIMCRAFT_PARAMS_DUMP") else { return };
+    let script = format!("{BOX}\nroom {{\"point\": [2000, 1500], \"name\": \"Office\"}}\ndoor {{\"at\": [2000, 0]}}");
+    for (name, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui", true, true)] {
+        let mut h = super::software::drawn(&script, crate::style::Profile::Rev, dark, light_canvas);
+        let room = ids(&h, "room")[0];
+        h.state_mut().selection = vec![room];
+        h.run();
+        h.get_by_role_and_label(Role::TextInput, "Occupant").scroll_to_me();
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("room-{name}.png"))).unwrap();
+        for what in ["door", "wall"] {
+            let id = ids(&h, what)[0];
+            h.state_mut().select_and_edit_type(id);
+            h.run();
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("{what}-{name}.png"))).unwrap();
+            h.state_mut().type_dialog = None;
+            h.state_mut().family_dialog = None;
+            h.run();
+        }
     }
 }

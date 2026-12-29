@@ -4347,8 +4347,8 @@ pub static ALL: &[Command] = &[
         ui_msg!("Type Parameter Values"),
         &[],
         "{category, type, values?: {parameter: value | null}, copy_to?: type} or {family, type, ...}: a type's values of the project's \
-         type parameters (scope `type`), which every element of the type reads; null takes one away. `copy_to` gives another type of \
-         the same category the values this one has. With neither, answers the values it has",
+         type parameters, which its elements read; null takes one away, `copy_to` gives another type of the category this one's. There from \
+         the start: Type Mark, Type Comments, Description, Manufacturer, Model, URL, Fire Rating. With neither, answers the values it has",
         crate::parameters::type_parameter,
     ),
     other(
