@@ -239,6 +239,7 @@ impl Model {
         let layers = layers_of(self, e).map_or(&[][..], |(_, _, l)| l);
         // A ceiling's finish under its structure is measured as it is seen, from below.
         let underside = matches!(e, Element::Ceiling(_)) && k.is_some_and(|k| interior(layers, k));
+        let ceiling_total = matches!(e, Element::Ceiling(c) if c.sloped()).then(|| layers.iter().map(|l| l.thickness).sum());
         // A floor may leave a shaft uncut.
         let uncut = if let Element::Floor(f) = e { &f.shaft_exclusions[..] } else { &[] };
         let mut pieces = Vec::new();
@@ -263,6 +264,17 @@ impl Model {
                     }
                     continue;
                 }
+            }
+            if let (Some(k), Some(total)) = (k, ceiling_total) {
+                for r in rings {
+                    for (layer, ring, bottom, top) in view3d::ceiling_layers(&r, bottom, top, layers, total) {
+                        if layer == k {
+                            let way = if underside { solid::normal(&bottom).map(|x| -x) } else { solid::normal(&top) };
+                            pieces.push(Piece::prism(&ring, &bottom, &top, |t| solid::looks(t, |_| way, FLAT)));
+                        }
+                    }
+                }
+                continue;
             }
             // The plane layer `k` starts at, and the one before it ends at.
             let depth = if variable.is_some() { top.z - bottom.z } else { 1.0 };

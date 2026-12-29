@@ -675,6 +675,26 @@ fn a_sloped_ceilings_layers_are_measured_along_its_slopes() {
 }
 
 #[test]
+fn the_parts_of_a_ceiling_with_two_pitches_follow_its_mitred_ridges() {
+    let mut s = Session::new();
+    let layers = json!([{"function": "structure", "thickness": 80}, {"function": "finish", "thickness": 20}]);
+    run(&mut s, "type", json!({"category": "ceiling", "name": "Mitred Vault", "layers": layers}));
+    let boundary = json!([[0, 0], [8000, 0], [8000, 6000], [0, 6000]]);
+    let ceiling =
+        id_of(&run(&mut s, "ceiling", json!({"boundary": boundary, "offset": 2400, "type": "Mitred Vault", "slopes": [45, 0, 30, 0]})));
+    let (south, north) = (45_f64.to_radians().tan(), 30_f64.to_radians().tan());
+    let (south_sec, north_sec) = (south.hypot(1.0), north.hypot(1.0));
+    // The 100 mm thick top meets at a different ridge because each slope rises a different amount plumb.
+    let ridge = |thickness| (6.0 * north + thickness * (north_sec - south_sec)) / (south + north);
+    let area = |y| 8.0 * (y * south_sec + (6.0 - y) * north_sec);
+    let parts = taken_apart(&mut s, ceiling);
+    assert!(near(parts[0].0, area(ridge(0.1))), "{parts:?}");
+    let plaster_area = area(ridge(0.0));
+    assert!(near(parts[1].0, plaster_area) && near(parts[1].1, plaster_area * 0.02), "{parts:?}");
+    as_drawn(&s.model, ceiling);
+}
+
+#[test]
 fn a_shaft_a_floor_leaves_uncut_is_not_out_of_its_layers() {
     let mut s = Session::new();
     let boundary = json!([[0, 0], [4000, 0], [4000, 3000], [0, 3000]]);

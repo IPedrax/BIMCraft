@@ -33,7 +33,9 @@ an element into its layers (`view3d::layered_with_at`, which the tests hold it t
   is attached to puts them, its doors and windows out of it. A leaning wall, or one joined to a leaning wall, is cut from its
   lofted pieces (`walls::slant`).
 - **A floor's, a roof's or a ceiling's layer** is its share from the top down, less the openings and the shafts through it.
-  Over a variable layer, the layers above follow a shaped top and those below its level underside.
+  Over a variable layer, the layers above follow a shaped top and those below its level underside. At a two-cut eave,
+  roof layers stop at the eave cut. A sloped ceiling's layers follow its underside up to the actual top of each piece,
+  including where two slopes meet at different pitches.
 - **A component's part** is its family's forms.
 - What cuts the host's own solid cuts the part: a door's or a window's family's voids, those of a component on a face, a wall's
   reveals, Cut Geometry and Join Geometry, and not a shaft the floor leaves uncut (`Floor::shaft_exclusions`). Where they can't be cut (too many faces), an opening is its rectangle and a slab stays uncut, as
@@ -88,6 +90,9 @@ leaves excluded parts out unless it filters by `Excluded`, and a part's row in c
 the numbers there are. Grouped by a project parameter that says the work to do, with `Net Area` and `Net Volume`
 totalled, it is the bill of quantities of the works. A multi-category schedule and a material takeoff count the elements, not their parts.
 
+When a part is selected, `materials_used` reports its effective material. For an inherited material it also names the
+host type and layer. A material set on the part applies only to that part.
+
 ## The file
 
 Parts came with a format step of their own (`FORMAT`): an older build refuses the file, so none can drop them on save. A file
@@ -95,7 +100,9 @@ from before holds none and needs no conversion.
 
 ## Limits
 
-- IFC export writes the host, whole, and not its parts.
+- IFC export writes the whole host.
+- Parts measure their host before [material priorities](material-priorities.md) resolve overlaps between elements.
+  With priority-based intersections enabled, two hosts' parts can count the same volume.
 - A layer is solid through its thickness: the studs of a framed structure layer, a wall's sweeps and a roof's fascias are in no
   part. A shape an element was imported with is not used; its type's layers are.
 - A component's forms that overlap are counted twice, and one that isn't closed has no true volume.

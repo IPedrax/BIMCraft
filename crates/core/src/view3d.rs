@@ -4887,6 +4887,29 @@ fn layers_of_omitting(m: &Model, s: Solid, shafts_not_cutting: Option<&BTreeSet<
     out
 }
 
+/// Layers of a sloped ceiling's prism, from the top down. Layer boundaries follow the underside, while the
+/// uppermost layer follows the actual top of the prism, which may be on a neighboring slope.
+pub(crate) fn ceiling_layers(ring: &[P2], bottom: Plane, top: Plane, layers: &[Layer], total: f64) -> Vec<(usize, Vec<P2>, Plane, Plane)> {
+    let along = bottom.g.length().hypot(1.0);
+    let mut hi = bottom.z + total * along;
+    let mut out = Vec::new();
+    for (k, l) in layers.iter().enumerate().filter(|(_, l)| l.thickness > 1e-9) {
+        let lo = hi - l.thickness * along;
+        let (upper, lower) = (Plane { z: hi, g: bottom.g }, Plane { z: lo, g: bottom.g });
+        hi = lo;
+        let under_top = geom::clip(ring, |q| top.at(q) - lower.at(q));
+        let pieces = if out.is_empty() {
+            vec![(under_top, top)]
+        } else {
+            vec![(geom::clip(&under_top, |q| top.at(q) - upper.at(q)), upper), (geom::clip(&under_top, |q| upper.at(q) - top.at(q)), top)]
+        };
+        for (ring, top) in pieces.into_iter().filter(|(ring, _)| ring.len() >= 3 && geom::area(ring).abs() > 1e-6) {
+            out.push((k, ring, lower, top));
+        }
+    }
+    out
+}
+
 fn layers_of_omitting_inner(
     m: &Model,
     s: Solid,
@@ -5160,28 +5183,14 @@ fn layers_of_omitting_inner(
         Solid::Prism { owner, color, tex, ring, bottom, top, curve: None, part, vis }
             if matches!(m.elements.get(owner), Some(Element::Ceiling(_))) =>
         {
-            let along = bottom.g.length().hypot(1.0);
-            let mut hi = bottom.z + total * along;
-            let mut out: Vec<(Solid, Option<usize>)> = Vec::new();
-            for (k, l) in layers.iter().enumerate().filter(|(_, l)| l.thickness > 1e-9) {
-                let lo = hi - l.thickness * along;
-                let (upper, lower) = (Plane { z: hi, g: bottom.g }, Plane { z: lo, g: bottom.g });
-                hi = lo;
-                let under_top = geom::clip(&ring, |q| top.at(q) - lower.at(q));
-                let pieces = if out.is_empty() {
-                    vec![(under_top, top)]
-                } else {
-                    vec![
-                        (geom::clip(&under_top, |q| top.at(q) - upper.at(q)), upper),
-                        (geom::clip(&under_top, |q| upper.at(q) - top.at(q)), top),
-                    ]
-                };
-                for (ring, top) in pieces.into_iter().filter(|(ring, _)| ring.len() >= 3 && geom::area(ring).abs() > 1e-6) {
+            ceiling_layers(&ring, bottom, top, layers, total)
+                .into_iter()
+                .map(|(k, ring, bottom, top)| {
+                    let l = &layers[k];
                     let (color, tex) = (colour(l, color), over(skin(m, &l.material), tex));
-                    out.push((Solid::Prism { owner, color, tex, ring, bottom: lower, top, curve: None, part, vis }, Some(k)));
-                }
-            }
-            out
+                    (Solid::Prism { owner, color, tex, ring, bottom, top, curve: None, part, vis }, Some(k))
+                })
+                .collect()
         }
         // Across the wall from its exterior face in, each layer between two of its boundaries; the
         // outermost and innermost reach whatever lies past them.
