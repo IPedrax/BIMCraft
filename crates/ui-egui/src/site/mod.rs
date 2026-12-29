@@ -84,6 +84,9 @@ pub(crate) struct AreaBox {
     level_height: String,
     /// When the site has no place on Earth yet, the projected CRS chosen for the bbox's centre.
     selected_crs: Option<u32>,
+    /// The building a link on the map named (its id and name), and whether it alone is made.
+    building: Option<(String, String)>,
+    only: bool,
     error: Option<String>,
 }
 
@@ -288,6 +291,8 @@ impl BimApp {
             default_height: units.length(6000.0),
             level_height: units.length(3000.0),
             selected_crs: None,
+            building: None,
+            only: false,
             error: None,
         });
     }
@@ -430,6 +435,11 @@ impl BimApp {
                         ui.label(tf(said, &[&format!("{lat:.6}"), &format!("{lon:.6}"), &code.to_string()]));
                     }
                 }
+                if let Some((id, name)) = b.building.as_ref().filter(|_| !b.around && !b.terrain) {
+                    ui.add_space(4.0);
+                    let label = if name.is_empty() { tf("Only this building: {}", &[id]) } else { tf("Only this building: {}, {}", &[id, name]) };
+                    ui.checkbox(&mut b.only, label);
+                }
                 // What will be asked of Overpass, as it will be asked: it follows the area and the check above.
                 ui.add_space(6.0);
                 if b.terrain {
@@ -494,6 +504,9 @@ impl BimApp {
                 params["level_height"] = json!(
                     units.parse(&b.level_height).ok_or_else(|| tf("Height of a level: `{}` is not a length", &[b.level_height.trim()]))?
                 );
+            }
+            if let Some((id, _)) = b.building.as_ref().filter(|_| b.only && !b.around) {
+                params["only"] = json!(id);
             }
             Ok((bbox, params))
         })();

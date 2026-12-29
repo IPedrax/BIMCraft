@@ -783,6 +783,10 @@ msgstr ""
 msgid "A landing of the ramp is too short. Make it longer."
 msgstr ""
 
+#: crates/ui-egui/src/site/map.rs:379
+msgid "A latitude and longitude, or a link of openstreetmap.org or of the OSM Simple 3D Editor: a building's own link picks that building"
+msgstr ""
+
 #: crates/ui-rune/src/app/types.rs:252
 msgid "A layer's function is Structure, Substrate, Thermal, Membrane or Finish."
 msgstr ""
@@ -4905,6 +4909,10 @@ msgstr ""
 
 #: crates/ui-egui/src/properties.rs:2859
 msgid "Bullnose"
+msgstr ""
+
+#: crates/core/src/geo/places.rs:44
+msgid "Burgos, Spain: the cathedral"
 msgstr ""
 
 #: crates/core/src/lines.rs:169
@@ -13431,6 +13439,10 @@ msgstr ""
 msgid "Exact frame axes"
 msgstr ""
 
+#: crates/ui-egui/src/site/map.rs:385
+msgid "Examples"
+msgstr ""
+
 #: crates/core/src/commands.rs:1868
 #: crates/ui-egui/src/lib.rs:3765
 #: crates/ui-egui/src/site/excavate.rs:45
@@ -20747,6 +20759,14 @@ msgstr ""
 msgid "Looking for sessions on this network…"
 msgstr "正在此网络中查找会话…"
 
+#: crates/ui-egui/src/site/map.rs:212
+msgid "Looking up {}…"
+msgstr ""
+
+#: crates/core/src/geo/places.rs:38
+msgid "Louisville, USA: a building from the OSM Simple 3D Editor"
+msgstr ""
+
 #: crates/ui-egui/src/clouds.rs:550
 #: crates/ui-egui/src/site/stormwater.rs:20
 msgid "Low"
@@ -22329,6 +22349,18 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:2731
 msgid "More tabs"
+msgstr ""
+
+#: crates/core/src/geo/places.rs:43
+msgid "Moscow: a block of flats with its stairs"
+msgstr ""
+
+#: crates/core/src/geo/places.rs:41
+msgid "Moscow: a shop with its rooms, doors and columns"
+msgstr ""
+
+#: crates/core/src/geo/places.rs:42
+msgid "Moscow: a two-storey building made of parts"
 msgstr ""
 
 #: crates/ui-egui/src/editor/revision_table.rs:272
@@ -24872,6 +24904,14 @@ msgstr ""
 
 #: crates/ui-egui/src/materials.rs:636
 msgid "Only the selection's materials"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:440
+msgid "Only this building: {}"
+msgstr ""
+
+#: crates/ui-egui/src/site/mod.rs:440
+msgid "Only this building: {}, {}"
 msgstr ""
 
 #: crates/ui-egui/src/keynote_tool.rs:305
@@ -27495,6 +27535,10 @@ msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:164
 msgid "Places a single baluster in each bay. Add several, each with its own place, to build a pattern."
+msgstr ""
+
+#: crates/ui-egui/src/site/map.rs:395
+msgid "Places to try an import on"
 msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs:684
@@ -45215,6 +45259,10 @@ msgstr ""
 #: crates/ui-rune/src/app/cowork.rs:129
 msgid "{} is no address to listen on"
 msgstr "{} 不是可监听的地址"
+
+#: crates/ui-egui/src/site/map.rs:233
+msgid "{} is not a building: the box is round where it is"
+msgstr ""
 
 #: crates/ui-rune/src/app/start.rs:152
 msgid "{} is not a file"

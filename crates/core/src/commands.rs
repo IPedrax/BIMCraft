@@ -1177,9 +1177,9 @@ pub static ALL: &[Command] = &[
         "fetch_osm",
         ui_msg!("Fetch OpenStreetMap"),
         &[],
-        "{bbox? | radius?, level?, level_height?, default_height?, parts?, entrances?, detail?, replace?} fetches the buildings of an \
+        "{bbox? | radius?, only?, level?, level_height?, default_height?, parts?, entrances?, detail?, replace?} fetches the buildings of an \
          area from OpenStreetMap (Overpass) and makes them as `import_osm` does: `bbox` [south, west, north, east] degrees, or \
-         `radius` metres each way round the project's origin (1000 by default); at most 25 km². The project's site must have a \
+         `radius` metres each way round the project's origin (1000 by default); at most 25 km²; `only` (\"way/123\", \"relation/456\") makes that building alone, of all in the box. The project's site must have a \
          map system and a place (`location` with `crs`, `latitude` and `longitude`). Needs a build with network access (the desktop app has it); without one, fetch the Overpass JSON elsewhere and \
          give it to `import_osm` as `data`. The reply is `import_osm`'s, with `fetched` (the box, its area, the bytes, and whether they \
          came from the cache) and the credit OpenStreetMap's licence asks for",
@@ -1189,14 +1189,14 @@ pub static ALL: &[Command] = &[
         "import_osm",
         ui_msg!("Import OpenStreetMap"),
         &[],
-        "{path | data, bbox?, level?, level_height?, default_height?, parts?, entrances?, detail?, replace?} brings the buildings of an \
+        "{path | data, bbox?, only?, level?, level_height?, default_height?, parts?, entrances?, detail?, replace?} brings the buildings of an \
          OpenStreetMap file in as masses on the ground: `path` (relative to the project's folder) or `data` (the text, or Overpass's \
          JSON itself) of Overpass JSON (`[out:json]`, with `out geom;` or with `out body; >; out skel qt;`) or OSM XML. The project \
          's site must have a map system and a place first (`location` with `crs`, `latitude` and `longitude`). A mass for each closed way and multipolygon tagged `building`, from `height` (\"12\", \
          \"12 m\", \"40 ft\"), else `building:levels` times `level_height` (3000 mm), else `default_height` (6000 mm); `min_height` \
          or `building:min_level` lifts it off the ground; `building:part`s (and `man_made=column`s) come as masses of their own and an \
          outline they cover is left out (`parts: false` keeps outlines only); `roof:*` tags are kept for the shell. `bbox` [south, west, north, east] \
-         degrees keeps only buildings with a corner in it. Each stands at `level`'s elevation, so a building stays where the \
+         degrees keeps only buildings with a corner in it, and `only` (\"way/123\") one building, with its parts. Each stands at `level`'s elevation, so a building stays where the \
          level is. A building with courtyards is cut into masses that \
          leave them open. Entrances, doors and exits (`entrances`, true) are kept on the building they lie on, as `OSM Entrances`. Each keeps its `OSM Id` (way/123), `OSM Building`, `OSM Name` and `OSM Levels` as parameters; with `replace` (by \
          default) importing again updates a mass in place, keeping its id, and what you added to it. `detail` [\"way/123\", …] (up \
@@ -21279,9 +21279,20 @@ fn read_text_file(s: &Session, c: &str, path: &str) -> Result<String, String> {
     std::fs::read_to_string(&full).map_err(|e| bad(c, format!("{}: {e}", full.display())))
 }
 
+/// The one building `only` asks for: `way/123` or `relation/456`.
+fn osm_only(c: &str, p: &Value) -> Result<Option<String>, String> {
+    let Some(text) = string(c, p, "only")? else { return Ok(None) };
+    let id = text.strip_prefix("way/").or_else(|| text.strip_prefix("relation/"));
+    if id.is_some_and(|id| (1..=19).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit())) {
+        return Ok(Some(text));
+    }
+    let text: String = text.chars().take(60).collect();
+    Err(bad(c, format!("`only` is one building's OSM id, like \"way/123\" or \"relation/456\", got `{text}`")))
+}
+
 fn import_osm(s: &mut Session, p: &Value) -> R {
     let c = "import_osm";
-    only(c, p, &["path", "data", "bbox", "level", "level_height", "default_height", "parts", "entrances", "detail", "replace"])?;
+    only(c, p, &["path", "data", "bbox", "only", "level", "level_height", "default_height", "parts", "entrances", "detail", "replace"])?;
     let text = match (p.get("path").filter(|v| !v.is_null()), p.get("data").filter(|v| !v.is_null())) {
         (Some(_), Some(_)) => return Err(bad(c, "give `path` or `data`, not both")),
         (None, None) => return Err(bad(c, "`path`, an OpenStreetMap file, or `data`, its text or Overpass's JSON, is required")),
@@ -21338,6 +21349,7 @@ fn import_osm(s: &mut Session, p: &Value) -> R {
         level_height: ranged("level_height", 1000.0, 10_000.0, 3000.0)?,
         default_height: ranged("default_height", 1000.0, 1_000_000.0, 6000.0)?,
         bbox,
+        only: osm_only(c, p)?,
     };
     let replace = match p.get("replace") {
         v if absent(v) => true,
@@ -21358,6 +21370,11 @@ fn import_osm(s: &mut Session, p: &Value) -> R {
     let level = level_param(c, m, p, "level")?;
     let osm = crate::osm::parse(&text).map_err(|why| bad(c, why))?;
     let found = crate::osm::buildings(&osm, &options);
+    // Nothing of the one asked for (an import of nothing at all is a check of what is given).
+    if let Some(one) = options.only.as_ref().filter(|_| found.buildings.is_empty() && !osm.is_empty()) {
+        let why = found.skipped.first().map_or_else(|| "it is not in what was read, or isn't a building".to_string(), |k| k.why.clone());
+        return Err(bad(c, format!("there is no building {one}: {why}")));
+    }
 
     // The parameters a building keeps what OSM said of it in, declared for masses.
     if !found.buildings.is_empty() {
@@ -21701,7 +21718,7 @@ pub(crate) fn fetch_bbox(c: &str, p: &Value, m: &Model) -> Result<crate::geo::Bb
 
 fn fetch_osm(s: &mut Session, p: &Value) -> R {
     let c = "fetch_osm";
-    only(c, p, &["bbox", "radius", "level", "level_height", "default_height", "parts", "entrances", "detail", "replace"])?;
+    only(c, p, &["bbox", "radius", "only", "level", "level_height", "default_height", "parts", "entrances", "detail", "replace"])?;
     // Asking is not enough for these: neither may make this machine reach the network.
     if s.no_files || s.read_only.is_some() {
         return Err(bad(c, "a Co-Work guest and a session that may only read never fetch: the project's owner imports from OpenStreetMap"));
@@ -21715,7 +21732,7 @@ fn fetch_osm(s: &mut Session, p: &Value) -> R {
     };
     // What goes on to the import, checked now, by importing nothing: a refusal should not cost a fetch.
     let mut forward = serde_json::Map::new();
-    for key in ["level", "level_height", "default_height", "parts", "entrances", "detail", "replace"] {
+    for key in ["only", "level", "level_height", "default_height", "parts", "entrances", "detail", "replace"] {
         if let Some(v) = p.get(key).filter(|v| !v.is_null()) {
             forward.insert(key.into(), v.clone());
         }
