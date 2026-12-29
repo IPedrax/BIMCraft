@@ -38,9 +38,13 @@ jobs:
       - name: Build ARM64
         env:
           CARGO_TARGET_AARCH64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
-          BIMCRAFT_REQUIRE_KEY_SECRET: ${{ inputs.release && '1' || '' }}
+          OFFICIAL_RELEASE: ${{ inputs.release }}
           BIMCRAFT_KEY_SECRET: ${{ inputs.release && secrets.BIMCRAFT_KEY_SECRET || '' }}
-        run: cargo +stable-aarch64-pc-windows-msvc build --release --locked --target aarch64-pc-windows-msvc --jobs 1 -p bimcraft -p bimcraft-cli
+        run: |
+          if ($env:OFFICIAL_RELEASE -eq 'true' -and [string]::IsNullOrWhiteSpace($env:BIMCRAFT_KEY_SECRET)) {
+            throw 'The Windows ARM64 release build is missing BIMCRAFT_KEY_SECRET'
+          }
+          cargo +stable-aarch64-pc-windows-msvc build --release --locked --target aarch64-pc-windows-msvc --jobs 1 -p bimcraft -p bimcraft-cli
 
       - name: Package and test the extracted ARM64 zip
         run: |
