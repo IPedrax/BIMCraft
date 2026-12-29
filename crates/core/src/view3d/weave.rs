@@ -74,22 +74,28 @@ pub(crate) fn kind(m: &Model, id: Id, e: &Element) -> Option<u8> {
     (e.imported().is_none() || crate::imported::live(m, id).is_none()).then_some(kind)
 }
 
-/// The layers of `e` in `phase`: none where it is of one material, or of none.
-pub(crate) fn layers<'a>(m: &'a Model, e: &'a Element, phase: Option<&str>) -> &'a [Layer] {
+/// The layers of `e` in `phase`: none where it is of one material, or of none. A structural
+/// column's or a beam's are its finish layers, side by side in side order, gathered from its
+/// snapshot, so they are owned; a type's are borrowed.
+pub(crate) fn layers<'a>(m: &'a Model, e: &'a Element, phase: Option<&str>) -> Cow<'a, [Layer]> {
     match e {
-        Element::Wall(w) => m.type_layers("wall", &w.type_name),
-        Element::Floor(f) => m.floor_layers_at(f, phase),
-        Element::Roof(r) => m.type_layers("roof", &r.type_name),
-        Element::Ceiling(c) => m.type_layers("ceiling", &c.type_name),
-        _ => &[],
+        Element::Wall(w) => Cow::Borrowed(m.type_layers("wall", &w.type_name)),
+        Element::Floor(f) => Cow::Borrowed(m.floor_layers_at(f, phase)),
+        Element::Roof(r) => Cow::Borrowed(m.type_layers("roof", &r.type_name)),
+        Element::Ceiling(c) => Cow::Borrowed(m.type_layers("ceiling", &c.type_name)),
+        Element::StructuralColumn(_) | Element::Beam(_) => Cow::Owned(m.member_layers_flat(e, phase)),
+        _ => Cow::Borrowed(&[]),
     }
 }
 
 /// What skin `layer` of `e` is made of: empty, it doesn't say.
-pub(crate) fn material<'a>(m: &'a Model, e: &'a Element, layer: Option<usize>, phase: Option<&str>) -> &'a str {
+pub(crate) fn material<'a>(m: &'a Model, e: &'a Element, layer: Option<usize>, phase: Option<&str>) -> Cow<'a, str> {
     match layer {
-        Some(k) => layers(m, e, phase).get(k).map_or("", |l| l.material.as_str()),
-        None => priority::whole(m, e).unwrap_or_default(),
+        Some(k) => match layers(m, e, phase) {
+            Cow::Borrowed(ls) => Cow::Borrowed(ls.get(k).map_or("", |l| l.material.as_str())),
+            Cow::Owned(ls) => Cow::Owned(ls.into_iter().nth(k).map_or_else(String::new, |l| l.material)),
+        },
+        None => Cow::Borrowed(priority::whole(m, e).unwrap_or_default()),
     }
 }
 
@@ -102,7 +108,9 @@ pub(crate) fn rank(m: &Model, id: Id, e: &Element, layer: Option<usize>, phase: 
 pub(crate) fn strength(m: &Model, id: Id, e: &Element, layer: Option<usize>, phase: Option<&str>) -> Option<u16> {
     let kind = kind(m, id, e)?;
     let of = material(m, e, layer, phase);
-    Some(if of.is_empty() && kind >= 5 { priority::CARRIES } else { priority::of(m, of) })
+    // Only the whole of a carrying element, its core, is strong for saying no material: a finish
+    // layer that says none is unset, as any other layer is, and never inherits the core's 900.
+    Some(if layer.is_none() && of.is_empty() && kind >= 5 { priority::CARRIES } else { priority::of(m, &of) })
 }
 
 /// Whether Join Geometry has a say between `a` and `b`: theirs is what it says, whatever they are made of.
@@ -204,11 +212,14 @@ pub(crate) fn reach(m: &Model, e: &Element) -> [P3; 2] {
         }
         Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => {
             let plain = c.attach_top.is_none() && c.attach_base.is_none();
-            tall(ring(&m.column_outline(e)), plain.then(|| m.column_span(e)))
+            // Round its finish at its thickest, in whichever phase that is.
+            let grow = crate::model::MemberSide::COLUMN.iter().map(|side| m.member_max_side_thickness(e, *side)).fold(0.0, f64::max);
+            tall(grown(ring(&m.column_outline(e)), grow), plain.then(|| m.column_span(e)))
         }
         _ => match (m.run_geom(e), e.run()) {
             (Some(g), Some(r)) => {
-                let by = g.width.abs() + g.depth.abs() + r.start_extension.abs() + r.end_extension.abs() + 1.0;
+                let finish = crate::model::MemberSide::BEAM.iter().map(|side| m.member_max_side_thickness(e, *side)).fold(0.0, f64::max);
+                let by = g.width.abs() + g.depth.abs() + r.start_extension.abs() + r.end_extension.abs() + finish + 1.0;
                 let by = 2.0 * by;
                 let (a, b) = (g.a, g.b);
                 [std::array::from_fn(|c| a[c].min(b[c]) - by), std::array::from_fn(|c| a[c].max(b[c]) + by)]
@@ -251,7 +262,7 @@ fn made(m: &Model, id: Id, e: &Element, view: In) -> Vec<Skin> {
             continue;
         }
         for (s, layer) in layered_with_omitting(m, s, shafts, phase) {
-            if layer.and_then(|k| layers(m, e, phase).get(k)).is_some_and(|l| l.demolished) {
+            if layer.and_then(|k| layers(m, e, phase).get(k).map(|l| l.demolished)).is_some_and(|d| d) {
                 continue;
             }
             let Some(rank) = rank(m, id, e, layer, phase) else { continue };

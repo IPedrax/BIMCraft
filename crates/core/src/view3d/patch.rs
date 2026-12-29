@@ -43,9 +43,11 @@ impl Scene {
         if crate::graphics::omitted_by_phase(after, &own) != self.omitted_by_phase
             || crate::graphics::shafts_not_cutting(after, &own) != self.shafts_not_cutting
             || (crate::graphics::phase_of(before, &own_before) != crate::graphics::phase_of(after, &own)
-                && [before, after]
-                    .iter()
-                    .any(|m| m.elements.values().any(|e| matches!(e, Element::Floor(f) if !f.compositions.is_empty()))))
+                && [before, after].iter().any(|m| {
+                    m.elements
+                        .values()
+                        .any(|e| (matches!(e, Element::Floor(f) if !f.compositions.is_empty()) || !m.member_compositions(e).is_empty()))
+                }))
             || own.plants != self.plants
         {
             return Patched::Whole;

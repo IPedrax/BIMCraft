@@ -1203,7 +1203,7 @@ impl Bound {
     }
 
     /// `ring` cut where a different plane holds, each part with its plane.
-    fn parts(&self, ring: Vec<P2>) -> Vec<(Vec<P2>, Plane)> {
+    pub(crate) fn parts(&self, ring: Vec<P2>) -> Vec<(Vec<P2>, Plane)> {
         let mut out = Vec::new();
         let mut rest = vec![ring];
         for (piece, plane) in self.regions.iter() {

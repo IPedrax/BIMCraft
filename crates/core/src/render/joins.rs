@@ -187,12 +187,13 @@ impl Bands {
                 let pieces = holes.iter().fold(vec![ring], |pieces, hole| crate::walls::minus(&pieces, hole));
                 pieces.into_iter().map(move |r| (layer, r))
             };
+            let layers = weave::layers(m, e, phase);
             for (layer, ring) in rings.into_iter().flat_map(solid) {
-                let of = layer.and_then(|k| weave::layers(m, e, phase).get(k));
+                let of = layer.and_then(|k| layers.get(k));
                 out.bands.push(Band {
                     owner,
                     layer,
-                    material: weave::material(m, e, layer, phase).to_string(),
+                    material: weave::material(m, e, layer, phase).into_owned(),
                     function: of.map_or(Function::Structure, |l| l.function),
                     thickness: of.map(|l| l.thickness),
                     ring,
@@ -226,10 +227,11 @@ impl Bands {
             return;
         }
         let member = crate::family::visibility::framing(s.vis()) == Some(true);
+        let layers = weave::layers(m, e, phase);
         for (piece, layer) in view3d::layered_with_at(m, s.clone(), phase) {
-            let of = layer.and_then(|k| weave::layers(m, e, phase).get(k));
+            let of = layer.and_then(|k| layers.get(k));
             let framing = if member { framing_material(m, e, phase) } else { None };
-            let material = framing.unwrap_or_else(|| weave::material(m, e, layer, phase)).to_string();
+            let material = framing.map_or_else(|| weave::material(m, e, layer, phase).into_owned(), str::to_string);
             for ring in cut(&piece).into_iter().filter(|r| r.len() >= 3) {
                 self.bands.push(Band {
                     owner,

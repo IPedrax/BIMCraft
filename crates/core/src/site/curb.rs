@@ -459,6 +459,7 @@ fn blank(type_name: &str, level: Guid) -> Run {
         follow: None,
         drip: None,
         params: Default::default(),
+        compositions: Vec::new(),
     }
 }
 

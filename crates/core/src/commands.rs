@@ -24,15 +24,16 @@ use crate::language::Language;
 use crate::library::Kind as LibKind;
 use crate::lines::{DetailLine, LineStyle};
 use crate::massing;
+use crate::member_finish;
 use crate::memory;
 use crate::model::{
     Annotation, Axonometric, CEILING_HEIGHT, CadImport, Ceiling, CeilingType, Column, ColumnType, Component, DEFAULT_HEIGHT, DetailView,
     DimKind, Dimension, Dimension3D, DraftingView, Element, End, Extrusion, Face, Facing, Flips, Floor, FloorComposition, FloorType,
     FramingMember, FramingRule, FramingSystem, Grid, Guid, HostRef, Hosted, Id, Key, Landing, Layer, LeaderKind, Level, Line, Location,
-    MAX_COORD, MAX_JOINS, MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, MemberSection, Model, Note, Oblique, Opening, OpeningType, Orient,
-    PARAMETER_CATEGORIES, ParameterKind, Pattern, PatternLayer, Perspective, PlanView, PliesAxis, PointCloud, ProjectParameter,
-    PropertyLine, RailRole, Railing, RailingMiddle, RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType, Room, RoomArea,
-    RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section, SectionBox, Shaft, Sheet, Side, Spot, Stair, SystemKind, TOL, Tag,
+    MAX_COORD, MAX_JOINS, MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, MemberComposition, MemberSection, MemberSide, Model, Note, Oblique,
+    Opening, OpeningType, Orient, PARAMETER_CATEGORIES, ParameterKind, Pattern, PatternLayer, Perspective, PlanView, PliesAxis, PointCloud,
+    ProjectParameter, PropertyLine, RailRole, Railing, RailingMiddle, RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType, Room,
+    RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section, SectionBox, Shaft, Sheet, Side, Spot, Stair, SystemKind, TOL, Tag,
     TagOrientation, TitleAlign, Toposolid, Unbound, View3D, Viewport, Wall, WallArea, WallType, heading,
 };
 use crate::paint;
@@ -2241,9 +2242,11 @@ pub static ALL: &[Command] = &[
                  cast-in-place, precast and the rest are told apart. Bars that name no host are a line of their own on their level, so the steel \
                  is the steel list's. The rules are BIMCraft's own and are written in the notes: a beam is counted between its concrete columns' faces \
                  and loses the thickness of a structural floor on each side that floor covers; a column stops at the floor over it; a floor's forms \
-                 are its soffit net of what carries it and its free edges. A steel section is weighed under Weight and is not here. `path` writes \
+                 are its soffit net of what carries it and its free edges. The concrete is the core's alone: a structural column's or beam's \
+                 finish layers are their own items in `finishes`, face by face in the last phase. A steel section is weighed under Weight and is not here. `path` writes \
                  the rows as a .csv or an .xlsx workbook. Reads the project; changes nothing. Returns rows (level, category, value with `by`, \
-                 count, volume_m3, formwork_m2, rebar_kg, rebar_ratio, formwork_ratio), levels (the same per level, with its id), total and \
+                 count, volume_m3, formwork_m2, rebar_kg, rebar_ratio, formwork_ratio), levels (the same per level, with its id), total, finishes \
+                 (level, category, side, material, function, thickness, demolished, count, area_m2, volume_m3) and \
                  notes. `schedule` with `template` \"materials_summary\" makes the same, without `by`, as a schedule in the project",
         run: quantities::quantities,
         keywords: &[],
@@ -2339,8 +2342,9 @@ pub static ALL: &[Command] = &[
         "takeoff",
         ui_msg!("Material Takeoff"),
         &[],
-        "{id?, name?, category?, categories?: [wall, floor, roof, ceiling], by?: material|layer|type, waste?: percent, level?, path?} \
-         a material takeoff: the layers of the walls, floors, roofs and ceilings of `categories` (none: all four) in rows, each \
+        "{id?, name?, category?, categories?: [wall, floor, roof, ceiling, structuralcolumn, beam], by?: material|layer|type, waste?: percent, level?, path?} \
+         a material takeoff: the layers of the walls, floors, roofs and ceilings of `categories` (none: all six) in rows, and a clad \
+         structural column's or beam's finish layers in the last phase, each face its own row (`side`), each \
          material's net area (`area_m2`), volume (`volume_m3`) and mass (`mass_kg`, by its density or, for a sheet, its mass per m²) \
          and the measure it is bought in with `waste` percent added (`total`, `unit`). `by` groups them: `material` sums the whole \
          project by material, `layer` by material, thickness and function, `type` by each construction type's layers. `level` counts \
@@ -2351,7 +2355,7 @@ pub static ALL: &[Command] = &[
          volume and mass, and its row has no area. Without `id` or an existing `name` it \
          makes the view, which goes on a sheet with `place` and prints as a schedule; the rows are worked out from the model each time \
          it is drawn, so an edit changes them. `path` writes the rows as a .csv, or an .xlsx workbook for a path ending .xlsx. Returns \
-         id, name, categories, by, waste, columns, rows (level, category, type, material, thickness, function, area_m2, volume_m3, \
+         id, name, categories, by, waste, columns, rows (level, category, side, type, material, thickness, function, area_m2, volume_m3, \
          mass_kg, waste, total, unit, note, ids), totals and warnings",
         takeoff,
         Files::Conditional,
@@ -2710,6 +2714,13 @@ pub static ALL: &[Command] = &[
          its end (the same: level), for a single segment; `start_extension` and `end_extension` (mm, signed) extend or cut back \
          each physical end from its trimmed cap while leaving the analytical line unchanged; `system` names the system it belongs to. It slopes up to 75°",
         beam,
+    ),
+    edit(
+        "member_composition",
+        ui_msg!("Beam and Column Composition"),
+        &[],
+        "{id, phase?, side?, layers?, sides?, clear?} reads or changes the finish layers of a structural column or a beam in one phase, per side, without replacing the element. `phase` defaults to the session's current phase, or the project's last phase. A column's sides are left|right|front|back in its own frame, as paint names them; a beam's are left|right by its start-to-end direction and bottom, its soffit — never its top. With `side` and `layers` (the complete list for that side, from the structural face outward: [{function?, material, thickness, demolished?}]) that side is set in that phase's snapshot, the other sides keeping what stands there; `sides: {left: [layers], …}` sets several at once, as applying one finish to every side does. Finishes only: the section is the structure and no snapshot adjusts it. A face held against a wall or a floor in that phase is offered no finish and is refused; demolish what holds it and the finish goes on in the phase the face stands free. A layer with `demolished: true` stands in that phase at its real thickness, drawn with the demolished override, and is gone from later phases. `clear: true` removes that phase's snapshot, the member inheriting the earlier one again. Omit `layers`/`sides` to read. Returns id, phase, each side's layers and which sides are held, and the history",
+        member_composition,
     ),
     edit(
         "strip_footing",
@@ -11699,7 +11710,7 @@ fn takeoff(s: &mut Session, p: &Value) -> R {
     let m = &s.model;
     let found = found_takeoff(c, m, p)?;
     let mut spec = found.as_ref().map(|(_, sc)| sc.takeoff.clone().unwrap_or_default()).unwrap_or_default();
-    // What it counts: `category` names one, `categories` a list; none, all four, and on an existing takeoff what it has.
+    // What it counts: `category` names one, `categories` a list; none, all six, and on an existing takeoff what it has.
     let mut named: Option<Vec<String>> = None;
     if let Some(v) = p.get("categories").filter(|v| !absent(Some(v))) {
         let list = v
@@ -20513,6 +20524,166 @@ fn floor_composition_reply(s: &Session, id: Id, phase: &str) -> R {
         "history": floor.compositions}))
 }
 
+/// `member_composition`: a structural column's or a beam's finish layers in one phase, per
+/// side, as `floor_composition` is a floor's. Reading answers what stands there; writing sets
+/// one side (or several) in that phase's snapshot, the other sides keeping what stands.
+fn member_composition(s: &mut Session, p: &Value) -> R {
+    let c = "member_composition";
+    only(c, p, &["id", "phase", "side", "layers", "sides", "clear"])?;
+    let id_value = p.get("id").ok_or_else(|| bad(c, "`id` is required"))?;
+    let id = element_id(c, &s.model, id_value)?;
+    let e = s.model.elements.get(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
+    if let Some(why) = s.model.member_finish_refusal_at(id, e) {
+        return Err(bad(c, why));
+    }
+    let sides = s.model.member_sides(e);
+    let phase = name_opt(c, p, "phase")?
+        .or_else(|| s.phase.clone())
+        .unwrap_or_else(|| s.model.phases.last().cloned().unwrap_or_else(|| "New Construction".into()));
+    if !s.model.phases.iter().any(|n| n == &phase) {
+        return Err(bad(c, format!("unknown phase `{phase}`; project phases: {}", s.model.phases.join(", "))));
+    }
+    // What is being set: one side with `layers`, or several with `sides`.
+    let mut setting: Vec<(MemberSide, Vec<Layer>)> = Vec::new();
+    if let Some(value) = p.get("sides") {
+        let object = value.as_object().ok_or_else(|| bad(c, "`sides` is {side: [layers]}"))?;
+        for (word, layers) in object {
+            let side = MemberSide::parse(word).filter(|side| sides.contains(side)).ok_or_else(|| {
+                bad(
+                    c,
+                    format!(
+                        "`{word}` is not a side of this {}; its sides are {}",
+                        e.category(),
+                        sides.iter().map(|s| s.word()).collect::<Vec<_>>().join(", ")
+                    ),
+                )
+            })?;
+            setting.push((side, read_member_layers(c, layers)?));
+        }
+    }
+    if p.get("layers").is_some() {
+        let word = name_opt(c, p, "side")?.ok_or_else(|| bad(c, "`side` says which side `layers` sets"))?;
+        let side = MemberSide::parse(&word).filter(|side| sides.contains(side)).ok_or_else(|| {
+            bad(
+                c,
+                format!(
+                    "`{word}` is not a side of this {}; its sides are {}",
+                    e.category(),
+                    sides.iter().map(|s| s.word()).collect::<Vec<_>>().join(", ")
+                ),
+            )
+        })?;
+        setting.push((side, read_member_layers(c, &p["layers"])?));
+    }
+    let clear = match p.get("clear") {
+        None | Some(Value::Null) | Some(Value::Bool(false)) => false,
+        Some(Value::Bool(true)) => true,
+        Some(_) => return Err(bad(c, "`clear` is true or false")),
+    };
+    if clear && !setting.is_empty() {
+        return Err(bad(c, "`clear` removes the phase's snapshot; give it alone, without `layers` or `sides`"));
+    }
+    if p.get("side").is_some() && p.get("layers").is_none() {
+        return Err(bad(c, "`side` says which side `layers` sets; give `layers` with it, or neither to read"));
+    }
+    {
+        let mut seen = std::collections::BTreeSet::new();
+        if let Some((side, _)) = setting.iter().find(|(side, _)| !seen.insert(*side)) {
+            return Err(bad(c, format!("the {} side is set twice; set it once", side.word())));
+        }
+    }
+    if !setting.is_empty() || clear {
+        let held = s.model.member_held_sides(id, Some(&phase));
+        for (side, layers) in &setting {
+            if !layers.is_empty() && held.contains(side) {
+                return Err(bad(
+                    c,
+                    format!(
+                        "the {} side is held against a wall or a floor in phase `{phase}` and takes no finish there; \
+                         demolish what holds it and set the finish in the phase the face stands free",
+                        side.word()
+                    ),
+                ));
+            }
+        }
+        // The snapshot for this phase starts from what stands there, so setting one side
+        // leaves the others as they are; applying what already stands writes no snapshot.
+        let standing: Vec<(MemberSide, Vec<Layer>)> =
+            sides.iter().map(|side| (*side, s.model.member_layers_at(e, Some(&phase), *side).into_owned())).collect();
+        let mut next = standing.clone();
+        for (side, layers) in setting {
+            if let Some(slot) = next.iter_mut().find(|(s, _)| *s == side) {
+                slot.1 = layers;
+            }
+        }
+        let same = |a: &[Layer], b: &[Layer]| {
+            a.len() == b.len()
+                && a.iter().zip(b).all(|(a, b)| {
+                    a.function == b.function && a.material == b.material && a.thickness == b.thickness && a.demolished == b.demolished
+                })
+        };
+        let unchanged = next.iter().zip(&standing).all(|((_, a), (_, b))| same(a, b));
+        if clear || !unchanged {
+            let phases = s.model.phases.clone();
+            let m = s.model_mut();
+            let compositions = match m.elements.get_mut(id) {
+                Some(Element::StructuralColumn(col)) => &mut col.compositions,
+                Some(Element::Beam(r)) => &mut r.compositions,
+                _ => return Err(bad(c, format!("no structural column or beam {id}"))),
+            };
+            if clear {
+                compositions.retain(|snapshot| snapshot.phase != phase);
+            } else {
+                let composition = MemberComposition {
+                    phase: phase.clone(),
+                    sides: next
+                        .into_iter()
+                        .filter(|(_, layers)| !layers.is_empty())
+                        .map(|(side, layers)| crate::model::SideComposition { side, layers })
+                        .collect(),
+                };
+                MemberComposition::set(compositions, &phases, composition).map_err(|e| bad(c, e))?;
+            }
+        }
+    }
+    member_composition_reply(s, id, &phase)
+}
+
+fn read_member_layers(c: &str, value: &Value) -> Result<Vec<Layer>, String> {
+    // A layer that says no function is a finish: that is what a member composition holds.
+    let mut value = value.clone();
+    if let Some(list) = value.as_array_mut() {
+        for layer in list {
+            if let Some(object) = layer.as_object_mut() {
+                object.entry("function").or_insert_with(|| json!("finish"));
+            }
+        }
+    }
+    let layers: Vec<Layer> = serde_json::from_value(value).map_err(|e| bad(c, format!("`layers` must be a list of layer objects: {e}")))?;
+    if layers.len() > crate::model::MAX_LAYERS {
+        return Err(bad(c, format!("a side holds at most {} layers", crate::model::MAX_LAYERS)));
+    }
+    for layer in &layers {
+        if let Some(why) = member_finish::layer_refusal(layer) {
+            return Err(bad(c, why));
+        }
+    }
+    Ok(layers)
+}
+
+/// What `member_composition` answers: each side's layers as they stand in `phase`, which sides
+/// are held there, and the history.
+fn member_composition_reply(s: &Session, id: Id, phase: &str) -> R {
+    let c = "member_composition";
+    let m = &s.model;
+    let e = m.elements.get(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
+    let sides: serde_json::Map<String, Value> =
+        m.member_sides(e).iter().map(|side| (side.word().to_string(), json!(m.member_layers_at(e, Some(phase), *side)))).collect();
+    let held: Vec<&str> = m.member_held_sides(id, Some(phase)).iter().map(|side| side.word()).collect();
+    Ok(json!({"id": id, "phase": phase, "category": e.category(), "sides": sides, "held": held,
+        "history": m.member_compositions(e)}))
+}
+
 fn ceiling(s: &mut Session, p: &Value) -> R {
     let c = "ceiling";
     let m = &s.model;
@@ -26308,6 +26479,7 @@ fn column_refamilied(s: &mut Session, p: &Value) -> Result<Option<Value>, String
                     top_offset: cp.top_offset,
                     attach_top: None,
                     attach_base: None,
+                    compositions: Vec::new(),
                 })
             }
             _ => continue,
@@ -26382,6 +26554,7 @@ pub fn stood_of(m: &Model, p: &Value, category: &str) -> Result<Element, String>
             attach_top: None,
             attach_base: None,
             room_bounding: true,
+            compositions: Vec::new(),
         };
         return Ok(Element::Footing(col));
     }
@@ -26400,6 +26573,7 @@ pub fn stood_of(m: &Model, p: &Value, category: &str) -> Result<Element, String>
         top_offset: num(c, p, "top_offset")?.unwrap_or(0.0),
         attach_top: id_opt(c, p, "attach_top")?,
         attach_base: id_opt(c, p, "attach_base")?,
+        compositions: Vec::new(),
     };
     Ok(if category == "column" { Element::Column(col) } else { Element::StructuralColumn(col) })
 }
@@ -27569,6 +27743,7 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
                         slope_arrow,
                         follow,
                         drip,
+                        compositions: Vec::new(),
                     },
                 )
             }

@@ -20,7 +20,7 @@ use bimcraft_core::flips::FlipWay;
 use bimcraft_core::key_tables as core_key_tables;
 use bimcraft_core::library::Kind as LibKind;
 use bimcraft_core::model::{
-    Element, Flips, Function, Guid, Id, Layer, Location, Model, ParameterKind, ProjectParameter, RoomArea, Scope, WallArea,
+    Element, Flips, Function, Guid, Id, Layer, Location, MemberSide, Model, ParameterKind, ProjectParameter, RoomArea, Scope, WallArea,
 };
 use bimcraft_core::photos;
 use bimcraft_core::ready_made;
@@ -3666,12 +3666,17 @@ impl BimApp {
             Subject::Element(id) if matches!(model.elements.get(id), Some(Element::Floor(_))) => Some(id),
             _ => None,
         };
+        let member_id = match subject {
+            Subject::Element(id) if matches!(model.elements.get(id), Some(Element::StructuralColumn(_) | Element::Beam(_))) => Some(id),
+            _ => None,
+        };
         ui.horizontal(|ui| {
             if categories.len() < 2 {
                 ui.label(&filter);
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if floor_id.is_none() && ui.add_enabled(self.can_edit_type(), Button::new(t("Edit Type"))).clicked() {
+                if floor_id.is_none() && member_id.is_none() && ui.add_enabled(self.can_edit_type(), Button::new(t("Edit Type"))).clicked()
+                {
                     self.edit_type();
                 }
                 // Of several categories, the filter is a drop-down of them, as Revit's is: one picked is what the palette shows
@@ -3702,11 +3707,24 @@ impl BimApp {
                 }
             });
         });
-        if let Some(id) = floor_id {
+        if floor_id.is_some() || member_id.is_some() {
             ui.horizontal(|ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.button(t("Edit Instance Composition…")).clicked() {
+                    if let Some(id) = floor_id
+                        && ui.button(t("Edit Instance Composition…")).clicked()
+                    {
                         self.open_floor_instance_composition(ui.ctx(), &model, id);
+                    }
+                    if let Some(id) = member_id {
+                        let refusal = model.elements.get(id).and_then(|e| model.member_finish_refusal_at(id, e));
+                        let button = ui.add_enabled(refusal.is_none(), Button::new(t("Edit Instance Composition…")));
+                        let button = match &refusal {
+                            Some(why) => button.on_hover_text(why.as_str()),
+                            None => button,
+                        };
+                        if button.clicked() {
+                            self.open_member_instance_composition(ui.ctx(), &model, id);
+                        }
                     }
                     if ui.add_enabled(self.type_subject().is_some(), Button::new(t("Edit Type"))).clicked() {
                         self.edit_type();
@@ -3819,6 +3837,11 @@ impl BimApp {
             && matches!(model.elements.get(id), Some(Element::Floor(_)))
         {
             self.floor_instance_composition_dialog(ui.ctx(), &model, id);
+        }
+        if let Subject::Element(id) = subject
+            && matches!(model.elements.get(id), Some(Element::StructuralColumn(_) | Element::Beam(_)))
+        {
+            self.member_instance_composition_dialog(ui.ctx(), &model, id);
         }
         ui.add_space(8.0);
         ui.with_layout(Layout::right_to_left(Align::Min), apply);
@@ -4283,6 +4306,294 @@ impl BimApp {
             self.run("floor_composition", json!({"id": id, "phase": phase, "layers": layers, "top_offset": top_offset}));
             ctx.data_mut(|data| data.insert_temp(open_key, false));
         }
+    }
+
+    /// Opens a structural column's or a beam's finish editor, seeded from the side and phase
+    /// the view stands in.
+    fn open_member_instance_composition(&mut self, ctx: &Context, model: &Model, id: Id) {
+        let Some(e) = model.elements.get(id) else { return };
+        if model.member_finish_refusal_at(id, e).is_some() {
+            return;
+        }
+        let phase =
+            self.graphics_now().phase.filter(|p| model.phases.contains(p)).or_else(|| model.phases.last().cloned()).unwrap_or_default();
+        let held = model.member_held_sides(id, Some(&phase));
+        let side = model
+            .member_sides(e)
+            .iter()
+            .copied()
+            .find(|side| !held.contains(side))
+            .unwrap_or_else(|| model.member_sides(e).first().copied().unwrap_or(MemberSide::Left));
+        let layers = model.member_layers_at(e, Some(&phase), side).into_owned();
+        ctx.data_mut(|data| {
+            data.insert_temp(UiId::unique(("member-instance-composition-open", id)), true);
+            data.insert_temp(UiId::unique(("member-instance-composition-phase", id)), phase);
+            data.insert_temp(UiId::unique(("member-instance-composition-side", id)), side.word().to_string());
+            data.insert_temp(UiId::unique(("member-instance-composition-layers", id)), layers);
+            data.insert_temp(UiId::unique(("member-instance-composition-all", id)), false);
+        });
+    }
+
+    /// A modal editor for one member's finish layers, in the floor editor's shape: phase and
+    /// side first, then the side's stack from the structural face outward. A held face is
+    /// named and offered no finish; applying to every side skips the held ones.
+    fn member_instance_composition_dialog(&mut self, ctx: &Context, model: &Model, id: Id) {
+        let Some(e) = model.elements.get(id) else { return };
+        let sides = model.member_sides(e);
+        if sides.is_empty() || model.member_finish_refusal_at(id, e).is_some() {
+            return;
+        }
+        let open_key = UiId::unique(("member-instance-composition-open", id));
+        let phase_key = UiId::unique(("member-instance-composition-phase", id));
+        let side_key = UiId::unique(("member-instance-composition-side", id));
+        let layers_key = UiId::unique(("member-instance-composition-layers", id));
+        let all_key = UiId::unique(("member-instance-composition-all", id));
+        if !ctx.data(|data| data.get_temp::<bool>(open_key)).unwrap_or(false) {
+            return;
+        }
+        let mut phase = ctx
+            .data(|data| data.get_temp::<String>(phase_key))
+            .filter(|p| model.phases.contains(p))
+            .or_else(|| model.phases.last().cloned())
+            .unwrap_or_default();
+        let mut side = ctx
+            .data(|data| data.get_temp::<String>(side_key))
+            .and_then(|word| MemberSide::parse(&word))
+            .filter(|side| sides.contains(side))
+            .unwrap_or(sides[0]);
+        let mut layers = ctx
+            .data(|data| data.get_temp::<Vec<Layer>>(layers_key))
+            .unwrap_or_else(|| model.member_layers_at(e, Some(&phase), side).into_owned());
+        let mut all = ctx.data(|data| data.get_temp::<bool>(all_key)).unwrap_or(false);
+        let held = model.member_held_sides(id, Some(&phase));
+        let (type_name, title, icon) = match e {
+            Element::StructuralColumn(c) => (c.type_name.as_str(), t("Instance Column Composition"), Icon::Column),
+            Element::Beam(r) => (r.type_name.as_str(), t("Instance Beam Composition"), Icon::Beam),
+            _ => return,
+        };
+        let side_label = |side: MemberSide| match side {
+            MemberSide::Left => t("Left"),
+            MemberSide::Right => t("Right"),
+            MemberSide::Front => t("Front"),
+            MemberSide::Back => t("Back"),
+            MemberSide::Bottom => t("Bottom"),
+        };
+        let mut apply = false;
+        let mut cancel = false;
+        let mut clear_snapshot = false;
+        let strong = model.material_priorities;
+        let modal = Modal::new(UiId::unique(("member-instance-composition-window", id)), title)
+            .icon(icon)
+            .width(560.0 + if strong { typeprops::PRIORITY } else { 0.0 })
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(RichText::new(tf("Member ID: {}", &[&id.to_string()])).strong());
+                    ui.label(tf("Type: {} (shared type is not modified)", &[type_name]));
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        ui.label(t("Apply from phase"));
+                        let previous = phase.clone();
+                        egui::ComboBox::from_id_salt(("member-instance-composition-phase", id))
+                            .selected_text(if phase.is_empty() { t("No phase") } else { phase.as_str() })
+                            .show_ui(ui, |ui| {
+                                for candidate in &model.phases {
+                                    ui.selectable_value(&mut phase, candidate.clone(), candidate);
+                                }
+                            });
+                        if previous != phase {
+                            layers = model.member_layers_at(e, Some(&phase), side).into_owned();
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label(t("Side"));
+                        for &candidate in sides {
+                            let label = if held.contains(&candidate) {
+                                format!("{} ({})", side_label(candidate), t("held"))
+                            } else {
+                                side_label(candidate).to_string()
+                            };
+                            if ui.selectable_label(side == candidate, label).clicked() && side != candidate {
+                                side = candidate;
+                                layers = model.member_layers_at(e, Some(&phase), side).into_owned();
+                                }
+                        }
+                    });
+                    if held.contains(&side) {
+                        ui.label(
+                            RichText::new(t(
+                                "This face is held against a wall or a floor in this phase and takes no finish here. Demolish what holds it and set the finish in the phase the face stands free.",
+                            ))
+                            .small()
+                            .color(ui.visuals().error_fg_color),
+                        );
+                    }
+                    let is_custom = model.member_compositions(e).iter().any(|c| c.phase == phase);
+                    ui.label(
+                        RichText::new(if is_custom {
+                            t("Instance-specific composition")
+                        } else {
+                            t("Inherited from an earlier phase until applied")
+                        })
+                        .small()
+                        .color(pal().muted),
+                    );
+                    ui.label(
+                        RichText::new(t("Layers from the structural face outward. The section is the structure and is not adjusted."))
+                            .small()
+                            .color(pal().muted),
+                    );
+                    ui.separator();
+                    if layers.is_empty() {
+                        ui.label(t("No finish layers on this side. Add a layer to clad it."));
+                    }
+                    let mut remove = None;
+                    let mut move_up = None;
+                    let mut move_down = None;
+                    let last = layers.len().saturating_sub(1);
+                    ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                        egui::Grid::new(("member-instance-layers", id))
+                            .num_columns(if strong { 6 } else { 5 })
+                            .striped(true)
+                            .spacing(vec2(8.0, 4.0))
+                            .show(ui, |ui| {
+                                let function = ui.label(RichText::new(t("Function")).color(pal().muted));
+                                let material = ui.label(RichText::new(t("Material")).color(pal().muted));
+                                if strong {
+                                    ui.label(RichText::new(t("Priority")).color(pal().muted));
+                                }
+                                let thickness = ui.label(RichText::new(t("Thickness (mm)")).color(pal().muted));
+                                ui.label(RichText::new(t("Demolish")).color(pal().muted));
+                                ui.label("");
+                                ui.end_row();
+                                for (index, layer) in layers.iter_mut().enumerate() {
+                                    let function_label = |function: Function| match function {
+                                        Function::Structure => t("Structure"),
+                                        Function::Substrate => t("Substrate"),
+                                        Function::Thermal => t("Thermal"),
+                                        Function::Membrane => t("Membrane"),
+                                        Function::Finish => t("Finish"),
+                                    };
+                                    let c = egui::ComboBox::from_id_salt(("member-instance-function", id, index))
+                                        .selected_text(function_label(layer.function))
+                                        .width(110.0)
+                                        .show_ui(ui, |ui| {
+                                            for function in
+                                                [Function::Substrate, Function::Thermal, Function::Membrane, Function::Finish]
+                                            {
+                                                ui.selectable_value(&mut layer.function, function, function_label(function));
+                                            }
+                                        });
+                                    c.response.labelled_by(function.id);
+                                    let c = egui::ComboBox::from_id_salt(("member-instance-material", id, index))
+                                        .selected_text(if layer.material.is_empty() { t("(none)") } else { layer.material.as_str() })
+                                        .width(150.0)
+                                        .show_ui(ui, |ui| {
+                                            ui.selectable_value(&mut layer.material, String::new(), t("(none)"));
+                                            for material in model.materials.keys() {
+                                                ui.selectable_value(&mut layer.material, material.clone(), material);
+                                            }
+                                        });
+                                    c.response.labelled_by(material.id);
+                                    if strong {
+                                        typeprops::priority_label(ui, model, &layer.material, bimcraft_core::priority::UNSET);
+                                    }
+                                    ui.add_sized(
+                                        [70.0, 20.0],
+                                        egui::DragValue::new(&mut layer.thickness).speed(0.5).range(0.0..=5000.0),
+                                    )
+                                    .labelled_by(thickness.id);
+                                    let demolish = if layer.demolished {
+                                        RichText::new(t("Demolish")).color(ui.visuals().error_fg_color).strong()
+                                    } else {
+                                        RichText::new(t("Demolish")).color(pal().muted)
+                                    };
+                                    ui.push_id(("member-instance-demolish", id, index), |ui| {
+                                        ui.checkbox(&mut layer.demolished, demolish)
+                                    })
+                                    .inner
+                                    .on_hover_text(t("Demolished in this phase: shown in red here, gone from the next phase"));
+                                    ui.horizontal(|ui| {
+                                        if ui.add_enabled(index > 0, egui::Button::new("↑").small()).on_hover_text(t("Move layer up")).clicked() {
+                                            move_up = Some(index);
+                                        }
+                                        if ui
+                                            .add_enabled(index < last, egui::Button::new("↓").small())
+                                            .on_hover_text(t("Move layer down"))
+                                            .clicked()
+                                        {
+                                            move_down = Some(index);
+                                        }
+                                        if ui.button(t("Remove")).clicked() {
+                                            remove = Some(index);
+                                        }
+                                    });
+                                    ui.end_row();
+                                }
+                            });
+                    });
+                    if let Some(index) = remove.filter(|i| *i < layers.len()) {
+                        layers.remove(index);
+                    }
+                    if let Some(index) = move_up.filter(|i| *i > 0 && *i < layers.len()) {
+                        layers.swap(index, index - 1);
+                    }
+                    if let Some(index) = move_down.filter(|i| *i + 1 < layers.len()) {
+                        layers.swap(index, index + 1);
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.button(t("Add Layer")).clicked() {
+                            let material = model.materials.keys().next().cloned().unwrap_or_else(|| "New Material".into());
+                            layers.push(Layer { function: Function::Finish, material, thickness: 10.0, ..Default::default() });
+                        }
+                        if ui.button(t("Clear this side")).clicked() {
+                            layers.clear();
+                        }
+                        if is_custom && ui.button(t("Remove this phase's snapshot")).clicked() {
+                            clear_snapshot = true;
+                        }
+                    });
+                    ui.checkbox(&mut all, t("Apply to all sides"));
+                    if all && !held.is_empty() {
+                        ui.label(
+                            RichText::new(t("Held sides are skipped: they take no finish in this phase.")).small().color(pal().muted),
+                        );
+                    }
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                        apply = ui.add(crate::popup::primary(t("Apply to this phase"))).clicked();
+                    });
+                });
+            });
+        if modal.should_close() {
+            cancel = true;
+        }
+        let mut done = cancel;
+        if clear_snapshot && !phase.is_empty() {
+            done = self.run("member_composition", json!({"id": id, "phase": phase, "clear": true})).is_some();
+        } else if apply && !phase.is_empty() {
+            let params = if all {
+                let sides: serde_json::Map<String, Value> = sides
+                    .iter()
+                    .filter(|candidate| !held.contains(candidate))
+                    .map(|candidate| (candidate.word().to_string(), json!(layers)))
+                    .collect();
+                json!({"id": id, "phase": phase, "sides": sides})
+            } else {
+                json!({"id": id, "phase": phase, "side": side.word(), "layers": layers})
+            };
+            done = self.run("member_composition", params).is_some();
+        }
+        ctx.data_mut(|data| {
+            data.insert_temp(open_key, !done);
+            if !done {
+                data.insert_temp(phase_key, phase);
+                data.insert_temp(side_key, side.word().to_string());
+                data.insert_temp(layers_key, layers);
+                data.insert_temp(all_key, all);
+            }
+        });
     }
 
     /// The slope of the floors the palette shows: a short section of the slab at its angle from its slope arrow's tail, the

@@ -2016,6 +2016,18 @@ impl crate::model::Element {
                 c.names_mut(sink);
             }
         }
+        // What a structural column or a beam is finished with from a phase on, likewise
+        // (and a snapshot a file holds on anything else, so its names are not lost either).
+        if let Some(x) = self.column_mut() {
+            for c in &mut x.compositions {
+                c.names_mut(sink);
+            }
+        }
+        if let Some(x) = self.run_mut() {
+            for c in &mut x.compositions {
+                c.names_mut(sink);
+            }
+        }
         let f: &mut dyn FnMut(&Kind, &mut String) = &mut |k, n| sink(Slot::PLAIN, k, n);
         let category = self.category().to_string();
         // The materials its imported shape is drawn in.

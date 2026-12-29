@@ -374,6 +374,7 @@ pub mod material_use;
 #[cfg(test)]
 mod material_use_tests;
 pub mod materials;
+pub mod member_finish;
 pub mod memory;
 pub mod mesh_in;
 #[cfg(test)]

@@ -1616,8 +1616,8 @@ pub(crate) struct Phased {
     pub(crate) omitted: BTreeSet<Id>,
     /// The shafts that cut nothing in it ([`shafts_not_cutting`]).
     pub(crate) shafts: BTreeSet<Id>,
-    /// The phase its floors' compositions are read in: the last at or before the view's in which any floor's changes, so that
-    /// views of phases between two changes share. None where no floor has one of its own.
+    /// The phase its floors' and members' compositions are read in: the last at or before the view's in which any of them
+    /// changes, so that views of phases between two changes share. None where none has one of its own.
     pub(crate) phase: Option<String>,
 }
 
@@ -1641,7 +1641,7 @@ impl Phased {
 
 /// [`Phased::phase`] of a view of graphics `own`.
 fn composed_phase(m: &Model, own: &Graphics) -> Option<String> {
-    let changes: BTreeSet<usize> = m
+    let mut changes: BTreeSet<usize> = m
         .composed_floors()
         .into_iter()
         .filter_map(|id| match m.elements.get(id) {
@@ -1650,6 +1650,18 @@ fn composed_phase(m: &Model, own: &Graphics) -> Option<String> {
         })
         .flatten()
         .collect();
+    // A member's finish likewise, and the phase after a demolished layer's, where it is gone
+    // with no snapshot of its own written there.
+    for e in m.elements.values() {
+        for c in m.member_compositions(e) {
+            if let Some(at) = crate::phasing::index(m, &c.phase) {
+                changes.insert(at);
+                if c.sides.iter().flat_map(|s| &s.layers).any(|l| l.demolished) {
+                    changes.insert(at + 1);
+                }
+            }
+        }
+    }
     if changes.is_empty() {
         return None;
     }

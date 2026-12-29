@@ -682,7 +682,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// (`Model::material_priorities`), and what a column's and a footing's type is made of (`ColumnType::material`); a build that
 /// reads up to 57 would lose them on save, and draw every element whole. A file of 57 needs no step: it holds none of them, and
 /// its project has the cutting off.
-pub const FORMAT: u32 = 58;
+///
+/// 59: a structural column or a beam may carry finish layers per side and phase (`MemberComposition` on
+/// `Column::compositions` / `Run::compositions`); a build that reads up to 58 would leave them out and lose them on save.
+/// A file of 58 holds none and needs no step.
+pub const FORMAT: u32 = 59;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -1668,6 +1672,128 @@ impl FloorComposition {
         let FloorComposition { phase: _, layers, top_offset: _, framing } = self;
         crate::names::layers(layers, crate::names::Written::Name, f);
         crate::names::type_of("framing", framing, crate::names::Slot::by_name("framing"), f);
+    }
+}
+
+/// A named side of a structural column or a beam, in the element's own frame, as paint names a column's faces:
+/// a column's `right` faces along its angle and its `back` square to it counter-clockwise (`front` and `left`
+/// opposite); a beam's `left` is to the left of its start-to-end direction, its `right` opposite, and its
+/// `bottom` is its soffit. A beam's top takes no finish: it stands against the floor over it. The name is the
+/// identity: mirroring or redrawing a beam the other way does not move a finish to the other physical side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MemberSide {
+    Left,
+    Right,
+    Front,
+    Back,
+    Bottom,
+}
+
+impl MemberSide {
+    /// A structural column's sides, in the order an editor lists them.
+    pub const COLUMN: [MemberSide; 4] = [MemberSide::Left, MemberSide::Right, MemberSide::Front, MemberSide::Back];
+    /// A beam's sides: its two faces and its soffit, never its top.
+    pub const BEAM: [MemberSide; 3] = [MemberSide::Left, MemberSide::Right, MemberSide::Bottom];
+
+    /// Its name, as a project file and a command write it.
+    pub fn word(self) -> &'static str {
+        match self {
+            MemberSide::Left => "left",
+            MemberSide::Right => "right",
+            MemberSide::Front => "front",
+            MemberSide::Back => "back",
+            MemberSide::Bottom => "bottom",
+        }
+    }
+
+    /// The side `word` names, if it names one.
+    pub fn parse(word: &str) -> Option<MemberSide> {
+        [MemberSide::Left, MemberSide::Right, MemberSide::Front, MemberSide::Back, MemberSide::Bottom]
+            .into_iter()
+            .find(|side| side.word() == word)
+    }
+}
+
+/// One side's finish build-up in a [`MemberComposition`]: layers from the structural face outward, so the
+/// first lies against the core and the last is the finished face. Finishes only: the section is the core and
+/// a snapshot never adjusts it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SideComposition {
+    pub side: MemberSide,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layers: Vec<Layer>,
+}
+
+/// A structural column's or a beam's finish build-up from one project phase on, per side: the member's
+/// snapshot, as [`FloorComposition`] is a floor's. A side it does not name is bare from that phase on. A
+/// layer marked `demolished` stands in this phase at its real thickness, drawn with the demolished
+/// override, and is gone from later phases whether or not a new snapshot is written there; writing one
+/// there that carries a like layer again is a new finish, and stands.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MemberComposition {
+    /// The exact project phase name at which this composition becomes effective.
+    pub phase: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sides: Vec<SideComposition>,
+}
+
+impl MemberComposition {
+    /// The names it holds of library entries, held in a file as they are.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        for side in &mut self.sides {
+            crate::names::layers(&mut side.layers, crate::names::Written::Name, f);
+        }
+    }
+
+    /// The snapshot in force in `phase` among `compositions`: the latest made at or before it, none before
+    /// the first.
+    pub fn snapshot_at<'a>(compositions: &'a [MemberComposition], phases: &[String], phase: &str) -> Option<&'a MemberComposition> {
+        let at = phases.iter().position(|p| p == phase)?;
+        compositions
+            .iter()
+            .filter_map(|c| phases.iter().position(|p| p == &c.phase).map(|i| (i, c)))
+            .filter(|(i, _)| *i <= at)
+            .max_by_key(|(i, _)| *i)
+            .map(|(_, c)| c)
+    }
+
+    /// `side`'s layers as they stand in `phase`: the snapshot in force there, a demolished layer standing
+    /// in its own phase and gone from later ones. Empty where no snapshot applies or the side is bare.
+    pub fn layers_at<'a>(
+        compositions: &'a [MemberComposition],
+        phases: &[String],
+        phase: &str,
+        side: MemberSide,
+    ) -> std::borrow::Cow<'a, [Layer]> {
+        let Some(snapshot) = Self::snapshot_at(compositions, phases, phase) else {
+            return std::borrow::Cow::Borrowed(&[]);
+        };
+        let Some(layers) = snapshot.sides.iter().find(|s| s.side == side).map(|s| &s.layers[..]) else {
+            return std::borrow::Cow::Borrowed(&[]);
+        };
+        if snapshot.phase == phase || !layers.iter().any(|l| l.demolished) {
+            std::borrow::Cow::Borrowed(layers)
+        } else {
+            std::borrow::Cow::Owned(layers.iter().filter(|l| !l.demolished).cloned().collect())
+        }
+    }
+
+    /// Adds or replaces the complete snapshot for one phase in `compositions`, preserving every other phase.
+    pub fn set(compositions: &mut Vec<MemberComposition>, phases: &[String], composition: MemberComposition) -> Result<(), String> {
+        let at = phases
+            .iter()
+            .position(|p| p == &composition.phase)
+            .ok_or_else(|| format!("unknown member composition phase `{}`", composition.phase))?;
+        if let Some(existing) = compositions.iter_mut().find(|c| c.phase == composition.phase) {
+            *existing = composition;
+        } else {
+            compositions.push(composition);
+        }
+        compositions.sort_by_key(|c| phases.iter().position(|p| p == &c.phase).unwrap_or(at));
+        Ok(())
     }
 }
 
@@ -4007,6 +4133,10 @@ pub struct Column {
     /// while it is the element it was drawn for; once it is edited, it is drawn from its own geometry again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub imported: Option<ImportedShape>,
+    /// Finish layers per side and phase ([`MemberComposition`]). A structural column's only: an architectural
+    /// column and a footing carry none. Empty, it is bare in every phase exactly as before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub compositions: Vec<MemberComposition>,
 }
 
 /// Which line of a run's section its heights are: the top of it, its middle, or its bottom.
@@ -4106,6 +4236,10 @@ pub struct Run {
     /// A curb's line, where it is more than one straight stretch drawn free ([`CurbLine`]). Only a curb has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub curb: Option<Box<CurbLine>>,
+    /// Finish layers per side and phase ([`MemberComposition`]). A beam's only; every other run carries none.
+    /// Empty, it is bare in every phase exactly as before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub compositions: Vec<MemberComposition>,
 }
 
 /// What a curb's line is past its run's two ends ([`crate::site::curb`]): the points it bends at, and the edges of a host it
@@ -12257,7 +12391,8 @@ impl Model {
     }
 
     /// The outlines of the columns (and structural columns) that bound the rooms of `level`: Room Bounding on, standing at
-    /// the level's Computation Height.
+    /// the level's Computation Height. A structural column bounds by its finished face in the last phase, as a wall bounds
+    /// by its layers: a room has no phase of its own, so the last phase is the one it is read in.
     pub fn bounding_columns(&self, level: impl Key) -> Vec<Vec<P2>> {
         let level = self.guid(level);
         let z = self.elevation(level) + self.level(level).map_or(CUT_HEIGHT, |l| l.computation_height);
@@ -12282,7 +12417,7 @@ impl Model {
         ids.into_iter()
             .filter_map(|id| self.elements.get(id))
             .filter(|e| matches!(e, Element::Column(c) | Element::StructuralColumn(c) if c.room_bounding && self.column_spans(e, z)))
-            .map(|e| self.column_outline(e))
+            .map(|e| self.column_finished_outline(e, None))
             .filter(|o| o.len() >= 3)
             .collect()
     }
@@ -17342,6 +17477,62 @@ impl Model {
                             "floor {id}'s composition for phase `{}` names material `{}`, which the project no longer has",
                             c.phase, layer.material
                         ));
+                    }
+                }
+            }
+        }
+        // A member finish snapshot likewise, and one on a member that takes no finish (a file
+        // written by hand, or a type since made round): it never applies until it is fixed.
+        for (id, e) in self.elements.iter() {
+            let compositions = match (e.column(), e.run()) {
+                (Some(c), _) if !c.compositions.is_empty() => &c.compositions,
+                (_, Some(r)) if !r.compositions.is_empty() => &r.compositions,
+                _ => continue,
+            };
+            if compositions.is_empty() {
+                continue;
+            }
+            if let Some(why) = self.member_finish_refusal(e) {
+                out.push(format!("{} {id} carries finish layers it cannot use: {why}", e.category()));
+            }
+            let mut seen: BTreeSet<&str> = BTreeSet::new();
+            for c in compositions {
+                if !self.phases.iter().any(|p| p == &c.phase) {
+                    out.push(format!(
+                        "{} {id} has a finish composition for phase `{}`, which the project no longer has: it never applies",
+                        e.category(),
+                        c.phase
+                    ));
+                }
+                if !seen.insert(c.phase.as_str()) {
+                    out.push(format!(
+                        "{} {id} has two finish compositions for phase `{}`: only the later one in the file can apply",
+                        e.category(),
+                        c.phase
+                    ));
+                }
+                for side in &c.sides {
+                    if !self.member_sides(e).contains(&side.side) {
+                        out.push(format!(
+                            "{} {id}'s finish composition for phase `{}` names side `{}`, which it does not have",
+                            e.category(),
+                            c.phase,
+                            side.side.word()
+                        ));
+                    }
+                    for layer in &side.layers {
+                        if let Some(why) = crate::member_finish::layer_refusal(layer) {
+                            out.push(format!("{} {id}'s {} finish for phase `{}`: {why}", e.category(), side.side.word(), c.phase));
+                        }
+                        if !layer.material.is_empty() && !self.materials.contains_key(&layer.material) {
+                            out.push(format!(
+                                "{} {id}'s {} finish for phase `{}` names material `{}`, which the project no longer has",
+                                e.category(),
+                                side.side.word(),
+                                c.phase,
+                                layer.material
+                            ));
+                        }
                     }
                 }
             }

@@ -3922,6 +3922,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             top_offset: 0.0,
             attach_top: None,
             attach_base: None,
+            compositions: Vec::new(),
         };
         let cid = m.insert(make(column));
         from.insert(cid, who(id));
@@ -4062,6 +4063,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             join: true,
             system,
             params: Default::default(),
+            compositions: Vec::new(),
         };
         let Some(made) = Element::of_run(category, run) else { continue };
         let rid = m.insert(made);
