@@ -409,8 +409,8 @@ msgid "Copper"
 msgstr "Kupfer"
 
 #: crates/core/src/commands.rs:5174
-#: crates/core/src/commands.rs:29738
-#: crates/core/src/commands.rs:29979
+#: crates/core/src/commands.rs:29757
+#: crates/core/src/commands.rs:29998
 msgid "Copy"
 msgstr "Kopie"
 
@@ -523,7 +523,7 @@ msgstr "Abbruch"
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:29782
+#: crates/core/src/commands.rs:29801
 msgid "Dependent"
 msgstr "Abhängig"
 
@@ -549,7 +549,7 @@ msgid "Desk"
 msgstr "Schreibtisch"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:29374
+#: crates/core/src/commands.rs:29393
 msgid "Detail"
 msgstr ""
 
@@ -620,7 +620,7 @@ msgstr "Doppelflügelig"
 msgid "Down Conductor"
 msgstr "Ableitung"
 
-#: crates/core/src/commands.rs:29445
+#: crates/core/src/commands.rs:29464
 msgid "Drafting"
 msgstr ""
 
@@ -668,9 +668,9 @@ msgstr "Elektro Beleuchtung"
 msgid "Electrical Power"
 msgstr "Elektro Energie"
 
-#: crates/core/src/commands.rs:29084
-#: crates/core/src/commands.rs:29115
-#: crates/core/src/commands.rs:37897
+#: crates/core/src/commands.rs:29103
+#: crates/core/src/commands.rs:29134
+#: crates/core/src/commands.rs:37916
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Ansicht"
@@ -1240,7 +1240,7 @@ msgid "Membrane"
 msgstr "Membran"
 
 #: crates/core/src/commands.rs:8738
-#: crates/core/src/commands.rs:35118
+#: crates/core/src/commands.rs:35137
 #: crates/core/src/curtain.rs:336
 #: crates/core/src/family.rs:5569
 #: crates/core/src/model.rs:12567
@@ -1938,8 +1938,8 @@ msgstr "Estrich"
 msgid "Seat Height"
 msgstr "Sitzhöhe"
 
-#: crates/core/src/commands.rs:28968
-#: crates/core/src/commands.rs:37896
+#: crates/core/src/commands.rs:28987
+#: crates/core/src/commands.rs:37915
 #: crates/core/src/schedule.rs:1892
 #: crates/core/src/schedule.rs:1920
 msgid "Section"
@@ -2349,7 +2349,7 @@ msgstr ""
 msgid "Unit Width"
 msgstr ""
 
-#: crates/core/src/commands.rs:30399
+#: crates/core/src/commands.rs:30418
 msgid "Unnamed"
 msgstr "Unbenannt"
 

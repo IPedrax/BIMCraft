@@ -149,6 +149,49 @@ fn two_kinds_that_would_run_into_each_other_leave_one() {
 }
 
 #[test]
+fn the_usual_post_keeps_its_ends_where_another_kind_would_stand_in_it() {
+    let mut s = Session::new();
+    let corner = json!({"name": "Corner", "width": 120, "stands": ["corners"]});
+    run(&mut s, "type", typed(&[usual(), corner]));
+    for path in [json!([[0, 0], [100, 0], [100, 2000]]), json!([[0, 0], [2000, 0], [2000, 100]])] {
+        let id = railing(&mut s, json!({"path": path, "type": "T"}));
+        let names: Vec<String> = posts(&s, id, RailingPartKind::Post).into_iter().map(|p| p.0).collect();
+        assert_eq!(names, ["Newel", "Newel"], "one at each end, and no corner in either: {path}");
+    }
+}
+
+#[test]
+fn a_post_taken_out_or_moved_by_hand_stays_so_when_another_kind_takes_its_place() {
+    let mut s = Session::new();
+    run(&mut s, "material", json!({"name": "Oak"}));
+    run(&mut s, "type", typed(&[usual()]));
+    let id = railing(&mut s, json!({"path": [[0, 0], [3000, 0]], "type": "T"}));
+    let first = |name: &str| json!({"kind": "post", "name": name, "index": 0});
+    run(&mut s, "railing_part", json!({"id": id, "part": first("Newel"), "exclude": true, "material": "Oak"}));
+    assert_eq!(along(&s, id), named(&[("Newel", 3000)]));
+    run(&mut s, "type", typed(&[usual(), starting()]));
+    assert_eq!(along(&s, id), named(&[("Newel", 3000)]), "taken out, whatever kind stands there");
+    // Without the other kind it is as it was, and with it again too.
+    run(&mut s, "type", typed(&[usual()]));
+    assert_eq!(along(&s, id), named(&[("Newel", 3000)]));
+    run(&mut s, "type", typed(&[usual(), starting()]));
+    // Put back, it is the new kind's; the material was for the other, and waits.
+    let back = run(&mut s, "railing_part", json!({"id": id, "part": first("Starting Newel"), "exclude": false}));
+    assert_eq!(along(&s, id), named(&[("Starting Newel", 0), ("Newel", 3000)]));
+    assert_eq!(back["waiting"].as_array().map(Vec::len), Some(1), "{back}");
+    assert!(parts(&s, id).iter().all(|p| p.material != "Oak"));
+    // Moved, the other kind is moved; a change of its own goes before that.
+    run(&mut s, "type", typed(&[usual()]));
+    run(&mut s, "railing_part", json!({"id": id, "part": first("Newel"), "reset": true}));
+    run(&mut s, "railing_part", json!({"id": id, "part": first("Newel"), "move": 60}));
+    run(&mut s, "type", typed(&[usual(), starting()]));
+    assert_eq!(along(&s, id)[0], ("Starting Newel".to_string(), 60));
+    let own = run(&mut s, "railing_part", json!({"id": id, "part": first("Starting Newel"), "move": 200}));
+    assert_eq!(along(&s, id)[0], ("Starting Newel".to_string(), 200));
+    assert!(own.get("waiting").is_none(), "{own}");
+}
+
+#[test]
 fn a_post_put_by_hand_is_the_usual_one_unless_it_is_named() {
     let mut s = Session::new();
     run(&mut s, "type", typed(&[starting(), usual()]));

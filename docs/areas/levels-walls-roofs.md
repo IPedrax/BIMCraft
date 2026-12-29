@@ -947,7 +947,9 @@ starting again after each post; between, off the steps it lines up with, at most
 the nosing line, not the rail's (which runs higher where it joins two heights). A type has one usual kind of
 post, and others with places of their own (`PostPart.stands`: `start`, `end`, `landings`, `corners`; `railings/posts.rs`), a
 bigger newel at a stair's foot say: each place is one kind's, the usual one stands wherever no other does and alone has a
-spacing, and of two that would run into each other the one at the railing's start or end stays. Balusters are
+spacing, and of two that would run into each other the one at the railing's start or end stays,
+else the one listed first. A post taken out or moved by hand stays so when another kind takes its place (`railings::hand::carried`);
+its height, material and values wait for its own kind. Balusters are
 spread evenly in each bay, or their spacing apart from its start, centre or end (`justify`), moved by `shift`, or one only
 (`single`), or `per_tread` to a tread. Edit Railing asks which as one choice, Space by (Distance, Number per tread, One in each bay;
 `SpaceBy`), and shows only the rows of the one picked. A railing's `flip` mirrors every offset. In plan each part is drawn as it covers the floor, those under the cut

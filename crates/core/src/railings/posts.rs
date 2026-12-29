@@ -26,7 +26,7 @@ pub(super) fn at_start(posts: &[PostPart]) -> Option<&PostPart> {
 }
 
 /// Where each kind of post stands along `line`, by which part it is. Two kinds that would run into each other, or their caps
-/// (`cap`: how wide a post's is), leave one: the one at the railing's start or end, else the one with places of its own.
+/// (`cap`: how wide a post's is), leave one: the one at the railing's start or end, else the one with places of its own, of two such the one listed first.
 pub(super) fn places(
     posts: &[PostPart],
     cap: &dyn Fn(&PostPart) -> f64,
@@ -46,6 +46,12 @@ pub(super) fn places(
         let taken: Vec<PostStand> = PostStand::ALL.into_iter().filter(|x| !p.stands.contains(x)).collect();
         stood.extend(of(p, &taken, &[]).into_iter().map(|s| (i, p, s)));
     }
+    // The usual one's at the ends too, where it has them: no other kind takes those by standing near.
+    let common = usual(posts);
+    if let Some((i, p)) = common.filter(|(_, p)| !p.skip_ends) {
+        let ends = [(PostStand::Start, 0.0), (PostStand::End, len)];
+        stood.extend(ends.into_iter().filter(|(x, _)| !own(posts).any(|(_, q)| q.stands.contains(x))).map(|(_, s)| (i, p, s)));
+    }
     // The ones at the ends first: they stay where they are.
     stood.sort_by_key(|(_, _, s)| *s >= 1.0 && *s <= len - 1.0);
     let mut kept: Vec<(usize, &PostPart, f64)> = Vec::with_capacity(stood.len());
@@ -60,9 +66,9 @@ pub(super) fn places(
         at.sort_by(f64::total_cmp);
         out.push((i, at));
     }
-    if let Some((i, p)) = usual(posts) {
+    if let Some((i, p)) = common {
         let taken: Vec<PostStand> = own(posts).flat_map(|(_, q)| q.stands.iter().copied()).collect();
-        let others: Vec<(f64, f64)> = kept.iter().map(|(_, q, s)| (*s, near(p, q))).collect();
+        let others: Vec<(f64, f64)> = kept.iter().filter(|(j, ..)| *j != i).map(|(_, q, s)| (*s, near(p, q))).collect();
         out.push((i, of(p, &taken, &others)));
     }
     out.sort_by_key(|x| x.0);

@@ -483,11 +483,8 @@ pub fn edited(m: &Model, t: &RailingType, parts: &mut Vec<Part>, edits: &[Railin
         return plain_ones;
     }
     // Each change on the part that is where it was made.
-    let edits: Vec<RailingPartEdit> = hand::resolved(edits, &hand::listed(parts))
-        .into_iter()
-        .zip(edits)
-        .filter_map(|(at, e)| Some(RailingPartEdit { at: at?, ..e.clone() }))
-        .collect();
+    let edits: Vec<RailingPartEdit> =
+        hand::resolved(edits, &hand::listed(parts)).into_iter().zip(edits).filter_map(|(at, e)| Some(hand::carried(e, &at?))).collect();
     parts.retain(|p| !p.gone && !edits.iter().any(|e| e.excluded && e.at == p.at));
     // A family's upright of another height is built again at that height, so its turning keeps its shape.
     for e in edits.iter().filter(|e| !e.excluded) {
@@ -829,9 +826,13 @@ pub fn build(
         let over = rail(&p.top).or(highest.filter(|_| p.top.is_none()));
         over.filter(|r| r.at_posts == AtPosts::Over).map_or(0.0, |r| r.cap)
     };
-    for (pi, rule) in posts::places(&posts, &cap, &line, &stations, &stretches) {
-        let Some(p) = posts.get(pi) else { continue };
-        uprights.extend(hand::posts(hand.parts, (&p.name, &names), &rule, &stretches, len).into_iter().map(|x| (pi, p, x)));
+    let kinds: Vec<(usize, &PostPart, Vec<f64>)> = posts::places(&posts, &cap, &line, &stations, &stretches)
+        .into_iter()
+        .filter_map(|(pi, rule)| Some((pi, posts.get(pi)?, rule)))
+        .collect();
+    let rules: Vec<(&str, Vec<f64>)> = kinds.iter().map(|(_, p, rule)| (p.name.as_str(), rule.clone())).collect();
+    for ((pi, p, _), stands) in kinds.iter().zip(hand::posts(hand.parts, &rules, &names, &stretches, len)) {
+        uprights.extend(stands.into_iter().map(|x| (*pi, *p, x)));
     }
     let mut at_posts: Vec<f64> = uprights.iter().filter(|(_, _, x)| !x.gone).map(|(_, _, x)| x.s).collect();
     at_posts.sort_by(f64::total_cmp);
@@ -1405,9 +1406,9 @@ fn post_places(
         }
     }
     here.sort_by(f64::total_cmp);
-    if others.is_empty() {
-        here.dedup_by(|a, b| (*a - *b).abs() < depth.max(1.0));
-    }
+    // Those of other kinds stay, to space from.
+    let other = |s: f64| others.iter().any(|x| (x.0 - s).abs() < 1e-9);
+    here.dedup_by(|a, b| (*a - *b).abs() < depth.max(1.0) && !other(*a) && !other(*b));
     // Between, at most their spacing apart: off steps the posts are lined up with.
     let mut filled = here.clone();
     for w in here.windows(2) {
