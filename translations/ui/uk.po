@@ -2215,7 +2215,7 @@ msgstr "Вирівняно за вибраними рівнями"
 msgid "Aligned to Selected Views"
 msgstr "Вирівняно за вибраними видами"
 
-#: crates/ui-egui/src/orbit.rs:3836
+#: crates/ui-egui/src/orbit.rs:3839
 msgid "Aligned to wall"
 msgstr ""
 
@@ -4675,7 +4675,7 @@ msgid "Building"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3896
-#: crates/ui-egui/src/orbit.rs:2805
+#: crates/ui-egui/src/orbit.rs:2808
 msgid "Building 3D view…"
 msgstr "Створення тривимірного вигляду…"
 
@@ -6670,7 +6670,7 @@ msgstr "Клацніть стіну або лінію, щоб її розділ�
 msgid "Click a wall to add the sweep to it, or one that has it to take it off."
 msgstr ""
 
-#: crates/ui-egui/src/orbit/openings.rs:202
+#: crates/ui-egui/src/orbit/openings.rs:232
 msgid "Click a wall to place it."
 msgstr "Натисніть стіну, щоб розмістити її."
 
@@ -8967,7 +8967,7 @@ msgid "Cost"
 msgstr "Вартість"
 
 #: crates/ui-egui/src/editor/document.rs:3900
-#: crates/ui-egui/src/orbit.rs:2809
+#: crates/ui-egui/src/orbit.rs:2812
 msgid "Could not fit the 3D view: {}"
 msgstr "Не вдалося вмістити 3D-вид: {}"
 
@@ -16138,7 +16138,7 @@ msgstr "Маєте оглядовий креслення або повʼязан
 msgid "Head Height"
 msgstr "Висота верху"
 
-#: crates/ui-egui/src/orbit/openings.rs:180
+#: crates/ui-egui/src/orbit/openings.rs:210
 msgid "Head Height {}"
 msgstr ""
 
@@ -16539,7 +16539,7 @@ msgid "Home"
 msgstr "Головна"
 
 #: crates/ui-egui/src/footer.rs:388
-#: crates/ui-egui/src/orbit.rs:4541
+#: crates/ui-egui/src/orbit.rs:4544
 msgid "Home View"
 msgstr "Перегляд будинку"
 
@@ -19927,7 +19927,7 @@ msgid "Loaded. Nothing imported yet."
 msgstr "Завантажено. Ще нічого не імпортовано."
 
 #: crates/ui-egui/src/editor/document.rs:4170
-#: crates/ui-egui/src/orbit.rs:3198
+#: crates/ui-egui/src/orbit.rs:3201
 msgid "Loading 3D view onto the card…"
 msgstr "Завантаження 3D-вигляду на картку…"
 
@@ -25522,7 +25522,7 @@ msgstr ""
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "Виберіть кут, край або грань моделі для розміру."
 
-#: crates/ui-egui/src/orbit.rs:4266
+#: crates/ui-egui/src/orbit.rs:4269
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr "Виберіть кут, край або грань моделі для вимірювання."
 
@@ -25531,7 +25531,7 @@ msgid "Pick a curved wall or an arc."
 msgstr "Виберіть вигнуту стіну або дугу."
 
 #: crates/ui-egui/src/orbit/by_camera.rs:215
-#: crates/ui-egui/src/orbit.rs:4193
+#: crates/ui-egui/src/orbit.rs:4196
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Виберіть поверхню стіни, підлоги, стелі чи даху, щоб розмістити його."
 
@@ -32463,7 +32463,7 @@ msgstr "Підвіконня"
 msgid "Sill Height"
 msgstr "Висота підвіконня"
 
-#: crates/ui-egui/src/orbit/openings.rs:189
+#: crates/ui-egui/src/orbit/openings.rs:219
 msgid "Sill Height {}"
 msgstr ""
 
@@ -37821,7 +37821,7 @@ msgstr "Цей вид показує першу фазу, яка нічого н
 msgid "This view's annotation crop hides what you placed: drag its round handles out, or turn Annotation Crop off."
 msgstr ""
 
-#: crates/ui-egui/src/orbit/openings.rs:200
+#: crates/ui-egui/src/orbit/openings.rs:230
 msgid "This wall doesn't face this view: place it in an elevation or a section the wall faces, in a plan or in a 3D view."
 msgstr ""
 
@@ -40461,7 +40461,7 @@ msgstr ""
 msgid "Wall clearance"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:3835
+#: crates/ui-egui/src/orbit.rs:3838
 msgid "Wall clearance {}"
 msgstr ""
 
@@ -41744,7 +41744,7 @@ msgstr "Зомбі"
 #: crates/ui-egui/src/canvas.rs:5252
 #: crates/ui-egui/src/editor/document.rs:2427
 #: crates/ui-egui/src/footer.rs:397
-#: crates/ui-egui/src/orbit.rs:4544
+#: crates/ui-egui/src/orbit.rs:4547
 #: crates/ui-egui/src/view_house.rs:1010
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
@@ -42252,11 +42252,11 @@ msgstr "натиснути на сітку лінії завіси стіни"
 msgid "click on the curtain wall"
 msgstr "натисніть на стіну завіси"
 
-#: crates/ui-egui/src/orbit.rs:4372
+#: crates/ui-egui/src/orbit.rs:4375
 msgid "click on the floor's top"
 msgstr "натисніть на верхній поверх"
 
-#: crates/ui-egui/src/orbit.rs:4238
+#: crates/ui-egui/src/orbit.rs:4241
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr "натиснути на робочу площину, де перегляд не працює"
 
@@ -44184,7 +44184,7 @@ msgstr "{} з {} угору, на {}"
 
 #: crates/ui-egui/src/canvas.rs:10777
 #: crates/ui-egui/src/orbit/gutters.rs:161
-#: crates/ui-egui/src/orbit.rs:3907
+#: crates/ui-egui/src/orbit.rs:3910
 #: crates/ui-egui/src/route_draw.rs:151
 msgid "{} of {} {}"
 msgstr "{} з {} {}"
