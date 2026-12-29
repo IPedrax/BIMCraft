@@ -73,7 +73,7 @@ fn balusters_are_spaced_by_one_choice_that_shows_its_own_rows() {
     assert_eq!(baluster(&h), (0, false));
 }
 
-/// + Post again adds a second kind, at the start, as the usual one is; it is made bigger and stands where it is ticked.
+/// + Post again adds a second post, named as any other; it is as the usual one is, at the start, and stands where it is ticked.
 #[test]
 fn a_second_kind_of_post_is_added_at_the_start_and_stands_where_it_is_ticked() {
     let mut h = app(BOX);
@@ -81,7 +81,7 @@ fn a_second_kind_of_post_is_added_at_the_start_and_stands_where_it_is_ticked() {
     press(&mut h, "+ Post");
     assert!(h.query_by_label("Stands at").is_none(), "the usual post stands everywhere");
     press(&mut h, "+ Post");
-    assert!(h.query_by_label("Start Post").is_some() && h.query_by_label("Stands at").is_some());
+    assert!(h.query_by_label("Post 2").is_some() && h.query_by_label("Stands at").is_some());
     assert!(h.query_by_label("Most space between").is_none() && h.query_by_label("Line up with steps").is_none());
     // Its places are the first four boxes: the one it has stays, as it stands somewhere; another may be ticked.
     let tick = |h: &mut Harness<BimApp>, k: usize| {
@@ -96,14 +96,14 @@ fn a_second_kind_of_post_is_added_at_the_start_and_stands_where_it_is_ticked() {
         posts.iter().filter(|p| p.kind == PostKind::Post).map(|p| (p.name.clone(), p.stands.clone(), p.spacing)).collect()
     };
     let first = ("Post".to_string(), vec![], 1200.0);
-    assert_eq!(kinds(&h), [first.clone(), ("Start Post".to_string(), vec![PostStand::Start, PostStand::Landings], 0.0)]);
+    assert_eq!(kinds(&h), [first.clone(), ("Post 2".to_string(), vec![PostStand::Start, PostStand::Landings], 0.0)]);
     // The next ones take what is left, until nothing is.
     press(&mut h, "+ Post");
     press(&mut h, "Duplicate");
     press(&mut h, "+ Post");
     press(&mut h, "Apply");
     let all = kinds(&h);
-    assert_eq!(all.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["Post", "Start Post", "End Post", "Corner Post"]);
+    assert_eq!(all.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["Post", "Post 2", "Post 3", "Post 4"]);
 }
 
 /// What Edit Railing looks like: `BIMCRAFT_RAILING_DUMP=<folder>` writes it with a rail, a post and a baluster picked, in
@@ -120,7 +120,7 @@ fn edit_railing_screenshots() {
         edit_railing(&mut h);
         press(&mut h, "+ Post");
         press(&mut h, "+ Post");
-        for (pick, name) in [("Top Rail", "rail"), ("Post", "post"), ("Start Post", "start-post"), ("Baluster", "baluster")] {
+        for (pick, name) in [("Top Rail", "rail"), ("Post", "post"), ("Post 2", "post-2"), ("Baluster", "baluster")] {
             press(&mut h, pick);
             h.run_steps(6);
             h.render().unwrap().save(std::path::Path::new(&folder).join(format!("railing-{name}-{look}.png"))).unwrap();
