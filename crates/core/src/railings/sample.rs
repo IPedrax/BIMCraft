@@ -1,17 +1,15 @@
 //! A railing type tried on a stair with a landing, before the type is in the project: what Edit Railing draws its side view
-//! from. The stair is a plain one of two flights with a landing between them, straight on, added to a copy of the project
-//! (never the project itself), so the type's profiles, families and materials are all there and the railing is built by
-//! [`parts`], as one drawn on a real stair is.
+//! from. The stair is a plain one of two flights with a landing between them, straight on, in a project of its own (never
+//! the user's), which is given the user's families and materials, so the type's profiles and balusters are all there, and
+//! the railing is built by [`parts`], as one drawn on a real stair is.
 
 use crate::engine::Session;
 use crate::geom::P2;
-use crate::model::{Element, Model, Railing, RailingType, Side, Stair};
-use serde_json::json;
+use crate::model::{Element, Model, Railing, RailingType};
+use serde_json::{Value, json};
 
 use super::Part;
 
-/// The name the tried type has in the copy: none of a project's, which a name never starts with a control character.
-const NAME: &str = "\u{1}tried";
 /// The stair: risers in each flight, how high and deep its steps are, how long its landing is and how wide it is, mm.
 const RISERS: u32 = 4;
 const RISER: f64 = 175.0;
@@ -19,7 +17,7 @@ const TREAD: f64 = 280.0;
 const LANDING: f64 = 1000.0;
 const WIDTH: f64 = 1000.0;
 
-/// A copy of a project with the stair in it, and a railing up its left side.
+/// A project of its own with the stair in it, and a railing up one side of it.
 pub struct Sample {
     model: Model,
     railing: Railing,
@@ -32,25 +30,21 @@ pub struct Sample {
 }
 
 impl Sample {
-    /// The stair in a copy of `project`; none for a project with no level to stand it on.
+    /// The stair, with what shapes a railing's parts in `project`: its families and its materials.
     pub fn new(project: &Model) -> Option<Sample> {
-        // The stair as the command makes it, in a project of its own: no rule of this project's is asked about it.
         let mut own = Session::new();
         let made = own
             .execute(
                 "stair",
                 &json!({"start": [0, 0], "angle": 0, "height": f64::from(2 * RISERS) * RISER, "width": WIDTH, "riser": RISER, "tread": TREAD,
-                    "landings": [{"at": RISERS, "turn": 0, "length": LANDING}], "railings": false}),
+                    "landings": [{"at": RISERS, "turn": 0, "length": LANDING}], "railings": true}),
             )
             .ok()?;
-        let id = made.get("id").and_then(serde_json::Value::as_u64)?;
-        let Some(Element::Stair(st)) = own.model.elements.get(id) else { return None };
-        let (level, _) = project.levels().into_iter().next()?;
-        let mut model = project.clone();
-        let level = model.guid(level);
-        let stair = model.insert(Element::Stair(Stair { level, top_level: None, type_name: String::new(), ..st.clone() }));
-        let host = model.guid(stair);
-        let l = crate::stairs::layout(&model, model.elements.get(stair)?)?;
+        let stair = made.get("id").and_then(Value::as_u64)?;
+        let id = made.get("railings").and_then(Value::as_array)?.first().and_then(Value::as_u64)?;
+        let Some(Element::Railing(railing)) = own.model.elements.get(id) else { return None };
+        let railing = railing.clone();
+        let l = crate::stairs::layout(&own.model, own.model.elements.get(stair)?)?;
         let first = l.runs.first()?;
         let (origin, along, base) = (first.start, first.u, first.z.0);
         let mut steps = vec![(0.0, 0.0)];
@@ -61,32 +55,19 @@ impl Sample {
                 steps.extend([(s, run.z.0 - base + rise * f64::from(i)), (s, run.z.0 - base + rise * f64::from(i + 1))]);
             }
         }
-        let railing = Railing {
-            params: Default::default(),
-            type_name: NAME.into(),
-            level,
-            path: Vec::new(),
-            base_offset: 0.0,
-            host: Some(host),
-            side: Some(Side::Left),
-            hosts: Vec::new(),
-            flip: false,
-            over_stringer: false,
-            newel_seat: Default::default(),
-            landing_drop: 0.0,
-            junctions: Vec::new(),
-            middle: None,
-            storey: None,
-            close_top: false,
-            parts: Vec::new(),
-        };
+        // The last tread, as long as the others: the floor the stair comes up to.
+        if let (Some(run), Some(&(s, z))) = (l.runs.last(), steps.last()) {
+            steps.push((s + run.going(), z));
+        }
+        let mut model = (*own.model).clone();
+        model.families = project.families.clone();
+        model.materials = project.materials.clone();
         Some(Sample { model, railing, steps, origin, along, base })
     }
 
     /// The parts of a railing of type `t` up the stair's side, as the project's own would be built.
     pub fn parts(&mut self, t: &RailingType) -> Vec<Part> {
-        self.model.types.railing.insert(NAME.into(), t.clone());
-        // A handrail stands off its guard into the stair, as the Railing tool flips one on that side.
+        self.model.types.railing.insert(self.railing.type_name.clone(), t.clone());
         super::parts(&self.model, &self.railing)
     }
 
@@ -109,9 +90,8 @@ mod tests {
     use crate::railings::{Piece, Which};
 
     #[test]
-    fn a_type_is_tried_on_a_stair_with_a_landing_without_touching_the_project() {
+    fn a_type_is_tried_on_a_stair_with_a_landing() {
         let s = Session::new();
-        let before = (*s.model).clone();
         let mut sample = Sample::new(&s.model).unwrap();
         let (long, high) = sample.size();
         assert!((high - 1400.0).abs() < 1e-6 && long > 2000.0, "{long} {high}");
@@ -129,7 +109,6 @@ mod tests {
             .fold(0.0, f64::max);
         assert!(rail_top > 1400.0 + 800.0, "the rail ends a railing's height over the top step: {rail_top}");
         assert!(parts.iter().filter(|p| matches!(p.which, Which::Post(_))).count() > 10);
-        assert_eq!(*s.model, before, "the project is as it was");
         // A second type on the same stair: nothing of the first is left.
         let lower = RailingType { height: 600.0, ..t };
         let again = sample.parts(&lower);
