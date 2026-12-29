@@ -56,7 +56,8 @@ changes. A copy is a new element: a new id and a new GUID. IFC writes the GUID a
   names go in `Element::names_mut`, a setting's in `Model::names_mut`. A name added to something files already hold is
   `Slot::by_name`, since an older version can't read a GUID there. Then give `tests/library_names.rs` a row.
 - **Parts** hold their own `id` and `guid` (`Layer`, `Form`, `Symbol`; the `HasPart` trait, listed in `Library::parts` by
-  `parts_now`). An edit that gives a list again keeps them by place (`keep_parts`), a type's layers by what they are (`keep_layers`); the sync gives new ones (and a copy, which
+  `parts_now`). An edit that gives a list again keeps them by place (`keep_parts`), a type's layers by what they are (`keep_layers`), a family's forms, planes, reference lines and
+  sketch lines by what they say (`keep_known_parts`), as paint and dimensions name them; the sync gives new ones (and a copy, which
   holds another's, its own; the one that held it before keeps it). A new kind of part implements `HasPart` and goes in
   `parts_now`, `sync_parts` and `forget_parts`.
 
@@ -84,7 +85,7 @@ changes. A copy is a new element: a new id and a new GUID. IFC writes the GUID a
 | Coordinates: base and survey points, locations, shared coordinates | [coordinates](../../docs/areas/coordinates.md) |
 | OpenStreetMap buildings, their shells, fetching buildings | [OSM import](../../docs/areas/osm-import.md), [geofetch](../../docs/areas/geofetch.md), [masses](../../docs/areas/massing.md#building-shell) |
 | Autosave and recovery | [autosave](../../docs/autosave.md) |
-| The site: toposolids, toposurfaces, paths, stormwater (`site/`), heights for flat contours (`site/flat.rs`), what may be built on a property (`site/limits.rs`, on `overlay.rs`: regions cut and joined) | [the site](../../docs/areas/site.md), [LandXML](../../docs/areas/landxml.md) |
+| The site: toposolids, toposurfaces, paths, stormwater (`site/`; a top's pieces found by place: `site/pieces.rs`; what a drag of a shape point would change: `shape_change.rs`), heights for flat contours (`site/flat.rs`), what may be built on a property (`site/limits.rs`, on `overlay.rs`: regions cut and joined) | [the site](../../docs/areas/site.md), [LandXML](../../docs/areas/landxml.md) |
 | Planting: the plant library (`plants.rs`, made by `tools/plants/`), the project's plant databases, search and files (`plants/database.rs`, `exchange.rs`, `commands.rs`), a planting type's plant and its parameters (`plants/params.rs`), the generic plant families and a plant's shown size (`plants/generic.rs`, `growth.rs`), their plan symbols (`plants/symbol.rs`), their low-poly shapes in 3D views (`plants/lowpoly.rs`; tests in `low_poly_tests.rs`), planting areas (`site/planting.rs`), hedges (`site/hedge.rs`) and the planting schedule's rows (`plants/schedule.rs`) | [planting](../../docs/areas/planting.md) |
 
 ## Testing
@@ -194,6 +195,11 @@ The core caches what it works out from the model and keeps the whole computation
   conservative form envelopes without triangulation.
 - `opening_heights.rs`: how high a door or a window placed in a section or an elevation stands, and the neighbours it lines up with ([the desktop](../../docs/areas/desktop.md#doors-windows-and-components-in-sections-and-elevations)).
 - `view3d/sight.rs`: how a view sees a line of the model (`Sight`), for the tools that pick an edge: a section's cut to what it shows.
+- `material_use.rs`: what elements are made of, for the Materials window's marks and `materials_used`.
+- `walls/run_on.rs`: where each layer of a wall ends at a join by its material's priority, for what `view3d/weave.rs` draws.
+- `view3d/mend.rs`: the flat faces of a solid many cuts went through, made again from their outlines.
+- `view3d/weave.rs`: what overlaps cut by its materials' priorities, for every view that draws solids
+  ([material priorities](../../docs/areas/material-priorities.md)).
 - `view3d/update.rs`: a scene brought up to date by what an edit changed. `view3d/patch.rs`, `view3d/gpu/patch.rs`: an edit's patch over a scene and its card mesh, drawn and picked over them until the scene is made whole ([3D acceleration](../../docs/3d-acceleration-plan.md#an-edit-drawn-as-a-patch-2026-12-17)). `view3d/fragments.rs`: bounded primitive fragment reuse. `view3d/screen.rs`: what is near a pixel, for snapping in 3D (the Measure tool, a 3D dimension): a hierarchy over the scene's triangles, walked nearest first ([performance](../../docs/performance.md#the-measure-tool-on-a-big-3d-view-and-a-sections-pan-and-zoom-on-the-card-2026-12-06)).
 - `schedule/cells.rs`: `schedule_edit`, a schedule's cells written where their values are kept ([schedules](../../docs/areas/schedules.md#typing-in-the-grid)).
 - `photos.rs`: pictures as parameters' values (`image`), the `picture` command, and the column of photos a schedule gets ([schedules](../../docs/areas/schedules.md#photos-in-cells)).
