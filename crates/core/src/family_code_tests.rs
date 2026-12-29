@@ -270,11 +270,13 @@ fn types_that_differ_in_what_the_code_doesnt_read_share_one_shape() {
     // What it printed comes back with it.
     let r = run(&mut s, "model_by_code", json!({"family": "Shared", "code": code, "dry_run": true}));
     assert!(r["types"].as_array().unwrap().iter().all(|t| t["printed"].as_array().unwrap().len() == 1), "{r}");
-    // Nought and minus nought are told apart, as the code can.
-    let sign = "let w = if 1.0 / p.W > 0.0 { 3.0 } else { 7.0 }; box(w, 1, 1)";
+    // Numbers are the same bit for bit: nought and minus nought are two.
+    let sign = "box(p.W + 3.0, 1.0, 1.625)";
     let made = |w: f64| crate::family::code::run(sign, [("W".to_string(), crate::family::code::Value::Number(w))].into()).unwrap();
-    assert_ne!(made(0.0).bodies, made(-0.0).bodies);
     assert_eq!(made(0.0), made(0.0));
+    assert_eq!(crate::family::code::kept(sign), 1);
+    made(-0.0);
+    assert_eq!(crate::family::code::kept(sign), 2);
 }
 
 #[test]
