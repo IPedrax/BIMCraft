@@ -9056,6 +9056,7 @@ mod origin;
 mod own_windows;
 mod panel_lists;
 mod parameters;
+mod parts_in_plan;
 mod patterns;
 mod perspective;
 mod picks_in_elevations;

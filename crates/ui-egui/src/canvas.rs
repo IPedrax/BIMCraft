@@ -4514,6 +4514,11 @@ impl BimApp {
             Some(sk) => sk.pick_chain.iter().map(|(id, _)| *id).collect(),
             None => c.chain_members(),
         };
+        if !self.passive {
+            let picking = matches!(tool, Tool::SweepWalls { .. });
+            let wall = local.filter(|_| picking).and_then(|q| d.pick_all(q, PICK).into_iter().find(|id| model.wall(*id).is_some()));
+            self.camera_hover_plan(&model, &view, local, wall);
+        }
         self.dormer_hover_plan(level, local.map(|q| view.mm(q)), hovered, 1.0 / view.scale);
 
         // While a note is written here, the pointer is its editor's.
@@ -4889,9 +4894,11 @@ impl BimApp {
         // The floor or roof being shaped is drawn as it is, not in the selection's colour: edit mode's marks are what's lit.
         let shaped = self.shaping();
         // A group selected lights its members; a curtain wall selected stays as it is drawn, for the part Tab picks to be seen.
+        let alone = self.parts_lit_alone();
         let mut marked: Vec<Id> = crate::curtain::tinted_selection(&model, &bimcraft_core::groups::with_members(&model, &self.selection))
             .into_iter()
-            .filter(|id| Some(*id) != shaped)
+            // The sweep, the reveal, the fascia or the gutter picked is what's selected, not its wall or its roof.
+            .filter(|id| Some(*id) != shaped && !alone.contains(&Some(*id)))
             .collect();
         // A railing's hosts, while they are edited.
         marked.extend(self.railing_hosts_lit());
@@ -5044,6 +5051,8 @@ impl BimApp {
         crate::railingtype::mark_part(&p, &model, self.railing_part.as_ref(), &self.selection, |q| {
             Some(pos(rect.min, view.px(P2(q[0], q[1]))))
         });
+        // The sweep or the fascia picked, and what its tools would do.
+        self.paint_by_camera_plan(ui, &p, &view, rect.min);
         // The contour label line Tab has picked.
         crate::site::mark_label(&p, &model, self.site.label_picked, &self.selection, |q| pos(rect.min, view.px(q)));
         // The Curtain Grid tool: where the cursor would place a line.
@@ -6183,10 +6192,8 @@ impl BimApp {
             | Tool::WallReveal
             | Tool::Fascia
             | Tool::Gutter
-            | Tool::Downspout
-            | Tool::SweepReturns { .. }
-            | Tool::SweepWalls { .. }
-            | Tool::FasciaSegments { .. } => {}
+            | Tool::Downspout => {}
+            Tool::SweepReturns { .. } | Tool::SweepWalls { .. } | Tool::FasciaSegments { .. } => self.camera_click(None),
             &Tool::RoofEdge { slopes } if self.sketch.is_some() => {
                 let hit = self.sketch.as_ref().and_then(|sk| sk.line_at(v.mm(at), f64::from(PICK) / v.scale));
                 self.slope_sketch_line(hit, slopes);
@@ -8478,6 +8485,10 @@ impl BimApp {
         if self.outline_pending {
             return None;
         }
+        // A sweep or a reveal picked is what's selected, not its wall, whose ends would look like its own.
+        if self.sweep_sel.or(self.reveal.sel).is_some() {
+            return None;
+        }
         let m = &self.session.model;
         match (self.selection.as_slice(), &self.tool) {
             (&[id], Tool::Modify)
@@ -9452,6 +9463,11 @@ impl BimApp {
             return;
         };
         if self.tool != Tool::Modify || self.canvas.drag.is_some() || self.canvas.grip.is_some() || self.drawing.grip.is_some() {
+            return;
+        }
+        // A sweep or a reveal picked shows none of its wall's.
+        if self.sweep_sel.or(self.reveal.sel).is_some() {
+            self.dim_edit = None;
             return;
         }
         match m.elements.get(id) {

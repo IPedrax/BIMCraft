@@ -4117,6 +4117,21 @@ fn head_width(m: &Model, l: &crate::model::Level, t: &crate::elevation_types::Le
     text + marker + t.heading.text_offset[0].abs() as f32
 }
 
+/// The camera that looks straight down on a plan drawn through `view`: what the tools that pick by a view's camera are given in
+/// one. It keeps everything, whatever the plan cuts away.
+pub fn plan_camera(view: &View) -> Camera {
+    Camera {
+        azimuth: -90.0 - view.angle,
+        elevation: 90.0,
+        scale: view.scale,
+        target: [view.cx, view.cy, 0.0],
+        width: view.width,
+        height: view.height,
+        lens: None,
+        oblique: None,
+    }
+}
+
 /// The camera, and what it keeps, that show what section or elevation `id` sees through `view`.
 pub fn section_camera(m: &Model, id: impl Key, view: View) -> Option<(Camera, Clip)> {
     let v = m.section_geometry(id)?;
@@ -15544,6 +15559,18 @@ mod sweep_tests;
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_plans_camera_sees_a_point_where_the_plan_draws_it() {
+        for angle in [0.0, 30.0, -110.0] {
+            let view = super::View { scale: 0.07, cx: 1200.0, cy: -800.0, width: 900, height: 700, angle };
+            let cam = super::plan_camera(&view);
+            for q in [super::P2(0.0, 0.0), super::P2(5000.0, 300.0), super::P2(-2500.0, 4100.0)] {
+                let ((x, y), (u, v, _)) = (view.px(q), cam.project([q.0, q.1, 2400.0]));
+                assert!((f64::from(x) - u).abs() < 1e-3 && (f64::from(y) - v).abs() < 1e-3, "{angle}: {x} {y}, {u} {v}");
+            }
+        }
+    }
+
     use super::*;
     use crate::engine::Session;
     use crate::units::Units;

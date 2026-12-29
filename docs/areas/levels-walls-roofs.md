@@ -180,7 +180,7 @@ height on the face it is on (`sweeps::preview`, the same mesh the wall will draw
 Options Bar (`sweeps::profiles`); a click runs `wall_sweep`. Horizontal or Vertical (`sweep_vertical`). In a section or an elevation (`section.rs`) it places on the face the
 cursor's ray into the view meets first (`sweeps::wall_on_ray`), of the walls the view shows (the one the picture has under
 the cursor, else any the view doesn't hide) and each face as far as it runs, shown and placed the same way. Modify Returns and
-Add/Remove Walls work in the same views ([the tools that pick by a view's camera](desktop.md#tools-that-pick-by-a-views-camera)). After the first click the
+Add/Remove Walls work in the same views, and in plans ([the tools that pick by a view's camera](desktop.md#tools-that-pick-by-a-views-camera)). After the first click the
 sweep's height in the model is held for the walls clicked after it, so their corners meet, until Restart Wall Sweep (Place
 Wall Sweep's Placement panel, with Horizontal and Vertical). A click on a sweep in Modify selects it with its wall
 (`walls/sweep_ends.rs`'s `which`; a vertical one where it stands up the face), lit alone, and brings Modify | Wall Sweeps (`orbit/sweep_edit.rs`): Add/Remove Walls runs
@@ -188,7 +188,7 @@ the same sweep along a wall clicked, at the same height, or takes it off a wall 
 Options in the Options Bar (Straight Cut or Return, and the Angle, as Revit's), marks the free end of the sweep nearest the cursor (`sweep_ends::ends`: each
 piece's two ends, where they stand, which way they point out, whether they are free and returned; vertical sweeps have
 none), the pointer the craft knife every cutting tool shows ([the pointer of a tool](desktop.md#the-pointer-of-a-tool)), and a click runs `wall_sweep_returns` for that end at the Angle; Esc
-goes back to the sweep selected. A selected sweep's ends at the wall's start and end have grips in a 3D view; a drag along the wall runs
+goes back to the sweep selected. A selected sweep's ends at the wall's start and end have grips in a 3D view, a section or an elevation; a drag along the wall runs
 `wall_sweep_extent`, shortening or lengthening it, its return going with it; dragged past the other end it goes on past
 it, as in Revit, and the sweep runs between the two, but the two ends never meet in one point (within 1.6 mm). Delete with
 a sweep picked takes that sweep off, never the wall (`wall_sweep_remove`). While a sweep is in hand the Properties palette is its own, laid out as Revit's for a Wall Sweep (`sweep_properties`): the type selector (Wall Sweep over its "Family : Type"), Wall Sweeps (1) and Edit Type (its profile family's type), then Constraints (Offset From Wall, its wall's Level read only, Offset From Level or Distance Along Wall of a vertical one), Dimensions (Length, read only), Identity Data (Comments and Mark, `WallSweep::comments` and `mark`), Phasing (its wall's phases, read only) and Other (Face, Flip, Material, By Wall the wall's look); each change is one `wall_sweep_set`. In Modify the sweep under the pointer lights alone, over its wall, as Revit preselects it (`sweep_edit::hovered_sweep`); Tab goes on to the wall, and a click then takes the wall. In the 3D view the house and the navigation bar go under the Options Bar where it reaches over the house (`nav_corner`).
