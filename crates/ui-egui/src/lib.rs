@@ -1109,6 +1109,9 @@ pub struct BimApp {
     /// selected is that element's and selects it, where a face selects; off (at first), that face is a selection box's to
     /// begin in. The user's, kept in the settings file.
     pub(crate) drag_on_selection: bool,
+    /// Where a selected wall's temporary dimensions open: on the faces or centre lines their grips were last put on, in any
+    /// project. The user's, kept in the settings file.
+    pub(crate) wall_witnesses: bimcraft_core::placing::Habit,
     /// The key held with the primary button to orbit a 3D view (Settings > Graphics), for a hand with no middle button.
     pub(crate) orbit_modifier: crate::orbit::OrbitModifier,
     /// Let clicks and selection boxes include pinned elements in a family.
@@ -2986,6 +2989,7 @@ impl BimApp {
             gizmos: Default::default(),
             select_by_face: true,
             drag_on_selection: false,
+            wall_witnesses: bimcraft_core::placing::Habit::default(),
             orbit_modifier: crate::orbit::OrbitModifier::default(),
             select_pinned: true,
             show_origin: true,
@@ -6472,6 +6476,10 @@ impl BimApp {
         {
             return;
         }
+        // A temporary dimension's grip being dragged goes back, the wall staying selected.
+        if self.canvas.witnesses.cancel() || self.canvas.witness_step.take().is_some() {
+            return;
+        }
         // Edit Dimension References goes next: the dimension stays as it was.
         if self.dimension_refs_edit.take().is_some() {
             return;
@@ -7288,6 +7296,7 @@ impl BimApp {
         (fresh.select_by_face, fresh.drag_on_selection) = (self.select_by_face, self.drag_on_selection);
         fresh.select_pinned = self.select_pinned;
         fresh.dim_prefer = self.dim_prefer;
+        fresh.wall_witnesses = self.wall_witnesses;
         (fresh.show_origin, fresh.show_view_name) = (self.show_origin, self.show_view_name);
         fresh.tool_symbol = self.tool_symbol;
         fresh.show_units = self.show_units;
@@ -10611,6 +10620,10 @@ impl BimApp {
                 Tool::Modify => {
                     self.slope_options(ui);
                     self.box_options(ui);
+                    // A wall selected alone: what the grips of its temporary dimensions take, dragged over another.
+                    if self.wall_grips_shown() {
+                        self.prefer_options(ui);
+                    }
                     self.note_selected_options(ui);
                 }
                 Tool::Member(_) => self.member_options(ui),
@@ -11063,7 +11076,7 @@ impl BimApp {
             .response
             .labelled_by(l.id)
             .on_hover_text(t("The line of a wall a click anywhere over it measures to. Tab steps to its other lines: its faces, \
-                 its core's and its layers'. With a dimension selected, it is what a witness line's grip dragged over a wall takes."));
+                 its core's and its layers'. With a dimension or a wall selected, it is what a witness line's grip dragged over a wall takes."));
         self.dim_prefer = prefer;
     }
 

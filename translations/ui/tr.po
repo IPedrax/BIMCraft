@@ -9152,6 +9152,10 @@ msgstr "Çekirdek"
 msgid "Core Centreline"
 msgstr "Çekirdek Orta Çizgisi"
 
+#: crates/ui-egui/src/canvas/witness.rs:303
+msgid "Core Face"
+msgstr ""
+
 #: crates/core/src/model.rs:1399
 msgid "Core Face: Exterior"
 msgstr "Çekirdek Yüzü: Dış"
@@ -16213,6 +16217,10 @@ msgstr "Izgara ayarları…"
 msgid "Grid snapping"
 msgstr "Izgara yakalama"
 
+#: crates/ui-egui/src/canvas/witness.rs:292
+msgid "Grid {}"
+msgstr ""
+
 #: crates/ui-egui/src/background_grid.rs:145
 msgid "Grids start at 0, 0 in each view and rotate together."
 msgstr "Izgaralar her görünümde 0, 0'dan başlar ve birlikte döner."
@@ -19393,6 +19401,10 @@ msgstr ""
 msgid "Layer"
 msgstr "Katman"
 
+#: crates/ui-egui/src/canvas/witness.rs:302
+msgid "Layer Face"
+msgstr ""
+
 #: crates/ui-rune/src/props/extras.rs:245
 msgid "Layer {}"
 msgstr "Katman {}"
@@ -19675,6 +19687,10 @@ msgstr "Uzunluk"
 
 #: crates/ui-egui/src/properties.rs:8158
 msgid "Length step"
+msgstr ""
+
+#: crates/ui-egui/src/canvas/witness.rs:791
+msgid "Length witness line {}: {}"
 msgstr ""
 
 #: crates/ui-rune/src/reading.rs:148
@@ -20811,6 +20827,10 @@ msgstr "Uyarlanabilir Yap"
 msgid "Make Adaptive: the points selected become placement points, numbered in the order selected; adaptive already, they go back to reference points"
 msgstr "Uyarlanabilir Yap: seçili noktalar seçilme sırasına göre numaralanan yerleşim noktaları olur; zaten uyarlanabilir olanlar referans noktalarına döner"
 
+#: crates/ui-egui/src/canvas/witness.rs:756
+msgid "Make All Its Dimensions Permanent"
+msgstr ""
+
 #: crates/ui-egui/src/pyaddins.rs:939
 msgid "Make Button"
 msgstr "Düğme Yap"
@@ -20826,6 +20846,12 @@ msgstr "İşaretlileri Tip Yap"
 #: crates/ui-egui/src/canvas.rs:9471
 msgid "Make Dimension Permanent"
 msgstr "Ölçüyü Kalıcı Yap"
+
+#: crates/ui-egui/src/canvas/witness.rs:633
+#: crates/ui-egui/src/canvas/witness.rs:714
+#: crates/ui-egui/src/canvas/witness.rs:753
+msgid "Make Dimension Permanent: {}"
+msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:1196
 #: crates/ui-rune/src/messages.rs:210
@@ -37019,6 +37045,10 @@ msgstr ""
 msgid "The line has no length."
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:11028
+msgid "The line of a wall a click anywhere over it measures to. Tab steps to its other lines: its faces, its core's and its layers'. With a dimension or a wall selected, it is what a witness line's grip dragged over a wall takes."
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:11035
 msgid "The line of a wall a click anywhere over it measures to. Tab steps to its other lines: its faces, its core's and its layers'. With a dimension selected, it is what a witness line's grip dragged over a wall takes."
 msgstr ""
@@ -41449,6 +41479,10 @@ msgstr "Duvar Orta Çizgisi"
 msgid "Wall Component:"
 msgstr "Duvar Bileşeni:"
 
+#: crates/ui-egui/src/canvas/witness.rs:304
+msgid "Wall Face"
+msgstr ""
+
 #: crates/core/src/ready_made.rs:39
 msgid "Wall Finish"
 msgstr ""
@@ -42453,6 +42487,10 @@ msgstr "Ölçü Yardımcı Çizgisinin Elemana Boşluğu"
 #: crates/ui-egui/src/dimtypes.rs:149
 msgid "Witness Line Length"
 msgstr "Ölçü Yardımcı Çizgisi Uzunluğu"
+
+#: crates/ui-egui/src/canvas/witness.rs:594
+msgid "Witness line {}: {}"
+msgstr ""
 
 #: crates/core/src/model.rs:10001
 msgid "Wood"

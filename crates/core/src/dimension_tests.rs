@@ -953,6 +953,58 @@ fn a_witness_line_keeps_a_gap_of_its_own_through_edits_copies_and_a_file() {
 }
 
 #[test]
+fn a_walls_lines_are_gone_through_in_the_order_they_stand_as_a_temporary_dimensions_are() {
+    use crate::model::{Face, Reference};
+    for (points, far) in [(json!([[0, 0], [0, 4000]]), 3000), (json!([[0, 4000], [0, 0]]), 3000), (json!([[0, 0], [0, 4000]]), -3000)] {
+        let mut s = Session::new();
+        let wall = made(&run(&mut s, "wall", json!({"points": points, "type": "Exterior - 300mm"})));
+        let line = made(&run(&mut s, "detail_line", json!({"start": [far, 0], "end": [far, 4000]})));
+        let id = made(&run(&mut s, "dimension", json!({"refs": [{"id": wall, "face": "core-centre"}, {"id": line}], "at": [500, -2000]})));
+        let Some(Element::Dimension(d)) = s.model.elements.get(id) else { panic!("no dimension") };
+        let mut d = d.clone();
+        let at = d.refs.iter().position(|r| r.id == s.model.guid(wall)).unwrap();
+        let (mut faces, mut offs) = (Vec::new(), Vec::new());
+        for _ in 0..12 {
+            let r: Reference = s.model.next_reference(&d, at).unwrap();
+            d.refs[at] = r;
+            if faces.contains(&r.face) {
+                assert_eq!(Some(&r.face), faces.first(), "round again, to the first");
+                break;
+            }
+            faces.push(r.face);
+            offs.push((s.model.reference_line(&r).unwrap().0.0 - f64::from(far)).abs());
+        }
+        // Farther from the rest of the dimension each time, but where it comes round from the far face to the near one.
+        assert_eq!(offs.windows(2).filter(|x| x[1] < x[0]).count(), 1, "{offs:?}");
+        for face in [Face::Left, Face::Right, Face::CoreRight] {
+            assert!(faces.contains(&face), "{faces:?}");
+        }
+        assert!(faces.iter().any(|f| matches!(f, Face::Layer(_))), "its layers too: {faces:?}");
+    }
+}
+
+#[test]
+fn the_lines_of_a_walls_thickness_dimension_come_in_one_order_wherever_the_wall_stands() {
+    use crate::model::Face;
+    let order = |x: i32| {
+        let mut s = Session::new();
+        let wall = made(&run(&mut s, "wall", json!({"points": [[x, 0], [x, 4000]], "type": "Exterior - 300mm"})));
+        let refs = json!([{"id": wall, "face": "left"}, {"id": wall, "face": "right"}]);
+        let id = made(&run(&mut s, "dimension", json!({"refs": refs, "at": [x, -2000]})));
+        let Some(Element::Dimension(d)) = s.model.elements.get(id) else { panic!("no dimension") };
+        let mut d = d.clone();
+        let at = d.refs.iter().position(|r| r.face == Face::Right).unwrap();
+        let mut offs = Vec::new();
+        for _ in 0..5 {
+            d.refs[at] = s.model.next_reference(&d, at).unwrap();
+            offs.push((s.model.reference_line(&d.refs[at]).unwrap().0.0 - f64::from(x)).round());
+        }
+        offs
+    };
+    assert_eq!(order(-9000), order(9000));
+}
+
+#[test]
 fn the_next_line_of_a_window_is_its_left_jamb_then_its_right_and_a_wall_passes_what_is_measured() {
     use crate::model::{Face, Reference};
     let mut s = Session::new();

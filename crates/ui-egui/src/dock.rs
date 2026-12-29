@@ -1610,6 +1610,8 @@ impl BimApp {
             let rest = self.canvas.at_rest();
             let (canvas, view_rect) = (std::mem::replace(&mut self.canvas, rest), self.view_rect);
             let active = (std::mem::replace(&mut self.sheet, sheet), self.through.take());
+            // The active view's: a click there is still its number's or grip's.
+            let over = self.over_dimension_control;
             self.passive = true;
             ui.scope(|ui| {
                 ui.disable();
@@ -1617,6 +1619,7 @@ impl BimApp {
                 self.view_body(ui);
             });
             self.passive = false;
+            self.over_dimension_control = over;
             ((self.sheet, self.through), self.canvas, self.view_rect) = (active, canvas, view_rect);
             let activate = ui.interact(rect, ui.scope_id().with("activate"), Sense::click());
             if activate.clicked() {
