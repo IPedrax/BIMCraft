@@ -1,7 +1,7 @@
 //! A wall sweep picked and changed in the 3D view, as Revit's Modify | Wall Sweeps: a click on a sweep selects it (its wall
 //! selected, the sweep marked); the tab's Wall Sweep panel holds Add/Remove Walls (a click on another wall runs the same sweep
 //! along it at the same height, a click on a wall that has it takes it off) and Modify Returns (Return Options: Straight Cut
-//! or Return, and the Angle; the free end nearest the cursor is marked, the pointer the craft knife (`cursor.rs`), and a click returns
+//! or Return, and the Angle; the free end nearest the cursor is marked, the pointer the craft knife of every cutting tool (`cursor.rs`), and a click returns
 //! that end or cuts it straight, one `wall_sweep_returns`). Place Wall Sweep's Placement panel: Horizontal, Vertical and
 //! Restart Wall Sweep, the height of the first sweep placed held for the walls after it until Restart.
 
@@ -180,17 +180,12 @@ impl BimApp {
         self.orbit.sweep_edit.end.as_ref()
     }
 
-    /// The sweep tools' look at what is under pixel `at` of the 3D view showing `base`: the surface under it, and for Modify
-    /// Returns the selected sweep's end nearest it.
-    pub(super) fn sweep_edit_hover(&mut self, base: &Model, at: Option<(f64, f64)>) {
+    /// The sweep tools' look at what is under the pointer: the surface there, and for Modify Returns the selected sweep's end
+    /// nearest it.
+    pub(super) fn sweep_edit_hover(&mut self, aim: &by_camera::Aim) {
+        let base = aim.model;
         let tools = matches!(self.tool, Tool::Modify | Tool::SweepReturns { .. } | Tool::SweepWalls { .. });
-        let under = at.filter(|_| tools).and_then(|at| {
-            let o = &self.orbit;
-            let cam = o.camera?;
-            let scene = o.scene.as_ref().map(|(_, s)| s.as_ref());
-            let hit = o.picker.as_ref()?.surface(scene, &cam, at)?;
-            Some((hit.id, hit.at))
-        });
+        let under = aim.on.filter(|_| tools).map(|on| (on.id, on.at));
         // Off everything the last point stays, as Wall: Sweep keeps its aim, so a click just off the sweep still takes it.
         if under.is_some() || !tools {
             self.orbit.sweep_edit.under = under;
@@ -325,10 +320,12 @@ impl BimApp {
             mark: String::new(),
         };
         aim.tris = sweeps::preview(base, id, &sweep);
+        aim.there = sweeps::lies_on(base, id, &sweep).is_some();
     }
 
-    /// The selected sweep marked, and the end Modify Returns would change lit.
-    pub(super) fn paint_sweep_edit(&mut self, ui: &Ui, p: &egui::Painter, screen: &dyn Fn(P3) -> Pos2) {
+    /// The selected sweep marked, and the end Modify Returns would change lit. `grips`: with the end grips, in a view whose
+    /// drags move them.
+    pub(crate) fn paint_sweep_edit(&mut self, ui: &Ui, p: &egui::Painter, screen: &dyn Fn(P3) -> Pos2, grips: bool) {
         // The sweep under the pointer, lit in the hover's colour over its wall, which isn't lit.
         if let Some((wall, i)) = self.orbit.sweep_edit.hot.filter(|h| Some(*h) != self.sweep_in_hand()) {
             let m = &self.session.model;
@@ -358,7 +355,7 @@ impl BimApp {
         paint_tris(p, &sweeps::preview(m, wall, &shown), screen, tint);
         // The end grips, and while one is dragged the end where it would stand, with its offset from the wall's end.
         let o = &self.orbit.sweep_edit;
-        for g in grips(m, self.sweep_sel.filter(|_| self.tool == Tool::Modify)) {
+        for g in self::grips(m, self.sweep_sel.filter(|_| grips && self.tool == Tool::Modify)) {
             let held = o.grip.as_ref().filter(|h| h.key == g.key).zip(o.held);
             let at = screen(held.map_or(g.at, |(h, to)| h.at_offset(to)));
             if !at.is_finite() {

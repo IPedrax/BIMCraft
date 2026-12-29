@@ -5,14 +5,14 @@
 //! wall; a click then selects it, with its own Properties, and Delete takes it off, never the wall.
 
 use super::*;
+use bimcraft_core::walls::Axis;
 use bimcraft_core::walls::sweeps::reveals::{self, WallReveal};
 use bimcraft_core::walls::sweeps::{self, SweepFace};
-use bimcraft_core::walls::{self, Axis};
 use egui::ComboBox;
 use serde_json::Value;
 
-/// Said in a view the tool can't place in, at the start of it and at each click.
-pub(crate) const REVEAL_ELSEWHERE: &str = msg!("Wall: Reveal places in a 3D view, a section or an elevation: open one and click a wall.");
+/// Said in a view the tool can't place in: a note when it starts or arrives there, an error at a click.
+pub(crate) const REVEAL_ELSEWHERE: &str = msg!("Wall: Reveal places in a 3D view, a section or an elevation. Open one to go on.");
 
 /// The reveal a click would cut: what `wall_reveal` would be given, the walls it names, its strip on each, and its origin's
 /// height in the model (none for a vertical one).
@@ -24,6 +24,8 @@ pub(crate) struct RevealAim {
     left: Option<(usize, Id, String)>,
     /// The wall under the pointer and why it can't take it, if it can't.
     why: Option<(Id, String)>,
+    /// Whether that is because it has this very groove already.
+    twice: bool,
     /// The wall whose groove it lines up with, where that is what set its height.
     level: Option<Id>,
     /// Where the pointer is on the face, and the height (or the distance along the wall) shown there.
@@ -89,48 +91,30 @@ impl BimApp {
         })
     }
 
-    /// The tool's look, and Modify's, at what is under pixel `at` of the 3D view showing `base`.
-    pub(super) fn reveal_hover(&mut self, base: &Model, at: Option<(f64, f64)>) {
+    /// The tool's look, and in the 3D view Modify's (a section's is [`Self::reveal_light_ray`]), at what is under the pointer.
+    pub(super) fn reveal_hover(&mut self, aim: &by_camera::Aim) {
         // Another pane has the pointer: what it found stands.
         if self.passive {
             return;
         }
-        let hit = at.filter(|_| matches!(self.tool, Tool::WallReveal | Tool::Modify)).and_then(|at| {
-            let cam = self.orbit.camera?;
-            let scene = self.orbit.scene.as_ref().map(|(_, s)| s.as_ref());
-            let hit = self.orbit.picker.as_ref()?.surface(scene, &cam, at)?;
+        let (base, sight) = (aim.model, aim.sight);
+        let level = sight.is_cut();
+        let hit = aim.on.filter(|_| self.tool == Tool::WallReveal || self.tool == Tool::Modify && !level).map(|hit| {
             // The usual pixels' reach, in mm where the pointer is.
-            let (a, b) = (cam.project(hit.at), cam.project([hit.at[0], hit.at[1], hit.at[2] + 100.0]));
+            let (a, b) = (sight.project(hit.at), sight.project([hit.at[0], hit.at[1], hit.at[2] + 100.0]));
             let px = f64::hypot(b.0 - a.0, b.1 - a.1) / 100.0;
-            Some((hit, if px > 1e-6 { (f64::from(crate::canvas::PICK) / px).min(500.0) } else { 0.0 }, crate::canvas::SNAP / px.max(1e-6)))
+            (hit, if px > 1e-6 { (f64::from(crate::canvas::PICK) / px).min(500.0) } else { 0.0 }, crate::canvas::SNAP / px.max(1e-6))
         });
-        self.reveal.under = hit
-            .as_ref()
-            .filter(|_| self.tool == Tool::Modify)
-            .and_then(|(h, tol, _)| Some((h.id, reveals::which(base, h.id, h.at, *tol)?)));
+        if !(level && self.tool == Tool::Modify) {
+            self.reveal.under = hit
+                .as_ref()
+                .filter(|_| self.tool == Tool::Modify)
+                .and_then(|(h, tol, _)| Some((h.id, reveals::which(base, h.id, h.at, *tol)?)));
+        }
         if self.tool != Tool::WallReveal {
             return;
         }
-        self.reveal.aim = hit.and_then(|(h, _, reach)| {
-            let w = base.wall(h.id)?;
-            let exterior = Axis::of(w).project(P2(h.at[0], h.at[1])).1 >= walls::centre(base, w);
-            let look = self.orbit.look(base);
-            self.reveal_aim_on(base, h.id, h.at, exterior, reach, &|w| look.shows(w))
-        });
-    }
-
-    /// The tool in a section or an elevation: the face the ray from `a` through `b` meets first of the walls
-    /// `under` the cursor, a snap's pixels `reach` mm, in a view that draws the walls `shown`.
-    pub(crate) fn reveal_hover_ray(
-        &mut self,
-        base: &Model,
-        ray: Option<(P3, P3)>,
-        reach: f64,
-        under: &dyn Fn(Id) -> bool,
-        shown: &dyn Fn(Id) -> bool,
-    ) {
-        let hit = ray.and_then(|(a, b)| sweeps::wall_on_ray(base, a, b, under));
-        self.reveal.aim = hit.and_then(|(id, at, exterior)| self.reveal_aim_on(base, id, at, exterior, reach, shown));
+        self.reveal.aim = hit.and_then(|(h, _, reach)| self.reveal_aim_on(base, h.id, h.at, h.exterior, reach, aim.shown));
     }
 
     /// Modify in a section or an elevation, the pointer on wall `hovered`: the reveal the ray from `a` through `b` meets on it,
@@ -211,10 +195,21 @@ impl BimApp {
             params["height"] = json!(height);
         }
         let why = reveals::refusal(base, id, &reveal);
+        let twice = w.reveals.iter().any(|o| o.same_place(&reveal));
         let cut = reveals::reach_of(base, &profile, &type_name).filter(|_| why.is_none());
         let strip = cut.map_or_else(Vec::new, |r| on.iter().flat_map(|o| reveals::strip(base, *o, &reveal, r)).collect());
         let label = base.with_unit(if vertical { along } else { height });
-        Some(RevealAim { params, strip, z: (!vertical).then_some(base_z + height), left, why: why.map(|why| (id, why)), level, at, label })
+        Some(RevealAim {
+            params,
+            strip,
+            z: (!vertical).then_some(base_z + height),
+            left,
+            why: why.map(|why| (id, why)),
+            twice,
+            level,
+            at,
+            label,
+        })
     }
 
     /// The strip a click would cut, or the one under the pointer and the one selected, over the picture.
@@ -255,6 +250,12 @@ impl BimApp {
             self.set_tool(Tool::Modify);
             return;
         };
+        if aim.twice {
+            // Nothing went wrong: a note, not an error.
+            let text = tf("This wall already has this reveal at {}.", &[&aim.label]);
+            self.status = Status { text, error: false, folders: Vec::new() };
+            return;
+        }
         if let Some((wall, why)) = aim.why {
             let text = tf("Wall {} can't take the groove there: {}", &[&wall.to_string(), &why]);
             self.status = Status { text, error: true, folders: Vec::new() };
