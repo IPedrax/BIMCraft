@@ -2,8 +2,8 @@
 //! on its own machine's address, and an agent that `bimcraft-cli mcp --connect` works on the project the window has open, as the
 //! user does, rather than on a headless copy of its own. The protocol, what an agent may ask and may not, and the file that has the
 //! port and the token are `bimcraft_core::bridge`; this is the threads that listen, the frame that answers, what Settings keeps of
-//! it ([`Agents`]: whether the window opens it, on which port, and whether agents may edit or only read), and the state the view
-//! control bar shows (off, listening, how many agents, read-only).
+//! it ([`Agents`]: whether the window opens it, on which port, whether agents may edit or only read, and whether they may move the
+//! view), and the state the view control bar shows (off, listening, how many agents, read-only).
 //!
 //! The requests come from outside, so they are hostile: only this machine's address is bound, a connection that does not say the
 //! token in its first line is dropped, a line is read to a limit, only a few connections are held, and a request that
@@ -48,6 +48,8 @@ pub(crate) struct Agents {
     pub(crate) port: u16,
     /// Agents may change the project, as the user does; else they only read it, and what they ask that would change it is refused.
     pub(crate) edit: bool,
+    /// Agents may move what the window shows (`agent_show.rs`): off until the user ticks it, as they may be working in it.
+    pub(crate) show: bool,
     /// Where the window writes the bridge file when it opens the port itself: beside the favorites (`main` says), none in a test.
     file: Option<PathBuf>,
     /// Why the port could not be opened, the last time it was asked to: said in Settings.
@@ -56,7 +58,7 @@ pub(crate) struct Agents {
 
 impl Default for Agents {
     fn default() -> Self {
-        Agents { listen: false, port: 0, edit: true, file: None, failed: None }
+        Agents { listen: false, port: 0, edit: true, show: false, file: None, failed: None }
     }
 }
 
@@ -411,7 +413,7 @@ impl BimApp {
     }
 
     /// A fresh desktop snapshot, read on the UI thread rather than cached in the bridge or the model.
-    fn desktop_context(&self) -> Result<Value, String> {
+    pub(crate) fn desktop_context(&self) -> Result<Value, String> {
         let m = &self.session.model;
         if m.uid != self.project {
             return Err("desktop context is not ready: the window is switching projects; retry the request".into());
@@ -509,6 +511,8 @@ impl BimApp {
             }
             let result = if matches!(request, Request::Context) {
                 self.desktop_context()
+            } else if let Request::Show(show) = &request {
+                self.agent_show(show, ctx.input(|i| i.pointer.any_down()))
             } else if self.central.is_some() {
                 self.made_in();
                 crate::central::inspect(&mut self.session, &request)
