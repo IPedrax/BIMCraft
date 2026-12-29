@@ -4,7 +4,7 @@ use super::*;
 use bimcraft_core::model::Roof;
 
 /// A house 8 x 6 m under a hipped roof with a 500 overhang, its eaves clear of Level 2's line, seen from the south, with a band to run along its walls.
-const HOUSE: &str = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true, "height": 3000}
+pub(super) const HOUSE: &str = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true, "height": 3000}
 family {"name": "Band", "category": "profile", "types": {"Small": {}}, "profile": [{"start": [0, 0], "end": [100, 0]}, {"start": [100, 0], "end": [100, 200]}, {"start": [100, 200], "end": [0, 200]}, {"start": [0, 200], "end": [0, 0]}]}
 roof {"boundary": [[-500, -500], [8500, -500], [8500, 6500], [-500, 6500]], "slope": 30, "offset": 1000}
 elevation {"at": [4000, -4000], "facing": "south"}"#;
@@ -177,7 +177,7 @@ fn a_gutter_is_picked_in_an_elevation_and_tab_goes_on_to_its_roof() {
 }
 
 /// [`HOUSE`]'s south wall with the band at 1 m on its outside, seen in the elevation, the band picked by a click.
-fn banded() -> (Harness<'static, BimApp>, Id, Vec<Id>) {
+pub(super) fn banded() -> (Harness<'static, BimApp>, Id, Vec<Id>) {
     let (mut h, view) = elevation(HOUSE);
     let walls = ids(&h, "wall");
     let face = |h: &mut Harness<BimApp>, face: &str| {
@@ -207,6 +207,36 @@ fn a_sweep_is_picked_in_an_elevation_and_modify_returns_turns_its_end_there() {
     let before = h.state().session.model.wall(walls[0]).unwrap().sweeps[0].clone();
     click_on(&mut h, view, [200.0, -200.0, 1100.0]);
     assert_ne!(h.state().session.model.wall(walls[0]).unwrap().sweeps[0], before, "{}", h.state().status.text);
+}
+
+#[test]
+fn a_picked_sweeps_end_is_dragged_along_its_wall_in_an_elevation() {
+    let (mut h, view, walls) = banded();
+    let ends = bimcraft_core::walls::sweep_ends::ends(&h.state().session.model, walls[0]);
+    let west = ends.iter().min_by(|a, b| a.at[0].total_cmp(&b.at[0])).unwrap().at;
+    let (from, to) = (px(&h, view, west), px(&h, view, [west[0] + 600.0, west[1], west[2]]));
+    let undo = h.state().session.history().len();
+    drag_screen(&mut h, from, to, PointerButton::Primary);
+    assert_eq!(h.state().session.history().len(), undo + 1, "one command, when the drag ends: {}", h.state().status.text);
+    let s = h.state().session.model.wall(walls[0]).unwrap().sweeps[0].clone();
+    assert!((s.start_offset + s.end_offset - 600.0).abs() < 40.0, "cut back about 600: {} {}", s.start_offset, s.end_offset);
+    assert_eq!(h.state().sweep_selected(), Some((walls[0], 0)), "still selected, no box drawn");
+    // Seen from behind, or end on, there is no grip: the drag draws a box and moves nothing.
+    let make = |h: &mut Harness<BimApp>, p: Value| h.state_mut().run("elevation", p).unwrap()["id"].as_u64().unwrap();
+    for at in [json!({"at": [4000, 10000], "facing": "north"}), json!({"at": [12000, 3000], "facing": "east"})] {
+        let other = make(&mut h, at);
+        open(&mut h, other);
+        h.state_mut().select_sweep(walls[0], 0);
+        h.run();
+        let undo = h.state().session.history().len();
+        for end in bimcraft_core::walls::sweep_ends::ends(&h.state().session.model, walls[0]) {
+            let from = px(&h, other, end.at);
+            drag_screen(&mut h, from, from + egui::vec2(-40.0, 3.0), PointerButton::Primary);
+            h.state_mut().select_sweep(walls[0], 0);
+            h.run();
+        }
+        assert_eq!(h.state().session.history().len(), undo);
+    }
 }
 
 #[test]
@@ -310,5 +340,22 @@ fn by_camera_shots() {
         shot(&mut h, "gutter-picked");
         tool(&mut h, Tool::Door);
         shot(&mut h, "door-elsewhere");
+        // A sweep picked, its end dragged.
+        let south = ids(&h, "wall")[0];
+        let band = json!({"walls": [south], "profile": "Band", "type": "Small", "height": 1000, "face": "interior"});
+        h.state_mut().run("wall_sweep", band).unwrap();
+        tool(&mut h, Tool::Modify);
+        h.state_mut().select_sweep(south, 0);
+        h.run();
+        let end = bimcraft_core::walls::sweep_ends::ends(&h.state().session.model, south)[0].at;
+        let (from, to) = (px(&h, view, end), px(&h, view, [end[0] + 1200.0, end[1], end[2]]));
+        h.hover_at(from);
+        h.run();
+        h.event(Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+        for at in [from.lerp(to, 0.5), to] {
+            h.hover_at(at);
+            h.run();
+        }
+        shot(&mut h, "sweep-end-dragged");
     }
 }

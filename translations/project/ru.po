@@ -283,7 +283,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Потолочный светильник"
 
-#: crates/core/src/render.rs:8877
+#: crates/core/src/render.rs:8892
 msgid "Ceiling Plan"
 msgstr "План потолка"
 
@@ -478,8 +478,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr "Вырезать в буфер обмена"
 
-#: crates/core/src/render.rs:11137
-#: crates/core/src/render.rs:11667
+#: crates/core/src/render.rs:11152
+#: crates/core/src/render.rs:11682
 msgid "DN"
 msgstr "ВНИЗ"
 
@@ -1273,7 +1273,7 @@ msgid "Multi-Category Tag"
 msgstr ""
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:8386
+#: crates/core/src/render.rs:8401
 msgid "NOT ENCLOSED"
 msgstr "НЕ ЗАМКНУТО"
 
@@ -1622,8 +1622,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:8386
-#: crates/core/src/render.rs:8746
+#: crates/core/src/render.rs:8401
+#: crates/core/src/render.rs:8761
 msgid "REDUNDANT"
 msgstr "ИЗБЫТОЧНОЕ"
 
@@ -2303,8 +2303,8 @@ msgstr "Тип"
 msgid "Type Mark"
 msgstr ""
 
-#: crates/core/src/render.rs:11137
-#: crates/core/src/render.rs:11667
+#: crates/core/src/render.rs:11152
+#: crates/core/src/render.rs:11682
 msgid "UP"
 msgstr "ВВЕРХ"
 

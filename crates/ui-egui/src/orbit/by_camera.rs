@@ -3,6 +3,8 @@
 //! both say what they show and where the pointer is ([`Aim`]), and hand the hover, the paint and the click here: a tool
 //! wired in here works in all of them, and none has a hover or a click of its own for one of them.
 //!
+//! In a plan, seen from straight above, only the tools of a sweep and of a fascia already picked work so ([`BimApp::camera_hover_plan`]).
+//!
 //! What a section or an elevation adds is in the aim, not in the tools: its [`Sight`] is cut to what it shows and takes no
 //! edge seen end on or from behind. A click on such an edge says so (`BimApp::on_an_edge_turned_away`) rather than end the tool.
 
@@ -136,6 +138,52 @@ impl BimApp {
         let shown = |id| look.as_ref().is_none_or(|l| l.shows(id));
         let on = on.map(|s| On::of(base, s));
         self.camera_hover(&Aim { model: base, view: None, sight: Sight::from(&cam), at, on, shown: &shown });
+    }
+
+    /// [`Self::camera_hover`] in a plan drawn through `view`, looking straight down on it, for the tools of a sweep and of a fascia
+    /// picked: the pointer at pixel `at`, on wall `wall`. The others place on what a plan doesn't show, and aren't asked.
+    pub(crate) fn camera_hover_plan(
+        &mut self,
+        model: &Model,
+        view: &bimcraft_core::render::View,
+        at: Option<(f32, f32)>,
+        wall: Option<Id>,
+    ) {
+        let point = |id: Id, sweep: Option<(Id, usize)>| {
+            let q = view.mm(at?);
+            let z = sweep.and_then(|(w, i)| model.wall(w).and_then(|w| Some(model.base_z(w) + w.sweeps.get(i)?.height)));
+            Some(On { id, at: [q.0, q.1, z.unwrap_or_default()], exterior: true, normal: None })
+        };
+        let on = match self.tool {
+            // An end is found by how near it is, whatever is under the pointer.
+            Tool::SweepReturns { wall, sweep } => point(wall, Some((wall, sweep))),
+            Tool::SweepWalls { wall: from, sweep } => wall.and_then(|id| point(id, Some((from, sweep)))),
+            Tool::FasciaSegments { .. } => None,
+            _ => return,
+        };
+        let sight = Sight::from(&bimcraft_core::render::plan_camera(view));
+        let at = at.map(|(x, y)| (f64::from(x), f64::from(y)));
+        self.camera_hover(&Aim { model, view: None, sight, at, on, shown: &|_| true });
+    }
+
+    /// What those tools have picked, and what a click would do, over a plan.
+    pub(crate) fn paint_by_camera_plan(&mut self, ui: &Ui, p: &egui::Painter, view: &bimcraft_core::render::View, origin: Pos2) {
+        let screen = |q: P3| {
+            let (x, y) = view.px(P2(q[0], q[1]));
+            origin + vec2(x, y)
+        };
+        self.paint_parts_in_plan(p, &screen);
+        if self.passive {
+            return;
+        }
+        match self.tool {
+            Tool::FasciaSegments { .. } => self.paint_fascia(p, &screen),
+            Tool::SweepReturns { .. } => {
+                let hover = ui.input(|i| i.pointer.hover_pos());
+                self.paint_sweep_edit(ui, p, &screen, hover, None);
+            }
+            _ => {}
+        }
     }
 
     /// What a click would do in the view of `aim`, for the tool in hand.

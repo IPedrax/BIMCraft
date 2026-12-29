@@ -782,7 +782,7 @@ impl BimApp {
         // Underlay Settings' Move or Rotate is picking here: the view's own clicks wait.
         let picking = self.underlay_pick(ui, &response, &p, rect, &view, id, None);
         crate::cowork::paint_plan(&p, &self.cowork, &self.cowork_seen, &model, ("section", id), rect, &view, (&d, place));
-        if let Some((cam, _)) = render::section_camera(&model, id, view) {
+        if let Some((cam, clip)) = render::section_camera(&model, id, view) {
             let screen = |c: [f64; 3]| {
                 let (x, y, _) = cam.project(c);
                 rect.min + egui::vec2(x as f32, y as f32)
@@ -790,7 +790,7 @@ impl BimApp {
             // What the tools that pick by the camera would do at the pointer, and their parts picked or under it.
             self.paint_by_camera(&p, &screen, !self.passive);
             if !self.passive {
-                self.paint_sweep_edit(ui, &p, &screen, response.hover_pos(), false);
+                self.paint_sweep_edit(ui, &p, &screen, response.hover_pos(), Some(&(cam, clip).into()));
             }
             // A curtain wall selected shows by its outline, and the part Tab has picked, and the one it would go to, on it.
             if self.curtain_part.is_none() {
@@ -915,9 +915,16 @@ impl BimApp {
             .map(|(surface, (cam, _))| crate::sketch3d::Plane { cam, rect, ppp: 1.0, surface });
         let gripped = self.sketch3d_grab(ui, &response, profile);
         let held_picture = self.image_grip.is_some();
-        let dragged_text =
-            !gripped && !held_picture && shifted.is_none() && self.dimension_text_drag(ui, &response, rect, &view, id, false, &model);
-        let boxed = if gripped || held_picture || dragged_text || shifted.is_some() {
+        // The end grips of a sweep picked, before a box is drawn from there.
+        let free = !gripped && !held_picture && !picking && shifted.is_none();
+        let held_sweep = render::section_camera(&model, id, view)
+            .is_some_and(|(cam, clip)| self.sweep_grip_drag_section(ui, &response, &(cam, clip).into(), rect.min, free));
+        let dragged_text = !gripped
+            && !held_picture
+            && !held_sweep
+            && shifted.is_none()
+            && self.dimension_text_drag(ui, &response, rect, &view, id, false, &model);
+        let boxed = if gripped || held_picture || held_sweep || dragged_text || shifted.is_some() {
             Vec::new()
         } else {
             self.drag_box(ui, &response, rect, shown, inside)

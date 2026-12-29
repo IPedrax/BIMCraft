@@ -3028,36 +3028,9 @@ impl BimApp {
         }
         // A selected sweep's end grips (`sweep_edit.rs`): a drag along the wall moves that end, shortening or lengthening it.
         let sweep_grips = sweep_edit::grips(&model, self.sweep_sel.filter(|_| modify));
-        let sweep_grip_at = |cam: &Camera, at: Pos2| {
-            sweep_grips.iter().find(|g| on_screen(cam, rect, ppp, g.at).distance(at) <= crate::section_box::GRIP + 2.0).cloned()
-        };
-        if o.sweep_edit.grip.is_none()
-            && o.grip.is_none()
-            && o.handle.is_none()
-            && o.boxing.is_none()
-            && !held
-            && response.drag_started_by(PointerButton::Primary)
-            && let Some(origin) = ui.input(|i| i.pointer.press_origin())
-            && let Some(g) = sweep_grip_at(&cam, origin)
-        {
-            o.sweep_edit.grip = Some(g);
-        }
-        if sweep_grips.is_empty() {
-            o.sweep_edit.grip = None;
-        }
-        o.sweep_edit.held = match (&o.sweep_edit.grip, latest) {
-            (Some(g), Some(now)) => cam.on_plane(px(now), g.at[2]).map(|q| g.offset_to(q)),
-            _ => None,
-        };
-        let mut sweep_extent = None;
-        if response.drag_stopped()
-            && let (Some(g), Some(to)) = (o.sweep_edit.grip.take(), o.sweep_edit.held.take())
-        {
-            sweep_extent = g.command(to);
-        }
-        o.sweep_edit.hot_grip = (o.sweep_edit.grip.is_none() && o.handle.is_none() && o.drag.is_none())
-            .then(|| hover.and_then(|at| sweep_grip_at(&cam, at)))
-            .flatten();
+        let free = o.grip.is_none() && o.handle.is_none() && o.boxing.is_none() && o.drag.is_none() && !held;
+        let to = |g: &sweep_edit::Grip, at: Pos2| cam.on_plane(px(at), g.at[2]).map(|q| g.offset_to(q));
+        let sweep_extent = o.sweep_edit.drag(ui, &response, &sweep_grips, free, &|q| on_screen(&cam, rect, ppp, q), &to);
         o.hot_handle = if o.grip.is_none() && o.boxing.is_none() && o.drag.is_none() && o.handle.is_none() {
             hover.and_then(|at| handle_at(&cam, at)).map(|(h, _)| h)
         } else {
@@ -4317,7 +4290,7 @@ impl BimApp {
         }
         self.paint_dormer_cut(&p, &screen);
         self.paint_by_camera(&p, &screen, true);
-        self.paint_sweep_edit(ui, &p, &screen, hover, true);
+        self.paint_sweep_edit(ui, &p, &screen, hover, Some(&(&cam).into()));
         let marks = self.connector_marks(ui, &model, hovered, None, &|q| Some(screen(q)).filter(|at| at.is_finite()));
         crate::connectors::paint(&p, &marks, hover);
         // The edit tool's point, the shadow of what it would move and the line to it; on a plane facing the camera, a word saying so.
