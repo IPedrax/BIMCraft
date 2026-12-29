@@ -20,6 +20,7 @@ pub mod hand;
 pub mod junction;
 mod mesh;
 pub mod path;
+pub mod sample;
 pub(crate) mod seat;
 pub mod sides;
 pub mod starters;
