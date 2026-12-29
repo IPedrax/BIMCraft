@@ -223,9 +223,9 @@ impl Action {
             Action::Delete => Some("Del"),
             Action::Pin => Some("PN"),
             Action::Unpin => Some("UP"),
-            Action::Cut => Some("Ctrl+X"),
-            Action::CopyToClipboard => Some("Ctrl+C"),
-            Action::Paste => Some("Ctrl+V"),
+            Action::Cut => Some(crate::keys::kept("Ctrl+X")),
+            Action::CopyToClipboard => Some(crate::keys::kept("Ctrl+C")),
+            Action::Paste => Some(crate::keys::kept("Ctrl+V")),
             Action::Repeat => Some("Enter"),
             _ => None,
         }
