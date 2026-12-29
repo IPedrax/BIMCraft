@@ -34,7 +34,7 @@ pub(super) fn open(h: &mut Harness<BimApp>, view: Id) {
 }
 
 /// Where the model's point `q` is on screen in section or elevation `view`.
-fn px(h: &Harness<BimApp>, view: Id, q: [f64; 3]) -> Pos2 {
+pub(super) fn px(h: &Harness<BimApp>, view: Id, q: [f64; 3]) -> Pos2 {
     let shown = h.state().canvas.view(view).unwrap();
     let (cam, _) = bimcraft_core::render::section_camera(&h.state().session.model, view, shown).unwrap();
     let (x, y, _) = cam.project(q);
