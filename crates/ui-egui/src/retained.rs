@@ -313,13 +313,7 @@ impl Look {
     }
 
     fn place(&self) -> Place {
-        Place {
-            origin: self.origin,
-            k: self.paper.unwrap_or(1.0),
-            paper: self.paper.is_some(),
-            dark: self.paper_dark,
-            hide: self.hide,
-        }
+        Place { origin: self.origin, k: self.paper.unwrap_or(1.0), paper: self.paper.is_some(), dark: self.paper_dark, hide: self.hide }
     }
 
     /// How far round the canvas triangles are made: half of it again each way, so a pan shows what is there before the exact drawing
