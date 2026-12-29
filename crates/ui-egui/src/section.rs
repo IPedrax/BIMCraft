@@ -739,6 +739,10 @@ impl BimApp {
         let hold = self.cut.worker.as_ref().is_some_and(Latest::busy);
         let under = self.underlay_now(ui.ctx(), &model, id, view, hold);
         self.paint_underlay(ui.ctx(), &ground, rect, view, under.as_ref(), false);
+        if let Some(b) = &behind {
+            let textures = self.cut.behind.pictures.of(ui.ctx(), b, &mut self.pictures);
+            paint(&ground, place, b, &lit, lit_hover, self.thin, &textures);
+        }
         let image_rect = Rect::from_min_size(place.origin, egui::vec2(source.width as f32, source.height as f32) * k);
         if let Some(t) = self.cut.texture.as_ref().filter(|_| displaying) {
             ground.image(t.id(), image_rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
@@ -750,11 +754,12 @@ impl BimApp {
         }
         // On the card, from triangles kept while the drawing is the same, as a plan is drawn; else egui's shapes.
         let pipeline = self.card.canvas();
-        let kept = pipeline
-            .as_ref()
-            .is_some_and(|pipeline| self.cut.retained.paint(ui.ctx(), pipeline, &ground, place, rect.min, &d, &lit, lit_hover, self.thin));
+        let textures = self.cut.textures.of(ui.ctx(), &d, &mut self.pictures);
+        let kept = pipeline.as_ref().is_some_and(|pipeline| {
+            self.cut.retained.paint(ui.ctx(), pipeline, &ground, place, rect.min, &d, &lit, lit_hover, self.thin, &textures)
+        });
         if !kept {
-            paint(&ground, place, &d, &lit, lit_hover, self.thin, &[]);
+            paint(&ground, place, &d, &lit, lit_hover, self.thin, &textures);
         }
         let own = crate::pictures::own_place(&model, id, view);
         self.image_frames(&p, rect, &own, id, hovered);

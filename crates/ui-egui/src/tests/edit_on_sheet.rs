@@ -436,7 +436,27 @@ fn the_view_control_bar_has_the_scale_the_view_is_placed_at_and_changes_that() {
     assert!(h.state().through.is_some());
 }
 
-/// Pictures for people, to the folder `BIMCRAFT_SHOTS`: `cargo test edit_on_sheet_shots -- --ignored`.
+/// Under Dark Sheets the sheet round a view gone into, and the view, stand on the dark paper; ticked off there, it is white again.
+#[test]
+fn a_view_is_edited_on_a_dark_sheet_with_the_sheet_round_it_dark_too() {
+    let (mut h, sheet, _) = on_sheet(0.05, 100.0);
+    h.ctx.set_theme(egui::Theme::Dark);
+    h.state_mut().dark_sheets = true;
+    h.run();
+    go_in(&mut h, sheet);
+    assert!(h.state().through.is_some(), "gone in");
+    assert!(crate::style::sheets_dark(), "dark");
+    let white = |h: &Harness<BimApp>| {
+        let big = |r: &egui::epaint::RectShape| r.rect.width() > 200.0 && r.fill == egui::Color32::WHITE;
+        h.output().shapes.iter().filter(|s| matches!(&s.shape, egui::Shape::Rect(r) if big(r))).count()
+    };
+    assert_eq!(white(&h), 0, "no white paper round the view");
+    h.state_mut().dark_sheets = false;
+    h.run();
+    assert_eq!(white(&h), 1, "the paper as it prints, round the view");
+}
+
+/// Pictures for people, to the folder `BIMCRAFT_SHOTS` (in one look with `BIMCRAFT_LOOK`): `cargo test edit_on_sheet_shots -- --ignored`.
 #[test]
 #[ignore = "writes pictures, on a graphics adapter"]
 fn edit_on_sheet_shots() {
@@ -451,12 +471,18 @@ fn edit_on_sheet_shots() {
     let script = format!(
         "{BOX}\nwall {{\"points\": [[5000, 0], [5000, 6000]], \"height\": 3000}}\ndoor {{\"at\": [2000, 0]}}\nwindow {{\"at\": [6500, 0]}}\ndoor {{\"at\": [5000, 3000]}}\nroom {{\"point\": [2000, 3000], \"name\": \"Living\"}}\nroom {{\"point\": [6500, 3000], \"name\": \"Kitchen\"}}\nelevation {{\"reference\": [[0, 0], [8000, 0]], \"at\": [4000, -1200], \"name\": \"South\"}}\nsheet {{\"number\": \"A101\", \"name\": \"Plans\"}}\nplace {{\"sheet\": \"A101\", \"view\": \"Level 1\", \"scale\": 50, \"at\": [140, 195]}}\nplace {{\"sheet\": \"A101\", \"view\": \"South\", \"scale\": 100, \"at\": [140, 50]}}\nplace {{\"sheet\": \"A101\", \"view\": \"Room Schedule\", \"at\": [330, 240]}}"
     );
-    let looks = [("light", egui::Theme::Light, false), ("dark", egui::Theme::Dark, false), ("mixed", egui::Theme::Dark, true)];
-    for (look, theme, light_canvas) in looks {
+    let looks = [
+        ("light", egui::Theme::Light, false, false),
+        ("dark", egui::Theme::Dark, false, false),
+        ("dark-sheets", egui::Theme::Dark, false, true),
+        ("mixed", egui::Theme::Dark, true, false),
+    ];
+    let only = std::env::var("BIMCRAFT_LOOK").ok();
+    for (look, theme, light_canvas, dark_sheets) in looks.into_iter().filter(|l| only.as_deref().is_none_or(|o| o == l.0)) {
         for (layout, profile) in [("ribbon", crate::style::Profile::Rev), ("palette", crate::style::Profile::BimCraft)] {
             let mut h = harness_in(&script, 0.05, profile, [1500.0, 950.0]);
             h.ctx.set_theme(theme);
-            h.state_mut().light_canvas = light_canvas;
+            (h.state_mut().light_canvas, h.state_mut().dark_sheets) = (light_canvas, dark_sheets);
             let sheet = find(&h, |e| matches!(e, Element::Sheet(_)));
             let viewport = ids(&h, "viewport")[0];
             h.state_mut().open_sheet(Sheet::Paper(sheet));
@@ -483,4 +509,41 @@ fn edit_on_sheet_shots() {
             save(&mut h, &format!("{look}-{layout}-6-cell"));
         }
     }
+}
+
+#[test]
+fn what_is_edited_in_the_view_is_finished_before_the_view() {
+    let (mut h, sheet, _) = on_sheet(0.05, 100.0);
+    go_in(&mut h, sheet);
+    let plan = Sheet::Plan(level(&h));
+    assert!(h.query_by_label("Finish Editing View").is_some(), "the way out is offered");
+    let level = level(&h);
+    h.state_mut().begin_contour(crate::contour::ContourTarget::Floor { level });
+    h.run();
+    assert!(h.state().sketch.is_some());
+    assert!(h.query_by_label("Finish Editing View").is_none(), "one Finish at a time: the sketch's");
+    let outside = paper_px(&h, sheet, P2(20.0, 20.0));
+    double_click_at(&mut h, outside);
+    h.run();
+    assert_eq!((h.state().sheet, h.state().tab_sheet()), (plan, Sheet::Paper(sheet)), "still in the view on its sheet");
+    h.state_mut().sketch = None;
+    let wall = find(&h, |e| matches!(e, Element::Wall(_)));
+    select(&mut h, &[wall]);
+    assert!(h.state_mut().run("create_group", json!({"ids": [wall], "name": "One"})).is_some(), "{}", h.state().status.text);
+    let group = find(&h, |e| matches!(e, Element::ModelGroup(_)));
+    assert!(h.state_mut().run("edit_group", json!({"id": group})).is_some(), "{}", h.state().status.text);
+    h.run();
+    assert!(h.state().editing_group().is_some());
+    assert!(h.query_by_label("Finish Editing View").is_none(), "nor beside Edit Group's");
+}
+
+#[test]
+fn what_was_picked_in_the_view_stays_picked_on_coming_out() {
+    let (mut h, sheet, _) = on_sheet(0.05, 100.0);
+    go_in(&mut h, sheet);
+    let wall = find(&h, |e| matches!(e, Element::Wall(_)));
+    select(&mut h, &[wall]);
+    h.get_by_label("Finish Editing View").click();
+    h.run();
+    assert_eq!((h.state().sheet, h.state().selection.clone()), (Sheet::Paper(sheet), vec![wall]));
 }

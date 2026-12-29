@@ -4210,7 +4210,7 @@ impl BimApp {
             let g = style::gap().max(4);
             let front = self.front;
             // A schedule's table keeps its rows clear of the tabs.
-            let table = matches!(self.sheet, Sheet::Schedule(_) | Sheet::Table(_));
+            let table = matches!(self.tab_sheet(), Sheet::Schedule(_) | Sheet::Table(_));
             let arranged = self.arrange != dock::Arrange::Tabs;
             if arranged {
                 // Every part is a window of its own with a header: the snapped columns and rows beside, and the tabbed pane in
@@ -4345,8 +4345,8 @@ impl BimApp {
         // The plan sets the cursor each frame it shows.
         self.canvas.cursor = None;
         self.frame_through();
-        // On a sheet a view is drawn in the paper's own colours, whatever the canvas's are.
-        let ground = self.canvas.framed.map(|_| (style::canvas_dark(), style::canvas_ground()));
+        // On a sheet a view is drawn in the paper's own colours, whatever the canvas's are: white, but under Dark Sheets.
+        let ground = self.canvas.framed.filter(|_| !style::sheets_dark()).map(|_| (style::canvas_dark(), style::canvas_ground()));
         if ground.is_some() {
             style::set_canvas(false, None);
         }
@@ -4360,6 +4360,7 @@ impl BimApp {
             Sheet::Section(id) => self.section_view(ui, id),
             Sheet::Drafting(id) => self.drafting_view(ui, id),
             Sheet::Paper(id) => self.paper_view(ui, id),
+            Sheet::Table(id) if self.canvas.framed.is_some() => self.schedule_on_sheet(ui, id),
             Sheet::Schedule(_) | Sheet::Table(_) => self.schedule(ui),
             // A family document's views are its own (`family_central`).
             Sheet::Family(..) => {}
@@ -6702,6 +6703,8 @@ impl BimApp {
                     o.camera = Some(c.zoom(factor, (f64::from(c.width) / 2.0, f64::from(c.height) / 2.0)));
                 }
             }
+            // One typed in on its sheet zooms with it.
+            Sheet::Table(id) if self.through.is_some() => self.canvas.zoom(id, factor),
             Sheet::Schedule(_) | Sheet::Table(_) | Sheet::Family(..) => {}
         }
     }
@@ -6716,6 +6719,7 @@ impl BimApp {
                     ed.zoom_to_fit();
                 }
             }
+            Sheet::Table(id) if self.through.is_some() => self.canvas.fit(id),
             Sheet::Schedule(_) | Sheet::Table(_) => self.schedule_view().zoom = 1.0,
         }
     }
@@ -10470,7 +10474,7 @@ impl BimApp {
             return;
         }
         // Over a schedule it would hide the controls of the grid, whose rows pick what a contextual tab is of; the ribbon names it.
-        if matches!(self.sheet, Sheet::Schedule(_) | Sheet::Table(_)) && self.tool == Tool::Modify {
+        if matches!(self.tab_sheet(), Sheet::Schedule(_) | Sheet::Table(_)) && self.tool == Tool::Modify {
             self.options_rect = Rect::NOTHING;
             return;
         }
@@ -11372,6 +11376,14 @@ impl BimApp {
         }
         if let Some(hint) = self.railing_hosts_prompt() {
             return hint;
+        }
+        if self.through.is_some() && self.tool == Tool::Modify && self.editing_group().is_none() {
+            return match self.sheet {
+                Sheet::Table(_) => msg!("Editing this schedule on its sheet: click a cell and type. Double click outside it to finish."),
+                _ => msg!(
+                    "Editing this view on its sheet: click to select, Tab for what's underneath, drag to box or to move. Double click outside it to finish."
+                ),
+            };
         }
         match self.group_pick() {
             Some(groups::GroupPick::Add) if self.tool == Tool::Modify => {

@@ -4936,6 +4936,7 @@ impl BimApp {
                     &marked,
                     painted_hover,
                     self.thin,
+                    &pictures,
                 )
             });
         if !kept {

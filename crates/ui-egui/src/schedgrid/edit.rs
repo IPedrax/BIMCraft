@@ -11,7 +11,7 @@ use egui::{
 };
 use serde_json::{Value, json};
 
-use super::{Asked, Lay, Reads, Shown, View};
+use super::{Asked, Cells, Lay, Reads, Shown, View};
 use crate::lang::{t, tf};
 use crate::style::pal;
 use crate::{BimApp, Status};
@@ -100,7 +100,7 @@ pub(super) fn begin(shown: &Shown, reads: &Reads, view: &mut View, typed: Option
 /// The field over the cell being written, and the list of what may be chosen under it. Enter writes and goes down, Tab along the
 /// row, Shift+Enter starts a line in a text; a click elsewhere writes. Escape, which leaves it as it was, is
 /// `BimApp::schedule_escape`'s.
-pub(super) fn field(ui: &mut Ui, cells: &Response, lay: &Lay, shown: &Shown, view: &mut View, asked: &mut Asked) {
+pub(super) fn field(ui: &mut Ui, cells: &Response, lay: &impl Cells, shown: &Shown, view: &mut View, asked: &mut Asked) {
     let Some(mut edit) = view.edit.take() else { return };
     let (r, c) = edit.cell;
     let (Some(_), Some(column)) = (shown.rows.get(r), shown.column(c)) else { return };
@@ -149,6 +149,10 @@ pub(super) fn field(ui: &mut Ui, cells: &Response, lay: &Lay, shown: &Shown, vie
         TextEdit::multiline(&mut edit.text).desired_rows(1).return_key(shift_enter)
     } else {
         TextEdit::singleline(&mut edit.text)
+    };
+    let writing = match font {
+        Some(font) => writing.font(font),
+        None => writing,
     };
     let name = tf("Cell: {}", &[t(&column.field)]);
     let out = ui

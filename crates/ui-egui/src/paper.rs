@@ -37,8 +37,17 @@ struct TitleDrag {
 #[derive(Default)]
 pub struct Papers {
     pub(crate) drawn: Option<(Arc<Model>, Id, Arc<Drawing>)>,
-    pub(crate) pictures: Vec<TextureHandle>,
-    photos: Photos,
+    /// Its views found too busy to show as lines.
+    pub(crate) busy: sheet::Busy,
+    pictures: Vec<TextureHandle>,
+    /// How many pixels a side each of the project's pictures among them was asked at; none until the drawing's are sent.
+    sides: Option<Vec<u32>>,
+    /// The ground the pictures were made for: none for white paper, the dark paper's under Dark Sheets.
+    ground: Option<Color32>,
+    /// The viewports whose schedules go on past every sheet, what each leaves over, and whether another can carry it on.
+    lost: Vec<(Id, split::Left, bool)>,
+    /// What the viewport shown in Properties leaves of its schedule, worked out once a change.
+    left: Option<(Arc<Model>, Id, Option<split::Left>)>,
     drag: Option<P2>,
     title_drag: Option<TitleDrag>,
     /// The rebar detail on screen between frames: drawn once a change, as a sheet is.
@@ -169,32 +178,52 @@ impl Papers {
     pub(crate) fn drawing(&self) -> Option<Arc<Drawing>> {
         self.drawn.as_ref().map(|(_, _, d)| Arc::clone(d))
     }
-}
 
-impl Papers {
-    /// Keeps `d`, sheet `id` of `model`, as the drawing on screen, its pictures sent to the graphics card.
-    pub(crate) fn show(&mut self, ctx: &egui::Context, model: Arc<Model>, id: Id, d: Arc<Drawing>) {
-        let last = std::mem::take(&mut self.photos);
-        let photos = &mut self.photos;
-        self.pictures = d
-            .prims
-            .iter()
-            .filter_map(|p| match p {
-                // A schedule's photo from its own picture, so it is sharp zoomed in too.
-                Prim::Image { full: Some(photo), .. } => Some(photos.texture(&last, ctx, photo)),
-                Prim::Image { width, height, rgba, .. } => {
-                    let pixels = ColorImage::from_rgba_unmultiplied([*width as usize, *height as usize], rgba);
-                    Some(ctx.load_texture("sheet picture", pixels, TextureOptions::LINEAR))
-                }
-                _ => None,
-            })
-            .collect();
+    /// Keeps `d`, sheet `id` of `model`, as the drawing on screen, and `busy`, its views too busy to show as lines.
+    fn show(&mut self, model: Arc<Model>, id: Id, d: Arc<Drawing>, busy: sheet::Busy) {
+        self.sides = None;
+        self.busy = busy;
+        let carried = |vp: Id| split::left(&model, vp).is_some_and(|l| l.next.is_none() && l.lines > 0);
+        self.lost = split::lost(&model, id).into_iter().map(|(vp, left)| (vp, left, carried(vp))).collect();
         self.drawn = Some((model, id, d));
+    }
+
+    /// The pictures of the sheet on screen, each of its drawing's pixels `k` of the screen's large: sent once a drawing, and again
+    /// where the view has zoomed in past what one was sent at. The project's own, a placed picture and a schedule's photo, are
+    /// `sent`'s, the store's.
+    pub(crate) fn textures(&mut self, ctx: &egui::Context, k: f64, sent: &mut pictures::Pictures) -> Vec<TextureId> {
+        let Some((model, _, d)) = &self.drawn else { return Vec::new() };
+        let sides: Vec<u32> = d.prims.iter().filter_map(|p| pictures::side(p, k)).map(|(_, side)| side).collect();
+        // Dark paper is a look: a new ground sends the pictures again, and never draws the sheet again.
+        let ground = crate::style::sheets_dark().then(|| crate::canvas::color(PAPER));
+        if self.ground != ground || self.sides.as_ref().is_none_or(|last| sides.iter().zip(last).any(|(now, was)| now > was)) {
+            self.pictures = crate::canvas::load_pictures(ctx, d, ("sheet picture", TextureOptions::LINEAR), k, sent);
+            // On dark paper a view's own picture of itself is made for it; a photo stays the store's.
+            if ground.is_some() {
+                let images = d.prims.iter().zip(&d.owners).zip(&d.parts).filter(|((p, _), _)| matches!(p, Prim::Image { .. }));
+                for (texture, ((p, owner), part)) in self.pictures.iter_mut().zip(images) {
+                    if let Prim::Image { width, height, rgba, .. } = p
+                        && let Some(pixels) = for_dark(pictured(model, *owner, *part, p), rgba)
+                        && pixels.len() == *width as usize * *height as usize
+                    {
+                        let image = egui::ColorImage::new([*width as usize, *height as usize], pixels);
+                        *texture = ctx.load_texture("sheet picture", image, TextureOptions::LINEAR);
+                    }
+                }
+            }
+            (self.sides, self.ground) = (Some(sides), ground);
+        }
+        self.pictures.iter().map(TextureHandle::id).collect()
     }
 
     /// Whether the drawing kept is sheet `id`'s, of `model` as it is.
     pub(crate) fn current(&self, model: &Arc<Model>, id: Id) -> bool {
         matches!(&self.drawn, Some((m, s, _)) if Arc::ptr_eq(m, model) && *s == id)
+    }
+
+    /// The views of sheet `id` found too busy to show as lines, for its next drawing: none when another was on screen.
+    pub(crate) fn busy_on(&self, id: Id) -> sheet::Busy {
+        self.drawn.as_ref().filter(|(_, s, _)| *s == id).map(|_| self.busy.clone()).unwrap_or_default()
     }
 
     /// Lets go of a view or a title being dragged.
@@ -204,6 +233,16 @@ impl Papers {
 }
 
 impl BimApp {
+    /// Keeps `d`, sheet `id` of `model`, as the drawing on screen, and says once which of its views were too busy to show as lines.
+    pub(crate) fn show_paper(&mut self, model: Arc<Model>, id: Id, d: Arc<Drawing>, mut busy: sheet::Busy) {
+        let untold = busy.untold(&model);
+        if !untold.is_empty() {
+            let text = tf(msg!("Too many edges to show as lines on the sheet, so shown as a picture: {}"), &[&untold.join(", ")]);
+            self.status = Status { text, error: false, folders: Vec::new() };
+        }
+        self.paper.show(model, id, d, busy);
+    }
+
     /// Sheet `id`, filling `ui`.
     pub(crate) fn paper_view(&mut self, ui: &mut Ui, id: Id) {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::CLICK | Sense::DRAG);
@@ -237,39 +276,18 @@ impl BimApp {
         }
         self.image_grip_drag(ui, &response, rect, &view, id, None);
         let gripped = self.image_grip.is_some();
-        let papers = &mut self.paper;
-        if !papers.current(&model, id) {
-            let d = sheet::draw(&model, id).unwrap_or_else(|| Drawing::new(view));
-            papers.show(ui.ctx(), Arc::clone(&model), id, Arc::new(d));
+        if !self.paper.current(&model, id) {
+            let mut busy = self.paper.busy_on(id);
+            let d = sheet::draw_on_screen(&model, id, &mut busy).unwrap_or_else(|| Drawing::new(view));
+            self.show_paper(Arc::clone(&model), id, Arc::new(d), busy);
         }
+        let papers = &mut self.paper;
         let Some((_, _, d)) = &papers.drawn else { return };
         let d = Arc::clone(d);
         // What stands on the sheet in a frame of its own, as the drawing lists it: hovering and dragging ask the model nothing.
         let frames = &d.frames;
-        // Its pictures, once a drawing, and again where the view has zoomed in past what one was sent at. The project's own, a
-        // placed picture and a schedule's photo, are the store's.
         let k = view.scale / DENSITY * f64::from(ui.ctx().pixels_per_point());
-        let sides: Vec<u32> = d.prims.iter().filter_map(|p| pictures::side(p, k)).map(|(_, side)| side).collect();
-        // Dark paper is a look: a new ground sends the pictures again, and never draws the sheet again.
-        let ground = crate::style::sheets_dark().then(|| crate::canvas::color(PAPER));
-        if fresh || papers.ground != ground || sides.iter().zip(&papers.sides).any(|(now, was)| now > was) {
-            papers.pictures = crate::canvas::load_pictures(ui.ctx(), &d, ("sheet picture", TextureOptions::LINEAR), k, &mut self.pictures);
-            // On dark paper a view's own picture of itself is made for it; a photo stays the store's.
-            if ground.is_some() {
-                let images = d.prims.iter().zip(&d.owners).zip(&d.parts).filter(|((p, _), _)| matches!(p, Prim::Image { .. }));
-                for (texture, ((p, owner), part)) in papers.pictures.iter_mut().zip(images) {
-                    if let Prim::Image { width, height, rgba, .. } = p
-                        && let Some(pixels) = for_dark(pictured(&model, *owner, *part, p), rgba)
-                        && pixels.len() == *width as usize * *height as usize
-                    {
-                        let image = egui::ColorImage::new([*width as usize, *height as usize], pixels);
-                        *texture = ui.ctx().load_texture("sheet picture", image, TextureOptions::LINEAR);
-                    }
-                }
-            }
-            (papers.sides, papers.ground) = (sides, ground);
-        }
-        let pictures: Vec<TextureId> = papers.pictures.iter().map(TextureHandle::id).collect();
+        let pictures = papers.textures(ui.ctx(), k, &mut self.pictures);
         // The drawing's pixels on screen: the paper's top left corner, k screen px a drawing px.
         let at = Place {
             origin: rect.min + vec2(view.px(P2(0.0, size.1)).0, view.px(P2(0.0, size.1)).1),
@@ -617,6 +635,21 @@ impl BimApp {
             None => return false,
         }
         true
+    }
+
+    /// Continue on Sheet: what viewport `id` leaves of its schedule goes on on `sheet`, and the status bar says how that went.
+    pub(crate) fn continue_on(&mut self, id: Id, sheet: Id) {
+        let Some(reply) = self.run("place", json!({"sheet": sheet, "continues": id})) else { return };
+        let number = self.session.model.sheet(sheet).map(|s| s.number.clone()).unwrap_or_default();
+        let left = reply["rows_left"].as_u64().unwrap_or(0);
+        let text = if reply["warning"].is_string() {
+            tf(msg!("Continued on sheet {}, past the paper's edge: move it, or give it fewer or shorter blocks in Properties"), &[&number])
+        } else if left > 0 {
+            tf(msg!("Sheet {} is full, and rows are left over: {}. Continue it from there."), &[&number, &left.to_string()])
+        } else {
+            tf(msg!("Continued on sheet {}"), &[&number])
+        };
+        self.status = Status { text, error: false, folders: Vec::new() };
     }
 
     /// Place View: `place` with `params` puts the view, named `name` in the list, where sheet `sheet` has room for it. One it has no

@@ -510,6 +510,7 @@ pub(crate) fn keep_still(before: &Model, m: &Model) -> Vec<(Id, P2, P2)> {
             moved.entry(id).or_insert((by, P2(0.0, 0.0))).1 = out - by;
         }
     }
+    moved.extend(regrown(before, m).into_iter().map(|(id, by)| (id, (by, P2(0.0, 0.0)))));
     let to = |(id, (by, title)): (Id, (P2, P2))| {
         let vp = kept(id)?;
         let to = (crate::commands::micron(vp.at + by), crate::commands::micron(vp.title_offset + title));

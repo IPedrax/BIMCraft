@@ -310,7 +310,7 @@ impl BimApp {
         };
         let shown = units.scale(n_now);
         let (set_by, tip) = (
-            self.controlled_by(Group::Scale),
+            self.controlled_by(Group::Scale).filter(|_| placed.is_none()),
             msg!("Scale: the paper this view stands for, 1 : n of the model: its annotation and its line weights are that paper's"),
         );
         let r = menu_button(ui, msg!("Scale"), &shown, tip, set_by.as_deref());
@@ -333,7 +333,8 @@ impl BimApp {
                 if edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                     match units.parse_scale(&self.scale_text) {
                         Some(n) => {
-                            self.run("scale", json!({"view": view, "scale": n}));
+                            let (command, params) = to(n);
+                            self.run(command, params);
                         }
                         None => {
                             self.status =

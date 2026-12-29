@@ -2392,6 +2392,7 @@ impl BimApp {
         let points = matches!(self.tool, Tool::ToposolidPoints { .. });
         let group = self.editing_group().is_some();
         let hosts = self.railing_hosts.is_some();
+        let refs = self.dimension_refs_edit.is_some();
         // A view edited on its sheet, in either layout: the ribbon has no pair of its own for it. What is edited in the view
         // is finished first, by its own.
         if self.can_finish_view() {
@@ -2402,7 +2403,9 @@ impl BimApp {
             }
             ui.add_space(4.0);
         }
-        if self.sketch.is_none() && !points && !group && !hosts {
+        let sloping = matches!(self.tool, Tool::CeilingSlopes(_));
+        let cutting = self.tool == Tool::DormerCut;
+        if self.sketch.is_none() && !points && !group && !hosts && !refs && !sloping && !cutting {
             return;
         }
         // The ribbon's own pair is enough while it shows: a second pair under it would be noise.

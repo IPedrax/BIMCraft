@@ -3475,6 +3475,15 @@ impl Schedule {
         crate::commands::category(&self.of)
     }
 
+    /// Whether an element of category `kind` may be one of its rows.
+    pub(crate) fn lists(&self, kind: &str) -> bool {
+        let of = self.category();
+        if of != crate::schedule::MULTI {
+            return of == kind;
+        }
+        self.categories.is_empty() || self.categories.iter().any(|c| crate::commands::category(c) == kind)
+    }
+
     /// Whether each sheet it is on has its own table of it, that sheet's revisions: so it may be on many.
     pub fn by_sheet(&self) -> bool {
         self.takeoff.is_none() && self.category() == crate::revisions::LIST

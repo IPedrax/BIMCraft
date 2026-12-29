@@ -12,13 +12,15 @@ use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_core::render::{Drawing, View};
 use bimcraft_core::sheet::{self, DENSITY};
 use bimcraft_i18n::msg;
-use egui::{Color32, Painter, Rect, Stroke, StrokeKind, TextureHandle, TextureId, Ui};
+use egui::{Painter, Rect, Stroke, StrokeKind, TextureHandle, Ui, vec2};
 
 use crate::canvas::{Place, paint};
-use crate::lang::{t, tf};
-use crate::style::pal;
+use crate::lang::t;
+use crate::style::{self, pal};
 use crate::{BimApp, Sheet, Status, Tool};
 
+/// How strongly the sheet round the view is drawn: weaker than halftone, which the view may have in it.
+const FADED: f32 = 0.35;
 /// How long the project rests after an edit before the sheet round the view is drawn again, seconds.
 const PAUSE: f64 = 0.4;
 
@@ -115,8 +117,15 @@ pub(crate) fn fit([lo, hi]: [P2; 2], w: u32, h: u32) -> View {
 }
 
 /// A sheet asked of the worker, and what it made.
-type SheetJob = (Arc<Model>, Id);
-type SheetDone = (Arc<Model>, Id, Arc<Drawing>);
+type SheetJob = (Arc<Model>, Id, sheet::Busy);
+type SheetDone = (Arc<Model>, Id, Arc<Drawing>, sheet::Busy);
+
+/// The schedule typed in on its sheet, laid out and drawn once a change.
+pub(crate) struct Placed {
+    pub(crate) of: (Arc<Model>, Id),
+    pub(crate) cells: sheet::split::Cells,
+    pub(crate) pictures: Vec<TextureHandle>,
+}
 
 /// The sheet round the view being edited, between frames.
 #[derive(Default)]
@@ -126,6 +135,7 @@ pub(crate) struct Surround {
     /// The project last seen, since when, and whether the worker was asked for the sheet of it.
     seen: Option<(Arc<Model>, f64, bool)>,
     work: Option<crate::view_worker::Latest<SheetJob, SheetDone>>,
+    pub(crate) placed: Option<Placed>,
 }
 
 impl BimApp {
@@ -151,6 +161,8 @@ impl BimApp {
             Some(Element::Level(_) | Element::PlanView(_) | Element::DetailView(_)) if m.plan_level(view).is_some() => Sheet::Plan(view),
             Some(Element::Section(_) | Element::Elevation(_) | Element::DetailView(_)) => Sheet::Section(view),
             Some(Element::DraftingView(_)) => Sheet::Drafting(view),
+            // Its cells; its fields, sorting and filters are its own tab's.
+            Some(Element::Schedule(sc)) if !sc.is_graphic() => Sheet::Table(view),
             _ => return Err(None),
         };
         if vp.angle != 0.0 {
@@ -179,9 +191,19 @@ impl BimApp {
         };
         let through = Through { sheet, viewport: id };
         self.change_view_on_sheet(inner, Some(through));
-        let text = tf("Editing {} on the sheet. Double click outside it to finish.", &[&self.view_name(inner)]);
-        self.status = Status { text, error: false, folders: Vec::new() };
+        self.status = Status::default();
         true
+    }
+
+    /// Whether the view edited on its sheet may be finished now: a sketch, a toposolid's points, a dormer's cut, a group or a railing's hosts
+    /// open in it are finished or cancelled first, in the view, where they are seen.
+    pub(crate) fn can_finish_view(&self) -> bool {
+        self.through.is_some()
+            && self.sketch.is_none()
+            && !matches!(self.tool, Tool::ToposolidPoints { .. } | Tool::CeilingSlopes(_) | Tool::DormerCut)
+            && self.editing_group().is_none()
+            && self.railing_hosts.is_none()
+            && self.dimension_refs_edit.is_none()
     }
 
     /// Finish Editing View: back to the sheet the view was edited on.
@@ -198,7 +220,10 @@ impl BimApp {
         self.from_snap = None;
         self.snap_once = None;
         self.measured = None;
-        self.selection.clear();
+        // Coming out, what was picked stays picked, as it does from tab to tab.
+        if through.is_some() {
+            self.selection.clear();
+        }
         self.paper.let_go();
         self.canvas.drawing.suspend();
         self.underlay.suspend();
@@ -212,6 +237,8 @@ impl BimApp {
         self.browser_anchor = None;
         self.canvas.framed = None;
         self.surround = Surround::default();
+        // What was picked in a schedule here, by rows that may be others by now.
+        self.schedule_views.remove(&self.tab_sheet());
         self.through = through;
         self.sheet = view;
     }
@@ -281,15 +308,22 @@ impl BimApp {
         if let Some(size) = model.sheet_paper(framed.paper) {
             let corner = |q: P2| rect.min + egui::Vec2::from(view.px(q));
             let on = Rect::from_two_pos(corner(P2(0.0, 0.0)), corner(size));
-            p.rect(on, 0.0, Color32::WHITE, Stroke::new(1.0, pal().border), StrokeKind::Outside);
-            if let Some((_, _, d)) = self.paper.drawn.as_ref().filter(|(_, id, _)| *id == framed.paper) {
-                let place = Place { origin: corner(P2(0.0, size.1)), k: (view.scale / DENSITY) as f32, paper: true, hide: None };
-                let pictures: Vec<TextureId> = self.paper.pictures.iter().map(TextureHandle::id).collect();
+            p.rect(on, 0.0, crate::canvas::sheet_paper(), Stroke::new(1.0, pal().border), StrokeKind::Outside);
+            if let Some(d) = self.paper.drawn.as_ref().filter(|(_, id, _)| *id == framed.paper).map(|(.., d)| Arc::clone(d)) {
+                let place = Place {
+                    origin: corner(P2(0.0, size.1)),
+                    k: (view.scale / DENSITY) as f32,
+                    paper: true,
+                    dark: style::sheets_dark(),
+                    hide: None,
+                };
+                let k = view.scale / DENSITY * f64::from(ui.ctx().pixels_per_point());
+                let pictures = self.paper.textures(ui.ctx(), k, &mut self.pictures);
                 let mut faded = p.clone();
-                faded.multiply_opacity(1.0 - f32::from(model.halftone.min(100)) / 100.0);
-                paint(&faded, place, d, &[], None, self.thin, &pictures);
+                faded.multiply_opacity(FADED);
+                paint(&faded, place, &d, &[], None, self.thin, &pictures);
                 if !ready {
-                    paint(&own, place, d, &[], None, self.thin, &pictures);
+                    paint(&own, place, &d, &[], None, self.thin, &pictures);
                 }
             }
         }
@@ -297,6 +331,12 @@ impl BimApp {
             own.rect_filled(frame, 0.0, paper);
         }
         p.rect_stroke(frame, 0.0, Stroke::new(3.0, pal().accent), StrokeKind::Outside);
+        // Its name on a tab over the corner: what tells a view gone into from one only selected.
+        let ink = style::ink_on(pal().accent);
+        let name = p.layout_no_wrap(self.view_name(self.sheet), egui::FontId::proportional(12.5), ink);
+        let tab = Rect::from_min_size(frame.min - vec2(3.0, name.size().y + 7.0), name.size() + vec2(16.0, 6.0));
+        p.rect_filled(tab, 0.0, pal().accent);
+        p.galley(tab.min + vec2(8.0, 3.0), name, ink);
         own
     }
 
@@ -304,8 +344,8 @@ impl BimApp {
     /// have paused.
     fn refresh_surround(&mut self, ui: &Ui, model: &Arc<Model>, id: Id) {
         let done = self.surround.work.as_ref().and_then(crate::view_worker::Latest::take);
-        if let Some((made_of, _, d)) = done.filter(|(_, of, _)| *of == id) {
-            self.paper.show(ui.ctx(), made_of, id, d);
+        if let Some((made_of, _, d, busy)) = done.filter(|(_, of, ..)| *of == id) {
+            self.show_paper(made_of, id, d, busy);
         }
         if self.paper.current(model, id) {
             return;
@@ -327,14 +367,15 @@ impl BimApp {
             return;
         }
         let wake = ui.ctx().clone();
+        let busy = self.paper.busy_on(id);
         let work = self.surround.work.get_or_insert_with(|| {
-            let draw = |(model, id): SheetJob, cancel: &crate::view_worker::Cancel| {
-                let d = sheet::draw(&model, id).filter(|_| !cancel.cancelled())?;
-                Some((model, id, Arc::new(d)))
+            let draw = |(model, id, mut busy): SheetJob, cancel: &crate::view_worker::Cancel| {
+                let d = sheet::draw_on_screen(&model, id, &mut busy).filter(|_| !cancel.cancelled())?;
+                Some((model, id, Arc::new(d), busy))
             };
             crate::view_worker::Latest::new(draw, move || wake.request_repaint())
         });
-        work.request((Arc::clone(model), id));
+        work.request((Arc::clone(model), id, busy));
         // A worker that can't start leaves the sheet faded as it was: it is drawn afresh on leaving.
         let _ = work.start();
         let _ = work.take_error();
@@ -343,12 +384,6 @@ impl BimApp {
 
     /// Whether a double click outside the view edited on its sheet finishes: not while a tool, a sketch or a note has the hand.
     pub(crate) fn double_click_leaves(&self) -> bool {
-        self.through.is_some()
-            && !self.passive
-            && self.tool == Tool::Modify
-            && self.sketch.is_none()
-            && self.editing_group().is_none()
-            && self.railing_hosts.is_none()
-            && self.writing().is_none()
+        self.can_finish_view() && !self.passive && self.tool == Tool::Modify && self.writing().is_none() && !self.schedule_writes()
     }
 }
