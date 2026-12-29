@@ -202,6 +202,12 @@ impl BimApp {
         self.sweep_sel
     }
 
+    /// Whether an end grip is lit, and the offset the end being dragged is held at.
+    #[cfg(test)]
+    pub(crate) fn sweep_grip_state(&self) -> (bool, Option<f64>) {
+        (self.orbit.sweep_edit.hot_grip.is_some(), self.orbit.sweep_edit.held)
+    }
+
     #[cfg(test)]
     pub(crate) fn select_sweep(&mut self, wall: Id, sweep: usize) {
         self.selection = vec![wall];

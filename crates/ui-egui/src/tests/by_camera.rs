@@ -240,6 +240,43 @@ fn a_picked_sweeps_end_is_dragged_along_its_wall_in_an_elevation() {
 }
 
 #[test]
+fn a_3d_view_beside_an_elevation_leaves_a_sweeps_end_drag_alone() {
+    for first_3d in [false, true] {
+        let (mut h, view, walls) = banded();
+        h.state_mut().open_sheet(Sheet::View3D);
+        h.run();
+        open(&mut h, view);
+        let elevation = Sheet::Section(view);
+        h.state_mut().views = if first_3d { vec![Sheet::View3D, elevation] } else { vec![elevation, Sheet::View3D] };
+        h.state_mut().tile_views();
+        for _ in 0..4 {
+            h.run();
+        }
+        h.state_mut().select_sweep(walls[0], 0);
+        h.run();
+        assert_eq!(h.state().sheet, elevation);
+        let ends = bimcraft_core::walls::sweep_ends::ends(&h.state().session.model, walls[0]);
+        let west = ends.iter().min_by(|a, b| a.at[0].total_cmp(&b.at[0])).unwrap().at;
+        let (from, to) = (hover(&mut h, view, west), px(&h, view, [west[0] + 600.0, west[1], west[2]]));
+        assert!(h.state().sweep_grip_state().0, "the grip lights, the 3D view first: {first_3d}");
+        let button = |h: &mut Harness<BimApp>, pos: Pos2, pressed: bool| {
+            h.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+            h.run();
+        };
+        button(&mut h, from, true);
+        for t in [0.5, 1.0, 1.0] {
+            h.hover_at(from + (to - from) * t);
+            h.run();
+        }
+        let held = h.state().sweep_grip_state().1;
+        assert!(held.is_some_and(|d| (d - 600.0).abs() < 60.0), "held where the elevation says: {held:?}, the 3D view first: {first_3d}");
+        button(&mut h, to, false);
+        let s = h.state().session.model.wall(walls[0]).unwrap().sweeps[0].clone();
+        assert!((s.start_offset + s.end_offset - 600.0).abs() < 60.0, "cut back about 600: {} {}", s.start_offset, s.end_offset);
+    }
+}
+
+#[test]
 fn add_remove_walls_runs_a_sweep_onto_the_wall_an_elevation_shows() {
     let (mut h, _, walls) = banded();
     let east = h.state_mut().run("elevation", json!({"at": [12000, 3000], "facing": "east"})).unwrap()["id"].as_u64().unwrap();
