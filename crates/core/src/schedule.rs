@@ -34,6 +34,7 @@ pub mod check;
 #[cfg(test)]
 mod check_tests;
 mod depends;
+pub mod embed;
 pub mod exchange;
 #[cfg(test)]
 mod exchange_tests;
@@ -50,6 +51,9 @@ pub mod matching;
 #[cfg(test)]
 mod matching_tests;
 pub(crate) mod rows;
+pub mod scope;
+#[cfg(test)]
+mod scope_tests;
 pub mod snapshot;
 #[cfg(test)]
 mod snapshot_tests;
@@ -2910,6 +2914,8 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
         return Err(format!("sorting: {}", unknown(&s.field)));
     }
     groups::sound(&sc.sort)?;
+    scope::check(m, sc)?;
+    embed::check(m, sc, fields_of(sc).iter().filter(|f| !f.hidden).count())?;
     Ok(())
 }
 
@@ -3925,6 +3931,9 @@ pub fn table_kept_on(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>)
 /// [`rows::settled`] is told of it.
 fn reads_types(sc: &Schedule) -> bool {
     sc.takeoff.is_some()
+        || sc.linked
+        || sc.embed.is_some()
+        || scope::phased(sc)
         || matches!(
             category(&sc.of).as_str(),
             "wallsweep"
@@ -4134,11 +4143,22 @@ pub fn nothing_shown(m: &Model, sc: &Schedule, on: Option<Id>) -> Option<String>
 
 /// [`table`] as sheet `on` has it, where it lists only what the sheet's plans show; of revisions, that sheet's alone.
 pub fn table_on(m: &Model, sc: &Schedule, on: Option<Id>) -> Result<Table, String> {
-    table_of(m, sc, on, &mut |maker| maker.all())
+    let mut t = match sc.linked && !m.loaded.is_empty() {
+        true => scope::linked_table(m, sc, on)?,
+        false => table_of(m, sc, on, None, &mut |maker| maker.all())?,
+    };
+    embed::lay(m, sc, &mut t)?;
+    Ok(t)
 }
 
 /// [`table_on`], of the rows `made` gives, sorted: every one made now, or those kept from before an edit ([`rows`]).
-fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows::Maker) -> Vec<Arc<rows::Made>>) -> Result<Table, String> {
+fn table_of(
+    m: &Model,
+    sc: &Schedule,
+    on: Option<Id>,
+    links: Option<&BTreeMap<Id, String>>,
+    made: &mut dyn FnMut(&rows::Maker) -> Vec<Arc<rows::Made>>,
+) -> Result<Table, String> {
     if let Some(g) = &sc.graphic {
         return Ok(crate::table::graphic_schedule_text(m, g));
     }
@@ -4247,12 +4267,16 @@ fn table_of(m: &Model, sc: &Schedule, on: Option<Id>, made: &mut dyn FnMut(&rows
         _ => sc.sort.iter().map(|s| (s.field.as_str(), s.descending)).collect(),
     };
     // Each element its filters keep: its cells, its sort fields' values, and itself.
-    let maker = rows::Maker { m, sc, on, cat: &cat, fields: &fields, by: &by, sort: &sort };
+    let maker = rows::Maker { m, sc, on, cat: &cat, fields: &fields, by: &by, sort: &sort, links };
     let mut rows = made(&maker);
     // A row that is a part of an element (a curtain wall's panel, a roof's fascia) is listed with it.
     if !sc.only.is_empty() {
         let only: BTreeSet<Id> = sc.only.iter().filter_map(|g| m.elements.id(*g)).collect();
         rows.retain(|r| only.contains(&r.id));
+    }
+    if scope::phased(sc) {
+        let of = scope::of_phase(m, sc);
+        rows.retain(|r| of.contains(&r.id));
     }
     if let Some(only) = listed_only(m, sc, on) {
         rows.retain(|r| only.contains(&r.id));

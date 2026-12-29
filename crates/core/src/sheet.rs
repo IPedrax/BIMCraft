@@ -1556,6 +1556,10 @@ enum Reading {
     },
     /// An empty line after a group.
     Blank,
+    /// A line of the schedule within it, or its headings.
+    Within {
+        heading: bool,
+    },
     Totals,
 }
 
@@ -1739,7 +1743,13 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
                     let n = t.columns.len();
                     let mut cells = vec![String::new(); n];
                     let says = schedule::groups::said(m, band);
-                    if band.blank {
+                    let look = schedule::CellLook { bold: band.within.as_ref().is_some_and(|w| w.heading), ..Default::default() };
+                    if let Some(w) = &band.within {
+                        for (text, v) in cells.iter_mut().zip(&band.cells) {
+                            *text = v.as_str().unwrap_or_default().to_string();
+                        }
+                        kinds.push(Reading::Within { heading: w.heading });
+                    } else if band.blank {
                         kinds.push(Reading::Blank);
                     } else if band.footer {
                         for ((text, c), v) in cells.iter_mut().zip(&t.columns).zip(&band.cells) {
@@ -1758,7 +1768,7 @@ fn table_of(m: &Model, view: Option<Id>, sc: &Schedule, on: Option<Id>) -> Table
                         kinds.push(Reading::Opens { level: band.level });
                     }
                     rows.push(cells);
-                    looks.push(vec![schedule::CellLook::default(); n]);
+                    looks.push(vec![look; n]);
                 }
             }
         }

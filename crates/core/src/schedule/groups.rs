@@ -12,8 +12,17 @@ use crate::model::Model;
 /// The most sort fields that have a heading or a footer.
 pub const MAX_LEVELS: usize = 4;
 
+/// What a line of the schedule within one is ([`super::embed`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Within {
+    /// Whether it is that schedule's headings.
+    pub heading: bool,
+    /// The elements it is of.
+    pub of: Vec<Id>,
+}
+
 /// A heading or a footer of a group of rows.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Band {
     /// The row it stands over; as many as there are rows, under the last.
     pub before: usize,
@@ -35,6 +44,8 @@ pub struct Band {
     /// How many elements it is of, and whether it says so.
     pub count: usize,
     pub counted: bool,
+    /// A line of the schedule within it, its texts in `cells`: no group's heading or footer.
+    pub within: Option<Within>,
     /// A footer's totals, each under its column, `null` under the rest.
     pub cells: Vec<Value>,
 }
@@ -113,6 +124,7 @@ pub(super) fn bands(
             format: format.clone(),
             value: of.first()?.heads.get(level).cloned().unwrap_or(Value::Null),
             blank: false,
+            within: None,
             untitled: footer && s.untitled,
             count: of.len(),
             counted: s.count,
@@ -166,7 +178,7 @@ pub(super) fn bands(
 /// What `band` says, in the project's language: its group's value, a number's or a yes or no's after its field's name; a
 /// footer's after the word for a total; and how many it is of, where it says so or has nothing else to say.
 pub fn said(m: &Model, band: &Band) -> String {
-    if band.blank {
+    if band.blank || band.within.is_some() {
         return String::new();
     }
     let sums = band.cells.iter().any(|v| !v.is_null());
@@ -208,7 +220,7 @@ pub fn laid_out(m: &Model, sc: &Schedule, mut t: Table) -> Table {
         return t;
     }
     if sc.calculate == super::Calculate::Shown {
-        for b in &mut t.bands {
+        for b in t.bands.iter_mut().filter(|b| b.within.is_none()) {
             for (v, c) in b.cells.iter_mut().zip(&t.columns) {
                 *v = super::as_shown(m, c.kind, c.format.as_ref(), std::mem::take(v));
             }

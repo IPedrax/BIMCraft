@@ -414,6 +414,7 @@ pub fn formula_names(formula: &str, name: &str) -> bool {
 pub(crate) fn rename_values(e: &mut Element, old: &str, new: &str) {
     if let Element::Schedule(sc) = e {
         sc.rename_field(old, new, &|_| true);
+        sc.within(|sc| sc.rename_field(old, new, &|_| true));
     }
     if let Some(params) = e.params_mut()
         && let Some(v) = params.remove(old)
@@ -1365,6 +1366,7 @@ pub(crate) fn merge(s: &mut Session, p: &Value) -> R {
         match e {
             Element::Schedule(sc) => {
                 sc.rename_field(&from, &into, &|_| true);
+                sc.within(|sc| sc.rename_field(&from, &into, &|_| true));
                 let mut seen = BTreeSet::new();
                 sc.fields.retain(|f| f.formula.is_some() || seen.insert(f.name.clone()));
             }

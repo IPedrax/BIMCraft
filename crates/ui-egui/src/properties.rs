@@ -9512,6 +9512,9 @@ impl BimApp {
                         if self.filter_rows(ui, key, &mut filters, Some(&mut matching), &names, &|n| kind_of(&fields, n), units) {
                             change = Some(json!({"filters": filters, "match": matching}));
                         }
+                        if let Some(v) = crate::schedscope::scope(ui, &model, &sc) {
+                            change = Some(v);
+                        }
                         if let Some(v) = self.listed_alone(ui, &sc) {
                             change = Some(v);
                         }

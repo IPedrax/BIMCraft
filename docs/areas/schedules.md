@@ -486,6 +486,17 @@ A new ready-made schedule is a row of the table, with its translation in the pro
 A file inserted into a project that has its own Door Schedule brings its Door Schedule as an ordinary one, numbered
 (`insert.rs`, `second_standard`).
 
+## A phase, design options, links, and a schedule within another
+
+- `phase` and `phase_filter` list what a view of them shows; `options`, for each set, the elements in the option chosen and those
+  in none (`schedule/scope.rs`). A schedule with none of them lists every phase and every option. Renaming a phase, a filter or an
+  option renames it here; deleting one leaves the schedule without it.
+- `linked` lists what loaded links build beside the project's own, by the same filters and sorting. `Link: Name` says whose a row
+  is. A linked element's id is no element's of this project, so its row has none: it is not picked, typed in or deleted.
+- `embed` is a schedule within one of rooms, levels or walls (`schedule/embed.rs`): under each row, the doors, windows and
+  components that stand there, their fields in the outer columns from the second. They are bands (`Band::within`), so the outer
+  schedule's rows, totals and files' element ids stay as they are.
+
 ## Your own tables
 
 A key table (`key_tables.rs`, `Model::key_tables`) says what goes with a word: a use and its area for each person, a finish and

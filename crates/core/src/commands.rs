@@ -6461,7 +6461,7 @@ pub static ALL: &[Command] = &[
         "schedule",
         ui_msg!("Schedule"),
         &[],
-        "{name?, category?, categories?, fields?, filters?, match?: all|any, sort?, grouped?, by_unit?, text_type?, border_pen?, border_line_style?, border_weight_mm?, suppress_zero?, show_zero?, appearance?, conditional?, total_label?, grand_total?, grand_count?, only?: [element id]|null, style?, save_style?, template?, templates?, host?, level?, show?, path?, units?: project|metric, calculate?: shown|exact, visible_in?: \"sheet\"|[view id]|null, sheet?} a schedule view, as Revit's View > Schedules makes one, \
+        "{name?, category?, categories?, fields?, filters?, match?: all|any, sort?, grouped?, by_unit?, text_type?, border_pen?, border_line_style?, border_weight_mm?, suppress_zero?, show_zero?, appearance?, conditional?, total_label?, grand_total?, grand_count?, only?: [element id]|null, phase?, phase_filter?, options?, linked?, embed?, style?, save_style?, template?, templates?, host?, level?, show?, path?, units?: project|metric, calculate?: shown|exact, visible_in?: \"sheet\"|[view id]|null, sheet?} a schedule view, as Revit's View > Schedules makes one, \
          and its table: columns, rows, the `elements` each row lists, and totals (and a .csv file with a path, or an .xlsx workbook for a path ending .xlsx, its numbers in the project's units with the \
          unit in the heading, or in mm, m² and m³ with `units: \"metric\"`; the reply is always in those). A new one needs `name` and `category`: rooms, \
          doors, windows, walls, floors, ceilings, roofs, columns, structural columns, footings, beams, strip footings, components, \
@@ -6547,7 +6547,12 @@ pub static ALL: &[Command] = &[
          puts an empty line after each run; `order` lists values that come first, whichever way it runs. Up \
          to four sort fields have them, and the reply's `groups` lists each heading and footer with the row it is `before`. \
          `grand_total: false` leaves out the totals row at the end, and `grand_count` has it say how many elements it is of. `only` lists these \
-         elements and no others, its filters applying as well. The field `Row Number` numbers the rows from 1 as they stand. \
+         elements and no others, its filters applying as well. `phase` and `phase_filter` (names, null for every phase) list what a view of \
+         them shows, and `options` ({set: option, or null}) the elements in the option chosen of each set, in its primary option \
+         otherwise, or in none. `linked` lists what loaded links build too, `Link: Name` saying whose; those cells aren't written. \
+         `embed` ({of, fields?, filters?, sort?, no_headings?}, null for none) is a schedule within one of rooms, levels or walls: under \
+         each row the elements of category `of` that stand there (components, doors and windows; of a level, any built), their fields in \
+         the columns from the second; the reply's `groups` has those lines, each with `within`. The field `Row Number` numbers the rows from 1 as they stand. \
          `grouped`, a row for each set of the sort fields' values: Count and totals summed, and a field whose values differ \
          left empty unless its `varies` says `<varies>` or custom text; `by_unit`, of windows, a row for each unit of windows joined \
          into one: Count counts the unit once, `Unit Count` its windows, and a field whose values differ says `<varies>`. Each one given replaces the last; `fields: []` goes back to its category's. Its formatting: `text_type` letters its title, \
@@ -11508,6 +11513,7 @@ fn schedule(s: &mut Session, p: &Value) -> R {
     if let Some(on) = optional_flag(c, p, "grand_count")? {
         (sc.grand_count, changed) = (on, true);
     }
+    changed |= schedule::scope::take(c, p, &mut sc)?;
     // The elements it lists, in place of every one.
     match p.get("only") {
         None => {}
@@ -11683,6 +11689,9 @@ fn schedule(s: &mut Session, p: &Value) -> R {
             let mut told = json!({"before": b.before, "footer": b.footer, "says": schedule::groups::said(m, b), "count": b.count});
             if b.footer {
                 told["totals"] = json!(b.cells);
+            }
+            if let Some(w) = &b.within {
+                told = json!({"before": b.before, "within": b.from, "heading": w.heading, "cells": b.cells, "elements": w.of});
             }
             told
         };

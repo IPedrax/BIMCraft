@@ -126,6 +126,8 @@ pub(super) struct Maker<'a> {
     pub(super) by: &'a Reckoning<'a>,
     /// Its sort fields, each with whether it runs down.
     pub(super) sort: &'a [(&'a str, bool)],
+    /// The link each element that is not the project's own comes from, by its name.
+    pub(super) links: Option<&'a BTreeMap<Id, String>>,
 }
 
 /// Whether each row of a schedule of `cat` is one element's.
@@ -199,7 +201,10 @@ impl Maker<'_> {
     }
 
     /// Element `e`'s row, unless a filter leaves it out.
-    fn row(&self, id: Id, e: &Element, json: Value, belongs: &dyn Above) -> Option<Made> {
+    fn row(&self, id: Id, e: &Element, mut json: Value, belongs: &dyn Above) -> Option<Made> {
+        if let (Some(link), Some(o)) = (self.links.and_then(|l| l.get(&id)), json.as_object_mut()) {
+            o.insert("link".into(), Value::String(link.clone()));
+        }
         let mut row = Row { m: self.m, e, cat: self.cat, json, by: self.by, belongs, done: BTreeMap::new() };
         if !self.sc.matching.keeps(&self.sc.filters, |f| {
             let (v, kind) = (row.get(&f.field), self.kind(&f.field));
@@ -444,7 +449,7 @@ pub(super) fn table(m: &Model, key: &TableKey, sc: &Schedule, on: Option<Id>) ->
         let format = f.format.clone().filter(|_| sc.calculate == Calculate::Shown);
         (f.name.clone(), f.formula.clone(), f.kind, f.units, format, f.of_row)
     };
-    let made = super::table_of(m, sc, on, &mut |maker| {
+    let made = super::table_of(m, sc, on, None, &mut |maker| {
         let definition = Definition {
             cat: maker.cat.to_string(),
             categories: sc.categories.clone(),

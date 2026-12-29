@@ -85,7 +85,7 @@ fn filled(t: &Table, from: usize, room: f32, most: usize) -> Vec<Range<usize>> {
             tall += h;
             to += 1;
         }
-        let opens = |j: usize| matches!(t.kinds.get(j), Some(Reading::Opens { .. }));
+        let opens = |j: usize| matches!(t.kinds.get(j), Some(Reading::Opens { .. } | Reading::Within { heading: true }));
         let sums = |j: usize| t.kinds.get(j).is_some_and(|k| k.sums());
         // The last place to end that keeps headings with what is under them, and totals with what is over them; where a group is
         // taller than the room, the headings alone; and they as they came, where they alone are.

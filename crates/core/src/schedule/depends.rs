@@ -152,6 +152,7 @@ fn belonging(m: &Model, cat: &str, source: Source, name: &str) -> Reach {
     let of = |cat: &str| field(m, cat, name) == Reach::Near;
     match source {
         // The project's information is one element: any row may say it, so its change reaches them all ([`reached`]).
+        Source::Link => Reach::Near,
         Source::Project => Reach::Near,
         // A level changed reaches every row too.
         Source::Level if matches!(name, "Name" | "Elevation") || of("level") => Reach::Near,

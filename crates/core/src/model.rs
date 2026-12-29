@@ -694,7 +694,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 61: a schedule may be of views, of materials or of annotation symbols, and a sheet may be kept out of the sheet list
 /// (`Sheet::unlisted`). A build that reads up to 60 would refuse the schedule and list the sheet. A file of 60 needs no step.
-pub const FORMAT: u32 = 61;
+///
+/// 62: a schedule may keep to a phase, a phase filter and design options, list what linked models build and hold another within it
+/// (`Schedule::phase`, `phase_filter`, `options`, `linked`, `embed`). A build that reads up to 61 would list the project's elements
+/// alone, of every phase and option. A file of 61 needs no step.
+pub const FORMAT: u32 = 62;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -3441,6 +3445,21 @@ pub struct Schedule {
     /// The elements it lists, and no others; every one without any. One deleted since is listed no more.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub only: Vec<Guid>,
+    /// The phase it lists the elements of, and the phase filter that leaves some of them out, as a view's do; every phase
+    /// without either.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase_filter: Option<String>,
+    /// The design option it lists of each set, by set, and the primary of the sets it doesn't name; every option while empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub options: BTreeMap<String, String>,
+    /// Whether it lists what the linked models build too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub linked: bool,
+    /// A schedule within it: under each of its rows, the elements of another category that stand there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub embed: Option<crate::schedule::embed::Embed>,
     /// Of windows: a row for each window or windows joined into one, not for each of those ([`Model::window_unit`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub by_unit: bool,

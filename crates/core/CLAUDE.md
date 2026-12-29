@@ -210,6 +210,7 @@ The core caches what it works out from the model and keeps the whole computation
 - `schedule/belongs.rs`: fields a schedule reads from an element's rooms, host, level and project; `schedule/formula.rs`: text in formulas, over
   `reckon.rs`; `schedule/late.rs`: fields worked out from the row as shown, and minimum and maximum ([schedules](../../docs/areas/schedules.md#fields-from-elsewhere-text-and-shares)).
 - `schedule/lists.rs`: schedules of views and of materials, whose rows are no built element of their own ([schedules](../../docs/areas/schedules.md#lists-of-views-symbols-and-materials)).
+- `schedule/scope.rs`, `schedule/embed.rs`: a schedule of a phase, of design options, of linked models too; and one within another ([schedules](../../docs/areas/schedules.md#a-phase-design-options-links-and-a-schedule-within-another)).
 - `schedule/matching.rs`: how a schedule's filters join: all, any, and groups that join the other way.
 - `schedule/rows.rs`: a schedule's rows kept between edits and across undo, shared by the model's copies: an edit makes again the
   rows it reaches and puts them back in their order. `schedule/depends.rs`: how far each field reads (`Reach`). A new field reads

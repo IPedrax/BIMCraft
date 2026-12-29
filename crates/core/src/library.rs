@@ -1844,14 +1844,7 @@ pub(crate) fn graphics_refs(g: &mut crate::graphics::Graphics, f: &mut dyn FnMut
             f(&Kind::LineStyle, s);
         }
     }
-    g.options = std::mem::take(&mut g.options)
-        .into_iter()
-        .map(|(mut set, option)| {
-            let option = option_ref(&set, &option, f);
-            f(&Kind::OptionSet, &mut set);
-            (set, option)
-        })
-        .collect();
+    options_refs(&mut g.options, f);
     g.layers = std::mem::take(&mut g.layers)
         .into_iter()
         .map(|(mut cad, layers)| {
@@ -1955,6 +1948,18 @@ pub(crate) fn schedule_style_refs(style: &mut crate::schedule::ScheduleStyle, f:
     }
 }
 
+/// Each design option chosen, by set, and its set, given to `f`.
+fn options_refs(options: &mut std::collections::BTreeMap<String, String>, f: &mut dyn FnMut(&Kind, &mut String)) {
+    *options = std::mem::take(options)
+        .into_iter()
+        .map(|(mut set, option)| {
+            let option = option_ref(&set, &option, f);
+            f(&Kind::OptionSet, &mut set);
+            (set, option)
+        })
+        .collect();
+}
+
 /// The text types, line styles, parameter fields and rule values a schedule names, given to `f`.
 fn schedule_refs(sc: &mut crate::model::Schedule, f: &mut dyn FnMut(&Kind, &mut String)) {
     if let Some(t) = &mut sc.text_type {
@@ -1982,6 +1987,17 @@ fn schedule_refs(sc: &mut crate::model::Schedule, f: &mut dyn FnMut(&Kind, &mut 
     rules_refs(&mut fields, &mut sc.filters, f);
     if let Some(g) = &mut sc.graphic {
         g.names_mut(f);
+    }
+    if let Some(p) = &mut sc.phase {
+        f(&Kind::Phase, p);
+    }
+    if let Some(p) = &mut sc.phase_filter {
+        f(&Kind::PhaseFilter, p);
+    }
+    options_refs(&mut sc.options, f);
+    if let Some(e) = &mut sc.embed {
+        let mut names: Vec<&mut String> = e.fields.iter_mut().map(|x| &mut x.name).chain(e.sort.iter_mut().map(|x| &mut x.field)).collect();
+        rules_refs(&mut names, &mut e.filters, f);
     }
     // A schedule of areas keeps to its set, and to the types it lists, by name.
     if sc.category() == "area" {

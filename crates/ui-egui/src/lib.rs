@@ -157,6 +157,7 @@ mod routing;
 mod scale;
 mod schedfields;
 mod schedgrid;
+mod schedscope;
 mod scope_box;
 mod script;
 mod section;

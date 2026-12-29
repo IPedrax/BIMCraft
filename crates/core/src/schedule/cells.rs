@@ -44,6 +44,7 @@ enum Kept {
 
 const WORKED_OUT: &str = ui_msg!("Worked out from the model: it changes with what it is worked out from");
 const FORMULA: &str = ui_msg!("Worked out by a formula");
+const LINKED: &str = ui_msg!("It is of a linked model: change it in that project");
 const ON_TYPE: &str = ui_msg!("Set by the layers or the section of its type: edit the type");
 const DICTIONARY: &str = ui_msg!("A read-only parameter: only its source sets it");
 const NONE_HERE: &str = ui_msg!("This element has no such field");
@@ -222,6 +223,9 @@ pub fn editable(m: &Model, sc: &Schedule, id: Id, name: &str) -> Result<(), &'st
     }
     if sc.takeoff.is_some() {
         return Err(WORKED_OUT);
+    }
+    if crate::link::is_linked(id) {
+        return Err(LINKED);
     }
     let e = m.elements.get(id).ok_or(NONE_HERE)?;
     // A curtain wall's parts, a wall's sweeps, a mass's floors and a roof's boards are rows of their host's.
