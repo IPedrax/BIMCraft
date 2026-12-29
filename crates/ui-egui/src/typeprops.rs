@@ -3,6 +3,8 @@
 //! folds); and OK, Cancel and Apply at the foot. The dialogs (`properties.rs` for the project's own types and a family's,
 //! `notes.rs` for text types, `fillpatterns.rs` for filled region types) keep their own state and commands, and draw with these.
 
+use bimcraft_core::model::Model;
+use bimcraft_core::priority;
 use bimcraft_i18n::msg;
 use egui::text::{CCursor, CCursorRange};
 use egui::{
@@ -16,6 +18,8 @@ use crate::style::{dialog_room, dialog_row, pal, semibold};
 
 /// Every Type Properties dialog's width, so that each looks the same, and a layered type's layers fit.
 pub(crate) const WIDTH: f32 = 580.0;
+/// The column of a table of layers that says how strong each one's material is, and so how much wider its dialog is with it.
+pub(crate) const PRIORITY: f32 = 64.0;
 
 /// The least height of a row of the table: a value taller than it makes its row taller.
 const ROW: f32 = 31.0;
@@ -43,6 +47,16 @@ pub(crate) fn column_label(ui: &mut Ui, width: f32, text: impl Into<egui::Widget
         ui.add(Label::new(text).truncate())
     })
     .inner
+}
+
+/// How strong material `name` is where elements overlap, to read: the Materials window sets it. `none`, what one of no material is.
+pub(crate) fn priority_label(ui: &mut Ui, m: &Model, name: &str, none: u16) -> egui::Response {
+    let (number, says) = match m.materials.get(name) {
+        Some(x) if x.priority.is_some() => (priority::of(m, name), t("Set in the Materials window")),
+        Some(_) => (priority::of(m, name), t("Not set: it counts as 500.")),
+        None => (none, t("What one of no material counts as")),
+    };
+    ui.label(RichText::new(number.to_string()).color(pal().muted)).on_hover_text(says)
 }
 
 /// A picker and its square edit button. The picker returns whether the selected item can be edited.

@@ -41,7 +41,7 @@ pub(crate) struct TagCheck {
 }
 
 /// A finding's row, across the window: it lights under the cursor, a hand, and stays lit while what it names is selected, `active`.
-fn finding_row(ui: &mut Ui, text: &str, active: bool) -> egui::Response {
+pub(crate) fn finding_row(ui: &mut Ui, text: &str, active: bool) -> egui::Response {
     let pad = vec2(8.0, 4.0);
     let width = ui.available_width();
     let ink = if active { pal().accent_ink } else { pal().text };
