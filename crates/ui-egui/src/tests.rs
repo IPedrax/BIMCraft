@@ -9134,6 +9134,7 @@ mod tool_views;
 mod tools;
 mod toposolid;
 mod toposurface;
+mod trackpad;
 mod triad;
 mod trim;
 mod typed;

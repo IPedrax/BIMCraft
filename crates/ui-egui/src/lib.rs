@@ -162,6 +162,7 @@ mod scale;
 mod schedgrid;
 mod scope_box;
 mod script;
+mod scrolling;
 mod section;
 mod section_box;
 mod section_worker;
@@ -1116,6 +1117,8 @@ pub struct BimApp {
     pub(crate) wall_witnesses: bimcraft_core::placing::Habit,
     /// The key held with the primary button to orbit a 3D view (Settings > Graphics), for a hand with no middle button.
     pub(crate) orbit_modifier: crate::orbit::OrbitModifier,
+    /// What two fingers on a trackpad do over a view (Settings > Mouse and Trackpad).
+    pub(crate) two_fingers: scrolling::TwoFingers,
     /// Let clicks and selection boxes include pinned elements in a family.
     pub(crate) select_pinned: bool,
     /// The origin marker on a plan, and the view's name in its corner (File > Settings): working aids, drawn on the screen and
@@ -2997,6 +3000,7 @@ impl BimApp {
             drag_on_selection: false,
             wall_witnesses: bimcraft_core::placing::Habit::default(),
             orbit_modifier: crate::orbit::OrbitModifier::default(),
+            two_fingers: scrolling::TwoFingers::default(),
             select_pinned: true,
             show_origin: true,
             show_view_name: true,
@@ -4363,6 +4367,7 @@ impl BimApp {
         if !self.passive {
             self.canvas.over_view = false;
         }
+        scrolling::give(ui.ctx(), self.two_fingers);
         let floating = !style::compact();
         if !floating {
             self.view_control_bar(ui);
@@ -7315,6 +7320,7 @@ impl BimApp {
         fresh.tool_symbol = self.tool_symbol;
         fresh.show_units = self.show_units;
         fresh.orbit_modifier = self.orbit_modifier;
+        fresh.two_fingers = self.two_fingers;
         // A project come from outside while the welcome is open takes the start page's place, not the welcome's.
         fresh.welcome = self.welcome.take().map(welcome::Welcome::over_a_project);
         fresh.shortcuts = std::mem::take(&mut self.shortcuts);
@@ -12914,6 +12920,7 @@ impl BimApp {
         if self.orbit.fly.is_some() {
             raw.events.retain(|e| !matches!(e, Event::PointerButton { .. }));
         }
+        scrolling::take(ctx, &mut raw.events);
         // The family document's views take Tab themselves (F10c), the project's canvas being out of sight. Tab steps the
         // reading's fields; Shift+Tab steps the lines of the wall under the pointer, which a chain in hand would
         // otherwise never reach, `Tab` being the fields' from its first point on. Where no chain is drawn, it is Tab.
