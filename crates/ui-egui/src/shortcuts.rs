@@ -4393,7 +4393,7 @@ mod tests {
         let parsed = parse_shortcuts("cmd.move = Ctrl+D\ncmd.copy = Ctrl+D\n");
         assert_eq!(parsed.bindings.len(), 1);
         assert_eq!(parsed.bindings[0].0.to_string(), "cmd.move");
-        assert!(parsed.errors.iter().any(|e| e.line == 2 && e.message.contains("Ctrl+D")));
+        assert!(parsed.errors.iter().any(|e| e.line == 2 && e.message.contains(crate::keys::shown("Ctrl+D").as_ref())));
     }
 
     #[test]
