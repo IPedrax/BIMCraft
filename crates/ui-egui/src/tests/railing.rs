@@ -125,6 +125,24 @@ fn edit_railings_drawings_are_kept_until_the_type_being_made_changes() {
     assert_eq!(made(&h), 2, "a panel added is drawn at once");
 }
 
+/// A usual post's own family at the start is listed as a post standing there, since added posts say the same.
+#[test]
+fn a_start_newel_of_the_usual_post_is_listed_as_a_post_standing_at_the_start() {
+    use bimcraft_core::model::{PostKind, PostPart, PostStand, RailProfile};
+    let mut h = app(BOX);
+    {
+        let m = std::sync::Arc::make_mut(&mut h.state_mut().session.model);
+        let t = m.types.railing.get_mut("Railing - 1000mm").unwrap();
+        let mut usual = PostPart { name: "Post".into(), kind: PostKind::Post, ..PostPart::default() };
+        usual.start_family = Some(RailProfile { family: "Newel".into(), type_name: "Std".into() });
+        t.posts.push(usual);
+    }
+    edit_railing(&mut h);
+    let posts = h.state().railing_editor.as_ref().unwrap().post_names();
+    assert!(posts.contains(&("Start Newel".to_string(), vec![PostStand::Start])), "{posts:?}");
+    assert!(h.query_by_label("Start Newel").is_some(), "its row in the list");
+}
+
 /// A click on a part in a drawing picks it and shows its parameters.
 #[test]
 fn a_click_on_a_part_in_edit_railings_drawing_picks_it() {
