@@ -502,54 +502,12 @@ pub(crate) fn holds_phase(m: &Model, session: Option<&str>, name: &str) -> bool 
         || m.view_templates.values().any(|t| t.graphics.phase.as_deref() == Some(name))
 }
 
-/// The name a section or elevation takes when its phase becomes `to`, when its name is still the
-/// generated one — `base N`, `base N - <old phase>`, or either with a duplicate's ` Copy M` — and
-/// the name it would take is free. A name written by hand is never touched.
-pub(crate) fn phased_view_rename(m: &Model, name: &str, base: &str, from: Option<&str>, to: &str) -> Option<String> {
-    let rest = name.strip_prefix(base)?.strip_prefix(' ')?;
-    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
-    if digits.is_empty() {
-        return None;
-    }
-    let tail = &rest[digits.len()..];
-    let generated = tail.is_empty()
-        || from.is_some_and(|f| tail == format!(" - {f}"))
-        || tail.strip_prefix(" Copy ").is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
-        || from.is_some_and(|f| {
-            tail.strip_prefix(&format!(" - {f} Copy ")).is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
-        });
-    if !generated {
-        return None;
-    }
-    let target = format!("{base} {digits} - {to}");
-    (target != name && m.free_view_name(&target, false) == target).then_some(target)
-}
-
 /// What was made, taken down and shown in phase `from` is now `to`'s (phase `from` is already out of the list or renamed):
 /// the elements, the views and the templates. Nothing is taken down before it was made.
 pub(crate) fn move_phase(m: &mut Model, from: &str, to: Option<&str>) {
     let Some(to) = to else { return };
     for key in [CREATED, DEMOLISHED] {
         set_held(m, key, from, to);
-    }
-    // A section or elevation named for the phase follows it, as it does when its phase is changed
-    // in its properties; a name written by hand stays.
-    let renamed: Vec<(Id, String)> = m
-        .elements
-        .iter()
-        .filter_map(|(id, e)| {
-            let (v, base) = match e {
-                Element::Section(v) => (v, m.language.word("Section")),
-                Element::Elevation(v) => (v, m.language.word("Elevation")),
-                _ => return None,
-            };
-            (v.graphics.phase.as_deref() == Some(from)).then(|| phased_view_rename(m, &v.name, base, Some(from), to).map(|n| (*id, n)))?
-        })
-        .collect();
-    for (id, name) in renamed {
-        if let Some(Element::Section(v) | Element::Elevation(v)) = m.elements.get_mut(id) {
-            v.name = name;
-        }
     }
     for g in m.elements.values_mut().filter_map(crate::graphics::graphics_mut) {
         if g.phase.as_deref() == Some(from) {

@@ -10031,12 +10031,8 @@ impl BimApp {
             &Tool::Section(Some(start)) => {
                 let end = self.found(sc, q, &[start], shift);
                 sketched(&Element::Section(Section {
-                    name: match self
-                        .plan_key()
-                        .and_then(|k| bimcraft_core::graphics::graphics_of(m, k))
-                        .and_then(|g| g.resolved(m).phase.clone())
-                    {
-                        Some(phase) => m.free_phased_view_name(m.language.word("Section"), &phase),
+                    name: match self.plan_key().and_then(|k| m.view_name(k)) {
+                        Some(plan) => m.free_origin_view_name(m.language.word("Section"), plan),
                         None => m.free_view_name(m.language.word("Section"), true),
                     },
                     type_name: None,
@@ -10055,6 +10051,7 @@ impl BimApp {
                     underlay: None,
                     scope_box: None,
                     label_offset: [0.0, 0.0],
+                    origin: self.plan_key().map(|k| m.guid(k)),
                 }));
                 return;
             }
@@ -10063,12 +10060,8 @@ impl BimApp {
                 if let Some(line) = hovered.and_then(|id| bimcraft_core::elevation::reference(m, id, at))
                     && let Some((start, end)) = bimcraft_core::elevation::new_line(line, bimcraft_core::elevation::place(line, at))
                 {
-                    let name = match self
-                        .plan_key()
-                        .and_then(|k| bimcraft_core::graphics::graphics_of(m, k))
-                        .and_then(|g| g.resolved(m).phase.clone())
-                    {
-                        Some(phase) => m.free_phased_view_name(m.language.word("Elevation"), &phase),
+                    let name = match self.plan_key().and_then(|k| m.view_name(k)) {
+                        Some(plan) => m.free_origin_view_name(m.language.word("Elevation"), plan),
                         None => m.free_view_name(m.language.word("Elevation"), true),
                     };
                     let reference = Some([line.0, line.1]);
@@ -10092,6 +10085,7 @@ impl BimApp {
                         underlay: None,
                         scope_box: None,
                         label_offset: [0.0, 0.0],
+                        origin: self.plan_key().map(|k| m.guid(k)),
                     }));
                 }
                 return;
