@@ -3030,7 +3030,9 @@ impl BimApp {
         let sweep_grips = sweep_edit::grips(&model, self.sweep_sel.filter(|_| modify));
         let free = o.grip.is_none() && o.handle.is_none() && o.boxing.is_none() && o.drag.is_none() && !held;
         let to = |g: &sweep_edit::Grip, at: Pos2| cam.on_plane(px(at), g.at[2]).map(|q| g.offset_to(q));
-        let sweep_extent = o.sweep_edit.drag(ui, &response, &sweep_grips, free, &|q| on_screen(&cam, rect, ppp, q), &to);
+        // The drag's state is every pane's: a 3D view beside the active view leaves it alone.
+        let mut drag = || o.sweep_edit.drag(ui, &response, &sweep_grips, free, &|q| on_screen(&cam, rect, ppp, q), &to);
+        let sweep_extent = if self.passive { None } else { drag() };
         o.hot_handle = if o.grip.is_none() && o.boxing.is_none() && o.drag.is_none() && o.handle.is_none() {
             hover.and_then(|at| handle_at(&cam, at)).map(|(h, _)| h)
         } else {

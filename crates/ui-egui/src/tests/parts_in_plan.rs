@@ -55,7 +55,7 @@ fn modify_returns_turns_the_end_nearest_the_pointer_in_a_plan() {
     hover(&mut h, P2(200.0, -200.0));
     assert!(h.state().sweep_end_hot().is_some_and(|e| e.at[0].abs() < 200.0) && h.state().cutter_shown());
     click(&mut h, P2(200.0, -200.0));
-    let returns = h.state().session.model.wall(walls[0]).unwrap().sweeps[0].returns.clone();
+    let returns = h.state().session.model.wall(walls[0]).unwrap().sweeps[0].returns;
     assert!(returns.start ^ returns.end, "that end alone: {returns:?}, {}", h.state().status.text);
     // The middle of the house is no end's.
     hover(&mut h, P2(4000.0, 3000.0));
