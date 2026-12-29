@@ -120,7 +120,7 @@ mod notes;
 mod objectstyles;
 mod opening;
 mod orbit;
-mod own_window;
+pub mod own_window;
 pub mod pacing;
 mod panelsched;
 mod paper;
@@ -1101,6 +1101,9 @@ pub struct BimApp {
     ribbon_bottom: Pos2,
     /// The Compact layout (File > Settings): the bars and palettes flush to the edges, not floating cards.
     compact: bool,
+    /// Whether this desktop shows a see-through window (`own_window::paints_round`, set by `main`): a dialog's window is then
+    /// one in the Floating layout, its ground painted round.
+    pub round_windows: bool,
     /// Which interface the window wears (File > Settings): BIMCraft's own, or Rev.
     profile: style::Profile,
     /// A preset's colours when dark, and the user's accent (Settings > User Interface > Theme).
@@ -2843,6 +2846,7 @@ impl BimApp {
             ribbon_min: false,
             ribbon_scroll: 0.0,
             compact: false,
+            round_windows: false,
             profile: style::Profile::default(),
             scheme: style::Scheme::default(),
             accent: None,
@@ -3859,6 +3863,7 @@ impl BimApp {
         if let Some(theme) = self.theme_wanted.take() {
             ctx.set_theme(theme);
         }
+        own_window::round(&ctx, self.round_windows);
         let look = style::Look {
             light_canvas: self.light_canvas,
             compact: self.compact,
@@ -12484,6 +12489,14 @@ impl BimApp {
 
 /// eframe's window: the app's frames on a graphics card, through wgpu.
 impl eframe::App for BimApp {
+    /// Nothing behind what the window paints where its dialogs' windows are see-through: their round corners show the desktop.
+    /// The main window paints all of itself.
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        // Else eframe's own choice.
+        let _ = visuals;
+        if self.round_windows { [0.0; 4] } else { egui::Color32::from_rgba_unmultiplied(12, 12, 12, 180).to_normalized_gamma_f32() }
+    }
+
     fn logic(&mut self, ctx: &Context, frame: &mut eframe::Frame) {
         self.logic_on(ctx, frame);
     }
