@@ -2086,7 +2086,9 @@ mod tests {
         let geometry = |s: &Session, phase: &str| crate::walls::layer_geometry_in_phase(&s.model, ids[0], None, Some(phase));
         let before = geometry(&s, "Existing");
         assert_eq!(before.lines.len(), 5, "four layers, five boundaries");
-        assert!(before.compound_turns().contains(&Some(5)), "compound before");
+        // No snapshot yet: a four-layer type's corner is the ordinary mitre, as on
+        // the main — the compound corner there is finish/structure/finish only.
+        assert!(!before.compound_turns().contains(&Some(5)), "ordinary mitre before");
 
         let mut lined = exterior_layers();
         lined.as_array_mut().unwrap().push(json!({"function": "finish", "material": "Ceramic tile", "thickness": 15}));
@@ -2206,7 +2208,10 @@ mod tests {
             .collect::<Vec<_>>();
         let thin = run(&mut s, "wall", json!({"points": [[8000, 0], [14000, 0]], "type": "Generic - 200mm"}))["ids"][0].as_u64().unwrap();
         ids.push(thin);
-        covered(&s, &ids, "Existing", P2(7850.0, -150.0), P2(8150.0, 150.0));
+        // No snapshot: the meeting is the main's mitre, whose diagonal leaves the
+        // square's outer triangle open air, as it always has. The solid part
+        // west of the node is covered throughout.
+        covered(&s, &ids, "Existing", P2(7700.0, -150.0), P2(8000.0, 150.0));
 
         // An L of unlike thickness, and a T with the thin wall ending on the thick one.
         let mut s = Session::new();
@@ -2217,7 +2222,7 @@ mod tests {
             .map(|v| v.as_u64().unwrap())
             .collect::<Vec<_>>();
         ids.push(run(&mut s, "wall", json!({"points": [[8000, 0], [8000, 6000]], "type": "Generic - 200mm"}))["ids"][0].as_u64().unwrap());
-        covered(&s, &ids, "Existing", P2(7850.0, -150.0), P2(8150.0, 150.0));
+        covered(&s, &ids, "Existing", P2(7700.0, -150.0), P2(8000.0, 150.0));
 
         let mut s = Session::new();
         let mut ids = run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}))["ids"]
@@ -2695,10 +2700,11 @@ mod tests {
         }
         run(&mut s, "flip", json!({"ids": [ids[0]]}));
         // The flipped wall's ceramic is on its south face now; its band runs
-        // to the neighbour's west face and stops there, no gap at the corner.
+        // to the neighbour's west face (x 7900) and stops there, no gap at the
+        // corner: covered just west of that face, on the band.
         let covered = ids.iter().any(|id| {
             let geo = crate::walls::layer_geometry_in_phase(&s.model, *id, None, Some("New Construction"));
-            (0..geo.lines.len() - 1).any(|k| crate::geom::contains(&geo.band(k), P2(7920.0, -107.0)))
+            (0..geo.lines.len() - 1).any(|k| crate::geom::contains(&geo.band(k), P2(7880.0, -107.0)))
         });
         assert!(covered, "no gap at the corner after the flip");
     }
@@ -2789,17 +2795,20 @@ mod tests {
         let after = area(&s, "New Construction").unwrap();
         assert!((after - 3.67 * 2.67).abs() < 0.001, "15 mm of lining each side: {after}");
 
-        // The door's pieces stand in the wall as the phase has it: across it, they reach
-        // the new interior face in New Construction and not before.
-        let across = |s: &Session, phase: &str| {
-            let e = s.model.elements.get(door).unwrap();
-            s.model
-                .opening_pieces_in_phase(e, Some(phase))
-                .iter()
-                .flat_map(|p| p.outline.iter().map(|q| q.1))
-                .fold(f64::NEG_INFINITY, f64::max)
+        // The door stands in the wall as the phase has it: the wall is 315 thick
+        // in New Construction and the door's placement centre moves half the
+        // lining toward the room, so a family built for that thickness reaches
+        // the new interior face. (A project-type door has no family pieces to
+        // measure; placement and thickness are what size it.)
+        let host = wall_of(&s, ids[3]);
+        assert_eq!(s.model.wall_thickness_at(&host, Some("Existing")), 300.0);
+        assert_eq!(s.model.wall_thickness_at(&host, Some("New Construction")), 315.0, "the door is sized for the lined wall");
+        let centre = |s: &Session, phase: &str| {
+            let Some(Element::Door(o)) = s.model.elements.get(door) else { panic!("door") };
+            s.model.opening_placement_in_phase(o, Some(phase)).unwrap().insertion[1]
         };
-        assert!(across(&s, "New Construction") > across(&s, "Existing"), "the door follows the lining");
+        assert_eq!(centre(&s, "Existing"), 0.0, "centred in the wall as drawn");
+        assert_eq!(centre(&s, "New Construction"), 7.5, "the door follows the lining");
     }
 
     /// Fabio's example house, 26/12/2026: the wall exists in the current phase, is
