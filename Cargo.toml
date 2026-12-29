@@ -95,8 +95,7 @@ laz = { version = "0.14", default-features = false }
 
 # egui-winit gives the window an empty X11 WM_CLASS instance (`with_name(app_id, "")`), which
 # GNOME Shell matches to any launcher whose `StartupWMClass=` is empty (Remmina's Flatpak one is).
-# The vendored copy is that release with the one line changed to pass `app_id` as the instance too, and `windows_scroll.rs`
-# added, which reads what a Windows scroll came from (docs/areas/desktop.md).
+# The vendored copy is that release with the one line changed to pass `app_id` as the instance too.
 # Drop this patch and `vendor/` once egui-winit upstream does the same.
 [patch.crates-io]
 egui-winit = { path = "vendor/egui-winit" }

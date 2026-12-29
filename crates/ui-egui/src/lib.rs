@@ -158,7 +158,7 @@ mod scale;
 mod schedgrid;
 mod scope_box;
 mod script;
-pub mod scrolling;
+mod scrolling;
 mod section;
 mod section_box;
 mod section_worker;
@@ -12809,7 +12809,7 @@ impl BimApp {
         if self.orbit.fly.is_some() {
             raw.events.retain(|e| !matches!(e, Event::PointerButton { .. }));
         }
-        scrolling::take(ctx, &mut raw.events, scrolling::last());
+        scrolling::take(ctx, &mut raw.events);
         // The family document's views take Tab themselves (F10c), the project's canvas being out of sight. Tab steps the
         // reading's fields; Shift+Tab steps the lines of the wall under the pointer, which a chain in hand would
         // otherwise never reach, `Tab` being the fields' from its first point on. Where no chain is drawn, it is Tab.

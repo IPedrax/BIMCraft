@@ -47924,3 +47924,11 @@ msgstr ""
 msgctxt "category-plural"
 msgid "Graphic Legends"
 msgstr ""
+
+#: crates/ui-egui/src/settings.rs:1141
+msgid "A pinch zooms in every view, and so does a mouse wheel."
+msgstr ""
+
+#: crates/ui-egui/src/settings.rs:1149
+msgid "This system can't tell a trackpad from a mouse wheel, so two fingers zoom here."
+msgstr ""
