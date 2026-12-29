@@ -114,10 +114,14 @@ fn framing_in(m: &Model, work: &Work, view: impl Key, scale: f64, on: Option<Id>
         }
         _ => {}
     }
-    let shown = kept::shown(m, work, view)?;
-    let shown = match m.elements.get(view)? {
-        Element::Section(_) | Element::Elevation(_) => shown.map(|bare| render::HeadRoom::of(m, view).round(bare, 1.0 / k)),
-        _ => shown,
+    // A cropped section, or a detail of one, seen along its own line, takes its crop, whatever the model has in it.
+    let shown = match render::section_crop_on_paper(m, view, k) {
+        Some(crop) => Some(crop),
+        None => {
+            let shown = kept::shown(m, work, view)?;
+            let heads = m.section_geometry(view).map(|_| render::HeadRoom::of(m, view));
+            shown.map(|bare| heads.map_or(bare, |h| h.round(bare, 1.0 / k)))
+        }
     };
     let [lo, hi] = shown.unwrap_or([P2(-5000.0, -5000.0), P2(5000.0, 5000.0)]);
     let side = |d: f64| ((d * k + 2.0 * ROOM * DENSITY).ceil().clamp(1.0, f64::from(u32::MAX))) as u32;
@@ -458,12 +462,22 @@ pub(crate) fn keep_still(before: &Model, m: &Model) -> Vec<(Id, P2, P2)> {
                 [lo - bare[i][0], hi - bare[i][1]]
             };
             let (was, now) = (past(0), past(1));
+            // As much room at both sides of a crop: the drawing stays by itself, and only a jog takes the title down.
+            let (was, now) = if cropped {
+                let out = |i: usize| rooms[i].evened(vp.scale / DENSITY, bare[i]);
+                let (was, now) = (out(0), out(1));
+                ([was * -1.0, was], [now * -1.0, now])
+            } else {
+                (was, now)
+            };
             let by = on_paper(vp, (now[0] + now[1] - was[0] - was[1]) * 0.5);
             let grown = (now[1] - now[0] - (was[1] - was[0])) * (0.5 / vp.scale);
             let (sin, cos) = crate::render::sin_cos_degrees(vp.angle);
             let (sin, cos) = (f64::from(sin).abs(), f64::from(cos).abs());
             // How far the turned frame's left and bottom go out from its middle.
-            let out = P2(grown.0 * cos + grown.1 * sin, grown.0 * sin + grown.1 * cos);
+            // A cropped view's title starts at its crop, not at the room beside it (`title_plan`).
+            let across = if cropped { 0.0 } else { grown.0 };
+            let out = P2(across * cos + grown.1 * sin, grown.0 * sin + grown.1 * cos);
             // The whole frame's move has the heads' in it.
             moved.entry(id).or_insert((by, P2(0.0, 0.0))).1 = out - by;
         }

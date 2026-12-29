@@ -3942,6 +3942,46 @@ pub(crate) fn section_extent_bare(m: &Model, w: &SectionWork, id: impl Key) -> O
     section_bare(m, w, id, &|| false)
 }
 
+/// What cropped section or elevation `id` takes on paper at `scale` px per mm, along its line and up: its crop is its middle,
+/// with as much room either side for the heads of the levels in it, and over and under it for the grids that run past it
+/// ([`grids_past`]). None for one not cropped.
+pub(crate) fn section_crop_on_paper(m: &Model, id: impl Key, scale: f64) -> Option<[P2; 2]> {
+    let v = m.section_geometry(id)?;
+    let [bottom, top] = v.crop?;
+    let past = grids_past(m, id);
+    let bare = [P2(0.0, bottom - past), P2(v.start.dist(v.end), top + past)];
+    let more = HeadRoom::in_crop(m, id).evened(1.0 / scale, bare);
+    Some([bare[0] - more, bare[1] + more])
+}
+
+/// How far over and under what section or elevation `id` shows its frame leaves room for grids: cropped, only where it shows one.
+pub(crate) fn grids_past(m: &Model, id: impl Key) -> f64 {
+    let Some(v) = m.section_geometry(id) else { return 0.0 };
+    let shown = v.crop.is_none() || section_grids(m, &v, &Look::of(m, id), (0.0, v.start.dist(v.end))).next().is_some();
+    if shown { GRID_PAST } else { 0.0 }
+}
+
+/// The grids section or elevation `v` shows between `first` and `last` along its line, each with how far along it stands:
+/// those across its line that reach into its band (past its near clip, within its depth).
+fn section_grids<'a>(
+    m: &'a Model,
+    v: &'a Section,
+    look: &'a Look,
+    (first, last): (f64, f64),
+) -> impl Iterator<Item = (Id, &'a Grid, f64)> + 'a {
+    let u = (v.end - v.start).unit();
+    let past = |q: P2| (q - v.start).dot(v.looking());
+    let grids: Vec<Id> = m.lookup().grids().filter(|id| look.shows(*id)).collect();
+    grids.into_iter().filter_map(move |id| {
+        let Some(Element::Grid(g)) = m.elements.get(id) else { return None };
+        let along = (geom::line_intersection(v.start, v.end, g.start, g.end)? - v.start).dot(u);
+        let seen = past(g.start).max(past(g.end)) >= v.near.unwrap_or(0.0) - TOL
+            && v.depth.is_none_or(|far| past(g.start).min(past(g.end)) <= far)
+            && (first..=last).contains(&along);
+        seen.then_some((id, g, along))
+    })
+}
+
 /// Section or elevation `id` along its line, past its lowest and highest heights: all it shows but the names of its levels.
 /// Cropped, from its start to its end; else as far as anything it shows reaches, its pictures too.
 fn section_bare(m: &Model, w: &SectionWork, id: impl Key, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<[P2; 2]> {
