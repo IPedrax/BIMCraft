@@ -65,6 +65,11 @@ card, so it stays on `canvas::paint`. While a view moves, the frame shows the la
 it, so use its `pick`s and `place`, not the view's pixels, for anything read from the drawing) and `PlanCache::moving` asks a worker for the
 exact one; an edit or another level is made in the frame. Plan and numbers: [canvas acceleration](../../docs/canvas-acceleration-plan.md).
 
+A sheet's triangles are kept too, of the whole paper (`Retained::paint_sheet`): a pan moves them by whole pixels. `paper.rs` cuts the
+sheet's drawing into layers at its pictures, which egui draws between them. While it zooms, or where a tint covers most of it, the frame
+shows what is kept and a worker makes the exact ones once the zoom stops (`Papers::paint_kept`): no frame waits for a sheet's triangles
+but the first one that shows it or an edit of it.
+
 ## Background view work
 
 `section/tools.rs` owns vertical drawing tools, using core `drawing_plane` references and commands. Never send along/up points as model XY. Only the displayed model generation may commit a pick; view switches cancel partial picks.
