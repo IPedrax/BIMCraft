@@ -137,6 +137,11 @@ impl Index {
         index
     }
 
+    /// The elements its view leaves out by phase.
+    pub(crate) fn omitted(&self) -> &std::collections::BTreeSet<Id> {
+        &self.omitted
+    }
+
     /// Whether a hosted element is absent from this view's geometric index.
     pub(crate) fn omits(&self, id: Id) -> bool {
         self.omitted.contains(&id)

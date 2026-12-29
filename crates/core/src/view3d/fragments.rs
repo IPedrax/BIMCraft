@@ -58,9 +58,11 @@ impl Fragment {
     fn placed(&self, m: &Model, e: &Element) -> impl Iterator<Item = Prepared> + '_ {
         // Appearance is deliberately absent from the geometry key. Material ordinals
         // are resolved afresh too, so adding an earlier texture cannot leave stale ids.
-        let paint = m.run_type(e).map(|t| {
-            let color = m.materials.get(&t.material).map_or(STRUCTURE, |x| Rgb(x.color[0], x.color[1], x.color[2]));
-            (color, skin(m, &t.material))
+        let plain = if matches!(e, Element::Column(_)) { WALL } else { STRUCTURE };
+        let made_of = m.run_type(e).map(|t| &t.material).or_else(|| m.column_type(e).map(|t| &t.material));
+        let paint = made_of.map(|name| {
+            let color = m.materials.get(name).map_or(plain, |x| Rgb(x.color[0], x.color[1], x.color[2]));
+            (color, skin(m, name))
         });
         self.solids.iter().map(move |solid| Prepared::Shared { geometry: Arc::clone(solid), paint })
     }
@@ -195,7 +197,9 @@ impl SectionCache {
                 }
                 // A pipe, a duct, a cable tray or a conduit is cut back to the fittings at its ends and wears its type's
                 // insulation and its system's colour, none of which the key holds.
-                if e.column().is_some() || e.run().is_some() && crate::routing::preference::routed(e).is_none() {
+                // Nor what stronger materials beside it cut out of it.
+                let woven = m.material_priorities && super::weave::kind(m, id, e).is_some();
+                if !woven && (e.column().is_some() || e.run().is_some() && crate::routing::preference::routed(e).is_none()) {
                     let key = Key::of(m, id);
                     let (fragment, hit) = match entries.get(&id).filter(|entry| entry.key == key) {
                         Some(entry) => (Arc::clone(&entry.fragment), true),

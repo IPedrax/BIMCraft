@@ -268,9 +268,9 @@ pub fn outlines(m: &Model, t: &Toposolid) -> Vec<(P2, P2)> {
         return Vec::new();
     }
     let mut out = Vec::new();
-    for piece in topo::top(m, t) {
+    for piece in topo::top(m, t).iter() {
         let on_own = |q: P2| geom::ring_edges(&piece.0).any(|(a, b)| geom::dist_to_segment(q, a, b) <= 0.01);
-        for open in opened(&piece, &cutters) {
+        for open in opened(piece, &cutters) {
             out.extend(geom::ring_edges(&open).filter(|(a, b)| !on_own(P2((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0))));
         }
     }
