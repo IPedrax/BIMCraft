@@ -1133,6 +1133,14 @@ const SHARED: (&str, usize, &[Own]) = (
         REBAR_RATIO,
         (crate::type_mark::COMMENTS, Kind::Text, From::Shared),
         (FROM_LEVEL, Kind::Length, From::Shared),
+        (crate::type_mark::TYPE_MARK, Kind::Text, From::Shared),
+        (crate::type_mark::TYPE_COMMENTS, Kind::Text, From::Shared),
+        (crate::type_mark::DESCRIPTION, Kind::Text, From::Shared),
+        (crate::type_mark::MANUFACTURER, Kind::Text, From::Shared),
+        (crate::type_mark::MODEL, Kind::Text, From::Shared),
+        (crate::type_mark::URL, Kind::Text, From::Shared),
+        ("Fire Rating", Kind::Text, From::Shared),
+        ("Acoustic Rating", Kind::Text, From::Shared),
     ],
 );
 
@@ -2225,7 +2233,7 @@ fn taken(m: &Model, cat: &str, name: &str) -> bool {
         return true;
     }
     // Fields a multi-category schedule didn't have at first: a calculated one of the name stays.
-    if cat == MULTI && matches!(name, crate::type_mark::COMMENTS | FROM_LEVEL) {
+    if cat == MULTI && name != crate::type_mark::MARK && (name == FROM_LEVEL || crate::type_mark::named(m, name).is_some()) {
         return false;
     }
     !(matches!(cat, "door" | "window")

@@ -2626,6 +2626,114 @@ msgstr ""
 msgid "Revision Register"
 msgstr ""
 
+#: crates/core/src/type_mark.rs:139
+msgid "Acoustic Rating"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:193
+msgid "Department"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:175
+msgid "Door Finish"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:166
+msgid "Frame Type"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:133
+msgid "How long it withstands a fire, as the code writes it"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:142
+msgid "How much sound it keeps out, as the code writes it"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:113
+msgid "Its maker's name or number for it"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:30
+msgid "Manufacturer"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:32
+msgid "Model"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:202
+msgid "Occupancy"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:211
+msgid "Occupant"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:169
+msgid "The kind of frame round the door"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:187
+msgid "The set of hinges, lock and closer it takes"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:122
+msgid "The web page that describes it"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:26
+msgid "Type Comments"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:34
+msgid "URL"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:232
+msgid "What runs along the foot of its walls"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:178
+msgid "What the leaf and the frame are finished with"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:205
+msgid "What the room is used for, as the code sorts uses"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:250
+msgid "What the room's ceiling is finished with"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:223
+msgid "What the room's floor is finished with"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:241
+msgid "What the room's walls are finished with"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:95
+msgid "What the type is, in words"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:86
+msgid "What there is to say of the type"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:104
+msgid "Who makes it"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:196
+msgid "Who the room belongs to in the building"
+msgstr ""
+
+#: crates/core/src/type_mark.rs:214
+msgid "Who uses the room"
+msgstr ""
+
 #~ msgid "bath"
 #~ msgstr "banheiro"
 #~ msgid "bwc"
@@ -2675,3 +2783,6 @@ msgstr ""
 #~ msgstr "Título da folha"
 #~ msgid "Title"
 #~ msgstr "Título"
+#: crates/core/src/type_mark.rs:175
+#~ msgid "Finish"
+#~ msgstr ""

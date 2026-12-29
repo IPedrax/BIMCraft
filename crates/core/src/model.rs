@@ -694,7 +694,12 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 60: the project's revisions are of systems (`Model::revision_systems`, `Revision::system`), of which one is current
 /// (`Model::revision_system`), and a sheet list may have a `Revision Register` field (`Field::register`); a build that reads up
 /// to 59 would draw every system's clouds and count their revisions as one list. A file of 59 has its revisions in one system.
-pub const FORMAT: u32 = 60;
+///
+/// 61: a schedule, a tag type or a filter may name the parameters every project has from the start (`type_mark::ALL`:
+/// Manufacturer, Fire Rating, a room's Department, …) before any has a value. A build that reads up to 60 knows only Type
+/// Mark, Mark and Comments, and would refuse the whole model for a schedule of another. A file of 60 needs no step: a parameter of
+/// one of the names is the project's own, and stays as it is.
+pub const FORMAT: u32 = 61;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -18734,13 +18739,14 @@ impl Model {
                 continue;
             }
             let category = self.parameter_category(e);
-            let p = self
-                .parameters
-                .get(k)
-                .filter(|p| p.categories.iter().any(|c| c == category))
-                .ok_or_else(|| format!("{who}: `{k}` isn't a parameter of {category}s; add it with `parameter`"))?;
+            let the_types = || format!("{who}: `{k}` is a type parameter: its value is the type's, set with `type_parameter`");
+            // One every project has says so before any type has a value too.
+            let given = || crate::type_mark::unset_of(self, category).any(|g| g.name == k && g.scope == Scope::Type);
+            let p = self.parameters.get(k).filter(|p| p.categories.iter().any(|c| c == category)).ok_or_else(|| {
+                if given() { the_types() } else { format!("{who}: `{k}` isn't a parameter of {category}s; add it with `parameter`") }
+            })?;
             if p.scope == Scope::Type {
-                return Err(format!("{who}: `{k}` is a type parameter: its value is the type's, set with `type_parameter`"));
+                return Err(the_types());
             }
             if !p.holds(v) {
                 let what = match p.kind {
