@@ -20,7 +20,8 @@ use bimcraft_core::flips::FlipWay;
 use bimcraft_core::key_tables as core_key_tables;
 use bimcraft_core::library::Kind as LibKind;
 use bimcraft_core::model::{
-    Element, Flips, Function, Guid, Id, Layer, Location, Model, ParameterKind, ProjectParameter, RoomArea, Scope, WallArea,
+    CeilingComposition, Element, Flips, Function, Guid, Id, Layer, Location, Model, ParameterKind, ProjectParameter, RoomArea, Scope,
+    WallArea,
 };
 use bimcraft_core::photos;
 use bimcraft_core::ready_made;
@@ -4297,20 +4298,23 @@ impl BimApp {
         let Some(ceiling_type) = model.types.ceiling.get(&ceiling.type_name) else { return };
         let phase =
             self.graphics_now().phase.filter(|p| model.phases.contains(p)).or_else(|| model.phases.last().cloned()).unwrap_or_default();
-        let layers = ceiling.seeded_layers(&model.phases, &phase, ceiling_type);
-        let bottom_offset = ceiling.snapshot_at(&model.phases, &phase).and_then(|c| c.bottom_offset);
-        let grid = ceiling.snapshot_at(&model.phases, &phase).and_then(|c| c.grid);
+        let (layers, bottom_offset, grid) = ceiling.seeded_composition_with(&model.phases, &phase, ceiling_type, &[]);
         let open_key = UiId::unique(("ceiling-instance-composition-open", id));
         let phase_key = UiId::unique(("ceiling-instance-ceiling-composition-phase", id));
         let layers_key = UiId::unique(("ceiling-instance-composition-layers", id));
         let bottom_key = UiId::unique(("ceiling-instance-composition-bottom", id));
         let grid_key = UiId::unique(("ceiling-instance-composition-grid", id));
+        let pending_key = UiId::unique(("ceiling-instance-composition-pending", id));
         ctx.data_mut(|data| {
             data.insert_temp(open_key, true);
             data.insert_temp(phase_key, phase);
             data.insert_temp(layers_key, layers);
             data.insert_temp(bottom_key, (bottom_offset.is_some(), bottom_offset.unwrap_or(ceiling.offset)));
             data.insert_temp(grid_key, (grid.is_some(), grid.unwrap_or(ceiling_type.grid)));
+            // The phases edited in this sitting and not yet applied: configuring the
+            // ceiling's behaviour across its phases happens here, from whichever view
+            // the original ceiling stands in, and Apply writes them all.
+            data.insert_temp(pending_key, Vec::<CeilingComposition>::new());
         });
     }
 
@@ -4324,6 +4328,7 @@ impl BimApp {
         let layers_key = UiId::unique(("ceiling-instance-composition-layers", id));
         let bottom_key = UiId::unique(("ceiling-instance-composition-bottom", id));
         let grid_key = UiId::unique(("ceiling-instance-composition-grid", id));
+        let pending_key = UiId::unique(("ceiling-instance-composition-pending", id));
         let mut open = ctx.data(|data| data.get_temp::<bool>(open_key)).unwrap_or(false);
         if !open {
             return;
@@ -4333,22 +4338,28 @@ impl BimApp {
             .filter(|p| model.phases.contains(p))
             .or_else(|| model.phases.last().cloned())
             .unwrap_or_default();
-        let mut layers = ctx
-            .data(|data| data.get_temp::<Vec<Layer>>(layers_key))
-            .unwrap_or_else(|| ceiling.seeded_layers(&model.phases, &phase, ceiling_type));
-        let seed_bottom = |phase: &str| {
-            let bottom = ceiling.snapshot_at(&model.phases, phase).and_then(|c| c.bottom_offset);
+        // The phases already edited in this sitting. They seed the phases after them —
+        // a structure marked demolished in Demolition leaves New Construction's list
+        // empty while it is being configured, before anything is applied — and Apply
+        // writes them all, in phase order.
+        let mut pending = ctx.data(|data| data.get_temp::<Vec<CeilingComposition>>(pending_key)).unwrap_or_default();
+        let seed_for = |phase: &str, pending: &[CeilingComposition]| {
+            let others: Vec<CeilingComposition> = pending.iter().filter(|c| c.phase != phase).cloned().collect();
+            ceiling.seeded_composition_with(&model.phases, phase, ceiling_type, &others)
+        };
+        let mut layers = ctx.data(|data| data.get_temp::<Vec<Layer>>(layers_key)).unwrap_or_else(|| seed_for(&phase, &pending).0);
+        let mut bottom = ctx.data(|data| data.get_temp::<(bool, f64)>(bottom_key)).unwrap_or_else(|| {
+            let bottom = seed_for(&phase, &pending).1;
             (bottom.is_some(), bottom.unwrap_or(ceiling.offset))
-        };
-        let mut bottom = ctx.data(|data| data.get_temp::<(bool, f64)>(bottom_key)).unwrap_or_else(|| seed_bottom(&phase));
-        let seed_grid = |phase: &str| {
-            let grid = ceiling.snapshot_at(&model.phases, phase).and_then(|c| c.grid);
+        });
+        let mut grid = ctx.data(|data| data.get_temp::<(bool, f64)>(grid_key)).unwrap_or_else(|| {
+            let grid = seed_for(&phase, &pending).2;
             (grid.is_some(), grid.unwrap_or(ceiling_type.grid))
-        };
-        let mut grid = ctx.data(|data| data.get_temp::<(bool, f64)>(grid_key)).unwrap_or_else(|| seed_grid(&phase));
+        });
         let mut apply = false;
         let mut cancel = false;
         let mut phase_changed = false;
+        let mut previous_phase = String::new();
 
         // As Type Properties, it says how strong each material is while the project goes by priorities.
         let strong = model.material_priorities;
@@ -4363,7 +4374,7 @@ impl BimApp {
                     ui.separator();
                     ui.horizontal(|ui| {
                         ui.label(t("Apply from phase"));
-                        let previous = phase.clone();
+                        previous_phase = phase.clone();
                         egui::ComboBox::from_id_salt(("instance-ceiling-composition-phase", id))
                             .selected_text(if phase.is_empty() { t("No phase") } else { phase.as_str() })
                             .show_ui(ui, |ui| {
@@ -4371,16 +4382,43 @@ impl BimApp {
                                     ui.selectable_value(&mut phase, candidate.clone(), candidate);
                                 }
                             });
-                        phase_changed = previous != phase;
+                        phase_changed = previous_phase != phase;
                     });
                     if phase_changed {
-                        // Switching the target phase starts from the composition effective there, not from unsaved edits
-                        // belonging to the previous phase.
-                        layers = ceiling.seeded_layers(&model.phases, &phase, ceiling_type);
-                        bottom = seed_bottom(&phase);
-                        grid = seed_grid(&phase);
+                        // The phase left behind keeps its edits for Apply, and they seed
+                        // the phase entered: a whole build-up marked demolished there
+                        // leaves this phase's list empty, for the designer to create the
+                        // new structure in — no implicit structure seeded in its place.
+                        // A phase merely looked at, unchanged from its seed, is not kept.
+                        let seed = seed_for(&previous_phase, &pending);
+                        let edited = CeilingComposition {
+                            phase: previous_phase.clone(),
+                            layers: layers.clone(),
+                            bottom_offset: bottom.0.then_some(bottom.1),
+                            grid: grid.0.then_some(grid.1),
+                        };
+                        pending.retain(|c| c.phase != previous_phase);
+                        if edited.layers != seed.0 || edited.bottom_offset != seed.1 || edited.grid != seed.2 {
+                            pending.push(edited);
+                        }
+                        match pending.iter().find(|c| c.phase == phase).cloned() {
+                            Some(c) => {
+                                layers = c.layers;
+                                bottom = (c.bottom_offset.is_some(), c.bottom_offset.unwrap_or(ceiling.offset));
+                                grid = (c.grid.is_some(), c.grid.unwrap_or(ceiling_type.grid));
+                            }
+                            None => {
+                                let seed = seed_for(&phase, &pending);
+                                layers = seed.0;
+                                bottom = (seed.1.is_some(), seed.1.unwrap_or(ceiling.offset));
+                                grid = (seed.2.is_some(), seed.2.unwrap_or(ceiling_type.grid));
+                            }
+                        }
                     }
-                    let is_custom = ceiling.snapshot_at(&model.phases, &phase).is_some();
+                    let is_custom = ceiling.snapshot_at(&model.phases, &phase).is_some()
+                        || pending
+                            .iter()
+                            .any(|c| model.phases.iter().position(|p| p == &c.phase) <= model.phases.iter().position(|p| p == &phase));
                     ui.label(
                         RichText::new(if is_custom {
                             t("Instance-specific composition")
@@ -4570,7 +4608,7 @@ impl BimApp {
                 crate::popup::footer(ui, |ui| {
                     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                         cancel = ui.button(t("Cancel")).clicked();
-                        apply = ui.add(crate::popup::primary(t("Apply to this phase"))).clicked();
+                        apply = ui.add(crate::popup::primary(t("Apply"))).clicked();
                     });
                 });
             });
@@ -4589,15 +4627,35 @@ impl BimApp {
                 data.insert_temp(layers_key, layers.clone());
                 data.insert_temp(bottom_key, bottom);
                 data.insert_temp(grid_key, grid);
+                data.insert_temp(pending_key, pending.clone());
+            } else {
+                data.insert_temp(pending_key, Vec::<CeilingComposition>::new());
             }
         });
         if apply && !phase.is_empty() {
-            let bottom_offset = if bottom.0 { json!(bottom.1) } else { json!(null) };
-            let grid_value = if grid.0 { json!(grid.1) } else { json!(null) };
-            self.run(
-                "ceiling_composition",
-                json!({"id": id, "phase": phase, "layers": layers, "bottom_offset": bottom_offset, "grid": grid_value}),
-            );
+            // Every phase edited in this sitting, in phase order: the demolition
+            // marked in Demolition and the new structure created in New Construction
+            // land together. Nothing edited, the phase shown is applied as before.
+            let seed = seed_for(&phase, &pending);
+            let edited = CeilingComposition {
+                phase: phase.clone(),
+                layers: layers.clone(),
+                bottom_offset: bottom.0.then_some(bottom.1),
+                grid: grid.0.then_some(grid.1),
+            };
+            pending.retain(|c| c.phase != phase);
+            if edited.layers != seed.0 || edited.bottom_offset != seed.1 || edited.grid != seed.2 || pending.is_empty() {
+                pending.push(edited);
+            }
+            pending.sort_by_key(|c| model.phases.iter().position(|p| p == &c.phase).unwrap_or(usize::MAX));
+            for c in &pending {
+                let bottom_offset = c.bottom_offset.map_or(json!(null), |v| json!(v));
+                let grid_value = c.grid.map_or(json!(null), |v| json!(v));
+                self.run(
+                    "ceiling_composition",
+                    json!({"id": id, "phase": c.phase, "layers": c.layers, "bottom_offset": bottom_offset, "grid": grid_value}),
+                );
+            }
             ctx.data_mut(|data| data.insert_temp(open_key, false));
         }
     }

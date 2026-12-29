@@ -1979,6 +1979,65 @@ mod tests {
         );
     }
 
+    /// Configuring the phases in one sitting: marking the structure demolished in
+    /// Demolition and moving on to New Construction, before anything is applied, seeds
+    /// an empty list there — the demolished layer is not in it and no implicit
+    /// structure is seeded in its place. The paths that must not break seed as before:
+    /// no snapshot at all, the type's implicit structure; a build-up standing in an
+    /// earlier phase, those layers.
+    #[test]
+    fn a_ceiling_being_configured_seeds_the_next_phase_from_the_edits_in_hand() {
+        use crate::model::{CeilingComposition, Function, Layer};
+
+        let mut s = Session::new();
+        let ceiling = run(
+            &mut s,
+            "ceiling",
+            json!({"boundary": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], "level": "Level 1", "type": "Tile 600 x 600"}),
+        )["id"]
+            .as_u64()
+            .unwrap();
+        let Some(Element::Ceiling(c)) = s.model.elements.get(ceiling) else { panic!("ceiling") };
+        let ty = &s.model.types.ceiling[&c.type_name];
+        // No snapshot: the factory type holds only its thickness, seeded as Edit Type
+        // shows it, one structure layer of no material.
+        let seeded = c.seeded_layers(&s.model.phases, "New Construction", ty);
+        assert_eq!(seeded.len(), 1, "seeded from the type: {seeded:?}");
+        assert_eq!(seeded[0].function, Function::Structure);
+        assert!(seeded[0].material.is_empty() && seeded[0].thickness == ty.thickness);
+        // The designer marks that structure demolished in Demolition and moves on,
+        // still configuring: New Construction's list is empty, for the new structure
+        // to be created in, and Demolition's own list still carries the marked layer.
+        let demolished = vec![CeilingComposition {
+            phase: "Demolition".into(),
+            layers: vec![Layer {
+                function: Function::Structure,
+                material: "Gypsum board".into(),
+                thickness: 20.0,
+                demolished: true,
+                ..Default::default()
+            }],
+            bottom_offset: None,
+            grid: None,
+        }];
+        assert!(
+            c.seeded_composition_with(&s.model.phases, "New Construction", ty, &demolished).0.is_empty(),
+            "an empty list to create the new structure in"
+        );
+        let own = c.seeded_composition_with(&s.model.phases, "Demolition", ty, &demolished).0;
+        assert_eq!(own.len(), 1, "the marked layer stands in its own phase: {own:?}");
+        assert!(own[0].demolished);
+        // A build-up standing in an earlier phase seeds the next phase with its layers.
+        let standing = vec![CeilingComposition {
+            phase: "Existing".into(),
+            layers: vec![Layer { function: Function::Structure, material: "Gypsum board".into(), thickness: 20.0, ..Default::default() }],
+            bottom_offset: None,
+            grid: None,
+        }];
+        let seeded = c.seeded_composition_with(&s.model.phases, "Demolition", ty, &standing).0;
+        assert_eq!(seeded.iter().map(|l| l.material.as_str()).collect::<Vec<_>>(), ["Gypsum board"], "standing layers seed on");
+    }
+
     /// A sloped ceiling takes a snapshot like a flat one: its underside drops by the lining
     /// along the slope, and the shape still solves.
     #[test]

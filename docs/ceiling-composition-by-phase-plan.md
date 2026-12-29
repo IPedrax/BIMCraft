@@ -20,9 +20,13 @@ Implemented on this branch, following the floor's design (PR #1002) mirrored to 
   demolished, it does not show in the phases after as pre-existing — no geometry in
   plan, ceiling plan, section or 3D — until the designer creates the new structure
   there, with the same geometry and no new ceiling drawn. The demolished layer is not
-  in the next phase's editor list: where nothing stands, the list is empty. The
-  composition for every phase is configured from any view where the original ceiling
-  is visible — in the Existing view, its behaviour in all three or more phases.
+  in the next phase's editor list: where nothing stands, the list is empty, with no
+  implicit structure seeded in its place. The composition for every phase is configured
+  from any view where the original ceiling is visible — in the Existing view, its
+  behaviour in all three or more phases — in one sitting: phases edited in the dialog
+  are kept while configuring, each seeding the phases after it, so marking the
+  structure demolished in Demolition and moving on to New Construction already opens
+  the empty list there, before anything is applied; Apply writes every edited phase.
   Marking the whole build-up demolished in the phase the ceiling itself is marked
   demolished in clears the element's own mark — the layer marks carry the demolition —
   and a composition standing after the demolition phase stands the ceiling there.

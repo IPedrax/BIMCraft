@@ -2095,11 +2095,52 @@ impl Ceiling {
     /// the designer creates the new structure there while configuring that phase — the
     /// system does not put a replacement in for them.
     pub fn seeded_layers(&self, phases: &[String], phase: &str, ceiling_type: &CeilingType) -> Vec<Layer> {
-        let layers = self.composition_at(phases, phase, ceiling_type);
-        if layers.is_empty() && self.snapshot_at(phases, phase).is_none() {
-            vec![Layer { function: Function::Structure, material: String::new(), thickness: ceiling_type.thickness, ..Default::default() }]
-        } else {
-            layers.into_owned()
+        self.seeded_composition_with(phases, phase, ceiling_type, &[]).0
+    }
+
+    /// The build-up, underside offset and grid an editor starts from in `phase` while the
+    /// designer is configuring several phases in one sitting: `pending` holds the phases
+    /// already edited there and not yet applied, each standing in for the snapshot of its
+    /// phase. Marking the structure demolished in Demolition and moving on to New
+    /// Construction in the same sitting therefore seeds an empty list there — the
+    /// demolished layer is not in it, and no implicit structure is put in its place —
+    /// exactly as it does once the demolition has been applied. A ceiling with no
+    /// snapshot in force and none pending still seeds from its type, implicit structure
+    /// and all, and a phase whose build-up stands seeds with the layers standing there.
+    pub fn seeded_composition_with(
+        &self,
+        phases: &[String],
+        phase: &str,
+        ceiling_type: &CeilingType,
+        pending: &[CeilingComposition],
+    ) -> (Vec<Layer>, Option<f64>, Option<f64>) {
+        let at = phases.iter().position(|p| p == phase);
+        let effective = at.and_then(|at| {
+            self.compositions
+                .iter()
+                .filter(|c| !pending.iter().any(|p| p.phase == c.phase))
+                .chain(pending.iter())
+                .filter_map(|c| phases.iter().position(|p| p == &c.phase).map(|i| (i, c)))
+                .filter(|(i, _)| *i <= at)
+                .max_by_key(|(i, _)| *i)
+                .map(|(_, c)| c)
+        });
+        match effective {
+            Some(c) => {
+                let layers = if c.phase != phase { c.layers.iter().filter(|l| !l.demolished).cloned().collect() } else { c.layers.clone() };
+                (layers, c.bottom_offset, c.grid)
+            }
+            None if ceiling_type.layers.is_empty() => (
+                vec![Layer {
+                    function: Function::Structure,
+                    material: String::new(),
+                    thickness: ceiling_type.thickness,
+                    ..Default::default()
+                }],
+                None,
+                None,
+            ),
+            None => (ceiling_type.layers.clone(), None, None),
         }
     }
 
