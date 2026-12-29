@@ -1,0 +1,171 @@
+{
+ "category": "furniture",
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A cabinet's front from (x0, z0) to (x1, z1), standing before y, with a shadow gap round it\nfn front(x0, z0, x1, z1, y) { bx(x0 + 2, y - 19, z0 + 2, x1 - 2, y, z1 - 2) }\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\no.push(bx(-w / 2, -d, 0, w / 2, 0, 420).material(p.Base_Material));\nfor x in [-1, 1] { o.push(front(min(0, x * w / 2), 60, max(0, x * w / 2), 420, -d).material(p.Base_Material)); }\nlet k = 20;\nfor x in [-w / 2, w / 2 - k] { for y in [-d, -k] { o.push(bx(x, y, 420, x + k, y + k, h).material(p.Frame_Material)); } }\nfor z in [420, h - k] { for y in [-d, -k] { o.push(bx(-w / 2 + k, y, z, w / 2 - k, y + k, z + k).material(p.Frame_Material)); } for x in [-w / 2, w / 2 - k] { o.push(bx(x, -d + k, z, x + k, -k, z + k).material(p.Frame_Material)); } }\no.push(bx(-w / 2 + k, -d + k, h - 12, w / 2 - k, -k, h - 6).material(p.Glass_Material));\no.push(bx(-10, -d, 440, 10, -d + k, h - k).material(p.Frame_Material));\nfor x in [-1, 1] { o.push(bx(min(x * 10, x * (w / 2 - k)), -d + 6, 440, max(x * 10, x * (w / 2 - k)), -d + 12, h - k).material(p.Glass_Material)); o.push(bx(min(x * (w / 2 - 12), x * (w / 2 - 6)), -d + k, 440, max(x * (w / 2 - 12), x * (w / 2 - 6)), -k, h - k).material(p.Glass_Material)); }\nlet n = max(p.Shelves, 1);\nfor i in 1..n { let z = 440 + i * (h - 460.0) / n; o.push(bx(-w / 2 + k, -d + k, z, w / 2 - k, -8, z + 8).material(p.Glass_Material)); }\no\n",
+   "from": 0.0,
+   "guid": "8e104712-cb57-46f0-b4c2-2ee1a3aa6491",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998100,
+   "to": 0.0
+  }
+ ],
+ "name": "Glass Cabinet",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 900
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 400
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 1900
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Shelves",
+   "value": 4
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Black Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Glass Material",
+   "value": "Clear Glass"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Base Material",
+   "value": "Walnut"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "1200 Brass": {
+   "Frame Material": "Brass",
+   "Width": 1200
+  },
+  "900": {}
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Brass": {
+   "color": [
+    190,
+    154,
+    86
+   ]
+  },
+  "Clear Glass": {
+   "color": [
+    178,
+    206,
+    222
+   ],
+   "transparency": 70
+  },
+  "Walnut": {
+   "color": [
+    110,
+    76,
+    52
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  }
+ }
+}

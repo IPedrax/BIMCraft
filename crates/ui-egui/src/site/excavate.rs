@@ -137,7 +137,7 @@ impl BimApp {
         let wrapped = |ui: &mut Ui, text: &str| {
             ui.add(Label::new(RichText::new(text).color(pal().muted)).wrap());
         };
-        let r = Modal::new(UiId::unique("site-excavate"), t("Excavate")).width(560.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("site-excavate"), t("Excavate")).icon(crate::icons::Icon::Excavate).width(560.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.add(Label::new(tf("Step 2 of 2. The ground will be dug for: {}.", &[&names.join(", ")])).wrap());

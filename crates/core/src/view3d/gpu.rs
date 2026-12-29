@@ -316,6 +316,7 @@ pub struct Owner {
     pub transparency: u8,
     /// The element's pattern frame as the card takes it: where its surface pattern starts (x, y) and its turn's sine and
     /// cosine, so a ground's top is textured on the plan's axes, as the processor draws it ([`crate::view3d::basis`]).
+    /// All zero for anything else (a roof, a wall): its texture runs along its own face.
     pub frame: [f32; 4],
 }
 
@@ -409,6 +410,8 @@ pub struct Mesh {
     pub texels: Vec<u32>,
     /// The view's edges, silhouettes and ambient shadows, which the card draws as the processor does.
     pub display: super::DisplayOptions,
+    /// Where the view's light comes from, worked out: the card shades with it as the processor does.
+    pub light: super::light::Lit,
     /// The triangles drawn of their own, in runs a view can leave out.
     pub groups: Vec<Group>,
     /// Each group's and each copy's middle, from the origin, and how far from it it reaches (a copy's shape as the card places
@@ -417,6 +420,8 @@ pub struct Mesh {
     /// [`instance_planes`](Self::instance_planes): what a box standing in for a group or a copy is placed from.
     pub cube: std::ops::Range<usize>,
     pub cube_planes: u32,
+    /// The same of a box standing in for a low-poly plant, which is never outlined ([`super::SOFT_PLANE`]).
+    pub soft_cube_planes: u32,
     /// Each shape's box, in its axes.
     shape_boxes: Vec<(P3, P3)>,
     group_spheres: Vec<(P3, f64)>,
@@ -438,6 +443,8 @@ pub struct Mesh {
     /// The edges a wireframe draws, in the order the processor draws them, which a later one is over an earlier by.
     pub wires: Vec<Wire>,
     levels: Vec<(Id, String, [P3; 4])>,
+    /// The model millimetres of a level head's unit, from all the scene's levels as the processor's picture takes it.
+    head_unit: f64,
     level_colors: BTreeMap<Id, Rgb>,
     /// The components' model lines (FE-15) the view shows, each with its component and its colour: drawn over the surfaces as
     /// the marks' lines are.
@@ -544,13 +551,9 @@ impl Mesh {
                     out.0.extend(span.at.clone().zip(tris.iter()).filter(|(_, t)| part_shown(t)).map(|(i, _)| super::plane_number(i)));
                     let at = span.at.start.saturating_sub(from)..span.at.end.saturating_sub(from);
                     for (a, t) in out.1.get_mut(at).unwrap_or_default().iter_mut().zip(tris.iter()) {
-                        *a = if lines {
-                            0
-                        } else if plain {
-                            t.clearness()
-                        } else {
-                            t.clearness().max(look.transparency_of(t.curtain_part(), span.id))
-                        };
+                        // As the processor shades it, a demolished floor layer's own
+                        // transparency included: only that layer is seen through.
+                        *a = if lines { 0 } else { t.alpha(look) };
                     }
                     let [lo, hi] = span.bounds;
                     out.2 = widen(out.2, (lo, hi));
@@ -711,7 +714,7 @@ impl Mesh {
             .strokes
             .iter()
             .filter(|st| (plain || look.shows(st.owner)) && look.forms_show(st.vis, false))
-            .filter_map(|st| Some((st.owner, st.ends, look.line_edge(st.owner, st.sub, EDGE)?)))
+            .filter_map(|st| Some((st.owner, st.ends, look.line_edge(st.owner, st.sub, st.color)?)))
             .collect();
         let boxes: Vec<_> = scene.boxes.iter().filter(|(id, _)| !wireframe && (plain || look.shows(*id))).cloned().collect();
         // The box round what is shown (the box round its elements' boxes), the levels and the model lines.
@@ -721,7 +724,8 @@ impl Mesh {
         let stroked = strokes.iter().flat_map(|(_, e, _)| e.iter());
         let (lo, hi) = bounds(reached.chain(corners).chain(scanned).chain(stroked)).unwrap_or(([0.0; 3], [0.0; 3]));
         let origin = mul(add(lo, hi), 0.5);
-        let radius = dot(sub(hi, lo), sub(hi, lo)).sqrt() * 0.5;
+        // A level's head stands past its plane's corner, a size in the model: the box reaches as far as any can.
+        let radius = dot(sub(hi, lo), sub(hi, lo)).sqrt() * 0.5 + super::head_reach(&scene.levels, &levels);
         let mut mesh = Mesh {
             origin,
             radius,
@@ -738,9 +742,11 @@ impl Mesh {
             skins: vec![Skin::default(); scene.skins.len()],
             texels: Vec::new(),
             display: look.display(),
+            light: look.lit(),
             groups: Vec::new(),
             cube: 0..0,
             cube_planes: 0,
+            soft_cube_planes: 0,
             shape_boxes: Vec::new(),
             group_spheres: Vec::new(),
             copy_spheres: Vec::new(),
@@ -754,6 +760,7 @@ impl Mesh {
             clear_owners: Vec::new(),
             dot_bvh: OnceLock::new(),
             level_colors: levels.iter().map(|(id, ..)| (*id, look.edge(*id, DATUM))).collect(),
+            head_unit: super::head_unit(&scene.levels),
             levels,
             strokes,
             box_styles: boxes.iter().map(|(id, _)| (*id, box_style(look, *id))).collect(),
@@ -780,16 +787,19 @@ impl Mesh {
                 return n;
             }
             let n = *owners.entry(key).or_insert_with(|| {
-                let [ox, oy, turn] = frames.get(&id).copied().unwrap_or([0.0, 0.0, 0.0]);
-                let (sin, cos) = turn.to_radians().sin_cos();
-                mesh.owners.push(Owner { id, edge, transparency: alpha, frame: [ox as f32, oy as f32, sin as f32, cos as f32] });
+                // No ground (no pattern frame): a zero turn, which the shader reads as "its own face's axes".
+                let frame = frames.get(&id).map_or([0.0; 4], |&[ox, oy, turn]| {
+                    let (sin, cos) = turn.to_radians().sin_cos();
+                    [ox as f32, oy as f32, sin as f32, cos as f32]
+                });
+                mesh.owners.push(Owner { id, edge, transparency: alpha, frame });
                 mesh.owners.len() as u32
             });
             last = Some((key, n));
             n
         };
         // Each triangle's owner, as `owner_of` is asked: what it is asked is worked out on the render threads.
-        let edge_of = |&i: &u32| scene.tris.get(i as usize).map(|t| (t.owner, alpha_at(i as usize), t.edge(look, EDGE)));
+        let edge_of = |&i: &u32| scene.tris.get(i as usize).map(|t| (t.owner, alpha_at(i as usize), t.edge(look, lines || wireframe)));
         // The owners numbered in the order they are met, a copy's among them; and what is drawn of its own, with its owner.
         let mut own: Vec<(u32, u32)> = Vec::new();
         own.try_reserve_exact(drawn).map_err(room)?;
@@ -894,7 +904,7 @@ impl Mesh {
             let index = mesh.shapes.len();
             let first_instance = mesh.instances.len();
             for &&(first, place) in &copies {
-                let edge = scene.tris.get(first).map_or(EDGE, |t| t.edge(look, EDGE));
+                let edge = scene.tris.get(first).map_or(EDGE, |t| t.edge(look, lines || wireframe));
                 let owner = owner_of(&mut mesh, place.owner, 0, edge);
                 let clear_owner = clear_alpha.map_or(0, |a| owner_of(&mut mesh, place.owner, a, edge));
                 let planes = u32::try_from(mesh.instance_planes.len()).map_err(|_| too_many())?;
@@ -929,7 +939,7 @@ impl Mesh {
                     return Ok(None);
                 }
                 let Some(t) = scene.tris.get(i).filter(|t| t.seen_in(look) && look.forms_show(t.vis, false)) else { continue };
-                let owner = owner_of(&mut mesh, t.owner, 0, t.edge(look, EDGE));
+                let owner = owner_of(&mut mesh, t.owner, 0, t.edge(look, lines || wireframe));
                 mesh.wires.push(Wire { ends, owner, face: face_at(i) });
             }
         }
@@ -977,6 +987,8 @@ impl Mesh {
             }
             mesh.instance_planes.push(base.saturating_add(k as u32 / 2));
         }
+        mesh.soft_cube_planes = u32::try_from(mesh.instance_planes.len()).map_err(|_| too_many())?;
+        mesh.instance_planes.extend([base | super::SOFT_PLANE; 12]);
         mesh.cube = start..mesh.shape_vertices.len();
         // The textures used, in order.
         let mark = |mut used: Vec<bool>, v: &Vertex| {
@@ -1301,7 +1313,8 @@ impl Mesh {
         let vertices = runs(&own, &|k| self.groups.get(k).map_or(0..0, |g| g.range.clone()));
         let instances = runs(&copies, &|k| k..k + 1);
         // A box for each group and copy seen but not drawn: placed from the cube, at least a mm on each side.
-        let boxed = |lo: P3, hi: P3, at: P3, axes: [P3; 3], owner: u32| {
+        let boxed = |lo: P3, hi: P3, at: P3, axes: [P3; 3], owner: u32, plane: Option<u32>| {
+            let soft = plane.is_some_and(|p| super::is_soft(p as usize));
             let size: P3 = std::array::from_fn(|a| (hi[a] - lo[a]).max(1.0 / dot(axes[a], axes[a]).sqrt().max(1e-9)));
             let corner: P3 = std::array::from_fn(|i| at[i] + (0..3).map(|a| lo[a] * axes[a][i]).sum::<f64>());
             Instance {
@@ -1309,20 +1322,22 @@ impl Mesh {
                 axes: std::array::from_fn(|a| mul(axes[a], size[a]).map(|v| v as f32)),
                 owner,
                 clear_owner: 0,
-                planes: self.cube_planes,
+                planes: if soft { self.soft_cube_planes } else { self.cube_planes },
             }
         };
         let mut stand_ins = Vec::new();
         for (g, _) in self.groups.iter().zip(&own).filter(|(g, drawn)| within(&seen.vertices, g.range.start) && !**drawn) {
-            let owner = self.vertices.get(g.range.start).map_or(0, |v| v.owner);
-            stand_ins.push(boxed(g.lo, g.hi, [0.0; 3], [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], owner));
+            let first = self.vertices.get(g.range.start);
+            let owner = first.map_or(0, |v| v.owner);
+            stand_ins.push(boxed(g.lo, g.hi, [0.0; 3], [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], owner, first.map(|v| v.plane)));
         }
         for r in &seen.instances {
             for k in r.clone().filter(|k| !copies.get(*k).copied().unwrap_or(false)) {
                 let (Some(c), Some((lo, hi))) = (self.instances.get(k), shape_of(k).and_then(|n| self.shape_boxes.get(n))) else {
                     continue;
                 };
-                stand_ins.push(boxed(*lo, *hi, c.at.map(f64::from), c.axes.map(|a| a.map(f64::from)), c.owner));
+                let plane = self.instance_planes.get(c.planes as usize).copied();
+                stand_ins.push(boxed(*lo, *hi, c.at.map(f64::from), c.axes.map(|a| a.map(f64::from)), c.owner, plane));
             }
         }
         Nearest { seen: Visible { vertices, instances }, stand_ins }
@@ -1387,8 +1402,8 @@ impl Mesh {
             own.map(|c| (c, true)).or_else(|| Some((*self.level_colors.get(&id)?, false)))
         };
         let mut marks = match cut {
-            Some(b) => level_marks(&levels_in(&self.levels, b), cam, &color),
-            None => level_marks(&self.levels, cam, &color),
+            Some(b) => level_marks(&levels_in(&self.levels, b), cam, self.head_unit, &color),
+            None => level_marks(&self.levels, cam, self.head_unit, &color),
         };
         let styled = |id: Id| {
             let s = self.box_styles.get(&id)?.clone();
@@ -2310,7 +2325,7 @@ mod tests {
 
     #[test]
     fn round_runs_are_one_tube_placed_stretched_and_turned() {
-        let s = with_runs();
+        let mut s = with_runs();
         let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
         let (mesh, flat) = (Mesh::new(&scene, &look).unwrap(), Mesh::flat(&scene, &look).unwrap());
         let copy_of = |id: Id| mesh.instances.iter().any(|i| mesh.owners[i.owner as usize - 1].id == id);
@@ -2319,7 +2334,18 @@ mod tests {
         assert_eq!(runs.len(), 5);
         assert!(runs.iter().all(|id| copy_of(*id)), "every round run a copy");
         let tube = 3 * 4 * crate::runs::SIDES;
-        assert!(mesh.shapes.iter().any(|sh| sh.vertices.len() == tube && sh.instances.len() == 5), "one tube: {:?}", mesh.shapes);
+        // The view is at Fine: one hollow tube for the three pipes, and one for the two conduits, of another system and wall.
+        let of_runs = |n: usize| mesh.shapes.iter().filter(|sh| sh.vertices.len() == n).map(|sh| sh.instances.len()).collect::<Vec<_>>();
+        let mut hollow = of_runs(2 * tube);
+        hollow.sort_unstable();
+        assert_eq!((hollow, of_runs(tube)), (vec![2, 3], vec![]), "{:?}", mesh.shapes);
+        // At Medium they are solid: one tube each.
+        s.execute("detail", &json!({"view": "{3D}", "detail": "medium"})).unwrap();
+        let medium = Mesh::new(&Scene::new(&s.model), &Look::of_3d(&s.model)).unwrap();
+        let mut solid: Vec<usize> = medium.shapes.iter().filter(|sh| sh.vertices.len() == tube).map(|sh| sh.instances.len()).collect();
+        solid.sort_unstable();
+        assert_eq!(solid, [2, 3], "{:?}", medium.shapes);
+        assert!(medium.shapes.iter().all(|sh| sh.vertices.len() != 2 * tube), "no hollow one: {:?}", medium.shapes);
         copies_hold_the_flat_triangles(&mesh, &flat);
         picks_as_the_picture(&s);
     }
@@ -2856,6 +2882,24 @@ mod tests {
         // Cut to a box, a point being kept or not whole.
         cut_through(&mut s, [0.6, 0.7, 0.45]);
         picks_through(&s, flat);
+    }
+
+    #[test]
+    fn the_mesh_reaches_each_level_s_head_from_every_side_so_a_card_s_depth_holds_it() {
+        let mut s = Session::new();
+        s.execute("wall", &json!({"points": [[0, 0], [3000, 0]]})).unwrap();
+        s.execute("level", &json!({"elevation": 3000, "name": "A level with a long name to letter"})).unwrap();
+        let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+        let mesh = Mesh::new(&scene, &look).unwrap();
+        for azimuth in (0..8).map(|k| f64::from(k) * 45.0 + 10.0) {
+            let cam = scene.fit(azimuth, crate::view3d::ELEVATION, 800, 600);
+            for head in scene.level_heads(&cam) {
+                for p in head.corners {
+                    let off = sub(p, mesh.origin);
+                    assert!(dot(off, off).sqrt() <= mesh.radius + 1.0, "{off:?} from the middle, of {}", mesh.radius);
+                }
+            }
+        }
     }
 
     #[test]

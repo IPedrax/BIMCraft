@@ -20,6 +20,8 @@ what it measures) may be grouped only with that element: a dimension of a detail
 regions. Elements outside a group may point into it (a tag on a grouped door, a dimension to a grouped wall): members keep their
 GUIDs, so those keep pointing.
 
+An array kept with Group and Associate is a row of groups of one type; how it is laid out and kept is in [arrays](arrays.md).
+
 ## How a type holds its members
 
 A type's members (`Member`, parts with an id and a GUID, as before) are elements in the group's own frame: about its origin,
@@ -44,6 +46,10 @@ looked at:
 
 - **Its placement changed** (moved, turned, mirrored, copied, given another level or type): its members are placed again from the
   type, keeping their ids and GUIDs. Move, Copy, Rotate, Mirror and Delete given an instance take its members with it.
+- **A change to the whole project edits no group**: a phase, a design option, a parameter or a family renamed or merged is
+  renamed in group types' members too (`groups::member_elements_mut`), so every group stays as its type has it. A design
+  option that goes takes its members out of their types and out of every group of them (`groups::drop_members`); a type left
+  with none goes.
 - **A member changed, or went, outside Edit Group**: a conflict. The command is refused with an error that starts
   `groups::CONFLICT` and names the group and what changed, and that says how to go on: `resolve_group {fix, command, params}`
   runs the same command again with `fix: ungroup` (the instances it changes are ungrouped first, their members kept as they
@@ -55,6 +61,11 @@ looked at:
   member stretch: a level that is only some member's top (a wall to Level 2, Level 2 moved up) may be at any height, so long as
   everything else of the member stays where it was: the level it stands on, its plan and its offsets. A level a member stands on,
   moved, still moves all of it, and is still a conflict.
+
+A model group may stand above its level: `offset` (Revit's Origin Level Offset, `model_group {offset}`; `Placement::rise`)
+raises every member by it as it is placed (`relevel::lifted`, a door or a window with its wall), and Edit Group lowers them by
+it again as it captures them, so the type is the same at any height. `move` and `copy` with a dz change an instance's offset,
+not its members: arrays that go up are made so ([arrays](arrays.md)).
 
 Placed on another level (`model_group {level}` or `{levels: [...]}`, Revit's Paste Aligned to Selected Levels), a group's
 tokens go that many storeys up from there. A group that isn't flexible is placed only where those storeys are the type's

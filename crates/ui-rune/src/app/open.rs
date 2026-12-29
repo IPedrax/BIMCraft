@@ -2,7 +2,10 @@
 //! history, the frame); what belongs to the model stays, and the selection is the model's, not a view's, so opening any view
 //! keeps it, as egui's `open_sheet` does.
 
+use bimcraft_core::ids::Id;
+
 use super::App;
+use crate::camera::{Camera, MAX_SCALE, MIN_SCALE};
 use crate::views::{self, ViewKind};
 
 impl App {
@@ -29,6 +32,35 @@ impl App {
         }
         self.settle();
         true
+    }
+
+    /// Shows `level`'s plan and frames `extent` (`[[x, y], [x, y]]`, mm) with some room round it. A plan already on
+    /// screen is not opened again: only its camera moves to the extent.
+    pub fn show_plan_extent(&mut self, level: Id, extent: [[f64; 2]; 2]) {
+        let [[x0, y0], [x1, y1]] = extent;
+        if ![x0, y0, x1, y1].iter().all(|v| v.is_finite()) {
+            return;
+        }
+        if self.view != ViewKind::Plan(level) && !self.open_view(ViewKind::Plan(level)) {
+            return;
+        }
+        // The core's inquiry extent is in model millimetres; as egui's `canvas.show`, a 2 m square fills the canvas at
+        // most, and 70% of the canvas is the framed extent, leaving room round it.
+        let (w, h) = (f64::from(self.size.0.max(1.0)), f64::from(self.size.1.max(1.0)));
+        let (dx, dy) = ((x1 - x0).abs().max(2000.0), (y1 - y0).abs().max(2000.0));
+        let scale = (0.7 * (w / dx).min(h / dy)).clamp(MIN_SCALE, MAX_SCALE);
+        let limit = bimcraft_core::model::MAX_COORD;
+        let cx = ((x0 + x1) / 2.0).clamp(-limit, limit);
+        let cy = ((y0 + y1) / 2.0).clamp(-limit, limit);
+        if !(scale.is_finite() && cx.is_finite() && cy.is_finite()) {
+            return;
+        }
+        self.remember();
+        self.zoom_goal = None;
+        self.camera = Camera { cx, cy, scale, angle: self.camera.angle };
+        self.moved = true;
+        self.fitted = true;
+        self.redraw();
     }
 
     /// What belonged to the project that was replaced goes: the framing, the history, the points picked, the selection, a paste waiting for its

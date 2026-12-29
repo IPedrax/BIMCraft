@@ -107,6 +107,7 @@ const CATEGORY_IDS: &[(&str, Category)] = &[
     ("-2001060", Category::Outlet),
     ("-2001120", Category::Lighting),
     ("-2000151", Category::Generic),
+    ("-2000100", Category::Column),
     ("-2000023", Category::Door),
     ("-2000014", Category::Window),
 ];
@@ -115,6 +116,9 @@ const CATEGORY_IDS: &[(&str, Category)] = &[
 pub fn kind_of(datatype: &str, category: &str) -> Option<(Kind, Option<Category>)> {
     let kind = match datatype {
         "TEXT" => Kind::Text,
+        "MULTILINETEXT" => Kind::MultilineText,
+        "IMAGE" => Kind::Image,
+        "CURRENCY" => Kind::Currency,
         "INTEGER" => Kind::Integer,
         "NUMBER" => Kind::Number,
         "LENGTH" => Kind::Length,
@@ -158,6 +162,9 @@ pub fn kind_of(datatype: &str, category: &str) -> Option<(Kind, Option<Category>
 pub fn datatype(kind: Kind, of: Option<Category>) -> Result<(String, String), String> {
     let name = match kind {
         Kind::Text => "TEXT",
+        Kind::MultilineText => "MULTILINETEXT",
+        Kind::Image => "IMAGE",
+        Kind::Currency => "CURRENCY",
         Kind::Integer => "INTEGER",
         Kind::Number => "NUMBER",
         Kind::Length => "LENGTH",

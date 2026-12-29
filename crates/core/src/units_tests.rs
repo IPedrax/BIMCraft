@@ -288,3 +288,46 @@ fn each_kind_can_have_its_own_format_options() {
     assert!(e.contains("quantity"), "{e}");
     assert!(s.model.same_settings(&before));
 }
+
+#[test]
+fn zero_feet_are_left_out_of_dimensions_when_the_length_format_says() {
+    let mut s = Session::new();
+    s.script(
+        r#"units {"length":"ft-in"}
+        @a = detail_line {"points":[[0,0],[0,900]]}
+        @b = detail_line {"points":[[177.8,0],[177.8,900]]}
+        @c = detail_line {"points":[[1701.8,0],[1701.8,900]]}
+        dimension {"kind":"aligned","view":"Level 1","refs":[{"id":"@a"},{"id":"@b"},{"id":"@c"}],"at":[90,-500]}"#,
+    )
+    .unwrap();
+    let read = |s: &Session| {
+        let d = s.model.elements.values().find_map(|e| if let crate::model::Element::Dimension(d) = e { Some(d.clone()) } else { None });
+        s.model.dimension_labels(&d.unwrap())
+    };
+    // As it was, unless it is asked for.
+    assert_eq!(read(&s), ["0'-7\"", "5'-0\""]);
+    run(&mut s, json!({"format": {"quantity": "length", "suppress_zero_feet": true}}));
+    assert_eq!(read(&s), ["7\"", "5'-0\""], "only zero feet go; zero inches stay");
+    // A dimension in a 3D view reads its length the same way.
+    assert_eq!(s.model.dimension_length(&crate::dims::DimensionType::default(), 177.8), "7\"");
+    assert_eq!(s.model.dimension_length(&crate::dims::DimensionType::default(), 0.0), "0\"");
+}
+
+#[test]
+fn a_length_loses_its_zero_feet_and_nothing_else() {
+    let on = crate::units::FormatOptions { suppress_zero_feet: true, ..Default::default() };
+    for (text, read) in [
+        ("0'-7\"", "7\""),
+        ("-0'-7\"", "-7\""),
+        ("0'-0 1/2\"", "1/2\""),
+        ("0'-3 1/2\"", "3 1/2\""),
+        ("0'-0\"", "0\""),
+        ("10'-0\"", "10'-0\""),
+        ("5'-0\"", "5'-0\""),
+        ("0.50'", "0.50'"),
+        ("177.8", "177.8"),
+    ] {
+        assert_eq!(on.without_zero_feet(text.into()), read);
+        assert_eq!(crate::units::FormatOptions::default().without_zero_feet(text.into()), text);
+    }
+}

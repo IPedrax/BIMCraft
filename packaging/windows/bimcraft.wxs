@@ -128,6 +128,8 @@
         <Shortcut Id="DesktopShortcut" Name="BIMCraft" Description="Building information modeling" Target="[INSTALLFOLDER]bimcraft.exe" WorkingDirectory="INSTALLFOLDER" Icon="BIMCraftIcon.ico" />
         <RegistryValue Root="HKCU" Key="Software\BIMCraft" Name="DesktopShortcut" Value="1" Type="string" KeyPath="yes" />
       </Component>
+      <!-- The family library Insert > Insert Family shows, beside the executable, where it looks for it. -->
+      <Files Directory="INSTALLFOLDER" Subdirectory="library\families" Include="library\families\**" />
     </Feature>
   </Package>
 

@@ -1,0 +1,338 @@
+{
+ "category": "mechanical",
+ "connectors": [
+  {
+   "at": [
+    "Length / 2 + 80",
+    0.0,
+    440.0
+   ],
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "hydronic_supply",
+   "flow": "out",
+   "guid": "2d80e6eb-7a0b-42b0-bafc-6ac39f6d0b01",
+   "id": 998161,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Chilled water supply",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Pipe Size",
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "Length / 2 + 80",
+    0.0,
+    750.0
+   ],
+   "direction": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "domain": "hydronic_return",
+   "flow": "in",
+   "guid": "4901237c-53a2-4d40-9581-7b92450abaff",
+   "id": 998160,
+   "kind": "pipe",
+   "load_va": 0.0,
+   "name": "Chilled water return",
+   "poles": 1,
+   "power_factor": 1.0,
+   "size": "Pipe Size",
+   "voltage": 0.0
+  },
+  {
+   "at": [
+    "-Length / 2 - 14",
+    "Width * 0.15",
+    400.0
+   ],
+   "classification": "equipment",
+   "direction": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "guid": "8a1707c2-acd8-4b3d-bbce-0dde52e48e6e",
+   "id": 998159,
+   "kind": "power",
+   "load_va": "Load",
+   "name": "Power",
+   "poles": 3,
+   "power_factor": 0.95,
+   "system": "power-balanced",
+   "voltage": "Voltage"
+  },
+  {
+   "at": [
+    "-Length / 2 - 14",
+    "-Width * 0.15",
+    400.0
+   ],
+   "direction": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "guid": "18563c41-586e-41bf-85f9-d157638f66fd",
+   "id": 998158,
+   "kind": "data",
+   "load_va": 0.0,
+   "name": "Controls",
+   "poles": 1,
+   "power_factor": 1.0,
+   "voltage": 0.0
+  }
+ ],
+ "forms": [
+  {
+   "code": "// A box from one corner to the other\nfn bx(x0, y0, z0, x1, y1, z1) { box(x1 - x0, y1 - y0, z1 - z0).move(x0, y0, z0) }\n// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A round post of radius r from z0 to z1, its middle on (x, y)\nfn cyl(x, y, r, z0, z1) { extrude(ngon(r, 24), z0, z1).move(x, y, 0) }\n// A flat outline drawn upright (x and z), as thick as from y0 to y1\nfn slab(profile, y0, y1) { extrude(profile, y1 - y0).rotate_x(90).move(0, y1, 0) }\nfn rotor(x, y, z, r, up, ring) {\n    let q = [extrude(ngon(r + r * 0.09, 32).hole(ngon(r, 32)), up).material(ring), cyl(0, 0, r - 1, 0, 4).material(\"Screen\"), cyl(0, 0, r * 0.22, 4, up * 0.8).material(\"Black Steel\")];\n    for a in 0..6 { q.push(bx(r * 0.2, -r * 0.13, 0, r * 0.94, r * 0.13, 5).rotate_x(20).rotate_z(a * 60).move(0, 0, up * 0.5).material(\"Cast Iron\")); }\n    for k in [0.42, 0.72] { q.push(extrude(ngon(r * k + 5, 28).hole(ngon(r * k - 5, 28)), up - 5, up + 3).material(\"Black Steel\")); }\n    for a in 0..3 { q.push(bx(-r, -4, up - 5, r, 4, up + 2).rotate_z(a * 60).material(\"Black Steel\")); }\n    q.map(|s| s.move(x, y, z))\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet h = p.Height;\nlet o = [];\n// two sloping coils under a deck of fans, the compressors and their panel at the left end\nlet l = p.Length;\nlet n = max(p.Fan_Pairs, 1);\nlet b = 160;\nfor y in [-w / 2, w / 2 - 120] { o.push(bx(-l / 2, y, 0, l / 2, y + 120, b).material(p.Frame_Material)); }\nfor x in [-l / 2, -l / 6, l / 6, l / 2 - 120] { o.push(bx(x, -w / 2 + 120, 20, x + 120, w / 2 - 120, b - 20).material(p.Frame_Material)); }\nlet e = -l / 2 + min(l * 0.18, 700);\nlet t = h - 170;\no.push(bx(-l / 2, -w / 2 + 60, b, e, w / 2 - 60, t).material(p.Casing_Material));\nfor i in 0..2 { let y = -w / 2 + 60; let x = -l / 2 + 25 + i * (e + l / 2 - 25) / 2; o.push(bx(-l / 2 - 14, y + 40 + i * (w - 200) / 2, b + 60, -l / 2, y + 20 + (i + 1) * (w - 200) / 2, t - 60).material(p.Casing_Material)); }\no.push(bx(-l / 2 - 18, -w / 4 - 120, t - 420, -l / 2 - 14, -w / 4 + 120, t - 260).material(\"Screen\"));\no.push(bx(-l / 2 - 24, w / 4 - 40, t - 420, -l / 2 - 14, w / 4 + 40, t - 340).material(\"Signal Red\"));\n// the V of coils along each side\nfor s in [-1, 1] {\n    let q = polygon([[s * (w / 2 - 60), t], [s * (w / 2 - 170), t], [s * (w / 2 - 520), b + 90], [s * (w / 2 - 410), b + 90]]);\n    o.push(slab(q, 0, l / 2 - e - 40).rotate_z(90).move(l / 2 - 20, 0, 0).material(p.Coil_Material));\n    for i in 0..=n { let x = e + 20 + i * (l / 2 - e - 80) / n; o.push(slab(polygon([[s * (w / 2 - 50), t], [s * (w / 2 - 110), t], [s * (w / 2 - 470), b], [s * (w / 2 - 400), b]]), 0, 40).rotate_z(90).move(x + 40, 0, 0).material(p.Casing_Material)); }\n}\n// the evaporator and two compressors between them\no.push(cyl(0, 0, 210, e, l / 2 - 250).rotate_y(90).move(0, 0, b + 280).material(\"Screen\"));\nfor x in [0.35, 0.65] { o.push(cyl(e + (l / 2 - e) * x, 0, 170, b + 500, b + 1050).material(p.Coil_Material)); }\no.push(bx(-l / 2, -w / 2, t, l / 2, w / 2, h - 110).material(p.Casing_Material));\nlet r = min((l / n) / 2 - 70, w / 4 - 70);\nfor i in 0..n { for s in [-1, 1] { o.push(rotor(-l / 2 + (i + 0.5) * l / n, s * w / 4, h - 110, r, 110, p.Frame_Material)); } }\no\n",
+   "from": 0.0,
+   "guid": "b95f6de5-8677-48bd-8c00-d78e9dc01883",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998157,
+   "to": 0.0
+  },
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\nfn mt(s, m) { if type_of(s) == \"array\" { s.map(|q| mt(q, m)) } else { s.material(m) } }\n// collar at its mouth\nfn port(at, to, len, outline, collar) {\n    let s = [extrude(outline, -len, 0), extrude(collar, -min(len, 12), 0)];\n    if to[2] < 0 { s = s.map(|q| q.rotate_x(180)); }\n    if to[2] == 0 { let a = if to[0] > 0 { 90 } else if to[0] < 0 { -90 } else if to[1] > 0 { 180 } else { 0 }; s = s.map(|q| q.rotate_x(90).rotate_z(a)); }\n    s.map(|q| q.move(at[0], at[1], at[2]))\n}\n\n// ---- the family ----\nlet o = [];\n// Chilled water supply\no.push(mt(port([p.Length / 2.0 + 80, 0, 440], [1, 0, 0], p.Length * 0.15 + 100, ngon(p.Pipe_Size / 2.0, 24), ngon(p.Pipe_Size / 2.0 + 5, 24)), \"Brushed Steel\"));\n// Chilled water return\no.push(mt(port([p.Length / 2.0 + 80, 0, 750], [1, 0, 0], p.Length * 0.15 + 100, ngon(p.Pipe_Size / 2.0, 24), ngon(p.Pipe_Size / 2.0 + 5, 24)), \"Brushed Steel\"));\no\n",
+   "from": 0.0,
+   "guid": "e0a81166-d684-4652-826a-84e4b535b170",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998156,
+   "to": 0.0
+  }
+ ],
+ "ifc": {
+  "class": "IFCCHILLER",
+  "predefined": "AIRCOOLED"
+ },
+ "name": "Air-Cooled Chiller",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Length",
+   "value": 3600
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 2200
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 2300
+  },
+  {
+   "group": "dimensions",
+   "kind": "integer",
+   "name": "Fan Pairs",
+   "value": 3
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Pipe Size",
+   "value": 100
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Casing Material",
+   "value": "White Steel"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Coil Material",
+   "value": "Cast Iron"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Frame Material",
+   "value": "Galvanized Steel"
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Voltage",
+   "value": 400
+  },
+  {
+   "group": "electrical",
+   "kind": "number",
+   "name": "Load",
+   "value": 90000
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "120 kW": {
+   "Fan Pairs": 2,
+   "Height": 2000,
+   "Length": 2400,
+   "Load": 45000,
+   "Pipe Size": 80,
+   "Width": 1700
+  },
+  "250 kW": {},
+  "50 kW": {
+   "Fan Pairs": 1,
+   "Height": 1800,
+   "Length": 1500,
+   "Load": 20000,
+   "Pipe Size": 50,
+   "Width": 1300
+  },
+  "500 kW": {
+   "Fan Pairs": 5,
+   "Length": 6000,
+   "Load": 180000,
+   "Pipe Size": 150
+  }
+ },
+ "materials": {
+  "Black Steel": {
+   "color": [
+    48,
+    50,
+    53
+   ]
+  },
+  "Brushed Steel": {
+   "color": [
+    172,
+    175,
+    179
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Cast Iron": {
+   "color": [
+    62,
+    63,
+    66
+   ]
+  },
+  "Galvanized Steel": {
+   "color": [
+    150,
+    156,
+    160
+   ],
+   "texture": {
+    "kind": "metal",
+    "size": [
+     400,
+     400
+    ]
+   }
+  },
+  "Screen": {
+   "color": [
+    26,
+    28,
+    32
+   ]
+  },
+  "Signal Red": {
+   "color": [
+    186,
+    44,
+    40
+   ]
+  },
+  "White Steel": {
+   "color": [
+    232,
+    233,
+    232
+   ]
+  }
+ }
+}

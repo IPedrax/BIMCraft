@@ -75,7 +75,7 @@ fn a_detail_line_takes_every_shape_and_is_drawn_and_saved_as_that_shape() {
     // What isn't a shape is refused, saying what one is, and changes nothing.
     let before = s.model.clone();
     for (p, says) in [
-        (json!({"centre": [0, 0], "radius": 0.5}), "radius"),
+        (json!({"centre": [0, 0], "radius": 0.0005}), "radius"),
         (json!({"centre": [0, 0]}), "`centre` and `radius`"),
         (json!({"start": [0, 0], "end": [1000, 0], "radius": 500}), "doesn't go with"),
         (json!({"control": [[0, 0], [1000, 0]], "knots": [0, 1]}), "knots"),
@@ -258,10 +258,96 @@ fn detail_lines_trim_and_extend_to_a_corner_or_to_a_boundary() {
     for (p, says) in [
         (json!({"boundary": w, "ids": [c1], "keep": []}), "keep"),
         (json!({"ids": [c1], "keep": [[0, 0]]}), "boundary"),
-        (json!({"boundary": w, "ids": [w], "keep": [[0, 0]]}), "not a detail line"),
+        (json!({"boundary": w, "ids": [w], "keep": [[0, 0]]}), "never meets"),
     ] {
         let e = s.execute("trim_extend", &p).unwrap_err();
         assert!(e.contains(says), "{p}: {e}");
+    }
+}
+
+/// Door or window `id`.
+fn opening(m: &Model, id: Id) -> &crate::model::Opening {
+    match m.elements.get(id) {
+        Some(Element::Door(o) | Element::Window(o)) => o,
+        e => panic!("{id} is {e:?}"),
+    }
+}
+
+#[test]
+fn trim_extend_brings_walls_to_a_boundary_and_leaves_the_walls_round_them_be() {
+    let ends = |s: &Session, id: Id| s.model.wall(id).map(|w| (w.start, w.end)).unwrap();
+    let wall = |s: &mut Session, a: [i32; 2], b: [i32; 2]| run(s, "wall", json!({"points": [a, b]}))["ids"][0].as_u64().unwrap();
+    // A small box in the corner of a big one: the big one's bottom wall trimmed to the small one's right wall.
+    let mut s = Session::new();
+    let big = run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0], [6000, 6000], [0, 6000]], "closed": true}))["ids"].clone();
+    let [bottom, right, _, left] = [0, 1, 2, 3].map(|k| big[k].as_u64().unwrap());
+    let small = wall(&mut s, [500, 500], [500, 0]);
+    let door = run(&mut s, "door", json!({"at": [3000, 0]}))["id"].as_u64().unwrap();
+    let place = |s: &Session| s.model.opening_middle(opening(&s.model, door)).0 + ends(s, bottom).0.0;
+    run(&mut s, "trim_extend", json!({"boundary": small, "ids": [bottom], "keep": [[4000, 0]]}));
+    assert_eq!(ends(&s, bottom), (P2(500.0, 0.0), P2(6000.0, 0.0)));
+    assert_eq!(place(&s), 3000.0, "its door stays where it is");
+    assert_eq!(ends(&s, left), (P2(0.0, 6000.0), P2(0.0, 0.0)), "the wall it met at the corner stays");
+    assert_eq!(ends(&s, right), (P2(6000.0, 0.0), P2(6000.0, 6000.0)));
+    assert_eq!(ends(&s, small), (P2(500.0, 500.0), P2(500.0, 0.0)), "the boundary stays");
+    // A door in the part cut away: refused, and nothing changes.
+    let e = s.execute("trim_extend", &json!({"boundary": small, "ids": [bottom], "keep": [[100, 0]]})).unwrap_err();
+    assert!(e.contains("nothing would be left"), "{e}");
+    let across = wall(&mut s, [4000, 1000], [4000, 2000]);
+    let e = s.execute("trim_extend", &json!({"boundary": across, "ids": [bottom], "keep": [[5000, 0]]})).unwrap_err();
+    assert!(e.contains(&format!("door {door}")), "{e}");
+    assert_eq!(ends(&s, bottom), (P2(500.0, 0.0), P2(6000.0, 0.0)));
+    // Extended, several at once with a detail line, to a grid; one along it never meets it.
+    let mut s = Session::new();
+    let grid = run(&mut s, "grid", json!({"start": [0, 5000], "end": [9000, 5000]}))["id"].as_u64().unwrap();
+    let (a, b) = (wall(&mut s, [1000, 0], [1000, 3000]), wall(&mut s, [2000, 7000], [2000, 0]));
+    let l = line(&mut s, json!({"start": [3000, 0], "end": [3000, 1000]}));
+    run(&mut s, "trim_extend", json!({"boundary": grid, "ids": [a, b, l], "keep": [[1000, 100], [2000, 100], [3000, 100]]}));
+    assert_eq!(ends(&s, a), (P2(1000.0, 0.0), P2(1000.0, 5000.0)));
+    assert_eq!(ends(&s, b), (P2(2000.0, 5000.0), P2(2000.0, 0.0)));
+    assert_eq!(curve(&s, l), Curve::line(P2(3000.0, 0.0), P2(3000.0, 5000.0)));
+    let along = wall(&mut s, [0, 6000], [900, 6000]);
+    assert!(s.execute("trim_extend", &json!({"boundary": grid, "ids": [along], "keep": [[0, 6000]]})).unwrap_err().contains("never meets"));
+    // A curved wall, a pinned one, and a line drawn in a section: each says why not.
+    let round = run(&mut s, "wall", json!({"points": [[4000, 0], [6000, 0]], "arc": 90}))["ids"][0].as_u64().unwrap();
+    assert!(s.execute("trim_extend", &json!({"boundary": grid, "ids": [round], "keep": [[4000, 0]]})).unwrap_err().contains("straight"));
+    run(&mut s, "pin", json!({"ids": [a]}));
+    assert!(s.execute("trim_extend", &json!({"boundary": grid, "ids": [a], "keep": [[1000, 0]]})).unwrap_err().contains("pinned"));
+    let section = run(&mut s, "section", json!({"start": [0, 1000], "end": [5000, 1000]}))["id"].clone();
+    let cut = line(&mut s, json!({"start": [0, 500], "end": [5000, 500], "view": section}));
+    let e = s.execute("trim_extend", &json!({"boundary": cut, "ids": [b], "keep": [[2000, 0]]})).unwrap_err();
+    assert!(e.contains("another view"), "{e}");
+}
+
+#[test]
+fn what_is_on_a_wall_stays_in_place_as_trim_extend_moves_its_start() {
+    let mut s = Session::new();
+    let w = run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]]}))["ids"][0].as_u64().unwrap();
+    let to = run(&mut s, "wall", json!({"points": [[1000, -500], [1000, 500]]}))["ids"][0].as_u64().unwrap();
+    let window = run(&mut s, "window", json!({"at": [4000, 0]}))["id"].as_u64().unwrap();
+    let before = s.model.clone();
+    run(&mut s, "trim_extend", json!({"boundary": to, "ids": [w], "keep": [[5000, 0]]}));
+    let at = |m: &Model| m.opening_frame(opening(m, window)).unwrap().0;
+    assert!(at(&before).dist(at(&s.model)) < 1e-3);
+    // Back out again, past where it began.
+    let far = run(&mut s, "wall", json!({"points": [[-2000, -500], [-2000, 500]]}))["ids"][0].as_u64().unwrap();
+    run(&mut s, "trim_extend", json!({"boundary": far, "ids": [w], "keep": [[5000, 0]]}));
+    assert_eq!(s.model.wall(w).unwrap().start, P2(-2000.0, 0.0));
+    assert!(at(&before).dist(at(&s.model)) < 1e-3);
+    run(&mut s, "undo", json!({}));
+    assert_eq!(s.model.wall(w).unwrap().start, P2(1000.0, 0.0), "one step back");
+}
+
+#[test]
+fn a_wall_with_an_edited_profile_is_not_trimmed_and_the_error_says_what_to_do() {
+    let mut s = Session::new();
+    let w = run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]], "height": 3000}))["ids"][0].as_u64().unwrap();
+    run(&mut s, "modify", json!({"id": w, "profile": [[[0, 0], [6000, 0], [6000, 2000], [0, 3000]]]}));
+    let near = run(&mut s, "wall", json!({"points": [[1000, -500], [1000, 500]]}))["ids"][0].as_u64().unwrap();
+    let far = run(&mut s, "wall", json!({"points": [[8000, -500], [8000, 500]]}))["ids"][0].as_u64().unwrap();
+    for to in [near, far] {
+        let e = s.execute("trim_extend", &json!({"boundary": to, "ids": [w], "keep": [[5000, 0]]})).unwrap_err().to_string();
+        assert!(e.contains("edited profile") && e.contains("reset"), "{e}");
     }
 }
 
@@ -537,7 +623,7 @@ fn insulation_is_a_detail_line_drawn_as_batt_insulation_its_width_across() {
     let mut s = Session::new();
     let id = line(&mut s, json!({"start": [0, 0], "end": [3000, 0], "insulation": 200}));
     let Some(Element::DetailLine(l)) = s.model.elements.get(id).cloned() else { panic!("a line") };
-    let drawn = l.drawn();
+    let drawn = l.drawn(&s.model);
     let (lo, hi) = drawn.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.1), hi.max(p.1)));
     assert!((lo + 100.0).abs() < 1.0 && (hi - 100.0).abs() < 1.0, "the whole width across: {lo}..{hi}");
     assert!(drawn.len() > 100, "loop after loop");
@@ -575,7 +661,7 @@ fn a_revision_cloud_is_a_detail_line_drawn_as_scallops_bulging_out_of_its_loop()
     let square = json!({"points": [[0, 0], [4000, 0], [4000, 2000], [0, 2000]], "closed": true, "cloud": 500, "revision": "Rev 2"});
     let id = line(&mut s, square);
     let Some(Element::DetailLine(l)) = s.model.elements.get(id).cloned() else { panic!("a line") };
-    let drawn = l.drawn();
+    let drawn = l.drawn(&s.model);
     // Every point is on or outside the square, the furthest about a scallop's rise out.
     let out = |p: &P2| (-p.0).max(p.0 - 4000.0).max(-p.1).max(p.1 - 2000.0);
     assert!(drawn.iter().all(|p| out(p) > -1e-6), "none inside");
@@ -585,7 +671,7 @@ fn a_revision_cloud_is_a_detail_line_drawn_as_scallops_bulging_out_of_its_loop()
     // The same drawn the other way round still bulges out.
     let back = line(&mut s, json!({"points": [[0, 0], [0, 2000], [4000, 2000], [4000, 0]], "closed": true, "cloud": 500}));
     let Some(Element::DetailLine(b)) = s.model.elements.get(back).cloned() else { panic!("a line") };
-    assert!(b.drawn().iter().all(|p| out(p) > -1e-6));
+    assert!(b.drawn(&s.model).iter().all(|p| out(p) > -1e-6));
     assert!(drawn_px_rows(&s.model, id) > 3);
     let (again, _) = Model::read(&s.model.to_json().unwrap_or_default()).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(again.elements, s.model.elements, "saved with its arcs and revision");

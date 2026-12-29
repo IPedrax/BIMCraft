@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>ArrangeTags</title>
+<g fill="none" stroke="#353535" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+<path d="M11 11.5 18.5 4H28v9.5L20.5 21Z" fill="#dededc"/>
+<circle cx="24.2" cy="7.8" r="1.6" fill="#f4f4f2"/>
+<path d="M4 28 12.5 19.5M4 21.5V28h6.5"/>
+</g>
+</svg>

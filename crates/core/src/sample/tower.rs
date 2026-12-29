@@ -570,11 +570,28 @@ fn storey_sheets(s: &mut Session, plate: Plate) -> Result<(), String> {
         ("A3-001", "Level 1 - Enlarged North", "Level 1 - North Half", 50),
         ("A4-001", "Level 1 - Enlarged South", "Level 1 - South Half", 50),
     ] {
-        run(s, "sheet", json!({"number": number, "name": name, "size": "A0"}))?;
+        let ty = a0(s)?;
+        run(s, "sheet", json!({"number": number, "name": name, "type": ty}))?;
         run(s, "place", json!({"sheet": number, "view": view, "scale": scale}))?;
         notes(s, number)?;
     }
     Ok(())
+}
+
+/// The tower's sheet type, `A0`: a title block of nothing but its paper, A0 landscape, made the first time. Its name.
+fn a0(s: &mut Session) -> Result<&'static str, String> {
+    use crate::family::title_block::{SHEET_HEIGHT, SHEET_WIDTH};
+    if !s.model.types.sheet.contains_key("A0") {
+        run(
+            s,
+            "family",
+            json!({"name": "Tower Sheet", "category": "title_block", "types": {"A0": {}}, "parameters": [
+                {"name": SHEET_WIDTH, "kind": "length", "value": 1189.0}, {"name": SHEET_HEIGHT, "kind": "length", "value": 841.0},
+            ]}),
+        )?;
+        run(s, "type", json!({"category": "sheet", "name": "A0", "title_block": "Tower Sheet: A0"}))?;
+    }
+    Ok("A0")
 }
 
 /// The general notes down a sheet's right side.
@@ -613,7 +630,8 @@ fn project_sheets(s: &mut Session, plate: Plate) -> Result<(), String> {
         ("A7-002", "Door and Window Schedules", &["Door Schedule", "Window Schedule"], 100),
     ];
     for (number, name, views, scale) in sheets {
-        run(s, "sheet", json!({"number": number, "name": name, "size": "A0"}))?;
+        let ty = a0(s)?;
+        run(s, "sheet", json!({"number": number, "name": name, "type": ty}))?;
         for view in views {
             run(s, "place", json!({"sheet": number, "view": view, "scale": scale}))?;
         }

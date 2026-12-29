@@ -68,6 +68,10 @@ impl Host for App {
         self.select(ids);
     }
 
+    fn show_plan_extent(&mut self, level: Id, extent: [[f64; 2]; 2]) {
+        App::show_plan_extent(self, level, extent);
+    }
+
     fn plan_shown(&self) -> Option<Id> {
         self.underlay_target()
     }
@@ -288,6 +292,14 @@ impl App {
         let Some(mut o) = self.discipline_take() else { return false };
         o.open = None;
         let outcome = o.dialog.press(action, arg, self);
+        outcome == Outcome::Keep && self.discipline_put_back(o)
+    }
+
+    /// Enter (or the platform's submit chord) in a text area of the open dialog. True while the dialog is still open.
+    pub fn discipline_submit(&mut self) -> bool {
+        let Some(mut o) = self.discipline_take() else { return false };
+        o.open = None;
+        let outcome = o.dialog.submit(self);
         outcome == Outcome::Keep && self.discipline_put_back(o)
     }
 

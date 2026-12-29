@@ -161,6 +161,8 @@ enum Click {
     Open,
     /// The start page's New Family: a family of the category picked, in its document.
     NewFamily(bimcraft_core::family::Category),
+    /// A new profile from one of its templates (`editor::PROFILE_TEMPLATES`).
+    NewProfile(&'static str),
     /// The start page's Open Family…: a family file, in its document.
     OpenFamily,
     /// The sample house, as an unsaved project.
@@ -339,6 +341,10 @@ impl BimApp {
                 self.new_family(c);
                 self.family_from_start_page();
             }
+            Click::NewProfile(template) => {
+                self.new_profile(template);
+                self.family_from_start_page();
+            }
             Click::OpenFamily => self.open_family(&ctx),
             Click::Sample => self.guard(Pending::Sample, &ctx),
             Click::Recent(path) => self.guard(Pending::OpenPath(path), &ctx),
@@ -411,7 +417,16 @@ impl BimApp {
         egui::Popup::menu(&r).width(r.rect.width()).show(|ui| {
             ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                 for c in crate::editor::CATEGORIES {
-                    if ui.button(crate::editor::category_label(c)).clicked() {
+                    // Profiles go on to their templates, as a menu of their own: Profile alone is blank.
+                    if c == bimcraft_core::family::Category::Profile {
+                        ui.menu_button(crate::editor::category_label(c), |ui| {
+                            for template in crate::editor::PROFILE_TEMPLATES {
+                                if ui.button(t(template)).clicked() {
+                                    *click = Some(Click::NewProfile(template));
+                                }
+                            }
+                        });
+                    } else if ui.button(crate::editor::category_label(c)).clicked() {
                         *click = Some(Click::NewFamily(c));
                     }
                 }

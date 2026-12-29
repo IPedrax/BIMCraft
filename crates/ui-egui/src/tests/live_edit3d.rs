@@ -221,3 +221,50 @@ fn a_small_patch_is_kept_however_long_editing_pauses_and_a_big_one_made_whole() 
     let (model, _) = held(&h);
     assert!(Arc::ptr_eq(&model, &h.state().session.model));
 }
+
+#[test]
+fn a_change_of_light_keeps_the_mesh_on_the_card_which_is_handed_the_light_as_it_draws() {
+    use bimcraft_core::view3d::light::{Lit, toward};
+    let Some(gpu) = crate::gpu::headless() else {
+        eprintln!("no graphics adapter here: the card's light is not driven");
+        return;
+    };
+    let mut h = app(BOX);
+    for k in 0..60 {
+        h.state_mut().run("column", json!({"at": [12_000 + 900 * (k % 10), 600 + 900 * (k / 10)]}));
+    }
+    // The view made, so the light alone changes after.
+    h.state_mut().run("graphic_display_options", json!({"silhouette": 1}));
+    h.state_mut().card = crate::gpu::Card::with(gpu);
+    press(&mut h, "Default 3D View");
+    let first = mesh_now(&h);
+    for (azimuth, altitude) in [(200.0, 35.0), (90.0, 10.0)] {
+        h.state_mut().run("graphic_display_options", json!({"light": {"azimuth": azimuth, "altitude": altitude}}));
+        h.run_steps(3);
+        assert!(h.state().orbit.on_card, "{:?}", h.state().card.note);
+        assert!(Arc::ptr_eq(&mesh_now(&h), &first), "the mesh on the card is kept through a change of light");
+        assert_eq!(h.state().card.gpu.as_ref().and_then(|g| g.light), Some(Lit::From(toward(azimuth, altitude))));
+    }
+    // Back to the viewer's: still the same mesh.
+    h.state_mut().run("graphic_display_options", json!({"light": "viewer"}));
+    h.run_steps(3);
+    assert!(Arc::ptr_eq(&mesh_now(&h), &first));
+    assert_eq!(h.state().card.gpu.as_ref().and_then(|g| g.light), Some(Lit::Viewer));
+}
+
+#[test]
+fn the_3d_view_opened_again_over_a_scene_already_made_comes_up() {
+    let mut h = view3d();
+    let (_, first) = held(&h);
+    // As the app runs: on the worker, not where it is asked for.
+    h.state_mut().orbit.in_background = true;
+    h.state_mut().open_3d(None);
+    let since = std::time::Instant::now();
+    h.run_steps(2);
+    while h.state().orbit.camera.is_none() && since.elapsed() < std::time::Duration::from_secs(20) {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        h.run_steps(1);
+    }
+    assert!(h.state().orbit.camera.is_some(), "stood over the model, not left at Building 3D view");
+    assert!(Arc::ptr_eq(&held(&h).1, &first), "over the scene it had");
+}

@@ -127,6 +127,8 @@ pub struct Scan {
     pub colours: Option<Vec<[u8; 3]>>,
     /// Each point's intensity, from the least in the file (0) to the most (255); none when the file holds none, or all alike.
     pub intensity: Option<Vec<u8>>,
+    /// What each point was classified as (LAS's classes: 2 is ground); none when the file says of none of them.
+    pub classes: Option<Vec<u8>>,
     /// The points the file holds, before thinning.
     pub read: usize,
 }
@@ -176,6 +178,8 @@ pub fn merge(scans: Vec<(String, Scan)>, spacing: f64) -> Result<(Scan, Vec<Stat
     let origin = [0, 1, 2].map(|k| (lo[k] + hi[k]) / 2.0);
     let coloured = scans.iter().any(|(_, scan)| scan.colours.is_some());
     let bright = scans.iter().any(|(_, scan)| scan.intensity.is_some());
+    let classed = scans.iter().any(|(_, scan)| scan.classes.is_some());
+    let mut kinds = Vec::new();
     let mut cells = HashSet::new();
     let (mut points, mut colours, mut levels, mut stations, mut read) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), 0_usize);
     for (source, scan) in scans {
@@ -193,11 +197,24 @@ pub fn merge(scans: Vec<(String, Scan)>, spacing: f64) -> Result<(Scan, Vec<Stat
             if bright {
                 levels.push(scan.intensity.as_ref().and_then(|l| l.get(i).copied()).unwrap_or(128));
             }
+            if classed {
+                kinds.push(scan.classes.as_ref().and_then(|c| c.get(i).copied()).unwrap_or(NEVER_CLASSIFIED));
+            }
         }
         read = read.saturating_add(scan.read);
         stations.push(Station { source, points: points.len() - before });
     }
-    Ok((Scan { origin, points, colours: coloured.then_some(colours), intensity: bright.then_some(levels), read }, stations))
+    Ok((
+        Scan {
+            origin,
+            points,
+            colours: coloured.then_some(colours),
+            intensity: bright.then_some(levels),
+            classes: classed.then_some(kinds),
+            read,
+        },
+        stations,
+    ))
 }
 
 /// A scan as a project holds it: its points about their middle, mm, their colours if the file had any, and where it came
@@ -213,6 +230,8 @@ pub struct Cloud {
     colours: Option<Arc<Vec<[u8; 3]>>>,
     /// Each point's intensity, 0 to 255 over the file's range, if the file had one.
     intensity: Option<Arc<Vec<u8>>>,
+    /// What each point was classified as, if the file said ([`Scan::classes`]).
+    classes: Option<Arc<Vec<u8>>>,
     lo: [f32; 3],
     hi: [f32; 3],
     /// What a project file holds of it, made the first time it's saved.
@@ -251,6 +270,7 @@ impl PartialEq for Cloud {
             && (Arc::ptr_eq(&self.points, &other.points) || self.points == other.points)
             && self.colours == other.colours
             && self.intensity == other.intensity
+            && self.classes == other.classes
             && self.index == other.index
     }
 }
@@ -265,26 +285,17 @@ thread_local! {
 impl Cloud {
     /// A scan read from the file `source` (its name, for people to know it by), or why it can't be held.
     pub fn new(source: &str, scan: Scan) -> Result<Cloud, String> {
-        let Scan { origin, points, colours, intensity, read } = scan;
-        Cloud::checked(source.chars().take(crate::model::MAX_TEXT).collect(), Vec::new(), origin, read, points, colours, intensity)
+        Cloud::checked(source.chars().take(crate::model::MAX_TEXT).collect(), Vec::new(), scan)
     }
 
     /// A scan brought in from several files, `stations`, or why it can't be held. It's known by the first.
     pub fn of_stations(scan: Scan, stations: Vec<Station>) -> Result<Cloud, String> {
-        let Scan { origin, points, colours, intensity, read } = scan;
         let source = stations.first().map(|t| t.source.clone()).unwrap_or_default();
-        Cloud::checked(source, stations, origin, read, points, colours, intensity)
+        Cloud::checked(source, stations, scan)
     }
 
-    fn checked(
-        mut source: String,
-        mut stations: Vec<Station>,
-        origin: [f64; 3],
-        read: usize,
-        points: Vec<[f32; 3]>,
-        colours: Option<Vec<[u8; 3]>>,
-        intensity: Option<Vec<u8>>,
-    ) -> Result<Cloud, String> {
+    fn checked(mut source: String, mut stations: Vec<Station>, scan: Scan) -> Result<Cloud, String> {
+        let Scan { origin, points, colours, intensity, classes, read } = scan;
         if points.is_empty() || points.len() > MAX_CLOUD_POINTS {
             return Err(format!("a cloud holds 1 to {MAX_CLOUD_POINTS} points, not {}", points.len()));
         }
@@ -299,6 +310,9 @@ impl Cloud {
         }
         if intensity.as_ref().is_some_and(|l| l.len() != points.len()) {
             return Err("a cloud has an intensity for each point or none".into());
+        }
+        if classes.as_ref().is_some_and(|c| c.len() != points.len()) {
+            return Err("a cloud has a class for each point or none".into());
         }
         if stations.len() == 1 {
             stations.clear();
@@ -337,6 +351,7 @@ impl Cloud {
             points: Arc::new(points),
             colours: colours.map(Arc::new),
             intensity: intensity.map(Arc::new),
+            classes: classes.map(Arc::new),
             lo,
             hi,
             packed: Arc::default(),
@@ -447,6 +462,12 @@ impl Cloud {
         self.intensity.as_deref().map(Vec::as_slice)
     }
 
+    /// What each point was classified as, by the classes of the LAS specification (2 is ground, 6 a building, 9 water), if its
+    /// file said.
+    pub fn classes(&self) -> Option<&[u8]> {
+        self.classes.as_deref().map(Vec::as_slice)
+    }
+
     pub(crate) fn shared_intensity(&self) -> Option<Arc<Vec<u8>>> {
         self.intensity.clone()
     }
@@ -551,6 +572,7 @@ impl Cloud {
                 points: crate::commands::base64(&deflate(&points)),
                 colours: colours.map(|c| crate::commands::base64(&deflate(&c))),
                 intensity: self.intensity.as_ref().map(|l| crate::commands::base64(&deflate(l))),
+                classes: self.classes.as_ref().map(|c| crate::commands::base64(&deflate(c))),
                 index: self.index.clone(),
             }
         })
@@ -573,6 +595,9 @@ struct CloudFile {
     /// Each point's intensity as a byte, deflated and in base64; an older file has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     intensity: Option<String>,
+    /// What each point was classified as, a byte each, deflated and in base64; an older file has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    classes: Option<String>,
     /// Where every point of it is, when the project holds only the top of them; an older file has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     index: Option<lod::IndexRef>,
@@ -622,8 +647,13 @@ impl TryFrom<CloudFile> for Cloud {
             Some(text) => Some(inflate(text, MAX_CLOUD_POINTS)?),
             None => None,
         };
+        let classes = match &f.classes {
+            Some(text) => Some(inflate(text, MAX_CLOUD_POINTS)?),
+            None => None,
+        };
         let source = f.source.chars().take(crate::model::MAX_TEXT).collect();
-        let mut cloud = Cloud::checked(source, f.stations.clone(), f.origin, f.read, points, colours, intensity)?;
+        let scan = Scan { origin: f.origin, points, colours, intensity, classes, read: f.read };
+        let mut cloud = Cloud::checked(source, f.stations.clone(), scan)?;
         if let Some(r) = &f.index {
             r.check()?;
             cloud.index = Some(r.clone());
@@ -788,7 +818,16 @@ pub fn read_from(src: &mut dyn Source, format: Format, o: &Options, budget: Opti
     // Every so many, so the cap is never passed, and then one in each cube of the spacing.
     let stride = stats.count.div_ceil(o.cap).max(1);
     let bright = stats.intensity.filter(|(lo, hi)| hi > lo);
-    let mut keep = Keep { scale: o.scale, spacing: o.spacing, min: stats.min, origin, colour: stats.colour(), bright, ..Keep::default() };
+    let mut keep = Keep {
+        scale: o.scale,
+        spacing: o.spacing,
+        min: stats.min,
+        origin,
+        colour: stats.colour(),
+        bright,
+        classed: stats.classed,
+        ..Keep::default()
+    };
     if let Some(count) = known {
         if stats.count as u64 != count {
             return Err(format!("it holds {} points, and its header says {count}", stats.count));
@@ -811,7 +850,8 @@ pub fn read_from(src: &mut dyn Source, format: Format, o: &Options, budget: Opti
     }
     let colours = keep.colour.as_ref().map(|_| keep.colours);
     let intensity = keep.bright.map(|_| keep.levels);
-    Ok(Scan { origin, points: keep.points, colours, intensity, read: stats.count })
+    let classes = keep.classed.then_some(keep.classes);
+    Ok(Scan { origin, points: keep.points, colours, intensity, classes, read: stats.count })
 }
 
 /// How many points a file holds, when that's known before it's read and reading it once is what's wanted: a LAZ file's, from
@@ -830,6 +870,7 @@ struct Held {
     p: [f64; 3],
     intensity: f32,
     rgb: [f32; 3],
+    class: Option<u8>,
 }
 
 impl Held {
@@ -838,6 +879,7 @@ impl Held {
             p: raw.p,
             intensity: raw.intensity.map_or(f32::NAN, |i| i as f32),
             rgb: raw.rgb.map_or([f32::NAN; 3], |c| c.map(|v| v as f32)),
+            class: raw.class,
         }
     }
 
@@ -846,6 +888,7 @@ impl Held {
             p: self.p,
             intensity: (!self.intensity.is_nan()).then_some(f64::from(self.intensity)),
             rgb: (!self.rgb[0].is_nan()).then(|| self.rgb.map(f64::from)),
+            class: self.class,
         }
     }
 }
@@ -864,6 +907,9 @@ struct Keep {
     points: Vec<[f32; 3]>,
     colours: Vec<[u8; 3]>,
     levels: Vec<u8>,
+    /// Whether the file classified any of its points.
+    classed: bool,
+    classes: Vec<u8>,
 }
 
 impl Keep {
@@ -883,6 +929,9 @@ impl Keep {
             let v = raw.intensity.filter(|v| v.is_finite()).map_or(0.0, |v| (v - lo) / (hi - lo));
             self.levels.push((v * 255.0).round().clamp(0.0, 255.0) as u8);
         }
+        if self.classed {
+            self.classes.push(raw.class.unwrap_or(NEVER_CLASSIFIED));
+        }
     }
 }
 
@@ -891,7 +940,15 @@ pub(super) struct Raw {
     p: [f64; 3],
     intensity: Option<f64>,
     rgb: Option<[f64; 3]>,
+    /// What it was classified as; none in a format that doesn't say.
+    class: Option<u8>,
 }
+
+/// LAS's class of a point nobody classified, and of one looked at and left unassigned.
+pub const NEVER_CLASSIFIED: u8 = 0;
+pub const UNASSIGNED: u8 = 1;
+/// LAS's class of a point on the ground.
+pub const GROUND: u8 = 2;
 
 /// What the first pass learns: how many points, how far they reach, and the ranges of their shades.
 struct Stats {
@@ -901,11 +958,21 @@ struct Stats {
     intensity: Option<(f64, f64)>,
     rgb: Option<f64>,
     fraction: bool,
+    /// Whether any point is of a class: one no point of which was ever classified says nothing.
+    classed: bool,
 }
 
 impl Default for Stats {
     fn default() -> Stats {
-        Stats { count: 0, min: [f64::INFINITY; 3], max: [f64::NEG_INFINITY; 3], intensity: None, rgb: None, fraction: false }
+        Stats {
+            count: 0,
+            min: [f64::INFINITY; 3],
+            max: [f64::NEG_INFINITY; 3],
+            intensity: None,
+            rgb: None,
+            fraction: false,
+            classed: false,
+        }
     }
 }
 
@@ -932,6 +999,7 @@ impl Stats {
                 self.fraction |= v.fract() != 0.0;
             }
         }
+        self.classed |= raw.class.is_some_and(|c| c > UNASSIGNED);
         self.count += 1;
         Ok(())
     }
@@ -1098,7 +1166,7 @@ fn text(r: &mut impl BufRead, pts: bool, f: &mut impl FnMut(Raw) -> Result<(), S
             7 => (Some(a), Some([b, c, d])),
             k => return Err(format!("line {n}: {k} columns; a point is x y z, then an intensity, a colour (r g b), or both")),
         };
-        f(Raw { p: [x, y, z], intensity, rgb })?;
+        f(Raw { p: [x, y, z], intensity, rgb, class: None })?;
     }
     Ok(())
 }
@@ -1261,6 +1329,7 @@ fn ply(src: &mut dyn Source, size: u64, every: u64, f: &mut impl FnMut(u64, Raw)
                 Some([r, g, b]) => Some([v(r)? * up, v(g)? * up, v(b)? * up]),
                 None => None,
             },
+            class: None,
         })
     };
     match big {
@@ -1360,6 +1429,8 @@ pub(super) struct LasHead {
     offset: [f64; 3],
     /// Where in a record its colour is, if the format has one.
     colour: Option<usize>,
+    /// Its point data format, 0 to 10.
+    format: u8,
 }
 
 impl LasHead {
@@ -1421,7 +1492,7 @@ impl LasHead {
             7 | 8 | 10 => Some(30),
             _ => None,
         };
-        Ok(LasHead { header, start, vlrs, compressed, len, count, scale, offset, colour })
+        Ok(LasHead { header, start, vlrs, compressed, len, count, scale, offset, colour, format })
     }
 
     /// The point a record of this file holds.
@@ -1438,7 +1509,10 @@ impl LasHead {
             Some([Some(r), Some(g), Some(b)]) => Some([r, g, b]),
             _ => None,
         };
-        Ok(Raw { p, intensity: u16_in(12), rgb })
+        // The point's class: formats 0 to 5 keep it in the low five bits of byte 15, the rest of which are flags; 6 to 10 in
+        // byte 16 of its own (LAS 1.4 R15, its point data records).
+        let class = if self.format >= 6 { r.get(16).copied() } else { r.get(15).map(|b| b & 0x1F) };
+        Ok(Raw { p, intensity: u16_in(12), rgb, class })
     }
 }
 
@@ -1461,7 +1535,7 @@ fn las(src: &mut dyn Source, size: u64, every: u64, f: &mut impl FnMut(u64, Raw)
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn mm() -> Options {
@@ -1478,7 +1552,7 @@ mod tests {
 
     /// A LAS file: `minor` version, point format, scale and offset, and each point's record numbers, its
     /// intensity and its colour; `gap` bytes of variable length records between the header and the points.
-    pub(super) fn las(minor: u8, format: u8, scale: [f64; 3], offset: [f64; 3], gap: usize, pts: &[([i32; 3], u16, [u16; 3])]) -> Vec<u8> {
+    pub(crate) fn las(minor: u8, format: u8, scale: [f64; 3], offset: [f64; 3], gap: usize, pts: &[([i32; 3], u16, [u16; 3])]) -> Vec<u8> {
         let header = if minor >= 4 { 375 } else { 227 };
         let len: usize = match format {
             0 => 20,
@@ -1526,6 +1600,36 @@ mod tests {
             b.extend(r);
         }
         b
+    }
+
+    /// `las`'s file with each point classified: `classes` in order, over and over, their flag bits set where a format has them.
+    pub(crate) fn classified(mut b: Vec<u8>, classes: &[u8]) -> Vec<u8> {
+        let (start, format, len) = (u32::from_le_bytes([b[96], b[97], b[98], b[99]]) as usize, b[104], usize::from(b[105]));
+        for (i, r) in b[start..].chunks_mut(len).enumerate() {
+            let class = classes[i % classes.len()];
+            if format >= 6 {
+                r[16] = class;
+            } else {
+                r[15] = class | 0xA0;
+            }
+        }
+        b
+    }
+
+    #[test]
+    fn classification_is_read_for_formats_1_and_6() {
+        let pts: Vec<([i32; 3], u16, [u16; 3])> = (0..6).map(|i| ([i * 1000, 0, i], 10, [0; 3])).collect();
+        for (minor, format) in [(2, 1), (4, 6)] {
+            let plain = las(minor, format, [1.0; 3], [0.0; 3], 0, &pts);
+            assert_eq!(read(&plain, Format::Las, &mm()).unwrap().classes, None, "nothing classified says nothing");
+            let given = [2, 6, 1, 2, 9, 5];
+            let scan = read(&classified(plain, &given), Format::Las, &mm()).unwrap();
+            assert_eq!(scan.classes.as_deref(), Some(&given[..]), "format {format}, without its flags");
+            // Kept in the project's file, thinned with the points and beside another station's unclassified ones.
+            let cloud = Cloud::new("a.las", scan).unwrap();
+            let back: Cloud = serde_json::from_str(&serde_json::to_string(&cloud).unwrap()).unwrap();
+            assert_eq!((back.classes(), &back), (Some(&given[..]), &cloud));
+        }
     }
 
     /// A PLY file of points with a normal's x between them and their colour, and an empty face element after.

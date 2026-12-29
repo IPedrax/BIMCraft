@@ -1,0 +1,195 @@
+{
+ "category": "furniture",
+ "forms": [
+  {
+   "code": "// A regular outline of n sides: few, so the family stays light\nfn ngon(r, n) { let q = []; for i in 0..n { q.push([r * cosd(i * 360.0 / n), r * sind(i * 360.0 / n)]); } polygon(q) }\n// A leg of radius r0 at the floor and r1 at the top, leaning from a to b\nfn leg(a, b, r0, r1) { let s = loft(ngon(r0, 20), ngon(r1, 20).move(b[0] - a[0], b[1] - a[1]), b[2] - a[2]); s.move(a[0], a[1], a[2]) }\n// A closed skin over rings of as many points each, listed from the bottom up\nfn stack(rings) {\n    let n = rings[0].len();\n    let pts = [];\n    let faces = [];\n    let mid = |r| { let c = [0.0, 0.0, 0.0]; for q in r { for k in 0..3 { c[k] += q[k] * 1.0 / r.len(); } } c };\n    pts.push(mid.call(rings[0]));\n    for r in rings { for q in r { pts.push(q); } }\n    pts.push(mid.call(rings[rings.len() - 1]));\n    let end = pts.len() - 1;\n    for i in 0..n {\n        let k = (i + 1) % n;\n        faces.push([0, 1 + k, 1 + i]);\n        for m in 0..(rings.len() - 1) {\n            let q = 1 + m * n;\n            faces.push([q + i, q + k, q + n + k]);\n            faces.push([q + i, q + n + k, q + n + i]);\n        }\n        faces.push([end, end - n + i, end - n + k]);\n    }\n    mesh(pts, faces)\n}\n// Rings for it: a rounded rectangle, and an ellipse\nfn rr(x0, y0, x1, y1, r, z) {\n    r = max(1.0, min(r * 1.0, min(x1 - x0, y1 - y0) / 2.0 - 0.5));\n    let q = [];\n    for c in [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180], [x1 - r, y0 + r, 270]] {\n        for i in 0..=3 { let a = c[2] + i * 30; q.push([c[0] + r * cosd(a), c[1] + r * sind(a), z]); }\n    }\n    q\n}\n// A cushion: every edge soft\nfn cush(x0, y0, z0, x1, y1, z1, r) {\n    let rings = [];\n    let c = r * 1.6;\n    for q in [[r * 0.8, 0], [r * 0.25, r * 0.3], [0, r], [0, z1 - z0 - r], [r * 0.25, z1 - z0 - r * 0.3], [r * 0.8, z1 - z0]] {\n        let i = q[0];\n        rings.push(rr(x0 + i, y0 + i, x1 - i, y1 - i, c - i, z0 + q[1]));\n    }\n    stack(rings)\n}\n// Four leaning legs under a w by d top, its back on y 0\nfn legs(w, d, h, inset, splay, r0, r1) {\n    let q = [];\n    for s in [-1, 1] { for y in [-inset, -d + inset] {\n        let sy = if y == -inset { 1 } else { -1 };\n        q.push(leg([s * (w / 2 - inset + splay), y + sy * splay, 0], [s * (w / 2 - inset), y, h], r0, r1));\n    } }\n    q\n}\n\n// ---- the family ----\nlet w = p.Width;\nlet d = p.Depth;\nlet h = p.Height;\nlet o = [];\nlet s = p.Seat_Height;\nfor l in legs(w - 80, d - 120, 170, 60, 30, 13, 20) { o.push(l.move(0, -60, 0).material(p.Legs_Material)); }\no.push(cush(-w / 2 + 20, -d + 30, 150, w / 2 - 20, -80, s - 110, 30).material(p.Upholstery_Material));\no.push(cush(-w / 2 + 115, -d + 10, s - 115, w / 2 - 115, -170, s, 40).material(p.Upholstery_Material));\no.push(cush(-w / 2 + 70, -65, 0, w / 2 - 70, 65, h - 230, 45).rotate_x(-9).move(0, -205, 235).material(p.Upholstery_Material));\nfor x in [-1, 1] {\n    let q = cush(-50, -d + 60, 230, 50, -110, s + 170, 38);\n    o.push(q.move(x * (w / 2 - 55), 0, 0).material(p.Upholstery_Material));\n    // the wing, curving out of the arm\n    let g = polygon([[-330, s + 120], [-290, s + 330], [-330, h - 170], [-300, h - 70], [-90, h - 60], [-120, s + 120]]);\n    let g = extrude(g, 55).rotate_x(90).rotate_z(90);\n    o.push(g.move(x * (w / 2 - 70) - 27, 0, 0).material(p.Upholstery_Material));\n}\no\n",
+   "from": 0.0,
+   "guid": "32c84116-8446-490d-a39f-2d45d16d435b",
+   "host": {
+    "plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"
+   },
+   "id": 998005,
+   "to": 0.0
+  }
+ ],
+ "name": "Fireside Wing Chair",
+ "parameters": [
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Width",
+   "value": 760
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Depth",
+   "value": 820
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Height",
+   "value": 1080
+  },
+  {
+   "group": "dimensions",
+   "kind": "length",
+   "name": "Seat Height",
+   "value": 440
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Upholstery Material",
+   "value": "Navy Fabric"
+  },
+  {
+   "group": "materials-and-finishes",
+   "kind": "material",
+   "name": "Legs Material",
+   "value": "Oak"
+  }
+ ],
+ "planes": [
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1",
+   "level": true,
+   "name": "Ref. Level",
+   "reference": "bottom",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    1000.0,
+    0.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a2",
+   "name": "Center (Front/Back)",
+   "reference": "center_front_back",
+   "start": [
+    -1000.0,
+    -0.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  },
+  {
+   "defines_origin": true,
+   "end": [
+    0.0,
+    1000.0,
+    0.0
+   ],
+   "guid": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3",
+   "name": "Center (Left/Right)",
+   "reference": "center_left_right",
+   "start": [
+    -0.0,
+    -1000.0,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1000.0
+   ]
+  }
+ ],
+ "types": {
+  "Moss": {
+   "Upholstery Material": "Moss Fabric"
+  },
+  "Navy": {},
+  "Tan Leather": {
+   "Legs Material": "Walnut",
+   "Upholstery Material": "Tan Leather"
+  }
+ },
+ "materials": {
+  "Moss Fabric": {
+   "color": [
+    112,
+    122,
+    88
+   ],
+   "texture": {
+    "kind": "fabric",
+    "size": [
+     100,
+     100
+    ]
+   }
+  },
+  "Navy Fabric": {
+   "color": [
+    58,
+    74,
+    102
+   ],
+   "texture": {
+    "kind": "fabric",
+    "size": [
+     100,
+     100
+    ]
+   }
+  },
+  "Oak": {
+   "color": [
+    201,
+    166,
+    118
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  },
+  "Tan Leather": {
+   "color": [
+    168,
+    112,
+    72
+   ]
+  },
+  "Walnut": {
+   "color": [
+    110,
+    76,
+    52
+   ],
+   "texture": {
+    "kind": "boards",
+    "size": [
+     1200,
+     1000
+    ]
+   }
+  }
+ }
+}

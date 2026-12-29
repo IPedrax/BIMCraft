@@ -6,8 +6,8 @@ only the desktop app attaches (`Session.geo`). A build without it (the CLI, the 
 the Overpass JSON itself and gives it to [`import_osm`](osm-import.md) as `data`. The desktop's `main` attaches it, and the
 [Site tab's context tools](#the-site-tabs-context-tools) are what ask it.
 
-Ground, heights and aerial imagery are not fetched: buildings stand at their level (see [OSM import](osm-import.md)). Terrain from an
-elevation service and imagery over it may come in a follow-up.
+The ground's heights come the same way ([below](#the-grounds-heights)). Aerial imagery is not fetched, and buildings stand at their
+level, not on the terrain (see [OSM import](osm-import.md)).
 
 ## The box
 
@@ -32,6 +32,20 @@ a host name, no port), added to the allow-list by name.
 OpenStreetMap data is (c) OpenStreetMap contributors under the ODbL. `GeoSource::attribution` has the wording and the command's reply
 carries it; the desktop must show it with the data. Overpass's public servers ask for fair use (one request at a time, small boxes, a
 User-Agent that says who is asking: BIMCraft's does). The tile policy was read on 2026-12-08: address, User-Agent, cache time, on-view fetching and the map's credit meet it.
+
+## The ground's heights
+
+`fetch_elevation` ([the site](site.md#terrain-from-elevation-data)) asks `GeoSource::heights(zoom, x, y)` for the few tiles its area
+takes, and `geofetch::heights` answers from **Terrain Tiles**, open elevation data on AWS
+(`https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png`: that host and folder only, in `Allow::standard`; no key
+and no account). A tile is a 256 x 256 PNG of the Web Mercator map in the Terrarium encoding its makers publish:
+`(red * 256 + green + blue / 256) - 32768` metres. The zoom is the coarsest with a height as often as `spacing` asks, up to 15; at
+most 100 tiles. One tile at a time, kept thirty days; heights past 12 km either way of the sea's are refused. The window fetches them
+on its thread with a count and Cancel, and hands them to the unchanged command (`Prefetched::with_heights`).
+
+The data is made from many sources, by country, each with its own credit: `heights::ATTRIBUTION` is the wording their page asks for
+(github.com/tilezen/joerd/blob/master/docs/attribution.md, read 2026-12-25), and it says that whoever uses the data is responsible for
+each source's terms. The box, the reply and `NOTICE` carry it.
 
 ## The desktop does not phone home unasked, or in a Flatpak
 

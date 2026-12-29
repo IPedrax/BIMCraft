@@ -1,8 +1,7 @@
 //! Title block families (stage 1 of `docs/titleblock-families-plan.md`): a family of category `title_block`, two-dimensional
 //! as an annotation family is, whose types each carry a paper, its Sheet Width and Sheet Height (length type parameters, as
 //! Revit's), which its formulas and labels read; a drawing area and folding marks; and the starter a new one begins as, its
-//! edges reference planes held to the paper and the active standard's border and title box drawn as lines that follow every
-//! type.
+//! edges reference planes held to the paper, an empty sheet with a drawing area 10 mm in from each edge.
 
 use serde_json::{Value, json};
 
@@ -121,39 +120,23 @@ fn its_drawing_area_is_inside_every_paper_and_its_folding_marks_are_the_standard
 }
 
 #[test]
-fn a_new_title_block_starts_on_the_standards_paper_its_edges_held_to_it_and_its_border_drawn() {
+fn a_new_title_block_starts_as_an_empty_sheet_of_the_standards_paper_its_edges_held_to_it() {
     let s = Session::new();
     let m = &s.model;
     let size = m.standard().default_sheet_size();
-    let margins = m.standard_margins(size);
     let P2(w, h) = crate::model::paper(size).unwrap();
     let mut f: Family = crate::family::title_block::starter(m).unwrap();
     f.check(&|_| true).unwrap();
     assert_eq!(f.types.keys().collect::<Vec<_>>(), [size]);
     assert_eq!(f.paper(size), Some(P2(w, h)));
-    let lines = |f: &Family, ty: &str| -> Vec<Vec<P2>> {
-        let v = f.values(ty, &Default::default()).unwrap();
-        crate::family::annotation::marks_indexed(f, &v)
-            .unwrap()
-            .into_iter()
-            .filter_map(|(_, m)| match m {
-                crate::family::annotation::PaperMark::Line { pts, .. } => Some(pts),
-                _ => None,
-            })
-            .collect()
-    };
-    // The border at the standard's margins, and the title box in its bottom right corner.
-    let (l, b, r, t) = (margins.left, margins.bottom, w - margins.right, h - margins.top);
-    let drawn = lines(&f, size);
-    assert!(drawn.iter().any(|p| p.contains(&P2(l, b)) && p.contains(&P2(r, t))), "the border: {drawn:?}");
-    let (bx, by) = (r - margins.title_width, b + margins.title_height);
-    assert!(drawn.iter().any(|p| p.contains(&P2(bx, b)) && p.contains(&P2(bx, by))), "the title box: {drawn:?}");
-    assert_eq!(f.drawing_area_of(size).unwrap(), Some([P2(l, by), P2(r, t)]));
-    // Another size is another type, made as any family's: the border, the box and the edges' planes follow it.
+    // No lines: an empty sheet, its drawing area 10 mm in from each edge.
+    assert!(f.symbols.is_empty(), "{:?}", f.symbols);
+    assert_eq!(f.drawing_area_of(size).unwrap(), Some([P2(10.0, 10.0), P2(w - 10.0, h - 10.0)]));
+    // Another size is another type, made as any family's: the drawing area and the edges' planes follow it.
     f.types.insert("A1".into(), [(SHEET_WIDTH.to_string(), json!(841)), (SHEET_HEIGHT.to_string(), json!(594))].into());
     f.check(&|_| true).unwrap();
     assert_eq!(f.paper("A1"), Some(P2(841.0, 594.0)));
-    assert!(lines(&f, "A1").iter().any(|p| p.contains(&P2(841.0 - margins.right, 594.0 - margins.top))));
+    assert_eq!(f.drawing_area_of("A1").unwrap(), Some([P2(10.0, 10.0), P2(831.0, 584.0)]));
     let v = f.values("A1", &Default::default()).unwrap();
     let flexed = f.flexed(&v).unwrap();
     let at = |name: &str| flexed.planes.iter().find(|p| p.name == name).map(|p| (p.start[0], p.start[1])).unwrap();
@@ -173,7 +156,9 @@ fn a_title_block_family_is_kept_in_a_file() {
 #[test]
 fn a_title_block_is_previewed_on_its_own_paper_its_border_drawn() {
     let mut s = Session::new();
-    let f = crate::family::title_block::starter(&s.model).unwrap();
+    let mut f = crate::family::title_block::starter(&s.model).unwrap();
+    f.symbols =
+        serde_json::from_value(json!([{"line": [[10, 10], [410, 10], [410, 287], [10, 287], [10, 10]], "style": "Wide Lines"}])).unwrap();
     s.model_mut().families.insert("Sheet".into(), f);
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("sheet.png");

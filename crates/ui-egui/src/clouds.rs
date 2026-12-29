@@ -95,7 +95,7 @@ impl BimApp {
         let saved = self.session.path.is_some();
         let Some(b) = self.cloud_box.as_mut() else { return };
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::unique("point-cloud"), t("Point Cloud")).width(440.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("point-cloud"), t("Point Cloud")).icon(crate::icons::Icon::PointCloud).width(440.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 let what = match b.paths.as_slice() {
@@ -146,7 +146,7 @@ impl BimApp {
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                     close = ui.button(t("Cancel")).clicked();
-                    ok = ui.add_enabled(!b.name.trim().is_empty(), Button::new(t("OK"))).clicked();
+                    ok = ui.add_enabled(!b.name.trim().is_empty(), crate::popup::primary(t("OK"))).clicked();
                 });
             });
         });
@@ -174,7 +174,7 @@ impl BimApp {
     pub(crate) fn index_delete_box(&mut self, ctx: &Context) {
         let Some(cloud) = self.index_delete.clone() else { return };
         let (mut yes, mut no) = (false, false);
-        let r = Modal::new(UiId::unique("point-cloud-index-delete"), t("Delete Index")).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("point-cloud-index-delete"), t("Delete Index")).icon(crate::icons::Icon::PointCloud).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(tf(
@@ -373,7 +373,7 @@ impl BimApp {
     pub(crate) fn index_offer_box(&mut self, ctx: &Context) {
         let Some(offer) = &self.index_offer else { return };
         let (mut chose, mut leave) = (None, false);
-        let r = Modal::new(UiId::unique("point-cloud-index-offer"), t("Point Cloud Index")).width(560.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("point-cloud-index-offer"), t("Point Cloud Index")).icon(crate::icons::Icon::PointCloud).width(560.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 let (names, size, owner) = (offer.clouds.join(", "), size_text(offer.bytes), &offer.owner);
                 ui.add_space(6.0);
@@ -453,31 +453,35 @@ impl BimApp {
         let cancelled = job.progress.cancelled();
         let seconds = job.since.elapsed().as_secs();
         let mut cancel = false;
-        Modal::new(UiId::unique("point-cloud-reading"), t("Point Cloud")).width(520.0).closable(false).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(RichText::new(&job.title).strong());
-                ui.add_space(6.0);
-                let words = if cancelled {
-                    t("Cancelling…").to_string()
-                } else {
-                    t(if stage.is_empty() { msg!("Starting") } else { stage }).to_string()
-                };
-                ui.label(RichText::new(format!("{words} · {seconds} s")).color(pal().muted));
-                ui.add_space(4.0);
-                let bar = match done {
-                    Some(f) => ProgressBar::new(f).show_percentage(),
-                    None => ProgressBar::new(0.0).animate(true),
-                };
-                ui.add(bar.desired_width(480.0));
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    if ui.add_enabled(!cancelled, Button::new(t("Cancel"))).clicked() {
-                        cancel = true;
-                    }
+        Modal::new(UiId::unique("point-cloud-reading"), t("Point Cloud"))
+            .icon(crate::icons::Icon::PointCloud)
+            .width(520.0)
+            .closable(false)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(RichText::new(&job.title).strong());
+                    ui.add_space(6.0);
+                    let words = if cancelled {
+                        t("Cancelling…").to_string()
+                    } else {
+                        t(if stage.is_empty() { msg!("Starting") } else { stage }).to_string()
+                    };
+                    ui.label(RichText::new(format!("{words} · {seconds} s")).color(pal().muted));
+                    ui.add_space(4.0);
+                    let bar = match done {
+                        Some(f) => ProgressBar::new(f).show_percentage(),
+                        None => ProgressBar::new(0.0).animate(true),
+                    };
+                    ui.add(bar.desired_width(480.0));
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        if ui.add_enabled(!cancelled, Button::new(t("Cancel"))).clicked() {
+                            cancel = true;
+                        }
+                    });
                 });
             });
-        });
         if cancel {
             job.progress.cancel();
         }

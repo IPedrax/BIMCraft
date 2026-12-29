@@ -543,3 +543,135 @@ fn arched_door_and_window_sketches_cut_the_host_in_section_and_exterior_elevatio
         }
     }
 }
+
+/// A window whose arched opening is stepped, as a brick wall's round a sheathed frame is: two voids of 48 sides to the arch,
+/// one 1000 wide through the wall's inner part and one 1160 wide through its outer, 1 mm into each other.
+pub(super) fn stepped_arch(s: &mut Session) {
+    let arch = |r: f64| {
+        let mut profile = vec![json!([-r, 500.0 - r]), json!([r, 500.0 - r])];
+        for k in 0..=48 {
+            let a = std::f64::consts::PI * f64::from(k) / 48.0;
+            profile.push(json!([r * a.cos(), 1000.0 + r * a.sin()]));
+        }
+        profile
+    };
+    run(
+        s,
+        "family",
+        json!({"name": "Stepped", "category": "window", "types": {"A": {}},
+        "parameters": [{"name": "Width", "value": 1000}, {"name": "Height", "value": 1500}, {"name": "Sill Height", "value": 900}],
+        "forms": [
+            {"void": true, "cuts": "host", "plane": "xz", "profile": arch(500.0), "from": -400, "to": 41},
+            {"void": true, "cuts": "host", "plane": "xz", "profile": arch(580.0), "from": 40, "to": 400},
+            {"profile": [[-500, -40], [500, -40], [500, 40], [-500, 40]], "from": 0, "to": 40, "material": ""}
+        ]}),
+    );
+}
+
+/// The windows' voids are cut a stretch of wall at a time, so how many a wall holds doesn't decide whether they are cut.
+#[test]
+fn a_long_wall_of_many_arched_windows_is_cut_in_the_shape_of_each() {
+    let mut s = Session::new();
+    stepped_arch(&mut s);
+    for name in ["Air", "Plywood", "Stud", "Plaster"] {
+        run(&mut s, "material", json!({"name": name}));
+    }
+    let layer =
+        |material: &str, thickness: f64, function: &str| json!({"material": material, "thickness": thickness, "function": function});
+    let layers = [
+        layer("Brick", 92.0, "finish"),
+        layer("Air", 25.0, "membrane"),
+        layer("Plywood", 11.0, "substrate"),
+        layer("Stud", 140.0, "structure"),
+        layer("Plaster", 13.0, "finish"),
+    ];
+    run(&mut s, "type", json!({"category": "wall", "name": "Brick on stud", "layers": layers}));
+    let count = 16;
+    let long = 2200.0 * f64::from(count);
+    let wall =
+        run(&mut s, "wall", json!({"points": [[0, 0], [long, 0]], "type": "Brick on stud", "height": 3300}))["ids"][0].as_u64().unwrap();
+    for k in 0..count {
+        run(&mut s, "window", json!({"at": [1100.0 + 2200.0 * f64::from(k), 0], "family": "Stepped"}));
+    }
+    let at = {
+        let sec = id_of(run(&mut s, "section", json!({"start": [0, 10], "end": [long, 10]})));
+        let view = render::section_fit(&s.model, sec, 4000, 800);
+        let d = render::section(&s.model, sec, view);
+        let rings: Vec<Vec<P2>> = d
+            .prims
+            .iter()
+            .zip(&d.owners)
+            .filter(|(_, o)| **o == Some(wall))
+            .flat_map(|(p, _)| match p {
+                Prim::Fill { rings, .. } => rings.iter().map(|r| r.iter().map(|q| view.mm(*q)).collect()).collect(),
+                _ => Vec::new(),
+            })
+            .collect();
+        move |x: f64, z: f64| rings.iter().any(|r| crate::geom::contains(r, P2(x, z)))
+    };
+    for k in 0..count {
+        let x = 1100.0 + 2200.0 * f64::from(k);
+        assert!(!at(x, 1500.0) && !at(x, 2300.0), "window {k}: the hole, up into the arch");
+        assert!(at(x - 470.0, 2330.0), "window {k}: the arch's haunch is wall");
+    }
+}
+
+/// An arched window taken down: where it comes down, a view that doesn't show what is demolished fills its wall in the
+/// arch's shape, and leaves the wall round it as it was.
+#[test]
+fn an_arched_window_taken_down_is_filled_in_its_own_shape() {
+    let mut s = Session::new();
+    arched(&mut s);
+    let (wall, window) = wall_with(&mut s, 200.0, "Arched");
+    run(&mut s, "modify", json!({"id": window, "params": {"Phase Demolished": "New Construction"}}));
+    let mut seen = |filter: &str| {
+        let sec = id_of(run(&mut s, "section", json!({"start": [0, 10], "end": [6000, 10]})));
+        run(&mut s, "graphics", json!({"view": sec, "phase": "New Construction", "phase_filter": filter}));
+        let view = render::section_fit(&s.model, sec, 1200, 800);
+        let d = render::section(&s.model, sec, view);
+        let rings: Vec<Vec<P2>> = d
+            .prims
+            .iter()
+            .zip(&d.owners)
+            .filter(|(_, o)| **o == Some(wall))
+            .flat_map(|(p, _)| match p {
+                Prim::Fill { rings, .. } => rings.iter().map(|r| r.iter().map(|q| view.mm(*q)).collect()).collect(),
+                _ => Vec::new(),
+            })
+            .collect();
+        run(&mut s, "delete", json!({"ids": [sec]}));
+        move |x: f64, z: f64| rings.iter().any(|r| crate::geom::contains(r, P2(x, z)))
+    };
+    let open = seen("Show Previous + Demolished");
+    assert!(!open(3000.0, 1500.0) && !open(3000.0, 2300.0) && open(1000.0, 1500.0), "the hole, where it comes down");
+    let filled = seen("Show Previous + New");
+    assert!(filled(3000.0, 1500.0) && filled(3000.0, 2300.0) && filled(1000.0, 1500.0), "filled up into the arch");
+}
+
+/// An arched window replaced in place by another: where the old one comes down and the new one is made, no view fills
+/// the spot, whose new window stands; the old one's shape isn't filled over it.
+#[test]
+fn an_arched_window_replaced_in_place_is_never_filled_over() {
+    let mut s = Session::new();
+    arched(&mut s);
+    let (wall, old) = wall_with(&mut s, 200.0, "Arched");
+    run(&mut s, "modify", json!({"id": old, "params": {"Phase Demolished": "New Construction"}}));
+    s.phase = Some("New Construction".into());
+    run(&mut s, "window", json!({"at": [3000, 0], "family": "Arched"}));
+    s.phase = None;
+    for filter in ["Show Previous + New", "Show Complete", "Show All"] {
+        let sec = id_of(run(&mut s, "section", json!({"start": [0, 10], "end": [6000, 10]})));
+        run(&mut s, "graphics", json!({"view": sec, "phase": "New Construction", "phase_filter": filter}));
+        let view = render::section_fit(&s.model, sec, 1200, 800);
+        let d = render::section(&s.model, sec, view);
+        let filled = d.prims.iter().zip(&d.owners).filter(|(_, o)| **o == Some(wall)).any(|(p, _)| match p {
+            Prim::Fill { rings, .. } => rings.iter().any(|r| {
+                let r: Vec<P2> = r.iter().map(|q| view.mm(*q)).collect();
+                crate::geom::contains(&r, P2(3000.0, 1500.0))
+            }),
+            _ => false,
+        });
+        run(&mut s, "delete", json!({"ids": [sec]}));
+        assert!(!filled, "{filter}: the new window's hole is open");
+    }
+}

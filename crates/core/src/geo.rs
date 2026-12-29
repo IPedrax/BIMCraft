@@ -209,6 +209,75 @@ impl Tile {
     }
 }
 
+/// A tile of ground heights: `side` x `side` of them, metres above the sea, row after row from the top left (north-west).
+#[derive(Clone, Debug)]
+pub struct HeightTile {
+    pub metres: Vec<f32>,
+    pub side: u32,
+    /// It was kept from an earlier fetch.
+    pub cached: bool,
+}
+
+/// How far a height may be from the sea's, metres: the deepest trench and the highest summit lie within it.
+pub const MAX_HEIGHT_M: f64 = 12_000.0;
+/// How many heights a tile of them has a side.
+pub const HEIGHT_TILE_SIDE: u32 = 256;
+
+impl HeightTile {
+    /// Whether it is a tile of heights on Earth (what an app's hook returns is hostile, as a file is).
+    pub fn check(&self) -> Result<(), String> {
+        let side = self.side as usize;
+        if self.side != HEIGHT_TILE_SIDE || self.metres.len() != side * side {
+            return Err(format!(
+                "a tile of heights is {HEIGHT_TILE_SIDE} a side, not {} heights for {} a side",
+                self.metres.len(),
+                self.side
+            ));
+        }
+        match self.metres.iter().find(|h| !(h.is_finite() && f64::from(h.abs()) <= MAX_HEIGHT_M)) {
+            Some(h) => Err(format!("a height of {h} m is none on Earth")),
+            None => Ok(()),
+        }
+    }
+}
+
+/// Tiles of heights by column and row, at one zoom.
+pub type HeightTiles = std::collections::HashMap<(u32, u32), HeightTile>;
+
+/// Where a place is among the heights of all the tiles at `zoom`, column and row: a whole number is a height's own place.
+fn height_xy(lon: f64, lat: f64, zoom: u8) -> (f64, f64) {
+    let (x, y) = tile_xy(lon, lat, zoom);
+    let side = f64::from(HEIGHT_TILE_SIDE);
+    (x * side - 0.5, y * side - 0.5)
+}
+
+/// The tiles of heights at `zoom` that reading any place of the box takes, the ones beside it where the edge is near them.
+pub fn height_tiles_for(b: &Bbox, zoom: u8) -> Result<Vec<(u32, u32)>, String> {
+    let n = 2f64.powi(i32::from(zoom));
+    let margin = 1.0 / f64::from(HEIGHT_TILE_SIDE);
+    let ((x0, y0), (x1, y1)) = (tile_xy(b.west, b.north, zoom), tile_xy(b.east, b.south, zoom));
+    let ((w, n0), (e, s)) =
+        (tile_lonlat((x0 - margin).max(0.0), (y0 - margin).max(0.0), zoom), tile_lonlat((x1 + margin).min(n), (y1 + margin).min(n), zoom));
+    tiles_for(&Bbox::new(s, w, n0, e)?, zoom)
+}
+
+/// The height at a place, metres, between the four round it; none where a tile is missing.
+pub fn height_at(tiles: &HeightTiles, zoom: u8, lon: f64, lat: f64) -> Option<f64> {
+    let (x, y) = height_xy(lon, lat, zoom);
+    let side = i64::from(HEIGHT_TILE_SIDE);
+    let last = side * (1i64 << zoom.min(30)) - 1;
+    let one = |i: i64, j: i64| {
+        let (i, j) = (i.clamp(0, last), j.clamp(0, last));
+        let t = tiles.get(&(u32::try_from(i / side).ok()?, u32::try_from(j / side).ok()?))?;
+        t.metres.get(usize::try_from((j % side) * side + i % side).ok()?).map(|h| f64::from(*h))
+    };
+    let (i, j) = (x.floor() as i64, y.floor() as i64);
+    let (u, v) = (x - x.floor(), y - y.floor());
+    let top = one(i, j)? * (1.0 - u) + one(i + 1, j)? * u;
+    let low = one(i, j + 1)? * (1.0 - u) + one(i + 1, j + 1)? * u;
+    Some(top * (1.0 - v) + low * v)
+}
+
 /// A picture from the network: `width` x `height` pixels of RGBA, row after row from the top left, and the page it is from,
 /// which is its credit.
 #[derive(Clone, Debug)]
@@ -260,30 +329,41 @@ pub trait GeoSource: Send + Sync {
     fn tile(&self, _zoom: u8, _x: u32, _y: u32) -> Result<Tile, String> {
         Err("this BIMCraft has no map tiles: give the place as latitude and longitude".into())
     }
+    /// The tile of ground heights at `zoom`, column `x`, row `y` of the same map. A fetcher with none says so.
+    fn heights(&self, _zoom: u8, _x: u32, _y: u32) -> Result<HeightTile, String> {
+        Err("this BIMCraft has no elevation data: bring terrain in from a file (LandXML, a point cloud, contours)".into())
+    }
 }
 
 /// A fetcher an app attached.
 pub type Fetcher = Arc<dyn GeoSource>;
 
 /// What an app fetched on a thread of its own, held so the command `fetch_osm` can be run on the main thread over it: it asks this
-/// for the same box and query, and is answered at once, from memory. One validation path, one undo
+/// (or `fetch_elevation`, its tiles) for the same box and query, and is answered at once, from memory. One validation path, one undo
 /// step and one report, and the window never waits on the network. Anything else is refused, never fetched; the credits are the real
 /// source's.
 pub struct Prefetched {
     inner: Fetcher,
     bbox: Bbox,
     osm: Option<(String, Reply)>,
+    heights: Option<(u8, HeightTiles)>,
 }
 
 impl Prefetched {
     /// Nothing held yet, for `bbox`; `inner` names the credits.
     pub fn new(inner: Fetcher, bbox: Bbox) -> Prefetched {
-        Prefetched { inner, bbox, osm: None }
+        Prefetched { inner, bbox, osm: None, heights: None }
     }
 
     /// Holds the Overpass `reply` to `query`.
     pub fn with_osm(mut self, query: String, reply: Reply) -> Prefetched {
         self.osm = Some((query, reply));
+        self
+    }
+
+    /// Holds the tiles of heights fetched at `zoom`.
+    pub fn with_heights(mut self, zoom: u8, tiles: HeightTiles) -> Prefetched {
+        self.heights = Some((zoom, tiles));
         self
     }
 }
@@ -302,6 +382,14 @@ impl GeoSource for Prefetched {
 
     fn tile(&self, zoom: u8, x: u32, y: u32) -> Result<Tile, String> {
         self.inner.tile(zoom, x, y)
+    }
+
+    fn heights(&self, zoom: u8, x: u32, y: u32) -> Result<HeightTile, String> {
+        self.heights
+            .as_ref()
+            .filter(|(z, _)| *z == zoom)
+            .and_then(|(_, tiles)| tiles.get(&(x, y)).cloned())
+            .ok_or_else(|| "this is not what was fetched: ask again from the Site tab".into())
     }
 }
 

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>ArrayPath</title>
+<g transform="translate(-0.08 -0.08) scale(1.3402)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2.8 20.5C7 20.5 7 13 12 13s5-7 9.2-7" fill="none" stroke-dasharray="1.2 1.6"/>
+<rect x="1.8" y="16.3" width="4.2" height="4.2" rx="0.9" fill="#b3b3b1"/>
+<rect x="9.9" y="8.6" width="4.2" height="4.2" rx="0.9" fill="#f4f4f2" transform="rotate(-38 12 10.7)"/>
+<rect x="17.6" y="2.4" width="4.2" height="4.2" rx="0.9" fill="#f4f4f2" transform="rotate(-8 19.7 4.5)"/>
+</g>
+</g>
+</svg>

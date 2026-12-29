@@ -191,7 +191,7 @@ impl Palette {
     /// `Plugin:` before them.
     pub fn label(self) -> &'static str {
         match (self, crate::style::rev()) {
-            (Palette::Properties, false) => msg!("Inspector"),
+            (Palette::Properties, false) if !crate::style::archicad() => msg!("Inspector"),
             (Palette::Browser, false) => msg!("Navigator"),
             (Palette::Plugin(i), _) => plugin_palette(i).map_or("", |p| p.plugin_name),
             _ => self.name(),
@@ -301,7 +301,7 @@ pub const FLOAT_SIZE: Vec2 = vec2(300.0, 420.0);
 /// A view's window, when it starts floating.
 pub const VIEW_SIZE: Vec2 = vec2(640.0, 440.0);
 /// The least height the last card on a side is given: its header, its tabs and its search, with room for a few rows.
-const LAST_MIN: f32 = 150.0;
+const LAST_MIN: f32 = 152.0;
 /// How wide the strip along the docked view's edge is that docks a palette there, in points.
 const EDGE: f32 = 36.0;
 /// How far the strips stand in from the view's edge, in points.
@@ -342,6 +342,19 @@ impl Default for Docking {
 }
 
 impl Docking {
+    /// The layout `profile` starts in.
+    pub fn of(profile: crate::style::Profile) -> Docking {
+        match profile {
+            crate::style::Profile::BimCraft => Docking::default(),
+            crate::style::Profile::Rev => Docking::revit(),
+            crate::style::Profile::Archicad => Docking::archicad(),
+        }
+    }
+
+    pub fn archicad() -> Docking {
+        Docking { right: vec![Stack::of(Palette::Browser), Stack::of(Palette::Properties)], ..Docking::default() }
+    }
+
     /// Rev's, as Revit's: Properties over the Project Browser, down the left side.
     pub fn revit() -> Docking {
         Docking {
@@ -746,10 +759,12 @@ enum Land {
 }
 
 impl BimApp {
-    /// A stack as this frame draws it: in Rev the ribbon is the tools, so the Tools palette is left out of the drawing and takes no
-    /// room, though it stays in the layout as the user's intent (`Docking::show`). None when nothing of it is left to draw.
+    /// A stack as this frame draws it: in Rev the ribbon is the tools, and on a family's tab the family document's own ribbon is, in
+    /// either profile (the palette's tools work on the project, out of sight), so there the Tools palette is left out of the drawing
+    /// and takes no room, though it stays in the layout as the user's intent (`Docking::show`). None when nothing of it is left to
+    /// draw.
     fn drawn_stack(&self, stack: &Stack) -> Option<Stack> {
-        if !crate::style::rev() || !stack.tabs.contains(&Palette::Tools) {
+        if !(crate::style::rev() || self.family_doc()) || !stack.tabs.contains(&Palette::Tools) {
             return Some(stack.clone());
         }
         let tabs: Vec<Palette> = stack.tabs.iter().copied().filter(|p| *p != Palette::Tools).collect();
@@ -778,14 +793,20 @@ impl BimApp {
             }
             // A side of the Tools palette alone is a rail and a column of names wide.
             let tools = stacks.len() == 1 && stacks[0].tabs == [Palette::Tools];
-            let width = if tools { TOOLS_WIDTH } else { 290.0 };
+            let ac = crate::style::archicad();
+            let width = match (ac, tools) {
+                (true, true) => (ui.available_width() * 0.115).clamp(152.0, 215.0),
+                (true, false) => (ui.available_width() * 0.22).clamp(224.0, 365.0),
+                (false, true) => TOOLS_WIDTH,
+                _ => 290.0,
+            };
             // A palette's content must never widen the side it docks on over most of the view: a plugin's table, or a
             // long label, would otherwise push the dock across the drawing. It is still resizable up to this cap.
             let most = (ui.available_width() * 0.5).max(320.0);
             let panel = match side {
-                Side::Left => Panel::left("dock-left").default_size(width),
+                Side::Left => Panel::left(if ac { "ac-left" } else { "dock-left" }).default_size(width),
                 // The right side's card meets the window's edge, where its scroll bar must clear the edge that resizes the window.
-                Side::Right => Panel::right("dock-right").default_size(width + RIGHT_EXTRA),
+                Side::Right => Panel::right(if ac { "ac-right" } else { "dock-right" }).default_size(width + RIGHT_EXTRA),
                 Side::Bottom => Panel::bottom("dock-bottom").default_size(240.0),
             };
             let _shown = panel
@@ -835,7 +856,13 @@ impl BimApp {
             let id = UiId::unique(("dock", side, stack.tabs[0]));
             // An even share of what's left, but of the last two the first takes a little more (Properties over the
             // Project Browser, as they start).
-            let share = if n - i == 2 { 0.55 } else { 1.0 / (n - i) as f32 };
+            let share = if n - i == 2 && crate::style::archicad() && stack.shown() == Some(Palette::Browser) {
+                0.76
+            } else if n - i == 2 {
+                0.55
+            } else {
+                1.0 / (n - i) as f32
+            };
             // A card over others leaves them what they need, so the last never runs under the status bar when the window shrinks
             // under a card that was taller: the others' least, 80 each, and the last's header, tabs and search.
             let gap = f32::from(crate::style::gap());
@@ -844,10 +871,12 @@ impl BimApp {
                 Side::Bottom => Panel::left(id).default_size(ui.available_width() * share),
                 _ => Panel::top(id).default_size(ui.available_height() * share).max_size(most.max(80.0)),
             };
-            panel.frame(frame).show_separator_line(false).resizable(true).min_size(80.0).show(ui, |ui| {
+            let _shown = panel.frame(frame).show_separator_line(false).resizable(true).min_size(80.0).show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
                 self.stack_ui(ui, stack, false);
             });
+            #[cfg(test)]
+            ui.ctx().data_mut(|d| d.insert_temp(UiId::unique(("dock-stack-rect", id)), _shown.response.rect));
         }
     }
 
@@ -904,9 +933,13 @@ impl BimApp {
     /// A stack: its title (or its tabs), its Dock menu and its close button, then the palette it shows.
     fn stack_ui(&mut self, ui: &mut Ui, stack: &Stack, floating: bool) {
         let Some(shown) = stack.shown() else { return };
-        let (rect, back) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::click_and_drag());
+        let ac = crate::style::archicad() && crate::style::compact() && stack.tabs.len() == 1 && !floating;
+        let (rect, back) = ui.allocate_exact_size(vec2(ui.available_width(), if ac { 25. } else { 32. }), Sense::click_and_drag());
         let p = ui.painter();
         p.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, pal().border));
+        if ac {
+            p.rect_filled(rect, 0., pal().control);
+        }
         self.drop_headers.push((shown, rect, floating));
         let lone = stack.tabs.len() == 1;
         if lone {
@@ -1044,6 +1077,7 @@ impl BimApp {
             }
             Palette::Browser if self.family_doc() => self.family_browser(ui),
             Palette::Browser => self.browser_palette(ui),
+            Palette::Tools if crate::style::archicad() && !self.family_doc() => self.ac_tools(ui),
             Palette::Tools => self.tool_column(ui),
             Palette::Assistant => self.assistant_palette(ui),
             Palette::Scripts => self.scripts_palette(ui),

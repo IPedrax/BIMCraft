@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use bimcraft_core::geom::P2;
 use bimcraft_core::ids::Id;
-use bimcraft_core::model::{Model, paper};
+use bimcraft_core::model::Model;
 use bimcraft_core::render::Drawing;
 use bimcraft_core::sheet::DENSITY;
 use rune::{Live, Pixels};
@@ -144,7 +144,7 @@ impl Paper {
     /// Asks the thread for the picture for the camera as it is and `model`: nothing is sent when that is what it was last asked for.
     pub fn ask(&mut self, model: &Arc<Model>) {
         let Some(id) = self.id else { return };
-        let Some(page) = model.sheet(id).and_then(|s| paper(&s.size)) else { return };
+        let Some(page) = model.sheet_paper(id) else { return };
         if !self.fitted {
             self.camera = framed(page, self.size);
             self.fitted = true;

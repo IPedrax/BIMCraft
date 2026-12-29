@@ -41,6 +41,8 @@ pub enum Stays {
     Formula(Named),
     /// It would leave what it is drawn on: a revolve's, a sweep's or a reference line's way off its plane.
     Hosted(Named),
+    /// A sweep whose path follows what isn't taken along: it stands where that is.
+    Follows(Named),
     /// A form of a file's triangles, which has no sketch to move.
     Mesh(Named),
     /// A Model by Code form, which stands where its code puts it.
@@ -120,7 +122,10 @@ pub(super) fn plane_said(f: &Family, g: Guid) -> String {
 fn numbers(form: &Form, pick: impl Fn(&[Expr; 2]) -> &Expr) -> bool {
     form.sketch.iter().chain(&form.top).all(|l| match &l.curve {
         FormCurve::Line { start, end, .. } => [start, end].iter().all(|p| matches!(pick(p), Expr::Number(_))),
-        FormCurve::Circle { centre, .. } => matches!(pick(centre), Expr::Number(_)),
+        FormCurve::Circle { centre, .. } | FormCurve::Ellipse { centre, .. } => matches!(pick(centre), Expr::Number(_)),
+        FormCurve::Spline { control: points, .. } | FormCurve::Fit { points, .. } => {
+            points.iter().all(|p| matches!(pick(p), Expr::Number(_)))
+        }
     })
 }
 
@@ -247,6 +252,15 @@ impl Family {
             if turning(&form.host) {
                 return stays(Stays::Pivot(said));
             }
+            if form.routed() {
+                // Its path goes where what it follows does: nothing of its own to move.
+                let taken =
+                    |g: Guid| moving.lines.contains(&g) || moving.forms.iter().any(|k| flexed.forms.get(*k).is_some_and(|f| f.guid == g));
+                if !form.follows().all(taken) || !form.hosts().skip(1).all(|h| moving.planes.contains(&h.guid()) || taken(h.guid())) {
+                    return stays(Stays::Follows(said));
+                }
+                continue;
+            }
             let (by, along) = moving.own(&flexed, &form.host, d).map_err(Unsat::from)?;
             let ends = form.axis().is_none() && !form.kind().swept();
             if along != 0.0 && !ends {
@@ -315,7 +329,7 @@ impl Family {
             Edit::Line(g, _) | Edit::LineEnds(g, _, _) => line(g).or_else(|| hosted(*g)),
             Edit::PivotAngle(g, _) => plane(g, None).or_else(|| line(g)).or_else(|| hosted(*g)),
             // An arc's turn comes with every solve, its points with a change alone.
-            Edit::End(i, _, _) | Edit::Point(i, _, _, _) | Edit::FormShift(i, _) => form(i),
+            Edit::End(i, _, _) | Edit::Point(i, _, _, _) | Edit::Curve(i, _, _) | Edit::FormShift(i, _) => form(i),
             Edit::Turn(..) | Edit::Parameter(..) => None,
         })
     }

@@ -261,3 +261,306 @@ fn a_cornice_from_a_drawing_aligns_and_locks_to_its_planes() {
         run(&mut h, "wall_sweep", json!({"walls": [w], "profile": "Cornice", "type": t, "height": 2400}));
     }
 }
+
+/// A DXF in inches, written to a file of its own: a 1" by 2" board on `A-DETL` and a diagonal (blocking) on `BLOCKING`.
+fn board_dxf(name: &str) -> std::path::PathBuf {
+    let mut t = String::from("0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n1\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n");
+    for (layer, a, b) in [
+        ("A-DETL", [0.0, 0.0], [1.0, 0.0]),
+        ("A-DETL", [1.0, 0.0], [1.0, 2.0]),
+        ("A-DETL", [1.0, 2.0], [0.0, 2.0]),
+        ("A-DETL", [0.0, 2.0], [0.0, 0.0]),
+        ("BLOCKING", [0.0, 0.0], [1.0, 2.0]),
+    ] {
+        t.push_str(&format!("0\nLINE\n8\n{layer}\n10\n{}\n20\n{}\n11\n{}\n21\n{}\n", a[0], a[1], b[0], b[1]));
+    }
+    t.push_str("0\nENDSEC\n0\nEOF\n");
+    let dir = std::env::temp_dir().join(format!("bimcraft-ui-profile-cad-{}-{name}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("board.dxf");
+    std::fs::write(&path, t).unwrap();
+    path
+}
+
+/// Import CAD on the drawing at `path`, its every layer brought in as profile lines (`profile`) or as symbolic lines, OK
+/// pressed.
+fn import_all(h: &mut Harness<BimApp>, doc: crate::editor::tabs::DocId, path: &std::path::Path, profile: bool) {
+    use crate::editor::cad_dialog::LayerAs;
+    h.state_mut().open_cad_dialog(doc, path.to_path_buf());
+    h.run();
+    for l in &mut editor_mut(h).cad_dialog.as_mut().expect("the dialog open").layers {
+        l.into = if profile { LayerAs::Profile } else { LayerAs::Symbolic };
+    }
+    h.run();
+    press(h, "OK");
+}
+
+#[test]
+fn import_cad_in_a_profile_brings_a_drawing_in_as_its_outline_or_its_symbolic_lines_and_loads_with_them() {
+    let (mut h, _) = open(r#"family {"name": "Trim", "category": "profile", "types": {"A": {}}}"#, "Trim");
+    assert!(editor(&h).draft_family().unwrap().forms.is_empty(), "an empty profile has no outline yet");
+    // Insert's buttons for a profile.
+    h.state_mut().active_family_mut().unwrap().doc_tab = crate::editor::DocTab::Insert;
+    h.run();
+    assert!(h.query_by_label("Import CAD").is_some(), "Revit's one Import CAD, its layers chosen in its dialog");
+    let doc = h.state().active_doc().unwrap();
+    // The whole drawing as the outline would cross itself (the diagonal): refused, said, the draft as it was.
+    let path = board_dxf("editor");
+    import_all(&mut h, doc, &path, true);
+    h.run();
+    assert!(h.state().status.error, "{}", h.state().status.text);
+    assert!(editor(&h).draft_family().unwrap().forms.is_empty());
+    // Its board alone, written out without the blocking, as the outline; then the blocking as symbolic lines.
+    let text = std::fs::read_to_string(&path).unwrap();
+    let cut = text.find("0\nLINE\n8\nBLOCKING").unwrap();
+    let board = path.with_file_name("board-only.dxf");
+    std::fs::write(&board, format!("{}0\nENDSEC\n0\nEOF\n", &text[..cut])).unwrap();
+    import_all(&mut h, doc, &board, true);
+    h.run();
+    assert!(!h.state().status.error, "{}", h.state().status.text);
+    assert_eq!(editor(&h).draft_family().unwrap().forms.len(), 1, "the outline, edited as its form");
+    import_all(&mut h, doc, &path, false);
+    h.run();
+    assert!(!h.state().status.error, "{}", h.state().status.text);
+    load(&mut h);
+    let f = &h.state().session.model.families["Trim"];
+    assert_eq!((f.profile.len(), f.symbols.len(), f.forms.len()), (4, 5, 0), "the outline, the drawing's five lines as symbolic");
+    assert!(near(extent(&h, "Trim", "A").0, [0.0, INCH, 0.0, 2.0 * INCH]));
+}
+
+/// The Create tab shown, as a profile's ribbon has it.
+fn create_tab(h: &mut Harness<BimApp>) {
+    h.state_mut().active_family_mut().unwrap().doc_tab = crate::editor::DocTab::Create;
+    h.run();
+}
+
+#[test]
+fn a_profiles_create_tab_is_revits_line_detail_component_dimension_and_datum_with_no_forms() {
+    let mut h = opened(&board(), 24.0);
+    create_tab(&mut h);
+    for label in
+        ["Line", "Detail Component", "Detail Group", "Reference Plane", "Aligned Dimension", "Angular", "Radial", "Diameter", "Text"]
+    {
+        assert!(h.query_by_label(label).is_some(), "{label} on a profile's Create tab");
+    }
+    assert!(h.query_by_role_and_label(Role::ComboBox, "Subcategory:").is_some(), "the Subcategory Line draws in");
+    for label in ["Extrusion", "Blend", "Revolve", "Void Forms", "Model Text"] {
+        assert!(h.query_by_label(label).is_none(), "no {label}: a profile is lines alone");
+    }
+    // Text: a note clicked into the plan.
+    press(&mut h, "Text");
+    click_family(&mut h, [2.0 * INCH, 2.0 * INCH, 0.0]);
+    let f = editor(&h).draft_family().unwrap();
+    assert_eq!(f.symbols.iter().filter(|y| y.text.is_some()).count(), 1, "{}", h.state().status.text);
+}
+
+#[test]
+fn line_draws_a_profiles_outline_or_its_symbolic_lines_by_the_subcategory_chosen() {
+    let (mut h, _) = open(r#"family {"name": "Trim", "category": "profile", "types": {"A": {}}}"#, "Trim");
+    view(&mut h, Some(Which::Plan));
+    create_tab(&mut h);
+    // Profiles: Line opens the outline's sketch, drawn as a form's is; Finish makes it the outline.
+    press(&mut h, "Line");
+    assert!(editor(&h).sketching(), "the outline's sketch");
+    for q in [[0.0, 0.0], [300.0, 0.0], [300.0, 500.0], [0.0, 500.0], [0.0, 0.0]] {
+        click_family(&mut h, [q[0], q[1], 0.0]);
+    }
+    press(&mut h, "Finish Edit Mode");
+    assert!(!editor(&h).sketching(), "{}", h.state().status.text);
+    let f = editor(&h).draft_family().unwrap();
+    assert_eq!((f.forms.len(), f.forms[0].guid), (1, PROFILE_SKETCH), "the outline, its twin's one form");
+    // Symbolic Profile Lines: Line draws a symbolic line in the plan, clicks then Enter.
+    create_tab(&mut h);
+    choose(&mut h, "Subcategory:", "Symbolic Profile Lines");
+    press(&mut h, "Line");
+    assert!(!editor(&h).sketching(), "no sketch: a symbolic line");
+    click_family(&mut h, [0.0, 0.0, 0.0]);
+    click_family(&mut h, [300.0, 500.0, 0.0]);
+    key(&mut h, Key::Enter);
+    assert_eq!(editor(&h).draft_family().unwrap().symbols.len(), 1, "{}", h.state().status.text);
+    load(&mut h);
+    let f = &h.state().session.model.families["Trim"];
+    assert_eq!((f.profile.len(), f.symbols.len(), f.forms.len()), (4, 1, 0), "the outline and the blocking");
+    let (b, _) = extent(&h, "Trim", "A");
+    assert!(b.iter().zip([0.0, 300.0, 0.0, 500.0]).all(|(x, y)| (x - y).abs() < 5.0), "{b:?}");
+}
+
+#[test]
+fn modify_lines_converts_a_profiles_outline_to_symbolic_lines_and_back_by_its_subcategory_or_convert_lines() {
+    let mut h = opened(&board(), 24.0);
+    let context = |h: &mut Harness<BimApp>| {
+        h.state_mut().active_family_mut().unwrap().doc_tab = crate::editor::DocTab::Context;
+        h.run();
+    };
+    // The outline selected: Modify | Lines, its Subcategory Profiles.
+    editor_mut(&mut h).select_form(0);
+    context(&mut h);
+    assert!(h.query_all_by_label("Modify | Lines").count() > 0, "Revit's tab for lines");
+    assert!(h.query_by_label("Convert Lines").is_some());
+    press(&mut h, "Convert Lines");
+    assert!(!h.state().status.error, "{}", h.state().status.text);
+    let f = editor(&h).draft_family().unwrap();
+    assert_eq!((f.forms.len(), f.symbols.len()), (0, 4), "the outline's four lines symbolic");
+    // One symbolic line back alone wouldn't close: refused, said, the draft as it was.
+    editor_mut(&mut h).select_symbol(0);
+    context(&mut h);
+    assert!(h.query_all_by_label("Modify | Lines").count() > 0);
+    let was = editor(&h).draft_family().unwrap();
+    choose(&mut h, "Subcategory:", "Profiles");
+    assert!(h.state().status.error, "an outline of one line: {}", h.state().status.text);
+    assert_eq!(editor(&h).draft_family().unwrap(), was);
+    // Loaded, the board is symbolic lines alone: drawn where a sweep is cut, built nowhere.
+    load(&mut h);
+    let f = &h.state().session.model.families["Board"];
+    assert_eq!((f.profile.len(), f.symbols.len()), (0, 4));
+}
+
+fn editor_mut<'a>(h: &'a mut Harness<'_, BimApp>) -> &'a mut crate::editor::FamilyEditor {
+    h.state_mut().active_family_mut().expect("a family open")
+}
+
+#[test]
+fn import_cads_dialog_brings_each_layer_in_as_profile_lines_symbolic_lines_or_not_at_all() {
+    let (mut h, _) = open(r#"family {"name": "Trim", "category": "profile", "types": {"A": {}}}"#, "Trim");
+    let doc = h.state().active_doc().unwrap();
+    let path = board_dxf("dialog");
+    h.state_mut().open_cad_dialog(doc, path);
+    h.run();
+    // Its layers listed: a layer with lines comes in symbolic unless told, the note's layer is left out.
+    let d = editor(&h).cad_dialog.clone().expect("the dialog open");
+    let into = |d: &crate::editor::cad_dialog::CadDialog, name: &str| d.layers.iter().find(|l| l.name == name).map(|l| l.into);
+    use crate::editor::cad_dialog::LayerAs;
+    assert_eq!(into(&d, "BLOCKING"), Some(LayerAs::Symbolic));
+    assert_eq!(into(&d, "A-DETL"), Some(LayerAs::Symbolic));
+    assert!(h.query_by_label("Import units:").is_some());
+    // The board's layer as the outline, by its drop-down; OK brings both in at once.
+    choose(&mut h, "A-DETL", "Profile Lines");
+    assert_eq!(into(editor(&h).cad_dialog.as_ref().unwrap(), "A-DETL"), Some(LayerAs::Profile));
+    press(&mut h, "OK");
+    assert!(editor(&h).cad_dialog.is_none(), "closed");
+    assert!(!h.state().status.error, "{}", h.state().status.text);
+    let f = editor(&h).draft_family().unwrap();
+    assert_eq!((f.forms.len(), f.symbols.len()), (1, 1), "the outline and the blocking");
+    // Every layer left out: said in the status bar, nothing brought in.
+    let path = board_dxf("dialog-none");
+    h.state_mut().open_cad_dialog(doc, path);
+    h.run();
+    for l in &mut editor_mut(&mut h).cad_dialog.as_mut().unwrap().layers {
+        l.into = LayerAs::Skip;
+    }
+    h.run();
+    press(&mut h, "OK");
+    assert!(h.state().status.error, "{}", h.state().status.text);
+    assert_eq!(editor(&h).draft_family().unwrap().symbols.len(), 1);
+}
+
+/// A click at family point `p` with `modifiers` held, as a user Ctrl-clicks to add to the selection.
+fn click_with(h: &mut Harness<BimApp>, p: [f64; 2], modifiers: egui::Modifiers) {
+    let at = editor(h).views.screen_of([p[0], p[1], 0.0]).expect("a view shown");
+    h.event(egui::Event::ModifiersChanged(modifiers));
+    h.hover_at(at);
+    h.run();
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers });
+    }
+    h.run();
+    h.event(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+    h.run();
+}
+
+#[test]
+fn a_click_picks_one_line_of_a_profiles_outline_and_convert_lines_takes_the_lines_picked() {
+    let mut h = opened(&board(), 24.0);
+    let (t, w) = (0.75 * INCH, 3.5 * INCH);
+    let context = |h: &mut Harness<BimApp>| {
+        h.state_mut().active_family_mut().unwrap().doc_tab = crate::editor::DocTab::Context;
+        h.run();
+    };
+    // A click on the board's outer side picks that line alone: Modify | Lines, Lines (1) in Properties.
+    click_family(&mut h, [t, w / 2.0, 0.0]);
+    assert_eq!(editor(&h).picked_outline_lines(), vec![g(OUT)], "the side clicked, alone");
+    assert_eq!(editor(&h).views.shapes_shown.len(), 1, "the arrow of the line picked alone");
+    // The back lies on the centre plane: a click there picks the outline's line, not the plane.
+    click_family(&mut h, [0.0, w / 2.0, 0.0]);
+    assert_eq!(editor(&h).picked_outline_lines(), vec![g(BACK)], "{:?}", editor(&h).selection.items());
+    click_family(&mut h, [t, w / 2.0, 0.0]);
+    context(&mut h);
+    assert!(h.query_all_by_label("Modify | Lines").count() > 0);
+    assert!(painted_text(&h).contains(&"Lines (1)".to_string()), "Properties counts the lines picked");
+    // Convert Lines on it alone: the outline would open, said plainly, the draft as it was.
+    let was = editor(&h).draft_family().unwrap();
+    press(&mut h, "Convert Lines");
+    let said = h.state().status.text.clone();
+    assert!(h.state().status.error && said.contains("would leave its outline open"), "{said}");
+    assert!(!said.contains("loop is open"), "not the sketch's own words: {said}");
+    assert_eq!(editor(&h).draft_family().unwrap(), was);
+    // Ctrl adds the top (away from the middle, where its shape handle is), Shift takes it away again.
+    click_with(&mut h, [0.2 * t, w], egui::Modifiers::CTRL);
+    assert_eq!(editor(&h).picked_outline_lines(), vec![g(OUT), g("55555555-5555-4555-8555-0000000000f3")], "two lines picked");
+    context(&mut h);
+    assert!(painted_text(&h).contains(&"Lines (2)".to_string()));
+    click_with(&mut h, [0.2 * t, w], egui::Modifiers::SHIFT);
+    assert_eq!(editor(&h).picked_outline_lines(), vec![g(OUT)], "the top let go");
+    // The whole outline (as the browser selects it) converts.
+    editor_mut(&mut h).select_form(0);
+    context(&mut h);
+    press(&mut h, "Convert Lines");
+    assert!(!h.state().status.error, "{}", h.state().status.text);
+    let f = editor(&h).draft_family().unwrap();
+    assert_eq!((f.forms.len(), f.symbols.len()), (0, 4), "the board's four lines symbolic");
+    // A symbolic line is picked by a click on it too.
+    click_family(&mut h, [t, w / 2.0, 0.0]);
+    assert!(editor(&h).selected_symbol().is_some(), "a click on a symbolic line selects it");
+}
+
+#[test]
+fn a_profile_shows_lines_never_an_extrusions_parts() {
+    let mut h = opened(&board(), 24.0);
+    editor_mut(&mut h).select_form(0);
+    h.state_mut().active_family_mut().unwrap().doc_tab = crate::editor::DocTab::Context;
+    h.run();
+    for label in [
+        "Extrusion",
+        "Extrusion Start",
+        "Extrusion End",
+        "Depth",
+        "Edit Extrusion",
+        "Join Geometry",
+        "Paint",
+        "Edit Work Plane",
+        "Material",
+        "Solid/Void",
+    ] {
+        assert!(h.query_by_label(label).is_none(), "no {label} on a profile's outline");
+    }
+    assert!(painted_text(&h).contains(&"Lines (4)".to_string()), "Properties: its lines");
+    assert!(h.query_by_label("Edit Lines").is_some(), "its lines drawn again");
+    assert!(h.query_by_label("Profile Lines").is_some(), "the browser lists its lines");
+    assert!(h.query_by_label("Forms").is_none(), "never forms");
+    // Its Create tab has no Connector, and nothing selected, Properties none of a component's placement rows.
+    editor_mut(&mut h).selection.clear();
+    create_tab(&mut h);
+    for label in ["Connector", "Work Plane-Based", "Cut with Voids When Loaded", "Always Vertical"] {
+        assert!(h.query_by_label(label).is_none(), "no {label} in a profile");
+    }
+    // Edit Lines: the outline's sketch, Modify | Place Lines, with no depth or material.
+    editor_mut(&mut h).select_form(0);
+    h.state_mut().active_family_mut().unwrap().doc_tab = crate::editor::DocTab::Context;
+    h.run();
+    press(&mut h, "Edit Lines");
+    assert!(editor(&h).sketching());
+    assert_eq!(editor(&h).sketch_title(), Some("Modify | Place Lines"));
+    for label in ["Depth", "Extrusion Start", "Material", "Solid/Void", "Void Extrusion"] {
+        assert!(h.query_by_label(label).is_none(), "no {label} while its lines are drawn");
+    }
+}
+
+#[test]
+fn a_small_profile_opens_fitted_to_its_lines_not_to_a_components_room() {
+    let f = board();
+    let (mut h, _) = open(&format!("family {f}"), "Board");
+    view(&mut h, Some(Which::Plan));
+    let (a, b) = (editor(&h).views.screen_of([0.0, 0.0, 0.0]).unwrap(), editor(&h).views.screen_of([INCH, 0.0, 0.0]).unwrap());
+    // A 3/4" by 3-1/2" board fills the plan: an inch is tens of pixels, not the few of a room two metres round.
+    assert!((b - a).length() >= 40.0, "an inch is {} pixels", (b - a).length());
+}

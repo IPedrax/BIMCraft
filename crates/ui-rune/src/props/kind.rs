@@ -2,6 +2,7 @@
 //! with lengths and areas in the project's units (`Units::with_unit`, `Units::area`, `Units::parse`) and every number and size checked,
 //! since an element's JSON and what is typed are hostile. Files and commands stay in millimetres.
 
+use bimcraft_core::family::Currency as Amount;
 use bimcraft_core::model::{MAX_COORD, MAX_POINTS};
 use bimcraft_core::units::Units;
 use serde_json::{Value, json};
@@ -18,6 +19,8 @@ const MAX_ITEMS: usize = 64;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
     Text,
+    /// A signed amount stored as an exact decimal string.
+    Currency,
     /// A number with no unit: an angle, a scale, a size on paper.
     Number,
     /// A length or an elevation, in the project's units.
@@ -226,6 +229,7 @@ pub fn parse(kind: Kind, s: &str, units: Units) -> Result<Value, String> {
     let blank = s.trim().is_empty();
     match kind {
         Number => number(s).map(|x| json!(x)).ok_or_else(|| tf("`{}` is not a number", &[s.trim()])),
+        Currency => Amount::parse(s.trim()).map(|amount| json!(amount)),
         Angle => number(s.trim().trim_end_matches('°')).map(|x| json!(x)).ok_or_else(|| tf("`{}` is not an angle", &[s.trim()])),
         Length | LengthIf | Height => length(s, units).map(|x| json!(x)),
         Limit(_) if blank => Ok(Value::Null),

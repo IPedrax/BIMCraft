@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>BringToFront</title>
+<g transform="translate(-2.00 -2.00) scale(1.5000)">
+<g fill="none" stroke="#353535" stroke-width="1.00" stroke-linecap="round" stroke-linejoin="round">
+<path d="M10 10L3 10L3 21L14 21L14 14" fill="none"/>
+<path d="M10 3L21 3L21 14L10 14Z" fill="#dededc"/>
+</g>
+</g>
+</svg>
