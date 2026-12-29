@@ -67,6 +67,7 @@ mod framing_members;
 mod framing_ui;
 mod gpu;
 mod halftone;
+pub mod keys;
 mod pictures;
 mod plant_pick;
 mod plants;
