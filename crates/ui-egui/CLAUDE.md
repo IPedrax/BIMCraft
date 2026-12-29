@@ -92,7 +92,7 @@ One line per module: what it owns. Read the module's file and, for the areas it 
 - `roof_edges.rs`: numbered eave/plane selection and draft pitches in plan/3D, applied through `modify` ([roofs](../../docs/areas/levels-walls-roofs.md)).
 - `sketch/roof.rs`: a roof's edges with and without a slope: the No Slope and Defines Slope tools, the sketch's slope marks and its picked edge's temporary dimensions ([roofs](../../docs/areas/levels-walls-roofs.md)).
 - `flips.rs`: the flip arrows of the one door, window or component selected on a plan, and what Space flips while a door or window is placed.
-- `rehost.rs`: Pick New Host in plans, with snapshot-bound previews and commits through the shared command ([desktop](../../docs/areas/desktop.md)).
+- `rehost.rs`: Pick New Host for openings in plans and components in plans and 3D, with snapshot-bound previews and commits through the shared command ([desktop](../../docs/areas/desktop.md)).
 - `background_grid.rs`: the view/template grid editor and canvas layer.
 - `length.rs`: a length's field, in the project's units ([lengths in fields](../../docs/areas/desktop.md#lengths-in-fields)): a new one uses `length::model`, or `length::paper` for a size on a sheet.
 - `editor/typed.rs`: a sketch's lengths typed in the Family Editor.

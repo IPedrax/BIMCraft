@@ -474,6 +474,8 @@ mod rebar_detail_tests;
 mod rebar_tests;
 pub mod rehost;
 #[cfg(test)]
+mod rehost_component_tests;
+#[cfg(test)]
 mod rehost_tests;
 pub mod reinforce;
 #[cfg(test)]

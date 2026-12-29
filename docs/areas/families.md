@@ -2184,7 +2184,8 @@ Level and Elevation from Level (the same `offset`). Selected work plane-based co
 Work Plane panel on their contextual tab: Edit Work Plane opens the Work Plane dialog (T12) on them, naming the first one's plane,
 and runs `edit_work_plane {ids, host}`: Name puts them on a level or a named reference plane, Pick a plane on the face of a wall,
 a floor, a ceiling or a roof clicked in the 3D view (`Model::face_role`), Pick a line on the level of a line clicked; their
-Offset from Host is kept, and there is no Pick three points, Offset or Dissociate for them. The Reference Plane tool (`Tool::ReferencePlane`: RP, the `reference_plane`
+Offset from Host is kept, and there is no Pick three points, Offset or Dissociate for them. One component is moved to the point
+clicked on another host with Pick New Host (below). The Reference Plane tool (`Tool::ReferencePlane`: RP, the `reference_plane`
 command's alias, as Revit's; Architecture > Datum's Ref Plane, beside Set, where Revit's Work Plane panel has it; Find or
 Create Similar) draws an upright plane through two clicks in plan. A 3D view's work plane may be a reference plane of the
 project, which it then follows (T12, [views and graphics](views-and-graphics.md)). Picking a sloped plane in plan and drawing
@@ -3035,7 +3036,8 @@ In `crates/ui-egui`, the Family Editor:
 
 ## Pick New Host for an existing opening
 
-`pick_new_host {id, wall, offset}` changes an ordinary door or window's host and its insertion-point distance from the target
+`pick_new_host` takes `{id, wall, offset}` for a door or a window, below, and `{id, host, at?}` for a component, in the section
+after; keys of the one given to the other are refused. `pick_new_host {id, wall, offset}` changes an ordinary door or window's host and its insertion-point distance from the target
 wall's start, in millimetres (the opening centre while the family origin is at its datums). Both references accept an id or GUID. It delegates to `modify`; `Model::check` remains the
 single source of fit, overlap and family-parameter validation. One successful call adds one undo step. Refusal preserves
 the model and history. The element is never deleted/recreated: its id/GUID, mark, family/type, instance/project parameters,
@@ -3085,3 +3087,33 @@ outlines. Sweeps along a path, nested instances and adaptive geometry can requir
 
 The ignored `zoomed_plan_bench` test measures a cold draw, redraw, pan, edit and fit. Set `PLAN_BENCH_SIDE` to change the
 grid side length and run it with `cargo test --release -p bimcraft-core zoomed_plan_bench -- --ignored --nocapture`.
+
+
+## Pick New Host for a component
+
+`pick_new_host {id, host, at?}` moves one component of a work plane-based family (Place on Face, Work planes, above) to another
+face, reference plane or level: `host` as `component` and `edit_work_plane` take it, `at` the point on it ([x, y, z] on a wall's
+side or an upright plane, [x, y] elsewhere). It is the same element, changed in place: its id, GUID, type, parameters,
+`mirrored`, `angle`, Offset from Host, Schedule Level, phase and design option, face paint, panel data and Cut Geometry ties
+stay, tags and dimensions keep naming it, and it is one step to undo; the same place on the same host is none. From then on it
+follows the new host and is deleted with it, its voids cut that one and the old one closes up.
+
+`rehosted` (`commands/work_plane.rs`) is the one placing of a component on a host, which `edit_work_plane` runs with no point:
+without `at` both take the nearest place on it. A point given is where the insertion point goes, then Offset from Host lifts it
+along the face's normal; coming from a level that offset is 0, since the height over a level is no offset from a face; on a
+level the component stands on it, which becomes its Schedule Level. The angle is measured from the new face (a wall's level
+direction; east on a slab or a plane, tilted with it), so a move between a wall and a floor may change its heading in the
+model. Another side of the same wall and another slope of the same roof (one face, `top`) are new places like any.
+
+Where Edit Work Plane is lenient this is not: a point off the face (past a wall's end or height, outside a slab's outline or in
+its opening: `HostAt::on`) is refused, so a component picked onto a face is on it; only the insertion point has to be, not the
+family's whole outline. A wall's face counts as long as its location line, so the strip its exterior has past a corner is off
+it. Refused too: a slanted wall (`Model::face_at` places on it as if it stood upright, off the face drawn), a component or
+a host in a group, any Edit Group session, a pinned or an adaptive component, a shared nested instance (its host moves), and
+a family that isn't work plane-based. Of a wall with an edited profile only the length and the height are looked at. A host's
+phase and design option aren't, as in Place on Face. Several components at once are Edit Work Plane's.
+
+`rehost.rs`: `component` (eligibility), `placed` (the component the command would leave, which the preview draws), `in_plan`
+and `in_space` (what a pick in a plan or the 3D view asks for), `own` and `Scene::surface_past` (what the 3D pick looks through,
+and what is behind it) and `corners` (the box of the preview). Tests: `rehost_component_tests.rs`; the window's, *Pick New
+Host* in [desktop](desktop.md).

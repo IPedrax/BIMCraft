@@ -3984,6 +3984,23 @@ impl BimApp {
             .filter(|_| lifting && o.lift.is_none())
             .and_then(|h| crate::shape::Sub::of(&kept.as_ref()?.picks.in_3d(&cam, px(h), 8.0 * f64::from(ppp))));
         let mut labels: Vec<(Pos2, P2, Vec<P2>, String)> = Vec::new();
+        // Pick New Host on a component: the face under the pointer, looking through the component and its nested parts.
+        let rehosting = self.rehost.as_ref().filter(|_| self.tool == Tool::PickNewHost && sketch_z.is_none() && !picking);
+        let rehosting = rehosting.and_then(|r| Some((r, r.own()?)));
+        let new_host = |picker: &Option<Picker>, at: Pos2| {
+            let (r, own) = rehosting?;
+            let under = surface(picker, &cam, at);
+            let under = if under.is_some_and(|s| own.contains(&s.id)) { scene.surface_past(&cam, px(at), &look3, own) } else { under };
+            Some(r.in_space(under))
+        };
+        if let (Some((r, _)), Some(at)) = (rehosting, hover.filter(|_| o.drag.is_none()))
+            && let Some(aimed) = new_host(&o.picker, at)
+        {
+            match aimed.and_then(|params| r.ghost(&params)) {
+                Ok(ghost) => openings::paint_component(&p, &ghost, &screen),
+                Err(why) => crate::canvas::tag(&p, at + vec2(12.0, -12.0), egui::Align2::LEFT_BOTTOM, why),
+            }
+        }
         if let (Some(f), Some(height)) = (&shaping, &tops) {
             // The creases the drag would leave where they'd be others, dashed over the ones there are, and the contours.
             if let (Some(id), Some(now), Some(held)) = (shaped, &kept, &preview) {
@@ -4182,6 +4199,7 @@ impl BimApp {
             under.and_then(|u| Some((u.id, model.face_role(u.id, u.at, u.normal)?, u.at)))
         });
         let routed_to = click.filter(|_| route.is_some()).and_then(routed);
+        let host_click = click.filter(|_| rehosting.is_some()).and_then(|at| new_host(&o.picker, at));
         let target = click.filter(|_| drawing && !on_face).and_then(|at| aimed(&o.picker, at));
         let roof_edge_hit =
             click.and_then(|at| self.roof_edge_edit.as_ref().and_then(|edit| edit.hit(at, |q| on_screen(&cam, rect, ppp, q))));
@@ -4241,7 +4259,7 @@ impl BimApp {
                 Some((q, plane, _)) => self.draw3d(q, plane),
                 None => self.status = Status { text: self.needs_face(), error: true, folders: Vec::new() },
             },
-            Some(_) if dimming || measuring || specifying || pasting => {}
+            Some(_) if dimming || measuring || specifying || pasting || host_click.is_some() => {}
             Some(Some(id)) if attaching && attach_target(&model, id) => self.attach_to(id),
             Some(on) if joining.is_some() => self.join_roof_to(on),
             Some(Some(id)) if digging.is_some() => self.excavate_pick(id),
@@ -4264,6 +4282,9 @@ impl BimApp {
             Some(_) if editing => self.edit_click(edit_point, edit_hit),
             Some(_) => self.click_unplaced(Sheet::View3D),
             None => {}
+        }
+        if let Some(params) = host_click {
+            self.rehost_commit(params);
         }
         if let Some(r) = specify_click {
             self.specify_at(r.at);
@@ -4452,7 +4473,7 @@ impl BimApp {
             };
             let near = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 0.01);
             if !stored.is_some_and(|c| near(c.eye, eye) && near(c.target, cam.target))
-                && self.run("camera", json!({"view": id, "eye": eye, "target": cam.target, "lens": lens})).is_some()
+                && self.write_camera(json!({"view": id, "eye": eye, "target": cam.target, "lens": lens}))
             {
                 // What the model holds now is what the picture shows.
                 self.orbit.built = Some(built_key(&self.session.model, Some(id)));

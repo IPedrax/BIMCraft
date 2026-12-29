@@ -9685,9 +9685,10 @@ impl BimApp {
         }
         if self.rehost_selected() {
             panel(ui, msg!("Host"), |ui| {
-                let tip = msg!(
+                let opening = msg!(
                     "Pick New Host: move this opening to another straight wall on the same level and base, keeping its sill and interior/exterior orientation. In plans only; no grouped or curtain hosts."
                 );
+                let tip = if self.rehost_component_selected() { msg!("Pick New Host") } else { opening };
                 if ui
                     .add_enabled_ui(self.rehost_available(), |ui| {
                         big_button(ui, Icon::Wall, "Pick New Host", self.tool == Tool::PickNewHost, tip)
@@ -11536,6 +11537,7 @@ impl BimApp {
             Tool::Attach if self.attach_base => msg!("Pick a roof or a floor: the bases of what's selected stand on it."),
             Tool::JoinRoofs => msg!("Click the roof this one runs into. Esc cancels."),
             Tool::Attach => msg!("Pick a roof or a floor: the tops of what's selected follow its underside."),
+            Tool::PickNewHost if self.rehosting_component() => rehost::PICK_A_FACE,
             Tool::PickNewHost => msg!("Pick another straight wall on the same level and base. Click to place; Esc cancels."),
             Tool::Door if !self.picked_flips(true).hand => {
                 msg!("Click a wall to place the door; the pointer's side of the wall sets which side it opens to.")
