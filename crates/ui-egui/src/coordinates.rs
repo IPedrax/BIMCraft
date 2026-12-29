@@ -637,7 +637,8 @@ fn locations_tab(ui: &mut Ui, d: &mut CoordinatesDialog) {
             let id = r.id.clone().unwrap_or_else(|| "—".into());
             ui.label(RichText::new(id).monospace().color(pal().muted))
                 .on_hover_text(t("Its id in the project, as every element and library entry has"));
-            let name = ui.add_sized([170.0, 22.0], TextEdit::singleline(&mut r.name));
+            // As tall as the numbers beside it: a lower one is pushed down in its cell.
+            let name = ui.add_sized([170.0, ui.spacing().interact_size.y], TextEdit::singleline(&mut r.name));
             name.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, tf("Location {} name", &[&n])));
             grid_field(ui, &mut r.at.east, &grid, tf("Location {} east", &[&n]));
             grid_field(ui, &mut r.at.north, &grid, tf("Location {} north", &[&n]));

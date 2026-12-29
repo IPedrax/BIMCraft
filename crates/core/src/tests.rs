@@ -3202,6 +3202,8 @@ fn hostile_params_never_panic_or_break_the_model() {
     ];
     let mut base = Session::new();
     house(&mut base);
+    // Its elements cut each other by material, so whatever a command makes is cut, and cuts.
+    base.execute("material_priorities", &json!({"on": true})).unwrap();
     let _ = base.execute("mass", &json!({"boundary": block(), "height": 9000}));
     // Another, lofted, which is 8.
     let _ = base.execute("mass", &json!({"boundary": block(), "height": 9000, "lean": [1500, 500]}));
@@ -7624,6 +7626,32 @@ fn a_levels_plane_in_3d_hides_its_near_edges_until_selected_and_names_itself_on_
     assert!(lettered > 10, "{lettered}");
 }
 
+#[test]
+fn a_levels_head_in_3d_is_a_size_in_the_model_and_keeps_it_as_the_view_zooms() {
+    use crate::view3d::{AZIMUTH, ELEVATION, Scene};
+    let mut s = Session::new();
+    house(&mut s);
+    let scene = Scene::new(&s.model);
+    let cam = scene.fit(AZIMUTH, ELEVATION, 1600, 1000);
+    let heads = scene.level_heads(&cam);
+    assert!(!heads.is_empty());
+    // Zoomed in eight times and out eight times, each head stands where it stood, as big as it was: a plan's head is
+    // a size on paper, a 3D view's is one in the model.
+    for zoom in [8.0, 0.125] {
+        let zoomed = crate::view3d::Camera { scale: cam.scale * zoom, ..cam };
+        for (a, b) in heads.iter().zip(scene.level_heads(&zoomed)) {
+            assert_eq!(a.level, b.level);
+            for (p, q) in a.corners.iter().zip(b.corners) {
+                assert!((0..3).all(|i| (p[i] - q[i]).abs() < 1e-6), "zoomed {zoom}x: {:?} became {:?}", a.corners, b.corners);
+            }
+        }
+    }
+    // Fitted, the lettering is still about as tall as a plan's name on screen: neither a speck nor a banner.
+    let head = &heads[0];
+    let tall = cam.project(head.corners[0]).1 - cam.project(head.corners[3]).1;
+    assert!((5.0..60.0).contains(&tall), "{tall} px");
+}
+
 /// `v` as a file from before GUIDs: no `format`, elements numbered from 1, what points at one holding its number.
 fn before_guids(v: &Value) -> Value {
     fn walk(v: &mut Value, old: &std::collections::HashMap<String, u64>) {
@@ -7796,7 +7824,20 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 43 is schedules standing in blocks that go on on other sheets.
     // 44 is dormer cuts, an element older versions do not know.
     // 45 is ellipses and splines in families.
-    assert_eq!(FORMAT, 45);
+    // 46 steel pan stairs, a stair type's contrast strips, the stair schedule, and dimensions to a stair's lines that count its steps.
+    // 47 a dimension's witness lines' own gaps.
+    // 48 railings over a landing: how each rail meets the posts, its fittings and caps, and a railing over a closed stringer.
+    // 49 what a stair's foot newel stands on, a landing newel's drop, and which end of a family's baluster grows.
+    // 50 changes to a railing's parts kept by their place along it, posts moved and added, and a landing joined its own way.
+    // 51 what a rail is for and its brackets.
+    // 52 text notes' lists, columns, spacing and notes that carry on, a text type's all capitals, and the project's own dictionary.
+    // 53 rails running on past a stair's end, and a railing up the middle of a flight.
+    // 54 a railing on one storey of a stair, and round its well and the opening at the top.
+    // 55 railing panels of welded wire.
+    // 56 the building code's guards, and more of its handrails' rules.
+    // 57 a dimension to a part of a family.
+    // 58 is materials' intersection priorities and the switch that uses them, and a column or footing type's material.
+    assert_eq!(FORMAT, 58);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

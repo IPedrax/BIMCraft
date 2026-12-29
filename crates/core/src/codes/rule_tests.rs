@@ -3,8 +3,10 @@
 //! Physical constants and the safety caps stay in Rust.
 
 /// The modules that read a code's rules: none may hold a numeric constant or table of its own, but those `ALLOWED` names.
-const READERS: [&str; 20] = [
+const READERS: [&str; 22] = [
     "codes.rs",
+    "codes/guards.rs",
+    "codes/handrails.rs",
     "codes/stairs.rs",
     "codes/checks.rs",
     "plumbing.rs",
