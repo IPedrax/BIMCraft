@@ -450,7 +450,7 @@ fn layers_of<'a>(m: &'a Model, owner: Id, phase: Option<&str>) -> &'a [Layer] {
         Some(Element::Wall(w)) => m.type_layers("wall", &w.type_name),
         Some(Element::Floor(f)) => m.floor_layers_at(f, phase),
         Some(Element::Roof(r)) => m.type_layers("roof", &r.type_name),
-        Some(Element::Ceiling(c)) => m.type_layers("ceiling", &c.type_name),
+        Some(Element::Ceiling(c)) => m.ceiling_layers_at(c, phase),
         Some(Element::Toposolid(t)) => m.type_layers("toposolid", &t.type_name),
         _ => &[],
     }

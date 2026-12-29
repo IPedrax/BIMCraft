@@ -498,6 +498,7 @@ pub(crate) fn holds_phase(m: &Model, session: Option<&str>, name: &str) -> bool 
         || (m.phases.first().map(String::as_str) == Some(name)
             && m.elements.values().any(|e| e.params().is_some() && value(m, e, CREATED).is_none()))
         || m.elements.values().any(|e| matches!(e, Element::Floor(f) if f.compositions.iter().any(|c| c.phase == name)))
+        || m.elements.values().any(|e| matches!(e, Element::Ceiling(c) if c.compositions.iter().any(|x| x.phase == name)))
         || m.elements.values().any(|e| crate::graphics::graphics_of_element(e).is_some_and(|g| g.phase.as_deref() == Some(name)))
         || m.view_templates.values().any(|t| t.graphics.phase.as_deref() == Some(name))
 }
@@ -519,17 +520,25 @@ pub(crate) fn move_phase(m: &mut Model, from: &str, to: Option<&str>) {
             t.graphics.phase = Some(to.into());
         }
     }
-    // A floor's composition snapshots follow their phase; one landing on a phase that already
-    // has a snapshot replaces it, as it was the build-up in force from `from` on.
+    // A floor's and a ceiling's composition snapshots follow their phase; one landing on a phase
+    // that already has a snapshot replaces it, as it was the build-up in force from `from` on.
     for e in m.elements.values_mut() {
-        let Element::Floor(f) = e else { continue };
-        if f.compositions.iter().any(|c| c.phase == from) {
-            f.compositions.retain(|c| c.phase != to);
-            for c in f.compositions.iter_mut().filter(|c| c.phase == from) {
-                c.phase = to.into();
-            }
-            let phases = m.phases.clone();
-            f.compositions.sort_by_key(|c| phases.iter().position(|p| p == &c.phase).unwrap_or(usize::MAX));
+        macro_rules! follow {
+            ($x:expr) => {
+                if $x.compositions.iter().any(|c| c.phase == from) {
+                    $x.compositions.retain(|c| c.phase != to);
+                    for c in $x.compositions.iter_mut().filter(|c| c.phase == from) {
+                        c.phase = to.into();
+                    }
+                    let phases = m.phases.clone();
+                    $x.compositions.sort_by_key(|c| phases.iter().position(|p| p == &c.phase).unwrap_or(usize::MAX));
+                }
+            };
+        }
+        match e {
+            Element::Floor(f) => follow!(f),
+            Element::Ceiling(c) => follow!(c),
+            _ => {}
         }
     }
     rename_in_rules(m, CREATED, from, to);
@@ -1730,6 +1739,156 @@ mod tests {
         let Some(Element::Floor(f)) = s.model.elements.get(floor) else { panic!("floor") };
         assert_eq!(f.compositions.len(), 1);
         assert_eq!(f.compositions[0].layers.iter().map(|l| l.thickness).sum::<f64>(), 210.0, "the floor below stands");
+    }
+
+    /// A ceiling whose build-up the project defines phase by phase: plaster existing, a timber
+    /// lining added under it in the renovation (the finished underside drops by the lining, and
+    /// the tile grid changes with it), then the lining demolished back to plaster (the underside
+    /// rises). The mirror of a floor, anchored on the underside.
+    #[test]
+    fn a_ceilings_composition_underside_and_grid_are_defined_phase_by_phase() {
+        let mut s = Session::new();
+        run(&mut s, "phase", json!({"name": "Renovation"}));
+        run(&mut s, "phase", json!({"name": "After"}));
+        let ceiling = run(&mut s, "ceiling", json!({"boundary": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], "level": "Level 1"}))["id"]
+            .as_u64()
+            .unwrap();
+        let plain =
+            run(&mut s, "ceiling", json!({"boundary": [[5000, 0], [9000, 0], [9000, 3000], [5000, 3000]], "level": "Level 1"}))["id"]
+                .as_u64()
+                .unwrap();
+        let plaster = json!([
+            {"function": "structure", "material": "Concrete", "thickness": 150},
+            {"function": "finish", "material": "Plaster", "thickness": 15}
+        ]);
+        let lined = json!([
+            {"function": "structure", "material": "Concrete", "thickness": 150},
+            {"function": "finish", "material": "Plaster", "thickness": 15},
+            {"function": "finish", "material": "Timber lining", "thickness": 20}
+        ]);
+        run(
+            &mut s,
+            "ceiling_composition",
+            json!({"id": ceiling, "phase": "Existing", "layers": plaster, "bottom_offset": 2600, "grid": 600}),
+        );
+        let r = run(
+            &mut s,
+            "ceiling_composition",
+            json!({"id": ceiling, "phase": "Renovation", "layers": lined, "bottom_offset": 2580, "grid": 300}),
+        );
+        assert_eq!(r["bottom_offset"], json!(2580.0));
+        assert_eq!(r["bottom_offset_inherited"], json!(false));
+        assert_eq!(r["grid"], json!(300.0));
+        run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "After", "layers": plaster, "bottom_offset": 2600, "grid": 600}));
+
+        let ceiling_of = |s: &Session| match s.model.elements.get(ceiling) {
+            Some(Element::Ceiling(c)) => c.clone(),
+            _ => panic!("ceiling"),
+        };
+        let c = ceiling_of(&s);
+        let mats = |s: &Session, c: &crate::model::Ceiling, phase: &str| {
+            s.model.ceiling_layers_at(c, Some(phase)).iter().map(|l| l.material.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(mats(&s, &c, "Existing"), ["Concrete", "Plaster"]);
+        assert_eq!(mats(&s, &c, "New Construction"), ["Concrete", "Plaster"], "a phase with no snapshot keeps the one in force");
+        assert_eq!(mats(&s, &c, "Renovation"), ["Concrete", "Plaster", "Timber lining"]);
+        assert_eq!(mats(&s, &c, "After"), ["Concrete", "Plaster"], "the demolished lining is gone");
+        let under = |s: &Session, c: &crate::model::Ceiling, phase: &str| s.model.ceiling_bottom_offset_at(c, Some(phase));
+        assert_eq!((under(&s, &c, "Existing"), under(&s, &c, "Renovation"), under(&s, &c, "After")), (2600.0, 2580.0, 2600.0));
+        assert_eq!(s.model.ceiling_depth_at(&c, Some("Renovation")), 185.0);
+        assert_eq!(s.model.ceiling_depth_at(&c, Some("After")), 165.0);
+        assert_eq!(s.model.ceiling_grid_at(&c, Some("Existing")), 600.0);
+        assert_eq!(s.model.ceiling_grid_at(&c, Some("Renovation")), 300.0, "each phase tiles its own way");
+
+        // A ceiling with no snapshot is its type's, in every phase.
+        let Some(Element::Ceiling(p)) = s.model.elements.get(plain) else { panic!("ceiling") };
+        assert_eq!(s.model.ceiling_layers_at(p, Some("Existing")), s.model.type_layers("ceiling", &p.type_name));
+        assert_eq!(s.model.ceiling_bottom_offset_at(p, Some("Renovation")), p.offset);
+        assert_eq!(s.model.ceiling_grid_at(p, Some("Renovation")), s.model.types.ceiling[&p.type_name].grid);
+
+        // Two 3D views in different phases build different geometry for the same ceiling: the
+        // renovation's underside stands 20 mm under the existing one's.
+        let under_of = |s: &Session| {
+            crate::view3d::solids_cancellable_for_view(&s.model, s.model.default_3d(), &|| false)
+                .unwrap()
+                .iter()
+                .filter(|solid| solid.owner() == ceiling)
+                .flat_map(|solid| solid.corners())
+                .map(|p| p[2])
+                .fold(f64::INFINITY, f64::min)
+        };
+        run(&mut s, "graphics", json!({"view": "{3D}", "phase": "Existing"}));
+        let existing_under = under_of(&s);
+        run(&mut s, "graphics", json!({"view": "{3D}", "phase": "Renovation"}));
+        assert_eq!(existing_under - under_of(&s), 20.0, "each view builds the ceiling of its own phase");
+
+        // Renaming a phase carries its snapshots.
+        run(&mut s, "phase", json!({"name": "Renovation", "rename": "Refurbishment"}));
+        let c = ceiling_of(&s);
+        assert!(c.compositions.iter().any(|x| x.phase == "Refurbishment" && x.bottom_offset == Some(2580.0) && x.grid == Some(300.0)));
+        assert!(!c.compositions.iter().any(|x| x.phase == "Renovation"));
+
+        // Saved and read back, the snapshots stand.
+        let path = std::env::temp_dir().join(format!("bimcraft-ceiling-phase-{}.bimcraft", std::process::id()));
+        run(&mut s, "save", json!({"path": path.to_str().unwrap()}));
+        let mut t = Session::new();
+        run(&mut t, "open", json!({"path": path.to_str().unwrap()}));
+        let _ = std::fs::remove_file(&path);
+        let Some(Element::Ceiling(back)) = t.model.elements.get(ceiling) else { panic!("ceiling") };
+        assert_eq!(back.compositions, ceiling_of(&s).compositions);
+        assert_eq!(t.model.ceiling_bottom_offset_at(back, Some("Refurbishment")), 2580.0);
+    }
+
+    /// Demolition of a ceiling layer is explicit, as a floor's: in the Demolition phase the
+    /// lining stays in the build-up marked demolished, its underside where it was, and the New
+    /// Construction composition no longer carries it.
+    #[test]
+    fn a_ceiling_layer_marked_demolished_is_gone_from_the_next_phase() {
+        let mut s = Session::new();
+        let ceiling = run(&mut s, "ceiling", json!({"boundary": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], "level": "Level 1"}))["id"]
+            .as_u64()
+            .unwrap();
+        let lined = json!([
+            {"function": "structure", "material": "Concrete", "thickness": 150},
+            {"function": "finish", "material": "Timber lining", "thickness": 20, "demolished": true}
+        ]);
+        run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "Demolition", "layers": lined, "bottom_offset": 2580}));
+        let plaster = json!([
+            {"function": "structure", "material": "Concrete", "thickness": 150},
+            {"function": "finish", "material": "Plaster", "thickness": 15}
+        ]);
+        run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "New Construction", "layers": plaster, "bottom_offset": 2600}));
+        let Some(Element::Ceiling(c)) = s.model.elements.get(ceiling) else { panic!("ceiling") };
+        let gone = s.model.ceiling_demolished_layers_at(c, Some("Demolition"));
+        assert_eq!(gone.len(), 1);
+        assert_eq!((gone[0].0.material.as_str(), gone[0].1), ("Timber lining", 2580.0), "measured up from its underside");
+        assert!(s.model.ceiling_demolished_layers_at(c, Some("New Construction")).is_empty());
+        assert_eq!(s.model.ceiling_layers_at(c, Some("New Construction")).len(), 2);
+    }
+
+    /// A sloped ceiling takes a snapshot like a flat one: its underside drops by the lining
+    /// along the slope, and the shape still solves.
+    #[test]
+    fn a_sloped_ceiling_takes_a_composition_snapshot() {
+        let mut s = Session::new();
+        let ceiling = run(
+            &mut s,
+            "ceiling",
+            json!({"boundary": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]], "level": "Level 1", "offset": 2600,
+                   "slopes": [{"edge": 0, "angle": 20}]}),
+        )["id"]
+            .as_u64()
+            .unwrap();
+        let layers = json!([
+            {"function": "structure", "material": "Concrete", "thickness": 150},
+            {"function": "finish", "material": "Timber lining", "thickness": 20}
+        ]);
+        run(&mut s, "ceiling_composition", json!({"id": ceiling, "phase": "New Construction", "layers": layers, "bottom_offset": 2580}));
+        let Some(Element::Ceiling(c)) = s.model.elements.get(ceiling) else { panic!("ceiling") };
+        assert!(c.sloped());
+        assert_eq!(s.model.ceiling_depth_at(c, Some("New Construction")), 170.0);
+        assert!(s.model.ceiling_shape_at(c, Some("New Construction")).unwrap().is_some(), "the slope still solves");
+        assert_eq!(s.model.ceiling_heights_at(c, Some("New Construction")).0, s.model.elevation(c.level) + 2580.0);
     }
 
     #[test]

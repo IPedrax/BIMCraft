@@ -3660,10 +3660,11 @@ impl BimApp {
             Subject::CeilingPlan | Subject::View3D | Subject::Schedule => (self.view_title(self.sheet), Vec::new(), &[][..]),
         };
         let categories = self.selection_categories();
-        // A floor's two buttons don't fit beside the filter label: they go on the line below it,
-        // where they cover nothing. Every other subject keeps its buttons on the label's line.
-        let floor_id = match subject {
-            Subject::Element(id) if matches!(model.elements.get(id), Some(Element::Floor(_))) => Some(id),
+        // A floor's and a ceiling's two buttons don't fit beside the filter label: they go on the
+        // line below it, Edit Type first, where they cover nothing. Every other subject keeps its
+        // buttons on the label's line.
+        let composition_id = match subject {
+            Subject::Element(id) if matches!(model.elements.get(id), Some(Element::Floor(_) | Element::Ceiling(_))) => Some(id),
             _ => None,
         };
         ui.horizontal(|ui| {
@@ -3671,7 +3672,7 @@ impl BimApp {
                 ui.label(&filter);
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if floor_id.is_none() && ui.add_enabled(self.can_edit_type(), Button::new(t("Edit Type"))).clicked() {
+                if composition_id.is_none() && ui.add_enabled(self.can_edit_type(), Button::new(t("Edit Type"))).clicked() {
                     self.edit_type();
                 }
                 // Of several categories, the filter is a drop-down of them, as Revit's is: one picked is what the palette shows
@@ -3702,11 +3703,14 @@ impl BimApp {
                 }
             });
         });
-        if let Some(id) = floor_id {
+        if let Some(id) = composition_id {
             ui.horizontal(|ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui.button(t("Edit Instance Composition…")).clicked() {
-                        self.open_floor_instance_composition(ui.ctx(), &model, id);
+                        match model.elements.get(id) {
+                            Some(Element::Ceiling(_)) => self.open_ceiling_instance_composition(ui.ctx(), &model, id),
+                            _ => self.open_floor_instance_composition(ui.ctx(), &model, id),
+                        }
                     }
                     if ui.add_enabled(self.type_subject().is_some(), Button::new(t("Edit Type"))).clicked() {
                         self.edit_type();
@@ -3815,10 +3819,12 @@ impl BimApp {
             }
             self.phasing_properties(ui);
         }
-        if let Subject::Element(id) = subject
-            && matches!(model.elements.get(id), Some(Element::Floor(_)))
-        {
-            self.floor_instance_composition_dialog(ui.ctx(), &model, id);
+        if let Subject::Element(id) = subject {
+            match model.elements.get(id) {
+                Some(Element::Floor(_)) => self.floor_instance_composition_dialog(ui.ctx(), &model, id),
+                Some(Element::Ceiling(_)) => self.ceiling_instance_composition_dialog(ui.ctx(), &model, id),
+                _ => {}
+            }
         }
         ui.add_space(8.0);
         ui.with_layout(Layout::right_to_left(Align::Min), apply);
@@ -4281,6 +4287,305 @@ impl BimApp {
         if apply && !phase.is_empty() {
             let top_offset = if top.0 { json!(top.1) } else { json!(null) };
             self.run("floor_composition", json!({"id": id, "phase": phase, "layers": layers, "top_offset": top_offset}));
+            ctx.data_mut(|data| data.insert_temp(open_key, false));
+        }
+    }
+
+    /// Opens the instance-scoped composition dialog, seeded from the effective build-up at the active phase.
+    fn open_ceiling_instance_composition(&mut self, ctx: &Context, model: &Model, id: Id) {
+        let Some(Element::Ceiling(ceiling)) = model.elements.get(id) else { return };
+        let Some(ceiling_type) = model.types.ceiling.get(&ceiling.type_name) else { return };
+        let phase =
+            self.graphics_now().phase.filter(|p| model.phases.contains(p)).or_else(|| model.phases.last().cloned()).unwrap_or_default();
+        let layers = ceiling.seeded_layers(&model.phases, &phase, ceiling_type);
+        let bottom_offset = ceiling.snapshot_at(&model.phases, &phase).and_then(|c| c.bottom_offset);
+        let grid = ceiling.snapshot_at(&model.phases, &phase).and_then(|c| c.grid);
+        let open_key = UiId::unique(("ceiling-instance-composition-open", id));
+        let phase_key = UiId::unique(("ceiling-instance-ceiling-composition-phase", id));
+        let layers_key = UiId::unique(("ceiling-instance-composition-layers", id));
+        let bottom_key = UiId::unique(("ceiling-instance-composition-bottom", id));
+        let grid_key = UiId::unique(("ceiling-instance-composition-grid", id));
+        ctx.data_mut(|data| {
+            data.insert_temp(open_key, true);
+            data.insert_temp(phase_key, phase);
+            data.insert_temp(layers_key, layers);
+            data.insert_temp(bottom_key, (bottom_offset.is_some(), bottom_offset.unwrap_or(ceiling.offset)));
+            data.insert_temp(grid_key, (grid.is_some(), grid.unwrap_or(ceiling_type.grid)));
+        });
+    }
+
+    /// A modal editor for one Ceiling occurrence. It deliberately does not reuse Edit Type: the command writes a
+    /// phase snapshot to this Ceiling ID only, leaving the shared CeilingType untouched.
+    fn ceiling_instance_composition_dialog(&mut self, ctx: &Context, model: &Model, id: Id) {
+        let Some(Element::Ceiling(ceiling)) = model.elements.get(id) else { return };
+        let Some(ceiling_type) = model.types.ceiling.get(&ceiling.type_name) else { return };
+        let open_key = UiId::unique(("ceiling-instance-composition-open", id));
+        let phase_key = UiId::unique(("ceiling-instance-ceiling-composition-phase", id));
+        let layers_key = UiId::unique(("ceiling-instance-composition-layers", id));
+        let bottom_key = UiId::unique(("ceiling-instance-composition-bottom", id));
+        let grid_key = UiId::unique(("ceiling-instance-composition-grid", id));
+        let mut open = ctx.data(|data| data.get_temp::<bool>(open_key)).unwrap_or(false);
+        if !open {
+            return;
+        }
+        let mut phase = ctx
+            .data(|data| data.get_temp::<String>(phase_key))
+            .filter(|p| model.phases.contains(p))
+            .or_else(|| model.phases.last().cloned())
+            .unwrap_or_default();
+        let mut layers = ctx
+            .data(|data| data.get_temp::<Vec<Layer>>(layers_key))
+            .unwrap_or_else(|| ceiling.seeded_layers(&model.phases, &phase, ceiling_type));
+        let seed_bottom = |phase: &str| {
+            let bottom = ceiling.snapshot_at(&model.phases, phase).and_then(|c| c.bottom_offset);
+            (bottom.is_some(), bottom.unwrap_or(ceiling.offset))
+        };
+        let mut bottom = ctx.data(|data| data.get_temp::<(bool, f64)>(bottom_key)).unwrap_or_else(|| seed_bottom(&phase));
+        let seed_grid = |phase: &str| {
+            let grid = ceiling.snapshot_at(&model.phases, phase).and_then(|c| c.grid);
+            (grid.is_some(), grid.unwrap_or(ceiling_type.grid))
+        };
+        let mut grid = ctx.data(|data| data.get_temp::<(bool, f64)>(grid_key)).unwrap_or_else(|| seed_grid(&phase));
+        let mut apply = false;
+        let mut cancel = false;
+        let mut phase_changed = false;
+
+        // As Type Properties, it says how strong each material is while the project goes by priorities.
+        let strong = model.material_priorities;
+        // Modal, as Type Properties is: nothing outside it takes a click until it closes.
+        let modal = Modal::new(UiId::unique(("ceiling-instance-composition-window", id)), t("Instance Ceiling Composition"))
+            .icon(Icon::Ceiling)
+            .width(560.0 + if strong { typeprops::PRIORITY } else { 0.0 })
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(RichText::new(tf("Ceiling ID: {}", &[&id.to_string()])).strong());
+                    ui.label(tf("Type: {} (shared type is not modified)", &[&ceiling.type_name]));
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        ui.label(t("Apply from phase"));
+                        let previous = phase.clone();
+                        egui::ComboBox::from_id_salt(("instance-ceiling-composition-phase", id))
+                            .selected_text(if phase.is_empty() { t("No phase") } else { phase.as_str() })
+                            .show_ui(ui, |ui| {
+                                for candidate in &model.phases {
+                                    ui.selectable_value(&mut phase, candidate.clone(), candidate);
+                                }
+                            });
+                        phase_changed = previous != phase;
+                    });
+                    if phase_changed {
+                        // Switching the target phase starts from the composition effective there, not from unsaved edits
+                        // belonging to the previous phase.
+                        layers = ceiling.seeded_layers(&model.phases, &phase, ceiling_type);
+                        bottom = seed_bottom(&phase);
+                        grid = seed_grid(&phase);
+                    }
+                    let is_custom = ceiling.compositions.iter().any(|c| c.phase == phase);
+                    ui.label(
+                        RichText::new(if is_custom {
+                            t("Instance-specific composition")
+                        } else {
+                            t("Inherited from Ceiling Type until applied")
+                        })
+                        .small()
+                        .color(pal().muted),
+                    );
+                    ui.separator();
+                    // The finished underside's height over the level in this phase: a lining added below lowers
+                    // it, demolishing back to the structure raises it. Unchecked, the ceiling's own offset stands.
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut bottom.0, t("Bottom offset from level (mm)"));
+                        ui.add_enabled(bottom.0, egui::DragValue::new(&mut bottom.1).speed(0.5).range(-5000.0..=5000.0));
+                        if !bottom.0 {
+                            ui.label(
+                                RichText::new(tf("inherits the ceiling's offset, {} mm", &[&ceiling.offset.to_string()]))
+                                    .small()
+                                    .color(pal().muted),
+                            );
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut grid.0, t("Tile grid (mm)"));
+                        ui.add_enabled(grid.0, egui::DragValue::new(&mut grid.1).speed(1.0).range(0.0..=5000.0));
+                        if !grid.0 {
+                            ui.label(
+                                RichText::new(tf("inherits the type's grid, {} mm", &[&ceiling_type.grid.to_string()]))
+                                    .small()
+                                    .color(pal().muted),
+                            );
+                        }
+                    });
+                    ui.separator();
+                    if layers.is_empty() {
+                        ui.label(t("No layers. Add a layer to define this ceiling build-up."));
+                    }
+                    let mut remove = None;
+                    let mut move_up = None;
+                    let mut move_down = None;
+                    // One line per layer, in columns as Edit Type lays a type's layers out: the same
+                    // widths, the thickness field sized as there, and the actions as small buttons in
+                    // one cell, so every control in a row stands on the same line.
+                    let last = layers.len().saturating_sub(1);
+                    ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                        egui::Grid::new(("instance-ceiling-layers", id))
+                            .num_columns(if strong { 6 } else { 5 })
+                            .striped(true)
+                            .spacing(vec2(8.0, 4.0))
+                            .show(ui, |ui| {
+                                let function = ui.label(RichText::new(t("Function")).color(pal().muted));
+                                let material = ui.label(RichText::new(t("Material")).color(pal().muted));
+                                if strong {
+                                    ui.label(RichText::new(t("Priority")).color(pal().muted));
+                                }
+                                let thickness = ui.label(RichText::new(t("Thickness (mm)")).color(pal().muted));
+                                ui.label(RichText::new(t("Demolish")).color(pal().muted));
+                                ui.label("");
+                                ui.end_row();
+                                for (index, layer) in layers.iter_mut().enumerate() {
+                                    // No push_id round the row: the grid would count the whole row as
+                                    // one cell and the headers would drift right of their columns.
+                                    // Each control carries the row in its own id instead, as Edit
+                                    // Type's layer editor does.
+                                    {
+                                        let c = egui::ComboBox::from_id_salt(("instance-ceiling-function", id, index))
+                                            .selected_text(match layer.function {
+                                                Function::Structure => t("Structure"),
+                                                Function::Substrate => t("Substrate"),
+                                                Function::Thermal => t("Thermal"),
+                                                Function::Membrane => t("Membrane"),
+                                                Function::Finish => t("Finish"),
+                                            })
+                                            .width(110.0)
+                                            .show_ui(ui, |ui| {
+                                                for function in Function::ALL {
+                                                    let label = match function {
+                                                        Function::Structure => t("Structure"),
+                                                        Function::Substrate => t("Substrate"),
+                                                        Function::Thermal => t("Thermal"),
+                                                        Function::Membrane => t("Membrane"),
+                                                        Function::Finish => t("Finish"),
+                                                    };
+                                                    ui.selectable_value(&mut layer.function, function, label);
+                                                }
+                                            });
+                                        c.response.labelled_by(function.id);
+                                        let c = egui::ComboBox::from_id_salt(("instance-ceiling-material", id, index))
+                                            .selected_text(if layer.material.is_empty() { t("(none)") } else { layer.material.as_str() })
+                                            .width(150.0)
+                                            .show_ui(ui, |ui| {
+                                                ui.selectable_value(&mut layer.material, String::new(), t("(none)"));
+                                                for material in model.materials.keys() {
+                                                    ui.selectable_value(&mut layer.material, material.clone(), material);
+                                                }
+                                            });
+                                        c.response.labelled_by(material.id);
+                                        if strong {
+                                            typeprops::priority_label(ui, model, &layer.material, bimcraft_core::priority::UNSET);
+                                        }
+                                        ui.add_sized(
+                                            [70.0, 20.0],
+                                            egui::DragValue::new(&mut layer.thickness).speed(0.5).range(0.0..=5000.0),
+                                        )
+                                        .labelled_by(thickness.id);
+                                        // Marked demolished in this phase: the layer stays in the
+                                        // build-up here, drawn red as demolished work, and the next
+                                        // phase's composition no longer carries it.
+                                        let demolish = if layer.demolished {
+                                            RichText::new(t("Demolish")).color(ui.visuals().error_fg_color).strong()
+                                        } else {
+                                            RichText::new(t("Demolish")).color(pal().muted)
+                                        };
+                                        ui.push_id(("instance-ceiling-demolish", id, index), |ui| {
+                                            ui.checkbox(&mut layer.demolished, demolish)
+                                        })
+                                        .inner
+                                        .on_hover_text(t("Demolished in this phase: shown in red here, gone from the next phase"));
+                                        ui.horizontal(|ui| {
+                                            if ui
+                                                .add_enabled(index > 0, egui::Button::new("↑").small())
+                                                .on_hover_text(t("Move layer up"))
+                                                .clicked()
+                                            {
+                                                move_up = Some(index);
+                                            }
+                                            if ui
+                                                .add_enabled(index < last, egui::Button::new("↓").small())
+                                                .on_hover_text(t("Move layer down"))
+                                                .clicked()
+                                            {
+                                                move_down = Some(index);
+                                            }
+                                            if ui.add_enabled(last > 0, egui::Button::new(t("Remove")).small()).clicked() {
+                                                remove = Some(index);
+                                            }
+                                        });
+                                    }
+                                    ui.end_row();
+                                }
+                            });
+                    });
+                    if let Some(index) = remove.filter(|i| *i < layers.len()) {
+                        layers.remove(index);
+                    }
+                    if let Some(index) = move_up.filter(|i| *i > 0 && *i < layers.len()) {
+                        layers.swap(index, index - 1);
+                    }
+                    if let Some(index) = move_down.filter(|i| *i + 1 < layers.len()) {
+                        layers.swap(index, index + 1);
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.button(t("Add Layer")).clicked() {
+                            let material = model.materials.keys().next().cloned().unwrap_or_else(|| "New Material".into());
+                            layers.push(Layer { function: Function::Finish, material, thickness: 10.0, ..Default::default() });
+                        }
+                        if ui.button(t("Restore Ceiling Type composition")).clicked() {
+                            // The type's build-up as the editor seeds it, implicit structure and all.
+                            layers = if ceiling_type.layers.is_empty() {
+                                vec![Layer {
+                                    function: Function::Structure,
+                                    material: String::new(),
+                                    thickness: ceiling_type.thickness,
+                                    ..Default::default()
+                                }]
+                            } else {
+                                ceiling_type.layers.clone()
+                            };
+                            bottom = (false, ceiling.offset);
+                            grid = (false, ceiling_type.grid);
+                        }
+                    });
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                        apply = ui.add(crate::popup::primary(t("Apply to this phase"))).clicked();
+                    });
+                });
+            });
+        if modal.should_close() {
+            cancel = true;
+        }
+        open = open && !cancel;
+
+        if phase_changed {
+            ctx.data_mut(|data| data.insert_temp(phase_key, phase.clone()));
+        }
+        ctx.data_mut(|data| {
+            data.insert_temp(open_key, open && !cancel && !apply);
+            if open && !cancel && !apply {
+                data.insert_temp(phase_key, phase.clone());
+                data.insert_temp(layers_key, layers.clone());
+                data.insert_temp(bottom_key, bottom);
+                data.insert_temp(grid_key, grid);
+            }
+        });
+        if apply && !phase.is_empty() {
+            let bottom_offset = if bottom.0 { json!(bottom.1) } else { json!(null) };
+            let grid_value = if grid.0 { json!(grid.1) } else { json!(null) };
+            self.run(
+                "ceiling_composition",
+                json!({"id": id, "phase": phase, "layers": layers, "bottom_offset": bottom_offset, "grid": grid_value}),
+            );
             ctx.data_mut(|data| data.insert_temp(open_key, false));
         }
     }

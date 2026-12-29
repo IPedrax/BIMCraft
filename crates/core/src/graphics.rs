@@ -1645,7 +1645,8 @@ fn composed_phase(m: &Model, own: &Graphics) -> Option<String> {
         .composed_floors()
         .into_iter()
         .filter_map(|id| match m.elements.get(id) {
-            Some(Element::Floor(f)) => Some(f.compositions.iter().filter_map(|c| crate::phasing::index(m, &c.phase))),
+            Some(Element::Floor(f)) => Some(f.compositions.iter().filter_map(|c| crate::phasing::index(m, &c.phase)).collect::<Vec<_>>()),
+            Some(Element::Ceiling(c)) => Some(c.compositions.iter().filter_map(|c| crate::phasing::index(m, &c.phase)).collect::<Vec<_>>()),
             _ => None,
         })
         .flatten()

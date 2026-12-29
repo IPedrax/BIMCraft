@@ -1495,6 +1495,7 @@ fn materials_of(m: &Model, e: &Element) -> Vec<String> {
         // A floor's materials are its last phase's composition's, where it has one.
         let layers = match e {
             Element::Floor(f) => m.floor_layers_at(f, None),
+            Element::Ceiling(c) => m.ceiling_layers_at(c, None),
             _ => m.type_layers(e.category(), &name),
         };
         for l in layers {

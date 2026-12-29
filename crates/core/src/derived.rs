@@ -316,9 +316,9 @@ pub(crate) fn axis_box(w: &crate::model::Wall) -> [f64; 4] {
     }
 }
 
-/// Whether element `e` is a floor with a composition of its own in some phase.
+/// Whether element `e` is a floor or a ceiling with a composition of its own in some phase.
 pub(crate) fn composed(e: &Element) -> bool {
-    matches!(e, Element::Floor(f) if !f.compositions.is_empty())
+    matches!(e, Element::Floor(f) if !f.compositions.is_empty()) || matches!(e, Element::Ceiling(c) if !c.compositions.is_empty())
 }
 
 impl Lookup {

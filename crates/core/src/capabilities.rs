@@ -84,7 +84,17 @@ pub static ALL: &[Capability] = &[
     Capability {
         topic: "floors-and-ceilings",
         question: "How do I make floors, ceilings and shafts from a boundary or a sketch, and change their outline?",
-        commands: &["floor", "floor_composition", "ceiling", "sketch", "shaft", "close_shaft", "edit_boundary", "room_finish"],
+        commands: &[
+            "floor",
+            "floor_composition",
+            "ceiling",
+            "ceiling_composition",
+            "sketch",
+            "shaft",
+            "close_shaft",
+            "edit_boundary",
+            "room_finish",
+        ],
         docs: &["docs/areas/levels-walls-roofs.md"],
     },
     Capability {

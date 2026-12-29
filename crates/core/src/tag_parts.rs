@@ -77,7 +77,7 @@ pub(crate) fn layers<'a>(m: &'a Model, e: &'a Element, phase: Option<&str>) -> &
         Element::Wall(w) => m.type_layers("wall", &w.type_name),
         Element::Floor(f) => m.floor_layers_at(f, phase),
         Element::Roof(r) => m.type_layers("roof", &r.type_name),
-        Element::Ceiling(c) => m.type_layers("ceiling", &c.type_name),
+        Element::Ceiling(c) => m.ceiling_layers_at(c, phase),
         _ => &[],
     }
 }

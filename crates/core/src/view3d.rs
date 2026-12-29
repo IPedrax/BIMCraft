@@ -1679,6 +1679,11 @@ fn floor_slab_tex(m: &Model, floor: &crate::model::Floor, phase: Option<&str>) -
     m.floor_layers_at(floor, phase).first().map_or(0, |l| skin(m, &l.material)) & TEXTURE
 }
 
+/// A ceiling's underside texture belongs to its instance's effective last layer in `phase`.
+fn ceiling_slab_tex(m: &Model, ceiling: &crate::model::Ceiling, phase: Option<&str>) -> u32 {
+    m.ceiling_layers_at(ceiling, phase).last().map_or(0, |l| skin(m, &l.material)) & TEXTURE
+}
+
 /// The model's solids: walls cut around their openings, door leaves and glass, floor slabs and
 /// ceilings, columns, stairs' steps and roofs' slopes.
 pub(crate) fn solids(m: &Model) -> Vec<Solid> {
@@ -3055,15 +3060,15 @@ fn slab_solids(m: &Model, id: Id, e: &Element, omitted: Option<&BTreeSet<Id>>, p
             }
         }
         Element::Ceiling(c) => {
-            let tex = slab_tex(m, "ceiling", &c.type_name);
+            let tex = ceiling_slab_tex(m, c, phase);
             if !c.sloped() {
-                for (face, rise) in m.ceiling_slabs(c) {
+                for (face, rise) in m.ceiling_slabs_at(c, phase) {
                     slabs(&mut out, m, id, CEILING, face, rise, tex, omitted, &[]);
                 }
                 return out;
             }
             // A sloped one's tops meet over where its undersides do, so its pieces aren't all of one plumb thickness.
-            for (ring, bottom, top) in m.ceiling_prisms(c) {
+            for (ring, bottom, top) in m.ceiling_prisms_at(c, phase) {
                 let rise = ring.iter().map(|q| top.at(*q) - bottom.at(*q)).fold(0.0, f64::max);
                 for piece in m.less_shafts_excluding(&bottom.lift(&ring), rise, omitted, &[]).0 {
                     out.push(Solid::Prism { owner: id, color: CEILING, tex, ring: piece, bottom, top, curve: None, part: 0, vis: 0 });
@@ -4750,7 +4755,7 @@ fn layers_of_omitting_inner(
         Some(Element::Wall(w)) => m.type_layers("wall", &w.type_name),
         Some(Element::Floor(f)) => m.floor_layers_at(f, phase),
         Some(Element::Roof(r)) => m.type_layers("roof", &r.type_name),
-        Some(Element::Ceiling(c)) => m.type_layers("ceiling", &c.type_name),
+        Some(Element::Ceiling(c)) => m.ceiling_layers_at(c, phase),
         _ => &[],
     };
     let total: f64 = layers.iter().map(|l| l.thickness).sum();

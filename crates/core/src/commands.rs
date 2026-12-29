@@ -26,13 +26,13 @@ use crate::lines::{DetailLine, LineStyle};
 use crate::massing;
 use crate::memory;
 use crate::model::{
-    Annotation, Axonometric, CEILING_HEIGHT, CadImport, Ceiling, CeilingType, Column, ColumnType, Component, DEFAULT_HEIGHT, DetailView,
-    DimKind, Dimension, Dimension3D, DraftingView, Element, End, Extrusion, Face, Facing, Flips, Floor, FloorComposition, FloorType,
-    FramingMember, FramingRule, FramingSystem, Grid, Guid, HostRef, Hosted, Id, Key, Landing, Layer, LeaderKind, Level, Line, Location,
-    MAX_COORD, MAX_JOINS, MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, MemberSection, Model, Note, Oblique, Opening, OpeningType, Orient,
-    PARAMETER_CATEGORIES, ParameterKind, Pattern, PatternLayer, Perspective, PlanView, PliesAxis, PointCloud, ProjectParameter,
-    PropertyLine, RailRole, Railing, RailingMiddle, RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType, Room, RoomArea,
-    RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section, SectionBox, Shaft, Sheet, Side, Spot, Stair, SystemKind, TOL, Tag,
+    Annotation, Axonometric, CEILING_HEIGHT, CadImport, Ceiling, CeilingComposition, CeilingType, Column, ColumnType, Component,
+    DEFAULT_HEIGHT, DetailView, DimKind, Dimension, Dimension3D, DraftingView, Element, End, Extrusion, Face, Facing, Flips, Floor,
+    FloorComposition, FloorType, FramingMember, FramingRule, FramingSystem, Grid, Guid, HostRef, Hosted, Id, Key, Landing, Layer,
+    LeaderKind, Level, Line, Location, MAX_COORD, MAX_JOINS, MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, MemberSection, Model, Note, Oblique,
+    Opening, OpeningType, Orient, PARAMETER_CATEGORIES, ParameterKind, Pattern, PatternLayer, Perspective, PlanView, PliesAxis, PointCloud,
+    ProjectParameter, PropertyLine, RailRole, Railing, RailingMiddle, RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType, Room,
+    RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section, SectionBox, Shaft, Sheet, Side, Spot, Stair, SystemKind, TOL, Tag,
     TagOrientation, TitleAlign, Toposolid, Unbound, View3D, Viewport, Wall, WallArea, WallType, heading,
 };
 use crate::paint;
@@ -855,6 +855,14 @@ pub static ALL: &[Command] = &[
         floor_composition,
     )
     .menu("Architecture > Floor"),
+    edit(
+        "ceiling_composition",
+        ui_msg!("Ceiling Composition"),
+        &[],
+        "{id, phase?, layers?, bottom_offset?, grid?} reads or changes the complete layer build-up of an existing ceiling instance in one phase, without replacing the Ceiling element. `phase` defaults to the session's current phase, or the project's last phase. `layers` is the complete top-down list [{function?, material, thickness, variable?, framed?, demolished?}], not a partial patch; omit it to read the effective composition. Earlier phase snapshots are preserved. Thicknesses are mm; an empty list removes all layers. A layer with `demolished: true` stays in that phase's build-up at its real thickness, drawn with the demolished override; the next phase's composition simply no longer carries it. Adding a lining under an existing ceiling needs no demolition mark and no intermediate phase. `bottom_offset` is the finished underside's height over the level in that phase (a number sets it, null inherits the ceiling's offset): a lining added below lowers it. `grid` is the tile grid of that phase in mm, 0 for no tiles (null inherits the type's grid). Returns the same ceiling id, phase and resulting layers",
+        ceiling_composition,
+    )
+    .menu("Architecture > Ceiling"),
     edit(
         "ceiling",
         ui_msg!("Ceiling"),
@@ -7895,7 +7903,7 @@ fn planar_quantities(m: &Model, id: Id, extra: &mut Map<String, Value>) {
         // Of its composition in the last phase, as its volume is.
         Element::Floor(f) => Some(m.floor_layers_at(f, None)),
         Element::Roof(r) => m.types.roof.get(&r.type_name).map(|t| t.layers.as_slice()),
-        Element::Ceiling(c) => m.types.ceiling.get(&c.type_name).map(|t| t.layers.as_slice()),
+        Element::Ceiling(c) => Some(m.ceiling_layers_at(c, None)),
         Element::Soffit(so) => m.types.soffit.get(&so.type_name).map(|t| t.layers.as_slice()),
         _ => None,
     });
@@ -20513,6 +20521,126 @@ fn floor_composition_reply(s: &Session, id: Id, phase: &str) -> R {
         "history": floor.compositions}))
 }
 
+fn ceiling_composition(s: &mut Session, p: &Value) -> R {
+    let c = "ceiling_composition";
+    only(c, p, &["id", "phase", "layers", "bottom_offset", "grid"])?;
+    let id_value = p.get("id").ok_or_else(|| bad(c, "`id` is required"))?;
+    let id = element_id(c, &s.model, id_value)?;
+    let ceiling = match s.model.elements.get(id) {
+        Some(Element::Ceiling(x)) => x,
+        Some(e) => return Err(bad(c, format!("element {id} is a {}, not a ceiling", e.category()))),
+        None => return Err(bad(c, format!("no ceiling {id}"))),
+    };
+    let phase = name_opt(c, p, "phase")?
+        .or_else(|| s.phase.clone())
+        .unwrap_or_else(|| s.model.phases.last().cloned().unwrap_or_else(|| "New Construction".into()));
+    if !s.model.phases.iter().any(|n| n == &phase) {
+        return Err(bad(c, format!("unknown phase `{phase}`; project phases: {}", s.model.phases.join(", "))));
+    }
+    let type_name = ceiling.type_name.clone();
+    if !s.model.types.ceiling.contains_key(&type_name) {
+        return Err(bad(c, format!("ceiling type `{type_name}` does not exist")));
+    }
+    // `bottom_offset` / `grid`: a number sets it for this phase, null clears it back to the
+    // ceiling's own offset / the type's grid, and leaving it out keeps the snapshot's.
+    let given = |key: &str| -> Result<Option<Option<f64>>, String> {
+        match p.get(key) {
+            None => Ok(None),
+            Some(Value::Null) => Ok(Some(None)),
+            Some(v) => v
+                .as_f64()
+                .filter(|x| x.is_finite())
+                .map(|x| Some(Some(x)))
+                .ok_or_else(|| bad(c, format!("`{key}` must be a finite number of mm, or null to inherit"))),
+        }
+    };
+    let bottom_given = given("bottom_offset")?;
+    let grid_given = given("grid")?;
+    if grid_given.flatten().is_some_and(|g| g < 0.0) {
+        return Err(bad(c, "`grid` is a tile size in mm, 0 for no tiles: it can't be negative"));
+    }
+    if p.get("layers").is_some() || bottom_given.is_some() || grid_given.is_some() {
+        let layers: Vec<Layer> = match p.get("layers") {
+            Some(value) => {
+                serde_json::from_value(value.clone()).map_err(|e| bad(c, format!("`layers` must be a list of layer objects: {e}")))?
+            }
+            None => {
+                let ty =
+                    s.model.types.ceiling.get(&type_name).ok_or_else(|| bad(c, format!("ceiling type `{type_name}` does not exist")))?;
+                ceiling.composition_at(&s.model.phases, &phase, ty).to_vec()
+            }
+        };
+        if layers.len() > crate::model::MAX_LAYERS {
+            return Err(bad(c, format!("a ceiling composition holds at most {} layers", crate::model::MAX_LAYERS)));
+        }
+        for (i, layer) in layers.iter().enumerate() {
+            if !layer.thickness.is_finite() || layer.thickness < 0.0 {
+                return Err(bad(c, format!("layer {} has an invalid thickness; use a finite non-negative value in mm", i + 1)));
+            }
+        }
+        let current = match s.model.elements.get(id) {
+            Some(Element::Ceiling(x)) => x,
+            _ => return Err(bad(c, format!("no ceiling {id}"))),
+        };
+        let standing = current.snapshot_at(&s.model.phases, &phase);
+        let bottom_offset = match bottom_given {
+            Some(set) => set,
+            None => standing.and_then(|x| x.bottom_offset),
+        };
+        let grid = match grid_given {
+            Some(set) => set,
+            None => standing.and_then(|x| x.grid),
+        };
+        // Applying what already stands there writes no snapshot.
+        let same_layer = |a: &Layer, b: &Layer| {
+            a.function == b.function
+                && a.material == b.material
+                && a.thickness == b.thickness
+                && a.variable == b.variable
+                && a.framed == b.framed
+                && a.demolished == b.demolished
+        };
+        let seeded = {
+            let ty = s.model.types.ceiling.get(&type_name).ok_or_else(|| bad(c, format!("ceiling type `{type_name}` does not exist")))?;
+            current.seeded_layers(&s.model.phases, &phase, ty)
+        };
+        let unchanged = layers.len() == seeded.len()
+            && layers.iter().zip(&seeded).all(|(a, b)| same_layer(a, b))
+            && bottom_offset == standing.and_then(|x| x.bottom_offset)
+            && grid == standing.and_then(|x| x.grid);
+        if unchanged {
+            return ceiling_composition_reply(s, id, &phase);
+        }
+        let composition = CeilingComposition { phase: phase.clone(), layers, bottom_offset, grid };
+        let phases = s.model.phases.clone();
+        let m = s.model_mut();
+        let Some(Element::Ceiling(ceiling)) = m.elements.get_mut(id) else {
+            return Err(bad(c, format!("no ceiling {id}")));
+        };
+        ceiling.set_composition(&phases, composition).map_err(|e| bad(c, e))?;
+    }
+    ceiling_composition_reply(s, id, &phase)
+}
+
+/// What `ceiling_composition` answers: the build-up effective in `phase` and its history.
+fn ceiling_composition_reply(s: &Session, id: Id, phase: &str) -> R {
+    let c = "ceiling_composition";
+    let m = &s.model;
+    let Some(Element::Ceiling(ceiling)) = m.elements.get(id) else {
+        return Err(bad(c, format!("no ceiling {id}")));
+    };
+    let ty =
+        m.types.ceiling.get(&ceiling.type_name).ok_or_else(|| bad(c, format!("ceiling type `{}` does not exist", ceiling.type_name)))?;
+    let layers = ceiling.composition_at(&m.phases, phase, ty);
+    let snapshot = ceiling.snapshot_at(&m.phases, phase);
+    let bottom_offset = snapshot.and_then(|x| x.bottom_offset);
+    let grid = snapshot.and_then(|x| x.grid);
+    Ok(json!({"id": id, "phase": phase, "type": ceiling.type_name, "layers": layers,
+        "bottom_offset": bottom_offset.unwrap_or(ceiling.offset), "bottom_offset_inherited": bottom_offset.is_none(),
+        "grid": grid.unwrap_or(ty.grid), "grid_inherited": grid.is_none(),
+        "history": ceiling.compositions}))
+}
+
 fn ceiling(s: &mut Session, p: &Value) -> R {
     let c = "ceiling";
     let m = &s.model;
@@ -20557,6 +20685,7 @@ fn ceiling(s: &mut Session, p: &Value) -> R {
         pattern_lock: None,
         joined_by: Vec::new(),
         void_cuts: Vec::new(),
+        compositions: Vec::new(),
     };
     new.slopes = match p.get("slopes") {
         v if absent(v) => ceiling_slopes(&new, &sketch, &new.boundary),

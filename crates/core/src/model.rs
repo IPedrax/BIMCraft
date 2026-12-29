@@ -682,7 +682,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// (`Model::material_priorities`), and what a column's and a footing's type is made of (`ColumnType::material`); a build that
 /// reads up to 57 would lose them on save, and draw every element whole. A file of 57 needs no step: it holds none of them, and
 /// its project has the cutting off.
-pub const FORMAT: u32 = 58;
+///
+/// 59: a ceiling's composition snapshots by phase (`Ceiling::compositions`: layers, underside offset and grid per phase); a
+/// build that reads up to 58 would leave them out of a file and draw every ceiling as its type. A file of 58 holds none and
+/// needs no step.
+pub const FORMAT: u32 = 59;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -1969,6 +1973,35 @@ pub const MIN_CONTOUR_INTERVAL: f64 = 10.0;
 pub const MAX_CONTOURS: usize = 1_000;
 pub const MAX_CONTOUR_SEGMENTS: usize = 2_000_000;
 
+/// A complete snapshot of a ceiling's compound build-up at a project phase, as a floor's
+/// ([`FloorComposition`]) but anchored underneath: its layers run top to bottom as the type lists
+/// them, and `bottom_offset` is where the finished underside lies over the level in that phase —
+/// a lining added below drops it, a demolished one gone from the next phase raises it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CeilingComposition {
+    /// The exact project phase name at which this composition becomes effective.
+    pub phase: String,
+    /// Layers from the top down, copied from the applied type and then edited for this phase.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layers: Vec<Layer>,
+    /// Where this composition's underside lies, mm above the ceiling's level. None, the
+    /// ceiling's own `offset`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bottom_offset: Option<f64>,
+    /// The tile grid of this phase, mm square; 0, no tiles. None, the type's grid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid: Option<f64>,
+}
+
+impl CeilingComposition {
+    /// The names it holds of library entries, held in a file as they are.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        let CeilingComposition { phase: _, layers, bottom_offset: _, grid: _ } = self;
+        crate::names::layers(layers, crate::names::Written::Name, f);
+    }
+}
+
 /// A ceiling along `boundary` (counter-clockwise), open through its `openings` (holes inside it,
 /// apart), its underside `offset` mm above its level, its type's thickness over that; or its underside there at the walls and
 /// rising from the edges that slope (`slopes`), its thickness square to each slope.
@@ -2014,10 +2047,62 @@ pub struct Ceiling {
     /// Placed components whose authored host voids cut this occurrence.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub void_cuts: Vec<Guid>,
+    /// Complete, phase-versioned compound build-ups. Empty on legacy ceilings, which continue to
+    /// use their CeilingType until the first phase-specific composition is explicitly created.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub compositions: Vec<CeilingComposition>,
     /// The shape another program drew it in ([`ImportedShape`]: a Revit element's own geometry), drawn in 3D in place of its own
     /// while it is the element it was drawn for; once it is edited, it is drawn from its own geometry again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub imported: Option<ImportedShape>,
+}
+
+impl Ceiling {
+    /// The snapshot in force in `phase`: the latest one made at or before it, none before the first.
+    pub fn snapshot_at<'a>(&'a self, phases: &[String], phase: &str) -> Option<&'a CeilingComposition> {
+        let at = phases.iter().position(|p| p == phase)?;
+        self.compositions
+            .iter()
+            .filter_map(|c| phases.iter().position(|p| p == &c.phase).map(|i| (i, c)))
+            .filter(|(i, _)| *i <= at)
+            .max_by_key(|(i, _)| *i)
+            .map(|(_, c)| c)
+    }
+
+    /// The layers effective in `phase`, or the legacy type layers when no snapshot applies.
+    pub fn composition_at<'a>(&'a self, phases: &[String], phase: &str, ceiling_type: &'a CeilingType) -> &'a [Layer] {
+        match self.snapshot_at(phases, phase) {
+            Some(c) => &c.layers,
+            None => &ceiling_type.layers,
+        }
+    }
+
+    /// The build-up an editor starts from in `phase`: the snapshot effective there, else the
+    /// type's layers, else — a type that holds only its thickness, as the factory types do — one
+    /// structure layer as thick as the type, of no material, as Edit Type shows it.
+    pub fn seeded_layers(&self, phases: &[String], phase: &str, ceiling_type: &CeilingType) -> Vec<Layer> {
+        let layers = self.composition_at(phases, phase, ceiling_type);
+        if layers.is_empty() && self.snapshot_at(phases, phase).is_none() {
+            vec![Layer { function: Function::Structure, material: String::new(), thickness: ceiling_type.thickness, ..Default::default() }]
+        } else {
+            layers.to_vec()
+        }
+    }
+
+    /// Adds or replaces the complete snapshot for one phase, preserving every other phase.
+    pub fn set_composition(&mut self, phases: &[String], composition: CeilingComposition) -> Result<(), String> {
+        let at = phases
+            .iter()
+            .position(|p| p == &composition.phase)
+            .ok_or_else(|| format!("unknown ceiling composition phase `{}`", composition.phase))?;
+        if let Some(existing) = self.compositions.iter_mut().find(|c| c.phase == composition.phase) {
+            *existing = composition;
+        } else {
+            self.compositions.push(composition);
+        }
+        self.compositions.sort_by_key(|c| phases.iter().position(|p| p == &c.phase).unwrap_or(at));
+        Ok(())
+    }
 }
 
 /// A shaft opening: a hole along `boundary` through the floors, ceilings and roofs it passes
@@ -14414,7 +14499,7 @@ impl Model {
     pub fn sketch_plane(&self, id: impl Key) -> Option<walls::Plane> {
         let p = match self.elements.get(id)? {
             Element::Floor(f) => self.floor_top(f),
-            Element::Ceiling(c) => walls::Plane::flat(self.elevation(c.level) + c.offset),
+            Element::Ceiling(c) => walls::Plane::flat(self.elevation(c.level) + self.ceiling_bottom_offset_at(c, None)),
             Element::Soffit(so) => self.soffit_top(so),
             Element::Roof(r) if r.extrusion.is_none() => walls::Plane::flat(self.elevation(r.level) + r.offset),
             Element::Shaft(s) => walls::Plane::flat(self.elevation(s.level) + s.base_offset),
@@ -14482,6 +14567,59 @@ impl Model {
     /// [`floor_depth_at`](Self::floor_depth_at) at the project's last phase.
     pub fn floor_depth(&self, f: &Floor) -> f64 {
         self.floor_depth_at(f, None)
+    }
+
+    /// The composition snapshot in force for ceiling `c` in `phase` (none: last phase).
+    pub fn ceiling_snapshot_at<'a>(&'a self, c: &'a Ceiling, phase: Option<&str>) -> Option<&'a CeilingComposition> {
+        c.snapshot_at(&self.phases, self.floor_phase(phase)?)
+    }
+
+    /// A ceiling's layers in `phase` (none: last phase): the latest instance snapshot at or
+    /// before that phase, falling back to the shared type for legacy ceilings.
+    pub fn ceiling_layers_at<'a>(&'a self, c: &'a Ceiling, phase: Option<&str>) -> &'a [Layer] {
+        let Some(ty) = self.types.ceiling.get(&c.type_name) else { return &[] };
+        self.floor_phase(phase).map_or(&ty.layers, |phase| c.composition_at(&self.phases, phase, ty))
+    }
+
+    /// A ceiling's tile grid in `phase` (none: last phase), mm square; 0, no tiles.
+    pub fn ceiling_grid_at(&self, c: &Ceiling, phase: Option<&str>) -> f64 {
+        self.ceiling_snapshot_at(c, phase)
+            .and_then(|s| s.grid)
+            .unwrap_or_else(|| self.types.ceiling.get(&c.type_name).map_or(0.0, |t| t.grid))
+    }
+
+    /// Where ceiling `c`'s finished underside lies over its level in `phase` (none: last phase).
+    pub fn ceiling_bottom_offset_at(&self, c: &Ceiling, phase: Option<&str>) -> f64 {
+        self.ceiling_snapshot_at(c, phase).and_then(|s| s.bottom_offset).unwrap_or(c.offset)
+    }
+
+    /// How thick ceiling `c` is in `phase` (none: last phase): once a snapshot applies there,
+    /// its layer thicknesses; before that, the shared type thickness.
+    pub fn ceiling_depth_at(&self, c: &Ceiling, phase: Option<&str>) -> f64 {
+        match self.ceiling_snapshot_at(c, phase) {
+            Some(s) => s.layers.iter().map(|l| l.thickness.max(0.0)).sum(),
+            None => self.types.ceiling.get(&c.type_name).map_or(0.0, |t| t.thickness),
+        }
+    }
+
+    /// The layers a ceiling has marked demolished in `phase` (none: last phase), each with where
+    /// its underside lies, mm above the ceiling's level. As a floor's
+    /// ([`floor_demolished_layers_at`](Self::floor_demolished_layers_at)), mirrored: the layer
+    /// stays in that phase's build-up at its real thickness, and the next phase's composition
+    /// simply no longer carries it.
+    pub fn ceiling_demolished_layers_at(&self, c: &Ceiling, phase: Option<&str>) -> Vec<(Layer, f64)> {
+        let Some(snapshot) = self.ceiling_snapshot_at(c, phase) else { return Vec::new() };
+        let bottom = snapshot.bottom_offset.unwrap_or(c.offset);
+        let total: f64 = snapshot.layers.iter().map(|l| l.thickness.max(0.0)).sum();
+        let mut above = 0.0;
+        let mut out = Vec::new();
+        for layer in &snapshot.layers {
+            above += layer.thickness.max(0.0);
+            if layer.demolished {
+                out.push((layer.clone(), bottom + total - above));
+            }
+        }
+        out
     }
 
     /// A shaped floor's underside in `phase` (none: last phase), level, when its effective
@@ -14908,7 +15046,12 @@ impl Model {
     /// A ceiling's slabs: its underside less its openings (in convex pieces once one cuts it, or slopes meet), each
     /// counter-clockwise; and how far its top lies over it, plumb, at the most.
     pub fn ceiling_slabs(&self, c: &Ceiling) -> Vec<(Vec<[f64; 3]>, f64)> {
-        self.ceiling_prisms(c)
+        self.ceiling_slabs_at(c, None)
+    }
+
+    /// [`ceiling_slabs`](Self::ceiling_slabs) in `phase` (none: last phase).
+    pub fn ceiling_slabs_at(&self, c: &Ceiling, phase: Option<&str>) -> Vec<(Vec<[f64; 3]>, f64)> {
+        self.ceiling_prisms_at(c, phase)
             .into_iter()
             .map(|(ring, bottom, top)| {
                 let rise = ring.iter().map(|q| top.at(*q) - bottom.at(*q)).fold(0.0, f64::max);
@@ -17341,6 +17484,53 @@ impl Model {
                         out.push(format!(
                             "floor {id}'s composition for phase `{}` names material `{}`, which the project no longer has",
                             c.phase, layer.material
+                        ));
+                    }
+                }
+            }
+        }
+        // A ceiling composition snapshot likewise.
+        for (id, e) in self.elements.iter() {
+            let Element::Ceiling(c) = e else { continue };
+            let mut seen: BTreeSet<&str> = BTreeSet::new();
+            for comp in &c.compositions {
+                if !self.phases.iter().any(|p| p == &comp.phase) {
+                    out.push(format!(
+                        "ceiling {id} has a composition for phase `{}`, which the project no longer has: it never applies; \
+                         edit the ceiling's composition in a current phase or restore the phase",
+                        comp.phase
+                    ));
+                }
+                if !seen.insert(comp.phase.as_str()) {
+                    out.push(format!(
+                        "ceiling {id} has two compositions for phase `{}`: only the later one in the file can apply",
+                        comp.phase
+                    ));
+                }
+                if comp.bottom_offset.is_some_and(|t| !t.is_finite()) {
+                    out.push(format!("ceiling {id}'s composition for phase `{}` has a non-finite bottom offset", comp.phase));
+                }
+                if comp.grid.is_some_and(|g| !g.is_finite() || g < 0.0) {
+                    out.push(format!("ceiling {id}'s composition for phase `{}` has an invalid grid", comp.phase));
+                }
+                if !comp.layers.is_empty() && comp.layers.iter().all(|l| l.demolished) {
+                    out.push(format!(
+                        "ceiling {id}'s composition for phase `{}` marks every layer demolished: the ceiling itself is what comes down there; \
+                         mark the ceiling demolished in that phase instead, or leave a layer standing",
+                        comp.phase
+                    ));
+                }
+                for layer in &comp.layers {
+                    if !layer.thickness.is_finite() || layer.thickness < 0.0 {
+                        out.push(format!(
+                            "ceiling {id}'s composition for phase `{}` has a layer of `{}` with invalid thickness {}",
+                            comp.phase, layer.material, layer.thickness
+                        ));
+                    }
+                    if !layer.material.is_empty() && !self.materials.contains_key(&layer.material) {
+                        out.push(format!(
+                            "ceiling {id}'s composition for phase `{}` names material `{}`, which the project no longer has",
+                            comp.phase, layer.material
                         ));
                     }
                 }
@@ -21129,7 +21319,7 @@ impl Model {
         }
     }
 
-    /// The floors with a composition of their own in some phase, in order of id: found as [`Self::rare`] finds a category's.
+    /// The floors and ceilings with a composition of their own in some phase, in order of id: found as [`Self::rare`] finds a category's.
     pub(crate) fn composed_floors(&self) -> Vec<Id> {
         match self.derived.made(&self.elements) {
             Some(look) => look.composed().collect(),

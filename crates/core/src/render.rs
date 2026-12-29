@@ -5516,7 +5516,7 @@ fn section_base_cancellable(
         let layers = match m.elements.get(owner) {
             Some(Element::Floor(f)) => m.floor_layers_at(f, look.phase()),
             Some(Element::Roof(r)) => m.type_layers("roof", &r.type_name),
-            Some(Element::Ceiling(c)) => m.type_layers("ceiling", &c.type_name),
+            Some(Element::Ceiling(c)) => m.ceiling_layers_at(c, look.phase()),
             _ => continue,
         };
         let total: f64 = layers.iter().map(|l| l.thickness).sum();
@@ -5597,8 +5597,31 @@ fn section_base_cancellable(
         let color = style.color.map_or(INK, |[r, g, b]| Rgb(r, g, b));
         let pen = style.weight.unwrap_or(Pen::CUT);
         for (&owner, rings) in &cuts {
-            let Some(Element::Floor(f)) = m.elements.get(owner) else { continue };
-            let gone = m.floor_demolished_layers_at(f, look.phase());
+            // A floor's demolished layer, measured down from its top; a ceiling's, up from its
+            // underside. Each as (layer, underside over the level, slope divisor).
+            let (gone, level): (Vec<(Layer, f64, f64)>, Guid) = match m.elements.get(owner) {
+                Some(Element::Floor(f)) => (
+                    m.floor_demolished_layers_at(f, look.phase())
+                        .into_iter()
+                        .map(|(l, top)| {
+                            let t = l.thickness.max(0.0) / f.slope.to_radians().cos();
+                            (l, top - t, t)
+                        })
+                        .collect(),
+                    f.level,
+                ),
+                Some(Element::Ceiling(c)) => (
+                    m.ceiling_demolished_layers_at(c, look.phase())
+                        .into_iter()
+                        .map(|(l, bottom)| {
+                            let t = l.thickness.max(0.0);
+                            (l, bottom, t)
+                        })
+                        .collect(),
+                    c.level,
+                ),
+                _ => continue,
+            };
             if gone.is_empty() {
                 continue;
             }
@@ -5609,9 +5632,9 @@ fn section_base_cancellable(
                 if x1 - x0 <= 1e-6 {
                     continue;
                 }
-                for (layer, top) in &gone {
-                    let z1 = m.elevation(f.level) + top;
-                    let z0 = z1 - layer.thickness.max(0.0) / f.slope.to_radians().cos();
+                for (_layer, bottom, thick) in &gone {
+                    let z0 = m.elevation(level) + bottom;
+                    let z1 = z0 + thick;
                     let band = [P2(x0, z0), P2(x1, z0), P2(x1, z1), P2(x0, z1)];
                     // Washed in the override's colour, as in plan: the band's outline alone
                     // coincides with the cut edges and reads as nothing.
@@ -8042,7 +8065,7 @@ fn plan_raw_with_shapes(
                 Element::Ceiling(c) => Some(c),
                 _ => None,
             })
-            .filter(|c| ceiling_seen(m, c, &range))
+            .filter(|c| ceiling_seen(m, c, &range, look.phase()))
             .collect();
         for (&id, e) in all().filter(|(id, _)| shown(**id)) {
             if !matches!(e, Element::Beam(_)) && e.column().is_none() {
@@ -8054,9 +8077,10 @@ fn plan_raw_with_shapes(
                 continue;
             }
             let mid = outline.iter().fold(P2(0.0, 0.0), |s, p| s + *p) * (1.0 / outline.len() as f64);
-            let hidden = ceilings
-                .iter()
-                .any(|c| geom::contains(&c.boundary, mid) && m.ceiling_under(c, mid).is_some_and(|under| under.at(mid) <= bottom + TOL));
+            let hidden = ceilings.iter().any(|c| {
+                geom::contains(&c.boundary, mid)
+                    && m.ceiling_under_at(c, mid, look.phase()).is_some_and(|under| under.at(mid) <= bottom + TOL)
+            });
             if !hidden {
                 d.owner = Some(id);
                 d.line(&outline, BY_CATEGORY, INK, true);
@@ -8562,7 +8586,7 @@ fn plan_raw_with_shapes(
             }
             // Over the cut plane, under the view range's top: its outline, and its tiles.
             Element::Ceiling(c) if up => {
-                if ceiling_seen(m, c, &range) {
+                if ceiling_seen(m, c, &range, look.phase()) {
                     ceiling(&mut d, m, &look, id, c, look.no_fill(id, false), Some(&omitted), Some(&shafts_not_cutting));
                 }
             }
@@ -10277,8 +10301,8 @@ fn hatching(d: &mut Drawing, ring: &[P2], pattern: Pattern, u: P2, color: Rgb, g
 
 /// Whether a reflected ceiling plan of `range` shows ceiling `c`: over its cut plane, some of a sloped one, and starting under
 /// its top.
-fn ceiling_seen(m: &Model, c: &Ceiling, range: &PlanRange) -> bool {
-    let (low, high) = m.ceiling_heights(c);
+fn ceiling_seen(m: &Model, c: &Ceiling, range: &PlanRange, phase: Option<&str>) -> bool {
+    let (low, high) = m.ceiling_heights_at(c, phase);
     range.cut < high && low <= range.top
 }
 
@@ -10305,9 +10329,9 @@ fn ceiling(
     omitted: Option<&std::collections::BTreeSet<Id>>,
     shafts_not_cutting: Option<&std::collections::BTreeSet<Id>>,
 ) {
-    let slabs = m.ceiling_slabs(c);
+    let slabs = m.ceiling_slabs_at(c, look.phase());
     // Its bottom layer's surface pattern, or the view's foreground and background.
-    let material = m.type_layers("ceiling", &c.type_name).last().and_then(|l| m.materials.get(&l.material));
+    let material = m.ceiling_layers_at(c, look.phase()).last().and_then(|l| m.materials.get(&l.material));
     // The holes the voids of what is on its faces cut it with, where they are just over its underside (T16b).
     let cut_by = slab_holes(m, id, crate::hosting::FaceRole::Bottom, omitted);
     let start = crate::fills::lock::ceiling_start(m, c);
@@ -10324,8 +10348,34 @@ fn ceiling(
     for ring in std::iter::once(&c.boundary).chain(&c.openings).chain(&cut_by) {
         d.line(ring, BY_CATEGORY, INK, true);
     }
+    // A layer demolished in this view's phase: washed and hatched over the whole face in the
+    // demolished override, as a floor's is in plan, seen here from below.
+    if let Some(style) = look.demolished().map(|o| &o.projection).filter(|s| !s.is_empty())
+        && !m.ceiling_demolished_layers_at(c, look.phase()).is_empty()
+    {
+        let color = style.color.map_or(INK, |[r, g, b]| Rgb(r, g, b));
+        let pen = style.weight.unwrap_or(Pen::PROJECTION);
+        let wash = Rgb(
+            ((u16::from(color.0) + 3 * u16::from(PAPER.0)) / 4) as u8,
+            ((u16::from(color.1) + 3 * u16::from(PAPER.1)) / 4) as u8,
+            ((u16::from(color.2) + 3 * u16::from(PAPER.2)) / 4) as u8,
+        );
+        for (face, rise) in &slabs {
+            for piece in less_holes(m.less_shafts_excluding(face, *rise, shafts_not_cutting, &[]).0, &cut_by) {
+                d.fill(std::slice::from_ref(&piece), wash);
+                hatch(d, &piece, Pattern::Diagonal, P2(1.0, 0.0), color, 250.0, P2(0.0, 0.0));
+            }
+        }
+        for ring in std::iter::once(&c.boundary).chain(&c.openings) {
+            if style.dash.is_some() {
+                d.dashed(ring, pen, color, true);
+            } else {
+                d.line(ring, pen, color, true);
+            }
+        }
+    }
     // A sloped one's hips, valleys and ridges, and the edges of what is level in it, where it isn't open.
-    if let Ok(Some(shape)) = m.ceiling_shape(c) {
+    if let Ok(Some(shape)) = m.ceiling_shape_at(c, look.phase()) {
         for (a, b) in &shape.creases {
             for (p, q) in clear_of(*a, *b, c.openings.iter().chain(&cut_by)) {
                 d.line(&[p, q], BY_CATEGORY, INK, false);
@@ -10341,8 +10391,9 @@ fn ceiling(
     if no_fill || pattern_style(d, false).is_some_and(|s| s.foreground.is_some()) {
         return;
     }
-    let (Some(t), Some((lo, hi))) = (m.types.ceiling.get(&c.type_name), bounds(&c.boundary)) else { return };
-    if t.grid <= 0.0 || (hi.0 - lo.0).max(hi.1 - lo.1) / t.grid > 2000.0 {
+    let Some((lo, hi)) = bounds(&c.boundary) else { return };
+    let grid = m.ceiling_grid_at(c, look.phase());
+    if grid <= 0.0 || (hi.0 - lo.0).max(hi.1 - lo.1) / grid > 2000.0 {
         return;
     }
     let pieces: Vec<Vec<P2>> = slabs
@@ -10357,11 +10408,11 @@ fn ceiling(
         let (a, b) = far.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), x| (a.min(x), b.max(x)));
         // The line over the middle of the ceiling, so its ends stand clear of it wherever its tiles start.
         let along = u * ((lo + hi) * 0.5 - start).dot(u);
-        let n = ((a / t.grid).ceil() as i64, (b / t.grid).floor() as i64);
+        let n = ((a / grid).ceil() as i64, (b / grid).floor() as i64);
         for k in n.0..=n.1 {
             // A micron off the grid: a line along an edge between two pieces (where a hole cuts the
             // ceiling up) pairs with neither and would vanish.
-            let from = start + along + across * (k as f64 * t.grid + 1e-3) - u * (hi - lo).length();
+            let from = start + along + across * (k as f64 * grid + 1e-3) - u * (hi - lo).length();
             for piece in &pieces {
                 for (s0, s1) in view3d::crossings(piece, from, u) {
                     d.line(&[from + u * s0, from + u * s1], Pen::PROJECTION, INK, false);

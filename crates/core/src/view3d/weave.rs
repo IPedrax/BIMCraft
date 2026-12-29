@@ -80,7 +80,7 @@ pub(crate) fn layers<'a>(m: &'a Model, e: &'a Element, phase: Option<&str>) -> &
         Element::Wall(w) => m.type_layers("wall", &w.type_name),
         Element::Floor(f) => m.floor_layers_at(f, phase),
         Element::Roof(r) => m.type_layers("roof", &r.type_name),
-        Element::Ceiling(c) => m.type_layers("ceiling", &c.type_name),
+        Element::Ceiling(c) => m.ceiling_layers_at(c, phase),
         _ => &[],
     }
 }
@@ -196,7 +196,7 @@ pub(crate) fn reach(m: &Model, e: &Element) -> [P3; 2] {
             tall(ring(&f.boundary), level.then_some((z - t, z + t)))
         }
         Element::Ceiling(c) => {
-            let t = thick(m.type_layers("ceiling", &c.type_name), m.types.ceiling.get(&c.type_name).map(|t| t.thickness));
+            let t = thick(m.ceiling_layers_at(c, None), Some(m.ceiling_thickness(c)));
             // A sloped one's top is over its highest underside by its thickness along the slope.
             let (lo, hi) = m.ceiling_heights(c);
             let steep = c.slopes.iter().map(|s| s.to_radians().tan().abs()).fold(0.0, f64::max);

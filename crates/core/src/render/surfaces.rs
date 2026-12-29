@@ -56,7 +56,7 @@ pub(super) fn material_of<'a>(m: &'a Model, id: Id, e: &'a Element, face: &str) 
         }
         Element::Floor(f) if matches!(face, "top" | "bottom") => m.type_layers("floor", &f.type_name),
         Element::Roof(r) if matches!(face, "top" | "bottom") => m.type_layers("roof", &r.type_name),
-        Element::Ceiling(c) if matches!(face, "top" | "bottom") => m.type_layers("ceiling", &c.type_name),
+        Element::Ceiling(c) if matches!(face, "top" | "bottom") => m.ceiling_layers_at(c, None),
         _ => return None,
     };
     let paint = e.params().and_then(|p| p.get(crate::paint::KEY)).and_then(|p| p.get(face)).and_then(serde_json::Value::as_str);

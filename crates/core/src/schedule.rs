@@ -3428,7 +3428,10 @@ impl Row<'_> {
                 _ => None,
             },
             "roof" => m.types.roof.get(ty).map(|t| t.layers.as_slice()),
-            "ceiling" => m.types.ceiling.get(ty).map(|t| t.layers.as_slice()),
+            "ceiling" => match e {
+                Element::Ceiling(c) => Some(m.ceiling_layers_at(c, None)),
+                _ => None,
+            },
             "soffit" => m.types.soffit.get(ty).map(|t| t.layers.as_slice()),
             "toposolid" => m.types.toposolid.get(ty).map(|t| t.layers.as_slice()),
             _ => None,

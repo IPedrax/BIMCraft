@@ -57,7 +57,7 @@ How do I draw walls, doors and windows, join them, and run sweeps and reveals al
 
 How do I make floors, ceilings and shafts from a boundary or a sketch, and change their outline?
 
-- Commands: `floor`, `floor_composition`, `ceiling`, `sketch`, `shaft`, `close_shaft`, `edit_boundary`, `room_finish`
+- Commands: `floor`, `floor_composition`, `ceiling`, `ceiling_composition`, `sketch`, `shaft`, `close_shaft`, `edit_boundary`, `room_finish`
 - Docs: `docs/areas/levels-walls-roofs.md`
 
 ## roofs
