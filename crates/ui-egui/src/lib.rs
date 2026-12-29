@@ -41,6 +41,7 @@ mod contour;
 pub mod control;
 mod coordinates;
 pub mod cowork;
+mod cursor;
 mod curtain;
 mod dialog;
 mod dimensions_lost;
@@ -1112,6 +1113,12 @@ pub struct BimApp {
     /// never in a drawing that is printed or exported.
     show_origin: bool,
     show_view_name: bool,
+    /// The tool in hand drawn as a small symbol beside the pointer over a view (File > Settings; `cursor.rs`), and what the
+    /// pointer showed this frame.
+    tool_symbol: bool,
+    pointer_shown: Option<cursor::Shown>,
+    /// The crosshair's and the knife's pictures, drawn once for each screen scale.
+    pointer_pictures: cursor::image::Pictures,
     /// Show units in values (File > Settings > Units): a dimensional value reads `12.34 m²` rather than `12.34`. The user's,
     /// kept in the settings file and never in the project.
     pub(crate) show_units: bool,
@@ -2977,6 +2984,9 @@ impl BimApp {
             select_pinned: true,
             show_origin: true,
             show_view_name: true,
+            tool_symbol: true,
+            pointer_shown: None,
+            pointer_pictures: cursor::image::Pictures::default(),
             show_units: true,
             ribbon_bottom: Pos2::ZERO,
             settings_page: None,
@@ -4011,6 +4021,10 @@ impl BimApp {
     /// The whole window, parented to the frame it is drawn in: a file dialog is opened over it.
     fn show_with_parent(&mut self, ui: &mut Ui, frame: Option<&eframe::Frame>) {
         let ctx = ui.ctx().clone();
+        // A tool's pointer that is a picture stays the window's until taken back: each frame starts without one, and the
+        // active view puts its tool's back (`cursor.rs`). Here, since the start page and a family's views draw no such view.
+        ctx.set_cursor_image(None);
+        self.pointer_shown = None;
         self.card.watch_window(&ctx);
         self.in_frame = true;
         // On a slow frame (a software renderer's pass can take about a second) a click's press and release may land in frames
@@ -4326,6 +4340,10 @@ impl BimApp {
     /// A view and its view control bar, as the active view draws it: the bar floating over its foot, or (Compact) under it.
     fn view_body(&mut self, ui: &mut Ui) {
         self.give_orbit_modifier();
+        // A view that tracks no pointer (a schedule) has none over it.
+        if !self.passive {
+            self.canvas.over_view = false;
+        }
         let floating = !style::compact();
         if !floating {
             self.view_control_bar(ui);
@@ -4351,6 +4369,7 @@ impl BimApp {
             // A family document's views are its own (`family_central`).
             Sheet::Family(..) => {}
         }
+        self.show_tool_cursor(ui);
         // A view or a schedule let go over the views while no sheet is open has nowhere to go.
         if ui.input(|i| i.pointer.any_released())
             && ui.ui_contains_pointer()
@@ -7240,6 +7259,7 @@ impl BimApp {
         fresh.select_pinned = self.select_pinned;
         fresh.dim_prefer = self.dim_prefer;
         (fresh.show_origin, fresh.show_view_name) = (self.show_origin, self.show_view_name);
+        fresh.tool_symbol = self.tool_symbol;
         fresh.show_units = self.show_units;
         fresh.orbit_modifier = self.orbit_modifier;
         // A project come from outside while the welcome is open takes the start page's place, not the welcome's.

@@ -177,6 +177,8 @@ pub struct Settings {
     /// back as it was written), and the view's name in their corner, a working aid on the screen.
     pub origin_marker: bool,
     pub view_name: bool,
+    /// The tool in hand drawn as a small symbol beside the pointer (`cursor.rs`).
+    pub tool_symbol: bool,
     /// The key held with the primary button to orbit a 3D view (Settings > Graphics), for a hand with no middle button.
     pub orbit_modifier: crate::orbit::OrbitModifier,
     /// Show the unit beside a dimensional value in Properties, family parameters and Family Types.
@@ -255,6 +257,7 @@ impl Settings {
             "libraries": {"files": self.library_files, "shown": self.library_shown},
             "origin_marker": self.origin_marker,
             "view_name": self.view_name,
+            "tool_symbol": self.tool_symbol,
             "orbit_modifier": self.orbit_modifier.key(),
             "show_units": self.show_units,
             "shortcuts": self.shortcuts.to_json(),
@@ -350,6 +353,7 @@ impl Settings {
             dim_prefer: v["dimension_prefer"].as_str().and_then(bimcraft_core::dims::Prefer::from_key).unwrap_or(base.dim_prefer),
             origin_marker: v["origin_marker"].as_bool().unwrap_or(base.origin_marker),
             view_name: v["view_name"].as_bool().unwrap_or(base.view_name),
+            tool_symbol: v["tool_symbol"].as_bool().unwrap_or(base.tool_symbol),
             orbit_modifier: v["orbit_modifier"].as_str().and_then(crate::orbit::OrbitModifier::from_key).unwrap_or(base.orbit_modifier),
             show_units: v["show_units"].as_bool().unwrap_or(base.show_units),
             shortcuts: if v["profile"] == "archicad" && !v["shortcuts"].is_object() {
@@ -667,6 +671,7 @@ impl BimApp {
         self.select_pinned = kept.select_pinned;
         self.dim_prefer = kept.dim_prefer;
         (self.show_origin, self.show_view_name) = (kept.origin_marker, kept.view_name);
+        self.tool_symbol = kept.tool_symbol;
         self.orbit_modifier = kept.orbit_modifier;
         self.show_units = kept.show_units;
         self.ac.other_dock = kept.other_dock.clone();
@@ -710,7 +715,7 @@ impl BimApp {
         config
     }
 
-    fn settings_now(&self, theme: ThemePreference) -> Settings {
+    pub(crate) fn settings_now(&self, theme: ThemePreference) -> Settings {
         Settings {
             theme,
             light_canvas: self.light_canvas,
@@ -756,6 +761,7 @@ impl BimApp {
             dim_prefer: self.dim_prefer,
             origin_marker: self.show_origin,
             view_name: self.show_view_name,
+            tool_symbol: self.tool_symbol,
             orbit_modifier: self.orbit_modifier,
             show_units: self.show_units,
             shortcuts: self.shortcuts_config(),
@@ -1004,6 +1010,11 @@ impl BimApp {
         }
         heading(ui, msg!("Palettes"));
         self.palette_switches(ui);
+        heading(ui, msg!("Pointer"));
+        ui.checkbox(&mut self.tool_symbol, t("Show the tool in hand beside the pointer")).on_hover_text(t(
+            "A small symbol of the tool beside the arrow while it is over a view. The crosshair and the knife are pointers of their \
+             own and stay",
+        ));
         heading(ui, msg!("Plans"));
         ui.checkbox(&mut self.show_view_name, t("Show the view's name in the corner of plans, sections and elevations")).on_hover_text(t(
             "The name of the plan, section or elevation in its bottom left corner. It is drawn on the screen only, and the view's tab \

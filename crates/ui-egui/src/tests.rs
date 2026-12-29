@@ -8466,6 +8466,7 @@ mod control;
 mod coordinates;
 mod coordination;
 mod cowork;
+mod cursor;
 mod curtain;
 mod curtain_shapes;
 mod dark_sheets;
