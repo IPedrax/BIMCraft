@@ -573,9 +573,11 @@ pub(crate) struct Input {
     pub(crate) rect: Rect,
     pub(crate) ppp: f32,
     pub(crate) size: (u32, u32),
-    /// The pointer over the view (none off it, or over the triad), the wheel's and a pinch's zoom, Shift and Alt (Option on a
-    /// Mac) held, and where the pointer was last, on the view or off it.
+    /// The pointer over the view (none off it, or over the triad), how far two fingers on a trackpad pan it, points
+    /// (`scrolling.rs`), the wheel's and a pinch's zoom, Shift and Alt (Option on a Mac) held, and where the pointer was last, on
+    /// the view or off it.
     pub(crate) hover: Option<Pos2>,
+    pub(crate) slid: egui::Vec2,
     pub(crate) wheel: f32,
     pub(crate) pinch: f32,
     pub(crate) shift: bool,
@@ -611,16 +613,20 @@ impl Input {
         modifier: OrbitModifier,
     ) -> Input {
         let side = |v: f32| ((v * ppp).round().max(1.0) as u32).min(MAX_SIDE);
-        let (hover, wheel, pinch, (shift, alt), orbit, latest, focused, frame) = ui.input(|i| {
+        let (slid, wheel) = crate::scrolling::read(ui);
+        let (hover, pinch, (shift, alt), orbit, latest, focused, frame) = ui.input(|i| {
             let hover = i.pointer.hover_pos().filter(|_| response.hovered());
             let held = (i.modifiers.shift, i.modifiers.alt);
             let orbit = modifier.held(&i.modifiers);
-            (hover, i.smooth_scroll_delta.y, i.zoom_delta(), held, orbit, i.pointer.latest_pos(), i.focused, f64::from(i.stable_dt))
+            (hover, i.zoom_delta(), held, orbit, i.pointer.latest_pos(), i.focused, f64::from(i.stable_dt))
         });
+        if hover.is_some() {
+            crate::scrolling::over_3d(ui.ctx());
+        }
         let motion = device.filter(|_| focused);
-        let wheel = if motion.is_some() { 0.0 } else { wheel };
+        let (slid, wheel) = if motion.is_some() { (egui::Vec2::ZERO, 0.0) } else { (slid, wheel) };
         let size = (side(rect.width()), side(rect.height()));
-        Input { rect, ppp, size, hover, wheel, pinch, shift, alt, orbit, latest, asked, house: None, motion, frame }
+        Input { rect, ppp, size, hover, slid, wheel, pinch, shift, alt, orbit, latest, asked, house: None, motion, frame }
     }
 
     /// Screen point `p` as a pixel of the picture.
@@ -2025,11 +2031,23 @@ impl Orbit {
         Some(cam)
     }
 
-    /// `cam` zoomed by the wheel and a pinch, a notch (about 50 points) a fifth, toward what the picture on screen shows under the
-    /// cursor (found in `scene`, the one it was drawn from; none while it is of another model), else toward the cursor.
+    /// `cam` panned by two fingers on a trackpad (turned, with Shift), and zoomed by the wheel and a pinch, a notch (about 50
+    /// points) a fifth, toward what the picture on screen shows under the cursor (found in `scene`, the one it was drawn from; none
+    /// while it is of another model), else toward the cursor.
     /// Then the 3D mouse's cap moves it, and asks for the next frame.
     pub(crate) fn zoom(&self, ctx: &egui::Context, input: &Input, mut cam: Camera, scene: Option<&Scene>) -> Camera {
         if let Some(at) = input.hover {
+            if input.slid != egui::Vec2::ZERO {
+                cam = if input.shift {
+                    // As Shift and the middle button's drag does: round what is selected, else the point under the pointer.
+                    let under = || self.picker.as_ref()?.surface(scene, &cam, input.px(at)).map(|s| s.at);
+                    let pivot = self.about.or_else(under).unwrap_or(cam.target);
+                    cam.orbit_about(-f64::from(input.slid.x) * 0.4, f64::from(input.slid.y) * 0.4, pivot)
+                } else {
+                    cam.pan(input.px(at), input.px(at + input.slid))
+                };
+                ctx.request_repaint();
+            }
             let factor = (f64::from(input.wheel) * 0.004).exp() * f64::from(input.pinch);
             if factor.is_finite() && factor != 1.0 {
                 let factor = factor.clamp(0.2, 5.0);
@@ -2121,7 +2139,12 @@ impl Orbit {
             cam = bimcraft_core::triad::turned(cam, end);
         }
         // The hand, the wheel and the triad take the camera from a glide the view house began.
-        let moved = self.drag.is_some() || input.wheel != 0.0 || input.pinch != 1.0 || input.motion.is_some() || input.asked.is_some();
+        let moved = self.drag.is_some()
+            || input.slid != egui::Vec2::ZERO
+            || input.wheel != 0.0
+            || input.pinch != 1.0
+            || input.motion.is_some()
+            || input.asked.is_some();
         match input.house {
             Some(crate::view_house::Ask::Look(azimuth, elevation)) => self.turn_to(cam, azimuth, elevation),
             // A drag on the house orbits round the middle of what the view shows, as the hand's does.
@@ -2138,7 +2161,12 @@ impl Orbit {
         }
         self.camera = Some(cam);
         // The hand, the wheel and the 3D mouse have let the camera be.
-        let settled = self.drag.is_none() && self.glide.is_none() && input.wheel == 0.0 && input.pinch == 1.0 && input.motion.is_none();
+        let settled = self.drag.is_none()
+            && self.glide.is_none()
+            && input.slid == egui::Vec2::ZERO
+            && input.wheel == 0.0
+            && input.pinch == 1.0
+            && input.motion.is_none();
         Nav { cam, settled, selected_box }
     }
 
@@ -2620,8 +2648,8 @@ impl BimApp {
         let flying = self.orbit.fly.is_some() && !self.passive;
         let fly_keys = if flying && !self.keys_taken(ui.ctx()) { crate::fly::Keys::held(ui.ctx()) } else { crate::fly::Keys::default() };
         let fly_look = if flying { crate::fly::look(ui.ctx()) } else { egui::Vec2::ZERO };
-        let fly_wheel = if flying { input.wheel } else { 0.0 };
-        let input = if flying { Input { wheel: 0.0, pinch: 1.0, ..input } } else { input };
+        let fly_wheel = if flying { input.slid.y + input.wheel } else { 0.0 };
+        let input = if flying { Input { slid: egui::Vec2::ZERO, wheel: 0.0, pinch: 1.0, ..input } } else { input };
         let Input { ppp, size: (w, h), hover, wheel, pinch, shift, latest, asked, .. } = input;
         let px = |p: Pos2| input.px(p);
         let mut model = self.view_model();
@@ -2792,7 +2820,14 @@ impl BimApp {
                 }
             }
         };
-        if elsewhere && o.camera.is_some() && o.drag.is_none() && wheel == 0.0 && pinch == 1.0 && input.motion.is_none() {
+        if elsewhere
+            && o.camera.is_some()
+            && o.drag.is_none()
+            && input.slid == egui::Vec2::ZERO
+            && wheel == 0.0
+            && pinch == 1.0
+            && input.motion.is_none()
+        {
             o.camera = None;
         }
         // The view stands from the model anew: a camera view where its camera looks from, which needs no fitting; another is

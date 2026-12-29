@@ -1127,8 +1127,8 @@ impl Canvas {
     }
 
     /// View `id` (a plan's level, a section or an elevation) in `rect`, fitted by `fit` the first
-    /// time it shows: the wheel zooms about the cursor and the middle button pans. The view, and the
-    /// cursor's pixel in it while it's over it.
+    /// time it shows: the wheel zooms about the cursor and the middle button pans, as two fingers on a
+    /// trackpad do (`scrolling.rs`). The view, and the cursor's pixel in it while it's over it.
     pub(crate) fn navigate(
         &mut self,
         ui: &Ui,
@@ -1146,20 +1146,22 @@ impl Canvas {
             Camera { scale: v.scale, cx: v.cx, cy: v.cy }
         });
         let woken = self.woken(ui);
-        let (hover, wheel, pinch, middle) = ui.input(|i| {
+        let (slid, wheel) = crate::scrolling::read(ui);
+        let (hover, pinch, middle) = ui.input(|i| {
             (
                 i.pointer.hover_pos().filter(|at| response.hovered() || (woken && rect.contains(*at))),
-                i.smooth_scroll_delta.y,
                 i.zoom_delta(),
                 (i.pointer.button_pressed(PointerButton::Middle), i.pointer.button_down(PointerButton::Middle)),
             )
         });
         if let (Some(at), Some(v)) = (hover, self.view(id)) {
+            crate::scrolling::over(ui.ctx());
             let at = at - rect.min;
             // A wheel notch (about 50 points) zooms by a fifth.
             let factor = (f64::from(wheel) * 0.004).exp() * f64::from(pinch);
-            if factor.is_finite() && factor != 1.0 {
-                self.hold(id, v.mm(at.into()), at, v.scale * factor.clamp(0.2, 5.0));
+            if (factor.is_finite() && factor != 1.0) || slid != Vec2::ZERO {
+                let factor = if factor.is_finite() { factor.clamp(0.2, 5.0) } else { 1.0 };
+                self.hold(id, v.mm(at.into()), at + slid, v.scale * factor);
             }
             if middle.0 {
                 self.grab = Some(v.mm(at.into()));

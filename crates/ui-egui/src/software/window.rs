@@ -43,7 +43,9 @@ pub type Start = Box<dyn FnOnce(&mut BimApp, &Context)>;
 
 /// Opens the window `viewport` describes, centred, and runs `app` in it until it closes. `start` runs once the window is up.
 pub fn run(app: BimApp, viewport: ViewportBuilder, start: Start) -> Result<(), String> {
-    let event_loop = EventLoop::<Wake>::with_user_event().build().map_err(|e| format!("couldn't start the window's event loop: {e}"))?;
+    let mut builder = EventLoop::<Wake>::with_user_event();
+    crate::scrolling::watch(&mut builder);
+    let event_loop = builder.build().map_err(|e| format!("couldn't start the window's event loop: {e}"))?;
     let ctx = Context::default();
     let proxy = event_loop.create_proxy();
     ctx.set_request_repaint_callback(move |info| {

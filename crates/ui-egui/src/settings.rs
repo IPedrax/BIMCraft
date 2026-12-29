@@ -179,6 +179,8 @@ pub struct Settings {
     pub view_name: bool,
     /// The key held with the primary button to orbit a 3D view (Settings > Graphics), for a hand with no middle button.
     pub orbit_modifier: crate::orbit::OrbitModifier,
+    /// What two fingers on a trackpad do over a view (Settings > Mouse and Trackpad).
+    pub two_fingers: crate::scrolling::TwoFingers,
     /// Show the unit beside a dimensional value in Properties, family parameters and Family Types.
     pub show_units: bool,
     /// The shortcuts: chords and sequences, many per action, saved as a full effective set.
@@ -256,6 +258,7 @@ impl Settings {
             "origin_marker": self.origin_marker,
             "view_name": self.view_name,
             "orbit_modifier": self.orbit_modifier.key(),
+            "two_fingers": self.two_fingers.key(),
             "show_units": self.show_units,
             "shortcuts": self.shortcuts.to_json(),
             "system_title_bar": self.system_title_bar,
@@ -351,6 +354,7 @@ impl Settings {
             origin_marker: v["origin_marker"].as_bool().unwrap_or(base.origin_marker),
             view_name: v["view_name"].as_bool().unwrap_or(base.view_name),
             orbit_modifier: v["orbit_modifier"].as_str().and_then(crate::orbit::OrbitModifier::from_key).unwrap_or(base.orbit_modifier),
+            two_fingers: v["two_fingers"].as_str().and_then(crate::scrolling::TwoFingers::from_key).unwrap_or(base.two_fingers),
             show_units: v["show_units"].as_bool().unwrap_or(base.show_units),
             shortcuts: if v["profile"] == "archicad" && !v["shortcuts"].is_object() {
                 crate::shortcuts::Config::defaults(crate::shortcuts::Profile::Archicad)
@@ -442,6 +446,7 @@ const RAIL: f32 = 177.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Interface,
+    Hand,
     Performance,
     Graphics,
     Files,
@@ -453,8 +458,9 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Page; 9] = [
+    pub const ALL: [Page; 10] = [
         Page::Interface,
+        Page::Hand,
         Page::Performance,
         Page::Graphics,
         Page::Files,
@@ -468,6 +474,7 @@ impl Page {
     pub fn name(self) -> &'static str {
         match self {
             Page::Interface => "User Interface",
+            Page::Hand => msg!("Mouse and Trackpad"),
             Page::Performance => msg!("Performance"),
             Page::Graphics => "Graphics",
             Page::Files => msg!("Files"),
@@ -668,6 +675,7 @@ impl BimApp {
         self.dim_prefer = kept.dim_prefer;
         (self.show_origin, self.show_view_name) = (kept.origin_marker, kept.view_name);
         self.orbit_modifier = kept.orbit_modifier;
+        self.two_fingers = kept.two_fingers;
         self.show_units = kept.show_units;
         self.ac.other_dock = kept.other_dock.clone();
         self.shortcuts = crate::shortcuts::Shortcuts::from_config(&kept.shortcuts);
@@ -757,6 +765,7 @@ impl BimApp {
             origin_marker: self.show_origin,
             view_name: self.show_view_name,
             orbit_modifier: self.orbit_modifier,
+            two_fingers: self.two_fingers,
             show_units: self.show_units,
             shortcuts: self.shortcuts_config(),
             system_title_bar: self.system_title_bar,
@@ -835,6 +844,7 @@ impl BimApp {
             inside.set_clip_rect(clip);
             ScrollArea::vertical().id_salt("settings-page").auto_shrink([false, false]).show(&mut inside, |ui| match page {
                 Page::Interface => self.interface_page(ui, ctx),
+                Page::Hand => self.hand_page(ui),
                 Page::Performance => self.performance_page(ui),
                 Page::Graphics => self.graphics_page(ui),
                 Page::Files => self.files_page(ui),
@@ -1141,6 +1151,32 @@ impl BimApp {
 }
 
 impl BimApp {
+    fn hand_page(&mut self, ui: &mut Ui) {
+        heading(ui, msg!("Trackpad"));
+        let names: Vec<String> = crate::scrolling::TwoFingers::ALL.iter().map(|f| t(f.name()).to_string()).collect();
+        ui.horizontal(|ui| {
+            let label = ui.label(t("Two fingers on a trackpad"));
+            if let Some(name) = crate::properties::combo(ui, (0, "settings-two-fingers"), label.id, t(self.two_fingers.name()), &names)
+                && let Some(f) = crate::scrolling::TwoFingers::ALL.into_iter().find(|f| t(f.name()) == name)
+            {
+                self.two_fingers = f;
+            }
+        });
+        ui.label(RichText::new(t("In every view. A pinch always zooms, and so does a mouse wheel.")).small().color(pal().muted));
+        ui.label(
+            RichText::new(t("With Pan, hold Shift to orbit a 3D view with two fingers. Alt (Option on a Mac) and a drag pan every view."))
+                .small()
+                .color(pal().muted),
+        );
+        if cfg!(not(target_os = "macos")) {
+            ui.label(
+                RichText::new(t("Two fingers zoom where the system doesn't tell a trackpad from a mouse wheel."))
+                    .small()
+                    .color(pal().muted),
+            );
+        }
+    }
+
     fn graphics_page(&mut self, ui: &mut Ui) {
         heading(ui, msg!("3D view"));
         let names: Vec<String> = crate::orbit::OrbitModifier::ALL.iter().map(|m| m.name().to_string()).collect();
