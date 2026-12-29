@@ -274,6 +274,7 @@ fn main() -> ExitCode {
         viewport = viewport.with_icon(icon);
     }
     let mut options = eframe::NativeOptions { viewport, centered: true, ..Default::default() };
+    options.event_loop_builder = Some(Box::new(bimcraft_ui_egui::scrolling::watch));
     // Windows' vsync held the window to a fraction of the screen's rate, so there the window presents without it and paces
     // itself (`bimcraft_ui_egui::pacing`).
     // The pacer also paces a window with no graphics card by its frames' cost, and any window to the user's limit.

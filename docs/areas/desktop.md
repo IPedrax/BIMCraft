@@ -519,7 +519,19 @@ what is being worked on stays where it is in the picture (`Scene::orbit_pivot`, 
 under the pointer serves, since turning about a point out of sight would swing the view away. Alt (Option on a Mac) and the primary button are the middle button, which a Mac's trackpad and
 mouse don't have (`Orbit::navigate`, issue 459). The user's orbit key — Settings > Graphics, ⌘ on a Mac by default — and the primary
 button turn the view, one key, for the same reason a trackpad can't make the middle button's Shift-and-middle gesture
-(`OrbitModifier`). A primary drag alone never moves the camera: in Modify an uncaptured drag is a
+(`OrbitModifier`).
+Every view, 3D too, takes a trackpad through `scrolling.rs`: two fingers pan, a pinch or Ctrl and a scroll zooms, and a mouse's
+wheel zooms; Shift and two fingers orbit a 3D view, about what Shift and the middle button do. Over a flat view (a plan, a
+section, an elevation, a sheet, a drafting view, a family's plan and elevations) Alt with the primary button becomes the middle
+button as the window's events come in (`scrolling::take`), so every tool there takes it as that one. Settings > Mouse and
+Trackpad says whether two fingers pan or zoom (`TwoFingers`); a wheel zooms whatever it says. A scroll is fingers' only where
+the system says so, never by the size of its step, which a free-spinning wheel's shares: macOS names what scrolled; Wayland
+gives fingers in points and a wheel in notches (a compositor may give a free-spinning wheel's part notches as points); and
+Windows gives both as a wheel's messages, so `scrolling::watch` has the event loop read raw input too
+(`vendor/egui-winit/src/windows_scroll.rs`, which changes no message): a precision touchpad's reports, and a mouse's wheel,
+which `Sorter` sets against each scroll, a wheel's in doubt. X11 and other Windows trackpads can't be told, so there two fingers
+zoom.
+A primary drag alone never moves the camera: in Modify an uncaptured drag is a
 selection box, as in a plan, adding to the selection with Ctrl held and taking from it with Shift (the family editor's views have no box, so there it still orbits, `Orbit::hand_orbits`); it takes levels by what of
 them is drawn, the far edges of each plane and its head (`Orbit::select`, drawn by `canvas::box_shapes`), which picks what `Scene::in_box` finds: from the left what lies wholly
 inside, from the right what it touches, by where the model is rather than what's in front, so what's behind is boxed too. What is drawn as lines (a component's model lines, a ground's contours)
