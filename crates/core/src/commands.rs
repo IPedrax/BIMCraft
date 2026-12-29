@@ -4616,7 +4616,7 @@ pub static ALL: &[Command] = &[
          {line: guid, face: horizontal|vertical|start|end} | {model_line: guid, point?: start|end}, …], at: [x, y, z], kind?: aligned|radial|diameter, label?: parameter, \
          locked?: [{segment, length}], equal?, alignment?}], \
          dimension?: {id | guid, …a dimension's fields} (none: one added), delete_dimension?: [id | guid, …], \
-         invalid_dimensions?: delete, solve?: type, \
+         invalid_dimensions?: delete, solve?: type, wall_thickness?: mm, \
          operation?: swing|double-swing|sliding|double-sliding|folding|fixed|sectional|roller (a door's or window's, for IFC and schedules), \
          kind?: which fixture or fitting it is, for IFC's predefined type (plumbing: wc|lav|sink|laundry|shower|bath|bidet|urinal; \
          drain: floor_drain|floor_waste|roof_drain; pipefitting: bend|tee|cross|transition|coupling; \"\" clears it), \
@@ -4695,7 +4695,9 @@ pub static ALL: &[Command] = &[
          again without it) takes it out of the dimensions measuring to it (a dimension left with one reference goes: \
          `deleted_dimensions`). A dimension measuring to what the family hasn't is refused, unless \
          `invalid_dimensions` is `delete` (a reload's Delete Dimension(s)); a file opened leaves it out. `solve` reads, for a \
-         type, where its planes, forms' ends and sketches' lines go (a sweep's profiles in `profiles`, each in its own plane's axes) and each dimension's lengths, and changes nothing. Every reply carries `warnings`: what's \
+         type, where its planes, forms' ends and sketches' lines go (a sweep's profiles in `profiles`, each in its own plane's axes) and each dimension's lengths, and changes nothing. A door or window family's \
+         `solve` accepts `wall_thickness` in positive mm up to the project coordinate limit (default 200) and lists each available \
+         wall face's GUID, name and y in `host_faces`. Every reply carries `warnings`: what's \
          worth knowing and doesn't stop the change (a void cutting no solid, a form outside the opening or thicker than its \
          wall, a door's or window's plan with no symbols, a key a file at `path` holds that isn't a family's, which is left out). `definition` is a family as such a file holds it, given in place of `path` and loaded as the file would be (read strictly). On `path` or `definition`, `overwrite` chooses `no` (keep the project family), \
          `version` (replace the definition, retaining compatible values) or `version_and_values` (also use incoming values). \
@@ -4714,7 +4716,9 @@ pub static ALL: &[Command] = &[
          axes, and swept along its normal from `from` to `to`. Every family has three datums, pinned, with the same GUIDs in \
          every family: Ref. Level (9e3c0a10-1f0b-4d8c-8a5e-0000000000a1, its xy, normal +z), Center (Front/Back) \
          (…00a2, its xz: x along +x, y up, normal -y) and Center (Left/Right) (…00a3, its yz: x along +y, y up, normal +x); \
-         no host is Ref. Level. `plane` is the old shorthand for them, read as it always was: `xy` up, `xz` along +y (stored \
+         no host is Ref. Level. A door or window dimension may also measure to the Exterior (…00a4) and Interior (…00a5) \
+         faces of its wall, using the same GUID prefix as the datums. A user plane with either GUID retains that reference. \
+         `plane` is the old shorthand for them, read as it always was: `xy` up, `xz` along +y (stored \
          on Center (Front/Back) with `from` and `to` negated), `yz` along x. `ref_planes` adds planes of its own (a `column` family has one marked `level`, its top level, made \
          where none is given, `Height` over its base: lock the shaft to it): the line \
          `start` to `end` it is drawn as and `up`, its other direction (normal (end - start) × up; its axes x along the line, y \
@@ -10907,9 +10911,7 @@ fn stood_alone(
 ) -> Result<Session, String> {
     let c = "render";
     // What its type comes to, so the host is sized to the opening it makes.
-    let values = family
-        .values_in(ty, &BTreeMap::new(), crate::family::DEFAULT_WALL)
-        .map_err(|e| bad(c, format!("family `{name}` type `{ty}`: {e}")))?;
+    let values = family.values_in(ty, &BTreeMap::new(), wall).map_err(|e| bad(c, format!("family `{name}` type `{ty}`: {e}")))?;
     let number = |what: &str| match values.get(what) {
         Some(crate::family::Val::Number(x)) => Some(*x),
         _ => None,
@@ -10935,8 +10937,11 @@ fn stood_alone(
         let width = number(crate::family::WIDTH).unwrap_or(1000.0);
         let height = number(crate::family::HEIGHT).unwrap_or(2100.0);
         let sill = number(crate::family::SILL).unwrap_or(0.0);
-        let (span, tall) =
-            if bare { (width + 700.0, sill + height + 350.0) } else { ((width * 2.0 + 1000.0).max(4000.0), (height + 900.0).max(3000.0)) };
+        let (span, tall) = if bare {
+            (width + 700.0, sill + height + 350.0)
+        } else {
+            ((width * 2.0 + 1000.0).max(4000.0), (sill + height + 350.0).max(height + 900.0).max(3000.0))
+        };
         made(
             scratch.execute("type", &json!({"category": "wall", "name": "Family Preview Wall", "thickness": wall})),
             "a wall of that thickness",
@@ -17578,7 +17583,7 @@ fn convert_lines(s: &mut Session, p: &Value) -> R {
     // What named a line converted lets it go: the dimensions measuring to it, and a symbolic line's group and its array.
     let mut left = f.clone();
     left.symbols = symbols;
-    let dropped: usize = guids.iter().map(|g| left.forget_reference(*g)).sum();
+    let dropped: usize = guids.iter().map(|g| left.forget_geometry_reference(*g)).sum();
     left.prune_groups();
     let mut q = json!({"name": name, "profile": profile, "symbols": left.symbols});
     if let Value::Object(o) = &mut q {
@@ -20185,7 +20190,7 @@ fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Element, String>
     let types = if is_door { &m.types.door } else { &m.types.window };
     // Of a family's type, or one of the project's own.
     let family = string(c, p, "family")?;
-    let (type_name, family_sill) = match &family {
+    let (type_name, definition) = match &family {
         Some(name) => {
             let kind = if is_door { crate::family::Category::Door } else { crate::family::Category::Window };
             let f = m.families.get(name).filter(|f| f.category == kind).ok_or_else(|| {
@@ -20196,12 +20201,7 @@ fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Element, String>
                 Some(t) => t,
                 None => f.types.keys().next().cloned().ok_or_else(|| bad(c, format!("family `{name}` has no type")))?,
             };
-            let values = f.values(&type_name, &BTreeMap::new()).map_err(|e| bad(c, e))?;
-            let sill = match values.get(crate::family::SILL) {
-                Some(crate::family::Val::Number(x)) => Some(*x),
-                _ => None,
-            };
-            (type_name, sill)
+            (type_name, Some(f))
         }
         None => (type_param(c, p, m, c)?, None),
     };
@@ -20222,17 +20222,25 @@ fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Element, String>
         }
     };
     let offset = num(c, p, "offset")?.unwrap_or(along_at);
-    let default_sill = family_sill.unwrap_or_else(|| match &family {
-        Some(_) if is_door => 0.0,
-        Some(_) => 900.0,
+    let host_wall = m.wall(host);
+    let default_sill = match definition {
+        Some(f) => {
+            let thickness = host_wall.map_or(crate::family::DEFAULT_WALL, |w| m.thickness(w));
+            let values = f.values_in(&type_name, &BTreeMap::new(), thickness).map_err(|e| bad(c, e))?;
+            match values.get(crate::family::SILL) {
+                Some(crate::family::Val::Number(x)) => *x,
+                _ if is_door => 0.0,
+                _ => 900.0,
+            }
+        }
         None => types.get(&type_name).map_or(0.0, |t| t.sill),
-    });
+    };
     let given_sill = num(c, p, "sill")?;
     let sill = given_sill.unwrap_or(default_sill);
     // Files and all geometry keep the sill relative to the host's own base; it is given above its level. In a wall that starts
     // over its own level, a type's sill that is under the base is taken above the base; one given is refused there.
-    let level = requested_level.or_else(|| m.wall(host).map(|w| m.base_story(w)));
-    let mut sill = match (level, m.wall(host)) {
+    let level = requested_level.or_else(|| host_wall.map(|w| m.base_story(w)));
+    let mut sill = match (level, host_wall) {
         (Some(level), Some(w)) => match m.sill_from(w, level) + sill {
             under if under < -TOL && given_sill.is_some() && crate::curtain::pattern(m, w).is_none() => {
                 let (host, over) = (m.elements.id(host), m.own_base(w) - m.elevation(level));
@@ -20255,7 +20263,7 @@ fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Element, String>
         _ => return Err(bad(c, "give both `column` and `row`, or neither")),
     };
     let mut cell = None;
-    if let Some(w) = m.wall(host).filter(|w| crate::curtain::pattern(m, w).is_some()) {
+    if let Some(w) = host_wall.filter(|w| crate::curtain::pattern(m, w).is_some()) {
         if family.is_none() {
             return Err(bad(
                 c,
@@ -20296,7 +20304,7 @@ fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Element, String>
     };
     Ok(m.opening_on(
         if is_door { Element::Door(o) } else { Element::Window(o) },
-        requested_level.or(level.filter(|l| m.wall(host).is_some_and(|w| *l != w.level))),
+        requested_level.or(level.filter(|l| host_wall.is_some_and(|w| *l != w.level))),
     ))
 }
 
@@ -32834,6 +32842,21 @@ fn family(s: &mut Session, p: &Value) -> R {
 
 fn family_body(s: &mut Session, p: &Value) -> R {
     let c = "family";
+    let wall = num(c, p, "wall_thickness")?;
+    if let Some(wall) = wall {
+        if wall <= 0.0 {
+            return Err(bad(c, format!("`wall_thickness` must be above zero and up to {MAX_COORD} mm")));
+        }
+        let named = |key: &str| p.get(key).and_then(Value::as_str).is_some_and(|v| !v.trim().is_empty());
+        if !named("name")
+            || !named("solve")
+            || p.as_object().is_some_and(|fields| {
+                fields.iter().any(|(k, v)| !v.is_null() && !matches!(k.as_str(), "name" | "solve" | "dry_run" | "wall_thickness"))
+            })
+        {
+            return Err(bad(c, "`wall_thickness` is only for a named family's read-only `solve` query"));
+        }
+    }
     let overwrite = match p.get("overwrite") {
         None => None,
         Some(Value::String(v)) if matches!(v.as_str(), "no" | "version" | "version_and_values") => Some(v.clone()),
@@ -33121,7 +33144,11 @@ fn family_body(s: &mut Session, p: &Value) -> R {
     // Its dimensions solved for a type, which changes nothing: where its planes go, and each dimension's lengths.
     if let Some(type_name) = string(c, &p, "solve")? {
         let f = s.model.families.get(&name).ok_or_else(|| bad(c, format!("there's no family `{name}`")))?;
-        let values = f.values(&type_name, &BTreeMap::new()).map_err(|e| bad(c, e))?;
+        if wall.is_some() && !f.category.hosted() {
+            return Err(bad(c, "`wall_thickness` applies to a door or window family"));
+        }
+        let wall = wall.unwrap_or(crate::family::DEFAULT_WALL);
+        let values = f.values_in(&type_name, &BTreeMap::new(), wall).map_err(|e| bad(c, e))?;
         let flexed = f.flexed(&values).map_err(|e| bad(c, e))?;
         let planes: Vec<Value> = flexed
             .planes
@@ -33160,7 +33187,10 @@ fn family_body(s: &mut Session, p: &Value) -> R {
                 // Its sketch and a Blend's top in the host's axes; a sweep's profiles apart, each in its own plane's axes.
                 let mut sketch = listed(&x.sketch);
                 sketch.extend(listed(&x.top));
-                let mut out = json!({"guid": x.guid, "id": x.id, "from": x.from, "to": x.to, "sketch": sketch});
+                let end = |e| {
+                    if f.category.hosted() { crate::family::worth(e, &values).map(|v| json!(v)) } else { Ok(json!(e)) }
+                };
+                let mut out = json!({"guid": x.guid, "id": x.id, "from": end(&x.from)?, "to": end(&x.to)?, "sketch": sketch});
                 if let Some(sw) = &x.sweep {
                     let mut profiles = vec![listed(&sw.profile)];
                     if sw.blends() {
@@ -33168,15 +33198,27 @@ fn family_body(s: &mut Session, p: &Value) -> R {
                     }
                     out["profiles"] = json!(profiles);
                 }
-                out
+                Ok(out)
             })
-            .collect();
+            .collect::<Result<_, String>>()
+            .map_err(|e| bad(c, e))?;
         // Each reference line where the type has it: turned and moved by its constraints (F7c).
         let lines: Vec<Value> = flexed.lines.iter().map(|l| json!({"guid": l.guid, "id": l.id, "start": l.start, "end": l.end})).collect();
         let lengths = f.measured(&values).map_err(|e| bad(c, e))?;
         let dims: Vec<Value> =
             f.dimensions.iter().zip(lengths).map(|(d, l)| json!({"guid": d.guid, "id": d.id, "label": d.label, "lengths": l})).collect();
-        return Ok(json!({"name": name, "type": type_name, "planes": planes, "lines": lines, "forms": forms, "dimensions": dims}));
+        let mut reply = json!({"name": name, "type": type_name, "planes": planes, "lines": lines, "forms": forms, "dimensions": dims});
+        if f.category.hosted() {
+            let origin_y = flexed.origin()[1];
+            let faces: Vec<_> = crate::family::HostFace::BOTH
+                .into_iter()
+                .filter(|face| flexed.host_face(face.guid()).is_some())
+                .map(|face| json!({"guid": face.guid(), "name": face.name(), "y": face.frame(origin_y, wall).origin[1]}))
+                .collect();
+            reply["wall_thickness"] = json!(wall);
+            reply["host_faces"] = json!(faces);
+        }
+        return Ok(reply);
     }
     if !keys.iter().any(|k| p.get(*k).is_some_and(|v| !v.is_null())) {
         let f = s.model.families.get(&name).ok_or_else(|| bad(c, format!("there's no family `{name}`")))?;
@@ -33290,7 +33332,7 @@ fn family_body(s: &mut Session, p: &Value) -> R {
         for v in list {
             let at = part_at(c, &mut f.model_lines, v, "model_line", &name)?;
             let gone = f.model_lines.remove(at);
-            patches.dimensions_dropped += f.forget_reference(gone.guid);
+            patches.dimensions_dropped += f.forget_geometry_reference(gone.guid);
             patches.model_lines_deleted.push(gone.id);
         }
     }
@@ -33373,7 +33415,7 @@ fn family_body(s: &mut Session, p: &Value) -> R {
             let gone = f.forms.remove(at);
             // The dimensions measuring to it lose it, as Revit's do; a pivot pinned to its sketch goes (F7d).
             if !gone.guid.is_nil() {
-                patches.dimensions_dropped += f.forget_reference(gone.guid);
+                patches.dimensions_dropped += f.forget_geometry_reference(gone.guid);
                 f.forget_pivots(gone.guid);
                 f.forget_cuts(gone.guid);
             }
@@ -33452,7 +33494,7 @@ fn family_body(s: &mut Session, p: &Value) -> R {
                         let at = part_at(c, f.planes.get_mut(3..).unwrap_or_default(), v, "ref_plane", &name)? + 3;
                         let gone = f.planes.remove(at).guid;
                         // The dimensions measuring to it lose it, as Revit's do.
-                        patches.dimensions_dropped += f.forget_reference(gone);
+                        patches.dimensions_dropped += f.forget_deleted_plane(gone, was.as_ref());
                         gone
                     } else {
                         let at = part_at(c, &mut f.lines, v, "ref_line", &name)?;
@@ -33484,7 +33526,7 @@ fn family_body(s: &mut Session, p: &Value) -> R {
     }
     // A dimension that measures to what the family hasn't: refused, unless the caller says to delete it (T14's Delete
     // Dimension(s)); a reload can't leave one behind unasked.
-    let dangling = f.dangling_dimensions();
+    let dangling = f.invalid_dimensions_after_edit(was.as_ref());
     if !dangling.is_empty() {
         match string(c, &p, "invalid_dimensions")?.as_deref() {
             Some("delete") => {

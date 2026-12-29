@@ -2515,7 +2515,7 @@ impl FamilyEditor {
         }
         let gone = self.forms.remove(i).original.guid;
         if !gone.is_nil() {
-            self.forget_reference(gone);
+            self.forget_geometry_reference(gone);
             // The cutting lists of what stays no longer name it (FE-16).
             for f in &mut self.forms {
                 for list in [&mut f.original.cut_by, &mut f.original.uncut_by, &mut f.original.joined_by] {
@@ -2542,7 +2542,7 @@ impl FamilyEditor {
     pub(crate) fn remove_symbol(&mut self, i: usize) {
         if i < self.symbols.len() {
             let gone = self.symbols.remove(i);
-            self.forget_reference(gone.ident.1);
+            self.forget_geometry_reference(gone.ident.1);
             if matches!(gone.part, Part::Flip(_)) && self.category.hosted() && !self.has_flip_arrows() {
                 self.options.flip_arrows = false;
             }

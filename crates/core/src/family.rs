@@ -35,6 +35,7 @@ pub mod faces;
 pub mod forms;
 pub mod groups;
 pub mod handles;
+mod host_faces;
 mod imperial;
 pub(crate) mod kernel;
 #[cfg(test)]
@@ -75,6 +76,7 @@ pub use constraints::{
     Pivoted, Spot, Unsat,
 };
 pub use faces::FormFace;
+pub use host_faces::{HOST_EXTERIOR, HOST_INTERIOR, HostFace};
 pub use nested::{Keep, NestedFamily, NestedInstance};
 pub use options::{MAX_OMNICLASS, OPTION_KEYS, OmniClass};
 pub use origin::PlacedOrigin;
@@ -2338,6 +2340,11 @@ impl Shape {
         (0..3).all(|k| self.min[k] < other.max[k] && other.min[k] < self.max[k])
     }
 
+    /// Whether this form crosses into a host wall centred at the family's insertion point in local y.
+    fn reaches_wall(&self, origin_y: f64, thickness: f64) -> bool {
+        self.max[1] > origin_y - thickness / 2.0 && self.min[1] < origin_y + thickness / 2.0
+    }
+
     /// Whether it lies wholly outside `x` wide each way and `z` tall from `low` up: the box a door's
     /// or a window's opening fills.
     pub fn outside(&self, half_width: f64, low: f64, high: f64) -> bool {
@@ -3299,12 +3306,21 @@ impl Family {
             let names: Vec<&str> = self.types.keys().map(String::as_str).collect();
             format!("type `{type_name}` doesn't exist (there are: {})", names.join(", "))
         })?;
-        let mut done = BTreeMap::new();
+        let mut inputs = BTreeMap::new();
         if self.category.hosted() {
-            done.insert(WALL.to_string(), Val::Number(wall));
+            inputs.insert(WALL.to_string(), Val::Number(wall));
         }
-        done.extend(seeds.iter().map(|(k, v)| (k.clone(), v.clone())));
-        let seeded = done.clone();
+        inputs.extend(seeds.iter().map(|(k, v)| (k.clone(), v.clone())));
+        self.resolved_values(set, instance, inputs)
+    }
+
+    fn resolved_values(
+        &self,
+        set: &BTreeMap<String, Value>,
+        instance: &BTreeMap<String, Value>,
+        inputs: BTreeMap<String, Val>,
+    ) -> Result<BTreeMap<String, Val>, String> {
+        let mut done = inputs.clone();
         for p in &self.parameters {
             self.resolve(&p.name, set, instance, &mut done, &mut Vec::new())?;
         }
@@ -3312,7 +3328,7 @@ impl Family {
         // over it; no label reads one (`check_dimensions`), so the dimensions come out the same.
         let reported = self.reported(&done);
         if !reported.is_empty() {
-            done = seeded;
+            done = inputs;
             done.extend(reported.into_iter().map(|(name, v)| (name, Val::Number(v))));
             for p in &self.parameters {
                 self.resolve(&p.name, set, instance, &mut done, &mut Vec::new())?;
@@ -4808,7 +4824,7 @@ impl Family {
     }
 
     /// The voids a door's or a window's family cuts its wall with, sized by `values`, in its own axes: each void that reaches
-    /// across into the wall (its `Wall Thickness` about y = 0) and cuts the host ([`Cuts::host`]: unless it says `forms`),
+    /// across into the wall (its `Wall Thickness` about the family's insertion point in y) and cuts the host ([`Cuts::host`]: unless it says `forms`),
     /// whatever its place in the list, as Revit's do (F10d; before, only a void that cut none of the forms listed before it
     /// did). They are the opening's shape in the wall, in place of the rectangle of its `Width` and `Height`; none, of another
     /// category, or of a family with none, and the rectangle stands. A void that cuts the forms alone (a sash's light) cuts
@@ -4818,14 +4834,14 @@ impl Family {
             return Ok(Vec::new());
         }
         // Across the wall it stands in: one that doesn't reach the wall cuts nothing, and leaves the rectangle.
-        let wall = wall_of(values);
+        let (origin_y, wall) = (self.origin()[1], wall_of(values));
         let f = self.flexed(values).map_err(|e| e.to_string())?;
         let mut read = HashMap::new();
         let mut out = Vec::new();
         let repeats = f.repeats(values)?;
         for i in (0..f.forms.len()).filter(|i| f.forms[*i].void && f.forms[*i].cuts().host()) {
             for piece in f.solids(i, values, &repeats, &mut read).map_err(|e| format!("form {}: {e}", i + 1))? {
-                if Shape::of(i, true, &piece.tris).is_some_and(|s| s.max[1] > -wall / 2.0 && s.min[1] < wall / 2.0) {
+                if Shape::of(i, true, &piece.tris).is_some_and(|s| s.reaches_wall(origin_y, wall)) {
                     out.push(piece.tris);
                 }
             }
@@ -4871,7 +4887,7 @@ impl Family {
     /// reaches into the wall and cuts none of the solid forms listed before it, by their boxes. The forms' places in its
     /// list, for [`Family::pin_cuts`].
     fn voids_before_cuts(&self, values: &BTreeMap<String, Val>) -> Result<Vec<usize>, String> {
-        let wall = wall_of(values);
+        let (origin_y, wall) = (self.origin()[1], wall_of(values));
         let f = self.flexed(values).map_err(|e| e.to_string())?;
         let mut read = HashMap::new();
         let (mut solids, mut out): (Vec<Shape>, Vec<usize>) = (Vec::new(), Vec::new());
@@ -4882,7 +4898,7 @@ impl Family {
             let Some(shape) = Shape::of(i, f.forms[i].void, &piece.tris) else { continue };
             if !shape.void {
                 solids.push(shape);
-            } else if !solids.iter().any(|solid| shape.over(solid)) && shape.max[1] > -wall / 2.0 && shape.min[1] < wall / 2.0 {
+            } else if !solids.iter().any(|solid| shape.over(solid)) && shape.reaches_wall(origin_y, wall) {
                 out.push(i);
             }
         }
@@ -4904,7 +4920,7 @@ impl Family {
         }
         let sets: Vec<BTreeMap<String, Val>> = self.types.keys().filter_map(|t| self.values(t, &BTreeMap::new()).ok()).collect();
         let wall_of_type = |values: &BTreeMap<String, Val>| {
-            let wall = wall_of(values);
+            let (origin_y, wall) = (self.origin()[1], wall_of(values));
             let f = self.flexed(values).ok()?;
             let mut read = HashMap::new();
             let reach: Vec<usize> = (0..f.forms.len())
@@ -4914,7 +4930,7 @@ impl Family {
                         .ok()
                         .flatten()
                         .and_then(|p| Shape::of(*i, true, &p.tris))
-                        .is_some_and(|s| s.max[1] > -wall / 2.0 && s.min[1] < wall / 2.0)
+                        .is_some_and(|s| s.reaches_wall(origin_y, wall))
                 })
                 .collect();
             Some((reach, self.voids_before_cuts(values).ok()?))

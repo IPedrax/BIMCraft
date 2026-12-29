@@ -302,6 +302,8 @@ pub mod handles;
 mod hardscape_tests;
 pub mod headings;
 #[cfg(test)]
+mod host_face_tests;
+#[cfg(test)]
 mod host_void_tests;
 pub mod hosting;
 pub mod hydrant;

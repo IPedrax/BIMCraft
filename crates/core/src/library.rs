@@ -2504,7 +2504,7 @@ fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut 
     parts.extend(moved(&model_lines_were, f.model_lines.iter().map(|l| l.guid).collect()));
     parts.extend(symbols);
     if !parts.is_empty() {
-        f.resolve_dimension_refs(&parts);
+        f.resolve_dimension_refs(&[], &parts);
     }
 }
 
