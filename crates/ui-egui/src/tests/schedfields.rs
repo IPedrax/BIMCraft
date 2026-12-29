@@ -34,10 +34,12 @@ fn a_field_of_the_room_a_door_opens_into_is_added_from_its_own_list() {
     let mut h = flat();
     h.state_mut().open_schedule_properties(0, None, Default::default());
     h.run();
-    choose_in(&mut h, "Fields from:", "To Room");
-    h.get_by_label("To Room: Name").click();
+    h.get_by_label("Add Field…").click();
     h.run();
-    h.get_by_label("Add").click();
+    choose_in(&mut h, "Fields from:", "To Room");
+    h.get_by_role_and_label(Role::CheckBox, "To Room: Name").click();
+    h.run();
+    h.get_by_label("Done").click();
     h.run();
     assert_eq!(fields(&h).last().map(|f| f.name.as_str()), Some("To Room: Name"));
     assert!(h.query_all_by_label_contains("To Room: Name").next().is_some(), "its column is headed by its source and its name");
