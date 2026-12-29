@@ -7479,10 +7479,12 @@ fn layer_editor(
         if framed {
             tools += framed_width;
         }
-        let thickness = (measure(t("Thickness")) + 2.0).clamp(72.0, 100.0);
+        // As wide as the longest thickness typed, so that feet and inches are read whole.
+        let typed = layers.iter().map(|row| measure(&row.2)).fold(0.0, f32::max) + 2.0 * pad + 2.0;
+        let thickness = (measure(t("Thickness")) + 2.0).max(typed).clamp(72.0, 120.0);
         let column = if priorities { typeprops::PRIORITY } else { 0.0 };
         let fixed = grip + thickness + column + 3.0 * gap;
-        let separate = width - tools < 216.0 + fixed;
+        let separate = width - tools < 190.0 + fixed;
         let pickers = (width - (if separate { 0.0 } else { tools }) - fixed).max(0.0);
         let function = (pickers * 0.46).round().min(160.0);
         let material = pickers - function;
@@ -7702,7 +7704,7 @@ fn layer_editor(
                     ui.painter().line_segment([plus - vec2(3.0, 0.0), plus + vec2(3.0, 0.0)], ink);
                     ui.painter().line_segment([plus - vec2(0.0, 3.0), plus + vec2(0.0, 3.0)], ink);
                 }
-                if r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t("Insert a layer here")).clicked() {
+                if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     insert_at = Some(i);
                 }
             }
