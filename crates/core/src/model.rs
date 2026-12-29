@@ -682,7 +682,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// (`Model::material_priorities`), and what a column's and a footing's type is made of (`ColumnType::material`); a build that
 /// reads up to 57 would lose them on save, and draw every element whole. A file of 57 needs no step: it holds none of them, and
 /// its project has the cutting off.
-pub const FORMAT: u32 = 58;
+///
+/// 59: a text type may have an opaque background (`TextType::background`); a build that reads up to 58 would draw its text over
+/// what it hides, and lose it on save. A file of 58 needs no step: without it a text type is transparent, as it was.
+pub const FORMAT: u32 = 59;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
